@@ -1,582 +1,238 @@
 defmodule Portfolixir.Imports.PortfolioPerformance.JsonParserTest do
+  # What one row of a Portfolio Performance JSON export becomes on the
+  # preview: an entry, or the row's error in the reader's language. A table
+  # holds one field or one rule, and names every row of it that does not hold.
+  # What a whole file is refused for is in parser_robustness_test.exs, what a
+  # refused row leaves in the ledger in negative_tax_booking_test.exs.
   use ExUnit.Case, async: true
+
+  import Portfolixir.PPExport
 
   alias Portfolixir.Imports.Entry
   alias Portfolixir.Imports.ImportHash
   alias Portfolixir.Imports.PortfolioPerformance.JsonParser
   alias Portfolixir.Imports.Preview
+  alias Portfolixir.Input.BoundedDate
 
   @fixtures Path.expand("../../../support/fixtures/portfolio_performance", __DIR__)
 
-  defp read!(name), do: File.read!(Path.join(@fixtures, name))
+  # What a row says unless the table changes it: every name and figure a row
+  # can carry, so that a table takes out the one it is about.
+  @complete %{
+    account: "Giro",
+    portfolio: "Depot-A",
+    otherAccount: "Tagesgeld",
+    otherPortfolio: "Depot-B",
+    date: "2026-03-07",
+    currency: "EUR",
+    amount: "100.00",
+    shares: "10",
+    security: %{name: "Example Fund", currency: "EUR"}
+  }
 
   # User story:
   # As a local portfolio maintainer importing the JSON variant of my
   # Portfolio Performance "All Transactions" export,
-  # I want each PP transaction type to map to the matching Portfolixir
-  # ledger `kind` with monetary values preserved as `Decimal`,
+  # I want each transaction type to become the matching ledger kind on the
+  # accounts, depots and security my export names,
   # so that the preview tells me exactly what the importer would create.
+  test "each kind of the sample export becomes an entry on its accounts" do
+    body = File.read!(Path.join(@fixtures, "sample.json"))
 
-  describe "parse/2 happy path on the synthetic sample" do
-    setup do
-      {:ok, preview} = JsonParser.parse(read!("sample.json"), filename: "sample.json")
-      {:ok, preview: preview}
-    end
+    assert {:ok, %Preview{format: :json, source_filename: "sample.json"} = preview} =
+             JsonParser.parse(body, filename: "sample.json")
 
-    test "produces a Preview tagged as :json with no errors", %{preview: preview} do
-      assert %Preview{format: :json, errors: []} = preview
-      assert length(preview.entries) == 13
-    end
+    assert preview.errors == []
+    assert Enum.map(preview.entries, & &1.source_row) == Enum.to_list(1..13)
 
-    test "maps PP transaction types to the 13 Portfolixir kinds", %{preview: preview} do
-      kinds = preview.entries |> Enum.map(& &1.kind) |> Enum.sort()
+    share = %{isin: "USEXMPL10014", wkn: "ARBOL1", ticker: "ARBL"}
+    fund = %{isin: "IEEXMPL20018", wkn: "WORLD1", ticker: "XWLD"}
 
-      assert kinds == [
-               "buy",
-               "cash_transfer",
-               "deposit",
-               "dividend",
-               "fee",
-               "inbound_delivery",
-               "interest",
-               "outbound_delivery",
-               "removal",
-               "security_transfer",
-               "sell",
-               "tax",
-               "tax_refund"
-             ]
-    end
-
-    # User story:
-    # As a maintainer importing deliveries and security transfers (which move
-    # shares but settle no cash), I want those entries to carry no gross_amount,
-    # so a PP export that records them with amount 0 does not trip the
-    # "gross_amount must be greater than 0" ledger validation (#482).
-    test "delivery and transfer kinds carry no gross_amount", %{preview: preview} do
-      for kind <- ["inbound_delivery", "outbound_delivery", "security_transfer"] do
-        entry = Enum.find(preview.entries, &(&1.kind == kind))
-        assert entry, "expected a #{kind} entry in the sample"
-        assert entry.gross_amount == nil, "#{kind} should have nil gross_amount"
-      end
-    end
-
-    # User story (ADR-0053 §3):
-    # As the operator re-importing a JSON export,
-    # I want the content hash to read the same amount it always read,
-    # so that nothing imported before books twice.
-    #
-    # Acceptance criteria:
-    # - Every entry's hash amount is its booked cash, the `amount` (nil
-    #   where the kind settles no cash), so no JSON hash moves.
-    test "the hash amount of every entry is the amount it books", %{preview: preview} do
-      for entry <- preview.entries do
-        assert entry.hash_amount == entry.gross_amount, "row #{entry.source_row}"
-      end
-
-      buy = Enum.find(preview.entries, &(&1.kind == "buy"))
-      assert Decimal.equal?(buy.hash_amount, Decimal.new("1502.50"))
-    end
-
-    test "carries PP portfolio + account names through unchanged", %{preview: preview} do
-      buy = Enum.find(preview.entries, &(&1.kind == "buy"))
-      assert buy.pp_portfolio_name == "Test-Depot"
-      assert buy.pp_account_name == "Test-Cash"
-
-      transfer = Enum.find(preview.entries, &(&1.kind == "cash_transfer"))
-      assert transfer.pp_account_name == "Test-Cash"
-      assert transfer.pp_counter_account_name == "Test-Cash-2"
-
-      sec_transfer = Enum.find(preview.entries, &(&1.kind == "security_transfer"))
-      assert sec_transfer.pp_portfolio_name == "Test-Depot"
-      assert sec_transfer.pp_counter_portfolio_name == "Test-Depot-2"
-    end
-
-    test "parses ISIN/WKN/ticker on the security ref", %{preview: preview} do
-      buy = Enum.find(preview.entries, &(&1.kind == "buy"))
-      assert buy.security.isin == "USEXMPL10014"
-      assert buy.security.wkn == "ARBOL1"
-      assert buy.security.ticker == "ARBL"
-    end
-
-    test "stores monetary values as Decimal and never as float", %{preview: preview} do
-      buy = Enum.find(preview.entries, &(&1.kind == "buy"))
-      assert %Decimal{} = buy.gross_amount
-      assert Decimal.equal?(buy.gross_amount, Decimal.new("1502.50"))
-      assert Decimal.equal?(buy.quantity, Decimal.new("10"))
-      assert Decimal.equal?(buy.fees, Decimal.new("2.50"))
-      assert is_nil(buy.taxes) or Decimal.equal?(buy.taxes, Decimal.new("0"))
-    end
-
-    test "derives a per-share price for buys (net of fees+taxes)", %{preview: preview} do
-      buy = Enum.find(preview.entries, &(&1.kind == "buy"))
-      # (1502.50 - 2.50) / 10 = 150.00
-      assert Decimal.equal?(buy.price, Decimal.new("150.00"))
-    end
-
-    test "derives a per-share price for sells (gross of fees+taxes)", %{preview: preview} do
-      sale = Enum.find(preview.entries, &(&1.kind == "sell"))
-      # (1800.00 + 2.50 + 12.00) / 10 = 181.45
-      assert Decimal.equal?(sale.price, Decimal.new("181.45"))
-    end
-
-    test "leaves price nil for non-trade kinds", %{preview: preview} do
-      for kind <- ~w(dividend interest deposit removal fee tax tax_refund cash_transfer
-                     inbound_delivery outbound_delivery security_transfer) do
-        entry = Enum.find(preview.entries, &(&1.kind == kind))
-        assert is_nil(entry.price), "#{kind} should have nil price"
-      end
-    end
-
-    test "sums fee and tax units separately", %{preview: preview} do
-      sale = Enum.find(preview.entries, &(&1.kind == "sell"))
-      assert Decimal.equal?(sale.fees, Decimal.new("2.50"))
-      assert Decimal.equal?(sale.taxes, Decimal.new("12.00"))
-
-      dividend = Enum.find(preview.entries, &(&1.kind == "dividend"))
-      assert Decimal.equal?(dividend.taxes, Decimal.new("2.41"))
-    end
-
-    test "carries the optional time when present, nil otherwise", %{preview: preview} do
-      buy = Enum.find(preview.entries, &(&1.kind == "buy"))
-      assert buy.time == ~T[10:01:00]
-
-      deposit = Enum.find(preview.entries, &(&1.kind == "deposit"))
-      assert is_nil(deposit.time)
-    end
+    # {kind, depot, account, counter depot, counter account, security}
+    assert Enum.map(preview.entries, &places/1) == [
+             {"buy", "Test-Depot", "Test-Cash", nil, nil, share},
+             {"sell", "Test-Depot", "Test-Cash", nil, nil, share},
+             {"dividend", nil, "Test-Cash", nil, nil, share},
+             {"interest", nil, "Test-Cash", nil, nil, nil},
+             {"deposit", nil, "Test-Cash", nil, nil, nil},
+             {"removal", nil, "Test-Cash", nil, nil, nil},
+             {"fee", nil, "Test-Cash", nil, nil, nil},
+             {"tax", nil, "Test-Cash", nil, nil, nil},
+             {"tax_refund", nil, "Test-Cash", nil, nil, nil},
+             {"cash_transfer", nil, "Test-Cash", nil, "Test-Cash-2", nil},
+             {"inbound_delivery", "Test-Depot", nil, nil, nil, fund},
+             {"outbound_delivery", "Test-Depot", nil, nil, nil, fund},
+             {"security_transfer", "Test-Depot", nil, "Test-Depot-2", nil, fund}
+           ]
   end
 
-  describe "parse/2 negative TAX units" do
-    setup do
-      {:ok, preview} =
-        JsonParser.parse(read!("sample_with_negative_tax.json"),
-          filename: "sample_with_negative_tax.json"
-        )
-
-      {:ok, preview: preview}
-    end
-
-    test "the parent dividend keeps abs() of the positive taxes only", %{preview: preview} do
-      [parent] = preview.entries
-      assert parent.kind == "dividend"
-      assert Decimal.equal?(parent.taxes, Decimal.new("27.00"))
-      assert Decimal.compare(parent.taxes, 0) != :lt
-    end
-
-    test "a tax_refund companion is emitted for each negative TAX unit", %{preview: preview} do
-      [parent] = preview.entries
-      assert [%Entry{kind: "tax_refund"} = refund] = parent.companion_entries
-      assert Decimal.equal?(refund.gross_amount, Decimal.new("0.01"))
-      assert Decimal.equal?(refund.hash_amount, Decimal.new("0.01"))
-      assert refund.security == parent.security
-      assert refund.pp_account_name == parent.pp_account_name
-      assert refund.date == parent.date
-    end
-
-    # ADR-0053 A1 (the amendment of 2026-10-07): PP's `amount` already
-    # holds the refund, so the parent credits it less the refund, and the
-    # two together book the `amount`, which the hash keeps reading.
-    test "the parent dividend books its amount less the refund split off it", %{
-      preview: preview
-    } do
-      [parent] = preview.entries
-      [refund] = parent.companion_entries
-
-      assert Decimal.equal?(parent.gross_amount, Decimal.new("181.48"))
-      assert Decimal.equal?(parent.hash_amount, Decimal.new("181.49"))
-
-      assert Decimal.equal?(
-               Decimal.add(parent.gross_amount, refund.gross_amount),
-               Decimal.new("181.49")
-             )
-    end
-
-    test "companion source_row is derived from the parent row for traceability", %{
-      preview: preview
-    } do
-      [parent] = preview.entries
-      [refund] = parent.companion_entries
-      assert is_binary(refund.source_row)
-      assert refund.source_row =~ ".tax_refund."
-    end
-  end
-
-  # User story (ADR-0053 A3, K10; risk-tier: idempotency):
-  # As the operator who imported a Portfolio Performance JSON export whose
-  # sale carries a negative tax unit,
-  # I want that sale's content hash to keep reading the price it read when it
-  # was imported,
-  # so that dropping the export again finds it, whatever price it now books.
+  # User story (ADR-0053 §3 and A1 to A3, K10, #482; risk-tier: money,
+  # idempotency):
+  # As the operator importing a Portfolio Performance JSON export,
+  # I want each row to move the cash its `amount` states, a trade priced as
+  # Portfolio Performance prices it, and the row recognised by what it read
+  # when it was first imported,
+  # so that my balances and trade results match Portfolio Performance's, and
+  # an export dropped again books nothing twice.
   #
   # Acceptance criteria:
-  # - A purchase or sale with a negative TAX unit carries, as its hash price,
-  #   the price derived from its `amount`, its fees and its positive taxes:
-  #   the synthetic sale (amount 120.0, 10 shares, FEE 5.0, TAX -25.0) carries
-  #   12.5, written as the hash wrote it before.
-  # - A row without a negative TAX unit, and a kind without a price, carries
-  #   none, so its hash reads its price as before.
-  describe "parse/2 a trade with a negative TAX unit" do
-    setup do
-      {:ok, preview} =
-        JsonParser.parse(read!("sale_with_negative_tax.json"),
-          filename: "sale_with_negative_tax.json"
-        )
-
-      {:ok, preview: preview}
-    end
-
-    test "carries the price derived before the amendment as its hash price", %{
-      preview: preview
-    } do
-      assert %Preview{errors: []} = preview
-      [deposit, purchase, sale] = preview.entries
-
-      assert %Decimal{} = sale.hash_price
-      assert Decimal.to_string(sale.hash_price, :normal) == "12.5"
-      assert purchase.hash_price == nil
-      assert deposit.hash_price == nil
-    end
-
-    # ADR-0053 A1: a sale credits its `amount` less the refund, a purchase
-    # debits its `amount` plus the refund, so each row's bookings net to its
-    # `amount`, PP's cash; the hash keeps reading the `amount`.
-    test "the parent books its amount less the refund on a sale, plus it on a purchase", %{
-      preview: preview
-    } do
-      [_deposit, purchase, sale] = preview.entries
-
-      assert [refund] = sale.companion_entries
-      assert Decimal.equal?(sale.gross_amount, Decimal.new("95.00"))
-      assert Decimal.equal?(refund.gross_amount, Decimal.new("25.00"))
-      assert Decimal.equal?(sale.hash_amount, Decimal.new("120.00"))
-      assert Decimal.equal?(purchase.gross_amount, Decimal.new("100.00"))
-
-      body =
-        Jason.encode!(%{
-          version: 1,
-          transactions: [
-            %{
-              type: "PURCHASE",
-              account: "Test-Cash",
-              portfolio: "Test-Depot",
-              date: "2024-01-15",
-              currency: "EUR",
-              amount: Jason.Fragment.new("1001.5"),
-              shares: Jason.Fragment.new("10.0"),
-              security: %{name: "Synthetic AG", currency: "EUR"},
-              units: [
-                %{type: "FEE", amount: Jason.Fragment.new("2.5")},
-                %{type: "TAX", amount: Jason.Fragment.new("-1.0")}
-              ]
-            }
-          ]
-        })
-
-      assert {:ok, %Preview{errors: [], entries: [buy]}} = JsonParser.parse(body)
-      assert [buy_refund] = buy.companion_entries
-      assert Decimal.equal?(buy.gross_amount, Decimal.new("1002.50"))
-      assert Decimal.equal?(buy_refund.gross_amount, Decimal.new("1.00"))
-      assert Decimal.equal?(buy.hash_amount, Decimal.new("1001.50"))
-    end
-
-    # ADR-0053 A2: the price comes from the gross value, as Portfolio
-    # Performance derives it (PortfolioTransaction.getGrossValueAmount):
-    # a sale's (amount + fees + signed taxes) / shares, a purchase's
-    # (amount - fees - signed taxes) / shares. The hash keeps the old one.
-    test "prices a trade from its gross value, its negative tax with its sign", %{
-      preview: preview
-    } do
-      [_deposit, purchase, sale] = preview.entries
-
-      # (120.0 + 5.0 - 25.0) / 10.0; before the amendment (120.0 + 5.0) / 10.0.
-      assert Decimal.equal?(sale.price, Decimal.new("10.00"))
-      assert Decimal.equal?(sale.hash_price, Decimal.new("12.50"))
-      assert Decimal.equal?(purchase.price, Decimal.new("10.00"))
-
-      body =
-        Jason.encode!(%{
-          version: 1,
-          transactions: [
-            %{
-              type: "PURCHASE",
-              account: "Test-Cash",
-              portfolio: "Test-Depot",
-              date: "2024-01-15",
-              currency: "EUR",
-              amount: Jason.Fragment.new("1001.5"),
-              shares: Jason.Fragment.new("10.0"),
-              security: %{name: "Synthetic AG", currency: "EUR"},
-              units: [
-                %{type: "FEE", amount: Jason.Fragment.new("2.5")},
-                %{type: "TAX", amount: Jason.Fragment.new("-1.0")}
-              ]
-            }
-          ]
-        })
-
-      # (1001.5 - 2.5 - (-1.0)) / 10.0; before the amendment
-      # (1001.5 - 2.5) / 10.0 = 99.9.
-      assert {:ok, %Preview{errors: [], entries: [buy]}} = JsonParser.parse(body)
-      assert Decimal.equal?(buy.price, Decimal.new("100.00"))
-      assert Decimal.equal?(buy.hash_price, Decimal.new("99.90"))
-    end
+  # - The content hash reads the `amount`, whatever the row books. A kind that
+  #   settles no cash (a delivery, a security transfer) books and hashes none.
+  # - Only a trade has a price: its gross value over its shares, which is the
+  #   `amount` less fees and taxes on a purchase and plus them on a sale.
+  # - A negative TAX unit is a refund booked beside the row: a credit books
+  #   its `amount` less the refund, a debit its `amount` plus it, so the two
+  #   together move the `amount`. The price reads the refund with its sign;
+  #   the hash keeps the price read before the refund counted.
+  # - A figure the ledger's six decimals round to 0, the residue a converter's
+  #   binary floats leave, is no refund.
+  # - An amount is read to its last digit, written as a number or as a text.
+  test "a row books its amount, a trade at its gross price, and its hash reads the amount" do
+    books!([
+      {"PURCHASE", [amount: num("1502.5"), units: units(FEE: "2.5")],
+       kind: "buy",
+       gross_amount: "1502.5",
+       hash_amount: "1502.5",
+       quantity: "10",
+       price: "150.0",
+       hash_price: nil,
+       fees: "2.5",
+       taxes: "0"},
+      {"SALE", [amount: num("1800.0"), units: units(FEE: "2.5", TAX: "12.0")],
+       gross_amount: "1800.0",
+       hash_amount: "1800.0",
+       price: "181.45",
+       hash_price: nil,
+       fees: "2.5",
+       taxes: "12.0"},
+      {"DIVIDEND", [amount: num("9.13"), units: units(TAX: "2.41")],
+       gross_amount: "9.13", hash_amount: "9.13", price: nil, fees: "0", taxes: "2.41"},
+      {"INTEREST", [units: units(TAX: "1.2", TAX: "0.3")],
+       gross_amount: "100.00", price: nil, taxes: "1.5"},
+      {"DEPOSIT", [], gross_amount: "100.00", hash_amount: "100.00", price: nil},
+      {"REMOVAL", [], gross_amount: "100.00", hash_amount: "100.00", price: nil},
+      {"FEE", [], gross_amount: "100.00", hash_amount: "100.00", price: nil},
+      {"TAX", [], gross_amount: "100.00", hash_amount: "100.00", price: nil},
+      {"TAX_REFUND", [], gross_amount: "100.00", hash_amount: "100.00", price: nil},
+      {"CASH_TRANSFER", [], gross_amount: "100.00", hash_amount: "100.00", price: nil},
+      {"INBOUND_DELIVERY", [], gross_amount: nil, hash_amount: nil, price: nil, quantity: "10"},
+      {"OUTBOUND_DELIVERY", [], gross_amount: nil, hash_amount: nil, price: nil, quantity: "10"},
+      {"SECURITY_TRANSFER", [], gross_amount: nil, hash_amount: nil, price: nil, quantity: "10"},
+      # A refund inside a credit, inside a sale and inside a debit.
+      {"DIVIDEND", [amount: num("181.49"), units: units(TAX: "27.00", TAX: "-0.01")],
+       gross_amount: "181.48",
+       hash_amount: "181.49",
+       hash_price: nil,
+       taxes: "27.00",
+       refund: "0.01"},
+      {"SALE", [amount: num("120.0"), units: units(FEE: "5.0", TAX: "-25.0")],
+       gross_amount: "95.0",
+       hash_amount: "120.0",
+       price: "10.0",
+       hash_price: "12.5",
+       refund: "25.0"},
+      {"PURCHASE", [amount: num("1001.5"), units: units(FEE: "2.5", TAX: "-1.0")],
+       gross_amount: "1002.5",
+       hash_amount: "1001.5",
+       price: "100.0",
+       hash_price: "99.9",
+       refund: "1.0"},
+      {"TAX", [amount: num("1.0"), units: units(TAX: "-1.0")],
+       gross_amount: "2.0", refund: "1.0"},
+      {"DIVIDEND", [units: units(TAX: "-1.50", TAX: "-0.25")],
+       gross_amount: "98.25", refund: ["1.50", "0.25"]},
+      # Residues that round to 0, and one that does not.
+      {"PURCHASE", [units: units(TAX: "-2.2e-16", FEE: "-2.2e-16")], taxes: "0", refund: nil},
+      {"INBOUND_DELIVERY", [units: units(TAX: "-0.0000004")], refund: nil},
+      {"PURCHASE", [units: units(TAX: "-0.0000005")], refund: "0.0000005"},
+      {"FEE", [amount: "0.0000004"], gross_amount: "0.0000004"},
+      # Every digit of an amount.
+      {"DEPOSIT", [amount: num("12345678901234.123456")], gross_amount: "12345678901234.123456"},
+      {"DEPOSIT", [amount: "0.10"], gross_amount: "0.10"},
+      {"DEPOSIT", [amount: 1500], gross_amount: "1500"}
+    ])
   end
 
-  # User story (ADR-0053 A5, K14, #1118; risk-tier: money):
-  # As the operator dropping a JSON export whose sale's own booking would
-  # credit nothing or less, because the tax refund split off it is larger
-  # than the cash it moved, or because the cash itself is nothing,
-  # I want that row named in the preview with what to do instead, in the
-  # page's notation, while the rest of the file previews,
-  # so that the sale is never silently skipped at apply.
+  # The refund reads as the row it was split off: its day, its accounts, its
+  # security, and the row it came from.
+  test "a refund split off a row carries the row's day, accounts and security" do
+    entry = outcome(json([row("SALE", time: "15:30", units: units(TAX: "-25.0"))]))
+
+    assert [%Entry{kind: "tax_refund", source_row: "1.tax_refund.1"} = refund] =
+             entry.companion_entries
+
+    same = ~w(date time currency_code security written_name pp_portfolio_name pp_account_name)a
+    assert Map.take(refund, same) == Map.take(entry, same)
+    assert {refund.quantity, refund.price} == {nil, nil}
+    assert facts(refund, fees: "0", taxes: "0") == [fees: "0", taxes: "0"]
+    assert refund.note == "Auto-split tax refund from entry 1"
+  end
+
+  # User story (E25 S4, F70):
+  # As a local portfolio maintainer with a date typo in my export
+  # ("0219-03-07" instead of 2019-03-07),
+  # I want the row refused with the form its date takes,
+  # so that one bad booking cannot poison every derived metric and I can fix
+  # the source and re-import.
   #
-  # Acceptance criteria (board ux-design-2026-10-07/01-import-preview ③;
-  # the α closing act, UAT persona):
-  # - A sale whose `amount` less its split-off refunds is 0 or less is a
-  #   row error in the board's sentence, its `amount` named as the board
-  #   names the cash, "Gesamtpreis", and every figure to the cent in the
-  #   reader's notation: "sell with Gesamtpreis 20.10 and a tax refund of
-  #   25.00: -4.90 would remain for the sale — row not imported. Book the
-  #   sale by hand, and the refund as a tax refund of its own."
-  # - Without a refund, a credit whose `amount` is 0 or less: "… nothing
-  #   would remain for …"; a credit other than a sale is "the booking".
-  # - In German the figures read "20,10", "25,00", "-4,90".
-  # - The file's other rows preview, with the content hash each has without
-  #   the refused row; a debit row is not refused.
-  describe "parse/2 a credit row that nets to nothing (#1118)" do
-    defp tx(fields) do
-      Map.merge(
-        %{
-          type: "SALE",
-          account: "Test-Cash",
-          portfolio: "Test-Depot",
-          date: "2024-06-14",
-          currency: "EUR",
-          shares: Jason.Fragment.new("100.0"),
-          security: %{name: "Synthetic AG", currency: "EUR"}
-        },
-        fields
-      )
-    end
+  # Acceptance criteria:
+  # - A date before 1900 or past the ledger's last is implausible.
+  test "a date that cannot be read, or cannot be, is the row's error" do
+    latest = Date.to_iso8601(BoundedDate.latest())
 
-    defp deposit do
-      %{
-        type: "DEPOSIT",
-        account: "Test-Cash",
-        date: "2024-01-02",
-        currency: "EUR",
-        amount: Jason.Fragment.new("1000.0")
-      }
-    end
+    refused!([
+      {"DEPOSIT", [date: nil], "no date — row not imported",
+       "kein Datum — Zeile nicht übernommen"},
+      {"DEPOSIT", [date: "31.12.2024"],
+       "unreadable date “31.12.2024”: use YYYY-MM-DD — row not imported",
+       "Datum „31.12.2024“ nicht lesbar: JJJJ-MM-TT angeben — Zeile nicht übernommen"},
+      {"DEPOSIT", [date: "0219-03-07"],
+       "implausible date 0219-03-07 (before 1900) — fix the booking in the source and re-import",
+       "Unplausibles Datum 0219-03-07 (vor 1900) — die Buchung in der Quelle korrigieren und " <>
+         "erneut importieren"},
+      {"DEPOSIT", [date: "3019-03-07"],
+       "implausible date 3019-03-07 (after #{latest}) — fix the booking in the source and re-import",
+       "Unplausibles Datum 3019-03-07 (nach #{latest}) — die Buchung in der Quelle korrigieren " <>
+         "und erneut importieren"}
+    ])
 
-    defp unit(type, amount), do: %{type: type, amount: Jason.Fragment.new(amount)}
-
-    defp nominal_sale do
-      tx(%{
-        amount: Jason.Fragment.new("20.1"),
-        units: [unit("FEE", "5.9"), unit("TAX", "-25.0")]
-      })
-    end
-
-    test "a sale whose refund exceeds its amount is named, and the rest previews" do
-      body = Jason.encode!(%{version: 1, transactions: [deposit(), nominal_sale()]})
-
-      assert {:ok, %Preview{entries: [kept], errors: [%{row: 2, message: message}]}} =
-               JsonParser.parse(body)
-
-      assert message ==
-               "sell with Gesamtpreis 20.10 and a tax refund of 25.00: -4.90 would remain " <>
-                 "for the sale — row not imported. Book the sale by hand, and the refund as " <>
-                 "a tax refund of its own."
-
-      {:ok, %Preview{entries: [alone]}} =
-        JsonParser.parse(Jason.encode!(%{version: 1, transactions: [deposit()]}))
-
-      assert ImportHash.compute(kept, 42) == ImportHash.compute(alone, 42)
-    end
-
-    test "a credit whose amount is nothing or less is named, a refund split off or not" do
-      body =
-        Jason.encode!(%{
-          version: 1,
-          transactions: [
-            tx(%{type: "DIVIDEND", amount: Jason.Fragment.new("0.00")}),
-            tx(%{amount: Jason.Fragment.new("25.0"), units: [unit("TAX", "-25.0")]}),
-            tx(%{type: "TAX", amount: Jason.Fragment.new("1.0"), units: [unit("TAX", "-1.0")]}),
-            tx(%{amount: Jason.Fragment.new("-1234.5")})
-          ]
-        })
-
-      assert {:ok, %Preview{entries: [debit], errors: errors}} = JsonParser.parse(body)
-      assert debit.kind == "tax"
-
-      assert errors == [
-               %{
-                 row: 1,
-                 message:
-                   "booking with Gesamtpreis 0.00: nothing would remain for the booking — " <>
-                     "row not imported. Enter the booking by hand."
-               },
-               %{
-                 row: 2,
-                 message:
-                   "sell with Gesamtpreis 25.00 and a tax refund of 25.00: 0.00 would remain " <>
-                     "for the sale — row not imported. Book the sale by hand, and the refund " <>
-                     "as a tax refund of its own."
-               },
-               # #1307: a negative amount is named for its sign, before A5.
-               %{
-                 row: 4,
-                 message:
-                   "sale with a negative amount (-1,234.50): give the magnitude; the kind " <>
-                     "carries the sign — row not imported"
-               }
-             ]
-    end
-
-    test "says it in German, its figures in the German notation" do
-      Gettext.put_locale(PortfolixirWeb.Gettext, "de")
-
-      body =
-        Jason.encode!(%{
-          version: 1,
-          transactions: [
-            nominal_sale(),
-            tx(%{type: "INTEREST", amount: Jason.Fragment.new("1.5"), units: [unit("TAX", "-2")]})
-          ]
-        })
-
-      assert {:ok, %Preview{errors: errors}} = JsonParser.parse(body)
-
-      assert Enum.map(errors, & &1.message) == [
-               "Verkauf mit Gesamtpreis 20,10 und Steuererstattung 25,00: Dem Verkauf " <>
-                 "blieben -4,90 — Zeile nicht übernommen. Den Verkauf von Hand buchen, die " <>
-                 "Erstattung als eigene Steuererstattung.",
-               "Buchung mit Gesamtpreis 1,50 und Steuererstattung 2,00: Der Buchung " <>
-                 "blieben -0,50 — Zeile nicht übernommen. Die Buchung von Hand erfassen, " <>
-                 "die Erstattung als eigene Steuererstattung."
-             ]
-    end
+    books!([{"DEPOSIT", [date: "1900-01-01"], date: ~D[1900-01-01]}])
   end
 
-  describe "parse/2 error paths" do
-    test "rejects an unsupported PP version" do
-      body = read!("invalid_version.json")
-      assert {:error, {:unsupported_version, 99}} = JsonParser.parse(body)
-    end
-
-    test "captures unknown PP types as row-level errors rather than crashing" do
-      body = read!("unknown_kind.json")
-      assert {:ok, %Preview{entries: [], errors: errors}} = JsonParser.parse(body)
-      assert [%{row: 1, message: message}] = errors
-      assert message =~ "MYSTERY_KIND"
-    end
-
-    # The parser-warning body is app-generated prose (not raw PP passthrough),
-    # so it is routed through gettext and localized; the interpolated PP type
-    # is kept verbatim as data.
-    test "localizes the app-generated unknown-type warning while keeping the PP type" do
-      Gettext.put_locale(PortfolixirWeb.Gettext, "de")
-
-      body = read!("unknown_kind.json")
-      assert {:ok, %Preview{errors: [%{message: message}]}} = JsonParser.parse(body)
-      assert message =~ "Unbekannter PP-Transaktionstyp"
-      assert message =~ "MYSTERY_KIND"
-    end
-
-    test "reports invalid JSON" do
-      assert {:error, {:invalid_json, _}} = JsonParser.parse("{not-json")
-    end
-
-    # User story:
-    # As a local portfolio maintainer with a date typo in my PP export
-    # (e.g. "0219-03-07" instead of 2019-03-07),
-    # I want the row rejected with a clear per-row error,
-    # so that one bad booking cannot poison every derived metric and I can
-    # fix the source and re-import idempotently.
-    test "rejects bookings with implausible dates (before 1900) per row" do
-      body =
-        Jason.encode!(%{
-          version: 1,
-          transactions: [
-            %{
-              type: "REMOVAL",
-              account: "Girokonto",
-              date: "0219-03-07",
-              currency: "EUR",
-              amount: 250.0
-            }
-          ]
-        })
-
-      assert {:ok, %Preview{entries: [], errors: [%{row: 1, message: message}]}} =
-               JsonParser.parse(body)
-
-      assert message =~ "implausible date 0219-03-07"
-      assert message =~ "re-import"
-    end
-
-    # E25 S4, F70: the ledger refuses a date past its bounded range, so the
-    # parser names the row instead of letting the apply fail on it.
-    test "rejects bookings dated past the ledger's range per row" do
-      body =
-        Jason.encode!(%{
-          version: 1,
-          transactions: [
-            %{
-              type: "REMOVAL",
-              account: "Girokonto",
-              date: "3019-03-07",
-              currency: "EUR",
-              amount: 250.0
-            }
-          ]
-        })
-
-      assert {:ok, %Preview{entries: [], errors: [%{row: 1, message: message}]}} =
-               JsonParser.parse(body)
-
-      assert message =~ "implausible date 3019-03-07"
-      assert message =~ "re-import"
-    end
-
-    # Acceptance criteria (E25 S4, G24): a name or note the ledger cannot
-    # store is the row's error, naming the field.
-    test "names the row whose text the ledger cannot store" do
-      deposit = fn overrides ->
-        Map.merge(
-          %{
-            type: "DEPOSIT",
-            account: "Girokonto",
-            date: "2026-03-07",
-            currency: "EUR",
-            amount: 250.0
-          },
-          overrides
-        )
+  # User story (#1306; risk-tier: idempotency):
+  # As the operator dropping a Portfolio Performance JSON export,
+  # I want a time of day the parser cannot read named with the forms it reads,
+  # so that two same-day rows whose times were both dropped never fold into
+  # one booking, the second counted as already imported.
+  #
+  # Acceptance criteria:
+  # - A blank time is no time, as an absent one is; a time that is not a text
+  #   is unreadable too.
+  test "a time that cannot be read is the row's error, and two times are two bookings" do
+    refused!(
+      for {time, shown} <- [
+            {"9:15 AM", "9:15 AM"},
+            {"2025-03-03T09:45", "2025-03-03T09:45"},
+            {915, "915"}
+          ] do
+        {"REMOVAL", [time: time],
+         "unreadable time “#{shown}”: use HH:MM or HH:MM:SS — row not imported",
+         "Uhrzeit „#{shown}“ nicht lesbar: HH:MM oder HH:MM:SS angeben — Zeile nicht übernommen"}
       end
+    )
 
-      body =
-        Jason.encode!(%{
-          version: 1,
-          transactions: [
-            deposit.(%{security: %{name: String.duplicate("a", 256), currency: "EUR"}}),
-            deposit.(%{portfolio: "Depot\u0000A"}),
-            deposit.(%{note: "broken\u0000note"}),
-            deposit.(%{})
-          ]
-        })
+    books!([
+      {"REMOVAL", [time: "09:15"], time: ~T[09:15:00]},
+      {"REMOVAL", [time: "09:45:30"], time: ~T[09:45:30]},
+      {"REMOVAL", [time: "  "], time: nil},
+      {"REMOVAL", [], time: nil}
+    ])
 
-      assert {:ok, %Preview{entries: [entry], errors: errors}} = JsonParser.parse(body)
-      assert entry.source_row == 4
+    hashes =
+      for time <- [nil, "09:15", "09:45:30"],
+          do: json([row("REMOVAL", time: time)]) |> outcome() |> ImportHash.compute(42)
 
-      assert [%{row: 1, message: first}, %{row: 2, message: second}, %{row: 3, message: third}] =
-               errors
-
-      assert first =~ "security name"
-      assert second =~ "portfolio"
-      assert third =~ "note"
-    end
+    assert Enum.uniq(hashes) == hashes
   end
 
   # User story (#948):
@@ -587,626 +243,53 @@ defmodule Portfolixir.Imports.PortfolioPerformance.JsonParserTest do
   # creates an account in a currency nobody can value.
   #
   # Acceptance criteria (board ux-design-2026-10-04/09-import-correction):
-  # - A booking currency outside the catalog's list ("EURO", "XEU") is the row
-  #   error "currency “EURO” is not supported — row not imported", the value
-  #   quoted as the file wrote it, upper-cased; the rest of the file previews.
-  # - A currency that is present but not a string is a row error naming the
-  #   value as written. An absent currency keeps today's default.
-  # - A security currency outside the list is the row error "security
-  #   currency “XEU” is not supported — row not imported", on every row that
-  #   names that security.
-  # - A lower-case code is normalised and accepted, as today.
-  # - The German messages read "Währung „EURO“ wird nicht unterstützt — Zeile
-  #   nicht übernommen" and "Wertpapierwährung „XEU“ wird nicht unterstützt —
-  #   Zeile nicht übernommen".
-  describe "parse/2 currency codes (#948)" do
-    defp deposit(overrides) do
-      Map.merge(
-        %{
-          "type" => "DEPOSIT",
-          "account" => "Girokonto",
-          "date" => "2026-03-07",
-          "currency" => "EUR",
-          "amount" => "250.00"
-        },
-        overrides
-      )
-    end
+  # - The booking's currency and the security's are each named as such, the
+  #   value quoted as the file wrote it, a code upper-cased.
+  # - The value stands on one line, at most 40 characters of it, a cut marked:
+  #   a character the operator cannot see, or that would break the line, is
+  #   spelled out, a number keeps its digits (in scientific notation when its
+  #   exponent alone would outrun the cap), a nested value reads as compact
+  #   JSON.
+  # - A lower-case code is accepted; an absent, blank or null one is none, and
+  #   the apply books the row in its default.
+  test "a currency the catalog does not list is the row's error, quoted as the file wrote it" do
+    refused!(
+      for {currency, shown} <- [
+            {"EURO", "EURO"},
+            {" xeu ", "XEU"},
+            {42, "42"},
+            {true, "true"},
+            {"1.50", "1.50"},
+            {num("1.50"), "1.50"},
+            {num("1.5e100"), "1.5E+100"},
+            {num("[1.50]"), "[1.50]"},
+            {num(~s({"code": [1, "EUR"]})), ~s({"code":[1,"EUR"]})},
+            {num(String.duplicate("9", 1000)), String.duplicate("9", 40) <> "…"},
+            {String.duplicate("X", 40), String.duplicate("X", 40)},
+            {String.duplicate("X", 45), String.duplicate("X", 40) <> "…"},
+            {"EU\nR", "EU[U+000A]R"},
+            {"EU\u200bR", "EU[U+200B]R"}
+          ] do
+        {"DEPOSIT", [currency: currency],
+         "currency “#{shown}” is not supported — row not imported",
+         "Währung „#{shown}“ wird nicht unterstützt — Zeile nicht übernommen"}
+      end ++
+        for {currency, shown} <- [{"XEU", "XEU"}, {7, "7"}] do
+          {"PURCHASE", [security: %{name: "Example Fund", currency: currency}],
+           "security currency “#{shown}” is not supported — row not imported",
+           "Wertpapierwährung „#{shown}“ wird nicht unterstützt — Zeile nicht übernommen"}
+        end
+    )
 
-    defp purchase(security) do
-      %{
-        "type" => "PURCHASE",
-        "account" => "Girokonto",
-        "portfolio" => "Depot",
-        "date" => "2026-03-09",
-        "currency" => "EUR",
-        "amount" => "100.00",
-        "shares" => "2",
-        "security" => Map.merge(%{"name" => "Example Fund", "isin" => nil}, security)
-      }
-    end
-
-    defp parse_rows(rows) do
-      JsonParser.parse(Jason.encode!(%{"version" => 1, "transactions" => rows}))
-    end
-
-    test "a booking currency the catalog does not list is a row error; the rest previews" do
-      assert {:ok, %Preview{entries: [entry], errors: errors}} =
-               parse_rows([
-                 deposit(%{"currency" => "EURO"}),
-                 deposit(%{}),
-                 deposit(%{"currency" => " xeu "})
-               ])
-
-      assert entry.source_row == 2
-
-      assert errors == [
-               %{row: 1, message: "currency “EURO” is not supported — row not imported"},
-               %{row: 3, message: "currency “XEU” is not supported — row not imported"}
-             ]
-    end
-
-    test "a currency that is present but not a string is a row error naming the value" do
-      assert {:ok, %Preview{entries: [_sound], errors: errors}} =
-               parse_rows([
-                 deposit(%{"currency" => 42}),
-                 deposit(%{}),
-                 deposit(%{"currency" => true})
-               ])
-
-      assert errors == [
-               %{row: 1, message: "currency “42” is not supported — row not imported"},
-               %{row: 3, message: "currency “true” is not supported — row not imported"}
-             ]
-    end
-
-    test "an absent currency keeps today's default, and a lower-case code is accepted" do
-      assert {:ok, %Preview{errors: [], entries: [absent, null, lower]}} =
-               parse_rows([
-                 Map.delete(deposit(%{}), "currency"),
-                 deposit(%{"currency" => nil}),
-                 deposit(%{"currency" => "usd"})
-               ])
-
-      assert absent.currency_code == nil
-      assert null.currency_code == nil
-      assert lower.currency_code == "USD"
-    end
-
-    test "a security currency the catalog does not list fails every row naming that security" do
-      assert {:ok, %Preview{entries: entries, errors: errors}} =
-               parse_rows([
-                 purchase(%{"currency" => "XEU"}),
-                 deposit(%{}),
-                 purchase(%{"currency" => "XEU"}),
-                 purchase(%{"name" => "Other Fund", "currency" => "usd"}),
-                 purchase(%{"name" => "Third Fund", "currency" => 7})
-               ])
-
-      assert Enum.map(entries, & &1.source_row) == [2, 4]
-      assert Enum.at(entries, 1).security.currency == "USD"
-
-      assert errors == [
-               %{row: 1, message: "security currency “XEU” is not supported — row not imported"},
-               %{row: 3, message: "security currency “XEU” is not supported — row not imported"},
-               %{row: 5, message: "security currency “7” is not supported — row not imported"}
-             ]
-    end
-
-    # A blank currency, the booking's or the security's, reads as absent, as
-    # the matching's normal form reads it and as the handbook says.
-    test "an absent or blank currency keeps today's default" do
-      assert {:ok, %Preview{errors: [], entries: [absent, blank, blank_booking]}} =
-               parse_rows([
-                 purchase(%{}),
-                 purchase(%{"currency" => "  "}),
-                 deposit(%{"currency" => "  "})
-               ])
-
-      assert absent.security.currency == nil
-      assert blank.security.currency == nil
-      assert blank_booking.currency_code == nil
-    end
-
-    # The value is named as the file wrote it, on one line and at most 40
-    # characters long: a cut is marked, a character the operator cannot see or
-    # that would break the line is spelled out, a number keeps its digits (in
-    # scientific notation when its exponent alone would outrun the cap) and a
-    # nested value reads as compact JSON, its numbers with their digits too.
-    test "names an unsupported currency as written, spelled out and capped" do
-      long = String.duplicate("X", 45)
-      digits = String.duplicate("9", 1000)
-
-      body = """
-      {"version": 1, "transactions": [
-        #{raw_deposit(~s("1.50"))},
-        #{raw_deposit("1.50")},
-        #{raw_deposit(~s("EU\\nR"))},
-        #{raw_deposit(~s("EU\\u200bR"))},
-        #{raw_deposit(~s("#{long}"))},
-        #{raw_deposit(digits)},
-        #{raw_deposit(~s({"code": [1, "EUR"]}))},
-        #{raw_deposit("1.5e100")},
-        #{raw_deposit("[1.50]")}
-      ]}
-      """
-
-      assert {:ok, %Preview{entries: [], errors: errors}} = JsonParser.parse(body)
-
-      shown =
-        Enum.map(errors, fn %{message: message} ->
-          [_, value] =
-            Regex.run(~r/^currency “(.*)” is not supported — row not imported$/, message)
-
-          value
-        end)
-
-      assert shown == [
-               "1.50",
-               "1.50",
-               "EU[U+000A]R",
-               "EU[U+200B]R",
-               String.duplicate("X", 40) <> "…",
-               String.duplicate("9", 40) <> "…",
-               ~s({"code":[1,"EUR"]}),
-               "1.5E+100",
-               "[1.50]"
-             ]
-    end
-
-    defp raw_deposit(currency) do
-      ~s({"type": "DEPOSIT", "account": "Girokonto", "date": "2026-03-07", ) <>
-        ~s("amount": "250.00", "currency": #{currency}})
-    end
-
-    test "names both currency refusals in German" do
-      Gettext.put_locale(PortfolixirWeb.Gettext, "de")
-
-      assert {:ok, %Preview{errors: [booking, security]}} =
-               parse_rows([deposit(%{"currency" => "EURO"}), purchase(%{"currency" => "XEU"})])
-
-      assert booking.message == "Währung „EURO“ wird nicht unterstützt — Zeile nicht übernommen"
-
-      assert security.message ==
-               "Wertpapierwährung „XEU“ wird nicht unterstützt — Zeile nicht übernommen"
-    end
-  end
-
-  # User story (#1188, #1177; Sprint 21 α5; ADR-0053 A8 and A9, K16 to K18):
-  # As the operator dropping a Portfolio Performance JSON export whose
-  # delivery or transfer carries a tax refund, or whose booking carries a
-  # negative fee unit,
-  # I want that row named in the preview with its remedy, and the rest of
-  # the file to preview,
-  # so that one row the ledger cannot carry never rolls back the whole file,
-  # books a refund on an account Portfolio Performance never moved, or
-  # stores a fee refund as a fee.
-  #
-  # Acceptance criteria (board ux-design-2026-10-09/07-imports ③):
-  # - K16: of a deposit, an inbound delivery with a TAX unit of -0.40 and a
-  #   purchase, the delivery is the one row error, "inbound delivery with a
-  #   tax refund of 0.40: an inbound delivery moves no cash, so the refund
-  #   would have no account — row not imported. Book the inbound delivery
-  #   by hand without it; if money did move, book that as a tax refund of
-  #   its own."; the deposit and the purchase preview.
-  # - An outbound delivery and a security transfer read the same, each in
-  #   its own words.
-  # - K17: a cash transfer with a TAX unit of -5.00 is the row error
-  #   "transfer with a tax refund of 5.00: a transfer moves cash between two
-  #   accounts, and a refund split off it would land on one side only — row
-  #   not imported. …"; the deposit previews.
-  # - K18: a purchase with FEE units 5.00 and -2.00 is the row error
-  #   "booking with a negative fee (-2.00): the import does not book a fee
-  #   refund yet — row not imported. Enter the booking by hand, with its
-  #   fees less the refund (3.00)."; a sale reads "sell … Book the sale by
-  #   hand …". It is named before A8's and A5's refusals.
-  # - The preview keeps each refused row's would-be entry as it is built
-  #   today, its split-off refund and its fees of 7.00 included, so its
-  #   content hash does not move (K25).
-  # - In German, with the figures in the German notation.
-  describe "parse/2 a refund or a fee refund the row cannot carry (#1188, #1177)" do
-    test "K16: a delivery with a negative tax unit is a row error, and the rest previews" do
-      assert {:ok, %Preview{entries: [deposit, buy], errors: errors, refused_credits: refused}} =
-               JsonParser.parse(read!("k16_delivery_negative_tax.json"))
-
-      assert {deposit.source_row, deposit.kind, buy.source_row, buy.kind} ==
-               {1, "deposit", 3, "buy"}
-
-      assert errors == [
-               %{
-                 row: 2,
-                 message:
-                   "inbound delivery with a tax refund of 0.40: an inbound delivery moves no " <>
-                     "cash, so the refund would have no account — row not imported. Book the " <>
-                     "inbound delivery by hand without it; if money did move, book that as a " <>
-                     "tax refund of its own."
-               }
-             ]
-
-      assert [%{row: 2, entry: %Entry{kind: "inbound_delivery"} = delivery}] = refused
-      assert [%Entry{kind: "tax_refund", gross_amount: refund}] = delivery.companion_entries
-      assert Decimal.equal?(refund, Decimal.new("0.40"))
-    end
-
-    test "an outbound delivery and a security transfer are named in their own words" do
-      body =
-        Jason.encode!(%{
-          version: 1,
-          transactions: [
-            delivery("OUTBOUND_DELIVERY", %{}),
-            delivery("SECURITY_TRANSFER", %{otherPortfolio: "Test-Depot-2"})
-          ]
-        })
-
-      assert {:ok, %Preview{entries: [], errors: errors, refused_credits: [_, _]}} =
-               JsonParser.parse(body)
-
-      assert Enum.map(errors, & &1.message) == [
-               "outbound delivery with a tax refund of 0.40: an outbound delivery moves no " <>
-                 "cash, so the refund would have no account — row not imported. Book the " <>
-                 "outbound delivery by hand without it; if money did move, book that as a " <>
-                 "tax refund of its own.",
-               "security transfer with a tax refund of 0.40: a security transfer moves no " <>
-                 "cash, so the refund would have no account — row not imported. Book the " <>
-                 "security transfer by hand without it; if money did move, book that as a " <>
-                 "tax refund of its own."
-             ]
-    end
-
-    test "K17: a cash transfer with a negative tax unit is a row error, and the deposit previews" do
-      assert {:ok, %Preview{entries: [deposit], errors: errors, refused_credits: refused}} =
-               JsonParser.parse(read!("k17_transfer_negative_tax.json"))
-
-      assert deposit.kind == "deposit"
-
-      assert errors == [
-               %{
-                 row: 2,
-                 message:
-                   "transfer with a tax refund of 5.00: a transfer moves cash between two " <>
-                     "accounts, and a refund split off it would land on one side only — row " <>
-                     "not imported. Book the transfer by hand without it; if money did move, " <>
-                     "book that as a tax refund of its own."
-               }
-             ]
-
-      # The would-be entry as Sprint 20 booked it: the transfer at 105.00,
-      # the refund 5.00 beside it (K20 reads it).
-      assert [%{row: 2, entry: %Entry{kind: "cash_transfer"} = transfer}] = refused
-      assert Decimal.equal?(transfer.gross_amount, Decimal.new("105.00"))
-      assert [%Entry{kind: "tax_refund", gross_amount: refund}] = transfer.companion_entries
-      assert Decimal.equal?(refund, Decimal.new("5.00"))
-    end
-
-    test "K18: a negative FEE unit is a row error, its would-be entry keeping the fees its hash reads" do
-      assert {:ok, %Preview{entries: [deposit], errors: errors, refused_credits: refused}} =
-               JsonParser.parse(read!("k18_negative_fee.json"))
-
-      assert deposit.kind == "deposit"
-
-      assert errors == [
-               %{
-                 row: 2,
-                 message:
-                   "booking with a negative fee (-2.00): the import does not book a fee " <>
-                     "refund yet — row not imported. Enter the booking by hand, with its fees " <>
-                     "less the refund (3.00)."
-               }
-             ]
-
-      assert [%{row: 2, entry: %Entry{kind: "buy"} = buy}] = refused
-      assert Decimal.equal?(buy.fees, Decimal.new("7.00"))
-      assert Decimal.equal?(buy.price, Decimal.new("99.60"))
-      assert Decimal.equal?(buy.gross_amount, Decimal.new("1003.00"))
-    end
-
-    test "a negative FEE unit is named first, before a refund the row cannot carry" do
-      fee_refund = [unit("FEE", "4.90"), unit("FEE", "-1.90"), unit("TAX", "-25.0")]
-
-      body =
-        Jason.encode!(%{
-          version: 1,
-          transactions: [
-            tx(%{amount: Jason.Fragment.new("20.1"), units: fee_refund}),
-            delivery("INBOUND_DELIVERY", %{units: [unit("FEE", "-1.90"), unit("TAX", "-0.40")]})
-          ]
-        })
-
-      assert {:ok, %Preview{entries: [], errors: errors}} = JsonParser.parse(body)
-
-      assert Enum.map(errors, & &1.message) == [
-               "sell with a negative fee (-1.90): the import does not book a fee refund " <>
-                 "yet — row not imported. Book the sale by hand, with its fees less the " <>
-                 "refund (3.00).",
-               "booking with a negative fee (-1.90): the import does not book a fee refund " <>
-                 "yet — row not imported. Enter the booking by hand without a fee."
-             ]
-    end
-
-    # User story (#1177's negative FEE unit, Sprint 21 α5 review S1; ADR-0053
-    # A9; #1188): As the operator whose row refunds more fee than it charges,
-    # I want the remedy to name what to enter in the booking drawer,
-    # so that I never try to book a negative fee, which the ledger refuses,
-    # and the booking I enter moves the cash Portfolio Performance shows.
-    #
-    # Acceptance criteria:
-    # - A purchase of 10 with FEE units 1.00 and -2.00 (net -1.00) and
-    #   `amount` 1,003.00 (Portfolio Performance's price 100.40): the drawer
-    #   books quantity × price without a fee, so the remedy names the price
-    #   that books 1,003.00: "booking with a negative fee (-2.00): … — row
-    #   not imported. Enter the booking by hand without a fee, at the price
-    #   100.30 (Gesamtpreis 1,003.00 ÷ 10)."; a sale of 100 at 20.10 reads
-    #   "Book the sale by hand without a fee, at the price 0.201 (Gesamtpreis
-    #   20.10 ÷ 100)."
-    # - A sale of a USD security through the EUR account (the drawer asks
-    #   its settlement amount): "Book the sale by hand without a fee, with
-    #   the settlement amount 20.10 (the Gesamtpreis Portfolio Performance
-    #   shows)."
-    # - A dividend (the drawer asks its cash) keeps "Enter the booking by
-    #   hand at the cash Portfolio Performance shows, Gesamtpreis 20.10,
-    #   without a fee."
-    # - A row that moves no cash (a delivery) reads "… by hand without a
-    #   fee."
-    # - A net of zero or above keeps "with its fees less the refund (…)".
-    # - In German: "… Die Buchung von Hand ohne Gebühr erfassen, zum Kurs
-    #   100,30 (Gesamtpreis 1.003,00 ÷ 10)."
-    test "a fee refund larger than the fees names what to enter, never a negative fee" do
-      over = [unit("FEE", "1.00"), unit("FEE", "-2.00")]
-
-      body =
-        Jason.encode!(%{
-          version: 1,
-          transactions: [
-            tx(%{
-              type: "PURCHASE",
-              amount: Jason.Fragment.new("1003.00"),
-              shares: Jason.Fragment.new("10"),
-              units: over
-            }),
-            tx(%{amount: Jason.Fragment.new("20.10"), units: over}),
-            tx(%{
-              amount: Jason.Fragment.new("20.10"),
-              units: [unit("FEE", "2"), unit("FEE", "-2")]
-            }),
-            tx(%{
-              amount: Jason.Fragment.new("20.10"),
-              security: %{name: "Synthetic Corp", currency: "USD"},
-              units: over
-            }),
-            tx(%{type: "DIVIDEND", amount: Jason.Fragment.new("20.10"), units: over})
-          ]
-        })
-
-      assert {:ok, %Preview{entries: [], errors: errors}} = JsonParser.parse(body)
-
-      assert Enum.map(errors, & &1.message) == [
-               "booking with a negative fee (-2.00): the import does not book a fee refund " <>
-                 "yet — row not imported. Enter the booking by hand without a fee, at the " <>
-                 "price 100.30 (Gesamtpreis 1,003.00 ÷ 10).",
-               "sell with a negative fee (-2.00): the import does not book a fee refund yet " <>
-                 "— row not imported. Book the sale by hand without a fee, at the price " <>
-                 "0.201 (Gesamtpreis 20.10 ÷ 100).",
-               "sell with a negative fee (-2.00): the import does not book a fee refund yet " <>
-                 "— row not imported. Book the sale by hand, with its fees less the refund " <>
-                 "(0.00).",
-               "sell with a negative fee (-2.00): the import does not book a fee refund yet " <>
-                 "— row not imported. Book the sale by hand without a fee, with the " <>
-                 "settlement amount 20.10 (the Gesamtpreis Portfolio Performance shows).",
-               "booking with a negative fee (-2.00): the import does not book a fee refund " <>
-                 "yet — row not imported. Enter the booking by hand at the cash Portfolio " <>
-                 "Performance shows, Gesamtpreis 20.10, without a fee."
-             ]
-
-      Gettext.put_locale(PortfolixirWeb.Gettext, "de")
-      assert {:ok, %Preview{errors: errors}} = JsonParser.parse(body)
-
-      assert Enum.map(errors, & &1.message) |> Enum.take(4) == [
-               "Buchung mit einer negativen Gebühr (-2,00): Eine Gebührenerstattung bucht der " <>
-                 "Import noch nicht — Zeile nicht übernommen. Die Buchung von Hand ohne Gebühr " <>
-                 "erfassen, zum Kurs 100,30 (Gesamtpreis 1.003,00 ÷ 10).",
-               "Verkauf mit einer negativen Gebühr (-2,00): Eine Gebührenerstattung bucht der " <>
-                 "Import noch nicht — Zeile nicht übernommen. Den Verkauf von Hand ohne Gebühr " <>
-                 "buchen, zum Kurs 0,201 (Gesamtpreis 20,10 ÷ 100).",
-               "Verkauf mit einer negativen Gebühr (-2,00): Eine Gebührenerstattung bucht der " <>
-                 "Import noch nicht — Zeile nicht übernommen. Den Verkauf von Hand buchen, mit " <>
-                 "den Gebühren abzüglich der Erstattung (0,00).",
-               "Verkauf mit einer negativen Gebühr (-2,00): Eine Gebührenerstattung bucht der " <>
-                 "Import noch nicht — Zeile nicht übernommen. Den Verkauf von Hand ohne Gebühr " <>
-                 "buchen, mit dem Abrechnungsbetrag 20,10 (der Gesamtpreis, den Portfolio " <>
-                 "Performance zeigt)."
-             ]
-
-      body =
-        Jason.encode!(%{
-          version: 1,
-          transactions: [delivery("OUTBOUND_DELIVERY", %{units: over})]
-        })
-
-      assert {:ok, %Preview{errors: [%{message: message}]}} = JsonParser.parse(body)
-
-      assert message ==
-               "Buchung mit einer negativen Gebühr (-2,00): Eine Gebührenerstattung bucht der " <>
-                 "Import noch nicht — Zeile nicht übernommen. Die Buchung ohne Gebühr von Hand " <>
-                 "erfassen."
-    end
-
-    # User story (a fee refund on a row without a currency): As the operator
-    # whose hand-written file leaves out `currency`, which books in EUR,
-    # I want the remedy to name what the booking drawer asks for a EUR trade,
-    # so that I can enter it: the drawer of a EUR security asks its price,
-    # not a settlement amount.
-    #
-    # Acceptance criteria:
-    # - A purchase of 4 shares of a EUR security for 50.00 with a FEE unit of
-    #   -3.00 and no `currency`, absent or blank: "… without a fee, at the
-    #   price 12.50 (Gesamtpreis 50.00 ÷ 4)."
-    # - The same purchase of a USD security books in EUR across currencies:
-    #   "… with the settlement amount 50.00 (the Gesamtpreis Portfolio
-    #   Performance shows)."
-    test "a fee refund on a row without a currency reads it as EUR" do
-      purchase = fn fields ->
-        %{
-          type: "PURCHASE",
-          amount: Jason.Fragment.new("50.00"),
-          shares: Jason.Fragment.new("4"),
-          units: [unit("FEE", "-3.00")]
-        }
-        |> tx()
-        |> Map.delete(:currency)
-        |> Map.merge(fields)
+    books!(
+      for {written, read} <- [{"usd", "USD"}, {nil, nil}, {num("null"), nil}, {"  ", nil}] do
+        {"PURCHASE", [currency: written, security: %{name: "Example Fund", currency: written}],
+         currency_code: read, security: %{currency: read}}
       end
-
-      body =
-        Jason.encode!(%{
-          version: 1,
-          transactions: [
-            purchase.(%{}),
-            purchase.(%{currency: " "}),
-            purchase.(%{security: %{name: "Synthetic Corp", currency: "USD"}})
-          ]
-        })
-
-      assert {:ok, %Preview{entries: [], errors: errors}} = JsonParser.parse(body)
-
-      head =
-        "booking with a negative fee (-3.00): the import does not book a fee refund yet — " <>
-          "row not imported. Enter the booking by hand without a fee, "
-
-      assert Enum.map(errors, & &1.message) == [
-               head <> "at the price 12.50 (Gesamtpreis 50.00 ÷ 4).",
-               head <> "at the price 12.50 (Gesamtpreis 50.00 ÷ 4).",
-               head <>
-                 "with the settlement amount 50.00 (the Gesamtpreis Portfolio Performance shows)."
-             ]
-    end
-
-    test "says it in German, its figures in the German notation" do
-      Gettext.put_locale(PortfolixirWeb.Gettext, "de")
-
-      body =
-        Jason.encode!(%{
-          version: 1,
-          transactions: [
-            delivery("INBOUND_DELIVERY", %{units: [unit("TAX", "-12.40")]}),
-            delivery("OUTBOUND_DELIVERY", %{}),
-            delivery("SECURITY_TRANSFER", %{otherPortfolio: "Test-Depot-2"}),
-            %{
-              type: "CASH_TRANSFER",
-              account: "Test-Cash",
-              otherAccount: "Test-Savings",
-              date: "2026-02-10",
-              currency: "EUR",
-              amount: Jason.Fragment.new("100.00"),
-              units: [unit("TAX", "-5.00")]
-            },
-            tx(%{
-              amount: Jason.Fragment.new("120.0"),
-              units: [unit("FEE", "4.90"), unit("FEE", "-1.90")]
-            }),
-            tx(%{
-              type: "PURCHASE",
-              amount: Jason.Fragment.new("1003.0"),
-              units: [unit("FEE", "5"), unit("FEE", "-2")]
-            })
-          ]
-        })
-
-      assert {:ok, %Preview{errors: errors}} = JsonParser.parse(body)
-
-      assert Enum.map(errors, & &1.message) == [
-               "Einlieferung mit Steuererstattung 12,40: Eine Einlieferung bewegt kein Geld, " <>
-                 "die Erstattung hätte kein Konto — Zeile nicht übernommen. Die Einlieferung " <>
-                 "ohne sie von Hand buchen; ist Geld geflossen, das als eigene " <>
-                 "Steuererstattung.",
-               "Auslieferung mit Steuererstattung 0,40: Eine Auslieferung bewegt kein Geld, " <>
-                 "die Erstattung hätte kein Konto — Zeile nicht übernommen. Die Auslieferung " <>
-                 "ohne sie von Hand buchen; ist Geld geflossen, das als eigene " <>
-                 "Steuererstattung.",
-               "Wertpapierumbuchung mit Steuererstattung 0,40: Eine Wertpapierumbuchung " <>
-                 "bewegt kein Geld, die Erstattung hätte kein Konto — Zeile nicht " <>
-                 "übernommen. Die Wertpapierumbuchung ohne sie von Hand buchen; ist Geld " <>
-                 "geflossen, das als eigene Steuererstattung.",
-               "Umbuchung mit Steuererstattung 5,00: Eine Umbuchung bewegt Geld zwischen " <>
-                 "zwei Konten, eine abgespaltene Erstattung landete nur auf einer Seite — " <>
-                 "Zeile nicht übernommen. Die Umbuchung ohne sie von Hand buchen; ist Geld " <>
-                 "geflossen, das als eigene Steuererstattung.",
-               "Verkauf mit einer negativen Gebühr (-1,90): Eine Gebührenerstattung bucht " <>
-                 "der Import noch nicht — Zeile nicht übernommen. Den Verkauf von Hand " <>
-                 "buchen, mit den Gebühren abzüglich der Erstattung (3,00).",
-               "Buchung mit einer negativen Gebühr (-2,00): Eine Gebührenerstattung bucht " <>
-                 "der Import noch nicht — Zeile nicht übernommen. Die Buchung von Hand " <>
-                 "erfassen, mit den Gebühren abzüglich der Erstattung (3,00)."
-             ]
-    end
-
-    # A delivery or a security transfer of 10 Arbolia Inc. with a TAX unit
-    # of -0.40, as Portfolio Performance writes one: a depot, no account.
-    defp delivery(type, fields) do
-      Map.merge(
-        %{
-          type: type,
-          portfolio: "Test-Depot",
-          date: "2026-02-03",
-          currency: "EUR",
-          amount: Jason.Fragment.new("999.60"),
-          shares: Jason.Fragment.new("10"),
-          security: %{name: "Arbolia Inc.", currency: "EUR"},
-          units: [unit("TAX", "-0.40")]
-        },
-        fields
-      )
-    end
+    )
   end
 
-  # User story (#1044, the JSON side):
-  # As an operator importing a Portfolio Performance JSON export that holds a
-  # transfer without its other side,
-  # I want that row named in the preview and left out,
-  # so that one incomplete row never fails the whole file after I confirm.
-  #
-  # Acceptance criteria:
-  # - A CASH_TRANSFER without `otherAccount`, and a SECURITY_TRANSFER without
-  #   `otherPortfolio`, blank or absent, is the row error "transfer without a
-  #   counter account — row not imported"; the rest of the file previews.
-  test "a transfer without its counter account or depot is a row error" do
-    transfer = fn type, overrides ->
-      Map.merge(
-        %{
-          "type" => type,
-          "date" => "2026-03-07",
-          "currency" => "EUR",
-          "amount" => "100.00"
-        },
-        overrides
-      )
-    end
-
-    body =
-      Jason.encode!(%{
-        "version" => 1,
-        "transactions" => [
-          transfer.("CASH_TRANSFER", %{"account" => "Giro"}),
-          transfer.("CASH_TRANSFER", %{"account" => "Giro", "otherAccount" => "  "}),
-          transfer.("SECURITY_TRANSFER", %{
-            "portfolio" => "Depot-A",
-            "shares" => "2",
-            "security" => %{"name" => "Example Fund", "currency" => "EUR"}
-          }),
-          transfer.("CASH_TRANSFER", %{"account" => "Giro", "otherAccount" => "Tagesgeld"})
-        ]
-      })
-
-    assert {:ok, %Preview{entries: [entry], errors: errors}} = JsonParser.parse(body)
-    assert entry.source_row == 4
-
-    assert Enum.map(errors, &{&1.row, &1.message}) == [
-             {1, "transfer without a counter account — row not imported"},
-             {2, "transfer without a counter account — row not imported"},
-             {3, "transfer without a counter account — row not imported"}
-           ]
-  end
-
-  # User story (#1044, every other kind):
+  # User story (#1044):
   # As an operator importing a JSON v1 file a converter wrote, or I edited by
   # hand,
   # I want every row that names no account or no depot the ledger could book
@@ -1214,102 +297,393 @@ defmodule Portfolixir.Imports.PortfolioPerformance.JsonParserTest do
   # so that one incomplete row never fails the whole file after I confirm.
   #
   # Acceptance criteria:
-  # - A row of a kind that moves cash without its `account`, blank or absent,
-  #   is the row error "deposit without an account — row not imported"
-  #   ("Einlage ohne Konto — Zeile nicht übernommen"), each kind in its own
-  #   words; a purchase and a sale read "buy" and "sell".
-  # - A purchase, a sale or a delivery without its `portfolio` is "buy without
-  #   a depot — row not imported" ("Kauf ohne Depot — …").
-  # - A security transfer without its `portfolio` reads as a cash transfer
-  #   without its `account` does: "transfer without an account — …".
-  # - The file's other rows preview, and so does a row that leaves out only a
-  #   name its kind does not book on: a dividend's depot, a delivery's
+  # - A name of spaces is none.
+  # - A transfer without its other side, of cash or of shares, has no counter
   #   account.
-  describe "parse/2 a row that names no account or depot to book on" do
-    @complete %{
-      "account" => "Giro",
-      "portfolio" => "Depot-A",
-      "date" => "2026-03-07",
-      "currency" => "EUR",
-      "amount" => "100.00",
-      "shares" => "2",
-      "security" => %{"name" => "Example Fund", "currency" => "EUR"}
-    }
-
-    for {type, name, message, german} <- [
-          {"PURCHASE", "account", "buy without an account", "Kauf ohne Konto"},
-          {"SALE", "account", "sell without an account", "Verkauf ohne Konto"},
-          {"DIVIDEND", "account", "dividend without an account", "Dividende ohne Konto"},
-          {"INTEREST", "account", "interest without an account", "Zinsen ohne Konto"},
-          {"DEPOSIT", "account", "deposit without an account", "Einlage ohne Konto"},
-          {"REMOVAL", "account", "removal without an account", "Entnahme ohne Konto"},
-          {"FEE", "account", "fee without an account", "Gebühren ohne Konto"},
-          {"TAX", "account", "tax without an account", "Steuern ohne Konto"},
-          {"TAX_REFUND", "account", "tax refund without an account",
-           "Steuererstattung ohne Konto"},
-          {"CASH_TRANSFER", "account", "transfer without an account", "Umbuchung ohne Konto"},
-          {"PURCHASE", "portfolio", "buy without a depot", "Kauf ohne Depot"},
-          {"SALE", "portfolio", "sell without a depot", "Verkauf ohne Depot"},
-          {"INBOUND_DELIVERY", "portfolio", "inbound delivery without a depot",
-           "Einlieferung ohne Depot"},
-          {"OUTBOUND_DELIVERY", "portfolio", "outbound delivery without a depot",
-           "Auslieferung ohne Depot"},
-          {"SECURITY_TRANSFER", "portfolio", "transfer without an account",
-           "Umbuchung ohne Konto"}
-        ] do
-      test "#{type} without its #{name}: a row error, and the deposit beside it previews" do
-        row =
-          Map.merge(@complete, %{
-            "type" => unquote(type),
-            "otherAccount" => "Tagesgeld",
-            "otherPortfolio" => "Depot-B"
-          })
-
-        body =
-          Jason.encode!(%{
-            "version" => 1,
-            "transactions" => [
-              Map.delete(row, unquote(name)),
-              Map.put(row, unquote(name), "  "),
-              Map.put(@complete, "type", "DEPOSIT"),
-              row
-            ]
-          })
-
-        assert {:ok, %Preview{entries: [deposit, complete], errors: errors}} =
-                 JsonParser.parse(body)
-
-        assert {deposit.kind, deposit.source_row, complete.source_row} == {"deposit", 3, 4}
-
-        message = unquote(message) <> " — row not imported"
-        assert errors == [%{row: 1, message: message}, %{row: 2, message: message}]
-
-        Gettext.put_locale(PortfolixirWeb.Gettext, "de")
-        assert {:ok, %Preview{errors: [error | _]}} = JsonParser.parse(body)
-        assert error.message == unquote(german) <> " — Zeile nicht übernommen"
+  # - A row that leaves out only a name its kind does not book on previews.
+  test "a row without the account or depot it books on is its error" do
+    refused!(
+      for {type, field, english, german} <- [
+            {"PURCHASE", :account, "buy without an account", "Kauf ohne Konto"},
+            {"SALE", :account, "sell without an account", "Verkauf ohne Konto"},
+            {"DIVIDEND", :account, "dividend without an account", "Dividende ohne Konto"},
+            {"INTEREST", :account, "interest without an account", "Zinsen ohne Konto"},
+            {"DEPOSIT", :account, "deposit without an account", "Einlage ohne Konto"},
+            {"REMOVAL", :account, "removal without an account", "Entnahme ohne Konto"},
+            {"FEE", :account, "fee without an account", "Gebühren ohne Konto"},
+            {"TAX", :account, "tax without an account", "Steuern ohne Konto"},
+            {"TAX_REFUND", :account, "tax refund without an account",
+             "Steuererstattung ohne Konto"},
+            {"CASH_TRANSFER", :account, "transfer without an account", "Umbuchung ohne Konto"},
+            {"CASH_TRANSFER", :otherAccount, "transfer without a counter account",
+             "Umbuchung ohne Gegenkonto"},
+            {"PURCHASE", :portfolio, "buy without a depot", "Kauf ohne Depot"},
+            {"SALE", :portfolio, "sell without a depot", "Verkauf ohne Depot"},
+            {"INBOUND_DELIVERY", :portfolio, "inbound delivery without a depot",
+             "Einlieferung ohne Depot"},
+            {"OUTBOUND_DELIVERY", :portfolio, "outbound delivery without a depot",
+             "Auslieferung ohne Depot"},
+            {"SECURITY_TRANSFER", :portfolio, "transfer without an account",
+             "Umbuchung ohne Konto"},
+            {"SECURITY_TRANSFER", :otherPortfolio, "transfer without a counter account",
+             "Umbuchung ohne Gegenkonto"}
+          ],
+          name <- [nil, "  "] do
+        {type, [{field, name}], "#{english} — row not imported",
+         "#{german} — Zeile nicht übernommen"}
       end
-    end
+    )
 
-    test "a row that leaves out a name its kind does not book on previews" do
-      rows =
-        for {type, name} <- [
-              {"DIVIDEND", "portfolio"},
-              {"INTEREST", "portfolio"},
-              {"DEPOSIT", "portfolio"},
-              {"REMOVAL", "portfolio"},
-              {"FEE", "portfolio"},
-              {"TAX", "portfolio"},
-              {"TAX_REFUND", "portfolio"},
-              {"INBOUND_DELIVERY", "account"},
-              {"OUTBOUND_DELIVERY", "account"}
-            ],
-            do: @complete |> Map.put("type", type) |> Map.delete(name)
+    books!([
+      {"DIVIDEND", [portfolio: nil], kind: "dividend"},
+      {"INTEREST", [portfolio: nil], kind: "interest"},
+      {"DEPOSIT", [portfolio: nil], kind: "deposit"},
+      {"REMOVAL", [portfolio: nil], kind: "removal"},
+      {"FEE", [portfolio: nil], kind: "fee"},
+      {"TAX", [portfolio: nil], kind: "tax"},
+      {"TAX_REFUND", [portfolio: nil], kind: "tax_refund"},
+      {"INBOUND_DELIVERY", [account: nil], kind: "inbound_delivery"},
+      {"OUTBOUND_DELIVERY", [account: nil], kind: "outbound_delivery"}
+    ])
+  end
 
-      body = Jason.encode!(%{"version" => 1, "transactions" => rows})
+  # User story (#1305):
+  # As the operator dropping a Portfolio Performance JSON export,
+  # I want a row of a kind that books on a security, but names none, named as
+  # that row's error,
+  # so that the preview never looks clean while the confirm then refuses the
+  # whole file on "Security can't be blank".
+  #
+  # Acceptance criteria:
+  # - A row that has no account either is named for the account.
+  # - An interest payment, a fee or a tax without a security previews.
+  test "a row of a kind that books on a security, but names none, is its error" do
+    refused!(
+      for {type, changes, english, german} <- [
+            {"DIVIDEND", [], "dividend without a security", "Dividende ohne Wertpapier"},
+            {"PURCHASE", [], "purchase without a security", "Kauf ohne Wertpapier"},
+            {"SALE", [], "sale without a security", "Verkauf ohne Wertpapier"},
+            {"INBOUND_DELIVERY", [], "inbound delivery without a security",
+             "Einlieferung ohne Wertpapier"},
+            {"OUTBOUND_DELIVERY", [], "outbound delivery without a security",
+             "Auslieferung ohne Wertpapier"},
+            {"SECURITY_TRANSFER", [], "security transfer without a security",
+             "Wertpapierumbuchung ohne Wertpapier"},
+            {"PURCHASE", [account: nil], "buy without an account", "Kauf ohne Konto"}
+          ] do
+        {type, [{:security, nil} | changes], "#{english} — row not imported",
+         "#{german} — Zeile nicht übernommen"}
+      end
+    )
 
-      assert {:ok, %Preview{entries: entries, errors: []}} = JsonParser.parse(body)
-      assert length(entries) == 9
-    end
+    books!(
+      for {type, kind} <- [{"INTEREST", "interest"}, {"FEE", "fee"}, {"TAX", "tax"}],
+          do: {type, [security: nil], kind: kind, security: nil}
+    )
+  end
+
+  # User story (a row's share count):
+  # As the operator dropping a JSON v1 file a converter wrote,
+  # I want a row that moves shares without a positive number of them named as
+  # that row's error,
+  # so that the confirm books the rest of the file instead of refusing all of
+  # it on "quantity must be greater than 0".
+  #
+  # Acceptance criteria:
+  # - None, 0, below 0, and what the twelve decimals the ledger keeps round to
+  #   0, are each no quantity.
+  # - A dividend, which moves no shares, previews without them.
+  test "a row that moves shares without a number of them above 0 is its error" do
+    refused!(
+      for {type, english, german} <- [
+            {"PURCHASE", "buy", "Kauf"},
+            {"SALE", "sell", "Verkauf"},
+            {"INBOUND_DELIVERY", "inbound delivery", "Einlieferung"},
+            {"OUTBOUND_DELIVERY", "outbound delivery", "Auslieferung"},
+            {"SECURITY_TRANSFER", "transfer", "Umbuchung"}
+          ],
+          shares <- [nil, "0", "-5", "0.0000000000004"] do
+        {type, [shares: shares], "#{english} without a quantity above 0 — row not imported",
+         "#{german} ohne Stückzahl über 0 — Zeile nicht übernommen"}
+      end
+    )
+
+    books!([
+      {"INBOUND_DELIVERY", [shares: "0.0000000000005"], quantity: "0.0000000000005"},
+      {"DIVIDEND", [shares: nil], quantity: nil}
+    ])
+  end
+
+  # User story (a row's price):
+  # As the operator dropping a JSON v1 file a converter wrote,
+  # I want a purchase whose `amount` is below its own fees and taxes named as
+  # that row's error, with both figures,
+  # so that the confirm books the rest of the file instead of refusing all of
+  # it on "price must be greater than or equal to 0".
+  #
+  # Acceptance criteria:
+  # - A tax refund inside the row counts against its fees and taxes.
+  # - A purchase whose `amount` is its fee alone books at a price of 0.
+  # - A view that hides amounts hides both figures.
+  test "a purchase of less than its own fees and taxes is its error" do
+    rows =
+      for {amount, units, {paid, costs}, {bezahlt, kosten}} <- [
+            {"5.00", [FEE: "9.90"], {"5.00", "9.90"}, {"5,00", "9,90"}},
+            {"1005", [FEE: "1000", TAX: "7.5"], {"1,005.00", "1,007.50"},
+             {"1.005,00", "1.007,50"}},
+            {"5.00", [FEE: "9.90", TAX: "-4.00"], {"5.00", "5.90"}, {"5,00", "5,90"}}
+          ] do
+        {"PURCHASE", [amount: amount, units: units(units)],
+         "purchase with an amount of #{paid}, less than its fees and taxes of #{costs}: the " <>
+           "amount is the cash paid, fees and taxes included — row not imported",
+         "Kauf mit einem Betrag von #{bezahlt}, weniger als seine Gebühren und Steuern von " <>
+           "#{kosten}: Der Betrag ist das gezahlte Geld einschließlich Gebühren und Steuern — " <>
+           "Zeile nicht übernommen"}
+      end
+
+    refused!(rows)
+
+    file = json(for {type, changes, _english, _german} <- rows, do: row(type, changes))
+
+    assert preview!(file).figures == %{
+             1 => ["5.00", "9.90"],
+             2 => ["1,005.00", "1,007.50"],
+             3 => ["5.00", "5.90"]
+           }
+
+    books!([
+      {"PURCHASE", [amount: "3.00", units: units(FEE: "3.00")], price: "0.00", fees: "3.00"}
+    ])
+  end
+
+  # User story (#1307):
+  # As the operator dropping a Portfolio Performance JSON export,
+  # I want a cash row with a negative `amount` named at the preview with its
+  # real reason,
+  # so that I learn to give the magnitude, instead of a silent preview and an
+  # apply that skips the row as having no amount.
+  #
+  # Acceptance criteria:
+  # - It is named for its sign, never as a credit that nets to nothing, so
+  #   the preview keeps no booking to match it with.
+  test "a negative amount is the row's error" do
+    rows =
+      for {type, english, german} <- [
+            {"REMOVAL", "removal", "Entnahme"},
+            {"DEPOSIT", "deposit", "Einlage"},
+            {"SALE", "sale", "Verkauf"},
+            {"CASH_TRANSFER", "transfer", "Umbuchung"}
+          ] do
+        {type, [amount: num("-1234.5")],
+         "#{english} with a negative amount (-1,234.50): give the magnitude; the kind carries " <>
+           "the sign — row not imported",
+         "#{german} mit negativem Betrag (-1.234,50): den Betrag ohne Vorzeichen angeben, die " <>
+           "Art trägt es — Zeile nicht übernommen"}
+      end
+
+    refused!(rows)
+
+    file = json(for {type, changes, _english, _german} <- rows, do: row(type, changes))
+    assert preview!(file).refused_credits == []
+  end
+
+  # User story (ADR-0053 A5, K14, #1118; risk-tier: money):
+  # As the operator dropping a JSON export whose sale's own booking would
+  # credit nothing or less, because the tax refund split off it is larger than
+  # the cash it moved, or because the cash itself is nothing,
+  # I want that row named in the preview with what to do instead, in the
+  # page's notation,
+  # so that the sale is never silently skipped at apply.
+  #
+  # Acceptance criteria (board ux-design-2026-10-07/01-import-preview ③):
+  # - A sale is called a sale, every other credit a booking, its `amount` the
+  #   Gesamtpreis, as the board names the cash.
+  # - A cash the ledger's six decimals round to 0 is nothing.
+  test "a credit that would book nothing or less is the row's error" do
+    refused!([
+      {"SALE", [amount: num("20.1"), units: units(FEE: "5.9", TAX: "-25.0")],
+       "sell with Gesamtpreis 20.10 and a tax refund of 25.00: -4.90 would remain for the sale — " <>
+         "row not imported. Book the sale by hand, and the refund as a tax refund of its own.",
+       "Verkauf mit Gesamtpreis 20,10 und Steuererstattung 25,00: Dem Verkauf blieben -4,90 — " <>
+         "Zeile nicht übernommen. Den Verkauf von Hand buchen, die Erstattung als eigene " <>
+         "Steuererstattung."},
+      {"SALE", [amount: num("25.0"), units: units(TAX: "-25.0")],
+       "sell with Gesamtpreis 25.00 and a tax refund of 25.00: 0.00 would remain for the sale — " <>
+         "row not imported. Book the sale by hand, and the refund as a tax refund of its own.",
+       "Verkauf mit Gesamtpreis 25,00 und Steuererstattung 25,00: Dem Verkauf blieben 0,00 — " <>
+         "Zeile nicht übernommen. Den Verkauf von Hand buchen, die Erstattung als eigene " <>
+         "Steuererstattung."},
+      {"INTEREST", [amount: num("1.5"), units: units(TAX: "-2")],
+       "booking with Gesamtpreis 1.50 and a tax refund of 2.00: -0.50 would remain for the " <>
+         "booking — row not imported. Enter the booking by hand, and the refund as a tax refund " <>
+         "of its own.",
+       "Buchung mit Gesamtpreis 1,50 und Steuererstattung 2,00: Der Buchung blieben -0,50 — " <>
+         "Zeile nicht übernommen. Die Buchung von Hand erfassen, die Erstattung als eigene " <>
+         "Steuererstattung."},
+      {"DIVIDEND", [amount: num("0.00")],
+       "booking with Gesamtpreis 0.00: nothing would remain for the booking — row not imported. " <>
+         "Enter the booking by hand.",
+       "Buchung mit Gesamtpreis 0,00: Der Buchung bliebe nichts — Zeile nicht übernommen. Die " <>
+         "Buchung von Hand erfassen."},
+      {"INTEREST", [amount: "0.0000004"],
+       "booking with Gesamtpreis 0.00: nothing would remain for the booking — row not imported. " <>
+         "Enter the booking by hand.",
+       "Buchung mit Gesamtpreis 0,00: Der Buchung bliebe nichts — Zeile nicht übernommen. Die " <>
+         "Buchung von Hand erfassen."}
+    ])
+  end
+
+  # User story (#1188; ADR-0053 A8, K16, K17 and K25):
+  # As the operator dropping a Portfolio Performance JSON export whose
+  # delivery or transfer carries a tax refund,
+  # I want that row named in the preview with its remedy,
+  # so that one row the ledger cannot carry never rolls back the whole file,
+  # or books a refund on an account Portfolio Performance never moved.
+  #
+  # Acceptance criteria (board ux-design-2026-10-09/07-imports ③):
+  # - Each kind says it in its own words, the refund in the reader's notation.
+  # - The preview keeps the row's would-be entry, its split-off refund
+  #   included, so its content hash does not move.
+  test "a refund the row's own booking cannot carry is its error" do
+    refund = [units: units(TAX: "-12.40")]
+    transfer = [amount: num("100.00"), units: units(TAX: "-5.00")]
+
+    refused!([
+      {"INBOUND_DELIVERY", refund,
+       "inbound delivery with a tax refund of 12.40: an inbound delivery moves no cash, so the " <>
+         "refund would have no account — row not imported. Book the inbound delivery by hand " <>
+         "without it; if money did move, book that as a tax refund of its own.",
+       "Einlieferung mit Steuererstattung 12,40: Eine Einlieferung bewegt kein Geld, die " <>
+         "Erstattung hätte kein Konto — Zeile nicht übernommen. Die Einlieferung ohne sie von " <>
+         "Hand buchen; ist Geld geflossen, das als eigene Steuererstattung."},
+      {"OUTBOUND_DELIVERY", refund,
+       "outbound delivery with a tax refund of 12.40: an outbound delivery moves no cash, so the " <>
+         "refund would have no account — row not imported. Book the outbound delivery by hand " <>
+         "without it; if money did move, book that as a tax refund of its own.",
+       "Auslieferung mit Steuererstattung 12,40: Eine Auslieferung bewegt kein Geld, die " <>
+         "Erstattung hätte kein Konto — Zeile nicht übernommen. Die Auslieferung ohne sie von " <>
+         "Hand buchen; ist Geld geflossen, das als eigene Steuererstattung."},
+      {"SECURITY_TRANSFER", refund,
+       "security transfer with a tax refund of 12.40: a security transfer moves no cash, so the " <>
+         "refund would have no account — row not imported. Book the security transfer by hand " <>
+         "without it; if money did move, book that as a tax refund of its own.",
+       "Wertpapierumbuchung mit Steuererstattung 12,40: Eine Wertpapierumbuchung bewegt kein " <>
+         "Geld, die Erstattung hätte kein Konto — Zeile nicht übernommen. Die " <>
+         "Wertpapierumbuchung ohne sie von Hand buchen; ist Geld geflossen, das als eigene " <>
+         "Steuererstattung."},
+      {"CASH_TRANSFER", transfer,
+       "transfer with a tax refund of 5.00: a transfer moves cash between two accounts, and a " <>
+         "refund split off it would land on one side only — row not imported. Book the transfer " <>
+         "by hand without it; if money did move, book that as a tax refund of its own.",
+       "Umbuchung mit Steuererstattung 5,00: Eine Umbuchung bewegt Geld zwischen zwei Konten, " <>
+         "eine abgespaltene Erstattung landete nur auf einer Seite — Zeile nicht übernommen. Die " <>
+         "Umbuchung ohne sie von Hand buchen; ist Geld geflossen, das als eigene Steuererstattung."}
+    ])
+
+    would_book!([
+      {"INBOUND_DELIVERY", refund, kind: "inbound_delivery", gross_amount: nil, refund: "12.40"},
+      {"CASH_TRANSFER", transfer, kind: "cash_transfer", gross_amount: "105.00", refund: "5.00"}
+    ])
+  end
+
+  # User story (#1177, #1188; ADR-0053 A9, K18 and K25):
+  # As the operator dropping a Portfolio Performance JSON export whose booking
+  # carries a negative fee unit,
+  # I want that row named in the preview, and its remedy to name what to enter
+  # in the booking drawer,
+  # so that a fee refund is never stored as a fee, I never try to book a
+  # negative fee, which the ledger refuses, and the booking I enter moves the
+  # cash Portfolio Performance shows.
+  #
+  # Acceptance criteria (board ux-design-2026-10-09/07-imports ③):
+  # - Fees that net to zero or above are entered as they net.
+  # - Below zero, a trade is entered without a fee at the price that books the
+  #   Gesamtpreis, one across currencies with the settlement amount, any other
+  #   booking at its cash; a row that moves no cash just without a fee.
+  # - A row without a currency books in EUR, and is compared there.
+  # - It is named before a refund the row cannot carry, and before a credit
+  #   that nets to nothing.
+  # - The preview keeps the would-be entry with the fees its hash reads, the
+  #   magnitudes summed.
+  test "a negative fee is the row's error, naming what to enter instead" do
+    usd = %{name: "Synthetic Corp", currency: "USD"}
+    over = units(FEE: "1.00", FEE: "-2.00")
+
+    # {type, changes, the fee refunded, what to enter, the same in German}
+    refused!(
+      for {type, changes, fee, english, german} <- [
+            # The fees less the refund, where they net to zero or above.
+            {"PURCHASE", [units: units(FEE: "5", FEE: "-2")], "2.00",
+             "Enter the booking by hand, with its fees less the refund (3.00).",
+             "Die Buchung von Hand erfassen, mit den Gebühren abzüglich der Erstattung (3,00)."},
+            {"SALE", [units: units(FEE: "4.90", FEE: "-1.90")], "1.90",
+             "Book the sale by hand, with its fees less the refund (3.00).",
+             "Den Verkauf von Hand buchen, mit den Gebühren abzüglich der Erstattung (3,00)."},
+            {"SALE", [units: units(FEE: "2", FEE: "-2")], "2.00",
+             "Book the sale by hand, with its fees less the refund (0.00).",
+             "Den Verkauf von Hand buchen, mit den Gebühren abzüglich der Erstattung (0,00)."},
+            # Below zero: the price, the settlement amount or the cash.
+            {"PURCHASE", [amount: num("1003.00"), units: over], "2.00",
+             "Enter the booking by hand without a fee, at the price 100.30 " <>
+               "(Gesamtpreis 1,003.00 ÷ 10).",
+             "Die Buchung von Hand ohne Gebühr erfassen, zum Kurs 100,30 " <>
+               "(Gesamtpreis 1.003,00 ÷ 10)."},
+            {"SALE", [amount: num("20.10"), shares: num("100"), units: over], "2.00",
+             "Book the sale by hand without a fee, at the price 0.201 (Gesamtpreis 20.10 ÷ 100).",
+             "Den Verkauf von Hand ohne Gebühr buchen, zum Kurs 0,201 (Gesamtpreis 20,10 ÷ 100)."},
+            {"PURCHASE", [amount: num("50.00"), security: usd, units: over], "2.00",
+             "Enter the booking by hand without a fee, with the settlement amount 50.00 " <>
+               "(the Gesamtpreis Portfolio Performance shows).",
+             "Die Buchung von Hand ohne Gebühr erfassen, mit dem Abrechnungsbetrag 50,00 " <>
+               "(der Gesamtpreis, den Portfolio Performance zeigt)."},
+            {"SALE", [amount: num("20.10"), security: usd, units: over], "2.00",
+             "Book the sale by hand without a fee, with the settlement amount 20.10 " <>
+               "(the Gesamtpreis Portfolio Performance shows).",
+             "Den Verkauf von Hand ohne Gebühr buchen, mit dem Abrechnungsbetrag 20,10 " <>
+               "(der Gesamtpreis, den Portfolio Performance zeigt)."},
+            {"DIVIDEND", [amount: num("20.10"), units: over], "2.00",
+             "Enter the booking by hand at the cash Portfolio Performance shows, " <>
+               "Gesamtpreis 20.10, without a fee.",
+             "Die Buchung von Hand mit dem Geld erfassen, das Portfolio Performance zeigt, " <>
+               "Gesamtpreis 20,10, ohne Gebühr."},
+            {"OUTBOUND_DELIVERY", [units: over], "2.00",
+             "Enter the booking by hand without a fee.",
+             "Die Buchung ohne Gebühr von Hand erfassen."},
+            # Without a currency the booking is in EUR.
+            {"PURCHASE", [currency: nil, amount: num("50.00"), units: over], "2.00",
+             "Enter the booking by hand without a fee, at the price 5.00 (Gesamtpreis 50.00 ÷ 10).",
+             "Die Buchung von Hand ohne Gebühr erfassen, zum Kurs 5,00 (Gesamtpreis 50,00 ÷ 10)."},
+            {"PURCHASE", [currency: " ", amount: num("50.00"), units: over], "2.00",
+             "Enter the booking by hand without a fee, at the price 5.00 (Gesamtpreis 50.00 ÷ 10).",
+             "Die Buchung von Hand ohne Gebühr erfassen, zum Kurs 5,00 (Gesamtpreis 50,00 ÷ 10)."},
+            {"SALE", [currency: nil, amount: num("20.10"), security: usd, units: over], "2.00",
+             "Book the sale by hand without a fee, with the settlement amount 20.10 " <>
+               "(the Gesamtpreis Portfolio Performance shows).",
+             "Den Verkauf von Hand ohne Gebühr buchen, mit dem Abrechnungsbetrag 20,10 " <>
+               "(der Gesamtpreis, den Portfolio Performance zeigt)."},
+            # The fee is named before the refund.
+            {"INBOUND_DELIVERY", [units: units(FEE: "-1.90", TAX: "-0.40")], "1.90",
+             "Enter the booking by hand without a fee.",
+             "Die Buchung ohne Gebühr von Hand erfassen."},
+            {"SALE", [amount: num("20.1"), units: units(FEE: "4.90", FEE: "-1.90", TAX: "-25.0")],
+             "1.90", "Book the sale by hand, with its fees less the refund (3.00).",
+             "Den Verkauf von Hand buchen, mit den Gebühren abzüglich der Erstattung (3,00)."}
+          ] do
+        {called, genannt} =
+          if type == "SALE", do: {"sell", "Verkauf"}, else: {"booking", "Buchung"}
+
+        {type, changes,
+         "#{called} with a negative fee (-#{fee}): the import does not book a fee refund yet — " <>
+           "row not imported. #{english}",
+         "#{genannt} mit einer negativen Gebühr (-#{String.replace(fee, ".", ",")}): Eine " <>
+           "Gebührenerstattung bucht der Import noch nicht — Zeile nicht übernommen. #{german}"}
+      end
+    )
+
+    would_book!([
+      {"PURCHASE", [amount: num("1003.00"), units: units(FEE: "5.00", FEE: "-2.00")],
+       kind: "buy", gross_amount: "1003.00", price: "99.60", fees: "7.00"}
+    ])
   end
 
   # User story (ADR-0012; the handbook's "Letter-spaced names from Portfolio
@@ -1323,12 +697,13 @@ defmodule Portfolixir.Imports.PortfolioPerformance.JsonParserTest do
   # Acceptance criteria:
   # - A name with a word longer than one character keeps every space, however
   #   many of its other words are one character long.
-  # - A name with a space between every character is joined, as before; one of
-  #   fewer than four characters is not.
-  # - A refund split off the row names the security as the row does.
-  # - The row and its refund are identified by the hashes of the name as the
-  #   file writes it too, behind their own, which stays the first.
-  describe "parse/2 a name with one-character words" do
+  # - A name with a space between every character is joined; one of fewer than
+  #   four characters is not. A security without a name has none.
+  # - The row and the refund split off it are identified by the hashes of the
+  #   name as the file writes it too, behind their own, which stays the first.
+  test "a name spaced letter by letter is joined, and any other kept as written" do
+    refund = [units: units(TAX: "-20.00")]
+
     for {written, read} <- [
           {"V + S AG", "V + S AG"},
           {"B & L Brandt & Lund AB", "B & L Brandt & Lund AB"},
@@ -1337,42 +712,150 @@ defmodule Portfolixir.Imports.PortfolioPerformance.JsonParserTest do
           {"A G", "A G"},
           {"Arbolia Inc.", "Arbolia Inc."}
         ] do
-      test "#{written} is read as #{read}" do
-        row = %{
-          "type" => "SALE",
-          "account" => "Giro",
-          "portfolio" => "Depot-A",
-          "date" => "2025-01-15",
-          "currency" => "EUR",
-          "amount" => Jason.Fragment.new("120.00"),
-          "shares" => Jason.Fragment.new("1"),
-          "security" => %{"name" => unquote(written), "currency" => "EUR"},
-          "units" => [%{"type" => "TAX", "amount" => Jason.Fragment.new("-20.00")}]
-        }
+      # Without an ISIN, so that the hash reads the name.
+      security = %{name: written, currency: "EUR"}
+      sale = outcome(json([row("SALE", [security: security] ++ refund)]))
+      assert [%Entry{} = split] = sale.companion_entries
+      assert {sale.security.name, split.security.name} == {read, read}
 
-        body = Jason.encode!(%{"version" => 1, "transactions" => [row]})
+      as_written = &put_in(&1.security.name, written)
+      hash = &ImportHash.compute(&1, 42)
+      [own | _] = hashes = ImportHash.identifying(sale, 42)
+      assert own == hash.(sale)
+      assert hash.(as_written.(sale)) in hashes
 
-        assert {:ok, %Preview{errors: [], entries: [sale]}} = JsonParser.parse(body)
-        assert sale.security.name == unquote(read)
-        assert [%Entry{security: %{name: unquote(read)}} = refund] = sale.companion_entries
+      companion = &ImportHash.companion(hash.(&1), 1, &2, 42)
+      [own | _] = hashes = ImportHash.identifying_companion(sale, 1, split, 42)
+      assert own == companion.(sale, split)
+      assert companion.(as_written.(sale), as_written.(split)) in hashes
+    end
 
-        named = fn entry -> put_in(entry.security.name, unquote(written)) end
-        [own | _] = hashes = ImportHash.identifying(sale, 42)
+    unnamed = %{isin: "USEXMPL10014", currency: "EUR"}
+    assert outcome(json([row("SALE", security: unnamed)])).security.name == nil
+  end
 
-        assert own == ImportHash.compute(sale, 42)
-        assert ImportHash.compute(named.(sale), 42) in hashes
+  # User story (security review 2026-10-12, H57):
+  # As the operator importing a JSON export whose security carries a ticker
+  # the catalog refuses,
+  # I want the ticker left out with one warning that names the security and
+  # the remedy, and every booking of the file previewed,
+  # so that one unusable ticker never refuses the whole file.
+  #
+  # Acceptance criteria:
+  # - The warning stands on the security's first row only.
+  # - A ticker the catalog accepts is kept, without a warning.
+  test "a ticker the catalog refuses is left out with one warning, and its rows preview" do
+    file = fn ticker ->
+      security = %{name: "Sorrel Bay Foods AG", currency: "EUR", ticker: ticker}
+      buy = &row("PURCHASE", date: &1, security: security)
+      json([row("DEPOSIT"), buy.("2026-04-01"), buy.("2026-05-02")])
+    end
 
-        [own | _] = hashes = ImportHash.identifying_companion(sale, 1, refund, 42)
-        hash = &(&1 |> ImportHash.compute(42) |> ImportHash.companion(1, &2, 42))
+    english =
+      "Sorrel Bay Foods AG: the ticker in the file is not a valid ticker symbol and is not " <>
+        "adopted; the security is created without a ticker. Record the ticker on the security " <>
+        "afterwards."
 
-        assert own == hash.(sale, refund)
-        assert hash.(named.(sale), named.(refund)) in hashes
-      end
+    german =
+      "Sorrel Bay Foods AG: Der Ticker aus der Datei ist kein gültiges Ticker-Symbol und wird " <>
+        "nicht übernommen; das Wertpapier wird ohne Ticker angelegt. Den Ticker danach am " <>
+        "Wertpapier erfassen."
+
+    for ticker <- ["VWCE DE", "A/B", "A?B", "A#B", "A%B", ".", "..", String.duplicate("A", 65)],
+        {locale, message} <- [{"en", english}, {"de", german}] do
+      preview = preview!(file.(ticker), locale)
+      assert {ticker, preview.errors} == {ticker, [%{row: 2, message: message}]}
+      assert [%Entry{security: _}, %Entry{} = first, %Entry{} = second] = preview.entries
+      assert {ticker, first.security.ticker, second.security.ticker} == {ticker, nil, nil}
+    end
+
+    assert %Preview{errors: [], entries: [_deposit, buy, _second]} = preview!(file.("VWCE.DE"))
+    assert buy.security.ticker == "VWCE.DE"
+
+    # The form that takes the ticker afterwards refuses one in German too.
+    assert Gettext.with_locale(PortfolixirWeb.Gettext, "de", fn ->
+             Gettext.dgettext(PortfolixirWeb.Gettext, "errors", "is not a ticker symbol")
+           end) == "ist kein Ticker-Symbol"
+  end
+
+  # User story (E25 S4, G24):
+  # As an operator importing a file whose text the ledger cannot store,
+  # I want the preview to name the row and the field,
+  # so that I fix the source instead of meeting a failed apply. Every rule of
+  # a text is a row of the CSV parser's table; both ask the same check.
+  test "a text the ledger cannot store is the row's error" do
+    long = %{name: String.duplicate("a", 256), currency: "EUR"}
+
+    refused!([
+      {"PURCHASE", [security: long], "security name is longer than 255 characters",
+       "Wertpapiername ist länger als 255 Zeichen"},
+      {"DEPOSIT", [account: "Giro\u0000"], "account contains a control character",
+       "Konto enthält ein Steuerzeichen"},
+      {"DEPOSIT", [portfolio: "Depot\u0000A"], "portfolio contains a control character",
+       "Depot enthält ein Steuerzeichen"},
+      {"DEPOSIT", [note: "broken\u0000note"], "note contains a control character",
+       "Notiz enthält ein Steuerzeichen"}
+    ])
+
+    books!([{"DEPOSIT", [note: " Saldokorrektur "], note: "Saldokorrektur"}])
+  end
+
+  # User story:
+  # As an operator who dropped a file of another export version, a file that
+  # is no JSON, or one with a booking type this version does not know,
+  # I want the version or the type named,
+  # so that I know what to export instead.
+  test "another version or no JSON is refused, and a type it does not know is a row's error" do
+    assert JsonParser.parse(~s({"version": 99, "transactions": []})) ==
+             {:error, {:unsupported_version, 99}}
+
+    assert {:error, {:invalid_json, _where}} = JsonParser.parse("{not-json")
+
+    refused!([
+      {"MYSTERY_KIND", [], ~s(unknown PP transaction type "MYSTERY_KIND"),
+       ~s(Unbekannter PP-Transaktionstyp "MYSTERY_KIND")}
+    ])
+  end
+
+  # --- helpers ---------------------------------------------------------------
+
+  # A row of `type`: the complete one with `changes`; `nil` takes a field out.
+  defp row(type, changes \\ []) do
+    @complete
+    |> Map.merge(Map.new(changes))
+    |> Map.put(:type, type)
+    |> Map.reject(fn {_field, value} -> is_nil(value) end)
+  end
+
+  defp units(units), do: for({type, amount} <- units, do: %{type: type, amount: num(amount)})
+
+  # Rows `{type, changes, message, German message}`, each beside a deposit.
+  defp refused!(rows) do
+    rows
+    |> Enum.map(fn {type, changes, english, german} -> {row(type, changes), english, german} end)
+    |> refused!(deposit("Giro", "250.00", "2026-03-06"), &json/1)
+  end
+
+  # Rows that book, `{type, changes, fields of the entry}`.
+  defp books!(rows) do
+    rows
+    |> Enum.map(fn {type, changes, fields} -> {row(type, changes), fields} end)
+    |> books!(&json/1)
+  end
+
+  # The entries refused rows would have been, which the preview keeps so that
+  # a row imported before is still recognised: `{type, changes, fields}`.
+  defp would_book!(rows) do
+    for {type, changes, fields} <- rows do
+      %Preview{entries: [], refused_credits: [refused]} = preview!(json([row(type, changes)]))
+      assert {refused.row, facts(refused.entry, fields)} == {1, fields}
     end
   end
 
-  test "an entry struct exposes the expected fields" do
-    {:ok, %Preview{entries: [first | _]}} = JsonParser.parse(read!("sample.json"))
-    assert %Entry{kind: "buy", source_row: 1} = first
+  # Where an entry books: {kind, depot, account, counter depot, counter
+  # account, the security's identifiers}.
+  defp places(%Entry{security: security} = entry) do
+    {entry.kind, entry.pp_portfolio_name, entry.pp_account_name, entry.pp_counter_portfolio_name,
+     entry.pp_counter_account_name, security && Map.take(security, [:isin, :wkn, :ticker])}
   end
 end
