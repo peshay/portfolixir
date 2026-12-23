@@ -122,7 +122,7 @@ defmodule PortfolixirWeb.TransactionManagementLiveTest do
 
     assert shown(view) == [sale.id]
     assert month_heads(view).table == ["March 2026 1 transaction"]
-    assert text(view, "#transaction-summary .summary-total") == "1 transactions"
+    assert text(view, "#transaction-summary [data-role='summary-total']") == "1"
     assert texts(view, "#transaction-summary .summary-type") == ["Sell: 1 · 480.00 EUR"]
   end
 
@@ -305,8 +305,8 @@ defmodule PortfolixirWeb.TransactionManagementLiveTest do
     {:ok, view, _html} = live(german(conn), "/transactions")
     page = document(view)
 
-    assert ["Datum", "Typ", "Wertpapier", "Konto", "Stückzahl", "Preis", "Betrag" | _menu] =
-             texts(page, "#transaction-list thead th")
+    assert texts(page, "#transaction-list thead th:not(.row-actions-head)") ==
+             ["Datum", "Typ", "Wertpapier", "Konto", "Stückzahl", "Preis", "Betrag"]
 
     for {booking, names} <- bookings do
       row = "#transaction-list tr[data-transaction='#{booking.id}']"
