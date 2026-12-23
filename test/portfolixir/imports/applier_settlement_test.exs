@@ -5,7 +5,8 @@ defmodule Portfolixir.Imports.ApplierSettlementTest do
   # the validator the API and the booking form share.
   #
   # All figures are synthetic (the ADR-0033 fixture family): 1 EUR = 1.25 USD
-  # and 0.90 CHF from 2026-01-15 on, and no rate before.
+  # and 0.90 CHF from 2026-01-15 on, 1.60 USD from 2026-02-15 on, and no rate
+  # before.
   #
   # async: false: the rate days are shared with other tests, and two inserts
   # of one rate wait for each other.
@@ -25,6 +26,7 @@ defmodule Portfolixir.Imports.ApplierSettlementTest do
 
   setup do
     put_rate!("USD", ~D[2026-01-15], "1.25")
+    put_rate!("USD", ~D[2026-02-15], "1.60")
     put_rate!("CHF", ~D[2026-01-15], "0.90")
     usd = create_security!(name: @usd["name"], isin: @usd["isin"], currency: "USD", ticker: "IUS")
     %{portfolio: base_world().portfolio, usd: usd}
@@ -71,7 +73,8 @@ defmodule Portfolixir.Imports.ApplierSettlementTest do
       {"a buy", buy("2026-01-15", @usd, {"10", "800.00"}), {"800", "800", "1000", "0.8"}},
       {"a buy with a fee", buy("2026-01-16", @usd, {"13", "805.03"}, fee),
        {"805.03", "800.08", "1000.1", "0.8"}},
-      {"a sale", buy("2026-03-01", @usd, {"5", "400.00"}, sale), {"400", "400", "500", "0.8"}},
+      {"a sale after the rate moved", buy("2026-03-01", @usd, {"5", "400.00"}, sale),
+       {"400", "400", "640", "0.625"}},
       {"one currency", buy("2026-03-02", @eur, {"10", "800.00"}), {"800", nil, nil, nil}}
     ]
 
