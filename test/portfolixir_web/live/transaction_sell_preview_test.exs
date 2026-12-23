@@ -10,9 +10,9 @@ defmodule PortfolixirWeb.TransactionSellPreviewTest do
 
   import Portfolixir.WorldFixtures,
     only: [
+      account_trade!: 5,
       add_depot: 2,
       base_world: 1,
-      book!: 3,
       buy!: 3,
       create_security!: 1,
       cross_trade!: 3,
@@ -210,10 +210,10 @@ defmodule PortfolixirWeb.TransactionSellPreviewTest do
        %{conn: conn, world: world, dollar_security: unpriced} do
     in_dollars = booking(~D[2026-01-05], "10", "100")
     cross_trade!(world, unpriced, in_dollars ++ [settled: "800", gross: "800"])
-    import_trade!(world, unpriced, "buy", ~D[2026-02-05], "80", nil)
+    in_euros!(world, "buy", unpriced, ~D[2026-02-05], "80", nil)
 
     without_cost = create_security!(name: "SF Bare Import", currency: "USD")
-    import_trade!(world, without_cost, "buy", ~D[2026-01-05], "80", nil)
+    in_euros!(world, "buy", without_cost, ~D[2026-01-05], "80", nil)
 
     {:ok, view, _html} = live(conn, "/transactions")
 
@@ -443,8 +443,8 @@ defmodule PortfolixirWeb.TransactionSellPreviewTest do
     bought = booking(~D[2026-01-05], "10", "100")
 
     lots = %{
-      imported: &import_trade!(world, &1, "buy", ~D[2026-01-05], "80", "1000"),
-      bare: &import_trade!(world, &1, "buy", ~D[2026-01-05], "80", nil),
+      imported: &in_euros!(world, "buy", &1, ~D[2026-01-05], "80", "1000"),
+      bare: &in_euros!(world, "buy", &1, ~D[2026-01-05], "80", nil),
       booked: &cross_trade!(world, &1, bought ++ [settled: "800", gross: "800"]),
       paid_in_dollars: &buy!(dollar_world, &1, bought ++ [currency: "USD"])
     }
@@ -465,7 +465,7 @@ defmodule PortfolixirWeb.TransactionSellPreviewTest do
         ] do
       security = create_security!(name: "SF " <> row, currency: "USD")
       lots[lot].(security)
-      sell = import_trade!(world, security, "sell", ~D[2026-03-05], "88", usd)
+      sell = in_euros!(world, "sell", security, ~D[2026-03-05], "88", usd)
 
       {:ok, view, _html} = live(conn, "/transactions")
       drawer = correct(view, sell, changes)
@@ -493,8 +493,8 @@ defmodule PortfolixirWeb.TransactionSellPreviewTest do
        %{conn: conn, world: world, dollar_security: security} do
     dollars = [currency: "USD", cash_name: "SF Dollars", depot_name: "SF Dollar Depot"]
     %{depot: dollar_depot} = add_depot(world.portfolio, dollars)
-    import_trade!(world, security, "buy", ~D[2026-01-05], "80", "1000")
-    sell = import_trade!(world, security, "sell", ~D[2026-03-05], "88", "1100")
+    in_euros!(world, "buy", security, ~D[2026-01-05], "80", "1000")
+    sell = in_euros!(world, "sell", security, ~D[2026-03-05], "88", "1100")
 
     {:ok, view, _html} = live(conn, "/transactions")
     correct(view, sell, %{"securities_account_id" => to_string(dollar_depot.id)})
@@ -508,8 +508,9 @@ defmodule PortfolixirWeb.TransactionSellPreviewTest do
 
   # 10 shares bought or sold as an import books them: priced in the account's
   # euros, with their worth in dollars beside it where `usd` gives one.
-  defp import_trade!(world, security, type, date, price, usd) do
+  defp in_euros!(world, type, security, date, price, usd) do
     euros = Decimal.mult(10, price)
+    figures = %{quantity: "10", price: price, gross_amount: euros}
 
     legs =
       if usd,
@@ -520,19 +521,7 @@ defmodule PortfolixirWeb.TransactionSellPreviewTest do
         },
         else: %{}
 
-    book!(
-      world,
-      type,
-      Map.merge(legs, %{
-        securities_account_id: world.depot.id,
-        cash_account_id: world.cash.id,
-        security_id: security.id,
-        date: date,
-        quantity: "10",
-        price: price,
-        gross_amount: euros
-      })
-    )
+    account_trade!(world, type, security, date, Map.merge(figures, legs))
   end
 
   # Types a sale of `security` from `world`'s depot into the drawer the

@@ -10,7 +10,13 @@ defmodule Portfolixir.Ledger.SettlementBackfillTest do
   import Portfolixir.StoredRows, only: [store_booking!: 3]
 
   import Portfolixir.WorldFixtures,
-    only: [base_world: 0, book!: 3, create_security!: 1, cross_trade!: 3, put_rate!: 3]
+    only: [
+      account_trade!: 5,
+      base_world: 0,
+      create_security!: 1,
+      cross_trade!: 3,
+      put_rate!: 3
+    ]
 
   alias Mix.Tasks.Portfolixir.BackfillSettlementLegs
   alias Portfolixir.Actor
@@ -35,21 +41,8 @@ defmodule Portfolixir.Ledger.SettlementBackfillTest do
 
   # A buy as an import without a rate stored it: 10 at 80 EUR, no leg.
   defp import_buy!(world, attrs \\ %{}) do
-    book!(
-      world,
-      "buy",
-      Map.merge(
-        %{
-          securities_account_id: world.depot.id,
-          cash_account_id: world.cash.id,
-          security_id: world.security.id,
-          date: @day,
-          quantity: "10",
-          price: "80"
-        },
-        attrs
-      )
-    )
+    figures = Map.merge(%{quantity: "10", price: "80"}, attrs)
+    account_trade!(world, "buy", world.security, @day, figures)
   end
 
   # The same with its cash of 806 EUR, 5 of fees and 1 of taxes in it.

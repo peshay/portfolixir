@@ -9,6 +9,7 @@ defmodule Portfolixir.Ledger.PnlFxDecompositionTest do
 
   import Portfolixir.WorldFixtures,
     only: [
+      account_trade!: 5,
       add_depot: 2,
       base_world: 0,
       book!: 3,
@@ -41,25 +42,8 @@ defmodule Portfolixir.Ledger.PnlFxDecompositionTest do
     cross_trade!(world, security, Keyword.merge(figures, trade))
   end
 
-  # A booking of the dollar share as an import states it, in euros.
-  defp book_in_euros!(world, security, type, attrs) do
-    book!(
-      world,
-      type,
-      Map.merge(
-        %{
-          securities_account_id: world.depot.id,
-          cash_account_id: world.cash.id,
-          security_id: security.id,
-          date: @bought,
-          quantity: "10"
-        },
-        attrs
-      )
-    )
-  end
-
-  @in_euros %{price: "80"}
+  # 10 bought at 80 EUR, as an import states it; the legs where it had a rate.
+  @in_euros %{quantity: "10", price: "80"}
   @legs %{security_amount: "1000", settlement_amount: "800", settlement_fx_rate: "0.80"}
 
   # Two more shares, booked `attrs` say how.
@@ -193,7 +177,7 @@ defmodule Portfolixir.Ledger.PnlFxDecompositionTest do
        %{world: world, dollar: dollar} do
     # A rate day of this module's own: a rate is one row per currency and day.
     put_rate!("USD", ~D[2023-08-17], "1.25")
-    book_in_euros!(world, dollar, "buy", Map.merge(@in_euros, @legs))
+    account_trade!(world, "buy", dollar, @bought, Map.merge(@in_euros, @legs))
     put_quote!(dollar, @bought, "100")
 
     assert [row] = Ledger.holdings_for_portfolio(world.portfolio.id)
@@ -280,7 +264,7 @@ defmodule Portfolixir.Ledger.PnlFxDecompositionTest do
     }
 
     rows = [
-      {"an import without its legs", &book_in_euros!(world, &1, "buy", @in_euros),
+      {"an import without its legs", &account_trade!(world, "buy", &1, @bought, @in_euros),
        %{base_cost: "800", base_currency: "EUR", market_value: "1100"}},
       {"a buy at 0.00 with a cash of 4.00",
        fn security ->
@@ -469,7 +453,7 @@ defmodule Portfolixir.Ledger.PnlFxDecompositionTest do
   #   cost and no result, with the reason.
   test "an open lot states its cost in the security's currency, and the split",
        %{world: world, dollar: dollar} do
-    book_in_euros!(world, dollar, "buy", Map.merge(@in_euros, @legs))
+    account_trade!(world, "buy", dollar, @bought, Map.merge(@in_euros, @legs))
     two_more!(world, dollar, %{type: "buy", price: "0"})
     put_quote!(dollar, @quoted, "110")
     split = %{decomposed: true, undecomposed_reason: nil, base_currency: "EUR"}
@@ -505,7 +489,7 @@ defmodule Portfolixir.Ledger.PnlFxDecompositionTest do
 
     rounded = %{type: "buy", quantity: "1000", price: "0.00", gross_amount: "4.00"}
     two_more!(world, dollar, rounded)
-    book_in_euros!(world, dollar, "buy", Map.put(@in_euros, :date, ~D[2026-02-03]))
+    account_trade!(world, "buy", dollar, ~D[2026-02-03], @in_euros)
 
     assert [_, _ | unknown] = Ledger.list_trades_for_security(dollar.id, at("0.90")).open_lots
 

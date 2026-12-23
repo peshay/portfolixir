@@ -11,9 +11,9 @@ defmodule Portfolixir.Ledger.ClosedTradeCurrencyTest do
 
   import Portfolixir.WorldFixtures,
     only: [
+      account_trade!: 5,
       add_depot: 2,
       base_world: 0,
-      book!: 3,
       buy!: 3,
       create_security!: 1,
       cross_trade!: 3,
@@ -44,25 +44,6 @@ defmodule Portfolixir.Ledger.ClosedTradeCurrencyTest do
   end
 
   defp dollar_share!(name), do: create_security!(name: name, ticker: nil, currency: "USD")
-
-  # A trade in its cash account's currency, as an import books it (ADR-0033).
-  # `attrs` name the figures and, where the import had a rate, the legs.
-  defp account_trade!(%{cash: cash, depot: depot} = world, security, type, date, attrs) do
-    book!(
-      world,
-      type,
-      Map.merge(
-        %{
-          securities_account_id: depot.id,
-          cash_account_id: cash.id,
-          security_id: security.id,
-          date: date,
-          currency_code: cash.currency_code
-        },
-        Map.new(attrs)
-      )
-    )
-  end
 
   defp legs(security_amount, settled, rate),
     do: [security_amount: security_amount, settlement_amount: settled, settlement_fx_rate: rate]
@@ -198,8 +179,8 @@ defmodule Portfolixir.Ledger.ClosedTradeCurrencyTest do
 
     for {_name, security, world, buy, sale, _trade, _lot, _euros} <- rows do
       booked = [
-        account_trade!(world, security, "buy", opened, buy),
-        account_trade!(world, security, "sell", sold, sale)
+        account_trade!(world, "buy", security, opened, buy),
+        account_trade!(world, "sell", security, sold, sale)
       ]
 
       for tx <- booked,
@@ -268,7 +249,7 @@ defmodule Portfolixir.Ledger.ClosedTradeCurrencyTest do
   test "a closed trade is in its sale's currency, whoever booked each side", %{world: world} do
     form = &cross_trade!(world, &1, [quantity: "10", date: @bought, price: "100"] ++ &2)
     form_sale = &cross_trade!(world, &1, [type: "sell", date: @sold, price: "120"] ++ &2)
-    import_side = &account_trade!(world, &1, &2, &3, [quantity: "10"] ++ &4)
+    import_side = &account_trade!(world, &2, &1, &3, [quantity: "10"] ++ &4)
     whole = [quantity: "10", settled: "960", fees: "3", gross: "957"]
 
     imported_buy =
@@ -369,8 +350,8 @@ defmodule Portfolixir.Ledger.ClosedTradeCurrencyTest do
 
     account_trade!(
       world,
-      fund,
       "buy",
+      fund,
       @bought,
       [
         quantity: "7",
@@ -411,8 +392,8 @@ defmodule Portfolixir.Ledger.ClosedTradeCurrencyTest do
 
     account_trade!(
       world,
-      imported,
       "buy",
+      imported,
       bought,
       [quantity: "20", price: "50", fees: "4", gross_amount: "1004"] ++
         legs("940", "1000", "1.063830")
@@ -473,7 +454,7 @@ defmodule Portfolixir.Ledger.ClosedTradeCurrencyTest do
   test "a lot without its leg leaves the trade out until the leg is stored", %{world: world} do
     fund = dollar_share!("Dollar Fund")
     figures = [quantity: "10", price: "80", fees: "5", taxes: "1", gross_amount: "806"]
-    buy = account_trade!(world, fund, "buy", @bought, figures)
+    buy = account_trade!(world, "buy", fund, @bought, figures)
 
     sale = [type: "sell", quantity: "10", price: "120", date: @sold]
     cross_trade!(world, fund, sale ++ [settled: "960", fees: "3", gross: "957"])
@@ -557,16 +538,16 @@ defmodule Portfolixir.Ledger.ClosedTradeCurrencyTest do
 
     account_trade!(
       francs,
-      paid_in_francs,
       "buy",
+      paid_in_francs,
       @bought,
       [quantity: "10", price: "90", gross_amount: "900"] ++ legs("1000", "900", "0.9")
     )
 
     account_trade!(
       world,
-      paid_in_francs,
       "sell",
+      paid_in_francs,
       @sold,
       [quantity: "10", price: "96", gross_amount: "960"] ++ legs("1200", "960", "0.8")
     )
@@ -574,9 +555,9 @@ defmodule Portfolixir.Ledger.ClosedTradeCurrencyTest do
     ten = [quantity: "10", price: "100", currency: "USD", date: @bought]
     world |> settling_in("USD") |> buy!(paid_in_dollars, ten)
     sale = [quantity: "10", price: "96", fees: "3", gross_amount: "957"]
-    account_trade!(world, paid_in_dollars, "sell", @sold, sale)
+    account_trade!(world, "sell", paid_in_dollars, @sold, sale)
 
-    allotment = account_trade!(world, allotted, "buy", @bought, quantity: "5", price: "0")
+    allotment = account_trade!(world, "buy", allotted, @bought, quantity: "5", price: "0")
     form_sale.(allotted, quantity: "5", settled: "480", gross: "480")
 
     # The dollar-paid share's sale gets its legs, the allotment none.
@@ -601,15 +582,15 @@ defmodule Portfolixir.Ledger.ClosedTradeCurrencyTest do
 
     account_trade!(
       francs,
-      priced_in_francs,
       "sell",
+      priced_in_francs,
       @sold,
       [quantity: "10", price: "100", fees: "3", gross_amount: "997"] ++
         legs("1250", "1000", "0.8")
     )
 
     legless = [quantity: "10", price: "80", fees: "5", taxes: "1", gross_amount: "806"]
-    account_trade!(world, two_lots, "buy", @bought, legless)
+    account_trade!(world, "buy", two_lots, @bought, legless)
     store_booking!(world, two_lots, %{franc_priced | date: ~D[2025-04-02]})
     form_sale.(two_lots, quantity: "20", settled: "1920", fees: "3", gross: "1917")
 

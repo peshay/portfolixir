@@ -6,6 +6,7 @@ defmodule PortfolixirWeb.TransactionManagementLiveTest do
   use PortfolixirWeb.ConnCase, async: true
 
   import Phoenix.LiveViewTest
+  import Portfolixir.MergeWorlds, only: [stated_balance!: 3]
 
   import Portfolixir.WorldFixtures,
     only: [
@@ -26,8 +27,6 @@ defmodule PortfolixirWeb.TransactionManagementLiveTest do
   import PortfolixirWeb.PageHelpers, only: [document: 1, text: 2, texts: 2]
   import PortfolixirWeb.PreferenceCookieHelpers, only: [german: 1]
 
-  alias Portfolixir.Actor
-  alias Portfolixir.Ledger
   alias PortfolixirWeb.TransactionManagementLive
 
   # User story:
@@ -239,7 +238,7 @@ defmodule PortfolixirWeb.TransactionManagementLiveTest do
     %{cash: dollars} = add_depot(world.portfolio, [cash_currency: "USD"] ++ names)
     deposit!(world, "1000", ~D[2026-04-01])
     deposit!(%{world | cash: dollars}, "700", ~D[2026-04-01], currency: "USD")
-    set_balance!(dollars, "1850", ~D[2026-04-30])
+    stated_balance!(dollars, "1850", ~D[2026-04-30])
 
     {:ok, view, _html} = live(conn, "/transactions")
 
@@ -299,7 +298,7 @@ defmodule PortfolixirWeb.TransactionManagementLiveTest do
       {security_transfer!(world, world.depot, savings.depot, kestrel, "3", ~D[2026-08-05]),
        ["Depot 1", "Depot 2"]},
       {hd(split!(kestrel, ~D[2026-08-06], {2, 1})), []},
-      {set_balance!(dollars, "1850", ~D[2026-08-07]), ["USD Settlement"]}
+      {stated_balance!(dollars, "1850", ~D[2026-08-07]), ["USD Settlement"]}
     ]
 
     {:ok, view, _html} = live(german(conn), "/transactions")
@@ -496,13 +495,6 @@ defmodule PortfolixirWeb.TransactionManagementLiveTest do
       buy: buy!(world, fund, quantity: "2", price: "100", date: ~D[2026-03-10]),
       other: deposit!(%{world | cash: second.cash}, "500", ~D[2026-03-11])
     }
-  end
-
-  defp set_balance!(cash, amount, date) do
-    {:ok, balance} =
-      Ledger.set_cash_balance(Actor.owner_ui(), cash, %{date: date, amount: amount})
-
-    balance
   end
 
   # The bookings the table lists, by id, in its order; the phone rows list the

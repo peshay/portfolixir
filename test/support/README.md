@@ -41,6 +41,7 @@ A test `use`s a case and imports the functions it needs with `only:`.
 | `create_security!/0,1`, `put_quote!/3,4`, `put_quotes!/2`, `put_rate!/3` | `Portfolixir.WorldFixtures` | A security, its closes, an exchange rate. |
 | `portfolio!/1` | `Portfolixir.WorldFixtures` | A portfolio in EUR without an account. |
 | `deposit!/3,4`, `buy!/2,3`, `sell!/2,3`, `delivery!/5,6`, `split!/3`, `cross_trade!/3` | `Portfolixir.WorldFixtures` | The common bookings, through the ledger. |
+| `account_trade!/5` | `Portfolixir.WorldFixtures` | A trade in its cash account's currency, as an import books it. |
 | `book!/3`, `book_cash!/4,5`, `cash_transfer!/5`, `security_transfer!/6`, `split_row!/4`, `deliver_untraded!/4` | `Portfolixir.WorldFixtures` | Any other booking, a booking on the cash account alone, transfers, a split in one portfolio. |
 | `bucket!/1,2`, `printable_bucket!/1`, `view!/2`, `view_over!/2` | `Portfolixir.WorldFixtures` | Buckets, a view over buckets or everything, a view over given accounts. |
 | `tree!/1`, `category!/2,3`, `assign!/2`, `put_targets!/2,3`, `policy_rule!/3,4` | `Portfolixir.WorldFixtures` | A classification tree, its members, a target plan, a policy rule. |

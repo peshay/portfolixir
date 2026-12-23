@@ -8,6 +8,7 @@ defmodule PortfolixirWeb.TransactionNotesDrawerLiveTest do
   use PortfolixirWeb.ConnCase, async: true
 
   import Phoenix.LiveViewTest
+  import Portfolixir.MergeWorlds, only: [stated_balance!: 3]
   import Portfolixir.StoredRows, only: [overwrite!: 2]
 
   import Portfolixir.WorldFixtures,
@@ -27,7 +28,6 @@ defmodule PortfolixirWeb.TransactionNotesDrawerLiveTest do
   import PortfolixirWeb.PageHelpers, only: [document: 1, open: 2, text: 2]
   import PortfolixirWeb.PreferenceCookieHelpers, only: [german: 1]
 
-  alias Portfolixir.Actor
   alias Portfolixir.Ledger
 
   @sub "#booking-drawer .detail-pane-sub"
@@ -82,7 +82,7 @@ defmodule PortfolixirWeb.TransactionNotesDrawerLiveTest do
     dividend_figures = [taxes: "8.61", settlement_amount: "39.00"] ++ dollars
     dividend = book_cash!(world, "dividend", "48.75", ~D[2026-09-26], dividend_figures)
     fee = book_cash!(world, "fee", "4.90", ~D[2026-09-27], dollars)
-    balance = set_balance!(world.cash)
+    balance = stated_balance!(world.cash, "900", ~D[2026-09-30])
     named = {"Security", "Nordwind Industrie AG (NWI)"}
 
     view = open(conn, "/transactions")
@@ -195,7 +195,7 @@ defmodule PortfolixirWeb.TransactionNotesDrawerLiveTest do
       {"a split", split, "A split is a fact about the security; " <> note,
        "Ein Split ist eine Tatsache am Wertpapier; " <> notiz,
        "The effective date, ratio and security of a booked split are fixed. A wrong split is deleted and then recorded again on the security with “Record split”. Delete split…"},
-      {"a set balance", set_balance!(world.cash),
+      {"a set balance", stated_balance!(world.cash, "900", ~D[2026-09-30]),
        "A balance is set under Accounts & depots; " <> note,
        "Ein Saldo wird unter Konten & Depots gesetzt; " <> notiz,
        "The date, balance and account of a set balance are fixed here. It is corrected over the API or MCP, or it is deleted and set again under Accounts & depots. Delete…"}
@@ -324,13 +324,6 @@ defmodule PortfolixirWeb.TransactionNotesDrawerLiveTest do
     assert text(view, marked) =~ "The text contains 2 invisible characters."
     assert text(view, marked) =~ "Typed in anew, it is clean."
     assert text(view, marked) =~ "Split per notice[U+200B] of the bank[U+E0041]"
-  end
-
-  defp set_balance!(cash) do
-    {:ok, balance} =
-      Ledger.set_cash_balance(Actor.owner_ui(), cash, %{date: ~D[2026-09-30], amount: "900"})
-
-    balance
   end
 
   defp save_note(view, note) do

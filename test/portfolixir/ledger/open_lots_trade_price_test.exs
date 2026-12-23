@@ -4,7 +4,14 @@ defmodule Portfolixir.Ledger.OpenLotsTradePriceTest do
   import Portfolixir.Assertions, only: [assert_decimal: 2]
 
   import Portfolixir.WorldFixtures,
-    only: [base_world: 1, book!: 3, buy!: 3, create_security!: 1, put_quote!: 3, put_rate!: 3]
+    only: [
+      account_trade!: 5,
+      base_world: 1,
+      buy!: 3,
+      create_security!: 1,
+      put_quote!: 3,
+      put_rate!: 3
+    ]
 
   alias Portfolixir.Ledger
   alias Portfolixir.Portfolios.Valuation
@@ -149,7 +156,7 @@ defmodule Portfolixir.Ledger.OpenLotsTradePriceTest do
           {~D[2025-02-12], "15", "14.40", "270.00", "216.00", "0.80"},
           {~D[2025-03-14], "5", "12.00", "96.00", "60.00", "0.625"}
         ] do
-      book_in_euros!(w, arbolia, date, %{
+      account_trade!(w, "buy", arbolia, date, %{
         quantity: quantity,
         price: price,
         security_amount: sgd,
@@ -191,7 +198,7 @@ defmodule Portfolixir.Ledger.OpenLotsTradePriceTest do
     w = base_world(name: "Kauri World", cash_name: "KW Cash", depot_name: "KW Depot")
     kauri = create_security!(name: "Kauri Example Ltd", ticker: "KRX", currency: "NZD")
 
-    book_in_euros!(w, kauri, ~D[2025-02-12], %{
+    account_trade!(w, "buy", kauri, ~D[2025-02-12], %{
       quantity: "10",
       price: "80.00",
       gross_amount: "800.00"
@@ -203,22 +210,5 @@ defmodule Portfolixir.Ledger.OpenLotsTradePriceTest do
     preview = Ledger.sell_consumption_preview(kauri.id, Decimal.new("4"))
     assert {preview.sell_price, preview.price_source, preview.price_date} == {nil, nil, nil}
     assert preview.total_gross_gain == nil
-  end
-
-  # A buy recorded in euros, as an import books it (ADR-0015).
-  defp book_in_euros!(w, security, date, figures) do
-    book!(
-      w,
-      "buy",
-      Map.merge(
-        %{
-          securities_account_id: w.depot.id,
-          cash_account_id: w.cash.id,
-          security_id: security.id,
-          date: date
-        },
-        figures
-      )
-    )
   end
 end

@@ -9,8 +9,8 @@ defmodule Portfolixir.Ledger.SellConsumptionPreviewTest do
 
   import Portfolixir.WorldFixtures,
     only: [
+      account_trade!: 5,
       base_world: 0,
-      book!: 3,
       buy!: 3,
       create_security!: 0,
       create_security!: 1,
@@ -34,24 +34,11 @@ defmodule Portfolixir.Ledger.SellConsumptionPreviewTest do
   defp dollar_share!,
     do: create_security!(name: "SP US Equity", ticker: "SPU", currency: "USD")
 
-  # 10 of a dollar share as an import books them, in euros, with or without
-  # the legs that state 1,000 USD.
+  # 10 at 80 EUR as an import books them, with or without the legs that state
+  # 1,000 USD.
   defp import_buy!(world, security, legs) do
-    book!(
-      world,
-      "buy",
-      Map.merge(
-        %{
-          securities_account_id: world.depot.id,
-          cash_account_id: world.cash.id,
-          security_id: security.id,
-          date: ~D[2026-01-05],
-          quantity: "10",
-          price: "80"
-        },
-        legs
-      )
-    )
+    figures = Map.merge(%{quantity: "10", price: "80"}, legs)
+    account_trade!(world, "buy", security, ~D[2026-01-05], figures)
   end
 
   # User story (#620):

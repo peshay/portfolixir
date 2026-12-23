@@ -7,6 +7,7 @@ defmodule PortfolixirWeb.TransactionHistorySignPriceTest do
   use PortfolixirWeb.ConnCase, async: true
 
   import Phoenix.LiveViewTest
+  import Portfolixir.MergeWorlds, only: [stated_balance!: 3]
 
   import Portfolixir.WorldFixtures,
     only: [
@@ -27,9 +28,6 @@ defmodule PortfolixirWeb.TransactionHistorySignPriceTest do
   import PortfolixirWeb.PageHelpers, only: [classes: 2, document: 1, text: 2, texts: 2]
   import PortfolixirWeb.PreferenceCookieHelpers, only: [german: 1]
 
-  alias Portfolixir.Actor
-  alias Portfolixir.Ledger
-
   # User story (#1147):
   # As the operator reading my transaction history,
   # I want every inflow to carry an explicit "+" beside the outflows' "-",
@@ -47,8 +45,7 @@ defmodule PortfolixirWeb.TransactionHistorySignPriceTest do
     savings = add_depot(world.portfolio, cash_name: "Tagesgeld", depot_name: "Depot 2").cash
     rail = create_security!(name: "Larkspur Rail AG", ticker: "LRA")
 
-    {:ok, level} =
-      Ledger.set_cash_balance(Actor.owner_ui(), savings, %{date: ~D[2026-09-30], amount: "3250"})
+    level = stated_balance!(savings, "3250", ~D[2026-09-30])
 
     buy = fn quantity, price, fees, date ->
       buy!(world, rail, quantity: quantity, price: price, fees: fees, date: date)

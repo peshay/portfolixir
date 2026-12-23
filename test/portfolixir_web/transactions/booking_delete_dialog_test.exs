@@ -6,6 +6,7 @@ defmodule PortfolixirWeb.Transactions.BookingDeleteDialogTest do
   use Portfolixir.DataCase, async: true
 
   import Phoenix.LiveViewTest, only: [render_component: 2]
+  import Portfolixir.MergeWorlds, only: [stated_balance!: 3]
   import Portfolixir.StoredRows, only: [overwrite!: 2]
 
   import Portfolixir.WorldFixtures,
@@ -66,9 +67,9 @@ defmodule PortfolixirWeb.Transactions.BookingDeleteDialogTest do
       halved = create_security!(name: "Nordwind Industrie AG", ticker: "NWI")
       plain = create_security!(name: "Global Aktien ETF", ticker: "GAE")
 
-      set_balance!(savings, ~D[2026-08-31])
-      set_balance = set_balance!(savings, ~D[2026-09-30])
-      set_balance!(savings, ~D[2026-10-31])
+      stated_balance!(savings.cash, "900", ~D[2026-08-31])
+      set_balance = stated_balance!(savings.cash, "900", ~D[2026-09-30])
+      stated_balance!(savings.cash, "900", ~D[2026-10-31])
 
       unchanged =
         " From the balance set on 2026-09-30 on, the balance of Tagesgeld stays unchanged."
@@ -155,8 +156,8 @@ defmodule PortfolixirWeb.Transactions.BookingDeleteDialogTest do
                "Afterwards Girokonto has 200.00 EUR more, and Tagesgeld has 200.00 EUR less." <>
                  @recomputed["en"]
 
-      set_balance!(world, ~D[2026-09-20])
-      set_balance!(savings, ~D[2026-09-25])
+      stated_balance!(world.cash, "900", ~D[2026-09-20])
+      stated_balance!(savings.cash, "900", ~D[2026-09-25])
 
       assert consequence(dialog(transfer, [world, savings])) ==
                "Afterwards Girokonto has 200.00 EUR more until 2026-09-19, and Tagesgeld has " <>
@@ -444,11 +445,6 @@ defmodule PortfolixirWeb.Transactions.BookingDeleteDialogTest do
     do: query =~ ~s{t0."type" = 'split'} and not (query =~ "FOR")
 
   defp event_read?(_metadata), do: false
-
-  defp set_balance!(%{cash: cash}, date) do
-    {:ok, balance} = Ledger.set_cash_balance(Actor.owner_ui(), cash, %{date: date, amount: "900"})
-    balance
-  end
 
   # The dialog of a stored booking as a page with these accounts and the
   # whole history shows it.
