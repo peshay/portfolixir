@@ -8,11 +8,15 @@ defmodule PortfolixirWeb.LiveSource do
       with every string key a clause reads from its payload;
     * `param_keys/1` — every string key read on the way from `mount/3` and
       `handle_params/3`, through the private functions they reach, which is
-      where a page reads its URL.
+      where a page reads its URL;
+    * `event_names/1` — the names of the events a source text answers, however
+      its clauses spell them, for a gate that judges names.
 
-  Both over-approximate on purpose: a key that is not a URL or payload key is
-  just one more value a test sends and the page ignores.
+  The first two over-approximate on purpose: a key that is not a URL or
+  payload key is just one more value a test sends and the page ignores.
   """
+
+  alias Portfolixir.LibSource
 
   @doc "The module's `{event, keys}` pairs, sorted by event."
   @spec events(module()) :: [{String.t(), [String.t()]}]
@@ -30,6 +34,180 @@ defmodule PortfolixirWeb.LiveSource do
     |> Enum.map(fn {event, key_lists} -> {event, key_lists |> List.flatten() |> Enum.uniq()} end)
     |> Enum.sort()
   end
+
+  @doc """
+  The events `source` answers, and the lines of the clauses whose event's name
+  the source does not spell out.
+
+  It reads each `handle_event/3` clause and each function attached as a hook on
+  `:handle_event`: the name a clause matches, or the names its guard compares the
+  event with (`==` and `in`, module attributes resolved). A clause that takes any
+  event and never looks at it names none. One that hands the event on, or builds
+  the name from parts, is `unread`: what it answers stands elsewhere, so a gate
+  refuses it.
+  """
+  @spec event_names(String.t()) :: %{names: [String.t()], unread: [pos_integer()]}
+  def event_names(source) do
+    tree = LibSource.parse!(source)
+    attributes = LibSource.attributes(tree)
+    read = tree |> event_clauses() |> Enum.map(&clause_names(&1, attributes))
+
+    %{
+      names: Enum.uniq(for {:names, names} <- read, name <- names, do: name),
+      unread: for({:unread, line} <- read, do: line)
+    }
+  end
+
+  # `{line, arguments, guards, body}` of every clause that answers an event.
+  defp event_clauses(tree) do
+    hooks = hooked_functions(tree)
+
+    {_tree, found} =
+      Macro.prewalk(tree, [], fn
+        {kind, meta, [head | body]} = node, found when kind in [:def, :defp, :defdelegate] ->
+          {node, function_clause(kind, meta, head, body, hooks) ++ found}
+
+        {:attach_hook, meta, arguments} = node, found when is_list(arguments) ->
+          {node, hook_clauses(meta, arguments) ++ found}
+
+        {{:., _, [_module, :attach_hook]}, meta, arguments} = node, found ->
+          {node, hook_clauses(meta, arguments) ++ found}
+
+        node, found ->
+          {node, found}
+      end)
+
+    Enum.reverse(found)
+  end
+
+  defp function_clause(kind, meta, head, body, hooks) do
+    {{name, _, arguments}, guards} = unguard(head)
+
+    cond do
+      not is_list(arguments) or length(arguments) != 3 -> []
+      name != :handle_event and name not in hooks -> []
+      kind == :defdelegate -> [{meta[:line], arguments, [], arguments}]
+      true -> [{meta[:line], arguments, guards, body}]
+    end
+  end
+
+  defp unguard({:when, _, [head | guards]}), do: {head, guards}
+  defp unguard(head), do: {head, []}
+
+  # A hook's clauses where it is written in place; a function of the module is
+  # read where it stands, and any other says nothing here.
+  defp hook_clauses(meta, arguments) do
+    if :handle_event in arguments do
+      case List.last(arguments) do
+        {:fn, _, clauses} -> Enum.map(clauses, &hook_clause/1)
+        {:&, _, [{:/, _, [{name, _, _}, 3]}]} when is_atom(name) -> []
+        elsewhere -> [{meta[:line], [{:elsewhere, [], [elsewhere]}], [], []}]
+      end
+    else
+      []
+    end
+  end
+
+  # `when` stands around all the arguments of an anonymous function's clause.
+  defp hook_clause({:->, meta, [[{:when, _, guarded}], body]}) do
+    {patterns, [guard]} = Enum.split(guarded, -1)
+    {meta[:line], patterns, [guard], body}
+  end
+
+  defp hook_clause({:->, meta, [patterns, body]}), do: {meta[:line], patterns, [], body}
+
+  # The functions captured as a hook on `:handle_event` (`&guard/3`).
+  defp hooked_functions(tree) do
+    {_tree, names} =
+      Macro.prewalk(tree, [], fn
+        {:attach_hook, _, arguments} = node, names when is_list(arguments) ->
+          {node, captured(arguments) ++ names}
+
+        {{:., _, [_module, :attach_hook]}, _, arguments} = node, names ->
+          {node, captured(arguments) ++ names}
+
+        node, names ->
+          {node, names}
+      end)
+
+    names
+  end
+
+  defp captured(arguments) do
+    with true <- :handle_event in arguments,
+         {:&, _, [{:/, _, [{name, _, _}, 3]}]} when is_atom(name) <- List.last(arguments) do
+      [name]
+    else
+      _other -> []
+    end
+  end
+
+  defp clause_names({line, [event | _], guards, body}, attributes) do
+    case pattern(event) do
+      {:name, name} ->
+        {:names, [name]}
+
+      {:variable, variable} ->
+        case guards |> Enum.map(&compared(&1, variable, attributes)) |> either() do
+          {:ok, names} -> {:names, names}
+          :any -> if uses?(body, variable), do: {:unread, line}, else: {:names, []}
+        end
+
+      :built ->
+        {:unread, line}
+    end
+  end
+
+  defp pattern(name) when is_binary(name), do: {:name, name}
+  defp pattern({name, _, context}) when is_atom(name) and is_atom(context), do: {:variable, name}
+
+  defp pattern({:=, _, [left, right]}) do
+    Enum.find([pattern(left), pattern(right)], :built, &match?({:name, _}, &1))
+  end
+
+  defp pattern(_other), do: :built
+
+  # What a guard lets the event be: `{:ok, names}`, or `:any` where it does not
+  # say. Several `when`s are alternatives, as `or` is.
+  defp compared({:when, _, guards}, event, attributes),
+    do: guards |> Enum.map(&compared(&1, event, attributes)) |> either()
+
+  defp compared({joined, _, [left, right]}, event, attributes) when joined in [:or, :and] do
+    sides = [compared(left, event, attributes), compared(right, event, attributes)]
+    if joined == :or, do: either(sides), else: Enum.find(sides, :any, &match?({:ok, _}, &1))
+  end
+
+  defp compared({equal, _, sides}, event, attributes) when equal in [:==, :===, :in] do
+    case Enum.split_with(sides, &match?({^event, _, context} when is_atom(context), &1)) do
+      {[_event], [value]} -> literals(value, attributes)
+      _other -> :any
+    end
+  end
+
+  defp compared(_guard, _event, _attributes), do: :any
+
+  defp either([]), do: :any
+
+  defp either(sides) do
+    if :any in sides, do: :any, else: {:ok, Enum.flat_map(sides, &elem(&1, 1))}
+  end
+
+  defp literals(name, _attributes) when is_binary(name), do: {:ok, [name]}
+
+  defp literals({:sigil_w, _, [{:<<>>, _, [words]}, _modifiers]}, _attributes)
+       when is_binary(words),
+       do: {:ok, String.split(words)}
+
+  defp literals({:@, _, [{name, _, context}]}, attributes) when is_atom(context),
+    do: attributes |> Map.get(name) |> literals(%{})
+
+  defp literals([_ | _] = list, _attributes),
+    do: if(Enum.all?(list, &is_binary/1), do: {:ok, list}, else: :any)
+
+  defp literals(_value, _attributes), do: :any
+
+  defp uses?(tree, variable),
+    do: LibSource.found?(tree, &match?({^variable, _, context} when is_atom(context), &1))
 
   @doc """
   Whether the module's last `handle_event/3` clause takes any event, any

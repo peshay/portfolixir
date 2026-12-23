@@ -73,7 +73,7 @@ defmodule Portfolixir.Invariants.ScopeB7GateRegistryTest do
       hard_rule: ["trading", "payment"],
       backstops: [@b3, @b4, @b5]
     },
-    %{id: "nongoal.advice", sentence: {:non_goal, "no advice"}, backstops: [@b4]},
+    %{id: "nongoal.advice", sentence: {:non_goal, "no advice"}, backstops: [@b3, @b4]},
     %{
       id: "nongoal.raw_news_archive",
       sentence: {:non_goal, "no raw news archive"},
@@ -89,7 +89,7 @@ defmodule Portfolixir.Invariants.ScopeB7GateRegistryTest do
       id: "gated.level_d_backtesting",
       sentence: {:gated, "rule backtesting (level (d))"},
       markers: ["(d) backtesting rules against stored price history: forbidden"],
-      backstops: [@b4, @b5]
+      backstops: [@b3, @b4, @b5]
     },
     %{
       id: "gated.b3_3_data_acquisition",

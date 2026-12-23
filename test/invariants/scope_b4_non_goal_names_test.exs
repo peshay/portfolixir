@@ -2,6 +2,8 @@ defmodule Portfolixir.Invariants.ScopeB4NonGoalNamesTest do
   use Portfolixir.DataCase, async: true
 
   alias Portfolixir.LibSource
+  alias Portfolixir.ScopeVocabulary
+  alias PortfolixirWeb.LiveSource
 
   # NFR-9 backstop B4 (Sprint 16 Lane N, #885). The gates it backs, as
   # registered in scope_b7_gate_registry_test.exs:
@@ -27,13 +29,17 @@ defmodule Portfolixir.Invariants.ScopeB4NonGoalNamesTest do
   # its behaviour exists to be reviewed.
   #
   # Acceptance criteria:
-  # - Every router route, every tool in mcp-server/src/tools.ts, every literal
-  #   `handle_event/3` name under lib/portfolixir_web, every table of the
-  #   database schema and every application module is checked.
+  # - Every router route, every tool in mcp-server/src/tools.ts, every event a
+  #   page answers, every table of the database schema and every application
+  #   module is checked. The words are those of Portfolixir.ScopeVocabulary,
+  #   which the gate on dependencies uses too.
+  # - An event counts whether a clause of `handle_event/3` matches its name or a
+  #   guard compares it; a clause that acts on an event it does not name fails.
   # - Legitimate words are excused by phrase, never by dropping the word: an
   #   allowance order is a tax record (ADR-0031), quote and FX sync are inside
   #   the line B3.3 draws (ADR-0005, ADR-0007). A permanent-class excuse carries
-  #   a reason; a gated-class excuse names an accepted ADR.
+  #   a reason; a gated-class excuse names an accepted ADR. It excuses the words
+  #   it spells: `news archive` is refused wherever the news layer names it.
   # - The ledger's transfer kinds and ADR-0023's display-only rebalancing hints
   #   are values and payload fields, not names of a surface, so nothing is
   #   excused for them today; a surface named for one takes an entry with
@@ -41,49 +47,11 @@ defmodule Portfolixir.Invariants.ScopeB4NonGoalNamesTest do
   # - The matcher catches synthetic violations of every kind of name, so a
   #   clean tree cannot pass vacuously, and an excuse still excuses a real name.
 
-  # `{class, gate, words}` or `{class, gate, phrases}`: a name violates when a
-  # word, or a phrase's tokens in order, appears among its tokens — the last
-  # word also in its plural, since Ecto names a table in the plural
-  # (`simulations`, `advisories`). Words with
-  # an innocent ledger meaning on their own (`trade` for a recorded buy, `feed`
-  # for a quote source) are listed only inside phrases.
-  @vocabulary [
-    # Permanent non-goals: identity, not backlog.
-    {:permanent, "nongoal.order_placing_connection",
-     [~w(broker connection), ~w(broker api), ~w(order routing)]},
-    {:permanent, "nongoal.order_creation", ~w(order orders rebalance rebalancing rebalancer)},
-    {:permanent, "nongoal.automated_trading_or_payment",
-     ~w(trading autotrade autotrading pay payment payments transfer transfers remittance wire)},
-    {:permanent, "nongoal.automated_trading_or_payment",
-     [~w(trade execution), ~w(execute trade), ~w(execute trades), ~w(auto trade)]},
-    {:permanent, "nongoal.automated_trading_or_payment", [~w(send money), ~w(move money)]},
-    {:permanent, "nongoal.advice",
-     ~w(advice advisor advisory recommendation recommendations robo)},
-    {:permanent, "nongoal.raw_news_archive", ~w(news newsfeed headline headlines)},
-    {:permanent, "nongoal.external_llm_calls",
-     ~w(llm llms chat chatbot completion completions openai gpt genai)},
-    {:permanent, "nongoal.external_llm_calls", [~w(open ai)]},
-    # Gated: each opens only with its own ADR.
-    {:gated, "gated.level_d_backtesting",
-     ~w(backtest backtests backtesting simulator simulation simulate scenario scenarios
-        whatif counterfactual replay)},
-    {:gated, "gated.level_d_backtesting", [~w(what if)]},
-    {:gated, "gated.b3_3_data_acquisition", ~w(scrape scraper scraping crawl crawler rss)},
-    {:gated, "gated.b3_7_push_delivery",
-     ~w(webhook webhooks push notify notifier notification notifications mailer email smtp
-        sms)},
-    {:gated, "gated.b3_8_local_model", ~w(ollama llama inference embedding embeddings ocr)},
-    {:gated, "gated.phase3_readonly_sync",
-     ~w(sync broker brokers brokerage bank banks banking fints hbci psd2 openbanking wallet
-        wallets xpub)}
-  ]
+  @vocabulary ScopeVocabulary.entries(:name)
 
-  @terms (for {class, gate, entries} <- @vocabulary, entry <- entries do
-            %{tokens: List.wrap(entry), class: class, gate: gate}
-          end)
-
-  # An excuse masks a phrase in a name before the terms are matched, so
-  # `portfolixir.quotes.sync_broker` still fails on `broker`. `kinds: :all` or a
+  # An excuse masks the words of a phrase in a name. A match with a word outside
+  # the mask stands, so `portfolixir.quotes.sync_broker` fails on `broker` and
+  # `Portfolixir.News.Archive` on `news` with `archive`. `kinds: :all` or a
   # list of name kinds. A permanent-class excuse needs a `reason`, a gated-class
   # one an accepted `adr`.
   @excuses [
@@ -304,9 +272,26 @@ defmodule Portfolixir.Invariants.ScopeB4NonGoalNamesTest do
 
     assert offenders == [],
            "Names for a non-goal or a gated capability without its ADR (NFR-9 B4):\n" <>
-             Enum.map_join(offenders, "\n", fn {{kind, name}, term} ->
-               "#{kind} #{name}: '#{Enum.join(term.tokens, " ")}' (#{term.class}, #{term.gate})"
+             Enum.map_join(offenders, "\n", fn {{kind, name}, %{entry: entry} = hit} ->
+               "#{kind} #{name}: '#{Enum.join(hit.words, " ")}' (#{entry.class}, #{entry.gate})"
              end)
+  end
+
+  test "every event a page answers is spelled out, and every tool's name is read" do
+    unread =
+      for path <- web_sources(),
+          line <- LiveSource.event_names(LibSource.read!(path)).unread,
+          do: "#{path}:#{line}"
+
+    assert unread == [],
+           "A clause acts on an event it does not name — match the names, or compare them in " <>
+             "its guard (NFR-9 B4):\n" <> Enum.join(unread, "\n")
+
+    tools = File.read!("mcp-server/src/tools.ts")
+    calls = Regex.scan(~r/(?<!function )\btool\(/, tools)
+
+    assert length(tool_names(tools)) == length(calls),
+           "tools.ts declares a tool whose name is no portfolixir. literal"
   end
 
   # Synthetic names the matcher must catch: every kind of name, acronyms
@@ -321,9 +306,18 @@ defmodule Portfolixir.Invariants.ScopeB4NonGoalNamesTest do
     {:tool, "portfolixir.accounts.sync_now"},
     {:event, "place_order"},
     {:event, "execute_rebalance"},
+    {:event, "place_trade"},
+    {:event, "submit_trade"},
+    {:event, "buy_now"},
+    {:route, "POST /api/v1/portfolios/:portfolio_id/trades/execute"},
     {:table, "news_articles"},
     {:table, "news_archives"},
     {:module, "Portfolixir.Knowledge.NewsArchive"},
+    {:module, "Portfolixir.News.Archive"},
+    {:module, "Portfolixir.News.ArticleStore"},
+    {:module, "Portfolixir.News.RawStories"},
+    {:route, "GET /news/archive"},
+    {:tool, "portfolixir.news.list_articles"},
     {:table, "money_transfers"},
     {:table, "simulations"},
     {:table, "scrapers"},
@@ -336,6 +330,10 @@ defmodule Portfolixir.Invariants.ScopeB4NonGoalNamesTest do
     {:module, "Portfolixir.Llm.ChatCompletion"},
     {:module, "Portfolixir.LLMClient"},
     {:module, "Portfolixir.AI.OpenAIClient"},
+    {:module, "Portfolixir.AI.Client"},
+    {:module, "Portfolixir.Anthropic.Client"},
+    {:module, "Portfolixir.Knowledge.ClaudeSummary"},
+    {:module, "Portfolixir.Portfolios.Backtester"},
     {:module, "Portfolixir.Alerts.SMSNotifier"},
     {:module, "Portfolixir.Imports.OCRPipeline"},
     {:module, "Portfolixir.Notifications.WebhookDelivery"},
@@ -354,12 +352,14 @@ defmodule Portfolixir.Invariants.ScopeB4NonGoalNamesTest do
     end
 
     test "every gate of the vocabulary catches a sample, and the gate lines match it" do
-      vocabulary_gates = @vocabulary |> Enum.map(&elem(&1, 1)) |> MapSet.new()
+      vocabulary_gates = @vocabulary |> Enum.flat_map(&ScopeVocabulary.gates/1) |> MapSet.new()
 
       caught_gates =
-        for name <- @caught_samples, {_name, term} <- violations(name), into: MapSet.new() do
-          term.gate
-        end
+        for name <- @caught_samples,
+            {_name, hit} <- violations(name),
+            gate <- ScopeVocabulary.gates(hit.entry),
+            into: MapSet.new(),
+            do: gate
 
       assert MapSet.subset?(vocabulary_gates, caught_gates),
              "gates with no caught sample: " <>
@@ -385,6 +385,9 @@ defmodule Portfolixir.Invariants.ScopeB4NonGoalNamesTest do
             {:module, "Portfolixir.Catalog.QuoteSync.Yahoo"},
             {:event, "sync_now"},
             {:module, "Portfolixir.Ledger.TradeMatcher"},
+            {:route, "GET /api/v1/securities/:security_id/trades"},
+            {:event, "record_trade"},
+            {:event, "close_buy_dialog"},
             {:route, "GET /api/v1/portfolios/:portfolio_id/allocation"},
             {:table, "security_notes"},
             {:module, "PortfolixirWeb.Api.V1.PolicyJSON"},
@@ -407,19 +410,64 @@ defmodule Portfolixir.Invariants.ScopeB4NonGoalNamesTest do
       end
     end
 
-    test "literal handle_event names are extracted, guarded clauses included" do
+    test "an event's name is read from its clause, a guard or a hook" do
       source = """
       defmodule PortfolixirWeb.SyntheticLive do
-        def handle_event("place_order", _params, socket), do: {:noreply, socket}
+        @orders ~w(place_order cancel_order)
 
-        def handle_event("bank_sync", params, socket) when is_map(params),
-          do: {:noreply, socket}
+        def mount(_params, _session, socket) do
+          {:ok,
+           socket
+           |> attach_hook(:trades, :handle_event, fn
+             "place_trade", _params, socket -> {:halt, socket}
+             event, _params, socket when event in ["sell_now"] -> {:halt, sell(event, socket)}
+             _event, _params, socket -> {:cont, socket}
+           end)
+           |> attach_hook(:pay, :handle_event, &pay/3)}
+        end
+
+        def handle_event("bank_sync", _params, socket), do: {:noreply, socket}
+
+        def handle_event("wire" = event, params, socket) when is_map(params),
+          do: {:noreply, act(event, socket)}
+
+        def handle_event(event, _params, socket) when event in @orders,
+          do: {:noreply, act(event, socket)}
+
+        def handle_event(event, params, socket)
+            when is_map(params) and (event == "buy_now" or "pay_now" == event),
+            do: {:noreply, act(event, socket)}
+
+        def handle_event(event, _params, socket) when is_binary(event), do: {:noreply, socket}
+        def handle_event(_event, _params, socket), do: {:noreply, socket}
 
         def handle_info(:tick, socket), do: {:noreply, socket}
+
+        defp pay("send_payment", _params, socket), do: {:halt, socket}
+        defp pay(_event, _params, socket), do: {:cont, socket}
       end
       """
 
-      assert event_names(source) == ["place_order", "bank_sync"]
+      assert %{names: names, unread: []} = LiveSource.event_names(source)
+
+      assert Enum.sort(names) ==
+               ~w(bank_sync buy_now cancel_order pay_now place_order place_trade sell_now
+                  send_payment wire)
+    end
+
+    test "a clause that acts on an event it does not name is reported by its line" do
+      for clause <- [
+            "def handle_event(event, params, socket), do: Orders.handle(event, params, socket)",
+            "def handle_event(event, _, socket) when is_binary(event), do: act(event, socket)",
+            "def handle_event(event, _, socket) when event in @unknown, do: act(event, socket)",
+            "def handle_event(event, _, s) when event == \"a\" or s.any, do: act(event, s)",
+            "def handle_event(\"place_\" <> what, _params, socket), do: act(what, socket)",
+            "defdelegate handle_event(event, params, socket), to: Orders, as: :act",
+            "def mount(_, _, s), do: attach_hook(s, :x, :handle_event, &Orders.act/3)"
+          ] do
+        source = "defmodule PortfolixirWeb.SyntheticLive do\n  #{clause}\nend\n"
+        assert LiveSource.event_names(source) == %{names: [], unread: [2]}, clause
+      end
     end
   end
 
@@ -443,9 +491,10 @@ defmodule Portfolixir.Invariants.ScopeB4NonGoalNamesTest do
 
   # --- matcher -------------------------------------------------------------
 
-  # `[{name, term}]` for every term occurring in the name's unmasked tokens.
+  # `[{name, hit}]` for every match of the vocabulary with a word that no
+  # excuse masks.
   defp violations({kind, name} = named) do
-    tokens = tokens(name)
+    tokens = ScopeVocabulary.tokens(name)
 
     masked =
       for excuse <- @excuses,
@@ -453,50 +502,18 @@ defmodule Portfolixir.Invariants.ScopeB4NonGoalNamesTest do
           phrase <- excuse.phrases,
           at <- occurrences(tokens, phrase),
           position <- span(at, phrase),
-          into: MapSet.new(),
           do: position
 
-    for term <- @terms,
-        at <- term_occurrences(tokens, term.tokens),
-        not Enum.any?(span(at, term.tokens), &MapSet.member?(masked, &1)),
-        uniq: true,
-        do: {named, term}
+    for hit <- ScopeVocabulary.hits(name, @vocabulary), hit.at -- masked != [], do: {named, hit}
   end
 
-  # Where a term occurs: its words in order, the last one also plural.
-  defp term_occurrences(tokens, words) do
-    size = length(words)
-    last = length(tokens) - size
-    {leading, [final]} = Enum.split(words, -1)
-
-    if last < 0,
-      do: [],
-      else:
-        Enum.filter(0..last, fn at ->
-          {head, [token]} = tokens |> Enum.slice(at, size) |> Enum.split(-1)
-          head == leading and token in plural_forms(final)
-        end)
-  end
-
-  defp plural_forms(word) do
-    ies = if String.ends_with?(word, "y"), do: [String.slice(word, 0..-2//1) <> "ies"], else: []
-    [word, word <> "s", word <> "es" | ies]
-  end
-
-  # The excuse's phrase occurs in the name and covers a term there — the
+  # The excuse's phrase occurs in the name and covers a match there — the
   # excuse is still needed.
   defp excuses_a_term?(excuse, phrase, {kind, name}) do
-    tokens = tokens(name)
-
     applies?(excuse, kind) and
-      Enum.any?(occurrences(tokens, phrase), fn at ->
+      Enum.any?(occurrences(ScopeVocabulary.tokens(name), phrase), fn at ->
         covered = span(at, phrase)
-
-        Enum.any?(@terms, fn term ->
-          tokens
-          |> term_occurrences(term.tokens)
-          |> Enum.any?(&(span(&1, term.tokens) -- covered == []))
-        end)
+        name |> ScopeVocabulary.hits(@vocabulary) |> Enum.any?(&(&1.at -- covered == []))
       end)
   end
 
@@ -512,35 +529,18 @@ defmodule Portfolixir.Invariants.ScopeB4NonGoalNamesTest do
 
   defp span(at, phrase), do: Enum.to_list(at..(at + length(phrase) - 1))
 
-  # `Portfolixir.Catalog.QuoteSync`, `portfolixir.quotes.sync_broker` and
-  # `POST /api/v1/exchange_rates/sync` all split into lowercase word tokens; an
-  # acronym fused to the next word splits off it (`LLMClient` reads as
-  # ["llm", "client"]), as Elixir spells acronyms.
-  defp tokens(name) do
-    name
-    |> to_string()
-    |> String.replace(~r/([A-Z]+)([A-Z][a-z])/, "\\1_\\2")
-    |> String.replace(~r/([a-z0-9])([A-Z])/, "\\1_\\2")
-    |> String.downcase()
-    |> String.split(~r/[^a-z0-9]+/, trim: true)
-  end
-
   # --- sources -------------------------------------------------------------
 
   defp live_names do
     routes = for r <- PortfolixirWeb.Router.__routes__(), do: {:route, "#{r.verb} #{r.path}"}
 
-    tools =
-      ~r/tool\(\s*"(portfolixir\.[a-z0-9_.]+)"/
-      |> Regex.scan(File.read!("mcp-server/src/tools.ts"))
-      |> Enum.map(fn [_, name] -> {:tool, name} end)
+    tools = for name <- tool_names(File.read!("mcp-server/src/tools.ts")), do: {:tool, name}
 
     events =
-      "lib/portfolixir_web/**/*.ex"
-      |> Path.wildcard()
-      |> Enum.flat_map(&event_names(LibSource.read!(&1)))
-      |> Enum.uniq()
-      |> Enum.map(&{:event, &1})
+      for path <- web_sources(),
+          name <- LiveSource.event_names(LibSource.read!(path)).names,
+          uniq: true,
+          do: {:event, name}
 
     %{rows: rows} =
       Repo.query!(
@@ -554,23 +554,12 @@ defmodule Portfolixir.Invariants.ScopeB4NonGoalNamesTest do
     routes ++ tools ++ events ++ tables ++ Enum.map(modules, &{:module, inspect(&1)})
   end
 
-  defp event_names(source) do
-    {_ast, names} =
-      source
-      |> LibSource.parse!()
-      |> Macro.prewalk([], fn
-        {:def, _, [{:when, _, [{:handle_event, _, [name | _]} | _]} | _]} = node, acc
-        when is_binary(name) ->
-          {node, acc ++ [name]}
+  defp web_sources, do: Path.wildcard("lib/portfolixir_web/**/*.ex")
 
-        {:def, _, [{:handle_event, _, [name | _]} | _]} = node, acc when is_binary(name) ->
-          {node, acc ++ [name]}
-
-        node, acc ->
-          {node, acc}
-      end)
-
-    names
+  defp tool_names(source) do
+    ~r/\btool\(\s*"(portfolixir\.[a-z0-9_.]+)"/
+    |> Regex.scan(source)
+    |> Enum.map(fn [_, name] -> name end)
   end
 
   defp accepted_adr?("ADR-" <> number) do

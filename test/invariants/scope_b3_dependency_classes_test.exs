@@ -1,13 +1,17 @@
 defmodule Portfolixir.Invariants.ScopeB3DependencyClassesTest do
   use ExUnit.Case, async: true
 
+  alias Portfolixir.ScopeVocabulary
+
   # NFR-9 backstop B3 (Sprint 16 Lane N, #885). The gates it backs, as
   # registered in scope_b7_gate_registry_test.exs:
   #   gate:nongoal.order_placing_connection
   #   gate:nongoal.order_creation
   #   gate:nongoal.automated_trading_or_payment
+  #   gate:nongoal.advice
   #   gate:nongoal.raw_news_archive
   #   gate:nongoal.external_llm_calls
+  #   gate:gated.level_d_backtesting
   #   gate:gated.b3_3_data_acquisition
   #   gate:gated.b3_7_push_delivery
   #   gate:gated.b3_8_local_model
@@ -31,8 +35,9 @@ defmodule Portfolixir.Invariants.ScopeB3DependencyClassesTest do
   # - A package matching a permanent non-goal class fails unless an allowlist
   #   entry states a reason; one matching a gated class fails unless its entry
   #   names an accepted ADR.
-  # - The denylist names protocols and categories generically and never a
-  #   provider any one operator uses — naming one would disclose it.
+  # - The words are those of Portfolixir.ScopeVocabulary, which the gate on names
+  #   uses too: protocols and categories, never a provider any one operator
+  #   uses — naming one would disclose it.
   # - The matcher catches synthetic violations in both lock formats, so a
   #   clean tree cannot pass vacuously.
   # - An allowlist entry still names a locked package (stale entries fail).
@@ -88,74 +93,9 @@ defmodule Portfolixir.Invariants.ScopeB3DependencyClassesTest do
     "mix_audit" => "the advisory check of mix.lock; never in a release"
   }
 
-  # Each class: the gate it backs (and any it also backs), whether it is a
-  # permanent non-goal or a gated capability, and its vocabulary. `words` match a whole name token
-  # (`order` matches `order-book`, not `ordered-map`); `stems` are distinctive
-  # enough to match inside a token (`openai` in `openai_ex`).
-  @classes [
-    %{
-      class: :permanent,
-      gate: "nongoal.order_creation",
-      category: "order routing and trading",
-      words: ~w(order orders trading trader ccxt quickfix fixprotocol),
-      stems: ~w(orderbook autotrad tradingbot)
-    },
-    %{
-      class: :permanent,
-      gate: "nongoal.automated_trading_or_payment",
-      category: "payment",
-      words: ~w(pay payment payments sepa),
-      stems: ~w(stripe braintree)
-    },
-    %{
-      class: :permanent,
-      gate: "nongoal.external_llm_calls",
-      category: "LLM client",
-      words: ~w(ai genai gpt llm llms),
-      stems: ~w(openai anthropic langchain llamaindex cohere mistralai tiktoken)
-    },
-    %{
-      class: :permanent,
-      gate: "nongoal.raw_news_archive",
-      category: "news feed",
-      words: ~w(news rss atom feedparser),
-      stems: ~w(newsapi)
-    },
-    %{
-      class: :gated,
-      gate: "gated.b3_3_data_acquisition",
-      category: "scraping",
-      words: ~w(scrape crawl crawly),
-      stems: ~w(scraper scraping crawler puppeteer cheerio)
-    },
-    %{
-      class: :gated,
-      gate: "gated.b3_7_push_delivery",
-      category: "push delivery",
-      # Mail, webhooks, web and mobile push, and the chat and SMS channels a
-      # self-hosted alert would reach for — generic channels, not providers
-      # anyone banks or trades with.
-      words: ~w(push mail mailer smtp apns fcm firebase swoosh bamboo pigeon slack sms nadia),
-      stems: ~w(webhook webpush nodemailer telegram telegex twilio discord pushover ntfy gotify)
-    },
-    %{
-      class: :gated,
-      gate: "gated.b3_8_local_model",
-      category: "local model",
-      words: ~w(nx exla emlx axon ortex torch torchx transformers),
-      stems: ~w(bumblebee onnx tensorflow tfjs ollama llama tesseract)
-    },
-    %{
-      class: :gated,
-      gate: "gated.phase3_readonly_sync",
-      # A banking or broker SDK is where an order-placing connection would
-      # arrive too; it is caught until an ADR admits it as read-only.
-      also_backs: ["nongoal.order_placing_connection"],
-      category: "banking and broker access",
-      words: ~w(bank banks banking broker brokers brokerage wallet ofx xpub bip32 bip39),
-      stems: ~w(fints hbci ebics openbanking psd2 xs2a)
-    }
-  ]
+  # The classes a package can belong to, each with the gate it backs and
+  # whether that is a permanent non-goal or a gated capability.
+  @classes ScopeVocabulary.entries(:package)
 
   # `package => %{reason: text}` for a permanent class, or
   # `package => %{adr: "ADR-NNNN", reason: text}` for a gated class. Empty: no
@@ -350,15 +290,16 @@ defmodule Portfolixir.Invariants.ScopeB3DependencyClassesTest do
 
     test "every gate the file declares is carried by a class that catches a sample" do
       samples =
-        ~w(openai_ex stripity_stripe crawly fints_client bumblebee order_router rss_reader
-           nodemailer telegex)
+        ~w(openai_ex stripity_stripe crawly fints_client bumblebee order_router newsapi_client
+           nodemailer telegex robo_advisor backtester)
 
       caught_gates =
-        for {_package, class} <- classify(samples), gate <- gates(class), into: MapSet.new() do
-          gate
-        end
+        for {_package, class} <- classify(samples),
+            gate <- ScopeVocabulary.gates(class),
+            into: MapSet.new(),
+            do: gate
 
-      class_gates = @classes |> Enum.flat_map(&gates/1) |> MapSet.new()
+      class_gates = @classes |> Enum.flat_map(&ScopeVocabulary.gates/1) |> MapSet.new()
 
       declared =
         ~r/^\s*#\s*gate:([a-z0-9_.]+)\s*$/m
@@ -374,11 +315,21 @@ defmodule Portfolixir.Invariants.ScopeB3DependencyClassesTest do
                inspect(MapSet.difference(class_gates, caught_gates) |> Enum.sort())
     end
 
-    test "every class names its gate and a vocabulary" do
+    test "a word counts inside a package's name, its neighbours do not" do
+      for package <- ~w(order-book ex_gram nostrum feeder_ex anthropix instructor trade_bot
+                place-trade @scope/webhooks),
+          do: assert([_ | _] = classify([package]), package)
+
+      # `sync` says in a package's name that a call blocks, and `ordered`,
+      # `payload` and `mailbox` are no order, no payment and no mail.
+      for package <- ~w(ordered_map fetch-sync payload mailbox trade_matcher),
+          do: assert(classify([package]) == [], package)
+    end
+
+    test "every class names its gate" do
       for class <- @classes do
         assert class.class in [:permanent, :gated]
-        assert Enum.all?(gates(class), &(&1 =~ ~r/^(nongoal|gated)\./))
-        assert class.words ++ class.stems != []
+        assert Enum.all?(ScopeVocabulary.gates(class), &(&1 =~ ~r/^(nongoal|gated)\./))
       end
     end
   end
@@ -604,20 +555,12 @@ defmodule Portfolixir.Invariants.ScopeB3DependencyClassesTest do
 
   # --- matcher -------------------------------------------------------------
 
-  # `[{package, %{class:, gate:, category:}}]` for every package of a class.
+  # `[{package, class}]` for every package of a class.
   defp classify(packages, classes \\ @classes) do
-    for package <- packages, class <- classes, member?(package, class), do: {package, class}
-  end
-
-  # The gate a class backs first, and any other it backs as well.
-  defp gates(class), do: [class.gate | Map.get(class, :also_backs, [])]
-
-  defp member?(package, %{words: words, stems: stems}) do
-    tokens = package |> String.downcase() |> String.split(~r/[^a-z0-9]+/, trim: true)
-
-    Enum.any?(tokens, fn token ->
-      token in words or Enum.any?(stems, &String.contains?(token, &1))
-    end)
+    for package <- packages,
+        class <- classes,
+        ScopeVocabulary.hits(package, [class]) != [],
+        do: {package, class}
   end
 
   # --- lock readers --------------------------------------------------------
@@ -726,7 +669,7 @@ defmodule Portfolixir.Invariants.ScopeB3DependencyClassesTest do
   # a direct dependency pinned with `==`, names no gate a class backs, no
   # accepted ADR or no reason.
   defp capability_problems(entries, locked, requirements) do
-    class_gates = @classes |> Enum.flat_map(&gates/1) |> MapSet.new()
+    class_gates = @classes |> Enum.flat_map(&ScopeVocabulary.gates/1) |> MapSet.new()
 
     for {package, entry} <- entries,
         {failed?, problem} <- [
