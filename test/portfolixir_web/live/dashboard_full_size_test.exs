@@ -1,20 +1,27 @@
 defmodule PortfolixirWeb.DashboardFullSizeTest do
-  # Sprint 41 F2 (idea I67; plan Lane F; ADR-0062's amendment of
-  # 2026-12-13, the addition of 2026-12-15, point 6; board 04 A): a
-  # widget's full size opens in place. „Vergrößern“ in the head of every
-  # item that is not a „Zeile“ opens the dashboard's address with the item
-  # named (`?full=<kind><n>`), and the dashboard draws that item alone,
-  # over the grid's whole width, in its kind's full form
+  # A widget's full size opens in place (ADR-0062's amendment of
+  # 2026-12-13, the addition of 2026-12-15, point 6): „Vergrößern“ in the
+  # head of every item that is not a „Zeile“ opens the dashboard's address
+  # with the item named (`?full=<kind><n>`), and the dashboard draws that
+  # item alone, over the grid's whole width, in its kind's full form
   # (`Widgets.full_form/1`), under the dashboard's period and view as the
   # tile had them. „Verkleinern“, Esc and back return; nothing is stored
-  # and nothing is journaled. Synthetic data only.
+  # and nothing is journaled. How it is arranged, that it is as high as its
+  # content and that nothing of it is cut is measured by
+  # test/browser/dashboard_widths_test.exs.
   #
   # group: :dashboards -- every module that creates a dashboard joins it
   # (the create's count lock, `Portfolixir.LockTable` row 30).
   use PortfolixirWeb.ConnCase, async: true, group: :dashboards
 
   import Phoenix.LiveViewTest
-  import Portfolixir.WorldFixtures
+  import Portfolixir.DashboardFixtures, only: [dashboard!: 2, item: 4, item: 5]
+
+  import Portfolixir.WorldFixtures,
+    only: [base_world: 0, buy!: 3, create_security!: 1, deposit!: 3, put_quotes!: 2]
+
+  import PortfolixirWeb.ConnCase, only: [api_data: 1]
+  import PortfolixirWeb.PageHelpers
 
   alias Portfolixir.Actor
   alias Portfolixir.Clock
@@ -22,23 +29,13 @@ defmodule PortfolixirWeb.DashboardFullSizeTest do
   alias Portfolixir.Journal
   alias PortfolixirWeb.Format
 
-  defp api(path) do
-    build_conn()
-    |> put_req_header("accept", "application/json")
-    |> put_req_header("authorization", "Bearer test-api-token")
-    |> get(path)
-    |> json_response(200)
-    |> Map.fetch!("data")
-  end
+  # The widgets the grid draws, one node each.
+  defp tiles(view), do: view |> document() |> Floki.find("#dashboard-grid > .dashboard-widget")
 
-  defp text(nodes),
-    do: nodes |> Floki.text(sep: " ") |> String.replace(~r/\s+/, " ") |> String.trim()
+  defp attr(node, name), do: node |> Floki.attribute(name) |> List.first()
 
-  defp doc(view), do: view |> render() |> Floki.parse_document!()
-
-  defp tiles(view), do: Floki.find(doc(view), "#dashboard-grid > .dashboard-widget")
-
-  defp attr(nodes, name), do: nodes |> Floki.attribute(name) |> List.first()
+  # What the grid names as enlarged, `nil` for none.
+  defp full(view), do: attribute(view, "#dashboard-grid", "data-full")
 
   defp seed do
     world = base_world()
@@ -48,36 +45,24 @@ defmodule PortfolixirWeb.DashboardFullSizeTest do
     buy!(world, fresh, quantity: "10", price: "100", date: Date.add(today, -380))
 
     put_quotes!(fresh, [
+      {Date.add(today, -369), "105"},
       {Date.add(today, -100), "110"},
       {Date.add(today, -1), "120"},
       {today, "125"}
     ])
-
-    world
   end
 
   # „Gesamtwert“ S, pinned to YTD; „Wertentwicklung“ S, following the
   # dashboard; „Wertentwicklung“ as a „Zeile“ under them, and „Tops und
   # Flops“ L, whose head holds its window's switch.
-  @layout [
-    %{
-      "kind" => "total_value",
-      "size" => "S",
-      "col" => 1,
-      "row" => 1,
-      "settings" => %{"period" => "ytd"}
-    },
-    %{"kind" => "performance", "size" => "S", "col" => 4, "row" => 1},
-    %{"kind" => "performance", "size" => "row", "col" => 1, "row" => 3},
-    %{"kind" => "movers", "size" => "L", "col" => 1, "row" => 4}
-  ]
-
-  defp dashboard! do
-    {:ok, dashboard} =
-      Dashboards.create_dashboard(Actor.owner_ui(), %{"name" => "Voll", "layout" => @layout})
-
-    dashboard
-  end
+  defp board!,
+    do:
+      dashboard!("Voll", [
+        item("total_value", "S", 1, 1, %{"period" => "ytd"}),
+        item("performance", "S", 4, 1),
+        item("performance", "row", 1, 3),
+        item("movers", "L", 1, 4)
+      ])
 
   defp journal, do: Journal.list_entries(resource_type: "dashboard")
 
@@ -105,24 +90,20 @@ defmodule PortfolixirWeb.DashboardFullSizeTest do
   test "„Vergrößern“ opens one widget in its full form, „Verkleinern“ and back return",
        %{conn: conn} do
     seed()
-    dashboard = dashboard!()
+    dashboard = board!()
     before = journal()
-    {:ok, view, _html} = live(conn, "/dashboards/#{dashboard.id}")
-    render_async(view)
+    view = open(conn, "/dashboards/#{dashboard.id}")
 
     assert length(tiles(view)) == 4
     assert has_element?(view, "#widget-full-open-total_value[aria-label='Enlarge “Total value”']")
     assert has_element?(view, "#widget-full-open-performance[aria-label='Enlarge “Return”']")
 
     # Before ⋯, in the head.
-    [head] = Floki.find(doc(view), "#dashboard-wealth > .widget__head")
+    head = node!(view, "#dashboard-wealth > .widget__head")
 
-    roles =
-      head
-      |> Floki.find("[data-role='widget-full'], [data-role='widget-menu']")
-      |> Enum.map(&attr([&1], "data-role"))
-
-    assert roles == ["widget-full", "widget-menu"]
+    assert head
+           |> Floki.find("[data-role='widget-full'], [data-role='widget-menu']")
+           |> Enum.map(&attr(&1, "data-role")) == ["widget-full", "widget-menu"]
 
     # An S tile's ⋯ opens it too: on the 12-column grid its head has no
     # room for the icon, which yields there (app.css).
@@ -138,24 +119,21 @@ defmodule PortfolixirWeb.DashboardFullSizeTest do
     refute has_element?(view, "#widget-full-menu-performance-2")
 
     # A „Zeile“ has none.
-    [row] =
-      Enum.filter(
-        tiles(view),
-        &(attr([&1], "data-widget-kind") == "performance" and attr([&1], "data-size") == "row")
-      )
+    zeile =
+      node!(view, "#dashboard-grid > [data-widget-kind='performance'][data-size='row']")
 
-    assert Floki.find(row, "[data-role='widget-full']") == []
+    assert Floki.find(zeile, "[data-role='widget-full']") == []
 
     view |> element("#widget-full-open-total_value") |> render_click()
     assert_patch(view, "/dashboards/#{dashboard.id}?full=total_value")
-    render_async(view)
+    settle(view)
 
     assert [tile] = tiles(view)
-    assert attr([tile], "data-widget-kind") == "total_value"
-    assert attr([tile], "data-size") == "L"
-    assert attr([tile], "data-full") == "true"
-    assert attr([tile], "style") =~ "--widget-col: 1; --widget-row: 1; --widget-w: 12;"
-    assert attr(Floki.find(doc(view), "#dashboard-grid"), "data-full") == "total_value"
+    assert attr(tile, "data-widget-kind") == "total_value"
+    assert attr(tile, "data-size") == "L"
+    assert attr(tile, "data-full") == "true"
+    assert attr(tile, "style") =~ "--widget-col: 1; --widget-row: 1; --widget-w: 12;"
+    assert full(view) == "total_value"
     assert has_element?(view, "#widget-full-close-total_value[aria-label='Shrink “Total value”']")
     refute has_element?(view, "[data-role='widget-full'][href*='full=']")
     assert_push_event(view, "dashboard-edit-focus", %{ids: ["widget-full-close-total_value"]})
@@ -211,38 +189,36 @@ defmodule PortfolixirWeb.DashboardFullSizeTest do
   #   address.
   test "the full size draws the tile's period and view, a pin kept", %{conn: conn} do
     seed()
-    dashboard = dashboard!()
-    {:ok, view, _html} = live(conn, "/dashboards/#{dashboard.id}?period=3m")
-    render_async(view)
+    dashboard = board!()
+    view = open(conn, "/dashboards/#{dashboard.id}?period=3m")
 
     view |> element("#widget-full-open-total_value") |> render_click()
     assert_patch(view, "/dashboards/#{dashboard.id}?period=3m&full=total_value")
-    render_async(view)
+    page = view |> settle() |> document()
 
-    valuation = api("/api/v1/valuation?include_positions=false")
-    ytd = api("/api/v1/performance?period=ytd")
-    page = doc(view)
+    valuation = api_data("/api/v1/valuation?include_positions=false")
+    ytd = api_data("/api/v1/performance?period=ytd")
 
-    assert text(Floki.find(page, "#dashboard-wealth [data-slot='figure'] [data-count-digits]")) ==
+    assert text(page, "#dashboard-wealth [data-slot='figure'] [data-count-digits]") ==
              Format.money(Decimal.new(valuation["total_with_cash"]))
 
-    assert text(Floki.find(page, "#dashboard-wealth [data-slot='line']")) ==
+    assert text(page, "#dashboard-wealth [data-slot='line']") ==
              Format.signed_percent(Decimal.new(ytd["ttwror"])) <> "% TTWROR · YTD"
 
     render_patch(view, "/dashboards/#{dashboard.id}?period=3m")
     view |> element("#widget-full-open-performance") |> render_click()
     assert_patch(view, "/dashboards/#{dashboard.id}?period=3m&full=performance")
-    render_async(view)
+    settle(view)
 
     {:ok, params} = Dashboards.Widgets.source_params("performance", "3m", Clock.today())
-    three = api("/api/v1/performance?" <> URI.encode_query(params))
+    three = api_data("/api/v1/performance?" <> URI.encode_query(params))
     [tile] = tiles(view)
-    assert attr([tile], "data-size") == "row"
+    assert attr(tile, "data-size") == "row"
 
-    assert text(Floki.find(tile, "[data-form='wide'] [data-role='period-badge'] strong")) ==
+    assert text(tile, "[data-form='wide'] [data-role='period-badge'] strong") ==
              Format.signed_percent(Decimal.new(three["ttwror"])) <> "%"
 
-    assert text(Floki.find(tile, "[data-form='wide'] [data-role='period-badge-money']")) =~
+    assert text(tile, "[data-form='wide'] [data-role='period-badge-money']") =~
              Format.signed_decimal(Decimal.new(three["result"]), 2)
   end
 
@@ -262,17 +238,16 @@ defmodule PortfolixirWeb.DashboardFullSizeTest do
   #   and stores nothing.
   test "an unknown item, the edit mode and a template", %{conn: conn} do
     seed()
-    dashboard = dashboard!()
+    dashboard = board!()
+
+    view = open(conn, "/dashboards/#{dashboard.id}?full=due")
 
     for missing <- ~w(due performance-3 performance-2 total_value-2) do
-      {:ok, view, _html} = live(conn, "/dashboards/#{dashboard.id}?full=#{missing}")
-      render_async(view)
-      assert length(tiles(view)) == 4, missing
-      assert attr(Floki.find(doc(view), "#dashboard-grid"), "data-full") == nil
+      render_patch(view, "/dashboards/#{dashboard.id}?full=#{missing}")
+      assert {length(tiles(view)), full(view)} == {4, nil}, missing
     end
 
-    {:ok, view, _html} = live(conn, "/dashboards/#{dashboard.id}?full=total_value")
-    render_async(view)
+    render_patch(view, "/dashboards/#{dashboard.id}?full=total_value")
     assert [_one] = tiles(view)
     render_click(view, "edit_start", %{})
     assert_patch(view, "/dashboards/#{dashboard.id}")
@@ -286,21 +261,21 @@ defmodule PortfolixirWeb.DashboardFullSizeTest do
 
     Dashboards.delete_dashboard(Actor.owner_ui(), dashboard.id)
     before = journal()
-    {:ok, template, _html} = live(conn, "/")
-    render_async(template)
-    [first | _rest] = Floki.find(doc(template), "#dashboard-grid [data-role='widget-full']")
-    "widget-full-open-" <> key = attr([first], "id")
+    template = open(conn, "/")
+
+    [first | _rest] =
+      template |> document() |> Floki.find("#dashboard-grid [data-role='widget-full']")
+
+    "widget-full-open-" <> key = attr(first, "id")
     template |> element("#widget-full-open-#{key}") |> render_click()
     assert_patch(template, "/?full=#{key}")
     assert [tile] = tiles(template)
-    assert attr([tile], "data-full") == "true"
+    assert attr(tile, "data-full") == "true"
     assert Dashboards.list_dashboards() == []
     assert journal() == before
   end
 
-  # User story (Sprint 41 first slice; plan F3: „the full size of
-  # „Wertentwicklung nach Kategorien“ is the owner's example: it opens the
-  # section at the level „Kategorien““; board 04 ②):
+  # User story:
   # As the operator enlarging „Wertentwicklung nach Kategorien“ (XL),
   # I want its full size to open at the level and series the tile draws,
   # so that the plot I enlarged is the one I see, with its table under it.
@@ -315,81 +290,60 @@ defmodule PortfolixirWeb.DashboardFullSizeTest do
        %{conn: conn} do
     seed()
 
-    layout = [
-      %{"kind" => "performance", "size" => "XL", "col" => 1, "row" => 1},
-      %{"kind" => "performance", "size" => "S", "col" => 1, "row" => 5}
-    ]
-
-    {:ok, dashboard} =
-      Dashboards.create_dashboard(Actor.owner_ui(), %{"name" => "Kategorien", "layout" => layout})
+    dashboard =
+      dashboard!("Kategorien", [
+        item("performance", "XL", 1, 1),
+        item("performance", "S", 1, 5)
+      ])
 
     pressed = fn view ->
-      doc(view)
+      view
+      |> document()
       |> Floki.find(".segmented-control__option[aria-pressed='true']")
-      |> Enum.map(
+      |> Enum.flat_map(
         &(Floki.attribute(&1, "phx-value-level") ++ Floki.attribute(&1, "phx-value-mode"))
       )
-      |> List.flatten()
       |> Enum.sort()
     end
 
-    {:ok, view, _html} = live(conn, "/dashboards/#{dashboard.id}?full=performance&locale=de")
-    render_async(view)
+    view = open(conn, "/dashboards/#{dashboard.id}?full=performance")
     assert [tile] = tiles(view)
-    assert attr([tile], "data-size") == "row"
+    assert attr(tile, "data-size") == "row"
     assert pressed.(view) == ["category", "value"]
 
     render_click(view, "performance_level", %{"level" => "security", "item" => ""})
-    render_async(view)
+    settle(view)
     assert pressed.(view) == ["security", "value"]
 
-    {:ok, view, _html} = live(conn, "/dashboards/#{dashboard.id}?full=performance-2&locale=de")
-    render_async(view)
+    view = open(conn, "/dashboards/#{dashboard.id}?full=performance-2")
     assert [_tile] = tiles(view)
     assert pressed.(view) == ["total", "ttwror"]
   end
 
-  # User story (Sprint 41 F3, the rest: plan Lane F, „A full form that is
-  # a size's content (a kind with no section) is arranged as that size is
-  # in the one-column class, its plot at the full size's height“; board
-  # 04 A):
-  # As the operator enlarging a sized widget,
-  # I want its full size as high as its content, nothing of it cut,
-  # so that the full size shows all that the size shows on a phone.
+  # User story:
+  # As the operator enlarging a widget that has no section,
+  # I want its full size to show every row its largest tile shows,
+  # so that a look at the whole never holds less than the grid.
   #
   # Acceptance criteria:
-  # - The full size of a sized form („Tops und Flops“ L, „Gesamtwert“ at
-  #   its L) stands on one row of the grid that is as high as its content
-  #   (`--grid-zeile`, the row a „Zeile“ stands on), not on its size's
-  #   fixed rows of 7rem.
-  # - It holds every row its tile holds on the dashboard.
-  # (Its arrangement, nothing cut and its plot's height are the browser's:
-  # `dashboard_widths.js`.)
-  test "a sized full form stands on one row as high as its content", %{conn: conn} do
+  # - „Tops und Flops“ L opens at L with the rows its tile drew, the price
+  #   returns' and the contributions'.
+  test "a sized full form draws every row its tile draws", %{conn: conn} do
     seed()
-    dashboard = dashboard!()
-    {:ok, view, _html} = live(conn, "/dashboards/#{dashboard.id}")
-    render_async(view)
+    dashboard = board!()
+    view = open(conn, "/dashboards/#{dashboard.id}")
+    rows = fn -> texts(view, "#dashboard-movers [data-role='movers-row']") end
+    drawn = rows.()
+    assert length(drawn) == 2
 
-    rows = fn tile -> length(Floki.find(tile, "li, tbody > tr, .widget-row")) end
-    [movers] = Floki.find(doc(view), "#dashboard-grid > [data-widget-kind='movers']")
-
-    for {key, size} <- [{"movers", "L"}, {"total_value", "L"}] do
-      {:ok, view, _html} = live(conn, "/dashboards/#{dashboard.id}?full=#{key}")
-      render_async(view)
-      assert [tile] = tiles(view)
-      assert attr([tile], "data-size") == size
-      assert attr([tile], "style") =~ "--widget-row: 1; --widget-w: 12; --widget-h: 1;", key
-
-      assert attr(Floki.find(doc(view), "#dashboard-grid"), "style") ==
-               "--dashboard-rows: repeat(1, var(--grid-zeile)) [unit];",
-             key
-
-      if key == "movers", do: assert(rows.(tile) == rows.(movers) and rows.(tile) > 0)
-    end
+    render_patch(view, "/dashboards/#{dashboard.id}?full=movers")
+    settle(view)
+    assert [tile] = tiles(view)
+    assert attr(tile, "data-size") == "L"
+    assert rows.() == drawn
   end
 
-  # User story (Sprint 41 closing act, group F correctness lens, finding 1):
+  # User story:
   # As the operator who enlarged „Wertentwicklung“ and picks a benchmark,
   # I want „Anwenden“ to keep me at the full size, under the period and
   # view I chose,
@@ -405,26 +359,22 @@ defmodule PortfolixirWeb.DashboardFullSizeTest do
        %{conn: conn} do
     seed()
 
-    layout = [%{"kind" => "performance", "size" => "XL", "col" => 1, "row" => 1}]
+    dashboard = dashboard!("Benchmark", [item("performance", "XL", 1, 1)])
 
-    {:ok, dashboard} =
-      Dashboards.create_dashboard(Actor.owner_ui(), %{"name" => "Benchmark", "layout" => layout})
-
-    {:ok, view, _html} =
-      live(
+    view =
+      open(
         conn,
         "/dashboards/#{dashboard.id}?period=3m&scope=total&full=performance&locale=de" <>
           "&benchmark[]=rate:3&benchmark_order=rate:3&benchmark_rate=3"
       )
 
-    render_async(view)
-    assert [form] = Floki.find(doc(view), "#dashboard-grid form[data-role='benchmark-form']")
-    assert attr([form], "action") == "/dashboards/#{dashboard.id}"
+    form = node!(view, "#dashboard-grid form[data-role='benchmark-form']")
+    assert attr(form, "action") == "/dashboards/#{dashboard.id}"
 
     hidden =
       form
       |> Floki.find("input[type='hidden'][data-role='benchmark-kept']")
-      |> Enum.map(&{attr([&1], "name"), attr([&1], "value")})
+      |> Enum.map(&{attr(&1, "name"), attr(&1, "value")})
 
     assert Enum.sort(hidden) == [
              {"full", "performance"},
@@ -434,7 +384,7 @@ defmodule PortfolixirWeb.DashboardFullSizeTest do
            ]
   end
 
-  # User story (Sprint 41 closing act, group F correctness lens, finding 2):
+  # User story:
   # As the operator handed an address that asks for the edit with the
   # catalogue open and names a full size,
   # I want the page to open the edit,
@@ -447,7 +397,7 @@ defmodule PortfolixirWeb.DashboardFullSizeTest do
   #   pairs kept.
   test "an address asking for the edit and a full size opens the edit", %{conn: conn} do
     seed()
-    dashboard = dashboard!()
+    dashboard = board!()
 
     {:ok, view, _html} =
       live(conn, "/dashboards/#{dashboard.id}?period=3m&edit=catalogue&full=total_value")
@@ -455,9 +405,9 @@ defmodule PortfolixirWeb.DashboardFullSizeTest do
     assert has_element?(view, "[data-role='dashboard-grid'][data-editing='true']")
     assert has_element?(view, "#dashboard-catalogue.is-open")
     assert length(tiles(view)) == 4
-    assert attr(Floki.find(doc(view), "#dashboard-grid"), "data-full") == nil
+    assert full(view) == nil
     # The page's address, as the language switch links back to it.
-    assert attr(Floki.find(doc(view), "#locale-de"), "href") ==
+    assert attribute(view, "#locale-de", "href") ==
              "/dashboards/#{dashboard.id}?period=3m&locale=de"
   end
 end
