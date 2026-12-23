@@ -26,7 +26,11 @@ defmodule Portfolixir.Ledger.StatedCash do
       the relation on every write (the amendment's point 1);
     * an update that turns another kind (a dividend, a delivery) into a buy
       or a sell brings it under the relation in the same write: the cash it
-      keeps or states must agree with the trade's figures;
+      keeps or states must agree with the trade's figures. A trade it books
+      in another currency than its cash account's, with a rate and no
+      settlement amount, states its cash instead, in the account's currency
+      as a new one does (ADR-0015): the figures are in the other currency,
+      so they give none to compare;
     * an update that states the cash null or blank, changing none of the
       figures, is refused on `gross_amount` ("can't be blank"): clearing
       the broker's cash would have the cash projection re-derive it;
@@ -236,14 +240,21 @@ defmodule Portfolixir.Ledger.StatedCash do
   that turns a cross-currency trade with its legs into one booked in one
   currency is checked in the same write: its kept or stated cash against
   the new figures, a figure changed or not (Sprint 35's closing act). So is
-  one that turns another kind into a buy or a sell the rule covers.
+  one that turns another kind into a buy or a sell the rule covers, which
+  states its cash where it is booked in another currency than its cash
+  account's.
   """
   @spec validate(Ecto.Changeset.t(), map()) :: Ecto.Changeset.t()
   def validate(%Ecto.Changeset{data: %Transaction{} = stored} = changeset, attrs)
       when is_map(attrs) do
     cond do
-      entered?(stored, changeset) or retyped?(stored, changeset) ->
+      entered?(stored, changeset) ->
         check_kept(changeset)
+
+      retyped?(stored, changeset) ->
+        if settled_in_account_currency?(changeset),
+          do: check_kept(changeset),
+          else: check_stated(changeset, stated?(attrs))
 
       not (applies?(stored) and covered?(changeset)) ->
         changeset
@@ -316,6 +327,21 @@ defmodule Portfolixir.Ledger.StatedCash do
       not is_nil(get_field(changeset, :gross_amount)) and covered?(changeset)
   end
 
+  # Whether the booking is in its cash account's currency, so its cash and
+  # its figures are one currency's.
+  defp settled_in_account_currency?(changeset) do
+    account_id = get_field(changeset, :cash_account_id)
+    currency = get_field(changeset, :currency_code)
+
+    is_nil(account_id) or is_nil(currency) or
+      Repo.exists?(
+        from(c in CashAccount, where: c.id == ^account_id and c.currency_code == ^currency)
+      )
+  end
+
+  defp check_stated(changeset, true), do: changeset
+  defp check_stated(changeset, false), do: refuse_unstated(changeset)
+
   # A cash stated null or blank, no figure changed, on a row that stays a
   # buy or a sell: the stored cash is the broker's, so clearing it would let
   # the cash projection re-derive it behind the operator's back (the sprint
@@ -342,7 +368,7 @@ defmodule Portfolixir.Ledger.StatedCash do
 
     cond do
       not stated? or is_nil(cash) ->
-        add_error(changeset, :gross_amount, @required_message, validation: :stated_cash)
+        refuse_unstated(changeset)
 
       changeset.errors[:gross_amount] ->
         changeset
@@ -351,6 +377,9 @@ defmodule Portfolixir.Ledger.StatedCash do
         check_agreement(changeset, cash)
     end
   end
+
+  defp refuse_unstated(changeset),
+    do: add_error(changeset, :gross_amount, @required_message, validation: :stated_cash)
 
   defp check_agreement(changeset, cash) do
     derived =

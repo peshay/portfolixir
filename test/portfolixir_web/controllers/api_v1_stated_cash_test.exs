@@ -585,6 +585,66 @@ defmodule PortfolixirWeb.ApiV1StatedCashTest do
              |> json_response(200)
   end
 
+  # User story:
+  # As the operator whose agent turns a dividend into the buy it was, of a USD
+  # security paid from my EUR account,
+  # I want the PATCH to take the euros the broker settled, as a new booking
+  # takes them,
+  # so that a right cash is not refused with a dollar figure in its place.
+  #
+  # Acceptance criteria (ADR-0015; ADR-0053, amendment of 2026-11-02, point 1):
+  # - 10 at 81.00 USD with a rate and a gross_amount of 750.00 EUR, no
+  #   settlement_amount: a new buy is stored, and so is the dividend PATCHed
+  #   to it; the balance pays 750 for each.
+  # - Without a gross_amount the PATCH answers 422 asking for it: the
+  #   dividend's 100.00 is no cash of the buy, and no figure in dollars is
+  #   named for it. The row stays as it was.
+  test "a dividend turned into a buy settled in another currency takes the cash it states",
+       %{conn: conn} do
+    world = base_world(name: "Retyped FX", cash_name: "RF Cash", depot_name: "RF Depot")
+    security = create_security!(name: "Retyped FX Inc.", ticker: "RFX", currency: "USD")
+    dividend = book!(world, security, %{type: "dividend", gross_amount: "100.00"})
+    stored = figures(dividend.id)
+
+    as_buy = %{
+      "type" => "buy",
+      "currency_code" => "USD",
+      "quantity" => "10",
+      "price" => "81.00",
+      "settlement_fx_rate" => "0.925926"
+    }
+
+    settled = Map.put(as_buy, "gross_amount", "750.00")
+
+    assert {:ok, _new} =
+             Ledger.create_transaction(
+               Actor.owner_ui(),
+               Map.merge(settled, %{
+                 "portfolio_id" => world.portfolio.id,
+                 "securities_account_id" => world.depot.id,
+                 "security_id" => security.id,
+                 "date" => "2026-04-15"
+               })
+             )
+
+    assert conn |> patch_tx(dividend.id, as_buy) |> json_response(422) == %{
+             "errors" => %{
+               "gross_amount" => [
+                 "is required when quantity, price, fees, taxes or buy/sell change on a " <>
+                   "booking that stores its cash"
+               ]
+             }
+           }
+
+    assert figures(dividend.id) == stored
+    assert cash_balance(conn, world.cash.id) == "-650"
+
+    assert %{"data" => %{"type" => "buy", "currency_code" => "USD", "gross_amount" => "750"}} =
+             conn |> patch_tx(dividend.id, settled) |> json_response(200)
+
+    assert cash_balance(conn, world.cash.id) == "-1500"
+  end
+
   # A EUR booking of `security` on the world's depot, dated as the buys.
   defp book!(world, security, fields) do
     {:ok, booking} =

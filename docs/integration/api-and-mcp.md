@@ -3226,7 +3226,11 @@ Example account payloads:
   no figure changes (Sprint 35's closing act). So does an update that turns
   another kind into such a buy or sell: a dividend with a cash of 100.00
   patched to a buy of 10 at 81.00 answers 422 on `errors.gross_amount` naming
-  810.00, until the update states a cash that agrees. An update that changes its `quantity`, `price`, `fees` or
+  810.00, until the update states a cash that agrees. Booked in another
+  currency than its cash account's, with a `settlement_fx_rate` and no
+  `settlement_amount`, the figures give no cash to compare: the update states
+  `gross_amount` in the account's currency, as a new booking does, or answers
+  422 asking for it. An update that changes its `quantity`, `price`, `fees` or
   `taxes`, or its `type` between buy and sell, must state `gross_amount` too, or it answers 422 on `errors.gross_amount`
   ("is required when quantity, price, fees, taxes or buy/sell change on a
   booking that stores its cash"); the stated cash must agree with quantity × price

@@ -3541,7 +3541,11 @@ Beispiel-Payloads für Konten:
   Buchungsart zu einem solchen Kauf oder Verkauf macht: Eine Dividende mit
   einem Betrag von 100,00, die zu einem Kauf von 10 zu 81,00 wird, antwortet
   mit 422 auf `errors.gross_amount` und nennt 810,00, bis die Änderung einen
-  passenden Betrag angibt. Eine Änderung von
+  passenden Betrag angibt. In einer anderen Währung als der des
+  Verrechnungskontos gebucht, mit `settlement_fx_rate` und ohne
+  `settlement_amount`, ergeben die Zahlen keinen Betrag zum Vergleich: Die
+  Änderung gibt `gross_amount` in der Währung des Kontos an, wie eine neue
+  Buchung, oder antwortet mit 422 und verlangt ihn. Eine Änderung von
   `quantity`, `price`, `fees` oder `taxes` oder des `type` zwischen Kauf
   und Verkauf muss auch `gross_amount` angeben,
   sonst antwortet die API mit 422 auf `errors.gross_amount` ("is required
