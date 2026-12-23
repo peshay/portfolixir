@@ -4545,7 +4545,7 @@ msgstr "Für diese Person und dieses Jahr ist keine Abrechnung erfasst."
 msgid "No statement recorded for this year."
 msgstr "Für dieses Jahr ist keine Abrechnung erfasst."
 
-#: lib/portfolixir_web/live/dashboard/widgets/tax_scope.ex:65
+#: lib/portfolixir_web/live/dashboard/widgets/tax_scope.ex:68
 #, elixir-autogen, elixir-format
 msgid "Owner"
 msgstr "Inhaber"
@@ -4611,8 +4611,8 @@ msgstr "Abgeführter Solidaritätszuschlag"
 msgid "Statement date"
 msgstr "Stichtag der Abrechnung"
 
-#: lib/portfolixir_web/live/dashboard/widgets/tax_scope.ex:157
-#: lib/portfolixir_web/live/dashboard/widgets/tax_scope.ex:193
+#: lib/portfolixir_web/live/dashboard/widgets/tax_scope.ex:160
+#: lib/portfolixir_web/live/dashboard/widgets/tax_scope.ex:196
 #: lib/portfolixir_web/live/tax_live.ex:431
 #: lib/portfolixir_web/live/tax_live.ex:550
 #, elixir-autogen, elixir-format
@@ -4635,8 +4635,8 @@ msgstr "Steuerfreier Verkaufsspielraum bei diesem Institut: %{value}."
 msgid "Taxable investment income"
 msgstr "Steuerpflichtige Kapitalerträge"
 
-#: lib/portfolixir_web/live/dashboard/widgets/tax_scope.ex:149
-#: lib/portfolixir_web/live/dashboard/widgets/tax_scope.ex:181
+#: lib/portfolixir_web/live/dashboard/widgets/tax_scope.ex:152
+#: lib/portfolixir_web/live/dashboard/widgets/tax_scope.ex:184
 #: lib/portfolixir_web/live/tax_live.ex:429
 #: lib/portfolixir_web/live/tax_live.ex:534
 #, elixir-autogen, elixir-format
@@ -16794,8 +16794,8 @@ msgstr "Der Kursanbieter hat keine gültige Währung genannt; nichts wurde gespe
 msgid "Event type and tone taken from a model's labelling of the story; confirmed by the write"
 msgstr "Ereignisart und Tonalität aus der Einordnung eines Modells übernommen; mit dem Schreiben bestätigt"
 
-#: lib/portfolixir_web/link_domain.ex:24
-#: lib/portfolixir_web/link_domain.ex:27
+#: lib/portfolixir_web/link_domain.ex:34
+#: lib/portfolixir_web/link_domain.ex:37
 #, elixir-autogen, elixir-format
 msgid "link"
 msgstr "Link"
