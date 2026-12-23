@@ -146,6 +146,7 @@ defmodule Portfolixir.Portfolios.Performance.IRRTest do
     cashflows = [cf(~D[2024-01-01], "-1000"), cf(~D[2024-12-31], "1200")]
 
     assert compute(cashflows, max_iterations: 1, tolerance: 1.0e-12) == nil
+    assert IRR.solve(cashflows, max_iterations: 1, tolerance: 1.0e-12) == {:error, :no_root}
   end
 
   # A summary without flows: `start` at the open, `finish` after `days`.

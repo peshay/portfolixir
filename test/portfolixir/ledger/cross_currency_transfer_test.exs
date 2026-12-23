@@ -9,14 +9,15 @@ defmodule Portfolixir.Ledger.CrossCurrencyTransferTest do
   # is synthetic and exact.
   use Portfolixir.DataCase, async: true
 
-  import Portfolixir.WorldFixtures, only: [base_world: 1, deposit!: 4]
+  import Portfolixir.Assertions, only: [assert_decimal: 2]
+  import Portfolixir.StoredRows, only: [store_past_changeset!: 1]
+  import Portfolixir.WorldFixtures, only: [base_world: 1, cash!: 2, cash!: 3, deposit!: 4]
 
   alias Portfolixir.Actor
   alias Portfolixir.Clock
   alias Portfolixir.Ledger
   alias Portfolixir.Ledger.CrossCurrencyTransfers
   alias Portfolixir.Ledger.Transaction
-  alias Portfolixir.Portfolios
   alias Portfolixir.Repo
 
   defp refusal(sending, receiving) do
@@ -27,20 +28,8 @@ defmodule Portfolixir.Ledger.CrossCurrencyTransferTest do
   setup do
     world = base_world(name: "Transfer World", cash_name: "Euro Cash", depot_name: "TW Depot")
 
-    {:ok, dollars} =
-      Portfolios.create_cash_account(Actor.owner_ui(), %{
-        portfolio_id: world.portfolio.id,
-        name: "Dollar Cash",
-        currency_code: "USD"
-      })
-
-    {:ok, savings} =
-      Portfolios.create_cash_account(Actor.owner_ui(), %{
-        portfolio_id: world.portfolio.id,
-        name: "Euro Savings",
-        currency_code: "EUR"
-      })
-
+    dollars = cash!(world.portfolio, "Dollar Cash", "USD")
+    savings = cash!(world.portfolio, "Euro Savings")
     deposit!(%{world | cash: dollars}, Decimal.new("500.00"), ~D[2026-02-01], currency: "USD")
 
     %{world: world, dollars: dollars, savings: savings}
@@ -61,8 +50,6 @@ defmodule Portfolixir.Ledger.CrossCurrencyTransferTest do
     )
   end
 
-  defp transaction_count, do: Repo.aggregate(Transaction, :count)
-
   # User story (#1490, N-02):
   # As the operator whose cash accounts hold two currencies,
   # I want a cash transfer from a USD account to a EUR account refused, a
@@ -77,32 +64,20 @@ defmodule Portfolixir.Ledger.CrossCurrencyTransferTest do
   #   and neither balance moves.
   # - Without the rate it is refused the same way, on cash_account_id, never
   #   as a missing settlement rate.
-  test "the verification run's USD to EUR transfer with a rate is refused on the sending account",
+  test "a transfer from dollars to euros is refused on the sending account, with a rate or not",
        %{world: world, dollars: dollars} do
-    before = transaction_count()
+    before = Ledger.count_transactions()
     balances = Ledger.cash_balances(portfolio_id: world.portfolio.id)
 
-    assert {:error, changeset} =
-             Ledger.create_transaction(
-               Actor.owner_ui(),
-               transfer_attrs(world, dollars, world.cash, %{settlement_fx_rate: "1.1"})
-             )
+    for rate <- [%{settlement_fx_rate: "1.1"}, %{}] do
+      transfer = transfer_attrs(world, dollars, world.cash, rate)
+      assert {:error, changeset} = Ledger.create_transaction(Actor.owner_ui(), transfer)
+      assert errors_on(changeset) == %{cash_account_id: [refusal("USD", "EUR")]}
+    end
 
-    assert errors_on(changeset)[:cash_account_id] == [refusal("USD", "EUR")]
-    refute Map.has_key?(errors_on(changeset), :settlement_fx_rate)
-
-    assert {:error, changeset} =
-             Ledger.create_transaction(
-               Actor.owner_ui(),
-               transfer_attrs(world, dollars, world.cash)
-             )
-
-    assert errors_on(changeset)[:cash_account_id] == [refusal("USD", "EUR")]
-    refute Map.has_key?(errors_on(changeset), :settlement_fx_rate)
-
-    assert transaction_count() == before
+    assert Ledger.count_transactions() == before
     assert Ledger.cash_balances(portfolio_id: world.portfolio.id) == balances
-    assert Decimal.equal?(balances[dollars.id], Decimal.new("500.00"))
+    assert_decimal(balances[dollars.id], "500")
   end
 
   # Acceptance criteria (#1490, the update path):
@@ -145,7 +120,7 @@ defmodule Portfolixir.Ledger.CrossCurrencyTransferTest do
              Ledger.update_transaction(Actor.owner_ui(), stored, %{notes: "to be corrected"})
 
     assert noted.notes == "to be corrected"
-    assert Decimal.equal?(noted.gross_amount, Decimal.new("100.00"))
+    assert_decimal(noted.gross_amount, "100")
 
     assert {:error, changeset} =
              Ledger.update_transaction(Actor.owner_ui(), noted, %{gross_amount: "90.00"})
@@ -169,76 +144,52 @@ defmodule Portfolixir.Ledger.CrossCurrencyTransferTest do
   # - The report carries as_of, a note naming the two currencies and a
   #   remedy; reading it writes nothing, and the stored row is unchanged.
   # - Deleting the transfer, one remedy, takes it off the list.
-  describe "the read-only check of transfers across two currencies" do
-    test "lists a stored transfer with both accounts and their currencies, and rewrites nothing",
-         %{world: world, dollars: dollars, savings: savings} do
-      stored = insert_cross_currency_transfer!(world, dollars, world.cash)
+  test "a stored transfer across two currencies is listed until it is deleted",
+       %{world: world, dollars: dollars, savings: savings} do
+    stored = insert_cross_currency_transfer!(world, dollars, world.cash)
+    same = transfer_attrs(world, world.cash, savings)
+    {:ok, _same} = Ledger.create_transaction(Actor.owner_ui(), same)
+    before = Ledger.count_transactions()
 
-      {:ok, _same} =
-        Ledger.create_transaction(Actor.owner_ui(), transfer_attrs(world, world.cash, savings))
+    report = CrossCurrencyTransfers.report()
+    assert report.as_of == Clock.today()
+    assert report.note =~ "two currencies"
+    assert report.remedy =~ "Nothing is changed automatically."
 
-      before = transaction_count()
+    assert [row] = report.rows
+    assert {row.id, row.portfolio_id} == {stored.id, world.portfolio.id}
+    assert {row.date, row.currency_code} == {~D[2026-03-02], "EUR"}
+    assert_decimal(row.gross_amount, "100")
+    assert_decimal(row.settlement_fx_rate, "1.1")
 
-      report = CrossCurrencyTransfers.report()
+    assert {row.cash_account_id, row.cash_account_name, row.cash_account_currency_code} ==
+             {dollars.id, "Dollar Cash", "USD"}
 
-      assert report.as_of == Clock.today()
-      assert report.note =~ "two currencies"
-      assert report.remedy =~ "Nothing is changed automatically."
+    assert {row.counter_cash_account_id, row.counter_cash_account_name,
+            row.counter_cash_account_currency_code} == {world.cash.id, "Euro Cash", "EUR"}
 
-      assert [row] = report.rows
-      assert row.id == stored.id
-      assert row.portfolio_id == world.portfolio.id
-      assert row.date == ~D[2026-03-02]
-      assert row.currency_code == "EUR"
-      assert Decimal.equal?(row.gross_amount, Decimal.new("100.00"))
-      assert Decimal.equal?(row.settlement_fx_rate, Decimal.new("1.1"))
-      assert row.cash_account_id == dollars.id
-      assert row.cash_account_name == "Dollar Cash"
-      assert row.cash_account_currency_code == "USD"
-      assert row.counter_cash_account_id == world.cash.id
-      assert row.counter_cash_account_name == "Euro Cash"
-      assert row.counter_cash_account_currency_code == "EUR"
+    assert Ledger.count_transactions() == before
+    reread = Repo.get!(Transaction, stored.id)
+    assert_decimal(reread.gross_amount, "100")
 
-      assert transaction_count() == before
-      reread = Repo.get!(Transaction, stored.id)
-      assert reread.updated_at == stored.updated_at
+    assert {reread.cash_account_id, reread.counter_cash_account_id, reread.updated_at} ==
+             {dollars.id, world.cash.id, stored.updated_at}
 
-      assert {reread.cash_account_id, reread.counter_cash_account_id} ==
-               {dollars.id, world.cash.id}
-
-      assert Decimal.equal?(reread.gross_amount, Decimal.new("100.00"))
-    end
-
-    test "deleting the transfer takes it off the list", %{world: world, dollars: dollars} do
-      stored = insert_cross_currency_transfer!(world, dollars, world.cash)
-      assert [%{id: id}] = CrossCurrencyTransfers.report().rows
-      assert id == stored.id
-
-      assert {:ok, _} = Ledger.delete_transaction(Actor.owner_ui(), stored)
-      assert CrossCurrencyTransfers.report().rows == []
-    end
+    assert {:ok, _} = Ledger.delete_transaction(Actor.owner_ui(), stored)
+    assert CrossCurrencyTransfers.report().rows == []
   end
 
-  # A transfer stored before the refusal, inserted below the ledger the way
-  # the other checks' tests store a pre-guard row.
+  # A transfer stored before the refusal.
   defp insert_cross_currency_transfer!(world, from, to) do
-    {:ok, row} =
-      Repo.transaction(fn ->
-        {type, _label} = Actor.to_columns(Actor.owner_ui())
-        Repo.query!("SELECT set_config('portfolixir.journal_actor', $1, true)", [type])
-
-        Repo.insert!(%Transaction{
-          portfolio_id: world.portfolio.id,
-          type: "cash_transfer",
-          date: ~D[2026-03-02],
-          cash_account_id: from.id,
-          counter_cash_account_id: to.id,
-          gross_amount: Decimal.new("100.00"),
-          currency_code: "EUR",
-          settlement_fx_rate: Decimal.new("1.1")
-        })
-      end)
-
-    row
+    store_past_changeset!(%Transaction{
+      portfolio_id: world.portfolio.id,
+      type: "cash_transfer",
+      date: ~D[2026-03-02],
+      cash_account_id: from.id,
+      counter_cash_account_id: to.id,
+      gross_amount: Decimal.new("100.00"),
+      currency_code: "EUR",
+      settlement_fx_rate: Decimal.new("1.1")
+    })
   end
 end

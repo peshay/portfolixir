@@ -1,702 +1,435 @@
 defmodule Portfolixir.Ledger.PnlFxDecompositionTest do
+  # What a holding and an open lot of a security in another currency cost, and
+  # the split of their result into price and currency return (ADR-0033, #569;
+  # ADR-0036, risk tier). Every figure is synthetic: a euro portfolio, a
+  # dollar share bought at 100 USD while a dollar was 0.80 EUR.
   use Portfolixir.DataCase, async: true
 
-  import Portfolixir.WorldFixtures,
-    only: [base_world: 1, create_security!: 1, put_quote!: 3]
+  import Portfolixir.Assertions, only: [assert_decimal: 3]
 
-  alias Portfolixir.Actor
-  alias Portfolixir.Fx
+  import Portfolixir.WorldFixtures,
+    only: [
+      base_world: 0,
+      base_world: 1,
+      book!: 3,
+      buy!: 3,
+      create_security!: 1,
+      cross_trade!: 3,
+      put_quote!: 3,
+      put_rate!: 3
+    ]
+
   alias Portfolixir.Ledger
 
-  # All figures below are the synthetic ADR-0033 fixture (EUR base, a USD
-  # security, purchase rate 0.80 EUR/USD, current rate 0.90 EUR/USD) or exact
-  # variations of it. Nothing here resembles any real portfolio.
-
-  defp usd_world do
-    world = base_world(name: "FX Decomp", cash_name: "EUR Cash", depot_name: "FX Depot")
-    security = create_security!(name: "Synthetic US Equity", ticker: "SUS", currency: "USD")
-    Map.put(world, :security, security)
+  setup do
+    %{
+      world: base_world(),
+      dollar: create_security!(name: "Synthetic US Equity", ticker: "SUS", currency: "USD")
+    }
   end
 
-  # A manual ADR-0015 booking: trade in the security's own currency, cash leg
-  # in EUR carried by the settlement fields.
-  defp manual_cross_buy!(w, opts \\ []) do
-    {:ok, tx} =
-      Ledger.create_transaction(Actor.owner_ui(), %{
-        portfolio_id: w.portfolio.id,
-        securities_account_id: w.depot.id,
-        cash_account_id: w.cash.id,
-        security_id: w.security.id,
-        type: "buy",
-        date: Keyword.get(opts, :date, ~D[2026-01-15]),
-        quantity: Keyword.get(opts, :quantity, "10"),
-        price: Keyword.get(opts, :price, "100.00"),
-        currency_code: "USD",
-        security_amount: Keyword.get(opts, :security_amount, "1000.00"),
-        settlement_amount: Keyword.get(opts, :settlement_amount, "800.00"),
-        settlement_fx_rate: Keyword.get(opts, :settlement_fx_rate, "0.80"),
-        # The cash settled in EUR; without it the ledger would book quantity ×
-        # price in dollars (E25 S6, F71).
-        gross_amount: Keyword.get(opts, :settlement_amount, "800.00")
-      })
+  @bought ~D[2026-01-15]
+  @quoted ~D[2026-07-31]
 
-    tx
+  defp at(rate), do: [fx_rates: %{"USD" => Decimal.new(rate)}]
+
+  # 10 at 100 USD, settled 800 EUR, or `trade`'s figures.
+  defp buy_in_dollars!(world, security, trade \\ []) do
+    figures = [quantity: "10", price: "100", settled: "800", gross: "800", date: @bought]
+    cross_trade!(world, security, Keyword.merge(figures, trade))
   end
 
-  # A backfilled imported booking: booked in the account currency (EUR price),
-  # with the ADR-0015 settlement fields carrying the derived native leg.
-  defp backfilled_import_buy!(w, opts \\ []) do
-    {:ok, tx} =
-      Ledger.create_transaction(Actor.owner_ui(), %{
-        portfolio_id: w.portfolio.id,
-        securities_account_id: w.depot.id,
-        cash_account_id: w.cash.id,
-        security_id: w.security.id,
-        type: "buy",
-        date: Keyword.get(opts, :date, ~D[2026-01-15]),
-        quantity: Keyword.get(opts, :quantity, "10"),
-        price: Keyword.get(opts, :price, "80.00"),
-        currency_code: "EUR",
-        security_amount: Keyword.get(opts, :security_amount, "1000.00"),
-        settlement_amount: Keyword.get(opts, :settlement_amount, "800.00"),
-        settlement_fx_rate: Keyword.get(opts, :settlement_fx_rate, "0.80")
-      })
-
-    tx
-  end
-
-  # An imported cross-currency booking whose native leg was never derivable:
-  # EUR-priced buy of the USD security, no settlement fields.
-  defp unbackfilled_import_buy!(w, opts \\ []) do
-    {:ok, tx} =
-      Ledger.create_transaction(Actor.owner_ui(), %{
-        portfolio_id: w.portfolio.id,
-        securities_account_id: w.depot.id,
-        cash_account_id: w.cash.id,
-        security_id: w.security.id,
-        type: "buy",
-        date: Keyword.get(opts, :date, ~D[2026-01-15]),
-        quantity: Keyword.get(opts, :quantity, "10"),
-        price: Keyword.get(opts, :price, "80.00"),
-        currency_code: "EUR"
-      })
-
-    tx
-  end
-
-  # Two more shares of the held security, booked as `attrs` say.
-  defp book_two_more!(w, attrs) do
-    cash = if attrs.type == "buy", do: %{cash_account_id: w.cash.id}, else: %{}
-
-    {:ok, tx} =
-      %{
-        portfolio_id: w.portfolio.id,
-        securities_account_id: w.depot.id,
-        security_id: w.security.id,
-        date: ~D[2026-02-02],
-        quantity: "2"
-      }
-      |> Map.merge(cash)
-      |> Map.merge(attrs)
-      |> then(&Ledger.create_transaction(Actor.owner_ui(), &1))
-
-    tx
-  end
-
-  # The row's figures as plain digits, so a mismatch names each one.
-  defp figures(row) do
-    row
-    |> Map.take([
-      :quantity,
-      :cost_basis,
-      :avg_cost,
-      :unrealized_pnl_abs,
-      :undecomposed_reason,
-      :base_cost,
-      :price_return_abs,
-      :currency_return_abs,
-      :total_return_base_abs
-    ])
-    |> Map.new(fn
-      {field, %Decimal{} = value} ->
-        {field, value |> Decimal.normalize() |> Decimal.to_string(:normal)}
-
-      {field, value} ->
-        {field, value}
-    end)
-  end
-
-  defp holding(w, opts) do
-    [row] = Ledger.holdings_for_portfolio(w.portfolio.id, opts)
-    row
-  end
-
-  # User story (ADR-0033, issue #569):
-  # As a local portfolio maintainer holding a USD security bought through a
-  # EUR account,
-  # I want the position's P&L decomposed into a price return and a currency
-  # return that sum exactly to the EUR total,
-  # so that a price move and an FX move are never mixed into one misleading
-  # number.
-  #
-  # Acceptance criteria (the ADR-0033 fixture, pinned exactly):
-  # - cost basis is the security-currency cost (USD 1,000.00), avg cost 100.
-  # - base_cost is the EUR amount actually paid (800.00).
-  # - price return = (1,100 - 1,000) x 0.90 = EUR 90.00 (+11.25 %).
-  # - currency return = 1,000 x 0.90 - 800 = EUR 100.00 (+12.50 %).
-  # - total = EUR 190.00 (+23.75 %), and total = price + currency exactly.
-  test "decomposes the ADR-0033 fixture into price and currency returns" do
-    w = usd_world()
-    manual_cross_buy!(w)
-    put_quote!(w.security, ~D[2026-07-31], "110.00")
-
-    row = holding(w, fx_rates: %{"USD" => Decimal.new("0.90")})
-
-    assert Decimal.equal?(row.cost_basis, Decimal.new("1000.00"))
-    assert Decimal.equal?(row.avg_cost, Decimal.new("100"))
-    assert Decimal.equal?(row.market_value, Decimal.new("1100.00"))
-    assert Decimal.equal?(row.unrealized_pnl_abs, Decimal.new("100.00"))
-
-    assert row.decomposed
-    assert row.undecomposed_reason == nil
-    assert row.base_currency == "EUR"
-    assert Decimal.equal?(row.base_cost, Decimal.new("800.00"))
-    assert Decimal.equal?(row.price_return_abs, Decimal.new("90.00"))
-    assert Decimal.equal?(row.currency_return_abs, Decimal.new("100.00"))
-    assert Decimal.equal?(row.total_return_base_abs, Decimal.new("190.00"))
-    assert Decimal.equal?(row.price_return_pct, Decimal.new("0.1125"))
-    assert Decimal.equal?(row.currency_return_pct, Decimal.new("0.125"))
-    assert Decimal.equal?(row.total_return_base_pct, Decimal.new("0.2375"))
-
-    # The identity is exact by construction, not approximately true.
-    assert Decimal.equal?(
-             Decimal.add(row.price_return_abs, row.currency_return_abs),
-             row.total_return_base_abs
-           )
-  end
-
-  # User story (ADR-0033 day-one phantom):
-  # As a maintainer who imported a EUR-booked buy of a USD security,
-  # I want zero real movement to read as zero price return and zero currency
-  # return through the real stored-rate path,
-  # so that the phantom day-one P&L of the blind fold can never come back.
-  #
-  # Acceptance criteria:
-  # - Uses a stored EUR-hub rate (1 EUR = 1.25 USD, i.e. 0.80 EUR/USD).
-  # - cost basis is USD 1,000 (not the 800 EUR figure), avg cost USD 100.
-  # - Both components and the total are exactly zero.
-  test "day-one zero movement decomposes to exactly zero through stored rates" do
-    w = usd_world()
-
-    {:ok, _} =
-      Fx.upsert_many([
+  # A booking of the dollar share as an import states it, in euros.
+  defp book_in_euros!(world, security, type, attrs) do
+    book!(
+      world,
+      type,
+      Map.merge(
         %{
-          base_currency: "EUR",
-          quote_currency: "USD",
-          date: ~D[2026-01-15],
-          rate: "1.25",
-          source: "manual"
-        }
-      ])
-
-    backfilled_import_buy!(w)
-    put_quote!(w.security, ~D[2026-01-15], "100.00")
-
-    row = holding(w, [])
-
-    assert Decimal.equal?(row.cost_basis, Decimal.new("1000.00"))
-    assert Decimal.equal?(row.avg_cost, Decimal.new("100"))
-    assert row.decomposed
-    assert Decimal.equal?(row.price_return_abs, Decimal.new("0"))
-    assert Decimal.equal?(row.currency_return_abs, Decimal.new("0"))
-    assert Decimal.equal?(row.total_return_base_abs, Decimal.new("0"))
-    assert Decimal.equal?(row.unrealized_pnl_abs, Decimal.new("0"))
-    assert Decimal.equal?(row.unrealized_pnl_pct, Decimal.new("0"))
-  end
-
-  # User story (ADR-0033 FX-loss case):
-  # As a maintainer whose USD security is up in USD while the dollar fell,
-  # I want the surface to show a positive price return, a negative currency
-  # return and the negative EUR total,
-  # so that a position that lost me money in EUR is never shown green without
-  # the explanation.
-  #
-  # Acceptance criteria (rate 0.70 variant of the fixture):
-  # - price return = (1,100 - 1,000) x 0.70 = EUR 70.00.
-  # - currency return = 1,000 x 0.70 - 800 = EUR -100.00.
-  # - total = EUR -30.00 while the native P&L stays +100 USD.
-  test "an FX loss shows price up, currency down and a negative base total" do
-    w = usd_world()
-    manual_cross_buy!(w)
-    put_quote!(w.security, ~D[2026-07-31], "110.00")
-
-    row = holding(w, fx_rates: %{"USD" => Decimal.new("0.70")})
-
-    assert Decimal.equal?(row.unrealized_pnl_abs, Decimal.new("100.00"))
-    assert row.decomposed
-    assert Decimal.equal?(row.price_return_abs, Decimal.new("70.00"))
-    assert Decimal.equal?(row.currency_return_abs, Decimal.new("-100.00"))
-    assert Decimal.equal?(row.total_return_base_abs, Decimal.new("-30.00"))
-  end
-
-  # User story (ADR-0033 degenerate case):
-  # As a maintainer holding an ordinary EUR security in a EUR portfolio,
-  # I want the currency return to be exactly zero and the price return to
-  # equal the familiar P&L,
-  # so that the decomposition adds no noise to the common case.
-  #
-  # Acceptance criteria:
-  # - currency return is exactly 0 (no rate lookup is even needed).
-  # - price return equals the total and the native unrealized P&L.
-  test "a same-currency position has an exactly zero currency return" do
-    world = base_world(name: "Same CCY Decomp", cash_name: "SC Cash", depot_name: "SC Depot")
-    security = create_security!(name: "Synthetic EU Equity", ticker: "SEU", currency: "EUR")
-
-    {:ok, _} =
-      Ledger.create_transaction(Actor.owner_ui(), %{
-        portfolio_id: world.portfolio.id,
-        securities_account_id: world.depot.id,
-        cash_account_id: world.cash.id,
-        security_id: security.id,
-        type: "buy",
-        date: ~D[2026-01-02],
-        quantity: "10",
-        price: "100",
-        currency_code: "EUR"
-      })
-
-    put_quote!(security, ~D[2026-06-01], "120")
-
-    [row] = Ledger.holdings_for_portfolio(world.portfolio.id)
-
-    assert row.decomposed
-    assert row.base_currency == "EUR"
-    assert Decimal.equal?(row.base_cost, Decimal.new("1000"))
-    assert Decimal.equal?(row.currency_return_abs, Decimal.new("0"))
-    assert Decimal.equal?(row.price_return_abs, Decimal.new("200"))
-    assert Decimal.equal?(row.total_return_base_abs, Decimal.new("200"))
-    assert Decimal.equal?(row.price_return_abs, row.unrealized_pnl_abs)
-  end
-
-  # User story (ADR-0033 hard requirement 1):
-  # As a maintainer comparing the holdings rows with the portfolio total,
-  # I want the per-position base-currency totals to sum exactly to the
-  # base-currency P&L over the same positions,
-  # so that the rows and the total can never disagree.
-  #
-  # Acceptance criteria:
-  # - EUR position: total 200; USD position: total 190 (fixture rate 0.90).
-  # - The row sums equal (sum of base market values) - (sum of base costs),
-  #   Decimal-exactly.
-  test "row totals reconcile with the base-currency P&L over the same positions" do
-    w = usd_world()
-    manual_cross_buy!(w)
-    put_quote!(w.security, ~D[2026-07-31], "110.00")
-
-    eur = create_security!(name: "Synthetic EU Core", ticker: "SEC", currency: "EUR")
-
-    {:ok, _} =
-      Ledger.create_transaction(Actor.owner_ui(), %{
-        portfolio_id: w.portfolio.id,
-        securities_account_id: w.depot.id,
-        cash_account_id: w.cash.id,
-        security_id: eur.id,
-        type: "buy",
-        date: ~D[2026-01-02],
-        quantity: "10",
-        price: "100",
-        currency_code: "EUR"
-      })
-
-    put_quote!(eur, ~D[2026-07-31], "120")
-
-    rows =
-      Ledger.holdings_for_portfolio(w.portfolio.id, fx_rates: %{"USD" => Decimal.new("0.90")})
-
-    assert length(rows) == 2
-    assert Enum.all?(rows, & &1.decomposed)
-
-    row_sum =
-      Enum.reduce(rows, Decimal.new(0), fn row, acc ->
-        Decimal.add(acc, row.total_return_base_abs)
-      end)
-
-    base_market_value =
-      Enum.reduce(rows, Decimal.new(0), fn row, acc ->
-        rate = if row.currency_code == "USD", do: Decimal.new("0.90"), else: Decimal.new("1")
-        Decimal.add(acc, Decimal.mult(row.market_value, rate))
-      end)
-
-    base_cost_sum =
-      Enum.reduce(rows, Decimal.new(0), fn row, acc -> Decimal.add(acc, row.base_cost) end)
-
-    assert Decimal.equal?(row_sum, Decimal.sub(base_market_value, base_cost_sum))
-    assert Decimal.equal?(row_sum, Decimal.new("390.00"))
-  end
-
-  # User story (ADR-0033 hard requirement 4 — honesty over availability):
-  # As a maintainer with an imported cross-currency buy whose native leg was
-  # never derivable,
-  # I want the security-currency cost basis and the decomposition reported
-  # unavailable instead of a silently wrong number,
-  # so that the old phantom P&L cannot hide behind a confident figure.
-  #
-  # Acceptance criteria:
-  # - cost_basis / avg_cost / unrealized P&L are nil.
-  # - decomposed is false with reason :missing_native_cost.
-  # - The EUR amount actually paid stays visible as base_cost.
-  test "a cross-currency row with no derivable native leg is honestly unavailable" do
-    w = usd_world()
-    unbackfilled_import_buy!(w)
-    put_quote!(w.security, ~D[2026-07-31], "110.00")
-
-    row = holding(w, fx_rates: %{"USD" => Decimal.new("0.90")})
-
-    assert row.cost_basis == nil
-    assert row.avg_cost == nil
-    assert row.unrealized_pnl_abs == nil
-    assert row.unrealized_pnl_pct == nil
-    refute row.decomposed
-    assert row.undecomposed_reason == :missing_native_cost
-    assert Decimal.equal?(row.base_cost, Decimal.new("800.00"))
-    assert row.base_currency == "EUR"
-    # The market value is price-derived and stays visible.
-    assert Decimal.equal?(row.market_value, Decimal.new("1100.00"))
-  end
-
-  # User story (a delivery without a price moves its shares at zero cost,
-  # docs/handbook/transactions.md, "Holdings Calculation"; #1142):
-  # As a maintainer whose USD position receives shares that cost nothing,
-  # I want them at a cost of 0 whatever currency the booking is in,
-  # so that two free shares booked in EUR do not take away the cost and the
-  # gain of the eight I paid for.
-  #
-  # Acceptance criteria (8 bought at 50 USD, settled 320.00 EUR; 2 more at no
-  # cost; quote 60; 0.90 EUR/USD):
-  # - Each booking in the table leaves 10 shares, cost basis USD 400, average
-  #   USD 40 and gain USD 200, on the portfolio's and on the security's rows,
-  #   as the delivery booked in USD does.
-  # - The decomposition stands on it: base cost EUR 320.00, price return
-  #   180.00, currency return 40.00, total 220.00.
-  for {booking, attrs} <- [
-        {"a delivery without a price booked in USD",
-         %{type: "inbound_delivery", currency_code: "USD"}},
-        {"a delivery without a price booked in EUR",
-         %{type: "inbound_delivery", currency_code: "EUR"}},
-        {"a delivery at a price of 0 booked in EUR",
-         %{type: "inbound_delivery", currency_code: "EUR", price: "0"}},
-        {"a free allotment, a buy at a price of 0 booked in EUR",
-         %{type: "buy", currency_code: "EUR", price: "0"}},
-        {"a free allotment whose cash is its fee, booked in EUR",
-         %{
-           type: "buy",
-           currency_code: "EUR",
-           price: "0",
-           fees: "4.95",
-           gross_amount: "4.95"
-         }}
-      ] do
-    test "#{booking} adds shares at zero cost and keeps the position's gain" do
-      w = usd_world()
-
-      manual_cross_buy!(w,
-        quantity: "8",
-        price: "50.00",
-        security_amount: "400.00",
-        settlement_amount: "320.00"
+          securities_account_id: world.depot.id,
+          cash_account_id: world.cash.id,
+          security_id: security.id,
+          date: @bought,
+          quantity: "10"
+        },
+        attrs
       )
+    )
+  end
 
-      book_two_more!(w, unquote(Macro.escape(attrs)))
-      put_quote!(w.security, ~D[2026-07-31], "60.00")
+  @in_euros %{price: "80"}
+  @legs %{security_amount: "1000", settlement_amount: "800", settlement_fx_rate: "0.80"}
 
-      fx_rates = %{"USD" => Decimal.new("0.90")}
+  # Two more shares, booked `attrs` say how.
+  defp two_more!(world, security, %{type: type} = attrs) do
+    ids = %{securities_account_id: world.depot.id, security_id: security.id}
+    ids = if type == "buy", do: Map.put(ids, :cash_account_id, world.cash.id), else: ids
+    figures = %{date: ~D[2026-02-02], quantity: "2"}
+    book!(world, type, ids |> Map.merge(figures) |> Map.merge(Map.delete(attrs, :type)))
+  end
 
-      [per_security] =
-        Ledger.holdings_for_security(w.security.id,
-          latest_price: Decimal.new("60.00"),
-          fx_rates: fx_rates
-        )
+  # The figures `expected` names, compared by value; a reason, a code or an
+  # absent figure as it is.
+  defp assert_figures(row, expected, label) do
+    for {field, figure} <- expected do
+      if is_binary(figure) and field not in [:base_currency, :currency_code],
+        do: assert_decimal(Map.fetch!(row, field), figure, "#{label}, #{field}"),
+        else: assert(Map.fetch!(row, field) == figure, "#{label}, #{field}")
+    end
+  end
 
-      for row <- [holding(w, fx_rates: fx_rates), per_security] do
-        assert figures(row) == %{
-                 quantity: "10",
-                 cost_basis: "400",
-                 avg_cost: "40",
-                 unrealized_pnl_abs: "200",
-                 undecomposed_reason: nil,
-                 base_cost: "320",
-                 price_return_abs: "180",
-                 currency_return_abs: "40",
-                 total_return_base_abs: "220"
-               }
+  # User story (ADR-0033, #569):
+  # As a local portfolio maintainer holding a dollar share bought through a
+  # euro account,
+  # I want its result split into a price return and a currency return that add
+  # up to the euro total,
+  # so that a move of the price and a move of the rate are never one
+  # misleading number, and a position that lost me euros is not shown as a
+  # gain without the reason.
+  #
+  # Acceptance criteria (10 at 100 USD for 800 EUR, quoted at 110):
+  # - The cost is in dollars, the base cost the euros paid; the result in
+  #   dollars is +100 whatever the rate.
+  # - At 0.90: price (1,100 - 1,000) x 0.90 = 90, currency 1,000 x 0.90 - 800
+  #   = 100, total 190; as percentages of the 800 paid 11.25, 12.5 and 23.75.
+  # - At 0.70 the price return is up, the currency return down, the total -30.
+  # - Without a rate there is no split, with its reason; the dollars stay.
+  # - A euro share in the same portfolio has a currency return of zero, and
+  #   needs no rate.
+  # - The two positions' totals are the market value less the cost in euros.
+  # - The security's own rows carry the portfolio's figures.
+  test "a holding's result splits into price and currency return",
+       %{world: world, dollar: dollar} do
+    euro = create_security!(name: "Synthetic EU Equity", ticker: "SEU")
+    buy_in_dollars!(world, dollar)
+    buy!(world, euro, quantity: "10", price: "100")
+    put_quote!(dollar, @quoted, "110")
+    put_quote!(euro, @quoted, "120")
+
+    in_dollars = %{
+      cost_basis: "1000",
+      avg_cost: "100",
+      market_value: "1100",
+      unrealized_pnl_abs: "100",
+      base_cost: "800",
+      base_currency: "EUR"
+    }
+
+    split = %{decomposed: true, undecomposed_reason: nil}
+
+    in_euros =
+      Map.merge(split, %{
+        base_currency: "EUR",
+        base_cost: "1000",
+        unrealized_pnl_abs: "200",
+        price_return_abs: "200",
+        currency_return_abs: "0",
+        total_return_base_abs: "200"
+      })
+
+    rows = [
+      {"0.90", at("0.90"),
+       Map.merge(split, %{
+         price_return_abs: "90",
+         currency_return_abs: "100",
+         total_return_base_abs: "190",
+         price_return_pct: "0.1125",
+         currency_return_pct: "0.125",
+         total_return_base_pct: "0.2375"
+       }), "390"},
+      {"0.70", at("0.70"),
+       Map.merge(split, %{
+         price_return_abs: "70",
+         currency_return_abs: "-100",
+         total_return_base_abs: "-30"
+       }), "170"},
+      {"no rate", [],
+       %{
+         decomposed: false,
+         undecomposed_reason: :missing_fx,
+         price_return_abs: nil,
+         currency_return_abs: nil,
+         total_return_base_abs: nil
+       }, nil}
+    ]
+
+    for {name, opts, expected, total} <- rows do
+      holdings = Ledger.holdings_for_portfolio(world.portfolio.id, opts)
+      [of_dollar, of_euro] = for s <- [dollar, euro], do: row_of(holdings, s)
+      assert_figures(of_dollar, Map.merge(in_dollars, expected), name)
+      assert_figures(of_euro, in_euros, name)
+
+      own = [latest_price: Decimal.new("110")] ++ opts
+      assert [row] = Ledger.holdings_for_security(dollar.id, own)
+      assert_figures(row, Map.merge(in_dollars, expected) |> Map.delete(:market_value), name)
+
+      if total do
+        rate = opts[:fx_rates]["USD"]
+        value = Decimal.add(Decimal.mult(of_dollar.market_value, rate), of_euro.market_value)
+        cost = Decimal.add(of_dollar.base_cost, of_euro.base_cost)
+        both = Decimal.add(of_dollar.total_return_base_abs, of_euro.total_return_base_abs)
+        assert_decimal(both, Decimal.sub(value, cost), name)
+        assert_decimal(both, total, name)
       end
     end
   end
 
-  # User story (ADR-0033 hard requirement 4 beside the zero cost above):
-  # As a maintainer whose booking shows a price of 0 beside money it moved,
-  # I want its cost left unavailable, not read as nothing,
-  # so that a price rounded to 0.00 does not turn into a free share.
+  # User story (ADR-0033, the first day's phantom gain):
+  # As a maintainer who imported a purchase of a dollar share booked in euros,
+  # I want a price and a rate that did not move to read as no return at all,
+  # so that the gain a comparison of euros with dollars invents never comes
+  # back.
   #
-  # Acceptance criteria:
-  # - 1,000 shares at 0.004 EUR, stored with a price of 0.00 and a cash of
-  #   4.00 EUR, and a delivery without a price that states a settlement of
-  #   80.00 EUR: no native cost, reason missing_native_cost.
-  for {booking, attrs} <- [
-        {"a buy at 0.00 with a cash of 4.00 EUR",
-         %{
-           type: "buy",
-           currency_code: "EUR",
-           quantity: "1000",
-           price: "0.00",
-           gross_amount: "4.00"
-         }},
-        {"a delivery without a price that settles 80.00 EUR",
-         %{type: "inbound_delivery", currency_code: "EUR", settlement_amount: "80.00"}}
-      ] do
-    test "#{booking} has no known native cost" do
-      w = usd_world()
-      manual_cross_buy!(w)
-      book_two_more!(w, unquote(Macro.escape(attrs)))
-      put_quote!(w.security, ~D[2026-07-31], "110.00")
+  # Acceptance criteria: with the stored rate of the day bought the cost is
+  # 1,000 USD, not 800, and every part of the result is zero.
+  test "a purchase without any movement since reads zero in every part",
+       %{world: world, dollar: dollar} do
+    # A rate day of this module's own: a rate is one row per currency and day.
+    put_rate!("USD", ~D[2023-08-17], "1.25")
+    book_in_euros!(world, dollar, "buy", Map.merge(@in_euros, @legs))
+    put_quote!(dollar, @bought, "100")
 
-      row = holding(w, fx_rates: %{"USD" => Decimal.new("0.90")})
+    assert [row] = Ledger.holdings_for_portfolio(world.portfolio.id)
 
-      assert row.cost_basis == nil
-      assert row.unrealized_pnl_abs == nil
-      assert row.undecomposed_reason == :missing_native_cost
+    zero = ~w(price_return_abs currency_return_abs total_return_base_abs unrealized_pnl_abs
+              unrealized_pnl_pct)a
+
+    expected = %{cost_basis: "1000", avg_cost: "100", decomposed: true}
+    assert_figures(row, Map.merge(expected, Map.new(zero, &{&1, "0"})), "day one")
+  end
+
+  # User story (a delivery without a price moves its shares at zero cost,
+  # docs/handbook/transactions.md, "Holdings Calculation"; #1142):
+  # As a maintainer whose dollar position receives shares that cost nothing,
+  # I want them at a cost of 0 whatever currency the booking is in,
+  # so that two free shares booked in euros do not take away the cost and the
+  # gain of the eight I paid for.
+  #
+  # Acceptance criteria (8 at 50 USD for 320 EUR, 2 more at no cost, quoted at
+  # 60, a dollar 0.90 EUR): 10 shares at 400 USD, 40 each, +200 USD; price
+  # return 180, currency return 40, total 220 EUR; on the portfolio's and the
+  # security's rows.
+  test "shares that cost nothing join a position at a cost of zero", %{world: world} do
+    free = [
+      {"a delivery without a price, in dollars",
+       %{type: "inbound_delivery", currency_code: "USD"}},
+      {"a delivery without a price, in euros", %{type: "inbound_delivery"}},
+      {"a delivery at a price of 0, in euros", %{type: "inbound_delivery", price: "0"}},
+      {"a buy at a price of 0, in euros", %{type: "buy", price: "0"}},
+      {"a buy whose cash is its fee, in euros",
+       %{type: "buy", price: "0", fees: "4.95", gross_amount: "4.95"}}
+    ]
+
+    for {name, booking} <- free do
+      security = create_security!(name: name, ticker: nil, currency: "USD")
+      buy_in_dollars!(world, security, quantity: "8", price: "50", settled: "320", gross: "320")
+      two_more!(world, security, booking)
+      put_quote!(security, @quoted, "60")
+
+      own = [latest_price: Decimal.new("60")] ++ at("0.90")
+      holdings = Ledger.holdings_for_portfolio(world.portfolio.id, at("0.90"))
+      assert [of_security] = Ledger.holdings_for_security(security.id, own)
+
+      for row <- [row_of(holdings, security), of_security] do
+        assert_figures(
+          row,
+          %{
+            quantity: "10",
+            cost_basis: "400",
+            avg_cost: "40",
+            unrealized_pnl_abs: "200",
+            undecomposed_reason: nil,
+            base_cost: "320",
+            price_return_abs: "180",
+            currency_return_abs: "40",
+            total_return_base_abs: "220"
+          },
+          name
+        )
+      end
     end
   end
 
-  # User story (ADR-0033 hard requirement 4):
-  # As a maintainer without a stored rate for the security's currency,
-  # I want the decomposition marked unavailable with reason missing_fx while
-  # the native figures stay intact,
-  # so that a missing rate never invents a base-currency number.
-  test "a missing current rate reports missing_fx and keeps native figures" do
-    w = usd_world()
-    manual_cross_buy!(w)
-    put_quote!(w.security, ~D[2026-07-31], "110.00")
-
-    row = holding(w, [])
-
-    assert Decimal.equal?(row.cost_basis, Decimal.new("1000.00"))
-    assert Decimal.equal?(row.unrealized_pnl_abs, Decimal.new("100.00"))
-    refute row.decomposed
-    assert row.undecomposed_reason == :missing_fx
-    assert row.price_return_abs == nil
-    assert row.currency_return_abs == nil
-    assert row.total_return_base_abs == nil
-  end
-
-  # User story (ADR-0033 requirement 5 — no mixed-currency figure):
-  # As a maintainer who paid for a USD security from a USD cash account of a
-  # EUR-base portfolio,
-  # I want the decomposition reported unavailable (the settlement leg is not
-  # in the base currency) instead of pretending USD were EUR,
-  # so that the base_cost is always denominated in a named currency.
-  test "a settlement leg outside the base currency reports missing_base_cost" do
-    world =
-      base_world(
-        name: "USD Cash World",
-        cash_name: "USD Cash",
-        cash_currency: "USD",
-        depot_name: "USD Depot"
-      )
-
-    security = create_security!(name: "Synthetic US Tech", ticker: "SUT", currency: "USD")
-
-    {:ok, _} =
-      Ledger.create_transaction(Actor.owner_ui(), %{
-        portfolio_id: world.portfolio.id,
-        securities_account_id: world.depot.id,
-        cash_account_id: world.cash.id,
-        security_id: security.id,
-        type: "buy",
-        date: ~D[2026-01-02],
-        quantity: "10",
-        price: "100",
-        currency_code: "USD"
-      })
-
-    put_quote!(security, ~D[2026-06-01], "110")
-
-    [row] =
-      Ledger.holdings_for_portfolio(world.portfolio.id, fx_rates: %{"USD" => Decimal.new("0.90")})
-
-    # Native figures are exact — the security-currency side is unaffected.
-    assert Decimal.equal?(row.cost_basis, Decimal.new("1000"))
-    assert Decimal.equal?(row.unrealized_pnl_abs, Decimal.new("100"))
-    refute row.decomposed
-    assert row.undecomposed_reason == :missing_base_cost
-    assert Decimal.equal?(row.base_cost, Decimal.new("1000"))
-    assert row.base_currency == "USD"
-  end
-
-  # User story (ADR-0033 consequence — the fold carries a cost pair):
-  # As a maintainer selling part of a cross-currency position,
-  # I want the sell to slice the native and the base cost proportionally,
-  # so that the remaining position's decomposition still reconciles.
+  # User story (ADR-0033, hard requirement 4: honesty over availability):
+  # As a maintainer with a booking whose cost in the security's currency
+  # cannot be known,
+  # I want the cost and the result left unavailable with the reason,
+  # so that neither a comparison of euros with dollars nor a price rounded to
+  # 0.00 passes for a figure.
   #
   # Acceptance criteria:
-  # - After selling 5 of 10: native cost 500.00 USD, base cost 400.00 EUR.
-  test "a sell slices native and base cost proportionally" do
-    w = usd_world()
-    manual_cross_buy!(w)
+  # - An import in euros without its legs: no cost, average or result in
+  #   dollars; the euros paid and the market value stay.
+  # - Beside a known purchase, a buy at 0.00 with a cash of 4.00 EUR and a
+  #   delivery without a price that settled 80.00 EUR take the cost away.
+  test "a holding without a cost in its own currency says so", %{world: world} do
+    unknown = %{
+      cost_basis: nil,
+      avg_cost: nil,
+      unrealized_pnl_abs: nil,
+      unrealized_pnl_pct: nil,
+      decomposed: false,
+      undecomposed_reason: :missing_native_cost
+    }
 
-    {:ok, _} =
-      Ledger.create_transaction(Actor.owner_ui(), %{
-        portfolio_id: w.portfolio.id,
-        securities_account_id: w.depot.id,
-        cash_account_id: w.cash.id,
-        security_id: w.security.id,
-        type: "sell",
-        date: ~D[2026-03-01],
-        quantity: "5",
-        price: "120.00",
-        currency_code: "USD",
-        security_amount: "600.00",
-        settlement_amount: "540.00",
-        settlement_fx_rate: "0.90",
-        gross_amount: "540.00"
-      })
+    rows = [
+      {"an import without its legs", &book_in_euros!(world, &1, "buy", @in_euros),
+       %{base_cost: "800", base_currency: "EUR", market_value: "1100"}},
+      {"a buy at 0.00 with a cash of 4.00",
+       fn security ->
+         buy_in_dollars!(world, security)
+         rounded = %{quantity: "1000", price: "0.00", gross_amount: "4.00"}
+         two_more!(world, security, Map.put(rounded, :type, "buy"))
+       end, %{quantity: "1010"}},
+      {"a delivery that settled 80.00",
+       fn security ->
+         buy_in_dollars!(world, security)
+         two_more!(world, security, %{type: "inbound_delivery", settlement_amount: "80.00"})
+       end, %{quantity: "12"}}
+    ]
 
-    put_quote!(w.security, ~D[2026-07-31], "110.00")
+    for {name, book, known} <- rows do
+      security = create_security!(name: name, ticker: nil, currency: "USD")
+      book.(security)
+      put_quote!(security, @quoted, "110")
 
-    row = holding(w, fx_rates: %{"USD" => Decimal.new("0.90")})
-
-    assert Decimal.equal?(row.quantity, Decimal.new("5"))
-    assert Decimal.equal?(row.cost_basis, Decimal.new("500.00"))
-    assert Decimal.equal?(row.base_cost, Decimal.new("400.00"))
-    assert row.decomposed
-    # price = (550 - 500) x 0.90 = 45; currency = 500 x 0.90 - 400 = 50.
-    assert Decimal.equal?(row.price_return_abs, Decimal.new("45.00"))
-    assert Decimal.equal?(row.currency_return_abs, Decimal.new("50.00"))
-    assert Decimal.equal?(row.total_return_base_abs, Decimal.new("95.00"))
+      holdings = Ledger.holdings_for_portfolio(world.portfolio.id, at("0.90"))
+      assert_figures(row_of(holdings, security), Map.merge(unknown, known), name)
+    end
   end
 
-  # User story (ADR-0033 surfaces change together):
-  # As a maintainer on the security detail page,
-  # I want the per-depot holdings rows to carry the same decomposition,
-  # so that the security detail and the portfolio holdings cannot disagree.
-  test "holdings_for_security carries the same decomposition fields" do
-    w = usd_world()
-    manual_cross_buy!(w)
+  # User story (ADR-0033, requirement 5: no figure of two currencies):
+  # As a maintainer who paid for a dollar share from a dollar account of a
+  # euro portfolio,
+  # I want the split reported unavailable, because no euros were paid,
+  # so that dollars never pass for euros.
+  test "a position paid outside the base currency has no split", %{dollar: dollar} do
+    world = base_world(cash_currency: "USD")
+    buy!(world, dollar, quantity: "10", price: "100", currency: "USD")
+    put_quote!(dollar, @quoted, "110")
 
-    [row] =
-      Ledger.holdings_for_security(w.security.id,
-        latest_price: Decimal.new("110.00"),
-        fx_rates: %{"USD" => Decimal.new("0.90")}
+    assert [row] = Ledger.holdings_for_portfolio(world.portfolio.id, at("0.90"))
+    assert [lot] = Ledger.list_trades_for_security(dollar.id, at("0.90")).open_lots
+    assert_figures(row, %{cost_basis: "1000"}, "the holding")
+
+    for {read, figures} <- [{"the holding", row}, {"its open lot", lot}] do
+      assert_figures(
+        figures,
+        %{
+          unrealized_pnl_abs: "100",
+          decomposed: false,
+          undecomposed_reason: :missing_base_cost,
+          base_cost: "1000",
+          base_currency: "USD"
+        },
+        read
       )
-
-    assert Decimal.equal?(row.cost_basis, Decimal.new("1000.00"))
-    assert row.decomposed
-    assert Decimal.equal?(row.price_return_abs, Decimal.new("90.00"))
-    assert Decimal.equal?(row.currency_return_abs, Decimal.new("100.00"))
-    assert Decimal.equal?(row.total_return_base_abs, Decimal.new("190.00"))
-    assert row.base_currency == "EUR"
+    end
   end
 
-  # User story (ADR-0033 — FIFO open lots adopt the same basis):
-  # As a maintainer reading the FIFO open lots of an imported cross-currency
-  # position,
-  # I want each lot's basis in the security's own currency plus the same
-  # price/currency decomposition,
-  # so that the lots and the holdings surface cannot disagree from birth.
-  test "open lots carry the native basis and the decomposition" do
-    w = usd_world()
-    backfilled_import_buy!(w)
-
-    %{open_lots: [lot]} =
-      Ledger.list_trades_for_security(w.security.id,
-        latest_price: Decimal.new("110.00"),
-        fx_rates: %{"USD" => Decimal.new("0.90")}
-      )
-
-    # The recorded (transaction-currency) price stays visible, the native
-    # per-unit basis is derived from the settlement legs.
-    assert Decimal.equal?(lot.buy_price, Decimal.new("80.00"))
-    assert Decimal.equal?(lot.buy_price_native, Decimal.new("100.00"))
-    assert Decimal.equal?(lot.unrealized_pnl_abs, Decimal.new("100.00"))
-    assert Decimal.equal?(lot.unrealized_pnl_pct, Decimal.new("0.1"))
-    assert lot.decomposed
-    assert lot.base_currency == "EUR"
-    assert Decimal.equal?(lot.base_cost, Decimal.new("800.00"))
-    assert Decimal.equal?(lot.price_return_abs, Decimal.new("90.00"))
-    assert Decimal.equal?(lot.currency_return_abs, Decimal.new("100.00"))
-    assert Decimal.equal?(lot.total_return_base_abs, Decimal.new("190.00"))
-  end
-
-  # User story (docs/handbook/transactions.md, "Holdings Calculation"; #1142):
-  # As a maintainer reading the open lots of a position with free shares,
-  # I want the lot of the free ones at a cost of 0 as the holding has it,
-  # so that the lots add up to the gain the holding states.
+  # User story (ADR-0033: the holdings carry a pair of costs):
+  # As a maintainer selling part of a cross-currency position,
+  # I want the sale to take the same part of the dollar and of the euro cost,
+  # so that the split of what remains still adds up.
   #
-  # Acceptance criteria (10 bought at 100 USD; 2 more at a price of 0 booked
-  # in EUR; quote 110; 0.90 EUR/USD):
-  # - The free lot's native price is 0 and its gain USD 220, base cost EUR 0,
-  #   total EUR 198; the two lots' gains add up to the holding's USD 320, and
-  #   the preview of a sale of all 12 states it as the gross gain.
-  # - A price of 0.00 beside a cash of 4.00 EUR stays unavailable.
-  test "an open lot of free shares has a cost of 0 whatever its currency" do
-    w = usd_world()
-    manual_cross_buy!(w)
-    book_two_more!(w, %{type: "buy", currency_code: "EUR", price: "0"})
-    put_quote!(w.security, ~D[2026-07-31], "110.00")
-    fx_rates = %{"USD" => Decimal.new("0.90")}
+  # Acceptance criteria (5 of 10 sold): 500 USD and 400 EUR of cost remain;
+  # price (550 - 500) x 0.90 = 45, currency 500 x 0.90 - 400 = 50.
+  test "a sale takes the same part of both costs", %{world: world, dollar: dollar} do
+    buy_in_dollars!(world, dollar)
 
-    %{open_lots: [bought, free]} =
-      Ledger.list_trades_for_security(w.security.id, fx_rates: fx_rates)
+    cross_trade!(world, dollar,
+      type: "sell",
+      quantity: "5",
+      price: "120",
+      settled: "540",
+      gross: "540",
+      date: ~D[2026-03-01]
+    )
 
-    assert free.buy_price_native && Decimal.equal?(free.buy_price_native, 0)
-    assert Decimal.equal?(free.unrealized_pnl_abs, Decimal.new("220"))
-    assert free.undecomposed_reason == nil
-    assert Decimal.equal?(free.base_cost, 0)
-    assert Decimal.equal?(free.total_return_base_abs, Decimal.new("198"))
+    put_quote!(dollar, @quoted, "110")
+    assert [row] = Ledger.holdings_for_portfolio(world.portfolio.id, at("0.90"))
 
-    holding_gain = holding(w, fx_rates: fx_rates).unrealized_pnl_abs
-    assert Decimal.equal?(holding_gain, Decimal.new("320"))
-
-    assert Decimal.equal?(
-             Decimal.add(bought.unrealized_pnl_abs, free.unrealized_pnl_abs),
-             holding_gain
-           )
-
-    preview = Ledger.sell_consumption_preview(w.security.id, Decimal.new("12"))
-    assert Decimal.equal?(preview.total_gross_gain, holding_gain)
-
-    book_two_more!(w, %{
-      type: "buy",
-      currency_code: "EUR",
-      quantity: "1000",
-      price: "0.00",
-      gross_amount: "4.00"
-    })
-
-    %{open_lots: [_bought, _free, rounded]} =
-      Ledger.list_trades_for_security(w.security.id, fx_rates: fx_rates)
-
-    assert rounded.buy_price_native == nil
-    assert rounded.undecomposed_reason == :missing_native_cost
+    assert_figures(
+      row,
+      %{
+        quantity: "5",
+        cost_basis: "500",
+        base_cost: "400",
+        decomposed: true,
+        price_return_abs: "45",
+        currency_return_abs: "50",
+        total_return_base_abs: "95"
+      },
+      "after the sale"
+    )
   end
 
-  # User story (honesty on lots):
-  # As a maintainer with an unbackfillable imported cross-currency lot,
-  # I want the lot's unrealized P&L reported unavailable instead of comparing
-  # a EUR price against a USD quote,
-  # so that the lot surface never resurrects the blind comparison.
-  test "an open lot with no derivable native leg is honestly unavailable" do
-    w = usd_world()
-    unbackfilled_import_buy!(w)
+  # User story (ADR-0033: open lots on the same basis; "Holdings
+  # Calculation", #1142):
+  # As a maintainer reading the open lots of an imported position,
+  # I want each lot's cost in the security's currency and the holding's split,
+  # and a lot whose cost is unknown without a result,
+  # so that the lots add up to the holding, and none compares a price in euros
+  # with a quote in dollars.
+  #
+  # Acceptance criteria (quoted at 110, a dollar 0.90 EUR):
+  # - 10 bought for 80 EUR each with their legs cost 100 USD each, the price
+  #   as booked beside it: +100 USD or 10 %, split 90 and 100.
+  # - 2 shares bought at 0 cost nothing: +220 USD, 198 EUR.
+  # - Together they are the holding's +320 USD, and a preview of the sale of
+  #   all 12 says the same.
+  # - A lot at 0.00 beside a cash of 4.00 EUR and one without its legs have no
+  #   cost and no result, with the reason.
+  test "an open lot states its cost in the security's currency, and the split",
+       %{world: world, dollar: dollar} do
+    book_in_euros!(world, dollar, "buy", Map.merge(@in_euros, @legs))
+    two_more!(world, dollar, %{type: "buy", price: "0"})
+    put_quote!(dollar, @quoted, "110")
+    split = %{decomposed: true, undecomposed_reason: nil, base_currency: "EUR"}
 
-    %{open_lots: [lot]} =
-      Ledger.list_trades_for_security(w.security.id, latest_price: Decimal.new("110.00"))
+    known = [
+      Map.merge(split, %{
+        buy_price: "80",
+        buy_price_native: "100",
+        unrealized_pnl_abs: "100",
+        unrealized_pnl_pct: "0.1",
+        base_cost: "800",
+        price_return_abs: "90",
+        currency_return_abs: "100",
+        total_return_base_abs: "190"
+      }),
+      Map.merge(split, %{
+        buy_price_native: "0",
+        unrealized_pnl_abs: "220",
+        base_cost: "0",
+        total_return_base_abs: "198"
+      })
+    ]
 
-    assert Decimal.equal?(lot.buy_price, Decimal.new("80.00"))
-    assert lot.buy_price_native == nil
-    assert lot.unrealized_pnl_abs == nil
-    assert lot.unrealized_pnl_pct == nil
-    refute lot.decomposed
-    assert lot.undecomposed_reason == :missing_native_cost
+    assert [bought, free] = Ledger.list_trades_for_security(dollar.id, at("0.90")).open_lots
+    for {lot, figures} <- Enum.zip([bought, free], known), do: assert_figures(lot, figures, "lot")
+
+    both = Decimal.add(bought.unrealized_pnl_abs, free.unrealized_pnl_abs)
+    assert [holding] = Ledger.holdings_for_portfolio(world.portfolio.id, at("0.90"))
+    preview = Ledger.sell_consumption_preview(dollar.id, Decimal.new("12"))
+
+    for gain <- [both, holding.unrealized_pnl_abs, preview.total_gross_gain],
+        do: assert_decimal(gain, "320", "the gain of all")
+
+    rounded = %{type: "buy", quantity: "1000", price: "0.00", gross_amount: "4.00"}
+    two_more!(world, dollar, rounded)
+    book_in_euros!(world, dollar, "buy", Map.put(@in_euros, :date, ~D[2026-02-03]))
+
+    assert [_, _ | unknown] = Ledger.list_trades_for_security(dollar.id, at("0.90")).open_lots
+
+    for {lot, price} <- Enum.zip(unknown, ~w(0 80)) do
+      absent = [:buy_price_native, :unrealized_pnl_abs, :unrealized_pnl_pct]
+      reason = %{decomposed: false, undecomposed_reason: :missing_native_cost, buy_price: price}
+      assert_figures(lot, Map.merge(reason, Map.new(absent, &{&1, nil})), "a lot at #{price}")
+    end
+
+    assert length(unknown) == 2
   end
+
+  defp row_of(rows, security), do: Enum.find(rows, &(&1.security_id == security.id))
 end

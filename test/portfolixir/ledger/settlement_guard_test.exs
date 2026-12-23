@@ -1,7 +1,13 @@
 defmodule Portfolixir.Ledger.SettlementGuardTest do
+  # The cash a trade moves agrees with the settlement it records (#395;
+  # ADR-0015, ADR-0016; ADR-0036, risk tier): on every write that could part
+  # them, and in a read of the stored rows. Synthetic: 10 at 200 USD settled
+  # 1,818.18 EUR, fees 4.90 EUR, so a buy moves 1,823.08 EUR.
   use Portfolixir.DataCase, async: true
 
-  import Portfolixir.WorldFixtures, only: [add_depot: 2, base_world: 1, create_security!: 1]
+  import Portfolixir.Assertions, only: [assert_decimal: 2]
+  import Portfolixir.StoredRows, only: [overwrite!: 2, store_booking!: 3]
+  import Portfolixir.WorldFixtures, only: [add_depot: 2, base_world: 0, create_security!: 1]
 
   alias Portfolixir.Actor
   alias Portfolixir.Ledger
@@ -9,553 +15,315 @@ defmodule Portfolixir.Ledger.SettlementGuardTest do
   alias Portfolixir.Ledger.Transaction
   alias Portfolixir.Repo
 
-  # Risk-tier (ADR-0036): a ledger invariant. Every fixture is an exact
-  # Decimal; the tolerance boundary is pinned on both sides.
+  setup do
+    %{
+      world: base_world(),
+      dollar: create_security!(name: "US Guard Co", ticker: "USG", currency: "USD")
+    }
+  end
 
-  defp world do
-    world = base_world(name: "Guard", cash_name: "EUR Cash", depot_name: "Depot")
-
-    Map.put(
-      world,
-      :security,
-      create_security!(name: "US Guard Co", ticker: "USG", currency: "USD")
+  defp trade_attrs(world, security, type, overrides) do
+    Map.merge(
+      %{
+        portfolio_id: world.portfolio.id,
+        securities_account_id: world.depot.id,
+        cash_account_id: world.cash.id,
+        security_id: security.id,
+        type: type,
+        date: ~D[2026-04-01],
+        quantity: Decimal.new("10"),
+        price: Decimal.new("200"),
+        currency_code: "USD",
+        security_amount: Decimal.new("2000"),
+        settlement_amount: Decimal.new("1818.18"),
+        settlement_fx_rate: Decimal.new("0.90909"),
+        fees: Decimal.new("4.90"),
+        taxes: Decimal.new("0")
+      },
+      overrides
     )
   end
 
-  defp trade(w, type, overrides) do
-    base = %{
-      portfolio_id: w.portfolio.id,
-      securities_account_id: w.depot.id,
-      cash_account_id: w.cash.id,
-      security_id: w.security.id,
-      type: type,
-      date: ~D[2026-04-01],
-      quantity: Decimal.new("10"),
-      price: Decimal.new("200.00"),
-      currency_code: "USD",
-      security_amount: Decimal.new("2000.00"),
-      settlement_amount: Decimal.new("1818.18"),
-      settlement_fx_rate: Decimal.new("0.90909"),
-      fees: Decimal.new("4.90"),
-      taxes: Decimal.new("0")
-    }
+  defp trade(world, security, type, overrides),
+    do:
+      Ledger.create_transaction(
+        Actor.owner_ui(),
+        trade_attrs(world, security, type, overrides)
+      )
 
-    Ledger.create_transaction(Actor.owner_ui(), Map.merge(base, overrides))
+  defp trade!(world, security, overrides) do
+    {:ok, tx} = trade(world, security, "buy", overrides)
+    tx
   end
 
-  defp gross_error(changeset), do: errors_on(changeset)[:gross_amount]
+  defp edit(tx, attrs), do: Ledger.update_transaction(Actor.owner_ui(), tx, attrs)
 
-  # User story (#395, owner decision 2026-07-19):
-  # As the operator booking a USD security through a EUR cash account,
+  # The refusal's one message on gross_amount; nil where the write went through.
+  defp refusal({:ok, _tx}), do: nil
+
+  defp refusal({:error, changeset}) do
+    assert %{gross_amount: [message]} = errors_on(changeset)
+    message
+  end
+
+  @cash %{gross_amount: "1823.08"}
+
+  # A rate and neither amount: the shape the guard refuses since the security
+  # review of 2026-10-12 (H35).
+  @rate_only %{security_amount: nil, settlement_amount: nil}
+
+  # In the account's currency, quantity x price the settlement: as the import
+  # and the backfill store a row without a cash amount.
+  @in_euros %{price: Decimal.new("181.818"), currency_code: "EUR"}
+
+  # User story (#395, owner decision 2026-07-19; #891, F71):
+  # As the operator, or the agent, booking a dollar share through a euro
+  # account,
   # I want the cash the booking moves to agree with the settlement it records,
-  # so that a typo in either figure cannot leave the cash balance and the cost
-  # basis telling two different stories.
+  # also where I leave the cash out and the ledger would book quantity x
+  # price,
+  # so that no typo leaves the balance and the cost telling two stories, and a
+  # trade priced in dollars never moves dollars' worth of euros.
   #
   # Acceptance criteria:
-  # - A cross-currency buy's cash amount (`gross_amount`, inclusive of fees and
-  #   taxes) equals the settlement amount plus fees and taxes; a sell's (net
-  #   of them) equals the settlement amount minus fees and taxes.
-  # - "Equals" is within ADR-0016's tolerance: one minor unit (0.01) at the
-  #   money scale, checked at full precision — 0.01 off passes, 0.02 fails.
-  # - A mismatch is a changeset error on `gross_amount` naming the amount the
-  #   settlement implies; nothing is corrected silently.
-  # - A same-currency booking (no settlement amount) is untouched.
-  describe "the guard on a cross-currency trade" do
-    test "a buy's cash is the settlement plus fees and taxes, within one cent" do
-      w = world()
+  # - A buy's cash is the settlement plus fees and taxes, a sale's the
+  #   settlement less them, within one cent: 0.01 off passes, 0.02 does not.
+  # - Without a cash amount quantity x price, with the fees and taxes, stands
+  #   for it.
+  # - The refusal is on gross_amount and names the cash implied, and the one
+  #   that would be booked; nothing is written.
+  # - A trade at price zero needs no cash, also with a fee, and a cash stated
+  #   for it is its fee; one in its account's currency without a settlement
+  #   is not checked.
+  test "a trade's cash is its settlement with fees and taxes, within a cent",
+       %{world: world, dollar: dollar} do
+    sale = %{taxes: "12.50", fees: "5"}
+    free = %{price: "0", security_amount: "0", settlement_amount: "0"}
 
-      assert {:ok, %Transaction{}} = trade(w, "buy", %{gross_amount: Decimal.new("1823.08")})
-      assert {:ok, %Transaction{}} = trade(w, "buy", %{gross_amount: Decimal.new("1823.09")})
-      assert {:ok, %Transaction{}} = trade(w, "buy", %{gross_amount: Decimal.new("1823.07")})
+    refused = [
+      {"buy", %{gross_amount: "1823.10"}, ["1823.08"]},
+      # The trade alone, its fees forgotten: the typo the guard is for.
+      {"buy", %{gross_amount: "1818.18"}, ["1823.08"]},
+      {"sell", Map.put(sale, :gross_amount, "1818.18"), ["1800.68"]},
+      {"buy", Map.put(free, :gross_amount, "10"), ["4.9"]},
+      {"buy", %{}, ["2004.9", "1823.08"]},
+      {"sell", sale, ["1982.5", "1800.68"]}
+    ]
 
-      assert {:error, changeset} = trade(w, "buy", %{gross_amount: Decimal.new("1823.10")})
-      assert [message] = gross_error(changeset)
-      assert message =~ "1823.08"
-
-      # The trade value alone, fees forgotten, is the typo the guard exists for.
-      assert {:error, changeset} = trade(w, "buy", %{gross_amount: Decimal.new("1818.18")})
-      assert [_message] = gross_error(changeset)
+    for {type, overrides, amounts} <- refused do
+      message = world |> trade(dollar, type, overrides) |> refusal()
+      assert message, inspect(overrides)
+      for amount <- amounts, do: assert(message =~ amount, inspect(overrides))
     end
 
-    test "a sell's cash is the settlement net of fees and taxes" do
-      w = world()
+    assert Ledger.count_transactions() == 0
 
-      overrides = %{taxes: Decimal.new("12.50"), fees: Decimal.new("5.00")}
+    euro = create_security!(name: "EUR Guard Co", ticker: "EUG")
+    unsettled = Map.put(@rate_only, :settlement_fx_rate, nil)
 
-      assert {:ok, %Transaction{}} =
-               trade(w, "sell", Map.put(overrides, :gross_amount, Decimal.new("1800.68")))
+    accepted = [
+      {dollar, "buy", @cash},
+      {dollar, "buy", %{gross_amount: "1823.09"}},
+      {dollar, "buy", %{gross_amount: "1823.07"}},
+      {dollar, "sell", Map.put(sale, :gross_amount, "1800.68")},
+      {dollar, "buy", @in_euros},
+      {dollar, "buy", free},
+      {dollar, "buy", Map.put(free, :fees, "0")},
+      {euro, "buy", Map.merge(unsettled, %{currency_code: "EUR", gross_amount: "123.45"})}
+    ]
 
-      assert {:error, changeset} =
-               trade(w, "sell", Map.put(overrides, :gross_amount, Decimal.new("1818.18")))
-
-      assert [message] = gross_error(changeset)
-      assert message =~ "1800.68"
-    end
-
-    # Closing act, edge-case hunter (hostile input): the legs are magnitudes
-    # like every other amount; a negative settlement with an explicit rate
-    # could otherwise meet the guard with fees larger than the trade.
-    test "the settlement legs are never negative" do
-      w = world()
-
-      assert {:error, changeset} =
-               trade(w, "buy", %{
-                 settlement_amount: Decimal.new("-5"),
-                 security_amount: Decimal.new("-5.50"),
-                 fees: Decimal.new("10"),
-                 gross_amount: Decimal.new("5")
-               })
-
-      errors = errors_on(changeset)
-      assert errors[:settlement_amount]
-      assert errors[:security_amount]
-    end
-
-    test "a same-currency trade carries no settlement and is not checked" do
-      w = world()
-      usd = create_security!(name: "EUR Guard Co", ticker: "EUG", currency: "EUR")
-
-      assert {:ok, %Transaction{}} =
-               trade(w, "buy", %{
-                 security_id: usd.id,
-                 currency_code: "EUR",
-                 security_amount: nil,
-                 settlement_amount: nil,
-                 settlement_fx_rate: nil,
-                 gross_amount: Decimal.new("123.45")
-               })
-    end
-
-    # User story:
-    # As the operator booking shares that cost nothing (a spin-off, a free
-    # allotment) in a security of another currency,
-    # I want the trade taken without a cash amount, also with a fee,
-    # so that nothing is asked for that did not move.
-    test "a trade at price zero needs no cash" do
-      w = world()
-
-      free = %{
-        price: Decimal.new("0"),
-        security_amount: Decimal.new("0"),
-        settlement_amount: Decimal.new("0"),
-        settlement_fx_rate: Decimal.new("0.909091")
-      }
-
-      for fees <- ["0", "4.90"] do
-        assert {:ok, %Transaction{gross_amount: nil}} =
-                 trade(w, "buy", Map.put(free, :fees, Decimal.new(fees)))
-      end
-    end
-
-    test "the arithmetic is exact at full precision" do
-      assert SettlementGuard.tolerance() == Decimal.new("0.01")
-
-      assert Decimal.equal?(
-               SettlementGuard.expected_cash(
-                 "buy",
-                 Decimal.new("1818.181818"),
-                 Decimal.new("4.90"),
-                 Decimal.new("0.000001")
-               ),
-               Decimal.new("1823.081819")
-             )
-
-      assert Decimal.equal?(
-               SettlementGuard.expected_cash(
-                 "sell",
-                 Decimal.new("1818.181818"),
-                 Decimal.new("5"),
-                 Decimal.new("12.5")
-               ),
-               Decimal.new("1800.681818")
-             )
-
-      assert SettlementGuard.expected_cash("dividend", Decimal.new("1"), Decimal.new("0"), nil) ==
-               nil
+    for {security, type, overrides} <- accepted do
+      assert {:ok, tx} = trade(world, security, type, overrides), inspect(overrides)
+      if cash = overrides[:gross_amount], do: assert_decimal(tx.gross_amount, cash)
+      unless overrides[:gross_amount], do: assert(tx.gross_amount == nil)
     end
   end
 
-  # Acceptance criteria (closing act, fix round B): a row derived from its cash
-  # amount — the Portfolio Performance import, the settlement backfill — meets
-  # the guard by construction: `trade_amount/4` is the guard's relation
-  # inverted, for a buy and for a sell, exactly.
-  test "the trade amount read off the cash round-trips through the guard" do
-    gross = Decimal.new("1021.37")
-    fees = Decimal.new("4.90")
-    taxes = Decimal.new("12.05")
+  # Acceptance criteria (closing act, hostile input): the legs are magnitudes
+  # like every other amount; a negative settlement with fees larger than the
+  # trade could otherwise meet the guard.
+  test "the settlement legs are never negative", %{world: world, dollar: dollar} do
+    negative = %{settlement_amount: "-5", security_amount: "-5.50"}
+    sent = Map.merge(negative, %{fees: "10", gross_amount: "5"})
 
-    buy = SettlementGuard.trade_amount("buy", gross, fees, taxes)
-    sell = SettlementGuard.trade_amount("sell", gross, fees, taxes)
+    assert {:error, changeset} = trade(world, dollar, "buy", sent)
+    assert %{settlement_amount: [_], security_amount: [_]} = errors_on(changeset)
+  end
 
-    assert Decimal.equal?(buy, Decimal.new("1004.42"))
-    assert Decimal.equal?(sell, Decimal.new("1038.32"))
-    assert Decimal.equal?(SettlementGuard.expected_cash("buy", buy, fees, taxes), gross)
-    assert Decimal.equal?(SettlementGuard.expected_cash("sell", sell, fees, taxes), gross)
+  # Acceptance criteria (ADR-0016 §1): the implied cash is exact at full
+  # precision and the tolerance one minor unit; other kinds have none.
+  test "the implied cash is exact" do
+    assert_decimal(SettlementGuard.tolerance(), "0.01")
+
+    for {type, fees, taxes, cash} <- [
+          {"buy", "4.90", "0.000001", "1823.081819"},
+          {"sell", "5", "12.5", "1800.681818"}
+        ] do
+      settled = Decimal.new("1818.181818")
+
+      implied =
+        SettlementGuard.expected_cash(type, settled, Decimal.new(fees), Decimal.new(taxes))
+
+      assert_decimal(implied, cash)
+    end
+
+    one = Decimal.new("1")
+    assert SettlementGuard.expected_cash("dividend", one, Decimal.new("0"), nil) == nil
+  end
+
+  # Acceptance criteria (closing act, fix round B): what an import and the
+  # backfill read off a row's cash, `trade_amount/4`, is the guard's relation
+  # inverted, exactly.
+  test "the trade amount read off the cash meets the guard again" do
+    [gross, fees, taxes] = Enum.map(~w(1021.37 4.90 12.05), &Decimal.new/1)
+
+    for {type, amount} <- [{"buy", "1004.42"}, {"sell", "1038.32"}] do
+      read = SettlementGuard.trade_amount(type, gross, fees, taxes)
+      assert_decimal(read, amount)
+      assert_decimal(SettlementGuard.expected_cash(type, read, fees, taxes), gross)
+    end
+
     assert SettlementGuard.trade_amount("dividend", gross, fees, taxes) == nil
     assert SettlementGuard.trade_amount("buy", nil, fees, taxes) == nil
   end
 
-  # User story (plan D-5):
-  # As the operator editing the note of an old cross-currency booking,
-  # I want the edit to go through,
-  # so that a rule added in Sprint 15 does not turn a harmless correction of a
-  # row that predates it into a refused write.
+  # User story (plan D-5; #1199, the ADR-0015 amendment of 2026-10-09, point
+  # 1):
+  # As the operator editing an old booking that misses the guard,
+  # I want a note or a date taken, and every edit of what the guard reads
+  # checked,
+  # so that a later rule does not turn a harmless correction into a refused
+  # write, and no edit parts the cash from the settlement.
   #
   # Acceptance criteria:
-  # - The guard runs on insert, and on an update that changes gross_amount,
-  #   settlement_amount, fees, taxes or the type.
-  # - An update that changes none of them — the note, the date — is not
-  #   re-checked; an existing row is never revalidated behind the operator's
-  #   back.
-  # - The read-only check lists such a row and rewrites nothing.
-  describe "when the guard runs (D-5)" do
-    setup do
-      w = world()
-      {:ok, tx} = trade(w, "buy", %{gross_amount: Decimal.new("1823.08")})
+  # - Refused on gross_amount: an edit of the fees, the taxes, the settlement,
+  #   the cash, the type or the security; the row keeps its security.
+  # - The repair, the cash the settlement implies, passes.
+  test "an edit of what the guard reads is checked, a note or a date is not",
+       %{world: world, dollar: dollar} do
+    legacy = overwrite!(trade!(world, dollar, @cash), gross_amount: Decimal.new("1818.18"))
+    twin = create_security!(name: "US Guard Twin", ticker: "USGT", currency: "USD")
 
-      # A row that predates the guard and misses it: written past the
-      # changeset, the way history already in a database looks.
-      {:ok, {1, _}} =
-        Repo.transaction(fn ->
-          {type, _label} = Actor.to_columns(Actor.owner_ui())
-          Repo.query!("SELECT set_config('portfolixir.journal_actor', $1, true)", [type])
+    for attrs <- [
+          %{fees: "5"},
+          %{taxes: "0.10"},
+          %{settlement_amount: "1818.19"},
+          %{gross_amount: "1818.19"},
+          %{type: "sell"},
+          %{security_id: twin.id}
+        ],
+        do: assert(legacy |> edit(attrs) |> refusal(), inspect(attrs))
 
-          Transaction
-          |> where(id: ^tx.id)
-          |> Repo.update_all(set: [gross_amount: Decimal.new("1818.18")])
-        end)
+    assert Repo.get!(Transaction, legacy.id).security_id == dollar.id
 
-      %{legacy: Repo.get!(Transaction, tx.id), world: w}
-    end
-
-    test "an edit that touches no amount is not re-checked", %{legacy: legacy} do
-      assert {:ok, updated} =
-               Ledger.update_transaction(Actor.owner_ui(), legacy, %{notes: "re-read the note"})
-
-      assert updated.notes == "re-read the note"
-
-      assert {:ok, _} =
-               Ledger.update_transaction(Actor.owner_ui(), updated, %{date: ~D[2026-04-02]})
-    end
-
-    test "an edit that touches an amount or the type is", %{legacy: legacy} do
-      for attrs <- [
-            %{fees: Decimal.new("5.00")},
-            %{taxes: Decimal.new("0.10")},
-            %{settlement_amount: Decimal.new("1818.19")},
-            %{gross_amount: Decimal.new("1818.19")},
-            %{type: "sell"}
-          ] do
-        assert {:error, changeset} = Ledger.update_transaction(Actor.owner_ui(), legacy, attrs),
-               "#{inspect(attrs)} was not re-checked"
-
-        assert [_message] = gross_error(changeset)
-      end
-
-      # And the repair itself passes.
-      assert {:ok, _} =
-               Ledger.update_transaction(Actor.owner_ui(), legacy, %{
-                 gross_amount: Decimal.new("1823.08")
-               })
-    end
-
-    # User story (#1199, Sprint 21 α1; the ADR-0015 amendment of 2026-10-09,
-    # point 1):
-    # As the operator moving an old cross-currency booking onto another
-    # security,
-    # I want the guard to check the booking again,
-    # so that the security, which decides whether a trade is cross-currency
-    # at all, is a trigger like the currency, the cash account and the depot.
-    #
-    # Acceptance criteria:
-    # - An edit that changes only the security of a row that misses the
-    #   guard is refused on gross_amount, as an edit of an amount is.
-    test "an edit that changes the security is re-checked", %{legacy: legacy, world: w} do
-      other = create_security!(name: "US Guard Twin", ticker: "USGT", currency: "USD")
-
-      assert {:error, changeset} =
-               Ledger.update_transaction(Actor.owner_ui(), legacy, %{security_id: other.id})
-
-      assert [_message] = gross_error(changeset)
-      assert Repo.get!(Transaction, legacy.id).security_id == w.security.id
-    end
-
-    test "the read-only check lists the row and rewrites nothing", %{legacy: legacy} do
-      assert [row] = SettlementGuard.violations()
-      assert row.id == legacy.id
-      assert Decimal.equal?(row.gross_amount, Decimal.new("1818.18"))
-      assert Decimal.equal?(row.expected_cash, Decimal.new("1823.08"))
-      assert Decimal.equal?(row.difference, Decimal.new("-4.90"))
-
-      assert Decimal.equal?(
-               Repo.get!(Transaction, legacy.id).gross_amount,
-               Decimal.new("1818.18")
-             )
-    end
+    assert {:ok, noted} = edit(legacy, %{notes: "re-read the note"})
+    assert noted.notes == "re-read the note"
+    assert {:ok, dated} = edit(noted, %{date: ~D[2026-04-02]})
+    assert {:ok, _repaired} = edit(dated, @cash)
   end
 
-  # E25 S6 (#891), F71 (risk-tier: the cash projection). Without a cash
-  # amount the projection books quantity × price, plus fees and taxes on a
-  # buy and less them on a sale, into the account — and the guard used to
-  # skip such a row, so a cross-currency trade priced in the security's
-  # currency booked that currency's units as the account's cash. The guard
-  # now compares the settlement with the cash the projection will book.
-  describe "a cross-currency trade without a cash amount (F71)" do
-    # User story:
-    # As the agent booking a USD security through a EUR cash account,
-    # I want a trade sent without its cash amount checked against the cash
-    # the ledger will book from quantity × price,
-    # so that a trade priced in dollars never moves dollars' worth of euros.
-    #
-    # Acceptance criteria:
-    # - A buy or a sell without gross_amount whose quantity × price (with
-    #   fees and taxes) misses the settlement's cash by more than 0.01 is
-    #   refused, the error on gross_amount naming both amounts.
-    # - Nothing is written.
-    test "a trade lacking gross whose quantity × price misses the settlement is refused" do
-      w = world()
+  # Acceptance criteria (#891, F71; D-5): without a cash amount a new price
+  # changes the cash booked, so it is checked, a note is not; with one the
+  # price moves no cash.
+  test "a price edit is checked where quantity x price is the cash",
+       %{world: world, dollar: dollar} do
+    cashless = trade!(world, dollar, @in_euros)
+    assert {:ok, cashless} = edit(cashless, %{notes: "backfilled"})
+    assert cashless |> edit(%{price: "200"}) |> refusal()
+    assert {:ok, _} = world |> trade!(dollar, @cash) |> edit(%{price: "201"})
+  end
 
-      assert {:error, changeset} = trade(w, "buy", %{})
-      assert [message] = gross_error(changeset)
-      assert message =~ "2004.9"
-      assert message =~ "1823.08"
+  # Acceptance criteria (D-5; F71): the read-only check lists each stored trade
+  # that misses, with its cash, the cash implied and the difference, one
+  # without a cash amount with the cash it books; it rewrites nothing.
+  test "the read-only check lists the stored trades that miss",
+       %{world: world, dollar: dollar} do
+    trade!(world, dollar, @cash)
+    legacy = overwrite!(trade!(world, dollar, @cash), gross_amount: Decimal.new("1818.18"))
+    cashless = overwrite!(trade!(world, dollar, @in_euros), price: Decimal.new("200"))
 
-      assert {:error, changeset} =
-               trade(w, "sell", %{taxes: Decimal.new("12.50"), fees: Decimal.new("5.00")})
+    assert [with_cash, without] = Enum.sort_by(SettlementGuard.violations(), & &1.id)
+    assert {with_cash.id, without.id} == {legacy.id, cashless.id}
+    assert_decimal(with_cash.gross_amount, "1818.18")
+    assert without.gross_amount == nil
+    assert_decimal(without.booked_cash, "2004.90")
 
-      assert [message] = gross_error(changeset)
-      assert message =~ "1982.5"
-      assert message =~ "1800.68"
-
-      assert Repo.all(Transaction) |> Enum.filter(&(&1.security_id == w.security.id)) == []
+    for {row, difference} <- [{with_cash, "-4.90"}, {without, "181.82"}] do
+      assert_decimal(row.expected_cash, "1823.08")
+      assert_decimal(row.difference, difference)
     end
 
-    # Acceptance criteria:
-    # - A trade without gross_amount whose quantity × price is the
-    #   settlement — the shape the settlement backfill and the Portfolio
-    #   Performance import store for a row without a cash amount — passes,
-    #   and its update of the note is not re-checked.
-    test "a legacy trade whose quantity × price is its settlement still passes" do
-      w = world()
-
-      assert {:ok, tx} =
-               trade(w, "buy", %{
-                 price: Decimal.new("181.818"),
-                 currency_code: "EUR",
-                 settlement_amount: Decimal.new("1818.18")
-               })
-
-      assert tx.gross_amount == nil
-      assert {:ok, _} = Ledger.update_transaction(Actor.owner_ui(), tx, %{notes: "backfilled"})
-    end
-
-    # Acceptance criteria:
-    # - Without a cash amount, a change of quantity or price changes the
-    #   cash booked, so it is re-checked; with one, it is not (D-5).
-    test "without a cash amount a quantity or price edit is re-checked" do
-      w = world()
-
-      {:ok, tx} =
-        trade(w, "buy", %{
-          price: Decimal.new("181.818"),
-          currency_code: "EUR",
-          settlement_amount: Decimal.new("1818.18")
-        })
-
-      assert {:error, changeset} =
-               Ledger.update_transaction(Actor.owner_ui(), tx, %{price: Decimal.new("200.00")})
-
-      assert [_message] = gross_error(changeset)
-
-      {:ok, with_gross} = trade(w, "buy", %{gross_amount: Decimal.new("1823.08")})
-
-      assert {:ok, _} =
-               Ledger.update_transaction(Actor.owner_ui(), with_gross, %{
-                 price: Decimal.new("201.00")
-               })
-    end
-
-    # Acceptance criteria:
-    # - The read-only check lists a stored trade without gross_amount whose
-    #   booked cash misses its settlement, with the booked amount as its
-    #   gross and the difference, and rewrites nothing.
-    test "the read-only check lists a stored trade lacking gross that misses" do
-      w = world()
-
-      {:ok, tx} =
-        trade(w, "buy", %{
-          price: Decimal.new("181.818"),
-          currency_code: "EUR",
-          settlement_amount: Decimal.new("1818.18")
-        })
-
-      {:ok, {1, _}} =
-        Repo.transaction(fn ->
-          {type, _label} = Actor.to_columns(Actor.owner_ui())
-          Repo.query!("SELECT set_config('portfolixir.journal_actor', $1, true)", [type])
-
-          Transaction
-          |> where(id: ^tx.id)
-          |> Repo.update_all(set: [price: Decimal.new("200.00")])
-        end)
-
-      assert [row] = SettlementGuard.violations()
-      assert row.id == tx.id
-      assert row.gross_amount == nil
-      assert Decimal.equal?(row.booked_cash, Decimal.new("2004.90"))
-      assert Decimal.equal?(row.expected_cash, Decimal.new("1823.08"))
-      assert Decimal.equal?(row.difference, Decimal.new("181.82"))
-    end
+    for row <- [legacy, cashless], do: assert(Repo.get!(Transaction, row.id) == row)
   end
 
   # User story (security review 2026-10-12, H35):
-  # As the operator booking a USD security through a EUR cash account,
-  # I want a trade that carries a settlement rate but neither its cash amount
-  # nor its settlement amount refused on every write path the guard covers,
-  # so that quantity × price in dollars is never booked as euros.
+  # As the operator booking a dollar share through a euro account,
+  # I want a trade that carries a rate but neither its cash nor its settlement
+  # refused on every write path the guard covers,
+  # so that quantity x price in dollars is never booked as euros.
   #
   # Acceptance criteria:
-  # - Through the ledger, a buy and a sell with only the rate are refused on
-  #   gross_amount, the message naming the cash quantity × price with fees
-  #   and taxes would book; nothing is written.
-  # - The importer's changeset with its currency check refuses the same shape
-  #   the same way.
-  # - A trade booked in its cash account's currency with a stored rate is not
-  #   cross-currency and is not refused.
-  # - Recording the cash the broker settled is the remedy: the same buy with
-  #   its gross_amount passes.
-  describe "a cross-currency trade with a rate and neither amount (H35)" do
-    test "is refused through the ledger and the importer's changeset" do
-      w = world()
-      rate_only = %{security_amount: nil, settlement_amount: nil, gross_amount: nil}
+  # - A buy and a sale are refused on gross_amount, the message naming the
+  #   cash that would be booked; so is the importer's changeset with its
+  #   currency check; nothing is written.
+  # - With the cash the broker settled the same buy passes; one in its
+  #   account's currency with a rate is no such trade.
+  test "a rate without the cash or the settlement is refused",
+       %{world: world, dollar: dollar} do
+    assert world |> trade(dollar, "buy", @rate_only) |> refusal() =~ "(2004.9)"
+    assert world |> trade(dollar, "sell", @rate_only) |> refusal() =~ "(1995.1)"
 
-      assert {:error, changeset} = trade(w, "buy", rate_only)
-      assert [message] = gross_error(changeset)
-      assert message =~ "(2004.9)"
+    imported = Map.put(@rate_only, :import_hash, "h35-rate-only")
 
-      assert {:error, changeset} = trade(w, "sell", rate_only)
-      assert [message] = gross_error(changeset)
-      assert message =~ "(1995.1)"
+    changeset =
+      %Transaction{}
+      |> Transaction.import_changeset(trade_attrs(world, dollar, "buy", imported))
+      |> Transaction.validate_cash_account_currency(%{world.cash.id => "EUR"})
 
-      import_changeset =
-        Transaction.import_changeset(%Transaction{}, %{
-          portfolio_id: w.portfolio.id,
-          securities_account_id: w.depot.id,
-          cash_account_id: w.cash.id,
-          security_id: w.security.id,
-          type: "buy",
-          date: ~D[2026-04-01],
-          quantity: Decimal.new("10"),
-          price: Decimal.new("200.00"),
-          currency_code: "USD",
-          settlement_fx_rate: Decimal.new("0.90909"),
-          import_hash: "h35-rate-only"
-        })
-        |> Transaction.validate_cash_account_currency(%{w.cash.id => "EUR"})
+    assert refusal({:error, changeset})
+    assert Ledger.count_transactions() == 0
 
-      assert [_message] = gross_error(import_changeset)
-
-      assert Repo.all(Transaction) |> Enum.filter(&(&1.security_id == w.security.id)) == []
-
-      assert {:ok, %Transaction{}} =
-               trade(w, "buy", %{rate_only | gross_amount: Decimal.new("1823.08")})
-
-      assert {:ok, %Transaction{gross_amount: nil}} =
-               trade(w, "buy", Map.put(rate_only, :currency_code, "EUR"))
-    end
+    assert {:ok, _} = trade(world, dollar, "buy", Map.merge(@rate_only, @cash))
+    in_euros = Map.put(@rate_only, :currency_code, "EUR")
+    assert {:ok, %{gross_amount: nil}} = trade(world, dollar, "buy", in_euros)
   end
 
-  # User story (security review 2026-10-12, H35; the ADR-0015 amendment of
-  # 2026-10-09, point 1):
-  # As the operator editing a stored trade through the ledger,
-  # I want an update that changes its currency, its cash account or its depot
-  # checked by the settlement guard,
-  # so that no edit leaves a cross-currency trade with a rate and neither
-  # amount behind.
+  # User story (H35; the ADR-0015 amendment of 2026-10-09, point 1):
+  # As the operator editing a stored trade,
+  # I want a change of its currency, its cash account or its depot checked,
+  # so that no edit leaves a rate without either amount behind.
   #
   # Acceptance criteria:
-  # - A same-currency trade with a rate and no amounts is refused on
-  #   gross_amount when an update changes only its currency_code, or only
-  #   its cash_account_id to an account of another currency.
-  # - A stored rate-only cross-currency trade is refused on gross_amount when
-  #   an update changes only its securities_account_id.
-  # - A trade that carries its amounts passes the same updates.
-  describe "an update that changes the currency, the account or the depot (H35)" do
-    setup do
-      w = world()
+  # - A trade in its account's currency with a rate alone is refused once its
+  #   currency, or its account to one of another currency, changes; a stored
+  #   cross-currency one once its depot does.
+  # - A trade with its amounts passes a change of all three.
+  test "an edit of the currency, the account or the depot is checked",
+       %{world: world, dollar: dollar} do
+    names = &[cash_name: "#{&1} Cash 2", depot_name: "#{&1} Depot 2"]
 
-      usd =
-        add_depot(w.portfolio,
-          cash_currency: "USD",
-          cash_name: "USD Cash",
-          depot_name: "USD Depot"
-        )
+    [euros, dollars] =
+      for c <- ~w(EUR USD), do: add_depot(world.portfolio, [currency: c] ++ names.(c))
 
-      eur = add_depot(w.portfolio, cash_name: "EUR Cash 2", depot_name: "EUR Depot 2")
-      rate_only = %{security_amount: nil, settlement_amount: nil, gross_amount: nil}
-      %{w: w, usd: usd, eur: eur, rate_only: rate_only}
-    end
+    in_euros = trade!(world, dollar, Map.put(@rate_only, :currency_code, "EUR"))
 
-    test "a same-currency rate-only trade moved to another currency is refused",
-         %{w: w, usd: usd, rate_only: rate_only} do
-      {:ok, tx} = trade(w, "buy", Map.put(rate_only, :currency_code, "EUR"))
+    stored =
+      store_booking!(
+        world,
+        dollar,
+        trade_attrs(world, dollar, "buy", @rate_only)
+      )
 
-      assert {:error, changeset} =
-               Ledger.update_transaction(Actor.owner_ui(), tx, %{currency_code: "USD"})
+    for {tx, attrs} <- [
+          {in_euros, %{currency_code: "USD"}},
+          {in_euros, %{cash_account_id: dollars.cash.id}},
+          {stored, %{securities_account_id: euros.depot.id}}
+        ],
+        do: assert(tx |> edit(attrs) |> refusal() =~ "(2004.9)", inspect(attrs))
 
-      assert [message] = gross_error(changeset)
-      assert message =~ "(2004.9)"
-
-      assert {:error, changeset} =
-               Ledger.update_transaction(Actor.owner_ui(), tx, %{cash_account_id: usd.cash.id})
-
-      assert [_message] = gross_error(changeset)
-    end
-
-    test "a stored rate-only trade whose depot changes is refused", %{w: w, eur: eur} do
-      {:ok, tx} =
-        Repo.transaction(fn ->
-          {type, _label} = Actor.to_columns(Actor.owner_ui())
-          Repo.query!("SELECT set_config('portfolixir.journal_actor', $1, true)", [type])
-
-          Repo.insert!(%Transaction{
-            portfolio_id: w.portfolio.id,
-            securities_account_id: w.depot.id,
-            cash_account_id: w.cash.id,
-            security_id: w.security.id,
-            type: "buy",
-            date: ~D[2026-04-01],
-            quantity: Decimal.new("10"),
-            price: Decimal.new("200.00"),
-            fees: Decimal.new("4.90"),
-            taxes: Decimal.new("0"),
-            currency_code: "USD",
-            settlement_fx_rate: Decimal.new("0.90909")
-          })
-        end)
-
-      assert {:error, changeset} =
-               Ledger.update_transaction(Actor.owner_ui(), tx, %{
-                 securities_account_id: eur.depot.id
-               })
-
-      assert [message] = gross_error(changeset)
-      assert message =~ "(2004.9)"
-    end
-
-    test "a trade that carries its amounts passes the same updates", %{w: w, eur: eur} do
-      {:ok, tx} = trade(w, "buy", %{gross_amount: Decimal.new("1823.08")})
-
-      assert {:ok, tx} =
-               Ledger.update_transaction(Actor.owner_ui(), tx, %{
-                 securities_account_id: eur.depot.id
-               })
-
-      assert {:ok, tx} =
-               Ledger.update_transaction(Actor.owner_ui(), tx, %{cash_account_id: eur.cash.id})
-
-      assert {:ok, %Transaction{currency_code: "EUR"}} =
-               Ledger.update_transaction(Actor.owner_ui(), tx, %{currency_code: "EUR"})
-    end
+    settled = trade!(world, dollar, @cash)
+    assert {:ok, settled} = edit(settled, %{securities_account_id: euros.depot.id})
+    assert {:ok, settled} = edit(settled, %{cash_account_id: euros.cash.id})
+    assert {:ok, %{currency_code: "EUR"}} = edit(settled, %{currency_code: "EUR"})
   end
 end

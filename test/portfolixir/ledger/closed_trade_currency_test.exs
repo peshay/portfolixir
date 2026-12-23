@@ -1,591 +1,358 @@
 defmodule Portfolixir.Ledger.ClosedTradeCurrencyTest do
-  # The ADR-0015 amendment of 2026-10-07 (#1108, risk-tier money, ADR-0036):
-  # a booking's fees and taxes are in its cash account's currency, and a
-  # figure the FIFO matcher keeps in the trade's price currency — a lot's
-  # basis, a closed trade's proceeds and its realized result — converts them
-  # at the trade's own stored `settlement_fx_rate` (fee ÷ rate, the rate in
-  # account units per one security unit). Identities 1, 3 and 4.
-  #
-  # Synthetic figures only. Not async: the reads below are instance-wide
-  # (the realized-gains report reads every security), and the rates are
-  # stored rows another module could hold on the same dates.
-  use Portfolixir.DataCase
+  # A closed trade where the security, the cash account or a lot are in
+  # different currencies (ADR-0015, amendments of 2026-10-07 and 2026-10-09;
+  # ADR-0036, risk tier): the trade is in its sale's currency, fees convert at
+  # the trade's own stored rate, a lot enters through its own legs or the
+  # trade is unavailable. Synthetic figures only.
+  use Portfolixir.DataCase, async: true
+
+  import Portfolixir.Assertions, only: [assert_decimal: 2, assert_decimal: 3]
+  import Portfolixir.StoredRows, only: [store_booking!: 3]
 
   import Portfolixir.WorldFixtures,
-    only: [add_depot: 2, base_world: 1, buy!: 3, create_security!: 1, cross_trade!: 3, sell!: 3]
+    only: [
+      add_depot: 2,
+      base_world: 0,
+      book!: 3,
+      buy!: 3,
+      create_security!: 1,
+      cross_trade!: 3,
+      put_rate!: 3,
+      sell!: 3
+    ]
 
   alias Portfolixir.Actor
-  alias Portfolixir.Fx
   alias Portfolixir.Ledger
-  alias Portfolixir.Ledger.Transaction
+  alias Portfolixir.Ledger.SettlementBackfill
   alias Portfolixir.Portfolios.RealizedGains
-  alias Portfolixir.Repo
 
-  defp usd_rate!(dates) do
-    {:ok, _} =
-      dates
-      |> Enum.map(fn date ->
-        %{base_currency: "EUR", quote_currency: "USD", date: date, rate: "1.25", source: "manual"}
-      end)
-      |> Fx.upsert_many()
+  # A result converts at the rate stored for the sale's day. A rate is one row
+  # per currency and day, so every sale is on a day of this file's own.
+  @bought ~D[2025-04-01]
+  @sold ~D[2025-05-06]
+
+  # 1 EUR = 1.25 USD, so a dollar is 0.80 EUR.
+  setup do
+    put_rate!("USD", @sold, "1.25")
+    %{world: base_world()}
   end
 
-  # Every Decimal as its exact string, scale included: "byte-identical" means
-  # the same digits, not an equal number.
+  # `world` with a depot of its own that settles in `currency`.
+  defp settling_in(world, currency) do
+    names = [cash_name: "#{currency} Cash", depot_name: "#{currency} Depot"]
+    Map.merge(world, add_depot(world.portfolio, [cash_currency: currency] ++ names))
+  end
+
+  defp dollar_share!(name), do: create_security!(name: name, ticker: nil, currency: "USD")
+
+  # A trade in its cash account's currency, as an import books it (ADR-0033).
+  # `attrs` name the figures and, where the import had a rate, the legs.
+  defp account_trade!(%{cash: cash, depot: depot} = world, security, type, date, attrs) do
+    book!(
+      world,
+      type,
+      Map.merge(
+        %{
+          securities_account_id: depot.id,
+          cash_account_id: cash.id,
+          security_id: security.id,
+          date: date,
+          currency_code: cash.currency_code
+        },
+        Map.new(attrs)
+      )
+    )
+  end
+
+  defp legs(security_amount, settled, rate),
+    do: [security_amount: security_amount, settlement_amount: settled, settlement_fx_rate: rate]
+
+  defp closed(security) do
+    assert [trade] = Ledger.list_trades_for_security(security.id).closed_trades
+    trade
+  end
+
+  defp report, do: RealizedGains.report(base_currency: "EUR")
+
+  defp row_of(rows, security), do: Enum.find(rows, &(&1.security_id == security.id))
+
+  # Every Decimal as its digits, scale included.
   defp exact(%Decimal{} = value), do: Decimal.to_string(value, :normal)
   defp exact(list) when is_list(list), do: Enum.map(list, &exact/1)
-  defp exact(%Date{} = date), do: date
 
-  defp exact(%{} = map) when not is_struct(map),
+  defp exact(map) when is_map(map) and not is_struct(map),
     do: Map.new(map, fn {key, value} -> {key, exact(value)} end)
 
   defp exact(other), do: other
 
-  @trade_keys [
-    :open_date,
-    :close_date,
-    :quantity,
-    :avg_buy_price,
-    :avg_sell_price,
-    :buy_fees,
-    :buy_taxes,
-    :sell_fees,
-    :sell_taxes,
-    :basis,
-    :proceeds,
-    :realized_pnl_abs,
-    :realized_pnl_pct,
-    :holding_period_days,
-    :currency_code,
-    :lots,
-    :annualized_return,
-    :annualized_return_reason
-  ]
-
-  @lot_keys [
-    :open_date,
-    :quantity,
-    :original_quantity,
-    :buy_price,
-    :buy_price_native,
-    :buy_fees,
-    :buy_taxes,
-    :currency_code,
-    :base_cost,
-    :base_currency
-  ]
-
-  defp closed(security), do: Ledger.list_trades_for_security(security.id).closed_trades
-  defp open(security), do: Ledger.list_trades_for_security(security.id).open_lots
-
-  defp realized_row(security) do
-    RealizedGains.report(base_currency: "EUR").trades
-    |> Enum.find(&(&1.security_id == security.id))
-  end
-
-  # A cross-currency trade as a Portfolio Performance export books it
-  # (ADR-0033, #569): in the ACCOUNT's currency, its price the account-
-  # currency amount per share, with the ADR-0015 legs the import derives
-  # beside it. Fees and taxes are in the account's currency, which is the
-  # booking's currency here, so nothing about them is converted.
-  defp account_currency_trade!(world, security, opts) do
-    {:ok, tx} =
-      Ledger.create_transaction(Actor.owner_ui(), %{
-        portfolio_id: world.portfolio.id,
-        securities_account_id: world.depot.id,
-        cash_account_id: world.cash.id,
-        security_id: security.id,
-        type: Keyword.fetch!(opts, :type),
-        date: Keyword.fetch!(opts, :date),
-        quantity: Keyword.fetch!(opts, :quantity),
-        price: Keyword.fetch!(opts, :price),
-        fees: Keyword.get(opts, :fees, "0"),
-        taxes: Keyword.get(opts, :taxes, "0"),
-        currency_code: world.cash.currency_code,
-        security_amount: Keyword.fetch!(opts, :security_amount),
-        settlement_amount: Keyword.fetch!(opts, :settled),
-        settlement_fx_rate: Keyword.fetch!(opts, :rate),
-        gross_amount: Keyword.fetch!(opts, :gross)
-      })
-
-    tx
-  end
-
-  # A trade in the security's currency through an account in that same
-  # currency, with a settlement_fx_rate of 0.8 stored beside it.
-  defp same_currency_rated_trade!(world, security, opts) do
-    {:ok, tx} =
-      Ledger.create_transaction(Actor.owner_ui(), %{
-        portfolio_id: world.portfolio.id,
-        securities_account_id: world.depot.id,
-        cash_account_id: world.cash.id,
-        security_id: security.id,
-        type: Keyword.fetch!(opts, :type),
-        date: Keyword.fetch!(opts, :date),
-        quantity: Keyword.fetch!(opts, :quantity),
-        price: Keyword.fetch!(opts, :price),
-        fees: Keyword.get(opts, :fees, "0"),
-        taxes: Keyword.get(opts, :taxes, "0"),
-        currency_code: security.currency_code,
-        settlement_fx_rate: "0.8"
-      })
-
-    assert Decimal.equal?(tx.settlement_fx_rate, Decimal.new("0.8"))
-    tx
-  end
-
-  # -- identity 4: what does not move ------------------------------------------
-
-  # User story (#1108, the ADR-0015 amendment's identity 4):
-  # As a maintainer whose trades settle in the security's own currency,
-  # I want their closed trades, open lots and realized results to read
-  # exactly what they read before the cross-currency fix,
-  # so that fixing one case moves nothing else.
+  # User story (#1108, #1198; the ADR-0015 amendments' identity 4):
+  # As a maintainer whose trades are booked in their cash account's currency,
+  # I want their closed trades and open lots to read the figures as booked,
+  # digit for digit,
+  # so that fees convert only where they are in another currency than the
+  # price they are added to.
   #
   # Acceptance criteria:
-  # - A EUR security through a EUR account and a USD security through a USD
-  #   account read the same closed-trade and open-lot figures, digit for
-  #   digit, as before the amendment, and the same realized result in EUR.
-  test "a same-currency trade reads byte-identical figures (identity 4)" do
-    world = base_world(name: "Same Euro", cash_name: "Euro Cash", depot_name: "Euro Depot")
+  # - A euro security through a euro account and a dollar security through a
+  #   dollar account, the latter with a rate stored beside each trade, read the
+  #   same figures.
+  # - A dollar security booked in euros by an import, its legs beside it, reads
+  #   in euros, sold in part or whole.
+  # - The realized result in euros is the trade's own, or converted at the
+  #   sale's day (113.40 USD, 90.72 EUR).
+  test "a trade in its account's currency reads the figures as booked", %{world: world} do
+    {opened, sold} = {~D[2025-02-11], ~D[2025-03-11]}
+    put_rate!("USD", sold, "1.25")
+    part = [quantity: "6", fees: "3"]
+    ten = [quantity: "10", fees: "5", taxes: "1"]
+    rate = [settlement_fx_rate: "0.8"]
 
-    usd_world =
-      Map.merge(
-        world,
-        add_depot(world.portfolio,
-          cash_currency: "USD",
-          cash_name: "Dollar Cash",
-          depot_name: "Dollar Depot"
-        )
-      )
+    trade = %{
+      open_date: opened,
+      close_date: sold,
+      quantity: "6.000000000000",
+      buy_fees: "3.0000000",
+      buy_taxes: "0.6000000",
+      sell_fees: "3.000000",
+      sell_taxes: "0.000000",
+      holding_period_days: 28,
+      annualized_return: nil,
+      annualized_return_reason: :holding_period_under_365_days
+    }
 
-    usd_rate!([~D[2025-02-03], ~D[2025-03-03]])
+    lot = %{
+      open_date: opened,
+      quantity: "4.000000000000",
+      original_quantity: "10.000000000000",
+      buy_fees: "5.000000",
+      buy_taxes: "1.000000"
+    }
 
-    mill = create_security!(name: "Euro Mill", ticker: "EUM")
-    forge = create_security!(name: "Dollar Forge", ticker: "DLF", currency: "USD")
+    native = %{
+      avg_buy_price: "100.000000",
+      avg_sell_price: "120.000000",
+      basis: "603.600000000000000000",
+      proceeds: "717.000000000000000000",
+      realized_pnl_abs: "113.400000000000000000",
+      realized_pnl_pct: "0.1878727634194831013916500994035785",
+      lots: [
+        %{open_date: opened, quantity: "6.000000000000", cost: "603.600000000000000000"}
+      ]
+    }
 
-    buy!(world, mill,
-      quantity: "10",
-      price: "100",
-      fees: "5",
-      taxes: "1",
-      date: ~D[2025-02-03]
-    )
+    native_lot = %{
+      buy_price: "100.000000",
+      buy_price_native: "100.000000",
+      base_cost: "400.000000000000000000"
+    }
 
-    sell!(world, mill, quantity: "6", price: "120", fees: "3", date: ~D[2025-03-03])
+    in_euros = %{currency_code: "EUR", avg_buy_price: "80.000000", avg_sell_price: "96.000000"}
 
-    # The USD trades carry a stored settlement_fx_rate the ledger accepts on
-    # a same-currency booking (closing act, BML-1): their fees stay as
-    # recorded because the account is in the price's currency, not because
-    # no rate is stored, so a matcher that converted at any stored rate
-    # (5 / 0.8 = 6.25) would move every figure below.
-    same_currency_rated_trade!(usd_world, forge,
-      type: "buy",
-      quantity: "10",
-      price: "100",
-      fees: "5",
-      taxes: "1",
-      date: ~D[2025-02-03]
-    )
+    rows = [
+      {"a euro security, a euro account", create_security!(name: "Euro Mill", ticker: "EUM"),
+       world, ten ++ [price: "100"], part ++ [price: "120"],
+       Map.put(native, :currency_code, "EUR"),
+       Map.merge(native_lot, %{currency_code: "EUR", base_currency: "EUR"}),
+       "113.400000000000000000"},
+      {"a dollar security, a dollar account, a rate beside it", dollar_share!("Dollar Forge"),
+       settling_in(world, "USD"), ten ++ [price: "100"] ++ rate, part ++ [price: "120"] ++ rate,
+       Map.put(native, :currency_code, "USD"),
+       Map.merge(native_lot, %{currency_code: "USD", base_currency: "USD"}),
+       "90.7200000000000000000"},
+      {"a dollar security imported in euros, sold in part", dollar_share!("Imported Fund"), world,
+       ten ++ [price: "80", gross_amount: "806"] ++ legs("1000", "800", "0.8"),
+       part ++ [price: "96", gross_amount: "573"] ++ legs("720", "576", "0.8"),
+       Map.merge(in_euros, %{
+         basis: "483.600000000000000000",
+         proceeds: "573.000000000000000000",
+         realized_pnl_abs: "89.400000000000000000",
+         realized_pnl_pct: "0.1848635235732009925558312655086849",
+         lots: [
+           %{open_date: opened, quantity: "6.000000000000", cost: "483.600000000000000000"}
+         ]
+       }),
+       %{
+         buy_price: "80.000000",
+         buy_price_native: "100",
+         currency_code: "EUR",
+         base_cost: "320.00000000000",
+         base_currency: "EUR"
+       }, "89.400000000000000000"},
+      {"a dollar security imported in euros, sold whole", dollar_share!("Round Fund"), world,
+       ten ++ [price: "80", gross_amount: "806"] ++ legs("1000", "800", "0.8"),
+       [quantity: "10", fees: "3", price: "96", gross_amount: "957"] ++
+         legs("1200", "960", "0.8"),
+       Map.merge(in_euros, %{
+         quantity: "10.000000000000",
+         buy_fees: "5.000000",
+         buy_taxes: "1.000000",
+         basis: "806.000000000000000000",
+         proceeds: "957.000000000000000000",
+         realized_pnl_abs: "151.000000000000000000",
+         realized_pnl_pct: "0.1873449131513647642679900744416873",
+         lots: [
+           %{open_date: opened, quantity: "10.000000000000", cost: "806.000000000000000000"}
+         ]
+       }), nil, "151.000000000000000000"}
+    ]
 
-    same_currency_rated_trade!(usd_world, forge,
-      type: "sell",
-      quantity: "6",
-      price: "120",
-      fees: "3",
-      date: ~D[2025-03-03]
-    )
+    for {_name, security, world, buy, sale, _trade, _lot, _euros} <- rows do
+      booked = [
+        account_trade!(world, security, "buy", opened, buy),
+        account_trade!(world, security, "sell", sold, sale)
+      ]
 
-    for security <- [mill, forge] do
-      assert [trade] = closed(security)
-      assert [lot] = open(security)
-
-      currency = security.currency_code
-
-      assert trade |> Map.take(@trade_keys) |> exact() == %{
-               open_date: ~D[2025-02-03],
-               close_date: ~D[2025-03-03],
-               quantity: "6.000000000000",
-               avg_buy_price: "100.000000",
-               avg_sell_price: "120.000000",
-               buy_fees: "3.0000000",
-               buy_taxes: "0.6000000",
-               sell_fees: "3.000000",
-               sell_taxes: "0.000000",
-               basis: "603.600000000000000000",
-               proceeds: "717.000000000000000000",
-               realized_pnl_abs: "113.400000000000000000",
-               realized_pnl_pct: "0.1878727634194831013916500994035785",
-               holding_period_days: 28,
-               currency_code: currency,
-               lots: [
-                 %{
-                   open_date: ~D[2025-02-03],
-                   quantity: "6.000000000000",
-                   cost: "603.600000000000000000"
-                 }
-               ],
-               annualized_return: nil,
-               annualized_return_reason: :holding_period_under_365_days
-             }
-
-      assert lot |> Map.take(@lot_keys) |> exact() == %{
-               open_date: ~D[2025-02-03],
-               quantity: "4.000000000000",
-               original_quantity: "10.000000000000",
-               buy_price: "100.000000",
-               buy_price_native: "100.000000",
-               buy_fees: "5.000000",
-               buy_taxes: "1.000000",
-               currency_code: currency,
-               base_cost: "400.000000000000000000",
-               base_currency: currency
-             }
+      for tx <- booked,
+          rate = buy[:settlement_fx_rate],
+          do: assert_decimal(tx.settlement_fx_rate, rate)
     end
 
-    assert exact(realized_row(mill).realized_base) == "113.400000000000000000"
-    assert exact(realized_row(forge).realized_base) == "90.7200000000000000000"
+    realized = report().trades
+
+    for {name, security, _world, _buy, _sale, expected, expected_lot, euros} <- rows do
+      expected = Map.merge(trade, expected)
+      assert security |> closed() |> Map.take(Map.keys(expected)) |> exact() == expected, name
+
+      expected_lots = if expected_lot, do: [Map.merge(lot, expected_lot)], else: []
+      open_lots = Ledger.list_trades_for_security(security.id).open_lots
+      shown = for open <- open_lots, do: open |> Map.take(Map.keys(hd(expected_lots))) |> exact()
+      assert shown == expected_lots, name
+
+      assert exact(row_of(realized, security).realized_base) == euros, name
+    end
   end
 
-  # User story (#1108, the ADR-0015 amendment's identity 4):
-  # As a maintainer whose cross-currency trades came from a Portfolio
-  # Performance import, booked in my account's currency,
-  # I want their closed trades to read exactly what they read before,
-  # so that the fix converts only fees that are in another currency than
-  # the price they are added to.
-  #
-  # Acceptance criteria:
-  # - A trade priced in the account's currency, with the ADR-0015 legs and a
-  #   stored rate beside it, reads the same closed-trade and open-lot
-  #   figures, digit for digit, and the same realized result in EUR: its
-  #   fees are in its price currency already, so nothing is converted.
-  test "a cross-currency trade booked in the account's currency reads byte-identical figures (identity 4)" do
-    world = base_world(name: "Imported", cash_name: "Import Cash", depot_name: "Import Depot")
-    usd_rate!([~D[2025-02-03], ~D[2025-03-03]])
-    fund = create_security!(name: "Imported Fund", ticker: "IMF", currency: "USD")
+  # User story (#1108, the ADR-0015 amendment's identity 4; #1199):
+  # As a maintainer with a stored booking priced in neither its security's
+  # currency nor its account's, from before the ledger refused one,
+  # I want its fees left as recorded,
+  # so that a rate between the account's and the security's currency never
+  # converts them into a third one.
+  test "a booking priced in a third currency keeps its fees as recorded", %{world: world} do
+    franc_share = create_security!(name: "Swiss Third", ticker: "SWT", currency: "CHF")
 
-    # 10 at 80 EUR (1,000 USD at 0.8), fees 5 and taxes 1 EUR: 806 paid.
-    account_currency_trade!(world, fund,
+    store_booking!(world, franc_share, %{
       type: "buy",
-      date: ~D[2025-02-03],
-      quantity: "10",
-      price: "80",
-      fees: "5",
-      taxes: "1",
-      security_amount: "1000",
-      settled: "800",
-      rate: "0.8",
-      gross: "806"
-    )
+      date: @bought,
+      quantity: Decimal.new("10"),
+      price: Decimal.new("100"),
+      fees: Decimal.new("5"),
+      currency_code: "USD",
+      security_amount: Decimal.new("900"),
+      settlement_amount: Decimal.new("800"),
+      settlement_fx_rate: Decimal.new("0.888889"),
+      gross_amount: Decimal.new("805")
+    })
 
-    # 6 at 96 EUR (720 USD at 0.8), fees 3 EUR: 573 received.
-    account_currency_trade!(world, fund,
-      type: "sell",
-      date: ~D[2025-03-03],
-      quantity: "6",
-      price: "96",
-      fees: "3",
-      security_amount: "720",
-      settled: "576",
-      rate: "0.8",
-      gross: "573"
-    )
-
-    assert [trade] = closed(fund)
-    assert [lot] = open(fund)
-
-    assert trade |> Map.take(@trade_keys) |> exact() == %{
-             open_date: ~D[2025-02-03],
-             close_date: ~D[2025-03-03],
-             quantity: "6.000000000000",
-             avg_buy_price: "80.000000",
-             avg_sell_price: "96.000000",
-             buy_fees: "3.0000000",
-             buy_taxes: "0.6000000",
-             sell_fees: "3.000000",
-             sell_taxes: "0.000000",
-             basis: "483.600000000000000000",
-             proceeds: "573.000000000000000000",
-             realized_pnl_abs: "89.400000000000000000",
-             realized_pnl_pct: "0.1848635235732009925558312655086849",
-             holding_period_days: 28,
-             currency_code: "EUR",
-             lots: [
-               %{
-                 open_date: ~D[2025-02-03],
-                 quantity: "6.000000000000",
-                 cost: "483.600000000000000000"
-               }
-             ],
-             annualized_return: nil,
-             annualized_return_reason: :holding_period_under_365_days
-           }
-
-    assert lot |> Map.take(@lot_keys) |> exact() == %{
-             open_date: ~D[2025-02-03],
-             quantity: "4.000000000000",
-             original_quantity: "10.000000000000",
-             buy_price: "80.000000",
-             buy_price_native: "100",
-             buy_fees: "5.000000",
-             buy_taxes: "1.000000",
-             currency_code: "EUR",
-             base_cost: "320.00000000000",
-             base_currency: "EUR"
-           }
-
-    assert exact(realized_row(fund).realized_base) == "89.400000000000000000"
-  end
-
-  # User story (#1108, the ADR-0015 amendment's identity 4):
-  # As a maintainer with a booking priced in neither its security's currency
-  # nor its account's,
-  # I want the fix to leave it alone,
-  # so that a rate stored between the account's and the security's currency
-  # never converts fees into a third one.
-  #
-  # Acceptance criteria:
-  # - A CHF security bought through a EUR account, priced in USD, with a
-  #   stored settlement rate (EUR per CHF), keeps its fees as recorded: the
-  #   open lot's buy_fees read "5.000000" as before. Only a trade priced in
-  #   the security's currency converts them.
-  # - Since #1199 (the ADR-0015 amendment of 2026-10-09, identity 5) the
-  #   ledger refuses a new booking priced in a third currency, so the row is
-  #   written as a database stored it before the check: the case is a
-  #   stored row's, and its expectation stands.
-  test "a booking priced in a third currency keeps its fees as recorded (identity 4)" do
-    world = base_world(name: "Third", cash_name: "Third Cash", depot_name: "Third Depot")
-    swiss = create_security!(name: "Swiss Third", ticker: "SWT", currency: "CHF")
-
-    {:ok, _buy} =
-      Repo.transaction(fn ->
-        {type, _label} = Actor.to_columns(Actor.owner_ui())
-        Repo.query!("SELECT set_config('portfolixir.journal_actor', $1, true)", [type])
-
-        Repo.insert!(%Transaction{
-          portfolio_id: world.portfolio.id,
-          securities_account_id: world.depot.id,
-          cash_account_id: world.cash.id,
-          security_id: swiss.id,
-          type: "buy",
-          date: ~D[2025-04-01],
-          quantity: Decimal.new("10"),
-          price: Decimal.new("100"),
-          fees: Decimal.new("5"),
-          taxes: Decimal.new("0"),
-          currency_code: "USD",
-          security_amount: Decimal.new("900"),
-          settlement_amount: Decimal.new("800"),
-          settlement_fx_rate: Decimal.new("0.888889"),
-          gross_amount: Decimal.new("805")
-        })
-      end)
-
-    assert [lot] = open(swiss)
+    assert [lot] = Ledger.list_trades_for_security(franc_share.id).open_lots
     assert exact(lot.buy_fees) == "5.000000"
     assert exact(lot.buy_taxes) == "0.000000"
   end
 
-  # User story (#1198, Sprint 21 α3; the ADR-0015 amendment of 2026-10-09,
-  # identity 4):
-  # As a maintainer whose cross-currency round trip came wholly from a
-  # Portfolio Performance import, booked in my account's currency,
-  # I want its closed trade to read exactly what it read before a closed
-  # trade was put in one currency,
-  # so that the conversion runs only where a sell closes a lot booked in
-  # another currency, and the import-only round trip's result in euros stays
-  # the cash it moved.
+  # User story (#1108, #1198; the ADR-0015 amendments' identities 1, 2 and 3):
+  # As a maintainer who buys and sells a dollar share through a euro account,
+  # by hand or through an import,
+  # I want each closed trade in its sale's currency, every lot and every fee
+  # converted at the rate its own booking stored,
+  # so that no figure adds euros to dollars, a gain never reads as a loss, and
+  # a cost the broker converted once is not converted a second time.
   #
-  # Acceptance criteria:
-  # - Identity 1's imported buy (10 at 80.00 EUR, fees 5.00 and taxes 1.00
-  #   EUR, legs 800.00 EUR, 1,000.00 USD, 0.800000) sold through an import
-  #   (10 at 96.00 EUR, fees 3.00 EUR, legs 960.00 EUR, 1,200.00 USD,
-  #   0.800000) reads basis 806.00, proceeds 957.00 and realized 151.00 EUR,
-  #   digit for digit; option (a) would read 1,007.50, 1,196.25 and 188.75
-  #   USD.
-  test "an import-only cross-currency round trip reads byte-identical figures (identity 4)" do
-    world = base_world(name: "Import Only", cash_name: "Import Cash", depot_name: "Import Depot")
-    usd_rate!([~D[2025-04-01], ~D[2025-05-02]])
-    fund = create_security!(name: "Import Round Fund", ticker: "IRF", currency: "USD")
+  # Acceptance criteria (10 bought at 100 USD, sold at 120 USD):
+  # - A lot booked in dollars converts its euro fees at its own rate; one an
+  #   import booked in euros enters at its dollar leg; a lot sold by an
+  #   imported sale enters at the euros it cost, its fees as recorded.
+  # - Where the trades settled at the hub's rate, the realized result in
+  #   euros is the cash they moved. A broker's own rate (0.75) converts the
+  #   fees, and the result is converted at the sale's day.
+  # - The realized-gains report and the newest trades read the same trade.
+  test "a closed trade is in its sale's currency, whoever booked each side", %{world: world} do
+    form = &cross_trade!(world, &1, [quantity: "10", date: @bought, price: "100"] ++ &2)
+    form_sale = &cross_trade!(world, &1, [type: "sell", date: @sold, price: "120"] ++ &2)
+    import_side = &account_trade!(world, &1, &2, &3, [quantity: "10"] ++ &4)
+    whole = [quantity: "10", settled: "960", fees: "3", gross: "957"]
 
-    account_currency_trade!(world, fund,
-      type: "buy",
-      date: ~D[2025-04-01],
-      quantity: "10",
-      price: "80",
-      fees: "5",
-      taxes: "1",
-      security_amount: "1000",
-      settled: "800",
-      rate: "0.8",
-      gross: "806"
-    )
+    imported_buy =
+      [price: "80", fees: "5", taxes: "1", gross_amount: "806"] ++ legs("1000", "800", "0.8")
 
-    account_currency_trade!(world, fund,
-      type: "sell",
-      date: ~D[2025-05-02],
-      quantity: "10",
-      price: "96",
-      fees: "3",
-      security_amount: "1200",
-      settled: "960",
-      rate: "0.8",
-      gross: "957"
-    )
+    # The bookings; the trade's currency, price a share bought, fees and taxes
+    # bought, fees sold, the lots' costs, proceeds and result; the cash the
+    # bookings moved and the result in euros.
+    rows = [
+      {"both by hand",
+       &[
+         form.(&1, settled: "800", fees: "5", taxes: "1", gross: "806"),
+         form_sale.(&1, whole)
+       ], "USD", ~w(100 6.25 1.25 3.75), ["1007.50"], "1196.25", "188.75", {"151", "151"}},
+      {"by hand, at the broker's own rate",
+       &[
+         form.(&1, settled: "750", fees: "6", taxes: "1.50", gross: "757.50"),
+         form_sale.(&1, quantity: "10", settled: "960", fees: "4", gross: "956")
+       ], "USD", ~w(100 8 2 5), ["1010"], "1195", "185", {"198.50", "148"}},
+      {"imported, sold by hand",
+       &[import_side.(&1, "buy", @bought, imported_buy), form_sale.(&1, whole)], "USD",
+       ~w(100 6.25 1.25 3.75), ["1007.50"], "1196.25", "188.75", {"151", "151"}},
+      {"one lot by hand and one imported",
+       &[
+         form.(&1, settled: "800", gross: "800"),
+         import_side.(
+           &1,
+           "buy",
+           ~D[2025-04-02],
+           [price: "80", gross_amount: "800"] ++ legs("1000", "800", "0.8")
+         ),
+         form_sale.(&1, quantity: "20", settled: "1920", gross: "1920")
+       ], "USD", ~w(100 0 0 0), ["1000", "1000"], "2400", "400", {"320", "320"}},
+      {"by hand, the sale imported",
+       &[
+         form.(&1, settled: "800", fees: "5", taxes: "1", gross: "806"),
+         import_side.(
+           &1,
+           "sell",
+           @sold,
+           [price: "96", fees: "3", gross_amount: "957"] ++ legs("1200", "960", "0.8")
+         )
+       ], "EUR", ~w(80 5 1 3), ["806"], "957", "151", {"151", "151"}}
+    ]
 
-    assert [trade] = closed(fund)
+    booked =
+      for {name, book, currency, prices, costs, proceeds, result, {cash, euros}} <- rows do
+        security = dollar_share!(name)
 
-    assert trade |> Map.take(@trade_keys) |> exact() == %{
-             open_date: ~D[2025-04-01],
-             close_date: ~D[2025-05-02],
-             quantity: "10.000000000000",
-             avg_buy_price: "80.000000",
-             avg_sell_price: "96.000000",
-             buy_fees: "5.000000",
-             buy_taxes: "1.000000",
-             sell_fees: "3.000000",
-             sell_taxes: "0.000000",
-             basis: "806.000000000000000000",
-             proceeds: "957.000000000000000000",
-             realized_pnl_abs: "151.000000000000000000",
-             realized_pnl_pct: "0.1873449131513647642679900744416873",
-             holding_period_days: 31,
-             currency_code: "EUR",
-             lots: [
-               %{
-                 open_date: ~D[2025-04-01],
-                 quantity: "10.000000000000",
-                 cost: "806.000000000000000000"
-               }
-             ],
-             annualized_return: nil,
-             annualized_return_reason: :holding_period_under_365_days
-           }
+        moved =
+          for tx <- book.(security), reduce: Decimal.new("0") do
+            sum when tx.type == "sell" -> Decimal.add(sum, tx.gross_amount)
+            sum -> Decimal.sub(sum, tx.gross_amount)
+          end
 
-    assert exact(realized_row(fund).realized_base) == "151.000000000000000000"
-  end
+        assert_decimal(moved, cash, name)
 
-  # -- identities 1 and 3: a closed trade in one currency ------------------------
+        trade = closed(security)
+        assert {trade.currency_code, trade.unavailable_reason} == {currency, nil}, name
 
-  defp exactly?(%Decimal{} = value, expected), do: Decimal.equal?(value, Decimal.new(expected))
+        figures = [trade.avg_buy_price, trade.buy_fees, trade.buy_taxes, trade.sell_fees]
+        for {shown, figure} <- Enum.zip(figures, prices), do: assert_decimal(shown, figure, name)
+        assert_decimal(trade.sell_taxes, "0", name)
 
-  defp cross_world do
-    world = base_world(name: "Cross", cash_name: "Cross Cash", depot_name: "Cross Depot")
-    fund = create_security!(name: "Dollar Fund", ticker: "DFD", currency: "USD")
+        assert length(trade.lots) == length(costs), name
+        for {lot, cost} <- Enum.zip(trade.lots, costs), do: assert_decimal(lot.cost, cost, name)
 
-    # 1 EUR = 1.25 USD on every date, the rate stored as EUR per USD (0.8).
-    usd_rate!([~D[2025-04-01], ~D[2025-05-02]])
+        basis = Enum.reduce(costs, Decimal.new("0"), &Decimal.add/2)
+        assert_decimal(trade.basis, basis, name)
+        assert_decimal(trade.proceeds, proceeds, name)
+        assert_decimal(trade.realized_pnl_abs, result, name)
+        assert_decimal(trade.realized_pnl_pct, Decimal.div(Decimal.new(result), basis), name)
 
-    {world, fund}
-  end
+        {name, security, basis, euros}
+      end
 
-  # User story (#1108, the ADR-0015 amendment's identity 1):
-  # As a maintainer who buys and sells a USD security through my EUR account,
-  # I want the closed trade's basis, proceeds and realized result in dollars,
-  # with the fees my broker charged in euros converted at the trade's own rate,
-  # so that the realized result in euros is the cash the round trip moved.
-  #
-  # Acceptance criteria (exact Decimal expectations, risk-tier):
-  # - Buy 10 at 100 USD settled 800.00 EUR, fees 5.00 and taxes 1.00 EUR;
-  #   sell 10 at 120 USD settled 960.00 EUR, fees 3.00 EUR: basis 1,007.50
-  #   USD, proceeds 1,196.25 USD, realized 188.75 USD.
-  # - The fees and taxes the trade shows are in dollars: 6.25, 1.25 and 3.75.
-  # - The realized result is 151.00 EUR at the sale date's hub rate, equal to
-  #   the cash the round trip moved: 957.00 − 806.00.
-  # - The realized-gains report and the Overview card's newest trades read it.
-  test "a cross-currency closed trade is in its price currency, fees at its own rate (identity 1)" do
-    {world, fund} = cross_world()
+    realized = report().trades
+    newest = RealizedGains.newest_trades(length(rows), base_currency: "EUR").trades
 
-    buy =
-      cross_trade!(world, fund,
-        quantity: "10",
-        price: "100",
-        settled: "800.00",
-        fees: "5.00",
-        taxes: "1.00",
-        gross: "806.00",
-        date: ~D[2025-04-01]
-      )
-
-    sell =
-      cross_trade!(world, fund,
-        type: "sell",
-        quantity: "10",
-        price: "120",
-        settled: "960.00",
-        fees: "3.00",
-        gross: "957.00",
-        date: ~D[2025-05-02]
-      )
-
-    assert [trade] = closed(fund)
-    assert trade.currency_code == "USD"
-    assert exactly?(trade.basis, "1007.50")
-    assert exactly?(trade.proceeds, "1196.25")
-    assert exactly?(trade.realized_pnl_abs, "188.75")
-    assert exactly?(trade.buy_fees, "6.25")
-    assert exactly?(trade.buy_taxes, "1.25")
-    assert exactly?(trade.sell_fees, "3.75")
-    assert exactly?(trade.sell_taxes, "0")
-    assert [%{cost: lot_cost}] = trade.lots
-    assert exactly?(lot_cost, "1007.50")
-
-    cash_moved = Decimal.sub(sell.gross_amount, buy.gross_amount)
-    assert exactly?(cash_moved, "151.00")
-
-    row = realized_row(fund)
-    assert exactly?(row.realized_base, "151.00")
-    assert Decimal.equal?(row.realized_base, cash_moved)
-
-    assert %{trades: [newest]} = RealizedGains.newest_trades(1, base_currency: "EUR")
-    assert newest.security_id == fund.id
-    assert exactly?(newest.realized_base, "151.00")
-    assert exactly?(newest.basis, "1007.50")
-  end
-
-  # User story (#1108, the ADR-0015 amendment's identity 3):
-  # As a maintainer whose broker's rate is not the hub's,
-  # I want a cross-currency trade's fees converted at the rate the broker
-  # applied to that trade, not at the hub rate of its day,
-  # so that a cost converted once by the broker is not converted a second,
-  # different time.
-  #
-  # Acceptance criteria (exact Decimal expectations, risk-tier):
-  # - Buy 10 at 100 USD settled 750.00 EUR (0.75 EUR per USD), fees 6.00 and
-  #   taxes 1.50 EUR; sell 10 at 120 USD settled 960.00 EUR, fees 4.00 EUR:
-  #   basis 1,010.00 USD, proceeds 1,195.00 USD, realized 185.00 USD.
-  # - The realized result is 148.00 EUR at the sale date's hub rate; the hub
-  #   rate alternative would read 148.50, the code before the amendment
-  #   150.80.
-  test "a cross-currency trade's fees convert at the trade's own rate, not the hub's (identity 3)" do
-    {world, fund} = cross_world()
-
-    cross_trade!(world, fund,
-      quantity: "10",
-      price: "100",
-      settled: "750.00",
-      fees: "6.00",
-      taxes: "1.50",
-      gross: "757.50",
-      date: ~D[2025-04-01]
-    )
-
-    cross_trade!(world, fund,
-      type: "sell",
-      quantity: "10",
-      price: "120",
-      settled: "960.00",
-      fees: "4.00",
-      gross: "956.00",
-      date: ~D[2025-05-02]
-    )
-
-    assert [trade] = closed(fund)
-    assert exactly?(trade.basis, "1010.00")
-    assert exactly?(trade.proceeds, "1195.00")
-    assert exactly?(trade.realized_pnl_abs, "185.00")
-
-    assert exactly?(realized_row(fund).realized_base, "148.00")
+    for {name, security, basis, euros} <- booked, trades <- [realized, newest] do
+      row = row_of(trades, security)
+      assert_decimal(row.realized_base, euros, name)
+      assert_decimal(row.basis, basis, name)
+    end
   end
 
   # User story (#1108 closing act, BML-2; ADR-0016 §1):
@@ -593,940 +360,384 @@ defmodule Portfolixir.Ledger.ClosedTradeCurrencyTest do
   # I want a converted fee to keep every digit of fee ÷ rate,
   # so that no figure is rounded in the computation, only on the screen.
   #
-  # Acceptance criteria (exact Decimal expectations, risk-tier):
-  # - Buy 7 at 113.37 USD (793.59 USD) settled 731.22 EUR, the stored rate
-  #   0.921408 EUR per USD, fees 4.90 EUR: the open lot's buy_fees read
-  #   4.90 ÷ 0.921408 unrounded, to Decimal's 34 significant digits,
-  #   "5.317948183649371396818781690629992" -- a quotient that does not
-  #   terminate, so a rounding step shows.
-  test "a converted fee keeps every digit of a quotient that does not terminate" do
-    {world, fund} = cross_world()
+  # Acceptance criteria:
+  # - 4.90 EUR at 0.921408 EUR per USD reads its quotient, which does not
+  #   terminate, to Decimal's 34 significant digits.
+  test "a converted fee keeps every digit of a quotient that does not terminate",
+       %{world: world} do
+    fund = dollar_share!("Dollar Fund")
 
-    {:ok, _buy} =
-      Ledger.create_transaction(Actor.owner_ui(), %{
-        portfolio_id: world.portfolio.id,
-        securities_account_id: world.depot.id,
-        cash_account_id: world.cash.id,
-        security_id: fund.id,
-        type: "buy",
-        date: ~D[2025-04-01],
+    account_trade!(
+      world,
+      fund,
+      "buy",
+      @bought,
+      [
         quantity: "7",
         price: "113.37",
         fees: "4.90",
         currency_code: "USD",
-        security_amount: "793.59",
-        settlement_amount: "731.22",
-        settlement_fx_rate: "0.921408",
         gross_amount: "736.12"
-      })
+      ] ++ legs("793.59", "731.22", "0.921408")
+    )
 
-    assert [lot] = open(fund)
+    assert [lot] = Ledger.list_trades_for_security(fund.id).open_lots
     assert exact(lot.buy_fees) == "5.317948183649371396818781690629992"
-    assert Decimal.equal?(lot.buy_fees, Decimal.div(Decimal.new("4.90"), Decimal.new("0.921408")))
     assert exact(lot.buy_taxes) == "0"
   end
 
-  # -- #1198, Sprint 21 α3: a closed trade is in one currency, whatever booked
-  # its lots (the ADR-0015 amendment of 2026-10-09, points 2 to 5) -----------
-
-  # Identity 1's imported purchase: 10 at 80.00 EUR into the EUR account,
-  # fees 5.00 and taxes 1.00 EUR (cash 806.00), with the legs the import
-  # stores when the rate is there (800.00 EUR, 1,000.00 USD, 0.800000), or
-  # none when it was not.
-  defp imported_buy!(world, fund, legs?) do
-    legs =
-      if legs?,
-        do: [security_amount: "1000", settled: "800", rate: "0.8"],
-        else: [security_amount: nil, settled: nil, rate: nil]
-
-    account_currency_trade!(
-      world,
-      fund,
-      [
-        type: "buy",
-        date: ~D[2025-04-01],
-        quantity: "10",
-        price: "80",
-        fees: "5",
-        taxes: "1",
-        gross: "806"
-      ] ++ legs
-    )
-  end
-
-  # Identity 1's sale through the booking form: 10 at 120 USD, settled
-  # 960.00 EUR, fees 3.00 EUR (cash 957.00).
-  defp form_sale!(world, fund) do
-    cross_trade!(world, fund,
-      type: "sell",
-      quantity: "10",
-      price: "120",
-      settled: "960.00",
-      fees: "3.00",
-      gross: "957.00",
-      date: ~D[2025-05-02]
-    )
-  end
-
-  # User story (#1198, Sprint 21 α3; identity 1, round trip 1 of the plan's
-  # D-1):
-  # As the operator who imported a dollar share bought from my euro account
-  # and sold it through the booking form in dollars,
-  # I want the closed trade in the sale's currency, the imported lot entering
-  # through its own stored legs,
-  # so that its result in euros is the cash the two bookings moved.
-  #
-  # Acceptance criteria (exact Decimal expectations, risk-tier):
-  # - The lot enters at 100 USD a share (1,000.00 USD ÷ 10), its fees and
-  #   taxes at 6.25 and 1.25 USD (÷ 0.800000), the sale's fees at 3.75 USD:
-  #   basis 1,007.50 USD, proceeds 1,196.25 USD, realized 188.75 USD.
-  # - The realized-gains report and the Overview card's newest trades read
-  #   151.00 EUR = 957.00 − 806.00. Before: basis 806.00, realized 390.25
-  #   under USD, read as 312.20 EUR.
-  # - Mutation: entering the lot at its booked price with its fees converted
-  #   (basis 807.50) turns this red.
-  test "an imported lot sold through the booking form enters at its native leg (identity 1)" do
-    {world, fund} = cross_world()
-    buy = imported_buy!(world, fund, true)
-    sell = form_sale!(world, fund)
-
-    assert [trade] = closed(fund)
-    assert trade.currency_code == "USD"
-    assert exactly?(trade.avg_buy_price, "100")
-    assert exactly?(trade.buy_fees, "6.25")
-    assert exactly?(trade.buy_taxes, "1.25")
-    assert exactly?(trade.sell_fees, "3.75")
-    assert exactly?(trade.basis, "1007.50")
-    assert exactly?(trade.proceeds, "1196.25")
-    assert exactly?(trade.realized_pnl_abs, "188.75")
-
-    assert Decimal.equal?(
-             trade.realized_pnl_pct,
-             Decimal.div(Decimal.new("188.75"), Decimal.new("1007.50"))
-           )
-
-    assert [%{cost: lot_cost}] = trade.lots
-    assert exactly?(lot_cost, "1007.50")
-
-    assert is_nil(trade.unavailable_reason)
-
-    cash_moved = Decimal.sub(sell.gross_amount, buy.gross_amount)
-    assert exactly?(cash_moved, "151.00")
-    assert exactly?(realized_row(fund).realized_base, "151.00")
-
-    assert %{trades: [newest]} = RealizedGains.newest_trades(1, base_currency: "EUR")
-    assert exactly?(newest.realized_base, "151.00")
-    assert exactly?(newest.basis, "1007.50")
-  end
-
-  # User story (#1198, Sprint 21 α3; identity 2a, the shape #1198 records):
-  # As the operator holding a dollar share bought once through the booking
-  # form and once through an import,
-  # I want a sale of both to add their costs in one currency,
-  # so that the basis is 2,000 USD, never 1,000 USD plus 800 EUR.
-  #
-  # Acceptance criteria (exact Decimal expectations, risk-tier):
-  # - Booking-form buy of 10 at 100 USD settled 800.00 EUR, imported buy of
-  #   10 at 80.00 EUR (legs 800.00 EUR, 1,000.00 USD, 0.800000), booking-form
-  #   sale of 20 at 120 USD settled 1,920.00 EUR, no fees: basis 2,000 USD,
-  #   realized 400 USD = 320.00 EUR = 1,920.00 − 800.00 − 800.00,
-  #   realized_pnl_pct 0.2. Before: 1,800 and 600 under USD, 480.00 EUR,
-  #   0.3333….
-  test "a sale closing a form lot and an imported lot adds them in one currency (identity 2a)" do
-    {world, fund} = cross_world()
-    usd_rate!([~D[2025-04-02]])
-
-    cross_trade!(world, fund,
-      quantity: "10",
-      price: "100",
-      settled: "800.00",
-      gross: "800.00",
-      date: ~D[2025-04-01]
-    )
-
-    account_currency_trade!(world, fund,
-      type: "buy",
-      date: ~D[2025-04-02],
-      quantity: "10",
-      price: "80",
-      security_amount: "1000",
-      settled: "800",
-      rate: "0.8",
-      gross: "800"
-    )
-
-    cross_trade!(world, fund,
-      type: "sell",
-      quantity: "20",
-      price: "120",
-      settled: "1920.00",
-      gross: "1920.00",
-      date: ~D[2025-05-02]
-    )
-
-    assert [trade] = closed(fund)
-    assert trade.currency_code == "USD"
-    assert exactly?(trade.basis, "2000")
-    assert exactly?(trade.realized_pnl_abs, "400")
-    assert exactly?(trade.realized_pnl_pct, "0.2")
-    assert exactly?(realized_row(fund).realized_base, "320.00")
-  end
-
-  # User story (#1198, Sprint 21 α3; identity 2b, the reverse pair):
-  # As the operator who bought a dollar share through the booking form and
-  # whose sale came in through an import in euros,
-  # I want the closed trade in euros, the lot entering at the euros it cost,
-  # so that a gain never reads as a loss.
-  #
-  # Acceptance criteria (exact Decimal expectations, risk-tier):
-  # - Booking-form buy of 10 at 100 USD settled 800.00 EUR, fees 5.00 and
-  #   taxes 1.00 EUR (cash 806.00); imported sale of 10 at 96.00 EUR (cash
-  #   957.00, fees 3.00 EUR; legs 960.00 EUR, 1,200.00 USD, 0.800000). The
-  #   trade is in EUR; the lot enters at 80.00 EUR a share, its fees and
-  #   taxes as recorded: basis 806.00 EUR, proceeds 957.00 EUR, realized
-  #   151.00 EUR = 957.00 − 806.00. Before: basis 1,007.50 and realized
-  #   −50.50 under EUR.
-  # - Mutation: dividing the lot's fees by its rate when it enters its
-  #   account's currency (basis 807.50 EUR) turns this red.
-  test "a form lot closed by an imported sale enters at its settlement leg (identity 2b)" do
-    {world, fund} = cross_world()
-
-    buy =
-      cross_trade!(world, fund,
-        quantity: "10",
-        price: "100",
-        settled: "800.00",
-        fees: "5.00",
-        taxes: "1.00",
-        gross: "806.00",
-        date: ~D[2025-04-01]
-      )
-
-    sell =
-      account_currency_trade!(world, fund,
-        type: "sell",
-        date: ~D[2025-05-02],
-        quantity: "10",
-        price: "96",
-        fees: "3",
-        security_amount: "1200",
-        settled: "960",
-        rate: "0.8",
-        gross: "957"
-      )
-
-    assert [trade] = closed(fund)
-    assert trade.currency_code == "EUR"
-    assert exactly?(trade.avg_buy_price, "80")
-    assert exactly?(trade.buy_fees, "5.00")
-    assert exactly?(trade.buy_taxes, "1.00")
-    assert exactly?(trade.basis, "806.00")
-    assert exactly?(trade.proceeds, "957.00")
-    assert exactly?(trade.realized_pnl_abs, "151.00")
-    assert [%{cost: lot_cost}] = trade.lots
-    assert exactly?(lot_cost, "806.00")
-
-    cash_moved = Decimal.sub(sell.gross_amount, buy.gross_amount)
-    assert Decimal.equal?(trade.realized_pnl_abs, cash_moved)
-    assert exactly?(realized_row(fund).realized_base, "151.00")
-  end
-
-  # The franc moving against the euro between a purchase and its sale: 1 EUR
-  # = 0.94 CHF on the purchase's date and 0.95 CHF on the sale's, stored as
-  # EUR per CHF (the close-date read converts at 1 / 0.95).
-  defp moving_chf_rates! do
-    {:ok, _} =
-      [{~D[2026-07-11], "0.94"}, {~D[2026-10-21], "0.95"}]
-      |> Enum.map(fn {date, rate} ->
-        %{base_currency: "EUR", quote_currency: "CHF", date: date, rate: rate, source: "manual"}
-      end)
-      |> Fx.upsert_many()
-  end
-
-  # User story (#1198, Sprint 21 α3; the ADR-0015 amendment of 2026-10-09,
-  # identity 1 with a moving rate, the note of 2026-10-31):
-  # As the operator who imported a franc share bought from my euro account
-  # and sold it through the booking form in francs, while the franc moved
-  # against the euro,
+  # User story (#1198; the ADR-0015 amendment of 2026-10-09, identity 1 with
+  # a moving rate, the note of 2026-10-31):
+  # As the operator who imported a franc share bought from a euro account and
+  # sold it by hand in francs, while the franc moved against the euro,
   # I want the realized result in euros to be the cash the two bookings
   # moved,
-  # so that it agrees with my bank's statement, not with the trade's franc
-  # result converted at the sale date's rate.
+  # so that it agrees with the bank's statement, not with the franc result
+  # converted at the sale's rate.
   #
-  # Acceptance criteria (exact Decimal expectations, risk-tier):
-  # - Imported buy of 20 at 50.00 EUR, fee 4.00 EUR (cash 1,004.00), legs
-  #   1,000.00 EUR, 940.00 CHF, 1.063830 (the hub's 0.94 that day); booking-
-  #   form sale of 20 at 55 CHF, settled 1,157.90 EUR, fee 3.00 EUR (cash
-  #   1,154.90; the hub's 0.95 that day).
-  # - The closed trade stays in francs, the lot entering at its native leg:
-  #   basis 943.76, proceeds 1,097.15, realized 153.39 CHF (to the cent).
-  # - The realized-gains report, its realized_total and the Overview card's
-  #   newest trades read 150.90 EUR = 1,154.90 − 1,004.00, the sale's
-  #   settlement less the lot's, and name the path: settlement_legs.
-  #   Before: 161.46 EUR, the franc result at 1 / 0.95.
-  # - A franc round trip booked wholly through the booking form, the same
-  #   rates, keeps the close-date conversion (point 4, one currency): 100
-  #   CHF = 100 / 0.95 EUR, path close_date_rate.
-  # - Mutation: converting the trade's franc result at the close date where
-  #   both sides carry their legs turns this red.
-  test "an imported lot sold in the security's currency reads the cash it moved when the rate moved (identity 1)" do
-    world = base_world(name: "Franc Move", cash_name: "Franc Cash", depot_name: "Franc Depot")
-    moving_chf_rates!()
-    works = create_security!(name: "Lakeside Turbines AG", ticker: "LKT", currency: "CHF")
-    form = create_security!(name: "Lakeside Form AG", ticker: "LKF", currency: "CHF")
+  # Acceptance criteria:
+  # - Bought for 1,004.00 EUR at 0.94 CHF a euro and sold for 1,154.90 EUR at
+  #   0.95: the trade stays in francs (153.39 to the cent), and the report,
+  #   its total and the newest trades read 150.90 EUR, path settlement_legs.
+  # - A round trip booked by hand on both sides converts its 100 CHF at the
+  #   sale's day, 100 / 0.95 EUR, path close_date_rate.
+  test "a trade that moved cash at two rates reads the cash it moved", %{world: world} do
+    {bought, sold} = {~D[2026-07-09], ~D[2026-10-19]}
+    put_rate!("CHF", bought, "0.94")
+    put_rate!("CHF", sold, "0.95")
 
-    buy =
-      account_currency_trade!(world, works,
-        type: "buy",
-        date: ~D[2026-07-11],
-        quantity: "20",
-        price: "50",
-        fees: "4",
-        security_amount: "940",
-        settled: "1000",
-        rate: "1.063830",
-        gross: "1004"
-      )
+    imported = create_security!(name: "Lakeside Turbines AG", ticker: "LKT", currency: "CHF")
+    by_hand = create_security!(name: "Lakeside Form AG", ticker: "LKF", currency: "CHF")
 
-    sell =
-      cross_trade!(world, works,
-        type: "sell",
-        quantity: "20",
-        price: "55",
-        settled: "1157.90",
-        fees: "3.00",
-        gross: "1154.90",
-        date: ~D[2026-10-21]
-      )
+    account_trade!(
+      world,
+      imported,
+      "buy",
+      bought,
+      [quantity: "20", price: "50", fees: "4", gross_amount: "1004"] ++
+        legs("940", "1000", "1.063830")
+    )
 
-    assert [trade] = closed(works)
+    sale = [type: "sell", quantity: "20", price: "55", date: sold]
+    cross_trade!(world, imported, sale ++ [settled: "1157.90", fees: "3", gross: "1154.90"])
+
+    trade = closed(imported)
     assert trade.currency_code == "CHF"
-    assert exactly?(Decimal.round(trade.basis, 2), "943.76")
-    assert exactly?(Decimal.round(trade.proceeds, 2), "1097.15")
-    assert exactly?(Decimal.round(trade.realized_pnl_abs, 2), "153.39")
-
-    cash_moved = Decimal.sub(sell.gross_amount, buy.gross_amount)
-    assert exactly?(cash_moved, "150.90")
-
-    row = realized_row(works)
-    assert exactly?(row.realized_base, "150.90")
-    assert Decimal.equal?(row.realized_base, cash_moved)
-    assert row.realized_base_source == :settlement_legs
+    assert_decimal(Decimal.round(trade.basis, 2), "943.76")
+    assert_decimal(Decimal.round(trade.proceeds, 2), "1097.15")
+    assert_decimal(Decimal.round(trade.realized_pnl_abs, 2), "153.39")
 
     assert %{trades: [newest]} = RealizedGains.newest_trades(1, base_currency: "EUR")
-    assert newest.security_id == works.id
-    assert exactly?(newest.realized_base, "150.90")
-    assert newest.realized_base_source == :settlement_legs
+    assert newest.security_id == imported.id
 
-    cross_trade!(world, form,
+    cross_trade!(world, by_hand,
       quantity: "20",
       price: "50",
       settled: "1063.83",
       gross: "1063.83",
-      date: ~D[2026-07-11]
+      date: bought
     )
 
-    cross_trade!(world, form,
-      type: "sell",
-      quantity: "20",
-      price: "55",
-      settled: "1157.89",
-      gross: "1157.89",
-      date: ~D[2026-10-21]
-    )
+    cross_trade!(world, by_hand, sale ++ [settled: "1157.89", gross: "1157.89"])
+    assert_decimal(closed(by_hand).realized_pnl_abs, "100")
 
-    assert [one_currency] = closed(form)
-    assert exactly?(one_currency.realized_pnl_abs, "100")
+    report = report()
 
-    form_row = realized_row(form)
+    for row <- [newest, row_of(report.trades, imported)] do
+      assert_decimal(row.realized_base, "150.90")
+      assert row.realized_base_source == :settlement_legs
+    end
 
-    assert Decimal.equal?(
-             form_row.realized_base,
-             Decimal.mult(Decimal.new("100"), Decimal.div(Decimal.new("1"), Decimal.new("0.95")))
-           )
-
-    assert form_row.realized_base_source == :close_date_rate
-
-    assert Decimal.equal?(
-             RealizedGains.report(base_currency: "EUR").summary.realized_total,
-             Decimal.add(row.realized_base, form_row.realized_base)
-           )
+    converted = Decimal.mult(Decimal.new("100"), Decimal.div(Decimal.new("1"), "0.95"))
+    row = row_of(report.trades, by_hand)
+    assert_decimal(row.realized_base, converted)
+    assert row.realized_base_source == :close_date_rate
+    assert_decimal(report.summary.realized_total, Decimal.add(converted, "150.90"))
   end
 
-  # User story (#1198, Sprint 21 α3; identity 3, the fallback of point 3):
+  # User story (#1198; the ADR-0015 amendment of 2026-10-09, point 3):
   # As the operator whose imported dollar share came in before any rate was
-  # stored, so it carries no legs, and was then sold in dollars,
+  # stored, so without its legs, and was then sold in dollars,
   # I want that closed trade named unavailable with the lot that lacks its
   # leg, and left out of every total,
   # so that no figure adds euros under a dollar code.
   #
-  # Acceptance criteria (exact Decimal expectations, risk-tier):
-  # - The trades read keeps the trade with its sale's own figures (quantity,
-  #   dates, avg_sell_price 120, sell_fees 3.75 USD, proceeds 1,196.25 USD),
-  #   null for avg_buy_price, buy_fees, buy_taxes, basis, every lot's cost,
-  #   realized_pnl_abs, realized_pnl_pct and annualized_return, the reason
-  #   missing_settlement_leg, and the lot that lacks its leg: opened
-  #   2025-04-01, booked in EUR.
-  # - Beside it a EUR security bought 10 at 50.00 EUR, fees 1.00, and sold 10
-  #   at 60.00 EUR, fees 1.00: realized 98.00 EUR. The realized-gains report
-  #   names the dollar trade in excluded (reason missing_settlement_leg, apart
-  #   from a missing close-date rate) and reads realized_total 98.00 EUR over
-  #   trade_count 1, hit_rate 1.0000. Before: 410.20 EUR over two trades.
-  # - The Overview card's newest trades leave it out and name it the same
-  #   way.
-  # - Once the lot's legs are stored (identity 6 derives them), the trade
-  #   reads identity 1 and realized_total 249.00 EUR.
-  # - Mutations: entering the lot as booked when its leg is missing turns it
-  #   red, and so does leaving the trade out without naming it.
-  test "a lot without its leg makes the closed trade unavailable and named (identity 3)" do
-    {world, fund} = cross_world()
-    buy = imported_buy!(world, fund, false)
-    form_sale!(world, fund)
+  # Acceptance criteria:
+  # - The trade keeps its sale's own figures; every figure the lot enters is
+  #   null, the lot named by its day and currency.
+  # - Beside a euro round trip of 98.00 EUR the report's total is 98.00 over
+  #   one trade, and the report and the newest trades name the dollar share
+  #   under missing_settlement_leg, apart from a missing rate.
+  # - Once the lot's legs are stored the trade reads its figures and the
+  #   total 249.00.
+  test "a lot without its leg leaves the trade out until the leg is stored", %{world: world} do
+    fund = dollar_share!("Dollar Fund")
+    figures = [quantity: "10", price: "80", fees: "5", taxes: "1", gross_amount: "806"]
+    buy = account_trade!(world, fund, "buy", @bought, figures)
 
-    mill = create_security!(name: "Euro Mill Three", ticker: "EM3")
-    buy!(world, mill, quantity: "10", price: "50", fees: "1", date: ~D[2025-04-01])
-    sell!(world, mill, quantity: "10", price: "60", fees: "1", date: ~D[2025-05-02])
+    sale = [type: "sell", quantity: "10", price: "120", date: @sold]
+    cross_trade!(world, fund, sale ++ [settled: "960", fees: "3", gross: "957"])
 
-    assert [trade] = closed(fund)
-    assert trade.currency_code == "USD"
-    assert exactly?(trade.quantity, "10")
-    assert trade.open_date == ~D[2025-04-01]
-    assert trade.close_date == ~D[2025-05-02]
-    assert exactly?(trade.avg_sell_price, "120")
-    assert exactly?(trade.sell_fees, "3.75")
-    assert exactly?(trade.proceeds, "1196.25")
+    mill = create_security!(name: "Euro Mill", ticker: "EUM")
+    buy!(world, mill, quantity: "10", price: "50", fees: "1", date: @bought)
+    sell!(world, mill, quantity: "10", price: "60", fees: "1", date: @sold)
 
-    for key <- [
-          :avg_buy_price,
-          :buy_fees,
-          :buy_taxes,
-          :basis,
-          :realized_pnl_abs,
-          :realized_pnl_pct,
-          :annualized_return
-        ] do
-      assert is_nil(Map.fetch!(trade, key)), "#{key} is #{inspect(Map.fetch!(trade, key))}"
-    end
+    trade = closed(fund)
+    assert {trade.currency_code, trade.open_date, trade.close_date} == {"USD", @bought, @sold}
+    assert_decimal(trade.quantity, "10")
+    assert_decimal(trade.avg_sell_price, "120")
+    assert_decimal(trade.sell_fees, "3.75")
+    assert_decimal(trade.proceeds, "1196.25")
 
+    entered = ~w(avg_buy_price buy_fees buy_taxes basis realized_pnl_abs realized_pnl_pct
+                 annualized_return)a
+
+    assert Map.take(trade, entered) == Map.new(entered, &{&1, nil})
     assert [%{cost: nil}] = trade.lots
     assert trade.unavailable_reason == :missing_settlement_leg
 
     assert trade.lots_missing_leg == [
-             %{open_date: ~D[2025-04-01], currency_code: "EUR", reason: :missing_settlement_leg}
+             %{open_date: @bought, currency_code: "EUR", reason: :missing_settlement_leg}
            ]
 
-    report = RealizedGains.report(base_currency: "EUR")
-    assert [only] = report.trades
-    assert only.security_id == mill.id
-    assert exactly?(report.summary.realized_total, "98.00")
+    report = report()
+    assert Enum.map(report.trades, & &1.security_id) == [mill.id]
+    assert_decimal(report.summary.realized_total, "98")
     assert report.summary.trade_count == 1
     assert exact(report.summary.hit_rate) == "1.0000"
-
-    assert report.excluded.count == 1
-    assert report.excluded.securities == ["Dollar Fund"]
+    assert {report.excluded.count, report.excluded.securities} == {1, ["Dollar Fund"]}
     assert report.excluded.by_reason.no_rate == %{count: 0, securities: []}
 
-    assert report.excluded.by_reason.missing_settlement_leg == %{
-             count: 1,
-             securities: ["Dollar Fund"]
-           }
+    named = %{count: 1, securities: ["Dollar Fund"]}
+    assert report.excluded.by_reason.missing_settlement_leg == named
 
     newest = RealizedGains.newest_trades(5, base_currency: "EUR")
     assert Enum.map(newest.trades, & &1.security_id) == [mill.id]
     assert newest.excluded.by_reason.missing_settlement_leg.securities == ["Dollar Fund"]
 
-    # The legs the history backfill derives (identity 6), stored by hand.
     {:ok, _} =
-      Ledger.update_transaction(Actor.owner_ui(), buy, %{
-        security_amount: "1000",
-        settlement_amount: "800",
-        settlement_fx_rate: "0.8"
-      })
+      Ledger.update_transaction(Actor.owner_ui(), buy, Map.new(legs("1000", "800", "0.8")))
 
-    assert [derived] = closed(fund)
-    assert is_nil(derived.unavailable_reason)
-    assert exactly?(derived.basis, "1007.50")
-    assert exactly?(derived.realized_pnl_abs, "188.75")
-    assert exactly?(RealizedGains.report(base_currency: "EUR").summary.realized_total, "249.00")
+    trade = closed(fund)
+    assert trade.unavailable_reason == nil
+    assert_decimal(trade.basis, "1007.50")
+    assert_decimal(trade.realized_pnl_abs, "188.75")
+    assert_decimal(report().summary.realized_total, "249")
   end
 
-  # User story (#1198, Sprint 21 α3; point 3, "a lot booked in the currency
-  # of another account than the sell's"):
-  # As the operator holding one dollar share in a euro depot and a franc
-  # depot,
-  # I want a dollar sale closing a lot booked in francs named unavailable,
-  # not converted through a leg that does not reach the sale's currency,
-  # so that only a lot's own legs ever convert it.
+  # User story (#1198, #1310, #1311; the ADR-0015 amendment of 2026-10-09,
+  # point 3):
+  # As the operator whose closed trade has no result,
+  # I want each cause named for what it is, with the lots it lies in,
+  # so that I am told to store a rate only where a rate helps, and correct
+  # the booking where none does.
   #
   # Acceptance criteria:
-  # - A lot booked in CHF through a CHF account (legs to USD stored) closed by
-  #   a sale in EUR through the EUR account is unavailable, missing_settlement_leg,
-  #   the lot named by its date and CHF.
-  test "a lot booked in another account's currency than the sale's is unavailable" do
-    {world, fund} = cross_world()
+  # - A lot paid in another account's currency than the sale's stays
+  #   unavailable for that, whether its legs are stored or the sale's are
+  #   derived by the backfill: no leg of it reaches the sale's currency.
+  # - So does a free allotment, for its zero amount, which the backfill
+  #   counts and derives nothing for.
+  # - A lot priced in a third currency is unavailable even where the sale is
+  #   in that currency; beside a lot that only lacks its leg it leads, and
+  #   each lot is named with its own reason, oldest first.
+  # - The sale's own figures stay; the report counts each trade under its
+  #   reason and in no total.
+  test "a trade without a result names its reason and the lots it lies in", %{world: world} do
+    francs = settling_in(world, "CHF")
+    form_sale = &cross_trade!(world, &1, [type: "sell", date: @sold, price: "120"] ++ &2)
 
-    swiss =
-      Map.merge(
-        world,
-        add_depot(world.portfolio,
-          cash_currency: "CHF",
-          cash_name: "Franc Cash",
-          depot_name: "Franc Depot"
-        )
+    [paid_in_francs, paid_in_dollars, allotted, priced_in_francs, two_lots] =
+      Enum.map(
+        ["Paid in francs", "Paid in dollars", "Allotted", "Priced in francs", "Two lots"],
+        &dollar_share!/1
       )
 
-    account_currency_trade!(swiss, fund,
+    account_trade!(
+      francs,
+      paid_in_francs,
+      "buy",
+      @bought,
+      [quantity: "10", price: "90", gross_amount: "900"] ++ legs("1000", "900", "0.9")
+    )
+
+    account_trade!(
+      world,
+      paid_in_francs,
+      "sell",
+      @sold,
+      [quantity: "10", price: "96", gross_amount: "960"] ++ legs("1200", "960", "0.8")
+    )
+
+    ten = [quantity: "10", price: "100", currency: "USD", date: @bought]
+    world |> settling_in("USD") |> buy!(paid_in_dollars, ten)
+    sale = [quantity: "10", price: "96", fees: "3", gross_amount: "957"]
+    account_trade!(world, paid_in_dollars, "sell", @sold, sale)
+
+    account_trade!(world, allotted, "buy", @bought, quantity: "5", price: "0")
+    form_sale.(allotted, quantity: "5", settled: "480", gross: "480")
+
+    # The dollar-paid share's sale gets its legs, the allotment none.
+    assert {:ok, %{updated: 1, skipped_zero_amount: 1, skipped_no_rate: 0}} =
+             SettlementBackfill.run(Actor.system_job("settlement_backfill"))
+
+    # Stored before the ledger refused a third currency (#1199).
+    franc_priced = %{
       type: "buy",
-      date: ~D[2025-04-01],
-      quantity: "10",
-      price: "90",
-      security_amount: "1000",
-      settled: "900",
-      rate: "0.9",
-      gross: "900"
+      date: @bought,
+      quantity: Decimal.new("10"),
+      price: Decimal.new("90"),
+      fees: Decimal.new("5"),
+      currency_code: "CHF",
+      security_amount: Decimal.new("1000"),
+      settlement_amount: Decimal.new("800"),
+      settlement_fx_rate: Decimal.new("0.888889"),
+      gross_amount: Decimal.new("805")
+    }
+
+    store_booking!(world, priced_in_francs, franc_priced)
+
+    account_trade!(
+      francs,
+      priced_in_francs,
+      "sell",
+      @sold,
+      [quantity: "10", price: "100", fees: "3", gross_amount: "997"] ++
+        legs("1250", "1000", "0.8")
     )
 
-    account_currency_trade!(world, fund,
-      type: "sell",
-      date: ~D[2025-05-02],
-      quantity: "10",
-      price: "96",
-      security_amount: "1200",
-      settled: "960",
-      rate: "0.8",
-      gross: "960"
-    )
+    legless = [quantity: "10", price: "80", fees: "5", taxes: "1", gross_amount: "806"]
+    account_trade!(world, two_lots, "buy", @bought, legless)
+    store_booking!(world, two_lots, %{franc_priced | date: ~D[2025-04-02]})
+    form_sale.(two_lots, quantity: "20", settled: "1920", fees: "3", gross: "1917")
 
-    assert [trade] = closed(fund)
-    assert trade.currency_code == "EUR"
-    assert is_nil(trade.basis)
-    # #1310: no rate gives a franc-paid lot a figure in euros (its legs reach
-    # dollars only), so the reason is its own, not a missing leg.
-    assert trade.unavailable_reason == :other_account_currency
+    # The trade's currency and reason, its lots, and the sale's proceeds and
+    # fees.
+    rows = [
+      {paid_in_francs, "EUR", :other_account_currency,
+       [{@bought, "CHF", :other_account_currency}], "960", "0"},
+      {paid_in_dollars, "EUR", :other_account_currency,
+       [{@bought, "USD", :other_account_currency}], "957", "3"},
+      {allotted, "USD", :zero_amount, [{@bought, "EUR", :zero_amount}], "600", "0"},
+      {priced_in_francs, "CHF", :third_currency, [{@bought, "CHF", :third_currency}], "997", "3"},
+      {two_lots, "USD", :third_currency,
+       [
+         {@bought, "EUR", :missing_settlement_leg},
+         {~D[2025-04-02], "CHF", :third_currency}
+       ], "2396.25", "3.75"}
+    ]
 
-    assert trade.lots_missing_leg == [
-             %{open_date: ~D[2025-04-01], currency_code: "CHF", reason: :other_account_currency}
-           ]
+    for {security, currency, reason, lots, proceeds, fees} <- rows do
+      trade = closed(security)
+
+      assert {trade.currency_code, trade.unavailable_reason, trade.annualized_return_reason} ==
+               {currency, reason, reason},
+             security.name
+
+      assert Enum.map(trade.lots_missing_leg, &{&1.open_date, &1.currency_code, &1.reason}) ==
+               lots,
+             security.name
+
+      assert {trade.basis, trade.realized_pnl_abs} == {nil, nil}, security.name
+      assert_decimal(trade.proceeds, proceeds, security.name)
+      assert_decimal(trade.sell_fees, fees, security.name)
+    end
+
+    report = report()
+    assert report.trades == []
+
+    assert Map.new(report.excluded.by_reason, fn {reason, row} -> {reason, row.securities} end) ==
+             %{
+               other_account_currency: ["Paid in dollars", "Paid in francs"],
+               zero_amount: ["Allotted"],
+               third_currency: ["Priced in francs", "Two lots"],
+               missing_settlement_leg: [],
+               no_rate: []
+             }
   end
 
-  # User story (#1310, Sprint 22 R5; the issue's third case):
-  # As the operator who bought a dollar share through my dollar account and
-  # sold it through my euro account, the sale imported in euros,
-  # I want the closed trade named unavailable for the cause it has, a lot
-  # paid in another currency than the sale's, which no leg bridges,
-  # so that I am not told to backfill a rate that is stored and changes
-  # nothing.
-  #
-  # Acceptance criteria (exact Decimal expectations, risk-tier):
-  # - A buy of 10 at 100 USD through the USD account (2025-04-01) and an
-  #   import-form sale of 10 at 96.00 EUR through the EUR account, fees 3.00
-  #   EUR (cash 957.00), stored without legs; 1 EUR = 1.25 USD.
-  # - The settlement backfill derives the sale's legs: updated 1. The trade
-  #   is still unavailable, because it is in the sale's currency (EUR) and
-  #   the lot's own legs reach only dollars: its account is in dollars, so no
-  #   leg of it can ever be in euros, and no rate is looked up (point 2).
-  # - Its reason is other_account_currency, the lot named with it (USD);
-  #   the sale's own figures stay: proceeds 957 EUR, sell_fees 3; basis
-  #   null. Before: missing_settlement_leg, whose remedy (a rate) cannot
-  #   apply.
-  # - The realized-gains report names it under
-  #   by_reason.other_account_currency, apart from the other reasons.
-  test "a dollar-account lot sold through the euro account reads its own reason after the backfill" do
-    {world, fund} = cross_world()
-    dollar = Map.merge(world, add_depot(world.portfolio, cash_currency: "USD"))
-    buy!(dollar, fund, quantity: "10", price: "100", currency: "USD", date: ~D[2025-04-01])
-
-    account_currency_trade!(world, fund,
-      type: "sell",
-      date: ~D[2025-05-02],
-      quantity: "10",
-      price: "96",
-      fees: "3",
-      gross: "957",
-      security_amount: nil,
-      settled: nil,
-      rate: nil
-    )
-
-    assert {:ok, %{updated: 1}} =
-             Ledger.SettlementBackfill.run(Actor.system_job("settlement_backfill"))
-
-    assert [trade] = closed(fund)
-    assert trade.currency_code == "EUR"
-    assert trade.unavailable_reason == :other_account_currency
-    assert is_nil(trade.basis)
-    assert is_nil(trade.realized_pnl_abs)
-    assert exactly?(trade.proceeds, "957")
-    assert exactly?(trade.sell_fees, "3")
-    assert trade.annualized_return_reason == :other_account_currency
-
-    assert trade.lots_missing_leg == [
-             %{open_date: ~D[2025-04-01], currency_code: "USD", reason: :other_account_currency}
-           ]
-
-    report = RealizedGains.report(base_currency: "EUR")
-    refute Enum.any?(report.trades, &(&1.security_id == fund.id))
-
-    assert report.excluded.by_reason.other_account_currency == %{
-             count: 1,
-             securities: ["Dollar Fund"]
-           }
-
-    assert report.excluded.by_reason.missing_settlement_leg == %{count: 0, securities: []}
-  end
-
-  # User story (#1311, Sprint 22 R5):
-  # As the operator whose import carries a free allotment of a dollar share
-  # into my euro account, later sold through the booking form,
-  # I want the closed trade named unavailable for its zero-amount lot, which
-  # the rate backfill does not complete,
-  # so that I am not told to backfill a rate that is already stored.
-  #
-  # Acceptance criteria (exact Decimal expectations, risk-tier):
-  # - An import-form buy of 5 at 0.00 EUR (no cash) on 2025-04-01, the rate
-  #   stored: the backfill counts it under skipped_zero_amount 1 and derives
-  #   nothing. A booking-form sale of 5 at 120 USD settled 480.00 EUR, no
-  #   fees: the trade is in USD, unavailable_reason zero_amount, the lot
-  #   named with it (EUR); proceeds 600 USD; basis null. Before:
-  #   missing_settlement_leg, whose remedy is a rate.
-  # - The realized-gains report names it under by_reason.zero_amount.
-  test "a zero-amount lot makes its trade unavailable for a reason of its own (#1311)" do
-    {world, fund} = cross_world()
-
-    account_currency_trade!(world, fund,
-      type: "buy",
-      date: ~D[2025-04-01],
-      quantity: "5",
-      price: "0",
-      gross: nil,
-      security_amount: nil,
-      settled: nil,
-      rate: nil
-    )
-
-    assert {:ok, %{updated: 0, skipped_zero_amount: 1, skipped_no_rate: 0}} =
-             Ledger.SettlementBackfill.run(Actor.system_job("settlement_backfill"))
-
-    cross_trade!(world, fund,
-      type: "sell",
-      quantity: "5",
-      price: "120",
-      settled: "480.00",
-      gross: "480.00",
-      date: ~D[2025-05-02]
-    )
-
-    assert [trade] = closed(fund)
-    assert trade.currency_code == "USD"
-    assert trade.unavailable_reason == :zero_amount
-    assert is_nil(trade.basis)
-    assert exactly?(trade.proceeds, "600")
-
-    assert trade.lots_missing_leg == [
-             %{open_date: ~D[2025-04-01], currency_code: "EUR", reason: :zero_amount}
-           ]
-
-    report = RealizedGains.report(base_currency: "EUR")
-    assert report.excluded.by_reason.zero_amount == %{count: 1, securities: ["Dollar Fund"]}
-    assert report.excluded.by_reason.missing_settlement_leg == %{count: 0, securities: []}
-  end
-
-  # A buy or sell as a database stored it before #1199's check: written past
-  # the changeset, under the journal's actor. The ledger now refuses a new
-  # booking priced in a third currency, so a third-currency row is a stored
-  # row's case (the ADR-0015 amendment of 2026-10-09, identity 5).
-  defp stored_trade!(world, security, attrs) do
-    {:ok, tx} =
-      Repo.transaction(fn ->
-        {type, _label} = Actor.to_columns(Actor.owner_ui())
-        Repo.query!("SELECT set_config('portfolixir.journal_actor', $1, true)", [type])
-
-        Repo.insert!(
-          struct!(
-            Transaction,
-            Map.merge(
-              %{
-                portfolio_id: world.portfolio.id,
-                securities_account_id: world.depot.id,
-                cash_account_id: world.cash.id,
-                security_id: security.id,
-                taxes: Decimal.new("0")
-              },
-              attrs
-            )
-          )
-        )
-      end)
-
-    tx
-  end
-
-  defp chf_rate!(dates) do
-    {:ok, _} =
-      dates
-      |> Enum.map(fn date ->
-        %{base_currency: "EUR", quote_currency: "CHF", date: date, rate: "0.95", source: "manual"}
-      end)
-      |> Fx.upsert_many()
-  end
-
-  # User story (#1198, Sprint 21 α3; point 3, "a lot or a sell priced in a
-  # third currency"):
-  # As the operator whose dollar share was bought through a franc account and
-  # sold, in a row stored before #1199's refusal, at a franc price through my
-  # euro account,
-  # I want that closed trade named unavailable, not computed,
-  # so that no figure subtracts a sale's euro fees from a franc price and no
+  # User story (#1198, #1310; the ADR-0015 amendment of 2026-10-09, point 3):
+  # As the operator whose dollar share was sold at a franc price through a
+  # euro account, a row stored before the ledger refused one (#1199),
+  # I want that closed trade named unavailable, without proceeds,
+  # so that no figure takes a sale's euro fees from a franc price, and no
   # total sums the result.
   #
-  # Acceptance criteria (exact Decimal expectations, risk-tier):
-  # - A buy of 10 at 100 USD through the CHF account (legs 1,000.00 USD,
-  #   900.00 CHF, 0.900000; fees 2.00 CHF, cash 902.00) and a stored sale of
-  #   10 at 110 CHF through the EUR account, fees 3.00 EUR: the trade is in
-  #   CHF, unavailable, basis and realized_pnl_abs null, the lot named by its
-  #   date and USD; the sale's own avg_sell_price 110 stays.
-  # - #1310: its reason is third_currency, its own, not
-  #   missing_settlement_leg, whose remedy (a rate) cannot apply; the lot is
-  #   named with that reason; proceeds, sell_fees and sell_taxes are null,
-  #   since the sale's 3.00 EUR of fees under a CHF code is no figure. Before:
-  #   missing_settlement_leg, proceeds 1097 (1,100 CHF less 3 EUR) and
-  #   sell_fees 3.
-  # - The realized-gains report leaves it out of trades and names it in
-  #   excluded under third_currency, apart from missing_settlement_leg,
-  #   though the close date has a CHF rate.
-  # - A money identity at a moving rate: beside it a dollar round trip
-  #   through a dollar account, 10 bought at 100 USD while 1 EUR = 1.10 USD
-  #   and sold at 120 USD once 1 EUR = 1.25 USD, reads realized 200 USD =
-  #   realized_base 160 EUR (200 / 1.25, the close date's rate), and the
-  #   report's realized_total is exactly 160 over trade_count 1: the
-  #   excluded trade moves no figure.
-  # - Mutation: not reading the sale's third-currency flag turns it red.
-  test "a sale priced in a third currency makes its closed trade unavailable" do
-    {world, fund} = cross_world()
-    chf_rate!([~D[2025-04-01], ~D[2025-05-02]])
+  # Acceptance criteria:
+  # - The trade is in francs with its price and quantity; proceeds, fees and
+  #   taxes sold, basis and result are null, the reason third_currency also
+  #   for its lot, although the sale's day has a franc rate.
+  # - The dollar round trip beside it, bought at 1.10 and sold at 1.25 USD a
+  #   euro, reads 200 USD = 160 EUR at the sale's day, the report's whole
+  #   total over one trade.
+  test "a sale priced in a third currency has no proceeds and moves no total", %{world: world} do
+    {tracked, tracked_until} = {~D[2025-02-06], ~D[2025-06-10]}
+    put_rate!("CHF", @sold, "0.95")
+    put_rate!("USD", tracked, "1.10")
+    put_rate!("USD", tracked_until, "1.25")
 
-    # The moving-rate dollar round trip beside it, on dates of its own.
-    {:ok, _} =
-      Fx.upsert_many([
-        %{
-          base_currency: "EUR",
-          quote_currency: "USD",
-          date: ~D[2025-02-03],
-          rate: "1.10",
-          source: "manual"
-        },
-        %{
-          base_currency: "EUR",
-          quote_currency: "USD",
-          date: ~D[2025-06-02],
-          rate: "1.25",
-          source: "manual"
-        }
-      ])
+    dollars = settling_in(world, "USD")
+    tracker = dollar_share!("Dollar Tracker")
+    ten = [quantity: "10", currency: "USD"]
+    buy!(dollars, tracker, ten ++ [price: "100", date: tracked])
+    sell!(dollars, tracker, ten ++ [price: "120", date: tracked_until])
 
-    dollar = Map.merge(world, add_depot(world.portfolio, cash_currency: "USD"))
-    tracker = create_security!(name: "Dollar Tracker", ticker: "DTR", currency: "USD")
-    buy!(dollar, tracker, quantity: "10", price: "100", currency: "USD", date: ~D[2025-02-03])
-    sell!(dollar, tracker, quantity: "10", price: "120", currency: "USD", date: ~D[2025-06-02])
+    fund = dollar_share!("Dollar Fund")
 
-    swiss =
-      Map.merge(
-        world,
-        add_depot(world.portfolio,
-          cash_currency: "CHF",
-          cash_name: "Franc Cash",
-          depot_name: "Franc Depot"
-        )
-      )
-
-    cross_trade!(swiss, fund,
-      type: "buy",
+    world
+    |> settling_in("CHF")
+    |> cross_trade!(fund,
       quantity: "10",
       price: "100",
-      settled: "900.00",
-      fees: "2.00",
-      gross: "902.00",
-      date: ~D[2025-04-01]
+      settled: "900",
+      fees: "2",
+      gross: "902",
+      date: @bought
     )
 
-    stored_trade!(world, fund, %{
+    store_booking!(world, fund, %{
       type: "sell",
-      date: ~D[2025-05-02],
+      date: @sold,
       quantity: Decimal.new("10"),
       price: Decimal.new("110"),
       fees: Decimal.new("3"),
       currency_code: "CHF",
       security_amount: Decimal.new("1222.22"),
-      settlement_amount: Decimal.new("1100.00"),
-      settlement_fx_rate: Decimal.new("0.900000"),
-      gross_amount: Decimal.new("1097.00")
+      settlement_amount: Decimal.new("1100"),
+      settlement_fx_rate: Decimal.new("0.9"),
+      gross_amount: Decimal.new("1097")
     })
 
-    assert [trade] = closed(fund)
-    assert trade.currency_code == "CHF"
-    assert trade.unavailable_reason == :third_currency
-    assert is_nil(trade.basis)
-    assert is_nil(trade.realized_pnl_abs)
+    trade = closed(fund)
+
+    assert {trade.currency_code, trade.unavailable_reason, trade.annualized_return_reason} ==
+             {"CHF", :third_currency, :third_currency}
 
     assert trade.lots_missing_leg == [
-             %{open_date: ~D[2025-04-01], currency_code: "USD", reason: :third_currency}
+             %{open_date: @bought, currency_code: "USD", reason: :third_currency}
            ]
 
-    assert exactly?(trade.avg_sell_price, "110")
-    assert exactly?(trade.quantity, "10")
+    assert_decimal(trade.avg_sell_price, "110")
+    assert_decimal(trade.quantity, "10")
 
-    for key <- [:proceeds, :sell_fees, :sell_taxes] do
-      assert is_nil(Map.fetch!(trade, key)), "#{key} is #{inspect(Map.fetch!(trade, key))}"
-    end
+    absent = ~w(proceeds sell_fees sell_taxes basis realized_pnl_abs)a
+    assert Map.take(trade, absent) == Map.new(absent, &{&1, nil})
 
-    assert trade.annualized_return_reason == :third_currency
-
-    report = RealizedGains.report(base_currency: "EUR")
-    refute Enum.any?(report.trades, &(&1.security_id == fund.id))
-
-    assert report.excluded.by_reason.third_currency == %{count: 1, securities: ["Dollar Fund"]}
-    assert report.excluded.by_reason.missing_settlement_leg == %{count: 0, securities: []}
-    assert report.excluded.count == 1
-
+    report = report()
     assert [only] = report.trades
     assert only.security_id == tracker.id
-    assert exactly?(only.realized_pnl_abs, "200")
-    assert exactly?(only.realized_base, "160")
+    assert_decimal(only.realized_pnl_abs, "200")
+    assert_decimal(only.realized_base, "160")
     assert only.realized_base_source == :close_date_rate
-    assert exactly?(report.summary.realized_total, "160")
+    assert_decimal(report.summary.realized_total, "160")
     assert report.summary.trade_count == 1
+
+    assert report.excluded.count == 1
+    assert report.excluded.by_reason.third_currency == %{count: 1, securities: ["Dollar Fund"]}
+    assert report.excluded.by_reason.missing_settlement_leg == %{count: 0, securities: []}
 
     newest = RealizedGains.newest_trades(5, base_currency: "EUR")
     assert Enum.map(newest.trades, & &1.security_id) == [tracker.id]
     assert newest.excluded.by_reason.third_currency.securities == ["Dollar Fund"]
-  end
-
-  # User story (#1198, Sprint 21 α3; point 3 ahead of point 4, the note of
-  # 2026-10-31):
-  # As the operator with a dollar share bought at a franc price through my
-  # euro account, a row stored before #1199's refusal, and sold at a franc
-  # price through my franc account,
-  # I want their closed trade named unavailable although the sale and the lot
-  # share one currency,
-  # so that the lot's euro fees are never added to a franc basis.
-  #
-  # Acceptance criteria (exact Decimal expectations, risk-tier):
-  # - A stored buy of 10 at 90 CHF through the EUR account, fees 5.00 EUR,
-  #   closed by a sale of 10 at 100 CHF through the CHF account (legs
-  #   1,000.00 CHF, 1,250.00 USD, 0.800000; fees 3.00 CHF, cash 997.00): the
-  #   trade is in CHF, unavailable, basis and realized_pnl_abs null, the lot
-  #   named by its date and CHF. Before #1198's note: basis 905 and realized
-  #   92 under CHF.
-  # - #1310: its reason is third_currency, the lot named with it; the sale's
-  #   own figures stay, since the sale is priced in its account's currency:
-  #   proceeds 997 CHF (10 × 100 − 3), sell_fees 3. Before: the reason
-  #   missing_settlement_leg, whose remedy (a rate) cannot apply.
-  # - Mutation: not reading the lot's third-currency flag turns it red.
-  test "a lot priced in a third currency makes the closed trade unavailable, even in that currency" do
-    {world, fund} = cross_world()
-
-    swiss =
-      Map.merge(
-        world,
-        add_depot(world.portfolio,
-          cash_currency: "CHF",
-          cash_name: "Franc Cash",
-          depot_name: "Franc Depot"
-        )
-      )
-
-    stored_trade!(world, fund, %{
-      type: "buy",
-      date: ~D[2025-04-01],
-      quantity: Decimal.new("10"),
-      price: Decimal.new("90"),
-      fees: Decimal.new("5"),
-      currency_code: "CHF",
-      security_amount: Decimal.new("1000"),
-      settlement_amount: Decimal.new("800"),
-      settlement_fx_rate: Decimal.new("0.888889"),
-      gross_amount: Decimal.new("805")
-    })
-
-    account_currency_trade!(swiss, fund,
-      type: "sell",
-      date: ~D[2025-05-02],
-      quantity: "10",
-      price: "100",
-      fees: "3",
-      security_amount: "1250",
-      settled: "1000",
-      rate: "0.8",
-      gross: "997"
-    )
-
-    assert [trade] = closed(fund)
-    assert trade.currency_code == "CHF"
-    assert trade.unavailable_reason == :third_currency
-    assert is_nil(trade.basis)
-    assert is_nil(trade.realized_pnl_abs)
-    assert exactly?(trade.proceeds, "997")
-    assert exactly?(trade.sell_fees, "3")
-
-    assert trade.lots_missing_leg == [
-             %{open_date: ~D[2025-04-01], currency_code: "CHF", reason: :third_currency}
-           ]
-  end
-
-  # User story (#1310, Sprint 22 R5; the ADR-0015 amendment of 2026-10-09,
-  # point 3):
-  # As the operator whose dollar sale closes an imported buy that still lacks
-  # its legs and a stored buy priced in francs through my euro account,
-  # I want the trade's reason to be the franc buy, which no rate fixes, and
-  # each lot named with its own reason,
-  # so that I correct the booking first and know the other lot waits for a
-  # rate.
-  #
-  # Acceptance criteria (exact Decimal expectations, risk-tier):
-  # - The imported buy of 10 at 80.00 EUR without legs (2025-04-01), a stored
-  #   buy of 10 at 90 CHF through the EUR account (2025-04-02), and a
-  #   booking-form sale of 20 at 120 USD settled 1,920.00 EUR, fees 3.00 EUR:
-  #   unavailable_reason third_currency; lots_missing_leg names the EUR lot
-  #   with missing_settlement_leg and the CHF lot with third_currency, in
-  #   FIFO order; the sale's own figures stay: proceeds 2,396.25 USD
-  #   (20 × 120 − 3.00 ÷ 0.8), sell_fees 3.75.
-  test "a trade closing a legless lot and a third-currency lot names each with its reason" do
-    {world, fund} = cross_world()
-    imported_buy!(world, fund, false)
-
-    stored_trade!(world, fund, %{
-      type: "buy",
-      date: ~D[2025-04-02],
-      quantity: Decimal.new("10"),
-      price: Decimal.new("90"),
-      fees: Decimal.new("5"),
-      currency_code: "CHF",
-      security_amount: Decimal.new("1000"),
-      settlement_amount: Decimal.new("800"),
-      settlement_fx_rate: Decimal.new("0.888889"),
-      gross_amount: Decimal.new("805")
-    })
-
-    cross_trade!(world, fund,
-      type: "sell",
-      quantity: "20",
-      price: "120",
-      settled: "1920.00",
-      fees: "3.00",
-      gross: "1917.00",
-      date: ~D[2025-05-02]
-    )
-
-    assert [trade] = closed(fund)
-    assert trade.currency_code == "USD"
-    assert trade.unavailable_reason == :third_currency
-    assert is_nil(trade.basis)
-    assert exactly?(trade.proceeds, "2396.25")
-    assert exactly?(trade.sell_fees, "3.75")
-
-    assert trade.lots_missing_leg == [
-             %{open_date: ~D[2025-04-01], currency_code: "EUR", reason: :missing_settlement_leg},
-             %{open_date: ~D[2025-04-02], currency_code: "CHF", reason: :third_currency}
-           ]
   end
 end

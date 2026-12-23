@@ -1,13 +1,18 @@
 defmodule Portfolixir.Ledger.TradeMatcherTest do
+  # The first-in, first-out matching of a security's buys and sales, on plain
+  # rows. Which currency a closed trade is in is closed_trade_currency_test;
+  # what holds of any history is ledger_property_test.
   use ExUnit.Case, async: true
+
+  import Portfolixir.Assertions, only: [assert_decimal: 2, assert_decimal: 3]
 
   alias Portfolixir.Ledger.TradeMatcher
 
-  defp buy(date, qty, price, opts \\ []) do
+  defp trade(type, date, quantity, price, opts) do
     %{
-      type: "buy",
+      type: type,
       date: date,
-      quantity: Decimal.new(qty),
+      quantity: Decimal.new(quantity),
       price: Decimal.new(price),
       fees: Decimal.new(Keyword.get(opts, :fees, "0")),
       taxes: Decimal.new(Keyword.get(opts, :taxes, "0")),
@@ -15,287 +20,17 @@ defmodule Portfolixir.Ledger.TradeMatcherTest do
     }
   end
 
-  defp sell(date, qty, price, opts \\ []) do
-    %{
-      type: "sell",
-      date: date,
-      quantity: Decimal.new(qty),
-      price: Decimal.new(price),
-      fees: Decimal.new(Keyword.get(opts, :fees, "0")),
-      taxes: Decimal.new(Keyword.get(opts, :taxes, "0")),
-      currency_code: Keyword.get(opts, :currency_code, "USD")
-    }
+  defp buy(date, quantity, price, opts \\ []), do: trade("buy", date, quantity, price, opts)
+  defp sell(date, quantity, price, opts \\ []), do: trade("sell", date, quantity, price, opts)
+
+  # A booking's figures in another currency its stored legs reach.
+  defp leg(price, fees, taxes) do
+    %{unit_price: Decimal.new(price), fees: Decimal.new(fees), taxes: Decimal.new(taxes)}
   end
 
-  describe "match/1" do
-    test "returns no trades and no lots for an empty list" do
-      assert TradeMatcher.match([]) == %{open_lots: [], closed_trades: [], orphan_sells: []}
-    end
+  defp in_portfolio(tx, portfolio, id), do: Map.merge(tx, %{portfolio_id: portfolio, id: id})
 
-    test "a single buy produces one open lot and no closed trades" do
-      result = TradeMatcher.match([buy(~D[2026-01-10], "10", "100.00")])
-
-      assert [lot] = result.open_lots
-      assert Decimal.equal?(lot.quantity, Decimal.new("10"))
-      assert Decimal.equal?(lot.buy_price, Decimal.new("100.00"))
-      assert lot.open_date == ~D[2026-01-10]
-      assert result.closed_trades == []
-      assert result.orphan_sells == []
-    end
-
-    test "a buy then a fully-matching sell closes the lot and records the trade" do
-      transactions = [
-        buy(~D[2026-01-10], "10", "100.00", fees: "5", taxes: "0"),
-        sell(~D[2026-04-10], "10", "150.00", fees: "5", taxes: "0")
-      ]
-
-      result = TradeMatcher.match(transactions)
-
-      assert result.open_lots == []
-      assert [trade] = result.closed_trades
-
-      assert Decimal.equal?(trade.quantity, Decimal.new("10"))
-      assert Decimal.equal?(trade.avg_buy_price, Decimal.new("100.00"))
-      assert Decimal.equal?(trade.avg_sell_price, Decimal.new("150.00"))
-      # proceeds = 10 * 150 - 5 = 1495; basis = 10 * 100 + 5 = 1005
-      assert Decimal.equal?(trade.realized_pnl_abs, Decimal.new("490"))
-      assert trade.open_date == ~D[2026-01-10]
-      assert trade.close_date == ~D[2026-04-10]
-      assert trade.holding_period_days == 90
-    end
-
-    test "a buy followed by a partial sell leaves a residual open lot" do
-      transactions = [
-        buy(~D[2026-01-10], "10", "100.00"),
-        sell(~D[2026-02-10], "4", "120.00")
-      ]
-
-      result = TradeMatcher.match(transactions)
-
-      assert [lot] = result.open_lots
-      assert Decimal.equal?(lot.quantity, Decimal.new("6"))
-      assert Decimal.equal?(lot.buy_price, Decimal.new("100.00"))
-
-      assert [trade] = result.closed_trades
-      assert Decimal.equal?(trade.quantity, Decimal.new("4"))
-      assert Decimal.equal?(trade.avg_buy_price, Decimal.new("100.00"))
-      assert Decimal.equal?(trade.avg_sell_price, Decimal.new("120.00"))
-      # proceeds = 4 * 120 = 480; basis = 4 * 100 = 400 → +80
-      assert Decimal.equal?(trade.realized_pnl_abs, Decimal.new("80"))
-    end
-
-    test "a sale that spans multiple buy lots produces one trade with weighted avg basis" do
-      # 5 @ 100 and 5 @ 200, then sell 7 at 250
-      transactions = [
-        buy(~D[2026-01-01], "5", "100.00"),
-        buy(~D[2026-02-01], "5", "200.00"),
-        sell(~D[2026-03-01], "7", "250.00")
-      ]
-
-      result = TradeMatcher.match(transactions)
-
-      # 3 units remain from the second lot
-      assert [lot] = result.open_lots
-      assert Decimal.equal?(lot.quantity, Decimal.new("3"))
-      assert Decimal.equal?(lot.buy_price, Decimal.new("200.00"))
-
-      assert [trade] = result.closed_trades
-      assert Decimal.equal?(trade.quantity, Decimal.new("7"))
-      # 5 @ 100 + 2 @ 200 → 900 / 7 ≈ 128.571428…
-      assert Decimal.compare(trade.avg_buy_price, Decimal.new("128.57")) == :gt
-      assert Decimal.compare(trade.avg_buy_price, Decimal.new("128.58")) == :lt
-      # proceeds = 7 * 250 = 1750; basis = 5*100 + 2*200 = 900 → +850
-      assert Decimal.equal?(trade.realized_pnl_abs, Decimal.new("850"))
-    end
-
-    test "orphan sells (no preceding buys) are surfaced separately and skipped" do
-      transactions = [
-        sell(~D[2026-01-01], "5", "100.00"),
-        buy(~D[2026-02-01], "3", "120.00")
-      ]
-
-      result = TradeMatcher.match(transactions)
-
-      assert [orphan] = result.orphan_sells
-      assert Decimal.equal?(orphan.quantity, Decimal.new("5"))
-
-      assert [lot] = result.open_lots
-      assert Decimal.equal?(lot.quantity, Decimal.new("3"))
-      assert result.closed_trades == []
-    end
-
-    test "a sale larger than available buys produces a closed trade plus an orphan remainder" do
-      transactions = [
-        buy(~D[2026-01-01], "2", "100.00"),
-        sell(~D[2026-02-01], "5", "120.00")
-      ]
-
-      result = TradeMatcher.match(transactions)
-
-      assert result.open_lots == []
-      assert [trade] = result.closed_trades
-      assert Decimal.equal?(trade.quantity, Decimal.new("2"))
-
-      assert [orphan] = result.orphan_sells
-      assert Decimal.equal?(orphan.quantity, Decimal.new("3"))
-    end
-
-    # User story:
-    # As the operator with an imported history, where part of what I sold
-    # was delivered in and part was bought,
-    # I want the closed trade to carry the sale's fees and taxes for the
-    # shares it closes only,
-    # so that its result is not lowered by the costs of shares that are in
-    # none of the figures.
-    #
-    # Acceptance criteria:
-    # - 20 sold at 110 with fees 8 and taxes 32, 5 of them bought at 100:
-    #   the trade of 5 carries a quarter of each, 2 and 8, so its proceeds
-    #   are 540 and its result is 40, 8 % of the 500 paid.
-    # - A trade a lot of which has no leg in the sale's currency keeps its
-    #   sale's own figures for the shares it closes: the same 2, 8 and 540.
-    # - A trade read in the cash its bookings moved takes the same share of
-    #   the settlement leg's fees and taxes: 5 of 20 at 88 EUR less 1.60 and
-    #   6.40, less the 400 the lot settled, is 32.
-    # - The rest of the sale stays named as the quantity no lot covered.
-    test "a sale larger than the shares bought charges its trade the matched share of its costs" do
-      sale = sell(~D[2026-02-01], "20", "110.00", fees: "8.00", taxes: "32.00")
-
-      assert %{closed_trades: [trade], orphan_sells: [orphan]} =
-               TradeMatcher.match([buy(~D[2026-01-01], "5", "100.00"), sale])
-
-      assert Decimal.equal?(trade.quantity, Decimal.new("5"))
-      assert Decimal.equal?(trade.sell_fees, Decimal.new("2"))
-      assert Decimal.equal?(trade.sell_taxes, Decimal.new("8"))
-      assert Decimal.equal?(trade.basis, Decimal.new("500"))
-      assert Decimal.equal?(trade.proceeds, Decimal.new("540"))
-      assert Decimal.equal?(trade.realized_pnl_abs, Decimal.new("40"))
-      assert Decimal.equal?(trade.realized_pnl_pct, Decimal.new("0.08"))
-      assert Decimal.equal?(orphan.quantity, Decimal.new("15"))
-
-      legless = buy(~D[2026-01-01], "5", "80.00", currency_code: "EUR")
-
-      assert %{closed_trades: [unavailable]} = TradeMatcher.match([legless, sale])
-      assert unavailable.unavailable_reason == :missing_settlement_leg
-      assert Decimal.equal?(unavailable.sell_fees, Decimal.new("2"))
-      assert Decimal.equal?(unavailable.sell_taxes, Decimal.new("8"))
-      assert Decimal.equal?(unavailable.proceeds, Decimal.new("540"))
-
-      leg = fn price, fees, taxes ->
-        %{
-          unit_price: Decimal.new(price),
-          fees: Decimal.new(fees),
-          taxes: Decimal.new(taxes)
-        }
-      end
-
-      settled_lot =
-        Map.merge(legless, %{cash_currency: "EUR", legs: %{"USD" => leg.("100.00", "0", "0")}})
-
-      settled_sale =
-        Map.merge(sale, %{cash_currency: "EUR", legs: %{"EUR" => leg.("88.00", "6.40", "25.60")}})
-
-      assert %{closed_trades: [settled]} = TradeMatcher.match([settled_lot, settled_sale])
-      assert Decimal.equal?(settled.realized_pnl_abs, Decimal.new("40"))
-      assert %{currency_code: "EUR", realized: realized} = settled.cash_result
-      assert Decimal.equal?(realized, Decimal.new("32"))
-    end
-
-    # User story (#984 rescoped, Sprint 17 T1):
-    # As the operator asking whether a trade was worth it,
-    # I want each closed round-trip to name the lots it consumed,
-    # so that its annualized return can run over the trade's own flows —
-    # each lot's buy at its own date — instead of one averaged date.
-    #
-    # Acceptance criteria:
-    # - Every closed trade carries `lots`, oldest first: each consumed lot's
-    #   open date, the quantity taken from it, and its prorated cost
-    #   (quantity × buy price + the lot's buy fees and taxes prorated by that
-    #   quantity, exactly as the trade's basis prorates them).
-    # - The lots' costs sum to the trade's basis (exactly here, where every
-    #   prorated share terminates; see `consumed_lot/1` for the last digit
-    #   where one does not).
-    # - Every field the trade carried before is unchanged.
-    test "a closed trade names its consumed lots with their prorated cost" do
-      transactions = [
-        buy(~D[2025-01-01], "10", "100.00", fees: "10", taxes: "2"),
-        buy(~D[2025-07-01], "10", "200.00", fees: "4"),
-        sell(~D[2026-03-01], "15", "250.00", fees: "6", taxes: "1.50")
-      ]
-
-      assert %{closed_trades: [trade]} = TradeMatcher.match(transactions)
-
-      assert [first, second] = trade.lots
-
-      assert first.open_date == ~D[2025-01-01]
-      assert Decimal.equal?(first.quantity, Decimal.new("10"))
-      # 10 × 100 + 10 fees + 2 taxes, the whole lot consumed.
-      assert Decimal.equal?(first.cost, Decimal.new("1012"))
-
-      assert second.open_date == ~D[2025-07-01]
-      assert Decimal.equal?(second.quantity, Decimal.new("5"))
-      # 5 × 200 + 4 × (5 / 10) fees: half the lot consumed, half its fees.
-      assert Decimal.equal?(second.cost, Decimal.new("1002"))
-
-      lot_costs = Enum.reduce(trade.lots, Decimal.new(0), &Decimal.add(&1.cost, &2))
-      assert Decimal.equal?(lot_costs, trade.basis)
-
-      # The fields the trade carried before the lots, value for value.
-      assert Map.delete(trade, :lots) == %{
-               open_date: ~D[2025-01-01],
-               close_date: ~D[2026-03-01],
-               quantity: Decimal.new("15"),
-               avg_buy_price: Decimal.div(Decimal.new("2000.00"), Decimal.new("15")),
-               avg_sell_price: Decimal.new("250.00"),
-               buy_fees:
-                 Decimal.add(
-                   Decimal.new("10"),
-                   Decimal.mult(Decimal.new("4"), Decimal.new("0.5"))
-                 ),
-               buy_taxes: Decimal.add(Decimal.new("0"), Decimal.new("2")),
-               sell_fees: Decimal.new("6"),
-               sell_taxes: Decimal.new("1.50"),
-               basis: trade.basis,
-               proceeds: Decimal.new("3742.50"),
-               realized_pnl_abs: trade.realized_pnl_abs,
-               realized_pnl_pct: trade.realized_pnl_pct,
-               holding_period_days: 364,
-               currency_code: "USD",
-               # #1198: every available trade says so.
-               unavailable_reason: nil,
-               lots_missing_leg: [],
-               # The ADR-0015 amendment's note of 2026-10-31: plain rows carry
-               # no cash account, and the sell and its lots share USD, so no
-               # cash result is read beside the trade.
-               cash_result: nil
-             }
-
-      assert Decimal.equal?(trade.basis, Decimal.new("2014"))
-      assert Decimal.equal?(trade.realized_pnl_abs, Decimal.new("1728.50"))
-    end
-
-    test "fees and taxes are allocated proportionally on partial closes" do
-      transactions = [
-        buy(~D[2026-01-01], "10", "100.00", fees: "10", taxes: "0"),
-        sell(~D[2026-02-01], "4", "120.00", fees: "2", taxes: "0")
-      ]
-
-      result = TradeMatcher.match(transactions)
-
-      assert [trade] = result.closed_trades
-      # Buy fees allocated: 10 * (4/10) = 4
-      # basis = 4 * 100 + 4 = 404; proceeds = 4 * 120 - 2 = 478 → +74
-      assert Decimal.equal?(trade.realized_pnl_abs, Decimal.new("74"))
-    end
-  end
-
-  # The queue is the security's across portfolios (the ADR-0015 amendment of
-  # 2026-10-09); a split is booked one row per positioned portfolio
-  # (ADR-0028 §1). Exact Decimal identities, one at a time.
-  defp in_portfolio(tx, portfolio_id, id),
-    do: Map.merge(tx, %{portfolio_id: portfolio_id, id: id})
-
-  defp split(date, numerator, denominator, portfolio_id, id) do
+  defp split(date, numerator, denominator, portfolio, id) do
     %{
       type: "split",
       date: date,
@@ -303,9 +38,197 @@ defmodule Portfolixir.Ledger.TradeMatcherTest do
       price: nil,
       split_ratio_numerator: numerator,
       split_ratio_denominator: denominator,
-      portfolio_id: portfolio_id,
+      portfolio_id: portfolio,
       id: id
     }
+  end
+
+  # A figure's plain digits.
+  defp plain(figure), do: figure |> Decimal.normalize() |> Decimal.to_string(:normal)
+
+  # User story:
+  # As a local portfolio maintainer,
+  # I want my buys and sales of a security matched into trades, oldest lot
+  # first,
+  # so that I see what each round trip brought and what is still open without
+  # doing the maths by hand.
+  #
+  # Acceptance criteria:
+  # - A buy alone is an open lot; a sale of all of it closes it, net of the
+  #   fees; of part of it, leaves the rest open at its price.
+  # - A sale across two lots is one trade at the weighted buy price; a lot
+  #   sold in part is the first the next sale takes.
+  # - A sale without an earlier buy, or the part of one beyond what was held,
+  #   closes nothing and is named.
+  test "a sale closes the oldest lots it covers and the rest is named" do
+    [jan, feb, mar, apr] = [~D[2026-01-10], ~D[2026-02-10], ~D[2026-03-10], ~D[2026-04-10]]
+
+    # The bookings; the open lots (day, quantity, price), the closed trades
+    # (days, holding days, quantity, prices, result) and the quantities no lot
+    # covered.
+    rows = [
+      {"nothing booked", [], [], [], []},
+      {"a buy", [buy(jan, "10", "100")], [{jan, "10", "100"}], [], []},
+      {"all of it sold", [buy(jan, "10", "100", fees: "5"), sell(apr, "10", "150", fees: "5")],
+       [], [{jan, apr, 90, "10", "100", "150", "490"}], []},
+      {"part of it sold", [buy(jan, "10", "100"), sell(feb, "4", "120")], [{jan, "6", "100"}],
+       [{jan, feb, 31, "4", "100", "120", "80"}], []},
+      # 5 at 100 and 3 at 200: 1,100 / 8; 5 days x 59 and 3 x 28 are 47.375.
+      {"a sale across two lots",
+       [buy(jan, "5", "100"), buy(feb, "5", "200"), sell(mar, "8", "250")], [{feb, "2", "200"}],
+       [{jan, mar, 47, "8", "137.5", "250", "900"}], []},
+      # 6 at 100 and 2 at 200: 1,000 / 8; 6 days x 90 and 2 x 59 are 82.25.
+      {"a lot sold in part goes first again",
+       [
+         buy(jan, "10", "100"),
+         buy(feb, "10", "200"),
+         sell(mar, "4", "250"),
+         sell(apr, "8", "150")
+       ], [{feb, "8", "200"}],
+       [
+         {jan, mar, 59, "4", "100", "250", "600"},
+         {jan, apr, 82, "8", "125", "150", "200"}
+       ], []},
+      {"a sale before any buy", [sell(jan, "5", "100"), buy(feb, "3", "120")],
+       [{feb, "3", "120"}], [], ["5"]},
+      {"more sold than bought", [buy(jan, "2", "100"), sell(feb, "5", "120")], [],
+       [{jan, feb, 31, "2", "100", "120", "40"}], ["3"]}
+    ]
+
+    matched =
+      for {name, bookings, _lots, _trades, _orphans} <- rows do
+        result = TradeMatcher.match(bookings)
+
+        {name, bookings,
+         for(
+           lot <- result.open_lots,
+           do: {lot.open_date, plain(lot.quantity), plain(lot.buy_price)}
+         ),
+         for(
+           trade <- result.closed_trades,
+           do:
+             {trade.open_date, trade.close_date, trade.holding_period_days, plain(trade.quantity),
+              plain(trade.avg_buy_price), plain(trade.avg_sell_price),
+              plain(trade.realized_pnl_abs)}
+         ), for(orphan <- result.orphan_sells, do: plain(orphan.quantity))}
+      end
+
+    assert matched == rows
+  end
+
+  # User story:
+  # As the operator with an imported history, where part of what I sold was
+  # delivered in and part was bought,
+  # I want the closed trade to carry the sale's fees and taxes for the shares
+  # it closes only,
+  # so that its result is not lowered by the costs of shares that are in none
+  # of the figures.
+  #
+  # Acceptance criteria:
+  # - 20 sold at 110 with fees 8 and taxes 32, 5 of them bought at 100: the
+  #   trade of 5 carries a quarter of each, 2 and 8, so its proceeds are 540
+  #   and its result is 40, 8 % of the 500 paid; 15 are named as not covered.
+  # - A trade a lot of which has no leg in the sale's currency keeps its
+  #   sale's own figures for the shares it closes: the same 2, 8 and 540.
+  # - A trade read in the cash its bookings moved takes the same share of the
+  #   settlement leg's fees and taxes: 5 of 20 at 88 EUR less 1.60 and 6.40,
+  #   less the 400 the lot settled, is 32. Where the lot's buy moved other
+  #   cash than the sale, no such result is read.
+  test "a sale larger than the shares bought charges its trade the matched share of its costs" do
+    sale = sell(~D[2026-02-01], "20", "110.00", fees: "8.00", taxes: "32.00")
+
+    assert %{closed_trades: [trade], orphan_sells: [orphan]} =
+             TradeMatcher.match([buy(~D[2026-01-01], "5", "100.00"), sale])
+
+    assert_decimal(trade.quantity, "5")
+    assert_decimal(trade.basis, "500")
+    assert_decimal(trade.realized_pnl_abs, "40")
+    assert_decimal(trade.realized_pnl_pct, "0.08")
+    assert_decimal(orphan.quantity, "15")
+
+    legless = buy(~D[2026-01-01], "5", "80.00", currency_code: "EUR")
+    assert %{closed_trades: [unavailable]} = TradeMatcher.match([legless, sale])
+    assert unavailable.unavailable_reason == :missing_settlement_leg
+
+    for {name, trade} <- [available: trade, unavailable: unavailable] do
+      assert_decimal(trade.sell_fees, "2", name)
+      assert_decimal(trade.sell_taxes, "8", name)
+      assert_decimal(trade.proceeds, "540", name)
+    end
+
+    settled = &Map.merge(&1, %{cash_currency: "EUR", legs: &2})
+    lot = settled.(legless, %{"USD" => leg("100.00", "0", "0")})
+    sale = settled.(sale, %{"EUR" => leg("88.00", "6.40", "25.60")})
+
+    assert %{closed_trades: [trade]} = TradeMatcher.match([lot, sale])
+    assert_decimal(trade.realized_pnl_abs, "40")
+    assert %{currency_code: "EUR", realized: realized} = trade.cash_result
+    assert_decimal(realized, "32")
+
+    assert %{closed_trades: [trade]} = TradeMatcher.match([%{lot | cash_currency: "CHF"}, sale])
+    assert trade.cash_result == nil
+  end
+
+  # User story (#984):
+  # As the operator asking whether a trade was worth it,
+  # I want each closed round trip to name the lots it consumed,
+  # so that its annualized return can run over the trade's own flows, each
+  # lot's buy at its own day, instead of one averaged day.
+  #
+  # Acceptance criteria:
+  # - `lots` are oldest first, each with its day, the quantity taken and its
+  #   cost: quantity x price and that part of the lot's fees and taxes. Half
+  #   the second lot carries half its fees.
+  # - The costs add up to the trade's basis (exactly here, where every share
+  #   terminates; see `consumed_lot/1`).
+  # - The trade's other fields, value for value.
+  test "a closed trade names its consumed lots with their prorated cost" do
+    transactions = [
+      buy(~D[2025-01-01], "10", "100.00", fees: "10", taxes: "2"),
+      buy(~D[2025-07-01], "10", "200.00", fees: "4"),
+      sell(~D[2026-03-01], "15", "250.00", fees: "6", taxes: "1.50")
+    ]
+
+    assert %{closed_trades: [trade]} = TradeMatcher.match(transactions)
+
+    # 10 x 100 + 10 + 2, and 5 x 200 + 4 / 2.
+    assert Enum.map(trade.lots, &{&1.open_date, plain(&1.quantity), plain(&1.cost)}) == [
+             {~D[2025-01-01], "10", "1012"},
+             {~D[2025-07-01], "5", "1002"}
+           ]
+
+    {figures, others} =
+      trade |> Map.delete(:lots) |> Enum.split_with(&is_struct(elem(&1, 1), Decimal))
+
+    assert Map.new(others) == %{
+             open_date: ~D[2025-01-01],
+             close_date: ~D[2026-03-01],
+             holding_period_days: 364,
+             currency_code: "USD",
+             unavailable_reason: nil,
+             lots_missing_leg: [],
+             # Plain rows name no cash account, so no cash result is read.
+             cash_result: nil
+           }
+
+    figures = Map.new(figures)
+    average = Decimal.div(Decimal.new("2000"), Decimal.new("15"))
+    assert_decimal(figures.avg_buy_price, average)
+    assert_decimal(figures.realized_pnl_pct, Decimal.div(Decimal.new("1728.5"), 2014))
+
+    assert Map.new(Map.drop(figures, [:avg_buy_price, :realized_pnl_pct]), fn {field, figure} ->
+             {field, plain(figure)}
+           end) == %{
+             quantity: "15",
+             avg_sell_price: "250",
+             buy_fees: "12",
+             buy_taxes: "2",
+             sell_fees: "6",
+             sell_taxes: "1.5",
+             basis: "2014",
+             proceeds: "3742.5",
+             realized_pnl_abs: "1728.5"
+           }
   end
 
   # User story (ADR-0028 §3: a split rounds each lot once and the position
@@ -337,116 +260,110 @@ defmodule Portfolixir.Ledger.TradeMatcherTest do
     end
 
     whole = sale.(~D[2026-03-02], "4.285714", 101)
+    booked = {Decimal.new("8.00"), Decimal.new("32.00")}
 
     assert %{closed_trades: [trade]} = TradeMatcher.match(history.(3, []) ++ [whole])
-    assert Decimal.equal?(trade.quantity, Decimal.new("4.285713"))
-    assert {trade.sell_fees, trade.sell_taxes} == {Decimal.new("8.00"), Decimal.new("32.00")}
+    assert_decimal(trade.quantity, "4.285713")
+    assert {trade.sell_fees, trade.sell_taxes} == booked
 
     assert %{closed_trades: [unavailable]} =
              TradeMatcher.match(history.(3, currency_code: "EUR") ++ [whole])
 
     assert unavailable.unavailable_reason == :missing_settlement_leg
+    assert {unavailable.sell_fees, unavailable.sell_taxes} == booked
 
-    assert {unavailable.sell_fees, unavailable.sell_taxes} ==
-             {Decimal.new("8.00"), Decimal.new("32.00")}
-
-    in_two = [
-      sale.(~D[2026-03-02], "13", 101),
-      sale.(~D[2026-03-03], "1.285714", 102)
-    ]
-
+    in_two = [sale.(~D[2026-03-02], "13", 101), sale.(~D[2026-03-03], "1.285714", 102)]
     assert %{closed_trades: [_first, last]} = TradeMatcher.match(history.(10, []) ++ in_two)
-    assert Decimal.equal?(last.quantity, Decimal.new("1.28571"))
-    assert {last.sell_fees, last.sell_taxes} == {Decimal.new("8.00"), Decimal.new("32.00")}
+    assert_decimal(last.quantity, "1.28571")
+    assert {last.sell_fees, last.sell_taxes} == booked
 
     over = sale.(~D[2026-03-02], "5", 101)
     assert %{closed_trades: [part]} = TradeMatcher.match(history.(3, []) ++ [over])
     # 8 x 4.285713 / 5 and 32 x 4.285713 / 5.
-    assert Decimal.equal?(part.sell_fees, Decimal.new("6.8571408"))
-    assert Decimal.equal?(part.sell_taxes, Decimal.new("27.4285632"))
+    assert_decimal(part.sell_fees, "6.8571408")
+    assert_decimal(part.sell_taxes, "27.4285632")
   end
 
-  # User story (security review 2026-10-12, K09):
+  # User story (security review 2026-10-12, K09; the queue is the security's
+  # across portfolios, ADR-0015's amendment of 2026-10-09):
   # As the operator holding one security in two portfolios,
-  # I want a split to scale every open lot of the security's FIFO queue once,
-  # whatever portfolio label the lot carries,
-  # so that the pooled queue and the split's scaling agree and the closed
-  # trades follow the shares actually held.
+  # I want a split to scale every open lot of the security, whatever portfolio
+  # it was bought for,
+  # so that the closed trades follow the shares actually held.
   #
-  # Acceptance criteria:
-  # - A split booked for portfolio A only scales a lot labelled B that a
-  #   sale in B left open: 10 at 100 becomes 20 at 50, and A's sale of 20
-  #   at 55 closes it for exactly +100 with no orphan sell.
-  # - The rows of one split event, one per portfolio on the same date with
-  #   the same ratio, scale each lot once, never once per row.
-  # - After the split, a sale in one portfolio consumes another portfolio's
-  #   scaled lot at its post-split cost.
-  describe "a split over the security's pooled queue (K09)" do
-    test "a split booked for one portfolio scales the lot another portfolio's label carries" do
-      result =
-        TradeMatcher.match([
-          in_portfolio(buy(~D[2026-02-02], "10", "100"), :a, 1),
-          in_portfolio(buy(~D[2026-02-03], "10", "100"), :b, 2),
-          in_portfolio(sell(~D[2026-02-04], "10", "110"), :b, 3),
-          split(~D[2026-03-02], 2, 1, :a, 4),
-          in_portfolio(sell(~D[2026-03-05], "20", "55"), :a, 5)
-        ])
+  # Acceptance criteria (each split 2:1, booked for A):
+  # - A lot of B's that B's own sale left open is scaled too: A's sale of 20
+  #   at 55 closes it at 50, +100, and no sale is left uncovered.
+  # - Booked for both, a sale in one portfolio takes the other's scaled lot at
+  #   its price: B sells A's older one at 50, A sells B's at 40.
+  # - A lot booked at 80 EUR, 100 USD by its leg, and sold in dollars costs
+  #   50 USD a share: the leg's price is split too.
+  test "a split scales the lots of every portfolio, and any sale takes them" do
+    [bought, sold, day] = [~D[2026-02-02], ~D[2026-02-04], ~D[2026-03-02]]
+    older = in_portfolio(buy(bought, "10", "100"), :a, 1)
 
-      assert result.open_lots == []
-      assert result.orphan_sells == []
-      assert [b_trade, a_trade] = result.closed_trades
+    rows = [
+      {"booked for one portfolio",
+       [
+         older,
+         in_portfolio(buy(~D[2026-02-03], "10", "100"), :b, 2),
+         in_portfolio(sell(sold, "10", "110"), :b, 3),
+         split(day, 2, 1, :a, 4),
+         in_portfolio(sell(~D[2026-03-05], "20", "55"), :a, 5)
+       ], [~w(10 100 1000 1100 100), ~w(20 50 1000 1100 100)]},
+      {"booked for both",
+       [
+         older,
+         in_portfolio(buy(~D[2026-02-03], "10", "80"), :b, 2),
+         split(day, 2, 1, :a, 3),
+         split(day, 2, 1, :b, 4),
+         in_portfolio(sell(~D[2026-03-05], "20", "55"), :b, 5),
+         in_portfolio(sell(~D[2026-03-06], "20", "60"), :a, 6)
+       ], [~w(20 50 1000 1100 100), ~w(20 40 800 1200 400)]},
+      {"booked in euros, sold in dollars",
+       [
+         bought
+         |> buy("10", "80", currency_code: "EUR")
+         |> Map.put(:legs, %{"USD" => leg("100", "0", "0")})
+         |> in_portfolio(:a, 1),
+         split(day, 2, 1, :a, 2),
+         in_portfolio(sell(~D[2026-03-05], "20", "60"), :a, 3)
+       ], [~w(20 50 1000 1200 200)]}
+    ]
 
-      assert Decimal.equal?(b_trade.quantity, Decimal.new("10"))
-      assert Decimal.equal?(b_trade.realized_pnl_abs, Decimal.new("100"))
+    for {name, bookings, expected} <- rows do
+      assert %{open_lots: [], orphan_sells: [], closed_trades: trades} =
+               TradeMatcher.match(bookings)
 
-      assert Decimal.equal?(a_trade.quantity, Decimal.new("20"))
-      assert Decimal.equal?(a_trade.avg_buy_price, Decimal.new("50"))
-      assert Decimal.equal?(a_trade.basis, Decimal.new("1000"))
-      assert Decimal.equal?(a_trade.proceeds, Decimal.new("1100"))
-      assert Decimal.equal?(a_trade.realized_pnl_abs, Decimal.new("100"))
+      shown =
+        for t <- trades,
+            do:
+              Enum.map(
+                [t.quantity, t.avg_buy_price, t.basis, t.proceeds, t.realized_pnl_abs],
+                &plain/1
+              )
+
+      assert shown == expected, name
     end
+  end
 
-    test "the rows of one split event scale each lot once" do
-      result =
-        TradeMatcher.match([
-          in_portfolio(buy(~D[2026-02-02], "10", "100"), :a, 1),
-          in_portfolio(buy(~D[2026-02-03], "10", "100"), :b, 2),
-          split(~D[2026-03-02], 2, 1, :a, 3),
-          split(~D[2026-03-02], 2, 1, :b, 4)
-        ])
+  # Acceptance criteria (K09; ADR-0028 §1: a split is one row per portfolio):
+  # the rows of one split event scale each lot once, its original quantity
+  # included, never once per row.
+  test "the rows of one split event scale each lot once" do
+    result =
+      TradeMatcher.match([
+        in_portfolio(buy(~D[2026-02-02], "10", "100"), :a, 1),
+        in_portfolio(buy(~D[2026-02-03], "10", "100"), :b, 2),
+        split(~D[2026-03-02], 2, 1, :a, 3),
+        split(~D[2026-03-02], 2, 1, :b, 4)
+      ])
 
-      assert [lot_a, lot_b] = result.open_lots
+    scaled = {"20", "20", "50"}
 
-      for lot <- [lot_a, lot_b] do
-        assert Decimal.equal?(lot.quantity, Decimal.new("20"))
-        assert Decimal.equal?(lot.original_quantity, Decimal.new("20"))
-        assert Decimal.equal?(lot.buy_price, Decimal.new("50"))
-      end
-    end
-
-    test "after the split a sale in one portfolio consumes another's scaled lot at its cost" do
-      result =
-        TradeMatcher.match([
-          in_portfolio(buy(~D[2026-02-02], "10", "100"), :a, 1),
-          in_portfolio(buy(~D[2026-02-03], "10", "80"), :b, 2),
-          split(~D[2026-03-02], 2, 1, :a, 3),
-          split(~D[2026-03-02], 2, 1, :b, 4),
-          in_portfolio(sell(~D[2026-03-05], "20", "55"), :b, 5),
-          in_portfolio(sell(~D[2026-03-06], "20", "60"), :a, 6)
-        ])
-
-      assert result.open_lots == []
-      assert result.orphan_sells == []
-      assert [b_trade, a_trade] = result.closed_trades
-
-      # B's sale takes A's older lot: 20 at 50, basis 1000, proceeds 1100.
-      assert Decimal.equal?(b_trade.avg_buy_price, Decimal.new("50"))
-      assert Decimal.equal?(b_trade.realized_pnl_abs, Decimal.new("100"))
-
-      # A's sale takes B's lot: 20 at 40, basis 800, proceeds 1200.
-      assert Decimal.equal?(a_trade.avg_buy_price, Decimal.new("40"))
-      assert Decimal.equal?(a_trade.basis, Decimal.new("800"))
-      assert Decimal.equal?(a_trade.realized_pnl_abs, Decimal.new("400"))
-    end
+    assert Enum.map(
+             result.open_lots,
+             &{plain(&1.quantity), plain(&1.original_quantity), plain(&1.buy_price)}
+           ) == [scaled, scaled]
   end
 end

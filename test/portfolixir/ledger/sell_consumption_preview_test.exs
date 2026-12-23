@@ -1,270 +1,185 @@
 defmodule Portfolixir.Ledger.SellConsumptionPreviewTest do
+  # What a sale that is still being typed would close, and its gross gain
+  # (#620; ADR-0031, correction 1; ADR-0036, risk tier). The preview stores
+  # nothing. What prices it when no price is typed is
+  # open_lots_trade_price_test. All figures are synthetic.
   use Portfolixir.DataCase, async: true
 
+  import Portfolixir.Assertions, only: [assert_decimal: 2, assert_decimal: 3]
+
   import Portfolixir.WorldFixtures,
-    only: [base_world: 1, buy!: 3, create_security!: 1, cross_trade!: 3, put_quote!: 3]
+    only: [
+      base_world: 0,
+      book!: 3,
+      buy!: 3,
+      create_security!: 0,
+      create_security!: 1,
+      cross_trade!: 3,
+      put_quote!: 3,
+      put_rate!: 3,
+      split_row!: 4
+    ]
 
-  alias Portfolixir.Actor
-  alias Portfolixir.Fx
   alias Portfolixir.Ledger
-  alias Portfolixir.Ledger.Splits
 
-  # All figures are synthetic. The preview is presentational (ADR-0031
-  # correction 1 / issue #620): it shows a GROSS gain and changes nothing
-  # about how cost basis is stored or projected.
-
-  defp world do
-    world = base_world(name: "Sell Preview", cash_name: "SP Cash", depot_name: "SP Depot")
-    security = create_security!(name: "SP Equity", ticker: "SPE", asset_class: "equity")
-    Map.put(world, :security, security)
+  setup do
+    %{world: base_world()}
   end
 
-  # User story (issue #620):
+  defp preview(security, quantity, opts),
+    do: Ledger.sell_consumption_preview(security.id, Decimal.new(quantity), opts)
+
+  defp price(price), do: [price: Decimal.new(price)]
+
+  defp dollar_share!,
+    do: create_security!(name: "SP US Equity", ticker: "SPU", currency: "USD")
+
+  # 10 of a dollar share as an import books them, in euros, with or without
+  # the legs that state 1,000 USD.
+  defp import_buy!(world, security, legs) do
+    book!(
+      world,
+      "buy",
+      Map.merge(
+        %{
+          securities_account_id: world.depot.id,
+          cash_account_id: world.cash.id,
+          security_id: security.id,
+          date: ~D[2026-01-05],
+          quantity: "10",
+          price: "80"
+        },
+        legs
+      )
+    )
+  end
+
+  # User story (#620):
   # As a local portfolio maintainer deciding a sale on the transaction form,
-  # I want to see which FIFO purchase tranches the sale would consume and
-  # the resulting gross gain per tranche,
-  # so that I can judge the sale where it is decided, without re-deriving
-  # the lot matching myself.
+  # I want to see which purchases the sale would consume and the gross gain of
+  # each,
+  # so that I can judge the sale where it is decided, without re-deriving the
+  # matching myself, and an over-sell shows before the ledger refuses it.
   #
   # Acceptance criteria:
-  # - Lots are consumed first-in, first-out, partial last lot included.
-  # - Per tranche: open date, consumed quantity, buy price, gross gain
-  #   (consumed x (sale price - buy price)), exact Decimals.
-  # - The total is the sum of the tranche gains.
-  # - The figure is a gross gain: fees and the moving-average basis play no
-  #   role here, and nothing about the stored cost basis changes.
-  test "walks the FIFO lots for the entered quantity with per-lot gross gains" do
-    w = world()
-    buy!(w, w.security, quantity: "10", price: "100", date: ~D[2026-01-02])
-    buy!(w, w.security, quantity: "10", price: "120", date: ~D[2026-02-02])
+  # - Lots are consumed first in, first out, the last one in part; each names
+  #   its day, quantity, buy price and gain, quantity x (sale - buy price).
+  # - The total is the sum; more than the lots hold is named as the shortfall,
+  #   and only what they hold is totalled.
+  test "a planned sale names the lots it would consume", %{world: world} do
+    fund = create_security!()
+    buy!(world, fund, quantity: "10", price: "100", date: ~D[2026-01-02])
+    buy!(world, fund, quantity: "10", price: "120", date: ~D[2026-02-02])
 
-    preview =
-      Ledger.sell_consumption_preview(w.security.id, Decimal.new("15"), price: Decimal.new("150"))
+    first = {~D[2026-01-02], "10", "100", "500"}
 
-    assert preview.price_source == :entered
-    assert Decimal.equal?(preview.sell_price, Decimal.new("150"))
-    assert [first, second] = preview.lots
-
-    assert first.open_date == ~D[2026-01-02]
-    assert Decimal.equal?(first.quantity, Decimal.new("10"))
-    assert Decimal.equal?(first.buy_price_native, Decimal.new("100"))
-    assert Decimal.equal?(first.gross_gain, Decimal.new("500"))
-
-    assert second.open_date == ~D[2026-02-02]
-    assert Decimal.equal?(second.quantity, Decimal.new("5"))
-    assert Decimal.equal?(second.buy_price_native, Decimal.new("120"))
-    assert Decimal.equal?(second.gross_gain, Decimal.new("150"))
-
-    assert Decimal.equal?(preview.total_gross_gain, Decimal.new("650"))
-    assert Decimal.equal?(preview.shortfall, Decimal.new("0"))
-  end
-
-  # User story (ADR-0028 — splits scale the lots):
-  # As a maintainer selling after a split,
-  # I want the preview's lots split-scaled exactly like the trade matcher,
-  # so that the two surfaces cannot disagree.
-  test "split-scaled lots price the preview in the post-split basis" do
-    w = world()
-    buy!(w, w.security, quantity: "10", price: "100", date: ~D[2026-01-02])
-    put_quote!(w.security, ~D[2026-03-01], "55")
-
-    {:ok, _} =
-      Splits.book_split(Actor.owner_ui(), %{
-        security_id: w.security.id,
-        date: ~D[2026-03-01],
-        ratio_numerator: 2,
-        ratio_denominator: 1
-      })
-
-    preview =
-      Ledger.sell_consumption_preview(w.security.id, Decimal.new("10"), price: Decimal.new("60"))
-
-    assert [lot] = preview.lots
-    assert Decimal.equal?(lot.quantity, Decimal.new("10"))
-    assert Decimal.equal?(lot.buy_price_native, Decimal.new("50"))
-    assert Decimal.equal?(lot.gross_gain, Decimal.new("100"))
-    assert Decimal.equal?(preview.total_gross_gain, Decimal.new("100"))
-  end
-
-  # User story (ADR-0028, a sale dated before a split):
-  # As a maintainer entering a forgotten sale from before a split,
-  # I want lots, quantity and price read in the shares of the sale's day,
-  # so that the gain is not off by the split's ratio.
-  #
-  # Acceptance criteria:
-  # - 10 bought at 100, split 2:1 on 2026-03-01, quoted at 55 since: a sale of
-  #   10 dated the day before closes the lot of 10 at 100, and without an
-  #   entered price it is priced at 110, the stored price in that day's
-  #   shares and marked as such, so the gain is +100.
-  # - Dated on the split's day, the sale is in the new shares: 10 of the 20 at
-  #   50, priced at 55, +50.
-  test "a sale dated before a split is previewed in the shares of its day" do
-    w = world()
-    buy!(w, w.security, quantity: "10", price: "100", date: ~D[2026-01-02])
-
-    {:ok, _} =
-      Splits.book_split(Actor.owner_ui(), %{
-        security_id: w.security.id,
-        date: ~D[2026-03-01],
-        ratio_numerator: 2,
-        ratio_denominator: 1
-      })
-
-    put_quote!(w.security, ~D[2026-03-02], "55")
-
-    for {date, price, cost, gain} <- [
-          {~D[2026-02-28], "110", "100", "100"},
-          {~D[2026-03-01], "55", "50", "50"}
+    for {quantity, lots, total, shortfall} <- [
+          {"15", [first, {~D[2026-02-02], "5", "120", "150"}], "650", "0"},
+          {"22", [first, {~D[2026-02-02], "10", "120", "300"}], "800", "2"}
         ] do
-      preview = Ledger.sell_consumption_preview(w.security.id, Decimal.new("10"), date: date)
+      preview = preview(fund, quantity, price("150"))
+      assert preview.price_source == :entered
+      assert_decimal(preview.sell_price, "150")
+      assert length(preview.lots) == length(lots)
 
-      assert [lot] = preview.lots
-      assert Decimal.equal?(lot.quantity, Decimal.new("10"))
-      assert Decimal.equal?(lot.buy_price_native, Decimal.new(cost))
-      assert Decimal.equal?(preview.sell_price, Decimal.new(price))
-      assert preview.price_restated == (price == "110")
-      assert Decimal.equal?(preview.total_gross_gain, Decimal.new(gain))
-      assert Decimal.equal?(preview.shortfall, Decimal.new("0"))
+      for {lot, {date, consumed, cost, gain}} <- Enum.zip(preview.lots, lots) do
+        assert lot.open_date == date
+        assert_decimal(lot.quantity, consumed)
+        assert_decimal(lot.buy_price_native, cost)
+        assert_decimal(lot.gross_gain, gain)
+      end
+
+      assert_decimal(preview.total_gross_gain, total)
+      assert_decimal(preview.shortfall, shortfall)
     end
   end
 
-  # User story (over-sell honesty):
-  # As a maintainer entering more quantity than the open lots hold,
-  # I want the preview to name the shortfall,
-  # so that an over-sell is visible before the ledger rejects or orphans it.
-  test "an over-sell reports the uncovered shortfall" do
-    w = world()
-    buy!(w, w.security, quantity: "10", price: "100", date: ~D[2026-01-02])
-
-    preview =
-      Ledger.sell_consumption_preview(w.security.id, Decimal.new("12"), price: Decimal.new("150"))
-
-    assert [lot] = preview.lots
-    assert Decimal.equal?(lot.quantity, Decimal.new("10"))
-    assert Decimal.equal?(preview.shortfall, Decimal.new("2"))
-    assert Decimal.equal?(preview.total_gross_gain, Decimal.new("500"))
-  end
-
-  # User story (price fallback):
-  # As a maintainer who has not typed a price yet,
-  # I want the preview priced at the latest stored quote,
-  # so that the tranche view appears as soon as security and quantity are
-  # chosen.
-  test "falls back to the latest price when no price is entered" do
-    w = world()
-    buy!(w, w.security, quantity: "10", price: "100", date: ~D[2026-01-02])
-    put_quote!(w.security, ~D[2026-06-01], "130")
-
-    preview = Ledger.sell_consumption_preview(w.security.id, Decimal.new("4"))
-
-    assert preview.price_source == :quote
-    assert Decimal.equal?(preview.sell_price, Decimal.new("130"))
-    assert [lot] = preview.lots
-    assert Decimal.equal?(lot.gross_gain, Decimal.new("120"))
-  end
-
-  # User story (#620 hard constraint — adopts the #569 currency basis):
-  # As a maintainer selling an imported cross-currency position,
-  # I want the preview's lots priced on the same security-currency basis and,
-  # for cross-currency lots, the same price/currency decomposition as the
-  # holdings and lot surfaces,
-  # so that the sale preview can never disagree with them.
+  # User story (ADR-0028: a split scales the lots):
+  # As a maintainer entering a sale after a split, or a forgotten one from
+  # before it,
+  # I want lots, quantity and price read in the shares of the sale's day,
+  # so that the gain is not off by the split's ratio.
   #
-  # Acceptance criteria (ADR-0033 fixture, sale at USD 110, rate 0.90):
-  # - gross gain native: 10 x (110 - 100) = USD 100.
-  # - price return 90.00 EUR, currency return 100.00 EUR, total 190.00 EUR.
-  test "a cross-currency lot carries the ADR-0033 decomposition" do
-    w = base_world(name: "SP FX", cash_name: "SPF Cash", depot_name: "SPF Depot")
-    security = create_security!(name: "SP US Equity", ticker: "SPU", currency: "USD")
+  # Acceptance criteria (10 bought at 100, split 2:1 on 2026-03-01, quoted at
+  # 55 since):
+  # - Dated the day before, a sale of 10 closes the lot of 10 at 100, priced at
+  #   110, the stored price in that day's shares and marked as such: +100.
+  # - On the split's day it is in the new shares: 10 of 20 at 50, priced at
+  #   55, +50.
+  # - Without a day it is a sale of today, at an entered 60: +100.
+  test "a planned sale is in the shares of its day", %{world: world} do
+    fund = create_security!()
+    buy!(world, fund, quantity: "10", price: "100", date: ~D[2026-01-02])
+    split_row!(world.portfolio, fund, ~D[2026-03-01], {2, 1})
+    put_quote!(fund, ~D[2026-03-02], "55")
 
-    {:ok, _} =
-      Ledger.create_transaction(Actor.owner_ui(), %{
-        portfolio_id: w.portfolio.id,
-        securities_account_id: w.depot.id,
-        cash_account_id: w.cash.id,
-        security_id: security.id,
-        type: "buy",
-        date: ~D[2026-01-15],
-        quantity: "10",
-        price: "80.00",
-        currency_code: "EUR",
-        security_amount: "1000.00",
-        settlement_amount: "800.00",
-        settlement_fx_rate: "0.80"
-      })
-
-    preview =
-      Ledger.sell_consumption_preview(security.id, Decimal.new("10"),
-        price: Decimal.new("110.00"),
-        fx_rates: %{"USD" => Decimal.new("0.90")}
-      )
-
-    assert [lot] = preview.lots
-    assert Decimal.equal?(lot.buy_price_native, Decimal.new("100.00"))
-    assert Decimal.equal?(lot.gross_gain, Decimal.new("100.00"))
-    assert lot.decomposed
-    assert lot.base_currency == "EUR"
-    assert Decimal.equal?(lot.price_return_abs, Decimal.new("90.00"))
-    assert Decimal.equal?(lot.currency_return_abs, Decimal.new("100.00"))
-    assert Decimal.equal?(lot.total_return_base_abs, Decimal.new("190.00"))
+    for {opts, sold_at, restated, cost, gain} <- [
+          {[date: ~D[2026-02-28]], "110", true, "100", "100"},
+          {[date: ~D[2026-03-01]], "55", false, "50", "50"},
+          {price("60"), "60", false, "50", "100"}
+        ] do
+      preview = preview(fund, "10", opts)
+      assert [lot] = preview.lots
+      assert_decimal(lot.quantity, "10", sold_at)
+      assert_decimal(lot.buy_price_native, cost, sold_at)
+      assert_decimal(preview.sell_price, sold_at)
+      assert preview.price_restated == restated, sold_at
+      assert_decimal(lot.gross_gain, gain, sold_at)
+      assert_decimal(preview.total_gross_gain, gain, sold_at)
+      assert_decimal(preview.shortfall, "0", sold_at)
+    end
   end
 
-  # User story (#620, ADR-0007: the rate stored on or before a date):
-  # As a maintainer entering a cross-currency sale of an earlier day,
-  # I want its euros counted at that day's rate,
-  # so that the preview answers for the sale, not for a sale of today.
+  # User story (#620, #569; ADR-0033; ADR-0007: the rate on or before a day):
+  # As a maintainer planning to sell an imported cross-currency position,
+  # I want its lots in the security's currency with the holdings' split, and
+  # the euros counted at the rate of the sale's day,
+  # so that the preview answers for the sale, not for a sale of today, and
+  # never disagrees with the holdings.
   #
-  # Acceptance criteria (10 bought at 100 USD for 800 EUR, sold at 110 USD):
+  # Acceptance criteria (10 bought at 100 USD for 800 EUR, sold at 110 USD:
+  # +100 USD):
   # - Dated between two stored rates, the earlier counts (0.80 EUR a dollar):
-  #   880 EUR less 800, +80.
-  # - Without a date it is a sale of today, at the latest rate (0.50): 550 EUR
-  #   less 800, -250.
+  #   price +80, currency 0.
+  # - Without a day it is a sale of today, at the latest rate (0.50): +50 and
+  #   -300. A rate handed in (0.90) counts before a stored one: +90, +100.
   # - Dated before the first stored rate it has none: no euro figure, though a
   #   later rate is stored.
   # - The sale's own rate (0.90) comes first where its cash account is in
   #   euros; one of a franc account says nothing about euros and is not read.
-  test "a cross-currency sale counts at the rate of its day, or its own" do
-    w = base_world(name: "SP FX", cash_name: "SPF Cash", depot_name: "SPF Depot")
-    security = create_security!(name: "SP US Equity", ticker: "SPU", currency: "USD")
+  test "a planned cross-currency sale counts at the rate of its day, or its own",
+       %{world: world} do
+    security = dollar_share!()
 
-    cross_trade!(w, security,
-      date: ~D[2026-01-05],
-      quantity: "10",
-      price: "100",
-      settled: "800",
-      gross: "800"
-    )
+    legs = %{security_amount: "1000", settlement_amount: "800", settlement_fx_rate: "0.80"}
+    import_buy!(world, security, legs)
 
-    {:ok, _} =
-      Fx.upsert_many(
-        for {date, rate} <- [{~D[2026-02-01], "1.25"}, {~D[2026-06-01], "2"}] do
-          %{base_currency: "EUR", quote_currency: "USD", date: date, rate: rate, source: "manual"}
-        end
-      )
+    # Rate days of this test's own: a rate is one row per currency and day.
+    put_rate!("USD", ~D[2026-02-08], "1.25")
+    put_rate!("USD", ~D[2026-06-14], "2")
 
     own = [date: ~D[2026-03-05], settlement_fx_rate: Decimal.new("0.90")]
 
-    for {opts, total} <- [
-          {[date: ~D[2026-03-05]], "80"},
-          {[], "-250"},
-          {[date: ~D[2026-01-20]], nil},
-          {[account_currency: "EUR"] ++ own, "190"},
-          {[account_currency: "CHF"] ++ own, "80"}
+    for {name, opts, returns} <- [
+          {"between two rates", [date: ~D[2026-03-05]], ~w(80 0 80)},
+          {"today", [], ~w(50 -300 -250)},
+          {"a rate handed in", [fx_rates: %{"USD" => Decimal.new("0.90")}], ~w(90 100 190)},
+          {"before any rate", [date: ~D[2026-01-20]], nil},
+          {"its own rate, in euros", [account_currency: "EUR"] ++ own, ~w(90 100 190)},
+          {"its own rate, in francs", [account_currency: "CHF"] ++ own, ~w(80 0 80)}
         ] do
-      preview =
-        Ledger.sell_consumption_preview(
-          security.id,
-          Decimal.new("10"),
-          [price: Decimal.new("110")] ++ opts
-        )
+      assert [lot] = preview(security, "10", price("110") ++ opts).lots
+      assert_decimal(lot.buy_price_native, "100", name)
+      assert_decimal(lot.gross_gain, "100", name)
+      assert lot.base_currency == "EUR", name
 
-      assert [lot] = preview.lots
-      assert Decimal.equal?(lot.gross_gain, Decimal.new("100"))
+      shown = [lot.price_return_abs, lot.currency_return_abs, lot.total_return_base_abs]
 
-      if total do
-        assert Decimal.equal?(lot.total_return_base_abs, Decimal.new(total))
+      if returns do
+        assert lot.decomposed, name
+        for {figure, value} <- Enum.zip(shown, returns), do: assert_decimal(figure, value, name)
       else
-        assert %{total_return_base_abs: nil, undecomposed_reason: :missing_fx} = lot
+        assert {shown, lot.undecomposed_reason} == {[nil, nil, nil], :missing_fx}, name
       end
     end
   end
@@ -274,8 +189,8 @@ defmodule Portfolixir.Ledger.SellConsumptionPreviewTest do
   # I want each lot entered in that currency through its own figures,
   # so that the preview states the result its closed trade will.
   #
-  # Acceptance criteria (10 of a dollar security bought for 800 EUR, 1,000
-  # USD; one euro is worth one dollar on the day of the sale):
+  # Acceptance criteria (10 of a dollar share bought for 800 EUR, 1,000 USD;
+  # one euro is worth one dollar on the day of the sale):
   # - Sold at 99 EUR: +190 EUR, 990 less 800. In dollars the price fell to 99,
   #   -10 EUR, and the dollar rose, +200 EUR.
   # - At a rate of its own, 0.90 EUR a dollar, the same +190 EUR are +90 and
@@ -284,30 +199,14 @@ defmodule Portfolixir.Ledger.SellConsumptionPreviewTest do
   #   the currency of neither the security nor the account, it has no gain and
   #   says why.
   # - Without an entered price it is priced in dollars, as the quote is.
-  test "a sale priced in its account's currency enters its lots in it" do
-    w = base_world(name: "SP FX", cash_name: "SPF Cash", depot_name: "SPF Depot")
-    security = create_security!(name: "SP US Equity", ticker: "SPU", currency: "USD")
+  test "a planned sale priced in its account's currency enters its lots in it",
+       %{world: world} do
+    security = dollar_share!()
     put_quote!(security, ~D[2026-03-04], "110")
+    put_rate!("USD", ~D[2026-03-08], "1")
 
-    cross_trade!(w, security,
-      date: ~D[2026-01-05],
-      quantity: "10",
-      price: "100",
-      settled: "800",
-      gross: "800"
-    )
-
-    {:ok, _} =
-      Fx.upsert_many([
-        %{
-          base_currency: "EUR",
-          quote_currency: "USD",
-          date: ~D[2026-03-05],
-          rate: "1",
-          source: "manual"
-        }
-      ])
-
+    buy = [quantity: "10", price: "100", settled: "800", gross: "800", date: ~D[2026-01-05]]
+    cross_trade!(world, security, buy)
     own_rate = [settlement_fx_rate: Decimal.new("0.90")]
 
     for {currency, account, price, opts, gain, returns} <- [
@@ -317,28 +216,22 @@ defmodule Portfolixir.Ledger.SellConsumptionPreviewTest do
           {"GBP", "EUR", "99", [], nil, :third_currency},
           {"EUR", "EUR", nil, [], "100", ["100", "200", "300"]}
         ] do
-      preview =
-        Ledger.sell_consumption_preview(
-          security.id,
-          Decimal.new("10"),
-          [
-            date: ~D[2026-03-05],
-            price: price && Decimal.new(price),
-            currency_code: currency,
-            account_currency: account
-          ] ++ opts
-        )
+      sale = [date: ~D[2026-03-09], currency_code: currency, account_currency: account] ++ opts
+      preview = preview(security, "10", sale ++ if(price, do: price(price), else: []))
 
       assert preview.currency_code == if(price, do: currency, else: "USD")
       assert [lot] = preview.lots
 
       if gain do
-        assert Decimal.equal?(lot.entry_price, if(price, do: "80", else: "100"))
-        assert Decimal.equal?(lot.gross_gain, gain)
-        assert Decimal.equal?(preview.total_gross_gain, gain)
+        assert_decimal(lot.entry_price, if(price, do: "80", else: "100"))
+        assert_decimal(lot.gross_gain, gain)
+        assert_decimal(preview.total_gross_gain, gain)
 
+        # 990 / 0.90 does not terminate.
         shown = [lot.price_return_abs, lot.currency_return_abs, lot.total_return_base_abs]
-        assert Enum.map(shown, &Decimal.round(&1, 10)) == Enum.map(returns, &ten_places/1)
+
+        for {figure, value} <- Enum.zip(shown, returns),
+            do: assert_decimal(Decimal.round(figure, 10), value)
       else
         assert %{gross_gain: nil, entry_price: nil, undecomposed_reason: ^returns} = lot
         assert preview.total_gross_gain == nil
@@ -346,40 +239,16 @@ defmodule Portfolixir.Ledger.SellConsumptionPreviewTest do
     end
   end
 
-  defp ten_places(figure), do: figure |> Decimal.new() |> Decimal.round(10)
+  # User story (ADR-0033, hard requirement 4):
+  # As a maintainer whose imported lot has no cost in the security's currency,
+  # I want the preview to show no gain for it and no total,
+  # so that it never compares euros with dollars.
+  test "a lot without a cost in the security's currency has no gain", %{world: world} do
+    security = dollar_share!()
+    import_buy!(world, security, %{})
 
-  # User story (honesty over availability):
-  # As a maintainer whose imported lot has no derivable native leg,
-  # I want the preview to show no gain for that lot instead of a blind
-  # cross-currency figure, and no total,
-  # so that the preview inherits the #569 honesty rules.
-  test "a lot with no derivable native leg yields no gain and no total" do
-    w = base_world(name: "SP Legacy", cash_name: "SPL Cash", depot_name: "SPL Depot")
-    security = create_security!(name: "SP US Legacy", ticker: "SPL", currency: "USD")
-
-    {:ok, _} =
-      Ledger.create_transaction(Actor.owner_ui(), %{
-        portfolio_id: w.portfolio.id,
-        securities_account_id: w.depot.id,
-        cash_account_id: w.cash.id,
-        security_id: security.id,
-        type: "buy",
-        date: ~D[2026-01-15],
-        quantity: "10",
-        price: "80.00",
-        currency_code: "EUR"
-      })
-
-    preview =
-      Ledger.sell_consumption_preview(security.id, Decimal.new("10"),
-        price: Decimal.new("110.00")
-      )
-
-    assert [lot] = preview.lots
-    assert lot.buy_price_native == nil
-    assert lot.gross_gain == nil
-    refute lot.decomposed
-    assert lot.undecomposed_reason == :missing_native_cost
-    assert preview.total_gross_gain == nil
+    preview = preview(security, "10", price("110"))
+    assert [%{decomposed: false, undecomposed_reason: :missing_native_cost} = lot] = preview.lots
+    assert {lot.buy_price_native, lot.gross_gain, preview.total_gross_gain} == {nil, nil, nil}
   end
 end

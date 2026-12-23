@@ -420,7 +420,7 @@ defmodule PortfolixirWeb.UnconvertibleTradeLiveTest do
 
   # A buy or sell as a database stored it before #1199's refusal of a
   # booking priced in a third currency: written past the changeset, under
-  # the journal's actor (as `closed_trade_currency_test.exs` writes it).
+  # the journal's actor (as `Portfolixir.StoredRows.store_booking!/3` does).
   defp stored_trade!(world, security, attrs) do
     {:ok, tx} =
       Repo.transaction(fn ->
