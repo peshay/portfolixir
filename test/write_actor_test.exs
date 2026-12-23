@@ -2,110 +2,133 @@ defmodule Portfolixir.WriteActorTest do
   use Portfolixir.DataCase, async: true
   @moduletag :sweep
 
+  alias Portfolixir.Actor
   alias Portfolixir.Journal.Allowlist
   alias Portfolixir.LibSource
   alias Portfolixir.SourceAliases
 
   # User story:
   # As the maintainer of the audit journal,
-  # I want a mechanical gate that fails when a public context write function
-  # gains a Repo write without taking an `Actor` first argument, unless it
-  # stands in one of the exclusion classes below with its reason,
+  # I want a mechanical gate that fails when a public function that writes
+  # takes no `Actor` first, unless it stands in one of the classes below with
+  # its reason,
   # so that no write path can bypass attribution
   # (P2, ADR-0017, architecture amendment 1).
   #
-  # Scope: the classifier inspects each context's PUBLIC API module. Writers in
-  # internal sub-modules reached through the context API are backstopped at
-  # runtime by the per-table guard trigger (see append_only_test.exs).
+  # Acceptance criteria:
+  # - Held are the public functions of every module directly under
+  #   `Portfolixir`, and whatever deeper function the pages, the API or a Mix
+  #   task call.
+  # - A function writes when it, or any function of `lib/` it reaches through
+  #   whatever modules, calls a write of the repo or of a `Multi`, or carries
+  #   a statement that writes.
+  # - Behind the gate stands the per-table guard trigger, at runtime (see
+  #   append_only_test.exs).
 
-  @context_files %{
-    Portfolixir.Catalog => "lib/portfolixir/catalog.ex",
-    Portfolixir.Fx => "lib/portfolixir/fx.ex",
-    Portfolixir.Ledger => "lib/portfolixir/ledger.ex",
-    Portfolixir.Portfolios => "lib/portfolixir/portfolios.ex",
-    Portfolixir.Classifications => "lib/portfolixir/classifications.ex",
-    Portfolixir.Imports => "lib/portfolixir/imports.ex",
-    Portfolixir.Buckets => "lib/portfolixir/buckets.ex",
-    Portfolixir.Tax => "lib/portfolixir/tax.ex",
-    Portfolixir.Knowledge => "lib/portfolixir/knowledge.ex",
-    Portfolixir.Lifecycle => "lib/portfolixir/lifecycle.ex",
-    # ADR-0055: predictions, born actor-first, their table armed at creation.
-    Portfolixir.Predictions => "lib/portfolixir/predictions.ex",
-    # #1272: the preference store, whose default-view key is journaled (H61).
-    Portfolixir.Settings => "lib/portfolixir/settings.ex",
-    # ADR-0062 §2 (Sprint 31 D1): dashboards, born actor-first, their table
-    # armed at creation.
-    Portfolixir.Dashboards => "lib/portfolixir/dashboards.ex",
-    # ADR-0062's amendment of 2026-11-25, point 6 (Sprint 32 T2): the stored
-    # periods, born actor-first, their table armed at creation.
-    Portfolixir.Periods => "lib/portfolixir/periods.ex"
+  # The public writers that take no actor, by class, each with the actors it
+  # and everything it reaches write under, and its reason. Both are held to
+  # below: an entry that no longer writes, or writes under another actor,
+  # fails.
+  @without_actor %{
+    # Data backfills of immutable migrations, which run before the table is
+    # armed: their arity is locked, so they cannot take an actor.
+    migration: %{
+      {Portfolixir.Catalog, :backfill_inferred_asset_classes, 0} =>
+        {[], "the asset classes of the securities stored before the column"}
+    },
+    # Writes no person or token asks for (#1269): a job has no requester whose
+    # actor it could take. No page and no request may call one, or it would
+    # write under the job's identity instead of its own.
+    job: %{
+      {Portfolixir.Application, :start, 2} => {[:system_job], "the application's start"},
+      {Portfolixir.Application, :after_start, 0} =>
+        {[:system_job], "the boot steps: the built-in trees, the starters, the logos"},
+      {Portfolixir.Catalog, :put_logo_attributes, 2} =>
+        {[:system_job], "the background logo discovery's write"},
+      {Portfolixir.Catalog, :put_logo_file_mark, 3} =>
+        {[:system_job], "the logo reconciliation's compare-and-set"},
+      {Portfolixir.Catalog, :reconcile_logos, 0} =>
+        {[:system_job], "the logo reconciliation, which marks a file gone or found again"},
+      {Portfolixir.Catalog, :reconcile_logos_on_boot, 0} =>
+        {[:system_job], "the application start's config-gated call of reconcile_logos/0"},
+      {Portfolixir.Classifications, :ensure_builtins, 0} =>
+        {[:system_job], "the idempotent seed of the built-in trees"},
+      {Portfolixir.Classifications, :seed_builtins_on_boot, 0} =>
+        {[:system_job], "the application start's config-gated call of ensure_builtins/0"}
+    },
+    # A run of an outside source, on its schedule or asked for by a page or a
+    # request. What it stores is what the source said, in tables that are
+    # never journaled (`Allowlist.non_journaled_tables/0`); what it changes in
+    # a journaled table it changes as the job.
+    source: %{
+      {Portfolixir.Fx, :upsert_many, 1} => {[], "exchange rates"},
+      {Portfolixir.Fx.RateSync, :sync, 0} => {[], "the day's exchange rates"},
+      {Portfolixir.Fx.RateSync, :backfill, 0} =>
+        {[:system_job], "past exchange rates, and the settlement legs they make derivable"},
+      {Portfolixir.Catalog.QuoteSync, :sync_all, 0} =>
+        {[:system_job], "every security's quotes, and the currency their provider states"},
+      {Portfolixir.Catalog.QuoteSync, :sync_security, 1} =>
+        {[:system_job], "one security's quotes, and the currency their provider states"},
+      {Portfolixir.Chains, :refresh, 2} =>
+        {[:system_job], "a chain's state, and the halvings it has passed"},
+      {Portfolixir.News, :fetch_due, 2} =>
+        {[:system_job], "the due feeds' items, and the domains they name as sources"},
+      {Portfolixir.News, :fetch_now, 2} =>
+        {[:system_job], "one feed's items, and the domains they name as sources"}
+    },
+    # What follows from the news items stored, in the same staging tables
+    # (ADR-0056 B7), and each digest reader's bookmark.
+    news: %{
+      {Portfolixir.News, :assign_aggregator_items, 2} =>
+        {[], "the securities the items name, and their stories"},
+      {Portfolixir.News, :rematch_recent, 1} => {[], "the same again, after an alias changed"},
+      {Portfolixir.News, :forget_security, 2} =>
+        {[], "a security taken out of the items, inside its journaled delete"},
+      {Portfolixir.News, :digest_consumer, 4} => {[], "a digest reader's confirmed position"}
+    },
+    # The Portfolio Performance import journals every record it creates under
+    # `Actor.import_session/0`, the actor ADR-0017 gives bulk imports, whichever
+    # page started it.
+    import: %{
+      {Portfolixir.Imports, :apply, 2} =>
+        {[:import_session, :system_job],
+         "the import's records; the rates it then lacks are fetched by the job"}
+    },
+    # The import run inside a transaction that is always rolled back: they
+    # leave nothing written.
+    dry_run: %{
+      {Portfolixir.Imports, :reimport_counts, 2} =>
+        {[:import_session], "what the import would book"},
+      {Portfolixir.Imports, :cash_corrections, 2} =>
+        {[:import_session, :owner_ui],
+         "the bookings to correct, a correction told from an edit by its actor"}
+    },
+    # Fixed keys of the `settings` table, an unarmed scope table whose instance
+    # state the instance writes without an actor by design (#1272, H61;
+    # `Portfolixir.Journal.Allowlist`). The keys that are the operator's choice
+    # are written by actor-first functions, and none of these reaches the
+    # default view's (checked below).
+    instance_state: %{
+      {Portfolixir.Settings, :dismiss_migration_notice, 0} =>
+        {[], "the one-time portfolio-migration notice's dismissal"},
+      {Portfolixir.Settings, :reset_migration_notice, 0} =>
+        {[], "the seed rollback's reset of that dismissal"},
+      {Portfolixir.Settings, :add_fx_history_sought, 1} =>
+        {[], "the currencies a completed FX history backfill sought (#1120)"}
+    },
+    # The journal itself.
+    journal: %{
+      {Portfolixir.Journal, :record, 3} =>
+        {[], "takes the actor second, after the `Multi` it adds the entry to"}
+    }
   }
 
-  # Migration-only data backfills: arity locked by immutable migrations (which run
-  # before the table is armed), so they cannot take an actor.
-  @migration_helpers MapSet.new([{Portfolixir.Catalog, :backfill_inferred_asset_classes, 0}])
-
-  # Writers of allowlisted market-data tables (never journaled, ADR-0017).
-  @allowlisted_writers MapSet.new([{Portfolixir.Fx, :upsert_many, 1}])
-
-  # System-job writers (#1269): writes no person or token asks for — the boot
-  # seed of the built-in trees and the two background logo jobs. Each journals
-  # under a fixed `Actor.system_job/1` inside its own body, because a job has
-  # no requester whose actor it could take. Held to that class below: no
-  # web-layer module (the pages, the JSON API the MCP companion calls) may
-  # call one, or a request would write under the job's identity instead of its
-  # own, and each entry must still be a writer whose only actor is
-  # `Actor.system_job/1`.
-  @system_job_writers %{
-    {Portfolixir.Catalog, :put_logo_attributes, 2} =>
-      "the background logo discovery's write, journaled as system_job logo",
-    {Portfolixir.Catalog, :put_logo_file_mark, 3} =>
-      "the logo reconciliation's compare-and-set, journaled as system_job logo_reconcile",
-    {Portfolixir.Classifications, :ensure_builtins, 0} =>
-      "the idempotent seed of the built-in trees, journaled as system_job builtin_seed",
-    {Portfolixir.Classifications, :seed_builtins_on_boot, 0} =>
-      "the application start's config-gated call of ensure_builtins/0"
+  # Functions outside the web layer that name the operator or a token as the
+  # actor, each with its reason.
+  @names_the_operator %{
+    {Portfolixir.Imports, :correction_actor, 0} =>
+      "writes nothing: the Imports page hands it to `correct_listed_cash/4`"
   }
-
-  # Import-session writers (Sprint 22's closing act): the Portfolio
-  # Performance import journals every record it creates under the fixed
-  # `Actor.import_session/0`, the actor ADR-0017 gives bulk imports
-  # ("Bulk imports journal per-record entries … with actor
-  # import_session"), whichever page or token started it. The classifier
-  # reads `Imports.apply/2` as a writer since it follows `defdelegate` to
-  # `Imports.Applier`. Held to that class below: each entry must still be a
-  # writer whose only actor is `Actor.import_session/0`.
-  @import_session_writers %{
-    {Portfolixir.Imports, :apply, 2} =>
-      "the Portfolio Performance import's apply, journaled per record as import_session"
-  }
-
-  # Instance-state writers of the preference store (#1272): each writes one
-  # fixed key of the `settings` table, an unarmed scope table whose instance
-  # state the instance writes without an actor by design
-  # (`Portfolixir.Journal.Allowlist`, H61). The one key that is not instance
-  # state, the default view, is written only by the actor-first
-  # `set_default_view/2`; the raw `put/2` and `delete/1` are private, and the
-  # check below fails if an entry reaches `@default_view_key`.
-  @instance_state_writers %{
-    {Portfolixir.Settings, :dismiss_migration_notice, 0} =>
-      "the one-time portfolio-migration notice's dismissal",
-    {Portfolixir.Settings, :reset_migration_notice, 0} =>
-      "the seed rollback's reset of that dismissal",
-    {Portfolixir.Settings, :add_fx_history_sought, 1} =>
-      "the currencies a completed FX history backfill sought (#1120)"
-  }
-
-  # The classifier must not pass vacuously (#1269): it once kept only the
-  # last call it visited in a body and so read 7 writers instead of 62 (66
-  # with the preference store, #1272; 71 once it follows `defdelegate` and
-  # local captures, Sprint 22's closing act; 72 with the predictions write,
-  # ADR-0055; 89, the count it reads with ADR-0062's seven dashboard writes,
-  # Sprint 31 D1; 93 with the writes of a stored period, Sprint 32
-  # T2). A
-  # count below this floor means it stopped seeing writers; raise the floor
-  # when writers are added, never lower it to make a red run pass.
-  @writer_floor 93
 
   # The journaled tables, each guard-armed by a migration of its own. `buckets`
   # is the root tag table of the born-actor-first Buckets context (ADR-0018). Its
@@ -200,132 +223,177 @@ defmodule Portfolixir.WriteActorTest do
   # journal itself, which the guard exists to feed.
   @bookkeeping_tables MapSet.new(["schema_migrations", "audit_journal"])
 
-  # `Repo.transaction` is deliberately NOT a write marker: a read-only
-  # transaction is not a write. Writing transactions are detected through the
-  # `Multi.*` / `Repo.*` write calls they contain.
-  @repo_writes ~w(insert insert! update update! delete delete! insert_all update_all
-                  delete_all insert_or_update insert_or_update!)a
-  @multi_writes ~w(insert update delete insert_all update_all delete_all insert_or_update)a
+  # `Repo.transaction` is deliberately NOT a write: a read-only transaction
+  # writes nothing. A writing one is seen by the writes it contains.
+  @writes ~w(insert insert! update update! delete delete! insert_all update_all
+             delete_all insert_or_update insert_or_update!)a
+  @writing_statement ~r/\b(insert\s+into|update\s+\w+\s+(as\s+\w+\s+)?set|delete\s+from)\b/i
 
-  # Writers named one by one, because the classifier below follows only
-  # same-file calls and does not see a write made through another module (a
-  # store, a sibling context). Each was found writing under a fixed actor
-  # (security review 2026-10-12, decision T-16): every clause takes the
-  # actor first.
-  @pinned_actor_first %{
-    {Portfolixir.Catalog, :set_logo_override} => "lib/portfolixir/catalog.ex",
-    {Portfolixir.Catalog, :remove_logo} => "lib/portfolixir/catalog.ex",
-    {Portfolixir.Catalog, :rediscover_logo} => "lib/portfolixir/catalog.ex",
-    {Portfolixir.Classifications, :reclassify_securities} => "lib/portfolixir/classifications.ex",
-    {Portfolixir.Classifications, :reset_asset_class} => "lib/portfolixir/classifications.ex",
-    {Portfolixir.Settings, :set_default_view} => "lib/portfolixir/settings.ex",
-    {Portfolixir.Catalog.LogoStore, :store_manual_bytes} =>
-      "lib/portfolixir/catalog/logo_store.ex"
-  }
-
-  # Each context's public writers, as `{name, arity, actor_first?}`, read once
-  # for every case.
+  # The compiled functions of `lib/` and those among them that write, read
+  # once for every case.
   setup_all do
-    %{
-      writers:
-        Map.new(@context_files, fn {module, file} ->
-          {module, writers_in(LibSource.read!(file))}
-        end)
-    }
+    functions = lib_functions()
+    %{functions: functions, writers: writers(functions)}
   end
 
-  test "every pinned writer takes an Actor first in every clause" do
-    violations =
-      for {{module, name}, file} <- @pinned_actor_first,
-          clauses = file |> LibSource.read!() |> LibSource.parse!() |> collect_defs(),
-          named = Enum.filter(clauses, &(&1.kind == :def and &1.name == name)),
-          named == [] or not Enum.all?(named, &actor_first?(&1.args)) do
-        {module, name, Enum.map(named, & &1.arity)}
-      end
+  test "every public writer takes an Actor first or stands in a class", context do
+    unnamed = without_actor(context) -- Map.keys(exempt())
 
-    assert violations == [],
-           "pinned writers missing (or not taking) an Actor first argument:\n" <>
-             Enum.map_join(violations, "\n", &inspect/1)
+    assert unnamed == [],
+           "public functions that write and take no Actor first (P2, FR-28); make them " <>
+             "actor-first, or name them in a class with a reason:\n#{lines(unnamed)}"
   end
 
-  test "every public context writer is actor-first or excluded by class", %{writers: writers} do
-    violations =
-      for {module, found} <- writers,
-          {name, arity, false} <- found,
-          not excluded?({module, name, arity}) do
-        {module, name, arity}
-      end
+  test "every exempt writer still writes, under the actors of its entry alone", context do
+    unattributed = without_actor(context)
 
-    assert violations == [],
-           "public context writers missing an Actor first argument (P2/FR-28). " <>
-             "Make them actor-first or name them in an exclusion class with a reason:\n" <>
-             Enum.map_join(violations, "\n", &inspect/1)
+    wrong =
+      for {writer, {actors, _reason}} <- exempt(),
+          found = if(writer in unattributed, do: context |> reached(writer) |> named_actors()),
+          found != actors,
+          do: {writer, found}
+
+    assert wrong == [],
+           "write under other actors (named last) than their entry says, or, with nil, " <>
+             "no longer write without one:\n#{lines(wrong)}"
   end
 
-  test "the classifier reads at least the known number of public writers", %{writers: writers} do
-    count = writers |> Map.values() |> List.flatten() |> length()
+  # The caller knows who asked. A function of the domain that names the
+  # operator, or a token, journals another's write as theirs.
+  test "only the web layer names the operator or a token as the actor", %{functions: functions} do
+    named =
+      for {{module, _name, _arity} = function, read} <- functions,
+          domain?(module) and module != Actor,
+          Enum.any?(read.actors, &(&1 in [:owner_ui, :api_token_rw, :api_token_ro])),
+          do: function
 
-    assert count >= @writer_floor,
-           "the classifier found #{count} public context writers, fewer than the " <>
-             "#{@writer_floor} known — it stopped seeing writers (#1269)"
+    assert Enum.sort(named) == Enum.sort(Map.keys(@names_the_operator))
   end
 
-  test "every writer excluded for its fixed actor still writes under that actor alone", %{
-    writers: writers
-  } do
-    classes = [
-      {"system job", @system_job_writers, :system_job},
-      {"import session", @import_session_writers, :import_session}
-    ]
+  # The default view is the operator's choice, journaled by `set_default_view/2`.
+  test "no instance-state writer reaches the default-view key (#1272)", context do
+    key =
+      "lib/portfolixir/settings.ex"
+      |> File.read!()
+      |> Code.string_to_quoted!()
+      |> LibSource.attributes()
+      |> Map.fetch!(:default_view_key)
 
     bad =
-      for {class, entries, fixed} <- classes,
-          {{module, name, _arity} = entry, _reason} <- entries,
-          actors = @context_files |> Map.fetch!(module) |> LibSource.read!() |> own_actors(name),
-          not writes_without_actor?(writers, entry) or actors != [fixed] do
-        {class, entry, actors}
-      end
+      for {writer, _entry} <- @without_actor.instance_state,
+          context |> reached(writer) |> Enum.any?(&(key in &1.strings)),
+          do: writer
 
-    assert bad == [],
-           "excluded writers that no longer write without an actor argument, or whose own " <>
-             "actors (last) are not the one of their class — remove or fix them:\n" <>
-             Enum.map_join(bad, "\n", &inspect/1)
+    assert bad == []
   end
 
-  test "no instance-state writer reaches the default-view key (#1272)", %{writers: writers} do
-    bad =
-      for {{module, name, _arity} = entry, _reason} <- @instance_state_writers,
-          not writes_without_actor?(writers, entry) or
-            @context_files
-            |> Map.fetch!(module)
-            |> LibSource.read!()
-            |> LibSource.parse!()
-            |> reachable_clauses(name)
-            |> Enum.any?(&mentions_attribute?(&1.body, :default_view_key)),
-          do: entry
-
-    assert bad == [],
-           "instance-state entries that no longer write without an actor, or that " <>
-             "reach the default-view key the journaled set_default_view/2 owns:\n" <>
-             Enum.map_join(bad, "\n", &inspect/1)
-  end
-
-  test "no web-layer module calls a system-job writer" do
-    names =
-      MapSet.new(@system_job_writers, fn {{module, name, _}, _} -> {short(module), name} end)
+  test "no page, request or Mix task calls a job's or a migration's writer", context do
+    whole = &whole(context.functions, &1)
+    barred = Enum.map(Map.keys(@without_actor.job) ++ Map.keys(@without_actor.migration), whole)
 
     callers =
-      for file <- Path.wildcard("lib/portfolixir_web/**/*.ex"),
-          call <- file |> LibSource.read!() |> LibSource.parse!() |> remote_calls(),
-          MapSet.member?(names, call),
-          do: {file, call}
+      for {{module, _name, _arity} = caller, read} <- context.functions,
+          not domain?(module),
+          call <- read.calls,
+          whole.(call) in barred,
+          do: {caller, call}
 
     assert callers == [],
-           "a web-layer module calls a system-job writer directly (matched by the " <>
-             "module's last alias segment and the function name; a call through " <>
-             "another module is not seen here) — route the request through an " <>
-             "actor-first writer:\n" <>
-             Enum.map_join(callers, "\n", &inspect/1)
+           "a write asked for by a person or a token goes through an actor-first " <>
+             "writer:\n#{lines(callers)}"
+  end
+
+  # The reading once kept only the last call of a body and so saw 7 writers
+  # instead of 62 (#1269). It saw 175 when this was written: far fewer means
+  # it stopped seeing them.
+  test "the reading sees the public writers", context do
+    assert length(public_writers(context)) >= 150
+  end
+
+  # User story (#1269; the Sprint 22 closing act, security lens):
+  # As the maintainer of the audit journal,
+  # I want a function called a writer whichever way it comes to write,
+  # so that the gate checks every public writer instead of those written the
+  # usual way.
+  {:module, store, store_beam, _} =
+    defmodule Store do
+      @compile {:debug_info, true}
+
+      def put(actor, attrs), do: {actor, Repo.insert(attrs)}
+      def store(attrs), do: Repo.insert(attrs)
+      def fetch(id), do: Repo.get(Portfolixir.Buckets.Bucket, id)
+    end
+
+  {:module, sample, sample_beam, _} =
+    defmodule Sample do
+      @compile {:debug_info, true}
+
+      alias Ecto.Multi
+      alias Portfolixir.WriteActorTest.Store
+
+      # Each of these writes and takes no actor.
+      def not_the_last_call(row) do
+        {:ok, stored} = Repo.update(row)
+        send(self(), {:stored, stored})
+      end
+
+      def in_a_multi(row), do: Multi.new() |> Multi.insert(:row, row) |> Repo.transaction()
+
+      def with_the_repo_of_a_step(rows) do
+        Multi.new()
+        |> Multi.run(:rows, fn repo, _changes -> {:ok, repo.delete_all(rows)} end)
+        |> Repo.transaction()
+      end
+
+      def as_a_statement(id), do: Repo.query!("DELETE FROM buckets WHERE id = $1", [id])
+      def through_a_helper(row), do: {:ok, helper(row)}
+      def through_a_capture(rows), do: Enum.each(rows, &helper/1)
+      def through_another_module(row), do: Store.store(row)
+      def under_an_actor_of_its_own(row), do: Store.put(Actor.owner_ui(), row)
+      defdelegate through_a_delegate(row), to: Store, as: :store
+      def a_default_for_the_actor(actor \\ Actor.owner_ui(), row), do: Store.put(actor, row)
+
+      # Each of these takes the actor first.
+      def struct_first(%Actor{} = actor, row), do: Store.put(actor, row)
+      def name_first(actor, row, opts \\ []), do: {opts, Store.put(actor, row)}
+      defdelegate put(actor, row), to: Store
+
+      # Neither writes: a read, and a field that has a write's name.
+      def reads(id), do: Store.fetch(id)
+      def field(change), do: change.delete
+
+      defp helper(row) do
+        Repo.delete!(row)
+        :ok
+      end
+    end
+
+  @sample sample
+  @samples [{store, store_beam}, {sample, sample_beam}]
+
+  test "a write is seen in every spelling, and only a write" do
+    functions = @samples |> Enum.flat_map(fn {_module, beam} -> functions(beam) end) |> linked()
+    writers = writers(functions)
+
+    unattributed =
+      for {{@sample, name, arity} = function, %{public?: true, actor_first?: false}} <- functions,
+          function in writers,
+          do: {name, arity}
+
+    assert Enum.sort(unattributed) == [
+             a_default_for_the_actor: 1,
+             as_a_statement: 1,
+             in_a_multi: 1,
+             not_the_last_call: 1,
+             through_a_capture: 1,
+             through_a_delegate: 1,
+             through_a_helper: 1,
+             through_another_module: 1,
+             under_an_actor_of_its_own: 1,
+             with_the_repo_of_a_step: 1
+           ]
+
+    assert named_actors([functions[{@sample, :under_an_actor_of_its_own, 1}]]) == [:owner_ui]
   end
 
   # User story (FR-14, FR-28):
@@ -396,15 +464,19 @@ defmodule Portfolixir.WriteActorTest do
   end
 
   # A scope, market-data or derived-value write carries no actor, so a guard on
-  # one of their tables would refuse it.
+  # one of their tables would refuse it. A guard counts when it is enabled and
+  # fires before each inserted, changed and deleted row.
   test "exactly the journaled tables are guard-armed" do
     armed = armed_tables_in_db()
 
-    assert Enum.sort(MapSet.difference(@armed_tables, armed)) == [],
-           "journaled tables without the journal-actor guard"
+    unarmed = Enum.sort(MapSet.difference(@armed_tables, armed))
+    unlisted = Enum.sort(MapSet.difference(armed, @armed_tables))
 
-    assert Enum.sort(MapSet.difference(armed, @armed_tables)) == [],
-           "tables that carry the journal-actor guard and are not listed as journaled"
+    assert unarmed == [], "journaled tables without the journal-actor guard:\n#{lines(unarmed)}"
+
+    assert unlisted == [],
+           "tables that carry the journal-actor guard and are not listed as journaled:\n" <>
+             lines(unlisted)
   end
 
   # User story (E25 S6, F52):
@@ -448,95 +520,6 @@ defmodule Portfolixir.WriteActorTest do
     assert gaps.absent == ["an_absent_table"]
   end
 
-  # User story (#1269):
-  # As the maintainer of the audit journal,
-  # I want the classifier to call a function a writer when ANY node of its
-  # body is a Repo/Multi write, not only when the last node it visits is,
-  # so that the gate checks every public writer instead of the few whose
-  # final call happens to write.
-  #
-  # Acceptance criteria:
-  # - A write followed by a non-write call (a return value, a broadcast) is
-  #   still classified as a write, directly and through a local helper.
-  # - A function with no write anywhere is not a writer.
-  test "the classifier sees a write that is not the last call of a body" do
-    source = """
-    defmodule Synthetic do
-      def write_then_ok(attrs) do
-        Repo.insert!(attrs)
-        :ok
-      end
-
-      def write_then_call(attrs) do
-        {:ok, row} = Repo.update(attrs)
-        Phoenix.PubSub.broadcast(:pubsub, "topic", row)
-      end
-
-      def multi_then_commit(attrs) do
-        Multi.new() |> Multi.insert(:row, attrs) |> Repo.transaction()
-      end
-
-      def via_helper(attrs), do: helper(attrs) |> Enum.count()
-
-      def reader(id), do: Repo.get(Thing, id)
-
-      defp helper(attrs) do
-        Repo.delete_all(attrs)
-        Logger.info("deleted")
-      end
-    end
-    """
-
-    names = source |> writers_in() |> Enum.map(fn {name, _arity, _actor?} -> name end)
-
-    assert Enum.sort(names) == [:multi_then_commit, :via_helper, :write_then_call, :write_then_ok]
-  end
-
-  # User story (the Sprint 22 closing act, security lens):
-  # As the maintainer of the audit journal,
-  # I want the classifier to follow a `defdelegate` to its target and to see
-  # a local capture (`&helper/1`) as a call,
-  # so that a writer reached only through either is still checked.
-  #
-  # Acceptance criteria:
-  # - A public delegate to a writer of another module is a writer, actor-first
-  #   by its own head; a delegate to a reader is not.
-  # - A function that passes a writing helper as `&helper/1` is a writer.
-  test "the classifier follows a defdelegate and sees a local capture" do
-    target = """
-    defmodule Synthetic.Store do
-      def put(actor, attrs), do: Repo.insert(attrs) && actor
-      def store(attrs), do: Repo.insert(attrs)
-      def fetch(id), do: Repo.get(Thing, id)
-    end
-    """
-
-    source = """
-    defmodule Synthetic do
-      alias Synthetic.Store
-
-      defdelegate put(actor, attrs), to: Store
-      defdelegate save(attrs), to: Store, as: :store
-      defdelegate fetch(id), to: Store
-
-      def each_row(rows), do: Enum.each(rows, &write_row/1)
-
-      defp write_row(row), do: Repo.insert!(row)
-    end
-    """
-
-    resolve = fn
-      Synthetic.Store -> target
-      _other -> nil
-    end
-
-    assert source |> writers_in(resolve) |> Enum.sort() == [
-             {:each_row, 1, false},
-             {:put, 2, true},
-             {:save, 1, false}
-           ]
-  end
-
   defp classification_gaps(tables, extra_sets \\ []) do
     sets =
       [
@@ -560,277 +543,208 @@ defmodule Portfolixir.WriteActorTest do
     }
   end
 
-  # -- AST classifier --------------------------------------------------------
+  # -- The public writers ----------------------------------------------------
 
-  defp excluded?(key) do
-    MapSet.member?(@migration_helpers, key) or MapSet.member?(@allowlisted_writers, key) or
-      Map.has_key?(@system_job_writers, key) or Map.has_key?(@instance_state_writers, key) or
-      Map.has_key?(@import_session_writers, key)
+  defp exempt,
+    do: Enum.reduce(@without_actor, %{}, fn {_class, of}, all -> Map.merge(all, of) end)
+
+  defp lines(found), do: Enum.map_join(found, "\n", &inspect/1)
+
+  # A function and its shorter form, with an argument left to its default, are
+  # named once, by the whole function.
+  defp without_actor(%{functions: functions} = context) do
+    found = context |> public_writers() |> Enum.reject(&functions[&1].actor_first?)
+
+    found
+    |> Enum.reject(&(whole(functions, &1) != &1 and whole(functions, &1) in found))
+    |> Enum.sort()
   end
 
-  defp short(module), do: module |> Module.split() |> List.last() |> String.to_existing_atom()
+  # The writers a caller outside the domain can reach by name: those of a
+  # module directly under `Portfolixir`, and those a page, a request or a Mix
+  # task calls.
+  defp public_writers(%{functions: functions, writers: writers}) do
+    called =
+      for {{module, _name, _arity}, read} <- functions,
+          not domain?(module),
+          call <- read.calls,
+          into: MapSet.new(),
+          do: call
 
-  # {last alias segment, function} of every remote call in `ast`.
-  defp remote_calls(ast) do
-    {_, calls} =
-      Macro.prewalk(ast, [], fn
-        {{:., _, [{:__aliases__, _, segs}, fun]}, _, _args} = node, acc when is_atom(fun) ->
-          {node, [{List.last(segs), fun} | acc]}
+    for {module, _name, _arity} = writer <- writers,
+        domain?(module) and functions[writer].public?,
+        match?([_, _], Module.split(module)) or writer in called,
+        do: writer
+  end
 
-        node, acc ->
-          {node, acc}
+  defp domain?(module), do: match?(["Portfolixir" | _], Module.split(module))
+
+  # The functions that write, by themselves or through one they call. The
+  # derived layer's are left out: what it stores is rebuilt from the ledger at
+  # any time, and is neither journaled nor armed (`@derived_tables`), so a read
+  # that keeps its answer there is no write. The repo is what they call.
+  defp writers(functions) do
+    followed =
+      Map.reject(functions, fn {{module, _name, _arity}, _read} ->
+        module == Repo or match?(["Portfolixir", "Derived" | _], Module.split(module))
       end)
 
-    calls
+    callers =
+      for {function, read} <- followed, call <- read.calls, reduce: %{} do
+        callers -> Map.update(callers, call, [function], &[function | &1])
+      end
+
+    direct = for {function, read} <- followed, writes?(read), do: function
+    grow(MapSet.new(direct), direct, &Map.get(callers, &1, []))
   end
 
-  defp writes_without_actor?(writers, {module, name, arity}) do
-    {name, arity, false} in Map.fetch!(writers, module)
+  defp writes?(read) do
+    Enum.any?(read.calls, &write?/1) or Enum.any?(read.strings, &(&1 =~ @writing_statement))
   end
 
-  # The actors `name` in `source` takes by itself: every `Actor.<fun>` called
-  # in its own body, in the same-file functions it reaches, or behind the
-  # target of its `defdelegate`.
-  defp own_actors(source, name) do
-    ast = LibSource.parse!(source)
+  defp write?({module, name, _arity}) when module in [Repo, Ecto.Multi], do: name in @writes
+  # The repo that a step of a `Multi` is handed, or any other value.
+  defp write?({:value, name, arity}), do: name in @writes and arity > 0
+  defp write?(_call), do: false
 
-    case Enum.find(collect_delegates(ast), &(&1.name == name)) do
-      %{target: target, as: as} ->
-        case module_source(target) do
-          nil -> []
-          target_source -> own_actors(target_source, as)
-        end
+  # `function` and every function it reaches.
+  defp reached(%{functions: functions}, function) do
+    MapSet.new([function])
+    |> grow([function], &Enum.filter(functions[&1].calls, fn call -> functions[call] end))
+    |> Enum.map(&functions[&1])
+  end
 
-      nil ->
-        for clause <- reachable_clauses(ast, name),
-            {:Actor, fun} <- remote_calls(clause.body),
-            uniq: true,
-            do: fun
+  defp grow(seen, [], _next), do: seen
+
+  defp grow(seen, [function | rest], next) do
+    new = function |> next.() |> Enum.reject(&(&1 in seen)) |> Enum.uniq()
+    grow(Enum.into(new, seen), new ++ rest, next)
+  end
+
+  defp named_actors(reads), do: reads |> Enum.flat_map(& &1.actors) |> Enum.uniq() |> Enum.sort()
+
+  # -- The compiled functions ------------------------------------------------
+  #
+  # Read from what the compiler kept of `lib/`, not from its text: there every
+  # alias, import, delegate, pipe and capture is the call it stands for.
+
+  defp lib_functions do
+    :portfolixir
+    |> Application.app_dir("ebin/*.beam")
+    |> Path.wildcard()
+    |> Task.async_stream(&(&1 |> String.to_charlist() |> functions() |> of_lib()),
+      ordered: false,
+      timeout: :infinity
+    )
+    |> Enum.flat_map(fn {:ok, functions} -> functions end)
+    |> linked()
+  end
+
+  # `test/support` is compiled beside `lib/`.
+  defp of_lib([{_function, %{file: file}} | _] = functions),
+    do: if(String.starts_with?(Path.relative_to_cwd(file), "lib/"), do: functions, else: [])
+
+  defp of_lib([]), do: []
+
+  # A module's functions, `{{module, name, arity}, read}`, from its file's name
+  # or its compiled code.
+  defp functions(beam) do
+    {:ok, {module, [debug_info: {:debug_info_v1, backend, data}]}} =
+      :beam_lib.chunks(beam, [:debug_info])
+
+    {:ok, compiled} = backend.debug_info(:elixir_v1, module, data, [])
+
+    domain? = domain?(module)
+
+    for {{name, arity}, kind, _meta, clauses} <- compiled.definitions do
+      nodes = clauses |> Enum.map(fn {_, _, _, body} -> body end) |> nodes()
+
+      {{module, name, arity},
+       %{
+         file: compiled.file,
+         public?: kind == :def,
+         actor_first?: Enum.all?(clauses, fn {_, args, _, _} -> actor?(List.first(args)) end),
+         default: default(clauses, module),
+         calls: nodes |> Enum.map(&call(&1, module)) |> Enum.reject(&is_nil/1) |> Enum.uniq(),
+         # No statement stands in a page, and its words are many.
+         strings: if(domain?, do: Enum.filter(nodes, &is_binary/1), else: []),
+         actors: if(module == Actor or generated?(name), do: [], else: named(nodes))
+       }}
     end
   end
 
-  # The clauses of `name` in `ast` and of every same-file function it reaches.
-  defp reachable_clauses(ast, name) do
-    clauses = collect_defs(ast)
-    defined = clauses |> Enum.map(& &1.name) |> MapSet.new()
-    reachable = reach(MapSet.new([name]), [name], Enum.group_by(clauses, & &1.name), defined)
-    Enum.filter(clauses, &MapSet.member?(reachable, &1.name))
+  defp nodes(tree) do
+    {_tree, nodes} = Macro.prewalk(tree, [], &{&1, [&1 | &2]})
+    nodes
   end
 
-  defp mentions_attribute?(body, attribute) do
-    {_, found} =
-      Macro.prewalk(body, false, fn
-        {:@, _, [{^attribute, _, _}]} = node, _acc -> {node, true}
-        node, acc -> {node, acc}
-      end)
+  defp actor?({name, _, context}) when name in [:actor, :_actor] and is_atom(context), do: true
+  defp actor?(pattern), do: LibSource.found?(pattern, &match?({:%, _, [Actor, _]}, &1))
 
-    found
+  # The types of actor a body names, as `Actor.owner_ui()` or as `:owner_ui`.
+  defp named(nodes), do: nodes |> Enum.filter(&(&1 in Actor.types())) |> Enum.uniq()
+
+  # `__schema__/2` and its like list the values an `Ecto.Enum` field takes.
+  defp generated?(name), do: name |> Atom.to_string() |> String.starts_with?("__")
+
+  # The clause the compiler writes for an argument's default hands on to the
+  # function with every argument.
+  defp default([{_, args, _, {:super, meta, handed_on}}], module) do
+    if meta[:default] do
+      {_kind, name} = meta[:super]
+      %{of: {module, name, length(handed_on)}, first?: variable(args) == variable(handed_on)}
+    end
   end
 
-  defp reach(seen, [], _by_name, _defined), do: seen
+  defp default(_clauses, _module), do: nil
 
-  defp reach(seen, [name | rest], by_name, defined) do
-    new =
-      by_name
-      |> Map.get(name, [])
-      |> Enum.flat_map(&collect_local_calls(&1.body, defined))
-      |> Enum.reject(&MapSet.member?(seen, &1))
-      |> Enum.uniq()
+  defp variable([{name, _, context} | _]) when is_atom(context), do: name
+  defp variable(_none_or_a_value), do: nil
 
-    reach(Enum.into(new, seen), new ++ rest, by_name, defined)
-  end
+  # The clause for an argument left out takes the actor first when it hands its
+  # own first argument on to a function that does.
+  defp linked(functions) do
+    functions = Map.new(functions)
 
-  # Returns [{name, arity, actor_first?}] for every public function of `source`
-  # that transitively reaches a Repo/Multi write.
-  #
-  # A delegate (`defdelegate`) is judged by its target (Sprint 22's closing
-  # act): it writes when the function it names writes, and is actor-first by
-  # its own head. `resolve` answers a target module's source, or nil.
-  defp writers_in(source, resolve \\ &module_source/1) do
-    ast = LibSource.parse!(source)
-    clauses = collect_defs(ast)
-    delegates = collect_delegates(ast)
+    Map.new(functions, fn
+      {function, %{default: %{} = default} = read} ->
+        first? = default.first? and functions[default.of].actor_first?
+        {function, %{read | actor_first?: first?}}
 
-    delegate_writers =
-      for delegate <- delegates, delegate_writes?(delegate, resolve), into: MapSet.new() do
-        delegate.name
-      end
-
-    defined_names =
-      clauses
-      |> Enum.map(& &1.name)
-      |> Enum.concat(Enum.map(delegates, & &1.name))
-      |> MapSet.new()
-
-    direct =
-      clauses
-      |> Enum.group_by(& &1.name)
-      |> Map.new(fn {name, cls} -> {name, Enum.any?(cls, &has_write_call?(&1.body))} end)
-      |> Map.merge(Map.new(delegate_writers, &{&1, true}))
-
-    local_calls =
-      clauses
-      |> Enum.group_by(& &1.name)
-      |> Map.new(fn {name, cls} ->
-        calls = cls |> Enum.flat_map(&collect_local_calls(&1.body, defined_names)) |> MapSet.new()
-        {name, calls}
-      end)
-
-    writer_names = fixpoint(MapSet.new(), direct, local_calls)
-
-    clauses
-    |> Enum.concat(delegates)
-    |> Enum.filter(&(&1.kind == :def and MapSet.member?(writer_names, &1.name)))
-    |> Enum.group_by(&{&1.name, &1.arity})
-    |> Enum.map(fn {{name, arity}, cls} ->
-      {name, arity, Enum.all?(cls, &actor_first?(&1.args))}
+      function ->
+        function
     end)
   end
 
-  defp delegate_writes?(%{target: target, as: as, arity: arity}, resolve) do
-    case resolve.(target) do
-      nil -> false
-      source -> source |> writers_in(resolve) |> Enum.any?(&match?({^as, ^arity, _}, &1))
+  defp whole(functions, function) do
+    case functions[function] do
+      %{default: %{of: whole}} -> whole
+      _no_default -> function
     end
   end
 
-  # A compiled module's own source file, for a delegate's target.
-  defp module_source(module) do
-    with {:module, ^module} <- Code.ensure_loaded(module),
-         source when is_list(source) <- module.module_info(:compile)[:source] do
-      File.read!(List.to_string(source))
-    else
-      _not_found -> nil
-    end
+  defp call({:super, meta, args}, module) when is_list(args) do
+    {_kind, name} = meta[:super]
+    {module, name, length(args)}
   end
 
-  # Every `defdelegate` of `ast` as a public clause naming its target: the
-  # module its `to:` names (through the file's aliases) and the function
-  # (`as:`, else its own name).
-  defp collect_delegates(ast) do
-    aliases = collect_aliases(ast)
+  defp call({:&, _, [{:/, _, [{{:., _, [receiver, name]}, _, _}, arity]}]}, _module),
+    do: {receiver(receiver), name, arity}
 
-    {_, delegates} =
-      Macro.prewalk(ast, [], fn
-        {:defdelegate, _meta, [head, opts]} = node, acc when is_list(opts) ->
-          {name, args} = head_name_args(head)
-          {:__aliases__, _, segs} = Keyword.fetch!(opts, :to)
-          target = Map.get(aliases, segs, Module.concat(segs))
+  defp call({:&, _, [{:/, _, [{name, _, context}, arity]}]}, module)
+       when is_atom(name) and is_atom(context),
+       do: {module, name, arity}
 
-          delegate = %{
-            kind: :def,
-            name: name,
-            arity: length(args),
-            args: args,
-            target: target,
-            as: Keyword.get(opts, :as, name)
-          }
+  defp call({{:., _, [receiver, name]}, _, args}, _module) when is_atom(name),
+    do: {receiver(receiver), name, length(args)}
 
-          {node, [delegate | acc]}
+  defp call({name, _, args}, module) when is_atom(name) and is_list(args),
+    do: {module, name, length(args)}
 
-        node, acc ->
-          {node, acc}
-      end)
+  defp call(_node, _module), do: nil
 
-    delegates
-  end
-
-  # `alias A.B.C` maps [:C] to A.B.C.
-  defp collect_aliases(ast) do
-    {_, aliases} =
-      Macro.prewalk(ast, %{}, fn
-        {:alias, _meta, [{:__aliases__, _, segs}]} = node, acc ->
-          {node, Map.put(acc, [List.last(segs)], Module.concat(segs))}
-
-        node, acc ->
-          {node, acc}
-      end)
-
-    aliases
-  end
-
-  defp fixpoint(acc, direct, local_calls) do
-    next =
-      Enum.reduce(direct, acc, fn {name, writes?}, set ->
-        if writes? or reaches_writer?(local_calls[name] || MapSet.new(), set) do
-          MapSet.put(set, name)
-        else
-          set
-        end
-      end)
-
-    if MapSet.equal?(next, acc), do: next, else: fixpoint(next, direct, local_calls)
-  end
-
-  defp reaches_writer?(calls, writers), do: Enum.any?(calls, &MapSet.member?(writers, &1))
-
-  defp collect_defs(ast) do
-    {_, defs} =
-      Macro.prewalk(ast, [], fn
-        {kind, _meta, [head | rest]} = node, acc when kind in [:def, :defp] ->
-          {name, args} = head_name_args(head)
-          body = rest |> List.first() |> body_of()
-          {node, [%{kind: kind, name: name, arity: length(args), args: args, body: body} | acc]}
-
-        node, acc ->
-          {node, acc}
-      end)
-
-    defs
-  end
-
-  defp head_name_args({:when, _, [call, _guard]}), do: head_name_args(call)
-  defp head_name_args({name, _, args}) when is_atom(name) and is_list(args), do: {name, args}
-  defp head_name_args({name, _, nil}) when is_atom(name), do: {name, []}
-
-  defp body_of(kw) when is_list(kw), do: Keyword.get(kw, :do)
-  defp body_of(_), do: nil
-
-  defp has_write_call?(nil), do: false
-
-  defp has_write_call?(body) do
-    {_, found} =
-      Macro.prewalk(body, false, fn
-        {{:., _, [{:__aliases__, _, segs}, fun]}, _, _args} = node, acc when is_atom(fun) ->
-          {node, acc or write_call?(List.last(segs), fun)}
-
-        node, acc ->
-          {node, acc}
-      end)
-
-    found
-  end
-
-  defp write_call?(:Repo, fun), do: fun in @repo_writes
-  defp write_call?(:Multi, fun), do: fun in @multi_writes
-  defp write_call?(_mod, _fun), do: false
-
-  defp collect_local_calls(nil, _defined), do: []
-
-  defp collect_local_calls(body, defined) do
-    {_, calls} =
-      Macro.prewalk(body, [], fn
-        # A local capture, `&helper/1`, is a call of `helper`.
-        {:&, _, [{:/, _, [{name, _, context}, arity]}]} = node, acc
-        when is_atom(name) and is_atom(context) and is_integer(arity) ->
-          if MapSet.member?(defined, name), do: {node, [name | acc]}, else: {node, acc}
-
-        {name, _meta, args} = node, acc when is_atom(name) and is_list(args) ->
-          if MapSet.member?(defined, name), do: {node, [name | acc]}, else: {node, acc}
-
-        node, acc ->
-          {node, acc}
-      end)
-
-    calls
-  end
-
-  defp actor_first?([]), do: false
-
-  defp actor_first?([first | _]) do
-    str = Macro.to_string(first)
-    String.contains?(str, "Actor") or str in ["actor", "_actor"]
-  end
+  defp receiver(module) when is_atom(module), do: module
+  defp receiver(_value), do: :value
 
   defp tables_in_db do
     %{rows: rows} =
@@ -847,7 +761,10 @@ defmodule Portfolixir.WriteActorTest do
       JOIN pg_class c ON c.oid = t.tgrelid
       JOIN pg_proc p ON p.oid = t.tgfoid
       WHERE p.proname = 'portfolixir_require_journal_actor'
-        AND NOT t.tgisinternal
+        AND t.tgenabled IN ('O', 'A')
+      GROUP BY c.relname
+      -- row (1), before (2), insert (4), delete (8), update (16)
+      HAVING bit_or(t.tgtype::int) & 31 = 31
       """)
 
     rows |> Enum.map(fn [name] -> name end) |> MapSet.new()
