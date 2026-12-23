@@ -7864,7 +7864,11 @@ the sell preview take the same rule from the same function
   Handelspreis: 19,20 (14.03.2025).“ (English "Priced at the last own
   trade price: 19.20 (2025-03-14)."), the price by the stored-figure rule,
   the date by `Format.date/1`. A typed price carries no hint. Selling 5
-  Helios reads Bruttogewinn +6,00 EUR on the lot and in Gesamt.
+  Helios reads Bruttogewinn +6,00 EUR on the lot and in Gesamt. *Amended
+  2026-12-22 (test review C-07):* for a sale dated before a split the hint
+  says that the stored price is restated, „Bepreist zum zuletzt gespeicherten
+  Preis, in den Stücken des Verkaufstags: 110,00.“, and the trade price's
+  likewise before its date.
 
 **The security's Transaktionen tab, Brutto** (board ②): a dividend's or an
 interest booking's Brutto is Income's gross, the cash credited plus the
@@ -8052,6 +8056,15 @@ alone"), without the note.
   side, and a figure keeps its currency on its line (`nowrap`), so
   Bruttogewinn stays in view at the drawer's 380 px. The seven columns of a
   cross-currency preview still scroll inside the wrapper.
+- *Added 2026-12-22 (test review C-07):* a cross-currency lot's
+  Kursbeitrag, Währungsbeitrag and Gesamt (Basis) are at the sale's own
+  rate, the one its settlement figures give, else the rate stored on or
+  before its date. They were at the latest stored rate, whatever the date.
+- *Added 2026-12-22 (test review C-07):* Kaufpreis, Bruttogewinn and Gesamt
+  are in the currency the sale is booked in, as its closed trade is: euros
+  for an import's sale of a dollar security through a euro account. A lot
+  with no figure in that currency reads „—“, the reason in the cell's title,
+  and so does Gesamt.
 
 ## Amendment 2026-11-02 — Explanations behind a section ⓘ, data notes clamped and collected *(Sprint 22 Lane I; idea I1, variant R adopted by the owner on 2026-11-01; board `mockups/ux-design-2026-11-01-sprint22/01-i1`, pick Q1 adopted as recommended; issues 1351, 1350, 1336, 1342)*
 
@@ -8434,7 +8447,9 @@ a page listed here conforms to the anatomy above without a deviation.
   members are not all priced reads the sum of the priced ones, with
   „ohne N Position(en)“ beneath it (`.cat-value .cell-note`, the member
   rows' cell-note voice, block below the figure); only a category with no
-  priced member keeps „—“ (⑨, #1362's S2 line).
+  priced member keeps „—“ (⑨, #1362's S2 line). *Amended 2026-12-22 (test
+  review C-34):* „Nicht zugeordnet“ reads its value by the same rule, note
+  included; it printed „—“ as soon as one of its rows had no price.
 - **Import (Vorschau)**: conformant. „Alle N Einträge sind bereits
   importiert …“ (`#nothing-to-import-note`) clamps; its pointer to the
   correction section is part of its sentence and stays in the text. The

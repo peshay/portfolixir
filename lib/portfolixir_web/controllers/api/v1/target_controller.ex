@@ -258,22 +258,36 @@ defmodule PortfolixirWeb.Api.V1.TargetController do
   def set_cash_target(conn, %{"portfolio_id" => portfolio_id} = params) do
     with {:ok, pid} <- IdParam.parse(portfolio_id),
          %Portfolio{} <- Portfolios.get_portfolio(pid),
-         {:ok, view} <- ViewParam.resolve(params) do
-      weight = Map.get(params, "cash_target_weight")
+         {:ok, view} <- ViewParam.resolve(params),
+         {:ok, weight} <- cash_target_weight(params) do
+      scope = ViewParam.opts(view)
 
-      case Targets.set_cash_target(conn.assigns.actor, pid, weight, ViewParam.opts(view)) do
-        :ok -> json(conn, %{data: JSON.cash_target(weight)})
+      case Targets.set_cash_target(conn.assigns.actor, pid, weight, scope) do
+        :ok -> json(conn, %{data: JSON.cash_target(Targets.get_cash_target(pid, scope))})
         {:error, :not_found} -> not_found(conn)
-        # #1143: the refused row is the plan's cash target.
-        {:error, changeset} -> unprocessable(conn, Map.put(JSON.errors(changeset), :row, "cash"))
+        {:error, changeset} -> refused_cash_target(conn, JSON.errors(changeset))
       end
     else
       :error -> not_found(conn)
       nil -> not_found(conn)
       {:error, :view} -> invalid_view(conn)
+      {:error, :no_weight} -> refused_cash_target(conn, %{cash_target_weight: ["is required"]})
       :view_not_found -> not_found(conn)
     end
   end
+
+  # A body that does not carry the key names no weight. It is refused, never
+  # read as the null that clears: the stored target would go with a misspelt
+  # key. A blank text clears, as the plan's changeset reads one; it is read
+  # here, so that a clear where nothing is stored stores no empty row.
+  defp cash_target_weight(%{"cash_target_weight" => weight}) when is_binary(weight),
+    do: {:ok, if(String.trim(weight) != "", do: weight)}
+
+  defp cash_target_weight(%{"cash_target_weight" => weight}), do: {:ok, weight}
+  defp cash_target_weight(_params), do: {:error, :no_weight}
+
+  # #1143: the refused row is the plan's cash target.
+  defp refused_cash_target(conn, errors), do: unprocessable(conn, Map.put(errors, :row, "cash"))
 
   # #1133 (ADR-0027, note of 2026-10-08): an optional plan_id addresses one
   # plan version, a draft or the active plan, instead of the view's active

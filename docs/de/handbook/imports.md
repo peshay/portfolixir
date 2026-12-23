@@ -262,9 +262,10 @@ Warnung sagt dann, was einzugeben ist, um den `amount`, den Gesamtpreis, ohne
 Gebühr zu buchen. Die Buchungsmaske bucht einen Kauf oder Verkauf in der
 Währung seines Wertpapiers als Stück × Kurs, die Warnung nennt also den Kurs,
 den Gesamtpreis geteilt durch die Stückzahl (1.003,00 für 10 Stück: der Kurs
-100,30); ein Kauf oder Verkauf über Währungen hinweg nimmt den Gesamtpreis als
-Abrechnungsbetrag; jede andere Buchung als ihren Geldbetrag. Bisher zählte der Import die erstattete Gebühr zu den Gebühren: ein
-solcher Kauf buchte seinen Geldbetrag richtig, aber eine zu hohe Gebühr und
+100,30); ein Kauf oder Verkauf über Währungen hinweg, wobei eine Zeile ohne
+`currency` als EUR zählt, nimmt den Gesamtpreis als Abrechnungsbetrag; jede
+andere Buchung als ihren Geldbetrag. Bisher zählte der Import die erstattete
+Gebühr zu den Gebühren: ein solcher Kauf buchte seinen Geldbetrag richtig, aber eine zu hohe Gebühr und
 einen zu niedrigen Kurs. Eine so früher importierte Zeile sagt, dass sie
 bereits importiert ist, und nennt ihre gespeicherten Gebühren, die vorerst
 bleiben, wie sie sind. Nur wenn dieselbe Zeile auch eine negative Steuer
@@ -275,6 +276,17 @@ Eine CSV ist nicht betroffen: die `Gebühren` von Portfolio Performance
 verrechnen die Gebührenposten, eine Zeile, deren Posten unter null fallen,
 scheitert also an der `Gesamtpreis`-Prüfung oben, und eine negative `Gebühren`
 eines Konverters gilt als ihre Gebühr.
+
+**Eine Zahl, die auf 0 rundet.** Das Hauptbuch führt Geld auf sechs
+Nachkommastellen, und der Import liest jede Zahl so, wie das Hauptbuch sie
+führt. Der Rest, den die binären Gleitkommazahlen eines Konverters in einer
+Steuer oder einer Gebühr lassen (`-2.2e-16`), ist deshalb keine Erstattung,
+und ein Betrag, der auf 0 rundet, ist ein Betrag von 0: ein Kauf, eine
+Entnahme, eine Gebühr, eine Steuer oder eine Umbuchung mit einem solchen
+Betrag wird übersprungen und im Ergebnis aufgeführt, und jede andere Zeile,
+die Geld bewegt, wird ausgelassen wie eine Gutschrift, die nichts buchen würde
+(siehe unten). Vorher war eine solche Zeile in der Vorschau fehlerfrei, und
+die Bestätigung lehnte dann die ganze Datei ab.
 
 **Eine abgelehnte Zeile, die schon gebucht ist** (Issue #1219). Wurde die
 Abhilfe einer Warnung befolgt und die Lieferung, die Umbuchung oder die Zeile
@@ -352,6 +364,19 @@ Zeilen bleiben ebenso draußen, jede mit ihrer Zeile benannt:
 - **Ein CSV-*Kauf* oder -*Verkauf* mit leerem `Gegenkonto`**, dem
   Verrechnungskonto, gegen das der Handel abgerechnet wird: *Kauf ohne
   Gegenkonto — Zeile nicht übernommen* oder *Verkauf …*.
+- **Jede andere Zeile, die das Konto oder das Depot weglässt, auf das sie
+  bucht.** Eine CSV-Zeile jeder Art braucht ihr `Konto`: bei *Kauf*,
+  *Verkauf*, *Einlieferung* und *Auslieferung* das Depot, bei jeder anderen
+  Zeile das Verrechnungskonto: *Einlage ohne Konto — Zeile nicht
+  übernommen*, jede Art in ihren eigenen Worten. In JSON v1 braucht eine
+  Zeile, die Geld bewegt, ihr `account` und liest sich ebenso; `PURCHASE`,
+  `SALE` und eine Lieferung brauchen ihr `portfolio`, das Depot: *Kauf ohne
+  Depot — Zeile nicht übernommen*. Ein `CASH_TRANSFER` ohne sein `account`
+  oder ein `SECURITY_TRANSFER` ohne sein `portfolio` ist eine *Umbuchung ohne
+  Konto*. Ein Name, den die Buchung nicht braucht, etwa das `portfolio` einer
+  Dividende oder das `account` einer Lieferung, darf fehlen. Bisher sah eine
+  solche Zeile in der Vorschau unauffällig aus, und das Bestätigen lehnte
+  dann die ganze Datei ab.
 - **Eine Gutschrift, die nichts oder weniger buchen würde**: ein Verkauf, eine
   Dividende, Zinsen, eine Einlage oder eine Steuerrückerstattung, deren Geld
   nach Abzug der abgespaltenen Steuererstattung (siehe „Eine negative Steuer
@@ -385,19 +410,38 @@ Zeilen bleiben ebenso draußen, jede mit ihrer Zeile benannt:
   erfassen, mit den Gebühren abzüglich der Erstattung (3,00).* Ein Verkauf
   lautet *Verkauf … Den Verkauf von Hand buchen, …*. Sie wird vor den
   Gründen oben genannt.
-- **Eine JSON-Zeile einer Art, die auf ein Wertpapier bucht, ohne eines**
-  (Issue #1305): ein `DIVIDEND`, `PURCHASE`, `SALE`, `INBOUND_DELIVERY`,
-  `OUTBOUND_DELIVERY` oder `SECURITY_TRANSFER` ohne `security`, *Dividende
-  ohne Wertpapier — Zeile nicht übernommen*, jede Art in ihren eigenen
-  Worten. Bisher sah eine solche Zeile in der Vorschau unauffällig aus, und
-  das Bestätigen lehnte dann die ganze Datei ab. Zinsen, Gebühren und
-  Steuern buchen mit oder ohne Wertpapier.
+- **Eine Zeile einer Art, die auf ein Wertpapier bucht, ohne eines** (Issue
+  #1305): eine *Dividende*, ein *Kauf*, ein *Verkauf*, eine Lieferung oder
+  eine *Umbuchung (Wertpapier)* mit leerem `Wertpapier`, in JSON v1 ein
+  `DIVIDEND`, `PURCHASE`, `SALE`, `INBOUND_DELIVERY`, `OUTBOUND_DELIVERY`
+  oder `SECURITY_TRANSFER` ohne `security`: *Dividende ohne Wertpapier —
+  Zeile nicht übernommen*, jede Art in ihren eigenen Worten. Bisher sah eine
+  solche Zeile in der Vorschau unauffällig aus, und das Bestätigen lehnte
+  dann die ganze Datei ab. Zinsen, Gebühren und Steuern buchen mit oder ohne
+  Wertpapier.
 - **Eine JSON-Zeile, die Geld bewegt, mit negativem `amount`** (Issue
   #1307): Portfolio Performance schreibt den Betrag ohne Vorzeichen, die Art
   trägt es. *Entnahme mit negativem Betrag (-10,00): den Betrag ohne
   Vorzeichen angeben, die Art trägt es — Zeile nicht übernommen*, jede Art
   in ihren eigenen Worten. `10.00` schreiben und die Datei erneut ablegen.
   Sie wird vor den Gründen oben genannt.
+- **Eine Zeile, die Stücke bewegt, aber keine positive Zahl davon.** Ein
+  *Kauf*, ein *Verkauf*, eine Lieferung und eine Umbuchung eines Wertpapiers
+  brauchen ein `Stück` über 0, in JSON v1 `shares` über 0: *Kauf ohne
+  Stückzahl über 0 — Zeile nicht übernommen*, jede Art in ihren eigenen
+  Worten. Eine Dividende darf ihre Stückzahl weglassen.
+- **Ein Handel, dessen Kurs fehlt oder unter 0 läge.** In einer CSV braucht
+  ein *Kauf* oder *Verkauf* seinen `Kurs`: *Kauf ohne Kurs von mindestens 0 —
+  Zeile nicht übernommen*; eine Lieferung darf ihn weglassen, und einer unter
+  0 ist *Einlieferung mit einem Kurs unter 0 — Zeile nicht übernommen*. In
+  JSON v1 ergibt sich der Kurs eines Kaufs aus seinem `amount`, dem gezahlten
+  Geld samt Gebühren und Steuern; ein `amount` darunter wird also abgelehnt:
+  *Kauf mit einem Betrag von 5,00, weniger als seine Gebühren und Steuern von
+  9,90: Der Betrag ist das gezahlte Geld einschließlich Gebühren und Steuern —
+  Zeile nicht übernommen*. Ein Kurs von 0, eine Gratiszuteilung oder eine
+  wertlose Ausbuchung, wird importiert. Bisher sah eine Zeile mit einem der
+  beiden Fehler in der Vorschau unauffällig aus, und das Bestätigen lehnte
+  dann die ganze Datei ab.
 - **Eine JSON-Zeile, deren `time` der Parser nicht lesen kann** (Issue
   #1306): *Uhrzeit „9:15 AM“ nicht lesbar: HH:MM oder HH:MM:SS angeben —
   Zeile nicht übernommen*. Die Uhrzeit gehört zu dem, was zwei Buchungen
@@ -785,9 +829,13 @@ Zeile, die sich seither in Portfolio Performance geändert hat (eine
 verschobene Uhrzeit, eine ergänzte ISIN, ein umbenanntes Konto), trifft keinen
 gespeicherten Hash, doch eine unter der alten Lesart gespeicherte Buchung mit
 demselben Datum, Wertpapier, derselben Stückzahl und denselben Beträgen wird
-trotzdem gefunden. Wie der Import ist die Korrektur eine Handlung des
-Betreibers, ohne API-Route und ohne MCP-Tool; ein Agent liest die
-korrigierten Buchungen über jeden bestehenden Lesezugriff.
+trotzdem gefunden. Das gilt auch für den Kupon einer Anleihe, den ein früherer
+Import ohne die Anleihe gespeichert hat (er behielt an einer Zinsbuchung kein
+Wertpapier), wenn keine Buchung passt, die die Anleihe nennt: Korrigiert wird
+nur das Geld; die Buchung nennt die Anleihe auch danach nicht. Wie der
+Import ist die Korrektur eine Handlung des Betreibers, ohne API-Route und ohne
+MCP-Tool; ein Agent liest die korrigierten Buchungen über jeden bestehenden
+Lesezugriff.
 
 **Zeilen, die die Korrektur lässt, wie sie sind** (Nachtrag zu ADR-0053 vom
 2026-10-09, #1193, #1194, #1205). Jede aufgeführte Buchung ist eine Zeile der
@@ -816,8 +864,9 @@ Buchung, warum:
   ebenso als von Hand gemacht, mit dem Datum ihrer Erfassung.
 - **N gespeicherte Buchungen passen** — eine über ihre Zahlen gefundene Zeile,
   zu der zwei gespeicherte Buchungen passen (zwei gleiche Verkäufe an einem
-  Tag): die richtige von Hand korrigieren. Eine Zeile, deren Buchung eine
-  andere Zeile der Datei beansprucht, sagt das ebenso.
+  Tag oder gleiche Kupons zweier Anleihen, ohne ihre Anleihen gespeichert):
+  die richtige von Hand korrigieren. Eine Zeile, deren Buchung eine andere
+  Zeile der Datei beansprucht, sagt das ebenso.
 
 Eine über ihre Zahlen gefundene Zeile, zu der genau eine Buchung passt,
 behält ihre Bestätigung und sagt „Über Datum und Beträge gefunden“. Ein
@@ -849,15 +898,19 @@ Identitäten** (ADR-0029) gegen die bestehenden Einträge aufgelöst: zuerst
 ISIN — aktuelle ISINs, dann erfasste Alt-ISIN-Aliase —, dann WKN, dann
 Ticker+Währung, dann Name+Währung. Jede Stufe greift nur, wenn der
 Identifikator auf beiden Seiten vorhanden ist und genau einen Kandidaten
-auswählt. Das Matching verändert die Stammdaten des getroffenen Wertpapiers
-nie: eine Umbenennung im Export ändert implizit nichts. Ein Wertpapier, das
-der Import für eine frühere Zeile der Datei anlegt, wird von den späteren
-Zeilen getroffen wie ein gespeichertes: Die Vorschau löst jede Zeile in der
-Reihenfolge der Datei auf und zählt dabei die Wertpapiere mit, die der Import
-in den Zeilen davor anlegen wird. So zeigt sie eine spätere Zeile so, wie der
-Import sie bucht (diesem neuen Wertpapier zugeordnet, oder als Entscheidung,
-wenn ihre Identifikatoren woandershin zeigen). Ein Wertpapier, das Sie in
-einer Entscheidungszeile anlegen lassen, zählt erst mit der Bestätigung.
+auswählt. Ein Name, dessen Wörter überwiegend aus einem Zeichen bestehen, und
+derselbe Name ohne Leerzeichen (`V + S AG`, `V+SAG`) gelten als ein Name, weil
+ein JSON-Import beide Formen gespeichert haben kann (siehe
+[Buchstaben-getrennte Namen](/de/handbook/securities.html#buchstaben-getrennte-namen-aus-portfolio-performance)).
+Das Matching verändert die Stammdaten des getroffenen Wertpapiers nie: eine
+Umbenennung im Export ändert implizit nichts. Ein Wertpapier, das der Import
+für eine frühere Zeile der Datei anlegt, wird von den späteren Zeilen getroffen
+wie ein gespeichertes: Die Vorschau löst jede Zeile in der Reihenfolge der
+Datei auf und zählt dabei die Wertpapiere mit, die der Import in den Zeilen
+davor anlegen wird. So zeigt sie eine spätere Zeile so, wie der Import sie
+bucht (diesem neuen Wertpapier zugeordnet, oder als Entscheidung, wenn ihre
+Identifikatoren woandershin zeigen). Ein Wertpapier, das Sie in einer
+Entscheidungszeile anlegen lassen, zählt erst mit der Bestätigung.
 
 Das Vorschau-Panel **Wertpapiere aus dem Export** zeigt das Ergebnis:
 

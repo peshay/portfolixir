@@ -174,7 +174,8 @@ defmodule Portfolixir.Imports.PortfolioPerformance do
 
   @doc """
   The row message for a credit whose own booking would move 0 or less
-  (ADR-0053 A5, #1118), or `nil`. Only a positive amount is importable, so
+  (ADR-0053 A5, #1118), judged on the amount the ledger's column keeps, or
+  `nil`. Only a positive amount is importable, so
   the apply would skip such a row, its split-off refund with it, and leave a
   sale's position held; the preview names it instead, with the remedy, and
   the rest of the file previews. It fails closed, as §2 does, whether or not
@@ -196,7 +197,8 @@ defmodule Portfolixir.Imports.PortfolioPerformance do
   """
   @spec credit_error(:debit | :credit | nil, Decimal.t() | nil, map()) :: String.t() | nil
   def credit_error(:credit, %Decimal{} = booked, written) do
-    if Decimal.compare(booked, 0) != :gt, do: credit_message(written)
+    unless Decimal.gt?(Transaction.column_value(:gross_amount, booked), 0),
+      do: credit_message(written)
   end
 
   def credit_error(_direction, _booked, _written), do: nil
@@ -572,6 +574,8 @@ defmodule Portfolixir.Imports.PortfolioPerformance do
   `nil`. Both parsers run it on every entry they build, so a row the apply
   could never book is named in the preview instead:
 
+    * a kind the ledger books on a security, without one (#1305): a CSV row
+      with a blank `Wertpapier`, a JSON v1 row without its `security`;
     * a security reference that names nothing — no name, ISIN, WKN or ticker
       in catalog normal form — is not a security (E25 S5, F33);
     * an ISIN that fails the catalog's predicate (`Portfolixir.Catalog.Isin`,
@@ -581,13 +585,84 @@ defmodule Portfolixir.Imports.PortfolioPerformance do
       (`Portfolixir.Catalog.Currencies.supported?/1`, #948), each with its
       own message (`currency_message/2`). An absent currency passes: the
       apply reads it as its default. The CSV parser books every row in EUR
-      and writes no security currency, so it never trips this check.
+      and writes no security currency, so it never trips this check;
+    * a kind that moves shares without a quantity above 0
+      (`Ledger.Transaction`'s per-kind rule), which the apply would refuse
+      with the whole file. The price has the same rule, and each parser
+      judges it in the terms of its own file (`negative?/2`).
   """
   @spec row_error(Entry.t()) :: String.t() | nil
   def row_error(%Entry{} = entry) do
-    blank_security_error(entry) || isin_error(entry) || text_error(entry) ||
-      bounds_error(entry) || currency_error(entry)
+    security_error(entry) || blank_security_error(entry) || isin_error(entry) ||
+      text_error(entry) || quantity_error(entry) || bounds_error(entry) || currency_error(entry)
   end
+
+  # #1305: the ledger books these kinds on a security
+  # (`Ledger.Transaction`'s per-kind required fields), so a row naming none
+  # would preview clean and then fail the whole file at the apply on
+  # "Security can't be blank"; it is the row's error instead. An interest
+  # payment, a fee or a tax books with or without one.
+  defp security_error(%Entry{security: nil, kind: kind}) do
+    case kind do
+      "dividend" -> gettext("dividend without a security — row not imported")
+      "buy" -> gettext("purchase without a security — row not imported")
+      "sell" -> gettext("sale without a security — row not imported")
+      "inbound_delivery" -> gettext("inbound delivery without a security — row not imported")
+      "outbound_delivery" -> gettext("outbound delivery without a security — row not imported")
+      "security_transfer" -> gettext("security transfer without a security — row not imported")
+      _books_without_one -> nil
+    end
+  end
+
+  defp security_error(%Entry{}), do: nil
+
+  # The kinds the ledger books on a quantity above 0. A dividend may name the
+  # shares it was paid on, and books without them. The check comes before
+  # `bounds_error/1`, so a quantity the ledger rounds to 0 is named for
+  # itself, not for the price past its column that the JSON parser derives
+  # from it.
+  @share_kinds ~w(buy sell inbound_delivery outbound_delivery security_transfer)
+
+  defp quantity_error(%Entry{kind: kind, quantity: quantity}) when kind in @share_kinds do
+    unless quantity && Decimal.gt?(Transaction.column_value(:quantity, quantity), 0),
+      do: quantity_message(kind)
+  end
+
+  defp quantity_error(%Entry{}), do: nil
+
+  defp quantity_message("buy"),
+    do: gettext("buy without a quantity above 0 — row not imported")
+
+  defp quantity_message("sell"),
+    do: gettext("sell without a quantity above 0 — row not imported")
+
+  defp quantity_message("inbound_delivery"),
+    do: gettext("inbound delivery without a quantity above 0 — row not imported")
+
+  defp quantity_message("outbound_delivery"),
+    do: gettext("outbound delivery without a quantity above 0 — row not imported")
+
+  defp quantity_message("security_transfer"),
+    do: gettext("transfer without a quantity above 0 — row not imported")
+
+  @doc """
+  Whether the ledger would keep `value` below 0 in the column of `field`,
+  rounded first, as the changeset rounds it before its sign checks (ADR-0016
+  §2):
+
+    * a `:price` below 0 it refuses on a trade and on a delivery (0 is a free
+      allotment or a worthless write-off). A CSV row's price is its `Kurs`; a
+      JSON v1 purchase's is derived from its `amount`, so each parser names
+      the row in its file's terms;
+    * `:taxes` below 0 are a tax refund to split off (ADR-0053 A1), and
+      `:fees` below 0 a fee refund (A9). A unit the column rounds to 0, the
+      residue a converter's binary floats leave (-2.2e-16), is neither.
+  """
+  @spec negative?(:price | :taxes | :fees, Decimal.t() | nil) :: boolean()
+  def negative?(_field, nil), do: false
+
+  def negative?(field, %Decimal{} = value),
+    do: Decimal.lt?(Transaction.column_value(field, value), 0)
 
   # #948: both currencies are judged by the catalog's one list, the rule the
   # security and exchange-rate changesets apply, so a code the instance could
@@ -679,6 +754,49 @@ defmodule Portfolixir.Imports.PortfolioPerformance do
   """
   @spec missing_date_message() :: String.t()
   def missing_date_message, do: gettext("no date — row not imported")
+
+  @doc """
+  The row message for a booking of `kind` whose row names no account to book
+  it on (#1044): a CSV row with a blank `Konto`, a JSON row without its
+  `account`. A transfer reads "transfer" whether it moves cash or shares, as
+  the message for its missing counter account does.
+  """
+  @spec no_account_message(String.t()) :: String.t()
+  def no_account_message("buy"),
+    do: gettext("buy without an account — row not imported")
+
+  def no_account_message("sell"),
+    do: gettext("sell without an account — row not imported")
+
+  def no_account_message("dividend"),
+    do: gettext("dividend without an account — row not imported")
+
+  def no_account_message("interest"),
+    do: gettext("interest without an account — row not imported")
+
+  def no_account_message("deposit"),
+    do: gettext("deposit without an account — row not imported")
+
+  def no_account_message("removal"),
+    do: gettext("removal without an account — row not imported")
+
+  def no_account_message("fee"),
+    do: gettext("fee without an account — row not imported")
+
+  def no_account_message("tax"),
+    do: gettext("tax without an account — row not imported")
+
+  def no_account_message("tax_refund"),
+    do: gettext("tax refund without an account — row not imported")
+
+  def no_account_message("inbound_delivery"),
+    do: gettext("inbound delivery without an account — row not imported")
+
+  def no_account_message("outbound_delivery"),
+    do: gettext("outbound delivery without an account — row not imported")
+
+  def no_account_message(kind) when kind in ~w(cash_transfer security_transfer),
+    do: gettext("transfer without an account — row not imported")
 
   @doc """
   A value from the file as a message names it: cut at 40 characters, the cut

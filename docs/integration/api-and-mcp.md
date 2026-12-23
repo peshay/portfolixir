@@ -784,7 +784,9 @@ confirms with the same `plan_digest`, so both see the same plan.
     moved, where a sale closes a lot booked in another currency), so look
     for the euro figure there, not for the preview's amount converted
     (since Sprint 40, #1523). `realized_result` in
-    `positions` is the depot's moving-average result, not this figure.
+    `positions` is the depot's moving-average result, not this figure, and
+    `null` for a sale of more shares than the depot then held, or of shares
+    a transfer brought in that the sending depot did not hold.
 
   Every quantity, close, weight and decimal is a string. The digest covers
   both securities, every booking of either, their quotes, category
@@ -1871,8 +1873,9 @@ one value, `aligned`. `data` carries:
   day, the window can be older than them); or `null`.
 - `cycles` — one window per pair of confirmed halvings, oldest first, and
   the open one since the last: `start`, `end` (`null` for the open window),
-  `start_height`, `end_height`, `kind` (`complete`, `partial` when it starts
-  more than 7 days before the first stored close, `open`, or `no_closes`),
+  `start_height`, `end_height`, `kind` (`complete`, `partial` when it is
+  closed and starts more than 7 days before the first stored close, `open`
+  however late the closes start, or `no_closes`),
   `final` (`false` for the open window), `partial`, `closes` (how many),
   `first_close`, `last_close`, `max_gap_days` (the most calendar days
   between two consecutive closes; a day without a close is skipped, never
@@ -2092,6 +2095,9 @@ security and on listings and write responses:
 - `two_scales` — `null`, or the finding that the bond is **priced on two
   scales**: its `direction`, its `latest_quote`, the count of
   `unit_scale_bookings` and the `last_unit_scale_booking`, and the `rule`.
+  `latest_quote` is the latest stored quote, also while the `price` above is
+  a newer own booking, so the finding is the one `data_quality=two_scales`
+  lists the bond for.
   - `direction: "forward"` — a latest quote 20 to 500 times a booked price
     per unit (a buy's or a priced inbound delivery's): quotes near 100
     beside bookings near 1. Every money figure of such a bond is a hundred
@@ -2731,11 +2737,15 @@ Example quote sync response:
   would have to be restated or moved, or `unstorable_anchor` for an anchor
   whose restated amount would need more than the amount column's 6 decimal
   places — the other account's balance carries the fraction of a trade
-  booked without its amount; record that amount, then preview again),
-  `errors.detail` and `errors.guards`; for the last two `errors.anchors`
-  names each anchor (`id`, `date`, `cash_account_id`), and for
-  `unstorable_anchor` `errors.bookings` names the trades booked without
-  their amount.
+  booked without its amount; record that amount, then preview again — or
+  more than its 14 digits before the decimal point, where the two balances
+  add up to too much), `errors.detail` and `errors.guards`; for the last two
+  `errors.anchors` names each anchor (`id`, `date`, `cash_account_id`), and
+  for `unstorable_anchor` `errors.bookings` names the trades booked without
+  their amount whose fraction a named anchor would take in: those on the
+  other account, up to the anchor's day and after that account's own last
+  anchor before it. Without such a trade the sum is too large, and
+  `errors.bookings` is absent.
   An unknown source answers `404`, a source already merged `409`
   `already_merged` with `errors.merged_into`, a missing `target_id` `422`.
   The `200` carries:
@@ -2959,9 +2969,12 @@ Example quote sync response:
     the depot's moving-average result, not the app's realized gains: over
     the position's sales, each sale's quantity times its price in the
     security's currency less the cost it removed at the running average, and
-    `null` where that price or cost is not derivable. The FIFO realized
-    gains (`GET /api/v1/realized_gains`, a security's trades) do not change
-    in a depot merge unless equal bookings are removed as duplicates, which
+    `null` where that price or cost is not derivable, as for a sale of more
+    shares than the depot then held, or of shares a transfer brought in that
+    the sending depot did not hold (beyond 0.000001, a split's rounding):
+    those shares have no cost. The FIFO realized gains
+    (`GET /api/v1/realized_gains`, a security's trades) do not change in a
+    depot merge unless equal bookings are removed as duplicates, which
     takes them out of the queue: the FIFO queue belongs to the security, not
     the depot;
     `rounding_differences` lists, per position and split date, each split
@@ -3108,13 +3121,21 @@ Example account payloads:
   `inbound_delivery`, `outbound_delivery` and `security_transfer`
   (`balance_adjustment` is written through the dedicated balance-snapshot
   endpoint, `split` through the split routes below).
+  A buy or a sell books to its depot's cash account: leave `cash_account_id`
+  out (`null` and `""` count as left out). Another account answers 422 on
+  `errors.cash_account_id` ("must match the selected depot"), and so does a
+  value that is no id ("is invalid"); nothing is booked. A wrong depot answers
+  422 on `errors.securities_account_id` and names no left-out account beside
+  it: "must belong to the selected portfolio" for another portfolio's depot,
+  "does not exist" for an unknown one, "is invalid" for a value that is no id
+  and "can't be blank" for a missing one.
   Booking semantics worth knowing before the first write: a dividend's
   `gross_amount` is the NET cash credited to the account — withheld taxes ride
   in `taxes`, and the income report reconstructs gross as net plus withheld
   tax. An inbound delivery recorded without a
-  `price` enters the cost basis at zero — supply the acquisition price when it
-  is known; an outbound delivery removes cost at the position's running
-  average, so its price is informational only. When reconciling a difference, prefer booking the missing transaction
+  `price` enters the cost basis at zero, in whatever currency it is booked —
+  supply the acquisition price when it is known; an outbound delivery removes
+  cost at the position's running average, so its price is informational only. When reconciling a difference, prefer booking the missing transaction
   of the correct kind — balance snapshots and unpriced inbound deliveries are last
   resorts that make numbers look right while distorting cost basis. Amounts
   are positive magnitudes — the kind implies the direction; only
@@ -3175,7 +3196,25 @@ Example account payloads:
   flows.
 - `GET /api/v1/transactions/:id` returns one transaction.
 - `PATCH /api/v1/transactions/:id` updates a transaction (e.g. to fix a
-  mis-imported booking); the per-kind validation still applies. An imported
+  mis-imported booking); the per-kind validation still applies. A buy or a
+  sell moved to another depot (`securities_account_id`) books to that depot's
+  cash account, as a new one does: leave `cash_account_id` out, since another
+  account named beside the new depot answers 422 on `errors.cash_account_id`
+  ("must match the selected depot"). A depot of another portfolio needs its
+  `portfolio_id` beside it, or the update answers 422 on
+  `errors.securities_account_id` ("must belong to the selected portfolio").
+  An update that moves a booking to a cash account in another currency, by its
+  depot or by `cash_account_id`, states anew every amount the row stores in
+  the old account's currency (ADR-0015): `gross_amount`, `settlement_amount`,
+  `settlement_fx_rate`, `fees` and `taxes`, and the `price` too when the
+  `currency_code` it was booked in changes with it, `null` for one the booking
+  no longer has. Each one left out answers 422 on its field ("is stored in
+  EUR: state it in GBP") and nothing is saved; no rate converts a stored
+  amount. A figure of `"0"` need not be stated, and a cash transfer carries
+  one amount in the currency the update names. While the depot stays as stored, so does the cash account, also where an
+  import paired the depot with another one. An update that turns another kind
+  into a buy or a sell books it as a new one too, its depot changed or not: a
+  dividend credited to another account leaves it for the depot's. An imported
   row keeps its content hash, and a balance anchor or a split never carries
   one (ADR-0050 §1), so changing an imported row's `type` to
   `balance_adjustment` or `split` answers 422 on `errors.type`. A stored
@@ -3194,7 +3233,14 @@ Example account payloads:
   currency — a new `security_id` or `currency_code` that makes its
   currency its cash account's and its security's — falls under the rule
   too: the cash it keeps or states must agree with its figures, even when
-  no figure changes (Sprint 35's closing act). An update that changes its `quantity`, `price`, `fees` or
+  no figure changes (Sprint 35's closing act). So does an update that turns
+  another kind into such a buy or sell: a dividend with a cash of 100.00
+  patched to a buy of 10 at 81.00 answers 422 on `errors.gross_amount` naming
+  810.00, until the update states a cash that agrees. Booked in another
+  currency than its cash account's, with a `settlement_fx_rate` and no
+  `settlement_amount`, the figures give no cash to compare: the update states
+  `gross_amount` in the account's currency, as a new booking does, or answers
+  422 asking for it. An update that changes its `quantity`, `price`, `fees` or
   `taxes`, or its `type` between buy and sell, must state `gross_amount` too, or it answers 422 on `errors.gross_amount`
   ("is required when quantity, price, fees, taxes or buy/sell change on a
   booking that stores its cash"); the stated cash must agree with quantity × price
@@ -3226,9 +3272,11 @@ Example account payloads:
   reverse; normalized to lowest terms, so `10:5` previews and books as
   `2:1`). The response shows, per portfolio holding the security, the
   quantity immediately before and after the effective date and the resulting
-  current position (all Decimal strings; the ratio parts stay integers),
-  plus `warnings`: `effective_date_before_history` means the effective date
-  predates the security's earliest recorded transaction — the stored
+  current position (all Decimal strings; the ratio parts stay integers). The
+  current position counts the bookings dated up to today, as the holdings do:
+  a trade dated after today is in it from its day on. The response also
+  carries `warnings`: `effective_date_before_history` means the effective
+  date predates the security's earliest recorded transaction — the stored
   quantities may already be post-split (Portfolio Performance's split wizard
   rewrites history destructively), so booking would double-adjust. Check the
   preview before booking. The preview also renders the stored closes around
@@ -3295,8 +3343,8 @@ Example account payloads:
   `total_return_base_abs`/`total_return_base_pct` — with
   `total = price + currency` holding Decimal-exactly. A row whose
   decomposition is not derivable reports `decomposed: false` with an
-  `undecomposed_reason` (`"missing_native_cost"` — no security-currency leg
-  in the recorded booking, in which case `cost_basis`/`avg_cost`/P&L are
+  `undecomposed_reason` (`"missing_native_cost"` — a booking with a cost
+  has no security-currency leg, in which case `cost_basis`/`avg_cost`/P&L are
   `null` too; `"missing_base_cost"` — the settlement leg is not in the base
   currency; `"missing_fx"` — no stored current rate; `"no_price"`), never a
   guessed number. The response is self-describing (FR-13): it carries
@@ -3368,8 +3416,9 @@ Example account payloads:
   `holding_period_days` is
   below 365 (ADR-0034 §2 does not annualize a window under a year: 5 % in 14
   days would read as about 257 % a year), and `null` with the solver's
-  reason (`no_sign_change`, a total loss among them; `no_root`;
-  `amount_out_of_range`) when no rate solves the flows. Dividends and
+  reason (`no_sign_change`, a total loss among them; `no_root`, a rate above
+  1000, or 100,000 % a year, among them; `amount_out_of_range`) when it gives
+  no rate. Dividends and
   interest received while the trade was open are not included.
   `computation_basis.annualized_return` states the rule.
 
@@ -3387,7 +3436,12 @@ Example account payloads:
   their sale is no closed trade, and a sell larger than the shares bought
   closes what it can and leaves the rest here. Neither is in the figures, the
   list or the matrix; `computation_basis.unmatched_sells` says so. The
-  security's own trades read below lists the same sells as `orphan_sells`.
+  closed part of such a sell carries the sell's fees and taxes prorated by
+  the quantity it closes: 15 shares delivered in, 5 bought at 100 and 20
+  sold at 110 with fees 8 and taxes 32 read `proceeds` `"540"` and
+  `realized_pnl_abs` `"40"` for the 5, a quarter of the 40 charged to them.
+  The security's own trades read below lists the same sells as
+  `orphan_sells`.
 
   Since issue #1108 (the ADR-0015 amendment of 2026-10-07) a trade's fees
   and taxes are read in its cash account's currency, the currency of the
@@ -3519,7 +3573,9 @@ Example account payloads:
   answers **what each sale missed**: one row per sale booking (type `sell`,
   an orphan sell included; an outbound delivery is no sale, it moves shares
   without a price), newest first, with the sold security's price return in
-  EUR over four spans after the sale. Read-only; nothing is stored, every
+  EUR over four spans after the sale. A sale dated after today is no row
+  until its day, because a booking counts from its date (ADR-0004,
+  amendment of 2026-12-03). Read-only; nothing is stored, every
   read derives the figures from the closes and rates stored at that moment.
   Optional `portfolio_id`, `security_id`, `from` and `to` (the sale date,
   both inclusive) narrow the rows; `limit` caps them (default 100, at most
@@ -3565,7 +3621,10 @@ Example account payloads:
   that debit the same cash account, dated from the sale's date to 30
   calendar days after it, of any security other than the one sold; oldest
   proceeds first (by sale date), each buy taking at most its own cash
-  debit, so a larger buy is funded in part. Same-day sales and same-day buys
+  debit, so a larger buy is funded in part. A buy dated after today takes
+  nothing until its day: a sale of 1000 three days ago whose only buy is
+  dated four days ahead reads `no_match` with `no_buy_within_30_days` and
+  `unallocated` `"1000"` until then. Same-day sales and same-day buys
   share **pro rata** (each sale by its remaining proceeds, each buy by its
   remaining debit), never by booking id: a booking deleted and booked again
   unchanged moves no figure. A `tax_refund` of the sold security on the
@@ -3592,7 +3651,14 @@ Example account payloads:
   by about `−taxes_apart` × the bought security's return since the buy.
   A sale whose booked cash is not positive (a write-off at price 0) reads
   `no_cash_account`. It is **price only**: `income_apart` names the bought positions'
-  distributions and is never added. A span is `pending`, or `incomplete`
+  distributions and is never added. A buy's part of a distribution is its
+  shares still held the day before over the quantity held then; a sale in
+  between takes the shares bought first, as in the trades read, so the parts
+  never exceed the booked payment (20 bought, 15 sold, 10 paid on the 5 left
+  reads `"10"`). A delivery in is no buy: a position moved to another depot by
+  a delivery out and one in keeps its income, and a sale of shares delivered in
+  still closes the oldest buy.
+  A span is `pending`, or `incomplete`
   with `side` (`kept` or `switched`) and its reason. A sale of 1000 whose
   money bought 5 at 200, the sold close moving from 100 to 110 and the
   bought one to 210, reads `kept` `"1100"`, `switched` `"1050"` and
@@ -3758,8 +3824,10 @@ Example account payloads:
   WKN, ticker+currency and name+currency with the exactly-one rule applied
   across the union of those tiers — a string matching one security's WKN and
   another's ticker lands under `ambiguous` with the candidate securities,
-  never a silent pick, and a currency-less row cannot match by ticker or name
-  (`unmatched` with reason `currency_required`). The response is
+  never a silent pick; a name made mostly of one-character words matches
+  with and without its spaces (`V + S AG`, `V+SAG`), as in the import; and a
+  currency-less row cannot match by ticker or name (`unmatched` with reason
+  `currency_required`). The response is
   self-describing (`basis` with `as_of`, `scope`, and a delta note) and
   reports: `matched` rows (one per security — rows resolving to the same
   security are aggregated with their external quantities summed and the
@@ -3893,12 +3961,22 @@ Example account payloads:
   **money-weighted return** `irr` — the single annualised rate that discounts
   the period's dated external flows and terminal value back to zero
   (`NPV(r) = Σ cf/(1+r)^(days/365) = 0`), the figure Portfolio Performance
-  shows next to TTWROR. It is a Decimal string, or `null` when no rate exists
-  (fewer than two flows, all flows the same sign, or the solver does not
-  converge) or when an amount lies outside the range the solver's one float
-  step carries, which only implausible stored data reaches; the read never
+  shows next to TTWROR. `mwr` is the same rate over the window's own days,
+  not annualized (ADR-0034): read it instead of `irr` in a window shorter
+  than a year. Both are Decimal strings, or `null` when the solver settles on
+  no rate (fewer than two flows, one shared date, all flows the same sign, or
+  no convergence, as can happen with flows that several rates solve) or when
+  an amount lies outside the range the solver's one float step carries, which
+  only implausible stored data reaches; the read never
   fails on such an amount, and `computation_basis.gaps` names these cases
-  (E25 S4). A security's price on each day is ADR-0010's one rule, the one
+  (E25 S4). `irr` alone is `null` when the year's rate lies above 1000
+  (100,000 % a year), as it does for a gain of 2 % in one day, where `mwr`
+  reads `"0.02"`. For such a rate, and for a loss whose year's rate lies below
+  -0.999999, `mwr` is `null` as well where the window
+  held no money on some of its days (a view whose first position was bought
+  three days ago, a portfolio paid out before the window's end): the rate of
+  the days with money, compounded over the days without, would read 6 % in
+  three days as about 98,600 % for a year to date. A security's price on each day is ADR-0010's one rule, the one
   the valuation reads for today (see the valuation endpoint), from the
   walked portfolio's own bookings; `computation_basis.gaps` states it.
   Unknown portfolios return
@@ -4428,11 +4506,15 @@ under "Transactions and Holdings" above.)
   liability defaults to **not liable** with rate `0`.
 - `POST /api/v1/tax/profiles` records a profile from a date
   (`{"profile": {"holder": "...", "valid_from": "2024-01-01"}}`). A non-zero
-  `church_tax_rate` on a not-liable profile is rejected. `jurisdiction`
-  (currently only `DE`), `church_tax_liable`, `church_tax_rate` and
-  `assessment_type` may be left out: a new profile takes the default, a
-  `PATCH` keeps the stored value. Sent as `null`, `""` or blank, on either,
-  each answers `422` naming the field.
+  `church_tax_rate` on a not-liable profile is rejected. A liable profile needs
+  its rate: `church_tax_liable: true` without a `church_tax_rate` above `0`
+  (`"0.09"`) answers `422` on `church_tax_rate`, on a `PATCH` as well. A
+  profile stored as liable at `0` before this rule keeps its values until its
+  next `PATCH`, which names the rate or sets `church_tax_liable` to `false`.
+  `jurisdiction` (currently only `DE`), `church_tax_liable`,
+  `church_tax_rate` and `assessment_type` may be left out: a new profile takes
+  the default, a `PATCH` keeps the stored value. Sent as `null`, `""` or
+  blank, on either, each answers `422` naming the field.
 - `PATCH /api/v1/tax/profiles/:id` corrects one profile row. To record a
   *change* in the situation, create a new row with a later `valid_from` —
   editing rewrites history, adding does not.
@@ -4653,7 +4735,10 @@ church tax withheld at a zero church-tax rate.
   flag against the row's `target_weight`, which counts. A position assigned to a child counts toward that child
   **and every ancestor**, so a parent category with a target is compared
   against its subtree rather than showing 0%; the rows come back in tree order
-  (parent before its children). Because parents aggregate their children, the
+  (parent before its children). A category is a row while it, or a category
+  under it, shows a position, holds value or has a target, and is left out
+  otherwise: one whose oversold holding takes its `market_value` to zero or
+  below stays with all its `positions`. Because parents aggregate their children, the
   per-category `actual_weight` values intentionally do not sum to 1 across
   levels — only the leaves plus `unassigned` do. Each category (and
   `unassigned`) also carries `positions`: the per-security breakdown of its
@@ -4902,8 +4987,11 @@ church tax withheld at a zero church-tax rate.
 - `PUT /api/v1/portfolios/:portfolio_id/cash_target` sets (or clears with
   `null`) a view's cash target. The body is `{"cash_target_weight": "0.05"}` and
   may carry an optional `"view": id` (omitted = Gesamt). It echoes the stored
-  value back. Out-of-range weights, and weights with more than 6 decimal places,
-  return `422 Unprocessable Entity` on `cash_target_weight`, beside
+  value back. A blank text clears the target as `null` does. A body without
+  `cash_target_weight`, a misspelt key included, clears nothing: it returns
+  `422` on `cash_target_weight` ("is required") and leaves the target as stored.
+  Out-of-range weights, and weights with more than 6 decimal places,
+  return `422 Unprocessable Entity` on `cash_target_weight`. Each refusal of the weight carries
   `errors.row` `"cash"`, the row the plan editor names (issue #1143). The cash target feeds the allocation's `cash` row and the `top_level_target_sum` for the
   addressed view.
 - `PATCH /api/v1/portfolios/:portfolio_id` patches a portfolio's master data.
@@ -4935,7 +5023,8 @@ church tax withheld at a zero church-tax rate.
   `total_return_base_*`, `decomposed`/`undecomposed_reason`, against the EUR
   hub, since FIFO lots are matched per security across portfolios). A lot
   with no derivable native leg reports `null` P&L instead of a blind
-  cross-currency figure. Since issue #1369 an open lot is priced by the
+  cross-currency figure; free shares, bought at `"0"` in whatever currency,
+  have a `buy_price_native` of `"0"`, as the holding has them. Since issue #1369 an open lot is priced by the
   holdings read's rule (ADR-0010): its `latest_price` is the price on
   today, the newest of the latest quote close and the own booked prices of
   any portfolio (#1508), in the security's own currency, and the lot names
@@ -4983,7 +5072,10 @@ church tax withheld at a zero church-tax rate.
   round-trip's `buy_fees` and `buy_taxes`. A closed round-trip's `basis`
   includes the buy fees and taxes of the lots it closes, prorated, its
   `proceeds` are net of the sell's, and `realized_pnl_abs` is after all
-  four. No figure changed.
+  four. A sell larger than the shares bought charges its round-trip its fees
+  and taxes prorated by the quantity it closes (`sell_fees`, `sell_taxes`);
+  the rest goes with the quantity `orphan_sells` names and is in none of
+  these figures.
 
 ## Policy rules (ADR-0049)
 
@@ -6378,12 +6470,16 @@ executes them, and nothing places, proposes or sizes a trade.
   `Gegenkonto` per type, the EUR-only rule, and the JSON v1 variant for other
   currencies and for ISINs, with one synthetic example of each that a test
   takes through the real Imports page. It names the rows the preview refuses:
-  a transfer without both sides, a trade without its cash account, a CSV
-  number in any notation but the German one (a dot only between groups of
+  a transfer without both sides, a trade without its cash account, any row
+  without the account or depot it books on, a trade, a dividend or a share
+  movement without its security, a trade or a share movement without a
+  quantity above 0, a trade priced below 0 (in JSON v1, a purchase whose
+  amount is below its own fees and taxes) or, in the CSV, without a price, a
+  CSV number in any notation but the German one (a dot only between groups of
   three digits, the first not starting with 0, a comma before the decimals:
-  `1.5`, `12.34`, `1,234.56` and `0.125` are refused, #1491), an ISIN without a valid check digit, and, in JSON
-  v1, a currency other than those the security dialog offers. It binds the
-  agent: no broker sync, no network call and no model call, synthetic examples
+  `1.5`, `12.34`, `1,234.56` and `0.125` are refused, #1491), an ISIN without
+  a valid check digit, and, in JSON v1, a currency other than those the
+  security dialog offers. It binds the agent: no broker sync, no network call and no model call, synthetic examples
   only, and booking the converted rows one by one through
   `portfolixir.transactions.create` is not a substitute, because it skips the
   preview and the content-hash idempotency.
@@ -6928,7 +7024,8 @@ Since ADR-0020 the target tools (`portfolixir.targets.list`,
 tools (`portfolixir.portfolios.cash_target` to read,
 `portfolixir.portfolios.set_cash_target` to set or clear) also accept an optional
 `view` (a view id) that selects the target plan; omitting it addresses the
-portfolio-wide Gesamt plan. The cash target moved off the portfolio object onto
+portfolio-wide Gesamt plan. `portfolixir.portfolios.set_cash_target` requires
+`cash_target_weight`, a weight or `null` to clear. The cash target moved off the portfolio object onto
 the view (it is no part of a plan version; ADR-0027, note of 2026-12-05), but `portfolixir.portfolios.set_cash_target` without a `view` still
 steers the Gesamt cash target, so it keeps the same effect as the legacy
 portfolio `cash_target_weight` field. All cash targets and target weights are

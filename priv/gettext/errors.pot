@@ -399,3 +399,9 @@ msgstr ""
 #, elixir-autogen, elixir-format
 msgid "is not a size this widget kind takes: the sizes are the families S, M, L and XL, and row"
 msgstr ""
+
+msgid "does not exist"
+msgstr ""
+
+msgid "is stored in %{stored_currency}: state it in %{currency}"
+msgstr ""

@@ -366,6 +366,39 @@ defmodule PortfolixirWeb.Api.V1.CashMergeControllerTest do
   end
 
   # User story:
+  # As the agent asked to merge two accounts whose balances add up to more
+  # than an amount can hold,
+  # I want the same code with a detail that says the sum is too large,
+  # so that I do not send the operator looking for a trade to complete.
+  #
+  # Acceptance criteria:
+  # - The preview answers 409 unstorable_anchor with errors.anchors naming
+  #   the target's anchor, a detail stating the sum as a decimal and the 14
+  #   digits an amount holds, and no errors.bookings.
+  test "an anchor whose sum is too large answers 409 unstorable_anchor without bookings", ctx do
+    book!(ctx, ctx.source, "deposit", "99999999999999.00", ~D[2025-01-02])
+    anchor = anchor!(ctx.target, "100.00", ~D[2025-02-01])
+
+    assert %{"errors" => errors} =
+             ctx.conn
+             |> get(
+               "/api/v1/cash_accounts/#{ctx.source.id}/merge_preview?target_id=#{ctx.target.id}"
+             )
+             |> json_response(409)
+
+    assert errors["code"] == "unstorable_anchor"
+
+    assert errors["anchors"] == [
+             %{"id" => anchor.id, "date" => "2025-02-01", "cash_account_id" => ctx.target.id}
+           ]
+
+    refute Map.has_key?(errors, "bookings")
+    assert errors["detail"] =~ "100000000000099.00"
+    assert errors["detail"] =~ "14 digits before the decimal point"
+    refute errors["detail"] =~ "trade"
+  end
+
+  # User story:
   # As the agent showing the operator what a collapse changes beyond the two
   # accounts,
   # I want the preview to name the third accounts and the positions a

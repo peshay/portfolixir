@@ -9,9 +9,11 @@ defmodule Portfolixir.Imports.ApplierSettlementTest do
   alias Portfolixir.Imports.PortfolioPerformance
   alias Portfolixir.Imports.Preview
   alias Portfolixir.Imports.SecurityResolver
+  alias Portfolixir.Ledger
   alias Portfolixir.Ledger.Transaction
   alias Portfolixir.Portfolios
   alias Portfolixir.Repo
+  alias Portfolixir.WorldFixtures
 
   # All figures are synthetic (the ADR-0033 fixture family).
 
@@ -25,12 +27,12 @@ defmodule Portfolixir.Imports.ApplierSettlementTest do
     portfolio
   end
 
-  defp usd_security! do
+  defp usd_security!(isin \\ "US0000000001") do
     {:ok, security} =
       Catalog.create_security(Actor.owner_ui(), %{
         name: "Imported US Equity",
         ticker_symbol: "IUS",
-        isin: "US0000000001",
+        isin: isin,
         currency_code: "USD",
         asset_class: "equity"
       })
@@ -230,6 +232,79 @@ defmodule Portfolixir.Imports.ApplierSettlementTest do
     assert is_nil(tx.security_amount)
     assert is_nil(tx.settlement_amount)
     assert is_nil(tx.settlement_fx_rate)
+  end
+
+  # User story (a delivery row without a price moves quantity at zero cost,
+  # docs/handbook/imports.md):
+  # As a maintainer importing a Portfolio Performance JSON export that
+  # delivers shares of a USD security into a euro depot,
+  # I want the position to keep the cost and the gain of its buy,
+  # so that a delivery, which a JSON row never prices, does not blank it.
+  #
+  # Acceptance criteria (1 EUR = 1.25 USD on the buy's day, close 110 USD):
+  # - 10 bought for 800.00 EUR (1,000.00 USD) and 2 delivered in: the
+  #   delivery is stored in EUR without a price and without legs, and the
+  #   holding reads 12 shares, cost basis 1,000 USD, gain 320 USD.
+  test "a JSON delivery booked in EUR leaves the USD position's cost and gain" do
+    portfolio = portfolio!()
+    # The JSON parser reads the ISIN's check digit, so this one is valid.
+    usd = usd_security!("US0000000002")
+    WorldFixtures.put_quote!(usd, ~D[2026-02-02], "110.00")
+
+    {:ok, _} =
+      Fx.upsert_many([
+        %{
+          base_currency: "EUR",
+          quote_currency: "USD",
+          date: ~D[2026-01-15],
+          rate: "1.25",
+          source: "manual"
+        }
+      ])
+
+    row = %{
+      portfolio: "PP Depot",
+      currency: "EUR",
+      security: %{isin: usd.isin, name: usd.name, currency: "USD"}
+    }
+
+    body =
+      Jason.encode!(%{
+        version: 1,
+        transactions: [
+          Map.merge(row, %{
+            type: "PURCHASE",
+            account: "PP Cash",
+            date: "2026-01-15",
+            amount: Jason.Fragment.new("800.00"),
+            shares: Jason.Fragment.new("10")
+          }),
+          Map.merge(row, %{
+            type: "INBOUND_DELIVERY",
+            date: "2026-02-02",
+            amount: Jason.Fragment.new("170.00"),
+            shares: Jason.Fragment.new("2")
+          })
+        ]
+      })
+
+    {:ok, %Preview{errors: []} = preview} =
+      PortfolioPerformance.parse(body, filename: "pp.json")
+
+    {:ok, _result} =
+      Applier.apply(preview, %{portfolio_id: portfolio.id, default_currency_code: "EUR"})
+
+    delivery = Repo.one!(from(t in Transaction, where: t.type == "inbound_delivery"))
+
+    assert delivery.currency_code == "EUR"
+    assert is_nil(delivery.price)
+    assert is_nil(delivery.security_amount)
+
+    assert [holding] = Ledger.holdings_for_portfolio(portfolio.id)
+    assert Decimal.equal?(holding.quantity, Decimal.new("12"))
+    assert match?(%Decimal{}, holding.cost_basis), "the position reads no cost basis"
+    assert Decimal.equal?(holding.cost_basis, Decimal.new("1000"))
+    assert Decimal.equal?(holding.unrealized_pnl_abs, Decimal.new("320"))
   end
 
   # User story (sells too):

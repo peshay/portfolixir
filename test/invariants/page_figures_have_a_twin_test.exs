@@ -259,17 +259,14 @@ defmodule Portfolixir.Invariants.PageFiguresHaveATwinTest do
     ],
     {"lib/portfolixir_web/live/classifications_live.ex",
      "PortfolixirWeb.ClassificationsLive.visible_value/1"} => [
-      twin: "GET /api/v1/category-results categories[].current_value (ADR-0041 §4)",
+      twin:
+        "GET /api/v1/category-results categories[].current_value (ADR-0041 §4). The " <>
+          "Unsorted row's value is the same function over the securities the row lists " <>
+          "beneath it, each printed with its own market value; no read answers that sum, " <>
+          "because category-results reports categories, not the rest a tree files nowhere",
       pin:
         {"test/portfolixir_web/live/classifications_partial_value_test.exs",
          "a category shows its priced members' sum and names what it leaves out"}
-    ],
-    {"lib/portfolixir_web/live/classifications_live.ex",
-     "PortfolixirWeb.ClassificationsLive.unsorted_total/1"} => [
-      no_twin:
-        "the Unsorted row's value is a sum over the securities the row lists " <>
-          "beneath it, each printed with its own market value; the category-result " <>
-          "read reports categories, not the rest a tree files nowhere"
     ],
     {"lib/portfolixir_web/components/security_chart.ex",
      "PortfolixirWeb.Components.SecurityChart.point_display/3"} => [
@@ -398,7 +395,7 @@ defmodule Portfolixir.Invariants.PageFiguresHaveATwinTest do
       "the cash slice's angular span on the sunburst, its weight as a " <>
         "float; its percent and value are printed from the allocation read",
     {"lib/portfolixir_web/live/dashboard/widgets/allocation.ex",
-     "PortfolixirWeb.Dashboard.Widgets.Allocation.layout_level/3"} =>
+     "PortfolixirWeb.Dashboard.Widgets.Allocation.layout_level/4"} =>
       "a ring's arcs on the sunburst, each category's weight as a float " <>
         "offset; percent and value are printed from the allocation read",
     {"lib/portfolixir_web/live/dashboard/widgets/allocation.ex",

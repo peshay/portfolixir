@@ -715,8 +715,11 @@ defmodule Portfolixir.Portfolios.Performance do
       unvalued_cash_accounts: unvalued_cash_accounts(analysis, start_date, end_date)
     }
 
-    summary = Map.put(summary, :irr, IRR.for_summary(summary))
-    Map.merge(summary, wealth_metrics(summary))
+    # The annualized rate and its non-annualized period companion, both from
+    # one solve (ADR-0034 §2): a window under a year displays the latter.
+    summary
+    |> Map.merge(IRR.for_summary(summary))
+    |> Map.merge(wealth_metrics(summary))
   end
 
   @doc """
@@ -825,12 +828,21 @@ defmodule Portfolixir.Portfolios.Performance do
           "it still counted zero on the window's last day and, when it arrived " <>
           "inside the window while the account held money at zero, the date of its " <>
           "currency's first rate, the day the whole balance entered the result " <>
-          "(ADR-0051 §10). irr and mwr are null when " <>
-          "no rate solves the window's " <>
-          "cashflows: fewer than two, one shared date, no sign change, no root in " <>
-          "the solver's budget, or an amount outside the range its one float step " <>
+          "(ADR-0051 §10). irr (per year) and mwr (the same rate over the window's own " <>
+          "days) are both null when the solver settles on no rate for the window's " <>
+          "cashflows: fewer than two, one shared date, no sign change (a total loss among " <>
+          "them), no root in the solver's range and budget (several rates can solve flows " <>
+          "that change sign more than once, and it may then settle on none), " <>
+          "or an amount outside the range its one float step " <>
           "carries (a non-zero magnitude below 1e-300 or above 1e300, which only " <>
-          "implausible stored data reaches). irr and mwr never read at or below -1: " <>
+          "implausible stored data reaches). irr alone is null when the year's rate lies " <>
+          "above 1000 (100,000 % a year), as it does for a gain of 2 % in one day; mwr " <>
+          "is then still given where the window held a value above zero at the end of " <>
+          "every day before its last. Where it did not (a view whose first position was " <>
+          "bought inside the window, a portfolio paid out before its end), mwr is null for " <>
+          "such a rate, and for a loss whose year's rate lies below -0.999999: the rate of " <>
+          "the days with money would be compounded over the days without. " <>
+          "irr and mwr never read at or below -1: " <>
           "a rate that rounds there reads -0.999999, the solver's floor",
       assumptions:
         "result = end_value − start_value − net_external_flows over the window, in the " <>
@@ -855,17 +867,16 @@ defmodule Portfolixir.Portfolios.Performance do
     |> Decimal.sub(flows)
   end
 
-  # Money-weighted companions to TTWROR/IRR (#568, ADR-0034): the invested
-  # capital the period actually saw, the honest wealth multiple, and the
-  # non-annualized period MWR. Opening value and net period flows stay two
-  # separate numbers in the summary — this only adds their sum.
+  # Money companions to TTWROR/IRR (#568, ADR-0034): the invested capital the
+  # period actually saw and the honest wealth multiple. Opening value and net
+  # period flows stay two separate numbers in the summary — this only adds
+  # their sum.
   defp wealth_metrics(summary) do
     invested = Decimal.add(summary.start_value, summary.net_external_flows)
 
     %{
       invested_capital: invested,
-      wealth_multiple: wealth_multiple(summary.end_value, invested),
-      mwr: period_mwr(summary.irr, summary.start_date, summary.end_date)
+      wealth_multiple: wealth_multiple(summary.end_value, invested)
     }
   end
 
@@ -878,16 +889,6 @@ defmodule Portfolixir.Portfolios.Performance do
       end_value |> Decimal.div(invested) |> Decimal.round(4)
     end
   end
-
-  # The non-annualized period MWR; the float de-annualization lives in the
-  # IRR module so float64 stays confined to the solver island (ADR-0034 §2).
-  # Windows shorter than a year display this figure instead of the
-  # annualized IRR.
-  defp period_mwr(%Decimal{} = irr, %Date{} = start_date, %Date{} = end_date) do
-    IRR.period_rate(irr, Date.diff(end_date, start_date))
-  end
-
-  defp period_mwr(_irr, _start_date, _end_date), do: nil
 
   defp empty_analysis(portfolio_id, today, base, suspects) do
     %{

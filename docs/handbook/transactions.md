@@ -89,7 +89,11 @@ corrects the row **in place**: no second booking is created, the derived
 holdings follow, and the change is recorded in the audit journal with the
 previous values as its before-image — the drawer says so under its title:
 "Corrects the booking in place; the derived holdings follow, and the journal
-records the change." This is the human view of a capability the API and the
+records the change." A buy or sell moved to another depot under **Books to
+depot** takes that depot's cash account with it, as a new booking does, so
+both balances follow; while the depot stays, so does the cash account the
+booking is stored with, also one an import paired with another depot. This is
+the human view of a capability the API and the
 MCP companion have had since before the two-way coverage
 rule; nothing new was added to either.
 
@@ -235,8 +239,22 @@ their moving-average basis, the trades tab keeps the FIFO matching). Lots
 are matched first-in, first-out across all depots, split-scaled like the
 trades view, and cross-currency tranches carry the same price/currency
 decomposition as the holdings — or an honest dash when it cannot be derived.
-An entered quantity larger than the open lots is flagged with the uncovered
-shortfall.
+Its rate is the sale's own: the settlement amount over the sale's value in
+the security's currency or, while neither figure is typed, the rate stored on
+or before the sale's date. A rate that moved since the sale changes nothing.
+The lots are those open **on the sale's own date** (today while no date is
+typed), after the bookings before it: a sale entered late, before one
+already stored, takes the older lot. While you correct a stored sell, that
+sell is left out of its own match, so the preview names the lots its closed
+trade has on the Trades tab once you save, and it is in that trade's
+currency: an imported sale of a dollar security, booked in euros, shows its
+lots' prices and its gain in euros. A lot with no figure in the sale's
+currency shows a dash that says why, and so does the total. A sale dated
+before a split is previewed in the shares of its day: its lots, and the
+stored price where none is typed, which the line above the lots then says
+("Priced at the latest stored price, in the shares of the sale's day:
+110.00."). An entered quantity larger than the open lots is flagged with the
+uncovered shortfall, also when no lot is open on the date.
 
 #### Reading the History
 
@@ -411,7 +429,8 @@ security's own currency. The cost basis follows the shares: buys (and inbound
 deliveries recorded with a price) add cost, sells and outbound deliveries take
 it out at the running average, and a security transfer carries the cost of the
 moved shares into the receiving depot. A delivery recorded without a price
-moves quantity at zero cost, since no own purchase cost is known for it.
+moves quantity at zero cost, in whatever currency it is booked, since no own
+purchase cost is known for it.
 
 **A booking counts from its date** (#1509; ADR-0004, amendment of
 2026-12-03). A booking dated after today — a value-dated deposit, a buy
@@ -452,6 +471,9 @@ the amount; a note, a fee or a date changes neither. Both are prefilled from the
 booking date and say so — a suggestion, the broker statement wins; with no
 stored rate the block says that too and waits for the statement's figure. The
 price is entered in the security's currency, fees and taxes in the account's.
+Choosing a depot whose account is in another currency empties the settlement
+and suggests it in that currency, since an amount settled in euros is none in
+pounds; the fees and taxes stay as typed, so check them against the statement.
 Saved, the booking is in the security's currency, and its cash amount is
 computed from the settlement, fees and taxes, so the form never produces a
 booking the rule below refuses. A trade worth nothing (a free allotment at
@@ -460,6 +482,14 @@ the account's currency removes its settlement figures and lets the cash follow
 the new quantity, price and fees. Before Sprint 15 the form booked such a trade
 in the account's currency, reading the security's price as if it were in
 euros.
+
+**Correcting an imported trade across currencies.** The Portfolio Performance
+import books a USD security bought from a EUR account in EUR, with the
+settlement figures beside it. The drawer keeps such a booking in its currency
+("Currency: EUR") and can move it to another EUR depot. A depot whose account
+is in another currency is refused with the currencies the trade could be booked
+in, because the price and the cash would become pounds or dollars unchanged:
+delete the booking and record it on that depot with its statement's figures.
 
 **Correcting a trade stored without its legs** (issue #1335). An import made
 before the history backfill could derive settlement legs may have stored a

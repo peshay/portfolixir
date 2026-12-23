@@ -450,6 +450,84 @@ defmodule Portfolixir.Ledger.SplitsTest do
     assert Decimal.equal?(row.current_position, Decimal.new("20"))
   end
 
+  # User story (ADR-0004, amendment of 2026-12-03, point 1):
+  # As a local portfolio maintainer (or the agent) recording a split while a
+  # trade is stored with a date ahead,
+  # I want the preview's resulting current position to count that trade from
+  # its date,
+  # so that the figure shown for today is the one the holdings read once the
+  # split is booked.
+  #
+  # Acceptance criteria:
+  # - 8 held, a 3:1 split two days ago and a trade of 3 dated seven days
+  #   ahead: the preview states 24 for the buy and for the sale, the position
+  #   read right after the booking. A trade dated today counts: 27 and 21.
+  # - Previewed again, the booked split states the same position.
+  for {label, trade, days, position} <- [
+        {"a buy dated a week ahead is not in it", :buy, 7, "24"},
+        {"a sale dated a week ahead is not in it", :sell, 7, "24"},
+        {"a buy dated tomorrow is not in it", :buy, 1, "24"},
+        {"a buy dated today is in it", :buy, 0, "27"},
+        {"a sale dated today is in it", :sell, 0, "21"}
+      ] do
+    test "the preview's resulting position is the one held after the booking: #{label}" do
+      world = base_world(name: "Ahead World", cash_name: "AW Cash", depot_name: "AW Depot")
+      security = create_security!(name: "Ahead Co", ticker: "AHC")
+      today = Clock.today()
+      attrs = split_attrs(security, date: Date.add(today, -2), numerator: 3)
+      opts = [quantity: "3", price: "100", date: Date.add(today, unquote(days))]
+
+      buy!(world, security, quantity: "8", price: "100", date: Date.add(today, -30))
+
+      case unquote(trade) do
+        :buy -> buy!(world, security, opts)
+        :sell -> sell!(world, security, opts)
+      end
+
+      assert {:ok, %{portfolios: [previewed]}} = Splits.preview_split(attrs)
+      assert Decimal.equal?(previewed.quantity_before, Decimal.new("8"))
+      assert Decimal.equal?(previewed.quantity_after, Decimal.new("24"))
+      assert Decimal.equal?(previewed.current_position, Decimal.new(unquote(position)))
+
+      assert {:ok, [_split]} = Splits.book_split(Actor.owner_ui(), attrs)
+      assert Decimal.equal?(position(world, security), previewed.current_position)
+
+      assert {:ok, %{portfolios: [again]}} = Splits.preview_split(attrs)
+      assert again.already_booked
+      assert Decimal.equal?(again.current_position, previewed.current_position)
+    end
+  end
+
+  # User story (ADR-0004, amendment of 2026-12-03, point 1):
+  # As a local portfolio maintainer (or the agent) recording a split,
+  # I want a portfolio whose only trade is dated ahead left out of the
+  # preview,
+  # so that the preview lists the portfolios that hold the security today or
+  # held it at the split, and answers as the booking does when none is left.
+  #
+  # Acceptance criteria:
+  # - Portfolio A holds 8, portfolio B only has a buy dated ahead: the
+  #   preview of a 3:1 split lists A alone.
+  # - With portfolio B alone the preview answers {:error, :no_position}, as
+  #   the booking does.
+  test "a portfolio whose only buy is dated ahead is no row of the preview" do
+    world_a = base_world(name: "Held Today", cash_name: "HT Cash", depot_name: "HT Depot")
+    world_b = base_world(name: "Held Later", cash_name: "HL Cash", depot_name: "HL Depot")
+    security = create_security!(name: "Later Co", ticker: "LTR")
+    today = Clock.today()
+    attrs = split_attrs(security, date: Date.add(today, -2), numerator: 3)
+
+    buy!(world_b, security, quantity: "3", price: "100", date: Date.add(today, 7))
+
+    assert {:error, :no_position} = Splits.preview_split(attrs)
+    assert {:error, :no_position} = Splits.book_split(Actor.owner_ui(), attrs)
+
+    buy!(world_a, security, quantity: "8", price: "100", date: Date.add(today, -30))
+
+    assert {:ok, preview} = Splits.preview_split(attrs)
+    assert Enum.map(preview.portfolios, & &1.portfolio_id) == [world_a.portfolio.id]
+  end
+
   # User story (E17 closing-act review, finding 4 — int4 bound):
   # As an API consumer sending an oversized ratio part,
   # I want values beyond the int4 column range rejected as :invalid_ratio,

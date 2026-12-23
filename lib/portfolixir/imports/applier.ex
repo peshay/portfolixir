@@ -117,7 +117,7 @@ defmodule Portfolixir.Imports.Applier do
   - Inserts one ledger row per entry, branching by kind.
   - Skips degenerate rows that can never form a valid transaction — a
     cash kind with a zero or missing gross_amount (e.g. a 0 EUR tax
-    line), or a kind no export carries (a balance anchor or a split,
+    line, or an amount the column rounds to 0), or a kind no export carries (a balance anchor or a split,
     ADR-0050 §1) — recording each in `skipped_entries` with its row and a
     reason instead of aborting the whole import (#482). Genuine
     changeset/FK errors still roll the whole transaction back.
@@ -546,10 +546,15 @@ defmodule Portfolixir.Imports.Applier do
   @doc """
   The economic keys the apply would reach for each row of `preview` that no
   stored content hash holds, under the preview's prefill (ADR-0053 A12,
-  #1205): `%{{source_row, companion_index} => %{booked: key, old: key |
-  nil}}`, the key of the booking as the file reads it today and, where it
-  differs, the key under A4's old reading (the hash's amount as the cash,
-  a JSON trade's hash price as the price). Judged by the same rolled-back
+  #1205): `%{{source_row, companion_index} => [%{booked: key, old: key |
+  nil}, ...]}`, every key the apply's pre-import check asks for the row.
+  `booked` is the key of the booking as the file reads it today and, where
+  it differs, `old` the key under A4's old reading (the hash's amount as the
+  cash, a JSON trade's hash price as the price). The first element reads the
+  row with the security it names; an interest row that names one has a
+  second, the same two keys with no security, which a coupon imported before
+  the importer kept its bond holds (ADR-0051's amendment of 2026-10-09,
+  point 4). Judged by the same rolled-back
   run as the dry run of `reimport_counts/3`; a row whose account or
   security does not exist yet carries a placeholder that matches nothing.
   `:error` without a portfolio, or when the run stops. Writes nothing.
@@ -1383,7 +1388,9 @@ defmodule Portfolixir.Imports.Applier do
   (`Entry.flatten/1`'s order) in `portfolio_id`, in file order: the hashes the
   apply's first check looks up (ADR-0050 §3) — a row's own hash and the one
   the Sprint 15 formula gave it (E25 S5, F36), a companion's hash with its
-  parent and the hashes it carried as a row of its own (F37). A transaction
+  parent and the hashes it carried as a row of its own (F37), and each of
+  them over the joined form of the security's name and over that name as the
+  file writes it (`ImportHash.identifying/2`). A transaction
   holding any of them is the row's stored booking: the apply skips the row
   as a hash hit, and the cash correction of ADR-0053 §6 compares it with
   the row. Computes; never reads the database.
@@ -1395,16 +1402,17 @@ defmodule Portfolixir.Imports.Applier do
   # Each row's content hash and every stored hash that identifies it; a
   # companion is hashed with the row before it.
   defp row_identities(flat_entries, portfolio_id) do
-    {identities, _parent_hash} =
+    {identities, _parent} =
       Enum.map_reduce(flat_entries, nil, fn
-        %Entry{companion_index: nil} = entry, _parent_hash ->
-          hash = ImportHash.compute(entry, portfolio_id)
-          hashes = Enum.reject([hash, ImportHash.legacy(entry, portfolio_id)], &is_nil/1)
-          {{hash, hashes}, hash}
+        %Entry{companion_index: nil} = entry, _parent ->
+          [hash | _] = hashes = ImportHash.identifying(entry, portfolio_id)
+          {{hash, hashes}, entry}
 
-        %Entry{companion_index: index} = entry, parent_hash ->
-          hash = ImportHash.companion(parent_hash, index, entry, portfolio_id)
-          {{hash, companion_hashes(hash, entry, portfolio_id)}, parent_hash}
+        %Entry{companion_index: index} = entry, parent ->
+          [hash | _] =
+            hashes = ImportHash.identifying_companion(parent, index, entry, portfolio_id)
+
+          {{hash, hashes}, parent}
       end)
 
     identities
@@ -1950,13 +1958,7 @@ defmodule Portfolixir.Imports.Applier do
   # and the insert leave the row's outcome in `state.outcome`.
   defp process_row(%Entry{companion_index: nil} = entry, state) do
     with {:ok, state} <- process_entry(entry, %{state | outcome: nil}) do
-      parent = %{
-        row: entry.source_row,
-        hash: ImportHash.compute(entry, state.portfolio_id),
-        outcome: state.outcome
-      }
-
-      {:ok, %{state | parent: parent}}
+      {:ok, %{state | parent: %{entry: entry, outcome: state.outcome}}}
     end
   end
 
@@ -1976,7 +1978,7 @@ defmodule Portfolixir.Imports.Applier do
   # parent collapsed onto that companion's parent; otherwise it books. A
   # companion of a row that is not imported (unimportable, an internal
   # transfer, an undecided security) is skipped with it.
-  defp process_companion(entry, index, %{parent: %{outcome: outcome, hash: parent_hash}} = state)
+  defp process_companion(entry, index, %{parent: %{outcome: outcome, entry: parent}} = state)
        when outcome in [:inserted, :collapsed] or
               (is_tuple(outcome) and elem(outcome, 0) == :duplicate) do
     case unimportable(entry) do
@@ -1984,9 +1986,10 @@ defmodule Portfolixir.Imports.Applier do
         {:ok, record_skip(state, entry, reason)}
 
       nil ->
-        import_hash = ImportHash.companion(parent_hash, index, entry, state.portfolio_id)
+        [import_hash | _] =
+          hashes = ImportHash.identifying_companion(parent, index, entry, state.portfolio_id)
 
-        case hash_layer(companion_hashes(import_hash, entry, state.portfolio_id), state) do
+        case hash_layer(hashes, state) do
           nil -> insert_companion(entry, import_hash, outcome == :collapsed, state)
           layer -> {:ok, record_duplicate(state, entry, layer)}
         end
@@ -2005,7 +2008,7 @@ defmodule Portfolixir.Imports.Applier do
     do: {:ok, record_held_back(state, entry, other_id)}
 
   defp process_companion(entry, _index, state) do
-    parent_row = state.parent && state.parent.row
+    parent_row = state.parent && state.parent.entry.source_row
 
     {:ok,
      record_skip(
@@ -2013,21 +2016,6 @@ defmodule Portfolixir.Imports.Applier do
        entry,
        "skipped: the row it was split from (row #{parent_row}) was not imported"
      )}
-  end
-
-  # Every hash that identifies a stored companion: its own, and the one the
-  # Sprint 15 formula gave it as a row of its own (a standalone refund row
-  # with the same fields holds that one too — the closed direction, as for
-  # F36's legacy hash).
-  defp companion_hashes(import_hash, %Entry{} = entry, portfolio_id) do
-    Enum.reject(
-      [
-        import_hash,
-        ImportHash.compute(entry, portfolio_id),
-        ImportHash.legacy(entry, portfolio_id)
-      ],
-      &is_nil/1
-    )
   end
 
   # A companion no stored hash holds: its accounts and security are its
@@ -2086,10 +2074,9 @@ defmodule Portfolixir.Imports.Applier do
         {:ok, record_skip(state, entry, reason)}
 
       nil ->
-        import_hash = ImportHash.compute(entry, state.portfolio_id)
-        legacy_hash = ImportHash.legacy(entry, state.portfolio_id)
+        [import_hash | _] = hashes = ImportHash.identifying(entry, state.portfolio_id)
 
-        case hash_layer(Enum.reject([import_hash, legacy_hash], &is_nil/1), state) do
+        case hash_layer(hashes, state) do
           nil -> do_process_entry(entry, import_hash, state)
           layer -> {:ok, record_duplicate(state, entry, layer)}
         end
@@ -2109,7 +2096,8 @@ defmodule Portfolixir.Imports.Applier do
   @doc """
   Why `entry` can never become a transaction, or `nil`: a kind no export
   carries (`{:never_imported, kind}`), or a kind that settles cash without a
-  positive amount (`{:no_amount, kind}`). The result's `skipped_entries`
+  positive amount (`{:no_amount, kind}`), read as the ledger's column keeps
+  it: an amount that rounds to 0 is none. The result's `skipped_entries`
   name the reason as text; the Imports page states it in its own words
   (board ux-design-2026-10-07/01-import-preview, found while drawing 1).
   """
@@ -2119,18 +2107,24 @@ defmodule Portfolixir.Imports.Applier do
     do: {:never_imported, kind}
 
   def unimportable_reason(%Entry{kind: kind, gross_amount: amount}) do
-    if kind not in @cashless_kinds and
-         (is_nil(amount) or Decimal.compare(amount, Decimal.new(0)) != :gt),
-       do: {:no_amount, kind}
+    if kind not in @cashless_kinds and not positive_amount?(amount), do: {:no_amount, kind}
   end
+
+  defp positive_amount?(nil), do: false
+
+  defp positive_amount?(%Decimal{} = amount),
+    do: Decimal.gt?(Transaction.column_value(:gross_amount, amount), 0)
 
   # `:hash` when a transaction holds the hash (an exact re-insert, or an exact
   # duplicate earlier in this file: the query sees this transaction's own
   # inserts), `:retired` when a merge removed the row that held it (§3).
   #
   # A row whose fields carry the hash's separator is also looked up by the
-  # hash the Sprint 15 formula gave it (E25 S5, F36): a row stored before the
-  # hash became injective keeps being recognised, so nothing books twice.
+  # hash the Sprint 15 formula gave it (E25 S5, F36), and one whose security's
+  # name has a joined form by the hash over that form, or over the name the
+  # file writes where the parser joined it (`ImportHash.identifying/2`): a row
+  # stored under an earlier reading, or from the other format, keeps being
+  # recognised, so nothing books twice.
   # The dry run (H53) stores nothing, so a row repeating one it would have
   # inserted is found in its own record first.
   defp hash_layer(hashes, state) do
@@ -3067,8 +3061,8 @@ defmodule Portfolixir.Imports.Applier do
   # (E25 S5, F37): the in-run key would take two equal refunds of two
   # different rows for one.
   defp insert_transaction(entry, attrs, state, collapse? \\ true) do
-    key = DedupKey.of(attrs)
-    state = record_economic_keys(state, entry, key, attrs)
+    [%{booked: key} | _] = readings = economic_readings(entry, attrs)
+    state = record_economic_keys(state, entry, readings)
 
     # Two-layer idempotency (#533): the stored content `import_hash` skips exact
     # re-inserts (and exact within-file duplicates), and since ADR-0050 §3 it
@@ -3093,7 +3087,7 @@ defmodule Portfolixir.Imports.Applier do
     # booking stored before holds the file's amount and the old price, so
     # the pre-import set is also asked under that old reading.
     cond do
-      booked_before?(state.existing_dedup_keys, key, entry, attrs) ->
+      booked_before?(state.existing_dedup_keys, readings) ->
         {:ok, record_duplicate(state, entry, :economics)}
 
       collapse? and MapSet.member?(state.seen_run_keys, run_key(key, entry)) ->
@@ -3115,17 +3109,17 @@ defmodule Portfolixir.Imports.Applier do
     end
   end
 
-  # ADR-0053 A12 (#1205): the economic keys a row reached, under both its
+  # ADR-0053 A12 (#1205): the economic keys a row reached, under each of its
   # readings, for the import correction to find a drifted re-export's
-  # booking by its figures (`economic_keys/2`). Only a row past the hash
-  # layer gets here, its accounts and security resolved.
-  defp record_economic_keys(state, %Entry{} = entry, key, attrs) do
-    old = with %{} = old_attrs <- old_reading(entry, attrs), do: DedupKey.of(old_attrs)
-
+  # booking by its figures (`economic_keys/2`): the very keys
+  # `booked_before?/2` asks, so the correction can find every booking this
+  # check takes for the row's. Only a row past the hash layer gets here, its
+  # accounts and security resolved.
+  defp record_economic_keys(state, %Entry{} = entry, readings) do
     Map.update!(
       state,
       :economic_keys,
-      &Map.put(&1, {entry.source_row, entry.companion_index}, %{booked: key, old: old})
+      &Map.put(&1, {entry.source_row, entry.companion_index}, readings)
     )
   end
 
@@ -3147,28 +3141,27 @@ defmodule Portfolixir.Imports.Applier do
   # security before. A coupon stored then is recognised in a drifted
   # re-export and not booked twice; a pair of equal coupons of two bonds an
   # earlier import collapsed into one booking books nothing either.
-  defp booked_before?(existing_keys, key, %Entry{} = entry, attrs) do
-    MapSet.member?(existing_keys, key) or
-      Enum.any?(
-        earlier_readings(entry, attrs),
-        &MapSet.member?(existing_keys, DedupKey.of(&1))
-      )
+  defp booked_before?(existing_keys, readings) do
+    Enum.any?(readings, fn %{booked: booked, old: old} ->
+      MapSet.member?(existing_keys, booked) or MapSet.member?(existing_keys, old)
+    end)
   end
 
-  # The attrs of every reading a booking stored before could hold, other
-  # than the booked one: the hash's old reading, and each reading of a
-  # security-linked interest row without its security.
-  defp earlier_readings(%Entry{} = entry, attrs) do
-    old_readings = List.wrap(old_reading(entry, attrs))
-
-    case attrs do
-      %{type: "interest", security_id: security_id} when not is_nil(security_id) ->
-        old_readings ++ Enum.map([attrs | old_readings], &%{&1 | security_id: nil})
-
-      _other ->
-        old_readings
+  # The keys of every reading a stored booking of the row may hold, as
+  # `economic_keys/2` answers them: the booked one and the hash's old one,
+  # and both again without the security of an interest row that names one.
+  defp economic_readings(%Entry{} = entry, attrs) do
+    for reading <- [attrs | without_security(attrs)] do
+      old = with %{} = old_attrs <- old_reading(entry, reading), do: DedupKey.of(old_attrs)
+      %{booked: DedupKey.of(reading), old: old}
     end
   end
+
+  defp without_security(%{type: "interest", security_id: security_id} = attrs)
+       when not is_nil(security_id),
+       do: [%{attrs | security_id: nil}]
+
+  defp without_security(_attrs), do: []
 
   # The booking's attrs as the hash reads its row: the hash amount as its
   # cash and, on a JSON trade with a negative tax unit, the hash price as its

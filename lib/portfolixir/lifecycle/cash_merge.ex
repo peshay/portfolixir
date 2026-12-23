@@ -82,8 +82,10 @@ defmodule Portfolixir.Lifecycle.CashMerge do
   balance carries the fraction of a trade booked without its amount, whose
   cash leg is quantity × price + fees). Stored, it would be rounded, and
   step 5's exact identity could never hold; the preview refuses it
-  (`unstorable_anchor`), naming the anchor and the booking, so it never
-  promises a figure the ledger cannot store.
+  (`unstorable_anchor`), naming the anchor and the bookings whose fraction
+  it would take in, so it never promises a figure the ledger cannot store.
+  A sum with more than the column's 14 digits before the decimal point is
+  refused under the same code, with its own sentence and no booking.
   """
 
   import Ecto.Query
@@ -402,66 +404,97 @@ defmodule Portfolixir.Lifecycle.CashMerge do
   # column's 6 places) makes a restated amount the column cannot hold: the
   # stored anchor would be rounded, and the sum identity could never hold.
   # So such a merge is refused up front, naming the anchor and the trades,
-  # rather than promising a figure the ledger cannot store.
+  # rather than promising a figure the ledger cannot store. A sum with more
+  # digits before the decimal point than the column has is refused beside it,
+  # as what it is: no trade causes it, and none is named for it.
   defp unstorable_anchor_guard(plan) do
     lines =
       for {_collapse?, outcome} <- plan.outcomes,
           %{after: amount} = line <- Map.values(outcome.restatements),
-          not storable_amount?(amount),
+          too_fine?(amount) or too_large?(amount),
           uniq: true,
-          do: Map.take(line, [:row, :date, :after])
+          do: Map.take(line, [:row, :date, :side, :after])
 
     lines = Enum.sort_by(lines, & &1.row.id)
-    bookings = if lines == [], do: [], else: fractional_rows(plan)
+    too_fine = Enum.filter(lines, &too_fine?(&1.after))
+    too_large = Enum.filter(lines, &too_large?(&1.after))
+
+    bookings =
+      too_fine
+      |> Enum.flat_map(&fractional_rows(plan, &1))
+      |> Enum.uniq_by(& &1.id)
+      |> Enum.sort_by(& &1.id)
 
     :unstorable_anchor
     |> guard(
       "every restated balance anchor fits the amount column",
       lines == [],
       "every restated balance anchor fits the amount column",
-      unstorable_anchor_detail(lines, Enum.map(bookings, & &1.id))
+      Enum.join(too_fine_detail(too_fine, bookings) ++ too_large_detail(too_large), "; ")
     )
     |> put_failed(:anchors, Enum.map(lines, &anchor_ref(&1.row)))
     |> put_failed(:bookings, Enum.map(bookings, &Map.put(anchor_ref(&1), :type, &1.type)))
   end
 
   @amount_column {20, 6}
+  @amount_places elem(@amount_column, 1)
+  @amount_digits elem(@amount_column, 0) - @amount_places
 
-  defp storable_amount?(amount) do
-    BoundedDecimal.fits_column?(amount, @amount_column) and
-      BoundedDecimal.decimal_places(amount) <= elem(@amount_column, 1)
+  defp too_fine?(amount), do: BoundedDecimal.decimal_places(amount) > @amount_places
+  defp too_large?(amount), do: not BoundedDecimal.fits_column?(amount, @amount_column)
+
+  # The bookings whose fraction the anchor of `line` would take in: the other
+  # side's, up to the end of the anchor's day and after that side's own last
+  # anchor before it, which states the balance whole, whose cash leg carries
+  # more places than the amount column (a trade whose amount was never
+  # recorded). A source row one outcome collapses counts: the merge is
+  # refused over both outcomes, and the other one keeps it.
+  defp fractional_rows(plan, %{side: side, date: date}) do
+    {account_id, rows} = other_side(plan, side)
+
+    rows
+    |> Enum.filter(&(Date.compare(&1.date, date) != :gt))
+    |> Projection.replay_sort()
+    |> Enum.reverse()
+    |> Enum.take_while(&(&1.type != @anchor))
+    |> Enum.filter(fn row ->
+      Enum.any?(Projection.effects(row).cash, fn {id, {:add, delta}} ->
+        id == account_id and too_fine?(delta)
+      end)
+    end)
   end
 
-  # The bookings of either account whose cash leg carries more places than
-  # the amount column: a trade whose amount was never recorded.
-  defp fractional_rows(plan) do
-    ids = [plan.source.id, plan.target.id]
+  defp other_side(plan, :source), do: {plan.target.id, plan.t_all}
+  defp other_side(plan, :target), do: {plan.source.id, plan.s_all}
 
-    for row <- plan.rows,
-        {account_id, {:add, delta}} <- Projection.effects(row).cash,
-        account_id in ids,
-        BoundedDecimal.decimal_places(delta) > elem(@amount_column, 1),
-        uniq: true,
-        do: row
+  defp too_fine_detail([], _bookings), do: []
+
+  defp too_fine_detail(lines, bookings) do
+    [
+      "#{would_hold(lines)}: more places than the amount column's #{@amount_places}, because " <>
+        "the other account's balance carries the fraction of a trade booked without its " <>
+        "amount. The fraction comes from the booking(s) " <>
+        "#{Enum.map_join(bookings, ", ", &"##{&1.id}")}. Record the amount of each, then " <>
+        "preview again"
+    ]
   end
 
-  defp unstorable_anchor_detail(lines, row_ids) do
-    anchors =
+  defp too_large_detail([]), do: []
+
+  defp too_large_detail(lines) do
+    [
+      "#{would_hold(lines)}: more than the amount column's #{@amount_digits} digits before the " <>
+        "decimal point, because the two accounts' balances add up. Correct the balance that " <>
+        "is too large, then preview again"
+    ]
+  end
+
+  defp would_hold(lines) do
+    "the balance anchor(s) " <>
       Enum.map_join(lines, ", ", fn line ->
         "##{line.row.id} on #{Date.to_iso8601(line.date)} would hold " <>
           Decimal.to_string(line.after, :normal)
       end)
-
-    rows =
-      case row_ids do
-        [] -> ""
-        ids -> " The balance comes from the booking(s) #{Enum.map_join(ids, ", ", &"##{&1}")}."
-      end
-
-    "the balance anchor(s) #{anchors}: more places than the amount column's 6, because the " <>
-      "other account's balance carries the fraction of a trade booked without its amount." <>
-      rows <>
-      " Record that booking's amount, then preview again"
   end
 
   defp legacy_anchor_detail(ids) do

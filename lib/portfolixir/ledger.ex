@@ -22,6 +22,8 @@ defmodule Portfolixir.Ledger do
 
   alias Ecto.Multi
   alias Portfolixir.Actor
+  alias Portfolixir.Catalog.QuoteAdjustment
+  alias Portfolixir.Catalog.Quotes
   alias Portfolixir.Catalog.Security
   alias Portfolixir.Clock
   alias Portfolixir.DeltaCursor
@@ -31,6 +33,7 @@ defmodule Portfolixir.Ledger do
   alias Portfolixir.Ledger.Positions
   alias Portfolixir.Ledger.PriceOnDay
   alias Portfolixir.Ledger.Projection
+  alias Portfolixir.Ledger.SettlementGuard
   alias Portfolixir.Ledger.StatedCash
   alias Portfolixir.Ledger.TradeMatcher
   alias Portfolixir.Ledger.TradeReturn
@@ -45,6 +48,14 @@ defmodule Portfolixir.Ledger do
   @one Decimal.new("1")
   @no_price_point %{price: nil, price_source: nil, price_date: nil}
   @hub "EUR"
+
+  # A trade booked to a depot takes that depot's portfolio and cash account,
+  # recorded or moved there: the two refusals `create_transaction/3` and
+  # `update_transaction/3` share.
+  @other_portfolio_depot "must belong to the selected portfolio"
+  @other_depot_account "must match the selected depot"
+  # The foreign key's own message, as an update to such a depot answers it.
+  @unknown_depot "does not exist"
 
   def list_transactions(opts \\ []) when is_list(opts) do
     opts[:delta]
@@ -583,16 +594,19 @@ defmodule Portfolixir.Ledger do
       (base.currency == nil or base.currency == base_currency)
   end
 
-  # The current rate converting one security-currency unit into the base
-  # currency: identity for same-currency rows (exactly 1, no lookup), an
-  # injected test override, or the stored EUR-hub triangulation (ADR-0007).
-  defp base_rate(nil, _base_currency, _fx_rates), do: {:error, :no_rate}
-  defp base_rate(currency, currency, _fx_rates), do: {:ok, @one}
+  # The rate converting one security-currency unit into the base currency:
+  # identity for same-currency rows (exactly 1, no lookup), a rate handed in
+  # (a sale's own, or a test's), or the stored EUR-hub triangulation
+  # (ADR-0007), the latest one or, for a figure of `date`, the one on or
+  # before it.
+  defp base_rate(security_currency, base_currency, fx_rates, date \\ nil)
+  defp base_rate(nil, _base_currency, _fx_rates, _date), do: {:error, :no_rate}
+  defp base_rate(currency, currency, _fx_rates, _date), do: {:ok, @one}
 
-  defp base_rate(security_currency, base_currency, fx_rates) do
+  defp base_rate(security_currency, base_currency, fx_rates, date) do
     case Map.get(fx_rates, security_currency) do
       %Decimal{} = rate -> {:ok, rate}
-      _none -> Fx.rate(security_currency, base_currency)
+      _none -> Fx.rate(security_currency, base_currency, date)
     end
   end
 
@@ -802,7 +816,11 @@ defmodule Portfolixir.Ledger do
       quantity times its price in the security's currency less the cost the
       sale removed at the running average. Fees and taxes are not in it, as
       they are not in the cost basis. `nil` when a sale's security-currency
-      price or the cost it removed is not derivable.
+      price or the cost it removed is not derivable, and so for a sale of
+      more shares than the lot held: the shares beyond it have no cost, so
+      their proceeds are no result. Nor has a sale out of a lot a transfer
+      brought such shares to, until that lot is closed: the sending depot
+      did not hold them, so the transfer carried no cost for them.
 
   A position's figures depend on its own bookings, its portfolio's split
   rows of the security and, for every `security_transfer` into it, the
@@ -925,13 +943,15 @@ defmodule Portfolixir.Ledger do
   # A sale's realized result under the moving average: its quantity times its
   # security-currency price, less the cost `remove_cost/3` takes out of the
   # lot as it stands before the sale — the same removal the cost fold makes.
+  # A sale the lot does not cover has no result: the shares beyond it have no
+  # cost to take off (`covered`, which a transfer carries on).
   defp realize(%{type: "sell"} = tx, lots, realized) do
     key = lot_key(tx)
     {_lots, removed} = remove_cost(lots, key, tx.quantity)
     price = native_unit_price(tx, transaction_security_currency(tx))
 
     result =
-      if removed.cost_known and match?(%Decimal{}, price),
+      if removed.covered and removed.cost_known and match?(%Decimal{}, price),
         do: tx.quantity |> Decimal.mult(price) |> Decimal.sub(removed.cost),
         else: :unknown
 
@@ -939,6 +959,16 @@ defmodule Portfolixir.Ledger do
   end
 
   defp realize(_tx, _lots, realized), do: realized
+
+  # One unit of the volume scale is no shortage: a split rounds the position
+  # once, so the broker's own figure, or two depots' figures over the merged
+  # position, can ask for one unit more than the lot holds (ADR-0028 §3;
+  # ADR-0050 §7, "expected, not a check failure").
+  defp covers?(lot, quantity) do
+    quantity
+    |> Decimal.sub(lot.quantity)
+    |> Decimal.compare(Projection.volume_unit()) != :gt
+  end
 
   defp add_realized(:unknown, _result), do: :unknown
   defp add_realized(_sum, :unknown), do: :unknown
@@ -1082,6 +1112,11 @@ defmodule Portfolixir.Ledger do
   # is pure: the legs come from transaction data (price, ADR-0015
   # `security_amount`/`settlement_amount`, the preloaded cash-account
   # currency) — rates are never looked up inside the reducer.
+  #
+  # `covered` is false where a transfer brought shares its sending lot did not
+  # hold: their cost is missing, not zero, so no sale out of the lot has a
+  # realized result (`realize/3`) until it is closed. The cost basis states
+  # what the bookings carry either way.
   defp cost_lots(transactions) do
     ordered = Projection.replay_sort(transactions)
     accounts = Projection.account_portfolios(ordered)
@@ -1123,6 +1158,7 @@ defmodule Portfolixir.Ledger do
   # security's own currency (manual ADR-0015 bookings and the same-currency
   # majority), else the stored ADR-0015 `security_amount`; a cross-currency
   # booking without one has no derivable native leg — flagged, never guessed.
+  # A booking at no cost needs none: 0 is 0 in every currency (`zero_cost?/2`).
   #
   # Settlement leg: the stored `settlement_amount` in the cash account's
   # currency, else `quantity * price` in the transaction currency (the
@@ -1136,7 +1172,7 @@ defmodule Portfolixir.Ledger do
       cond do
         is_nil(security_currency) or tx.currency_code == security_currency -> {gross, true}
         match?(%Decimal{}, tx.security_amount) -> {tx.security_amount, true}
-        true -> {@zero, false}
+        true -> {@zero, zero_cost?(tx, gross)}
       end
 
     base =
@@ -1151,7 +1187,20 @@ defmodule Portfolixir.Ledger do
           normalize_base(%{amount: gross, currency: tx.currency_code, known: true})
       end
 
-    %{cost: native_cost, cost_known: native_known, base: base}
+    %{cost: native_cost, cost_known: native_known, covered: true, base: base}
+  end
+
+  # Shares that came at no cost: a delivery without a price, a spin-off, a
+  # free allotment bought at 0. A price of 0 beside money the row states is
+  # not one: a settlement amount, or a buy's cash net of its fees and taxes
+  # (1,000 shares at 0.004, their price stored as 0.00). A worthless holding
+  # sold at 0 reads the same: a price of 0 and no cash but its costs.
+  defp zero_cost?(tx, gross) do
+    stated =
+      tx.settlement_amount ||
+        SettlementGuard.trade_amount(tx.type, tx.gross_amount, tx.fees, tx.taxes) || @zero
+
+    Decimal.equal?(gross, @zero) and Decimal.equal?(stated, @zero)
   end
 
   defp transaction_security_currency(%{security: %Security{currency_code: currency}}),
@@ -1207,6 +1256,7 @@ defmodule Portfolixir.Ledger do
             quantity: new_quantity,
             cost: Decimal.add(lot.cost, legs.cost),
             cost_known: lot.cost_known and legs.cost_known,
+            covered: lot.covered and legs.covered,
             base: merge_base(lot.base, legs.base)
           }
 
@@ -1218,6 +1268,7 @@ defmodule Portfolixir.Ledger do
             quantity: new_quantity,
             cost: legs.cost |> Decimal.mult(new_quantity) |> Decimal.div(quantity),
             cost_known: legs.cost_known,
+            covered: legs.covered,
             base:
               normalize_base(%{
                 legs.base
@@ -1274,6 +1325,7 @@ defmodule Portfolixir.Ledger do
           quantity: new_quantity,
           cost: Decimal.sub(lot.cost, removed_cost),
           cost_known: lot.cost_known,
+          covered: lot.covered,
           base: normalize_base(%{lot.base | amount: Decimal.sub(lot.base.amount, removed_base)})
         }
       end
@@ -1281,6 +1333,7 @@ defmodule Portfolixir.Ledger do
     moved = %{
       cost: removed_cost,
       cost_known: lot.cost_known,
+      covered: lot.covered and covers?(lot, quantity),
       base:
         normalize_base(%{
           amount: removed_base,
@@ -1297,6 +1350,7 @@ defmodule Portfolixir.Ledger do
       quantity: @zero,
       cost: @zero,
       cost_known: true,
+      covered: true,
       base: %{amount: @zero, currency: nil, known: true}
     }
   end
@@ -1632,8 +1686,10 @@ defmodule Portfolixir.Ledger do
       "already in a closed trade's basis is in that trade's buy_fees and buy_taxes. A " <>
       "closed trade's basis includes the buy fees and taxes of the lots it closes, prorated " <>
       "by the quantity it closes (buy_fees, buy_taxes); its proceeds are net of the sell's " <>
-      "fees and taxes (sell_fees, sell_taxes); realized_pnl_abs, proceeds - basis, is after " <>
-      "all four. avg_buy_price and avg_sell_price are prices, without them."
+      "fees and taxes (sell_fees, sell_taxes), prorated by the quantity it closes where the " <>
+      "sell is larger than the shares bought (the rest goes with the quantity orphan_sells " <>
+      "names, in none of these figures); realized_pnl_abs, proceeds - basis, is after all four. " <>
+      "avg_buy_price and avg_sell_price are prices, without them."
   end
 
   defp native_unit_price(tx, security_currency) do
@@ -1643,6 +1699,10 @@ defmodule Portfolixir.Ledger do
 
       match?(%Decimal{}, tx.security_amount) and positive_decimal?(tx.quantity) ->
         Decimal.div(tx.security_amount, tx.quantity)
+
+      # A price of nothing is 0 in every currency, as the shares' cost is.
+      match?(%Decimal{}, tx.price) and zero_cost?(tx, tx.price) ->
+        @zero
 
       true ->
         nil
@@ -1681,8 +1741,9 @@ defmodule Portfolixir.Ledger do
   # each lot carries the same price/currency decomposition as the holdings —
   # against the EUR hub, since FIFO lots are matched per security across
   # portfolios. A lot without a derivable native leg, a hub-currency
-  # settlement leg or a current rate is honestly unavailable.
-  defp decorate_open_lot(lot, latest_price, security_currency, fx_rates) do
+  # settlement leg or a rate is honestly unavailable. The rate is the latest,
+  # or, for the lots of a sale on `date`, that day's (`base_rate/4`).
+  defp decorate_open_lot(lot, latest_price, security_currency, fx_rates, date \\ nil) do
     base_cost = lot.settlement_unit_price && Decimal.mult(lot.quantity, lot.settlement_unit_price)
 
     lot =
@@ -1711,16 +1772,16 @@ defmodule Portfolixir.Ledger do
         lot
         |> Map.merge(%{unrealized_pnl_abs: abs_pnl, unrealized_pnl_pct: return_on(abs_pnl, cost)})
         |> Map.merge(
-          open_lot_decomposition(lot, current_value, cost, security_currency, fx_rates)
+          open_lot_decomposition(lot, current_value, cost, security_currency, fx_rates, date)
         )
     end
   end
 
-  defp open_lot_decomposition(lot, current_value, cost, security_currency, fx_rates) do
+  defp open_lot_decomposition(lot, current_value, cost, security_currency, fx_rates, date) do
     if is_nil(lot.base_cost) or lot.settlement_currency != @hub do
       PnlDecomposition.unavailable(:missing_base_cost)
     else
-      case base_rate(security_currency, @hub, fx_rates) do
+      case base_rate(security_currency, @hub, fx_rates, date) do
         {:ok, rate} -> PnlDecomposition.decompose(current_value, cost, lot.base_cost, rate)
         {:error, :no_rate} -> PnlDecomposition.unavailable(:missing_fx)
       end
@@ -1739,55 +1800,95 @@ defmodule Portfolixir.Ledger do
   tranches, before fees — and deliberately **not** a tax figure (ADR-0031
   correction 1: a gross gain is not a tax pot).
 
-  Lot figures adopt the ADR-0033 currency basis: `buy_price_native` and
-  `gross_gain` are in the security's own currency, and each cross-currency
-  tranche carries the same price/currency decomposition as the holdings and
-  lot surfaces (against the EUR hub), or is honestly unavailable.
+  The sale is in one currency, `currency_code`, as its closed trade will be
+  (the ADR-0015 amendment of 2026-10-09): the one its entered price is in,
+  else the security's. Each lot's `entry_price` and `gross_gain` are in it.
+  In the security's currency they are ADR-0033's basis (`buy_price_native`);
+  a sale priced in its cash account's currency, as the Portfolio Performance
+  import books one, takes each lot through the matcher's own
+  `TradeMatcher.enter/2`, and a lot that does not enter has neither figure
+  and names the matcher's reason in `undecomposed_reason`.
 
-  Options: `:price` (Decimal, the intended sale price in the security's own
-  currency — the same currency a bookable manual sell is priced in; falls
-  back to the price the open lots read, `Valuation.price_points/2`: the
-  latest quote close, else the last own trade price, #1369),
-  `:latest_price` and `:fx_rates` (test injection, as in
-  `list_trades_for_security/2`).
+  Each cross-currency tranche carries the same price/currency decomposition
+  as the holdings and lot surfaces (against the EUR hub), or is honestly
+  unavailable. Its rate is the sale's: the one it settles at where its cash
+  account is in euros (ADR-0015), else the stored rate on or before its date,
+  never a later one.
+
+  Options: `:price` (Decimal, the intended sale price; falls back to the
+  price the open lots read, in the security's currency,
+  `Valuation.price_points/2`: the latest quote close, else the last own trade
+  price, #1369, in the shares of the sale's day: a split effective after it
+  is taken back out), `:currency_code` (the currency `:price` is in, the
+  security's by default), `:date` (the sale's date, today by default),
+  `:transaction_id` (the stored booking the sale corrects),
+  `:account_currency` (the currency of the sale's cash account; a price in
+  neither it nor the security's currency enters no lot),
+  `:settlement_fx_rate` (Decimal, the rate the sale settles at: account units
+  per one unit of the security's currency; by default the corrected booking's
+  own, where that stays priced in its account's currency), `:latest_price`
+  and `:fx_rates` (test injection, as in `list_trades_for_security/2`).
+
+  The sale is matched at its own place in the replay order
+  (`Projection.replay_key/1`), as the matcher will meet it once it is
+  stored: only the bookings before it open and consume lots, and a booking
+  under correction is no part of its own match.
 
   Returns `%{security_id, requested_quantity, sell_price, price_source
   (:entered | :quote | :trade | nil), price_date (the quote's or the
-  trade's date; nil when entered), security_currency, lots,
-  total_gross_gain, shortfall}`; `total_gross_gain` is nil when any tranche's gain is
-  unavailable, and `shortfall` names the quantity not covered by open lots.
+  trade's date; nil when entered), price_restated (a stored price in the
+  shares of the sale's day, a split since taken back out), currency_code,
+  security_currency, lots, total_gross_gain, shortfall}`; `total_gross_gain`
+  is nil when any tranche's gain is unavailable, and `shortfall` names the
+  quantity not covered by open lots.
   """
   def sell_consumption_preview(security_id, %Decimal{} = quantity, opts \\ [])
       when is_integer(security_id) do
-    fx_rates = Keyword.get(opts, :fx_rates, %{})
+    sale_date = opts |> Keyword.get(:date) |> counting_day()
 
     # #1369: without an entered price, the price the holdings and the open
     # lots read, its source and date named.
-    %{price: sell_price, price_source: price_source, price_date: price_date} =
+    # A last trade price no stored rate converts is no price: it has a source,
+    # and none is named.
+    point =
       case Keyword.get(opts, :price) do
         %Decimal{} = entered ->
           %{price: entered, price_source: :entered, price_date: nil}
 
         _none ->
-          case security_price_point(security_id, opts) do
-            %{price: %Decimal{}} = point -> point
-            _no_price -> @no_price_point
-          end
+          with %{price: nil} <- security_price_point(security_id, opts), do: @no_price_point
       end
+
+    %{price_source: price_source, price_date: price_date} = point
+    sell_price = in_shares_of(point, security_id, sale_date)
 
     security = Repo.get(Security, security_id)
     security_currency = security && security.currency_code
+    bookings = list_transactions_for_security(security_id)
+    corrected_id = Keyword.get(opts, :transaction_id)
+
+    sale =
+      sale_pricing(
+        %{
+          price: sell_price,
+          date: sale_date,
+          currency: price_currency(price_source, opts, security_currency),
+          security_currency: security_currency,
+          account_currency: Keyword.get(opts, :account_currency)
+        },
+        Enum.find(bookings, &(&1.id == corrected_id)),
+        opts
+      )
 
     open_lots =
-      security_id
-      |> list_transactions_for_security()
-      |> counts_as_of()
+      bookings
+      |> counts_as_of(sale_date)
+      |> before_sale(sale_date, corrected_id)
       |> Enum.map(&transaction_for_matcher(&1, security_currency))
       |> TradeMatcher.match()
       |> Map.fetch!(:open_lots)
 
-    {consumed, shortfall} =
-      consume_preview_lots(open_lots, quantity, sell_price, security_currency, fx_rates)
+    {consumed, shortfall} = consume_preview_lots(open_lots, quantity, sale)
 
     %{
       security_id: security_id,
@@ -1795,6 +1896,8 @@ defmodule Portfolixir.Ledger do
       sell_price: sell_price,
       price_source: price_source,
       price_date: price_date,
+      price_restated: sell_price != nil and not Decimal.equal?(sell_price, point.price),
+      currency_code: sale.currency,
       security_currency: security_currency,
       lots: consumed,
       total_gross_gain: preview_total(consumed, sell_price),
@@ -1802,30 +1905,147 @@ defmodule Portfolixir.Ledger do
     }
   end
 
+  # Only a typed price can be in another currency than the security's: a
+  # stored one is served in it (`Valuation.price_points/2`).
+  defp price_currency(:entered, opts, security_currency),
+    do: Keyword.get(opts, :currency_code) || security_currency
+
+  defp price_currency(_stored_or_none, _opts, security_currency), do: security_currency
+
+  # The rates a sale's lots are read at: `fx_rates` leads into the hub, and
+  # `native_price` is the sale's price in the security's currency, nil where
+  # no rate leads there. The rate the sale itself settles at comes first; one
+  # into another account's currency says nothing about euros.
+  defp sale_pricing(sale, corrected, opts) do
+    own_rate = Keyword.get(opts, :settlement_fx_rate) || booked_rate(sale, corrected)
+    own? = positive_decimal?(own_rate)
+    fx_rates = Keyword.get(opts, :fx_rates, %{})
+
+    fx_rates =
+      if own? and sale.account_currency == @hub,
+        do: Map.put(fx_rates, sale.security_currency, own_rate),
+        else: fx_rates
+
+    price_rates =
+      if own? and sale.currency == sale.account_currency,
+        do: %{sale.security_currency => own_rate},
+        else: %{}
+
+    native_price =
+      with %Decimal{} = price <- sale.price,
+           {:ok, rate} <-
+             base_rate(sale.security_currency, sale.currency, price_rates, sale.date) do
+        Decimal.div(price, rate)
+      else
+        _no_price_or_rate -> nil
+      end
+
+    Map.merge(sale, %{fx_rates: fx_rates, native_price: native_price})
+  end
+
+  # The rate of a stored booking under correction that stays priced in its
+  # account's currency: an edit keeps its settlement legs.
+  defp booked_rate(
+         %{currency: currency, account_currency: currency, security_currency: security_currency},
+         %Transaction{
+           currency_code: currency,
+           cash_account: %CashAccount{currency_code: currency},
+           security_amount: %Decimal{} = security_amount,
+           settlement_amount: %Decimal{} = settlement_amount
+         }
+       )
+       when currency != security_currency do
+    if positive_decimal?(security_amount), do: Decimal.div(settlement_amount, security_amount)
+  end
+
+  defp booked_rate(_sale, _corrected), do: nil
+
+  # The bookings a sale of `date` finds: those before it in the replay order,
+  # never the stored booking it corrects. A corrected booking keeps its id's
+  # place in its day; a sale not stored yet has none (nil) and comes after
+  # the whole day, as nil sorts after every number.
+  defp before_sale(rows, date, corrected_id) do
+    sale_key = Projection.replay_key(%{type: "sell", date: date, id: corrected_id})
+    Enum.filter(rows, &(&1.id != corrected_id and Projection.replay_key(&1) < sale_key))
+  end
+
+  # A served price is in today's shares (ADR-0028 §2), a sale's lots, quantity
+  # and entered price are in those of its day: the splits effective since are
+  # taken back out of the served one, as for a provider's back-adjusted close
+  # of that day.
+  defp in_shares_of(%{price: %Decimal{} = price, price_source: source}, security_id, date)
+       when source != :entered,
+       do:
+         QuoteAdjustment.raw_close(
+           price,
+           date,
+           :provider_mirror,
+           Quotes.split_events(security_id)
+         )
+
+  defp in_shares_of(%{price: entered_or_none}, _security_id, _date), do: entered_or_none
+
+  # A slice of a lot as `sale` takes it: decorated exactly like an open lot
+  # at the sale's price. Where the sale is not in the security's currency,
+  # its entry price and gain are the closed trade's: the lot as the matcher
+  # enters it in the sale's currency, against the price as entered.
+  defp decorate_sold_lot(lot, %{currency: currency, security_currency: currency} = sale) do
+    lot = decorate_open_lot(lot, sale.price, currency, sale.fx_rates, sale.date)
+    Map.put(lot, :entry_price, lot.buy_price_native)
+  end
+
+  defp decorate_sold_lot(lot, sale) do
+    decorated =
+      decorate_open_lot(lot, sale.native_price, sale.security_currency, sale.fx_rates, sale.date)
+
+    # The sale has a price; what leads nowhere is the rate.
+    decorated =
+      if sale.native_price,
+        do: decorated,
+        else: Map.merge(decorated, PnlDecomposition.unavailable(:missing_fx))
+
+    case enter_sale(lot, sale) do
+      {:ok, %{buy_price: entry_price}} ->
+        gain =
+          Decimal.sub(
+            Decimal.mult(lot.quantity, sale.price),
+            Decimal.mult(lot.quantity, entry_price)
+          )
+
+        Map.merge(decorated, %{entry_price: entry_price, unrealized_pnl_abs: gain})
+
+      {:missing, reason, _lot} ->
+        decorated
+        |> Map.merge(%{entry_price: nil, unrealized_pnl_abs: nil})
+        |> Map.merge(PnlDecomposition.unavailable(reason))
+    end
+  end
+
+  # A sale priced in neither the security's currency nor its account's closes
+  # no lot (point 3), as `TradeMatcher` reads one that is stored.
+  defp enter_sale(lot, %{currency: currency, account_currency: currency}),
+    do: TradeMatcher.enter(lot, currency)
+
+  defp enter_sale(lot, _third_currency_sale), do: {:missing, :third_currency, lot}
+
   # FIFO walk over the open lots: each tranche is a slice of a lot, priced
   # by decorating the slice exactly like an open lot — same math, same
   # honesty rules, no second implementation to drift.
-  defp consume_preview_lots(open_lots, quantity, sell_price, security_currency, fx_rates) do
+  defp consume_preview_lots(open_lots, quantity, sale) do
     {reversed, remaining} =
       Enum.reduce_while(open_lots, {[], quantity}, fn lot, {acc, remaining} ->
         if Decimal.compare(remaining, @zero) != :gt do
           {:halt, {acc, remaining}}
         else
           consumed_quantity = Decimal.min(lot.quantity, remaining)
-
-          slice =
-            decorate_open_lot(
-              %{lot | quantity: consumed_quantity},
-              sell_price,
-              security_currency,
-              fx_rates
-            )
+          slice = decorate_sold_lot(%{lot | quantity: consumed_quantity}, sale)
 
           tranche = %{
             open_date: slice.open_date,
             quantity: consumed_quantity,
             buy_price: slice.buy_price,
             buy_price_native: slice.buy_price_native,
+            entry_price: slice.entry_price,
             gross_gain: slice.unrealized_pnl_abs,
             base_cost: slice.base_cost,
             base_currency: slice.base_currency,
@@ -1931,6 +2151,12 @@ defmodule Portfolixir.Ledger do
   its audit-journal entry commit in one transaction (ADR-0017); the table is
   guard-armed, so every ledger write is attributable.
 
+  A **buy or a sell** books to its depot's cash account: `cash_account_id` is
+  taken from the depot when `attrs` name none (absent, `nil` or `""`). Another
+  account, or a value that is no id, is a changeset error on that field. A
+  depot that is missing, no id, unknown or another portfolio's is an error on
+  `securities_account_id`, and the account left out is none beside it.
+
   A **split** is refused here, an error on `:type`, unless the split flow
   (`Splits.book_split/2`) calls with `split_flow: true` (security review
   2026-10-12, K10): the flow's checks — the effective date, the positions, a
@@ -1942,6 +2168,7 @@ defmodule Portfolixir.Ledger do
       changeset =
         %Transaction{}
         |> transaction_changeset(derive_settlement_fx_rate(attrs), opts)
+        |> leave_account_to_depot()
         |> refuse_split_outside_flow(opts)
 
       # #922: the currency check runs inside the write's transaction, against
@@ -2017,6 +2244,18 @@ defmodule Portfolixir.Ledger do
   on that field, and a wrong split is deleted and booked again. For the same
   reason no other booking becomes a split here.
 
+  A **buy or a sell** moved to another depot, or made of another kind,
+  books to its depot's cash account, as `create_transaction/3` books a new
+  one: its `cash_account_id`
+  is taken from the depot when `attrs` name none. Another account named
+  beside it, or a depot of another portfolio than the booking's, is a
+  changeset error. While a stored trade's depot stays, so does its account,
+  whichever it is: an import may pair the two differently.
+
+  A booking moved onto a cash account in another currency states anew each
+  amount it stores in the old one's (`StatedCash.validate_new_currency/2`):
+  nothing is converted, and nothing is kept as an amount of the new currency.
+
   An edit that moves the booking onto another cash account locks that
   account before the booking's row, in the cash merge's order (#1214). An
   update PostgreSQL aborts in a lock cycle all the same (40P01), or whose
@@ -2090,14 +2329,19 @@ defmodule Portfolixir.Ledger do
     # that locked row before the write (#1196).
     precondition
     |> Multi.update(:transaction, fn changes ->
-      changes
-      |> Journal.locked_row()
-      |> Transaction.changeset(attrs)
+      stored = Journal.locked_row(changes)
+      depot = trade_booked_on_depot(stored, attrs)
+
+      stored
+      |> Transaction.changeset(put_depot_cash_account(attrs, depot))
+      |> validate_booked_on_depot(depot)
       # ADR-0053, amendment of 2026-11-02 (#1371): an edit of a stored-cash
       # trade's quantity, price, fees or taxes states its cash, to the cent.
       |> StatedCash.validate(attrs)
       |> keep_split_facts()
       |> validate_cash_account_currency()
+      # ADR-0015: a stored amount never changes its currency unsaid.
+      |> StatedCash.validate_new_currency(attrs)
     end)
     |> Journal.record(actor,
       resource_type: "transaction",
@@ -2110,6 +2354,53 @@ defmodule Portfolixir.Ledger do
     |> transaction_write_result()
   end
 
+  # The depot whose cash account an update books a buy or a sell to: the one
+  # it moves the trade to, or the depot of a row of another kind it turns
+  # into a trade. The trade then follows the rule a new one does
+  # (`derive_linked_cash_account/1`). `nil` for another kind, for a depot
+  # that does not exist, which the foreign key refuses, and for a stored
+  # trade whose depot is left as it is: its account is left too, since the
+  # importer stores the pair its file names.
+  defp trade_booked_on_depot(%Transaction{} = row, attrs) do
+    changeset = Ecto.Changeset.cast(row, attrs, [:type, :securities_account_id])
+    depot_id = Ecto.Changeset.get_field(changeset, :securities_account_id)
+
+    enters? =
+      row.type not in ["buy", "sell"] or
+        Ecto.Changeset.changed?(changeset, :securities_account_id)
+
+    if enters? and is_integer(depot_id) and
+         Ecto.Changeset.get_field(changeset, :type) in ["buy", "sell"],
+       do: Repo.get(SecuritiesAccount, depot_id)
+  end
+
+  defp put_depot_cash_account(attrs, nil), do: attrs
+
+  defp put_depot_cash_account(attrs, %SecuritiesAccount{cash_account_id: cash_account_id}) do
+    if get_attr(attrs, :cash_account_id) in [nil, ""],
+      do: put_attr(attrs, :cash_account_id, cash_account_id),
+      else: attrs
+  end
+
+  defp validate_booked_on_depot(changeset, nil), do: changeset
+
+  defp validate_booked_on_depot(changeset, %SecuritiesAccount{} = depot) do
+    cond do
+      Ecto.Changeset.get_field(changeset, :portfolio_id) != depot.portfolio_id ->
+        Ecto.Changeset.add_error(changeset, :securities_account_id, @other_portfolio_depot)
+
+      # An account that is no id or blank text names none to compare.
+      changeset.errors[:cash_account_id] ->
+        changeset
+
+      Ecto.Changeset.get_field(changeset, :cash_account_id) != depot.cash_account_id ->
+        Ecto.Changeset.add_error(changeset, :cash_account_id, @other_depot_account)
+
+      true ->
+        changeset
+    end
+  end
+
   # #1214: the cash accounts an edit moves its booking onto, read off the
   # caller's copy of the row, are key-share-locked in id order before the
   # booking's row lock: the order of the cash merge, which locks both
@@ -2119,8 +2410,11 @@ defmodule Portfolixir.Ledger do
   # A stale copy (the row moved since) misses an account the stored row does
   # not reference; the check after the row lock still locks it there
   # (`validate_cash_account_currency/1`), and the lock cycle that can close
-  # then is answered by `transact_update/1`.
+  # then is answered by `transact_update/1`. A trade moved to another depot,
+  # and another kind turned into a trade, moves onto its depot's account,
+  # named or not.
   defp lock_moved_onto(%Transaction{} = read, attrs) do
+    attrs = put_depot_cash_account(attrs, trade_booked_on_depot(read, attrs))
     referenced = [read.cash_account_id, read.counter_cash_account_id]
 
     moved_onto =
@@ -2570,21 +2864,17 @@ defmodule Portfolixir.Ledger do
            Repo.get(SecuritiesAccount, securities_account_id) do
       validate_selected_portfolio(attrs, securities_account)
     else
+      # The changeset refuses a depot that is missing or no id.
       :missing -> {:ok, attrs}
       :invalid -> {:ok, attrs}
-      nil -> {:ok, attrs}
+      nil -> {:error, invalid_transaction(attrs, :securities_account_id, @unknown_depot)}
     end
   end
 
   defp validate_selected_portfolio(attrs, securities_account) do
     case fetch_integer(attrs, :portfolio_id) do
       {:ok, portfolio_id} when portfolio_id != securities_account.portfolio_id ->
-        {:error,
-         invalid_transaction(
-           attrs,
-           :securities_account_id,
-           "must belong to the selected portfolio"
-         )}
+        {:error, invalid_transaction(attrs, :securities_account_id, @other_portfolio_depot)}
 
       _portfolio_ok ->
         validate_selected_cash_account(attrs, securities_account)
@@ -2594,10 +2884,12 @@ defmodule Portfolixir.Ledger do
   defp validate_selected_cash_account(attrs, securities_account) do
     case fetch_integer(attrs, :cash_account_id) do
       {:ok, cash_account_id} when cash_account_id != securities_account.cash_account_id ->
-        {:error, invalid_transaction(attrs, :cash_account_id, "must match the selected depot")}
+        {:error, invalid_transaction(attrs, :cash_account_id, @other_depot_account)}
 
-      _missing_or_matching ->
-        {:ok, put_attr(attrs, :cash_account_id, securities_account.cash_account_id)}
+      # The depot's account, or the value left as sent: one that is no id is
+      # the changeset's to refuse, never a reason to book on the depot's.
+      _none_matching_or_no_id ->
+        {:ok, put_depot_cash_account(attrs, securities_account)}
     end
   end
 
@@ -2605,8 +2897,24 @@ defmodule Portfolixir.Ledger do
     %Transaction{}
     |> Transaction.changeset(attrs)
     |> Ecto.Changeset.add_error(field, message)
+    |> leave_account_to_depot()
     |> Map.put(:action, :insert)
   end
+
+  # A trade takes its cash account from its depot, so while the depot is the
+  # one refused, an account the caller left out is no error of its own:
+  # "can't be blank" would ask for the field a trade leaves out.
+  defp leave_account_to_depot(%Ecto.Changeset{errors: errors} = changeset) do
+    if Ecto.Changeset.get_field(changeset, :type) in ["buy", "sell"] and
+         Keyword.has_key?(errors, :securities_account_id) do
+      %{changeset | errors: Enum.reject(errors, &blank_account?/1)}
+    else
+      changeset
+    end
+  end
+
+  defp blank_account?({:cash_account_id, {_message, opts}}), do: opts[:validation] == :required
+  defp blank_account?(_error), do: false
 
   defp fetch_integer(attrs, field) do
     value = get_attr(attrs, field)

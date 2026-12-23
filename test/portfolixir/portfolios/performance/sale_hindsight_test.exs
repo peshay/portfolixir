@@ -405,6 +405,35 @@ defmodule Portfolixir.Portfolios.Performance.SaleHindsightTest do
     assert capped.limit == 2
   end
 
+  # User story (ADR-0004, amendment of 2026-12-03, point 1: a booking counts
+  # from its date):
+  # As the operator whose sale is booked with next week's date,
+  # I want it listed from its own day on, as the trades read lists it,
+  # so that the read never looks back at a sale that has not happened.
+  #
+  # Acceptance criteria:
+  # - A sale dated after today is no row, whatever `to` asks for, and takes
+  #   no place under the limit.
+  # - On its day it is a row, the newest.
+  # - The basis says so.
+  test "a sale dated after today is no row until its day" do
+    %{world: world, security: security, sale: past} = sold_world()
+    ahead = sell!(world, security, quantity: "2", price: "150", date: ~D[2026-03-14])
+
+    ids = fn opts -> Enum.map(SaleHindsight.report(opts).rows, & &1.sale_id) end
+
+    assert ids.(today: @today) == [past.id]
+    assert ids.(today: ~D[2026-03-13]) == [past.id]
+    assert ids.(today: @today, to: ~D[2026-12-31]) == [past.id]
+    assert ids.(today: ~D[2026-03-14]) == [ahead.id, past.id]
+
+    capped = SaleHindsight.report(today: @today, limit: 1)
+    assert Enum.map(capped.rows, & &1.sale_id) == [past.id]
+    assert capped.truncated == false
+
+    assert capped.computation_basis.sales =~ "a sale dated after today is no row until its day"
+  end
+
   # User story (S2, AGENTS.md: every metric states its computation basis):
   # As the agent checking a figure,
   # I want the basis in the result: input series, window, reference, gaps,

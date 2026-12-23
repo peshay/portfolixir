@@ -49,9 +49,83 @@ defmodule PortfolixirWeb.ApiV1ContractTest do
     assert newest["endpoints"] != [] or newest["tools"] != [] or
              newest["parameters"] != []
 
-    # Corrections after Sprint 42 (version 42): what a read or a write answers
-    # to a request it cannot use. No endpoint, no tool, no field removed. Each
-    # correction appends its own items between its own markers.
+    # The test review's corrections to bookings and figures (version 43): the
+    # old answer beside the new one, so a client that keeps a figure or reads
+    # an error key learns here what moved. No endpoint, no tool, no field
+    # removed.
+    assert newest["version"] == 43
+    assert newest["date"] == "2026-12-23"
+    assert newest["endpoints"] == [] and newest["tools"] == []
+    assert newest["removed_endpoints"] == [] and newest["removed_tools"] == []
+
+    for said <- [
+          "a trade books to its depot's cash account when an update moves it",
+          "states every amount it stores anew",
+          "a sale of shares without a cost states no moving-average result",
+          "names the bookings whose fraction the refused anchor would",
+          "liable for church tax needs its church_tax_rate",
+          "a cash-target write that names no weight is refused",
+          "\"deposit without an account — row not imported\"",
+          "\"buy without a quantity above 0 — row not imported\"",
+          "figures that the reads stated wrongly, or left null where there is one, move"
+        ],
+        do: assert(newest["summary"] =~ said, said)
+
+    for {start, parts} <- [
+          {"PATCH /api/v1/transactions/:id (portfolixir.transactions.update, ",
+           [
+             ~s(["must match the selected depot"]),
+             ~s(["is stored in EUR: state it in GBP"]),
+             "where a dividend's 100.00 became the cash of a buy worth 810.00"
+           ]},
+          {"POST /api/v1/transactions (portfolixir.transactions.create), ",
+           [
+             ~s(errors.cash_account_id ["is invalid"]),
+             ~s(errors.securities_account_id ["does not exist"])
+           ]},
+          {"GET /api/v1/securities_accounts/:id/merge_preview?target_id= " <>
+             "(portfolixir.securities_accounts.merge_preview) and GET " <>
+             "/api/v1/securities/:id/merge_preview?target_id= ",
+           ["realized_result is null", "where their proceeds counted as gain"]},
+          {"GET /api/v1/portfolios/:portfolio_id/holdings (portfolixir.holdings.list) and ",
+           [~s(buy_price_native "0"), "where all of them were null"]},
+          {"GET /api/v1/cash_accounts/:id/merge_preview?target_id= ",
+           ["errors.bookings names the trades", "more than 14 digits before the decimal point"]},
+          {"POST /api/v1/tax/profiles and PATCH /api/v1/tax/profiles/:id ",
+           [
+             ~s(["must be greater than 0 when liable for church tax"]),
+             "where it answered 201 or 200 and stored the rate 0"
+           ]},
+          {"PUT /api/v1/portfolios/:portfolio_id/cash_target ",
+           [~s(errors.cash_target_weight ["is required"]), "is the stored value"]},
+          {"The MCP prompt import_converter (prompts/get; MCP only, no route serves a prompt), " <>
+             "no tool changed: it says that a CSV row", ["Konto", "Wertpapier"]},
+          {"The MCP prompt import_converter (prompts/get; MCP only, no route serves a prompt), " <>
+             "no tool changed: it says that the preview", ["Stück", "Kurs"]},
+          {"POST /api/v1/splits/preview (portfolixir.splits.preview): ",
+           ["counts the bookings dated up to today"]},
+          {"GET /api/v1/securities/:security_id/trades (portfolixir.trades.list) and GET ",
+           ["the matched share of the sale's fees and taxes", "a rate above 1000"]},
+          {"GET /api/v1/portfolios/:portfolio_id/performance, GET ",
+           ["states its own mwr, where it was null", "every irr that was stated"]},
+          {"GET /api/v1/portfolios/:portfolio_id/performance/bands, GET ",
+           ["ends its line at -1 on that day"]},
+          {"GET /api/v1/sales/hindsight (portfolixir.sales.hindsight): ",
+           ["dated after today counts from its day", "income_apart names a payment once"]},
+          {"GET /api/v1/portfolios/:portfolio_id/allocation (portfolixir.portfolios.allocation): ",
+           ["is a row whatever its value", "portfolixir.portfolios.policy_findings"]},
+          {"GET /api/v1/securities/:id (portfolixir.securities.get, ",
+           ["two_scales is judged by its latest stored quote", "names and anchors its top"]}
+        ] do
+      assert [said] = Enum.filter(newest["parameters"], &String.starts_with?(&1, start)), start
+      for part <- parts, do: assert(said =~ part, part)
+    end
+
+    # Corrections after Sprint 42 (version 42), found by version from the
+    # corrections after them on: what a read or a write answers to a request it
+    # cannot use. No endpoint, no tool, no field removed. Each correction
+    # appends its own items between its own markers.
+    newest = Enum.find(data["entries"], &(&1["version"] == 42))
     assert newest["version"] == 42
     assert newest["date"] == "2026-12-22"
     assert newest["endpoints"] == [] and newest["tools"] == []

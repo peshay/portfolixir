@@ -36,6 +36,7 @@ defmodule Portfolixir.Imports.Entry do
           quantity: Decimal.t() | nil,
           price: Decimal.t() | nil,
           security: security_ref() | nil,
+          written_name: String.t() | nil,
           pp_portfolio_name: String.t() | nil,
           pp_account_name: String.t() | nil,
           pp_counter_portfolio_name: String.t() | nil,
@@ -68,6 +69,11 @@ defmodule Portfolixir.Imports.Entry do
             quantity: nil,
             price: nil,
             security: nil,
+            # The security's name as the file writes it, set where the parser
+            # reads another (a letter-spaced name a JSON row joins,
+            # `SecurityName.read/1`), on the row and its companions: a CSV
+            # import hashes that name. `nil` where `security` holds it.
+            written_name: nil,
             pp_portfolio_name: nil,
             pp_account_name: nil,
             pp_counter_portfolio_name: nil,

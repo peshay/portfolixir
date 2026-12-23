@@ -594,6 +594,34 @@ not booked twice. It errs towards "already booked", as the legacy hash does.
 The in-run key reads the security too, so two equal coupons of two bonds in
 one file no longer collapse into one booking.
 
+## Note (2026-12-22): a name with one-character words keeps its spaces, and its joined form still counts (ADR-0012)
+
+The JSON parser joins a name Portfolio Performance writes with a space
+between every character ([ADR-0012](0012-asset-class-inference-at-read-time.html)).
+It also joined a name when more than half of its words were one character
+long, so "V + S AG" was stored as "V+SAG", lost its legal form, and a CSV and
+a JSON import of one history booked it on two securities. It now joins a name
+only when every word is one character long; any other name is the file's.
+§2's tiers, their order and its determinism rules stay; what was stored under
+the joined form (`Portfolixir.Imports.SecurityName.joined/1`) is still found:
+
+- **Tier 4** compares two names in their joined form, so "V + S AG" and
+  "V+SAG" are one name whichever of them is stored; both stored in one
+  currency are an ambiguous tier, a surfaced decision. The
+  configuration-at-risk check and §6's reconcile read names alike.
+- **The content hash** of a row without an ISIN reads the name the file
+  writes, one hash for a CSV and a JSON row of the same booking. The check
+  ahead of all resolution also looks a row up by the hash over the joined
+  form, as it does by the Sprint 15 hash, so a row stored under it is
+  recognised and books nothing twice; the split-off refund too. No stored
+  hash moves, and a name the old rule left alone has the one form and the one
+  hash it always had.
+- **A name with a space between every character** has two hashes: the JSON
+  parser joins it and hashes it joined, a CSV row hashes it as written. A
+  JSON row keeps the written name beside the joined one and is looked up by
+  both, as a CSV row is, so a history imported as CSV and dropped again as
+  JSON books nothing twice, whatever the security is called by then.
+
 ## References
 
 - [ADR-0006](0006-classifications-with-target-weights.html) — built-in trees derived on read; custom assignments stored

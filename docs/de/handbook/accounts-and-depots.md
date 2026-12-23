@@ -209,13 +209,17 @@ einem Dialog:
    Sprint 35, Issue #1511): Anteile, die aus einem dritten Depot umgebucht
    wurden, tragen den Einstand, den sie dort hatten, wo sie früher mit einem
    Einstand von 0 standen, und eine Buchung mit Datum nach heute steht erst
-   ab ihrem Datum in der Zahl. Jedes andere Depot, dessen Position die
-   Zusammenführung ändert, steht ebenfalls da, *Wertpapier in Depot* mit
-   Stückzahl und Durchschnittskosten vorher und nachher: Anteile, die ein
-   drittes Depot per Umbuchung aus einem der beiden erhielt, tragen dessen
-   Durchschnittskosten, die die Zusammenführung neu rechnet, und das
-   Entfernen einer doppelten Umbuchung ändert den Bestand des dritten
-   Depots. Ändert sich eine Buchung eines solchen
+   ab ihrem Datum in der Zahl. Das realisierte Ergebnis zeigt einen Strich,
+   wo ein Verkauf mehr Anteile entnahm, als das Depot zu dem Zeitpunkt
+   hielt, oder Anteile, die eine Umbuchung brachte und das abgebende Depot
+   nicht hielt (etwa eine Umbuchung mit Datum vor dem Kauf), denn diese
+   Anteile haben keinen Einstand. Jedes andere Depot,
+   dessen Position die Zusammenführung ändert, steht ebenfalls da,
+   *Wertpapier in Depot* mit Stückzahl und Durchschnittskosten vorher und
+   nachher: Anteile, die ein drittes Depot per Umbuchung aus einem der beiden
+   erhielt, tragen dessen Durchschnittskosten, die die Zusammenführung neu
+   rechnet, und das Entfernen einer doppelten Umbuchung ändert den Bestand
+   des dritten Depots. Ändert sich eine Buchung eines solchen
    Wertpapiers in irgendeinem Depot, während die Vorschau offen ist, hält
    das die Zusammenführung an, wie eine Änderung an den beiden Konten
    (unten). Die realisierten Gewinne nach FIFO (Cashflow →
@@ -272,10 +276,12 @@ verschiedenen Buckets halten, etwa —, wird schon in der Vorschau mit Grund
 und Abhilfe abgelehnt; **Erneut prüfen** liest sie nach dem Angleichen neu.
 Ebenso eine Geldkonto-Zusammenführung, die einen gesetzten Saldo mit mehr
 Nachkommastellen speichern müsste, als ein Betrag hält — ein Kauf oder
-Verkauf ohne Betrag, dessen Geld Stückzahl × Kurs ist, kann das auslösen —,
-und eine, deren gesetzter Saldo noch einen Import-Hash aus der Zeit vor der
-Import-Hash-Prüfung trägt: Der Dialog nennt jeden gesetzten Saldo und jede
-Buchung mit Konto, Datum und Nummer und sagt, was zu ändern ist.
+Verkauf ohne Betrag, dessen Geld Stückzahl × Kurs ist, kann das auslösen —
+oder mit mehr als 14 Stellen vor dem Komma, weil sich die beiden Salden
+addieren, und eine, deren gesetzter Saldo noch einen Import-Hash aus der Zeit
+vor der Import-Hash-Prüfung trägt: Der Dialog nennt jeden gesetzten Saldo und
+jede Buchung, deren Bruchteil er aufnähme, mit Konto, Datum und Nummer und
+sagt, was zu ändern ist.
 Ein Rückgängigmachen gibt es nicht; das Protokoll der Zusammenführung und das
 Audit-Journal zeigen, was sie getan hat, und **Zusammenführungen** weiter
 unten listet jede Zusammenführung.

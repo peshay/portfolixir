@@ -1648,7 +1648,9 @@ const categoryResultZ = z.object({
 // (securities + counting cash, issue #335): a string fraction in [0, 1], or
 // null to stop steering a cash quote. Since ADR-0020 it belongs to a plan, so
 // these tools take an optional `view` (omitted = the Gesamt plan, which is also
-// what the legacy portfolio `cash_target_weight` field reads/writes).
+// what the legacy portfolio `cash_target_weight` field reads/writes). A set
+// names its weight or null: left out, it would clear the target unseen, so it
+// is refused, as the API refuses a body without it.
 const cashTargetGetSchema = {
   type: "object",
   additionalProperties: false,
@@ -1667,7 +1669,7 @@ const cashTargetGetZ = z.object({
 const cashTargetSchema = {
   type: "object",
   additionalProperties: false,
-  required: ["portfolio_id"],
+  required: ["portfolio_id", "cash_target_weight"],
   properties: {
     portfolio_id: { type: "integer", minimum: 1 },
     view: { type: "integer", minimum: 1 },
@@ -1678,7 +1680,7 @@ const cashTargetSchema = {
 const cashTargetZ = z.object({
   portfolio_id: z.number().int().positive(),
   view: z.number().int().positive().optional(),
-  cash_target_weight: z.union([z.string(), z.null()]).optional()
+  cash_target_weight: z.string().nullable()
 });
 
 const cashBalanceSchema = {
@@ -2290,7 +2292,7 @@ const taxProfileCreateSchema = {
     holder: { type: "string", minLength: 1 },
     valid_from: { type: "string", description: boundedDate() },
     church_tax_liable: { type: "boolean" },
-    church_tax_rate: { type: "string", description: "Decimal string fraction; 0 when not liable" },
+    church_tax_rate: { type: "string", description: "Decimal string fraction; required when liable" },
     assessment_type: { type: "string", enum: ["single", "joint"] },
     note: { type: "string", maxLength: FREE_TEXT_MAX }
   }
@@ -4423,8 +4425,8 @@ const declaredTools: DeclaredTool[] = [
       "Show the operator both outcomes; the choice is theirs. Decimals are strings. A pair that may not merge " +
       "answers 409 with errors.code (same_account, not_live, portfolio_mismatch, currency_mismatch, " +
       "liquidity_role_mismatch, buckets_mismatch, legacy_hashed_anchor, or unstorable_anchor: a restated balance " +
-      "anchor would need more than the amount column's 6 decimal places because a trade was booked without its " +
-      "amount — record that amount first; errors.anchors names the anchor, errors.bookings the trade) and " +
+      "anchor would need more than 6 decimal places — record the amount of each trade errors.bookings " +
+      "names first — or, with none named, the sum is too large; errors.anchors names the anchor) and " +
       "errors.guards; a source already " +
       "merged answers 409 already_merged with errors.merged_into.",
     cashMergePreviewSchema,
@@ -4573,7 +4575,7 @@ const declaredTools: DeclaredTool[] = [
     limit: z.number().int().min(1).optional()
   })),
   tool("portfolixir.transactions.create", "Create transaction", "Create a transaction of any bookable kind: buy, sell, dividend, interest, deposit, removal, fee, tax, tax_refund, cash_transfer, inbound_delivery, outbound_delivery, security_transfer (balance anchors: set_balance). Required fields by kind: buy/sell need securities_account_id, security_id, quantity and price; dividend needs security_id, cash_account_id and gross_amount; interest/deposit/removal/fee/tax/tax_refund need cash_account_id and gross_amount; cash_transfer needs cash_account_id, counter_cash_account_id and gross_amount; deliveries need securities_account_id, security_id and quantity — inbound_delivery additionally REQUIRES price (an unpriced inbound delivery enters the cost basis at zero), while outbound_delivery removes cost at the running average, price informational; security_transfer needs securities_account_id, counter_securities_account_id, security_id and quantity. An interest booking may name the security whose coupon it is. For buy/sell, omit cash_account_id (the depot's linked account). Amounts are positive magnitudes; the kind implies the direction (removal/fee/tax debit, deposit/dividend/interest/tax_refund credit) — never send negative values: a refunded tax (after a loss sale) is its own tax_refund with a positive gross_amount, not a negative taxes field (only set_balance takes a negative). Semantics: for dividend/interest/tax_refund, gross_amount is the NET cash credited — withheld taxes go in taxes; the income report adds them back. A security settled through a cash account in another currency is booked in the security currency with security_amount (trade amount in it), settlement_amount (trade amount in the account currency, before fees and taxes) and settlement_fx_rate (account units per security unit; derived from the two amounts when omitted), Decimal strings. currency_code: the security's or the account's, else 422. The cash and the settlement must agree (#395): a cross-currency buy's gross_amount (cash paid, costs included) must equal settlement_amount + fees + taxes, a sell's settlement_amount - fees - taxes, within 0.01, else a 422 on gross_amount names the implied amount. Always send gross_amount on a cross-currency trade: without it the ledger books quantity × price plus fees and taxes (less on a sell) as the account's cash, checked the same way; a trade with a rate but neither gross_amount nor settlement_amount answers 422 on gross_amount." + LEDGER_AMOUNTS, transactionSchema, transactionZ),
-  tool("portfolixir.transactions.update", "Update transaction", "Patch a transaction. As on create: a dividend's gross_amount is the NET cash credited (withheld taxes go in taxes), and an unpriced inbound delivery enters the cost basis at zero. A patch that changes gross_amount, settlement_amount, fees, taxes, type, currency_code, security_id, cash_account_id or securities_account_id — or, on a booking without gross_amount, quantity or price — re-checks the cross-currency settlement agreement and the trade's currency; a patch of notes or date on an older booking is never refused by them. A stored split row changes only its notes (else 422); a wrong split: portfolixir.splits.delete, then rebook. On a trade with gross_amount, no cross-currency settlement_amount, a patch of quantity, price, fees, taxes or buy/sell must state gross_amount, agreeing with quantity × price ± fees/taxes within 0.01 + an unchanged price's rounding (else 422). A patch that loses a race to a concurrent write answers 409 with errors.detail alone and saves nothing: re-read it and retry." + LEDGER_AMOUNTS, transactionUpdateSchema, transactionUpdateZ),
+  tool("portfolixir.transactions.update", "Update transaction", "Patch a transaction. As on create, a dividend's gross_amount is the NET cash credited (withheld taxes in taxes), an unpriced inbound delivery enters the cost basis at zero. Changing gross_amount, settlement_amount, fees, taxes, type, currency_code, security_id, cash_account_id or securities_account_id — or, without gross_amount, quantity or price — re-checks the cross-currency settlement agreement and the trade's currency; notes or date on an older booking never do. A patch onto an account in another currency restates its amounts (else 422). A stored split row changes only its notes (else 422); a wrong one: portfolixir.splits.delete, then rebook. On a trade with gross_amount, no cross-currency settlement_amount, a patch of quantity, price, fees, taxes or buy/sell must state gross_amount, agreeing with quantity × price ± fees/taxes within 0.01 + an unchanged price's rounding (else 422). A patch that loses a race to a concurrent write answers 409 with errors.detail alone and saves nothing: re-read it and retry." + LEDGER_AMOUNTS, transactionUpdateSchema, transactionUpdateZ),
   tool("portfolixir.transactions.delete", "Delete transaction", "Delete a transaction; a split: portfolixir.splits.delete.", idSchema, idZ),
   tool("portfolixir.transactions.rate_only", "Rate-only trades (data quality)", "Cross-currency trades with a settlement_fx_rate, no gross_amount or settlement_amount, any gap: figures, booked_cash, expected_cash at its rate, difference; as_of, note, remedy. Fix: the broker's cash as gross_amount via transactions.update.", emptyObjectSchema, emptyObjectZ),
   tool("portfolixir.transactions.cash_mismatch", "Cash mismatches (data quality)", "Trades storing gross_amount, no cross-currency settlement_amount, whose cash misses quantity × price ± fees/taxes beyond 0.01 + price rounding: stored_cash, derived_cash, difference, tolerance; as_of, note, remedy. Fix: gross_amount via transactions.update.", emptyObjectSchema, emptyObjectZ),
@@ -4621,7 +4623,7 @@ const declaredTools: DeclaredTool[] = [
     securities_account_id: z.number().int().positive().optional(),
     fields: z.array(z.enum(holdingFieldNames)).optional()
   })),
-  tool("portfolixir.cashflow.realized_gains", "Realized gains roll-up", "FIFO realized P&L across ALL securities and portfolios (the Trades facet), by close date into a year -> month matrix. FX: a sale converts at the EUR hub rate of ITS OWN close date, or, closing a lot booked in another currency, reads the base cash its bookings moved (realized_base_source); one with no rate that day or an unavailable_reason is in no total, named in excluded (by_reason: no_rate, missing_settlement_leg, third_currency, other_account_currency, zero_amount). Decimal strings; computation_basis states every rule. Optional limit keeps the newest matrix years, echoed with truncated. `trades`: round-trips, newest close first: security, open/close dates, holding_period_days, quantity, basis, proceeds, realized_pnl_abs/_pct in the trade currency, realized_base in the base, and annualized_return (XIRR p.a., trade currency), null with annualized_return_reason on a zero basis (realized_pnl_pct null too), under 365 days held or when no rate solves. `summary`: realized_total, hit_rate (results > 0) and average_holding_period_days over the matrix's trades; null, not 0, with none. `unmatched_sells`: count and each sell's security, date and quantity no buy was matched to (an inbound delivery opens no lot); in no figure.", yearsLimitSchema, yearsLimitZ),
+  tool("portfolixir.cashflow.realized_gains", "Realized gains roll-up", "FIFO realized P&L across ALL securities and portfolios (the Trades facet), by close date into a year -> month matrix. FX: a sale converts at the EUR hub rate of ITS OWN close date, or, closing a lot booked in another currency, reads the base cash its bookings moved (realized_base_source); one with no rate that day or an unavailable_reason is in no total, named in excluded (by_reason: no_rate, missing_settlement_leg, third_currency, other_account_currency, zero_amount). Decimal strings; computation_basis states every rule. Optional limit keeps the newest matrix years, echoed with truncated. `trades`: round-trips, newest close first: security, open/close dates, holding_period_days, quantity, basis, proceeds, realized_pnl_abs/_pct in the trade currency, realized_base in the base, and annualized_return (XIRR p.a., trade currency), null with annualized_return_reason on a zero basis (realized_pnl_pct null too), under 365 days held or with no rate up to 1000. `summary`: realized_total, hit_rate (results > 0) and average_holding_period_days over the matrix's trades; null, not 0, with none. `unmatched_sells`: count and each sell's security, date and quantity no buy was matched to (an inbound delivery opens no lot); in no figure.", yearsLimitSchema, yearsLimitZ),
   tool("portfolixir.cashflow.external_flows", "Deposits & withdrawals roll-up", "The Cash-flow Deposits-&-withdrawals facet's roll-up (issue #725): the booked external CASH flows — deposit and removal transactions — across all portfolios, grouped by booking date into a year -> month matrix with deposits, withdrawals and a net per year. Deliberately narrower than the performance walk's invested_capital, which additionally counts securities delivered in/out at market value and balance-snapshot residuals; that difference is stated in computation_basis.excludes so the two figures can differ without either lying. FX basis: each flow converts via the EUR hub at the rate stored on ITS OWN booking date; a flow with no stored rate for that day is excluded from every total and named by its cash account in `excluded`. Financial values are Decimal strings. Optional limit keeps the newest years of the matrix, echoed with truncated; computation_basis.window names the cut.", yearsLimitSchema, yearsLimitZ),
   tool("portfolixir.cashflow.costs", "Fees & taxes roll-up", "The Cash-flow Costs facet's roll-up: what the portfolio cost to run, at OVERVIEW level only — fees and taxes across all portfolios, grouped by booking date into a year/month matrix of fees, taxes and a total per month and per year (computation_basis.totals). The series sums the fee and tax LEGS riding any transaction plus the standalone fee/tax bookings, with tax_refund netted against taxes; gross amounts are never summed (a buy's gross includes its legs while a sell's is net of them — summing gross would describe something else). FX basis: each cost converts via the EUR hub at the rate stored on ITS OWN booking date; a cost with no stored rate for that day is excluded from every total and named by its currency in `excluded`. Decimal strings. Optional limit keeps the newest years of the matrix, echoed with truncated; computation_basis.window names the cut.", yearsLimitSchema, yearsLimitZ),
   tool("portfolixir.holdings.by_security", "Holdings by security (global EUR)", "Global per-security valuation across ALL portfolios: each held security's total quantity and current market value converted to the EUR hub, with a valued flag (false when a quote, trade price or EUR rate path is missing) and an unvalued_reason (no_price: nothing resolves at all; missing_fx: latest_price/price_currency are known but no stored rate path reaches EUR; null when valued). Each row also carries latest_price, price_currency, price_source and price_date (when that price is from). Self-describing: currency EUR, an as_of read date and a note; financial values are Decimal strings. Differs from portfolixir.holdings.list (per-portfolio holdings in the security's own currency, no FX) and from portfolixir.portfolios.valuation (one portfolio's totals/weights in its base currency).", emptyObjectSchema, emptyObjectZ),
@@ -4660,7 +4662,7 @@ const declaredTools: DeclaredTool[] = [
   tool(
     "portfolixir.trades.list",
     "List trades",
-    "FIFO-matched trades: open lots, closed round-trips, orphan sells. A round-trip is in its sell's currency_code, each lot entering through its own settlement legs; if a lot has no leg in it, unavailable_reason is missing_settlement_leg, third_currency (a sell's proceeds null too), other_account_currency or zero_amount; lots_missing_leg names each lot with its reason; cost and result null. A trade's basis includes the buys' fees and taxes, proceeds are net of the sell's; an open lot's prices, base_cost and P&L leave them out; its buy_fees/buy_taxes are the whole buy's, for original_quantity, the share already sold being in the closed trade's. Each: realized P&L, annualized_return (XIRR p.a., trade currency), null with annualized_return_reason (zero basis, under 365 days held, no rate solves); computation_basis states the rules. An open lot: buy_price as recorded, buy_price_native (its P&L's basis, null without it) and, as holdings.list, latest_price (price on today, ADR-0010), price_source, price_date and decomposition fields. from/to filter each leg by its date; no limit.",
+    "FIFO-matched trades: open lots, closed round-trips, orphan sells. A round-trip is in its sell's currency_code, each lot entering through its own settlement legs; if a lot has no leg in it, unavailable_reason is missing_settlement_leg, third_currency (a sell's proceeds null too), other_account_currency or zero_amount; lots_missing_leg names each lot with its reason; cost and result null. A trade's basis includes the buys' fees and taxes, proceeds are net of the sell's; an open lot's prices, base_cost and P&L leave them out; its buy_fees/buy_taxes are the whole buy's, for original_quantity, the share already sold being in the closed trade's. Each: realized P&L, annualized_return (XIRR p.a., trade currency), null with annualized_return_reason (zero basis, under 365 days held, no rate up to 1000); computation_basis states the rules. An open lot: buy_price as booked, buy_price_native (its P&L's basis, null without it) and, as holdings.list, latest_price (price on today, ADR-0010), price_source, price_date and decomposition fields. from/to filter each leg by its date; no limit.",
     {
       type: "object",
       additionalProperties: false,
@@ -4840,7 +4842,7 @@ const declaredTools: DeclaredTool[] = [
   tool(
     "portfolixir.portfolios.set_cash_target",
     "Set cash target weight",
-    "Set (or clear with null) a plan's cash target weight, the SOLL cash share of the allocation's 100% basis (securities + counting cash). A string fraction in [0,1] with at most 6 decimal places (a finer one answers 422). Pass an optional view (a view id) to steer that view's plan; omitting it steers the portfolio-wide Gesamt plan (equivalent to the legacy portfolio cash_target_weight).",
+    "Set (or clear with null) a plan's cash target weight, the SOLL cash share of the allocation's 100% basis (securities + counting cash). A string fraction in [0,1] with at most 6 decimal places (a finer one answers 422). An optional view (a view id) steers that view's plan; omitting it steers the portfolio-wide Gesamt plan (the legacy portfolio cash_target_weight).",
     cashTargetSchema,
     cashTargetZ
   ),
@@ -4861,7 +4863,7 @@ const declaredTools: DeclaredTool[] = [
   tool(
     "portfolixir.portfolios.performance",
     "Portfolio performance (TTWROR + IRR)",
-    "Time-weighted (ttwror) and money-weighted (irr) rate of return for a portfolio over a period (default max; year=YYYY; from/to ISO dates, clamped to history). TTWROR neutralises external flows; irr is the annualised money-weighted return of the same flows, a Decimal string or null (no sign change, no convergence). Also result (end_value - start_value - net_external_flows; contribution's totals.result), invested_capital (start_value + net_external_flows), wealth_multiple (end_value / invested_capital; null unless that is positive) and mwr, the non-annualized period rate: read it instead of irr under a year (ADR-0034). series=true adds daily points; view (a view id) scopes to its holdings, echoed. as_of (ADR-0039) is the walk's compute instant, stale a superseded value served while a fresh one computes; computation_basis states input series, window, reference, gaps and assumptions." +
+    "Time-weighted (ttwror) and money-weighted (irr) rate of return for a portfolio over a period (default max; year=YYYY; from/to ISO dates, clamped to history). TTWROR neutralises external flows; irr is annualised over the same flows, a Decimal string or null (no sign change, no convergence, above 1000: 100,000 % a year). Also result (end_value - start_value - net_external_flows; contribution's totals.result), invested_capital (start_value + net_external_flows), wealth_multiple (end_value / invested_capital; null unless that is positive) and mwr, the same rate not annualized: read it under a year (ADR-0034); above irr's 1000 it is null only if a day held no money. series=true adds daily points; view (a view id) scopes to its holdings, echoed. as_of is the walk's compute instant, stale a superseded value served while a fresh one computes; computation_basis states the rules." +
       portfolioScopeTwin("portfolixir.views.performance", "returns"),
     performanceSchema,
     performanceZ
@@ -5178,14 +5180,14 @@ const declaredTools: DeclaredTool[] = [
   tool(
     "portfolixir.tax_profiles.create",
     "Record a taxpayer profile from a date",
-    "Record the taxpayer situation in force from valid_from: church-tax liability and rate, and single/joint assessment (which selects the Sparer-Pauschbetrag ceiling). Effective-dated on purpose - a new row never rewrites what an already-recorded statement reconstructs to. A non-zero church_tax_rate on a not-liable profile is rejected." + TAX_AMOUNTS,
+    "Record the taxpayer situation in force from valid_from: church-tax liability and rate, and single/joint assessment (selects the Sparer-Pauschbetrag ceiling). Effective-dated: a new row never rewrites what a recorded statement reconstructs to. church_tax_rate must be above 0 on a liable profile and 0 otherwise." + TAX_AMOUNTS,
     taxProfileCreateSchema,
     taxProfileCreateZ
   ),
   tool(
     "portfolixir.tax_profiles.update",
     "Correct a taxpayer profile",
-    "Correct one profile row. To record a CHANGE in the taxpayer's situation, create a new row with a later valid_from instead - editing rewrites history, adding does not." + TAX_AMOUNTS,
+    "Correct one profile row. For a CHANGE in the situation, create a row with a later valid_from: editing rewrites history, adding does not. A liable profile needs church_tax_rate above 0." + TAX_AMOUNTS,
     taxProfileUpdateSchema,
     taxProfileUpdateZ
   ),
@@ -6200,7 +6202,7 @@ async function apiCall(client: ApiClient, name: string, args: Record<string, any
     case "portfolixir.portfolios.set_cash_target":
       return client.request("PUT", `/api/v1/portfolios/${args.portfolio_id}/cash_target`, {
         ...(args.view !== undefined && args.view !== null ? { view: args.view } : {}),
-        cash_target_weight: args.cash_target_weight ?? null
+        cash_target_weight: args.cash_target_weight
       });
     case "portfolixir.cash_accounts.set_balance":
       return client.request("POST", `/api/v1/cash_accounts/${args.id}/balance`, {

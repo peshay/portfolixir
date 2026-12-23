@@ -344,6 +344,35 @@ defmodule Portfolixir.Portfolios.Performance.BenchmarkTest do
            ]
   end
 
+  # User story:
+  # As the operator comparing the first days of a year with an index,
+  # I want both MWRs to read what those days made,
+  # so that the pair a short window shows never has a dash on one side.
+  #
+  # Acceptance criteria (ADR-0034 §2, ADR-0046):
+  # - Year to date on 2 January, the holding at -10 % and the benchmark at
+  #   +2.5 %: the pair reads -0.1 and 0.025, whatever a year of such days
+  #   would come to.
+  test "the MWR pair of a one-day window reads the two moves" do
+    world = base_world(name: "B9", cash_name: "B9 Cash", depot_name: "B9 Depot")
+    held = create_security!(name: "Held", ticker: "HLD")
+    bench = benchmark_security!(name: "Index", ticker: "IDX")
+
+    deposit!(world, "1000", ~D[2025-12-01])
+    buy!(world, held, quantity: "10", price: "100", date: ~D[2025-12-01])
+    put_quotes!(held, [{~D[2025-12-01], "100"}, {~D[2026-01-02], "90"}])
+    put_quotes!(bench, [{~D[2025-12-01], "200"}, {~D[2026-01-02], "205"}])
+
+    {:ok, cmp} =
+      Benchmark.for_portfolio(world.portfolio.id, {:security, bench},
+        period: "ytd",
+        today: ~D[2026-01-02]
+      )
+
+    assert cmp.savings_plan.portfolio_mwr == d("-0.100000")
+    assert cmp.savings_plan.benchmark_mwr == d("0.025000")
+  end
+
   test "a portfolio with nothing to walk yields an empty comparison, never an inverted one" do
     world = base_world(name: "B7", cash_name: "B7 Cash", depot_name: "B7 Depot")
 

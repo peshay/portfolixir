@@ -746,6 +746,182 @@ defmodule Portfolixir.Imports.ReimportContractTest do
     end
   end
 
+  describe "one history as CSV and as JSON books once (§2, ADR-0029 §2)" do
+    # User story:
+    # As the operator who imported a history as CSV and later as JSON,
+    # I want the second import to find the security of the first by its name,
+    # so that a purchase never books twice on a second security.
+    #
+    # Acceptance criteria:
+    # - A purchase imported as CSV, then as JSON, and the other way round,
+    #   books once on one security: for an ordinary name, a name with
+    #   one-character words and a name with a space between every character,
+    #   whether or not the JSON row names the ISIN.
+    # - A name with one-character words is stored as the file writes it, and
+    #   its legal form gives it its asset class.
+    for {name, read_from_json} <- [
+          {"Example Fund AG", "Example Fund AG"},
+          {"V + S AG", "V + S AG"},
+          {"B & L Brandt & Lund AG", "B & L Brandt & Lund AG"},
+          {"V e n t i s c a S . A . A c c i o n e s", "VentiscaS.A.Acciones"}
+        ],
+        {identity, isin} <- [{"no ISIN", nil}, {"its ISIN", "DE000EXMPL17"}] do
+      @tag security: %{"name" => name, "isin" => isin, "currency" => "EUR"}
+      test "#{name}: a CSV, then a JSON naming #{identity}", %{portfolio: portfolio} = ctx do
+        name = ctx.security["name"]
+        assert %Result{created_transactions: 1} = apply_auto!(parse_csv!(name), portfolio)
+
+        second = apply_auto!(parse!([purchase(1, security: ctx.security)]), portfolio)
+
+        assert %Result{created_securities: 0, created_transactions: 0} = second
+        assert [%{row: 1}] = second.duplicate_entries
+        assert [%{name: ^name}] = Catalog.list_securities()
+        assert Ledger.count_transactions() == 1
+      end
+
+      @tag security: %{"name" => name, "isin" => isin, "currency" => "EUR"}
+      test "#{name}: a JSON naming #{identity}, then a CSV", %{portfolio: portfolio} = ctx do
+        json = parse!([purchase(1, security: ctx.security)])
+        assert %Result{created_transactions: 1} = apply_auto!(json, portfolio)
+
+        assert [%{name: unquote(read_from_json), asset_class: "equity"}] =
+                 Catalog.list_securities()
+
+        second = apply_auto!(parse_csv!(ctx.security["name"]), portfolio)
+
+        assert %Result{created_securities: 0, created_transactions: 0} = second
+        assert [%{row: 2}] = second.duplicate_entries
+        assert Catalog.count_securities() == 1
+        assert Ledger.count_transactions() == 1
+      end
+    end
+
+    # User story:
+    # As the operator who renamed a security after importing its history,
+    # I want the same history in the other format found by its content hash,
+    # so that it books nothing a second time on a second security.
+    #
+    # Acceptance criteria:
+    # - A row without an ISIN is found by the name the file writes, whatever
+    #   the security is called by now (§3): a CSV, then the JSON, and the
+    #   other way round.
+    # - That holds for a name with a space between every character too, which
+    #   the JSON import joins and the CSV import keeps as written.
+    for name <- ["V + S AG", "V e n t i s c a S . A . A c c i o n e s"],
+        {order, row} <- [{"a CSV, then a JSON", 1}, {"a JSON, then a CSV", 2}] do
+      test "#{name}, renamed in between: #{order} is a hash hit", %{portfolio: portfolio} do
+        csv = parse_csv!(unquote(name))
+
+        json =
+          parse!([purchase(1, security: %{"name" => unquote(name), "currency" => "EUR"})])
+
+        {first, second} = if unquote(row) == 1, do: {csv, json}, else: {json, csv}
+
+        assert %Result{created_transactions: 1} = apply_auto!(first, portfolio)
+        [security] = Catalog.list_securities()
+        {:ok, _} = Catalog.update_security(Actor.owner_ui(), security, %{name: "Renamed"})
+
+        result = apply_auto!(second, portfolio)
+
+        assert %Result{created_securities: 0, created_transactions: 0} = result
+        assert [%{row: unquote(row), layer: :hash}] = result.duplicate_entries
+        assert Ledger.count_transactions() == 1
+      end
+    end
+
+    # User story:
+    # As the operator whose instance stored "V + S AG" as "V+SAG" from an
+    # earlier JSON import,
+    # I want the same export, a longer one and a CSV of it to keep finding
+    # that security,
+    # so that keeping names as written books nothing of mine twice.
+    #
+    # Acceptance criteria:
+    # - The export dropped again is a hash hit on every row, the tax refund
+    #   split off its sale included.
+    # - A longer export books its new row on the stored security, and a
+    #   re-export whose time of day moved books nothing.
+    # - The preview shows the security as matched by name, and names the
+    #   file's name beside the stored one, which stays.
+    test "a security stored under its joined name keeps being found", %{portfolio: portfolio} do
+      ref = %{"name" => "V + S AG", "currency" => "EUR"}
+
+      sale =
+        purchase(2, security: ref, date: "2025-01-13")
+        |> Map.merge(%{
+          "type" => "SALE",
+          "shares" => num("1"),
+          "units" => [%{"type" => "TAX", "amount" => num("-20.00")}]
+        })
+
+      rows = [purchase(1, security: ref), sale]
+
+      assert %Result{created_transactions: 3} =
+               apply_auto!(joined_reading(parse!(rows)), portfolio)
+
+      assert [%{id: id, name: "V+SAG"}] = Catalog.list_securities()
+
+      assert %Result{created_transactions: 0, already_imported: %{hash: 3}} =
+               apply_auto!(parse!(rows), portfolio)
+
+      grown = parse!(rows ++ [purchase(3, security: ref, date: "2025-01-17")])
+
+      assert %{resolutions: [row]} = Imports.resolve_securities(grown)
+      assert %{status: :matched, matched: %{security_id: ^id, tier: :name}} = row
+      assert row.name_differs == "V + S AG"
+
+      assert %Result{created_transactions: 1, created_securities: 0} =
+               apply_auto!(grown, portfolio)
+
+      moved = parse!([Map.put(purchase(1, security: ref), "time", "10:01")])
+
+      assert %Result{created_transactions: 0, already_imported: %{economics: 1}} =
+               apply_auto!(moved, portfolio)
+
+      assert %Result{created_transactions: 0, created_securities: 0} =
+               apply_auto!(parse_csv!("V + S AG"), portfolio)
+
+      assert [%{id: ^id, name: "V+SAG"}] = Catalog.list_securities()
+    end
+
+    # User story:
+    # As the operator whose history was booked twice, as CSV on "V + S AG"
+    # and as JSON on "V+SAG",
+    # I want to merge the second security into the first,
+    # so that I can undo the double booking.
+    #
+    # Acceptance criteria:
+    # - While both exist, a row naming neither ISIN, WKN nor ticker is a
+    #   decision between the two, never a pick.
+    # - The merge preview of "V+SAG" into "V + S AG" does not refuse it as
+    #   unresolvable: a later import of the file finds the survivor.
+    test "two securities one name was stored as are a decision, and can be merged", %{
+      portfolio: portfolio
+    } do
+      ref = %{"name" => "V + S AG", "currency" => "EUR"}
+      kept = security!(%{name: "V + S AG"})
+
+      joined = parse!([purchase(1, security: ref)]) |> joined_reading()
+      key = security_key(joined)
+
+      assert {:ok, %Result{created_securities: 1}} =
+               Imports.apply(joined, %{
+                 portfolio_id: portfolio.id,
+                 security_mappings: %{key => :create}
+               })
+
+      assert [second] = Enum.reject(Catalog.list_securities(), &(&1.id == kept.id))
+
+      grown = parse!([purchase(1, security: ref, date: "2025-01-17")])
+      assert %{resolutions: [row]} = Imports.resolve_securities(grown)
+      assert %{status: :needs_decision, conflict: %{type: :ambiguous, tier: :name}} = row
+      assert Enum.sort(Enum.map(row.candidates, & &1.id)) == Enum.sort([kept.id, second.id])
+
+      assert {:ok, plan} = Lifecycle.preview_security_merge(second.id, kept.id)
+      assert %{passed: true} = Enum.find(plan.guards, &(&1.code == :identity_unresolvable))
+    end
+  end
+
   describe "the import takes the account-identity lock before any row lock (§4, §10)" do
     # User story:
     # As the operator renaming an account while an import runs,
@@ -952,6 +1128,37 @@ defmodule Portfolixir.Imports.ReimportContractTest do
 
     {:ok, preview} = Imports.parse_portfolio_performance(body, filename: "synthetic.json")
     preview
+  end
+
+  # `purchase/2` as the CSV export of the same history writes it.
+  defp parse_csv!(security_name) do
+    body =
+      "Datum;Typ;Wertpapier;Stück;Kurs;Betrag;Gebühren;Steuern;Gesamtpreis;Konto;Gegenkonto;Notiz;Quelle\n" <>
+        "2025-01-10 10:00:00;Kauf;#{security_name};5;100,00;500,00;;;500,00;Depot;Giro;;\n"
+
+    {:ok, preview} = Imports.parse_portfolio_performance(body, filename: "synthetic.csv")
+    assert preview.errors == []
+    preview
+  end
+
+  # The entries as the JSON import read them while it joined every name most
+  # of whose words were one character long.
+  defp joined_reading(preview) do
+    joined = fn entry ->
+      %{entry | security: Map.update!(entry.security, :name, &String.replace(&1, " ", ""))}
+    end
+
+    entries =
+      Enum.map(preview.entries, fn entry ->
+        %{joined.(entry) | companion_entries: Enum.map(entry.companion_entries, joined)}
+      end)
+
+    %{preview | entries: entries}
+  end
+
+  defp apply_auto!(preview, portfolio) do
+    assert {:ok, %Result{} = result} = Imports.apply(preview, %{portfolio_id: portfolio.id})
+    result
   end
 
   # --- mappings ----------------------------------------------------------------

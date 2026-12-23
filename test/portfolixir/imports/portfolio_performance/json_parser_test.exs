@@ -1030,6 +1030,56 @@ defmodule Portfolixir.Imports.PortfolioPerformance.JsonParserTest do
                  "erfassen."
     end
 
+    # User story (a fee refund on a row without a currency): As the operator
+    # whose hand-written file leaves out `currency`, which books in EUR,
+    # I want the remedy to name what the booking drawer asks for a EUR trade,
+    # so that I can enter it: the drawer of a EUR security asks its price,
+    # not a settlement amount.
+    #
+    # Acceptance criteria:
+    # - A purchase of 4 shares of a EUR security for 50.00 with a FEE unit of
+    #   -3.00 and no `currency`, absent or blank: "… without a fee, at the
+    #   price 12.50 (Gesamtpreis 50.00 ÷ 4)."
+    # - The same purchase of a USD security books in EUR across currencies:
+    #   "… with the settlement amount 50.00 (the Gesamtpreis Portfolio
+    #   Performance shows)."
+    test "a fee refund on a row without a currency reads it as EUR" do
+      purchase = fn fields ->
+        %{
+          type: "PURCHASE",
+          amount: Jason.Fragment.new("50.00"),
+          shares: Jason.Fragment.new("4"),
+          units: [unit("FEE", "-3.00")]
+        }
+        |> tx()
+        |> Map.delete(:currency)
+        |> Map.merge(fields)
+      end
+
+      body =
+        Jason.encode!(%{
+          version: 1,
+          transactions: [
+            purchase.(%{}),
+            purchase.(%{currency: " "}),
+            purchase.(%{security: %{name: "Synthetic Corp", currency: "USD"}})
+          ]
+        })
+
+      assert {:ok, %Preview{entries: [], errors: errors}} = JsonParser.parse(body)
+
+      head =
+        "booking with a negative fee (-3.00): the import does not book a fee refund yet — " <>
+          "row not imported. Enter the booking by hand without a fee, "
+
+      assert Enum.map(errors, & &1.message) == [
+               head <> "at the price 12.50 (Gesamtpreis 50.00 ÷ 4).",
+               head <> "at the price 12.50 (Gesamtpreis 50.00 ÷ 4).",
+               head <>
+                 "with the settlement amount 50.00 (the Gesamtpreis Portfolio Performance shows)."
+             ]
+    end
+
     test "says it in German, its figures in the German notation" do
       Gettext.put_locale(PortfolixirWeb.Gettext, "de")
 
@@ -1154,6 +1204,171 @@ defmodule Portfolixir.Imports.PortfolioPerformance.JsonParserTest do
              {2, "transfer without a counter account — row not imported"},
              {3, "transfer without a counter account — row not imported"}
            ]
+  end
+
+  # User story (#1044, every other kind):
+  # As an operator importing a JSON v1 file a converter wrote, or I edited by
+  # hand,
+  # I want every row that names no account or no depot the ledger could book
+  # it on named in the preview and left out,
+  # so that one incomplete row never fails the whole file after I confirm.
+  #
+  # Acceptance criteria:
+  # - A row of a kind that moves cash without its `account`, blank or absent,
+  #   is the row error "deposit without an account — row not imported"
+  #   ("Einlage ohne Konto — Zeile nicht übernommen"), each kind in its own
+  #   words; a purchase and a sale read "buy" and "sell".
+  # - A purchase, a sale or a delivery without its `portfolio` is "buy without
+  #   a depot — row not imported" ("Kauf ohne Depot — …").
+  # - A security transfer without its `portfolio` reads as a cash transfer
+  #   without its `account` does: "transfer without an account — …".
+  # - The file's other rows preview, and so does a row that leaves out only a
+  #   name its kind does not book on: a dividend's depot, a delivery's
+  #   account.
+  describe "parse/2 a row that names no account or depot to book on" do
+    @complete %{
+      "account" => "Giro",
+      "portfolio" => "Depot-A",
+      "date" => "2026-03-07",
+      "currency" => "EUR",
+      "amount" => "100.00",
+      "shares" => "2",
+      "security" => %{"name" => "Example Fund", "currency" => "EUR"}
+    }
+
+    for {type, name, message, german} <- [
+          {"PURCHASE", "account", "buy without an account", "Kauf ohne Konto"},
+          {"SALE", "account", "sell without an account", "Verkauf ohne Konto"},
+          {"DIVIDEND", "account", "dividend without an account", "Dividende ohne Konto"},
+          {"INTEREST", "account", "interest without an account", "Zinsen ohne Konto"},
+          {"DEPOSIT", "account", "deposit without an account", "Einlage ohne Konto"},
+          {"REMOVAL", "account", "removal without an account", "Entnahme ohne Konto"},
+          {"FEE", "account", "fee without an account", "Gebühren ohne Konto"},
+          {"TAX", "account", "tax without an account", "Steuern ohne Konto"},
+          {"TAX_REFUND", "account", "tax refund without an account",
+           "Steuererstattung ohne Konto"},
+          {"CASH_TRANSFER", "account", "transfer without an account", "Umbuchung ohne Konto"},
+          {"PURCHASE", "portfolio", "buy without a depot", "Kauf ohne Depot"},
+          {"SALE", "portfolio", "sell without a depot", "Verkauf ohne Depot"},
+          {"INBOUND_DELIVERY", "portfolio", "inbound delivery without a depot",
+           "Einlieferung ohne Depot"},
+          {"OUTBOUND_DELIVERY", "portfolio", "outbound delivery without a depot",
+           "Auslieferung ohne Depot"},
+          {"SECURITY_TRANSFER", "portfolio", "transfer without an account",
+           "Umbuchung ohne Konto"}
+        ] do
+      test "#{type} without its #{name}: a row error, and the deposit beside it previews" do
+        row =
+          Map.merge(@complete, %{
+            "type" => unquote(type),
+            "otherAccount" => "Tagesgeld",
+            "otherPortfolio" => "Depot-B"
+          })
+
+        body =
+          Jason.encode!(%{
+            "version" => 1,
+            "transactions" => [
+              Map.delete(row, unquote(name)),
+              Map.put(row, unquote(name), "  "),
+              Map.put(@complete, "type", "DEPOSIT"),
+              row
+            ]
+          })
+
+        assert {:ok, %Preview{entries: [deposit, complete], errors: errors}} =
+                 JsonParser.parse(body)
+
+        assert {deposit.kind, deposit.source_row, complete.source_row} == {"deposit", 3, 4}
+
+        message = unquote(message) <> " — row not imported"
+        assert errors == [%{row: 1, message: message}, %{row: 2, message: message}]
+
+        Gettext.put_locale(PortfolixirWeb.Gettext, "de")
+        assert {:ok, %Preview{errors: [error | _]}} = JsonParser.parse(body)
+        assert error.message == unquote(german) <> " — Zeile nicht übernommen"
+      end
+    end
+
+    test "a row that leaves out a name its kind does not book on previews" do
+      rows =
+        for {type, name} <- [
+              {"DIVIDEND", "portfolio"},
+              {"INTEREST", "portfolio"},
+              {"DEPOSIT", "portfolio"},
+              {"REMOVAL", "portfolio"},
+              {"FEE", "portfolio"},
+              {"TAX", "portfolio"},
+              {"TAX_REFUND", "portfolio"},
+              {"INBOUND_DELIVERY", "account"},
+              {"OUTBOUND_DELIVERY", "account"}
+            ],
+            do: @complete |> Map.put("type", type) |> Map.delete(name)
+
+      body = Jason.encode!(%{"version" => 1, "transactions" => rows})
+
+      assert {:ok, %Preview{entries: entries, errors: []}} = JsonParser.parse(body)
+      assert length(entries) == 9
+    end
+  end
+
+  # User story (ADR-0012; the handbook's "Letter-spaced names from Portfolio
+  # Performance"):
+  # As the operator importing securities whose names hold initials, a "+" or
+  # an "&" set between spaces,
+  # I want each name kept as my export writes it,
+  # so that the security reads as I know it and its legal form still tells
+  # its asset class.
+  #
+  # Acceptance criteria:
+  # - A name with a word longer than one character keeps every space, however
+  #   many of its other words are one character long.
+  # - A name with a space between every character is joined, as before; one of
+  #   fewer than four characters is not.
+  # - A refund split off the row names the security as the row does.
+  # - The row and its refund are identified by the hashes of the name as the
+  #   file writes it too, behind their own, which stays the first.
+  describe "parse/2 a name with one-character words" do
+    for {written, read} <- [
+          {"V + S AG", "V + S AG"},
+          {"B & L Brandt & Lund AB", "B & L Brandt & Lund AB"},
+          {"B & L Brandt Lund AB", "B & L Brandt Lund AB"},
+          {"V e n t i s c a S . A . A c c i o n e s", "VentiscaS.A.Acciones"},
+          {"A G", "A G"},
+          {"Arbolia Inc.", "Arbolia Inc."}
+        ] do
+      test "#{written} is read as #{read}" do
+        row = %{
+          "type" => "SALE",
+          "account" => "Giro",
+          "portfolio" => "Depot-A",
+          "date" => "2025-01-15",
+          "currency" => "EUR",
+          "amount" => Jason.Fragment.new("120.00"),
+          "shares" => Jason.Fragment.new("1"),
+          "security" => %{"name" => unquote(written), "currency" => "EUR"},
+          "units" => [%{"type" => "TAX", "amount" => Jason.Fragment.new("-20.00")}]
+        }
+
+        body = Jason.encode!(%{"version" => 1, "transactions" => [row]})
+
+        assert {:ok, %Preview{errors: [], entries: [sale]}} = JsonParser.parse(body)
+        assert sale.security.name == unquote(read)
+        assert [%Entry{security: %{name: unquote(read)}} = refund] = sale.companion_entries
+
+        named = fn entry -> put_in(entry.security.name, unquote(written)) end
+        [own | _] = hashes = ImportHash.identifying(sale, 42)
+
+        assert own == ImportHash.compute(sale, 42)
+        assert ImportHash.compute(named.(sale), 42) in hashes
+
+        [own | _] = hashes = ImportHash.identifying_companion(sale, 1, refund, 42)
+        hash = &(&1 |> ImportHash.compute(42) |> ImportHash.companion(1, &2, 42))
+
+        assert own == hash.(sale, refund)
+        assert hash.(named.(sale), named.(refund)) in hashes
+      end
+    end
   end
 
   test "an entry struct exposes the expected fields" do

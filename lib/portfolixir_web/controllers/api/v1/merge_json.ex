@@ -63,7 +63,10 @@ defmodule PortfolixirWeb.Api.V1.MergeJSON do
                      "position's sales, each sale's quantity times its price in the security's " <>
                      "currency less the cost it removed at the running average, fees and taxes " <>
                      "not included; null where a price or cost in the security's currency is " <>
-                     "not derivable. The FIFO realized gains (GET /api/v1/realized_gains, a " <>
+                     "not derivable, as for a sale of more shares than the depot then held, " <>
+                     "or of shares a transfer brought in that the sending depot did not hold " <>
+                     "(beyond 0.000001, a split's rounding): those shares have no cost. The " <>
+                     "FIFO realized gains (GET /api/v1/realized_gains, a " <>
                      "security's trades) do not change unless equal bookings are removed as " <>
                      "duplicates, which takes them out of the queue: the FIFO queue belongs to " <>
                      "the security, not the depot. source and target are before the merge (null where the depot " <>
@@ -154,7 +157,10 @@ defmodule PortfolixirWeb.Api.V1.MergeJSON do
                               "app's realized gains (fifo_realized states those) — over the " <>
                               "position's sales, each sale's quantity times its price less the " <>
                               "cost it removed at the running average, fees and taxes not " <>
-                              "included; null where not derivable. source and " <>
+                              "included; null where not derivable, as for a sale of more " <>
+                              "shares than the depot then held, or of shares a transfer " <>
+                              "brought in that the sending depot did not hold (beyond " <>
+                              "0.000001, a split's rounding): those shares have no cost. source and " <>
                               "target are before the merge (null where the depot holds no " <>
                               "booking of that security), after is the target afterwards, per " <>
                               "depot the source holds. rounding_differences: each split where " <>

@@ -366,6 +366,8 @@ defmodule Portfolixir.Catalog.SecurityAssetClassInferenceTest do
         "transactions" => [
           %{
             "type" => "PURCHASE",
+            "account" => "Test-Cash",
+            "portfolio" => "Test-Depot",
             "date" => "2024-01-15",
             "currency" => "EUR",
             "amount" => 500.0,
@@ -391,6 +393,8 @@ defmodule Portfolixir.Catalog.SecurityAssetClassInferenceTest do
         "transactions" => [
           %{
             "type" => "PURCHASE",
+            "account" => "Test-Cash",
+            "portfolio" => "Test-Depot",
             "date" => "2024-01-15",
             "currency" => "EUR",
             "amount" => 500.0,
@@ -415,6 +419,8 @@ defmodule Portfolixir.Catalog.SecurityAssetClassInferenceTest do
         "transactions" => [
           %{
             "type" => "PURCHASE",
+            "account" => "Test-Cash",
+            "portfolio" => "Test-Depot",
             "date" => "2024-01-15",
             "currency" => "USD",
             "amount" => 200.0,

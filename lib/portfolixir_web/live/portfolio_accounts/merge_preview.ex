@@ -450,6 +450,11 @@ defmodule PortfolixirWeb.PortfolioAccounts.MergePreview do
           target: @names.target
         ) %>
       </p>
+      <p :if={realized_missing?(@outcome)} class="merge-basis">
+        <%= gettext(
+          "A dash under “Realized (moving avg.)”: the depot has no booking of the security, or a price or cost is not derivable, as for a sale of more shares than the depot then held."
+        ) %>
+      </p>
       <p :if={@outcome.other_depots != []} class="merge-basis">
         <%= gettext(
           "A row “in” another depot is a position the merge restates there: a transfer between %{source} and that depot then carries the cost of the merged position. Before above, after below.",
@@ -499,6 +504,15 @@ defmodule PortfolixirWeb.PortfolioAccounts.MergePreview do
 
   defp quantity(nil), do: "0"
   defp quantity(figures), do: Format.exact(figures.quantity)
+
+  # Whether a figure the step lists states no realized result.
+  defp realized_missing?(outcome) do
+    listed =
+      Enum.flat_map(outcome.positions, &[&1.source, &1.target, &1.after]) ++
+        Enum.flat_map(outcome.other_depots, &[&1.before, &1.after])
+
+    Enum.any?(listed, &match?(%{realized_result: nil}, &1))
+  end
 
   defp money(nil, _field), do: "—"
   defp money(figures, field), do: Format.money(Map.get(figures, field))
@@ -982,7 +996,7 @@ defmodule PortfolixirWeb.PortfolioAccounts.MergePreview do
         · <%= @target && @target.name %>: <%= bucket_names(position.target_buckets, @bucket_names) %>
       </p>
       <p :for={row <- @rows} class="merge-refusal__position" data-role="merge-refused-row"><%= row.before %><b><%= row.account %></b><%= row.after %></p>
-      <p class="merge-refusal__remedy"><%= refusal_remedy(@failed.code) %></p>
+      <p class="merge-refusal__remedy"><%= refusal_remedy(@failed) %></p>
       <button type="button" class="button" data-role="merge-recheck" phx-click="recheck" phx-target={@myself}>
         <%= gettext("Check again") %>
       </button>
@@ -994,7 +1008,7 @@ defmodule PortfolixirWeb.PortfolioAccounts.MergePreview do
   @bold_slot "\u0001"
 
   # Board 14 ① and ②: the set balances a refusal means, and the bookings
-  # that make one unstorable, each by account, date and number.
+  # whose fraction makes one unstorable, each by account, date and number.
   defp refused_rows(failed, assigns) do
     anchors =
       for anchor <- Map.get(failed, :anchors, []) do
@@ -1087,6 +1101,13 @@ defmodule PortfolixirWeb.PortfolioAccounts.MergePreview do
   defp refusal_reason(%{code: :buckets_mismatch}, _kind),
     do: gettext("the two sit in different buckets, so the views would change retroactively.")
 
+  # A set balance no booking makes unstorable is one whose sum is too large.
+  defp refusal_reason(%{code: :unstorable_anchor, bookings: []}, _kind),
+    do:
+      gettext(
+        "a set balance would be larger than an amount can hold (at most 14 digits before the decimal point), because the two accounts' balances add up."
+      )
+
   defp refusal_reason(%{code: :unstorable_anchor}, _kind),
     do:
       gettext(
@@ -1101,21 +1122,28 @@ defmodule PortfolixirWeb.PortfolioAccounts.MergePreview do
 
   defp refusal_reason(_guard, _kind), do: gettext("a check of the merge did not hold.")
 
-  defp refusal_remedy(:position_buckets_mismatch),
+  defp refusal_remedy(%{code: :position_buckets_mismatch}),
     do: gettext("Remedy: give the position the same buckets in both depots, then check again.")
 
-  defp refusal_remedy(:legacy_hashed_anchor),
+  defp refusal_remedy(%{code: :legacy_hashed_anchor}),
     do:
       gettext(
         "Remedy: change that booking's kind back to the one it was imported as, or delete it, then check again."
       )
 
-  defp refusal_remedy(:unstorable_anchor),
+  defp refusal_remedy(%{code: :unstorable_anchor, bookings: []}),
+    do:
+      gettext(
+        "Remedy: correct the set balance or the booking that is too large, then check again."
+      )
+
+  defp refusal_remedy(%{code: :unstorable_anchor}),
     do: gettext("Remedy: record that booking's amount in the Transactions tab, then check again.")
 
-  defp refusal_remedy(:not_live), do: gettext("Remedy: go back and choose another target.")
+  defp refusal_remedy(%{code: :not_live}),
+    do: gettext("Remedy: go back and choose another target.")
 
-  defp refusal_remedy(_code),
+  defp refusal_remedy(_guard),
     do: gettext("Remedy: align the two, or go back and choose another target, then check again.")
 
   # -- shared ---------------------------------------------------------------------

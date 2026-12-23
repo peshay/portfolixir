@@ -128,8 +128,11 @@ defmodule Portfolixir.Derived.Registry do
     # its boundary flow less its fees and taxes, which the cash band now
     # carries, as for a trade wholly inside the view; a v3 band kept the
     # fee in the security's change.
-    performance_bands: %{computation_version: 4, default_lifetime: :request},
-    performance_view_bands: %{computation_version: 4, default_lifetime: :request},
+    # v5 (ADR-0010's amendment of 2026-09-15): on scale=ttwror a band written
+    # off whole at price 0 has its point of -100 % on that day; a v4 line
+    # stopped the day before, without the loss.
+    performance_bands: %{computation_version: 5, default_lifetime: :request},
+    performance_view_bands: %{computation_version: 5, default_lifetime: :request},
     # The benchmark comparison (ADR-0046 §5, Sprint 11 Lane B): a read model
     # over a walk and a benchmark's price series, keyed under the global
     # basis because a benchmark the portfolio never held is outside the
@@ -149,7 +152,10 @@ defmodule Portfolixir.Derived.Registry do
     # so the walk no longer multiplies a provider-adjusted close back up by
     # a split dated after today; a v5 comparison read the walk that did.
     # --- S33 D5 end ---
-    benchmark_comparison: %{computation_version: 6, default_lifetime: :request},
+    # v7 (ADR-0034 §2): the MWR pair of a window of a few days is solved for
+    # its own days; a v6 comparison lacks it where the year's rate lies above
+    # 1000 or at -1, or read it off that rate already rounded.
+    benchmark_comparison: %{computation_version: 7, default_lifetime: :request},
     # The per-security derived metrics (ADR-0047 §8, Sprint 13 Lane A1).
     # `:none` is the DEFAULT WITH A REASON, not a placeholder. The portfolio
     # radius of a quote write is empty for a security no portfolio has ever
@@ -229,7 +235,10 @@ defmodule Portfolixir.Derived.Registry do
     # target counts × (1 − cash target) / (sum − cash target), where a v5
     # finding divided it by the sum.
     # --- S37 A2 end ---
-    policy_findings: %{computation_version: 6, default_lifetime: :request}
+    # v7 (ADR-0049 §2): the weight of a category without a target is the
+    # allocation row's when an oversold holding takes it below zero; a v6
+    # finding read 0 %, as for a category that holds nothing.
+    policy_findings: %{computation_version: 7, default_lifetime: :request}
   }
 
   @doc "All registered analytic ids."

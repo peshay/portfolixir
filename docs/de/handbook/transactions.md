@@ -94,7 +94,11 @@ zweite Buchung, die abgeleiteten Bestände folgen, und die Änderung wird mit
 den vorherigen Werten im Audit-Journal festgehalten — die Schublade sagt es
 unter ihrem Titel: „Korrigiert die Buchung an Ort und Stelle; die
 abgeleiteten Bestände folgen, und das Journal hält die Änderung fest.“ (Issue
-#1074). Das ist die menschliche
+#1074). Ein Kauf oder Verkauf, der unter **Bucht auf Depot** auf ein anderes
+Depot umzieht, nimmt dessen Verrechnungskonto mit, wie eine neue Buchung,
+beide Salden folgen also; bleibt das Depot, bleibt auch das Verrechnungskonto,
+mit dem die Buchung gespeichert ist, selbst eines, das ein Import mit einem
+anderen Depot verbunden hat. Das ist die menschliche
 Sicht auf eine Fähigkeit, die API und MCP-Begleiter schon vor der
 Zwei-Wege-Regel hatten; an beiden wurde nichts ergänzt.
 
@@ -258,8 +262,26 @@ ihren gleitenden Durchschnitt, der Trades-Tab das FIFO-Matching). Lots
 werden first-in, first-out über alle Depots gematcht, wie in der
 Trades-Ansicht split-skaliert, und währungsübergreifende Tranchen tragen
 dieselbe Kurs-/Währungszerlegung wie die Bestände — oder einen ehrlichen
-Strich, wenn sie nicht ableitbar ist. Eine eingegebene Menge über den
-offenen Lots wird mit dem ungedeckten Fehlbetrag markiert.
+Strich, wenn sie nicht ableitbar ist. Ihr Wechselkurs ist der des Verkaufs:
+der Abrechnungsbetrag geteilt durch den Verkaufswert in der Währung des
+Wertpapiers oder, solange keine der beiden Angaben getippt ist, der am
+Verkaufsdatum oder zuletzt davor gespeicherte Kurs. Ein Kurs, der sich seit
+dem Verkauf bewegt hat, ändert nichts. Es zählen die Lots, die **am Datum
+des Verkaufs** offen sind (heute, solange kein Datum getippt ist), nach den
+Buchungen davor: Ein nachgetragener Verkauf vor einem schon gespeicherten
+nimmt das ältere Lot. Beim Korrigieren eines gespeicherten Verkaufs bleibt
+dieser aus seinem eigenen Matching heraus, sodass die Vorschau die Lots
+nennt, die sein geschlossener Trade nach dem Speichern im Trades-Tab hat,
+und in der Währung dieses Trades: Ein importierter, in Euro gebuchter
+Verkauf eines Dollar-Wertpapiers zeigt die Kaufpreise seiner Lots und seinen
+Gewinn in Euro. Ein Lot ohne Betrag in der Währung des Verkaufs zeigt einen
+Strich, der den Grund nennt, und die Summe ebenso.
+Ein Verkauf mit Datum vor einem Split erscheint in den Stücken seines Tages:
+seine Lots und, solange kein Preis getippt ist, der gespeicherte Preis, was
+die Zeile über den Lots dann sagt („Bepreist zum zuletzt gespeicherten
+Preis, in den Stücken des Verkaufstags: 110,00.“). Eine
+eingegebene Menge über den offenen Lots wird mit dem ungedeckten Fehlbetrag
+markiert, auch wenn am Datum kein Lot offen ist.
 
 #### Die Historie lesen
 
@@ -454,8 +476,9 @@ der eigenen Währung des Wertpapiers. Der Einstandswert wandert mit den Anteilen
 Käufe (und mit Preis erfasste Einlieferungen) fügen Einstand hinzu, Verkäufe und
 Auslieferungen entnehmen ihn zum laufenden Durchschnitt, und eine
 Wertpapierübertragung nimmt den Einstand der bewegten Anteile mit ins Zieldepot.
-Eine ohne Preis erfasste Lieferung bewegt die Menge zum Einstand null, da für
-sie kein eigener Anschaffungswert bekannt ist.
+Eine ohne Preis erfasste Lieferung bewegt die Menge zum Einstand null, gleich in
+welcher Währung sie gebucht ist, da für sie kein eigener Anschaffungswert bekannt
+ist.
 
 **Eine Buchung zählt ab ihrem Datum** (#1509; ADR-0004, Ergänzung vom
 2026-12-03). Eine Buchung mit Datum nach heute — eine valutierte Einlage,
@@ -501,7 +524,11 @@ keines von beiden. Beide sind aus den gespeicherten Wechselkursen
 am oder vor dem Buchungstag vorbelegt und sagen das — ein Vorschlag, die
 Abrechnung des Brokers gilt; ohne gespeicherten Kurs sagt der Block auch das und
 wartet auf den Betrag der Abrechnung. Der Preis wird in der Wertpapierwährung
-eingegeben, Gebühren und Steuern in der Kontowährung. Gespeichert ist die
+eingegeben, Gebühren und Steuern in der Kontowährung. Wer ein Depot mit einem
+Konto in anderer Währung wählt, dem leert das Formular die Abrechnung und
+schlägt sie in dieser Währung neu vor, denn ein in Euro abgerechneter Betrag ist
+keiner in Pfund; Gebühren und Steuern bleiben, wie sie eingetragen sind, und
+sind an der Abrechnung des Brokers zu prüfen. Gespeichert ist die
 Buchung in der Wertpapierwährung, und ihr Geldbetrag wird aus Abrechnung,
 Gebühren und Steuern berechnet — das Formular erzeugt also nie eine Buchung, die
 die folgende Regel ablehnt. Ein Handel ohne Wert (eine Gratiszuteilung zum Preis
@@ -510,6 +537,15 @@ der Kontowährung geändert, entfallen ihre Abrechnungsangaben, und der Geldbetr
 folgt der neuen Stückzahl, dem Preis und den Gebühren. Vor Sprint 15 buchte das Formular einen solchen
 Handel in der Kontowährung und las den Preis des Wertpapiers, als wäre er in
 Euro.
+
+**Einen importierten Handel über zwei Währungen korrigieren.** Der Import aus
+Portfolio Performance bucht ein USD-Wertpapier, das von einem EUR-Konto gekauft
+wurde, in EUR und die Abrechnungsangaben daneben. Die Buchungsleiste lässt einer
+solchen Buchung ihre Währung („Währung: EUR“) und kann sie auf ein anderes
+EUR-Depot umziehen. Ein Depot mit einem Konto in anderer Währung wird abgelehnt,
+und die Meldung nennt die Währungen, in denen der Handel gebucht sein könnte,
+denn Preis und Geldbetrag würden unverändert zu Pfund oder Dollar: die Buchung
+löschen und auf jenem Depot mit den Zahlen der Abrechnung neu erfassen.
 
 **Eine Buchung ohne Abrechnungsangaben korrigieren** (Issue #1335). Ein
 Import, der vor der Ableitung der Abrechnungsangaben durch das Nachladen der

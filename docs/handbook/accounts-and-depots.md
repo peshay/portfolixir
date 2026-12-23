@@ -188,7 +188,10 @@ everything. It takes two steps in one dialog:
    portfolio, as Wealth's holdings do (since Sprint 35, issue #1511): shares
    transferred in from a third depot carry the cost they had there, where
    they used to stand at a cost of 0, and a booking dated after today is not
-   in the figure until its date. Every other depot whose position the
+   in the figure until its date. The realized result reads a dash where a
+   sale took out more shares than the depot then held, or shares a transfer
+   had brought in that the sending depot did not hold (a transfer dated before
+   the buy, say), since those shares have no purchase cost. Every other depot whose position the
    merge changes is listed as well, *security in depot* with its quantity
    and average cost before and after: shares a third depot received by a
    transfer from either depot carry that depot's average cost, which the
@@ -243,9 +246,11 @@ refused in the preview with the reason and the remedy; **Check again**
 re-reads it after you have aligned the two. So is a cash merge that would
 have to store a set balance with more decimal places than an amount holds —
 a buy or sell booked without its amount, whose cash is quantity × price, can
-cause it — and one whose set balance still carries an import hash from
-before the import-hash check: the dialog names each set balance and booking
-by account, date and number, and says what to change. There is no unmerge; the merge
+cause it — or with more than 14 digits before the decimal point, because the
+two balances add up, and one whose set balance still carries an import hash
+from before the import-hash check: the dialog names each set balance, and
+each booking whose fraction it would take in, by account, date and number,
+and says what to change. There is no unmerge; the merge
 record and the audit journal show what a merge did, and **Merges** below
 lists every merge.
 

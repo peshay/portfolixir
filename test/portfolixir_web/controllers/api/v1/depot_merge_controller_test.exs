@@ -127,6 +127,34 @@ defmodule PortfolixirWeb.Api.V1.DepotMergeControllerTest do
   end
 
   # User story:
+  # As the agent previewing the merge that repairs a move nobody booked, the
+  # shares bought in one depot and sold from the other,
+  # I want the sale without shares to state no realized result, and the basis
+  # to say why,
+  # so that I never report the proceeds of a sale as its gain.
+  #
+  # Acceptance criteria:
+  # - The target bought 10 at 60 and the source sold 10 at 70: the source's
+  #   realized_result is null, the target's "0" before and "100" after.
+  # - positions_basis names the case.
+  test "a sale the depot's shares do not cover has a null realized_result, named in the basis",
+       ctx do
+    row!(ctx, "buy", {ctx.target, ctx.cash_t}, ctx.kestrel, {"10", "60"}, ~D[2025-01-10])
+    row!(ctx, "sell", {ctx.source, ctx.cash_s}, ctx.kestrel, {"10", "70"}, ~D[2025-01-15])
+
+    preview = preview!(ctx)
+    [position] = preview["outcome_by_collapse_key_equal"]["false"]["positions"]
+
+    assert %{"quantity" => "-10", "realized_result" => nil} = position["source"]
+    assert %{"quantity" => "10", "realized_result" => "0"} = position["target"]
+    assert %{"quantity" => "0", "realized_result" => "100"} = position["after"]
+
+    assert preview["positions_basis"] =~
+             "not derivable, as for a sale of more shares than the depot then held, or of " <>
+               "shares a transfer brought in that the sending depot did not hold"
+  end
+
+  # User story:
   # As the agent asked to collapse a delivery both depots recorded,
   # I want the preview to list the external flow the collapse removes, with
   # the basis it is valued on,

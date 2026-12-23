@@ -1,6 +1,17 @@
 defmodule PortfolixirWeb.ApiV1Test do
   use PortfolixirWeb.ConnCase
 
+  import Portfolixir.WorldFixtures,
+    only: [
+      add_depot: 2,
+      base_world: 1,
+      buy!: 3,
+      create_security!: 1,
+      cross_trade!: 3,
+      deposit!: 3,
+      sell!: 3
+    ]
+
   alias Portfolixir.Catalog
   alias Portfolixir.Catalog.Quotes
   alias Portfolixir.Catalog.QuoteSync.Fake, as: QuoteSyncFake
@@ -1249,6 +1260,537 @@ defmodule PortfolixirWeb.ApiV1Test do
     deleted = conn |> api_conn() |> delete("/api/v1/transactions/#{buy.id}")
     assert response(deleted, 204) == ""
     assert Ledger.get_transaction(buy.id) == nil
+  end
+
+  # User story (docs/integration/api-and-mcp.md, "Ids"):
+  # As the agent booking a trade,
+  # I want a cash account that is no id refused by name,
+  # so that a trade never books quietly on an account I did not name.
+  #
+  # Acceptance criteria:
+  # - A buy or a sell whose `cash_account_id` is text, a fraction, a boolean, a
+  #   list or an object answers 422 with "is invalid" on `cash_account_id` alone,
+  #   as a deposit with the same value does, and books nothing.
+  # - An absent, `null` or empty `cash_account_id` takes the depot's account, and
+  #   the depot's own id books as a number and as a string.
+  describe "a POST of a trade's cash account" do
+    setup do
+      world = base_world(name: "Trade Cash", cash_name: "Trade Cash 1", depot_name: "Trade Depot")
+      security = create_security!(name: "Trade Co", ticker: "TRC")
+      deposit!(world, "500", ~D[2026-01-01])
+      buy!(world, security, quantity: "4", price: "25", date: ~D[2026-01-05])
+
+      trade = %{
+        "portfolio_id" => world.portfolio.id,
+        "securities_account_id" => world.depot.id,
+        "security_id" => security.id,
+        "date" => "2026-01-06",
+        "quantity" => "1",
+        "price" => "25",
+        "currency_code" => "EUR"
+      }
+
+      %{world: world, trade: trade}
+    end
+
+    defp post_transaction(conn, attrs),
+      do: post_json(conn, "/api/v1/transactions", %{"transaction" => attrs})
+
+    test "refuses a value that is no id and books nothing",
+         %{conn: conn, world: world, trade: trade} do
+      deposit =
+        trade
+        |> Map.take(["portfolio_id", "date", "currency_code"])
+        |> Map.put("gross_amount", "9")
+
+      attempts =
+        for {type, attrs} <- [{"buy", trade}, {"sell", trade}, {"deposit", deposit}],
+            value <- ["Tagesgeld", "12abc", 1.5, true, false, ["1"], %{"id" => 1}],
+            do: {type, value, Map.merge(attrs, %{"type" => type, "cash_account_id" => value})}
+
+      answers =
+        for {type, value, attrs} <- attempts do
+          answer = post_transaction(conn, attrs)
+          {type, value, answer.status, json_response(answer, answer.status)["errors"]}
+        end
+
+      assert answers ==
+               for(
+                 {type, value, _attrs} <- attempts,
+                 do: {type, value, 422, %{"cash_account_id" => ["is invalid"]}}
+               )
+
+      assert length(Ledger.list_transactions_for_portfolio(world.portfolio.id)) == 2
+      assert cash_balances(conn, [world.cash]) == ["400"]
+    end
+
+    test "books on the depot's account when none or that account is named",
+         %{conn: conn, world: world, trade: trade} do
+      named = [
+        %{},
+        %{"cash_account_id" => nil},
+        %{"cash_account_id" => ""},
+        %{"cash_account_id" => world.cash.id},
+        %{"cash_account_id" => to_string(world.cash.id)}
+      ]
+
+      for type <- ["buy", "sell"], cash <- named do
+        assert %{"data" => booked} =
+                 conn
+                 |> post_transaction(trade |> Map.put("type", type) |> Map.merge(cash))
+                 |> json_response(201)
+
+        assert {type, cash, booked["cash_account_id"]} == {type, cash, world.cash.id}
+      end
+
+      assert cash_balances(conn, [world.cash]) == ["400"]
+    end
+
+    # User story (docs/integration/api-and-mcp.md, `POST /api/v1/transactions`):
+    # As the agent booking a trade on a wrong depot,
+    # I want the refusal to name the depot and not the account I left out,
+    # so that I correct the depot instead of adding a field a trade never needs.
+    #
+    # Acceptance criteria:
+    # - A buy or a sell without `cash_account_id` whose depot is another
+    #   portfolio's, unknown, no id or missing answers 422 with
+    #   `securities_account_id` as the only key, and books nothing.
+    # - A second mistake is still named beside it: a missing quantity, and a
+    #   cash account that is no id.
+    test "names the depot alone when the depot is wrong",
+         %{conn: conn, world: world, trade: trade} do
+      other = base_world(name: "Trade 2", cash_name: "Trade Cash 2", depot_name: "Trade Depot 2")
+
+      depots = [
+        {other.depot.id, "must belong to the selected portfolio"},
+        {to_string(other.depot.id), "must belong to the selected portfolio"},
+        {other.depot.id + 1_000_000, "does not exist"},
+        {"Depot 2", "is invalid"},
+        {nil, "can't be blank"}
+      ]
+
+      attempts = for type <- ["buy", "sell"], {depot, error} <- depots, do: {type, depot, error}
+
+      errors = fn attrs ->
+        conn |> post_transaction(attrs) |> json_response(422) |> Map.fetch!("errors")
+      end
+
+      wrong_depot = fn type, depot ->
+        Map.merge(trade, %{"type" => type, "securities_account_id" => depot})
+      end
+
+      answers =
+        for {type, depot, _error} <- attempts,
+            do: {type, depot, errors.(wrong_depot.(type, depot))}
+
+      assert answers ==
+               for(
+                 {type, depot, error} <- attempts,
+                 do: {type, depot, %{"securities_account_id" => [error]}}
+               )
+
+      for {type, depot, error} <- attempts do
+        no_quantity = type |> wrong_depot.(depot) |> Map.delete("quantity")
+
+        assert errors.(no_quantity) == %{
+                 "securities_account_id" => [error],
+                 "quantity" => ["can't be blank"]
+               }
+
+        no_id = type |> wrong_depot.(depot) |> Map.put("cash_account_id", "Tagesgeld")
+
+        assert errors.(no_id) == %{
+                 "securities_account_id" => [error],
+                 "cash_account_id" => ["is invalid"]
+               }
+      end
+
+      assert length(Ledger.list_transactions_for_portfolio(world.portfolio.id)) == 2
+      assert Ledger.list_transactions_for_portfolio(other.portfolio.id) == []
+    end
+  end
+
+  # User story (docs/integration/api-and-mcp.md, `PATCH /api/v1/transactions/:id`):
+  # As the agent correcting a trade booked to the wrong depot,
+  # I want a PATCH of its depot to move its cash with it, under the checks a
+  # new trade meets,
+  # so that the shares and the cash never end up with two depots.
+  #
+  # Acceptance criteria:
+  # - A PATCH of `securities_account_id` alone moves a buy and a sell to that
+  #   depot's cash account; the answer names it and both balances follow.
+  # - A `cash_account_id` named beside the new depot that is not that depot's
+  #   answers 422 on `cash_account_id`; another portfolio's depot without its
+  #   `portfolio_id` answers 422 on `securities_account_id`. Neither writes.
+  # - A `cash_account_id` that is no id or blank text is refused as that
+  #   alone, as without a new depot: no account was named to compare.
+  # - With both named, the trade moves to that portfolio, depot and account.
+  # - A trade paired with another account than its depot's, as an import may
+  #   store it, keeps it under a PATCH that leaves the depot as stored, the
+  #   depot sent back unchanged included.
+  describe "a PATCH of a trade's depot" do
+    setup do
+      world = base_world(name: "Depot Move", cash_name: "Move Cash 1", depot_name: "Move Depot 1")
+      two = add_depot(world.portfolio, cash_name: "Move Cash 2", depot_name: "Move Depot 2")
+      security = create_security!(name: "Move Co", ticker: "MVE")
+      deposit!(world, "500", ~D[2026-01-01])
+      deposit!(%{world | cash: two.cash}, "500", ~D[2026-01-01])
+      buy = buy!(world, security, quantity: "4", price: "25", date: ~D[2026-01-05])
+
+      %{world: world, two: two, security: security, buy: buy}
+    end
+
+    defp cash_balances(conn, accounts) do
+      balances =
+        conn
+        |> api_conn()
+        |> get("/api/v1/cash_accounts")
+        |> json_response(200)
+        |> Map.fetch!("data")
+        |> Map.new(&{&1["id"], &1["balance"]})
+
+      Enum.map(accounts, &Map.fetch!(balances, &1.id))
+    end
+
+    defp patch_transaction(conn, id, attrs),
+      do: patch_json(conn, "/api/v1/transactions/#{id}", %{"transaction" => attrs})
+
+    test "moves a buy and a sell to that depot's cash account",
+         %{conn: conn, world: world, two: two, security: security, buy: buy} do
+      sell = sell!(world, security, quantity: "1", price: "30", date: ~D[2026-01-06])
+      assert cash_balances(conn, [world.cash, two.cash]) == ["430", "500"]
+
+      for tx <- [buy, sell] do
+        assert %{"data" => moved} =
+                 conn
+                 |> patch_transaction(tx.id, %{"securities_account_id" => two.depot.id})
+                 |> json_response(200)
+
+        assert moved["securities_account_id"] == two.depot.id
+        assert moved["cash_account_id"] == two.cash.id
+      end
+
+      assert cash_balances(conn, [world.cash, two.cash]) == ["500", "430"]
+    end
+
+    test "refuses another account than the depot's and another portfolio's depot alone",
+         %{conn: conn, world: world, two: two, buy: buy} do
+      other = base_world(name: "Move 3", cash_name: "Move Cash 3", depot_name: "Move Depot 3")
+
+      assert %{"errors" => %{"cash_account_id" => ["must match the selected depot"]}} =
+               conn
+               |> patch_transaction(buy.id, %{
+                 "securities_account_id" => two.depot.id,
+                 "cash_account_id" => world.cash.id
+               })
+               |> json_response(422)
+
+      assert %{
+               "errors" =>
+                 %{"securities_account_id" => ["must belong to the selected portfolio"]} = errors
+             } =
+               conn
+               |> patch_transaction(buy.id, %{"securities_account_id" => other.depot.id})
+               |> json_response(422)
+
+      assert Map.keys(errors) == ["securities_account_id"]
+
+      stored = Ledger.get_transaction(buy.id)
+      assert stored.securities_account_id == world.depot.id
+      assert stored.cash_account_id == world.cash.id
+      assert cash_balances(conn, [world.cash, two.cash, other.cash]) == ["400", "500", "0"]
+
+      assert %{"data" => moved} =
+               conn
+               |> patch_transaction(buy.id, %{
+                 "portfolio_id" => other.portfolio.id,
+                 "securities_account_id" => other.depot.id
+               })
+               |> json_response(200)
+
+      assert moved["portfolio_id"] == other.portfolio.id
+      assert moved["cash_account_id"] == other.cash.id
+      assert cash_balances(conn, [world.cash, two.cash, other.cash]) == ["500", "500", "-100"]
+    end
+
+    test "refuses a cash account that is no id as that alone, a new depot beside it or not",
+         %{conn: conn, two: two, buy: buy} do
+      stored = Ledger.get_transaction(buy.id)
+
+      for {value, error} <- [{"Tagesgeld", "is invalid"}, {"  ", "can't be blank"}],
+          move <- [%{"securities_account_id" => two.depot.id}, %{}] do
+        assert conn
+               |> patch_transaction(buy.id, Map.put(move, "cash_account_id", value))
+               |> json_response(422) == %{"errors" => %{"cash_account_id" => [error]}}
+      end
+
+      assert Ledger.get_transaction(buy.id) == stored
+    end
+
+    test "keeps the account of a trade paired with another one while its depot stays",
+         %{conn: conn, world: world, two: two, buy: buy} do
+      # The pairing an import may store: the first depot, the second account.
+      assert conn
+             |> patch_transaction(buy.id, %{"cash_account_id" => two.cash.id})
+             |> json_response(200)
+
+      for attrs <- [
+            %{"notes" => "paid from the second account"},
+            %{"securities_account_id" => world.depot.id, "notes" => "the depot sent back"}
+          ] do
+        assert %{"data" => kept} =
+                 conn |> patch_transaction(buy.id, attrs) |> json_response(200)
+
+        assert kept["notes"] == attrs["notes"]
+        assert kept["securities_account_id"] == world.depot.id
+        assert kept["cash_account_id"] == two.cash.id
+      end
+
+      assert cash_balances(conn, [world.cash, two.cash]) == ["500", "400"]
+    end
+  end
+
+  # User story (docs/integration/api-and-mcp.md, `PATCH /api/v1/transactions/:id`;
+  # ADR-0015: a settlement amount is in the cash account's currency):
+  # As the agent moving a USD trade from my EUR account's depot to my GBP
+  # account's,
+  # I want the PATCH refused until it states the amounts in GBP,
+  # so that the 750 euros the broker settled never become 750 pounds.
+  #
+  # Acceptance criteria:
+  # - A buy of 10 at 81.00 USD, settled 750.00 EUR with fees of 5.00, moved by
+  #   its depot or by its cash account alone, answers 422 on each amount it
+  #   stores in EUR, naming both currencies; the row and the balances stay.
+  # - A trade of the USD security booked in EUR is refused on its currency
+  #   first; called GBP by the PATCH, it owes its price too. The cash of a EUR
+  #   security's buy is no different.
+  # - With the amounts stated, the same number included, the trade moves and
+  #   the GBP account pays them.
+  # - A move between two EUR accounts states nothing.
+  describe "a PATCH that moves a trade to a cash account in another currency" do
+    setup do
+      world = base_world(name: "FX Move", cash_name: "FXM EUR", depot_name: "FXM EUR Depot")
+      usd = create_security!(name: "FX Move Inc.", ticker: "FXM", currency: "USD")
+      eur = create_security!(name: "FX Move AG", ticker: "FXA", currency: "EUR")
+
+      gbp =
+        add_depot(world.portfolio,
+          cash_name: "FXM GBP",
+          depot_name: "FXM GBP Depot",
+          cash_currency: "GBP"
+        )
+
+      trade =
+        cross_trade!(world, usd,
+          quantity: "10",
+          price: "81",
+          settled: "750",
+          fees: "5",
+          gross: "755",
+          date: ~D[2026-01-07]
+        )
+
+      %{world: world, usd: usd, eur: eur, gbp: gbp, trade: trade}
+    end
+
+    @restate "is stored in EUR: state it in GBP"
+
+    defp refused_fields(conn, id, attrs) do
+      %{"errors" => errors} = conn |> patch_transaction(id, attrs) |> json_response(422)
+      assert errors |> Map.values() |> Enum.uniq() == [[@restate]]
+      errors |> Map.keys() |> Enum.sort()
+    end
+
+    test "names each amount to state and stores nothing",
+         %{conn: conn, world: world, usd: usd, eur: eur, gbp: gbp, trade: trade} do
+      stored = Ledger.get_transaction(trade.id)
+      amounts = ["fees", "gross_amount", "settlement_amount", "settlement_fx_rate"]
+
+      for move <- [
+            %{"securities_account_id" => gbp.depot.id},
+            %{"cash_account_id" => gbp.cash.id}
+          ] do
+        assert refused_fields(conn, trade.id, move) == amounts
+
+        assert refused_fields(conn, trade.id, Map.put(move, "gross_amount", "640")) ==
+                 amounts -- ["gross_amount"]
+      end
+
+      all_but_fees = %{
+        "securities_account_id" => gbp.depot.id,
+        "security_amount" => "810",
+        "settlement_amount" => "640",
+        "gross_amount" => "645"
+      }
+
+      assert refused_fields(conn, trade.id, all_but_fees) == ["fees"]
+      assert Ledger.get_transaction(trade.id) == stored
+
+      booked_in_eur = fn security, legs ->
+        {:ok, tx} =
+          Ledger.create_transaction(
+            Portfolixir.Actor.owner_ui(),
+            Map.merge(
+              %{
+                portfolio_id: world.portfolio.id,
+                securities_account_id: world.depot.id,
+                security_id: security.id,
+                type: "buy",
+                date: ~D[2026-01-08],
+                quantity: "10",
+                price: "75",
+                currency_code: "EUR",
+                gross_amount: "750"
+              },
+              legs
+            )
+          )
+
+        tx
+      end
+
+      imported = booked_in_eur.(usd, %{settlement_amount: "750", security_amount: "810"})
+      move = %{"securities_account_id" => gbp.depot.id}
+
+      assert %{"errors" => %{"currency_code" => [_neither_currency]} = errors} =
+               conn |> patch_transaction(imported.id, move) |> json_response(422)
+
+      assert map_size(errors) == 1
+      move = Map.put(move, "currency_code", "GBP")
+
+      assert refused_fields(conn, imported.id, move) ==
+               ["gross_amount", "price", "settlement_amount", "settlement_fx_rate"]
+
+      plain = booked_in_eur.(eur, %{})
+      move = %{"securities_account_id" => gbp.depot.id, "settlement_fx_rate" => "0.85"}
+      assert refused_fields(conn, plain.id, move) == ["gross_amount"]
+
+      assert cash_balances(conn, [world.cash, gbp.cash]) == ["-2255", "0"]
+    end
+
+    test "books the amounts it states, and none is owed within one currency",
+         %{conn: conn, world: world, gbp: gbp, trade: trade} do
+      euro = add_depot(world.portfolio, cash_name: "FXM EUR 2", depot_name: "FXM EUR Depot 2")
+
+      assert %{"data" => %{"gross_amount" => "755", "settlement_amount" => "750"}} =
+               conn
+               |> patch_transaction(trade.id, %{"securities_account_id" => euro.depot.id})
+               |> json_response(200)
+
+      assert cash_balances(conn, [world.cash, euro.cash, gbp.cash]) == ["0", "-755", "0"]
+
+      assert %{"data" => moved} =
+               conn
+               |> patch_transaction(trade.id, %{
+                 "securities_account_id" => gbp.depot.id,
+                 "security_amount" => "810",
+                 "settlement_amount" => "640",
+                 "fees" => "5",
+                 "gross_amount" => "645"
+               })
+               |> json_response(200)
+
+      assert moved["cash_account_id"] == gbp.cash.id
+      assert moved["settlement_fx_rate"] == "0.790123"
+      assert cash_balances(conn, [world.cash, euro.cash, gbp.cash]) == ["0", "0", "-645"]
+    end
+  end
+
+  # User story (docs/integration/api-and-mcp.md, `PATCH /api/v1/transactions/:id`):
+  # As the agent correcting a booking of the wrong kind,
+  # I want a dividend or a delivery that I PATCH to a buy or a sell to book on
+  # its depot's cash account, under the checks a new trade meets,
+  # so that the shares and the cash do not end up with two depots.
+  #
+  # Acceptance criteria:
+  # - A dividend on the first depot, credited to the second one's account,
+  #   PATCHed to a buy of 10 at 81 takes the 810 from the first depot's
+  #   account and none from the second's; PATCHed to a sell it credits it.
+  # - A delivery, which has no cash account, PATCHed with `type` alone books on
+  #   its depot's account, a `cash_account_id` of null beside it included.
+  # - Another account named, the one the dividend was credited to included,
+  #   answers 422 on `cash_account_id` and nothing is stored.
+  describe "a PATCH that turns another kind into a trade" do
+    setup do
+      world = base_world(name: "Retype", cash_name: "Retype Cash 1", depot_name: "Retype Depot 1")
+      two = add_depot(world.portfolio, cash_name: "Retype Cash 2", depot_name: "Retype Depot 2")
+      security = create_security!(name: "Retype Co", ticker: "RTY")
+
+      booked = fn attrs ->
+        {:ok, tx} =
+          Ledger.create_transaction(
+            Portfolixir.Actor.owner_ui(),
+            Map.merge(
+              %{
+                portfolio_id: world.portfolio.id,
+                securities_account_id: world.depot.id,
+                security_id: security.id,
+                date: ~D[2026-01-05],
+                currency_code: "EUR"
+              },
+              attrs
+            )
+          )
+
+        tx
+      end
+
+      %{
+        world: world,
+        two: two,
+        dividend: fn ->
+          booked.(%{type: "dividend", cash_account_id: two.cash.id, gross_amount: "810.00"})
+        end,
+        delivery: fn ->
+          booked.(%{type: "inbound_delivery", quantity: "10", price: "80.00"})
+        end
+      }
+    end
+
+    test "books on its depot's cash account",
+         %{conn: conn, world: world, two: two, dividend: dividend, delivery: delivery} do
+      figures = %{"quantity" => "10", "price" => "81.00"}
+
+      for {type, balances} <- [{"buy", ["-810", "0"]}, {"sell", ["0", "0"]}] do
+        assert %{"data" => trade} =
+                 conn
+                 |> patch_transaction(dividend.().id, Map.put(figures, "type", type))
+                 |> json_response(200)
+
+        assert trade["securities_account_id"] == world.depot.id
+        assert trade["cash_account_id"] == world.cash.id
+        assert cash_balances(conn, [world.cash, two.cash]) == balances
+      end
+
+      for {attrs, balance} <- [
+            {%{"type" => "buy"}, "-800"},
+            {%{"type" => "sell", "cash_account_id" => nil}, "0"}
+          ] do
+        assert %{"data" => trade} =
+                 conn |> patch_transaction(delivery.().id, attrs) |> json_response(200)
+
+        assert trade["cash_account_id"] == world.cash.id
+        assert cash_balances(conn, [world.cash, two.cash]) == [balance, "0"]
+      end
+    end
+
+    test "refuses another account than its depot's",
+         %{conn: conn, two: two, dividend: dividend, delivery: delivery} do
+      for {row, attrs} <- [
+            {dividend.(), %{"type" => "buy", "quantity" => "10", "price" => "81.00"}},
+            {delivery.(), %{"type" => "sell"}}
+          ] do
+        stored = Ledger.get_transaction(row.id)
+
+        assert %{"errors" => %{"cash_account_id" => ["must match the selected depot"]} = errors} =
+                 conn
+                 |> patch_transaction(row.id, Map.put(attrs, "cash_account_id", two.cash.id))
+                 |> json_response(422)
+
+        assert Map.keys(errors) == ["cash_account_id"]
+        assert Ledger.get_transaction(row.id) == stored
+      end
+    end
   end
 
   # User story:

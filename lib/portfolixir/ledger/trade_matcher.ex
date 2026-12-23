@@ -14,7 +14,11 @@ defmodule Portfolixir.Ledger.TradeMatcher do
                       (#1142)
   - `:orphan_sells` — sell quantities with no preceding buy stock, so the
                       caller can surface them rather than silently losing
-                      data
+                      data; the closed trade of the same sell carries the
+                      sell's fees and taxes prorated by the quantity it
+                      closes, the rest going with the orphan quantity,
+                      except where that quantity is no more than what the
+                      splits' rounding can leave: they stay as recorded
 
   All math is `Decimal`. The matcher is pure and database-agnostic.
 
@@ -71,6 +75,12 @@ defmodule Portfolixir.Ledger.TradeMatcher do
 
   alias Portfolixir.Ledger.Projection
 
+  @zero Decimal.new(0)
+  # One unit of the scale a split rounds a quantity to (ADR-0028 §3): half
+  # of it is what rounding one lot may lose, the other half what rounding a
+  # position may add.
+  @split_unit Decimal.new("0.000001")
+
   # A trade's reason is its lots' first in this order: a cause no rate
   # fixes comes before one a rate does (#1310, #1311).
   @reason_order [:third_currency, :other_account_currency, :zero_amount, :missing_settlement_leg]
@@ -106,7 +116,13 @@ defmodule Portfolixir.Ledger.TradeMatcher do
   def match(transactions) when is_list(transactions) do
     sorted = Projection.replay_sort(transactions)
 
-    state = %{lots: :queue.new(), closed: [], orphans: [], splits: MapSet.new()}
+    state = %{
+      lots: :queue.new(),
+      closed: [],
+      orphans: [],
+      splits: MapSet.new(),
+      split_rounding: @zero
+    }
 
     final =
       Enum.reduce(sorted, state, fn tx, acc ->
@@ -176,10 +192,25 @@ defmodule Portfolixir.Ledger.TradeMatcher do
         state.lots
         |> :queue.to_list()
         |> Enum.map(&scale_lot(&1, ratio))
-        |> :queue.from_list()
 
-      %{state | lots: lots, splits: MapSet.put(state.splits, event)}
+      %{
+        state
+        | lots: :queue.from_list(lots),
+          splits: MapSet.put(state.splits, event),
+          split_rounding: split_rounding(state.split_rounding, ratio, length(lots))
+      }
     end
+  end
+
+  # The most by which the open lots can sum to less than the shares held
+  # because each lot is rounded at a split and the position once (ADR-0028
+  # §3, the note of 2026-10-28): one unit per lot, and what earlier splits
+  # left, scaled with the shares.
+  defp split_rounding(carried, {numerator, denominator}, lots) do
+    carried
+    |> Decimal.mult(numerator)
+    |> Decimal.div(denominator)
+    |> Decimal.add(Decimal.mult(@split_unit, lots))
   end
 
   defp normalized_ratio(numerator, denominator) do
@@ -281,28 +312,34 @@ defmodule Portfolixir.Ledger.TradeMatcher do
       case Enum.reject(entered, &match?({:ok, _lot}, &1)) do
         [] ->
           tx
-          |> closed_trade(Enum.map(entered, fn {:ok, lot} -> lot end))
-          |> Map.put(:cash_result, cash_result(tx, consumed))
+          |> closed_trade(Enum.map(entered, fn {:ok, lot} -> lot end), state.split_rounding)
+          |> Map.put(:cash_result, cash_result(tx, consumed, state.split_rounding))
 
         missing ->
-          unavailable_trade(tx, consumed, missing)
+          unavailable_trade(tx, consumed, missing, state.split_rounding)
       end
 
     %{state | closed: [trade | state.closed]}
   end
 
-  # #1198 (the ADR-0015 amendment of 2026-10-09, point 2): a lot enters the
-  # sell's currency as booked where it is booked in it, so a one-currency
-  # trade computes exactly as before (point 4); otherwise through its own
-  # stored leg in that currency, its price per share and its fees and taxes
-  # replaced by the leg's, or not at all (point 3). A lot priced in a third
-  # currency enters not at all, even a sell in that currency: its fees are
-  # in its account's currency (point 3 ahead of point 4, the note of
-  # 2026-10-31).
-  defp enter(%{third_currency: true} = lot, _currency), do: {:missing, :third_currency, lot}
-  defp enter(%{currency_code: currency} = lot, currency), do: {:ok, lot}
+  @doc """
+  An open lot as it enters a sale in `currency` (#1198; the ADR-0015
+  amendment of 2026-10-09, point 2), for the matcher and for the preview of a
+  sale not stored yet (`Ledger.sell_consumption_preview/3`).
 
-  defp enter(lot, currency) do
+  A lot enters the sell's currency as booked where it is booked in it, so a
+  one-currency trade computes exactly as before (point 4); otherwise through
+  its own stored leg in that currency, its price per share and its fees and
+  taxes replaced by the leg's, or not at all (point 3), with the reason. A
+  lot priced in a third currency enters not at all, even a sell in that
+  currency: its fees are in its account's currency (point 3 ahead of point 4,
+  the note of 2026-10-31).
+  """
+  @spec enter(map(), String.t() | nil) :: {:ok, map()} | {:missing, atom(), map()}
+  def enter(%{third_currency: true} = lot, _currency), do: {:missing, :third_currency, lot}
+  def enter(%{currency_code: currency} = lot, currency), do: {:ok, lot}
+
+  def enter(lot, currency) do
     case Map.get(lot.legs, currency) do
       %{unit_price: %Decimal{} = price, fees: %Decimal{} = fees, taxes: %Decimal{} = taxes} ->
         {:ok, %{lot | buy_price: price, buy_fees: fees, buy_taxes: taxes}}
@@ -339,14 +376,14 @@ defmodule Portfolixir.Ledger.TradeMatcher do
   # recorded. `nil` where a side has no such leg, and for a trade whose sell
   # and lots share one currency (point 4), which keeps the close-date
   # conversion.
-  defp cash_result(tx, consumed) do
+  defp cash_result(tx, consumed, split_rounding) do
     cash = Map.get(tx, :cash_currency)
 
     with true <- is_binary(cash),
          true <- Enum.any?(consumed, &(&1.currency_code != Map.get(tx, :currency_code))),
          {:ok, sell} <- sell_in(tx, cash),
          {:ok, lots} <- lots_in(consumed, cash) do
-      %{currency_code: cash, realized: closed_trade(sell, lots).realized_pnl_abs}
+      %{currency_code: cash, realized: closed_trade(sell, lots, split_rounding).realized_pnl_abs}
     else
       _no_cash_leg -> nil
     end
@@ -385,15 +422,14 @@ defmodule Portfolixir.Ledger.TradeMatcher do
   # third currency, which no rate fixes, comes first (#1310). A sell priced
   # in a third currency states no proceeds: its fees and taxes are in its
   # account's currency, which no leg converts into its price's.
-  defp unavailable_trade(tx, consumed, missing) do
+  defp unavailable_trade(tx, consumed, missing, split_rounding) do
     total_qty = sum_decimals(consumed, & &1.quantity)
 
     {sell_fees, sell_taxes, proceeds} =
       if Map.get(tx, :third_currency, false) do
         {nil, nil, nil}
       else
-        fees = fee(tx, :fees)
-        taxes = fee(tx, :taxes)
+        {fees, taxes} = sell_costs(tx, total_qty, split_rounding)
         {fees, taxes, proceeds(total_qty, tx.price, fees, taxes)}
       end
 
@@ -426,6 +462,21 @@ defmodule Portfolixir.Ledger.TradeMatcher do
     }
   end
 
+  # The sell's fees and taxes for the quantity its lots cover: as recorded,
+  # digit for digit, where they cover all of it, else prorated as a lot's
+  # are. The rest goes with the orphan quantity, which is in no figure. A
+  # quantity no larger than the splits' rounding is no share that came from
+  # elsewhere: selling all a split left is a sale the lots cover.
+  defp sell_costs(tx, matched_qty, split_rounding) do
+    fees = fee(tx, :fees)
+    taxes = fee(tx, :taxes)
+    uncovered = Decimal.sub(tx.quantity, matched_qty)
+
+    if Decimal.compare(uncovered, split_rounding) == :gt,
+      do: {prorate(fees, matched_qty, tx.quantity), prorate(taxes, matched_qty, tx.quantity)},
+      else: {fees, taxes}
+  end
+
   defp proceeds(quantity, price, fees, taxes) do
     quantity |> Decimal.mult(price) |> Decimal.sub(fees) |> Decimal.sub(taxes)
   end
@@ -441,7 +492,7 @@ defmodule Portfolixir.Ledger.TradeMatcher do
     |> Decimal.to_integer()
   end
 
-  defp closed_trade(tx, consumed) do
+  defp closed_trade(tx, consumed, split_rounding) do
     total_qty = sum_decimals(consumed, & &1.quantity)
 
     # Use the sum of lot-level gross amounts as the basis (not avg * qty)
@@ -465,8 +516,7 @@ defmodule Portfolixir.Ledger.TradeMatcher do
         Decimal.add(acc, prorate(lot.buy_taxes, lot.quantity, lot.original_quantity))
       end)
 
-    sell_fees = fee(tx, :fees)
-    sell_taxes = fee(tx, :taxes)
+    {sell_fees, sell_taxes} = sell_costs(tx, total_qty, split_rounding)
 
     basis =
       gross_basis

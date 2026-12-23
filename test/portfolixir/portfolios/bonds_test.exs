@@ -11,6 +11,7 @@ defmodule Portfolixir.Portfolios.BondsTest do
   alias Portfolixir.Catalog.Security
   alias Portfolixir.Ledger
   alias Portfolixir.Portfolios.Bonds
+  alias Portfolixir.Portfolios.Valuation
 
   @as_of ~D[2026-10-02]
   @isin "XSMUSTRL0311"
@@ -420,6 +421,58 @@ defmodule Portfolixir.Portfolios.BondsTest do
              "no asset class as shown (none stored, none inferred), a maturity_date or coupon_rate"
 
     assert rule =~ "nothing is converted"
+  end
+
+  # User story (ADR-0052 §4; ADR-0010, amendment of 2026-12-03):
+  # As the operator who enters a bond's quotes by hand and bought it again
+  # since the last one,
+  # I want the bond's own reading to name the two scales as the list does,
+  # so that opening a listed bond never shows a page that says nothing.
+  #
+  # Acceptance criteria:
+  # - Bought at 0.985, quoted 97.25, bought again at 0.991 after the quote:
+  #   the reading names two bookings on the unit scale, the last at 0.991,
+  #   beside the latest stored quote, and is the finding
+  #   two_scales_findings/1 lists. The reverse case reads the same way.
+  # - The reading is the same from the bookings and the status a page hands
+  #   in.
+  # - The price of the yields stays the price on today, the newer booking.
+  test "a booking newer than the latest quote leaves the reading the finding the list has" do
+    world = base_world()
+
+    for {direction, isin, first, close, second} <- [
+          {:forward, "XSMUSTRL0311", "0.985", "97.25", "0.991"},
+          {:reverse, "XSMUSTRL0295", "98.40", "0.981", "98.10"}
+        ] do
+      bond = bond!(%{name: "Musterland Anleihe #{direction}", isin: isin})
+      buy!(world, bond, quantity: "100", price: first, date: ~D[2026-03-12])
+      put_quote!(bond, ~D[2026-05-29], close)
+      buy!(world, bond, quantity: "100", price: second, date: ~D[2026-07-01])
+
+      reading = Bonds.reading(bond, as_of: @as_of)
+      assert %{source: :trade, date: ~D[2026-07-01]} = reading.current_yield.price
+
+      assert %{
+               direction: ^direction,
+               latest_quote: %{close: named_close, date: ~D[2026-05-29]},
+               unit_scale_bookings: 2,
+               last_unit_scale_booking: %{price: named_price, date: ~D[2026-07-01]}
+             } = reading.two_scales
+
+      assert Decimal.equal?(named_close, dec(close))
+      assert Decimal.equal?(named_price, dec(second))
+
+      assert [listed] = Bonds.two_scales_findings([bond.id])
+      assert Map.drop(listed, [:security_id, :name, :effective_asset_class]) == reading.two_scales
+
+      handed_in = [
+        as_of: @as_of,
+        transactions: Ledger.list_transactions_for_security(bond.id),
+        status: Valuation.security_status(bond.id)
+      ]
+
+      assert Bonds.reading(bond, handed_in) == reading
+    end
   end
 
   # User story (#1068, review of D-15's signal):

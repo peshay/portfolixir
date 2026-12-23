@@ -285,8 +285,8 @@ defmodule Portfolixir.Portfolios.PerformanceTest do
   #   also exposed separately (two labeled numbers, ADR-0034 §3).
   # - `wealth_multiple` = end value ÷ invested capital; nil when invested
   #   capital is not positive — never a negative or infinite multiple.
-  # - `mwr` is the non-annualized period money-weighted return, the exact
-  #   de-annualization (1 + irr)^(days/365) − 1 of the solved IRR.
+  # - `mwr` is the non-annualized period money-weighted return: the rate that
+  #   solves the same flows, per window instead of per year.
   # - An empty portfolio carries zero invested capital and nil multiple/MWR.
   test "derives invested capital, wealth multiple and period MWR (#568)" do
     world = setup_world()
@@ -333,6 +333,107 @@ defmodule Portfolixir.Portfolios.PerformanceTest do
     # which is exactly why short windows display the period figure.
     assert rounded(ytd.mwr, 6) |> Decimal.equal?(Decimal.new("0.05"))
     assert Decimal.compare(ytd.irr, ytd.mwr) == :gt
+  end
+
+  # User story:
+  # As the operator reading the year to date in the first days of January,
+  # I want the period MWR to read what the money did in those days,
+  # so that a good or a bad week never shows a dash or another loss than the
+  # TTWROR beside it.
+  #
+  # Acceptance criteria (ADR-0034 §2: a window under a year shows the
+  # non-annualized period MWR):
+  # - Without flows the MWR of a window of one to seven days is the window's
+  #   price move, to the sixth decimal, for a gain and for a loss.
+  # - The irr beside it stays the year's rate: null where that lies above
+  #   1000 (100,000 % a year), -0.999999 where it rounds to -1.
+  test "a window of a few days reads its own move as the period MWR" do
+    world = setup_world()
+
+    deposit!(world, "1000", ~D[2025-12-01])
+    buy!(world, "10", "100", ~D[2025-12-01])
+
+    for {today, close, move, irr} <- [
+          {~D[2026-01-02], "102.5", "0.025", nil},
+          {~D[2026-01-02], "95", "-0.05", "-0.999999"},
+          {~D[2026-01-04], "90", "-0.1", "-0.999997"},
+          {~D[2026-01-07], "113", "0.13", nil},
+          {~D[2026-01-08], "113", "0.13", "584.681756"},
+          {~D[2026-01-08], "70", "-0.3", "-0.999999"}
+        ] do
+      quote!(world, "100", ~D[2025-12-31])
+      quote!(world, close, today)
+      {:ok, ytd} = Performance.for_portfolio(world.portfolio.id, today: today, period: "ytd")
+
+      figures = {today, close, ytd.mwr && Decimal.to_string(ytd.mwr, :normal)}
+      assert figures == {today, close, move |> Decimal.new() |> rounded(6) |> Decimal.to_string()}
+      assert Decimal.equal?(rounded(ytd.ttwror, 6), ytd.mwr)
+      assert {today, close, ytd.irr} == {today, close, irr && Decimal.new(irr)}
+    end
+  end
+
+  # User story:
+  # As the operator reading a view, or a portfolio, that held money on only a
+  # few days of the period,
+  # I want no period MWR where the year's rate cannot be read,
+  # so that a position up 6 % after three days never stands as +98,647.8 %.
+  #
+  # Acceptance criteria (ADR-0034 §2: annualizing a short window explodes the
+  # figure, and so does stretching three days over a year to date):
+  # - A view whose first position was bought three days before the window's
+  #   end at 100 and stands at 106 reads a result of 60 and a TTWROR of 6 %
+  #   beside a null irr and a null mwr.
+  # - So does a portfolio paid out before the window's end, whatever the
+  #   price it was sold at.
+  # - computation_basis.gaps names the case, so the null is no riddle.
+  test "a window with money on a few of its days states no period MWR beyond the solver's range" do
+    world = setup_world()
+    young = create_security!(name: "Young Fund", ticker: "YNG", asset_class: "etf")
+
+    deposit!(world, "2000", ~D[2025-01-02])
+    buy!(world, "10", "100", ~D[2025-01-02])
+    WorldFixtures.buy!(world, young, quantity: "10", price: "100", date: ~D[2025-12-19])
+    WorldFixtures.put_quotes!(young, [{~D[2025-12-19], "100"}, {~D[2025-12-22], "106"}])
+
+    {:ok, bucket} = Buckets.create_bucket(Actor.owner_ui(), %{name: "Young", color: "#4A5A6B"})
+    :ok = Buckets.set_position_override(Actor.owner_ui(), world.depot, young, [bucket.id])
+    {:ok, view} = Buckets.create_view(Actor.owner_ui(), %{name: "Young", include_all: false})
+    :ok = Buckets.set_view_buckets(Actor.owner_ui(), view, [bucket.id], [])
+
+    {:ok, ytd} = Performance.for_view(view.id, today: ~D[2025-12-22], period: "ytd")
+
+    assert Decimal.equal?(ytd.start_value, Decimal.new("0"))
+    assert Decimal.equal?(ytd.result, Decimal.new("60"))
+    assert Decimal.equal?(ytd.ttwror, Decimal.new("0.06"))
+    assert {ytd.irr, ytd.mwr} == {nil, nil}
+
+    assert ytd.computation_basis.gaps =~
+             "mwr is then still given where the window held a value above zero"
+
+    # 1000 at the year's end, sold on 3 January and paid out on 5 January.
+    sold = create_security!(name: "Sold Fund", ticker: "SLD", asset_class: "etf")
+
+    for price <- ["110", "112", "113", "75", "70"] do
+      out = base_world(name: "Paid out at #{price}")
+      deposit!(out, "1000", ~D[2025-12-01])
+      WorldFixtures.buy!(out, sold, quantity: "10", price: "100", date: ~D[2025-12-01])
+      WorldFixtures.sell!(out, sold, quantity: "10", price: price, date: ~D[2026-01-03])
+
+      {:ok, _removal} =
+        Ledger.create_transaction(Actor.owner_ui(), %{
+          portfolio_id: out.portfolio.id,
+          cash_account_id: out.cash.id,
+          type: "removal",
+          date: ~D[2026-01-05],
+          gross_amount: Decimal.mult(Decimal.new(price), 10),
+          currency_code: "EUR"
+        })
+
+      {:ok, ytd} =
+        Performance.for_portfolio(out.portfolio.id, today: ~D[2026-01-07], period: "ytd")
+
+      assert {price, ytd.mwr} == {price, nil}
+    end
   end
 
   test "no wealth multiple when net invested capital is not positive (#568)" do

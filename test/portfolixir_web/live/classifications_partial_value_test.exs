@@ -2,7 +2,8 @@ defmodule PortfolixirWeb.ClassificationsPartialValueTest do
   # #1362's S2 line (board `ux-design-2026-11-03-sprint23-i1` ⑨): a
   # category whose members are not all priced shows the sum of the priced
   # ones and names how many it leaves out, as the category result's API
-  # read does (ADR-0041 §4), instead of „—“. Every name is synthetic.
+  # read does (ADR-0041 §4), instead of „—“, and the Unsorted row follows
+  # the same rule. Every name is synthetic.
   use PortfolixirWeb.ConnCase
 
   import Phoenix.LiveViewTest
@@ -83,12 +84,19 @@ defmodule PortfolixirWeb.ClassificationsPartialValueTest do
     |> Floki.find("summary.cat-summary")
     |> Enum.find(&(squish(Floki.text(Floki.find(&1, ".cat-name__text"))) == name))
     |> Kernel.||(flunk("no category row for #{name}"))
-    |> Floki.find(~s([data-role="category-value"]))
+    |> Floki.find(".cat-value")
   end
 
   # The figure without its cell note, as the page prints it.
   defp figure(cell), do: cell |> Floki.filter_out(".cell-note") |> Floki.text() |> squish()
   defp cell_note(cell), do: cell |> Floki.find(".cell-note") |> Floki.text() |> squish()
+
+  # A row's value as the reader sees it: the figure and the note beneath it,
+  # nil where there is none.
+  defp value(html, name) do
+    cell = html |> Floki.parse_document!() |> value_cell(name)
+    {figure(cell), if(Floki.find(cell, ".cell-note") != [], do: cell_note(cell))}
+  end
 
   # User story (#1362's S2 line; Sprint 23's UAT persona on #1377):
   # As the operator reading a category's value beside the agent's answer,
@@ -161,5 +169,69 @@ defmodule PortfolixirWeb.ClassificationsPartialValueTest do
 
     assert css =~
              ~r/\n\.cat-value \.cell-note \{[^}]*display: block;[^}]*color: var\(--color-text-muted\);/
+  end
+
+  # User story (the handbook's "Unsorted follows the view the same way"):
+  # As the operator with a new tree, whose securities all start unsorted,
+  # I want Unsorted's value to be the sum of its priced positions, with how
+  # many it leaves out beneath, as every category's value is,
+  # so that one delivered holding without a price does not blank the worth
+  # of all the others.
+  #
+  # Acceptance criteria:
+  # - Two unsorted holdings, one worth 120.00 and one no rule can price,
+  #   read "120.00" with "without 1 position" („ohne 1 Position“) beneath.
+  # - With "current positions only" off the row lists a security never held
+  #   as well; it is worth nothing and is not counted as left out.
+  # - Unsorted keeps the dash, and no note, where nothing it holds is
+  #   priced, and where it holds nothing.
+  # - The same two filed into a category read the same there.
+  test "Unsorted shows its priced positions' sum and names what it leaves out",
+       %{conn: conn} do
+    world = base_world()
+    deposit!(world, "100000", ~D[2026-01-01])
+
+    {:ok, classification} =
+      Classifications.create_classification(Actor.owner_ui(), %{name: "Asset mix"})
+
+    bond = category!(classification, "Bond")
+
+    priced = create_security!(name: "Kestrel Treasury 2031", ticker: "KT31")
+    buy!(world, priced, quantity: "4", price: "25", date: ~D[2026-01-02])
+    put_quote!(priced, Date.utc_today(), "30")
+
+    unpriced = create_security!(name: "Moorland Water Bond", ticker: "MWB")
+    deliver_untraded!(world, unpriced, "3")
+
+    create_security!(name: "Tarnside Never Held plc", ticker: "TNH")
+
+    open = fn query ->
+      {:ok, view, _html} = live(conn, "/classifications/#{classification.id}#{query}")
+      {view, render_async(view)}
+    end
+
+    {view, html} = open.("")
+    assert value(html, "Unsorted") == {"120.00", "without 1 position"}
+
+    all =
+      view
+      |> element("form[phx-change='toggle_current_only']")
+      |> render_change(%{"current_only" => "false"})
+
+    assert all =~ "Tarnside Never Held plc"
+    assert value(all, "Unsorted") == {"120.00", "without 1 position"}
+
+    {_view, german} = open.("?locale=de")
+    assert value(german, "Nicht zugeordnet") == {"120,00", "ohne 1 Position"}
+
+    file!(priced, classification, bond)
+    {_view, html} = open.("?locale=en")
+    assert value(html, "Bond") == {"120.00", nil}
+    assert value(html, "Unsorted") == {"—", nil}
+
+    file!(unpriced, classification, bond)
+    {_view, html} = open.("")
+    assert value(html, "Bond") == {"120.00", "without 1 position"}
+    assert value(html, "Unsorted") == {"—", nil}
   end
 end

@@ -25,7 +25,9 @@ defmodule Portfolixir.Portfolios.Performance.SaleReinvestment do
     2. **Candidates** are `buy` bookings debiting the same cash account
        (a positive cash debit: a zero-price buy is none), dated on or after
        the sale's date and at most #{30} calendar days after it, of any
-       security other than the one sold.
+       security other than the one sold. A booking counts from its date
+       (`Portfolixir.Ledger.counts_as_of/2`; ADR-0004, amendment of
+       2026-12-03): a buy dated after today is no candidate until its day.
     3. **Order:** proceeds wait in date groups, one per sale date; buys take
        as date groups, in date order, from the oldest proceeds group first,
        each buy at most its own cash debit (`cash_amount/1` negated: price,
@@ -99,8 +101,17 @@ defmodule Portfolixir.Portfolios.Performance.SaleReinvestment do
     * **income_apart**: the bought positions' booked distributions (a
       `dividend`, or `interest` naming a bond) dated after each buy and on
       or before the end, before withholding tax (`gross_amount` + `taxes`),
-      each buy's part being the share this sale paid for × its quantity over
-      the quantity the portfolio held the day before, at the end's rate.
+      each buy's part being the share this sale paid for × its shares still
+      held the day before over the quantity the portfolio held then, at the
+      end's rate. Its shares still held are what is open of its lot (first
+      in, first out over the portfolio's own bookings, as
+      `Ledger.TradeMatcher`): a sale takes the shares bought first, and a
+      delivery in opens no lot. A move to another depot, booked as a delivery
+      out and one in, therefore leaves the lot as it is; where fewer shares
+      are held than the lots hold, the oldest are gone. The buys of one date
+      share by quantity and come before that date's sales, so no booking id
+      decides, and the parts of a security's buys never exceed the booked
+      payment.
       Named and **never added**: the kept side's distributions are not
       booked, so both sides are price only.
 
@@ -113,6 +124,7 @@ defmodule Portfolixir.Portfolios.Performance.SaleReinvestment do
   alias Portfolixir.Catalog.QuoteAdjustment
   alias Portfolixir.Catalog.Quotes
   alias Portfolixir.Catalog.Security
+  alias Portfolixir.Ledger
   alias Portfolixir.Ledger.Positions
   alias Portfolixir.Ledger.Projection
   alias Portfolixir.Ledger.Transaction
@@ -186,7 +198,9 @@ defmodule Portfolixir.Portfolios.Performance.SaleReinvestment do
           "gives the same answer",
       window:
         "a buy is a candidate from the sale's date to #{@window_days} calendar days after " <>
-          "it, both included, when its cash debit is positive (a zero-price buy is none); " <>
+          "it, both included, when its cash debit is positive (a zero-price buy is none) and " <>
+          "its date is not after today (a booking counts from its date: one dated after " <>
+          "today is none until its day); " <>
           "a sale less than #{@window_days} days old can still be matched by a buy booked " <>
           "later",
       order:
@@ -243,9 +257,16 @@ defmodule Portfolixir.Portfolios.Performance.SaleReinvestment do
       price_only:
         "price only on both sides: the kept side's distributions after the sale are not " <>
           "booked, so income_apart names the bought positions' booked distributions after " <>
-          "each buy and up to the end (before withholding tax, each buy's part by its share " <>
-          "of the quantity held the day before) and is never added; this understates " <>
-          "whichever side paid more",
+          "each buy and up to the end (before withholding tax) and is never added; this " <>
+          "understates whichever side paid more. A buy's part of a distribution is its " <>
+          "share_of_buy x its shares still held the day before over the quantity the " <>
+          "portfolio held then: a sale in between takes the shares bought first (the first " <>
+          "in, first out of the trades read, over the portfolio's own bookings), those " <>
+          "bought on one date in proportion to their quantities and before that date's " <>
+          "sales; a delivery in is no buy: it opens no lot, so shares moved to another depot " <>
+          "stay the buy's and a sale of shares delivered in still closes the oldest buy; " <>
+          "where fewer shares are held than bought and not sold, the oldest are gone. The " <>
+          "parts never exceed the booked payment",
       fungible_money:
         "money is fungible: a deposit or a dividend that arrived in between could have paid " <>
           "for the buy instead; the rule assumes the sale's proceeds are spent first",
@@ -271,12 +292,12 @@ defmodule Portfolixir.Portfolios.Performance.SaleReinvestment do
 
   @doc """
   Each sale's block, keyed by the sale's id. The ledger rows the rule reads
-  (every `buy`, `sell` and `tax_refund` of the sales' cash accounts) are
-  loaded once; nothing is written.
+  (every `buy`, `sell` and `tax_refund` of the sales' cash accounts, dated up
+  to `today`) are loaded once; nothing is written.
   """
   @spec blocks([Transaction.t()], Date.t()) :: %{optional(integer()) => block()}
   def blocks(sales, %Date{} = today) when is_list(sales) do
-    ledger = sales |> cash_account_ids() |> load_ledger()
+    ledger = sales |> cash_account_ids() |> load_ledger(today)
     matching = match(ledger)
     loaded = Map.new(ledger, &{&1.id, &1})
     context = %{today: today, splits: split_events(matching), income: income_rows(matching)}
@@ -323,15 +344,16 @@ defmodule Portfolixir.Portfolios.Performance.SaleReinvestment do
     sales |> Enum.map(& &1.cash_account_id) |> Enum.reject(&is_nil/1) |> Enum.uniq()
   end
 
-  defp load_ledger([]), do: []
+  defp load_ledger([], _today), do: []
 
-  defp load_ledger(cash_account_ids) do
+  defp load_ledger(cash_account_ids, today) do
     from(t in Transaction,
       where:
         t.cash_account_id in ^cash_account_ids and
           (t.type in ["buy", "sell"] or (t.type == "tax_refund" and not is_nil(t.security_id))),
       preload: [:security, :cash_account]
     )
+    |> Ledger.counts_as_of(today)
     |> Repo.all()
   end
 
@@ -795,8 +817,9 @@ defmodule Portfolixir.Portfolios.Performance.SaleReinvestment do
   # The bought positions' booked distributions (dividends, and interest on a
   # bond) dated after each buy and on or before the end, before withholding
   # tax (the cash credited plus the tax withheld): each buy's part is the
-  # share this sale paid for x the buy's quantity (in that day's basis) over
-  # the quantity the portfolio held the day before. Named, never added.
+  # share this sale paid for x the buy's shares still held the day before
+  # (`still_held/4`) over the quantity the portfolio held then. Named, never
+  # added.
   defp income_apart(switch, end_on, context) do
     switch.takes
     |> Enum.filter(&(Date.compare(&1.buy.date, end_on) != :gt))
@@ -829,8 +852,7 @@ defmodule Portfolixir.Portfolios.Performance.SaleReinvestment do
 
       {:ok,
        amount
-       |> Fraction.mult(Fraction.new(buy.quantity))
-       |> Fraction.mult(splits_between(rows, buy.date, distribution.date))
+       |> Fraction.mult(still_held(rows, buy, held, distribution.date))
        |> Fraction.mult(Fraction.new(gross))
        |> Fraction.divide(
          debit_fraction(buy)
@@ -855,9 +877,77 @@ defmodule Portfolixir.Portfolios.Performance.SaleReinvestment do
     end)
   end
 
+  # What is left of the buy in the `held` quantity of `held_before/3`: what is
+  # open of its lot in the ledger's one first in, first out queue, whose
+  # latest buys are the open ones. So the buy's date keeps what the later
+  # buys leave of `open_before/2`, at most what was bought on it, and its
+  # buys share that by quantity, never by id. No more than `held` is shared:
+  # where shares were delivered out, the oldest are gone, and the parts of
+  # all buys add up to at most `held`.
+  defp still_held(rows, buy, held, before) do
+    {same_day, later} =
+      rows
+      |> Enum.filter(fn row ->
+        row.type == "buy" and Date.compare(row.date, buy.date) != :lt and
+          Date.compare(row.date, before) == :lt
+      end)
+      |> Enum.split_with(&(Date.compare(&1.date, buy.date) == :eq))
+
+    bought = bought(same_day, rows, before)
+
+    left =
+      held
+      |> Decimal.min(open_before(rows, before))
+      |> Fraction.new()
+      |> Fraction.sub(bought(later, rows, before))
+
+    if Fraction.positive?(left) do
+      left
+      |> Fraction.min(bought)
+      |> Fraction.mult(bought([buy], rows, before))
+      |> Fraction.divide(bought)
+    else
+      Fraction.zero()
+    end
+  end
+
+  # The shares bought and not sold again before `before`: the total of the
+  # lots `Portfolixir.Ledger.TradeMatcher` holds open over the portfolio's
+  # rows. Only a buy opens a lot and only a sale closes one, what a sale
+  # finds no lot for closes none, and a split scales the total, rounded once
+  # as the position is (the matcher rounds each lot, ADR-0028 §3). A date's
+  # buys come before its sales, whichever was booked first.
+  defp open_before(rows, before) do
+    rows
+    |> Enum.filter(&(Date.compare(&1.date, before) == :lt))
+    |> Enum.sort_by(&{Date.to_erl(&1.date), Projection.intra_day_order(&1), &1.type == "sell"})
+    |> Enum.reduce(@zero, fn
+      %{type: "buy"} = row, open ->
+        Decimal.add(open, row.quantity)
+
+      %{type: "sell"} = row, open ->
+        open |> Decimal.sub(row.quantity) |> Decimal.max(@zero)
+
+      %{type: "split"} = row, open ->
+        Projection.scale_quantity(open, {row.split_ratio_numerator, row.split_ratio_denominator})
+
+      _moves_no_lot, open ->
+        open
+    end)
+  end
+
+  # The buys' quantities in the basis of the day before `before`.
+  defp bought(buys, rows, before) do
+    buys
+    |> Enum.map(fn row ->
+      Fraction.mult(Fraction.new(row.quantity), splits_between(rows, row.date, before))
+    end)
+    |> Fraction.sum()
+  end
+
   # The ratio of the portfolio's split rows after `from` and before `to`:
   # the splits the held quantity of `held_before/3` has applied since the
-  # buy, as an exact fraction.
+  # booking of `from`, as an exact fraction.
   defp splits_between(rows, from, to) do
     rows
     |> Enum.filter(fn row ->

@@ -84,6 +84,48 @@ defmodule Portfolixir.Ledger.PnlFxDecompositionTest do
     tx
   end
 
+  # Two more shares of the held security, booked as `attrs` say.
+  defp book_two_more!(w, attrs) do
+    cash = if attrs.type == "buy", do: %{cash_account_id: w.cash.id}, else: %{}
+
+    {:ok, tx} =
+      %{
+        portfolio_id: w.portfolio.id,
+        securities_account_id: w.depot.id,
+        security_id: w.security.id,
+        date: ~D[2026-02-02],
+        quantity: "2"
+      }
+      |> Map.merge(cash)
+      |> Map.merge(attrs)
+      |> then(&Ledger.create_transaction(Actor.owner_ui(), &1))
+
+    tx
+  end
+
+  # The row's figures as plain digits, so a mismatch names each one.
+  defp figures(row) do
+    row
+    |> Map.take([
+      :quantity,
+      :cost_basis,
+      :avg_cost,
+      :unrealized_pnl_abs,
+      :undecomposed_reason,
+      :base_cost,
+      :price_return_abs,
+      :currency_return_abs,
+      :total_return_base_abs
+    ])
+    |> Map.new(fn
+      {field, %Decimal{} = value} ->
+        {field, value |> Decimal.normalize() |> Decimal.to_string(:normal)}
+
+      {field, value} ->
+        {field, value}
+    end)
+  end
+
   defp holding(w, opts) do
     [row] = Ledger.holdings_for_portfolio(w.portfolio.id, opts)
     row
@@ -322,6 +364,110 @@ defmodule Portfolixir.Ledger.PnlFxDecompositionTest do
     assert Decimal.equal?(row.market_value, Decimal.new("1100.00"))
   end
 
+  # User story (a delivery without a price moves its shares at zero cost,
+  # docs/handbook/transactions.md, "Holdings Calculation"; #1142):
+  # As a maintainer whose USD position receives shares that cost nothing,
+  # I want them at a cost of 0 whatever currency the booking is in,
+  # so that two free shares booked in EUR do not take away the cost and the
+  # gain of the eight I paid for.
+  #
+  # Acceptance criteria (8 bought at 50 USD, settled 320.00 EUR; 2 more at no
+  # cost; quote 60; 0.90 EUR/USD):
+  # - Each booking in the table leaves 10 shares, cost basis USD 400, average
+  #   USD 40 and gain USD 200, on the portfolio's and on the security's rows,
+  #   as the delivery booked in USD does.
+  # - The decomposition stands on it: base cost EUR 320.00, price return
+  #   180.00, currency return 40.00, total 220.00.
+  for {booking, attrs} <- [
+        {"a delivery without a price booked in USD",
+         %{type: "inbound_delivery", currency_code: "USD"}},
+        {"a delivery without a price booked in EUR",
+         %{type: "inbound_delivery", currency_code: "EUR"}},
+        {"a delivery at a price of 0 booked in EUR",
+         %{type: "inbound_delivery", currency_code: "EUR", price: "0"}},
+        {"a free allotment, a buy at a price of 0 booked in EUR",
+         %{type: "buy", currency_code: "EUR", price: "0"}},
+        {"a free allotment whose cash is its fee, booked in EUR",
+         %{
+           type: "buy",
+           currency_code: "EUR",
+           price: "0",
+           fees: "4.95",
+           gross_amount: "4.95"
+         }}
+      ] do
+    test "#{booking} adds shares at zero cost and keeps the position's gain" do
+      w = usd_world()
+
+      manual_cross_buy!(w,
+        quantity: "8",
+        price: "50.00",
+        security_amount: "400.00",
+        settlement_amount: "320.00"
+      )
+
+      book_two_more!(w, unquote(Macro.escape(attrs)))
+      put_quote!(w.security, ~D[2026-07-31], "60.00")
+
+      fx_rates = %{"USD" => Decimal.new("0.90")}
+
+      [per_security] =
+        Ledger.holdings_for_security(w.security.id,
+          latest_price: Decimal.new("60.00"),
+          fx_rates: fx_rates
+        )
+
+      for row <- [holding(w, fx_rates: fx_rates), per_security] do
+        assert figures(row) == %{
+                 quantity: "10",
+                 cost_basis: "400",
+                 avg_cost: "40",
+                 unrealized_pnl_abs: "200",
+                 undecomposed_reason: nil,
+                 base_cost: "320",
+                 price_return_abs: "180",
+                 currency_return_abs: "40",
+                 total_return_base_abs: "220"
+               }
+      end
+    end
+  end
+
+  # User story (ADR-0033 hard requirement 4 beside the zero cost above):
+  # As a maintainer whose booking shows a price of 0 beside money it moved,
+  # I want its cost left unavailable, not read as nothing,
+  # so that a price rounded to 0.00 does not turn into a free share.
+  #
+  # Acceptance criteria:
+  # - 1,000 shares at 0.004 EUR, stored with a price of 0.00 and a cash of
+  #   4.00 EUR, and a delivery without a price that states a settlement of
+  #   80.00 EUR: no native cost, reason missing_native_cost.
+  for {booking, attrs} <- [
+        {"a buy at 0.00 with a cash of 4.00 EUR",
+         %{
+           type: "buy",
+           currency_code: "EUR",
+           quantity: "1000",
+           price: "0.00",
+           gross_amount: "4.00"
+         }},
+        {"a delivery without a price that settles 80.00 EUR",
+         %{type: "inbound_delivery", currency_code: "EUR", settlement_amount: "80.00"}}
+      ] do
+    test "#{booking} has no known native cost" do
+      w = usd_world()
+      manual_cross_buy!(w)
+      book_two_more!(w, unquote(Macro.escape(attrs)))
+      put_quote!(w.security, ~D[2026-07-31], "110.00")
+
+      row = holding(w, fx_rates: %{"USD" => Decimal.new("0.90")})
+
+      assert row.cost_basis == nil
+      assert row.unrealized_pnl_abs == nil
+      assert row.undecomposed_reason == :missing_native_cost
+    end
+  end
+
   # User story (ADR-0033 hard requirement 4):
   # As a maintainer without a stored rate for the security's currency,
   # I want the decomposition marked unavailable with reason missing_fx while
@@ -479,6 +625,59 @@ defmodule Portfolixir.Ledger.PnlFxDecompositionTest do
     assert Decimal.equal?(lot.price_return_abs, Decimal.new("90.00"))
     assert Decimal.equal?(lot.currency_return_abs, Decimal.new("100.00"))
     assert Decimal.equal?(lot.total_return_base_abs, Decimal.new("190.00"))
+  end
+
+  # User story (docs/handbook/transactions.md, "Holdings Calculation"; #1142):
+  # As a maintainer reading the open lots of a position with free shares,
+  # I want the lot of the free ones at a cost of 0 as the holding has it,
+  # so that the lots add up to the gain the holding states.
+  #
+  # Acceptance criteria (10 bought at 100 USD; 2 more at a price of 0 booked
+  # in EUR; quote 110; 0.90 EUR/USD):
+  # - The free lot's native price is 0 and its gain USD 220, base cost EUR 0,
+  #   total EUR 198; the two lots' gains add up to the holding's USD 320, and
+  #   the preview of a sale of all 12 states it as the gross gain.
+  # - A price of 0.00 beside a cash of 4.00 EUR stays unavailable.
+  test "an open lot of free shares has a cost of 0 whatever its currency" do
+    w = usd_world()
+    manual_cross_buy!(w)
+    book_two_more!(w, %{type: "buy", currency_code: "EUR", price: "0"})
+    put_quote!(w.security, ~D[2026-07-31], "110.00")
+    fx_rates = %{"USD" => Decimal.new("0.90")}
+
+    %{open_lots: [bought, free]} =
+      Ledger.list_trades_for_security(w.security.id, fx_rates: fx_rates)
+
+    assert free.buy_price_native && Decimal.equal?(free.buy_price_native, 0)
+    assert Decimal.equal?(free.unrealized_pnl_abs, Decimal.new("220"))
+    assert free.undecomposed_reason == nil
+    assert Decimal.equal?(free.base_cost, 0)
+    assert Decimal.equal?(free.total_return_base_abs, Decimal.new("198"))
+
+    holding_gain = holding(w, fx_rates: fx_rates).unrealized_pnl_abs
+    assert Decimal.equal?(holding_gain, Decimal.new("320"))
+
+    assert Decimal.equal?(
+             Decimal.add(bought.unrealized_pnl_abs, free.unrealized_pnl_abs),
+             holding_gain
+           )
+
+    preview = Ledger.sell_consumption_preview(w.security.id, Decimal.new("12"))
+    assert Decimal.equal?(preview.total_gross_gain, holding_gain)
+
+    book_two_more!(w, %{
+      type: "buy",
+      currency_code: "EUR",
+      quantity: "1000",
+      price: "0.00",
+      gross_amount: "4.00"
+    })
+
+    %{open_lots: [_bought, _free, rounded]} =
+      Ledger.list_trades_for_security(w.security.id, fx_rates: fx_rates)
+
+    assert rounded.buy_price_native == nil
+    assert rounded.undecomposed_reason == :missing_native_cost
   end
 
   # User story (honesty on lots):

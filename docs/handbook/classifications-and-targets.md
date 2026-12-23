@@ -193,8 +193,10 @@ positions the view holds and counts the rest beside its name. Like the
 categories, it follows the "current positions only" toggle in every scope:
 under Everything it counts and values the unsorted positions still held and
 counts the others beside its name as **+N without holdings**; with the
-toggle off it lists every unsorted security. A view whose buckets
-match no account says so above the tree, in Wealth's words, instead of
+toggle off it lists every unsorted security. Its **Value** follows the
+categories' rule in every scope: the sum of the priced positions, with how
+many it leaves out beneath, and "—" only when none is priced. A view whose
+buckets match no account says so above the tree, in Wealth's words, instead of
 leaving every row at "—". A chip is a navigation, as on Wealth: the view you
 pick here is the active view on Wealth too, and the other way round. A dot on
 a chip marks a view that carries a plan for this tree — the plan the editor

@@ -36,8 +36,10 @@ defmodule Portfolixir.Imports.PortfolioPerformance.JsonParser do
   below zero (ADR-0053 A9, #1177), a delivery or a transfer with a negative
   TAX unit (A8, #1188), a credit whose own booking would move 0 or less
   (A5, #1118), a `time` the parser cannot read (#1306), a kind that
-  books on a security without one (#1305), and a negative `amount` on a row
-  that moves cash (#1307).
+  books on an account or a depot (#1044) or on a security (#1305) without
+  one, a negative `amount` on a row that moves cash (#1307), a kind that
+  moves shares without `shares` above 0, and a purchase whose `amount` is
+  below its own fees and taxes, which would price it below 0.
 
   A negative TAX unit is split off into a `tax_refund` companion, and the
   row's own booking leaves it out of its `amount`, which already holds it
@@ -53,6 +55,7 @@ defmodule Portfolixir.Imports.PortfolioPerformance.JsonParser do
   alias Portfolixir.Imports.Entry
   alias Portfolixir.Imports.PortfolioPerformance
   alias Portfolixir.Imports.Preview
+  alias Portfolixir.Imports.SecurityName
   alias Portfolixir.Input.BoundedDate
 
   @kind_map %{
@@ -76,6 +79,10 @@ defmodule Portfolixir.Imports.PortfolioPerformance.JsonParser do
   # ledger's "gross_amount must be greater than 0" check (#482), so these kinds
   # carry no gross_amount.
   @no_cash_kinds ~w(inbound_delivery outbound_delivery security_transfer)
+
+  # The currency a row without one books in: the apply's default, which the
+  # Imports page never overrides, and the one every CSV row books in.
+  @default_currency "EUR"
 
   # H57: the entry warning of a row whose security's ticker was not adopted.
   @ticker_refused "ticker-not-adopted"
@@ -212,7 +219,7 @@ defmodule Portfolixir.Imports.PortfolioPerformance.JsonParser do
 
   defp refund_unit?(%{"type" => "TAX"} = unit) do
     case Decimals.parse(Map.get(unit, "amount", 0)) do
-      {:ok, %Decimal{} = amount} -> Decimal.negative?(amount)
+      {:ok, amount} -> PortfolioPerformance.negative?(:taxes, amount)
       _other -> false
     end
   end
@@ -283,6 +290,7 @@ defmodule Portfolixir.Imports.PortfolioPerformance.JsonParser do
          {:ok, security, ticker_refused?} <- parse_security(Map.get(raw, "security")) do
       pp_portfolio = present_string(Map.get(raw, "portfolio"))
       pp_account = present_string(Map.get(raw, "account"))
+      written_name = written_name(Map.get(raw, "security"), security)
 
       companions =
         refund_amounts
@@ -301,6 +309,7 @@ defmodule Portfolixir.Imports.PortfolioPerformance.JsonParser do
             quantity: nil,
             price: nil,
             security: security,
+            written_name: written_name,
             pp_portfolio_name: pp_portfolio,
             pp_account_name: pp_account,
             note: "Auto-split tax refund from entry #{row}"
@@ -345,6 +354,7 @@ defmodule Portfolixir.Imports.PortfolioPerformance.JsonParser do
         # input. `derive_price/5` gives nil for a kind without a price.
         hash_price: if(refund_amounts != [], do: old_price),
         security: security,
+        written_name: written_name,
         pp_portfolio_name: pp_portfolio,
         pp_account_name: pp_account,
         pp_counter_portfolio_name: present_string(Map.get(raw, "otherPortfolio")),
@@ -354,24 +364,7 @@ defmodule Portfolixir.Imports.PortfolioPerformance.JsonParser do
         companion_entries: companions
       }
 
-      # #1044: a transfer without its other side first; then a kind that
-      # books on a security without one (#1305); then E25 S4 (G24)
-      # and S5 (F33): a security that names nothing, and text the ledger would
-      # refuse, are this row's error; so is a currency the catalog does not
-      # list (#948); then a negative `amount` on a row that moves cash
-      # (#1307); then a fee refund (ADR-0053 A9, #1177); then a refund
-      # the row's own cash leg cannot carry (A8, #1188); then a credit that
-      # would book 0 or less (A5, #1118).
-      case counter_error(entry) || security_error(entry) || PortfolioPerformance.row_error(entry) do
-        nil ->
-          negative_amount_error(kind, amount) ||
-            fee_refusal(entry, amount, Map.get(raw, "units")) ||
-            refund_refusal(entry, refund_amounts) ||
-            credit_refusal(kind, amount, refund_amounts, entry)
-
-        message ->
-          {:error, message}
-      end
+      check_entry(entry, amount, refund_amounts, Map.get(raw, "units"))
     else
       {:error, reason} when is_binary(reason) ->
         {:error, reason}
@@ -390,6 +383,28 @@ defmodule Portfolixir.Imports.PortfolioPerformance.JsonParser do
 
       {:error, reason} ->
         {:error, inspect(reason)}
+    end
+  end
+
+  # The row's checks, the first that refuses it naming it. #1044: a row
+  # without an account or a depot to book on first; then what
+  # `PortfolioPerformance.row_error/1` names in both formats, a kind that
+  # books on a security without one (#1305) first; then a negative `amount`
+  # on a row that moves cash (#1307); then a fee refund (ADR-0053 A9, #1177);
+  # then a refund the row's own cash leg cannot carry (A8, #1188); then a
+  # purchase its own fees and taxes would price below 0; then a credit that
+  # would book 0 or less (A5, #1118).
+  defp check_entry(%Entry{kind: kind} = entry, amount, refund_amounts, units) do
+    case account_error(entry) || PortfolioPerformance.row_error(entry) do
+      nil ->
+        negative_amount_error(kind, amount) ||
+          fee_refusal(entry, amount, units) ||
+          refund_refusal(entry, refund_amounts) ||
+          price_error(entry, amount, refund_amounts) ||
+          credit_refusal(kind, amount, refund_amounts, entry)
+
+      message ->
+        {:error, message}
     end
   end
 
@@ -460,8 +475,8 @@ defmodule Portfolixir.Imports.PortfolioPerformance.JsonParser do
   # `refunds` list — the parent entry takes `Decimal.abs/1` of every
   # value, and each negative TAX becomes a companion `tax_refund`
   # entry created in `build_entry/3`, which the parent's cash leaves out
-  # (ADR-0053 A1). FEE units are always summed by absolute value (PP has no
-  # "fee refund" kind).
+  # (ADR-0053 A1); one the ledger rounds to 0 is none and adds nothing. FEE
+  # units are always summed by absolute value (PP has no "fee refund" kind).
   # A unit that is not a map, or whose amount is not a finite decimal, fails
   # the row instead of the process (#768).
   # E25 S5 (F38): a units list past the per-row cap is a row error.
@@ -546,7 +561,7 @@ defmodule Portfolixir.Imports.PortfolioPerformance.JsonParser do
   defp fee_refusal(%Entry{} = entry, amount, units) do
     fees = fee_units(units)
 
-    case Enum.filter(fees, &Decimal.negative?/1) do
+    case Enum.filter(fees, &PortfolioPerformance.negative?(:fees, &1)) do
       [] ->
         nil
 
@@ -580,32 +595,26 @@ defmodule Portfolixir.Imports.PortfolioPerformance.JsonParser do
   # security's currency the price that books the Gesamtpreis (`:price`, with
   # the `:quantity` it divides by), across currencies the settlement amount
   # (`:settlement`). Any other row takes its cash, and names neither.
-  defp drawer_figures(
-         %Entry{kind: kind, quantity: %Decimal{} = quantity} = entry,
-         %Decimal{} = amount,
-         locale
-       )
+  # `PortfolioPerformance.row_error/1` has refused a trade without a quantity
+  # above 0 by then.
+  defp drawer_figures(%Entry{kind: kind} = entry, %Decimal{} = amount, locale)
        when kind in ~w(buy sell) do
-    cond do
-      not Decimal.gt?(quantity, 0) ->
-        %{}
-
-      cross_currency?(entry) ->
-        %{settlement: Decimals.format_locale(amount, locale)}
-
-      true ->
-        %{
-          price: amount |> Decimal.div(quantity) |> Decimals.format_price_locale(locale),
-          quantity: Decimals.format_quantity_locale(quantity, locale)
-        }
+    if cross_currency?(entry) do
+      %{settlement: Decimals.format_locale(amount, locale)}
+    else
+      %{
+        price: amount |> Decimal.div(entry.quantity) |> Decimals.format_price_locale(locale),
+        quantity: Decimals.format_quantity_locale(entry.quantity, locale)
+      }
     end
   end
 
   defp drawer_figures(_entry, _amount, _locale), do: %{}
 
+  # A row without a currency books in the default, so it is compared there.
   defp cross_currency?(%Entry{currency_code: currency, security: %{currency: security}})
        when is_binary(security),
-       do: security != currency
+       do: security != (currency || @default_currency)
 
   defp cross_currency?(_entry), do: false
 
@@ -653,14 +662,6 @@ defmodule Portfolixir.Imports.PortfolioPerformance.JsonParser do
         "sell with a negative fee (%{fee}): the import does not book a fee refund yet — row not imported. Book the sale by hand without a fee, with the settlement amount %{settlement} (the Gesamtpreis Portfolio Performance shows).",
         fee: written.fee,
         settlement: settlement
-      )
-
-  defp fee_message("sell", true, written),
-    do:
-      gettext(
-        "sell with a negative fee (%{fee}): the import does not book a fee refund yet — row not imported. Book the sale by hand at the cash Portfolio Performance shows, Gesamtpreis %{cash}, without a fee.",
-        fee: written.fee,
-        cash: written.cash
       )
 
   defp fee_message(_kind, true, %{cash: nil} = written),
@@ -782,6 +783,35 @@ defmodule Portfolixir.Imports.PortfolioPerformance.JsonParser do
     end
   end
 
+  # A purchase's price is its `amount` less its fees and taxes, divided by
+  # its shares (`derive_price/5`), so an `amount` below them prices it below
+  # 0, which the ledger refuses with the whole file; it is the row's error
+  # instead. The taxes read with their sign, as the price reads them. The
+  # figures are written with the places the ledger keeps, so two amounts that
+  # differ below the cent never read alike. A sale's price cannot fall below
+  # 0 without its cash doing so, which A5 names.
+  defp price_error(%Entry{kind: "buy", price: price} = entry, %Decimal{} = amount, refunds) do
+    if PortfolioPerformance.negative?(:price, price) do
+      locale = Gettext.get_locale(PortfolixirWeb.Gettext)
+      paid = Decimals.format_price_locale(amount, locale)
+
+      costs =
+        entry.taxes
+        |> signed_taxes(refunds)
+        |> Decimal.add(entry.fees)
+        |> Decimals.format_price_locale(locale)
+
+      {:error,
+       gettext(
+         "purchase with an amount of %{amount}, less than its fees and taxes of %{costs}: the amount is the cash paid, fees and taxes included — row not imported",
+         amount: paid,
+         costs: costs
+       ), PortfolioPerformance.figures([paid, costs])}
+    end
+  end
+
+  defp price_error(%Entry{}, _amount, _refunds), do: nil
+
   # The row's taxes with their sign: the positive TAX units less the
   # negative ones split off as refunds. Without a refund, the taxes as they
   # are.
@@ -793,11 +823,13 @@ defmodule Portfolixir.Imports.PortfolioPerformance.JsonParser do
 
   defp fold_unit(type, amount, fees, taxes, refunds) do
     abs_amount = Decimal.abs(amount)
-    negative? = Decimal.compare(amount, 0) == :lt
+    refund? = PortfolioPerformance.negative?(:taxes, amount)
+    residue? = not refund? and Decimal.lt?(amount, 0)
 
     case type do
       "FEE" -> {Decimal.add(fees, abs_amount), taxes, refunds}
-      "TAX" when negative? -> {fees, taxes, [abs_amount | refunds]}
+      "TAX" when refund? -> {fees, taxes, [abs_amount | refunds]}
+      "TAX" when residue? -> {fees, taxes, refunds}
       "TAX" -> {fees, Decimal.add(taxes, abs_amount), refunds}
       _ -> {fees, taxes, refunds}
     end
@@ -814,7 +846,7 @@ defmodule Portfolixir.Imports.PortfolioPerformance.JsonParser do
 
       {:ok,
        %{
-         name: present_string(Map.get(sec, "name")) |> normalize_letter_spacing(),
+         name: present_string(Map.get(sec, "name")) |> SecurityName.read(),
          isin: present_string(Map.get(sec, "isin")) |> normalize_isin(),
          wkn: present_string(Map.get(sec, "wkn")),
          ticker: if(refused?, do: nil, else: ticker),
@@ -825,6 +857,15 @@ defmodule Portfolixir.Imports.PortfolioPerformance.JsonParser do
 
   # Absent, or not a map at all (#768): no security on the row.
   defp parse_security(_other), do: {:ok, nil, false}
+
+  # The name as the file writes it, where `SecurityName.read/1` read another:
+  # a CSV of the same booking hashes it (`ImportHash.identifying/2`).
+  defp written_name(%{} = sec, %{name: read}) do
+    written = present_string(Map.get(sec, "name"))
+    if written != read, do: written
+  end
+
+  defp written_name(_other, _security), do: nil
 
   # H57: one warning per security whose ticker was not adopted, on its first
   # row that imports, naming the security and the remedy.
@@ -848,16 +889,40 @@ defmodule Portfolixir.Imports.PortfolioPerformance.JsonParser do
     Enum.reverse(warnings)
   end
 
-  # #1044: a transfer moves money or shares between two accounts or depots, so
-  # one without its other side has nothing to book against; the apply would
-  # otherwise refuse the whole file on the missing account.
-  defp counter_error(%Entry{kind: "cash_transfer", pp_counter_account_name: nil}),
+  # #1044: a row that names no account or depot its kind books on
+  # (`Ledger.Transaction`'s per-kind required fields) is the row's error, so
+  # the apply never refuses the whole file on it. A transfer needs both its
+  # sides, and its other side is named first, as in a CSV. A kind that moves
+  # cash books on its `account`; a trade, a delivery and a security transfer
+  # book on their `portfolio`. Any other name a row leaves out, a dividend's
+  # depot or a delivery's account, is none the ledger asks for.
+  @depot_kinds ~w(buy sell inbound_delivery outbound_delivery)
+
+  defp account_error(%Entry{kind: "cash_transfer", pp_counter_account_name: nil}),
     do: gettext("transfer without a counter account — row not imported")
 
-  defp counter_error(%Entry{kind: "security_transfer", pp_counter_portfolio_name: nil}),
+  defp account_error(%Entry{kind: "security_transfer", pp_counter_portfolio_name: nil}),
     do: gettext("transfer without a counter account — row not imported")
 
-  defp counter_error(%Entry{}), do: nil
+  defp account_error(%Entry{kind: "security_transfer" = kind, pp_portfolio_name: nil}),
+    do: PortfolioPerformance.no_account_message(kind)
+
+  defp account_error(%Entry{kind: kind, pp_account_name: nil}) when kind not in @no_cash_kinds,
+    do: PortfolioPerformance.no_account_message(kind)
+
+  defp account_error(%Entry{kind: kind, pp_portfolio_name: nil}) when kind in @depot_kinds,
+    do: no_depot_message(kind)
+
+  defp account_error(%Entry{}), do: nil
+
+  defp no_depot_message("buy"), do: gettext("buy without a depot — row not imported")
+  defp no_depot_message("sell"), do: gettext("sell without a depot — row not imported")
+
+  defp no_depot_message("inbound_delivery"),
+    do: gettext("inbound delivery without a depot — row not imported")
+
+  defp no_depot_message("outbound_delivery"),
+    do: gettext("outbound delivery without a depot — row not imported")
 
   # #1307: Portfolio Performance writes a row's `amount` as a magnitude and
   # its kind carries the sign. A negative one on a row that moves cash
@@ -944,42 +1009,6 @@ defmodule Portfolixir.Imports.PortfolioPerformance.JsonParser do
         "transfer with a negative amount (%{amount}): give the magnitude; the kind carries the sign — row not imported",
         amount: amount
       )
-
-  # #1305: the ledger books these kinds on a security
-  # (`Ledger.Transaction`'s per-kind required fields), so a row naming none
-  # would preview clean and then fail the whole file at the apply on
-  # "Security can't be blank"; it is the row's error instead. An interest
-  # payment, a fee or a tax books with or without one.
-  defp security_error(%Entry{security: nil, kind: kind}) do
-    case kind do
-      "dividend" -> gettext("dividend without a security — row not imported")
-      "buy" -> gettext("purchase without a security — row not imported")
-      "sell" -> gettext("sale without a security — row not imported")
-      "inbound_delivery" -> gettext("inbound delivery without a security — row not imported")
-      "outbound_delivery" -> gettext("outbound delivery without a security — row not imported")
-      "security_transfer" -> gettext("security transfer without a security — row not imported")
-      _books_without_one -> nil
-    end
-  end
-
-  defp security_error(%Entry{}), do: nil
-
-  # PP sometimes exports letter-spaced names: "I b e r d r o l a S . A . A c c i o n e s".
-  # When the strict majority of whitespace-separated tokens are single characters
-  # (at least 4 tokens to avoid collapsing short abbreviations like "A G"),
-  # collapse them by joining without spaces so heuristics can match legal suffixes.
-  defp normalize_letter_spacing(nil), do: nil
-
-  defp normalize_letter_spacing(name) when is_binary(name) do
-    tokens = String.split(name, ~r/\s+/, trim: true)
-    single_count = Enum.count(tokens, fn t -> String.length(t) == 1 end)
-
-    if length(tokens) >= 4 and single_count * 2 > length(tokens) do
-      Enum.join(tokens, "")
-    else
-      name
-    end
-  end
 
   # #948: a code is trimmed and upper-cased, and judged against the catalog's
   # list by `PortfolioPerformance.row_error/1`. An absent currency (no key,

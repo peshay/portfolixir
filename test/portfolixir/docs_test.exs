@@ -434,14 +434,18 @@ defmodule Portfolixir.DocsTest do
   #
   # Acceptance criteria:
   # - The API and MCP page documents the irr field, its money-weighted meaning,
-  #   that it is a Decimal string or null, and when no rate exists.
+  #   that it is a Decimal string or null, and when the solver gives none.
+  # - It documents mwr beside it, which a short window has where irr is null
+  #   for a year's rate above 1000 (ADR-0034 §2).
   test "docs document the money-weighted IRR on the performance endpoint" do
     api_docs = DocsHandbook.read!("docs/integration/api-and-mcp.md")
     normalized_api_docs = String.replace(api_docs, ~r/\s+/, " ")
 
     assert api_docs =~ "`irr`"
     assert normalized_api_docs =~ "money-weighted return"
-    assert normalized_api_docs =~ "Decimal string, or `null` when no rate exists"
+    assert normalized_api_docs =~ "Decimal strings, or `null` when the solver settles on no rate"
+    assert normalized_api_docs =~ "`mwr` is the same rate over the window's own days"
+    assert normalized_api_docs =~ "`irr` alone is `null` when the year's rate lies above 1000"
   end
 
   # User story:

@@ -156,7 +156,10 @@ zurück. Der Chart skaliert auf die verfügbare Breite. Wähle einen beliebigen
 Klassifizierungsbaum aus dem Selektor. Die Drift-Tabelle darunter listet jede
 Kategorie in Baumreihenfolge mit **eingerückten Unterkategorien** unter ihren
 Eltern und vergleicht das aufgerollte Ist-Gewicht mit dem gespeicherten Ziel,
-wobei die Drift in der Basiswährung neu ausgewiesen wird. Der Baum startet eingeklappt auf der obersten Ebene; jede Zeile mit Kindern
+wobei die Drift in der Basiswährung neu ausgewiesen wird. Eine Kategorie ohne
+Bestand und ohne Ziel fehlt. Eine, deren Wert Positionen mit negativer Menge
+auf null oder darunter drücken, bleibt mit allen ihren Positionen stehen; im
+Sunburst ist sie kein Segment und in der Legende kein Eintrag. Der Baum startet eingeklappt auf der obersten Ebene; jede Zeile mit Kindern
 trägt einen **Aufklapp-Pfeil (▸)** — die ganze Namenszelle ist klickbar —, der
 ihre direkten Kinder zeigt — Unterkategorien wie Positionen (auch der graue
 Eimer *Nicht zugeordnet* klappt so in seine Wertpapiere auf) —, und ein
@@ -490,7 +493,8 @@ des Zeitraums auf null abzinst, die Zahl, die Portfolio Performance neben TTWROR
 zeigt. Wo TTWROR das Timing der Geldflüsse ignoriert, spiegelt der IRR es wider,
 sodass die beiden unterschiedlich ausfallen, wenn Geld zu guten oder schlechten
 Zeitpunkten bewegt wurde. Der IRR zeigt `—`, wenn es keine Rate zu berechnen gibt
-(keine Flüsse beider Vorzeichen oder der Solver konvergiert nicht).
+(keine Flüsse beider Vorzeichen oder der Solver findet keine) und wenn sie über
+100.000 % im Jahr liegt.
 
 Weil eine Max-Zeitraum-TTWROR in den Tausenden *kein* Vermögens-Multiplikator
 ist (sie sagt, was aus einer Einheit vom ersten Tag geworden wäre, nicht, was
@@ -501,7 +505,15 @@ Kapital** (Wert zum Periodenbeginn plus externe Nettoflüsse), den
 **Vermögens-Multiplikator** (Endwert ÷ eingesetztes Kapital; `n/a` bei
 eingesetztem Kapital von null oder darunter — nie ein negativer
 Multiplikator) und die **Perioden-MWR**, die nicht annualisierte Form des
-IRR, die kurze Fenster anzeigen. Genau vier Buchungsarten zählen als externe
+IRR, die kurze Fenster anzeigen. Auch ein Fenster von wenigen Tagen hat sie,
+wie groß die Rate eines ganzen Jahres auch wäre, solange an jedem Tag Geld darin
+lag: ein Portfolio ohne Flüsse, das bis zum 2. Januar 2,5 % gewinnt, zeigt für
+das laufende Jahr eine MWR von 2,5 %. Hielt eine Ansicht oder ein Portfolio an
+manchen Tagen nichts und liegt die Rate eines Jahres über 100.000 % oder bei
+-100 %, zeigt die MWR `—`, weil die Rate weniger Tage sonst auf den ganzen
+Zeitraum hochgerechnet würde; was sie gebracht haben, sagt das Ergebnis des
+Zeitraums daneben. Genau vier
+Buchungsarten zählen als externe
 Flüsse — Einzahlung, Entnahme, Ein- und Auslieferung (zum vollen
 Transaktionswert) — plus der Sprung einer Saldo-Anpassung; alles andere
 (Dividenden, Zinsen, Gebühren, Steuern, Käufe/Verkäufe, interne
@@ -937,7 +949,10 @@ Verkauf ohne Gegenstück, und ein Verkauf über die gekauften Stücke hinaus
 hinterlässt seinen Rest. Diese Stückzahl ohne Gegenstück ist kein
 abgeschlossener Trade und steht in keiner der drei Kennzahlen, keiner Zeile
 und nicht in der Matrix; der zugeordnete Teil desselben Verkaufs ist ein
-Trade wie jeder andere. Eine Achtung-Notiz nach dem Kurs-Hinweis nennt, wie
+Trade wie jeder andere, und er trägt die Gebühren und Steuern des Verkaufs
+nur für seine eigenen Stücke: Bei 20 mit 40,00 EUR Gebühren und Steuern
+verkauften Stücken, 5 davon gekauft, trägt der Trade der 5 davon
+10,00 EUR. Eine Achtung-Notiz nach dem Kurs-Hinweis nennt, wie
 viele Verkäufe eine solche Stückzahl haben, ihre Aufklappliste jeden als
 Wertpapier · Datum · Stückzahl ohne Gegenstück („15,0000 Stück“). Sie trägt
 keine Schaltfläche, denn nichts auf der Seite kann den fehlenden Kauf
@@ -950,7 +965,10 @@ liefern.
 **Nach dem Verkauf** (Sprint 26, FR-50) folgt der Trade-Liste: wie sich jedes
 verkaufte Wertpapier danach bewegt hat, eine Zeile je **Verkaufsbuchung** — nicht je
 FIFO-Rundlauf, ein Verkauf eingelieferter Stücke oder einer, der zwei Lots
-schließt, ist also eine Zeile. Jede Zeile zeigt den Verkauf (Datum, Stück ×
+schließt, ist also eine Zeile. Ein Verkauf mit Datum nach heute steht ab
+seinem Tag hier
+([eine Buchung zählt ab ihrem Datum](/de/handbook/transactions.html)).
+Jede Zeile zeigt den Verkauf (Datum, Stück ×
 gebuchter Kurs), den Startkurs in EUR (den Schlusskurs des Verkaufstags
 oder den letzten davor, höchstens 7 Tage älter; der gebuchte Kurs geht in
 keine Zahl ein) und vier Spannen ab dem Verkaufstag: **1M**, **3M**,
@@ -978,7 +996,9 @@ Die vierte Wahl der Auswahl, **Anschlusskauf** (Sprint 26, ADR-0057), stellt
 jeden Verkauf den Käufen gegenüber, in die sein Geld ging. Niemand wählt
 sie aus: Die Käufe vom Verrechnungskonto des Verkaufs, am Verkaufstag oder
 bis zu 30 Tage danach, verbrauchen den Erlös in Datumsfolge, der letzte
-anteilig. Die dritte Spalte heißt dann **Angelegt** — was diese Käufe
+anteilig. Ein Kauf mit Datum nach heute nimmt den Erlös erst ab seinem Tag;
+bis dahin ist das Geld nicht gewechselt. Die dritte Spalte heißt dann
+**Angelegt** — was diese Käufe
 genommen haben, und sein Anteil am Erlös —, und jede Spanne zeigt die
 Differenz **gewechselt − behalten** in EUR, darunter **behalten** (die
 verkaufte Position, auf den angelegten Teil skaliert) und **gewechselt**

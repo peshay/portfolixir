@@ -393,7 +393,10 @@ defmodule Portfolixir.Portfolios.Performance.Benchmark do
 
     benchmark_end_value = Decimal.mult(units, Map.fetch!(prices, summary.end_date))
     window = Map.put(window(summary), :rebase_day, rebase_day)
-    benchmark_irr = IRR.for_summary(%{summary | end_value: benchmark_end_value})
+    # The same dated flows and opening value, the synthetic end value in place
+    # of the real one: identical vectors, so an identical benchmark solves to
+    # an identical rate.
+    benchmark_rates = IRR.for_summary(%{summary | end_value: benchmark_end_value})
 
     %{
       portfolio_id: analysis.portfolio_id,
@@ -415,15 +418,11 @@ defmodule Portfolixir.Portfolios.Performance.Benchmark do
         benchmark_end_value: benchmark_end_value,
         end_value_delta: Decimal.sub(summary.end_value, benchmark_end_value),
         portfolio_irr: summary.irr,
-        # The same dated flows and opening value, the synthetic end value in
-        # place of the real one: identical vectors, so an identical benchmark
-        # solves to an identical rate.
-        benchmark_irr: benchmark_irr,
+        benchmark_irr: benchmark_rates.irr,
         # The non-annualized period pair (ADR-0034 §2), what a window shorter
         # than a year displays instead of the annualized rate.
         portfolio_mwr: summary.mwr,
-        benchmark_mwr:
-          IRR.period_rate(benchmark_irr, Date.diff(summary.end_date, summary.start_date)),
+        benchmark_mwr: benchmark_rates.mwr,
         benchmark_units: units
       },
       # #1055: the walk's portfolio figures above hold the jump a first rate
@@ -507,7 +506,9 @@ defmodule Portfolixir.Portfolios.Performance.Benchmark do
           "balance counted zero for want of a rate path on a covered day or on the day before " <>
           "them, and whose first rate brings its whole value into portfolio_ttwror and " <>
           "end_value_delta, is listed in unvalued_cash_accounts as on the performance read " <>
-          "(#1055, ADR-0051 §10). The irr and mwr pairs never " <>
+          "(#1055, ADR-0051 §10). The irr and mwr pairs are " <>
+          "null as on the performance read, whose computation_basis.gaps names the cases, an " <>
+          "irr above 1000 (100,000 % a year) among them, and never " <>
           "read at or below -1: a rate that rounds there reads -0.999999, the solver's floor",
       assumptions:
         "the synthetic portfolio is frictionless — no fees, no taxes, every flow invested " <>

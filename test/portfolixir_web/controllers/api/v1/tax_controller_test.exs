@@ -124,6 +124,68 @@ defmodule PortfolixirWeb.Api.V1.TaxControllerTest do
            }
   end
 
+  # User story:
+  # As the operating LLM agent,
+  # I want a taxpayer profile that is liable for church tax and names no rate
+  # refused, so that I send the rate instead of storing one of 0.
+  #
+  # Acceptance criteria:
+  # - POST with church_tax_liable true and no church_tax_rate answers 422
+  #   naming church_tax_rate alone and stores no profile.
+  # - PATCH that turns liability on without the rate answers the same and
+  #   leaves the profile as it was.
+  # - With the rate both are stored, and a correct statement at 9 % is taken
+  #   with its church tax and shows no finding.
+  test "a liable profile without a church-tax rate answers 422 on POST and PATCH", %{conn: conn} do
+    path = "/api/v1/tax/profiles"
+    liable = %{"holder" => "Owner", "valid_from" => "2024-01-01", "church_tax_liable" => true}
+
+    refused = %{
+      "errors" => %{
+        "church_tax_rate" => ["must be greater than 0 when liable for church tax"]
+      }
+    }
+
+    assert conn |> post_json(path, %{"profile" => liable}) |> json_response(422) == refused
+    assert get_json(conn, path <> "?holder=Owner") |> json_response(200) == %{"data" => []}
+
+    created =
+      conn
+      |> post_json(path, %{"profile" => %{"holder" => "Owner", "valid_from" => "2024-01-01"}})
+      |> json_response(201)
+
+    one = path <> "/#{created["data"]["id"]}"
+    turned_on = %{"profile" => %{"church_tax_liable" => true}}
+
+    assert conn |> patch_json(one, turned_on) |> json_response(422) == refused
+
+    assert get_json(conn, path <> "?holder=Owner") |> json_response(200) == %{
+             "data" => [created["data"]]
+           }
+
+    with_rate = put_in(turned_on, ["profile", "church_tax_rate"], "0.09")
+    assert conn |> patch_json(one, with_rate) |> json_response(200)
+
+    statement =
+      snapshot_params(%{
+        "taxable_income" => "4090.00",
+        "allowance_used" => "0.00",
+        "withholding_tax_credited" => "0.00",
+        "capital_gains_tax_withheld" => "1000.00",
+        "solidarity_surcharge_withheld" => "55.00",
+        "church_tax_withheld" => "90.00"
+      })
+
+    recorded =
+      conn
+      |> post_json("/api/v1/tax/statement_snapshots", %{"statement_snapshot" => statement})
+      |> json_response(201)
+
+    assert recorded["data"]["church_tax_rate"] == "0.09"
+    assert recorded["data"]["expected_capital_gains_tax"] == "1000"
+    assert recorded["data"]["findings"] == []
+  end
+
   test "listing profiles without a holder is a 422, not an unscoped dump", %{conn: conn} do
     body = get_json(conn, "/api/v1/tax/profiles") |> json_response(422)
     assert body["errors"]["holder"]

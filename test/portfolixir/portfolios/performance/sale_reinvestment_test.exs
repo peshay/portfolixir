@@ -15,6 +15,7 @@ defmodule Portfolixir.Portfolios.Performance.SaleReinvestmentTest do
       base_world: 1,
       buy!: 3,
       create_security!: 1,
+      deliver_untraded!: 4,
       put_quotes!: 2,
       sell!: 3
     ]
@@ -303,6 +304,60 @@ defmodule Portfolixir.Portfolios.Performance.SaleReinvestmentTest do
     buy!(world, security!("BFB"), quantity: "5", price: "0", date: ~D[2025-01-16])
 
     assert %{status: :no_match, reason: :no_buy_within_30_days, buys: []} = block(sale)
+  end
+
+  # User story (ADR-0004, amendment of 2026-12-03, point 1: a booking counts
+  # from its date):
+  # As the operator who sold and has already booked the buy that settles
+  # next week,
+  # I want that buy to take the sale's money only from its own day on,
+  # so that the switch is not compared before it happened.
+  #
+  # Acceptance criteria:
+  # - A buy dated after today takes no proceeds: alone, it leaves the sale
+  #   no_match, no_buy_within_30_days, the whole proceeds unallocated, up to
+  #   the day before it.
+  # - Beside a buy that counts, it leaves that buy's share as it is.
+  # - On its day it takes the proceeds.
+  # - The basis says so.
+  test "a buy dated after today takes no proceeds until its day" do
+    world = base_world(name: "Switch Ahead")
+    sold = security!("SAH")
+    put_quotes!(sold, [{~D[2026-03-07], "100"}, {~D[2026-03-10], "120"}])
+
+    # Sold for 10 x 100 = 1000 three days ago; the buy's 5 x 200 = 1000 are
+    # dated four days ahead.
+    sale = sell!(world, sold, quantity: "10", price: "100", date: ~D[2026-03-07])
+    buy = buy!(world, security!("BAH"), quantity: "5", price: "200", date: ~D[2026-03-14])
+
+    for today <- [@today, ~D[2026-03-13]] do
+      block = block(sale, today)
+
+      assert %{status: :no_match, reason: :no_buy_within_30_days, buys: [], spans: []} = block
+      assert_decimal(block.proceeds, "1000")
+      assert_decimal(block.unallocated, "1000")
+    end
+
+    on_its_day = block(sale, ~D[2026-03-14])
+    assert %{status: :matched, days_to_first_buy: 7, buys: [taken]} = on_its_day
+    assert taken.buy_id == buy.id
+    assert_decimal(on_its_day.share_of_proceeds_matched, "1")
+    assert_decimal(on_its_day.unallocated, "0")
+
+    # A buy of 4 x 100 = 400 dated today counts: a = 400 / 1000 = 0.4 and
+    # 600 wait. On 2026-03-14 the buy dated ahead takes those 600.
+    small = buy!(world, security!("BAT"), quantity: "4", price: "100", date: @today)
+
+    beside = block(sale)
+    assert Enum.map(beside.buys, & &1.buy_id) == [small.id]
+    assert_decimal(beside.share_of_proceeds_matched, "0.4")
+    assert_decimal(beside.unallocated, "600")
+
+    assert [_small, later] = block(sale, ~D[2026-03-14]).buys
+    assert_decimal(later.amount_taken, "600")
+
+    assert SaleReinvestment.computation_basis().window =~
+             "one dated after today is none until its day"
   end
 
   # User story (R1, ADR-0057 §1.4: what is left over):
@@ -807,6 +862,264 @@ defmodule Portfolixir.Portfolios.Performance.SaleReinvestmentTest do
     assert_decimal(spans["1m"].difference, "0")
     assert_decimal(spans["3m"].income_apart, "25")
     assert_decimal(spans["3m"].difference, "0")
+  end
+
+  # A switch on flat closes: 20 shares sold at 50 on 2025-01-15, and the
+  # 1000 buys 20 of another security at 50 on 2025-01-20. `code` keeps the
+  # tickers of one test's switches apart.
+  defp switch_into_twenty!(code) do
+    world = base_world(name: "Trimmed #{code}")
+    sold = security!("S#{code}")
+    bought = security!("B#{code}")
+    put_quotes!(sold, [{~D[2025-01-15], "50"}, {~D[2025-02-14], "50"}])
+    put_quotes!(bought, [{~D[2025-02-14], "50"}])
+
+    sale = sell!(world, sold, quantity: "20", price: "50", date: ~D[2025-01-15])
+    buy = buy!(world, bought, quantity: "20", price: "50", date: ~D[2025-01-20])
+
+    %{world: world, bought: bought, sale: sale, buy: buy}
+  end
+
+  # A dividend of 10 on 2025-02-10, inside the 1m span (up to 2025-02-15).
+  defp ten_paid!(world, security) do
+    {:ok, _dividend} =
+      Ledger.create_transaction(Actor.owner_ui(), %{
+        portfolio_id: world.portfolio.id,
+        cash_account_id: world.cash.id,
+        security_id: security.id,
+        type: "dividend",
+        date: ~D[2025-02-10],
+        gross_amount: "10",
+        currency_code: "EUR"
+      })
+  end
+
+  defp split!(security, numerator, denominator) do
+    {:ok, _rows} =
+      Splits.book_split(Actor.owner_ui(), %{
+        security_id: security.id,
+        date: ~D[2025-02-01],
+        ratio_numerator: numerator,
+        ratio_denominator: denominator
+      })
+  end
+
+  defp income_1m(sale), do: Enum.find(block(sale).spans, &(&1.span == "1m")).income_apart
+
+  # User story (ADR-0057 §3: the bought positions' booked distributions are
+  # named apart):
+  # As the operator who switched into a security and trimmed it before it
+  # paid,
+  # I want no more than the booked payment named,
+  # so that the income beside the difference is money that arrived.
+  #
+  # Acceptance criteria:
+  # - A payment on what is left of one buy is that buy's, once.
+  # - Two buys of the security share one payment, and their parts add up to
+  #   it, whether one sale paid for both or one each.
+  # - A split in between changes the quantity, not the sum.
+  test "a distribution after a partial sale is named at most once" do
+    # 20 bought, 15 sold, 10 paid on the 5 left: 5 / 5 x 10 = 10, not
+    # 20 / 5 x 10 = 40.
+    one = switch_into_twenty!("T1")
+    sell!(one.world, one.bought, quantity: "15", price: "50", date: ~D[2025-02-03])
+    ten_paid!(one.world, one.bought)
+    assert_decimal(income_1m(one.sale), "10")
+
+    # A second sale of 1000 on 2025-01-22 buys 20 more on 2025-01-23; 15 of
+    # the 40 are sold. 25 are left, 5 of the first buy and all 20 of the
+    # second: 5 / 25 x 10 = 2 and 20 / 25 x 10 = 8, together 10.
+    two = switch_into_twenty!("T2")
+    other = security!("OT2")
+    put_quotes!(other, [{~D[2025-01-22], "50"}, {~D[2025-02-21], "50"}])
+    put_quotes!(two.bought, [{~D[2025-02-21], "50"}])
+    second = sell!(two.world, other, quantity: "20", price: "50", date: ~D[2025-01-22])
+    buy!(two.world, two.bought, quantity: "20", price: "50", date: ~D[2025-01-23])
+    sell!(two.world, two.bought, quantity: "15", price: "50", date: ~D[2025-02-03])
+    ten_paid!(two.world, two.bought)
+    assert_decimal(income_1m(two.sale), "2")
+    assert_decimal(income_1m(second), "8")
+
+    # The same two buys paid by one sale of 2000: 2 + 8 = 10.
+    both = base_world(name: "Trimmed T3")
+    sold = security!("ST3")
+    bought = security!("BT3")
+    put_quotes!(sold, [{~D[2025-01-15], "50"}, {~D[2025-02-14], "50"}])
+    put_quotes!(bought, [{~D[2025-02-14], "50"}])
+    sale = sell!(both, sold, quantity: "40", price: "50", date: ~D[2025-01-15])
+    buy!(both, bought, quantity: "20", price: "50", date: ~D[2025-01-20])
+    buy!(both, bought, quantity: "20", price: "50", date: ~D[2025-01-23])
+    sell!(both, bought, quantity: "15", price: "50", date: ~D[2025-02-03])
+    ten_paid!(both, bought)
+    assert_decimal(income_1m(sale), "10")
+
+    # A 2:1 split makes the 20 shares 40; 30 are sold and 10 are left.
+    split = switch_into_twenty!("T4")
+    split!(split.bought, 2, 1)
+    sell!(split.world, split.bought, quantity: "30", price: "25", date: ~D[2025-02-03])
+    ten_paid!(split.world, split.bought)
+    assert_decimal(income_1m(split.sale), "10")
+
+    # A 1:3 split leaves 20 / 3 shares, held as 6.666667 (ADR-0028 §3) and
+    # after a sale of 3.333334 as 3.333333: still one payment, exactly.
+    third = switch_into_twenty!("T5")
+    split!(third.bought, 1, 3)
+    sell!(third.world, third.bought, quantity: "3.333334", price: "150", date: ~D[2025-02-03])
+    ten_paid!(third.world, third.bought)
+    assert_decimal(income_1m(third.sale), "10")
+
+    # Three buys of 10 and a 1:7 split: each lot rounds to 1.428571 and the
+    # position, rounded as one, to 4.285714. The parts still sum to 10.
+    lots = base_world(name: "Trimmed T6")
+    sold = security!("ST6")
+    bought = security!("BT6")
+    put_quotes!(sold, [{~D[2025-01-15], "50"}, {~D[2025-02-14], "50"}])
+    put_quotes!(bought, [{~D[2025-02-14], "350"}])
+    sale = sell!(lots, sold, quantity: "30", price: "50", date: ~D[2025-01-15])
+
+    for date <- [~D[2025-01-20], ~D[2025-01-21], ~D[2025-01-22]],
+        do: buy!(lots, bought, quantity: "10", price: "50", date: date)
+
+    split!(bought, 1, 7)
+    ten_paid!(lots, bought)
+    assert_decimal(income_1m(sale), "10")
+  end
+
+  # User story (ADR-0057 §3; which shares a sale takes is the ledger's
+  # first in, first out):
+  # As the operator whose bought security was also held, topped up or
+  # delivered in,
+  # I want a buy's part of a payment to be its own shares still held,
+  # so that a payment on other shares is not counted as the switch's income.
+  #
+  # Acceptance criteria:
+  # - A sale takes the shares bought first; the buy's part is what is left of
+  #   it over the quantity held the day before the payment.
+  # - The buys of one day are left in proportion to their quantities, so
+  #   deleting the buy and booking it again moves nothing.
+  test "a buy's part of a distribution is its shares still held, the oldest sold first" do
+    # 10 held since December, 20 bought, 14 sold: the 10 and 4 of the 20.
+    # The 16 left are the buy's: 16 / 16 x 10 = 10.
+    older = switch_into_twenty!("O1")
+    buy!(older.world, older.bought, quantity: "10", price: "45", date: ~D[2024-12-02])
+    sell!(older.world, older.bought, quantity: "14", price: "50", date: ~D[2025-02-03])
+    ten_paid!(older.world, older.bought)
+    assert_decimal(income_1m(older.sale), "10")
+
+    # 20 bought, 15 sold, 15 delivered in afterwards: 5 of the 20 held are
+    # the buy's, 5 / 20 x 10 = 2.5.
+    later = switch_into_twenty!("O2")
+    sell!(later.world, later.bought, quantity: "15", price: "50", date: ~D[2025-02-03])
+    deliver_untraded!(later.world, later.bought, "15", date: ~D[2025-02-05])
+    ten_paid!(later.world, later.bought)
+    assert_decimal(income_1m(later.sale), "2.5")
+
+    # 20 more bought on the day of the buy in a second depot, whose account
+    # had no sale; 30 of the 40 sold, 20 there and 10 here. The 10 left are
+    # half the buy's, 5 / 10 x 10 = 5, whichever was booked first.
+    same_day = switch_into_twenty!("O3")
+    second = add_depot(same_day.world.portfolio, cash_name: "Cash 2", depot_name: "Depot 2")
+    second_world = %{same_day.world | cash: second.cash, depot: second.depot}
+    buy!(second_world, same_day.bought, quantity: "20", price: "50", date: ~D[2025-01-20])
+    sell!(second_world, same_day.bought, quantity: "20", price: "50", date: ~D[2025-02-03])
+    sell!(same_day.world, same_day.bought, quantity: "10", price: "50", date: ~D[2025-02-03])
+    ten_paid!(same_day.world, same_day.bought)
+    assert_decimal(income_1m(same_day.sale), "5")
+
+    rebook!(same_day.world, same_day.buy, same_day.bought)
+    assert_decimal(income_1m(same_day.sale), "5")
+
+    # 10 held since December, 20 bought, 10 delivered out: a delivery out
+    # takes the oldest first too, so the 20 left are the buy's.
+    out = switch_into_twenty!("O4")
+    buy!(out.world, out.bought, quantity: "10", price: "45", date: ~D[2024-12-02])
+    deliver_out!(out.world, out.bought, "10")
+    ten_paid!(out.world, out.bought)
+    assert_decimal(income_1m(out.sale), "10")
+
+    assert SaleReinvestment.computation_basis().price_only =~
+             "a sale in between takes the shares bought first"
+  end
+
+  defp deliver_out!(world, security, quantity) do
+    {:ok, _delivery} =
+      Ledger.create_transaction(Actor.owner_ui(), %{
+        portfolio_id: world.portfolio.id,
+        securities_account_id: world.depot.id,
+        security_id: security.id,
+        type: "outbound_delivery",
+        date: ~D[2025-02-03],
+        quantity: quantity,
+        price: "50",
+        currency_code: "EUR"
+      })
+  end
+
+  # What the trades read leaves open of the buy of 2025-01-20.
+  defp open_of_the_buy(security) do
+    Ledger.list_trades_for_security(security.id).open_lots
+    |> Enum.filter(&(&1.open_date == ~D[2025-01-20]))
+    |> Enum.reduce(Decimal.new(0), &Decimal.add(&1.quantity, &2))
+  end
+
+  # User story (ADR-0057 §3, ADR-0011: a delivery moves shares, it buys and
+  # sells none):
+  # As the operator who moved a bought position to another depot, or had
+  # shares of it delivered in,
+  # I want the buy's income read off the lot the trades read shows for it,
+  # so that a move never costs the switch its income and a buy the trades
+  # show as sold never has any.
+  #
+  # Acceptance criteria:
+  # - The 20 bought are moved to a second depot of the portfolio, booked as
+  #   one delivery out and one in, or as a security transfer: the lot stays
+  #   open with its 20, and the payment of 10 on them is named whole.
+  # - A delivery in opens no lot: where 20 delivered in are held beside the
+  #   20 bought and 20 are sold, the trades read shows the buy sold, and the
+  #   payment on the 20 left is none of its income, whether they came in
+  #   before the buy or on its day.
+  test "a delivery neither closes nor opens the lot a buy's income is read from" do
+    moved = switch_into_twenty!("D1")
+    second = add_depot(moved.world.portfolio, cash_name: "Cash 2", depot_name: "Depot 2")
+    deliver_out!(moved.world, moved.bought, "20")
+
+    deliver_untraded!(%{moved.world | depot: second.depot}, moved.bought, "20",
+      date: ~D[2025-02-03]
+    )
+
+    ten_paid!(moved.world, moved.bought)
+    assert_decimal(open_of_the_buy(moved.bought), "20")
+    assert_decimal(income_1m(moved.sale), "10")
+
+    transferred = switch_into_twenty!("D2")
+    second = add_depot(transferred.world.portfolio, cash_name: "Cash 2", depot_name: "Depot 2")
+
+    {:ok, _transfer} =
+      Ledger.create_transaction(Actor.owner_ui(), %{
+        portfolio_id: transferred.world.portfolio.id,
+        securities_account_id: transferred.world.depot.id,
+        counter_securities_account_id: second.depot.id,
+        security_id: transferred.bought.id,
+        type: "security_transfer",
+        date: ~D[2025-02-03],
+        quantity: "20",
+        currency_code: "EUR"
+      })
+
+    ten_paid!(transferred.world, transferred.bought)
+    assert_decimal(open_of_the_buy(transferred.bought), "20")
+    assert_decimal(income_1m(transferred.sale), "10")
+
+    for {code, delivered_on} <- [{"D3", ~D[2024-12-02]}, {"D4", ~D[2025-01-20]}] do
+      sold = switch_into_twenty!(code)
+      deliver_untraded!(sold.world, sold.bought, "20", date: delivered_on)
+      sell!(sold.world, sold.bought, quantity: "20", price: "50", date: ~D[2025-02-03])
+      ten_paid!(sold.world, sold.bought)
+      assert_decimal(open_of_the_buy(sold.bought), "0")
+      assert_decimal(income_1m(sold.sale), "0")
+    end
+
+    assert SaleReinvestment.computation_basis().price_only =~ "a delivery in is no buy"
   end
 
   # --- Sprint 26 closing act, M1 (ADR-0057 as amended on 2026-11-06) ---

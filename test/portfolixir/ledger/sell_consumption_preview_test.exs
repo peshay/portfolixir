@@ -2,9 +2,10 @@ defmodule Portfolixir.Ledger.SellConsumptionPreviewTest do
   use Portfolixir.DataCase, async: true
 
   import Portfolixir.WorldFixtures,
-    only: [base_world: 1, buy!: 3, create_security!: 1, put_quote!: 3]
+    only: [base_world: 1, buy!: 3, create_security!: 1, cross_trade!: 3, put_quote!: 3]
 
   alias Portfolixir.Actor
+  alias Portfolixir.Fx
   alias Portfolixir.Ledger
   alias Portfolixir.Ledger.Splits
 
@@ -83,6 +84,48 @@ defmodule Portfolixir.Ledger.SellConsumptionPreviewTest do
     assert Decimal.equal?(lot.buy_price_native, Decimal.new("50"))
     assert Decimal.equal?(lot.gross_gain, Decimal.new("100"))
     assert Decimal.equal?(preview.total_gross_gain, Decimal.new("100"))
+  end
+
+  # User story (ADR-0028, a sale dated before a split):
+  # As a maintainer entering a forgotten sale from before a split,
+  # I want lots, quantity and price read in the shares of the sale's day,
+  # so that the gain is not off by the split's ratio.
+  #
+  # Acceptance criteria:
+  # - 10 bought at 100, split 2:1 on 2026-03-01, quoted at 55 since: a sale of
+  #   10 dated the day before closes the lot of 10 at 100, and without an
+  #   entered price it is priced at 110, the stored price in that day's
+  #   shares and marked as such, so the gain is +100.
+  # - Dated on the split's day, the sale is in the new shares: 10 of the 20 at
+  #   50, priced at 55, +50.
+  test "a sale dated before a split is previewed in the shares of its day" do
+    w = world()
+    buy!(w, w.security, quantity: "10", price: "100", date: ~D[2026-01-02])
+
+    {:ok, _} =
+      Splits.book_split(Actor.owner_ui(), %{
+        security_id: w.security.id,
+        date: ~D[2026-03-01],
+        ratio_numerator: 2,
+        ratio_denominator: 1
+      })
+
+    put_quote!(w.security, ~D[2026-03-02], "55")
+
+    for {date, price, cost, gain} <- [
+          {~D[2026-02-28], "110", "100", "100"},
+          {~D[2026-03-01], "55", "50", "50"}
+        ] do
+      preview = Ledger.sell_consumption_preview(w.security.id, Decimal.new("10"), date: date)
+
+      assert [lot] = preview.lots
+      assert Decimal.equal?(lot.quantity, Decimal.new("10"))
+      assert Decimal.equal?(lot.buy_price_native, Decimal.new(cost))
+      assert Decimal.equal?(preview.sell_price, Decimal.new(price))
+      assert preview.price_restated == (price == "110")
+      assert Decimal.equal?(preview.total_gross_gain, Decimal.new(gain))
+      assert Decimal.equal?(preview.shortfall, Decimal.new("0"))
+    end
   end
 
   # User story (over-sell honesty):
@@ -165,6 +208,145 @@ defmodule Portfolixir.Ledger.SellConsumptionPreviewTest do
     assert Decimal.equal?(lot.currency_return_abs, Decimal.new("100.00"))
     assert Decimal.equal?(lot.total_return_base_abs, Decimal.new("190.00"))
   end
+
+  # User story (#620, ADR-0007: the rate stored on or before a date):
+  # As a maintainer entering a cross-currency sale of an earlier day,
+  # I want its euros counted at that day's rate,
+  # so that the preview answers for the sale, not for a sale of today.
+  #
+  # Acceptance criteria (10 bought at 100 USD for 800 EUR, sold at 110 USD):
+  # - Dated between two stored rates, the earlier counts (0.80 EUR a dollar):
+  #   880 EUR less 800, +80.
+  # - Without a date it is a sale of today, at the latest rate (0.50): 550 EUR
+  #   less 800, -250.
+  # - Dated before the first stored rate it has none: no euro figure, though a
+  #   later rate is stored.
+  # - The sale's own rate (0.90) comes first where its cash account is in
+  #   euros; one of a franc account says nothing about euros and is not read.
+  test "a cross-currency sale counts at the rate of its day, or its own" do
+    w = base_world(name: "SP FX", cash_name: "SPF Cash", depot_name: "SPF Depot")
+    security = create_security!(name: "SP US Equity", ticker: "SPU", currency: "USD")
+
+    cross_trade!(w, security,
+      date: ~D[2026-01-05],
+      quantity: "10",
+      price: "100",
+      settled: "800",
+      gross: "800"
+    )
+
+    {:ok, _} =
+      Fx.upsert_many(
+        for {date, rate} <- [{~D[2026-02-01], "1.25"}, {~D[2026-06-01], "2"}] do
+          %{base_currency: "EUR", quote_currency: "USD", date: date, rate: rate, source: "manual"}
+        end
+      )
+
+    own = [date: ~D[2026-03-05], settlement_fx_rate: Decimal.new("0.90")]
+
+    for {opts, total} <- [
+          {[date: ~D[2026-03-05]], "80"},
+          {[], "-250"},
+          {[date: ~D[2026-01-20]], nil},
+          {[account_currency: "EUR"] ++ own, "190"},
+          {[account_currency: "CHF"] ++ own, "80"}
+        ] do
+      preview =
+        Ledger.sell_consumption_preview(
+          security.id,
+          Decimal.new("10"),
+          [price: Decimal.new("110")] ++ opts
+        )
+
+      assert [lot] = preview.lots
+      assert Decimal.equal?(lot.gross_gain, Decimal.new("100"))
+
+      if total do
+        assert Decimal.equal?(lot.total_return_base_abs, Decimal.new(total))
+      else
+        assert %{total_return_base_abs: nil, undecomposed_reason: :missing_fx} = lot
+      end
+    end
+  end
+
+  # User story (#620; ADR-0015, amendment of 2026-10-09, points 2 and 3):
+  # As a maintainer previewing a sale priced in its cash account's currency,
+  # I want each lot entered in that currency through its own figures,
+  # so that the preview states the result its closed trade will.
+  #
+  # Acceptance criteria (10 of a dollar security bought for 800 EUR, 1,000
+  # USD; one euro is worth one dollar on the day of the sale):
+  # - Sold at 99 EUR: +190 EUR, 990 less 800. In dollars the price fell to 99,
+  #   -10 EUR, and the dollar rose, +200 EUR.
+  # - At a rate of its own, 0.90 EUR a dollar, the same +190 EUR are +90 and
+  #   +100.
+  # - Sold for francs, of which the lot has no figure, or priced in pounds,
+  #   the currency of neither the security nor the account, it has no gain and
+  #   says why.
+  # - Without an entered price it is priced in dollars, as the quote is.
+  test "a sale priced in its account's currency enters its lots in it" do
+    w = base_world(name: "SP FX", cash_name: "SPF Cash", depot_name: "SPF Depot")
+    security = create_security!(name: "SP US Equity", ticker: "SPU", currency: "USD")
+    put_quote!(security, ~D[2026-03-04], "110")
+
+    cross_trade!(w, security,
+      date: ~D[2026-01-05],
+      quantity: "10",
+      price: "100",
+      settled: "800",
+      gross: "800"
+    )
+
+    {:ok, _} =
+      Fx.upsert_many([
+        %{
+          base_currency: "EUR",
+          quote_currency: "USD",
+          date: ~D[2026-03-05],
+          rate: "1",
+          source: "manual"
+        }
+      ])
+
+    own_rate = [settlement_fx_rate: Decimal.new("0.90")]
+
+    for {currency, account, price, opts, gain, returns} <- [
+          {"EUR", "EUR", "99", [], "190", ["-10", "200", "190"]},
+          {"EUR", "EUR", "99", own_rate, "190", ["90", "100", "190"]},
+          {"CHF", "CHF", "99", [], nil, :other_account_currency},
+          {"GBP", "EUR", "99", [], nil, :third_currency},
+          {"EUR", "EUR", nil, [], "100", ["100", "200", "300"]}
+        ] do
+      preview =
+        Ledger.sell_consumption_preview(
+          security.id,
+          Decimal.new("10"),
+          [
+            date: ~D[2026-03-05],
+            price: price && Decimal.new(price),
+            currency_code: currency,
+            account_currency: account
+          ] ++ opts
+        )
+
+      assert preview.currency_code == if(price, do: currency, else: "USD")
+      assert [lot] = preview.lots
+
+      if gain do
+        assert Decimal.equal?(lot.entry_price, if(price, do: "80", else: "100"))
+        assert Decimal.equal?(lot.gross_gain, gain)
+        assert Decimal.equal?(preview.total_gross_gain, gain)
+
+        shown = [lot.price_return_abs, lot.currency_return_abs, lot.total_return_base_abs]
+        assert Enum.map(shown, &Decimal.round(&1, 10)) == Enum.map(returns, &ten_places/1)
+      else
+        assert %{gross_gain: nil, entry_price: nil, undecomposed_reason: ^returns} = lot
+        assert preview.total_gross_gain == nil
+      end
+    end
+  end
+
+  defp ten_places(figure), do: figure |> Decimal.new() |> Decimal.round(10)
 
   # User story (honesty over availability):
   # As a maintainer whose imported lot has no derivable native leg,

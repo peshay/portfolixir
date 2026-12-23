@@ -37,6 +37,7 @@ defmodule Portfolixir.Portfolios.Reconcile do
   alias Portfolixir.Buckets
   alias Portfolixir.Catalog.Isin
   alias Portfolixir.Clock
+  alias Portfolixir.Imports.SecurityName
   alias Portfolixir.Imports.SecurityResolver
   alias Portfolixir.Imports.SecurityResolver.Index
   alias Portfolixir.Ledger
@@ -192,11 +193,11 @@ defmodule Portfolixir.Portfolios.Reconcile do
   end
 
   # Exactly-one across the union of the remaining tiers (§6): candidates from
-  # WKN, (ticker, currency) and (name, currency) — each in the catalog normal
-  # form the resolver index is built with — merged by security.
+  # WKN, (ticker, currency) and (name, currency) — each in the form the
+  # resolver index is keyed by, a name in its joined one — merged by security.
   defp union_lookup(row, row_index, index) do
     code = normalize_code(row.identifier)
-    name = normalize_name(row.identifier)
+    name = row.identifier |> normalize_name() |> SecurityName.joined()
     currency = normalize_code(row.currency)
 
     tier_hits =

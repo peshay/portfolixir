@@ -108,7 +108,7 @@ defmodule Portfolixir.Portfolios.Performance.Bands do
   day (ADR-0051, note of 2026-10-28). The answer is a derived value of its
   own (ADR-0039, I34 step 1): the `:performance_bands` analytic under the
   portfolio's basis, and `:performance_view_bands` under the global basis
-  for a view across portfolios, computation version 4, lifetime `:request`
+  for a view across portfolios, computation version 5, lifetime `:request`
   by default, keyed as the contribution table is (scope, walk end date,
   period, and the base currency across portfolios) plus the request's level,
   sort, scale, category filter and classification. Only the fixed periods
@@ -920,7 +920,9 @@ defmodule Portfolixir.Portfolios.Performance.Bands do
   # A band with a value at the baseline's close chains from it, as the
   # view's line does; else it waits for its first day with a value, whose
   # close is its 0 %. Each later day's factor is chained; a day on which the
-  # band holds nothing and moved nothing is no point.
+  # band holds nothing and moved nothing is no point. A zero flow alone does
+  # not say that nothing moved: a holding written off whole at price 0 leaves
+  # with none, and its value of the day before is the loss of that day.
   defp chain(band) do
     start =
       if Decimal.equal?(band.start_value, @zero), do: :waiting, else: {@one, band.start_value}
@@ -936,7 +938,7 @@ defmodule Portfolixir.Portfolios.Performance.Bands do
   end
 
   defp chain_day({value, flow, basis, held}, {growth, prev}) do
-    if not held and Decimal.equal?(value, @zero) and Decimal.equal?(flow, @zero) do
+    if not held and Enum.all?([prev, value, flow], &Decimal.equal?(&1, @zero)) do
       {nil, {growth, value}}
     else
       growth = Decimal.mult(growth, day_factor(value, flow, basis, prev))

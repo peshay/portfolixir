@@ -424,6 +424,8 @@ describe("the companion's prompts", () => {
   // - A transfer row names both sides, filled: in the CSV (Umbuchung
   //   (Ausgang) and Umbuchung (Wertpapier)) and in JSON v1 (otherAccount,
   //   otherPortfolio). A Kauf or Verkauf names its Gegenkonto.
+  // - Every CSV row names its Konto; a JSON v1 row names the account and the
+  //   portfolio its kind books on, and the prompt says which kinds need which.
   // - The prompt never calls one account on both sides a refusal: the
   //   preview takes such a transfer and the apply skips it as an internal
   //   transfer (ADR-0050 §5).
@@ -439,6 +441,11 @@ describe("the companion's prompts", () => {
     );
     assert.doesNotMatch(text, /never the same account/);
     assert.match(text, /a Kauf or Verkauf without a Gegenkonto is refused/);
+    assert.match(text, /every row needs its Konto filled/);
+    assert.match(
+      text,
+      /a row without the account or the portfolio it books on is refused: every type but the three share movements needs its account, and PURCHASE, SALE and the three share movements need their portfolio;/
+    );
     assert.match(
       text,
       /otherAccount \(where a CASH_TRANSFER's money arrives\), otherPortfolio \(where a SECURITY_TRANSFER's shares arrive\); a transfer without its other side is refused/
@@ -450,6 +457,38 @@ describe("the companion's prompts", () => {
     assert.match(
       text,
       /a row whose currency, or whose security's currency, is any other code is refused/
+    );
+  });
+
+  // User story (a row's security, share count and price):
+  // As the user's agent converting an export,
+  // I want the import_converter prompt to name the rows the preview refuses
+  // for their security, their share count or their price,
+  // so that I write a file whose rows all book instead of meeting the refusals
+  // in the operator's preview.
+  //
+  // Acceptance criteria:
+  // - In the CSV, Wertpapier is filled on a trade, a Dividende or a share
+  //   movement, Stück is greater than zero on a trade or a share movement,
+  //   and Kurs, required on Kauf and Verkauf, is zero or more; the preview
+  //   refuses a row that breaks any of them.
+  // - In JSON v1, a PURCHASE, a SALE and the three share movements need shares
+  //   greater than zero, and a PURCHASE an amount no smaller than its fees and
+  //   taxes, or the row is refused.
+  it("import_converter names the refusals of a security, a share count or a price", async () => {
+    const text = await promptText("import_converter");
+
+    assert.match(
+      text,
+      /Wertpapier is the security's name, required on Kauf, Verkauf, Dividende and the three share movements\./
+    );
+    assert.match(
+      text,
+      /Stück is the quantity, greater than zero on a trade or a share movement\. Kurs is the price per unit, zero or more, required on Kauf and Verkauf; give it on a delivery too, where it sets the cost basis\. The preview refuses a row whose Wertpapier, Stück or Kurs breaks this\./
+    );
+    assert.match(
+      text,
+      /A PURCHASE, a SALE and the three share movements need shares greater than zero, and a PURCHASE an amount no smaller than its fees and taxes, or the row is refused\./
     );
   });
 

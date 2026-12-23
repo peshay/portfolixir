@@ -19,7 +19,11 @@ defmodule PortfolixirWeb.Transactions.SettlementForm do
       own arithmetic (`Ledger.SettlementGuard.expected_cash/4`: plus fees and
       taxes on a buy, less them on a sell), so the form cannot produce a
       booking the guard refuses. The rate itself is not sent: the ledger
-      derives it from the two amounts (the broker's actual rate, ADR-0015).
+      derives it from the two amounts (the broker's actual rate, ADR-0015);
+    * a depot whose account is in another currency empties both figures and
+      suggests them anew: an amount typed or stored in euros is no amount in
+      pounds (`in_account_currency/2`, also run on a save sent before the
+      page answered the change).
 
   Fees and taxes are in the account currency, the currency of the cash leg
   they are part of.
@@ -29,7 +33,9 @@ defmodule PortfolixirWeb.Transactions.SettlementForm do
   two settlement legs stored beside it). Editing such a row keeps that form:
   it opens with `settlement_mode = "account"`, which suppresses the fieldset,
   and a save sends none of the settlement fields, so its figures are never
-  re-read as a booking in the security's currency.
+  re-read as a booking in the security's currency. Nor in another account's:
+  the row keeps its currency whatever depot is chosen (`kept_currency/2`),
+  and the ledger refuses one whose cash account is in another.
 
   **A row without its legs keeps its stored currency** (ADR-0015, amendment
   of 2026-11-01, #1335). A buy or sell stored in another currency than its
@@ -51,7 +57,13 @@ defmodule PortfolixirWeb.Transactions.SettlementForm do
   alias PortfolixirWeb.Format
 
   @trade_types ["buy", "sell"]
-  @fields ["settlement_amount", "settlement_fx_rate", "settlement_source", "settlement_mode"]
+  @fields [
+    "settlement_amount",
+    "settlement_fx_rate",
+    "settlement_source",
+    "settlement_mode",
+    "settlement_currency"
+  ]
   @reprefill_targets ["security_id", "securities_account_id", "date", "type"]
   @trade_fields ["quantity", "price"]
   @typed_sources ["amount", "rate"]
@@ -82,6 +94,21 @@ defmodule PortfolixirWeb.Transactions.SettlementForm do
   defp find_by_id(_list, _id), do: nil
 
   @doc """
+  The form with its settlement emptied where the fields that sent it asked
+  for another currency than the pair's account (`settlement_currency`, the
+  fieldset's hidden field); any other form as it is.
+  """
+  @spec in_account_currency(map(), map() | nil) :: map()
+  def in_account_currency(%{"settlement_currency" => asked} = params, %{account: account})
+      when asked != account do
+    params
+    |> Map.drop(["settlement_source", "settlement_currency"])
+    |> Map.merge(%{"settlement_amount" => "", "settlement_fx_rate" => ""})
+  end
+
+  def in_account_currency(params, _pair), do: params
+
+  @doc """
   The form's derivation on a change event. `target` is the field the
   operator just edited (the event's `_target`).
   """
@@ -98,6 +125,7 @@ defmodule PortfolixirWeb.Transactions.SettlementForm do
   # amount follow it; nothing else re-derives a typed figure. Only a
   # suggestion (the stored rate) is refreshed when the pair or date changes.
   def derive(params, target, pair) do
+    params = in_account_currency(params, pair)
     security_amount = security_amount(params)
     amount = decimal(params["settlement_amount"])
     rate = decimal(params["settlement_fx_rate"])
@@ -147,6 +175,20 @@ defmodule PortfolixirWeb.Transactions.SettlementForm do
     do: Decimal.mult(security_amount, rate)
 
   defp product(_security_amount, _rate), do: nil
+
+  @doc """
+  The rate a cross-currency trade under entry settles at, account units per
+  one security unit: the two amounts' own ratio, unrounded, as the ledger
+  derives it on save; the typed rate while the amounts do not give one; nil
+  without either.
+  """
+  @spec rate(map(), map() | nil) :: Decimal.t() | nil
+  def rate(_params, nil), do: nil
+
+  def rate(params, _pair) do
+    ratio(decimal(params["settlement_amount"]), security_amount(params)) ||
+      decimal(params["settlement_fx_rate"])
+  end
 
   defp prefill(params, pair, security_amount) do
     case stored_rate(pair, params["date"]) do
@@ -336,6 +378,17 @@ defmodule PortfolixirWeb.Transactions.SettlementForm do
   end
 
   @doc """
+  The currency a stored booking keeps whatever depot its correction names:
+  its own, where it opens in the importer's account-currency form or without
+  its legs; `nil` where the depot's cash account sets it.
+  """
+  @spec kept_currency(%Transaction{}, [map()]) :: String.t() | nil
+  def kept_currency(%Transaction{} = transaction, securities) do
+    if from_transaction(transaction, securities)["settlement_mode"] in ["account", "stored"],
+      do: transaction.currency_code
+  end
+
+  @doc """
   The currencies of a buy or sell stored in another currency than its
   security's without a settlement amount (ADR-0015, amendment of
   2026-11-01, #1335): `%{booking: stored, security: security's}`, else nil.
@@ -425,6 +478,7 @@ defmodule PortfolixirWeb.Transactions.SettlementForm do
         </span>
       </legend>
       <input type="hidden" name="transaction[settlement_source]" value={@form["settlement_source"]} />
+      <input type="hidden" name="transaction[settlement_currency]" value={@pair.account} />
       <div class="form-grid">
         <label>
           <span><%= gettext("Settlement amount (%{account})", account: @pair.account) %></span>

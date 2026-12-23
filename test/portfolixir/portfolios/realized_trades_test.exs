@@ -135,6 +135,66 @@ defmodule Portfolixir.Portfolios.RealizedTradesTest do
     assert report.computation_basis.unmatched_sells =~ "no lot"
   end
 
+  # User story:
+  # As the operator who bought 5 of the 20 shares I sold and had 15 delivered
+  # in,
+  # I want the report to charge the 5 their share of the sale's fees and
+  # taxes,
+  # so that the realised total and the percentage are the matched part's own.
+  #
+  # Acceptance criteria:
+  # - 15 delivered in, 5 bought at 100, 20 sold at 110 with fees 8 and taxes
+  #   32: the trade's proceeds are 540, its result 40 and 8 %, and the
+  #   realised total is 40, in the report and on the Overview card's read.
+  # - The 15 stay named as unmatched, and the basis says which share of the
+  #   sale's fees and taxes a trade carries.
+  test "a sale partly delivered in charges its trade the matched share of its costs" do
+    world = base_world(name: "Partly World", cash_name: "PW Cash", depot_name: "PW Depot")
+    security = create_security!(name: "Partly Co", ticker: "PTL")
+
+    deposit!(world, "100000", ~D[2025-01-01])
+
+    {:ok, _delivery} =
+      Ledger.create_transaction(Portfolixir.Actor.owner_ui(), %{
+        portfolio_id: world.portfolio.id,
+        securities_account_id: world.depot.id,
+        security_id: security.id,
+        type: "inbound_delivery",
+        date: ~D[2025-01-10],
+        quantity: "15",
+        currency_code: "EUR"
+      })
+
+    buy!(world, security, quantity: "5", price: "100", date: ~D[2025-02-03])
+
+    sell!(world, security,
+      quantity: "20",
+      price: "110",
+      fees: "8",
+      taxes: "32",
+      date: ~D[2025-05-12]
+    )
+
+    report = RealizedGains.report()
+
+    assert [trade] = report.trades
+    assert Decimal.equal?(trade.quantity, Decimal.new("5"))
+    assert Decimal.equal?(trade.basis, Decimal.new("500"))
+    assert Decimal.equal?(trade.proceeds, Decimal.new("540"))
+    assert Decimal.equal?(trade.realized_pnl_abs, Decimal.new("40"))
+    assert Decimal.equal?(trade.realized_pnl_pct, Decimal.new("0.08"))
+    assert Decimal.equal?(report.summary.realized_total, Decimal.new("40"))
+
+    assert %{count: 1, sells: [unmatched]} = report.unmatched_sells
+    assert Decimal.equal?(unmatched.quantity, Decimal.new("15"))
+
+    assert %{trades: [newest]} = RealizedGains.newest_trades(5)
+    assert Decimal.equal?(newest.realized_base, Decimal.new("40"))
+
+    assert report.computation_basis.unmatched_sells =~
+             "The closed part carries the sell's fees and taxes prorated by the quantity it closes"
+  end
+
   # Acceptance criteria (#724's D-1, carried to the new figures):
   # - With no closed trades at all the figures are an honest empty state: a
   #   zero total, and NO hit rate or holding period, because the average of

@@ -146,7 +146,10 @@ any classification tree from the selector. The drift table beneath it sits
 behind the **Data as table** disclosure every chart carries and lists every category in tree
 order with **sub-categories indented** under their parent, comparing the
 rolled-up actual weight against the stored target and restating the drift in
-the base currency. The tree starts collapsed at the
+the base currency. A category that holds nothing and has no target is left
+out. One whose positions with a negative quantity take its value to zero or
+below stays, with all its positions; it is no slice of the sunburst and no
+entry of the legend. The tree starts collapsed at the
 top level; every row with children carries a **toggle (▸)** — the whole
 category-name cell is clickable — that reveals its direct children —
 subcategories and positions alike (the grey *Unassigned* bucket expands the
@@ -444,8 +447,8 @@ annualised rate that discounts the period's dated deposits, withdrawals and the
 terminal value back to zero, the figure Portfolio Performance shows beside
 TTWROR. Where TTWROR ignores the timing of cash flows, the IRR reflects it, so
 the two read differently when money moved at good or bad moments. The IRR shows
-`—` when there is no rate to compute (no flows of both signs, or the solver does
-not converge).
+`—` when there is no rate to compute (no flows of both signs, or the solver
+settles on none) and when it lies above 100,000 % a year.
 
 Because a max-period TTWROR in the thousands is *not* a wealth multiple (it
 says what one unit from day one would have become, not what the actual money
@@ -454,7 +457,14 @@ did), the same summary also carries the money-weighted companions
 capital** (period opening value plus net external flows), the **wealth
 multiple** (end value ÷ invested capital; `n/a` at zero or negative net
 invested — never a negative multiple) and the **period MWR**, the
-non-annualized form of the IRR that short windows display. Exactly four
+non-annualized form of the IRR that short windows display. A window of a few
+days has it too, however large the year's rate would be, as long as money was
+in it on every day: a portfolio without flows that gains 2.5 % by 2 January
+reads an MWR of 2.5 % for the year to date. Where a view or a portfolio held
+nothing on some of the days and the year's rate lies above 100,000 %, or at
+-100 %, the MWR shows `—`, because the rate of a few days would otherwise be
+stretched over the whole period; the period's result beside it says what they
+made. Exactly four
 transaction kinds count as external flows — deposit, removal, inbound and
 outbound delivery (at full transaction value) — plus the balance
 adjustment's jump; everything else (dividends, interest, fees, taxes,
@@ -847,10 +857,13 @@ selling shares that arrived by a delivery, typical of an imported history,
 leaves a sell with nothing to pair, and a sell larger than the shares bought
 leaves its remainder. That unmatched quantity is no closed trade and is in
 none of the three figures, the list or the matrix; the matched part of the
-same sell is a trade like any other. An attention note after the currency
-note says how many sells have such a quantity, and its disclosure lists each
-as security · date · unmatched quantity ("1.0000 unit", "15.0000 units"). It carries no control, because nothing on the page can supply the
-missing buy.
+same sell is a trade like any other, and it carries the sell's fees and
+taxes for its own shares only: of 20 sold with 40.00 EUR in fees and taxes,
+5 of them bought, the trade of the 5 bears 10.00 EUR. An attention note
+after the currency note says how many sells have such a quantity, and its
+disclosure lists each as security · date · unmatched quantity ("1.0000
+unit", "15.0000 units"). It carries no control, because nothing on the page
+can supply the missing buy.
 
 {% include screenshot.html name="income" alt="The Trades facet of Cash flow: the note on a sale with no rate on its close date and its backfill control, the note on sells with no matched buy, the realised total, hit rate and average holding period, and four closed round-trips with their p. a. column" width="1440" height="1844" %}
 
@@ -858,7 +871,9 @@ missing buy.
 
 **After the sale** (Sprint 26, FR-50) follows the trades list: how each
 sold security moved afterwards, one row per **sale booking** — not per FIFO round trip, so a
-sale of delivered-in shares or one that closed two lots is one row. Each
+sale of delivered-in shares or one that closed two lots is one row. A sale
+dated after today is listed from its day on
+([a booking counts from its date](/handbook/transactions.html)). Each
 row shows the sale (date, quantity × booked price), the start close in EUR
 (the close of the sale day or the last one before it, at most 7 days
 older; the booked price enters no figure) and four spans from the sale
@@ -884,10 +899,12 @@ about whether a sale was right — it shows what the price did.
 The chooser's fourth option, **Follow-on purchase** (Sprint 26, ADR-0057),
 sets each sale against the buys its money went into. Nobody picks them: the
 buys from the sale's cash account on the sale day or up to 30 days after it
-take the proceeds in date order, the last one pro rata. The third column
-then reads **Invested** — what those buys took, and its share of the
-proceeds — and each span reads the difference **switched − kept** in EUR,
-with **kept** (the sold position scaled to the part invested) and
+take the proceeds in date order, the last one pro rata. A buy dated after
+today takes them only from its day on; until then its money has not
+switched. The third column then reads **Invested** — what those buys took,
+and its share of the proceeds — and each span reads the difference
+**switched − kept** in EUR, with **kept** (the sold position scaled to the
+part invested) and
 **switched** (the bought position; money not yet spent counts as cash)
 under it. The booked fees of the sale and the buys are inside the
 difference; the sale's taxes are added back to the switched side and shown

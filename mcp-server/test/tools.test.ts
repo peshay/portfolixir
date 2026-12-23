@@ -341,6 +341,19 @@ describe("Portfolixir MCP tools", () => {
       assert.match(description, /\bresult\b/);
     }
 
+    // ADR-0034 §2: the agent reads from the tool why a figure is null. irr has
+    // none above 1000 (100,000 % a year) although the flows have a rate, as
+    // in a window of a few days, and mwr then has none only where the window
+    // had a day without money, as computation_basis.gaps says.
+    assert.match(
+      performance?.description ?? "",
+      /null \(no sign change, no convergence, above 1000: 100,000 % a year\)/
+    );
+    assert.match(
+      performance?.description ?? "",
+      /mwr, the same rate not annualized: .*above irr's 1000 it is null only if a day held no money/
+    );
+
     // S40 P2 (#1604): the portfolio tool says what result is and that it is
     // the contribution read's totals.result.
     assert.match(
@@ -456,6 +469,7 @@ describe("Portfolixir MCP tools", () => {
       "string",
       "null"
     ]);
+    assert.deepEqual(setCashTarget?.inputSchema.required, ["portfolio_id", "cash_target_weight"]);
     assert.equal(setCashTarget?.inputSchema.properties.view.type, "integer");
   });
 
@@ -834,8 +848,9 @@ describe("Portfolixir MCP tools", () => {
   //
   // Acceptance criteria:
   // - cashflow.realized_gains and trades.list name annualized_return, its
-  //   reason field, the 365-day threshold, the trade currency and the
-  //   payload's computation_basis.
+  //   reason field, the 365-day threshold, the solver's limit of 1000
+  //   (100,000 % a year, above which the reason is no_root), the trade
+  //   currency and the payload's computation_basis.
   it("names the annualized return per trade on both trade tools", () => {
     const tools = listTools();
 
@@ -844,6 +859,7 @@ describe("Portfolixir MCP tools", () => {
       assert.match(description, /annualized_return\b/, name);
       assert.match(description, /annualized_return_reason/, name);
       assert.match(description, /365 days/, name);
+      assert.match(description, /no rate up to 1000/, name);
       assert.match(description, /trade currency/, name);
       assert.match(description, /computation_basis/, name);
     }
@@ -1515,6 +1531,16 @@ describe("Portfolixir MCP tools", () => {
     assert.match(update?.description ?? "", /must state gross_amount, agreeing with quantity × price ± fees\/taxes within 0\.01 \+ an unchanged price's rounding/);
     // #1493 (N-05): a settlement amount exempts a cross-currency trade only.
     assert.match(update?.description ?? "", /On a trade with gross_amount, no cross-currency settlement_amount, a patch/);
+  });
+
+  // User story (ADR-0015):
+  // As the operating LLM agent moving a trade to a depot whose cash account is
+  // in another currency,
+  // I want the update tool to say that it restates the stored amounts,
+  // so that I send them with the first patch.
+  it("says on portfolixir.transactions.update that a move to another currency restates the amounts", () => {
+    const update = listTools().find((tool) => tool.name === "portfolixir.transactions.update");
+    assert.match(update?.description ?? "", /A patch onto an account in another currency restates its amounts \(else 422\)/);
   });
 
   // User story:
@@ -2783,6 +2809,10 @@ describe("Portfolixir MCP tools", () => {
     assert.match(preview, /writes nothing/);
     assert.match(preview, /outcome_by_collapse_key_equal/);
     assert.match(preview, /plan_digest/);
+    // The two ways a restated anchor does not fit its column, and which
+    // bookings the refusal asks to complete.
+    assert.match(preview, /record the amount of each trade errors\.bookings names first/);
+    assert.match(preview, /with none named, the sum is too large/);
     assert.match(describe("portfolixir.cash_accounts.delete"), /portfolixir\.cash_accounts\.merge_preview/);
   });
 
@@ -3380,6 +3410,10 @@ describe("Portfolixir MCP tools", () => {
     });
   });
 
+  // User story:
+  // As the operating LLM agent steering a cash quote per view (ADR-0020),
+  // I want to read, set and clear a cash target, and a set that names no
+  // weight refused, so that a forgotten argument never clears the target.
   it("routes cash_target read/write to the /cash_target endpoint with a view scope", async () => {
     const { client, requests } = createRecordingClient({
       data: { cash_target_weight: "0.05" }
@@ -3396,8 +3430,15 @@ describe("Portfolixir MCP tools", () => {
       view: 7,
       cash_target_weight: "0.2"
     });
-    // Omitting the weight clears the cash target.
-    await callTool(client, "portfolixir.portfolios.set_cash_target", { portfolio_id: 3 });
+    // Null clears the cash target; a call that names no weight is refused.
+    await callTool(client, "portfolixir.portfolios.set_cash_target", {
+      portfolio_id: 3,
+      cash_target_weight: null
+    });
+    await assert.rejects(
+      callTool(client, "portfolixir.portfolios.set_cash_target", { portfolio_id: 3 }),
+      /cash_target_weight/
+    );
 
     assert.deepEqual(requests[0], {
       method: "GET",
@@ -3415,6 +3456,7 @@ describe("Portfolixir MCP tools", () => {
     });
     assert.deepEqual(requests[3].body, { view: 7, cash_target_weight: "0.2" });
     assert.deepEqual(requests[4].body, { cash_target_weight: null });
+    assert.equal(requests.length, 5);
   });
 
   it("issues a GET to /allocation for portfolixir.portfolios.allocation", async () => {
@@ -4433,6 +4475,24 @@ describe("Portfolixir MCP tools", () => {
 
     assert.equal(requests[0].method, "DELETE");
     assert.equal(requests[0].path, "/api/v1/securities/7/identifier_aliases/3");
+  });
+
+  // User story:
+  // As the operating LLM agent,
+  // I want the profile tools to say that a taxpayer liable for church tax
+  // needs the rate, so that I send it instead of meeting the API's refusal.
+  it("the tax profile tools say that a liable profile needs its church-tax rate", () => {
+    const tool = (name: string) => listTools().find((candidate) => candidate.name === name);
+    const create = tool("portfolixir.tax_profiles.create");
+    const rate = (create?.inputSchema.properties as Record<string, { description?: string }>)
+      .church_tax_rate;
+
+    assert.match(create?.description ?? "", /must be above 0 on a liable profile and 0 otherwise/);
+    assert.match(rate.description ?? "", /required when liable/);
+    assert.match(
+      tool("portfolixir.tax_profiles.update")?.description ?? "",
+      /A liable profile needs church_tax_rate above 0/
+    );
   });
 
   // User story (2026-07-25, ADR-0031, story 19.5):

@@ -242,8 +242,8 @@ then says what to enter to book the `amount`, the Gesamtpreis, without a fee.
 The booking drawer books a buy or sell in its security's currency as quantity
 × price, so the warning names the price, the Gesamtpreis divided by the
 quantity (1,003.00 for 10 shares: the price 100.30); a buy or sell across
-currencies takes the Gesamtpreis as its settlement amount; any other booking
-takes it as its cash.
+currencies, a row without a `currency` counting as EUR, takes the Gesamtpreis
+as its settlement amount; any other booking takes it as its cash.
 Before, the import added the refunded fee to the fees: such a purchase booked
 its cash right, but too high a fee and too low a price. A row imported that
 way earlier says it is already imported, naming its fees as stored, which stay
@@ -254,6 +254,15 @@ sets the booking's cash by hand and keeps its fees. A CSV is not affected:
 Portfolio Performance's `Gebühren` nets the fee units, so a row whose units
 net below zero fails the `Gesamtpreis` check above, and a converter's negative
 `Gebühren` is read as its fee.
+
+**A figure that rounds to 0.** The ledger keeps money to six decimals, and the
+import reads each figure as the ledger keeps it. The residue a converter's
+binary floats leave in a tax or a fee (`-2.2e-16`) is therefore no refund, and
+an amount that rounds to 0 is an amount of 0: a purchase, a removal, a fee, a
+tax or a transfer with such an amount is skipped and listed in the result, and
+any other row that moves cash is left out as a credit that would book nothing
+(see below). Before, such a row previewed clean and the confirm then refused
+the whole file.
 
 **A refused row you already booked** (issue #1219). Once you have followed a
 warning's remedy and booked the delivery, the transfer or the row with a fee
@@ -323,6 +332,17 @@ confirm. These rows are left out the same way, each named with its row:
 - **A CSV *Kauf* or *Verkauf* with an empty `Gegenkonto`**, the cash account
   the trade settles against: *buy without a counter account — row not
   imported*, or *sell …*.
+- **Any other row that leaves out the account or the depot it books on.** A
+  CSV row of any kind needs its `Konto`, the depot of a *Kauf*, a *Verkauf*
+  or a delivery and the cash account of every other row: *deposit without an
+  account — row not imported*, each kind in its own words. In JSON v1, a row
+  that moves cash needs its `account` and reads the same; a `PURCHASE`, a
+  `SALE` and a delivery need their `portfolio`, the depot: *buy without a
+  depot — row not imported*. A `CASH_TRANSFER` without its `account` or a
+  `SECURITY_TRANSFER` without its `portfolio` is a *transfer without an
+  account*. A name the booking does not need, such as a dividend's
+  `portfolio` or a delivery's `account`, may be missing. Before, such a row
+  previewed clean and the confirm then refused the whole file.
 - **A credit that would book nothing or less**: a sale, dividend, interest
   payment, deposit or tax refund whose cash is 0 or less once the tax refund
   split off it is taken out (see "A negative tax inside a row" above), or on
@@ -353,19 +373,34 @@ confirm. These rows are left out the same way, each named with its row:
   imported. Enter the booking by hand, with its fees less the refund
   (3.00).* A sale reads *sell … Book the sale by hand, …*. It is named before
   the reasons above.
-- **A JSON row of a kind that books on a security, without one** (issue
-  #1305): a `DIVIDEND`, `PURCHASE`, `SALE`, `INBOUND_DELIVERY`,
-  `OUTBOUND_DELIVERY` or `SECURITY_TRANSFER` with no `security`, *dividend
-  without a security — row not imported*, each kind in its own words.
-  Before, such a row previewed clean and the confirm then refused the whole
-  file. An interest payment, a fee or a tax books with or without a
-  security.
+- **A row of a kind that books on a security, without one** (issue #1305):
+  a *Dividende*, a *Kauf*, a *Verkauf*, a delivery or an *Umbuchung
+  (Wertpapier)* with an empty `Wertpapier`, in JSON v1 a `DIVIDEND`,
+  `PURCHASE`, `SALE`, `INBOUND_DELIVERY`, `OUTBOUND_DELIVERY` or
+  `SECURITY_TRANSFER` with no `security`: *dividend without a security — row
+  not imported*, each kind in its own words. Before, such a row previewed
+  clean and the confirm then refused the whole file. An interest payment, a
+  fee or a tax books with or without a security.
 - **A JSON row that moves cash with a negative `amount`** (issue #1307):
   Portfolio Performance writes the amount without its sign, and the kind
   carries it. *removal with a negative amount (-10.00): give the magnitude;
   the kind carries the sign — row not imported*, each kind in its own words.
   Write `10.00` and drop the file again. It is named before the reasons
   above.
+- **A row that moves shares without a positive number of them.** A *Kauf*, a
+  *Verkauf*, a delivery and a transfer of a security need a `Stück` above 0,
+  in JSON v1 `shares` above 0: *buy without a quantity above 0 — row not
+  imported*, each kind in its own words. A dividend may leave its shares out.
+- **A trade whose price would be missing or below 0.** In a CSV, a *Kauf* or
+  a *Verkauf* needs its `Kurs`: *buy without a Kurs of at least 0 — row not
+  imported*; a delivery may leave it out, and one below 0 is *inbound
+  delivery with a Kurs below 0 — row not imported*. In JSON v1 a purchase's
+  price comes from its `amount`, the cash paid with its fees and taxes
+  inside, so an `amount` below them is refused: *purchase with an amount of
+  5.00, less than its fees and taxes of 9.90: the amount is the cash paid,
+  fees and taxes included — row not imported*. A price of 0, a free allotment
+  or a worthless write-off, imports. Before, a row with either fault
+  previewed clean and the confirm then refused the whole file.
 - **A JSON row whose `time` the parser cannot read** (issue #1306): *unreadable
   time “9:15 AM”: use HH:MM or HH:MM:SS — row not imported*. The time of day
   is part of what tells two bookings apart, so a time read as none would let
@@ -704,9 +739,12 @@ format it came from. It finds a booking by the content hash its row still
 carries and, since Sprint 21, also by its figures: a row that changed in
 Portfolio Performance since (a moved time of day, an added ISIN, a renamed
 account) matches no stored hash, but a booking stored under the old reading
-with the same date, security, quantity and figures is still found. Like the
-import, the correction is an operator action with no API route and no MCP
-tool; an agent reads the corrected bookings through every existing read.
+with the same date, security, quantity and figures is still found. So is a
+bond's coupon that an earlier import stored without its bond (it kept no
+security on an interest booking), when no booking that names the bond matches:
+its cash is corrected, and it still names no bond. Like the import, the
+correction is an operator action with no API route and no MCP tool; an agent
+reads the corrected bookings through every existing read.
 
 **Lines the correction leaves as they are** (ADR-0053's amendment of
 2026-10-09, #1193, #1194, #1205). Every listed booking is a line of the one
@@ -730,7 +768,8 @@ its *Corrected* column and says why under its booking:
   agent entered by hand, which a row's figures match, counts as made by hand
   too, with the date of its entry.
 - **N stored bookings match** — a row found by its figures that two stored
-  bookings match (two equal sales on one day): correct the right one by hand.
+  bookings match (two equal sales on one day, or two bonds' equal coupons
+  stored without their bonds): correct the right one by hand.
   A row whose booking another row of the file claims says so too.
 
 A line found by its figures that exactly one booking matches keeps its
@@ -759,15 +798,18 @@ Securities in the file resolve against existing records through a
 deterministic **stable-identity ladder** (ADR-0029): ISIN first — current
 ISINs, then recorded former-ISIN aliases —, then WKN, then ticker+currency,
 then name+currency. Each tier only applies when the identifier is present on
-both sides, and only when it selects exactly one candidate. Matching never
-changes the matched security's master data: a rename in the export updates
-nothing implicitly. A security the import creates for an earlier row of the
-file is matched by the later rows as a stored one is: the preview resolves
-each row in file order, counting the securities the import will create on
-the rows before it, so it shows a later row as the import will book it
-(matched onto that creation, or a decision when its identifiers point
-elsewhere). A security you choose to create on a decision row is not
-counted until you confirm.
+both sides, and only when it selects exactly one candidate. A name made mostly
+of one-character words and the same name without its spaces (`V + S AG`,
+`V+SAG`) count as one name, because a JSON import may have stored either (see
+[Letter-spaced names](/handbook/securities.html#letter-spaced-names-from-portfolio-performance)).
+Matching never changes the matched security's master data: a rename in the
+export updates nothing implicitly. A security the import creates for an
+earlier row of the file is matched by the later rows as a stored one is: the
+preview resolves each row in file order, counting the securities the import
+will create on the rows before it, so it shows a later row as the import will
+book it (matched onto that creation, or a decision when its identifiers point
+elsewhere). A security you choose to create on a decision row is not counted
+until you confirm.
 
 The preview's **Securities from the export** panel shows the outcome:
 

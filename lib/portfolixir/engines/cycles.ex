@@ -205,7 +205,9 @@ defmodule Portfolixir.Engines.Cycles do
     before_series? =
       not is_nil(series_first) and Date.diff(series_first, start.date) > @partial_days
 
-    partial? = before_series? and points != []
+    # §1: only a closed window is partial. However late the series starts,
+    # the open one names its top, which §2 anchors and never calls final.
+    partial? = not open? and before_series? and points != []
 
     kind =
       cond do

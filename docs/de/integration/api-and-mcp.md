@@ -880,7 +880,9 @@ demselben `plan_digest`, sodass beide denselben Plan sehen.
     schließt); den Euro-Betrag also dort suchen, nicht den umgerechneten
     Betrag der Vorschau (seit Sprint 40, #1523).
     `realized_result` in `positions` ist das Ergebnis des Depots nach
-    gleitendem Durchschnitt, nicht diese Zahl.
+    gleitendem Durchschnitt, nicht diese Zahl, und `null` bei einem Verkauf
+    von mehr Anteilen, als das Depot zu dem Zeitpunkt hielt, oder von
+    Anteilen, die eine Umbuchung brachte und das abgebende Depot nicht hielt.
 
   Jede Stückzahl, jeder Kurs, jedes Gewicht und jede Dezimalzahl ist ein
   String. Der Digest deckt beide Wertpapiere, jede Buchung beider, ihre
@@ -2036,8 +2038,9 @@ einen Parameter, `include`, mit einem Wert, `aligned`. `data` trägt:
 - `cycles` — ein Fenster je Paar bestätigter Halvings, das älteste zuerst,
   und das offene seit dem letzten: `start`, `end` (`null` für das offene
   Fenster), `start_height`, `end_height`, `kind` (`complete`, `partial`,
-  wenn es mehr als 7 Tage vor dem ersten gespeicherten Schlusskurs beginnt,
-  `open` oder `no_closes`), `final` (`false` für das offene Fenster),
+  wenn es geschlossen ist und mehr als 7 Tage vor dem ersten gespeicherten
+  Schlusskurs beginnt, `open`, gleich wie spät die Schlusskurse beginnen,
+  oder `no_closes`), `final` (`false` für das offene Fenster),
   `partial`, `closes` (wie viele), `first_close`, `last_close`,
   `max_gap_days` (die meisten Kalendertage zwischen zwei aufeinander
   folgenden Schlusskursen; ein Tag ohne Schlusskurs wird übersprungen, nie
@@ -2283,6 +2286,9 @@ andere Wertpapier und in Listen und Schreibantworten ist es `null`:
 - `two_scales` — `null` oder der Befund, dass die Anleihe **auf zwei Skalen
   bepreist** ist: ihre `direction`, ihr `latest_quote`, die Zahl der
   `unit_scale_bookings` und die `last_unit_scale_booking` sowie die `rule`.
+  `latest_quote` ist der letzte gespeicherte Kurs, auch solange der `price`
+  oben eine neuere eigene Buchung ist; der Befund ist also der, für den
+  `data_quality=two_scales` die Anleihe listet.
   - `direction: "forward"` — ein letzter Kurs vom 20- bis 500-Fachen eines
     gebuchten Preises je Stück (eines Kaufs oder einer mit Preis erfassten
     Einlieferung): Kurse um 100 neben Buchungen um 1. Jeder Geldbetrag
@@ -2990,12 +2996,17 @@ Beispiel-Antwort für Kurssynchronisierung:
   oder verschoben werden müsste, oder `unstorable_anchor` für einen gesetzten
   Saldo, dessen angepasster Betrag mehr als die 6 Nachkommastellen der
   Betragsspalte bräuchte — der Saldo des anderen Kontos trägt den Bruchteil
-  eines Kaufs, der ohne Betrag gebucht wurde; erst diesen Betrag erfassen,
-  dann die Vorschau erneut abrufen), `errors.detail` und `errors.guards`; bei
-  den letzten beiden nennt `errors.anchors` jeden gesetzten Saldo (`id`,
-  `date`, `cash_account_id`), und bei `unstorable_anchor` nennt
-  `errors.bookings` die Käufe, die ohne Betrag gebucht wurden. Eine
-  unbekannte Quelle antwortet `404`, eine bereits zusammengeführte `409`
+  eines Kaufs oder Verkaufs, der ohne Betrag gebucht wurde; erst diesen
+  Betrag erfassen, dann die Vorschau erneut abrufen — oder mehr als ihre 14
+  Stellen vor dem Komma, wenn die beiden Salden zusammen zu groß sind),
+  `errors.detail` und `errors.guards`; bei den letzten beiden nennt
+  `errors.anchors` jeden gesetzten Saldo (`id`, `date`, `cash_account_id`),
+  und bei `unstorable_anchor` nennt `errors.bookings` die ohne Betrag
+  gebuchten Käufe und Verkäufe, deren Bruchteil ein genannter gesetzter Saldo
+  aufnähme: die des anderen Kontos bis zum Tag des gesetzten Saldos und nach
+  dem letzten gesetzten Saldo, den jenes Konto davor selbst trägt. Ohne eine
+  solche Buchung ist die Summe zu groß, und `errors.bookings` fehlt.
+  Eine unbekannte Quelle antwortet `404`, eine bereits zusammengeführte `409`
   `already_merged` mit `errors.merged_into`, eine fehlende `target_id` `422`.
   Die `200`-Antwort trägt:
   - `plan_digest`, den Digest, den die Zusammenführung erwartet;
@@ -3242,7 +3253,10 @@ Beispiel-Antwort für Kurssynchronisierung:
     der Position die Stückzahl jedes Verkaufs mal sein Kurs in der Währung
     des Wertpapiers, abzüglich der Kosten, die er zum laufenden Durchschnitt
     entnommen hat, und `null`, wo dieser Kurs oder diese Kosten nicht
-    ableitbar sind. Die realisierten Gewinne nach FIFO
+    ableitbar sind, etwa bei einem Verkauf von mehr Anteilen, als das Depot
+    zu dem Zeitpunkt hielt, oder von Anteilen, die eine Umbuchung brachte und
+    das abgebende Depot nicht hielt (über 0,000001 hinaus, die Rundung eines
+    Splits): Diese Anteile haben keinen Einstand. Die realisierten Gewinne nach FIFO
     (`GET /api/v1/realized_gains`, die Trades eines Wertpapiers) ändern sich
     bei einer Depot-Zusammenführung nicht, außer gleiche Buchungen werden als
     Duplikate entfernt, was sie aus der Reihe nimmt: Die FIFO-Reihe gehört
@@ -3403,12 +3417,22 @@ Beispiel-Payloads für Konten:
   `cash_transfer`, `inbound_delivery`, `outbound_delivery` und
   `security_transfer` (`balance_adjustment` wird über den dedizierten
   Kontostand-Snapshot-Endpunkt geschrieben, `split` über die Split-Routen
-  weiter unten). Buchungssemantik, die man vor dem ersten Schreiben
-  kennen sollte: `gross_amount` einer Dividende ist der NETTO-Geldzufluss auf dem
-  Konto — einbehaltene Steuern gehören in `taxes`, der Einnahmenbericht
+  weiter unten). Ein Kauf oder Verkauf bucht auf das Verrechnungskonto seines
+  Depots: `cash_account_id` weglassen (`null` und `""` gelten als weggelassen).
+  Ein anderes Konto antwortet mit 422 auf `errors.cash_account_id` („must match
+  the selected depot“), ebenso ein Wert, der keine ID ist („is invalid“);
+  gebucht wird nichts. Ein falsches Depot antwortet mit 422 auf
+  `errors.securities_account_id` und nennt kein weggelassenes Konto daneben:
+  „must belong to the selected portfolio“ beim Depot eines anderen Portfolios,
+  „does not exist“ bei einem unbekannten, „is invalid“ bei einem Wert, der
+  keine ID ist, und „can't be blank“ bei einem fehlenden. Buchungssemantik,
+  die man vor dem ersten Schreiben kennen sollte: `gross_amount` einer
+  Dividende ist der NETTO-Geldzufluss auf dem Konto — einbehaltene Steuern
+  gehören in `taxes`, der Einnahmenbericht
   rekonstruiert brutto als netto plus einbehaltene Steuer. Eine ohne `price`
-  erfasste Einlieferung (`inbound_delivery`) geht mit Einstand null in die
-  Kostenbasis ein — der Anschaffungskurs sollte mitgegeben werden, wenn er
+  erfasste Einlieferung (`inbound_delivery`) geht, gleich in welcher Währung
+  sie gebucht ist, mit Einstand null in die Kostenbasis ein — der
+  Anschaffungskurs sollte mitgegeben werden, wenn er
   bekannt ist; eine Auslieferung (`outbound_delivery`) entnimmt den Einstand
   zum laufenden Durchschnitt, ihr Kurs ist rein informativ. Bei einer
   Abgleichdifferenz sollte die fehlende Buchung der richtigen Art nachgetragen
@@ -3480,6 +3504,29 @@ Beispiel-Payloads für Konten:
 - `GET /api/v1/transactions/:id` liefert eine Transaktion.
 - `PATCH /api/v1/transactions/:id` aktualisiert eine Transaktion (z. B. um eine
   falsch importierte Buchung zu korrigieren); die Validierung je Art gilt weiter.
+  Ein Kauf oder Verkauf, der auf ein anderes Depot umzieht
+  (`securities_account_id`), bucht auf dessen Verrechnungskonto, wie ein neuer:
+  `cash_account_id` weglassen, denn ein anderes Konto neben dem neuen Depot
+  antwortet mit 422 auf `errors.cash_account_id` („must match the selected
+  depot“). Ein Depot eines anderen Portfolios braucht dessen `portfolio_id`
+  daneben, sonst antwortet die Änderung mit 422 auf
+  `errors.securities_account_id` („must belong to the selected portfolio“).
+  Eine Änderung, die eine Buchung auf ein Verrechnungskonto in einer anderen
+  Währung umzieht, über ihr Depot oder über `cash_account_id`, gibt jeden
+  Betrag neu an, den die Zeile in der Währung des alten Kontos speichert
+  (ADR-0015): `gross_amount`, `settlement_amount`, `settlement_fx_rate`,
+  `fees` und `taxes`, und auch den `price`, wenn sich der `currency_code`
+  ändert, in dem sie gebucht war, `null` für einen, den sie nicht mehr hat.
+  Jeder fehlende antwortet mit 422 auf seinem Feld („is stored in EUR: state
+  it in GBP“), und nichts wird gespeichert; kein Kurs rechnet einen
+  gespeicherten Betrag um. Eine Zahl von `"0"` braucht keine Angabe, und eine
+  Umbuchung trägt einen Betrag in der Währung, die die Änderung nennt.
+  Bleibt das Depot, wie es gespeichert ist, bleibt auch das Verrechnungskonto,
+  selbst wo ein Import das Depot mit einem anderen verbunden hat. Eine
+  Änderung, die eine andere Buchungsart zu einem Kauf oder Verkauf macht,
+  bucht ihn ebenfalls wie einen neuen, ob sich das Depot ändert oder nicht:
+  Eine Dividende, die einem anderen Konto gutgeschrieben war, verlässt es für
+  das des Depots.
   Eine importierte Zeile behält ihren Inhalts-Hash, und ein Saldo-Snapshot
   oder ein Split trägt nie einen (ADR-0050 §1): Wird der `type` einer
   importierten Zeile auf `balance_adjustment` oder `split` geändert, antwortet
@@ -3502,7 +3549,15 @@ Beispiel-Payloads für Konten:
   Währung die seines Verrechnungskontos und seines Wertpapiers ist —,
   fällt ebenfalls unter die Regel: Der Betrag, den sie behält oder angibt,
   muss zu seinen Zahlen passen, auch wenn sich keine Zahl ändert (der
-  Abschluss von Sprint 35). Eine Änderung von
+  Abschluss von Sprint 35). Dasselbe gilt für eine Änderung, die eine andere
+  Buchungsart zu einem solchen Kauf oder Verkauf macht: Eine Dividende mit
+  einem Betrag von 100,00, die zu einem Kauf von 10 zu 81,00 wird, antwortet
+  mit 422 auf `errors.gross_amount` und nennt 810,00, bis die Änderung einen
+  passenden Betrag angibt. In einer anderen Währung als der des
+  Verrechnungskontos gebucht, mit `settlement_fx_rate` und ohne
+  `settlement_amount`, ergeben die Zahlen keinen Betrag zum Vergleich: Die
+  Änderung gibt `gross_amount` in der Währung des Kontos an, wie eine neue
+  Buchung, oder antwortet mit 422 und verlangt ihn. Eine Änderung von
   `quantity`, `price`, `fees` oder `taxes` oder des `type` zwischen Kauf
   und Verkauf muss auch `gross_amount` angeben,
   sonst antwortet die API mit 422 auf `errors.gross_amount` ("is required
@@ -3542,7 +3597,9 @@ Beispiel-Payloads für Konten:
   wird also als `2:1` gebucht). Die Antwort zeigt je Portfolio mit Bestand
   die Stückzahl unmittelbar vor und nach dem Wirksamkeitsdatum sowie den
   resultierenden aktuellen Bestand (alles Decimal-Strings; die
-  Verhältnis-Teile bleiben Ganzzahlen), plus `warnings`:
+  Verhältnis-Teile bleiben Ganzzahlen). Der aktuelle Bestand zählt, wie die
+  Bestände, die Buchungen mit Datum bis heute: Ein Kauf oder Verkauf mit
+  Datum nach heute steht ab seinem Tag darin. Dazu kommen die `warnings`:
   `effective_date_before_history` bedeutet, dass das Wirksamkeitsdatum vor
   der frühesten erfassten Transaktion des Wertpapiers liegt — die
   gespeicherten Stückzahlen können bereits post-split sein (der
@@ -3618,8 +3675,8 @@ Beispiel-Payloads für Konten:
   `total_return_base_abs`/`total_return_base_pct` — wobei
   `total = price + currency` Decimal-exakt gilt. Eine Zeile, deren Zerlegung
   nicht ableitbar ist, meldet `decomposed: false` mit einem
-  `undecomposed_reason` (`"missing_native_cost"` — kein
-  Wertpapierwährungs-Leg in der erfassten Buchung, dann sind auch
+  `undecomposed_reason` (`"missing_native_cost"` — einer
+  Buchung mit Einstand fehlt das Wertpapierwährungs-Leg, dann sind auch
   `cost_basis`/`avg_cost`/G/V `null`; `"missing_base_cost"` — das
   Abrechnungs-Leg ist nicht in der Basiswährung; `"missing_fx"` — kein
   gespeicherter aktueller Kurs; `"no_price"`) und niemals eine geratene
@@ -3691,8 +3748,9 @@ Beispiel-Payloads für Konten:
   `holding_period_days` des Trades unter 365 liegen (ADR-0034 §2 annualisiert
   kein Fenster unter einem Jahr: 5 % in 14 Tagen wären rund 257 % im Jahr),
   und `null` mit dem Grund des Lösers (`no_sign_change`, darunter ein
-  Totalverlust; `no_root`; `amount_out_of_range`), wenn kein Satz die
-  Zahlungen löst. Dividenden und Zinsen während der Haltedauer sind nicht
+  Totalverlust; `no_root`, darunter ein Satz über 1000, also 100.000 % im
+  Jahr; `amount_out_of_range`), wenn er keinen Satz liefert. Dividenden und
+  Zinsen während der Haltedauer sind nicht
   enthalten. `computation_basis.annualized_return` nennt die Regel.
 
   Seit Issue #1142 liest ein Trade mit `basis` `"0"` — ein Kauf zu einem Kurs
@@ -3709,8 +3767,13 @@ Beispiel-Payloads für Konten:
   Einlieferung eröffnen keinen Lot, ihr Verkauf ist also kein abgeschlossener
   Trade; ein Verkauf über die gekauften Stücke hinaus schließt, was er kann,
   und der Rest steht hier. Beides fehlt in den Kennzahlen, der Liste und der
-  Matrix; `computation_basis.unmatched_sells` sagt es. Der Trades-Read des
-  Wertpapiers unten führt dieselben Verkäufe als `orphan_sells`.
+  Matrix; `computation_basis.unmatched_sells` sagt es. Der abgeschlossene
+  Teil eines solchen Verkaufs trägt dessen Gebühren und Steuern anteilig zur
+  Stückzahl, die er schließt: 15 eingelieferte Stücke, 5 zu 100 gekaufte und
+  20 zu 110 mit 8 Gebühren und 32 Steuern verkaufte lesen für die 5
+  `proceeds` `"540"` und `realized_pnl_abs` `"40"`, ein Viertel der 40 geht
+  zu ihren Lasten. Der Trades-Read des Wertpapiers unten führt dieselben
+  Verkäufe als `orphan_sells`.
 
   Seit Issue #1108 (die Ergänzung von ADR-0015 vom 07.10.2026) werden die
   Gebühren und Steuern eines Trades in der Währung seines
@@ -3860,7 +3923,9 @@ Beispiel-Payloads für Konten:
   (Typ `sell`, ein Verkauf ohne vorherigen Kauf eingeschlossen; eine
   Auslieferung ist kein Verkauf, sie bewegt Stücke ohne Preis), neueste
   zuerst, mit der Kursrendite des verkauften Wertpapiers in EUR über vier
-  Spannen nach dem Verkauf. Nur lesend; nichts wird gespeichert, jeder
+  Spannen nach dem Verkauf. Ein Verkauf mit Datum nach heute ist bis zu
+  seinem Tag keine Zeile, denn eine Buchung zählt ab ihrem Datum (ADR-0004,
+  Ergänzung vom 03.12.2026). Nur lesend; nichts wird gespeichert, jeder
   Lesezugriff leitet die Zahlen aus den in diesem Moment gespeicherten
   Schlusskursen und Kursen ab. Optionale `portfolio_id`, `security_id`,
   `from` und `to` (das Verkaufsdatum, beide einschließlich) grenzen die
@@ -3913,8 +3978,11 @@ Beispiel-Payloads für Konten:
   Verkaufsdatum bis 30 Kalendertage danach, in ein anderes Wertpapier als
   das verkaufte; der älteste Erlös zuerst (nach Verkaufsdatum), jeder Kauf
   nimmt höchstens seine eigene Belastung, sodass ein größerer Kauf nur
-  teilweise finanziert ist. Verkäufe desselben Tages und Käufe desselben
-  Tages teilen **anteilig** (jeder Verkauf nach seinem verbleibenden Erlös,
+  teilweise finanziert ist. Ein Kauf mit Datum nach heute nimmt bis zu
+  seinem Tag nichts: Ein Verkauf über 1000 vor drei Tagen, dessen einziger
+  Kauf auf in vier Tagen datiert ist, liest bis dahin `no_match` mit
+  `no_buy_within_30_days` und `unallocated` `"1000"`. Verkäufe desselben
+  Tages und Käufe desselben Tages teilen **anteilig** (jeder Verkauf nach seinem verbleibenden Erlös,
   jeder Kauf nach seiner verbleibenden Belastung), nie nach Buchungs-ID:
   Eine Buchung, die gelöscht und unverändert neu gebucht wird, bewegt keine
   Zahl. Ein `tax_refund` des verkauften Wertpapiers am Verkaufsdatum auf
@@ -3943,7 +4011,15 @@ Beispiel-Payloads für Konten:
   gekauften Wertpapiers seit dem Kauf ab. Ein Verkauf, dessen gebuchter
   Geldbetrag nicht positiv ist (eine Ausbuchung zum Preis 0), ergibt
   `no_cash_account`. Es ist **nur Kurs**: `income_apart` nennt die Ausschüttungen
-  der gekauften Positionen und wird nie addiert. Eine Spanne ist `pending`
+  der gekauften Positionen und wird nie addiert. Der Teil eines Kaufs an
+  einer Ausschüttung sind seine am Vortag noch gehaltenen Stücke durch die
+  dann gehaltene Stückzahl; ein Verkauf dazwischen nimmt wie im
+  Trades-Read die zuerst gekauften Stücke, sodass die Teile die gebuchte
+  Zahlung nie übersteigen (20 gekauft, 15 verkauft, 10 auf die übrigen 5
+  gezahlt ergibt `"10"`). Eine Einlieferung ist kein Kauf: eine Position, die
+  per Aus- und Einlieferung in ein anderes Depot umzieht, behält ihre
+  Ausschüttungen, und ein Verkauf eingelieferter Stücke schließt trotzdem den
+  ältesten Kauf. Eine Spanne ist `pending`
   oder `incomplete` mit `side` (`kept` oder `switched`) und ihrem Grund. Ein
   Verkauf über 1000, dessen Geld 5 Stück zu 200 kaufte, bei einem
   verkauften Schlusskurs von 100 auf 110 und einem gekauften auf 210, ergibt
@@ -4127,7 +4203,9 @@ Beispiel-Payloads für Konten:
   wird gegen WKN, Ticker+Währung und Name+Währung geprüft, mit der
   Genau-eine-Regel über die Vereinigung dieser Stufen — ein String, der die
   WKN des einen und den Ticker eines anderen Wertpapiers trifft, landet unter
-  `ambiguous` mit den Kandidaten, nie als stille Wahl, und eine Zeile ohne
+  `ambiguous` mit den Kandidaten, nie als stille Wahl; ein Name, dessen Wörter
+  überwiegend aus einem Zeichen bestehen, matcht mit und ohne seine
+  Leerzeichen (`V + S AG`, `V+SAG`), wie im Import; und eine Zeile ohne
   Währung kann nicht über Ticker oder Name matchen (`unmatched` mit Grund
   `currency_required`). Die Antwort ist selbstbeschreibend (`basis` mit
   `as_of`, `scope` und einer Delta-Notiz) und liefert: `matched`-Zeilen (eine
@@ -4270,12 +4348,24 @@ Beispiel-Payloads für Konten:
   Antwort auch die **geldgewichtete Rendite** `irr` — die einzelne annualisierte
   Rate, die die datierten externen Flüsse und den Endwert des Zeitraums auf null
   abzinst (`NPV(r) = Σ cf/(1+r)^(days/365) = 0`), die Zahl, die Portfolio
-  Performance neben TTWROR zeigt. Es ist ein Decimal-String oder `null`, wenn keine
-  Rate existiert (weniger als zwei Flüsse, alle Flüsse mit gleichem Vorzeichen oder
-  der Solver konvergiert nicht) oder ein Betrag außerhalb des Bereichs liegt, den
+  Performance neben TTWROR zeigt. `mwr` ist dieselbe Rate über die Tage des
+  Fensters, nicht annualisiert (ADR-0034): in einem Fenster unter einem Jahr
+  ist sie statt `irr` zu lesen. Beide sind Decimal-Strings oder `null`, wenn
+  der Solver keine Rate findet (weniger als zwei Flüsse, ein gemeinsames Datum,
+  alle Flüsse mit gleichem Vorzeichen oder keine Konvergenz, wie es bei Flüssen
+  vorkommen kann, die mehrere Raten lösen) oder ein Betrag außerhalb des
+  Bereichs liegt, den
   der eine Gleitkommaschritt des Solvers trägt, was nur unplausible gespeicherte
   Daten erreichen; die Abfrage scheitert an einem solchen Betrag nie, und
-  `computation_basis.gaps` nennt diese Fälle (E25 S4). Der Preis eines
+  `computation_basis.gaps` nennt diese Fälle (E25 S4). Nur `irr` ist `null`,
+  wenn die Rate eines Jahres über 1000 (100.000 % im Jahr) liegt, wie bei einem
+  Gewinn von 2 % an einem Tag, wo `mwr` `"0.02"` liest. Bei einer solchen Rate
+  und bei einem Verlust, dessen Jahresrate unter -0.999999 liegt, ist auch `mwr`
+  `null`, wenn im Fenster an manchen Tagen kein Geld lag (eine
+  Ansicht, deren erste Position vor drei Tagen gekauft wurde, ein Portfolio, das
+  vor dem Ende des Fensters ausgezahlt wurde): Die Rate der Tage mit Geld, über
+  die Tage ohne Geld fortgeschrieben, läse 6 % in drei Tagen als rund 98.600 %
+  für das laufende Jahr. Der Preis eines
   Wertpapiers an jedem Tag ist die eine Regel von ADR-0010, die die
   Bewertung für heute liest (siehe den Bewertungs-Endpunkt), aus den
   eigenen Buchungen des gelaufenen Portfolios; `computation_basis.gaps`
@@ -4900,7 +4990,11 @@ Beispiel-Payloads für Konten:
   zugeordnete Position zählt zu
   diesem Kind **und jedem Vorfahren**, sodass eine übergeordnete Kategorie mit Ziel
   gegen ihren Teilbaum verglichen wird, statt 0 % zu zeigen; die Zeilen kommen in
-  Baumreihenfolge zurück (Eltern vor ihren Kindern). Da Eltern ihre Kinder
+  Baumreihenfolge zurück (Eltern vor ihren Kindern). Eine Kategorie ist eine
+  Zeile, solange sie oder eine Kategorie unter ihr eine Position zeigt, Wert
+  hält oder ein Ziel hat, und fehlt sonst: Eine, deren überverkaufter Bestand
+  ihren `market_value` auf null oder darunter drückt, bleibt mit allen ihren
+  `positions` stehen. Da Eltern ihre Kinder
   aggregieren, summieren sich die `actual_weight`-Werte je Kategorie bewusst nicht
   über die Ebenen zu 1 — nur die Blätter plus `unassigned` tun es. Jede Kategorie
   (und `unassigned`) trägt außerdem `positions`: die Aufschlüsselung je Wertpapier
@@ -5174,10 +5268,13 @@ Beispiel-Payloads für Konten:
 - `PUT /api/v1/portfolios/:portfolio_id/cash_target` setzt (oder löscht mit
   `null`) das Cash-Ziel einer View. Der Body ist `{"cash_target_weight":
   "0.05"}` und kann ein optionales `"view": id` tragen (weggelassen = Gesamt). Es
-  gibt den gespeicherten Wert zurück. Gewichte außerhalb des Bereichs und
+  gibt den gespeicherten Wert zurück. Ein leerer Text löscht das Ziel wie `null`.
+  Ein Body ohne `cash_target_weight`, auch mit falsch geschriebenem Schlüssel,
+  löscht nichts: Er liefert `422` auf `cash_target_weight` („is required“) und
+  lässt das Ziel, wie es gespeichert ist. Gewichte außerhalb des Bereichs und
   Gewichte mit mehr als 6 Nachkommastellen liefern `422 Unprocessable Entity`
-  auf `cash_target_weight`, neben `errors.row` `"cash"`, der Zeile, die der
-  Plan-Editor nennt (Issue #1143). Das Cash-Ziel speist die `cash`-Zeile der Allokation
+  auf `cash_target_weight`. Jede Ablehnung des Gewichts trägt `errors.row` `"cash"`, die
+  Zeile, die der Plan-Editor nennt (Issue #1143). Das Cash-Ziel speist die `cash`-Zeile der Allokation
   und den `top_level_target_sum` der adressierten View.
 - `PATCH /api/v1/portfolios/:portfolio_id` patcht die Stammdaten eines Portfolios.
   **Veraltet (ADR-0024)** — antwortet mit `Deprecation: true`; nur
@@ -5211,7 +5308,9 @@ Beispiel-Payloads für Konten:
   `total_return_base_*`, `decomposed`/`undecomposed_reason`, gegen den
   EUR-Hub, da FIFO-Lots je Wertpapier über Portfolios hinweg gematcht
   werden). Ein Lot ohne ableitbares Wertpapierwährungs-Leg meldet `null`-G/V
-  statt eines blinden währungsübergreifenden Vergleichs. Seit Issue #1369
+  statt eines blinden währungsübergreifenden Vergleichs; Gratisanteile, zu
+  `"0"` gekauft in gleich welcher Währung, haben ein `buy_price_native` von
+  `"0"`, wie der Bestand sie führt. Seit Issue #1369
   wird ein offenes Lot nach der Regel des Bestandslesens bepreist
   (ADR-0010): sein `latest_price` ist der Preis von heute, der neueste aus
   letztem Schlusskurs und den eigenen Buchungspreisen aller Portfolios
@@ -5263,8 +5362,10 @@ Beispiel-Payloads für Konten:
   `buy_taxes`. Die `basis` eines geschlossenen Round-Trips enthält die
   Kaufgebühren und -steuern der Lots, die er schließt, anteilig, seine
   `proceeds` sind abzüglich der des Verkaufs, und `realized_pnl_abs` ist
-  nach allen vieren.
-  Keine Zahl hat sich geändert.
+  nach allen vieren. Ein Verkauf über die gekauften Stücke hinaus belastet
+  seinen Round-Trip mit seinen Gebühren und Steuern anteilig zur Stückzahl,
+  die er schließt (`sell_fees`, `sell_taxes`); der Rest gehört zu der
+  Stückzahl, die `orphan_sells` nennt, und steht in keiner dieser Zahlen.
 - `GET /api/v1/snapshots` listet Depot-**Snapshot-Marker** (ADR-0027): jeder
   ist ein `name`, ein Geltungsbereich (`view_id`, `null` = alles) und ein
   `as_of`-Datum. Ein Snapshot kopiert keine Finanzdaten — die Bestände, die er
@@ -5365,11 +5466,16 @@ beschrieben.)
 - `POST /api/v1/tax/profiles` erfasst ein Profil ab einem Datum
   (`{"profile": {"holder": "...", "valid_from": "2024-01-01"}}`). Ein
   `church_tax_rate` ungleich null auf einem nicht pflichtigen Profil wird
-  abgelehnt. `jurisdiction` (derzeit nur `DE`), `church_tax_liable`,
-  `church_tax_rate` und `assessment_type` dürfen fehlen: Ein neues Profil
-  nimmt den Standardwert, ein `PATCH` behält den gespeicherten Wert. Als
-  `null`, `""` oder nur mit Leerzeichen gesendet, liefert jedes bei beiden
-  `422` mit dem Namen des Feldes.
+  abgelehnt. Ein pflichtiges Profil braucht seinen Satz:
+  `church_tax_liable: true` ohne einen `church_tax_rate` über `0` (`"0.09"`)
+  liefert `422` auf `church_tax_rate`, auch bei einem `PATCH`. Ein Profil, das
+  vor dieser Regel als pflichtig mit `0` gespeichert wurde, behält seine Werte
+  bis zu seinem nächsten `PATCH`; der nennt den Satz oder setzt
+  `church_tax_liable` auf `false`. `jurisdiction` (derzeit nur `DE`),
+  `church_tax_liable`, `church_tax_rate` und `assessment_type` dürfen fehlen:
+  Ein neues Profil nimmt den Standardwert, ein `PATCH` behält den
+  gespeicherten Wert. Als `null`, `""` oder nur mit Leerzeichen gesendet,
+  liefert jedes bei beiden `422` mit dem Namen des Feldes.
 - `PATCH /api/v1/tax/profiles/:id` korrigiert eine Profilzeile. Um eine
   *Änderung* der Situation festzuhalten, wird eine neue Zeile mit späterem
   `valid_from` angelegt — Bearbeiten schreibt die Geschichte um, Hinzufügen
@@ -7001,14 +7107,17 @@ Trade.
   in EUR und die JSON-v1-Variante für andere Währungen und für ISINs, mit je
   einem synthetischen Beispiel, das ein Test durch die echte Import-Seite
   führt. Er nennt die Zeilen, die die Vorschau ablehnt: eine Umbuchung ohne
-  beide Seiten, einen Kauf oder Verkauf ohne sein Verrechnungskonto, eine
-  CSV-Zahl in einer anderen als der deutschen Schreibweise (ein Punkt nur
-  zwischen Gruppen von drei Ziffern, die erste nicht mit 0 beginnend, ein
-  Komma vor den Nachkommastellen: `1.5`, `12.34`, `1,234.56` und `0.125`
-  werden abgelehnt, #1491), eine
-  ISIN ohne gültige Prüfziffer und, in JSON
-  v1, eine Währung außer denen, die der Wertpapier-Dialog anbietet. Er bindet
-  den Agenten: kein Broker-Sync, kein Netzwerk- und kein Modellaufruf, nur
+  beide Seiten, einen Kauf oder Verkauf ohne sein Verrechnungskonto, jede
+  Zeile ohne das Konto oder Depot, auf das sie bucht, einen Handel, eine
+  Dividende oder eine Stückebewegung ohne ihr Wertpapier, einen Handel oder
+  eine Stückebewegung ohne Stückzahl über 0, einen Handel mit einem Kurs
+  unter 0 (in JSON v1 einen Kauf, dessen Betrag unter seinen eigenen Gebühren
+  und Steuern liegt) oder, in der CSV, ohne Kurs, eine CSV-Zahl in einer
+  anderen als der deutschen Schreibweise (ein Punkt nur zwischen Gruppen von
+  drei Ziffern, die erste nicht mit 0 beginnend, ein Komma vor den
+  Nachkommastellen: `1.5`, `12.34`, `1,234.56` und `0.125` werden abgelehnt,
+  #1491), eine ISIN ohne gültige Prüfziffer und, in JSON v1, eine Währung
+  außer denen, die der Wertpapier-Dialog anbietet. Er bindet den Agenten: kein Broker-Sync, kein Netzwerk- und kein Modellaufruf, nur
   synthetische Beispiele, und die umgewandelten Zeilen einzeln über
   `portfolixir.transactions.create` zu buchen, ist kein Ersatz, weil das die
   Vorschau und die Idempotenz über den Inhalts-Hash übergeht.
@@ -7597,7 +7706,8 @@ Seit ADR-0020 akzeptieren auch die SOLL-Ziel-Tools (`portfolixir.targets.list`,
 (`portfolixir.portfolios.cash_target` zum Lesen,
 `portfolixir.portfolios.set_cash_target` zum Setzen oder Löschen) ein optionales
 `view` (eine View-id), das den SOLL-Plan wählt; ohne `view` wird der
-portfolioweite Gesamt-Plan adressiert. Das Cash-Ziel ist vom Portfolio-Objekt auf
+portfolioweite Gesamt-Plan adressiert. `portfolixir.portfolios.set_cash_target`
+verlangt `cash_target_weight`, ein Gewicht oder `null` zum Löschen. Das Cash-Ziel ist vom Portfolio-Objekt auf
 die View gewandert (es ist kein Teil einer Planversion; ADR-0027, Notiz vom
 2026-12-05), aber `portfolixir.portfolios.set_cash_target` ohne `view`
 steuert weiterhin das Gesamt-Cash-Ziel und hat damit dieselbe Wirkung wie das

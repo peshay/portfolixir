@@ -569,6 +569,95 @@ defmodule PortfolixirWeb.AccountsMergeLiveTest do
                "Remedy: record that booking's amount in the Transactions tab, then check again."
     end
 
+    # User story:
+    # As the operator whose two accounts add up to more than an amount can
+    # hold,
+    # I want the refusal to say so and to name the set balance,
+    # so that I correct the wrong balance and do not look for a trade
+    # without an amount.
+    #
+    # Acceptance criteria:
+    # - The lead says the set balance would be larger than an amount can
+    #   hold, one line names the target's set balance, no line names a
+    #   booking, and the remedy says to correct the balance or booking that
+    #   is too large.
+    # - German reads "Ein gesetzter Saldo wäre größer" and "Abhilfe: den zu
+    #   großen gesetzten Saldo".
+    test "a set balance larger than an amount can hold is refused as too large", ctx do
+      book!(ctx, ctx.source, "deposit", "99999999999999.00", ~D[2025-01-02])
+      anchor = anchor!(ctx.target, "100.00", ~D[2025-02-01])
+
+      {:ok, view, _html} = live(ctx.conn, "/portfolios")
+      to_preview(view, ctx.source, ctx.target)
+
+      refusal =
+        view
+        |> element("#merge-dialog [data-role='merge-refused']")
+        |> render()
+        |> String.replace("&#39;", "'")
+
+      assert refusal =~
+               "Merging is not possible: a set balance would be larger than an amount can hold (at most 14 digits before the decimal point), because the two accounts' balances add up."
+
+      assert [row] =
+               refusal
+               |> Floki.parse_fragment!()
+               |> Floki.find("[data-role='merge-refused-row']")
+
+      assert Floki.text(row) == "Set balance of Tagesgeld on 2025-02-01 · no. #{anchor.id}"
+
+      assert refusal =~
+               "Remedy: correct the set balance or the booking that is too large, then check again."
+
+      german = german_dialog_text(ctx, ctx.source, ctx.target)
+
+      assert german =~
+               "Ein gesetzter Saldo wäre größer, als ein Betrag sein kann (höchstens 14 Stellen vor dem Komma), weil sich die Salden beider Konten addieren."
+
+      assert german =~
+               "Abhilfe: den zu großen gesetzten Saldo oder die zu große Buchung korrigieren, dann erneut prüfen."
+    end
+
+    # User story:
+    # As the operator told which buys to complete before a merge,
+    # I want the page to list the ones the refused set balance would take
+    # in, and no other,
+    # so that I do not complete a buy that changes nothing.
+    #
+    # Acceptance criteria:
+    # - With a buy without its amount before the target's set balance, one
+    #   after it and one on the target, only the first has a line.
+    test "the refusal lists only the buys the set balance would take in", ctx do
+      depot = depot!(ctx.portfolio, ctx.source, "Sparplan")
+      fund = security!("Synthetic Fraction Fund", "SFF")
+
+      [first, _after, _own] =
+        for {account, date} <- [
+              {ctx.source, ~D[2025-01-10]},
+              {ctx.source, ~D[2025-03-10]},
+              {ctx.target, ~D[2025-01-15]}
+            ],
+            do: buy!(ctx, depot, account, fund, "0.333333333333", "3.333333", date)
+
+      anchor = anchor!(ctx.target, "100.00", ~D[2025-02-01])
+
+      {:ok, view, _html} = live(ctx.conn, "/portfolios")
+      to_preview(view, ctx.source, ctx.target)
+
+      rows =
+        view
+        |> element("#merge-dialog [data-role='merge-refused']")
+        |> render()
+        |> Floki.parse_fragment!()
+        |> Floki.find("[data-role='merge-refused-row']")
+        |> Enum.map(&Floki.text/1)
+
+      assert rows == [
+               "Set balance of Tagesgeld on 2025-02-01 · no. #{anchor.id}",
+               "Buy without an amount in Tagesgeld (alt) on 2025-01-10 · no. #{first.id}"
+             ]
+    end
+
     # User story (Sprint 19 U3 review, finding 5 — the sentences only the
     # sweep guarded):
     # As a German-speaking operator whose merge is refused,
@@ -843,6 +932,7 @@ defmodule PortfolixirWeb.AccountsMergeLiveTest do
 
       assert kestrel =~ "25 + 0"
       assert kestrel =~ "41.20 · —"
+      refute has_element?(view, "#merge-dialog .merge-basis", "A dash under")
 
       rounding = view |> element("#merge-dialog [data-role='merge-rounding']") |> render()
       assert rounding =~ "Heron Solar AG"
@@ -886,6 +976,64 @@ defmodule PortfolixirWeb.AccountsMergeLiveTest do
 
       refute has_element?(view, "#account-kebab-#{ctx.source.id}")
       assert has_element?(view, "#account-kebab-#{ctx.target.id}")
+    end
+
+    # User story:
+    # As the operator merging the depot that sold shares into the one that
+    # holds them, to repair a move nobody booked,
+    # I want the sale without shares to show a dash and the preview to say why,
+    # so that I do not read the proceeds as a gain.
+    #
+    # Acceptance criteria:
+    # - Depot 1 bought 10 at 60.00, Depot 2 sold 10 at 70.00: the realized
+    #   cell reads "— · 0.00" before and 100.00 after, in the table and in the
+    #   narrow lines.
+    # - The basis says what the dash means, in English and in German; a merge
+    #   whose sales are all covered does not carry the sentence.
+    test "step 2 shows a dash for a sale the depot's shares do not cover, and says why", ctx do
+      buy!(ctx, ctx.target, ctx.cash_t, ctx.heron, "10", "60.00", ~D[2025-01-10])
+
+      {:ok, _sale} =
+        Ledger.create_transaction(Actor.owner_ui(), %{
+          portfolio_id: ctx.portfolio.id,
+          securities_account_id: ctx.source.id,
+          cash_account_id: ctx.cash_s.id,
+          security_id: ctx.heron.id,
+          type: "sell",
+          date: ~D[2025-01-15],
+          quantity: "10",
+          price: "70.00",
+          currency_code: "EUR"
+        })
+
+      {:ok, view, _html} = live(ctx.conn, "/portfolios")
+      to_preview(view, ctx.source, ctx.target)
+
+      for role <- ["merge-position", "merge-position-line"] do
+        figures =
+          view
+          |> element("[data-role='#{role}'][data-id='#{ctx.heron.id}']")
+          |> render()
+          |> Floki.parse_fragment!()
+          |> Floki.text(sep: " ")
+          |> String.replace(~r/\s+/u, " ")
+
+        assert figures =~ "— · 0.00 →"
+        assert figures =~ "100.00"
+      end
+
+      assert has_element?(
+               view,
+               "#merge-dialog .merge-basis",
+               "A dash under “Realized (moving avg.)”: the depot has no booking of the " <>
+                 "security, or a price or cost is not derivable, as for a sale of more " <>
+                 "shares than the depot then held."
+             )
+
+      assert german_dialog_text(ctx, ctx.source, ctx.target) =~
+               "Ein Strich unter „Realisiert (gleit. Ø)“: Das Depot hat keine Buchung des " <>
+                 "Wertpapiers, oder ein Kurs oder Einstand ist nicht ableitbar, etwa bei einem " <>
+                 "Verkauf von mehr Anteilen, als das Depot zu dem Zeitpunkt hielt."
     end
 
     # User story (S35 closing act; ADR-0050 §7):

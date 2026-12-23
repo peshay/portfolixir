@@ -1803,6 +1803,71 @@ defmodule Portfolixir.Portfolios.Performance.BandsTest do
     end
   end
 
+  # User story (FR-57; ADR-0010's amendment of 2026-09-15: a total loss
+  # booked out at 0 carries the −100 %):
+  # As the operator who booked an insolvent share out at price 0,
+  # I want its line to fall to −100 % on that day,
+  # so that the chart does not stop at the last close and leave out the rest
+  # of the loss.
+  #
+  # Acceptance criteria (by hand, on the window of the story above):
+  # - Quarry, 20 @ 50 at the baseline (1000): closes at 40 on D1, 800 / 1000
+  #   = 0.8, and is sold whole at 0 on D2, (0 + 0) / 800 = 0: the line is
+  #   −0.2, −1 and has no point afterwards; its ttwror is −1, the value
+  #   scale's change.
+  # - Relic, bought 10 @ 50 on D1 (close 50) and closing at 40 on D2, is
+  #   delivered out whole at 0 on D3: 0, −0.2, −1 and no point afterwards.
+  # - Slate, never quoted, 10 @ 30 at the baseline, is sold whole at 0 on
+  #   D3: 0, 0, −1 and no point afterwards. Its sale is the loss, not a
+  #   trade-price basis step.
+  # - The category that holds nothing but Relic, and that category as the
+  #   filter's band, are Relic's line.
+  test "a holding written off whole at price 0 ends its line at −100 % on that day" do
+    world = base_world(name: "Losses", cash_name: "Cash", depot_name: "Depot")
+    w = %{world: world}
+    start = ~D[2026-04-01]
+    deposit!(world, "5000", start)
+    [quarry, relic, slate] = Enum.map(~w(Quarry Relic Slate), &create_security!(name: &1))
+
+    WorldFixtures.buy!(world, quarry, quantity: "20", price: "50", date: start)
+    WorldFixtures.buy!(world, slate, quantity: "10", price: "30", date: start)
+    WorldFixtures.buy!(world, relic, quantity: "10", price: "50", date: ~D[2026-04-28])
+    WorldFixtures.sell!(world, quarry, quantity: "20", price: "0", date: ~D[2026-04-29])
+    delivery!(world, relic, "outbound_delivery", "10", ~D[2026-04-30], "0")
+    WorldFixtures.sell!(world, slate, quantity: "10", price: "0", date: ~D[2026-04-30])
+
+    WorldFixtures.put_quotes!(quarry, [{start, "50"}, {~D[2026-04-28], "40"}])
+    WorldFixtures.put_quotes!(relic, [{~D[2026-04-28], "50"}, {~D[2026-04-29], "40"}])
+
+    {:ok, tree} = Classifications.create_classification(Actor.owner_ui(), %{name: "Fates"})
+    lost = category!(tree, "Lost")
+    assign!(relic, tree, lost)
+
+    r = lines!(w, level: :security)
+    values = lines!(w, level: :security, scale: :value)
+
+    for {security, returns} <- [
+          {quarry, ["-0.2", "-1", nil, nil, nil, nil]},
+          {relic, ["0", "-0.2", "-1", nil, nil, nil]},
+          {slate, ["0", "0", "-1", nil, nil, nil]}
+        ] do
+      line = band(r, "security:#{security.id}")
+      assert_returns(line, returns, security.name)
+      assert Decimal.equal?(line.ttwror, d("-1")), security.name
+    end
+
+    assert Decimal.equal?(band(values, "security:#{quarry.id}").change, d("-1"))
+
+    for opts <- [[classification_id: tree.id], [category_id: lost.id]] do
+      c = lines!(w, [level: :category] ++ opts)
+      line = band(c, "category:#{lost.id}")
+      assert_returns(line, ["0", "-0.2", "-1", nil, nil, nil], "Lost #{inspect(opts)}")
+    end
+
+    filtered = lines!(w, level: :security, category_id: lost.id)
+    assert_returns(filtered.parent, ["0", "-0.2", "-1", nil, nil, nil], "Lost, the parent")
+  end
+
   # User story (FR-57; Sprint 28 plan S3: "the walk's other outputs
   # byte-identical, pinned"):
   # As a local portfolio maintainer,

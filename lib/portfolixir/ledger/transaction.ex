@@ -513,6 +513,17 @@ defmodule Portfolixir.Ledger.Transaction do
   def amount_columns,
     do: [{:quantity, @quantity_column} | Enum.map(@money_fields, &{&1, @money_column})]
 
+  @doc """
+  `value` as the column of the amount `field` keeps it, rounded to its scale
+  (ADR-0016 §2): the value the changeset judges and stores. The import judges
+  a row's figures by it, so one the ledger rounds to 0 is no amount.
+  """
+  @spec column_value(atom(), Decimal.t()) :: Decimal.t()
+  def column_value(field, %Decimal{} = value) do
+    {_precision, scale} = Keyword.fetch!(amount_columns(), field)
+    BoundedDecimal.round_to_scale(value, scale)
+  end
+
   defp bound_to_columns(changeset) do
     amount_columns()
     |> Enum.reduce(changeset, fn {field, column}, acc ->

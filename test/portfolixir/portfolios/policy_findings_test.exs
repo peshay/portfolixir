@@ -7,6 +7,7 @@ defmodule Portfolixir.Portfolios.PolicyFindingsTest do
   alias Portfolixir.Actor
   alias Portfolixir.Buckets
   alias Portfolixir.Classifications
+  alias Portfolixir.Ledger
   alias Portfolixir.Portfolios.Allocation
   alias Portfolixir.Portfolios.PolicyFindings
   alias Portfolixir.Portfolios.PolicyRules
@@ -334,6 +335,54 @@ defmodule Portfolixir.Portfolios.PolicyFindingsTest do
     assert %{state: :undetermined, reason: :unvalued, value: nil} = finding(result, foreign_cap)
     assert %{state: :ok, value: value} = finding(result, unheld_cap)
     assert Decimal.equal?(value, d("0"))
+  end
+
+  # Acceptance criteria (ADR-0049 §2):
+  # - A category without a target that an oversold holding takes below zero
+  #   weighs what the allocation's row says, a negative weight, and not the
+  #   0 % of a category that holds nothing.
+  test "a category below zero weighs its negative share, not 0 %",
+       %{world: world, tree: tree} do
+    {:ok, satellites} =
+      Classifications.create_category(Actor.owner_ui(), %{
+        classification_id: tree.id,
+        name: "Satellites"
+      })
+
+    doomed = create_security!(name: "Doomed Co.", ticker: "DOOM")
+
+    {:ok, _} =
+      Classifications.assign_security(Actor.owner_ui(), doomed.id, tree.id, satellites.id)
+
+    {:ok, _} =
+      Ledger.create_transaction(Actor.owner_ui(), %{
+        portfolio_id: world.portfolio.id,
+        securities_account_id: world.depot.id,
+        security_id: doomed.id,
+        type: "outbound_delivery",
+        date: Date.add(today(), -2),
+        quantity: "20",
+        currency_code: "EUR"
+      })
+
+    put_quote!(doomed, Date.add(today(), -2), "100")
+
+    floor =
+      rule!(world, "Satellites at least 0 %", %{
+        subject_type: "category",
+        classification_id: tree.id,
+        category_id: satellites.id,
+        measure: "weight",
+        kind: "floor",
+        threshold: "0",
+        severity: "warn"
+      })
+
+    # −2 000 of 10 000 − 2 000.
+    assert %{state: :breached, value: value} =
+             world.portfolio.id |> PolicyFindings.for_portfolio() |> finding(floor)
+
+    assert Decimal.equal?(value, d("-25"))
   end
 
   # Acceptance criteria (ADR-0049 §2):

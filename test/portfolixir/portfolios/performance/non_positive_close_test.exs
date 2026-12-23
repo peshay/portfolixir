@@ -351,18 +351,21 @@ defmodule Portfolixir.Portfolios.Performance.NonPositiveCloseTest do
              performance_view_contribution: 8,
              # 2 by this move; 3 since the basis names a category and a
              # classification by kind and id (N-10); 4 since a view's trade
-             # costs follow its shares (#1510).
-             performance_bands: 4,
-             performance_view_bands: 4,
+             # costs follow its shares (#1510); 5 since a band written off
+             # whole at price 0 has its point on that day.
+             performance_bands: 5,
+             performance_view_bands: 5,
              # 5 and 3 by this move; 6 and 4 since a split counts from its
-             # date in the display basis (Sprint 33 closing act).
-             benchmark_comparison: 6,
+             # date in the display basis (Sprint 33 closing act); 7 since a
+             # short window's MWR pair is solved for its own days.
+             benchmark_comparison: 7,
              portfolio_metrics: 4,
              # 3 by this move; 4 since a booking counts from its date
              # (#1509); 5 since a position is valued at its price on
              # today (#1508); 6 since a plan has one sum and the cash
-             # target is a share of the whole (#1484, Sprint 37 A1 and A2).
-             policy_findings: 6,
+             # target is a share of the whole (#1484, Sprint 37 A1 and A2); 7
+             # since a category below zero has the weight of its row.
+             policy_findings: 7,
              security_metrics: 1,
              security_cycles: 1
            }

@@ -7,7 +7,9 @@ defmodule PortfolixirWeb.ApiV1TargetsTest do
   alias Portfolixir.Actor
   alias Portfolixir.Buckets
   alias Portfolixir.Classifications
+  alias Portfolixir.Portfolios.TargetPlan
   alias Portfolixir.Portfolios.Targets
+  alias Portfolixir.Repo
 
   @auth {"authorization", "Bearer test-api-token"}
 
@@ -1129,6 +1131,64 @@ defmodule PortfolixirWeb.ApiV1TargetsTest do
       })
 
     assert %{"errors" => %{"cash_target_weight" => [_ | _]}} = json_response(response, 422)
+  end
+
+  # User story:
+  # As an API client (and the LLM I connect over MCP) steering a cash quote,
+  # I want a cash-target write that names no weight refused, and every other
+  # one answered with what is stored,
+  # so that a misspelt field never takes a stored target away unseen.
+  #
+  # Acceptance criteria:
+  # - A body without `cash_target_weight`, empty or with the key misspelt,
+  #   answers 422 on `cash_target_weight`, beside the row "cash", and leaves
+  #   the target as stored, the Gesamt scope's and a view's.
+  # - `null` clears the target, and so does a blank text; both answer null.
+  # - A weight answers as GET reads it, not as it was spelled.
+  # - A clear where nothing is stored stores nothing, in either spelling.
+  test "a cash-target write without its weight is refused and keeps the stored target",
+       %{conn: conn} do
+    %{portfolio: portfolio} = setup_world()
+    {:ok, view} = Buckets.create_view(Actor.owner_ui(), %{name: "Stocks", include_all: true})
+    path = "/api/v1/portfolios/#{portfolio.id}/cash_target"
+
+    for scope <- [%{}, %{"view" => view.id}] do
+      stored = Map.put(scope, "cash_target_weight", "0.15")
+      assert conn |> put_json(path, stored) |> json_response(200)
+
+      for weightless <- [%{}, %{"cash_target_weigth" => "0.25"}] do
+        body = Map.merge(scope, weightless)
+
+        assert conn |> put_json(path, body) |> json_response(422) ==
+                 %{"errors" => %{"cash_target_weight" => ["is required"], "row" => "cash"}}
+
+        assert conn |> get_json("#{path}?#{URI.encode_query(scope)}") |> json_response(200) ==
+                 %{"data" => %{"cash_target_weight" => "0.15"}}
+      end
+    end
+  end
+
+  test "a cash-target write answers the stored target, and a clear stores no empty one",
+       %{conn: conn} do
+    %{portfolio: portfolio} = setup_world()
+    path = "/api/v1/portfolios/#{portfolio.id}/cash_target"
+    weight = &(&1 |> json_response(200) |> get_in(["data", "cash_target_weight"]))
+    put_weight = &weight.(put_json(conn, path, %{"cash_target_weight" => &1}))
+    read = fn -> weight.(get_json(conn, path)) end
+
+    for clear <- [nil, "", " "] do
+      assert {clear, put_weight.(clear)} == {clear, nil}
+      assert {clear, Repo.aggregate(TargetPlan, :count)} == {clear, 0}
+    end
+
+    for {sent, stored} <- [{"0.10", "0.1"}, {"1.5e-1", "0.15"}, {"+.25", "0.25"}] do
+      assert {sent, put_weight.(sent), read.()} == {sent, stored, stored}
+    end
+
+    for clear <- [nil, "", " "] do
+      assert put_weight.("0.15") == "0.15"
+      assert {clear, put_weight.(clear), read.()} == {clear, nil, nil}
+    end
   end
 
   test "returns 404 reading the cash target of an unknown portfolio", %{conn: conn} do

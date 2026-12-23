@@ -17,6 +17,7 @@ defmodule PortfolixirWeb.TransactionManagementLive do
   alias PortfolixirWeb.ColumnPicker
   alias PortfolixirWeb.ControlBar
   alias PortfolixirWeb.DecimalInput
+  alias PortfolixirWeb.ExcludedSales
   alias PortfolixirWeb.FieldLabel
   alias PortfolixirWeb.LiveParam
   alias PortfolixirWeb.PrivacyMode
@@ -102,6 +103,7 @@ defmodule PortfolixirWeb.TransactionManagementLive do
      |> assign(:editing_fixed, nil)
      |> assign(:editing_cash, nil)
      |> assign(:editing_legless, nil)
+     |> assign(:editing_currency, nil)
      |> assign(:editing_stored_cash, nil)
      |> assign(:deleting, nil)
      |> assign(:row_menu_id, nil)
@@ -658,6 +660,7 @@ defmodule PortfolixirWeb.TransactionManagementLive do
           editing?={@editing_id != nil}
           editing_cash={@editing_cash}
           editing_legless={@editing_legless}
+          editing_currency={@editing_currency}
           editing_stored_cash={@editing_stored_cash}
           transaction_form={@transaction_form}
           form_errors={@form_errors}
@@ -717,6 +720,7 @@ defmodule PortfolixirWeb.TransactionManagementLive do
      |> assign(:editing_fixed, nil)
      |> assign(:editing_cash, nil)
      |> assign(:editing_legless, nil)
+     |> assign(:editing_currency, nil)
      |> assign(:editing_stored_cash, nil)
      |> assign(:transaction_form, @transaction_form)
      |> assign(:form_errors, %{})
@@ -763,7 +767,7 @@ defmodule PortfolixirWeb.TransactionManagementLive do
      socket
      |> assign(:transaction_form, params)
      |> assign(:form_errors, %{})
-     |> assign(:sell_preview, compute_sell_preview(params))}
+     |> assign(:sell_preview, compute_sell_preview(params, socket.assigns))}
   end
 
   def handle_event("filter_changed", %{"filters" => filters}, socket) do
@@ -838,6 +842,12 @@ defmodule PortfolixirWeb.TransactionManagementLive do
        # stored without its legs is corrected in the currency it is stored
        # in; the server holds that fact, not the form's hidden field.
        |> assign(:editing_legless, legless_booking(transaction, socket.assigns))
+       # An imported trade booked in its account's currency is corrected in
+       # that currency too: another depot never relabels its price and cash.
+       |> assign(
+         :editing_currency,
+         SettlementForm.kept_currency(transaction, socket.assigns.securities)
+       )
        # ADR-0053, amendment of 2026-11-02 (#1371, board 02 ①a): a buy or
        # sell that stores its cash and no settlement legs shows that cash,
        # and an edit of its figures states it.
@@ -975,15 +985,11 @@ defmodule PortfolixirWeb.TransactionManagementLive do
     # free-text field the user could mistype (#473).
     # ADR-0015, amendment of 2026-11-01 (#1335): a cross-currency trade
     # stored without its legs keeps the currency it is stored in; no edit in
-    # the drawer turns it into a cross-currency booking.
+    # the drawer turns it into a cross-currency booking. So does one in the
+    # importer's account-currency form.
     currency =
-      case socket.assigns.editing_legless do
-        %{booking: booking} ->
-          booking
-
-        nil ->
-          derived_currency(socket.assigns.securities_accounts, params["securities_account_id"])
-      end
+      socket.assigns.editing_currency ||
+        derived_currency(socket.assigns.securities_accounts, params["securities_account_id"])
 
     params =
       params
@@ -991,12 +997,14 @@ defmodule PortfolixirWeb.TransactionManagementLive do
       |> put_portfolio_from_depot(socket.assigns.securities_accounts)
       |> maybe_put_currency(currency)
 
+    pair = settlement_pair(params, socket.assigns)
+    params = SettlementForm.in_account_currency(params, pair)
+
     # #869: the figures are read by the one decimal-input rule; the form keeps
     # them exactly as typed, so a refusal never rewrites "2,5" into "2.5".
     # #395: a cross-currency trade is booked in the security's currency with
     # its settlement; a missing settlement amount is named on its field.
     with {:figures, {:ok, figures}} <- {:figures, DecimalInput.cast(params, @decimal_fields)},
-         pair = settlement_pair(params, socket.assigns),
          {:ok, prepared} <- SettlementForm.prepare(figures, pair) do
       prepared = keep_stated_cash(prepared, figures, cash_field(params, pair, socket.assigns))
       save_booking(socket, params, book_trade(socket.assigns.editing_id, prepared))
@@ -1053,6 +1061,7 @@ defmodule PortfolixirWeb.TransactionManagementLive do
     |> assign(:editing_fixed, nil)
     |> assign(:editing_cash, nil)
     |> assign(:editing_legless, nil)
+    |> assign(:editing_currency, nil)
     |> assign(:editing_stored_cash, nil)
   end
 
@@ -1257,6 +1266,7 @@ defmodule PortfolixirWeb.TransactionManagementLive do
          |> assign(:editing_fixed, nil)
          |> assign(:editing_cash, nil)
          |> assign(:editing_legless, nil)
+         |> assign(:editing_currency, nil)
          |> assign(:editing_stored_cash, nil)
          |> load_state()}
 
@@ -1379,12 +1389,16 @@ defmodule PortfolixirWeb.TransactionManagementLive do
   # the ledger then checks against the new figures (StatedCash.validate/2,
   # the L-lane lens of the closing act). Its account-mode form (the
   # importer's) names no pair whatever its security, so the currencies are
-  # read here.
+  # read here; it keeps its stored currency, so no other depot's and
+  # security's shared one is what the form books it in.
   defp cash_field(_form, _pair, %{editing_stored_cash: nil}), do: nil
   defp cash_field(_form, %{} = _pair, _assigns), do: nil
 
   defp cash_field(form, nil, %{editing_stored_cash: %{cross?: true} = stored} = assigns) do
-    if currency = one_currency(form, assigns), do: %{stored | currency: currency}
+    currency = one_currency(form, assigns)
+
+    if currency && assigns.editing_currency in [nil, currency],
+      do: %{stored | currency: currency}
   end
 
   defp cash_field(_form, nil, %{editing_stored_cash: stored}), do: stored
@@ -2323,15 +2337,31 @@ defmodule PortfolixirWeb.TransactionManagementLive do
   # Issue #620: the FIFO consumption preview for the sell being entered.
   # Computed on every form change once type=sell, a security and a positive
   # quantity are set; the price is optional (the ledger falls back to the
-  # latest stored close). The entered price is read as the security's own
-  # currency — the same currency a bookable manual sell is priced in.
-  defp compute_sell_preview(%{"type" => "sell"} = params) do
+  # latest stored close). The entered price is read in the currency the save
+  # books it in: the security's, or for an imported or legless sale the one
+  # it is stored in. The ledger matches the sale on its own date (today while
+  # none is typed; a half-typed one previews nothing), at the rate its
+  # settlement figures give, and without the stored booking it corrects, so
+  # the preview is the trade the save leaves.
+  defp compute_sell_preview(%{"type" => "sell"} = params, assigns) do
     with {:ok, security_id} <- LiveParam.fetch_id(params["security_id"]),
-         {:ok, quantity} <- parse_form_decimal(params["quantity"]) do
+         {:ok, quantity} <- parse_form_decimal(params["quantity"]),
+         {:ok, date} <- parse_sale_date(params["date"]) do
+      pair = settlement_pair(params, assigns)
+      account = derived_currency(assigns.securities_accounts, params["securities_account_id"])
+
+      opts = [
+        date: date,
+        transaction_id: assigns.editing_id,
+        currency_code: if(pair, do: pair.security, else: assigns.editing_currency || account),
+        account_currency: account,
+        settlement_fx_rate: SettlementForm.rate(params, pair)
+      ]
+
       opts =
         case parse_form_decimal(params["price"]) do
-          {:ok, price} -> [price: price]
-          _no_price -> []
+          {:ok, price} -> [{:price, price} | opts]
+          _no_price -> opts
         end
 
       Ledger.sell_consumption_preview(security_id, quantity, opts)
@@ -2340,7 +2370,10 @@ defmodule PortfolixirWeb.TransactionManagementLive do
     end
   end
 
-  defp compute_sell_preview(_params), do: nil
+  defp compute_sell_preview(_params, _assigns), do: nil
+
+  defp parse_sale_date(blank) when blank in ["", nil], do: {:ok, nil}
+  defp parse_sale_date(value), do: BoundedDate.parse(value)
 
   # A finite decimal only (E25 S4, F17): `NaN` or `Infinity` typed into the
   # drawer is not a quantity, and would raise in the comparison below. Read by
@@ -2386,6 +2419,9 @@ defmodule PortfolixirWeb.TransactionManagementLive do
 
   defp sell_preview_hint(%{gross_gain: nil, undecomposed_reason: :no_price}),
     do: gettext("No price is available for this security.")
+
+  defp sell_preview_hint(%{gross_gain: nil, undecomposed_reason: reason}),
+    do: ExcludedSales.definition(reason)
 
   defp sell_preview_hint(_lot), do: nil
 
@@ -2585,11 +2621,6 @@ defmodule PortfolixirWeb.TransactionManagementLive do
   end
 
   defp derived_currency(_accounts, _depot_id), do: nil
-
-  defp stored_or_derived_currency(%{booking: booking}, _accounts, _depot_id), do: booking
-
-  defp stored_or_derived_currency(nil, accounts, depot_id),
-    do: derived_currency(accounts, depot_id)
 
   defp maybe_put_currency(params, nil), do: params
   defp maybe_put_currency(params, currency), do: Map.put(params, "currency_code", currency)
@@ -2977,6 +3008,7 @@ defmodule PortfolixirWeb.TransactionManagementLive do
   attr(:editing?, :boolean, default: false)
   attr(:editing_cash, :any, default: nil)
   attr(:editing_legless, :any, default: nil)
+  attr(:editing_currency, :string, default: nil)
   attr(:editing_stored_cash, :any, default: nil)
   attr(:cash_accounts, :list, default: [])
   attr(:portfolio_tags, :map, default: %{cash: %{}, depot: %{}})
@@ -3254,7 +3286,7 @@ defmodule PortfolixirWeb.TransactionManagementLive do
         />
 
         <p class="form-help" data-role="derived-currency">
-          <%= case {@settlement_pair, stored_or_derived_currency(@editing_legless, @securities_accounts, @transaction_form["securities_account_id"])} do %>
+          <%= case {@settlement_pair, @editing_currency || derived_currency(@securities_accounts, @transaction_form["securities_account_id"])} do %>
             <% {%{security: security, account: account}, _currency} -> %>
               <%= gettext("Price in %{security} · cash in %{account}",
                 security: security,
@@ -3358,13 +3390,17 @@ defmodule PortfolixirWeb.TransactionManagementLive do
            on the ADR-0033 currency basis, so this panel and the
            trades surface cannot disagree. --%>
       <section
-        :if={not @cash? and @sell_preview && @sell_preview.lots != []}
+        :if={not @cash? and @sell_preview}
         id="sell-lot-preview"
         class="workspace-section"
         data-role="sell-lot-preview"
       >
         <h3><%= gettext("Lots consumed by this sale (FIFO)") %></h3>
-        <details class="metric-tooltip metric-tooltip--inline metric-tooltip--labelled" data-role="gross-gain-info">
+        <details
+          :if={@sell_preview.lots != []}
+          class="metric-tooltip metric-tooltip--inline metric-tooltip--labelled"
+          data-role="gross-gain-info"
+        >
           <summary aria-label={gettext("About the gross gain")}>ⓘ <%= gettext("Gross gain") %></summary>
           <p role="tooltip">
             <%= gettext(
@@ -3373,27 +3409,41 @@ defmodule PortfolixirWeb.TransactionManagementLive do
           </p>
         </details>
         <p
-          :if={@sell_preview.price_source == :quote}
+          :if={@sell_preview.lots != [] and @sell_preview.price_source == :quote}
           class="form-help"
           data-role="preview-price-hint"
         >
-          <%= gettext("Priced at the latest stored price: %{price}.",
-            price: stored_figure(@sell_preview.sell_price)
-          ) %>
+          <%= if @sell_preview.price_restated,
+            do:
+              gettext("Priced at the latest stored price, in the shares of the sale's day: %{price}.",
+                price: stored_figure(@sell_preview.sell_price)
+              ),
+            else:
+              gettext("Priced at the latest stored price: %{price}.",
+                price: stored_figure(@sell_preview.sell_price)
+              ) %>
         </p>
         <%!-- #1369 (board 02 ①b): without a quote, the price the holdings
              value the position at, its source and date named. --%>
         <p
-          :if={@sell_preview.price_source == :trade}
+          :if={@sell_preview.lots != [] and @sell_preview.price_source == :trade}
           class="form-help"
           data-role="preview-price-hint"
         >
-          <%= gettext("Priced at the last own trade price: %{price} (%{date}).",
-            price: stored_figure(@sell_preview.sell_price),
-            date: PortfolixirWeb.Format.date(@sell_preview.price_date)
-          ) %>
+          <%= if @sell_preview.price_restated,
+            do:
+              gettext(
+                "Priced at the last own trade price, in the shares of the sale's day: %{price} (%{date}).",
+                price: stored_figure(@sell_preview.sell_price),
+                date: PortfolixirWeb.Format.date(@sell_preview.price_date)
+              ),
+            else:
+              gettext("Priced at the last own trade price: %{price} (%{date}).",
+                price: stored_figure(@sell_preview.sell_price),
+                date: PortfolixirWeb.Format.date(@sell_preview.price_date)
+              ) %>
         </p>
-        <div class="data-table-wrapper">
+        <div :if={@sell_preview.lots != []} class="data-table-wrapper">
           <table id="sell-lot-preview-table">
             <thead>
               <tr>
@@ -3417,16 +3467,16 @@ defmodule PortfolixirWeb.TransactionManagementLive do
                        figure rule — so one booking reads alike on both. --%>
                   <td><%= format_quantity(lot.quantity) %></td>
                   <td data-role="preview-buy-price">
-                    <%= if lot.buy_price_native do %>
-                      <%= stored_figure(lot.buy_price_native) %>
-                      <small><%= @sell_preview.security_currency %></small>
+                    <%= if lot.entry_price do %>
+                      <%= stored_figure(lot.entry_price) %>
+                      <small><%= @sell_preview.currency_code %></small>
                     <% else %>
                       —
                     <% end %>
                   </td>
                   <td class={gain_class(lot.gross_gain)} title={sell_preview_hint(lot)}>
                     <%= signed_or_dash(lot.gross_gain) %>
-                    <small :if={lot.gross_gain}><%= @sell_preview.security_currency %></small>
+                    <small :if={lot.gross_gain}><%= @sell_preview.currency_code %></small>
                   </td>
                   <%= if sell_preview_cross_currency?(@sell_preview) do %>
                     <td class={gain_class(lot.price_return_abs)}>
@@ -3449,7 +3499,7 @@ defmodule PortfolixirWeb.TransactionManagementLive do
                 <td class={gain_class(@sell_preview.total_gross_gain)} data-role="preview-total">
                   <%= signed_or_dash(@sell_preview.total_gross_gain) %>
                   <small :if={@sell_preview.total_gross_gain}>
-                    <%= @sell_preview.security_currency %>
+                    <%= @sell_preview.currency_code %>
                   </small>
                 </td>
                 <td :if={sell_preview_cross_currency?(@sell_preview)} colspan="3"></td>

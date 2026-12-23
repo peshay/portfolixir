@@ -44,12 +44,16 @@ defmodule Portfolixir.Imports.PortfolioPerformance.CsvParser do
     account's or a security's own list writes the receiving side too, so a
     file assembled from such lists can carry both. Each transfer is booked
     once, from the sending row, and the receiving row it pairs with is a row
-    warning naming that row. A transfer row with a blank `Konto` or
-    `Gegenkonto`, either side, is a row error (#1044), and so is a Kauf or
-    Verkauf with a blank `Gegenkonto`, its cash account: the ledger has no
-    account to book it on. A transfer row with the same name in both is no
-    error here: its two legs are one account, and the apply skips it and
-    lists it under the internal transfers (ADR-0050 §5).
+    warning naming that row. A row of any kind with a blank `Konto`, and a
+    transfer, a Kauf or a Verkauf with a blank `Gegenkonto`, is a row error
+    (#1044): the ledger has no account or depot to book it on. A transfer
+    row with the same name in both is no error here: its two legs are one
+    account, and the apply skips it and lists it under the internal
+    transfers (ADR-0050 §5).
+  - A trade, a dividend and a share movement need their `Wertpapier`, a row
+    that moves shares a `Stück` above 0, and a Kauf or a Verkauf a `Kurs` of
+    at least 0; a row without them, and a delivery whose `Kurs` is below 0,
+    is a row error: the ledger books none of them.
   - **A row is numbered as a spreadsheet shows the file** (#1128): the
     header is row 1 and the first booking row 2. The number names the row in
     a row error, the receiving side's warning, a split-off refund's id and
@@ -255,7 +259,7 @@ defmodule Portfolixir.Imports.PortfolioPerformance.CsvParser do
 
   defp refund_cell(cell) do
     case Decimals.parse_de(cell) do
-      {:ok, %Decimal{} = taxes} -> if Decimal.negative?(taxes), do: 1, else: 0
+      {:ok, taxes} -> if PortfolioPerformance.negative?(:taxes, taxes), do: 1, else: 0
       _other -> 0
     end
   end
@@ -453,18 +457,19 @@ defmodule Portfolixir.Imports.PortfolioPerformance.CsvParser do
         companion_entries: companions
       }
 
-      # #1044: a row without an account to book on first; then E25 S4 (G24)
-      # and S5 (F33): a security that names nothing, and text the ledger
-      # would refuse, are this row's error; then a Gesamtpreis that
-      # contradicts the Betrag (ADR-0053 §2), so a value no column holds is
-      # named first; then a refund the row's own cash leg cannot carry (A8,
-      # #1188); then a credit that would book 0 or less (A5, #1118).
+      # #1044: a row without an account to book on first; then what
+      # `PortfolioPerformance.row_error/1` names in both formats, a kind that
+      # books on a security without one first; then a Kurs the ledger could
+      # not book; then a Gesamtpreis that contradicts the Betrag (ADR-0053
+      # §2), so a value no column holds is named first; then a refund the
+      # row's own cash leg cannot carry (A8, #1188); then a credit that would
+      # book 0 or less (A5, #1118).
       readings = %{betrag: gross, total: total, fees: raw_fees, taxes: raw_taxes}
       direction = PortfolioPerformance.direction(kind, side)
 
       with nil <-
              account_error(kind, cells) || PortfolioPerformance.row_error(entry) ||
-               reading_error(direction, readings, cells),
+               kurs_error(entry) || reading_error(direction, readings, cells),
            nil <-
              PortfolioPerformance.refund_refusal(
                entry,
@@ -485,7 +490,9 @@ defmodule Portfolixir.Imports.PortfolioPerformance.CsvParser do
   end
 
   # #1044: a row that names no account the ledger could book it on is the
-  # row's error, so the apply never refuses the whole file on it. A transfer
+  # row's error, so the apply never refuses the whole file on it. Every kind
+  # books on its `Konto`: the depot of a buy, a sell or a delivery, the cash
+  # account of a dividend, a deposit and every other cash row. A transfer
   # moves money or shares between two accounts or depots, so it needs both
   # `Konto` and `Gegenkonto`, whichever side the row is (`own_and_other/3`
   # turns a receiving row's sides, so the apply would otherwise name the
@@ -505,16 +512,38 @@ defmodule Portfolixir.Imports.PortfolioPerformance.CsvParser do
   defp account_error(kind, _konto, nil) when kind in @transfer_kinds,
     do: gettext("transfer without a counter account — row not imported")
 
-  defp account_error(kind, nil, _gegenkonto) when kind in @transfer_kinds,
-    do: gettext("transfer without an account — row not imported")
-
   defp account_error("buy", _konto, nil),
     do: gettext("buy without a counter account — row not imported")
 
   defp account_error("sell", _konto, nil),
     do: gettext("sell without a counter account — row not imported")
 
+  defp account_error(kind, nil, _gegenkonto), do: PortfolioPerformance.no_account_message(kind)
   defp account_error(_kind, _konto, _gegenkonto), do: nil
+
+  # The ledger books a trade at a price of 0 or more and needs one, and
+  # refuses a delivery priced below 0, which may have none. A row whose Kurs
+  # breaks that is the row's error, so the apply never refuses the whole file
+  # on it. A security transfer's Kurs is never read.
+  defp kurs_error(%Entry{kind: kind, price: price}) when kind in ~w(buy sell) do
+    if is_nil(price) or PortfolioPerformance.negative?(:price, price), do: kurs_message(kind)
+  end
+
+  defp kurs_error(%Entry{kind: kind, price: price})
+       when kind in ~w(inbound_delivery outbound_delivery) do
+    if PortfolioPerformance.negative?(:price, price), do: kurs_message(kind)
+  end
+
+  defp kurs_error(%Entry{}), do: nil
+
+  defp kurs_message("buy"), do: gettext("buy without a Kurs of at least 0 — row not imported")
+  defp kurs_message("sell"), do: gettext("sell without a Kurs of at least 0 — row not imported")
+
+  defp kurs_message("inbound_delivery"),
+    do: gettext("inbound delivery with a Kurs below 0 — row not imported")
+
+  defp kurs_message("outbound_delivery"),
+    do: gettext("outbound delivery with a Kurs below 0 — row not imported")
 
   # ADR-0053 §1: the kinds without cash ignore every money cell, the
   # Gesamtpreis included, as they did before it was read.
@@ -623,15 +652,21 @@ defmodule Portfolixir.Imports.PortfolioPerformance.CsvParser do
   # PP CSV exports a single signed value per fee/tax column. Mirror the
   # JSON-parser semantics: abs() the magnitude into the parent entry,
   # emit a companion `tax_refund` for any negative tax amount, which the
-  # parent's cash leaves out (ADR-0053 §5, A1).
+  # parent's cash leaves out (ADR-0053 §5, A1). One the ledger rounds to 0
+  # is a tax of 0.
   defp normalize_fees_taxes(raw_fees, raw_taxes) do
     fees = raw_fees |> normalize_decimal() |> Decimal.abs()
     taxes_raw = normalize_decimal(raw_taxes)
 
-    if Decimal.compare(taxes_raw, 0) == :lt do
-      {fees, Decimal.new(0), Decimal.abs(taxes_raw)}
-    else
-      {fees, taxes_raw, nil}
+    cond do
+      PortfolioPerformance.negative?(:taxes, taxes_raw) ->
+        {fees, Decimal.new(0), Decimal.abs(taxes_raw)}
+
+      Decimal.lt?(taxes_raw, 0) ->
+        {fees, Decimal.new(0), nil}
+
+      true ->
+        {fees, taxes_raw, nil}
     end
   end
 

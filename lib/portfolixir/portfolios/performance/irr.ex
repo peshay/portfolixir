@@ -49,12 +49,31 @@ defmodule Portfolixir.Portfolios.Performance.IRR do
   at or below `−1`: one that rounds there is returned as `−0.999999`, the
   bracket's own floor.
 
-  Returns `Decimal.t()` on success and `nil` for every degenerate case —
-  fewer than two cashflows, all flows the same sign, one shared date, an
-  amount outside the range the one float step carries (a non-zero magnitude
-  below #{"1e-300"} or above #{"1e300"}, which only implausible stored data
-  reaches), no root found by either method within `max_iterations`. It never
-  raises; `solve/2` names the reason (E25 S4, G12).
+  ## The period rate of a short window (ADR-0034 §2)
+
+  A window under a year shows the period MWR, `(1 + r) ^ (days / 365) − 1`,
+  because a year of such days explodes: +2.5 % in one day is 820,000 % a
+  year, and -30 % in a week is a hair above `−1`. So the annual solve's
+  limits must not decide whether the period has a rate. Where that solve
+  finds none, the same solver runs once more with the days the flows span as
+  its time unit, in which the root is the move itself. That root counts only
+  where it is the one rate that solves the flows; where several can, none is
+  invented. Both figures come from the one unrounded root, each rounded once.
+  The annual rate is `nil` above 1000 (100,000 % a year), Newton's own limit.
+
+  The second solve states the MWR of a window that **held money on every one
+  of its days**, and only there. Where it did not (a view whose first position
+  was bought inside the window, a portfolio paid out before its end), the rate
+  of the days with money would be compounded over the days without: +6 % in
+  three days reads 98,600 % for a year to date, the explosion §2 keeps off the
+  screen. The MWR is then `nil`, as the annual rate above the limit is.
+
+  There is no rate in every degenerate case: fewer than two cashflows, all
+  flows the same sign, one shared date, an amount outside the range the one
+  float step carries (a non-zero magnitude below #{"1e-300"} or above
+  #{"1e300"}, which only implausible stored data reaches), no root found by
+  either method within `max_iterations`, an annual rate above 1000. The solver
+  never raises; `solve/2` names the reason (E25 S4, G12).
   """
 
   @type cashflow :: {Date.t(), Decimal.t()}
@@ -71,7 +90,8 @@ defmodule Portfolixir.Portfolios.Performance.IRR do
   @default_max_iterations 200
   @newton_guess 0.1
   # Newton stays inside (−1, 1e3]: below −1 the NPV is undefined, and beyond
-  # 1000 (100,000% p.a.) a "root" is a numeric artefact, not a return.
+  # 1000 (100,000% p.a.) a "root" is a numeric artefact, not a return. An
+  # annual rate restated from a shorter time unit keeps the same limit.
   @newton_max_rate 1.0e3
   # The magnitudes the solver's float step carries with room to sum and
   # discount: a non-zero amount outside them is not converted (E25 S4, G12).
@@ -85,11 +105,17 @@ defmodule Portfolixir.Portfolios.Performance.IRR do
   @floor_rate Decimal.new("-0.999999")
 
   @doc """
-  Computes the IRR for a period summary (a `summarise/2` result).
+  Computes both money-weighted figures of a period summary (a `summarise/2`
+  result): `irr`, the rate per year, and `mwr`, the same rate over the days
+  from the summary's `start_date` to its `end_date`, not annualized (ADR-0034
+  §2).
 
   Builds the cashflow vector from the summary's `start_value`, daily `series`
-  flows and `end_value`, then solves `NPV(r) = 0`. Returns `Decimal.t()` or
-  `nil`.
+  flows and `end_value`, then solves `NPV(r) = 0`. Each figure is a
+  `Decimal.t()` or `nil`. `irr` alone is `nil` where the year's rate lies
+  above 1000 and the window held money on each of its days, as the `value` of
+  its `series` says; where it did not, `mwr` is `nil` for a year's rate the
+  annual solve cannot reach.
 
   Options (all injectable for deterministic tests):
 
@@ -99,39 +125,60 @@ defmodule Portfolixir.Portfolios.Performance.IRR do
     * `:bracket` — `{lower, upper}` fallback-bisection rate bounds
       (default `{#{@default_lower}, #{@default_upper}}`).
   """
-  @spec for_summary(map(), keyword()) :: Decimal.t() | nil
+  @spec for_summary(map(), keyword()) :: %{irr: Decimal.t() | nil, mwr: Decimal.t() | nil}
   def for_summary(summary, opts \\ []) when is_map(summary) do
-    summary
-    |> cashflows()
-    |> compute(opts)
-  end
+    case root(cashflows(summary), opts) do
+      {:ok, root} ->
+        %{irr: annual(root), mwr: period(root, summary)}
 
-  @doc """
-  Solves `NPV(r) = 0` for an explicit list of dated cashflows.
-
-  Each cashflow is `{Date.t(), Decimal.t()}`; a positive amount is an inflow to
-  the investor. Returns `Decimal.t()` or `nil`.
-  """
-  @spec compute([cashflow()], keyword()) :: Decimal.t() | nil
-  def compute(cashflows, opts \\ []) do
-    case solve(cashflows, opts) do
-      {:ok, rate} -> rate
-      {:error, _reason} -> nil
+      {:error, _reason} ->
+        %{irr: nil, mwr: nil}
     end
   end
 
+  # The window's own rate. A root of the annual solve is restated for the
+  # window's days as it always was; one only the second solve found is stated
+  # where money was in on each of them, never stretched over days without.
+  defp period({_rate, unit} = root, summary) do
+    if unit == @days_per_year or held_throughout?(summary) do
+      root |> rate_over(Date.diff(summary.end_date, summary.start_date)) |> finalize()
+    end
+  end
+
+  # A value above zero at the end of every day before the window's last: the
+  # money may leave, or be lost, on the last day itself.
+  defp held_throughout?(%{series: series, end_date: end_date}) do
+    Enum.all?(series, fn
+      %{date: ^end_date} -> true
+      %{value: %Decimal{} = value} -> Decimal.compare(value, @zero) == :gt
+      _without_value -> true
+    end)
+  end
+
   @doc """
-  Solves `NPV(r) = 0` like `compute/2`, naming why there is no rate:
-  `{:ok, rate}` or `{:error, reason}` with `reason` one of
-  `:too_few_cashflows`, `:no_sign_change`, `:single_date`,
-  `:amount_out_of_range` and `:no_root`.
+  Solves `NPV(r) = 0` for an explicit list of dated cashflows, per year.
+
+  Each cashflow is `{Date.t(), Decimal.t()}`; a positive amount is an inflow to
+  the investor. Returns `{:ok, rate}`, or `{:error, reason}` naming why there
+  is no rate: `:too_few_cashflows`, `:no_sign_change`, `:single_date`,
+  `:amount_out_of_range` or `:no_root` (an annual rate above 1000 among
+  them). `for_summary/2`'s options.
   """
   @spec solve([cashflow()], keyword()) :: {:ok, Decimal.t()} | {:error, reason()}
-  def solve(cashflows, opts \\ [])
+  def solve(cashflows, opts \\ []) do
+    with {:ok, root} <- root(cashflows, opts) do
+      case annual(root) do
+        %Decimal{} = rate -> {:ok, rate}
+        nil -> {:error, :no_root}
+      end
+    end
+  end
 
-  def solve(cashflows, _opts) when length(cashflows) < 2, do: {:error, :too_few_cashflows}
+  # The unrounded root and the days of the time unit it was solved in. The
+  # annual solve comes first, so a rate it finds is the one it always was.
+  defp root(cashflows, _opts) when length(cashflows) < 2, do: {:error, :too_few_cashflows}
 
-  def solve(cashflows, opts) do
+  defp root(cashflows, opts) do
     cond do
       not sign_change?(cashflows) ->
         {:error, :no_sign_change}
@@ -140,11 +187,8 @@ defmodule Portfolixir.Portfolios.Performance.IRR do
         {:error, :single_date}
 
       true ->
-        with {:ok, points} <- numeric_points(cashflows) do
-          case root(points, opts) do
-            %Decimal{} = rate -> {:ok, rate}
-            nil -> {:error, :no_root}
-          end
+        with {:ok, flows} <- numeric_flows(cashflows) do
+          annual_root(flows, opts) || span_root(flows, opts) || {:error, :no_root}
         end
     end
   end
@@ -155,30 +199,51 @@ defmodule Portfolixir.Portfolios.Performance.IRR do
   defp single_dated?([{date, _amount} | rest]),
     do: Enum.all?(rest, fn {other, _amount} -> other == date end)
 
-  @doc """
-  De-annualizes a solved rate to the non-annualized period MWR for a window
-  of `days`: `(1 + rate)^(days / 365) − 1` (Act/365, ADR-0034 §2).
+  defp annual_root(flows, opts) do
+    points = Enum.map(flows, fn {day, amount} -> {day / @days_per_year, amount} end)
+    rate = solve_points(points, opts)
+    if rate, do: {:ok, {rate, @days_per_year}}
+  end
 
-  Substituting the period rate into the NPV equation reproduces the annual
-  solve exactly, so no second root-find is needed. Lives in this module so
-  float64 stays confined to the solver island; returns a `Decimal` rounded
-  to #{@scale} places, or `nil` for a nil rate.
-  """
-  @spec period_rate(Decimal.t() | nil, non_neg_integer()) :: Decimal.t() | nil
-  def period_rate(%Decimal{} = rate, days) when is_integer(days) and days >= 0 do
-    years = days / @days_per_year
+  defp span_root(flows, opts) do
+    {{first, _}, {last, _}} = Enum.min_max_by(flows, fn {day, _amount} -> day end)
+    span = last - first
+    points = Enum.map(flows, fn {day, amount} -> {(day - first) / span, amount} end)
+    rate = solve_points(points, opts)
+    tolerance = Keyword.get(opts, :tolerance, @default_tolerance)
+    if rate && only_rate?(points, rate, tolerance), do: {:ok, {rate, span}}
+  end
 
-    (1.0 + Decimal.to_float(rate))
-    |> :math.pow(years)
-    |> Kernel.-(1.0)
-    |> finalize()
+  # A root is the only one above −1 where the money invested, grown at it and
+  # moved by each flow, is never below zero before the last date: a higher
+  # rate then leaves more of it at every later date and a lower one less, so
+  # no other rate reaches the end value. In flows: the discounted ones up to
+  # every date before the last sum to zero or less, to the tolerance the root
+  # itself was accepted with: where all the money is out before the last date,
+  # that sum is the solver's remainder, and its sign says nothing. The sort
+  # puts a day's money in (negative) before its money out.
+  defp only_rate?(points, rate, tolerance) do
+    points
+    |> Enum.filter(fn {time, _amount} -> time < 1.0 end)
+    |> Enum.sort()
+    |> Enum.scan(0.0, fn {time, amount}, sum -> sum + amount / :math.pow(1.0 + rate, time) end)
+    |> Enum.all?(&(&1 <= tolerance))
+  end
+
+  # The root restated for a number of days: (1 + rate)^(days / unit) − 1.
+  # nil where that leaves the float range (E25 S4, G12), never a raise.
+  defp rate_over({rate, unit}, days) when days == unit, do: rate
+
+  defp rate_over({rate, unit}, days) do
+    :math.pow(1.0 + rate, days / unit) - 1.0
   rescue
-    # A solved rate compounded over a century-scale window can leave the
-    # float range; that period figure is absent, never a raise (E25 S4, G12).
     ArithmeticError -> nil
   end
 
-  def period_rate(_rate, _days), do: nil
+  defp annual(root) do
+    rate = rate_over(root, @days_per_year)
+    if rate && rate <= @newton_max_rate, do: finalize(rate)
+  end
 
   @doc """
   Derives the cashflow vector from a period summary.
@@ -241,12 +306,12 @@ defmodule Portfolixir.Portfolios.Performance.IRR do
     length(signs) > 1
   end
 
-  defp root(points, opts) do
+  defp solve_points(points, opts) do
     tolerance = Keyword.get(opts, :tolerance, @default_tolerance)
     max_iterations = Keyword.get(opts, :max_iterations, @default_max_iterations)
 
     case attempt_newton(points, tolerance, max_iterations) do
-      {:ok, rate} -> finalize(rate)
+      {:ok, rate} -> rate
       :error -> solve_bracketed(points, opts, tolerance, max_iterations)
     end
   end
@@ -301,18 +366,18 @@ defmodule Portfolixir.Portfolios.Performance.IRR do
   defp npv_derivative(points, rate) do
     base = 1.0 + rate
 
-    Enum.reduce(points, 0.0, fn {years, amount}, acc ->
-      acc - years * amount / :math.pow(base, years + 1.0)
+    Enum.reduce(points, 0.0, fn {time, amount}, acc ->
+      acc - time * amount / :math.pow(base, time + 1.0)
     end)
   end
 
-  # Converts the dated Decimal cashflows to `{years_from_first, amount_float}`
-  # once, at the solver boundary; the bisection then works purely on floats.
+  # Converts the dated Decimal cashflows to `{days_from_first, amount_float}`
+  # once, at the solver boundary; the solver then works purely on floats.
   # An amount the float step cannot carry is refused here, before the
   # conversion would raise (E25 S4, G12). The range is read on the flows as
   # given, so the degenerate reasons are the ones they were; the scaling
   # comes after it and before the float step.
-  defp numeric_points(cashflows) do
+  defp numeric_flows(cashflows) do
     {first_date, _amount} = hd(cashflows)
 
     if Enum.all?(cashflows, fn {_date, amount} -> float_range?(amount) end) do
@@ -320,7 +385,7 @@ defmodule Portfolixir.Portfolios.Performance.IRR do
        cashflows
        |> scaled()
        |> Enum.map(fn {date, amount} ->
-         {Date.diff(date, first_date) / @days_per_year, Decimal.to_float(amount)}
+         {Date.diff(date, first_date), Decimal.to_float(amount)}
        end)}
     else
       {:error, :amount_out_of_range}
@@ -364,8 +429,8 @@ defmodule Portfolixir.Portfolios.Performance.IRR do
   defp npv(points, rate) do
     base = 1.0 + rate
 
-    Enum.reduce(points, 0.0, fn {years, amount}, acc ->
-      acc + amount / :math.pow(base, years)
+    Enum.reduce(points, 0.0, fn {time, amount}, acc ->
+      acc + amount / :math.pow(base, time)
     end)
   end
 
@@ -385,7 +450,7 @@ defmodule Portfolixir.Portfolios.Performance.IRR do
 
     cond do
       abs(npv_mid) <= tolerance ->
-        finalize(mid)
+        mid
 
       npv_lower * npv_mid < 0.0 ->
         bisect(points, lower, mid, npv_lower, tolerance, iterations - 1)
@@ -399,6 +464,8 @@ defmodule Portfolixir.Portfolios.Performance.IRR do
   # reads as "-0" on the wire and is not a return: a zero is a zero. A rate
   # is never at or below −1 (ADR-0034 amendment 2026-10-02): one that rounds
   # there is the bracket's floor, −0.999999.
+  defp finalize(nil), do: nil
+
   defp finalize(rate) do
     rounded =
       rate

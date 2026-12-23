@@ -1137,6 +1137,104 @@ No booking that was correct changes, nothing is written, and no API or MCP
 surface changes: the import is an operator action, its preview without an
 `/api/v1` route or a tool (ADR-0029; the amendment of 2026-10-09).
 
+## Note (2026-12-22): the refusal list gains every row without its account or depot
+
+A note, not an amendment (the test review, C-11). The list named a transfer
+without one of its sides (#1044) and a CSV buy or sell without its
+`Gegenkonto`. Every other row that named no account or depot its kind books
+on previewed clean, and the apply then refused the whole file on "Cash
+account can't be blank".
+
+- **The refusal.** Such a row is now refused at the preview, and the rest of
+  the file previews and books. What a kind books on is what the ledger
+  requires of it (`Ledger.Transaction`). A CSV row needs its `Konto`, the
+  depot of a buy, a sell or a delivery and the cash account of any other
+  row: "deposit without an account — row not imported" ("Einlage ohne Konto
+  — Zeile nicht übernommen"), each kind in its own words. A JSON v1 row that
+  moves cash needs its `account` and reads the same; a trade or a delivery
+  needs its `portfolio`, "buy without a depot — row not imported"; a
+  security transfer without its `portfolio` reads "transfer without an
+  account", as the CSV's does.
+- **Its place** is that of a transfer without its other side, before a kind
+  that books on a security without one (#1305) and before `row_error/1`.
+- **A CSV row without its security.** #1305 named a JSON v1 row of a kind
+  that books on a security, without one; a CSV row of these kinds with a
+  blank `Wertpapier` still previewed clean and failed the whole file on
+  "Security can't be blank". Both formats now read "dividend without a
+  security — row not imported", in the place #1305 gives it.
+- **No hash changes:** the ledger refuses such a booking, so no such row was
+  ever stored. A name the ledger does not ask for, a dividend's depot or a
+  delivery's account, may still be missing.
+
+## Note (2026-12-22): the refusal list gains a row whose quantity or price the ledger refuses
+
+A note, not an amendment (the test review, C-12). A row that moves shares
+without a positive number of them, and a trade whose price is missing or
+below 0, previewed clean, and the apply then refused the whole file on
+"quantity must be greater than 0" or "price must be greater than or equal to
+0".
+
+- **The refusal.** Such a row is now refused at the preview, and the rest of
+  the file previews and books. The rule is the ledger's
+  (`Ledger.Transaction`), read on the value its column keeps, rounded first:
+  a buy, a sell, a delivery and a security transfer need a quantity above 0,
+  "buy without a quantity above 0 — row not imported" ("Kauf ohne Stückzahl
+  über 0 — Zeile nicht übernommen"), in both formats. A CSV buy or sell needs
+  a `Kurs` of at least 0, and a CSV delivery may have none, but not one below
+  0. A JSON v1 row states no price: a purchase's is its `amount` less its
+  fees and taxes, the taxes read with their sign (A2), so an `amount` below
+  them is refused with both figures. A sale's price falls below 0 only with
+  its cash, which A5 already refuses.
+- **Its place:** the quantity is checked in `row_error/1`, before the bounds
+  of the columns, so it is named before a price derived from it, and before
+  every check of the row's cash. The CSV's `Kurs` follows it, before §2's
+  check. The JSON purchase's price follows the fee refund (A9) and the refund
+  a row cannot carry (A8), so a row those name keeps their message.
+- **The cash is read the same way.** An amount the ledger's six decimals
+  round to 0 failed the whole file on "gross amount must be greater than 0".
+  It is now the 0 it books: a credit is A5's row error, any other row that
+  moves cash is skipped as one without an amount. A negative tax the ledger
+  rounds to 0, the residue a converter's binary floats leave (-2.2e-16), is
+  no refund, so none is split off (A1) or refused (A8), and such a fee is no
+  fee refund (A9). The hash keeps reading the figures it read before, the
+  fees by magnitude and the taxes without the residue.
+- **A remedy corrected beside it.** A9 names the price for a trade in its
+  security's currency and the settlement amount across currencies. A JSON row
+  without a `currency` books in EUR, and is now compared as EUR; before, it
+  counted as across currencies, whatever its security's.
+- **No hash changes.** The ledger, and the database behind it, refuse a
+  booking without a quantity above 0 and a trade below a price of 0, so no
+  such row was ever stored. A delivery priced below 0 could be stored before
+  the ledger bounded its price (#779); dropped again, its row is named here
+  instead of being counted as already imported, and nothing books twice.
+
+## Note (2026-12-22): A12 reads every key the pre-import check asks
+
+A note, not an amendment (the test review, C-10). A12 judges a row "as the
+apply's dry run judges it", and lists it when the economic layer matches it
+under A4's old reading. That layer asks more than A4's key:
+[ADR-0051](0051-contribution-analysis.html)'s amendment of 2026-10-09 (point
+4) has it ask for an interest row that names a security with no security too,
+under each cash reading, because the importer stored a coupon without its bond
+before. The correction looked up A4's key alone. A coupon stored at its Betrag
+and without its bond, 400.00 where its Gesamtpreis is 300.00, whose time a
+re-export moved by a minute, counted as already booked, and nothing said that
+its cash is 100.00 too high.
+
+- **The lookup.** The correction now looks up every key the pre-import check
+  asks for the row (`Applier.economic_keys/2`, which records those very
+  keys): the row with the security it names and, for such a coupon, with none.
+  The keys without the bond are left out when one with it finds a booking, so
+  a coupon stored with its bond keeps its line and its confirm, whatever
+  interest without a security the account was credited that day. As signed, a
+  row that a booked reading's key matches is booked as the file reads it, and
+  nothing is listed.
+- **The twin rule holds as signed**, with every key a row is looked up by: a
+  row without a hash hit claims every booking one of them matches. Two bonds'
+  equal coupons stored without their bonds are listed without a confirm, and
+  so are two rows whose coupons an earlier import collapsed into one booking.
+- **The confirm** writes the coupon's cash and never its bond, as ADR-0051's
+  amendment states.
 
 ## References
 

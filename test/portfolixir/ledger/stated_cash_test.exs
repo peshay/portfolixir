@@ -50,6 +50,32 @@ defmodule Portfolixir.Ledger.StatedCashTest do
     )
   end
 
+  defp dividend!(world, security, cash) do
+    {:ok, dividend} =
+      Ledger.create_transaction(
+        Actor.owner_ui(),
+        trade_attrs(world, security, %{type: "dividend", gross_amount: cash})
+      )
+
+    dividend
+  end
+
+  # An imported delivery stores no cash; the API takes one beside its price.
+  defp delivery!(world, security, cash) do
+    {:ok, delivery} =
+      Ledger.create_transaction(
+        Actor.owner_ui(),
+        trade_attrs(world, security, %{
+          type: "inbound_delivery",
+          quantity: "10",
+          price: "80.00",
+          gross_amount: cash
+        })
+      )
+
+    delivery
+  end
+
   defp edit(row, attrs), do: Ledger.update_transaction(Actor.owner_ui(), row, attrs)
 
   defp messages(changeset, field) do
@@ -337,6 +363,88 @@ defmodule Portfolixir.Ledger.StatedCashTest do
     assert {:ok, sell} = edit(buy, %{"type" => "sell", "gross_amount" => "794.00"})
     assert sell.type == "sell"
     assert Decimal.equal?(sell.gross_amount, Decimal.new("794.00"))
+  end
+
+  # User story:
+  # As the operator whose agent corrects a booking of the wrong kind,
+  # I want a dividend or a delivery turned into a buy or a sell to keep or
+  # state a cash its new figures give,
+  # so that the cash balance and the lot never read two costs for a trade
+  # that became one by an edit.
+  #
+  # Acceptance criteria (the amendment's point 1, "on every write"):
+  # - A dividend whose cash is 100.00, turned into a buy of 10 at 81.00, is
+  #   refused on gross_amount naming 810.00, whether it keeps the 100.00 or
+  #   states it, and nothing moves; with 810.00 it is stored.
+  # - The same into a sell with fees 3.00 and taxes 2.50 names 804.50.
+  # - A delivery of 10 at 80.00 with a cash of 500.00 names 800.00; its
+  #   price stays as stored, so a cash within the price's rounding (0.06) is
+  #   stored and one beyond it refused.
+  # - A delivery without a cash, turned into a buy that states 500.00, is
+  #   refused the same way; stating none, it is stored and follows its
+  #   figures.
+  # - A kept cash the new figures give needs no statement.
+  describe "another kind turned into a trade" do
+    test "a dividend keeps or states the cash its new figures give",
+         %{world: world, security: security} do
+      dividend = dividend!(world, security, "100.00")
+      as_buy = %{"type" => "buy", "quantity" => "10", "price" => "81.00"}
+
+      for attrs <- [as_buy, Map.put(as_buy, "gross_amount", "100.00")] do
+        assert {:error, changeset} = edit(dividend, attrs)
+
+        assert messages(changeset, :gross_amount) == [
+                 "does not match quantity × price, fees and taxes — expected 810.00"
+               ]
+      end
+
+      as_sell = %{as_buy | "type" => "sell"} |> Map.merge(%{"fees" => "3.00", "taxes" => "2.50"})
+      assert {:error, changeset} = edit(dividend, as_sell)
+
+      assert messages(changeset, :gross_amount) == [
+               "does not match quantity × price, fees and taxes — expected 804.50"
+             ]
+
+      stored = Repo.get!(Transaction, dividend.id)
+      assert {stored.type, stored.quantity, stored.price} == {"dividend", nil, nil}
+      assert Decimal.equal?(stored.gross_amount, Decimal.new("100.00"))
+
+      assert {:ok, buy} = edit(dividend, Map.put(as_buy, "gross_amount", "810.00"))
+      assert buy.type == "buy"
+      assert Decimal.equal?(buy.gross_amount, Decimal.new("810.00"))
+    end
+
+    test "a delivery keeps or states the cash its figures give",
+         %{world: world, security: security} do
+      delivery = delivery!(world, security, "500.00")
+
+      assert {:error, changeset} = edit(delivery, %{"type" => "buy"})
+
+      assert messages(changeset, :gross_amount) == [
+               "does not match quantity × price, fees and taxes — expected 800.00"
+             ]
+
+      assert {:error, _} = edit(delivery, %{"type" => "buy", "gross_amount" => "800.07"})
+      assert Repo.get!(Transaction, delivery.id).type == "inbound_delivery"
+      assert {:ok, buy} = edit(delivery, %{"type" => "buy", "gross_amount" => "800.06"})
+      assert Decimal.equal?(buy.gross_amount, Decimal.new("800.06"))
+
+      bare = delivery!(world, security, nil)
+      assert {:error, changeset} = edit(bare, %{"type" => "buy", "gross_amount" => "500.00"})
+
+      assert messages(changeset, :gross_amount) == [
+               "does not match quantity × price, fees and taxes — expected 800.00"
+             ]
+
+      assert {:ok, %{type: "buy", gross_amount: nil}} = edit(bare, %{"type" => "buy"})
+    end
+
+    test "a kept cash that agrees needs no statement", %{world: world, security: security} do
+      as_buy = %{"type" => "buy", "quantity" => "10", "price" => "81.00"}
+
+      assert {:ok, kept} = edit(dividend!(world, security, "810.00"), as_buy)
+      assert Decimal.equal?(kept.gross_amount, Decimal.new("810.00"))
+    end
   end
 
   # Acceptance criteria (what the rule leaves alone):
