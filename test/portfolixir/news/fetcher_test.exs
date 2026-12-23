@@ -87,6 +87,10 @@ defmodule Portfolixir.News.FetcherTest do
   # Acceptance criteria:
   # - A 200 answer is parsed and ingested; `last_fetch_at` and `last_ok_at`
   #   are the clock, `last_error` is cleared, the backoff reset.
+  # - A description longer than an excerpt may be is stored cut to 600
+  #   characters, not refused.
+  # - An item without a usable link is left out and counted, and the fetch is
+  #   a success all the same.
   # - The request carries the user agent and asks for a feed.
   describe "a successful fetch" do
     test "stores the items and records the success" do
@@ -94,11 +98,16 @@ defmodule Portfolixir.News.FetcherTest do
 
       body =
         rss([
-          %{title: "Northwind opens a terminal", link: "https://newsroom.example.com/n/1"},
-          %{title: "Northwind names a chair", link: "https://newsroom.example.com/n/2"}
+          %{
+            title: "Northwind opens a terminal",
+            link: "https://newsroom.example.com/n/1",
+            description: String.duplicate("é", 601)
+          },
+          %{title: "Northwind names a chair", link: "https://newsroom.example.com/n/2"},
+          %{title: "A space in the link", link: "https://newsroom.example.com/n/3\u3000x"}
         ])
 
-      assert {:ok, %{stored: 2}} = fetch(feed, serving(body))
+      assert {:ok, %{stored: 2, incomplete: 1, invalid: 0}} = fetch(feed, serving(body))
 
       assert_received {:requested, "newsroom.example.com", _path, headers}
       assert {"user-agent", agent} = List.keyfind(headers, "user-agent", 0)
@@ -111,7 +120,12 @@ defmodule Portfolixir.News.FetcherTest do
       assert feed.failures == 0
       assert feed.retry_at == nil
 
-      assert Repo.aggregate(from(i in Item, where: i.feed_id == ^feed.id), :count) == 2
+      stored = from(i in Item, where: i.feed_id == ^feed.id, select: {i.canonical_url, i.excerpt})
+
+      assert Enum.sort(Repo.all(stored)) == [
+               {"https://newsroom.example.com/n/1", String.duplicate("é", 600)},
+               {"https://newsroom.example.com/n/2", nil}
+             ]
     end
   end
 

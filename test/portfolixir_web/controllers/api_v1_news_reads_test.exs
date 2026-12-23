@@ -327,6 +327,8 @@ defmodule PortfolixirWeb.ApiV1NewsReadsTest do
   # - GET /api/v1/news/items/:id answers kind "item": its story_id, title,
   #   url, domain, tier, class, assignment, status, note_ids, excerpt, and
   #   its candidates when ambiguous; a field without a value is left out.
+  # - An item of more than three notes names the newest three and says so in
+  #   note_ids_truncated.
   # - An id that names nothing answers 404.
   describe "GET /api/v1/news/stories/:id and /news/items/:id" do
     test "a story with its excerpt, link and at most five members", %{now: now} do
@@ -422,9 +424,16 @@ defmodule PortfolixirWeb.ApiV1NewsReadsTest do
       assert data["candidates"] == Enum.sort([north.id, south.id])
       refute Map.has_key?(data, "story_id")
       refute Map.has_key?(data, "security")
+      refute Map.has_key?(data, "note_ids_truncated")
 
       issued_id = item_id!("https://ir.example.com/r")
+
+      Repo.get!(Item, issued_id)
+      |> Item.changeset(%{status: :promoted, note_ids: [41, 42, 43, 44]})
+      |> Repo.update!()
+
       issued = api_data("/api/v1/news/items/#{issued_id}")
+      assert %{"note_ids" => [42, 43, 44], "note_ids_truncated" => true} = issued
 
       assert issued["story_id"] == story_of!("https://ir.example.com/r")
       assert issued["security"] == %{"id" => north.id, "name" => "Northwind Harbour L…"}

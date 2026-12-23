@@ -27,7 +27,9 @@ defmodule Portfolixir.News.AssignmentTest do
 
   defp token(token), do: %{token: token, context: [], case: "insensitive"}
   defp reload(item), do: Repo.get!(Item, item.id)
-  defp days_ago(days), do: DateTime.add(DateTime.utc_now(), -days, :day)
+
+  defp days_ago(days, hours \\ 0),
+    do: DateTime.add(DateTime.utc_now(), -(days * 24 + hours), :hour)
 
   defp identity!(security, attrs) do
     {:ok, security} = Catalog.update_security(Actor.owner_ui(), security, attrs)
@@ -137,7 +139,8 @@ defmodule Portfolixir.News.AssignmentTest do
   #
   # Acceptance criteria:
   # - `rematch_recent/1` re-matches unassigned and ambiguous aggregator items
-  #   first seen within 7 days of the given time, and none older.
+  #   first seen within 7 days of the given time, exactly 7 days before it
+  #   included, and none older.
   # - A write through the catalogue that changes what names a security — its
   #   aliases, its ISIN or WKN, its watch flag — or creates a watched one
   #   re-matches at once; a change that leaves the news identity alone does
@@ -149,9 +152,12 @@ defmodule Portfolixir.News.AssignmentTest do
   #   of 2026-11-08, C3) and keeps its first sight: a list and a digest since a
   #   moment between the two show it as new.
   describe "re-matching the last 7 days" do
-    test "rematch_recent/1 reaches 7 days back by first sight, not 8", ctx do
-      recent = item!(ctx.aggregator, "Tidewater orders trains", %{first_seen_at: days_ago(6)})
-      old = item!(ctx.aggregator, "Tidewater wins a tender", %{first_seen_at: days_ago(8)})
+    test "rematch_recent/1 reaches exactly 7 days back by first sight", ctx do
+      now = DateTime.utc_now()
+      edge = DateTime.add(now, -7, :day)
+      earlier = DateTime.add(edge, -1, :microsecond)
+      recent = item!(ctx.aggregator, "Tidewater orders trains", %{first_seen_at: edge})
+      old = item!(ctx.aggregator, "Tidewater wins a tender", %{first_seen_at: earlier})
       tidewater = security!("Tidewater Rail AG")
 
       # Written past the catalogue, so only the explicit call re-matches.
@@ -164,7 +170,7 @@ defmodule Portfolixir.News.AssignmentTest do
 
       assert filed(recent) == {:unassigned, nil, []}
 
-      assert {:ok, %{assigned: 1}} = News.rematch_recent(DateTime.utc_now())
+      assert {:ok, %{assigned: 1}} = News.rematch_recent(now)
       assert filed(recent) == {:assigned, tidewater.id, []}
       assert filed(old) == {:unassigned, nil, []}
     end
@@ -189,7 +195,7 @@ defmodule Portfolixir.News.AssignmentTest do
       for {name, title, identity, change, owner} <- rows do
         security = name |> security!() |> identity!(identity)
         recent = item!(ctx.aggregator, title, %{first_seen_at: days_ago(6)})
-        old = item!(ctx.aggregator, title, %{first_seen_at: days_ago(8)})
+        old = item!(ctx.aggregator, title, %{first_seen_at: days_ago(7, 1)})
         {:ok, %{assigned: 0}} = News.assign_aggregator_items([recent, old])
         before = filed(old)
 

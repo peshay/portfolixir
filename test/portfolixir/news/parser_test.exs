@@ -63,9 +63,10 @@ defmodule Portfolixir.News.ParserTest do
   # - Items come out in the feed's order, as `%Item{}` structs; only an item
   #   directly under the channel is one, and a feed without any reads as an
   #   empty list.
-  # - Title and excerpt are plain text (`News.Text`); the excerpt is the
-  #   description, else `content:encoded`; the guid is plain text, its
-  #   whitespace collapsed, capped at 512 characters.
+  # - Title and excerpt are plain text (`News.Text`), cut to what an item
+  #   stores (160 and 600 characters); the excerpt is the description, else
+  #   `content:encoded`; the guid is plain text, its whitespace collapsed,
+  #   capped at 512 characters.
   # - `published_at` is read from `pubDate`, else `dc:date`, as a UTC
   #   `DateTime` to the second; an unreadable date is nil.
   # - The link is an absolute http or https URL or nil; `source_domain` is the
@@ -120,6 +121,21 @@ defmodule Portfolixir.News.ParserTest do
       cut = String.duplicate("g", 512)
       assert only_item(item("<guid>#{long}</guid>")).guid == cut
       assert only_item(atom_entry("<id>#{long}</id>")).guid == cut
+    end
+
+    # An item refuses a longer text, so one that came through uncut would be
+    # lost with its item.
+    test "a title and an excerpt are cut, whichever element holds them" do
+      long = String.duplicate("t", 700)
+
+      for {name, element, field, kept} <- [
+            {"the title", "title", :title, 160},
+            {"the description", "description", :excerpt, 600},
+            {"the content", "content:encoded", :excerpt, 600}
+          ] do
+        read = only_item(item("<#{element}>#{long}</#{element}>"))
+        assert {name, Map.fetch!(read, field)} == {name, String.duplicate("t", kept)}
+      end
     end
 
     # A date the parser cannot read leaves the item dateless, and a dateless
@@ -240,7 +256,8 @@ defmodule Portfolixir.News.ParserTest do
   #   the entry's `id`, capped at 512 characters like an RSS item's.
   # - `published_at` is `published`, else `updated`, read as RFC 3339 and
   #   kept to the second in UTC.
-  # - The excerpt is the summary, else the content (XHTML content's text).
+  # - The excerpt is the summary, else the content (XHTML content's text); it
+  #   and the title are cut to 600 and 160 characters.
   # - `source_domain` is the host of the `<source>`'s alternate link.
   describe "Atom 1.0" do
     test "the sample feed's entries, in order" do
@@ -264,6 +281,19 @@ defmodule Portfolixir.News.ParserTest do
                excerpt: "First paragraph. Second paragraph.",
                source_domain: nil
              }
+    end
+
+    test "a title and an excerpt are cut, whichever element holds them" do
+      long = String.duplicate("t", 700)
+
+      for {name, element, field, kept} <- [
+            {"the title", "title", :title, 160},
+            {"the summary", "summary", :excerpt, 600},
+            {"the content", "content", :excerpt, 600}
+          ] do
+        read = only_item(atom_entry("<#{element}>#{long}</#{element}>"))
+        assert {name, Map.fetch!(read, field)} == {name, String.duplicate("t", kept)}
+      end
     end
 
     test "an unreadable or date-only timestamp is nil" do

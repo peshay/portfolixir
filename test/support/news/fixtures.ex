@@ -122,7 +122,10 @@ defmodule Portfolixir.NewsFixtures do
   """
   def serve(plug), do: Req.Test.stub(Portfolixir.News.Fetcher, plug)
 
-  @doc "An RSS 2.0 body with one `<item>` per map (`:title`, `:link`, `:pub`, `:source`)."
+  @doc """
+  An RSS 2.0 body with one `<item>` per map (`:title`, `:link`,
+  `:description`, `:pub`, `:source`).
+  """
   def rss(items) do
     """
     <?xml version="1.0" encoding="UTF-8"?>
@@ -138,6 +141,7 @@ defmodule Portfolixir.NewsFixtures do
       "<item>",
       tag("title", item[:title]),
       tag("link", item[:link]),
+      tag("description", item[:description]),
       item[:pub] && tag("pubDate", Calendar.strftime(item[:pub], "%a, %d %b %Y %H:%M:%S GMT")),
       item[:source] && ~s(<source url="#{item[:source]}">Source</source>),
       "</item>"
