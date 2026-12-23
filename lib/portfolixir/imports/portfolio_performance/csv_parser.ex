@@ -259,7 +259,7 @@ defmodule Portfolixir.Imports.PortfolioPerformance.CsvParser do
 
   defp refund_cell(cell) do
     case Decimals.parse_de(cell) do
-      {:ok, %Decimal{} = taxes} -> if Decimal.negative?(taxes), do: 1, else: 0
+      {:ok, taxes} -> if PortfolioPerformance.negative?(:taxes, taxes), do: 1, else: 0
       _other -> 0
     end
   end
@@ -526,12 +526,12 @@ defmodule Portfolixir.Imports.PortfolioPerformance.CsvParser do
   # breaks that is the row's error, so the apply never refuses the whole file
   # on it. A security transfer's Kurs is never read.
   defp kurs_error(%Entry{kind: kind, price: price}) when kind in ~w(buy sell) do
-    if is_nil(price) or PortfolioPerformance.negative_price?(price), do: kurs_message(kind)
+    if is_nil(price) or PortfolioPerformance.negative?(:price, price), do: kurs_message(kind)
   end
 
   defp kurs_error(%Entry{kind: kind, price: price})
        when kind in ~w(inbound_delivery outbound_delivery) do
-    if PortfolioPerformance.negative_price?(price), do: kurs_message(kind)
+    if PortfolioPerformance.negative?(:price, price), do: kurs_message(kind)
   end
 
   defp kurs_error(%Entry{}), do: nil
@@ -652,15 +652,21 @@ defmodule Portfolixir.Imports.PortfolioPerformance.CsvParser do
   # PP CSV exports a single signed value per fee/tax column. Mirror the
   # JSON-parser semantics: abs() the magnitude into the parent entry,
   # emit a companion `tax_refund` for any negative tax amount, which the
-  # parent's cash leaves out (ADR-0053 §5, A1).
+  # parent's cash leaves out (ADR-0053 §5, A1). One the ledger rounds to 0
+  # is a tax of 0.
   defp normalize_fees_taxes(raw_fees, raw_taxes) do
     fees = raw_fees |> normalize_decimal() |> Decimal.abs()
     taxes_raw = normalize_decimal(raw_taxes)
 
-    if Decimal.compare(taxes_raw, 0) == :lt do
-      {fees, Decimal.new(0), Decimal.abs(taxes_raw)}
-    else
-      {fees, taxes_raw, nil}
+    cond do
+      PortfolioPerformance.negative?(:taxes, taxes_raw) ->
+        {fees, Decimal.new(0), Decimal.abs(taxes_raw)}
+
+      Decimal.lt?(taxes_raw, 0) ->
+        {fees, Decimal.new(0), nil}
+
+      true ->
+        {fees, taxes_raw, nil}
     end
   end
 

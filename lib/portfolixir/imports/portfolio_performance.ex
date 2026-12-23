@@ -174,7 +174,8 @@ defmodule Portfolixir.Imports.PortfolioPerformance do
 
   @doc """
   The row message for a credit whose own booking would move 0 or less
-  (ADR-0053 A5, #1118), or `nil`. Only a positive amount is importable, so
+  (ADR-0053 A5, #1118), judged on the amount the ledger's column keeps, or
+  `nil`. Only a positive amount is importable, so
   the apply would skip such a row, its split-off refund with it, and leave a
   sale's position held; the preview names it instead, with the remedy, and
   the rest of the file previews. It fails closed, as §2 does, whether or not
@@ -196,7 +197,8 @@ defmodule Portfolixir.Imports.PortfolioPerformance do
   """
   @spec credit_error(:debit | :credit | nil, Decimal.t() | nil, map()) :: String.t() | nil
   def credit_error(:credit, %Decimal{} = booked, written) do
-    if Decimal.compare(booked, 0) != :gt, do: credit_message(written)
+    unless Decimal.gt?(Transaction.column_value(:gross_amount, booked), 0),
+      do: credit_message(written)
   end
 
   def credit_error(_direction, _booked, _written), do: nil
@@ -587,7 +589,7 @@ defmodule Portfolixir.Imports.PortfolioPerformance do
     * a kind that moves shares without a quantity above 0
       (`Ledger.Transaction`'s per-kind rule), which the apply would refuse
       with the whole file. The price has the same rule, and each parser
-      judges it in the terms of its own file (`negative_price?/1`).
+      judges it in the terms of its own file (`negative?/2`).
   """
   @spec row_error(Entry.t()) :: String.t() | nil
   def row_error(%Entry{} = entry) do
@@ -622,7 +624,8 @@ defmodule Portfolixir.Imports.PortfolioPerformance do
   @share_kinds ~w(buy sell inbound_delivery outbound_delivery security_transfer)
 
   defp quantity_error(%Entry{kind: kind, quantity: quantity}) when kind in @share_kinds do
-    unless quantity && Decimal.gt?(stored(:quantity, quantity), 0), do: quantity_message(kind)
+    unless quantity && Decimal.gt?(Transaction.column_value(:quantity, quantity), 0),
+      do: quantity_message(kind)
   end
 
   defp quantity_error(%Entry{}), do: nil
@@ -643,21 +646,23 @@ defmodule Portfolixir.Imports.PortfolioPerformance do
     do: gettext("transfer without a quantity above 0 — row not imported")
 
   @doc """
-  Whether the ledger would keep `price` below 0, which it refuses on a trade
-  and on a delivery (0 is a free allotment or a worthless write-off). A CSV
-  row's price is its `Kurs`; a JSON v1 purchase's is derived from its
-  `amount`, so each parser names the row in its file's terms.
-  """
-  @spec negative_price?(Decimal.t() | nil) :: boolean()
-  def negative_price?(nil), do: false
-  def negative_price?(%Decimal{} = price), do: Decimal.lt?(stored(:price, price), 0)
+  Whether the ledger would keep `value` below 0 in the column of `field`,
+  rounded first, as the changeset rounds it before its sign checks (ADR-0016
+  §2):
 
-  # The value the ledger judges: rounded to its column's scale first, as the
-  # changeset rounds it before its sign checks (ADR-0016 §2).
-  defp stored(field, value) do
-    {_precision, scale} = Keyword.fetch!(Transaction.amount_columns(), field)
-    BoundedDecimal.round_to_scale(value, scale)
-  end
+    * a `:price` below 0 it refuses on a trade and on a delivery (0 is a free
+      allotment or a worthless write-off). A CSV row's price is its `Kurs`; a
+      JSON v1 purchase's is derived from its `amount`, so each parser names
+      the row in its file's terms;
+    * `:taxes` below 0 are a tax refund to split off (ADR-0053 A1), and
+      `:fees` below 0 a fee refund (A9). A unit the column rounds to 0, the
+      residue a converter's binary floats leave (-2.2e-16), is neither.
+  """
+  @spec negative?(:price | :taxes | :fees, Decimal.t() | nil) :: boolean()
+  def negative?(_field, nil), do: false
+
+  def negative?(field, %Decimal{} = value),
+    do: Decimal.lt?(Transaction.column_value(field, value), 0)
 
   # #948: both currencies are judged by the catalog's one list, the rule the
   # security and exchange-rate changesets apply, so a code the instance could

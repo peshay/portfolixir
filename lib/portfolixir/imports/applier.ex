@@ -117,7 +117,7 @@ defmodule Portfolixir.Imports.Applier do
   - Inserts one ledger row per entry, branching by kind.
   - Skips degenerate rows that can never form a valid transaction — a
     cash kind with a zero or missing gross_amount (e.g. a 0 EUR tax
-    line), or a kind no export carries (a balance anchor or a split,
+    line, or an amount the column rounds to 0), or a kind no export carries (a balance anchor or a split,
     ADR-0050 §1) — recording each in `skipped_entries` with its row and a
     reason instead of aborting the whole import (#482). Genuine
     changeset/FK errors still roll the whole transaction back.
@@ -2096,7 +2096,8 @@ defmodule Portfolixir.Imports.Applier do
   @doc """
   Why `entry` can never become a transaction, or `nil`: a kind no export
   carries (`{:never_imported, kind}`), or a kind that settles cash without a
-  positive amount (`{:no_amount, kind}`). The result's `skipped_entries`
+  positive amount (`{:no_amount, kind}`), read as the ledger's column keeps
+  it: an amount that rounds to 0 is none. The result's `skipped_entries`
   name the reason as text; the Imports page states it in its own words
   (board ux-design-2026-10-07/01-import-preview, found while drawing 1).
   """
@@ -2106,10 +2107,13 @@ defmodule Portfolixir.Imports.Applier do
     do: {:never_imported, kind}
 
   def unimportable_reason(%Entry{kind: kind, gross_amount: amount}) do
-    if kind not in @cashless_kinds and
-         (is_nil(amount) or Decimal.compare(amount, Decimal.new(0)) != :gt),
-       do: {:no_amount, kind}
+    if kind not in @cashless_kinds and not positive_amount?(amount), do: {:no_amount, kind}
   end
+
+  defp positive_amount?(nil), do: false
+
+  defp positive_amount?(%Decimal{} = amount),
+    do: Decimal.gt?(Transaction.column_value(:gross_amount, amount), 0)
 
   # `:hash` when a transaction holds the hash (an exact re-insert, or an exact
   # duplicate earlier in this file: the query sees this transaction's own

@@ -1190,6 +1190,14 @@ below 0, previewed clean, and the apply then refused the whole file on
   every check of the row's cash. The CSV's `Kurs` follows it, before §2's
   check. The JSON purchase's price follows the fee refund (A9) and the refund
   a row cannot carry (A8), so a row those name keeps their message.
+- **The cash is read the same way.** An amount the ledger's six decimals
+  round to 0 failed the whole file on "gross amount must be greater than 0".
+  It is now the 0 it books: a credit is A5's row error, any other row that
+  moves cash is skipped as one without an amount. A negative tax the ledger
+  rounds to 0, the residue a converter's binary floats leave (-2.2e-16), is
+  no refund, so none is split off (A1) or refused (A8), and such a fee is no
+  fee refund (A9). The hash keeps reading the figures it read before, the
+  fees by magnitude and the taxes without the residue.
 - **A remedy corrected beside it.** A9 names the price for a trade in its
   security's currency and the settlement amount across currencies. A JSON row
   without a `currency` books in EUR, and is now compared as EUR; before, it

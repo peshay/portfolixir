@@ -349,6 +349,65 @@ defmodule Portfolixir.Imports.JsonRowRefusalsTest do
     end
   end
 
+  # User story (a cash figure the ledger rounds to 0):
+  # As the operator dropping a JSON v1 file a converter wrote with binary
+  # floats,
+  # I want the residue such a converter leaves read as the 0 it stands for,
+  # so that it never makes the confirm refuse the whole file on "gross amount
+  # must be greater than 0".
+  #
+  # Acceptance criteria:
+  # - A purchase of 10 Arbolia Inc. for 100.00 with a TAX unit of -2.2e-16,
+  #   and a delivery with one of -0.0000004, book without a tax refund: the
+  #   ledger keeps six decimals, so there is none to split off. A FEE unit of
+  #   -2.2e-16 on that purchase is no fee refund either.
+  # - A fee of 0.0000004 is skipped as a fee of 0 is; an interest payment of
+  #   0.0000004 is the row error a credit of 0 is.
+  # - Test-Cash ends at 900.00: 1000.00 less 100.00.
+  test "a cash figure that rounds to 0 is read as 0, and the rest of the file books" do
+    units = fn tax, fee ->
+      ~s("units": [{"type": "TAX", "amount": #{tax}}, {"type": "FEE", "amount": #{fee}}])
+    end
+
+    preview =
+      parse!([
+        @deposit,
+        share_row(
+          "PURCHASE",
+          ~s("amount": "100.00", "shares": "10", #{units.("-2.2e-16", "-2.2e-16")})
+        ),
+        share_row("INBOUND_DELIVERY", ~s("shares": "2", #{units.("-0.0000004", "0")})),
+        ~s({"type": "FEE", "account": "Test-Cash", "date": "2025-03-04", "currency": "EUR",
+          "amount": "0.0000004"}),
+        ~s({"type": "INTEREST", "account": "Test-Cash", "date": "2025-03-04",
+          "currency": "EUR", "amount": "0.0000004"})
+      ])
+
+    portfolio = target("Rounds to 0")
+    assert {:ok, result} = Imports.apply(preview, %{portfolio_id: portfolio.id})
+
+    assert Enum.map(preview.entries, &{&1.kind, &1.companion_entries}) ==
+             [{"deposit", []}, {"buy", []}, {"inbound_delivery", []}, {"fee", []}]
+
+    assert preview.errors == [
+             %{
+               row: 5,
+               message:
+                 "booking with Gesamtpreis 0.00: nothing would remain for the booking — row not imported. Enter the booking by hand."
+             }
+           ]
+
+    assert result.created_transactions == 3
+
+    assert result.skipped_entries == [
+             %{row: 4, reason: "skipped: zero or missing gross_amount for fee"}
+           ]
+
+    assert [cash] = Portfolios.list_cash_accounts_for_portfolio(portfolio.id)
+    balance = Ledger.cash_balances(portfolio_id: portfolio.id) |> Map.fetch!(cash.id)
+    assert Decimal.equal?(balance, Decimal.new("900.00"))
+  end
+
   # User story (#1307):
   # As the operator dropping a Portfolio Performance JSON export,
   # I want a cash row with a negative `amount` named at the preview with

@@ -255,6 +255,15 @@ Portfolio Performance's `Gebühren` nets the fee units, so a row whose units
 net below zero fails the `Gesamtpreis` check above, and a converter's negative
 `Gebühren` is read as its fee.
 
+**A figure that rounds to 0.** The ledger keeps money to six decimals, and the
+import reads each figure as the ledger keeps it. The residue a converter's
+binary floats leave in a tax or a fee (`-2.2e-16`) is therefore no refund, and
+an amount that rounds to 0 is an amount of 0: a purchase, a removal, a fee, a
+tax or a transfer with such an amount is skipped and listed in the result, and
+any other row that moves cash is left out as a credit that would book nothing
+(see below). Before, such a row previewed clean and the confirm then refused
+the whole file.
+
 **A refused row you already booked** (issue #1219). Once you have followed a
 warning's remedy and booked the delivery, the transfer or the row with a fee
 refund by hand, dropping the same export again finds that booking by its

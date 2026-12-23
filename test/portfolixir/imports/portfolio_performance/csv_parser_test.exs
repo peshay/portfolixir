@@ -463,6 +463,8 @@ defmodule Portfolixir.Imports.PortfolioPerformance.CsvParserTest do
   #   remain for the sale — row not imported. Book the sale by hand."
   # - Every other credit kind takes the same sentence for "the booking", so
   #   no dividend or deposit is called a sale.
+  # - A cash the ledger's six decimals round to 0 is nothing, and a negative
+  #   Steuern they round to 0 is no refund to split off.
   # - The file's other rows preview, each with the content hash it has
   #   without the refused row beside it; a debit row is not refused.
   # - In German as the board writes it: "Verkauf mit Gesamtpreis … und
@@ -535,6 +537,50 @@ defmodule Portfolixir.Imports.PortfolioPerformance.CsvParserTest do
                      "row not imported. Enter the booking by hand."
                }
              ]
+    end
+
+    test "a credit the ledger's six decimals round to 0 is named as nothing" do
+      rows = """
+      2024-01-02 00:00:00;Einlage;;;;0,0000004;;;;Cash;;;
+      2024-03-15 00:00:00;Dividende;Synthetic AG;10;;1,00;;-0,9999996;;Cash;;;
+      2024-01-02 00:00:00;Einlage;;;;0,0000005;;;;Cash;;;
+      """
+
+      assert {:ok, %Preview{entries: [kept], errors: errors}} = CsvParser.parse(@header <> rows)
+      assert kept.source_row == 4
+
+      assert Enum.map(errors, & &1.message) == [
+               "booking with Betrag 0,0000004: nothing would remain for the booking — " <>
+                 "row not imported. Enter the booking by hand.",
+               "booking with Betrag 1,00 and a tax refund of 1,00: 0,00 would remain " <>
+                 "for the booking — row not imported. Enter the booking by hand, and the " <>
+                 "refund as a tax refund of its own."
+             ]
+    end
+
+    test "a negative Steuern the ledger's six decimals round to 0 is no refund to split off" do
+      rows = fn steuern ->
+        """
+        2024-01-15 10:01:00;Kauf;Synthetic AG;100;2,00;200,00;;#{steuern};200,00;Depot;Cash;;
+        2024-06-14 15:30:00;Einlieferung;Synthetic AG;100;0,01;;;#{steuern};;Depot;;;
+        """
+      end
+
+      assert {:ok, %Preview{entries: entries, errors: []}} =
+               CsvParser.parse(@header <> rows.("-0,0000004"))
+
+      assert Enum.map(entries, & &1.companion_entries) == [[], []]
+      assert Decimal.equal?(hd(entries).gross_amount, Decimal.new("200.00"))
+
+      # The rows hash as they do with a Steuern of 0.
+      {:ok, %Preview{entries: untaxed}} = CsvParser.parse(@header <> rows.("0"))
+
+      assert Enum.map(entries, &ImportHash.compute(&1, 42)) ==
+               Enum.map(untaxed, &ImportHash.compute(&1, 42))
+
+      # A half of the last decimal rounds up, so it is one.
+      assert {:ok, %Preview{entries: [%{companion_entries: [_refund]}], errors: [_delivery]}} =
+               CsvParser.parse(@header <> rows.("-0,0000005"))
     end
 
     test "says it in German, as the board writes it" do

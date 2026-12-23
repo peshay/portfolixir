@@ -219,7 +219,7 @@ defmodule Portfolixir.Imports.PortfolioPerformance.JsonParser do
 
   defp refund_unit?(%{"type" => "TAX"} = unit) do
     case Decimals.parse(Map.get(unit, "amount", 0)) do
-      {:ok, %Decimal{} = amount} -> Decimal.negative?(amount)
+      {:ok, amount} -> PortfolioPerformance.negative?(:taxes, amount)
       _other -> false
     end
   end
@@ -472,8 +472,8 @@ defmodule Portfolixir.Imports.PortfolioPerformance.JsonParser do
   # `refunds` list — the parent entry takes `Decimal.abs/1` of every
   # value, and each negative TAX becomes a companion `tax_refund`
   # entry created in `build_entry/3`, which the parent's cash leaves out
-  # (ADR-0053 A1). FEE units are always summed by absolute value (PP has no
-  # "fee refund" kind).
+  # (ADR-0053 A1); one the ledger rounds to 0 is none and adds nothing. FEE
+  # units are always summed by absolute value (PP has no "fee refund" kind).
   # A unit that is not a map, or whose amount is not a finite decimal, fails
   # the row instead of the process (#768).
   # E25 S5 (F38): a units list past the per-row cap is a row error.
@@ -558,7 +558,7 @@ defmodule Portfolixir.Imports.PortfolioPerformance.JsonParser do
   defp fee_refusal(%Entry{} = entry, amount, units) do
     fees = fee_units(units)
 
-    case Enum.filter(fees, &Decimal.negative?/1) do
+    case Enum.filter(fees, &PortfolioPerformance.negative?(:fees, &1)) do
       [] ->
         nil
 
@@ -788,7 +788,7 @@ defmodule Portfolixir.Imports.PortfolioPerformance.JsonParser do
   # differ below the cent never read alike. A sale's price cannot fall below
   # 0 without its cash doing so, which A5 names.
   defp price_error(%Entry{kind: "buy", price: price} = entry, %Decimal{} = amount, refunds) do
-    if PortfolioPerformance.negative_price?(price) do
+    if PortfolioPerformance.negative?(:price, price) do
       locale = Gettext.get_locale(PortfolixirWeb.Gettext)
       paid = Decimals.format_price_locale(amount, locale)
 
@@ -820,11 +820,13 @@ defmodule Portfolixir.Imports.PortfolioPerformance.JsonParser do
 
   defp fold_unit(type, amount, fees, taxes, refunds) do
     abs_amount = Decimal.abs(amount)
-    negative? = Decimal.compare(amount, 0) == :lt
+    refund? = PortfolioPerformance.negative?(:taxes, amount)
+    residue? = not refund? and Decimal.lt?(amount, 0)
 
     case type do
       "FEE" -> {Decimal.add(fees, abs_amount), taxes, refunds}
-      "TAX" when negative? -> {fees, taxes, [abs_amount | refunds]}
+      "TAX" when refund? -> {fees, taxes, [abs_amount | refunds]}
+      "TAX" when residue? -> {fees, taxes, refunds}
       "TAX" -> {fees, Decimal.add(taxes, abs_amount), refunds}
       _ -> {fees, taxes, refunds}
     end

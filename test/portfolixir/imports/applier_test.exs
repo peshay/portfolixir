@@ -989,6 +989,8 @@ defmodule Portfolixir.Imports.ApplierTest do
   # - A zero-amount cash record (tax) is skipped and recorded in
   #   `result.skipped_entries` with its row and a reason, instead of aborting.
   # - A cashless outbound delivery (nil gross_amount) imports successfully.
+  # - An amount the ledger's six decimals round to 0 (0.0000004) is a zero
+  #   amount: it is judged as its column keeps it, as the ledger judges it.
   # - The remaining valid records are created; the import returns {:ok, _}.
   describe "apply/2 skips unimportable zero-amount records (#482)" do
     alias Portfolixir.Imports.Entry
@@ -1049,6 +1051,50 @@ defmodule Portfolixir.Imports.ApplierTest do
       assert skip.reason =~ "amount"
 
       assert length(Ledger.list_transactions_for_portfolio(portfolio.id)) == 2
+    end
+
+    for {amount, books} <- [
+          {"0", 0},
+          {"0.0000004", 0},
+          {"0.0000005", 1},
+          {"0.000001", 1}
+        ] do
+      test "a fee of #{amount} beside a deposit books #{books}, and never fails the import" do
+        portfolio = setup_portfolio()
+
+        entry = fn row, kind, amount ->
+          %Entry{
+            source_row: row,
+            kind: kind,
+            date: ~D[2024-01-02],
+            currency_code: "EUR",
+            gross_amount: Decimal.new(amount),
+            fees: Decimal.new("0"),
+            taxes: Decimal.new("0"),
+            pp_account_name: "Cash"
+          }
+        end
+
+        preview = %Preview{
+          format: :json,
+          entries: [entry.(1, "deposit", "500.00"), entry.(2, "fee", unquote(amount))]
+        }
+
+        skipped = 1 - unquote(books)
+
+        assert %{total: %{unimportable: ^skipped}} =
+                 Imports.reimport_counts(preview, portfolio_id: portfolio.id)
+
+        assert {:ok, %Result{} = result} = Imports.apply(preview, %{portfolio_id: portfolio.id})
+
+        assert result.created_transactions == 1 + unquote(books)
+
+        assert result.skipped_entries ==
+                 List.duplicate(
+                   %{row: 2, reason: "skipped: zero or missing gross_amount for fee"},
+                   skipped
+                 )
+      end
     end
   end
 

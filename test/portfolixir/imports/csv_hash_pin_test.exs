@@ -272,6 +272,65 @@ defmodule Portfolixir.Imports.CsvHashPinTest do
     end
   end
 
+  # Risk-tier: import idempotency (ADR-0036). Taken before a negative TAX
+  # unit, FEE unit or Steuern the ledger's six decimals round to 0 stopped
+  # being a refund. The figures a hash reads stay as they were: the fees by
+  # magnitude, the taxes without the residue.
+  @residue_json [
+    {1, "f178f9b312a8e0ab261ae48fa947b1e52ca3ca1de67b31a69d6b5014eee5769b"},
+    {2, "b75d3d43ab5b6635690ebcedb0eee10ffc4497c168762c677d2cd2fd972a6488"},
+    {3, "caa06ea0a6a0cc2ac73a8530748bb1e1dac2b95086829da164eb6f6104627c83"}
+  ]
+
+  @residue_csv [
+    {2, "312d2b338888de8aea6e3fa5efdaa2a2b611c17ba06def21a8e2bcbc92a8ba1c"}
+  ]
+
+  # User story:
+  # As the operator dropping an export a converter wrote with binary floats,
+  # I want a row to keep its content hash when the residue such a converter
+  # leaves in a tax or a fee stops reading as a refund,
+  # so that a row stored before is recognised and books nothing twice.
+  #
+  # Acceptance criteria:
+  # - A purchase with a TAX unit of -2.2e-16, a sale with one of -0.0000004
+  #   beside a tax of 1.50, a purchase with a FEE unit of -2.2e-16 and a CSV
+  #   Kauf with Steuern of -0,0000004 hash as before the change, and split
+  #   nothing off.
+  test "a tax or a fee the ledger rounds to 0 leaves its row's hash as pinned before" do
+    row = fn type, date, units ->
+      %{
+        "type" => type,
+        "account" => "Giro",
+        "portfolio" => "Depot",
+        "date" => date,
+        "currency" => "EUR",
+        "amount" => "100.00",
+        "shares" => "10",
+        "security" => %{"name" => "Synthetic AG", "currency" => "EUR"},
+        "units" => for({type, amount} <- units, do: %{"type" => type, "amount" => amount})
+      }
+    end
+
+    json =
+      Jason.encode!(%{
+        "version" => 1,
+        "transactions" => [
+          row.("PURCHASE", "2025-01-10", [{"TAX", "-2.2e-16"}]),
+          row.("SALE", "2025-02-10", [{"TAX", "1.50"}, {"TAX", "-0.0000004"}]),
+          row.("PURCHASE", "2025-03-10", [{"FEE", "-2.2e-16"}])
+        ]
+      })
+
+    csv = """
+    Datum;Typ;Wertpapier;Stück;Kurs;Betrag;Gebühren;Steuern;Gesamtpreis;Konto;Gegenkonto;Notiz;Quelle
+    2025-01-10 10:00:00;Kauf;Synthetic AG;10;10,00;100,00;;-0,0000004;100,00;Depot;Giro;;
+    """
+
+    assert digests_of(json, "residue.json") == @residue_json
+    assert digests_of(csv, "residue.csv") == @residue_csv
+  end
+
   # ADR-0053 K25 (the amendment of 2026-10-09; risk-tier: import
   # idempotency, ADR-0036). Taken on b9413da, before A8 and A9 make a row
   # error of a negative tax unit on a delivery, a security transfer or a cash

@@ -277,6 +277,17 @@ verrechnen die Gebührenposten, eine Zeile, deren Posten unter null fallen,
 scheitert also an der `Gesamtpreis`-Prüfung oben, und eine negative `Gebühren`
 eines Konverters gilt als ihre Gebühr.
 
+**Eine Zahl, die auf 0 rundet.** Das Hauptbuch führt Geld auf sechs
+Nachkommastellen, und der Import liest jede Zahl so, wie das Hauptbuch sie
+führt. Der Rest, den die binären Gleitkommazahlen eines Konverters in einer
+Steuer oder einer Gebühr lassen (`-2.2e-16`), ist deshalb keine Erstattung,
+und ein Betrag, der auf 0 rundet, ist ein Betrag von 0: ein Kauf, eine
+Entnahme, eine Gebühr, eine Steuer oder eine Umbuchung mit einem solchen
+Betrag wird übersprungen und im Ergebnis aufgeführt, und jede andere Zeile,
+die Geld bewegt, wird ausgelassen wie eine Gutschrift, die nichts buchen würde
+(siehe unten). Vorher war eine solche Zeile in der Vorschau fehlerfrei, und
+die Bestätigung lehnte dann die ganze Datei ab.
+
 **Eine abgelehnte Zeile, die schon gebucht ist** (Issue #1219). Wurde die
 Abhilfe einer Warnung befolgt und die Lieferung, die Umbuchung oder die Zeile
 mit Gebührenerstattung von Hand gebucht, findet ein erneutes Ablegen
