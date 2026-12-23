@@ -129,6 +129,7 @@ defmodule PortfolixirWeb.ApiV1PerformanceTest do
     for query <- [
           "period=2w",
           "year=20xx",
+          "year=1969",
           "from=2026-02-01&to=2026-01-01",
           "from=2026-02-01&to=today",
           "from=2026-02-01"

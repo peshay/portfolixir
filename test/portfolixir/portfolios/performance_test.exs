@@ -438,6 +438,20 @@ defmodule Portfolixir.Portfolios.PerformanceTest do
     assert_decimal(result.ttwror, "0")
   end
 
+  # A century's slip in the only booking of a new portfolio.
+  test "a portfolio with implausibly dated bookings alone is walked from today" do
+    world = base_world()
+    deposit!(world, "1000", ~D[1965-03-01])
+
+    result = performance!(world, today: ~D[2026-01-10])
+
+    assert {result.start_date, length(result.series)} == {~D[2026-01-10], 1}
+    assert result.suspect_dates == [~D[1965-03-01]]
+    assert_decimal(result.end_value, "1000")
+    assert_decimal(result.net_external_flows, "1000")
+    assert_decimal(result.ttwror, "0")
+  end
+
   # User story:
   # As a maintainer whose account was overdrawn for a while,
   # I want a day that starts with nothing invested, or less, to add no return,
@@ -503,6 +517,11 @@ defmodule Portfolixir.Portfolios.PerformanceTest do
       {{:year, 2019}, empty},
       {{:range, ~D[2026-06-01], ~D[2026-09-01]}, empty},
       {{:range, ~D[2019-01-01], ~D[2019-12-31]}, empty},
+      # The first year taken; a mistyped one is none.
+      {{:year, 1970}, empty},
+      {{:year, 1969}, :invalid_period},
+      {{:year, 26}, :invalid_period},
+      {{:year, -5}, :invalid_period},
       {"2w", :invalid_period},
       {{:range, ~D[2025-06-01], ~D[2025-01-01]}, :invalid_period}
     ]
