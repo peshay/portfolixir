@@ -124,7 +124,7 @@ defmodule Portfolixir.Ledger.SplitsTest do
   # Acceptance criteria:
   # - 10 for 5 previews and books as 2 for 1, from numbers and from the text a
   #   JSON body carries under string keys.
-  # - A part may be as large as its column holds.
+  # - A part may be as large as its column holds, as a number and as text.
   test "a ratio is kept in its lowest terms, however it is sent" do
     world = world("Ratio")
 
@@ -141,7 +141,9 @@ defmodule Portfolixir.Ledger.SplitsTest do
       {"10 for 5", &split(&1, {10, 5}), {2, 1}, "20"},
       {"5 for 10", &split(&1, {5, 10}), {1, 2}, "5"},
       {"text under string keys", as_text, {2, 1}, "20"},
-      {"the largest part", &split(&1, {2_147_483_647, 1}), {2_147_483_647, 1}, "21474836470"}
+      {"the largest part", &split(&1, {2_147_483_647, 1}), {2_147_483_647, 1}, "21474836470"},
+      {"the largest part as text", &split(&1, {"2147483647", "1"}), {2_147_483_647, 1},
+       "21474836470"}
     ]
 
     for {name, sent, {numerator, denominator}, quantity} <- rows do
@@ -190,6 +192,8 @@ defmodule Portfolixir.Ledger.SplitsTest do
       {"a numerator past its column", split(held, {2_147_483_648, 1}), :invalid_ratio},
       {"a denominator past its column", split(held, {1, 2_147_483_648}), :invalid_ratio},
       {"such a part as text", split(held, {"2147483648", 1}), :invalid_ratio},
+      {"a zero as text", split(held, {"0", "5"}), :invalid_ratio},
+      {"both zero as text", split(held, {"0", "0"}), :invalid_ratio},
       {"one for one", split(held, {1, 1}), :identity_ratio},
       {"five for five", split(held, {5, 5}), :identity_ratio},
       {"an unknown security", %{split(held, {2, 1}) | security_id: ahead.id + 1000},
