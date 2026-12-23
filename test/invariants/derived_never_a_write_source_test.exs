@@ -26,6 +26,9 @@ defmodule Portfolixir.Invariants.DerivedNeverAWriteSourceTest do
   #   does.
   # - An allowlist entry names what its source still references, and no
   #   lifecycle merge has one.
+  # - No module that writes a row reaches the layer through another one: not
+  #   through a registered reader, nor through a module that reads one. Only the
+  #   dashboards do, whose widgets name the reads they show, and store no figure.
 
   @sources Path.wildcard("lib/portfolixir/**/*.ex") ++
              Path.wildcard("lib/portfolixir_web/**/*.ex")
@@ -139,6 +142,89 @@ defmodule Portfolixir.Invariants.DerivedNeverAWriteSourceTest do
            "a merge module may not be allowlisted"
   end
 
+  @benchmark [:Portfolixir, :Portfolios, :Performance, :Benchmark]
+
+  # What a reader computes from its arguments alone: a call of it reads nothing
+  # stored, so it is not the way to the layer.
+  @pure %{
+    {@benchmark, :exact_rate} => "a rate as the exact Decimal it was typed as (ADR-0055)",
+    {@benchmark, :daily_rate_factor} => "a yearly rate's factor of one day (ADR-0046)"
+  }
+
+  # The modules that write and reach the layer all the same, by what they store.
+  @writes_no_figure %{
+    "lib/portfolixir/dashboards.ex" =>
+      "a dashboard's layout, checked against the widgets there are",
+    "lib/portfolixir/dashboards/starters.ex" => "the starter dashboards' layouts, stored once"
+  }
+
+  test "no module that writes a row reaches the derived layer through another" do
+    trees =
+      for path <- @sources,
+          not String.starts_with?(path, "lib/portfolixir_web/"),
+          not derived_layer?(path),
+          into: %{},
+          do: {path, path |> LibSource.read!() |> SourceAliases.resolve()}
+
+    readers = reading_the_layer(trees)
+    writing = for {path, _through} <- readers, writes?(trees[path]), do: path
+    routes = for path <- writing -- Map.keys(@writes_no_figure), do: route(path, readers, trees)
+
+    assert routes == [],
+           "A module that writes reaches the derived layer: read the ledger instead, or list " <>
+             "the module in @writes_no_figure if it stores no figure (ADR-0039 I7):\n" <>
+             (routes |> Enum.sort_by(&String.length/1) |> Enum.join("\n"))
+
+    assert Map.keys(@writes_no_figure) -- writing == [], "a listed module that reads no layer"
+
+    called =
+      for {_path, tree} <- trees,
+          node <- LibSource.nodes(tree),
+          {pure, _args} <- [pure(node)],
+          uniq: true,
+          do: pure
+
+    assert Map.keys(@pure) -- called == [], "a pure function no module calls any more"
+  end
+
+  test "a reader is found through the modules between it and the layer" do
+    modules = fn modules ->
+      for {name, body} <- modules, into: %{} do
+        {name, SourceAliases.resolve("defmodule Portfolixir.#{name} do\n#{body}\nend")}
+      end
+    end
+
+    reads = %{
+      "Walk" => "def figures(id), do: Portfolixir.Derived.fetch(:walk, id, fn -> id end)",
+      "Portfolios.Performance.Benchmark" => """
+        def compare(id), do: Portfolixir.Derived.fetch(:comparison, id, fn -> id end)
+        def exact_rate(rate), do: rate
+      """,
+      "Risk" => "alias Portfolixir.Walk\ndef lens(id), do: Walk.figures(id)"
+    }
+
+    for {what, writer, found} <- [
+          {"a reader called", "def book(id), do: Repo.insert(Portfolixir.Walk.figures(id))",
+           true},
+          {"a reader handed on",
+           "def book(id), do: id |> with_figures(Portfolixir.Walk) |> Repo.insert()", true},
+          {"a reader's reader",
+           "alias Portfolixir.{Risk}\ndef book(id), do: Repo.insert(Risk.lens(id))", true},
+          {"a pure function of a reader",
+           "alias Portfolixir.Portfolios.Performance.Benchmark\ndef book(rate), do: Repo.insert(Benchmark.exact_rate(rate))",
+           false},
+          {"a reader's figures beside it",
+           "alias Portfolixir.Portfolios.Performance.Benchmark\ndef book(rate), do: Repo.insert(Benchmark.exact_rate(Benchmark.compare(rate)))",
+           true},
+          {"no reader", "def book(id), do: Repo.insert(Portfolixir.Projection.balance(id))",
+           false}
+        ] do
+      trees = reads |> Map.put("Ledger", writer) |> modules.()
+      assert writes?(trees["Ledger"])
+      assert is_map_key(reading_the_layer(trees), "Ledger") == found, what
+    end
+  end
+
   # The scan reads synthetic sources here, so that a tree with no offender does
   # not pass for want of a scan. Which form an alias takes decides nothing: the
   # forms are source_aliases_test.exs's.
@@ -163,6 +249,66 @@ defmodule Portfolixir.Invariants.DerivedNeverAWriteSourceTest do
 
     assert misread == [], Enum.join(misread, "\n")
   end
+
+  # The sources (by path, their trees resolved) that name the layer's facade, or
+  # a module of a source that does, until none is added: each with the module it
+  # names.
+  defp reading_the_layer(trees) do
+    named =
+      for {path, tree} <- trees,
+          into: %{},
+          do: {path, tree |> Macro.prewalk(&without_pure/1) |> named()}
+
+    spread([[:Portfolixir, :Derived]], trees, named, %{})
+  end
+
+  defp spread(readers, trees, named, found) do
+    new =
+      for {path, modules} <- named,
+          not is_map_key(found, path),
+          reader = Enum.find(modules, &(&1 in readers)),
+          into: %{},
+          do: {path, reader}
+
+    if new == %{} do
+      found
+    else
+      new
+      |> Enum.flat_map(fn {path, _reader} -> own_modules(trees[path]) end)
+      |> spread(trees, named, Map.merge(found, new))
+    end
+  end
+
+  # `a.ex names B, which names C`: the way from a source to the layer.
+  defp route(path, readers, trees) do
+    next = Enum.find(Map.keys(readers), &(readers[path] in own_modules(trees[&1])))
+    module = Enum.join(readers[path], ".")
+    if next, do: "#{path} -> #{route(next, readers, trees)}", else: "#{path} -> #{module}"
+  end
+
+  defp named(tree),
+    do: for({:__aliases__, _, path} <- LibSource.nodes(tree), uniq: true, do: path)
+
+  defp own_modules(tree),
+    do: for({:defmodule, _, [{:__aliases__, _, path} | _]} <- LibSource.nodes(tree), do: path)
+
+  defp pure({{:., _, [{:__aliases__, _, path}, name]}, _, args})
+       when is_map_key(@pure, {path, name}),
+       do: {{path, name}, args}
+
+  defp pure(_node), do: nil
+
+  defp without_pure(node) do
+    case pure(node) do
+      {_pure, args} -> {:pure, [], args}
+      nil -> node
+    end
+  end
+
+  @writes ~w(insert insert! insert_or_update insert_or_update! insert_all update update!
+             update_all delete delete! delete_all)a
+
+  defp writes?(tree), do: LibSource.found?(tree, &LibSource.repo_call?(&1, @writes))
 
   # Every module path under Portfolixir.Derived a source references, resolved
   # through its alias directives in every form they take
