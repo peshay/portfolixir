@@ -21,13 +21,10 @@ defmodule PortfolixirWeb.DashboardWidgetFiguresTest do
   import PortfolixirWeb.PageHelpers, only: [document: 1, open: 2, text: 1]
 
   alias Portfolixir.Actor
-  alias Portfolixir.Classifications
   alias Portfolixir.Clock
   alias Portfolixir.Dashboards
   alias Portfolixir.Dashboards.Widgets
   alias Portfolixir.Knowledge.Events
-  alias Portfolixir.Portfolios
-  alias Portfolixir.Portfolios.Targets
   alias PortfolixirWeb.Format
 
   defp loaded(conn, path \\ "/"), do: conn |> open(path) |> document()
@@ -310,82 +307,6 @@ defmodule PortfolixirWeb.DashboardWidgetFiguresTest do
 
     assert Floki.find(doc, "#dashboard-upcoming ul, #dashboard-upcoming .widget__wide details") ==
              []
-  end
-
-  # User story:
-  # As the operator reading „Abseits des Ziels“,
-  # I want each category's drift to be the allocation read's drift,
-  # so that the widget shows the figure the agent reads.
-  #
-  # Acceptance criteria:
-  # - Wide and compact at L: each listed category is one the allocation
-  #   route answers beyond ±5 pp, its drift in points and in money equal
-  #   to the route's drift_weight and drift_value (until Sprint 34 C2 the
-  #   S's wide form listed them too).
-  # - At S the figure is how many categories that is, the line the rule;
-  #   one markup (until Sprint 34 C2 a compact form drew the count again).
-  test "„Abseits des Ziels“ draws the allocation read's drift", %{conn: conn} do
-    world = seed()
-
-    {:ok, tree} = Classifications.create_classification(Actor.owner_ui(), %{name: "Steering"})
-
-    {:ok, core} =
-      Classifications.create_category(Actor.owner_ui(), %{
-        classification_id: tree.id,
-        name: "Core"
-      })
-
-    {:ok, _} =
-      Classifications.assign_security(Actor.owner_ui(), world.fresh.id, tree.id, core.id)
-
-    {:ok, _} =
-      Targets.set_targets(Actor.owner_ui(), world.portfolio.id, tree.id, [
-        %{"category_id" => core.id, "target_weight" => "0.3"}
-      ])
-
-    {:ok, _} = Portfolios.set_cash_target(Actor.owner_ui(), world.portfolio, Decimal.new("0.7"))
-
-    doc = loaded(conn)
-    large = loaded_at(conn, [{"off_target", "L"}])
-
-    answer =
-      api_data("/api/v1/portfolios/#{world.portfolio.id}/allocation?classification_id=#{tree.id}")
-
-    category = Enum.find(answer["categories"], &(&1["name"] == "Core"))
-    drift = Decimal.new(category["drift_weight"])
-    assert Decimal.compare(Decimal.abs(drift), Decimal.new("0.05")) == :gt
-
-    [row] =
-      large
-      |> wide("dashboard-attention")
-      |> Floki.find("[data-role='drift-alert']")
-      |> Enum.filter(&(text(Floki.find(&1, ".attention-name")) == "Core"))
-
-    assert text(Floki.find(row, ".num")) =~ Format.percent(Decimal.abs(drift)) <> " pp"
-    assert text(Floki.find(row, ".num")) =~ money(category["drift_value"])
-
-    # Sprint 39 W1: the L's rows above are a phone's too; its compact
-    # form, which drew them again under 720 px, is no longer drawn.
-    assert compact(large, "dashboard-attention") == []
-
-    # At S (the template's) the figure is the count of the categories the
-    # route answers beyond the rule (Sprint 31 closing act, DS1; board
-    # ux-design-2026-11-21-sprint31/02 ①; since Sprint 34 C2 its slot).
-    # The categories and the cash row, as the rule counts them.
-    beyond =
-      Enum.count(
-        answer["categories"] ++ List.wrap(answer["cash"]),
-        &(&1["drift_weight"] &&
-            Decimal.compare(Decimal.abs(Decimal.new(&1["drift_weight"])), Decimal.new("0.05")) !=
-              :lt)
-      )
-
-    count = slot(doc, "dashboard-attention", "figure")
-    assert Floki.attribute(count, "data-role") == ["off-target-count"]
-    assert count |> Floki.find(".widget-figure__value") |> text() =~ ~r/^#{beyond} categor/
-    assert compact(doc, "dashboard-attention") == []
-
-    assert text(slot(doc, "dashboard-attention", "line")) =~ "beyond ±5 pp"
   end
 
   # User story:

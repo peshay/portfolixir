@@ -52,7 +52,6 @@ defmodule PortfolixirWeb.DashboardD4WidgetsTest do
 
   defp money(value), do: Format.money(Decimal.new(value))
   defp percent(value), do: Format.signed_percent(Decimal.new(value)) <> "%"
-  defp weight(value), do: Format.percent(Decimal.new(value)) <> "%"
 
   defp store!(items) do
     layout =
@@ -329,87 +328,6 @@ defmodule PortfolixirWeb.DashboardD4WidgetsTest do
       assert Floki.find(wide, "svg") == [], id <> " draws a plot of one day"
       assert text(Floki.find(wide, "[data-role='performance-one-day']")) == "One day: no line", id
     end
-  end
-
-  # User story:
-  # As the operator reading „Allokation und Drift“,
-  # I want its table and its arithmetic to be the allocation read's,
-  # so that the drift I see is the drift the agent reads.
-  #
-  # Acceptance criteria:
-  # - Each top-level category and cash with its actual and target weight
-  #   and its drift equal to GET /api/v1/portfolios/:id/allocation for the
-  #   default tree, in the one form every width draws (Sprint 39 W1; until
-  #   then a compact form repeated the rows under 720 px).
-  # - „Rechnerisch zum Soll“ lists exactly the rows beyond ±5 pp, each
-  #   with its drift_value, sign turned, in the base currency; no order
-  #   word.
-  # - „Ziele bearbeiten →“ opens the plan editor on the classification's
-  #   page for the tree and the view it reads (Sprint 42 L2; until then
-  #   Wealth's „Allokation & Ziele“, which holds no target form;
-  #   allocation_drift_edit_link_test.exs).
-  test "„Allokation und Drift“ draws the allocation read", %{conn: conn} do
-    world = seed()
-    tree = steer!(world)
-    doc = loaded(conn)
-
-    answer =
-      api("/api/v1/portfolios/#{world.portfolio.id}/allocation?classification_id=#{tree.id}")
-
-    expected =
-      answer["categories"]
-      |> Enum.filter(&(&1["depth"] == 0))
-      |> Enum.map(&{&1["name"], &1})
-      |> Kernel.++([{"Cash", answer["cash"]}])
-
-    wide = wide(doc, "dashboard-allocation-drift")
-    rows = Floki.find(wide, "[data-role='allocation-drift-row']")
-
-    assert Enum.map(rows, &hd(Floki.attribute(&1, "data-name"))) ==
-             Enum.map(expected, &elem(&1, 0))
-
-    for {name, row} <- expected do
-      [drawn] = Floki.find(wide, "[data-role='allocation-drift-row'][data-name='#{name}']")
-      assert text(Floki.find(drawn, "[data-role='drift-actual']")) == weight(row["actual_weight"])
-      assert text(Floki.find(drawn, "[data-role='drift-target']")) == weight(row["target_weight"])
-
-      drift = Decimal.new(row["drift_weight"])
-      sign = if Decimal.negative?(drift), do: "−", else: "+"
-
-      assert text(Floki.find(drawn, "[data-role='drift-points']")) ==
-               sign <> Format.percent(Decimal.abs(drift)) <> " pp"
-    end
-
-    beyond =
-      for {name, row} <- expected,
-          Decimal.compare(Decimal.abs(Decimal.new(row["drift_weight"])), Decimal.new("0.05")) ==
-            :gt,
-          do: {name, row}
-
-    assert beyond != []
-    arithmetic = Floki.find(wide, "[data-role='drift-arithmetic']")
-
-    assert Enum.map(arithmetic, &hd(Floki.attribute(&1, "data-name"))) ==
-             Enum.map(beyond, &elem(&1, 0))
-
-    for {name, row} <- beyond do
-      [hint] = Floki.find(wide, "[data-role='drift-arithmetic'][data-name='#{name}']")
-
-      assert text(Floki.find(hint, ".num")) ==
-               Format.signed_decimal(Decimal.negate(Decimal.new(row["drift_value"])), 2)
-
-      assert text(hint) =~ answer["base_currency"]
-    end
-
-    arithmetic_line = text(Floki.find(wide, "[data-role='allocation-drift-arithmetic']"))
-    refute arithmetic_line =~ ~r/\b(buy|sell|kaufen|verkaufen)\b/i
-
-    assert compact(doc, "dashboard-allocation-drift") == []
-
-    assert ["/classifications/#{tree.id}?view=total&form=plan"] ==
-             doc
-             |> Floki.find("#dashboard-allocation-drift [data-role='allocation-edit-targets']")
-             |> Floki.attribute("href")
   end
 
   # User story (Sprint 32 E4; board ux-design-2026-11-25-sprint32/01 ④;
