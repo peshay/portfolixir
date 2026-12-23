@@ -21,10 +21,12 @@ defmodule Portfolixir.Input.BoundedDateTest do
   # - A date outside the range, a date given as a map or a date-time, and a
   #   non-ISO string are field errors; the error names the accepted range.
   # - The range's first and last day are accepted.
-  # - An absent or blank date is left to validate_required.
+  # - An absent date, or a stored one that is cleared, is left to
+  #   validate_required.
   test "a changeset takes only an ISO date or a Date inside the bounded years" do
+    # A record that holds a date already, so an empty one clears it.
     on = fn attrs ->
-      {%{}, %{on: :date, until: :date}}
+      {%{on: ~D[2020-01-31]}, %{on: :date, until: :date}}
       |> cast(attrs, [:on, :until])
       |> BoundedDate.validate([:on, :until])
     end
@@ -38,10 +40,10 @@ defmodule Portfolixir.Input.BoundedDateTest do
           {"", nil}
         ] do
       changeset = on.(%{"on" => given})
-      assert {changeset.errors, get_change(changeset, :on)} == {[], stored}, inspect(given)
+      assert {changeset.errors, changeset.changes} == {[], %{on: stored}}, inspect(given)
     end
 
-    assert on.(%{}).valid?
+    assert {on.(%{}).errors, on.(%{}).changes} == {[], %{}}
 
     range = "must be a date between 1900-01-01 and 2999-12-31"
 
