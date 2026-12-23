@@ -7,6 +7,8 @@ defmodule Portfolixir.Imports.CsvHashPinTest do
   # before the change would book its rows a second time.
   use ExUnit.Case, async: true
 
+  import Portfolixir.PPExport, only: [csv: 1, json: 1]
+
   alias Portfolixir.Imports.Applier
   alias Portfolixir.Imports.Entry
   alias Portfolixir.Imports.ImportHash
@@ -101,18 +103,26 @@ defmodule Portfolixir.Imports.CsvHashPinTest do
     {4, "46e5531ceec4cc62ac794ed5e6d8b29ce42f6d188dac154c2a9cf1907cf70e39"}
   ]
 
-  # Each row's content hash, computed as the applier computes it: a row of
+  # Risk-tier: import idempotency (ADR-0036). Taken before a negative TAX
+  # unit, FEE unit or Steuern the ledger's six decimals round to 0 stopped
+  # being a refund. The figures a hash reads stay as they were: the fees by
+  # magnitude, the taxes without the residue.
+  @residue_json [
+    {1, "f178f9b312a8e0ab261ae48fa947b1e52ca3ca1de67b31a69d6b5014eee5769b"},
+    {2, "b75d3d43ab5b6635690ebcedb0eee10ffc4497c168762c677d2cd2fd972a6488"},
+    {3, "caa06ea0a6a0cc2ac73a8530748bb1e1dac2b95086829da164eb6f6104627c83"}
+  ]
+
+  @residue_csv [
+    {2, "312d2b338888de8aea6e3fa5efdaa2a2b611c17ba06def21a8e2bcbc92a8ba1c"}
+  ]
+
+  # Every row's content hash, computed as the applier computes it: a row of
   # the file by `ImportHash.compute/2`, a split-off refund by
   # `ImportHash.companion/4` with the hash of the row before it.
-  defp digests(name), do: digests_of(File.read!(Path.join(@fixtures, name)), name)
-
-  defp digests_of(body, name) do
-    {:ok, preview} = PortfolioPerformance.parse(body, filename: name)
-
-    assert preview.errors == [], "#{name}: #{inspect(preview.errors)}"
-
+  defp digests(entries) do
     {digests, _parent_hash} =
-      preview.entries
+      entries
       |> Entry.flatten()
       |> Enum.map_reduce(nil, fn
         %Entry{companion_index: nil} = entry, _parent_hash ->
@@ -127,7 +137,14 @@ defmodule Portfolixir.Imports.CsvHashPinTest do
     digests
   end
 
-  # User story (ADR-0053 K2):
+  defp preview!(body, name) do
+    {:ok, preview} = PortfolioPerformance.parse(body, filename: name)
+    preview
+  end
+
+  defp fixture(name), do: File.read!(Path.join(@fixtures, name))
+
+  # User story (ADR-0053 K2 and K10, ADR-0051 I11):
   # As the operator of an instance that already imported a Portfolio
   # Performance export,
   # I want every content hash the importer computes for a row of that export
@@ -135,71 +152,72 @@ defmodule Portfolixir.Imports.CsvHashPinTest do
   # so that dropping the same file again books nothing twice.
   #
   # Acceptance criteria:
-  # - Every row of the frozen PP-faithful CSV, its split-off refund included,
-  #   hashes to the digest pinned before ADR-0053's change.
-  # - Every row of the JSON corpus hashes to its pinned digest, the split-off
-  #   refunds of a negative tax included.
-  # - Every file parses without a row error, so no row drops out of the list.
-  test "a PP-faithful CSV keeps every content hash pinned before ADR-0053" do
-    assert digests("hash_pin.csv") == @hash_pin_csv
+  # - Every row of each file hashes to its pinned digest, a split-off refund
+  #   included, and no file has a row error, so none drops out of the list.
+  # - The hash reads the Betrag, never the Gesamtpreis: before ADR-0053 the
+  #   parser did not read that one, so a CSV without any hashes the same.
+  # - A tax or a fee the ledger rounds to 0, the residue of a converter that
+  #   writes binary floats, splits nothing off and leaves the hash alone.
+  test "every row of a file imported before keeps the content hash it was stored under" do
+    files = [
+      {"hash_pin.csv", fixture("hash_pin.csv"), @hash_pin_csv},
+      {"hash_pin_without_gesamtpreis.csv", without_gesamtpreis(), @hash_pin_csv},
+      {"sample.json", fixture("sample.json"), @sample_json},
+      {"sample_with_negative_tax.json", fixture("sample_with_negative_tax.json"),
+       @sample_with_negative_tax_json},
+      {"sale_with_negative_tax.json", fixture("sale_with_negative_tax.json"),
+       @sale_with_negative_tax_json},
+      {"bond_invented.json", fixture("bond_invented.json"), @bond_invented_json},
+      {"bond_coupon.json", fixture("bond_coupon.json"), @bond_coupon_json},
+      {"residue.json", residue_json(), @residue_json},
+      {"residue.csv", residue_csv(), @residue_csv}
+    ]
+
+    for {name, body, pinned} <- files do
+      preview = preview!(body, name)
+      assert preview.errors == [], name
+      assert digests(preview.entries) == pinned, name
+    end
   end
 
-  # Before ADR-0053 the parser never read the Gesamtpreis, so a row hashes
-  # the same with or without one: the hash reads the Betrag, never the cash
-  # a row books.
-  test "blanking every row's Gesamtpreis leaves every digest unchanged" do
+  # hash_pin.csv with every row's Gesamtpreis (the ninth of 13 cells) blank.
+  defp without_gesamtpreis do
+    [header | rows] = String.split(fixture("hash_pin.csv"), "\n", trim: true)
+
     blanked =
-      @fixtures
-      |> Path.join("hash_pin.csv")
-      |> File.read!()
-      |> String.split("\n")
-      |> Enum.map_join("\n", fn line ->
-        case String.split(line, ";") do
-          [_, _, _, _, _, _, _, _, "Gesamtpreis" | _] -> line
-          cells when length(cells) == 13 -> cells |> List.replace_at(8, "") |> Enum.join(";")
-          _ -> line
-        end
-      end)
+      for row <- rows, cells = String.split(row, ";"), length(cells) == 13 do
+        cells |> List.replace_at(8, "") |> Enum.join(";")
+      end
 
-    refute blanked == File.read!(Path.join(@fixtures, "hash_pin.csv"))
-    assert digests_of(blanked, "blanked.csv") == @hash_pin_csv
+    assert length(blanked) == length(rows)
+    Enum.join([header | blanked], "\n") <> "\n"
   end
 
-  test "the JSON corpus keeps every content hash pinned before ADR-0053" do
-    assert digests("sample.json") == @sample_json
-    assert digests("sample_with_negative_tax.json") == @sample_with_negative_tax_json
+  # Three trades whose TAX or FEE unit is a residue, one beside a real tax.
+  defp residue_json do
+    row = fn type, date, units ->
+      %{
+        "type" => type,
+        "account" => "Giro",
+        "portfolio" => "Depot",
+        "date" => date,
+        "currency" => "EUR",
+        "amount" => "100.00",
+        "shares" => "10",
+        "security" => %{"name" => "Synthetic AG", "currency" => "EUR"},
+        "units" => for({type, amount} <- units, do: %{"type" => type, "amount" => amount})
+      }
+    end
+
+    json([
+      row.("PURCHASE", "2025-01-10", [{"TAX", "-2.2e-16"}]),
+      row.("SALE", "2025-02-10", [{"TAX", "1.50"}, {"TAX", "-0.0000004"}]),
+      row.("PURCHASE", "2025-03-10", [{"FEE", "-2.2e-16"}])
+    ])
   end
 
-  # User story (ADR-0053 K10, the amendment of 2026-10-07):
-  # As the operator of an instance that imported a Portfolio Performance JSON
-  # export whose rows carry a negative tax unit,
-  # I want every content hash of those rows to stay byte-identical when the
-  # importer changes the cash and the price such a row books,
-  # so that dropping the same export again books nothing twice.
-  #
-  # Acceptance criteria:
-  # - Every row of sale_with_negative_tax.json, a sale with a FEE and a
-  #   negative TAX unit among them, hashes to the digest pinned before the
-  #   amendment's change; so does the refund split off the sale.
-  test "a JSON sale with a negative tax unit keeps every content hash pinned before the amendment" do
-    assert digests("sale_with_negative_tax.json") == @sale_with_negative_tax_json
-  end
-
-  # User story (#928, Sprint 21 α4; ADR-0051 I11):
-  # As the operator of an instance that imported a bond's coupons before the
-  # importer kept their security,
-  # I want every content hash of those rows to stay byte-identical when the
-  # importer starts storing the security an INTEREST row names,
-  # so that dropping the same export again books no coupon twice.
-  #
-  # Acceptance criteria:
-  # - Every row of bond_invented.json, its coupon naming the bond included,
-  #   hashes to the digest pinned before the change.
-  # - Every row of bond_coupon.json, the account interest naming no security
-  #   and the coupon naming its bond, hashes to its pinned digest.
-  test "a bond's coupon rows keep every content hash pinned before the importer kept their security" do
-    assert digests("bond_invented.json") == @bond_invented_json
-    assert digests("bond_coupon.json") == @bond_coupon_json
+  defp residue_csv do
+    csv(["2025-01-10 10:00:00;Kauf;Synthetic AG;10;10,00;100,00;;-0,0000004;100,00;Depot;Giro;;"])
   end
 
   # Risk-tier: import idempotency (ADR-0036). Taken on b0995530, before the
@@ -249,17 +267,14 @@ defmodule Portfolixir.Imports.CsvHashPinTest do
     letters = "V e n t i s c a S . A . A c c i o n e s"
 
     body =
-      Jason.encode!(%{
-        "version" => 1,
-        "transactions" => [
-          row.("PURCHASE", "2025-01-10", 500, 5, "V + S AG", %{"time" => "10:00"}),
-          row.("SALE", "2025-02-10", 120, 1, "B & L Brandt & Lund AB", refund),
-          row.("DIVIDEND", "2025-03-10", 12, 5, letters, %{}),
-          row.("DIVIDEND", "2025-04-10", 13, 5, "V + S AG", %{"isin" => "DE000EXMPL17"})
-        ]
-      })
+      json([
+        row.("PURCHASE", "2025-01-10", 500, 5, "V + S AG", %{"time" => "10:00"}),
+        row.("SALE", "2025-02-10", 120, 1, "B & L Brandt & Lund AB", refund),
+        row.("DIVIDEND", "2025-03-10", 12, 5, letters, %{}),
+        row.("DIVIDEND", "2025-04-10", 13, 5, "V + S AG", %{"isin" => "DE000EXMPL17"})
+      ])
 
-    {:ok, preview} = PortfolioPerformance.parse(body, filename: "joined_names.json")
+    preview = preview!(body, "joined_names.json")
     assert preview.errors == []
 
     entries = Entry.flatten(preview.entries)
@@ -270,65 +285,6 @@ defmodule Portfolixir.Imports.CsvHashPinTest do
     for {hashes, {source_row, digest}} <- Enum.zip(looked_up, @joined_names_json) do
       assert digest in hashes, "row #{source_row}"
     end
-  end
-
-  # Risk-tier: import idempotency (ADR-0036). Taken before a negative TAX
-  # unit, FEE unit or Steuern the ledger's six decimals round to 0 stopped
-  # being a refund. The figures a hash reads stay as they were: the fees by
-  # magnitude, the taxes without the residue.
-  @residue_json [
-    {1, "f178f9b312a8e0ab261ae48fa947b1e52ca3ca1de67b31a69d6b5014eee5769b"},
-    {2, "b75d3d43ab5b6635690ebcedb0eee10ffc4497c168762c677d2cd2fd972a6488"},
-    {3, "caa06ea0a6a0cc2ac73a8530748bb1e1dac2b95086829da164eb6f6104627c83"}
-  ]
-
-  @residue_csv [
-    {2, "312d2b338888de8aea6e3fa5efdaa2a2b611c17ba06def21a8e2bcbc92a8ba1c"}
-  ]
-
-  # User story:
-  # As the operator dropping an export a converter wrote with binary floats,
-  # I want a row to keep its content hash when the residue such a converter
-  # leaves in a tax or a fee stops reading as a refund,
-  # so that a row stored before is recognised and books nothing twice.
-  #
-  # Acceptance criteria:
-  # - A purchase with a TAX unit of -2.2e-16, a sale with one of -0.0000004
-  #   beside a tax of 1.50, a purchase with a FEE unit of -2.2e-16 and a CSV
-  #   Kauf with Steuern of -0,0000004 hash as before the change, and split
-  #   nothing off.
-  test "a tax or a fee the ledger rounds to 0 leaves its row's hash as pinned before" do
-    row = fn type, date, units ->
-      %{
-        "type" => type,
-        "account" => "Giro",
-        "portfolio" => "Depot",
-        "date" => date,
-        "currency" => "EUR",
-        "amount" => "100.00",
-        "shares" => "10",
-        "security" => %{"name" => "Synthetic AG", "currency" => "EUR"},
-        "units" => for({type, amount} <- units, do: %{"type" => type, "amount" => amount})
-      }
-    end
-
-    json =
-      Jason.encode!(%{
-        "version" => 1,
-        "transactions" => [
-          row.("PURCHASE", "2025-01-10", [{"TAX", "-2.2e-16"}]),
-          row.("SALE", "2025-02-10", [{"TAX", "1.50"}, {"TAX", "-0.0000004"}]),
-          row.("PURCHASE", "2025-03-10", [{"FEE", "-2.2e-16"}])
-        ]
-      })
-
-    csv = """
-    Datum;Typ;Wertpapier;Stück;Kurs;Betrag;Gebühren;Steuern;Gesamtpreis;Konto;Gegenkonto;Notiz;Quelle
-    2025-01-10 10:00:00;Kauf;Synthetic AG;10;10,00;100,00;;-0,0000004;100,00;Depot;Giro;;
-    """
-
-    assert digests_of(json, "residue.json") == @residue_json
-    assert digests_of(csv, "residue.csv") == @residue_csv
   end
 
   # ADR-0053 K25 (the amendment of 2026-10-09; risk-tier: import
@@ -481,11 +437,9 @@ defmodule Portfolixir.Imports.CsvHashPinTest do
      "af7fe2b340ba56f705372faf7b4529c97b161c31c92dce168af9c66e65caa762"}
   ]
 
-  @csv_header "Datum;Typ;Wertpapier;Stück;Kurs;Betrag;Gebühren;Steuern;Gesamtpreis;Konto;Gegenkonto;Notiz;Quelle\n"
-
   # Each entry's row, time of day and content hash, in the file's order.
   defp timed_digests(body, name) do
-    {:ok, preview} = PortfolioPerformance.parse(body, filename: name)
+    preview = preview!(body, name)
 
     digests =
       Enum.map(preview.entries, fn entry ->
@@ -522,42 +476,30 @@ defmodule Portfolixir.Imports.CsvHashPinTest do
               ]}
 
     for {datum, time, hash} <- @datum_shapes do
-      body = @csv_header <> datum <> ";Entnahme;;;;25,00;;;25,00;Test-Cash;;;\n"
+      body = csv([datum <> ";Entnahme;;;;25,00;;;25,00;Test-Cash;;;"])
       assert timed_digests(body, "shapes.csv") == {[{2, time, hash}], []}, inspect(datum)
     end
   end
 
-  defp fixture(name), do: File.read!(Path.join(@fixtures, name))
-
-  # Each row's content hash as `digests_of/2` takes it, the would-be entries
+  # Each row's content hash as `digests/1` takes it, the would-be entries
   # of the rows the preview refuses included, in the file's row order. Every
   # row of the file is in the list, entry or would-be entry, so none drops
   # out of it unseen.
   defp all_digests(name) do
-    body = File.read!(Path.join(@fixtures, name))
-    {:ok, preview} = PortfolioPerformance.parse(body, filename: name)
-    refused = Enum.map(preview.refused_credits, & &1.entry)
-    rows = (preview.entries ++ refused) |> Enum.map(& &1.source_row) |> Enum.sort()
+    body = fixture(name)
+    preview = preview!(body, name)
+
+    rows =
+      Enum.sort_by(
+        preview.entries ++ Enum.map(preview.refused_credits, & &1.entry),
+        & &1.source_row
+      )
+
     first = if String.ends_with?(name, ".csv"), do: 2, else: 1
-    count = row_count(body, first)
+    numbers = Enum.to_list(first..(first + row_count(body, first) - 1))
 
-    assert rows == Enum.to_list(first..(first + count - 1)), "#{name}: #{inspect(preview.errors)}"
-
-    {digests, _parent_hash} =
-      (preview.entries ++ refused)
-      |> Enum.sort_by(& &1.source_row)
-      |> Entry.flatten()
-      |> Enum.map_reduce(nil, fn
-        %Entry{companion_index: nil} = entry, _parent_hash ->
-          hash = ImportHash.compute(entry, @portfolio_id)
-          {{entry.source_row, hash}, hash}
-
-        %Entry{companion_index: index} = entry, parent_hash ->
-          hash = ImportHash.companion(parent_hash, index, entry, @portfolio_id)
-          {{entry.source_row, hash}, parent_hash}
-      end)
-
-    digests
+    assert Enum.map(rows, & &1.source_row) == numbers, "#{name}: #{inspect(preview.errors)}"
+    digests(rows)
   end
 
   # A CSV file's booking rows follow its header (row 1); a JSON file's are
