@@ -87,8 +87,8 @@ defmodule Portfolixir.Ledger.LedgerDataQualityReadsTest do
   # - Each is listed with the cash booked, the cash its own rate implies and
   #   the difference, exact, also one under the cent the guard's own list
   #   leaves out.
-  # - A trade with its cash amount, and one in its account's currency with a
-  #   rate, are not listed.
+  # - A trade with its cash amount, one in its account's currency with a
+  #   rate, and a delivery with a rate, which books no cash, are not listed.
   # - The report carries its day, a note and the cash amount as its remedy;
   #   reading it writes nothing.
   # - Recording the cash through an edit takes the trade off the list.
@@ -109,17 +109,19 @@ defmodule Portfolixir.Ledger.LedgerDataQualityReadsTest do
         store_booking!(world, dollar, Map.merge(trade, attrs))
       end
 
-    settled = %{currency_code: "USD", gross_amount: "1823.08", settlement_fx_rate: "0.90909"}
-    at = %{date: ~D[2026-04-03]}
+    rated = %{currency_code: "USD", settlement_fx_rate: "0.90909"}
 
-    book!(
-      world,
-      "buy",
-      ids.(dollar.id) |> Map.merge(trade) |> Map.merge(settled) |> Map.merge(at)
-    )
+    unlisted = [
+      {"buy", dollar, Map.put(rated, :gross_amount, "1823.08")},
+      {"buy", euro, %{settlement_fx_rate: "1.1"}},
+      {"inbound_delivery", dollar, rated}
+    ]
 
-    in_euros = %{settlement_fx_rate: "1.1"}
-    book!(world, "buy", ids.(euro.id) |> Map.merge(trade) |> Map.merge(in_euros) |> Map.merge(at))
+    for {type, security, fields} <- unlisted do
+      booking = trade |> Map.merge(ids.(security.id)) |> Map.merge(fields)
+      book!(world, type, Map.put(booking, :date, ~D[2026-04-03]))
+    end
+
     stored = Ledger.count_transactions()
 
     report = SettlementGuard.rate_only_report()
