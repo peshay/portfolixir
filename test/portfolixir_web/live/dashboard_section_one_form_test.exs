@@ -22,7 +22,7 @@ defmodule PortfolixirWeb.DashboardSectionOneFormTest do
   import Portfolixir.DashboardFixtures, only: [dashboard!: 2, stacked: 1]
   import Portfolixir.WorldFixtures
   import PortfolixirWeb.ConnCase, only: [api_data: 1]
-  import PortfolixirWeb.PageHelpers, only: [document: 1, text: 1, text: 2, texts: 2]
+  import PortfolixirWeb.PageHelpers, only: [document: 1, pairs: 1, text: 1, text: 2, texts: 2]
 
   alias Portfolixir.Actor
   alias Portfolixir.Catalog
@@ -56,14 +56,6 @@ defmodule PortfolixirWeb.DashboardSectionOneFormTest do
     {"risk", "asset-class-limits", "table[data-rows]", {nil, ~r/^-?\d|^not computable$/},
      ["Observations"]}
   ]
-
-  # The pairs of a row: each named cell's name and its text.
-  defp pairs(row),
-    do:
-      Enum.map(
-        Floki.find(row, "td[data-label]"),
-        &{hd(Floki.attribute(&1, "data-label")), text(&1)}
-      )
 
   # User story:
   # As the operator who reads the sections of my dashboards on a phone,

@@ -24,20 +24,9 @@ defmodule PortfolixirWeb.DashboardHoldingsWidgetsTest do
   alias Portfolixir.Repo
   alias PortfolixirWeb.Format
 
-  # The pairs of a table's row on a narrow tile: each named cell's name and
-  # its text.
-  defp pairs(row),
-    do:
-      Enum.map(
-        Floki.find(row, "td[data-label]"),
-        &{hd(Floki.attribute(&1, "data-label")), text(&1)}
-      )
-
   defp page(conn, path), do: conn |> open(path) |> document()
 
-  defp money(value), do: Format.money(Decimal.new(value))
   defp signed(value), do: Format.signed_decimal(Decimal.new(value), 2)
-  defp pct(value), do: Format.signed_percent(Decimal.new(value)) <> "%"
 
   # Two portfolios, each with a cash account and a deposit, one security
   # bought, so the totals hold securities and cash.
@@ -134,8 +123,8 @@ defmodule PortfolixirWeb.DashboardHoldingsWidgetsTest do
                Format.percent(Decimal.new(valuation["cash_quote"])) <> " %"
 
     assert at.("kf-result-value") == signed(result)
-    assert at.("kf-ttwror-value") == pct(perf["ttwror"])
-    assert at.("kf-irr-value") == pct(perf["irr"])
+    assert at.("kf-ttwror-value") == signed_percent(perf["ttwror"])
+    assert at.("kf-irr-value") == signed_percent(perf["irr"])
 
     start_date = Date.from_iso8601!(perf["start_date"])
 
@@ -484,7 +473,7 @@ defmodule PortfolixirWeb.DashboardHoldingsWidgetsTest do
       |> Decimal.sub(Decimal.new(perf["net_external_flows"]))
 
     badge = text(widget, "[data-role='period-badge']")
-    assert badge =~ pct(perf["ttwror"])
+    assert badge =~ signed_percent(perf["ttwror"])
     assert badge =~ signed(result)
     assert text(wealth, "[data-role='period-badge']") == badge
 

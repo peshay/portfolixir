@@ -6,15 +6,11 @@ defmodule Portfolixir.CrashFixtures do
   joins `group: :crash_benchmark` (`Portfolixir.LockTable` row 27).
   """
   import Portfolixir.WorldFixtures,
-    only: [base_world: 0, buy!: 3, create_security!: 1, deposit!: 3, put_quotes!: 2]
+    only: [base_world: 0, buy!: 3, create_security!: 1, day: 1, deposit!: 3, put_quotes!: 2]
 
   alias Portfolixir.Actor
-  alias Portfolixir.Clock
   alias Portfolixir.Crashes
   alias Portfolixir.Settings
-
-  @doc "Today and `offset` days."
-  def day(offset), do: Date.add(Clock.today(), offset)
 
   @doc """
   An index chosen as the crash benchmark, and the key of each of its three

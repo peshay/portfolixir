@@ -11,6 +11,7 @@ defmodule PortfolixirWeb.PageHelpers do
   alias Phoenix.LiveView.Channel
   alias Phoenix.LiveViewTest.Element
   alias Phoenix.LiveViewTest.View
+  alias PortfolixirWeb.Format
 
   @endpoint PortfolixirWeb.Endpoint
 
@@ -106,4 +107,23 @@ defmodule PortfolixirWeb.PageHelpers do
   @spec classes(source(), String.t()) :: [String.t()]
   def classes(source, selector),
     do: source |> attribute(selector, "class") |> to_string() |> String.split()
+
+  @doc """
+  The named cells of `row`, a table's row that a narrow tile draws as pairs:
+  each one's name (`data-label`) and its text.
+  """
+  @spec pairs(source()) :: [{String.t(), String.t()}]
+  def pairs(row) do
+    for cell <- row |> document() |> Floki.find("td[data-label]"),
+        [name] = Floki.attribute(cell, "data-label"),
+        do: {name, text(cell)}
+  end
+
+  @doc "An amount the API answers (`\"1234.5\"`), as a page writes it, without its currency."
+  @spec money(String.t()) :: String.t()
+  def money(amount), do: Format.money(Decimal.new(amount))
+
+  @doc "A return the API answers (`\"0.084\"`), as a page writes it: with its sign and „%“."
+  @spec signed_percent(String.t()) :: String.t()
+  def signed_percent(fraction), do: Format.signed_percent(Decimal.new(fraction)) <> "%"
 end

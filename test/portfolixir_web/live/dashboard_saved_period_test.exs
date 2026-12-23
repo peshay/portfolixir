@@ -28,7 +28,6 @@ defmodule PortfolixirWeb.DashboardSavedPeriodTest do
   alias Portfolixir.Clock
   alias Portfolixir.Dashboards
   alias Portfolixir.Periods
-  alias PortfolixirWeb.Format
 
   @kinds ~w(total_value performance movers)
 
@@ -89,11 +88,12 @@ defmodule PortfolixirWeb.DashboardSavedPeriodTest do
     Enum.find(layout, &(&1["kind"] == kind))["settings"]["period"]
   end
 
-  defp percent(value), do: Format.signed_percent(Decimal.new(value)) <> "%"
-
   # What GET /api/v1/performance answers for the period `key`.
   defp api_ttwror(key),
-    do: percent(api_data("/api/v1/performance?period=" <> URI.encode_www_form(key))["ttwror"])
+    do:
+      signed_percent(
+        api_data("/api/v1/performance?period=" <> URI.encode_www_form(key))["ttwror"]
+      )
 
   # User story (T2):
   # As the operator handing over a link on my own period,
@@ -145,7 +145,7 @@ defmodule PortfolixirWeb.DashboardSavedPeriodTest do
         "#dashboard-movers [data-role='movers-return'] [data-half='highest'] [data-role='movers-figure']"
       )
 
-    assert Enum.take(shown, length(highest)) == Enum.map(highest, &percent(&1["return"]))
+    assert Enum.take(shown, length(highest)) == Enum.map(highest, &signed_percent(&1["return"]))
   end
 
   # User story (T5):

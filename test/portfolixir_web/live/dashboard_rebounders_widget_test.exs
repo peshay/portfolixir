@@ -13,11 +13,11 @@ defmodule PortfolixirWeb.DashboardReboundersWidgetTest do
   use PortfolixirWeb.ConnCase, async: false, group: :dashboards
 
   import Phoenix.LiveViewTest
-  import Portfolixir.CrashFixtures, only: [day: 1, manual_window!: 3]
+  import Portfolixir.CrashFixtures, only: [manual_window!: 3]
   import Portfolixir.DashboardFixtures, only: [dashboard!: 2, item: 5, stacked: 1]
 
   import Portfolixir.WorldFixtures,
-    only: [base_world: 0, buy!: 3, create_security!: 1, deposit!: 3, put_quotes!: 2]
+    only: [base_world: 0, buy!: 3, create_security!: 1, day: 1, deposit!: 3, put_quotes!: 2]
 
   import PortfolixirWeb.ConnCase, only: [api_data: 1]
   import PortfolixirWeb.PageHelpers
@@ -25,16 +25,12 @@ defmodule PortfolixirWeb.DashboardReboundersWidgetTest do
 
   alias Portfolixir.Actor
   alias Portfolixir.Settings
-  alias PortfolixirWeb.Format
 
   @tiles ["#dashboard-rebounders", "#dashboard-rebounders-2"]
 
   # The page is read in German, so the figures are written so.
-  defp percent(value) do
-    Gettext.with_locale(PortfolixirWeb.Gettext, "de", fn ->
-      Format.signed_percent(Decimal.new(value)) <> "%"
-    end)
-  end
+  defp percent(value),
+    do: Gettext.with_locale(PortfolixirWeb.Gettext, "de", fn -> signed_percent(value) end)
 
   # A crash benchmark that only rises, so no window but those stored by hand,
   # and nine held funds, so a column of seven leaves two out: fund `i` closes

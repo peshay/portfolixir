@@ -17,7 +17,7 @@ defmodule PortfolixirWeb.DashboardRiskWidgetsTest do
   import Portfolixir.DashboardFixtures, only: [dashboard!: 2, stacked: 1]
   import Portfolixir.WorldFixtures
   import PortfolixirWeb.ConnCase, only: [api_data: 1]
-  import PortfolixirWeb.PageHelpers, only: [document: 1, open: 2, text: 1, text: 2]
+  import PortfolixirWeb.PageHelpers, only: [document: 1, open: 2, pairs: 1, text: 1, text: 2]
 
   alias Portfolixir.Actor
   alias Portfolixir.Buckets
@@ -30,15 +30,6 @@ defmodule PortfolixirWeb.DashboardRiskWidgetsTest do
   alias PortfolixirWeb.Dashboard.Widgets.OwnRules, as: OwnRulesWidget
   alias PortfolixirWeb.Dashboard.Widgets.RiskLens, as: RiskLensWidget
   alias PortfolixirWeb.Format
-
-  # The pairs of a table's row on a narrow tile: each named cell's name and
-  # its text.
-  defp pairs(row),
-    do:
-      Enum.map(
-        Floki.find(row, "td[data-label]"),
-        &{hd(Floki.attribute(&1, "data-label")), text(&1)}
-      )
 
   # Three equities and an ETF bought, quoted over a stretch with a fall in
   # it, and a hard cap of 10 % on the largest single name.

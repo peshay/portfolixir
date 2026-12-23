@@ -22,6 +22,7 @@ defmodule PortfolixirWeb.DashboardCourseTilesTest do
       cash!: 3,
       category!: 2,
       create_security!: 1,
+      day: 1,
       deliver_untraded!: 4,
       deposit!: 3,
       put_quotes!: 2,
@@ -32,7 +33,16 @@ defmodule PortfolixirWeb.DashboardCourseTilesTest do
   import PortfolixirWeb.ConnCase, only: [api_data: 1]
 
   import PortfolixirWeb.PageHelpers,
-    only: [attribute: 3, classes: 2, document: 1, node!: 2, open: 2, text: 2, texts: 2]
+    only: [
+      attribute: 3,
+      classes: 2,
+      document: 1,
+      node!: 2,
+      open: 2,
+      signed_percent: 1,
+      text: 2,
+      texts: 2
+    ]
 
   import PortfolixirWeb.PreferenceCookieHelpers, only: [put_preference_cookie: 3]
 
@@ -51,17 +61,17 @@ defmodule PortfolixirWeb.DashboardCourseTilesTest do
     world = base_world()
     alpha = create_security!(name: "Alpha Works", ticker: nil)
     beta = create_security!(name: "Beta Lines", ticker: nil)
-    deposit!(world, "5000", days_ago(420))
-    buy!(world, alpha, quantity: "10", price: "100", date: days_ago(400))
-    buy!(world, beta, quantity: "20", price: "50", date: days_ago(390))
-    sell!(world, alpha, quantity: "2", price: "130", date: days_ago(30))
-    deposit!(world, "3000", days_ago(50))
+    deposit!(world, "5000", day(-420))
+    buy!(world, alpha, quantity: "10", price: "100", date: day(-400))
+    buy!(world, beta, quantity: "20", price: "50", date: day(-390))
+    sell!(world, alpha, quantity: "2", price: "130", date: day(-30))
+    deposit!(world, "3000", day(-50))
 
     put_quotes!(
       alpha,
       for(
         {days, close} <- [{400, "100"}, {200, "112"}, {90, "125"}, {1, "120"}, {0, "126"}],
-        do: {days_ago(days), close}
+        do: {day(-days), close}
       )
     )
 
@@ -69,21 +79,18 @@ defmodule PortfolixirWeb.DashboardCourseTilesTest do
       beta,
       for(
         {days, close} <- [{390, "50"}, {180, "44"}, {60, "47"}, {0, "52"}],
-        do: {days_ago(days), close}
+        do: {day(-days), close}
       )
     )
 
     Map.merge(world, %{alpha: alpha, beta: beta})
   end
 
-  defp days_ago(days), do: Date.add(Clock.today(), -days)
-
   # The address of a stored dashboard of `items` ({kind, size}).
   defp board!(items), do: "/dashboards/#{dashboard!("Courses", stacked(items)).id}"
 
   defp money(value), do: Format.money(Decimal.new(value)) <> " EUR"
   defp signed(value), do: Format.signed_decimal(Decimal.new(value), 2) <> " EUR"
-  defp percent(value), do: Format.signed_percent(Decimal.new(value)) <> "%"
 
   defp slot(view, tile, name), do: text(view, tile <> " [data-slot='#{name}']")
 
@@ -153,7 +160,7 @@ defmodule PortfolixirWeb.DashboardCourseTilesTest do
       for tile <- tiles do
         assert {label, tile, slot(view, tile, "figure"), slot(view, tile, "line")} ==
                  {label, tile, "Everything " <> total,
-                  percent(read["ttwror"]) <> " TTWROR · " <> label}
+                  signed_percent(read["ttwror"]) <> " TTWROR · " <> label}
 
         assert {label, tile, attribute(view, tile <> " [data-slot='figure'] a", "href")} ==
                  {label, tile, "/portfolio" <> wealth}
@@ -167,7 +174,7 @@ defmodule PortfolixirWeb.DashboardCourseTilesTest do
 
       expected = [
         {"Result · " <> label, signed(read["result"])},
-        {money_weighted, percent(read[key])},
+        {money_weighted, signed_percent(read[key])},
         {"Cash quote", Format.percent(Decimal.new(valuation["cash_quote"])) <> " %"}
       ]
 
@@ -214,14 +221,14 @@ defmodule PortfolixirWeb.DashboardCourseTilesTest do
           {large, "TTWROR · #{from} – #{to}"}
         ] do
       assert {tile, slot(view, tile, "figure"), slot(view, tile, "line"), sign(view, tile)} ==
-               {tile, percent(read["ttwror"]), line, ["is-positive"]}
+               {tile, signed_percent(read["ttwror"]), line, ["is-positive"]}
     end
 
     assert spark(view, small) == spark_of(read, "cumulative_ttwror")
     refute spark(view, small) == spark_of(read, "value")
 
     assert companions(view, large) == [
-             {"IRR · 1Y", percent(read["irr"])},
+             {"IRR · 1Y", signed_percent(read["irr"])},
              {"Net inflows", signed(read["net_external_flows"])},
              {"End value", money(read["end_value"])}
            ]
@@ -254,7 +261,7 @@ defmodule PortfolixirWeb.DashboardCourseTilesTest do
     assert length(bands) == 3
 
     assert slot(view, tile, "line") ==
-             "Value · level Categories · #{percent(read["ttwror"])} TTWROR in 1Y"
+             "Value · level Categories · #{signed_percent(read["ttwror"])} TTWROR in 1Y"
 
     legend = view |> document() |> Floki.find(tile <> " [data-role='stack-legend'] tbody tr")
 
@@ -290,13 +297,13 @@ defmodule PortfolixirWeb.DashboardCourseTilesTest do
   # - In both no plot is drawn, a line says why, and the figures stay.
   test "a period of one day or none draws no plot and says so", %{conn: conn} do
     fund = create_security!(name: "Day Fund", ticker: nil)
-    deliver_untraded!(base_world(), fund, "1", date: days_ago(30))
+    deliver_untraded!(base_world(), fund, "1", date: day(-30))
 
     put_quotes!(
       fund,
       for(
         {days, close} <- [{30, "100"}, {2, "100"}, {1, "110"}, {0, "99"}],
-        do: {days_ago(days), close}
+        do: {day(-days), close}
       )
     )
 
@@ -353,7 +360,7 @@ defmodule PortfolixirWeb.DashboardCourseTilesTest do
         Actor.owner_ui(),
         cash!(world.portfolio, "USD Settlement", "USD"),
         %{
-          date: days_ago(5),
+          date: day(-5),
           amount: "1850"
         }
       )
@@ -373,9 +380,9 @@ defmodule PortfolixirWeb.DashboardCourseTilesTest do
 
     assert Enum.uniq(texts(view, total <> " [data-role='plot-value']")) == [""]
     assert attribute(view, total <> " [data-role='plot-last']", "data-value") == nil
-    assert slot(view, total, "line") == percent(read["ttwror"]) <> " TTWROR · 1Y"
+    assert slot(view, total, "line") == signed_percent(read["ttwror"]) <> " TTWROR · 1Y"
 
-    assert slot(view, return, "figure") == percent(read["ttwror"])
+    assert slot(view, return, "figure") == signed_percent(read["ttwror"])
     ticks = texts(view, return <> " [data-role='plot-value']")
     assert ticks != [] and Enum.all?(ticks, &(&1 =~ ~r/\d %$/))
   end

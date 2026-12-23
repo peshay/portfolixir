@@ -23,7 +23,7 @@ defmodule PortfolixirWeb.DashboardDistanceWidgetTest do
   alias PortfolixirWeb.Format
 
   defp percent(nil), do: "—"
-  defp percent(value), do: Format.signed_percent(Decimal.new(value)) <> "%"
+  defp percent(value), do: signed_percent(value)
 
   # `name` held in `world`'s depot since its first close, `closes` its
   # stored closes as `{days ago, close}`.

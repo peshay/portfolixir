@@ -24,6 +24,7 @@ defmodule Portfolixir.WorldFixtures do
   alias Portfolixir.Catalog
   alias Portfolixir.Catalog.Quotes
   alias Portfolixir.Classifications
+  alias Portfolixir.Clock
   alias Portfolixir.Fx
   alias Portfolixir.Journal
   alias Portfolixir.Ledger
@@ -60,6 +61,21 @@ defmodule Portfolixir.WorldFixtures do
 
     %{portfolio: portfolio, cash: cash, depot: depot}
   end
+
+  @doc """
+  `base_world/0` with a `:security`: ten „ACME“, bought for 1000 and quoted at
+  1200 today, the cash account 1000 under.
+  """
+  def holding_world! do
+    world = base_world()
+    security = create_security!(name: "ACME", ticker: nil)
+    buy!(world, security, quantity: "10", price: "100", date: ~D[2026-01-10])
+    put_quote!(security, Clock.today(), "120")
+    Map.put(world, :security, security)
+  end
+
+  @doc "Today and `offset` days."
+  def day(offset), do: Date.add(Clock.today(), offset)
 
   @doc """
   Creates a cash account plus a securities depot for `portfolio`.

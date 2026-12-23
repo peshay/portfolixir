@@ -17,15 +17,12 @@ defmodule PortfolixirWeb.DashboardAllocationWidgetsTest do
 
   alias Portfolixir.Actor
   alias Portfolixir.Classifications
-  alias Portfolixir.Clock
   alias Portfolixir.Dashboards
   alias PortfolixirWeb.Format
 
   @widget "#dashboard-allocation "
   @trees "#dashboard-allocation-allocation-classification-form"
 
-  defp day(offset), do: Date.add(Clock.today(), offset)
-  defp money(value), do: Format.money(Decimal.new(value))
   defp percent(value), do: Format.percent(Decimal.new(value)) <> "%"
 
   # A depot with cash, two securities filed into two categories of an own

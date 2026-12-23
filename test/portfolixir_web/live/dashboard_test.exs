@@ -20,6 +20,7 @@ defmodule PortfolixirWeb.DashboardTest do
       category!: 2,
       create_security!: 1,
       deposit!: 3,
+      holding_world!: 0,
       put_quote!: 3,
       put_targets!: 2,
       sell!: 3,
@@ -38,15 +39,6 @@ defmodule PortfolixirWeb.DashboardTest do
   alias Portfolixir.Portfolios
   alias Portfolixir.Settings
   alias PortfolixirWeb.Format
-
-  # Ten shares bought for 1000 and worth 1200 today, the account 1000 under.
-  defp seed do
-    world = base_world()
-    security = create_security!(name: "ACME", ticker: nil)
-    buy!(world, security, quantity: "10", price: "100", date: ~D[2026-01-10])
-    put_quote!(security, Clock.today(), "120")
-    Map.put(world, :security, security)
-  end
 
   # User story (#337):
   # As a new user with an empty database,
@@ -76,7 +68,7 @@ defmodule PortfolixirWeb.DashboardTest do
   # - The scope is named when it is drawn, in the page's language: the read
   #   runs in a process that has none.
   test "the total's Everything is named in the page's language", %{conn: conn} do
-    seed()
+    holding_world!()
     view = conn |> german() |> open("/")
     assert text(view, "#dashboard-wealth-card .visually-hidden") == "Alles"
     refute has_element?(view, "[data-role='dashboard-grid']", "Everything")
@@ -92,7 +84,7 @@ defmodule PortfolixirWeb.DashboardTest do
   #   placeholder marked busy; the total's says "computing".
   # - Once the reads have landed no placeholder is left.
   test "a widget holds its place until its read lands", %{conn: conn} do
-    world = seed()
+    world = holding_world!()
     sell!(world, world.security, quantity: "2", price: "130", date: ~D[2026-02-10])
     painted = conn |> get("/") |> html_response(200)
     landed = open(conn, "/")
@@ -128,7 +120,7 @@ defmodule PortfolixirWeb.DashboardTest do
   #   it says nothing of Wealth, which opens on the same view; where Wealth
   #   remembers Everything the card stays on the view and names both.
   test "the total and the movers read the default view", %{conn: conn} do
-    world = seed()
+    world = holding_world!()
 
     # No rate to EUR is stored.
     {:ok, _} =
@@ -209,7 +201,7 @@ defmodule PortfolixirWeb.DashboardTest do
   #   and the return stay.
   test "the privacy mode masks the widgets' amounts and keeps their percentages",
        %{conn: conn} do
-    world = seed()
+    world = holding_world!()
     tree = tree!("Steering")
     core = category!(tree, "Core")
     assign!(world.security, core)

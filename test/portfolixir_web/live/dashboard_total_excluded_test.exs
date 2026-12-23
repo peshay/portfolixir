@@ -19,6 +19,7 @@ defmodule PortfolixirWeb.DashboardTotalExcludedTest do
       buy!: 3,
       cash!: 3,
       create_security!: 1,
+      day: 1,
       deliver_untraded!: 4,
       deposit!: 3,
       put_quote!: 3,
@@ -48,19 +49,17 @@ defmodule PortfolixirWeb.DashboardTotalExcludedTest do
   defp world do
     world = base_world(name: "Board", cash_name: "Girokonto", depot_name: "Depot")
     fund = create_security!(name: "Lumen Index Fonds", ticker: "LMN", asset_class: "etf")
-    deposit!(world, "2000", days_ago(40))
-    buy!(world, fund, quantity: "10", price: "100", date: days_ago(30))
+    deposit!(world, "2000", day(-40))
+    buy!(world, fund, quantity: "10", price: "100", date: day(-30))
     put_quote!(fund, Clock.today(), "120")
     world
   end
-
-  defp days_ago(days), do: Date.add(Clock.today(), -days)
 
   # A dollar account; no rate to EUR is stored.
   defp usd_account!(world, name, balance) do
     {:ok, _} =
       Ledger.set_cash_balance(Actor.owner_ui(), cash!(world.portfolio, name, "USD"), %{
-        date: days_ago(5),
+        date: day(-5),
         amount: balance
       })
   end
@@ -68,7 +67,7 @@ defmodule PortfolixirWeb.DashboardTotalExcludedTest do
   # A holding delivered in, never quoted: it has no price.
   defp unpriced!(world, name, attrs \\ []) do
     security = create_security!([name: name, ticker: nil] ++ attrs)
-    deliver_untraded!(world, security, "10", date: days_ago(5))
+    deliver_untraded!(world, security, "10", date: day(-5))
     security
   end
 
@@ -271,7 +270,7 @@ defmodule PortfolixirWeb.DashboardTotalExcludedTest do
 
     bond = unpriced!(world, "Placeholder Anleihe 2031 3,25%")
     second = add_depot(world.portfolio, cash_name: "Zweitkonto", depot_name: "Zweitdepot")
-    deliver_untraded!(Map.merge(world, second), bond, "5", date: days_ago(5))
+    deliver_untraded!(Map.merge(world, second), bond, "5", date: day(-5))
 
     assert conn |> open("/") |> whole_note() ==
              "Not in the total: 3 held positions with no price — " <>

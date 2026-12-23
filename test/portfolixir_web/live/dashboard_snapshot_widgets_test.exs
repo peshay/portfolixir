@@ -17,7 +17,6 @@ defmodule PortfolixirWeb.DashboardSnapshotWidgetsTest do
   import PortfolixirWeb.PreferenceCookieHelpers, only: [german: 1]
 
   alias Portfolixir.Actor
-  alias Portfolixir.Clock
   alias Portfolixir.Dashboards
   alias Portfolixir.Portfolios.Snapshots
   alias PortfolixirWeb.Format
@@ -31,8 +30,6 @@ defmodule PortfolixirWeb.DashboardSnapshotWidgetsTest do
     %{conn: german(conn)}
   end
 
-  defp day(offset), do: Date.add(Clock.today(), offset)
-  defp signed(value), do: Format.signed_percent(Decimal.new(value)) <> "%"
   defp date(iso), do: iso |> Date.from_iso8601!() |> Format.date()
 
   # A depot bought into 200 days back, its quotes since.
@@ -102,7 +99,12 @@ defmodule PortfolixirWeb.DashboardSnapshotWidgetsTest do
     end
 
     page = document(view)
-    assert figures.(page) == [signed(route["real_ttwror"]), signed(route["snapshot_return"])]
+
+    assert figures.(page) == [
+             signed_percent(route["real_ttwror"]),
+             signed_percent(route["snapshot_return"])
+           ]
+
     assert text(page, @comparison <> "[data-role='comparison-scope']") =~ "Nach dem Umbau"
     assert Floki.find(page, @comparison <> ".widget__foot a") == []
 
@@ -147,7 +149,12 @@ defmodule PortfolixirWeb.DashboardSnapshotWidgetsTest do
     view |> element(@list <> "[data-role='snapshot-select']", "Vor dem Umbau") |> render_click()
     page = view |> settle() |> document()
     route = comparison(world, older)
-    assert figures.(page) == [signed(route["real_ttwror"]), signed(route["snapshot_return"])]
+
+    assert figures.(page) == [
+             signed_percent(route["real_ttwror"]),
+             signed_percent(route["snapshot_return"])
+           ]
+
     assert text(page, @comparison <> "[data-role='comparison-scope']") =~ "Vor dem Umbau"
     assert length(Floki.find(page, @list <> "[data-role='in-comparison']")) == 1
 
@@ -156,7 +163,7 @@ defmodule PortfolixirWeb.DashboardSnapshotWidgetsTest do
   end
 
   defp since_start(nil), do: "—"
-  defp since_start(indexed), do: indexed |> Decimal.new() |> Decimal.sub(1) |> signed()
+  defp since_start(indexed), do: indexed |> Decimal.new() |> Decimal.sub(1) |> signed_percent()
 
   # User story (Sprint 32 closing act, PR 2, coverage):
   # As the operator who froze one view,
@@ -178,7 +185,7 @@ defmodule PortfolixirWeb.DashboardSnapshotWidgetsTest do
     assert scope =~ "Alles drin"
 
     assert text(view, @comparison <> "[data-role='kpi-real'] strong") ==
-             signed(comparison(world, frozen)["real_ttwror"])
+             signed_percent(comparison(world, frozen)["real_ttwror"])
   end
 
   # User story:
@@ -239,7 +246,7 @@ defmodule PortfolixirWeb.DashboardSnapshotWidgetsTest do
       line = tile <> "[data-slot='line'] "
 
       assert text(view, tile <> "[data-slot='figure']") ==
-               signed(comparison(world, newest)["real_ttwror"])
+               signed_percent(comparison(world, newest)["real_ttwror"])
 
       assert text(view, line <> "[data-role='snapshots-latest']") == Format.date(newest.as_of)
       assert text(view, line <> "[data-role='snapshots-#{role}']") == last

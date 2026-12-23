@@ -18,7 +18,10 @@ defmodule PortfolixirWeb.DashboardAnatomyKindsTest do
   import Phoenix.LiveViewTest, only: [live: 2]
   import Portfolixir.DashboardFixtures, only: [dashboard!: 2, stacked: 1]
   import PortfolixirWeb.ConnCase, only: [api_data: 1, api_data: 2]
-  import PortfolixirWeb.PageHelpers, only: [document: 1, node!: 2, text: 1, text: 2, texts: 2]
+
+  import PortfolixirWeb.PageHelpers,
+    only: [document: 1, node!: 2, signed_percent: 1, text: 1, text: 2, texts: 2]
+
   import PortfolixirWeb.PreferenceCookieHelpers, only: [german: 1]
 
   alias Portfolixir.Actor
@@ -108,7 +111,6 @@ defmodule PortfolixirWeb.DashboardAnatomyKindsTest do
   end
 
   defp eur(value), do: Format.money(Decimal.new(value)) <> " EUR"
-  defp percent(value), do: Format.signed_percent(Decimal.new(value)) <> "%"
 
   defp result(perf) do
     perf["end_value"]
@@ -224,19 +226,19 @@ defmodule PortfolixirWeb.DashboardAnatomyKindsTest do
     expected = %{
       "total_value" => %{
         figure: eur(valuation["total_with_cash"]),
-        line: percent(total["ttwror"]) <> " TTWROR · 1J",
+        line: signed_percent(total["ttwror"]) <> " TTWROR · 1J",
         companions: %{
           "total-result" => {"Ergebnis · 1J", result(total)},
-          "total-irr" => {"IRR · 1J", percent(total["irr"])},
+          "total-irr" => {"IRR · 1J", signed_percent(total["irr"])},
           "total-cash-quote" =>
             {"Cashquote", Format.percent(Decimal.new(valuation["cash_quote"])) <> " %"}
         }
       },
       "snapshots" => %{
-        figure: percent(since["real_ttwror"]),
+        figure: signed_percent(since["real_ttwror"]),
         line: "seitdem · #{Format.date(Date.from_iso8601!(latest["as_of"]))} · #{latest["name"]}",
         companions: %{
-          "snapshots-frozen" => {"Eingefroren", percent(since["snapshot_return"])},
+          "snapshots-frozen" => {"Eingefroren", signed_percent(since["snapshot_return"])},
           "snapshots-costs" => {"Kosten seitdem", eur(since["transaction_costs"])},
           "snapshots-left-out" =>
             {"Ausgelassen", "#{length(since["gaps"]["unvalued_securities"])} Wertpapiere"}
@@ -249,8 +251,8 @@ defmodule PortfolixirWeb.DashboardAnatomyKindsTest do
             "Cash #{Format.money(Decimal.new(valuation["total_cash"]))}",
         companions: %{
           "kf-result" => {"Ergebnis · 1J", result(key_figures)},
-          "kf-ttwror" => {"TTWROR · 1J", percent(key_figures["ttwror"])},
-          "kf-irr" => {"IRR · 1J", percent(key_figures["irr"])}
+          "kf-ttwror" => {"TTWROR · 1J", signed_percent(key_figures["ttwror"])},
+          "kf-irr" => {"IRR · 1J", signed_percent(key_figures["irr"])}
         }
       },
       "key_figures" => %{

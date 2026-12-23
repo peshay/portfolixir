@@ -14,9 +14,10 @@ defmodule PortfolixirWeb.DashboardRenameTest do
 
   import Phoenix.LiveViewTest
   import Portfolixir.DashboardFixtures, only: [dashboard!: 2, item: 4]
+  import Portfolixir.WorldFixtures, only: [holding_world!: 0]
 
-  import Portfolixir.WorldFixtures,
-    only: [base_world: 0, buy!: 3, create_security!: 1, put_quote!: 3]
+  import PortfolixirWeb.DashboardEditHelpers,
+    only: [journal_count: 0, open_editing: 2, press: 2, stored: 1]
 
   import PortfolixirWeb.PageHelpers
   import PortfolixirWeb.PreferenceCookieHelpers, only: [german: 1]
@@ -26,29 +27,14 @@ defmodule PortfolixirWeb.DashboardRenameTest do
   alias Portfolixir.Journal
 
   setup do
-    world = base_world()
-    security = create_security!(name: "ACME")
-    buy!(world, security, quantity: "10", price: "100", date: ~D[2026-01-10])
-    put_quote!(security, Portfolixir.Clock.today(), "120")
+    holding_world!()
     %{dashboard: dashboard!("Alpha", [item("performance", "L", 1, 1), item("movers", "L", 7, 1)])}
   end
-
-  defp open_editing(conn, dashboard) do
-    view = conn |> german() |> open("/dashboards/#{dashboard.id}")
-    press(view, "edit-start")
-    view
-  end
-
-  defp press(view, role), do: view |> element("[data-role='#{role}']") |> render_click()
 
   defp typed(view), do: attribute(view, "#dashboard-edit-name", "value")
 
   defp type_name(view, name),
     do: view |> element("#dashboard-edit-name-form") |> render_change(%{"name" => name})
-
-  defp journal_count, do: length(Journal.list_entries(resource_type: "dashboard"))
-
-  defp stored(dashboard), do: Dashboards.get_dashboard(dashboard.id)
 
   # User story:
   # As the operator who wants a dashboard called by its own name,

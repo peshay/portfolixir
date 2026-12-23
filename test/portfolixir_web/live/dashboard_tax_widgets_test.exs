@@ -12,7 +12,7 @@ defmodule PortfolixirWeb.DashboardTaxWidgetsTest do
   import Phoenix.LiveViewTest
   import Portfolixir.DashboardFixtures, only: [dashboard!: 2, stacked: 1]
   import Portfolixir.TaxFixtures, only: [statement!: 4]
-  import Portfolixir.WorldFixtures, only: [base_world: 0, deposit!: 3]
+  import Portfolixir.WorldFixtures, only: [base_world: 0, day: 1, deposit!: 3]
   import PortfolixirWeb.ConnCase, only: [api_data: 2]
   import PortfolixirWeb.PageHelpers
 
@@ -23,9 +23,6 @@ defmodule PortfolixirWeb.DashboardTaxWidgetsTest do
   @budget "#dashboard-tax-budget"
   @statements "#dashboard-tax-statements"
   @money_fields Enum.map(StatementSnapshot.money_fields(), &Atom.to_string/1)
-
-  defp day(offset), do: Date.add(Clock.today(), offset)
-  defp money(value), do: value |> Decimal.new() |> Format.money()
 
   # A booking, so the dashboard reads its widgets (it reads none without
   # one), and statements of the taxpayer „Owner“ in two tax years: the

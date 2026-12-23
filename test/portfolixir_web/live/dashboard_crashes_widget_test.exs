@@ -10,15 +10,13 @@ defmodule PortfolixirWeb.DashboardCrashesWidgetTest do
 
   import Phoenix.LiveViewTest
   import Portfolixir.CrashFixtures
-  import Portfolixir.WorldFixtures, only: [base_world: 0, deposit!: 3]
+  import Portfolixir.WorldFixtures, only: [base_world: 0, day: 1, deposit!: 3]
   import PortfolixirWeb.ConnCase, only: [api_data: 1]
   import PortfolixirWeb.PageHelpers
 
   alias PortfolixirWeb.Format
 
   @tile "#dashboard-crashes "
-
-  defp percent(value), do: Format.signed_percent(Decimal.new(value)) <> "%"
 
   # The losers' first entry and the benchmark's return over a window, as the
   # rankings route answers them.
@@ -79,8 +77,8 @@ defmodule PortfolixirWeb.DashboardCrashesWidgetTest do
 
           {key,
            [
-             percent(reference["return"]),
-             "#{lowest["security"]["name"]} #{percent(lowest["return"])}"
+             signed_percent(reference["return"]),
+             "#{lowest["security"]["name"]} #{signed_percent(lowest["return"])}"
            ]}
         end
 
@@ -94,7 +92,7 @@ defmodule PortfolixirWeb.DashboardCrashesWidgetTest do
 
       %{"reference" => reference, "entries" => [lowest]} = ranking(keys.running, universe)
       figure = @tile <> "[data-role='crashes-newest'] .widget-figure__value"
-      assert text(drawn, figure) == percent(reference["return"])
+      assert text(drawn, figure) == signed_percent(reference["return"])
       assert "is-negative" in classes(drawn, figure)
 
       companions =
@@ -103,7 +101,7 @@ defmodule PortfolixirWeb.DashboardCrashesWidgetTest do
 
       assert companions == [
                "Windows 4",
-               "#{label} #{percent(lowest["return"])}",
+               "#{label} #{signed_percent(lowest["return"])}",
                "Recovered 2 of 3"
              ]
     end

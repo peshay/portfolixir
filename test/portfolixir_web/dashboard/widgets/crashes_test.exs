@@ -9,6 +9,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.CrashesTest do
   import Phoenix.LiveViewTest, only: [render_component: 2]
   import Portfolixir.CrashFixtures
   import Portfolixir.DashboardFixtures, only: [item: 4]
+  import Portfolixir.WorldFixtures, only: [day: 1]
   import PortfolixirWeb.PageHelpers
 
   alias PortfolixirWeb.Dashboard.Widget

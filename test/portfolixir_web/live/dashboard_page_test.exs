@@ -13,16 +13,7 @@ defmodule PortfolixirWeb.DashboardPageTest do
   import Portfolixir.DashboardFixtures,
     only: [dashboard!: 2, item: 4, item: 5, stacked: 1]
 
-  import Portfolixir.WorldFixtures,
-    only: [
-      base_world: 0,
-      buy!: 3,
-      create_security!: 1,
-      put_quote!: 3,
-      sell!: 3,
-      view!: 2,
-      view_over!: 2
-    ]
+  import Portfolixir.WorldFixtures, only: [holding_world!: 0, sell!: 3, view!: 2, view_over!: 2]
 
   import PortfolixirWeb.ConnCase, only: [api_data: 1]
 
@@ -33,7 +24,6 @@ defmodule PortfolixirWeb.DashboardPageTest do
 
   alias Portfolixir.Actor
   alias Portfolixir.Buckets
-  alias Portfolixir.Clock
   alias Portfolixir.Dashboards
   alias Portfolixir.Dashboards.Templates
   alias Portfolixir.Journal
@@ -43,16 +33,6 @@ defmodule PortfolixirWeb.DashboardPageTest do
   @title "#app-topbar-title .topbar-title-text"
   @banner "[data-role='template-banner']"
   @scope "[data-role='dashboard-scope-name']"
-
-  # Ten shares bought for 1000 and worth 1200 today, the account 1000 under:
-  # a view over the depot alone reads another total than Everything.
-  defp seed do
-    world = base_world()
-    security = create_security!(name: "ACME", ticker: nil)
-    buy!(world, security, quantity: "10", price: "100", date: ~D[2026-01-10])
-    put_quote!(security, Clock.today(), "120")
-    Map.put(world, :security, security)
-  end
 
   # What a write would leave: the stored dashboards and their journal.
   defp stored,
@@ -83,7 +63,7 @@ defmodule PortfolixirWeb.DashboardPageTest do
   # - A read never writes: with every background read landed, no dashboard and
   #   no journal entry stand, before any event is sent.
   test "a fresh instance shows the template read-only and stores nothing", %{conn: conn} do
-    seed()
+    holding_world!()
     view = conn |> german() |> open("/")
     assert stored() == {[], []}
 
@@ -118,7 +98,7 @@ defmodule PortfolixirWeb.DashboardPageTest do
   #   once under the UI's actor.
   # - The page opens the copy at its own address, without the banner.
   test "„Anpassen“ copies the template and opens the copy", %{conn: conn} do
-    seed()
+    holding_world!()
     conn = german(conn)
     view = open(conn, "/")
 
@@ -148,7 +128,7 @@ defmodule PortfolixirWeb.DashboardPageTest do
   # - `/` opens the dashboard at the lowest position, not the one stored first.
   # - An id opens its own; an unknown one, or none, leads to `/`.
   test "stored dashboards open by position and by id", %{conn: conn} do
-    seed()
+    holding_world!()
     [alpha, beta] = for name <- ~w(Alpha Beta), do: dashboard!(name, stacked([{"due", "S"}]))
     {:ok, _} = Dashboards.reposition_dashboard(Actor.owner_ui(), beta.id, 1)
     {:ok, _} = Dashboards.reposition_dashboard(Actor.owner_ui(), alpha.id, 2)
@@ -177,7 +157,7 @@ defmodule PortfolixirWeb.DashboardPageTest do
   #   follow one another one each, every other item two.
   # - Each has a heading and a ⋯ menu; the kinds of the first Overview an ⓘ.
   test "the template's items are widgets in reading order, placed on the grid", %{conn: conn} do
-    world = seed()
+    world = holding_world!()
     sell!(world, world.security, quantity: "2", price: "130", date: ~D[2026-02-10])
     view = open(conn, "/")
 
@@ -226,7 +206,7 @@ defmodule PortfolixirWeb.DashboardPageTest do
   #   above the widgets, and offers the views again.
   test "an item's own view is read first, then the dashboard's, then the address's",
        %{conn: conn} do
-    world = seed()
+    world = holding_world!()
     own = view_over!([world.depot], [])
     items = view!("Items", :all)
 
@@ -279,7 +259,7 @@ defmodule PortfolixirWeb.DashboardPageTest do
   #   an id that names no view reads the default and says so.
   # - Neither changes the default view, nor stores a dashboard.
   test "the scope above the widgets is read from the address, never stored", %{conn: conn} do
-    world = seed()
+    world = holding_world!()
     mine = view_over!([world.depot], [])
     whole = view!("Whole", :all)
     :ok = Settings.set_default_view(Actor.owner_ui(), mine.id)
@@ -313,7 +293,7 @@ defmodule PortfolixirWeb.DashboardPageTest do
   # Acceptance criteria:
   # - The grid is marked busy on the first paint, and not once all have landed.
   test "the grid is busy while a background read runs", %{conn: conn} do
-    seed()
+    holding_world!()
     board = dashboard!("Quality", stacked([{"data_quality", "S"}]))
     grid = "[data-role='dashboard-grid']"
 

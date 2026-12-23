@@ -15,7 +15,7 @@ defmodule PortfolixirWeb.DashboardPredictionWidgetsTest do
   import Portfolixir.DashboardFixtures, only: [dashboard!: 2, stacked: 1]
 
   import Portfolixir.WorldFixtures,
-    only: [base_world: 0, create_security!: 1, deposit!: 3, put_quotes!: 2]
+    only: [base_world: 0, create_security!: 1, day: 1, deposit!: 3, put_quotes!: 2]
 
   import PortfolixirWeb.ConnCase, only: [api_data: 2]
   import PortfolixirWeb.PageHelpers
@@ -30,8 +30,6 @@ defmodule PortfolixirWeb.DashboardPredictionWidgetsTest do
   @kinds ~w(prediction_calibration prediction_list)
   @calibration "#dashboard-prediction-calibration"
   @list "#dashboard-prediction-list"
-
-  defp day(offset), do: Date.add(Clock.today(), offset)
 
   defp predict!(actor, security, made, attrs) do
     {:ok, made_at} = DateTime.new(day(made), ~T[12:00:00.000000], "Etc/UTC")

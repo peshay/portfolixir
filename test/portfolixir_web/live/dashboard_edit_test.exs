@@ -14,9 +14,10 @@ defmodule PortfolixirWeb.DashboardEditTest do
 
   import Phoenix.LiveViewTest
   import Portfolixir.DashboardFixtures, only: [dashboard!: 2, item: 4]
+  import Portfolixir.WorldFixtures, only: [holding_world!: 0]
 
-  import Portfolixir.WorldFixtures,
-    only: [base_world: 0, buy!: 3, create_security!: 1, put_quote!: 3]
+  import PortfolixirWeb.DashboardEditHelpers,
+    only: [journal_count: 0, open_editing: 2, press: 2, stored: 1]
 
   import PortfolixirWeb.PageHelpers
   import PortfolixirWeb.PeriodMenuHelpers, only: [pick_period: 2]
@@ -27,10 +28,7 @@ defmodule PortfolixirWeb.DashboardEditTest do
   alias Portfolixir.Journal
 
   setup do
-    world = base_world()
-    security = create_security!(name: "ACME")
-    buy!(world, security, quantity: "10", price: "100", date: ~D[2026-01-10])
-    put_quote!(security, Portfolixir.Clock.today(), "120")
+    holding_world!()
     :ok
   end
 
@@ -38,14 +36,6 @@ defmodule PortfolixirWeb.DashboardEditTest do
   # Vergleich“ under the first.
   defp three,
     do: [item("performance", "L", 1, 1), item("movers", "L", 7, 1), item("crashes", "L", 1, 5)]
-
-  defp open_editing(conn, dashboard) do
-    view = conn |> german() |> open("/dashboards/#{dashboard.id}")
-    press(view, "edit-start")
-    view
-  end
-
-  defp press(view, role), do: view |> element("[data-role='#{role}']") |> render_click()
 
   defp press(view, kind, role), do: view |> element(at(kind, role)) |> render_click()
 
@@ -102,9 +92,6 @@ defmodule PortfolixirWeb.DashboardEditTest do
   # A test whose steps start reads (another size, an added widget, another
   # period) ends with `settle/1`: a read that outlives the test loses its
   # connection and logs.
-  defp journal_count, do: length(Journal.list_entries(resource_type: "dashboard"))
-
-  defp stored(dashboard), do: Dashboards.get_dashboard(dashboard.id)
 
   # User story:
   # As the operator looking at a dashboard of my own,

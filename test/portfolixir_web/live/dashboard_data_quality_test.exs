@@ -13,7 +13,7 @@ defmodule PortfolixirWeb.DashboardDataQualityTest do
   import Portfolixir.DashboardFixtures, only: [dashboard!: 2, stacked: 1]
 
   import Portfolixir.WorldFixtures,
-    only: [base_world: 0, buy!: 3, create_security!: 1, put_quote!: 3, sell!: 3]
+    only: [base_world: 0, buy!: 3, create_security!: 1, day: 1, put_quote!: 3, sell!: 3]
 
   import PortfolixirWeb.ConnCase, only: [api_data: 1]
   import PortfolixirWeb.PageHelpers, only: [attribute: 3, document: 1, open: 2, text: 2, texts: 3]
@@ -21,7 +21,6 @@ defmodule PortfolixirWeb.DashboardDataQualityTest do
 
   alias Portfolixir.Actor
   alias Portfolixir.Catalog
-  alias Portfolixir.Clock
 
   @large "#dashboard-data-quality"
   @small "#dashboard-data-quality-2"
@@ -32,20 +31,18 @@ defmodule PortfolixirWeb.DashboardDataQualityTest do
     :ok
   end
 
-  defp days_ago(days), do: Date.add(Clock.today(), -days)
-
   # A security bought at `price` and last quoted at `close`, `days` ago.
   defp held!(world, attrs, price, {days, close}) do
     security = create_security!([ticker: nil] ++ attrs)
-    buy!(world, security, quantity: "10", price: price, date: days_ago(200))
-    put_quote!(security, days_ago(days), close)
+    buy!(world, security, quantity: "10", price: price, date: day(-200))
+    put_quote!(security, day(-days), close)
     security
   end
 
   # Bought like `held!/4` and sold out since.
   defp sold!(world, attrs, price, quote) do
     security = held!(world, attrs, price, quote)
-    sell!(world, security, quantity: "10", price: price, date: days_ago(100))
+    sell!(world, security, quantity: "10", price: price, date: day(-100))
     security
   end
 
@@ -226,7 +223,7 @@ defmodule PortfolixirWeb.DashboardDataQualityTest do
     [_watch, closed, index] =
       for name <- ["Beobachtet Eins", "Geschlossen Zwei", "Index Drei"] do
         security = create_security!(name: name, ticker: nil, asset_class: nil)
-        buy!(world, security, quantity: "1", price: "10", date: days_ago(20))
+        buy!(world, security, quantity: "1", price: "10", date: day(-20))
         security
       end
 
