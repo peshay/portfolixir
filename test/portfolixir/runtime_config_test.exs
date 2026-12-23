@@ -1,6 +1,12 @@
 defmodule Portfolixir.RuntimeConfigTest do
-  use ExUnit.Case, async: true
+  # The checks are pure functions; that a release boots with what they return
+  # is read from its merged configuration (Portfolixir.BootConfig).
+  #
+  # async: false -- that read sets environment variables the whole VM reads.
+  use ExUnit.Case, async: false
 
+  alias Ecto.Repo.Supervisor, as: RepoSupervisor
+  alias Portfolixir.BootConfig
   alias Portfolixir.RuntimeConfig
 
   # User story:
@@ -42,8 +48,9 @@ defmodule Portfolixir.RuntimeConfigTest do
   #   fetch switch accepts the same words.
   # - switch_warning/3 names the variable and the value it could not read,
   #   and the state it is read as; a recognised or absent value gives :ok.
-  # - protective_switch_warnings/1 checks PHX_FORCE_SSL, DATABASE_SSL and
-  #   PORTFOLIXIR_BACKGROUND_FETCH.
+  # - protective_switch_warnings/1 names each of PHX_FORCE_SSL, DATABASE_SSL
+  #   and PORTFOLIXIR_BACKGROUND_FETCH with the state it is read as, in the
+  #   function it is given and in the environment.
   test "reads one switch vocabulary and names an unrecognised protective switch" do
     for value <- ["1", "true", "YES", " on ", "On"] do
       assert RuntimeConfig.switch(value, false) == {:ok, true}
@@ -76,16 +83,37 @@ defmodule Portfolixir.RuntimeConfigTest do
 
     assert message =~ "read as on"
 
-    env = %{"PHX_FORCE_SSL" => "enabled", "DATABASE_SSL" => "require"}
-    warnings = RuntimeConfig.protective_switch_warnings(&Map.get(env, &1))
+    unreadable = %{
+      "PHX_FORCE_SSL" => "enabled",
+      "DATABASE_SSL" => "require",
+      "PORTFOLIXIR_BACKGROUND_FETCH" => "disabled"
+    }
 
-    assert [{:warn, force_ssl}, {:warn, database_ssl}] =
-             Enum.filter(warnings, &match?({:warn, _}, &1))
+    named = [
+      ["DATABASE_SSL", "require", "off"],
+      ["PHX_FORCE_SSL", "enabled", "off"],
+      ["PORTFOLIXIR_BACKGROUND_FETCH", "disabled", "on"]
+    ]
 
-    assert force_ssl =~ "PHX_FORCE_SSL"
-    assert database_ssl =~ "DATABASE_SSL"
+    assert named_switches(RuntimeConfig.protective_switch_warnings(&Map.get(unreadable, &1))) ==
+             named
+
+    assert BootConfig.with_env(unreadable, fn ->
+             named_switches(RuntimeConfig.protective_switch_warnings())
+           end) == named
 
     assert Enum.all?(RuntimeConfig.protective_switch_warnings(fn _ -> nil end), &(&1 == :ok))
+  end
+
+  # Each switch the warnings name, its value and the state it is read as.
+  defp named_switches(warnings) do
+    Enum.sort(
+      for {:warn, message} <- warnings do
+        Regex.run(~r/\A(\w+) is "(\w+)", .* it is read as (on|off)\./, message,
+          capture: :all_but_first
+        )
+      end
+    )
   end
 
   # User story:
@@ -103,6 +131,22 @@ defmodule Portfolixir.RuntimeConfigTest do
     assert RuntimeConfig.bind_ip("true") == {0, 0, 0, 0}
     assert RuntimeConfig.bind_ip("YES") == {0, 0, 0, 0}
     assert RuntimeConfig.bind_ip("1") == {0, 0, 0, 0}
+  end
+
+  # - A release's listener has that address, whatever else the configuration
+  #   gives the endpoint, and it is the release's only one.
+  test "a release listens on loopback alone unless PHX_BIND_ALL is on" do
+    for {bind_all, ip} <- [
+          {nil, {127, 0, 0, 1}},
+          {"false", {127, 0, 0, 1}},
+          {"every", {127, 0, 0, 1}},
+          {"true", {0, 0, 0, 0}}
+        ] do
+      endpoint = BootConfig.release!(%{"PHX_BIND_ALL" => bind_all})[PortfolixirWeb.Endpoint]
+
+      assert endpoint[:http][:ip] == ip, inspect(bind_all)
+      refute endpoint[:https]
+    end
   end
 
   test "builds the allowed Host list from PHX_HOST and the extra hosts variable" do
@@ -252,6 +296,48 @@ defmodule Portfolixir.RuntimeConfigTest do
     end
   end
 
+  # User story (ADR-0045 §2; #758, #759, #771):
+  # As an operator who opens a release to a network,
+  # I want the hosts it answers under, the proxies it believes and the redirect
+  # to HTTPS to be what my variables name,
+  # so that the release runs behind the perimeter I wrote down.
+  #
+  # Acceptance criteria:
+  # - With none of the variables set, a release answers under PHX_HOST and the
+  #   loopback names, believes no proxy and redirects nothing.
+  # - Set, each variable is what the release boots with.
+  test "a release takes its hosts, its proxies and its redirect from its variables" do
+    perimeter = fn env ->
+      release =
+        %{
+          "PORTFOLIXIR_ALLOWED_HOSTS" => nil,
+          "PORTFOLIXIR_TRUSTED_PROXIES" => nil,
+          "PHX_FORCE_SSL" => nil,
+          "PORTFOLIXIR_FORCE_SSL_EXCLUDED_HOSTS" => nil
+        }
+        |> Map.merge(env)
+        |> BootConfig.release!()
+
+      {release[PortfolixirWeb.HostGuard], release[:trusted_proxies], release[:force_ssl]}
+    end
+
+    hosts = ["portfolixir.example", "localhost", "127.0.0.1"]
+    assert perimeter.(%{}) == {[hosts: hosts], [], false}
+
+    assert perimeter.(%{
+             "PORTFOLIXIR_ALLOWED_HOSTS" => "nas.example",
+             "PORTFOLIXIR_TRUSTED_PROXIES" => "172.18.0.1",
+             "PHX_FORCE_SSL" => "true",
+             "PORTFOLIXIR_FORCE_SSL_EXCLUDED_HOSTS" => "app"
+           }) ==
+             {[hosts: hosts ++ ["nas.example"]], [{{172, 18, 0, 1}, 32}],
+              [
+                rewrite_on: [:x_forwarded_proto],
+                hsts: true,
+                exclude: ["localhost", "127.0.0.1", "app"]
+              ]}
+  end
+
   # User story (#777):
   # As an operator who does not want to type the password every day,
   # I want the session lifetime to be a setting with a sensible default,
@@ -289,25 +375,28 @@ defmodule Portfolixir.RuntimeConfigTest do
   #   refused whatever their length.
   # - The literal committed in config/test.exs, and the one config/dev.exs held
   #   until N-01, are refused.
-  # - A 64-byte random value is returned unchanged, and config/runtime.exs
-  #   reads the variable through this check.
+  # - A 64-byte random value is returned unchanged, and is what a release
+  #   signs with; each of the refused values stops its boot, and the message
+  #   carries none of them.
   test "refuses short, placeholder and committed secret key bases" do
     sound = Base.encode64(:crypto.strong_rand_bytes(48))
     assert byte_size(sound) == 64
+
+    refused = fn value, message ->
+      for check <- [&RuntimeConfig.validate_secret_key_base!/1, &release_key/1] do
+        error = assert_raise ArgumentError, message, fn -> check.(value) end
+        if value, do: refute(error.message =~ value)
+      end
+    end
+
     assert RuntimeConfig.validate_secret_key_base!(sound) == sound
+    assert release_key(sound) == sound
 
-    assert_raise ArgumentError, ~r/SECRET_KEY_BASE/, fn ->
-      RuntimeConfig.validate_secret_key_base!(binary_part(sound, 0, 63))
-    end
-
-    assert_raise ArgumentError, ~r/SECRET_KEY_BASE/, fn ->
-      RuntimeConfig.validate_secret_key_base!(nil)
-    end
+    refused.(binary_part(sound, 0, 63), ~r/SECRET_KEY_BASE/)
+    refused.(nil, ~r/SECRET_KEY_BASE/)
 
     for placeholder <- ["replace-with-openssl-rand-base64-48", "changeme", "secret", "example"] do
-      assert_raise ArgumentError, ~r/SECRET_KEY_BASE.*placeholder/, fn ->
-        RuntimeConfig.validate_secret_key_base!(String.pad_trailing(placeholder, 64, "x"))
-      end
+      refused.(String.pad_trailing(placeholder, 64, "x"), ~r/SECRET_KEY_BASE.*placeholder/)
     end
 
     # What config/test.exs evaluates to is committed, however it is spelled
@@ -324,14 +413,13 @@ defmodule Portfolixir.RuntimeConfigTest do
     held_by_dev_until_n01 =
       "dev_secret_key_base_which_should_be_changed_in_production_and_is_long_enough_for_sessions"
 
-    for committed <- [committed_for_tests, held_by_dev_until_n01] do
-      assert_raise ArgumentError, ~r/SECRET_KEY_BASE/, fn ->
-        RuntimeConfig.validate_secret_key_base!(committed)
-      end
-    end
+    for committed <- [committed_for_tests, held_by_dev_until_n01],
+        do: refused.(committed, ~r/SECRET_KEY_BASE/)
+  end
 
-    assert File.read!("config/runtime.exs") =~
-             ~s{RuntimeConfig.validate_secret_key_base!(System.get_env("SECRET_KEY_BASE"))}
+  # The key a release given `value` signs with.
+  defp release_key(value) do
+    BootConfig.release!(%{"SECRET_KEY_BASE" => value})[PortfolixirWeb.Endpoint][:secret_key_base]
   end
 
   # User story (E25 S1, F67; T-2 of the 2026-09-24 triage):
@@ -489,7 +577,7 @@ defmodule Portfolixir.RuntimeConfigTest do
   # - PORTFOLIXIR_LOGO_DIR unset or blank leaves the default (nil here).
   # - A value is taken trimmed; a relative path is refused, naming the variable,
   #   because a release resolves it against its own read-only tree.
-  # - config/runtime.exs reads the variable through this function.
+  # - A release stores logos in that directory.
   test "reads the logo directory from PORTFOLIXIR_LOGO_DIR" do
     assert RuntimeConfig.logo_dir(nil) == nil
     assert RuntimeConfig.logo_dir("") == nil
@@ -500,7 +588,10 @@ defmodule Portfolixir.RuntimeConfigTest do
       RuntimeConfig.logo_dir("logos")
     end
 
-    assert File.read!("config/runtime.exs") =~ "Portfolixir.RuntimeConfig.logo_dir()"
+    for {value, dir} <- [{nil, nil}, {" /srv/logos ", "/srv/logos"}] do
+      release = BootConfig.release!(%{"PORTFOLIXIR_LOGO_DIR" => value})
+      assert release[Portfolixir.Catalog.LogoStore][:storage_dir] == dir
+    end
   end
 
   # User story (Sprint 27 N3, ADR-0056 §5):
@@ -512,8 +603,8 @@ defmodule Portfolixir.RuntimeConfigTest do
   # - PORTFOLIXIR_NEWS_USER_AGENT unset or blank is no user agent (nil).
   # - A value is taken trimmed; one with a control character is refused,
   #   naming the variable and not the value, since it becomes a header.
-  # - config/runtime.exs reads the variable through this function for
-  #   development and the release, never for the test suite.
+  # - A server run from source and a release send it; the test suite's
+  #   configuration never holds it.
   test "reads the news fetcher's user agent from PORTFOLIXIR_NEWS_USER_AGENT" do
     assert RuntimeConfig.news_user_agent(nil) == nil
     assert RuntimeConfig.news_user_agent("") == nil
@@ -529,22 +620,31 @@ defmodule Portfolixir.RuntimeConfigTest do
 
     refute Exception.message(error) =~ "Injected"
 
-    runtime = File.read!("config/runtime.exs")
-    assert runtime =~ "Portfolixir.RuntimeConfig.news_user_agent()"
-    assert runtime =~ "if config_env() in [:dev, :prod] do"
+    assert booted("PORTFOLIXIR_NEWS_USER_AGENT", "Example Operator ops@example.com", [
+             Portfolixir.News.Fetcher,
+             :user_agent
+           ]) == %{
+             source_run: "Example Operator ops@example.com",
+             release: "Example Operator ops@example.com",
+             test: nil
+           }
+  end
 
-    # Development reads it; the suite's configuration never does. (The
-    # variable is this test's alone: nothing else in the suite reads it.)
-    System.put_env("PORTFOLIXIR_NEWS_USER_AGENT", "Example Operator ops@example.com")
+  # What a server run from source, a release and the test suite hold at `path`
+  # of their configuration, with `variable` set to `value`.
+  defp booted(variable, value, path) do
+    env = %{variable => value}
 
-    try do
-      for {env, expected} <- [dev: "Example Operator ops@example.com", test: nil] do
-        config = Config.Reader.read!("config/runtime.exs", env: env, target: :host)
-        assert get_in(config, [:portfolixir, Portfolixir.News.Fetcher, :user_agent]) == expected
-      end
-    after
-      System.delete_env("PORTFOLIXIR_NEWS_USER_AGENT")
-    end
+    runtime_for_tests =
+      BootConfig.with_env(env, fn ->
+        Config.Reader.read!("config/runtime.exs", env: :test, target: :host)
+      end)
+
+    %{
+      source_run: env |> BootConfig.source_run!() |> get_in(path),
+      release: env |> BootConfig.release!() |> get_in(path),
+      test: get_in(runtime_for_tests, [:portfolixir | path])
+    }
   end
 
   # --- Sprint 29 H2 begin ---
@@ -559,8 +659,8 @@ defmodule Portfolixir.RuntimeConfigTest do
   # - Unset or blank is no own URL (nil); a value is taken trimmed. Its
   #   checks (https, public addresses) are the adapter's, before every run,
   #   so a refused URL is a reason on the health read, not a failed boot.
-  # - config/runtime.exs reads it through this function for development and
-  #   the release, never for the test suite.
+  # - A server run from source and a release read it; the test suite's
+  #   configuration never holds it.
   test "reads the chain source's own URL from PORTFOLIXIR_BITCOIN_ESPLORA_URL" do
     assert RuntimeConfig.bitcoin_esplora_url(nil) == nil
     assert RuntimeConfig.bitcoin_esplora_url("") == nil
@@ -573,20 +673,14 @@ defmodule Portfolixir.RuntimeConfigTest do
     assert RuntimeConfig.bitcoin_esplora_url("http://192.168.1.20/api") ==
              "http://192.168.1.20/api"
 
-    runtime = File.read!("config/runtime.exs")
-    assert runtime =~ "Portfolixir.RuntimeConfig.bitcoin_esplora_url()"
-
-    # The variable is this test's alone: nothing else in the suite reads it.
-    System.put_env("PORTFOLIXIR_BITCOIN_ESPLORA_URL", "https://node.example.com/api")
-
-    try do
-      for {env, expected} <- [dev: "https://node.example.com/api", test: nil] do
-        config = Config.Reader.read!("config/runtime.exs", env: env, target: :host)
-        assert get_in(config, [:portfolixir, Portfolixir.Chains.Esplora, :own_url]) == expected
-      end
-    after
-      System.delete_env("PORTFOLIXIR_BITCOIN_ESPLORA_URL")
-    end
+    assert booted("PORTFOLIXIR_BITCOIN_ESPLORA_URL", "https://node.example.com/api", [
+             Portfolixir.Chains.Esplora,
+             :own_url
+           ]) == %{
+             source_run: "https://node.example.com/api",
+             release: "https://node.example.com/api",
+             test: nil
+           }
   end
 
   # --- Sprint 29 H2 end ---
@@ -605,7 +699,7 @@ defmodule Portfolixir.RuntimeConfigTest do
   #   raise an ArgumentError that names DATABASE_URL and holds no part of the
   #   password.
   # - Every URL it returns parses for the Repo without an error.
-  # - The production runtime configuration reads DATABASE_URL through it.
+  # - A release given such a value stops at boot with the same message.
   test "refuses a malformed DATABASE_URL naming the variable, never the password" do
     for url <- [
           "postgres://portfolixir:0123abcd@db:5432/portfolixir_prod",
@@ -626,6 +720,10 @@ defmodule Portfolixir.RuntimeConfigTest do
       error = assert_raise ArgumentError, fn -> RuntimeConfig.database_url!(url) end
       assert error.message =~ "DATABASE_URL"
       refute error.message =~ "SyntheticPw"
+
+      assert_raise ArgumentError, error.message, fn ->
+        BootConfig.release!(%{"DATABASE_URL" => url})
+      end
     end
 
     for url <- ["postgres:///portfolixir_prod", "postgres://db:5432/", "postgres://db:5432/a/b"] do
@@ -635,9 +733,6 @@ defmodule Portfolixir.RuntimeConfigTest do
 
     error = assert_raise ArgumentError, fn -> RuntimeConfig.database_url!(nil) end
     assert error.message =~ "DATABASE_URL is required"
-
-    assert File.read!("config/runtime.exs") =~
-             ~s|Portfolixir.RuntimeConfig.database_url!(System.get_env("DATABASE_URL"))|
   end
 
   # User story (security review 2026-10-12, K03):
@@ -661,9 +756,7 @@ defmodule Portfolixir.RuntimeConfigTest do
   # - DATABASE_SSL_CA_FILE names an absolute, readable file used as the CA
   #   over the verifying defaults; with TLS off, relative or missing, it is
   #   refused naming the variable.
-  # - The production runtime configuration reads the Repo's URL and TLS
-  #   through it, and the deployment guide names both variables in English
-  #   and German.
+  # - The deployment guide names both variables in English and German.
   test "maps the database URL's TLS settings and refuses permissive or contradicting ones" do
     url = "postgres://portfolixir:0123abcd@db.example.net:5432/portfolixir_prod"
 
@@ -743,16 +836,55 @@ defmodule Portfolixir.RuntimeConfigTest do
     error = assert_raise ArgumentError, fn -> RuntimeConfig.database_options!(nil, nil, nil) end
     assert error.message =~ "DATABASE_URL is required"
 
-    runtime = File.read!("config/runtime.exs")
-    assert runtime =~ "Portfolixir.RuntimeConfig.database_options!("
-    assert runtime =~ ~s|System.get_env("DATABASE_SSL_CA_FILE")|
-
     for guide <- ["docs/home-deployment.md", "docs/de/home-deployment.md"] do
       text = File.read!(guide)
       assert text =~ "`DATABASE_SSL`", guide
       assert text =~ "`DATABASE_SSL_CA_FILE`", guide
       assert text =~ "sslmode", guide
     end
+  end
+
+  # - A release's connection has the TLS its variables ask for, and nothing
+  #   beside it: `ssl: true` is Postgrex's verifying default, a CA file
+  #   replaces the trust store alone, and a contradiction stops the boot.
+  test "a release connects to its database with the TLS its variables ask for" do
+    ca =
+      Path.join(System.tmp_dir!(), "runtime-config-ca-#{System.unique_integer([:positive])}.pem")
+
+    File.write!(ca, "synthetic")
+    on_exit(fn -> File.rm(ca) end)
+
+    url = BootConfig.release_env()["DATABASE_URL"]
+
+    for {name, env, ssl} <- [
+          {"nothing asks for TLS", %{}, false},
+          {"off", %{"DATABASE_SSL" => "off"}, false},
+          {"on", %{"DATABASE_SSL" => "true"}, true},
+          {"the URL asks", %{"DATABASE_URL" => url <> "?sslmode=verify-full"}, true},
+          {"a private CA", %{"DATABASE_SSL" => "on", "DATABASE_SSL_CA_FILE" => ca},
+           [cacertfile: ca]}
+        ] do
+      assert release_connection(env) == %{hostname: "db.example", ssl: ssl, ssl_opts: nil}, name
+    end
+
+    assert_raise ArgumentError, ~r/DATABASE_SSL/, fn ->
+      release_connection(%{"DATABASE_URL" => url <> "?ssl=false", "DATABASE_SSL" => "true"})
+    end
+  end
+
+  # The host and the TLS options Postgrex is given: the Repo's options as Ecto
+  # reads them at its start, the URL's own over them.
+  defp release_connection(env) do
+    options =
+      %{"DATABASE_SSL" => nil, "DATABASE_SSL_CA_FILE" => nil}
+      |> Map.merge(env)
+      |> BootConfig.release!()
+      |> Keyword.fetch!(Portfolixir.Repo)
+
+    {:ok, options} =
+      RepoSupervisor.init_config(:runtime, Portfolixir.Repo, :portfolixir, options)
+
+    %{hostname: options[:hostname], ssl: options[:ssl], ssl_opts: options[:ssl_opts]}
   end
 
   # User story (security review 2026-10-12, H72, review round):

@@ -6,12 +6,12 @@ defmodule Portfolixir.DevConfigTest do
   # on 5432 — a different PostgreSQL than the one the plan requires.
   #
   # What development boots with is read from the merged configuration files
-  # (Portfolixir.DevBootConfig), under the variables a test names.
+  # (Portfolixir.BootConfig), under the variables a test names.
   #
   # async: false — the read sets variables in the VM's environment.
   use ExUnit.Case, async: false
 
-  alias Portfolixir.DevBootConfig
+  alias Portfolixir.BootConfig
   alias Portfolixir.RuntimeConfig
 
   @sound_key String.duplicate("k7Qm", 16)
@@ -243,5 +243,5 @@ defmodule Portfolixir.DevConfigTest do
   end
 
   defp dev_config(env),
-    do: env |> Map.put_new("SECRET_KEY_BASE", @sound_key) |> DevBootConfig.read!()
+    do: env |> Map.put_new("SECRET_KEY_BASE", @sound_key) |> BootConfig.source_run!()
 end

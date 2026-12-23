@@ -11,9 +11,9 @@ defmodule PortfolixirWeb.DevSocketRebindingTest do
 
   alias Phoenix.LiveView.Static
   alias Plug.Session.COOKIE
+  alias Portfolixir.BootConfig
   alias Portfolixir.Buckets
   alias Portfolixir.Buckets.Bucket
-  alias Portfolixir.DevBootConfig
   alias Portfolixir.Repo
   alias Portfolixir.RuntimeConfig
   alias Portfolixir.WorldFixtures
@@ -441,7 +441,7 @@ defmodule PortfolixirWeb.DevSocketRebindingTest do
   # MIX_ENV=dev, in a checkout of its own: config/runtime.exs merged over
   # config/dev.exs, no signing key exported and no further Host name.
   defp dev_endpoint_security_config do
-    config = DevBootConfig.read!(%{"PHX_HOST" => nil, "PORTFOLIXIR_ALLOWED_HOSTS" => nil})
+    config = BootConfig.source_run!(%{"PHX_HOST" => nil, "PORTFOLIXIR_ALLOWED_HOSTS" => nil})
     endpoint = Keyword.fetch!(config, @endpoint_mod)
 
     %{

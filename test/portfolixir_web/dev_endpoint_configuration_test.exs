@@ -5,8 +5,8 @@ defmodule PortfolixirWeb.DevEndpointConfigurationTest do
 
   import Plug.Conn, only: [put_req_header: 3]
 
+  alias Portfolixir.BootConfig
   alias Portfolixir.ComposeFile
-  alias Portfolixir.DevBootConfig
   alias Portfolixir.RuntimeConfig
 
   @endpoint_mod PortfolixirWeb.Endpoint
@@ -91,7 +91,10 @@ defmodule PortfolixirWeb.DevEndpointConfigurationTest do
       keys =
         for unset <- [nil, "", "  "], _checkout <- 1..2 do
           checkout = tmp_dir!()
-          endpoint = DevBootConfig.read!(%{"SECRET_KEY_BASE" => unset}, checkout)[@endpoint_mod]
+
+          endpoint =
+            BootConfig.source_run!(%{"SECRET_KEY_BASE" => unset}, checkout)[@endpoint_mod]
+
           stored = File.read!(Path.join(checkout, RuntimeConfig.dev_secret_key_base_path()))
 
           assert endpoint[:secret_key_base] == String.trim(stored)
@@ -278,7 +281,7 @@ defmodule PortfolixirWeb.DevEndpointConfigurationTest do
   defp dev_endpoint(env) do
     %{@switch => nil, "SECRET_KEY_BASE" => @sound_key}
     |> Map.merge(env)
-    |> DevBootConfig.read!()
+    |> BootConfig.source_run!()
     |> Keyword.fetch!(@endpoint_mod)
   end
 
