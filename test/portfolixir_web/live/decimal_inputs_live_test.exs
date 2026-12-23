@@ -8,6 +8,7 @@ defmodule PortfolixirWeb.DecimalInputsLiveTest do
 
   import Phoenix.LiveViewTest
   import Portfolixir.Assertions, only: [assert_decimal: 2]
+  import Portfolixir.StoredRows, only: [store_booking!: 3]
 
   import Portfolixir.WorldFixtures,
     only: [
@@ -16,15 +17,26 @@ defmodule PortfolixirWeb.DecimalInputsLiveTest do
       create_security!: 0,
       create_security!: 1,
       cross_trade!: 3,
+      deposit!: 3,
       policy_rule!: 4,
       put_quote!: 3,
       put_rate!: 3
     ]
 
   import PortfolixirWeb.BookingDrawer,
-    only: [cancel: 1, change: 3, edit: 2, input: 2, record: 1, save: 1, save: 2]
+    only: [
+      cancel: 1,
+      change: 3,
+      choices: 2,
+      edit: 2,
+      fields: 1,
+      input: 2,
+      record: 1,
+      save: 1,
+      save: 2
+    ]
 
-  import PortfolixirWeb.PageHelpers, only: [attribute: 3, open: 2, text: 2]
+  import PortfolixirWeb.PageHelpers, only: [attribute: 3, document: 1, open: 2, text: 2]
   import PortfolixirWeb.PreferenceCookieHelpers, only: [german: 1]
 
   alias Portfolixir.Clock
@@ -152,6 +164,66 @@ defmodule PortfolixirWeb.DecimalInputsLiveTest do
     end
 
     assert Ledger.count_transactions() == 0
+  end
+
+  # User story (#869, #1052, #1371):
+  # As the operator typing a figure into the booking drawer on a German page,
+  # I want "1.250" refused in whichever field I type it, for every kind,
+  # so that no field books a figure a thousand times too small.
+  #
+  # Acceptance criteria:
+  # - For every kind the drawer offers, a trade across two currencies and a
+  #   correction included, each field that takes a figure names the reason
+  #   and stores nothing.
+  test "no figure field of the drawer takes a figure that reads two ways", %{conn: conn} do
+    put_rate!("USD", @day, "1.10")
+    world = base_world()
+    fund = create_security!()
+    dollars = create_security!(currency: "USD")
+    deposit = deposit!(world, "100", @day)
+
+    buy_with_its_cash =
+      store_booking!(world, fund, %{
+        type: "buy",
+        date: @day,
+        quantity: Decimal.new("10"),
+        price: Decimal.new("20"),
+        fees: Decimal.new("0"),
+        currency_code: "EUR",
+        gross_amount: Decimal.new("200")
+      })
+
+    stored = Ledger.list_transactions()
+
+    view = conn |> german() |> open("/transactions")
+    kinds = for {kind, _label} <- view |> record() |> choices(:type), do: kind
+
+    drawers =
+      for(kind <- kinds, do: {kind, &booking(&1, world, kind, fund)}) ++
+        for(kind <- ["buy", "sell"], do: {kind <> " in USD", &booking(&1, world, kind, dollars)}) ++
+        for(kept <- [buy_with_its_cash, deposit], do: {"a stored " <> kept.type, &edit(&1, kept)})
+
+    refused =
+      Enum.flat_map(drawers, fn {drawer, open_drawer} ->
+        view |> cancel() |> open_drawer.()
+        figures = figures(view)
+
+        for {field, _figure} <- figures do
+          save(view, Keyword.replace!(figures, field, "1.250"))
+          assert text(view, "#tx-error-#{field}") == @ambiguous, "#{drawer}: #{field}"
+          assert Ledger.list_transactions() == stored, "#{drawer}: #{field}"
+          {drawer, field}
+        end
+      end)
+
+    # Every drawer was reached, and with them the fields that only some show.
+    names = &Enum.uniq(for {name, _} <- &1, do: name)
+    assert names.(refused) == names.(drawers)
+    assert {"a stored buy", :gross_amount} in refused
+    assert {"dividend", :taxes} in refused
+
+    for field <- [:settlement_amount, :settlement_fx_rate],
+        do: assert({"buy in USD", field} in refused)
   end
 
   # User story (#869):
@@ -296,6 +368,34 @@ defmodule PortfolixirWeb.DecimalInputsLiveTest do
       price: price,
       security_id: security.id
     ]
+  end
+
+  # A new booking of `kind`, its fields filled in, the security last.
+  defp booking(view, world, kind, security) do
+    view |> record() |> change(:type, kind)
+    fields = fields(view)
+
+    for {field, value} <- [
+          date: @day,
+          securities_account_id: world.depot.id,
+          cash_account_id: world.cash.id,
+          quantity: "10",
+          price: "200",
+          gross_amount: "100",
+          security_id: security.id
+        ],
+        to_string(field) in fields,
+        do: change(view, field, value)
+  end
+
+  # The fields of the drawer that take a figure, each with what it holds.
+  defp figures(view) do
+    for name <-
+          view |> document() |> Floki.attribute("#transaction-form [inputmode=decimal]", "name") do
+      field = name |> String.trim_leading("transaction[") |> String.trim_trailing("]")
+      field = String.to_existing_atom(field)
+      {field, input(view, field) || ""}
+    end
   end
 
   defp settlement(view), do: {input(view, :settlement_amount), input(view, :settlement_fx_rate)}
