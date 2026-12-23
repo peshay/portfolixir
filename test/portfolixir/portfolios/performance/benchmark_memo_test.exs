@@ -55,6 +55,34 @@ defmodule Portfolixir.Portfolios.Performance.BenchmarkMemoTest do
     assert Decimal.equal?(fresh.savings_plan.invested_capital, d("1500"))
   end
 
+  # User story (E25 S4, ADR-0039 C4):
+  # As the operator who changes the period on an open Wealth page after the
+  # agent booked elsewhere,
+  # I want the comparison built from the page's walk kept to that walk,
+  # so that a reload or an API read answers with the booking in it.
+  #
+  # Acceptance criteria:
+  # - A walk read before a deposit of 500, compared after it, is the page's own
+  #   1000; the next read is fresh and reads 1500.
+  test "a comparison is served only to the walk it was built from" do
+    world = base_world(name: "M4", cash_name: "M4 Cash", depot_name: "M4 Depot")
+    deposit!(world, "1000", ~D[2026-01-01])
+    today = [today: ~D[2026-01-21]]
+    rate = {:rate, d("0")}
+
+    # A walk names the second it was computed in: the page's is a minute old.
+    walk = Performance.view_analysis(nil, today)
+    held = update_in(walk.basis.computed_at, &DateTime.add(&1, -60))
+    deposit!(world, "500", ~D[2026-01-10])
+
+    {:ok, on_the_page} = Benchmark.compare(held, "max", rate)
+    {:ok, reloaded} = Benchmark.for_view(nil, rate, today)
+
+    assert Decimal.equal?(on_the_page.savings_plan.invested_capital, d("1000"))
+    assert Decimal.equal?(reloaded.savings_plan.invested_capital, d("1500"))
+    assert reloaded.stale == false
+  end
+
   test "a quote write for a benchmark the portfolio never held invalidates the memoised comparison" do
     world = base_world(name: "M2", cash_name: "M2 Cash", depot_name: "M2 Depot")
     deposit!(world, "1000", ~D[2026-01-01])
