@@ -267,7 +267,11 @@ des Verkaufs** offen sind (heute, solange kein Datum getippt ist), nach den
 Buchungen davor: Ein nachgetragener Verkauf vor einem schon gespeicherten
 nimmt das ältere Lot. Beim Korrigieren eines gespeicherten Verkaufs bleibt
 dieser aus seinem eigenen Matching heraus, sodass die Vorschau die Lots
-nennt, die sein geschlossener Trade nach dem Speichern im Trades-Tab hat.
+nennt, die sein geschlossener Trade nach dem Speichern im Trades-Tab hat,
+und in der Währung dieses Trades: Ein importierter, in Euro gebuchter
+Verkauf eines Dollar-Wertpapiers zeigt die Kaufpreise seiner Lots und seinen
+Gewinn in Euro. Ein Lot ohne Betrag in der Währung des Verkaufs zeigt einen
+Strich, der den Grund nennt, und die Summe ebenso.
 Ein Verkauf mit Datum vor einem Split erscheint in den Stücken seines Tages:
 seine Lots und, solange kein Preis getippt ist, der gespeicherte Preis. Eine
 eingegebene Menge über den offenen Lots wird mit dem ungedeckten Fehlbetrag

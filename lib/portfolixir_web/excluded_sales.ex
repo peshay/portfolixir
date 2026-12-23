@@ -106,22 +106,36 @@ defmodule PortfolixirWeb.ExcludedSales do
   Income ①). A missing rate is defined by the facet's own text (⑥).
   """
   @spec definitions() :: [String.t()]
-  def definitions do
-    [
+  def definitions, do: Enum.map(@reasons -- [:no_rate], &definition/1)
+
+  @doc """
+  What one of the reasons `definitions/0` lists means, in its line: the sell
+  preview's dash says it of the lot it stands for.
+  """
+  @spec definition(atom()) :: String.t()
+  def definition(:missing_settlement_leg),
+    do:
       gettext(
         "Buy without a figure in the sale's currency: a buy the sale closes has no figure in the sale's currency."
-      ),
+      )
+
+  def definition(:third_currency),
+    do:
       gettext(
         "Third currency: the sale or a buy it closes is priced in a currency that is neither the security's nor its account's; no rate fixes it."
-      ),
+      )
+
+  def definition(:other_account_currency),
+    do:
       gettext(
         "Buy paid in another currency: a buy the sale closes was paid in another currency than the sale's, which no stored figure bridges; no rate fixes it."
-      ),
+      )
+
+  def definition(:zero_amount),
+    do:
       gettext(
         "Buy of amount zero: a buy the sale closes has an amount of zero, which the rate backfill does not complete."
       )
-    ]
-  end
 
   defp label(:no_rate, count),
     do: ngettext("%{count} sale with no stored rate", "%{count} sales with no stored rate", count)

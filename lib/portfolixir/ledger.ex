@@ -1747,22 +1747,33 @@ defmodule Portfolixir.Ledger do
   tranches, before fees — and deliberately **not** a tax figure (ADR-0031
   correction 1: a gross gain is not a tax pot).
 
-  Lot figures adopt the ADR-0033 currency basis: `buy_price_native` and
-  `gross_gain` are in the security's own currency, and each cross-currency
-  tranche carries the same price/currency decomposition as the holdings and
-  lot surfaces (against the EUR hub), or is honestly unavailable. Its rate is
-  the sale's: the one it settles at where its cash account is in euros
-  (ADR-0015), else the stored rate on or before its date, never a later one.
+  The sale is in one currency, `currency_code`, as its closed trade will be
+  (the ADR-0015 amendment of 2026-10-09): the one its entered price is in,
+  else the security's. Each lot's `entry_price` and `gross_gain` are in it.
+  In the security's currency they are ADR-0033's basis (`buy_price_native`);
+  a sale priced in its cash account's currency, as the Portfolio Performance
+  import books one, takes each lot through the matcher's own
+  `TradeMatcher.enter/2`, and a lot that does not enter has neither figure
+  and names the matcher's reason in `undecomposed_reason`.
 
-  Options: `:price` (Decimal, the intended sale price in the security's own
-  currency — the same currency a bookable manual sell is priced in; falls
-  back to the price the open lots read, `Valuation.price_points/2`: the
-  latest quote close, else the last own trade price, #1369, in the shares of
-  the sale's day: a split effective after it is taken back out),
-  `:date` (the sale's date, today by default), `:transaction_id` (the stored
-  booking the sale corrects), `:account_currency` (the currency of the sale's
-  cash account) with `:settlement_fx_rate` (Decimal, the rate the sale settles
-  at: account units per one unit of the security's currency), `:latest_price`
+  Each cross-currency tranche carries the same price/currency decomposition
+  as the holdings and lot surfaces (against the EUR hub), or is honestly
+  unavailable. Its rate is the sale's: the one it settles at where its cash
+  account is in euros (ADR-0015), else the stored rate on or before its date,
+  never a later one.
+
+  Options: `:price` (Decimal, the intended sale price; falls back to the
+  price the open lots read, in the security's currency,
+  `Valuation.price_points/2`: the latest quote close, else the last own trade
+  price, #1369, in the shares of the sale's day: a split effective after it
+  is taken back out), `:currency_code` (the currency `:price` is in, the
+  security's by default), `:date` (the sale's date, today by default),
+  `:transaction_id` (the stored booking the sale corrects),
+  `:account_currency` (the currency of the sale's cash account; a price in
+  neither it nor the security's currency enters no lot),
+  `:settlement_fx_rate` (Decimal, the rate the sale settles at: account units
+  per one unit of the security's currency; by default the corrected booking's
+  own, where that stays priced in its account's currency), `:latest_price`
   and `:fx_rates` (test injection, as in `list_trades_for_security/2`).
 
   The sale is matched at its own place in the replay order
@@ -1772,7 +1783,7 @@ defmodule Portfolixir.Ledger do
 
   Returns `%{security_id, requested_quantity, sell_price, price_source
   (:entered | :quote | :trade | nil), price_date (the quote's or the
-  trade's date; nil when entered), security_currency, lots,
+  trade's date; nil when entered), currency_code, security_currency, lots,
   total_gross_gain, shortfall}`; `total_gross_gain` is nil when any tranche's gain is
   unavailable, and `shortfall` names the quantity not covered by open lots.
   """
@@ -1799,23 +1810,31 @@ defmodule Portfolixir.Ledger do
 
     security = Repo.get(Security, security_id)
     security_currency = security && security.currency_code
-    fx_rates = sale_fx_rates(opts, security_currency)
+    bookings = list_transactions_for_security(security_id)
+    corrected_id = Keyword.get(opts, :transaction_id)
+
+    sale =
+      sale_pricing(
+        %{
+          price: sell_price,
+          date: sale_date,
+          currency: price_currency(price_source, opts, security_currency),
+          security_currency: security_currency,
+          account_currency: Keyword.get(opts, :account_currency)
+        },
+        Enum.find(bookings, &(&1.id == corrected_id)),
+        opts
+      )
 
     open_lots =
-      security_id
-      |> list_transactions_for_security()
+      bookings
       |> counts_as_of(sale_date)
-      |> before_sale(sale_date, Keyword.get(opts, :transaction_id))
+      |> before_sale(sale_date, corrected_id)
       |> Enum.map(&transaction_for_matcher(&1, security_currency))
       |> TradeMatcher.match()
       |> Map.fetch!(:open_lots)
 
-    {consumed, shortfall} =
-      consume_preview_lots(
-        open_lots,
-        quantity,
-        &decorate_open_lot(&1, sell_price, security_currency, fx_rates, sale_date)
-      )
+    {consumed, shortfall} = consume_preview_lots(open_lots, quantity, sale)
 
     %{
       security_id: security_id,
@@ -1823,6 +1842,7 @@ defmodule Portfolixir.Ledger do
       sell_price: sell_price,
       price_source: price_source,
       price_date: price_date,
+      currency_code: sale.currency,
       security_currency: security_currency,
       lots: consumed,
       total_gross_gain: preview_total(consumed, sell_price),
@@ -1830,16 +1850,60 @@ defmodule Portfolixir.Ledger do
     }
   end
 
-  # The rate the sale itself settles at, where it leads into the hub; one into
-  # another account's currency says nothing about euros.
-  defp sale_fx_rates(opts, security_currency) do
-    fx_rates = Keyword.get(opts, :fx_rates, %{})
-    own_rate = Keyword.get(opts, :settlement_fx_rate)
+  # Only a typed price can be in another currency than the security's: a
+  # stored one is served in it (`Valuation.price_points/2`).
+  defp price_currency(:entered, opts, security_currency),
+    do: Keyword.get(opts, :currency_code) || security_currency
 
-    if Keyword.get(opts, :account_currency) == @hub and positive_decimal?(own_rate),
-      do: Map.put(fx_rates, security_currency, own_rate),
-      else: fx_rates
+  defp price_currency(_stored_or_none, _opts, security_currency), do: security_currency
+
+  # The rates a sale's lots are read at: `fx_rates` leads into the hub, and
+  # `native_price` is the sale's price in the security's currency, nil where
+  # no rate leads there. The rate the sale itself settles at comes first; one
+  # into another account's currency says nothing about euros.
+  defp sale_pricing(sale, corrected, opts) do
+    own_rate = Keyword.get(opts, :settlement_fx_rate) || booked_rate(sale, corrected)
+    own? = positive_decimal?(own_rate)
+    fx_rates = Keyword.get(opts, :fx_rates, %{})
+
+    fx_rates =
+      if own? and sale.account_currency == @hub,
+        do: Map.put(fx_rates, sale.security_currency, own_rate),
+        else: fx_rates
+
+    price_rates =
+      if own? and sale.currency == sale.account_currency,
+        do: %{sale.security_currency => own_rate},
+        else: %{}
+
+    native_price =
+      with %Decimal{} = price <- sale.price,
+           {:ok, rate} <-
+             base_rate(sale.security_currency, sale.currency, price_rates, sale.date) do
+        Decimal.div(price, rate)
+      else
+        _no_price_or_rate -> nil
+      end
+
+    Map.merge(sale, %{fx_rates: fx_rates, native_price: native_price})
   end
+
+  # The rate of a stored booking under correction that stays priced in its
+  # account's currency: an edit keeps its settlement legs.
+  defp booked_rate(
+         %{currency: currency, account_currency: currency, security_currency: security_currency},
+         %Transaction{
+           currency_code: currency,
+           cash_account: %CashAccount{currency_code: currency},
+           security_amount: %Decimal{} = security_amount,
+           settlement_amount: %Decimal{} = settlement_amount
+         }
+       )
+       when currency != security_currency do
+    if positive_decimal?(security_amount), do: Decimal.div(settlement_amount, security_amount)
+  end
+
+  defp booked_rate(_sale, _corrected), do: nil
 
   # The bookings a sale of `date` finds: those before it in the replay order,
   # never the stored booking it corrects. A corrected booking keeps its id's
@@ -1856,23 +1920,67 @@ defmodule Portfolixir.Ledger do
   defp in_shares_of(price, security_id, date),
     do: QuoteAdjustment.raw_close(price, date, :provider_mirror, Quotes.split_events(security_id))
 
+  # A slice of a lot as `sale` takes it: decorated exactly like an open lot
+  # at the sale's price. Where the sale is not in the security's currency,
+  # its entry price and gain are the closed trade's: the lot as the matcher
+  # enters it in the sale's currency, against the price as entered.
+  defp decorate_sold_lot(lot, %{currency: currency, security_currency: currency} = sale) do
+    lot = decorate_open_lot(lot, sale.price, currency, sale.fx_rates, sale.date)
+    Map.put(lot, :entry_price, lot.buy_price_native)
+  end
+
+  defp decorate_sold_lot(lot, sale) do
+    decorated =
+      decorate_open_lot(lot, sale.native_price, sale.security_currency, sale.fx_rates, sale.date)
+
+    # The sale has a price; what leads nowhere is the rate.
+    decorated =
+      if sale.native_price,
+        do: decorated,
+        else: Map.merge(decorated, PnlDecomposition.unavailable(:missing_fx))
+
+    case enter_sale(lot, sale) do
+      {:ok, %{buy_price: entry_price}} ->
+        gain =
+          Decimal.sub(
+            Decimal.mult(lot.quantity, sale.price),
+            Decimal.mult(lot.quantity, entry_price)
+          )
+
+        Map.merge(decorated, %{entry_price: entry_price, unrealized_pnl_abs: gain})
+
+      {:missing, reason, _lot} ->
+        decorated
+        |> Map.merge(%{entry_price: nil, unrealized_pnl_abs: nil})
+        |> Map.merge(PnlDecomposition.unavailable(reason))
+    end
+  end
+
+  # A sale priced in neither the security's currency nor its account's closes
+  # no lot (point 3), as `TradeMatcher` reads one that is stored.
+  defp enter_sale(lot, %{currency: currency, account_currency: currency}),
+    do: TradeMatcher.enter(lot, currency)
+
+  defp enter_sale(lot, _third_currency_sale), do: {:missing, :third_currency, lot}
+
   # FIFO walk over the open lots: each tranche is a slice of a lot, priced
-  # by decorating the slice exactly like an open lot (`decorate`) — same math,
-  # same honesty rules, no second implementation to drift.
-  defp consume_preview_lots(open_lots, quantity, decorate) do
+  # by decorating the slice exactly like an open lot — same math, same
+  # honesty rules, no second implementation to drift.
+  defp consume_preview_lots(open_lots, quantity, sale) do
     {reversed, remaining} =
       Enum.reduce_while(open_lots, {[], quantity}, fn lot, {acc, remaining} ->
         if Decimal.compare(remaining, @zero) != :gt do
           {:halt, {acc, remaining}}
         else
           consumed_quantity = Decimal.min(lot.quantity, remaining)
-          slice = decorate.(%{lot | quantity: consumed_quantity})
+          slice = decorate_sold_lot(%{lot | quantity: consumed_quantity}, sale)
 
           tranche = %{
             open_date: slice.open_date,
             quantity: consumed_quantity,
             buy_price: slice.buy_price,
             buy_price_native: slice.buy_price_native,
+            entry_price: slice.entry_price,
             gross_gain: slice.unrealized_pnl_abs,
             base_cost: slice.base_cost,
             base_currency: slice.base_currency,

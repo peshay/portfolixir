@@ -17,6 +17,7 @@ defmodule PortfolixirWeb.TransactionManagementLive do
   alias PortfolixirWeb.ColumnPicker
   alias PortfolixirWeb.ControlBar
   alias PortfolixirWeb.DecimalInput
+  alias PortfolixirWeb.ExcludedSales
   alias PortfolixirWeb.FieldLabel
   alias PortfolixirWeb.LiveParam
   alias PortfolixirWeb.PrivacyMode
@@ -2323,22 +2324,26 @@ defmodule PortfolixirWeb.TransactionManagementLive do
   # Issue #620: the FIFO consumption preview for the sell being entered.
   # Computed on every form change once type=sell, a security and a positive
   # quantity are set; the price is optional (the ledger falls back to the
-  # latest stored close). The entered price is read as the security's own
-  # currency — the same currency a bookable manual sell is priced in. The
-  # ledger matches the sale on its own date (today while none is typed; a
-  # half-typed one previews nothing), at the rate its settlement figures give,
-  # and without the stored booking it corrects, so the preview is the trade
-  # the save leaves.
+  # latest stored close). The entered price is read in the currency the save
+  # books it in: the security's, or for an imported or legless sale the one
+  # it is stored in. The ledger matches the sale on its own date (today while
+  # none is typed; a half-typed one previews nothing), at the rate its
+  # settlement figures give, and without the stored booking it corrects, so
+  # the preview is the trade the save leaves.
   defp compute_sell_preview(%{"type" => "sell"} = params, assigns) do
     with {:ok, security_id} <- LiveParam.fetch_id(params["security_id"]),
          {:ok, quantity} <- parse_form_decimal(params["quantity"]),
          {:ok, date} <- parse_sale_date(params["date"]) do
       pair = settlement_pair(params, assigns)
+      %{securities_accounts: depots, editing_legless: legless} = assigns
+      depot_id = params["securities_account_id"]
 
       opts = [
         date: date,
         transaction_id: assigns.editing_id,
-        account_currency: pair && pair.account,
+        currency_code:
+          if(pair, do: pair.security, else: stored_or_derived_currency(legless, depots, depot_id)),
+        account_currency: derived_currency(depots, depot_id),
         settlement_fx_rate: SettlementForm.rate(params, pair)
       ]
 
@@ -2403,6 +2408,9 @@ defmodule PortfolixirWeb.TransactionManagementLive do
 
   defp sell_preview_hint(%{gross_gain: nil, undecomposed_reason: :no_price}),
     do: gettext("No price is available for this security.")
+
+  defp sell_preview_hint(%{gross_gain: nil, undecomposed_reason: reason}),
+    do: ExcludedSales.definition(reason)
 
   defp sell_preview_hint(_lot), do: nil
 
@@ -3438,16 +3446,16 @@ defmodule PortfolixirWeb.TransactionManagementLive do
                        figure rule — so one booking reads alike on both. --%>
                   <td><%= format_quantity(lot.quantity) %></td>
                   <td data-role="preview-buy-price">
-                    <%= if lot.buy_price_native do %>
-                      <%= stored_figure(lot.buy_price_native) %>
-                      <small><%= @sell_preview.security_currency %></small>
+                    <%= if lot.entry_price do %>
+                      <%= stored_figure(lot.entry_price) %>
+                      <small><%= @sell_preview.currency_code %></small>
                     <% else %>
                       —
                     <% end %>
                   </td>
                   <td class={gain_class(lot.gross_gain)} title={sell_preview_hint(lot)}>
                     <%= signed_or_dash(lot.gross_gain) %>
-                    <small :if={lot.gross_gain}><%= @sell_preview.security_currency %></small>
+                    <small :if={lot.gross_gain}><%= @sell_preview.currency_code %></small>
                   </td>
                   <%= if sell_preview_cross_currency?(@sell_preview) do %>
                     <td class={gain_class(lot.price_return_abs)}>
@@ -3470,7 +3478,7 @@ defmodule PortfolixirWeb.TransactionManagementLive do
                 <td class={gain_class(@sell_preview.total_gross_gain)} data-role="preview-total">
                   <%= signed_or_dash(@sell_preview.total_gross_gain) %>
                   <small :if={@sell_preview.total_gross_gain}>
-                    <%= @sell_preview.security_currency %>
+                    <%= @sell_preview.currency_code %>
                   </small>
                 </td>
                 <td :if={sell_preview_cross_currency?(@sell_preview)} colspan="3"></td>

@@ -8056,6 +8056,11 @@ alone"), without the note.
   Kursbeitrag, Währungsbeitrag and Gesamt (Basis) are at the sale's own
   rate, the one its settlement figures give, else the rate stored on or
   before its date. They were at the latest stored rate, whatever the date.
+- *Added 2026-12-22 (test review C-07):* Kaufpreis, Bruttogewinn and Gesamt
+  are in the currency the sale is booked in, as its closed trade is: euros
+  for an import's sale of a dollar security through a euro account. A lot
+  with no figure in that currency reads „—“, the reason in the cell's title,
+  and so does Gesamt.
 
 ## Amendment 2026-11-02 — Explanations behind a section ⓘ, data notes clamped and collected *(Sprint 22 Lane I; idea I1, variant R adopted by the owner on 2026-11-01; board `mockups/ux-design-2026-11-01-sprint22/01-i1`, pick Q1 adopted as recommended; issues 1351, 1350, 1336, 1342)*
 

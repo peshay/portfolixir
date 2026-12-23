@@ -322,18 +322,24 @@ defmodule Portfolixir.Ledger.TradeMatcher do
     %{state | closed: [trade | state.closed]}
   end
 
-  # #1198 (the ADR-0015 amendment of 2026-10-09, point 2): a lot enters the
-  # sell's currency as booked where it is booked in it, so a one-currency
-  # trade computes exactly as before (point 4); otherwise through its own
-  # stored leg in that currency, its price per share and its fees and taxes
-  # replaced by the leg's, or not at all (point 3). A lot priced in a third
-  # currency enters not at all, even a sell in that currency: its fees are
-  # in its account's currency (point 3 ahead of point 4, the note of
-  # 2026-10-31).
-  defp enter(%{third_currency: true} = lot, _currency), do: {:missing, :third_currency, lot}
-  defp enter(%{currency_code: currency} = lot, currency), do: {:ok, lot}
+  @doc """
+  An open lot as it enters a sale in `currency` (#1198; the ADR-0015
+  amendment of 2026-10-09, point 2), for the matcher and for the preview of a
+  sale not stored yet (`Ledger.sell_consumption_preview/3`).
 
-  defp enter(lot, currency) do
+  A lot enters the sell's currency as booked where it is booked in it, so a
+  one-currency trade computes exactly as before (point 4); otherwise through
+  its own stored leg in that currency, its price per share and its fees and
+  taxes replaced by the leg's, or not at all (point 3), with the reason. A
+  lot priced in a third currency enters not at all, even a sell in that
+  currency: its fees are in its account's currency (point 3 ahead of point 4,
+  the note of 2026-10-31).
+  """
+  @spec enter(map(), String.t() | nil) :: {:ok, map()} | {:missing, atom(), map()}
+  def enter(%{third_currency: true} = lot, _currency), do: {:missing, :third_currency, lot}
+  def enter(%{currency_code: currency} = lot, currency), do: {:ok, lot}
+
+  def enter(lot, currency) do
     case Map.get(lot.legs, currency) do
       %{unit_price: %Decimal{} = price, fees: %Decimal{} = fees, taxes: %Decimal{} = taxes} ->
         {:ok, %{lot | buy_price: price, buy_fees: fees, buy_taxes: taxes}}

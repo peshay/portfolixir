@@ -268,6 +268,85 @@ defmodule Portfolixir.Ledger.SellConsumptionPreviewTest do
     end
   end
 
+  # User story (#620; ADR-0015, amendment of 2026-10-09, points 2 and 3):
+  # As a maintainer previewing a sale priced in its cash account's currency,
+  # I want each lot entered in that currency through its own figures,
+  # so that the preview states the result its closed trade will.
+  #
+  # Acceptance criteria (10 of a dollar security bought for 800 EUR, 1,000
+  # USD; one euro is worth one dollar on the day of the sale):
+  # - Sold at 99 EUR: +190 EUR, 990 less 800. In dollars the price fell to 99,
+  #   -10 EUR, and the dollar rose, +200 EUR.
+  # - At a rate of its own, 0.90 EUR a dollar, the same +190 EUR are +90 and
+  #   +100.
+  # - Sold for francs, of which the lot has no figure, or priced in pounds,
+  #   the currency of neither the security nor the account, it has no gain and
+  #   says why.
+  # - Without an entered price it is priced in dollars, as the quote is.
+  test "a sale priced in its account's currency enters its lots in it" do
+    w = base_world(name: "SP FX", cash_name: "SPF Cash", depot_name: "SPF Depot")
+    security = create_security!(name: "SP US Equity", ticker: "SPU", currency: "USD")
+    put_quote!(security, ~D[2026-03-04], "110")
+
+    cross_trade!(w, security,
+      date: ~D[2026-01-05],
+      quantity: "10",
+      price: "100",
+      settled: "800",
+      gross: "800"
+    )
+
+    {:ok, _} =
+      Fx.upsert_many([
+        %{
+          base_currency: "EUR",
+          quote_currency: "USD",
+          date: ~D[2026-03-05],
+          rate: "1",
+          source: "manual"
+        }
+      ])
+
+    own_rate = [settlement_fx_rate: Decimal.new("0.90")]
+
+    for {currency, account, price, opts, gain, returns} <- [
+          {"EUR", "EUR", "99", [], "190", ["-10", "200", "190"]},
+          {"EUR", "EUR", "99", own_rate, "190", ["90", "100", "190"]},
+          {"CHF", "CHF", "99", [], nil, :other_account_currency},
+          {"GBP", "EUR", "99", [], nil, :third_currency},
+          {"EUR", "EUR", nil, [], "100", ["100", "200", "300"]}
+        ] do
+      preview =
+        Ledger.sell_consumption_preview(
+          security.id,
+          Decimal.new("10"),
+          [
+            date: ~D[2026-03-05],
+            price: price && Decimal.new(price),
+            currency_code: currency,
+            account_currency: account
+          ] ++ opts
+        )
+
+      assert preview.currency_code == if(price, do: currency, else: "USD")
+      assert [lot] = preview.lots
+
+      if gain do
+        assert Decimal.equal?(lot.entry_price, if(price, do: "80", else: "100"))
+        assert Decimal.equal?(lot.gross_gain, gain)
+        assert Decimal.equal?(preview.total_gross_gain, gain)
+
+        shown = [lot.price_return_abs, lot.currency_return_abs, lot.total_return_base_abs]
+        assert Enum.map(shown, &Decimal.round(&1, 10)) == Enum.map(returns, &ten_places/1)
+      else
+        assert %{gross_gain: nil, entry_price: nil, undecomposed_reason: ^returns} = lot
+        assert preview.total_gross_gain == nil
+      end
+    end
+  end
+
+  defp ten_places(figure), do: figure |> Decimal.new() |> Decimal.round(10)
+
   # User story (honesty over availability):
   # As a maintainer whose imported lot has no derivable native leg,
   # I want the preview to show no gain for that lot instead of a blind

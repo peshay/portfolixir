@@ -5,6 +5,7 @@ defmodule PortfolixirWeb.TransactionSellPreviewTest do
 
   import Portfolixir.WorldFixtures,
     only: [
+      add_depot: 2,
       base_world: 1,
       buy!: 3,
       create_security!: 1,
@@ -104,8 +105,46 @@ defmodule PortfolixirWeb.TransactionSellPreviewTest do
           quantity = lot.quantity |> Decimal.normalize() |> Decimal.to_string(:normal)
           {Date.to_iso8601(lot.open_date), quantity}
         end,
-      total: Format.signed_decimal(trade.realized_pnl_abs, 2) <> " EUR"
+      total:
+        if(trade.realized_pnl_abs,
+          do: Format.signed_decimal(trade.realized_pnl_abs, 2) <> " " <> trade.currency_code,
+          else: "—"
+        )
     }
+  end
+
+  # 10 shares bought or sold as an import books them: priced in the account's
+  # euros, with their worth in dollars beside it where `usd` gives one.
+  defp import_trade!(w, security, type, date, price, usd) do
+    euros = Decimal.mult(10, price)
+
+    legs =
+      if usd,
+        do: %{
+          security_amount: usd,
+          settlement_amount: euros,
+          settlement_fx_rate: Decimal.div(euros, usd)
+        },
+        else: %{}
+
+    {:ok, tx} =
+      Ledger.create_transaction(
+        Actor.owner_ui(),
+        Map.merge(legs, %{
+          portfolio_id: w.portfolio.id,
+          securities_account_id: w.depot.id,
+          cash_account_id: w.cash.id,
+          security_id: security.id,
+          type: type,
+          date: date,
+          quantity: "10",
+          price: price,
+          gross_amount: euros,
+          currency_code: "EUR"
+        })
+      )
+
+    tx
   end
 
   # User story (issue #620):
@@ -589,6 +628,87 @@ defmodule PortfolixirWeb.TransactionSellPreviewTest do
 
       assert [["2026-01-05", "10", "100.00 USD", "+100.00 USD" | ^decomposition]] =
                shown_rows(view)
+    end
+  end
+
+  # User story (issue #620; ADR-0015, amendment of 2026-10-09, point 2: a
+  # closed trade is in its sell's currency):
+  # As a maintainer correcting an imported sale of a dollar security,
+  # I want the preview to read its price in the euros it is booked in,
+  # so that it shows the gain its closed trade states, not a euro price set
+  # against a dollar cost.
+  #
+  # Acceptance criteria:
+  # - 10 bought at 80 EUR (1,000 USD), sold at 88 EUR (1,100 USD): +80.00 EUR,
+  #   its lot at 80.00 EUR, whatever booked the lot; corrected to 90 EUR,
+  #   +100.00 EUR.
+  # - A sale stored without its worth in dollars reads the same; its currency
+  #   return is a dash where no rate is stored for it.
+  # - A lot with no figure in euros shows a dash and says why, and so does the
+  #   total, as its closed trade does.
+  # - Every total equals the closed trade's result after the save, in amount
+  #   and currency.
+  @unchanged %{"notes" => "checked"}
+
+  for {name, lot, usd, changes, row, total} <- [
+        {"with its lot imported", :imported, "1100", @unchanged,
+         ["80.00 EUR", "+80.00 EUR", "+80.00", "0.00", "+80.00 EUR"], "+80.00 EUR"},
+        {"corrected in its price", :imported, "1100", %{"price" => "90"},
+         ["80.00 EUR", "+100.00 EUR", "+100.00", "0.00", "+100.00 EUR"], "+100.00 EUR"},
+        {"with its lot booked in dollars", :booked, "1100", @unchanged,
+         ["80.00 EUR", "+80.00 EUR", "+80.00", "0.00", "+80.00 EUR"], "+80.00 EUR"},
+        {"without its worth in dollars", :imported, nil, @unchanged,
+         ["80.00 EUR", "+80.00 EUR", "—", "—", "—"], "+80.00 EUR"},
+        {"without it, like its lot", :bare, nil, @unchanged,
+         ["80.00 EUR", "+80.00 EUR", "—", "—", "—"], "+80.00 EUR"},
+        {"with its lot paid in dollars", :paid_in_dollars, "1100", @unchanged, ["—", "—"], "—"}
+      ] do
+    @lot lot
+    @usd usd
+    @changes changes
+    @row row
+    @total total
+
+    test "a sale imported in euros, #{name}, previews the trade the save leaves", %{conn: conn} do
+      w = base_world(name: "SF FX", cash_name: "SFF Cash", depot_name: "SFF Depot")
+      security = create_security!(name: "SF US Equity", ticker: "SFU", currency: "USD")
+      in_dollars = booking(~D[2026-01-05], "10", "100")
+
+      case @lot do
+        :imported ->
+          import_trade!(w, security, "buy", ~D[2026-01-05], "80", "1000")
+
+        :bare ->
+          import_trade!(w, security, "buy", ~D[2026-01-05], "80", nil)
+
+        :booked ->
+          cross_trade!(w, security, in_dollars ++ [settled: "800", gross: "800"])
+
+        :paid_in_dollars ->
+          accounts = [currency: "USD", cash_name: "SFF Dollars", depot_name: "SFF Dollar Depot"]
+          dollar_world = Map.merge(w, add_depot(w.portfolio, accounts))
+          buy!(dollar_world, security, in_dollars ++ [currency: "USD"])
+      end
+
+      sell = import_trade!(w, security, "sell", ~D[2026-03-05], "88", @usd)
+
+      {:ok, view, _html} = live(conn, "/transactions")
+      render_click(view, "edit_transaction", %{"id" => to_string(sell.id)})
+      drawer = form(view, "#transaction-form", transaction: @changes)
+      render_change(drawer)
+
+      assert [["2026-01-05", "10" | @row]] = shown_rows(view)
+      assert %{total: @total, shortfall: nil} = shown_preview(view)
+
+      why = ~s(#sell-lot-preview-table td[title^="Buy paid in another currency"])
+      assert has_element?(view, why) == (@total == "—")
+
+      render_submit(drawer)
+
+      assert closed_trade(security, ~D[2026-03-05]) == %{
+               lots: [{"2026-01-05", "10"}],
+               total: @total
+             }
     end
   end
 end

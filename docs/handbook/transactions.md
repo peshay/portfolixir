@@ -242,7 +242,10 @@ The lots are those open **on the sale's own date** (today while no date is
 typed), after the bookings before it: a sale entered late, before one
 already stored, takes the older lot. While you correct a stored sell, that
 sell is left out of its own match, so the preview names the lots its closed
-trade has on the Trades tab once you save. A sale dated before a split is
+trade has on the Trades tab once you save, and it is in that trade's
+currency: an imported sale of a dollar security, booked in euros, shows its
+lots' prices and its gain in euros. A lot with no figure in the sale's
+currency shows a dash that says why, and so does the total. A sale dated before a split is
 previewed in the shares of its day: its lots, and the stored price where
 none is typed.
 An entered quantity larger than the open lots is flagged with the uncovered
