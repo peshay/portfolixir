@@ -2,7 +2,8 @@ defmodule Portfolixir.DocsSiteTest do
   # The documentation site around its sentences: one navigation per language
   # in board 01 A's order, the layout and the stylesheet that draw it, the
   # start and the features page, and what every page must be for the site to
-  # show it. What the pages say about the app is in docs_test.exs.
+  # show it. What the pages say about the app is in docs_test.exs and the
+  # files it names.
   use ExUnit.Case, async: true
 
   alias Portfolixir.DocsHandbook
