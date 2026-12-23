@@ -62,18 +62,18 @@ anderer Stelle liefert, gelesen in der Ansicht der Regel.
 - **Der Bezug folgt der Kennzahl.** Die Liste **Bezug** bietet nur an, wofür
   die gewählte Kennzahl gelesen werden kann; der Dialog kann also kein Paar
   speichern, zu dem es keine Zahl gibt.
-- **Das Gewicht eines Wertpapiers** ist sein Einzeltitel-Gewicht,
+- **Was das Gewicht eines Wertpapiers ist.** Sein Einzeltitel-Gewicht,
   zusammengefasst über alle Depots — die Zahl, die die Tabelle *Größte
   Einzelpositionen* zeigt.
-- **Die Drift eines Wertpapiers** braucht eine weitere Wahl, **Plan der
-  Klassifizierung**: Ein Positionsziel steht im Plan einer Klassifizierung,
+- **Die Drift eines Wertpapiers braucht eine weitere Wahl.** Wähle den **Plan
+  der Klassifizierung**: Ein Positionsziel steht im Plan einer Klassifizierung,
   und die Drift ist erst eine Zahl, wenn der Plan benannt ist.
 - **Ein Bucket wird über eine Ansicht begrenzt.** „Der spekulative Bucket
   bleibt unter 5 % von allem“ ist eine **Gewicht**-Obergrenze, deren Bezug die
   Ansicht ist, die diesen Bucket auswählt, angelegt, während **Alles** die
   aktive Ansicht ist.
-- **Ein Drawdown ist negativ** („-12,0 %“). „Nie mehr als 20 % im Minus“ ist
-  deshalb eine **Untergrenze** bei -20. Eine positive Grenze wird abgelehnt,
+- **Ein Drawdown ist negativ.** Er steht als „-12,0 %“ da, also ist „nie mehr
+  als 20 % im Minus“ eine **Untergrenze** bei -20. Eine positive Grenze wird abgelehnt,
   weil ein Drawdown nie über 0 steigt.
 
 ## Eine Regel anlegen
