@@ -3,8 +3,9 @@
 // the endpoint, seeds the world and passes one JSON argument: the base URL
 // and the ids of the booked security, its depot and a Buckets view.
 //
-// Checks, at 1200 px and at 390 px, that a dialog opened from a row menu
-// gives the focus back to the row's kebab (#1340), at 1200 px the thesis
+// Checks, at 1200 px and at 390 px, that a row menu answers the keys of a
+// menu (#858) and that a dialog opened from it gives the focus back to the
+// row's kebab (#1340), at 1200 px the thesis
 // card's label break and the Termine entry's meta line, and at 390 px that
 // the filter sheet stays open over the server's answer. Every check runs and
 // each failure is named, so one run shows every line's state.
@@ -46,6 +47,54 @@ async function activeDescription(page) {
     return a.tagName.toLowerCase() + (a.id ? "#" + a.id : "") +
       (a.className ? "." + String(a.className).split(" ").join(".") : "");
   });
+}
+
+// A row menu by the keyboard alone: opened with Enter it holds the focus on
+// its first item in use, the arrows walk round those in use, Home and End jump,
+// and Escape and Tab close it onto the kebab that opened it, the phone row's
+// own as well.
+async function menuKeys(page, width) {
+  await connected(page, SECURITY_ROW.url);
+  const kebab = await visibleId(page, SECURITY_ROW.kebabs);
+  const menu = "#row-menu-" + args.security_id;
+  const count = await openMenu(page, kebab, menu);
+  if (count < 3) errors.push("row menu (" + width + " px): " + count + " items in use");
+  if (!(await page.locator(menu + " [role='menuitem'][disabled]").count())) errors.push("row menu (" + width + " px): no item out of use");
+  const last = count - 1;
+  const at = () => page.evaluate((selector) =>
+    [...document.querySelectorAll(selector + " [role='menuitem']:not([disabled])")].indexOf(document.activeElement), menu);
+  const down = Array.from({ length: last }, (_, i) => ["ArrowDown", i + 1]);
+  const steps = [["Enter", 0], ...down, ["ArrowDown", 0], ["ArrowUp", last], ["ArrowUp", last - 1], ["Home", 0], ["End", last]];
+  for (const [key, wanted] of steps) {
+    if (key !== "Enter") await page.keyboard.press(key);
+    const found = await at();
+    if (found !== wanted) {
+      errors.push("row menu (" + width + " px): " + key + " leads to " +
+        (found < 0 ? await activeDescription(page) : "item " + found) + ", not to item " + wanted);
+    }
+  }
+  for (const key of ["Escape", "Tab"]) {
+    if (key === "Tab") await openMenu(page, kebab, menu);
+    await page.keyboard.press(key);
+    try {
+      await page.waitForSelector(menu, { state: "detached", timeout: 5000 });
+      await page.waitForFunction((id) => document.activeElement && document.activeElement.id === id, kebab,
+        { timeout: 2000, polling: "raf" });
+    } catch (_) {
+      errors.push("row menu (" + width + " px): " + key + " leaves " +
+        ((await page.locator(menu).count()) ? "the menu open and " : "") + "the focus on " +
+        (await activeDescription(page)) + ", not on #" + kebab);
+    }
+  }
+}
+
+// Opens the menu from its kebab with Enter; answers how many items it has in
+// use.
+async function openMenu(page, kebab, menu) {
+  await page.focus("#" + kebab);
+  await page.keyboard.press("Enter");
+  await page.waitForSelector(menu, { state: "visible" });
+  return page.locator(menu + " [role='menuitem']:not([disabled])").count();
 }
 
 // Opens the dialog from the row menu, closes it the way `close` says, and
@@ -205,6 +254,7 @@ async function run() {
       const page = await context.newPage();
       // The row menu's Delete asks first (data-confirm): yes.
       page.on("dialog", (dialog) => dialog.accept());
+      await menuKeys(page, width);
       for (const spec of DIALOGS) {
         for (const close of spec.closes) {
           await dialogReturnsFocus(page, spec, close, width);

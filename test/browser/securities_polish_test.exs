@@ -1,8 +1,10 @@
 defmodule PortfolixirWeb.Browser.SecuritiesPolishTest do
   # The polish pass on "Securities and the security page" (#1365, Sprint 26
   # V1 under the plan's D-10: a story that touches a screen fixes its
-  # lines). Four lines: where a dialog opened from a row menu gives the
-  # focus back (#1340, on Securities, Accounts and Buckets), how the thesis
+  # lines). Its lines: the keys of a row menu (#858; that every row menu is
+  # the same one, `Portfolixir.Invariants.RowMenuKeyboardTest` holds), where a
+  # dialog opened from it gives the focus back (#1340, on Securities,
+  # Accounts and Buckets), how the thesis
   # card breaks its longest label, and the Termine entry's meta line. And what
   # `Portfolixir.Invariants.NativeDialogTest` cannot read from the source: that
   # an open dialog outlasts the server's answer. Focus,
@@ -52,12 +54,13 @@ defmodule PortfolixirWeb.Browser.SecuritiesPolishTest do
     %{base_url: "http://localhost:#{port}"}
   end
 
-  # A booked security (its delete is refused, so "Cannot delete" opens) with
-  # a thesis and a dated event; the booking's depot (refused the same way on
-  # Accounts); and a view on Buckets.
+  # A booked security (its delete is refused, so "Cannot delete" opens)
+  # without a ticker, so its menu has an item out of use, with a thesis and a
+  # dated event; the booking's depot (refused the same way on Accounts); and
+  # a view on Buckets.
   defp polish_world do
     world = base_world()
-    security = create_security!(name: "Harbor Polish AG", ticker: "HPAG")
+    security = create_security!(name: "Harbor Polish AG", ticker: nil)
     buy!(world, security, quantity: "5", price: "100", date: ~D[2026-10-01])
 
     {:ok, _thesis} =
@@ -100,6 +103,10 @@ defmodule PortfolixirWeb.Browser.SecuritiesPolishTest do
   # and the research tabs read as the rest of the app does.
   #
   # Acceptance criteria:
+  # - #858: a row menu opened with Enter, at 1200 px and at 390 px, holds the
+  #   focus on its first item in use; ↓ and ↑ walk the items in use and round
+  #   their ends, Home and End jump; Escape and Tab close it onto the kebab that
+  #   opened it, at 390 px the phone row's own.
   # - #1340: Escape, the × and Cancel on "Cannot delete" (Securities and
   #   Accounts), Escape on "Manage logo" and on Buckets' "Edit buckets",
   #   each opened from a row menu, return the focus to that row's kebab,
@@ -110,7 +117,7 @@ defmodule PortfolixirWeb.Browser.SecuritiesPolishTest do
   # - Termine: the meta line reads „Quelle · Zuletzt geprüft 04.11.2026“.
   # - The securities' filter sheet at 390 px is still open, and modal, once
   #   the server has answered the chip chosen in it.
-  test "dialogs return the focus and stay open while used, and the research tabs read cleanly",
+  test "row menus answer the keys, dialogs return the focus and stay open while used, and the research tabs read cleanly",
        %{base_url: base_url} do
     %{security: security, depot: depot, view: view} = polish_world()
 
