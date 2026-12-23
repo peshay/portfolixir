@@ -11,10 +11,9 @@ defmodule Portfolixir.DocsScreenshotsTest do
   # - Every variant is a palette PNG (colour type 3, 256 colours at most),
   #   read from its IHDR chunk, so the four variants cost about what one
   #   full-colour picture did.
-  # - `docs/_includes/screenshot.html` writes a `<figure class="doc-figure">`
-  #   with a `<picture>`: a `<source>` of the dark variant for
-  #   `prefers-color-scheme: dark` and an `<img>` of the light one, lazy, with
-  #   its size and its alt text; the language defaults to the page's.
+  # - What `docs/_includes/screenshot.html` draws -- the picture of the page's
+  #   language and the reader's scheme, lazily, at its size, with its alt text
+  #   and caption -- is read from the built pages by test/docs_site/walk.js.
   # - Every picture a docs page shows through it exists in both themes in the
   #   page's language, and the size the page states is the picture's.
   # - A German page shows the German pictures, an English page the English
@@ -99,26 +98,14 @@ defmodule Portfolixir.DocsScreenshotsTest do
     end
   end
 
-  test "the include writes a picture with a dark source, a light img, its size and the page's language" do
-    include = File.read!(@include)
-
-    assert include =~ ~s(<figure class="doc-figure">)
-    assert include =~ "<picture>"
-    assert include =~ ~s{media="(prefers-color-scheme: dark)"}
-    assert include =~ ~r/<source[^>]*srcset="[^"]*\.dark\.png/s
-    assert include =~ ~r/<img[^>]*src="[^"]*\.light\.png/s
-    assert include =~ ~s(loading="lazy")
-    assert include =~ ~s(alt="{{ include.alt | escape }}")
-    assert include =~ ~s(width="{{ shot_width }}" height="{{ shot_height }}")
-    assert include =~ "<figcaption>{{ include.caption }}</figcaption>"
-    assert include =~ "page.lang | default: 'en'"
-  end
-
-  test "every picture a docs page shows exists in both themes in the page's language, at the size it states" do
+  test "every picture a docs page shows is there in the page's language and both themes, at its size" do
     uses = uses()
     assert length(uses) >= 20, "the docs pages show their pictures through the include"
 
     for use <- uses do
+      language = if String.starts_with?(use.page, "docs/de/"), do: "de", else: "en"
+      assert use.lang == language, "#{use.page} shows #{use.name} in #{use.lang}"
+
       assert use.name =~ ~r/\A[a-z0-9-]+\z/, "#{use.page}: a picture needs its name"
       # An empty alt marks a decorative picture, one the text beside it says.
       assert use.alt != nil, "#{use.page}: #{use.name} needs its alt text, or alt=\"\""
@@ -138,16 +125,9 @@ defmodule Portfolixir.DocsScreenshotsTest do
     end
   end
 
-  test "a German page shows the German pictures, an English page the English ones" do
-    for use <- uses() do
-      expected = if String.starts_with?(use.page, "docs/de/"), do: "de", else: "en"
-      assert use.lang == expected, "#{use.page} shows #{use.name} in #{use.lang}"
-    end
-
-    for page <- pages(), not String.starts_with?(page, "docs/de/") do
-      refute File.read!(page) =~ ~r/in\s+the\s+German\s+interface/i,
-             "#{page} calls its English pictures German"
-    end
+  test "no English page calls its pictures German" do
+    named = Enum.filter(pages(), &(File.read!(&1) =~ ~r/in\s+the\s+German\s+interface/i))
+    assert Enum.reject(named, &String.starts_with?(&1, "docs/de/")) == []
   end
 
   test "no docs page and not the README links a single-variant screenshot; the tour GIF stays one file" do

@@ -45,6 +45,16 @@
 //   subsections, the subsections fold beside it; an old link of the
 //   single-page handbook (its #anchor, umlauts kept) lands on the look-up
 //   page with the folds around its heading open and the heading in view;
+// - every picture of those pages is the one of the page's language and of the
+//   scheme the reader's system shows, loads lazily, at the size the page
+//   keeps free for it, and has its alt text (the start page's six groups,
+//   whose text says it, an empty one) and, on a guide or a look-up page, its
+//   caption;
+// - the words around the text -- the menus and their names, the breadcrumb,
+//   the pager, the search, the contents, the language switch, the footer --
+//   are the page's language's: none is empty, none of a German page reads as
+//   its English twin's does; the phone's menu lists what the sidebar does,
+//   and the language switch leads from each page to its twin;
 // - no page is wider than the phone's screen;
 // - the scheme the browser asks for is the scheme the page draws.
 //
@@ -137,6 +147,8 @@ const START_PAGES = [
     not: "/features.html#what-portfolixir-is-not",
   },
 ];
+
+const langOf = (url) => (url.startsWith("/de/") ? "de" : "en");
 
 // A file of the built site for a request path, or null; never a file
 // outside the site.
@@ -280,6 +292,121 @@ function readTemplate(page) {
       return out;
     }
   });
+}
+
+// Every picture of the page's text once it has loaded: the file that is
+// drawn, the size the page keeps free for it, its own size, and its words.
+async function readFigures(page) {
+  const images = page.locator("main .doc-figure img");
+  const count = await images.count();
+  const figures = [];
+  for (let at = 0; at < count; at++) {
+    const image = images.nth(at);
+    await image.scrollIntoViewIfNeeded();
+    figures.push(
+      await image.evaluate(async (img) => {
+        const loaded = new Promise((done) => {
+          img.addEventListener("load", done);
+          img.addEventListener("error", done);
+          setTimeout(done, 10000);
+        });
+        if (!img.naturalWidth) await loaded;
+        const caption = img.closest("figure").querySelector("figcaption");
+        return {
+          file: new URL(img.currentSrc || img.src).pathname,
+          stated: [img.getAttribute("width"), img.getAttribute("height")].map(Number),
+          own: [img.naturalWidth, img.naturalHeight],
+          lazy: img.loading === "lazy",
+          alt: img.getAttribute("alt"),
+          caption: caption ? caption.textContent.trim() : "",
+          group: !!img.closest(".home-group"),
+          start: !!img.closest(".home-main"),
+        };
+      }),
+    );
+  }
+  return figures;
+}
+
+function checkFigures(figures, lang, scheme, fail) {
+  if (figures.length === 0) fail("the page shows no picture");
+  const variant = new RegExp(`^/screenshots/[a-z0-9-]+\\.${lang}\\.${scheme}\\.png$`);
+  for (const figure of figures) {
+    if (!variant.test(figure.file)) fail(`shows ${figure.file}, not its ${lang} ${scheme} picture`);
+    if (JSON.stringify(figure.own) !== JSON.stringify(figure.stated))
+      fail(`keeps ${figure.stated.join(" x ")} free for ${figure.file}, which is ${figure.own.join(" x ")}`);
+    if (!figure.lazy) fail(`${figure.file} does not load lazily`);
+    if (figure.alt === null || (figure.alt === "") !== figure.group) fail(`${figure.file} has the alt text ${JSON.stringify(figure.alt)}`);
+    if (!figure.start && !figure.caption) fail(`${figure.file} has no caption`);
+  }
+}
+
+// The words around the page's text, each under a name, and the headings and
+// entries of its menus.
+function readChrome(page) {
+  return page.evaluate(() => {
+    const words = {};
+    const put = (name, selector, read) => {
+      const el = document.querySelector(selector);
+      if (el) words[name] = (read(el) || "").replace(/\s+/g, " ").trim();
+    };
+    const label = (el) => el.getAttribute("aria-label");
+    const text = (el) => el.textContent;
+    put("the sidebar's name", ".docs-sidebar", label);
+    put("the menu's name", ".docs-nav, .home-menu-nav", label);
+    put("the phone menu's name", ".docs-mobile-nav", label);
+    put("the phone menu's button", ".docs-mobile-nav summary, .home-menu > summary", (el) => text(el).trim() || label(el));
+    put("the main entries' name", ".home-nav", label);
+    put("the language switch's name", ".docs-lang-switch", label);
+    put("the breadcrumb's name", ".doc-crumbs", label);
+    put("the kind of page", ".doc-meta .is-kind", text);
+    put("the reading time", ".doc-meta .doc-reading", text);
+    put("the contents' heading", ".doc-toc-title", text);
+    put("the contents' fold-out", ".doc-toc-fold > summary", text);
+    put("the pager's name", ".doc-pager", label);
+    put("the way back", ".doc-pager-prev small", text);
+    put("the way on", ".doc-pager-next small", text);
+    put("the search button's name", ".docs-search-toggle > summary", label);
+    put("the search field's label", ".doc-search-label", text);
+    put("the search field's placeholder", ".doc-search-input", (el) => el.placeholder);
+    put("the result list's name", ".doc-search-results", label);
+    put("the search's empty answer", ".doc-search-input", (el) => el.dataset.none);
+    put("the search's count", ".doc-search-input", (el) => el.dataset.count);
+    put("the footer", ".docs-footer", text);
+
+    const menu = (heading, link) =>
+      [...document.querySelectorAll(`${heading}, ${link}`)].map((el) => (el.matches("a") ? "  " : "") + el.textContent.replace(/\s+/g, " ").trim());
+    // Where every switch on the page leads, the phone's included.
+    const twin = (lang) =>
+      [...new Set([...document.querySelectorAll(`.docs-lang-link[data-lang="${lang}"]`)].map((link) => new URL(link.href).pathname))].join(" or ");
+    return {
+      words,
+      twins: [twin("en"), twin("de")],
+      entries: [...document.querySelectorAll(".home-nav a")].map((a) => a.textContent.trim()),
+      sidebar: menu(".docs-nav-heading", ".docs-nav-link"),
+      phone: menu(".docs-mobile-heading", ".docs-mobile-link"),
+    };
+  });
+}
+
+// A German page's words beside its English twin's.
+function checkChrome(english, german, twins, fail) {
+  const names = Object.keys(english.words);
+  const expected = german.sidebar.length ? 20 : 10;
+  if (names.length !== expected) fail(`${names.length} words around the text are read, not ${expected}`);
+  if (JSON.stringify(names) !== JSON.stringify(Object.keys(german.words))) fail("its words around the text are not its English twin's");
+  for (const name of names) {
+    if (!english.words[name] || !german.words[name]) fail(`${name} is empty`);
+    else if (english.words[name] === german.words[name]) fail(`${name} is English: ${german.words[name]}`);
+  }
+  const headings = (menu) => menu.filter((entry) => !entry.startsWith("  "));
+  if (headings(german.phone).length !== 7) fail(`the menu has ${headings(german.phone).length} areas, not seven`);
+  for (const title of headings(german.phone)) if (headings(english.phone).includes(title)) fail(`the menu's area ${title} is English`);
+  for (const title of german.entries) if (english.entries.includes(title)) fail(`the main entry ${title} is English`);
+  for (const page of [english, german]) {
+    if (JSON.stringify(page.twins) !== JSON.stringify(twins)) fail(`the language switch leads to ${page.twins.join(" and ")}, not ${twins.join(" and ")}`);
+    if (page.sidebar.length && JSON.stringify(page.sidebar) !== JSON.stringify(page.phone)) fail("the phone's menu does not list what the sidebar does");
+  }
 }
 
 // Where the sidebar's link of the page stands once the page has loaded.
@@ -589,6 +716,7 @@ async function main() {
         });
         const page = await context.newPage();
         const outside = [];
+        const chrome = {};
         page.on("request", (request) => {
           if (!request.url().startsWith(base) && !request.url().startsWith("data:")) outside.push(request.url());
         });
@@ -608,7 +736,9 @@ async function main() {
           }
           checkFrame(await readFrame(page), scheme, fail);
           checkTemplate(spec, await readTemplate(page), width, fail);
+          chrome[spec.url] = await readChrome(page);
           if (width >= 1200) await checkToc(page, fail);
+          checkFigures(await readFigures(page), langOf(spec.url), scheme, fail);
         }
 
         if (width >= 1200) {
@@ -642,7 +772,15 @@ async function main() {
             }, null, { timeout: 10000 })
             .catch(() => {});
           checkStart(spec, await readStart(page), width, fail);
+          chrome[spec.url] = await readChrome(page);
           if (spec.search && width >= 1200) await checkSearch(page, width, fail, ".home-top .home-search");
+          checkFigures(await readFigures(page), langOf(spec.url), scheme, fail);
+        }
+
+        for (const { url } of [...TEMPLATE_PAGES, ...START_PAGES].filter((spec) => langOf(spec.url) === "de")) {
+          const twin = url.replace("/de/", "/");
+          if (chrome[url] && chrome[twin]) checkChrome(chrome[twin], chrome[url], [twin, url], (message) => findings.push(`${scheme} ${width}px ${url}: ${message}`));
+          else findings.push(`${scheme} ${width}px ${url}: its words were not read beside its English twin's`);
         }
 
         for (const spec of FOLDS) {

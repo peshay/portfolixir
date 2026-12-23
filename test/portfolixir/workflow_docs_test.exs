@@ -448,9 +448,7 @@ defmodule Portfolixir.WorkflowDocsTest do
   # Acceptance criteria (ADR-0026, amendment of 2026-12-05):
   # - ADR-0026 carries the dated amendment, and the decision index names it;
   # - the sprint workflow's implementation section cites the amendment
-  #   where it speaks of the first slice, and says the slice is no question;
-  # - the story workflow carries the two rules Sprint 35's retrospective
-  #   asks for, with that retrospective as their source.
+  #   where it speaks of the first slice, and says the slice is no question.
   #
   # Structure only, no sentence pinned: the amendment's wording may be
   # improved without touching this test.
@@ -473,181 +471,89 @@ defmodule Portfolixir.WorkflowDocsTest do
       assert implementation =~ named,
              "the implementation section does not mention: #{named}"
     end
-
-    story = "docs/development/story-workflow.md" |> File.read!() |> String.replace(~r/\s+/, " ")
-    assert story =~ "Sprint 35 retrospective, process finding 2"
-    assert story =~ "Sprint 35 retrospective, process finding 3"
   end
 
-  # Acceptance criteria (the Sprint 38 plan, D-8; Sprint 37 retrospective,
-  # process findings 1 to 3, and the polish list a commit closed by a
-  # keyword on 2026-12-04):
-  # - the story workflow has a rule for a story that adds a control to a
-  #   screen: it runs the browser walks that measure that screen;
-  # - the sprint workflow says a first slice is photographed from a commit
-  #   the checks have passed, and that a closing-act agent that runs the
-  #   app runs it from a worktree of its own;
-  # - the sprint workflow says a polish list's line is fixed without a
-  #   closing keyword before the list's number.
-  test "the rules Sprint 37's retrospective asked for are written with their reasons" do
-    story = "docs/development/story-workflow.md" |> File.read!() |> String.replace(~r/\s+/, " ")
-
-    assert story =~ "runs the browser walks that measure that screen"
-    assert story =~ "Sprint 37 retrospective, process finding 1"
-
-    workflow =
-      "docs/development/sprint-workflow.md" |> File.read!() |> String.replace(~r/\s+/, " ")
-
-    assert workflow =~ "from a commit the required checks have passed"
-    assert workflow =~ "Sprint 37 retrospective, process finding 2"
-    assert workflow =~ "from a worktree of its own"
-    assert workflow =~ "Sprint 37 retrospective, process finding 3"
-    assert workflow =~ "without a closing keyword"
-    assert workflow =~ "#1358"
-  end
-
-  # User story (Sprint 39 plan, D-8):
-  # As the session that builds a sprint,
-  # I want the three changes Sprint 38's retrospective asked for written
-  # into the story workflow with their reasons,
-  # so that a walk I change is proven before its commit, measures
-  # something, and has its time on record before the job reaches its limit.
-  #
-  # Acceptance criteria:
-  # - the story workflow says a commit that changes a browser walk runs
-  #   that walk green first, and that a red run is read for the assertion
-  #   it fails on;
-  # - it says a walk's check names how many elements it measured and fails
-  #   on none;
-  # - it says a story that adds or widens a walk records the walk's time
-  #   in its commit body;
-  # - each names its process finding of the Sprint 38 retrospective.
-  test "the rules Sprint 38's retrospective asked for are written with their reasons" do
-    story = "docs/development/story-workflow.md" |> File.read!() |> String.replace(~r/\s+/, " ")
-
-    assert story =~ "runs that walk green before it commits"
-    assert story =~ "read for the assertion it fails on"
-    assert story =~ "Sprint 38 retrospective, process finding 1"
-    assert story =~ "names how many elements it measured"
-    assert story =~ "Sprint 38 retrospective, process finding 2"
-    assert story =~ "records the walk's time in its commit body"
-    assert story =~ "Sprint 38 retrospective, process finding 3"
-  end
-
-  # User story (Sprint 40 plan, D-8):
-  # As the session that builds a sprint,
-  # I want the three changes Sprint 39's retrospective asked for written
-  # into the workflows with their reasons,
-  # so that a reworded comment does not turn the gettext check red two
-  # commits later, a rule keyed on a tile's width is measured where the
-  # grid is narrowest, and a lens's server does not outlive its lens.
-  #
-  # Acceptance criteria:
-  # - the story workflow says an edit to a file that holds `gettext` calls
-  #   runs the gettext check before its commit, a docs-only edit too;
-  # - it says a rule keyed on a tile's own width is measured on the grid
-  #   at its narrowest as well as off it, and a rule stated for both
-  #   narrow classes in both;
-  # - the sprint workflow says the session checks after each lens that no
-  #   server is left from that lens's worktree, and stops one by its
-  #   process id;
-  # - each names its process finding of the Sprint 39 retrospective.
-  test "the rules Sprint 39's retrospective asked for are written with their reasons" do
-    story = "docs/development/story-workflow.md" |> File.read!() |> String.replace(~r/\s+/, " ")
-
-    assert story =~ "rules for the story's own run"
-    assert story =~ "An edit to a file that holds `gettext` calls runs"
-    assert story =~ "a docs-only edit too"
-    assert story =~ "Sprint 39 retrospective, process finding 1"
-    assert story =~ "measured on the grid at its narrowest"
-    assert story =~ "is checked in both"
-    assert story =~ "Sprint 39 retrospective, process finding 2"
-
-    workflow =
-      "docs/development/sprint-workflow.md" |> File.read!() |> String.replace(~r/\s+/, " ")
-
-    assert workflow =~ "no server is left from that lens's worktree"
-    assert workflow =~ "by its process id"
-    assert workflow =~ "Sprint 39 retrospective, process finding 3"
-  end
-
-  # User story (Sprint 41 plan, D-8):
-  # As the session that builds a sprint,
-  # I want the three changes Sprint 40's retrospective asked for written
-  # into the workflows with their reasons,
-  # so that cherry-picks do not cost a gettext fixup each, a seed change
-  # does not move a pinned figure unseen, and a flake is fixed as a class
-  # instead of rerun.
-  #
-  # Acceptance criteria:
-  # - the sprint workflow says the session runs the gettext merge once
-  #   after a lane's cherry-picks, not after each pick;
-  # - the story workflow, twelve rules with this one, says a change to the
-  #   review seed runs every test that loads it before its commit;
-  # - the sprint workflow says a flaky test that cost a gate run has its
-  #   fix named in its issue before the next plan, which schedules the fix
-  #   for the whole class;
-  # - each names its process finding of the Sprint 40 retrospective.
-  test "the rules Sprint 40's retrospective asked for are written with their reasons" do
-    story = "docs/development/story-workflow.md" |> File.read!() |> String.replace(~r/\s+/, " ")
-
-    assert story =~ "rules for the story's own run"
-    assert story =~ "runs every test that loads it before its commit"
-    assert story =~ "grep -l finding_surfaces_seed test/"
-    assert story =~ "Sprint 40 retrospective, process finding 2"
-
-    workflow =
-      "docs/development/sprint-workflow.md" |> File.read!() |> String.replace(~r/\s+/, " ")
-
-    assert workflow =~
-             "After a lane's cherry-picks, the session runs `mix gettext.extract --merge` once"
-
-    assert workflow =~ "not after each pick"
-    assert workflow =~ "Sprint 40 retrospective, process finding 1"
-    assert workflow =~ "has its fix named in its issue before the next plan is written"
-    assert workflow =~ "for the whole class of the flake"
-    assert workflow =~ "Sprint 40 retrospective, process finding 3"
-  end
-
-  # User story (Sprint 42 plan, D-8):
+  # User story (the plans of Sprints 37 to 42, D-8):
   # As the session that plans and builds a sprint,
-  # I want the three changes Sprint 41's retrospective asked for written
-  # into the workflows with their reasons,
-  # so that a failed gate step does not run into its own rerun on the
-  # shared test database, a walk that counts what is shown is attacked
-  # with a hidden element as well as a removed one, and a plan counts its
-  # closing act by the lenses it runs.
+  # I want each rule a sprint's retrospective asked for written into the
+  # workflow it belongs to, beside its reason and the finding it came from,
+  # so that the next sprint keeps the rule, and whoever questions it can read
+  # what it cost to be without it.
   #
-  # Acceptance criteria:
-  # - the sprint workflow says the local gate run stops at its first
-  #   failing step, and a rerun starts only when no run of the session's
-  #   still uses the shared test database;
-  # - the story workflow, now thirteen rules, says a walk that counts what
-  #   is shown is attacked with an element that is hidden but present,
-  #   beside one that is removed;
-  # - the sprint workflow says the plan counts the closing act by its
-  #   lenses, one commit per expected finding and about five a lens, and
-  #   names them in their order, a gate lens before the design critic and
-  #   the UAT persona;
-  # - each names its process finding of the Sprint 41 retrospective.
-  test "the rules Sprint 41's retrospective asked for are written with their reasons" do
-    story = "docs/development/story-workflow.md" |> File.read!() |> String.replace(~r/\s+/, " ")
+  # Acceptance criteria, per row:
+  # - one rule of the named workflow says what the row says, gives its reason
+  #   ("Why") and names the finding of the retrospective.
+  test "the rules a retrospective asked for stand in the workflows with their reasons" do
+    rules =
+      for name <- ["story", "sprint"], into: %{} do
+        document = File.read!("docs/development/#{name}-workflow.md")
+        rules = String.split(document, ~r/\n(?=- |\n)/)
+        {name, Enum.map(rules, &String.replace(&1, ~r/\s+/, " "))}
+      end
 
-    assert story =~ "Thirteen rules for the story's own run"
-    assert story =~ "is attacked with an element that is hidden but present"
-    assert story =~ "beside one that is removed"
-    assert story =~ "Sprint 41 retrospective, process finding 2"
+    assert Enum.any?(rules["story"], &(&1 =~ "rules for the story's own run"))
 
-    workflow =
-      "docs/development/sprint-workflow.md" |> File.read!() |> String.replace(~r/\s+/, " ")
+    finding = fn sprint, number ->
+      "Sprint #{sprint} retrospective, process finding #{number}"
+    end
 
-    assert workflow =~ "The local gate run stops at its first failing step"
-    assert workflow =~ "no run of the session's still uses the shared test database"
-    assert workflow =~ "Sprint 41 retrospective, process finding 1"
-    assert workflow =~ "The plan counts the closing act by its lenses"
-    assert workflow =~ "one commit per expected finding, about five a lens"
-    assert workflow =~ "a gate lens before the design critic and the UAT persona"
-    assert workflow =~ "Sprint 41 retrospective, process finding 3"
+    for {workflow, source, phrases} <- [
+          {"story", finding.(35, 2), ["pinned to the read after the action"]},
+          {"story", finding.(35, 3), ["lists every path into the class"]},
+          {"story", finding.(37, 1), ["runs the browser walks that measure that screen"]},
+          {"sprint", finding.(37, 2), ["from a commit the required checks have passed"]},
+          {"sprint", finding.(37, 3), ["from a worktree of its own"]},
+          {"sprint", "#1358", ["names the list without a closing keyword"]},
+          {"story", finding.(38, 1),
+           ["runs that walk green before it commits", "read for the assertion it fails on"]},
+          {"story", finding.(38, 2), ["names how many elements it measured"]},
+          {"story", finding.(38, 3), ["records the walk's time in its commit body"]},
+          {"story", finding.(39, 1),
+           ["An edit to a file that holds `gettext` calls runs", "a docs-only edit too"]},
+          {"story", finding.(39, 2),
+           ["measured on the grid at its narrowest", "is checked in both"]},
+          {"sprint", finding.(39, 3),
+           ["no server is left from that lens's worktree", "by its process id"]},
+          {"sprint", finding.(40, 1),
+           [
+             "After a lane's cherry-picks, the session runs `mix gettext.extract --merge` once",
+             "not after each pick"
+           ]},
+          {"story", finding.(40, 2),
+           [
+             "runs every test that loads it before its commit",
+             "grep -l finding_surfaces_seed test/"
+           ]},
+          {"sprint", finding.(40, 3),
+           [
+             "has its fix named in its issue before the next plan is written",
+             "for the whole class of the flake"
+           ]},
+          {"sprint", finding.(41, 1),
+           [
+             "The local gate run stops at its first failing step",
+             "no run of the session's still uses the shared test database"
+           ]},
+          {"story", finding.(41, 2),
+           [
+             "is attacked with an element that is hidden but present",
+             "beside one that is removed"
+           ]},
+          {"sprint", finding.(41, 3),
+           [
+             "The plan counts the closing act by its lenses",
+             "one commit per expected finding, about five a lens",
+             "a gate lens before the design critic and the UAT persona"
+           ]}
+        ] do
+      row = "the #{workflow} workflow, #{source}"
+      stated = Enum.filter(rules[workflow], &(&1 =~ hd(phrases)))
+      assert [rule] = stated, "#{row}: no one rule says #{hd(phrases)}"
+
+      for part <- [source, "*Why:*" | phrases] do
+        assert rule =~ part, "#{row}: the rule does not say #{part}"
+      end
+    end
   end
 
   # User story (test review of 2026-12, decisions D-1, D-3 and D-5):

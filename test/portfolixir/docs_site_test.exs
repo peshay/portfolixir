@@ -227,50 +227,26 @@ defmodule Portfolixir.DocsSiteTest do
 
   # User story (Sprint 36 S2):
   # As a German reader,
-  # I want the page around the text in German too -- the menu, its button,
-  # the labels a screen reader reads, the footer,
+  # I want every word around the text to have a German of its own,
   # so that nothing of the site's chrome stays English on a German page.
   #
   # Acceptance criteria:
-  # - The layout picks the navigation by `page.lang`, for the sidebar and
-  #   the phone's menu alike.
-  # - Every word of the chrome comes from docs/_data/ui.yml, which has the
-  #   same keys in English and German, each German text its own, and the
-  #   layout or one of its includes uses every key.
-  # - The layout carries no English chrome text of its own.
-  test "the layout draws the navigation and its chrome in the page's language" do
-    layout = File.read!("docs/_layouts/docs.html")
-    ui = YamlElixir.read_from_file!("docs/_data/ui.yml")
+  # - docs/_data/ui.yml, which holds those words, has the same keys in English
+  #   and German, and each German text is its own.
+  # - The layout or one of its includes uses every key.
+  # - That a page draws them, and its menus, in its own language is read from
+  #   the built pages by test/docs_site/walk.js.
+  test "the words around the text have the same keys in both languages" do
+    %{"en" => en, "de" => de} = YamlElixir.read_from_file!("docs/_data/ui.yml")
+    assert Enum.sort(Map.keys(en)) == Enum.sort(Map.keys(de))
 
-    chrome =
-      Enum.map_join(
-        ["docs/_layouts/docs.html" | Path.wildcard("docs/_includes/*.html")],
-        "\n",
-        &File.read!/1
-      )
+    same = for {key, text} <- en, text == de[key], do: key
+    assert same == [], "ui.yml: the same in both languages: #{Enum.join(same, ", ")}"
 
-    assert layout =~ "site.data.navigation_de"
-    assert layout =~ "site.data.navigation"
-    refute layout =~ "for group in site.data.navigation"
-    assert length(Regex.scan(~r/for group in nav\b/, layout)) >= 2
-
-    assert Map.keys(ui["en"]) |> Enum.sort() == Map.keys(ui["de"]) |> Enum.sort()
-
-    for key <- Map.keys(ui["en"]) do
-      refute ui["en"][key] == ui["de"][key] and ui["en"][key] not in @same_words,
-             "ui.yml: #{key} is the same in both languages"
-
-      assert chrome =~ ~r/ui\.#{key}\b/, "neither the layout nor an include uses ui.#{key}"
-    end
-
-    for english <- [
-          ~s(aria-label="Documentation),
-          "<summary>Documentation</summary>",
-          "Portfolixir is local-first documentation",
-          ~s(aria-label="Documentation language")
-        ] do
-      refute layout =~ english, "the layout carries English chrome: #{english}"
-    end
+    templates = ["docs/_layouts/docs.html" | Path.wildcard("docs/_includes/*.html")]
+    templates = Enum.map_join(templates, "\n", &File.read!/1)
+    unused = for key <- Map.keys(en), not (templates =~ ~r/ui\.#{key}\b/), do: key
+    assert unused == [], "ui.yml: no template uses #{Enum.join(unused, ", ")}"
   end
 
   # User story:
@@ -396,53 +372,25 @@ defmodule Portfolixir.DocsSiteTest do
   #
   # Acceptance criteria:
   # - The site answers at portfolixir.app.
-  # - docs/index.md and docs/de/index.md are the start page in English and
-  #   German, drawn wide without the sidebar (`shell: home`).
-  # - Neither names an ADR, an environment variable, a module or Phoenix.
-  # - Each leads to the install guide and to the features page by its two
-  #   buttons, shows the six feature groups of board 02, each with a picture
-  #   and a link, and says what Portfolixir is not, with a link to the
-  #   features page's section on it.
+  # - Neither start page names an ADR, an environment variable, a module or
+  #   Phoenix. What each shows -- no sidebar, the two buttons, the six feature
+  #   groups, what Portfolixir is not, the switch to its twin -- is read from
+  #   the built pages by test/docs_site/walk.js.
   # - The technical facts the start page held before Sprint 36 stand in the
   #   home deployment guide in both languages: the UI password variable, the
   #   loopback bind, the refusal of a foreign Host, ADR-0045.
   test "the start page is written for people, in both languages" do
     assert File.read!("docs/CNAME") == "portfolixir.app\n"
 
-    pages = [
-      {"docs/index.md", "/guides/install.html", "/features.html",
-       "/features.html#what-portfolixir-is-not"},
-      {"docs/de/index.md", "/de/guides/install.html", "/de/features.html",
-       "/de/features.html#was-portfolixir-nicht-ist"}
-    ]
-
-    for {path, install, features, not_section} <- pages do
-      assert File.exists?(path), "#{path} does not exist"
-      page = File.read!(path)
-
-      for {word, pattern} <- [
-            {"an ADR", ~r/ADR-?\d/},
-            {"an environment variable", ~r/PORTFOLIXIR_\w+|PHX_\w+/},
-            {"a module", ~r/Portfolixir\.[A-Z]\w+/},
-            {"Phoenix", ~r/Phoenix/}
-          ] do
-        refute page =~ pattern, "#{path} names #{word}: #{inspect(Regex.run(pattern, page))}"
-      end
-
-      assert page =~ ~r/^shell: home$/m, "#{path} is not drawn as the start page"
-
-      assert page =~ ~s(class="home-cta")
-      assert page =~ ~s(href="{{ '#{install}' | relative_url }}")
-      assert page =~ ~s(href="{{ '#{features}' | relative_url }}")
-      assert page =~ ~s(href="{{ '#{not_section}' | relative_url }}")
-
-      groups = Regex.scan(~r/<article class="home-group">.*?<\/article>/s, page)
-      assert length(groups) == 6, "#{path} shows #{length(groups)} feature groups, not six"
-
-      for [group] <- groups do
-        assert group =~ "include screenshot.html", "#{path}: a group without its picture"
-        assert group =~ "href=", "#{path}: a group without its link"
-      end
+    for path <- ["docs/index.md", "docs/de/index.md"],
+        page = File.read!(path),
+        {word, pattern} <- [
+          {"an ADR", ~r/ADR-?\d/},
+          {"an environment variable", ~r/PORTFOLIXIR_\w+|PHX_\w+/},
+          {"a module", ~r/Portfolixir\.[A-Z]\w+/},
+          {"Phoenix", ~r/Phoenix/}
+        ] do
+      refute page =~ pattern, "#{path} names #{word}: #{inspect(Regex.run(pattern, page))}"
     end
 
     DocsHandbook.states!([
