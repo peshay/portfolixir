@@ -189,7 +189,7 @@ defmodule PortfolixirWeb.InvisibleTextNotesLiveTest do
   # - A buy, because the booking form books buys and sells only: since
   #   Sprint 18 U1 (#912, H2b-A) a deposit opens the notes-only drawer, where
   #   the note stands above the open Notes field
-  #   (transaction_split_edit_live_test.exs pins that state).
+  #   (transaction_notes_drawer_live_test.exs pins that state).
   test "a booking's notes with invisible characters are marked in the drawer", %{conn: conn} do
     world = base_world(name: "Invisible notes")
     security = create_security!(name: "Invisible Notes ETF", ticker: "INV")

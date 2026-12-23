@@ -1,384 +1,353 @@
 defmodule PortfolixirWeb.TransactionNotesDrawerLiveTest do
-  # Sprint 18 U1 (#912), pick H2b = A (board
-  # `ux-design-2026-10-02/02-booking-delete`, last section): "Edit" on every
-  # kind except buy, sell and split opened the buy/sell drawer with no type
-  # that fits, and saving could only refuse ("Security can't be blank, …").
-  # Those rows now open the split's notes-only state (G12.3-A), generalised:
-  # the booking's facts read-only, the note editable, and "Delete…" as the
-  # correction path the screen has.
-  #
-  # Every name, figure and date is synthetic.
+  # "Edit" on a booking the drawer does not book: its facts read-only, its
+  # note editable, and the way to correct it. The bookings the drawer books
+  # are booking_drawer_live_test and booking_drawer_cash_kinds_live_test; the
+  # digits of a stored figure are stored_figure/1's table in
+  # transaction_management_live_test. Every name, figure and date is
+  # synthetic.
   use PortfolixirWeb.ConnCase, async: true
 
   import Phoenix.LiveViewTest
+  import Portfolixir.StoredRows, only: [overwrite!: 2]
 
   import Portfolixir.WorldFixtures,
-    only: [add_depot: 2, base_world: 1, buy!: 3, create_security!: 1, deposit!: 3]
+    only: [
+      add_depot: 2,
+      base_world: 1,
+      book_cash!: 5,
+      cash!: 2,
+      cash_transfer!: 5,
+      create_security!: 1,
+      delivery!: 6,
+      security_transfer!: 6,
+      split!: 3
+    ]
+
+  import PortfolixirWeb.BookingDrawer, only: [edit: 2, said: 1]
+  import PortfolixirWeb.PageHelpers, only: [document: 1, open: 2, text: 2]
+  import PortfolixirWeb.PreferenceCookieHelpers, only: [german: 1]
 
   alias Portfolixir.Actor
   alias Portfolixir.Ledger
 
-  # Since Sprint 21 α6 (#1052, #1206; the plan's D-6) the drawer books and
-  # corrects the seven one-amount cash kinds, so a deposit no longer opens
-  # notes-only: the booking these tests open is a cash transfer, which has
-  # two legs and keeps the notes-only drawer. The cash kinds' facts are read
-  # on a dividend booked in another currency than its account's, which
-  # keeps it too (board 03, found while drawing 3).
+  @sub "#booking-drawer .detail-pane-sub"
+  @help "#booking-edit-help"
+
+  # Girokonto with Depot 1 and Tagesgeld with Depot 2, a cash transfer
+  # between the accounts and a split of the security Depot 1 holds.
   setup do
-    world = base_world(name: "Hauptportfolio", cash_name: "Girokonto", depot_name: "Depot 1")
-    security = create_security!(name: "Nordwind Industrie AG", ticker: "NWI")
-    deposit!(world, "1500", ~D[2026-09-03])
+    world = base_world(cash_name: "Girokonto", depot_name: "Depot 1")
     savings = add_depot(world.portfolio, cash_name: "Tagesgeld", depot_name: "Depot 2")
-
-    {:ok, transfer} =
-      Ledger.create_transaction(Actor.owner_ui(), %{
-        type: "cash_transfer",
-        portfolio_id: world.portfolio.id,
-        cash_account_id: world.cash.id,
-        counter_cash_account_id: savings.cash.id,
-        gross_amount: "1500",
-        currency_code: "EUR",
-        date: ~D[2026-09-03]
-      })
-
-    %{world: world, security: security, transfer: transfer, savings: savings}
-  end
-
-  defp book!(attrs) do
-    {:ok, tx} =
-      Ledger.create_transaction(Actor.owner_ui(), Map.put_new(attrs, :currency_code, "EUR"))
-
-    tx
-  end
-
-  defp open_edit(conn, tx) do
-    {:ok, view, _html} = live(conn, "/transactions")
-    view |> element("#tx-kebab-#{tx.id}") |> render_click()
-    view |> element("#tx-edit-#{tx.id}") |> render_click()
-    view
-  end
-
-  defp text(html),
-    do: html |> Floki.parse_fragment!() |> Floki.text() |> String.replace(~r/\s+/, " ")
-
-  # User story (U1, #912; H2b-A; since α6 on a cash transfer):
-  # As the operator opening "Edit" on a cash transfer,
-  # I want to see the booking's own facts, fixed, and change only its note,
-  # with the way to correct it named where I tried,
-  # so that the drawer never offers a form that can only refuse.
-  #
-  # Acceptance criteria:
-  # - The drawer is the notes-only state: no booking form; the sub line says
-  #   the screen does not book this kind and only the note changes, and that
-  #   the journal records the change (the closing act, R10a and R10d: no
-  #   "a “Deposit”", no "journaled").
-  # - Type, date, both accounts and amount show as disabled fields.
-  # - The help line states the limit (since α6: the screen books buys, sells
-  #   and cash bookings, not this kind) and both correction paths — for a
-  #   booking that came over the API, booking it again there, never
-  #   "imported again" (R10e) — with "Delete…" as a link-button.
-  # - "Save note" stores the note alone and closes the drawer with "Booking
-  #   note saved" (the note's word "Note" before it, since 2026-10-07); the
-  #   transfer's facts are unchanged.
-  test "a transfer's edit shows its facts fixed and saves only the note",
-       %{conn: conn, transfer: transfer} do
-    view = open_edit(conn, transfer)
-
-    assert has_element?(view, "dialog#booking-drawer #note-form")
-    refute has_element?(view, "#transaction-form")
-
-    drawer = view |> element("#booking-drawer") |> render() |> text()
-
-    assert drawer =~
-             "The screen does not book the kind “Cash transfer”; only the note changes here, and the journal records the change."
-
-    assert has_element?(view, "#booking-facts select[name='note[type]'][disabled]")
-
-    assert has_element?(
-             view,
-             "#booking-facts input[name='note[date]'][disabled][value='2026-09-03']"
-           )
-
-    assert view |> element("#booking-facts") |> render() |> text() =~ "Girokonto"
-    assert view |> element("#booking-facts") |> render() |> text() =~ "Tagesgeld"
-
-    assert has_element?(
-             view,
-             "#booking-facts input[name='note[gross_amount]'][disabled][value='1,500.00']"
-           )
-
-    refute has_element?(view, "#booking-facts [name='note[security_id]']")
-
-    help = view |> element("#booking-edit-help") |> render() |> text()
-    assert help =~ "the screen books buys, sells and cash bookings, not this kind"
-    assert help =~ "corrected over the API or MCP, or it is deleted and booked again there"
-    refute help =~ "imported"
-    assert has_element?(view, "#booking-edit-help button.link-button[phx-click='ask_delete']")
-
-    view
-    |> form("#note-form", %{"note" => %{"notes" => "per the bank statement"}})
-    |> render_submit()
-
-    refute has_element?(view, "#booking-drawer")
-
-    assert view |> element("#transactions-result .data-note--note") |> render() =~
-             "Booking note saved"
-
-    stored = Ledger.get_transaction(transfer.id)
-    assert stored.notes == "per the bank statement"
-    assert stored.type == "cash_transfer"
-    assert Decimal.equal?(stored.gross_amount, Decimal.new("1500"))
-  end
-
-  # User story (U1, #912; H2b-A, pin 4):
-  # As the operator checking a booking the history shows only in part,
-  # I want the drawer to show the fields that kind stores,
-  # so that I can read the whole booking without deleting it.
-  #
-  # Acceptance criteria:
-  # - A dividend (booked in USD on the EUR account, so notes-only since α6)
-  #   shows its security, cash account, amount and taxes; a cash
-  #   transfer both accounts; an inbound delivery its depot, quantity and
-  #   price; a security transfer both depots and the quantity.
-  # - A set balance shows its account and the balance, and its help line
-  #   names setting it again under Accounts & depots.
-  test "each kind shows the facts it stores",
-       %{conn: conn, world: world, security: security, savings: savings} do
-    buy!(world, security, quantity: "30", price: "40", date: ~D[2026-09-05])
-
-    dividend =
-      book!(%{
-        type: "dividend",
-        portfolio_id: world.portfolio.id,
-        security_id: security.id,
-        cash_account_id: world.cash.id,
-        gross_amount: "48.75",
-        taxes: "8.61",
-        currency_code: "USD",
-        settlement_fx_rate: "0.8",
-        settlement_amount: "39.00",
-        date: ~D[2026-09-26]
-      })
-
-    transfer =
-      book!(%{
-        type: "cash_transfer",
-        portfolio_id: world.portfolio.id,
-        cash_account_id: world.cash.id,
-        counter_cash_account_id: savings.cash.id,
-        gross_amount: "200",
-        date: ~D[2026-09-10]
-      })
+    security = create_security!(name: "Nordwind Industrie AG", ticker: "NWI")
 
     delivery =
-      book!(%{
-        type: "inbound_delivery",
-        portfolio_id: world.portfolio.id,
-        security_id: security.id,
-        securities_account_id: world.depot.id,
-        quantity: "5",
-        price: "41",
-        date: ~D[2026-09-11]
-      })
+      delivery!(world, "inbound_delivery", security, "5", ~D[2026-09-11], price: "41.1234")
 
-    moved =
-      book!(%{
-        type: "security_transfer",
-        portfolio_id: world.portfolio.id,
-        security_id: security.id,
-        securities_account_id: world.depot.id,
-        counter_securities_account_id: savings.depot.id,
-        quantity: "3",
-        date: ~D[2026-09-12]
-      })
+    [split] = split!(security, ~D[2026-09-20], {2, 1})
+    transfer = cash_transfer!(world, world.cash, savings.cash, "1500", ~D[2026-09-03])
 
-    {:ok, anchor} =
-      Ledger.set_cash_balance(Actor.owner_ui(), world.cash, %{date: ~D[2026-09-30], amount: "900"})
-
-    facts = fn tx ->
-      view = open_edit(conn, tx)
-      {view, view |> element("#booking-facts") |> render() |> text()}
-    end
-
-    {_view, text} = facts.(dividend)
-    assert text =~ "Nordwind Industrie AG"
-    assert text =~ "Girokonto"
-
-    {view, _text} = facts.(dividend)
-    assert has_element?(view, "#booking-facts input[name='note[gross_amount]'][value='48.75']")
-    assert has_element?(view, "#booking-facts input[name='note[taxes]'][value='8.61']")
-
-    {_view, text} = facts.(transfer)
-    assert text =~ "Girokonto"
-    assert text =~ "Tagesgeld"
-
-    {view, text} = facts.(delivery)
-    assert text =~ "Depot 1"
-    assert has_element?(view, "#booking-facts input[name='note[quantity]'][value='5']")
-    assert has_element?(view, "#booking-facts input[name='note[price]'][value='41.00']")
-
-    {view, text} = facts.(moved)
-    assert text =~ "Depot 1"
-    assert text =~ "Depot 2"
-    assert has_element?(view, "#booking-facts input[name='note[quantity]'][value='3']")
-
-    {view, text} = facts.(anchor)
-    assert text =~ "Girokonto"
-    assert has_element?(view, "#booking-facts input[name='note[gross_amount]'][value='900.00']")
-
-    assert view |> element("#booking-edit-help") |> render() |> text() =~
-             "deleted and set again under Accounts & depots"
+    %{
+      world: world,
+      savings: savings,
+      security: security,
+      delivery: delivery,
+      split: split,
+      transfer: transfer
+    }
   end
 
-  # User story (U1, #912; H2b-A; the closing act, R10d and R10e):
-  # As the operator opening Edit on a transfer an import brought in, and on
-  # a set balance (since α6 an imported dividend opens the cash form),
-  # I want the help line to name the import as the way back only for an
-  # imported booking, and every sub line in plain words,
-  # so that the drawer tells me what actually corrects this booking.
+  # User story (#912, #1213):
+  # As the operator checking a booking the history shows only in part,
+  # I want the drawer to show the fields that kind stores, fixed, in the
+  # words of the booking form,
+  # so that I read the whole booking without deleting it, and the drawer
+  # never offers a form that can only refuse.
   #
   # Acceptance criteria:
-  # - An imported transfer's help line names deleting and importing again.
-  # - The German sub lines say "das Journal hält die Änderung fest" — a
-  #   kind, a split and a set balance alike — never "journalisiert".
-  test "the help line names the import only for an imported booking",
-       %{conn: conn, world: world, savings: savings} do
-    {:ok, dividend} =
-      Ledger.create_transaction(
-        Actor.owner_ui(),
-        %{
-          type: "cash_transfer",
-          portfolio_id: world.portfolio.id,
-          cash_account_id: world.cash.id,
-          counter_cash_account_id: savings.cash.id,
-          gross_amount: "48.75",
-          currency_code: "EUR",
-          date: ~D[2026-09-26]
-        },
+  # - No kind outside the drawer's own opens the booking form; each shows its
+  #   facts and no other, every one in a disabled control.
+  # - A cash kind stored in another currency than its account's, with its
+  #   rate, is such a booking: a corrected amount would stand beside a stale
+  #   rate. Its amount and taxes are in the account's currency.
+  # - A figure reads with the digits it was stored with, at least two places.
+  test "each kind the drawer does not book shows the facts it stores, fixed",
+       %{conn: conn, world: world, savings: savings, security: security} = context do
+    moved =
+      security_transfer!(world, world.depot, savings.depot, security, "3", ~D[2026-09-12])
+
+    unpriced =
+      delivery!(world, "outbound_delivery", security, "1", ~D[2026-09-13], [])
+
+    dollars = [currency_code: "USD", settlement_fx_rate: "0.8", security_id: security.id]
+    dividend_figures = [taxes: "8.61", settlement_amount: "39.00"] ++ dollars
+    dividend = book_cash!(world, "dividend", "48.75", ~D[2026-09-26], dividend_figures)
+    fee = book_cash!(world, "fee", "4.90", ~D[2026-09-27], dollars)
+    balance = set_balance!(world.cash)
+    named = {"Security", "Nordwind Industrie AG (NWI)"}
+
+    view = open(conn, "/transactions")
+
+    for {row, booking, facts} <- [
+          {"a cash transfer", context.transfer,
+           [
+             {"Type", "Cash transfer"},
+             {"Date", "2026-09-03"},
+             {"From account", "Girokonto"},
+             {"To account", "Tagesgeld"},
+             {"Amount (EUR)", "1,500.00"}
+           ]},
+          {"a split", context.split,
+           [
+             {"Type", "Split"},
+             {"Effective date", "2026-09-20"},
+             named,
+             {"Ratio (new:old shares)", "2:1"}
+           ]},
+          {"a delivery with its price", context.delivery,
+           [
+             {"Type", "Inbound delivery"},
+             {"Date", "2026-09-11"},
+             named,
+             {"Depot", "Depot 1"},
+             {"Quantity", "5"},
+             {"Price", "41.1234"}
+           ]},
+          {"a delivery without a price", unpriced,
+           [
+             {"Type", "Outbound delivery"},
+             {"Date", "2026-09-13"},
+             named,
+             {"Depot", "Depot 1"},
+             {"Quantity", "1"}
+           ]},
+          {"a security transfer", moved,
+           [
+             {"Type", "Security transfer"},
+             {"Date", "2026-09-12"},
+             named,
+             {"From depot", "Depot 1"},
+             {"To depot", "Depot 2"},
+             {"Quantity", "3"}
+           ]},
+          {"a set balance", balance,
+           [
+             {"Type", "Balance snapshot"},
+             {"Date", "2026-09-30"},
+             {"Cash account", "Girokonto"},
+             {"Balance (EUR)", "900.00"}
+           ]},
+          {"a dividend in another currency", dividend,
+           [
+             {"Type", "Dividend"},
+             {"Date", "2026-09-26"},
+             named,
+             {"Cash account", "Girokonto"},
+             {"Amount (EUR)", "48.75"},
+             {"Taxes (EUR)", "8.61"}
+           ]},
+          {"a fee in another currency", fee,
+           [
+             {"Type", "Fee"},
+             {"Date", "2026-09-27"},
+             named,
+             {"Cash account", "Girokonto"},
+             {"Amount (EUR)", "4.90"}
+           ]}
+        ] do
+      edit(view, booking)
+      assert facts(view) == facts, row
+      assert has_element?(view, "dialog#booking-drawer #note-form"), row
+      refute has_element?(view, "#transaction-form"), row
+    end
+  end
+
+  # User story (#912):
+  # As the operator who opened "Edit" to correct such a booking,
+  # I want the drawer to say what it changes and which way corrects the rest,
+  # so that I am told the way back that exists for this booking.
+  #
+  # Acceptance criteria:
+  # - The sub line names the kind's limit, that only the note changes, and
+  #   that the journal records the change, in plain words in both languages.
+  # - The help line names the correction: over the API or by deleting and
+  #   booking again there; importing again only for an imported booking; a
+  #   split recorded again on the security, a balance set again under
+  #   Accounts & depots. The delete stands beside it as a button.
+  test "the drawer says what it changes and how the booking is corrected",
+       %{conn: conn, world: world, savings: savings, split: split, transfer: transfer} do
+    imported =
+      overwrite!(cash_transfer!(world, world.cash, savings.cash, "48.75", ~D[2026-09-26]),
         import_hash: String.duplicate("b2", 32)
       )
 
-    view = open_edit(conn, dividend)
+    note = "only the note changes here, and the journal records the change."
+    notiz = "hier ändert sich nur die Notiz, und das Journal hält die Änderung fest."
+    not_booked = "The screen does not book the kind “Cash transfer”; " <> note
+    nicht_gebucht = "Die Art „Umbuchung“ bucht die Oberfläche nicht; " <> notiz
 
-    assert view |> element("#booking-edit-help") |> render() |> text() =~
-             "corrected over the API or MCP, or it is deleted and imported again"
+    fixed =
+      "The date, amounts and accounts of this booking are fixed here; the screen books buys, sells and cash bookings, not this kind. The booking is corrected over the API or MCP, or it is deleted and "
 
-    {:ok, anchor} =
-      Ledger.set_cash_balance(Actor.owner_ui(), world.cash, %{date: ~D[2026-09-30], amount: "900"})
+    rows = [
+      {"a transfer", transfer, not_booked, nicht_gebucht, fixed <> "booked again there. Delete…"},
+      {"an imported transfer", imported, not_booked, nicht_gebucht,
+       fixed <> "imported again. Delete…"},
+      {"a split", split, "A split is a fact about the security; " <> note,
+       "Ein Split ist eine Tatsache am Wertpapier; " <> notiz,
+       "The effective date, ratio and security of a booked split are fixed. A wrong split is deleted and then recorded again on the security with “Record split”. Delete split…"},
+      {"a set balance", set_balance!(world.cash),
+       "A balance is set under Accounts & depots; " <> note,
+       "Ein Saldo wird unter Konten & Depots gesetzt; " <> notiz,
+       "The date, balance and account of a set balance are fixed here. It is corrected over the API or MCP, or it is deleted and set again under Accounts & depots. Delete…"}
+    ]
 
-    german =
-      PortfolixirWeb.PreferenceCookieHelpers.put_preference_cookie(
-        conn,
-        "portfolixir_locale",
-        "de"
-      )
+    english = open(conn, "/transactions")
+    german = conn |> german() |> open("/transactions")
 
-    for {tx, sub} <- [
-          {dividend, "Die Art „Umbuchung“ bucht die Oberfläche nicht;"},
-          {anchor, "Ein Saldo wird unter Konten & Depots gesetzt;"}
-        ] do
-      drawer = german |> open_edit(tx) |> element(".detail-pane-sub") |> render() |> text()
-      assert drawer =~ sub
-      assert drawer =~ "hier ändert sich nur die Notiz, und das Journal hält die Änderung fest."
-      refute drawer =~ "journalisiert"
+    for {row, booking, sub, german_sub, help} <- rows do
+      edit(english, booking)
+      assert text(english, @sub) == sub, row
+      assert text(english, @help) == help, row
+      assert has_element?(english, @help <> " button.link-button[phx-click='ask_delete']"), row
+
+      edit(german, booking)
+      assert text(german, @sub) == german_sub, row
     end
   end
 
-  # User story (U1, #912; H2b-A, pin 4; the closing act, R10c):
-  # As the operator reading a booking's stored facts in the drawer,
-  # I want each figure with the digits it was stored with,
-  # so that the drawer shows the booking, not a rounding of it.
-  #
-  # Acceptance criteria:
-  # - A price stored as 41.1234 reads 41.1234; an amount stored as 1500
-  #   reads 1,500.00 — trailing zeros trimmed, at least two places.
-  test "a stored figure keeps its digits", %{conn: conn, world: world, security: security} do
-    delivery =
-      book!(%{
-        type: "inbound_delivery",
-        portfolio_id: world.portfolio.id,
-        security_id: security.id,
-        securities_account_id: world.depot.id,
-        quantity: "5",
-        price: "41.1234",
-        date: ~D[2026-09-11]
-      })
+  # User story (#912, #891):
+  # As the operator annotating such a booking,
+  # I want "Save note" to store the note and nothing else,
+  # so that the booking never moves past the checks that booked it.
+  test "a save stores the note alone", %{conn: conn, split: split, transfer: transfer} do
+    view = open(conn, "/transactions")
 
-    view = open_edit(conn, delivery)
-    assert has_element?(view, "#booking-facts input[name='note[price]'][value='41.1234']")
+    for booking <- [transfer, split] do
+      before = Ledger.get_transaction(booking.id)
+      view |> edit(booking) |> save_note("per the bank statement")
 
-    german =
-      PortfolixirWeb.PreferenceCookieHelpers.put_preference_cookie(
-        conn,
-        "portfolixir_locale",
-        "de"
-      )
+      refute has_element?(view, "#booking-drawer"), booking.type
+      assert said(view) == "Booking note saved", booking.type
 
-    view = open_edit(german, delivery)
-    assert has_element?(view, "#booking-facts input[name='note[price]'][value='41,1234']")
+      assert %{Ledger.get_transaction(booking.id) | updated_at: before.updated_at} ==
+               %{before | notes: "per the bank statement"},
+             booking.type
+    end
   end
 
-  # User story (U1, #912; H2b-A):
+  # User story (#912):
   # As the operator of a page whose notes-only drawer has no booking form,
-  # I want a booking save pushed at it refused,
+  # I want a booking save sent to it refused,
   # so that the drawer cannot change a booking's kind or figures behind the
   # form it shows.
-  #
-  # Acceptance criteria:
-  # - A save_transaction event while the notes-only drawer is open changes
-  #   nothing; the drawer stays.
-  test "a forged booking save on the notes-only drawer changes nothing",
-       %{conn: conn, world: world, security: security, transfer: transfer} do
-    view = open_edit(conn, transfer)
+  test "a booking save sent to the notes-only drawer changes nothing",
+       %{conn: conn, world: world, security: security, split: split, transfer: transfer} do
+    view = open(conn, "/transactions")
 
-    render_submit(view, "save_transaction", %{
-      "transaction" => %{
-        "type" => "buy",
-        "date" => "2026-09-03",
-        "securities_account_id" => to_string(world.depot.id),
-        "security_id" => to_string(security.id),
-        "quantity" => "10",
-        "price" => "1"
-      }
-    })
+    for booking <- [transfer, split] do
+      before = Ledger.get_transaction(booking.id)
+      edit(view, booking)
 
-    assert has_element?(view, "#note-form")
-    stored = Ledger.get_transaction(transfer.id)
-    assert stored.type == "cash_transfer"
-    assert stored.security_id == nil
+      render_submit(view, "save_transaction", %{
+        "transaction" => %{
+          "type" => "buy",
+          "date" => "2026-09-04",
+          "securities_account_id" => to_string(world.depot.id),
+          "security_id" => to_string(security.id),
+          "quantity" => "10",
+          "price" => "1"
+        }
+      })
+
+      assert has_element?(view, "#note-form"), booking.type
+      assert Ledger.get_transaction(booking.id) == before, booking.type
+    end
   end
 
-  # User story (Sprint 22 closing act, coverage of #1333's account_label):
+  # User story (#1333):
   # As the operator whose agent opened an account and booked on it while my
   # transaction screen stood open,
   # I want "Edit" on that booking to open its facts anyway,
   # so that an account the page has not loaded yet never breaks the drawer.
   #
   # Acceptance criteria:
-  # - A transfer to an account created after the page loaded opens the
-  #   notes-only drawer; the account the page knows reads by its name, the
-  #   one it has not loaded reads "—".
-  test "an account the page has not loaded reads as a dash in the facts",
-       %{conn: conn, world: world} do
-    {:ok, view, _html} = live(conn, "/transactions")
+  # - The account the page knows reads by its name, the one it has not loaded
+  #   as a dash.
+  test "an account the page has not loaded reads as a dash", %{conn: conn, world: world} do
+    view = open(conn, "/transactions")
+    late = cash!(world.portfolio, "Festgeld")
+    transfer = cash_transfer!(world, world.cash, late, "200", ~D[2026-09-04])
 
-    late = add_depot(world.portfolio, cash_name: "Festgeld", depot_name: "Depot 3")
-
-    transfer =
-      book!(%{
-        type: "cash_transfer",
-        portfolio_id: world.portfolio.id,
-        cash_account_id: world.cash.id,
-        counter_cash_account_id: late.cash.id,
-        gross_amount: "200",
-        date: ~D[2026-09-04]
-      })
-
+    # The page holds no row of the booking yet, so no menu to open.
     render_click(view, "edit_transaction", %{"id" => to_string(transfer.id)})
 
-    facts = view |> element("#booking-facts") |> render() |> text()
-    assert facts =~ "Girokonto"
-    assert facts =~ "—"
-    refute facts =~ "Festgeld"
+    assert facts(view) == [
+             {"Type", "Cash transfer"},
+             {"Date", "2026-09-04"},
+             {"From account", "Girokonto"},
+             {"To account", "—"},
+             {"Amount (EUR)", "200.00"}
+           ]
+  end
+
+  # User story (#891):
+  # As the operator whose note was refused,
+  # I want the text I typed kept in the drawer,
+  # so that a refusal names what to correct, never what to type again.
+  test "a refused note keeps what was typed and marks the field",
+       %{conn: conn, split: split} do
+    typed = "typed " <> String.duplicate("x", 10_001)
+    view = conn |> open("/transactions") |> edit(split) |> save_note(typed)
+
+    assert text(view, "#note-form textarea[aria-invalid='true']") == typed
+    assert has_element?(view, "#note-form #tx-error-notes")
+    assert Ledger.get_transaction(split.id).notes == split.notes
+  end
+
+  # User story:
+  # As the operator editing the note of a booking stored before invisible
+  # characters were refused,
+  # I want the drawer to mark them as the booking drawer does,
+  # so that its only editable field does not hide what the agent reads.
+  #
+  # Acceptance criteria:
+  # - Such a note stands above its field with the characters spelled out, and
+  #   the drawer says how it becomes clean. A clean note has no such mark.
+  test "a stored note's invisible characters are marked", %{conn: conn, split: split} do
+    marked = "#note-form [data-role='invisible-text-note']"
+    view = conn |> open("/transactions") |> edit(split)
+    refute has_element?(view, marked)
+
+    overwrite!(split, notes: "Split per notice\u200B of the bank\u{E0041}")
+    view = conn |> open("/transactions") |> edit(split)
+
+    assert text(view, marked) =~ "The text contains 2 invisible characters."
+    assert text(view, marked) =~ "Typed in anew, it is clean."
+    assert text(view, marked) =~ "Split per notice[U+200B] of the bank[U+E0041]"
+  end
+
+  defp set_balance!(cash) do
+    {:ok, balance} =
+      Ledger.set_cash_balance(Actor.owner_ui(), cash, %{date: ~D[2026-09-30], amount: "900"})
+
+    balance
+  end
+
+  defp save_note(view, note) do
+    view |> form("#note-form", note: %{notes: note}) |> render_submit()
+    view
+  end
+
+  # Each fact's label with what its disabled control holds.
+  defp facts(view) do
+    for fact <- view |> document() |> Floki.find("#booking-facts label") do
+      value =
+        case Floki.attribute(fact, "input[disabled]", "value") do
+          [value] -> value
+          [] -> text(fact, "select[disabled] option[selected]")
+        end
+
+      {text(fact, "span"), value}
+    end
   end
 end

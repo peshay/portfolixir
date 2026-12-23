@@ -12,10 +12,8 @@ defmodule PortfolixirWeb.BookingDrawerCashKindsLiveTest do
     only: [
       add_depot: 2,
       base_world: 1,
-      book!: 3,
       book_cash!: 5,
       cash!: 2,
-      cash_transfer!: 5,
       create_security!: 1,
       deposit!: 3
     ]
@@ -337,48 +335,6 @@ defmodule PortfolixirWeb.BookingDrawerCashKindsLiveTest do
       assert_decimal(stored.gross_amount, "80.10")
       assert balance(world.cash) == "1080.10"
       assert balance(savings.cash) == "0.00"
-    end
-
-    # User story:
-    # As the operator opening Edit on a booking the cash form cannot carry,
-    # I want the notes-only drawer, with a help line that names what the
-    # screen books,
-    # so that a corrected amount never sits beside a stale rate, and a
-    # two-legged booking is never half-corrected.
-    #
-    # Acceptance criteria:
-    # - A dividend booked in USD on the EUR account Test-Cash, with its rate
-    #   stored, opens notes-only.
-    # - A cash transfer opens notes-only, and its help line says what the
-    #   screen books and how this booking is corrected.
-    test "a booking in another currency than its account, and a transfer, stay notes-only",
-         %{conn: conn, world: world} do
-      usd = create_security!(name: "Wrenfield Gardens Corp", ticker: "WGC", currency: "USD")
-      savings = add_depot(world.portfolio, cash_name: "Tagesgeld", depot_name: "Depot 2")
-
-      foreign =
-        book!(world, "dividend",
-          security_id: usd.id,
-          cash_account_id: world.cash.id,
-          gross_amount: "80.00",
-          currency_code: "USD",
-          settlement_fx_rate: "0.8",
-          settlement_amount: "64.00",
-          date: ~D[2026-10-05]
-        )
-
-      transfer = cash_transfer!(world, world.cash, savings.cash, "200.00", ~D[2026-10-06])
-
-      for booking <- [foreign, transfer] do
-        view = conn |> open("/transactions") |> edit(booking)
-        assert has_element?(view, "#note-form"), booking.type
-        refute has_element?(view, "#transaction-form"), booking.type
-      end
-
-      view = conn |> open("/transactions") |> edit(transfer)
-
-      assert text(view, "#booking-edit-help") =~
-               "The date, amounts and accounts of this booking are fixed here; the screen books buys, sells and cash bookings, not this kind. The booking is corrected over the API or MCP, or it is deleted and booked again there."
     end
 
     # User story:
