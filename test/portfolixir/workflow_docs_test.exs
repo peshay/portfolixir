@@ -18,10 +18,13 @@ defmodule Portfolixir.WorkflowDocsTest do
   # so that visible changes stay small, reviewed, and test-first.
   #
   # Acceptance criteria:
-  # - Public docs state the required story -> test -> failure -> code -> API/MCP -> docs -> security -> gates order.
+  # - The story workflow and CONTRIBUTING.md each state the required story -> test -> failure ->
+  #   code -> API/MCP -> docs -> security -> gates order, whole.
   # - The user story template includes problem, behavior, surface, severity, acceptance, non-goals,
   #   required evidence, and done condition fields.
   # - The pull request template requires story-comment, test-first, API/MCP, docs-review, coverage, and gate evidence.
+  # - CONTRIBUTING.md's checklist and both templates each have a box to tick for the story comment, for the test
+  #   directly below it, for the test written first and for its failure.
   # - Public docs state that new functionality updates user documentation, API/MCP coverage, and coverage gates.
   test "public workflow docs require story comments, failing tests, gates, and docs review" do
     workflow_text =
@@ -29,18 +32,53 @@ defmodule Portfolixir.WorkflowDocsTest do
       |> Enum.map(&File.read!/1)
       |> Enum.join("\n")
 
-    for step <- [
-          "1. User Story documented.",
-          "2. Functional test written directly below the User Story comment.",
-          "3. Test failure confirmed for the expected reason.",
-          "4. Smallest implementation code written.",
-          "5. API coverage reviewed and updated, or explicitly marked not applicable.",
-          "6. MCP coverage reviewed and updated, or explicitly marked not applicable.",
-          "7. User documentation reviewed and updated when visible behavior changed.",
-          "8. Security audit performed.",
-          "9. Required gates run."
+    # The start of each line: the story workflow's step 7 goes on.
+    steps = [
+      "1. User Story documented.",
+      "2. Functional test written directly below the User Story comment.",
+      "3. Test failure confirmed for the expected reason.",
+      "4. Smallest implementation code written.",
+      "5. API coverage reviewed and updated, or explicitly marked not applicable.",
+      "6. MCP coverage reviewed and updated, or explicitly marked not applicable.",
+      "7. User documentation reviewed and updated when visible behavior changed",
+      "8. Security audit performed.",
+      "9. Required gates run."
+    ]
+
+    for path <- ["CONTRIBUTING.md", "docs/development/story-workflow.md"] do
+      stated =
+        for line <- lines(path), step <- steps, String.starts_with?(line, step), do: step
+
+      assert stated == steps, path
+    end
+
+    for {path, boxes} <- [
+          {"CONTRIBUTING.md",
+           [
+             "The user story is written as a comment in the relevant test file.",
+             "The functional test sits directly below the user story comment.",
+             "Tests were written before implementation.",
+             "The new or changed test failed for the expected reason before implementation."
+           ]},
+          {".github/ISSUE_TEMPLATE/user_story.md",
+           [
+             "User story comment added to the relevant test file",
+             "Functional test placed directly below the user story comment",
+             "Test written before implementation",
+             "Test fails for expected reason",
+             "Story comment evidence",
+             "Test-first evidence"
+           ]},
+          {".github/pull_request_template.md",
+           [
+             "User story is written as a comment in the relevant test file.",
+             "Functional test sits directly below the user story comment.",
+             "New test added before implementation",
+             "Test failed for the expected reason first",
+             "Tests were written first and validated as failing-first."
+           ]}
         ] do
-      assert workflow_text =~ step
+      assert Enum.map(boxes, &("- [ ] " <> &1)) -- lines(path) == [], path
     end
 
     assert workflow_text =~ "Every user-visible change updates user documentation"
@@ -48,8 +86,10 @@ defmodule Portfolixir.WorkflowDocsTest do
     assert workflow_text =~
              "Every new user-visible function must include JSON API and MCP companion coverage"
 
-    assert workflow_text =~ "mix coveralls"
-    assert workflow_text =~ "npm test --prefix mcp-server"
+    for path <- ["AGENTS.md", "CONTRIBUTING.md"],
+        gate <- ["mix coveralls", "npm test --prefix mcp-server"] do
+      assert gate in lines(path), "#{path}: #{gate}"
+    end
 
     story_template = File.read!(".github/ISSUE_TEMPLATE/user_story.md")
 
@@ -668,4 +708,6 @@ defmodule Portfolixir.WorkflowDocsTest do
        ]}
     ])
   end
+
+  defp lines(path), do: path |> File.read!() |> String.split("\n")
 end
