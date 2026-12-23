@@ -72,7 +72,8 @@ A test `use`s a case and imports the functions it needs with `only:`.
 | **Gates** | | |
 | `read!/1`, `parse!/1`, `parse/1` | `Portfolixir.LibSource` | The sources of `lib/`, each read and parsed once a run. |
 | `defs/1`, `attributes/1`, `found?/2`, `unpipe/1` | `Portfolixir.LibSource` | A syntax tree's functions and attributes, whether it holds a node, a pipe as the call it stands for. |
-| `references/1` | `Portfolixir.SourceAliases` | The modules a source names, its aliases resolved. |
+| `references/1`, `resolve/1` | `Portfolixir.SourceAliases` | The modules a source names, its aliases resolved; its syntax tree with every module name written out. |
+| `credential?/1` | `Portfolixir.CredentialName` | Whether a field, a column, a key or a variable is named as a password, a key, a token or a login. |
 | `read!/1`, `parse!/1`, `paths/0`, `environment/1,2`, `variables/2`, `dotenv/1`, `secret_name?/1` | `Portfolixir.ComposeFile` | A Compose file parsed, the environment a service gets from the variables the operator sets, the variables a `.env` file sets, and whether one is named as a secret. |
 | `source_run!/0,1,2`, `release!/0,1`, `release_env/0`, `with_env/2` | `Portfolixir.BootConfig` | The configuration a server run from source or a release boots with under given variables, `runtime.exs` merged over `dev.exs` or `prod.exs`; a call under given variables. |
 | `rules/0`, `block!/1`, `tokens/1`, `token!/2`, `css/0` | `Portfolixir.Stylesheet` | The rules of the stylesheet and the design tokens of a theme. |
