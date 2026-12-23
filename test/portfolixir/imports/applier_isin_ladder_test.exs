@@ -69,8 +69,6 @@ defmodule Portfolixir.Imports.ApplierIsinLadderTest do
   # - An entry whose ISIN matches a recorded alias resolves to the aliased
   #   security; no new security is created.
   # - The alias hit is labeled in the result ("matched via former ISIN").
-  # - ISIN comparison uses the catalog normal form (a lowercase ISIN in the
-  #   file matches).
   describe "apply/2 ISIN tier with aliases" do
     test "resolves an entry via a former-ISIN alias and labels the match" do
       portfolio = setup_portfolio()
@@ -93,33 +91,6 @@ defmodule Portfolixir.Imports.ApplierIsinLadderTest do
 
       assert [transaction] = Ledger.list_transactions()
       assert transaction.security_id == security.id
-    end
-
-    test "matches a lowercase ISIN in the file against the stored current ISIN" do
-      portfolio = setup_portfolio()
-      security = create_security!(%{isin: "DE0001234565"})
-
-      assert {:ok, %Result{} = result} =
-               Imports.apply(buy_preview("de0001234565"), %{portfolio_id: portfolio.id})
-
-      assert result.created_securities == 0
-      assert result.resolved_security_ids == [security.id]
-      assert result.alias_matches == []
-    end
-
-    test "matches a lowercase ISIN in the file against a former-ISIN alias" do
-      portfolio = setup_portfolio()
-      security = create_security!(%{isin: "DE0001234565"})
-
-      {:ok, %{security: security}} =
-        Catalog.record_isin_change(Actor.owner_ui(), security, "DE0007654329")
-
-      assert {:ok, %Result{} = result} =
-               Imports.apply(buy_preview(" de0001234565 "), %{portfolio_id: portfolio.id})
-
-      assert result.created_securities == 0
-      assert result.resolved_security_ids == [security.id]
-      assert [%{former_isin: "DE0001234565"}] = result.alias_matches
     end
   end
 

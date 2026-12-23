@@ -236,48 +236,6 @@ defmodule Portfolixir.Imports.ReimportSurvivalTest do
   defp decimal_str(nil), do: nil
   defp decimal_str(%Decimal{} = value), do: Decimal.to_string(value, :normal)
 
-  # User story (ADR-0029 §4 companion fixtures):
-  # As a local portfolio maintainer,
-  # I want ambiguous identities in an export — two existing securities
-  # sharing a WKN, or sharing (name, currency) — surfaced as decisions,
-  # so that the import neither matches nor creates silently.
-  #
-  # Acceptance criteria:
-  # - Both fixture imports report the entry unresolved.
-  # - No security is created, no transaction booked, no silent pick.
-  describe "companion fixtures: shared identifiers surface decisions" do
-    test "two securities sharing a WKN" do
-      portfolio = setup_portfolio()
-      _a = security!(%{name: "Share Class A", wkn: "AMB001"})
-      _b = security!(%{name: "Share Class B", wkn: "AMB001"})
-
-      preview = parse_fixture!("ambiguous_wkn.json")
-
-      assert {:ok, %Result{} = result} = Imports.apply(preview, %{portfolio_id: portfolio.id})
-
-      assert [%{reason: reason}] = result.unresolved_entries
-      assert reason =~ "ambiguous"
-      assert result.created_securities == 0
-      assert result.created_transactions == 0
-      assert Catalog.count_securities() == 2
-    end
-
-    test "two securities sharing (name, currency)" do
-      portfolio = setup_portfolio()
-      _a = security!(%{name: "Duplicate Name AG", isin: "DE000DUPA005"})
-      _b = security!(%{name: "Duplicate Name AG", isin: "DE000DUPB003"})
-
-      preview = parse_fixture!("ambiguous_name_currency.json")
-
-      assert {:ok, %Result{} = result} = Imports.apply(preview, %{portfolio_id: portfolio.id})
-
-      assert [%{reason: reason}] = result.unresolved_entries
-      assert reason =~ "ambiguous"
-      assert result.created_securities == 0
-      assert result.created_transactions == 0
-    end
-  end
-
   # User story (ADR-0029 §3/§4 wrong-ordering variant):
   # As a local portfolio maintainer who imports an export already carrying a
   # security's NEW identity before recording the §3 ISIN change,

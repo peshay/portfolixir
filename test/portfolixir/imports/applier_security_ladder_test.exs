@@ -1,6 +1,8 @@
 defmodule Portfolixir.Imports.ApplierSecurityLadderTest do
   use Portfolixir.DataCase, async: false
 
+  import Portfolixir.PPExport, only: [csv: 1, parse!: 2]
+
   alias Portfolixir.Actor
   alias Portfolixir.Catalog
   alias Portfolixir.Classifications
@@ -117,6 +119,34 @@ defmodule Portfolixir.Imports.ApplierSecurityLadderTest do
 
       assert result.created_securities == 0
       assert result.resolved_security_ids == [security.id]
+    end
+
+    # User story (security review 2026-10-12, H12):
+    # As the operator importing a file that names my configured security,
+    # I want a row whose name differs from it only by a character I cannot see
+    # booked on that security,
+    # so that an import never books onto a twin I cannot tell apart.
+    test "a CSV row naming the security with an invisible character books on it" do
+      portfolio = setup_portfolio()
+      security = security!(%{name: "Config AG"})
+      attach_assignment!(security)
+
+      file =
+        parse!(
+          csv([
+            "2024-03-05 10:01:00;Kauf;Config AG\u034F;10;10,00;100,00;;;100,00;Test-Depot;Test-Cash;;"
+          ]),
+          "synthetic.csv"
+        )
+
+      assert %{resolutions: [row]} = Imports.resolve_securities(file)
+      assert row.ref.name == "Config AG"
+      assert row.matched == %{security_id: security.id, tier: :name}
+
+      assert {:ok, %Result{} = result} = Imports.apply(file, %{portfolio_id: portfolio.id})
+      assert result.created_transactions == 1
+      assert result.resolved_security_ids == [security.id]
+      assert Catalog.count_securities() == 1
     end
   end
 

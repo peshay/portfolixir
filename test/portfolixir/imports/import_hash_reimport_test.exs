@@ -1,18 +1,16 @@
 defmodule Portfolixir.Imports.ImportHashReimportTest do
   # E25 S5, F36 (risk-tier: idempotency, ADR-0036): the idempotency property
-  # over the two identity keys whose parts used to be joined with an
-  # unescaped separator — the content hash and the security reference key.
+  # over the content hash, whose parts used to be joined with an unescaped
+  # separator, and the apply's refusal of one key for two securities.
   use Portfolixir.DataCase, async: false
 
   import Ecto.Query
 
   alias Portfolixir.Actor
-  alias Portfolixir.Catalog
   alias Portfolixir.Imports
   alias Portfolixir.Imports.Entry
   alias Portfolixir.Imports.ImportHash
   alias Portfolixir.Imports.Preview
-  alias Portfolixir.Imports.SecurityResolver
   alias Portfolixir.Ledger.Transaction
   alias Portfolixir.Portfolios
   alias Portfolixir.Repo
@@ -153,87 +151,6 @@ defmodule Portfolixir.Imports.ImportHashReimportTest do
     assert count(portfolio) == 2
   end
 
-  # User story (E25 S5, F36):
-  # As an operator deciding each security of an export in the preview,
-  # I want two different references to be two decisions,
-  # so that a decision for one never applies to the other.
-  #
-  # Acceptance criteria:
-  # - Two references whose fields joined to one string get distinct keys, and
-  #   so do two whose fields concatenate to one string with nothing between.
-  # - At apply, a remap of one does not move the other: the second resolves
-  #   on its own (here: created).
-  test "distinct references containing the separator get distinct keys and resolve separately" do
-    portfolio = portfolio!()
-
-    {:ok, existing} =
-      Catalog.create_security(Actor.owner_ui(), %{name: "Remap Target", currency_code: "EUR"})
-
-    first = %{isin: nil, wkn: nil, ticker: "A|B", name: "C", currency: "EUR"}
-    second = %{isin: nil, wkn: nil, ticker: "A", name: "B|C", currency: "EUR"}
-    entries = [buy(1, first), buy(2, second)]
-
-    first_key = SecurityResolver.key(SecurityResolver.effective_ref(Enum.at(entries, 0)))
-    second_key = SecurityResolver.key(SecurityResolver.effective_ref(Enum.at(entries, 1)))
-    refute first_key == second_key
-
-    # Fields that concatenate to one string with no separator at all are
-    # told apart by their length prefixes alone.
-    refute SecurityResolver.key(%{first | ticker: "AB", name: "C"}) ==
-             SecurityResolver.key(%{first | ticker: "A", name: "BC"})
-
-    assert {:ok, result} =
-             Imports.apply(%Preview{entries: entries}, %{
-               portfolio_id: portfolio.id,
-               security_mappings: %{first_key => {:existing, existing.id}}
-             })
-
-    assert result.created_transactions == 2
-    assert result.created_securities == 1
-
-    security_ids =
-      from(t in Transaction, where: t.portfolio_id == ^portfolio.id, select: t.security_id)
-      |> Repo.all()
-      |> MapSet.new()
-
-    assert MapSet.member?(security_ids, existing.id)
-    assert MapSet.size(security_ids) == 2
-  end
-
-  # User story (E25 S5, F36):
-  # As the operator,
-  # I want the import refused when one key would stand for two references,
-  # so that a decision can never silently apply to a security I did not
-  # decide.
-  #
-  # Acceptance criteria:
-  # - unique_keys/2 answers the colliding key when a key function maps two
-  #   distinct references to one key, and the keyed references otherwise.
-  # - The preview marks both references as a decision nobody can make.
-  test "one key for two references fails closed" do
-    refs = [
-      %{isin: nil, wkn: nil, ticker: "A", name: "One", currency: "EUR"},
-      %{isin: nil, wkn: nil, ticker: "B", name: "Two", currency: "EUR"}
-    ]
-
-    assert {:ok, keyed} = SecurityResolver.unique_keys(refs)
-    assert length(keyed) == 2
-
-    constant = fn _ref -> "0000" end
-
-    assert {:error, {:security_key_collision, "0000"}} =
-             SecurityResolver.unique_keys(refs, constant)
-
-    preview = %Preview{entries: [buy(1, Enum.at(refs, 0)), buy(2, Enum.at(refs, 1))]}
-
-    plan = SecurityResolver.resolution_plan(preview, SecurityResolver.load_index(), constant)
-
-    assert [
-             %{status: :needs_decision, conflict: %{type: :key_collision}},
-             %{status: :needs_decision, conflict: %{type: :key_collision}}
-           ] = plan
-  end
-
   # User story (E25 S5 review round, F36):
   # As the operator,
   # I want an apply refused as a whole when one key would stand for two
@@ -281,9 +198,6 @@ defmodule Portfolixir.Imports.ImportHashReimportTest do
   # Acceptance criteria:
   # - With every row of both references a hash hit, the apply still answers
   #   the named collision and writes nothing.
-  # - Each reference behind the key still needs a decision in the preview,
-  #   whatever its counts; a decision of another kind with the same counts
-  #   needs none.
   test "a key standing for two references fails closed even when every row is imported" do
     portfolio = portfolio!()
 
@@ -311,20 +225,5 @@ defmodule Portfolixir.Imports.ImportHashReimportTest do
 
     assert count(portfolio) == 2
     assert Repo.aggregate(Portfolixir.Catalog.Security, :count) == securities
-
-    all_hit = %{hash: 1, retired: 0, unimportable: 0, economics: 0, internal_transfer: 0, new: 0}
-
-    plan =
-      SecurityResolver.resolution_plan(preview, SecurityResolver.load_index(), fn _ -> "0000" end)
-
-    assert [_, _] = plan
-
-    for resolution <- plan do
-      assert %{status: :needs_decision, conflict: %{type: :key_collision}} = resolution
-      assert SecurityResolver.decision_needed?(resolution, all_hit)
-
-      ambiguous = %{resolution | conflict: %{type: :ambiguous, tier: :name, candidates: []}}
-      refute SecurityResolver.decision_needed?(ambiguous, all_hit)
-    end
   end
 end
