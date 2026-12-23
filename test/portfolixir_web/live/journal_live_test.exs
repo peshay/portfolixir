@@ -389,7 +389,8 @@ defmodule PortfolixirWeb.JournalLiveTest do
   # - A row's first line reads „<time> · <operation> · <actor> (<token>)“,
   #   then the entry (its link) with „Nur dieser Eintrag“, then the change
   #   lines and the fold of stored values.
-  # - Under 560 px the stylesheet hides the table and shows the rows.
+  # Which of the two is shown at which width is the browser's
+  # (test/browser/closing_act_layout_test.exs).
   test "under 560 px the entries are two-line rows", %{conn: conn} do
     %{cash: cash} = write_some_history!()
 
@@ -412,13 +413,6 @@ defmodule PortfolixirWeb.JournalLiveTest do
 
     assert Floki.find(row, ".journal-change__line") != []
     assert Floki.find(row, "details.journal-values") != []
-
-    css = File.read!("priv/static/app.css")
-
-    assert css =~
-             ~r/@media \(max-width: 560px\)\s*\{\s*\.journal-table-wrap\s*\{\s*display: none;/
-
-    assert css =~ ~r/\.journal-rows \.phone-row\s*\{[^}]*grid-template-columns: minmax\(0, 1fr\)/
   end
 
   # User story (ADR-0062 §8):

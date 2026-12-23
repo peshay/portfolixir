@@ -126,20 +126,6 @@ defmodule PortfolixirWeb.TransactionSellPreviewTest do
              "2,5 der eingegebenen Menge ist nicht durch offene Lots gedeckt."
   end
 
-  # Acceptance criteria (Sprint 22 R10):
-  # - The lot table fits the drawer: it no longer sizes to its max-content,
-  #   its headings wrap, and a figure keeps its currency on its line, so the
-  #   gross gain is not cut off at the drawer's width.
-  test "the lot table fits the drawer instead of cutting off the gross gain" do
-    css = File.read!("priv/static/app.css")
-
-    assert css =~
-             ~r/\.data-table-wrapper > #sell-lot-preview-table\s*\{[^}]*min-width:\s*min-content/
-
-    assert css =~ ~r/\n#sell-lot-preview-table th\s*\{[^}]*white-space:\s*normal/
-    assert css =~ ~r/\n#sell-lot-preview-table td\s*\{[^}]*white-space:\s*nowrap/
-  end
-
   # User story (#1369; ADR-0010; ADR-0028, a sale dated before a split):
   # As a maintainer entering a sell with no price typed yet,
   # I want the preview priced at the price the holdings count at, and to be

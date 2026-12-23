@@ -133,6 +133,49 @@ async function tradesTab(browser) {
   await leave(page);
 }
 
+// Under 560 px the journal's entries are rows, one line under the other,
+// instead of the table (UX-DR27; ADR-0062); from 561 px they are the table.
+// The field "Seit" shows its placeholder and a date whole, in the page's
+// font and in the fallback one (Sprint 24's closing act, J3).
+async function journal(page) {
+  const errors = [];
+  for (const [width, table] of [[561, true], [560, false], [390, false]]) {
+    await page.setViewportSize({ width, height: 844 });
+    await nextFrame(page);
+    const m = await page.evaluate(() => {
+      const drawn = (selector) => document.querySelector(selector).getClientRects().length > 0;
+      const row = document.querySelector(".journal-rows > li[data-entry]");
+      const parts = [...row.children].map((part) => part.getBoundingClientRect()).filter((r) => r.height > 0);
+      return {
+        table: drawn(".journal-table"),
+        rows: drawn(".journal-rows"),
+        parts: parts.map((r) => [r.left, r.top, r.bottom])
+      };
+    });
+    if (m.table !== table || m.rows === table) {
+      errors.push("at " + width + " px the entries are " + JSON.stringify({ table: m.table, rows: m.rows }));
+    }
+    const stacked = m.parts.every(([left, top], i) => left === m.parts[0][0] && (i === 0 || top >= m.parts[i - 1][2] - 0.5));
+    if (!table && !(m.parts.length > 1 && stacked)) {
+      errors.push("at " + width + " px an entry's parts stand beside one another " + JSON.stringify(m.parts));
+    }
+  }
+  await eachFont(page, async (font) => {
+    const cut = await page.evaluate(() => {
+      const input = document.querySelector(".journal-filters__since input");
+      const typed = input.value;
+      const over = [input.placeholder, "2026-10-20"].filter((text) => {
+        input.value = text;
+        return input.scrollWidth > input.clientWidth;
+      });
+      input.value = typed;
+      return over;
+    });
+    if (cut.length > 0) errors.push("in " + font.name + " the field cuts " + cut.join(", "));
+  });
+  return errors;
+}
+
 // P1: at 390 px, beside the privacy switch, the top bar's title shows
 // whole on the pages with the longest German titles.
 async function topbarTitles(browser) {
@@ -178,6 +221,7 @@ async function topbarTitles(browser) {
     if (wide.scroll > wide.client || wide.page > 0) {
       errors.push(path + ": in a wide font the title is cut " + JSON.stringify(wide));
     }
+    if (path === "/journal") errors.push(...(await journal(page)).map((e) => path + ": " + e));
   }
   await leave(context);
   check(errors.length === 0, "at 390 px: " + errors.join("; "));

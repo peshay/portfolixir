@@ -169,34 +169,17 @@ defmodule PortfolixirWeb.DecimalInputsLiveTest do
 
   # User story (#869):
   # As the operator whose fee was refused,
-  # I want the costs section to stay open while I correct the fee,
-  # so that my first keystroke does not fold it shut around the field I am
-  # typing in.
-  #
-  # Acceptance criteria:
-  # - A refused fee opens the costs section and names the reason there.
-  # - The section carries the hook that remembers whether it stands open and
-  #   restores it after each patch, which drops every attribute the server
-  #   does not render. (LiveViewTest does not run the client; the hook's
-  #   contract is read in its source.)
-  test "a refused fee opens the costs, and a patch does not fold them", %{conn: conn} do
+  # I want the costs section to open and to say why,
+  # so that the refusal does not hide behind a closed fold.
+  # That it stays open while the fee is typed again is the browser's
+  # (test/browser/transactions_page_test.exs).
+  test "a refused fee opens the costs and names the reason there", %{conn: conn} do
     trade = trade(base_world(), create_security!(), "10", "200")
     view = conn |> german() |> open("/transactions") |> record()
-    assert has_element?(view, "details#transaction-costs[phx-hook='DisclosureState']")
     refute has_element?(view, "details#transaction-costs[open]")
 
     save(view, trade ++ [fees: "1.664"])
     assert has_element?(view, "details#transaction-costs[open] #tx-error-fees")
-
-    hook = hook_source("DisclosureState")
-    assert hook =~ ~r/mounted: function \(\) \{.*this\.open = this\.el\.open;/s
-    assert hook =~ ~r/addEventListener\("toggle", this\.onToggle\)/
-    assert hook =~ ~r/self\.open = self\.el\.open;/
-
-    assert hook =~
-             ~r/updated: function \(\) \{\s*if \(this\.open && !this\.el\.open\) this\.el\.setAttribute\("open", ""\);/s
-
-    assert hook =~ ~r/removeEventListener\("toggle", this\.onToggle\)/
   end
 
   # User story (#869; UX-DR13):
@@ -316,14 +299,6 @@ defmodule PortfolixirWeb.DecimalInputsLiveTest do
   end
 
   defp settlement(view), do: {input(view, :settlement_amount), input(view, :settlement_fx_rate)}
-
-  # A hook's source in layout_view.ex, up to the next hook.
-  defp hook_source(name) do
-    [_before, source] =
-      "lib/portfolixir_web/layout_view.ex" |> File.read!() |> String.split("Hooks.#{name} = ")
-
-    source |> String.split("Hooks.") |> hd()
-  end
 
   # A rule that caps a held security at `threshold` percent of the portfolio.
   defp capped_at(threshold) do

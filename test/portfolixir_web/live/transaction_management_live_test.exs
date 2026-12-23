@@ -23,7 +23,7 @@ defmodule PortfolixirWeb.TransactionManagementLiveTest do
       split!: 3
     ]
 
-  import PortfolixirWeb.PageHelpers, only: [classes: 2, document: 1, text: 2, texts: 2]
+  import PortfolixirWeb.PageHelpers, only: [document: 1, text: 2, texts: 2]
   import PortfolixirWeb.PreferenceCookieHelpers, only: [german: 1]
 
   alias Portfolixir.Actor
@@ -252,30 +252,22 @@ defmodule PortfolixirWeb.TransactionManagementLiveTest do
   # User story (#913):
   # As a maintainer scanning the history,
   # I want a split's row to name its kind and to show its ratio where the
-  # quantity stands, aligned like every figure of its column,
-  # so that the corporate action is recognisable.
+  # quantity stands,
+  # so that I recognise the corporate action among the bookings.
   #
   # Acceptance criteria:
   # - The row reads "Split" and "10:1", and a dash for a price and an amount
   #   it does not have.
-  # - The ratio and the balance carry `num`, the class of a figure's column.
-  test "a split's row shows its ratio as the column's figure", %{conn: conn} do
+  test "a split's row shows its ratio where the quantity stands", %{conn: conn} do
     world = base_world()
     security = create_security!(name: "Ratio Co")
     buy!(world, security, quantity: "10", price: "100", date: ~D[2026-01-03])
     [split] = split!(security, ~D[2026-01-10], {10, 1})
-    row = "#transaction-list tr[data-transaction='#{split.id}']"
 
     {:ok, view, _html} = live(conn, "/transactions")
 
     assert ["2026-01-10", "Split", "Ratio Co", "", "10:1", "—", "—" | _menu] =
-             texts(view, row <> " td")
-
-    assert classes(view, row <> " [data-role='split-ratio']") == ["num"]
-
-    toggle(view, "account", world.cash.id)
-    assert text(view, "#transaction-list thead th.num.col-subject") == "Balance EUR"
-    assert has_element?(view, "#transaction-list td.num.col-subject[data-role='running-balance']")
+             texts(view, "#transaction-list tr[data-transaction='#{split.id}'] td")
   end
 
   # User story (#1084):
@@ -290,8 +282,8 @@ defmodule PortfolixirWeb.TransactionManagementLiveTest do
   # - The cell names the cash account, both sides of a transfer with the
   #   sender first, or the depot of a booking without cash; a split has
   #   none. Each stored name is isolated, the arrow stands outside.
-  # - The names are the cells that wrap; the date, the kind and the figures
-  #   stay on one line.
+  # That only the names wrap, and that the figures end at one edge, is the
+  # browser's (test/browser/transactions_page_test.exs).
   test "the history names each booking's account by default", %{conn: conn} do
     world = base_world(cash_name: "Demo Cash", depot_name: "Depot 1")
     dollars = add_depot(world.portfolio, cash_currency: "USD", cash_name: "USD Settlement").cash
@@ -321,10 +313,6 @@ defmodule PortfolixirWeb.TransactionManagementLiveTest do
       account = row <> " td[data-role='account']"
       assert text(page, account) == Enum.join(names, " → "), booking.type
       assert texts(page, account <> " bdi") == names, booking.type
-
-      assert [~w(cell-date), ~w(cell-kind), ~w(cell-name), ~w(cell-name), ~w(num), _num, _amount] =
-               for(cell <- 1..7, do: classes(page, "#{row} td:nth-child(#{cell})")),
-             booking.type
     end
 
     view |> element("#tx-column-toggle") |> render_click()
