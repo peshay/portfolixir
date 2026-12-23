@@ -45,6 +45,206 @@ defmodule PortfolixirWeb.Api.V1.Contract do
   # Newest first.
   @entries [
     %{
+      version: 43,
+      # The test review's corrections to bookings and figures. Each item
+      # stands between its own markers.
+      date: ~D[2026-12-23],
+      summary:
+        Enum.join(
+          [
+            # --- test review C-01, C-17, C-18, C-20 begin ---
+            "The test review, C-01, C-17, C-18 and C-20 (ADR-0015; ADR-0053, amendment of " <>
+              "2026-11-02): a trade books to its depot's cash account when an update moves " <>
+              "it to another depot or turns another kind into it, a booking moved to a cash " <>
+              "account in another currency states every amount it stores anew, and a trade " <>
+              "with a wrong depot or a malformed account is refused on that field. No " <>
+              "endpoint or tool is added.",
+            # --- test review C-01, C-17, C-18, C-20 end ---
+            # --- test review C-15, C-19 begin ---
+            "The test review, C-15 and C-19 (ADR-0033, ADR-0050 §7): shares that came at " <>
+              "no cost count at 0 in whatever currency they are booked, and a sale of " <>
+              "shares without a cost states no moving-average result. Figures move where " <>
+              "they were null or read proceeds as gain; no field is added or removed.",
+            # --- test review C-15, C-19 end ---
+            # --- test review C-21 begin ---
+            "The test review, C-21 (ADR-0050, amendment of 2026-10-08, point 2): a cash " <>
+              "merge refused with unstorable_anchor names the bookings whose fraction the " <>
+              "refused anchor would take in, and no other, and says so where the sum is too " <>
+              "large instead. No endpoint or tool is added; no served figure moves.",
+            # --- test review C-21 end ---
+            # --- test review C-28 begin ---
+            "The test review, C-28 (ADR-0031 §2, §4: a rate of 0 means not liable): a tax " <>
+              "profile that is liable for church tax needs its church_tax_rate, where one " <>
+              "without a rate was stored at 0. No endpoint or tool is added.",
+            # --- test review C-28 end ---
+            # --- test review C-33 begin ---
+            "The test review, C-33: a cash-target write that names no weight is refused, " <>
+              "where it cleared the stored target, and the write answers the stored value. " <>
+              "No endpoint or tool is added.",
+            # --- test review C-33 end ---
+            # --- test review C-11 begin ---
+            "The test review, C-11 (#1044): a row of a Portfolio Performance import that " <>
+              "names no account or depot its kind books on, \"deposit without an account — " <>
+              "row not imported\", or in a CSV no security, \"dividend without a security — " <>
+              "row not imported\", is a row error of the preview, and the rest of the file " <>
+              "books, where the confirm refused the whole file. The import has no route; the " <>
+              "import_converter prompt names the refusal. No endpoint or tool is added; no " <>
+              "served figure moves.",
+            # --- test review C-11 end ---
+            # --- test review C-12 begin ---
+            "The test review, C-12: a row of a Portfolio Performance import that moves shares " <>
+              "without a quantity above 0, \"buy without a quantity above 0 — row not " <>
+              "imported\", a CSV trade without a Kurs of at least 0, and a JSON v1 purchase " <>
+              "whose amount is below its own fees and taxes are row errors of the preview, and " <>
+              "the rest of the file books, where the confirm refused the whole file. The " <>
+              "import has no route; the import_converter prompt names the refusals. No " <>
+              "endpoint or tool is added; no served figure moves.",
+            # --- test review C-12 end ---
+            # --- test review C-02 to C-05, C-09, C-22 to C-25 begin ---
+            "The test review, C-02 to C-05, C-09 and C-22 to C-25: figures that the reads " <>
+              "stated wrongly, or left null where there is one, move. No field is added or " <>
+              "removed, no parameter changes, and no stored booking is touched."
+            # --- test review C-02 to C-05, C-09, C-22 to C-25 end ---
+          ],
+          " "
+        ),
+      endpoints: [],
+      tools: [],
+      parameters: [
+        # --- test review C-01, C-17, C-18, C-20 begin ---
+        "PATCH /api/v1/transactions/:id (portfolixir.transactions.update, whose description " <>
+          "says the third point), no parameter added: a buy or sell moved by " <>
+          "securities_account_id, and another kind turned into a buy or sell, books to its " <>
+          "depot's cash account with cash_account_id left out, where it kept the stored " <>
+          "one; another account named beside it answers 422 errors.cash_account_id " <>
+          "[\"must match the selected depot\"], and a depot of another portfolio 422 " <>
+          "errors.securities_account_id. The cash another kind keeps or states as a trade " <>
+          "agrees with quantity × price, fees and taxes, else 422 errors.gross_amount, " <>
+          "where a dividend's 100.00 became the cash of a buy worth 810.00; a trade in " <>
+          "another currency than its cash account's without a settlement_amount states it. " <>
+          "A booking moved to a cash account in another currency answers 422 on each of " <>
+          "gross_amount, settlement_amount, settlement_fx_rate, fees, taxes and, with a new " <>
+          "currency_code, price it leaves out ([\"is stored in EUR: state it in GBP\"]), " <>
+          "where 750 euros were stored as 750 pounds",
+        "POST /api/v1/transactions (portfolixir.transactions.create), no parameter added: a " <>
+          "buy or sell whose cash_account_id is no id answers 422 errors.cash_account_id " <>
+          "[\"is invalid\"], where it answered 201 and booked on the depot's account; one " <>
+          "whose depot is unknown answers errors.securities_account_id [\"does not exist\"], " <>
+          "and one whose depot is missing, no id or another portfolio's names that field " <>
+          "alone, where errors.cash_account_id [\"can't be blank\"] stood instead or beside",
+        # --- test review C-01, C-17, C-18, C-20 end ---
+        # --- test review C-15, C-19 begin ---
+        "GET /api/v1/securities_accounts/:id/merge_preview?target_id= " <>
+          "(portfolixir.securities_accounts.merge_preview) and GET " <>
+          "/api/v1/securities/:id/merge_preview?target_id= " <>
+          "(portfolixir.securities.merge_preview), whose positions_basis says the same: a " <>
+          "position's realized_result is null when a sale took more shares than the depot " <>
+          "then held, or shares a transfer brought in that the sending depot did not hold, " <>
+          "where their proceeds counted as gain; a sale at a price of 0 states the whole " <>
+          "cost as its loss in whatever currency it is booked, where it was null",
+        "GET /api/v1/portfolios/:portfolio_id/holdings (portfolixir.holdings.list) and " <>
+          "GET /api/v1/securities/:security_id/trades (portfolixir.trades.list), no field " <>
+          "added: shares that came at no cost, booked in another currency than the " <>
+          "security's, leave the position its cost_basis, avg_cost and unrealized_pnl_*, " <>
+          "and their open lot reads buy_price_native \"0\", where all of them were null " <>
+          "with undecomposed_reason missing_native_cost",
+        # --- test review C-15, C-19 end ---
+        # --- test review C-21 begin ---
+        "GET /api/v1/cash_accounts/:id/merge_preview?target_id= " <>
+          "(portfolixir.cash_accounts.merge_preview, whose description says the same) and POST " <>
+          "/api/v1/cash_accounts/:id/merge (portfolixir.cash_accounts.merge), no parameter " <>
+          "added: on a 409 unstorable_anchor, errors.bookings names the trades booked without " <>
+          "their amount on the other account, up to the refused anchor's day and after that " <>
+          "account's own last anchor before it, where it named every such trade of both " <>
+          "accounts; a restated balance with more than 14 digits before the decimal point " <>
+          "has its own sentence in errors.detail and no errors.bookings, where it was put on " <>
+          "decimal places and a trade",
+        # --- test review C-21 end ---
+        # --- test review C-28 begin ---
+        "POST /api/v1/tax/profiles and PATCH /api/v1/tax/profiles/:id " <>
+          "(portfolixir.tax_profiles.create and .update, whose descriptions say the same), no " <>
+          "parameter added: a profile whose church_tax_liable is true after the write and " <>
+          "whose church_tax_rate is 0, left out on a new profile included, answers 422 " <>
+          "errors.church_tax_rate [\"must be greater than 0 when liable for church tax\"] and " <>
+          "stores nothing, where it answered 201 or 200 and stored the rate 0. A profile " <>
+          "stored so before answers it on any PATCH that neither names a rate above 0 nor " <>
+          "sets church_tax_liable to false",
+        # --- test review C-28 end ---
+        # --- test review C-33 begin ---
+        "PUT /api/v1/portfolios/:portfolio_id/cash_target " <>
+          "(portfolixir.portfolios.set_cash_target, whose cash_target_weight is required now): " <>
+          "a body without cash_target_weight, a misspelt key included, answers 422 " <>
+          "errors.cash_target_weight [\"is required\"] beside errors.row " <>
+          "\"cash\" and leaves the stored target, where it answered 200 and cleared it; " <>
+          "null clears it, and a blank text as null does. The answer's cash_target_weight " <>
+          "is the stored value as the GET reads it, where it was the request's text: a " <>
+          "sent 0.10 answers 0.1, and a blank text null",
+        # --- test review C-33 end ---
+        # --- test review C-11 begin ---
+        "The MCP prompt import_converter (prompts/get; MCP only, no route serves a prompt), " <>
+          "no tool changed: it says that a CSV row without its Konto is refused, and a JSON " <>
+          "v1 row without the account or the portfolio it books on, where it named a " <>
+          "transfer without its other side and a Kauf or Verkauf without its Gegenkonto; and " <>
+          "that a CSV trade, Dividende or share movement without its Wertpapier is refused, " <>
+          "where it called the name required. The prompt's name and argument are unchanged",
+        # --- test review C-11 end ---
+        # --- test review C-12 begin ---
+        "The MCP prompt import_converter (prompts/get; MCP only, no route serves a prompt), " <>
+          "no tool changed: it says that the preview refuses a CSV row whose Stück is not " <>
+          "greater than zero on a trade or a share movement or whose Kurs is below zero, and " <>
+          "a JSON v1 row that moves shares without shares greater than zero or a PURCHASE " <>
+          "whose amount is below its fees and taxes, where it named the CSV's two rules " <>
+          "without the refusal and JSON v1's not at all. The prompt's name and argument are " <>
+          "unchanged",
+        # --- test review C-12 end ---
+        # --- test review C-02 to C-05, C-09, C-22 to C-25 begin ---
+        "POST /api/v1/splits/preview (portfolixir.splits.preview): the resulting position " <>
+          "counts the bookings dated up to today, as the holdings do, where one dated ahead " <>
+          "was in it; a portfolio whose only bookings are dated ahead is no row",
+        "GET /api/v1/securities/:security_id/trades (portfolixir.trades.list) and GET " <>
+          "/api/v1/realized_gains (portfolixir.cashflow.realized_gains): a sale of more " <>
+          "shares than its lots hold charges its trade the matched share of the sale's fees " <>
+          "and taxes, where it charged all of them, so proceeds, realized_pnl_abs and the " <>
+          "totals move; both descriptions say that annualized_return is null for a rate " <>
+          "above 1000",
+        "GET /api/v1/portfolios/:portfolio_id/performance, GET " <>
+          "/api/v1/views/:view_id/performance and GET /api/v1/performance " <>
+          "(portfolixir.portfolios.performance, portfolixir.views.performance), and their " <>
+          "/benchmark reads (portfolixir.portfolios.benchmark, portfolixir.views.benchmark): " <>
+          "a window of a few days whose rate a year is above 1000 or at the solver's floor " <>
+          "states its own mwr, where it was null or restated from the floor. mwr stays null " <>
+          "beside such an irr where the window held no money at the end of a day before its " <>
+          "last; every irr that was stated is the one it was",
+        "GET /api/v1/portfolios/:portfolio_id/performance/bands, GET " <>
+          "/api/v1/views/:view_id/performance/bands and GET /api/v1/performance/bands " <>
+          "(portfolixir.portfolios.bands, portfolixir.views.bands) with scale=ttwror: a " <>
+          "holding written off whole at a price of 0 ends its line at -1 on that day, where " <>
+          "the line ended the day before",
+        "GET /api/v1/sales/hindsight (portfolixir.sales.hindsight): a sale or a buy dated " <>
+          "after today counts from its day, where it was a row or took a sale's proceeds; " <>
+          "income_apart names a payment once over the buys that share it, by the shares " <>
+          "still held of each, where a buy sold in part took more than the payment, and a " <>
+          "delivery neither closes nor opens such a buy",
+        "GET /api/v1/portfolios/:portfolio_id/allocation (portfolixir.portfolios.allocation): " <>
+          "a category that shows a position is a row whatever its value, below zero and 0 " <>
+          "included, where it was missing with its positions; and GET " <>
+          "/api/v1/portfolios/:portfolio_id/policy_findings " <>
+          "(portfolixir.portfolios.policy_findings) weighs such a category at its negative " <>
+          "share, where it read 0",
+        "GET /api/v1/securities/:id (portfolixir.securities.get, portfolixir.securities.dossier): " <>
+          "a bond's two_scales is judged by its latest stored quote also when a booking is " <>
+          "newer, as the list judges it, where it read null; and GET " <>
+          "/api/v1/securities/:security_id/cycles (portfolixir.securities.cycles): an open " <>
+          "window names and anchors its top however late its closes start, where it was " <>
+          "partial and named none"
+        # --- test review C-02 to C-05, C-09, C-22 to C-25 end ---
+      ],
+      removed_endpoints: [],
+      removed_tools: [],
+      prompts: [],
+      removed_prompts: []
+    },
+    %{
       version: 42,
       # Corrections after Sprint 42: what a read or a write answers to a
       # request it cannot use. Each appends its own summary sentence and
