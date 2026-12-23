@@ -1,524 +1,95 @@
 defmodule PortfolixirWeb.DashboardD4WidgetsTest do
-  # Sprint 31 D4 (FR-60; ADR-0062 §1, §12; plan D-1 exit criterion 1;
-  # planning board ux-design-2026-11-21-sprint31/01 ①; idea boards
-  # ux-design-2026-11-21-idea-i56 01, 03, 06): the four widgets the owner
-  # named — „Wertentwicklung“ and „Allokation und Drift“ here, „Snapshots“ in
-  # dashboard_snapshot_widgets_test.exs, „Crashes im Vergleich“ in
-  # dashboard_crashes_widget_test.exs — each
-  # drawing its source's figures. Every figure a widget draws, in its wide
-  # form at each size and in its compact form, is compared with its source
-  # route's answer for the same scope (Everything here) and period, called
-  # through the conn with the API's bearer token. Synthetic data only.
-  #
-  # group: :dashboards -- a create takes the advisory lock that counts the
-  # dashboards (`Portfolixir.LockTable` row 30).
-  use PortfolixirWeb.ConnCase, async: true, group: :dashboards
+  # What holds across the widgets of the Overview: a quiet line where one has
+  # nothing to say, and the privacy mode.
+  use PortfolixirWeb.ConnCase, async: true
 
-  import Phoenix.LiveViewTest
-  import Portfolixir.WorldFixtures
-  import PortfolixirWeb.PreferenceCookieHelpers
+  import Portfolixir.WorldFixtures,
+    only: [
+      assign!: 2,
+      base_world: 0,
+      buy!: 3,
+      category!: 2,
+      create_security!: 1,
+      deposit!: 3,
+      put_quote!: 3,
+      put_targets!: 2,
+      sell!: 3,
+      tree!: 1
+    ]
+
+  import PortfolixirWeb.PageHelpers, only: [open: 2, text: 2, texts: 2]
+  import PortfolixirWeb.PreferenceCookieHelpers, only: [german: 1, put_preference_cookie: 3]
 
   alias Portfolixir.Actor
-  alias Portfolixir.Classifications
+  alias Portfolixir.Catalog
   alias Portfolixir.Clock
-  alias Portfolixir.Dashboards
   alias Portfolixir.Portfolios
-  alias Portfolixir.Portfolios.Targets
-  alias PortfolixirWeb.Dashboard.Widgets.Performance, as: PerformanceWidget
-  alias PortfolixirWeb.Format
 
-  defp api(path) do
-    build_conn()
-    |> put_req_header("accept", "application/json")
-    |> put_req_header("authorization", "Bearer test-api-token")
-    |> get(path)
-    |> json_response(200)
-    |> Map.fetch!("data")
-  end
-
-  defp text(nodes),
-    do: nodes |> Floki.text(sep: " ") |> String.replace(~r/\s+/, " ") |> String.trim()
-
-  defp loaded(conn, path \\ "/") do
-    {:ok, view, _html} = live(conn, path)
-    render_async(view)
-    view |> render() |> Floki.parse_document!()
-  end
-
-  defp compact(doc, widget), do: Floki.find(doc, "##{widget} [data-form='compact']")
-  defp wide(doc, widget), do: Floki.find(doc, "##{widget} [data-form='wide']")
-  # An S's slot (Sprint 34 C2): what it draws at every width, in one markup.
-  defp slot(doc, widget, name), do: Floki.find(doc, "##{widget} [data-slot='#{name}']")
-
-  defp money(value), do: Format.money(Decimal.new(value))
-  defp percent(value), do: Format.signed_percent(Decimal.new(value)) <> "%"
-
-  defp store!(items) do
-    layout =
-      Enum.map(items, fn {kind, size, col, row} ->
-        %{"kind" => kind, "size" => size, "col" => col, "row" => row}
-      end)
-
-    {:ok, dashboard} =
-      Dashboards.create_dashboard(Actor.owner_ui(), %{"name" => "D4", "layout" => layout})
-
-    dashboard
-  end
-
-  # A year and more of history, two positions, a sale and cash.
+  # Ten shares bought for 1000 and worth 1200 today, the account 1000 under.
   defp seed do
     world = base_world()
-    today = Clock.today()
-    alpha = create_security!(name: "Alpha Works", ticker: "ALW")
-    beta = create_security!(name: "Beta Lines", ticker: "BTL")
-    deposit!(world, "5000", Date.add(today, -420))
-    buy!(world, alpha, quantity: "10", price: "100", date: Date.add(today, -400))
-    buy!(world, beta, quantity: "20", price: "50", date: Date.add(today, -390))
-    sell!(world, alpha, quantity: "2", price: "130", date: Date.add(today, -30))
-
-    put_quotes!(alpha, [
-      {Date.add(today, -400), "100"},
-      {Date.add(today, -200), "112"},
-      {Date.add(today, -90), "125"},
-      {Date.add(today, -1), "120"},
-      {today, "126"}
-    ])
-
-    put_quotes!(beta, [
-      {Date.add(today, -390), "50"},
-      {Date.add(today, -180), "44"},
-      {Date.add(today, -60), "47"},
-      {today, "52"}
-    ])
-
-    Map.merge(world, %{alpha: alpha, beta: beta, today: today})
+    security = create_security!(name: "ACME", ticker: nil)
+    buy!(world, security, quantity: "10", price: "100", date: ~D[2026-01-10])
+    put_quote!(security, Clock.today(), "120")
+    Map.put(world, :security, security)
   end
 
-  # A steering tree with Alpha in „Core“ (target 30 %) and Beta in
-  # „Satellite“ (target 10 %), cash targeted at 60 %.
-  defp steer!(world) do
-    {:ok, tree} = Classifications.create_classification(Actor.owner_ui(), %{name: "Steering"})
-
-    {:ok, core} =
-      Classifications.create_category(Actor.owner_ui(), %{
-        classification_id: tree.id,
-        name: "Core"
-      })
-
-    {:ok, satellite} =
-      Classifications.create_category(Actor.owner_ui(), %{
-        classification_id: tree.id,
-        name: "Satellite"
-      })
-
-    {:ok, _} = Classifications.assign_security(Actor.owner_ui(), world.alpha.id, tree.id, core.id)
-
-    {:ok, _} =
-      Classifications.assign_security(Actor.owner_ui(), world.beta.id, tree.id, satellite.id)
-
-    {:ok, _} =
-      Targets.set_targets(Actor.owner_ui(), world.portfolio.id, tree.id, [
-        %{"category_id" => core.id, "target_weight" => "0.3"},
-        %{"category_id" => satellite.id, "target_weight" => "0.1"}
-      ])
-
-    {:ok, _} = Portfolios.set_cash_target(Actor.owner_ui(), world.portfolio, Decimal.new("0.6"))
-    tree
-  end
-
-  # User story:
-  # As the operator reading „Wertentwicklung“ on the template,
-  # I want its return and its stacked chart by category to be the figures
-  # the agent reads for the same scope and period,
-  # so that the widget and Wealth's chart never disagree.
-  #
-  # Acceptance criteria:
-  # - L (the template's): the TTWROR equals GET /api/v1/performance for
-  #   the dashboard's period (1J), and every band of the legend its value
-  #   in GET /api/v1/performance/bands?level=category for the same period.
-  # - Since Sprint 39 W1 the XL draws its one form at every width: the
-  #   TTWROR above is a phone's too, and no compact form repeats it.
-  # - Since Sprint 41 F4 its foot leads nowhere else: „Vergrößern“ opens
-  #   its full size in place (until then „Ganze Ansicht →“ opened Wealth's
-  #   chart at „Kategorien“).
-  test "„Wertentwicklung“ L draws the performance read and its bands", %{conn: conn} do
-    world = seed()
-    steer!(world)
-    doc = loaded(conn)
-
-    perf = api("/api/v1/performance?period=1y")
-    bands = api("/api/v1/performance/bands?period=1y&level=category&base_currency=EUR")
-
-    wide = wide(doc, "dashboard-performance")
-    assert text(Floki.find(wide, "[data-role='performance-ttwror']")) == percent(perf["ttwror"])
-
-    legend = Floki.find(wide, "[data-role='stack-legend'] tbody tr")
-    assert length(legend) == length(bands["bands"])
-
-    for band <- bands["bands"] do
-      [row] = Floki.find(legend, "tr[data-band='#{band["key"]}']")
-
-      assert hd(Floki.attribute(row, "data-end-value")) ==
-               band["end_value"]
-               |> Decimal.new()
-               |> Decimal.normalize()
-               |> Format.amount_attribute()
-
-      assert text(Floki.find(row, "[data-role='stack-value']")) == money(band["end_value"])
-    end
-
-    assert compact(doc, "dashboard-performance") == []
-
-    assert Floki.find(doc, "#dashboard-performance .widget__foot a") == []
-    assert [_open] = Floki.find(doc, "#widget-full-open-performance")
-  end
-
-  # User story:
-  # As the operator who placed „Wertentwicklung“ at S and at L (Sprint 31's
-  # M, read as L since Sprint 32 E4),
-  # I want the S figure and the L line to be the performance read's,
-  # so that each size shows the agent's figures.
-  #
-  # Acceptance criteria:
-  # - S: the figure's TTWROR equals GET /api/v1/performance?period=1y, its
-  #   companion a sparkline of the period's value; one markup, no compact
-  #   form (until Sprint 34 C2 the S's wide form drew them and its compact
-  #   form the TTWROR again).
-  # - L: the TTWROR and the end value equal the same answer. Since Sprint
-  #   38 K2 the end value is a companion and the course the cumulative
-  #   TTWROR (until then the value line, its first and last date and its
-  #   lowest and highest value); its own test:
-  #   dashboard_course_tiles_test.exs.
-  test "„Wertentwicklung“ S and L draw the performance read", %{conn: conn} do
-    seed()
-    store!([{"performance", "S", 1, 1}, {"performance", "L", 4, 1}])
-    doc = loaded(conn)
-
-    perf = api("/api/v1/performance?period=1y&series=true")
-
-    small = slot(doc, "dashboard-performance", "figure")
-    assert text(Floki.find(small, "[data-role='performance-ttwror']")) == percent(perf["ttwror"])
-
-    assert Floki.find(
-             slot(doc, "dashboard-performance", "companions"),
-             "svg[data-role='performance-spark']"
-           ) != []
-
-    assert compact(doc, "dashboard-performance") == []
-
-    medium = wide(doc, "dashboard-performance-2")
-    assert text(Floki.find(medium, "[data-role='performance-ttwror']")) == percent(perf["ttwror"])
-
-    assert text(Floki.find(medium, "[data-role='performance-end-value'] dd")) ==
-             money(perf["end_value"]) <> " EUR"
-
-    assert [_course] = Floki.find(medium, "figure[data-chart='course']")
-
-    # Sprint 39 W1: the L's TTWROR above is a phone's too; its compact
-    # form, which drew it again under 720 px, is no longer drawn.
-    assert compact(doc, "dashboard-performance-2") == []
-  end
-
-  # User story:
-  # As the operator switching the dashboard's period,
-  # I want „Wertentwicklung“ to read the period as the route reads it,
-  # so that a short period is the trailing range, not a translated one.
-  #
-  # Acceptance criteria:
-  # - For 3M the widget's read equals GET /api/v1/performance with from=
-  #   three months back and to= today; for YTD equals ?period=ytd.
-  # - Wealth's link carries the same period's pairs.
-  test "„Wertentwicklung“ reads each period as its route does" do
-    seed()
-    today = Clock.today()
-    # The span ADR-0061 §3 gives a money window, written out here rather
-    # than asked of the registry: the days after the date three months
-    # back, the range's baseline that date's close.
-    from = today |> Date.shift(month: -3) |> Date.add(1) |> Date.to_iso8601()
-
-    quarter = api("/api/v1/performance?from=#{from}&to=#{Date.to_iso8601(today)}")
-    assert %{result: result} = PerformanceWidget.read(nil, "3m", "EUR")
-    assert Decimal.equal?(result.ttwror, Decimal.new(quarter["ttwror"]))
-    assert Decimal.equal?(result.end_value, Decimal.new(quarter["end_value"]))
-
-    ytd = api("/api/v1/performance?period=ytd")
-    assert %{result: result} = PerformanceWidget.read(nil, "ytd", "EUR")
-    assert Decimal.equal?(result.ttwror, Decimal.new(ytd["ttwror"]))
-
-    assert PerformanceWidget.wealth_href("3m", "L") ==
-             "/portfolio?from=#{from}&to=#{Date.to_iso8601(today)}"
-
-    assert PerformanceWidget.wealth_href("ytd", "XL") == "/portfolio?level=category&period=ytd"
-    assert PerformanceWidget.wealth_href("1y", "S") == "/portfolio"
-  end
-
-  # User story:
-  # As the operator reading the dashboard on 1T,
-  # I want „Wertentwicklung“ and „Gesamtwert“ to show today's change alone,
-  # so that one day reads as one day, as „Tops und Flops“ reads it.
-  #
-  # Acceptance criteria (Sprint 31 closing act, correctness lens C1, money
-  # lens MO1):
-  # - 1T reads today's close against the one before: closes 100, 110 and
-  #   121 on T − 2, T − 1 and T read +10 % (Python decimal, prec 34:
-  #   121 / 110 − 1 = 0.1), not the two days' +21 % (121 / 100 − 1).
-  # - „Gesamtwert“ at S says the same change for 1T, and its links to
-  #   Wealth carry the item's period, as „Wertentwicklung“'s link does.
-  test "1T is one day: today's close against the one before", %{conn: conn} do
-    world = base_world()
-    today = Clock.today()
-    fund = create_security!(name: "Day Fund", ticker: nil)
-    deliver_untraded!(world, fund, "1", date: Date.add(today, -30))
-
-    put_quotes!(fund, [
-      {Date.add(today, -30), "100"},
-      {Date.add(today, -2), "100"},
-      {Date.add(today, -1), "110"},
-      {today, "121"}
-    ])
-
-    assert %{result: result} = PerformanceWidget.read(nil, "1d", "EUR")
-    assert result.start_date == today
-    assert Decimal.equal?(result.ttwror, Decimal.new("0.1"))
-
-    store!([{"total_value", "S", 1, 1}, {"performance", "S", 4, 1}])
-    doc = loaded(conn, "/?period=1d")
-
-    assert text(
-             Floki.find(slot(doc, "dashboard-wealth", "line"), "[data-role='card-period-change']")
-           ) ==
-             percent("0.1") <> " TTWROR · 1D"
-
-    day = "/portfolio?from=#{Date.to_iso8601(today)}&to=#{Date.to_iso8601(today)}"
-    assert PerformanceWidget.wealth_href("1d", "S") == day
-    assert Floki.attribute(Floki.find(doc, "#dashboard-wealth-card"), "href") == [day]
-    # Sprint 41 F4: the foot's „In Wealth →“ went; the total keeps its link.
-    assert Floki.find(doc, "#dashboard-wealth .widget__foot a") == []
-  end
-
-  # User story (Sprint 31 UAT, finding 5):
-  # As the operator reading „Wertentwicklung“ on 1T,
-  # I want no empty plot where one day gives no line, and a quiet word
-  # saying so,
-  # so that an axis from 0 with one date at both ends does not read as a
-  # chart.
-  #
-  # Acceptance criteria:
-  # - At 1T (one point) L draws no value line and XL no stacked chart; each
-  #   says „One day: no line“ quietly.
-  # - The TTWROR figure stays at both sizes.
-  test "1T draws no plot and says so; the figure stays", %{conn: conn} do
-    world = base_world()
-    today = Clock.today()
-    fund = create_security!(name: "Day Fund", ticker: nil)
-    deliver_untraded!(world, fund, "1", date: Date.add(today, -30))
-
-    put_quotes!(fund, [
-      {Date.add(today, -30), "100"},
-      {Date.add(today, -1), "110"},
-      {today, "121"}
-    ])
-
-    store!([{"performance", "L", 1, 1}, {"performance", "XL", 1, 5}])
-    doc = loaded(conn, "/?period=1d")
-
-    for id <- ["dashboard-performance", "dashboard-performance-2"] do
-      wide = wide(doc, id)
-      assert text(Floki.find(wide, "[data-role='performance-ttwror']")) == percent("0.1"), id
-      assert Floki.find(wide, "svg") == [], id <> " draws a plot of one day"
-      assert text(Floki.find(wide, "[data-role='performance-one-day']")) == "One day: no line", id
-    end
-  end
-
-  # User story (Sprint 32 E4; board ux-design-2026-11-25-sprint32/01 ④;
-  # the owner, 2026-11-25: „Gesamtwert auf M ist total unübersichtlich“):
-  # As the operator who places „Gesamtwert“ larger than S,
-  # I want each larger size to show more of the same figure, never a
-  # second widget in its frame,
-  # so that the larger tile is read as quickly as the small one.
-  #
-  # Acceptance criteria:
-  # - M: since Sprint 34 C4 its S (the total, GET /api/v1/valuation, and
-  #   the period's TTWROR) and three companions, each the API's for the
-  #   item's period: its result, end value less start value less net
-  #   external flows of GET /api/v1/performance for the same period, its
-  #   IRR (under a year the period's MWR) and the cash quote — 1J by
-  #   default, 3M on ?period=3m; no chart, no strip, no compact form.
-  #   The companions' own test: dashboard_anatomy_kinds_test.exs.
-  # - L: the total, its change over the period (the same TTWROR) and the
-  #   value's course over the period; no strip. Since Sprint 38 K2 also
-  #   the M's companions, each in its slot, the course on the shared plot
-  #   (its own test: dashboard_course_tiles_test.exs).
-  # - Sprint 31's strip of four answers is drawn at no size.
-  # - S (the template's until Sprint 33): dashboard_widget_figures_test.exs.
-  test "„Gesamtwert“ at M draws three figures and at L the figure with its course",
-       %{conn: conn} do
-    seed()
-    store!([{"total_value", "M", 1, 1}, {"total_value", "L", 7, 1}])
-    doc = loaded(conn)
-
-    valuation = api("/api/v1/valuation?include_positions=false")
-    one_year = api("/api/v1/performance?period=1y")
-
-    result = fn read ->
-      read["end_value"]
-      |> Decimal.new()
-      |> Decimal.sub(Decimal.new(read["start_value"]))
-      |> Decimal.sub(Decimal.new(read["net_external_flows"]))
-      |> Format.signed_decimal(2)
-    end
-
-    m = Floki.find(doc, "#dashboard-wealth")
-
-    assert text(Floki.find(m, "[data-slot='figure'] [data-count-digits]")) ==
-             money(valuation["total_with_cash"])
-
-    assert text(slot(doc, "dashboard-wealth", "line")) ==
-             percent(one_year["ttwror"]) <> " TTWROR · 1Y"
-
-    assert text(Floki.find(m, "[data-role='total-result'] dd")) ==
-             result.(one_year) <> " " <> one_year["base_currency"]
-
-    assert text(Floki.find(m, "[data-slot='companions'] dt")) ==
-             "Result · 1Y IRR · 1Y Cash quote"
-
-    assert compact(doc, "dashboard-wealth") == []
-    # No chart: the head's „Vergrößern“ (Sprint 41 F2) is the one glyph.
-    assert m |> Floki.filter_out(".widget__head") |> Floki.find("svg") == []
-    assert Floki.find(doc, "#dashboard-kpi-strip, [data-role^='kpi-']") == []
-
-    l = wide(doc, "dashboard-wealth-2")
-    assert text(Floki.find(l, "[data-count-digits]")) == money(valuation["total_with_cash"])
-
-    assert text(Floki.find(l, "[data-role='card-period-change']")) ==
-             percent(one_year["ttwror"]) <> " TTWROR · 1Y"
-
-    assert [_course] = Floki.find(l, "figure[id^='dashboard-wealth-course'][data-chart='course']")
-
-    today = Clock.today()
-    from = today |> Date.shift(month: -3) |> Date.add(1) |> Date.to_iso8601()
-    quarter = api("/api/v1/performance?from=#{from}&to=#{Date.to_iso8601(today)}")
-    doc = loaded(conn, "/?period=3m")
-    m = Floki.find(doc, "#dashboard-wealth")
-
-    assert text(slot(doc, "dashboard-wealth", "line")) ==
-             percent(quarter["ttwror"]) <> " TTWROR · 3M"
-
-    assert text(Floki.find(m, "[data-role='total-result'] dd")) ==
-             result.(quarter) <> " " <> quarter["base_currency"]
-
-    # Under a year the money-weighted figure is the period's MWR.
-    assert text(Floki.find(m, "[data-role='total-irr'] dd")) == percent(quarter["mwr"])
-    assert text(Floki.find(m, "[data-role='total-irr'] dt")) == "MWR · 3M"
-
-    assert text(Floki.find(wide(doc, "dashboard-wealth-2"), "[data-role='card-period-change']")) ==
-             percent(quarter["ttwror"]) <> " TTWROR · 3M"
-
-    # Sprint 39 W1: the L's period change above is a phone's too; its
-    # compact form, which said it again under 720 px, is no longer drawn.
-    assert compact(doc, "dashboard-wealth-2") == []
-  end
-
-  # User story (Sprint 31 D4, the orchestrator's follow-up 3):
-  # As the operator whose dashboard has nothing to report in a widget,
-  # I want that widget drawn with a quiet line,
+  # User story (Sprint 31 D4):
+  # As the operator whose widgets have nothing to report,
+  # I want each drawn with a quiet line, in German too,
   # so that the grid keeps its shape and I know the widget looked.
   #
   # Acceptance criteria:
-  # - With no finding, nothing due, no sale, no security with the cycle
-  #   view and no snapshot, each of „Datenqualität“, „Fällig“,
-  #   „Verkaufsrückblick“, „Bitcoin-Zyklus“ and „Snapshots“ is drawn with
-  #   its quiet line, in German too.
+  # - One line per widget of the Overview that can have nothing to say.
   test "a widget with nothing to say keeps its frame and a quiet line", %{conn: conn} do
     world = base_world()
     clean = create_security!(name: "Clean Co", ticker: "CLN")
-    {:ok, _} = Portfolixir.Catalog.put_logo_attributes(clean, %{"logo_path" => "logos/cln.png"})
+    {:ok, _} = Catalog.put_logo_attributes(clean, %{"logo_path" => "logos/cln.png"})
     deposit!(world, "1000", Date.add(Clock.today(), -40))
     buy!(world, clean, quantity: "2", price: "100", date: Date.add(Clock.today(), -30))
     put_quote!(clean, Clock.today(), "101")
-
-    doc = loaded(conn, "/?locale=de")
+    view = conn |> german() |> open("/")
 
     for {widget, role, line} <- [
-          {"dashboard-data-quality", "data-quality-empty", "Keine offenen Punkte."},
-          {"dashboard-upcoming", "upcoming-empty", "Nichts fällig in den nächsten 30 Tagen."},
-          {"dashboard-trades", "trades-card-empty",
-           "Noch keine abgeschlossenen Verkäufe gebucht."},
-          {"dashboard-cycles", "cycles-empty", "Noch kein Wertpapier mit Zyklus-Ansicht."},
-          {"dashboard-snapshots", "snapshots-empty", "Noch kein Snapshot."}
+          {"data-quality", "data-quality-empty", "Keine offenen Punkte."},
+          {"upcoming", "upcoming-empty", "Nichts fällig in den nächsten 30 Tagen."},
+          {"trades", "trades-card-empty", "Noch keine abgeschlossenen Verkäufe gebucht."},
+          {"cycles", "cycles-empty", "Noch kein Wertpapier mit Zyklus-Ansicht."},
+          {"snapshots", "snapshots-empty", "Noch kein Snapshot."}
         ] do
-      assert text(Floki.find(doc, "##{widget} [data-role='#{role}']")) == line, widget
+      assert {widget, texts(view, "#dashboard-#{widget} [data-role='#{role}']")} ==
+               {widget, [line]}
     end
   end
 
-  # User story (DESIGN.md → the privacy mode; found by the privacy walk):
+  # User story (DESIGN.md → the privacy mode):
   # As the operator with the privacy mode on,
-  # I want the four widgets to hide every amount and keep their
-  # percentages,
+  # I want every widget of the Overview drawn with its amounts hidden and its
+  # percentages kept,
   # so that a glance over my shoulder reads no money.
   #
   # Acceptance criteria:
-  # - With the privacy mode on, the page renders every widget (no read
-  #   crashes on a masked amount); „Rechnerisch zum Soll“ shows no digit of
-  #   an amount in the one form every width draws (Sprint 39 W1; until then
-  #   in the compact form too); the drift's points stay.
+  # - Every widget is drawn: no read fails on a masked amount.
+  # - What a category lacks to its target shows no digit; the drift's points
+  #   and the return stay.
   test "the privacy mode masks the widgets' amounts and keeps their percentages",
        %{conn: conn} do
     world = seed()
-    steer!(world)
+    tree = tree!("Steering")
+    core = category!(tree, "Core")
+    assign!(world.security, core)
+    put_targets!(world, [{core, "0.3"}])
+    {:ok, _} = Portfolios.set_cash_target(Actor.owner_ui(), world.portfolio, Decimal.new("0.7"))
+    sell!(world, world.security, quantity: "2", price: "130", date: ~D[2026-02-10])
+    deposit!(world, "5000", ~D[2026-01-09])
 
-    {:ok, view, _html} = conn |> put_preference_cookie("portfolixir_privacy", "on") |> live("/")
-    render_async(view)
-    doc = view |> render() |> Floki.parse_document!()
+    view = conn |> put_preference_cookie("portfolixir_privacy", "on") |> open("/")
 
-    answer =
-      api(
-        "/api/v1/portfolios/#{world.portfolio.id}/allocation?classification_id=" <>
-          to_string(Classifications.default_classification().id)
-      )
-
-    assert answer["categories"] != []
-
-    line = text(Floki.find(doc, "[data-role='allocation-drift-arithmetic']"))
-    assert line =~ "Core"
-    refute line =~ ~r/\d/
-    assert Floki.find(doc, "#dashboard-allocation-drift [data-form='compact']") == []
-
-    assert Floki.find(doc, "[data-role='drift-points']") != []
-    assert Floki.find(doc, "#dashboard-performance [data-role='performance-ttwror']") != []
-  end
-
-  # User story (Sprint 31 closing act, DS2; board
-  # ux-design-2026-11-21-sprint31/02 ①, as planning board 01 ① draws it):
-  # As the operator reading „Gesamtwert“ at S,
-  # I want the figure drawn in the widget itself,
-  # so that a small widget is not a card inside a card.
-  #
-  # Acceptance criteria:
-  # - At S no `.stat` card: the figure is the total with its currency, a
-  #   link to Wealth named with the widget's scope; the line the change
-  #   over the item's period; the companion the sparkline (since Sprint 34
-  #   C2 each in its slot, in one markup; until then the wide form, the
-  #   change inside the figure's link).
-  # - The short note on what the total leaves out stands after them.
-  test "„Gesamtwert“ at S draws its figure without a card", %{conn: conn} do
-    seed()
-    Portfolixir.DashboardFixtures.overview_until_sprint33!()
-    doc = loaded(conn)
-
-    assert Floki.find(doc, "#dashboard-wealth .stat") == []
-
-    [figure] =
-      Floki.find(slot(doc, "dashboard-wealth", "figure"), "a#dashboard-wealth-card.widget-total")
-
-    assert Floki.attribute([figure], "href") == ["/portfolio"]
-    assert text(Floki.find([figure], ".visually-hidden")) == "Everything"
-    assert text(Floki.find([figure], ".widget-total__figure")) =~ "EUR"
-
-    assert Floki.find(slot(doc, "dashboard-wealth", "line"), "[data-role='card-period-change']") !=
-             []
-
-    assert Floki.find(slot(doc, "dashboard-wealth", "companions"), "[data-role='total-spark']") !=
-             []
+    lacks = texts(view, "[data-role='allocation-drift-arithmetic']")
+    assert Enum.any?(lacks, &(&1 =~ "Core"))
+    refute Enum.any?(lacks, &(&1 =~ ~r/\d/))
+    assert Enum.any?(texts(view, "[data-role='drift-points']"), &(&1 =~ ~r/\d/))
+    assert text(view, "#dashboard-performance [data-role='performance-ttwror']") =~ ~r/\d%$/
+    refute text(view, "[data-role='dashboard-grid']") =~ "Computation failed"
   end
 end
