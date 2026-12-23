@@ -4,6 +4,7 @@ defmodule Portfolixir.ComposeTest do
   use ExUnit.Case, async: true
 
   alias Portfolixir.ComposeFile
+  alias Portfolixir.CredentialName
   alias Portfolixir.DocsHandbook
 
   @release "docker-compose.yml"
@@ -107,6 +108,66 @@ defmodule Portfolixir.ComposeTest do
     assert File.read!(".env.example") =~ "openssl rand -hex 32"
   end
 
+  # User story (security review 2026-11, N-01):
+  # As an operator who starts a Compose stack,
+  # I want every key, token and password it runs with to come from me,
+  # so that none of them stands in the public repository.
+  #
+  # Acceptance criteria, read from both parsed Compose files:
+  # - A variable or build argument named as a key, token, password or secret
+  #   holds the one value the operator sets, whole; without it the variable
+  #   is empty, or Compose refuses to start. The same holds for the password
+  #   in an address such as DATABASE_URL.
+  # - No service reads its variables from a file the repository could hold.
+  # - A public value is listed in @public_secrets with its reason, and
+  #   still is one.
+  describe "the secrets a Compose stack runs with" do
+    @public_secrets %{
+      {"docker-compose.dev.yml", "db", "POSTGRES_PASSWORD"} =>
+        "the development database's password, published on loopback only (SECURITY.md)"
+    }
+
+    test "come from the operator, in both files" do
+      stated =
+        for path <- ComposeFile.paths(),
+            {service, name} <- stated_secrets(ComposeFile.read!(path)),
+            do: {path, service, name}
+
+      assert Enum.sort(stated) == Enum.sort(Map.keys(@public_secrets))
+    end
+
+    test "are found where the file states one, however it is spelled" do
+      for {name, service} <- [
+            {"KEY_BASE", ~S(environment: {KEY_BASE: "k7Qmk7Qmk7Qm"})},
+            {"SECRET_KEY_BASE", ~S(environment: {SECRET_KEY_BASE: "${SECRET_KEY_BASE:-k7Qm}"})},
+            {"SECRET_KEY_BASE", ~S(environment: {SECRET_KEY_BASE: "${SECRET_KEY_BASE-k7Qm}"})},
+            {"API_TOKEN", ~S(environment: {API_TOKEN: "${API_TOKEN:-${OTHER:-k7Qm}}"})},
+            {"API_TOKEN", ~S(environment: {API_TOKEN: "${API_TOKEN:+k7Qm}"})},
+            {"API_TOKENS", ~S(environment: {API_TOKENS: "script=k7Qm,${API_TOKENS:-}"})},
+            {"UI_PASSWORD", ~S(environment: ["UI_PASSWORD=k7Qm"])},
+            {"SIGNING_SALT", "environment: {SIGNING_SALT: 12345678}"},
+            {"SMTP_PWD", ~S(environment: {SMTP_PWD: "k7Qm"})},
+            {"SERVICE_PIN", "environment: {SERVICE_PIN: 4711}"},
+            {"DATABASE_URL", ~S(environment: {DATABASE_URL: "postgres://app:k7Qm@db/app"})},
+            {"RELEASE_COOKIE", ~S(build: {context: ".", args: {RELEASE_COOKIE: "k7Qm"}})},
+            {"env_file", "env_file: docker/shared.env"}
+          ] do
+        assert stated_secrets(compose_app(service)) == [{"app", name}], service
+      end
+
+      for service <- [
+            ~S(environment: {SECRET_KEY_BASE: "${SECRET_KEY_BASE:?set it in .env}"}),
+            ~S(environment: {UI_PASSWORD: "${UI_PASSWORD:-}", API_TOKEN: "$API_TOKEN"}),
+            ~S(environment: [API_TOKEN]),
+            ~S(environment: {DATABASE_URL: "postgres://app:${DB_PASSWORD:?set it}@db/app"}),
+            ~S(environment: {PHX_HOST: "${PHX_HOST:-localhost}", API_PRINCIPAL: mcp}),
+            "env_file: .env"
+          ] do
+        assert stated_secrets(compose_app(service)) == [], service
+      end
+    end
+  end
+
   # User story (security review 2026-10-12, H70, K03):
   # As the operator who follows the deployment guide,
   # I want it to say how the containers' logs are rotated, what a run outside
@@ -123,6 +184,50 @@ defmodule Portfolixir.ComposeTest do
       assert Enum.reject(sentences, &String.contains?(guide, &1)) == [], page
     end
   end
+
+  defp compose_app(service),
+    do: ComposeFile.parse!("services:\n  app:\n    " <> service)
+
+  # The secrets a parsed Compose file states itself, as `{service, variable}`:
+  # each is evaluated once with nothing set by the operator, where it must be
+  # empty or refused, and once with every variable set, where it must be one
+  # of them, whole.
+  defp stated_secrets(compose) do
+    for {service, spec} <- compose["services"], name <- stated_by(spec), do: {service, name}
+  end
+
+  defp stated_by(spec) do
+    build = if is_map(spec["build"]), do: spec["build"]["args"]
+    files = spec["env_file"] |> List.wrap() |> Enum.reject(&(&1 == ".env"))
+
+    named =
+      for part <- [spec["environment"], build],
+          set = ComposeFile.variables(part, &"<#{&1}>"),
+          {name, unset} <- ComposeFile.variables(part, %{}),
+          not operators?(secret(name, unset), secret(name, set[name])),
+          do: name
+
+    named ++ if(files == [], do: [], else: ["env_file"])
+  end
+
+  # The secret in a variable's value: the value of one named as a secret, the
+  # password of an address, or nothing.
+  defp secret(_name, {:required, _message}), do: nil
+  defp secret(_name, nil), do: nil
+
+  defp secret(name, value) do
+    if CredentialName.secret_variable?(name) do
+      value
+    else
+      case Regex.run(~r{://[^/@]*?:([^/@]*)@}, value) do
+        [_address, password] -> password
+        nil -> nil
+      end
+    end
+  end
+
+  defp operators?(unset, set),
+    do: unset in [nil, ""] and (is_nil(set) or set =~ ~r/\A(<\w+>)?\z/)
 
   defp dotenv, do: ".env.example" |> File.read!() |> ComposeFile.dotenv()
 end

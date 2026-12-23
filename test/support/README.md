@@ -32,6 +32,7 @@ A test `use`s a case and imports the functions it needs with `only:`.
 | `recorded/1`, `requests/0`, `send_json/2,3`, `send_as/3,4` | `Portfolixir.StubPlug` | An outside host's answers for an adapter's `req:` option, and the requests it got. |
 | `all/0` | `Portfolixir.Net.AdapterCalls` | Every request an outbound adapter makes, as a call that takes request options. |
 | `start!/1` | `PortfolixirWeb.TestListener` | A real HTTP listener that stops with the test. |
+| `open!/2,3`, `frame/1,2,3`, `receive_frame/1` | `PortfolixirWeb.WebSocketClient` | A WebSocket opened on such a listener, a client's frame, the server's next one. |
 | `resolve/1` | `Portfolixir.Net.FakeResolver` | The name resolver of the test configuration: a `.test` name says which address it has. |
 | **World** | | |
 | `base_world/0,1`, `add_depot/2`, `cash!/2,3`, `depot!/3` | `Portfolixir.WorldFixtures` | A portfolio with a cash account and a depot, and further accounts. |

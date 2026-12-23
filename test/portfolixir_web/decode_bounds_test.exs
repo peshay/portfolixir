@@ -1,7 +1,7 @@
 defmodule PortfolixirWeb.DecodeBoundsTest do
   # Serves the real endpoint with the locked Bandit on an ephemeral loopback
   # port, as Bandit.PhoenixAdapter serves it in a release, and talks to the
-  # LiveView socket with a hand-built WebSocket client. Not async: it sets the
+  # LiveView socket over a plain socket. Not async: it sets the
   # UI password and traces the JSON decoder globally. Loopback only.
   #
   # How the nesting is counted is `JsonDepth`'s own test; the cases here show
@@ -9,6 +9,9 @@ defmodule PortfolixirWeb.DecodeBoundsTest do
   use PortfolixirWeb.ConnCase, async: false
 
   import ExUnit.CaptureLog, only: [with_log: 1]
+  import PortfolixirWeb.WebSocketClient, only: [frame: 1, frame: 3, receive_frame: 1]
+
+  alias PortfolixirWeb.WebSocketClient
 
   # The bounds this file pins: the socket's frame and message bound, the
   # JSON nesting bound, and the HTTP body bound.
@@ -54,12 +57,11 @@ defmodule PortfolixirWeb.DecodeBoundsTest do
       half = :binary.copy("a", div(@frame_bound, 2) + 1)
 
       for {name, frames} <- [
-            {"one frame of 8 MB, 4,000,000 lists deep",
-             [frame(1, 1, heartbeat(nested(4_000_000)))]},
+            {"one frame of 8 MB, 4,000,000 lists deep", [frame(heartbeat(nested(4_000_000)))]},
             {"two fragments, each under the bound, together past it",
              [
-               frame(0, 1, ~s([null,"1","phoenix","heartbeat",{"pad":") <> half),
-               frame(1, 0, half <> ~s("}]))
+               frame(~s([null,"1","phoenix","heartbeat",{"pad":") <> half, 0, 1),
+               frame(half <> ~s("}]), 1, 0)
              ]}
           ] do
         {answer, decodes, heap_mb} = exchange(server, frames)
@@ -75,7 +77,7 @@ defmodule PortfolixirWeb.DecodeBoundsTest do
       payload = heartbeat(nested(@depth_bound))
       assert byte_size(payload) < @frame_bound
 
-      {answer, decodes, _heap_mb} = exchange(server, [frame(1, 1, payload)])
+      {answer, decodes, _heap_mb} = exchange(server, [frame(payload)])
 
       refute answered?(answer), "the socket answered #{inspect(answer)}"
       assert decodes == []
@@ -88,7 +90,7 @@ defmodule PortfolixirWeb.DecodeBoundsTest do
 
       # The message is itself a list, one more level around these.
       payload = heartbeat(nested(@depth_bound - 1))
-      {answer, decodes, _heap_mb} = exchange(server, [frame(1, 1, payload)])
+      {answer, decodes, _heap_mb} = exchange(server, [frame(payload)])
 
       assert answered?(answer), inspect(answer)
       assert decodes == [byte_size(payload)]
@@ -98,8 +100,8 @@ defmodule PortfolixirWeb.DecodeBoundsTest do
       {sock, transport} = connect!(server)
 
       # Answered, so the process has been through the socket's start.
-      :ok = :gen_tcp.send(sock, frame(1, 1, heartbeat("{}")))
-      assert answered?(recv_frame(sock, 5_000))
+      :ok = :gen_tcp.send(sock, frame(heartbeat("{}")))
+      assert answered?(receive_frame(sock))
 
       assert {:max_heap_size, cap} = Process.info(transport, :max_heap_size)
       assert cap.size == PortfolixirWeb.HeapCap.max_heap_words()
@@ -233,7 +235,7 @@ defmodule PortfolixirWeb.DecodeBoundsTest do
     end
   end
 
-  # --- the WebSocket client --------------------------------------------------
+  # --- the socket ------------------------------------------------------------
 
   # Sends `frames` over a connection of its own; answers the server's frame,
   # the sizes of what its transport process decoded and the most heap it held.
@@ -248,7 +250,7 @@ defmodule PortfolixirWeb.DecodeBoundsTest do
       with_log(fn ->
         # Refused while it is still being sent, a frame may not go out whole.
         _ = :gen_tcp.send(sock, frames)
-        answer = recv_frame(sock, 10_000)
+        answer = receive_frame(sock)
         :gen_tcp.close(sock)
         assert_receive {:DOWN, ^monitor, :process, _pid, _reason}, 10_000
         answer
@@ -261,20 +263,7 @@ defmodule PortfolixirWeb.DecodeBoundsTest do
   # Upgrades a connection that carries no cookie, no CSRF token, no Origin and
   # no password; answers it with the process that serves it.
   defp connect!(server) do
-    {:ok, {_ip, port}} = ThousandIsland.listener_info(server)
-    {:ok, sock} = :gen_tcp.connect({127, 0, 0, 1}, port, [:binary, active: false, packet: :raw])
-
-    request =
-      "GET /live/websocket?vsn=2.0.0 HTTP/1.1\r\n" <>
-        "Host: localhost\r\n" <>
-        "Upgrade: websocket\r\n" <>
-        "Connection: Upgrade\r\n" <>
-        "Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n" <>
-        "Sec-WebSocket-Version: 13\r\n\r\n"
-
-    :ok = :gen_tcp.send(sock, request)
-    head = recv_head(sock, "")
-    assert head =~ "HTTP/1.1 101", head
+    assert {101, sock} = WebSocketClient.open!(server, "/live/websocket?vsn=2.0.0")
 
     # An earlier connection's process may still be listed as it ends.
     {:ok, pids} = ThousandIsland.connection_pids(server)
@@ -282,53 +271,8 @@ defmodule PortfolixirWeb.DecodeBoundsTest do
     {sock, transport}
   end
 
-  defp recv_head(sock, head) do
-    if String.contains?(head, "\r\n\r\n") do
-      head
-    else
-      {:ok, data} = :gen_tcp.recv(sock, 0, 5_000)
-      recv_head(sock, head <> data)
-    end
-  end
-
   # A reply with status "ok"; a closing frame, a closed socket and a silence
   # are no answer.
   defp answered?({:ok, 1, text}), do: text =~ ~s("phx_reply") and text =~ ~s("ok")
   defp answered?(_refused), do: false
-
-  # A client frame must be masked; a zero mask key leaves the bytes as they
-  # are. `fin` 0 opens a fragmented message, opcode 0 continues it.
-  defp frame(fin, opcode, payload) do
-    len = byte_size(payload)
-
-    header =
-      cond do
-        len < 126 -> <<fin::1, 0::3, opcode::4, 1::1, len::7>>
-        len < 65_536 -> <<fin::1, 0::3, opcode::4, 1::1, 126::7, len::16>>
-        true -> <<fin::1, 0::3, opcode::4, 1::1, 127::7, len::64>>
-      end
-
-    [header, <<0, 0, 0, 0>>, payload]
-  end
-
-  defp recv_frame(sock, timeout) do
-    with {:ok, <<_fin::1, _rsv::3, opcode::4, 0::1, len7::7>>} <- :gen_tcp.recv(sock, 2, timeout),
-         {:ok, len} <- frame_length(sock, len7, timeout),
-         {:ok, payload} <- recv_payload(sock, len, timeout) do
-      {:ok, opcode, payload}
-    end
-  end
-
-  defp frame_length(sock, 126, timeout) do
-    with {:ok, <<len::16>>} <- :gen_tcp.recv(sock, 2, timeout), do: {:ok, len}
-  end
-
-  defp frame_length(sock, 127, timeout) do
-    with {:ok, <<len::64>>} <- :gen_tcp.recv(sock, 8, timeout), do: {:ok, len}
-  end
-
-  defp frame_length(_sock, len, _timeout), do: {:ok, len}
-
-  defp recv_payload(_sock, 0, _timeout), do: {:ok, ""}
-  defp recv_payload(sock, len, timeout), do: :gen_tcp.recv(sock, len, timeout)
 end

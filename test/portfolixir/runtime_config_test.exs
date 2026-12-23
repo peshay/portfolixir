@@ -341,6 +341,43 @@ defmodule Portfolixir.RuntimeConfigTest do
     end
   end
 
+  # User story (security review 2026-11, N-01):
+  # As an operator who runs Portfolixir from source without exporting a key,
+  # I want one generated once for this checkout, readable by me alone,
+  # so that no key is in the repository and a restart ends no session.
+  test "without SECRET_KEY_BASE the development key is generated once per checkout" do
+    dir = tmp_dir!()
+    path = Path.join([dir, "build", "dev_secret_key_base"])
+
+    for unset <- [nil, "", "  "] do
+      key = RuntimeConfig.dev_secret_key_base!(unset, path)
+      assert byte_size(key) >= 64
+      assert key == String.trim(File.read!(path))
+      # The same key on every start.
+      assert RuntimeConfig.dev_secret_key_base!(unset, path) == key
+    end
+
+    assert Bitwise.band(File.stat!(path).mode, 0o777) == 0o600
+
+    other = Path.join([dir, "another-checkout", "dev_secret_key_base"])
+    refute RuntimeConfig.dev_secret_key_base!(nil, other) == String.trim(File.read!(path))
+
+    # An exported key wins and writes nothing.
+    exported = Path.join(dir, "never-written")
+    sound = String.duplicate("k7Qm", 16)
+    assert RuntimeConfig.dev_secret_key_base!(sound, exported) == sound
+    refute File.exists?(exported)
+  end
+
+  test "a stored development key that is too short is refused, naming the file" do
+    path = Path.join(tmp_dir!(), "dev_secret_key_base")
+    File.write!(path, "short\n")
+
+    message = refusal(fn -> RuntimeConfig.dev_secret_key_base!(nil, path) end)
+    assert message =~ path
+    assert message =~ "SECRET_KEY_BASE"
+  end
+
   # User story (E25 S2, F59; Sprint 27 N3, ADR-0056 §5; ADR-0059 §3):
   # As an operator running the release image,
   # I want the logo directory, the contact my news fetcher sends to the SEC and
@@ -537,6 +574,14 @@ defmodule Portfolixir.RuntimeConfigTest do
   end
 
   defp refusal(fun), do: Exception.message(assert_raise(ArgumentError, fun))
+
+  # A directory of the test's own outside the checkout, removed afterwards.
+  defp tmp_dir! do
+    dir = Path.join(System.tmp_dir!(), "dev-signing-key-#{System.unique_integer([:positive])}")
+    File.mkdir_p!(dir)
+    on_exit(fn -> File.rm_rf!(dir) end)
+    dir
+  end
 
   # Long enough that only what the value starts with can refuse it.
   defp pad(value), do: String.pad_trailing(value, 64, "x")
