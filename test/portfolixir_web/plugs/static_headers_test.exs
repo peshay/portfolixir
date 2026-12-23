@@ -1,58 +1,37 @@
 defmodule PortfolixirWeb.StaticHeadersTest do
-  # Issue #763: Plug.Static runs ahead of the router, so the browser pipeline's
-  # secure headers never reached a stored logo or the stylesheet.
-  use PortfolixirWeb.ConnCase
+  # Plug.Static runs ahead of the router, and the endpoint answers some
+  # requests without it, so the browser pipeline's headers reach neither.
+  use PortfolixirWeb.ConnCase, async: true
 
-  alias Portfolixir.Catalog.LogoStore
+  import Portfolixir.LogoFixtures, only: [store_logo!: 0]
 
-  # A 1x1 PNG, the smallest body the logo route serves.
-  @png Base.decode64!(
-         "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII="
-       )
-
-  # User story:
-  # As an operator,
-  # I want stored logo bytes and static assets served with nosniff,
-  # so that a browser never re-interprets a stored file as something else.
-  #
-  # Acceptance criteria:
-  # - A static asset response carries x-content-type-options: nosniff.
-  test "static assets are served with nosniff", %{conn: conn} do
-    conn = get(conn, "/app.css")
-
-    assert conn.status == 200
-    assert get_resp_header(conn, "x-content-type-options") == ["nosniff"]
-  end
-
-  # User story (E25 S7, F07):
+  # User story (#763; E25 S7, F07):
   # As an operator with the UI open in one tab,
-  # I want my stored logos and the app's own assets to refuse being embedded
-  # by another site,
-  # so that a page elsewhere cannot probe which companies I hold by loading
-  # their logos from my instance.
+  # I want my stored logos and the app's own assets served as what they are
+  # and refused to any other site,
+  # so that a browser never re-interprets a stored file, and a page elsewhere
+  # cannot probe which companies I hold by loading their logos from my
+  # instance.
   #
   # Acceptance criteria:
-  # - Every static asset (the stylesheet, the icons, the vendored scripts)
-  #   carries cross-origin-resource-policy: same-origin.
-  # - A stored logo, served by the route behind the UI login, carries it too,
-  #   as does every page the browser pipeline answers.
-  test "static assets, stored logos and pages carry cross-origin-resource-policy: same-origin",
+  # - Every static asset, a stored logo and a page carry
+  #   x-content-type-options: nosniff and cross-origin-resource-policy:
+  #   same-origin.
+  test "assets, stored logos and pages are neither sniffed nor embedded elsewhere",
        %{conn: conn} do
-    assets = ~w(/app.css /favicon.svg /vendor/phoenix.min.js /vendor/phoenix_live_view.min.js)
-
-    for path <- assets do
+    for path <- [
+          "/app.css",
+          "/favicon.svg",
+          "/vendor/phoenix.min.js",
+          "/vendor/phoenix_live_view.min.js",
+          "/security_logos/#{store_logo!()}",
+          "/login"
+        ] do
       response = get(conn, path)
       assert response.status == 200, path
+      assert get_resp_header(response, "x-content-type-options") == ["nosniff"], path
       assert get_resp_header(response, "cross-origin-resource-policy") == ["same-origin"], path
     end
-
-    file = write_logo!()
-    logo = get(conn, "/security_logos/#{file}")
-    assert logo.status == 200
-    assert get_resp_header(logo, "cross-origin-resource-policy") == ["same-origin"]
-
-    page = get(conn, "/login")
-    assert get_resp_header(page, "cross-origin-resource-policy") == ["same-origin"]
   end
 
   # User story (E25 S7, F07; closing-act finding SR-1):
@@ -75,52 +54,32 @@ defmodule PortfolixirWeb.StaticHeadersTest do
     static = PortfolixirWeb.ContentSecurityPolicy.static_policy()
 
     unknown = conn |> put_req_header("accept", "text/html") |> get("/no/such/page")
-    assert unknown.status == 404
-    assert_default_headers(unknown.resp_headers, static)
-
     foreign = get(%{conn | host: "foreign.example"}, "/login")
-    assert foreign.status == 421
-    assert_default_headers(foreign.resp_headers, static)
 
-    {400, headers, _body} =
-      assert_error_sent(400, fn ->
-        conn
-        |> put_req_header("accept", "text/html")
-        |> put_req_header("content-type", "application/json")
-        |> post("/api/v1/portfolios", "{not json")
-      end)
-
-    assert_default_headers(headers, static)
-
-    # The JSON API keeps no browser policy, its error answers included; the
-    # resource policy it carries too.
-    {400, headers, _body} =
-      assert_error_sent(400, fn ->
-        conn
-        |> put_req_header("accept", "application/json")
-        |> put_req_header("content-type", "application/json")
-        |> post("/api/v1/portfolios", "{not json")
-      end)
-
-    assert {"cross-origin-resource-policy", "same-origin"} in headers
-    refute List.keymember?(headers, "content-security-policy", 0)
+    for {name, status, answer, policies} <- [
+          {"an unknown path", 404, {unknown.status, unknown.resp_headers}, [static]},
+          {"a foreign Host", 421, {foreign.status, foreign.resp_headers}, [static]},
+          {"an unreadable body, asked for a page", 400, unreadable(conn, "text/html"), [static]},
+          {"an unreadable body, asked for JSON", 400, unreadable(conn, "application/json"), []}
+        ] do
+      assert {^status, headers} = answer, name
+      assert {"cross-origin-resource-policy", "same-origin"} in headers, name
+      assert for({"content-security-policy", policy} <- headers, do: policy) == policies, name
+    end
 
     [page_policy] = conn |> get("/login") |> get_resp_header("content-security-policy")
     assert page_policy =~ "'nonce-"
   end
 
-  defp assert_default_headers(headers, static) do
-    assert {"cross-origin-resource-policy", "same-origin"} in headers
-    assert {"content-security-policy", static} in headers
-  end
+  defp unreadable(conn, accept) do
+    {status, headers, _body} =
+      assert_error_sent(400, fn ->
+        conn
+        |> put_req_header("accept", accept)
+        |> put_req_header("content-type", "application/json")
+        |> post("/api/v1/portfolios", "{not json")
+      end)
 
-  defp write_logo! do
-    dir = LogoStore.storage_dir()
-    File.mkdir_p!(dir)
-    file = "#{System.unique_integer([:positive])}.png"
-    path = Path.join(dir, file)
-    File.write!(path, @png)
-    on_exit(fn -> File.rm(path) end)
-    file
+    {status, headers}
   end
 end

@@ -3,6 +3,9 @@ defmodule PortfolixirWeb.DecodeBoundsTest do
   # port, as Bandit.PhoenixAdapter serves it in a release, and talks to the
   # LiveView socket with a hand-built WebSocket client. Not async: it sets the
   # UI password and traces the JSON decoder globally. Loopback only.
+  #
+  # How the nesting is counted is `JsonDepth`'s own test; the cases here show
+  # that the socket and the body parser ask it before they decode.
   use PortfolixirWeb.ConnCase, async: false
 
   import ExUnit.CaptureLog, only: [with_log: 1]
@@ -15,187 +18,95 @@ defmodule PortfolixirWeb.DecodeBoundsTest do
 
   @password "synthetic-decode-bounds-ui-password"
 
-  setup do
-    # The most protective documented setting: a UI password is set. The
-    # socket path below needs none of it.
-    previous = Application.get_env(:portfolixir, :ui_password)
-    Application.put_env(:portfolixir, :ui_password, @password)
-    on_exit(fn -> Application.put_env(:portfolixir, :ui_password, previous) end)
+  describe "the LiveView socket" do
+    setup do
+      # The most protective documented setting: a UI password is set. The
+      # socket path below needs none of it.
+      previous = Application.get_env(:portfolixir, :ui_password)
+      Application.put_env(:portfolixir, :ui_password, @password)
+      on_exit(fn -> Application.put_env(:portfolixir, :ui_password, previous) end)
 
-    server =
-      PortfolixirWeb.TestListener.start!(
-        {Bandit, plug: PortfolixirWeb.Endpoint, ip: :loopback, port: 0, startup_log: false}
-      )
+      server =
+        PortfolixirWeb.TestListener.start!(
+          {Bandit, plug: PortfolixirWeb.Endpoint, ip: :loopback, port: 0, startup_log: false}
+        )
 
-    {:ok, {_ip, port}} = ThousandIsland.listener_info(server)
-    %{port: port}
-  end
+      %{server: server}
+    end
 
-  # User story (security review 2026-10-12, H02):
-  # As the operator whose instance answers on the network,
-  # I want the LiveView socket to refuse a message it should never have to
-  # decode, before it decodes it,
-  # so that a client without a password, cookie or token cannot spend the
-  # server's CPU and memory on one oversized or deeply nested message.
-  #
-  # Acceptance criteria:
-  # - An oversized text frame is refused before any decode: no reply, and the
-  #   transport's heap stays small.
-  # - A message assembled from fragments past the same bound is refused
-  #   before any decode.
-  # - A message within the size bound but nested past the depth bound is
-  #   refused before any decode.
-  # - The socket's transport process runs under the heap cap.
-  # - The socket line names the frame bound, and an ordinary message is still
-  #   answered.
-  test "an unauthenticated client cannot make the LiveView socket decode a multi-megabyte frame",
-       %{port: port} do
-    before = MapSet.new(Process.list())
-    {sock, head} = ws_upgrade(port)
-    # The handshake itself needs no cookie, no CSRF token, no Origin and no
-    # password, before and after the bound.
-    assert head =~ "HTTP/1.1 101", head
+    # User story (security review 2026-10-12, H02):
+    # As the operator whose instance answers on the network,
+    # I want the LiveView socket to refuse a message it should never have to
+    # decode, before it decodes it,
+    # so that a client without a password, cookie or token cannot spend the
+    # server's CPU and memory on one oversized or deeply nested message.
+    #
+    # Acceptance criteria:
+    # - An oversized text frame, and a message assembled from fragments past
+    #   the same bound, are refused before any decode: no reply, and the
+    #   transport's heap stays small.
+    # - A message within the size bound but nested past the depth bound is
+    #   refused before any decode.
+    # - The socket's transport process runs under the heap cap.
+    # - The socket line names the frame bound, and an ordinary message is
+    #   still answered.
+    test "a message past the size bound is refused before it is decoded", %{server: server} do
+      half = :binary.copy("a", div(@frame_bound, 2) + 1)
 
-    transport = await_transport_pid(before)
-    {:max_heap_size, cap} = Process.info(transport, :max_heap_size)
+      for {name, frames} <- [
+            {"one frame of 8 MB, 4,000,000 lists deep",
+             [frame(1, 1, heartbeat(nested(4_000_000)))]},
+            {"two fragments, each under the bound, together past it",
+             [
+               frame(0, 1, ~s([null,"1","phoenix","heartbeat",{"pad":") <> half),
+               frame(1, 0, half <> ~s("}]))
+             ]}
+          ] do
+        {answer, decodes, heap_mb} = exchange(server, frames)
 
-    # A well-formed heartbeat whose payload is ~8 MB of nested arrays.
-    nested_bytes = 8_000_000
-    depth = div(nested_bytes, 2)
+        refute answered?(answer), "#{name}: the socket answered #{inspect(answer)}"
+        assert decodes == [], "#{name}: the socket decoded #{inspect(decodes)} bytes"
+        assert heap_mb < 32, "#{name}: the transport's heap grew to #{heap_mb} MB"
+      end
+    end
 
-    frame_payload =
-      IO.iodata_to_binary([
-        ~s([null,"1","phoenix","heartbeat",),
-        :binary.copy("[", depth),
-        :binary.copy("]", depth),
-        "]"
-      ])
+    test "a message nested past the depth bound is refused before it is decoded",
+         %{server: server} do
+      payload = heartbeat(nested(@depth_bound))
+      assert byte_size(payload) < @frame_bound
 
-    :erlang.trace(transport, true, [:garbage_collection, {:tracer, self()}])
-    monitor = Process.monitor(transport)
-    started = System.monotonic_time(:millisecond)
+      {answer, decodes, _heap_mb} = exchange(server, [frame(1, 1, payload)])
 
-    # Bandit logs a refused frame as a protocol error as the transport ends:
-    # captured until it has ended, not asserted.
-    {answer, _log} =
-      with_log(fn ->
-        _ = :gen_tcp.send(sock, frame(1, 1, frame_payload))
-        answer = recv_frame(sock, 90_000)
+      refute answered?(answer), "the socket answered #{inspect(answer)}"
+      assert decodes == []
+    end
 
-        receive do
-          {:DOWN, ^monitor, :process, _pid, _reason} -> :ok
-        after
-          1_000 -> :ok
-        end
+    test "the socket line bounds the frame, and a message at the depth bound is answered",
+         %{server: server} do
+      [{"/live", _socket, opts}] = PortfolixirWeb.Endpoint.__sockets__()
+      assert opts[:websocket][:max_frame_size] == @frame_bound
 
-        answer
-      end)
+      # The message is itself a list, one more level around these.
+      payload = heartbeat(nested(@depth_bound - 1))
+      {answer, decodes, _heap_mb} = exchange(server, [frame(1, 1, payload)])
 
-    elapsed_ms = System.monotonic_time(:millisecond) - started
-    untrace(transport, [:garbage_collection])
-    peak_heap_mb = div(drain_gc_peak(transport, 0) * :erlang.system_info(:wordsize), 1_000_000)
+      assert answered?(answer), inspect(answer)
+      assert decodes == [byte_size(payload)]
+    end
 
-    {decoded?, answer_text} = decoded?(answer)
+    test "the transport process runs under the heap cap", %{server: server} do
+      {sock, transport} = connect!(server)
 
-    report =
-      "frame #{byte_size(frame_payload)} bytes, no cookie/CSRF/Origin/token, UI password set; " <>
-        "transport max_heap_size.size=#{cap.size}; answer=#{String.slice(answer_text, 0, 80)}; " <>
-        "elapsed=#{elapsed_ms} ms; transport peak heap ~#{peak_heap_mb} MB"
+      # Answered, so the process has been through the socket's start.
+      :ok = :gen_tcp.send(sock, frame(1, 1, heartbeat("{}")))
+      assert answered?(recv_frame(sock, 5_000))
 
-    :gen_tcp.close(sock)
+      assert {:max_heap_size, cap} = Process.info(transport, :max_heap_size)
+      assert cap.size == PortfolixirWeb.HeapCap.max_heap_words()
+      assert cap.include_shared_binaries
 
-    refute decoded?, "the socket decoded an oversized frame: " <> report
-    assert peak_heap_mb < 32, "the transport's heap grew: " <> report
-  end
-
-  test "the LiveView socket's transport process runs under the heap cap", %{port: port} do
-    before = MapSet.new(Process.list())
-    {sock, head} = ws_upgrade(port)
-    assert head =~ "HTTP/1.1 101", head
-    transport = await_transport_pid(before)
-    {:max_heap_size, cap} = Process.info(transport, :max_heap_size)
-    :gen_tcp.close(sock)
-
-    assert cap.size == PortfolixirWeb.HeapCap.max_heap_words() and
-             cap.include_shared_binaries == true,
-           "the socket transport process carries no heap cap: #{inspect(cap)}"
-  end
-
-  test "a fragmented message past the bound is refused before it is decoded", %{port: port} do
-    before = MapSet.new(Process.list())
-    {sock, head} = ws_upgrade(port)
-    assert head =~ "HTTP/1.1 101", head
-    transport = await_transport_pid(before)
-
-    # Two fragments, each under the frame bound, together past it.
-    half = div(@frame_bound, 2) + 1
-    first = ~s([null,"1","phoenix","heartbeat",{"pad":") <> :binary.copy("a", half)
-    second = :binary.copy("a", half) <> ~s("}])
-
-    {{answer, decodes}, _log} =
-      with_log(fn ->
-        trace_decodes(transport, fn ->
-          _ = :gen_tcp.send(sock, [frame(0, 1, first), frame(1, 0, second)])
-          recv_frame(sock, 10_000)
-        end)
-      end)
-
-    :gen_tcp.close(sock)
-    {decoded?, answer_text} = decoded?(answer)
-
-    refute decoded?, "the socket answered a fragmented oversized message: #{answer_text}"
-    assert decodes == [], "the socket decoded an oversized message: #{inspect(decodes)}"
-  end
-
-  test "a message nested past the depth bound is refused before it is decoded", %{port: port} do
-    before = MapSet.new(Process.list())
-    {sock, head} = ws_upgrade(port)
-    assert head =~ "HTTP/1.1 101", head
-    transport = await_transport_pid(before)
-
-    depth = @depth_bound + 1
-
-    payload =
-      IO.iodata_to_binary([
-        ~s([null,"1","phoenix","heartbeat",),
-        :binary.copy("[", depth),
-        :binary.copy("]", depth),
-        "]"
-      ])
-
-    assert byte_size(payload) < @frame_bound
-
-    {{answer, decodes}, _log} =
-      with_log(fn ->
-        trace_decodes(transport, fn ->
-          _ = :gen_tcp.send(sock, frame(1, 1, payload))
-          recv_frame(sock, 10_000)
-        end)
-      end)
-
-    :gen_tcp.close(sock)
-    {decoded?, answer_text} = decoded?(answer)
-
-    refute decoded?, "the socket answered a deeply nested message: #{answer_text}"
-    assert decodes == [], "the socket decoded a deeply nested message: #{inspect(decodes)}"
-  end
-
-  test "the socket line bounds the frame, and an ordinary message is still answered",
-       %{port: port} do
-    [{"/live", _socket, opts}] = PortfolixirWeb.Endpoint.__sockets__()
-    assert opts[:websocket][:max_frame_size] == @frame_bound
-
-    {sock, head} = ws_upgrade(port)
-    assert head =~ "HTTP/1.1 101", head
-
-    # A heartbeat nested exactly to the depth bound is answered.
-    depth = @depth_bound - 1
-    nested = :binary.copy("[", depth) <> :binary.copy("]", depth)
-    _ = :gen_tcp.send(sock, frame(1, 1, ~s([null,"1","phoenix","heartbeat",#{nested}])))
-    answer = recv_frame(sock, 5_000)
-    :gen_tcp.close(sock)
-
-    assert {true, _text} = decoded?(answer), inspect(answer)
+      :gen_tcp.close(sock)
+    end
   end
 
   # User story (security review 2026-10-12, H02):
@@ -205,66 +116,44 @@ defmodule PortfolixirWeb.DecodeBoundsTest do
   # of JSON before the token is checked.
   #
   # Acceptance criteria:
-  # - A multi-megabyte JSON body is never decoded; it answers 413.
   # - The body bound is the largest documented API body with headroom: a
-  #   body of exactly the bound passes the parser, one byte more answers 413.
+  #   body of exactly the bound passes the parser, one byte more answers 413
+  #   and is never decoded.
   # - A body nested past the depth bound answers 400 without being decoded;
   #   a body nested exactly to the bound passes the parser.
-  test "an unauthenticated multi-megabyte JSON body is not decoded before authentication",
-       %{conn: conn} do
-    depth = 2_000_000
-    body = :binary.copy("[", depth) <> :binary.copy("]", depth)
+  describe "a request body, before the token is checked" do
+    test "the documented largest body is parsed, one byte more answers 413 undecoded",
+         %{conn: conn} do
+      at_bound = padded_json(@body_bound)
+      assert byte_size(at_bound) == @body_bound
 
-    {result, decoded_sizes} = traced_dispatch(json_conn(conn), "/api/v1/portfolios", body)
+      # Parsed, then refused by the token check: the parser let it through.
+      {result, _decodes} = traced_post(conn, at_bound)
+      assert outcome(result) == 401
 
-    assert outcome(result) == {:raised, Plug.Parsers.RequestTooLargeError, 413}
+      {result, decodes} = traced_post(conn, padded_json(@body_bound + 1))
+      assert outcome(result) == {:raised, Plug.Parsers.RequestTooLargeError, 413}
+      assert decodes == []
+    end
 
-    refute Enum.any?(decoded_sizes, &(&1 >= 1_000_000)),
-           "a body of #{byte_size(body)} bytes was decoded before authentication: " <>
-             inspect(decoded_sizes)
+    test "a body nested to the depth bound is parsed, one level more answers 400 undecoded",
+         %{conn: conn} do
+      at_bound = nested(@depth_bound)
+      {result, decodes} = traced_post(conn, at_bound)
+      assert outcome(result) == 401
+      assert decodes == [byte_size(at_bound)]
+
+      {result, decodes} = traced_post(conn, nested(@depth_bound + 1))
+      assert outcome(result) == {:raised, Plug.Parsers.ParseError, 400}
+      assert decodes == []
+    end
   end
 
-  test "the body bound admits exactly the documented largest body and refuses one byte more",
-       %{conn: conn} do
-    at_bound = padded_json(@body_bound)
-    assert byte_size(at_bound) == @body_bound
+  # --- texts -----------------------------------------------------------------
 
-    # Parsed, then refused by the token check: the parser let it through.
-    {result, _decoded} = traced_dispatch(json_conn(conn), "/api/v1/portfolios", at_bound)
-    assert outcome(result) == 401
+  defp nested(levels), do: :binary.copy("[", levels) <> :binary.copy("]", levels)
 
-    {result, decoded} =
-      traced_dispatch(json_conn(conn), "/api/v1/portfolios", padded_json(@body_bound + 1))
-
-    assert outcome(result) == {:raised, Plug.Parsers.RequestTooLargeError, 413}
-    assert decoded == []
-  end
-
-  test "a body nested past the depth bound answers 400 without being decoded", %{conn: conn} do
-    too_deep = :binary.copy("[", @depth_bound + 1) <> :binary.copy("]", @depth_bound + 1)
-    {result, decoded} = traced_dispatch(json_conn(conn), "/api/v1/portfolios", too_deep)
-
-    assert outcome(result) == {:raised, Plug.Parsers.ParseError, 400}
-    assert decoded == []
-
-    at_bound = :binary.copy("[", @depth_bound) <> :binary.copy("]", @depth_bound)
-    {result, decoded} = traced_dispatch(json_conn(conn), "/api/v1/portfolios", at_bound)
-
-    assert outcome(result) == 401
-    assert decoded == [byte_size(at_bound)]
-  end
-
-  # --- helpers ---------------------------------------------------------------
-
-  defp json_conn(conn) do
-    conn
-    |> put_req_header("accept", "application/json")
-    |> put_req_header("content-type", "application/json")
-  end
-
-  # The answer's status, or the exception the dispatch raised with its status.
-  defp outcome(%Plug.Conn{status: status}), do: status
-  defp outcome({:raised, error}), do: {:raised, error.__struct__, Plug.Exception.status(error)}
+  defp heartbeat(payload), do: ~s([null,"1","phoenix","heartbeat",) <> payload <> "]"
 
   # A JSON object of exactly `bytes` bytes.
   defp padded_json(bytes) do
@@ -272,9 +161,16 @@ defmodule PortfolixirWeb.DecodeBoundsTest do
     ~s({"pad":") <> :binary.copy("a", bytes - byte_size(shell)) <> ~s("})
   end
 
-  # Dispatches in a process of its own and records the size of every body
-  # Jason.decode! is called on by that process.
-  defp traced_dispatch(conn, path, body) do
+  # --- what a process decodes ------------------------------------------------
+
+  # Posts `body` without a token, in a process of its own; answers the
+  # response or what was raised, and the sizes of what the process decoded.
+  defp traced_post(conn, body) do
+    conn =
+      conn
+      |> put_req_header("accept", "application/json")
+      |> put_req_header("content-type", "application/json")
+
     task =
       Task.async(fn ->
         receive do
@@ -282,60 +178,91 @@ defmodule PortfolixirWeb.DecodeBoundsTest do
         end
 
         try do
-          Phoenix.ConnTest.dispatch(conn, PortfolixirWeb.Endpoint, :post, path, body)
+          Phoenix.ConnTest.dispatch(
+            conn,
+            PortfolixirWeb.Endpoint,
+            :post,
+            "/api/v1/portfolios",
+            body
+          )
         rescue
           error -> {:raised, error}
         end
       end)
 
-    :erlang.trace_pattern({Jason, :decode!, :_}, true, [:global])
-    :erlang.trace(task.pid, true, [:call, {:tracer, self()}])
+    listen(task.pid)
     send(task.pid, :go)
     {result, _log} = with_log(fn -> Task.await(task, 60_000) end)
+    {decodes, _heap_mb} = heard(task.pid)
+    {result, decodes}
+  end
+
+  # The answer's status, or the exception the dispatch raised with its status.
+  defp outcome(%Plug.Conn{status: status}), do: status
+  defp outcome({:raised, error}), do: {:raised, error.__struct__, Plug.Exception.status(error)}
+
+  # Tells the test of every text `pid` decodes and of its garbage collections.
+  defp listen(pid) do
+    # A pattern on a module nothing has called yet would match no function.
+    Code.ensure_loaded!(Jason)
+    assert :erlang.trace_pattern({Jason, :decode!, :_}, true, [:global]) > 0
+    :erlang.trace(pid, true, [:call, :garbage_collection, {:tracer, self()}])
+  end
+
+  # What was told of `pid`, which has ended: the sizes of the texts it
+  # decoded and the largest heap it held.
+  defp heard(pid) do
     :erlang.trace_pattern({Jason, :decode!, :_}, false, [:global])
-
-    {result, drain_decodes(task.pid, [])}
+    hear(pid, :erlang.trace_delivered(pid), [], 0)
   end
 
-  defp trace_decodes(pid, fun) do
-    :erlang.trace_pattern({Jason, :decode!, :_}, true, [:global])
-    :erlang.trace(pid, true, [:call, {:tracer, self()}])
-    result = fun.()
-    untrace(pid, [:call])
-    :erlang.trace_pattern({Jason, :decode!, :_}, false, [:global])
-    {result, drain_decodes(pid, [])}
-  end
-
-  # The traced process may have ended in the meantime; its trace ended with it.
-  defp untrace(pid, flags) do
-    :erlang.trace(pid, false, flags)
-  rescue
-    ArgumentError -> 0
-  end
-
-  defp drain_decodes(pid, sizes) do
+  defp hear(pid, all, decodes, heap) do
     receive do
-      {:trace, ^pid, :call, {Jason, :decode!, [input | _]}} when is_binary(input) ->
-        drain_decodes(pid, [byte_size(input) | sizes])
+      {:trace, ^pid, :call, {Jason, :decode!, [json | _opts]}} ->
+        hear(pid, all, [IO.iodata_length(json) | decodes], heap)
 
-      {:trace, ^pid, :call, _other} ->
-        drain_decodes(pid, sizes)
-    after
-      200 -> Enum.reverse(sizes)
+      {:trace, ^pid, _collection, info} when is_list(info) ->
+        words =
+          Keyword.get(info, :heap_size, 0) + Keyword.get(info, :old_heap_size, 0) +
+            Keyword.get(info, :mbuf_size, 0)
+
+        hear(pid, all, decodes, max(heap, words))
+
+      {:trace_delivered, ^pid, ^all} ->
+        {Enum.reverse(decodes), div(heap * :erlang.system_info(:wordsize), 1_000_000)}
     end
   end
 
-  defp decoded?(answer) do
-    case answer do
-      {:ok, 1, text} -> {text =~ ~s("phx_reply") and text =~ ~s("ok"), text}
-      {:ok, 8, <<code::16, _::binary>>} -> {false, "close #{code}"}
-      other -> {false, inspect(other)}
-    end
+  # --- the WebSocket client --------------------------------------------------
+
+  # Sends `frames` over a connection of its own; answers the server's frame,
+  # the sizes of what its transport process decoded and the most heap it held.
+  defp exchange(server, frames) do
+    {sock, transport} = connect!(server)
+    monitor = Process.monitor(transport)
+    listen(transport)
+
+    # Bandit logs a refused frame as a protocol error as the transport ends:
+    # captured until it has ended, not asserted.
+    {answer, _log} =
+      with_log(fn ->
+        # Refused while it is still being sent, a frame may not go out whole.
+        _ = :gen_tcp.send(sock, frames)
+        answer = recv_frame(sock, 10_000)
+        :gen_tcp.close(sock)
+        assert_receive {:DOWN, ^monitor, :process, _pid, _reason}, 10_000
+        answer
+      end)
+
+    {decodes, heap_mb} = heard(transport)
+    {answer, decodes, heap_mb}
   end
 
-  defp ws_upgrade(port) do
-    {:ok, sock} =
-      :gen_tcp.connect({127, 0, 0, 1}, port, [:binary, active: false, packet: :raw])
+  # Upgrades a connection that carries no cookie, no CSRF token, no Origin and
+  # no password; answers it with the process that serves it.
+  defp connect!(server) do
+    {:ok, {_ip, port}} = ThousandIsland.listener_info(server)
+    {:ok, sock} = :gen_tcp.connect({127, 0, 0, 1}, port, [:binary, active: false, packet: :raw])
 
     request =
       "GET /live/websocket?vsn=2.0.0 HTTP/1.1\r\n" <>
@@ -346,43 +273,28 @@ defmodule PortfolixirWeb.DecodeBoundsTest do
         "Sec-WebSocket-Version: 13\r\n\r\n"
 
     :ok = :gen_tcp.send(sock, request)
-    {:ok, head} = recv_until(sock, "\r\n\r\n", "")
-    {sock, head}
+    head = recv_head(sock, "")
+    assert head =~ "HTTP/1.1 101", head
+
+    # An earlier connection's process may still be listed as it ends.
+    {:ok, pids} = ThousandIsland.connection_pids(server)
+    [transport] = Enum.filter(pids, &Process.alive?/1)
+    {sock, transport}
   end
 
-  defp recv_until(sock, marker, acc) do
-    if String.contains?(acc, marker) do
-      {:ok, acc}
+  defp recv_head(sock, head) do
+    if String.contains?(head, "\r\n\r\n") do
+      head
     else
-      case :gen_tcp.recv(sock, 0, 5_000) do
-        {:ok, data} -> recv_until(sock, marker, acc <> data)
-        error -> error
-      end
+      {:ok, data} = :gen_tcp.recv(sock, 0, 5_000)
+      recv_head(sock, head <> data)
     end
   end
 
-  # Phoenix.Socket.__init__/1 labels the transport process.
-  defp await_transport_pid(before, attempts \\ 100) do
-    pids =
-      for pid <- Process.list(),
-          not MapSet.member?(before, pid),
-          {:dictionary, dict} <- [Process.info(pid, :dictionary)],
-          {_, {Phoenix.Socket, Phoenix.LiveView.Socket, _}} <-
-            [List.keyfind(dict, :"$process_label", 0)],
-          do: pid
-
-    case pids do
-      [pid] ->
-        pid
-
-      _ when attempts > 0 ->
-        Process.sleep(10)
-        await_transport_pid(before, attempts - 1)
-
-      other ->
-        flunk("expected one LiveView socket transport process, found #{inspect(other)}")
-    end
-  end
+  # A reply with status "ok"; a closing frame, a closed socket and a silence
+  # are no answer.
+  defp answered?({:ok, 1, text}), do: text =~ ~s("phx_reply") and text =~ ~s("ok")
+  defp answered?(_refused), do: false
 
   # A client frame must be masked; a zero mask key leaves the bytes as they
   # are. `fin` 0 opens a fragmented message, opcode 0 continues it.
@@ -419,18 +331,4 @@ defmodule PortfolixirWeb.DecodeBoundsTest do
 
   defp recv_payload(_sock, 0, _timeout), do: {:ok, ""}
   defp recv_payload(sock, len, timeout), do: :gen_tcp.recv(sock, len, timeout)
-
-  # Peak heap (words) over the GC trace events of `pid`.
-  defp drain_gc_peak(pid, peak) do
-    receive do
-      {:trace, ^pid, _event, info} when is_list(info) ->
-        words =
-          Keyword.get(info, :heap_size, 0) + Keyword.get(info, :old_heap_size, 0) +
-            Keyword.get(info, :mbuf_size, 0)
-
-        drain_gc_peak(pid, max(peak, words))
-    after
-      200 -> peak
-    end
-  end
 end

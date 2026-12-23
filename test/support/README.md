@@ -53,7 +53,7 @@ A test `use`s a case and imports the functions it needs with `only:`.
 | `serve/1`, `block/1`, `hash/1`, `timestamp/1`, `suffix/1` | `Portfolixir.EsploraFixtures` | A synthetic chain behind the chain source's address. |
 | `crash_world!/0`, `manual_window!/3` | `Portfolixir.CrashFixtures` | A crash benchmark with three falls and the securities that fell with it; a window stored by hand. |
 | `synthetic_cycle_coin!/1`, `chain_state!/2`, `recent_shift/1` | `Portfolixir.CycleFixtures` | A coin with halving cycles. |
-| `png/0`, `logo_dir!/0`, `stub_logo_lookup!/1` | `Portfolixir.LogoFixtures` | An image, a folder for logos, the logo lookup answered by a stub. |
+| `png/0`, `logo_dir!/0`, `store_logo!/0`, `stub_logo_lookup!/1` | `Portfolixir.LogoFixtures` | An image, a folder for logos, a logo the app serves, the logo lookup answered by a stub. |
 | `put_response/1,2`, `clear_response/0`, `clear_responses/0` | `Portfolixir.Catalog.QuoteSync.Fake`, `Portfolixir.Fx.RateSync.Fake`, `Portfolixir.Catalog.SecuritySearch.Fake` | What the quote source, the rate source and the security search answer. |
 | `enable!/1`, `with_layer_off/1` | `Portfolixir.DerivedConfig` | The derived layer switched on for a test, or off around a call. |
 | **Assertions** | | |

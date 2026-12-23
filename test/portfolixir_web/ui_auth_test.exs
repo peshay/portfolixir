@@ -5,10 +5,10 @@ defmodule PortfolixirWeb.UiAuthTest do
   use PortfolixirWeb.ConnCase
 
   import Phoenix.LiveViewTest
+  import Portfolixir.LogoFixtures, only: [store_logo!: 0]
 
   alias Plug.Crypto.KeyGenerator
   alias Portfolixir.Auth.Throttle
-  alias Portfolixir.Catalog.LogoStore
   alias PortfolixirWeb.UiAuth
 
   @password "correct-horse-battery-staple"
@@ -48,7 +48,7 @@ defmodule PortfolixirWeb.UiAuthTest do
     assert UiAuth.safe_return_path(nil) == "/"
 
     # A stored logo is served without a login when none is configured.
-    file = write_logo!()
+    file = store_logo!()
     assert conn |> get("/security_logos/#{file}") |> response(200)
 
     assert conn |> get("/security_logos/#{file}") |> get_resp_header("x-content-type-options") ==
@@ -147,7 +147,7 @@ defmodule PortfolixirWeb.UiAuthTest do
     end
 
     test "stored logos sit behind the login", %{conn: conn} do
-      file = write_logo!()
+      file = store_logo!()
       assert redirected_to(get(conn, "/security_logos/#{file}")) =~ "/login?to="
 
       Throttle.success(:ui, Throttle.source_key(conn.remote_ip))
@@ -458,20 +458,6 @@ defmodule PortfolixirWeb.UiAuthTest do
         UiAuth.fingerprint_key() => UiAuth.password_fingerprint()
       })
     end
-  end
-
-  @png <<137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82, 0, 0, 0, 1, 0, 0, 0, 1, 8,
-         6, 0, 0, 0, 31, 21, 196, 137, 0, 0, 0, 13, 73, 68, 65, 84, 120, 156, 99, 250, 207, 0, 0,
-         0, 3, 0, 1, 5, 12, 60, 192, 0, 0, 0, 0, 73, 69, 78, 68, 174, 66, 96, 130>>
-
-  defp write_logo! do
-    dir = LogoStore.storage_dir()
-    File.mkdir_p!(dir)
-    file = "#{System.unique_integer([:positive])}.png"
-    path = Path.join(dir, file)
-    File.write!(path, @png)
-    on_exit(fn -> File.rm(path) end)
-    file
   end
 
   # ConnTest skips CSRF protection by default; these requests keep it on.
