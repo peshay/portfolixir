@@ -38,6 +38,14 @@ defmodule Portfolixir.Assertions do
     end
   end
 
+  @doc "Whether an atom is spelled `name`, asked without making one."
+  @spec atom?(String.t()) :: boolean()
+  def atom?(name) when is_binary(name) do
+    is_atom(String.to_existing_atom(name))
+  rescue
+    ArgumentError -> false
+  end
+
   @doc """
   The reductions `call` takes in a process of its own: the work the VM counts,
   alike on a slow machine and a fast one. For a bound on how work grows with

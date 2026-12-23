@@ -74,6 +74,33 @@ defmodule Portfolixir.NewsFixtures do
   end
 
   @doc """
+  A security `name` held in `world` (`Portfolixir.WorldFixtures.base_world/1`);
+  with `token`, matched by that one alias in any case.
+  """
+  def held!(world, name, token \\ nil) do
+    security = security!(name)
+    WorldFixtures.buy!(world, security, quantity: "1", price: "10")
+
+    if token do
+      {:ok, security} =
+        Catalog.update_security(Actor.owner_ui(), security, %{
+          news_aliases: [%{token: token, context: [], case: "insensitive"}]
+        })
+
+      security
+    else
+      security
+    end
+  end
+
+  @doc "A feed of the issuer `security`; `attrs` hold any other field of it."
+  def issuer_feed!(security \\ security!(), attrs \\ %{}),
+    do: feed!(Map.merge(%{class: "issuer", security_id: security.id}, attrs))
+
+  @doc "The time `hours` before `now`; a part of an hour counts."
+  def hours_ago(now, hours), do: DateTime.add(now, -round(hours * 3600), :second)
+
+  @doc """
   The item `title` of a new aggregator feed, stored through the ingest at
   `at`, which files it with the securities it matches.
   """
@@ -113,6 +140,9 @@ defmodule Portfolixir.NewsFixtures do
     |> Item.changeset(title |> Stories.title_keys() |> Map.merge(fields) |> Map.merge(attrs))
     |> Repo.insert!()
   end
+
+  @doc "The id of the story that holds the item stored under `url`."
+  def story_of!(url), do: Repo.get_by!(Item, canonical_url: url).cluster_id
 
   @doc """
   Answers the news fetcher's requests with `plug` for this test and the
@@ -165,7 +195,7 @@ defmodule Portfolixir.NewsFixtures do
     n = System.unique_integer([:positive])
 
     feed =
-      Keyword.get_lazy(opts, :feed, fn -> feed!(%{class: "issuer", security_id: security.id}) end)
+      Keyword.get_lazy(opts, :feed, fn -> issuer_feed!(security) end)
 
     link = Keyword.get(opts, :link, "https://ir.example.com/release-#{n}")
 
@@ -186,6 +216,25 @@ defmodule Portfolixir.NewsFixtures do
   # --- S28 N2 begin ---
 
   @doc """
+  The body of a label of `story` as a labeller sends it, every field in its
+  range; `attrs` replace or add fields, by their names as text.
+  """
+  def label_body(story, attrs \\ %{}) do
+    Map.merge(
+      %{
+        "cluster_id" => story.id,
+        "model" => "synthetic-model-1",
+        "prompt_version" => "v1",
+        "event_type" => "earnings",
+        "materiality" => 2,
+        "tone" => 1,
+        "confidence" => "0.85"
+      },
+      attrs
+    )
+  end
+
+  @doc """
   A label of the story `cluster_id`, written through the one write
   (`Portfolixir.News.put_label/2`) under a labeller's token: model
   `synthetic-model-1`, prompt version `v1`, event type `earnings`,
@@ -193,21 +242,11 @@ defmodule Portfolixir.NewsFixtures do
   others (as keyword keys of §7's fields). Answers the stored label.
   """
   def label!(cluster_id, opts \\ []) do
-    attrs =
-      Map.merge(
-        %{
-          "cluster_id" => cluster_id,
-          "model" => "synthetic-model-1",
-          "prompt_version" => "v1",
-          "event_type" => "earnings",
-          "materiality" => 2,
-          "tone" => 0,
-          "confidence" => "0.8"
-        },
-        Map.new(opts, fn {key, value} -> {Atom.to_string(key), value} end)
-      )
+    fields =
+      Map.new([tone: 0, confidence: "0.8"] ++ opts, fn {key, value} -> {"#{key}", value} end)
 
-    {:ok, _written, label} = News.put_label(Actor.api_token_rw("labeller"), attrs)
+    body = label_body(%{id: cluster_id}, fields)
+    {:ok, _written, label} = News.put_label(Actor.api_token_rw("labeller"), body)
     label
   end
 

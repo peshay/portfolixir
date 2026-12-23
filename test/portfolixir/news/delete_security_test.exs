@@ -5,7 +5,7 @@ defmodule Portfolixir.News.DeleteSecurityTest do
   use Portfolixir.DataCase, async: true
 
   import Ecto.Query
-  import Portfolixir.NewsFixtures
+  import Portfolixir.NewsFixtures, only: [feed!: 1, watched!: 2]
 
   alias Portfolixir.Actor
   alias Portfolixir.Catalog

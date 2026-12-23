@@ -9,10 +9,11 @@ defmodule PortfolixirWeb.ApiV1NewsDigestCursorTest do
   # ends.
   use PortfolixirWeb.ConnCase
 
-  import Portfolixir.NewsFixtures
+  import Portfolixir.NewsFixtures,
+    only: [aggregator_item!: 2, hours_ago: 2, label!: 2, story!: 2, watched!: 2]
 
   import Portfolixir.StoredRows, only: [overwrite!: 2]
-  import PortfolixirWeb.ConnCase, only: [api_conn: 0, api_data: 2]
+  import PortfolixirWeb.ConnCase, only: [api_conn: 0, api_data: 2, api_errors: 2]
 
   alias Portfolixir.News
   alias Portfolixir.News.DigestConsumer
@@ -25,12 +26,8 @@ defmodule PortfolixirWeb.ApiV1NewsDigestCursorTest do
     %{now: DateTime.utc_now() |> DateTime.truncate(:second)}
   end
 
-  defp hours_ago(now, hours), do: DateTime.add(now, -hours, :hour)
-
   defp digest(query), do: api_data(@path, query)
-
-  defp refused(query),
-    do: api_conn() |> get(@path, query) |> json_response(422) |> Map.fetch!("errors")
+  defp refused(query), do: api_errors(@path, query)
 
   defp row_ids(digest), do: Enum.map(digest["rows"], & &1["id"])
   defp top_titles(digest), do: Enum.map(digest["rows"], & &1["top"]["title"])

@@ -32,36 +32,24 @@ defmodule PortfolixirWeb.ApiV1DossierNewsTest do
   # aggregator feed on a domain of this module rated secondary, first seen
   # `hours` ago, clustered.
   defp story!(security, title, class, hours) do
-    n = System.unique_integer([:positive])
-    domain = "dossier-#{n}.example.org"
+    domain = "dossier-#{System.unique_integer([:positive])}.example.org"
     {:ok, _} = Sources.put_source(Actor.owner_ui(), domain, :secondary)
 
     feed =
       if class == :issuer,
-        do: NewsFixtures.feed!(%{class: "issuer", security_id: security.id}),
+        do: NewsFixtures.issuer_feed!(security),
         else: NewsFixtures.feed!(%{class: "aggregator"})
 
-    link = "https://#{domain}/n/#{n}"
-    at = DateTime.add(DateTime.utc_now(), -hours * 3600, :second)
+    at = NewsFixtures.hours_ago(DateTime.utc_now(), hours)
 
     item =
-      %Item{}
-      |> Item.changeset(
-        Map.merge(Stories.title_keys(title), %{
-          feed_id: feed.id,
-          class: feed.class,
-          security_id: security.id,
-          assignment: :assigned,
-          first_seen_at: at,
-          title: title,
-          canonical_url: link,
-          domain: domain,
-          tier: Sources.tier_for(domain, feed.class),
-          language: "en",
-          content_hash: :sha256 |> :crypto.hash(link) |> Base.encode16(case: :lower)
-        })
-      )
-      |> Repo.insert!()
+      NewsFixtures.stored_item!(feed, %{
+        title: title,
+        domain: domain,
+        security_id: security.id,
+        assignment: :assigned,
+        first_seen_at: at
+      })
 
     # At the item's own clock, as the ingest files an item at its fetch's:
     # one filed by a later clock enters its scope then (ADR-0056 F5), and

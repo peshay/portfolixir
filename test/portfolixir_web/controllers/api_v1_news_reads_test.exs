@@ -7,9 +7,18 @@ defmodule PortfolixirWeb.ApiV1NewsReadsTest do
   use PortfolixirWeb.ConnCase, async: true
 
   import Portfolixir.NewsFixtures,
-    only: [category!: 0, feed!: 1, security!: 1, story!: 1, watched!: 2]
+    only: [
+      category!: 0,
+      feed!: 1,
+      hours_ago: 2,
+      issuer_feed!: 1,
+      security!: 1,
+      story!: 1,
+      story_of!: 1,
+      watched!: 2
+    ]
 
-  import PortfolixirWeb.ConnCase, only: [api_conn: 0, api_data: 1, api_data: 2]
+  import PortfolixirWeb.ConnCase, only: [api_conn: 0, api_data: 1, api_data: 2, api_errors: 2]
 
   alias Portfolixir.Actor
   alias Portfolixir.Catalog
@@ -27,12 +36,7 @@ defmodule PortfolixirWeb.ApiV1NewsReadsTest do
     %{now: DateTime.utc_now() |> DateTime.truncate(:second)}
   end
 
-  defp hours_ago(now, hours), do: DateTime.add(now, -round(hours * 3600), :second)
-
   defp iso(%DateTime{} = at), do: DateTime.to_iso8601(at)
-
-  defp issuer_feed!(security),
-    do: feed!(%{class: "issuer", security_id: security.id})
 
   defp aggregator_feed!, do: feed!(%{class: "aggregator"})
 
@@ -44,15 +48,9 @@ defmodule PortfolixirWeb.ApiV1NewsReadsTest do
     assert stored == length(items)
   end
 
-  defp story_of!(url), do: Repo.get_by!(Item, canonical_url: url).cluster_id
-
   defp item_id!(url), do: Repo.get_by!(Item, canonical_url: url).id
 
   defp list(query), do: api_data(@stories, query)
-
-  # The errors of a read that must be refused.
-  defp refused(path, query),
-    do: api_conn() |> get(path, query) |> json_response(422) |> Map.fetch!("errors")
 
   # User story (ADR-0056 §9, B4):
   # As the operator's agent reading what is new about a security,
@@ -302,7 +300,7 @@ defmodule PortfolixirWeb.ApiV1NewsReadsTest do
             {[security_id: "x"], "security_id"},
             {[security_id: ["#{security.id}"]], "security_id"}
           ] do
-        errors = refused(@stories, query)
+        errors = api_errors(@stories, query)
         assert Map.has_key?(errors, key), "#{inspect(query)}: #{inspect(errors)}"
       end
 
@@ -554,6 +552,6 @@ defmodule PortfolixirWeb.ApiV1NewsReadsTest do
     assert by_id[dead.id]["retry_at"] == iso(retry_at)
     refute Map.has_key?(by_id[dead.id], "yield_30d")
 
-    assert %{"verbose" => _} = refused("/api/v1/news/health", verbose: 1)
+    assert %{"verbose" => _} = api_errors("/api/v1/news/health", verbose: 1)
   end
 end

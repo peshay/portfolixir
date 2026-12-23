@@ -6,7 +6,10 @@ defmodule Portfolixir.News.RetentionTest do
   use Portfolixir.DataCase, async: true
 
   import Ecto.Query
-  import Portfolixir.NewsFixtures
+
+  import Portfolixir.NewsFixtures,
+    only: [category!: 0, feed!: 1, security!: 0, security!: 1, stored_item!: 2]
+
   import Portfolixir.StoredRows, only: [overwrite!: 2]
 
   alias Portfolixir.Actor

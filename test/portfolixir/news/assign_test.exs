@@ -7,7 +7,16 @@ defmodule Portfolixir.News.AssignTest do
   use Portfolixir.DataCase, async: true
 
   import Ecto.Query
-  import Portfolixir.NewsFixtures
+
+  import Portfolixir.NewsFixtures,
+    only: [
+      aggregator_item!: 1,
+      aggregator_item!: 2,
+      label!: 2,
+      security!: 1,
+      story!: 2,
+      watched!: 2
+    ]
 
   alias Portfolixir.Actor
   alias Portfolixir.Catalog

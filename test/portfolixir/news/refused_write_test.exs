@@ -9,7 +9,10 @@ defmodule Portfolixir.News.RefusedWriteTest do
 
   import Ecto.Query
   import ExUnit.CaptureLog, only: [with_log: 1]
-  import Portfolixir.NewsFixtures
+
+  import Portfolixir.NewsFixtures,
+    only: [aggregator_item!: 2, feed!: 1, rss: 1, security!: 1, serve: 1, story!: 2]
+
   import Portfolixir.StoredRows, only: [overwrite!: 2]
 
   alias Portfolixir.News.DigestConsumer

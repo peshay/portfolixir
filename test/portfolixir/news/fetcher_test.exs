@@ -4,7 +4,8 @@ defmodule Portfolixir.News.FetcherTest do
   # test opens a socket or resolves a real name.
   use Portfolixir.DataCase, async: true
 
-  import Portfolixir.NewsFixtures, only: [feed!: 1, rss: 1, security!: 0, serve: 1]
+  import Portfolixir.NewsFixtures,
+    only: [feed!: 1, issuer_feed!: 0, issuer_feed!: 2, rss: 1, security!: 0, serve: 1]
 
   alias Portfolixir.Clock
   alias Portfolixir.Net.Http
@@ -75,9 +76,6 @@ defmodule Portfolixir.News.FetcherTest do
       day -> day.errors
     end
   end
-
-  defp issuer_feed!(attrs \\ %{}),
-    do: feed!(Map.merge(%{class: "issuer", security_id: security!().id}, attrs))
 
   # User story:
   # As the operator whose instance fetches the feeds I registered,
@@ -151,7 +149,7 @@ defmodule Portfolixir.News.FetcherTest do
             {"meta.test", "private_address"},
             {"unresolvable.test", "unresolvable"}
           ] do
-        feed = issuer_feed!(%{url: "https://#{host}/feed.xml"})
+        feed = issuer_feed!(security!(), %{url: "https://#{host}/feed.xml"})
 
         assert {:error, code} = fetch(feed, serving(rss([])))
         assert code == "url_not_allowed:" <> reason
@@ -166,7 +164,7 @@ defmodule Portfolixir.News.FetcherTest do
     end
 
     test "a redirect to another host makes no request; one on the same host is followed" do
-      feed = issuer_feed!(%{url: "https://newsroom.example.com/start.xml"})
+      feed = issuer_feed!(security!(), %{url: "https://newsroom.example.com/start.xml"})
 
       assert {:error, "url_not_allowed:host_not_allowed:elsewhere.example.com"} =
                fetch(feed, redirecting("https://elsewhere.example.com/feed.xml"))
@@ -218,7 +216,7 @@ defmodule Portfolixir.News.FetcherTest do
   #   `parse_refused:<reason>` (A1).
   describe "failures and backoff (§5)" do
     test "429 and 5xx back off exponentially and a success resets" do
-      feed = issuer_feed!(%{interval_minutes: 15})
+      feed = issuer_feed!(security!(), %{interval_minutes: 15})
 
       assert {:error, "http_429"} = fetch(feed, serving("", 429))
       feed = reload(feed)
@@ -351,7 +349,7 @@ defmodule Portfolixir.News.FetcherTest do
 
       found =
         for {url, _expected} <- rows do
-          feed = issuer_feed!(%{url: url})
+          feed = issuer_feed!(security!(), %{url: url})
 
           outcome = fn contact ->
             case fetch(feed, serving(rss([])), user_agent: contact, pace: pace) do
@@ -444,7 +442,7 @@ defmodule Portfolixir.News.FetcherTest do
     end
 
     test "a stored feed is fetched at its stored URL, not the struct's" do
-      feed = issuer_feed!(%{url: "https://newsroom.example.com/stored.xml"})
+      feed = issuer_feed!(security!(), %{url: "https://newsroom.example.com/stored.xml"})
       serve(serving(rss([])))
 
       assert {:ok, _summary} =
@@ -487,11 +485,12 @@ defmodule Portfolixir.News.FetcherTest do
 
       serve(serving(rss([])))
       url = "https://newsroom.example.com/feed.xml"
+      feed = issuer_feed!(security!(), %{url: url})
 
       assert :ok = Fetcher.check_url(url)
       assert :ok = Fetcher.check_url(url, [])
       assert :ok = Fetcher.record_failure(%Feed{id: -1, url: url}, @now, "fetch_failed")
-      assert :ok = Fetcher.record_failure(issuer_feed!(%{url: url}), @now, "fetch_failed")
+      assert :ok = Fetcher.record_failure(feed, @now, "fetch_failed")
 
       refute_received {:requested, _, _, _}
     end

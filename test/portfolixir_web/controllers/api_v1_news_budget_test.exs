@@ -7,13 +7,15 @@ defmodule PortfolixirWeb.ApiV1NewsBudgetTest do
   use PortfolixirWeb.ConnCase, async: true
 
   import Ecto.Query, only: [from: 2]
-  import Portfolixir.NewsFixtures, only: [label!: 2, story!: 2, thesis!: 2]
+  import Portfolixir.NewsFixtures, only: [hours_ago: 2, label!: 2, story!: 2, thesis!: 2]
   import Portfolixir.PPExport, only: [isin: 2]
 
   import Portfolixir.WorldFixtures,
     only: [add_depot: 2, base_world: 1, buy!: 3, create_security!: 1, view_over!: 2]
 
-  import PortfolixirWeb.CompanionBudget
+  import PortfolixirWeb.CompanionBudget,
+    only: [fixture!: 2, fixture!: 3, long_host: 2, tokens: 1, tokens: 2]
+
   import PortfolixirWeb.ConnCase, only: [api_conn: 0, api_data: 1]
 
   alias Portfolixir.News.Item
@@ -58,8 +60,6 @@ defmodule PortfolixirWeb.ApiV1NewsBudgetTest do
   defp long_link(host), do: String.pad_trailing("https://#{host}/", 2_048, "a")
 
   # -- the world ----------------------------------------------------------------
-
-  defp hours_ago(now, hours), do: DateTime.add(now, -round(hours * 3600), :second)
 
   defp held!(world, n, opts \\ []) do
     security =

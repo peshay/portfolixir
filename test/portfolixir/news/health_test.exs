@@ -5,11 +5,19 @@ defmodule Portfolixir.News.HealthTest do
   # items and hosts only.
   use Portfolixir.DataCase, async: true
 
-  import Portfolixir.NewsFixtures
+  import Portfolixir.NewsFixtures,
+    only: [
+      feed!: 1,
+      issuer_feed!: 0,
+      issuer_feed!: 1,
+      security!: 0,
+      serve: 1,
+      story!: 2,
+      watched!: 2
+    ]
+
   import Portfolixir.StoredRows, only: [overwrite!: 2]
 
-  alias Portfolixir.Actor
-  alias Portfolixir.Catalog
   alias Portfolixir.Clock
   alias Portfolixir.News
   alias Portfolixir.News.Feed
@@ -47,8 +55,6 @@ defmodule Portfolixir.News.HealthTest do
   defp health(feed, now), do: now |> News.health() |> Map.fetch!(:feeds) |> by_id(feed)
 
   defp by_id(feeds, feed), do: Enum.find(feeds, &(&1.id == feed.id))
-
-  defp issuer_feed!, do: feed!(%{class: "issuer", security_id: security!().id})
 
   # User story:
   # As the operator who must not mistake a dead feed for a quiet one,
@@ -192,13 +198,8 @@ defmodule Portfolixir.News.HealthTest do
     end
 
     test "a promoted story counts once, for every feed with an item in it" do
-      {:ok, security} =
-        Catalog.update_security(Actor.owner_ui(), security!(), %{
-          news_watch: true,
-          news_aliases: [%{token: "Northwind", context: [], case: "insensitive"}]
-        })
-
-      issuer = feed!(%{class: "issuer", security_id: security.id})
+      security = watched!("Northwind Harbour Logistics AG", "Northwind")
+      issuer = issuer_feed!(security)
       search = feed!(%{class: "aggregator", url: "https://search.example.com/rss?q=y"})
       at = DateTime.add(@now, -1, :day)
 
@@ -262,14 +263,8 @@ defmodule Portfolixir.News.HealthTest do
   #   counted.
   describe "the day's counts (§6)" do
     test "unassigned, ambiguous, dropped by reason and blocked" do
-      for {name, token} <- [{"Northwind Harbour AG", "Northwind"}, {"Larkspur Inc", "Larkspur"}] do
-        {:ok, _} =
-          Catalog.update_security(Actor.owner_ui(), security!(name), %{
-            news_watch: true,
-            news_aliases: [%{token: token, context: [], case: "insensitive"}]
-          })
-      end
-
+      watched!("Northwind Harbour AG", "Northwind")
+      watched!("Larkspur Inc", "Larkspur")
       search = feed!(%{class: "aggregator", url: "https://search.example.com/rss?q=d"})
       other = issuer_feed!()
 

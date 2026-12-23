@@ -12,7 +12,17 @@ defmodule Portfolixir.News.IngestTest do
   use Portfolixir.DataCase, async: true
 
   import Ecto.Query
-  import Portfolixir.NewsFixtures
+
+  import Portfolixir.NewsFixtures,
+    only: [
+      aggregator_item!: 1,
+      category!: 0,
+      feed!: 1,
+      issuer_feed!: 0,
+      security!: 0,
+      security!: 1,
+      watched!: 2
+    ]
 
   alias Portfolixir.Actor
   alias Portfolixir.Clock
@@ -53,7 +63,6 @@ defmodule Portfolixir.News.IngestTest do
 
   defp search(n), do: "https://search.example.com/r?u=#{n}"
 
-  defp issuer_feed!, do: feed!(%{class: "issuer", security_id: security!().id})
   defp later(amount, unit), do: DateTime.add(@now, amount, unit)
   defp old(n, attrs \\ %{}), do: parsed(n, Map.put(attrs, :published_at, later(-91, :day)))
 

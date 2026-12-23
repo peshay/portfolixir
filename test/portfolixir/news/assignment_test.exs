@@ -8,7 +8,16 @@ defmodule Portfolixir.News.AssignmentTest do
   # matcher_test's. Items are inserted past the ingest. Synthetic names only.
   use Portfolixir.DataCase, async: true
 
-  import Portfolixir.NewsFixtures
+  import Portfolixir.NewsFixtures,
+    only: [
+      aggregator_item!: 1,
+      category!: 0,
+      feed!: 1,
+      security!: 1,
+      stored_item!: 2,
+      story!: 2,
+      watched!: 2
+    ]
 
   alias Portfolixir.Actor
   alias Portfolixir.Catalog

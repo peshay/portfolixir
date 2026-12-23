@@ -9,7 +9,7 @@ defmodule Portfolixir.News.StoriesBoundsTest do
   use ExUnitProperties
 
   import Portfolixir.DatabaseProbe, only: [capture_queries: 1]
-  import Portfolixir.NewsFixtures, only: [feed!: 1, security!: 0]
+  import Portfolixir.NewsFixtures, only: [feed!: 1, security!: 0, story_of!: 1]
 
   alias Portfolixir.News.Cluster
   alias Portfolixir.News.Ingest
@@ -189,8 +189,6 @@ defmodule Portfolixir.News.StoriesBoundsTest do
     )
   end
 
-  defp story_of(link), do: Repo.get_by!(Item, canonical_url: link).cluster_id
-
   # User story:
   # As the operator,
   # I want a recluster to read the items the server saw near its seeds, and
@@ -231,8 +229,8 @@ defmodule Portfolixir.News.StoriesBoundsTest do
       assert {:ok, %{stored: 3}} = Ingest.ingest(feed, newer, now)
 
       # Equal titles and equal claims, first seen ten days apart: two stories.
-      assert story_of("https://newsroom.example.com/bounds/same") !=
-               story_of("https://newsroom.example.com/bounds/same_again")
+      assert story_of!("https://newsroom.example.com/bounds/same") !=
+               story_of!("https://newsroom.example.com/bounds/same_again")
 
       assert Repo.aggregate(from(c in Cluster, where: c.security_id == ^security.id), :count) ==
                33
@@ -257,8 +255,8 @@ defmodule Portfolixir.News.StoriesBoundsTest do
       assert {:ok, %{stored: 1}} = Ingest.ingest(feed, [parsed(:gone, title, nil)], expired)
       assert {:ok, %{stored: 1}} = Ingest.ingest(feed, [parsed(:stays, title, nil)], kept)
 
-      assert story_of("https://newsroom.example.com/bounds/gone") ==
-               story_of("https://newsroom.example.com/bounds/stays")
+      assert story_of!("https://newsroom.example.com/bounds/gone") ==
+               story_of!("https://newsroom.example.com/bounds/stays")
 
       others =
         for n <- 1..30,
@@ -271,7 +269,7 @@ defmodule Portfolixir.News.StoriesBoundsTest do
       assert summary.items == 1
       refute Repo.get_by(Item, canonical_url: "https://newsroom.example.com/bounds/gone")
 
-      story = Repo.get!(Cluster, story_of("https://newsroom.example.com/bounds/stays"))
+      story = Repo.get!(Cluster, story_of!("https://newsroom.example.com/bounds/stays"))
       assert story.member_count == 1
 
       # The expired item and the story's one remaining member are read, a

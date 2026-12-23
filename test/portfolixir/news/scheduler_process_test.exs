@@ -8,7 +8,9 @@ defmodule Portfolixir.News.SchedulerProcessTest do
   import Ecto.Query
   import ExUnit.CaptureLog, only: [with_log: 1]
   import Portfolixir.Assertions, only: [wait_until: 1]
-  import Portfolixir.NewsFixtures
+
+  import Portfolixir.NewsFixtures,
+    only: [feed!: 1, rss: 1, security!: 0, serve: 1, story!: 2, watched!: 2]
 
   alias Portfolixir.Catalog.QuoteSync
   alias Portfolixir.HeapCap

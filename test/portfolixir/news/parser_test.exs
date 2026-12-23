@@ -11,6 +11,8 @@ defmodule Portfolixir.News.ParserTest do
   # hosts under .example; the large documents are built below.
   use ExUnit.Case, async: true
 
+  import Portfolixir.Assertions, only: [atom?: 1]
+
   alias Portfolixir.News.Parser
   alias Portfolixir.News.Parser.Item
 
@@ -552,11 +554,5 @@ defmodule Portfolixir.News.ParserTest do
 
     {_document, _rest} = :xmerl_scan.string(String.to_charlist(body), quiet: true)
     assert Enum.filter(elements ++ attributes, &atom?/1) == elements ++ attributes
-  end
-
-  defp atom?(name) do
-    is_atom(String.to_existing_atom(name))
-  rescue
-    ArgumentError -> false
   end
 end

@@ -10,8 +10,23 @@ defmodule PortfolixirWeb.ApiV1NewsLabelsTest do
   # are the application's configuration.
   use PortfolixirWeb.ConnCase
 
+  import Portfolixir.Assertions, only: [atom?: 1]
   import Portfolixir.DatabaseProbe, only: [fingerprint: 0]
-  import Portfolixir.NewsFixtures
+
+  import Portfolixir.NewsFixtures,
+    only: [
+      category!: 0,
+      feed!: 1,
+      label_body: 1,
+      label_body: 2,
+      security!: 0,
+      security!: 1,
+      story!: 1,
+      story!: 2,
+      thesis!: 2,
+      watched!: 2
+    ]
+
   import Portfolixir.PPExport, only: [isin: 2]
   import PortfolixirWeb.ConnCase, only: [api_conn: 2]
 
@@ -48,21 +63,6 @@ defmodule PortfolixirWeb.ApiV1NewsLabelsTest do
 
   defp put_label(conn, label), do: put_body(conn, %{label: label})
 
-  defp label(story, attrs \\ %{}) do
-    Map.merge(
-      %{
-        "cluster_id" => story.id,
-        "model" => "synthetic-model-1",
-        "prompt_version" => "v1",
-        "event_type" => "earnings",
-        "materiality" => 2,
-        "tone" => 1,
-        "confidence" => "0.85"
-      },
-      attrs
-    )
-  end
-
   defp entries, do: Journal.list_entries(resource_type: "news_label", limit: 50)
 
   # The errors a refused put answers with, having written nothing.
@@ -94,7 +94,7 @@ defmodule PortfolixirWeb.ApiV1NewsLabelsTest do
       conn: conn,
       story: story
     } do
-      created = conn |> put_label(label(story)) |> json_response(201) |> Map.fetch!("data")
+      created = conn |> put_label(label_body(story)) |> json_response(201) |> Map.fetch!("data")
 
       assert %{
                "cluster_id" => cluster_id,
@@ -115,7 +115,7 @@ defmodule PortfolixirWeb.ApiV1NewsLabelsTest do
 
       replaced =
         conn
-        |> put_label(label(story, %{"tone" => -1, "confidence" => "0.5"}))
+        |> put_label(label_body(story, %{"tone" => -1, "confidence" => "0.5"}))
         |> json_response(200)
         |> Map.fetch!("data")
 
@@ -123,7 +123,7 @@ defmodule PortfolixirWeb.ApiV1NewsLabelsTest do
       assert {replaced["tone"], replaced["confidence"]} == {-1, "0.5"}
 
       assert conn
-             |> put_label(label(story, %{"tone" => -1, "confidence" => "0.50"}))
+             |> put_label(label_body(story, %{"tone" => -1, "confidence" => "0.50"}))
              |> json_response(200)
 
       assert [update, create] = entries()
@@ -136,7 +136,7 @@ defmodule PortfolixirWeb.ApiV1NewsLabelsTest do
 
       conn
       |> api_conn(@agent_token)
-      |> put_label(label(story, %{"model" => "synthetic-model-2"}))
+      |> put_label(label_body(story, %{"model" => "synthetic-model-2"}))
       |> json_response(201)
 
       assert [by_agent | _] = entries()
@@ -169,10 +169,10 @@ defmodule PortfolixirWeb.ApiV1NewsLabelsTest do
         ~w(security_id tier status notes events feeds assignment created_at) ++
           ["id", "CLUSTER_ID", "tone\u200B"]
 
-      body = %{label: label(story)}
+      body = %{label: label_body(story)}
 
       for {name, body, query, refused} <- [
-            {"inside the label", %{label: label(story, Map.new(outside, &{&1, "x"}))}, "",
+            {"inside the label", %{label: label_body(story, Map.new(outside, &{&1, "x"}))}, "",
              Enum.sort(outside)},
             {"beside the label", Map.put(body, :security_id, 1), "", ["security_id"]},
             {"in the query", body, "?tier=primary", ["tier"]},
@@ -182,7 +182,7 @@ defmodule PortfolixirWeb.ApiV1NewsLabelsTest do
             {"text for a label in the query", body, "?label=x", ["label"]},
             {"a text", %{label: "earnings"}, "", ["label"]},
             {"a number", %{label: 42}, "", ["label"]},
-            {"a list", %{label: [label(story)]}, "", ["label"]},
+            {"a list", %{label: [label_body(story)]}, "", ["label"]},
             {"null", %{label: nil}, "", ["label"]},
             {"no label", %{}, "", ["label"]}
           ],
@@ -208,7 +208,7 @@ defmodule PortfolixirWeb.ApiV1NewsLabelsTest do
             {"model", "model\u200B", "U+200B"},
             {"cluster_id", story.id + 1_000_000, "names no story"}
           ] do
-        errors = conn |> put_label(label(story, %{field => value})) |> refused!()
+        errors = conn |> put_label(label_body(story, %{field => value})) |> refused!()
         assert %{^field => [message]} = errors
         assert {field, Map.keys(errors), message =~ reason} == {field, [field], true}
       end
@@ -230,7 +230,7 @@ defmodule PortfolixirWeb.ApiV1NewsLabelsTest do
       conn: conn,
       story: story
     } do
-      form = label(story) |> Enum.map(fn {k, v} -> {"label[#{k}]", to_string(v)} end)
+      form = label_body(story) |> Enum.map(fn {k, v} -> {"label[#{k}]", to_string(v)} end)
       form_conn = put_req_header(conn, "content-type", "application/x-www-form-urlencoded")
 
       assert form_conn |> put_body(URI.encode_query(form)) |> refused_keys!() ==
@@ -239,7 +239,7 @@ defmodule PortfolixirWeb.ApiV1NewsLabelsTest do
       override = URI.encode_query([{"_method", "PUT"} | form])
       assert "_method" in (form_conn |> post("/api/v1/news/labels", override) |> refused_keys!())
 
-      assert "_json" in (conn |> put_body([%{label: label(story)}]) |> refused_keys!())
+      assert "_json" in (conn |> put_body([%{label: label_body(story)}]) |> refused_keys!())
     end
 
     # User story (the security lens: JSON's own ambiguities):
@@ -263,7 +263,7 @@ defmodule PortfolixirWeb.ApiV1NewsLabelsTest do
       # The label as JSON text, so that a key may stand in it twice.
       text = fn model, materialities ->
         "{" <> rest =
-          story |> label(%{"model" => model}) |> Map.delete("materiality") |> Jason.encode!()
+          story |> label_body(%{"model" => model}) |> Map.delete("materiality") |> Jason.encode!()
 
         "{" <> Enum.map_join(materialities, &~s("materiality":#{&1},)) <> rest
       end
@@ -298,20 +298,14 @@ defmodule PortfolixirWeb.ApiV1NewsLabelsTest do
       new = "zz#{System.unique_integer([:positive])}"
       keys = for n <- 1..20, do: "#{new}k#{n}"
 
-      assert conn |> put_label(label(story, Map.new(keys, &{&1, 1}))) |> refused_keys!() ==
+      assert conn |> put_label(label_body(story, Map.new(keys, &{&1, 1}))) |> refused_keys!() ==
                Enum.sort(keys)
 
-      assert conn |> put_label(label(story, %{"event_type" => new})) |> refused_keys!() ==
+      assert conn |> put_label(label_body(story, %{"event_type" => new})) |> refused_keys!() ==
                ["event_type"]
 
       assert Enum.filter([new | keys], &atom?/1) == []
     end
-  end
-
-  defp atom?(name) do
-    is_atom(String.to_existing_atom(name))
-  rescue
-    ArgumentError -> false
   end
 
   # User story (ADR-0056 §7; plan D-1 criterion 2: a label can change nothing
@@ -334,7 +328,10 @@ defmodule PortfolixirWeb.ApiV1NewsLabelsTest do
       before = fingerprint()
 
       more = %{"security_id" => other.id, "tier" => "primary", "status" => "promoted"}
-      assert conn |> put_label(label(story, more)) |> refused_keys!() == Enum.sort(Map.keys(more))
+
+      assert conn |> put_label(label_body(story, more)) |> refused_keys!() ==
+               Enum.sort(Map.keys(more))
+
       assert fingerprint() == before
 
       named = %{
@@ -344,7 +341,9 @@ defmodule PortfolixirWeb.ApiV1NewsLabelsTest do
         "materiality" => 3
       }
 
-      stored = conn |> put_label(label(story, named)) |> json_response(201) |> Map.fetch!("data")
+      stored =
+        conn |> put_label(label_body(story, named)) |> json_response(201) |> Map.fetch!("data")
+
       assert Map.take(stored, Map.keys(named)) == named
 
       # The journal and the derived values' version events ride every
@@ -356,7 +355,7 @@ defmodule PortfolixirWeb.ApiV1NewsLabelsTest do
     end
 
     test "no other method reaches one", %{conn: conn, story: story} do
-      body = Jason.encode!(%{label: label(story)})
+      body = Jason.encode!(%{label: label_body(story)})
 
       for method <- [:post, :patch, :delete] do
         answer = dispatch(conn, @endpoint, method, "/api/v1/news/labels", body)
@@ -419,7 +418,7 @@ defmodule PortfolixirWeb.ApiV1NewsLabelsTest do
       of_watched = thesis!(watched, "Order book shrinks")
 
       conn
-      |> put_label(label(labelled, %{"model" => "another-model"}))
+      |> put_label(label_body(labelled, %{"model" => "another-model"}))
       |> json_response(201)
 
       data = unlabeled!(conn, prompt_version: "v1")
@@ -455,7 +454,7 @@ defmodule PortfolixirWeb.ApiV1NewsLabelsTest do
       assert row_ids(under_v2) == [later.id, labelled.id, story.id]
       assert Enum.map(under_v2["theses"], & &1["note_id"]) == [note.id, of_watched.id]
 
-      of_clause = &label(story, %{"thesis_note_id" => note.id, "clause_idx" => &1})
+      of_clause = &label_body(story, %{"thesis_note_id" => note.id, "clause_idx" => &1})
       assert conn |> put_label(of_clause.(4)) |> json_response(422)
       assert conn |> put_label(of_clause.(3)) |> json_response(201)
       assert conn |> unlabeled!(prompt_version: "v1") |> row_ids() == [later.id]

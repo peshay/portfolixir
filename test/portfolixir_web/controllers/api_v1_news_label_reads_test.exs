@@ -8,12 +8,20 @@ defmodule PortfolixirWeb.ApiV1NewsLabelReadsTest do
   # write; synthetic names and hosts only, no socket.
   use PortfolixirWeb.ConnCase, async: true
 
-  import Portfolixir.NewsFixtures, only: [category!: 0, feed!: 1, label!: 2, story!: 2]
-  import Portfolixir.WorldFixtures, only: [base_world: 1, buy!: 3, create_security!: 1]
-  import PortfolixirWeb.ConnCase, only: [api_conn: 0, api_data: 1, api_data: 2]
+  import Portfolixir.NewsFixtures,
+    only: [
+      category!: 0,
+      feed!: 1,
+      held!: 3,
+      hours_ago: 2,
+      label!: 2,
+      story!: 2,
+      story_of!: 1
+    ]
 
-  alias Portfolixir.Actor
-  alias Portfolixir.Catalog
+  import Portfolixir.WorldFixtures, only: [base_world: 1]
+  import PortfolixirWeb.ConnCase, only: [api_conn: 0, api_data: 1, api_data: 2, api_errors: 2]
+
   alias Portfolixir.News.Ingest
   alias Portfolixir.News.Item
   alias Portfolixir.News.Parser.Item, as: Parsed
@@ -21,24 +29,6 @@ defmodule PortfolixirWeb.ApiV1NewsLabelReadsTest do
 
   setup do
     %{now: DateTime.utc_now() |> DateTime.truncate(:second)}
-  end
-
-  defp hours_ago(now, hours), do: DateTime.add(now, -round(hours * 3600), :second)
-
-  # The errors of a read that must be refused.
-  defp refused(path, query),
-    do: api_conn() |> get(path, query) |> json_response(422) |> Map.fetch!("errors")
-
-  defp held!(world, name, alias_token) do
-    security = create_security!(name: name, ticker: nil, asset_class: "equity")
-    buy!(world, security, quantity: "1", price: "10")
-
-    {:ok, security} =
-      Catalog.update_security(Actor.owner_ui(), security, %{
-        news_aliases: [%{token: alias_token, context: [], case: "insensitive"}]
-      })
-
-    security
   end
 
   # One aggregator item naming `token`, stored at `at`: its story's id.
@@ -50,7 +40,7 @@ defmodule PortfolixirWeb.ApiV1NewsLabelReadsTest do
         at
       )
 
-    Repo.get_by!(Item, canonical_url: link).cluster_id
+    story_of!(link)
   end
 
   defp thematic_story!(category, title, link, at) do
@@ -61,7 +51,7 @@ defmodule PortfolixirWeb.ApiV1NewsLabelReadsTest do
         at
       )
 
-    Repo.get_by!(Item, canonical_url: link).cluster_id
+    story_of!(link)
   end
 
   # Three securities and a category, each with one new story of one class:
@@ -213,7 +203,7 @@ defmodule PortfolixirWeb.ApiV1NewsLabelReadsTest do
       story = api_data("/api/v1/news/stories/#{w.report}", prompt_version: "v1")
       assert story["label"]["materiality"] == 3
 
-      assert %{"prompt_version" => _} = refused("/api/v1/news/digest", prompt_version: "v 1")
+      assert %{"prompt_version" => _} = api_errors("/api/v1/news/digest", prompt_version: "v 1")
     end
   end
 
@@ -246,7 +236,7 @@ defmodule PortfolixirWeb.ApiV1NewsLabelReadsTest do
       assert [%{"title" => "Southwind quarterly release"}] = filtered["rows"]
 
       for query <- [[cluster_id: w.report], [assignment: "unassigned"]] do
-        errors = refused("/api/v1/news/stories", query ++ [min_materiality: 1])
+        errors = api_errors("/api/v1/news/stories", query ++ [min_materiality: 1])
         assert Map.has_key?(errors, "min_materiality"), inspect(query)
       end
 
@@ -291,7 +281,7 @@ defmodule PortfolixirWeb.ApiV1NewsLabelReadsTest do
 
     for {path, base} <- paths,
         {key, value} <- [tone: 1, min_tone: 0, tone_min: 0, sort: "tone", order: "tone"] do
-      errors = refused(path, base ++ [{key, value}])
+      errors = api_errors(path, base ++ [{key, value}])
       assert Map.has_key?(errors, Atom.to_string(key)), "#{path} #{key}: #{inspect(errors)}"
     end
   end

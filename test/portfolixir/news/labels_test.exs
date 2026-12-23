@@ -7,7 +7,19 @@ defmodule Portfolixir.News.LabelsTest do
   # story. Synthetic names and hosts only, no socket.
   use Portfolixir.DataCase, async: true
 
-  import Portfolixir.NewsFixtures
+  import Portfolixir.NewsFixtures,
+    only: [
+      category!: 0,
+      feed!: 1,
+      label_body: 1,
+      label_body: 2,
+      security!: 0,
+      security!: 1,
+      story!: 1,
+      story!: 2,
+      thesis!: 2,
+      thesis!: 3
+    ]
 
   alias Portfolixir.Actor
   alias Portfolixir.Classifications
@@ -24,21 +36,6 @@ defmodule Portfolixir.News.LabelsTest do
 
   # One past the largest id the database can hold.
   @past_bigint 9_223_372_036_854_775_808
-
-  defp label(story, attrs \\ %{}) do
-    Map.merge(
-      %{
-        "cluster_id" => story.id,
-        "model" => "synthetic-model-1",
-        "prompt_version" => "v1",
-        "event_type" => "earnings",
-        "materiality" => 2,
-        "tone" => 1,
-        "confidence" => "0.85"
-      },
-      attrs
-    )
-  end
 
   # What a put of `attrs` is refused with, by field; `:created` and so on for
   # one that is not.
@@ -212,7 +209,7 @@ defmodule Portfolixir.News.LabelsTest do
       assert {:ok, :created, label} =
                News.put_label(
                  @labeller,
-                 label(story, %{"suggested_security_id" => suggested.id})
+                 label_body(story, %{"suggested_security_id" => suggested.id})
                )
 
       assert %Label{
@@ -242,7 +239,11 @@ defmodule Portfolixir.News.LabelsTest do
       assert {:ok, :updated, replaced} =
                News.put_label(
                  @labeller,
-                 label(story, %{"event_type" => "guidance", "tone" => -1, "confidence" => "0.6"})
+                 label_body(story, %{
+                   "event_type" => "guidance",
+                   "tone" => -1,
+                   "confidence" => "0.6"
+                 })
                )
 
       assert replaced.id == label.id
@@ -260,17 +261,21 @@ defmodule Portfolixir.News.LabelsTest do
       assert {:ok, :unchanged, same} =
                News.put_label(
                  @labeller,
-                 label(story, %{"event_type" => "guidance", "tone" => -1, "confidence" => "0.60"})
+                 label_body(story, %{
+                   "event_type" => "guidance",
+                   "tone" => -1,
+                   "confidence" => "0.60"
+                 })
                )
 
       assert same.id == label.id
       assert length(entries()) == 2
 
       assert {:ok, :created, other_model} =
-               News.put_label(@labeller, label(story, %{"model" => "synthetic-model-2"}))
+               News.put_label(@labeller, label_body(story, %{"model" => "synthetic-model-2"}))
 
       assert {:ok, :created, other_version} =
-               News.put_label(@labeller, label(story, %{"prompt_version" => "v2"}))
+               News.put_label(@labeller, label_body(story, %{"prompt_version" => "v2"}))
 
       assert length(Enum.uniq([label.id, other_model.id, other_version.id])) == 3
     end
@@ -300,7 +305,7 @@ defmodule Portfolixir.News.LabelsTest do
           ~w(Cluster_id CLUSTER_ID __proto__ constructor) ++
           ["m\u0430teriality", "\uFF54one", "tone\u200B", "tone\u0301"]
 
-      errors = story!(security!()) |> label(Map.new(keys, &{&1, 1})) |> refusal()
+      errors = story!(security!()) |> label_body(Map.new(keys, &{&1, 1})) |> refusal()
 
       assert Enum.sort(Map.keys(errors)) == Enum.sort(keys)
       for {key, [message]} <- errors, do: assert(message =~ "is unknown", key)
@@ -323,7 +328,7 @@ defmodule Portfolixir.News.LabelsTest do
       for {fields, message, values} <- types,
           field <- fields,
           value <- values ++ [%{"nested" => %{"security_id" => 1}}, [1, 2]] do
-        assert {field, value, refusal(label(story, %{field => value}))} ==
+        assert {field, value, refusal(label_body(story, %{field => value}))} ==
                  {field, value, %{field => [message]}}
       end
 
@@ -366,7 +371,7 @@ defmodule Portfolixir.News.LabelsTest do
           value <- values,
           do:
             assert(
-              {field, value, refused_fields(label(story, %{field => value}))} ==
+              {field, value, refused_fields(label_body(story, %{field => value}))} ==
                 {field, value, [field]}
             )
 
@@ -376,7 +381,7 @@ defmodule Portfolixir.News.LabelsTest do
             {"prompt_version", "v1\u202E", "U+202E"},
             {"prompt_version", "v\u00AD1", "U+00AD"}
           ] do
-        assert %{^field => [message]} = refusal(label(story, %{field => value}))
+        assert %{^field => [message]} = refusal(label_body(story, %{field => value}))
         assert message =~ "invisible characters" and message =~ code_point
       end
 
@@ -385,7 +390,7 @@ defmodule Portfolixir.News.LabelsTest do
 
       assert_nothing_written()
 
-      assert refusal(label(story, %{"machine_generated" => true})) == :created
+      assert refusal(label_body(story, %{"machine_generated" => true})) == :created
     end
 
     test "confidence is a plain decimal from 0 to 1, read as its value" do
@@ -398,7 +403,7 @@ defmodule Portfolixir.News.LabelsTest do
               [String.duplicate("0", 33)],
           do:
             assert(
-              {spelling, refused_fields(label(story, %{"confidence" => spelling}))} ==
+              {spelling, refused_fields(label_body(story, %{"confidence" => spelling}))} ==
                 {spelling, ["confidence"]}
             )
 
@@ -413,7 +418,7 @@ defmodule Portfolixir.News.LabelsTest do
             {String.duplicate("0", 32), "0"}
           ] do
         {:ok, _written, label} =
-          News.put_label(@labeller, label(story, %{"confidence" => spelling}))
+          News.put_label(@labeller, label_body(story, %{"confidence" => spelling}))
 
         assert {spelling, Decimal.to_string(label.confidence)} == {spelling, value}
       end
@@ -459,14 +464,14 @@ defmodule Portfolixir.News.LabelsTest do
             {"past the last clause", story, %{"thesis_note_id" => note.id, "clause_idx" => 3},
              "clause_idx"}
           ],
-          do: assert({name, refused_fields(label(story, attrs))} == {name, [field]})
+          do: assert({name, refused_fields(label_body(story, attrs))} == {name, [field]})
 
       assert_nothing_written()
 
       last = %{"thesis_note_id" => note.id, "clause_idx" => 2, "materiality" => 3}
-      assert {:ok, :created, label} = News.put_label(@labeller, label(story, last))
+      assert {:ok, :created, label} = News.put_label(@labeller, label_body(story, last))
       assert {label.thesis_note_id, label.clause_idx} == {note.id, 2}
-      assert refusal(label(theme)) == :created
+      assert refusal(label_body(theme)) == :created
     end
 
     # User story (ADR-0056 §7: news.unlabeled offers "the active thesis's
@@ -495,8 +500,8 @@ defmodule Portfolixir.News.LabelsTest do
       of_old = %{"thesis_note_id" => old.id, "clause_idx" => 3}
       of_withdrawn = %{"thesis_note_id" => withdrawn.id, "clause_idx" => 1}
 
-      assert refused_fields(label(story!(superseded), of_old)) == ["thesis_note_id"]
-      assert refused_fields(label(story!(retracted), of_withdrawn)) == ["thesis_note_id"]
+      assert refused_fields(label_body(story!(superseded), of_old)) == ["thesis_note_id"]
+      assert refused_fields(label_body(story!(retracted), of_withdrawn)) == ["thesis_note_id"]
       assert [%{note_id: offered}] = News.unlabeled("v1", 10).theses
       assert offered == new.id
     end
@@ -548,7 +553,7 @@ defmodule Portfolixir.News.LabelsTest do
     test "retention deletes the story and keeps its label" do
       at = DateTime.utc_now()
       story = story!(security!(), at: at)
-      assert {:ok, :created, label} = News.put_label(@labeller, label(story))
+      assert {:ok, :created, label} = News.put_label(@labeller, label_body(story))
 
       assert {:ok, %{stories_deleted: 1}} = Retention.run(DateTime.add(at, 91 * 86_400))
       assert Repo.get(Cluster, story.id) == nil

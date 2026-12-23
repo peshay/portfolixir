@@ -7,7 +7,15 @@ defmodule Portfolixir.News.SchedulerTest do
   import ExUnit.CaptureLog
 
   import Portfolixir.NewsFixtures,
-    only: [category!: 0, feed!: 1, rss: 1, security!: 0, serve: 1]
+    only: [
+      category!: 0,
+      feed!: 1,
+      issuer_feed!: 0,
+      issuer_feed!: 2,
+      rss: 1,
+      security!: 0,
+      serve: 1
+    ]
 
   alias Portfolixir.News
   alias Portfolixir.News.Feed
@@ -16,9 +24,6 @@ defmodule Portfolixir.News.SchedulerTest do
   alias Portfolixir.Repo
 
   @t0 ~U[2026-11-07 10:00:00.000000Z]
-
-  defp issuer_feed!(attrs \\ %{}),
-    do: feed!(Map.merge(%{class: "issuer", security_id: security!().id}, attrs))
 
   defp items(feed), do: Repo.all(from(i in Item, where: i.feed_id == ^feed.id))
 
@@ -63,7 +68,7 @@ defmodule Portfolixir.News.SchedulerTest do
         assert Scheduler.due?(fetched, DateTime.add(@t0, feed.interval_minutes, :minute))
       end
 
-      own = issuer_feed!(%{interval_minutes: 5})
+      own = issuer_feed!(security!(), %{interval_minutes: 5})
       assert Scheduler.due?(%{own | last_fetch_at: @t0}, DateTime.add(@t0, 5, :minute))
 
       refute Scheduler.due?(%{own | enabled: false}, @t0)
@@ -75,7 +80,7 @@ defmodule Portfolixir.News.SchedulerTest do
 
     test "with no enabled feed nothing is requested" do
       test_pid = self()
-      issuer_feed!(%{enabled: false})
+      issuer_feed!(security!(), %{enabled: false})
 
       plug = fn conn ->
         send(test_pid, :requested)
@@ -271,7 +276,7 @@ defmodule Portfolixir.News.SchedulerTest do
     end
 
     test "fetch_now fetches one feed on demand, and refuses a disabled or unknown one" do
-      feed = issuer_feed!(%{interval_minutes: 180})
+      feed = issuer_feed!(security!(), %{interval_minutes: 180})
       body = rss([%{title: "Northwind ships", link: "https://newsroom.example.com/s/9"}])
 
       assert {:ok, %{stored: 1}} = News.fetch_now(feed.id, static(body) ++ [now: @t0])
@@ -279,7 +284,7 @@ defmodule Portfolixir.News.SchedulerTest do
       assert {:ok, %{stored: 0, known: 1}} =
                News.fetch_now(feed.id, static(body) ++ [now: DateTime.add(@t0, 1, :minute)])
 
-      disabled = issuer_feed!(%{enabled: false})
+      disabled = issuer_feed!(security!(), %{enabled: false})
       assert {:error, :disabled} = News.fetch_now(disabled.id, [])
       assert {:error, :not_found} = News.fetch_now(-1, [])
     end

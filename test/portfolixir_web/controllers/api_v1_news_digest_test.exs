@@ -8,18 +8,23 @@ defmodule PortfolixirWeb.ApiV1NewsDigestTest do
   # synthetic names and hosts only, no socket.
   use PortfolixirWeb.ConnCase, async: true
 
-  import Portfolixir.NewsFixtures, only: [category!: 0, feed!: 1]
+  import Portfolixir.NewsFixtures,
+    only: [
+      category!: 0,
+      feed!: 1,
+      held!: 2,
+      held!: 3,
+      hours_ago: 2,
+      issuer_feed!: 1,
+      security!: 1,
+      story_of!: 1
+    ]
 
-  import Portfolixir.WorldFixtures,
-    only: [base_world: 1, bucket!: 1, buy!: 3, create_security!: 1, view!: 2, view_over!: 2]
-
+  import Portfolixir.WorldFixtures, only: [base_world: 1, bucket!: 1, view!: 2, view_over!: 2]
   import PortfolixirWeb.ConnCase, only: [api_conn: 0, api_data: 2]
 
-  alias Portfolixir.Actor
-  alias Portfolixir.Catalog
   alias Portfolixir.News.DigestConsumer
   alias Portfolixir.News.Ingest
-  alias Portfolixir.News.Item
   alias Portfolixir.News.Parser.Item, as: Parsed
   alias Portfolixir.Repo
 
@@ -28,8 +33,6 @@ defmodule PortfolixirWeb.ApiV1NewsDigestTest do
   setup do
     %{now: DateTime.utc_now() |> DateTime.truncate(:second)}
   end
-
-  defp hours_ago(now, hours), do: DateTime.add(now, -round(hours * 3600), :second)
 
   defp iso(%DateTime{} = at), do: DateTime.to_iso8601(at)
 
@@ -44,28 +47,7 @@ defmodule PortfolixirWeb.ApiV1NewsDigestTest do
     assert stored == length(items)
   end
 
-  defp issuer_feed!(security), do: feed!(%{class: "issuer", security_id: security.id})
-
   defp digest(query \\ []), do: api_data(@path, query)
-
-  defp listed!(name), do: create_security!(name: name, ticker: nil, asset_class: "equity")
-
-  # A held security; with `alias_token` the matcher finds it by that word.
-  defp held!(world, name, alias_token \\ nil) do
-    security = listed!(name)
-    buy!(world, security, quantity: "1", price: "10")
-
-    if alias_token do
-      {:ok, _security} =
-        Catalog.update_security(Actor.owner_ui(), security, %{
-          news_aliases: [%{token: alias_token, context: [], case: "insensitive"}]
-        })
-    end
-
-    security
-  end
-
-  defp story_of!(url), do: Repo.get_by!(Item, canonical_url: url).cluster_id
 
   # User story (ADR-0056 §7, §9, §11):
   # As the operator's agent starting a run,
@@ -99,7 +81,7 @@ defmodule PortfolixirWeb.ApiV1NewsDigestTest do
     north = held!(world, "Northwind Harbour Logistics AG", "Northwind")
     south = held!(world, "Southwind Shipping SE", "Southwind")
     quiet = held!(world, "Quiet Mills plc")
-    outside = listed!("Outside Holdings")
+    outside = security!("Outside Holdings")
     category = category!()
 
     for {feed, items, hours} <- [

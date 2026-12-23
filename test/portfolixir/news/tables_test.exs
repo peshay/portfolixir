@@ -9,7 +9,8 @@ defmodule Portfolixir.News.TablesTest do
   # same raw rows and the same reading of the constraint that refused one.
   use Portfolixir.DataCase, async: true
 
-  import Portfolixir.NewsFixtures, only: [category!: 0, feed!: 1, security!: 0, security!: 1]
+  import Portfolixir.NewsFixtures,
+    only: [category!: 0, feed!: 1, issuer_feed!: 1, security!: 0, security!: 1]
 
   alias Portfolixir.Actor
   alias Portfolixir.Classifications
@@ -33,9 +34,6 @@ defmodule Portfolixir.News.TablesTest do
 
   @hash String.duplicate("a", 64)
   @other_hash String.duplicate("b", 64)
-
-  defp issuer_feed!(security),
-    do: feed!(%{class: "issuer", security_id: security.id})
 
   defp item_attrs(feed, attrs) do
     Map.merge(

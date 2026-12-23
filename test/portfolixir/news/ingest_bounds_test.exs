@@ -9,7 +9,7 @@ defmodule Portfolixir.News.IngestBoundsTest do
 
   import Ecto.Query
   import Portfolixir.DatabaseProbe, only: [capture_queries: 1]
-  import Portfolixir.NewsFixtures
+  import Portfolixir.NewsFixtures, only: [feed!: 1, security!: 0]
 
   alias Portfolixir.Actor
   alias Portfolixir.News.Ingest
