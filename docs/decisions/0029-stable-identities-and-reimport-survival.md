@@ -500,9 +500,10 @@ different references one key, so one preview decision applied to both
   its form. One key standing for two references **fails closed**: both are
   a decision no choice settles, and the apply is refused.
 - Pinned by `import_hash_test.exs` (a digest computed with the Sprint 15
-  formula) and `import_hash_reimport_test.exs` (a re-import of a row stored
+  formula), `reimport_older_readings_test.exs` (a re-import of a row stored
   under that formula books nothing; two rows that joined to one string both
-  book; two references that joined to one string resolve separately).
+  book) and `security_resolver_test.exs` (two references that joined to one
+  string resolve separately).
 
 **A split-off tax refund books with its row** (F37; risk-tier: idempotency).
 The parsers split a negative tax of a row into a `tax_refund` companion

@@ -1,17 +1,23 @@
 defmodule Portfolixir.PPExport do
   @moduledoc """
   Portfolio Performance exports with synthetic rows: the JSON rows a test
-  names, the file around them, its preview, and tables of rows read against
-  what each becomes.
+  names, the file around them, its preview, tables of rows read against what
+  each becomes, and a file applied, once and again.
   """
 
-  import ExUnit.Assertions, only: [flunk: 1]
+  import ExUnit.Assertions, only: [assert: 1, flunk: 1]
 
+  alias Portfolixir.Catalog
   alias Portfolixir.Catalog.Isin
   alias Portfolixir.Imports
+  alias Portfolixir.Imports.Applier.Result
   alias Portfolixir.Imports.Entry
   alias Portfolixir.Imports.PortfolioPerformance
   alias Portfolixir.Imports.Preview
+  alias Portfolixir.Ledger
+  alias Portfolixir.Portfolios
+
+  @fixtures Path.expand("fixtures/portfolio_performance", __DIR__)
 
   @csv_header "Datum;Typ;Wertpapier;Stück;Kurs;Betrag;Gebühren;Steuern;Gesamtpreis;Konto;Gegenkonto;Notiz;Quelle"
 
@@ -67,6 +73,10 @@ defmodule Portfolixir.PPExport do
   @doc "The CSV export that holds `lines`, under its header."
   @spec csv([String.t()]) :: String.t()
   def csv(lines) when is_list(lines), do: Enum.join([@csv_header | lines], "\n") <> "\n"
+
+  @doc "The export stored as `fixtures/portfolio_performance/<name>`."
+  @spec fixture!(String.t()) :: String.t()
+  def fixture!(name), do: File.read!(Path.join(@fixtures, name))
 
   @doc "The preview of an export that must hold no row in error; its name tells JSON from CSV."
   @spec parse!(String.t(), String.t()) :: Preview.t()
@@ -183,6 +193,54 @@ defmodule Portfolixir.PPExport do
           do: %{entry | gross_amount: entry.hash_amount, price: entry.hash_price || entry.price}
 
     %{preview | entries: old}
+  end
+
+  @doc "Applies `preview` to `portfolio`, which must take the file; answers the apply's result."
+  @spec apply!(Preview.t(), struct()) :: Result.t()
+  def apply!(%Preview{} = preview, %{id: portfolio_id}) do
+    case Imports.apply(preview, %{portfolio_id: portfolio_id}) do
+      {:ok, %Result{} = result} -> result
+      other -> flunk("the apply is refused: #{inspect(other)}")
+    end
+  end
+
+  @doc """
+  Applies `preview` to a `portfolio` that already holds every row of it:
+  nothing may be created and no balance move, and the result must name each
+  row it skipped, as the preview counted them. Answers the layer that
+  recognised each row (`:hash`, `:retired`, `:economics`), a split-off refund
+  under its own row name.
+  """
+  @spec redrop!(Preview.t(), struct()) :: %{(pos_integer() | String.t()) => atom()}
+  def redrop!(%Preview{} = preview, portfolio) do
+    before = held(portfolio)
+    %{total: counted} = Imports.reimport_counts(preview, portfolio_id: portfolio.id)
+    result = apply!(preview, portfolio)
+    layers = Map.new(result.duplicate_entries, &{&1.row, &1.layer})
+
+    # The file's name, for a test that drops several.
+    file = preview.source_filename
+    assert {file, held(portfolio)} == {file, before}
+    assert {file, result.created_transactions} == {file, 0}
+    assert {file, Enum.sort(Map.keys(layers))} == {file, Enum.sort(source_rows(preview))}
+
+    assert {file, Map.reject(counted, fn {_layer, rows} -> rows == 0 end)} ==
+             {file, Enum.frequencies(Map.values(layers))}
+
+    layers
+  end
+
+  defp source_rows(%Preview{entries: entries}),
+    do: entries |> Entry.flatten() |> Enum.map(& &1.source_row)
+
+  defp held(portfolio) do
+    %{
+      cash_accounts: Portfolios.count_cash_accounts(),
+      depots: length(Portfolios.list_securities_accounts()),
+      securities: Catalog.count_securities(),
+      bookings: Ledger.count_transactions(),
+      balances: Ledger.cash_balances(portfolio_id: portfolio.id)
+    }
   end
 
   @doc "The valid ISIN of `prefix` (two letters, such as `\"XF\"`) and the number `n`."

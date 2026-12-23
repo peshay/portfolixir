@@ -8,8 +8,7 @@ defmodule Portfolixir.Imports.CashCorrectionTest do
   # own.
   #
   # The old readings are rebuilt from the entries the parsers give today, as
-  # `csv_gesamtpreis_reimport_test.exs` and `negative_tax_reimport_test.exs`
-  # rebuild them: each row's cash set to its hash amount (a PP CSV row's
+  # `reimport_older_readings_test.exs` rebuilds them: each row's cash set to its hash amount (a PP CSV row's
   # Betrag, a converter row's Betrag, a JSON row's `amount`) and a JSON
   # trade's price to its hash price, which is what the importer booked
   # before ADR-0053 and its amendment; a split-off refund is booked as it
