@@ -437,6 +437,9 @@ async function noteClamp(browser) {
     expectNotes(errors, label, notes, limit);
     if (width === 1200 && notes.every((note) => note.whole > limit)) errors.push(label + "every note is cut");
 
+    // A note that is wrong at rest has no button to try, or the wrong one.
+    if (errors.length > 0) break;
+
     const cut = notes.find((note) => note.whole > limit);
     if (!cut) {
       errors.push(label + "no note is cut");
