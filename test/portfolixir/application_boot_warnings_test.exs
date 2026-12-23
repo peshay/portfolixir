@@ -1,10 +1,22 @@
 defmodule Portfolixir.ApplicationBootWarningsTest do
   # The wiring changes the application environment, so the module runs alone.
-  use ExUnit.Case, async: false
+  use Portfolixir.DataCase, async: false
 
   import ExUnit.CaptureLog
 
+  alias Portfolixir.Actor
+  alias Portfolixir.BootConfig
+  alias Portfolixir.Catalog
+  alias Portfolixir.Catalog.LogoStore
+  alias Portfolixir.Classifications
+  alias Portfolixir.Dashboards
+  alias Portfolixir.Fx.ExchangeRate
+  alias Portfolixir.LibSource
+  alias Portfolixir.LogoFixtures
   alias Portfolixir.RuntimeConfig
+  alias Portfolixir.StoredRows
+  alias Portfolixir.WorldFixtures
+  alias PortfolixirWeb.SocketCrashReport
 
   # User story (#930):
   # As an operator who turned on PHX_FORCE_SSL in the Compose deployment,
@@ -223,4 +235,143 @@ defmodule Portfolixir.ApplicationBootWarningsTest do
     refute log =~ exposure
     refute log =~ short
   end
+
+  # The switches of the boot steps; config/test.exs turns the database ones off.
+  @step_switches [
+    :redact_socket_crash_reports,
+    :seed_builtins_on_boot,
+    :seed_starters_on_boot,
+    :reconcile_logos_on_boot,
+    :report_non_positive_rates_on_boot
+  ]
+
+  # User story:
+  # As the operator of a release,
+  # I want every step the boot takes once its supervisor is up to run on every
+  # start, with nothing of mine configured,
+  # so that the log filter, the seeds, the logo check and the warnings are
+  # never missing without a word.
+  #
+  # Acceptance criteria:
+  # - `start/2` calls `after_start/0` once the supervisor answered, under no
+  #   condition of its own.
+  # - Under the configuration a release boots with, `after_start/0` installs the
+  #   crash-log filter, seeds the built-in trees and the starter dashboards,
+  #   marks a stored logo whose file is gone, logs the exposure warnings and
+  #   names a stored rate that is not positive.
+  describe "a release's boot" do
+    test "start/2 runs the steps once the supervisor is up" do
+      assert runs_steps?(LibSource.read!("lib/portfolixir/application.ex"))
+
+      for body <- [
+            "after_start()\n{:ok, pid}",
+            ":ok = after_start()\n{:ok, pid}",
+            "__MODULE__.after_start()\n{:ok, pid}"
+          ] do
+        assert runs_steps?(start(body)), body
+      end
+
+      for body <- [
+            "{:ok, pid}",
+            "# after_start()\n{:ok, pid}",
+            "if Application.get_env(:portfolixir, :boot_steps), do: after_start()\n{:ok, pid}",
+            "warn_if_exposed()\n{:ok, pid}",
+            "{:ok, pid}\nelse\nerror ->\nafter_start()\nerror"
+          ] do
+        refute runs_steps?(start(body)), body
+      end
+    end
+
+    test "after_start/0 takes every step under a release's configuration" do
+      release = BootConfig.release!()
+
+      previous =
+        Map.new([LogoStore | @step_switches], &{&1, Application.fetch_env(:portfolixir, &1)})
+
+      on_exit(fn ->
+        :logger.remove_primary_filter(SocketCrashReport)
+        Enum.each(previous, fn {key, value} -> restore(key, value) end)
+      end)
+
+      Enum.each(@step_switches, &restore(&1, Keyword.fetch(release, &1)))
+
+      logos = Application.get_env(:portfolixir, LogoStore, [])
+      logos = Keyword.put(logos, :storage_dir, LogoFixtures.logo_dir!())
+      Application.put_env(:portfolixir, LogoStore, logos)
+
+      security = WorldFixtures.create_security!()
+
+      {:ok, security} =
+        Catalog.put_logo_attributes(Actor.owner_ui(), security, %{
+          "logo_path" => "/security_logos/#{security.id}.png"
+        })
+
+      StoredRows.store_past_changeset!(%ExchangeRate{
+        base_currency: "EUR",
+        quote_currency: "USD",
+        date: ~D[2026-02-03],
+        rate: Decimal.new(0),
+        source: "ecb"
+      })
+
+      Application.put_env(:portfolixir, :trusted_proxies, [])
+
+      log =
+        capture_log([level: :warning], fn ->
+          assert Portfolixir.Application.after_start() == :ok
+
+          for pid <- Task.Supervisor.children(Portfolixir.LogoSupervisor) do
+            ref = Process.monitor(pid)
+            assert_receive {:DOWN, ^ref, :process, ^pid, _reason}, 5_000
+          end
+        end)
+
+      assert List.keymember?(:logger.get_primary_config().filters, SocketCrashReport, 0)
+      assert Classifications.get_classification_by_key("asset_class")
+      assert Classifications.get_classification_by_key("currency")
+      assert Dashboards.list_dashboards() != []
+      assert Catalog.logo_status(Catalog.get_security!(security.id)).file_missing
+      assert log =~ "PORTFOLIXIR_TRUSTED_PROXIES"
+      assert log =~ "EUR/USD on 2026-02-03"
+    end
+  end
+
+  defp restore(key, {:ok, value}), do: Application.put_env(:portfolixir, key, value)
+  defp restore(key, :error), do: Application.delete_env(:portfolixir, key)
+
+  defp start(body) do
+    """
+    defmodule Portfolixir.Application do
+      def start(_type, _args) do
+        with {:ok, pid} <- Supervisor.start_link(children(), strategy: :one_for_one) do
+          #{body}
+        end
+      end
+
+      def after_start, do: :ok
+    end
+    """
+  end
+
+  # Whether `after_start/0` is a line of its own where `start/2` goes on with
+  # the supervisor's `{:ok, pid}`.
+  defp runs_steps?(source) do
+    [body] = for {:start, _head, body} <- LibSource.defs(LibSource.parse!(source)), do: body[:do]
+
+    Enum.any?(lines(body), fn
+      {:after_start, _, []} -> true
+      {{:., _, [{:__MODULE__, _, _}, :after_start]}, _, []} -> true
+      _line -> false
+    end)
+  end
+
+  defp lines({:__block__, _, lines}), do: Enum.flat_map(lines, &lines/1)
+  defp lines({:=, _, [_left, right]}), do: lines(right)
+  defp lines({:with, _, clauses}), do: lines(List.last(clauses)[:do])
+
+  defp lines({:case, _, [_supervisor, [do: branches]]}) do
+    for {:->, _, [[{:ok, _pid}], line]} <- branches, line <- lines(line), do: line
+  end
+
+  defp lines(line), do: [line]
 end
