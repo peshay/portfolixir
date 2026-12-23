@@ -245,6 +245,62 @@ defmodule Portfolixir.Portfolios.Performance.IRRTest do
              }
     end
 
+    # The summary of a window of `days` days from 2026-01-01, whose value at
+    # each day's end and whose flows are given by the day they start to hold.
+    defp walked(days, values, flows) do
+      dates = Enum.map(0..days, &Date.add(~D[2026-01-01], &1))
+
+      {series, _value} =
+        Enum.map_reduce(Enum.with_index(dates), "0", fn {date, day}, value ->
+          value = Map.get(values, day, value)
+          {%{date: date, value: dec(value), flow: dec(Map.get(flows, day, "0"))}, value}
+        end)
+
+      %{
+        start_date: hd(dates),
+        end_date: List.last(dates),
+        start_value: dec("0"),
+        end_value: List.last(series).value,
+        series: series
+      }
+    end
+
+    # Acceptance criterion (ADR-0034 §2: annualizing a short window explodes
+    # the figure): a rate the annual solve cannot reach is stated for the
+    # window only where the window held money on every one of its days. The
+    # rate of three days compounded over the 352 without money is a return
+    # nobody made.
+    test "is null where the window held no money on some of its days" do
+      # Bought three days before the end, up 6 %: 1.06^(355/3) - 1 = 986.
+      late = walked(355, %{352 => "10000", 355 => "10600"}, %{352 => "10000"})
+      assert IRR.for_summary(late) == %{irr: nil, mwr: nil}
+
+      # Bought on day 4 and sold, its money gone, on day 7.
+      closed =
+        walked(355, %{4 => "10000", 7 => "0"}, %{4 => "10000", 7 => "-10600"})
+
+      assert IRR.for_summary(closed) == %{irr: nil, mwr: nil}
+
+      # Held to day 3 (+7 %), and again from day 352 (+8 %): the flows reach
+      # from the first day to the last, the money does not.
+      gap =
+        walked(
+          355,
+          %{0 => "1000", 3 => "0", 352 => "10000", 355 => "10800"},
+          %{0 => "1000", 3 => "-1070", 352 => "10000"}
+        )
+
+      assert IRR.for_summary(gap) == %{irr: nil, mwr: nil}
+
+      # A loss of 30 % in three days: the year's rate is at the floor.
+      lost = walked(355, %{352 => "10000", 355 => "7000"}, %{352 => "10000"})
+      assert IRR.for_summary(lost) == %{irr: dec("-0.999999"), mwr: nil}
+
+      # All the money may leave on the last day: it was in on every day.
+      last_day = walked(6, %{0 => "1000", 6 => "0"}, %{0 => "1000", 6 => "-1130"})
+      assert IRR.for_summary(last_day) == %{irr: nil, mwr: dec("0.130000")}
+    end
+
     test "is null where several rates solve the flows" do
       # 1000 in, 1750 out after ten days, 1750 in again, 900 left: -71.9 %
       # and +734 % a year both solve it, and the annual solve finds neither.

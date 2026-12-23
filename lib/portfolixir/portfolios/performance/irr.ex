@@ -61,6 +61,13 @@ defmodule Portfolixir.Portfolios.Performance.IRR do
   invented. Both figures come from the one unrounded root, each rounded once.
   The annual rate is `nil` above 1000 (100,000 % a year), Newton's own limit.
 
+  The second solve states the MWR of a window that **held money on every one
+  of its days**, and only there. Where it did not (a view whose first position
+  was bought inside the window, a portfolio paid out before its end), the rate
+  of the days with money would be compounded over the days without: +6 % in
+  three days reads 98,600 % for a year to date, the explosion §2 keeps off the
+  screen. The MWR is then `nil`, as the annual rate above the limit is.
+
   There is no rate in every degenerate case: fewer than two cashflows, all
   flows the same sign, one shared date, an amount outside the range the one
   float step carries (a non-zero magnitude below #{"1e-300"} or above
@@ -105,8 +112,10 @@ defmodule Portfolixir.Portfolios.Performance.IRR do
 
   Builds the cashflow vector from the summary's `start_value`, daily `series`
   flows and `end_value`, then solves `NPV(r) = 0`. Each figure is a
-  `Decimal.t()` or `nil`; `irr` alone is `nil` where the year's rate lies
-  above 1000.
+  `Decimal.t()` or `nil`. `irr` alone is `nil` where the year's rate lies
+  above 1000 and the window held money on each of its days, as the `value` of
+  its `series` says; where it did not, `mwr` is `nil` for a year's rate the
+  annual solve cannot reach.
 
   Options (all injectable for deterministic tests):
 
@@ -120,12 +129,30 @@ defmodule Portfolixir.Portfolios.Performance.IRR do
   def for_summary(summary, opts \\ []) when is_map(summary) do
     case root(cashflows(summary), opts) do
       {:ok, root} ->
-        days = Date.diff(summary.end_date, summary.start_date)
-        %{irr: annual(root), mwr: finalize(rate_over(root, days))}
+        %{irr: annual(root), mwr: period(root, summary)}
 
       {:error, _reason} ->
         %{irr: nil, mwr: nil}
     end
+  end
+
+  # The window's own rate. A root of the annual solve is restated for the
+  # window's days as it always was; one only the second solve found is stated
+  # where money was in on each of them, never stretched over days without.
+  defp period({_rate, unit} = root, summary) do
+    if unit == @days_per_year or held_throughout?(summary) do
+      root |> rate_over(Date.diff(summary.end_date, summary.start_date)) |> finalize()
+    end
+  end
+
+  # A value above zero at the end of every day before the window's last: the
+  # money may leave, or be lost, on the last day itself.
+  defp held_throughout?(%{series: series, end_date: end_date}) do
+    Enum.all?(series, fn
+      %{date: ^end_date} -> true
+      %{value: %Decimal{} = value} -> Decimal.compare(value, @zero) == :gt
+      _without_value -> true
+    end)
   end
 
   @doc """

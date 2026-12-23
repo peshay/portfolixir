@@ -4308,7 +4308,13 @@ Beispiel-Payloads für Konten:
   Daten erreichen; die Abfrage scheitert an einem solchen Betrag nie, und
   `computation_basis.gaps` nennt diese Fälle (E25 S4). Nur `irr` ist `null`,
   wenn die Rate eines Jahres über 1000 (100.000 % im Jahr) liegt, wie bei einem
-  Gewinn von 2 % an einem Tag, wo `mwr` `"0.02"` liest. Der Preis eines
+  Gewinn von 2 % an einem Tag, wo `mwr` `"0.02"` liest. Bei einer solchen Rate
+  und bei einem Verlust, dessen Jahresrate unter -0.999999 liegt, ist auch `mwr`
+  `null`, wenn im Fenster an manchen Tagen kein Geld lag (eine
+  Ansicht, deren erste Position vor drei Tagen gekauft wurde, ein Portfolio, das
+  vor dem Ende des Fensters ausgezahlt wurde): Die Rate der Tage mit Geld, über
+  die Tage ohne Geld fortgeschrieben, läse 6 % in drei Tagen als rund 98.600 %
+  für das laufende Jahr. Der Preis eines
   Wertpapiers an jedem Tag ist die eine Regel von ADR-0010, die die
   Bewertung für heute liest (siehe den Bewertungs-Endpunkt), aus den
   eigenen Buchungen des gelaufenen Portfolios; `computation_basis.gaps`

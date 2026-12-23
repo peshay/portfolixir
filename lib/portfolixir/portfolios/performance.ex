@@ -837,7 +837,12 @@ defmodule Portfolixir.Portfolios.Performance do
           "carries (a non-zero magnitude below 1e-300 or above 1e300, which only " <>
           "implausible stored data reaches). irr alone is null when the year's rate lies " <>
           "above 1000 (100,000 % a year), as it does for a gain of 2 % in one day; mwr " <>
-          "is then still given. irr and mwr never read at or below -1: " <>
+          "is then still given where the window held a value above zero at the end of " <>
+          "every day before its last. Where it did not (a view whose first position was " <>
+          "bought inside the window, a portfolio paid out before its end), mwr is null for " <>
+          "such a rate, and for a loss whose year's rate lies below -0.999999: the rate of " <>
+          "the days with money would be compounded over the days without. " <>
+          "irr and mwr never read at or below -1: " <>
           "a rate that rounds there reads -0.999999, the solver's floor",
       assumptions:
         "result = end_value − start_value − net_external_flows over the window, in the " <>

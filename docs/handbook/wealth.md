@@ -458,9 +458,13 @@ capital** (period opening value plus net external flows), the **wealth
 multiple** (end value ÷ invested capital; `n/a` at zero or negative net
 invested — never a negative multiple) and the **period MWR**, the
 non-annualized form of the IRR that short windows display. A window of a few
-days has it too, however large the year's rate would be: a portfolio without
-flows that gains 2.5 % by 2 January reads an MWR of 2.5 % for the year to
-date. Exactly four
+days has it too, however large the year's rate would be, as long as money was
+in it on every day: a portfolio without flows that gains 2.5 % by 2 January
+reads an MWR of 2.5 % for the year to date. Where a view or a portfolio held
+nothing on some of the days and the year's rate lies above 100,000 %, or at
+-100 %, the MWR shows `—`, because the rate of a few days would otherwise be
+stretched over the whole period; the period's result beside it says what they
+made. Exactly four
 transaction kinds count as external flows — deposit, removal, inbound and
 outbound delivery (at full transaction value) — plus the balance
 adjustment's jump; everything else (dividends, interest, fees, taxes,

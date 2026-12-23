@@ -506,9 +506,13 @@ Kapital** (Wert zum Periodenbeginn plus externe Nettoflüsse), den
 eingesetztem Kapital von null oder darunter — nie ein negativer
 Multiplikator) und die **Perioden-MWR**, die nicht annualisierte Form des
 IRR, die kurze Fenster anzeigen. Auch ein Fenster von wenigen Tagen hat sie,
-wie groß die Rate eines ganzen Jahres auch wäre: ein Portfolio ohne Flüsse, das
-bis zum 2. Januar 2,5 % gewinnt, zeigt für das laufende Jahr eine MWR von
-2,5 %. Genau vier
+wie groß die Rate eines ganzen Jahres auch wäre, solange an jedem Tag Geld darin
+lag: ein Portfolio ohne Flüsse, das bis zum 2. Januar 2,5 % gewinnt, zeigt für
+das laufende Jahr eine MWR von 2,5 %. Hielt eine Ansicht oder ein Portfolio an
+manchen Tagen nichts und liegt die Rate eines Jahres über 100.000 % oder bei
+-100 %, zeigt die MWR `—`, weil die Rate weniger Tage sonst auf den ganzen
+Zeitraum hochgerechnet würde; was sie gebracht haben, sagt das Ergebnis des
+Zeitraums daneben. Genau vier
 Buchungsarten zählen als externe
 Flüsse — Einzahlung, Entnahme, Ein- und Auslieferung (zum vollen
 Transaktionswert) — plus der Sprung einer Saldo-Anpassung; alles andere

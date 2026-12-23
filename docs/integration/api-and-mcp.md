@@ -3929,7 +3929,12 @@ Example account payloads:
   fails on such an amount, and `computation_basis.gaps` names these cases
   (E25 S4). `irr` alone is `null` when the year's rate lies above 1000
   (100,000 % a year), as it does for a gain of 2 % in one day, where `mwr`
-  reads `"0.02"`. A security's price on each day is ADR-0010's one rule, the one
+  reads `"0.02"`. For such a rate, and for a loss whose year's rate lies below
+  -0.999999, `mwr` is `null` as well where the window
+  held no money on some of its days (a view whose first position was bought
+  three days ago, a portfolio paid out before the window's end): the rate of
+  the days with money, compounded over the days without, would read 6 % in
+  three days as about 98,600 % for a year to date. A security's price on each day is ADR-0010's one rule, the one
   the valuation reads for today (see the valuation endpoint), from the
   walked portfolio's own bookings; `computation_basis.gaps` states it.
   Unknown portfolios return
