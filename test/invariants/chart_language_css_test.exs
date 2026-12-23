@@ -24,12 +24,11 @@ defmodule Portfolixir.Invariants.ChartLanguageCssTest do
              --chart-rule --chart-text --chart-surface --chart-line --chart-line-mini
              --chart-edge --chart-type --chart-band --chart-mark)
 
-  # The properties that paint: a colour or an opacity.
-  @paint ~w(fill stroke color background background-color background-image stop-color
-            border border-top border-right border-bottom border-left border-color
-            outline outline-color box-shadow text-shadow filter text-decoration-color
-            caret-color column-rule-color
-            fill-opacity stroke-opacity stop-opacity opacity)
+  # A property paints when its name speaks of a colour, an opacity or a thing
+  # drawn in one, unless it ends on that thing's shape. A name this does not
+  # know as a shape is read as paint; a custom property paints nothing itself.
+  @paint ~r/\A(?!--).*(?:color|opacity|background|border|outline|shadow|fill|stroke|filter|mask|column-rule|text-decoration|text-emphasis)/
+  @shape ~r/-(?:width|style|radius|collapse|spacing|offset|linecap|linejoin|miterlimit|dasharray|dashoffset|size|position|repeat|clip|origin|adjust)\z|\Afill-rule\z/
 
   # A value that paints with nothing of its own.
   @neutral ~w(none transparent currentcolor inherit initial unset 0)
@@ -68,23 +67,23 @@ defmodule Portfolixir.Invariants.ChartLanguageCssTest do
       for {_selector, "--chart-" <> _ = token, _value} <- Stylesheet.declarations(region),
           do: token
 
-    elsewhere =
-      for {_selector, token, _value} <- Stylesheet.declarations(outside),
-          token in defined,
-          do: token
-
     assert @tokens -- defined == [], "the chart language defines no such token"
     assert twice(region) == [], "a token of the chart language is defined twice"
-    assert elsewhere == [], "a token of the chart language is defined again outside its region"
+
+    assert redefined(region, outside) == [],
+           "a token of the chart language is defined again outside its region"
   end
 
-  test "the check names a token defined twice" do
+  test "the check names a token defined twice, in the region or outside it" do
     css = """
     :root { --chart-zero: var(--color-border-strong); --chart-series: var(--color-accent); }
     [data-theme] { --chart-zero: color-mix(in oklab, var(--color-text-muted) 60%, transparent); }
     """
 
     assert twice(css) == ["--chart-zero"]
+
+    outside = ".dash-tile { --chart-series: var(--color-text); --chart-own: 1px; }"
+    assert redefined(css, outside) == ["--chart-series"]
   end
 
   # User story (ADR-0062's amendment of 2026-12-08, rule 7):
@@ -120,6 +119,8 @@ defmodule Portfolixir.Invariants.ChartLanguageCssTest do
     .chart-plot__wash { background: color-mix(in srgb, var(--chart-band) 12%, transparent); }
     .chart-plot__mix { background: color-mix(in srgb, var(--chart-band), teal); }
     .chart-plot__edge { border-bottom: 1px solid rgb(90 101 119); }
+    .chart-plot__side { border-inline-start: 1px solid teal; border-radius: 2px; stroke-width: 2px; }
+    [data-theme="dark"] .chart-plot__course { stroke: #fff; }
     """
 
     assert literals(region) == [
@@ -128,7 +129,9 @@ defmodule Portfolixir.Invariants.ChartLanguageCssTest do
              ".chart-plot__value { color: rgb(90 101 119 / 0.8) }",
              ".chart-plot__wash { background: color-mix(in srgb, var(--chart-band) 12%, transparent) }",
              ".chart-plot__mix { background: color-mix(in srgb, var(--chart-band), teal) }",
-             ".chart-plot__edge { border-bottom: 1px solid rgb(90 101 119) }"
+             ".chart-plot__edge { border-bottom: 1px solid rgb(90 101 119) }",
+             ".chart-plot__side { border-inline-start: 1px solid teal }",
+             "[data-theme=\"dark\"] .chart-plot__course { stroke: #fff }"
            ]
 
     outside = """
@@ -137,12 +140,14 @@ defmodule Portfolixir.Invariants.ChartLanguageCssTest do
     .tile .chart-plot { color: var(--color-text); }
     .chart-plot__value { opacity: 0.8; }
     .cycle-plot--narrow::before { background: var(--color-accent); }
+    [data-theme="dark"] .chart-plot__edge { border-top-color: var(--color-border); }
     """
 
     assert painted_outside(region, outside) == [
              ".tile .chart-plot { color }",
              ".chart-plot__value { opacity }",
-             ".cycle-plot--narrow::before { background }"
+             ".cycle-plot--narrow::before { background }",
+             "[data-theme=\"dark\"] .chart-plot__edge { border-top-color }"
            ]
   end
 
@@ -170,6 +175,16 @@ defmodule Portfolixir.Invariants.ChartLanguageCssTest do
     assert unforced(css, [".attack-inline"]) == [".attack-inline", ".attack-swatch"]
   end
 
+  # The tokens `outside` defines although `region` does.
+  defp redefined(region, outside) do
+    defined =
+      for {_selector, "--chart-" <> _ = token, _} <- Stylesheet.declarations(region), do: token
+
+    for {_selector, token, _value} <- Stylesheet.declarations(outside),
+        token in defined,
+        do: token
+  end
+
   # The `--chart-*` tokens the css defines more than once.
   defp twice(css) do
     tokens =
@@ -179,7 +194,7 @@ defmodule Portfolixir.Invariants.ChartLanguageCssTest do
   end
 
   # Every painting declaration of a plot rule that is neither a token nor
-  # neutral; the token blocks (`:root`, a theme, an accent) define values.
+  # neutral.
   defp literals(css) do
     for {selector, property, value} <- paints(css),
         not token_only?(property, value),
@@ -217,8 +232,7 @@ defmodule Portfolixir.Invariants.ChartLanguageCssTest do
   # The painting declarations of `css` that are not neutral.
   defp paints(css) do
     for {selector, property, value} <- Stylesheet.declarations(css),
-        property in @paint,
-        not (selector =~ ~r/^(:root|\[data-theme|\[data-accent)/),
+        property =~ @paint and not (property =~ @shape),
         property =~ "opacity" or not neutral?(value),
         do: {selector, property, value}
   end
