@@ -13,6 +13,7 @@ defmodule Portfolixir.Imports.HeldBackReimportTest do
   use Portfolixir.DataCase, async: true
 
   import Portfolixir.PPExport
+  import Portfolixir.StoredRows, only: [store_cash!: 2]
 
   alias Portfolixir.Actor
   alias Portfolixir.Catalog
@@ -166,6 +167,9 @@ defmodule Portfolixir.Imports.HeldBackReimportTest do
   # Acceptance criteria:
   # - The two coupons book into the main portfolio; the deposit and the buy
   #   are held back.
+  # - Taken over once "Anleihen" holds the coupons too, its group lists and
+  #   counts the two rows the confirm books, not those the main portfolio
+  #   holds.
   test "X3: a half-imported file books its new half and holds back the rest", %{
     main: main,
     bonds: bonds
@@ -181,6 +185,13 @@ defmodule Portfolixir.Imports.HeldBackReimportTest do
     assert result.created_transactions == 2
     assert length(result.held_back_entries) == 2
     assert booked(main) == [{"interest", "200.000000"}, {"interest", "200.000000"}]
+
+    apply_beside!(preview, bonds)
+    counts = Imports.reimport_counts(preview, include_portfolios: [bonds.id])
+    assert %{hash: 2, new: 2, held_back: 0} = counts.total
+    assert [%{included: true, count: 2, entries: entries}] = counts.held_back
+    assert Enum.map(entries, & &1.kind) == ["deposit", "buy"]
+    assert {%{created_transactions: 2}, _written} = confirm(preview, [bonds.id])
   end
 
   # User story (#1313):
@@ -244,5 +255,24 @@ defmodule Portfolixir.Imports.HeldBackReimportTest do
       assert {status, result.unresolved_entries} == {status, []}
       assert {status, length(result.held_back_entries)} == {status, 4}
     end
+  end
+
+  # User story (#1313; ADR-0050 §4):
+  # As the operator whose main portfolio holds two cash accounts of one name
+  # from before the name guard,
+  # I want a file already in "Anleihen" held back, not refused for that name,
+  # so that I am not asked to choose an account no row needs.
+  test "a held-back row needs no choice between two accounts of its name", %{
+    main: main,
+    bonds: bonds
+  } do
+    preview = export([deposit("Coupon-Cash", "10000.00", "2026-03-12")])
+    apply!(preview, bonds)
+    for _twin <- 1..2, do: store_cash!(main, "Coupon-Cash")
+
+    assert {%{held_back_entries: [%{row: 1, portfolio_name: "Anleihen"}]}, written} =
+             confirm(preview)
+
+    assert written == %{}
   end
 end
