@@ -538,4 +538,29 @@ defmodule Portfolixir.Portfolios.PerformanceTest do
                {:error, :invalid_period}
     end
   end
+
+  # User story (#563):
+  # As a maintainer who looks at the last year on a 29 February,
+  # I want it to start on the 28 February of the earlier year,
+  # so that the leap day has a period like every other day.
+  test "on a 29 February the periods of years start on a 28 February" do
+    today = ~D[2024-02-29]
+    world = invested!(~D[2018-12-01])
+    put_quotes!(world.fund, [{~D[2018-12-01], "100"}, {~D[2023-02-27], "110"}, {today, "121"}])
+
+    # First day, start value, return.
+    table = [
+      {"1y", {~D[2023-02-28], "1100", "0.1"}},
+      {"3y", {~D[2021-02-28], "1000", "0.21"}},
+      {"5y", {~D[2019-02-28], "1000", "0.21"}}
+    ]
+
+    read =
+      for {period, _expected} <- table do
+        result = performance!(world, period: period, today: today)
+        {period, {result.start_date, digits(result.start_value), six(result.ttwror)}}
+      end
+
+    assert read == table
+  end
 end

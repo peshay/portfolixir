@@ -101,6 +101,8 @@ defmodule Portfolixir.Portfolios.PerformanceTableSlicesTest do
   #   that close counts from it and names its day.
   # - A benchmark that covers the period names no day; one without a covered
   #   window has no figure.
+  # - In a window that opens with a value the first row holds the first day's
+  #   move on both sides: it opens at the close before the window.
   test "a benchmark's return is read over the row's own slice" do
     three_years = [
       {~D[2023-06-01], "1000", "1000", "0"},
@@ -126,6 +128,17 @@ defmodule Portfolixir.Portfolios.PerformanceTableSlicesTest do
          {~D[2025-11-30], "0.1"},
          {~D[2025-12-31], "0.21"}
        ]), [{"0", "0", nil}, {"0.1", "0.1", nil}, {"0.1", "0.1", nil}]},
+      {"the only holding, a window that opens with a value",
+       [
+         {~D[2026-03-02], "1100", "0", "0.1"},
+         {~D[2026-03-31], "1100", "0", "0.1"},
+         {~D[2026-04-30], "1210", "0", "0.21"}
+       ],
+       comparison(~D[2026-03-02], ~D[2026-03-02], ~D[2026-03-01], [
+         {~D[2026-03-02], "0.1"},
+         {~D[2026-03-31], "0.1"},
+         {~D[2026-04-30], "0.21"}
+       ]), [{"0.1", "0.1", nil}, {"0.1", "0.1", nil}]},
       # December is 1.1 / 1, not the 0.155 the chart draws.
       {"a first close in November",
        [

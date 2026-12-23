@@ -242,6 +242,8 @@ defmodule Portfolixir.Portfolios.Performance.BenchmarkTest do
   # - The rate is an effective annual rate compounded daily on Act/365: a
   #   deposit held 365 days grows by exactly the rate.
   # - The rate series has a point on every day of the window.
+  # - A window that opens with money starts at the close of the day before it, so
+  #   a calendar year is 365 days of interest.
   test "a fixed rate compounds daily to its effective annual rate over 365 days" do
     world = base_world(name: "Two Percent")
     deposit!(world, "1000", ~D[2025-01-01])
@@ -261,6 +263,15 @@ defmodule Portfolixir.Portfolios.Performance.BenchmarkTest do
     assert Decimal.equal?(Decimal.round(cmp.savings_plan.benchmark_irr, 5), d("0.02"))
     assert length(cmp.bought_once.series) == 366
     assert Decimal.equal?(hd(cmp.bought_once.series).cumulative_return, d("0"))
+
+    opened = base_world(name: "Ten Percent")
+    deposit!(opened, "1000", ~D[2025-12-01])
+
+    year = compare!(opened, {:rate, d("0.1")}, today: ~D[2026-12-31], period: {:year, 2026})
+
+    assert year.window == window(~D[2026-01-01], ~D[2026-12-31], ~D[2025-12-31])
+    assert Decimal.equal?(Decimal.round(year.bought_once.benchmark_return, 8), d("0.1"))
+    assert Decimal.equal?(Decimal.round(year.savings_plan.benchmark_end_value, 6), d("1100"))
   end
 
   # User story (ADR-0046; #563):
