@@ -537,6 +537,8 @@ defmodule Portfolixir.Dashboards.StartersTest do
           {"allocation_targets", "Allocation & targets", "Allokation & Ziele",
            ~w(summary_line allocation)},
           {"snapshots", "Snapshots", "Snapshots", ~w(snapshot_comparison snapshot_list)},
+          {"risk", "Risk", "Risiko",
+           ~w(own_rules key_figures crash_section top_holdings concentration asset_class_limits)},
           {"taxes", "Taxes", "Steuern", ~w(tax_budget tax_statements)},
           {"predictions", "Predictions", "Prognosen", ~w(prediction_calibration prediction_list)}
         ] do

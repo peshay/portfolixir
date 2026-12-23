@@ -260,6 +260,31 @@ defmodule Portfolixir.Dashboards.WidgetsTest do
        ], {Portfolixir.Portfolios.SnapshotComparison, :for_snapshot, 2}},
     "snapshot_list" =>
       {:none, ["GET /api/v1/snapshots"], {Portfolixir.Portfolios.Snapshots, :list_snapshots, 1}},
+    "own_rules" =>
+      {:view,
+       [
+         "GET /api/v1/portfolios/:portfolio_id/policy_findings",
+         "GET /api/v1/portfolios/:portfolio_id/policy_rules"
+       ], {Portfolixir.Portfolios.PolicyFindings, :for_portfolio, 2}},
+    "key_figures" =>
+      {:view, ["GET /api/v1/portfolios/:portfolio_id/risk"],
+       {Portfolixir.Portfolios.Risk, :for_portfolio, 2}},
+    "crash_section" =>
+      {:view,
+       [
+         "GET /api/v1/crashes",
+         "GET /api/v1/crashes/:key/rankings",
+         "GET /api/v1/views/:view_id/performance"
+       ], {Portfolixir.Crashes, :rankings, 3}},
+    "top_holdings" =>
+      {:view, ["GET /api/v1/portfolios/:portfolio_id/risk"],
+       {Portfolixir.Portfolios.Risk, :for_portfolio, 2}},
+    "concentration" =>
+      {:view, ["GET /api/v1/portfolios/:portfolio_id/risk"],
+       {Portfolixir.Portfolios.Risk, :for_portfolio, 2}},
+    "asset_class_limits" =>
+      {:view, ["GET /api/v1/portfolios/:portfolio_id/risk"],
+       {Portfolixir.Portfolios.Risk, :for_portfolio, 2}},
     "tax_budget" =>
       {:none, ["GET /api/v1/tax/trim_budget"], {Portfolixir.Tax, :holder_summary, 2}},
     "tax_statements" =>

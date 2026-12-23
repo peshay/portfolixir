@@ -1,13 +1,14 @@
 defmodule PortfolixirWeb.DashboardRiskWidgetsTest do
   # Sprint 32 W4 (I57; ADR-0062's amendment of 2026-11-25, points 3, 5 and
   # 7; plan D-7; planning board ux-design-2026-11-25-sprint32/02 ②): the
-  # sections of Wealth's tab „Risiko“ as section widgets, and the starter
-  # „Risiko“. Each widget's module draws its section on the tab and on a
-  # dashboard, so one code path draws both, and every figure it draws is
-  # compared with its route's for the same scope. The rule dialog, the
-  # crash benchmark and the crash windows are set on the tab, linked. No
-  # verdict (ADR-0047 §7; metrics_carry_no_verdict_test.exs walks the
-  # kinds). Synthetic data only.
+  # sections of Wealth's tab „Risiko“ as section widgets. Each widget's
+  # module draws its section on the tab and on a dashboard, so one code path
+  # draws both, and every figure it draws is compared with its route's for
+  # the same scope. The rule dialog, the crash benchmark and the crash
+  # windows are set on the tab, linked. The kinds and the starter „Risiko“
+  # are rows of test/portfolixir/dashboards/widgets_test.exs and
+  # starters_test.exs. No verdict (ADR-0047 §7;
+  # metrics_carry_no_verdict_test.exs walks the kinds). Synthetic data only.
   #
   # group: :dashboards -- a create takes the count lock (LockTable row 30).
   use PortfolixirWeb.ConnCase, async: true, group: :dashboards
@@ -24,17 +25,11 @@ defmodule PortfolixirWeb.DashboardRiskWidgetsTest do
   alias Portfolixir.Crashes
   alias Portfolixir.Dashboards
   alias Portfolixir.Dashboards.Dashboard
-  alias Portfolixir.Dashboards.Starters
-  alias Portfolixir.Dashboards.Templates
-  alias Portfolixir.Dashboards.Widgets
   alias Portfolixir.Portfolios.PolicyRules
   alias Portfolixir.Repo
   alias PortfolixirWeb.Dashboard.Widgets.OwnRules, as: OwnRulesWidget
   alias PortfolixirWeb.Dashboard.Widgets.RiskLens, as: RiskLensWidget
   alias PortfolixirWeb.Format
-  alias PortfolixirWeb.WidgetsLive
-
-  @kinds ~w(own_rules key_figures crash_section top_holdings concentration asset_class_limits)
 
   # The pairs of a table's row on a narrow tile: each named cell's name and
   # its text.
@@ -121,67 +116,6 @@ defmodule PortfolixirWeb.DashboardRiskWidgetsTest do
       })
 
     Map.merge(world, %{nordic: nordic, rule: rule, window: "m:#{window.id}"})
-  end
-
-  describe "the registry" do
-    # User story:
-    # As the operator, or the agent I run, composing a dashboard,
-    # I want the six sections of „Risiko“ registered as kinds,
-    # so that a layout can name them and the catalogue lists their reads.
-    #
-    # Acceptance criteria:
-    # - own_rules, key_figures (Zeile, M), crash_section, top_holdings,
-    #   concentration (Zeile, S) and asset_class_limits are registered,
-    #   group risk, with the German titles board 02 ② draws; none takes a
-    #   period; all but crash_section take a view (the crash section reads
-    #   the view's holdings too: it takes one).
-    # - key_figures, concentration and asset_class_limits, which the
-    #   catalogue listed as coming, are no later kinds any more; GET
-    #   /api/v1/widgets names all six.
-    test "names the six sections with their sizes, titles and routes" do
-      sizes = %{
-        "own_rules" => ~w(row),
-        "key_figures" => ~w(M row),
-        "crash_section" => ~w(row),
-        "top_holdings" => ~w(row),
-        "concentration" => ~w(S row),
-        "asset_class_limits" => ~w(row)
-      }
-
-      german = %{
-        "own_rules" => "Eigene Regeln",
-        "key_figures" => "Kennzahlen des Portfolios",
-        "crash_section" => "Crashes",
-        "top_holdings" => "Größte Einzelpositionen",
-        "concentration" => "Klumpenrisiko",
-        "asset_class_limits" => "Anlageklassen-Obergrenzen"
-      }
-
-      for key <- @kinds do
-        assert {:ok, kind} = Widgets.fetch(key), key
-        assert kind.sizes == sizes[key], key
-        assert kind.group == "risk", key
-        assert kind.period == :none, key
-        assert kind.scope == :view, key
-
-        Gettext.with_locale(PortfolixirWeb.Gettext, "de", fn ->
-          assert Widgets.title(key) == german[key]
-        end)
-      end
-
-      {:ok, lens} = Widgets.fetch("top_holdings")
-      assert lens.source.routes == ["GET /api/v1/portfolios/:portfolio_id/risk"]
-      {:ok, rules} = Widgets.fetch("own_rules")
-      assert "GET /api/v1/portfolios/:portfolio_id/policy_findings" in rules.source.routes
-      {:ok, crashes} = Widgets.fetch("crash_section")
-      assert "GET /api/v1/crashes/:key/rankings" in crashes.source.routes
-
-      later = Enum.map(WidgetsLive.later_kinds(), & &1.key)
-      for key <- ~w(key_figures concentration asset_class_limits), do: refute(key in later)
-
-      catalogue = Enum.map(api_data("/api/v1/widgets")["widgets"], & &1["key"])
-      for key <- @kinds, do: assert(key in catalogue, key)
-    end
   end
 
   describe "the lens' sections" do
@@ -832,42 +766,6 @@ defmodule PortfolixirWeb.DashboardRiskWidgetsTest do
       |> render_click("crash_pick", %{"key" => "crash_list", "choice" => "winners"})
 
       assert render(tab) == before
-    end
-  end
-
-  describe "the starter „Risiko“" do
-    # User story:
-    # As the operator after the update,
-    # I want „Risiko“ among my dashboards, stored once,
-    # so that the tab is there as a dashboard I can change.
-    #
-    # Acceptance criteria:
-    # - The template `risk` is a starter and lists exactly board 02 ②'s
-    #   widgets in the tab's order, each in the size „Zeile“: Eigene
-    #   Regeln, Kennzahlen des Portfolios, Crashes, Größte
-    #   Einzelpositionen, Klumpenrisiko, Anlageklassen-Obergrenzen.
-    # - The boot stores it once with its template key; its title is
-    #   „Risiko“ in German.
-    test "lists exactly the board's widgets in order and is stored once" do
-      assert {:ok, template} = Templates.fetch("risk")
-      assert template.starter
-      refute template.asks_scope
-
-      assert Enum.map(template.layout, &{&1["kind"], &1["size"], &1["col"], &1["row"]}) ==
-               @kinds
-               |> Enum.with_index(1)
-               |> Enum.map(fn {kind, row} -> {kind, "row", 1, row} end)
-
-      Gettext.with_locale(PortfolixirWeb.Gettext, "de", fn ->
-        assert Templates.title("risk") == "Risiko"
-      end)
-
-      assert {:ok, %{stored: stored}} = Starters.seed()
-      assert "risk" in stored
-      assert {:ok, %{stored: []}} = Starters.seed()
-
-      assert [risk] = Enum.filter(Dashboards.list_dashboards(), &(&1.template_key == "risk"))
-      assert Enum.map(risk.layout, & &1["kind"]) == @kinds
     end
   end
 end
