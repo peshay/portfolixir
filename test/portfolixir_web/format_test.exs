@@ -68,9 +68,11 @@ defmodule PortfolixirWeb.FormatTest do
     ])
   end
 
-  test "decimal: the asked number of places" do
+  test "decimal: the asked number of places, filled up or rounded" do
     assert_figures(&Format.decimal(&1, 2, &2), [
       {"1234.5", "1.234,50", "1,234.50"},
+      {"1234.5678", "1.234,57", "1,234.57"},
+      {"0.125", "0,13", "0.13"},
       {"0", "0,00", "0.00"}
     ])
 
