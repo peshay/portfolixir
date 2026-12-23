@@ -1,331 +1,294 @@
 defmodule PortfolixirWeb.FormatTest do
   use ExUnit.Case, async: true
 
+  alias Phoenix.HTML.Safe
   alias PortfolixirWeb.Format
+  alias PortfolixirWeb.PrivacyMode
 
-  # User story:
-  # As a German-speaking portfolio maintainer,
-  # I want money shown as 1.234.567,89 (thousands dot, decimal comma, exactly
-  # two decimals) and percentages as 18,5 when the app language is German,
-  # so that the numbers read naturally in my locale — while English keeps
-  # 1,234,567.89.
+  # User story (#1149, Sprint 21 γ4; #1055; #1089 and #1060; Sprint 19 PR γ):
+  # As the operator reading a figure on any page,
+  # I want each kind of figure printed in one form, in my language,
+  # so that numbers read naturally, the same figure reads the same on every
+  # page, and a figure that shows zero never claims a direction.
   #
   # Acceptance criteria:
-  # - German money formatting groups thousands with "." and uses "," for cents.
-  # - English money formatting groups thousands with "," and uses "." for cents.
-  # - Money always shows exactly two decimals; percent shows one.
-  # - Negative values keep the sign in front of the grouped digits.
-  # - Non-Decimal input renders an em dash instead of crashing.
-  test "formats money and percent per locale" do
-    big = Decimal.new("1234567.891")
+  # - German groups thousands with "." and writes a decimal comma, English the
+  #   reverse; a negative sign stands before the grouped digits.
+  # - Money shows two decimals, a percent one; a decimal and a signed decimal
+  #   the asked number of places; a native amount at least two places and every
+  #   further digit it carries, so a fraction of a cent never reads as zero.
+  # - A percent takes a fraction; the percent sign is left to the caller.
+  # - The signed forms carry an explicit "+" for a gain.
+  # - The sign is decided on the figure as displayed: one that rounds to zero
+  #   reads without a sign from either side, Decimal's negative zero included.
+  test "money: two decimals, no sign on a zero" do
+    assert_figures(&Format.money/2, [
+      # {figure, German, English}
+      {"1234567.891", "1.234.567,89", "1,234,567.89"},
+      {"4250", "4.250,00", "4,250.00"},
+      {"-98765.4", "-98.765,40", "-98,765.40"},
+      {"-1234.5", "-1.234,50", "-1,234.50"},
+      {"0.5", "0,50", "0.50"},
+      {"12", "12,00", "12.00"},
+      {"0", "0,00", "0.00"},
+      {"0.004", "0,00", "0.00"},
+      {"0.005", "0,01", "0.01"},
+      {"-0.005", "-0,01", "-0.01"},
+      {"-0.0049", "0,00", "0.00"},
+      {"-0", "0,00", "0.00"}
+    ])
+  end
 
-    assert Format.money(big, "de") == "1.234.567,89"
-    assert Format.money(big, "en") == "1,234,567.89"
+  test "percent: a fraction in percent, one decimal, no sign on a zero" do
+    assert_figures(&Format.percent/2, [
+      {"0.185", "18,5", "18.5"},
+      {"3", "300,0", "300.0"},
+      {"-1.5", "-150,0", "-150.0"},
+      {"12.3456", "1.234,6", "1,234.6"},
+      {"-0.051", "-5,1", "-5.1"},
+      {"0", "0,0", "0.0"},
+      {"0.00004", "0,0", "0.0"},
+      {"0.0005", "0,1", "0.1"},
+      {"-0.0005", "-0,1", "-0.1"},
+      {"-0.00049", "0,0", "0.0"},
+      {"-0", "0,0", "0.0"}
+    ])
+  end
 
-    assert Format.money(Decimal.new("4250"), "de") == "4.250,00"
-    assert Format.money(Decimal.new("4250"), "en") == "4,250.00"
+  test "signed percent: a plus on a gain, no sign on a zero" do
+    assert_figures(&Format.signed_percent/2, [
+      {"0.2707", "+27,1", "+27.1"},
+      {"12.345", "+1.234,5", "+1,234.5"},
+      {"-0.051", "-5,1", "-5.1"},
+      {"0", "0,0", "0.0"},
+      {"0.0004", "0,0", "0.0"},
+      {"-0.0004", "0,0", "0.0"},
+      {"0.0005", "+0,1", "+0.1"},
+      {"-0.0005", "-0,1", "-0.1"}
+    ])
+  end
 
-    assert Format.money(Decimal.new("-98765.4"), "de") == "-98.765,40"
-    assert Format.money(Decimal.new("-98765.4"), "en") == "-98,765.40"
+  test "decimal: the asked number of places" do
+    assert_figures(&Format.decimal(&1, 2, &2), [
+      {"1234.5", "1.234,50", "1,234.50"},
+      {"0", "0,00", "0.00"}
+    ])
 
-    assert Format.money(Decimal.new("0.5"), "de") == "0,50"
-    assert Format.money(Decimal.new("12"), "en") == "12.00"
+    assert_figures(&Format.decimal(&1, 4, &2), [{"1234.5678", "1.234,5678", "1,234.5678"}])
+  end
+
+  test "signed decimal: a plus on a gain, no sign on a zero" do
+    assert_figures(&Format.signed_decimal(&1, 2, &2), [
+      {"500", "+500,00", "+500.00"},
+      {"1234.5", "+1.234,50", "+1,234.50"},
+      {"-500", "-500,00", "-500.00"},
+      {"-1234.5", "-1.234,50", "-1,234.50"},
+      {"0", "0,00", "0.00"},
+      {"0.004", "0,00", "0.00"},
+      {"-0.004", "0,00", "0.00"},
+      {"0.005", "+0,01", "+0.01"},
+      {"-0.005", "-0,01", "-0.01"}
+    ])
+  end
+
+  test "native amount: at least two places and every further digit" do
+    assert_figures(&Format.native_amount/2, [
+      {"2000", "2.000,00", "2,000.00"},
+      {"2000.000000", "2.000,00", "2,000.00"},
+      {"1850.5", "1.850,50", "1,850.50"},
+      {"0.004", "0,004", "0.004"},
+      {"-0.0015", "-0,0015", "-0.0015"}
+    ])
+  end
+
+  # The colour of a gain or a loss follows this sign, so it agrees with the
+  # digits on the screen.
+  test "a figure's direction is the one it is displayed with" do
+    for {figure, places, sign} <- [
+          {"0.004", 2, :zero},
+          {"-0.004", 2, :zero},
+          {"0", 2, :zero},
+          {"0.005", 2, :positive},
+          {"-0.005", 2, :negative},
+          {"0.004", 3, :positive}
+        ] do
+      assert Format.displayed_sign(Decimal.new(figure), places) == sign, "#{figure} at #{places}"
+    end
+
+    for {fraction, sign} <- [
+          {"0.00004", :zero},
+          {"-0.00049", :zero},
+          {"0.0005", :positive},
+          {"-0.0005", :negative}
+        ] do
+      assert Format.displayed_percent_sign(Decimal.new(fraction)) == sign, fraction
+    end
+  end
+
+  # User story (E17 closing-act review, finding 10; Sprint 19 PR γ U3, board
+  # 05; #1087):
+  # As a German-speaking portfolio maintainer,
+  # I want a date, a month and the instant a figure was computed to read in
+  # my language's one form,
+  # so that a German line holds no bare ISO date.
+  #
+  # Acceptance criteria:
+  # - "de" renders DD.MM.YYYY, MM.YYYY and "DD.MM.YYYY HH:MM UTC", other
+  #   locales the ISO forms.
+  # - The day of a date plays no part in its month form; an instant is read in
+  #   UTC, to the minute.
+  test "dates, months and instants: dotted in German, ISO elsewhere" do
+    for {format, value, de, en} <- [
+          {:date, ~D[2026-07-22], "22.07.2026", "2026-07-22"},
+          {:date, ~D[2026-01-05], "05.01.2026", "2026-01-05"},
+          {:month, ~D[2026-10-22], "10.2026", "2026-10"},
+          {:month, ~D[2026-10-01], "10.2026", "2026-10"},
+          {:month, ~D[0219-03-07], "03.0219", "0219-03"},
+          {:utc_instant, ~U[2026-10-04 00:09:41Z], "04.10.2026 00:09 UTC",
+           "2026-10-04 00:09 UTC"},
+          {:utc_instant, ~U[2026-10-04 23:59:00Z], "04.10.2026 23:59 UTC", "2026-10-04 23:59 UTC"}
+        ] do
+      name = "#{format} of #{value}"
+      assert apply(Format, format, [value, "de"]) == de, name
+      assert apply(Format, format, [value, "en"]) == en, name
+    end
+  end
+
+  test "without a given locale every form follows the page's language" do
+    figure = Decimal.new("1234.5")
+
+    forms = fn ->
+      [
+        Format.money(figure),
+        Format.percent(figure),
+        Format.signed_percent(figure),
+        Format.decimal(figure, 2),
+        Format.signed_decimal(figure, 2),
+        Format.native_amount(figure),
+        Format.exact(figure),
+        Format.date(~D[2026-01-05]),
+        Format.month(~D[2026-01-05]),
+        Format.utc_instant(~U[2026-01-05 07:30:00Z])
+      ]
+    end
+
+    Gettext.put_locale(PortfolixirWeb.Gettext, "de")
+
+    assert forms.() == [
+             "1.234,50",
+             "123.450,0",
+             "+123.450,0",
+             "1.234,50",
+             "+1.234,50",
+             "1.234,50",
+             "1.234,5",
+             "05.01.2026",
+             "01.2026",
+             "05.01.2026 07:30 UTC"
+           ]
+
+    Gettext.put_locale(PortfolixirWeb.Gettext, "en")
+
+    assert forms.() == [
+             "1,234.50",
+             "123,450.0",
+             "+123,450.0",
+             "1,234.50",
+             "+1,234.50",
+             "1,234.50",
+             "1,234.5",
+             "2026-01-05",
+             "2026-01",
+             "2026-01-05 07:30 UTC"
+           ]
+  end
+
+  test "what is no figure or no date reads as an em dash, and has no direction" do
+    for value <- [nil, "0.1"] do
+      assert Format.money(value) == "—"
+      assert Format.percent(value) == "—"
+      assert Format.signed_percent(value) == "—"
+      assert Format.decimal(value, 2) == "—"
+      assert Format.signed_decimal(value, 2) == "—"
+      assert Format.native_amount(value) == "—"
+      assert Format.date(value) == "—"
+      assert Format.month(value) == "—"
+      assert Format.utc_instant(value) == "—"
+      assert Format.displayed_sign(value, 2) == nil
+      assert Format.displayed_percent_sign(value) == nil
+    end
+  end
+
+  # User story (Sprint 26 P1, I22, FR-51; plan D-4, D-5; board 01, look C):
+  # As the operator showing my portfolio on a screen others can see,
+  # I want every amount and every quantity hidden while the privacy mode is on,
+  # so that neither the figure nor its length can be read off the page.
+  #
+  # Acceptance criteria:
+  # - In the mode, money/2, native_amount/2, exact/2, decimal/3 and
+  #   signed_decimal/3 render one constant placeholder, the same for any
+  #   value and any locale, holding no digit.
+  # - The placeholder renders as look C's bar (`pf-mask`) with an
+  #   accessible name and no text, and reads as a digit-free text where a
+  #   string is needed (an interpolation, a JSON payload).
+  # - Percentages (percent/2, signed_percent/2) and the plain forms for a
+  #   figure that is no amount (a ratio, a rate) stay; a missing value still
+  #   reads as an em dash.
+  # - Off, every formatter renders the figure as before.
+  test "in the privacy mode every amount and quantity is one constant placeholder" do
+    # Set for the process that renders, here the test's own.
+    PrivacyMode.put(true)
+
+    big = Decimal.new("88307.02")
+    small = Decimal.new("-19.5")
+
+    masked = [
+      Format.money(big, "de"),
+      Format.money(small, "en"),
+      Format.native_amount(big),
+      Format.exact(Decimal.new("30")),
+      Format.decimal(big, 2),
+      Format.decimal(Decimal.new("0"), 4),
+      Format.signed_decimal(small, 2)
+    ]
+
+    assert [bar] =
+             masked
+             |> Enum.map(&(&1 |> Safe.to_iodata() |> IO.iodata_to_binary()))
+             |> Enum.uniq()
+
+    assert bar =~ "pf-mask"
+    assert bar =~ "aria-label"
+    refute bar =~ ~r/\d/
+
+    assert [text] = masked |> Enum.map(&to_string/1) |> Enum.uniq()
+    refute text =~ ~r/\d/
+    assert Jason.encode!(%{"a" => Format.money(big)}) == Jason.encode!(%{"a" => text})
+    refute "#{Format.money(big)} EUR" =~ ~r/\d/
 
     assert Format.percent(Decimal.new("0.185"), "de") == "18,5"
-    assert Format.percent(Decimal.new("0.185"), "en") == "18.5"
-    assert Format.percent(Decimal.new("3"), "de") == "300,0"
-
+    assert Format.signed_percent(Decimal.new("0.09"), "de") == "+9,0"
+    assert Format.plain_decimal(Decimal.new("1.0912"), 2, "de") == "1,09"
+    assert Format.plain_signed_decimal(Decimal.new("12.34"), 1, "de") == "+12,3"
+    assert Format.plain_exact(Decimal.new("1.08"), "de") == "1,08"
     assert Format.money(nil) == "—"
-    assert Format.percent(nil) == "—"
+    assert Format.decimal(nil, 2) == "—"
+
+    PrivacyMode.put(false)
+    assert Format.money(big, "de") == "88.307,02"
+    assert Format.signed_decimal(small, 2, "en") == "-19.50"
+    assert Format.exact(Decimal.new("30"), "en") == "30"
   end
 
-  # User story (#1149, Sprint 21 γ4; board ux-design-2026-10-09/04-wealth-income
-  # ③):
-  # As the operator reading any money or percent figure,
-  # I want a figure that reads zero to carry no sign,
-  # so that a sale that netted -0,004 EUR reads "0,00" in the Realized matrix
-  # and nowhere "-0,00" or "-0,0", the rule the signed forms already keep.
-  #
-  # Acceptance criteria:
-  # - Format.money/2 and Format.percent/2 print a value that rounds to zero
-  #   without a sign, from either side, including Decimal's own negative
-  #   zero.
-  # - Every other output of the two is unchanged: the sweep below pins the
-  #   exact strings of both, in both locales, over the value shapes every
-  #   call site passes (amounts, losses, large figures, fractions of a cent,
-  #   fractions above one), and only the rows marked :changed moved.
-  @money_and_percent_sweep [
-    # {function, input, German, English, :kept | :changed}
-    {:money, "1234567.891", "1.234.567,89", "1,234,567.89", :kept},
-    {:money, "4250", "4.250,00", "4,250.00", :kept},
-    {:money, "-98765.4", "-98.765,40", "-98,765.40", :kept},
-    {:money, "0.5", "0,50", "0.50", :kept},
-    {:money, "12", "12,00", "12.00", :kept},
-    {:money, "0", "0,00", "0.00", :kept},
-    {:money, "0.00", "0,00", "0.00", :kept},
-    {:money, "0.004", "0,00", "0.00", :kept},
-    {:money, "0.005", "0,01", "0.01", :kept},
-    {:money, "-0.005", "-0,01", "-0.01", :kept},
-    {:money, "-1234.5", "-1.234,50", "-1,234.50", :kept},
-    {:money, "-0", "0,00", "0.00", :changed},
-    {:money, "-0.001", "0,00", "0.00", :changed},
-    {:money, "-0.004", "0,00", "0.00", :changed},
-    {:money, "-0.0049", "0,00", "0.00", :changed},
-    {:percent, "0.185", "18,5", "18.5", :kept},
-    {:percent, "3", "300,0", "300.0", :kept},
-    {:percent, "0", "0,0", "0.0", :kept},
-    {:percent, "-0.051", "-5,1", "-5.1", :kept},
-    {:percent, "0.00004", "0,0", "0.0", :kept},
-    {:percent, "0.0005", "0,1", "0.1", :kept},
-    {:percent, "-0.0005", "-0,1", "-0.1", :kept},
-    {:percent, "-1.5", "-150,0", "-150.0", :kept},
-    {:percent, "12.3456", "1.234,6", "1,234.6", :kept},
-    {:percent, "-0", "0,0", "0.0", :changed},
-    {:percent, "-0.00004", "0,0", "0.0", :changed},
-    {:percent, "-0.0004", "0,0", "0.0", :changed},
-    {:percent, "-0.00049", "0,0", "0.0", :changed}
-  ]
+  # Each row {figure, German, English} in both languages; a failure lists the
+  # wrong ones with what each gave.
+  defp assert_figures(format, rows) do
+    wrong =
+      for {figure, de, en} <- rows,
+          {locale, text} <- [{"de", de}, {"en", en}],
+          (got = format.(Decimal.new(figure), locale)) != text,
+          do: {figure, locale, got}
 
-  test "money and percent print no negative zero, and nothing else of theirs moves" do
-    moved =
-      for {fun, input, de, en, _change} <- @money_and_percent_sweep,
-          {locale, expected} <- [{"de", de}, {"en", en}],
-          actual = apply(Format, fun, [Decimal.new(input), locale]),
-          actual != expected,
-          do: {fun, input, locale, actual, expected}
-
-    assert moved == []
-  end
-
-  test "defaults to the current gettext locale" do
-    previous = Gettext.get_locale(PortfolixirWeb.Gettext)
-
-    try do
-      Gettext.put_locale(PortfolixirWeb.Gettext, "de")
-      assert Format.money(Decimal.new("1234.5")) == "1.234,50"
-
-      Gettext.put_locale(PortfolixirWeb.Gettext, "en")
-      assert Format.money(Decimal.new("1234.5")) == "1,234.50"
-    after
-      Gettext.put_locale(PortfolixirWeb.Gettext, previous)
-    end
-  end
-
-  # User story:
-  # As a portfolio maintainer viewing securities detail, holdings, and transaction
-  # tables, I want all displayed Decimal numbers (quantities, prices, fees, etc.)
-  # to use the locale-aware Format.decimal/2 helper, so that DE users see
-  # "1.234,50" and EN users see "1,234.50" for the same value — consistently
-  # with how money and percentages are already formatted.
-  #
-  # Acceptance criteria:
-  # - Format.decimal/3 formats with N decimal places and applies locale separators.
-  # - Format.signed_decimal/3 prepends "+" for positive values and applies
-  #   locale separators.
-  # - Non-Decimal inputs return an em dash for both functions.
-  test "Format.decimal/3 applies locale separators with given decimal places" do
-    assert Format.decimal(Decimal.new("1234.5"), 2, "de") == "1.234,50"
-    assert Format.decimal(Decimal.new("1234.5"), 2, "en") == "1,234.50"
-    assert Format.decimal(Decimal.new("1234.5678"), 4, "de") == "1.234,5678"
-    assert Format.decimal(Decimal.new("1234.5678"), 4, "en") == "1,234.5678"
-    assert Format.decimal(Decimal.new("0"), 2, "de") == "0,00"
-    assert Format.decimal(Decimal.new("0"), 2, "en") == "0.00"
-    assert Format.decimal(nil, 2, "en") == "—"
-    assert Format.decimal("not_a_decimal", 2, "de") == "—"
-  end
-
-  test "Format.signed_decimal/3 prepends + for positive values with locale separators" do
-    assert Format.signed_decimal(Decimal.new("500"), 2, "de") == "+500,00"
-    assert Format.signed_decimal(Decimal.new("500"), 2, "en") == "+500.00"
-    assert Format.signed_decimal(Decimal.new("1234.5"), 2, "de") == "+1.234,50"
-    assert Format.signed_decimal(Decimal.new("1234.5"), 2, "en") == "+1,234.50"
-    assert Format.signed_decimal(Decimal.new("-500"), 2, "de") == "-500,00"
-    assert Format.signed_decimal(Decimal.new("-500"), 2, "en") == "-500.00"
-    assert Format.signed_decimal(Decimal.new("0"), 2, "en") == "0.00"
-    assert Format.signed_decimal(nil, 2, "en") == "—"
-  end
-
-  # User story (E17 closing-act review, finding 10):
-  # As a German-locale user reading a dialog error that names a date,
-  # I want dates formatted under the active locale,
-  # so that copy does not mix German text with bare ISO dates.
-  #
-  # Acceptance criteria:
-  # - "de" renders DD.MM.YYYY, other locales the ISO form.
-  # - Without an explicit locale the current gettext locale applies.
-  # - Non-dates render as an em dash.
-  test "Format.date/2 localizes dates (German dotted, ISO elsewhere)" do
-    assert Format.date(~D[2026-07-22], "de") == "22.07.2026"
-    assert Format.date(~D[2026-07-22], "en") == "2026-07-22"
-    assert Format.date(nil, "de") == "—"
-
-    previous = Gettext.get_locale(PortfolixirWeb.Gettext)
-
-    try do
-      Gettext.put_locale(PortfolixirWeb.Gettext, "de")
-      assert Format.date(~D[2026-01-05]) == "05.01.2026"
-    after
-      Gettext.put_locale(PortfolixirWeb.Gettext, previous)
-    end
-  end
-
-  # User story (#1055, review round; UX-DR25 clause 2):
-  # As a local portfolio maintainer reading a balance no rate converts,
-  # I want it in the house's two decimals, and every further digit it
-  # carries,
-  # so that a balance of a fraction of a cent never reads as 0,00 next to a
-  # finding that says it holds money.
-  #
-  # Acceptance criteria:
-  # - At least two places: 2000 reads "2.000,00", and a stored scale of six
-  #   trailing zeros reads the same.
-  # - More when the amount carries more: 0.004 reads "0,004", -0.0015 reads
-  #   "-0,0015".
-  # - Non-numbers render as an em dash.
-  test "Format.native_amount/2 keeps two places and every further digit" do
-    assert Format.native_amount(Decimal.new("2000"), "de") == "2.000,00"
-    assert Format.native_amount(Decimal.new("2000.000000"), "de") == "2.000,00"
-    assert Format.native_amount(Decimal.new("1850.5"), "en") == "1,850.50"
-    assert Format.native_amount(Decimal.new("0.004"), "de") == "0,004"
-    assert Format.native_amount(Decimal.new("-0.0015"), "en") == "-0.0015"
-    assert Format.native_amount(nil, "de") == "—"
-  end
-
-  # User story (#1089 and #1060, Sprint 19 PR γ U2; board
-  # ux-design-2026-10-04/04-trades):
-  # As a local portfolio maintainer reading a trade's return,
-  # I want every signed percent on the trades surfaces formatted by one
-  # helper,
-  # so that the facet, the security's Trades tab and the Overview card print
-  # the same return the same way — "+27,1%", never "27,1%" or "+27,07 %".
-  #
-  # Acceptance criteria:
-  # - Format.signed_percent/2 formats a Decimal fraction with one decimal
-  #   and locale separators, the percent sign left to the caller like
-  #   Format.percent/2.
-  # - A positive value carries an explicit "+", a negative one its "-", a
-  #   zero none.
-  # - The sign is decided on the percent as displayed, rounded to its one
-  #   decimal (Sprint 19 U2 review): a value that rounds to 0.0 reads "0.0"
-  #   from either side, never "+0.0" or "-0.0".
-  # - Non-Decimal inputs render as an em dash.
-  test "Format.signed_percent/2 signs a fraction as a one-decimal percent" do
-    assert Format.signed_percent(Decimal.new("0.2707"), "de") == "+27,1"
-    assert Format.signed_percent(Decimal.new("0.2707"), "en") == "+27.1"
-    assert Format.signed_percent(Decimal.new("-0.051"), "de") == "-5,1"
-    assert Format.signed_percent(Decimal.new("12.345"), "de") == "+1.234,5"
-    assert Format.signed_percent(Decimal.new("0"), "en") == "0.0"
-    assert Format.signed_percent(Decimal.new("0.0004"), "en") == "0.0"
-    assert Format.signed_percent(Decimal.new("0.00004"), "de") == "0,0"
-    assert Format.signed_percent(Decimal.new("-0.0004"), "en") == "0.0"
-    assert Format.signed_percent(Decimal.new("-0.00004"), "de") == "0,0"
-    assert Format.signed_percent(Decimal.new("0.0005"), "en") == "+0.1"
-    assert Format.signed_percent(Decimal.new("-0.0005"), "en") == "-0.1"
-    assert Format.signed_percent(nil, "en") == "—"
-    assert Format.signed_percent("0.1", "en") == "—"
-  end
-
-  # User story (Sprint 19 PR γ U2 review; DESIGN.md → Trades):
-  # As a local portfolio maintainer reading a signed figure, and as one who
-  # cannot tell its green from its red,
-  # I want its sign and its colour decided on the figure as it is displayed,
-  # so that a value that rounds to zero never reads "+0,0", "-0,00", or
-  # "0,00" in the gain colour.
-  #
-  # Acceptance criteria:
-  # - Format.signed_decimal/3 prints a value that rounds to zero without a
-  #   sign from either side: -0.004 at two places reads "0,00", not "-0,00".
-  # - Format.displayed_sign/2 is the sign of the value rounded to the places
-  #   it is displayed at: :positive, :negative or :zero; nil for a
-  #   non-number. The colour classes follow it.
-  # - Format.displayed_percent_sign/1 is the same at the precision of a
-  #   one-decimal percent (Format.percent/2, Format.signed_percent/2).
-  test "a figure that rounds to zero is unsigned and directionless" do
-    assert Format.signed_decimal(Decimal.new("-0.004"), 2, "de") == "0,00"
-    assert Format.signed_decimal(Decimal.new("0.004"), 2, "de") == "0,00"
-    assert Format.signed_decimal(Decimal.new("-0.004"), 2, "en") == "0.00"
-    assert Format.signed_decimal(Decimal.new("0.005"), 2, "en") == "+0.01"
-    assert Format.signed_decimal(Decimal.new("-0.005"), 2, "en") == "-0.01"
-    assert Format.signed_decimal(Decimal.new("-1234.5"), 2, "de") == "-1.234,50"
-
-    assert Format.displayed_sign(Decimal.new("0.004"), 2) == :zero
-    assert Format.displayed_sign(Decimal.new("-0.004"), 2) == :zero
-    assert Format.displayed_sign(Decimal.new("0"), 2) == :zero
-    assert Format.displayed_sign(Decimal.new("0.005"), 2) == :positive
-    assert Format.displayed_sign(Decimal.new("-0.005"), 2) == :negative
-    assert Format.displayed_sign(nil, 2) == nil
-
-    assert Format.displayed_percent_sign(Decimal.new("0.00004")) == :zero
-    assert Format.displayed_percent_sign(Decimal.new("-0.00049")) == :zero
-    assert Format.displayed_percent_sign(Decimal.new("0.0005")) == :positive
-    assert Format.displayed_percent_sign(Decimal.new("-0.0005")) == :negative
-    assert Format.displayed_percent_sign("0.1") == nil
-  end
-
-  # User story (Sprint 19 PR γ U3, board 05; the Termine tab's month and
-  # Wealth's per-month rows):
-  # As a German-speaking portfolio maintainer,
-  # I want a date known only to its month to read the way a day reads on the
-  # same page,
-  # so that "2026-10" no longer stands among "22.10.2026"s.
-  #
-  # Acceptance criteria:
-  # - "de" renders MM.YYYY, other locales the ISO month YYYY-MM.
-  # - The day of the given date plays no part.
-  # - Without an explicit locale the current gettext locale applies.
-  # - Non-dates render as an em dash.
-  test "Format.month/2 is the date's month form (German dotted, ISO elsewhere)" do
-    assert Format.month(~D[2026-10-22], "de") == "10.2026"
-    assert Format.month(~D[2026-10-01], "de") == "10.2026"
-    assert Format.month(~D[2026-03-31], "en") == "2026-03"
-    assert Format.month(~D[0219-03-07], "de") == "03.0219"
-    assert Format.month(nil, "de") == "—"
-
-    previous = Gettext.get_locale(PortfolixirWeb.Gettext)
-
-    try do
-      Gettext.put_locale(PortfolixirWeb.Gettext, "de")
-      assert Format.month(~D[2026-01-05]) == "01.2026"
-    after
-      Gettext.put_locale(PortfolixirWeb.Gettext, previous)
-    end
-  end
-
-  # User story (Sprint 19 PR γ U3, issue 1087; board 05, the basis line):
-  # As a German-speaking portfolio maintainer,
-  # I want the instant a figure was computed to carry its date the way every
-  # other date on the page reads,
-  # so that "berechnet 2026-10-04 00:09 UTC" stops being the one ISO date in
-  # a German line.
-  #
-  # Acceptance criteria:
-  # - "de" renders "DD.MM.YYYY HH:MM UTC", English "YYYY-MM-DD HH:MM UTC".
-  # - The instant is read in UTC, to the minute.
-  # - Non-instants render as an em dash.
-  test "Format.utc_instant/2 is the date in the page's form, the minute and UTC" do
-    at = ~U[2026-10-04 00:09:41Z]
-    assert Format.utc_instant(at, "de") == "04.10.2026 00:09 UTC"
-    assert Format.utc_instant(at, "en") == "2026-10-04 00:09 UTC"
-
-    assert Format.utc_instant(DateTime.from_naive!(~N[2026-10-04 23:59:00], "Etc/UTC"), "de") ==
-             "04.10.2026 23:59 UTC"
-
-    assert Format.utc_instant(nil, "de") == "—"
-  end
-
-  test "Format.decimal/2 and Format.signed_decimal/2 default to current gettext locale" do
-    previous = Gettext.get_locale(PortfolixirWeb.Gettext)
-
-    try do
-      Gettext.put_locale(PortfolixirWeb.Gettext, "de")
-      assert Format.decimal(Decimal.new("1234.5"), 2) == "1.234,50"
-      assert Format.signed_decimal(Decimal.new("1234.5"), 2) == "+1.234,50"
-
-      Gettext.put_locale(PortfolixirWeb.Gettext, "en")
-      assert Format.decimal(Decimal.new("1234.5"), 2) == "1,234.50"
-      assert Format.signed_decimal(Decimal.new("1234.5"), 2) == "+1,234.50"
-    after
-      Gettext.put_locale(PortfolixirWeb.Gettext, previous)
-    end
+    assert wrong == []
   end
 end

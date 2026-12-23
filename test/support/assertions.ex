@@ -15,6 +15,14 @@ defmodule Portfolixir.Assertions do
     assert Decimal.equal?(actual, Decimal.new(expected)), message
   end
 
+  @doc "`actual` is a `Decimal` written as `expected`, scale included; `label` names the row."
+  @spec assert_decimal_text(term(), String.t(), String.t() | atom()) :: true
+  def assert_decimal_text(actual, expected, label \\ nil) do
+    message = "#{label && "#{label}: "}expected #{expected}, got #{inspect(actual)}"
+    assert is_struct(actual, Decimal), message
+    assert Decimal.to_string(actual, :normal) == expected, message
+  end
+
   @doc """
   A decimal as its digits, without trailing zeros: `"12.4"` for 12.40. For a
   row that compares several figures at once; `nil` stays `nil`.

@@ -43,96 +43,61 @@ defmodule Portfolixir.BuildVersionTest do
   #   release, else its branch, short hash and commit date read build.
   # - Anything else reads unknown, with no link: no source, an empty or
   #   partial set of build arguments, a value of the wrong shape.
-  describe "resolve/2, a release" do
-    test "from a build argument naming a calendar tag" do
-      version = BuildVersion.resolve(env("2026.11.12", @commit, "2026-11-08"), git(%{}))
-
-      assert version.kind == :release
-      assert version.value == "2026.11.12"
-      assert version.tag == "2026.11.12"
-      assert version.commit == @commit
-      assert version.source == :build_arguments
-      assert version.url == "#{@repository}/releases/tag/2026.11.12"
-    end
-
-    test "from a build argument alone, without the commit" do
-      version = BuildVersion.resolve(env("2026.1.3"), nil)
-
-      assert {version.kind, version.value, version.commit} == {:release, "2026.1.3", nil}
-      assert version.url == "#{@repository}/releases/tag/2026.1.3"
-    end
-
-    test "from a checkout exactly at a calendar tag" do
-      version = BuildVersion.resolve(@no_env, git(%{tag: "2026.11.12"}))
-
-      assert version.kind == :release
-      assert version.value == "2026.11.12"
-      assert version.branch == "main"
-      assert version.source == :git
-      assert version.url == "#{@repository}/releases/tag/2026.11.12"
-    end
+  test "a calendar tag is a release, linked to its notes" do
+    assert_versions(:release, [
+      {"build arguments with a commit", env("2026.11.12", @commit, "2026-11-08"), git(%{}),
+       %{
+         value: "2026.11.12",
+         tag: "2026.11.12",
+         commit: @commit,
+         source: :build_arguments,
+         url: "#{@repository}/releases/tag/2026.11.12"
+       }},
+      {"a build argument alone", env("2026.1.3"), nil,
+       %{value: "2026.1.3", commit: nil, url: "#{@repository}/releases/tag/2026.1.3"}},
+      {"a checkout exactly at the tag", @no_env, git(%{tag: "2026.11.12"}),
+       %{
+         value: "2026.11.12",
+         tag: "2026.11.12",
+         branch: "main",
+         commit: @short,
+         date: ~D[2026-11-08],
+         source: :git,
+         url: "#{@repository}/releases/tag/2026.11.12"
+       }}
+    ])
   end
 
-  describe "resolve/2, a build" do
-    test "from build arguments naming a branch, a commit and a date" do
-      version = BuildVersion.resolve(env("main", @commit, "2026-11-08"), nil)
-
-      assert version.kind == :build
-      assert version.value == "main · 3cba116 · 2026-11-08"
-      assert version.branch == "main"
-      assert version.commit == @commit
-      assert version.date == ~D[2026-11-08]
-      assert version.source == :build_arguments
-      assert version.url == "#{@repository}/commit/#{@commit}"
-    end
-
-    test "from build arguments of a detached checkout (HEAD), no branch" do
-      version = BuildVersion.resolve(env("HEAD", @commit, "2026-11-08"), nil)
-
-      assert {version.kind, version.branch} == {:build, nil}
-      assert version.value == "3cba116 · 2026-11-08"
-    end
-
-    test "from a checkout not at a calendar tag" do
-      version = BuildVersion.resolve(@no_env, git(%{}))
-
-      assert version.kind == :build
-      assert version.value == "main · 3cba116 · 2026-11-08"
-      assert version.source == :git
-      assert version.url == "#{@repository}/commit/#{@short}"
-    end
-
-    test "from a detached checkout, which git names HEAD" do
-      version = BuildVersion.resolve(@no_env, git(%{branch: "HEAD"}))
-
-      assert {version.kind, version.branch, version.value} ==
-               {:build, nil, "3cba116 · 2026-11-08"}
-    end
-
-    test "a tag of another shape at the checkout is no release" do
-      version = BuildVersion.resolve(@no_env, git(%{tag: "2026.13.1"}))
-
-      assert {version.kind, version.tag} == {:build, nil}
-    end
+  test "a branch with a commit and a date is a build, linked to the commit" do
+    assert_versions(:build, [
+      {"build arguments", env("main", @commit, "2026-11-08"), nil,
+       %{
+         value: "main · 3cba116 · 2026-11-08",
+         branch: "main",
+         commit: @commit,
+         date: ~D[2026-11-08],
+         source: :build_arguments,
+         url: "#{@repository}/commit/#{@commit}"
+       }},
+      {"build arguments of a detached checkout", env("HEAD", @commit, "2026-11-08"), nil,
+       %{value: "3cba116 · 2026-11-08", branch: nil}},
+      {"a checkout not at a tag", @no_env, git(%{}),
+       %{
+         value: "main · 3cba116 · 2026-11-08",
+         source: :git,
+         url: "#{@repository}/commit/#{@short}"
+       }},
+      # Compose passes an unset argument empty.
+      {"a checkout beside empty build arguments", env("", "", ""), git(%{}), %{source: :git}},
+      {"a detached checkout, which git names HEAD", @no_env, git(%{branch: "HEAD"}),
+       %{value: "3cba116 · 2026-11-08", branch: nil}},
+      {"a checkout at a tag of another shape", @no_env, git(%{tag: "2026.13.1"}), %{tag: nil}}
+    ])
   end
 
-  describe "resolve/2, unknown, never a guess" do
-    test "no source at all" do
-      version = BuildVersion.resolve(@no_env, nil)
-
-      assert version.kind == :unknown
-      assert version.value == "unknown"
-      assert version.url == nil
-      assert version.source == :none
-      assert {version.tag, version.branch, version.commit, version.date} == {nil, nil, nil, nil}
-    end
-
-    test "build arguments passed empty, as Compose passes an unset one, read as unset" do
-      assert BuildVersion.resolve(env("", "", ""), nil).kind == :unknown
-      assert BuildVersion.resolve(env("", "", ""), git(%{})).kind == :build
-    end
-
-    test "build arguments that do not make a version, whatever the checkout says" do
+  test "anything else is unknown, never a guess" do
+    # Build arguments that make no version, whatever the checkout says.
+    arguments =
       for arguments <- [
             env("main"),
             env("main", @commit),
@@ -146,27 +111,42 @@ defmodule Portfolixir.BuildVersionTest do
             env("2026.13.1"),
             env("v2026.11.12"),
             env(String.duplicate("b", 101), @commit, "2026-11-08")
-          ] do
-        version = BuildVersion.resolve(arguments, git(%{tag: "2026.11.12"}))
-        assert version.kind == :unknown, inspect(arguments)
-        assert version.url == nil
-        assert version.source == :build_arguments
-      end
-    end
+          ],
+          do: {arguments, git(%{tag: "2026.11.12"}), :build_arguments}
 
-    test "a checkout whose commit date could not be read" do
-      assert BuildVersion.resolve(@no_env, git(%{committed_on: nil})).kind == :unknown
-    end
+    # An answer of git's that is no hash or no branch, a warning say.
+    checkouts =
+      for facts <- [
+            %{committed_on: nil},
+            %{tag: "2026.11.12", commit: "warning: unable to access"},
+            %{tag: "2026.11.12", branch: "warning: refname is ambiguous"},
+            %{tag: "2026.11.12", commit: "zzzzzzz"}
+          ],
+          do: {@no_env, git(facts), :git}
 
-    test "an answer of git's of the wrong shape, a warning say" do
-      for fields <- [
-            %{commit: "warning: unable to access"},
-            %{branch: "warning: refname is ambiguous"},
-            %{commit: "zzzzzzz"}
-          ] do
-        version = BuildVersion.resolve(@no_env, git(Map.put(fields, :tag, "2026.11.12")))
-        assert {version.kind, version.source} == {:unknown, :git}, inspect(fields)
-      end
+    neither = [{@no_env, nil, :none}, {env("", "", ""), nil, :none}]
+
+    for {env, git, source} <- arguments ++ checkouts ++ neither do
+      assert BuildVersion.resolve(env, git) ==
+               %BuildVersion{
+                 kind: :unknown,
+                 value: "unknown",
+                 source: source,
+                 tag: nil,
+                 branch: nil,
+                 commit: nil,
+                 date: nil,
+                 url: nil
+               },
+             "#{inspect(env)} beside #{inspect(git)}"
+    end
+  end
+
+  defp assert_versions(kind, rows) do
+    for {name, env, git, fields} <- rows do
+      version = BuildVersion.resolve(env, git)
+      assert version.kind == kind, name
+      assert Map.take(version, Map.keys(fields)) == fields, name
     end
   end
 
@@ -179,37 +159,35 @@ defmodule Portfolixir.BuildVersionTest do
   # - The payload names kind, value, url, tag, branch, commit, date (ISO) and
   #   source, and a note saying how it was read and that the app requests
   #   nothing.
-  describe "json/1" do
-    test "each kind" do
-      release = BuildVersion.json(BuildVersion.resolve(env("2026.11.12"), nil))
-      assert release.kind == "release"
-      assert release.value == "2026.11.12"
-      assert release.url == "#{@repository}/releases/tag/2026.11.12"
-      assert release.source == "build_arguments"
+  test "json/1 of each kind" do
+    release = BuildVersion.json(BuildVersion.resolve(env("2026.11.12"), nil))
+    assert release.kind == "release"
+    assert release.value == "2026.11.12"
+    assert release.url == "#{@repository}/releases/tag/2026.11.12"
+    assert release.source == "build_arguments"
 
-      build = BuildVersion.json(BuildVersion.resolve(@no_env, git(%{})))
-      assert build.kind == "build"
-      assert build.date == "2026-11-08"
-      assert build.commit == @short
-      assert build.url == "#{@repository}/commit/#{@short}"
+    build = BuildVersion.json(BuildVersion.resolve(@no_env, git(%{})))
+    assert build.kind == "build"
+    assert build.date == "2026-11-08"
+    assert build.commit == @short
+    assert build.url == "#{@repository}/commit/#{@short}"
 
-      unknown = BuildVersion.json(BuildVersion.resolve(@no_env, nil))
+    unknown = BuildVersion.json(BuildVersion.resolve(@no_env, nil))
 
-      assert Map.take(unknown, [:kind, :value, :url, :tag, :branch, :commit, :date, :source]) ==
-               %{
-                 kind: "unknown",
-                 value: "unknown",
-                 url: nil,
-                 tag: nil,
-                 branch: nil,
-                 commit: nil,
-                 date: nil,
-                 source: "none"
-               }
+    assert Map.take(unknown, [:kind, :value, :url, :tag, :branch, :commit, :date, :source]) ==
+             %{
+               kind: "unknown",
+               value: "unknown",
+               url: nil,
+               tag: nil,
+               branch: nil,
+               commit: nil,
+               date: nil,
+               source: "none"
+             }
 
-      assert unknown.version_note =~ "never a guess"
-      assert unknown.version_note =~ "requests nothing"
-    end
+    assert unknown.version_note =~ "never a guess"
+    assert unknown.version_note =~ "requests nothing"
   end
 
   # User story:

@@ -22,24 +22,24 @@ defmodule Portfolixir.DataCaseTest do
   #   renders as "is invalid".
   # - A placeholder the message names is still filled from the opts; one it
   #   does not name is never rendered, whatever its value.
-  test "errors_on/1 renders an Ecto.Enum cast error as its message" do
-    changeset = cast(%Shape{}, %{kind: "portfolio"}, [:kind])
-
-    assert {_message, opts} = changeset.errors[:kind]
+  test "errors_on/1 renders each error as its message, its placeholders filled" do
+    enum = cast(%Shape{}, %{kind: "portfolio"}, [:kind])
+    assert {_message, opts} = enum.errors[:kind]
     assert match?({:parameterized, _}, opts[:type])
-    assert errors_on(changeset) == %{kind: ["is invalid"]}
-  end
 
-  test "errors_on/1 fills the placeholders a message names, and only those" do
-    changeset =
-      %Shape{}
-      |> cast(%{name: "ab"}, [:name])
-      |> validate_length(:name, min: 3)
-      |> add_error(:kind, "is not %{wanted}", wanted: "a cash account", type: {:not, :stringable})
-
-    assert errors_on(changeset) == %{
-             name: ["should be at least 3 character(s)"],
-             kind: ["is not a cash account"]
-           }
+    for {name, changeset, errors} <- [
+          {"an enum that does not cast", enum, %{kind: ["is invalid"]}},
+          {"a placeholder", %Shape{} |> change(name: "ab") |> validate_length(:name, min: 3),
+           %{name: ["should be at least 3 character(s)"]}},
+          {"an option no message names, which has no string form",
+           %Shape{}
+           |> change()
+           |> add_error(:kind, "is not %{wanted}",
+             wanted: "a cash account",
+             type: {:not, :stringable}
+           ), %{kind: ["is not a cash account"]}}
+        ] do
+      assert errors_on(changeset) == errors, name
+    end
   end
 end
