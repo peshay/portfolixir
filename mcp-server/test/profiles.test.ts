@@ -90,8 +90,8 @@ describe("the companion's tool profiles", () => {
   // - Every entry carries a one-line reason.
   // - Every tool that removes, and every merge, is admin, and so are the ISIN
   //   change and a rule's retirement and new version, which both close the
-  //   version in force; the plan activation, which the previous plan's
-  //   activation undoes, is kept.
+  //   version in force. A write that the previous value sent again undoes is
+  //   kept: a plan's activation, the crash benchmark, a dashboard, a logo.
   it("places every destructive tool in exactly one list, with its reason", () => {
     const tools = listTools();
     const names = (kept: typeof tools) => kept.map((tool) => tool.name).sort();
@@ -116,7 +116,15 @@ describe("the companion's tool profiles", () => {
       assert.ok(ADMIN_TOOLS.has(name), `${name} removes, merges or cannot be undone: it is admin`);
     }
 
-    assert.ok(BOOK_KEPT_DESTRUCTIVE.has("portfolixir.plans.activate"));
+    for (const name of [
+      "portfolixir.plans.activate",
+      "portfolixir.crashes.benchmark_put",
+      "portfolixir.dashboards.put",
+      "portfolixir.securities.logo_put",
+      "portfolixir.securities.logo_discover"
+    ]) {
+      assert.ok(BOOK_KEPT_DESTRUCTIVE.has(name), `${name} can be put back: book keeps it`);
+    }
   });
 
   // User story (A1, #992; #1421):
@@ -128,6 +136,7 @@ describe("the companion's tool profiles", () => {
   // Acceptance criteria:
   // - The former-name removals say that a rename records one, and so why a
   //   rename round trip is no single inverse write.
+  // - The logo's delete says that its image comes back only by its address.
   // - The two account updates say that a rename back keeps the in-between
   //   name as a former name, which only the admin removal clears.
   // - The quote upsert says that a provider date it replaced stays manual
@@ -138,6 +147,7 @@ describe("the companion's tool profiles", () => {
     for (const [list, name, words] of [
       [ADMIN_TOOLS, "portfolixir.cash_accounts.remove_former_name", /a rename records/],
       [ADMIN_TOOLS, "portfolixir.securities_accounts.remove_former_name", /a rename records/],
+      [ADMIN_TOOLS, "portfolixir.securities.logo_delete", /Deletes the stored image.*comes back only by putting its URL/],
       [
         BOOK_KEPT_DESTRUCTIVE,
         "portfolixir.cash_accounts.update",
