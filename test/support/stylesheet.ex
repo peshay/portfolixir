@@ -34,10 +34,11 @@ defmodule Portfolixir.Stylesheet do
   @doc """
   Every rule as `{selector, declarations}` in the order of the file, comments
   removed; a rule inside an at-rule (`@media`) stands beside the others.
+  Reads the stylesheet, or a gate's attack text.
   """
-  @spec rules() :: [{String.t(), String.t()}]
-  def rules do
-    css = Regex.replace(~r{/\*.*?\*/}s, css(), "")
+  @spec rules(String.t()) :: [{String.t(), String.t()}]
+  def rules(text \\ css()) do
+    css = Regex.replace(~r{/\*.*?\*/}s, text, "")
 
     for [selector, body] <- Regex.scan(~r/([^{}]+)\{([^{}]*)\}/, css, capture: :all_but_first),
         do: {selector |> String.split() |> Enum.join(" "), body}
