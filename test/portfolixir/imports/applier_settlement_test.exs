@@ -12,6 +12,7 @@ defmodule Portfolixir.Imports.ApplierSettlementTest do
   # of one rate wait for each other.
   use Portfolixir.DataCase, async: false
 
+  import Portfolixir.Assertions, only: [digits: 1]
   import Portfolixir.PPExport
 
   import Portfolixir.WorldFixtures,
@@ -50,9 +51,6 @@ defmodule Portfolixir.Imports.ApplierSettlementTest do
     {digits(booking.gross_amount), digits(booking.settlement_amount),
      digits(booking.security_amount), digits(booking.settlement_fx_rate)}
   end
-
-  defp digits(nil), do: nil
-  defp digits(%Decimal{} = n), do: n |> Decimal.normalize() |> Decimal.to_string(:normal)
 
   # User story (ADR-0033; #569, #395):
   # As a maintainer importing an export that books a USD security's trades in

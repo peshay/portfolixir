@@ -10,6 +10,7 @@ defmodule Portfolixir.Imports.GoldenMasterTest do
   """
   use Portfolixir.DataCase, async: true
 
+  import Portfolixir.Assertions, only: [digits: 1]
   import Portfolixir.PPExport, only: [apply!: 2, fixture!: 1, isin: 2]
 
   alias Portfolixir.Actor
@@ -45,7 +46,7 @@ defmodule Portfolixir.Imports.GoldenMasterTest do
     balances = Ledger.cash_balances(portfolio_id: portfolio.id)
 
     Map.new(Portfolios.list_cash_accounts_for_portfolio(portfolio.id), fn account ->
-      {account.name, exact(Map.get(balances, account.id, Decimal.new(0)))}
+      {account.name, digits(Map.get(balances, account.id, Decimal.new(0)))}
     end)
   end
 
@@ -59,7 +60,7 @@ defmodule Portfolixir.Imports.GoldenMasterTest do
     portfolio.id
     |> Ledger.positions_for_portfolio()
     |> Map.new(fn {{depot, security}, quantity} ->
-      {{depots[depot], securities[security]}, exact(quantity)}
+      {{depots[depot], securities[security]}, digits(quantity)}
     end)
   end
 
@@ -68,8 +69,6 @@ defmodule Portfolixir.Imports.GoldenMasterTest do
         uniq: true,
         do: security
   end
-
-  defp exact(value), do: value |> Decimal.normalize() |> Decimal.to_string(:normal)
 
   # User story:
   # As a local portfolio maintainer importing my Portfolio Performance history,
@@ -111,8 +110,8 @@ defmodule Portfolixir.Imports.GoldenMasterTest do
     [%{id: id}] = Enum.filter(securities(portfolio), &(&1.isin == isin("XM", 2)))
     valuation = Valuation.for_portfolio(portfolio.id, prices: %{id => Decimal.new("90.00")})
 
-    assert {exact(valuation.total_value), exact(valuation.total_cash)} == {"270", "5017.68"}
-    assert exact(valuation.total_with_cash) == "5287.68"
+    assert {digits(valuation.total_value), digits(valuation.total_cash)} == {"270", "5017.68"}
+    assert digits(valuation.total_with_cash) == "5287.68"
     assert valuation.unvalued_count == 0
   end
 

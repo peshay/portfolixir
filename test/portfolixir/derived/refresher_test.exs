@@ -3,6 +3,8 @@ defmodule Portfolixir.Derived.RefresherTest do
 
   import ExUnit.CaptureLog
   import Portfolixir.Assertions, only: [wait_until: 1]
+  import Portfolixir.PPExport, only: [fixture!: 1, parse!: 2]
+  import Portfolixir.WorldFixtures, only: [portfolio!: 1]
 
   alias Portfolixir.Application, as: PortfolixirApplication
   alias Portfolixir.Derived
@@ -11,11 +13,7 @@ defmodule Portfolixir.Derived.RefresherTest do
   alias Portfolixir.Derived.Refresher
   alias Portfolixir.DerivedConfig
   alias Portfolixir.Imports
-  alias Portfolixir.Imports.PortfolioPerformance
-  alias Portfolixir.Portfolios
   alias Portfolixir.Portfolios.Performance.Warmup
-
-  @fixtures Path.expand("../../support/fixtures/portfolio_performance", __DIR__)
 
   setup do
     Memo.reset()
@@ -43,16 +41,6 @@ defmodule Portfolixir.Derived.RefresherTest do
     start_supervised!({Refresher, Keyword.merge(defaults, opts)})
   end
 
-  defp portfolio!(name) do
-    {:ok, portfolio} =
-      Portfolios.create_portfolio(Portfolixir.Actor.owner_ui(), %{
-        name: name,
-        base_currency_code: "EUR"
-      })
-
-    portfolio
-  end
-
   # User story (#710, ADR-0039 amendment §§1-2):
   # As a local portfolio maintainer,
   # I want the figures I wait on to be recomputed by the write that
@@ -68,10 +56,7 @@ defmodule Portfolixir.Derived.RefresherTest do
   test "a Portfolio Performance import produces one refresh per affected basis, not one per row" do
     portfolio = portfolio!("Import target")
 
-    {:ok, preview} =
-      PortfolioPerformance.parse(File.read!(Path.join(@fixtures, "sample.json")),
-        filename: "sample.json"
-      )
+    preview = parse!(fixture!("sample.json"), "sample.json")
 
     # 13 entries plus the securities, cash accounts and depots the import
     # creates — every one of them a journaled write that bumps the version.

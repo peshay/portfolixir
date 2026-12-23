@@ -13,6 +13,7 @@ defmodule Portfolixir.Imports.ReimportOlderReadingsTest do
   # inserts of one ISIN wait for each other.
   use Portfolixir.DataCase, async: false
 
+  import Portfolixir.Assertions, only: [digits: 1]
   import Portfolixir.PPExport
   import Portfolixir.StoredRows, only: [overwrite!: 2]
 
@@ -60,9 +61,6 @@ defmodule Portfolixir.Imports.ReimportOlderReadingsTest do
     end
     |> Enum.sort()
   end
-
-  defp digits(nil), do: nil
-  defp digits(number), do: number |> Decimal.normalize() |> Decimal.to_string(:normal)
 
   # User story (ADR-0053 §3, §4 and K3; its amendment's A3, A4, K11 and K13):
   # As the operator whose instance imported a Portfolio Performance export

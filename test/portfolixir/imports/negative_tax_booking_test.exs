@@ -18,59 +18,40 @@ defmodule Portfolixir.Imports.NegativeTaxBookingTest do
   # inserts of one ISIN wait for each other.
   use Portfolixir.DataCase, async: false
 
-  alias Portfolixir.Actor
-  alias Portfolixir.Imports
-  alias Portfolixir.Imports.Applier.Result
-  alias Portfolixir.Imports.PortfolioPerformance
+  import Portfolixir.Assertions, only: [assert_decimal: 2, assert_decimal: 3, digits: 1]
+  import Portfolixir.PPExport
+  import Portfolixir.WorldFixtures, only: [base_world: 1, portfolio!: 1]
+
   alias Portfolixir.Ledger
   alias Portfolixir.Portfolios
-
-  @fixtures Path.expand("../../support/fixtures/portfolio_performance", __DIR__)
 
   # sale_with_negative_tax.json as Portfolio Performance's CSV export writes
   # it: the sale's Betrag is its gross value, 120,00 + 5,00 - 25,00 = 100,00,
   # Steuern the signed TAX unit, Gesamtpreis the cash.
-  @sale_pp_csv """
-  Datum;Typ;Wertpapier;Stück;Kurs;Betrag;Gebühren;Steuern;Gesamtpreis;Konto;Gegenkonto;Notiz;Quelle
-  2024-03-01 00:00:00;Einlage;;;;1.100,00;;;1.100,00;Test-Cash;;;
-  2024-03-04 10:01:00;Kauf;Arbolia Inc.;10;10,00;100,00;;;100,00;Test-Depot;Test-Cash;;
-  2024-06-14 15:30:00;Verkauf;Arbolia Inc.;10;10,00;100,00;5,00;-25,00;120,00;Test-Depot;Test-Cash;;
-  """
+  @sale_pp_csv [
+    "2024-03-01 00:00:00;Einlage;;;;1.100,00;;;1.100,00;Test-Cash;;;",
+    "2024-03-04 10:01:00;Kauf;Arbolia Inc.;10;10,00;100,00;;;100,00;Test-Depot;Test-Cash;;",
+    "2024-06-14 15:30:00;Verkauf;Arbolia Inc.;10;10,00;100,00;5,00;-25,00;120,00;Test-Depot;Test-Cash;;"
+  ]
 
   # sample_with_negative_tax.json as PP's CSV export writes it: Steuern is
   # the TAX units' sum, 27,00 - 0,01 = 26,99, so nothing is split off, and
   # Betrag the gross value, 181,49 + 26,99 = 208,48.
-  @dividend_pp_csv """
-  Datum;Typ;Wertpapier;Stück;Kurs;Betrag;Gebühren;Steuern;Gesamtpreis;Konto;Gegenkonto;Notiz;Quelle
-  2022-02-14 00:00:00;Dividende;Arbolia Inc.;400;;208,48;;26,99;181,49;Test-Cash;;;
-  """
+  @dividend_pp_csv [
+    "2022-02-14 00:00:00;Dividende;Arbolia Inc.;400;;208,48;;26,99;181,49;Test-Cash;;;"
+  ]
 
-  # Each test here holds its own copy of one history in several portfolios
-  # on purpose, so every apply includes the others' rows deliberately (ADR-0050
-  # as amended on 2026-11-01, #1313: held back by default).
-  defp every_portfolio, do: Enum.map(Portfolios.list_portfolios(), & &1.id)
-
-  defp target(name) do
-    {:ok, portfolio} =
-      Portfolios.create_portfolio(Actor.owner_ui(), %{name: name, base_currency_code: "EUR"})
-
+  # A portfolio of its own that took the export. Each test here holds one
+  # history in several portfolios on purpose, so each apply books beside the
+  # others (ADR-0050 as amended on 2026-11-01, #1313: held back by default).
+  defp imported(name, body, filename) do
+    portfolio = portfolio!(name)
+    body |> parse!(filename) |> apply_beside!(portfolio)
     portfolio
   end
 
-  defp apply!(body, filename, portfolio) do
-    {:ok, preview} = PortfolioPerformance.parse(body, filename: filename)
-    assert preview.errors == []
-
-    assert {:ok, %Result{} = result} =
-             Imports.apply(preview, %{
-               portfolio_id: portfolio.id,
-               include_portfolios: every_portfolio()
-             })
-
-    result
-  end
-
-  defp fixture(name), do: File.read!(Path.join(@fixtures, name))
+  defp from_json(file), do: imported("JSON #{file}", fixture!(file), file)
+  defp from_csv(name, rows), do: imported("CSV #{name}", csv(rows), "#{name}.csv")
 
   defp cash(portfolio, name) do
     account =
@@ -104,28 +85,21 @@ defmodule Portfolixir.Imports.NegativeTaxBookingTest do
   # - Its PP CSV (Betrag 100,00; Gebühren 5,00; Steuern -25,00; Gesamtpreis
   #   120,00) books the same, sale and refund alike.
   test "a negative tax unit books once: every account ends at PP's balance, JSON and CSV alike" do
-    json = target("JSON dividend")
-    apply!(fixture("sample_with_negative_tax.json"), "sample_with_negative_tax.json", json)
-    assert Decimal.equal?(cash(json, "Test-Cash"), Decimal.new("181.49"))
+    json = from_json("sample_with_negative_tax.json")
+    assert_decimal(cash(json, "Test-Cash"), "181.49")
+    assert_decimal(cash(from_csv("dividend", @dividend_pp_csv), "Test-Cash"), "181.49")
 
-    csv = target("CSV dividend")
-    apply!(@dividend_pp_csv, "dividend.csv", csv)
-    assert Decimal.equal?(cash(csv, "Test-Cash"), cash(json, "Test-Cash"))
+    json_sale = from_json("sale_with_negative_tax.json")
+    csv_sale = from_csv("sale", @sale_pp_csv)
 
-    json_sale = target("JSON sale")
-    apply!(fixture("sale_with_negative_tax.json"), "sale_with_negative_tax.json", json_sale)
-    assert Decimal.equal?(cash(json_sale, "Test-Cash"), Decimal.new("1120.00"))
+    for {format, portfolio} <- [{"JSON", json_sale}, {"CSV", csv_sale}] do
+      assert_decimal(cash(portfolio, "Test-Cash"), "1120.00", format)
 
-    csv_sale = target("CSV sale")
-    apply!(@sale_pp_csv, "sale.csv", csv_sale)
-    assert Decimal.equal?(cash(csv_sale, "Test-Cash"), Decimal.new("1120.00"))
-
-    for portfolio <- [json_sale, csv_sale] do
       assert [sale] = booked(portfolio, "sell")
-      assert Decimal.equal?(sale.gross_amount, Decimal.new("95.00"))
+      assert_decimal(sale.gross_amount, "95.00", format)
 
       assert [refund] = booked(portfolio, "tax_refund")
-      assert Decimal.equal?(refund.gross_amount, Decimal.new("25.00"))
+      assert_decimal(refund.gross_amount, "25.00", format)
     end
   end
 
@@ -144,14 +118,8 @@ defmodule Portfolixir.Imports.NegativeTaxBookingTest do
   #   is -5.00 (today 20.00). The refund books 25.00 beside it.
   # - The PP CSV of the same history closes the same trade.
   test "a JSON sale is priced from its gross value, and its realized result leaves the refund out" do
-    json = target("JSON trade")
-    apply!(fixture("sale_with_negative_tax.json"), "sale_with_negative_tax.json", json)
-
-    csv = target("CSV trade")
-    apply!(@sale_pp_csv, "sale.csv", csv)
-
-    assert [json_sale] = booked(json, "sell")
-    assert [csv_sale] = booked(csv, "sell")
+    assert [json_sale] = booked(from_json("sale_with_negative_tax.json"), "sell")
+    assert [csv_sale] = booked(from_csv("sale", @sale_pp_csv), "sell")
 
     # One security: the CSV's name finds the one the JSON's ISIN created, so
     # its trades are the two portfolios' sales, one closed trade each.
@@ -163,35 +131,16 @@ defmodule Portfolixir.Imports.NegativeTaxBookingTest do
              )
 
     for trade <- trades do
-      assert Decimal.equal?(trade.proceeds, Decimal.new("95.00"))
-      assert Decimal.equal?(trade.basis, Decimal.new("100.00"))
-      assert Decimal.equal?(trade.realized_pnl_abs, Decimal.new("-5.00"))
-      assert Decimal.equal?(trade.avg_sell_price, Decimal.new("10.00"))
+      assert_decimal(trade.proceeds, "95.00", "proceeds")
+      assert_decimal(trade.basis, "100.00", "basis")
+      assert_decimal(trade.realized_pnl_abs, "-5.00", "realized result")
+      assert_decimal(trade.avg_sell_price, "10.00", "price")
     end
 
     for sale <- [json_sale, csv_sale] do
-      assert Decimal.equal?(sale.price, Decimal.new("10.00"))
-      assert Decimal.equal?(sale.gross_amount, Decimal.new("95.00"))
+      assert_decimal(sale.price, "10.00")
+      assert_decimal(sale.gross_amount, "95.00")
     end
-  end
-
-  # Test-Cash and a Test-Depot that settles on it, in `portfolio`.
-  defp accounts!(portfolio) do
-    {:ok, cash} =
-      Portfolios.create_cash_account(Actor.owner_ui(), %{
-        portfolio_id: portfolio.id,
-        name: "Test-Cash",
-        currency_code: "EUR"
-      })
-
-    {:ok, _depot} =
-      Portfolios.create_securities_account(Actor.owner_ui(), %{
-        portfolio_id: portfolio.id,
-        cash_account_id: cash.id,
-        name: "Test-Depot"
-      })
-
-    :ok
   end
 
   defp account_names(portfolio) do
@@ -222,28 +171,20 @@ defmodule Portfolixir.Imports.NegativeTaxBookingTest do
           {"k18_negative_fee.json", [2], "2000.00", [], ~w(deposit)},
           {"k18_converter_negative_fee.csv", [], "997.50", ["10"], ~w(buy deposit)}
         ] do
-      portfolio = target(file)
       # The depot first appears on the delivery, which names no cash account,
       # so it is linked to Test-Cash beforehand, as an operator's mapping
       # links it: without the refusal the apply would reach the refund.
-      accounts!(portfolio)
+      %{portfolio: portfolio} =
+        base_world(name: file, cash_name: "Test-Cash", depot_name: "Test-Depot")
 
-      {:ok, preview} = PortfolioPerformance.parse(fixture(file), filename: file)
+      preview = preview!(fixture!(file))
       assert Enum.map(preview.errors, & &1.row) == refused, file
+      apply_beside!(preview, portfolio)
 
-      assert {:ok, %Result{}} =
-               Imports.apply(preview, %{
-                 portfolio_id: portfolio.id,
-                 include_portfolios: every_portfolio()
-               })
-
-      assert Decimal.equal?(cash(portfolio, "Test-Cash"), balance), file
+      assert_decimal(cash(portfolio, "Test-Cash"), balance, file)
       assert account_names(portfolio) == ["Test-Cash"], file
 
-      shares =
-        for %{quantity: shares} <- Ledger.holdings_for_portfolio(portfolio.id),
-            do: shares |> Decimal.normalize() |> Decimal.to_string(:normal)
-
+      shares = Enum.map(Ledger.holdings_for_portfolio(portfolio.id), &digits(&1.quantity))
       assert shares == held, file
 
       booked = portfolio.id |> Ledger.list_transactions_for_portfolio() |> Enum.map(& &1.type)

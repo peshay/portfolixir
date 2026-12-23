@@ -3,6 +3,8 @@ defmodule Portfolixir.Ledger.StatedCashTest do
   # booking is corrected, ADR-0036): every figure is an exact Decimal.
   use Portfolixir.DataCase, async: true
 
+  import Portfolixir.Assertions, only: [digits: 1]
+
   import Portfolixir.PPExport,
     only: [apply!: 2, csv: 1, isin: 2, json: 1, num: 1, parse!: 1, parse!: 2, purchase: 5]
 
@@ -525,8 +527,6 @@ defmodule Portfolixir.Ledger.StatedCashTest do
   end
 
   defp listed?(%Transaction{id: id}), do: id in Enum.map(StatedCash.report().rows, & &1.id)
-
-  defp digits(%Decimal{} = n), do: n |> Decimal.normalize() |> Decimal.to_string(:normal)
 
   # Acceptance criteria (what the rule leaves alone):
   # - A trade without a stored cash amount still follows its figures.

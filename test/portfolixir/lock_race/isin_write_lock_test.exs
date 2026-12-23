@@ -17,6 +17,7 @@ defmodule Portfolixir.LockRace.IsinWriteLockTest do
   use ExUnit.Case, async: false
 
   import Portfolixir.PPExport, only: [isin: 2, json: 1, parse!: 1, purchase: 4]
+  import Portfolixir.WorldFixtures, only: [portfolio!: 1]
 
   alias Portfolixir.Actor
   alias Portfolixir.Catalog
@@ -25,7 +26,6 @@ defmodule Portfolixir.LockRace.IsinWriteLockTest do
   alias Portfolixir.Imports
   alias Portfolixir.Imports.Applier.Result
   alias Portfolixir.LockRace
-  alias Portfolixir.Portfolios
   alias Portfolixir.Repo
 
   @moduletag :lock_race
@@ -236,13 +236,6 @@ defmodule Portfolixir.LockRace.IsinWriteLockTest do
       _metadata ->
         false
     end
-  end
-
-  defp portfolio!(name) do
-    {:ok, portfolio} =
-      Portfolios.create_portfolio(Actor.owner_ui(), %{name: name, base_currency_code: "EUR"})
-
-    portfolio
   end
 
   defp security!(name, isin) do

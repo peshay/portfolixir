@@ -4,6 +4,7 @@ defmodule Portfolixir.Imports.CompanionHashTest do
   # its own hashes.
   use Portfolixir.DataCase, async: true
 
+  import Portfolixir.Assertions, only: [digits: 1]
   import Portfolixir.PPExport
   import Portfolixir.StoredRows, only: [overwrite!: 2]
 
@@ -50,7 +51,7 @@ defmodule Portfolixir.Imports.CompanionHashTest do
   # Every booking of the portfolio as {type, cash}.
   defp booked(portfolio) do
     for %{type: type, gross_amount: cash} <- Ledger.list_transactions_for_portfolio(portfolio.id),
-        do: {type, cash |> Decimal.normalize() |> Decimal.to_string(:normal)}
+        do: {type, digits(cash)}
   end
 
   defp counted(preview, portfolio) do

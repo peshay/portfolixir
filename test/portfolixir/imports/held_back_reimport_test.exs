@@ -14,24 +14,17 @@ defmodule Portfolixir.Imports.HeldBackReimportTest do
 
   import Portfolixir.PPExport
   import Portfolixir.StoredRows, only: [store_cash!: 2]
+  import Portfolixir.WorldFixtures, only: [portfolio!: 1]
 
   alias Portfolixir.Actor
   alias Portfolixir.Catalog
   alias Portfolixir.Imports
   alias Portfolixir.Imports.Applier.Result
   alias Portfolixir.Ledger
-  alias Portfolixir.Portfolios
 
   setup do
     # The default portfolio the Imports page books into is the first one.
     %{main: portfolio!("Hauptportfolio"), bonds: portfolio!("Anleihen")}
-  end
-
-  defp portfolio!(name) do
-    {:ok, portfolio} =
-      Portfolios.create_portfolio(Actor.owner_ui(), %{name: name, base_currency_code: "EUR"})
-
-    portfolio
   end
 
   # --- the exports ----------------------------------------------------------------

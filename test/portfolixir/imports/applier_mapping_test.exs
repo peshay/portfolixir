@@ -21,12 +21,10 @@ defmodule Portfolixir.Imports.ApplierMappingTest do
     only: [attempt: 2, deposit: 3, isin: 2, json: 1, num: 1, parse!: 1, purchase: 5]
 
   import Portfolixir.StoredRows, only: [store_depot!: 3]
-  import Portfolixir.WorldFixtures, only: [cash!: 2, depot!: 3]
+  import Portfolixir.WorldFixtures, only: [cash!: 2, depot!: 3, portfolio!: 1]
 
-  alias Portfolixir.Actor
   alias Portfolixir.Imports
   alias Portfolixir.Imports.Applier.Result
-  alias Portfolixir.Portfolios
   alias Portfolixir.Portfolios.SecuritiesAccount
 
   @fund %{"name" => "Example Fund", "isin" => isin("XA", 1), "currency" => "EUR"}
@@ -193,11 +191,4 @@ defmodule Portfolixir.Imports.ApplierMappingTest do
   end
 
   # --- world --------------------------------------------------------------------
-
-  defp portfolio!(name) do
-    {:ok, portfolio} =
-      Portfolios.create_portfolio(Actor.owner_ui(), %{name: name, base_currency_code: "EUR"})
-
-    portfolio
-  end
 end

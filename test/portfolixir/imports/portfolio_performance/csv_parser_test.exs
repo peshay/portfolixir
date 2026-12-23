@@ -36,7 +36,7 @@ defmodule Portfolixir.Imports.PortfolioPerformance.CsvParserTest do
   #   one that names a security has no ISIN and says so.
   test "each kind of the sample export becomes an entry on its accounts" do
     assert {:ok, %Preview{format: :csv, errors: [], entries: entries}} =
-             "sample.csv" |> fixture() |> CsvParser.parse(filename: "sample.csv")
+             "sample.csv" |> fixture!() |> CsvParser.parse(filename: "sample.csv")
 
     fund = "iShares Core Examplia World UCITS ETF"
 
@@ -926,8 +926,6 @@ defmodule Portfolixir.Imports.PortfolioPerformance.CsvParserTest do
   end
 
   # --- helpers ---------------------------------------------------------------
-
-  defp fixture(name), do: File.read!(Path.join(@fixtures, name))
 
   defp refused!(lines), do: refused!(lines, @deposit, &csv/1)
   defp books!(lines), do: books!(lines, &csv/1)

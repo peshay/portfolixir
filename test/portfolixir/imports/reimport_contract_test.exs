@@ -9,7 +9,7 @@ defmodule Portfolixir.Imports.ReimportContractTest do
   import Portfolixir.PPExport
 
   import Portfolixir.WorldFixtures,
-    only: [base_world: 1, cash!: 2, create_security!: 1]
+    only: [base_world: 1, cash!: 2, create_security!: 1, portfolio!: 1]
 
   alias Portfolixir.Actor
   alias Portfolixir.Buckets
@@ -757,13 +757,6 @@ defmodule Portfolixir.Imports.ReimportContractTest do
   end
 
   # --- the world ------------------------------------------------------------------
-
-  defp portfolio!(name) do
-    {:ok, portfolio} =
-      Portfolios.create_portfolio(Actor.owner_ui(), %{name: name, base_currency_code: "EUR"})
-
-    portfolio
-  end
 
   # Deletes `booking` and retires its hash under a merge record: the two
   # writes a merge makes for a booking it drops (§5, §7 step 2).

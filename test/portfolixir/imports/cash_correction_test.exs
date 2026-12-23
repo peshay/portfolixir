@@ -15,10 +15,11 @@ defmodule Portfolixir.Imports.CashCorrectionTest do
   # one ISIN wait for each other.
   use Portfolixir.DataCase, async: false
 
+  import Portfolixir.Assertions, only: [digits: 1]
   import Portfolixir.DatabaseProbe, only: [capture_queries: 1, entries_since: 1, journal_mark: 0]
   import Portfolixir.PPExport
   import Portfolixir.StoredRows, only: [overwrite!: 2]
-  import Portfolixir.WorldFixtures, only: [base_world: 1, put_rate!: 3]
+  import Portfolixir.WorldFixtures, only: [portfolio!: 1, put_rate!: 3]
 
   alias Portfolixir.Actor
   alias Portfolixir.Derived
@@ -93,8 +94,6 @@ defmodule Portfolixir.Imports.CashCorrectionTest do
     %{preview | entries: all, refused_credits: [], errors: []}
   end
 
-  defp portfolio!(name), do: base_world(name: name).portfolio
-
   defp listed(%Preview{} = preview, %{id: id}),
     do: Imports.cash_corrections(preview, portfolio_id: id)
 
@@ -126,11 +125,6 @@ defmodule Portfolixir.Imports.CashCorrectionTest do
       {name, {digits(booked), digits(stated), digits(delta)}}
     end)
   end
-
-  defp digits(%Decimal{} = value),
-    do: value |> Decimal.normalize() |> Decimal.to_string(:normal)
-
-  defp digits(value), do: value
 
   # What `fun` changed in the stored bookings, of every field but the
   # timestamps: {from, to} by booking and field. No booking comes or goes.
@@ -554,8 +548,11 @@ defmodule Portfolixir.Imports.CashCorrectionTest do
     end
   end
 
-  defp refused_line(%Item{row: row, refusal: refusal} = item),
-    do: {row, per_account(item), Map.new(refusal, fn {key, value} -> {key, digits(value)} end)}
+  # A refusal names its rule and the booking's kind beside its figures.
+  defp refused_line(%Item{row: row, refusal: refusal} = item) do
+    {words, figures} = Map.split(refusal, [:rule, :kind])
+    {row, per_account(item), Map.merge(words, Map.new(figures, fn {k, n} -> {k, digits(n)} end))}
+  end
 
   # User story (#1193, #1194; ADR-0053 A10, A11):
   # As the operator who put a stored sale the preview now refuses right by

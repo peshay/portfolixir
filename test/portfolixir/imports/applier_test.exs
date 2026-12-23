@@ -9,6 +9,7 @@ defmodule Portfolixir.Imports.ApplierTest do
   # read what its workers do, and other import tests use the same ISINs.
   use Portfolixir.DataCase, async: false
 
+  import Portfolixir.Assertions, only: [digits: 1]
   import Portfolixir.LogoFixtures, only: [png: 0, stub_logo_lookup!: 1]
   import Portfolixir.PPExport
   import Portfolixir.StubPlug, only: [recorded: 1, send_as: 3, send_json: 2]
@@ -90,9 +91,6 @@ defmodule Portfolixir.Imports.ApplierTest do
   defp booked(portfolio) do
     portfolio.id |> Ledger.list_transactions_for_portfolio() |> Enum.sort_by(& &1.date, Date)
   end
-
-  defp digits(nil), do: nil
-  defp digits(%Decimal{} = n), do: n |> Decimal.normalize() |> Decimal.to_string(:normal)
 
   # User story:
   # As a local portfolio maintainer who picked the portfolio to import into,

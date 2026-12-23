@@ -7,14 +7,12 @@ defmodule Portfolixir.Imports.CsvHashPinTest do
   # before the change would book its rows a second time.
   use ExUnit.Case, async: true
 
-  import Portfolixir.PPExport, only: [csv: 1, json: 1]
+  import Portfolixir.PPExport, only: [csv: 1, fixture!: 1, json: 1]
 
   alias Portfolixir.Imports.Applier
   alias Portfolixir.Imports.Entry
   alias Portfolixir.Imports.ImportHash
   alias Portfolixir.Imports.PortfolioPerformance
-
-  @fixtures Path.expand("../../support/fixtures/portfolio_performance", __DIR__)
 
   # The portfolio id the digests were taken for; no real portfolio is needed.
   @portfolio_id 42
@@ -142,8 +140,6 @@ defmodule Portfolixir.Imports.CsvHashPinTest do
     preview
   end
 
-  defp fixture(name), do: File.read!(Path.join(@fixtures, name))
-
   # User story (ADR-0053 K2 and K10, ADR-0051 I11):
   # As the operator of an instance that already imported a Portfolio
   # Performance export,
@@ -160,15 +156,15 @@ defmodule Portfolixir.Imports.CsvHashPinTest do
   #   writes binary floats, splits nothing off and leaves the hash alone.
   test "every row of a file imported before keeps the content hash it was stored under" do
     files = [
-      {"hash_pin.csv", fixture("hash_pin.csv"), @hash_pin_csv},
+      {"hash_pin.csv", fixture!("hash_pin.csv"), @hash_pin_csv},
       {"hash_pin_without_gesamtpreis.csv", without_gesamtpreis(), @hash_pin_csv},
-      {"sample.json", fixture("sample.json"), @sample_json},
-      {"sample_with_negative_tax.json", fixture("sample_with_negative_tax.json"),
+      {"sample.json", fixture!("sample.json"), @sample_json},
+      {"sample_with_negative_tax.json", fixture!("sample_with_negative_tax.json"),
        @sample_with_negative_tax_json},
-      {"sale_with_negative_tax.json", fixture("sale_with_negative_tax.json"),
+      {"sale_with_negative_tax.json", fixture!("sale_with_negative_tax.json"),
        @sale_with_negative_tax_json},
-      {"bond_invented.json", fixture("bond_invented.json"), @bond_invented_json},
-      {"bond_coupon.json", fixture("bond_coupon.json"), @bond_coupon_json},
+      {"bond_invented.json", fixture!("bond_invented.json"), @bond_invented_json},
+      {"bond_coupon.json", fixture!("bond_coupon.json"), @bond_coupon_json},
       {"residue.json", residue_json(), @residue_json},
       {"residue.csv", residue_csv(), @residue_csv}
     ]
@@ -182,7 +178,7 @@ defmodule Portfolixir.Imports.CsvHashPinTest do
 
   # hash_pin.csv with every row's Gesamtpreis (the ninth of 13 cells) blank.
   defp without_gesamtpreis do
-    [header | rows] = String.split(fixture("hash_pin.csv"), "\n", trim: true)
+    [header | rows] = String.split(fixture!("hash_pin.csv"), "\n", trim: true)
 
     blanked =
       for row <- rows, cells = String.split(row, ";"), length(cells) == 13 do
@@ -464,9 +460,9 @@ defmodule Portfolixir.Imports.CsvHashPinTest do
   # - Every shape of `Datum` read on 7b822f7 reads the same time, or none,
   #   and the same hash, without a row error.
   test "every CSV time read before the time check reads the same and keeps its digest" do
-    assert timed_digests(fixture("sample.csv"), "sample.csv") == {@sample_csv, []}
+    assert timed_digests(fixture!("sample.csv"), "sample.csv") == {@sample_csv, []}
 
-    assert timed_digests(fixture("transfers.csv"), "transfers.csv") ==
+    assert timed_digests(fixture!("transfers.csv"), "transfers.csv") ==
              {@transfers_csv,
               [
                 %{
@@ -486,7 +482,7 @@ defmodule Portfolixir.Imports.CsvHashPinTest do
   # row of the file is in the list, entry or would-be entry, so none drops
   # out of it unseen.
   defp all_digests(name) do
-    body = fixture(name)
+    body = fixture!(name)
     preview = preview!(body, name)
 
     rows =

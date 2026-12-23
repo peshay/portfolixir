@@ -14,8 +14,6 @@ defmodule Portfolixir.Imports.PortfolioPerformance.JsonParserTest do
   alias Portfolixir.Imports.Preview
   alias Portfolixir.Input.BoundedDate
 
-  @fixtures Path.expand("../../../support/fixtures/portfolio_performance", __DIR__)
-
   # What a row says unless the table changes it: every name and figure a row
   # can carry, so that a table takes out the one it is about.
   @complete %{
@@ -37,7 +35,7 @@ defmodule Portfolixir.Imports.PortfolioPerformance.JsonParserTest do
   # accounts, depots and security my export names,
   # so that the preview tells me exactly what the importer would create.
   test "each kind of the sample export becomes an entry on its accounts" do
-    body = File.read!(Path.join(@fixtures, "sample.json"))
+    body = fixture!("sample.json")
 
     assert {:ok, %Preview{format: :json, source_filename: "sample.json"} = preview} =
              JsonParser.parse(body, filename: "sample.json")

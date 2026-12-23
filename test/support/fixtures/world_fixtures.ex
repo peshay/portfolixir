@@ -61,6 +61,14 @@ defmodule Portfolixir.WorldFixtures do
     %{portfolio: portfolio, cash: cash, depot: depot}
   end
 
+  @doc "Creates a portfolio in EUR without an account."
+  def portfolio!(name) do
+    {:ok, portfolio} =
+      Portfolios.create_portfolio(Actor.owner_ui(), %{name: name, base_currency_code: "EUR"})
+
+    portfolio
+  end
+
   @doc """
   Creates a cash account plus a securities depot for `portfolio`.
 

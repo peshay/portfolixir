@@ -9,7 +9,9 @@ defmodule Portfolixir.Imports.PreviewAmountsTest do
   # Every name, amount and identifier is synthetic.
   use Portfolixir.DataCase, async: true
 
+  import Portfolixir.Assertions, only: [digits: 1]
   import Portfolixir.PPExport
+  import Portfolixir.WorldFixtures, only: [portfolio!: 1]
 
   alias Portfolixir.Actor
   alias Portfolixir.Imports
@@ -61,7 +63,7 @@ defmodule Portfolixir.Imports.PreviewAmountsTest do
 
     # An account's figure is the difference of two balance reads, so it
     # carries the stored bookings' scale: compared as the exact value.
-    assert Map.new(accounts, fn {name, nets} -> {name, exact(nets)} end) == %{
+    assert Map.new(accounts, fn {name, nets} -> {name, per_currency(nets)} end) == %{
              "Test-Cash" => %{"EUR" => "1498697.5"},
              "Tagesgeld" => %{"EUR" => "-500"},
              "US-Konto" => %{"USD" => "20.4"}
@@ -98,8 +100,8 @@ defmodule Portfolixir.Imports.PreviewAmountsTest do
         {key, {length(amounts), Enum.reduce(amounts, &Decimal.add/2)}}
       end)
 
-    assert Map.new(kinds, &{{&1.kind, &1.currency}, {&1.count, exact(&1.sum)}}) ==
-             Map.new(stored, fn {key, {count, sum}} -> {key, {count, exact(sum)}} end)
+    assert Map.new(kinds, &{{&1.kind, &1.currency}, {&1.count, digits(&1.sum)}}) ==
+             Map.new(stored, fn {key, {count, sum}} -> {key, {count, digits(sum)}} end)
   end
 
   # User story (N-03): As the operator whose first import opens the ledger,
@@ -120,10 +122,10 @@ defmodule Portfolixir.Imports.PreviewAmountsTest do
     portfolio = Portfolios.default_portfolio(Actor.owner_ui())
     apply!(preview, portfolio)
 
-    assert Map.new(accounts, fn {name, nets} -> {name, exact(nets)} end) ==
+    assert Map.new(accounts, fn {name, nets} -> {name, per_currency(nets)} end) ==
              Map.new(balances(portfolio), fn {name, balance} ->
                currency = Repo.one!(from(c in CashAccount, where: c.name == ^name)).currency_code
-               {name, %{currency => exact(balance)}}
+               {name, %{currency => digits(balance)}}
              end)
   end
 
@@ -169,10 +171,10 @@ defmodule Portfolixir.Imports.PreviewAmountsTest do
                Imports.reimport_counts(preview, portfolio_id: portfolio.id).amounts
 
       assert Enum.map(kinds, &shown/1) == [{"deposit", "EUR", 1, amount, amount}]
-      assert {account, exact(accounts[account])} == {account, %{"EUR" => "0"}}
+      assert {account, per_currency(accounts[account])} == {account, %{"EUR" => "0"}}
 
       %{"EUR" => named} = amounts.balance_causes[account]
-      figures = Map.new([:booked, :absorbed, :ahead], &{&1, exact(Map.fetch!(named, &1))})
+      figures = Map.new([:booked, :absorbed, :ahead], &{&1, digits(Map.fetch!(named, &1))})
       assert Map.put(figures, :anchored_on, named.anchored_on) == causes
 
       before = Map.fetch!(balances(portfolio), account)
@@ -267,10 +269,8 @@ defmodule Portfolixir.Imports.PreviewAmountsTest do
   defp shown(%{kind: kind, currency: currency, count: count, sum: sum, largest: largest}),
     do: {kind, currency, count, Decimal.to_string(sum), Decimal.to_string(largest)}
 
-  # A figure compared across stores of different scales: the exact value,
-  # its trailing zeros dropped.
-  defp exact(%Decimal{} = value), do: value |> Decimal.normalize() |> Decimal.to_string(:normal)
-  defp exact(nets) when is_map(nets), do: Map.new(nets, fn {c, net} -> {c, exact(net)} end)
+  # An account's net in each currency.
+  defp per_currency(nets), do: Map.new(nets, fn {code, net} -> {code, digits(net)} end)
 
   # Each cash account of the portfolio by name, its balance as the ledger
   # reads it.
@@ -318,13 +318,5 @@ defmodule Portfolixir.Imports.PreviewAmountsTest do
 
   defp export(rows), do: parse!(json(rows))
 
-  defp portfolio! do
-    {:ok, portfolio} =
-      Portfolios.create_portfolio(Actor.owner_ui(), %{
-        name: "PP Import Target",
-        base_currency_code: "EUR"
-      })
-
-    portfolio
-  end
+  defp portfolio!, do: portfolio!("PP Import Target")
 end
