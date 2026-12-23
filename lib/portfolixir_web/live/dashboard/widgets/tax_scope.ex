@@ -15,6 +15,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.TaxScope do
   use Phoenix.Component
   use Gettext, backend: PortfolixirWeb.Gettext
 
+  alias Portfolixir.Input.Text
   alias Portfolixir.Tax
   alias PortfolixirWeb.LiveParam
 
@@ -41,15 +42,17 @@ defmodule PortfolixirWeb.Dashboard.Widgets.TaxScope do
   def default(%Date{} = today), do: from_params(%{}, today)
 
   @doc """
-  A taxpayer as typed or sent: trimmed; nil, blank or not a string reads
-  as the default taxpayer.
+  A taxpayer as typed or sent: trimmed; nil, blank, not a string or a text
+  the text rule refuses for a taxpayer (`Portfolixir.Input.Text`, as the
+  API's `holder` filter does) reads as the default taxpayer.
   """
   @spec holder(term()) :: String.t()
   def holder(holder) when is_binary(holder) do
-    case String.trim(holder) do
-      "" -> default_holder()
-      trimmed -> trimmed
-    end
+    trimmed = String.trim(holder)
+
+    if trimmed != "" and Text.check(trimmed, max: 255) == :ok,
+      do: trimmed,
+      else: default_holder()
   end
 
   def holder(_not_a_name), do: default_holder()
