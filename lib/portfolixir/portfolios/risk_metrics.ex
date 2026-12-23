@@ -27,7 +27,8 @@ defmodule Portfolixir.Portfolios.RiskMetrics do
 
   ## Registry
 
-  `portfolio_metrics` registers with ADR-0039 §2 at computation version 1 and
+  `portfolio_metrics` registers with ADR-0039 §2 (its computation version
+  stands in `Derived.Registry` alone) and
   lifetime `:request`, keyed under `Derived.portfolio_basis/1` exactly as
   `performance_analysis` is (§8): every write that can move the walk, a held
   security's quote or an exchange rate already bumps that basis. The entry
