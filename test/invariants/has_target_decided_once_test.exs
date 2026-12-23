@@ -23,7 +23,7 @@ defmodule Portfolixir.Invariants.HasTargetDecidedOnceTest do
   #   position target, and its truthiness passes.
   # - A comment or a `<%!-- --%>` line is not code and is not counted.
   # - The scan sees the files it polices, and each form the screens used
-  #   before this story is refused when fed to it (the attack cases).
+  #   before this story is refused when fed to it.
   #
   # What the scan does not see: a weight bound to another name on one line
   # and compared on the next. Two such sites stay, on the cash row's
@@ -62,6 +62,14 @@ defmodule Portfolixir.Invariants.HasTargetDecidedOnceTest do
     )
   ]
 
+  # Screens and a payload that print a target weight: the scan reads them.
+  @screens ~w(
+    lib/portfolixir_web/live/dashboard/widgets/allocation.ex
+    lib/portfolixir_web/live/dashboard/widgets/allocation_drift.ex
+    lib/portfolixir_web/live/dashboard_live.ex
+    lib/portfolixir_web/controllers/api/v1/json.ex
+  )
+
   test "no module under lib/portfolixir_web compares a target weight with 0 or reads its truthiness" do
     offenders =
       for path <- @web_sources,
@@ -73,91 +81,70 @@ defmodule Portfolixir.Invariants.HasTargetDecidedOnceTest do
            "A web module decides \"has a target\" from the weight. Ask the row instead: " <>
              "`has_target`, a nil `drift_weight`, `Allocation.off_target?/1` " <>
              "(ADR-0023, amendment of 2026-12-05, point 4):\n" <> Enum.join(offenders, "\n")
-  end
 
-  test "the scan sees the screens it polices" do
     assert length(@web_sources) > 50
-
-    for path <- [
-          "lib/portfolixir_web/live/dashboard/widgets/allocation.ex",
-          "lib/portfolixir_web/live/dashboard/widgets/allocation_drift.ex",
-          "lib/portfolixir_web/live/dashboard_live.ex",
-          "lib/portfolixir_web/controllers/api/v1/json.ex"
-        ] do
-      assert path in @web_sources, "#{path} is not scanned"
-    end
+    assert @screens -- @web_sources == [], "screens the scan does not read"
   end
 
-  describe "the scan (attack cases)" do
-    # Each line is a rule a screen kept before this story (R-013's nine
-    # sites and the Overview's predicate), or the same rule spelled another
-    # way.
-    test "every form of the comparison is refused" do
-      for line <- [
-            ~S|<%= if Decimal.equal?(row.target_weight, 0) do %>|,
-            ~S|<%= if Decimal.equal?(@allocation.cash.target_weight, 0) do %>|,
-            ~S|untargeted? = Decimal.equal?(row.target_weight, 0)|,
-            ~S|steered? = allocation.has_plan and not Decimal.equal?(cash.target_weight, 0)|,
-            ~S|Decimal.gt?(row.target_weight, 0) and|,
-            ~S|defp targeted?(%{target_weight: %Decimal{} = target}), do: Decimal.compare(target, 0) == :gt|,
-            ~S|not Decimal.equal?(row.target_weight, 0) and not is_nil(position.drift_value)|,
-            ~S|Decimal.eq?(row.target_weight, @zero)|,
-            ~S|Decimal.compare(Map.get(row, :target_weight), Decimal.new("0")) == :gt|,
-            ~S|Decimal.equal?(row.target_weight, Decimal.new(0))|,
-            ~S|Decimal.equal?(row.target_weight, "0.0")|,
-            ~S|Decimal.lt?(0, row.target_weight)|,
-            ~S|Decimal.positive?(row.target_weight)|,
-            ~S|if row.target_weight == 0, do: "—"|,
-            ~S|Decimal.to_float(row.target_weight) > 0|,
-            ~S|<td :if={Decimal.equal?(row.target_weight, 0)}># not a comment</td>|,
-            # The closing act's finding: a target weight is 0 and never nil
-            # on a row without a target, so its truthiness says nothing.
-            ~S|target: row.target_weight && Format.percent(row.target_weight),|,
-            ~S/label = row.target_weight || :none/,
-            ~S|<%= if row.target_weight do %>|,
-            ~S|<td :if={@allocation.cash.target_weight}>|,
-            ~S|if row.target_weight, do: Format.percent(row.target_weight)|,
-            ~S|unless category.target_weight do|,
-            ~S|not is_nil(row.target_weight) and|
-          ] do
-        assert offending_lines(line) == [{line, 1}], line
-      end
-    end
+  # Each source with the numbers of its lines the scan refuses: a rule a screen
+  # kept before this story (R-013's nine sites and the Overview's predicate) or
+  # the same rule spelled another way, then what a screen may write.
+  @lines [
+    {~S|<%= if Decimal.equal?(row.target_weight, 0) do %>|, [1]},
+    {~S|<%= if Decimal.equal?(@allocation.cash.target_weight, 0) do %>|, [1]},
+    {~S|untargeted? = Decimal.equal?(row.target_weight, 0)|, [1]},
+    {~S|steered? = allocation.has_plan and not Decimal.equal?(cash.target_weight, 0)|, [1]},
+    {~S|Decimal.gt?(row.target_weight, 0) and|, [1]},
+    {~S|defp targeted?(%{target_weight: %Decimal{} = target}), do: Decimal.compare(target, 0) == :gt|,
+     [1]},
+    {~S|not Decimal.equal?(row.target_weight, 0) and not is_nil(position.drift_value)|, [1]},
+    {~S|Decimal.eq?(row.target_weight, @zero)|, [1]},
+    {~S|Decimal.compare(Map.get(row, :target_weight), Decimal.new("0")) == :gt|, [1]},
+    {~S|Decimal.equal?(row.target_weight, Decimal.new(0))|, [1]},
+    {~S|Decimal.equal?(row.target_weight, "0.0")|, [1]},
+    {~S|Decimal.lt?(0, row.target_weight)|, [1]},
+    {~S|Decimal.positive?(row.target_weight)|, [1]},
+    {~S|if row.target_weight == 0, do: "—"|, [1]},
+    {~S|Decimal.to_float(row.target_weight) > 0|, [1]},
+    {~S|<td :if={Decimal.equal?(row.target_weight, 0)}># not a comment</td>|, [1]},
+    # A target weight is 0 and never nil on a row without a target, so its
+    # truthiness says nothing (the closing act's finding).
+    {~S|target: row.target_weight && Format.percent(row.target_weight),|, [1]},
+    {~S/label = row.target_weight || :none/, [1]},
+    {~S|<%= if row.target_weight do %>|, [1]},
+    {~S|<td :if={@allocation.cash.target_weight}>|, [1]},
+    {~S|if row.target_weight, do: Format.percent(row.target_weight)|, [1]},
+    {~S|unless category.target_weight do|, [1]},
+    {~S|not is_nil(row.target_weight) and|, [1]},
+    {"defp weight(row) do\n  if Decimal.equal?(row.target_weight, 0), do: nil\nend", [2]},
+    # Comments, other comparisons and the row's own answer.
+    {~S|# untargeted? = Decimal.equal?(row.target_weight, 0)|, []},
+    {~S|<%!-- Decimal.equal?(row.target_weight, 0) was the rule here --%>|, []},
+    {~S|<%= if row.has_target do %>|, []},
+    {~S|<%= if row.drift_value do %>|, []},
+    {~S|do: not Decimal.equal?(scaled, target)|, []},
+    {~S|stored -> Decimal.equal?(stored, entry.target_weight)|, []},
+    {~S|not Decimal.equal?(row.child_target_sum, row.target_weight)|, []},
+    {~S|row.depth == 0 and scaled_target?(row)|, []},
+    {~S|target: if(row.has_target, do: Format.percent(row.target_weight)),|, []},
+    # A position entry's target weight is nil without a position target
+    # (ADR-0030): its truthiness is the entry's own answer.
+    {~S|<%= if position.target_weight do %>|, []},
+    {~S|target: position.target_weight && Format.percent(position.target_weight),|, []},
+    # The scaled target is nil on a row without a target.
+    {~S|row.drift_target_weight && Format.percent(row.drift_target_weight)|, []},
+    {~S|Decimal.compare(row.target_weight, Decimal.new("0.05")) == :gt|, []},
+    {~S|if Decimal.compare(worst, 0) == :gt do|, []}
+  ]
 
-    test "a comment, another comparison and the row's own answer pass" do
-      for line <- [
-            ~S|# untargeted? = Decimal.equal?(row.target_weight, 0)|,
-            ~S|<%!-- Decimal.equal?(row.target_weight, 0) was the rule here --%>|,
-            ~S|<%= if row.has_target do %>|,
-            ~S|<%= if row.drift_value do %>|,
-            ~S|do: not Decimal.equal?(scaled, target)|,
-            ~S|stored -> Decimal.equal?(stored, entry.target_weight)|,
-            ~S|not Decimal.equal?(row.child_target_sum, row.target_weight)|,
-            ~S|row.depth == 0 and scaled_target?(row)|,
-            ~S|target: if(row.has_target, do: Format.percent(row.target_weight)),|,
-            # A position entry's target weight is nil without a position
-            # target (ADR-0030): its truthiness is the entry's own answer.
-            ~S|<%= if position.target_weight do %>|,
-            ~S|target: position.target_weight && Format.percent(position.target_weight),|,
-            # The scaled target is nil on a row without a target.
-            ~S|row.drift_target_weight && Format.percent(row.drift_target_weight)|,
-            ~S|Decimal.compare(row.target_weight, Decimal.new("0.05")) == :gt|,
-            ~S|if Decimal.compare(worst, 0) == :gt do|
-          ] do
-        assert offending_lines(line) == [], line
-      end
-    end
+  test "the scan refuses each form of the comparison by its line and passes the row's own answer" do
+    misread =
+      for {source, refused} <- @lines,
+          read = for({_line, number} <- offending_lines(source), do: number),
+          read != refused,
+          do: "lines #{inspect(read)}, not #{inspect(refused)}, of: #{source}"
 
-    test "the line is reported with its number" do
-      source = """
-      defp weight(row) do
-        if Decimal.equal?(row.target_weight, 0), do: "—", else: row.target_weight
-      end
-      """
-
-      assert [{line, 2}] = offending_lines(source)
-      assert line =~ "Decimal.equal?"
-    end
+    assert misread == [], Enum.join(misread, "\n")
   end
 
   # The lines of `source` that name a target weight and compare it with

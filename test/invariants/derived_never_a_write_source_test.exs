@@ -23,7 +23,9 @@ defmodule Portfolixir.Invariants.DerivedNeverAWriteSourceTest do
   #     writes announce, they never read.
   # - The scan is AST-based and resolves aliases, so "Derived" in a comment or
   #   string never counts, and an aliased `Invalidation.after_write` does,
-  #   in whichever form the alias is written (N-82, the last block below).
+  #   in whichever form the alias is written (N-82, the table below).
+  # - An allowlist entry names what its source still references, and no
+  #   lifecycle merge has one.
 
   @sources Path.wildcard("lib/portfolixir/**/*.ex") ++
              Path.wildcard("lib/portfolixir_web/**/*.ex")
@@ -89,21 +91,6 @@ defmodule Portfolixir.Invariants.DerivedNeverAWriteSourceTest do
     path == "lib/portfolixir/derived.ex" or String.starts_with?(path, "lib/portfolixir/derived/")
   end
 
-  test "no module outside the allowlist references the derived layer" do
-    offenders =
-      for path <- @sources,
-          not derived_layer?(path),
-          reference <- derived_references(LibSource.read!(path)),
-          reference not in Map.get(@allowed, path, []) do
-        "#{path}: references #{Enum.join(reference, ".")}"
-      end
-
-    assert offenders == [],
-           "Only the ledger is authoritative: write paths and surfaces must not " <>
-             "read the derived layer (ADR-0039 I7). Offenders:\n" <>
-             Enum.join(Enum.uniq(offenders), "\n")
-  end
-
   # ADR-0050 §13: a lifecycle merge restates balance anchors and checks the
   # merged balance from the Ledger projection over stored rows (§7 steps 4
   # and 6), and a depot or security merge states positions and checks the
@@ -123,25 +110,33 @@ defmodule Portfolixir.Invariants.DerivedNeverAWriteSourceTest do
     lib/portfolixir/lifecycle/security_merge.ex
   )
 
-  test "the lifecycle merge modules are scanned and read nothing derived" do
-    for path <- @merge_sources do
-      assert path in @sources, "#{path} left the ADR-0039 I7 scan"
-      refute Map.has_key?(@allowed, path), "#{path} may not be allowlisted"
+  test "a module references of the derived layer what the allowlist names, and no merge module any" do
+    found = for path <- @sources, into: %{}, do: {path, derived_references(LibSource.read!(path))}
 
-      assert derived_references(LibSource.read!(path)) == [],
-             "#{path} references the derived layer"
-    end
-  end
+    offenders =
+      for {path, references} <- Enum.sort(found),
+          not derived_layer?(path),
+          reference <- references -- Map.get(@allowed, path, []) do
+        "#{path}: references #{Enum.join(reference, ".")}"
+      end
 
-  test "the write seams reference the announcer only, never the reading API" do
-    for {path, allowed} <- @allowed,
-        allowed == [[:Portfolixir, :Derived, :Invalidation]] do
-      references = derived_references(LibSource.read!(path))
+    stale =
+      for {path, modules} <- @allowed,
+          module <- modules -- Map.get(found, path, []),
+          do: "#{path}: #{Enum.join(module, ".")}"
 
-      assert Enum.all?(references, &(&1 == [:Portfolixir, :Derived, :Invalidation])),
-             "#{path} may only announce writes via Derived.Invalidation, " <>
-               "found: #{inspect(references)}"
-    end
+    assert offenders == [],
+           "Only the ledger is authoritative: write paths and surfaces must not " <>
+             "read the derived layer, and a write seam may name its announcer alone " <>
+             "(ADR-0039 I7). Offenders:\n" <> Enum.join(offenders, "\n")
+
+    assert stale == [],
+           "Allowlisted references no source makes any more:\n" <> Enum.join(stale, "\n")
+
+    assert @merge_sources -- @sources == [], "merge modules that left the ADR-0039 I7 scan"
+
+    assert Enum.filter(@merge_sources, &Map.has_key?(@allowed, &1)) == [],
+           "a merge module may not be allowlisted"
   end
 
   # User story (security review 2026-11, N-82):
@@ -157,88 +152,84 @@ defmodule Portfolixir.Invariants.DerivedNeverAWriteSourceTest do
   #   `as:`, and an alias built on an earlier alias.
   # - It reads synthetic sources here, so a tree with no offender does not
   #   pass for want of a scan.
-  describe "the scan reads a reference in every form an alias takes" do
-    @facade [:Portfolixir, :Derived]
-    @announcer [:Portfolixir, :Derived, :Invalidation]
+  @facade [:Portfolixir, :Derived]
+  @announcer [:Portfolixir, :Derived, :Invalidation]
 
-    # {the form, a module body that reads or announces through it, the
-    # references the scan must report}
-    @forms [
-      {"the module by its full name",
-       ["def book(basis), do: Portfolixir.Derived.peek(:kind, basis, 1)"], [@facade]},
-      {"the module with its Elixir prefix",
-       ["def book(basis), do: Elixir.Portfolixir.Derived.peek(:kind, basis, 1)"], [@facade]},
-      {"the module as a quoted atom",
-       [~s|def book(basis), do: :"Elixir.Portfolixir.Derived".peek(:kind, basis, 1)|], [@facade]},
-      {"one alias",
-       ["alias Portfolixir.Derived", "def book(basis), do: Derived.peek(:kind, basis, 1)"],
-       [@facade]},
-      {"an alias under another name",
-       [
-         "alias Portfolixir.Derived, as: Memoised",
-         "def book(basis), do: Memoised.peek(:kind, basis, 1)"
-       ], [@facade]},
-      {"several aliases in braces",
-       [
-         "alias Portfolixir.{Derived, Journal}",
-         "def book(basis), do: {Journal, Derived.peek(:kind, basis, 1)}"
-       ], [@facade]},
-      {"braces with options",
-       [
-         "alias Portfolixir.{Journal, Derived}, warn: false",
-         "def book(basis), do: Derived.peek(:kind, basis, 1)"
-       ], [@facade]},
-      {"a require under another name",
-       [
-         "require Portfolixir.Derived, as: Memoised",
-         "def book(basis), do: Memoised.peek(:kind, basis, 1)"
-       ], [@facade]},
-      {"an alias built on an alias",
-       [
-         "alias Portfolixir, as: App",
-         "alias App.Derived",
-         "def book(basis), do: Derived.peek(:kind, basis, 1)"
-       ], [@facade]},
-      {"an alias inside a function",
-       [
-         "def book(basis) do",
-         "  alias Portfolixir.Derived, as: Memoised",
-         "  Memoised.peek(:kind, basis, 1)",
-         "end"
-       ], [@facade]},
-      {"the module handed on as a value",
-       ["alias Portfolixir.{Derived}", "def reader, do: {Derived, :peek}"], [@facade]},
-      {"submodules in braces",
-       [
-         "alias Portfolixir.Derived.{Invalidation, Memo}",
-         "def book(scope), do: {Memo, Invalidation.after_write(scope)}"
-       ], [@announcer, [:Portfolixir, :Derived, :Memo]]},
-      {"a submodule through the facade's alias",
-       [
-         "alias Portfolixir.Derived, as: Memoised",
-         "alias Memoised.Invalidation",
-         "def book(scope), do: Invalidation.after_write(scope)"
-       ], [@facade, @announcer]}
-    ]
+  # {the form, a module body that reads or announces through it, the
+  # references the scan must report}
+  @forms [
+    {"the module by its full name",
+     ["def book(basis), do: Portfolixir.Derived.peek(:kind, basis, 1)"], [@facade]},
+    {"the module with its Elixir prefix",
+     ["def book(basis), do: Elixir.Portfolixir.Derived.peek(:kind, basis, 1)"], [@facade]},
+    {"the module as a quoted atom",
+     [~s|def book(basis), do: :"Elixir.Portfolixir.Derived".peek(:kind, basis, 1)|], [@facade]},
+    {"one alias",
+     ["alias Portfolixir.Derived", "def book(basis), do: Derived.peek(:kind, basis, 1)"],
+     [@facade]},
+    {"an alias under another name",
+     [
+       "alias Portfolixir.Derived, as: Memoised",
+       "def book(basis), do: Memoised.peek(:kind, basis, 1)"
+     ], [@facade]},
+    {"several aliases in braces",
+     [
+       "alias Portfolixir.{Derived, Journal}",
+       "def book(basis), do: {Journal, Derived.peek(:kind, basis, 1)}"
+     ], [@facade]},
+    {"braces with options",
+     [
+       "alias Portfolixir.{Journal, Derived}, warn: false",
+       "def book(basis), do: Derived.peek(:kind, basis, 1)"
+     ], [@facade]},
+    {"a require under another name",
+     [
+       "require Portfolixir.Derived, as: Memoised",
+       "def book(basis), do: Memoised.peek(:kind, basis, 1)"
+     ], [@facade]},
+    {"an alias built on an alias",
+     [
+       "alias Portfolixir, as: App",
+       "alias App.Derived",
+       "def book(basis), do: Derived.peek(:kind, basis, 1)"
+     ], [@facade]},
+    {"an alias inside a function",
+     [
+       "def book(basis) do",
+       "  alias Portfolixir.Derived, as: Memoised",
+       "  Memoised.peek(:kind, basis, 1)",
+       "end"
+     ], [@facade]},
+    {"the module handed on as a value",
+     ["alias Portfolixir.{Derived}", "def reader, do: {Derived, :peek}"], [@facade]},
+    {"submodules in braces",
+     [
+       "alias Portfolixir.Derived.{Invalidation, Memo}",
+       "def book(scope), do: {Memo, Invalidation.after_write(scope)}"
+     ], [@announcer, [:Portfolixir, :Derived, :Memo]]},
+    {"a submodule through the facade's alias",
+     [
+       "alias Portfolixir.Derived, as: Memoised",
+       "alias Memoised.Invalidation",
+       "def book(scope), do: Invalidation.after_write(scope)"
+     ], [@facade, @announcer]},
+    {"a comment, a string and another module under the layer's name",
+     [
+       "alias Portfolixir.{Journal, Ledger}",
+       "alias Portfolixir.Portfolios.Performance, as: Derived",
+       "# Portfolixir.Derived.peek/3 in a comment, and in a string below.",
+       ~s|def book(id), do: {Journal, Ledger, Derived.walk(id), "Portfolixir.Derived"}|
+     ], []}
+  ]
 
-    for {form, body, expected} <- @forms do
-      test form do
-        assert unquote(body) |> synthetic() |> derived_references() |> Enum.sort() ==
-                 Enum.sort(unquote(expected))
-      end
-    end
+  test "the scan reads a reference in every form an alias takes" do
+    misread =
+      for {form, body, expected} <- @forms,
+          read = body |> synthetic() |> derived_references(),
+          Enum.sort(read) != Enum.sort(expected),
+          do: "#{form}: #{inspect(read)}"
 
-    test "a module that names nothing derived has no reference" do
-      source =
-        synthetic([
-          "alias Portfolixir.{Journal, Ledger}",
-          "alias Portfolixir.Portfolios.Performance, as: Derived",
-          "# Portfolixir.Derived.peek/3 in a comment, and in a string below.",
-          ~s|def book(id), do: {Journal, Ledger, Derived.walk(id), "Portfolixir.Derived"}|
-        ])
-
-      assert derived_references(source) == []
-    end
+    assert misread == [], Enum.join(misread, "\n")
   end
 
   defp synthetic(body) do

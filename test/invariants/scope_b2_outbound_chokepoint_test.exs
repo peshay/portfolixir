@@ -529,55 +529,53 @@ defmodule Portfolixir.Invariants.ScopeB2OutboundChokepointTest do
     "riskPath" => "builds the risk lens's /api/v1/portfolios/<id>/risk path and its query"
   }
 
+  # The Elixir sources read once, and what each registry is compared with.
+  setup_all do
+    scans =
+      for path <- elixir_sources(),
+          source = LibSource.read!(path),
+          do: {path, source, refs(source, path)}
+
+    refs = Enum.flat_map(scans, fn {_path, _source, refs} -> refs end)
+
+    {:ok,
+     outbound: outbound_violations(refs),
+     subprocesses: subprocesses(refs),
+     req: refs_req_use(refs),
+     resolvers: refs |> resolver_uses() |> MapSet.new(),
+     callers: refs |> chokepoint_callers() |> MapSet.new(),
+     fetcher_callers: refs |> fetcher_callers() |> MapSet.new(),
+     hosts: hosts_by_module(scans)}
+  end
+
   describe "the chokepoint" do
-    test "no module outside Net.Http opens a connection or starts a client" do
-      refs = elixir_refs()
-
-      assert Enum.any?(
-               refs,
-               &match?({_, @chokepoint, {:call, {:elixir, [:Req]}, :request, _, _}}, &1)
-             ),
-             "the scan did not see the chokepoint's issuing call; the extraction is broken"
-
-      offenders = outbound_violations(refs)
-
-      assert offenders == [],
+    test "Net.Http alone opens a connection, by GET, and every registered call is still made",
+         %{outbound: outbound, subprocesses: subprocesses, req: req} do
+      assert outbound == [],
              "Outbound calls outside the one GET-only chokepoint (NFR-9 B2):\n" <>
-               Enum.join(offenders, "\n")
+               Enum.join(outbound, "\n")
+
+      path = "lib/portfolixir/net/http.ex"
+      methods = path |> LibSource.read!() |> other_methods(path)
+      assert methods == [], Enum.join(methods, "\n")
+
+      for {{module, _exe}, %{reason: reason}} <- @subprocess_callers,
+          do: assert(String.length(reason) > 20, "#{module}: no reason")
+
+      stale =
+        for {{module, exe}, %{args: lists}} <- @subprocess_callers,
+            argv <- lists,
+            {module, exe, argv} not in subprocesses,
+            do: "#{module} no longer runs #{exe} #{inspect(argv)}"
+
+      assert stale == [], "Stale subprocess registrations:\n" <> Enum.join(stale, "\n")
+
+      assert_registry(req.outside, @req_outside, "Req calls outside the chokepoint")
+      assert_registry(req.chokepoint, @req_chokepoint, "Req calls inside the chokepoint")
     end
 
-    # --- Sprint 28 V1 begin ---
-    test "every registered subprocess call is still made, by its module, as registered" do
-      made =
-        for {_path, module, {:call, {:elixir, [:System]}, :cmd, [exe, argv | _], _line}} <-
-              elixir_refs(),
-            is_binary(exe),
-            do: {module, exe, argv}
-
-      for {{module, exe}, %{args: lists, reason: reason}} <- @subprocess_callers do
-        assert String.length(reason) > 20, "#{module}: no reason"
-
-        for argv <- lists do
-          assert {module, exe, argv} in made,
-                 "stale subprocess registration: #{module} no longer runs #{exe} #{inspect(argv)}"
-        end
-      end
-    end
-
-    # --- Sprint 28 V1 end ---
-    test "Req is used outside the chokepoint only as registered" do
-      used = refs_req_use(elixir_refs())
-
-      assert_registry(used.outside, @req_outside, "Req calls outside the chokepoint")
-      assert_registry(used.chokepoint, @req_chokepoint, "Req calls inside the chokepoint")
-    end
-
-    test "name resolution runs only where it is registered" do
-      found = elixir_refs() |> resolver_uses() |> MapSet.new()
-
-      assert MapSet.size(found) > 0, "the resolver scan found nothing"
-
-      assert_registry(found, @resolvers, "name-resolution call sites")
+    test "name resolution runs only where it is registered", %{resolvers: resolvers} do
+      assert_registry(resolvers, @resolvers, "name-resolution call sites")
     end
 
     # User story (closing act, #1423):
@@ -614,44 +612,8 @@ defmodule Portfolixir.Invariants.ScopeB2OutboundChokepointTest do
   end
 
   describe "the chokepoint issues only GET" do
-    test "its one issuing call pins the method and nothing else issues a request" do
-      source = LibSource.read!("lib/portfolixir/net/http.ex")
-
-      assert get_only_violations(source, "lib/portfolixir/net/http.ex") == []
-    end
-
     test "its public surface is the builder and the GET" do
       assert Enum.sort(Http.__info__(:functions)) == [get: 1, get: 2, new: 1]
-    end
-
-    test "a request merged with another method, and a redirect that keeps methods, arrive as GET" do
-      test_pid = self()
-
-      plug = fn conn ->
-        send(test_pid, {:request, conn.method, conn.request_path})
-
-        case conn.request_path do
-          "/start" ->
-            conn
-            |> Plug.Conn.put_resp_header("location", "/next")
-            |> Plug.Conn.send_resp(307, "")
-
-          _other ->
-            Plug.Conn.send_resp(conn, 200, "ok")
-        end
-      end
-
-      req =
-        [max_bytes: 1_000, allowed_hosts: ["b2.example.com"]]
-        |> Http.new()
-        |> Req.merge(method: :post)
-
-      assert {:ok, %Req.Response{status: 200}} =
-               Http.get(req, url: "https://b2.example.com/start", method: :delete, plug: plug)
-
-      assert_received {:request, "GET", "/start"}
-      assert_received {:request, "GET", "/next"}
-      refute_received {:request, _method, _path}
     end
 
     # User story (#938):
@@ -662,29 +624,29 @@ defmodule Portfolixir.Invariants.ScopeB2OutboundChokepointTest do
     # to the host a redirect sends the request on to.
     #
     # Acceptance criteria:
-    # - A request merged with `body:`, `json:`, `form:` or `form_multipart:`
-    #   arrives with an empty body and no content type, and so does the hop a
-    #   method-preserving redirect sends it on, here to another origin.
-    test "a request merged with a body, or an option that encodes one, arrives with none" do
+    # - A request merged with another method, or with `body:`, `json:`, `form:`
+    #   or `form_multipart:`, arrives as a GET with an empty body and no content
+    #   type, and so does each hop a method-preserving redirect sends it on to,
+    #   on its own host and on another origin.
+    test "a request merged with a method or a payload arrives as a GET without one, on each hop" do
       test_pid = self()
 
       plug = fn conn ->
         {:ok, body, conn} = Plug.Conn.read_body(conn)
         content_type = Plug.Conn.get_req_header(conn, "content-type")
-        send(test_pid, {:request, conn.host, conn.request_path, body, content_type})
+        request = {conn.method, conn.host, conn.request_path, body, content_type}
+        send(test_pid, {:request, request})
 
         case conn.request_path do
-          "/start" ->
-            conn
-            |> Plug.Conn.put_resp_header("location", "https://b2-other.example.com/next")
-            |> Plug.Conn.send_resp(307, "")
-
-          _other ->
-            Plug.Conn.send_resp(conn, 200, "ok")
+          "/start" -> redirect(conn, "/same")
+          "/same" -> redirect(conn, "https://b2-other.example.com/next")
+          _other -> Plug.Conn.send_resp(conn, 200, "ok")
         end
       end
 
-      for payload <- [
+      for option <- [
+            method: :post,
+            method: :delete,
             body: "synthetic body",
             json: %{"synthetic" => "payload"},
             form: [synthetic: "payload"],
@@ -693,40 +655,38 @@ defmodule Portfolixir.Invariants.ScopeB2OutboundChokepointTest do
         req =
           [max_bytes: 1_000, allowed_hosts: ["b2.example.com", "b2-other.example.com"]]
           |> Http.new()
-          |> Req.merge([payload])
+          |> Req.merge([option])
 
         assert {:ok, %Req.Response{status: 200}} =
-                 Http.get(req, [payload, url: "https://b2.example.com/start", plug: plug]),
-               inspect(payload)
+                 Http.get(req, [option, url: "https://b2.example.com/start", plug: plug]),
+               inspect(option)
 
-        assert_received {:request, "b2.example.com", "/start", "", []}
-        assert_received {:request, "b2-other.example.com", "/next", "", []}
-        refute_received {:request, _host, _path, _body, _content_type}
+        assert {option, requests()} ==
+                 {option,
+                  [
+                    {"GET", "b2.example.com", "/start", "", []},
+                    {"GET", "b2.example.com", "/same", "", []},
+                    {"GET", "b2-other.example.com", "/next", "", []}
+                  ]}
       end
     end
   end
 
   describe "the adapter registry and the host allow-list" do
-    test "every caller of Net.Http is registered with its purpose" do
-      found = elixir_refs() |> chokepoint_callers() |> MapSet.new()
-
-      assert MapSet.size(found) > 3, "the caller scan found too few callers"
-
+    test "every caller of Net.Http is registered with its purpose", %{callers: callers} do
       for {module, entry} <- @adapters do
         assert is_binary(entry[:purpose]) and String.length(entry.purpose) > 20,
                "#{module} needs a written purpose"
       end
 
       assert_registry(
-        found,
+        callers,
         Map.new(@adapters, fn {m, e} -> {m, e.purpose} end),
         "Net.Http callers"
       )
     end
 
-    test "every host an adapter may reach is registered for it" do
-      declared = declared_hosts_by_module()
-
+    test "every host an adapter may reach is registered for it", %{hosts: declared} do
       assert map_size(declared) > 3, "the host scan found too few allow-lists"
 
       # A module that declares hosts without an entry is checked against an
@@ -809,11 +769,9 @@ defmodule Portfolixir.Invariants.ScopeB2OutboundChokepointTest do
     # and its stored-feed allow-list pinned to the fetcher,
     # so that no module can hand the fetcher a host nobody registered and
     # leave this gate green.
-    test "every module that names the news fetcher is registered, and only it reads stored feeds" do
-      found = elixir_refs() |> fetcher_callers() |> MapSet.new()
-
-      assert MapSet.size(found) > 0, "the fetcher caller scan found nothing"
-      assert_registry(found, @fetcher_callers, "news fetcher callers")
+    test "every module that names the news fetcher is registered, and only it reads stored feeds",
+         %{fetcher_callers: callers} do
+      assert_registry(callers, @fetcher_callers, "news fetcher callers")
 
       for {module, entry} <- @adapters, Map.get(entry, :hosts_from) == :stored_feed do
         assert module == @stored_feed_module,
@@ -842,7 +800,7 @@ defmodule Portfolixir.Invariants.ScopeB2OutboundChokepointTest do
   end
 
   describe "the environment-name allow-list" do
-    test "every variable the app and the companion read is listed with its reason" do
+    test "every variable the app and the companion read is listed, a credential's as one" do
       {names, computed} = env_reads()
 
       assert length(names) > 10, "the environment scan found too few names"
@@ -855,9 +813,7 @@ defmodule Portfolixir.Invariants.ScopeB2OutboundChokepointTest do
         Map.new(@env_names, fn {name, {_kind, reason}} -> {name, reason} end),
         "environment variables"
       )
-    end
 
-    test "a credential-shaped name is listed as a credential" do
       for {name, {kind, _reason}} <- @env_names do
         assert kind in [:config, :credential], "#{name}: unknown kind #{inspect(kind)}"
 
@@ -1121,7 +1077,9 @@ defmodule Portfolixir.Invariants.ScopeB2OutboundChokepointTest do
       end
       """
 
-      offenders = get_only_violations(source, "synthetic.ex")
+      offenders =
+        outbound_violations(refs(source, "synthetic.ex")) ++
+          other_methods(source, "synthetic.ex")
 
       assert length(offenders) == 7, Enum.join(offenders, "\n")
       refute Enum.any?(offenders, &(&1 =~ ":get"))
@@ -1980,6 +1938,20 @@ defmodule Portfolixir.Invariants.ScopeB2OutboundChokepointTest do
 
   # --- end closing act, #1423 --------------------------------------------------
 
+  # --- the requests a plug saw -----------------------------------------------
+
+  defp redirect(conn, location) do
+    conn |> Plug.Conn.put_resp_header("location", location) |> Plug.Conn.send_resp(307, "")
+  end
+
+  defp requests do
+    receive do
+      {:request, request} -> [request | requests()]
+    after
+      0 -> []
+    end
+  end
+
   # --- registry assertion --------------------------------------------------
 
   defp assert_registry(found, registry, label) do
@@ -2011,8 +1983,6 @@ defmodule Portfolixir.Invariants.ScopeB2OutboundChokepointTest do
 
   defp elixir_source?(path),
     do: Path.extname(path) in ~w(.ex .exs) and not String.starts_with?(path, "test/")
-
-  defp elixir_refs, do: Enum.flat_map(elixir_sources(), &refs(LibSource.read!(&1), &1))
 
   # `[{path, module, ref}]` for every call with a module target, every bare
   # alias and every client's atom that stands as a value in a source, aliases
@@ -2338,27 +2308,19 @@ defmodule Portfolixir.Invariants.ScopeB2OutboundChokepointTest do
     end
   end
 
-  # The chokepoint's own source: every Req call is in its vocabulary, the one
-  # issuing call pins GET, and no `method:` option names anything else.
-  defp get_only_violations(source, path) do
-    calls =
-      source
-      |> refs(path)
-      |> Enum.filter(&match?({_, _, {:call, {:elixir, [:Req | _]}, _, _, _}}, &1))
-      |> Enum.flat_map(fn {p, _module, ref} -> outbound_violation({p, @chokepoint, ref}) end)
+  # Every `method:` option of a source that names anything but GET.
+  defp other_methods(source, path) do
+    for {:method, value} <- source |> LibSource.parse!() |> LibSource.nodes(),
+        value != :get,
+        do: "#{path}: a method: option naming #{Macro.to_string(value)}"
+  end
 
-    {_ast, methods} =
-      source
-      |> LibSource.parse!()
-      |> Macro.prewalk([], fn
-        {:method, value} = node, acc when value != :get ->
-          {node, acc ++ ["#{path}: a method: option naming #{Macro.to_string(value)}"]}
-
-        node, acc ->
-          {node, acc}
-      end)
-
-    calls ++ methods
+  # `{module, executable, arguments}` for every `System.cmd` with a literal
+  # executable.
+  defp subprocesses(refs) do
+    for {_path, module, {:call, {:elixir, [:System]}, :cmd, [exe, argv | _], _line}} <- refs,
+        is_binary(exe),
+        do: {module, exe, argv}
   end
 
   # --- adapters and hosts --------------------------------------------------
@@ -2389,11 +2351,10 @@ defmodule Portfolixir.Invariants.ScopeB2OutboundChokepointTest do
   defp ref_segments({:alias, segments, _line}), do: segments
   defp ref_segments(_ref), do: []
 
-  defp declared_hosts_by_module do
-    Enum.reduce(Path.wildcard("lib/**/*.ex"), %{}, fn path, acc ->
-      source = LibSource.read!(path)
-      Map.merge(acc, declared_hosts(source, refs(source, path)))
-    end)
+  defp hosts_by_module(scans) do
+    for {"lib/" <> _rest, source, refs} <- scans, reduce: %{} do
+      declared -> Map.merge(declared, declared_hosts(source, refs))
+    end
   end
 
   # `module => [host | :any] | :computed`: what each `Net.Http.new/1` call's

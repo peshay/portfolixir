@@ -608,8 +608,8 @@ defmodule Portfolixir.Invariants.PageFiguresHaveATwinTest do
 
   # -- the tests ----------------------------------------------------------------
 
-  test "every Decimal operation in the web layer sits in a registered function" do
-    %{calls: calls, refusals: refusals} = scan_web_layer()
+  test "the web layer calculates only in registered functions, and each of them still does" do
+    %{calls: calls, refusals: refusals, paths: paths} = scan_web_layer()
 
     assert refusals == [],
            "Arithmetic the scan cannot attribute (see this test's header for why each " <>
@@ -624,40 +624,27 @@ defmodule Portfolixir.Invariants.PageFiguresHaveATwinTest do
              "in #{Path.relative_to_cwd(__ENV__.file)} with its kind (and, for a " <>
              "figure, its twin and pin):\n" <> Enum.map_join(unregistered, "\n", &row_name/1)
 
-    # The scan sees what it polices: no section repeats another's key, and
-    # the web layer holds over ninety such functions today.
-    assert map_size(@registry) ==
-             Enum.sum(for {_kind, rows} <- @sections, do: map_size(rows)),
-           "a function is registered in two sections"
-
-    assert map_size(calls) > 90, "the scan found only #{map_size(calls)} functions"
-  end
-
-  test "every registered row still occurs" do
-    %{calls: calls} = scan_web_layer()
     gone = stale(calls, @registry)
 
     assert gone == [],
            "Registered functions that no longer call Decimal arithmetic; remove " <>
              "their rows:\n" <> Enum.map_join(gone, "\n", &row_name/1)
+
+    # The scan sees what it polices: no section repeats another's key, the web
+    # layer holds over ninety such functions today, and lib/portfolixir_web.ex,
+    # the quotes every LiveView and controller takes in, is read with the rest.
+    assert map_size(@registry) ==
+             Enum.sum(for {_kind, rows} <- @sections, do: map_size(rows)),
+           "a function is registered in two sections"
+
+    assert map_size(calls) > 90, "the scan found only #{map_size(calls)} functions"
+    assert "lib/portfolixir_web.ex" in paths
   end
 
   test "every figure names its twin and its pin, and every pin names its row" do
     problems = pin_problems(@registry)
 
     assert problems == [], "Registry rows that do not hold:\n" <> Enum.join(problems, "\n")
-
-    %{calls: calls, files: files} = scan_web_layer()
-    kinds = Enum.frequencies_by(@registry, fn {_key, {kind, _row}} -> kind end)
-    pinned = Enum.count(@figures, fn {_key, row} -> Keyword.has_key?(row, :pin) end)
-
-    IO.puts(
-      "\npage_figures_have_a_twin: #{files} files read, " <>
-        "#{calls |> Map.values() |> Enum.sum()} Decimal operations in #{map_size(calls)} " <>
-        "functions: figure #{kinds[:figure]} (pinned #{pinned}, no twin " <>
-        "#{map_size(@figures) - pinned}), " <>
-        "geometry #{kinds[:geometry]}, unit #{kinds[:unit]}, input #{kinds[:input]}"
-    )
   end
 
   # -- the attack cases ---------------------------------------------------------
@@ -666,70 +653,56 @@ defmodule Portfolixir.Invariants.PageFiguresHaveATwinTest do
   @mod "PortfolixirWeb.ScratchAttack."
 
   # A scratch module under the web layer, fed to the scanner as source: no
-  # file is written into lib/.
-  test "an unregistered Decimal call in a scratch module under the web layer is refused" do
-    source = """
-    defmodule PortfolixirWeb.ScratchAttack do
-      @moduledoc "Decimal.add(a, b) in a doc never counts."
+  # file is written into lib/. Each body with the calls that count, by the
+  # function that holds them.
+  @counted [
+    {"a plain call", "def f(a, b), do: Decimal.add(a, b)", %{"f/2" => 1}},
+    {"a pipe", "defp f(a, b), do: a |> Decimal.sub(b)", %{"f/2" => 1}},
+    {"a capture", "defp f(list), do: Enum.reduce(list, &Decimal.mult/2)", %{"f/1" => 1}},
+    {"a nested function, under a guard",
+     "def f(a) when is_struct(a), do: Enum.map([a], fn x -> Decimal.div(x, 2) end)",
+     %{"f/1" => 1}},
+    {"two float conversions", "def f(a, b), do: Decimal.to_float(a) + Decimal.to_float(b)",
+     %{"f/2" => 2}},
+    {"a conversion back", "def f(x), do: x |> Decimal.from_float()", %{"f/1" => 1}},
+    {"a template's two expressions",
+     ~S|def f(assigns), do: ~H"<b>{Decimal.add(@a, @b)}</b> <%= Decimal.sub(@a, @b) %>"|,
+     %{"f/1" => 2}},
+    {"a template's call by the module's atom",
+     ~S[def f(assigns), do: ~H|<b>{:"Elixir.Decimal".add(@a, @b)}</b>|], %{"f/1" => 1}},
+    {"a nested module, whose function is its own row",
+     "def f(a, b), do: Decimal.add(a, b)\n" <>
+       "defmodule Totals do\n def f(a, b), do: Decimal.add(a, b)\n end",
+     %{"f/2" => 1, "Totals.f/2" => 1}},
+    {"a doc, a comment and a string",
+     ~S|@doc "Decimal.add(a, b)"| <>
+       "\n# Decimal.sub(a, b)\n" <> ~S|def f, do: "Decimal.add(1, 2)"|, %{}}
+  ]
 
-      # Decimal.sub(a, b) in a comment never counts.
-      def plain(a, b), do: Decimal.add(a, b)
-      defp piped(a, b), do: a |> Decimal.sub(b)
-      defp captured(list), do: Enum.reduce(list, &Decimal.mult/2)
-      def nested(a) when is_struct(a), do: Enum.map([a], fn x -> Decimal.div(x, 2) end)
-      def quoted, do: "Decimal.add(1, 2) in a string never counts"
-      def drawn(assigns), do: ~H"<b>{Decimal.add(@a, @b)}</b> <%= Decimal.sub(@a, @b) %>"
-      def floats(a, b), do: Decimal.to_float(a) + Decimal.to_float(b)
-      def back(x), do: x |> Decimal.from_float()
-      def by_name(assigns), do: ~H|<b>{:"Elixir.Decimal".add(@a, @b)}</b>|
-    end
-    """
+  test "every form of a Decimal call counts for the function that holds it" do
+    misread =
+      for {form, body, expected} <- @counted,
+          source = "defmodule PortfolixirWeb.ScratchAttack do\n#{body}\nend\n",
+          %{calls: calls, refusals: refusals} = scan(@scratch, source),
+          {calls, refusals} !=
+            {Map.new(expected, fn {fun, count} -> {{@scratch, @mod <> fun}, count} end), []},
+          do: "#{form}: #{inspect(calls)} #{inspect(refusals)}"
 
-    %{calls: calls, refusals: []} = scan(@scratch, source)
-
-    assert calls == %{
-             {@scratch, @mod <> "plain/2"} => 1,
-             {@scratch, @mod <> "piped/2"} => 1,
-             {@scratch, @mod <> "captured/1"} => 1,
-             {@scratch, @mod <> "nested/1"} => 1,
-             {@scratch, @mod <> "drawn/1"} => 2,
-             {@scratch, @mod <> "floats/2"} => 2,
-             {@scratch, @mod <> "back/1"} => 1,
-             {@scratch, @mod <> "by_name/1"} => 1
-           }
+    assert misread == [], Enum.join(misread, "\n")
 
     heex = "lib/portfolixir_web/live/scratch_attack.html.heex"
     assert scan_template(heex, "{Decimal.mult(@a, @b)}").calls == %{{heex, "(template)"} => 1}
-
-    assert offenders(calls, @registry) == Enum.sort(Map.keys(calls))
-
-    # A registered row lets its function through, and only it.
-    registry = Map.put(@registry, {@scratch, @mod <> "plain/2"}, {:unit, "a reason"})
-    refute {@scratch, @mod <> "plain/2"} in offenders(calls, registry)
-    assert {@scratch, @mod <> "piped/2"} in offenders(calls, registry)
   end
 
-  test "the root web module is read with the rest of the web layer" do
-    # lib/portfolixir_web.ex holds the quotes every LiveView and controller
-    # takes in: an import there would reach every page.
-    assert "lib/portfolixir_web.ex" in scan_web_layer().paths
-  end
+  test "a function without a row is refused, and so is a row without its function" do
+    [plain, piped] = for fun <- ["plain/2", "piped/2"], do: {@scratch, @mod <> fun}
+    calls = %{plain => 1, piped => 1}
 
-  test "a function of a nested module is its own row" do
-    source = """
-    defmodule PortfolixirWeb.ScratchAttack do
-      def total(a, b), do: Decimal.add(a, b)
+    assert offenders(calls, @registry) == [piped, plain]
+    assert offenders(calls, Map.put(@registry, plain, {:unit, "a reason"})) == [piped]
 
-      defmodule Totals do
-        def total(a, b), do: Decimal.add(a, b)
-      end
-    end
-    """
-
-    assert scan(@scratch, source).calls == %{
-             {@scratch, @mod <> "total/2"} => 1,
-             {@scratch, @mod <> "Totals.total/2"} => 1
-           }
+    assert stale(calls, %{plain => {:unit, "a reason"}, {@scratch, "f/1"} => {:unit, "a reason"}}) ==
+             [{@scratch, "f/1"}]
   end
 
   test "an alias, an import, an apply or a dynamic call is refused" do
@@ -788,17 +761,6 @@ defmodule Portfolixir.Invariants.PageFiguresHaveATwinTest do
     assert calls == %{}
   end
 
-  test "a row whose function is gone is refused" do
-    %{calls: calls} = scan_web_layer()
-
-    gone =
-      {"lib/portfolixir_web/live/income_live.ex", "PortfolixirWeb.IncomeLive.vanished_total/1"}
-
-    registry = Map.put(@registry, gone, {:figure, no_twin: "a sum over listed rows"})
-
-    assert gone in stale(calls, registry)
-  end
-
   test "a row whose pin file is missing, or no longer names it, is refused" do
     key = {@scratch, "plain/2"}
     this_file = Path.relative_to_cwd(__ENV__.file)
@@ -842,7 +804,6 @@ defmodule Portfolixir.Invariants.PageFiguresHaveATwinTest do
     %{
       calls: scans |> Enum.map(& &1.calls) |> Enum.reduce(%{}, &Map.merge/2),
       refusals: Enum.flat_map(scans, & &1.refusals),
-      files: length(ex) + length(templates),
       paths: ex ++ templates
     }
   end

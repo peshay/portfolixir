@@ -41,21 +41,13 @@ defmodule Portfolixir.Invariants.ContextWebBoundaryTest do
         "server off; release tooling, not a domain context"
   }
 
-  test "no module under lib/portfolixir/ names a web module outside the registered exceptions" do
+  test "a context names a web module only as registered, and each registered name still occurs" do
     found = references()
 
-    offenders =
+    unregistered =
       for {path, module} <- found, not registered?(path, module) do
         "#{path}: #{inspect(module)}"
       end
-
-    assert offenders == [],
-           "A context names a web-layer module (AGENTS.md, Architecture). Move the " <>
-             "dependency or register it here with its reason:\n" <> Enum.join(offenders, "\n")
-  end
-
-  test "every registered exception still occurs" do
-    found = references()
 
     stale =
       for {{scope, module}, _why} <- @registered,
@@ -64,6 +56,10 @@ defmodule Portfolixir.Invariants.ContextWebBoundaryTest do
           end) do
         "#{inspect(scope)}: #{inspect(module)}"
       end
+
+    assert unregistered == [],
+           "A context names a web-layer module (AGENTS.md, Architecture). Move the " <>
+             "dependency or register it here with its reason:\n" <> Enum.join(unregistered, "\n")
 
     assert stale == [], "Registered exceptions that no longer occur:\n" <> Enum.join(stale, "\n")
   end

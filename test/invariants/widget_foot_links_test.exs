@@ -17,10 +17,10 @@ defmodule Portfolixir.Invariants.WidgetFootLinksTest do
   #   label's msgids, or fails the test naming it.
   # - A registered link that no longer occurs fails too, so the list never
   #   outlives the code it excuses.
-  # - The scan's own attack: a frame passing an unregistered link, under
-  #   either attribute name, is found with its label; an attribute that is
-  #   only read (`@item.full_href`, `:if={@action_href}`) is not a link
-  #   passed.
+  # - The scan is shown to see (`@templates`): a frame passing an
+  #   unregistered link, under either attribute name, is found with its
+  #   label; an attribute that is only read (`@item.full_href`,
+  #   `:if={@action_href}`) is not a link passed.
   # - Since the closing act (finding 4): the label is read in the frame's
   #   own tag only, and a link in the footer's warning line, inside a
   #   `<:foot>` or `<:scope>` block, or passed as an `action_href:`
@@ -93,128 +93,108 @@ defmodule Portfolixir.Invariants.WidgetFootLinksTest do
     # --- S42 T2 end ---
   }
 
-  test "a widget passes a foot link only where it is registered with its reason" do
-    offenders = offenders(found())
+  test "a widget leads elsewhere only as registered, and each registered link still occurs" do
+    links = found()
+    offenders = offenders(links)
+    stale = for {link, _why} <- @registered, link not in links, do: describe(link)
 
     assert offenders == [],
            "A widget's foot leads to another screen (ADR-0062, addition of 2026-12-15, " <>
              "point 7): remove the link, the widget's full size shows more, or register " <>
              "it here with its reason if it leads to a form or a worklist:\n" <>
              Enum.join(offenders, "\n")
-  end
-
-  test "every registered foot link still occurs" do
-    links = found()
-
-    stale =
-      for {link, _why} <- @registered, link not in links, do: describe(link)
 
     assert stale == [], "Registered foot links that no longer occur:\n" <> Enum.join(stale, "\n")
   end
 
-  test "the scan finds a foot link passed under either name, and nothing only read" do
-    source = ~S'''
-    <Widget.frame
-      id="x"
-      action_href="/elsewhere"
-      action_label={gettext("Full view →")}
-    >
-    <Widget.frame id="y" full_href={@href} full_label={if @a, do: gettext("A →"), else: gettext("B →")}>
-    <a :if={@action_href} href={@action_href}><%= @action_label %></a>
-    <.link patch={@item.full_href} />
-    '''
+  # What the scan reads in a template: the links it finds, each with where it
+  # stands (nothing for the frame's own) and the msgids of its label. A link
+  # in a slot is the slot's and never the body's again.
+  @templates [
+    {"a frame's link, its label on several lines",
+     ~S'''
+     <Widget.frame
+       id="x"
+       action_href="/elsewhere"
+       action_label={
+         gettext("In Wealth →")
+       }
+     >
+     ''', [{["In Wealth →"]}]},
+    {"the name the link had before Sprint 41, with a choice of labels",
+     ~S'''
+     <Widget.frame id="y" full_href={@href} full_label={if @a, do: gettext("A →"), else: gettext("B →")}>
+     ''', [{["A →", "B →"]}]},
+    {"a link attribute that is only read",
+     ~S'''
+     <a :if={@action_href} href={@action_href}><%= @action_label %></a>
+     <.link patch={@item.full_href} />
+     ''', []},
+    {"a frame without a label before one with a label registered elsewhere",
+     ~S'''
+     <Widget.frame id="bare" action_href="/elsewhere">
+     <Widget.frame
+       id="dq"
+       action_href="/securities?holding=held"
+       action_label={gettext("Check securities →")}
+     >
+     ''', [{[]}, {["Check securities →"]}]},
+    {"the warning line's link",
+     ~S'''
+     <:warning href="/portfolio" link={gettext("In Wealth →")}>x</:warning>
+     <:warning role="apart"><%= gettext("apart") %></:warning>
+     ''', [{"<:warning", ["In Wealth →"]}]},
+    {"links inside the foot and the scope",
+     ~S'''
+     <:foot><.link navigate="/risk"><%= gettext("Full view →") %></.link></:foot>
+     <:scope :if={@ready}><span><%= gettext("A view") %></span> <a href="/snapshots">
+       <%= gettext("To the snapshots →") %></a></:scope>
+     <:foot :if={@hidden > 0}><span><%= gettext("more") %></span></:foot>
+     ''', [{"<:foot", ["Full view →"]}, {"<:scope", ["To the snapshots →"]}]},
+    {"the frame's attributes as a map",
+     ~S'''
+     <Widget.frame id="k" {%{action_href: "/risk", action_label: gettext("Full view →")}}>
+     ''', [{"action_href:", ["Full view →"]}]},
+    {"links in the body named for where they lead, an aria-label included",
+     ~S'''
+     <p><a href="/tax?form=statement"><%= gettext("Record a statement →") %></a></p>
+     <.link
+       navigate={@href}
+       aria-label={gettext("Details in Wealth →")}
+     ><%= gettext("Details →") %></.link>
+     <.link patch="/tax?form=order">
+       <%= gettext("Record an allowance order →") %>
+     </.link>
+     ''',
+     [
+       {"body", ["Record a statement →"]},
+       {"body", ["Details in Wealth →", "Details →"]},
+       {"body", ["Record an allowance order →"]}
+     ]},
+    {"a row's link to its security, a plain text's arrow, a label without one",
+     ~S'''
+     <a href={"/securities/" <> to_string(@id)}><%= @security.name %></a>
+     <a href="/elsewhere">Plain →</a>
+     <.link navigate="/x"><%= gettext("A heading") %></.link>
+     ''', []}
+  ]
 
-    assert foot_links(source) == [["Full view →"], ["A →", "B →"]]
-    assert length(found()) >= length(Map.keys(@registered))
-  end
+  test "the scan finds each link a template passes, once, with its own label" do
+    scanned =
+      for {template, source, expected} <- @templates,
+          do:
+            {template, links(source, "x.ex"), Enum.map(expected, &Tuple.insert_at(&1, 0, "x.ex"))}
 
-  # The closing act of Sprint 41 (group F correctness lens, finding 4):
-  # the scan read a label from anywhere after the link, and it read only
-  # the frame's link attribute.
-  # - A link whose label spans lines takes its own label, not the next
-  #   one-line label further down (a registered one).
-  # - A link whose frame names no label is found with none, never with a
-  #   later frame's.
-  # - A link in the footer's warning line (`<:warning href= link=>`), a
-  #   `<.link>` or `<a href>` inside `<:foot>` or `<:scope>`, and an
-  #   `action_href:` keyword in a spread map are each found with their
-  #   label.
-  test "the scan reads a label in its own frame only, and links in the foot's slots" do
-    source = ~S'''
-    <Widget.frame
-      id="new"
-      action_href="/portfolio"
-      action_label={
-        gettext("In Wealth →")
-      }
-    >
-    ...
-    <Widget.frame id="bare" action_href="/elsewhere">
-    <Widget.frame
-      id="dq"
-      action_href="/securities?holding=held"
-      action_label={gettext("Check securities →")}
-    >
-    <Widget.frame id="w">
-      <:warning href="/portfolio" link={gettext("In Wealth →")}>x</:warning>
-      <:foot><.link navigate="/risk"><%= gettext("Full view →") %></.link></:foot>
-      <:scope :if={@ready}><span><%= gettext("A view") %></span> <a href="/snapshots">
-        <%= gettext("To the snapshots →") %></a></:scope>
-      <:foot :if={@hidden > 0}><span><%= gettext("more") %></span></:foot>
-      <:warning role="apart"><%= gettext("apart") %></:warning>
-    </Widget.frame>
-    <Widget.frame id="k" {%{action_href: "/risk", action_label: gettext("Full view →")}}>
-    '''
+    misread =
+      for {template, links, expected} <- scanned, links != expected do
+        "#{template}: #{inspect(links)}"
+      end
 
-    assert foot_links(source) == [["In Wealth →"], [], ["Check securities →"]]
+    assert misread == [], Enum.join(misread, "\n")
 
-    assert slot_links(source) == [
-             {"<:warning", ["In Wealth →"]},
-             {"<:foot", ["Full view →"]},
-             {"<:scope", ["To the snapshots →"]},
-             {"action_href:", ["Full view →"]}
-           ]
-
-    # Every one of them reaches the gate's list of offenders: none is
-    # registered, a link with no label included.
-    assert source |> links("x.ex") |> offenders() |> length() == 7
-  end
-
-  # Sprint 42 T2: the scan reads a widget's body too.
-  # - An `<a href>` and a `<.link navigate>`/`patch` in the body whose
-  #   label is a msgid ending in „→“ are each found with their msgids
-  #   (the tag's own, an `aria-label`'s included, and its content's).
-  # - A link whose label is no such msgid (a row's link named by its
-  #   security, a „→“ in plain text) is not.
-  # - A link inside `<:warning>`, `<:foot>` or `<:scope>` is found once,
-  #   as the slot's, never again as the body's.
-  # - Each reaches the offenders unless registered.
-  test "the scan reads the links in a widget's body named for where they lead" do
-    source = ~S'''
-    <Widget.frame id="t" item={@item} title="x">
-      <p><a href="/tax?form=statement"><%= gettext("Record a statement →") %></a></p>
-      <.link
-        navigate={@href}
-        aria-label={gettext("Details in Wealth →")}
-      ><%= gettext("Details →") %></.link>
-      <.link patch="/tax?form=order">
-        <%= gettext("Record an allowance order →") %>
-      </.link>
-      <a href={"/securities/" <> to_string(@id)}><%= @security.name %></a>
-      <a href="/elsewhere">Plain →</a>
-      <.link navigate="/x"><%= gettext("A heading") %></.link>
-      <:foot><a href="/risk"><%= gettext("Full view →") %></a></:foot>
-    </Widget.frame>
-    '''
-
-    assert body_links(source) == [
-             ["Record a statement →"],
-             ["Details in Wealth →", "Details →"],
-             ["Record an allowance order →"]
-           ]
-
-    assert slot_links(source) == [{"<:foot", ["Full view →"]}]
-    assert source |> links("x.ex") |> offenders() |> length() == 4
+    # No link of this file is registered, one without a label included.
+    links = Enum.flat_map(scanned, &elem(&1, 1))
+    assert length(offenders(links)) == length(links)
   end
 
   defp found, do: Enum.flat_map(@sources, &links(File.read!(&1), &1)) |> Enum.uniq()
