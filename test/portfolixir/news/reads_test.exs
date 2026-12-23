@@ -163,7 +163,8 @@ defmodule Portfolixir.News.ReadsTest do
         set: [status: :promoted, note_ids: notes]
       )
 
-      for {:ok, answer} <- [Reads.story(story.id), Reads.item(story.representative_item_id)] do
+      for read <- [Reads.story(story.id), Reads.item(story.representative_item_id)] do
+        assert {:ok, answer} = read
         assert {answer.note_ids, answer[:note_ids_truncated]} == {named, flag}
       end
     end
