@@ -18,6 +18,7 @@ defmodule Portfolixir.Portfolios.RealizedGainsNewestTest do
       sell!: 3
     ]
 
+  alias Portfolixir.Ledger.TradeReturn
   alias Portfolixir.Portfolios.RealizedGains
 
   # Closed trades whose order the read must keep exactly as the report has
@@ -217,13 +218,54 @@ defmodule Portfolixir.Portfolios.RealizedGainsNewestTest do
            }
   end
 
-  # Acceptance criteria (the cost, #1030):
-  # - The read's query count does not grow with the number of sold
-  #   securities: the transactions are read once, not per security, and no
-  #   latest close or open-lot rate is looked up. (The whole report's count
-  #   does grow — about eight queries per sold security in the issue's probe.)
-  test "the read's queries do not grow with the sold securities" do
+  # How many trades `fun` annualizes, traced in a process of its own, so that
+  # no other test's calls are counted.
+  defp annualized(fun) do
+    # A module that is not loaded yet has no function to trace.
+    Code.ensure_loaded!(TradeReturn)
+    session = :trace.session_create(:annualized_trades, self(), [])
+
+    reader =
+      Task.async(fn ->
+        receive do: (:read -> fun.())
+      end)
+
+    assert :trace.function(session, {TradeReturn, :annualized, 2}, true, [:local]) == 1
+    :trace.process(session, reader.pid, true, [:call])
+    send(reader.pid, :read)
+    Task.await(reader)
+    delivered = :trace.delivered(session, reader.pid)
+    assert_receive {:trace_delivered, _pid, ^delivered}
+    :trace.session_destroy(session)
+    calls(0)
+  end
+
+  defp calls(count) do
+    receive do
+      {:trace, _pid, :call, {TradeReturn, :annualized, _args}} -> calls(count + 1)
+    after
+      0 -> count
+    end
+  end
+
+  # User story (#1030):
+  # As the operator whose Overview is the landing page,
+  # I want the read of the newest trades to compute only the trades it
+  # returns,
+  # so that it does not cost more with every trade I ever closed.
+  #
+  # Acceptance criteria:
+  # - Its query count does not grow with the number of sold securities: the
+  #   transactions are read once, not per security, and no latest close or
+  #   open-lot rate is looked up. (The whole report's count does grow — about
+  #   eight queries per sold security in the issue's probe.)
+  # - Of the eight closed trades it annualizes the five it returns; the report
+  #   annualizes them all.
+  test "the read computes only the trades it returns, in queries that do not grow" do
     world = seed!()
+
+    assert annualized(fn -> RealizedGains.newest_trades(5) end) == 5
+    assert annualized(fn -> RealizedGains.report() end) == 8
 
     before_newest = queries(fn -> RealizedGains.newest_trades(5) end)
     before_report = queries(fn -> RealizedGains.report() end)
