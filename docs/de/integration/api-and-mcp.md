@@ -7064,9 +7064,9 @@ Agentenlauf davon ab, über den Begleitdienst zu löschen oder zusammenzuführen
 ein Agent, der die API mit dem Token erreicht, kann weiterhin jede Route
 aufrufen.
 
-**Bereichs-Zwillinge.** Bewertung, Performance, Benchmark-Vergleich und
-Beitragsanalyse gibt es in zwei Bereichen, und jedes Tool eines Paares nennt
-das andere in seiner
+**Bereichs-Zwillinge.** Bewertung, Performance, Benchmark-Vergleich,
+Beitragsanalyse und Wertbänder gibt es in zwei Bereichen, und jedes Tool eines
+Paares nennt das andere in seiner
 Beschreibung mit dem Unterschied (Sprint 17, D-6): `portfolixir.portfolios.*`
 gilt für einen Portfolio-Datensatz in seiner Basiswährung, sein `view` grenzt
 innerhalb dieses Portfolios ein; `portfolixir.views.*` gilt für eine View über
@@ -7075,10 +7075,11 @@ Portfolio braucht keine View: `portfolixir.views.valuation` ohne id liest sie
 (`GET /api/v1/valuation`, #1007), immer in EUR über jedes Konto — die Summe der
 Übersicht, wenn das erste Portfolio die Basiswährung EUR hat und keine
 Standard-Ansicht gesetzt ist —, also ist eine Summe von Portfolio-Bewertungen
-nie der Weg dorthin. Auch die Tools für
-View-Performance, View-Benchmark und View-Beitragsanalyse brauchen keine
+nie der Weg dorthin. Auch die Tools für View-Performance, View-Benchmark,
+View-Beitragsanalyse und View-Wertbänder brauchen keine
 View: Ohne id liest jedes jedes Konto in EUR (`GET /api/v1/performance`,
-`/performance/benchmark`, `/performance/contribution`, #1056), also ist eine
+`/performance/benchmark`, `/performance/contribution`, #1056, und
+`/performance/bands`), also ist eine
 Rendite oder ein Beitrag über alles eine Abfrage, nie eine Summe von
 Portfolios — Renditen mehrerer Portfolios addieren sich nie. Die
 Vermögensseite rechnet ihre Alles-Zahlen in der Basiswährung des ersten

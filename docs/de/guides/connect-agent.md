@@ -53,7 +53,9 @@ Portfolixir selbst, und du weißt, wo seine Änderungen festgehalten werden.
    - `read`: Der Agent liest alles und ändert nichts. Ein guter Anfang.
    - `book`: Er legt außerdem Datensätze an und macht Änderungen, die
      derselbe Aufruf mit dem früheren Wert rückgängig macht; löschen und
-     zusammenführen kann er nicht.
+     zusammenführen kann er nicht. Manche Änderung lässt etwas zurück: Ein
+     zurückbenanntes Konto behält den Zwischennamen als früheren Namen, und
+     ein Kurs, der den eines Anbieters ersetzt, bleibt ein manueller.
    - `full`, der Standard, wenn der Eintrag leer ist: jedes Tool des
      Agenten.
    - `label` ist für den eigenen Begleitdienst eines News-Labellers, nie

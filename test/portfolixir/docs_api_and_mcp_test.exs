@@ -5,6 +5,8 @@ defmodule Portfolixir.DocsApiAndMcpTest do
   use ExUnit.Case, async: true
 
   alias Portfolixir.DocsHandbook
+  alias Portfolixir.LibSource
+  alias Portfolixir.Portfolios.Performance.Movers
 
   @api "docs/integration/api-and-mcp.md"
   @api_de "docs/de/integration/api-and-mcp.md"
@@ -14,6 +16,21 @@ defmodule Portfolixir.DocsApiAndMcpTest do
   @deployment_de "docs/de/home-deployment.md"
   @llms "docs/llms.txt"
   @security "SECURITY.md"
+
+  @movers_controller "lib/portfolixir_web/controllers/api/v1/movers_controller.ex"
+
+  # What the companion publishes; its own test holds the file to the running
+  # companion (mcp-server/test/transport.test.ts).
+  @surface "mcp-server/test/fixtures/stdio-surface.json"
+
+  # What the reference calls the figure of each pair of scope twins.
+  @twin_figures %{
+    "valuation" => {"valuation", "Bewertung"},
+    "performance" => {"performance", "Performance"},
+    "benchmark" => {"the benchmark comparison", "Benchmark-Vergleich"},
+    "contribution" => {"the contribution analysis", "Beitragsanalyse"},
+    "bands" => {"the value bands", "Wertbänder"}
+  }
 
   # Each page is read once, and folded to one line, for every table below.
   setup_all do
@@ -35,30 +52,49 @@ defmodule Portfolixir.DocsApiAndMcpTest do
   #   languages, and carries every route, parameter, payload key, reason,
   #   refusal and tool; identifiers are not translated.
   # - Tops and flops: a contribution of exactly 0 stands in neither half
-  #   (board 04 ②); the answer is data, never advice.
+  #   (board 04 ②); the answer is data, never advice; the windows, the window
+  #   and the limit of a call that names none and the largest limit are the
+  #   code's.
   # - Halving cycles: the band is not a forecast, never a single date or
   #   price and never fitted, and scoring it on past cycles is level (d).
   test "the API references describe each feature's routes, payloads and refusals",
        %{pages: pages} do
+    default_window =
+      LibSource.attributes(LibSource.parse!(File.read!(@movers_controller))).default_window
+
     sections = [
       %{
         name: "tops and flops",
         en: {"### Tops and flops per calendar window (ADR-0061)", "### The position dossier"},
         de: {"### Tops und Flops je Kalenderfenster (ADR-0061)", "### Das Positionsdossier"},
-        code: ~w(
-          day week month quarter ytd 1y limit include_unanswered price_return contribution
-          highest lowest answered unanswered unanswered_entries computation_basis
-          held_at_end no_close_at_start no_close_at_end no_fx_rate one_close_only
-          no_valuation zero_contribution 401 404 422 portfolixir.views.movers id
-        ),
+        code:
+          Movers.windows() ++
+            ~w(
+              limit include_unanswered price_return contribution
+              highest lowest answered unanswered unanswered_entries computation_basis
+              held_at_end no_close_at_start no_close_at_end no_fx_rate one_close_only
+              no_valuation zero_contribution 401 404 422 portfolixir.views.movers id
+            ),
         both: [
           "GET /api/v1/views/:view_id/movers",
           "GET /api/v1/movers",
           "metrics_carry_no_verdict_test.exs",
           "ADR-0061"
         ],
-        en_only: ["`read`, `book` and `full`", "data, never advice", "capped at 50"],
-        de_only: ["`read`, `book` und `full`", "Daten, nie ein Rat", "auf 50 begrenzt"]
+        en_only: [
+          "`read`, `book` and `full`",
+          "data, never advice",
+          "- `window` — `#{default_window}` (the default",
+          "default #{Movers.default_limit()}, capped at #{Movers.max_limit()}",
+          "`limit` (1 to #{Movers.max_limit()})"
+        ],
+        de_only: [
+          "`read`, `book` und `full`",
+          "Daten, nie ein Rat",
+          "- `window` — `#{default_window}` (der Standard",
+          "Standard #{Movers.default_limit()}, auf #{Movers.max_limit()} begrenzt",
+          "`limit` (1 bis #{Movers.max_limit()})"
+        ]
       },
       %{
         name: "halving cycles and the chain source",
@@ -153,8 +189,6 @@ defmodule Portfolixir.DocsApiAndMcpTest do
   #   configures from; an identifier or a quoted error is the companion's own.
   # - A switch says that it narrows the companion, not the API token, whose
   #   full authority SECURITY.md states as a known limit.
-  # - Every page that describes the `book` profile names the residue of a
-  #   rename back.
   test "the MCP pages state each topic, in English and German", %{pages: pages} do
     topics = [
       {"what a host receives from tools/list (E25 S7, F21)",
@@ -382,60 +416,31 @@ defmodule Portfolixir.DocsApiAndMcpTest do
            "neben `PORTFOLIXIR_MCP_PROFILE=book` oder `full` stoppt es den Begleitdienst und nennt beide Variablen",
            "Ein Profil schränkt den Begleitdienst ein, nicht das API-Token."
          ],
-         @agent => [
-           "in-between name"
-         ],
-         @agent_de => [
-           "Zwischennamen"
-         ],
          @deployment => [
-           "| `PORTFOLIXIR_MCP_PROFILE` | no |",
-           "in-between name"
+           "| `PORTFOLIXIR_MCP_PROFILE` | no |"
          ],
          @deployment_de => [
-           "| `PORTFOLIXIR_MCP_PROFILE` | nein |",
-           "Zwischennamen"
-         ],
-         @llms => [
-           "in-between name"
+           "| `PORTFOLIXIR_MCP_PROFILE` | nein |"
          ],
          @security => [
            "`PORTFOLIXIR_MCP_PROFILE`"
          ]
        }},
-      {"the twin scope tools as pairs (#993, #1007, #1056; ADR-0051 §6)",
+      {"what the scopes of twin tools are (#993, #1007, #1056; ADR-0051 §6)",
        %{
          @api => [
-           "**Scope twins.** Valuation, performance, the benchmark comparison and the contribution analysis exist at two scopes",
            "one portfolio record in its base currency, its `view` narrowing within that portfolio",
            "a view across every portfolio, each account counted once, in EUR",
-           "The view performance, benchmark and contribution tools need no view either: without an id each reads every account in EUR",
+           "The view performance, benchmark, contribution and bands tools need no view either: without an id each reads every account in EUR",
            "returns of several portfolios never add up",
-           "The total across every portfolio needs no view: `portfolixir.views.valuation` without an id reads it",
-           "- `portfolixir.portfolios.valuation` — scope twin of `portfolixir.views.valuation`",
-           "- `portfolixir.views.valuation` — scope twin of `portfolixir.portfolios.valuation`",
-           "- `portfolixir.portfolios.performance` — scope twin of `portfolixir.views.performance`",
-           "- `portfolixir.views.performance` — scope twin of `portfolixir.portfolios.performance`",
-           "- `portfolixir.portfolios.benchmark` — scope twin of `portfolixir.views.benchmark`",
-           "- `portfolixir.views.benchmark` — scope twin of `portfolixir.portfolios.benchmark`",
-           "- `portfolixir.portfolios.contribution` — scope twin of `portfolixir.views.contribution`",
-           "- `portfolixir.views.contribution` — scope twin of `portfolixir.portfolios.contribution`"
+           "The total across every portfolio needs no view: `portfolixir.views.valuation` without an id reads it"
          ],
          @api_de => [
-           "**Bereichs-Zwillinge.** Bewertung, Performance, Benchmark-Vergleich und Beitragsanalyse gibt es in zwei Bereichen",
            "einen Portfolio-Datensatz in seiner Basiswährung, sein `view` grenzt innerhalb dieses Portfolios ein",
            "eine View über jedes Portfolio, jedes Konto einmal gezählt, in EUR",
-           "Auch die Tools für View-Performance, View-Benchmark und View-Beitragsanalyse brauchen keine View: Ohne id liest jedes jedes Konto in EUR",
+           "Auch die Tools für View-Performance, View-Benchmark, View-Beitragsanalyse und View-Wertbänder brauchen keine View: Ohne id liest jedes jedes Konto in EUR",
            "Renditen mehrerer Portfolios addieren sich nie",
-           "Die Summe über jedes Portfolio braucht keine View: `portfolixir.views.valuation` ohne id liest sie",
-           "- `portfolixir.portfolios.valuation` — Bereichs-Zwilling von `portfolixir.views.valuation`",
-           "- `portfolixir.views.valuation` — Bereichs-Zwilling von `portfolixir.portfolios.valuation`",
-           "- `portfolixir.portfolios.performance` — Bereichs-Zwilling von `portfolixir.views.performance`",
-           "- `portfolixir.views.performance` — Bereichs-Zwilling von `portfolixir.portfolios.performance`",
-           "- `portfolixir.portfolios.benchmark` — Bereichs-Zwilling von `portfolixir.views.benchmark`",
-           "- `portfolixir.views.benchmark` — Bereichs-Zwilling von `portfolixir.portfolios.benchmark`",
-           "- `portfolixir.portfolios.contribution` — Bereichs-Zwilling von `portfolixir.views.contribution`",
-           "- `portfolixir.views.contribution` — Bereichs-Zwilling von `portfolixir.portfolios.contribution`"
+           "Die Summe über jedes Portfolio braucht keine View: `portfolixir.views.valuation` ohne id liest sie"
          ]
        }},
       {"the MCP prompts (#983; ADR-0055 §5)",
@@ -553,10 +558,6 @@ defmodule Portfolixir.DocsApiAndMcpTest do
          "conflicts[].portfolio_name",
          "failure.securities_account_name"
        ]},
-      {"`book` holds writes no other book write undoes", [@api, @agent, @deployment, @llms],
-       ["another `book` write can undo"]},
-      {"`book` holds writes no other book write undoes", [@api_de, @agent_de, @deployment_de],
-       ["anderes `book`-Schreiben rückgängig"]},
       {"the total across every portfolio needs no view", [@api],
        ["gives the total across everything", "one view with `include_all` for the total"]},
       {"the total across every portfolio needs no view", [@api_de], ["die Summe über alles"]},
@@ -584,6 +585,118 @@ defmodule Portfolixir.DocsApiAndMcpTest do
           do: "#{page} says \"#{phrase}\", but #{truth}"
 
     assert made == []
+  end
+
+  # User story (#993; the closing act of Sprint 17; the test review, G-122):
+  # As the operator who picks a profile for an agent, on whatever page I read
+  # about it,
+  # I want `book` described with what its writes leave behind,
+  # so that I do not take it for a profile whose every change can be undone.
+  #
+  # Acceptance criteria:
+  # - No page a person or an agent reads says that a `book` write is always
+  #   undone by another; the ADRs alone, which record what was decided, are
+  #   not read.
+  # - A page that lists `book`, or says that its writes are undone, names the
+  #   in-between name that a rename back keeps.
+  test "no page promises that every `book` write can be undone" do
+    pages = ["README.md", @security, @llms | Path.wildcard("docs/**/*.md")]
+    read = Enum.reject(pages, &String.starts_with?(&1, "docs/decisions/"))
+
+    assert for(page <- read, found <- undone_claims(File.read!(page)), do: {page, found}) == []
+  end
+
+  # The check above, attacked: the claim as each language could word it, over
+  # a line's end too, and a profile listed or explained without the residue.
+  test "the promise that `book` can be undone is found however it is worded" do
+    residue = "a rename back keeps the in-between name; eine Umbenennung den Zwischennamen"
+
+    for {text, found} <- [
+          {"Every `book` write can be undone by another\n`book` write. #{residue}", [:promise]},
+          {"what another `book` write can undo; #{residue}", [:promise]},
+          {"All `book` writes are undone later. #{residue}", [:promise]},
+          {"macht ein anderes `book`-Schreiben rückgängig; #{residue}", [:promise]},
+          {"Jeder `book`-Schreibzugriff lässt sich rückgängig machen. #{residue}", [:promise]},
+          {"- `read`: reads.\n- `book`: it also creates records.", [:no_residue]},
+          {"| `book` | lesen und anlegen |", [:no_residue]},
+          {"With `book` the same call with the former value undoes a change.", [:no_residue]},
+          {"- `book`: the same write undoes it, but #{residue}", []},
+          {"Pick `read`, `book` or `full`.", []}
+        ] do
+      assert {text, undone_claims(text)} == {text, found}
+    end
+  end
+
+  # User story (#993, #1007, #1056; FR-53; ADR-0051 §6; G-123):
+  # As the agent asked for a figure that exists at two scopes,
+  # I want the reference to name every pair the companion publishes, in the
+  # paragraph on twins and at each tool,
+  # so that no pair looks like two unrelated tools.
+  #
+  # Acceptance criteria:
+  # - Every "Scope twin:" the companion's descriptions name is a pair in both
+  #   languages: the tool's bullet names its twin, and the paragraph names
+  #   the figure.
+  test "the reference names every scope twin the companion publishes", %{pages: pages} do
+    twins =
+      for tool <- published_tools(),
+          [twin] <-
+            Regex.scan(~r/Scope twin: ([\w.]+)/, tool["description"], capture: :all_but_first),
+          do: {tool["name"], twin}
+
+    assert twins != []
+
+    twins_en = section!(pages[@api], {"**Scope twins.**", "exist at two scopes"})
+    twins_de = section!(pages[@api_de], {"**Bereichs-Zwillinge.**", "gibt es in zwei Bereichen"})
+
+    missing =
+      for {tool, twin} <- twins,
+          {en, de} = Map.fetch!(@twin_figures, tool |> String.split(".") |> List.last()),
+          {page, text, wanted} <- [
+            {@api, pages[@api], "- `#{tool}` — scope twin of `#{twin}`"},
+            {@api, String.downcase(twins_en), en},
+            {@api_de, pages[@api_de], "- `#{tool}` — Bereichs-Zwilling von `#{twin}`"},
+            {@api_de, twins_de, de}
+          ],
+          not String.contains?(text, wanted),
+          do: "#{page}: #{wanted}"
+
+    assert Enum.uniq(missing) == []
+  end
+
+  defp published_tools do
+    @surface
+    |> File.read!()
+    |> Jason.decode!()
+    |> get_in(["profiles", "full", "tools/list", "result", "tools"])
+  end
+
+  # What a page says too much, or leaves out, about undoing a `book` write.
+  defp undone_claims(text) do
+    flat = text |> String.split() |> Enum.join(" ")
+    promise? = flat |> String.split(".") |> Enum.any?(&(&1 =~ "book" and promises_undo?(&1)))
+
+    described? =
+      text =~ ~r/^\s*(?:-|\|) `book`|`book` \(/m or
+        (text =~ "`book`" and flat =~ ~r/\bundoes\b|rückgängig/)
+
+    residue? = flat =~ "in-between name" or flat =~ "Zwischennamen"
+
+    if(promise?, do: [:promise], else: []) ++
+      if described? and not residue?, do: [:no_residue], else: []
+  end
+
+  defp promises_undo?(sentence) do
+    Enum.any?(
+      [
+        ~r/another `?book`? (?:write|call) (?:can )?undo/,
+        ~r/undone (?:by|with) another `?book`? (?:write|call)/,
+        ~r/\b(?:every|each|any|all) (?:\w+ )?`book` (?:writes?|calls?).*\bund(?:o|one)\b/i,
+        ~r/ander\w+ `?book`?-\w+ rückgängig/,
+        ~r/\bjede\w* `book`-\w+.*rückgängig/i
+      ],
+      &(sentence =~ &1)
+    )
   end
 
   # What a page holds between a heading and the next one.

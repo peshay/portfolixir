@@ -49,7 +49,10 @@ recorded.
 
    - `read`: the agent reads everything and changes nothing. A good start.
    - `book`: it also creates records and makes changes that the same call
-     with the former value undoes; it cannot delete or merge.
+     with the former value undoes; it cannot delete or merge. Some changes
+     leave something behind: an account renamed back keeps the in-between
+     name as a former name, and a quote written over a provider's stays a
+     manual one.
    - `full`, the default when the entry is empty: every agent tool.
    - `label` is for a news labeller's own companion, never for your agent.
 
