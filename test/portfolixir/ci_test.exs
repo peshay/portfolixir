@@ -8,34 +8,32 @@ defmodule Portfolixir.CITest do
   alias Portfolixir.Workflows
 
   # Every command of ci.yml whose failure must turn the run red, with the job
-  # that holds it and the `if:` its step carries (nil: none). A gate is the
-  # whole of its step's `run`, so the text here is the whole script: nothing
-  # before, after or beside the command decides the step's exit status.
-  @runs_after_a_red_step "${{ !cancelled() }}"
+  # that holds it. A gate is the whole of its step's `run`, so the text here is
+  # the whole script: nothing before, after or beside the command decides the
+  # step's exit status.
   @gates [
-    {"pre-commit", "pre-commit run --all-files", nil},
-    {"test", "mix format --check-formatted", nil},
-    {"test", "set -o pipefail\nMIX_ENV=test mix coveralls.json 2>&1 | tee test-output.log", nil},
-    {"quality", "mix deps.unlock --check-unused", nil},
-    {"quality", "mix compile --force --warnings-as-errors", nil},
-    {"quality", "mix gettext.extract --check-up-to-date", nil},
-    {"quality", "npm test --prefix mcp-server", nil},
-    {"quality", "npm run build --prefix mcp-server", nil},
-    {"quality", "mix credo --strict", nil},
-    {"quality", "mix sobelow --skip --exit --no-config", nil},
-    {"quality", "mix dialyzer --format short", nil},
-    {"advisories", "mix hex.audit", nil},
-    {"advisories", "mix deps.audit", @runs_after_a_red_step},
-    {"advisories", "npm audit --audit-level=high --prefix mcp-server", @runs_after_a_red_step},
-    {"advisories", "npm audit --audit-level=high --prefix test/browser", @runs_after_a_red_step},
-    {"browser", "mix test test/browser --only browser --partitions 2", nil},
+    {"pre-commit", "pre-commit run --all-files"},
+    {"test", "mix format --check-formatted"},
+    {"test", "set -o pipefail\nMIX_ENV=test mix coveralls.json 2>&1 | tee test-output.log"},
+    {"quality", "mix deps.unlock --check-unused"},
+    {"quality", "mix compile --force --warnings-as-errors"},
+    {"quality", "mix gettext.extract --check-up-to-date"},
+    {"quality", "npm test --prefix mcp-server"},
+    {"quality", "npm run build --prefix mcp-server"},
+    {"quality", "mix credo --strict"},
+    {"quality", "mix sobelow --skip --exit --no-config"},
+    {"quality", "mix dialyzer --format short"},
+    {"advisories", "mix hex.audit"},
+    {"advisories", "mix deps.audit"},
+    {"advisories", "npm audit --audit-level=high --prefix mcp-server"},
+    {"advisories", "npm audit --audit-level=high --prefix test/browser"},
+    {"browser", "mix test test/browser --only browser --partitions 2"},
     {"migration-roundtrip",
-     "MIX_ENV=test mix ecto.migrate\nMIX_ENV=test mix ecto.rollback\nMIX_ENV=test mix ecto.migrate",
-     nil},
-    {"migration-roundtrip", "MIX_ENV=test mix test --only seeded_upgrade", nil},
-    {"docs-site", "bundle exec jekyll build -s docs -d _site", nil},
-    {"docs-site", "python3 scripts/check_docs_links.py _site", nil},
-    {"docs-site", "node test/docs_site/walk.js _site", nil}
+     "MIX_ENV=test mix ecto.migrate\nMIX_ENV=test mix ecto.rollback\nMIX_ENV=test mix ecto.migrate"},
+    {"migration-roundtrip", "MIX_ENV=test mix test --only seeded_upgrade"},
+    {"docs-site", "bundle exec jekyll build -s docs -d _site"},
+    {"docs-site", "python3 scripts/check_docs_links.py _site"},
+    {"docs-site", "node test/docs_site/walk.js _site"}
   ]
 
   # What every job of the two workflows a pull request must pass states beside
@@ -72,6 +70,61 @@ defmodule Portfolixir.CITest do
   }
   @sizes_a_job ~w(name timeout-minutes concurrency permissions services)
 
+  # The jobs whose gate is a script of the step's own, or of the repository.
+  # workflow_scripts_test.exs runs each, over what it passes and refuses.
+  @scripted %{
+    ".github/workflows/ci.yml" => ~w(compose-smoke migration-immutability),
+    ".github/workflows/commit-authorship.yml" => ~w(human-accountability),
+    ".github/workflows/release.yml" => ~w(calendar-release release)
+  }
+
+  # Every job and every step that does not run on each event, on a green job:
+  # what it runs on, and why that hides no red.
+  @conditions %{
+    # A red feed hides no other audit (ci_gate_order_test.exs).
+    "${{ !cancelled() }}" => [
+      "ci.yml advisories: Audit Hex dependencies",
+      "ci.yml advisories: Setup Node",
+      "ci.yml advisories: Audit MCP server dependencies (npm)",
+      "ci.yml advisories: Audit browser test dependencies (npm)"
+    ],
+    # The log of a red run.
+    "always()" => ["ci.yml test: Upload test output artifact"],
+    # The PLT is built once and cached.
+    "steps.plt-cache.outputs.cache-hit != 'true'" => ["ci.yml quality: Build PLT"],
+    # The gate compares with a pull request's base; a push to main has none,
+    # and a draft is a pull request like any other.
+    "github.event_name == 'pull_request'" => ["ci.yml migration-immutability"],
+    # Where nothing the stack is built from changed, it is not built; the
+    # script that decides so is run by workflow_scripts_test.exs.
+    "steps.changes.outputs.build == 'true'" => [
+      "ci.yml compose-smoke: Write a .env of generated secrets",
+      "ci.yml compose-smoke: Pull Docker Hub images through Google's mirror",
+      "ci.yml compose-smoke: Build and start the Compose stack",
+      "ci.yml compose-smoke: Wait for the app's health and the companion's listener",
+      "ci.yml compose-smoke: The page answers",
+      "ci.yml compose-smoke: An API read answers with the generated token",
+      "ci.yml compose-smoke: The companion answers a tool call through the app"
+    ],
+    "failure() && steps.changes.outputs.build == 'true'" => [
+      "ci.yml compose-smoke: Print the stack's state and logs"
+    ],
+    "always() && steps.changes.outputs.build == 'true'" => [
+      "ci.yml compose-smoke: Tear the stack down"
+    ],
+    # A push to main makes a calendar version, a tag pushed by hand a release,
+    # each once.
+    "github.ref == 'refs/heads/main'" => ["release.yml calendar-release"],
+    "startsWith(github.ref, 'refs/tags/')" => ["release.yml release"],
+    "steps.head.outputs.current == 'true'" => [
+      "release.yml calendar-release: Read the API contract version",
+      "release.yml calendar-release: Create the release"
+    ],
+    "steps.head.outputs.current == 'true' && steps.version.outputs.next != ''" => [
+      "release.yml calendar-release: Create the annotated tag"
+    ]
+  }
+
   # A run script that discards a command's exit status: `|| true`, `|| :`,
   # `set +e` in any of its spellings.
   @discards_exit_status ~r/\|\|\s*(?:true|:)(?:[\s;)]|$)|\bset\s+\+[a-z]*e|\bset\s+\+o\s+errexit/
@@ -91,29 +144,36 @@ defmodule Portfolixir.CITest do
   #
   # Acceptance criteria:
   # - Each gate of the list above is one step of its job whose `run` is the
-  #   gate's text and nothing else, with no key beside its name and, where
-  #   the list says so, `if: ${{ !cancelled() }}`. The job that holds it has
-  #   no `if:` of its own.
+  #   gate's text and nothing else, with no key beside its name but an `if:`.
+  # - The jobs and the steps that carry an `if:` are the ones listed with it
+  #   above, in every workflow; when the checks run is the next case's.
+  # - Every job of a workflow holds a gate of the list, or its script is run
+  #   by workflow_scripts_test.exs; a new job is entered in one of the two.
   # - No job and no step of any workflow carries `continue-on-error`.
   # - No run script of any workflow discards a command's exit status
   #   (`|| true`, `|| :`, `set +e`), and no workflow or job replaces the
   #   shell: the runner's default for a `run:` script is `bash -e`.
   test "every gate is the whole of a step that can fail the run", %{jobs: jobs} = context do
-    for {job, command, condition} <- @gates do
+    for {job, command} <- @gates do
       steps = Enum.filter(jobs[job]["steps"], &(String.trim(&1["run"] || "") == command))
 
       assert [step] = steps,
              "job #{job} must hold exactly one step whose `run` is, in full:\n#{command}"
 
-      assert Enum.sort(Map.keys(step)) == if(condition, do: ~w(if name run), else: ~w(name run)),
+      assert Map.keys(step) -- ["if"] == ~w(name run),
              "job #{job}: the step `#{step["name"]}` carries more than its gate: " <>
                inspect(Map.drop(step, ["name", "run"]))
-
-      assert step["if"] == condition, "job #{job}: `#{step["name"]}` runs on `#{step["if"]}`"
-
-      refute Map.has_key?(jobs[job], "if"),
-             "job #{job} holds a gate and runs on a condition: #{inspect(jobs[job]["if"])}"
     end
+
+    assert conditions(context.workflows) == @conditions
+
+    gated = @gates |> Enum.map(&elem(&1, 0)) |> Enum.uniq()
+    listed = Map.update!(@scripted, ".github/workflows/ci.yml", &Enum.sort(&1 ++ gated))
+
+    assert Map.new(context.workflows, fn {path, workflow} ->
+             {path, Map.keys(workflow["jobs"])}
+           end) ==
+             listed
 
     for {path, workflow} <- context.workflows do
       refute Map.has_key?(workflow, "defaults"), "#{path} replaces the default shell"
@@ -453,6 +513,7 @@ defmodule Portfolixir.CITest do
   # - Tags `v*` and `X.Y.Z` make a release, and so does a push to main whose
   #   change is one of the shipped paths; workflow_scripts_test.exs holds that
   #   list equal to the one the Compose smoke test builds on, and runs it.
+  #   Which job answers which is in the list of conditions above.
   # - One calendar release at a time, and none is cancelled half made.
   # - The jobs use no action but the checkout: nothing is uploaded.
   test "the release workflow runs on version tags and on pushes of shipped code",
@@ -464,12 +525,9 @@ defmodule Portfolixir.CITest do
 
     assert Map.keys(release["jobs"]) == ["calendar-release", "release"]
     calendar = release["jobs"]["calendar-release"]
-    assert calendar["if"] == "github.ref == 'refs/heads/main'"
 
     assert calendar["concurrency"] ==
              %{"group" => "calendar-release", "cancel-in-progress" => false}
-
-    assert release["jobs"]["release"]["if"] == "startsWith(github.ref, 'refs/tags/')"
 
     for {_job, spec} <- release["jobs"], %{"uses" => action} <- spec["steps"] do
       assert action =~ ~r|^actions/checkout@|
@@ -529,7 +587,7 @@ defmodule Portfolixir.CITest do
 
     job = jobs["browser"]
     assert job["needs"] == "pre-commit"
-    {_name, command, _if} = List.keyfind(@gates, "browser", 0)
+    {_name, command} = List.keyfind(@gates, "browser", 0)
     [_, parts] = Regex.run(~r/ --partitions (\d+)$/, command)
 
     assert job["strategy"] == %{
@@ -746,6 +804,22 @@ defmodule Portfolixir.CITest do
 
     assert {"_bmad/config.user.toml\n", 0} =
              System.cmd("git", ["check-ignore", "_bmad/config.user.toml"])
+  end
+
+  # The jobs and the steps that carry an `if:`, by the condition, in the
+  # file's order.
+  defp conditions(workflows) do
+    carriers =
+      for {path, workflow} <- workflows,
+          {job, spec} <- workflow["jobs"],
+          name = "#{Path.basename(path)} #{job}",
+          {name, holder} <- [
+            {name, spec} | Enum.map(spec["steps"] || [], &{"#{name}: #{&1["name"]}", &1})
+          ],
+          Map.has_key?(holder, "if"),
+          do: {holder["if"], name}
+
+    Enum.group_by(carriers, &elem(&1, 0), &elem(&1, 1))
   end
 
   defp permission_rank("write"), do: 2
