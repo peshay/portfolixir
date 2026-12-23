@@ -231,8 +231,14 @@ defmodule PortfolixirWeb.DashboardTaxWidgetsTest do
     assert Enum.map([@budget, @statements], &scope(reopened, &1)) == [opened, opened]
   end
 
-  # The operator who keeps two budgets, one per year, side by side: each
-  # item has its own switch.
+  # User story:
+  # As the operator who keeps two budgets side by side, one per year,
+  # I want each widget's switch to move that widget alone,
+  # so that I can compare the two years.
+  #
+  # Acceptance criteria:
+  # - Of two items of the kind, the year picked on the second leaves the first
+  #   on the year it opened with; each prints its own scope's figures.
   test "two items of the kind keep their own switches", %{conn: conn} do
     %{last: last, before: before} = world!()
     dashboard!("Steuern", stacked([{"tax_budget", "row"}, {"tax_budget", "row"}]))

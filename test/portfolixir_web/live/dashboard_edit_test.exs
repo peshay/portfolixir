@@ -732,9 +732,14 @@ defmodule PortfolixirWeb.DashboardEditTest do
     settle(view)
   end
 
+  # User story:
+  # As the operator editing a dashboard that my agent deletes meanwhile,
+  # I want the edit to end and to be told why,
+  # so that I do not go on arranging what can no longer be stored.
+  #
   # Acceptance criteria:
-  # - Where the edited dashboard was deleted elsewhere, the pick ends the
-  #   edit and the status line says so.
+  # - Where the edited dashboard was deleted elsewhere, the next pick ends
+  #   the edit and the status line says so.
   # - The bar names the edit mode as a state, „Editing“, not by a bare verb.
   test "on /, an edit whose dashboard was deleted elsewhere ends, and says so", %{conn: conn} do
     a = dashboard!("A", [item("performance", "L", 1, 1)])

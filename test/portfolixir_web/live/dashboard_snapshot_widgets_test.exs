@@ -257,9 +257,14 @@ defmodule PortfolixirWeb.DashboardSnapshotWidgetsTest do
     end
   end
 
-  # The S34 closing act, item 11: a snapshot dated before the first booking
-  # has no return since (`real_ttwror` null, the API's); its day leads as the
-  # figure and the line says no „seitdem“, at S and at M.
+  # User story:
+  # As the operator whose newest snapshot was taken before the first booking,
+  # I want the tile to lead with its day,
+  # so that a return that does not exist is not promised by an empty figure.
+  #
+  # Acceptance criteria:
+  # - Where the comparison answers no `real_ttwror`, the day is the figure and
+  #   the line says no „seitdem“, at S and at M.
   test "the tile of a snapshot without a return since leads with its day", %{conn: conn} do
     world = world!()
     early = snapshot!("Vor der ersten Einzahlung", 600)
