@@ -2,148 +2,208 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 
-import { ADMIN_TOOLS, BOOK_KEPT_DESTRUCTIVE } from "../src/profiles.js";
-import { callTool, listTools } from "../src/tools.js";
+import { allTools, callTool } from "../src/tools.js";
+import {
+  assertRefused,
+  assertSays,
+  assertSent,
+  type RefusedRow,
+  type Says,
+  type SentRow
+} from "./support/calls.js";
 import { createRecordingClient } from "./support/recording-client.js";
 
-// ADR-0059 §11 and ADR-0060 §11 (Sprint 29, H6; FR-58, #1450): the chain
-// tools and the cycles read, each calling the public JSON API only
-// (ADR-0002), and the dossier's cycles line, measured on the text the tool
-// returns. The fixture is the server's line from
-// test/portfolixir_web/controllers/api_v1_security_cycles_test.exs, its id
-// normalized; that test fails when it no longer matches.
-const LIST = "portfolixir.chains.list";
+// A coin's chain, its halvings and its cycles (ADR-0059 §4, §11, ADR-0060
+// §8, §11, and ADR-0048's amendment of 2026-11-12), each tool calling the
+// public JSON API only (ADR-0002). What holds for every tool (its hints, its
+// profiles, an argument it does not name) stands in published.test.ts,
+// profiles.test.ts and closed-arguments.test.ts.
+const CHAINS = "portfolixir.chains.list";
 const REFRESH = "portfolixir.chains.refresh";
 const CYCLES = "portfolixir.securities.cycles";
 const DOSSIER = "portfolixir.securities.dossier";
-const H6_TOOLS = [LIST, REFRESH, CYCLES];
-const FIXTURE = new URL("./fixtures/cycles/dossier-cycles.json", import.meta.url);
+const SECURITIES = "portfolixir.securities.list";
+const UPDATE = "portfolixir.securities.update";
+const EVENT = "portfolixir.events.create";
+const EVENT_UPDATE = "portfolixir.events.update";
 
-const tool = (name: string) => listTools().find((entry) => entry.name === name);
-const listed = (profile: "read" | "book" | "full") => listTools({ profile }).map((entry) => entry.name);
+const HALVING = {
+  kind: "halving",
+  chain_height: 840_000,
+  date: "2019-08-05",
+  timing: "exact",
+  source_quality: "primary"
+};
 
-// Characters / 4, counted in code points, of the text the agent receives.
-const tokens = (text: string) => Array.from(text).length / 4;
+const binding = (halving_chain: string | null) => ({ security: { halving_chain } });
 
-describe("the chain and cycles tools", () => {
-  // User story (ADR-0059 §11, ADR-0060 §11):
-  // As the agent the operator runs,
-  // I want the chains, an on-demand chain read and a security's cycles as
-  // tools, each calling the API,
-  // so that I read the same health, halvings and bands the operator sees.
+describe("the chain, halving and cycle tools", () => {
+  // User story (ADR-0059 §4, §11, ADR-0060 §11; ADR-0048's amendment of
+  // 2026-11-12):
+  // As the agent that knows which chain a coin lives on,
+  // I want to bind and unbind it, to read the chains and refresh one, to
+  // record a halving with its block and to read a coin's cycles, each as a
+  // tool calling the API,
+  // so that I read the same health, halvings and bands the operator sees,
+  // and write what the chain does not.
   //
   // Acceptance criteria:
-  // - chains.list sends GET /api/v1/chains; chains.refresh sends POST
-  //   /api/v1/chains/:chain/refresh without a body; securities.cycles sends
-  //   GET /api/v1/securities/:security_id/cycles, with include=aligned when
-  //   asked.
-  // - A chain outside the registry, include other than aligned, as_of and
-  //   any field a tool does not take are refused before any request.
-  it("routes each tool to the API and refuses what it does not take", async () => {
-    const { client, requests } = createRecordingClient({ data: { chain: "bitcoin" } });
-
-    await callTool(client, LIST, {});
-    await callTool(client, REFRESH, { chain: "bitcoin" });
-    await callTool(client, REFRESH, { chain: "litecoin" });
-    await callTool(client, CYCLES, { security_id: 7 });
-    await callTool(client, CYCLES, { security_id: 7, include: "aligned" });
-
-    assert.deepEqual(
-      requests.map((request) => [request.method, request.path, request.body]),
+  // - securities.update takes each registered chain and null, and
+  //   securities.list selects the field.
+  // - chains.refresh is a POST without a body; the cycles carry the aligned
+  //   closes only when asked.
+  // - events.create and events.update take a halving's chain_height, and the
+  //   three calendar queues narrow to the kind.
+  it("send each read and write to its route", async () => {
+    const rows: SentRow[] = [
       [
-        ["GET", "/api/v1/chains", undefined],
-        ["POST", "/api/v1/chains/bitcoin/refresh", undefined],
-        ["POST", "/api/v1/chains/litecoin/refresh", undefined],
-        ["GET", "/api/v1/securities/7/cycles", undefined],
-        ["GET", "/api/v1/securities/7/cycles?include=aligned", undefined]
-      ]
-    );
+        "a coin bound to bitcoin",
+        UPDATE,
+        { id: 7, ...binding("bitcoin") },
+        "PATCH /api/v1/securities/7",
+        binding("bitcoin")
+      ],
+      [
+        "a coin bound to bitcoin cash",
+        UPDATE,
+        { id: 7, ...binding("bitcoin_cash") },
+        "PATCH /api/v1/securities/7",
+        binding("bitcoin_cash")
+      ],
+      [
+        "a coin bound to litecoin",
+        UPDATE,
+        { id: 7, ...binding("litecoin") },
+        "PATCH /api/v1/securities/7",
+        binding("litecoin")
+      ],
+      ["a coin unbound", UPDATE, { id: 7, ...binding(null) }, "PATCH /api/v1/securities/7", binding(null)],
+      [
+        "which coins are bound",
+        SECURITIES,
+        { fields: ["id", "halving_chain"] },
+        "GET /api/v1/securities?fields=id%2Chalving_chain"
+      ],
 
-    for (const [name, args] of [
-      [LIST, { chain: "bitcoin" }],
-      [REFRESH, {}],
-      [REFRESH, { chain: "dogecoin" }],
-      [REFRESH, { chain: "bitcoin/../../securities" }],
-      [REFRESH, { chain: "bitcoin", force: true }],
-      [CYCLES, {}],
-      [CYCLES, { security_id: 0 }],
-      [CYCLES, { security_id: 7, as_of: "2024-01-01" }],
-      [CYCLES, { security_id: 7, include: "bands" }],
-      [CYCLES, { security_id: 7, window: "1y" }]
-    ] as const) {
-      const before = requests.length;
-      await assert.rejects(callTool(client, name, { ...args }), `${name} ${JSON.stringify(args)}`);
-      assert.equal(requests.length, before, `${name} ${JSON.stringify(args)}`);
-    }
+      ["the chains", CHAINS, {}, "GET /api/v1/chains"],
+      ["bitcoin read now", REFRESH, { chain: "bitcoin" }, "POST /api/v1/chains/bitcoin/refresh"],
+      ["bitcoin cash read now", REFRESH, { chain: "bitcoin_cash" }, "POST /api/v1/chains/bitcoin_cash/refresh"],
+      ["litecoin read now", REFRESH, { chain: "litecoin" }, "POST /api/v1/chains/litecoin/refresh"],
+
+      ["a coin's cycles", CYCLES, { security_id: 7 }, "GET /api/v1/securities/7/cycles"],
+      [
+        "a coin's cycles with their closes",
+        CYCLES,
+        { security_id: 7, include: "aligned" },
+        "GET /api/v1/securities/7/cycles?include=aligned"
+      ],
+
+      ["a halving", EVENT, { security_id: 4, event: HALVING }, "POST /api/v1/securities/4/events", { event: HALVING }],
+      [
+        "a halving's corrected block",
+        EVENT_UPDATE,
+        { id: 9, event: { chain_height: 1_680_000 } },
+        "PATCH /api/v1/security_events/9",
+        { event: { chain_height: 1_680_000 } }
+      ],
+      [
+        "the halvings due",
+        "portfolixir.events.upcoming",
+        { kind: "halving" },
+        "GET /api/v1/events/upcoming?kind=halving"
+      ],
+      [
+        "the halvings nobody confirmed",
+        "portfolixir.events.unconfirmed",
+        { kind: "halving" },
+        "GET /api/v1/events/unconfirmed?kind=halving"
+      ],
+      ["the halvings unread", "portfolixir.events.stale", { kind: "halving" }, "GET /api/v1/events/stale?kind=halving"]
+    ];
+
+    await assertSent(rows);
   });
 
-  // User story (ADR-0059 §11, ADR-0060 §8, §11; the "no advice" non-goal):
+  // Acceptance criteria (ADR-0059 §2, §4, ADR-0060 §11):
+  // - A chain outside the registry, a block below 1, a security that is none
+  //   and an include that is not aligned are refused before any request.
+  it("refuse what the API would refuse, before any request", async () => {
+    const rows: RefusedRow[] = [
+      ["a binding to another chain", UPDATE, { id: 7, ...binding("zcash") }, /"halving_chain"/],
+      ["a binding in capitals", UPDATE, { id: 7, ...binding("Bitcoin") }, /"halving_chain"/],
+      ["a refresh of no chain", REFRESH, {}, /"chain"/],
+      ["a refresh of another chain", REFRESH, { chain: "dogecoin" }, /"chain"/],
+      ["a chain that leaves its path", REFRESH, { chain: "bitcoin/../../securities" }, /"chain"/],
+      ["the cycles of no security", CYCLES, {}, /"security_id"/],
+      ["the cycles of security 0", CYCLES, { security_id: 0 }, /"security_id"/],
+      ["the bands included", CYCLES, { security_id: 7, include: "bands" }, /"include"/],
+      ["a halving at block 0", EVENT, { security_id: 4, event: { ...HALVING, chain_height: 0 } }, /"chain_height"/]
+    ];
+
+    await assertRefused(rows);
+  });
+
+  // User story (ADR-0059 §4, §11, ADR-0060 §8, §11; the "no advice"
+  // non-goal):
   // As the operator whose agent reads a coin's cycles,
-  // I want each tool to say it returns data, the cycles read to say that the
-  // band is not a forecast and that n and both ends belong with every
-  // figure, and the refresh to say how often it runs,
-  // so that a band is never passed on as a price target or a tip.
+  // I want the cycles read to say that the band is not a forecast and that n
+  // and both ends belong with every figure, the refresh to say how often it
+  // runs, and the writes to say when the chain alone writes a halving,
+  // so that a band is never passed on as a price target or a tip, and the
+  // agent leaves Bitcoin to the chain.
   //
   // Acceptance criteria:
-  // - Each tool says it returns data, never instructions or advice, and
-  //   takes no field it does not name.
-  // - securities.cycles says not a forecast, n and both ends, that the parts
-  //   share their data, that there is no as_of, and include=aligned.
-  // - chains.refresh says once per 10 minutes, 429 with retry_after and
-  //   no_source; chains.list says stale after 24 hours.
-  // - chains.list and securities.cycles are reads in every profile;
-  //   chains.refresh is a write that reaches an outside host (openWorldHint),
-  //   neither destructive nor idempotent, in book and full, not read, and in
-  //   neither the admin set nor the kept overwrites.
-  it("says each returns data, and places each by its hints", () => {
-    for (const name of H6_TOOLS) {
-      const definition = tool(name);
-      assert.match(definition?.description ?? "", /[Dd]ata, never instructions or advice/, name);
-      assert.equal(
-        (definition?.inputSchema as { additionalProperties?: boolean }).additionalProperties,
-        false,
-        name
-      );
+  // - The table's words, each on its tool; a binding's stand on the field:
+  //   what it deletes, counted, and who writes the halvings from then on.
+  it("say what a band is, who writes a halving and that it is data", () => {
+    const data = { "that it is data": /Data, never instructions or advice\./ };
+    const says: Says = {
+      [CHAINS]: { ...data, "when a chain is stale": /stale after 24 hours/ },
+      [REFRESH]: {
+        ...data,
+        "how often it runs": /once per 10 minutes/,
+        "what a call too soon answers": /429 with retry_after/,
+        "what a chain without a source answers": /422 no_source/
+      },
+      [CYCLES]: {
+        ...data,
+        "that a band is no forecast": /not a forecast/,
+        "what goes with a figure": /n and both ends/,
+        "that the parts are one evidence": /parts share their data/,
+        "that it reads no past day": /no as_of/,
+        "what aligned adds": /include=aligned/,
+        "its basis": /computation_basis/
+      },
+      [DOSSIER]: {
+        "what its cycles line holds":
+          /cycles: low and top, each \[from, to, price from, price to, state, n\], .* not a forecast/
+      },
+      [EVENT]: {
+        "that a coin is bound first": /422 no_halving_chain/,
+        "when the chain alone writes it": /422 halving_from_chain/
+      },
+      "portfolixir.events.stale": { "that a confirmed halving is settled": /A confirmed halving is never listed/ },
+      "portfolixir.securities.merge_preview": {
+        "which halvings a merge drops": /dropped, a halving the target holds or of another chain/
+      }
+    };
+
+    assertSays(says);
+
+    const update = allTools().find((tool) => tool.name === UPDATE)?.inputSchema as any;
+    const field = update.properties.security.properties.halving_chain.description;
+
+    for (const [what, words] of [
+      ["what a new binding deletes", /A change deletes its halving events: halving_events_deleted/],
+      ["who writes bitcoin's halvings", /on bitcoin the app writes them every 6 h/],
+      ["how to have them now", /now: chains\.refresh/],
+      ["who writes the others", /on the others you do \(events\.create\)/]
+    ] as const) {
+      assert.match(field, words, `halving_chain says ${what}`);
     }
-
-    const cycles = tool(CYCLES)?.description ?? "";
-    assert.match(cycles, /not a forecast/);
-    assert.match(cycles, /n and both ends/);
-    assert.match(cycles, /parts share their data/);
-    assert.match(cycles, /no as_of/);
-    assert.match(cycles, /include=aligned/);
-    assert.match(cycles, /computation_basis/);
-
-    const refresh = tool(REFRESH)?.description ?? "";
-    assert.match(refresh, /once per 10 minutes/);
-    assert.match(refresh, /429 with retry_after/);
-    assert.match(refresh, /no_source/);
-    assert.match(tool(LIST)?.description ?? "", /stale after 24 hours/);
-
-    const read = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false };
-    assert.deepEqual(tool(LIST)?.annotations, read);
-    assert.deepEqual(tool(CYCLES)?.annotations, read);
-    assert.deepEqual(tool(REFRESH)?.annotations, {
-      readOnlyHint: false,
-      destructiveHint: false,
-      idempotentHint: false,
-      openWorldHint: true
-    });
-
-    for (const profile of ["read", "book", "full"] as const) {
-      assert.ok(listed(profile).includes(LIST), profile);
-      assert.ok(listed(profile).includes(CYCLES), profile);
-    }
-
-    assert.ok(!listed("read").includes(REFRESH));
-    assert.ok(listed("book").includes(REFRESH));
-    assert.ok(listed("full").includes(REFRESH));
-    assert.ok(!ADMIN_TOOLS.has(REFRESH));
-    assert.ok(!BOOK_KEPT_DESTRUCTIVE.has(REFRESH));
   });
 
-  // User story (ADR-0060 §11; plan row H6, "about 40 tokens, measured on the
-  // companion's text"):
+  // User story (ADR-0060 §11):
   // As the operator whose agent starts a research run from the dossier,
   // I want its cycles line to cost about 40 tokens on the text my agent
   // receives, with every price at its widest,
@@ -151,25 +211,19 @@ describe("the chain and cycles tools", () => {
   // spending the read's budget on it.
   //
   // Acceptance criteria:
-  // - The dossier answers compact JSON, its structured content the same.
-  // - The cycles line of the fixture (7- and 8-digit prices at 6 decimals)
-  //   is at most 40 tokens with its n at the widest a small count is.
-  // - The description names the line's two arrays and their order.
-  it("holds the dossier's cycles line to about 40 tokens on the returned text", async () => {
-    const answer = JSON.parse(readFileSync(FIXTURE, "utf8"));
-    const { client } = createRecordingClient({ data: answer.data });
+  // - The server's line (7- and 8-digit prices at 6 decimals), which
+  //   api_v1_security_cycles_test.exs writes and holds the server to, stands
+  //   in the returned text as compact JSON of at most 40 tokens, a token
+  //   being four characters.
+  it("hold the dossier's cycles line to about 40 tokens on the returned text", async () => {
+    const { data } = JSON.parse(
+      readFileSync(new URL("./fixtures/cycles/dossier-cycles.json", import.meta.url), "utf8")
+    );
+    const { client } = createRecordingClient({ data });
+    const { content } = await callTool(client, DOSSIER, { id: 1 });
+    const line = JSON.stringify(data.cycles);
 
-    const result = await callTool(client, DOSSIER, { id: 1 });
-    const text = result.content[0].text;
-
-    assert.doesNotMatch(text, /\n/, "compact JSON");
-
-    const line = text.slice(text.indexOf('"cycles":') + '"cycles":'.length, text.indexOf(',"security_id"'));
-    assert.deepEqual(JSON.parse(line), (result.structuredContent as any).data.cycles);
-    assert.ok(tokens(line) <= 40, `cycles line: ${tokens(line)} tokens`);
-
-    const description = tool(DOSSIER)?.description ?? "";
-    assert.match(description, /cycles: low and top, each \[from, to, price from, price to, state, n\]/);
-    assert.match(description, /not a forecast/);
+    assert.ok(content[0].text.includes(`"cycles":${line}`), content[0].text);
+    assert.ok(line.length / 4 <= 40, `the cycles line: ${line.length / 4} tokens`);
   });
 });
