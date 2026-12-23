@@ -8,7 +8,8 @@ defmodule Portfolixir.News.FeedWriteOrderTest do
   # query event, right after each attempt's lock on the parents, inside the
   # write's transaction (so each attempt's rollback undoes it too); the
   # races on two real connections are
-  # `test/portfolixir/lock_race/news_feed_rebind_order_test.exs`.
+  # `test/portfolixir/lock_race/news_feed_rebind_order_test.exs`. The last
+  # case is what the write takes at all, once the feed has stored items.
   use Portfolixir.DataCase, async: true
 
   import Ecto.Query
@@ -100,5 +101,50 @@ defmodule Portfolixir.News.FeedWriteOrderTest do
     # Every attempt rolled back, the moves with it: nothing written.
     assert Repo.get!(Feed, feed.id).security_id == first.id
     assert entries(feed) == []
+  end
+
+  # User story (closing act, COR1; ADR-0056 §2):
+  # As the operator whose feed already stored items,
+  # I want its class, its binding and its language kept while it has items,
+  # so that a feed re-bound to another security does not leave its stored
+  # items on the old one for good.
+  #
+  # Acceptance criteria:
+  # - With stored items, a change of class, security, category or language is
+  #   refused on its field, and the feed stays as it was; a change of
+  #   interval or of enabled is written.
+  # - Without items, every one of these changes is written.
+  test "a feed with stored items keeps its class, its binding and its language" do
+    security = NewsFixtures.security!()
+    issuer = %{class: "issuer", security_id: security.id}
+    thematic = %{class: "thematic", category_id: NewsFixtures.category!().id}
+
+    for {feed, field, value, with_items} <- [
+          {issuer, :class, :regulatory, :kept},
+          {issuer, :security_id, NewsFixtures.security!("Southwind Shipping AG").id, :kept},
+          {thematic, :category_id, NewsFixtures.category!().id, :kept},
+          {issuer, :language, "de", :kept},
+          {issuer, :interval_minutes, 30, :written},
+          {issuer, :enabled, false, :written}
+        ] do
+      [empty, fed] = for _ <- 1..2, do: NewsFixtures.feed!(feed)
+      NewsFixtures.stored_item!(fed, %{title: "Synthetic release", domain: "ir.example.com"})
+      put = &News.put_feed(agent(), %{field => value}, id: &1.id)
+
+      assert {:ok, :updated, written} = put.(empty)
+      assert {field, Map.fetch!(written, field)} == {field, value}
+
+      case with_items do
+        :kept ->
+          assert {:error, changeset} = put.(fed)
+          assert %{^field => [message]} = errors_on(changeset)
+          assert {field, message =~ "while the feed has stored items"} == {field, true}
+          assert Repo.reload!(fed) == fed
+
+        :written ->
+          assert {:ok, :updated, %Feed{}} = put.(fed)
+          assert {field, Map.fetch!(Repo.reload!(fed), field)} == {field, value}
+      end
+    end
   end
 end

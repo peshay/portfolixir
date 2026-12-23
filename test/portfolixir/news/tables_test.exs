@@ -6,6 +6,8 @@ defmodule Portfolixir.News.TablesTest do
   # record forbids. Synthetic data only.
   use Portfolixir.DataCase, async: true
 
+  import Portfolixir.NewsFixtures, only: [category!: 0, feed!: 1, security!: 0, security!: 1]
+
   alias Portfolixir.Actor
   alias Portfolixir.Classifications
   alias Portfolixir.News.Cluster
@@ -29,39 +31,8 @@ defmodule Portfolixir.News.TablesTest do
   @hash String.duplicate("a", 64)
   @other_hash String.duplicate("b", 64)
 
-  defp security!(name \\ "Northwind Harbour Logistics AG"),
-    do: WorldFixtures.create_security!(name: name, ticker: nil, asset_class: "equity")
-
-  defp category! do
-    {:ok, classification} =
-      Classifications.create_classification(Actor.owner_ui(), %{
-        name: "Themes #{System.unique_integer([:positive])}"
-      })
-
-    {:ok, category} =
-      Classifications.create_category(Actor.owner_ui(), %{
-        classification_id: classification.id,
-        name: "Water"
-      })
-
-    category
-  end
-
-  defp feed!(attrs) do
-    actor!()
-
-    %Feed{}
-    |> Feed.changeset(
-      Map.merge(
-        %{url: "https://newsroom.example.com/feed-#{System.unique_integer([:positive])}.xml"},
-        attrs
-      )
-    )
-    |> Repo.insert!()
-  end
-
   defp issuer_feed!(security),
-    do: feed!(%{class: "issuer", security_id: security.id, language: "en"})
+    do: feed!(%{class: "issuer", security_id: security.id})
 
   defp item_attrs(feed, attrs) do
     Map.merge(
@@ -250,6 +221,8 @@ defmodule Portfolixir.News.TablesTest do
     # - issuer and regulatory: a security, no category; thematic: a
     #   category, no security; aggregator: neither. Every other combination
     #   is refused by the changeset and by the database.
+    # - A fund's provider publishes a feed of its own, so an issuer feed names
+    #   an ETF as it names any security.
     # - The class is one of the four; anything else is refused by both.
     # - Without an interval, a feed takes its class's default (§5: 10, 15,
     #   60, 180 minutes).
@@ -258,6 +231,9 @@ defmodule Portfolixir.News.TablesTest do
       category = category!()
 
       assert %Feed{class: :issuer, interval_minutes: 15} = issuer_feed!(security)
+
+      etf = WorldFixtures.create_security!(name: "Synthetic World Index ETF", asset_class: "etf")
+      assert issuer_feed!(etf).security_id == etf.id
 
       assert %Feed{interval_minutes: 10} =
                feed!(%{class: "regulatory", security_id: security.id, language: "en"})

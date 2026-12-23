@@ -16,6 +16,7 @@ defmodule Portfolixir.LockRace.NewsFeedRebindOrderTest do
   use ExUnit.Case, async: false
 
   alias Portfolixir.Actor
+  alias Portfolixir.Classifications
   alias Portfolixir.Lifecycle
   alias Portfolixir.LockRace
   alias Portfolixir.News
@@ -134,5 +135,56 @@ defmodule Portfolixir.LockRace.NewsFeedRebindOrderTest do
       assert {:ok, _record, :applied} = merged
       assert Repo.get!(Feed, feed.id).security_id == target.id
     end
+  end
+
+  # The delete's DELETE of a category row (the child's, leaves first).
+  defp category_delete?(%{query: query}) when is_binary(query),
+    do: query =~ ~s(DELETE FROM "classification_categories")
+
+  defp category_delete?(_metadata), do: false
+
+  # User story (Sprint 30 closing act, the order lens, finding 1; #1457):
+  # As the operator re-binding a theme's feed to a narrower category while the
+  # broader one is deleted with everything under it,
+  # I want the two to take turns,
+  # so that neither is aborted by a deadlock.
+  #
+  # A category's subtree delete deletes its categories leaves first
+  # (`Classifications.delete_category/2`), each DELETE taking the row `FOR
+  # UPDATE`. The write used to hold the feed's old and new categories in id
+  # order, which for a child created after its parent is the opposite order;
+  # it now takes only the category it binds the feed to
+  # (`Portfolixir.LockTable`, row 25).
+  #
+  # Acceptance criteria:
+  # - A subtree delete holding the child: the re-binding onto it waits. The
+  #   delete is refused, since the feed still names the parent, and the feed
+  #   is then on the child.
+  # - Neither writer deadlocks (40P01).
+  test "a subtree delete holding the child, then a re-binding from the parent to it", %{db: db} do
+    parent = NewsFixtures.category!()
+
+    {:ok, child} =
+      Classifications.create_category(Actor.owner_ui(), %{
+        classification_id: parent.classification_id,
+        parent_id: parent.id,
+        name: "Synthetic Rivers"
+      })
+
+    assert child.id > parent.id
+    feed = feed!(%{class: "thematic", category_id: parent.id})
+
+    {deleted, rebound} =
+      LockRace.race!(
+        db,
+        {fn -> Classifications.delete_category(Actor.owner_ui(), parent) end,
+         &category_delete?/1},
+        fn -> News.put_feed(agent(), %{category_id: child.id}, id: feed.id) end
+      )
+
+    assert {:error, refused} = deleted
+    assert [id: {"is bound to a news feed or story", _constraint}] = refused.errors
+    assert {:ok, :updated, %Feed{category_id: child_id}} = rebound
+    assert child_id == child.id
   end
 end

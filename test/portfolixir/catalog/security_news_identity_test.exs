@@ -6,20 +6,13 @@ defmodule Portfolixir.Catalog.SecurityNewsIdentityTest do
   # N8. Synthetic data only.
   use Portfolixir.DataCase, async: true
 
+  import Portfolixir.NewsFixtures, only: [security!: 0]
+
   alias Portfolixir.Actor
   alias Portfolixir.Catalog
   alias Portfolixir.Catalog.Security
   alias Portfolixir.News.Alias
   alias Portfolixir.Repo
-  alias Portfolixir.WorldFixtures
-
-  defp security!,
-    do:
-      WorldFixtures.create_security!(
-        name: "Northwind Harbour Logistics AG",
-        ticker: nil,
-        asset_class: "equity"
-      )
 
   defp write(security, attrs), do: Catalog.update_security(Actor.owner_ui(), security, attrs)
 
@@ -37,7 +30,9 @@ defmodule Portfolixir.Catalog.SecurityNewsIdentityTest do
   # - A new security has no CIK, no aliases and is not watched.
   # - A CIK of 1 to 10 digits is stored as 10 digits, zero-padded.
   # - Aliases are stored in the order given, the token trimmed, a context's
-  #   words trimmed, without repeats; an empty context is stored as none.
+  #   words trimmed, without repeats; an empty context, a null one or none is
+  #   stored as none. A token of one letter is stored (one-letter tickers
+  #   exist).
   # - The update is journaled with the aliases in its after-image.
   test "a security stores its CIK, its aliases and whether it is watched" do
     security = security!()
@@ -57,7 +52,8 @@ defmodule Portfolixir.Catalog.SecurityNewsIdentityTest do
                    context: ["stock", " shares", "stock", "Northwind"],
                    case: "sensitive"
                  },
-                 %{token: "Northwind Harbour", context: [], case: "insensitive"}
+                 %{token: "Northwind Harbour", context: [], case: "insensitive"},
+                 %{token: "X", context: nil, case: "sensitive"}
                ]
              })
 
@@ -67,7 +63,8 @@ defmodule Portfolixir.Catalog.SecurityNewsIdentityTest do
     assert [
              %Alias{token: "Northwind", context: [], case: :insensitive},
              %Alias{token: "NHL", context: ["stock", "shares", "Northwind"], case: :sensitive},
-             %Alias{token: "Northwind Harbour", context: [], case: :insensitive}
+             %Alias{token: "Northwind Harbour", context: [], case: :insensitive},
+             %Alias{token: "X", context: [], case: :sensitive}
            ] = Repo.reload!(updated).news_aliases
 
     [entry] =
@@ -94,56 +91,41 @@ defmodule Portfolixir.Catalog.SecurityNewsIdentityTest do
   # Acceptance criteria:
   # - A token is required, at most 64 characters, without a pattern's
   #   characters (\ * ? [ ] ( ) { } | ^ $), control or invisible
-  #   characters.
+  #   characters, and holds a letter or a digit.
   # - A context word is one word of at most 64 characters, under the same
-  #   rule; at most 20 words.
+  #   rule; at most 20 words; a blank one is refused, so a gated alias never
+  #   turns unconditional in silence.
   # - The case is sensitive or insensitive, and stated.
   # - At most 50 aliases, and no token twice.
   # - A CIK of more than 10 digits or with anything but digits is refused.
   test "an alias is a literal token, a bounded context and a stated case" do
     security = security!()
 
-    alias_errors = fn alias_attrs ->
-      security
-      |> errors(%{news_aliases: [alias_attrs]})
-      |> Map.fetch!(:news_aliases)
-      |> hd()
+    for {field, values, message} <- [
+          {:token,
+           ["North.*", "^NHL$", "(Northwind)", "N[HL]", "a|b", "back\\slash", "a?", "x{2}"],
+           "is matched literally as a name or symbol; patterns are not accepted"},
+          {:token, [".", "--", "&", " - "],
+           "must hold a letter or a digit: a token of punctuation alone matches nearly anything"},
+          {:token, ["  ", nil], "can't be blank"},
+          {:token, [String.duplicate("n", 65)], "should be at most 64 character(s)"},
+          {:token, ["North\u200Bwind"],
+           "must not contain invisible characters (U+200B); retype the text without them"},
+          {:token, ["North\nwind"], "must not contain control characters or line breaks"},
+          {:context,
+           [[""], ["  "], ["shares", ""], ["two words"], ["sto*ck"], [String.duplicate("w", 65)]],
+           "each word is one word of at most 64 characters, matched literally"},
+          {:context, [Enum.map(1..21, &"w#{&1}")], "should have at most 20 item(s)"},
+          {:context, ["stock"], "is invalid"},
+          {:case, [nil], "can't be blank"},
+          {:case, ["regex"], "is invalid"}
+        ],
+        value <- values do
+      sent = Map.put(%{token: "NHL", case: "sensitive"}, field, value)
+
+      assert {field, value, errors(security, %{news_aliases: [sent]})} ==
+               {field, value, %{news_aliases: [%{field => [message]}]}}
     end
-
-    for token <- ["North.*", "^NHL$", "(Northwind)", "N[HL]", "a|b", "back\\slash", "a?", "x{2}"] do
-      assert %{token: ["is matched literally as a name or symbol; patterns are not accepted"]} =
-               alias_errors.(%{token: token, case: "sensitive"}),
-             token
-    end
-
-    assert %{token: ["can't be blank"]} = alias_errors.(%{token: "  ", case: "sensitive"})
-    assert %{token: [_]} = alias_errors.(%{token: String.duplicate("n", 65), case: "sensitive"})
-    assert %{token: [_]} = alias_errors.(%{token: "North\u200Bwind", case: "sensitive"})
-    assert %{token: [_]} = alias_errors.(%{token: "North\nwind", case: "sensitive"})
-    assert %{case: ["can't be blank"]} = alias_errors.(%{token: "NHL"})
-    assert %{case: ["is invalid"]} = alias_errors.(%{token: "NHL", case: "regex"})
-
-    assert %{context: ["each word is one word of at most 64 characters, matched literally"]} =
-             alias_errors.(%{token: "NHL", context: ["two words"], case: "sensitive"})
-
-    assert %{context: [_]} =
-             alias_errors.(%{token: "NHL", context: ["sto*ck"], case: "sensitive"})
-
-    assert %{context: [_]} =
-             alias_errors.(%{
-               token: "NHL",
-               context: [String.duplicate("w", 65)],
-               case: "sensitive"
-             })
-
-    assert %{context: [_]} =
-             alias_errors.(%{
-               token: "NHL",
-               context: Enum.map(1..21, &"w#{&1}"),
-               case: "sensitive"
-             })
-
-    assert %{context: [_]} = alias_errors.(%{token: "NHL", context: "stock", case: "sensitive"})
 
     many = Enum.map(1..51, &%{token: "T#{&1}", case: "sensitive"})
 
