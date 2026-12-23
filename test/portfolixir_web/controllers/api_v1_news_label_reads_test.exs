@@ -340,8 +340,8 @@ defmodule PortfolixirWeb.ApiV1NewsLabelReadsTest do
   # Acceptance criteria:
   # - With no label at all, the digest, the list, a story and an item
   #   answer 200; the digest shows the issuer's story and counts the
-  #   aggregator and thematic ones as hidden, as before labels; no row
-  #   carries a materiality, no story a label, no answer a prompt_version.
+  #   aggregator and thematic ones as hidden, as before labels; no answer
+  #   carries a materiality, a label or a prompt_version.
   # - Only unlabeled grows: a new story adds one to it, and nothing else in
   #   the digest's counts moves but its own row.
   test "fail-open: with no label every read answers and only unlabeled grows",
@@ -351,8 +351,6 @@ defmodule PortfolixirWeb.ApiV1NewsLabelReadsTest do
     before = read(conn, "/api/v1/news/digest")
     assert row_ids(before["rows"]) == [w.north.id]
     assert before["hidden"] == 3 and before["unlabeled"] == 4
-    refute Map.has_key?(before, "prompt_version")
-    refute Map.has_key?(hd(before["rows"]), "materiality")
 
     story!(w.north, title: "Northwind names a new chief", at: hours_ago(now, 1))
     later = read(conn, "/api/v1/news/digest")
@@ -361,12 +359,20 @@ defmodule PortfolixirWeb.ApiV1NewsLabelReadsTest do
     assert Map.drop(later, ~w(rows unlabeled as_of since)) ==
              Map.drop(before, ~w(rows unlabeled as_of since))
 
-    list = read(conn, "/api/v1/news/stories", security_id: w.south.id)
-    assert [row] = list["rows"]
-    refute Map.has_key?(row, "materiality") or Map.has_key?(list, "prompt_version")
-
-    refute Map.has_key?(read(conn, "/api/v1/news/stories/#{w.report}"), "label")
     item = Repo.get_by!(Item, cluster_id: w.report)
-    assert read(conn, "/api/v1/news/items/#{item.id}")["id"] == item.id
+
+    for {path, id} <- [
+          {"digest", w.north.id},
+          {"stories?security_id=#{w.south.id}", w.report},
+          {"stories/#{w.report}", w.report},
+          {"items/#{item.id}", item.id}
+        ] do
+      answer = get(conn, "/api/v1/news/" <> path)
+      data = json_response(answer, 200)["data"]
+      assert row_ids(data["rows"] || [data]) == [id], path
+
+      for field <- ~w("label" "materiality" "prompt_version"),
+          do: refute(answer.resp_body =~ field, "#{path} carries #{field}")
+    end
   end
 end

@@ -11,27 +11,21 @@ defmodule PortfolixirWeb.ApiV1NewsRegistryTest do
   # fixture — 40 feeds whose links are 300 characters wide as the companion
   # spells them, 100 sources of 253-character domains, every id at the
   # widest a bigint is — holds at most 4,500 tokens. The first two pages
-  # (40 feeds; 40 sources) are written, ids and times normalized, to
-  # mcp-server/test/fixtures/news-budget/registry-worst-case.json, which the
-  # companion's test (news-registry.test.ts) runs through `callTool`; this
-  # test fails when the fixture no longer matches what the server answers.
-  # Regenerate it with PORTFOLIXIR_WRITE_NEWS_BUDGET=1. Synthetic names and
-  # hosts only, every domain this module's own.
+  # (40 feeds; 40 sources) are the fixture registry-worst-case.json, which the
+  # companion's test (news-registry.test.ts) runs through `callTool`
+  # (`PortfolixirWeb.CompanionBudget`). Synthetic names and hosts only, every
+  # domain this module's own.
   use PortfolixirWeb.ConnCase
 
   import Portfolixir.NewsFixtures, only: [category!: 0, feed!: 1, security!: 1]
+  import PortfolixirWeb.CompanionBudget, only: [fixture!: 2, long_host: 2, tokens: 1]
 
   alias Portfolixir.Actor
-  alias Portfolixir.Input.Text
   alias Portfolixir.News
   alias Portfolixir.News.Reads
   alias Portfolixir.News.Sources
 
   @agent_token String.duplicate("r", 40)
-  @fixture Path.expand(
-             "../../../mcp-server/test/fixtures/news-budget/registry-worst-case.json",
-             __DIR__
-           )
 
   # About 110 tokens a feed at its widest, 75 a source: 40 rows of feeds
   # are the heaviest page.
@@ -203,39 +197,6 @@ defmodule PortfolixirWeb.ApiV1NewsRegistryTest do
     end
   end
 
-  # A host of 253 characters, the most a name holds.
-  defp long_host(n) do
-    label = String.duplicate("r", 63)
-    Enum.join([label, label, label, String.pad_trailing("reg#{n}", 53, "q"), "example"], ".")
-  end
-
-  defp tokens(%Plug.Conn{resp_body: body}),
-    do: (body |> Text.escape_invisible() |> String.length()) / 4
-
-  # Normalized so the fixture does not change with ids, every id the widest
-  # a bigint is, and written in ASCII (every character beyond it a JSON \u
-  # escape).
-  defp normalize(body) do
-    body
-    |> String.replace(~r/"(\w*id)":\d+/, ~s("\\1":9223372036854775807))
-    |> String.replace(~r/"cursor":"[^"]*"/, ~s("cursor":"feed~9223372036854775807"))
-    |> Jason.decode!()
-  end
-
-  defp fixture!(pages) do
-    normalized = Jason.encode!(Enum.map(pages, &normalize/1), pretty: true, escape: :unicode_safe)
-    normalized = normalized <> "\n"
-
-    if System.get_env("PORTFOLIXIR_WRITE_NEWS_BUDGET") == "1" do
-      File.mkdir_p!(Path.dirname(@fixture))
-      File.write!(@fixture, normalized)
-    else
-      assert File.read!(@fixture) == normalized,
-             "#{@fixture} no longer matches the server's answer: regenerate it with " <>
-               "PORTFOLIXIR_WRITE_NEWS_BUDGET=1 and rerun the companion's test"
-    end
-  end
-
   # User story (plan D-8, carry-forward 4; ADR-0056 §9):
   # As the operator whose agent pays for every token it reads,
   # I want the registry's pages to hold their budget on the text the
@@ -267,7 +228,7 @@ defmodule PortfolixirWeb.ApiV1NewsRegistryTest do
     end
 
     for n <- 1..100,
-        do: {:ok, _} = Sources.put_source(Actor.owner_ui(), long_host(n), "secondary")
+        do: {:ok, _} = Sources.put_source(Actor.owner_ui(), long_host("r", n), "secondary")
 
     pages =
       Stream.unfold(nil, fn
@@ -288,10 +249,11 @@ defmodule PortfolixirWeb.ApiV1NewsRegistryTest do
              [{40, 0}, {0, 40}, {0, 40}, {0, 20}]
 
     for {answer, _data} <- pages do
-      assert tokens(answer) <= @budget, "#{tokens(answer)} tokens"
+      assert tokens(answer.resp_body) <= @budget, "#{tokens(answer.resp_body)} tokens"
     end
 
-    pages |> Enum.take(2) |> Enum.map(fn {answer, _data} -> answer.resp_body end) |> fixture!()
+    [{feeds, _}, {sources, _} | _] = pages
+    fixture!("registry-worst-case", "[#{feeds.resp_body}, #{sources.resp_body}]")
   end
 
   # User story (ADR-0056 §10, plan D-1 criterion 6):

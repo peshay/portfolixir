@@ -244,8 +244,8 @@ describe("the news labeller's tools", () => {
   //
   // Acceptance criteria:
   // - The server's answer to test/portfolixir_web/controllers/
-  //   api_v1_news_unlabeled_budget_test.exs's worst case (10 rows, 40
-  //   securities, eight-clause theses), returned by the tool: compact JSON,
+  //   api_v1_news_budget_test.exs's worst case (10 rows, 40 securities,
+  //   eight-clause theses), returned by the tool: compact JSON,
   //   the tag characters spelled [U+E0041], at most 6,000 tokens.
   it("holds the read's budget on the text it returns", async () => {
     const answer = JSON.parse(readFileSync(new URL("unlabeled-worst-case.json", FIXTURES), "utf8"));

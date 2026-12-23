@@ -4,17 +4,15 @@ defmodule PortfolixirWeb.ApiV1DossierNewsTest do
   # how many are primary, their highest materiality, and the newest primary
   # story — held to about 50 tokens on the text the companion returns.
   #
-  # The block is also written, ids and times normalized, to
-  # mcp-server/test/fixtures/news-budget/dossier-news.json, and the
-  # companion's test (news-dossier.test.ts) runs it through `callTool` and
-  # counts what the tool returns; this test fails when the fixture no longer
-  # matches what the server answers. Regenerate it with
-  # PORTFOLIXIR_WRITE_NEWS_BUDGET=1. Synthetic names and hosts only, every
+  # The block is also the fixture dossier-news.json, which the companion's
+  # test (news-dossier.test.ts) runs through `callTool` and counts again
+  # (`PortfolixirWeb.CompanionBudget`). Synthetic names and hosts only, every
   # domain this module's own.
   use PortfolixirWeb.ConnCase
 
+  import PortfolixirWeb.CompanionBudget, only: [fixture!: 2, tokens: 1]
+
   alias Portfolixir.Actor
-  alias Portfolixir.Input.Text
   alias Portfolixir.News.Cluster
   alias Portfolixir.News.Item
   alias Portfolixir.News.Reads
@@ -22,11 +20,6 @@ defmodule PortfolixirWeb.ApiV1DossierNewsTest do
   alias Portfolixir.News.Stories
   alias Portfolixir.NewsFixtures
   alias Portfolixir.Repo
-
-  @fixture Path.expand(
-             "../../../mcp-server/test/fixtures/news-budget/dossier-news.json",
-             __DIR__
-           )
 
   # About 50 tokens: characters / 4 of the block as the companion spells it.
   @budget 50
@@ -87,30 +80,6 @@ defmodule PortfolixirWeb.ApiV1DossierNewsTest do
   defp news(conn, security),
     do: conn |> get("/api/v1/securities/#{security.id}/dossier") |> json_response(200)
 
-  defp spelled(block), do: block |> Jason.encode!() |> Text.escape_invisible()
-
-  defp normalize(block) do
-    block
-    |> Jason.encode!()
-    |> String.replace(~r/\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ/, "2026-11-09T09:00:00Z")
-    |> String.replace(~r/"id":\d+/, ~s("id":1))
-    |> Jason.decode!()
-    |> then(&%{"data" => %{"security_id" => 1, "news" => &1}})
-    |> Jason.encode!(pretty: true, escape: :unicode_safe)
-  end
-
-  defp fixture!(block) do
-    normalized = normalize(block) <> "\n"
-
-    if System.get_env("PORTFOLIXIR_WRITE_NEWS_BUDGET") == "1" do
-      File.write!(@fixture, normalized)
-    else
-      assert File.read!(@fixture) == normalized,
-             "#{@fixture} no longer matches the server's answer: regenerate it with " <>
-               "PORTFOLIXIR_WRITE_NEWS_BUDGET=1 and rerun the companion's test"
-    end
-  end
-
   # User story (ADR-0056 §9, "securities.dossier gains a news block"):
   # As the operating agent starting a research run from the dossier,
   # I want to see at once how much news the security had this week, how
@@ -154,11 +123,11 @@ defmodule PortfolixirWeb.ApiV1DossierNewsTest do
     assert Reads.spelled_width(title) <= 50
     assert {:ok, _at, 0} = DateTime.from_iso8601(at)
 
-    widest = put_in(block, ["newest_primary", "id"], 9_223_372_036_854_775_807)
-    chars = widest |> spelled() |> String.length()
-    assert chars / 4 <= @budget, "news block: #{chars / 4} tokens"
+    cost = block |> Jason.encode!() |> tokens()
+    assert cost <= @budget, "news block: #{cost} tokens"
 
-    fixture!(block)
+    answer = %{"data" => %{"security_id" => security.id, "news" => block}}
+    fixture!("dossier-news", Jason.encode!(answer))
 
     quiet = NewsFixtures.security!("Dossier Quiet AG")
 
