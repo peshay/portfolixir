@@ -3,6 +3,9 @@ defmodule Portfolixir.Ledger.StatedCashTest do
   # booking is corrected, ADR-0036): every figure is an exact Decimal.
   use Portfolixir.DataCase, async: true
 
+  import Portfolixir.PPExport,
+    only: [apply!: 2, csv: 1, isin: 2, json: 1, num: 1, parse!: 1, parse!: 2, purchase: 5]
+
   import Portfolixir.WorldFixtures, only: [base_world: 1, create_security!: 1]
 
   alias Portfolixir.Actor
@@ -446,6 +449,84 @@ defmodule Portfolixir.Ledger.StatedCashTest do
       assert Decimal.equal?(kept.gross_amount, Decimal.new("810.00"))
     end
   end
+
+  # User story (#1371, the follow-up to R2):
+  # As the operator whose imports passed ADR-0053 §2,
+  # I want an untouched imported trade never listed as a cash mismatch, and
+  # never refused for stating the cash it stores,
+  # so that the check names only rows whose cash and figures really part.
+  #
+  # An imported price is a rounded figure: a CSV row's is its Kurs cell, two
+  # to four places; a JSON row's its cash net of fees and taxes ÷ shares, at
+  # six. So quantity × price ± fees and taxes misses the cash by up to the
+  # quantity × half a unit of the price's last digit.
+  test "an imported trade within its price's rounding is not listed, and its cash is accepted",
+       %{world: world} do
+    csv_rows = [
+      # 100,00 ÷ 7 = 14,285714…
+      "2026-01-14 10:00:00;Kauf;Rounded Kurs AG;7;14,29;100,00;1,00;;101,00;SC Depot;SC Cash;;",
+      # 15.234,56 ÷ 1.234 = 12,345672…
+      "2026-01-15 10:00:00;Kauf;Rounded Kurs AG;1.234;12,3457;15.234,56;4,90;;15.239,46;SC Depot;SC Cash;;"
+    ]
+
+    # (1,000,000.00 − 4.90) ÷ 123,456.789 = 8.0999603…
+    derived =
+      purchase(
+        {"SC Depot", "SC Cash"},
+        %{"name" => "Derived Price AG", "isin" => isin("XG", 1), "currency" => "EUR"},
+        {"123456.789", "1000000.00"},
+        "2026-01-16",
+        %{"units" => [%{"type" => "FEE", "amount" => num("4.90")}]}
+      )
+
+    apply!(parse!(csv(csv_rows), "rounded.csv"), world.portfolio)
+    apply!(parse!(json([derived])), world.portfolio)
+
+    imported =
+      world.portfolio.id
+      |> Ledger.list_transactions_for_portfolio()
+      |> Enum.filter(&(&1.date.month == 1))
+      |> Enum.sort_by(& &1.date, Date)
+
+    # The price stored, the cash, and what the figures miss it by.
+    assert Enum.map(imported, &{digits(&1.price), digits(&1.gross_amount), digits(gap(&1))}) == [
+             {"14.29", "101", "0.03"},
+             {"12.3457", "15239.46", "0.0338"},
+             {"8.09996", "1000000", "-0.04737156"}
+           ]
+
+    assert Enum.filter(imported, &listed?/1) == []
+    [seven, large, json] = imported
+
+    # The same cash beside unchanged figures; a fee corrected, the cash moved
+    # by the same 0.50. The stored price keeps its rounding, 7 × 0.005.
+    assert {:ok, _} = edit(large, %{"price" => "12.3457", "gross_amount" => "15239.46"})
+    assert {:ok, moved} = edit(large, %{"fees" => "5.40", "gross_amount" => "15239.96"})
+    assert {:ok, _} = edit(json, %{"fees" => "5.40", "gross_amount" => "1000000.50"})
+    assert {:ok, seven} = edit(seven, %{"fees" => "1.50", "gross_amount" => "101.50"})
+    assert {digits(moved.gross_amount), digits(seven.gross_amount)} == {"15239.96", "101.5"}
+    refute listed?(seven)
+
+    # Beyond the price's rounding (1,234 × 0.00005 = 0.0617) and the cent.
+    assert {:error, changeset} = edit(moved, %{"fees" => "4.90", "gross_amount" => "15239.36"})
+
+    assert messages(changeset, :gross_amount) == [
+             "does not match quantity × price, fees and taxes — expected 15239.49"
+           ]
+  end
+
+  # What a trade's figures give above the cash it stores.
+  defp gap(%Transaction{} = buy) do
+    buy.quantity
+    |> Decimal.mult(buy.price)
+    |> Decimal.add(buy.fees)
+    |> Decimal.add(buy.taxes)
+    |> Decimal.sub(buy.gross_amount)
+  end
+
+  defp listed?(%Transaction{id: id}), do: id in Enum.map(StatedCash.report().rows, & &1.id)
+
+  defp digits(%Decimal{} = n), do: n |> Decimal.normalize() |> Decimal.to_string(:normal)
 
   # Acceptance criteria (what the rule leaves alone):
   # - A trade without a stored cash amount still follows its figures.

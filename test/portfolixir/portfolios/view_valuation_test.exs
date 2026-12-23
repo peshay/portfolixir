@@ -48,10 +48,9 @@ defmodule Portfolixir.Portfolios.ViewValuationTest do
     Enum.each(cash_accounts, &Buckets.set_cash_account_buckets(Actor.owner_ui(), &1, bucket_ids))
   end
 
-  # The spike's stand-in construction (view_additivity_spike_test.exs): summing
-  # the portfolio-scoped view valuations over every portfolio values the view's
-  # deduplicated account set instance-wide. `for_view/2` must be Decimal-exact
-  # equal to it.
+  # Portfolios partition the accounts, so the portfolio-scoped view valuations
+  # summed over every portfolio value the view's accounts instance-wide, each
+  # once. `for_view/2` must be Decimal-exact equal to it.
   defp sum_over_portfolios(portfolio_ids, view_id, prices) do
     portfolio_ids
     |> Enum.map(&Valuation.for_portfolio(&1, prices: prices, view: view_id))
@@ -66,7 +65,7 @@ defmodule Portfolixir.Portfolios.ViewValuationTest do
   #
   # Acceptance criteria:
   # - `Valuation.for_view/2` values the deduplicated union of all accounts
-  #   matching the view across portfolios — Decimal-exact equal to the spike's
+  #   matching the view across portfolios — Decimal-exact equal to the
   #   sum of portfolio-scoped view valuations.
   # - The same pricing fallbacks apply: quote/override price, then the latest
   #   own trade price (`price_source: :trade`).
@@ -170,7 +169,12 @@ defmodule Portfolixir.Portfolios.ViewValuationTest do
     mine_val = Valuation.for_view(mine_view.id, prices: prices)
     assert Decimal.equal?(mine_val.total_with_cash, Decimal.new("300"))
 
-    # Decimal-exact parity with the spike's sum-over-portfolios construction.
+    # Within one portfolio the spanning view is the whole of it: scoping by a
+    # view that holds every account changes no figure of its valuation.
+    assert Valuation.for_portfolio(alpha.portfolio.id, prices: prices, view: both_view.id) ==
+             Valuation.for_portfolio(alpha.portfolio.id, prices: prices)
+
+    # Decimal-exact parity with the sum over portfolios.
     for view <- [both_view, mine_view, household_view] do
       total = Valuation.for_view(view.id, prices: prices).total_with_cash
       assert Decimal.equal?(total, sum_over_portfolios(portfolio_ids, view.id, prices))

@@ -5,8 +5,9 @@ defmodule Portfolixir.Imports.ApplierMappingTest do
   # creates lazily are linked the way the mapping or the documented fallback
   # says. Pinned here:
   #
-  #   * a choice of an account in another portfolio, and a mapping of the
-  #     wrong shape, are refused by name and write nothing;
+  #   * a choice of an account in another portfolio, a mapping of the wrong
+  #     shape and one that names no cash account are refused by name and
+  #     write nothing;
   #   * a depot the mapping creates on an existing cash account links to it;
   #   * a depot name two accounts of the portfolio carry fails closed;
   #   * a depot a security transfer creates on its counter leg, with no cash
@@ -15,19 +16,19 @@ defmodule Portfolixir.Imports.ApplierMappingTest do
   # The exports are synthetic Portfolio Performance JSON; every name, amount
   # and identifier is invented.
   #
-  # async: false — the applier's after-commit enrichment runs in a task that
-  # needs the shared sandbox connection.
+  # async: false: other import tests use the same ISIN, and two inserts of
+  # one ISIN wait for each other.
   use Portfolixir.DataCase, async: false
 
-  import Portfolixir.PPExport, only: [deposit: 3, json: 1, num: 1, parse!: 1, purchase: 5]
+  import Portfolixir.PPExport,
+    only: [attempt: 2, deposit: 3, json: 1, num: 1, parse!: 1, purchase: 5]
+
   import Portfolixir.StoredRows, only: [store_depot!: 3]
   import Portfolixir.WorldFixtures, only: [cash!: 2, depot!: 3]
 
   alias Portfolixir.Actor
-  alias Portfolixir.Catalog
   alias Portfolixir.Imports
   alias Portfolixir.Imports.Applier.Result
-  alias Portfolixir.Ledger
   alias Portfolixir.Portfolios
   alias Portfolixir.Portfolios.SecuritiesAccount
 
@@ -40,45 +41,42 @@ defmodule Portfolixir.Imports.ApplierMappingTest do
   # User story:
   # As the operator whose import mapping names an account of another
   # portfolio, or arrives malformed from a client,
-  # I want the apply refused by name before anything is written,
+  # I want the apply refused by name before anything is written, the
+  # portfolio it was to create included,
   # so that no row books onto an account the import's portfolio does not
   # own, and no half-read mapping is guessed at.
-  #
-  # Acceptance criteria:
-  # - An {:existing, id} choice of another portfolio's cash account answers
-  #   {:invalid_account_choice, :cash_account, name, choice}.
-  # - A cash choice, a depot choice or a depot's cash reference of an unknown
-  #   shape answers invalid_cash_choice, invalid_depot_choice or
-  #   invalid_depot_cash_ref, naming it.
-  # - None of them writes anything.
-  test "a foreign or malformed mapping is refused by name", %{portfolio: portfolio} do
-    elsewhere = cash!(portfolio!("Elsewhere"), "Savings abroad")
+  test "a foreign or malformed mapping is refused by name and writes nothing",
+       %{portfolio: portfolio} do
+    foreign = cash!(portfolio!("Elsewhere"), "Savings abroad").id
     preview = parse!(json(household()))
-    before = counts()
+    create = %{target: {:create, "Depot"}, cash: "Giro"}
 
-    mapped = fn cash_choice, depot_spec ->
-      Imports.apply(preview, %{
-        portfolio: {:existing, portfolio.id},
-        cash_accounts: %{"Giro" => cash_choice},
-        depots: %{"Depot" => depot_spec}
-      })
+    refused = [
+      {"a cash account of another portfolio", {:existing, foreign}, create,
+       {:invalid_account_choice, :cash_account, "Giro", {:existing, foreign}}},
+      {"a cash choice of no known shape", {:existing, "7"}, create,
+       {:invalid_cash_choice, "Giro", {:existing, "7"}}},
+      {"a depot's cash account of no known shape", {:create, "Giro"},
+       %{create | cash: {:existing, "7"}}, {:invalid_depot_cash_ref, {:existing, "7"}}},
+      {"a depot on a cash account the mapping does not name", {:create, "Giro"},
+       %{create | cash: "Missing"}, {:unresolved_depot_cash_ref, "Missing"}},
+      {"a depot choice of no known shape", {:create, "Giro"}, %{create | target: :skip},
+       {:invalid_depot_choice, "Depot", :skip}}
+    ]
+
+    for {what, cash, depot, reason} <- refused,
+        target <- [
+          {:existing, portfolio.id},
+          {:create, %{name: "New", base_currency_code: "EUR"}}
+        ],
+        params = %{
+          portfolio: target,
+          cash_accounts: %{"Giro" => cash},
+          depots: %{"Depot" => depot}
+        } do
+      assert {what, elem(target, 0), attempt(preview, params)} ==
+               {what, elem(target, 0), {{:error, reason}, %{}}}
     end
-
-    create_depot = %{target: {:create, "Depot"}, cash: "Giro"}
-
-    assert mapped.({:existing, elsewhere.id}, create_depot) ==
-             {:error, {:invalid_account_choice, :cash_account, "Giro", {:existing, elsewhere.id}}}
-
-    assert mapped.({:existing, "7"}, create_depot) ==
-             {:error, {:invalid_cash_choice, "Giro", {:existing, "7"}}}
-
-    assert mapped.({:create, "Giro"}, %{target: {:create, "Depot"}, cash: {:existing, "7"}}) ==
-             {:error, {:invalid_depot_cash_ref, {:existing, "7"}}}
-
-    assert mapped.({:create, "Giro"}, %{target: :skip, cash: "Giro"}) ==
-             {:error, {:invalid_depot_choice, "Depot", :skip}}
-
-    assert counts() == before
   end
 
   # User story:
@@ -126,12 +124,8 @@ defmodule Portfolixir.Imports.ApplierMappingTest do
         store_depot!(portfolio, cash, "Depot").id
       ])
 
-    before = counts()
-
-    assert {:error, {:ambiguous_account_name, :securities_account, "Depot", ^ids}} =
-             Imports.apply(parse!(json([purchase()])), %{portfolio_id: portfolio.id})
-
-    assert counts() == before
+    assert attempt(parse!(json([purchase()])), %{portfolio_id: portfolio.id}) ==
+             {{:error, {:ambiguous_account_name, :securities_account, "Depot", ids}}, %{}}
   end
 
   # User story:
@@ -208,14 +202,5 @@ defmodule Portfolixir.Imports.ApplierMappingTest do
       Portfolios.create_portfolio(Actor.owner_ui(), %{name: name, base_currency_code: "EUR"})
 
     portfolio
-  end
-
-  defp counts do
-    %{
-      cash: Portfolios.count_cash_accounts(),
-      depots: Portfolios.count_securities_accounts(),
-      securities: Catalog.count_securities(),
-      transactions: Ledger.count_transactions()
-    }
   end
 end

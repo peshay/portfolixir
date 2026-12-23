@@ -418,6 +418,15 @@ defmodule Portfolixir.Buckets.PortfolioSeedTest do
         assert seeded.unvalued_count == today.unvalued_count
         assert seeded.trade_priced_count == today.trade_priced_count
 
+        # Scoped by its own view the portfolio's valuation is the same, figure
+        # by figure; by another portfolio's view it is empty.
+        assert Valuation.for_portfolio(portfolio.id, prices: prices, view: view.id) == today
+
+        for other <- views, other.id != view.id do
+          foreign = Valuation.for_portfolio(portfolio.id, prices: prices, view: other.id)
+          assert {foreign.positions, Decimal.equal?(foreign.total_with_cash, 0)} == {[], true}
+        end
+
         # The exclusive dimension never overlaps.
         assert seeded.overlap.overlapping? == false
 
