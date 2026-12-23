@@ -1193,7 +1193,8 @@ defmodule Portfolixir.Ledger do
   # Shares that came at no cost: a delivery without a price, a spin-off, a
   # free allotment bought at 0. A price of 0 beside money the row states is
   # not one: a settlement amount, or a buy's cash net of its fees and taxes
-  # (1,000 shares at 0.004, their price stored as 0.00).
+  # (1,000 shares at 0.004, their price stored as 0.00). A worthless holding
+  # sold at 0 reads the same: a price of 0 and no cash but its costs.
   defp zero_cost?(tx, gross) do
     stated =
       tx.settlement_amount ||
@@ -1698,6 +1699,10 @@ defmodule Portfolixir.Ledger do
 
       match?(%Decimal{}, tx.security_amount) and positive_decimal?(tx.quantity) ->
         Decimal.div(tx.security_amount, tx.quantity)
+
+      # A price of nothing is 0 in every currency, as the shares' cost is.
+      match?(%Decimal{}, tx.price) and zero_cost?(tx, tx.price) ->
+        @zero
 
       true ->
         nil

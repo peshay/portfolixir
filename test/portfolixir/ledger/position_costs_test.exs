@@ -7,7 +7,14 @@ defmodule Portfolixir.Ledger.PositionCostsTest do
   use Portfolixir.DataCase, async: true
 
   import Portfolixir.WorldFixtures,
-    only: [base_world: 1, add_depot: 2, buy!: 3, sell!: 3, create_security!: 1]
+    only: [
+      base_world: 1,
+      add_depot: 2,
+      buy!: 3,
+      sell!: 3,
+      create_security!: 1,
+      cross_trade!: 3
+    ]
 
   alias Portfolixir.Actor
   alias Portfolixir.Clock
@@ -70,6 +77,56 @@ defmodule Portfolixir.Ledger.PositionCostsTest do
     assert n(costs[{world.depot.id, held.id}].realized_result) == dec("0")
     assert costs[{world.depot.id, foreign.id}].cost_basis == nil
     assert costs[{world.depot.id, foreign.id}].realized_result == nil
+  end
+
+  # User story:
+  # As the operator writing off a worthless USD security with a sale at 0 my
+  # broker booked in EUR,
+  # I want the whole cost read as realized loss,
+  # so that the currency of a price of nothing does not hide it.
+  #
+  # Acceptance criteria:
+  # - 8 at 50 USD, sold at 0 in EUR: −400.
+  # - A sale at 0.00 beside a cash of 4.00 EUR has a price in dollars nobody
+  #   stored: no result.
+  test "a sale at a price of 0 realizes the whole cost whatever its currency" do
+    world = base_world(name: "Write-off World", depot_name: "Write-off Depot")
+
+    for {ticker, cash, result} <- [
+          {"WOEF", %{}, dec("-400")},
+          {"WORF", %{gross_amount: "4.00"}, nil}
+        ] do
+      security = create_security!(name: "#{ticker} Fund", ticker: ticker, currency: "USD")
+
+      cross_trade!(world, security,
+        quantity: "8",
+        price: "50",
+        settled: "320",
+        gross: "320",
+        date: ~D[2025-01-02]
+      )
+
+      {:ok, _sale} =
+        Ledger.create_transaction(
+          Actor.owner_ui(),
+          Map.merge(
+            %{
+              portfolio_id: world.portfolio.id,
+              securities_account_id: world.depot.id,
+              security_id: security.id,
+              type: "sell",
+              date: ~D[2025-01-03],
+              quantity: "8",
+              price: "0",
+              currency_code: "EUR"
+            },
+            cash
+          )
+        )
+
+      costs = world.portfolio.id |> rows() |> Ledger.position_costs()
+      assert {ticker, realized(costs, world.depot, security)} == {ticker, result}
+    end
   end
 
   # User story:

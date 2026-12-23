@@ -5023,7 +5023,8 @@ church tax withheld at a zero church-tax rate.
   `total_return_base_*`, `decomposed`/`undecomposed_reason`, against the EUR
   hub, since FIFO lots are matched per security across portfolios). A lot
   with no derivable native leg reports `null` P&L instead of a blind
-  cross-currency figure. Since issue #1369 an open lot is priced by the
+  cross-currency figure; free shares, bought at `"0"` in whatever currency,
+  have a `buy_price_native` of `"0"`, as the holding has them. Since issue #1369 an open lot is priced by the
   holdings read's rule (ADR-0010): its `latest_price` is the price on
   today, the newest of the latest quote close and the own booked prices of
   any portfolio (#1508), in the security's own currency, and the lot names

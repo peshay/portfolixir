@@ -627,6 +627,59 @@ defmodule Portfolixir.Ledger.PnlFxDecompositionTest do
     assert Decimal.equal?(lot.total_return_base_abs, Decimal.new("190.00"))
   end
 
+  # User story (docs/handbook/transactions.md, "Holdings Calculation"; #1142):
+  # As a maintainer reading the open lots of a position with free shares,
+  # I want the lot of the free ones at a cost of 0 as the holding has it,
+  # so that the lots add up to the gain the holding states.
+  #
+  # Acceptance criteria (10 bought at 100 USD; 2 more at a price of 0 booked
+  # in EUR; quote 110; 0.90 EUR/USD):
+  # - The free lot's native price is 0 and its gain USD 220, base cost EUR 0,
+  #   total EUR 198; the two lots' gains add up to the holding's USD 320, and
+  #   the preview of a sale of all 12 states it as the gross gain.
+  # - A price of 0.00 beside a cash of 4.00 EUR stays unavailable.
+  test "an open lot of free shares has a cost of 0 whatever its currency" do
+    w = usd_world()
+    manual_cross_buy!(w)
+    book_two_more!(w, %{type: "buy", currency_code: "EUR", price: "0"})
+    put_quote!(w.security, ~D[2026-07-31], "110.00")
+    fx_rates = %{"USD" => Decimal.new("0.90")}
+
+    %{open_lots: [bought, free]} =
+      Ledger.list_trades_for_security(w.security.id, fx_rates: fx_rates)
+
+    assert free.buy_price_native && Decimal.equal?(free.buy_price_native, 0)
+    assert Decimal.equal?(free.unrealized_pnl_abs, Decimal.new("220"))
+    assert free.undecomposed_reason == nil
+    assert Decimal.equal?(free.base_cost, 0)
+    assert Decimal.equal?(free.total_return_base_abs, Decimal.new("198"))
+
+    holding_gain = holding(w, fx_rates: fx_rates).unrealized_pnl_abs
+    assert Decimal.equal?(holding_gain, Decimal.new("320"))
+
+    assert Decimal.equal?(
+             Decimal.add(bought.unrealized_pnl_abs, free.unrealized_pnl_abs),
+             holding_gain
+           )
+
+    preview = Ledger.sell_consumption_preview(w.security.id, Decimal.new("12"))
+    assert Decimal.equal?(preview.total_gross_gain, holding_gain)
+
+    book_two_more!(w, %{
+      type: "buy",
+      currency_code: "EUR",
+      quantity: "1000",
+      price: "0.00",
+      gross_amount: "4.00"
+    })
+
+    %{open_lots: [_bought, _free, rounded]} =
+      Ledger.list_trades_for_security(w.security.id, fx_rates: fx_rates)
+
+    assert rounded.buy_price_native == nil
+    assert rounded.undecomposed_reason == :missing_native_cost
+  end
+
   # User story (honesty on lots):
   # As a maintainer with an unbackfillable imported cross-currency lot,
   # I want the lot's unrealized P&L reported unavailable instead of comparing

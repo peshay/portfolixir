@@ -5308,7 +5308,9 @@ Beispiel-Payloads für Konten:
   `total_return_base_*`, `decomposed`/`undecomposed_reason`, gegen den
   EUR-Hub, da FIFO-Lots je Wertpapier über Portfolios hinweg gematcht
   werden). Ein Lot ohne ableitbares Wertpapierwährungs-Leg meldet `null`-G/V
-  statt eines blinden währungsübergreifenden Vergleichs. Seit Issue #1369
+  statt eines blinden währungsübergreifenden Vergleichs; Gratisanteile, zu
+  `"0"` gekauft in gleich welcher Währung, haben ein `buy_price_native` von
+  `"0"`, wie der Bestand sie führt. Seit Issue #1369
   wird ein offenes Lot nach der Regel des Bestandslesens bepreist
   (ADR-0010): sein `latest_price` ist der Preis von heute, der neueste aus
   letztem Schlusskurs und den eigenen Buchungspreisen aller Portfolios
