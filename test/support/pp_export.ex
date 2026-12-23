@@ -197,8 +197,20 @@ defmodule Portfolixir.PPExport do
 
   @doc "Applies `preview` to `portfolio`, which must take the file; answers the apply's result."
   @spec apply!(Preview.t(), struct()) :: Result.t()
-  def apply!(%Preview{} = preview, %{id: portfolio_id}) do
-    case Imports.apply(preview, %{portfolio_id: portfolio_id}) do
+  def apply!(%Preview{} = preview, %{id: id}), do: applied!(preview, %{portfolio_id: id})
+
+  @doc """
+  `apply!/2` for a test that holds one history in several portfolios: a row
+  another portfolio already holds, which an apply holds back, is booked too.
+  """
+  @spec apply_beside!(Preview.t(), struct()) :: Result.t()
+  def apply_beside!(%Preview{} = preview, %{id: id}) do
+    every = Enum.map(Portfolios.list_portfolios(), & &1.id)
+    applied!(preview, %{portfolio_id: id, include_portfolios: every})
+  end
+
+  defp applied!(preview, params) do
+    case Imports.apply(preview, params) do
       {:ok, %Result{} = result} -> result
       other -> flunk("the apply is refused: #{inspect(other)}")
     end
