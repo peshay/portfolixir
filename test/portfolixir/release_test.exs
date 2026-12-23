@@ -3,8 +3,12 @@ defmodule Portfolixir.ReleaseTest do
   # operator commands the docs name run through `Portfolixir.Release`.
   use Portfolixir.DataCase, async: false
 
+  import Portfolixir.WorldFixtures, only: [base_world: 0, buy!: 2, create_security!: 0]
+
   alias Portfolixir.Derived.Memo
+  alias Portfolixir.Derived.Value
   alias Portfolixir.DerivedConfig
+  alias Portfolixir.Portfolios.Performance
   alias Portfolixir.Release
 
   # User story:
@@ -29,8 +33,9 @@ defmodule Portfolixir.ReleaseTest do
   # rebuild.
   #
   # Acceptance criteria:
-  # - With the endpoint configured to serve and every scheduler on,
-  #   rebuild_derived/0 returns the report the Mix task prints, and the
+  # - The stored values are dropped and stored anew, and the report the Mix
+  #   task prints counts them.
+  # - With the endpoint configured to serve and every scheduler on, the
   #   configuration it started under has the endpoint's server off, the quote
   #   and FX syncs, the warm-up and logo discovery off, and the boot seed, the
   #   starter dashboards (Sprint 32 S3) and logo reconciliation off. (The
@@ -47,18 +52,27 @@ defmodule Portfolixir.ReleaseTest do
     :reconcile_logos_on_boot
   ]
 
-  test "rebuild_derived/0 reports its rebuild, started without listener, schedulers or boot steps" do
-    restore_after_test([PortfolixirWeb.Endpoint | @schedulers ++ @boot_switches])
-
-    merge_env(PortfolixirWeb.Endpoint, server: true)
-    for key <- @schedulers, do: merge_env(key, enabled?: true)
-    for key <- @boot_switches, do: Application.put_env(:portfolixir, key, true)
+  test "rebuild_derived/0 stores the values anew, without listener, schedulers or boot steps" do
     DerivedConfig.enable!(lifetimes: [performance_analysis: :durable])
     Memo.reset()
 
+    world = base_world()
+    buy!(world, create_security!())
+    Performance.analysis(world.portfolio.id)
+    assert [_ | _] = stored = stored_ids()
+
+    # Set once the world stands: a new security would look for its logo.
+    restore_after_test([PortfolixirWeb.Endpoint | @schedulers ++ @boot_switches])
+    merge_env(PortfolixirWeb.Endpoint, server: true)
+    for key <- @schedulers, do: merge_env(key, enabled?: true)
+    for key <- @boot_switches, do: Application.put_env(:portfolixir, key, true)
+
     assert {:ok, %{dropped: dropped, runtime_ms: runtime_ms}} = Release.rebuild_derived()
-    assert is_integer(dropped) and dropped >= 0
+    assert dropped == length(stored)
     assert is_integer(runtime_ms) and runtime_ms >= 0
+
+    assert [_ | _] = rebuilt = stored_ids()
+    assert rebuilt -- stored == rebuilt, "a value from before the rebuild is left"
 
     refute Phoenix.Endpoint.Supervisor.server?(:portfolixir, PortfolixirWeb.Endpoint)
 
@@ -70,6 +84,8 @@ defmodule Portfolixir.ReleaseTest do
       assert Application.get_env(:portfolixir, key) == false, inspect(key)
     end
   end
+
+  defp stored_ids, do: Repo.all(from(value in Value, select: value.id))
 
   defp merge_env(key, opts) do
     merged = :portfolixir |> Application.get_env(key, []) |> Keyword.merge(opts)
