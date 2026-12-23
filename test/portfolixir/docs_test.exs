@@ -175,15 +175,13 @@ defmodule Portfolixir.DocsTest do
       assert missing == [], "#{page} lacks #{Enum.join(missing, ", ")}"
 
       # The reference also writes a route with its id by another name or as a
-      # number, shows a template's address, and names a family of tools.
+      # number, and names a family of tools, a template's address and a Mix task.
       shape = &String.replace(&1, ~r{/(:\w+|\d+)}, "/:")
-      known = MapSet.new(routes ++ tools ++ ["GET /api/v1/dashboards/template"], shape)
+      families = Enum.map(tools, &hd(Regex.run(~r/\A\w+\.\w+/, &1)))
+      others = ["GET /api/v1/dashboards/template", "portfolixir.backfill_settlement_legs"]
+      known = MapSet.new(routes ++ tools ++ families ++ others, shape)
 
-      stale =
-        for name <- Enum.uniq(named),
-            shape.(name) not in known,
-            not (name =~ ~r/\Aportfolixir\.\w+\z/),
-            do: name
+      stale = for name <- Enum.uniq(named), shape.(name) not in known, do: name
 
       assert stale == [], "#{page} names what is not there: #{Enum.join(stale, ", ")}"
     end
