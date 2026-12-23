@@ -20,45 +20,25 @@ defmodule PortfolixirWeb.Browser.WidgetAnatomyTest do
   # group: :dashboards -- a create takes the count lock (LockTable row 30).
   use PortfolixirWeb.ConnCase, async: false, group: :dashboards
 
-  import ExUnit.CaptureIO
+  import Portfolixir.DashboardFixtures, only: [dashboard!: 2, item: 5]
 
-  alias Ecto.Adapters.SQL.Sandbox
-  alias Portfolixir.Actor
-  alias Portfolixir.Dashboards
   alias Portfolixir.Dashboards.Layout
   alias Portfolixir.Dashboards.Widgets
-  alias Portfolixir.Repo
+  alias PortfolixirWeb.BrowserWalk
+  alias PortfolixirWeb.ReviewSeedBoard
 
   @moduletag :browser
   @moduletag timeout: 600_000
 
   @script Path.expand("widget_anatomy.js", __DIR__)
-  @seed "priv/demo/finding_surfaces_seed.exs"
 
   setup %{sandbox_owner: owner} do
     # The seed and the walk hold the shared connection for longer than the
-    # sandbox's two-minute ownership timeout: a fresh owner with room for
-    # both replaces the case's.
-    Portfolixir.DataCase.stop_sandbox(owner)
-    long_owner = Sandbox.start_owner!(Repo, shared: true, ownership_timeout: 900_000)
-    on_exit(fn -> Portfolixir.DataCase.stop_sandbox(long_owner) end)
-
-    server =
-      PortfolixirWeb.TestListener.start!(
-        {Bandit,
-         plug: PortfolixirWeb.Endpoint,
-         scheme: :http,
-         ip: {127, 0, 0, 1},
-         port: 0,
-         startup_log: false}
-      )
-
-    {:ok, {_ip, port}} = ThousandIsland.listener_info(server)
-    seed!()
-
-    # "localhost", the endpoint's configured host, so the LiveView socket's
-    # origin check passes.
-    %{base_url: "http://localhost:#{port}", dashboards: every_kind!()}
+    # sandbox's two-minute ownership timeout.
+    BrowserWalk.hold_sandbox!(owner, 900_000)
+    base_url = BrowserWalk.serve!()
+    ReviewSeedBoard.load_seed!()
+    %{base_url: base_url, dashboards: every_kind!()}
   end
 
   # User story (board 07 ②, 1, 2 and 6; board 10 D):
@@ -76,6 +56,9 @@ defmodule PortfolixirWeb.Browser.WidgetAnatomyTest do
   #   px (the compact forms) the title never cut, and nowhere a word of a
   #   title broken across two lines; no
   #   headline or row figure cut sideways; no boxed data note in a widget.
+  # - At 1200 px each headline figure at the size its kind has at that size
+  #   (`HEADLINES` in the script: 28 or 24 px at S, 34 px over a picture or
+  #   companions), so the figures of a row read alike.
   # - The S32 closing act (PR 2's design critic): no figure cell of a
   #   table (`td.num`, a figure in a cell) cut sideways either; no card
   #   inside a widget (a shadow, a colour strip, a frame filled or
@@ -144,6 +127,7 @@ defmodule PortfolixirWeb.Browser.WidgetAnatomyTest do
   #   table wider than its widget, a fit table that scrolls and an S at
   #   half the width: each
   #   named (the S32 closing act's UAT).
+  # - A headline at 31 px: named as off its kind's size.
   # - A 12 px gap in the wide grid: named as not the hairline.
   # - The handle drawn above its cell in the edit mode: named.
   test "the walk names a wrapped head, a cut figure, a warning box, a card border, a gap and a handle outside its cell",
@@ -191,6 +175,7 @@ defmodule PortfolixirWeb.Browser.WidgetAnatomyTest do
       assert Enum.any?(narrow, &(&1 =~ caught)), caught <> ": " <> inspect(narrow)
     end
 
+    assert Enum.any?(wide, &(&1 =~ "sets its headline at 31 px, not")), inspect(wide)
     assert Enum.any?(wide, &(&1 =~ "not the hairline")), inspect(wide)
     # A title too long for its tile wraps between its words since
     # 2026-12-02 (never cut, never inside a word): at 1200 px it is named
@@ -206,21 +191,8 @@ defmodule PortfolixirWeb.Browser.WidgetAnatomyTest do
     assert Enum.any?(wide, &(&1 =~ "handle stands outside its cell")), inspect(wide)
   end
 
-  defp run!(base_url, dashboard, mode) do
-    {output, status} =
-      System.cmd(
-        "node",
-        [@script, Jason.encode!(%{base_url: base_url, id: dashboard.id, mode: mode})],
-        stderr_to_stdout: true
-      )
-
-    assert status == 0, "the browser run failed:\n" <> output
-
-    output
-    |> String.split("\n", trim: true)
-    |> List.last()
-    |> Jason.decode!()
-  end
+  defp run!(base_url, dashboard, mode),
+    do: BrowserWalk.run!(@script, %{base_url: base_url, id: dashboard.id, mode: mode})
 
   # Every kind in every grid size it takes, one under the other in the
   # registry's order (board 07's contact sheets).
@@ -247,29 +219,10 @@ defmodule PortfolixirWeb.Browser.WidgetAnatomyTest do
       {layout, _row} =
         Enum.map_reduce(items, 1, fn {kind, size, settings}, row ->
           {:ok, {_w, h}} = Widgets.dimensions(size)
-
-          {%{"kind" => kind, "size" => size, "col" => 1, "row" => row, "settings" => settings},
-           row + h}
+          {item(kind, size, 1, row, settings), row + h}
         end)
 
-      {:ok, dashboard} =
-        Dashboards.create_dashboard(Actor.owner_ui(), %{
-          "name" => "Anatomie #{n}",
-          "layout" => layout
-        })
-
-      dashboard
+      dashboard!("Anatomie #{n}", layout)
     end)
-  end
-
-  defp seed! do
-    conflicts = Code.get_compiler_option(:ignore_module_conflict)
-    Code.put_compiler_option(:ignore_module_conflict, true)
-
-    try do
-      capture_io(fn -> Code.eval_file(@seed) end)
-    after
-      Code.put_compiler_option(:ignore_module_conflict, conflicts)
-    end
   end
 end

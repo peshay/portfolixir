@@ -517,7 +517,7 @@ defmodule PortfolixirWeb.DashboardD4WidgetsTest do
   #   external flows of GET /api/v1/performance for the same period, its
   #   IRR (under a year the period's MWR) and the cash quote — 1J by
   #   default, 3M on ?period=3m; no chart, no strip, no compact form.
-  #   The companions' own test: dashboard_m_companions_test.exs.
+  #   The companions' own test: dashboard_anatomy_kinds_test.exs.
   # - L: the total, its change over the period (the same TTWROR) and the
   #   value's course over the period; no strip. Since Sprint 38 K2 also
   #   the M's companions, each in its slot, the course on the shared plot
