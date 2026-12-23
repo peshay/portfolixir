@@ -12,22 +12,26 @@ defmodule Portfolixir.Imports.IdempotencyPropertyTest do
   Generators are bounded (subsets/permutations of the synthetic corpus) so the
   suite stays fast, and the state comparison is exact (`Decimal.equal?`).
   """
-  use Portfolixir.DataCase, async: false
+  use Portfolixir.DataCase, async: true
   use ExUnitProperties
+
+  import Portfolixir.PPExport, only: [fixture!: 1, isin: 2, parse!: 1]
 
   alias Portfolixir.Imports
   alias Portfolixir.Imports.Applier.Result
-  alias Portfolixir.Imports.PortfolioPerformance
   alias Portfolixir.Imports.Preview
   alias Portfolixir.Ledger
   alias Portfolixir.Portfolios
 
-  @fixtures Path.expand("../../support/fixtures/portfolio_performance", __DIR__)
   @runs 20
 
   defp corpus_entries do
-    {:ok, %Preview{entries: entries}} =
-      PortfolioPerformance.parse(File.read!(Path.join(@fixtures, "sample.json")))
+    # ISINs of its own: two open inserts of one ISIN wait for each other.
+    %Preview{entries: entries} =
+      fixture!("sample.json")
+      |> String.replace("USEXMPL10014", isin("XI", 1))
+      |> String.replace("IEEXMPL20018", isin("XI", 2))
+      |> parse!()
 
     entries
   end

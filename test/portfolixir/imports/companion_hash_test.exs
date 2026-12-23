@@ -2,10 +2,7 @@ defmodule Portfolixir.Imports.CompanionHashTest do
   # Risk-tier: idempotency (ADR-0036; ADR-0029 as amended for F37): a tax
   # refund the parser splits off a row is hashed with that row and checked by
   # its own hashes.
-  #
-  # async: false: other import tests use the same ISIN, and two inserts of
-  # one ISIN wait for each other.
-  use Portfolixir.DataCase, async: false
+  use Portfolixir.DataCase, async: true
 
   import Portfolixir.PPExport
   import Portfolixir.StoredRows, only: [overwrite!: 2]
@@ -19,7 +16,7 @@ defmodule Portfolixir.Imports.CompanionHashTest do
   alias Portfolixir.Portfolios
   alias Portfolixir.WorldFixtures
 
-  @security %{"name" => "Synthetic AG", "isin" => "DE000ACME008", "currency" => "EUR"}
+  @security %{"name" => "Synthetic AG", "isin" => isin("XO", 1), "currency" => "EUR"}
 
   setup do
     %{portfolio: WorldFixtures.base_world().portfolio}
@@ -189,7 +186,7 @@ defmodule Portfolixir.Imports.CompanionHashTest do
   # - The preview counts what collapses as already booked, never as new.
   # - One sale and one refund stand either way, both on the one security.
   test "a collapsed row's refund collapses with its twin's, and books when its twin has none" do
-    [old_isin, new_isin] = ["DE00000000A3", "DE00000000B1"]
+    [old_isin, new_isin] = [isin("XO", 2), isin("XO", 3)]
     security = WorldFixtures.create_security!(name: "Example AG", isin: old_isin, ticker: nil)
     {:ok, _} = Catalog.record_isin_change(Actor.owner_ui(), security, new_isin)
 

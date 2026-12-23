@@ -17,20 +17,21 @@ defmodule Portfolixir.Imports.UnseenNameProbeTest do
   #
   # The exports are synthetic Portfolio Performance JSON; every name, amount
   # and identifier is invented.
-  #
-  # async: false — the applier's after-commit enrichment runs in a task that
-  # needs the shared sandbox connection.
-  use Portfolixir.DataCase, async: false
+  use Portfolixir.DataCase, async: true
+
+  import Portfolixir.PPExport
+  import Portfolixir.StoredRows, only: [store_cash!: 2]
+  import Portfolixir.WorldFixtures, only: [cash!: 2]
 
   alias Portfolixir.Actor
   alias Portfolixir.Imports
-  alias Portfolixir.Imports.Applier.Result
   alias Portfolixir.Lifecycle
   alias Portfolixir.Portfolios
   alias Portfolixir.Portfolios.CashAccount
   alias Portfolixir.Portfolios.SecuritiesAccount
 
-  @fund %{"name" => "Example Fund", "isin" => "DE000EXMPL17", "currency" => "EUR"}
+  @fund %{"name" => "Example Fund", "isin" => isin("XN", 1), "currency" => "EUR"}
+  @none %{cash_accounts: [], depots: []}
 
   defp agent, do: Actor.api_token_rw("synthetic-agent")
 
@@ -44,6 +45,14 @@ defmodule Portfolixir.Imports.UnseenNameProbeTest do
     %{portfolio: portfolio}
   end
 
+  # What the preview counts: `:first` from the hash layers alone, `:refined`
+  # once the dry run has answered.
+  defp counts(rows, portfolio, pass \\ :refined) do
+    rows
+    |> export()
+    |> Imports.reimport_counts(portfolio_id: portfolio.id, dry_run: pass == :refined)
+  end
+
   # User story:
   # As the operator who renamed an imported account in Portfolio
   # Performance and dropped its export again,
@@ -52,98 +61,76 @@ defmodule Portfolixir.Imports.UnseenNameProbeTest do
   # so that it can stop the default that would book the account's whole
   # history a second time.
   #
-  # Acceptance criteria (amendment point 1; the signal of P1 and P5):
+  # Acceptance criteria (amendment points 1, 4 and 6; the signal of P1, P4
+  # and P5):
   # - After "Tagesgeld" is renamed "Tagesgeld Extra" in the file (one of its
   #   rows a transfer from "Test-Cash"), "Tagesgeld Extra" is the one name
   #   unknown to the stored history; "Test-Cash" and "Depot Muster", whose
-  #   other rows are hash hits, are not.
-  # - A depot renamed in the file is unknown the same way.
+  #   other rows are hash hits, are not. A depot renamed in the file is
+  #   unknown the same way.
+  # - A file in which every name has a hit names nothing, a new booking among
+  #   its rows.
+  # - Names compare as exact strings, as resolution and the guard compare them
+  #   (#973): another letter case, inner whitespace or Unicode form is another
+  #   name; surrounding spaces are trimmed.
   # - The first pass (hash layers alone) and the refined pass say the same:
-  #   the refined pass books the renamed name's rows on an account it would
+  #   the refined pass books a renamed name's rows on an account it would
   #   create, so they count new.
-  describe "a name renamed in Portfolio Performance is unknown to the stored history" do
-    test "a renamed cash account, one of its rows a transfer to another account", %{
-      portfolio: portfolio
-    } do
-      applied!(portfolio, history())
-      drop = parse!(history(savings: "Tagesgeld Extra"))
+  test "a name the stored history never held is unknown, compared as an exact string", %{
+    portfolio: portfolio
+  } do
+    apply!(export(history()), portfolio)
+    apply!(export(history(savings: "Café-Konto")), portfolio)
+    nfd = :unicode.characters_to_nfd_binary("Café-Konto")
+    refute nfd == "Café-Konto"
 
-      for dry_run <- [false, true] do
-        counts = Imports.reimport_counts(drop, portfolio_id: portfolio.id, dry_run: dry_run)
-
-        assert counts.unseen_names == %{cash_accounts: ["Tagesgeld Extra"], depots: []}
-        assert %{hash: 0, retired: 0} = counts.cash_accounts["Tagesgeld Extra"]
-        assert counts.cash_accounts["Test-Cash"].hash == 2
-      end
+    for {rows, unknown} <- [
+          {history(savings: "Tagesgeld Extra"),
+           %{cash_accounts: ["Tagesgeld Extra"], depots: []}},
+          {history(depot: "Depot Muster Neu"),
+           %{cash_accounts: [], depots: ["Depot Muster Neu"]}},
+          {history() ++ [interest("Tagesgeld", "1.40", "2026-03-31")], @none},
+          {history(savings: "TAGESGELD"), %{cash_accounts: ["TAGESGELD"], depots: []}},
+          {history(savings: "Tages  geld"), %{cash_accounts: ["Tages  geld"], depots: []}},
+          {history(savings: nfd), %{cash_accounts: [nfd], depots: []}},
+          {history(savings: " Tagesgeld "), @none},
+          {history(savings: "Café-Konto"), @none}
+        ],
+        pass <- [:first, :refined] do
+      assert {pass, counts(rows, portfolio, pass).unseen_names} == {pass, unknown}
     end
 
-    test "a renamed depot", %{portfolio: portfolio} do
-      applied!(portfolio, history())
-      drop = parse!(history(depot: "Depot Muster Neu"))
-
-      for dry_run <- [false, true] do
-        assert Imports.reimport_counts(drop, portfolio_id: portfolio.id, dry_run: dry_run).unseen_names ==
-                 %{cash_accounts: [], depots: ["Depot Muster Neu"]}
-      end
-    end
+    renamed = counts(history(savings: "Tagesgeld Extra"), portfolio)
+    assert %{hash: 0, retired: 0, new: 3} = renamed.cash_accounts["Tagesgeld Extra"]
+    assert %{hash: 2} = renamed.cash_accounts["Test-Cash"]
   end
 
   # User story:
-  # As the operator importing a file for the first time, or an export of
-  # only new bookings,
-  # I want the preview's prefill to stay as it is,
-  # so that the probe costs nothing where no history could be booked twice.
+  # As the operator importing a file for the first time,
+  # I want the preview's prefill to stay as it is, also when the file repeats
+  # a booking exactly,
+  # so that a first import is never mistaken for a file that overlaps the
+  # stored history.
   #
-  # Acceptance criteria (amendment point 4; the signal of P3 and P4):
-  # - A file in which no name has a hit names nothing — on a fresh portfolio,
+  # Acceptance criteria (amendment points 1 and 4; the signal of P3):
+  # - A file in which no name has a hit names nothing, on a fresh portfolio
   #   and with accounts of those names created by hand.
-  # - A file in which every name has a hit names nothing, a new booking
-  #   among them.
-  describe "when the probe does not trip" do
-    test "no name of the file has a hit", %{portfolio: portfolio} do
-      first = parse!(history())
+  # - A file in which "Test-Cash" repeats one deposit counts that repeat as a
+  #   hash hit for the row (what the apply will do) but names no name unknown:
+  #   nothing is stored.
+  test "a first import names nothing, a repeat inside it included", %{portfolio: portfolio} do
+    repeated = history() ++ [deposit("Test-Cash", "2000.00", "2026-01-02")]
 
-      assert Imports.reimport_counts(first, portfolio_id: portfolio.id).unseen_names ==
-               %{cash_accounts: [], depots: []}
+    for accounts_by_hand <- [[], ["Test-Cash", "Tagesgeld"]] do
+      for name <- accounts_by_hand, do: cash!(portfolio, name)
 
-      cash!(portfolio, "Test-Cash")
-      cash!(portfolio, "Tagesgeld")
-
-      assert Imports.reimport_counts(first, portfolio_id: portfolio.id).unseen_names ==
-               %{cash_accounts: [], depots: []}
-    end
-
-    test "every name of the file has a hit", %{portfolio: portfolio} do
-      applied!(portfolio, history())
-      newer = parse!(history() ++ [interest("Tagesgeld", "1.40", "2026-03-31")])
-
-      counts = Imports.reimport_counts(newer, portfolio_id: portfolio.id)
-
-      assert counts.unseen_names == %{cash_accounts: [], depots: []}
-      assert counts.cash_accounts["Tagesgeld"].new == 1
+      assert counts(history(), portfolio).unseen_names == @none
+      first = counts(repeated, portfolio)
+      assert {first.cash_accounts["Test-Cash"].hash, first.unseen_names} == {1, @none}
     end
   end
 
   # User story:
-  # As the operator whose file repeats a booking exactly,
-  # I want such a repeat not to count as a booking the stored history
-  # holds,
-  # so that a first import is never mistaken for a file that overlaps it.
-  #
-  # Acceptance criteria (point 1, "held by a live transaction or a retired
-  # hash"):
-  # - On a fresh portfolio, a file in which "Test-Cash" repeats one deposit
-  #   counts that repeat as a hash hit for the row (what the apply will do)
-  #   but names no name unknown: nothing is stored.
-  test "a repeat inside the file is not a hit of the stored history", %{portfolio: portfolio} do
-    rows = history() ++ [deposit("Test-Cash", "2000.00", "2026-01-02")]
-    counts = Imports.reimport_counts(parse!(rows), portfolio_id: portfolio.id)
-
-    assert counts.cash_accounts["Test-Cash"].hash == 1
-    assert counts.unseen_names == %{cash_accounts: [], depots: []}
-  end
-
-  # User story (found by the α closing act, edge-case hunter EC-F3):
   # As the operator whose export holds a booking the import never books (a
   # fee of 0.00) under a name of its own,
   # I want that name not to count as unknown to the stored history,
@@ -158,25 +145,23 @@ defmodule Portfolixir.Imports.UnseenNameProbeTest do
   # - So does a removal without an amount on "Nebenkonto" whose negative
   #   tax splits a refund off: the refund is skipped with its row.
   test "a name whose only rows are unimportable is not unknown", %{portfolio: portfolio} do
-    applied!(portfolio, history())
+    apply!(export(history()), portfolio)
 
-    removal = %{
-      "type" => "REMOVAL",
-      "account" => "Nebenkonto",
-      "date" => "2026-02-16",
-      "currency" => "EUR",
-      "units" => [%{"type" => "TAX", "amount" => num("-1.00")}]
-    }
+    refund = %{"type" => "TAX", "amount" => num("-1.00")}
 
-    drop = parse!(history() ++ [fee("Spesenkonto", "0.00", "2026-02-15"), removal])
-    assert drop.errors == []
+    removal =
+      "Nebenkonto"
+      |> deposit("0", "2026-02-16", %{"type" => "REMOVAL", "units" => [refund]})
+      |> Map.delete("amount")
 
-    for dry_run <- [false, true] do
-      counts = Imports.reimport_counts(drop, portfolio_id: portfolio.id, dry_run: dry_run)
+    fee = deposit("Spesenkonto", "0.00", "2026-02-15", %{"type" => "FEE"})
+
+    for pass <- [:first, :refined] do
+      counts = counts(history() ++ [fee, removal], portfolio, pass)
 
       assert counts.cash_accounts["Spesenkonto"].unimportable == 1
       assert counts.cash_accounts["Nebenkonto"].unimportable == 2
-      assert counts.unseen_names == %{cash_accounts: [], depots: []}
+      assert counts.unseen_names == @none
     end
   end
 
@@ -196,108 +181,63 @@ defmodule Portfolixir.Imports.UnseenNameProbeTest do
       transfer("Test-Cash", "Festgeld", "300.00", "2026-01-05")
     ]
 
-    applied!(portfolio, rows)
+    apply!(export(rows), portfolio)
+    {source, target} = {named!("Festgeld").id, named!("Test-Cash").id}
+    {:ok, plan} = Lifecycle.preview_cash_merge(source, target)
+    choice = %{plan_digest: plan.plan_digest, collapse_key_equal: false}
+    {:ok, _record, :applied} = Lifecycle.merge_cash_account(agent(), source, target, choice)
 
-    {:ok, preview} =
-      Lifecycle.preview_cash_merge(named!("Festgeld").id, named!("Test-Cash").id)
-
-    {:ok, _record, :applied} =
-      Lifecycle.merge_cash_account(agent(), named!("Festgeld").id, named!("Test-Cash").id, %{
-        plan_digest: preview.plan_digest,
-        collapse_key_equal: false
-      })
-
-    counts = Imports.reimport_counts(parse!(rows), portfolio_id: portfolio.id)
+    counts = counts(rows, portfolio)
 
     assert counts.cash_accounts["Festgeld"].retired == 1
-    assert counts.unseen_names == %{cash_accounts: [], depots: []}
+    assert counts.unseen_names == @none
   end
 
-  # User story (#1195, Sprint 21 α8; ADR-0050 as amended on 2026-10-09, P8):
+  # User story (#1195; ADR-0050 as amended on 2026-10-09, P8 and P9):
   # As the operator who re-drops an export whose rows under one name drifted
   # (a time moved), or who renamed an account in Portfolixir and in
   # Portfolio Performance alike,
   # I want a name whose rows the dry run finds all booked on its resolution
-  # to count as known once the dry run answers,
-  # so that a drop that would book nothing under the name stops asking on
-  # every drop.
+  # to count as known once the dry run answers, and one with a row still to
+  # book to stay unknown,
+  # so that a drop that would book nothing under the name stops asking, and
+  # one that would book something still asks before it lands anywhere.
   #
-  # Acceptance criteria (amendment point 1):
+  # Acceptance criteria (amendment points 1 and 4), "Tagesgeld" renamed
+  # "Tagesgeld Extra" in Portfolixir:
   # - The purchase re-exported at 10:30 instead of 10:00: the first pass
   #   (hash layers alone) names "Depot Muster" unknown; the refined pass,
   #   which finds the purchase already booked on Depot Muster against
-  #   Test-Cash, names nothing. Its row counts economics 1, new 0.
-  # - "Tagesgeld" renamed "Tagesgeld Extra" on both sides: the first pass
-  #   names "Tagesgeld Extra"; the refined pass, which counts its three rows
-  #   economics, names nothing.
-  test "a name whose rows are all booked on its resolution is known once the dry run answers",
+  #   Test-Cash, names nothing.
+  # - The file renamed alike: the first pass names "Tagesgeld Extra"; the
+  #   refined pass, which counts its three rows economics, names nothing.
+  # - The same with 1.35 EUR of interest on 2026-03-31 added: the refined
+  #   pass counts economics 3, new 1, and still names it.
+  test "the dry run releases a name whose rows are all booked on its resolution, and no other",
        %{portfolio: portfolio} do
-    applied!(portfolio, history())
-    drifted = parse!(history(time: "10:30"))
+    apply!(export(history()), portfolio)
+    rename!("Tagesgeld", "Tagesgeld Extra")
 
-    assert Imports.reimport_counts(drifted, portfolio_id: portfolio.id, dry_run: false).unseen_names ==
-             %{cash_accounts: [], depots: ["Depot Muster"]}
+    renamed = history(savings: "Tagesgeld Extra")
+    newer = renamed ++ [interest("Tagesgeld Extra", "1.35", "2026-03-31")]
+    extra = %{cash_accounts: ["Tagesgeld Extra"], depots: []}
 
-    refined = Imports.reimport_counts(drifted, portfolio_id: portfolio.id)
+    for {rows, kind, unknown, booked, new, still_unknown} <- [
+          {history(time: "10:30"), :depots, %{cash_accounts: [], depots: ["Depot Muster"]}, 1, 0,
+           @none},
+          {renamed, :cash_accounts, extra, 3, 0, @none},
+          {newer, :cash_accounts, extra, 3, 1, extra}
+        ] do
+      assert counts(rows, portfolio, :first).unseen_names == unknown
 
-    assert %{hash: 0, retired: 0, economics: 1, new: 0} = refined.depots["Depot Muster"]
-    assert refined.unseen_names == %{cash_accounts: [], depots: []}
-
-    {:ok, _renamed} =
-      Portfolios.update_cash_account(agent(), named!("Tagesgeld"), %{name: "Tagesgeld Extra"})
-
-    both = parse!(history(savings: "Tagesgeld Extra"))
-
-    assert Imports.reimport_counts(both, portfolio_id: portfolio.id, dry_run: false).unseen_names ==
-             %{cash_accounts: ["Tagesgeld Extra"], depots: []}
-
-    refined = Imports.reimport_counts(both, portfolio_id: portfolio.id)
-
-    assert %{hash: 0, retired: 0, economics: 3, new: 0} =
-             refined.cash_accounts["Tagesgeld Extra"]
-
-    assert refined.unseen_names == %{cash_accounts: [], depots: []}
+      refined = counts(rows, portfolio)
+      [name] = unknown[kind]
+      assert %{hash: 0, retired: 0, economics: ^booked, new: ^new} = refined[kind][name]
+      assert {name, new, refined.unseen_names} == {name, new, still_unknown}
+    end
   end
 
-  # User story (#1195, Sprint 21 α8; ADR-0050 as amended on 2026-10-09, P9):
-  # As the operator whose renamed account carries one booking the stored
-  # history lacks,
-  # I want the name to stay unknown after the dry run answers,
-  # so that a name whose rows would book anything still asks before the
-  # history lands anywhere.
-  #
-  # Acceptance criteria (amendment point 4):
-  # - "Tagesgeld" renamed "Tagesgeld Extra" on both sides, and the export
-  #   adds 1.35 EUR of interest on 2026-03-31: the refined pass counts
-  #   economics 3, new 1, and still names "Tagesgeld Extra".
-  # - The rename the stored history never saw (P1): the dry run books the
-  #   three rows on an account it would create, so they count new, and the
-  #   name stays unknown.
-  test "a name booked but for one new row stays unknown", %{portfolio: portfolio} do
-    applied!(portfolio, history())
-
-    unseen = parse!(history(savings: "Tagesgeld Extra"))
-
-    assert Imports.reimport_counts(unseen, portfolio_id: portfolio.id).unseen_names ==
-             %{cash_accounts: ["Tagesgeld Extra"], depots: []}
-
-    {:ok, _renamed} =
-      Portfolios.update_cash_account(agent(), named!("Tagesgeld"), %{name: "Tagesgeld Extra"})
-
-    newer =
-      parse!(
-        history(savings: "Tagesgeld Extra") ++ [interest("Tagesgeld Extra", "1.35", "2026-03-31")]
-      )
-
-    refined = Imports.reimport_counts(newer, portfolio_id: portfolio.id)
-
-    assert %{hash: 0, retired: 0, economics: 3, new: 1} =
-             refined.cash_accounts["Tagesgeld Extra"]
-
-    assert refined.unseen_names == %{cash_accounts: ["Tagesgeld Extra"], depots: []}
-  end
-
-  # User story (#1195, Sprint 21 α8; ADR-0050 as amended on 2026-10-09, P7):
+  # User story (#1195; ADR-0050 as amended on 2026-10-09, P7):
   # As the operator who mapped a renamed name onto its old account with
   # "Remember this mapping" ticked,
   # I want the remembered former name to vouch for nothing on its own,
@@ -312,43 +252,34 @@ defmodule Portfolixir.Imports.UnseenNameProbeTest do
   # - P1's file without the new booking is named by the first pass and
   #   released by the refined one.
   test "a former name alone does not make a name known", %{portfolio: portfolio} do
-    applied!(portfolio, history())
+    apply!(export(history()), portfolio)
     tagesgeld = named!("Tagesgeld")
     renamed = history(savings: "Tagesgeld Extra")
+    depot = Repo.one!(from(a in SecuritiesAccount, where: a.name == "Depot Muster"))
 
-    assert {:ok, %Result{created_transactions: 0}} =
-             Imports.apply(parse!(renamed), %{
-               portfolio: {:existing, portfolio.id},
-               cash_accounts: %{
-                 "Test-Cash" => {:existing, named!("Test-Cash").id},
-                 "Tagesgeld Extra" => {:existing, tagesgeld.id}
-               },
-               depots: %{
-                 "Depot Muster" => %{
-                   target: {:existing, depot_named!("Depot Muster").id},
-                   cash: "Test-Cash"
-                 }
-               }
-             })
+    {{:ok, _result}, written} =
+      attempt(export(renamed), %{
+        portfolio: {:existing, portfolio.id},
+        cash_accounts: %{
+          "Test-Cash" => {:existing, named!("Test-Cash").id},
+          "Tagesgeld Extra" => {:existing, tagesgeld.id}
+        },
+        depots: %{"Depot Muster" => %{target: {:existing, depot.id}, cash: "Test-Cash"}}
+      })
 
+    assert written == %{}
     assert Repo.reload!(tagesgeld).former_names == ["Tagesgeld Extra"]
 
-    later = parse!(renamed ++ [interest("Tagesgeld Extra", "1.35", "2026-03-31")])
-    refined = Imports.reimport_counts(later, portfolio_id: portfolio.id)
-
+    unknown = %{cash_accounts: ["Tagesgeld Extra"], depots: []}
+    refined = counts(renamed ++ [interest("Tagesgeld Extra", "1.35", "2026-03-31")], portfolio)
     assert %{hash: 0, economics: 3, new: 1} = refined.cash_accounts["Tagesgeld Extra"]
-    assert refined.unseen_names == %{cash_accounts: ["Tagesgeld Extra"], depots: []}
+    assert refined.unseen_names == unknown
 
-    same = parse!(renamed)
-
-    assert Imports.reimport_counts(same, portfolio_id: portfolio.id, dry_run: false).unseen_names ==
-             %{cash_accounts: ["Tagesgeld Extra"], depots: []}
-
-    assert Imports.reimport_counts(same, portfolio_id: portfolio.id).unseen_names ==
-             %{cash_accounts: [], depots: []}
+    assert counts(renamed, portfolio, :first).unseen_names == unknown
+    assert counts(renamed, portfolio).unseen_names == @none
   end
 
-  # User story (#1195, Sprint 21 α8; ADR-0050 as amended on 2026-10-09,
+  # User story (#1195; ADR-0050 as amended on 2026-10-09,
   # point 1):
   # As the operator whose new file name resolves onto the same account as
   # the name its transfer comes from,
@@ -366,27 +297,23 @@ defmodule Portfolixir.Imports.UnseenNameProbeTest do
   #   transfer is void, not booked. (Mutation: counting an internal
   #   transfer as booked releases the name.)
   test "a name whose rows are internal transfers stays unknown", %{portfolio: portfolio} do
-    applied!(portfolio, history())
+    apply!(export(history()), portfolio)
+    assert rename!("Tagesgeld", "Tagesgeld Extra").former_names == ["Tagesgeld"]
 
-    {:ok, _renamed} =
-      Portfolios.update_cash_account(agent(), named!("Tagesgeld"), %{name: "Tagesgeld Extra"})
+    drop = history() ++ [transfer("Tagesgeld Extra", "Tagesgeld", "50.00", "2026-03-02")]
+    unknown = %{cash_accounts: ["Tagesgeld Extra"], depots: []}
 
-    assert named!("Tagesgeld Extra").former_names == ["Tagesgeld"]
+    assert counts(drop, portfolio, :first).unseen_names == unknown
 
-    drop = parse!(history() ++ [transfer("Tagesgeld Extra", "Tagesgeld", "50.00", "2026-03-02")])
-
-    assert Imports.reimport_counts(drop, portfolio_id: portfolio.id, dry_run: false).unseen_names ==
-             %{cash_accounts: ["Tagesgeld Extra"], depots: []}
-
-    refined = Imports.reimport_counts(drop, portfolio_id: portfolio.id)
+    refined = counts(drop, portfolio)
 
     assert %{internal_transfer: 1, economics: 0, new: 0} =
              refined.cash_accounts["Tagesgeld Extra"]
 
-    assert refined.unseen_names == %{cash_accounts: ["Tagesgeld Extra"], depots: []}
+    assert refined.unseen_names == unknown
   end
 
-  # User story (#1195, Sprint 21 α8; ADR-0050 as amended on 2026-10-09, P10):
+  # User story (#1195; ADR-0050 as amended on 2026-10-09, P10):
   # As the operator whose file carries a name two of my accounts share from
   # before the name guard,
   # I want a dry run that stops to release nothing,
@@ -399,171 +326,48 @@ defmodule Portfolixir.Imports.UnseenNameProbeTest do
   #   hash layers (the purchase counts new, not economics), and both
   #   "Festgeld" and "Depot Muster" stay unknown.
   test "a stopped dry run releases nothing", %{portfolio: portfolio} do
-    applied!(portfolio, history())
-    legacy_cash!(portfolio, "Festgeld")
-    legacy_cash!(portfolio, "Festgeld")
+    apply!(export(history()), portfolio)
+    store_cash!(portfolio, "Festgeld")
+    store_cash!(portfolio, "Festgeld")
 
-    drop = parse!(history(time: "10:30") ++ [deposit("Festgeld", "300.00", "2026-03-02")])
-    refined = Imports.reimport_counts(drop, portfolio_id: portfolio.id)
+    drop = history(time: "10:30") ++ [deposit("Festgeld", "300.00", "2026-03-02")]
+    refined = counts(drop, portfolio)
 
     assert %{economics: 0, new: 1} = refined.depots["Depot Muster"]
     assert refined.unseen_names == %{cash_accounts: ["Festgeld"], depots: ["Depot Muster"]}
   end
 
-  # User story:
-  # As the operator whose Portfolio Performance names are exact,
-  # I want a name that differs from a stored one only in letter case,
-  # Unicode form or inner whitespace to count as another name, and a name
-  # padded with spaces as the same one,
-  # so that the probe compares names exactly as resolution and the guard do
-  # (#973).
-  #
-  # Acceptance criteria (amendment point 6):
-  # - "TAGESGELD", "Tages  geld" and "Tagesgeld" in decomposed Unicode
-  #   ("Tagesgeld" has none to decompose, so "Café-Konto" stands in) are each
-  #   unknown to the stored history.
-  # - " Tagesgeld " is "Tagesgeld" after trimming, and is known.
-  test "names compare as exact strings after trimming", %{portfolio: portfolio} do
-    applied!(portfolio, history(savings: "Café-Konto"))
-    applied!(portfolio, history())
-
-    nfd = :unicode.characters_to_nfd_binary("Café-Konto")
-    refute nfd == "Café-Konto"
-
-    for variant <- ["TAGESGELD", "Tages  geld", nfd] do
-      assert Imports.reimport_counts(parse!(history(savings: variant)),
-               portfolio_id: portfolio.id
-             ).unseen_names == %{cash_accounts: [variant], depots: []},
-             variant
-    end
-
-    assert Imports.reimport_counts(parse!(history(savings: " Tagesgeld ")),
-             portfolio_id: portfolio.id
-           ).unseen_names == %{cash_accounts: [], depots: []}
-  end
-
   # --- the exports ---------------------------------------------------------------
 
   # The history the instance imported: Test-Cash, Tagesgeld and Depot
-  # Muster (board 01 ①). `names` renames any of them as Portfolio
-  # Performance would export it after a rename; `time` moves the purchase,
-  # as a drifted re-export does.
-  defp history(names \\ []) do
-    cash = Keyword.get(names, :cash, "Test-Cash")
-    savings = Keyword.get(names, :savings, "Tagesgeld")
-    depot = Keyword.get(names, :depot, "Depot Muster")
-    time = Keyword.get(names, :time, "10:00")
+  # Muster. `drift` renames one of the last two as Portfolio Performance
+  # would export it after a rename; its `time` moves the purchase, as a
+  # drifted re-export does.
+  defp history(drift \\ []) do
+    savings = Keyword.get(drift, :savings, "Tagesgeld")
+    depot = Keyword.get(drift, :depot, "Depot Muster")
+    time = Keyword.get(drift, :time, "10:00")
 
     [
-      deposit(cash, "2000.00", "2026-01-02"),
-      transfer(cash, savings, "500.00", "2026-01-05"),
-      %{
-        "type" => "PURCHASE",
-        "account" => cash,
-        "portfolio" => depot,
-        "date" => "2026-01-15",
-        "time" => time,
-        "currency" => "EUR",
-        "amount" => num("1000.00"),
-        "shares" => num("10"),
-        "security" => @fund
-      },
+      deposit("Test-Cash", "2000.00", "2026-01-02"),
+      transfer("Test-Cash", savings, "500.00", "2026-01-05"),
+      purchase({depot, "Test-Cash"}, @fund, {"10", "1000.00"}, "2026-01-15", %{"time" => time}),
       interest(savings, "1.25", "2026-01-31"),
       interest(savings, "1.30", "2026-02-28")
     ]
   end
 
-  defp deposit(account, amount, date) do
-    %{
-      "type" => "DEPOSIT",
-      "account" => account,
-      "date" => date,
-      "currency" => "EUR",
-      "amount" => num(amount)
-    }
-  end
+  defp transfer(from, to, amount, date),
+    do: deposit(from, amount, date, %{"type" => "CASH_TRANSFER", "otherAccount" => to})
 
-  defp transfer(from, to, amount, date) do
-    %{
-      "type" => "CASH_TRANSFER",
-      "account" => from,
-      "otherAccount" => to,
-      "date" => date,
-      "currency" => "EUR",
-      "amount" => num(amount)
-    }
-  end
-
-  defp fee(account, amount, date) do
-    %{
-      "type" => "FEE",
-      "account" => account,
-      "date" => date,
-      "currency" => "EUR",
-      "amount" => num(amount)
-    }
-  end
-
-  defp interest(account, amount, date) do
-    %{
-      "type" => "INTEREST",
-      "account" => account,
-      "date" => date,
-      "currency" => "EUR",
-      "amount" => num(amount)
-    }
-  end
-
-  # A JSON number written as its literal digits, never through a float.
-  defp num(digits), do: Jason.Fragment.new(digits)
-
-  defp parse!(rows) do
-    body = Jason.encode!(%{"version" => 1, "transactions" => rows})
-    {:ok, preview} = Imports.parse_portfolio_performance(body, filename: "synthetic.json")
-    preview
-  end
-
-  defp applied!(portfolio, rows) do
-    assert {:ok, %Result{}} = Imports.apply(parse!(rows), %{portfolio_id: portfolio.id})
-  end
+  defp export(rows), do: parse!(json(rows))
 
   # --- the world -------------------------------------------------------------
 
   defp named!(name), do: Repo.one!(from(a in CashAccount, where: a.name == ^name))
 
-  defp depot_named!(name), do: Repo.one!(from(a in SecuritiesAccount, where: a.name == ^name))
-
-  # A duplicate name from before the name guard, inserted the way the old
-  # writer did.
-  defp legacy_cash!(portfolio, name) do
-    {:ok, %{account: account}} =
-      Ecto.Multi.new()
-      |> Ecto.Multi.insert(
-        :account,
-        Ecto.Changeset.change(%CashAccount{}, %{
-          portfolio_id: portfolio.id,
-          name: name,
-          currency_code: "EUR"
-        })
-      )
-      |> Portfolixir.Journal.record(Actor.owner_ui(),
-        resource_type: "cash_account",
-        operation: :create,
-        source: :account
-      )
-      |> Repo.transaction()
-
+  defp rename!(name, new) do
+    {:ok, account} = Portfolios.update_cash_account(agent(), named!(name), %{name: new})
     account
-  end
-
-  defp cash!(portfolio, name) do
-    {:ok, cash} =
-      Portfolios.create_cash_account(agent(), %{
-        portfolio_id: portfolio.id,
-        name: name,
-        currency_code: "EUR"
-      })
-
-    cash
   end
 end

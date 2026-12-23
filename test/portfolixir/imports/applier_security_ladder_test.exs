@@ -5,10 +5,7 @@ defmodule Portfolixir.Imports.ApplierSecurityLadderTest do
   # security_resolver_test.exs; here a whole file is read and applied.
   #
   # The exports are synthetic: every name, amount and identifier is invented.
-  #
-  # async: false: other import tests use the same ISINs, and two inserts of
-  # one ISIN wait for each other.
-  use Portfolixir.DataCase, async: false
+  use Portfolixir.DataCase, async: true
 
   import Portfolixir.PPExport
   import Portfolixir.WorldFixtures, only: [assign!: 2, base_world: 0, category!: 2, tree!: 1]

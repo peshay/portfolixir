@@ -3,7 +3,7 @@ defmodule Portfolixir.Imports.ImportBenchFileTest do
   # cost is measured with. The measurement itself is not a test and leaves
   # no file behind; this pins only that the generator writes a file the
   # importer books whole, and books once.
-  use Portfolixir.DataCase, async: false
+  use Portfolixir.DataCase, async: true
 
   alias Portfolixir.Actor
   alias Portfolixir.ImportBenchFile

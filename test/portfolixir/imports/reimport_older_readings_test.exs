@@ -9,8 +9,8 @@ defmodule Portfolixir.Imports.ReimportOlderReadingsTest do
   # as the importer booked them before ADR-0053, `overwrite!/2` a stored row
   # its older field. Every name and amount is synthetic.
   #
-  # async: false: the applier's after-commit enrichment runs in a task that
-  # needs the shared sandbox connection.
+  # async: false: other import tests read the same stored exports, and two
+  # inserts of one ISIN wait for each other.
   use Portfolixir.DataCase, async: false
 
   import Portfolixir.PPExport

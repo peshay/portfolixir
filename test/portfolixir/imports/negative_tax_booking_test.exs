@@ -14,8 +14,8 @@ defmodule Portfolixir.Imports.NegativeTaxBookingTest do
   # values, Gesamtpreis the cash). How one row is read, a converter's too, is
   # in the two parsers' tests.
   #
-  # async: false — the applier's after-commit enrichment runs in a task that
-  # needs the shared sandbox connection.
+  # async: false: other import tests read the same stored exports, and two
+  # inserts of one ISIN wait for each other.
   use Portfolixir.DataCase, async: false
 
   alias Portfolixir.Actor

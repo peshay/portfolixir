@@ -15,13 +15,10 @@ defmodule Portfolixir.Imports.ApplierMappingTest do
   #
   # The exports are synthetic Portfolio Performance JSON; every name, amount
   # and identifier is invented.
-  #
-  # async: false: other import tests use the same ISIN, and two inserts of
-  # one ISIN wait for each other.
-  use Portfolixir.DataCase, async: false
+  use Portfolixir.DataCase, async: true
 
   import Portfolixir.PPExport,
-    only: [attempt: 2, deposit: 3, json: 1, num: 1, parse!: 1, purchase: 5]
+    only: [attempt: 2, deposit: 3, isin: 2, json: 1, num: 1, parse!: 1, purchase: 5]
 
   import Portfolixir.StoredRows, only: [store_depot!: 3]
   import Portfolixir.WorldFixtures, only: [cash!: 2, depot!: 3]
@@ -32,7 +29,7 @@ defmodule Portfolixir.Imports.ApplierMappingTest do
   alias Portfolixir.Portfolios
   alias Portfolixir.Portfolios.SecuritiesAccount
 
-  @fund %{"name" => "Example Fund", "isin" => "DE000EXMPL17", "currency" => "EUR"}
+  @fund %{"name" => "Example Fund", "isin" => isin("XA", 1), "currency" => "EUR"}
 
   setup do
     %{portfolio: portfolio!("Import target")}
