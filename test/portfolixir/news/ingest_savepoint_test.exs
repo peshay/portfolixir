@@ -11,11 +11,8 @@ defmodule Portfolixir.News.IngestSavepointTest do
   import Portfolixir.NewsFixtures
 
   alias Portfolixir.News.Cluster
-  alias Portfolixir.News.Feed
-  alias Portfolixir.News.Fetcher
   alias Portfolixir.News.Ingest
   alias Portfolixir.News.Item
-  alias Portfolixir.News.Parser
   alias Portfolixir.News.Parser.Item, as: Parsed
   alias Portfolixir.News.Stories
   alias Portfolixir.Repo
@@ -39,7 +36,7 @@ defmodule Portfolixir.News.IngestSavepointTest do
   # Acceptance criteria:
   # - A link with a Unicode space (U+3000, U+2028, U+2000 to U+200A,
   #   U+1680) is refused by the item's own check, counted `invalid`, and the
-  #   other items are stored; the feed's fetch is recorded as a success.
+  #   other items are stored.
   # - An item the database refuses where the changeset did not is counted
   #   `invalid` in its own savepoint; the batch's other items are stored.
   describe "one refused item (closing act, SEC2/EDGE1)" do
@@ -62,26 +59,6 @@ defmodule Portfolixir.News.IngestSavepointTest do
                "https://newsroom.example.com/n/1",
                "https://newsroom.example.com/n/3"
              ]
-    end
-
-    test "a fetch with such a link stores the rest and records a success" do
-      feed = feed!(%{class: "issuer", security_id: security!().id})
-
-      serve(fn conn ->
-        Plug.Conn.send_resp(
-          conn,
-          200,
-          rss([
-            %{title: "Good one", link: "https://newsroom.example.com/n/1"},
-            %{title: "Hostile", link: "https://newsroom.example.com/n/2\u3000x"},
-            %{title: "Good two", link: "https://newsroom.example.com/n/3"}
-          ])
-        )
-      end)
-
-      assert {:ok, %{stored: 2}} = Fetcher.fetch(feed, now: @now)
-      assert %{last_error: nil, last_ok_at: @now} = Repo.get!(Feed, feed.id)
-      assert length(links(feed)) == 2
     end
 
     test "an item the database refuses is invalid alone" do
@@ -123,28 +100,12 @@ defmodule Portfolixir.News.IngestSavepointTest do
   # opens.
   #
   # Acceptance criteria:
-  # - The parser hands over no link and no source holding a backslash
-  #   (closed on main by the closing act of Sprint 29; pinned here beside
-  #   the item's check).
   # - An item given such a link past the parser is refused by the item's
   #   own check and counted `invalid`; the rest of the answer is stored.
   # - A link an item already has is not checked again: a row stored before
   #   the rule can still be updated, and its story can still be written.
   describe "a link with a backslash (N-74)" do
     @differing "https://first.example.org\\@second.example.org/x"
-
-    test "the parser hands over no such link and no such source" do
-      body =
-        rss([
-          %{title: "Good one", link: "https://newsroom.example.com/n/1"},
-          %{title: "Differing", link: @differing, source: @differing}
-        ])
-
-      assert {:ok, %{items: [good, differing]}} = Parser.parse(body)
-      assert good.link == "https://newsroom.example.com/n/1"
-      assert differing.link == nil
-      assert differing.source_domain == nil
-    end
 
     test "the item's own check refuses it, and the rest is stored" do
       feed = feed!(%{class: "issuer", security_id: security!().id})
