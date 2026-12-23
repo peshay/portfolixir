@@ -7,6 +7,8 @@ defmodule Portfolixir.News.MatcherTest do
   use ExUnit.Case, async: true
   use ExUnitProperties
 
+  import Portfolixir.Assertions, only: [reductions: 1]
+
   alias Portfolixir.News.Matcher
 
   defp alias_(token, opts \\ []),
@@ -36,6 +38,12 @@ defmodule Portfolixir.News.MatcherTest do
       entry(4, [alias_("Larkspur Robotics")])
     ]
 
+  # A row is a title and its outcome; a failure shows every title that has
+  # another one.
+  defp assert_outcomes(rows, universe \\ universe()) do
+    assert for({title, _outcome} <- rows, do: {title, Matcher.match(title, universe)}) == rows
+  end
+
   # User story:
   # As the operator's agent reading a news digest,
   # I want an aggregator item to land on the one security its title names,
@@ -49,15 +57,6 @@ defmodule Portfolixir.News.MatcherTest do
   # - A multi-word alias matches as a run of words, across any whitespace.
   # - ISIN and WKN match as literal words.
   describe "one, none and several" do
-    test "one security named gives that security" do
-      assert Matcher.match("Northwind Harbour raises its dividend", universe()) ==
-               {:assigned, 1}
-    end
-
-    test "no security named leaves the item unassigned" do
-      assert Matcher.match("Markets drift ahead of the holiday", universe()) == :unassigned
-    end
-
     test "several securities named make it ambiguous, the candidates sorted" do
       assert Matcher.match("Northwind Harbour and Larkspur agree a deal", universe()) ==
                {:ambiguous, [1, 2]}
@@ -68,8 +67,12 @@ defmodule Portfolixir.News.MatcherTest do
     end
 
     test "a multi-word alias is a run of words, whatever the whitespace" do
-      assert Matcher.match("Northwind  \t Harbour expands", universe()) == {:assigned, 1}
-      assert Matcher.match("Northwind expands its Harbour", universe()) == :unassigned
+      assert_outcomes([
+        {"Northwind  \t Harbour split by spaces and a tab", {:assigned, 1}},
+        {"Northwind\u00A0Harbour split by a no-break space", {:assigned, 1}},
+        {"Northwind\u2009Harbour split by a thin space", {:assigned, 1}},
+        {"Northwind expands its Harbour", :unassigned}
+      ])
     end
 
     test "ISIN and WKN match as literal words" do
@@ -101,12 +104,16 @@ defmodule Portfolixir.News.MatcherTest do
   # - Without a context word in the sentence, no match.
   # - A context word in another sentence does not count.
   # - A context word matches whatever its case; the token keeps its own.
+  # - A context word that holds nothing visible can never be met.
   describe "context" do
-    test "a ticker that is an English word matches only beside a context word" do
-      assert Matcher.match("A BOLT from the blue for markets", universe()) == :unassigned
-      assert Matcher.match("BOLT stock jumps after results", universe()) == {:assigned, 3}
-      assert Matcher.match("Shares of BOLT slide", universe()) == {:assigned, 3}
-      assert Matcher.match("Boltwork's BOLT rallies", universe()) == {:assigned, 3}
+    test "a ticker that is an English word matches only beside a whole context word" do
+      assert_outcomes([
+        {"A BOLT from the blue for markets", :unassigned},
+        {"BOLT stockpiles grow", :unassigned},
+        {"BOLT stock jumps after results", {:assigned, 3}},
+        {"Shares of BOLT slide", {:assigned, 3}},
+        {"Boltwork's BOLT rallies", {:assigned, 3}}
+      ])
     end
 
     test "the context word must be in the same sentence" do
@@ -116,8 +123,9 @@ defmodule Portfolixir.News.MatcherTest do
       assert Matcher.match("Markets rise! BOLT shares climb?", universe()) == {:assigned, 3}
     end
 
-    test "a context word is a whole word, not part of one" do
-      assert Matcher.match("BOLT stockpiles grow", universe()) == :unassigned
+    test "an alias whose context words hold nothing visible never matches" do
+      universe = [entry(8, [alias_("BOLT", context: ["\u200B"])])]
+      assert Matcher.match("BOLT shares climb", universe) == :unassigned
     end
   end
 
@@ -132,20 +140,23 @@ defmodule Portfolixir.News.MatcherTest do
   #   including non-ASCII letters.
   describe "case" do
     test "a sensitive alias matches only as written" do
-      assert Matcher.match("NWH lifts guidance", universe()) == {:assigned, 1}
-      assert Matcher.match("nwh lifts guidance", universe()) == :unassigned
-      assert Matcher.match("Nwh lifts guidance", universe()) == :unassigned
+      assert_outcomes([
+        {"NWH lifts guidance", {:assigned, 1}},
+        {"nwh lifts guidance", :unassigned},
+        {"Nwh lifts guidance", :unassigned}
+      ])
     end
 
-    test "an insensitive alias matches in any case" do
-      assert Matcher.match("NORTHWIND HARBOUR LIFTS GUIDANCE", universe()) == {:assigned, 1}
-      assert Matcher.match("northwind harbour lifts guidance", universe()) == {:assigned, 1}
-    end
-
-    test "case folding covers letters beyond ASCII" do
-      universe = [entry(5, [alias_("Ölmühle Süd")])]
-      assert Matcher.match("ÖLMÜHLE SÜD erhöht die Prognose", universe) == {:assigned, 5}
-      assert Matcher.match("ölmühle süd senkt die Prognose", universe) == {:assigned, 5}
+    test "an insensitive alias matches in any case, letters beyond ASCII included" do
+      assert_outcomes(
+        [
+          {"NORTHWIND HARBOUR LIFTS GUIDANCE", {:assigned, 1}},
+          {"northwind harbour lifts guidance", {:assigned, 1}},
+          {"ÖLMÜHLE SÜD erhöht die Prognose", {:assigned, 5}},
+          {"ölmühle süd senkt die Prognose", {:assigned, 5}}
+        ],
+        [entry(5, [alias_("Ölmühle Süd")]) | universe()]
+      )
     end
   end
 
@@ -164,33 +175,31 @@ defmodule Portfolixir.News.MatcherTest do
   # - An invisible format character inside a word does not split it.
   describe "word boundaries" do
     test "sentence starts and ends and punctuation are boundaries" do
-      for title <- [
-            "Larkspur",
-            "Larkspur.",
-            "Larkspur gains",
-            "Gains for Larkspur",
-            "Gains for Larkspur!",
-            "Larkspur's plant",
-            "(Larkspur) gains",
-            "\"Larkspur\" gains",
-            "Larkspur-led consortium",
-            "Gains: Larkspur, others",
-            "«Larkspur» gewinnt",
-            "Gains for Larkspur\nOther news"
-          ] do
-        assert Matcher.match(title, universe()) == {:assigned, 2}, title
-      end
+      assert_outcomes([
+        {"Larkspur", {:assigned, 2}},
+        {"Larkspur.", {:assigned, 2}},
+        {"Larkspur gains", {:assigned, 2}},
+        {"Gains for Larkspur", {:assigned, 2}},
+        {"Gains for Larkspur!", {:assigned, 2}},
+        {"Larkspur's plant", {:assigned, 2}},
+        {"(Larkspur) gains", {:assigned, 2}},
+        {"\"Larkspur\" gains", {:assigned, 2}},
+        {"Larkspur-led consortium", {:assigned, 2}},
+        {"Gains: Larkspur, others", {:assigned, 2}},
+        {"«Larkspur» gewinnt", {:assigned, 2}},
+        {"Gains for Larkspur\nOther news", {:assigned, 2}}
+      ])
     end
 
-    test "a token joined to a letter, a digit or an underscore is not matched" do
-      for title <- ["Larkspurs gain", "SuperLarkspur gains", "Larkspur2 gains", "Larkspur_x"] do
-        assert Matcher.match(title, universe()) == :unassigned, title
-      end
-    end
-
-    test "a non-ASCII letter joined to the token is part of the word" do
-      assert Matcher.match("Larkspuré gains", universe()) == :unassigned
-      assert Matcher.match("éLarkspur gains", universe()) == :unassigned
+    test "a letter, a digit or an underscore joined to the token makes another word" do
+      assert_outcomes([
+        {"Larkspurs gain", :unassigned},
+        {"SuperLarkspur gains", :unassigned},
+        {"Larkspuré gains", :unassigned},
+        {"éLarkspur gains", :unassigned},
+        {"Larkspur2 gains", :unassigned},
+        {"Larkspur_x", :unassigned}
+      ])
     end
 
     test "an abbreviation's dot does not end the sentence" do
@@ -210,11 +219,6 @@ defmodule Portfolixir.News.MatcherTest do
       assert Matcher.match("Lark\u200Bspur gains", universe()) == {:assigned, 2}
       assert Matcher.match("Lark\u00ADspur gains", universe()) == {:assigned, 2}
     end
-
-    test "a non-breaking or other Unicode space separates words" do
-      assert Matcher.match("Northwind\u00A0Harbour gains", universe()) == {:assigned, 1}
-      assert Matcher.match("Northwind\u2009Harbour gains", universe()) == {:assigned, 1}
-    end
   end
 
   # User story:
@@ -224,49 +228,40 @@ defmodule Portfolixir.News.MatcherTest do
   # so that a hostile feed cannot stall the matching of everyone's news.
   #
   # Acceptance criteria:
-  # - A megabyte of one repeated letter, and a megabyte of one repeated
-  #   word, against thousands of aliases, finish well within a bound a
-  #   quadratic walk could never meet.
+  # - Twice the text costs about twice the work, whatever the text repeats;
+  #   twice the aliases cost no more.
   # - Over any string, the matcher never raises.
-  # A megabyte takes about two seconds here on the slowest shape. A walk
-  # quadratic in the text would take about 10^12 steps, hours; so any bound
-  # in seconds separates the two, and a generous one keeps a slow CI runner
-  # from failing a linear matcher.
-  @linear_bound_micros 15_000_000
-
   describe "hostile input" do
-    setup do
-      aliases =
-        for n <- 1..3_000 do
-          entry(n, [
-            alias_("Synthetic Issuer #{n}"),
-            alias_("a", context: ["word#{n}"]),
-            alias_("a a a a a a a a #{n}")
-          ])
-        end
+    # Each security has an alias of five words, four of them the repeated one,
+    # and an alias with a context word of its own. The word has two letters:
+    # after a single one a dot ends no sentence.
+    test "the work grows with the text, not with what it repeats or the aliases" do
+      universe = fn securities ->
+        Matcher.compile(
+          for n <- 1..securities do
+            entry(n, [
+              alias_("Synthetic Issuer #{n}"),
+              alias_("aa", context: ["word#{n}"]),
+              alias_("aa aa aa aa #{n}")
+            ])
+          end
+        )
+      end
 
-      %{universe: Matcher.compile(aliases)}
-    end
+      {few, many} = {universe.(300), universe.(600)}
 
-    test "a megabyte of one repeated letter stays linear", %{universe: universe} do
-      text = String.duplicate("a", 1_000_000)
-      {micros, outcome} = :timer.tc(fn -> Matcher.match(text, universe) end)
-      assert outcome == :unassigned
-      assert micros < @linear_bound_micros
-    end
+      for {name, piece} <- [
+            {"one repeated letter", "a"},
+            {"one repeated word", "aa "},
+            {"short sentences", "aa. "}
+          ] do
+        text = String.duplicate(piece, 4_000)
+        assert Matcher.match(text, few) == :unassigned, name
 
-    test "a megabyte of one repeated word stays linear", %{universe: universe} do
-      text = String.duplicate("a ", 500_000)
-      {micros, outcome} = :timer.tc(fn -> Matcher.match(text, universe) end)
-      assert outcome == :unassigned
-      assert micros < @linear_bound_micros
-    end
-
-    test "a megabyte of sentences stays linear", %{universe: universe} do
-      text = String.duplicate("a. ", 333_333)
-      {micros, outcome} = :timer.tc(fn -> Matcher.match(text, universe) end)
-      assert outcome == :unassigned
-      assert micros < @linear_bound_micros
+        work = reductions(fn -> Matcher.match(text, few) end)
+        assert reductions(fn -> Matcher.match(text <> text, few) end) < 3 * work, name
+        assert reductions(fn -> Matcher.match(text, many) end) < 1.5 * work, name
+      end
     end
 
     property "the matcher never raises, and its outcome is one of three shapes" do

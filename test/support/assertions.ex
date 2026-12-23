@@ -37,4 +37,22 @@ defmodule Portfolixir.Assertions do
         wait_until(check, deadline)
     end
   end
+
+  @doc """
+  The reductions `call` takes in a process of its own: the work the VM counts,
+  alike on a slow machine and a fast one. For a bound on how work grows with
+  its input, read on a small input and on one twice as large; the bytes a
+  copied binary holds are not in it.
+  """
+  @spec reductions((-> term())) :: pos_integer()
+  def reductions(call) when is_function(call, 0) do
+    fn ->
+      {:reductions, before} = Process.info(self(), :reductions)
+      call.()
+      {:reductions, now} = Process.info(self(), :reductions)
+      now - before
+    end
+    |> Task.async()
+    |> Task.await(:infinity)
+  end
 end

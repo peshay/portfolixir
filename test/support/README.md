@@ -49,6 +49,7 @@ A test `use`s a case and imports the functions it needs with `only:`.
 | **Assertions** | | |
 | `assert_decimal/2,3` | `Portfolixir.Assertions` | Two decimals are equal, whatever their scale. |
 | `wait_until/1` | `Portfolixir.Assertions` | Waits for a state another process reaches without a message. |
+| `reductions/1` | `Portfolixir.Assertions` | The work a call takes as the VM counts it, for a bound without a clock. |
 | `capture_queries/1` | `Portfolixir.DatabaseProbe` | What a call sent to the database. |
 | `journal_mark/0`, `entries_since/1`, `fingerprint/0` | `Portfolixir.DatabaseProbe` | The journal entries a call wrote; the content of every table, to compare. |
 | **Stored past the rules** | | |
