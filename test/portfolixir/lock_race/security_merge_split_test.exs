@@ -10,6 +10,9 @@ defmodule Portfolixir.LockRace.SecurityMergeSplitTest do
   # flight holds the merge back until the merge can read what it booked.
   # The split flow locks no depot, so the merge's order is kept.
   #
+  # The split's own two writers, the booking and the whole delete (#912), take
+  # turns on the split-event lock; their two orders are the last two races.
+  #
   # The table of every writer's lock order is `Portfolixir.LockTable`.
   #
   # async: false -- the races share a scratch database and the barrier's
@@ -270,5 +273,61 @@ defmodule Portfolixir.LockRace.SecurityMergeSplitTest do
              Lifecycle.preview_security_merge(w.source.id, w.target.id)
 
     assert Enum.any?(guards, &(&1.code == :split_event_mismatch and &1.passed == false))
+  end
+
+  # Two portfolios carry the split; a third is positioned before the split day
+  # only afterwards, by a backdated buy, so the same split booked again extends
+  # the event to it.
+  defp extendable(name) do
+    security = WorldFixtures.create_security!(name: "#{name} AG", ticker: nil)
+    [a, b] = for holder <- ["A", "B"], do: holder!("#{name} #{holder}", security)
+    {:ok, [row, _row_b]} = Splits.book_split(owner(), split_attrs(security))
+    c = holder!("#{name} C", security)
+    %{security: security, row: row, holders: Enum.sort(for w <- [a, b, c], do: w.portfolio.id)}
+  end
+
+  # User story (#912 review round; ADR-0036, risk-tier):
+  # As the operator deleting a split booked with the wrong ratio while the
+  # agent books the same split again,
+  # I want the two to take turns,
+  # so that the split ends up booked everywhere or nowhere, never in one
+  # portfolio of the three.
+  #
+  # Acceptance criteria:
+  # - With the whole-split delete held after its first lock, the booking waits
+  #   for it; the delete removes both rows it found, and the booking then books
+  #   the event anew in all three portfolios.
+  # - With the booking held after its first lock, the delete waits for it; the
+  #   booking adds the third portfolio's row, and the delete then removes all
+  #   three.
+  # - Neither writer deadlocks.
+  test "a split booked again waits for its delete and is booked everywhere", %{db: db} do
+    w = extendable("Delete Before Booking")
+
+    {deleted, booked} =
+      LockRace.race!(
+        db,
+        {fn -> Splits.delete_split(owner(), w.row) end, &LockRace.lock?/1},
+        fn -> Splits.book_split(owner(), split_attrs(w.security)) end
+      )
+
+    assert {:ok, [_, _]} = deleted
+    assert {:ok, [_, _, _]} = booked
+    assert split_portfolios(w.security) == w.holders
+  end
+
+  test "a whole-split delete waits for the booking and removes the row it added", %{db: db} do
+    w = extendable("Booking Before Delete")
+
+    {booked, deleted} =
+      LockRace.race!(
+        db,
+        {fn -> Splits.book_split(owner(), split_attrs(w.security)) end, &LockRace.lock?/1},
+        fn -> Splits.delete_split(owner(), w.row) end
+      )
+
+    assert {:ok, [_added]} = booked
+    assert {:ok, [_, _, _]} = deleted
+    assert split_portfolios(w.security) == []
   end
 end

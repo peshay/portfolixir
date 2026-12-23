@@ -1,562 +1,394 @@
 defmodule Portfolixir.Ledger.SplitsTest do
+  # The split flow: one fact about a security, previewed and booked as a row
+  # in every portfolio that holds it (ADR-0028). How the ledger stores such a
+  # row, and refuses one from elsewhere, is split_transaction_test; the
+  # event's delete is split_delete_test, two writers at once are
+  # lock_race/security_merge_split_test. Synthetic data only.
   use Portfolixir.DataCase, async: true
 
-  import Ecto.Query
-
   import Portfolixir.WorldFixtures,
-    only: [base_world: 1, buy!: 3, create_security!: 1, put_quote!: 3, sell!: 3]
+    only: [base_world: 1, buy!: 3, create_security!: 1, put_quote!: 4, sell!: 3]
 
   alias Portfolixir.Actor
+  alias Portfolixir.Catalog
+  alias Portfolixir.Catalog.QuoteAdjustment
   alias Portfolixir.Clock
   alias Portfolixir.Journal
   alias Portfolixir.Ledger
   alias Portfolixir.Ledger.Splits
   alias Portfolixir.Ledger.Transaction
-  alias Portfolixir.Repo
 
-  defp split_attrs(security, opts \\ []) do
+  @split_on ~D[2026-02-02]
+  @no_quotes :insufficient_quotes_to_verify_basis
+
+  defp owner, do: Actor.owner_ui()
+
+  defp world(name),
+    do: base_world(name: name, cash_name: "#{name} Cash", depot_name: "#{name} Depot")
+
+  defp split(security, {numerator, denominator}, date \\ @split_on) do
     %{
       security_id: security.id,
-      date: Keyword.get(opts, :date, ~D[2026-02-02]),
-      ratio_numerator: Keyword.get(opts, :numerator, 2),
-      ratio_denominator: Keyword.get(opts, :denominator, 1)
+      date: date,
+      ratio_numerator: numerator,
+      ratio_denominator: denominator
     }
   end
 
-  defp position(world, security) do
+  defp split_rows(security),
+    do: [security_id: security.id] |> Ledger.list_transactions() |> Enum.filter(&split?/1)
+
+  defp split?(%Transaction{type: type}), do: type == "split"
+
+  # What the holdings read says the world's depot holds today.
+  defp held(world, security) do
     world.portfolio.id
     |> Ledger.positions_for_portfolio()
     |> Map.get({world.depot.id, security.id})
+    |> plain()
   end
 
-  # User story (ADR-0028 §1, issue #589):
+  defp plain(nil), do: nil
+  defp plain(figure), do: figure |> Decimal.normalize() |> Decimal.to_string(:normal)
+
+  # A preview's row: whose, held before the split, after it, and today.
+  defp shown(row) do
+    {row.portfolio_name, plain(row.quantity_before), plain(row.quantity_after),
+     plain(row.current_position)}
+  end
+
+  # User story (ADR-0028 §1, §5; ADR-0017):
   # As a local portfolio maintainer whose security split across several
   # portfolios,
-  # I want one "split security X at ratio R on date D" request to fan out
-  # into one ledger row per portfolio holding a position at the effective
-  # date,
-  # so that I book the security-level fact once while each portfolio's
-  # holdings scale from its own auditable event row.
+  # I want one "security X split R on day D" to become one row per portfolio
+  # that held it,
+  # so that I book the fact once while each portfolio's holding scales from an
+  # auditable row of its own.
   #
   # Acceptance criteria:
-  # - preview_split/1 returns one row per positioned portfolio with the
-  #   portfolio name, the quantity before/after the split (exact Decimal)
-  #   and the resulting current position.
-  # - book_split/2 inserts one `split` transaction per positioned portfolio
-  #   atomically; a zero-position portfolio gets no row.
-  # - The rows share the natural-key group identity
-  #   (security_id, date, normalized ratio) — no extra grouping column.
-  test "fans a split out to every positioned portfolio and skips zero-position portfolios" do
-    world_a = base_world(name: "Split A", cash_name: "A Cash", depot_name: "A Depot")
-    world_b = base_world(name: "Split B", cash_name: "B Cash", depot_name: "B Depot")
-    world_c = base_world(name: "Split C", cash_name: "C Cash", depot_name: "C Depot")
+  # - The preview names each portfolio that held the security with its quantity
+  #   before and after and the one it holds then, exact.
+  # - The booking stores one split row for each of them, and none where the
+  #   security was sold out before; the holdings read what the preview said.
+  # - Each row has one journal entry that names who booked it.
+  test "a split is booked in every portfolio that holds the security" do
+    [first, second, sold_out] = for name <- ["First", "Second", "Sold Out"], do: world(name)
     security = create_security!(name: "Fanout Co", ticker: "FAN")
+    bought = ~D[2026-01-02]
+    buy!(first, security, quantity: "10", date: bought)
+    buy!(second, security, quantity: "4", date: bought)
+    buy!(sold_out, security, quantity: "5", date: bought)
+    sell!(sold_out, security, quantity: "5", date: ~D[2026-01-10])
 
-    buy!(world_a, security, quantity: "10", price: "100", date: ~D[2026-01-02])
-    buy!(world_b, security, quantity: "4", price: "100", date: ~D[2026-01-02])
-    # Portfolio C is flat again before the effective date: no row for it.
-    buy!(world_c, security, quantity: "5", price: "100", date: ~D[2026-01-02])
-    sell!(world_c, security, quantity: "5", price: "110", date: ~D[2026-01-10])
+    assert {:ok, preview} = Splits.preview_split(split(security, {2, 1}))
+    assert {preview.security_id, preview.date} == {security.id, @split_on}
+    assert {preview.ratio_numerator, preview.ratio_denominator} == {2, 1}
+    assert preview.warnings == [@no_quotes]
 
-    assert {:ok, preview} = Splits.preview_split(split_attrs(security))
-    assert preview.security_id == security.id
-    assert preview.date == ~D[2026-02-02]
-    assert preview.ratio_numerator == 2
-    assert preview.ratio_denominator == 1
-    # No quotes exist in this world, so the §2 basis guard reports exactly
-    # the insufficient-quotes warning — and nothing else.
-    assert preview.warnings == [:insufficient_quotes_to_verify_basis]
+    assert Enum.map(preview.portfolios, &shown/1) ==
+             [{"First", "10", "20", "20"}, {"Second", "4", "8", "8"}]
 
-    assert [row_a, row_b] = Enum.sort_by(preview.portfolios, & &1.portfolio_id)
-    assert row_a.portfolio_id == world_a.portfolio.id
-    assert row_a.portfolio_name == "Split A"
-    assert Decimal.equal?(row_a.quantity_before, Decimal.new("10"))
-    assert Decimal.equal?(row_a.quantity_after, Decimal.new("20"))
-    assert Decimal.equal?(row_a.current_position, Decimal.new("20"))
-    assert row_b.portfolio_id == world_b.portfolio.id
-    assert Decimal.equal?(row_b.quantity_before, Decimal.new("4"))
-    assert Decimal.equal?(row_b.quantity_after, Decimal.new("8"))
-    assert Decimal.equal?(row_b.current_position, Decimal.new("8"))
+    assert Enum.map(preview.portfolios, & &1.portfolio_id) ==
+             [first.portfolio.id, second.portfolio.id]
 
-    assert {:ok, transactions} = Splits.book_split(Actor.owner_ui(), split_attrs(security))
-    assert length(transactions) == 2
+    assert split_rows(security) == []
+    agent = Actor.api_token_rw("split-suite")
+    assert {:ok, booked} = Splits.book_split(agent, split(security, {2, 1}))
 
-    for tx <- transactions do
-      assert %Transaction{type: "split"} = tx
+    assert Enum.map(booked, & &1.portfolio_id) == [first.portfolio.id, second.portfolio.id]
+    assert Enum.sort(for tx <- split_rows(security), do: tx.id) == for(tx <- booked, do: tx.id)
+
+    for tx <- booked do
+      assert %Transaction{type: "split", date: @split_on, currency_code: "EUR"} = tx
       assert tx.security_id == security.id
-      assert tx.date == ~D[2026-02-02]
-      assert tx.split_ratio_numerator == 2
-      assert tx.split_ratio_denominator == 1
-    end
+      assert {tx.split_ratio_numerator, tx.split_ratio_denominator} == {2, 1}
 
-    booked_portfolios = transactions |> Enum.map(& &1.portfolio_id) |> Enum.sort()
-    assert booked_portfolios == Enum.sort([world_a.portfolio.id, world_b.portfolio.id])
-
-    assert Decimal.equal?(position(world_a, security), Decimal.new("20"))
-    assert Decimal.equal?(position(world_b, security), Decimal.new("8"))
-    assert Ledger.positions_for_portfolio(world_c.portfolio.id) == %{}
-  end
-
-  # User story (ADR-0028 §1, issue #589):
-  # As a local portfolio maintainer entering a split ratio as stated by my
-  # broker,
-  # I want the ratio pair normalized to lowest terms at write time,
-  # so that event identity and equality always use the canonical pair.
-  #
-  # Acceptance criteria:
-  # - A 10:5 request previews and books as 2:1.
-  test "normalizes the ratio to lowest terms (10:5 books as 2:1)" do
-    world = base_world(name: "Norm World", cash_name: "N Cash", depot_name: "N Depot")
-    security = create_security!(name: "Norm Co", ticker: "NRM")
-    buy!(world, security, quantity: "10", price: "100", date: ~D[2026-01-02])
-
-    assert {:ok, preview} =
-             Splits.preview_split(split_attrs(security, numerator: 10, denominator: 5))
-
-    assert preview.ratio_numerator == 2
-    assert preview.ratio_denominator == 1
-
-    assert {:ok, [tx]} =
-             Splits.book_split(
-               Actor.owner_ui(),
-               split_attrs(security, numerator: 10, denominator: 5)
-             )
-
-    assert tx.split_ratio_numerator == 2
-    assert tx.split_ratio_denominator == 1
-  end
-
-  # User story (ADR-0017 / ADR-0028 §5, issue #589):
-  # As the maintainer of an auditable local ledger,
-  # I want every row of a fanned-out split booking journaled individually
-  # with the acting identity,
-  # so that each portfolio's split event is attributable on its own.
-  #
-  # Acceptance criteria:
-  # - Each created split row has exactly one `create` journal entry.
-  # - The entry records the actor that booked the split.
-  test "journals one entry per created split row with the actor recorded" do
-    world_a = base_world(name: "Journal A", cash_name: "JA Cash", depot_name: "JA Depot")
-    world_b = base_world(name: "Journal B", cash_name: "JB Cash", depot_name: "JB Depot")
-    security = create_security!(name: "Journal Co", ticker: "JRN")
-    buy!(world_a, security, quantity: "10", price: "100", date: ~D[2026-01-02])
-    buy!(world_b, security, quantity: "6", price: "100", date: ~D[2026-01-02])
-
-    actor = Actor.api_token_rw("split-suite")
-    assert {:ok, transactions} = Splits.book_split(actor, split_attrs(security))
-    assert length(transactions) == 2
-
-    for tx <- transactions do
       assert [entry] =
-               Journal.list_entries(
-                 resource_type: "transaction",
-                 resource_id: to_string(tx.id),
-                 operation: :create
-               )
+               Journal.list_entries(resource_type: "transaction", resource_id: "#{tx.id}")
 
-      assert entry.actor_type == :api_token_rw
-      assert entry.actor_label == "split-suite"
-      assert entry.after["type"] == "split"
-      assert entry.after["split_ratio_numerator"] == 2
+      assert {entry.operation, entry.actor_type, entry.actor_label} ==
+               {:create, :api_token_rw, "split-suite"}
+
+      assert {entry.after["type"], entry.after["split_ratio_numerator"]} == {"split", 2}
+    end
+
+    assert {held(first, security), held(second, security)} == {"20", "8"}
+    assert Ledger.positions_for_portfolio(sold_out.portfolio.id) == %{}
+  end
+
+  # User story (ADR-0028 §1):
+  # As the operator, or the agent passing on what a broker wrote,
+  # I want a ratio read as it is sent and kept in its lowest terms,
+  # so that one split has one ratio whoever enters it.
+  #
+  # Acceptance criteria:
+  # - 10 for 5 previews and books as 2 for 1, from numbers and from the text a
+  #   JSON body carries under string keys.
+  # - A part may be as large as its column holds.
+  test "a ratio is kept in its lowest terms, however it is sent" do
+    world = world("Ratio")
+
+    as_text =
+      &%{
+        "security_id" => "#{&1.id}",
+        "date" => "2026-02-02",
+        "ratio_numerator" => "10",
+        "ratio_denominator" => "5"
+      }
+
+    # What is sent; the ratio it is kept as and what 10 held become.
+    rows = [
+      {"10 for 5", &split(&1, {10, 5}), {2, 1}, "20"},
+      {"5 for 10", &split(&1, {5, 10}), {1, 2}, "5"},
+      {"text under string keys", as_text, {2, 1}, "20"},
+      {"the largest part", &split(&1, {2_147_483_647, 1}), {2_147_483_647, 1}, "21474836470"}
+    ]
+
+    for {name, sent, {numerator, denominator}, quantity} <- rows do
+      security = create_security!(name: name, ticker: nil)
+      buy!(world, security, quantity: "10")
+
+      assert {:ok, preview} = Splits.preview_split(sent.(security)), name
+
+      assert {preview.ratio_numerator, preview.ratio_denominator} == {numerator, denominator},
+             name
+
+      assert [{_portfolio, "10", ^quantity, ^quantity}] = Enum.map(preview.portfolios, &shown/1)
+
+      assert {:ok, [tx]} = Splits.book_split(owner(), sent.(security)), name
+
+      assert {tx.split_ratio_numerator, tx.split_ratio_denominator} == {numerator, denominator},
+             name
+
+      assert {tx.date, held(world, security)} == {@split_on, quantity}, name
     end
   end
 
-  # User story (ADR-0028 §1, issue #589):
-  # As a local portfolio maintainer,
-  # I want a split against a security no portfolio holds to be rejected,
-  # so that meaningless events cannot enter the ledger.
+  # User story (ADR-0028 §1, §5):
+  # As an API consumer sending unchecked input to the split flow,
+  # I want every split that cannot be booked refused with its own reason,
+  # so that the shell can say which part of the request is wrong.
   #
   # Acceptance criteria:
-  # - A security without any position returns {:error, :no_position} from
-  #   preview and book.
-  test "rejects a split when no portfolio holds a position" do
-    base_world(name: "Empty World", cash_name: "E Cash", depot_name: "E Depot")
-    security = create_security!(name: "Unheld Co", ticker: "UNH")
+  # - A ratio part that is no positive whole number its column holds, a ratio
+  #   that changes nothing, an unknown security, an unreadable date and a
+  #   security no portfolio holds are refused, each by name; one bought only
+  #   from a day ahead is held by nobody yet.
+  # - The preview and the booking answer the same, and nothing is stored.
+  test "a split that cannot be booked is refused with its reason" do
+    world = world("Refusals")
+    held = create_security!(name: "Held Co", ticker: "HLD")
+    unheld = create_security!(name: "Unheld Co", ticker: "UNH")
+    ahead = create_security!(name: "Ahead Co", ticker: "AHD")
+    buy!(world, held, quantity: "10")
+    buy!(world, ahead, quantity: "3", date: Date.add(Clock.today(), 7))
 
-    assert {:error, :no_position} = Splits.preview_split(split_attrs(security))
-    assert {:error, :no_position} = Splits.book_split(Actor.owner_ui(), split_attrs(security))
-  end
+    rows = [
+      {"a part of zero", split(held, {0, 1}), :invalid_ratio},
+      {"a negative part", split(held, {2, -3}), :invalid_ratio},
+      {"a part that is no number", split(held, {"x", 1}), :invalid_ratio},
+      {"a numerator past its column", split(held, {2_147_483_648, 1}), :invalid_ratio},
+      {"a denominator past its column", split(held, {1, 2_147_483_648}), :invalid_ratio},
+      {"such a part as text", split(held, {"2147483648", 1}), :invalid_ratio},
+      {"one for one", split(held, {1, 1}), :identity_ratio},
+      {"five for five", split(held, {5, 5}), :identity_ratio},
+      {"an unknown security", %{split(held, {2, 1}) | security_id: ahead.id + 1000},
+       :security_not_found},
+      {"a date that is none", split(held, {2, 1}, "not-a-date"), :invalid_date},
+      {"a security nobody holds", split(unheld, {2, 1}), :no_position},
+      {"a security bought from a day ahead", split(ahead, {2, 1}), :no_position}
+    ]
 
-  # User story (ADR-0028 §1 write idempotency, issue #589):
-  # As an MCP operator whose booking request timed out and was retried,
-  # I want a second same-day split for the same security rejected with the
-  # existing event named,
-  # so that a retry can never compound the multiplicative event.
-  #
-  # Acceptance criteria:
-  # - A half-landed retry (one portfolio already carries the identical row)
-  #   is completed idempotently: only the missing rows are inserted, the
-  #   existing row is never duplicated (E17 review, finding 2).
-  # - Once every positioned portfolio carries the row, booking again fails
-  #   with {:error, {:existing_split, tx}} naming an already-booked row.
-  test "rejects a second same-day split naming the existing event, atomically" do
-    world_a = base_world(name: "Retry A", cash_name: "RA Cash", depot_name: "RA Depot")
-    world_b = base_world(name: "Retry B", cash_name: "RB Cash", depot_name: "RB Depot")
-    security = create_security!(name: "Retry Co", ticker: "RTY")
-    buy!(world_a, security, quantity: "10", price: "100", date: ~D[2026-01-02])
-    buy!(world_b, security, quantity: "6", price: "100", date: ~D[2026-01-02])
-
-    # Portfolio B already carries the split (e.g. a half-landed retry booked
-    # manually): re-booking completes the fan-out with A's missing row only.
-    {:ok, existing} =
-      Ledger.create_transaction(
-        Actor.owner_ui(),
-        %{
-          portfolio_id: world_b.portfolio.id,
-          security_id: security.id,
-          type: "split",
-          date: ~D[2026-02-02],
-          currency_code: "EUR",
-          split_ratio_numerator: 2,
-          split_ratio_denominator: 1
-        },
-        split_flow: true
-      )
-
-    assert {:ok, [completion]} = Splits.book_split(Actor.owner_ui(), split_attrs(security))
-    assert completion.portfolio_id == world_a.portfolio.id
-
-    split_rows =
-      Ledger.list_transactions(security_id: security.id)
-      |> Enum.filter(&(&1.type == "split"))
-
-    assert split_rows |> Enum.map(& &1.id) |> Enum.sort() ==
-             Enum.sort([existing.id, completion.id])
-
-    # With every positioned portfolio booked, a retry names the existing
-    # event and writes nothing.
-    assert {:error, {:existing_split, %Transaction{type: "split"}}} =
-             Splits.book_split(Actor.owner_ui(), split_attrs(security))
-
-    assert length(
-             Enum.filter(
-               Ledger.list_transactions(security_id: security.id),
-               &(&1.type == "split")
-             )
-           ) == 2
-  end
-
-  # User story (ADR-0028 §5, issue #589):
-  # As a local portfolio maintainer,
-  # I want a future-dated effective date rejected deterministically,
-  # so that a split can never scale positions that do not exist yet.
-  #
-  # Acceptance criteria:
-  # - A future effective date returns {:error, :future_effective_date} from
-  #   both preview and book.
-  # Issue #609: the boundary is the HOST's day. East of UTC, a split effective
-  # today used to be rejected as future between local and UTC midnight.
-  test "accepts a split effective on the host's local today" do
-    world = base_world(name: "Local World", cash_name: "L Cash", depot_name: "L Depot")
-    security = create_security!(name: "Local Co", ticker: "LOC")
-    buy!(world, security, quantity: "10", price: "100", date: ~D[2026-01-02])
-
-    assert {:ok, _preview} =
-             Splits.preview_split(split_attrs(security, date: Clock.today()))
-
-    assert {:ok, _booked} =
-             Splits.book_split(Actor.owner_ui(), split_attrs(security, date: Clock.today()))
-  end
-
-  test "rejects a future-dated effective date in preview and book" do
-    world = base_world(name: "Future World", cash_name: "F Cash", depot_name: "F Depot")
-    security = create_security!(name: "Future Co", ticker: "FUT")
-    buy!(world, security, quantity: "10", price: "100", date: ~D[2026-01-02])
-
-    tomorrow = Date.add(Clock.today(), 1)
-
-    assert {:error, :future_effective_date} =
-             Splits.preview_split(split_attrs(security, date: tomorrow))
-
-    assert {:error, :future_effective_date} =
-             Splits.book_split(Actor.owner_ui(), split_attrs(security, date: tomorrow))
-  end
-
-  # User story (ADR-0028 §1 last paragraph, issue #589):
-  # As a maintainer whose imported history may already be post-split (the PP
-  # split wizard rewrites history destructively),
-  # I want the preview to warn when the effective date predates the
-  # security's earliest transaction,
-  # so that I can recognise an already-adjusted history before booking.
-  #
-  # Acceptance criteria:
-  # - The preview returns the :effective_date_before_history warning and
-  #   shows the (zero) quantity before/after next to the current position.
-  # - Booking such a split is rejected with {:error, :no_position}: no
-  #   portfolio holds anything at the effective date, so there is nothing
-  #   to scale.
-  test "warns when the effective date predates the security's earliest transaction" do
-    world = base_world(name: "History World", cash_name: "H Cash", depot_name: "H Depot")
-    security = create_security!(name: "History Co", ticker: "HST")
-    buy!(world, security, quantity: "30", price: "100", date: ~D[2026-01-10])
-
-    assert {:ok, preview} = Splits.preview_split(split_attrs(security, date: ~D[2026-01-05]))
-
-    assert preview.warnings == [
-             :effective_date_before_history,
-             :no_position_at_effective_date,
-             :insufficient_quotes_to_verify_basis
-           ]
-
-    assert [row] = preview.portfolios
-    assert row.portfolio_id == world.portfolio.id
-    assert row.bookable == false
-    assert Decimal.equal?(row.quantity_before, Decimal.new("0"))
-    assert Decimal.equal?(row.quantity_after, Decimal.new("0"))
-    assert Decimal.equal?(row.current_position, Decimal.new("30"))
-
-    assert {:error, :no_position} =
-             Splits.book_split(Actor.owner_ui(), split_attrs(security, date: ~D[2026-01-05]))
-  end
-
-  # User story (ADR-0028 §1, issue #589):
-  # As an API consumer sending unchecked input to the dedicated split flow,
-  # I want invalid ratios, dates and unknown securities rejected with
-  # deterministic errors,
-  # so that the shell can translate each failure into a precise response.
-  #
-  # Acceptance criteria:
-  # - Non-positive or non-integer ratio parts return {:error, :invalid_ratio}.
-  # - A pair that normalizes to 1:1 returns {:error, :identity_ratio}.
-  # - An unknown security returns {:error, :security_not_found}.
-  # - An unparseable date returns {:error, :invalid_date}.
-  test "rejects invalid ratio, identity ratio, unknown security and bad date" do
-    world = base_world(name: "Validate World", cash_name: "V Cash", depot_name: "V Depot")
-    security = create_security!(name: "Validate Co", ticker: "VAL")
-    buy!(world, security, quantity: "10", price: "100", date: ~D[2026-01-02])
-
-    assert {:error, :invalid_ratio} = Splits.preview_split(split_attrs(security, numerator: 0))
-
-    assert {:error, :invalid_ratio} =
-             Splits.preview_split(split_attrs(security, denominator: -3))
-
-    assert {:error, :invalid_ratio} =
-             Splits.preview_split(%{split_attrs(security) | ratio_numerator: "x"})
-
-    for {p, q} <- [{1, 1}, {5, 5}] do
-      assert {:error, :identity_ratio} =
-               Splits.preview_split(split_attrs(security, numerator: p, denominator: q))
+    for {name, attrs, reason} <- rows do
+      assert {name, Splits.preview_split(attrs)} == {name, {:error, reason}}
+      assert {name, Splits.book_split(owner(), attrs)} == {name, {:error, reason}}
     end
 
-    assert {:error, :security_not_found} =
-             Splits.preview_split(%{split_attrs(security) | security_id: security.id + 1000})
-
-    assert {:error, :invalid_date} =
-             Splits.preview_split(%{split_attrs(security) | date: "not-a-date"})
-
-    assert {:error, :invalid_ratio} =
-             Splits.book_split(Actor.owner_ui(), split_attrs(security, numerator: 0))
+    assert Enum.flat_map([held, unheld, ahead], &split_rows/1) == []
   end
 
-  # User story (E17 closing-act review, finding 2 — extend fan-out):
-  # As a local portfolio maintainer who backdated a buy into a portfolio
-  # after booking the security's split,
-  # I want re-booking the identical split to insert only the missing
-  # portfolio rows,
-  # so that the late-positioned portfolio's holdings scale without me
-  # deleting and re-creating the whole event.
+  # User story (ADR-0028 §5; #609):
+  # As a local portfolio maintainer,
+  # I want a split of today accepted and one of tomorrow refused, by my own
+  # clock's day,
+  # so that a split never scales what is not held yet, and one effective today
+  # books in the first hours of the day too.
+  test "a split may be dated today, not tomorrow" do
+    world = world("Dated")
+    security = create_security!(name: "Dated Co", ticker: "DTD")
+    buy!(world, security, quantity: "10")
+    today = split(security, {2, 1}, Clock.today())
+    tomorrow = split(security, {2, 1}, Date.add(Clock.today(), 1))
+
+    assert {:error, :future_effective_date} = Splits.preview_split(tomorrow)
+    assert {:error, :future_effective_date} = Splits.book_split(owner(), tomorrow)
+    assert {:ok, _preview} = Splits.preview_split(today)
+    assert {:ok, [_booked]} = Splits.book_split(owner(), today)
+  end
+
+  # User story (ADR-0028 §1; E17 review, finding 5; ADR-0004, amendment of
+  # 2026-12-03, point 1):
+  # As a maintainer whose imported history may already count in units after the
+  # split,
+  # I want the preview to say which portfolios the booking would touch and
+  # what speaks against it,
+  # so that a preview without a warning never ends in a refused booking.
   #
   # Acceptance criteria:
-  # - Re-booking an identical (security, date, normalized ratio) split skips
-  #   portfolios that already carry the row and inserts only the missing ones.
-  # - When no portfolio is missing the booking still returns
-  #   {:error, {:existing_split, tx}}.
-  test "re-booking an identical split extends the fan-out to newly positioned portfolios" do
-    world_a = base_world(name: "Extend A", cash_name: "XA Cash", depot_name: "XA Depot")
-    world_b = base_world(name: "Extend B", cash_name: "XB Cash", depot_name: "XB Depot")
-    world_c = base_world(name: "Extend C", cash_name: "XC Cash", depot_name: "XC Depot")
+  # - A portfolio is listed when it held the security entering the split's day
+  #   or holds it today; one whose only buy is dated ahead is not.
+  # - A row is bookable where the portfolio held the security then: the booking
+  #   makes a row there, and is refused as `:no_position` where there is none.
+  # - A split before the first booking, and one nobody held the security for,
+  #   warn by name.
+  test "a preview lists who held the security then or holds it now" do
+    {here, there} = {world("Here"), world("There")}
+
+    # The bookings; the preview's rows (held before, after, and today; whether
+    # the booking makes a row) and what it warns of besides the missing quotes.
+    rows = [
+      {"bought after the split", [{here, &buy!/3, "30", ~D[2026-02-10]}],
+       [{{"Here", "0", "0", "30"}, false}],
+       [:effective_date_before_history, :no_position_at_effective_date]},
+      {"bought on its day", [{here, &buy!/3, "30", @split_on}],
+       [{{"Here", "0", "0", "30"}, false}], [:no_position_at_effective_date]},
+      {"sold here before it, bought there after",
+       [
+         {here, &buy!/3, "10", ~D[2026-01-05]},
+         {here, &sell!/3, "10", ~D[2026-01-10]},
+         {there, &buy!/3, "5", ~D[2026-02-10]}
+       ], [{{"There", "0", "0", "5"}, false}], [:no_position_at_effective_date]},
+      {"held here, bought there after",
+       [{here, &buy!/3, "3", ~D[2026-01-15]}, {there, &buy!/3, "5", ~D[2026-02-10]}],
+       [{{"Here", "3", "6", "6"}, true}, {{"There", "0", "0", "5"}, false}], []},
+      {"held here, a buy there dated ahead",
+       [{here, &buy!/3, "8", ~D[2026-01-15]}, {there, &buy!/3, "3", Date.add(Clock.today(), 7)}],
+       [{{"Here", "8", "16", "16"}, true}], []}
+    ]
+
+    for {name, bookings, listed, warnings} <- rows do
+      security = create_security!(name: name, ticker: nil)
+
+      for {world, book, quantity, date} <- bookings,
+          do: book.(world, security, quantity: quantity, date: date)
+
+      assert {:ok, preview} = Splits.preview_split(split(security, {2, 1})), name
+
+      assert {name, for(row <- preview.portfolios, do: {shown(row), row.bookable})} ==
+               {name, listed}
+
+      assert {name, preview.warnings} == {name, warnings ++ [@no_quotes]}
+
+      booked =
+        case Splits.book_split(owner(), split(security, {2, 1})) do
+          {:ok, rows} -> Enum.map(rows, & &1.portfolio_id)
+          {:error, :no_position} -> []
+        end
+
+      assert {name, booked} ==
+               {name, for(%{bookable: true} = r <- preview.portfolios, do: r.portfolio_id)}
+    end
+  end
+
+  # User story (E17 review, finding 2; ADR-0028 §1):
+  # As a local portfolio maintainer who backdated a buy into a portfolio after
+  # booking the security's split, or whose request timed out and was sent
+  # again,
+  # I want the same split booked again to add only the rows that are missing,
+  # so that the late portfolio scales and no split ever counts twice.
+  #
+  # Acceptance criteria:
+  # - Booked again, the split adds a row where the security is held since.
+  # - With a row everywhere it is refused, names a row of the event and adds
+  #   none.
+  test "the same split booked again adds only the missing rows" do
+    [first, second, late] = for name <- ["First", "Second", "Late"], do: world(name)
     security = create_security!(name: "Extend Co", ticker: "XTD")
-    buy!(world_a, security, quantity: "10", price: "100", date: ~D[2026-01-02])
-    buy!(world_b, security, quantity: "4", price: "100", date: ~D[2026-01-02])
+    buy!(first, security, quantity: "10")
+    buy!(second, security, quantity: "4")
+    assert {:ok, [row, _row]} = Splits.book_split(owner(), split(security, {2, 1}))
 
-    assert {:ok, first} = Splits.book_split(Actor.owner_ui(), split_attrs(security))
-    assert length(first) == 2
+    buy!(late, security, quantity: "6", date: ~D[2026-01-15])
+    assert {:ok, [added]} = Splits.book_split(owner(), split(security, {4, 2}))
+    assert added.portfolio_id == late.portfolio.id
+    assert held(late, security) == "12"
 
-    # Portfolio C becomes positioned at the effective date only afterwards,
-    # via a backdated booking.
-    buy!(world_c, security, quantity: "6", price: "100", date: ~D[2026-01-15])
+    assert {:error, {:existing_split, named}} =
+             Splits.book_split(owner(), split(security, {2, 1}))
 
-    assert {:ok, [extension]} = Splits.book_split(Actor.owner_ui(), split_attrs(security))
-    assert extension.portfolio_id == world_c.portfolio.id
-    assert extension.type == "split"
-    assert Decimal.equal?(position(world_c, security), Decimal.new("12"))
-
-    # Existing rows were not duplicated.
-    split_rows =
-      Ledger.list_transactions(security_id: security.id)
-      |> Enum.filter(&(&1.type == "split"))
-
-    assert length(split_rows) == 3
-
-    # With every positioned portfolio already booked the retry answer stays
-    # the existing-event rejection.
-    assert {:error, {:existing_split, %Transaction{}}} =
-             Splits.book_split(Actor.owner_ui(), split_attrs(security))
+    assert named.id == row.id
+    assert length(split_rows(security)) == 3
+    assert for(world <- [first, second, late], do: held(world, security)) == ["20", "8", "12"]
   end
 
-  # User story (E17 closing-act review, finding 2 — same-day ratio guard):
+  # User story (E17 review, finding 2):
   # As a maintainer of an auditable quote history,
-  # I want a booking with a different ratio on a day that already carries a
-  # split rejected (and flagged in the preview),
-  # so that conflicting security-level events can never corrupt the quote
-  # consumers that dedupe rows into one event per (security, date).
-  #
-  # Acceptance criteria:
-  # - Booking a different normalized ratio on the same (security, date)
-  #   returns {:error, {:conflicting_split_ratio, tx}} naming an existing row.
-  # - The preview of such a booking warns with :conflicting_split_ratio.
-  test "rejects a same-day split with a different ratio and warns in preview" do
-    world = base_world(name: "Conflict World", cash_name: "CF Cash", depot_name: "CF Depot")
+  # I want a second ratio on a day that already carries a split refused, and
+  # said in the preview,
+  # so that the quote reads, which take one split per security and day, never
+  # meet two.
+  test "a day carries one ratio" do
+    world = world("Conflict")
     security = create_security!(name: "Conflict Co", ticker: "CFL")
-    buy!(world, security, quantity: "10", price: "100", date: ~D[2026-01-02])
+    buy!(world, security, quantity: "10")
+    assert {:ok, [%{id: stored}]} = Splits.book_split(owner(), split(security, {2, 1}))
 
-    assert {:ok, [existing]} = Splits.book_split(Actor.owner_ui(), split_attrs(security))
+    assert {:ok, preview} = Splits.preview_split(split(security, {3, 1}))
+    assert preview.warnings == [:conflicting_split_ratio, @no_quotes]
 
-    conflicting = split_attrs(security, numerator: 3, denominator: 1)
+    assert {:error, {:conflicting_split_ratio, %Transaction{id: ^stored}}} =
+             Splits.book_split(owner(), split(security, {3, 1}))
 
-    assert {:error, {:conflicting_split_ratio, %Transaction{id: id}}} =
-             Splits.book_split(Actor.owner_ui(), conflicting)
-
-    assert id == existing.id
-
-    assert {:ok, preview} = Splits.preview_split(conflicting)
-    assert :conflicting_split_ratio in preview.warnings
+    assert [%{id: ^stored}] = split_rows(security)
   end
 
-  # User story (E17 closing-act review, finding 3 — re-preview double-scale):
-  # As a local portfolio maintainer re-opening the split wizard after booking,
-  # I want the preview of an already-booked split to show the real resulting
-  # position and say the event is already booked,
-  # so that the simulation never stacks a synthetic split on top of the
-  # booked row and shows a double-scaled position.
-  #
-  # Acceptance criteria:
-  # - Re-previewing a booked 2:1 split on a 10-share buy shows
-  #   current_position 20, not 40.
-  # - The preview carries the :already_booked warning.
-  test "re-previewing an already-booked split does not double-scale the current position" do
-    world = base_world(name: "Reprev World", cash_name: "RP Cash", depot_name: "RP Depot")
-    security = create_security!(name: "Reprev Co", ticker: "RPV")
-    buy!(world, security, quantity: "10", price: "100", date: ~D[2026-01-02])
-
-    assert {:ok, _} = Splits.book_split(Actor.owner_ui(), split_attrs(security))
-
-    assert {:ok, preview} = Splits.preview_split(split_attrs(security))
-    assert :already_booked in preview.warnings
-
-    assert [row] = preview.portfolios
-    assert Decimal.equal?(row.quantity_before, Decimal.new("10"))
-    assert Decimal.equal?(row.quantity_after, Decimal.new("20"))
-    assert Decimal.equal?(row.current_position, Decimal.new("20"))
-  end
-
-  # User story (ADR-0004, amendment of 2026-12-03, point 1):
-  # As a local portfolio maintainer (or the agent) recording a split while a
-  # trade is stored with a date ahead,
-  # I want the preview's resulting current position to count that trade from
-  # its date,
-  # so that the figure shown for today is the one the holdings read once the
-  # split is booked.
-  #
-  # Acceptance criteria:
-  # - 8 held, a 3:1 split two days ago and a trade of 3 dated seven days
-  #   ahead: the preview states 24 for the buy and for the sale, the position
-  #   read right after the booking. A trade dated today counts: 27 and 21.
-  # - Previewed again, the booked split states the same position.
-  for {label, trade, days, position} <- [
-        {"a buy dated a week ahead is not in it", :buy, 7, "24"},
-        {"a sale dated a week ahead is not in it", :sell, 7, "24"},
-        {"a buy dated tomorrow is not in it", :buy, 1, "24"},
-        {"a buy dated today is in it", :buy, 0, "27"},
-        {"a sale dated today is in it", :sell, 0, "21"}
-      ] do
-    test "the preview's resulting position is the one held after the booking: #{label}" do
-      world = base_world(name: "Ahead World", cash_name: "AW Cash", depot_name: "AW Depot")
-      security = create_security!(name: "Ahead Co", ticker: "AHC")
-      today = Clock.today()
-      attrs = split_attrs(security, date: Date.add(today, -2), numerator: 3)
-      opts = [quantity: "3", price: "100", date: Date.add(today, unquote(days))]
-
-      buy!(world, security, quantity: "8", price: "100", date: Date.add(today, -30))
-
-      case unquote(trade) do
-        :buy -> buy!(world, security, opts)
-        :sell -> sell!(world, security, opts)
-      end
-
-      assert {:ok, %{portfolios: [previewed]}} = Splits.preview_split(attrs)
-      assert Decimal.equal?(previewed.quantity_before, Decimal.new("8"))
-      assert Decimal.equal?(previewed.quantity_after, Decimal.new("24"))
-      assert Decimal.equal?(previewed.current_position, Decimal.new(unquote(position)))
-
-      assert {:ok, [_split]} = Splits.book_split(Actor.owner_ui(), attrs)
-      assert Decimal.equal?(position(world, security), previewed.current_position)
-
-      assert {:ok, %{portfolios: [again]}} = Splits.preview_split(attrs)
-      assert again.already_booked
-      assert Decimal.equal?(again.current_position, previewed.current_position)
-    end
-  end
-
-  # User story (ADR-0004, amendment of 2026-12-03, point 1):
+  # User story (E17 review, finding 3; ADR-0004, amendment of 2026-12-03,
+  # point 1):
   # As a local portfolio maintainer (or the agent) recording a split,
-  # I want a portfolio whose only trade is dated ahead left out of the
-  # preview,
-  # so that the preview lists the portfolios that hold the security today or
-  # held it at the split, and answers as the booking does when none is left.
+  # I want the preview's position to be the one I hold once the split is
+  # booked, a trade dated ahead counted from its day,
+  # so that the figure shown before the booking is the one the holdings read
+  # after it, and opening the preview again never scales it a second time.
   #
   # Acceptance criteria:
-  # - Portfolio A holds 8, portfolio B only has a buy dated ahead: the
-  #   preview of a 3:1 split lists A alone.
-  # - With portfolio B alone the preview answers {:error, :no_position}, as
-  #   the booking does.
-  test "a portfolio whose only buy is dated ahead is no row of the preview" do
-    world_a = base_world(name: "Held Today", cash_name: "HT Cash", depot_name: "HT Depot")
-    world_b = base_world(name: "Held Later", cash_name: "HL Cash", depot_name: "HL Depot")
-    security = create_security!(name: "Later Co", ticker: "LTR")
+  # - 8 held and a 3:1 split two days ago: the preview states 24 whatever trade
+  #   of 3 is dated ahead, and counts one dated today.
+  # - Previewed again, the booked split states the same figures and says it is
+  #   booked.
+  test "a preview's position is the one held once the split is booked" do
+    world = world("Position")
     today = Clock.today()
-    attrs = split_attrs(security, date: Date.add(today, -2), numerator: 3)
 
-    buy!(world_b, security, quantity: "3", price: "100", date: Date.add(today, 7))
+    rows = [
+      {"nothing traded since", [], "24"},
+      {"a buy a week ahead", [{&buy!/3, 7}], "24"},
+      {"a sale a week ahead", [{&sell!/3, 7}], "24"},
+      {"a buy tomorrow", [{&buy!/3, 1}], "24"},
+      {"a buy today", [{&buy!/3, 0}], "27"},
+      {"a sale today", [{&sell!/3, 0}], "21"}
+    ]
 
-    assert {:error, :no_position} = Splits.preview_split(attrs)
-    assert {:error, :no_position} = Splits.book_split(Actor.owner_ui(), attrs)
+    for {name, trades, position} <- rows do
+      security = create_security!(name: name, ticker: nil)
+      buy!(world, security, quantity: "8", date: Date.add(today, -30))
 
-    buy!(world_a, security, quantity: "8", price: "100", date: Date.add(today, -30))
+      for {book, days} <- trades,
+          do: book.(world, security, quantity: "3", date: Date.add(today, days))
 
-    assert {:ok, preview} = Splits.preview_split(attrs)
-    assert Enum.map(preview.portfolios, & &1.portfolio_id) == [world_a.portfolio.id]
-  end
+      attrs = split(security, {3, 1}, Date.add(today, -2))
+      figures = {"Position", "8", "24", position}
 
-  # User story (E17 closing-act review, finding 4 — int4 bound):
-  # As an API consumer sending an oversized ratio part,
-  # I want values beyond the int4 column range rejected as :invalid_ratio,
-  # so that the request fails with a clean validation error instead of a
-  # database exception.
-  #
-  # Acceptance criteria:
-  # - Ratio parts above 2_147_483_647 (integer or string-encoded) return
-  #   {:error, :invalid_ratio} from preview and book.
-  test "rejects ratio parts beyond the int4 range as invalid" do
-    world = base_world(name: "Int4 World", cash_name: "I4 Cash", depot_name: "I4 Depot")
-    security = create_security!(name: "Int4 Co", ticker: "IN4")
-    buy!(world, security, quantity: "10", price: "100", date: ~D[2026-01-02])
+      assert {:ok, %{portfolios: [row], warnings: [@no_quotes]}} = Splits.preview_split(attrs)
+      assert {name, shown(row), row.already_booked} == {name, figures, false}
 
-    assert {:error, :invalid_ratio} =
-             Splits.preview_split(split_attrs(security, numerator: 3_000_000_000))
+      assert {:ok, [_split]} = Splits.book_split(owner(), attrs)
+      assert {name, held(world, security)} == {name, position}
 
-    assert {:error, :invalid_ratio} =
-             Splits.preview_split(split_attrs(security, denominator: 3_000_000_000))
+      assert {:ok, %{portfolios: [row], warnings: [:already_booked, @no_quotes]}} =
+               Splits.preview_split(attrs)
 
-    assert {:error, :invalid_ratio} =
-             Splits.preview_split(%{split_attrs(security) | ratio_numerator: "3000000000"})
-
-    assert {:error, :invalid_ratio} =
-             Splits.book_split(Actor.owner_ui(), split_attrs(security, numerator: 3_000_000_000))
-
-    # The upper bound itself is still a valid integer.
-    assert {:ok, _} =
-             Splits.preview_split(split_attrs(security, numerator: 2_147_483_647))
+      assert {name, shown(row), row.already_booked} == {name, figures, true}
+    end
   end
 
   # User story (E25 S4, G12):
@@ -573,124 +405,70 @@ defmodule Portfolixir.Ledger.SplitsTest do
   #   {:error, :cumulative_factor_out_of_range} and nothing is written.
   # - Re-booking an identical split extends it without counting it twice.
   test "a split that takes the cumulative factor past the bound is refused" do
-    world = base_world(name: "Factor World", cash_name: "F Cash", depot_name: "F Depot")
-    other = base_world(name: "Factor Other", cash_name: "FO Cash", depot_name: "FO Depot")
+    {world, other} = {world("Factor"), world("Factor Other")}
     security = create_security!(name: "Factor Co", ticker: "FCO")
-    buy!(world, security, quantity: "10", price: "100", date: ~D[2026-01-02])
+    buy!(world, security, quantity: "10")
+    grown = split(security, {1_000_000, 1}, ~D[2026-01-10])
 
-    assert {:ok, _} =
-             Splits.book_split(
-               Actor.owner_ui(),
-               split_attrs(security, date: ~D[2026-01-10], numerator: 1_000_000)
-             )
+    assert {:ok, [_grown]} = Splits.book_split(owner(), grown)
 
-    assert {:ok, _} =
-             Splits.book_split(
-               Actor.owner_ui(),
-               split_attrs(security, date: ~D[2026-01-20], numerator: 1, denominator: 1_000_000)
-             )
+    assert {:ok, [_shrunk]} =
+             Splits.book_split(owner(), split(security, {1, 1_000_000}, ~D[2026-01-20]))
 
-    past = split_attrs(security, date: ~D[2026-02-02], numerator: 2)
-
+    past = split(security, {2, 1})
     assert {:error, :cumulative_factor_out_of_range} = Splits.preview_split(past)
-    assert {:error, :cumulative_factor_out_of_range} = Splits.book_split(Actor.owner_ui(), past)
+    assert {:error, :cumulative_factor_out_of_range} = Splits.book_split(owner(), past)
+    assert length(split_rows(security)) == 2
 
-    assert Repo.aggregate(
-             from(t in Transaction, where: t.security_id == ^security.id and t.type == "split"),
-             :count
-           ) == 2
-
-    buy!(other, security, quantity: "1", price: "100", date: ~D[2026-01-05])
-
-    assert {:ok, [_extended]} =
-             Splits.book_split(
-               Actor.owner_ui(),
-               split_attrs(security, date: ~D[2026-01-10], numerator: 1_000_000)
-             )
+    buy!(other, security, quantity: "1", date: ~D[2026-01-05])
+    assert {:ok, [_extended]} = Splits.book_split(owner(), grown)
   end
 
-  # User story (E17 closing-act review, finding 5 — preview/book divergence):
-  # As an operator whose portfolios were all flat at the effective date while
-  # one holds the security today,
-  # I want each preview row to say whether booking would create a row for it
-  # and the preview to warn when nothing is bookable,
-  # so that a warning-free preview can never diverge silently from a booking
-  # that fails with :no_position.
+  # User story (ADR-0028 §2, misclassification guard, #590):
+  # As a maintainer previewing a split,
+  # I want to see the stored closes around its day, and to be warned when they
+  # do not move as their source says they should,
+  # so that quotes the provider has adjusted already are not adjusted again.
+  # Every verdict the closes can give is quote_adjustment_test.
   #
   # Acceptance criteria:
-  # - Every preview row carries bookable: true/false (false when
-  #   quantity_before is zero).
-  # - With no bookable row the preview warns :no_position_at_effective_date
-  #   while book returns {:error, :no_position}.
-  test "preview flags unbookable rows and warns when book would return :no_position" do
-    world_a = base_world(name: "Div A", cash_name: "DivA Cash", depot_name: "DivA Depot")
-    world_b = base_world(name: "Div B", cash_name: "DivB Cash", depot_name: "DivB Depot")
-    security = create_security!(name: "Div Co", ticker: "DIV")
+  # - Closes that fall tenfold fit a 10:1 split where they are kept as traded,
+  #   and contradict it where a provider adjusts them; the security's own word
+  #   that its quotes are raw settles it.
+  # - The preview lists the closes within the window it judges, no others.
+  test "a preview checks the closes around the split against their basis" do
+    world = world("Basis")
+    window = QuoteAdjustment.basis_check_window_days()
 
-    # A sold out before the effective date, B bought only after it.
-    buy!(world_a, security, quantity: "10", price: "100", date: ~D[2026-01-05])
-    sell!(world_a, security, quantity: "10", price: "100", date: ~D[2026-01-10])
-    buy!(world_b, security, quantity: "5", price: "50", date: ~D[2026-02-01])
+    rows = [
+      {"closes typed in", "manual", false, {:consistent, :raw}, []},
+      {"a provider's closes", "coingecko", false, {:contradiction, :provider_mirror},
+       [:quote_basis_contradiction]},
+      {"a provider's closes said to be raw", "coingecko", true, {:consistent, :raw}, []}
+    ]
 
-    # Clean 2:1 jump across the effective date, so the §2 basis guard reports
-    # :consistent and cannot mask the missing warning.
-    put_quote!(security, ~D[2026-01-19], "100")
-    put_quote!(security, ~D[2026-01-20], "50")
+    for {name, source, raw?, {status, basis}, warnings} <- rows do
+      security = create_security!(name: name, ticker: nil)
+      buy!(world, security, quantity: "10")
+      {:ok, _} = Catalog.update_security(owner(), security, %{treat_quotes_as_raw: raw?})
+      put_quote!(security, Date.add(@split_on, -window - 1), "90", source)
+      put_quote!(security, ~D[2026-02-01], "100", source)
+      put_quote!(security, @split_on, "10", source)
+      put_quote!(security, Date.add(@split_on, window + 1), "9", source)
 
-    attrs = %{
-      security_id: security.id,
-      date: ~D[2026-01-20],
-      ratio_numerator: 2,
-      ratio_denominator: 1
-    }
+      assert {:ok, preview} = Splits.preview_split(split(security, {10, 1}))
+      check = preview.quote_basis_check
 
-    assert {:ok, preview} = Splits.preview_split(attrs)
-    assert :no_position_at_effective_date in preview.warnings
+      assert {name, check.status, check.expected_basis, check.observed} ==
+               {name, status, basis, :jump}
 
-    assert [row] = preview.portfolios
-    assert row.portfolio_id == world_b.portfolio.id
-    assert row.bookable == false
-    assert Decimal.equal?(row.quantity_before, Decimal.new("0"))
+      assert {name, preview.warnings} == {name, warnings}
 
-    assert {:error, :no_position} = Splits.book_split(Actor.owner_ui(), attrs)
-
-    # A positioned portfolio previews as bookable.
-    buy!(world_a, security, quantity: "3", price: "100", date: ~D[2026-01-15])
-    assert {:ok, preview} = Splits.preview_split(attrs)
-    refute :no_position_at_effective_date in preview.warnings
-
-    assert %{bookable: true} =
-             Enum.find(preview.portfolios, &(&1.portfolio_id == world_a.portfolio.id))
-  end
-
-  # User story (ADR-0028 §1, issue #589):
-  # As an API shell passing JSON parameters through,
-  # I want the context to accept string keys and string-encoded values,
-  # so that the controller does not duplicate parsing logic.
-  #
-  # Acceptance criteria:
-  # - String-keyed attrs with string ids, ISO date and string ratio parts
-  #   preview and book exactly like native-typed attrs.
-  test "accepts string keys, ISO date strings and string-encoded integers" do
-    world = base_world(name: "String World", cash_name: "S Cash", depot_name: "S Depot")
-    security = create_security!(name: "String Co", ticker: "STR")
-    buy!(world, security, quantity: "10", price: "100", date: ~D[2026-01-02])
-
-    attrs = %{
-      "security_id" => to_string(security.id),
-      "date" => "2026-02-02",
-      "ratio_numerator" => "10",
-      "ratio_denominator" => "5"
-    }
-
-    assert {:ok, preview} = Splits.preview_split(attrs)
-    assert preview.ratio_numerator == 2
-    assert preview.ratio_denominator == 1
-    assert [row] = preview.portfolios
-    assert Decimal.equal?(row.quantity_after, Decimal.new("20"))
-
-    assert {:ok, [tx]} = Splits.book_split(Actor.owner_ui(), attrs)
-    assert tx.date == ~D[2026-02-02]
-    assert tx.split_ratio_numerator == 2
+      assert for(
+               quote <- preview.quotes_around,
+               do: {quote.date, plain(quote.close), quote.source}
+             ) ==
+               [{~D[2026-02-01], "100", source}, {@split_on, "10", source}]
+    end
   end
 end

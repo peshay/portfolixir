@@ -376,4 +376,78 @@ defmodule PortfolixirWeb.ApiV1SplitsTest do
     assert row["bookable"] == false
     assert row["quantity_before"] == "0"
   end
+
+  # User story (ADR-0028 §1, §5, #589):
+  # As an API or MCP client,
+  # I want a booked split among the transactions with its ratio as whole
+  # numbers, and the transaction endpoints to refuse one of my own,
+  # so that nothing of the ledger is lost on the read, and a split is only
+  # booked through its flow, in every portfolio at once.
+  #
+  # Acceptance criteria:
+  # - GET /api/v1/transactions answers type "split" with the ratio in its
+  #   lowest terms as integers; the fields a split does not have are null.
+  # - POST of a split, and a PATCH that turns a booking into one, answer 422 on
+  #   type naming the split flow; nothing is written.
+  test "GET /api/v1/transactions serves a split with its ratio", %{conn: conn} do
+    %{a: world, security: security} = split_world()
+    conn |> api_conn() |> post("/api/v1/splits", Jason.encode!(split_body(security)))
+
+    assert %{"data" => rows} =
+             conn
+             |> api_conn()
+             |> get("/api/v1/transactions?portfolio_id=#{world.portfolio.id}")
+             |> json_response(200)
+
+    assert [row] = Enum.filter(rows, &(&1["type"] == "split"))
+
+    assert Map.take(row, ~w(date security_id split_ratio_numerator split_ratio_denominator)) ==
+             %{
+               "date" => "2026-02-02",
+               "security_id" => security.id,
+               "split_ratio_numerator" => 2,
+               "split_ratio_denominator" => 1
+             }
+
+    for field <- ~w(quantity price gross_amount cash_account_id securities_account_id) do
+      assert {field, Map.fetch!(row, field)} == {field, nil}
+    end
+  end
+
+  test "the transaction endpoints refuse to store a split", %{conn: conn} do
+    world = base_world(name: "Api Split Refused")
+    security = create_security!(name: "Api Refused Co", ticker: "ARF")
+    buy = buy!(world, security, quantity: "10", price: "100", date: ~D[2026-01-02])
+
+    split = %{
+      "portfolio_id" => world.portfolio.id,
+      "security_id" => security.id,
+      "type" => "split",
+      "date" => "2026-03-01",
+      "currency_code" => "EUR",
+      "split_ratio_numerator" => 10,
+      "split_ratio_denominator" => 5
+    }
+
+    requests = [
+      {:post, "/api/v1/transactions", split},
+      {:patch, "/api/v1/transactions/#{buy.id}", %{"type" => "split"}}
+    ]
+
+    for {method, path, attrs} <- requests do
+      answer =
+        conn
+        |> api_conn()
+        |> dispatch(@endpoint, method, path, Jason.encode!(%{"transaction" => attrs}))
+        |> json_response(422)
+
+      assert {method, answer["errors"]["type"]} ==
+               {method,
+                [
+                  "split transactions are booked via the dedicated split flow, not the generic transaction endpoint"
+                ]}
+    end
+
+    assert [%{type: "buy"}] = Ledger.list_transactions(portfolio_id: world.portfolio.id)
+  end
 end
