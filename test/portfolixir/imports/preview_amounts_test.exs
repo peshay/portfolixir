@@ -36,7 +36,8 @@ defmodule Portfolixir.Imports.PreviewAmountsTest do
   # - One row per kind and currency, never added across currencies: the two
   #   USD interest payments are their own row.
   # - Each amount is signed as the booking moves its account: a buy and the
-  #   sending leg of a transfer are negative.
+  #   sending leg of a transfer are negative. The largest is the largest by
+  #   its magnitude, whichever way it moves the account.
   # - The preview's sums equal the ledger's cash moved by the confirm,
   #   exactly: per cash account the balance after the confirm less the
   #   balance before, per kind and currency the cash of the bookings the
@@ -53,7 +54,7 @@ defmodule Portfolixir.Imports.PreviewAmountsTest do
     assert Enum.map(kinds, &shown/1) == [
              {"buy", "EUR", 1, "-1002.50", "-1002.50"},
              {"deposit", "EUR", 1, "1500000.00", "1500000.00"},
-             {"removal", "EUR", 1, "-700.00", "-700.00"},
+             {"removal", "EUR", 2, "-800.00", "-700.00"},
              {"interest", "USD", 2, "20.40", "12.40"},
              {"cash_transfer", "EUR", 1, "-300.00", "-300.00"}
            ]
@@ -62,7 +63,7 @@ defmodule Portfolixir.Imports.PreviewAmountsTest do
     # carries the stored bookings' scale: compared as the exact value.
     assert Map.new(accounts, fn {name, nets} -> {name, exact(nets)} end) == %{
              "Test-Cash" => %{"EUR" => "1498697.5"},
-             "Tagesgeld" => %{"EUR" => "-400"},
+             "Tagesgeld" => %{"EUR" => "-500"},
              "US-Konto" => %{"USD" => "20.4"}
            }
 
@@ -308,6 +309,7 @@ defmodule Portfolixir.Imports.PreviewAmountsTest do
         "units" => [fee]
       }),
       transfer("Test-Cash", "Tagesgeld", "300.00", "2025-02-05"),
+      deposit("Tagesgeld", "100.00", "2025-02-06", %{"type" => "REMOVAL"}),
       deposit("Tagesgeld", "700.00", "2025-02-07", %{"type" => "REMOVAL"}),
       interest("US-Konto", "12.40", "2025-02-10", usd),
       interest("US-Konto", "8.00", "2025-03-10", usd)
