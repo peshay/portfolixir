@@ -23,6 +23,9 @@ defmodule Portfolixir.Invariants.ScopeB3DependencyClassesTest do
   # before anyone has written the code that uses it.
   #
   # Acceptance criteria:
+  # - Every dependency mix.exs declares is listed with what it is taken for,
+  #   comes from Hex under its own name, and no entry is stale; every package
+  #   in mix.lock is one of them or required by one of them.
   # - Every package in mix.lock and in mcp-server/package-lock.json is checked,
   #   which covers transitive dependencies, not only the manifests.
   # - A package matching a permanent non-goal class fails unless an allowlist
@@ -34,9 +37,11 @@ defmodule Portfolixir.Invariants.ScopeB3DependencyClassesTest do
   #   clean tree cannot pass vacuously.
   # - An allowlist entry still names a locked package (stale entries fail).
   #
-  # The MCP companion's direct dependencies are held to an explicit allowlist
-  # by mcp_dependency_allowlist_test.exs (ADR-0002); this file widens the
-  # scope-line half of that idea to both trees and to transitive packages.
+  # The list of direct dependencies is the stronger half: a package's name need
+  # not say what it does, so a new one is read by a person whatever it is
+  # called. The vocabulary covers what those packages bring with them. The MCP
+  # companion's direct dependencies are listed the same way in
+  # mcp_dependency_allowlist_test.exs (ADR-0002).
   #
   # Outside B3 (#926, the Sprint 20 plan's D-4): the Python manifests the
   # repository carries for its agent and CI tooling — the PEP 723
@@ -45,7 +50,7 @@ defmodule Portfolixir.Invariants.ScopeB3DependencyClassesTest do
   # which declares a build backend and no runtime dependency), of the BMAD
   # runtime's scripts under `_bmad/` and of the repository's own agent
   # skills under `skills/`, and CI's hash-pinned
-  # `.github/pre-commit/requirements.txt`. They are deliberately not read:
+  # requirements under `.github/pre-commit/`. They are deliberately not read:
   # none reaches the release image (Dockerfile.release copies mix.exs,
   # mix.lock, config, lib and priv), none locks a transitive tree, and the
   # scope line binds the app ("no external LLM calls from the app"), while
@@ -53,6 +58,35 @@ defmodule Portfolixir.Invariants.ScopeB3DependencyClassesTest do
   # apply to it unchanged. A Python dependency the tooling gains is reviewed
   # where its re-pin is, in the maintenance lane's version report; a Python
   # manifest anywhere else fails the last test below until it is named here.
+
+  # Every dependency of mix.exs, `name => what it is taken for`. A new one is
+  # read against the scope line first (AGENTS.md, Hard Rules): the entry says
+  # which part of the app needs it.
+  @direct %{
+    "phoenix" => "the web framework: router, controllers and the endpoint (ADR-0001)",
+    "phoenix_ecto" => "forms over changesets, and the sandboxed database in page tests",
+    "phoenix_html" => "HTML escaping and form fields of the pages",
+    "phoenix_live_view" => "the pages (ADR-0001)",
+    "bandit" => "the HTTP server under Phoenix (#772)",
+    "gettext" => "the interface in English and German",
+    "ecto_sql" => "queries, changesets and migrations over the one database",
+    "postgrex" => "the driver of that database, PostgreSQL (NFR-5)",
+    "decimal" => "every money figure, quantity and rate (ADR-0003)",
+    "jason" => "JSON of the API, of the Portfolio Performance export and of stored values",
+    "nimble_csv" => "the Portfolio Performance CSV export",
+    "saxy" => "the news feed parser's XML reader (ADR-0056), listed again below",
+    "req" => "the HTTP client under Portfolixir.Net.Http, the one way out (scope_b2)",
+    "telemetry_metrics" => "the request and query timings kept in the instance",
+    "telemetry_poller" => "the memory and run-queue readings beside them",
+    "excoveralls" => "test coverage; test environment only",
+    "stream_data" => "generated test data; test environment only",
+    "floki" => "reading HTML in tests; test environment only",
+    "lazy_html" => "the DOM of LiveView's page tests; test environment only",
+    "credo" => "code style; never in a release",
+    "dialyxir" => "type checks; never in a release",
+    "sobelow" => "security checks of the source; never in a release",
+    "mix_audit" => "the advisory check of mix.lock; never in a release"
+  }
 
   # Each class: the gate it backs (and any it also backs), whether it is a
   # permanent non-goal or a gated capability, and its vocabulary. `words` match a whole name token
@@ -143,6 +177,73 @@ defmodule Portfolixir.Invariants.ScopeB3DependencyClassesTest do
           "name, no document type declaration processed"
     }
   }
+
+  describe "the declared dependencies" do
+    test "each is on the list, comes from Hex, and brings every other locked package" do
+      problems =
+        direct_problems(Mix.Project.config()[:deps], File.read!("mix.lock"), Map.keys(@direct))
+
+      assert problems == [],
+             "mix.exs and mix.lock against the list of direct dependencies (NFR-9 B3) — read " <>
+               "a new package against the scope line, then list what it is taken for:\n" <>
+               Enum.join(problems, "\n")
+
+      for {package, reason} <- @direct, do: assert(String.length(reason) > 10, package)
+    end
+
+    test "a package of any name, source or environment is refused until it is listed" do
+      lock = ~S"""
+      %{
+        "jason": {:hex, :jason, "1.4.4", "abc", [:mix], [{:decimal, "~> 2.0", [hex: :decimal, repo: "hexpm", optional: false]}], "hexpm", "def"},
+        "decimal": {:hex, :decimal, "2.3.0", "abc", [:mix], [], "hexpm", "def"},
+        "req": {:hex, :req, "0.5.0", "abc", [:mix], [], "hexpm", "def"},
+      }
+      """
+
+      listed = ["jason", "req"]
+      deps = [{:jason, "~> 1.4"}, {:req, "~> 0.5", only: :test}]
+
+      assert direct_problems(deps, lock, listed) == []
+
+      # An assistant's client, a chat bot, a feed reader, an exchange's client: a
+      # package is refused until it is listed, whatever its name says.
+      for package <- ~w(anthropix instructor ex_gram nostrum feeder_ex exchange_client)a do
+        assert [problem] = direct_problems(deps ++ [{package, "~> 1.0"}], lock, listed)
+        assert problem == "#{package}: declared in mix.exs, not listed"
+
+        locked =
+          String.replace(
+            lock,
+            "%{",
+            ~s|%{\n"#{package}": {:hex, :#{package}, "1.0.0", "abc", [:mix], [], "hexpm", "def"},|
+          )
+
+        assert direct_problems(deps, locked, listed) ==
+                 ["#{package}: in mix.lock, required by no listed dependency"]
+      end
+
+      for source <- [
+            [git: "https://example.invalid/acme/req.git"],
+            [github: "acme/req"],
+            [path: "vendor/req"],
+            [hex: :another_client],
+            [repo: "acme"],
+            [organization: "acme"]
+          ] do
+        assert ["req: " <> problem] =
+                 direct_problems([hd(deps), {:req, "~> 0.5", source}], lock, listed)
+
+        assert problem =~ "not from Hex under its own name", inspect(source)
+        assert [_same] = direct_problems([hd(deps), {:req, source}], lock, listed)
+      end
+
+      assert direct_problems([hd(deps)], lock, listed) ==
+               [
+                 "req: listed, no longer declared in mix.exs",
+                 "req: in mix.lock, required by no listed dependency"
+               ]
+    end
+  end
 
   describe "the locked dependency trees" do
     test "no Hex package, direct or transitive, belongs to a non-goal or gated class" do
@@ -433,10 +534,11 @@ defmodule Portfolixir.Invariants.ScopeB3DependencyClassesTest do
   #   none reaches the release image, none locks a transitive tree, and the
   #   scope line binds the app, which the agent tooling is not. No scan is
   #   added.
-  # - Every Python manifest the repository tracks — a pyproject.toml, a
-  #   requirements file, a script's PEP 723 block — sits under a path the
-  #   header names, so a manifest anywhere else is not outside B3 unsaid.
-  #   Only paths and the PEP 723 marker are read, never a dependency.
+  # - Every Python manifest the repository tracks — a requirements or
+  #   constraints file, a pyproject.toml, a Pipfile, a setup script, a lock or
+  #   environment file, a script's PEP 723 block — sits under a path the header
+  #   names, so a manifest anywhere else is not outside B3 unsaid. Only paths
+  #   and the PEP 723 marker are read, never a dependency.
   test "the header names the Python manifests outside B3, and every one sits there" do
     header =
       __ENV__.file
@@ -448,7 +550,7 @@ defmodule Portfolixir.Invariants.ScopeB3DependencyClassesTest do
 
     assert header =~ "Outside B3 (#926"
 
-    outside = ~w(.claude/skills/ _bmad/ skills/ .github/pre-commit/requirements.txt)
+    outside = ~w(.claude/skills/ _bmad/ skills/ .github/pre-commit/)
 
     for path <- outside, do: assert(header =~ "`#{path}`", path)
 
@@ -462,6 +564,7 @@ defmodule Portfolixir.Invariants.ScopeB3DependencyClassesTest do
           python_manifest?(path),
           do: path
 
+    assert ".github/pre-commit/requirements.in" in manifests
     assert ".github/pre-commit/requirements.txt" in manifests
     assert ".claude/skills/bmad-story-automator/pyproject.toml" in manifests
 
@@ -471,11 +574,32 @@ defmodule Portfolixir.Invariants.ScopeB3DependencyClassesTest do
     assert unnamed == [], "Python manifests the header does not name: #{inspect(unnamed)}"
   end
 
-  defp python_manifest?(path) do
-    name = Path.basename(path)
+  test "a Python manifest is known by each name the package managers read" do
+    for name <- ~w(requirements.txt requirements.in requirements-dev.txt dev-requirements.txt
+              constraints.txt pyproject.toml Pipfile Pipfile.lock setup.py setup.cfg uv.lock
+              poetry.lock pdm.lock pylock.toml pylock.dev.toml environment.yml conda-lock.yml
+              requirements/base.txt),
+        do: assert(python_manifest?("scripts/#{name}"), name)
 
-    name == "pyproject.toml" or name =~ ~r/^requirements.*\.txt$/ or
-      (String.ends_with?(name, ".py") and File.read!(path) =~ ~r/^# \/\/\/ script$/m)
+    for name <- ~w(docs/requirements.md docs/environment.md mix.lock mcp-server/package-lock.json),
+        do: refute(python_manifest?(name), name)
+  end
+
+  # The names pip, setuptools, Poetry, PDM, uv, Pipenv and Conda read, and the
+  # `requirements/` folder with a file per environment.
+  @python_manifest ~r{
+    (?:^|/)(?:
+      [^/]*(?:requirements|constraints)[^/]*\.(?:txt|in)
+      | requirements/[^/]+\.(?:txt|in)
+      | pyproject\.toml | Pipfile(?:\.lock)? | setup\.(?:py|cfg)
+      | (?:uv|poetry|pdm)\.lock | pylock(?:\.[^/]+)?\.toml
+      | environment\.ya?ml | conda-lock\.ya?ml
+    )$
+  }x
+
+  defp python_manifest?(path) do
+    path =~ @python_manifest or
+      (String.ends_with?(path, ".py") and File.read!(path) =~ ~r/^# \/\/\/ script$/m)
   end
 
   # --- matcher -------------------------------------------------------------
@@ -522,13 +646,16 @@ defmodule Portfolixir.Invariants.ScopeB3DependencyClassesTest do
   # The locked Hex packages that depend on db_connection, by name.
   defp database_drivers(lock_source) do
     drivers =
-      for {key, ["hex", _package, _version, _checksum, _managers, dependencies | _]} <-
-            lock_entries(lock_source),
-          Enum.any?(dependencies, &match?({:{}, _, ["db_connection" | _]}, &1)),
-          do: key
+      for {key, spec} <- lock_entries(lock_source), "db_connection" in required(spec), do: key
 
     Enum.sort(drivers)
   end
+
+  # The packages a locked Hex package asks for, optional ones included.
+  defp required(["hex", _package, _version, _checksum, _managers, dependencies | _]),
+    do: for({:{}, _, [package | _]} <- dependencies, do: package)
+
+  defp required(_spec), do: []
 
   defp spec_names(["hex", package | _]) when is_binary(package), do: [package]
   defp spec_names(["git", url | _]) when is_binary(url), do: [Path.basename(url, ".git")]
@@ -546,6 +673,53 @@ defmodule Portfolixir.Invariants.ScopeB3DependencyClassesTest do
       [installed | List.wrap(meta["name"])]
     end)
     |> Enum.uniq()
+  end
+
+  # `["package: problem"]` for every dependency that is not listed or not
+  # Hex's own package of that name, every listed one mix.exs no longer
+  # declares, and every locked package no listed dependency leads to.
+  defp direct_problems(deps, lock_source, listed) do
+    declared = Enum.map(deps, &{Atom.to_string(elem(&1, 0)), options(&1)})
+    names = Enum.map(declared, &elem(&1, 0))
+    entries = lock_entries(lock_source)
+    requires = Map.new(entries, fn {package, spec} -> {package, required(spec)} end)
+
+    (for(
+       {package, _options} <- declared,
+       package not in listed,
+       do: {package, "declared in mix.exs, not listed"}
+     ) ++
+       for(
+         {package, options} <- declared,
+         source = source(package, options),
+         do: {package, "not from Hex under its own name: #{inspect(source)}"}
+       ) ++
+       for(package <- listed -- names, do: {package, "listed, no longer declared in mix.exs"}) ++
+       for(
+         package <- Map.keys(requires) -- brought_in(names, requires),
+         do: {package, "in mix.lock, required by no listed dependency"}
+       ))
+    |> Enum.map(fn {package, problem} -> "#{package}: #{problem}" end)
+  end
+
+  defp options({_name, requirement}) when is_binary(requirement), do: []
+  defp options({_name, options}), do: options
+  defp options({_name, _requirement, options}), do: options
+
+  defp source(package, options) do
+    Enum.find(options, fn
+      {:hex, name} -> to_string(name) != package
+      {key, _value} -> key in [:git, :github, :path, :in_umbrella, :repo, :organization]
+    end)
+  end
+
+  # The packages `names` lead to in the lock, themselves included.
+  defp brought_in(names, requires) do
+    case names |> Enum.flat_map(&Map.get(requires, &1, [])) |> Kernel.++(names) |> Enum.uniq() do
+      ^names -> names
+      more when length(more) == length(names) -> more
+      more -> brought_in(more, requires)
+    end
   end
 
   # `["package: problem"]` for every capability entry that is not locked, not
