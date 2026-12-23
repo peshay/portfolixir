@@ -274,6 +274,8 @@ defmodule PortfolixirWeb.ImportsSecurityPickerLiveTest do
   # - The decision row shows its two candidates and "+ Create new:
   #   Brightwater Utilities SE" as radio cards, none checked, and the button
   #   "Search for another security…"; "Decide…" is gone.
+  # - Beside the cards the securities step offers no list of the catalog and
+  #   names no security that is no candidate.
   # - The still-to-map hint names the security until a card is chosen; a
   #   chosen candidate unlocks the confirm.
   # - "Search for another security…" opens the search inside the row.
@@ -296,6 +298,12 @@ defmodule PortfolixirWeb.ImportsSecurityPickerLiveTest do
     assert has_element?(view, decision <> " .merge-target[data-id='#{bright_b.id}']")
     refute has_element?(view, decision <> " input[type='radio'][checked]")
     refute render(view) =~ "Decide…"
+
+    mapping = "#import-security-mapping"
+    for list <- ~w(select option datalist), do: refute(has_element?(view, "#{mapping} #{list}"))
+    for i <- 1..12, do: refute(text(view, mapping) =~ "Catalog Security #{i}")
+    refute text(view, mapping) =~ "Larkspur Rail AG"
+
     assert has_element?(view, decision <> " button.link-button", "Search for another security…")
 
     assert view |> element("#import-missing-hint") |> render() =~
