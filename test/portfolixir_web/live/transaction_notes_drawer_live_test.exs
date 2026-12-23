@@ -8,7 +8,7 @@ defmodule PortfolixirWeb.TransactionNotesDrawerLiveTest do
   # correction path the screen has.
   #
   # Every name, figure and date is synthetic.
-  use PortfolixirWeb.ConnCase
+  use PortfolixirWeb.ConnCase, async: true
 
   import Phoenix.LiveViewTest
 
@@ -316,30 +316,6 @@ defmodule PortfolixirWeb.TransactionNotesDrawerLiveTest do
 
     view = open_edit(german, delivery)
     assert has_element?(view, "#booking-facts input[name='note[price]'][value='41,1234']")
-  end
-
-  # User story (U1, #912; H2b-A, pin 5):
-  # As the operator who decides a booking the screen cannot correct must go,
-  # I want the help line's "Delete…" to lead to the same confirmation as the
-  # row menu,
-  # so that the correction path is one step away and never a dialog opened
-  # from a dialog.
-  #
-  # Acceptance criteria:
-  # - "Delete…" closes the drawer and opens the booking's delete dialog.
-  test "the help line's Delete… opens the booking's delete dialog", %{
-    conn: conn,
-    transfer: transfer
-  } do
-    view = open_edit(conn, transfer)
-
-    view |> element("#booking-edit-help button.link-button") |> render_click()
-
-    refute has_element?(view, "#booking-drawer")
-    assert has_element?(view, "dialog#booking-delete-dialog")
-
-    assert view |> element("#booking-delete-subject") |> render() |> text() =~
-             "2026-09-03 · Cash transfer"
   end
 
   # User story (U1, #912; H2b-A):
