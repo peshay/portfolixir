@@ -125,7 +125,8 @@ defmodule Portfolixir.Ledger.HeldSecuritiesTest do
   # - The bookings dated on or before the day count; a view counts only the
   #   positions in its depots, `nil` every depot.
   # - A security is held when its summed quantity is positive: a sold-out or
-  #   oversold position is not.
+  #   oversold position is not, nor one the view sold out while a depot
+  #   outside it still holds the security.
   # - A split scales the quantity before it.
   # - A view that does not exist is refused.
   test "what a scope holds on a day: dated, positive, a view or everything" do
@@ -141,6 +142,7 @@ defmodule Portfolixir.Ledger.HeldSecuritiesTest do
     for security <- [kept, oversold], do: buy!(world, security, quantity: "1", date: bought)
     for security <- [sold, split], do: buy!(world, security, quantity: "2", date: bought)
     buy!(Map.merge(world, second), away, quantity: "1", date: bought)
+    buy!(Map.merge(world, second), split, quantity: "1", date: ~D[2026-11-06])
     sell!(world, oversold, quantity: "3", date: ~D[2026-11-04])
     split!(split, ~D[2026-11-05], {2, 1})
     sell!(world, split, quantity: "4", date: ~D[2026-11-08])
@@ -152,7 +154,7 @@ defmodule Portfolixir.Ledger.HeldSecuritiesTest do
       {"the view after the split", view.id, ~D[2026-11-07], [kept, sold, split]},
       {"the view once the split is sold", view.id, ~D[2026-11-09], [kept, sold]},
       {"the view at the end", view.id, ~D[2026-11-12], [kept]},
-      {"everything", nil, ~D[2026-11-09], [kept, sold, away]}
+      {"everything", nil, ~D[2026-11-09], [kept, sold, split, away]}
     ]
 
     for {name, scope, day, held} <- rows do

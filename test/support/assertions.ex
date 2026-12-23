@@ -37,6 +37,14 @@ defmodule Portfolixir.Assertions do
   def digits(decimal, places), do: decimal |> Decimal.round(places) |> digits()
 
   @doc """
+  A decimal as its digits, `"1000"` or `"0.25"`, so that a table of figures
+  compares whole; `nil` where there is none.
+  """
+  @spec exact(Decimal.t() | nil) :: String.t() | nil
+  def exact(nil), do: nil
+  def exact(decimal), do: decimal |> Decimal.normalize() |> Decimal.to_string(:normal)
+
+  @doc """
   Asks `check` until it answers something other than `nil` or `false`, and
   answers that; fails after ten seconds. For a state another process reaches
   without a message to the test; with one, use `assert_receive`.

@@ -293,6 +293,42 @@ defmodule Portfolixir.Portfolios.Performance.WindowReturnTest do
     end
   end
 
+  # User story (ADR-0028 §2, ADR-0061 §6.4):
+  # As the operator whose shares were merged into fewer, or split on the very
+  # day a window starts or ends,
+  # I want both closes in the current display basis there too,
+  # so that neither reads as a jump or a crash.
+  #
+  # Acceptance criteria:
+  # - A reverse split raises the closes before it.
+  # - A split on the start day divides an earlier close that stands for that
+  #   day, and leaves the day's own close, traded after the split, as it is.
+  test "a reverse split, and a split on either edge of the window" do
+    for {name, {split_on, ratio}, {first_on, first}, last, display, return} <- [
+          # 9.5 / (2 x 5) - 1.
+          {"1:5 inside the window", {~D[2026-11-10], {1, 5}}, {~D[2026-11-06], "2"}, "9.5", "10",
+           "-0.05"},
+          # 50.5 x 2 / 100 - 1.
+          {"2:1 on the start day, the close before it", {~D[2026-11-08], {2, 1}},
+           {~D[2026-11-06], "100"}, "50.5", "50", "0.01"},
+          # 48.3 / 46 - 1.
+          {"2:1 on the start day, that day's close", {~D[2026-11-08], {2, 1}},
+           {~D[2026-11-08], "46"}, "48.3", "46", "0.05"},
+          # 46 x 2 / 90 - 1 = 1/45.
+          {"2:1 on the end day", {~D[2026-11-12], {2, 1}}, {~D[2026-11-06], "90"}, "46", "45",
+           "0.022222222222222222222222222222222"}
+        ] do
+      security = quoted!(name, "EUR", [{first_on, first}, {~D[2026-11-12], last}])
+      buy!(base_world(name: name), security, quantity: "100", date: ~D[2026-11-02])
+      split!(security, split_on, ratio)
+
+      assert {:ok, read} = WindowReturn.price_return(security, ~D[2026-11-08], ~D[2026-11-12])
+
+      assert {name, read.start.date, digits(read.start.close), digits(read.return)} ==
+               {name, first_on, display, return}
+    end
+  end
+
   # User story (S1 for F2, ADR-0055 §3 "Benchmark return"):
   # As the agent whose call is measured against a fixed rate,
   # I want the rate's return over the window's calendar days compounded by
