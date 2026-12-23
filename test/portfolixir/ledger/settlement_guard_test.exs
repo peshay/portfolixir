@@ -126,6 +126,27 @@ defmodule Portfolixir.Ledger.SettlementGuardTest do
                })
     end
 
+    # User story:
+    # As the operator booking shares that cost nothing (a spin-off, a free
+    # allotment) in a security of another currency,
+    # I want the trade taken without a cash amount, also with a fee,
+    # so that nothing is asked for that did not move.
+    test "a trade at price zero needs no cash" do
+      w = world()
+
+      free = %{
+        price: Decimal.new("0"),
+        security_amount: Decimal.new("0"),
+        settlement_amount: Decimal.new("0"),
+        settlement_fx_rate: Decimal.new("0.909091")
+      }
+
+      for fees <- ["0", "4.90"] do
+        assert {:ok, %Transaction{gross_amount: nil}} =
+                 trade(w, "buy", Map.put(free, :fees, Decimal.new(fees)))
+      end
+    end
+
     test "the arithmetic is exact at full precision" do
       assert SettlementGuard.tolerance() == Decimal.new("0.01")
 
