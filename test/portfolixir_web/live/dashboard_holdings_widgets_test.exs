@@ -455,6 +455,8 @@ defmodule PortfolixirWeb.DashboardHoldingsWidgetsTest do
   #   naming each as Wealth's section does, two of one name with what tells
   #   them apart (their ISIN); GET /api/v1/valuation's unvalued_count counts
   #   the same.
+  # - A held position with a price and no rate is in a note of its own, with
+  #   its price in a bare bracket: the sentence says it is a price.
   test "Datenhinweise: Wealth's notes when one exists, and nothing otherwise", %{conn: conn} do
     %{home: home} = seed()
     dashboard!("Bestände", stacked([{"data_notes", "row"}]))
@@ -474,8 +476,13 @@ defmodule PortfolixirWeb.DashboardHoldingsWidgetsTest do
       deliver_untraded!(home, unpriced, "3", date: Date.add(Clock.today(), -30))
     end
 
-    assert api_data("/api/v1/valuation")["unvalued_count"] == 3
-    note = conn |> page("/") |> text("#dashboard-data-notes [data-role='dq-no-price']")
+    priced = create_security!(name: "Harborline Freight", ticker: "HBF", currency: "USD")
+    deliver_untraded!(home, priced, "5", date: Date.add(Clock.today(), -30))
+    put_quote!(priced, Date.add(Clock.today(), -1), "12.40")
+
+    assert api_data("/api/v1/valuation")["unvalued_count"] == 4
+    notes = page(conn, "/")
+    note = text(notes, "#dashboard-data-notes [data-role='dq-no-price']")
 
     for name <- [
           "Ohne Kurs AG",
@@ -484,9 +491,14 @@ defmodule PortfolixirWeb.DashboardHoldingsWidgetsTest do
         ],
         do: assert(note =~ name)
 
-    assert conn
-           |> page("/portfolio")
-           |> text("#portfolio-data-quality [data-role='dq-no-price']") == note
+    no_rate = text(notes, "#dashboard-data-notes [data-role='dq-missing-fx'] .data-note__text")
+    assert no_rate =~ ": Harborline Freight (12.40 USD)."
+
+    wealth = page(conn, "/portfolio")
+    assert text(wealth, "#portfolio-data-quality [data-role='dq-no-price']") == note
+
+    assert text(wealth, "#portfolio-data-quality [data-role='dq-missing-fx'] .data-note__text") ==
+             no_rate
   end
 
   # User story:

@@ -6,6 +6,7 @@ defmodule Portfolixir.Portfolios.ValuationTest do
       base_world: 0,
       create_security!: 1,
       buy!: 3,
+      deliver_untraded!: 3,
       sell!: 3,
       deposit!: 3,
       put_quote!: 3
@@ -13,6 +14,7 @@ defmodule Portfolixir.Portfolios.ValuationTest do
 
   alias Portfolixir.Actor
   alias Portfolixir.Buckets
+  alias Portfolixir.Catalog
   alias Portfolixir.Ledger
   alias Portfolixir.Portfolios
   alias Portfolixir.Portfolios.Valuation
@@ -33,8 +35,8 @@ defmodule Portfolixir.Portfolios.ValuationTest do
   #   (price_source :trade), like Portfolio Performance seeds prices from
   #   bookings, so a freshly imported portfolio is not valued at zero.
   # - A held position with neither quote nor trade price is reported as
-  #   unvalued (nil market value and weight) and does not break the total or
-  #   the weights.
+  #   unvalued (nil market value and weight), for want of a price, and does
+  #   not break the total or the weights; a retired one still held as well.
 
   defp equity!(name, ticker),
     do: create_security!(name: name, ticker: ticker, asset_class: "equity")
@@ -50,22 +52,15 @@ defmodule Portfolixir.Portfolios.ValuationTest do
     etf = etf!("World ETF", "XWLD")
     no_quote = equity!("Quiet Co.", "QUIET")
     no_price = equity!("Delivered Co.", "DLVR")
+    closed = equity!("Closed Co.", "CLSD")
+    {:ok, _} = Catalog.update_security(Actor.owner_ui(), closed, %{is_retired: true})
 
     buy!(world, equity, quantity: "10", price: "80")
     buy!(world, etf, quantity: "5", price: "150")
     buy!(world, no_quote, quantity: "10", price: "50")
 
     # Held via delivery only: no quote and no own trade price exists.
-    {:ok, _} =
-      Ledger.create_transaction(Portfolixir.Actor.owner_ui(), %{
-        portfolio_id: world.portfolio.id,
-        securities_account_id: world.depot.id,
-        security_id: no_price.id,
-        type: "inbound_delivery",
-        date: ~D[2026-01-02],
-        quantity: "7",
-        currency_code: "EUR"
-      })
+    for security <- [no_price, closed], do: deliver_untraded!(world, security, "7")
 
     june_quote!(equity, "100")
     june_quote!(etf, "200")
@@ -80,7 +75,6 @@ defmodule Portfolixir.Portfolios.ValuationTest do
     equity_row = by_security[equity.id]
     etf_row = by_security[etf.id]
     trade_row = by_security[no_quote.id]
-    unvalued_row = by_security[no_price.id]
 
     assert Decimal.equal?(equity_row.market_value, Decimal.new("1000"))
     assert Decimal.equal?(equity_row.weight, Decimal.new("0.4"))
@@ -93,13 +87,17 @@ defmodule Portfolixir.Portfolios.ValuationTest do
     assert Decimal.equal?(trade_row.market_value, Decimal.new("500"))
     assert Decimal.equal?(trade_row.weight, Decimal.new("0.2"))
 
-    refute unvalued_row.valued
-    assert is_nil(unvalued_row.price_source)
-    assert is_nil(unvalued_row.market_value)
-    assert is_nil(unvalued_row.weight)
+    for security <- [no_price, closed] do
+      row = by_security[security.id]
+
+      assert {security.name, row.valued, row.unvalued_reason} ==
+               {security.name, false, :no_price}
+
+      assert {row.price_source, row.market_value, row.weight} == {nil, nil, nil}
+    end
 
     assert valuation.trade_priced_count == 1
-    assert valuation.unvalued_count == 1
+    assert valuation.unvalued_count == 2
 
     valued_weights =
       valuation.positions
@@ -301,23 +299,27 @@ defmodule Portfolixir.Portfolios.ValuationTest do
   # Acceptance criteria:
   # - Both forms, the portfolio valuation and the view valuation, count the
   #   accounts in scope with no rate path to the base currency and a
-  #   non-zero balance, an overdrawn one included, in unvalued_cash_count.
+  #   non-zero balance, an overdrawn one, a reserve and a credit line
+  #   included, in unvalued_cash_count.
   # - An empty such account is listed with valued: false and not counted.
   # - The count and the screens' list of those accounts
   #   (ValuationNotes.unvalued_cash/1) agree.
   test "counts the cash accounts with no rate path and a non-zero balance" do
     world = base_world()
 
-    for {name, balance} <- [
-          {"USD Settlement", "1850"},
-          {"USD Overdraft", "-40"},
-          {"Leer USD", nil}
+    for {name, balance, role} <- [
+          {"USD Settlement", "1850", "free_cash"},
+          {"USD Overdraft", "-40", "free_cash"},
+          {"USD Reserve", "500", "reserve"},
+          {"USD Kreditlinie", "-250", "credit_line"},
+          {"Leer USD", nil, "free_cash"}
         ] do
       {:ok, account} =
         Portfolios.create_cash_account(Actor.owner_ui(), %{
           portfolio_id: world.portfolio.id,
           name: name,
-          currency_code: "USD"
+          currency_code: "USD",
+          liquidity_role: role
         })
 
       if balance do
@@ -345,7 +347,7 @@ defmodule Portfolixir.Portfolios.ValuationTest do
           Valuation.for_view(everything.id),
           Valuation.for_view(nil)
         ] do
-      assert valuation.unvalued_cash_count == 2
+      assert valuation.unvalued_cash_count == 4
       assert Decimal.equal?(valuation.total_cash, Decimal.new("300"))
       assert length(ValuationNotes.unvalued_cash(valuation)) == valuation.unvalued_cash_count
 
@@ -353,7 +355,7 @@ defmodule Portfolixir.Portfolios.ValuationTest do
              |> Enum.reject(& &1.valued)
              |> Enum.map(& &1.name)
              |> Enum.sort() ==
-               ["Leer USD", "USD Overdraft", "USD Settlement"]
+               ["Leer USD", "USD Kreditlinie", "USD Overdraft", "USD Reserve", "USD Settlement"]
     end
   end
 end

@@ -1,20 +1,11 @@
 defmodule PortfolixirWeb.DashboardTwinNotesTest do
-  # #1320 (the Overview's polish list #1358; Sprint 31 D3): the notes the
-  # Overview's widgets show name the securities they leave out by name, and
-  # two securities of one name read as one. Each note now tells twins apart
-  # by what the house's twin rule gives them (`PortfolixirWeb.SecurityNames`,
-  # ISIN, else WKN, else the number), from ids the payloads the notes read
-  # carry. Synthetic names and identifiers only.
-  # group: :dashboards -- the note test stores „Überblick“ at M (Sprint 31
-  # D4: at S the total's note is one line of counts), and a create takes
-  # the advisory lock that counts the dashboards (`Portfolixir.LockTable`
-  # row 30).
-  use PortfolixirWeb.ConnCase, async: true, group: :dashboards
+  # #1320: two securities of one name in the sale review's note, told apart
+  # by the house's twin rule (`PortfolixirWeb.SecurityNames`) from the ids
+  # the read carries. The total's note is dashboard_total_excluded_test.exs.
+  use PortfolixirWeb.ConnCase, async: true
 
   import Portfolixir.WorldFixtures
   import PortfolixirWeb.PageHelpers, only: [open: 2, text: 3]
-
-  alias Portfolixir.Clock
 
   # User story (#1320):
   # As the operator reading the note under „Verkaufsrückblick“,
@@ -44,32 +35,5 @@ defmodule PortfolixirWeb.DashboardTwinNotesTest do
              "2 sales with no stored rate on their close dates are left out of the trades: " <>
                "Twin Pound plc · ISIN GB0000000102, Twin Pound plc · ISIN GB0000000101. " <>
                "The rate backfill is under “Trades” in Cash flow."
-  end
-
-  # User story (#1320):
-  # As the operator reading the note under „Gesamtwert“,
-  # I want two held positions with no price and one name told apart,
-  # so that the note does not name one position for two.
-  #
-  # Acceptance criteria:
-  # - Two held securities named „Twin Fonds“ with no price are named once
-  #   each in the note, each with its ISIN.
-  test "the total's note tells twins apart", %{conn: conn} do
-    world = base_world()
-    priced = create_security!(name: "Priced Co")
-    buy!(world, priced, quantity: "1", price: "10")
-    put_quote!(priced, Clock.today(), "10")
-
-    # Delivered in, with no booked price and no quote: no price at all.
-    for isin <- ~w(DE0000000201 DE0000000202) do
-      twin = create_security!(name: "Twin Fonds", ticker: nil, isin: isin)
-      deliver_untraded!(world, twin, "1", date: Date.add(Clock.today(), -5))
-    end
-
-    Portfolixir.DashboardFixtures.overview_at_m!()
-
-    assert conn |> open("/") |> text("[data-role='wealth-card-excluded']", sep: "") =~
-             "2 held positions with no price — Twin Fonds · ISIN DE0000000201, " <>
-               "Twin Fonds · ISIN DE0000000202."
   end
 end

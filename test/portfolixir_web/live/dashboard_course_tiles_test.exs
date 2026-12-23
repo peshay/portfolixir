@@ -165,43 +165,6 @@ defmodule PortfolixirWeb.DashboardCourseTilesTest do
     assert Floki.find(doc, "#dashboard-wealth svg.widget-line") == []
   end
 
-  # User story (ADR-0062's amendment of 2026-12-08, point 2: „Gesamtwert“
-  # L says its note in brief):
-  # As the operator reading „Gesamtwert“ at L,
-  # I want what the total leaves out said in brief on the footer's line,
-  # the whole note in its tooltip and for a screen reader,
-  # so that the note no longer takes a third of the tile.
-  #
-  # Acceptance criteria:
-  # - The footer's line shows the brief words „Not all in the total“, no
-  #   data note box and no link of its own (the total's link opens Wealth;
-  #   the footer's „In Wealth →“ went with Sprint 41 F4).
-  # - The whole note — every group's count, the names with their native
-  #   balances — is the line's tooltip and its text for a screen reader.
-  test "„Gesamtwert“ L says its note in brief, the whole note in the tooltip", %{conn: conn} do
-    world = seed()
-    usd_account!(world, "USD Settlement", "1850")
-    doc = loaded(conn, store!([{"total_value", "L", 1, 1}]))
-
-    whole =
-      "Not in the total: 1 cash account with no exchange rate to EUR — USD Settlement (1,850.00 USD)."
-
-    [line] = Floki.find(doc, "#dashboard-wealth [data-role='wealth-card-excluded-short']")
-
-    assert text(Floki.find([line], "[data-role='wealth-card-excluded-brief']")) ==
-             "Not all in the total"
-
-    assert Floki.attribute([line], "title") == [whole]
-    assert text(Floki.find([line], ".visually-hidden")) == whole
-    assert Floki.find([line], "a") == []
-    assert Floki.find(doc, "#dashboard-wealth .data-note") == []
-
-    assert ["/portfolio"] ==
-             doc |> Floki.find("#dashboard-wealth-card") |> Floki.attribute("href")
-
-    assert Floki.find(doc, "#dashboard-wealth .widget__foot > a") == []
-  end
-
   # User story (the plan's K2 row: an empty series and one point; D-4):
   # As the operator whose period holds fewer than two days,
   # I want „Gesamtwert“ L to say so in one quiet line,
