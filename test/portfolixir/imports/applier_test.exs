@@ -18,13 +18,29 @@ defmodule Portfolixir.Imports.ApplierTest do
   alias Portfolixir.Buckets
   alias Portfolixir.Catalog
   alias Portfolixir.Catalog.LogoDiscovery
-  alias Portfolixir.Catalog.QuoteEnrichment
   alias Portfolixir.Catalog.QuoteSync
   alias Portfolixir.Imports
   alias Portfolixir.Imports.Mapping
   alias Portfolixir.Imports.Preview
   alias Portfolixir.Ledger
   alias Portfolixir.Portfolios
+
+  # The provider an imported security's quotes come from: it tells the test
+  # which one it is asked for, and whether that one is stored by then.
+  defmodule QuoteSource do
+    @moduledoc false
+    @behaviour Portfolixir.Catalog.QuoteSync.Provider
+
+    @impl true
+    def id, do: :applier_test
+
+    @impl true
+    def fetch(security, _opts) do
+      test = Application.fetch_env!(:portfolixir, QuoteSync)[:reports_to]
+      send(test, {:asked, security.id, Catalog.get_security(security.id) != nil})
+      {:ok, []}
+    end
+  end
 
   @arbolia %{"name" => "Arbolia Inc.", "isin" => "USEXMPL10014", "currency" => "EUR"}
 
@@ -128,16 +144,15 @@ defmodule Portfolixir.Imports.ApplierTest do
     # once the import is stored,
     # so that the fetch finds the securities, and the import never waits.
     test "the quotes of each created security are fetched after the import" do
-      test_pid = self()
-      put_env!(QuoteSync, enabled?: true, adapter_for: %{})
-
-      put_env!(QuoteEnrichment,
-        sync: fn id -> send(test_pid, {:quotes, id, Catalog.get_security(id) != nil}) end
+      put_env!(QuoteSync,
+        enabled?: true,
+        adapter_for: %{"portfolio_performance" => QuoteSource},
+        reports_to: self()
       )
 
       result = apply!(sample(), portfolio!())
       assert length(result.created_security_ids) == 2
-      for id <- result.created_security_ids, do: assert_receive({:quotes, ^id, true}, 500)
+      for id <- result.created_security_ids, do: assert_receive({:asked, ^id, true}, 500)
     end
 
     test "the logos of the created securities are found after the import" do
