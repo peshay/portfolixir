@@ -41,8 +41,8 @@ defmodule Portfolixir.Imports.ApplierResultOrderTest do
   #
   # Acceptance criteria:
   # - Skipped and duplicate rows are listed in the file's order.
-  # - Applying four times as many rows takes well under the sixteen times a
-  #   quadratic build would.
+  # - Applying sixteen times as many rows does about sixteen times the work,
+  #   where a list copied on every row makes it more than thirty times.
   test "result lists keep the file's order" do
     portfolio = portfolio!()
 
@@ -61,24 +61,23 @@ defmodule Portfolixir.Imports.ApplierResultOrderTest do
   test "a large re-import's result is built in linear time" do
     portfolio = portfolio!()
 
-    time = fn rows ->
-      entries = for row <- 1..rows, do: deposit(row, nil)
-
-      {micros, {:ok, result}} =
-        :timer.tc(fn ->
-          Imports.apply(%Preview{entries: entries}, %{portfolio_id: portfolio.id})
-        end)
+    # The work of the apply in reductions, the VM's own count of what this
+    # process did: unlike a duration, it does not grow with the machine's load.
+    work = fn rows ->
+      preview = %Preview{entries: for(row <- 1..rows, do: deposit(row, nil))}
+      {:reductions, before} = Process.info(self(), :reductions)
+      assert {:ok, result} = Imports.apply(preview, %{portfolio_id: portfolio.id})
+      {:reductions, later} = Process.info(self(), :reductions)
 
       assert length(result.skipped_entries) == rows
       assert hd(result.skipped_entries).row == 1
-      micros
+      later - before
     end
 
-    _warm = time.(1_000)
-    small = Enum.min([time.(10_000), time.(10_000)])
-    large = Enum.min([time.(40_000), time.(40_000)])
+    _warm = work.(100)
+    small = work.(2_500)
+    large = work.(40_000)
 
-    assert large < small * 8 + 200_000,
-           "40k rows took #{div(large, 1000)} ms against #{div(small, 1000)} ms for 10k"
+    assert large < small * 22, "40,000 rows took #{large} reductions against #{small} for 2,500"
   end
 end

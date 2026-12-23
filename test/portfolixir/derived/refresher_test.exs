@@ -2,6 +2,7 @@ defmodule Portfolixir.Derived.RefresherTest do
   use Portfolixir.DataCase, async: false
 
   import ExUnit.CaptureLog
+  import Portfolixir.Assertions, only: [wait_until: 1]
 
   alias Portfolixir.Application, as: PortfolixirApplication
   alias Portfolixir.Derived
@@ -28,11 +29,13 @@ defmodule Portfolixir.Derived.RefresherTest do
   # function only reports which basis it was asked to re-materialize. What is
   # under test is the scheduling — how many refreshes a burst of writes buys —
   # not what a refresh computes, which is `Warmup.warm_basis/1`'s own test.
+  @quiet_ms 50
+
   defp start_refresher!(opts \\ []) do
     test_pid = self()
 
     defaults = [
-      quiet_ms: 200,
+      quiet_ms: @quiet_ms,
       max_delay_ms: 5_000,
       refresh: fn basis -> send(test_pid, {:refreshed, basis}) end
     ]
@@ -63,7 +66,6 @@ defmodule Portfolixir.Derived.RefresherTest do
   # - A bump arriving while a refresh runs re-queues the basis exactly once.
   # - The queued unit is a basis, so the work does not grow per write.
   test "a Portfolio Performance import produces one refresh per affected basis, not one per row" do
-    start_refresher!()
     portfolio = portfolio!("Import target")
 
     {:ok, preview} =
@@ -73,13 +75,18 @@ defmodule Portfolixir.Derived.RefresherTest do
 
     # 13 entries plus the securities, cash accounts and depots the import
     # creates — every one of them a journaled write that bumps the version.
+    # The refresher is held meanwhile and finds the bumps as one burst: on a
+    # slow machine a pause between two rows would outlast the quiet period.
+    pid = start_refresher!()
+    :sys.suspend(pid)
     assert {:ok, result} = Imports.apply(preview, %{portfolio_id: portfolio.id})
     assert result.created_transactions == 13
+    :sys.resume(pid)
 
     # One refresh per affected basis: the portfolio basis, the global basis,
     # and the own basis (#825) of each security the import created or booked
     # against — each exactly once, however many rows touched it.
-    refreshed = drain_refreshed([])
+    refreshed = drain_refreshed(5 * @quiet_ms)
 
     assert Enum.uniq(refreshed) == refreshed
     assert "global" in refreshed
@@ -91,11 +98,13 @@ defmodule Portfolixir.Derived.RefresherTest do
            end)
   end
 
-  defp drain_refreshed(acc) do
+  # Every basis refreshed until none has been for `window` milliseconds, which
+  # must be longer than the quiet period: another round would show in it.
+  defp drain_refreshed(window, acc \\ []) do
     receive do
-      {:refreshed, basis} -> drain_refreshed([basis | acc])
+      {:refreshed, basis} -> drain_refreshed(window, [basis | acc])
     after
-      1_000 -> Enum.reverse(acc)
+      window -> Enum.reverse(acc)
     end
   end
 
@@ -133,68 +142,52 @@ defmodule Portfolixir.Derived.RefresherTest do
     assert_receive {:refreshing, _}
     release()
 
-    refute_receive {:refreshing, _}, 400
+    refute_receive {:refreshing, _}, 5 * @quiet_ms
   end
 
   defp release, do: send(refresher_pid(), :continue)
 
   defp refresher_pid, do: Process.whereis(Refresher)
 
-  test "the queued unit is a basis, so 200 bumps of two bases cost two refreshes" do
-    start_refresher!()
-    portfolio = portfolio!("Bursty")
-
-    for _ <- 1..200, do: DataVersion.bump([portfolio.id])
-
-    assert_receive {:refreshed, "global"}
-    assert_receive {:refreshed, "portfolio:" <> _}
-    refute_receive {:refreshed, _}, 400
-  end
-
   test "a round refreshes only the bases the writes since the last round named" do
     start_refresher!()
-    first = portfolio!("First")
+    first = DataVersion.portfolio_basis(portfolio!("First").id)
     second = portfolio!("Second")
 
     # Creating the portfolios is itself a journaled write, so let that round
     # drain before measuring the one under test.
-    assert_receive {:refreshed, _}
-    assert_receive {:refreshed, _}
-    assert_receive {:refreshed, _}
-    refute_receive {:refreshed, _}, 400
+    assert first in drain_refreshed(5 * @quiet_ms)
 
     DataVersion.bump([second.id])
 
-    assert_receive {:refreshed, one}
-    assert_receive {:refreshed, other}
-
     # The second portfolio and the global basis — never the first, which was
     # dirty in the previous round and must not stay dirty forever.
-    assert Enum.sort([one, other]) ==
+    assert Enum.sort(drain_refreshed(5 * @quiet_ms)) ==
              Enum.sort([DataVersion.portfolio_basis(second.id), DataVersion.global_basis()])
-
-    refute one == DataVersion.portfolio_basis(first.id)
-    refute other == DataVersion.portfolio_basis(first.id)
-    refute_receive {:refreshed, _}, 400
   end
 
   test "a write stream that never pauses is still drained, at max_delay_ms" do
-    start_refresher!(quiet_ms: 500, max_delay_ms: 200)
+    start_refresher!(quiet_ms: 250, max_delay_ms: 100)
     portfolio = portfolio!("Relentless")
 
-    # Bumps closer together than the quiet period, for two seconds. A plain
-    # restart-on-every-bump debounce would starve the drain until the stream
-    # stopped; the cap makes it land while the writes are still coming.
-    stream =
-      Task.async(fn ->
-        Enum.each(1..20, fn _ ->
-          DataVersion.bump([portfolio.id])
-          Process.sleep(100)
-        end)
-      end)
+    # Bumps closer together than the quiet period, until a refresh was seen. A
+    # plain restart-on-every-bump debounce would starve the drain for as long
+    # as the stream runs; the cap makes it land while the writes still come.
+    stream = Task.async(fn -> bump_until_told([portfolio.id]) end)
 
-    assert_receive {:refreshed, _}, 1_200
+    assert_receive {:refreshed, _}
+    send(stream.pid, :stop)
     Task.await(stream)
+  end
+
+  defp bump_until_told(portfolio_ids) do
+    DataVersion.bump(portfolio_ids)
+
+    receive do
+      :stop -> :ok
+    after
+      50 -> bump_until_told(portfolio_ids)
+    end
   end
 
   # Risk-tier invariant (ADR-0036 attention, issue #710): the refresher is
@@ -202,6 +195,7 @@ defmodule Portfolixir.Derived.RefresherTest do
   # refresher costs latency and never freshness.
   test "a refresh that raises neither kills the refresher nor affects what a read is served" do
     test_pid = self()
+    portfolio = portfolio!("Exploding")
 
     start_refresher!(
       refresh: fn basis ->
@@ -210,40 +204,39 @@ defmodule Portfolixir.Derived.RefresherTest do
       end
     )
 
-    portfolio = portfolio!("Exploding")
     pid = refresher_pid()
 
     # Each failed refresh is logged and skipped. The refresher logs after it
     # reports the refresh, so the capture waits until it has handled the
     # whole drain (:sys.get_state/1 answers only after that).
+    failed_round = fn ->
+      assert_receive {:refreshed, _}
+      assert_receive {:refreshed, _}
+      :sys.get_state(pid)
+    end
+
     log =
       capture_log(fn ->
         DataVersion.bump([portfolio.id])
-        assert_receive {:refreshed, _}
-        assert_receive {:refreshed, _}
-        :sys.get_state(pid)
+        failed_round.()
 
         # Still alive, and still refreshing afterwards.
         assert Process.alive?(pid)
         assert refresher_pid() == pid
 
+        # And the read path is untouched: a stale entry is still recomputed
+        # on read, exactly as before the refresher existed.
+        basis = DataVersion.portfolio_basis(portfolio.id)
+        key = "view=unscoped|today=#{Date.utc_today()}"
+
+        assert {:fresh, 1} = Derived.fetch(:performance_analysis, basis, key, fn -> 1 end)
         DataVersion.bump([portfolio.id])
-        assert_receive {:refreshed, _}
-        assert_receive {:refreshed, _}
-        :sys.get_state(pid)
+        assert {:fresh, 2} = Derived.fetch(:performance_analysis, basis, key, fn -> 2 end)
+        failed_round.()
       end)
 
     assert log =~ "derived refresh skipped basis global: refresh exploded"
     assert log =~ "derived refresh skipped basis portfolio:#{portfolio.id}: refresh exploded"
-
-    # And the read path is untouched: a stale entry is still recomputed on
-    # read, exactly as before the refresher existed.
-    basis = DataVersion.portfolio_basis(portfolio.id)
-    key = "view=unscoped|today=#{Date.utc_today()}"
-
-    assert {:fresh, 1} = Derived.fetch(:performance_analysis, basis, key, fn -> 1 end)
-    DataVersion.bump([portfolio.id])
-    assert {:fresh, 2} = Derived.fetch(:performance_analysis, basis, key, fn -> 2 end)
   end
 
   test "it is disabled by the same switch as the rest of the derived layer" do
@@ -265,8 +258,8 @@ defmodule Portfolixir.Derived.RefresherTest do
   end
 
   test "an unexpected message neither kills the refresher nor loses a pending drain" do
-    start_refresher!()
     portfolio = portfolio!("Noisy")
+    start_refresher!()
     pid = refresher_pid()
 
     DataVersion.bump([portfolio.id])
@@ -277,23 +270,24 @@ defmodule Portfolixir.Derived.RefresherTest do
     assert Process.alive?(pid)
   end
 
-  # The callback exercised directly: the race is between a quiet timer that has
-  # already fired and the bump that wants to restart it. Left unflushed, the
-  # stale `:drain` would refresh mid-burst — the coalescing opportunity the
-  # quiet period exists to take.
+  # The race is between a quiet timer that has already fired and the bump that
+  # wants to restart it. Left unflushed, the stale `:drain` would refresh
+  # mid-burst — the coalescing opportunity the quiet period exists to take.
   test "a bump that races an already-fired quiet timer flushes the stale drain" do
-    assert {:ok, state} =
-             Refresher.init(quiet_ms: 1, max_delay_ms: 5_000, refresh: fn _ -> :ok end)
+    pid = start_refresher!(quiet_ms: 4 * @quiet_ms)
+    Refresher.notify(["global"])
 
-    assert {:noreply, state} = Refresher.handle_cast({:notify, ["global"]}, state)
+    # Held, the refresher finds the second bump and, behind it, the drain its
+    # timer fired meanwhile.
+    :sys.suspend(pid)
+    Refresher.notify(["portfolio:1"])
+    wait_until(fn -> Process.info(pid, :message_queue_len) == {:message_queue_len, 2} end)
+    :sys.resume(pid)
 
-    # The 1 ms timer has fired into this process's mailbox by now.
-    Process.sleep(20)
-
-    assert {:noreply, _state} =
-             Refresher.handle_cast({:notify, ["portfolio:1"]}, %{state | quiet_ms: 5_000})
-
-    refute_received :drain
+    # It answers after both: no refresh yet, and one round a quiet period on.
+    :sys.get_state(pid)
+    refute_received {:refreshed, _}
+    assert drain_refreshed(8 * @quiet_ms) == ["global", "portfolio:1"]
   end
 
   test "notify/1 is a no-op when the refresher is not running" do

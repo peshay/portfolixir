@@ -9,41 +9,51 @@ defmodule Portfolixir.LockRace.DefaultPortfolioTest do
   #
   # The table of every writer's lock order is `Portfolixir.LockTable`.
   #
-  # Each case needs a fresh instance, so each gets a scratch database of its
-  # own at head. async: false -- the races share the barrier's limits, and
-  # need no other test's load on the cores.
+  # Each case needs an instance without a portfolio, so the scratch database
+  # they share is emptied before each. async: false -- the races share the
+  # barrier's limits, and need no other test's load on the cores.
   #
   # Every name, figure and date is synthetic.
   use ExUnit.Case, async: false
 
-  import Phoenix.ConnTest
-  import Plug.Conn
+  import Portfolixir.PPExport, only: [parse!: 2]
+  import PortfolixirWeb.ConnCase, only: [api_request: 3]
 
   alias Portfolixir.Imports
   alias Portfolixir.Imports.Applier.Result
-  alias Portfolixir.Imports.PortfolioPerformance
   alias Portfolixir.Ledger.Transaction
   alias Portfolixir.LockRace
   alias Portfolixir.Portfolios
   alias Portfolixir.Portfolios.CashAccount
   alias Portfolixir.Repo
 
-  @endpoint PortfolixirWeb.Endpoint
-
   @moduletag :lock_race
 
-  setup do
-    db = LockRace.database!()
+  setup_all do
+    %{db: LockRace.database!()}
+  end
+
+  # Truncating the two takes every row bound to them along. The append-only
+  # tables among those refuse it, except under the replica role ADR-0017
+  # leaves for a restore.
+  setup %{db: db} do
     Repo.put_dynamic_repo(db.repo)
-    %{db: db}
+
+    {:ok, _} =
+      Repo.transaction(fn ->
+        Repo.query!("SET LOCAL session_replication_role = replica")
+        Repo.query!("TRUNCATE portfolios, securities CASCADE")
+      end)
+
+    :ok
   end
 
   # The synthetic sample export: 13 bookings on two cash accounts and two
   # depots (applier_test.exs pins 13 for one apply).
   defp sample_preview do
-    path = Path.join(File.cwd!(), "test/support/fixtures/portfolio_performance/sample.json")
-    {:ok, preview} = PortfolioPerformance.parse(File.read!(path), filename: "sample.json")
-    preview
+    "test/support/fixtures/portfolio_performance/sample.json"
+    |> File.read!()
+    |> parse!("sample.json")
   end
 
   # The Imports page's apply params on a fresh instance: every file name
@@ -68,18 +78,8 @@ defmodule Portfolixir.LockRace.DefaultPortfolioTest do
        LockRace.query?(~s(INSERT INTO "portfolios"))}
 
   defp api_create_cash_account do
-    conn =
-      build_conn()
-      |> put_req_header("accept", "application/json")
-      |> put_req_header("content-type", "application/json")
-      |> put_req_header("authorization", "Bearer test-api-token")
-      |> post(
-        "/api/v1/cash_accounts",
-        Jason.encode!(%{
-          "cash_account" => %{"name" => "Synthetic Agent Cash", "currency_code" => "EUR"}
-        })
-      )
-
+    account = %{"name" => "Synthetic Agent Cash", "currency_code" => "EUR"}
+    conn = api_request(:post, "/api/v1/cash_accounts", %{"cash_account" => account})
     {conn.status, Jason.decode!(conn.resp_body)}
   end
 
