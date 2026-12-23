@@ -618,6 +618,40 @@ defmodule Portfolixir.Imports.CashCorrectionTest do
     assert states(listed(preview, portfolio)) == [{3, :edited}]
   end
 
+  # User story (#1194; ADR-0053 A11, K26):
+  # As the operator who corrected a dividend from a converter's file and
+  # later drops the fuller export of the same row, with its Gesamtpreis,
+  # I want the dividend offered for correction again,
+  # so that the correction's own write never counts as an edit of mine.
+  test "A11: a booking corrected once is corrected again by a fuller file" do
+    portfolio = portfolio!("Corrected twice")
+
+    file = fn total ->
+      parse!(
+        csv([
+          "2026-03-02;Einlage;;;;1.100,00;;;;Test-Cash;;;",
+          "2026-05-15;Dividende;Arbolia Inc.;10;;10,00;0,50;-1,00;#{total};Test-Cash;;;"
+        ]),
+        "dividend.csv"
+      )
+    end
+
+    apply!(old_reading(file.("")), portfolio)
+    assert balances(portfolio) == %{"Test-Cash" => "1111"}
+
+    for {total, from, to, difference, balance} <- [
+          {"", "10", "9", "-1", "1110"},
+          {"10,50", "9", "9.5", "0.5", "1110.5"}
+        ] do
+      items = listed(file.(total), portfolio)
+      assert {total, states(items)} == {total, [{3, :confirm}]}
+      assert lines(items) == [{3, from, to, difference, [gross_amount: {from, to}]}]
+
+      assert [%Item{row: 3}] = correct!(file.(total), portfolio)
+      assert {total, balances(portfolio)} == {total, %{"Test-Cash" => balance}}
+    end
+  end
+
   # User story (#1194; ADR-0053 A11):
   # As the operator who gave an imported dividend, whose row states no share
   # count, its count by hand,
