@@ -107,11 +107,6 @@ defmodule Portfolixir.LockRace.SecurityMergeSplitTest do
 
   defp source_exists?(w), do: Repo.get(Security, w.source.id) != nil
 
-  defp bookings_lock?(%{source: "transactions", query: query}) when is_binary(query),
-    do: query =~ "FOR UPDATE"
-
-  defp bookings_lock?(_metadata), do: false
-
   # User story (security review 2026-10-12, H60; ADR-0050 §9, §10; ADR-0036,
   # risk-tier):
   # As the operator merging a security into another while a split of the
@@ -192,7 +187,7 @@ defmodule Portfolixir.LockRace.SecurityMergeSplitTest do
     digest = approved(w)
 
     {merged, deleted} =
-      LockRace.race!(db, {fn -> merge(w, digest) end, &bookings_lock?/1}, fn ->
+      LockRace.race!(db, {fn -> merge(w, digest) end, LockRace.locks?("transactions")}, fn ->
         Splits.delete_split(owner(), row_a)
       end)
 
@@ -241,7 +236,7 @@ defmodule Portfolixir.LockRace.SecurityMergeSplitTest do
     {deleted, merged} =
       LockRace.race!(
         db,
-        {fn -> Splits.delete_split(owner(), row_a) end, &bookings_lock?/1},
+        {fn -> Splits.delete_split(owner(), row_a) end, LockRace.locks?("transactions")},
         fn -> merge(w, digest) end
       )
 
@@ -253,26 +248,6 @@ defmodule Portfolixir.LockRace.SecurityMergeSplitTest do
     assert split_portfolios(w.source) == [w.b.portfolio.id]
     assert quantity(w.a, w.target) == Decimal.new("10.000000000000")
     assert quantity(w.b, w.source) == Decimal.new("20.000000")
-  end
-
-  # The two sequential orders the races must each end like.
-  test "a split booked after the merge fans out to every merged-in portfolio" do
-    w = world("Sequential Merge First")
-    assert {:ok, _record, :applied} = merge(w, approved(w))
-    assert {:ok, [_a, _b]} = Splits.book_split(owner(), split_attrs(w.target))
-    assert split_portfolios(w.target) == Enum.sort([w.a.portfolio.id, w.b.portfolio.id])
-    assert quantity(w.a, w.target) == Decimal.new("20.000000")
-    assert quantity(w.b, w.target) == Decimal.new("20.000000")
-  end
-
-  test "a merge previewed after a split of the target is refused" do
-    w = world("Sequential Split First")
-    assert {:ok, [_row]} = Splits.book_split(owner(), split_attrs(w.target))
-
-    assert {:error, {:refused, guards}} =
-             Lifecycle.preview_security_merge(w.source.id, w.target.id)
-
-    assert Enum.any?(guards, &(&1.code == :split_event_mismatch and &1.passed == false))
   end
 
   # Two portfolios carry the split; a third is positioned before the split day

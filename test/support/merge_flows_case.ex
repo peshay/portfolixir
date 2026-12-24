@@ -1,16 +1,19 @@
 defmodule PortfolixirWeb.MergeFlowsCase do
   @moduledoc """
-  The flow section both merge previews share (Sprint 23 V2, #957; board
+  What both merge previews share: the flow section (Sprint 23 V2, #957; board
   `ux-design-2026-11-02-sprint23/01` ①b), read the way the operator reads
   it, and its parity with the API's `flow_changes` for the same pair: one
   row per entry, in the API's order, with its kind, date, collapsed booking,
-  quantity and amount. Used by the cash, the depot and the security merge
-  LiveView tests; every figure in them is synthetic.
+  quantity and amount; and a choice, answered by the card that says it. Used
+  by the cash, the depot and the security merge LiveView tests; every figure
+  in them is synthetic.
   """
   import ExUnit.Assertions
   import Phoenix.ConnTest
   import Phoenix.LiveViewTest
   import Plug.Conn
+
+  alias Plug.Conn.Query
 
   @endpoint PortfolixirWeb.Endpoint
 
@@ -23,6 +26,27 @@ defmodule PortfolixirWeb.MergeFlowsCase do
   ]
 
   @basis "One entry per flow of the time-weighted return that removing the duplicates drops or moves · amounts in the account's currency"
+
+  @doc """
+  Answers a choice of the dialog the way the operator does: the card whose text
+  starts with `words` sends its own radio, with the rest of the form as it
+  stands. Afterwards that card is the marked one of its question.
+  """
+  def answer(view, dialog, words) do
+    form = "#{dialog} form[data-role='merge-choice-form']"
+
+    card = fn ->
+      find(view, form, "label") |> Enum.filter(&String.starts_with?(text(&1), words))
+    end
+
+    assert [{_label, _attributes, _children} = picked] = card.(), "no one card says #{words}"
+
+    [name, value] = for field <- ~w(name value), do: picked |> Floki.find("input") |> attr(field)
+    view |> form(form, Query.decode("#{name}=#{value}")) |> render_change()
+
+    marked = find(view, form, "input[name='#{name}'][checked]")
+    assert marked != [] and marked == Floki.find(card.(), "input"), "“#{words}” is not marked"
+  end
 
   @doc "The \"true\" outcome's `flow_changes` the API answers at `path`."
   def api_flow_changes(path) do

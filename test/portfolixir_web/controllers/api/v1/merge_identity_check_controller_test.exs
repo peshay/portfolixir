@@ -14,32 +14,26 @@ defmodule PortfolixirWeb.Api.V1.MergeIdentityCheckControllerTest do
   # Every name, amount and quantity is synthetic.
   use PortfolixirWeb.ConnCase, async: false
 
-  alias Portfolixir.Actor
-  alias Portfolixir.Catalog
-  alias Portfolixir.Journal
-  alias Portfolixir.Ledger
+  import Portfolixir.DatabaseProbe, only: [journal_mark: 0]
+
+  import Portfolixir.WorldFixtures,
+    only: [
+      cash!: 2,
+      create_security!: 1,
+      deliver_untraded!: 4,
+      deposit!: 3,
+      depot!: 3,
+      portfolio!: 1
+    ]
+
+  import PortfolixirWeb.ConnCase, only: [api_conn: 1]
+
   alias Portfolixir.Lifecycle.MergeRecord
   alias Portfolixir.MisplannedWrite
-  alias Portfolixir.Portfolios
   alias Portfolixir.Repo
 
-  import Ecto.Query, only: [from: 2]
-
-  defp agent, do: Actor.api_token_rw("synthetic-agent")
-
   setup %{conn: conn} do
-    conn =
-      conn
-      |> put_req_header("accept", "application/json")
-      |> put_req_header("authorization", "Bearer test-api-token")
-
-    {:ok, portfolio} =
-      Portfolios.create_portfolio(Actor.owner_ui(), %{
-        name: "Identity API",
-        base_currency_code: "EUR"
-      })
-
-    %{conn: conn, portfolio: portfolio}
+    %{conn: api_conn(conn), portfolio: portfolio!("Identity API")}
   end
 
   # User story:
@@ -58,15 +52,22 @@ defmodule PortfolixirWeb.Api.V1.MergeIdentityCheckControllerTest do
   test "a merge that would not add up answers 409 identity_check_failed", ctx do
     target = cash!(ctx.portfolio, "Savings")
     source = cash!(ctx.portfolio, "Savings (old)")
-    deposit!(ctx.portfolio, target, "500.00", ~D[2025-01-02])
-    deposit!(ctx.portfolio, source, "250.00", ~D[2025-01-03])
+    deposit!(%{portfolio: ctx.portfolio, cash: target}, "500.00", ~D[2025-01-02])
+    deposit!(%{portfolio: ctx.portfolio, cash: source}, "250.00", ~D[2025-01-03])
 
     broker = cash!(ctx.portfolio, "Broker cash")
     depot_t = depot!(ctx.portfolio, broker, "Depot 1")
     depot_s = depot!(ctx.portfolio, broker, "Depot 2")
-    security = security!("Synthetic Identity ETF")
-    delivery!(ctx.portfolio, depot_t, security, "10", ~D[2025-01-02])
-    delivery!(ctx.portfolio, depot_s, security, "4", ~D[2025-01-03])
+    security = create_security!(name: "Synthetic Identity ETF", ticker: nil)
+
+    for {depot, quantity, day} <- [
+          {depot_t, "10", ~D[2025-01-02]},
+          {depot_s, "4", ~D[2025-01-03]}
+        ],
+        do:
+          deliver_untraded!(%{portfolio: ctx.portfolio, depot: depot}, security, quantity,
+            date: day
+          )
 
     cash_digest = digest(ctx.conn, "cash_accounts", source.id, target.id)
     depot_digest = digest(ctx.conn, "securities_accounts", depot_s.id, depot_t.id)
@@ -130,67 +131,5 @@ defmodule PortfolixirWeb.Api.V1.MergeIdentityCheckControllerTest do
     |> get("/api/v1/#{collection}/#{source_id}/merge_preview?target_id=#{target_id}")
     |> json_response(200)
     |> get_in(["data", "plan_digest"])
-  end
-
-  defp cash!(portfolio, name) do
-    {:ok, cash} =
-      Portfolios.create_cash_account(Actor.owner_ui(), %{
-        portfolio_id: portfolio.id,
-        name: name,
-        currency_code: "EUR"
-      })
-
-    cash
-  end
-
-  defp depot!(portfolio, cash, name) do
-    {:ok, depot} =
-      Portfolios.create_securities_account(Actor.owner_ui(), %{
-        portfolio_id: portfolio.id,
-        cash_account_id: cash.id,
-        name: name
-      })
-
-    depot
-  end
-
-  defp security!(name) do
-    {:ok, security} =
-      Catalog.create_security(Actor.owner_ui(), %{name: name, currency_code: "EUR"})
-
-    security
-  end
-
-  defp deposit!(portfolio, cash, amount, date) do
-    {:ok, tx} =
-      Ledger.create_transaction(agent(), %{
-        portfolio_id: portfolio.id,
-        cash_account_id: cash.id,
-        type: "deposit",
-        date: date,
-        gross_amount: amount,
-        currency_code: "EUR"
-      })
-
-    tx
-  end
-
-  defp delivery!(portfolio, depot, security, quantity, date) do
-    {:ok, tx} =
-      Ledger.create_transaction(agent(), %{
-        portfolio_id: portfolio.id,
-        securities_account_id: depot.id,
-        security_id: security.id,
-        type: "inbound_delivery",
-        date: date,
-        quantity: quantity,
-        currency_code: "EUR"
-      })
-
-    tx
-  end
-
-  defp journal_mark do
-    Repo.one(from(e in Journal.Entry, select: max(e.id))) || 0
   end
 end

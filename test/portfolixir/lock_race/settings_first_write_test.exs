@@ -1,14 +1,13 @@
 defmodule Portfolixir.LockRace.SettingsFirstWriteTest do
-  # The journaled setting writes besides the crash benchmark (#1356, Sprint
-  # 29's edge/order lens on #1458): the default view and the news
-  # clustering's two settings, raced on two real connections by the
-  # lock-order harness (#996). With no setting stored, the prior read's FOR
-  # UPDATE locks no row, so two first writes both read "none", the later one
-  # replaces the first's value and its journal entry still says there was
-  # nothing before. Each write now takes the transaction advisory lock on
-  # the setting's key that `set_crash_benchmark` took in Sprint 29, before
-  # the prior read, so the second waits for the first's commit and its
-  # entry's before is the first's after.
+  # The journaled setting writes (#1356, Sprint 29's edge/order lens on
+  # #1458; the crash benchmark's from ADR-0058 §1), raced on two real
+  # connections by the lock-order harness (#996). With no setting stored,
+  # the prior read's FOR UPDATE locks no row, so two first writes both read
+  # "none", the later one replaces the first's value and its journal entry
+  # still says there was nothing before. Each write now takes a transaction
+  # advisory lock on the setting's key before the prior read, so the second
+  # waits for the first's commit and its entry's before is the first's
+  # after.
   #
   # `Portfolixir.LockTable` row 27 registers the lock: one key per setting,
   # taken before any row lock.
@@ -18,10 +17,12 @@ defmodule Portfolixir.LockRace.SettingsFirstWriteTest do
   use ExUnit.Case, async: false
 
   alias Portfolixir.Actor
+  alias Portfolixir.Catalog.Quotes
   alias Portfolixir.Journal
   alias Portfolixir.LockRace
   alias Portfolixir.Repo
   alias Portfolixir.Settings
+  alias Portfolixir.WorldFixtures
 
   @moduletag :lock_race
 
@@ -34,68 +35,59 @@ defmodule Portfolixir.LockRace.SettingsFirstWriteTest do
     :ok
   end
 
-  defp entries(key) do
-    Journal.list_entries(resource_type: "setting")
-    |> Enum.filter(&(&1.after["key"] == key))
+  # A security the crash benchmark takes: one with a stored quote.
+  defp index!(name) do
+    security = WorldFixtures.create_security!(name: name, ticker: nil)
+
+    {:ok, _count} =
+      Quotes.upsert_many(security.id, [%{date: ~D[2020-02-19], close: "100", source: "manual"}])
+
+    security.id
   end
 
-  defp assert_chained(key, first_value, second_value) do
-    [later, earlier] = entries(key)
-
-    assert earlier.before == nil
-    assert earlier.after["value"] == first_value
-    assert later.before["value"] == first_value
-    assert later.after["value"] == second_value
-  end
-
-  # User story (#1356; ADR-0054 §3, every write journaled):
+  # User story (#1356; ADR-0054 §3, every write journaled; ADR-0058 §1):
   # As the operator reading the journal,
-  # I want two writes of the default view or of a news clustering setting,
-  # even the first two at once, to chain: the later one's before is the
-  # earlier one's after,
+  # I want two writes of one setting, even the first two at once, to chain:
+  # the later one's before is the earlier one's after,
   # so that the journal never claims a value replaced nothing.
   #
-  # Acceptance criteria:
-  # - With no setting stored, a second writer waits for the first, for the
-  #   default view and for both news settings.
+  # Acceptance criteria, for each setting that journals its writes:
+  # - With no setting stored, a second writer waits for the first.
   # - The stored value is the second's; the second's entry names the
   #   first's value as its before.
-  test "two first default-view writes wait for each other and chain in the journal",
-       %{db: db} do
-    {:ok, :ok} =
+  test "two first writes of a setting wait for each other and chain in the journal", %{db: db} do
+    half = Decimal.new("0.5")
+    [index_a, index_b] = for name <- ["A", "B"], do: index!("Synthetic Race Index #{name}")
+
+    rows = [
+      {"default_view_id", &Settings.set_default_view/2, {11, "11"}, {12, "12"}},
+      {"news_cluster_window_hours", &Settings.set_news_cluster_window_hours/2, {24, "24"},
+       {48, "48"}},
+      {"news_cluster_similarity", &Settings.set_news_cluster_similarity/2, {half, "0.5"},
+       {Decimal.new("0.75"), "0.75"}},
+      {"crash_benchmark_security_id", &Settings.set_crash_benchmark/2, {index_a, "#{index_a}"},
+       {index_b, "#{index_b}"}},
+      {"period_quick_choice", &Settings.set_period_quick_choice(&1, &2, fn -> :ok end),
+       {["ytd", "1y"], "ytd,1y"}, {["max"], "max"}}
+    ]
+
+    for {key, write, {first, first_stored}, {second, second_stored}} <- rows do
       LockRace.race!(
         db,
-        {fn -> Settings.set_default_view(Actor.owner_ui(), 11) end,
-         LockRace.query?("FOR UPDATE")},
-        fn -> Settings.set_default_view(Actor.api_token_rw("mcp"), 12) end
+        {fn -> write.(Actor.owner_ui(), first) end, LockRace.query?("FOR UPDATE")},
+        fn -> write.(Actor.api_token_rw("mcp"), second) end,
+        row: key
       )
 
-    assert_chained("default_view_id", "11", "12")
-  end
-
-  test "two first writes of each news setting wait for each other and chain in the journal",
-       %{db: db} do
-    {:ok, :ok} =
-      LockRace.race!(
-        db,
-        {fn -> Settings.set_news_cluster_window_hours(Actor.owner_ui(), 24) end,
-         LockRace.query?("FOR UPDATE")},
-        fn -> Settings.set_news_cluster_window_hours(Actor.api_token_rw("mcp"), 48) end
-      )
-
-    assert Settings.news_cluster_window_hours() == 48
-    assert_chained("news_cluster_window_hours", "24", "48")
-
-    {:ok, :ok} =
-      LockRace.race!(
-        db,
-        {fn -> Settings.set_news_cluster_similarity(Actor.owner_ui(), Decimal.new("0.5")) end,
-         LockRace.query?("FOR UPDATE")},
-        fn ->
-          Settings.set_news_cluster_similarity(Actor.api_token_rw("mcp"), Decimal.new("0.75"))
+      entries =
+        for entry <- Journal.list_entries(resource_type: "setting"), entry.after["key"] == key do
+          {entry.before["value"], entry.after["value"]}
         end
-      )
 
-    assert_chained("news_cluster_similarity", "0.5", "0.75")
+      assert {key, entries} ==
+               {key, [{first_stored, second_stored}, {nil, first_stored}]}
+
+      assert {key, Settings.get(key)} == {key, second_stored}
+    end
   end
 end

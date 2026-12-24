@@ -1,192 +1,125 @@
 defmodule Portfolixir.Lifecycle.DeleteTest do
   # ADR-0050 §11 and §16 invariant 11 (risk-tier: audit, ADR-0036): the three
-  # existing delete paths — a cash account, a depot, a security — hardened.
-  # A row is deleted only when nothing references it; its memberships (bucket
-  # links, position overrides, category assignments) are removed through their
-  # journaled writers before it, never by a database cascade; the row is
-  # locked FOR UPDATE before the check, and the delete declares every foreign
-  # key onto its table, so a reference that appears after the check is a
-  # refusal, never a crash.
+  # delete paths, of a cash account, a depot and a security. A row is deleted
+  # only when nothing references it; its memberships (bucket links, position
+  # overrides, category assignments, position targets, former ISINs) are
+  # removed through their journaled writers before it, never by a database
+  # cascade (`lifecycle_foreign_key_dispositions_test.exs` reads that from the
+  # database); the row is locked before the check, and the delete declares
+  # every foreign key onto its table, so a reference that appears after the
+  # check is a refusal, never a crash. Every name and figure is synthetic.
   use Portfolixir.DataCase, async: true
+
+  import Portfolixir.DatabaseProbe, only: [capture_queries: 1, entries_since: 1, journal_mark: 0]
+  import Portfolixir.NewsFixtures, only: [feed!: 1, watched!: 2]
+  import Portfolixir.PPExport, only: [isin: 2]
+
+  import Portfolixir.WorldFixtures,
+    only: [
+      assign!: 2,
+      base_world: 0,
+      bucket!: 1,
+      buy!: 2,
+      buy!: 3,
+      cash!: 2,
+      cash_transfer!: 5,
+      category!: 2,
+      create_security!: 1,
+      deposit!: 3,
+      depot!: 3,
+      put_quote!: 3,
+      put_quotes!: 2,
+      put_targets!: 2,
+      security_transfer!: 6,
+      tree!: 1
+    ]
 
   alias Portfolixir.Actor
   alias Portfolixir.Buckets
   alias Portfolixir.Buckets.PositionBucketOverride
   alias Portfolixir.Catalog
-  alias Portfolixir.Classifications
-  alias Portfolixir.Journal
+  alias Portfolixir.Catalog.Security
+  alias Portfolixir.Classifications.Assignment
+  alias Portfolixir.Interleave
+  alias Portfolixir.Journal.Serializer
   alias Portfolixir.Knowledge
   alias Portfolixir.Knowledge.Events
-  alias Portfolixir.Ledger
   alias Portfolixir.Lifecycle.Delete
   alias Portfolixir.Lifecycle.ForeignKeys
+  alias Portfolixir.LockRace
+  alias Portfolixir.News.Ingest
+  alias Portfolixir.News.Item
+  alias Portfolixir.News.Parser.Item, as: Parsed
   alias Portfolixir.Portfolios
-  alias Portfolixir.Portfolios.Targets
-  alias Portfolixir.WorldFixtures
+  alias Portfolixir.Portfolios.CashAccount
+  alias Portfolixir.Portfolios.SecuritiesAccount
+  alias Portfolixir.StoredRows
 
   defp agent, do: Actor.api_token_rw("synthetic-agent")
 
-  defp cash_account!(world, name) do
-    {:ok, account} =
-      Portfolios.create_cash_account(Actor.owner_ui(), %{
-        portfolio_id: world.portfolio.id,
-        name: name,
-        currency_code: "EUR"
-      })
+  # The delete each context offers for the record.
+  defp delete(%CashAccount{} = cash), do: Portfolios.delete_cash_account(agent(), cash)
 
-    account
-  end
+  defp delete(%SecuritiesAccount{} = depot),
+    do: Portfolios.delete_securities_account(agent(), depot)
 
-  defp depot!(world, name) do
-    {:ok, depot} =
-      Portfolios.create_securities_account(Actor.owner_ui(), %{
-        portfolio_id: world.portfolio.id,
-        cash_account_id: world.cash.id,
-        name: name
-      })
+  defp delete(%Security{} = security), do: Catalog.delete_security(agent(), security)
 
-    depot
-  end
+  defp stored?(%schema{id: id}), do: Repo.get(schema, id) != nil
+  defp snapshot(%schema{id: id}), do: Serializer.snapshot(Repo.get!(schema, id))
 
-  defp tag_bucket!(name) do
-    {:ok, bucket} = Buckets.create_bucket(Actor.owner_ui(), %{name: name, dimension: "tag"})
-    bucket
-  end
+  # A security with every membership a delete removes for it: two category
+  # assignments, an override in each depot, a position target and a former
+  # ISIN.
+  defp member_security!(world) do
+    security = create_security!(name: "Mistake ETF", ticker: "MST", isin: isin("XT", 41))
+    core = category!(tree!("Strategy"), "Core")
+    europe = category!(tree!("Region"), "Europe")
+    assignments = for category <- [core, europe], do: assign!(security, category)
+    put_targets!(world, [{core, "0.3"}, {core, security, "0.1"}])
 
-  defp cash_transfer!(world, from, to, amount) do
-    {:ok, tx} =
-      Ledger.create_transaction(Actor.owner_ui(), %{
-        portfolio_id: world.portfolio.id,
-        cash_account_id: from.id,
-        counter_cash_account_id: to.id,
-        type: "cash_transfer",
-        date: ~D[2026-02-02],
-        gross_amount: amount,
-        currency_code: "EUR"
-      })
+    second = depot!(world.portfolio, world.cash, "Second Depot")
+    bucket = bucket!("Family")
 
-    tx
-  end
+    for depot <- [world.depot, second],
+        do: :ok = Buckets.set_position_override(Actor.owner_ui(), depot, security, [bucket.id])
 
-  defp security_transfer!(world, from, to, security, quantity) do
-    {:ok, tx} =
-      Ledger.create_transaction(Actor.owner_ui(), %{
-        portfolio_id: world.portfolio.id,
-        securities_account_id: from.id,
-        counter_securities_account_id: to.id,
-        security_id: security.id,
-        type: "security_transfer",
-        date: ~D[2026-02-02],
-        quantity: quantity,
-        currency_code: "EUR"
-      })
+    {:ok, %{security: security}} =
+      Catalog.record_isin_change(Actor.owner_ui(), security, isin("XT", 42))
 
-    tx
-  end
-
-  defp custom_category!(classification_name, category_name) do
-    {:ok, classification} =
-      Classifications.create_classification(Actor.owner_ui(), %{name: classification_name})
-
-    {:ok, category} =
-      Classifications.create_category(Actor.owner_ui(), %{
-        classification_id: classification.id,
-        name: category_name
-      })
-
-    {classification, category}
-  end
-
-  defp entries(resource_type, fun) do
-    [resource_type: resource_type]
-    |> Journal.list_entries()
-    |> Enum.filter(fun)
-  end
-
-  defp deleted_entries(resource_type, id) do
-    entries(resource_type, &(&1.operation == :delete and &1.resource_id == to_string(id)))
+    %{security: security, assignments: assignments, depots: [world.depot, second]}
   end
 
   describe "a referenced row is not deleted (§11)" do
     # User story:
-    # As the operator (or the agent) tidying up accounts,
-    # I want deleting a cash account that still carries history to be refused
-    # with what references it, counted,
-    # so that I know a merge, not a delete, is what I am after — and the
+    # As the operator (or the agent) tidying up accounts and securities,
+    # I want a delete of a row that still carries history to be refused with
+    # what references it, counted, and with the remedy that can work,
+    # so that I know a merge, not a delete, is what I am after, and the
     # history is never lost.
     #
     # Acceptance criteria:
-    # - A cash account referenced by a transaction through either leg, or by a
-    #   depot linked to it, is not deleted.
-    # - The answer counts the referencing transactions (each once, whichever
-    #   leg references it) and the linked depots.
-    # - Nothing is written: the account survives and no delete is journaled.
-    test "a cash account referenced through either leg or by a depot answers what, counted" do
-      world = WorldFixtures.base_world(cash_name: "Giro")
-      spare = cash_account!(world, "Spare")
+    # - A cash account referenced by a booking through either leg or by a
+    #   depot linked to it, a depot referenced through either leg, and a
+    #   security carrying bookings, quotes or events is not deleted.
+    # - The answer counts the referencing rows per table, a booking once
+    #   whichever leg references the row.
+    # - A merge carries all of these, so the remedy is a merge. A research
+    #   note can neither move nor vanish (ADR-0044 §3, ADR-0050 §9): a
+    #   security carrying one names retirement instead.
+    # - Nothing is written: the row survives and no delete is journaled.
+    test "the answer counts what references it and names a remedy that can work" do
+      world = base_world()
+      spare_cash = cash!(world.portfolio, "Spare")
+      spare_depot = depot!(world.portfolio, world.cash, "Spare Depot")
+      booked = create_security!(name: "Booked ETF", ticker: "BKD")
+      noted = create_security!(name: "Noted ETF", ticker: "NTD")
 
-      WorldFixtures.deposit!(world, "100", ~D[2026-01-02])
-      cash_transfer!(world, world.cash, spare, "40")
-
-      assert Portfolios.delete_cash_account(agent(), world.cash) ==
-               {:error, {:referenced, %{"transactions" => 2, "securities_accounts" => 1}}}
-
-      # Referenced only as the transfer's counter leg.
-      assert Portfolios.delete_cash_account(agent(), spare) ==
-               {:error, {:referenced, %{"transactions" => 1}}}
-
-      assert Portfolios.get_cash_account(world.cash.id)
-      assert Portfolios.get_cash_account(spare.id)
-      assert deleted_entries("cash_account", world.cash.id) == []
-      assert deleted_entries("cash_account", spare.id) == []
-    end
-
-    # User story:
-    # As the operator tidying up depots,
-    # I want deleting a depot that still carries bookings to be refused with
-    # what references it, counted,
-    # so that two depots at one broker are merged, not one of them emptied.
-    #
-    # Acceptance criteria:
-    # - A depot referenced by a transaction through either leg is not deleted.
-    # - The answer counts the referencing transactions.
-    test "a depot referenced through either leg answers what, counted" do
-      world = WorldFixtures.base_world()
-      second = depot!(world, "Second Depot")
-      security = WorldFixtures.create_security!(name: "Transfer ETF", ticker: "TRF")
-
-      WorldFixtures.buy!(world, security, quantity: "5")
-      security_transfer!(world, world.depot, second, security, "2")
-
-      assert Portfolios.delete_securities_account(agent(), world.depot) ==
-               {:error, {:referenced, %{"transactions" => 2}}}
-
-      # Referenced only as the transfer's counter leg.
-      assert Portfolios.delete_securities_account(agent(), second) ==
-               {:error, {:referenced, %{"transactions" => 1}}}
-
-      assert Portfolios.get_securities_account(world.depot.id)
-      assert Portfolios.get_securities_account(second.id)
-      assert deleted_entries("securities_account", second.id) == []
-    end
-
-    # User story:
-    # As the operator removing a duplicate security,
-    # I want a refused delete to say what references the security, counted,
-    # and whether merging it away could carry those references,
-    # so that the remedy I am pointed at is one that can work.
-    #
-    # Acceptance criteria:
-    # - Bookings, quotes and security events are counted per table.
-    # - A merge carries all three, so the remedy is a merge.
-    # - A research note can neither move nor vanish (ADR-0044 §3, ADR-0050 §9),
-    #   so a security carrying one names retirement as its remedy instead.
-    test "a security answers every reference, counted, and a remedy a merge could honour" do
-      world = WorldFixtures.base_world()
-      booked = WorldFixtures.create_security!(name: "Booked ETF", ticker: "BKD")
-
-      WorldFixtures.buy!(world, booked)
-      WorldFixtures.put_quotes!(booked, [{~D[2026-01-02], "100"}, {~D[2026-01-05], "101"}])
+      deposit!(world, "1000", ~D[2026-01-02])
+      cash_transfer!(world, world.cash, spare_cash, "40", ~D[2026-02-02])
+      buy!(world, booked, quantity: "5")
+      security_transfer!(world, world.depot, spare_depot, booked, "2", ~D[2026-02-02])
+      put_quotes!(booked, [{~D[2026-01-02], "100"}, {~D[2026-01-05], "101"}])
 
       {:ok, _event} =
         Events.create_event(Actor.owner_ui(), %{
@@ -196,12 +129,6 @@ defmodule Portfolixir.Lifecycle.DeleteTest do
           timing: "exact",
           source_quality: "primary"
         })
-
-      booked_refs = %{"transactions" => 1, "security_quotes" => 2, "security_events" => 1}
-      assert Catalog.delete_security(agent(), booked) == {:error, {:referenced, booked_refs}}
-      assert Delete.remedy(booked, booked_refs) == :merge
-
-      noted = WorldFixtures.create_security!(name: "Noted ETF", ticker: "NTD")
 
       {:ok, _note} =
         Knowledge.append_note(Actor.owner_ui(), %{
@@ -213,229 +140,143 @@ defmodule Portfolixir.Lifecycle.DeleteTest do
           as_of: ~D[2026-08-01]
         })
 
-      noted_refs = %{"security_notes" => 1}
-      assert Catalog.delete_security(agent(), noted) == {:error, {:referenced, noted_refs}}
-      assert Delete.remedy(noted, noted_refs) == :retire
+      mark = journal_mark()
 
-      assert Catalog.get_security(booked.id)
-      assert Catalog.get_security(noted.id)
-      assert deleted_entries("security", booked.id) == []
-    end
+      for {what, record, referenced_by, remedy} <- [
+            {"a cash account", world.cash, %{"transactions" => 3, "securities_accounts" => 2},
+             :merge},
+            {"a cash account only a transfer goes to", spare_cash, %{"transactions" => 1},
+             :merge},
+            {"a depot", world.depot, %{"transactions" => 2}, :merge},
+            {"a depot only a transfer goes to", spare_depot, %{"transactions" => 1}, :merge},
+            {"a security with bookings, quotes and an event", booked,
+             %{"transactions" => 2, "security_quotes" => 2, "security_events" => 1}, :merge},
+            {"a security with a research note", noted, %{"security_notes" => 1}, :retire}
+          ] do
+        assert {what, delete(record)} == {what, {:error, {:referenced, referenced_by}}}
+        assert {what, Delete.remedy(record, referenced_by)} == {what, remedy}
+        assert stored?(record), what
+      end
 
-    test "an account or depot is always pointed at a merge" do
-      world = WorldFixtures.base_world()
-
-      assert Delete.remedy(world.cash, %{"transactions" => 1}) == :merge
-      assert Delete.remedy(world.depot, %{"transactions" => 1}) == :merge
+      assert entries_since(mark) == []
     end
   end
 
   describe "memberships are removed through their journaled writers (§11)" do
     # User story:
     # As the operator reading the audit journal after a delete,
-    # I want every view membership the deleted account carried to leave its
-    # own journal entry, written by the same writer that set it,
-    # so that no bucket link vanishes behind the database's back (ADR-0017,
-    # ADR-0024 point 4: view membership is retroactive).
+    # I want every membership the deleted row carried to leave its own
+    # journal entry, written by the same writer that set it,
+    # so that no bucket link, override or category assignment vanishes behind
+    # the database's back (ADR-0017, ADR-0024 point 4: view membership is
+    # retroactive).
     #
     # Acceptance criteria:
-    # - The bucket links of a deleted cash account are removed with one
-    #   aggregate cash_account_bucket_assignment entry, before the account's
-    #   own delete entry, under the deleting actor.
-    # - An account with no links leaves no such entry (a write that changes
-    #   nothing is not journaled).
+    # - A cash account's bucket links and a depot's default buckets leave one
+    #   aggregate entry each; every position override, a set-empty one
+    #   included, every category assignment, position target and former ISIN
+    #   leaves a delete of its own.
+    # - They stand before the row's own delete entry, all under the deleting
+    #   actor. A row without memberships leaves its delete entry alone.
+    # - A delete entry keeps the row as stored in its before-image and stores
+    #   a null after-image (ADR-0017, amendment of 2026-11-04).
     # - The buckets themselves survive.
     test "a cash account's bucket links leave one aggregate entry, before the row's" do
-      world = WorldFixtures.base_world()
-      family = tag_bucket!("Family")
-      guest = tag_bucket!("Guest")
-      tagged = cash_account!(world, "Tagged")
-      plain = cash_account!(world, "Plain")
+      world = base_world()
+      buckets = for name <- ["Family", "Guest"], do: bucket!(name)
+      tagged = cash!(world.portfolio, "Tagged")
+      plain = cash!(world.portfolio, "Plain")
+      :ok = Buckets.set_cash_account_buckets(Actor.owner_ui(), tagged, Enum.map(buckets, & &1.id))
 
-      :ok = Buckets.set_cash_account_buckets(Actor.owner_ui(), tagged, [family.id, guest.id])
+      mark = journal_mark()
+      assert {:ok, _} = delete(tagged)
+      assert {:ok, _} = delete(plain)
 
-      assert {:ok, _} = Portfolios.delete_cash_account(agent(), tagged)
-      assert {:ok, _} = Portfolios.delete_cash_account(agent(), plain)
+      assert [links, row, plain_row] = entries_since(mark)
+      assert links.resource_type == "cash_account_bucket_assignment"
+      assert links.after == %{"id" => nil, "cash_account_id" => tagged.id, "bucket_ids" => []}
 
+      for {entry, account} <- [{row, tagged}, {plain_row, plain}] do
+        assert {entry.resource_type, entry.operation, entry.resource_id} ==
+                 {"cash_account", :delete, "#{account.id}"}
+      end
+
+      assert Enum.uniq(for e <- [links, row, plain_row], do: e.actor_type) == [:api_token_rw]
       assert Buckets.cash_account_bucket_ids(tagged.id) == []
-
-      assert [removal] =
-               entries(
-                 "cash_account_bucket_assignment",
-                 &(&1.after["cash_account_id"] == tagged.id)
-               )
-               |> Enum.filter(&(&1.actor_type == :api_token_rw))
-
-      assert removal.after["bucket_ids"] == []
-      assert [row_delete] = deleted_entries("cash_account", tagged.id)
-      assert row_delete.actor_type == :api_token_rw
-      assert removal.id < row_delete.id
-
-      assert entries(
-               "cash_account_bucket_assignment",
-               &(&1.after["cash_account_id"] == plain.id)
-             ) == []
-
-      assert Buckets.get_bucket(family.id)
-      assert Buckets.get_bucket(guest.id)
+      assert Enum.all?(buckets, &stored?/1)
     end
 
-    # User story:
-    # As the operator deleting an empty depot,
-    # I want its default buckets and every per-position override to be
-    # removed journaled, one entry for the depot and one per position,
-    # so that the journal shows which positions were viewed where.
-    #
-    # Acceptance criteria:
-    # - One depot_bucket_assignment entry for the default set.
-    # - One position_bucket_override delete per position, an explicit-empty
-    #   override included.
-    # - No override row survives.
     test "a depot's default buckets and overrides leave one entry per depot and per position" do
-      world = WorldFixtures.base_world()
-      family = tag_bucket!("Family")
-      depot = depot!(world, "Spare Depot")
-      alpha = WorldFixtures.create_security!(name: "Alpha ETF", ticker: "ALP")
-      beta = WorldFixtures.create_security!(name: "Beta ETF", ticker: "BET")
+      world = base_world()
+      family = bucket!("Family")
+      depot = depot!(world.portfolio, world.cash, "Spare Depot")
+      alpha = create_security!(name: "Alpha ETF", ticker: "ALP")
+      beta = create_security!(name: "Beta ETF", ticker: "BET")
 
       :ok = Buckets.set_depot_default_buckets(Actor.owner_ui(), depot, [family.id])
       :ok = Buckets.set_position_override(Actor.owner_ui(), depot, alpha, [family.id])
       :ok = Buckets.set_position_override(Actor.owner_ui(), depot, beta, [])
 
-      assert {:ok, _} = Portfolios.delete_securities_account(agent(), depot)
+      mark = journal_mark()
+      assert {:ok, _} = delete(depot)
+      written = entries_since(mark)
 
-      assert [default_removal] =
-               entries(
-                 "depot_bucket_assignment",
-                 &(&1.after["securities_account_id"] == depot.id and
-                     &1.actor_type == :api_token_rw)
-               )
+      assert {%{resource_type: "securities_account", operation: :delete}, removed} =
+               List.pop_at(written, -1)
 
-      assert default_removal.after["bucket_ids"] == []
+      assert [defaults] = for(e <- removed, e.resource_type == "depot_bucket_assignment", do: e)
 
-      override_removals =
-        entries(
-          "position_bucket_override",
-          &(&1.operation == :delete and &1.before["securities_account_id"] == depot.id)
-        )
+      assert defaults.after ==
+               %{"id" => nil, "securities_account_id" => depot.id, "bucket_ids" => []}
 
-      assert override_removals |> Enum.map(& &1.before["security_id"]) |> Enum.sort() ==
-               Enum.sort([alpha.id, beta.id])
+      assert [_, _] = overrides = removed -- [defaults]
 
-      assert Enum.all?(override_removals, &(&1.actor_type == :api_token_rw))
+      for entry <- overrides do
+        assert {entry.resource_type, entry.operation, entry.after} ==
+                 {"position_bucket_override", :delete, nil}
+      end
+
+      assert Map.new(overrides, &{&1.before["security_id"], &1.before["bucket_ids"]}) ==
+               %{alpha.id => [family.id], beta.id => []}
+
+      assert Enum.uniq(for e <- written, do: e.actor_type) == [:api_token_rw]
       assert Buckets.position_override(depot.id, alpha.id) == :inherit
       assert Buckets.position_override(depot.id, beta.id) == :inherit
-      assert [_] = deleted_entries("securities_account", depot.id)
     end
 
-    # User story:
-    # As the operator deleting a security I created by mistake,
-    # I want its category assignments and its position overrides to be removed
-    # through their journaled writers,
-    # so that a classification or a view never loses a member silently.
-    #
-    # Acceptance criteria:
-    # - One security_category_assignment delete per assignment, with the
-    #   assignment as its before-image.
-    # - One position_bucket_override delete per depot the security was
-    #   overridden in.
-    # - Both land before the security's own delete entry.
-    test "a security's category assignments and overrides are removed journaled" do
-      world = WorldFixtures.base_world()
-      family = tag_bucket!("Family")
-      security = WorldFixtures.create_security!(name: "Mistake ETF", ticker: "MST")
-      {strategy, core} = custom_category!("Strategy", "Core")
-      {region, europe} = custom_category!("Region", "Europe")
+    test "a security's assignments, overrides, targets and former ISINs leave a delete each" do
+      world = base_world()
+      member = member_security!(world)
+      stored = snapshot(member.security)
+      assignments = Enum.map(member.assignments, &snapshot/1)
 
-      {:ok, _} =
-        Classifications.assign_security(Actor.owner_ui(), security.id, strategy.id, core.id)
+      mark = journal_mark()
+      assert {:ok, _} = delete(member.security)
+      written = entries_since(mark)
 
-      {:ok, _} =
-        Classifications.assign_security(Actor.owner_ui(), security.id, region.id, europe.id)
+      assert Enum.uniq(for e <- written, do: {e.operation, e.after, e.actor_type}) ==
+               [{:delete, nil, :api_token_rw}]
 
-      :ok = Buckets.set_position_override(Actor.owner_ui(), world.depot, security, [family.id])
+      {row, removed} = List.pop_at(written, -1)
+      assert {row.resource_type, row.resource_id} == {"security", "#{member.security.id}"}
+      assert row.before == stored
 
-      assert {:ok, _} = Catalog.delete_security(agent(), security)
+      by_type = Enum.group_by(removed, & &1.resource_type, & &1.before)
 
-      assignment_removals =
-        entries(
-          "security_category_assignment",
-          &(&1.operation == :delete and &1.before["security_id"] == security.id)
-        )
+      assert Map.new(by_type, fn {type, rows} -> {type, length(rows)} end) == %{
+               "security_category_assignment" => 2,
+               "position_bucket_override" => 2,
+               "target" => 1,
+               "security_identifier_alias" => 1
+             }
 
-      assert assignment_removals |> Enum.map(& &1.before["classification_id"]) |> Enum.sort() ==
-               Enum.sort([strategy.id, region.id])
+      assert Enum.sort(by_type["security_category_assignment"]) == Enum.sort(assignments)
 
-      assert [override_removal] =
-               entries(
-                 "position_bucket_override",
-                 &(&1.operation == :delete and &1.before["security_id"] == security.id)
-               )
+      assert by_type["position_bucket_override"] |> Enum.map(& &1["securities_account_id"]) ==
+               Enum.map(member.depots, & &1.id)
 
-      assert override_removal.before["securities_account_id"] == world.depot.id
-      assert [row_delete] = deleted_entries("security", security.id)
-
-      for entry <- [override_removal | assignment_removals] do
-        assert entry.actor_type == :api_token_rw
-        assert entry.id < row_delete.id
-      end
-
-      assert Classifications.get_assignment(security.id, strategy.id) == nil
-      assert Buckets.position_override(world.depot.id, security.id) == :inherit
-    end
-  end
-
-  describe "no cascade removes a membership (§16 invariant 11)" do
-    # User story:
-    # As the maintainer of the audit trail,
-    # I want the database itself to refuse deleting an account, a depot or a
-    # security that still carries a membership,
-    # so that a future delete path that forgets the journaled removal fails
-    # loudly instead of losing the membership silently.
-    #
-    # Acceptance criteria:
-    # - A raw delete (journal actor set, so the guard is not what refuses it)
-    #   of a row that still has a bucket link, an override or a category
-    #   assignment is refused with the membership's foreign key.
-    test "a raw delete of a row that still carries a membership is refused by the database" do
-      world = WorldFixtures.base_world()
-      family = tag_bucket!("Family")
-      tagged = cash_account!(world, "Tagged")
-      depot = depot!(world, "Overridden Depot")
-      overridden = WorldFixtures.create_security!(name: "Override ETF", ticker: "OVR")
-      security = WorldFixtures.create_security!(name: "Member ETF", ticker: "MBR")
-      {strategy, core} = custom_category!("Strategy", "Core")
-
-      :ok = Buckets.set_cash_account_buckets(Actor.owner_ui(), tagged, [family.id])
-      :ok = Buckets.set_position_override(Actor.owner_ui(), depot, overridden, [family.id])
-
-      {:ok, _} =
-        Classifications.assign_security(Actor.owner_ui(), security.id, strategy.id, core.id)
-
-      for {table, id, constraint} <- [
-            {"cash_accounts", tagged.id, "cash_account_buckets_cash_account_id_fkey"},
-            {"securities_accounts", depot.id,
-             "position_bucket_overrides_securities_account_id_fkey"},
-            {"securities", security.id, "security_category_assignments_security_id_fkey"}
-          ] do
-        error =
-          assert_raise Postgrex.Error, fn ->
-            Repo.transaction(fn ->
-              Repo.query!("SELECT set_config('portfolixir.journal_actor', 'owner_ui', true)")
-              Repo.query!("DELETE FROM #{table} WHERE id = $1", [id])
-            end)
-          end
-
-        # PostgreSQL reports a refusal through an ON DELETE RESTRICT key as
-        # restrict_violation (23001) from 18 on, and as foreign_key_violation
-        # (23503) before it; Ecto maps both to the same foreign-key
-        # constraint error, so the delete path's 409 holds on either.
-        assert %{postgres: %{code: code, constraint: ^constraint}} = error
-        assert code in [:foreign_key_violation, :restrict_violation]
-      end
-
-      assert Buckets.cash_account_bucket_ids(tagged.id) == [family.id]
-      assert Classifications.get_assignment(security.id, strategy.id)
+      assert Repo.all(from(a in Assignment, where: a.security_id == ^member.security.id)) == []
+      assert Buckets.position_override(world.depot.id, member.security.id) == :inherit
     end
   end
 
@@ -453,110 +294,81 @@ defmodule Portfolixir.Lifecycle.DeleteTest do
     # - The membership removals it had already made are rolled back with it,
     #   and nothing of it is journaled.
     test "a reference the check did not see is refused by a declared constraint" do
-      world = WorldFixtures.base_world()
-      family = tag_bucket!("Family")
-      raced = cash_account!(world, "Raced")
-      raced_depot = depot!(world, "Raced Depot")
-      security = WorldFixtures.create_security!(name: "Raced ETF", ticker: "RCD")
+      world = base_world()
+      family = bucket!("Family")
+      raced = cash!(world.portfolio, "Raced")
+      raced_depot = depot!(world.portfolio, world.cash, "Raced Depot")
+      security = create_security!(name: "Raced ETF", ticker: "RCD")
 
       :ok = Buckets.set_cash_account_buckets(Actor.owner_ui(), raced, [family.id])
       :ok = Buckets.set_depot_default_buckets(Actor.owner_ui(), raced_depot, [family.id])
 
-      {:ok, _} =
-        Ledger.create_transaction(Actor.owner_ui(), %{
-          portfolio_id: world.portfolio.id,
-          cash_account_id: raced.id,
-          type: "deposit",
-          date: ~D[2026-03-02],
-          gross_amount: "10",
-          currency_code: "EUR"
-        })
+      deposit!(%{world | cash: raced}, "10", ~D[2026-03-02])
+      buy!(%{world | depot: raced_depot}, security)
+      put_quote!(security, ~D[2026-03-02], "12")
 
-      WorldFixtures.buy!(%{world | depot: raced_depot}, security)
-      WorldFixtures.put_quote!(security, ~D[2026-03-02], "12")
+      mark = journal_mark()
 
-      assert Delete.remove(agent(), raced) == {:error, {:referenced, %{"transactions" => 1}}}
+      for {record, referenced_by} <- [
+            {raced, %{"transactions" => 1}},
+            {raced_depot, %{"transactions" => 1}},
+            {security, %{"transactions" => 1, "security_quotes" => 1}}
+          ] do
+        assert Delete.remove(agent(), record) == {:error, {:referenced, referenced_by}}
+        assert stored?(record)
+      end
 
-      assert Delete.remove(agent(), raced_depot) ==
-               {:error, {:referenced, %{"transactions" => 1}}}
-
-      assert Delete.remove(agent(), security) ==
-               {:error, {:referenced, %{"transactions" => 1, "security_quotes" => 1}}}
-
-      assert Portfolios.get_cash_account(raced.id)
-      assert Portfolios.get_securities_account(raced_depot.id)
-      assert Catalog.get_security(security.id)
       assert Buckets.cash_account_bucket_ids(raced.id) == [family.id]
       assert Buckets.depot_default_bucket_ids(raced_depot.id) == [family.id]
-
-      assert entries("cash_account_bucket_assignment", &(&1.actor_type == :api_token_rw)) == []
-      assert entries("depot_bucket_assignment", &(&1.actor_type == :api_token_rw)) == []
+      assert entries_since(mark) == []
     end
 
     # User story:
-    # As the maintainer of the delete path,
-    # I want the row locked FOR UPDATE before the reference check,
-    # so that a booking onto it waits for the delete instead of slipping in
-    # between the check and the delete.
+    # As the maintainer of the delete path (and the operator deleting a
+    # security while an agent merges another one into it, or edits its
+    # classification, targets or aliases),
+    # I want a delete to hold a row before it decides or removes anything on
+    # it, in the order the merges lock,
+    # so that a concurrent writer waits for the delete instead of slipping in
+    # between, failing on a row that went, or closing a deadlock.
     #
     # Acceptance criteria:
-    # - Each of the three deletes reads its row FOR UPDATE before it deletes.
-    test "each delete locks its row FOR UPDATE before it deletes it" do
-      world = WorldFixtures.base_world()
-      spare = cash_account!(world, "Lock Cash")
-      depot = depot!(world, "Lock Depot")
-      security = WorldFixtures.create_security!(name: "Lock ETF", ticker: "LCK")
+    # - Each delete locks its row FOR UPDATE before it deletes it.
+    # - A security's delete locks every depot its overrides name first, FOR
+    #   NO KEY UPDATE: depots before securities, as the merge does (§10).
+    # - Each membership it removes row by row (category assignments, position
+    #   targets, former ISINs) is read FOR UPDATE before the first one goes.
+    test "a delete locks before it removes, the depots of a security before the security" do
+      world = base_world()
 
-      queries =
-        capture_queries(fn ->
-          assert {:ok, _} = Portfolios.delete_cash_account(agent(), spare)
-          assert {:ok, _} = Portfolios.delete_securities_account(agent(), depot)
-          assert {:ok, _} = Catalog.delete_security(agent(), security)
-        end)
+      locked = fn table, mode -> ~r/ FROM "#{table}" .*#{mode}/s end
+      deleted = fn table -> ~r/^DELETE FROM "#{table}"/ end
+      row = fn table -> {locked.(table, "FOR UPDATE"), deleted.(table)} end
 
-      for table <- ~w(cash_accounts securities_accounts securities) do
-        lock = Enum.find_index(queries, &(&1 =~ ~r/FROM "#{table}".*FOR UPDATE/s))
-        delete = Enum.find_index(queries, &(&1 =~ ~r/^DELETE FROM "#{table}"/))
+      for {what, record, orders} <- [
+            {"a cash account", cash!(world.portfolio, "Lock Cash"), [row.("cash_accounts")]},
+            {"a depot", depot!(world.portfolio, world.cash, "Lock Depot"),
+             [row.("securities_accounts")]},
+            {"a security", member_security!(world).security,
+             [
+               row.("securities"),
+               {locked.("securities_accounts", "FOR NO KEY UPDATE"),
+                locked.("securities", "FOR UPDATE")},
+               row.("security_category_assignments"),
+               row.("portfolio_targets"),
+               row.("security_identifier_aliases")
+             ]}
+          ] do
+        {{:ok, _deleted}, queries} = capture_queries(fn -> delete(record) end)
 
-        assert lock, "no FOR UPDATE read of #{table}"
-        assert delete, "no delete of #{table}"
-        assert lock < delete
+        sent = fn pattern ->
+          Enum.find_index(queries, &(&1.query =~ pattern)) ||
+            flunk("#{what}: no query like #{inspect(pattern)}")
+        end
+
+        for {first, then} <- orders,
+            do: assert(sent.(first) < sent.(then), "#{what}: #{inspect(then)} came first")
       end
-    end
-
-    # User story (closing act, CR-3):
-    # As the operator deleting a security while an agent merges another
-    # security into it,
-    # I want the delete to take its locks in the merge's order,
-    # so that the two wait for each other instead of one failing with a
-    # database deadlock (a 500 where the contract answers 404 or 409).
-    #
-    # Acceptance criteria:
-    # - A security delete locks every depot its position overrides name,
-    #   FOR NO KEY UPDATE in id order, before it locks the security FOR
-    #   UPDATE — the security merge's order (ADR-0050 §10: depots before
-    #   securities).
-    test "a security delete locks its overrides' depots before the security" do
-      world = WorldFixtures.base_world()
-      other = depot!(world, "Second Depot")
-      security = WorldFixtures.create_security!(name: "Order ETF", ticker: "ORD")
-      bucket = tag_bucket!("Order bucket")
-
-      for depot <- [world.depot, other] do
-        :ok = Buckets.set_position_override(Actor.owner_ui(), depot, security, [bucket.id])
-      end
-
-      queries =
-        capture_queries(fn -> assert {:ok, _} = Catalog.delete_security(agent(), security) end)
-
-      depots =
-        Enum.find_index(queries, &(&1 =~ ~r/FROM "securities_accounts".*FOR NO KEY UPDATE/s))
-
-      row = Enum.find_index(queries, &(&1 =~ ~r/FROM "securities" .*FOR UPDATE/s))
-
-      assert depots, "no FOR NO KEY UPDATE read of the depots"
-      assert row, "no FOR UPDATE read of the security"
-      assert depots < row
     end
 
     # User story (the review of the commits after the closing act):
@@ -572,66 +384,30 @@ defmodule Portfolixir.Lifecycle.DeleteTest do
     #   on the security makes the delete answer {:error, :raced}: the
     #   security stays, and nothing is journaled.
     test "a security delete refuses a depot that gained an override after its lookup" do
-      world = WorldFixtures.base_world()
-      late = depot!(world, "Late Depot")
-      security = WorldFixtures.create_security!(name: "Late ETF", ticker: "LTE")
-      bucket = tag_bucket!("Late bucket")
-      before = length(Journal.list_entries())
+      world = base_world()
+      security = create_security!(name: "Late ETF", ticker: "LTE")
 
-      override_after_depot_lookup(late, security, bucket)
+      override = %{
+        securities_account_id: world.depot.id,
+        security_id: security.id,
+        bucket_id: bucket!("Late").id
+      }
 
-      assert Catalog.delete_security(agent(), security) == {:error, :raced}
-      assert Catalog.get_security(security.id)
-      assert length(Journal.list_entries()) == before
-    end
+      mark = journal_mark()
 
-    # User story:
-    # As the operator deleting a security while an agent edits its
-    # classification, targets or aliases,
-    # I want the delete to hold the rows it removes before it removes them,
-    # so that a concurrent removal of one of them waits instead of turning
-    # the delete into a crash (a stale per-row delete).
-    #
-    # Acceptance criteria:
-    # - Each membership table a security delete removes rows from per row
-    #   (category assignments, position targets, identifier aliases) is read
-    #   FOR UPDATE before its first row is deleted.
-    test "each per-row membership is locked FOR UPDATE before it is removed" do
-      world = WorldFixtures.base_world()
+      assert {{:error, :raced}, {1, _rows}} =
+               Interleave.run(
+                 LockRace.locks?("securities_accounts", "FOR NO KEY UPDATE"),
+                 fn ->
+                   StoredRows.under_actor!(fn ->
+                     Repo.insert_all(PositionBucketOverride, [override])
+                   end)
+                 end,
+                 fn -> delete(security) end
+               )
 
-      security =
-        WorldFixtures.create_security!(name: "Race ETF", ticker: "RCE", isin: "XS0000000017")
-
-      {strategy, core} = custom_category!("Strategy", "Core")
-
-      {:ok, _} =
-        Classifications.assign_security(Actor.owner_ui(), security.id, strategy.id, core.id)
-
-      {:ok, _} =
-        Targets.set_targets(
-          Actor.owner_ui(),
-          world.portfolio.id,
-          strategy.id,
-          [
-            %{category_id: core.id, target_weight: "0.3"},
-            %{category_id: core.id, security_id: security.id, target_weight: "0.1"}
-          ]
-        )
-
-      {:ok, %{security: security}} =
-        Catalog.record_isin_change(Actor.owner_ui(), security, "XS0000000025")
-
-      queries =
-        capture_queries(fn -> assert {:ok, _} = Catalog.delete_security(agent(), security) end)
-
-      for table <- ~w(security_category_assignments portfolio_targets security_identifier_aliases) do
-        lock = Enum.find_index(queries, &(&1 =~ ~r/FROM "#{table}".*FOR UPDATE/s))
-        delete = Enum.find_index(queries, &(&1 =~ ~r/^DELETE FROM "#{table}"/))
-
-        assert delete, "no row of #{table} was deleted"
-        assert lock, "no FOR UPDATE read of #{table}"
-        assert lock < delete
-      end
+      assert stored?(security)
+      assert entries_since(mark) == []
     end
 
     # User story:
@@ -639,26 +415,80 @@ defmodule Portfolixir.Lifecycle.DeleteTest do
     # I want the answer to be "it is gone", not a crash.
     #
     # Acceptance criteria:
+    # - A delete of a row nothing references leaves exactly one entry, with
+    #   the row as it was stored.
     # - A delete of a row that has vanished answers :not_found and journals
     #   nothing.
     test "a row that has vanished answers not found" do
-      world = WorldFixtures.base_world()
-      spare = cash_account!(world, "Gone Cash")
-      depot = depot!(world, "Gone Depot")
-      security = WorldFixtures.create_security!(name: "Gone ETF", ticker: "GON")
+      world = base_world()
 
-      assert {:ok, _} = Portfolios.delete_cash_account(agent(), spare)
-      assert {:ok, _} = Portfolios.delete_securities_account(agent(), depot)
-      assert {:ok, _} = Catalog.delete_security(agent(), security)
+      for {resource_type, record} <- [
+            {"cash_account", cash!(world.portfolio, "Gone Cash")},
+            {"securities_account", depot!(world.portfolio, world.cash, "Gone Depot")},
+            {"security", create_security!(name: "Gone ETF", ticker: "GON")}
+          ] do
+        stored = snapshot(record)
+        mark = journal_mark()
 
-      assert Portfolios.delete_cash_account(agent(), spare) == {:error, :not_found}
-      assert Portfolios.delete_securities_account(agent(), depot) == {:error, :not_found}
-      assert Catalog.delete_security(agent(), security) == {:error, :not_found}
+        assert {^resource_type, {:ok, _deleted}} = {resource_type, delete(record)}
+        assert {resource_type, delete(record)} == {resource_type, {:error, :not_found}}
 
-      assert [_] = deleted_entries("cash_account", spare.id)
-      assert [_] = deleted_entries("securities_account", depot.id)
-      assert [_] = deleted_entries("security", security.id)
+        assert [entry] = entries_since(mark)
+
+        assert {entry.resource_type, entry.operation, entry.resource_id} ==
+                 {resource_type, :delete, "#{record.id}"}
+
+        assert {resource_type, entry.before, entry.after} == {resource_type, stored, nil}
+      end
     end
+  end
+
+  # User story (ADR-0056 §2, B3):
+  # As the agent that resolves ambiguous news items,
+  # I want a deleted security to leave the candidates of every item that
+  # listed it,
+  # so that no item stays ambiguous between a security and an id that
+  # answers 404.
+  #
+  # Acceptance criteria:
+  # - An item left with one candidate is assigned to it, out of the
+  #   ambiguous queue, and folded into that security's stories, as a
+  #   merge's collapse assigns it.
+  # - An item left with two or more stays ambiguous between them.
+  # - The assigned item enters its security's scope at the delete
+  #   (`scope_at`, ADR-0056 amendment of 2026-11-08, C3).
+  test "a deleted security leaves the candidates of every news item" do
+    alpha = watched!("Alphaport Holdings AG", "Alphaport")
+    beta = watched!("Betaline Shipping AG", "Betaline")
+    gamma = watched!("Gammaway Freight AG", "Gammaway")
+    feed = feed!(%{class: "aggregator"})
+    link = &"https://wire.example.com/n/#{&1}"
+
+    items =
+      for {n, title} <- [
+            {1, "Alphaport and Betaline agree to merge"},
+            {2, "Alphaport, Betaline and Gammaway form a pool"}
+          ],
+          do: %Parsed{title: title, link: link.(n), source_domain: "wire.example.com"}
+
+    an_hour_ago = DateTime.add(DateTime.utc_now(), -3600)
+    assert {:ok, %{stored: 2}} = Ingest.ingest(feed, items, an_hour_ago)
+    [one, two] = for n <- [1, 2], do: Repo.get_by!(Item, canonical_url: link.(n))
+    assert {one.assignment, Enum.sort(one.candidates)} == {:ambiguous, [alpha.id, beta.id]}
+
+    assert {two.assignment, Enum.sort(two.candidates)} ==
+             {:ambiguous, [alpha.id, beta.id, gamma.id]}
+
+    assert {:ok, _deleted} = delete(beta)
+
+    one = Repo.reload!(one)
+    assert {one.assignment, one.security_id, one.candidates} == {:assigned, alpha.id, []}
+    assert one.cluster_id, "the assigned item is folded into a story"
+    # C3: it enters its security's scope at the delete, after its first sight.
+    assert DateTime.compare(one.scope_at, one.first_seen_at) == :gt
+
+    two = Repo.reload!(two)
+    assert {two.assignment, Enum.sort(two.candidates)} == {:ambiguous, [alpha.id, gamma.id]}
   end
 
   describe "the delete path follows the disposition map (§14)" do
@@ -674,8 +504,8 @@ defmodule Portfolixir.Lifecycle.DeleteTest do
     end
 
     test "each delete declares every foreign key onto its table" do
-      world = WorldFixtures.base_world()
-      security = WorldFixtures.create_security!(name: "Declared ETF", ticker: "DCL")
+      world = base_world()
+      security = create_security!(name: "Declared ETF", ticker: "DCL")
 
       for {record, table} <- [
             {world.cash, "cash_accounts"},
@@ -693,64 +523,6 @@ defmodule Portfolixir.Lifecycle.DeleteTest do
 
         assert Enum.sort(declared) == Enum.sort(expected), "#{table}"
       end
-    end
-  end
-
-  # Writes an override of `security` on `depot` the moment the delete has
-  # looked up the depots to lock, inside its transaction: what a writer that
-  # committed in that window leaves behind.
-  defp override_after_depot_lookup(depot, security, bucket) do
-    test_pid = self()
-    handler = "lifecycle-delete-late-override-#{System.unique_integer([:positive])}"
-
-    :ok =
-      :telemetry.attach(
-        handler,
-        [:portfolixir, :repo, :query],
-        fn _event, _measurements, %{query: query}, _config ->
-          if self() == test_pid and query =~ ~r/FROM "securities_accounts".*FOR NO KEY UPDATE/s do
-            :telemetry.detach(handler)
-            Repo.query!("SELECT set_config('portfolixir.journal_actor', 'test', true)")
-
-            Repo.insert_all(PositionBucketOverride, [
-              %{securities_account_id: depot.id, security_id: security.id, bucket_id: bucket.id}
-            ])
-          end
-        end,
-        nil
-      )
-
-    on_exit(fn -> :telemetry.detach(handler) end)
-  end
-
-  defp capture_queries(fun) do
-    test_pid = self()
-    handler = "lifecycle-delete-lock-#{System.unique_integer([:positive])}"
-
-    :ok =
-      :telemetry.attach(
-        handler,
-        [:portfolixir, :repo, :query],
-        fn _event, _measurements, %{query: query}, _config ->
-          if self() == test_pid, do: send(test_pid, {:query, query})
-        end,
-        nil
-      )
-
-    try do
-      fun.()
-    after
-      :telemetry.detach(handler)
-    end
-
-    collect_queries([])
-  end
-
-  defp collect_queries(acc) do
-    receive do
-      {:query, query} -> collect_queries([query | acc])
-    after
-      0 -> Enum.reverse(acc)
     end
   end
 end

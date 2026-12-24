@@ -338,6 +338,41 @@ defmodule Portfolixir.LockRace.SameCurrencyTest do
     assert_merged_after_edit(merged, w)
   end
 
+  # User story (ADR-0050 §7, §10; ADR-0036, risk-tier):
+  # As the operator correcting a set balance while an agent merges its cash
+  # account,
+  # I want the merge to read my correction before it restates that balance,
+  # so that it never writes a sum over a figure I had just replaced.
+  #
+  # Acceptance criteria:
+  # - Set balances of 300 on the source and 700 on the target on one day,
+  #   which the approved merge would fold into 1000. With the edit of 700 to
+  #   800 holding its row, the merge waits, then answers a fresh preview that
+  #   states 1100, with nothing merged; the target's set balance stays 800.
+  test "a cash merge waits for an edit of a set balance it would restate", %{db: db} do
+    %{accounts: [source, target]} = world("Balance Edit", ["Balance Source", "Balance Target"])
+
+    [_source_balance, target_balance] =
+      for {cash, amount} <- [{source, "300.00"}, {target, "700.00"}] do
+        {:ok, stated} =
+          Ledger.set_cash_balance(owner(), cash, %{date: ~D[2026-01-31], amount: amount})
+
+        stated
+      end
+
+    {:ok, preview} = CashMerge.preview(source.id, target.id)
+    w = %{source: source, target: target, booking: target_balance, digest: preview.plan_digest}
+    edit = fn -> Ledger.update_transaction(owner(), target_balance, %{gross_amount: "800.00"}) end
+
+    {edited, merged} = LockRace.race!(db, {edit, row_lock()}, fn -> merge(w) end)
+
+    assert {:ok, %Transaction{}} = edited
+    assert {:error, {:plan_changed, fresh}} = merged
+    assert Decimal.equal?(fresh.outcomes[false].balance, Decimal.new("1100"))
+    assert Decimal.equal?(booking(w).gross_amount, Decimal.new("800"))
+    assert Repo.get(CashAccount, source.id)
+  end
+
   # -- an edit that moves its booking onto the merge's target -------------------
 
   defp move_to_target(w),

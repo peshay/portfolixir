@@ -14,7 +14,8 @@ Code.eval_file("offline.exs", __DIR__)
 
 :rand.seed(:exsss, {42, 42, 42})
 
-today = Portfolixir.Clock.today()
+# Today, or the day the review seed runs as.
+today = Keyword.get(binding(), :today, Portfolixir.Clock.today())
 weeks = 65
 
 # One random stream runs across the securities in the order they are

@@ -42,4 +42,21 @@ defmodule Portfolixir.DataCaseTest do
       assert errors_on(changeset) == errors, name
     end
   end
+
+  # User story:
+  # As the maintainer whose suite runs under load,
+  # I want the reads a page starts side by side to wait for the test's one
+  # connection,
+  # so that a page whose first read is slow is not drawn as one that failed.
+  #
+  # Acceptance criteria:
+  # - A read that finds the connection taken past the pool's own limit (a
+  #   tenth of a second, looked at once a second) still gets its answer.
+  test "a read waits for the test's one connection however long another holds it" do
+    slow = Task.async(fn -> Repo.query!("SELECT pg_sleep(1.3)") end)
+    Process.sleep(50)
+
+    assert {:ok, %{rows: [[1]]}} = Repo.query("SELECT 1")
+    Task.await(slow)
+  end
 end

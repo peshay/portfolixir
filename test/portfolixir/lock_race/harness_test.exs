@@ -48,21 +48,25 @@ defmodule Portfolixir.LockRace.HarnessTest do
   #
   # Acceptance criteria:
   # - Two writers locking two rows in opposite orders fail the race naming
-  #   the 40P01 and the query it aborted; in one order they both finish.
+  #   the 40P01 and the query it aborted, after the row of the case when it
+  #   gives one; in one order they both finish.
   # - A second writer that never waits on the first, a writer that raises, a
-  #   first writer that ends before its pause point, a step not reached in
-  #   time and a writer that cannot get a connection each fail the race by
-  #   name.
+  #   first writer that ends before its pause point and a step not reached in
+  #   time each fail the race with a message of its own, and every writer the
+  #   race left paused or waiting is killed with its transaction.
+  # - A writer that cannot get a connection fails it by name too.
   test "two writers locking two rows in opposite orders fail on the deadlock", %{db: db} do
     error =
       assert_raise ExUnit.AssertionError, fn ->
-        LockRace.race!(db, {lock_rows([1, 2]), &LockRace.lock?/1}, lock_rows([2, 1]))
+        LockRace.race!(db, {lock_rows([1, 2]), &LockRace.lock?/1}, lock_rows([2, 1]),
+          row: "opposite orders"
+        )
       end
 
     # The database aborts whichever writer's deadlock check finds the cycle:
     # the second, which waited first, unless a loaded machine delays it.
     assert error.message =~
-             ~r/a deadlock \(40P01\): the database aborted the (first|second) writer at/
+             ~r/^opposite orders: a deadlock \(40P01\): the database aborted the (first|second) writer at/
 
     assert error.message =~ "FROM lock_race_rows WHERE id = $1 FOR UPDATE"
 
@@ -70,10 +74,46 @@ defmodule Portfolixir.LockRace.HarnessTest do
              LockRace.race!(db, {lock_rows([3, 4]), &LockRace.lock?/1}, lock_rows([3, 4]))
   end
 
-  test "a second writer that never waits on the first fails the race", %{db: db} do
-    assert_raise ExUnit.AssertionError, ~r/so the race tested\s+no lock order/, fn ->
-      LockRace.race!(db, {lock_rows([5]), &LockRace.lock?/1}, lock_rows([6]))
+  # Only the rows that must run into the step limit shorten it. The second of
+  # them also has to pause its first writer within it, so its limit is longer.
+  test "a race that tested no lock order fails naming why", %{db: db} do
+    raising = fn ->
+      lock_rows([7]).()
+      raise "synthetic writer failure"
     end
+
+    rows = [
+      {"the second never waits", lock_rows([5]), lock_rows([6]), [],
+       ~r/so the race tested\s+no lock order/},
+      {"a writer raises", raising, lock_rows([7]), [],
+       ~r/the first writer raised:\s+\*\* \(RuntimeError\) synthetic writer failure/},
+      {"the first ends before its pause", fn -> :no_lock end, lock_rows([8]), [],
+       ~r/the first writer ended before it reached its pause point:\s+returned :no_lock/},
+      {"the first does not pause in time", never_ends(), lock_rows([9]), [timeout: 250],
+       ~r/the first writer did not reach its pause point within 250 ms/},
+      {"the second neither waits nor ends", lock_rows([10]), never_ends(), [timeout: 500],
+       ~r/the second writer neither waited on the first nor ended within 500 ms/}
+    ]
+
+    failures =
+      for {row, first, second, opts, _message} <- rows, into: %{} do
+        error =
+          assert_raise ExUnit.AssertionError, fn ->
+            LockRace.race!(db, {first, &LockRace.lock?/1}, second, [row: row] ++ opts)
+          end
+
+        {row, error.message}
+      end
+
+    for {row, _first, _second, _opts, message} <- rows,
+        do: assert(failures[row] =~ message, failures[row])
+
+    # The writers those races left paused or waiting were killed with their
+    # transactions: every row they locked is free again.
+    all = Enum.to_list(5..10)
+
+    assert {{:ok, ^all}, {:ok, ^all}} =
+             LockRace.race!(db, {lock_rows(all), &LockRace.lock?/1}, lock_rows(all))
   end
 
   # User story (#922 closing act):
@@ -98,48 +138,6 @@ defmodule Portfolixir.LockRace.HarnessTest do
                      second: :passes
                    )
                  end
-  end
-
-  test "a writer that raises fails the race with its exception", %{db: db} do
-    raising = fn ->
-      lock_rows([7]).()
-      raise "synthetic writer failure"
-    end
-
-    assert_raise ExUnit.AssertionError,
-                 ~r/the first writer raised:\s+\*\* \(RuntimeError\) synthetic writer failure/,
-                 fn -> LockRace.race!(db, {raising, &LockRace.lock?/1}, lock_rows([7])) end
-  end
-
-  test "a first writer that ends before its pause point fails the race", %{db: db} do
-    assert_raise ExUnit.AssertionError,
-                 ~r/the first writer ended before it reached its pause point:\s+returned :no_lock/,
-                 fn ->
-                   LockRace.race!(db, {fn -> :no_lock end, &LockRace.lock?/1}, lock_rows([8]))
-                 end
-  end
-
-  test "a step the race does not reach in time fails it, naming the step", %{db: db} do
-    assert_raise ExUnit.AssertionError,
-                 ~r/the first writer did not reach its pause point within 1000 ms/,
-                 fn ->
-                   LockRace.race!(db, {never_ends(), &LockRace.lock?/1}, lock_rows([9]),
-                     timeout: 1_000
-                   )
-                 end
-
-    assert_raise ExUnit.AssertionError,
-                 ~r/the second writer neither waited on the first nor ended within 1000 ms/,
-                 fn ->
-                   LockRace.race!(db, {lock_rows([10]), &LockRace.lock?/1}, never_ends(),
-                     timeout: 1_000
-                   )
-                 end
-
-    # The writers those races left paused or waiting were killed with their
-    # transactions: both rows are free again.
-    assert {{:ok, [9, 10]}, {:ok, [9, 10]}} =
-             LockRace.race!(db, {lock_rows([9, 10]), &LockRace.lock?/1}, lock_rows([9, 10]))
   end
 
   test "a writer that cannot get a connection fails the race", %{db: db} do
@@ -168,5 +166,12 @@ defmodule Portfolixir.LockRace.HarnessTest do
     insert? = LockRace.query?(~s(INSERT INTO "transactions"))
     assert insert?.(%{query: ~s|INSERT INTO "transactions" ("id") VALUES ($1)|})
     refute insert?.(%{query: nil})
+
+    held = ~s|SELECT s0."id" FROM "securities" AS s0 WHERE (s0."id" = $1) |
+    assert LockRace.locks?("securities").(%{query: held <> "FOR UPDATE"})
+    refute LockRace.locks?("securities").(%{query: held <> "FOR KEY SHARE"})
+    assert LockRace.locks?("securities", "FOR KEY SHARE").(%{query: held <> "FOR KEY SHARE"})
+    refute LockRace.locks?("news_feeds").(%{query: held <> "FOR UPDATE"})
+    refute LockRace.locks?("securities").(%{})
   end
 end

@@ -22,7 +22,13 @@ config :portfolixir, Portfolixir.Repo,
   # One connection per concurrent test case: ExUnit runs up to twice the
   # schedulers' cases at once, and a smaller pool leaves a long test holding
   # a connection while a queued case's sandbox checkout is dropped.
-  pool_size: System.schedulers_online() * 2
+  pool_size: System.schedulers_online() * 2,
+  # The reads a page starts side by side share its test's one connection, so
+  # they queue for it by construction, which they do nowhere else. The pool's
+  # own limits (a tenth of a second, looked at once a second) then dropped a
+  # read behind a slow one, and the page showed a failed read: seen in CI on
+  # a dashboard's performance section. 20 seconds here, twice the target.
+  queue_target: 10_000
 
 # Preloads run on the calling process: under the sandbox a test has one
 # connection, which parallel preload tasks could only queue for (#1018).

@@ -75,21 +75,29 @@ defmodule Portfolixir.LockRace.DryRunDeleteTest do
   # removes.
   #
   # Acceptance criteria:
-  # - Inside the dry run's transaction, transaction_isolation reads
-  #   repeatable read.
-  test "the dry run's transaction is REPEATABLE READ", %{db: db} do
-    parent = self()
+  # - The dry run of one tree's delete, another tree deleted and committed
+  #   between its reads: it lists the one tree and not the other. (At READ
+  #   COMMITTED, each read a snapshot of its own, it listed both.)
+  # - The dry run deletes nothing: its tree is still there, the other's
+  #   delete stands.
+  test "a tree another writer deletes between the reads is not listed", %{db: db} do
+    mine = tree().classification
+    other = tree().classification
 
-    ScratchDatabase.run(db, fn ->
-      assert {:ok, %{classifications: %{count: 0, ids: []}}} =
-               DryRun.run([classifications: Classification], fn ->
-                 %{rows: rows} = Repo.query!("SHOW transaction_isolation")
-                 send(parent, {:isolation, rows})
-                 {:ok, :nothing}
-               end)
-    end)
+    delete_meanwhile = fn ->
+      {:ok, _deleted} =
+        fn -> ScratchDatabase.run(db, fn -> delete_classification(other) end) end
+        |> Task.async()
+        |> Task.await()
 
-    assert_received {:isolation, [["repeatable read"]]}
+      delete_classification(mine)
+    end
+
+    assert DryRun.run([classifications: Classification], delete_meanwhile) ==
+             {:ok, %{classifications: %{count: 1, ids: [mine.id]}}}
+
+    assert Classifications.get_classification(mine.id)
+    refute Classifications.get_classification(other.id)
   end
 
   # User story (Sprint 25 closing act, X1, #894):
@@ -134,6 +142,8 @@ defmodule Portfolixir.LockRace.DryRunDeleteTest do
       assert Classifications.get_category(t.category.id)
     end)
   end
+
+  defp delete_classification(tree), do: Classifications.delete_classification(owner(), tree)
 
   defp dry_run_delete(path) do
     build_conn()

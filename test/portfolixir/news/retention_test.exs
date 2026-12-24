@@ -8,7 +8,7 @@ defmodule Portfolixir.News.RetentionTest do
   import Ecto.Query
 
   import Portfolixir.NewsFixtures,
-    only: [category!: 0, feed!: 1, security!: 0, security!: 1, stored_item!: 2]
+    only: [category!: 0, feed!: 1, label!: 1, security!: 0, security!: 1, stored_item!: 2]
 
   import Portfolixir.StoredRows, only: [overwrite!: 2]
 
@@ -21,6 +21,7 @@ defmodule Portfolixir.News.RetentionTest do
   alias Portfolixir.News.FeedDay
   alias Portfolixir.News.Ingest
   alias Portfolixir.News.Item
+  alias Portfolixir.News.Label
   alias Portfolixir.News.Parser.Item, as: Parsed
   alias Portfolixir.News.Retention
   alias Portfolixir.Repo
@@ -127,7 +128,9 @@ defmodule Portfolixir.News.RetentionTest do
   #   earliest fields recomputed, and the remaining member, kept for its age
   #   or its promotion, as representative.
   # - A story held together by an expired item splits into its components;
-  #   the remaining member earliest by the survivor key keeps the id.
+  #   the remaining member earliest by the survivor key keeps the id, and
+  #   with it the story's label (D4). Each part is represented by its own
+  #   member.
   describe "stories follow their items (§12, B3)" do
     test "an emptied story is deleted", ctx do
       titles = [{1, "Northwind ships a crane order"}, {2, "Northwind ships crane order"}]
@@ -171,13 +174,15 @@ defmodule Portfolixir.News.RetentionTest do
     end
 
     test "a story held together by an expired item splits", ctx do
-      words = for n <- 1..12, do: "w#{n}"
+      words = ~w(kilo alpha bravo charlie delta echo foxtrot golf hotel india lima mike)
       title = fn range -> Enum.map_join(range, " ", &Enum.at(words, &1 - 1)) end
 
-      # B (1..11) links A (1..10) and C (2..12); A and C are not linked.
+      # B (1..11) links A (1..10) and C (2..12); A and C are not linked. What
+      # tells the three apart sorts last, where the comparison's walk ends.
       ingest!(ctx.feed, [{2, title.(1..11)}], days_ago(90, -1))
       ingest!(ctx.feed, [{1, title.(1..10)}, {3, title.(2..12)}], days_ago(90, 1))
       assert [%{member_count: 3} = story] = stories(ctx.security.id)
+      label = label!(story.id)
 
       assert {:ok, %{items: 1}} = Retention.run(@now)
 
@@ -188,6 +193,11 @@ defmodule Portfolixir.News.RetentionTest do
       assert {first.member_count, second.member_count} == {1, 1}
       assert first.id == story.id
       assert second.id != story.id
+
+      assert {first.representative_item_id, second.representative_item_id} ==
+               {item(1).id, item(3).id}
+
+      assert Repo.get!(Label, label.id).cluster_id == story.id
     end
   end
 

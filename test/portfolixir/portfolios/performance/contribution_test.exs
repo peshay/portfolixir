@@ -165,6 +165,26 @@ defmodule Portfolixir.Portfolios.Performance.ContributionTest do
     assert foot(result) == {"55.75", @no_remainder, "55.75"}
   end
 
+  # User story (FR-41, ADR-0051 §1, §4):
+  # As a local portfolio maintainer,
+  # I want a position I sold and bought back inside the period to stay one row,
+  # so that its result counts the trades between and not the shares twice.
+  test "sold and bought back inside the window is one row with its net trades" do
+    world = base_world()
+    share = create_security!(name: "Sold And Back", ticker: nil)
+    deposit!(world, "1000", ~D[2025-12-01])
+    buy!(world, share, quantity: "5", price: "40", date: ~D[2025-12-01])
+    sell!(world, share, quantity: "5", price: "41", date: ~D[2026-02-02])
+    buy!(world, share, quantity: "5", price: "43", date: ~D[2026-02-04])
+    put_quotes!(share, [{~D[2025-12-01], "40"}, {~D[2026-04-01], "44"}])
+
+    result = contribution!(world)
+
+    # 5 x 43 bought back less 5 x 41 sold; 5 x 44 - 5 x 40 - 10.
+    assert rows(result) == [{"Sold And Back", "200", "10", "0", "0", "220", "10"}]
+    assert held(result) == %{"Sold And Back" => {true, true}}
+  end
+
   # User story (FR-41, ADR-0051 §3):
   # As a local portfolio maintainer,
   # I want money I pay in, take out or move between my own accounts to leave
@@ -246,6 +266,48 @@ defmodule Portfolixir.Portfolios.Performance.ContributionTest do
            ]
 
     assert foot(result) == {"400", @no_remainder, "400"}
+  end
+
+  # User story (FR-41, ADR-0051 §5, ADR-0028):
+  # As a local portfolio maintainer,
+  # I want a reverse split, and a split on the day the window or its start
+  # value stands on, to leave the contribution to the closes as well,
+  # so that no split reads as a gain or a loss, whenever it falls.
+  test "a reverse split, or one on the window's first days, changes no contribution" do
+    world = base_world()
+
+    # The window is 9 to 12 June, its start value 8 June's. Each row ends with
+    # the start value, the end value and the contribution.
+    splits = [
+      # 20 x 9.5 - 100 x 2.
+      {"1:5 inside the window", "100", {~D[2026-06-10], {1, 5}},
+       [{~D[2026-06-05], "2"}, {~D[2026-06-12], "9.5"}], {"200", "190", "-10"}},
+      # 8 x 50.5 - 4 x 100.
+      {"2:1 on the start value's day, no close of it", "4", {~D[2026-06-08], {2, 1}},
+       [{~D[2026-06-05], "100"}, {~D[2026-06-12], "50.5"}], {"400", "404", "4"}},
+      # 8 x (48.3 - 46).
+      {"2:1 on the start value's day, with its close", "4", {~D[2026-06-08], {2, 1}},
+       [{~D[2026-06-05], "90"}, {~D[2026-06-08], "46"}, {~D[2026-06-12], "48.3"}],
+       {"368", "386.4", "18.4"}},
+      # 8 x 46 - 4 x 90.
+      {"2:1 on the window's first day", "4", {~D[2026-06-09], {2, 1}},
+       [{~D[2026-06-05], "90"}, {~D[2026-06-09], "46"}], {"360", "368", "8"}}
+    ]
+
+    for {name, quantity, {split_on, ratio}, closes, _figures} <- splits do
+      share = create_security!(name: name, ticker: nil)
+      buy!(world, share, quantity: quantity, price: "1", date: ~D[2026-06-01])
+      put_quotes!(share, closes)
+      split!(share, split_on, ratio)
+    end
+
+    window = [period: {:range, ~D[2026-06-09], ~D[2026-06-12]}, today: ~D[2026-06-12]]
+
+    assert rows(contribution!(world, window)) ==
+             Enum.sort(
+               for {name, _, _, _, {first, last, contribution}} <- splits,
+                   do: {name, first, "0", "0", "0", last, contribution}
+             )
   end
 
   # User story (FR-41, ADR-0051 §6, ADR-0019):

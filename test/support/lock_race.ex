@@ -86,12 +86,15 @@ defmodule Portfolixir.LockRace do
     end
   end
 
-  @doc "A pause predicate: the query locks rows of `table` for update."
-  @spec locks?(String.t()) :: (map() -> boolean())
-  def locks?(table) when is_binary(table) do
+  @doc """
+  A pause predicate: the query locks rows of `table`, in `mode` as the query
+  spells it (`"FOR NO KEY UPDATE"`, `"FOR KEY SHARE"`; default for update).
+  """
+  @spec locks?(String.t(), String.t()) :: (map() -> boolean())
+  def locks?(table, mode \\ "FOR UPDATE") when is_binary(table) do
     from = query?(~s(FROM "#{table}"))
-    for_update = query?("FOR UPDATE")
-    &(from.(&1) and for_update.(&1))
+    in_mode = query?(mode)
+    &(from.(&1) and in_mode.(&1))
   end
 
   @doc "A pause predicate: the query updates rows of `table`."
@@ -105,7 +108,8 @@ defmodule Portfolixir.LockRace do
   raises or exits, on a second writer that never waits on the first (with
   `opts[:second]` `:passes`, on one that does), and on a step of the barrier
   not reached within `opts[:timeout]` milliseconds (default 10 s; the
-  harness's own tests shorten it). Every writer still running when the race
+  harness's own tests shorten it). A failure names `opts[:row]`, the row of
+  a case that runs several races. Every writer still running when the race
   ends, however it ends, is killed with its transaction.
   """
   @spec race!(ScratchDatabase.t(), {(-> a), (map() -> boolean())}, (-> b), keyword()) :: {a, b}
@@ -130,10 +134,15 @@ defmodule Portfolixir.LockRace do
       deadlocks!([held, waiting])
       [first_result, second_result] = Enum.map(outcomes, &result!/1)
       {first_result, second_result}
+    rescue
+      error in ExUnit.AssertionError -> reraise named(error, opts[:row]), __STACKTRACE__
     after
       stop_writers()
     end
   end
+
+  defp named(error, nil), do: error
+  defp named(error, row), do: %{error | message: "#{row}: #{error.message}"}
 
   # -- the writers --------------------------------------------------------------
 

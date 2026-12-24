@@ -11,13 +11,15 @@ defmodule Portfolixir.LedgerJournalTest do
   # Acceptance criteria:
   # - create_transaction/2 records one create entry attributed to the actor.
   # - update_transaction/3 records before and after snapshots.
-  # - delete_transaction/2 journals the deletion with a before snapshot.
+  # - delete_transaction/2 journals the deletion with the booking as stored
+  #   before it and nothing after it (ADR-0017, amendment of 2026-11-04).
   # - A rejected changeset commits nothing and journals nothing.
   # - The `transactions` table is guard-armed: a write that bypasses the
   #   journaled context path is refused by the database.
 
   alias Portfolixir.Actor
   alias Portfolixir.Journal
+  alias Portfolixir.Journal.Serializer
   alias Portfolixir.Ledger
   alias Portfolixir.Ledger.Transaction
   alias Portfolixir.Repo
@@ -70,14 +72,15 @@ defmodule Portfolixir.LedgerJournalTest do
     assert entry.resource_id == to_string(tx.id)
   end
 
-  test "delete_transaction/2 journals the deletion with a before snapshot", ctx do
+  test "delete_transaction/2 journals the stored booking before and nothing after", ctx do
     {:ok, tx} = Ledger.create_transaction(Actor.owner_ui(), buy_attrs(ctx.world, ctx.security))
+    stored = Serializer.snapshot(Repo.get!(Transaction, tx.id))
 
     {:ok, _} = Ledger.delete_transaction(Actor.owner_ui(), tx)
 
     assert [entry] = Journal.list_entries(resource_type: "transaction", operation: :delete)
     assert entry.resource_id == to_string(tx.id)
-    assert entry.before["type"] == "buy"
+    assert {entry.before, entry.after} == {stored, nil}
     assert Ledger.get_transaction(tx.id) == nil
   end
 
@@ -96,7 +99,7 @@ defmodule Portfolixir.LedgerJournalTest do
   end
 
   test "a direct unactored write to transactions is refused by the database", ctx do
-    assert_raise Postgrex.Error, fn ->
+    assert_raise Postgrex.Error, ~r/write to transactions requires a journal actor/, fn ->
       Repo.insert!(Transaction.changeset(%Transaction{}, buy_attrs(ctx.world, ctx.security)))
     end
   end

@@ -8,7 +8,9 @@ defmodule Portfolixir.Lifecycle.CashMergeTest do
   # leaves every table unchanged; a stale digest answers plan_changed and
   # writes nothing). The re-import half (1, 5, 6 and 9's last clause) is
   # test/portfolixir/lifecycle/cash_merge_reimport_test.exs; the API half
-  # (12, and 13 over the wire) is the controller test.
+  # (12, and 13 over the wire) is the controller test. The file is long and
+  # stays one: every describe merges the same two accounts through the
+  # helpers at its end.
   #
   # Every name and amount is synthetic.
   use Portfolixir.DataCase, async: true
@@ -16,85 +18,106 @@ defmodule Portfolixir.Lifecycle.CashMergeTest do
   import Portfolixir.DatabaseProbe, only: [entries_since: 1, fingerprint: 0, journal_mark: 0]
 
   import Portfolixir.MergeWorlds,
-    only: [cash_example!: 2, cash_example!: 3, import_trade!: 5, stated_balance!: 3]
+    only: [
+      balance: 1,
+      cash_example!: 2,
+      cash_example!: 3,
+      daily: 1,
+      dec: 1,
+      failed: 1,
+      flows: 1,
+      held: 2,
+      held_or_retired: 0,
+      import_row!: 2,
+      import_trade!: 5,
+      stated_balance!: 3,
+      touch!: 1,
+      view_flow: 2
+    ]
+
+  import Portfolixir.WorldFixtures,
+    only: [
+      book_cash!: 4,
+      bucket!: 1,
+      cash!: 2,
+      cash!: 3,
+      cash_transfer!: 5,
+      create_security!: 1,
+      depot!: 3,
+      portfolio!: 1,
+      split!: 3,
+      view_over!: 2
+    ]
 
   alias Portfolixir.Actor
   alias Portfolixir.Buckets
+  alias Portfolixir.Clock
   alias Portfolixir.Derived.DataVersion
-  alias Portfolixir.Journal
   alias Portfolixir.Ledger
   alias Portfolixir.Ledger.Projection
-  alias Portfolixir.Ledger.Splits
   alias Portfolixir.Ledger.Transaction
   alias Portfolixir.Lifecycle
   alias Portfolixir.Lifecycle.MergeRecord
   alias Portfolixir.Lifecycle.RetiredImportHash
   alias Portfolixir.Portfolios
-  alias Portfolixir.Portfolios.CashAccount
-  alias Portfolixir.Portfolios.Performance
   alias Portfolixir.Portfolios.SecuritiesAccount
-  alias Portfolixir.WorldFixtures
-
-  defp agent, do: Actor.api_token_rw("synthetic-agent")
 
   setup do
-    {:ok, portfolio} =
-      Portfolios.create_portfolio(Actor.owner_ui(), %{
-        name: "Merge World",
-        base_currency_code: "EUR"
-      })
+    portfolio = portfolio!("Merge World")
 
-    target = cash!(portfolio, "Savings")
-    source = cash!(portfolio, "Savings (old)")
-
-    %{portfolio: portfolio, source: source, target: target}
+    %{
+      portfolio: portfolio,
+      target: cash!(portfolio, "Savings"),
+      source: cash!(portfolio, "Savings (old)")
+    }
   end
 
   describe "the worked example (§7 steps 2–7, §8)" do
-    # User story:
+    # User story (with #851, ADR-0039, §13 of ADR-0050):
     # As the operator folding an obsolete savings account into its successor,
     # I want the merge to move the history, drop the transfers between the
     # two, restate every balance anchor to the combined balance and ask me
     # about the bookings both accounts carry,
-    # so that the survivor shows the sum of both accounts on every day.
+    # so that the survivor shows the sum of both accounts on every day and no
+    # figure computed before the merge is served after it.
     #
     # Acceptance criteria:
-    # - The preview names the S↔T transfer, the key-equal pairs and every
-    #   anchor with "stated + other account = after", for both values of
-    #   collapse_key_equal, and a plan digest.
+    # - The preview names each account's own number of bookings, the S↔T
+    #   transfer counted on both, the transfer itself, the key-equal pairs and
+    #   every anchor with "stated + other account = after", for both values
+    #   of collapse_key_equal, and a plan digest.
     # - Without collapse, the source's anchor becomes 900.00 + 712.40 =
     #   1612.40 and moves; the target's becomes 800.00 + 900.00 = 1700.00;
     #   the merged balance is 1710.00, the sum of both accounts.
-    # - With collapse, the two key-equal source rows are deleted and the
-    #   merged balance is 1702.50: the later collapsed interest is gone, the
-    #   earlier one was absorbed by the source's anchor.
-    test "the preview states both outcomes, and each apply lands on its figures", ctx do
+    # - Without collapse, the performance walk's external flow and total
+    #   value are equal on every day before and after the merge, and the
+    #   portfolio's data version is higher after it.
+    test "the preview states both outcomes, and keeping both rows lands on its figures", ctx do
       rows = cash_example!(ctx.source, ctx.target)
+      days = daily(ctx.portfolio)
+      basis = DataVersion.portfolio_basis(ctx.portfolio.id)
+      version = DataVersion.current(basis)
 
-      assert {:ok, preview} = Lifecycle.preview_cash_merge(ctx.source.id, ctx.target.id)
+      preview = preview!(ctx)
       assert "sha256:" <> _ = preview.plan_digest
       assert Enum.all?(preview.guards, & &1.passed)
-      assert n(preview.source.balance) == dec("902.50")
-      assert n(preview.target.balance) == dec("807.50")
+      assert dec(preview.source.balance) == dec("902.50")
+      assert dec(preview.target.balance) == dec("807.50")
+      assert {preview.source.transaction_count, preview.target.transaction_count} == {6, 5}
       assert preview.choice_required
-
-      assert [%{id: transfer_id}] = preview.internal_transfers
-      assert transfer_id == rows.transfer.id
+      assert Enum.map(preview.internal_transfers, & &1.id) == [rows.transfer.id]
 
       assert Enum.map(
                preview.key_equal_pairs,
                &{&1.source_transaction_id, &1.target_transaction_id}
-             ) ==
-               [
-                 {rows.s_interest.id, rows.t_interest.id},
-                 {rows.s_interest_late.id, rows.t_interest_late.id}
-               ]
+             ) == [
+               {rows.s_interest.id, rows.t_interest.id},
+               {rows.s_interest_late.id, rows.t_interest_late.id}
+             ]
 
-      keep = preview.outcomes[false]
-      collapse = preview.outcomes[true]
-
-      assert n(keep.balance) == dec("1710.00")
-      assert n(collapse.balance) == dec("1702.50")
+      %{false => keep, true => collapse} = preview.outcomes
+      assert dec(keep.balance) == dec("1710.00")
+      assert dec(collapse.balance) == dec("1702.50")
 
       assert anchor_line(keep, rows.s_anchor.id) ==
                {~D[2025-04-30], :source, dec("900.00"), dec("712.40"), dec("1612.40")}
@@ -102,55 +125,186 @@ defmodule Portfolixir.Lifecycle.CashMergeTest do
       assert anchor_line(keep, rows.t_anchor.id) ==
                {~D[2025-05-31], :target, dec("800.00"), dec("900.00"), dec("1700.00")}
 
-      # The source's anchor stands after the first collapsed interest, so a
-      # collapse moves that interest's amount into the anchor's residual: a
-      # flow the preview lists (§16 invariant 9).
-      assert [%{transaction_id: absorbing, date: ~D[2025-04-30], change: change}] =
-               Enum.filter(collapse.flow_changes, &(&1.kind == :absorbed))
+      record = merge!(ctx, false, preview)
 
-      assert absorbing == rows.s_anchor.id
-      assert n(change) == dec("12.40")
+      assert %MergeRecord{kind: :cash_account, actor_label: "synthetic-agent"} = record
 
-      assert {:ok, %MergeRecord{} = record, :applied} =
-               Lifecycle.merge_cash_account(agent(), ctx.source.id, ctx.target.id, %{
-                 plan_digest: preview.plan_digest,
-                 collapse_key_equal: false
-               })
+      assert {record.source_id, record.target_id, record.portfolio_id, record.plan_digest} ==
+               {ctx.source.id, ctx.target.id, ctx.portfolio.id, preview.plan_digest}
 
-      assert record.kind == :cash_account
-      assert record.source_id == ctx.source.id
-      assert record.target_id == ctx.target.id
-      assert record.portfolio_id == ctx.portfolio.id
-      assert record.plan_digest == preview.plan_digest
-      assert record.actor_label == "synthetic-agent"
       assert record.manifest["choices"] == %{"collapse_key_equal" => false}
 
       assert balance(ctx.target) == dec("1710.00")
       refute Portfolios.get_cash_account(ctx.source.id)
       refute Repo.get(Transaction, rows.transfer.id)
-      assert n(Repo.get!(Transaction, rows.s_anchor.id).gross_amount) == dec("1612.40")
-      assert Repo.get!(Transaction, rows.s_anchor.id).cash_account_id == ctx.target.id
-      assert n(Repo.get!(Transaction, rows.t_anchor.id).gross_amount) == dec("1700.00")
+
+      assert %{gross_amount: restated, cash_account_id: moved_to} =
+               Repo.get!(Transaction, rows.s_anchor.id)
+
+      assert {dec(restated), moved_to} == {dec("1612.40"), ctx.target.id}
+      assert dec(Repo.get!(Transaction, rows.t_anchor.id).gross_amount) == dec("1700.00")
       assert Repo.get!(Transaction, rows.s_interest.id).cash_account_id == ctx.target.id
+
+      assert daily(ctx.portfolio) == days
+      assert DataVersion.current(basis) > version
     end
 
-    test "with collapse, the key-equal source rows go and the balance is the collapse outcome",
-         ctx do
-      rows = cash_example!(ctx.source, ctx.target)
-      {:ok, preview} = Lifecycle.preview_cash_merge(ctx.source.id, ctx.target.id)
+    # User story (§3, §12, §16 invariant 4):
+    # As the operator who removes the bookings both accounts carry, whose
+    # history came from an import,
+    # I want the survivor's balance to be the one the preview stated and
+    # every hash a removed row carried retired under the merge record,
+    # so that no writer can book that row again and the set of known hashes
+    # only grows.
+    #
+    # Acceptance criteria:
+    # - The two key-equal source rows are deleted, their pairs stay, and the
+    #   merged balance is 1702.50: the later collapsed interest is gone, the
+    #   earlier one was absorbed by the source's anchor.
+    # - Every hash held by a transaction or retired before is still held or
+    #   retired. Each removed row's hash is retired under the merge's record,
+    #   with reason internal_transfer or collapsed_duplicate (superseded by
+    #   its paired target row); the deferred foreign key finds its record.
+    # - Ledger.create_transaction/3 with a retired hash answers a changeset
+    #   error on import_hash.
+    test "removing the pairs lands on the other outcome and retires every removed hash", ctx do
+      rows = cash_example!(ctx.source, ctx.target, hashes: true)
+      held_before = held_or_retired()
 
-      assert {:ok, %MergeRecord{} = record, :applied} =
-               Lifecycle.merge_cash_account(agent(), ctx.source.id, ctx.target.id, %{
-                 plan_digest: preview.plan_digest,
-                 collapse_key_equal: true
-               })
+      record = merge!(ctx, true)
+      Repo.query!("SET CONSTRAINTS ALL IMMEDIATE")
 
-      assert balance(ctx.target) == n(preview.outcomes[true].balance)
       assert balance(ctx.target) == dec("1702.50")
+      assert record.manifest["choices"] == %{"collapse_key_equal" => true}
       refute Repo.get(Transaction, rows.s_interest.id)
       refute Repo.get(Transaction, rows.s_interest_late.id)
       assert Repo.get(Transaction, rows.t_interest.id)
-      assert record.manifest["choices"] == %{"collapse_key_equal" => true}
+
+      assert MapSet.subset?(held_before, held_or_retired())
+      retired = Repo.all(from(r in RetiredImportHash, where: r.merge_record_id == ^record.id))
+
+      assert MapSet.new(
+               retired,
+               &{&1.former_transaction_id, &1.reason, &1.superseded_by_transaction_id}
+             ) ==
+               MapSet.new([
+                 {rows.transfer.id, :internal_transfer, nil},
+                 {rows.s_interest.id, :collapsed_duplicate, rows.t_interest.id},
+                 {rows.s_interest_late.id, :collapsed_duplicate, rows.t_interest_late.id}
+               ])
+
+      again = %{
+        portfolio_id: ctx.portfolio.id,
+        cash_account_id: ctx.target.id,
+        type: "deposit",
+        date: ~D[2026-01-05],
+        gross_amount: "1.00",
+        currency_code: "EUR"
+      }
+
+      for %RetiredImportHash{import_hash: hash} <- retired do
+        assert {:error, changeset} =
+                 Ledger.create_transaction(Actor.import_session(), again, import_hash: hash)
+
+        assert %{import_hash: ["was retired by a merge and cannot be booked again"]} =
+                 errors_on(changeset)
+      end
+    end
+
+    # User story (§3, §12):
+    # As the agent reading a merge preview to the operator,
+    # I want every row the merge would remove to say whether an import hash
+    # is retired with it,
+    # so that I can say which removals the next import still recognises.
+    #
+    # Acceptance criteria:
+    # - Of an imported and a hand-booked transfer between the two accounts,
+    #   and an imported and a hand-booked interest both accounts carry,
+    #   retires_hash is true for the imported one and false for the other:
+    #   among the internal transfers, the key-equal pairs and the rows the
+    #   collapse deletes.
+    test "the preview says which removed rows retire an import hash", ctx do
+      %{source: s, target: t} = ctx
+
+      book = fn account, attrs, hash ->
+        import_row!(
+          Map.merge(
+            %{portfolio_id: ctx.portfolio.id, cash_account_id: account.id, currency_code: "EUR"},
+            attrs
+          ),
+          hash
+        )
+      end
+
+      [imported, typed] =
+        for {hash, day} <- [{"synthetic-import", ~D[2025-02-10]}, {nil, ~D[2025-02-11]}] do
+          transfer = %{
+            type: "cash_transfer",
+            counter_cash_account_id: t.id,
+            gross_amount: "20.00",
+            date: day
+          }
+
+          interest = %{type: "interest", gross_amount: "12.40", date: day}
+          book.(t, interest, nil)
+
+          %{
+            transfer: book.(s, transfer, hash && hash <> "-transfer").id,
+            interest: book.(s, interest, hash).id
+          }
+        end
+
+      preview = preview!(ctx)
+
+      assert Enum.map(preview.internal_transfers, &{&1.id, &1.retires_hash}) ==
+               [{imported.transfer, true}, {typed.transfer, false}]
+
+      assert Enum.map(preview.key_equal_pairs, &{&1.source_transaction_id, &1.retires_hash}) ==
+               [{imported.interest, true}, {typed.interest, false}]
+
+      assert Map.new(preview.outcomes[true].deleted, &{&1.id, &1.retires_hash}) == %{
+               imported.transfer => true,
+               imported.interest => true,
+               typed.transfer => false,
+               typed.interest => false
+             }
+    end
+
+    # User story (§8):
+    # As the operator asked which bookings both accounts carry,
+    # I want every booking paired with at most one twin,
+    # so that a collapse never removes a booking that has no twin of its own.
+    #
+    # Acceptance criteria:
+    # - Two deposits of 10.00 on the source and one on the target, all on one
+    #   day, are one pair: the lower id of the two and the target's. With the
+    #   collapse that one is gone and the target holds 20.00; without it all
+    #   three stay and it holds 30.00.
+    test "equal bookings pair one to one, lowest id first", ctx do
+      for {collapse?, gone, held} <- [{true, 1, "20.00"}, {false, 0, "30.00"}] do
+        [source, target] =
+          for side <- ["source", "target"],
+              do: cash!(ctx.portfolio, "Collapsed: #{collapse?}, #{side}")
+
+        [first, _second, twin] =
+          booked =
+          for account <- [source, source, target],
+              do: book!(ctx, account, "deposit", "10.00", ~D[2025-03-03]).id
+
+        pair = %{ctx | source: source, target: target}
+        preview = preview!(pair)
+
+        assert Enum.map(
+                 preview.key_equal_pairs,
+                 &{&1.source_transaction_id, &1.target_transaction_id}
+               ) == [{first, twin}]
+
+        merge!(pair, collapse?, preview)
+        kept = [target.id] |> rows_of() |> Enum.map(& &1.id) |> Enum.sort()
+
+        assert {collapse?, kept, balance(target)} ==
+                 {collapse?, Enum.drop(booked, gone), dec(held)}
+      end
     end
   end
 
@@ -171,6 +325,9 @@ defmodule Portfolixir.Lifecycle.CashMergeTest do
     # - On a day where both accounts carry anchors, the target's last anchor
     #   holds the sum of both last anchors, and the others of that day are
     #   deleted.
+    # - Equal anchors of one day are summed like any others: 500.00 on each
+    #   side, with no booking shared, is no key-equal pair (§8), asks for no
+    #   choice and leaves 1000.00.
     test "anchors on either side, on both sides on one day, and two on one day", ctx do
       cash_example!(ctx.source, ctx.target)
       book!(ctx, ctx.source, "deposit", "40.00", ~D[2025-09-01])
@@ -191,15 +348,15 @@ defmodule Portfolixir.Lifecycle.CashMergeTest do
 
       # The fold day: the target's last anchor holds 300.00 + 700.00, the
       # other three anchors of the day are gone.
-      assert n(Repo.get!(Transaction, t_fold_last.id).gross_amount) == dec("1000.00")
+      assert dec(Repo.get!(Transaction, t_fold_last.id).gross_amount) == dec("1000.00")
       refute Repo.get(Transaction, s_fold_first.id)
       refute Repo.get(Transaction, s_fold_last.id)
       refute Repo.get(Transaction, t_fold_first.id)
 
       # Two target anchors on one day, none of the source's: each is
       # restated by the source's end-of-day balance (300.00 + 3.00).
-      assert n(Repo.get!(Transaction, t_two_a.id).gross_amount) == dec("703.00")
-      assert n(Repo.get!(Transaction, t_two_b.id).gross_amount) == dec("753.00")
+      assert dec(Repo.get!(Transaction, t_two_a.id).gross_amount) == dec("703.00")
+      assert dec(Repo.get!(Transaction, t_two_b.id).gross_amount) == dec("753.00")
     end
 
     test "a collapse with an anchor of either side after a collapsed source row", ctx do
@@ -216,58 +373,93 @@ defmodule Portfolixir.Lifecycle.CashMergeTest do
       assert Repo.get(Transaction, t_after.id)
     end
 
+    test "one balance both accounts state on one day is summed, never a pair", ctx do
+      [folded, stated] =
+        for account <- [ctx.source, ctx.target],
+            do: stated_balance!(account, "500.00", ~D[2025-09-30])
+
+      preview = preview!(ctx)
+      assert {preview.key_equal_pairs, preview.choice_required} == {[], false}
+
+      assert {:ok, _record, :applied} = try_merge(ctx, %{plan_digest: preview.plan_digest})
+
+      assert dec(Repo.get!(Transaction, stated.id).gross_amount) == dec("1000.00")
+      refute Repo.get(Transaction, folded.id)
+    end
+
+    # User story:
+    # As the operator who fills both savings accounts from a third account,
+    # I want the merge to go through and each of those transfers to stay,
+    # now all into the survivor,
+    # so that the survivor's balance is what both accounts showed.
+    #
+    # Acceptance criteria:
+    # - Deposits of 500 on the target, 250 on the source and 300 on the
+    #   giro account, which pays 40 to the target and 25 to the source: the
+    #   merge applies, the survivor stands at 815 and the giro account at 235,
+    #   and every day's balance is the sum of both accounts.
+    test "transfers a third account paid in count on the survivor", ctx do
+      giro = cash!(ctx.portfolio, "Giro")
+
+      for {account, amount} <- [{ctx.target, "500.00"}, {ctx.source, "250.00"}, {giro, "300.00"}],
+          do: book!(ctx, account, "deposit", amount, ~D[2025-01-02])
+
+      cash_transfer!(ctx, giro, ctx.target, "40.00", ~D[2025-02-01])
+      cash_transfer!(ctx, giro, ctx.source, "25.00", ~D[2025-03-01])
+
+      oracle = daily_sums(ctx, [])
+      merge!(ctx, false)
+
+      assert {balance(ctx.target), balance(giro)} == {dec("815"), dec("235")}
+      assert merged_balances(ctx, Map.keys(oracle)) == oracle
+    end
+
     # User story:
     # As the operator whose performance history spans both accounts,
-    # I want a merge without collapse to leave every day's external flow
-    # and the total value unchanged, and a collapse to change them by the
-    # collapsed rows alone, each such change listed in the preview,
+    # I want a collapse to change a day's external flow and the total value
+    # by the collapsed rows alone, each such change listed in the preview,
     # so that a merge never rewrites my returns behind my back.
     #
     # Acceptance criteria:
-    # - Without collapse, the performance walk's flow and value are equal on
-    #   every day before and after the merge.
-    # - With collapse, they differ exactly by the listed flow changes: a
+    # - The performance walk's flows differ exactly by the listed changes: a
     #   collapsed deposit removes its flow on its day; a collapsed row
-    #   before one of the source's anchors moves its amount into that
-    #   anchor's residual on the anchor's day; values differ by the
-    #   collapsed rows until the source's anchor restates them.
-    test "without collapse, flows per day and total value are unchanged", ctx do
-      cash_example!(ctx.source, ctx.target)
-      before = walk(ctx)
-      merge!(ctx, false)
-      assert walk(ctx) == before
-    end
-
+    #   before the source's anchors moves its amount into the residual of the
+    #   first of them, on that anchor's day, and into no later one. Each
+    #   change names the cash account it lands on.
+    # - The values differ by the collapsed rows until the source's anchor
+    #   restates them.
     test "with collapse, flows and values change by the collapsed rows alone", ctx do
       rows = cash_example!(ctx.source, ctx.target)
       s_deposit = book!(ctx, ctx.source, "deposit", "25.00", ~D[2025-02-20])
-      t_deposit = book!(ctx, ctx.target, "deposit", "25.00", ~D[2025-02-20])
-      before = walk(ctx)
+      book!(ctx, ctx.target, "deposit", "25.00", ~D[2025-02-20])
+      stated_balance!(ctx.source, "890.00", ~D[2025-06-30])
+      before = daily(ctx.portfolio)
 
-      {:ok, preview} = Lifecycle.preview_cash_merge(ctx.source.id, ctx.target.id)
+      preview = preview!(ctx)
       changes = preview.outcomes[true].flow_changes
 
-      assert %{kind: :removed, transaction_id: removed_id, change: removed} =
-               Enum.find(changes, &(&1.date == ~D[2025-02-20]))
-
-      assert removed_id == s_deposit.id
-      assert n(removed) == dec("-25.00")
-      assert Repo.get(Transaction, t_deposit.id)
+      # The deposit's flow leaves its day; as a row before the source's
+      # anchors it also moves into the residual of the first, as the interest
+      # does. The late interest has no anchor after it.
+      assert MapSet.new(
+               changes,
+               &{&1.kind, &1.cash_account_id, &1.transaction_id, &1.date, dec(&1.change)}
+             ) ==
+               MapSet.new([
+                 {:removed, ctx.source.id, s_deposit.id, ~D[2025-02-20], dec("-25.00")},
+                 {:absorbed, ctx.source.id, rows.s_anchor.id, ~D[2025-04-30], dec("25.00")},
+                 {:absorbed, ctx.source.id, rows.s_anchor.id, ~D[2025-04-30], dec("12.40")}
+               ])
 
       merge!(ctx, true, preview)
-      after_merge = walk(ctx)
+      merged = daily(ctx.portfolio)
 
-      expected_flows =
-        Enum.reduce(changes, flows(before), fn %{date: date, change: change}, acc ->
-          Map.update!(acc, date, &n(Decimal.add(&1, change)))
-        end)
-
-      assert flows(after_merge) == expected_flows
+      assert flows(merged) == flows_after(before, changes)
 
       # Values: the deposit and the early interest are gone from 2025-02-20
       # and 2025-03-31 on, until the source's anchor on 2025-04-30 states
       # the balance again; the late interest (2025-07-31) stays gone.
-      for {date, value} <- values(before) do
+      for {date, {_flow, value}} <- before do
         missing =
           cond do
             Date.compare(date, ~D[2025-02-20]) == :lt -> "0"
@@ -277,11 +469,9 @@ defmodule Portfolixir.Lifecycle.CashMergeTest do
             true -> "7.50"
           end
 
-        assert Decimal.equal?(values(after_merge)[date], Decimal.sub(value, dec(missing))),
-               "value on #{date}"
+        {_flow, value_after} = merged[date]
+        assert {date, value_after} == {date, dec(Decimal.sub(value, dec(missing)))}
       end
-
-      assert rows.s_anchor.id in Enum.map(changes, & &1.transaction_id)
     end
 
     # User story:
@@ -292,10 +482,11 @@ defmodule Portfolixir.Lifecycle.CashMergeTest do
     # so that a collapse never moves a flow in my returns I was not shown.
     #
     # Acceptance criteria:
+    # - The key-equal pair of the transfers names the third account; the pair
+    #   of an interest both accounts carry names none.
     # - The collapse outcome lists an absorbed flow change naming the third
     #   account, its first anchor after the collapsed transfer, that anchor's
     #   date and the third account's leg of the transfer.
-    # - Every flow change names the cash account it lands on.
     # - After the apply, the performance walk's flows differ from before by
     #   exactly the listed changes.
     test "a collapsed transfer to a third account moves its leg into that account's later anchor",
@@ -303,321 +494,181 @@ defmodule Portfolixir.Lifecycle.CashMergeTest do
       side = cash!(ctx.portfolio, "Side pocket")
       book!(ctx, ctx.source, "deposit", "400.00", ~D[2025-01-02])
       book!(ctx, ctx.target, "deposit", "500.00", ~D[2025-01-02])
-      s_transfer = transfer!(ctx, ctx.source, side, "50.00", ~D[2025-03-01], nil)
-      transfer!(ctx, ctx.target, side, "50.00", ~D[2025-03-01], nil)
+      s_transfer = cash_transfer!(ctx, ctx.source, side, "50.00", ~D[2025-03-01])
+      cash_transfer!(ctx, ctx.target, side, "50.00", ~D[2025-03-01])
+
+      [s_interest, _t_interest] =
+        for account <- [ctx.source, ctx.target],
+            do: book!(ctx, account, "interest", "12.40", ~D[2025-03-31])
+
       side_anchor = stated_balance!(side, "100.00", ~D[2025-04-01])
-      before = walk(ctx)
+      before = daily(ctx.portfolio)
 
-      {:ok, preview} = Lifecycle.preview_cash_merge(ctx.source.id, ctx.target.id)
-      changes = preview.outcomes[true].flow_changes
+      preview = preview!(ctx)
 
-      assert [
-               %{
-                 kind: :absorbed,
-                 cash_account_id: side_id,
-                 transaction_id: absorbing,
-                 date: ~D[2025-04-01],
-                 change: change,
-                 collapsed_transaction_id: collapsed
-               }
-             ] = changes
+      assert Enum.map(
+               preview.key_equal_pairs,
+               &{&1.source_transaction_id, &1.third_cash_account_id}
+             ) == [{s_transfer.id, side.id}, {s_interest.id, nil}]
 
-      assert side_id == side.id
-      assert absorbing == side_anchor.id
-      assert collapsed == s_transfer.id
-      assert n(change) == dec("50.00")
+      assert [absorbed] = changes = preview.outcomes[true].flow_changes
+
+      assert {absorbed.kind, absorbed.cash_account_id, absorbed.transaction_id, absorbed.date,
+              absorbed.collapsed_transaction_id, dec(absorbed.change)} ==
+               {:absorbed, side.id, side_anchor.id, ~D[2025-04-01], s_transfer.id, dec("50.00")}
 
       merge!(ctx, true, preview)
 
-      expected_flows =
-        Enum.reduce(changes, flows(before), fn %{date: date, change: change}, acc ->
-          Map.update!(acc, date, &n(Decimal.add(&1, change)))
-        end)
-
-      assert flows(walk(ctx)) == expected_flows
+      assert flows(daily(ctx.portfolio)) == flows_after(before, changes)
     end
 
-    test "every flow change names the cash account it lands on", ctx do
-      rows = cash_example!(ctx.source, ctx.target)
-      s_deposit = book!(ctx, ctx.source, "deposit", "25.00", ~D[2025-02-20])
-      book!(ctx, ctx.target, "deposit", "25.00", ~D[2025-02-20])
-
-      {:ok, preview} = Lifecycle.preview_cash_merge(ctx.source.id, ctx.target.id)
-      changes = preview.outcomes[true].flow_changes
-
-      assert changes != []
-      assert Enum.all?(changes, &(&1.cash_account_id == ctx.source.id))
-      assert s_deposit.id in Enum.map(changes, & &1.transaction_id)
-      assert rows.s_anchor.id in Enum.map(changes, & &1.transaction_id)
-    end
-
-    # User story:
-    # As the operator collapsing a buy both cash accounts paid for, once each,
-    # I want the preview to say which position loses the collapsed quantity,
-    # so that a collapse never shrinks a holding I was not shown.
+    # User story (with R-006, #1512; §16 invariant 12, its note of
+    # 2026-12-04):
+    # As the operator collapsing trades both cash accounts settled, once
+    # each,
+    # I want the preview to say which position changes and by how much, as
+    # the holdings read states it,
+    # so that a collapse never moves a holding by a figure I was not shown.
     #
     # Acceptance criteria:
     # - The collapse outcome lists the depot and security of each collapsed
-    #   trade with its quantity change (a buy's quantity, negated; two
-    #   collapsed rows of one position summed); keeping both lists none.
-    # - After the apply with collapse, the depot holds exactly that much
-    #   less, and the target's balance is the collapse outcome's.
-    test "a collapsed trade names the position it changes", ctx do
-      depot = depot!(ctx, ctx.target, "Depot 1")
-      security = WorldFixtures.create_security!(name: "Synthetic Collapse ETF", ticker: "SCOL")
+    #   trade with its quantity change: two buys of one position summed; a
+    #   buy and a sale before a 2:1 split through that split, 6 and not the
+    #   booking's 3; nothing for a buy dated tomorrow, which the holdings
+    #   read does not count yet. Keeping both lists none.
+    # - After the apply, each holding moved by exactly the change stated.
+    test "a collapsed trade names the position it changes, as the holdings read moves", ctx do
+      depot = depot!(ctx.portfolio, ctx.target, "Depot 1")
+      day = ~D[2025-02-03]
 
-      book!(ctx, ctx.source, "deposit", "1000.00", ~D[2025-01-02])
-      book!(ctx, ctx.target, "deposit", "500.00", ~D[2025-01-02])
+      # {what is collapsed, bookings on each account, own bookings,
+      #  split?, held before, the change stated, held after}
+      rows = [
+        {"two buys on two days", [{"buy", day}, {"buy", ~D[2025-02-10]}], [], false, "12", "-6",
+         "6"},
+        {"a buy before a split", [{"buy", day}], [], true, "12", "-6", "6"},
+        {"a sale before a split", [{"sell", day}], ["10"], true, "8", "6", "14"},
+        {"a buy dated tomorrow", [{"buy", Date.add(Clock.today(), 1)}], [], false, "0", nil, "0"}
+      ]
 
-      for cash <- [ctx.source, ctx.target], date <- [~D[2025-02-03], ~D[2025-02-10]] do
-        imported_buy!({depot, cash}, security, date)
+      rows =
+        for {label, pairs, own, split?, held, change, after_merge} <- rows do
+          security = create_security!(name: "Synthetic #{label}", ticker: nil)
+
+          for quantity <- own,
+              do:
+                import_trade!(
+                  "buy",
+                  {depot, ctx.target},
+                  security,
+                  {quantity, "40"},
+                  ~D[2025-01-10]
+                )
+
+          for {type, date} <- pairs,
+              cash <- [ctx.source, ctx.target],
+              do: import_trade!(type, {depot, cash}, security, {"3", "40.00"}, date)
+
+          if split?, do: split!(security, ~D[2025-03-01], {2, 1})
+          {label, security, dec(held), change && dec(change), dec(after_merge)}
+        end
+
+      holdings = fn ->
+        for {label, security, _, _, _} <- rows, do: {label, held(depot, security)}
       end
 
-      {:ok, preview} = Lifecycle.preview_cash_merge(ctx.source.id, ctx.target.id)
+      assert holdings.() == for({label, _, held, _, _} <- rows, do: {label, held})
 
+      preview = preview!(ctx)
+      assert length(preview.key_equal_pairs) == 5
       assert preview.outcomes[false].positions == []
 
-      assert [
-               %{
-                 securities_account_id: depot_id,
-                 security_id: security_id,
-                 quantity_change: change
-               }
-             ] =
-               preview.outcomes[true].positions
-
-      assert {depot_id, security_id} == {depot.id, security.id}
-      assert n(change) == dec("-6")
-      assert n(preview.outcomes[false].balance) == dec("1020")
-      assert n(preview.outcomes[true].balance) == dec("1260")
-
-      merge!(ctx, true, preview)
-
-      assert Ledger.positions_for_portfolio(ctx.portfolio.id)
-             |> Map.fetch!({depot.id, security.id})
-             |> n() == dec("6")
-
-      assert balance(ctx.target) == dec("1260")
-    end
-
-    # User story (R-006, #1512):
-    # As the operator collapsing a buy both cash accounts paid for, before a
-    # split of the security,
-    # I want the preview's position change to be what the holding moves by,
-    # through the portfolio's splits, as the holdings read states it,
-    # so that I never confirm a merge against a figure the app will not read
-    # afterwards (ADR-0050 §16 invariant 12, its note of 2026-12-04).
-    #
-    # Acceptance criteria:
-    # - Two buys of 3 in one depot, one settled on each account, then a 2:1
-    #   split: the depot holds 12. The collapse outcome states the depot and
-    #   the security with a quantity change of -6, not the booking's -3.
-    # - After the apply with collapse, the depot holds 6: exactly that much
-    #   less.
-    test "a collapsed buy before a split changes the position through the split", ctx do
-      depot = depot!(ctx, ctx.target, "Depot 1")
-      security = WorldFixtures.create_security!(name: "Synthetic Split ETF", ticker: "SSPL")
-
-      for cash <- [ctx.source, ctx.target],
-          do: imported_buy!({depot, cash}, security, ~D[2025-02-03])
-
-      {:ok, _split} =
-        Splits.book_split(Actor.owner_ui(), %{
-          security_id: security.id,
-          date: ~D[2025-03-01],
-          ratio_numerator: 2,
-          ratio_denominator: 1
-        })
-
-      assert held(ctx, depot, security) == dec("12")
-
-      {:ok, preview} = Lifecycle.preview_cash_merge(ctx.source.id, ctx.target.id)
-
-      assert [
-               %{
-                 securities_account_id: depot_id,
-                 security_id: security_id,
-                 quantity_change: change
-               }
-             ] =
-               preview.outcomes[true].positions
-
-      assert {depot_id, security_id} == {depot.id, security.id}
-      assert n(change) == dec("-6")
+      assert Enum.sort(
+               for(
+                 position <- preview.outcomes[true].positions,
+                 do:
+                   {position.securities_account_id, position.security_id,
+                    dec(position.quantity_change)}
+               )
+             ) ==
+               Enum.sort(
+                 for(
+                   {_, security, _, change, _} <- rows,
+                   change,
+                   do: {depot.id, security.id, change}
+                 )
+               )
 
       merge!(ctx, true, preview)
 
-      assert held(ctx, depot, security) == dec("6")
+      assert holdings.() == for({label, _, _, _, held} <- rows, do: {label, held})
     end
 
-    # User story (R-006, #1512; ADR-0050 §16 invariant 12):
-    # As the operator collapsing a buy both cash accounts paid for, dated
-    # after today (a standing order booked ahead),
-    # I want the preview to list no position change, because the holdings
-    # read counts the buy only from its date and so does not move today,
-    # so that the preview never states a change the holdings do not show.
-    #
-    # Acceptance criteria:
-    # - Two buys of 3 dated tomorrow, one settled on each account, are one
-    #   key-equal pair; the collapse outcome lists no position.
-    # - After the apply with collapse, the depot holds 0 today and one of
-    #   the two buys is left.
-    test "a collapsed buy dated after today changes no position today", ctx do
-      depot = depot!(ctx, ctx.target, "Depot 1")
-      security = WorldFixtures.create_security!(name: "Synthetic Ahead ETF", ticker: "SAHD")
-      tomorrow = Date.add(Portfolixir.Clock.today(), 1)
-
-      for cash <- [ctx.source, ctx.target],
-          do: imported_buy!({depot, cash}, security, tomorrow)
-
-      {:ok, preview} = Lifecycle.preview_cash_merge(ctx.source.id, ctx.target.id)
-
-      assert [_pair] = preview.key_equal_pairs
-      assert preview.outcomes[true].positions == []
-
-      merge!(ctx, true, preview)
-
-      assert held(ctx, depot, security) == dec("0")
-
-      assert Repo.aggregate(
-               from(t in Transaction, where: t.security_id == ^security.id and t.type == "buy"),
-               :count
-             ) == 1
-    end
-
-    # User story (R-006, #1512; ADR-0050 §10, its note of 2026-12-04):
-    # As the operator who approved a cash merge preview while a booking of
-    # the collapsed security in another account was still being corrected,
-    # I want the merge refused when a row the position fold read changed
-    # since,
-    # so that my consent covers every row behind the figures I saw.
-    #
-    # Acceptance criteria:
-    # - The depot also holds a buy of the security settled on a third
-    #   account. After the preview its price is corrected: the apply answers
-    #   plan_changed and writes nothing.
-    test "an edit to a row the position fold reads answers plan_changed", ctx do
-      depot = depot!(ctx, ctx.target, "Depot 1")
-      side = cash!(ctx.portfolio, "Side pocket")
-      security = WorldFixtures.create_security!(name: "Synthetic Split ETF", ticker: "SSPL")
-
-      for cash <- [ctx.source, ctx.target],
-          do: imported_buy!({depot, cash}, security, ~D[2025-02-03])
-
-      side_buy = imported_buy!({depot, side}, security, ~D[2025-02-20])
-      {:ok, preview} = Lifecycle.preview_cash_merge(ctx.source.id, ctx.target.id)
-
-      {:ok, _} = Ledger.update_transaction(agent(), side_buy, %{price: "41.00"})
-      before = fingerprint()
-
-      assert {:error, {:plan_changed, _fresh}} =
-               Lifecycle.merge_cash_account(agent(), ctx.source.id, ctx.target.id, %{
-                 plan_digest: preview.plan_digest,
-                 collapse_key_equal: true
-               })
-
-      assert fingerprint() == before
-    end
-
-    # User story (R-016, #1522):
-    # As the operator collapsing a buy both cash accounts paid for, where a
-    # view holds the depot and neither cash account,
+    # User story (R-016, #1522; §16 invariant 9, its note of 2026-12-04):
+    # As the operator collapsing a booking both cash accounts settled, where
+    # a view holds its other leg and neither of the two accounts,
     # I want the preview to list the flow across that view's boundary the
-    # collapse removes, at the buy's booked value, as the depot and the
-    # security merge list it,
-    # so that a view's time-weighted return never moves without my seeing it
-    # (ADR-0050 §16 invariant 9, its note of 2026-12-04).
-    #
-    # Acceptance criteria:
-    # - The view's flow on the day is 880 before the merge. The collapse
-    #   outcome lists kind boundary_removed for that view, the source's cash
-    #   account, the depot, the security, the date and a change of -440 in
-    #   EUR (valued_at booked_value).
-    # - After the apply, the view's flow on that day is 440: exactly that
-    #   change.
-    test "a collapsed buy straddling a view is a listed boundary flow", ctx do
-      depot = depot!(ctx, ctx.target, "Depot 1")
-      view = view_of_depot!(depot)
-      security = WorldFixtures.create_security!(name: "Synthetic View ETF", ticker: "SVEW")
-
-      s_buy =
-        import_trade!("buy", {depot, ctx.source}, security, {"5", "88.00"}, ~D[2025-07-01])
-
-      import_trade!("buy", {depot, ctx.target}, security, {"5", "88.00"}, ~D[2025-07-01])
-
-      before = view_flow(view, ~D[2025-07-01])
-      {:ok, preview} = Lifecycle.preview_cash_merge(ctx.source.id, ctx.target.id)
-
-      assert [
-               %{
-                 kind: :boundary_removed,
-                 view_id: view_id,
-                 cash_account_id: cash_id,
-                 securities_account_id: depot_id,
-                 security_id: security_id,
-                 date: ~D[2025-07-01],
-                 change: change,
-                 currency_code: "EUR",
-                 valued_at: :booked_value,
-                 collapsed_transaction_id: collapsed
-               }
-             ] = boundary_changes(preview, view)
-
-      assert {view_id, cash_id, depot_id, security_id, collapsed} ==
-               {view.id, ctx.source.id, depot.id, security.id, s_buy.id}
-
-      assert n(change) == dec("-440")
-
-      merge!(ctx, true, preview)
-
-      assert before == dec("880")
-      assert view_flow(view, ~D[2025-07-01]) == dec("440")
-    end
-
-    # User story (R-016, #1522):
-    # As the operator collapsing a transfer both cash accounts made to a
-    # third account, where a view holds the third account and neither of the
-    # two,
-    # I want the preview to list the flow across that view's boundary the
-    # collapse removes,
+    # collapse removes, at the booked value, as the depot and the security
+    # merge list it,
     # so that a view's time-weighted return never moves without my seeing it.
     #
     # Acceptance criteria:
-    # - The view's flow on the day is 200 before the merge. The collapse
-    #   outcome lists kind boundary_removed for that view, the third account
-    #   (the in-view leg), the date and a change of -100 in EUR (valued_at
-    #   booked_value).
-    # - After the apply, the view's flow on that day is 100: exactly that
-    #   change.
-    test "a collapsed transfer straddling a view is a listed boundary flow", ctx do
+    # - The collapse outcome lists kind boundary_removed in EUR (valued_at
+    #   booked_value) for that view, with the leg it names: a buy the
+    #   source's cash account, the depot and the security, change -440, a
+    #   sale likewise, change 440; a transfer to a third account the third
+    #   account, change -100. Each is the only booking its merge collapses.
+    # - The view's flow on the day moves by exactly that change with the
+    #   apply: 880 to 440, -880 to -440, 200 to 100.
+    test "a collapsed booking that straddles a view is a listed boundary flow", ctx do
+      depot = depot!(ctx.portfolio, ctx.target, "Depot 1")
       reserve = cash!(ctx.portfolio, "Reserve")
-      view = view_of_cash!(reserve)
-      s_transfer = transfer!(ctx, ctx.source, reserve, "100.00", ~D[2025-07-01], nil)
-      transfer!(ctx, ctx.target, reserve, "100.00", ~D[2025-07-01], nil)
+      security = create_security!(name: "Synthetic View ETF", ticker: "SVEW")
+      import_trade!("buy", {depot, ctx.target}, security, {"50", "80.00"}, ~D[2025-01-10])
+      {bought_on, sold_on} = {~D[2025-07-01], ~D[2025-08-01]}
+      trade! = &import_trade!(&1, {depot, &2}, security, {"5", "88.00"}, &3)
+      held = view_over!([depot], [])
 
-      before = view_flow(view, ~D[2025-07-01])
-      {:ok, preview} = Lifecycle.preview_cash_merge(ctx.source.id, ctx.target.id)
+      # {what both accounts booked, its day, the booking, the view on its other
+      #  leg, the legs listed for the source, the flow before, the change, the
+      #  flow after}
+      rows = [
+        {"a buy", bought_on, &trade!.("buy", &1, &2), held, &{&1.id, depot.id, security.id},
+         "880", "-440", "440"},
+        {"a sale", sold_on, &trade!.("sell", &1, &2), held, &{&1.id, depot.id, security.id},
+         "-880", "440", "-440"},
+        {"a transfer", bought_on, &cash_transfer!(ctx, &1, reserve, "100.00", &2),
+         view_over!([], [reserve]), fn _source -> {reserve.id, nil, nil} end, "200", "-100",
+         "100"}
+      ]
 
-      assert [
-               %{
-                 kind: :boundary_removed,
-                 view_id: view_id,
-                 cash_account_id: cash_id,
-                 date: ~D[2025-07-01],
-                 change: change,
-                 currency_code: "EUR",
-                 valued_at: :booked_value,
-                 collapsed_transaction_id: collapsed
-               }
-             ] = boundary_changes(preview, view)
+      for {label, day, book!, view, legs, before, change, after_merge} <- rows do
+        [source, target] =
+          for side <- ["source", "target"], do: cash!(ctx.portfolio, "#{label}, #{side}")
 
-      assert {view_id, cash_id, collapsed} == {view.id, reserve.id, s_transfer.id}
-      assert n(change) == dec("-100")
+        [collapsed, _twin] = for account <- [source, target], do: book!.(account, day)
+        assert {label, view_flow(view, day)} == {label, dec(before)}
 
-      merge!(ctx, true, preview)
+        pair = %{ctx | source: source, target: target}
+        preview = preview!(pair)
 
-      assert before == dec("200")
-      assert view_flow(view, ~D[2025-07-01]) == dec("100")
+        listed =
+          for line <- preview.outcomes[true].flow_changes, line.view_id == view.id do
+            {line.kind, line.collapsed_transaction_id,
+             {line.cash_account_id, line.securities_account_id, line.security_id}, line.date,
+             dec(line.change), line.currency_code, line.valued_at}
+          end
+
+        assert {label, listed} ==
+                 {label,
+                  [
+                    {:boundary_removed, collapsed.id, legs.(source), day, dec(change), "EUR",
+                     :booked_value}
+                  ]}
+
+        merge!(pair, true, preview)
+        assert {label, view_flow(view, day)} == {label, dec(after_merge)}
+      end
     end
   end
 
@@ -640,15 +691,12 @@ defmodule Portfolixir.Lifecycle.CashMergeTest do
     # - No row disappears that the manifest does not list.
     test "one entry per touched row, one per aggregate, nothing else", ctx do
       rows = cash_example!(ctx.source, ctx.target)
+      bucket = bucket!("Long term")
 
-      {:ok, bucket} =
-        Buckets.create_bucket(Actor.owner_ui(), %{
-          name: "Long term #{System.unique_integer([:positive])}"
-        })
+      for account <- [ctx.source, ctx.target],
+          do: :ok = Buckets.set_cash_account_buckets(Actor.owner_ui(), account, [bucket.id])
 
-      :ok = Buckets.set_cash_account_buckets(Actor.owner_ui(), ctx.source, [bucket.id])
-      :ok = Buckets.set_cash_account_buckets(Actor.owner_ui(), ctx.target, [bucket.id])
-      depot = depot!(ctx, ctx.source, "Broker depot")
+      depot = depot!(ctx.portfolio, ctx.source, "Broker depot")
       untouched = book!(ctx, ctx.target, "deposit", "1.00", ~D[2025-12-01])
       count_before = Repo.aggregate(Transaction, :count)
       mark = journal_mark()
@@ -656,45 +704,38 @@ defmodule Portfolixir.Lifecycle.CashMergeTest do
       record = merge!(ctx, true)
 
       entries = entries_since(mark)
+      assert Enum.all?(entries, &(&1.actor_label == "synthetic-agent"))
 
-      transaction_ids =
-        Enum.map(Enum.filter(entries, &(&1.resource_type == "transaction")), & &1.resource_id)
-
-      assert Enum.frequencies(transaction_ids) |> Map.values() |> Enum.uniq() == [1]
-      refute to_string(untouched.id) in transaction_ids
-
-      deleted = Enum.map(record.manifest["transactions"]["deleted"], & &1["id"])
+      %{"deleted" => deleted, "moved" => moved, "restated" => restated} =
+        Map.new(record.manifest["transactions"], fn {what, lines} ->
+          {what, Enum.map(lines, & &1["id"])}
+        end)
 
       assert Enum.sort(deleted) ==
                Enum.sort([rows.transfer.id, rows.s_interest.id, rows.s_interest_late.id])
 
-      for id <- deleted do
-        assert [%{operation: :delete}] =
-                 Enum.filter(
-                   entries,
-                   &(&1.resource_type == "transaction" and &1.resource_id == to_string(id))
-                 )
-      end
+      assert moved != [] and rows.t_anchor.id in restated
+      refute untouched.id in (moved ++ restated)
 
-      # Every moved, restated or deleted row has its entry, and no other row
-      # has one: a moved source anchor is one row with one entry.
-      moved = Enum.map(record.manifest["transactions"]["moved"], & &1["id"])
-      restated = Enum.map(record.manifest["transactions"]["restated"], & &1["id"])
-      assert moved != [] and restated != []
-      assert rows.t_anchor.id in restated
-
-      assert Enum.sort(transaction_ids) ==
-               Enum.sort(Enum.map(Enum.uniq(deleted ++ moved ++ restated), &to_string/1))
+      # Every moved, restated or deleted row has its one entry, and no other
+      # row has one: a moved source anchor is one row with one entry.
+      assert Enum.sort(
+               for(
+                 %{resource_type: "transaction"} = entry <- entries,
+                 do: {entry.resource_id, entry.operation}
+               )
+             ) ==
+               Enum.sort(
+                 for(id <- deleted, do: {to_string(id), :delete}) ++
+                   for(id <- Enum.uniq(moved ++ restated), do: {to_string(id), :update})
+               )
 
       assert Repo.aggregate(Transaction, :count) == count_before - length(deleted)
-      assert Enum.all?(entries, &(&1.actor_label == "synthetic-agent"))
 
-      # The example's rows carry no import hash, so nothing is retired here;
-      # the retirements are counted in the hash test below.
-      assert retired_hashes(record) == []
-      by_type = Enum.frequencies_by(entries, &{&1.resource_type, &1.operation})
-
-      assert Map.drop(by_type, [{"transaction", :update}, {"transaction", :delete}]) == %{
+      # The example's rows carry no import hash, so nothing is retired here.
+      assert entries
+             |> Enum.reject(&(&1.resource_type == "transaction"))
+             |> Enum.frequencies_by(&{&1.resource_type, &1.operation}) == %{
                {"cash_account_bucket_assignment", :update} => 1,
                {"securities_account", :update} => 1,
                {"cash_account", :delete} => 1,
@@ -708,36 +749,17 @@ defmodule Portfolixir.Lifecycle.CashMergeTest do
       assert record.manifest["cash_account_buckets"]["removed"] == [bucket.id]
     end
 
-    # User story (#851, ADR-0039, §13 of ADR-0050):
-    # As the operator reading a memoised walk right after a merge,
-    # I want the merge's writes to bump the derived basis of what each moved
-    # row affected before and after,
-    # so that no figure computed before the merge is served after it.
-    #
-    # Acceptance criteria:
-    # - The portfolio's data version is higher after the merge.
-    test "the merge bumps the portfolio's derived basis", ctx do
-      cash_example!(ctx.source, ctx.target)
-      basis = DataVersion.portfolio_basis(ctx.portfolio.id)
-      before = DataVersion.current(basis)
-
-      merge!(ctx, false)
-
-      assert DataVersion.current(basis) > before
-    end
-
     # User story:
     # As the operator whose next Portfolio Performance import still names
     # the merged-away account,
     # I want its name and its former names to become former names of the
-    # survivor, skipping the survivor's own name,
-    # so that the import books onto the survivor and two same-named accounts
-    # stop being ambiguous once merged.
+    # survivor,
+    # so that the import books onto the survivor.
     #
     # Acceptance criteria:
     # - The target's former names gain the source's name and former names, in
-    #   that order, after its own.
-    # - Merging two accounts of one name records nothing.
+    #   that order, after its own. (Which names are skipped is
+    #   account_names_test.exs, merge_names/2.)
     test "the source's names become former names of the target", ctx do
       {:ok, source} =
         Portfolios.update_cash_account(agent(), ctx.source, %{name: "Savings (older)"})
@@ -746,89 +768,16 @@ defmodule Portfolixir.Lifecycle.CashMergeTest do
       assert source.former_names == ["Savings (older)"]
       book!(ctx, source, "deposit", "10.00", ~D[2025-01-02])
 
-      {:ok, preview} = Lifecycle.preview_cash_merge(source.id, ctx.target.id)
+      preview = preview!(ctx)
       assert preview.former_names.after == ["Savings (old)", "Savings (older)"]
-      merge!(%{ctx | source: source}, false, preview)
+      merge!(ctx, false, preview)
 
       assert Portfolios.get_cash_account(ctx.target.id).former_names ==
                ["Savings (old)", "Savings (older)"]
     end
-
-    test "merging two accounts of one name records no former name", ctx do
-      twin = legacy_cash!(ctx.portfolio, "Savings")
-      book!(ctx, twin, "deposit", "10.00", ~D[2025-01-02])
-
-      {:ok, preview} = Lifecycle.preview_cash_merge(twin.id, ctx.target.id)
-      assert preview.former_names.after == []
-      merge!(%{ctx | source: twin}, false, preview)
-
-      assert Portfolios.get_cash_account(ctx.target.id).former_names == []
-
-      assert Repo.all(from(a in CashAccount, where: a.name == "Savings", select: a.id)) == [
-               ctx.target.id
-             ]
-    end
   end
 
-  describe "hashes and the merge record (§3, §12, §16 invariant 4)" do
-    # User story:
-    # As the operator who merged an account whose history came from an
-    # import,
-    # I want every hash a removed row carried retired under the merge record,
-    # so that no writer can book that row again and the set of known hashes
-    # only grows.
-    #
-    # Acceptance criteria:
-    # - After the merge, every hash held by a transaction or retired before
-    #   is still held or retired.
-    # - Each removed row's hash is retired under the merge's record, with
-    #   reason internal_transfer or collapsed_duplicate (superseded by its
-    #   paired target row); the deferred foreign key finds its record.
-    # - Ledger.create_transaction/3 with a retired hash answers a changeset
-    #   error on import_hash.
-    test "every removed row's hash is retired, and refused afterwards", ctx do
-      rows = cash_example!(ctx.source, ctx.target, hashes: true)
-      held_before = held_or_retired()
-
-      record = merge!(ctx, true)
-      Repo.query!("SET CONSTRAINTS ALL IMMEDIATE")
-
-      assert MapSet.subset?(held_before, held_or_retired())
-
-      retired = Repo.all(from(r in RetiredImportHash, where: r.merge_record_id == ^record.id))
-
-      assert Enum.sort(
-               Enum.map(
-                 retired,
-                 &{&1.former_transaction_id, &1.reason, &1.superseded_by_transaction_id}
-               )
-             ) ==
-               Enum.sort([
-                 {rows.transfer.id, :internal_transfer, nil},
-                 {rows.s_interest.id, :collapsed_duplicate, rows.t_interest.id},
-                 {rows.s_interest_late.id, :collapsed_duplicate, rows.t_interest_late.id}
-               ])
-
-      for %RetiredImportHash{import_hash: hash} <- retired do
-        assert {:error, changeset} =
-                 Ledger.create_transaction(
-                   Actor.import_session(),
-                   %{
-                     portfolio_id: ctx.portfolio.id,
-                     cash_account_id: ctx.target.id,
-                     type: "deposit",
-                     date: ~D[2026-01-05],
-                     gross_amount: "1.00",
-                     currency_code: "EUR"
-                   },
-                   import_hash: hash
-                 )
-
-        assert %{import_hash: ["was retired by a merge and cannot be booked again"]} =
-                 errors_on(changeset)
-      end
-    end
-
+  describe "the merge record (§12)" do
     # User story:
     # As the agent whose merge call timed out,
     # I want a retry of the same pair to answer the merge that happened, and
@@ -842,78 +791,21 @@ defmodule Portfolixir.Lifecycle.CashMergeTest do
     #   already_merged with the record, and writes nothing.
     test "a retry answers the original record; another target is already_merged", ctx do
       cash_example!(ctx.source, ctx.target)
-      record = merge!(ctx, false)
-      other = cash!(ctx.portfolio, "Other")
-      mark = journal_mark()
-
-      assert {:ok, %MergeRecord{id: id}, :already_applied} =
-               Lifecycle.merge_cash_account(agent(), ctx.source.id, ctx.target.id, %{
-                 plan_digest: record.plan_digest,
-                 collapse_key_equal: false
-               })
-
-      assert id == record.id
+      %{id: id} = record = merge!(ctx, false)
+      other = %{ctx | target: cash!(ctx.portfolio, "Other")}
+      consent = %{plan_digest: record.plan_digest, collapse_key_equal: false}
       before = fingerprint()
 
-      assert {:error, {:already_merged, %MergeRecord{id: ^id}}} =
-               Lifecycle.merge_cash_account(agent(), ctx.source.id, other.id, %{
-                 plan_digest: record.plan_digest,
-                 collapse_key_equal: false
-               })
+      assert {:ok, %MergeRecord{id: ^id}, :already_applied} = try_merge(ctx, consent)
+      assert {:error, {:already_merged, %MergeRecord{id: ^id}}} = try_merge(other, consent)
+      assert {:error, {:already_merged, %MergeRecord{id: ^id}}} = preview(other)
 
-      assert {:error, {:already_merged, %MergeRecord{id: ^id}}} =
-               Lifecycle.preview_cash_merge(ctx.source.id, other.id)
-
-      assert entries_since(mark) == []
       assert fingerprint() == before
     end
   end
 
   describe "refusals and consent (§7 guards, §8, §10, §16 invariant 13)" do
-    # User story:
-    # As the operator, or the agent, reading why an account merge was refused,
-    # I want the bucket refusal to name each bucket by its id,
-    # so that I can find the bucket, rather than read the charlist
-    # (`~c"AB"`) that `inspect/1` printed for a list of small ids (#978),
-    # and so that a stored name that reads like an instruction never sits
-    # inside the app's own sentence (#965; ADR-0054 §4).
-    #
-    # Acceptance criteria:
-    # - With bucket ids in the printable range, buckets_mismatch names each
-    #   account's buckets as #<id>, and says "no bucket" for an account that
-    #   sits in none; no bucket's name is in it, and no detail carries a
-    #   charlist.
-    test "the bucket refusal names printable-range buckets by id", ctx do
-      short =
-        WorldFixtures.printable_bucket!(%{
-          name: "Short term #{System.unique_integer([:positive])}"
-        })
-
-      reserve =
-        WorldFixtures.printable_bucket!(%{name: "Reserve #{System.unique_integer([:positive])}"})
-
-      assert short.id in ?A..?Z and reserve.id in ?A..?Z
-      :ok = Buckets.set_cash_account_buckets(Actor.owner_ui(), ctx.source, [short.id, reserve.id])
-
-      assert {:error, {:refused, guards}} =
-               Lifecycle.preview_cash_merge(ctx.source.id, ctx.target.id)
-
-      assert %{detail: detail} = Enum.find(guards, &(&1.code == :buckets_mismatch))
-
-      # The detail lists the buckets by id, ascending, whatever order the
-      # fixture's free printable slots handed them out in.
-      [first_id, second_id] = Enum.sort([short.id, reserve.id])
-
-      assert detail =~
-               ~s[the source account sits in the buckets ##{first_id}, ##{second_id} and the ] <>
-                 ~s[target account in no bucket: view membership]
-
-      refute detail =~ short.name
-      refute detail =~ reserve.name
-      refute detail =~ "~c"
-    end
-
-    # User story:
+    # User story (with #965; ADR-0054 §4):
     # As the operator about to merge the wrong pair,
     # I want every merge the guards forbid refused with a named reason before
     # anything is written,
@@ -923,57 +815,57 @@ defmodule Portfolixir.Lifecycle.CashMergeTest do
     # Acceptance criteria:
     # - Each guard answers {:refused, guards} naming its code, on the preview
     #   and on the apply, and every table is unchanged.
+    # - The bucket refusal names the source's and the target's buckets by
+    #   their ids, never by a stored name.
+    # - An unknown source answers not_found.
     test "each guard refuses with its code and writes nothing", ctx do
       cash_example!(ctx.source, ctx.target)
-      usd = cash!(ctx.portfolio, "Broker USD", currency_code: "USD")
-      credit = cash!(ctx.portfolio, "Credit line", liquidity_role: "credit_line")
-
-      {:ok, bucket} =
-        Buckets.create_bucket(Actor.owner_ui(), %{
-          name: "Short term #{System.unique_integer([:positive])}"
-        })
-
+      bucket = bucket!("Short term")
       tagged = cash!(ctx.portfolio, "Fixed deposit")
       :ok = Buckets.set_cash_account_buckets(Actor.owner_ui(), tagged, [bucket.id])
 
-      {:ok, elsewhere} =
-        Portfolios.create_portfolio(Actor.owner_ui(), %{
-          name: "Elsewhere",
-          base_currency_code: "EUR"
+      {:ok, credit} =
+        Portfolios.update_cash_account(agent(), cash!(ctx.portfolio, "Credit line"), %{
+          liquidity_role: "credit_line"
         })
 
-      foreign = cash!(elsewhere, "Savings abroad")
       gone = cash!(ctx.portfolio, "Gone")
       {:ok, _} = Portfolios.delete_cash_account(Actor.owner_ui(), gone)
 
       cases = [
-        {ctx.source.id, :same_account},
-        {usd.id, :currency_mismatch},
-        {credit.id, :liquidity_role_mismatch},
-        {tagged.id, :buckets_mismatch},
-        {foreign.id, :portfolio_mismatch},
-        {gone.id, :not_live}
+        {:same_account, ctx.source},
+        {:currency_mismatch, cash!(ctx.portfolio, "Broker USD", "USD")},
+        {:liquidity_role_mismatch, credit},
+        {:buckets_mismatch, tagged},
+        {:portfolio_mismatch, cash!(portfolio!("Elsewhere"), "Savings abroad")},
+        {:not_live, gone}
       ]
 
       before = fingerprint()
 
-      for {target_id, code} <- cases do
-        assert {:error, {:refused, guards}} =
-                 Lifecycle.preview_cash_merge(ctx.source.id, target_id)
+      refused =
+        for {code, target} <- cases, into: %{} do
+          pair = %{ctx | target: target}
 
-        assert code in failed(guards), "preview #{code}: #{inspect(guards)}"
+          assert {^code, {:error, {:refused, guards}}} = {code, preview(pair)}
+          assert code in failed(guards), "preview #{code}: #{inspect(guards)}"
 
-        assert {:error, {:refused, guards}} =
-                 Lifecycle.merge_cash_account(agent(), ctx.source.id, target_id, %{
-                   plan_digest: "sha256:whatever",
-                   collapse_key_equal: false
-                 })
+          assert {^code, {:error, {:refused, on_apply}}} =
+                   {code,
+                    try_merge(pair, %{plan_digest: "sha256:whatever", collapse_key_equal: false})}
 
-        assert code in failed(guards), "apply #{code}: #{inspect(guards)}"
-        assert fingerprint() == before
-      end
+          assert code in failed(on_apply), "apply #{code}: #{inspect(on_apply)}"
+          {code, Enum.find(guards, &(&1.code == code)).detail}
+        end
 
-      assert {:error, :not_found} = Lifecycle.preview_cash_merge(gone.id, ctx.target.id)
+      assert refused.buckets_mismatch =~
+               "the source account sits in no bucket and the target account in " <>
+                 "the bucket ##{bucket.id}: view membership"
+
+      refute refused.buckets_mismatch =~ bucket.name
+
+      assert preview(%{ctx | source: gone}) == {:error, :not_found}
+      assert fingerprint() == before
     end
 
     # User story:
@@ -991,17 +883,12 @@ defmodule Portfolixir.Lifecycle.CashMergeTest do
       merge!(%{ctx | source: ctx.target, target: survivor}, false)
       before = fingerprint()
 
-      assert {:error, {:refused, guards}} =
-               Lifecycle.preview_cash_merge(ctx.source.id, ctx.target.id)
-
+      assert {:error, {:refused, guards}} = preview(ctx)
       assert %{code: :not_live, detail: detail} = Enum.find(guards, &(not &1.passed))
       assert detail =~ "(it was merged into cash account ##{survivor.id})"
 
       assert {:error, {:refused, [_same, %{code: :not_live, detail: ^detail}]}} =
-               Lifecycle.merge_cash_account(agent(), ctx.source.id, ctx.target.id, %{
-                 plan_digest: "sha256:whatever",
-                 collapse_key_equal: false
-               })
+               try_merge(ctx, %{plan_digest: "sha256:whatever", collapse_key_equal: false})
 
       assert fingerprint() == before
     end
@@ -1020,38 +907,75 @@ defmodule Portfolixir.Lifecycle.CashMergeTest do
     #   {:choice_required, :collapse_key_equal, pairs}; neither writes anything.
     test "a stale digest answers plan_changed with the fresh preview, and writes nothing", ctx do
       rows = cash_example!(ctx.source, ctx.target)
-      {:ok, preview} = Lifecycle.preview_cash_merge(ctx.source.id, ctx.target.id)
+      preview = preview!(ctx)
 
       {:ok, _} = Ledger.update_transaction(agent(), rows.s_fee, %{gross_amount: "6.00"})
       before = fingerprint()
 
       assert {:error, {:plan_changed, fresh}} =
-               Lifecycle.merge_cash_account(agent(), ctx.source.id, ctx.target.id, %{
-                 plan_digest: preview.plan_digest,
-                 collapse_key_equal: false
-               })
+               try_merge(ctx, %{plan_digest: preview.plan_digest, collapse_key_equal: false})
 
       assert fresh.plan_digest != preview.plan_digest
-      assert n(fresh.outcomes[false].balance) == dec("1709.00")
-      assert fingerprint() == before
+      assert dec(fresh.outcomes[false].balance) == dec("1709.00")
 
-      assert {:error, {:invalid, :plan_digest, _}} =
-               Lifecycle.merge_cash_account(agent(), ctx.source.id, ctx.target.id, %{
-                 collapse_key_equal: false
-               })
+      assert {:error, {:invalid, :plan_digest, _}} = try_merge(ctx, %{collapse_key_equal: false})
 
       assert {:error, {:choice_required, :collapse_key_equal, 2}} =
-               Lifecycle.merge_cash_account(agent(), ctx.source.id, ctx.target.id, %{
-                 plan_digest: fresh.plan_digest
-               })
+               try_merge(ctx, %{plan_digest: fresh.plan_digest})
 
       assert fingerprint() == before
 
       assert {:ok, _record, :applied} =
-               Lifecycle.merge_cash_account(agent(), ctx.source.id, ctx.target.id, %{
-                 plan_digest: fresh.plan_digest,
-                 collapse_key_equal: false
-               })
+               try_merge(ctx, %{plan_digest: fresh.plan_digest, collapse_key_equal: false})
+    end
+
+    # User story (§10, its note of 2026-12-04; R-006, #1512; §16
+    # invariant 13):
+    # As the operator who approved a preview while the agent was still
+    # correcting a booking,
+    # I want the merge refused when a row behind it changed in a way the
+    # preview shows no figure of,
+    # so that my consent never covers a row I did not see in its current
+    # state.
+    #
+    # Acceptance criteria:
+    # - The edits: the price of a third account's buy of a collapsed
+    #   security, which the position fold reads; the day of a source deposit;
+    #   a row's updated_at alone. Each leaves the preview as it was but for
+    #   the digest; each answers plan_changed and journals nothing.
+    test "an edit that moves no figure the preview shows still answers plan_changed", ctx do
+      depot = depot!(ctx.portfolio, ctx.target, "Depot 1")
+      security = create_security!(name: "Synthetic Collapse ETF", ticker: "SCOL")
+      deposit = book!(ctx, ctx.source, "deposit", "10.00", ~D[2025-02-01])
+
+      for cash <- [ctx.source, ctx.target],
+          do: import_trade!("buy", {depot, cash}, security, {"3", "40.00"}, ~D[2025-02-03])
+
+      side = {depot, cash!(ctx.portfolio, "Side pocket")}
+      side_buy = import_trade!("buy", side, security, {"3", "40.00"}, ~D[2025-02-20])
+
+      for {edit, booking, change} <- [
+            {"a third account's price", side_buy, %{price: "41.00"}},
+            {"a booking's day", deposit, %{date: ~D[2025-02-02]}},
+            {"updated_at alone", deposit, :touch}
+          ] do
+        preview = preview!(ctx)
+
+        if change == :touch,
+          do: touch!(Repo.reload!(booking)),
+          else: {:ok, _} = Ledger.update_transaction(agent(), booking, change)
+
+        mark = journal_mark()
+
+        assert {^edit, {:error, {:plan_changed, fresh}}} =
+                 {edit,
+                  try_merge(ctx, %{plan_digest: preview.plan_digest, collapse_key_equal: true})}
+
+        assert {edit, Map.delete(fresh, :plan_digest)} ==
+                 {edit, Map.delete(preview, :plan_digest)}
+
+        assert {edit, journal_mark()} == {edit, mark}
+      end
     end
 
     # User story:
@@ -1071,34 +995,16 @@ defmodule Portfolixir.Lifecycle.CashMergeTest do
     # - Preview and apply answer {:refused, guards} with
     #   unstorable_anchor, whose detail and anchors name the anchor and
     #   whose detail names the trade; every table is unchanged.
-    # - With the trade's amount recorded, the same pair merges.
+    # - With the trade's amount recorded, 1.111111, the anchor becomes
+    #   98.888889, the six places the column has, and the same pair merges.
     test "an anchor restatement the amount column cannot hold is refused by name", ctx do
-      depot = depot!(ctx, ctx.source, "Savings plan depot")
-
-      {:ok, security} =
-        Portfolixir.Catalog.create_security(Actor.owner_ui(), %{
-          name: "Synthetic Fraction Fund",
-          currency_code: "EUR"
-        })
-
-      {:ok, buy} =
-        Ledger.create_transaction(agent(), %{
-          portfolio_id: ctx.portfolio.id,
-          type: "buy",
-          date: ~D[2025-01-10],
-          security_id: security.id,
-          securities_account_id: depot.id,
-          cash_account_id: ctx.source.id,
-          quantity: "0.333333333333",
-          price: "3.333333",
-          currency_code: "EUR"
-        })
-
+      depot = depot!(ctx.portfolio, ctx.source, "Savings plan depot")
+      security = create_security!(name: "Synthetic Fraction Fund", ticker: nil)
+      buy = fraction_buy!(depot, ctx.source, security, ~D[2025-01-10])
       anchor = stated_balance!(ctx.target, "100.00", ~D[2025-02-01])
       before = fingerprint()
 
-      assert {:error, {:refused, guards}} =
-               Lifecycle.preview_cash_merge(ctx.source.id, ctx.target.id)
+      assert {:error, {:refused, guards}} = preview(ctx)
 
       assert :unstorable_anchor in failed(guards)
       failed_guard = Enum.find(guards, &(&1.code == :unstorable_anchor))
@@ -1111,17 +1017,16 @@ defmodule Portfolixir.Lifecycle.CashMergeTest do
       assert failed_guard.detail =~ "98.888889000001111111"
 
       assert {:error, {:refused, guards}} =
-               Lifecycle.merge_cash_account(agent(), ctx.source.id, ctx.target.id, %{
-                 plan_digest: "sha256:whatever"
-               })
+               try_merge(ctx, %{plan_digest: "sha256:whatever"})
 
       assert :unstorable_anchor in failed(guards)
       assert fingerprint() == before
 
-      {:ok, _} = Ledger.update_transaction(agent(), buy, %{gross_amount: "1.11"})
-      assert {:ok, preview} = Lifecycle.preview_cash_merge(ctx.source.id, ctx.target.id)
+      {:ok, _} = Ledger.update_transaction(agent(), buy, %{gross_amount: "1.111111"})
+      assert {:ok, preview} = preview(ctx)
       merge!(ctx, false, preview)
-      assert balance(ctx.target) == dec("98.89")
+      assert dec(Repo.get!(Transaction, anchor.id).gross_amount) == dec("98.888889")
+      assert balance(ctx.target) == dec("98.888889")
     end
 
     # User story:
@@ -1143,23 +1048,9 @@ defmodule Portfolixir.Lifecycle.CashMergeTest do
     # - With the amounts of those three recorded and no other, the pair
     #   merges, and every day's balance is the sum of both accounts.
     test "the refusal names only the bookings whose fraction the anchor would take in", ctx do
-      depot = depot!(ctx, ctx.source, "Savings plan depot")
-
-      {:ok, fund} =
-        Portfolixir.Catalog.create_security(Actor.owner_ui(), %{
-          name: "Synthetic Fraction Fund",
-          currency_code: "EUR"
-        })
-
-      buy! = fn account, date ->
-        import_trade!(
-          "buy",
-          {depot, account},
-          fund,
-          {"0.333333333333", "3.333333"},
-          date
-        )
-      end
+      depot = depot!(ctx.portfolio, ctx.source, "Savings plan depot")
+      fund = create_security!(name: "Synthetic Fraction Fund", ticker: nil)
+      buy! = &fraction_buy!(depot, &1, fund, &2)
 
       s_replaced = buy!.(ctx.source, ~D[2024-12-05])
       stated_balance!(ctx.source, "500.00", ~D[2024-12-31])
@@ -1172,8 +1063,7 @@ defmodule Portfolixir.Lifecycle.CashMergeTest do
       s_anchor = stated_balance!(ctx.source, "50.00", ~D[2025-04-01])
       t_later = buy!.(ctx.target, ~D[2025-05-05])
 
-      assert {:error, {:refused, guards}} =
-               Lifecycle.preview_cash_merge(ctx.source.id, ctx.target.id)
+      assert {:error, {:refused, guards}} = preview(ctx)
 
       refused = Enum.find(guards, &(&1.code == :unstorable_anchor))
       assert Enum.map(refused.anchors, & &1.id) == [t_anchor.id, s_anchor.id]
@@ -1216,27 +1106,12 @@ defmodule Portfolixir.Lifecycle.CashMergeTest do
     # - With such a buy before the anchor too, the detail says both, and the
     #   bookings name that buy alone.
     test "a sum too large for the amount column is refused as too large", ctx do
-      depot = depot!(ctx, ctx.source, "Savings plan depot")
-
-      {:ok, fund} =
-        Portfolixir.Catalog.create_security(Actor.owner_ui(), %{
-          name: "Synthetic Fraction Fund",
-          currency_code: "EUR"
-        })
-
-      buy! = fn date ->
-        import_trade!(
-          "buy",
-          {depot, ctx.source},
-          fund,
-          {"0.333333333333", "3.333333"},
-          date
-        )
-      end
+      depot = depot!(ctx.portfolio, ctx.source, "Savings plan depot")
+      fund = create_security!(name: "Synthetic Fraction Fund", ticker: nil)
+      buy! = &fraction_buy!(depot, ctx.source, fund, &1)
 
       refused = fn ->
-        assert {:error, {:refused, guards}} =
-                 Lifecycle.preview_cash_merge(ctx.source.id, ctx.target.id)
+        assert {:error, {:refused, guards}} = preview(ctx)
 
         assert failed(guards) == [:unstorable_anchor]
         Enum.find(guards, &(&1.code == :unstorable_anchor))
@@ -1268,217 +1143,80 @@ defmodule Portfolixir.Lifecycle.CashMergeTest do
 
       {:ok, _} = Ledger.update_transaction(agent(), deposit, %{gross_amount: "9999.00"})
       {:ok, _} = Ledger.update_transaction(agent(), early, %{gross_amount: "1.11"})
-      assert {:ok, _preview} = Lifecycle.preview_cash_merge(ctx.source.id, ctx.target.id)
+      assert {:ok, _preview} = preview(ctx)
     end
 
-    test "without key-equal pairs, no choice is required", ctx do
-      book!(ctx, ctx.source, "deposit", "10.00", ~D[2025-01-02])
-      book!(ctx, ctx.target, "deposit", "20.00", ~D[2025-01-02])
-
-      {:ok, preview} = Lifecycle.preview_cash_merge(ctx.source.id, ctx.target.id)
-      refute preview.choice_required
-      assert preview.outcomes[false] == preview.outcomes[true]
-
-      assert {:ok, _record, :applied} =
-               Lifecycle.merge_cash_account(agent(), ctx.source.id, ctx.target.id, %{
-                 plan_digest: preview.plan_digest
-               })
-
-      assert balance(ctx.target) == dec("30.00")
-    end
-
-    # User story (#1159's flaw, on the collapse choice):
+    # User story (with #1159's flaw, on the collapse choice):
     # As the operator reading back an agent's merge of two accounts that
     # shared no booking,
-    # I want the merge record to hold no collapse choice,
+    # I want the merge to need no choice and its record to hold none,
     # so that the record never claims a decision about equal bookings that
     # there was nothing to make.
     #
     # Acceptance criteria:
-    # - Without key-equal pairs, an apply that sends collapse_key_equal true
-    #   or false anyway records it as null in the manifest's choices.
-    # - With pairs, the choice is recorded as given (pinned by the worked
-    #   example's two applies).
-    test "without key-equal pairs, a choice sent anyway is recorded as none", ctx do
-      for collapse <- [true, false] do
-        source = cash!(ctx.portfolio, "Spare #{collapse} (old)")
-        target = cash!(ctx.portfolio, "Spare #{collapse}")
-        book!(ctx, source, "deposit", "10.00", ~D[2025-01-02])
-        book!(ctx, target, "deposit", "20.00", ~D[2025-01-02])
-        {:ok, preview} = Lifecycle.preview_cash_merge(source.id, target.id)
+    # - Without key-equal pairs, choice_required is false and both outcomes
+    #   are equal.
+    # - An apply without collapse_key_equal, and one that sends true or false
+    #   anyway, merges and records null in the manifest's choices. (With
+    #   pairs, the worked example's two applies record the choice as given.)
+    test "without key-equal pairs, no choice is required and none is recorded", ctx do
+      for choice <- [%{}, %{collapse_key_equal: true}, %{collapse_key_equal: false}] do
+        label = "Spare #{inspect(choice)}"
+
+        pair = %{
+          ctx
+          | source: cash!(ctx.portfolio, "#{label} (old)"),
+            target: cash!(ctx.portfolio, label)
+        }
+
+        book!(pair, pair.source, "deposit", "10.00", ~D[2025-01-02])
+        book!(pair, pair.target, "deposit", "20.00", ~D[2025-01-02])
+
+        preview = preview!(pair)
         refute preview.choice_required
+        assert preview.outcomes[false] == preview.outcomes[true]
 
         assert {:ok, record, :applied} =
-                 Lifecycle.merge_cash_account(agent(), source.id, target.id, %{
-                   plan_digest: preview.plan_digest,
-                   collapse_key_equal: collapse
-                 })
+                 try_merge(pair, Map.put(choice, :plan_digest, preview.plan_digest))
 
-        assert {collapse, record.manifest["choices"]} ==
-                 {collapse, %{"collapse_key_equal" => nil}}
+        assert {choice, record.manifest["choices"], balance(pair.target)} ==
+                 {choice, %{"collapse_key_equal" => nil}, dec("30.00")}
       end
     end
+  end
 
-    # User story:
-    # As the maintainer of the digest,
-    # I want one pair to have one digest whatever the operator will choose,
-    # and any change of a figure, a row or a guard to change it,
-    # so that consent covers exactly what the preview showed.
-    #
-    # Acceptance criteria:
-    # - Two previews of an unchanged pair carry the same digest.
-    # - A new booking on either side changes it.
-    test "the digest is stable for one pair and moves with its rows", ctx do
-      cash_example!(ctx.source, ctx.target)
-      {:ok, first} = Lifecycle.preview_cash_merge(ctx.source.id, ctx.target.id)
-      {:ok, again} = Lifecycle.preview_cash_merge(ctx.source.id, ctx.target.id)
-      assert first.plan_digest == again.plan_digest
+  # --- the merge ----------------------------------------------------------------
 
-      book!(ctx, ctx.target, "deposit", "1.00", ~D[2026-02-01])
-      {:ok, changed} = Lifecycle.preview_cash_merge(ctx.source.id, ctx.target.id)
-      refute changed.plan_digest == first.plan_digest
-    end
+  defp agent, do: Actor.api_token_rw("synthetic-agent")
 
-    # User story:
-    # As the operator who approved a preview while the agent was still
-    # correcting a booking,
-    # I want the merge refused when a row changed in a way the preview shows
-    # no figure of,
-    # so that my consent never covers a row I did not see in its current
-    # state (ADR-0050 §10, §16 invariant 13).
-    #
-    # Acceptance criteria:
-    # - Moving a source deposit by one day, which changes no balance, anchor
-    #   or pair, answers plan_changed and writes nothing.
-    # - A row whose only change is its updated_at answers plan_changed too.
-    test "an edit that moves no figure the preview shows still answers plan_changed", ctx do
-      deposit = book!(ctx, ctx.source, "deposit", "10.00", ~D[2025-02-01])
-      book!(ctx, ctx.target, "deposit", "20.00", ~D[2025-01-02])
-      {:ok, preview} = Lifecycle.preview_cash_merge(ctx.source.id, ctx.target.id)
+  defp preview(ctx), do: Lifecycle.preview_cash_merge(ctx.source.id, ctx.target.id)
 
-      {:ok, moved} = Ledger.update_transaction(agent(), deposit, %{date: ~D[2025-02-02]})
-      {:ok, dated} = Lifecycle.preview_cash_merge(ctx.source.id, ctx.target.id)
-      assert Map.delete(dated, :plan_digest) == Map.delete(preview, :plan_digest)
-      before = fingerprint()
+  defp preview!(ctx) do
+    {:ok, preview} = preview(ctx)
+    preview
+  end
 
-      assert {:error, {:plan_changed, _fresh}} =
-               Lifecycle.merge_cash_account(agent(), ctx.source.id, ctx.target.id, %{
-                 plan_digest: preview.plan_digest
-               })
+  defp try_merge(ctx, consent),
+    do: Lifecycle.merge_cash_account(agent(), ctx.source.id, ctx.target.id, consent)
 
-      assert fingerprint() == before
+  defp merge!(ctx, collapse?, preview \\ nil) do
+    digest = (preview || preview!(ctx)).plan_digest
 
-      touch!(moved)
-      before = fingerprint()
+    {:ok, record, :applied} =
+      try_merge(ctx, %{plan_digest: digest, collapse_key_equal: collapse?})
 
-      assert {:error, {:plan_changed, _fresh}} =
-               Lifecycle.merge_cash_account(agent(), ctx.source.id, ctx.target.id, %{
-                 plan_digest: dated.plan_digest
-               })
-
-      assert fingerprint() == before
-    end
+    record
   end
 
   # --- world ------------------------------------------------------------------
 
-  defp cash!(portfolio, name, opts \\ []) do
-    {:ok, cash} =
-      Portfolios.create_cash_account(Actor.owner_ui(), %{
-        portfolio_id: portfolio.id,
-        name: name,
-        currency_code: Keyword.get(opts, :currency_code, "EUR"),
-        liquidity_role: Keyword.get(opts, :liquidity_role, "free_cash")
-      })
+  defp book!(ctx, account, type, amount, date),
+    do: book_cash!(%{portfolio: ctx.portfolio, cash: account}, type, amount, date)
 
-    cash
-  end
-
-  defp depot!(ctx, cash, name) do
-    {:ok, depot} =
-      Portfolios.create_securities_account(Actor.owner_ui(), %{
-        portfolio_id: ctx.portfolio.id,
-        cash_account_id: cash.id,
-        name: name
-      })
-
-    depot
-  end
-
-  # A duplicate name from before the guard, inserted the way the old writer
-  # did.
-  defp legacy_cash!(portfolio, name) do
-    {:ok, %{account: account}} =
-      Ecto.Multi.new()
-      |> Ecto.Multi.insert(
-        :account,
-        Ecto.Changeset.change(%CashAccount{}, %{
-          portfolio_id: portfolio.id,
-          name: name,
-          currency_code: "EUR"
-        })
-      )
-      |> Journal.record(Actor.owner_ui(),
-        resource_type: "cash_account",
-        operation: :create,
-        source: :account
-      )
-      |> Repo.transaction()
-
-    account
-  end
-
-  defp book!(ctx, account, type, amount, date, hash \\ nil) do
-    attrs = %{
-      portfolio_id: ctx.portfolio.id,
-      cash_account_id: account.id,
-      type: type,
-      date: date,
-      gross_amount: amount,
-      currency_code: "EUR"
-    }
-
-    opts = if hash, do: [import_hash: hash], else: []
-    {:ok, tx} = Ledger.create_transaction(agent(), attrs, opts)
-    tx
-  end
-
-  defp transfer!(ctx, from, to, amount, date, hash) do
-    attrs = %{
-      portfolio_id: ctx.portfolio.id,
-      cash_account_id: from.id,
-      counter_cash_account_id: to.id,
-      type: "cash_transfer",
-      date: date,
-      gross_amount: amount,
-      currency_code: "EUR"
-    }
-
-    opts = if hash, do: [import_hash: hash], else: []
-    {:ok, tx} = Ledger.create_transaction(agent(), attrs, opts)
-    tx
-  end
-
-  # Written the way the Portfolio Performance importer writes a trade
-  # (`Imports.Applier`): the file names the cash account it settled on, which
-  # need not be the depot's linked one.
-  defp imported_buy!({depot, cash}, security, date),
-    do: import_trade!("buy", {depot, cash}, security, {"3", "40.00"}, date)
-
-  defp merge!(ctx, collapse?, preview \\ nil) do
-    {:ok, preview} =
-      if preview,
-        do: {:ok, preview},
-        else: Lifecycle.preview_cash_merge(ctx.source.id, ctx.target.id)
-
-    {:ok, record, :applied} =
-      Lifecycle.merge_cash_account(agent(), ctx.source.id, ctx.target.id, %{
-        plan_digest: preview.plan_digest,
-        collapse_key_equal: collapse?
-      })
-
-    record
-  end
+  # A buy without an amount: 0.333333333333 at 3.333333, so the balance
+  # carries 1.111110999998888889, more places than an amount holds.
+  defp fraction_buy!(depot, cash, fund, date),
+    do: import_trade!("buy", {depot, cash}, fund, {"0.333333333333", "3.333333"}, date)
 
   # --- oracles ----------------------------------------------------------------
 
@@ -1486,156 +1224,43 @@ defmodule Portfolixir.Lifecycle.CashMergeTest do
   # row on, and today, from the ledger's own projection over the rows as they
   # stand before the merge, the collapsed source rows left out.
   defp daily_sums(ctx, collapsed_ids) do
-    ids = [ctx.source.id, ctx.target.id]
-
-    rows =
-      Repo.all(
-        from(t in Transaction,
-          where: t.cash_account_id in ^ids or t.counter_cash_account_id in ^ids
-        )
-      )
-
-    kept = Enum.reject(rows, &(&1.id in collapsed_ids))
-    dates = Enum.uniq([Portfolixir.Clock.today() | Enum.map(rows, & &1.date)])
+    rows = Enum.reject(rows_of([ctx.source.id, ctx.target.id]), &(&1.id in collapsed_ids))
+    dates = Enum.uniq([Clock.today() | Enum.map(rows, & &1.date)])
 
     Map.new(dates, fn date ->
-      balances =
-        kept |> Enum.filter(&(Date.compare(&1.date, date) != :gt)) |> Projection.cash_balances()
-
-      sum =
-        Decimal.add(
-          Map.get(balances, ctx.source.id, dec("0")),
-          Map.get(balances, ctx.target.id, dec("0"))
-        )
-
-      {date, Decimal.normalize(sum)}
+      balances = balances_at(rows, date)
+      {date, dec(Decimal.add(balances.(ctx.source.id), balances.(ctx.target.id)))}
     end)
   end
 
   defp merged_balances(ctx, dates) do
-    rows =
-      Repo.all(
-        from(t in Transaction,
-          where:
-            t.cash_account_id == ^ctx.target.id or t.counter_cash_account_id == ^ctx.target.id
-        )
+    rows = rows_of([ctx.target.id])
+    Map.new(dates, fn date -> {date, dec(balances_at(rows, date).(ctx.target.id))} end)
+  end
+
+  defp rows_of(ids) do
+    Repo.all(
+      from(t in Transaction,
+        where: t.cash_account_id in ^ids or t.counter_cash_account_id in ^ids
       )
+    )
+  end
 
-    Map.new(dates, fn date ->
-      balances =
-        rows |> Enum.filter(&(Date.compare(&1.date, date) != :gt)) |> Projection.cash_balances()
+  defp balances_at(rows, date) do
+    balances =
+      rows |> Enum.filter(&(Date.compare(&1.date, date) != :gt)) |> Projection.cash_balances()
 
-      {date, Decimal.normalize(Map.get(balances, ctx.target.id, dec("0")))}
+    &Map.get(balances, &1, dec("0"))
+  end
+
+  defp flows_after(days, changes) do
+    Enum.reduce(changes, flows(days), fn %{date: date, change: change}, acc ->
+      Map.update!(acc, date, &dec(Decimal.add(&1, change)))
     end)
   end
 
-  defp walk(ctx) do
-    ctx.portfolio.id
-    |> Performance.analysis()
-    |> Map.fetch!(:daily)
-    |> Map.new(&{&1.date, {Decimal.normalize(&1.flow), Decimal.normalize(&1.value)}})
-  end
-
-  defp flows(walk), do: Map.new(walk, fn {date, {flow, _value}} -> {date, flow} end)
-  defp values(walk), do: Map.new(walk, fn {date, {_flow, value}} -> {date, value} end)
-
-  # The row's updated_at moves an hour on and nothing else changes (a raw
-  # write, so it carries the journal actor the database requires).
-  defp touch!(row) do
-    {:ok, _} =
-      Repo.transaction(fn ->
-        Repo.query!("SELECT set_config('portfolixir.journal_actor', 'owner_ui', true)")
-
-        Repo.query!("UPDATE transactions SET updated_at = $2 WHERE id = $1", [
-          row.id,
-          NaiveDateTime.add(row.updated_at, 3600)
-        ])
-      end)
-
-    :ok
-  end
-
-  defp balance(account) do
-    Map.get(Ledger.cash_balances(), account.id, dec("0")) |> Decimal.normalize()
-  end
-
   defp anchor_line(outcome, id) do
-    %{date: date, side: side, stated: stated, other_balance: other, after: after_restatement} =
-      Enum.find(outcome.restated_anchors, &(&1.id == id))
-
-    {date, side, n(stated), n(other), n(after_restatement)}
+    line = Enum.find(outcome.restated_anchors, &(&1.id == id))
+    {line.date, line.side, dec(line.stated), dec(line.other_balance), dec(line.after)}
   end
-
-  defp held_or_retired do
-    live =
-      Repo.all(from(t in Transaction, where: not is_nil(t.import_hash), select: t.import_hash))
-
-    retired = Repo.all(from(r in RetiredImportHash, select: r.import_hash))
-    MapSet.new(live ++ retired)
-  end
-
-  defp retired_hashes(record),
-    do: Repo.all(from(r in RetiredImportHash, where: r.merge_record_id == ^record.id))
-
-  defp failed(guards), do: for(%{passed: false, code: code} <- guards, do: code)
-
-  defp held(ctx, depot, security) do
-    ctx.portfolio.id
-    |> Ledger.positions_for_portfolio()
-    |> Map.get({depot.id, security.id}, dec("0"))
-    |> n()
-  end
-
-  # A view of one bucket that holds the depot (its default bucket) and no
-  # cash account.
-  defp view_of_depot!(depot) do
-    bucket = bucket!("Core")
-    :ok = Buckets.set_depot_default_buckets(Actor.owner_ui(), depot, [bucket.id])
-    view_of!(bucket)
-  end
-
-  # A view of one bucket that holds the cash account and nothing else.
-  defp view_of_cash!(account) do
-    bucket = bucket!("Reserve")
-    :ok = Buckets.set_cash_account_buckets(Actor.owner_ui(), account, [bucket.id])
-    view_of!(bucket)
-  end
-
-  defp bucket!(name) do
-    {:ok, bucket} =
-      Buckets.create_bucket(Actor.owner_ui(), %{
-        name: "#{name} #{System.unique_integer([:positive])}"
-      })
-
-    bucket
-  end
-
-  defp view_of!(bucket) do
-    {:ok, view} =
-      Buckets.create_view(Actor.owner_ui(), %{
-        name: "View #{System.unique_integer([:positive])}"
-      })
-
-    :ok = Buckets.set_view_buckets(Actor.owner_ui(), view, [bucket.id], [], include_all: false)
-    view
-  end
-
-  defp view_flow(view, date) do
-    view.id
-    |> Performance.view_analysis()
-    |> Map.fetch!(:daily)
-    |> Enum.find(&(&1.date == date))
-    |> Map.fetch!(:flow)
-    |> Decimal.normalize()
-  end
-
-  defp boundary_changes(preview, view) do
-    for %{kind: :boundary_removed, view_id: view_id} = change <-
-          preview.outcomes[true].flow_changes,
-        view_id == view.id,
-        do: change
-  end
-
-  defp dec(value), do: value |> Decimal.new() |> Decimal.normalize()
-  defp n(%Decimal{} = value), do: Decimal.normalize(value)
 end

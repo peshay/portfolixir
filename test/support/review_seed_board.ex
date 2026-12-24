@@ -32,25 +32,42 @@ defmodule PortfolixirWeb.ReviewSeedBoard do
   # Loading the seed and drawing three boards took 14 s (2026-12-24).
   @last_seconds 30
 
-  @doc "Loads the review seed into the test's sandbox, silently."
-  @spec load_seed!() :: :ok
-  def load_seed! do
+  @doc """
+  Loads the review seed into the test's sandbox, silently, as a run on `day`
+  would, by default today.
+  """
+  @spec load_seed!(Date.t() | nil) :: :ok
+  def load_seed!(day \\ nil) do
+    seed_output!(day)
+    :ok
+  end
+
+  @doc """
+  Loads the review seed into the test's sandbox as a run on `day` would, by
+  default today, and answers what it printed.
+  """
+  @spec seed_output!(Date.t() | nil) :: String.t()
+  def seed_output!(day \\ nil) do
     {_day, time} = :calendar.local_time()
     time |> wait_for_the_day() |> Process.sleep()
+    # Read after the wait, which can end on the next day.
+    day = day || Portfolixir.Clock.today()
 
+    # The seed defines a module; a second run redefines it, as a second
+    # `mix run` would in a fresh VM without the warning.
     conflicts = Code.get_compiler_option(:ignore_module_conflict)
     Code.put_compiler_option(:ignore_module_conflict, true)
 
     try do
-      capture_io(fn -> Code.eval_file(@seed) end)
+      capture_io(fn ->
+        Code.eval_string(File.read!(@seed), [today: day], file: Path.expand(@seed))
+      end)
     after
       Code.put_compiler_option(:ignore_module_conflict, conflicts)
     end
-
-    :ok
   end
 
-  @doc "The milliseconds `load_seed!/0` waits at `time`, the host's: 0 but in a day's last seconds."
+  @doc "The milliseconds `load_seed!/1` waits at `time`, the host's: 0 but in a day's last seconds."
   @spec wait_for_the_day(:calendar.time()) :: non_neg_integer()
   def wait_for_the_day(time) do
     left = 86_400 - :calendar.time_to_seconds(time)

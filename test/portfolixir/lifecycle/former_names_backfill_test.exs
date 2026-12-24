@@ -11,6 +11,8 @@ defmodule Portfolixir.Lifecycle.FormerNamesBackfillTest do
   use Portfolixir.DataCase, async: true
 
   import ExUnit.CaptureLog
+  import Portfolixir.StoredRows, only: [store_cash!: 2, store_past_changeset!: 1]
+  import Portfolixir.WorldFixtures, only: [cash!: 2, depot!: 3, portfolio!: 1]
 
   alias Ecto.Multi
   alias Portfolixir.Actor
@@ -25,13 +27,7 @@ defmodule Portfolixir.Lifecycle.FormerNamesBackfillTest do
   defp job, do: Actor.system_job("former_names_backfill")
 
   setup do
-    {:ok, portfolio} =
-      Portfolios.create_portfolio(Actor.owner_ui(), %{
-        name: "Household",
-        base_currency_code: "EUR"
-      })
-
-    %{portfolio: portfolio}
+    %{portfolio: portfolio!("Household")}
   end
 
   describe "the column (§4 second bullet)" do
@@ -73,7 +69,7 @@ defmodule Portfolixir.Lifecycle.FormerNamesBackfillTest do
       portfolio: portfolio
     } do
       giro = cash!(portfolio, "Giro")
-      depot = depot!(portfolio, "Depot", giro)
+      depot = depot!(portfolio, giro, "Depot")
 
       old_rename!(giro, "Main account")
       old_rename!(depot, "Broker depot")
@@ -154,13 +150,10 @@ defmodule Portfolixir.Lifecycle.FormerNamesBackfillTest do
 
       # The same names elsewhere never refuse: a depot is another kind, and
       # another portfolio's accounts are another scope.
-      depot = depot!(portfolio, "Depot", zombie) |> old_rename!("Broker depot")
-      _depot_named_like_the_cash = depot!(portfolio, "Savings", zombie)
+      depot = depot!(portfolio, zombie, "Depot") |> old_rename!("Broker depot")
+      _depot_named_like_the_cash = depot!(portfolio, zombie, "Savings")
 
-      {:ok, other_portfolio} =
-        Portfolios.create_portfolio(Actor.owner_ui(), %{name: "Other", base_currency_code: "EUR"})
-
-      _elsewhere = cash!(other_portfolio, "Savings")
+      _elsewhere = cash!(portfolio!("Other"), "Savings")
 
       log = capture_log(fn -> run_migration() end)
 
@@ -208,36 +201,29 @@ defmodule Portfolixir.Lifecycle.FormerNamesBackfillTest do
     #   renamed away later.
     # - The later rename, once no other account carries the name, keeps it,
     #   and nothing is refused.
+    # - An account created before the journal was armed has no entry of its
+    #   creation: it carries its first previous name from the start.
     test "a rename is replayed against the names live at its moment", %{portfolio: portfolio} do
-      first = legacy_cash!(portfolio, "Twin")
-      second = legacy_cash!(portfolio, "Twin")
+      unjournaled =
+        &store_past_changeset!(%CashAccount{portfolio_id: &1.id, name: &2, currency_code: "EUR"})
 
-      old_rename!(first, "Twin A")
-      old_rename!(second, "Twin B")
+      for {created, name, store} <- [
+            {"with a journal entry", "Twin", &store_cash!/2},
+            {"before the journal", "Pair", unjournaled}
+          ] do
+        [first, second] = for _ <- 1..2, do: store.(portfolio, name)
+        old_rename!(first, "#{name} A")
+        old_rename!(second, "#{name} B")
 
-      assert {:ok, report} = FormerNamesBackfill.run(job())
+        assert {:ok, report} = FormerNamesBackfill.run(job())
 
-      assert reload(first).former_names == []
-      assert reload(second).former_names == ["Twin"]
-      assert report.refused == []
+        assert {created, reload(first).former_names, reload(second).former_names} ==
+                 {created, [], [name]}
 
-      assert report.written == [
-               %{kind: :cash_account, account_id: second.id, former_names: ["Twin"]}
-             ]
-    end
-
-    test "an account created before the journal was armed carries its first previous name from the start",
-         %{portfolio: portfolio} do
-      first = unjournaled_cash!(portfolio, "Twin")
-      second = unjournaled_cash!(portfolio, "Twin")
-
-      old_rename!(first, "Twin A")
-      old_rename!(second, "Twin B")
-
-      assert {:ok, %{refused: []}} = FormerNamesBackfill.run(job())
-
-      assert reload(first).former_names == []
-      assert reload(second).former_names == ["Twin"]
+        assert {created, report.written, report.refused} ==
+                 {created, [%{kind: :cash_account, account_id: second.id, former_names: [name]}],
+                  []}
+      end
     end
 
     test "a rename of an account deleted since is skipped", %{portfolio: portfolio} do
@@ -250,72 +236,6 @@ defmodule Portfolixir.Lifecycle.FormerNamesBackfillTest do
   end
 
   # --- helpers -------------------------------------------------------------
-
-  defp cash!(portfolio, name) do
-    {:ok, cash} =
-      Portfolios.create_cash_account(Actor.owner_ui(), %{
-        portfolio_id: portfolio.id,
-        name: name,
-        currency_code: "EUR"
-      })
-
-    cash
-  end
-
-  defp depot!(portfolio, name, cash) do
-    {:ok, depot} =
-      Portfolios.create_securities_account(Actor.owner_ui(), %{
-        portfolio_id: portfolio.id,
-        cash_account_id: cash.id,
-        name: name
-      })
-
-    depot
-  end
-
-  # An account from before the name guard: created through the old writer,
-  # journaled, with no check against the other accounts' names — so two live
-  # accounts may share one.
-  defp legacy_cash!(portfolio, name) do
-    {:ok, %{account: cash}} =
-      Multi.new()
-      |> Multi.insert(
-        :account,
-        Ecto.Changeset.change(%CashAccount{},
-          portfolio_id: portfolio.id,
-          name: name,
-          currency_code: "EUR"
-        )
-      )
-      |> Journal.record(Actor.api_token_rw("synthetic-agent"),
-        resource_type: "cash_account",
-        operation: :create,
-        source: :account
-      )
-      |> Repo.transaction()
-
-    cash
-  end
-
-  # An account from before the journal was armed: the row exists, no journal
-  # entry says when it was made. The table's actor guard is satisfied the way
-  # a journaled write satisfies it, without writing an entry.
-  defp unjournaled_cash!(portfolio, name) do
-    {:ok, cash} =
-      Repo.transaction(fn ->
-        Repo.query!("SELECT set_config('portfolixir.journal_actor', 'system_job:legacy', true)")
-
-        Repo.insert!(
-          Ecto.Changeset.change(%CashAccount{},
-            portfolio_id: portfolio.id,
-            name: name,
-            currency_code: "EUR"
-          )
-        )
-      end)
-
-    cash
-  end
 
   # The writer before ADR-0050 §4: the name changes, the change is journaled,
   # and nothing is remembered.

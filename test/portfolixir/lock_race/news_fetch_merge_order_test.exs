@@ -1,14 +1,16 @@
 defmodule Portfolixir.LockRace.NewsFetchMergeOrderTest do
-  # #1457 (Sprint 30 plan, K1): a news fetch against a security merge,
-  # raced on two real connections by the lock-order harness (#996). The
-  # fetch (`News.Ingest.ingest/3`) held its feed's row `FOR UPDATE` and then
-  # inserted items whose foreign key takes their security `FOR KEY SHARE`;
-  # the merge holds both securities `FOR UPDATE` and then asks for the
-  # source's feeds `FOR NO KEY UPDATE` (`News.reassign_security/3`). Each
-  # held what the other then asked for. The fetch now takes the feed's
-  # parent row, its security or its category, `FOR KEY SHARE` before the
-  # feed, as every other news writer takes the securities before any news
-  # row (`Portfolixir.LockTable`, rows 13 and 23; ADR-0056 D4).
+  # #1457 (Sprint 30 plan, K1): a news fetch against a security merge, a
+  # delete, a re-binding and another fetch, raced on two real connections by
+  # the lock-order harness (#996). The fetch (`News.Ingest.ingest/3`) held
+  # its feed's row `FOR UPDATE` and then inserted items whose foreign key
+  # takes their security `FOR KEY SHARE`; the merge holds both securities
+  # `FOR UPDATE` and then asks for the source's feeds `FOR NO KEY UPDATE`
+  # (`News.reassign_security/3`). Each held what the other then asked for.
+  # The fetch now takes the feed's parent row, its security or its category,
+  # `FOR KEY SHARE` before the feed, as every other news writer takes the
+  # securities before any news row, reads the feed again under its lock, and
+  # runs again (at most three times) when the feed's parent changed between
+  # the two (`Portfolixir.LockTable`, rows 13 and 23; ADR-0056 D4).
   #
   # The same order meets a category's delete, which holds the category
   # `FOR UPDATE` and then asks the feeds that name it `FOR KEY SHARE`
@@ -18,20 +20,25 @@ defmodule Portfolixir.LockRace.NewsFetchMergeOrderTest do
   # limits. Every name and host is synthetic.
   use ExUnit.Case, async: false
 
-  import ExUnit.CaptureLog
+  import Ecto.Query, only: [from: 2]
+  import ExUnit.CaptureLog, only: [capture_log: 1]
+  import Portfolixir.MergeWorlds, only: [merge_securities: 2]
+  import Portfolixir.NewsFixtures, only: [category!: 0, feed!: 1, security!: 1]
 
   alias Portfolixir.Actor
+  alias Portfolixir.Catalog
   alias Portfolixir.Classifications
-  alias Portfolixir.Lifecycle
   alias Portfolixir.LockRace
+  alias Portfolixir.News
   alias Portfolixir.News.Cluster
   alias Portfolixir.News.Feed
+  alias Portfolixir.News.FeedDay
   alias Portfolixir.News.Ingest
   alias Portfolixir.News.Item
   alias Portfolixir.News.Parser.Item, as: Parsed
-  alias Portfolixir.NewsFixtures
+  alias Portfolixir.News.Scheduler
   alias Portfolixir.Repo
-  alias Portfolixir.WorldFixtures
+  alias Portfolixir.ScratchDatabase
 
   @moduletag :lock_race
 
@@ -46,36 +53,19 @@ defmodule Portfolixir.LockRace.NewsFetchMergeOrderTest do
 
   defp agent, do: Actor.api_token_rw("synthetic-agent")
 
-  # Outside the sandbox the fixture's transaction-local actor needs a
-  # transaction of its own.
-  defp feed!(attrs) do
-    {:ok, feed} = Repo.transaction(fn -> NewsFixtures.feed!(attrs) end)
-    feed
-  end
+  defp issuer_feed!(security), do: feed!(%{class: "issuer", security_id: security.id})
+  defp thematic_feed!(category), do: feed!(%{class: "thematic", category_id: category.id})
 
   # Two securities of one name (the merge's resolvability guard), each with
-  # an issuer feed of its own, and the operator's approved preview.
+  # an issuer feed of its own.
   defp world(name) do
-    source = WorldFixtures.create_security!(name: "#{name} AG", ticker: nil)
-    target = WorldFixtures.create_security!(name: "#{name} AG", ticker: nil)
-    source_feed = feed!(%{class: "issuer", security_id: source.id})
-    target_feed = feed!(%{class: "issuer", security_id: target.id})
-    {:ok, preview} = Lifecycle.preview_security_merge(source.id, target.id)
+    [source, target] = for _ <- 1..2, do: security!("#{name} AG")
 
     %{
       source: source,
       target: target,
-      source_feed: source_feed,
-      target_feed: target_feed,
-      digest: preview.plan_digest
+      feeds: %{source: issuer_feed!(source), target: issuer_feed!(target)}
     }
-  end
-
-  defp merge(w) do
-    Lifecycle.merge_security(agent(), w.source.id, w.target.id, %{
-      plan_digest: w.digest,
-      collapse_key_equal: false
-    })
   end
 
   defp parsed do
@@ -89,140 +79,355 @@ defmodule Portfolixir.LockRace.NewsFetchMergeOrderTest do
 
   defp fetch(feed, item), do: Ingest.ingest(feed, [item], DateTime.utc_now())
 
-  defp stored(item), do: Repo.get_by!(Item, canonical_url: item.link)
-
-  # The story the stored item is in, or nil.
-  defp story(item) do
-    case stored(item) do
-      %Item{cluster_id: nil} -> nil
-      %Item{cluster_id: id} -> Repo.get!(Cluster, id)
-    end
+  # A fetch that raises answers what it raised: the harness fails a race
+  # whose writer raises, and these cases assert on the raise.
+  defp fetch_or_raise(feed, item) do
+    fetch(feed, item)
+  rescue
+    error -> {:raised, error}
   end
 
-  # The fetch's lock on its feed, and the merge's on the two securities.
-  defp feed_lock?(%{source: "news_feeds", query: query}) when is_binary(query),
-    do: query =~ "FOR UPDATE"
+  defp items(item), do: Repo.all(from(i in Item, where: i.canonical_url == ^item.link))
 
-  defp feed_lock?(_metadata), do: false
+  # Where the one stored item and its story are filed, as `field` says.
+  defp filed(item, field) do
+    assert [%Item{} = stored] = items(item)
+    {Map.fetch!(stored, field), Map.fetch!(Repo.get!(Cluster, stored.cluster_id), field)}
+  end
+
+  defp rebind(feed, security),
+    do: News.put_feed(agent(), %{security_id: security.id}, id: feed.id)
 
   # User story (#1457; ADR-0056 §4, D4; ADR-0050 §9):
   # As the operator merging a security while the fetcher stores the news of
-  # its issuer feed,
+  # an issuer feed of either side,
   # I want the fetch and the merge to take turns,
   # so that neither is aborted by a deadlock, no fetched item is lost, and
   # every item of the merged-away security ends on the surviving one.
   #
-  # Acceptance criteria:
+  # Acceptance criteria, for the source's feed and for the target's:
   # - A fetch holding its feed's lock: the merge waits for it and applies;
-  #   the item the fetch stored, and the feed, end on the target.
-  # - A merge holding the securities' locks: the fetch of the source's feed
-  #   waits for it, then stores its item on the target, where the merge
-  #   moved the feed.
-  # - A merge holding the securities' locks: a fetch of the target's own
-  #   feed waits for it and stores its item on the target.
+  #   the item the fetch stored ends in a story of the target.
+  # - A merge holding the securities' locks: the fetch waits for it, then
+  #   stores its item in a story of the target.
+  # - Either way the source's feed ends on the target.
   # - Neither writer deadlocks (40P01) and no item is counted invalid.
   describe "a fetch and a security merge" do
-    test "a fetch holding its feed's lock, then a merge that moves the feed", %{db: db} do
-      w = world("Fetch First Harbour")
-      item = parsed()
+    test "a fetch holding its feed's lock, then a merge", %{db: db} do
+      for {row, side} <- [{"the source's feed", :source}, {"the target's feed", :target}] do
+        w = world("Fetch First Harbour #{side}")
+        item = parsed()
 
-      # The fetch folds its item into the source's stories after its
-      # commit, which the merge, released by that commit, may already be
-      # removing: that recluster is then refused and logged (the moduledoc
-      # of `News.Ingest`), and the merge's own full recluster of the target
-      # takes the item.
-      log =
-        capture_log(fn ->
-          {fetched, merged} =
-            LockRace.race!(
-              db,
-              {fn -> fetch(w.source_feed, item) end, &feed_lock?/1},
-              fn -> merge(w) end
-            )
+        # The fetch folds its item into the stories of its feed's security
+        # after its commit, which the merge, released by that commit, may
+        # already be removing: that recluster is then refused and logged (the
+        # moduledoc of `News.Ingest`), and the merge's own full recluster of
+        # the target takes the item.
+        log =
+          capture_log(fn ->
+            outcomes =
+              LockRace.race!(
+                db,
+                {fn -> fetch(w.feeds[side], item) end, LockRace.locks?("news_feeds")},
+                fn -> merge_securities(w.source, w.target) end,
+                row: row
+              )
 
-          send(self(), {:outcomes, fetched, merged})
-        end)
+            send(self(), {:outcomes, outcomes})
+          end)
 
-      assert_received {:outcomes, fetched, merged}
-      assert {:ok, %{stored: 1, invalid: 0}} = fetched
-      assert {:ok, _record, :applied} = merged
-      assert stored(item).security_id == w.target.id
-      assert %Cluster{security_id: target_id} = story(item)
-      assert target_id == w.target.id
-      assert Repo.get!(Feed, w.source_feed.id).security_id == w.target.id
+        assert_received {:outcomes, {fetched, merged}}
+        assert {^row, {:ok, %{stored: 1, invalid: 0}}} = {row, fetched}
+        assert {^row, {:ok, _record, :applied}} = {row, merged}
+        assert {row, filed(item, :security_id)} == {row, {w.target.id, w.target.id}}
+        assert {row, Repo.get!(Feed, w.feeds.source.id).security_id} == {row, w.target.id}
 
-      for line <- String.split(log, "\n", trim: true), line =~ "[warning]" do
-        assert line =~ "news stories of {:security, #{w.source.id}} (en) not written"
+        for line <- String.split(log, "\n", trim: true), line =~ "[warning]" do
+          assert line =~ "news stories of {:security, #{w.source.id}} (en) not written", row
+        end
       end
     end
 
-    test "a merge holding the securities' locks, then a fetch of the feed it moves",
-         %{db: db} do
-      w = world("Merge First Harbour")
-      item = parsed()
+    test "a merge holding the securities' locks, then a fetch", %{db: db} do
+      for {row, side} <- [{"the source's feed", :source}, {"the target's feed", :target}] do
+        w = world("Merge First Harbour #{side}")
+        item = parsed()
 
-      {merged, fetched} =
-        LockRace.race!(
-          db,
-          {fn -> merge(w) end, LockRace.locks?("securities")},
-          fn -> fetch(w.source_feed, item) end
-        )
+        {merged, fetched} =
+          LockRace.race!(
+            db,
+            {fn -> merge_securities(w.source, w.target) end, LockRace.locks?("securities")},
+            fn -> fetch(w.feeds[side], item) end,
+            row: row
+          )
 
-      assert {:ok, _record, :applied} = merged
-      assert {:ok, %{stored: 1, invalid: 0}} = fetched
-      assert stored(item).security_id == w.target.id
-      assert %Cluster{security_id: target_id} = story(item)
-      assert target_id == w.target.id
-      assert Repo.get!(Feed, w.source_feed.id).security_id == w.target.id
-    end
-
-    test "a merge holding the securities' locks, then a fetch of the target's feed",
-         %{db: db} do
-      w = world("Merge Target Harbour")
-      item = parsed()
-
-      {merged, fetched} =
-        LockRace.race!(
-          db,
-          {fn -> merge(w) end, LockRace.locks?("securities")},
-          fn -> fetch(w.target_feed, item) end
-        )
-
-      assert {:ok, _record, :applied} = merged
-      assert {:ok, %{stored: 1, invalid: 0}} = fetched
-      assert stored(item).security_id == w.target.id
-      assert %Cluster{security_id: target_id} = story(item)
-      assert target_id == w.target.id
+        assert {^row, {:ok, _record, :applied}} = {row, merged}
+        assert {^row, {:ok, %{stored: 1, invalid: 0}}} = {row, fetched}
+        assert {row, filed(item, :security_id)} == {row, {w.target.id, w.target.id}}
+        assert {row, Repo.get!(Feed, w.feeds.source.id).security_id} == {row, w.target.id}
+      end
     end
   end
 
-  # User story (#1457; ADR-0056 §2, §4):
-  # As the operator deleting a category while the fetcher stores the news of
-  # a thematic feed bound to it,
-  # I want the delete to wait for the fetch and then be refused,
-  # so that the fetched item is stored and the category kept, without a
-  # deadlock.
+  # User story (#1457; ADR-0056 §2, §4, D4):
+  # As the operator re-binding a feed that has no items yet while the
+  # fetcher stores its first news,
+  # I want the fetch to store its items on the security the feed names when
+  # it commits,
+  # so that no item lands on a security the feed no longer names and none is
+  # lost.
   #
   # Acceptance criteria:
-  # - A fetch holding its feed's lock: the delete waits for it, and is
-  #   refused because a feed names the category; the item is stored.
-  test "a fetch holding its feed's lock, then a delete of the feed's category", %{db: db} do
-    category = NewsFixtures.category!()
-    feed = feed!(%{class: "thematic", category_id: category.id})
+  # - A fetch holding the feed's first security `FOR KEY SHARE`: the
+  #   re-binding passes (it asks neither lock the fetch holds), the fetch
+  #   finds the feed moved under its lock, runs again on the new security
+  #   and stores its item there, counted `stored`, not `invalid`.
+  # - A feed re-bound at each of the fetch's three attempts: the fetch
+  #   gives up and raises, stores nothing, and the scheduler records the
+  #   fetch as failed on the feed (`last_error`, one error in the day's
+  #   row), so the item is not lost silently: the next fetch reads it again.
+  describe "the feed's parent changing between the fetch's two locks" do
+    test "a fetch holding the feed's security, then a re-binding of the feed", %{db: db} do
+      first = security!("Rebound Harbour AG")
+      second = security!("Rebound Harbour Second AG")
+      feed = issuer_feed!(first)
+      item = parsed()
+
+      {fetched, rebound} =
+        LockRace.race!(
+          db,
+          {fn -> fetch(feed, item) end, LockRace.locks?("securities", "FOR KEY SHARE")},
+          fn -> rebind(feed, second) end,
+          second: :passes
+        )
+
+      assert {:ok, :updated, %Feed{security_id: second_id}} = rebound
+      assert second_id == second.id
+      assert {:ok, %{stored: 1, invalid: 0}} = fetched
+      assert filed(item, :security_id) == {second.id, second.id}
+    end
+
+    test "a feed re-bound at every attempt: the fetch gives up after three and is recorded",
+         %{db: db} do
+      [first | rest] = for n <- 0..3, do: security!("Restless Harbour #{n} AG")
+      feed = issuer_feed!(first)
+      item = parsed()
+      {:ok, next} = Agent.start_link(fn -> rest end)
+      parent_lock? = LockRace.locks?("securities", "FOR KEY SHARE")
+
+      # Each time the fetch has locked a security, another connection
+      # re-binds the feed to the next one and commits, before the fetch
+      # locks the feed.
+      rebind_next = fn ->
+        case Agent.get_and_update(next, &Enum.split(&1, 1)) do
+          [] ->
+            :ok
+
+          [security] ->
+            {:ok, :updated, _feed} =
+              fn -> ScratchDatabase.run(db, fn -> rebind(feed, security) end) end
+              |> Task.async()
+              |> Task.await()
+        end
+      end
+
+      handler = "restless-feed-#{System.unique_integer([:positive])}"
+
+      :ok =
+        :telemetry.attach(
+          handler,
+          [:portfolixir, :repo, :query],
+          fn _event, _measurements, metadata, _config ->
+            if Process.get(:restless_fetch) && parent_lock?.(metadata), do: rebind_next.()
+          end,
+          nil
+        )
+
+      fetch_it = fn feed, _opts ->
+        ScratchDatabase.run(db, fn ->
+          Process.put(:restless_fetch, true)
+          fetch(feed, item)
+        end)
+      end
+
+      try do
+        log =
+          capture_log(fn ->
+            assert Scheduler.run_one(feed.id, fetch: fetch_it) == {:error, "fetch_failed"}
+          end)
+
+        assert log =~ "news feed #{feed.id} was rebound 3 times during one fetch"
+      after
+        :telemetry.detach(handler)
+      end
+
+      assert items(item) == []
+      stored_feed = Repo.get!(Feed, feed.id)
+      assert stored_feed.last_error == "fetch_failed"
+      assert stored_feed.security_id == List.last(rest).id
+      assert [%FeedDay{errors: 1}] = Repo.all(from(d in FeedDay, where: d.feed_id == ^feed.id))
+    end
+  end
+
+  # User story (#1457; ADR-0056 §12):
+  # As the operator removing a feed while the fetcher stores its news,
+  # I want the fetch to fail cleanly on the removed feed,
+  # so that no deadlock aborts the removal and no item is stored on a feed
+  # that is gone.
+  #
+  # Acceptance criteria:
+  # - A fetch holding the feed's security: the delete passes, and the fetch
+  #   finds no feed under its lock and raises (the scheduler records it), as
+  #   a fetch of an already deleted feed does. Nothing is stored.
+  # - A delete holding the feed's row: the fetch takes the security, waits
+  #   at the feed, and then raises the same way.
+  describe "a feed deleted around the fetch's two locks" do
+    test "a fetch holding the feed's security, then the feed's delete", %{db: db} do
+      feed = issuer_feed!(security!("Removed Harbour AG"))
+      item = parsed()
+
+      {fetched, deleted} =
+        LockRace.race!(
+          db,
+          {fn -> fetch_or_raise(feed, item) end, LockRace.locks?("securities", "FOR KEY SHARE")},
+          fn -> News.delete_feed(agent(), feed.id) end,
+          second: :passes
+        )
+
+      assert {:ok, %{feed: %Feed{}}} = deleted
+      assert {:raised, %Ecto.NoResultsError{}} = fetched
+      assert items(item) == []
+      refute Repo.get(Feed, feed.id)
+    end
+
+    test "a delete holding the feed's row, then a fetch of it", %{db: db} do
+      feed = issuer_feed!(security!("Removing Harbour AG"))
+      item = parsed()
+
+      {deleted, fetched} =
+        LockRace.race!(
+          db,
+          {fn -> News.delete_feed(agent(), feed.id) end, LockRace.locks?("news_feeds")},
+          fn -> fetch_or_raise(feed, item) end
+        )
+
+      assert {:ok, %{feed: %Feed{}}} = deleted
+      assert {:raised, %Ecto.NoResultsError{}} = fetched
+      assert items(item) == []
+    end
+  end
+
+  # User story (#1457; ADR-0056 §4):
+  # As the operator whose scheduler and a manual "fetch now" fetch one feed
+  # at once,
+  # I want the two fetches to take turns,
+  # so that an item both read is stored once.
+  #
+  # Acceptance criteria:
+  # - A fetch holding its feed's row: the second takes the security beside
+  #   it (`KS` meets `KS`), waits at the feed, and then reads the item as
+  #   known; one row.
+  test "two fetches of one feed", %{db: db} do
+    security = security!("Twice Harbour AG")
+    feed = issuer_feed!(security)
+    item = parsed()
+
+    {first, second} =
+      LockRace.race!(
+        db,
+        {fn -> fetch(feed, item) end, LockRace.locks?("news_feeds")},
+        fn -> fetch(feed, item) end
+      )
+
+    assert {:ok, %{stored: 1, invalid: 0}} = first
+    assert {:ok, %{stored: 0, known: 1, invalid: 0}} = second
+    assert filed(item, :security_id) == {security.id, security.id}
+  end
+
+  # User story (#1457; ADR-0050 §11; ADR-0056 §2):
+  # As the operator deleting a security while the fetcher stores the news of
+  # its issuer feed,
+  # I want the delete to wait for the fetch,
+  # so that the delete is refused (a feed names the security) without a
+  # deadlock and the fetched item is stored.
+  test "a fetch holding its feed's lock, then the security's delete", %{db: db} do
+    security = security!("Kept Harbour AG")
+    feed = issuer_feed!(security)
     item = parsed()
 
     {fetched, deleted} =
       LockRace.race!(
         db,
-        {fn -> fetch(feed, item) end, &feed_lock?/1},
-        fn -> Classifications.delete_category(Actor.owner_ui(), category) end
+        {fn -> fetch(feed, item) end, LockRace.locks?("news_feeds")},
+        fn -> Catalog.delete_security(Actor.owner_ui(), security) end
       )
 
     assert {:ok, %{stored: 1, invalid: 0}} = fetched
-    assert {:error, %Ecto.Changeset{}} = deleted
-    assert stored(item).category_id == category.id
-    assert %Cluster{category_id: category_id} = story(item)
-    assert category_id == category.id
-    assert Classifications.get_category(category.id)
+    assert {:error, {:referenced, _referenced_by}} = deleted
+    assert filed(item, :security_id) == {security.id, security.id}
+  end
+
+  # User story (#1457; ADR-0056 §2, §4):
+  # As the operator deleting a category, or the category above it, while the
+  # fetcher stores the news of a thematic feed bound to it,
+  # I want the delete to be refused without a deadlock,
+  # so that the fetched item is stored and the category kept.
+  #
+  # Acceptance criteria:
+  # - A fetch holding its feed's lock: the delete of the feed's category, or
+  #   of the one above it (the subtree delete, leaves first), waits at the
+  #   feed's category and is refused; the item is stored in a story there,
+  #   and both categories stay.
+  # - A delete holding the feed's category: the fetch waits at the category,
+  #   the delete is refused, and the item is stored.
+  describe "a thematic fetch and a category's delete" do
+    test "a fetch holding its feed's lock, then the delete", %{db: db} do
+      for row <- ["the feed's category", "the category above it"] do
+        parent = category!()
+
+        {:ok, child} =
+          Classifications.create_category(Actor.owner_ui(), %{
+            classification_id: parent.classification_id,
+            parent_id: parent.id,
+            name: "Rivers"
+          })
+
+        doomed = if row == "the feed's category", do: child, else: parent
+        feed = thematic_feed!(child)
+        item = parsed()
+
+        {fetched, deleted} =
+          LockRace.race!(
+            db,
+            {fn -> fetch(feed, item) end, LockRace.locks?("news_feeds")},
+            fn -> Classifications.delete_category(Actor.owner_ui(), doomed) end,
+            row: row
+          )
+
+        assert {^row, {:ok, %{stored: 1, invalid: 0}}} = {row, fetched}
+        assert {^row, {:error, %Ecto.Changeset{}}} = {row, deleted}
+        assert {row, filed(item, :category_id)} == {row, {child.id, child.id}}
+        for kept <- [child, parent], do: assert(Classifications.get_category(kept.id), row)
+      end
+    end
+
+    test "a delete holding the feed's category, then a fetch", %{db: db} do
+      category = category!()
+      feed = thematic_feed!(category)
+      item = parsed()
+
+      {deleted, fetched} =
+        LockRace.race!(
+          db,
+          {fn -> Classifications.delete_category(Actor.owner_ui(), category) end,
+           LockRace.locks?("classification_categories")},
+          fn -> fetch(feed, item) end
+        )
+
+      assert {:error, %Ecto.Changeset{}} = deleted
+      assert {:ok, %{stored: 1, invalid: 0}} = fetched
+      assert filed(item, :category_id) == {category.id, category.id}
+      assert Classifications.get_category(category.id)
+    end
   end
 end

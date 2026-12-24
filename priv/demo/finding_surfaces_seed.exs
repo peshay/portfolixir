@@ -62,8 +62,9 @@
 # leaves the machine. A run without it stops before seeding anything.
 #
 # **Idempotent**: every step asks whether its row is already there and skips
-# it, so a re-run on a seeded database adds nothing and raises nothing. Rerun
-# it after a migration rather than dropping the database.
+# it, so a re-run on a seeded database adds nothing and raises nothing, on a
+# later day too: a security's closes are written while it has none. Rerun it
+# after a migration rather than dropping the database.
 alias Portfolixir.{
   Actor,
   Buckets,
@@ -84,7 +85,10 @@ alias Portfolixir.Ledger.Splits
 Code.eval_file("offline.exs", __DIR__)
 
 owner = Actor.owner_ui()
-today = Portfolixir.Clock.today()
+
+# The day every date below counts from: today, or the day a test hands in to
+# run the seed as that day would.
+today = Keyword.get(binding(), :today, Portfolixir.Clock.today())
 
 find_security = fn name ->
   Enum.find(Catalog.list_securities(), &(&1.name == name))
@@ -102,6 +106,14 @@ seed_position = fn name, attrs, booking ->
     security ->
       {:existing, security}
   end
+end
+
+# A security's own closes, written while it has none: they are dated from
+# `today`, so written again on a later day they would stand beside the first.
+unquoted? = fn security -> Catalog.Quotes.latest(security.id) == nil end
+
+seed_quotes = fn security, rows ->
+  if unquoted?.(security), do: {:ok, _} = Catalog.upsert_quotes(owner, security.id, rows)
 end
 
 portfolio =
@@ -136,7 +148,8 @@ if Ledger.list_transactions(portfolio_id: portfolio.id) == [] do
   # securities the later steps create — each with quotes of its own, or
   # deliberately none — and, its random stream shifted by them, rewrote the
   # imported ones. A re-run leaves the quotes as the first run left them.
-  Code.eval_file("priv/demo/quotes_seed.exs")
+  quote_seed = "priv/demo/quotes_seed.exs"
+  Code.eval_string(File.read!(quote_seed), [today: today], file: Path.expand(quote_seed))
 else
   IO.puts("import: already present, skipped (and the quote history with it)")
 end
@@ -189,12 +202,8 @@ unless depot && cash, do: raise("demo depot/cash not found")
     end
   )
 
-# The closes are an upsert keyed by date, so writing them is safe to repeat.
-# Releasing the newer ones is what makes the *surface* idempotent: the quote
-# seed above prices every security up to today, this one included, which would
-# silently un-stale the one row the stale finding exists to show. Both go
-# through the authored, journaled quote paths (E25 S6, T-9), and the demo is
-# offline, so every row here is manual and the release clears it.
+# Its last close is five weeks old, which is what the stale finding exists to
+# show. The closes go through the authored, journaled quote path (E25 S6, T-9).
 :rand.seed(:exsss, {7, 7, 7})
 
 stale_rows =
@@ -205,44 +214,27 @@ stale_rows =
     }
   end
 
-{:ok, _} = Catalog.upsert_quotes(owner, timber.id, stale_rows)
-
-stale_cutoff = Date.add(today, -5 * 7)
-
-{:ok, %{released: dropped}} =
-  Catalog.release_manual_quotes(owner, timber.id, Date.add(stale_cutoff, 1), Date.add(today, 1))
-
-if dropped != [] do
-  IO.puts("stale surface: released #{length(dropped)} quote(s) newer than #{stale_cutoff}")
-end
+seed_quotes.(timber, stale_rows)
 
 # 2. A position delivered in with no quote at all (fires "no price" and "no
 #    logo"). The write stores it as a bond: #1127 reads the bond word in its
 #    name. So the held security with no asset class is "Ostsee Logistik
 #    4,10% 2028/2033" (16d), which fires "unclassified".
-{_bond_state, bond} =
-  seed_position.(
-    "Placeholder Anleihe 2031 3,25%",
-    %{currency_code: "EUR"},
-    fn security ->
-      %{
-        portfolio_id: portfolio.id,
-        securities_account_id: depot.id,
-        security_id: security.id,
-        type: "inbound_delivery",
-        date: Date.add(today, -40),
-        quantity: "5",
-        currency_code: "EUR"
-      }
-    end
-  )
-
-# On a re-run the quote seed above has priced it too (anchored at 100, since
-# the delivery carries no price), which would silently end the "no price"
-# surface that Wealth and the Overview's "Alles" card name (M6, #1081).
-# Released here, as step 1 releases the stale security's newer closes.
-{:ok, _} =
-  Catalog.release_manual_quotes(owner, bond.id, Date.add(today, -1000), Date.add(today, 1))
+seed_position.(
+  "Placeholder Anleihe 2031 3,25%",
+  %{currency_code: "EUR"},
+  fn security ->
+    %{
+      portfolio_id: portfolio.id,
+      securities_account_id: depot.id,
+      security_id: security.id,
+      type: "inbound_delivery",
+      date: Date.add(today, -40),
+      quantity: "5",
+      currency_code: "EUR"
+    }
+  end
+)
 
 # 3. A watch-list security (not held, unclassified).
 unless find_security.("Helios Solar Systems SE") do
@@ -649,12 +641,10 @@ end
     end
   )
 
-{:ok, _} =
-  Catalog.upsert_quotes(
-    owner,
-    kestrel.id,
-    for(back <- 3..0//-1, do: %{date: Date.add(today, -back), close: "24.#{back}0"})
-  )
+seed_quotes.(
+  kestrel,
+  for(back <- 3..0//-1, do: %{date: Date.add(today, -back), close: "24.#{back}0"})
+)
 
 neu = bucket.("Neuzugang")
 :ok = Buckets.set_position_override(owner, depot, kestrel, [neu.id])
@@ -694,16 +684,18 @@ seed_rule.(
 # CHF trade on that date — open the drawer, pick the depot and this security.
 alpine_date = Date.add(today, -10)
 
-{:ok, _} =
-  Fx.upsert_many([
-    %{
-      base_currency: "EUR",
-      quote_currency: "CHF",
-      date: alpine_date,
-      rate: "0.95",
-      source: "manual"
-    }
-  ])
+if find_security.("Alpine Test Werke AG") == nil do
+  {:ok, _} =
+    Fx.upsert_many([
+      %{
+        base_currency: "EUR",
+        quote_currency: "CHF",
+        date: alpine_date,
+        rate: "0.95",
+        source: "manual"
+      }
+    ])
+end
 
 {_alpine_state, alpine} =
   seed_position.(
@@ -727,11 +719,10 @@ alpine_date = Date.add(today, -10)
     end
   )
 
-{:ok, _} =
-  Catalog.upsert_quotes(owner, alpine.id, [
-    %{date: alpine_date, close: "45.60"},
-    %{date: today, close: "46.10"}
-  ])
+seed_quotes.(alpine, [
+  %{date: alpine_date, close: "45.60"},
+  %{date: today, close: "46.10"}
+])
 
 # 13. Position targets in one category (#481, Sprint 15 Lane D1): the three
 # Platforms securities carry their own targets, summing to the category's
@@ -1348,25 +1339,22 @@ end
 #      dialog warns the days stay empty), and a single manual close (one
 #      chip, a singular result). Provider closes come through the quote sync
 #      itself, from an offline adapter defined here (no network; ADR-0017
-#      leaves the unjournaled writer to the sync alone). The quote
-#      seed above prices every security with manual closes on every run, so
-#      — like the stale surface in step 1 — each run releases what it wrote
-#      and writes the three patterns again (journaled, as a release is).
+#      leaves the unjournaled writer to the sync alone).
 defmodule ReviewSeed.OfflineQuotes do
   @moduledoc false
   # The review seed's provider: a close of 18.40 on each of the last 140
   # days, returned without a network call, stored by the sync's own writer.
   @behaviour Portfolixir.Catalog.QuoteSync.Provider
 
+  @today today
+
   @impl true
   def id, do: :review_seed
 
   @impl true
   def fetch(_security, _opts) do
-    today = Portfolixir.Clock.today()
-
     {:ok,
-     for(back <- 140..1//-1, do: %{date: Date.add(today, -back), close: Decimal.new("18.40")})}
+     for(back <- 140..1//-1, do: %{date: Date.add(@today, -back), close: Decimal.new("18.40")})}
   end
 end
 
@@ -1398,40 +1386,34 @@ sable = quoted.("Sable Point Energy ASA", %{ticker_symbol: "SPE"})
 linden = quoted.("Linden Bay Bond 2029", %{asset_class: "bond"})
 corvid = quoted.("Corvid Analytics AG", %{ticker_symbol: "CVA"})
 
-for security <- [sable, linden, corvid] do
+if unquoted?.(sable) do
+  %{status: :ok} =
+    Portfolixir.Catalog.QuoteSync.sync_security(sable,
+      adapter_for: %{"portfolio_performance" => ReviewSeed.OfflineQuotes}
+    )
+
   {:ok, _} =
-    Catalog.release_manual_quotes(owner, security.id, Date.add(today, -500), Date.add(today, 1))
+    Catalog.upsert_quotes(
+      owner,
+      sable.id,
+      for k <- 0..6, offset <- if(k == 6, do: [0], else: [0, 1]) do
+        %{date: Date.add(today, -130 + 18 * k + offset), close: "19.10"}
+      end
+    )
 end
 
-%{status: :ok} =
-  Portfolixir.Catalog.QuoteSync.sync_security(sable,
-    adapter_for: %{"portfolio_performance" => ReviewSeed.OfflineQuotes}
-  )
+seed_quotes.(linden, [
+  %{date: Date.add(today, -20), close: "98.75"},
+  %{date: Date.add(today, -19), close: "98.80"}
+])
 
-{:ok, _} =
-  Catalog.upsert_quotes(
-    owner,
-    sable.id,
-    for k <- 0..6, offset <- if(k == 6, do: [0], else: [0, 1]) do
-      %{date: Date.add(today, -130 + 18 * k + offset), close: "19.10"}
-    end
-  )
-
-{:ok, _} =
-  Catalog.upsert_quotes(owner, linden.id, [
-    %{date: Date.add(today, -20), close: "98.75"},
-    %{date: Date.add(today, -19), close: "98.80"}
-  ])
-
-{:ok, _} =
-  Catalog.upsert_quotes(owner, corvid.id, [%{date: Date.add(today, -9), close: "64.20"}])
+seed_quotes.(corvid, [%{date: Date.add(today, -9), close: "64.20"}])
 
 # 16. The Sprint 19 PR α surfaces (Sprint 15 plan D-10: the stories extend
 #     this seed with what they change). Each scenario is created only when its
-#     account, security or portfolio is not there yet; the quotes, which the
-#     quote seed above rewrites on every run, are put back on every run. Every
-#     booking or first rate that moves the Demo Depot's return lies more than
-#     90 days back, so the 90-day volatility rule of step 11 keeps its state. M6 (#1081) needs
+#     account, security or portfolio is not there yet. Every booking or first
+#     rate that moves the Demo Depot's return lies more than 90 days back, so
+#     the 90-day volatility rule of step 11 keeps its state. M6 (#1081) needs
 #     nothing new: the USD cash with no rate (step 4) and the delivered
 #     position with no price (step 2) are what the Overview's note under the
 #     "Alles" card names.
@@ -1593,10 +1575,10 @@ harborline = find_security.("Harborline Freight Inc")
 {:ok, _} = Classifications.assign_security(owner, harborline.id, strategies.id, core.id)
 {:ok, _} = Classifications.assign_security(owner, larkspur.id, strategies.id, quality.id)
 
-# Today's closes, after the quote seed: the USD holdings are priced in USD
-# (no rate converts them), so neither is valued by its last trade.
+# Today's closes: the USD holdings are priced in USD (no rate converts them),
+# so neither is valued by its last trade.
 for {security, close} <- [{harborline, "33.00"}, {larkspur, "27.50"}] do
-  {:ok, _} = Catalog.upsert_quotes(owner, security.id, [%{date: today, close: close}])
+  seed_quotes.(security, [%{date: today, close: close}])
 end
 
 # 16d. M7 (#1068): three bonds priced on two scales, all held in the Demo
@@ -1675,9 +1657,7 @@ if find_security.("Kestrel Anleihe 2030 2,75%") == nil do
   end
 end
 
-# The quote seed priced every bond near its booked price on this run, which
-# ends both findings: its closes are released and the two scales written
-# back, one close on the buy day and one yesterday.
+# The two scales: one close on the buy day and one yesterday.
 for %{name: name, closes: [opening, latest]} <- bonds do
   security = find_security.(name)
 
@@ -1688,14 +1668,10 @@ for %{name: name, closes: [opening, latest]} <- bonds do
     |> Enum.map(& &1.date)
     |> Enum.min(Date)
 
-  {:ok, _} =
-    Catalog.release_manual_quotes(owner, security.id, Date.add(today, -1000), Date.add(today, 1))
-
-  {:ok, _} =
-    Catalog.upsert_quotes(owner, security.id, [
-      %{date: bought, close: opening},
-      %{date: Date.add(today, -1), close: latest}
-    ])
+  seed_quotes.(security, [
+    %{date: bought, close: opening},
+    %{date: Date.add(today, -1), close: latest}
+  ])
 end
 
 IO.puts("Sprint 19 surfaces: Tagesgeld CHF, Larkspur, #{usd_portfolio.name}, three bonds")
@@ -1976,13 +1952,6 @@ IO.puts("Sprint 21 money surfaces: Anleihen, a bond with a coupon")
 round_trip_bought = Date.add(today, -200)
 round_trip_sold = Date.add(today, -120)
 
-{:ok, _} =
-  Fx.upsert_many(
-    for date <- [round_trip_bought, round_trip_sold] do
-      %{base_currency: "EUR", quote_currency: "CAD", date: date, rate: "1.25", source: "manual"}
-    end
-  )
-
 round_trip =
   case Enum.find(Portfolios.list_portfolios(), &(&1.name == "Round Trip Depot")) do
     nil ->
@@ -1996,6 +1965,13 @@ round_trip =
   end
 
 if Ledger.list_transactions(portfolio_id: round_trip.id) == [] do
+  {:ok, _} =
+    Fx.upsert_many(
+      for date <- [round_trip_bought, round_trip_sold] do
+        %{base_currency: "EUR", quote_currency: "CAD", date: date, rate: "1.25", source: "manual"}
+      end
+    )
+
   purchase = fn name, isin, ticker, currency ->
     %{
       "type" => "PURCHASE",
@@ -2127,7 +2103,7 @@ IO.puts("Sprint 21 γ2: Tamarisk Systems Inc. (a booking a tenth of its quote)")
 #     re-run on a later day writes nothing. The other sales keep the read's
 #     own reasons (no start close, no exchange rate).
 synthetic_closes = fn security, from, start_close, daily_drift ->
-  if Portfolixir.Catalog.Quotes.latest(security.id) == nil do
+  if unquoted?.(security) do
     rows =
       for day <- Date.range(Date.add(from, -5), today),
           Date.day_of_week(day) <= 5 do

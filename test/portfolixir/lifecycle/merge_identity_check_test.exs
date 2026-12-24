@@ -22,23 +22,28 @@ defmodule Portfolixir.Lifecycle.MergeIdentityCheckTest do
   # Every name, amount and quantity is synthetic.
   use Portfolixir.DataCase, async: false
 
+  import Portfolixir.DatabaseProbe, only: [fingerprint: 0]
+
+  import Portfolixir.MergeWorlds, only: [dec: 1]
+
+  import Portfolixir.WorldFixtures,
+    only: [
+      cash!: 2,
+      create_security!: 1,
+      deliver_untraded!: 4,
+      deposit!: 3,
+      depot!: 3,
+      portfolio!: 1
+    ]
+
   alias Portfolixir.Actor
-  alias Portfolixir.Catalog
-  alias Portfolixir.Ledger
   alias Portfolixir.Lifecycle
   alias Portfolixir.MisplannedWrite
-  alias Portfolixir.Portfolios
 
   defp agent, do: Actor.api_token_rw("synthetic-agent")
 
   setup do
-    {:ok, portfolio} =
-      Portfolios.create_portfolio(Actor.owner_ui(), %{
-        name: "Identity World",
-        base_currency_code: "EUR"
-      })
-
-    %{portfolio: portfolio}
+    %{portfolio: portfolio!("Identity World")}
   end
 
   # User story:
@@ -54,8 +59,8 @@ defmodule Portfolixir.Lifecycle.MergeIdentityCheckTest do
   test "a cash merge whose write changes an amount rolls back", ctx do
     target = cash!(ctx.portfolio, "Savings")
     source = cash!(ctx.portfolio, "Savings (old)")
-    deposit!(ctx.portfolio, target, "500.00", ~D[2025-01-02])
-    deposit!(ctx.portfolio, source, "250.00", ~D[2025-01-03])
+    deposit!(%{portfolio: ctx.portfolio, cash: target}, "500.00", ~D[2025-01-02])
+    deposit!(%{portfolio: ctx.portfolio, cash: source}, "250.00", ~D[2025-01-03])
     {:ok, preview} = Lifecycle.preview_cash_merge(source.id, target.id)
 
     MisplannedWrite.install!("cash_account_id", "gross_amount")
@@ -65,7 +70,7 @@ defmodule Portfolixir.Lifecycle.MergeIdentityCheckTest do
              Lifecycle.merge_cash_account(agent(), source.id, target.id, consent(preview))
 
     assert date == ~D[2025-01-03]
-    assert {n(expected), n(actual)} == {dec("750"), dec("751")}
+    assert {dec(expected), dec(actual)} == {dec("750"), dec("751")}
     assert fingerprint() == before
   end
 
@@ -84,8 +89,15 @@ defmodule Portfolixir.Lifecycle.MergeIdentityCheckTest do
     target = depot!(ctx.portfolio, cash, "Depot 1")
     source = depot!(ctx.portfolio, cash, "Depot 2")
     security = security!("Synthetic Identity ETF")
-    delivery!(ctx.portfolio, target, security, "10", ~D[2025-01-02])
-    delivery!(ctx.portfolio, source, security, "4", ~D[2025-01-03])
+
+    deliver_untraded!(%{portfolio: ctx.portfolio, depot: target}, security, "10",
+      date: ~D[2025-01-02]
+    )
+
+    deliver_untraded!(%{portfolio: ctx.portfolio, depot: source}, security, "4",
+      date: ~D[2025-01-03]
+    )
+
     {:ok, preview} = Lifecycle.preview_depot_merge(source.id, target.id)
 
     MisplannedWrite.install!("securities_account_id", "quantity")
@@ -97,7 +109,7 @@ defmodule Portfolixir.Lifecycle.MergeIdentityCheckTest do
              Lifecycle.merge_depot(agent(), source.id, target.id, consent(preview))
 
     assert {date, security_id} == {~D[2025-01-03], security.id}
-    assert {n(expected), n(actual)} == {dec("14"), dec("15")}
+    assert {dec(expected), dec(actual)} == {dec("14"), dec("15")}
     assert fingerprint() == before
   end
 
@@ -116,8 +128,15 @@ defmodule Portfolixir.Lifecycle.MergeIdentityCheckTest do
     depot = depot!(ctx.portfolio, cash, "Depot 1")
     target = security!("Synthetic Identity Fund")
     source = security!("Synthetic Identity Fund")
-    delivery!(ctx.portfolio, depot, target, "10", ~D[2025-01-02])
-    delivery!(ctx.portfolio, depot, source, "4", ~D[2025-01-03])
+
+    deliver_untraded!(%{portfolio: ctx.portfolio, depot: depot}, target, "10",
+      date: ~D[2025-01-02]
+    )
+
+    deliver_untraded!(%{portfolio: ctx.portfolio, depot: depot}, source, "4",
+      date: ~D[2025-01-03]
+    )
+
     {:ok, preview} = Lifecycle.preview_security_merge(source.id, target.id)
 
     MisplannedWrite.install!("security_id", "quantity")
@@ -129,92 +148,13 @@ defmodule Portfolixir.Lifecycle.MergeIdentityCheckTest do
     assert Map.take(failure, [:date, :securities_account_id, :security_id]) ==
              %{date: ~D[2025-01-03], securities_account_id: depot.id, security_id: target.id}
 
-    assert {n(failure.expected), n(failure.actual)} == {dec("14"), dec("15")}
+    assert {dec(failure.expected), dec(failure.actual)} == {dec("14"), dec("15")}
     assert fingerprint() == before
   end
 
   # --- world ----------------------------------------------------------------------
 
+  defp security!(name), do: create_security!(name: name, ticker: nil)
+
   defp consent(preview), do: %{plan_digest: preview.plan_digest, collapse_key_equal: false}
-
-  defp cash!(portfolio, name) do
-    {:ok, cash} =
-      Portfolios.create_cash_account(Actor.owner_ui(), %{
-        portfolio_id: portfolio.id,
-        name: name,
-        currency_code: "EUR"
-      })
-
-    cash
-  end
-
-  defp depot!(portfolio, cash, name) do
-    {:ok, depot} =
-      Portfolios.create_securities_account(Actor.owner_ui(), %{
-        portfolio_id: portfolio.id,
-        cash_account_id: cash.id,
-        name: name
-      })
-
-    depot
-  end
-
-  defp security!(name) do
-    {:ok, security} =
-      Catalog.create_security(Actor.owner_ui(), %{name: name, currency_code: "EUR"})
-
-    security
-  end
-
-  defp deposit!(portfolio, cash, amount, date) do
-    {:ok, tx} =
-      Ledger.create_transaction(agent(), %{
-        portfolio_id: portfolio.id,
-        cash_account_id: cash.id,
-        type: "deposit",
-        date: date,
-        gross_amount: amount,
-        currency_code: "EUR"
-      })
-
-    tx
-  end
-
-  defp delivery!(portfolio, depot, security, quantity, date) do
-    {:ok, tx} =
-      Ledger.create_transaction(agent(), %{
-        portfolio_id: portfolio.id,
-        securities_account_id: depot.id,
-        security_id: security.id,
-        type: "inbound_delivery",
-        date: date,
-        quantity: quantity,
-        currency_code: "EUR"
-      })
-
-    tx
-  end
-
-  # Every table's content, hashed: a rolled-back merge leaves each as it was.
-  defp fingerprint do
-    %{rows: tables} =
-      Repo.query!("""
-      SELECT tablename FROM pg_tables
-      WHERE schemaname = 'public' AND tablename <> 'schema_migrations'
-      ORDER BY tablename
-      """)
-
-    Map.new(tables, fn [table] ->
-      %{rows: [[digest]]} =
-        Repo.query!(
-          "SELECT md5(coalesce(string_agg(t::text, '|' ORDER BY t::text), '')) " <>
-            ~s(FROM "#{table}" t)
-        )
-
-      {table, digest}
-    end)
-  end
-
-  defp dec(value), do: value |> Decimal.new() |> Decimal.normalize()
-  defp n(%Decimal{} = value), do: Decimal.normalize(value)
 end

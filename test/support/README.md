@@ -26,8 +26,9 @@ A test `use`s a case and imports the functions it needs with `only:`.
 | `fields/1`, `input/2`, `choices/2`, `said/1` | `PortfolixirWeb.BookingDrawer` | The fields its form has, what one holds, what a select offers; what the page says after a save. |
 | `item/4,5`, `stacked/1`, `every_kind_stacked/0`, `dashboard!/2` | `Portfolixir.DashboardFixtures` | A widget's place in a layout, a layout of widgets one under the other, every kind in every size on such layouts, a stored dashboard. |
 | `overview_at_m!/0`, `overview_until_sprint33!/0` | `Portfolixir.DashboardFixtures` | The Overview as earlier releases stored it. |
-| `load_seed!/0`, `render_board/1` | `PortfolixirWeb.ReviewSeedBoard` | The review seed in the test's database, and the wait for a dashboard drawn over it. |
+| `load_seed!/0,1`, `seed_output!/0,1`, `render_board/1` | `PortfolixirWeb.ReviewSeedBoard` | The review seed in the test's database, what it printed, also as a run on another day, and the wait for a dashboard drawn over it. |
 | `assert_parity/3`, `assert_section/2`, `assert_empty/2` | `PortfolixirWeb.MergeFlowsCase` | The flow section of a merge preview against the API's `flow_changes`. |
+| `answer/3` | `PortfolixirWeb.MergeFlowsCase` | A choice of a merge dialog, answered by the card that says it. |
 | `events/1`, `param_keys/1`, `catch_all_event?/1`, `event_names/1` | `PortfolixirWeb.LiveSource` | The events a LiveView's source handles, and their names however its clauses spell them. |
 | **API** | | |
 | `api_conn/0,1,2`, `api_data/1,2`, `api_errors/1,2`, `api_request/2,3` | `PortfolixirWeb.ConnCase` | A `conn` as an API client sends it, the `data` of a read, the `errors` of a refused one, the answer to a write. |
@@ -51,6 +52,14 @@ A test `use`s a case and imports the functions it needs with `only:`.
 | `merge_security!/2,3`, `security_id_for/1`, `unique/1` | `Portfolixir.WorldFixtures` | A security merged away, a security's id, a name nothing else holds. |
 | `import_row!/1,2`, `import_trade!/5,6`, `import_dividend!/4,5`, `stated_balance!/3` | `Portfolixir.MergeWorlds` | Bookings as an import writes them, with their hash; a stated balance. |
 | `cash_example!/2,3`, `depot_example!/3,4` | `Portfolixir.MergeWorlds` | The worked example of a cash account's and of a depot's merge. |
+| `note!/1,2`, `prediction!/1,2`, `weight_cap/1` | `Portfolixir.MergeWorlds` | The records that keep a security from being merged away: a research entry, a prediction, the version of a policy rule for `policy_rule!/3`. |
+| `dec/1` | `Portfolixir.MergeWorlds` | A figure as the reads below answer it, without trailing zeros. |
+| `balance/1`, `held/2`, `stored_figures/2`, `held_or_retired/0`, `failed/1`, `touch!/1` | `Portfolixir.MergeWorlds` | What the ledger reads of an account and of a position, the import hashes a merge must keep, a refusal's codes, an edit after the preview. |
+| `two_depots!/0`, `fresh_pair!/1`, `worked_example!/1,2`, `buy!/6` | `Portfolixir.DepotMergeWorld` | Two depots of one portfolio, empty or as the worked example of their merge. |
+| `preview/1`, `preview!/1`, `try_merge/2`, `merge!/2,3`, `position/2`, `figures/3`, `stated/1` | `Portfolixir.DepotMergeWorld` | The depot merge as the agent runs it, and what its preview states of a security. |
+| `daily/1`, `flows/1`, `view_flow/2` | `Portfolixir.MergeWorlds` | What the performance walk reads before and after a merge: flow and value of each day, a view's flow of one day. |
+| `merge_securities/2` | `Portfolixir.MergeWorlds` | One security merged into another under a preview of its own, for a race. |
+| `legacy_guard/1` | `Portfolixir.MergeWorlds` | The refusal over a row from before the import-hash check, which only an upgraded database holds. |
 | `statement!/4`, `allowance_order!/4` | `Portfolixir.TaxFixtures` | A tax statement and an allowance order. |
 | `feed!/1`, `issuer_feed!/0,1,2`, `watched!/2`, `held!/2,3`, `aggregator_item!/1,2`, `stored_item!/2`, `story!/1,2`, `label!/1,2`, `thesis!/2`, `chart_note!/1`, `page_world!/1`, `security!/0,1`, `category!/0` | `Portfolixir.NewsFixtures` | News feeds, items, stories, labels and a thesis with its condition, and the news page's world. |
 | `tokens/1,2`, `fixture!/2,3`, `long_host/2` | `PortfolixirWeb.CompanionBudget` | What a news read costs the agent on the companion's text, the file the companion's tests measure it by, a host as long as a name holds. |
@@ -77,6 +86,7 @@ A test `use`s a case and imports the functions it needs with `only:`.
 | **Stored past the rules** | | |
 | `store_booking!/3`, `store_close!/3,4`, `store_cash!/2`, `store_depot!/3` | `Portfolixir.StoredRows` | A row an earlier release stored and today's rules refuse. |
 | `overwrite!/2`, `store_past_changeset!/1`, `under_actor!/1` | `Portfolixir.StoredRows` | Any row or field past its changeset, under the actor the journal's guard asks for. |
+| `legacy_anchor!/4`, `legacy_split!/4` | `Portfolixir.LegacyHashRows` | A stated balance and a split that still carry an import hash, as only an upgraded database holds them. |
 | `upgrade!/1`, `insert!/3`, `journaled!/2`, `query!/2,3`, `down!/2`, `head/0` | `Portfolixir.SeededUpgrade` | The migrations run over rows an earlier release left. |
 | `changes/1`, `uncovered/0,1`, `covered_versions/0,1`, `explain/1,2` | `Portfolixir.SeededUpgrade.Rule` | Which migrations owe a seeded case. |
 | **Import** | | |
@@ -91,7 +101,7 @@ A test `use`s a case and imports the functions it needs with `only:`.
 | `hold_refine!/0`, `release_refine!/0,1` | `PortfolixirWeb.ImportsPage` | The preview's dry run held and let go. |
 | `csv/1` | `Portfolixir.ImportBenchFile` | An export of any size. |
 | **Locks and races** | | |
-| `database!/0`, `race!/3,4`, `lock?/1`, `locks?/1`, `updates?/1`, `query?/1` | `Portfolixir.LockRace` | Two writers on two real connections, the first held after a query. |
+| `database!/0`, `race!/3,4`, `lock?/1`, `locks?/1,2`, `updates?/1`, `query?/1` | `Portfolixir.LockRace` | Two writers on two real connections, the first held after a query. |
 | `run/3` | `Portfolixir.Interleave` | Another writer run at an exact point of a call. |
 | `install!/1,2` | `Portfolixir.LostLockCycle`, `Portfolixir.MisplannedWrite`, `Portfolixir.RefusedWrite` | A write the database aborts as a lost lock cycle; a write that lands other than planned; an insert the database refuses. |
 | its documentation | `Portfolixir.LockTable` | The order in which the writers take their locks. |
