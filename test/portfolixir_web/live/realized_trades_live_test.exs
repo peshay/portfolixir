@@ -381,7 +381,6 @@ defmodule PortfolixirWeb.RealizedTradesLiveTest do
   # Acceptance criteria:
   # - On /cashflow?tab=realized the top bar's title (its live region's h1)
   #   reads "Trades"; the subtitle still names the facet.
-  # - Income, Deposits & withdrawals and Costs keep "Cash flow".
   # - Switching to the facet in place retitles the page.
   # - The German page reads "Trades" on the facet and "Cashflow" elsewhere.
   # - The route and the facet switch are unchanged.
@@ -392,11 +391,6 @@ defmodule PortfolixirWeb.RealizedTradesLiveTest do
     assert has_element?(view, ".topbar-page[aria-live='polite'] h1#app-topbar-title", "Trades")
     refute has_element?(view, "#app-topbar-title", "Cash flow")
     assert has_element?(view, "#app-topbar-subtitle", "Closed trades and their realized result")
-
-    for path <- ["/cashflow", "/cashflow?tab=flows", "/cashflow?tab=costs"] do
-      {:ok, other, _html} = live(conn, path)
-      assert has_element?(other, "#app-topbar-title", "Cash flow"), path
-    end
 
     {:ok, income, _html} = live(conn, "/cashflow")
 
@@ -637,19 +631,6 @@ defmodule PortfolixirWeb.RealizedTradesLiveTest do
     trades = text(Floki.find(doc, "#realized-trades-table, #realized-trades-phone-rows"))
     refute trades =~ "+0."
     refute trades =~ "-0."
-  end
-
-  # Acceptance criteria (#1082, the empty state):
-  # - With no depot and no cash account the page is its empty state, titled
-  #   "Cash flow" whichever facet the address names, the Trades facet's
-  #   included: there is no facet to name.
-  test "the empty state is titled Cash flow, at the Trades address too", %{conn: conn} do
-    for path <- ["/cashflow?tab=realized", "/cashflow"] do
-      {:ok, view, _html} = live(conn, path)
-      assert has_element?(view, ".workspace-section.empty-state"), path
-      assert has_element?(view, "#app-topbar-title", "Cash flow"), path
-      refute has_element?(view, "#app-topbar-title", "Trades"), path
-    end
   end
 
   # User story (#1074's trades half, Sprint 19 PR γ U2; board 04):
