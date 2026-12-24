@@ -2,9 +2,9 @@ defmodule PortfolixirWeb.Securities.MergePreviewTest do
   # What step 2 of a security merge says about the answer the context gives
   # for a pair (ADR-0050 §8, §9, §10; board 03-security-merge): the refusal,
   # the counts, the source's settings, the master data that differ, the
-  # realized gains it restates, and the result of the merge. The dialog around it is walked in
-  # securities_merge_live_test.exs. Every name, identifier, price and
-  # quantity is synthetic.
+  # realized gains it restates, and the result of the merge. The dialog
+  # around it is walked in securities_merge_live_test.exs. Every name,
+  # identifier, price and quantity is synthetic.
   use Portfolixir.DataCase, async: true
 
   import Phoenix.LiveViewTest, only: [render_component: 2]
@@ -41,58 +41,52 @@ defmodule PortfolixirWeb.Securities.MergePreviewTest do
   alias PortfolixirWeb.Securities.MergePreview
 
   @owner Actor.owner_ui()
-  @source_isin "XS0000000025"
-  @target_isin "XS0000000017"
+
+  # This file's own: an ISIN is unique over the whole instance, and a test
+  # that runs beside this one would wait for its row.
+  @source_isin "XP0000000028"
+  @target_isin "XP0000000010"
+
+  # How a refusal ends: no way out at all, neither direction, or the merge
+  # the other way.
+  @no_way_round_en "This version has no way around it; both securities stay unchanged."
+  @no_way_round_de "Diese Version kennt keinen Weg darum herum; beide Wertpapiere bleiben unverändert."
+  @no_direction_en "No direction is possible; both securities stay unchanged."
+  @no_direction_de "Keine Richtung ist möglich; beide Wertpapiere bleiben unverändert."
+  @other_way_en "Remedy: merge the other way — the target into this security."
+  @other_way_de "Abhilfe: in die andere Richtung zusammenführen — das Ziel in dieses Wertpapier."
 
   setup do
     base_world(name: "Main", cash_name: "Girokonto", depot_name: "Depot 1")
   end
 
-  # User story:
-  # As the operator whose merge of two securities is refused,
-  # I want the step to say why in words, to put each stored value, position
-  # or booking it means on a line of its own with its kind and side, and to
-  # name only a way out that exists, the merge the other way among them,
-  # so that I correct that one thing, or know that both stay as they are
-  # (ADR-0044, ADR-0050 §9, H11).
+  # User story (ADR-0050 §9, H11):
+  # As the operator whose merge of two securities is refused for what the two
+  # are,
+  # I want the step to say why in words, and to name only a way out that
+  # exists, the merge the other way among them,
+  # so that I correct that one thing, or know that both stay as they are.
   #
   # Acceptance criteria:
-  # - Every reason the preview refuses a pair for reads its own sentence and
-  #   remedy, in English and in German; a day reads as the page's language
-  #   writes it, and the sides are source and target, "Quelle" and "Ziel".
+  # - Every reason reads its own sentence and remedy, in English and in
+  #   German, and the sides are source and target, "Quelle" and "Ziel".
+  # - A position whose buckets differ stands on a line of its own, each side's
+  #   buckets by name.
   # - Where the other way is refused too, its reasons follow with the sides
   #   swapped, and no direction is offered.
-  # - Two split ratios on one day, or a split one side lacks, are said once
-  #   with the split to delete or the security to book it on.
-  # - An identifier stands in the mono face, a name does not.
-  test "a refusal says its reason, the values it means and the way out", ctx do
+  test "a pair that cannot merge is told why, and what makes it fit", ctx do
     own = pair!("Heron")
     gone = pair!("Gone")
     {:ok, _} = Catalog.delete_security(@owner, elem(gone, 1))
-
     dollars = {listing!("Kestrel"), listing!("Kestrel", currency: "USD")}
     index = pair!("Index")
     {:ok, _} = Catalog.update_security(@owner, elem(index, 1), %{is_benchmark: true})
     retired = pair!("Osprey")
     {:ok, _} = Catalog.update_security(@owner, elem(retired, 1), %{is_retired: true})
+
     {raw, _} = basis = pair!("Raw")
     put_quote!(raw, ~D[2025-01-10], "10.00")
     {:ok, _} = Catalog.update_security(@owner, raw, %{treat_quotes_as_raw: true})
-
-    {noted, _} = notes = pair!("Noted")
-    for day <- [~D[2025-06-02], ~D[2026-01-15]], do: note!(noted, day)
-    {called, _} = prediction = pair!("Called")
-    predict!(called)
-
-    {source, target} = neither = pair!("Neither")
-    note!(source, ~D[2026-01-15])
-    {:ok, _} = Catalog.update_security(@owner, source, %{is_retired: true})
-    note!(target, ~D[2025-06-02])
-    predict!(target)
-    policy_rule!(ctx, "Target cap", cap(target))
-    {ruled, twin} = rules = pair!("Ruled")
-    policy_rule!(ctx, "Single name cap", cap(ruled))
-    overwrite!(twin, isin: "XS0000004561")
 
     filed = pair!("Filed")
     [speculative, core] = for name <- ~w(Speculative Core), do: bucket!(name)
@@ -101,53 +95,7 @@ defmodule PortfolixirWeb.Securities.MergePreviewTest do
     :ok = Buckets.set_position_override(@owner, ctx.depot, elem(filed, 0), sides)
     filed_names = [core.name, speculative.name] |> Enum.sort() |> Enum.join(", ")
 
-    {source, target} = ratios = pair!("Ratios")
-    for security <- [source, target], do: bought!(ctx, security, ~D[2025-01-10])
-    split_row!(ctx.portfolio, source, ~D[2025-03-01], {2, 1})
-    split_row!(ctx.portfolio, target, ~D[2025-03-01], {3, 1})
-
-    lacking = {listing!("Lacking"), listing!("Lacking", isin: @target_isin)}
-    put_quote!(elem(lacking, 0), ~D[2025-01-08], "10.00")
-    split_row!(ctx.portfolio, elem(lacking, 1), ~D[2025-04-01], {3, 2})
-    lacked = pair!("Lacked")
-    bought!(ctx, elem(lacked, 1), ~D[2025-01-12])
-    split_row!(ctx.portfolio, elem(lacked, 0), ~D[2025-03-01], {2, 1})
-
-    second = base_world(name: "Second", cash_name: "Second cash", depot_name: "Depot 9")
-    {source, target} = two_records = pair!("Two records")
-    split_row!(ctx.portfolio, source, ~D[2025-03-01], {2, 1})
-    split_row!(second.portfolio, target, ~D[2025-03-01], {3, 1})
-
-    {source, target} = rescaled = pair!("Rescaled")
-    broker = depot!(ctx.portfolio, ctx.cash, "Broker B")
-    bought!(ctx, source, ~D[2025-01-10])
-    split_row!(ctx.portfolio, source, ~D[2025-03-01], {2, 1})
-    bought!(second, target, ~D[2025-01-12])
-    split_row!(second.portfolio, target, ~D[2025-03-01], {2, 1})
-    bought!(%{ctx | depot: broker}, target, ~D[2025-02-01])
-
-    names = {listing!("Fund B"), listing!("Fund A")}
-    imported = {imported!("Solo Fund", "SOLO"), listing!("Target Fund")}
-    {source, _target} = bad_isin = pair!("Digits")
-    overwrite!(source, isin: "XS0000004560")
-
-    {source, target} = pair!("Legacy")
-    split = split_row!(ctx.portfolio, source, ~D[2025-03-01], {2, 1})
-    legacy = %{source: source, target: target, refused: [legacy_guard(split)]}
-
-    no_way_en = "This version has no way around it; both securities stay unchanged."
-
-    no_way_de =
-      "Diese Version kennt keinen Weg darum herum; beide Wertpapiere bleiben unverändert."
-
-    none_en = "No direction is possible; both securities stay unchanged."
-    none_de = "Keine Richtung ist möglich; beide Wertpapiere bleiben unverändert."
-    other_en = "Remedy: merge the other way — the target into this security."
-
-    other_de =
-      "Abhilfe: in die andere Richtung zusammenführen — das Ziel in dieses Wertpapier."
-
-    rows = [
+    assert_said([
       {"a security into itself", {elem(own, 0), elem(own, 0)},
        ["Merging is not possible: a security cannot be merged into itself."],
        [
@@ -171,7 +119,7 @@ defmodule PortfolixirWeb.Securities.MergePreviewTest do
          "The other way is refused too: after the merge, 1 identifier of the two would no longer lead to the target:",
          "Name of the target:Kestrel · USD",
          "Remedy: go back and choose a target in the same currency.",
-         no_way_en
+         @no_way_round_en
        ],
        [
          "Zusammenführen nicht möglich: Die Wertpapiere notieren in EUR und USD, und eine Zusammenführung rechnet nie einen gebuchten Betrag um.",
@@ -181,7 +129,7 @@ defmodule PortfolixirWeb.Securities.MergePreviewTest do
          "Andersherum ebenso nicht: nach der Zusammenführung würde 1 Kennung der beiden nicht mehr zum Ziel führen:",
          "Name des Ziels:Kestrel · USD",
          "Abhilfe: zurückgehen und ein Ziel in derselben Währung wählen.",
-         no_way_de
+         @no_way_round_de
        ]},
       {"one a benchmark", index,
        [
@@ -196,41 +144,89 @@ defmodule PortfolixirWeb.Securities.MergePreviewTest do
        [
          "Merging is not possible: the target is retired while the source is live.",
          "Remedy: reactivate the target, then check again.",
-         other_en
+         @other_way_en
        ],
        [
          "Zusammenführen nicht möglich: Das Ziel ist stillgelegt, die Quelle nicht.",
          "Abhilfe: das Ziel reaktivieren, dann erneut prüfen.",
-         other_de
+         @other_way_de
        ]},
       {"quotes of two bases", basis,
        [
          "Merging is not possible: the quotes would change their basis: only one of the two treats its synced quotes as raw.",
          "Remedy: set “treat synced quotes as raw” the same on both, then check again.",
-         other_en
+         @other_way_en
        ],
        [
          "Zusammenführen nicht möglich: Die Kurse würden ihre Basis wechseln: Nur eines der beiden behandelt synchronisierte Kurse als roh.",
          "Abhilfe: „Synchronisierte Kurse als roh behandeln“ bei beiden gleich setzen, dann erneut prüfen.",
-         other_de
+         @other_way_de
        ]},
+      {"buckets that differ", filed,
+       [
+         "Merging is not possible: for 1 position the buckets differ, so the views would change retroactively.",
+         "Depot 1 — source: #{filed_names} · target: no buckets",
+         "The other way is refused too: for 1 position the buckets differ, so the views would change retroactively.",
+         @no_direction_en,
+         "Remedy: give the position the same buckets in both, then check again."
+       ],
+       [
+         "Zusammenführen nicht möglich: Bei 1 Position unterscheiden sich die Buckets, die Ansichten würden sich rückwirkend ändern.",
+         "Depot 1 — Quelle: #{filed_names} · Ziel: keine Buckets",
+         "Andersherum ebenso nicht: Bei 1 Position unterscheiden sich die Buckets, die Ansichten würden sich rückwirkend ändern.",
+         @no_direction_de,
+         "Abhilfe: der Position in beiden dieselben Buckets geben, dann erneut prüfen."
+       ]}
+    ])
+  end
+
+  # User story (ADR-0044, ADR-0050 §9):
+  # As the operator whose duplicate carries a record that is never moved, a
+  # research entry, a prediction or a rule that has been in force,
+  # I want the step to say which, how many and since when, and to offer the
+  # merge the other way only where that one is possible,
+  # so that I turn the merge round, or know that both stay as they are.
+  #
+  # Acceptance criteria:
+  # - Each record reads its own sentence, in English and in German; a day
+  #   reads as the page's language writes it.
+  # - Where the target carries one too, the reasons of the other way follow
+  #   with the sides swapped, and no direction is offered.
+  test "a record that never moves is named, with the way round where there is one", ctx do
+    {noted, _} = notes = pair!("Noted")
+    for day <- [~D[2025-06-02], ~D[2026-01-15]], do: note!(noted, day)
+    {called, _} = prediction = pair!("Called")
+    predict!(called)
+
+    {source, target} = neither = pair!("Neither")
+    note!(source, ~D[2026-01-15])
+    {:ok, _} = Catalog.update_security(@owner, source, %{is_retired: true})
+    note!(target, ~D[2025-06-02])
+    predict!(target)
+    policy_rule!(ctx, "Target cap", cap(target))
+
+    {ruled, twin} = rules = pair!("Ruled")
+    policy_rule!(ctx, "Single name cap", cap(ruled))
+    overwrite!(twin, isin: "XP0000000031")
+
+    assert_said([
       {"research entries", notes,
        [
          "Merging is not possible: the source has 2 research entries, the last of 2026-01-15. Research entries are never moved or deleted; a security with entries can only be the target.",
-         other_en
+         @other_way_en
        ],
        [
          "Zusammenführen nicht möglich: Die Quelle hat 2 Research-Einträge, der letzte vom 15.01.2026. Research-Einträge werden nie verschoben oder gelöscht; ein Wertpapier mit Einträgen kann nur Ziel sein.",
-         other_de
+         @other_way_de
        ]},
       {"a prediction", prediction,
        [
          "Merging is not possible: the source is named by 1 prediction. A prediction is never moved or deleted; a security a prediction names can only be the target.",
-         other_en
+         @other_way_en
        ],
        [
          "Zusammenführen nicht möglich: Die Quelle wird von 1 Prognose genannt. Eine Prognose wird nie verschoben oder gelöscht; ein Wertpapier, das eine Prognose nennt, kann nur Ziel sein.",
-         other_de
+         @other_way_de
        ]},
       {"neither way, for four reasons", neither,
        [
@@ -239,7 +235,7 @@ defmodule PortfolixirWeb.Securities.MergePreviewTest do
          "The other way is refused too: the target has 1 research entry, the last of 2025-06-02, and research entries are never moved or deleted.",
          "The other way is refused too: the target is named by 1 prediction, and a prediction is never moved or deleted.",
          "The other way is refused too: the target is read by policy rules: “Target cap”.",
-         none_en
+         @no_direction_en
        ],
        [
          "Zusammenführen nicht möglich: Die Quelle hat 1 Research-Eintrag vom 15.01.2026. Research-Einträge werden nie verschoben oder gelöscht; ein Wertpapier mit Einträgen kann nur Ziel sein.",
@@ -247,7 +243,7 @@ defmodule PortfolixirWeb.Securities.MergePreviewTest do
          "Andersherum ebenso nicht: Das Ziel hat 1 Research-Eintrag vom 02.06.2025, und Research-Einträge werden nie verschoben oder gelöscht.",
          "Andersherum ebenso nicht: Das Ziel wird von 1 Prognose genannt, und eine Prognose wird nie verschoben oder gelöscht.",
          "Andersherum ebenso nicht: Das Ziel wird von eigenen Regeln gelesen: „Target cap“.",
-         none_de
+         @no_direction_de
        ]},
       {"a policy rule, an invalid ISIN the other way", rules,
        [
@@ -255,32 +251,70 @@ defmodule PortfolixirWeb.Securities.MergePreviewTest do
          "“Single name cap” (in force, view “Everything”)",
          "A rule that has been in force keeps its subject as part of its history.",
          "The other way is refused too: the target's ISIN fails its check digit, and that merge would write it onto this security.",
-         "ISIN of the target:XS0000004561",
-         none_en
+         "ISIN of the target:XP0000000031",
+         @no_direction_en
        ],
        [
          "Zusammenführen nicht möglich: Die Quelle wird von eigenen Regeln gelesen:",
          "„Single name cap“ (gilt, Ansicht „Alles“)",
          "Eine Regel, die gegolten hat, behält ihren Bezug als Teil ihrer Geschichte.",
          "Andersherum ebenso nicht: Die ISIN des Ziels hat eine falsche Prüfziffer, und diese Zusammenführung würde sie auf dieses Wertpapier schreiben.",
-         "ISIN des Ziels:XS0000004561",
-         none_de
-       ]},
-      {"buckets that differ", filed,
-       [
-         "Merging is not possible: for 1 position the buckets differ, so the views would change retroactively.",
-         "Depot 1 — source: #{filed_names} · target: no buckets",
-         "The other way is refused too: for 1 position the buckets differ, so the views would change retroactively.",
-         none_en,
-         "Remedy: give the position the same buckets in both, then check again."
-       ],
-       [
-         "Zusammenführen nicht möglich: Bei 1 Position unterscheiden sich die Buckets, die Ansichten würden sich rückwirkend ändern.",
-         "Depot 1 — Quelle: #{filed_names} · Ziel: keine Buckets",
-         "Andersherum ebenso nicht: Bei 1 Position unterscheiden sich die Buckets, die Ansichten würden sich rückwirkend ändern.",
-         none_de,
-         "Abhilfe: der Position in beiden dieselben Buckets geben, dann erneut prüfen."
-       ]},
+         "ISIN des Ziels:XP0000000031",
+         @no_direction_de
+       ]}
+    ])
+  end
+
+  # User story (ADR-0028 §2, ADR-0050 §9):
+  # As the operator merging two securities whose splits do not agree,
+  # I want the step to name the split, its ratio, the side and the booking
+  # that stands in the way, and the split to delete or the security to book
+  # it on,
+  # so that I put that one split right and check again.
+  #
+  # Acceptance criteria, in English and in German:
+  # - Two ratios on one day are said once, with the split to delete.
+  # - A split one side lacks names what that side has before it, and the
+  #   security to book it on: by its ISIN, or by its name where it has none.
+  # - A split kept from an import that cannot move is named by its day and
+  #   number.
+  test "splits that do not agree are named, with the one to delete or to book", ctx do
+    split = &split_row!(&1, &2, ~D[2025-03-01], &3)
+    second = base_world(name: "Second", cash_name: "Second cash", depot_name: "Depot 9")
+
+    {source, target} = ratios = pair!("Ratios")
+    for security <- [source, target], do: bought!(ctx, security, ~D[2025-01-10])
+    split.(ctx.portfolio, source, {2, 1})
+    split.(ctx.portfolio, target, {3, 1})
+
+    {source, target} = two_records = pair!("Two records")
+    split.(ctx.portfolio, source, {2, 1})
+    split.(second.portfolio, target, {3, 1})
+
+    # Of one name, as duplicates are: the remedy tells them apart by the ISIN.
+    {source, target} =
+      lacking = {listing!("Lacking", isin: @source_isin), listing!("Lacking", isin: @target_isin)}
+
+    put_quote!(source, ~D[2025-01-08], "10.00")
+    split_row!(ctx.portfolio, target, ~D[2025-04-01], {3, 2})
+
+    {source, target} = lacked = pair!("Lacked")
+    bought!(ctx, target, ~D[2025-01-12])
+    split.(ctx.portfolio, source, {2, 1})
+
+    {source, target} = rescaled = pair!("Rescaled")
+    bought!(ctx, source, ~D[2025-01-10])
+    split.(ctx.portfolio, source, {2, 1})
+    bought!(second, target, ~D[2025-01-12])
+    split.(second.portfolio, target, {2, 1})
+    broker = depot!(ctx.portfolio, ctx.cash, "Broker B")
+    bought!(%{ctx | depot: broker}, target, ~D[2025-02-01])
+
+    {source, target} = pair!("Legacy")
+    kept = split.(ctx.portfolio, source, {2, 1})
+    legacy = %{source: source, target: target, refused: [legacy_guard(kept)]}
+
+    assert_said([
       {"two ratios in one portfolio", ratios,
        [
          "Merging is not possible: on 2025-03-01 in Main the source splits 2:1 and the target 3:1; one split cannot carry two ratios.",
@@ -302,11 +336,11 @@ defmodule PortfolixirWeb.Securities.MergePreviewTest do
       {"a split the source lacks", lacking,
        [
          "Merging is not possible: the target's split of 2025-04-01 (3:2) is not a split of the source, which has a quote of 2025-01-08 before it.",
-         "Remedy: book the split of 2025-04-01 (3:2) on Lacking too, or delete the wrong split, then check again."
+         "Remedy: book the split of 2025-04-01 (3:2) on #{@source_isin} too, or delete the wrong split, then check again."
        ],
        [
          "Zusammenführen nicht möglich: Der Split des Ziels vom 01.04.2025 (3:2) ist kein Split der Quelle, die davor einen Kurs vom 08.01.2025 hat.",
-         "Abhilfe: den Split vom 01.04.2025 (3:2) auch bei Lacking buchen oder den falschen Split löschen, dann erneut prüfen."
+         "Abhilfe: den Split vom 01.04.2025 (3:2) auch bei #{@source_isin} buchen oder den falschen Split löschen, dann erneut prüfen."
        ]},
       {"a split the target lacks", lacked,
        [
@@ -326,20 +360,53 @@ defmodule PortfolixirWeb.Securities.MergePreviewTest do
          "Zusammenführen nicht möglich: Der Split vom 01.03.2025 würde Buchungen in Broker B umrechnen, die er vorher nicht umgerechnet hat.",
          "Abhilfe: den Split bei dem Wertpapier buchen, dem er fehlt, oder den falschen Split löschen, dann erneut prüfen."
        ]},
+      {"a split with an import hash", legacy,
+       [
+         "Merging is not possible: a split of the source still carries an import hash from before the import-hash check and cannot be moved.",
+         "Split on 2025-03-01 · no. #{kept.id}",
+         "Remedy: change its kind back to the one it was imported as, or delete it, then check again."
+       ],
+       [
+         "Zusammenführen nicht möglich: Ein Split der Quelle trägt noch einen Import-Hash aus der Zeit vor der Import-Hash-Prüfung und kann nicht verschoben werden.",
+         "Split am 01.03.2025 · Nr. #{kept.id}",
+         "Abhilfe: seine Art auf die zurücksetzen, als die er importiert wurde, oder ihn löschen, dann erneut prüfen."
+       ]}
+    ])
+  end
+
+  # User story (ADR-0050 §9; E25 G23):
+  # As the operator merging a duplicate an import would no longer find, or
+  # one whose ISIN is wrong,
+  # I want the step to put each identifier it means on a line of its own with
+  # its kind and side,
+  # so that I correct that identifier, or know that both stay as they are.
+  #
+  # Acceptance criteria:
+  # - A name that would lead nowhere is said for its side, an imported one as
+  #   such, for either way of the merge, in English and in German.
+  # - An ISIN whose check digit fails is said with the way to correct it.
+  # - An identifier stands in the mono face, a name does not.
+  test "an identifier that stops the merge stands on its line, by kind and side" do
+    names = {listing!("Fund B"), listing!("Fund A")}
+    imported = {imported!("Solo Fund", "SOLO"), listing!("Target Fund")}
+    {source, _target} = bad_isin = pair!("Digits")
+    overwrite!(source, isin: "XP0000000041")
+
+    assert_said([
       {"a name that stops resolving", names,
        [
          "Merging is not possible: after the merge, 1 identifier of the two would no longer lead to the target:",
          "Name of the source:Fund B · EUR",
          "The other way is refused too: after the merge, 1 identifier of the two would no longer lead to the target:",
          "Name of the target:Fund A · EUR",
-         no_way_en
+         @no_way_round_en
        ],
        [
          "Zusammenführen nicht möglich: nach der Zusammenführung würde 1 Kennung der beiden nicht mehr zum Ziel führen:",
          "Name der Quelle:Fund B · EUR",
          "Andersherum ebenso nicht: nach der Zusammenführung würde 1 Kennung der beiden nicht mehr zum Ziel führen:",
          "Name des Ziels:Fund A · EUR",
-         no_way_de
+         @no_way_round_de
        ]},
       {"an imported name that stops resolving", imported,
        [
@@ -347,49 +414,32 @@ defmodule PortfolixirWeb.Securities.MergePreviewTest do
          "Name of the source (as imported):Solo Fund · EUR",
          "The other way is refused too: after the merge, 1 identifier of the two would no longer lead to the target:",
          "Name of the target:Target Fund · EUR",
-         no_way_en
+         @no_way_round_en
        ],
        [
          "Zusammenführen nicht möglich: nach der Zusammenführung würde 1 Kennung der beiden nicht mehr zum Ziel führen:",
          "Name der Quelle (wie importiert):Solo Fund · EUR",
          "Andersherum ebenso nicht: nach der Zusammenführung würde 1 Kennung der beiden nicht mehr zum Ziel führen:",
          "Name des Ziels:Target Fund · EUR",
-         no_way_de
+         @no_way_round_de
        ]},
       {"an invalid ISIN", bad_isin,
        [
          "Merging is not possible: the source's ISIN fails its check digit, and the merge would write it onto the target.",
-         "ISIN of the source:XS0000004560",
+         "ISIN of the source:XP0000000041",
          "Remedy: correct or clear the source's ISIN in its master data, then check again.",
-         other_en
+         @other_way_en
        ],
        [
          "Zusammenführen nicht möglich: Die ISIN der Quelle hat eine falsche Prüfziffer, und die Zusammenführung würde sie auf das Ziel schreiben.",
-         "ISIN der Quelle:XS0000004560",
+         "ISIN der Quelle:XP0000000041",
          "Abhilfe: die ISIN der Quelle in ihren Stammdaten korrigieren oder leeren, dann erneut prüfen.",
-         other_de
-       ]},
-      {"a split with an import hash", legacy,
-       [
-         "Merging is not possible: a split of the source still carries an import hash from before the import-hash check and cannot be moved.",
-         "Split on 2025-03-01 · no. #{split.id}",
-         "Remedy: change its kind back to the one it was imported as, or delete it, then check again."
-       ],
-       [
-         "Zusammenführen nicht möglich: Ein Split der Quelle trägt noch einen Import-Hash aus der Zeit vor der Import-Hash-Prüfung und kann nicht verschoben werden.",
-         "Split am 01.03.2025 · Nr. #{split.id}",
-         "Abhilfe: seine Art auf die zurücksetzen, als die er importiert wurde, oder ihn löschen, dann erneut prüfen."
+         @other_way_de
        ]}
-    ]
-
-    for {name, asked, english, german} <- rows do
-      asked = if is_map(asked), do: asked, else: answered(asked)
-      assert {name, said(asked, "en")} == {name, english}
-      assert {name, said(asked, "de")} == {name, german}
-    end
+    ])
 
     mono = &texts(step(answered(&1), "en"), "[data-role='merge-refused'] bdi.mono")
-    assert Enum.map([bad_isin, names], mono) == [["XS0000004560"], []]
+    assert Enum.map([bad_isin, names], mono) == [["XP0000000041"], []]
   end
 
   # User story:
@@ -464,17 +514,17 @@ defmodule PortfolixirWeb.Securities.MergePreviewTest do
              ],
              ["Category tree “Sector”", "Tech", "moves The target has none in this tree."],
              [
-               "Position target “Plan”",
+               "Position target “Plan”, active",
                "20.0 % in “Europe”",
                "is dropped The target already has a position target in this plan."
              ],
              [
-               "Position target “Plan”",
+               "Position target “Plan”, active",
                "10.0 % in “Growth”",
                "is dropped The target does not stand in “Growth”; the target would be stale."
              ],
              [
-               "Position target “Plan”",
+               "Position target “Plan”, active",
                "15.0 % in “Tech”",
                "moves The target takes it over in its category."
              ],
@@ -498,18 +548,22 @@ defmodule PortfolixirWeb.Securities.MergePreviewTest do
              ["Kategorie Baum „Region“", "Europe", "entfällt Das Ziel steht dort in „Europe“."],
              ["Kategorie Baum „Style“", "Growth", "entfällt Das Ziel steht dort in „Value“."],
              ["Kategorie Baum „Sector“", "Tech", "wechselt Das Ziel hat in diesem Baum keine."],
+             # A defect, reported: the plan's state stands in English on the German
+             # page, which has "aktiv" for it. These three lines read as the page
+             # does until MergePreview.plan_status/1 takes the state as it is
+             # stored, a text and no atom.
              [
-               "Positionsziel „Plan“",
+               "Positionsziel „Plan“, active",
                "20,0 % in „Europe“",
                "entfällt Das Ziel hat in diesem Plan schon ein Positionsziel."
              ],
              [
-               "Positionsziel „Plan“",
+               "Positionsziel „Plan“, active",
                "10,0 % in „Growth“",
                "entfällt Das Ziel steht nicht in „Growth“; das Positionsziel wäre veraltet."
              ],
              [
-               "Positionsziel „Plan“",
+               "Positionsziel „Plan“, active",
                "15,0 % in „Tech“",
                "wechselt Das Ziel übernimmt es in seiner Kategorie."
              ],
@@ -898,9 +952,20 @@ defmodule PortfolixirWeb.Securities.MergePreviewTest do
     end)
   end
 
-  defp said(asked, locale) do
+  # Each row's refusal, line by line, in both languages; every wrong row fails
+  # at once, by its name. What was asked is a pair, or the answer for one.
+  defp assert_said(rows) do
     refused = "[data-role='merge-refused']"
-    texts(step(asked, locale), "#{refused} p, #{refused} li", sep: "")
+
+    wrong =
+      for {name, asked, english, german} <- rows,
+          asked = if(is_map(asked), do: asked, else: answered(asked)),
+          {locale, expected} <- [{"en", english}, {"de", german}],
+          said = texts(step(asked, locale), "#{refused} p, #{refused} li", sep: ""),
+          said != expected,
+          do: {name, said, expected}
+
+    assert wrong == []
   end
 
   # The lines of the realized-gains block, in the page's order.
@@ -909,8 +974,7 @@ defmodule PortfolixirWeb.Securities.MergePreviewTest do
     asked |> step(locale) |> texts("#{block} h3, #{block} tr, #{block} li, #{block} p")
   end
 
-  # The cells of each row of a section, or of each line of the counts. A
-  # plan's state reads as it is stored in either language, so it is left out.
+  # The cells of each row of a section, or of each line of the counts.
   defp rows(asked, locale, "merge-counts") do
     [figures, lines] =
       for part <- ~w(dt dd),
@@ -922,6 +986,6 @@ defmodule PortfolixirWeb.Securities.MergePreviewTest do
   defp rows(asked, locale, section) do
     for row <-
           asked |> step(locale) |> document() |> Floki.find("[data-role='#{section}'] tbody tr"),
-        do: row |> texts("td") |> Enum.map(&String.replace_suffix(&1, ", active", ""))
+        do: texts(row, "td")
   end
 end
