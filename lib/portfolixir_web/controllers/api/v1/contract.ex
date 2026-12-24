@@ -83,7 +83,17 @@ defmodule PortfolixirWeb.Api.V1.Contract do
           "security_amount, those the row stores, or answers 422 on each one left out, " <>
           "where 10 at 181.818 EUR for 1818.18 EUR = 2000.00 USD, corrected to 5 alone, kept " <>
           "both amounts of 10; a cash that misses quantity × price with its fees and taxes " <>
-          "answers 422 errors.gross_amount as on a one-currency trade",
+          "answers 422 errors.gross_amount as on a one-currency trade. The same for a trade " <>
+          "that stores no cash, for one the update books in its security's currency, and for a " <>
+          "trade, a dividend or a delivery it brings into its account's, a trade brought there " <>
+          "with a new price alone excepted; a settlement_amount or security_amount set to null " <>
+          "alone answers 422 (\"can't be blank\")",
+        "PATCH /api/v1/transactions/:id with a security_id (portfolixir.transactions.update, " <>
+          "whose description says so), no parameter added: a security in a third currency " <>
+          "states security_amount anew, or answers 422 errors.security_amount (\"is stored in " <>
+          "USD: state it in GBP\"), where 2000.00 USD were read as 2000.00 GBP; and " <>
+          "settlement_fx_rate follows a settlement_amount or a security_amount changed alone, " <>
+          "where it kept the old rate",
         "GET /api/v1/transactions/cash_mismatch (portfolixir.transactions.cash_mismatch), " <>
           "no field added: it lists such trades too, whose settlement_amount kept them off " <>
           "it; note and remedy say so",

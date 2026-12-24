@@ -2258,7 +2258,8 @@ defmodule Portfolixir.Ledger do
 
   An edit of a stored-cash trade's figures states its cash, and of one booked
   in its account's currency with a settlement that settlement too
-  (`StatedCash.validate/3`, which takes `opts`).
+  (`StatedCash.validate/3`, which takes `opts`). One side of a settlement
+  changed alone moves its rate with it, unless `attrs` state one.
 
   An edit that moves the booking onto another cash account locks that
   account before the booking's row, in the cash merge's order (#1214). An
@@ -2343,6 +2344,7 @@ defmodule Portfolixir.Ledger do
       # 2026-12-24 (#1669): an edit of a stored-cash trade's quantity, price,
       # fees or taxes states its cash, to the cent, and its settlement.
       |> StatedCash.validate(attrs, opts)
+      |> follow_changed_leg(attrs)
       |> keep_split_facts()
       |> validate_cash_account_currency()
       # ADR-0015: a stored amount never changes its currency unsaid.
@@ -2648,6 +2650,26 @@ defmodule Portfolixir.Ledger do
       _no_derivation -> attrs
     end
   end
+
+  # The same rate where an update changes one of the two amounts and names
+  # neither the other nor a rate: the stored rate is the old pair's.
+  defp follow_changed_leg(changeset, attrs) do
+    legs = [:settlement_amount, :security_amount]
+
+    with true <- Enum.any?(legs, &Ecto.Changeset.changed?(changeset, &1)),
+         false <- stated_attr?(attrs, :settlement_fx_rate),
+         [%Decimal{} = settlement, %Decimal{} = security] <-
+           Enum.map(legs, &Ecto.Changeset.get_field(changeset, &1)),
+         false <- Decimal.equal?(security, 0) do
+      rate = settlement |> Decimal.div(security) |> Decimal.round(6)
+      Ecto.Changeset.put_change(changeset, :settlement_fx_rate, rate)
+    else
+      _no_other_rate -> changeset
+    end
+  end
+
+  defp stated_attr?(attrs, field),
+    do: Map.has_key?(attrs, field) or Map.has_key?(attrs, Atom.to_string(field))
 
   defp decimal_attr(attrs, field) do
     case get_attr(attrs, field) do

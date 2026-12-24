@@ -68,7 +68,14 @@ defmodule PortfolixirWeb.ApiV1ContractTest do
           {"PATCH /api/v1/transactions/:id on a trade booked in its cash account's currency ",
            [
              "states gross_amount, settlement_amount and security_amount",
-             "422 on each one left out"
+             "422 on each one left out",
+             "for one the update books in its security's currency",
+             "set to null alone answers 422"
+           ]},
+          {"PATCH /api/v1/transactions/:id with a security_id ",
+           [
+             "a security in a third currency states security_amount anew",
+             "settlement_fx_rate follows"
            ]},
           {"GET /api/v1/transactions/cash_mismatch (portfolixir.transactions.cash_mismatch)",
            ["it lists such trades too"]},

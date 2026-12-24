@@ -561,9 +561,14 @@ Feldern steht: weicht die Abrechnung des Brokers ab, gelten ihre Zahlen.
 Beispiel: 10 Stück zu 181,818 EUR, 1.818,18 EUR für 2.000,00 USD. Auf 5 Stück
 korrigiert, trägt die Buchungsleiste 909,09 EUR, 909,09 EUR und 1.000,00 USD
 ein. Bleibt eines davon leer, wird das Speichern auf diesem Feld abgelehnt,
-ebenso bei einem Betrag, der nicht zu den Zahlen passt. Vor dieser Regel (Issue
-#1669, ADR-0053) behielt eine solche Korrektur das Geld aller 10 Stück; die
-Datenqualitätsprüfung *cash mismatch* nennt diese Buchungen.
+ebenso bei einem Betrag, der nicht zu den Zahlen passt. Eine Buchung, die ein
+älterer Import ohne ihren Geldbetrag gespeichert hat, zeigt neben den beiden
+einen leeren **Betrag (EUR)**; eine geänderte Zahl trägt alle drei ein. Ein
+Wertpapier in einer dritten Währung, etwa GBP, lässt **Abrechnungsbetrag
+(GBP)** leer: Der gespeicherte Betrag ist in USD, also die Zahl der Abrechnung
+eintragen. Vor dieser Regel (Issue #1669, ADR-0053) behielt eine solche
+Korrektur das Geld aller 10 Stück; die Datenqualitätsprüfung *cash mismatch*
+nennt diese Buchungen.
 
 **Eine Buchung ohne Abrechnungsangaben korrigieren** (Issue #1335). Ein
 Import, der vor der Ableitung der Abrechnungsangaben durch das Nachladen der

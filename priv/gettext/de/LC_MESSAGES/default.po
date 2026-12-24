@@ -21399,3 +21399,8 @@ msgstr "Keine MWR, wenn im Zeitraum an mehr als einem von zwanzig Tagen kein Gel
 #, elixir-autogen, elixir-format
 msgid "no figure, days without money"
 msgstr "keine Angabe, Tage ohne Geld"
+
+#: lib/portfolixir_web/live/transaction_management_live.ex:1671
+#, elixir-autogen, elixir-format
+msgid "The cash the account moves. None is stored: it moves what the figures give."
+msgstr "Das Geld, das das Konto bewegt. Keines gespeichert: Es bewegt, was die Zahlen ergeben."

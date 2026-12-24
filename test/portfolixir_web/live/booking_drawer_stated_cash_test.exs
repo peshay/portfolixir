@@ -496,4 +496,92 @@ defmodule PortfolixirWeb.BookingDrawerStatedCashTest do
     save(view)
     assert traded(row) == ~w(5 181.818 909.09 909.09 1000)
   end
+
+  # User story (ADR-0053, second amendment of 2026-12-24):
+  # As the operator correcting a buy of a dollar security that an old import
+  # stored without its cash,
+  # I want the same three fields,
+  # so that I can state the settlement the correction asks for.
+  #
+  # Acceptance criteria:
+  # - The cash field is empty and says that none is stored; the settlement
+  #   shows as stored. A note saved stores no cash.
+  # - A quantity of 5 fills in all three, changed back the stored ones, the
+  #   cash empty again; saved, the buy stores them.
+  test "a trade that stores no cash shows its settlement and takes a new one",
+       %{conn: conn, world: world} do
+    row = import_abroad!(world, gross_amount: nil)
+    view = open_edit(conn, row)
+
+    assert amounts(view) == {nil, "1818,18", "2000"}
+
+    assert text(view, @help) ==
+             "Das Geld, das das Konto bewegt. Keines gespeichert: Es bewegt, was die Zahlen ergeben."
+
+    save(view, notes: "checked against the statement")
+    assert traded(row) == ["10", "181.818", nil, "1818.18", "2000"]
+
+    view = open_edit(conn, row)
+    change(view, :quantity, "5")
+    assert amounts(view) == {"909,09", "909,09", "1000,00"}
+    change(view, :quantity, "10")
+    assert amounts(view) == {nil, "1818,18", "2000,00"}
+
+    change(view, :quantity, "5")
+    save(view)
+    refute has_element?(view, "#booking-drawer")
+    assert traded(row) == ~w(5 181.818 909.09 909.09 1000)
+  end
+
+  # User story (ADR-0053, second amendment of 2026-12-24):
+  # As the operator who picks the right security for an imported buy, one in
+  # a third currency, or empties a settlement amount,
+  # I want to be asked for the amount,
+  # so that dollars are never stored as pounds and no amount is lost unsaid.
+  #
+  # Acceptance criteria:
+  # - A security in GBP leaves "Abrechnungsbetrag (GBP)" empty, also once the
+  #   quantity changes, and names no rate; the settlement follows the cash.
+  #   Saved so it is refused on that field. The dollar security chosen again
+  #   puts the stored amounts back.
+  # - 1.545,45 typed is stored, with the rate the two amounts give.
+  # - An amount emptied alone is refused on its field; nothing is stored.
+  test "a security in a third currency and an emptied amount ask for the amount",
+       %{conn: conn, world: world} do
+    pound = create_security!(name: "Drawer Pound plc", ticker: "DPP", currency: "GBP")
+    row = import_abroad!(world)
+    before = stored(row)
+    view = open_edit(conn, row)
+
+    change(view, :security_id, pound.id)
+    assert "Abrechnungsbetrag (GBP)" in texts(view, "#transaction-form label > span")
+    assert amounts(view) == {"1818,18", "1818,18", nil}
+
+    change(view, :quantity, "5")
+    assert amounts(view) == {"909,09", "909,09", nil}
+    refute text(view, @note) =~ "folgen dem Kurs"
+
+    change(view, :quantity, "10")
+    save(view)
+
+    assert text(view, "#tx-error-security_amount") ==
+             "ist in USD gespeichert: in GBP angeben"
+
+    change(view, :security_id, row.security_id)
+    assert amounts(view) == {"1818,18", "1818,18", "2000,00"}
+
+    for leg <- [:settlement_amount, :security_amount] do
+      save(view, [{leg, ""}])
+      assert {leg, text(view, "#tx-error-#{leg}")} == {leg, "darf nicht leer sein"}
+    end
+
+    assert stored(row) == before
+
+    change(view, :security_id, pound.id)
+    save(view, security_amount: "1545,45")
+    refute has_element?(view, "#booking-drawer")
+    assert stored(row).security_id == pound.id
+    assert traded(row) == ~w(10 181.818 1818.18 1818.18 1545.45)
+    assert_decimal(stored(row).settlement_fx_rate, "1.176473")
+  end
 end

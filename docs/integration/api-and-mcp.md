@@ -3267,8 +3267,18 @@ Example account payloads:
   `settlement_amount` and `security_amount` too, those the row stores, or it
   answers 422 on each one left out or null ("is required when quantity,
   price, fees, taxes, buy/sell or the cash change on a booking that stores
-  its settlement"). The settlement guard compares the first with the cash,
-  and `settlement_fx_rate` follows from the two unless the update states it.
+  its settlement"). So does an update that books the trade in its security's
+  currency in the same write, one of a trade that stores no `gross_amount`,
+  and one that brings a trade, a dividend or a delivery into this form: the
+  amounts a row keeps are those of its old size. A trade brought into it with
+  a new price alone keeps them: 10 at 200.00 USD are 10 at 181.818 EUR. Either
+  of the two set to null alone answers 422 ("can't be blank"). A new
+  `security_id` in a third currency, neither the old security's nor the
+  account's, states `security_amount` anew, also on a trade priced in its
+  security's currency, or answers 422 ("is stored in USD: state it in GBP").
+  The settlement guard compares the first with the cash, and
+  `settlement_fx_rate` follows from the two unless the update states it, also
+  where one of them changes alone.
   Example: 10 at 181.818 EUR, 1818.18 EUR = 2000.00 USD, corrected to 5,
   states `gross_amount` 909.09, `settlement_amount` 909.09 and
   `security_amount` 1000.00.

@@ -333,6 +333,8 @@ defmodule PortfolixirWeb.ApiV1StatedCashTest do
   # - A sale's price alone is refused the same way.
   # - A trade priced in its security's currency stays the settlement
   #   guard's: its price alone is stored.
+  # - A security in pounds alone answers 422 on the security amount, naming
+  #   both currencies; with 750.00 stated the rate is the two amounts'.
   test "a trade booked in its account's currency states its settlement with its cash",
        %{conn: conn} do
     world = base_world(name: "Legs Stated", cash_name: "LS Cash", depot_name: "LS Depot")
@@ -404,6 +406,17 @@ defmodule PortfolixirWeb.ApiV1StatedCashTest do
 
     assert %{"data" => %{"price" => "210", "gross_amount" => "1818.18"}} =
              conn |> patch_tx(in_dollars.id, %{"price" => "210.00"}) |> json_response(200)
+
+    pound = create_security!(name: "Legs Stated plc", ticker: "LSP", currency: "GBP")
+    to_pounds = %{"security_id" => pound.id}
+
+    assert conn |> patch_tx(buy.id, to_pounds) |> json_response(422) |> Map.fetch!("errors") ==
+             %{"security_amount" => ["is stored in USD: state it in GBP"]}
+
+    assert %{"data" => %{"security_amount" => "750", "settlement_fx_rate" => "1.21212"}} =
+             conn
+             |> patch_tx(buy.id, Map.put(to_pounds, "security_amount", "750.00"))
+             |> json_response(200)
   end
 
   # Acceptance criteria (the plan's carry-forward, D-7: a money identity is

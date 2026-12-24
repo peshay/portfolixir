@@ -503,6 +503,10 @@ the statement's figures where they differ. Example: 10 shares at 181.818 EUR,
 1,818.18 EUR for 2,000.00 USD. Corrected to 5 shares, the drawer fills in
 909.09 EUR, 909.09 EUR and 1,000.00 USD. A save that leaves one of them empty
 is refused on that field, and so is an amount that does not fit the figures.
+A booking an older import stored without its cash shows an empty **Amount
+(EUR)** beside the two; a changed figure fills in all three. A security in a
+third currency, such as GBP, leaves **Settlement amount (GBP)** empty: the
+stored amount is in USD, so enter the statement's figure.
 Before this rule (issue #1669, ADR-0053) such a correction kept the money of
 all 10 shares; the data-quality check *cash mismatch* lists those bookings.
 

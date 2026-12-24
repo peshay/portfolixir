@@ -3590,13 +3590,24 @@ Beispiel-Payloads für Konten:
   soweit die Zeile sie speichert, sonst antwortet die API mit 422 auf jedem
   Feld, das fehlt oder null ist ("is required when quantity, price, fees,
   taxes, buy/sell or the cash change on a booking that stores its
-  settlement"). Die Abrechnungsprüfung vergleicht den ersten mit dem
-  Betrag, und `settlement_fx_rate` folgt aus den beiden, wenn die Änderung
-  ihn nicht angibt. Beispiel: 10 zu 181,818 EUR, 1818,18 EUR = 2000,00 USD,
-  auf 5 korrigiert, gibt `gross_amount` 909.09, `settlement_amount` 909.09
-  und `security_amount` 1000.00 an. Eine Änderung keiner davon
-  (eine Notiz, ein Datum, ein Konto) braucht keinen Betrag. Der gespeicherte
-  Betrag ist die Zahl des Brokers und wird nie neu abgeleitet; eine
+  settlement"). Dasselbe gilt für eine Änderung, die den Trade zugleich in der
+  Währung seines Wertpapiers bucht, für einen Trade ohne gespeicherten
+  `gross_amount` und für eine Änderung, die einen Trade, eine Dividende oder
+  eine Lieferung in diese Form bringt: Die Beträge, die eine Zeile behält,
+  sind die ihrer alten Größe. Ein Trade, der nur mit einem neuen Kurs dorthin
+  kommt, behält sie: 10 zu 200,00 USD sind 10 zu 181,818 EUR. Wird einer der
+  beiden allein auf null gesetzt, antwortet die API mit 422 ("can't be
+  blank"). Eine neue `security_id` in einer dritten Währung, weder der des
+  alten Wertpapiers noch der des Kontos, gibt `security_amount` neu an, auch
+  bei einem Trade in der Währung seines Wertpapiers, sonst antwortet die API
+  mit 422 ("is stored in USD: state it in GBP"). Die Abrechnungsprüfung
+  vergleicht den ersten mit dem Betrag, und `settlement_fx_rate` folgt aus den
+  beiden, wenn die Änderung ihn nicht angibt, auch wo sich nur einer von ihnen
+  ändert. Beispiel: 10 zu 181,818 EUR, 1818,18 EUR = 2000,00 USD, auf 5
+  korrigiert, gibt `gross_amount` 909.09, `settlement_amount` 909.09 und
+  `security_amount` 1000.00 an. Eine Änderung keiner davon (eine Notiz, ein
+  Datum, ein Konto) braucht keinen Betrag. Der gespeicherte Betrag ist die
+  Zahl des Brokers und wird nie neu abgeleitet; eine
   Fremdwährungszeile ohne ihre Beine wird in der Währung geprüft, in der sie
   gespeichert ist. Eine Änderung, die mit einem gleichzeitigen Schreibvorgang auf
   denselben Zeilen kollidiert, etwa einer Kontozusammenführung, und dabei

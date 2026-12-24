@@ -33,8 +33,10 @@ defmodule PortfolixirWeb.Transactions.SettlementForm do
   two settlement legs stored beside it). Editing such a row keeps that form:
   it opens with `settlement_mode = "account"`, which suppresses the fieldset,
   so its figures are never re-read as a booking in the security's currency.
-  The page shows its cash and both legs as fields of their own, and a save
-  states all three (ADR-0053, second amendment of 2026-12-24, #1669). Nor is
+  The page shows its cash, also where the row stores none, and both legs as
+  fields of their own, and a save states all three (ADR-0053, second
+  amendment of 2026-12-24, #1669). A security in a third currency empties the
+  leg in the security's: the stored one is in the old one's. Nor is
   the row read in another account's currency:
   the row keeps its currency whatever depot is chosen (`kept_currency/2`),
   and the ledger refuses one whose cash account is in another.

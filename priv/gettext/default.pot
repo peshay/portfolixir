@@ -21387,3 +21387,8 @@ msgstr ""
 #, elixir-autogen, elixir-format
 msgid "no figure, days without money"
 msgstr ""
+
+#: lib/portfolixir_web/live/transaction_management_live.ex:1671
+#, elixir-autogen, elixir-format
+msgid "The cash the account moves. None is stored: it moves what the figures give."
+msgstr ""

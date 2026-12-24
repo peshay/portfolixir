@@ -317,7 +317,8 @@ defmodule Portfolixir.FiguresDocsTest do
          "the average cost the security's **Holdings** tab states",
          "starts at the *Opening value* card's figure",
          "carries no settlement amount or is booked in its cash account's currency",
-         "the drawer fills in 909.09 EUR, 909.09 EUR and 1,000.00 USD"
+         "the drawer fills in 909.09 EUR, 909.09 EUR and 1,000.00 USD",
+         "third currency, such as GBP, leaves **Settlement amount (GBP)** empty"
        ]},
       {@handbook_de,
        says: [
@@ -325,17 +326,20 @@ defmodule Portfolixir.FiguresDocsTest do
          "die Durchschnittskosten, die der Reiter **Bestände** des Wertpapiers nennt",
          "die erste Zeile beginnt also beim Betrag der Karte *Anfangswert*",
          "keinen Abrechnungsbetrag trägt oder in der Währung seines Verrechnungskontos gebucht ist",
-         "trägt die Buchungsleiste 909,09 EUR, 909,09 EUR und 1.000,00 USD ein"
+         "trägt die Buchungsleiste 909,09 EUR, 909,09 EUR und 1.000,00 USD ein",
+         "dritten Währung, etwa GBP, lässt **Abrechnungsbetrag (GBP)** leer"
        ]},
       {@api,
        says: [
          "A `settlement_amount` exempts only a trade priced in its security's currency",
-         "states `gross_amount` 909.09, `settlement_amount` 909.09 and `security_amount` 1000.00"
+         "states `gross_amount` 909.09, `settlement_amount` 909.09 and `security_amount` 1000.00",
+         "A new `security_id` in a third currency, neither the old security's nor the account's, states `security_amount` anew"
        ]},
       {@api_de,
        says: [
          "Ein `settlement_amount` nimmt nur einen Trade aus, der den Preis in der Währung seines Wertpapiers führt",
-         "gibt `gross_amount` 909.09, `settlement_amount` 909.09 und `security_amount` 1000.00 an"
+         "gibt `gross_amount` 909.09, `settlement_amount` 909.09 und `security_amount` 1000.00 an",
+         "Eine neue `security_id` in einer dritten Währung, weder der des alten Wertpapiers noch der des Kontos, gibt `security_amount` neu an"
        ]}
     ])
   end

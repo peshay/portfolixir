@@ -761,6 +761,7 @@ defmodule PortfolixirWeb.TransactionManagementLive do
         cash_field(params, settlement_pair(params, socket.assigns), socket.assigns),
         target
       )
+      |> restate_security_amount(socket.assigns)
       |> show_stored_cash(socket.assigns, settlement_pair(params, socket.assigns))
 
     # Clear stale field errors as the user edits, so a corrected field stops
@@ -1368,32 +1369,41 @@ defmodule PortfolixirWeb.TransactionManagementLive do
   # an import stored, unchanged since (its journal). `nil` for every other
   # booking.
   # `legs` is the settlement of a trade booked in its account's currency, its
-  # security in another one (#1669): shown and stated with the cash.
+  # security in another one (#1669): shown and stated with the cash, also
+  # where the trade stores none (ADR-0053, second amendment of 2026-12-24).
+  # `security_currency` is what its `security_amount` is stored in.
   # `cross?` marks a trade stored in two currencies, this one and one priced
   # in its security's; the latter's field shows only once the form books it
   # in one currency (`cash_field/3`, Sprint 35's closing act).
-  defp stored_cash(%Transaction{type: type, gross_amount: %Decimal{}} = transaction, securities)
+  defp stored_cash(%Transaction{type: type} = transaction, securities)
        when type in ["buy", "sell"] do
     covered? = StatedCash.applies?(transaction)
 
     in_account? =
       SettlementForm.from_transaction(transaction, securities)["settlement_mode"] == "account"
 
-    %{
-      gross_amount: transaction.gross_amount,
-      figures: Map.take(transaction, StatedCash.figure_fields()),
-      type: transaction.type,
-      currency: transaction.currency_code,
-      imported?: StatedCash.cash_as_imported?(transaction),
-      legs:
-        if(covered? and in_account?,
-          do: Map.take(transaction, [:settlement_amount, :security_amount])
-        ),
-      cross?: in_account? or not covered?
-    }
+    if transaction.gross_amount || (covered? and in_account?) do
+      %{
+        gross_amount: transaction.gross_amount,
+        figures: Map.take(transaction, StatedCash.figure_fields()),
+        type: transaction.type,
+        currency: transaction.currency_code,
+        security_currency: security_currency(securities, to_string(transaction.security_id)),
+        imported?: StatedCash.cash_as_imported?(transaction),
+        legs:
+          if(covered? and in_account?,
+            do: Map.take(transaction, [:settlement_amount, :security_amount])
+          ),
+        cross?: in_account? or not covered?
+      }
+    end
   end
 
   defp stored_cash(%Transaction{}, _securities), do: nil
+
+  defp security_currency(securities, id) do
+    if security = find_form_choice(securities, id), do: security.currency_code
+  end
 
   # --- S35 closing act begin ---
   # The stored cash the form shows a field for, or `nil`: a booking under
@@ -1405,7 +1415,9 @@ defmodule PortfolixirWeb.TransactionManagementLive do
   # importer's) names no pair whatever its security, so the currencies are
   # read here: its settlement is shown beside its cash until the two are one;
   # it keeps its stored currency, so no other depot's and security's shared
-  # one is what the form books it in.
+  # one is what the form books it in. With a security in a third currency the
+  # stored `security_amount` is no amount in it, nor the booking's own rate
+  # its rate, so the form's settlement has neither.
   defp cash_field(_form, _pair, %{editing_stored_cash: nil}), do: nil
   defp cash_field(_form, %{} = _pair, _assigns), do: nil
 
@@ -1417,7 +1429,7 @@ defmodule PortfolixirWeb.TransactionManagementLive do
         %{stored | currency: currency, legs: nil}
 
       stored.legs ->
-        stored
+        in_security_currency(stored, security_currency(assigns.securities, form["security_id"]))
 
       true ->
         nil
@@ -1425,6 +1437,13 @@ defmodule PortfolixirWeb.TransactionManagementLive do
   end
 
   defp cash_field(_form, nil, %{editing_stored_cash: stored}), do: stored
+
+  defp in_security_currency(%{security_currency: currency} = stored, chosen)
+       when chosen in [nil, currency],
+       do: stored
+
+  defp in_security_currency(stored, chosen),
+    do: %{stored | security_currency: chosen, legs: %{stored.legs | security_amount: nil}}
 
   # The currency the form books a trade in when its depot's cash account
   # and its security share it, else `nil`.
@@ -1461,6 +1480,22 @@ defmodule PortfolixirWeb.TransactionManagementLive do
   end
 
   # --- S35 closing act end ---
+
+  # A security chosen in another currency than the one before it: the amount
+  # the form holds in that one is none in the new one, and the stored one is
+  # back with the stored currency (ADR-0053, second amendment of 2026-12-24).
+  defp restate_security_amount(params, assigns) do
+    before = assigns.transaction_form
+
+    with %{legs: %{}, security_currency: currency} = stored <-
+           cash_field(params, settlement_pair(params, assigns), assigns),
+         %{legs: %{}, security_currency: other} when other != currency <-
+           cash_field(before, settlement_pair(before, assigns), assigns) do
+      restate_settlement(params, stored)
+    else
+      _the_same_currency -> params
+    end
+  end
 
   # #1493 (N-05): a booking under the stated-cash rule saves the cash its
   # field states. A trade booked in one currency and stored with a
@@ -1535,7 +1570,7 @@ defmodule PortfolixirWeb.TransactionManagementLive do
           if as_stored?(suggestion, stored), do: stored.gross_amount, else: suggestion.derived
 
         params
-        |> Map.put("gross_amount", money_form(cash))
+        |> Map.put("gross_amount", (cash && money_form(cash)) || "")
         |> restate_settlement(stored)
     end
   end
@@ -1546,17 +1581,25 @@ defmodule PortfolixirWeb.TransactionManagementLive do
   # The settlement the form's cash gives at the booking's own rate
   # (`StatedCash.settlement_at_own_rate/2`), the stored one while the cash
   # and the figures are the stored ones; a field without a rate stays blank.
+  # Where the booking stores no cash and the form states none, the account
+  # moves what the figures derive.
   defp restate_settlement(params, %{legs: %{} = legs} = stored) do
     with %{} = suggestion <- cash_suggestion(params),
-         {:ok, cash} <- form_figure(params["gross_amount"], nil) do
+         {:ok, cash} <-
+           form_figure(
+             params["gross_amount"],
+             if(is_nil(stored.gross_amount), do: suggestion.derived)
+           ) do
       amounts =
-        if as_stored?(suggestion, stored) and Decimal.equal?(cash, stored.gross_amount),
-          do: legs,
-          else: StatedCash.settlement_at_own_rate(Map.put(suggestion, :cash, cash), legs)
+        if as_stored?(suggestion, stored) and
+             same_amount?(params["gross_amount"], stored.gross_amount),
+           do: legs,
+           else: StatedCash.settlement_at_own_rate(Map.put(suggestion, :cash, cash), legs)
 
       Map.merge(params, %{
         "settlement_amount" => money_form(amounts.settlement_amount),
-        "security_amount" => amounts.security_amount && money_form(amounts.security_amount)
+        "security_amount" =>
+          (amounts.security_amount && money_form(amounts.security_amount)) || ""
       })
     else
       _incomplete -> params
@@ -1666,6 +1709,10 @@ defmodule PortfolixirWeb.TransactionManagementLive do
   end
 
   defp own_rate_note(_stored, _security_currency), do: nil
+
+  defp stored_cash_help(%{gross_amount: nil}) do
+    gettext("The cash the account moves. None is stored: it moves what the figures give.")
+  end
 
   defp stored_cash_help(%{imported?: true, gross_amount: amount}),
     do:
