@@ -398,7 +398,7 @@ defmodule PortfolixirWeb.SecuritiesSplitWizardTest do
   end
 
   # The delete dialog of the 2:1 split booked on `day`, opened from the
-  # warning a preview of 3:1 shows.
+  # warning a preview of 3:1 shows; it is open, its rows read, when this returns.
   defp open_delete(conn, security, day) do
     view = open_wizard(conn, security)
     preview(view, {3, 1}, day)
@@ -409,6 +409,10 @@ defmodule PortfolixirWeb.SecuritiesSplitWizardTest do
              "already booked for this security on this date (2:1). Booking is refused while it stands"
 
     click(view, "#{warning} button.link-button", "Delete the booked split…")
+
+    # The wizard asks the page to open the dialog, which reads the split's rows
+    # then: an answer of the page after the click has them read.
+    assert has_element?(view, "#booking-delete-dialog")
     view
   end
 end
