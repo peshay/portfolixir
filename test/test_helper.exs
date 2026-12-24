@@ -28,6 +28,15 @@
 # Sprint 32 L4) writes the docs' widget pictures into docs/assets/widgets/,
 # so neither job runs it: `mix test test/browser/widget_gallery_test.exs
 # --only gallery` regenerates them after a change to a widget.
+#
+# Every module of the app is loaded once, together, before the first test. A
+# module otherwise loads at its first use, one at a time through the one code
+# server, and each load waits for every busy scheduler: a scan over all 600
+# modules that met an unloaded app beside other tests ran into its minute.
+# A release loads them at start too, so the tests see what it sees; the tests
+# that need an unloaded module unload it (Portfolixir.LazyLoad).
+:ok = :code.ensure_modules_loaded(Application.spec(:portfolixir, :modules))
+
 ExUnit.start(assert_receive_timeout: 2_000, exclude: [:browser, :gallery])
 
 # A warning or an error that reaches the console log without a test capturing
