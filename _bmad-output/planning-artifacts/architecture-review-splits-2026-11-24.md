@@ -659,6 +659,12 @@ with its hook. Missing, to write first: (a) a test of the error sentence's text,
 element exists: R-155 (O5-03)'s reproduction with its assertions inverted, before step 1; (b) a test of the refused second write of a pair
 edit (`portfolio_accounts_live.ex:1456-1461`), before step 7.
 
+Since the test review of 2026-12 three of these files are gone. The cases of `accounts_bucket_cell_test.exs` are in
+`portfolio_accounts_live_test.exs`, those of `accounts_delete_confirm_test.exs` in `accounts_lifecycle_live_test.exs`, and what
+`accounts_card_band_test.exs` read in the stylesheet is measured by `test/browser/accounts_table_test.exs`. The balance dialog's cases
+still stand in `portfolio_accounts_live_test.exs`, at other lines; the creation dialog's are in
+`portfolio_accounts/account_form_dialog_test.exs`.
+
 **Do not.**
 
 - A LiveComponent for the balance dialog before N-57 is fixed. It holds the page's one ledger write
