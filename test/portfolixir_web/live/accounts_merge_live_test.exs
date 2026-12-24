@@ -230,8 +230,8 @@ defmodule PortfolixirWeb.AccountsMergeLiveTest do
                "Savings (old) is deleted afterwards. This cannot be undone; the journal records every changed booking."
              )
 
-      for {choice, figures} <- [{"true", removed}, {"false", kept}] do
-        choose(view, choice)
+      for {choice, figures} <- [{"remove as duplicates", removed}, {"keep both", kept}] do
+        answer(view, choice)
         assert {choice, sum.()} == {choice, figures}
         refute has_element?(view, "#{@confirm}[disabled]")
       end
@@ -255,7 +255,7 @@ defmodule PortfolixirWeb.AccountsMergeLiveTest do
       cash_example!(source, target)
       view = open(ctx.conn, "/portfolios")
       to_preview(view, source, target)
-      choose(view, "true")
+      answer(view, "remove as duplicates")
 
       html = view |> element(@confirm) |> render_click()
       assert [_button] = html |> document() |> Floki.find("#{@confirm}[disabled]")
@@ -277,7 +277,8 @@ defmodule PortfolixirWeb.AccountsMergeLiveTest do
 
     # User story:
     # As the operator whose accounts changed while I read the preview,
-    # I want the confirm to refuse and show me the new plan,
+    # I want the confirm to refuse and show me the new plan, and to apply
+    # what I then answer to that plan,
     # so that nothing I did not read is ever written.
     #
     # Acceptance criteria:
@@ -288,12 +289,14 @@ defmodule PortfolixirWeb.AccountsMergeLiveTest do
     # - The note sits at the head of step 2, and the body the operator
     #   scrolled down to the choice is scrolled back to it (the closing act,
     #   DC-2): the dialog's hook takes the pushed event.
-    test "a changed plan re-renders the fresh preview with a notice and clears the choice", ctx do
+    # - "keep both", chosen on its card and confirmed, leaves the balance
+    #   the fresh preview stated, and the record names the choice.
+    test "a changed plan clears the choice, and the fresh one is merged as answered then", ctx do
       %{source: source, target: target} = ctx
       cash_example!(source, target)
       view = open(ctx.conn, "/portfolios")
       to_preview(view, source, target)
-      choose(view, "false")
+      answer(view, "remove as duplicates")
 
       deposit!(%{ctx | cash: target}, "50.00", ~D[2025-08-01])
       click(view, "merge-confirm")
@@ -309,6 +312,15 @@ defmodule PortfolixirWeb.AccountsMergeLiveTest do
       refute has_element?(view, "#{@dialog} input[name='merge[collapse]'][checked]")
       assert has_element?(view, "#{@confirm}[disabled]")
       assert_push_event(view, "modal:scroll-top", %{id: "merge-dialog"})
+
+      answer(view, "keep both")
+      click(view, "merge-confirm")
+      render_async(view)
+
+      refute Portfolios.get_cash_account(source.id)
+      assert Decimal.equal?(balance(target), "1760")
+      record = Lifecycle.merge_of(:cash_account, source.id)
+      assert record.manifest["choices"] == %{"collapse_key_equal" => false}
     end
 
     # User story (with the closing act's UAT-7, DC-5 and DC-6, and Sprint 19
@@ -805,11 +817,7 @@ defmodule PortfolixirWeb.AccountsMergeLiveTest do
     choose_target(view, target)
   end
 
-  defp choose(view, collapse) do
-    view
-    |> element("#{@dialog} form[data-role='merge-choice-form']")
-    |> render_change(%{merge: %{collapse: collapse}})
-  end
+  defp answer(view, words), do: MergeFlows.answer(view, @dialog, words)
 
   # The merge dialog's visible text on a German page, at step 2 of the pair.
   defp german_dialog_text(ctx, source, target) do
