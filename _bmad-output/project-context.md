@@ -181,12 +181,12 @@ that, the repo-specific mechanics:
   test data is built inline through public context functions; there is no
   central fixtures module — keep it that way.
 - **Meta-tests guard repo invariants:** `ci_test.exs`,
-  `workflow_scripts_test.exs`, `images_test.exs`, `toolchain_test.exs`,
-  `compose_test.exs`, `docs_test.exs`, `workflow_docs_test.exs` and
-  `localization_test.exs` assert on CI workflows, images, Compose files,
-  doc files, and locale completeness. Changes to `.github/`, docs, or
-  UI strings can fail these — update the meta-test together with the change;
-  never delete or skip it.
+  `workflow_scripts_test.exs`, `images_test.exs`, `image_scripts_test.exs`,
+  `toolchain_test.exs`, `compose_test.exs`, `docs_test.exs`,
+  `workflow_docs_test.exs` and `localization_test.exs` assert on CI
+  workflows, images, Compose files, doc files, and locale completeness.
+  Changes to `.github/`, docs, or UI strings can fail these — update the
+  meta-test together with the change; never delete or skip it.
 - **Exact Decimal expectations:** `Decimal.equal?/2` or exact serialized
   strings — never float tolerance/delta assertions on money.
 - **Capture local full runs:** `scripts/capture-test-run.sh` tees the complete

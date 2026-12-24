@@ -3,7 +3,7 @@
 # enter an image. Every pattern of every .gitignore is mirrored here, one in a
 # folder's own .gitignore with that folder before it; a pattern git matches at
 # any depth takes its `**/` form, because Docker anchors every pattern at the
-# context root. ci_test keeps the two aligned.
+# context root. images_test keeps the two aligned.
 
 # Git metadata and history (build context only)
 .git
