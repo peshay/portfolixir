@@ -95,21 +95,26 @@ defmodule Portfolixir.Catalog.QuotesTest do
     # Acceptance criteria:
     # - The latest quote passes over it unless told otherwise; the quote
     #   standing for a day and a range do where they are asked for prices.
+    # - The stored decimal decides: 0.000001 is a price, -0.000001 is none.
+    # - A range's limit counts the prices, not the closes passed over.
     test "a close of zero or below is no price", %{security: security} do
-      {first, last} = {~D[2026-05-08], ~D[2026-05-11]}
-      dates = fn quotes -> Enum.map(quotes, & &1.date.day) end
+      {first, last} = {~D[2026-05-20], ~D[2026-05-24]}
+      closes = ["90", "0", "0.000001", "-0.000001", "0"]
 
-      for {day, close} <- Enum.zip(Date.range(first, last), ["90", "0", "100", "-1"]),
+      for {day, close} <- Enum.zip(Date.range(first, last), closes),
           do: store_close!(security, day, close)
 
-      assert Quotes.latest(security.id).date.day == 10
-      assert Quotes.latest(security.id, positive: false).date.day == 11
+      days = fn opts -> Enum.map(Quotes.range(security.id, first, last, opts), & &1.date.day) end
 
-      assert Quotes.at_or_before(security.id, last).date.day == 11
-      assert Quotes.at_or_before(security.id, last, positive: true).date.day == 10
+      assert Quotes.latest(security.id).date.day == 22
+      assert Quotes.latest(security.id, positive: false).date.day == 24
 
-      assert dates.(Quotes.range(security.id, first, last)) == [8, 9, 10, 11]
-      assert dates.(Quotes.range(security.id, first, last, positive: true)) == [8, 10]
+      assert Quotes.at_or_before(security.id, last).date.day == 24
+      assert Quotes.at_or_before(security.id, last, positive: true).date.day == 22
+
+      assert days.([]) == [20, 21, 22, 23, 24]
+      assert days.(positive: true) == [20, 22]
+      assert days.(positive: true, limit: 1) == [22]
     end
 
     test "a range holds both its days, ascending", %{security: security} do
