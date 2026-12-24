@@ -2,7 +2,7 @@ defmodule PortfolixirWeb.DashboardTradesCardTest do
   # „Verkaufsrückblick“, alone on the dashboard `/` opens: what it draws of
   # the newest closed trades, what it says of a sale it leaves out, and what
   # it reads. Which trades those are, in which order and at which rate, is
-  # test/portfolixir/portfolios/realized_gains_newest_test.exs; the sales no
+  # test/portfolixir/portfolios/realized_gains_test.exs; the sales no
   # rate can convert are unconvertible_trade_live_test.exs, a trade on no cost
   # zero_cost_basis_screens_test.exs, the widget's footer at each size
   # dashboard_anatomy_kinds_test.exs.
