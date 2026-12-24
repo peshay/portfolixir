@@ -1,120 +1,140 @@
 defmodule PortfolixirWeb.WealthKpiBandTest do
-  use PortfolixirWeb.ConnCase
+  # Wealth's key figures: the band over the tab „Holdings“, and the one line
+  # the other tab has in its place. How the figures are computed is
+  # test/portfolixir/portfolios/valuation_test.exs and performance_test.exs,
+  # the widget with the same figures dashboard_holdings_widgets_test.exs.
+  use PortfolixirWeb.ConnCase, async: true
 
-  import Phoenix.LiveViewTest
+  import Portfolixir.WorldFixtures,
+    only: [
+      base_world: 1,
+      book_cash!: 4,
+      buy!: 3,
+      create_security!: 1,
+      day: 1,
+      deposit!: 3,
+      put_quotes!: 2,
+      view!: 2,
+      view_over!: 2
+    ]
 
-  alias Portfolixir.Actor
-  alias Portfolixir.Buckets
-  alias Portfolixir.Classifications
-  alias Portfolixir.WorldFixtures
+  import PortfolixirWeb.PageHelpers,
+    only: [attribute: 3, classes: 2, document: 1, node!: 2, open: 2, text: 2, texts: 2]
 
-  # The instance on loopback, where the browser labels every request it
-  # sends, so a choice made by following the page's own links is remembered
-  # (H41).
-  setup %{conn: conn}, do: %{conn: %{conn | host: "localhost"}}
+  import PortfolixirWeb.PreferenceCookieHelpers, only: [german: 1]
 
-  # User story (#797, review C1 — variant A, picked 2026-09-14):
-  # As a local portfolio maintainer reading the Wealth key figures,
-  # I want the band composed as two tiers — three lead figures at full size
-  # (total, TTWROR, IRR) over four supporting figures at half height — with
-  # the currency as a small suffix and every second figure on a sub-line,
-  # so that "how much is it, and how has it developed" reads first and no
-  # value ever wraps to a second line.
-  #
-  # Acceptance criteria:
-  # - One band section: a lead tier (#kpi-total, #kpi-ttwror, #kpi-irr) and a
-  #   support tier (#kpi-securities, #kpi-cash, #kpi-invested, #kpi-multiple).
-  #   The seven ids, the ⓘ tooltips and the count-up slots stay.
-  # - The currency renders as `<small class="value-suffix">` after the digits.
-  #   No value combines two figures with "·" any more: the total's
-  #   composition, the cash amount, the net flows and the period gain sit on
-  #   sub-lines.
-  # - The Allocation & targets tab does not repeat the band: it carries one
-  #   summary line (total · cash quote · TTWROR) linking back to Holdings,
-  #   keeping the picked view.
+  alias Portfolixir.Clock
 
-  # Securities 8 × 110 = 880, cash 1000 − 800 = 200, total 1,080, cash quote
-  # 18.5 %; TTWROR 1,000 → 1,080 with the deposit neutralised = +8.0 %, the
-  # period gain +80.00; opening value 0 (everything inside the 1Y window).
-  defp world do
-    Classifications.ensure_builtins()
-    world = WorldFixtures.base_world(name: "Band", cash_name: "Giro", depot_name: "Depot")
-    security = WorldFixtures.create_security!(name: "World ETF", ticker: "WLD")
-    today = Date.utc_today()
-    start = Date.add(today, -10)
+  # 1,000 EUR paid in `days` ago, `quantity` units of a fund bought for 100
+  # each on that day, the rest left as cash; today the fund closes at `close`.
+  defp world!(days, quantity, close) do
+    world = base_world(name: "Home", cash_name: "Giro", depot_name: "Depot")
+    fund = create_security!(name: "World ETF")
+    start = days_ago(days)
 
-    WorldFixtures.deposit!(world, "1000", start)
-    WorldFixtures.buy!(world, security, quantity: "8", price: "100", date: start)
-    WorldFixtures.put_quotes!(security, [{start, "100"}, {today, "110"}])
-    world
+    deposit!(world, "1000", start)
+    buy!(world, fund, quantity: quantity, price: "100", date: start)
+    put_quotes!(fund, [{start, "100"}, {Clock.today(), close}])
+    Map.put(world, :fund, fund)
   end
 
-  defp text(nodes),
-    do: nodes |> Floki.text(sep: " ") |> String.replace(~r/\s+/, " ") |> String.trim()
+  defp days_ago(days), do: Date.add(Clock.today(), -days)
 
-  defp classes(node), do: node |> Floki.attribute("class") |> Enum.flat_map(&String.split/1)
-  defp ids(nodes), do: Enum.flat_map(nodes, &Floki.attribute(&1, "id"))
+  # A card's figure and the class that colours it, if one does.
+  defp toned(page, selector) do
+    tone = Enum.filter(classes(page, selector), &String.starts_with?(&1, "is-"))
+    {text(page, selector), tone}
+  end
 
-  defp document(view), do: view |> render() |> Floki.parse_document!()
+  # User story (#797, review C1; #568, ADR-0034; #1086; WCAG 1.4.13):
+  # As the operator reading what my wealth is and how it has developed,
+  # I want three lead figures over four supporting ones, each with its name,
+  # its currency as a small suffix, a second figure under it, and a tip that
+  # says what it measures,
+  # so that no value wraps, none merges two figures, and a return is never
+  # read as a multiple of what I put in.
+  #
+  # Acceptance criteria:
+  # - The band carries the id its rule for the phone names (measured in
+  #   test/browser/page_layout_test.exs), and its cards stand in the two
+  #   tiers.
+  # - The opening value and the net flows are two figures with a name each; a
+  #   no-break space keeps the "·" of their label on the first word's line.
+  # - A period under a year shows the money-weighted return as MWR, not
+  #   annualized, on the card and on its tip's button.
+  # - Each tip describes its card; the money-weighted return's says whose
+  #   return it is, the base currency's, exchange rates included (ADR-0034
+  #   §3), in the page's language.
+  # - The two headline amounts count up to the exact figure.
+  test "the band is three lead figures over four supporting ones, each explained", %{conn: conn} do
+    # 8 × 110 = 880 beside 200 in cash; 1,080 made of 1,000 is 8 %.
+    world!(10, "8", "110")
+    page = open(conn, "/portfolio")
 
-  test "the band is two tiers: three lead figures over four supporting ones", %{conn: conn} do
-    world()
+    tiers = [
+      {".kpi-band__lead", "stat--lead", ~w(kpi-total kpi-ttwror kpi-irr)},
+      {".kpi-band__support", "stat--compact",
+       ~w(kpi-securities kpi-cash kpi-invested kpi-multiple)}
+    ]
 
-    {:ok, view, _html} = live(conn, "/portfolio")
-    render_async(view)
-    doc = document(view)
+    for {tier, look, cards} <- tiers do
+      drawn = page |> document() |> Floki.find("section#portfolio-kpis.kpi-band > #{tier} > *")
+      assert Enum.map(drawn, &attribute(&1, "article.stat.#{look}", "id")) == cards
+    end
 
-    assert [band] = Floki.find(doc, "section.kpi-band")
+    for {card, label, value, below} <- [
+          {"kpi-total", "Total incl. cash", "1,080.00 EUR", "Securities 880.00 · Cash 200.00"},
+          {"kpi-ttwror", "TTWROR (1Y)", "+8.0%", "+80.00 EUR in the period"},
+          {"kpi-securities", "Securities", "880.00 EUR", nil},
+          {"kpi-cash", "Cash quote", "18.5%", "200.00 EUR cash"},
+          {"kpi-invested", "Opening value\u00A0· net flows (1Y)", "0.00 EUR",
+           "net flows +1,000.00 EUR"},
+          {"kpi-multiple", "Wealth multiple (1Y)", "×1.08", nil}
+        ] do
+      drawn = node!(page, "##{card}")
 
-    lead = Floki.find(band, ".kpi-band__lead > article.stat")
-    assert ids(lead) == ["kpi-total", "kpi-ttwror", "kpi-irr"]
-    assert Enum.all?(lead, &("stat--lead" in classes(&1)))
+      assert {card, text(drawn, "article > span, .stat__head > span"), text(drawn, "strong"),
+              List.first(texts(drawn, ".stat__sub"))} == {card, label, value, below}
+    end
 
-    support = Floki.find(band, ".kpi-band__support > article.stat")
-    assert ids(support) == ["kpi-securities", "kpi-cash", "kpi-invested", "kpi-multiple"]
-    assert Enum.all?(support, &("stat--compact" in classes(&1)))
+    assert text(page, "#kpi-irr .stat__head > span") == "MWR (1Y)"
+    assert text(page, "#kpi-irr strong") == "+8.0%"
+    assert text(page, "#kpi-irr .stat__sub") =~ ~r/^not annualized · as of \d/
+    refute text(page, "#tip-irr") =~ "held no money"
 
-    # The currency is a small suffix after the digits; the digits keep their
-    # count-up slot and the composition moves to the sub-line.
-    total = Floki.find(band, "#kpi-total")
-    assert text(Floki.find(total, "strong .value-suffix")) == "EUR"
-    assert text(Floki.find(total, "strong")) == "1,080.00 EUR"
-    assert [_] = Floki.find(total, ~s(#count-kpi-total[phx-hook="CountUp"]))
-    assert text(Floki.find(total, ".stat__sub")) == "Securities 880.00 · Cash 200.00"
+    assert texts(page, "#portfolio-kpis strong .value-suffix") == ["EUR", "EUR", "EUR"]
 
-    # No value combines two figures any more.
-    cash = Floki.find(band, "#kpi-cash")
-    assert text(Floki.find(cash, "strong")) == "18.5%"
-    assert text(Floki.find(cash, ".stat__sub")) == "200.00 EUR cash"
-    assert [_] = Floki.find(cash, "details.metric-tooltip")
+    for {card, exact} <- [{"kpi-total", "1080"}, {"kpi-securities", "880"}] do
+      count = "#count-#{card}[phx-hook='CountUp'][data-decimals='2']"
+      assert Decimal.equal?(attribute(page, count, "data-count-to"), exact), card
+    end
 
-    invested = Floki.find(band, "#kpi-invested")
-    assert text(Floki.find(invested, "strong")) == "0.00 EUR"
-    assert text(Floki.find(invested, ".stat__sub")) == "net flows +1,000.00 EUR"
+    for {card, name, says} <- [
+          {"kpi-ttwror", "TTWROR info",
+           "time-weighted return for the selected period (not annualized)"},
+          {"kpi-irr", "MWR info", "money-weighted return, annualized"},
+          {"kpi-irr", "MWR info",
+           "Both are the return in the base currency, exchange-rate changes included."},
+          {"kpi-cash", "Cash quote info",
+           "deployable cash ÷ (securities value + deployable cash)"},
+          {"kpi-invested", "Invested capital info",
+           "value at the period start plus net external flows"},
+          {"kpi-multiple", "Wealth multiple info", "end value ÷ invested capital"}
+        ] do
+      tip = "##{card} details > [role='tooltip']"
+      assert attribute(page, "##{card} details > summary", "aria-label") == name
+      assert text(page, tip) =~ says
 
-    securities = Floki.find(band, "#kpi-securities")
-    assert text(Floki.find(securities, "strong")) == "880.00 EUR"
-    assert [_] = Floki.find(securities, ~s(#count-kpi-securities[phx-hook="CountUp"]))
+      assert attribute(page, "##{card}[role='group']", "aria-describedby") ==
+               attribute(page, tip, "id")
+    end
 
-    ttwror = Floki.find(band, "#kpi-ttwror")
-    assert text(Floki.find(ttwror, "strong")) == "+8.0%"
-    assert text(Floki.find(ttwror, ".stat__sub")) == "+80.00 EUR in the period"
-    assert [_] = Floki.find(ttwror, "details.metric-tooltip")
-
-    # A ten-day window shows the period MWR, and the sub-line says so.
-    irr = Floki.find(band, "#kpi-irr")
-    assert text(Floki.find(irr, "strong")) == "+8.0%"
-    assert text(Floki.find(irr, ".stat__sub")) =~ "not annualized · as of "
-    refute text(Floki.find(irr, "#tip-irr")) =~ "held no money"
-
-    multiple = Floki.find(band, "#kpi-multiple")
-    assert text(Floki.find(multiple, "strong")) == "×1.08"
-    assert [_] = Floki.find(multiple, "details.metric-tooltip")
+    assert conn |> german() |> open("/portfolio") |> text("#tip-irr") =~
+             "Beide sind die Rendite in der Basiswährung, Wechselkursänderungen eingeschlossen."
   end
 
   # User story (#1670, ADR-0034, amendment of 2026-12-24):
-  # As a local portfolio maintainer whose money was in the period for three
-  # days,
+  # As the operator whose money was in the period for three days,
   # I want the band to say why it states no money-weighted return,
   # so that I neither read three days as a year nor take the dash for a fault.
   #
@@ -124,108 +144,156 @@ defmodule PortfolixirWeb.WealthKpiBandTest do
   # - A benchmark's row says the same in place of its MWR pair, and so does
   #   the comparison's ⓘ.
   test "the band says why a period with days without money states no MWR", %{conn: conn} do
-    Classifications.ensure_builtins()
-    world = WorldFixtures.base_world(name: "Late", cash_name: "Giro", depot_name: "Depot")
-    security = WorldFixtures.create_security!(name: "World ETF", ticker: "WLD")
-    [first, out, back, today] = for days <- [-200, -190, -3, 0], do: WorldFixtures.day(days)
+    world = base_world(name: "Late", cash_name: "Giro", depot_name: "Depot")
+    fund = create_security!(name: "World ETF")
 
-    WorldFixtures.deposit!(world, "1000", first)
-    WorldFixtures.book_cash!(world, "removal", "1000", out)
-    WorldFixtures.deposit!(world, "1000", back)
-    WorldFixtures.buy!(world, security, quantity: "10", price: "100", date: back)
-    WorldFixtures.put_quotes!(security, [{back, "100"}, {today, "101"}])
+    deposit!(world, "1000", day(-200))
+    book_cash!(world, "removal", "1000", day(-190))
+    deposit!(world, "1000", day(-3))
+    buy!(world, fund, quantity: "10", price: "100", date: day(-3))
+    put_quotes!(fund, [{day(-3), "100"}, {day(0), "101"}])
 
-    {:ok, view, _html} = live(conn, "/portfolio?benchmark_rate=2")
-    render_async(view)
-    doc = document(view)
-
-    card = Floki.find(doc, "#kpi-irr")
-    assert text(Floki.find(card, ".stat__head > span")) == "MWR (1Y)"
-    assert text(Floki.find(card, "strong")) == "—"
-    assert text(Floki.find(card, ".stat__sub")) == "no figure, days without money"
-
+    page = open(conn, "/portfolio?benchmark_rate=2")
+    words = "no figure, days without money"
     rule = "held no money on more than one in twenty of its days"
-    assert text(Floki.find(card, "#tip-irr")) =~ rule
 
-    assert text(Floki.find(doc, "#kpi-ttwror strong")) == "+1.0%"
-    assert text(Floki.find(doc, "#kpi-ttwror .stat__sub")) == "+10.00 EUR in the period"
+    assert text(page, "#kpi-irr .stat__head > span") == "MWR (1Y)"
+    assert text(page, "#kpi-irr strong") == "—"
+    assert texts(page, "#kpi-irr .stat__sub") == [words]
+    assert text(page, "#tip-irr") =~ rule
 
-    assert text(Floki.find(doc, "[data-role='benchmark-irr']")) ==
-             "MWR: no figure, days without money"
+    assert text(page, "#kpi-ttwror strong") == "+1.0%"
+    assert text(page, "#kpi-ttwror .stat__sub") == "+10.00 EUR in the period"
 
-    assert text(Floki.find(doc, "#tip-benchmark")) =~ rule
+    assert text(page, "[data-role='benchmark-irr']") == "MWR: " <> words
+    assert text(page, "#tip-benchmark") =~ rule
   end
 
   # User story (ADR-0034, amendment of 2026-12-24; ADR-0046):
-  # As a local portfolio maintainer beside a savings account at 2 %,
+  # As the operator beside a savings account at 2 %,
   # I want the row to state the MWR of the side that has one,
   # so that my loss is not told as days on which the account held no money.
   #
-  # Acceptance criteria (200 days):
-  # - 1000 paid in and all of it lost on the tenth day: the account's
-  #   +1.1 % beside a dash, and the ⓘ says nothing of days without money.
-  # - 1000 doubled half-way and 1500 paid out: +217.1 % beside the dash of an
+  # Acceptance criteria (1000 paid in, 200 days):
+  # - All of it lost on the tenth day: the account's +1.1 % beside a dash, and
+  #   the ⓘ says nothing of days without money.
+  # - Doubled half-way and 1500 paid out: +217.1 % beside the dash of an
   #   account that would owe 495 from then on; the ⓘ says the rule.
-  test "a loss of everything leaves the benchmark its MWR", %{conn: conn} do
-    assert benchmark_row(conn, [{"fee", "1000", -190}]) == {"MWR: — vs +1.1%", false}
+  test "one side without money leaves the other its MWR", %{conn: conn} do
+    for {name, booked, pair, rule?} <- [
+          {"a loss of everything", [{"fee", "1000", -190}], "MWR: — vs +1.1%", false},
+          {"a payout beyond the account", [{"interest", "1000", -100}, {"removal", "1500", -100}],
+           "MWR: +217.1% vs —", true}
+        ] do
+      world = base_world(name: name, cash_name: name)
+      deposit!(world, "1000", day(-200))
+      for {type, sum, on} <- booked, do: book_cash!(world, type, sum, day(on))
+
+      view = view_over!([], [world.cash])
+      page = open(conn, "/portfolio?benchmark_rate=2&view=#{view.id}")
+
+      assert {name, text(page, "[data-role='benchmark-irr']")} == {name, pair}
+      assert {name, text(page, "#tip-benchmark") =~ "held no money on more than"} == {name, rule?}
+    end
   end
 
-  test "a payout beyond what the benchmark holds leaves the portfolio its MWR", %{conn: conn} do
-    booked = [{"interest", "1000", -100}, {"removal", "1500", -100}]
-    assert benchmark_row(conn, booked) == {"MWR: +217.1% vs —", true}
+  # User story (#797):
+  # As the operator on Wealth's tab „Allocation & targets“,
+  # I want the total, the cash quote and the return on one line that leads to
+  # the rest,
+  # so that the tab begins with the allocation and repeats no band.
+  #
+  # Acceptance criteria:
+  # - The line stands in the band's place, in the page's language; its link
+  #   opens Holdings on the view I picked.
+  test "the Allocation tab carries one line in the band's place", %{conn: conn} do
+    world!(10, "8", "110")
+    mine = view!("Mine", :all)
+    picked = conn |> german() |> put_req_header("sec-fetch-site", "same-origin")
+
+    for {conn, query, line, href} <- [
+          {conn, "",
+           "Total incl. cash 1,080.00 EUR Cash quote 18.5% TTWROR 1Y +8.0% " <>
+             "All key figures → Holdings", "/portfolio"},
+          {picked, "&view=#{mine.id}",
+           "Gesamt inkl. Cash 1.080,00 EUR Cashquote 18,5% TTWROR 1J +8,0% " <>
+             "Alle Kennzahlen → Bestände", "/portfolio?view=#{mine.id}"}
+        ] do
+      page = open(conn, "/portfolio?tab=allocation" <> query)
+      assert text(page, "[data-role='kpi-summary']") == line
+      assert attribute(page, "[data-role='kpi-summary'] a", "href") == href
+      assert texts(page, ".kpi-band, #kpi-total") == []
+    end
   end
 
-  # The money-weighted pair beside 2 % a year, and whether the ⓘ says the rule
-  # of the days without money, after 1000 paid in 200 days ago and `booked`.
-  defp benchmark_row(conn, booked) do
-    Classifications.ensure_builtins()
-    world = WorldFixtures.base_world(name: "Beside", cash_name: "Giro", depot_name: "Depot")
-    WorldFixtures.deposit!(world, "1000", WorldFixtures.day(-200))
+  # User story (UX-DR7, issue 637):
+  # As the operator scanning the band,
+  # I want what can fall to carry its sign and the colour of a gain or a loss,
+  # so that a loss never stands in the accent, and reads as one without colour
+  # too.
+  #
+  # Acceptance criteria:
+  # - The two returns, the gain and the net flows carry both; an amount that
+  #   is merely large carries neither.
+  test "a gain and a loss carry their sign and their colour", %{conn: conn} do
+    world = world!(30, "10", "90")
 
-    for {type, sum, day} <- booked,
-        do: WorldFixtures.book_cash!(world, type, sum, WorldFixtures.day(day))
+    for {close, total, rate, gain, tone} <- [
+          {"90", "900.00 EUR", "-10.0%", "-100.00", "is-negative"},
+          {"120", "1,200.00 EUR", "+20.0%", "+200.00", "is-positive"}
+        ] do
+      put_quotes!(world.fund, [{Clock.today(), close}])
+      page = open(conn, "/portfolio")
 
-    {:ok, view, _html} = live(conn, "/portfolio?benchmark_rate=2")
-    render_async(view)
-    doc = document(view)
-
-    {text(Floki.find(doc, "[data-role='benchmark-irr']")),
-     text(Floki.find(doc, "#tip-benchmark")) =~ "held no money on more than one in twenty"}
+      assert {close, toned(page, "#kpi-ttwror strong")} == {close, {rate, [tone]}}
+      assert {close, toned(page, "#kpi-irr strong")} == {close, {rate, [tone]}}
+      assert {close, toned(page, "#kpi-ttwror .stat__sub b")} == {close, {gain, [tone]}}
+      assert toned(page, "#kpi-invested .stat__sub b") == {"+1,000.00", ["is-positive"]}
+      assert toned(page, "#kpi-total strong") == {total, []}
+      assert toned(page, "#kpi-securities strong") == {total, []}
+    end
   end
 
-  test "the Allocation tab carries one summary line instead of the band", %{conn: conn} do
-    world()
+  # User story (#568, ADR-0034 §3):
+  # As the operator who has taken out what I had put in,
+  # I want the wealth multiple to say that there is none,
+  # so that a division by nothing is no figure.
+  test "a wealth multiple of nothing invested reads n/a", %{conn: conn} do
+    world = world!(10, "8", "110")
+    book_cash!(world, "removal", "1000", days_ago(5))
 
-    {:ok, view, _html} = live(conn, "/portfolio?tab=allocation")
-    render_async(view)
-    doc = document(view)
+    page = open(conn, "/portfolio")
+    assert text(page, "#kpi-multiple strong") == "n/a"
+    assert text(page, "#kpi-invested .stat__sub") == "net flows 0.00 EUR"
+  end
 
-    assert Floki.find(doc, "section.kpi-band") == []
-    assert Floki.find(doc, "#kpi-total") == []
+  # User story (#568, ADR-0034 §2; #797):
+  # As the operator reading a period of a year or more,
+  # I want the money-weighted return per year, under the name IRR,
+  # so that it is not mistaken for the return of the whole period.
+  test "from a year on the money-weighted return is the IRR, annualized", %{conn: conn} do
+    world!(400, "10", "110")
+    page = open(conn, "/portfolio")
 
-    assert [summary] = Floki.find(doc, ~s([data-role="kpi-summary"]))
-    line = text(summary)
-    assert line =~ "Total incl. cash 1,080.00 EUR"
-    assert line =~ "Cash quote 18.5%"
-    assert line =~ "TTWROR 1Y +8.0%"
-    assert [link] = Floki.find(summary, ~s(a[href="/portfolio"]))
-    assert text(link) == "All key figures → Holdings"
+    assert text(page, "#kpi-irr .stat__head > span") == "IRR (1Y)"
+    assert attribute(page, "#kpi-irr details > summary", "aria-label") == "IRR info"
+    assert text(page, "#kpi-irr strong") == "+10.0%"
+    assert text(page, "#kpi-irr .stat__sub") =~ ~r/^annualized · as of \d/
+    assert text(page, "#kpi-invested strong") == "1,000.00 EUR"
+  end
 
-    # The link keeps the picked view.
-    {:ok, mine} = Buckets.create_view(Actor.owner_ui(), %{name: "Mine", include_all: true})
-    {:ok, view, _html} = live(conn, "/portfolio?tab=allocation&view=#{mine.id}")
-    render_async(view)
-    doc = document(view)
+  # User story (G12, #889; ADR-0034 §2):
+  # As the operator whose wealth grew ten-thousandfold in a year, past the
+  # rate the money-weighted return is computed to,
+  # I want Wealth to open without that one figure,
+  # so that one oddity does not take the page and every other figure with it.
+  test "a money-weighted return that cannot be computed is a dash", %{conn: conn} do
+    world!(400, "10", "1000000")
+    page = open(conn, "/portfolio")
 
-    assert [_] =
-             Floki.find(doc, ~s([data-role="kpi-summary"] a[href="/portfolio?view=#{mine.id}"]))
-
-    # German where the page is.
-    {:ok, view, _html} = live(conn, "/portfolio?tab=allocation&locale=de")
-    render_async(view)
-    line = view |> document() |> Floki.find(~s([data-role="kpi-summary"])) |> text()
-    assert line =~ "Gesamt inkl. Cash 1.080,00 EUR"
-    assert line =~ "Cashquote 18,5%"
-    assert line =~ "Alle Kennzahlen → Bestände"
+    assert text(page, "#kpi-irr strong.stat-empty") == "—"
+    assert texts(page, "#kpi-irr .stat__sub") == []
+    assert text(page, "#kpi-total strong") == "10,000,000.00 EUR"
+    assert text(page, "#kpi-ttwror strong") == "+999,900.0%"
   end
 end

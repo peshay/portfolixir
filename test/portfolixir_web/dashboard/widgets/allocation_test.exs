@@ -296,7 +296,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.AllocationTest do
   # Acceptance criteria, on a category, a position and the cash, in the tree
   # and in the flat list:
   # - Every figure is right-aligned; the drift is the table's subject, the
-  #   column that stays in sight.
+  #   column that stays in sight, and its head's tip says what it is.
   # - A drift that reads 0.00 is no underweight; one the plan sets no target
   #   for is a dash.
   test "a drift is coloured only where it reads as an underweight" do
@@ -326,6 +326,12 @@ defmodule PortfolixirWeb.Dashboard.Widgets.AllocationTest do
 
       assert "col-subject" in classes(tree(allocation), ".drift-table th:last-child")
     end
+
+    drawn = body(allocation([category("Core", target: "0.2", drift: "0")]))
+    head = node!(drawn, ".drift-table th:last-child")
+    assert attribute(head, "details > summary", "aria-label") == "Target/actual drift info"
+    tip = attribute(drawn, ".drift-table", "aria-describedby")
+    assert text(head, "##{tip}[role='tooltip']") =~ "drift is actual weight minus target weight"
   end
 
   # User story (#481 slice 2a and its fix round, ADR-0030; ADR-0023; #570):
