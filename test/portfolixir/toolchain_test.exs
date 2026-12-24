@@ -220,8 +220,8 @@ defmodule Portfolixir.ToolchainTest do
   # The one Elixir and the one OTP the jobs name.
   defp ci_beam!(steps) do
     versions =
-      for %{"with" => with} <- uses(steps, "erlef/setup-beam"),
-          do: {with["elixir-version"], with["otp-version"]}
+      for step <- uses(steps, "erlef/setup-beam"),
+          do: {step["with"]["elixir-version"], step["with"]["otp-version"]}
 
     assert [version] = Enum.uniq(versions), "CI jobs disagree: #{inspect(versions)}"
     version

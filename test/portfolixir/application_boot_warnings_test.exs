@@ -89,18 +89,17 @@ defmodule Portfolixir.ApplicationBootWarningsTest do
   # I want the boot log to name the variable and the value,
   # so that I learn that it is not in force before I rely on it.
   test "names a variable whose value is not read" do
-    {:warn, session_days} = RuntimeConfig.session_days_warning("0.5")
-    assert session_days =~ "PORTFOLIXIR_SESSION_DAYS"
-
-    for {name, value, {:warn, message}} <- [
+    for {name, value, warning} <- [
           {"PHX_FORCE_SSL", "enabled",
            RuntimeConfig.switch_warning("PHX_FORCE_SSL", "enabled", false)},
           {"DATABASE_SSL", "require",
            RuntimeConfig.switch_warning("DATABASE_SSL", "require", false)},
           {"PORTFOLIXIR_BACKGROUND_FETCH", "disabled",
            RuntimeConfig.switch_warning("PORTFOLIXIR_BACKGROUND_FETCH", "disabled", true)},
-          {"PORTFOLIXIR_SESSION_DAYS", "0.5", {:warn, session_days}}
+          {"PORTFOLIXIR_SESSION_DAYS", "0.5", RuntimeConfig.session_days_warning("0.5")}
         ] do
+      assert {name, {:warn, message}} = {name, warning}
+      assert message =~ name
       assert warnings(boot_log([], %{name => value})) == [message], name
     end
   end

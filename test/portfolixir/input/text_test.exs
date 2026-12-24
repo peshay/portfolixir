@@ -354,7 +354,8 @@ defmodule Portfolixir.Input.TextTest do
     cases = InvisibleText.cases()
     assert length(cases) >= 10
 
-    for %{"input" => input, "escaped" => escaped, "count" => count} <- cases do
+    for row <- cases do
+      assert %{"input" => input, "escaped" => escaped, "count" => count} = row
       assert Text.escape_invisible(input) == escaped, inspect(input)
       assert Text.invisible_count(input) == count, inspect(input)
 

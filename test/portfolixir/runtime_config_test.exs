@@ -189,10 +189,11 @@ defmodule Portfolixir.RuntimeConfigTest do
     assert length(unreadable) == 5
     assert read.(nil) == {[], [], []}
 
-    for {{:warn, message}, entries} <- [
+    for {warning, entries} <- [
           {RuntimeConfig.overbroad_proxies_warning(too_wide), too_wide},
           {RuntimeConfig.unreadable_proxies_warning(unreadable), unreadable}
         ] do
+      assert {:warn, message} = warning
       assert message =~ "PORTFOLIXIR_TRUSTED_PROXIES"
       assert message =~ Enum.map_join(entries, ", ", &inspect/1)
     end
