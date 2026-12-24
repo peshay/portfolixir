@@ -10,7 +10,6 @@ defmodule Portfolixir.Portfolios.ValuationTest do
 
   import Portfolixir.WorldFixtures,
     only: [
-      add_depot: 2,
       base_world: 0,
       base_world: 1,
       bucket!: 1,
@@ -20,6 +19,7 @@ defmodule Portfolixir.Portfolios.ValuationTest do
       deliver_untraded!: 3,
       deliver_untraded!: 4,
       deposit!: 3,
+      further_depot: 3,
       put_quote!: 3,
       put_quote!: 4,
       put_quotes!: 2,
@@ -61,16 +61,11 @@ defmodule Portfolixir.Portfolios.ValuationTest do
   test "a position is priced by quote, else by trade, else says what is missing" do
     world = base_world()
 
-    depots =
-      for currency <- ~w(USD JPY), into: %{} do
-        opts = [
-          currency: currency,
-          cash_name: "#{currency} Cash",
-          depot_name: "#{currency} Depot"
-        ]
-
-        {currency, add_depot(world.portfolio, opts)}
-      end
+    # Each currency's trades have a depot of their own.
+    worlds =
+      for currency <- ~w(USD JPY),
+          into: %{"EUR" => world},
+          do: {currency, further_depot(world, currency, currency)}
 
     # One euro is 1.25 dollars; no rate for the yen.
     put_rate!("USD", ~D[2026-05-16], "1.25")
@@ -91,7 +86,7 @@ defmodule Portfolixir.Portfolios.ValuationTest do
     held =
       for {name, currency, {quantity, price}, close, _priced, _weight} <- rows, into: %{} do
         security = create_security!(name: name, ticker: nil, currency: currency)
-        world = Map.merge(world, Map.get(depots, currency, %{}))
+        world = worlds[currency]
 
         if price,
           do: buy!(world, security, quantity: quantity, price: price, currency: currency),

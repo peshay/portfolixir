@@ -11,7 +11,6 @@ defmodule Portfolixir.Portfolios.CostsTest do
 
   import Portfolixir.WorldFixtures,
     only: [
-      add_depot: 2,
       base_world: 0,
       base_world: 1,
       book_cash!: 4,
@@ -22,6 +21,7 @@ defmodule Portfolixir.Portfolios.CostsTest do
       cross_trade!: 3,
       delivery!: 6,
       deposit!: 3,
+      further_depot: 3,
       put_rate!: 3,
       sell!: 3
     ]
@@ -216,17 +216,7 @@ defmodule Portfolixir.Portfolios.CostsTest do
   #   dollar's rate does not help.
   test "a cross-currency trade's costs are in its cash account's currency" do
     euros = base_world()
-
-    pounds =
-      Map.merge(
-        euros,
-        add_depot(euros.portfolio,
-          cash_currency: "GBP",
-          cash_name: "Pound Cash",
-          depot_name: "Pound Depot"
-        )
-      )
-
+    pounds = further_depot(euros, "Pound", "GBP")
     dollar = create_security!(name: "Dollar Fund", ticker: "DFU", currency: "USD")
     franc = create_security!(name: "Franc Fund", ticker: "FFU", currency: "CHF")
 

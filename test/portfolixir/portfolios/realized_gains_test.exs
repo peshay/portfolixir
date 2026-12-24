@@ -14,7 +14,6 @@ defmodule Portfolixir.Portfolios.RealizedGainsTest do
 
   import Portfolixir.WorldFixtures,
     only: [
-      add_depot: 2,
       base_world: 0,
       base_world: 1,
       book_days!: 3,
@@ -22,6 +21,7 @@ defmodule Portfolixir.Portfolios.RealizedGainsTest do
       create_security!: 1,
       cross_trade!: 3,
       deliver_untraded!: 4,
+      further_depot: 3,
       put_rate!: 3,
       sell!: 3
     ]
@@ -31,12 +31,6 @@ defmodule Portfolixir.Portfolios.RealizedGainsTest do
   alias Portfolixir.Portfolios.RealizedGains
 
   @no_exclusion %{count: 0, securities: []}
-
-  # A second depot of `world`'s portfolio, whose account is in `currency`.
-  defp in_currency(world, currency) do
-    names = [cash_name: "#{currency} Cash", depot_name: "#{currency} Depot"]
-    Map.merge(world, add_depot(world.portfolio, [currency: currency] ++ names))
-  end
 
   # `world`'s trades of a new security in the account's currency.
   defp traded!(world, name, days) do
@@ -71,7 +65,7 @@ defmodule Portfolixir.Portfolios.RealizedGainsTest do
     # - The payload states its basis.
     test "every closed trade counts once: in the list, in its month and in the three figures" do
       euros = base_world()
-      dollars = in_currency(euros, "USD")
+      dollars = further_depot(euros, "Dollar", "USD")
       put_rate!("USD", ~D[2015-03-06], "1.25")
 
       # Name, account, quantity; bought, sold (with fees); then what the list
@@ -160,7 +154,7 @@ defmodule Portfolixir.Portfolios.RealizedGainsTest do
         put_rate!(currency, rate_day, "0.80")
 
         euros
-        |> in_currency(currency)
+        |> further_depot(currency, currency)
         |> traded!(name, [
           {~D[2015-02-03], buy: {"2", "10"}},
           {~D[2015-04-20], sell: {"2", "30"}}
@@ -373,7 +367,7 @@ defmodule Portfolixir.Portfolios.RealizedGainsTest do
     # delivered shares (no trade), and trades older than the cut.
     defp newest_world! do
       euros = base_world()
-      pounds = in_currency(euros, "GBP")
+      pounds = further_depot(euros, "Pound", "GBP")
       put_rate!("GBP", ~D[2015-09-16], "0.80")
 
       for {world, name, days} <- [
@@ -494,7 +488,7 @@ defmodule Portfolixir.Portfolios.RealizedGainsTest do
     #   (`excluded_securities`), one entry per security, by name then id;
     #   the `excluded` summary stays the report's.
     test "the left-out securities carry their ids, twins apart" do
-      pounds = in_currency(base_world(), "GBP")
+      pounds = further_depot(base_world(), "Pound", "GBP")
 
       # Each sold in two parts: two sales left out, the security named once.
       twins =

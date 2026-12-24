@@ -7,7 +7,6 @@ defmodule Portfolixir.Portfolios.CategoryResultTest do
 
   import Portfolixir.WorldFixtures,
     only: [
-      add_depot: 2,
       assign!: 2,
       base_world: 0,
       base_world: 1,
@@ -19,6 +18,7 @@ defmodule Portfolixir.Portfolios.CategoryResultTest do
       deliver_untraded!: 3,
       deposit!: 3,
       deposit!: 4,
+      further_depot: 2,
       put_quote!: 3,
       put_rate!: 3,
       tree!: 1,
@@ -192,10 +192,7 @@ defmodule Portfolixir.Portfolios.CategoryResultTest do
   describe "the view scope (#901)" do
     test "narrows one portfolio to the positions matching a view" do
       world = world_with_tree()
-
-      other =
-        Map.merge(world, add_depot(world.portfolio, depot_name: "Other", cash_name: "Other"))
-
+      other = further_depot(world, "Other")
       view = view_over!([world.depot], [])
       alpha = filed!("Alpha AG", world.core)
       beta = filed!("Beta AG", world.core)

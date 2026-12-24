@@ -9,7 +9,6 @@ defmodule Portfolixir.Portfolios.ViewValuationTest do
 
   import Portfolixir.WorldFixtures,
     only: [
-      add_depot: 2,
       base_world: 1,
       bucket!: 1,
       buy!: 3,
@@ -17,6 +16,8 @@ defmodule Portfolixir.Portfolios.ViewValuationTest do
       deliver_untraded!: 4,
       deposit!: 3,
       deposit!: 4,
+      further_depot: 2,
+      further_depot: 3,
       put_quote!: 3,
       put_rate!: 3,
       view!: 2
@@ -27,12 +28,6 @@ defmodule Portfolixir.Portfolios.ViewValuationTest do
   alias Portfolixir.Portfolios.Valuation
 
   @no_overlap %{overlapping?: false, securities_account_ids: [], cash_account_ids: []}
-
-  # A further depot of `world`'s portfolio with its cash account.
-  defp beside(world, name, currency) do
-    names = [cash_name: "#{name} Cash", depot_name: "#{name} Depot"]
-    Map.merge(world, add_depot(world.portfolio, [currency: currency] ++ names))
-  end
 
   # Files a world's depot and cash account in `buckets`.
   defp file!(%{depot: depot, cash: cash}, buckets) do
@@ -70,7 +65,7 @@ defmodule Portfolixir.Portfolios.ViewValuationTest do
   # - A view that holds every account of a portfolio changes no figure of it.
   test "a view counts each of its accounts once, over all portfolios" do
     alpha = base_world(name: "Alpha")
-    dollars = beside(alpha, "Dollar", "USD")
+    dollars = further_depot(alpha, "Dollar", "USD")
     beta = base_world(name: "Beta")
 
     quoted = create_security!(name: "Quoted Co.", ticker: nil)
@@ -258,8 +253,8 @@ defmodule Portfolixir.Portfolios.ViewValuationTest do
   #   error, as for the view's valuation.
   test "a view's holdings are its positions by security, in EUR" do
     first = base_world(name: "Holdings")
-    second = beside(first, "Second", "EUR")
-    outside = beside(first, "Outside", "EUR")
+    second = further_depot(first, "Second")
+    outside = further_depot(first, "Outside")
     dollars = base_world(name: "Dollar Holdings", currency: "USD")
 
     ash = create_security!(name: "Ashgrove Fund", ticker: nil)
