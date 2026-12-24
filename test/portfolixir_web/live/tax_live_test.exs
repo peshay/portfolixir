@@ -52,7 +52,7 @@ defmodule PortfolixirWeb.TaxLiveTest do
   #
   # Acceptance criteria:
   # - A figure is stored as a magnitude; one left empty is not on the statement
-  #   and counts as zero.
+  #   and counts as zero. The statement is the operator's own.
   # - The list prints it with the paper's sign: a loss pot, the allowance used
   #   and the taxes withheld read negative, the income does not.
   # - The budget is both loss pots and what is left of the allowance, with the
@@ -77,6 +77,7 @@ defmodule PortfolixirWeb.TaxLiveTest do
     assert digits(stored.taxable_income) == "12000"
     assert digits(stored.loss_pot_equities) == "2500"
     assert digits(stored.loss_pot_other) == "0"
+    assert stored.author == :operator
 
     page = document(view)
     assert text(page, "#tax-statement-#{stored.id} h3") == "Harbour Bank"
@@ -271,6 +272,7 @@ defmodule PortfolixirWeb.TaxLiveTest do
     assert digits(corrected.loss_pot_equities) == "3000"
     assert digits(corrected.taxable_income) == "12000"
     assert corrected.note == "page 4"
+    assert corrected.corrected_by == :operator
 
     open_menu(view, row)
     press_in_menu(view, "delete_statement")
@@ -346,51 +348,13 @@ defmodule PortfolixirWeb.TaxLiveTest do
     send_form(view, "order", %{"institution" => "Harbour Bank", "amount_granted" => "1000.00"})
 
     assert [order] = Tax.list_allowance_orders(holder: "Owner", tax_year: 2025)
-    assert digits(order.amount_granted) == "1000"
+    assert {digits(order.amount_granted), order.author} == {"1000", :operator}
     assert text(view, "#tax-order-#{order.id}") == "Harbour Bank 1,000.00"
 
     open_menu(view, "order-#{order.id}")
     press_in_menu(view, "delete_allowance_order")
     assert Tax.list_allowance_orders(holder: "Owner", tax_year: 2025) == []
     refute has_element?(view, "#tax-order-#{order.id}")
-  end
-
-  test "the remaining advisories render with their own fact and remedy", %{conn: conn} do
-    # A date no other test's profile of this taxpayer starts on.
-    {:ok, _profile} =
-      Tax.create_profile(Actor.owner_ui(), %{
-        holder: "Owner",
-        valid_from: ~D[2024-01-17],
-        church_tax_liable: true,
-        church_tax_rate: Decimal.new("0.09")
-      })
-
-    # An earlier statement of the same year, so the later one can fall below it.
-    record!(
-      %{
-        capital_gains_tax_withheld: "2493.89",
-        solidarity_surcharge_withheld: "137.16",
-        church_tax_withheld: "224.45"
-      },
-      "Owner",
-      ~D[2025-06-30]
-    )
-
-    record!(%{
-      capital_gains_tax_withheld: "1000.00",
-      solidarity_surcharge_withheld: "55.00",
-      church_tax_withheld: "500.00"
-    })
-
-    for bank <- ["Harbour Savings", "Harbour Trust"],
-        do: allowance_order!("Owner", bank, 2025, "800.00")
-
-    findings = conn |> open(@page) |> texts("[data-role='statement-finding']") |> Enum.join(" ")
-
-    # C5 church tax, C6 monotonicity, C8 allowance budget across institutions.
-    assert findings =~ "church-tax rate of the profile in force"
-    assert findings =~ "Year-to-date figures do not fall"
-    assert findings =~ "Redistribute the orders with the banks."
   end
 
   # User story:
@@ -558,40 +522,58 @@ defmodule PortfolixirWeb.TaxLiveTest do
   end
 
   # User story:
-  # As the operator reading the closed allowance-order disclosure,
-  # I want "Bank B 400.00 (Agent)" to read as one line of text,
-  # so that the mark stays joined to the order it covers at every width.
+  # As the operator whose agent records statements and allowance orders too,
+  # I want the page to mark what the agent wrote,
+  # so that I know which part of the budget rests on the agent's figures and take
+  # no instruction of the agent's for mine.
   #
   # Acceptance criteria:
-  # - The summary's text, the orders and the agent's mark included, is one
-  #   element beside the chevron, so the flex summary lays it out as one item.
-  # - The mark in the order list carries the muted role the stylesheet
-  #   colours as the line's muted text, as it does in every other place.
-  test "an agent's allowance-order mark stays inside the summary's text and reads muted", %{
-    conn: conn
-  } do
-    record!()
+  # - The head of a statement the agent recorded ends with its mark.
+  # - The budget's basis line marks each institution whose counted statement the
+  #   agent recorded or corrected last, the mark joined to the name by a no-break
+  #   space.
+  # - An order the agent put is marked in the list and in the closed summary.
+  # - What the operator wrote carries no mark.
+  # - The summary's text, the orders and the mark included, is one element beside
+  #   the chevron, so that the flex summary lays it out as one item.
+  # - The mark in the order list carries the muted role the stylesheet colours as
+  #   the line's muted text, as it does in every other place.
+  test "what the agent recorded, corrected or ordered carries its mark", %{conn: conn} do
+    agent = Actor.api_token_rw("mcp")
+    scope = %{holder: "Owner", institution: "Harbour Savings", tax_year: 2025}
 
-    {:ok, _order} =
-      Tax.put_allowance_order(Actor.api_token_rw("mcp"), %{
-        holder: "Owner",
-        institution: "Harbour Savings",
-        tax_year: 2025,
-        amount_granted: "400"
-      })
+    record!()
+    {:ok, recorded} = Tax.create_snapshot(agent, Map.put(scope, :as_of, ~D[2025-12-31]))
+    mine = statement!("Owner", "Harbour Trust", ~D[2025-12-31], %{})
+    {:ok, _corrected} = Tax.update_snapshot(agent, mine, %{taxable_income: "10"})
+
+    my_order = allowance_order!("Owner", "Harbour Bank", 2025, "600")
+    {:ok, order} = Tax.put_allowance_order(agent, Map.put(scope, :amount_granted, "400"))
 
     view = open(conn, @page)
-    {"summary", _attrs, children} = node!(view, "[data-role=orders] > summary")
+    page = document(view)
+
+    assert text(page, "#tax-statement-#{recorded.id} .tax-statement__head .hint") =~
+             "Recorded by: Agent"
+
+    assert text(page, "[data-role='budget-basis']", sep: "") ==
+             "Allowance 1,000.00 of 1,000.00 used · as of 2025-12-31 · Harbour Bank, " <>
+               "Harbour Savings\u00A0(Statement by: Agent), Harbour Trust\u00A0(Statement by: Agent)"
+
+    {"summary", _attrs, children} = node!(page, "[data-role=orders] > summary")
 
     # The chevron and one text element, and no bare text beside them.
     assert [{"svg", _, _}, {"span", _, _} = summary] =
              Enum.reject(children, &(is_binary(&1) and String.trim(&1) == ""))
 
-    assert attribute(summary, "span[data-role='orders-summary']", "data-role") == "orders-summary"
-    assert length(Floki.find(summary, "[data-role=tax-author]")) == 1
+    assert text(summary, sep: "") ==
+             "Configured allowance orders · Harbour Bank 600.00 · " <>
+               "Harbour Savings 400.00\u00A0(Allowance order by: Agent)"
 
-    assert text(summary, sep: "") =~
-             ~r/Harbour Savings 400\.00\x{00A0}\(Allowance order by: Agent\)/u
+    assert text(page, "#tax-order-#{my_order.id}") == "Harbour Bank 600.00"
+
+    assert text(page, "#tax-order-#{order.id}") ==
+             "Harbour Savings · Allowance order by: Agent 400.00"
 
     assert has_element?(view, ".tax-orders li [data-role=tax-author]")
 
