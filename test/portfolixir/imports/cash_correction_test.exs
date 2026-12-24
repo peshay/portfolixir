@@ -23,7 +23,9 @@ defmodule Portfolixir.Imports.CashCorrectionTest do
   import Portfolixir.DatabaseProbe, only: [capture_queries: 1, entries_since: 1, journal_mark: 0]
   import Portfolixir.PPExport
   import Portfolixir.StoredRows, only: [overwrite!: 2]
-  import Portfolixir.WorldFixtures, only: [portfolio!: 1, put_rate!: 3]
+
+  import Portfolixir.WorldFixtures,
+    only: [add_depot: 2, create_security!: 1, portfolio!: 1, put_rate!: 3]
 
   alias Portfolixir.Actor
   alias Portfolixir.Derived
@@ -35,6 +37,7 @@ defmodule Portfolixir.Imports.CashCorrectionTest do
   alias Portfolixir.Ledger
   alias Portfolixir.Ledger.SettlementGuard
   alias Portfolixir.Ledger.Transaction
+  alias Portfolixir.Lifecycle
   alias Portfolixir.Portfolios
 
   @arbolia %{"name" => "Arbolia Inc.", "isin" => "USEXMPL10014", "currency" => "EUR"}
@@ -679,6 +682,77 @@ defmodule Portfolixir.Imports.CashCorrectionTest do
     assert [%Item{row: 3, state: :edited} = line] = listed(preview, portfolio)
     assert line.edited_on == Date.utc_today()
     assert lines([line]) == [{3, "10", "9", "-1", [gross_amount: {"10", "9"}]}]
+  end
+
+  # User story (ADR-0053 A11):
+  # As the operator who corrected only the tax or the fee of an imported
+  # dividend, which leaves its cash as it is,
+  # I want the re-drop to name the dividend as edited since its import and
+  # leave it,
+  # so that no confirm rewrites a booking I already put right.
+  #
+  # Acceptance criteria:
+  # - Betrag 11.54 with 2.41 of tax and a Gesamtpreis of 9.13, stored under
+  #   the older reading at 11.54: once its tax is set to 2.40, or a fee of
+  #   0.10 entered, its line reads edited today and the confirm writes nothing.
+  test "A11: a tax or a fee set by hand is an edit" do
+    preview =
+      parse!(
+        csv([
+          "2026-03-02;Einlage;;;;1.100,00;;;1.100,00;Test-Cash;;;",
+          "2026-05-15;Dividende;Arbolia Inc.;10;;11,54;;2,41;9,13;Test-Cash;;;"
+        ]),
+        "dividend.csv"
+      )
+
+    for {name, figures} <- [{"the tax", %{taxes: "2.40"}}, {"the fee", %{fees: "0.10"}}] do
+      portfolio = portfolio!(name)
+      apply_beside!(old_reading(preview), portfolio)
+      assert {name, states(listed(preview, portfolio))} == {name, [{3, :confirm}]}
+
+      portfolio |> booking("dividend") |> edit!(figures)
+      assert [%Item{} = line] = listed(preview, portfolio)
+      assert {name, line.state, line.edited_on} == {name, :edited, Date.utc_today()}
+      assert lines([line]) == [{3, "11.54", "9.13", "-2.41", [gross_amount: {"11.54", "9.13"}]}]
+      assert {name, written(fn -> correct!(preview, portfolio) end)} == {name, %{}}
+    end
+  end
+
+  # User story (ADR-0053 A11, ADR-0050 §7 to §9):
+  # As the operator who, after an import under the older reading, merged the
+  # sale's cash account, its depot and its security into others,
+  # I want the sale still corrected,
+  # so that a merge's re-pointing never counts as an edit of mine.
+  test "A11: a sale that merges moved keeps its confirm" do
+    portfolio = portfolio!("Merged since")
+    apply!(old_reading(one_sale("15:30")), portfolio)
+    sale = booking(portfolio, "sell")
+    kept = add_depot(portfolio, cash_name: "Kept Cash", depot_name: "Kept Depot")
+    security = create_security!(name: "Arbolia Kept", ticker: nil)
+
+    merges = [
+      cash_account_id:
+        {kept.cash.id, &Lifecycle.preview_cash_merge/2, &Lifecycle.merge_cash_account/4},
+      securities_account_id:
+        {kept.depot.id, &Lifecycle.preview_depot_merge/2, &Lifecycle.merge_depot/4},
+      security_id: {security.id, &Lifecycle.preview_security_merge/2, &Lifecycle.merge_security/4}
+    ]
+
+    for {field, {target, preview, merge}} <- merges do
+      source = Map.fetch!(sale, field)
+      {:ok, plan} = preview.(source, target)
+
+      {:ok, _record, :applied} =
+        merge.(Actor.owner_ui(), source, target, %{plan_digest: plan.plan_digest})
+
+      assert Map.fetch!(booking(portfolio, "sell"), field) == target
+      items = listed(one_sale("15:30"), portfolio)
+      assert {field, states(items)} == {field, [{3, :confirm}]}
+      assert {field, lines(items)} == {field, [@one_sale_line]}
+    end
+
+    assert [%Item{row: 3}] = correct!(one_sale("15:30"), portfolio)
+    assert digits(booking(portfolio, "sell").gross_amount) == "95"
   end
 
   # User story (ADR-0053 A11 and its amendment of 2026-12-24, ADR-0015):
