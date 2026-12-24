@@ -1,7 +1,8 @@
 defmodule PortfolixirWeb.ApiV1StatedCashTest do
-  # ADR-0053, amendment of 2026-11-02 (#1371): the identity the building
-  # batch pins, at the JSON API. Risk tier (how a stored booking is
-  # corrected, ADR-0036): every figure is an exact Decimal string.
+  # ADR-0053, amendment of 2026-11-02 (#1371) and second one of 2026-12-24
+  # (#1669): the identity the building batch pins, at the JSON API. Risk tier
+  # (how a stored booking is corrected, ADR-0036): every figure is an exact
+  # Decimal string.
   use PortfolixirWeb.ConnCase, async: true
 
   import Portfolixir.WorldFixtures, only: [base_world: 1, create_security!: 1, sell!: 3]
@@ -14,6 +15,8 @@ defmodule PortfolixirWeb.ApiV1StatedCashTest do
   alias Portfolixir.Repo
 
   @required "is required when quantity, price, fees, taxes or buy/sell change on a booking that stores its cash"
+
+  @settlement "is required when quantity, price, fees, taxes, buy/sell or the cash change on a booking that stores its settlement"
 
   # Every field a booking stores that a refused PATCH could move.
   @figures [
@@ -314,36 +317,93 @@ defmodule PortfolixirWeb.ApiV1StatedCashTest do
     assert cash_balance(conn, world.cash.id) == "-816"
   end
 
-  # Acceptance criteria (what the scope leaves to ADR-0015's settlement
-  # guard, Sprint 35 L1):
-  # - A cross-currency buy with its legs (a USD security, booked in EUR from
-  #   a EUR account, settlement 800.00 EUR, cash 806.00) takes a PATCH of
-  #   its price alone: its cash is related to its settlement, not to
-  #   quantity × price.
-  test "a cross-currency trade with its legs stays the settlement guard's", %{conn: conn} do
-    world = base_world(name: "Legs Kept", cash_name: "LK Cash", depot_name: "LK Depot")
-    usd = create_security!(name: "Legs Kept Inc.", ticker: "LKI", currency: "USD")
+  # User story (ADR-0053, second amendment of 2026-12-24; ADR-0015, #1669):
+  # As the operator whose agent corrects an imported trade of a dollar
+  # security paid from my euro account over the API (and over MCP, whose
+  # portfolixir.transactions.update sends this same PATCH),
+  # I want the PATCH refused until it states the euros the account moved and
+  # the dollars they bought beside the new figure,
+  # so that the balance, the cost and the shares keep telling of one trade.
+  #
+  # Acceptance criteria:
+  # - A buy of 10 at 181.818 EUR, cash and settlement 1818.18 EUR, 2000.00
+  #   USD: quantity 5 alone answers 422 on each of the three amounts, and the
+  #   row and the balance stay. With 909.09, 909.09 and 1000.00 stated it is
+  #   stored; the balance reads -909.09 and the rate is the two amounts'.
+  # - A sale's price alone is refused the same way.
+  # - A trade priced in its security's currency stays the settlement
+  #   guard's: its price alone is stored.
+  test "a trade booked in its account's currency states its settlement with its cash",
+       %{conn: conn} do
+    world = base_world(name: "Legs Stated", cash_name: "LS Cash", depot_name: "LS Depot")
+    usd = create_security!(name: "Legs Stated Inc.", ticker: "LSI", currency: "USD")
 
-    {:ok, buy} =
-      Ledger.create_transaction(Actor.owner_ui(), %{
-        portfolio_id: world.portfolio.id,
-        securities_account_id: world.depot.id,
-        cash_account_id: world.cash.id,
-        security_id: usd.id,
-        type: "buy",
-        date: ~D[2026-04-15],
-        quantity: "10",
-        price: "80.00",
-        fees: "5.00",
-        taxes: "1.00",
-        currency_code: "EUR",
-        gross_amount: "806.00",
-        settlement_amount: "800.00",
-        security_amount: "880.00"
+    abroad = fn type, fields ->
+      book!(
+        world,
+        usd,
+        Map.merge(
+          %{
+            type: type,
+            quantity: "10",
+            price: "181.818",
+            gross_amount: "1818.18",
+            settlement_amount: "1818.18",
+            security_amount: "2000.00"
+          },
+          fields
+        )
+      )
+    end
+
+    each_amount = %{
+      "gross_amount" => [@required],
+      "settlement_amount" => [@settlement],
+      "security_amount" => [@settlement]
+    }
+
+    buy = abroad.("buy", %{})
+    stored = figures(buy.id)
+
+    assert %{"errors" => ^each_amount} =
+             conn |> patch_tx(buy.id, %{"quantity" => "5"}) |> json_response(422)
+
+    assert figures(buy.id) == stored
+    assert cash_balance(conn, world.cash.id) == "-1818.18"
+
+    halved = %{
+      "quantity" => "5",
+      "gross_amount" => "909.09",
+      "settlement_amount" => "909.09",
+      "security_amount" => "1000.00"
+    }
+
+    assert %{"data" => data} = conn |> patch_tx(buy.id, halved) |> json_response(200)
+
+    assert Map.take(data, ["settlement_fx_rate" | Map.keys(halved)]) ==
+             %{halved | "security_amount" => "1000"} |> Map.put("settlement_fx_rate", "0.90909")
+
+    assert cash_balance(conn, world.cash.id) == "-909.09"
+
+    sale =
+      abroad.("sell", %{
+        quantity: "2",
+        gross_amount: "363.64",
+        settlement_amount: "363.64",
+        security_amount: "400"
       })
 
-    assert %{"data" => %{"price" => "82", "gross_amount" => "806"}} =
-             conn |> patch_tx(buy.id, %{"price" => "82.00"}) |> json_response(200)
+    stored = figures(sale.id)
+
+    assert %{"errors" => ^each_amount} =
+             conn |> patch_tx(sale.id, %{"price" => "190.00"}) |> json_response(422)
+
+    assert figures(sale.id) == stored
+
+    in_dollars = abroad.("buy", %{currency_code: "USD", price: "200.00"})
+
+    assert %{"data" => %{"price" => "210", "gross_amount" => "1818.18"}} =
+             conn |> patch_tx(in_dollars.id, %{"price" => "210.00"}) |> json_response(200)
   end
 
   # Acceptance criteria (the plan's carry-forward, D-7: a money identity is
@@ -443,15 +503,19 @@ defmodule PortfolixirWeb.ApiV1StatedCashTest do
   # Acceptance criteria:
   # - The buy of 10 at 80.00, cash 806.00 and settlement 800.00, booked in EUR
   #   from a EUR account in a USD security: a PATCH of the EUR security with
-  #   price 90.00 answers 422 on gross_amount naming 906.00, the rule's own
-  #   message, and nothing moves; with gross_amount 906.00 (and the
-  #   settlement 900.00 the settlement guard relates to it) it is stored.
+  #   price 90.00 answers 422 on gross_amount, required with a new price as on
+  #   every row in its account's currency, and nothing moves; stated as the
+  #   kept 806.00 it is refused naming 906.00; with gross_amount 906.00 (and
+  #   the settlement 900.00 the settlement guard relates to it) it is stored.
   # - The security-mode row booked in USD from the EUR account, 10 at 90.00
   #   USD: a PATCH of the EUR security and currency EUR alone, no figure
   #   changed, answers 422 on gross_amount naming 906.00 against the kept
   #   cash 806.00, and nothing moves.
-  # - A cross-currency row that stays cross-currency keeps the settlement
-  #   guard's rule: a PATCH of the price alone is stored.
+  # - A row booked in EUR that moves to a GBP security stays booked in its
+  #   account's currency: a price sent with it states the settlement too.
+  # - The security-mode row booked in USD, its currency PATCHed to EUR alone,
+  #   is a trade in its account's currency from then on: 10 at 90.00 EUR are
+  #   not its cash of 806.00, so it is refused naming 906.00.
   test "an update that brings a cross-currency trade into one currency states its cash",
        %{conn: conn} do
     world = base_world(name: "Into One", cash_name: "IO Cash", depot_name: "IO Depot")
@@ -462,12 +526,17 @@ defmodule PortfolixirWeb.ApiV1StatedCashTest do
     buy = cross_buy!(world, usd, "EUR", "80.00", "880.00")
     stored = figures(buy.id)
 
-    assert %{"errors" => %{"gross_amount" => [priced]}} =
-             conn
-             |> patch_tx(buy.id, %{"security_id" => eur.id, "price" => "90.00"})
-             |> json_response(422)
+    priced = %{"security_id" => eur.id, "price" => "90.00"}
 
-    assert priced == "does not match quantity × price, fees and taxes — expected 906.00"
+    for {cash, refusal} <- [
+          {%{}, @required},
+          {%{"gross_amount" => "806.00"},
+           "does not match quantity × price, fees and taxes — expected 906.00"}
+        ] do
+      assert %{"errors" => %{"gross_amount" => [^refusal]}} =
+               conn |> patch_tx(buy.id, Map.merge(priced, cash)) |> json_response(422)
+    end
+
     assert figures(buy.id) == stored
     assert Repo.get!(Transaction, buy.id).security_id == usd.id
 
@@ -494,11 +563,23 @@ defmodule PortfolixirWeb.ApiV1StatedCashTest do
              |> json_response(200)
 
     still_cross = cross_buy!(world, usd, "EUR", "80.00", "880.00")
+    stored = figures(still_cross.id)
 
-    assert %{"data" => %{"price" => "82", "gross_amount" => "806"}} =
+    assert %{"errors" => errors} =
              conn
              |> patch_tx(still_cross.id, %{"security_id" => gbp.id, "price" => "82.00"})
-             |> json_response(200)
+             |> json_response(422)
+
+    assert Enum.sort(Map.keys(errors)) == ~w(gross_amount security_amount settlement_amount)
+    assert figures(still_cross.id) == stored
+
+    stored = figures(security_mode.id)
+
+    assert %{"errors" => %{"gross_amount" => [relabelled]}} =
+             conn |> patch_tx(security_mode.id, %{"currency_code" => "EUR"}) |> json_response(422)
+
+    assert relabelled == "does not match quantity × price, fees and taxes — expected 906.00"
+    assert figures(security_mode.id) == stored
   end
 
   # --- S35 closing act end ---
@@ -520,9 +601,10 @@ defmodule PortfolixirWeb.ApiV1StatedCashTest do
   #   the open lot 810.00.
   # - A delivery of 10 at 80.00 with a gross_amount of 500.00: a PATCH to a
   #   buy answers 422 naming 800.00, and nothing moves.
-  # - A cross-currency dividend that becomes a buy with its legs is the
-  #   settlement guard's: its cash is related to its settlement, not to
-  #   quantity × price.
+  # - A EUR dividend of a USD security that becomes a buy with its
+  #   settlement is booked in its account's currency too: its cash of 806.00
+  #   is refused beside 10 at 82.00 with 6.00 of costs, naming 826.00, and
+  #   stored beside 10 at 80.00.
   test "a dividend or a delivery turned into a buy states a cash its figures give",
        %{conn: conn} do
     world = base_world(name: "Retyped", cash_name: "RT Cash", depot_name: "RT Depot")
@@ -571,18 +653,26 @@ defmodule PortfolixirWeb.ApiV1StatedCashTest do
     usd = create_security!(name: "Retyped Inc.", ticker: "RTI", currency: "USD")
     abroad = book!(world, usd, %{type: "dividend", gross_amount: "806.00"})
 
+    as_buy = %{
+      "type" => "buy",
+      "quantity" => "10",
+      "price" => "82.00",
+      "fees" => "5.00",
+      "taxes" => "1.00",
+      "settlement_amount" => "800.00",
+      "security_amount" => "880.00"
+    }
+
+    stored = figures(abroad.id)
+
+    assert %{"errors" => %{"gross_amount" => [mismatch]}} =
+             conn |> patch_tx(abroad.id, as_buy) |> json_response(422)
+
+    assert mismatch == "does not match quantity × price, fees and taxes — expected 826.00"
+    assert figures(abroad.id) == stored
+
     assert %{"data" => %{"type" => "buy", "gross_amount" => "806"}} =
-             conn
-             |> patch_tx(abroad.id, %{
-               "type" => "buy",
-               "quantity" => "10",
-               "price" => "82.00",
-               "fees" => "5.00",
-               "taxes" => "1.00",
-               "settlement_amount" => "800.00",
-               "security_amount" => "880.00"
-             })
-             |> json_response(200)
+             conn |> patch_tx(abroad.id, %{as_buy | "price" => "80.00"}) |> json_response(200)
   end
 
   # User story:

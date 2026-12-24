@@ -374,9 +374,11 @@ defmodule PortfolixirWeb.TransactionSettlementFormTest do
   # as a USD booking.
   #
   # Acceptance criteria:
-  # - It opens without a settlement, its currency line naming the account's.
+  # - It opens without the settlement of a USD booking, its currency line
+  #   naming the account's.
   # - A note changes nothing else; a corrected fee moves the cash with it
-  #   and leaves the settlement, so the two still agree.
+  #   and leaves the settlement, so the two still agree. The rate, which the
+  #   row did not store, is the one its two amounts give (ADR-0015).
   test "an imported row in the account's currency is corrected as it was booked",
        %{conn: conn, world: world, usd: usd} do
     imported = import_in_euros!(world, usd)
@@ -388,13 +390,14 @@ defmodule PortfolixirWeb.TransactionSettlementFormTest do
     assert text(view, @currency) == "Currency: EUR"
     assert input(view, :settlement_mode) == "account"
 
-    for {typed, moved} <- [
-          {[notes: "checked"], %{notes: "checked"}},
-          {[fees: "2"], %{notes: "checked", fees: "2", gross_amount: "1820.18"}}
-        ] do
-      view |> edit(imported) |> save(typed)
-      assert {typed, figures(imported)} == {typed, Map.merge(before, moved)}
-    end
+    save(view, notes: "checked")
+    assert figures(imported) == %{before | notes: "checked"}
+
+    view |> edit(imported) |> change(:fees, "2") |> save()
+
+    assert figures(imported) ==
+             %{before | notes: "checked", fees: "2", gross_amount: "1820.18"}
+             |> Map.put(:settlement_fx_rate, "0.90909")
   end
 
   # User story (docs/handbook/transactions.md, "Correcting a booking"):

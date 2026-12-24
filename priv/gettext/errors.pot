@@ -223,6 +223,11 @@ msgstr ""
 msgid "is required when quantity, price, fees, taxes or buy/sell change on a booking that stores its cash"
 msgstr ""
 
+## #1669 (ADR-0053, amendment of 2026-12-24): a trade booked in its
+## account's currency states its settlement with its cash.
+msgid "is required when quantity, price, fees, taxes, buy/sell or the cash change on a booking that stores its settlement"
+msgstr ""
+
 msgid "does not match quantity × price, fees and taxes — expected %{expected}"
 msgstr ""
 

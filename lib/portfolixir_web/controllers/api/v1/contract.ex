@@ -45,6 +45,45 @@ defmodule PortfolixirWeb.Api.V1.Contract do
   # Newest first.
   @entries [
     %{
+      version: 45,
+      # The decisions of 2026-12-24 on what a booking states and a figure counts.
+      # Each item stands between its own markers.
+      date: ~D[2026-12-24],
+      summary:
+        Enum.join(
+          [
+            # --- #1669 begin ---
+            "#1669 (ADR-0053, amendment of 2026-12-24): a trade booked in its cash " <>
+              "account's currency while its security has another one states its settlement " <>
+              "with its cash when a figure of it changes, and the cash-mismatch read lists " <>
+              "such rows. No endpoint or tool is added; no stored booking is touched."
+            # --- #1669 end ---
+          ],
+          " "
+        ),
+      endpoints: [],
+      tools: [],
+      parameters: [
+        # --- #1669 begin ---
+        "PATCH /api/v1/transactions/:id on a trade booked in its cash account's currency " <>
+          "while its security has another one (portfolixir.transactions.update, whose " <>
+          "description says so), no parameter added: a change of quantity, price, fees, " <>
+          "taxes, buy/sell or the cash states gross_amount, settlement_amount and " <>
+          "security_amount, those the row stores, or answers 422 on each one left out, " <>
+          "where 10 at 181.818 EUR for 1818.18 EUR = 2000.00 USD, corrected to 5 alone, kept " <>
+          "both amounts of 10; a cash that misses quantity × price with its fees and taxes " <>
+          "answers 422 errors.gross_amount as on a one-currency trade",
+        "GET /api/v1/transactions/cash_mismatch (portfolixir.transactions.cash_mismatch), " <>
+          "no field added: it lists such trades too, whose settlement_amount kept them off " <>
+          "it; note and remedy say so"
+        # --- #1669 end ---
+      ],
+      removed_endpoints: [],
+      removed_tools: [],
+      prompts: [],
+      removed_prompts: []
+    },
+    %{
       version: 44,
       date: ~D[2026-12-24],
       summary:

@@ -315,17 +315,27 @@ defmodule Portfolixir.FiguresDocsTest do
          "*1 transfer across two currencies not summed*",
          "the average cost the security's **Holdings** tab states",
          "starts at the *Opening value* card's figure",
-         "booked in one currency — the trade's, its cash account's and its security's"
+         "carries no settlement amount or is booked in its cash account's currency",
+         "the drawer fills in 909.09 EUR, 909.09 EUR and 1,000.00 USD"
        ]},
       {@handbook_de,
        says: [
          "*1 Umbuchung über zwei Währungen nicht summiert*",
          "die Durchschnittskosten, die der Reiter **Bestände** des Wertpapiers nennt",
          "die erste Zeile beginnt also beim Betrag der Karte *Anfangswert*",
-         "in einer Währung gebucht ist — der des Trades, seines Verrechnungskontos und seines Wertpapiers"
+         "keinen Abrechnungsbetrag trägt oder in der Währung seines Verrechnungskontos gebucht ist",
+         "trägt die Buchungsleiste 909,09 EUR, 909,09 EUR und 1.000,00 USD ein"
        ]},
-      {@api, says: ["a `settlement_amount` exempts only a cross-currency trade"]},
-      {@api_de, says: ["nimmt ein `settlement_amount` nur einen Trade über Währungen hinweg aus"]}
+      {@api,
+       says: [
+         "A `settlement_amount` exempts only a trade priced in its security's currency",
+         "states `gross_amount` 909.09, `settlement_amount` 909.09 and `security_amount` 1000.00"
+       ]},
+      {@api_de,
+       says: [
+         "Ein `settlement_amount` nimmt nur einen Trade aus, der den Preis in der Währung seines Wertpapiers führt",
+         "gibt `gross_amount` 909.09, `settlement_amount` 909.09 und `security_amount` 1000.00 an"
+       ]}
     ])
   end
 

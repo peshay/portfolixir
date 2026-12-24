@@ -344,13 +344,13 @@ automatically."); its actions hold **Show all bookings** and, for splits of
 one security, **Record split** on that security. The split note names each
 portfolio the split misses and the shares it held before the date.
 `?dq=cash_mismatch` lists every buy or sell that stores its cash and either
-carries no settlement amount or is booked in one currency — the trade's, its
-cash account's and its security's — whose cash misses quantity × price with
-its fees and taxes. Since Sprint 35 (issue #1493) a settlement amount takes
-such a one-currency trade neither off the list nor past the rule when it is
-corrected: it exempts only a trade across currencies, which *The cash and
-the settlement agree* (below) checks. Editing a trade across currencies so
-that it is booked in one currency — another security or cash account —
+carries no settlement amount or is booked in its cash account's currency,
+whose cash misses quantity × price with its fees and taxes. A trade booked in
+its account's currency is listed also when its security has another one, such
+as an imported one whose quantity was once corrected without its cash (issue
+#1669). A settlement amount exempts only a trade priced in its security's
+currency, which *The cash and the settlement agree* (below) checks. Editing a
+trade across currencies so that it is booked in one currency — another security or cash account —
 shows the amount field with its stored cash; the save checks it against
 the figures and drops the trade's settlement figures. Each row's
 amount gets a second line with the figure the check compares: *from its
@@ -492,6 +492,19 @@ settlement figures beside it. The drawer keeps such a booking in its currency
 is in another currency is refused with the currencies the trade could be booked
 in, because the price and the cash would become pounds or dollars unchanged:
 delete the booking and record it on that depot with its statement's figures.
+
+Beside the cash, **Amount (EUR)**, the drawer shows both sides of the
+settlement: **Settlement amount (EUR)**, the trade before fees and taxes, and
+**Settlement amount (USD)**, the same trade in the security's currency. A
+changed quantity, price, fee, tax or type fills in all three with what the new
+figures give at the booking's own rate, and a note names that rate. A changed
+amount fills in the other two. Saving takes what the fields state, so enter
+the statement's figures where they differ. Example: 10 shares at 181.818 EUR,
+1,818.18 EUR for 2,000.00 USD. Corrected to 5 shares, the drawer fills in
+909.09 EUR, 909.09 EUR and 1,000.00 USD. A save that leaves one of them empty
+is refused on that field, and so is an amount that does not fit the figures.
+Before this rule (issue #1669, ADR-0053) such a correction kept the money of
+all 10 shares; the data-quality check *cash mismatch* lists those bookings.
 
 **Correcting a trade stored without its legs** (issue #1335). An import made
 before the history backfill could derive settlement legs may have stored a

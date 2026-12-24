@@ -2256,15 +2256,19 @@ defmodule Portfolixir.Ledger do
   amount it stores in the old one's (`StatedCash.validate_new_currency/2`):
   nothing is converted, and nothing is kept as an amount of the new currency.
 
+  An edit of a stored-cash trade's figures states its cash, and of one booked
+  in its account's currency with a settlement that settlement too
+  (`StatedCash.validate/3`, which takes `opts`).
+
   An edit that moves the booking onto another cash account locks that
   account before the booking's row, in the cash merge's order (#1214). An
   update PostgreSQL aborts in a lock cycle all the same (40P01), or whose
   lock wait times out, writes nothing and answers `{:error, :raced}`: read
   the booking again and retry.
   """
-  def update_transaction(%Actor{} = actor, %Transaction{} = transaction, attrs)
-      when is_map(attrs),
-      do: update_transaction(actor, transaction, attrs, Multi.new())
+  def update_transaction(%Actor{} = actor, %Transaction{} = transaction, attrs, opts \\ [])
+      when is_map(attrs) and is_list(opts),
+      do: write_update(actor, transaction, attrs, opts, Multi.new())
 
   @doc """
   Stores the three ADR-0015 settlement legs derived for an imported
@@ -2304,7 +2308,7 @@ defmodule Portfolixir.Ledger do
         end
       end)
 
-    update_transaction(actor, transaction, legs, still_without_legs)
+    write_update(actor, transaction, legs, [], still_without_legs)
   end
 
   # #1196: the fields the settlement backfill derives a row's legs from.
@@ -2319,7 +2323,7 @@ defmodule Portfolixir.Ledger do
     end)
   end
 
-  defp update_transaction(actor, transaction, attrs, %Multi{} = precondition) do
+  defp write_update(actor, transaction, attrs, opts, %Multi{} = precondition) do
     attrs = derive_settlement_fx_rate(attrs)
 
     # The changeset starts from the row as stored, re-read under its lock by
@@ -2335,9 +2339,10 @@ defmodule Portfolixir.Ledger do
       stored
       |> Transaction.changeset(put_depot_cash_account(attrs, depot))
       |> validate_booked_on_depot(depot)
-      # ADR-0053, amendment of 2026-11-02 (#1371): an edit of a stored-cash
-      # trade's quantity, price, fees or taxes states its cash, to the cent.
-      |> StatedCash.validate(attrs)
+      # ADR-0053, amendment of 2026-11-02 (#1371) and second one of
+      # 2026-12-24 (#1669): an edit of a stored-cash trade's quantity, price,
+      # fees or taxes states its cash, to the cent, and its settlement.
+      |> StatedCash.validate(attrs, opts)
       |> keep_split_facts()
       |> validate_cash_account_currency()
       # ADR-0015: a stored amount never changes its currency unsaid.

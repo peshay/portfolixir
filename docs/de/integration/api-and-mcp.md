@@ -3546,20 +3546,18 @@ Beispiel-Payloads für Konten:
   Prüfungen eine allgemeine Änderung umgehen würde. Ein falscher Split wird
   als Ganzes gelöscht (`DELETE /api/v1/splits/:transaction_id`, unten) und
   neu gebucht. Ein Kauf oder Verkauf, der seinen Betrag (`gross_amount`)
-  speichert und entweder keinen `settlement_amount` trägt oder in einer
-  Währung gebucht ist — sein `currency_code` der seines Verrechnungskontos
-  und seines Wertpapiers —, hält seinen Betrag mit seinen Zahlen zusammen
-  (ADR-0053, Ergänzung vom 2026-11-02, #1371). Seit Sprint 35 (#1493)
-  nimmt ein `settlement_amount` nur einen Trade über Währungen hinweg aus,
-  den die Abrechnungsprüfung von ADR-0015 prüft; bei einem Trade in einer
-  Währung war er ein Weg an der Regel vorbei. Eine Änderung, die einen
-  gespeicherten Trade über Währungen hinweg in einer Währung bucht — eine
-  neue `security_id` oder ein neuer `currency_code`, durch die seine
-  Währung die seines Verrechnungskontos und seines Wertpapiers ist —,
+  speichert und entweder keinen `settlement_amount` trägt oder als
+  `currency_code` den seines Verrechnungskontos, hält seinen Betrag mit
+  seinen Zahlen zusammen (ADR-0053, Ergänzung vom 2026-11-02, #1371, und
+  zweite vom 2026-12-24, #1669). Ein `settlement_amount` nimmt nur einen
+  Trade aus, der den Preis in der Währung seines Wertpapiers führt und in
+  der seines Kontos bezahlt ist; ihn prüft die Abrechnungsprüfung von
+  ADR-0015. Eine Änderung, die einen solchen Trade in der Währung seines
+  Kontos bucht — eine neue `security_id` oder ein neuer `currency_code` —,
   fällt ebenfalls unter die Regel: Der Betrag, den sie behält oder angibt,
-  muss zu seinen Zahlen passen, auch wenn sich keine Zahl ändert (der
-  Abschluss von Sprint 35). Dasselbe gilt für eine Änderung, die eine andere
-  Buchungsart zu einem solchen Kauf oder Verkauf macht: Eine Dividende mit
+  muss zu seinen Zahlen passen, auch wenn sich keine Zahl ändert. Dasselbe
+  gilt für eine Änderung, die eine andere Buchungsart zu einem solchen Kauf
+  oder Verkauf macht: Eine Dividende mit
   einem Betrag von 100,00, die zu einem Kauf von 10 zu 81,00 wird, antwortet
   mit 422 auf `errors.gross_amount` und nennt 810,00, bis die Änderung einen
   passenden Betrag angibt. In einer anderen Währung als der des
@@ -3583,7 +3581,20 @@ Beispiel-Payloads für Konten:
   daher auf den Cent geprüft (10 neu zu 81,00: 0,01; eine korrigierte
   Gebühr bei 10 zu gespeicherten 80,00: 0,06). Ein allein angegebener
   `gross_amount`, der vom gespeicherten abweicht, wird ebenso gegen die
-  gespeicherten Zahlen geprüft. Eine Änderung keiner davon
+  gespeicherten Zahlen geprüft. Ein Trade, der in der Währung seines
+  Verrechnungskontos gebucht ist, während sein Wertpapier eine andere hat —
+  ein USD-Wertpapier, von einem EUR-Konto bezahlt, wie es ein Import aus
+  Portfolio Performance speichert —, gibt mit dem Betrag auch seine
+  Abrechnung an (#1669): Jede dieser Änderungen, auch ein neuer
+  `gross_amount` allein, gibt `settlement_amount` und `security_amount` an,
+  soweit die Zeile sie speichert, sonst antwortet die API mit 422 auf jedem
+  Feld, das fehlt oder null ist ("is required when quantity, price, fees,
+  taxes, buy/sell or the cash change on a booking that stores its
+  settlement"). Die Abrechnungsprüfung vergleicht den ersten mit dem
+  Betrag, und `settlement_fx_rate` folgt aus den beiden, wenn die Änderung
+  ihn nicht angibt. Beispiel: 10 zu 181,818 EUR, 1818,18 EUR = 2000,00 USD,
+  auf 5 korrigiert, gibt `gross_amount` 909.09, `settlement_amount` 909.09
+  und `security_amount` 1000.00 an. Eine Änderung keiner davon
   (eine Notiz, ein Datum, ein Konto) braucht keinen Betrag. Der gespeicherte
   Betrag ist die Zahl des Brokers und wird nie neu abgeleitet; eine
   Fremdwährungszeile ohne ihre Beine wird in der Währung geprüft, in der sie
@@ -4116,9 +4127,9 @@ Beispiel-Payloads für Konten:
   Betrag nicht zu ihren Zahlen passt** (#1371; ADR-0053, Ergänzung vom
   2026-11-02): jeden gespeicherten Kauf oder Verkauf mit `gross_amount` und
   entweder ohne `settlement_amount` oder mit einem `currency_code`, der der
-  seines Verrechnungskontos und seines Wertpapiers ist (seit Sprint 35,
-  #1493, steht ein solcher Trade in einer Währung mit gespeichertem
-  `settlement_amount` auch darin, und `note` nennt den Umfang), dessen
+  seines Verrechnungskontos ist (seit #1669 auch, wenn sein Wertpapier eine
+  andere Währung hat, etwa ein importierter Trade, dessen Menge ohne seinen
+  Betrag korrigiert wurde; `note` nennt den Umfang), dessen
   Betrag nicht zu Menge × Kurs plus
   Gebühren und Steuern (Kauf) bzw. abzüglich (Verkauf) passt, wie der PATCH
   oben Passen liest (`tolerance_rule` sagt wie) — eine Zeile, die vor der Regel bearbeitet wurde und deren
@@ -4131,7 +4142,8 @@ Beispiel-Payloads für Konten:
   bestanden hat, erscheint nicht. Selbstbeschreibend mit `as_of`, `note` und `remedy`:
   den Betrag im Buchungsformular (Bearbeiten) oder als `gross_amount` mit
   `PATCH /api/v1/transactions/:id` angeben, den abgerechneten oder den, den
-  die Zahlen ergeben; eine innerhalb ihrer Toleranz angegebene Zeile
+  die Zahlen ergeben, mit `settlement_amount` und `security_amount`, wo die
+  Zeile sie in zwei Währungen speichert; eine innerhalb ihrer Toleranz angegebene Zeile
   verlässt die Liste. Rein lesend und ohne Obergrenze; nichts wird umgeschrieben.
 - `GET /api/v1/transactions/cross_currency_transfer` liefert die
   **Umbuchungen über zwei Währungen** (#1490): jeden gespeicherten

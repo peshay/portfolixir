@@ -1,7 +1,7 @@
 defmodule Portfolixir.Ledger.StatedCashTest do
-  # ADR-0053, amendment of 2026-11-02. Risk tier (how a stored booking is
-  # corrected, ADR-0036): every figure is an exact Decimal, every figure
-  # synthetic.
+  # ADR-0053, amendment of 2026-11-02 and second one of 2026-12-24. Risk tier
+  # (how a stored booking is corrected, ADR-0036): every figure is an exact
+  # Decimal, every figure synthetic.
   use Portfolixir.DataCase, async: true
 
   import Portfolixir.Assertions, only: [digits: 1]
@@ -20,6 +20,7 @@ defmodule Portfolixir.Ledger.StatedCashTest do
   alias Portfolixir.Repo
 
   @required "is required when quantity, price, fees, taxes or buy/sell change on a booking that stores its cash"
+  @settlement "is required when quantity, price, fees, taxes, buy/sell or the cash change on a booking that stores its settlement"
   @blank "can't be blank"
 
   setup do
@@ -32,8 +33,8 @@ defmodule Portfolixir.Ledger.StatedCashTest do
     }
   end
 
-  # The five stored trades the tables edit, each with its cash as a file or
-  # a statement gave it.
+  # The stored trades the tables edit, each with its cash as a file or a
+  # statement gave it.
   #
   # - `:buy`: 10 at 80.00, fees 5.00, taxes 1.00: 806.00.
   # - `:sell`: 4 at 90.00, fees 3.00, taxes 2.50: 354.50.
@@ -41,6 +42,12 @@ defmodule Portfolixir.Ledger.StatedCashTest do
   # - `:fraction`: 2.9 at 34.15, which is 99.035: 99.04.
   # - `:legless`: the buy in a USD security, booked in EUR without its
   #   settlement (ADR-0015, amendment of 2026-11-01): 806.00.
+  # - `:abroad`: the USD security paid in EUR as an import books it, 10 at
+  #   181.818 EUR: 1,818.18 EUR = 2,000.00 USD.
+  # - `:abroad_sell`: 4 of it at 90.00 EUR, fees 3.00, taxes 2.50: 354.50,
+  #   settled 360.00 EUR = 450.00 USD.
+  # - `:in_dollars`: 10 at 200.00 USD, as the drawer books it: 1,818.18 EUR =
+  #   2,000.00 USD.
   defp stored!(:buy, w), do: import_trade!(w, w.security, "buy", ~w(10 80.00 5.00 1.00 806.00))
   defp stored!(:sell, w), do: import_trade!(w, w.security, "sell", ~w(4 90.00 3.00 2.50 354.50))
 
@@ -53,18 +60,39 @@ defmodule Portfolixir.Ledger.StatedCashTest do
   defp stored!(:legless, w),
     do: import_trade!(w, w.foreign, "buy", ~w(10 80.00 5.00 1.00 806.00))
 
-  defp import_trade!(%{world: world}, security, type, [quantity, price, fees, taxes, cash]) do
-    MergeWorlds.import_row!(
-      Map.merge(trade_attrs(world, security), %{
-        type: type,
-        quantity: quantity,
-        price: price,
-        fees: fees,
-        taxes: taxes,
-        gross_amount: cash
-      }),
-      "#{type}-#{security.id}-#{System.unique_integer([:positive])}"
-    )
+  defp stored!(:abroad, w) do
+    legs = settled("1818.18", "2000.00", "0.90909")
+    import_trade!(w, w.foreign, "buy", ~w(10 181.818 0 0 1818.18), legs)
+  end
+
+  defp stored!(:abroad_sell, w) do
+    legs = settled("360.00", "450.00", "0.8")
+    import_trade!(w, w.foreign, "sell", ~w(4 90.00 3.00 2.50 354.50), legs)
+  end
+
+  defp stored!(:in_dollars, w) do
+    legs = Map.put(settled("1818.18", "2000.00", "0.90909"), :currency_code, "USD")
+    import_trade!(w, w.foreign, "buy", ~w(10 200.00 0 0 1818.18), legs)
+  end
+
+  defp settled(settlement, security, rate),
+    do: %{settlement_amount: settlement, security_amount: security, settlement_fx_rate: rate}
+
+  defp import_trade!(%{world: world}, security, type, figures, fields \\ %{}) do
+    [quantity, price, fees, taxes, cash] = figures
+
+    world
+    |> trade_attrs(security)
+    |> Map.merge(%{
+      type: type,
+      quantity: quantity,
+      price: price,
+      fees: fees,
+      taxes: taxes,
+      gross_amount: cash
+    })
+    |> Map.merge(fields)
+    |> MergeWorlds.import_row!("#{type}-#{security.id}-#{System.unique_integer([:positive])}")
   end
 
   defp trade_attrs(world, security) do
@@ -114,16 +142,17 @@ defmodule Portfolixir.Ledger.StatedCashTest do
 
   # User story:
   # As the operator whose trade carries a settlement amount,
-  # I want the stated-cash rule to call a trade "booked in one currency"
-  # only when its currency, its cash account's and its security's are all
-  # known and the same,
+  # I want the stated-cash rule to call a trade "booked in its cash account's
+  # currency" only when its currency, its cash account and its security are
+  # all known and the first two agree,
   # so that a trade the rule cannot place (an update that clears its cash
   # account or its security, a currency not given) keeps the exemption its
   # settlement amount gives it, and is left to the required fields' own
   # refusal.
   test "a trade the rule cannot place keeps the settlement amount's exemption",
-       %{world: world, security: security} = context do
-    assert StatedCash.one_currency?("EUR", world.cash.id, security.id)
+       %{world: world, security: security, foreign: foreign} = context do
+    assert StatedCash.in_account_currency?("EUR", world.cash.id, security.id)
+    assert StatedCash.in_account_currency?("EUR", world.cash.id, foreign.id)
 
     for {currency, cash_id, security_id} <- [
           {"USD", world.cash.id, security.id},
@@ -131,7 +160,7 @@ defmodule Portfolixir.Ledger.StatedCashTest do
           {"EUR", nil, security.id},
           {"EUR", world.cash.id, nil}
         ] do
-      refute StatedCash.one_currency?(currency, cash_id, security_id)
+      refute StatedCash.in_account_currency?(currency, cash_id, security_id)
     end
 
     settled = %{stored!(:buy, context) | settlement_amount: Decimal.new("800.00")}
@@ -139,6 +168,9 @@ defmodule Portfolixir.Ledger.StatedCashTest do
     assert StatedCash.applies?(settled)
     refute StatedCash.applies?(%{settled | cash_account_id: nil})
     refute StatedCash.applies?(%{settled | security_id: nil})
+
+    assert StatedCash.applies?(stored!(:abroad, context))
+    refute StatedCash.applies?(stored!(:in_dollars, context))
   end
 
   # User story:
@@ -231,6 +263,126 @@ defmodule Portfolixir.Ledger.StatedCashTest do
     assert outcomes == rows
   end
 
+  # User story (ADR-0053, second amendment of 2026-12-24; ADR-0015):
+  # As the operator correcting an imported trade of a dollar security paid
+  # from my euro account,
+  # I want its settlement stated with its cash when a figure changes,
+  # so that the euros the account moved, the dollars they bought and the
+  # shares never tell of two trades.
+  #
+  # Acceptance criteria:
+  # - A changed quantity, price, fee, tax or side alone is refused on the
+  #   cash, on the settlement amount and on the security amount; so is one
+  #   that leaves out or empties any of them, on that one. A cash changed
+  #   alone asks for the other two.
+  # - The booking is as it was.
+  test "a trade booked in its account's currency is refused on each amount left out", context do
+    all = ~w(gross_amount settlement_amount security_amount)a
+    halved = %{"quantity" => "5", "gross_amount" => "909.09"}
+    both = Map.put(halved, "settlement_amount", "909.09")
+
+    rows = [
+      {:abroad, %{"quantity" => "5"}, all},
+      {:abroad, %{"price" => "190.00"}, all},
+      {:abroad, %{"fees" => "1.00"}, all},
+      {:abroad, %{"taxes" => "1.00"}, all},
+      {:abroad, %{"type" => "sell"}, all},
+      {:abroad_sell, %{"quantity" => "2"}, all},
+      {:abroad_sell, %{"price" => "91.00"}, all},
+      {:abroad, halved, all -- [:gross_amount]},
+      {:abroad, both, [:security_amount]},
+      {:abroad, Map.put(both, "security_amount", nil), [:security_amount]},
+      {:abroad, Map.merge(both, %{"settlement_amount" => "", "security_amount" => "1000"}),
+       [:settlement_amount]},
+      {:abroad, %{"gross_amount" => "1818.19"}, all -- [:gross_amount]}
+    ]
+
+    outcomes =
+      for {stored, attrs, _fields} <- rows, do: {stored, attrs, refusals(stored, attrs, context)}
+
+    assert outcomes ==
+             for({stored, attrs, fields} <- rows, do: {stored, attrs, Map.new(fields, &asked/1)})
+  end
+
+  defp asked(:gross_amount), do: {:gross_amount, [@required]}
+  defp asked(leg), do: {leg, [@settlement]}
+
+  # Every reason an edit is refused for, by field; the row is as it was.
+  defp refusals(stored, attrs, context) do
+    row = stored!(stored, context)
+    before = figures(row)
+    assert {:error, changeset} = edit(row, attrs)
+    assert figures(row) == before
+    errors_on(changeset)
+  end
+
+  # User story (ADR-0053, second amendment of 2026-12-24; ADR-0015):
+  # As the operator stating the three amounts of such a corrected trade,
+  # I want them held against its new figures and against each other,
+  # so that a typo in one is named and the broker's rounding stands.
+  #
+  # Acceptance criteria:
+  # - The cash agrees with quantity × price with the fees and taxes, all in
+  #   the account's currency, to the cent; an unchanged price keeps its own
+  #   rounding, 5 × 0.0005 for 181.818.
+  # - The settlement amount agrees with that cash (ADR-0015's guard), and
+  #   the rate is what the two amounts give.
+  # - A trade priced in its security's currency is left to that guard: its
+  #   quantity × price is in dollars, its cash in euros.
+  test "the amounts stated for a trade in its account's currency agree with its figures",
+       context do
+    halved = &Map.merge(%{"quantity" => "5"}, legs(&1, &2, &3))
+    wrong = %{gross_amount: ["does not match quantity × price, fees and taxes — expected 909.09"]}
+
+    apart = %{
+      gross_amount: [
+        "must equal the settlement amount plus fees and taxes (1818.18), within 0.01"
+      ]
+    }
+
+    rows = [
+      {:abroad, halved.("909.09", "909.09", "1000"), ~w(909.09 909.09 1000 0.90909)},
+      {:abroad, halved.("909.1", "909.1", "1000"), ~w(909.1 909.1 1000 0.9091)},
+      {:abroad, halved.("909.11", "909.11", "1000"), wrong},
+      {:abroad, halved.("1818.18", "1818.18", "2000"), wrong},
+      {:abroad, halved.("909.09", "1818.18", "2000"), apart},
+      {:abroad, Map.merge(%{"price" => "190"}, legs("1900", "1900", "2090")),
+       ~w(1900 1900 2090 0.909091)},
+      {:abroad, Map.merge(%{"fees" => "5"}, legs("1823.18", "1818.18", "2000")),
+       ~w(1823.18 1818.18 2000 0.90909)},
+      {:abroad_sell, Map.merge(%{"quantity" => "2"}, legs("174.5", "180", "225")),
+       ~w(174.5 180 225 0.8)},
+      {:abroad_sell, Map.merge(%{"taxes" => "0"}, legs("357", "360", "450")),
+       ~w(357 360 450 0.8)},
+      {:in_dollars, %{"price" => "210"}, ~w(1818.18 1818.18 2000 0.90909)}
+    ]
+
+    outcomes =
+      for {stored, attrs, _outcome} <- rows do
+        row = stored!(stored, context)
+
+        case edit(row, attrs) do
+          {:ok, _updated} ->
+            assert Map.take(figures(row), Map.keys(attrs)) == attrs
+            fields = ~w(gross_amount settlement_amount security_amount settlement_fx_rate)
+            {stored, attrs, Enum.map(fields, &figures(row)[&1])}
+
+          {:error, changeset} ->
+            {stored, attrs, errors_on(changeset)}
+        end
+      end
+
+    assert outcomes == rows
+  end
+
+  defp legs(cash, settlement, security) do
+    %{
+      "gross_amount" => cash,
+      "settlement_amount" => settlement,
+      "security_amount" => security
+    }
+  end
+
   # User story:
   # As the operator noting something on a trade,
   # I want its stored cash kept without stating it,
@@ -243,7 +395,9 @@ defmodule Portfolixir.Ledger.StatedCashTest do
       {stored!(:buy, context), %{"notes" => "checked", "date" => ~D[2026-03-03]}, "806"},
       {stored!(:buy, context), %{"price" => "80", "fees" => "5", "notes" => "same"}, "806"},
       {stored!(:buy, context), %{"gross_amount" => "806", "notes" => "same cash"}, "806"},
-      {misses, %{"notes" => "checked"}, "500"}
+      {misses, %{"notes" => "checked"}, "500"},
+      {stored!(:abroad, context), %{"notes" => "checked", "quantity" => "10"}, "1818.18"},
+      {stored!(:abroad, context), %{"security_amount" => "2010"}, "1818.18"}
     ]
 
     for {row, attrs, cash} <- rows do

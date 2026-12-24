@@ -294,7 +294,8 @@ defmodule PortfolixirWeb.ApiV1RateOnlyTradeRefusalTest do
   # - A stored rate-only cross-currency trade answers 422 on gross_amount when
   #   a PATCH changes only its securities_account_id.
   # - A trade that carries its amounts passes the settlement check on the
-  #   same PATCHes as before.
+  #   same PATCHes as before; booked in its account's currency, 10 at 100.00
+  #   USD is 10 at 90.00 EUR, the price its cash of 900.00 has (#1669).
   describe "an update that changes the currency, the account or the depot" do
     test "a currency change on a same-currency rate-only trade is refused", %{world: w} do
       id = same_currency_rate_only_buy!(w)
@@ -343,7 +344,7 @@ defmodule PortfolixirWeb.ApiV1RateOnlyTradeRefusalTest do
                json_response(patch_tx(id, %{"cash_account_id" => eur.cash.id}), 200)
 
       assert %{"data" => %{"currency_code" => "EUR"}} =
-               json_response(patch_tx(id, %{"currency_code" => "EUR"}), 200)
+               json_response(patch_tx(id, %{"currency_code" => "EUR", "price" => "90"}), 200)
 
       assert Decimal.equal?(Repo.get!(Transaction, id).gross_amount, Decimal.new("900"))
     end

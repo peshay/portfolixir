@@ -3232,16 +3232,14 @@ Example account payloads:
   generic update would pass by. A wrong split is deleted whole
   (`DELETE /api/v1/splits/:transaction_id`, below) and booked again. A buy
   or a sell that stores its cash (`gross_amount`) and either no
-  `settlement_amount` or is booked in one currency — its `currency_code`
-  its cash account's and its security's — keeps its cash with its figures
-  (ADR-0053, amendment of 2026-11-02, #1371). Since Sprint 35 (#1493) a
-  `settlement_amount` exempts only a cross-currency trade, which ADR-0015's
-  settlement guard checks; on a one-currency trade it was a way past the
-  rule. An update that books a stored cross-currency trade in one
-  currency — a new `security_id` or `currency_code` that makes its
-  currency its cash account's and its security's — falls under the rule
-  too: the cash it keeps or states must agree with its figures, even when
-  no figure changes (Sprint 35's closing act). So does an update that turns
+  `settlement_amount` or a `currency_code` that is its cash account's keeps
+  its cash with its figures (ADR-0053, amendment of 2026-11-02, #1371, and
+  second one of 2026-12-24, #1669). A `settlement_amount` exempts only a
+  trade priced in its security's currency and paid in its account's, which
+  ADR-0015's settlement guard checks. An update that books such a trade in
+  its account's currency — a new `security_id` or `currency_code` — falls
+  under the rule too: the cash it keeps or states must agree with its
+  figures, even when no figure changes. So does an update that turns
   another kind into such a buy or sell: a dividend with a cash of 100.00
   patched to a buy of 10 at 81.00 answers 422 on `errors.gross_amount` naming
   810.00, until the update states a cash that agrees. Booked in another
@@ -3262,6 +3260,18 @@ Example account payloads:
   re-priced to 81.00: 0.01; a fee corrected on 10 at a stored 80.00: 0.06).
   A `gross_amount` stated alone, different from the stored one, is checked
   against the stored figures the same way.
+  A trade booked in its cash account's currency while its security has
+  another one — a USD security paid from a EUR account, as a Portfolio
+  Performance import stores it — states its settlement with its cash
+  (#1669): each of these updates, and a new `gross_amount` alone, states
+  `settlement_amount` and `security_amount` too, those the row stores, or it
+  answers 422 on each one left out or null ("is required when quantity,
+  price, fees, taxes, buy/sell or the cash change on a booking that stores
+  its settlement"). The settlement guard compares the first with the cash,
+  and `settlement_fx_rate` follows from the two unless the update states it.
+  Example: 10 at 181.818 EUR, 1818.18 EUR = 2000.00 USD, corrected to 5,
+  states `gross_amount` 909.09, `settlement_amount` 909.09 and
+  `security_amount` 1000.00.
   An update of none of these (a note, a date, an account) needs no cash.
   The stored cash is the broker's figure, so it is never re-derived; a
   cross-currency row stored without its legs is checked in the currency it
@@ -3744,9 +3754,9 @@ Example account payloads:
 - `GET /api/v1/transactions/cash_mismatch` returns the **trades whose cash
   misses their figures** (#1371; ADR-0053, amendment of 2026-11-02): every
   stored buy or sell with a `gross_amount` and either no `settlement_amount`
-  or a `currency_code` that is its cash account's and its security's (since
-  Sprint 35, #1493, such a one-currency trade stored with a
-  `settlement_amount` is listed too, and `note` states the scope) whose
+  or a `currency_code` that is its cash account's (since #1669 also where
+  its security has another currency, such as an imported trade whose
+  quantity was corrected without its cash; `note` states the scope) whose
   cash does not agree with quantity × price plus fees and taxes (a buy),
   less them (a sale), as the PATCH above reads agreement (`tolerance_rule`
   says how) — a row edited before the rule, whose cash balance reads the stored cash while its FIFO lots and
@@ -3758,7 +3768,9 @@ Example account payloads:
   not listed. Self-describing with `as_of`, a `note` and a `remedy`:
   state the cash in the booking form (Edit) or as `gross_amount` with
   `PATCH /api/v1/transactions/:id`, the amount settled or the one the
-  figures give; a row stated within its tolerance leaves the list. Read-only and
+  figures give, with `settlement_amount` and `security_amount` where the row
+  stores them in two currencies; a row stated within its tolerance leaves
+  the list. Read-only and
   uncapped; nothing is rewritten.
 - `GET /api/v1/transactions/cross_currency_transfer` returns the **cash
   transfers across two currencies** (#1490): every stored `cash_transfer`

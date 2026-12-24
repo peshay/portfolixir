@@ -215,6 +215,11 @@ msgstr "führt %{currency}, das empfangende Konto %{counter_currency}: eine Umbu
 msgid "is required when quantity, price, fees, taxes or buy/sell change on a booking that stores its cash"
 msgstr "ist anzugeben, wenn sich Menge, Preis, Gebühren, Steuern oder Kauf/Verkauf einer Buchung ändern, die ihren Betrag speichert"
 
+## #1669 (ADR-0053, amendment of 2026-12-24): a trade booked in its
+## account's currency states its settlement with its cash.
+msgid "is required when quantity, price, fees, taxes, buy/sell or the cash change on a booking that stores its settlement"
+msgstr "ist anzugeben, wenn sich Menge, Preis, Gebühren, Steuern, Kauf/Verkauf oder der Betrag einer Buchung ändern, die ihre Abrechnung speichert"
+
 msgid "does not match quantity × price, fees and taxes — expected %{expected}"
 msgstr "passt nicht zu Menge × Preis, Gebühren und Steuern — erwartet %{expected}"
 

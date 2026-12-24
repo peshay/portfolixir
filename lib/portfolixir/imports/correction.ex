@@ -787,7 +787,9 @@ defmodule Portfolixir.Imports.Correction do
 
         offered
         |> Enum.reduce_while([], fn %Item{} = item, corrected ->
-          case Ledger.update_transaction(actor, item.transaction, stated(item)) do
+          case Ledger.update_transaction(actor, item.transaction, stated(item),
+                 rounded_price: true
+               ) do
             {:ok, _transaction} -> {:cont, [item | corrected]}
             {:error, reason} -> {:halt, {:error, %{row: item.row, reason: reason}}}
           end
@@ -801,17 +803,21 @@ defmodule Portfolixir.Imports.Correction do
     )
   end
 
-  # ADR-0053, amendment of 2026-11-02 (#1371): a write that changes a
-  # stored-cash trade's price states its cash. A JSON price corrected alone
-  # (A11) was derived from the cash the row keeps, so the confirm states
-  # that cash; the changes listed and journaled are the item's own.
-  defp stated(%Item{
-         changes: changes,
-         transaction: %Transaction{gross_amount: %Decimal{} = cash}
-       }),
-       do: Map.put_new(changes, :gross_amount, cash)
+  # ADR-0053, amendment of 2026-11-02 (#1371) and second one of 2026-12-24
+  # (#1669): a write that changes a stored-cash trade's price states its cash
+  # and the settlement stored beside it. A JSON price corrected alone (A11)
+  # was derived from the cash the row keeps, so the confirm states what the
+  # row stores, and the write takes the price as the rounded figure it is
+  # (`rounded_price`, as the import took it); the changes listed and
+  # journaled are the item's own.
+  @stated_fields [:gross_amount, :settlement_amount, :security_amount, :settlement_fx_rate]
 
-  defp stated(%Item{changes: changes}), do: changes
+  defp stated(%Item{changes: changes, transaction: %Transaction{} = stored}) do
+    stored
+    |> Map.take(@stated_fields)
+    |> Map.reject(fn {_field, amount} -> is_nil(amount) end)
+    |> Map.merge(changes)
+  end
 
   defp offered?(%Item{}, :all), do: true
 

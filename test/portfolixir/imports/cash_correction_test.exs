@@ -788,6 +788,50 @@ defmodule Portfolixir.Imports.CashCorrectionTest do
     assert realized(portfolio) == "-5"
   end
 
+  # User story (ADR-0053 A11, amendment of 2026-11-02 and second one of
+  # 2026-12-24, ADR-0015):
+  # As the operator whose large JSON purchase holds the file's cash but the
+  # older price,
+  # I want the confirm to write the price alone, whichever currency the
+  # security trades in,
+  # so that a price the file rounds to six places is taken as the import took
+  # it, and neither the cash nor the settlement moves.
+  #
+  # Acceptance criteria:
+  # - 123,456.789 shares for 1,000,000.00 EUR, 4.90 of it a fee: the price
+  #   8.099960 misses the cash by 0.05, its own rounding, and is written.
+  # - Of a USD security the settlement, 999,995.10 EUR = 1,249,993.88 USD,
+  #   and its rate stay as stored.
+  test "a JSON purchase's rounded price is written alone, its settlement kept" do
+    put_rate!("USD", ~D[2026-01-01], "1.25")
+
+    for {currency, legs} <- [
+          {"EUR", [nil, nil, nil]},
+          {"USD", ["999995.1", "1249993.875", "0.8"]}
+        ] do
+      portfolio = portfolio!("Rounded price #{currency}")
+      security = %{"name" => "Rounded Price #{currency} Inc.", "currency" => currency}
+      fee = %{"units" => [%{"type" => "FEE", "amount" => num("4.90")}]}
+      bought = {"123456.789", "1000000.00"}
+      file = parse!(json([purchase(@accounts, security, bought, "2026-01-16", fee)]))
+
+      apply!(file, portfolio)
+      buy = booking(portfolio, "buy")
+
+      assert {currency,
+              Enum.map(
+                [:settlement_amount, :security_amount, :settlement_fx_rate],
+                &digits(Map.fetch!(buy, &1))
+              )} ==
+               {currency, legs}
+
+      overwrite!(buy, price: Decimal.new("8.10"))
+
+      assert {currency, written(fn -> correct!(file, portfolio) end)} ==
+               {currency, %{buy.id => [price: {"8.1", "8.09996"}]}}
+    end
+  end
+
   defp realized(portfolio) do
     %{closed_trades: [trade]} =
       Ledger.list_trades_for_security(booking(portfolio, "sell").security_id,

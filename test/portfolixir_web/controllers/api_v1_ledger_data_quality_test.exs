@@ -175,8 +175,13 @@ defmodule PortfolixirWeb.ApiV1LedgerDataQualityTest do
   #   figure a Decimal string, and the row's tolerance (0.01 plus 10 ×
   #   0.005, the price's own rounding).
   # - A row within a cent, a row without a stored cash and a cross-currency
-  #   row with its settlement amount (the settlement check's) are not
+  #   row priced in its security's currency (the settlement check's) are not
   #   listed.
+  # - A row booked in its cash account's currency while its security has
+  #   another one is listed with its settlement amount: its cash and its
+  #   figures are in one currency (ADR-0053, second amendment of 2026-12-24,
+  #   #1669). The example is the buy whose quantity was corrected from 10 to
+  #   5 alone. The remedy names its settlement figures.
   # - The response is self-describing (as_of, note, remedy) and the read
   #   writes nothing.
   test "GET /api/v1/transactions/cash_mismatch lists the stored cash that misses its figures",
@@ -190,14 +195,20 @@ defmodule PortfolixirWeb.ApiV1LedgerDataQualityTest do
     _within = insert_trade!(world, security, ~D[2026-04-16], %{gross_amount: "816.01"})
     # No stored cash: the ledger books the figures.
     _derived = insert_trade!(world, security, ~D[2026-04-17], %{gross_amount: nil})
-    # A cross-currency row with its settlement amount: the settlement
-    # check's row (a USD security, booked in EUR from the EUR account).
+    # A USD security paid from the EUR account: booked in USD it is the
+    # settlement check's row, booked in EUR this check's.
     usd = create_security!(name: "Cash Mismatch Inc.", ticker: "CMI", currency: "USD")
+    settled = %{gross_amount: "806.00", settlement_amount: "800.00"}
+    _in_dollars = insert_trade!(world, usd, ~D[2026-04-18], Map.put(settled, :currency, "USD"))
 
-    _legs =
-      insert_trade!(world, usd, ~D[2026-04-18], %{
-        gross_amount: "806.00",
-        settlement_amount: "800.00"
+    halved =
+      insert_trade!(world, usd, ~D[2026-04-19], %{
+        gross_amount: "1818.18",
+        settlement_amount: "1818.18",
+        security_amount: "2000.00",
+        quantity: "5",
+        price: "181.818",
+        costs: "0"
       })
 
     before = transaction_count()
@@ -216,7 +227,9 @@ defmodule PortfolixirWeb.ApiV1LedgerDataQualityTest do
     assert data["remedy"] ==
              "State the cash in the booking form (Edit) or as gross_amount with PATCH " <>
                "/api/v1/transactions/:id: the amount settled, or the one the figures give. " <>
-               "Nothing is changed automatically."
+               "A trade that stores its settlement in two currencies states " <>
+               "settlement_amount and security_amount with it. Nothing is changed " <>
+               "automatically."
 
     assert data["rows"] == [
              %{
@@ -236,6 +249,24 @@ defmodule PortfolixirWeb.ApiV1LedgerDataQualityTest do
                "derived_cash" => "816",
                "difference" => "-10",
                "tolerance" => "0.06"
+             },
+             %{
+               "id" => halved.id,
+               "portfolio_id" => world.portfolio.id,
+               "security_id" => usd.id,
+               "security_name" => "Cash Mismatch Inc.",
+               "cash_account_id" => world.cash.id,
+               "date" => "2026-04-19",
+               "type" => "buy",
+               "currency_code" => "EUR",
+               "quantity" => "5",
+               "price" => "181.818",
+               "fees" => "0",
+               "taxes" => "0",
+               "stored_cash" => "1818.18",
+               "derived_cash" => "909.09",
+               "difference" => "909.09",
+               "tolerance" => "0.0125"
              }
            ]
 
@@ -286,6 +317,10 @@ defmodule PortfolixirWeb.ApiV1LedgerDataQualityTest do
   # A buy stored before ADR-0053's amendment of 2026-11-02 (an old edit),
   # inserted below the ledger the way the rate-only rows are.
   defp insert_trade!(world, security, date, money) do
+    decimal = fn field, default ->
+      with text when is_binary(text) <- Map.get(money, field, default), do: Decimal.new(text)
+    end
+
     {:ok, row} =
       Repo.transaction(fn ->
         {type, _label} = Actor.to_columns(Actor.owner_ui())
@@ -298,14 +333,14 @@ defmodule PortfolixirWeb.ApiV1LedgerDataQualityTest do
           security_id: security.id,
           type: "buy",
           date: date,
-          quantity: Decimal.new("10"),
-          price: Decimal.new("81.00"),
-          fees: Decimal.new("5.00"),
-          taxes: Decimal.new("1.00"),
-          currency_code: "EUR",
-          gross_amount: money.gross_amount && Decimal.new(money.gross_amount),
-          settlement_amount:
-            Map.get(money, :settlement_amount) && Decimal.new(money.settlement_amount)
+          quantity: decimal.(:quantity, "10"),
+          price: decimal.(:price, "81.00"),
+          fees: decimal.(:costs, "5.00"),
+          taxes: decimal.(:costs, "1.00"),
+          currency_code: Map.get(money, :currency, "EUR"),
+          gross_amount: decimal.(:gross_amount, nil),
+          settlement_amount: decimal.(:settlement_amount, nil),
+          security_amount: decimal.(:security_amount, nil)
         })
       end)
 
