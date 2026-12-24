@@ -495,11 +495,6 @@ async function tabs(page) {
 
   await open(page, "/securities/" + ids.security + "?tab=trades");
   await ask("list", "a security's pane", () => drawnAs(page, ".detail-pane", { padding: "12px" }));
-  for (const [label, selector, color] of [
-    ["a gain", "td.is-positive", "var(--color-positive)"],
-    ["a loss", "td.is-negative", "var(--color-danger)"],
-    ["a figure there is none of", "td.trade-pa--na", "var(--color-text-muted)"]
-  ]) await ask("list", label, () => drawnAs(page, "#detail-closed-trades-table " + selector, { color }));
   await ask("list", "what stands around the closed trades", async () => [
     ...(await drawnAs(page, "#detail-closed-trades-note", { margin: "0px 0px 8px" })),
     ...(await drawnAs(page, "#detail-closed-trades-basis", { marginTop: "8px" }))

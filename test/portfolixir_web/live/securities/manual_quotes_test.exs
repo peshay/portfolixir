@@ -1,7 +1,7 @@
 defmodule PortfolixirWeb.Securities.ManualQuotesTest do
   # What the Quotes tab says about manual quotes, drawn without a page (T-9;
   # board ux-design-2026-10-01/03-quote-release, pick G3-A). How the quotes
-  # are counted is catalog/quotes_manual_summary_test.exs.
+  # are counted is catalog/quotes_test.exs.
   use ExUnit.Case, async: true
 
   import Phoenix.LiveViewTest, only: [render_component: 2]

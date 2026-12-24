@@ -105,8 +105,8 @@ defmodule PortfolixirWeb.Browser.SecurityPageTest do
 
   # User story (#450, #1010, #1029, #1142):
   # As the operator reading the securities and a security's trades,
-  # I want the app dense without the browser's zoom, a column's sort a head
-  # and not a button and a loss red,
+  # I want the app dense without the browser's zoom, and a column's sort a
+  # head and not a button,
   # so that more records fit the screen and each part looks like what it is.
   #
   # Acceptance criteria:
@@ -114,10 +114,10 @@ defmodule PortfolixirWeb.Browser.SecurityPageTest do
   #   around it, the top bar is 52 px high, a security's pane keeps 12 px;
   #   nothing is zoomed or scaled.
   # - A head that sorts has no ground, edge or shadow, and shows its arrow.
-  # - Of the closed trades a gain is green, a loss red, a figure there is
-  #   none of muted; the note above and the line below keep 8 px.
+  # - The note above the closed trades and the line below keep 8 px. What
+  #   colour their figures have is table_anatomy_test.exs.
   test "the list and a security's pane are dense and drawn as tables", %{found: found} do
-    assert found["list"] == %{"rows" => 9, "wrong" => []}
+    assert found["list"] == %{"rows" => 6, "wrong" => []}
   end
 
   # The note of the asset classes outside the set has no gutter, at either
