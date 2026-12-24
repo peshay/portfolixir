@@ -111,6 +111,37 @@ defmodule Portfolixir.Portfolios.BondsTest do
     assert reading.two_scales == nil
   end
 
+  # User story (ADR-0052 §2; ADR-0004, amendment of 2026-12-03, point 1):
+  # As the operator who holds a dollar bond that trades in euros and has bought
+  # more of it since the day I ask about,
+  # I want the nominal of that day's units in the currency the bond is
+  # denominated in,
+  # so that neither a later purchase nor the trading currency is read into it.
+  #
+  # Acceptance criteria:
+  # - 100 units held on 2 October are a nominal of 10000 USD on that day; the 50
+  #   bought on the 20th count from the 20th.
+  # - The basis names the currency.
+  test "the nominal is that of the units held on the day read, in the face value's currency" do
+    world = base_world()
+    bond = bond!(%{face_value_currency_code: "USD"})
+    buy!(world, bond, quantity: "100", price: "98.50", date: ~D[2026-03-12])
+    buy!(world, bond, quantity: "50", price: "97.25", date: ~D[2026-10-20])
+
+    read =
+      for day <- [@as_of, ~D[2026-10-19], ~D[2026-10-20]] do
+        %{quantity: quantity, nominal_held: nominal} = Bonds.reading(bond, as_of: day)
+        assert nominal.computation_basis.reference =~ "the face value's currency, USD"
+        {day, digits(quantity), digits(nominal.amount), nominal.currency_code}
+      end
+
+    assert read == [
+             {@as_of, "100", "10000", "USD"},
+             {~D[2026-10-19], "100", "10000", "USD"},
+             {~D[2026-10-20], "150", "15000", "USD"}
+           ]
+  end
+
   # User story (#330, the two-scales guard; bond discovery, point 5; closing
   # act on U7, finding 4; #1068, D-15, board 02 pin 4):
   # As the operator whose export may have booked a bond's nominal as its
