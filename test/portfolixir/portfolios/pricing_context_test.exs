@@ -7,28 +7,29 @@ defmodule Portfolixir.Portfolios.PricingContextTest do
 
   import Portfolixir.WorldFixtures,
     only: [
+      assign!: 2,
       base_world: 1,
-      add_depot: 2,
-      create_security!: 1,
       buy!: 3,
+      category!: 2,
+      create_security!: 1,
       cross_trade!: 3,
       deliver_untraded!: 4,
       deposit!: 3,
       deposit!: 4,
+      further_depot: 3,
       portfolio!: 1,
       put_quote!: 3,
       put_rate!: 3,
-      split!: 3
+      put_targets!: 2,
+      split!: 3,
+      tree!: 1
     ]
 
-  alias Portfolixir.Actor
   alias Portfolixir.Catalog.Quotes
-  alias Portfolixir.Classifications
   alias Portfolixir.Fx
   alias Portfolixir.Ledger
   alias Portfolixir.Portfolios.Allocation
   alias Portfolixir.Portfolios.PricingContext
-  alias Portfolixir.Portfolios.Targets
   alias Portfolixir.Portfolios.Valuation
 
   # A multi-portfolio, multi-currency, quote/trade-price-mixed fixture.
@@ -49,16 +50,7 @@ defmodule Portfolixir.Portfolios.PricingContextTest do
     eur_c = base_world(name: "Synthetic Portfolio C", currency: "EUR")
     pence = base_world(name: "Synthetic Pence Portfolio", currency: "GBX")
 
-    nok_pair =
-      Map.merge(
-        eur_c,
-        add_depot(eur_c.portfolio,
-          currency: "NOK",
-          cash_name: "Synthetic NOK Cash",
-          depot_name: "Synthetic NOK Depot"
-        )
-      )
-
+    nok_pair = further_depot(eur_c, "Synthetic NOK", "NOK")
     securities = securities()
 
     seed_eur_a(eur_a, securities)
@@ -184,43 +176,6 @@ defmodule Portfolixir.Portfolios.PricingContextTest do
     )
   end
 
-  # A recursive Decimal-aware comparison: every Decimal is compared with
-  # `Decimal.equal?/2` and every other term with `==`, reporting the exact path
-  # of the first difference. Structural equality is asserted on top, so a
-  # numerically-equal-but-differently-scaled Decimal is caught too.
-  defp assert_identical(left, right), do: assert_identical(left, right, [])
-
-  defp assert_identical(%Decimal{} = left, %Decimal{} = right, path) do
-    assert Decimal.equal?(left, right),
-           "#{render_path(path)}: #{Decimal.to_string(left)} != #{Decimal.to_string(right)}"
-  end
-
-  defp assert_identical(left, right, path)
-       when is_map(left) and is_map(right) and not is_struct(left) and not is_struct(right) do
-    assert Map.keys(left) |> Enum.sort() == Map.keys(right) |> Enum.sort(),
-           "#{render_path(path)}: different keys"
-
-    Enum.each(left, fn {key, value} ->
-      assert_identical(value, Map.fetch!(right, key), path ++ [key])
-    end)
-  end
-
-  defp assert_identical(left, right, path) when is_list(left) and is_list(right) do
-    assert length(left) == length(right), "#{render_path(path)}: different length"
-
-    left
-    |> Enum.zip(right)
-    |> Enum.with_index()
-    |> Enum.each(fn {{l, r}, index} -> assert_identical(l, r, path ++ [index]) end)
-  end
-
-  defp assert_identical(left, right, path) do
-    assert left == right, "#{render_path(path)}: #{inspect(left)} != #{inspect(right)}"
-  end
-
-  defp render_path([]), do: "root"
-  defp render_path(path), do: path |> Enum.map_join(".", &to_string/1)
-
   defp position(valuation, security_id) do
     Enum.find(valuation.positions, &(&1.security_id == security_id))
   end
@@ -286,57 +241,33 @@ defmodule Portfolixir.Portfolios.PricingContextTest do
 
   test "Allocation.for_portfolio/3 returns Decimal-identical results with and without a context" do
     w = world()
-    classification = steering_tree(w)
+    tree = steering_tree(w)
     context = PricingContext.for_all_portfolios("EUR")
 
     for portfolio <- [w.eur_a.portfolio, w.usd_b.portfolio, w.eur_c.portfolio] do
-      {:ok, without} = Allocation.for_portfolio(portfolio.id, classification.id)
+      {:ok, without} = Allocation.for_portfolio(portfolio.id, tree.id)
 
       {:ok, with_context} =
-        Allocation.for_portfolio(portfolio.id, classification.id, pricing_context: context)
+        Allocation.for_portfolio(portfolio.id, tree.id, pricing_context: context)
 
-      assert_identical(without, with_context)
       assert without == with_context
     end
   end
 
+  # A tree every security is filed in, with targets in portfolios A, B and C.
   defp steering_tree(w) do
-    {:ok, classification} =
-      Classifications.create_classification(Actor.owner_ui(), %{name: "Synthetic Strategy"})
+    tree = tree!("Synthetic Strategy")
 
-    {:ok, core} =
-      Classifications.create_category(Actor.owner_ui(), %{
-        classification_id: classification.id,
-        name: "Synthetic Core"
-      })
+    [core, satellite] =
+      for name <- ["Core", "Satellite"], do: category!(tree, "Synthetic #{name}")
 
-    {:ok, satellite} =
-      Classifications.create_category(Actor.owner_ui(), %{
-        classification_id: classification.id,
-        name: "Synthetic Satellite"
-      })
+    for {key, security} <- w.securities,
+        do: assign!(security, if(key in [:eur, :usd], do: core, else: satellite))
 
-    for {key, security} <- w.securities do
-      category = if key in [:eur, :usd], do: core, else: satellite
+    for world <- [w.eur_a, w.usd_b, w.eur_c],
+        do: put_targets!(world, [{core, "0.7"}, {satellite, "0.3"}])
 
-      {:ok, _} =
-        Classifications.assign_security(
-          Actor.owner_ui(),
-          security.id,
-          classification.id,
-          category.id
-        )
-    end
-
-    for portfolio <- [w.eur_a.portfolio, w.usd_b.portfolio, w.eur_c.portfolio] do
-      {:ok, _} =
-        Targets.set_targets(Actor.owner_ui(), portfolio.id, classification.id, [
-          %{"category_id" => core.id, "target_weight" => "0.7"},
-          %{"category_id" => satellite.id, "target_weight" => "0.3"}
-        ])
-    end
-
-    classification
+    tree
   end
 
   # User story:
@@ -391,7 +322,11 @@ defmodule Portfolixir.Portfolios.PricingContextTest do
   # fall back to the lookup it replaced instead of guessing,
   # so that a narrower context can never turn a priced position into an
   # unvalued one or a rate path into a missing one.
-  test "a context that does not cover a read falls back and stays identical" do
+  #
+  # Acceptance criteria:
+  # - A context says that it lacks a security, positions, cash accounts or
+  #   balances. The table above holds that the read then answers the same.
+  test "a context says what it does not cover, and the read looks it up" do
     w = world()
 
     # Built for portfolio A only: it carries neither B's positions and cash nor
@@ -401,33 +336,22 @@ defmodule Portfolixir.Portfolios.PricingContextTest do
     assert :miss = PricingContext.positions(narrow, w.usd_b.portfolio.id)
     assert :miss = PricingContext.security(narrow, w.securities.traded.id)
 
-    without = Valuation.for_portfolio(w.usd_b.portfolio.id)
-    with_narrow = Valuation.for_portfolio(w.usd_b.portfolio.id, pricing_context: narrow)
-
-    assert_identical(without, with_narrow)
-    assert without == with_narrow
-
     # The quote-less, trade-priced holding outside the narrow context's coverage
     # is still priced from its own trade, not reported as unpriced.
-    fallback = position(with_narrow, w.securities.traded.id)
+    fallback =
+      Valuation.for_portfolio(w.usd_b.portfolio.id, pricing_context: narrow)
+      |> position(w.securities.traded.id)
+
     assert fallback.price_source == :trade
     assert fallback.valued
 
     # A securities-only context carries no positions, cash accounts or balances
-    # at all: every one of those falls back too.
+    # at all.
     securities_only = PricingContext.for_securities([w.securities.eur.id])
 
     assert :miss = PricingContext.positions(securities_only, w.eur_c.portfolio.id)
     assert :miss = PricingContext.cash_accounts(securities_only, w.eur_c.portfolio.id)
     assert :miss = PricingContext.cash_balances(securities_only, :all)
-
-    view_without = Valuation.for_view(nil, base_currency: "EUR")
-
-    view_with =
-      Valuation.for_view(nil, base_currency: "EUR", pricing_context: securities_only)
-
-    assert_identical(view_without, view_with)
-    assert view_without == view_with
   end
 
   # User story:
@@ -450,7 +374,6 @@ defmodule Portfolixir.Portfolios.PricingContextTest do
           fx_rates: batched_base_rates(context, portfolio.base_currency_code)
         )
 
-      assert_identical(without, with_batched)
       assert without == with_batched
 
       for row <- with_batched do
@@ -469,7 +392,6 @@ defmodule Portfolixir.Portfolios.PricingContextTest do
 
     assert %PricingContext{} = first
     assert first == second
-    refute is_pid(first)
   end
 
   # Without this, the identical-output tests above would still pass if every
