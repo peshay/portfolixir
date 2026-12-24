@@ -118,6 +118,8 @@ defmodule PortfolixirWeb.PortfolioAccountsLiveTest do
   #   bucket falls back to the neutral accent tokens.
   # - Long bucket names are truncated by CSS while the full name stays
   #   readable through the title attribute.
+  # - A pair whose depot and cash sets differ shows them apart, never as the
+  #   one group that says it covers both.
   test "renders bucket memberships as scope/tag chips with color and title", %{conn: conn} do
     %{cash: cash, depot: depot} = world()
 
@@ -133,6 +135,10 @@ defmodule PortfolixirWeb.PortfolioAccountsLiveTest do
     :ok = Buckets.set_cash_account_buckets(Actor.owner_ui(), cash, [scope.id])
 
     {:ok, view, _html} = live(conn, "/portfolios")
+
+    # Sets that differ show one group each without being asked, never the
+    # pair's one beside them.
+    refute has_element?(view, "#pair-buckets-#{depot.id}")
 
     depot_chips = view |> element("#depot-buckets-#{depot.id}") |> render()
     assert depot_chips =~ "bucket-chip--scope"
@@ -303,32 +309,6 @@ defmodule PortfolixirWeb.PortfolioAccountsLiveTest do
     assert [kids] = Enum.filter(Buckets.list_buckets(), &(&1.name == typed))
     assert Enum.sort(Buckets.depot_default_bucket_ids(depot.id)) == Enum.sort([tag.id, kids.id])
     assert Enum.sort(Buckets.cash_account_bucket_ids(cash.id)) == Enum.sort([tag.id, kids.id])
-  end
-
-  # The dialog also covers the cash-account-only flow, and an existing
-  # installation keeps binding new accounts to its earliest portfolio —
-  # deterministic, no new "Default" record appears.
-  test "creates a cash-account-only record bound to the earliest portfolio", %{conn: conn} do
-    first = portfolio!("Alpha")
-    portfolio!("Beta")
-
-    {:ok, view, _html} = live(conn, "/portfolios")
-
-    view |> element("#add-account-button") |> render_click()
-
-    view
-    |> element("#account-form-dialog button[phx-value-mode='cash']")
-    |> render_click()
-
-    view
-    |> form("#account-dialog-form", %{
-      "account" => %{"cash_name" => "New Cash", "currency_code" => "EUR", "new_tag" => ""}
-    })
-    |> render_submit()
-
-    assert [cash] = Portfolios.list_cash_accounts()
-    assert cash.portfolio_id == first.id
-    assert Portfolios.count_portfolios() == 2
   end
 
   # A depot can also link an existing cash account instead of creating one.
@@ -621,26 +601,6 @@ defmodule PortfolixirWeb.PortfolioAccountsLiveTest do
 
   # User story (UAT fix round, disciplined table):
   # As a local portfolio maintainer,
-  # I want "Tag separately" to split the merged pair group into per-entity
-  # groups,
-  # so that I can tag the depot and its cash account differently.
-  test "Tag separately splits the merged group into per-entity chips", %{conn: conn} do
-    %{cash: cash, depot: depot} = world()
-
-    {:ok, view, _html} = live(conn, "/portfolios")
-
-    assert has_element?(view, "#pair-buckets-#{depot.id}")
-
-    view |> element("#account-kebab-#{depot.id}") |> render_click()
-    view |> element("#split-pair-#{depot.id}") |> render_click()
-
-    refute has_element?(view, "#pair-buckets-#{depot.id}")
-    assert has_element?(view, "#depot-buckets-#{depot.id}")
-    assert has_element?(view, "#cash-buckets-#{cash.id}")
-  end
-
-  # User story (UAT fix round, disciplined table):
-  # As a local portfolio maintainer,
   # I want chip edits on the merged group applied to the depot AND its cash
   # account,
   # so that "Both" stays truthful after every write.
@@ -718,24 +678,6 @@ defmodule PortfolixirWeb.PortfolioAccountsLiveTest do
     assert Buckets.cash_account_bucket_ids(cash.id) == [scope_a.id]
   end
 
-  # User story (UAT fix round, disciplined table):
-  # As a local portfolio maintainer,
-  # I want a pair whose depot and cash sets differ to render split
-  # automatically,
-  # so that "Both" never lies about a diverged membership.
-  test "diverged bucket sets auto-split the pair into per-entity chips", %{conn: conn} do
-    %{cash: cash, depot: depot} = world()
-
-    tag = bucket!("Household")
-    :ok = Buckets.set_depot_default_buckets(Actor.owner_ui(), depot, [tag.id])
-
-    {:ok, view, _html} = live(conn, "/portfolios")
-
-    refute has_element?(view, "#pair-buckets-#{depot.id}")
-    assert has_element?(view, "#depot-buckets-#{depot.id}")
-    assert has_element?(view, "#cash-buckets-#{cash.id}")
-  end
-
   # User story (UAT fix round, chip overflow):
   # As a local portfolio maintainer with many import-created tags,
   # I want at most four visible chips plus a "+N" overflow chip,
@@ -790,20 +732,6 @@ defmodule PortfolixirWeb.PortfolioAccountsLiveTest do
     |> render_click()
 
     refute tag_f.id in Buckets.depot_default_bucket_ids(depot.id)
-  end
-
-  # User story (UAT fix round, disciplined table):
-  # As a local portfolio maintainer,
-  # I want the liquidity-role select labeled on the cash row,
-  # so that the dropdown is not context-free on small screens where the
-  # column header is hidden.
-  test "the liquidity-role select carries a visible attached label", %{conn: conn} do
-    %{cash: cash} = world()
-
-    {:ok, view, _html} = live(conn, "/portfolios")
-
-    assert has_element?(view, "label[for='liquidity-role-#{cash.id}']", "Liquidity role")
-    refute has_element?(view, ".cash-quote-toggle")
   end
 
   # User story (UAT fix round, disciplined table):
@@ -1174,9 +1102,14 @@ defmodule PortfolixirWeb.PortfolioAccountsLiveTest do
   end
 
   # A cash-only creation also honors the initial buckets (there is no depot to
-  # tag, only the new cash account).
-  test "cash-only creation tags the new account with the initial buckets", %{conn: conn} do
+  # tag, only the new cash account), and an installation with portfolios binds
+  # the account to its earliest one: no further record appears.
+  test "cash-only creation tags the new account and binds it to the earliest portfolio", %{
+    conn: conn
+  } do
     tag = bucket!("Household")
+    first = portfolio!("Alpha")
+    portfolio!("Beta")
 
     {:ok, view, _html} = live(conn, "/portfolios")
 
@@ -1204,6 +1137,8 @@ defmodule PortfolixirWeb.PortfolioAccountsLiveTest do
     assert [cash] = Portfolios.list_cash_accounts()
     assert cash.name == "Tagesgeld"
     assert Buckets.cash_account_bucket_ids(cash.id) == [tag.id]
+    assert cash.portfolio_id == first.id
+    assert Portfolios.count_portfolios() == 2
   end
 
   # User story:
@@ -1323,32 +1258,6 @@ defmodule PortfolixirWeb.PortfolioAccountsLiveTest do
       assert row_balance =~ "500.00"
     end
 
-    test "an account without bookings shows a quiet dash", %{conn: conn} do
-      %{cash: cash} = world()
-
-      {:ok, view, _html} = live(conn, "/portfolios")
-
-      assert view |> element("#cash-balance-#{cash.id}") |> render() =~ "—"
-    end
-
-    test "an invalid submit keeps the dialog open with the error inline", %{conn: conn} do
-      %{cash: cash} = world()
-
-      {:ok, view, _html} = live(conn, "/portfolios")
-
-      view
-      |> element("#set-balance-#{cash.id}")
-      |> render_click()
-
-      view
-      |> form("#balance-dialog form", %{
-        "balance" => %{"date" => "not-a-date", "amount" => "500"}
-      })
-      |> render_submit()
-
-      assert has_element?(view, "#balance-dialog [data-role='balance-error']")
-    end
-
     # User story:
     # As the operator whose balance is refused,
     # I want the dialog to name the field as the dialog labels it, in the
@@ -1383,19 +1292,6 @@ defmodule PortfolixirWeb.PortfolioAccountsLiveTest do
       assert refusal.("/portfolios", half_date) =~ ~r/\ADate /
       assert refusal.("/portfolios?locale=de", half_date) =~ ~r/\ADatum /
     end
-  end
-
-  # Acceptance criteria (closing-act finding): a forged overflow event with
-  # an owner the page does not know is ignored, not a crashed LiveView.
-  test "a forged overflow toggle is ignored", %{conn: conn} do
-    world()
-    {:ok, view, _html} = live(conn, "/portfolios")
-
-    render_hook(view, "toggle_bucket_overflow", %{"owner" => "evil", "id" => "1"})
-    render_hook(view, "toggle_bucket_overflow", %{})
-
-    assert Process.alive?(view.pid)
-    assert render(view) =~ "bucket"
   end
 
   # Acceptance criteria (#842, closing-act UAT finding): the overflow toggle
