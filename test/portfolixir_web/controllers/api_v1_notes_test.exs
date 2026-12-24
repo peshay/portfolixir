@@ -208,7 +208,8 @@ defmodule PortfolixirWeb.ApiV1NotesTest do
   #
   # Acceptance criteria:
   # - GET /api/v1/notes/unreviewed?days=N lists held securities with no entry
-  #   in the window (nulls for never-reviewed); an invalid days is a 422.
+  #   in the window (nulls for never-reviewed), and its basis names the kinds
+  #   that move a quantity, deliveries included; an invalid days is a 422.
   # - GET /api/v1/notes/uncorroborated lists non-primary, unsuperseded entries.
   # - GET /api/v1/notes/expiring?days=N lists blocks ending in the window.
   test "the three hygiene reads answer with their parameters echoed", %{conn: conn} do
@@ -230,6 +231,8 @@ defmodule PortfolixirWeb.ApiV1NotesTest do
     assert row["security_name"] == "Stale Co."
     assert row["days_since_last_entry"] == 200
     assert unreviewed["basis"] =~ "Held securities"
+    assert unreviewed["basis"] =~ "inbound_delivery"
+    refute unreviewed["basis"] =~ "buy/sell"
 
     assert %{"errors" => %{"days" => ["is invalid"]}} =
              get_json(conn, "/api/v1/notes/unreviewed?days=-3", 422)

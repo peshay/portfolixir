@@ -2,6 +2,7 @@ defmodule Portfolixir.CatalogTest do
   use Portfolixir.DataCase
 
   import ExUnit.CaptureLog
+  import Portfolixir.WorldFixtures, only: [create_security!: 1, put_quote!: 3]
 
   alias Portfolixir.Catalog
   alias Portfolixir.Catalog.Security
@@ -354,6 +355,58 @@ defmodule Portfolixir.CatalogTest do
       assert [^b, ^c] = Catalog.list_securities(holding_status: :not_held, sort: {:name, :asc})
       assert [^a, ^b, ^c] = Catalog.list_securities(holding_status: :all, sort: {:name, :asc})
     end
+  end
+
+  # User story (#1294):
+  # As a reader who pages through the securities,
+  # I want every sort to break its ties by id,
+  # so that a walk by limit and offset returns each security once, in the
+  # same order on every read.
+  #
+  # Acceptance criteria:
+  # - Securities that tie on the sort key (a column, a number or a text among
+  #   the attributes nobody set, one latest price, a figure nobody has) come
+  #   in ascending id, whichever the sort's direction, though an edit left
+  #   their rows in another order in the table.
+  # - A page cut by limit and offset is a slice of that order.
+  test "every sort breaks its ties by ascending id" do
+    [first | _] =
+      securities =
+      for _n <- 1..5 do
+        security = create_security!(name: "Tied Security", ticker: nil)
+        put_quote!(security, ~D[2026-02-10], "10")
+        security
+      end
+
+    {:ok, _} = Catalog.update_security(Portfolixir.Actor.owner_ui(), first, %{note: "edited"})
+    ids = securities |> Enum.map(& &1.id) |> Enum.sort()
+
+    sorts = [
+      nil,
+      {:name, :asc},
+      {:name, :desc},
+      {:currency_code, :asc},
+      {:currency_code, :desc},
+      {:asset_class, :desc},
+      {:attr_market_cap_rank, :asc},
+      {:attr_market_cap_rank, :desc},
+      {:attr_exchange_name, :asc},
+      {:attr_exchange_name, :desc},
+      {:latest_price, :asc},
+      {:latest_price, :desc},
+      {:performance_1y, :asc},
+      {:performance_1y, :desc}
+    ]
+
+    read = fn opts ->
+      opts |> Catalog.list_securities_with_metrics() |> Enum.map(& &1.security.id)
+    end
+
+    assert Map.new(sorts, &{&1, read.(sort: &1)}) == Map.new(sorts, &{&1, ids})
+
+    page = Enum.slice(ids, 1, 2)
+    paged = Map.new(sorts, &{&1, read.(sort: &1, limit: 2, offset: 1)})
+    assert paged == Map.new(sorts, &{&1, page})
   end
 
   describe "create_from_search_result/3" do
