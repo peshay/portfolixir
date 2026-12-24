@@ -155,10 +155,19 @@ defmodule Portfolixir.Invariants.RawJournalWritersTest do
           {~S|"SELECT set_config('#{name}', $1, true)"|, true},
           {~S{"SELECT set_config('portfolixir.' || $1, $2, true)"}, true},
           {~S|"SET LOCAL #{name} = 'x'"|, true},
+          {~S|"SET #{name} = 'x'"|, true},
+          {~S|"SELECT 1; set portfolixir.#{name} = 'x'"|, true},
+          {~s|"SET " <> name <> " = 'x'"|, true},
+          {~s|"SET " <> "portfolixir." <> name <> " = 'x'"|, true},
+          {~s|["SET ", name, " = 'x'"]|, true},
           {~s|"SET LOCAL session_replication_role = replica"|, true},
           {~s|"ALTER TABLE transactions DISABLE TRIGGER USER"|, true},
           {~s|"SELECT set_config('TimeZone', $1, false)"|, false},
           {~S|"SET LOCAL lock_timeout = '#{wait}'"|, false},
+          {~S|"SET lock_timeout = '#{wait}'"|, false},
+          {~S|"UPDATE portfolios SET #{name} = $1"|, false},
+          {~s|"It is off; set " <> "the switch to turn " <> name <> " on"|, false},
+          {~s|"Set targets"|, false},
           {~s|"SELECT 1" # SET LOCAL portfolixir.journal_actor = 'x'|, false}
         ] do
       source = """
@@ -211,18 +220,45 @@ defmodule Portfolixir.Invariants.RawJournalWritersTest do
   # set by a name that is bound, joined or interpolated.
   @named ~r/journal_actor|session_replication_role|disable\s+trigger/i
   @unshown ~r/set_config\s*\(\s*(?!'[\w.]+'\s*,)|\bset\s+(?:local|session)\s+[\w.]*$/i
-  @worth_parsing ~r/#{@named.source}|set_config|\bset\s+(?:local|session)\s/i
+  # The start of a statement, up to what is joined to it.
+  @set_open ~r/(?:\A|;)\s*set\s+[\w.]*$/i
+  @worth_parsing ~r/#{@named.source}|set_config|\bset\s+(?:local\s|session\s|[\w.]*(?:#\{|"\s*(?:<>|,)))/i
 
   defp sets_the_actor?(source) do
     source =~ @worth_parsing and
       source
       |> LibSource.parse!()
       |> Macro.prewalk(&without_documentation/1)
-      |> LibSource.found?(fn node ->
-        (is_binary(node) or is_atom(node)) and
-          (to_string(node) =~ @named or to_string(node) =~ @unshown)
+      |> LibSource.found?(&names_a_variable?/1)
+  end
+
+  # A statement that begins with SET, up to the first part its text does not
+  # show, whether interpolated, joined or in a list.
+  defp names_a_variable?({operator, _, [_ | _]} = node) when operator in [:<<>>, :<>],
+    do: node |> pieces() |> opens_a_set?()
+
+  defp names_a_variable?([text | _] = list) when is_binary(text),
+    do: list |> Enum.flat_map(&pieces/1) |> opens_a_set?()
+
+  defp names_a_variable?(node) when is_binary(node) or is_atom(node),
+    do: to_string(node) =~ @named or to_string(node) =~ @unshown
+
+  defp names_a_variable?(_node), do: false
+
+  defp opens_a_set?(pieces) do
+    :set ==
+      Enum.reduce_while(pieces, "", fn piece, text ->
+        cond do
+          is_binary(piece) -> {:cont, text <> piece}
+          text =~ @set_open -> {:halt, :set}
+          true -> {:cont, text <> "?"}
+        end
       end)
   end
+
+  defp pieces({:<<>>, _, parts}), do: Enum.flat_map(parts, &pieces/1)
+  defp pieces({:<>, _, [left, right]}), do: pieces(left) ++ pieces(right)
+  defp pieces(piece), do: [piece]
 
   defp without_documentation({:@, _, [{name, _, [_text]}]})
        when name in [:moduledoc, :doc, :typedoc],
