@@ -2,10 +2,10 @@ defmodule PortfolixirWeb.PortfolioBenchmarkLiveTest do
   # The benchmark comparison on Wealth (/portfolio): the picker, the lines on
   # the chart and the card beside the key figures, against
   # GET /api/v1/performance/benchmark. What of a choice is kept is
-  # plugs/benchmark_scope_test.exs; which name is a benchmark, where a late
-  # one's line starts and a dashboard's section are
-  # dashboard/widgets/performance_section_test.exs; the picker's layout, and
-  # that it stays open while the page loads,
+  # plugs/benchmark_scope_test.exs; which name is a benchmark, what the card
+  # says of a comparison, where a late one's line starts and a dashboard's
+  # section are dashboard/widgets/performance_section_test.exs; the picker's
+  # layout, and that it stays open while the page loads,
   # test/browser/benchmark_picker_layout_test.exs.
   use PortfolixirWeb.ConnCase, async: true
 
@@ -37,8 +37,8 @@ defmodule PortfolixirWeb.PortfolioBenchmarkLiveTest do
       signed_percent: 1,
       text: 1,
       text: 2,
-      texts: 2,
-      texts: 3
+      text: 3,
+      texts: 2
     ]
 
   alias Portfolixir.Actor
@@ -131,11 +131,13 @@ defmodule PortfolixirWeb.PortfolioBenchmarkLiveTest do
   #   figure, the bought-once pair and the money-weighted pair, all as GET
   #   /api/v1/performance/benchmark answers them. Twenty days are a short
   #   window, so that pair is the MWR's (ADR-0034 §2).
-  # - The chart draws a line for each, names both in its accessible name, its
-  #   legend and its table, and the pointer reads the benchmark's return. One
-  #   that covers the period names no first close (S40 V2).
+  # - The chart draws a line for each, in the colour of its row on the card,
+  #   names both in its accessible name, its legend and its table, and the
+  #   pointer reads the benchmark's return. One that covers the period names no
+  #   first close (S40 V2).
   # - The picker shows what is chosen, the rate as a percentage.
-  # - While the walk runs the card says so and nothing about costs.
+  # - While the walk runs the card says so and nothing about costs; then it
+  #   speaks of the costs across all portfolios.
   # - Another period compares again; the next visit has the choice still.
   test "two benchmarks are drawn on the chart and compared on the card", %{conn: conn} = world do
     names = ["Bench ETF", "2.00 % p.a."]
@@ -165,6 +167,7 @@ defmodule PortfolixirWeb.PortfolioBenchmarkLiveTest do
 
     assert rows(page, "[data-role='benchmark-coverage']") == []
     assert texts(page, "[data-role='benchmark-late-basis']") == []
+    assert text(page, "#tip-benchmark") =~ "booked in the same period across all portfolios"
 
     assert texts(page, @chips) == names
     assert attribute(page, "#{@form} [name='benchmark_rate']", "value") == "2"
@@ -174,7 +177,11 @@ defmodule PortfolixirWeb.PortfolioBenchmarkLiveTest do
     assert attribute(page, "#performance-figure svg[role='img']", "aria-label") ==
              "Cumulative TTWROR over time · benchmarks: Bench ETF, 2.00 % p.a."
 
-    for n <- 1..2, do: assert(has_element?(page, "#performance-figure svg .chart-benchmark-#{n}"))
+    for n <- 1..2 do
+      assert has_element?(page, "#performance-figure svg .chart-benchmark-#{n}")
+      assert has_element?(page, "#{@card} li:nth-child(#{n}) .chart-benchmark-#{n}")
+    end
+
     assert last_day(page) =~ "· Bench ETF +10.0% ·"
     refute last_day(page) =~ "since"
 
@@ -248,73 +255,50 @@ defmodule PortfolixirWeb.PortfolioBenchmarkLiveTest do
   # - The portfolio stood at +5 % on the late one's first close. The pointer
   #   and the card read the benchmark's own return since that close, the
   #   API's, +10.0 %, not the height it is drawn at, +15.5 %.
-  # - The card's ⓘ names that first close, and does not claim that the
-  #   benchmark was held throughout.
-  test "a benchmark that starts late or covers nothing says so in both languages",
+  # - The card's ⓘ names that first close.
+  test "a German page says from when a late benchmark is compared, and that one covers nothing",
        %{conn: conn} = world do
     put_quotes!(world.held, [{days_ago(16), "105"}])
     late = benchmark!("Late Bench", [{15, "50"}, {1, "55"}])
     silent = benchmark!("Silent Bench", [{0, "10"}])
-    path = choosing([late, silent])
 
     assert %{"benchmark_return" => own} = read("security:#{late.id}")["bought_once"]
     assert signed_percent(own) == "+10.0%"
 
-    table = [
-      # {locale, the card's title, each row's coverage, its delta, the bought-once pair of the
-      #  late one, the pointer, the ⓘ's lines}
-      {"en", "Benchmark comparison (1Y)",
-       [
-         "from #{days_ago(14)} — 1 earlier flow enters through the opening value",
-         "no covered window — 2 flows before the benchmark's first priced day"
-       ], ~r/^savings plan: —$/, ~r/^bought once: \S+ vs \+10\.0%$/,
-       "Late Bench +10.0% since #{days_ago(15)}",
-       [
-         "or from its first close where that is later",
-         "Late Bench is bought once on its first close, #{days_ago(15)}, later than the period's start."
-       ]},
-      {"de", "Benchmark-Vergleich (1J)",
-       [
-         "ab #{german_day(14)} — 1 früherer Fluss geht über den Anfangswert ein",
-         "kein abgedecktes Fenster — 2 Flüsse vor dem ersten bepreisten Tag der Benchmark"
-       ], ~r/^Sparplan: —$/, ~r/^Einmalanlage: \S+ vs\. \+10,0%$/,
-       "Late Bench +10,0% seit #{german_day(15)}",
-       ["Late Bench wird einmal zu seinem ersten Kurs am #{german_day(15)} gekauft"]}
-    ]
+    page = open(in_language(conn, "de"), choosing([late, silent]))
+    assert text(page, @card) =~ "Benchmark-Vergleich (1J)"
 
-    for {locale, title, coverage, silent_delta, late_pair, pointer, basis} <- table do
-      page = open(in_language(conn, locale), path)
+    assert rows(page, "[data-role='benchmark-coverage']") == [
+             "ab #{german_day(14)} — 1 früherer Fluss geht über den Anfangswert ein",
+             "kein abgedecktes Fenster — 2 Flüsse vor dem ersten bepreisten Tag der Benchmark"
+           ]
 
-      assert text(page, @card) =~ title, locale
-      assert {locale, rows(page, "[data-role='benchmark-coverage']")} == {locale, coverage}
-      assert List.last(rows(page, "[data-role='benchmark-delta']")) =~ silent_delta, locale
-      assert hd(rows(page, "[data-role='benchmark-bought-once']")) =~ late_pair, locale
-      assert last_day(page) =~ pointer, locale
-      for line <- basis, do: assert(text(page, "#tip-benchmark") =~ line, locale)
-      refute text(page, "#tip-benchmark") =~ "held throughout"
-    end
+    assert List.last(rows(page, "[data-role='benchmark-delta']")) == "Sparplan: —"
+
+    assert hd(rows(page, "[data-role='benchmark-bought-once']")) =~
+             ~r/^Einmalanlage: \S+ vs\. \+10,0%$/
+
+    assert last_day(page) =~ "Late Bench +10,0% seit #{german_day(15)}"
+
+    assert text(page, "#tip-benchmark") =~
+             "Late Bench wird einmal zu seinem ersten Kurs am #{german_day(15)} gekauft"
   end
 
   defp german_day(days), do: Format.date(days_ago(days), "de")
 
-  # User story (I17; ADR-0046, amended 2026-11-04; board
-  # ux-design-2026-11-04-sprint24/02, variant A):
-  # As a local portfolio maintainer reading "was it worth it",
-  # I want one line under the rows with the fees and taxes my portfolio paid in
-  # the same period, and what of them it could not convert,
-  # so that I see how large the frictionless benchmark's advantage was, and a
-  # missing rate never reads as a smaller cost.
+  # User story (I17; ADR-0046, amended 2026-11-04):
+  # As a local portfolio maintainer reading "was it worth it" under a view,
+  # I want the fees and taxes on the card to be the ones this view's accounts
+  # paid in the period on the page,
+  # so that they stand beside the difference they belong to.
   #
   # Acceptance criteria:
-  # - The line stands once, under the rows, with the read's `costs_paid` for
-  #   the same scope and period: 4.20 + 1,250.00 and 1.30 + 10.00 - 2.00. The
-  #   fee of 400 days ago is outside the page's year.
-  # - A fee in USD without a rate on its day is in neither sum and named. A
-  #   view that holds only the account in EUR has none to name.
-  # - The ⓘ says which costs were summed for the scope, at which rate, and that
-  #   the return the money would have earned is not in them.
-  # - No remainder is called "selection and timing" (the amendment's point 4).
-  test "the costs line states the period's fees and taxes once, for the scope on the page",
+  # - The line carries the read's `costs_paid` for the same view and period:
+  #   4.20 + 1,250.00 and 1.30 + 10.00 - 2.00. The fee of 400 days ago is
+  #   outside the page's year, the one of another account outside the view.
+  # - A fee in USD without a rate on its day is in neither sum and named.
+  # - The ⓘ speaks of the accounts in this view.
+  test "the costs line states what the view's accounts paid in the page's period",
        %{conn: conn} = world do
     deposit!(world, "2000", days_ago(12))
     trade = [quantity: "1", price: "100", date: days_ago(8), fees: "4.20", taxes: "1.30"]
@@ -333,45 +317,30 @@ defmodule PortfolixirWeb.PortfolioBenchmarkLiveTest do
     book_cash!(dollar, "deposit", "500", days_ago(20), currency_code: "USD")
     book_cash!(dollar, "fee", "7.00", days_ago(5), currency_code: "USD")
 
-    view = view_over!([world.depot], [world.cash])
-    assert %{"fees" => "1257.2"} = read("rate:0.02", "", "max")["costs_paid"]
+    other = %{world | cash: cash!(world.portfolio, "Other Cash", "EUR")}
+    deposit!(other, "100", days_ago(20))
+    book_cash!(other, "fee", "6.00", days_ago(5))
 
-    table = [
-      # {locale, view on the page, the line, what the ⓘ says of it}
-      {"en", nil,
-       "Paid in the period: fees\u00a01,254.20 EUR · taxes\u00a09.30 EUR; the benchmark pays none. " <>
-         "1 cost in USD has no stored rate on its booking day and is not included.",
-       "Paid in the period: the fees and taxes booked in the same period across all portfolios, converted at their booking day's rate; refunds reduce the taxes. Not included is the return the money paid would otherwise have earned."},
-      {"en", view,
-       "Paid in the period: fees\u00a01,254.20 EUR · taxes\u00a09.30 EUR; the benchmark pays none.",
-       "Paid in the period: the fees and taxes paid in the same period from the cash accounts in this view, converted at their booking day's rate; refunds reduce the taxes. Not included is the return the money paid would otherwise have earned."},
-      {"de", nil,
-       "Im Zeitraum gezahlt: Gebühren\u00a01.254,20 EUR · Steuern\u00a09,30 EUR — die Benchmark zahlt keine. " <>
-         "1 Kostenposten in USD ohne gespeicherten Kurs am Buchungstag ist nicht enthalten.",
-       "Gezahlt im Zeitraum: die Gebühren und Steuern, die im selben Zeitraum über alle Portfolios gebucht wurden, umgerechnet zum Kurs ihres Buchungstags; Erstattungen mindern die Steuern. Nicht enthalten ist der Ertrag, den das gezahlte Geld sonst erwirtschaftet hätte."},
-      {"de", view,
-       "Im Zeitraum gezahlt: Gebühren\u00a01.254,20 EUR · Steuern\u00a09,30 EUR — die Benchmark zahlt keine.",
-       "Gezahlt im Zeitraum: die Gebühren und Steuern, die im selben Zeitraum von den Verrechnungskonten dieser Ansicht gezahlt wurden, umgerechnet zum Kurs ihres Buchungstags; Erstattungen mindern die Steuern. Nicht enthalten ist der Ertrag, den das gezahlte Geld sonst erwirtschaftet hätte."}
-    ]
+    view = view_over!([world.depot], [world.cash, dollar.cash])
+    of_view = "/views/#{view.id}"
 
-    for {locale, view, line, info} <- table do
-      row = {locale, view && "view"}
-      scope = if view, do: "/views/#{view.id}", else: ""
+    assert %{"fees" => "1257.2"} = read("rate:0.02", of_view, "max")["costs_paid"]
+    assert %{"fees" => "1260.2"} = read("rate:0.02")["costs_paid"]
 
-      for benchmark <- ["rate:0.02", "security:#{world.bench.id}"],
-          do:
-            assert(%{"fees" => "1254.2", "taxes" => "9.3"} = read(benchmark, scope)["costs_paid"])
+    assert %{
+             "fees" => "1254.2",
+             "taxes" => "9.3",
+             "excluded" => %{"count" => 1, "currencies" => ["USD"]}
+           } = read("rate:0.02", of_view)["costs_paid"]
 
-      params = if view, do: [{"view", view.id}], else: []
-      page = open(in_language(conn, locale), choosing([world.bench, "2"], params))
+    page = open(conn, choosing(["2"], [{"view", view.id}]))
 
-      assert {row, length(rows(page, ".benchmark-row__name"))} == {row, 2}
-      costs = "[data-role='benchmark-costs']"
-      assert {row, texts(page, costs, sep: "")} == {row, [line]}
-      assert {row, texts(page, "#{@card} > #{costs}", sep: "")} == {row, [line]}
-      assert text(page, "#tip-benchmark") =~ info, inspect(row)
-      refute render(page) =~ ~r/selection and timing|Auswahl und Timing/i, inspect(row)
-    end
+    assert text(page, "[data-role='benchmark-costs']", sep: "") ==
+             "Paid in the period: fees\u00a01,254.20 EUR · taxes\u00a09.30 EUR; the benchmark pays none. " <>
+               "1 cost in USD has no stored rate on its booking day and is not included."
+
+    assert text(page, "#tip-benchmark") =~
+             "paid in the same period from the cash accounts in this view"
   end
 
   # User story (#1416, B2; ADR-0046's amendment of 2026-11-07, point 3;

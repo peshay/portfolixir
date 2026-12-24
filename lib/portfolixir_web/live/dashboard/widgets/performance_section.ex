@@ -7,7 +7,8 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PerformanceSection do
   the benchmark picker, the period's badge, the chart and „Daten als
   Tabelle“ — drawn by the code Wealth draws it with: `series_toggle/1`,
   `benchmark_picker/1`, `badge/1` and `chart/1` moved here from
-  `PortfolixirWeb.PortfolioLive`, which renders them. The contribution
+  `PortfolixirWeb.PortfolioLive`, which renders them, as it does
+  `benchmark_card/1`, the comparison beside its key figures. The contribution
   table under Wealth's chart is its own widget, „Beitrag je Position“.
 
   **Its state.** On Wealth the series, the level and the filter ride the
@@ -53,11 +54,13 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PerformanceSection do
   alias PortfolixirWeb.BenchmarkScope
   alias PortfolixirWeb.Components.SecurityChart
   alias PortfolixirWeb.Dashboard.Widget
+  alias PortfolixirWeb.Dashboard.Widgets.KeyFigures
   alias PortfolixirWeb.Format
   alias PortfolixirWeb.LiveParam
   alias PortfolixirWeb.Portfolio.CategoryColors
   alias PortfolixirWeb.Portfolio.StackedChart
   alias PortfolixirWeb.PrivacyMode
+  alias PortfolixirWeb.StoredText
 
   @chart_max_points 400
   @levels ~w(total category security)
@@ -325,6 +328,245 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PerformanceSection do
     """
   end
 
+  attr(:comparisons, :list, required: true, doc: "`Benchmark.compare/3`'s, one per benchmark")
+
+  attr(:computing, :boolean,
+    required: true,
+    doc: "whether the walk they are read from still runs"
+  )
+
+  attr(:period_label, :string, required: true)
+  attr(:view_id, :integer, default: nil, doc: "the page's view; nil: across all portfolios")
+
+  @doc """
+  The benchmark card beside Wealth's key figures (ADR-0046 §4): one row for
+  each comparison, the savings plan's delta as the figure with the
+  bought-once and the money-weighted pair beside it, and the costs line
+  under them. The definition lives in the ⓘ (UX-DR11); the covered window is
+  a basis line.
+  """
+  def benchmark_card(assigns) do
+    ~H"""
+    <article
+      id="kpi-benchmark"
+      class="stat stat--wide"
+      role="group"
+      aria-describedby="tip-benchmark"
+    >
+      <span><%= gettext("Benchmark comparison") %> (<%= @period_label %>)</span>
+      <ul :if={@comparisons != []} class="benchmark-rows" data-role="benchmark-rows">
+        <li
+          :for={{comparison, index} <- Enum.with_index(@comparisons, 1)}
+          class="benchmark-row"
+          data-role="benchmark-row"
+        >
+          <span class="benchmark-row__name">
+            <span
+              class={["chart-legend__swatch", "chart-benchmark-#{index}"]}
+              aria-hidden="true"
+            >
+            </span>
+            <%= comparison_name(comparison.benchmark) %>
+          </span>
+          <strong
+            :if={comparison.savings_plan.end_value_delta}
+            class={money_sign_class(comparison.savings_plan.end_value_delta)}
+            data-role="benchmark-delta"
+          >
+            <span class="benchmark-row__figure-label"><%= gettext("savings plan") %>:</span>
+            <%= signed_money(comparison.savings_plan.end_value_delta) %> <%= comparison.base_currency %>
+          </strong>
+          <strong :if={is_nil(comparison.savings_plan.end_value_delta)} data-role="benchmark-delta">
+            <span class="benchmark-row__figure-label"><%= gettext("savings plan") %>:</span> —
+          </strong>
+          <span class="benchmark-row__detail">
+            <span data-role="benchmark-bought-once">
+              <%= gettext("bought once") %>: <%= return_pair(
+                comparison.bought_once.portfolio_ttwror,
+                comparison.bought_once.benchmark_return
+              ) %>
+            </span>
+            <span class="perf-badge-sep">·</span>
+            <span data-role="benchmark-irr"><%= money_weighted_pair(comparison) %></span>
+          </span>
+          <span
+            :if={comparison.excluded_flows != []}
+            class="benchmark-row__coverage hint"
+            data-role="benchmark-coverage"
+          >
+            <%= coverage_note(comparison) %>
+          </span>
+        </li>
+      </ul>
+      <%!-- ADR-0046, amended 2026-11-04 (I17; board 02, A): the fees and
+           taxes the real portfolio booked in the comparison's window
+           and scope, once under the rows (the payload's costs_paid is
+           the same for every benchmark of one request). Beside the
+           gap, never subtracted from it, and no residual named. --%>
+      <p :if={@comparisons != []} class="benchmark-costs" data-role="benchmark-costs">
+        <%= costs_paid_line(hd(@comparisons)) %><%= costs_excluded_clause(
+          hd(@comparisons).costs_paid.excluded
+        ) %>
+      </p>
+      <strong
+        :if={@comparisons == [] and @computing}
+        class="value-slot-pending"
+        aria-busy="true"
+        data-waits="performance"
+      >
+        <span class="value-skeleton" aria-hidden="true"></span>
+        <span class="recomputing-cue"><span class="spinner"></span> <%= gettext("computing") %></span>
+      </strong>
+      <strong :if={@comparisons == [] and not @computing}>—</strong>
+      <details class="metric-tooltip">
+        <summary aria-label={gettext("Benchmark comparison info")}>ⓘ</summary>
+        <p id="tip-benchmark" role="tooltip">
+          <%= gettext(
+            "Savings plan: the period's opening value and every deposit or withdrawal invested into the benchmark on the same days at that day's price, without fees or taxes; the figure is the actual end value minus that. Bought once: the period's TTWROR against the benchmark held from the period's start, or from its first close where that is later. Pairs read portfolio vs benchmark; flows before the benchmark's first priced day enter through the opening value."
+          ) %>
+          <span class="benchmark-costs__info"><%= costs_paid_info(@view_id) %></span>
+          <span
+            :if={Enum.any?(@comparisons, &mwr_without_money?(&1, :benchmark_mwr_reason))}
+            class="benchmark-costs__info"
+          ><%= KeyFigures.days_without_money_rule() %></span>
+          <%!-- S40 V2 (ADR-0046's amendment of 2026-12-12, point 5):
+               a late benchmark is bought once on its first close. --%>
+          <span
+            :for={line <- late_benchmark_lines(@comparisons)}
+            class="benchmark-costs__info"
+            data-role="benchmark-late-basis"
+          ><%= line %></span>
+        </p>
+      </details>
+    </article>
+    """
+  end
+
+  # "portfolio vs benchmark", each a signed percent or a dash.
+  defp return_pair(portfolio, benchmark) do
+    gettext("%{portfolio} vs %{benchmark}",
+      portfolio: percent_or_dash(portfolio),
+      benchmark: percent_or_dash(benchmark)
+    )
+  end
+
+  defp percent_or_dash(%Decimal{} = value), do: signed_percent(value) <> "%"
+  defp percent_or_dash(_nil), do: "—"
+
+  # The costs line (ADR-0046, amended 2026-11-04; board 02, A): the payload's
+  # two sums as the money formatter writes them, each figure in its own span.
+  # The space before each figure is a no-break space, in every language, so
+  # a narrow line never ends on „Steuern“ with its figure below (closing
+  # act, B2).
+  defp costs_paid_line(%{costs_paid: costs, base_currency: currency}) do
+    gettext("Paid in the period: fees %{fees} · taxes %{taxes}; the benchmark pays none.",
+      fees: StoredText.slot(:fees),
+      taxes: StoredText.slot(:taxes)
+    )
+    |> String.replace(~r/ (?=\x{0})/u, "\u00a0")
+    |> StoredText.isolate(
+      fees: costs_figure(costs.fees, currency),
+      taxes: costs_figure(costs.taxes, currency)
+    )
+  end
+
+  # A cost with no stored rate on its booking day is in neither sum and
+  # named on the line by count and currency (the amendment's point 2), as
+  # the payload's costs_paid.excluded names it.
+  defp costs_excluded_clause(%{count: 0}), do: ""
+
+  defp costs_excluded_clause(%{count: count, currencies: currencies}) do
+    {:safe,
+     [
+       " ",
+       ~s(<span class="benchmark-costs__excluded" data-role="benchmark-costs-excluded">),
+       Phoenix.HTML.safe_to_string(
+         Phoenix.HTML.html_escape(
+           ngettext(
+             "%{count} cost in %{currencies} has no stored rate on its booking day and is not included.",
+             "%{count} costs in %{currencies} have no stored rate on their booking days and are not included.",
+             count,
+             currencies: Enum.join(currencies, ", ")
+           )
+         )
+       ),
+       "</span>"
+     ]}
+  end
+
+  # The ⓘ's sentence names what was summed for the page's scope: the total
+  # spans every portfolio; a view counts a cost where its cash account
+  # counts (the amendment's point 3), so only a view speaks of "this view".
+  defp costs_paid_info(nil) do
+    gettext(
+      "Paid in the period: the fees and taxes booked in the same period across all portfolios, converted at their booking day's rate; refunds reduce the taxes. Not included is the return the money paid would otherwise have earned."
+    )
+  end
+
+  defp costs_paid_info(_view_id) do
+    gettext(
+      "Paid in the period: the fees and taxes paid in the same period from the cash accounts in this view, converted at their booking day's rate; refunds reduce the taxes. Not included is the return the money paid would otherwise have earned."
+    )
+  end
+
+  defp costs_figure(amount, currency) do
+    {:safe,
+     [
+       ~s(<span class="benchmark-costs__fig">),
+       Phoenix.HTML.safe_to_string(PrivacyMode.html("#{Format.money(amount)} #{currency}")),
+       "</span>"
+     ]}
+  end
+
+  # The covered window as a basis line (UX-DR13) when it is narrower than the
+  # period: where the comparison starts and how many earlier flows enter
+  # through its opening value instead of on their own day — or, when the
+  # benchmark has no priced day at all, that nothing is covered.
+  defp coverage_note(%{window: %{start_date: nil}, excluded_flows: excluded}) do
+    ngettext(
+      "no covered window — %{count} flow before the benchmark's first priced day",
+      "no covered window — %{count} flows before the benchmark's first priced day",
+      length(excluded)
+    )
+  end
+
+  defp coverage_note(%{window: %{start_date: start_date}, excluded_flows: excluded}) do
+    ngettext(
+      "from %{date} — %{count} earlier flow enters through the opening value",
+      "from %{date} — %{count} earlier flows enter through the opening value",
+      length(excluded),
+      date: Format.date(start_date)
+    )
+  end
+
+  # The money-weighted pair, labelled and chosen like the sibling card's
+  # figure (ADR-0034 §2): the non-annualized period MWR for a window shorter
+  # than a year, the annualized IRR otherwise — over the comparison's own
+  # window, which can be narrower than the period. A portfolio with days
+  # without money has no MWR, nor has the plan beside it, and the row says so
+  # in place of two dashes (#1670).
+  defp money_weighted_pair(%{savings_plan: plan} = comparison) do
+    cond do
+      mwr_without_money?(comparison, :portfolio_mwr_reason) ->
+        gettext("MWR") <> ": " <> KeyFigures.days_without_money()
+
+      KeyFigures.short_window?(comparison.window) ->
+        gettext("MWR") <> ": " <> return_pair(plan.portfolio_mwr, plan.benchmark_mwr)
+
+      true ->
+        gettext("IRR") <> ": " <> return_pair(plan.portfolio_irr, plan.benchmark_irr)
+    end
+  end
+
+  # Whether the side whose reason `field` names has none for days without
+  # money. The plan's side always has it where the portfolio's does, and can
+  # have it alone, so the ⓘ asks the plan's.
+  defp mwr_without_money?(%{window: window, savings_plan: plan}, field) do
+    window
+    |> Map.put(:mwr_reason, Map.fetch!(plan, field))
+    |> KeyFigures.days_without_money?()
+  end
+
   # The privacy mode's 100 % of the value series, as the shared chart takes
   # it: the window's first value, or, when that is not above zero (a buy
   # booked before its money), the first value that is. `{date, value,
@@ -584,15 +826,11 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PerformanceSection do
   defp since_label(nil), do: ""
   defp since_label(%Date{} = since), do: " " <> gettext("since %{date}", date: Format.date(since))
 
-  @doc """
-  The help text's line for each late benchmark of `comparisons`: bought
-  once on its own first close, which is later than the period's start
-  (ADR-0046's amendment of 2026-12-12, point 5). None for a benchmark that
-  covers the period. Wealth's card ⓘ and the dashboard section's ⓘ print
-  them.
-  """
-  @spec late_benchmark_lines([map()]) :: [String.t()]
-  def late_benchmark_lines(comparisons) do
+  # The help text's line for each late benchmark: bought once on its own
+  # first close, which is later than the period's start (ADR-0046's amendment
+  # of 2026-12-12, point 5). None for a benchmark that covers the period.
+  # The card's ⓘ and the dashboard section's ⓘ print them.
+  defp late_benchmark_lines(comparisons) do
     for comparison <- comparisons,
         %Date{} = since <- [Performance.benchmark_since(comparison)] do
       gettext(
@@ -652,9 +890,8 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PerformanceSection do
   def benchmark_name({:rate, rate}),
     do: gettext("%{rate} % p.a.", rate: Format.plain_decimal(Decimal.mult(rate, 100), 2))
 
-  @doc false
-  def comparison_name(%{kind: :security, name: name}), do: name
-  def comparison_name(%{kind: :rate, annual_rate: rate}), do: benchmark_name({:rate, rate})
+  defp comparison_name(%{kind: :security, name: name}), do: name
+  defp comparison_name(%{kind: :rate, annual_rate: rate}), do: benchmark_name({:rate, rate})
 
   defp benchmark_order(benchmarks) do
     Enum.map_join(for({:security, %{id: id}} <- benchmarks, do: id), ",", &"security:#{&1}")

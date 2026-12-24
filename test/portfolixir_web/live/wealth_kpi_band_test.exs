@@ -14,8 +14,7 @@ defmodule PortfolixirWeb.WealthKpiBandTest do
       day: 1,
       deposit!: 3,
       put_quotes!: 2,
-      view!: 2,
-      view_over!: 2
+      view!: 2
     ]
 
   import PortfolixirWeb.PageHelpers,
@@ -142,7 +141,8 @@ defmodule PortfolixirWeb.WealthKpiBandTest do
   # - The card reads „—“ and, in words, that the period has days without
   #   money; its ⓘ says the rule. The result and the TTWROR beside it stay.
   # - A benchmark's row says the same in place of its MWR pair, and so does
-  #   the comparison's ⓘ.
+  #   the comparison's ⓘ; where one side alone has none is
+  #   test/portfolixir_web/dashboard/widgets/performance_section_test.exs.
   test "the band says why a period with days without money states no MWR", %{conn: conn} do
     world = base_world(name: "Late", cash_name: "Giro", depot_name: "Depot")
     fund = create_security!(name: "World ETF")
@@ -167,34 +167,6 @@ defmodule PortfolixirWeb.WealthKpiBandTest do
 
     assert text(page, "[data-role='benchmark-irr']") == "MWR: " <> words
     assert text(page, "#tip-benchmark") =~ rule
-  end
-
-  # User story (ADR-0034, amendment of 2026-12-24; ADR-0046):
-  # As the operator beside a savings account at 2 %,
-  # I want the row to state the MWR of the side that has one,
-  # so that my loss is not told as days on which the account held no money.
-  #
-  # Acceptance criteria (1000 paid in, 200 days):
-  # - All of it lost on the tenth day: the account's +1.1 % beside a dash, and
-  #   the ⓘ says nothing of days without money.
-  # - Doubled half-way and 1500 paid out: +217.1 % beside the dash of an
-  #   account that would owe 495 from then on; the ⓘ says the rule.
-  test "one side without money leaves the other its MWR", %{conn: conn} do
-    for {name, booked, pair, rule?} <- [
-          {"a loss of everything", [{"fee", "1000", -190}], "MWR: — vs +1.1%", false},
-          {"a payout beyond the account", [{"interest", "1000", -100}, {"removal", "1500", -100}],
-           "MWR: +217.1% vs —", true}
-        ] do
-      world = base_world(name: name, cash_name: name)
-      deposit!(world, "1000", day(-200))
-      for {type, sum, on} <- booked, do: book_cash!(world, type, sum, day(on))
-
-      view = view_over!([], [world.cash])
-      page = open(conn, "/portfolio?benchmark_rate=2&view=#{view.id}")
-
-      assert {name, text(page, "[data-role='benchmark-irr']")} == {name, pair}
-      assert {name, text(page, "#tip-benchmark") =~ "held no money on more than"} == {name, rule?}
-    end
   end
 
   # User story (#797):
