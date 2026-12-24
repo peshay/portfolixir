@@ -202,23 +202,6 @@ defmodule PortfolixirWeb.SecuritiesSplitWizardTest do
     end
   end
 
-  # User story (ADR-0028 §1 PP-rewritten-history guard, issue #591):
-  # As a maintainer whose imported history may already be post-split,
-  # I want the preview to warn when the effective date predates the earliest
-  # transaction,
-  # so that I do not double-apply a split PP already rewrote.
-  test "an effective date before the imported history renders the history warning", %{conn: conn} do
-    {_world, security} = world_with_position()
-
-    view = open_wizard(conn, security)
-    wizard_change(view, "2", "1", Date.add(Date.utc_today(), -60))
-
-    assert has_element?(
-             view,
-             "#split-wizard-warnings [data-warning='effective_date_before_history']"
-           )
-  end
-
   # User story (ADR-0028 §2 misclassification guard, issues #590/#591):
   # As a maintainer booking a split against stored manual quotes,
   # I want the preview to render the stored closes around the effective date
@@ -483,6 +466,8 @@ defmodule PortfolixirWeb.SecuritiesSplitWizardTest do
   # - The row of a portfolio positioned only after the effective date is
   #   muted and labelled "no position at date".
   # - The Book button is disabled with a title naming the blocker.
+  # - A date before the first booking warns that an imported history may
+  #   already hold the split (ADR-0028 §1).
   test "a portfolio positioned only after the date is marked and Book disabled", %{conn: conn} do
     world = base_world(name: "Late World", cash_name: "Late Cash", depot_name: "Late Depot")
     security = create_security!(name: "Late Co", ticker: "LATE", asset_class: "equity")
@@ -491,10 +476,9 @@ defmodule PortfolixirWeb.SecuritiesSplitWizardTest do
     view = open_wizard(conn, security)
     wizard_change(view, "2", "1", Date.add(Date.utc_today(), -10))
 
-    assert has_element?(
-             view,
-             "#split-wizard-warnings [data-warning='no_position_at_effective_date']"
-           )
+    for warning <- ~w(effective_date_before_history no_position_at_effective_date) do
+      assert has_element?(view, "#split-wizard-warnings [data-warning='#{warning}']"), warning
+    end
 
     assert has_element?(
              view,

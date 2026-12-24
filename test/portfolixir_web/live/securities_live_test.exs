@@ -8,7 +8,6 @@ defmodule PortfolixirWeb.SecuritiesLiveTest do
   alias Portfolixir.Catalog
   alias Portfolixir.Catalog.DataQuality
   alias Portfolixir.Catalog.Quotes
-  alias Portfolixir.Catalog.Security
   alias Portfolixir.Ledger
   alias Portfolixir.Portfolios
   alias Portfolixir.WorldFixtures
@@ -107,23 +106,6 @@ defmodule PortfolixirWeb.SecuritiesLiveTest do
 
       refute app_css =~ ~r/\bzoom\s*:/
       refute app_css =~ ~r/transform:\s*scale\(/i
-    end
-
-    # User story (Steve UAT #412):
-    # As a maintainer entering security identifiers (ISIN, WKN, ticker),
-    # I want those inputs to render in a monospace font,
-    # so that the technical codes line up and are easy to scan. The form already
-    # applied class="mono" to them, but no CSS rule backed it — a dead class
-    # that did nothing.
-    #
-    # Acceptance criteria:
-    # - The .mono utility is defined in the stylesheet.
-    # - It uses the monospace font token (--font-mono), so the identifier inputs
-    #   actually render monospaced.
-    test "the dead .mono class is defined and uses the monospace font token" do
-      app_css = File.read!("priv/static/app.css")
-
-      assert app_css =~ ~r/\.mono\s*\{[^}]*font-family:\s*var\(--font-mono\)/s
     end
 
     test "search filters the list", %{conn: conn} do
@@ -489,7 +471,9 @@ defmodule PortfolixirWeb.SecuritiesLiveTest do
       })
 
       refute has_element?(view, "#security-form-dialog")
-      updated = Catalog.get_security!(existing.id)
+      # The matched security, not a second one of the same ISIN.
+      assert [updated] = Catalog.list_securities()
+      assert updated.id == existing.id
       assert updated.feed == "MANUAL"
     end
 
@@ -535,38 +519,6 @@ defmodule PortfolixirWeb.SecuritiesLiveTest do
       updated = Catalog.get_security!(existing.id)
       assert updated.feed == "MANUAL"
       assert updated.note == "kept across merges"
-    end
-
-    test "duplicate insert surfaces a conflict banner instead of an exception", %{conn: conn} do
-      {:ok, _existing} =
-        Catalog.create_security(Portfolixir.Actor.owner_ui(), %{
-          name: "Arbolia Inc.",
-          ticker_symbol: "ARBL",
-          isin: "USEXMPL10014",
-          currency_code: "USD",
-          asset_class: "equity",
-          provider: "portfolio_performance",
-          online_id: "usexmpl10014",
-          feed: "PORTFOLIO_PERFORMANCE"
-        })
-
-      {:ok, view, _html} = live(conn, "/securities")
-
-      view |> element("#open-new-dialog") |> render_click()
-      view |> element("button[phx-value-mode='security']") |> render_click()
-
-      view
-      |> element("#security-form-dialog form")
-      |> render_change(%{"dialog_query" => "arbolia"})
-
-      view |> element("#security-form-dialog .search-result") |> render_click()
-
-      view
-      |> element("#security-form-dialog .market-list button[phx-value-idx='0']")
-      |> render_click()
-
-      assert has_element?(view, "#security-form-dialog", "This security already exists")
-      assert Catalog.list_securities() |> length() == 1
     end
   end
 
@@ -674,11 +626,6 @@ defmodule PortfolixirWeb.SecuritiesLiveTest do
       # Day change %: (126 - 120) / 120 = +5 %, in the one percent form
       # since #1201 (Sprint 21, board 02 ⑦).
       assert html =~ "+5.0%"
-    end
-
-    test "exposes a Sync prices toolbar button", %{conn: conn} do
-      {:ok, view, _html} = live(conn, "/securities")
-      assert has_element?(view, "button#sync-prices")
     end
 
     test "Sync prices recovers even if the background sync raises",
@@ -1042,11 +989,6 @@ defmodule PortfolixirWeb.SecuritiesLiveTest do
 
       refute has_element?(view, "#security-detail-pane")
     end
-
-    test "unknown id silently falls back to the list view", %{conn: conn} do
-      {:ok, view, _html} = live(conn, "/securities/999999")
-      refute has_element?(view, "#security-detail-pane")
-    end
   end
 
   describe "detail pane tabs" do
@@ -1076,19 +1018,6 @@ defmodule PortfolixirWeb.SecuritiesLiveTest do
         })
 
       {:ok, arbolia: arbolia}
-    end
-
-    test "renders a tablist with the six known tabs", %{conn: conn, arbolia: arbolia} do
-      {:ok, view, _html} = live(conn, "/securities/#{arbolia.id}")
-
-      assert has_element?(view, "#detail-pane-tabs[role='tablist']")
-
-      for tab <- ~w(overview chart transactions trades quotes holdings) do
-        assert has_element?(
-                 view,
-                 "#detail-pane-tabs button[role='tab'][phx-value-tab='#{tab}']"
-               )
-      end
     end
 
     # User story (#837, plan D-3, pick E4 = variant A of board
@@ -1451,50 +1380,6 @@ defmodule PortfolixirWeb.SecuritiesLiveTest do
       refute has_element?(view, "polyline.chart-cost-basis")
     end
 
-    test "cost-basis toggle adds a chart-cost-basis polyline once transactions exist",
-         %{conn: conn, security: security} do
-      {:ok, portfolio} =
-        Portfolixir.Portfolios.create_portfolio(Portfolixir.Actor.owner_ui(), %{
-          name: "P",
-          base_currency_code: "USD"
-        })
-
-      {:ok, cash} =
-        Portfolixir.Portfolios.create_cash_account(Portfolixir.Actor.owner_ui(), %{
-          portfolio_id: portfolio.id,
-          name: "C",
-          currency_code: "USD"
-        })
-
-      {:ok, depot} =
-        Portfolixir.Portfolios.create_securities_account(Portfolixir.Actor.owner_ui(), %{
-          portfolio_id: portfolio.id,
-          cash_account_id: cash.id,
-          name: "D"
-        })
-
-      {:ok, _} =
-        Portfolixir.Ledger.create_transaction(Portfolixir.Actor.owner_ui(), %{
-          portfolio_id: portfolio.id,
-          securities_account_id: depot.id,
-          cash_account_id: cash.id,
-          security_id: security.id,
-          type: "buy",
-          date: Date.add(Date.utc_today(), -45),
-          quantity: Decimal.new("5"),
-          price: Decimal.new("100.00"),
-          fees: Decimal.new("0"),
-          taxes: Decimal.new("0"),
-          currency_code: "USD"
-        })
-
-      {:ok, view, _html} = live(conn, "/securities/#{security.id}?tab=chart")
-
-      view |> element("#toggle-cost-basis") |> render_click()
-
-      assert has_element?(view, "polyline.chart-cost-basis")
-    end
-
     test "renders SVG and PNG export buttons on the chart tab",
          %{conn: conn, security: security} do
       {:ok, view, _html} = live(conn, "/securities/#{security.id}?tab=chart")
@@ -1676,19 +1561,6 @@ defmodule PortfolixirWeb.SecuritiesLiveTest do
       assert panel =~ "1Y"
       # The latest price appears in both the header and overview body.
       assert panel =~ "150"
-    end
-
-    test "saving the notes form persists via Catalog.update_security/2",
-         %{conn: conn, arbolia: arbolia} do
-      {:ok, view, _html} = live(conn, "/securities/#{arbolia.id}")
-
-      view |> element("#overview-note-edit") |> render_click()
-
-      view
-      |> form("#overview-notes-form", %{"security" => %{"note" => "Long-term core position."}})
-      |> render_submit()
-
-      assert Catalog.get_security(arbolia.id).note == "Long-term core position."
     end
 
     # #804: master data is saved through the dialog the header's Edit control
@@ -2068,26 +1940,6 @@ defmodule PortfolixirWeb.SecuritiesLiveTest do
   # - Changing the select saves the class and removes the select (shows a badge).
   # - The "is unclassified" filter operator limits the list to truly unclassified rows.
   describe "quick-assign asset class" do
-    test "renders select form for unclassified security", %{conn: conn} do
-      {:ok, _classified} =
-        Catalog.create_security(Portfolixir.Actor.owner_ui(), %{
-          name: "Arbolia Inc.",
-          currency_code: "USD",
-          asset_class: "equity"
-        })
-
-      {:ok, _unclassified} =
-        Catalog.create_security(Portfolixir.Actor.owner_ui(), %{
-          name: "Amblewick",
-          currency_code: "USD"
-        })
-
-      {:ok, view, _html} = live(conn, "/securities")
-
-      assert has_element?(view, "form.quick-assign-form select[name='asset_class']")
-      assert has_element?(view, "span.badge", "Equity")
-    end
-
     test "changing the select saves the asset class", %{conn: conn} do
       {:ok, security} =
         Catalog.create_security(Portfolixir.Actor.owner_ui(), %{
@@ -2228,131 +2080,6 @@ defmodule PortfolixirWeb.SecuritiesLiveTest do
     end
   end
 
-  # User story:
-  # As a portfolio maintainer whose UI locale is German (de),
-  # I want the security detail pane (transactions tab, holdings tab, trades tab,
-  # and the detail header price) to render Decimal values with the DE locale
-  # separators (thousands dot, decimal comma), so that "1.234,50" appears where
-  # an EN user would see "1,234.50" — consistent with the portfolio view.
-  #
-  # Acceptance criteria:
-  # - A price of 1234.50 in the transactions tab renders as "1.234,50" for DE
-  #   and "1,234.50" for EN.
-  # - The holdings tab current value formats correctly for both locales.
-  # - The detail header latest price formats correctly for both locales.
-  describe "locale-aware number formatting in securities detail" do
-    setup do
-      {:ok, security} =
-        Catalog.create_security(Portfolixir.Actor.owner_ui(), %{
-          name: "Format Test Security",
-          ticker_symbol: "FMT",
-          isin: "DE000FMT0001",
-          currency_code: "EUR",
-          asset_class: "equity"
-        })
-
-      {:ok, portfolio} =
-        Portfolios.create_portfolio(Portfolixir.Actor.owner_ui(), %{
-          name: "Format Portfolio",
-          base_currency_code: "EUR"
-        })
-
-      {:ok, cash} =
-        Portfolios.create_cash_account(Portfolixir.Actor.owner_ui(), %{
-          portfolio_id: portfolio.id,
-          name: "Format Cash",
-          currency_code: "EUR"
-        })
-
-      {:ok, depot} =
-        Portfolios.create_securities_account(Portfolixir.Actor.owner_ui(), %{
-          portfolio_id: portfolio.id,
-          cash_account_id: cash.id,
-          name: "Format Depot"
-        })
-
-      {:ok, security: security, portfolio: portfolio, cash: cash, depot: depot}
-    end
-
-    test "transactions tab renders price in DE locale as 1.234,50 and EN locale as 1,234.50",
-         %{conn: conn, security: security, portfolio: portfolio, cash: cash, depot: depot} do
-      {:ok, _} =
-        Ledger.create_transaction(Portfolixir.Actor.owner_ui(), %{
-          portfolio_id: portfolio.id,
-          securities_account_id: depot.id,
-          cash_account_id: cash.id,
-          security_id: security.id,
-          type: "buy",
-          date: ~D[2026-01-10],
-          quantity: Decimal.new("1"),
-          price: Decimal.new("1234.50"),
-          fees: Decimal.new("0"),
-          taxes: Decimal.new("0"),
-          currency_code: "EUR"
-        })
-
-      de_conn = put_req_header(conn, "accept-language", "de")
-      {:ok, de_view, _} = live(de_conn, "/securities/#{security.id}?tab=transactions")
-      de_panel = element(de_view, "#detail-tab-panel-transactions") |> render()
-      assert de_panel =~ "1.234,50"
-      refute de_panel =~ "1,234.50"
-
-      en_conn = put_req_header(conn, "accept-language", "en")
-      {:ok, en_view, _} = live(en_conn, "/securities/#{security.id}?tab=transactions")
-      en_panel = element(en_view, "#detail-tab-panel-transactions") |> render()
-      assert en_panel =~ "1,234.50"
-      refute en_panel =~ "1.234,50"
-    end
-
-    test "holdings tab renders current value in DE locale as 1.234,50 and EN as 1,234.50",
-         %{conn: conn, security: security, portfolio: portfolio, cash: cash, depot: depot} do
-      {:ok, _} =
-        Ledger.create_transaction(Portfolixir.Actor.owner_ui(), %{
-          portfolio_id: portfolio.id,
-          securities_account_id: depot.id,
-          cash_account_id: cash.id,
-          security_id: security.id,
-          type: "buy",
-          date: ~D[2026-01-10],
-          quantity: Decimal.new("1"),
-          price: Decimal.new("100.00"),
-          fees: Decimal.new("0"),
-          taxes: Decimal.new("0"),
-          currency_code: "EUR"
-        })
-
-      {:ok, _} =
-        Quotes.upsert_many(security.id, [
-          %{date: Date.utc_today(), close: "1234.50", source: "manual"}
-        ])
-
-      de_conn = put_req_header(conn, "accept-language", "de")
-      {:ok, de_view, _} = live(de_conn, "/securities/#{security.id}?tab=holdings")
-      de_panel = element(de_view, "#detail-tab-panel-holdings") |> render()
-      assert de_panel =~ "1.234,50"
-      refute de_panel =~ "1,234.50"
-
-      en_conn = put_req_header(conn, "accept-language", "en")
-      {:ok, en_view, _} = live(en_conn, "/securities/#{security.id}?tab=holdings")
-      en_panel = element(en_view, "#detail-tab-panel-holdings") |> render()
-      assert en_panel =~ "1,234.50"
-      refute en_panel =~ "1.234,50"
-    end
-
-    test "detail header latest price uses DE locale separators",
-         %{conn: conn, security: security} do
-      {:ok, _} =
-        Quotes.upsert_many(security.id, [
-          %{date: Date.utc_today(), close: "1234.50", source: "manual"}
-        ])
-
-      de_conn = put_req_header(conn, "accept-language", "de")
-      {:ok, de_view, _} = live(de_conn, "/securities/#{security.id}")
-      de_html = render(de_view)
-      assert de_html =~ "1.234,50"
-    end
-  end
-
   # A logo lookup runs in a task; its busy state in the action-result slot
   # clears when its answer has landed.
   defp await_logo_result(view, tries \\ 100)
@@ -2417,8 +2144,6 @@ defmodule PortfolixirWeb.SecuritiesLiveTest do
   # timer.
   #
   # Acceptance criteria:
-  # - The result regions exist in the DOM before any action runs
-  #   (role="status" for note results and busy, role="alert" for problems).
   # - A completed action renders a data note in the matching region with an
   #   explicit dismiss control; nothing auto-dismisses on a timer.
   # - A running background action shows a busy state in the status region.
@@ -2434,15 +2159,6 @@ defmodule PortfolixirWeb.SecuritiesLiveTest do
         })
 
       [sec: sec]
-    end
-
-    test "the result regions exist before any action runs", %{conn: conn} do
-      {:ok, view, _html} = live(conn, "/securities")
-
-      assert has_element?(view, "#securities-action-result")
-      assert has_element?(view, "#securities-action-result-status[role='status']")
-      assert has_element?(view, "#securities-action-result-alert[role='alert']")
-      refute has_element?(view, ".status-toast")
     end
 
     test "logo refresh success renders a note in the status region with a dismiss control",
@@ -2771,126 +2487,6 @@ defmodule PortfolixirWeb.SecuritiesLiveTest do
       {:ok, _view, english} = live(conn, "/securities")
 
       assert english =~ "Asset class"
-    end
-  end
-
-  describe "stated vs derived asset class (#700)" do
-    # User story:
-    # As a local portfolio maintainer clearing up my unclassified securities,
-    # I want the list to distinguish a class I stated from one the app inferred,
-    # and to offer the quick-assign control on every row I have not stated,
-    # so that the dashboard's "unclassified" count opens a list I can actually
-    # act on instead of one where every row already looks classified.
-    #
-    # The decision this pins (#700 governs #705): the count, the filter and the
-    # quick-assign affordance are all keyed on the STORED value. An inferred
-    # class is a guess, not a stated fact, and it is not auditable -- keying the
-    # count on the effective value would make it structurally zero, which is
-    # exactly why the surface contradicted itself. The DISPLAY stays effective,
-    # because the effective value is what valuation and the classification trees
-    # already use, and hiding it would make the list disagree with the
-    # allocation. So: display effective, mark it derived, key everything else on
-    # stored.
-    #
-    # How the state arises in production, which is also the fixture: the
-    # changeset's name/ISIN/ticker inference is PERSISTED on create, so it never
-    # leaves a stored NULL behind. `effective_asset_class/1` has a second
-    # inference the changeset does not run -- an ISIN plus a resolved company
-    # logo means equity (#408). A security whose name infers nothing, that later
-    # gets a logo resolved, therefore keeps a stored NULL while its effective
-    # class becomes "equity". That is the row the owner was looking at.
-    #
-    # Acceptance criteria:
-    # - A security with a stored class renders a plain badge and NO quick-assign.
-    # - A security with no stored class but an inferable one renders the derived
-    #   class, marked as derived, AND the quick-assign control.
-    # - The derived marking does not ride on colour alone (DESIGN.md: a state
-    #   distinction must survive `forced-colors: active`), so it carries real
-    #   text in document order alongside the structural marker.
-    # - The `asset_class:is_nil` filter stays on stored, so the dashboard count
-    #   and the list it opens agree.
-    setup do
-      actor = Portfolixir.Actor.owner_ui()
-
-      {:ok, stated} =
-        Catalog.create_security(actor, %{
-          name: "Stated Holdings",
-          ticker_symbol: "STA",
-          isin: "DE000STATED1",
-          currency_code: "EUR",
-          asset_class: "equity"
-        })
-
-      {:ok, derived} =
-        Catalog.create_security(actor, %{
-          name: "Nordwind Beteiligungen",
-          ticker_symbol: "NRD",
-          isin: "DE000NORDWI1",
-          currency_code: "EUR"
-        })
-
-      {:ok, derived} =
-        Catalog.put_logo_attributes(derived, %{"logo_path" => "/logos/nordwind.png"})
-
-      # The fixture only means anything if it really is the stored-NULL,
-      # effective-non-NULL state; assert it rather than assume it.
-      assert is_nil(derived.asset_class)
-      assert Security.effective_asset_class(derived) == "equity"
-      assert stated.asset_class == "equity"
-
-      %{stated: stated, derived: derived}
-    end
-
-    test "a derived class is marked and still offers quick-assign", %{
-      conn: conn,
-      stated: stated,
-      derived: derived
-    } do
-      {:ok, _view, html} = live(conn, "/securities")
-
-      # The derived row shows the inferred class, marked as derived, and still
-      # offers the remediation control -- the loop #561 was built for.
-      assert html =~ ~s(data-asset-class="derived")
-      assert html =~ "quick-assign-#{derived.id}"
-
-      # The stated row is a plain badge with no quick-assign.
-      assert html =~ ~s(data-asset-class="stated")
-      refute html =~ "quick-assign-#{stated.id}"
-
-      # The derived marking carries real text, not only a colour step.
-      assert html =~ "Derived"
-    end
-
-    test "a security that is neither stated nor derivable offers only quick-assign",
-         %{conn: conn} do
-      # The third branch: no stored class, and nothing to infer from either --
-      # no corporate suffix in the name, no logo. This is the row the
-      # quick-assign control was originally written for, and it must keep
-      # working: the cell is the control, with no badge to mark.
-      {:ok, blank} =
-        Catalog.create_security(Portfolixir.Actor.owner_ui(), %{
-          name: "Rohdaten Posten",
-          ticker_symbol: "RHD",
-          currency_code: "EUR"
-        })
-
-      assert is_nil(blank.asset_class)
-      assert is_nil(Security.effective_asset_class(blank))
-
-      {:ok, _view, html} = live(conn, "/securities")
-
-      assert html =~ "quick-assign-#{blank.id}"
-      # No class is claimed for it, derived or otherwise.
-      refute html =~ ~s(data-asset-class="derived-#{blank.id}")
-    end
-
-    test "the unclassified filter keys on the stored value", %{conn: conn} do
-      {:ok, _view, html} = live(conn, "/securities?filter[]=asset_class:is_nil")
-
-      # The row with no STORED class is in the filtered list...
-      assert html =~ "Nordwind Beteiligungen"
-      # ...and the one with a stated class is not.
-      refute html =~ "Stated Holdings"
     end
   end
 

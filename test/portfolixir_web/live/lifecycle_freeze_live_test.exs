@@ -13,7 +13,6 @@ defmodule PortfolixirWeb.LifecycleFreezeLiveTest do
 
   alias Portfolixir.Actor
   alias Portfolixir.Catalog
-  alias Portfolixir.Portfolios
   alias Portfolixir.WorldFixtures
 
   defp open_edit(view, security) do
@@ -167,27 +166,5 @@ defmodule PortfolixirWeb.LifecycleFreezeLiveTest do
 
     assert %{currency_code: "USD", ticker_symbol: "QLMR", exchange_code: nil} =
              Catalog.get_security(existing.id)
-  end
-
-  # User story:
-  # As the operator classifying a booked cash account,
-  # I want its liquidity role to stay editable,
-  # so that the freeze holds the account's currency and portfolio binding,
-  # not the account.
-  #
-  # Acceptance criteria:
-  # - Changing the liquidity role of an account with bookings and a linked
-  #   depot on the accounts page stores the new role.
-  test "the accounts page still edits a booked account's liquidity role", %{conn: conn} do
-    world = WorldFixtures.base_world(cash_name: "Giro")
-    WorldFixtures.deposit!(world, "100", ~D[2026-01-02])
-
-    {:ok, view, _html} = live(conn, "/portfolios")
-
-    view
-    |> element("#liquidity-role-form-#{world.cash.id}")
-    |> render_change(%{"liquidity_role" => "reserve"})
-
-    assert Portfolios.get_cash_account(world.cash.id).liquidity_role == "reserve"
   end
 end

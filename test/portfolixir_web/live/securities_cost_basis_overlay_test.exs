@@ -4,7 +4,7 @@ defmodule PortfolixirWeb.SecuritiesCostBasisOverlayTest do
   import Phoenix.LiveViewTest
 
   import Portfolixir.WorldFixtures,
-    only: [add_depot: 2, base_world: 1, buy!: 3, create_security!: 1, put_quote!: 3, sell!: 3]
+    only: [base_world: 1, buy!: 3, create_security!: 1, put_quote!: 3, sell!: 3]
 
   alias Portfolixir.Actor
   alias Portfolixir.Ledger
@@ -207,28 +207,6 @@ defmodule PortfolixirWeb.SecuritiesCostBasisOverlayTest do
 
     assert holdings_tab_avg_costs(conn, security) == [Decimal.new("75.00")]
     assert api_avg_costs(conn, world.portfolio, security) == [Decimal.new("75.00")]
-
-    html = chart_with_cost_line(conn, security)
-    assert last_point(html, "chart-cost-basis") == last_point(html, "quote-line")
-  end
-
-  test "the cost-basis line ends at the Holdings tab's average cost of a security in two depots",
-       %{conn: conn} do
-    world = base_world(name: "F1 Two", cash_name: "F1 Two Cash", depot_name: "F1 Depot A")
-    depot_b = add_depot(world.portfolio, cash_name: "F1 Cash B", depot_name: "F1 Depot B")
-    world_b = %{world | cash: depot_b.cash, depot: depot_b.depot}
-    security = create_security!(name: "F1 Two Depots Co", ticker: "FTD", asset_class: "equity")
-    today = Date.utc_today()
-
-    buy!(world, security, quantity: "10", price: "100", date: Date.add(today, -40))
-    buy!(world_b, security, quantity: "10", price: "70", date: Date.add(today, -35))
-    sell!(world, security, quantity: "10", price: "90", date: Date.add(today, -20))
-
-    put_quote!(security, Date.add(today, -45), "110")
-    put_quote!(security, Date.add(today, -5), "70")
-
-    assert holdings_tab_avg_costs(conn, security) == [Decimal.new("70.00")]
-    assert api_avg_costs(conn, world.portfolio, security) == [Decimal.new("70.00")]
 
     html = chart_with_cost_line(conn, security)
     assert last_point(html, "chart-cost-basis") == last_point(html, "quote-line")

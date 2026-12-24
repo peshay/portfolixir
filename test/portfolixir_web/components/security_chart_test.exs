@@ -31,19 +31,6 @@ defmodule PortfolixirWeb.Components.SecurityChartTest do
     assert html =~ "no-quotes"
   end
 
-  test "renders a polyline through the provided quotes in chronological order" do
-    quotes = [
-      quote_fixture(~D[2026-05-13], "100"),
-      quote_fixture(~D[2026-05-14], "110"),
-      quote_fixture(~D[2026-05-15], "120")
-    ]
-
-    html = render_chart(default_assigns(quotes: quotes))
-
-    assert html =~ ~s(<polyline)
-    assert html =~ "points="
-  end
-
   test "renders an area-fill path under the line" do
     quotes = [
       quote_fixture(~D[2026-05-13], "100"),

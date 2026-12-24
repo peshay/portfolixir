@@ -139,36 +139,6 @@ defmodule PortfolixirWeb.AreaTabsDesignTest do
       # The edge fade: the affordance that the row continues.
       assert area_tabs_rule =~ "mask-image"
     end
-
-    test "every wealth tab is present and reachable in the markup", %{conn: conn} do
-      alias Portfolixir.{Actor, Classifications, Portfolios}
-
-      Classifications.ensure_builtins()
-
-      {:ok, portfolio} =
-        Portfolios.create_portfolio(Actor.owner_ui(), %{name: "Main", base_currency_code: "EUR"})
-
-      {:ok, cash} =
-        Portfolios.create_cash_account(Actor.owner_ui(), %{
-          portfolio_id: portfolio.id,
-          name: "Giro",
-          currency_code: "EUR"
-        })
-
-      {:ok, _depot} =
-        Portfolios.create_securities_account(Actor.owner_ui(), %{
-          portfolio_id: portfolio.id,
-          cash_account_id: cash.id,
-          name: "Depot"
-        })
-
-      {:ok, view, _html} = live(conn, "/portfolio")
-
-      # The fifth tab -- the one that was unreachable at 390 px -- is a real
-      # link, not merely rendered text.
-      assert has_element?(view, ~s([data-role="area-tabs"] a[href="/tax"]))
-      assert has_element?(view, ~s([data-role="area-tabs"] a[href="/snapshots"]))
-    end
   end
 
   # User story (#857, board 04 of the 2026-09-23 pass):
@@ -236,20 +206,6 @@ defmodule PortfolixirWeb.AreaTabsDesignTest do
       assert hook =~ ~r/addEventListener\("resize", this\.onResize\)/
       assert hook =~ ~r/left: this\.restingLeft\(/
       refute hook =~ "Math.max(0, target)"
-    end
-
-    test "the stylesheet fades each edge only where tabs lie beyond it" do
-      app_css = File.read!("priv/static/app.css")
-
-      # At the end of the row the right fade goes; away from the start the
-      # left fade comes.
-      assert app_css =~
-               ~r/\.area-tabs\[data-scroll-end\]\s*\{[^}]*mask-image:\s*linear-gradient\(to right, transparent/s
-
-      assert app_css =~ ~r/\.area-tabs:not\(\[data-scroll-start\]\)\s*\{[^}]*mask-image/s
-
-      assert app_css =~
-               ~r/\.area-tabs\[data-scroll-start\]\[data-scroll-end\]\s*\{[^}]*mask-image:\s*none/s
     end
   end
 

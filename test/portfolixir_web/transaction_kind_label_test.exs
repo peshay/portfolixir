@@ -30,6 +30,7 @@ defmodule PortfolixirWeb.TransactionKindLabelTest do
 
     assert_raise FunctionClauseError, fn -> TransactionKindLabel.label("bogus_kind") end
 
+    assert TransactionKindLabel.label("balance_adjustment") == "Balance snapshot"
     Gettext.put_locale(PortfolixirWeb.Gettext, "de")
     assert TransactionKindLabel.label("balance_adjustment") == "Saldo gesetzt"
     assert TransactionKindLabel.label("inbound_delivery") != "inbound_delivery"

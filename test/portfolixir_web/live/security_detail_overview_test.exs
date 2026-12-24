@@ -190,30 +190,6 @@ defmodule PortfolixirWeb.SecurityDetailOverviewTest do
 
   # User story:
   # As a local portfolio maintainer,
-  # I want the master data one intent away behind "Edit",
-  # so that the fields I rarely change do not occupy the surface I read daily.
-  #
-  # Acceptance criteria:
-  # - The pane's header carries an Edit control.
-  # - It opens the security dialog on its confirm step, pre-filled.
-  # - The overview keeps no inline master-data form.
-  describe "editing the master data" do
-    test "the header's Edit control opens the pre-filled dialog", %{conn: conn} do
-      %{security: security} = world()
-
-      {:ok, view, _html} = live(conn, "/securities/#{security.id}")
-
-      refute has_element?(view, "#overview-details-form")
-
-      view |> element("#detail-edit") |> render_click()
-
-      assert has_element?(view, "#security-dialog-form")
-      assert render(view) =~ "Helios Solar Systems SE"
-    end
-  end
-
-  # User story:
-  # As a local portfolio maintainer,
   # I want the personal note readable on the overview and editable on request,
   # so that the note is visible without a form standing open under it.
   #

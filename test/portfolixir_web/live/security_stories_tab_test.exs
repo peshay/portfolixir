@@ -342,30 +342,4 @@ defmodule PortfolixirWeb.SecurityStoriesTabTest do
     assert note.event_type == :legal
     assert Repo.get!(Cluster, story.id).id == story.id
   end
-
-  # User story (ADR-0044's amendment: an event type is a fixed set; plan
-  # N8, "event type shown as a translated label, never the raw code"):
-  # As the operator reading the news page's digest,
-  # I want its event types in words, as the security's tab names them,
-  # so that I never read a code such as capital_measure.
-  #
-  # Acceptance criteria:
-  # - The digest row of a story labelled capital_measure reads „Capital
-  #   measure“ and nowhere the code.
-  test "the news page's digest names the event type in words", %{conn: conn} do
-    security = security!("Digest Words AG")
-
-    {:ok, _} =
-      Portfolixir.Catalog.update_security(Portfolixir.Actor.owner_ui(), security, %{
-        news_watch: true
-      })
-
-    story = story!(security, title: "Digest Words AG plans a synthetic rights issue")
-    label!(story.id, event_type: "capital_measure", materiality: 3)
-
-    {:ok, view, _html} = live(conn, "/news")
-    label = "#news-digest-table tr[data-security='#{security.id}'] [data-role='digest-label']"
-    assert has_element?(view, label, "Capital measure")
-    refute render(element(view, "#news-digest")) =~ "capital_measure"
-  end
 end

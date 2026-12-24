@@ -6,7 +6,6 @@ defmodule PortfolixirWeb.SecuritiesUrlFiltersTest do
   alias Portfolixir.Actor
   alias Portfolixir.Catalog
   alias Portfolixir.Catalog.DataQuality
-  alias Portfolixir.Catalog.Quotes
 
   defp create_security(attrs) do
     defaults = %{currency_code: "EUR", asset_class: "equity"}
@@ -110,18 +109,6 @@ defmodule PortfolixirWeb.SecuritiesUrlFiltersTest do
       assert_patch(view, "/securities?q=Arbolia")
     end
 
-    test "changing the holding status patches the URL", %{conn: conn} do
-      create_security(%{name: "Arbolia Inc.", ticker_symbol: "ARBL"})
-
-      {:ok, view, _html} = live(conn, "/securities")
-
-      view
-      |> element(~s(button[phx-click="set_holding_status"][phx-value-status="held"]))
-      |> render_click()
-
-      assert_patch(view, "/securities?holding=held")
-    end
-
     test "selecting a row keeps the active filters in the URL", %{conn: conn} do
       arbolia = create_security(%{name: "Arbolia Inc.", ticker_symbol: "ARBL"})
 
@@ -142,64 +129,10 @@ defmodule PortfolixirWeb.SecuritiesUrlFiltersTest do
   # so that the count links to exactly the offending securities (issue #561).
   #
   # Acceptance criteria:
-  # - `?dq=stale_quote` lists securities without a quote in the last 7 days
-  #   (including those with no quote at all — the dashboard's count).
-  # - `?dq=missing_quote` lists securities with no quote at all.
-  # - `?dq=missing_logo` lists securities without a stored logo.
+  # - `?dq=<filter>` lists the set `DataQuality.list/1` answers; which
+  #   security belongs to a set is pinned in data_quality_test.exs.
   # - The active data-quality filter renders as a removable chip.
   describe "data-quality filters (#561)" do
-    test "?dq=stale_quote lists securities without a recent quote", %{conn: conn} do
-      fresh = create_security(%{name: "Fresh Quote Co.", ticker_symbol: "FRSH"})
-      stale = create_security(%{name: "Stale Quote Co.", ticker_symbol: "STAL"})
-      create_security(%{name: "No Quote Co.", ticker_symbol: "NOQ"})
-
-      today = Date.utc_today()
-
-      {:ok, _} =
-        Quotes.upsert_many(fresh.id, [%{date: today, close: "10.00", source: "manual"}])
-
-      {:ok, _} =
-        Quotes.upsert_many(stale.id, [
-          %{date: Date.add(today, -30), close: "10.00", source: "manual"}
-        ])
-
-      {:ok, view, _html} = live(conn, "/securities?dq=stale_quote")
-
-      assert has_element?(view, "td", "Stale Quote Co.")
-      assert has_element?(view, "td", "No Quote Co.")
-      refute has_element?(view, "td", "Fresh Quote Co.")
-      # #717: the dq trio's state shows on its one-tap chip.
-      assert view |> element("#sec-chip-stale_quote") |> render() =~ ~s(aria-pressed="true")
-    end
-
-    test "?dq=missing_quote lists securities with no quote at all", %{conn: conn} do
-      quoted = create_security(%{name: "Quoted Co.", ticker_symbol: "QTD"})
-      create_security(%{name: "Unquoted Co.", ticker_symbol: "UNQ"})
-
-      {:ok, _} =
-        Quotes.upsert_many(quoted.id, [
-          %{date: Date.add(Date.utc_today(), -30), close: "10.00", source: "manual"}
-        ])
-
-      {:ok, view, _html} = live(conn, "/securities?dq=missing_quote")
-
-      assert has_element?(view, "td", "Unquoted Co.")
-      refute has_element?(view, "td", "Quoted Co.")
-    end
-
-    test "?dq=missing_logo lists securities without a stored logo", %{conn: conn} do
-      with_logo = create_security(%{name: "Logo Co.", ticker_symbol: "LOGO"})
-
-      {:ok, _} = Catalog.put_logo_attributes(with_logo, %{"logo_path" => "logos/logo-co.png"})
-
-      create_security(%{name: "Logoless Co.", ticker_symbol: "NLGO"})
-
-      {:ok, view, _html} = live(conn, "/securities?dq=missing_logo")
-
-      assert has_element?(view, "td", "Logoless Co.")
-      refute has_element?(view, "td", "Logo Co.")
-    end
-
     # User story (PR #1102, review finding 3):
     # As a maintainer following an Overview count to its list,
     # I want the page's data-quality filters to leave out the securities the

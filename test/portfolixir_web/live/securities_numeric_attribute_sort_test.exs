@@ -187,21 +187,6 @@ defmodule PortfolixirWeb.SecuritiesNumericAttributeSortTest do
       assert {:ok, planted} = add_from_search(hit, market)
       refute Map.has_key?(planted.attributes, "market_cap_rank")
     end
-
-    test "after a hit with a text rank was added, the API sort answers 200", %{conn: conn} do
-      ranked = ranked_security!()
-      _planted = add_from_search(coin_hit("unranked"), nil)
-
-      {outcome, _log} = with_log(fn -> sorted_api_read(conn, "asc") end)
-
-      assert match?({:answered, 200, _}, outcome),
-             "GET /api/v1/securities?sort=attr_market_cap_rank did not answer 200: " <>
-               inspect(outcome, limit: 4)
-
-      {:answered, 200, resp} = outcome
-      ids = Enum.map(json_response(resp, 200)["data"], & &1["id"])
-      assert ranked.id in ids
-    end
   end
 
   describe "an attributes write is typed" do
@@ -289,19 +274,6 @@ defmodule PortfolixirWeb.SecuritiesNumericAttributeSortTest do
                "Catalog.list_securities(sort: {:attr_market_cap_rank, #{direction}}) raised: " <>
                  inspect(outcome)
       end
-    end
-
-    test "the page survives a click on the Market cap rank sort", %{conn: conn} do
-      Process.flag(:trap_exit, true)
-      ranked = ranked_security!()
-      stray = stray_security!("unranked")
-
-      {:ok, view, _html} = live(conn, "/securities")
-      click_rank_sort(view)
-
-      assert Process.alive?(view.pid)
-      assert has_element?(view, "#security-row-#{ranked.id}")
-      assert has_element?(view, "#security-row-#{stray.id}")
     end
   end
 

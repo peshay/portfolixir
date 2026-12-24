@@ -24,49 +24,13 @@ defmodule PortfolixirWeb.MergedAwayRedirectParamsTest do
   # so that a bookmark of my filtered list or a stale row never ends on an
   # error page (ADR-0050 §12).
   #
-  # Acceptance criteria:
-  # - A link with scalar parameters lands on the survivor and keeps them.
+  # Acceptance criteria (a link with scalar parameters alone stands in
+  # merged_away_redirect_live_test.exs):
   # - A link with list parameters (the list page's own chips) lands on the
   #   survivor and carries them as `key[]` pairs; a map-shaped parameter is
   #   dropped, never a 500.
   # - A stale row clicked, or "Release…" pressed, after the merge opens the
   #   survivor with its merged notice, chips active or not.
-  test "control: a scalar-only link to a merged-away security lands on the survivor", ctx do
-    merge_security!(ctx.source, ctx.target)
-
-    assert {:error, {:live_redirect, %{to: to}}} =
-             live(ctx.conn, "/securities/#{ctx.source.id}?tab=chart")
-
-    assert to == "/securities/#{ctx.target.id}?merged_from=#{ctx.source.id}&tab=chart"
-  end
-
-  test "control: the HTTP answer to a scalar-only link is a 302 to the survivor", ctx do
-    merge_security!(ctx.source, ctx.target)
-    conn = get(ctx.conn, "/securities/#{ctx.source.id}?tab=chart")
-
-    assert conn.status == 302
-
-    assert get_resp_header(conn, "location") == [
-             "/securities/#{ctx.target.id}?merged_from=#{ctx.source.id}&tab=chart"
-           ]
-  end
-
-  test "control: a stale row merged away meanwhile opens the survivor without a chip", ctx do
-    {:ok, view, _html} = live(ctx.conn, "/securities")
-    assert has_element?(view, "#security-row-#{ctx.source.id}")
-
-    merge_security!(ctx.source, ctx.target, Actor.api_token_rw("synthetic"))
-
-    outcome =
-      interact(fn ->
-        view |> element("#security-row-#{ctx.source.id}") |> render_click()
-      end)
-
-    assert outcome == :alive
-    assert has_element?(view, "#security-row-#{ctx.target.id}.is-selected")
-    assert has_element?(view, "#security-detail-pane [data-role='merged-notice']")
-  end
-
   test "a bookmark of the filtered list (chip URL) lands on the survivor", ctx do
     merge_security!(ctx.source, ctx.target)
 
@@ -82,28 +46,6 @@ defmodule PortfolixirWeb.MergedAwayRedirectParamsTest do
     assert {"cur[]", "EUR"} in query_pairs(to)
     assert {"class[]", "etf"} in query_pairs(to)
     assert {"filter[]", "name:contains:Synthetic"} in query_pairs(to)
-  end
-
-  test "the HTTP answer to that bookmark is a redirect to the survivor, not the 500 page", ctx do
-    merge_security!(ctx.source, ctx.target)
-    path = "/securities/#{ctx.source.id}?cur[]=EUR"
-
-    {answer, _log} =
-      with_log(fn ->
-        try do
-          conn = get(ctx.conn, path)
-          {conn.status, get_resp_header(conn, "location")}
-        rescue
-          exception ->
-            {status, _headers, body} =
-              assert_error_sent(:internal_server_error, fn -> get(build_conn(), path) end)
-
-            {:raised, unwrap(exception).__struct__, status, String.slice(body, 0, 60)}
-        end
-      end)
-
-    assert {302, ["/securities/" <> to]} = answer
-    assert String.starts_with?(to, "#{ctx.target.id}?")
   end
 
   test "a map-shaped parameter does not stop the redirect either", ctx do

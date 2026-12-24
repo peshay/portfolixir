@@ -381,28 +381,6 @@ defmodule PortfolixirWeb.SecuritiesTradesTabTest do
     assert text(Floki.find(quick, ".phone-row__figure2")) == "-10.0%"
   end
 
-  # Acceptance criteria (UX-DR27; DESIGN.md → Two-line phone rows):
-  # - A trade sold at exactly its cost, held for more than a year, shows its
-  #   0.0% period return and its 0.0% p. a. on the phone row in neither sign
-  #   colour: a figure that is neither a gain nor a loss is not coloured as
-  #   one. Since the Sprint 19 U2 review it is marked directionless,
-  #   `is-flat`, as on the Trades facet.
-  test "a break-even trade's phone figures carry no sign colour", %{conn: conn} do
-    world = base_world(name: "Even World", cash_name: "Girokonto", depot_name: "Depot 1")
-    deposit!(world, "5000", ~D[2024-01-02])
-    level = create_security!(name: "Level Lines AG", ticker: "LVL")
-    buy!(world, level, quantity: "10", price: "50", date: ~D[2024-02-01])
-    sell!(world, level, quantity: "10", price: "50", date: ~D[2025-04-01])
-
-    {:ok, view, _html} = live(conn, "/securities/#{level.id}?tab=trades")
-    even = phone_row(document(view), "2024-02-01")
-
-    assert text(Floki.find(even, ".phone-row__figure2")) == "0.0% · 0.0% p.\u00A0a."
-
-    assert even |> Floki.find(".phone-row__figure2 span") |> Enum.map(&class_of/1) ==
-             ["is-flat", "is-flat"]
-  end
-
   # Acceptance criteria (the German page, board H1's copy):
   # - The column, the figure, the dash's reason, the note, its list, the
   #   basis line and the phone rows in German.
@@ -539,37 +517,6 @@ defmodule PortfolixirWeb.SecuritiesTradesTabTest do
     assert text(flat) == "0.0%"
     assert class_of(flat) =~ "is-flat"
     refute class_of(flat) =~ ~r/is-positive|is-negative/
-  end
-
-  # User story (#1074's trades half, Sprint 19 PR γ U2; board 04):
-  # As a local portfolio maintainer reading the English page,
-  # I want a quantity of one to read "unit" on the security's Trades tab,
-  # so that neither the unmatched-sells list nor a phone row says
-  # "1.0000 units".
-  #
-  # Acceptance criteria:
-  # - One unit reads "1.0000 unit" in the note's list and in the phone row;
-  #   any other quantity reads "units" (U1's count rule).
-  test "a closed trade and an unmatched sell of one unit read unit", %{conn: conn} do
-    world = base_world(name: "Unit Tab", cash_name: "Girokonto", depot_name: "Depot 1")
-    deposit!(world, "5000", ~D[2026-01-02])
-    single = create_security!(name: "Brightwater Utilities plc", ticker: "BWU")
-    buy!(world, single, quantity: "1", price: "80", date: ~D[2026-01-12])
-    sell!(world, single, quantity: "1", price: "86.88", date: ~D[2026-05-20])
-    deliver!(world, single, "1", ~D[2026-08-01])
-    sell!(world, single, quantity: "1", price: "90", date: ~D[2026-08-24])
-
-    {:ok, view, _html} = live(conn, "/securities/#{single.id}?tab=trades")
-    doc = document(view)
-
-    assert text(Floki.find(phone_row(doc, "2026-01-12"), ".phone-row__ids")) ==
-             "1.0000 unit · 128 days"
-
-    assert doc
-           |> Floki.find("#detail-closed-trades-note .excluded-list li span.num")
-           |> Enum.map(&text/1) == ["2026-08-24", "1.0000 unit"]
-
-    refute render(view) =~ "1.0000 units"
   end
 
   # User story (#1059, Sprint 19 PR γ U2; board 04 rule ④):

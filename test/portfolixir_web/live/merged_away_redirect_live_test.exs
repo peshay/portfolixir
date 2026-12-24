@@ -32,6 +32,9 @@ defmodule PortfolixirWeb.MergedAwayRedirectLiveTest do
   #   navigation.
   # - A merge chain is followed to its live end; an id no merge names still
   #   selects nothing.
+  # - Once the survivor at the chain's end is deleted (allowed once it holds
+  #   nothing), the old link no longer patches to it: it selects nothing,
+  #   like an id no merge names.
   test "an old security link lands on the survivor with a note", %{conn: conn} do
     first = security!("Chain Fund")
     second = security!("Chain Fund")
@@ -65,19 +68,9 @@ defmodule PortfolixirWeb.MergedAwayRedirectLiveTest do
     {:ok, view, _html} = live(conn, "/securities/#{last.id}?merged_from=#{last.id}")
     assert has_element?(view, "#security-detail-pane")
     refute has_element?(view, "[data-role='merged-notice']")
-  end
 
-  # Acceptance criteria (closing act, EH-4):
-  # - Once the survivor at the chain's end is deleted (allowed once it holds
-  #   nothing), the old link no longer patches to it: it selects nothing,
-  #   like an id no merge names.
-  test "an old link whose survivor was deleted since selects nothing", %{conn: conn} do
-    source = security!("Gone Fund")
-    target = security!("Gone Fund")
-    merge!(source, target)
-    {:ok, _} = Catalog.delete_security(Actor.owner_ui(), target)
-
-    assert {:ok, view, _html} = live(conn, "/securities/#{source.id}")
+    {:ok, _} = Catalog.delete_security(Actor.owner_ui(), last)
+    assert {:ok, view, _html} = live(conn, "/securities/#{first.id}")
     refute has_element?(view, "#security-detail-pane")
   end
 

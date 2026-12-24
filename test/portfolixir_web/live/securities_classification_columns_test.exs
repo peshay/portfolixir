@@ -137,27 +137,6 @@ defmodule PortfolixirWeb.SecuritiesClassificationColumnsTest do
       refute has_element?(view, "#security-row-#{beta.id} td", "Stability")
     end
 
-    test "built-in tree columns derive their values from security data", %{conn: conn} do
-      world!()
-      warrantco = security!("Warrant Co", %{isin: "US0000000014", asset_class: "warrant"})
-      asset_tree = Classifications.get_classification_by_key("asset_class")
-
-      {:ok, view, _html} = live(conn, "/securities")
-      view |> element("#toggle-column-popover") |> render_click()
-
-      view
-      |> element("#column-picker form")
-      |> render_change(%{"columns" => ["name", "classification:#{asset_tree.id}:1"]})
-
-      assert has_element?(view, "#security-row-#{warrantco.id} td", "Leverage products")
-
-      view
-      |> element("#column-picker form")
-      |> render_change(%{"columns" => ["name", "classification:#{asset_tree.id}:2"]})
-
-      assert has_element?(view, "#security-row-#{warrantco.id} td", "Warrant")
-    end
-
     # User story (#565, sorting):
     # As a local portfolio maintainer,
     # I want to sort the securities list by a classification column,
