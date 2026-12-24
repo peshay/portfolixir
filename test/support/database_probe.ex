@@ -69,6 +69,10 @@ defmodule Portfolixir.DatabaseProbe do
   def entries_since(mark),
     do: Repo.all(from(e in Journal.Entry, where: e.id > ^mark, order_by: e.id))
 
+  @doc "`entries_since/1` in short: what kind of record each entry wrote, and how."
+  @spec written(non_neg_integer()) :: [{String.t(), atom()}]
+  def written(mark), do: Enum.map(entries_since(mark), &{&1.resource_type, &1.operation})
+
   @doc """
   A digest of the rows of every table, by table name: equal before and after
   a call that wrote nothing.

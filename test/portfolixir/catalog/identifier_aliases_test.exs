@@ -4,7 +4,7 @@ defmodule Portfolixir.Catalog.IdentifierAliasesTest do
   # one would keep it waiting.
   use Portfolixir.DataCase, async: true
 
-  import Portfolixir.DatabaseProbe, only: [entries_since: 1, journal_mark: 0]
+  import Portfolixir.DatabaseProbe, only: [entries_since: 1, journal_mark: 0, written: 1]
   import Portfolixir.WorldFixtures, only: [create_security!: 1]
 
   alias Portfolixir.Actor
@@ -33,8 +33,6 @@ defmodule Portfolixir.Catalog.IdentifierAliasesTest do
     {_message, opts} = changeset.errors[field]
     {errors_on(changeset), opts[:security_name]}
   end
-
-  defp written(mark), do: Enum.map(entries_since(mark), &{&1.resource_type, &1.operation})
 
   # User story:
   # As a local portfolio maintainer whose security got a new ISIN through a

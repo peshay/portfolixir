@@ -5,7 +5,7 @@ defmodule Portfolixir.Catalog.LogoStoreTest do
   # configured logo directory: not async.
   use Portfolixir.DataCase, async: false
 
-  import Portfolixir.LogoFixtures, only: [logo_dir!: 0, png: 0]
+  import Portfolixir.LogoFixtures, only: [jpeg: 0, logo_dir!: 0, png: 0, webp: 0]
 
   import Portfolixir.StubPlug,
     only: [recorded: 1, requests: 0, send_as: 3, send_as: 4, send_json: 2]
@@ -16,9 +16,6 @@ defmodule Portfolixir.Catalog.LogoStoreTest do
   alias Portfolixir.Catalog
   alias Portfolixir.Catalog.LogoStore
 
-  # What the store reads of the other two types: their first bytes.
-  @jpeg <<0xFF, 0xD8, 0xFF, 0xE0, 0, 16>>
-  @webp "RIFF" <> <<0, 0, 0, 0>> <> "WEBPVP8 "
   @url "https://example.test/logo.png"
 
   setup do
@@ -44,9 +41,9 @@ defmodule Portfolixir.Catalog.LogoStoreTest do
     for {way, store} <- ways(security, dir),
         {type, bytes, ext} <- [
           {"image/png", png(), "png"},
-          {"image/jpeg", @jpeg, "jpg"},
-          {"image/webp", @webp, "webp"},
-          {"image/jpg", @jpeg, "jpg"}
+          {"image/jpeg", jpeg(), "jpg"},
+          {"image/webp", webp(), "webp"},
+          {"image/jpg", jpeg(), "jpg"}
         ] do
       assert {way, type, elem(store.(bytes, type), 0)} == {way, type, :ok}
 
@@ -216,7 +213,7 @@ defmodule Portfolixir.Catalog.LogoStoreTest do
     :ok = LogoStore.subscribe()
 
     for {way, store} <- ways(security, dir) do
-      assert {way, elem(store.(@jpeg, "image/jpeg"), 0)} == {way, :error}
+      assert {way, elem(store.(jpeg(), "image/jpeg"), 0)} == {way, :error}
       assert {way, stored(security).attributes} == {way, before}
       # Nothing half-written stays beside it either.
       assert {way, Enum.sort(File.ls!(dir))} == {way, ["#{id}.jpg", "#{id}.png"]}

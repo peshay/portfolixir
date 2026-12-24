@@ -5,7 +5,7 @@ defmodule Portfolixir.Catalog.LogoStoreReconcileTest do
   use Portfolixir.DataCase, async: false
 
   import ExUnit.CaptureLog
-  import Portfolixir.LogoFixtures, only: [logo_dir!: 0, png: 0]
+  import Portfolixir.LogoFixtures, only: [jpeg: 0, logo_dir!: 0, png: 0, webp: 0]
   import Portfolixir.StubPlug, only: [recorded: 1, send_as: 3]
 
   alias Portfolixir.Actor
@@ -86,14 +86,11 @@ defmodule Portfolixir.Catalog.LogoStoreReconcileTest do
 
     test "never marks a present file of any stored extension, nor the no-logo choice",
          %{dir: dir} do
-      jpeg = <<0xFF, 0xD8, 0xFF, 0xE0, 0, 16>>
-      webp = "RIFF" <> <<0, 0, 0, 0>> <> "WEBPVP8 "
-
       stored =
         for {name, bytes, type} <- [
               {"Arbolia Inc.", png(), "image/png"},
-              {"Brindle AG", jpeg, "image/jpeg"},
-              {"Corvala AG", webp, "image/webp"}
+              {"Brindle AG", jpeg(), "image/jpeg"},
+              {"Corvala AG", webp(), "image/webp"}
             ] do
           upload!(security!(name), bytes, type, dir)
         end

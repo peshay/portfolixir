@@ -4,7 +4,7 @@ defmodule Portfolixir.Knowledge.EventsTest do
   # halving_events_test.exs, "held" in ledger/held_securities_test.exs.
   use Portfolixir.DataCase, async: true
 
-  import Portfolixir.DatabaseProbe, only: [entries_since: 1, journal_mark: 0]
+  import Portfolixir.DatabaseProbe, only: [journal_mark: 0, written: 1]
   import Portfolixir.StoredRows, only: [overwrite!: 2]
   import Portfolixir.WorldFixtures, only: [base_world: 0, buy!: 2, create_security!: 1]
 
@@ -31,8 +31,6 @@ defmodule Portfolixir.Knowledge.EventsTest do
 
     event
   end
-
-  defp written(mark), do: Enum.map(entries_since(mark), &{&1.resource_type, &1.operation})
 
   # User story (FR-44, ADR-0048 §1, §3, §4, §6):
   # As the operator's agent tracking a purchase candidate,

@@ -14,6 +14,14 @@ defmodule Portfolixir.LogoFixtures do
   @spec png() :: binary()
   def png, do: @png
 
+  @doc "What the logo store reads of a JPEG: its first bytes."
+  @spec jpeg() :: binary()
+  def jpeg, do: <<0xFF, 0xD8, 0xFF, 0xE0, 0, 16>>
+
+  @doc "What the logo store reads of a WebP: its first bytes."
+  @spec webp() :: binary()
+  def webp, do: "RIFF" <> <<0, 0, 0, 0>> <> "WEBPVP8 "
+
   @doc "Creates a folder for stored logos and answers its path; it goes with the test."
   @spec logo_dir!() :: Path.t()
   def logo_dir! do
