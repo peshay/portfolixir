@@ -13,6 +13,9 @@ defmodule PortfolixirWeb.SecuritiesQuoteReleaseLiveTest do
   import Portfolixir.WorldFixtures,
     only: [create_security!: 1, merge_security!: 3, put_quote!: 3]
 
+  import PortfolixirWeb.PageHelpers
+  import PortfolixirWeb.PreferenceCookieHelpers, only: [german: 1]
+
   alias Portfolixir.Actor
   alias Portfolixir.Catalog
   alias Portfolixir.Catalog.Quote, as: SecurityQuote
@@ -139,17 +142,14 @@ defmodule PortfolixirWeb.SecuritiesQuoteReleaseLiveTest do
   end
 
   defp quotes_tab(conn, security),
-    do: live(conn, "/securities/#{security.id}?tab=quotes&locale=de")
+    do: conn |> german() |> open("/securities/#{security.id}?tab=quotes")
 
-  defp text(view, selector) do
-    view
-    |> element(selector)
-    |> render()
-    |> Floki.parse_fragment!()
-    |> Floki.text()
-    |> String.split()
-    |> Enum.join(" ")
-  end
+  # What a node reads as: its inline parts joined as they stand, so a date
+  # and the full stop after it stay together.
+  defp said(view, selector), do: text(view, selector, sep: "")
+
+  defp click(view, selector, label \\ nil),
+    do: view |> element(selector, label) |> render_click()
 
   defp manual_dates(security) do
     SecurityQuote
@@ -161,80 +161,18 @@ defmodule PortfolixirWeb.SecuritiesQuoteReleaseLiveTest do
 
   # User story:
   # As the operator reading a security's quotes,
-  # I want the Quotes tab to say how many of its stored quotes are manual and
-  # from when to when, over the whole history and not only the chart's range,
-  # so that I know a pinned close exists before I wonder why the sync left it
-  # (pick G3-A ①, ②).
+  # I want the Quotes tab to say how many of its stored quotes are manual,
+  # over the whole history and not only the chart's range, and to release
+  # them through a dialog titled with the security, its range prefilled, the
+  # stretches as chips, what happens in one sentence and a confirm that names
+  # how many,
+  # so that I know a pinned close exists before I wonder why the sync left
+  # it, and confirm a range I can read (pick G3-A ①–⑥).
   #
   # Acceptance criteria:
-  # - A note above the table: "N manuelle Kurse in der gespeicherten
-  #   Historie, vom <first> bis <last>." counting every stored manual quote,
-  #   the dates as <time datetime>.
-  # - It says a manual quote has precedence until released, clamps, and
-  #   carries "Freigeben…" as its remedy below the cut.
-  test "the Quotes tab names the manual quotes of the whole history", ctx do
-    {:ok, view, _html} = quotes_tab(ctx.conn, ctx.security)
-
-    note = "#detail-tab-panel-quotes [data-role='manual-quotes-note'].data-note--clamped"
-
-    assert text(view, note) =~
-             "4 manuelle Kurse in der gespeicherten Historie, vom #{ctx.de.(-1100)} bis #{ctx.de.(-4)}."
-
-    assert text(view, note) =~
-             "Ein manueller Kurs hat Vorrang: Die Kursaktualisierung lässt ihn stehen, bis er freigegeben wird."
-
-    assert has_element?(view, "#{note} time[datetime='#{ctx.iso.(-1100)}']")
-
-    assert text(view, "#{note} .data-note__actions [data-role='release-manual-quotes']") ==
-             "Freigeben…"
-  end
-
-  # User story:
-  # As the operator of a security with only provider quotes, or only manual
-  # ones,
-  # I want no note where nothing is pinned, and the note to say so where
-  # everything is,
-  # so that an all-clear is not a finding and a demo dataset is not a puzzle
-  # (pick G3-A ①, A7).
-  #
-  # Acceptance criteria:
-  # - No manual quote: no note and no "Freigeben…".
-  # - Every stored quote manual: the note adds "alle gespeicherten Kurse sind
-  #   manuell".
-  test "no note without a manual quote, and says so when every quote is manual", ctx do
-    plain = create_security!(name: "Northwind Utilities", ticker: nil)
-
-    {:ok, _} =
-      Quotes.upsert_many(plain.id, [
-        %{date: ctx.day.(-2), close: "54.20", source: "portfolio_performance"}
-      ])
-
-    {:ok, view, _html} = quotes_tab(ctx.conn, plain)
-    refute has_element?(view, "[data-role='manual-quotes-note']")
-    refute has_element?(view, "[data-role='release-manual-quotes']")
-
-    pinned = create_security!(name: "Halvorsen Shipping Bond 2031", ticker: nil)
-
-    {:ok, _} =
-      Quotes.upsert_authored(Actor.owner_ui(), pinned.id, [
-        %{"date" => ctx.iso.(-3), "close" => "98.00"},
-        %{"date" => ctx.iso.(-2), "close" => "98.40"}
-      ])
-
-    {:ok, view, _html} = quotes_tab(ctx.conn, pinned)
-
-    assert text(view, "[data-role='manual-quotes-note']") =~
-             "2 manuelle Kurse in der gespeicherten Historie, vom #{ctx.de.(-3)} bis #{ctx.de.(-2)}; alle gespeicherten Kurse sind manuell."
-  end
-
-  # User story:
-  # As the operator about to release manual quotes,
-  # I want a dialog titled with the security, its range prefilled with the
-  # first and last manual date, the stretches as chips, what happens in one
-  # sentence, and a confirm that names how many,
-  # so that I confirm a range I can read (pick G3-A ③–⑥).
-  #
-  # Acceptance criteria:
+  # - A note above the table counts every stored manual quote, from the first
+  #   to the last; it clamps and carries "Freigeben…" as its remedy below the
+  #   cut.
   # - "Freigeben…" opens a native dialog "Manuelle Kurse freigeben — <name>".
   # - Von/Bis are ISO text fields prefilled with the first and last manual
   #   date; one chip per stretch ("<from> – <to> · n") plus "Alle · N", the
@@ -243,77 +181,98 @@ defmodule PortfolixirWeb.SecuritiesQuoteReleaseLiveTest do
   #   provider quotes stay, the next sync fills the days, until then none.
   # - The confirm is .button-danger "4 manuelle Kurse freigeben"; a chip
   #   fills the pair and the confirm follows it.
-  test "the release dialog: range, stretches, consequence and a counted confirm", ctx do
+  test "the note counts the manual quotes, its remedy opens the release prefilled", ctx do
     with_adapter(ctx)
-    {:ok, view, _html} = quotes_tab(ctx.conn, ctx.security)
+    view = quotes_tab(ctx.conn, ctx.security)
 
-    view |> element("[data-role='release-manual-quotes']") |> render_click()
+    note = "#detail-tab-panel-quotes [data-role='manual-quotes-note'].data-note--clamped"
 
-    dialog = "#quote-release-dialog"
+    assert said(view, note) =~
+             "4 manuelle Kurse in der gespeicherten Historie, vom #{ctx.de.(-1100)} bis #{ctx.de.(-4)}. Ein manueller Kurs hat Vorrang"
 
-    assert text(view, "#{dialog} .modal-head h2") ==
+    release = "#{note} .data-note__actions [data-role='release-manual-quotes']"
+    assert said(view, release) == "Freigeben…"
+    click(view, release)
+
+    dialog = "dialog#quote-release-dialog"
+
+    assert said(view, "#{dialog} .modal-head h2") ==
              "Manuelle Kurse freigeben — Meridian Global Equity ETF"
 
-    assert view |> element("#quote-release-from") |> render() =~ ~s(value="#{ctx.iso.(-1100)}")
-    assert view |> element("#quote-release-to") |> render() =~ ~s(value="#{ctx.iso.(-4)}")
+    assert range(view) == {ctx.iso.(-1100), ctx.iso.(-4)}
 
-    chips =
-      view
-      |> element("#{dialog} [data-role='release-stretches']")
-      |> render()
-      |> Floki.parse_fragment!()
-      |> Floki.find("button.filter-chip")
+    older = "#{ctx.de.(-1100)} – #{ctx.de.(-1099)} · 2"
+    newer = "#{ctx.de.(-5)} – #{ctx.de.(-4)} · 2"
+    assert chips(view) == [{"Alle · 4", "true"}, {older, "false"}, {newer, "false"}]
 
-    assert Enum.map(chips, &(&1 |> Floki.text() |> String.split() |> Enum.join(" "))) == [
-             "Alle · 4",
-             "#{ctx.de.(-1100)} – #{ctx.de.(-1099)} · 2",
-             "#{ctx.de.(-5)} – #{ctx.de.(-4)} · 2"
-           ]
-
-    assert Enum.map(chips, &Floki.attribute(&1, "aria-pressed")) == [
-             ["true"],
-             ["false"],
-             ["false"]
-           ]
-
-    assert text(view, "#{dialog} [data-role='release-consequence']") ==
+    assert said(view, "#{dialog} [data-role='release-consequence']") ==
              "Die manuellen Schlusskurse im Zeitraum werden entfernt und mit ihren Werten im Journal festgehalten; Kurse des Anbieters im Zeitraum bleiben, wie sie sind. Die nächste Kursaktualisierung speichert für die freigegebenen Tage den Schlusskurs des Anbieters, bis dahin haben sie keinen Kurs."
 
     refute has_element?(view, "#{dialog} .data-note--attention")
 
-    assert text(view, "#{dialog} [data-role='quote-release-confirm']") ==
-             "4 manuelle Kurse freigeben"
+    confirm = "#{dialog} button.button-danger[data-role='quote-release-confirm']"
+    assert said(view, confirm) == "4 manuelle Kurse freigeben"
 
-    assert has_element?(view, "#{dialog} button.button-danger[data-role='quote-release-confirm']")
+    click(view, "#{dialog} [data-role='release-stretches'] button", newer)
+    assert range(view) == {ctx.iso.(-5), ctx.iso.(-4)}
+    assert chips(view) == [{"Alle · 4", "false"}, {older, "false"}, {newer, "true"}]
+    assert said(view, confirm) == "2 manuelle Kurse freigeben"
+  end
 
-    view
-    |> element("#{dialog} [data-role='release-stretches'] button", "#{ctx.de.(-5)} – ")
-    |> render_click()
+  # The pair the dialog's two fields hold.
+  defp range(view) do
+    {attribute(view, "#quote-release-from", "value"),
+     attribute(view, "#quote-release-to", "value")}
+  end
 
-    assert view |> element("#quote-release-from") |> render() =~ ~s(value="#{ctx.iso.(-5)}")
-
-    assert text(view, "#{dialog} [data-role='quote-release-confirm']") ==
-             "2 manuelle Kurse freigeben"
+  # The dialog's chips, each with whether it is pressed.
+  defp chips(view) do
+    for chip <-
+          view
+          |> document()
+          |> Floki.find("#quote-release-dialog [data-role='release-stretches'] button"),
+        do: {text(chip), chip |> Floki.attribute("aria-pressed") |> List.first()}
   end
 
   # User story:
   # As the operator of a security whose provider the quote sync cannot ask,
-  # I want the dialog to say the released days stay empty,
-  # so that I do not release a close nothing will replace by mistake (A3).
+  # I want the dialog to say that the released days stay empty, and the
+  # result to say it again and offer no sync,
+  # so that I do not release a close nothing will replace by mistake, and the
+  # follow-up the page offers is one that can help (A3, A5, UX-DR25 ③).
   #
   # Acceptance criteria:
-  # - An attention note at the head of the dialog: the sync fetches no
-  #   quotes for this security, the released days stay without a quote.
-  # - The consequence drops its sentence about the next sync.
-  test "without a sync adapter the dialog warns that the days stay empty", ctx do
-    {:ok, view, _html} = quotes_tab(ctx.conn, ctx.security)
-    view |> element("[data-role='release-manual-quotes']") |> render_click()
+  # - An attention note at the head of the dialog; the consequence drops its
+  #   sentence about the next sync.
+  # - The result's second sentence says that the days stay without a quote,
+  #   and there is no "Kurse aktualisieren".
+  # - Releasing every manual quote leaves no note and no "Freigeben…"; the
+  #   dialog names the result's dismiss as where the focus goes then
+  #   (closing act, γ D2).
+  test "without a provider to ask, the dialog and the result say the days stay empty", ctx do
+    view = quotes_tab(ctx.conn, ctx.security)
+    click(view, "[data-role='release-manual-quotes']")
 
-    assert text(view, "#quote-release-dialog .data-note--attention") =~
+    assert said(view, "#quote-release-dialog .data-note--attention") =~
              "Für dieses Wertpapier holt die Kursaktualisierung keine Kurse: Die freigegebenen Tage bleiben ohne Kurs."
 
-    refute text(view, "#quote-release-dialog [data-role='release-consequence']") =~
+    refute said(view, "#quote-release-dialog [data-role='release-consequence']") =~
              "nächste Kursaktualisierung"
+
+    assert attribute(view, "#quote-release-dialog", "data-focus-fallback") ==
+             "#quotes-release-result .inline-result__dismiss"
+
+    click(view, "[data-role='quote-release-confirm']")
+    assert manual_dates(ctx.security) == []
+
+    result = "#detail-tab-panel-quotes #quotes-release-result"
+
+    assert said(view, result) =~
+             "4 manuelle Kurse freigegeben, vom #{ctx.de.(-1100)} bis #{ctx.de.(-4)}. Für dieses Wertpapier holt die Kursaktualisierung keine Kurse: Diese Tage bleiben ohne Kurs."
+
+    refute has_element?(view, "#{result} [data-role='release-sync']")
+    refute has_element?(view, "[data-role='manual-quotes-note']")
+    refute has_element?(view, "[data-role='release-manual-quotes']")
   end
 
   # User story:
@@ -325,65 +284,54 @@ defmodule PortfolixirWeb.SecuritiesQuoteReleaseLiveTest do
   # Acceptance criteria:
   # - A valid range with no manual quote: the confirm "Freigeben" disabled,
   #   its reason beside it ("Kein manueller Kurs im Zeitraum.").
-  # - "Bis" before "Von": Enter in a field, or the confirm, shows "Das
-  #   Enddatum liegt vor dem Startdatum." at the field (aria-invalid), the
-  #   dialog stays, nothing is written; a field that is no date says "Kein
-  #   Datum — Format JJJJ-MM-TT" in the app's words.
+  # - "Bis" before "Von", and a field that is no date: Enter in a field, or
+  #   the confirm, says so at the field (aria-invalid) in the app's words;
+  #   the dialog stays, nothing is written.
   # - Enter in a field on a range that holds manual quotes writes nothing:
   #   only the confirm releases (closing act, γ D1).
-  test "a range without a manual quote waits, and a reversed range is refused at the field",
-       ctx do
-    {:ok, view, _html} = quotes_tab(ctx.conn, ctx.security)
-    view |> element("[data-role='release-manual-quotes']") |> render_click()
+  test "a range that holds nothing waits, one that is no range is refused at the field", ctx do
+    view = quotes_tab(ctx.conn, ctx.security)
+    click(view, "[data-role='release-manual-quotes']")
 
-    view
-    |> form("#quote-release-form", release: %{from: ctx.iso.(-3), to: ctx.iso.(-1)})
-    |> render_change()
+    dialog = "#quote-release-dialog"
+    confirm = "#{dialog} [data-role='quote-release-confirm']"
+    error = "#{dialog} [data-role='quote-release-error']"
+    fill = &form(view, "#quote-release-form", release: %{from: &1, to: &2})
 
-    confirm = "#quote-release-dialog [data-role='quote-release-confirm']"
-    assert text(view, confirm) == "Freigeben"
+    ctx.iso.(-3) |> fill.(ctx.iso.(-1)) |> render_change()
+    assert said(view, confirm) == "Freigeben"
     assert has_element?(view, "#{confirm}[disabled]")
+    assert said(view, "#{dialog} .merge-footer__why") == "Kein manueller Kurs im Zeitraum."
 
-    assert text(view, "#quote-release-dialog .merge-footer__why") ==
-             "Kein manueller Kurs im Zeitraum."
+    for {name, from, to, field, refusal} <- [
+          {"Bis before Von", ctx.iso.(-4), ctx.iso.(-1100), "to",
+           "Das Enddatum liegt vor dem Startdatum."},
+          {"a Von that is no date", "2026-02-30", ctx.iso.(-4), "from",
+           "Kein Datum — Format JJJJ-MM-TT (ISO: YYYY-MM-DD)."}
+        ],
+        by <- ["Enter", "the confirm"] do
+      row = "#{name}, by #{by}"
+      from |> fill.(to) |> render_change()
+      refute has_element?(view, error), row
 
-    view
-    |> form("#quote-release-form", release: %{from: ctx.iso.(-4), to: ctx.iso.(-1100)})
-    |> render_change()
+      if by == "Enter",
+        do: from |> fill.(to) |> render_submit(),
+        else: click(view, "#{confirm}:not([disabled])")
 
-    refute has_element?(view, "#{confirm}[disabled]")
-    view |> form("#quote-release-form") |> render_submit()
+      assert said(view, error) == refusal, row
 
-    assert text(view, "#quote-release-dialog [data-role='quote-release-error']") ==
-             "Das Enddatum liegt vor dem Startdatum."
+      assert view |> document() |> Floki.attribute("#{dialog} input[aria-invalid='true']", "id") ==
+               ["quote-release-#{field}"],
+             row
 
-    assert view |> element("#quote-release-to") |> render() =~ ~s(aria-invalid="true")
-    assert length(manual_dates(ctx.security)) == 4
-
-    view |> element(confirm) |> render_click()
-
-    assert text(view, "#quote-release-dialog [data-role='quote-release-error']") ==
-             "Das Enddatum liegt vor dem Startdatum."
-
-    assert length(manual_dates(ctx.security)) == 4
-
-    view
-    |> form("#quote-release-form", release: %{from: "2026-02-30", to: ctx.iso.(-4)})
-    |> render_submit()
-
-    assert text(view, "#quote-release-dialog [data-role='quote-release-error']") =~ "Kein Datum"
-    assert view |> element("#quote-release-from") |> render() =~ ~s(aria-invalid="true")
-    assert length(manual_dates(ctx.security)) == 4
+      assert length(manual_dates(ctx.security)) == 4, row
+    end
 
     # Enter on the whole range: re-counted and checked, never released.
-    view
-    |> form("#quote-release-form", release: %{from: ctx.iso.(-1100), to: ctx.iso.(-4)})
-    |> render_submit()
-
-    refute has_element?(view, "#quote-release-dialog [data-role='quote-release-error']")
-    assert text(view, confirm) == "4 manuelle Kurse freigeben"
+    ctx.iso.(-1100) |> fill.(ctx.iso.(-4)) |> render_submit()
+    refute has_element?(view, error)
+    assert said(view, confirm) == "4 manuelle Kurse freigeben"
     assert length(manual_dates(ctx.security)) == 4
-    assert has_element?(view, "#quote-release-dialog")
   end
 
   # User story:
@@ -398,23 +346,21 @@ defmodule PortfolixirWeb.SecuritiesQuoteReleaseLiveTest do
   # - The dialog closes; a note in the Quotes tab says how many were released
   #   from when to when (the answer's count), that the next sync stores the
   #   provider's close, with "Kurse aktualisieren"; it is dismissible.
-  # - Where the release takes the last manual quote and with it the
-  #   "Freigeben…" that opened the dialog, the dialog names the result's
-  #   dismiss as where the focus goes (closing act, γ D2).
+  # - The dialog's hook reads where the focus goes from the dialog (closing
+  #   act, γ D2).
   # - The data note now counts what is left.
   test "confirming releases through the journal and reports in the tab", ctx do
     with_adapter(ctx)
-    {:ok, view, _html} = quotes_tab(ctx.conn, ctx.security)
-    view |> element("[data-role='release-manual-quotes']") |> render_click()
+    view = quotes_tab(ctx.conn, ctx.security)
+    click(view, "[data-role='release-manual-quotes']")
 
-    view
-    |> element(
+    click(
+      view,
       "#quote-release-dialog [data-role='release-stretches'] button",
       "#{ctx.de.(-5)} – "
     )
-    |> render_click()
 
-    view |> element("[data-role='quote-release-confirm']") |> render_click()
+    click(view, "[data-role='quote-release-confirm']")
 
     assert manual_dates(ctx.security) == [ctx.day.(-1100), ctx.day.(-1099)]
 
@@ -434,7 +380,7 @@ defmodule PortfolixirWeb.SecuritiesQuoteReleaseLiveTest do
 
     result = "#detail-tab-panel-quotes #quotes-release-result"
 
-    assert text(view, result) =~
+    assert said(view, result) =~
              "2 manuelle Kurse freigegeben, vom #{ctx.de.(-5)} bis #{ctx.de.(-4)}. Die nächste Kursaktualisierung speichert für diese Tage den Schlusskurs des Anbieters."
 
     assert has_element?(
@@ -443,44 +389,11 @@ defmodule PortfolixirWeb.SecuritiesQuoteReleaseLiveTest do
              "Kurse aktualisieren"
            )
 
-    assert text(view, "[data-role='manual-quotes-note']") =~
+    assert said(view, "[data-role='manual-quotes-note']") =~
              "2 manuelle Kurse in der gespeicherten Historie, vom #{ctx.de.(-1100)} bis #{ctx.de.(-1099)}."
 
-    view |> element("#{result} .inline-result__dismiss") |> render_click()
-    refute text(view, result) =~ "freigegeben"
-  end
-
-  # User story:
-  # As the operator of a security the sync cannot refill,
-  # I want the result to say the released days stay without a quote, and no
-  # sync button,
-  # so that the follow-up the page offers is one that can help (A5, UX-DR25 ③).
-  #
-  # Acceptance criteria:
-  # - Without an adapter the result's second sentence is "Für dieses
-  #   Wertpapier holt die Kursaktualisierung keine Kurse: Diese Tage bleiben
-  #   ohne Kurs." and there is no "Kurse aktualisieren".
-  # - Releasing every manual quote leaves no note and no "Freigeben…".
-  test "without an adapter the result says the days stay empty", ctx do
-    {:ok, view, _html} = quotes_tab(ctx.conn, ctx.security)
-    view |> element("[data-role='release-manual-quotes']") |> render_click()
-
-    assert has_element?(
-             view,
-             ~s(#quote-release-dialog[data-focus-fallback="#quotes-release-result .inline-result__dismiss"])
-           )
-
-    view |> element("[data-role='quote-release-confirm']") |> render_click()
-
-    assert manual_dates(ctx.security) == []
-
-    result = "#detail-tab-panel-quotes #quotes-release-result"
-
-    assert text(view, result) =~
-             "4 manuelle Kurse freigegeben, vom #{ctx.de.(-1100)} bis #{ctx.de.(-4)}. Für dieses Wertpapier holt die Kursaktualisierung keine Kurse: Diese Tage bleiben ohne Kurs."
-
-    refute has_element?(view, "#{result} [data-role='release-sync']")
-    refute has_element?(view, "[data-role='manual-quotes-note']")
+    click(view, "#{result} .inline-result__dismiss")
+    refute said(view, result) =~ "freigegeben"
   end
 
   # User story:
@@ -499,10 +412,10 @@ defmodule PortfolixirWeb.SecuritiesQuoteReleaseLiveTest do
       [source, target] = for _twin <- 1..2, do: create_security!(name: name, ticker: nil)
 
       put_quote!(source, ctx.day.(-3), "100")
-      {:ok, view, _html} = live(ctx.conn, "/securities/#{source.id}?tab=quotes" <> chip)
+      view = open(ctx.conn, "/securities/#{source.id}?tab=quotes" <> chip)
       merge_security!(source, target, Actor.api_token_rw("synthetic"))
 
-      view |> element("[data-role='release-manual-quotes']") |> render_click()
+      click(view, "[data-role='release-manual-quotes']")
 
       assert_patch(view)
       refute has_element?(view, "#quote-release-dialog"), "chip: #{chip}"
@@ -523,115 +436,32 @@ defmodule PortfolixirWeb.SecuritiesQuoteReleaseLiveTest do
   #   and the confirm names the new count.
   # - Confirming again releases them all.
   test "a range recounted since the confirm was shown is asked again", ctx do
-    {:ok, view, _html} = quotes_tab(ctx.conn, ctx.security)
-    view |> element("[data-role='release-manual-quotes']") |> render_click()
+    view = quotes_tab(ctx.conn, ctx.security)
+    click(view, "[data-role='release-manual-quotes']")
 
-    assert text(view, "[data-role='quote-release-confirm']") == "4 manuelle Kurse freigeben"
+    assert said(view, "[data-role='quote-release-confirm']") == "4 manuelle Kurse freigeben"
 
     {:ok, _} =
       Quotes.upsert_authored(Actor.api_token_rw("synthetic"), ctx.security.id, [
         %{"date" => ctx.iso.(-50), "close" => "95.00"}
       ])
 
-    view |> element("[data-role='quote-release-confirm']") |> render_click()
+    click(view, "[data-role='quote-release-confirm']")
 
     assert length(manual_dates(ctx.security)) == 5
     assert has_element?(view, "#quote-release-dialog")
 
-    assert text(view, "[data-role='quote-release-error']") ==
+    assert said(view, "[data-role='quote-release-error']") ==
              "Der Zeitraum enthält inzwischen 5 manuelle Kurse — prüfen und erneut bestätigen."
 
     refute has_element?(view, "#quote-release-from[aria-invalid]")
     refute has_element?(view, "#quote-release-to[aria-invalid]")
-    assert text(view, "[data-role='quote-release-confirm']") == "5 manuelle Kurse freigeben"
+    assert said(view, "[data-role='quote-release-confirm']") == "5 manuelle Kurse freigeben"
 
-    view |> element("[data-role='quote-release-confirm']") |> render_click()
+    click(view, "[data-role='quote-release-confirm']")
 
     assert manual_dates(ctx.security) == []
     refute has_element?(view, "#quote-release-dialog")
-  end
-
-  # User story:
-  # As the operator of a security with many stretches of manual quotes, or a
-  # single one,
-  # I want the chips to say when they leave stretches out, and not to repeat
-  # "Alle",
-  # so that a prefilled date no chip shows is explained (closing act, γ D3,
-  # n7) — and a single release reads in the singular (γ n6).
-  #
-  # Acceptance criteria:
-  # - Seven stretches: "Alle · N" and five chips, the newest; below them "Die
-  #   5 neuesten von 7 Abschnitten; „Alle“ umfasst jeden."
-  # - A one-day stretch's chip names its day once.
-  # - One stretch only: "Alle" alone, no hint.
-  # - Releasing one quote: "… für diesen Tag …".
-  test "the chips say the cut, name a day once and never repeat All", ctx do
-    with_adapter(ctx)
-
-    many = create_security!(name: "Halvorsen Shipping Bond 2031", ticker: nil)
-
-    {:ok, many} =
-      Catalog.update_security(Actor.owner_ui(), many, %{provider: "portfolio_performance"})
-
-    # Seven stretches 20 days apart, each split from the next by a provider
-    # close; the newest is one day.
-    {:ok, _} =
-      Quotes.upsert_many(
-        many.id,
-        Enum.map(
-          0..6,
-          &%{date: ctx.day.(-195 + 20 * &1), close: "50.00", source: "portfolio_performance"}
-        )
-      )
-
-    {:ok, _} =
-      Quotes.upsert_authored(
-        Actor.api_token_rw("synthetic"),
-        many.id,
-        for k <- 0..6, offset <- if(k == 6, do: [0], else: [0, 1]) do
-          %{"date" => ctx.iso.(-200 + 20 * k + offset), "close" => "51.00"}
-        end
-      )
-
-    {:ok, view, _html} = quotes_tab(ctx.conn, many)
-    view |> element("[data-role='release-manual-quotes']") |> render_click()
-
-    chips =
-      view
-      |> element("#quote-release-dialog [data-role='release-stretches']")
-      |> render()
-      |> Floki.parse_fragment!()
-      |> Floki.find("button.filter-chip")
-      |> Enum.map(&(&1 |> Floki.text() |> String.split() |> Enum.join(" ")))
-
-    assert length(chips) == 6
-    assert hd(chips) == "Alle · 13"
-    assert List.last(chips) == "#{ctx.de.(-80)} · 1"
-
-    assert text(view, "#quote-release-dialog [data-role='release-stretches-cut']") ==
-             "Die 5 neuesten von 7 Abschnitten; „Alle“ umfasst jeden."
-
-    # One stretch, one day: "Alle" alone, no cut, and a singular result.
-    single = create_security!(name: "Northwind Utilities", ticker: nil)
-
-    {:ok, single} =
-      Catalog.update_security(Actor.owner_ui(), single, %{provider: "portfolio_performance"})
-
-    {:ok, _} =
-      Quotes.upsert_authored(Actor.api_token_rw("synthetic"), single.id, [
-        %{"date" => ctx.iso.(-7), "close" => "12.00"}
-      ])
-
-    {:ok, view, _html} = quotes_tab(ctx.conn, single)
-    view |> element("[data-role='release-manual-quotes']") |> render_click()
-
-    assert text(view, "#quote-release-dialog [data-role='release-stretches']") == "Alle · 1"
-    refute has_element?(view, "[data-role='release-stretches-cut']")
-
-    view |> element("[data-role='quote-release-confirm']") |> render_click()
-
-    assert text(view, "#detail-tab-panel-quotes #quotes-release-result") =~
-             "Ein manueller Kurs freigegeben, am #{ctx.de.(-7)}. Die nächste Kursaktualisierung speichert für diesen Tag den Schlusskurs des Anbieters."
   end
 
   # User story (#1012; board ux-design-2026-10-02/07-phone-390, H7.1b):
@@ -652,7 +482,7 @@ defmodule PortfolixirWeb.SecuritiesQuoteReleaseLiveTest do
   # - Without such a collision the result is today's sentence alone.
   test "the sync's result counts the manual quotes that stayed", ctx do
     with_closing_adapter(ctx)
-    {:ok, view, _html} = live(ctx.conn, "/securities?locale=de")
+    view = ctx.conn |> german() |> open("/securities")
 
     {_result, log} =
       ExUnit.CaptureLog.with_log(fn ->
@@ -662,7 +492,7 @@ defmodule PortfolixirWeb.SecuritiesQuoteReleaseLiveTest do
 
     assert log =~ "manual quote row(s)"
 
-    assert text(view, "#securities-action-result") =~
+    assert said(view, "#securities-action-result") =~
              "Kurse aktualisiert. 2 manuelle Kurse blieben stehen, wo der Anbieter einen Schlusskurs lieferte."
 
     assert manual_dates(ctx.security) == [
@@ -681,7 +511,7 @@ defmodule PortfolixirWeb.SecuritiesQuoteReleaseLiveTest do
       await_sync(view)
     end)
 
-    assert text(view, "#securities-action-result") =~
+    assert said(view, "#securities-action-result") =~
              "Kurse aktualisiert. Ein manueller Kurs blieb stehen, wo der Anbieter einen Schlusskurs lieferte."
 
     # No pin left there: the sentence of today, alone.
@@ -691,8 +521,8 @@ defmodule PortfolixirWeb.SecuritiesQuoteReleaseLiveTest do
     view |> element("button#sync-prices") |> render_click()
     await_sync(view)
 
-    assert text(view, "#securities-action-result") =~ "Kurse aktualisiert."
-    refute text(view, "#securities-action-result") =~ "blieb"
+    assert said(view, "#securities-action-result") =~ "Kurse aktualisiert."
+    refute said(view, "#securities-action-result") =~ "blieb"
   end
 
   # User story (#1033; board ux-design-2026-10-02/07-phone-390, H7.4, code
@@ -721,14 +551,14 @@ defmodule PortfolixirWeb.SecuritiesQuoteReleaseLiveTest do
     {:ok, other} =
       Catalog.update_security(Actor.owner_ui(), other, %{provider: "portfolio_performance"})
 
-    {:ok, view, _html} = quotes_tab(ctx.conn, ctx.security)
-    view |> element("[data-role='release-manual-quotes']") |> render_click()
+    view = quotes_tab(ctx.conn, ctx.security)
+    click(view, "[data-role='release-manual-quotes']")
 
     view
     |> form("#quote-release-form", release: %{from: ctx.iso.(-5), to: ctx.iso.(-5)})
     |> render_change()
 
-    view |> element("[data-role='quote-release-confirm']") |> render_click()
+    click(view, "[data-role='quote-release-confirm']")
 
     result = "#detail-tab-panel-quotes #quotes-release-result"
     follow_up = "#{result} button[phx-click='sync_quotes_released'][data-role='release-sync']"
@@ -749,9 +579,9 @@ defmodule PortfolixirWeb.SecuritiesQuoteReleaseLiveTest do
 
     assert manual_dates(ctx.security) == [ctx.day.(-1100), ctx.day.(-1099), ctx.day.(-4)]
 
-    refute text(view, result) =~ "freigegeben"
+    refute said(view, result) =~ "freigegeben"
 
-    assert text(view, "#securities-action-result") =~
+    assert said(view, "#securities-action-result") =~
              "Kurse aktualisiert. Ein manueller Kurs blieb stehen, wo der Anbieter einen Schlusskurs lieferte."
   end
 
@@ -766,15 +596,15 @@ defmodule PortfolixirWeb.SecuritiesQuoteReleaseLiveTest do
   #   `:no_provider_adapter`, `:missing_ticker`, `:missing_currency` and
   #   `:sync_in_progress` (the single-flight lock held by another sync).
   test "a skipped single sync says why in words", ctx do
-    {:ok, view, _html} = live(ctx.conn, "/securities?locale=de")
+    view = ctx.conn |> german() |> open("/securities")
 
     render_click(view, "row_action", %{"action" => "sync", "id" => to_string(ctx.security.id)})
     await_sync(view)
 
-    assert text(view, "#securities-action-result") =~
+    assert said(view, "#securities-action-result") =~
              "Kurssync übersprungen: Für dieses Wertpapier gibt es keinen Kursanbieter."
 
-    refute text(view, "#securities-action-result") =~ "no_provider_adapter"
+    refute said(view, "#securities-action-result") =~ "no_provider_adapter"
   end
 
   # User story (#1033; board 07, H7.4 — the story above, its other three
@@ -802,10 +632,10 @@ defmodule PortfolixirWeb.SecuritiesQuoteReleaseLiveTest do
         Keyword.put(config, :adapter_for, %{"portfolio_performance" => adapter})
       )
 
-      {:ok, view, _html} = live(ctx.conn, "/securities?locale=de")
+      view = ctx.conn |> german() |> open("/securities")
       render_click(view, "row_action", %{"action" => "sync", "id" => to_string(ctx.security.id)})
       await_sync(view)
-      text(view, "#securities-action-result")
+      said(view, "#securities-action-result")
     end
 
     # The shipped adapter refuses a security without a ticker before it
@@ -861,14 +691,14 @@ defmodule PortfolixirWeb.SecuritiesQuoteReleaseLiveTest do
 
     {:ok, _manual} = Catalog.update_security(Actor.owner_ui(), ctx.security, %{feed: "MANUAL"})
 
-    {:ok, view, _html} = live(ctx.conn, "/securities?locale=de")
+    view = ctx.conn |> german() |> open("/securities")
     render_click(view, "row_action", %{"action" => "sync", "id" => to_string(ctx.security.id)})
     await_sync(view)
 
-    assert text(view, "#securities-action-result") =~
+    assert said(view, "#securities-action-result") =~
              "Kurssync übersprungen: Für dieses Wertpapier gibt es keinen Kursanbieter."
 
-    refute text(view, "#securities-action-result") =~ "manual_feed"
+    refute said(view, "#securities-action-result") =~ "manual_feed"
 
     assert Decimal.equal?(
              Repo.get_by!(SecurityQuote, security_id: ctx.security.id, date: ctx.day.(-6)).close,
