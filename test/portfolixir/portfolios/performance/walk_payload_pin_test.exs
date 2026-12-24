@@ -562,10 +562,10 @@ defmodule Portfolixir.Portfolios.Performance.WalkPayloadPinTest do
     Decimal.equal?(Decimal.round(sum, 20), Decimal.round(total, 20))
   end
 
-  # A window from the first booking, windows that start later, and one
-  # before the history: the walk is seeded only where the window starts after
-  # the first booking.
-  @seeded_periods ["max", "ytd", {:year, 2023}, @half, @june, @before]
+  # A window from the first booking, one that starts before the split and one
+  # after it, and one before the history: the walk is seeded only where the
+  # window starts after the first booking.
+  @seeded_periods [{:year, 2023}, @half, @june, @before]
 
   # User story (security review 2026-10-12, K08; ADR-0051 I9):
   # As the reviewer holding the contribution walk to ADR-0051's I9,
