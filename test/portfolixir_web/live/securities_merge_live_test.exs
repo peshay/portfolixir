@@ -492,6 +492,8 @@ defmodule PortfolixirWeb.SecuritiesMergeLiveTest do
   # - In German the line reads "frühere ISIN … (bis 15.09.2025)" and
   #   "zusammengeführt am <today, DD.MM.YYYY> …", and the record's ISIN line
   #   "Änderung vom 15.09.2025".
+  # - The line is a flex row, so its clauses sit in one inline span: a link
+  #   among them would otherwise split the sentence into flex items.
   test "confirming applies the digest and both choices, and the survivor says so", ctx do
     %{source: source, target: target} = ctx
     bought!(ctx, target, "10", "100.00", ~D[2025-01-10])
@@ -545,6 +547,8 @@ defmodule PortfolixirWeb.SecuritiesMergeLiveTest do
       basis = node!(page, "[data-role='overview-basis']")
       assert text(basis) =~ former
       assert text(basis) =~ merged
+      assert [{"span", attributes, _clauses}] = Floki.children(basis)
+      assert {"class", "summary-basis__text"} in attributes
 
       link = "a[data-role='overview-merge-link']"
       assert text(basis, link) == Format.date(ctx.today, locale)
