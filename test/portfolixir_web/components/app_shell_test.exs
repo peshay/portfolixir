@@ -41,10 +41,25 @@ defmodule PortfolixirWeb.AppShellTest do
       assert texts(html, "a.area-tab > .area-tab__label") == labels, area
 
       for {tab, label} <- html |> document() |> Floki.find("a.area-tab") |> Enum.zip(labels) do
-        assert [_one] = Floki.find(tab, ".area-tab__icon[aria-hidden='true'] > svg"),
+        assert length(Floki.find(tab, ".area-tab__icon[aria-hidden='true'] > svg")) == 1,
                "#{area}: „#{label}“ has no icon"
       end
     end
+  end
+
+  # The same rule in the source, since a page may build its row itself, as the
+  # news page does, and the component draws a tab that names no icon without
+  # one.
+  test "every tab a page of the app builds names an icon" do
+    tabs =
+      for path <- Path.wildcard("lib/portfolixir_web/**/*.ex"),
+          {:%{}, _, fields} <-
+            path |> LibSource.read!() |> LibSource.parse!() |> LibSource.nodes(),
+          Keyword.keyword?(fields) and [:label, :href, :current] -- Keyword.keys(fields) == [],
+          do: {path, Macro.to_string(fields[:label]), fields[:icon]}
+
+    assert Enum.any?(tabs, fn {path, _label, _icon} -> path =~ "news_live" end)
+    assert for({path, label, nil} <- tabs, do: {path, label}) == []
   end
 
   # User story (#789):
