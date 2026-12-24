@@ -28,15 +28,26 @@ defmodule Portfolixir.Invariants.MetricsCarryNoVerdictTest do
   import Phoenix.Component, only: [sigil_H: 2]
   import Phoenix.LiveViewTest, only: [render_component: 2]
   import Portfolixir.CycleFixtures, only: [synthetic_cycle_coin!: 1]
+  import Portfolixir.NewsFixtures, only: [story!: 1]
+  import Portfolixir.TaxFixtures, only: [allowance_order!: 4, statement!: 4]
   import Portfolixir.WorldFixtures
-  import PortfolixirWeb.ConnCase, only: [api_data: 1]
+  import PortfolixirWeb.ConnCase, only: [api_conn: 0]
 
   alias Portfolixir.Actor
+  alias Portfolixir.Buckets
   alias Portfolixir.Clock
   alias Portfolixir.Crashes
   alias Portfolixir.Crashes.Rankings
   alias Portfolixir.Dashboards
+  alias Portfolixir.Knowledge
+  alias Portfolixir.Knowledge.Events
+  alias Portfolixir.News.Item
+  alias Portfolixir.Periods
+  alias Portfolixir.Portfolios.Snapshots
+  alias Portfolixir.Predictions
+  alias Portfolixir.Repo
   alias Portfolixir.Settings
+  alias Portfolixir.Tax
   alias PortfolixirWeb.Dashboard.Widget
   alias PortfolixirWeb.Dashboard.Widgets.DistanceToHigh
   alias PortfolixirWeb.Dashboard.Widgets.OwnRules
@@ -59,32 +70,127 @@ defmodule Portfolixir.Invariants.MetricsCarryNoVerdictTest do
   # two of them, so a key with one is registered at its read.
   @advice_verbs ~w(buy sell hold wait)
 
-  # {the read, the world it is walked over (`payloads/1`), keys the walk must
-  # meet, so that a block renamed or missing cannot pass empty, what it holds of
-  # the words above for a booking or in its own prose: a key, or `key: value`
-  # with the value's first 40 characters}
+  # {the read, its routes under /api/v1, the world it is walked over
+  # (`payloads/1`), keys the walk must meet, so that a block renamed or missing
+  # cannot pass empty, what it holds of the words above for a booking or in its
+  # own prose: a key, or `key: value` with the value's first 40 characters}
   @reads [
-    {"a security's metrics", :security_metrics, ~w(computation_basis insufficient_data), []},
-    {"a portfolio's risk", :risk, ~w(metrics volatility correlations pairs excluded hhi), []},
-    {"the trade reads", :trades, ~w(annualized_return annualized_return_reason),
+    {"a security's metrics", ["/securities/:security_id/metrics"], :security_metrics,
+     ~w(computation_basis insufficient_data), []},
+    {"a portfolio's risk", ["/portfolios/:portfolio_id/risk"], :risk,
+     ~w(metrics volatility correlations pairs excluded hhi), []},
+    {"the trade reads", ["/realized_gains", "/securities/:security_id/trades"], :trades,
+     ~w(annualized_return annualized_return_reason),
      ~w(avg_buy_price avg_sell_price buy_fees buy_taxes sell_fees sell_taxes) ++
        ["bound: from/to: each leg is filtered by its own"]},
-    {"what a sale missed", :hindsight, ~w(spans status reinvestment benchmark),
+    {"what a sale missed", ["/sales/hindsight"], :hindsight,
+     ~w(spans status reinvestment benchmark),
      ~w(buy_id days_to_first_buy share_of_buy) ++ ["reason: no_buy_within_30_days"]},
-    {"performance and contribution", :contribution,
+    {"performance and contribution",
+     for(
+       form <- ["", "/portfolios/:portfolio_id", "/views/:view_id"],
+       read <- ["/performance", "/performance/contribution"],
+       do: form <> read
+     ), :contribution,
      ~w(positions unvalued_reason remainder unvalued_cash_accounts unvalued_days gaps), []},
-    {"the bands", :bands, ~w(bands computation_basis), []},
-    {"the crash windows and rankings", :crashes, ~w(entries unanswered_entries), []},
-    {"the halving cycles and their band", :cycles,
+    {"the bands",
+     for(
+       form <- ["", "/portfolios/:portfolio_id", "/views/:view_id"],
+       do: form <> "/performance/bands"
+     ), :bands, ~w(bands computation_basis), []},
+    {"the crash windows and rankings", ["/crashes", "/crashes/:key/rankings"], :crashes,
+     ~w(entries unanswered_entries), []},
+    {"the halving cycles and their band", ["/securities/:security_id/cycles"], :cycles,
      ~w(cycles intervals low_to_top aligned points reason projection not_a_forecast band agree
         state window_ended parts anchor factors_used cones apex low_so_far chain_source), []},
-    {"tops and flops", :movers, ~w(price_return contribution highest lowest unanswered_entries),
-     []},
-    {"the widget catalogue and the starters", :widgets,
+    {"tops and flops", ["/movers", "/views/:view_id/movers"], :movers,
+     ~w(price_return contribution highest lowest unanswered_entries), []},
+    {"the widget catalogue and the starters", ["/widgets", "/dashboards/:id"], :widgets,
      ~w(widgets title_key sizes source routes function period periods param values ranges
         translated scope compact full_form groups grid max_items layout settings name subtitle),
      ["note: The three newest windows of GET /api/v1/"]}
   ]
+
+  # What reads of one resource say alike in their own prose: a holding, an
+  # action denied.
+  @log_notes [
+    "basis: Derived from the security's research log",
+    "log_note: Entries are append-only: never updated, "
+  ]
+  @result_note ["basis_note: Invested, current value and result over "]
+  @rules_note ["rules_note: A rule is a stored standard over a figur"]
+
+  # Every other GET route of the API, walked over `every_read!/0`, each with
+  # what it holds of the words above, as in @reads; a route without a row holds
+  # none. The Brier score is the measure of the operator's own predictions, and
+  # a merge's `action` what becomes of a position's buckets.
+  @rest %{
+    "/category-results" => @result_note,
+    "/portfolios/:portfolio_id/category-results" => @result_note,
+    "/views/:view_id/category-results" => @result_note,
+    "/holdings/negative" => ["note: Positions whose derived holding quantity"],
+    "/journal" => ["type: buy", "type: sell"],
+    "/notes/unreviewed" => ["basis: Held securities (net quantity <> 0 acros"],
+    "/policy_rules/:id" => @rules_note,
+    "/portfolios/:portfolio_id/allocation" => ["activity_kinds: sell"],
+    "/portfolios/:portfolio_id/policy_findings" => [
+      "findings_note: A finding is a stored rule applied to a "
+    ],
+    "/portfolios/:portfolio_id/policy_rules" => @rules_note,
+    "/portfolios/:portfolio_id/snapshots/:id/comparison" => [
+      "costs_scope: the fees and taxes on the buys and sells",
+      "method: buy_and_hold_vs_ttwror"
+    ],
+    "/predictions/calibration" => ["brier_score", "score"],
+    "/securities/:id" => ["basis: Derived from the security's research log"],
+    "/securities/:id/dossier" => @log_notes,
+    "/securities/:id/merge_preview" => [
+      "fifo_basis: fifo_realized: the realized gains the ap",
+      "flow_basis: flow_changes: what collapsing the key-eq"
+    ],
+    "/securities/:security_id/notes" => @log_notes,
+    "/securities_accounts/:id/merge_preview" => [
+      "action",
+      "flow_basis: flow_changes: what collapsing the key-eq"
+    ],
+    "/tax/statement_snapshots" => ["activity_kinds: sell"],
+    "/tax/statement_snapshots/:id" => ["activity_kinds: sell"],
+    "/tax/trim_budget" => ["activity_kinds: sell"],
+    "/transactions" => ["type: buy", "type: sell"],
+    "/transactions/:id" => ["type: buy"],
+    "/transactions/cash_mismatch" => ["note: Stored buys and sells whose cash amount "],
+    "/transactions/cross_currency_transfer" => [
+      "remedy: Correct each one yourself: delete the tr"
+    ],
+    "/transactions/dated_ahead" => ["remedy: Correct a mistyped date yourself (PATCH "],
+    "/transactions/rate_only" => ["remedy: Record the cash the broker settled as th"]
+  }
+
+  # What such a read is asked beside its path.
+  @queries %{
+    "/cash_accounts/:id/merge_preview" => "target_id=:other_cash_account_id",
+    "/category-results" => "classification_id=:classification_id",
+    "/news/stories" => "security_id=:security_id",
+    "/news/unlabeled" => "prompt_version=v2",
+    "/performance/benchmark" => "benchmark=rate:0.02",
+    "/portfolios/:portfolio_id/allocation" =>
+      "classification_id=:classification_id&tax_context=true",
+    "/portfolios/:portfolio_id/category-results" => "classification_id=:classification_id",
+    "/portfolios/:portfolio_id/performance/benchmark" => "benchmark=rate:0.02",
+    "/securities/:id/merge_preview" => "target_id=:other_twin_id",
+    "/securities/search" => "query=arbolia",
+    "/securities_accounts/:id/merge_preview" => "target_id=:other_securities_account_id",
+    "/tax/profiles" => "holder=Synthetic Reader",
+    "/tax/trim_budget" => "holder=Synthetic Reader&tax_year=2026",
+    "/views/:view_id/category-results" => "classification_id=:classification_id",
+    "/views/:view_id/performance/benchmark" => "benchmark=rate:0.02"
+  }
+
+  # The reads of bookings only an older version could store. They answer no row
+  # here; api_v1_ledger_data_quality_test and
+  # api_v1_cross_currency_transfer_test pin a row of each key by key.
+  @rowless ~w(/splits/incomplete /transactions/cash_mismatch
+              /transactions/cross_currency_transfer /transactions/rate_only)
 
   # {the source, its read, keys the walk must meet, the widgets drawn from it:
   # function, kind, size and a word each draws}
@@ -118,9 +224,16 @@ defmodule Portfolixir.Invariants.MetricsCarryNoVerdictTest do
   #   computation basis holds a verdict word, but for what @reads registers.
   # - Each read is walked in every shape it answers: with figures and with the
   #   reason why one is missing, empty and filled, whatever its parameters add.
-  for {read, world, met, booked} <- @reads do
+  for {read, routes, world, met, booked} <- @reads do
     test "#{read}: no key and no text carries a verdict" do
       payloads = payloads(unquote(world))
+
+      assert payloads
+             |> Enum.map(fn {path, _data} -> route(path) end)
+             |> Enum.uniq()
+             |> Enum.sort() ==
+               Enum.sort(unquote(routes))
+
       walked = Enum.flat_map(payloads, fn {_path, data} -> keys(data) end)
 
       assert unquote(met) -- walked == [], "the walk misses keys"
@@ -129,6 +242,191 @@ defmodule Portfolixir.Invariants.MetricsCarryNoVerdictTest do
       said = for {_path, data} <- payloads, said <- said(data), uniq: true, do: said
       assert Enum.sort(said) == Enum.sort(unquote(booked))
     end
+  end
+
+  # User story:
+  # As the maintainer who adds a read to the API,
+  # I want it walked from the router, without anyone listing it here,
+  # so that a verdict cannot reach the agent through the one read nobody
+  # thought of.
+  #
+  # Acceptance criteria:
+  # - Every GET route of /api/v1 that no case above walks answers over a world
+  #   that gives it rows; no key and no text of the answer carries a verdict but
+  #   for what @rest registers.
+  test "every other read of the API: no key and no text carries a verdict" do
+    rest = api_reads() -- Enum.flat_map(@reads, &elem(&1, 1))
+    assert Enum.reject(Map.keys(@rest) ++ Map.keys(@queries) ++ @rowless, &(&1 in rest)) == []
+
+    rows = every_read!()
+    answers = for route <- rest, do: {route, route |> address(rows) |> answer()}
+
+    misread =
+      for {route, answer} <- answers,
+          booked = Map.get(@rest, route, []),
+          held = held(route, answer),
+          Enum.sort(held) != Enum.sort(booked),
+          do: "#{route}: #{inspect(held)}, registered #{inspect(booked)}"
+
+    assert misread == [], Enum.join(misread, "\n")
+
+    assert Enum.sort(for({route, answer} <- answers, rowless?(answer["data"]), do: route)) ==
+             @rowless
+  end
+
+  # What an answer holds of the words above. The contract's change log tells in
+  # prose what each read's fields are, so only its keys are walked.
+  defp held("/contract", answer), do: offenders(answer)
+  defp held(_route, answer), do: Enum.uniq(offenders(answer) ++ said(answer))
+
+  defp rowless?(data) when is_list(data), do: data == []
+
+  defp rowless?(data),
+    do: Enum.any?(~w(rows entries events positions transactions), &(data[&1] == []))
+
+  defp api_reads do
+    for route <- Phoenix.Router.routes(PortfolixirWeb.Router),
+        route.verb == :get,
+        "/api/v1" <> read <- [route.path],
+        uniq: true,
+        do: read
+  end
+
+  # The route a path of the API is served by, without its /api/v1.
+  defp route(path) do
+    %{path: path} = URI.parse(path)
+    "/api/v1" <> route = Phoenix.Router.route_info(PortfolixirWeb.Router, "GET", path, "").route
+    route
+  end
+
+  # The path a route is asked at. `rows` holds a row's id by the name of the
+  # path's segment, by the segment before a plain `:id`, or for one route alone.
+  defp address(route, rows) do
+    resource = Regex.run(~r"(\w+)/:id\b", route, capture: :all_but_first) || []
+    own = rows[route] || rows[List.first(resource)]
+    query = if query = @queries[route], do: "?" <> query, else: ""
+
+    ("/api/v1" <> route <> query)
+    |> String.replace(~r/:[a-z_]+/, fn
+      ":id" -> to_string(own)
+      name -> to_string(Map.fetch!(rows, name))
+    end)
+    |> URI.encode()
+  end
+
+  # A row for every read to answer with, by the name an address of @rest gives it.
+  defp every_read! do
+    owner = Actor.owner_ui()
+    agent = Actor.api_token_rw("synthetic-reader")
+    today = Clock.today()
+    world = base_world()
+
+    [held, other, merged, survivor, twin, other_twin] =
+      for name <- ~w(Held Other Merged Merged Twin Twin),
+          do: create_security!(name: "Synthetic Read #{name}", ticker: nil)
+
+    for security <- [held, other], do: seed_series!(security, List.duplicate(100, 60), today)
+    deposit!(world, "5000", Date.add(today, -50))
+    buy = buy!(world, held, quantity: "10", fees: "5", date: Date.add(today, -50))
+    sell!(world, held, quantity: "2", price: "110", date: Date.add(today, -20))
+    buy!(world, other, quantity: "3", date: Date.add(today, -40))
+    sell!(world, other, quantity: "5", date: Date.add(today, -10))
+    book_cash!(world, "dividend", "12", Date.add(today, -5), security_id: held.id)
+    deposit!(world, "10", Date.add(today, 5))
+    merge_security!(merged, survivor)
+    second = add_depot(world.portfolio, cash_name: "Second Cash", depot_name: "Second Depot")
+    put_rate!("USD", ~D[2019-03-05], "1.13")
+
+    tree = tree!("Synthetic Reads")
+    category = category!(tree, "Synthetic Group")
+    assign!(held, category)
+    put_targets!(world, [{category, "0.5"}, {category, held, "0.4"}])
+
+    rule =
+      policy_rule!(world, "Synthetic read cap", %{
+        subject_type: "security",
+        security_id: held.id,
+        measure: "weight",
+        kind: "cap",
+        threshold: "10",
+        severity: "hard"
+      })
+
+    {:ok, snapshot} =
+      Snapshots.create_snapshot(owner, %{name: unique("Synthetic"), as_of: Date.add(today, -10)})
+
+    {:ok, _profile} =
+      Tax.create_profile(owner, %{holder: "Synthetic Reader", valid_from: ~D[2025-01-01]})
+
+    allowance_order!("Synthetic Reader", "Example Bank", 2026, "500.00")
+
+    statement =
+      statement!("Synthetic Reader", "Example Bank", ~D[2026-01-31], %{
+        allowance_granted: "500.00",
+        allowance_used: "100.00"
+      })
+
+    {:ok, _note} =
+      Knowledge.append_note(owner, %{
+        security_id: held.id,
+        author: :operator,
+        kind: :thesis,
+        body: "Synthetic thesis",
+        source_quality: :unverified,
+        as_of: today,
+        valid_until: Date.add(today, 7),
+        invalidation_condition: "Synthetic condition"
+      })
+
+    for {days, timing} <- [{7, "exact"}, {-7, "estimated"}] do
+      {:ok, _event} =
+        Events.create_event(owner, %{
+          security_id: held.id,
+          kind: "earnings",
+          date: Date.add(today, days),
+          timing: timing,
+          source_quality: "primary"
+        })
+    end
+
+    {:ok, _period} =
+      Periods.create_saved(owner, %{"name" => unique("Synthetic"), "from" => "2026-01-01"})
+
+    {:ok, prediction} =
+      Predictions.create_prediction(agent, %{
+        "security_id" => held.id,
+        "direction" => "outperform",
+        "probability" => "0.60",
+        "benchmark" => "rate:0.02",
+        "resolves_on" => Date.to_iso8601(Date.add(today, 30)),
+        "model" => "example-model-1"
+      })
+
+    story = story!(held)
+    view = view_over!([world.depot, second.depot], [world.cash, second.cash])
+
+    %{
+      ":portfolio_id" => world.portfolio.id,
+      ":view_id" => view.id,
+      "views" => view.id,
+      ":security_id" => held.id,
+      "securities" => held.id,
+      "/securities/:id/merge_preview" => twin.id,
+      ":other_twin_id" => other_twin.id,
+      ":classification_id" => tree.id,
+      "buckets" => hd(Buckets.list_buckets()).id,
+      "cash_accounts" => world.cash.id,
+      ":other_cash_account_id" => second.cash.id,
+      "securities_accounts" => world.depot.id,
+      ":other_securities_account_id" => second.depot.id,
+      "transactions" => buy.id,
+      "policy_rules" => rule.id,
+      "snapshots" => snapshot.id,
+      "statement_snapshots" => statement.id,
+      "predictions" => prediction.id,
+      "stories" => story.id,
+      "items" => Repo.get_by!(Item, cluster_id: story.id).id
+    }
   end
 
   # A series with every window filled, and one of two closes: gap markers.
@@ -238,7 +536,9 @@ defmodule Portfolixir.Invariants.MetricsCarryNoVerdictTest do
             "#{portfolio}/contribution?year=2025&view=#{view.id}",
             "#{across}/contribution?year=2025",
             "#{portfolio}?year=2025",
-            "#{across}?year=2025"
+            "#{across}?year=2025",
+            "/api/v1/performance/contribution?year=2025",
+            "/api/v1/performance?year=2025"
           ],
           do: read(path)
 
@@ -444,10 +744,10 @@ defmodule Portfolixir.Invariants.MetricsCarryNoVerdictTest do
 
     assert said(%{
              "hold" => true,
-             "sma" => [%{"buy_zone" => false, "stance" => "sell", "trend" => ["up", "buy"]}],
+             "sma" => [%{"buy_zone" => false, "stance" => "Hold", "trend" => ["up", "buy"]}],
              "holding_period_days" => 3,
              "computation_basis" => %{"gaps" => "a trade's buy date without a close"}
-           }) == ["hold", "buy_zone", "stance: sell", "trend: buy"]
+           }) == ["hold", "buy_zone", "stance: Hold", "trend: buy"]
 
     assert verdict_words("Eine Kaufchance") == ["kauf", "chance"]
 
@@ -461,7 +761,14 @@ defmodule Portfolixir.Invariants.MetricsCarryNoVerdictTest do
     assert draw |> words("de", []) |> verdict_words() == ["kauf", "verkauf"]
   end
 
-  defp read(path), do: {path, api_data(path)}
+  # The data a path answers with; what stands beside it holds no such word.
+  defp read(path) do
+    {data, beside} = path |> answer() |> Map.pop!("data")
+    assert offenders(beside) ++ said(beside) == [], path
+    {path, data}
+  end
+
+  defp answer(path), do: api_conn() |> get(path) |> json_response(200)
 
   defp keys(%{} = map) when not is_struct(map),
     do: Map.keys(map) ++ Enum.flat_map(map, fn {_key, value} -> keys(value) end)
@@ -473,11 +780,15 @@ defmodule Portfolixir.Invariants.MetricsCarryNoVerdictTest do
     data
     |> keys()
     |> Enum.uniq()
-    |> Enum.filter(&(&1 |> to_string() |> String.downcase() |> String.contains?(@forbidden)))
+    |> Enum.filter(&(&1 |> without_transaction() |> String.contains?(@forbidden)))
   end
 
-  # Each key that has a verb of advice for a word, and each text with a verdict
-  # word under its key, the computation basis left out.
+  # A transaction is no action.
+  defp without_transaction(key),
+    do: key |> to_string() |> String.downcase() |> String.replace("transaction", "")
+
+  # Each key that has a verb of advice for a word, and, under its key, each text
+  # with a verdict word or that is such a verb, the computation basis left out.
   defp said(%{} = map) do
     Enum.flat_map(map, fn
       {"computation_basis", _basis} -> []
@@ -487,16 +798,17 @@ defmodule Portfolixir.Invariants.MetricsCarryNoVerdictTest do
 
   # A transaction is no action.
   defp said(key, text) when is_binary(text) do
-    if text |> String.replace("transaction", "") |> verdict_words() == [],
-      do: [],
-      else: ["#{key}: #{String.slice(text, 0, 40)}"]
+    if advises?(text) or text |> String.replace("transaction", "") |> verdict_words() != [],
+      do: ["#{key}: #{String.slice(text, 0, 40)}"],
+      else: []
   end
 
   defp said(key, list) when is_list(list), do: Enum.flat_map(list, &said(key, &1))
   defp said(_key, %{} = map), do: said(map)
   defp said(_key, _value), do: []
 
-  defp advises?(key), do: key |> String.split("_") |> Enum.any?(&(&1 in @advice_verbs))
+  defp advises?(text),
+    do: text |> String.downcase() |> String.split("_") |> Enum.any?(&(&1 in @advice_verbs))
 
   defp verdict_words(text) do
     folded = String.downcase(text)
