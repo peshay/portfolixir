@@ -13,7 +13,7 @@ defmodule PortfolixirWeb.PerformancePeriodControlTest do
     only: [base_world: 1, buy!: 3, create_security!: 1, deposit!: 3, put_quotes!: 2]
 
   import PortfolixirWeb.PageHelpers,
-    only: [attribute: 3, document: 1, open: 2, text: 2, texts: 2]
+    only: [attribute: 3, classes: 2, document: 1, open: 2, text: 1, text: 2, texts: 2]
 
   alias Portfolixir.Clock
 
@@ -25,29 +25,41 @@ defmodule PortfolixirWeb.PerformancePeriodControlTest do
   # so that the performance surface uses the one control vocabulary.
   #
   # Acceptance criteria:
-  # - Each group has a name and exactly one option that is pressed, which is
-  #   the one that looks active; a pick moves both.
+  # - Each group has a name, and each of its options says whether it is pressed
+  #   ("true" or "false"); exactly one is, the one that looks active, and a pick
+  #   moves both.
   # - An instance without a booking offers no year: a labelled group with
   #   nothing in it says nothing.
   test "the period and the unit are named groups with one pressed option", %{conn: conn} do
     base_world(name: "Control World")
     view = open(conn, "/portfolio")
 
-    for {role, name, first, second} <- [
-          {"period-tokens", "Period", "1Y", "YTD"},
-          {"chart-series", "Chart series", "% (TTWROR)", "Value (EUR)"}
+    for {role, name, options, first, second} <- [
+          {"period-tokens", "Period", ["YTD", "1Y", "3Y", "5Y", "Max"], "1Y", "YTD"},
+          {"chart-series", "Chart series", ["% (TTWROR)", "Value (EUR)"], "% (TTWROR)",
+           "Value (EUR)"}
         ] do
       group = "#portfolio-performance [data-role='#{role}'][role='group']"
       assert attribute(view, group, "aria-label") == name
 
       for {pressed, others} <- [{first, second}, {second, first}] do
-        assert texts(view, "#{group} button[aria-pressed='true']") == [pressed]
-        assert texts(view, "#{group} button.is-active") == [pressed]
+        assert states(view, group) ==
+                 Enum.map(options, &{&1, "#{&1 == pressed}", &1 == pressed})
+
         view |> element("#{group} button", others) |> render_click()
       end
     end
 
     refute has_element?(view, "[data-role='period-year']")
+  end
+
+  # A group's options: name, what a screen reader is told, whether it looks
+  # active.
+  defp states(view, group) do
+    for option <- view |> document() |> Floki.find("#{group} button") do
+      {text(option), attribute(option, "button", "aria-pressed"),
+       "is-active" in classes(option, "button")}
+    end
   end
 
   # User story (#563; #721, D5; #801, review C5, variant A):
