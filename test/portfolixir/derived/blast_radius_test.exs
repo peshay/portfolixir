@@ -13,6 +13,7 @@ defmodule Portfolixir.Derived.BlastRadiusTest do
       delivery!: 6,
       depot!: 3,
       sell!: 3,
+      split!: 3,
       split_row!: 4
     ]
 
@@ -73,6 +74,27 @@ defmodule Portfolixir.Derived.BlastRadiusTest do
         ] do
       assert BlastRadius.for_quote(id) == Enum.map(portfolios, & &1.portfolio.id), security
     end
+  end
+
+  # User story (ADR-0032 section 3.2):
+  # As a local portfolio maintainer whose second portfolio sold a security
+  # before it split,
+  # I want the split to renew that portfolio's walk too, though it gets no
+  # row of its own,
+  # so that the days it held the security are read in the units of today.
+  test "a split invalidates every portfolio that EVER transacted the security" do
+    [holder, sold_out, elsewhere] = for name <- ["Holder", "Sold out", "Other"], do: world!(name)
+    [security, other] = for _ <- 1..2, do: create_security!(ticker: nil)
+
+    for world <- [holder, sold_out], do: buy!(world, security, date: ~D[2024-01-02])
+    sell!(sold_out, security, date: ~D[2024-02-01])
+    buy!(elsewhere, other, date: ~D[2024-01-02])
+
+    assert [row] = split!(security, ~D[2024-03-01], {2, 1})
+    assert row.portfolio_id == holder.portfolio.id
+
+    assert BlastRadius.for_write("transaction", row) ==
+             [holder.portfolio.id, sold_out.portfolio.id]
   end
 
   # User story (ADR-0039, amendment of 2026-12-03; R-008, #1514):
