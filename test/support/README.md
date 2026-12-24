@@ -53,6 +53,7 @@ A test `use`s a case and imports the functions it needs with `only:`.
 | `cash_example!/2,3`, `depot_example!/3,4` | `Portfolixir.MergeWorlds` | The worked example of a cash account's and of a depot's merge. |
 | `balance/1`, `held/2`, `stored_figures/2`, `held_or_retired/0`, `failed/1`, `touch!/1` | `Portfolixir.MergeWorlds` | What the ledger reads of an account and of a position, the import hashes a merge must keep, a refusal's codes, an edit after the preview. |
 | `daily/1`, `flows/1`, `view_flow/2` | `Portfolixir.MergeWorlds` | What the performance walk reads before and after a merge: flow and value of each day, a view's flow of one day. |
+| `merge_securities/2` | `Portfolixir.MergeWorlds` | One security merged into another under a preview of its own, for a race. |
 | `legacy_guard/1` | `Portfolixir.MergeWorlds` | The refusal over a row from before the import-hash check, which only an upgraded database holds. |
 | `statement!/4`, `allowance_order!/4` | `Portfolixir.TaxFixtures` | A tax statement and an allowance order. |
 | `feed!/1`, `issuer_feed!/0,1,2`, `watched!/2`, `held!/2,3`, `aggregator_item!/1,2`, `stored_item!/2`, `story!/1,2`, `label!/1,2`, `thesis!/2`, `chart_note!/1`, `page_world!/1`, `security!/0,1`, `category!/0` | `Portfolixir.NewsFixtures` | News feeds, items, stories, labels and a thesis with its condition, and the news page's world. |
@@ -95,7 +96,7 @@ A test `use`s a case and imports the functions it needs with `only:`.
 | `hold_refine!/0`, `release_refine!/0,1` | `PortfolixirWeb.ImportsPage` | The preview's dry run held and let go. |
 | `csv/1` | `Portfolixir.ImportBenchFile` | An export of any size. |
 | **Locks and races** | | |
-| `database!/0`, `race!/3,4`, `lock?/1`, `locks?/1`, `updates?/1`, `query?/1` | `Portfolixir.LockRace` | Two writers on two real connections, the first held after a query. |
+| `database!/0`, `race!/3,4`, `lock?/1`, `locks?/1,2`, `updates?/1`, `query?/1` | `Portfolixir.LockRace` | Two writers on two real connections, the first held after a query. |
 | `run/3` | `Portfolixir.Interleave` | Another writer run at an exact point of a call. |
 | `install!/1,2` | `Portfolixir.LostLockCycle`, `Portfolixir.MisplannedWrite`, `Portfolixir.RefusedWrite` | A write the database aborts as a lost lock cycle; a write that lands other than planned; an insert the database refuses. |
 | its documentation | `Portfolixir.LockTable` | The order in which the writers take their locks. |

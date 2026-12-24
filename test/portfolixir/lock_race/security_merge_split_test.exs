@@ -107,11 +107,6 @@ defmodule Portfolixir.LockRace.SecurityMergeSplitTest do
 
   defp source_exists?(w), do: Repo.get(Security, w.source.id) != nil
 
-  defp bookings_lock?(%{source: "transactions", query: query}) when is_binary(query),
-    do: query =~ "FOR UPDATE"
-
-  defp bookings_lock?(_metadata), do: false
-
   # User story (security review 2026-10-12, H60; ADR-0050 §9, §10; ADR-0036,
   # risk-tier):
   # As the operator merging a security into another while a split of the
@@ -192,7 +187,7 @@ defmodule Portfolixir.LockRace.SecurityMergeSplitTest do
     digest = approved(w)
 
     {merged, deleted} =
-      LockRace.race!(db, {fn -> merge(w, digest) end, &bookings_lock?/1}, fn ->
+      LockRace.race!(db, {fn -> merge(w, digest) end, LockRace.locks?("transactions")}, fn ->
         Splits.delete_split(owner(), row_a)
       end)
 
@@ -241,7 +236,7 @@ defmodule Portfolixir.LockRace.SecurityMergeSplitTest do
     {deleted, merged} =
       LockRace.race!(
         db,
-        {fn -> Splits.delete_split(owner(), row_a) end, &bookings_lock?/1},
+        {fn -> Splits.delete_split(owner(), row_a) end, LockRace.locks?("transactions")},
         fn -> merge(w, digest) end
       )
 

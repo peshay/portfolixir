@@ -45,11 +45,10 @@ defmodule Portfolixir.NewsFixtures do
 
   @doc """
   A feed. Feeds are journal-armed (B7) and their registering writer is a
-  later story's, so this names an actor for the guard and inserts the row.
+  later story's, so this names an actor for the guard and inserts the row, in
+  one transaction: outside the sandbox the actor lasts no longer.
   """
   def feed!(attrs) do
-    Repo.query!("SELECT set_config('portfolixir.journal_actor', 'synthetic-fetcher-test', true)")
-
     attrs =
       Map.merge(
         %{
@@ -59,7 +58,16 @@ defmodule Portfolixir.NewsFixtures do
         attrs
       )
 
-    %Feed{} |> Feed.changeset(attrs) |> Repo.insert!()
+    {:ok, feed} =
+      Repo.transaction(fn ->
+        Repo.query!(
+          "SELECT set_config('portfolixir.journal_actor', 'synthetic-fetcher-test', true)"
+        )
+
+        %Feed{} |> Feed.changeset(attrs) |> Repo.insert!()
+      end)
+
+    feed
   end
 
   @doc "A watched security `name`, matched by the one alias `token` in any case."

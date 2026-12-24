@@ -7,23 +7,23 @@ defmodule Portfolixir.LockRace.NewsFeedRebindOrderTest do
   # the new security `FOR KEY SHARE`; the merge holds both securities
   # `FOR UPDATE` and then asks the source's feeds `FOR NO KEY UPDATE`
   # (`News.reassign_security/3`). Each held what the other then asked for.
-  # The re-binding now takes the feed's old and new parent `FOR KEY SHARE`
-  # before the feed, as a fetch does (`Portfolixir.LockTable`, rows 13, 23
-  # and 25).
+  # The re-binding now takes the feed's old and new security, and of its
+  # categories the new one alone, `FOR KEY SHARE` before the feed, as a
+  # fetch does (`Portfolixir.LockTable`, rows 13, 23 and 25).
   #
   # async: false -- the races share a scratch database and the barrier's
   # limits. Every name and host is synthetic.
   use ExUnit.Case, async: false
 
+  import Portfolixir.MergeWorlds, only: [merge_securities: 2]
+  import Portfolixir.NewsFixtures, only: [category!: 0, feed!: 1, security!: 1]
+
   alias Portfolixir.Actor
   alias Portfolixir.Classifications
-  alias Portfolixir.Lifecycle
   alias Portfolixir.LockRace
   alias Portfolixir.News
   alias Portfolixir.News.Feed
-  alias Portfolixir.NewsFixtures
   alias Portfolixir.Repo
-  alias Portfolixir.WorldFixtures
 
   @moduletag :lock_race
 
@@ -38,27 +38,6 @@ defmodule Portfolixir.LockRace.NewsFeedRebindOrderTest do
 
   defp agent, do: Actor.api_token_rw("synthetic-agent")
 
-  # Outside the sandbox the fixture's transaction-local actor needs a
-  # transaction of its own.
-  defp feed!(attrs) do
-    {:ok, feed} = Repo.transaction(fn -> NewsFixtures.feed!(attrs) end)
-    feed
-  end
-
-  defp merge(source, target) do
-    {:ok, preview} = Lifecycle.preview_security_merge(source.id, target.id)
-
-    Lifecycle.merge_security(agent(), source.id, target.id, %{
-      plan_digest: preview.plan_digest,
-      collapse_key_equal: false
-    })
-  end
-
-  defp feed_row_lock?(%{source: "news_feeds", query: query}) when is_binary(query),
-    do: query =~ "FOR NO KEY UPDATE"
-
-  defp feed_row_lock?(_metadata), do: false
-
   # User story (#1457; ADR-0056 §9, B1; ADR-0050 §9):
   # As the operator re-binding an issuer feed while a merge of its security
   # runs,
@@ -67,81 +46,86 @@ defmodule Portfolixir.LockRace.NewsFeedRebindOrderTest do
   # surviving security.
   #
   # Acceptance criteria:
-  # - A merge holding the securities' locks: the re-binding of the source's
-  #   feed onto the target waits for it, then finds the feed already there.
-  # - A merge holding the securities' locks: a re-binding of the source's
-  #   feed onto a third security waits for it, then moves the feed from the
-  #   target, where the merge left it, onto the third.
+  # - A merge holding the securities' locks, then a re-binding of the
+  #   source's feed, which read the feed on the source: it waits, then
+  #   writes the feed as the merge left it. Bound to the target, it finds
+  #   the feed already there; bound to a third security, it moves the feed
+  #   on from the target.
   # - A re-binding holding the feed's lock: the merge waits for it and
   #   applies; the feed is on the target.
   # - Neither writer deadlocks (40P01).
-  describe "a feed's re-binding onto the merge's target" do
-    test "a merge holding the securities, then a re-binding of the source's feed", %{db: db} do
-      source = WorldFixtures.create_security!(name: "Rebind Merge Harbour AG", ticker: nil)
-      target = WorldFixtures.create_security!(name: "Rebind Merge Harbour AG", ticker: nil)
+  test "a merge holding the securities, then a re-binding of the source's feed", %{db: db} do
+    for row <- ["onto the target", "onto a third security"] do
+      [source, target] = for _ <- 1..2, do: security!("Rebound Harbour #{row} AG")
+      bound_to = if row == "onto the target", do: target, else: security!("Third Harbour AG")
       feed = feed!(%{class: "issuer", security_id: source.id})
 
       {merged, rebound} =
         LockRace.race!(
           db,
-          {fn -> merge(source, target) end, LockRace.locks?("securities")},
-          fn -> News.put_feed(agent(), %{security_id: target.id}, id: feed.id) end
+          {fn -> merge_securities(source, target) end, LockRace.locks?("securities")},
+          fn -> News.put_feed(agent(), %{security_id: bound_to.id}, id: feed.id) end,
+          row: row
         )
 
-      assert {:ok, _record, :applied} = merged
-      assert {:ok, :updated, %Feed{security_id: target_id}} = rebound
-      assert target_id == target.id
-      assert Repo.get!(Feed, feed.id).security_id == target.id
-    end
-
-    # The re-binding read the feed on the source before the merge; it waits
-    # at the source, then writes the feed as the merge left it, re-bound
-    # from the target onto the third security.
-    test "a merge holding the securities, then a re-binding of the source's feed elsewhere",
-         %{db: db} do
-      source = WorldFixtures.create_security!(name: "Rebind Away Harbour AG", ticker: nil)
-      target = WorldFixtures.create_security!(name: "Rebind Away Harbour AG", ticker: nil)
-      third = WorldFixtures.create_security!(name: "Rebind Third Harbour AG", ticker: nil)
-      feed = feed!(%{class: "issuer", security_id: source.id})
-
-      {merged, rebound} =
-        LockRace.race!(
-          db,
-          {fn -> merge(source, target) end, LockRace.locks?("securities")},
-          fn -> News.put_feed(agent(), %{security_id: third.id}, id: feed.id) end
-        )
-
-      assert {:ok, _record, :applied} = merged
-      assert {:ok, :updated, %Feed{security_id: third_id}} = rebound
-      assert third_id == third.id
-      assert Repo.get!(Feed, feed.id).security_id == third.id
-    end
-
-    test "a re-binding holding the source's feed, then a merge", %{db: db} do
-      source = WorldFixtures.create_security!(name: "Rebind First Harbour AG", ticker: nil)
-      target = WorldFixtures.create_security!(name: "Rebind First Harbour AG", ticker: nil)
-      feed = feed!(%{class: "issuer", security_id: source.id})
-
-      {rebound, merged} =
-        LockRace.race!(
-          db,
-          {fn -> News.put_feed(agent(), %{security_id: target.id}, id: feed.id) end,
-           &feed_row_lock?/1},
-          fn -> merge(source, target) end
-        )
-
-      assert {:ok, :updated, %Feed{security_id: target_id}} = rebound
-      assert target_id == target.id
-      assert {:ok, _record, :applied} = merged
-      assert Repo.get!(Feed, feed.id).security_id == target.id
+      assert {^row, {:ok, _record, :applied}} = {row, merged}
+      assert {^row, {:ok, :updated, %Feed{security_id: answered}}} = {row, rebound}
+      stored = Repo.get!(Feed, feed.id).security_id
+      assert {row, answered, stored} == {row, bound_to.id, bound_to.id}
     end
   end
 
-  # The delete's DELETE of a category row (the child's, leaves first).
-  defp category_delete?(%{query: query}) when is_binary(query),
-    do: query =~ ~s(DELETE FROM "classification_categories")
+  test "a re-binding holding the source's feed, then a merge", %{db: db} do
+    [source, target] = for _ <- 1..2, do: security!("Rebind First Harbour AG")
+    feed = feed!(%{class: "issuer", security_id: source.id})
 
-  defp category_delete?(_metadata), do: false
+    {rebound, merged} =
+      LockRace.race!(
+        db,
+        {fn -> News.put_feed(agent(), %{security_id: target.id}, id: feed.id) end,
+         LockRace.locks?("news_feeds", "FOR NO KEY UPDATE")},
+        fn -> merge_securities(source, target) end
+      )
+
+    assert {:ok, :updated, %Feed{security_id: target_id}} = rebound
+    assert target_id == target.id
+    assert {:ok, _record, :applied} = merged
+    assert Repo.get!(Feed, feed.id).security_id == target.id
+  end
+
+  # User story (Sprint 30 closing act, the order lens, finding 1; #1457):
+  # As the operator moving a theme's empty feed to another category while the
+  # category it leaves is being deleted,
+  # I want the move to pass the delete,
+  # so that it never waits for a category the feed no longer needs, and never
+  # closes a cycle with a delete that takes a category and those under it in
+  # another order.
+  #
+  # Acceptance criteria:
+  # - A delete holding the feed's old category: the re-binding onto another
+  #   one passes it, because a re-binding takes only the category it binds
+  #   the feed to (it once took both, in id order, and waited here).
+  # - The delete, resumed, finds no feed on its category and deletes it.
+  test "a delete holding the feed's old category, then a re-binding away from it", %{db: db} do
+    old = category!()
+    new = category!()
+    feed = feed!(%{class: "thematic", category_id: old.id})
+
+    {deleted, rebound} =
+      LockRace.race!(
+        db,
+        {fn -> Classifications.delete_category(Actor.owner_ui(), old) end,
+         LockRace.locks?("classification_categories")},
+        fn -> News.put_feed(agent(), %{category_id: new.id}, id: feed.id) end,
+        second: :passes
+      )
+
+    assert {:ok, :updated, %Feed{category_id: answered}} = rebound
+    assert answered == new.id
+    assert {:ok, _deleted} = deleted
+    refute Classifications.get_category(old.id)
+    assert Repo.get!(Feed, feed.id).category_id == new.id
+  end
 
   # User story (Sprint 30 closing act, the order lens, finding 1; #1457):
   # As the operator re-binding a theme's feed to a narrower category while the
@@ -162,7 +146,7 @@ defmodule Portfolixir.LockRace.NewsFeedRebindOrderTest do
   #   is then on the child.
   # - Neither writer deadlocks (40P01).
   test "a subtree delete holding the child, then a re-binding from the parent to it", %{db: db} do
-    parent = NewsFixtures.category!()
+    parent = category!()
 
     {:ok, child} =
       Classifications.create_category(Actor.owner_ui(), %{
@@ -178,7 +162,7 @@ defmodule Portfolixir.LockRace.NewsFeedRebindOrderTest do
       LockRace.race!(
         db,
         {fn -> Classifications.delete_category(Actor.owner_ui(), parent) end,
-         &category_delete?/1},
+         LockRace.query?(~s(DELETE FROM "classification_categories"))},
         fn -> News.put_feed(agent(), %{category_id: child.id}, id: feed.id) end
       )
 

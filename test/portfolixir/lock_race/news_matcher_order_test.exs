@@ -18,17 +18,17 @@ defmodule Portfolixir.LockRace.NewsMatcherOrderTest do
   # limits. Every name and host is synthetic.
   use ExUnit.Case, async: false
 
+  import Portfolixir.MergeWorlds, only: [merge_securities: 2]
+  import Portfolixir.NewsFixtures, only: [aggregator_item!: 1, feed!: 1, watched!: 2]
+
   alias Portfolixir.Actor
   alias Portfolixir.Catalog
-  alias Portfolixir.Lifecycle
   alias Portfolixir.LockRace
   alias Portfolixir.News
   alias Portfolixir.News.Ingest
   alias Portfolixir.News.Item
   alias Portfolixir.News.Parser.Item, as: Parsed
-  alias Portfolixir.NewsFixtures
   alias Portfolixir.Repo
-  alias Portfolixir.WorldFixtures
 
   @moduletag :lock_race
 
@@ -40,30 +40,6 @@ defmodule Portfolixir.LockRace.NewsMatcherOrderTest do
     Repo.put_dynamic_repo(db.repo)
     :ok
   end
-
-  defp agent, do: Actor.api_token_rw("synthetic-agent")
-
-  # Outside the sandbox the fixture's transaction-local actor needs a
-  # transaction of its own.
-  defp feed!(attrs) do
-    {:ok, feed} = Repo.transaction(fn -> NewsFixtures.feed!(attrs) end)
-    feed
-  end
-
-  defp merge(source, target) do
-    {:ok, preview} = Lifecycle.preview_security_merge(source.id, target.id)
-
-    Lifecycle.merge_security(agent(), source.id, target.id, %{
-      plan_digest: preview.plan_digest,
-      collapse_key_equal: false
-    })
-  end
-
-  # The matcher's lock on the items it writes.
-  defp items_lock?(%{source: "news_items", query: query}) when is_binary(query),
-    do: query =~ "FOR UPDATE"
-
-  defp items_lock?(_metadata), do: false
 
   # User story (#1457; ADR-0056 §2, ORD5; ADR-0050 §9):
   # As the operator merging or deleting a security while the matcher
@@ -92,7 +68,7 @@ defmodule Portfolixir.LockRace.NewsMatcherOrderTest do
       {merged, rematched} =
         LockRace.race!(
           db,
-          {fn -> merge(source, target) end, LockRace.locks?("securities")},
+          {fn -> merge_securities(source, target) end, LockRace.locks?("securities")},
           fn -> News.rematch_recent(DateTime.utc_now()) end
         )
 
@@ -113,8 +89,8 @@ defmodule Portfolixir.LockRace.NewsMatcherOrderTest do
       {rematched, merged} =
         LockRace.race!(
           db,
-          {fn -> News.rematch_recent(DateTime.utc_now()) end, &items_lock?/1},
-          fn -> merge(source, target) end
+          {fn -> News.rematch_recent(DateTime.utc_now()) end, LockRace.locks?("news_items")},
+          fn -> merge_securities(source, target) end
         )
 
       assert {:ok, %{ambiguous: ambiguous}} = rematched
@@ -158,7 +134,7 @@ defmodule Portfolixir.LockRace.NewsMatcherOrderTest do
       {rematched, deleted} =
         LockRace.race!(
           db,
-          {fn -> News.rematch_recent(DateTime.utc_now()) end, &items_lock?/1},
+          {fn -> News.rematch_recent(DateTime.utc_now()) end, LockRace.locks?("news_items")},
           fn -> Catalog.delete_security(Actor.owner_ui(), doomed) end
         )
 
@@ -190,7 +166,7 @@ defmodule Portfolixir.LockRace.NewsMatcherOrderTest do
     {merged, fetched} =
       LockRace.race!(
         db,
-        {fn -> merge(source, target) end, LockRace.locks?("securities")},
+        {fn -> merge_securities(source, target) end, LockRace.locks?("securities")},
         fn -> Ingest.ingest(feed, [parsed], DateTime.utc_now()) end
       )
 
@@ -200,26 +176,5 @@ defmodule Portfolixir.LockRace.NewsMatcherOrderTest do
     refute stored.security_id == source.id
     refute source.id in stored.candidates
     assert Catalog.get_security(target.id)
-  end
-
-  defp watched!(name, token) do
-    security = WorldFixtures.create_security!(name: name, ticker: nil, asset_class: "equity")
-
-    {:ok, security} =
-      Catalog.update_security(Actor.owner_ui(), security, %{
-        news_watch: true,
-        news_aliases: [%{token: token, context: [], case: "insensitive"}]
-      })
-
-    security
-  end
-
-  defp aggregator_item!(title) do
-    n = System.unique_integer([:positive])
-    feed = feed!(%{class: "aggregator", url: "https://search.example.com/rss-#{n}"})
-    link = "https://search.example.com/r?u=#{n}"
-    item = struct!(Parsed, %{title: title, link: link, source_domain: "wire.example.com"})
-    {:ok, %{stored: 1}} = Ingest.ingest(feed, [item], DateTime.utc_now())
-    Repo.get_by!(Item, canonical_url: link)
   end
 end

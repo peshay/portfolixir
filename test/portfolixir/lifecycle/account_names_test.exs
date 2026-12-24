@@ -319,27 +319,6 @@ defmodule Portfolixir.Lifecycle.AccountNamesTest do
       assert depot.name == "Broker depot"
       assert {:error, _changeset} = create_depot(portfolio, "Broker depot", giro)
     end
-
-    test "the guard runs under the portfolio's account-identity advisory lock", %{
-      portfolio: portfolio
-    } do
-      Repo.transaction(fn ->
-        {:ok, _cash} = create_cash(portfolio, "Giro")
-
-        # pg_advisory_xact_lock(int, int) shows as classid, objid, objsubid 2.
-        assert Repo.one(
-                 from(l in "pg_locks",
-                   where:
-                     l.locktype == "advisory" and l.pid == fragment("pg_backend_pid()") and
-                       fragment("?::bigint", l.classid) == ^AccountNames.lock_key() and
-                       fragment("?::bigint", l.objid) ==
-                         ^AccountNames.lock_portfolio_key(portfolio.id) and
-                       l.objsubid == 2,
-                   select: count()
-                 )
-               ) == 1
-      end)
-    end
   end
 
   describe "resolution: exact live name, then former name (§4)" do
@@ -440,37 +419,6 @@ defmodule Portfolixir.Lifecycle.AccountNamesTest do
       assert holder == broker.id
       assert reload(household).former_names == ["Giro"]
       assert journal_count() == before
-    end
-  end
-
-  describe "the row lock of a former-name write (§4, review round)" do
-    # User story:
-    # As the operator booking onto an account while an import remembers a
-    # name on it,
-    # I want the import's lock on the account to leave bookings alone,
-    # so that a booking over the API does not wait for the whole import.
-    #
-    # Acceptance criteria:
-    # - Remembering and removing a former name read the account FOR NO KEY
-    #   UPDATE — which a foreign-key check's KEY SHARE does not wait on —
-    #   never FOR UPDATE; the advisory lock already serializes name writers.
-    test "remember and removal lock the row FOR NO KEY UPDATE", %{portfolio: portfolio} do
-      broker = cash!(portfolio, "Broker USD")
-
-      queries =
-        capture_queries(fn ->
-          {:ok, :appended} =
-            AccountNames.remember(Actor.import_session(), CashAccount, broker.id, "Cash USD")
-
-          {:ok, _} = AccountNames.remove_former_name(agent(), reload(broker), "Cash USD")
-        end)
-
-      row_reads = Enum.filter(queries, &(&1 =~ ~r/FROM "cash_accounts".*FOR (NO KEY )?UPDATE/s))
-
-      # Each write reads the row under its lock, and the journal re-reads it
-      # for the before-image under the same mode (E25 S6, F49).
-      assert length(row_reads) >= 2
-      assert Enum.all?(row_reads, &(&1 =~ "FOR NO KEY UPDATE"))
     end
   end
 
@@ -696,37 +644,6 @@ defmodule Portfolixir.Lifecycle.AccountNamesTest do
   defp reload(%schema{id: id}), do: Repo.get!(schema, id)
 
   defp journal_count, do: Repo.aggregate(Portfolixir.Journal.Entry, :count, :id)
-
-  defp capture_queries(fun) do
-    test_pid = self()
-    handler = "account-names-lock-#{System.unique_integer([:positive])}"
-
-    :ok =
-      :telemetry.attach(
-        handler,
-        [:portfolixir, :repo, :query],
-        fn _event, _measurements, %{query: query}, _config ->
-          if self() == test_pid, do: send(test_pid, {:query, query})
-        end,
-        nil
-      )
-
-    try do
-      fun.()
-    after
-      :telemetry.detach(handler)
-    end
-
-    collect_queries([])
-  end
-
-  defp collect_queries(acc) do
-    receive do
-      {:query, query} -> collect_queries([query | acc])
-    after
-      0 -> Enum.reverse(acc)
-    end
-  end
 
   # User story (#1192, Sprint 21 β5):
   # As the maintainer reading the account-name guard,

@@ -9,9 +9,11 @@ defmodule Portfolixir.MergeWorlds do
   import Ecto.Query, only: [from: 2]
 
   alias Portfolixir.Actor
+  alias Portfolixir.Catalog.Security
   alias Portfolixir.Journal
   alias Portfolixir.Ledger
   alias Portfolixir.Ledger.Transaction
+  alias Portfolixir.Lifecycle
   alias Portfolixir.Lifecycle.RetiredImportHash
   alias Portfolixir.Portfolios.Performance
   alias Portfolixir.Repo
@@ -274,6 +276,20 @@ defmodule Portfolixir.MergeWorlds do
       Repo.all(from(t in Transaction, where: not is_nil(t.import_hash), select: t.import_hash))
 
     MapSet.new(live ++ Repo.all(from(r in RetiredImportHash, select: r.import_hash)))
+  end
+
+  @doc """
+  Merges `source` into `target` under a preview of its own, every booking
+  kept: one writer of a race that is about the locks, not about the plan.
+  """
+  @spec merge_securities(Security.t(), Security.t()) :: {:ok, term(), atom()} | {:error, term()}
+  def merge_securities(source, target) do
+    {:ok, preview} = Lifecycle.preview_security_merge(source.id, target.id)
+
+    Lifecycle.merge_security(Actor.api_token_rw("synthetic-agent"), source.id, target.id, %{
+      plan_digest: preview.plan_digest,
+      collapse_key_equal: false
+    })
   end
 
   @doc "The codes of the guards that failed, out of a refusal's guards."

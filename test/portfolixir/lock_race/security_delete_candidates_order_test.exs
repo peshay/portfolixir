@@ -17,22 +17,19 @@ defmodule Portfolixir.LockRace.SecurityDeleteCandidatesOrderTest do
   # limits. Every name and host is synthetic.
   use ExUnit.Case, async: false
 
+  import Portfolixir.MergeWorlds, only: [merge_securities: 2]
+  import Portfolixir.NewsFixtures, only: [feed!: 1, security!: 1, stored_item!: 2]
+  import Portfolixir.WorldFixtures, only: [base_world: 1]
+
   alias Portfolixir.Actor
   alias Portfolixir.Buckets
   alias Portfolixir.Catalog
-  alias Portfolixir.Lifecycle
   alias Portfolixir.LockRace
   alias Portfolixir.News.Cluster
   alias Portfolixir.News.Item
-  alias Portfolixir.News.Sources
-  alias Portfolixir.News.Stories
-  alias Portfolixir.NewsFixtures
   alias Portfolixir.Repo
-  alias Portfolixir.WorldFixtures
 
   @moduletag :lock_race
-
-  @title "Synthetic Quay wins a harbour tender"
 
   setup_all do
     %{db: LockRace.database!()}
@@ -43,50 +40,13 @@ defmodule Portfolixir.LockRace.SecurityDeleteCandidatesOrderTest do
     :ok
   end
 
-  defp agent, do: Actor.api_token_rw("synthetic-agent")
-
-  # Outside the sandbox the fixture's transaction-local actor needs a
-  # transaction of its own.
-  defp feed!(attrs) do
-    {:ok, feed} = Repo.transaction(fn -> NewsFixtures.feed!(attrs) end)
-    feed
-  end
-
   # An aggregator item ambiguous between the securities `ids`.
   defp ambiguous!(ids) do
-    feed = feed!(%{class: "aggregator"})
-    domain = "dorder-#{System.unique_integer([:positive])}.example"
-    link = "https://#{domain}/r-#{System.unique_integer([:positive])}"
-    at = DateTime.add(DateTime.utc_now(), -3600, :second)
-
-    %Item{}
-    |> Item.changeset(
-      Map.merge(Stories.title_keys(@title), %{
-        feed_id: feed.id,
-        class: :aggregator,
-        candidates: ids,
-        assignment: :ambiguous,
-        first_seen_at: at,
-        published_at: at,
-        title: @title,
-        canonical_url: link,
-        domain: domain,
-        tier: Sources.tier_for(domain, :aggregator),
-        language: "en",
-        content_hash: :sha256 |> :crypto.hash(link) |> Base.encode16(case: :lower)
-      })
-    )
-    |> Repo.insert!()
-  end
-
-  defp security!(name), do: WorldFixtures.create_security!(name: name, ticker: nil)
-
-  defp merge(source, target) do
-    {:ok, preview} = Lifecycle.preview_security_merge(source.id, target.id)
-
-    Lifecycle.merge_security(agent(), source.id, target.id, %{
-      plan_digest: preview.plan_digest,
-      collapse_key_equal: false
+    stored_item!(feed!(%{class: "aggregator"}), %{
+      title: "Synthetic Quay wins a harbour tender",
+      domain: "quay-#{System.unique_integer([:positive])}.example",
+      candidates: ids,
+      assignment: :ambiguous
     })
   end
 
@@ -129,7 +89,7 @@ defmodule Portfolixir.LockRace.SecurityDeleteCandidatesOrderTest do
       {merged, deleted} =
         LockRace.race!(
           db,
-          {fn -> merge(other, target) end, LockRace.locks?("securities")},
+          {fn -> merge_securities(other, target) end, LockRace.locks?("securities")},
           fn -> delete(doomed) end
         )
 
@@ -150,7 +110,7 @@ defmodule Portfolixir.LockRace.SecurityDeleteCandidatesOrderTest do
         LockRace.race!(
           db,
           {fn -> delete(doomed) end, LockRace.locks?("securities")},
-          fn -> merge(other, target) end
+          fn -> merge_securities(other, target) end
         )
 
       assert {:ok, _deleted} = deleted
@@ -190,7 +150,7 @@ defmodule Portfolixir.LockRace.SecurityDeleteCandidatesOrderTest do
   # - The delete removes the security and its override; the clear, which
   #   finds the security gone, answers not found and writes nothing.
   test "a security's delete and a clear of its position override do not deadlock", %{db: db} do
-    world = WorldFixtures.base_world(name: "Lock Order Delete", depot_name: "Override Depot")
+    world = base_world(name: "Lock Order Delete", depot_name: "Override Depot")
     security = security!("Doomed Override Quay AG")
     :ok = Buckets.set_position_override(Actor.owner_ui(), world.depot, security, [])
 

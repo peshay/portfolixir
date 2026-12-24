@@ -16,17 +16,13 @@ defmodule Portfolixir.LockRace.NewsMergeThirdPathTest do
   # is synthetic.
   use ExUnit.Case, async: false
 
+  import Portfolixir.MergeWorlds, only: [merge_securities: 2]
+  import Portfolixir.NewsFixtures, only: [security!: 1, story!: 1]
+
   alias Portfolixir.Actor
-  alias Portfolixir.Lifecycle
   alias Portfolixir.LockRace
   alias Portfolixir.News
-  alias Portfolixir.News.Cluster
-  alias Portfolixir.News.Item
-  alias Portfolixir.News.Sources
-  alias Portfolixir.News.Stories
-  alias Portfolixir.NewsFixtures
   alias Portfolixir.Repo
-  alias Portfolixir.WorldFixtures
 
   @moduletag :lock_race
 
@@ -41,70 +37,14 @@ defmodule Portfolixir.LockRace.NewsMergeThirdPathTest do
 
   defp agent, do: Actor.api_token_rw("synthetic-agent")
 
-  defp feed!(attrs) do
-    {:ok, feed} = Repo.transaction(fn -> NewsFixtures.feed!(attrs) end)
-    feed
-  end
-
-  defp story!(security) do
-    feed = feed!(%{class: "aggregator"})
-    domain = "lorder-#{System.unique_integer([:positive])}.example"
-    title = "Synthetic Quay wins a harbour tender"
-    link = "https://#{domain}/r-#{System.unique_integer([:positive])}"
-    at = DateTime.add(DateTime.utc_now(), -3600, :second)
-
-    item =
-      %Item{}
-      |> Item.changeset(
-        Map.merge(Stories.title_keys(title), %{
-          feed_id: feed.id,
-          class: :aggregator,
-          security_id: security.id,
-          assignment: :assigned,
-          first_seen_at: at,
-          title: title,
-          canonical_url: link,
-          domain: domain,
-          tier: Sources.tier_for(domain, :aggregator),
-          language: "en",
-          content_hash: :sha256 |> :crypto.hash(link) |> Base.encode16(case: :lower)
-        })
-      )
-      |> Repo.insert!()
-
-    {:ok, _} = Stories.recluster({:security, security.id}, "en", DateTime.utc_now())
-    Repo.get!(Cluster, Repo.get!(Item, item.id).cluster_id)
-  end
-
+  # Two securities of one name (the merge's resolvability guard), the source
+  # with a story of one item.
   defp world(name) do
-    source = WorldFixtures.create_security!(name: "#{name} AG", ticker: nil)
-    target = WorldFixtures.create_security!(name: "#{name} AG", ticker: nil)
-    story = story!(source)
-    {:ok, preview} = Lifecycle.preview_security_merge(source.id, target.id)
-    %{source: source, target: target, story: story, digest: preview.plan_digest}
+    [source, target] = for _ <- 1..2, do: security!("#{name} AG")
+    %{source: source, target: target, story: story!(source)}
   end
 
-  defp merge(w) do
-    Lifecycle.merge_security(agent(), w.source.id, w.target.id, %{
-      plan_digest: w.digest,
-      collapse_key_equal: false
-    })
-  end
-
-  defp securities_update?(%{query: query}) when is_binary(query),
-    do: query =~ ~s(FROM "securities") and query =~ "FOR UPDATE"
-
-  defp securities_update?(_metadata), do: false
-
-  defp story_lock?(%{query: query}) when is_binary(query),
-    do: query =~ ~s(FROM "news_clusters") and query =~ "FOR KEY SHARE"
-
-  defp story_lock?(_metadata), do: false
-
-  defp item_lock?(%{query: query}) when is_binary(query),
-    do: query =~ ~s(FROM "news_items") and query =~ "FOR UPDATE"
-
-  defp item_lock?(_metadata), do: false
+  defp merge(w), do: merge_securities(w.source, w.target)
 
   test "a promotion holding its story's members, then a merge of the story's security",
        %{db: db} do
@@ -119,7 +59,7 @@ defmodule Portfolixir.LockRace.NewsMergeThirdPathTest do
              %{"security_id" => w.source.id, "author" => "agent", "body" => "Synthetic."},
              w.story.id
            )
-         end, &item_lock?/1},
+         end, LockRace.locks?("news_items")},
         fn -> merge(w) end
       )
 
@@ -137,7 +77,7 @@ defmodule Portfolixir.LockRace.NewsMergeThirdPathTest do
     {merged, promoted} =
       LockRace.race!(
         db,
-        {fn -> merge(w) end, &securities_update?/1},
+        {fn -> merge(w) end, LockRace.locks?("securities")},
         fn ->
           News.append_note_from_story(
             agent(),
@@ -171,7 +111,8 @@ defmodule Portfolixir.LockRace.NewsMergeThirdPathTest do
     {labelled, merged} =
       LockRace.race!(
         db,
-        {fn -> News.put_label(agent(), attrs) end, &story_lock?/1},
+        {fn -> News.put_label(agent(), attrs) end,
+         LockRace.locks?("news_clusters", "FOR KEY SHARE")},
         fn -> merge(w) end
       )
 
@@ -196,7 +137,7 @@ defmodule Portfolixir.LockRace.NewsMergeThirdPathTest do
     {merged, labelled} =
       LockRace.race!(
         db,
-        {fn -> merge(w) end, &securities_update?/1},
+        {fn -> merge(w) end, LockRace.locks?("securities")},
         fn -> News.put_label(agent(), attrs) end
       )
 
