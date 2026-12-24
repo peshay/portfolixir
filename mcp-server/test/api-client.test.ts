@@ -358,75 +358,102 @@ describe("the companion's API client", () => {
   // so that I re-read before retrying a write the server may have committed,
   // and never meet a bare parse failure that hides what answered.
   describe("an answer that is not the API's", () => {
-    // A reverse proxy's error page, the shape nginx answers with: longer
-    // than the excerpt once its whitespace is collapsed.
-    const gatewayPage = (title: string) =>
-      `<html>\r\n<head><title>${title}</title></head>\r\n<body>\r\n` +
-      `<center><h1>${title}</h1></center>\r\n<hr><center>nginx</center>\r\n</body>\r\n</html>\r\n`;
+    // A reverse proxy's error page, the shape nginx answers with, and the
+    // excerpt a message quotes of it.
+    const gatewayPage =
+      "<html>\r\n<head><title>Bad Gateway</title></head>\r\n<body>\r\n" +
+      "<center><h1>Bad Gateway</h1></center>\r\n<hr><center>nginx</center>\r\n</body>\r\n</html>\r\n";
+    const quotedPage =
+      '"<html> <head><title>Bad Gateway</title></head> <body> <center><h1>Bad Gateway</h1></center> ' +
+      '<hr><center>nginx</center> …" (cut from 142 bytes)';
+
+    // A gateway's answer: `write` is what a write's error says after the
+    // unknown outcome, `read` what a read's says of the request before the
+    // retry.
+    async function assertGateway(
+      status: number,
+      body: string | null,
+      write: string,
+      read: (request: string) => string
+    ): Promise<void> {
+      for (const method of writes) {
+        const what = `${method} answered ${status} ${body}`;
+        const error = await raised(answering(status, body), method);
+
+        assertOutcomeUnknown(
+          error,
+          method,
+          `was not answered by the server: the gateway answered ${status} instead`,
+          what
+        );
+        assert.ok(error.message.endsWith(`can store a duplicate.${write}`), `${what}: ${error.message}`);
+      }
+
+      for (const [method, options] of reads) {
+        const what = `${method}, a read, answered ${status} ${body}`;
+        const error = await raised(answering(status, body), method, options);
+
+        assert.ok(!(error instanceof ApiOutcomeUnknownError), what);
+        assert.equal(
+          error.message,
+          `Portfolixir API request failed: ${read(`${method} ${path}`)}. ` +
+            `The gateway answered ${status} instead of the server; the call changes nothing, so it can be retried.`,
+          what
+        );
+      }
+    }
 
     // Acceptance criteria:
     // - A write answered 502, 504, or Cloudflare's 520 or 524, each of which
     //   has forwarded the request, answers ApiOutcomeUnknownError whatever the
     //   body, naming the status, that the gateway answered instead of the
-    //   server, and the re-read.
+    //   server, and the re-read, and quoting the body where there is one.
     // - A read answered so is a plain error that names the status and says a
     //   retry is safe.
-    // - Only a 502 whose body has exactly one key, `errors`, holding a
-    //   non-empty object is the API's own answer (the case below). The API
-    //   answers no 504, so one in that shape is a gateway's.
     it("answers a write a gateway answered as outcome unknown, a read as safe to retry", async () => {
-      const envelope = '{"errors":{"detail":"upstream unavailable"}}';
-      const answers: Array<[status: number, body: string | null]> = [
-        ...[502, 504, 520, 524].flatMap((status): Array<[number, string | null]> => [
-          [status, gatewayPage(`${status} Bad Gateway`)],
-          [status, null],
-          [status, " \r\n"],
-          [status, '{"message":"upstream timed out"}']
-        ]),
-        [504, envelope],
-        [520, envelope],
-        [524, envelope],
+      for (const status of [502, 504, 520, 524]) {
+        await assertGateway(
+          status,
+          gatewayPage,
+          ` The gateway's answer: ${quotedPage}.`,
+          (request) => `${request} answered ${status} with a body that is not JSON: ${quotedPage}`
+        );
+        await assertGateway(status, null, "", (request) => `${request} answered ${status} with no body`);
+        await assertGateway(status, " \r\n", "", (request) => `${request} answered ${status} with no body`);
+        await assertGateway(
+          status,
+          '{"message":"timed out"}',
+          ` The gateway's answer: "{\\"message\\":\\"timed out\\"}".`,
+          () => `${status} {"message":"timed out"}`
+        );
+      }
+    });
+
+    // Acceptance criteria:
+    // - Only a 502 whose body has exactly one key, `errors`, holding a
+    //   non-empty object is the API's own answer (the case below); any other
+    //   JSON is a gateway's. The API answers no 504, so one in that shape is a
+    //   gateway's too.
+    it("takes JSON for the API's own answer only in the API's envelope, on a 502", async () => {
+      for (const [status, body] of [
+        [504, '{"errors":{"detail":"upstream unavailable"}}'],
+        [520, '{"errors":{"detail":"upstream unavailable"}}'],
+        [524, '{"errors":{"detail":"upstream unavailable"}}'],
         [502, '{"errors":"upstream timed out"}'],
         [502, '{"errors":["upstream timed out"]}'],
         [502, '{"errors":null}'],
-        [502, `[${envelope}]`],
+        [502, '[{"errors":{"detail":"upstream unavailable"}}]'],
         [502, "null"],
         [502, '{"errors":{}}'],
         [502, '{"errors":{"detail":"upstream unavailable"},"message":"Bad Gateway"}'],
         [502, '{"message":"Bad Gateway","errors":{"detail":"upstream unavailable"}}']
-      ];
-
-      for (const [status, body] of answers) {
-        const page = body?.startsWith("<") ?? false;
-        const blank = body === null || body.trim() === "";
-
-        for (const method of writes) {
-          const what = `${method} answered ${status} ${body}`;
-          const error = await raised(answering(status, body), method);
-          const why = `was not answered by the server: the gateway answered ${status} instead`;
-
-          assertOutcomeUnknown(error, method, why, what);
-
-          if (blank) assert.match(error.message, /can store a duplicate\.$/, what);
-          else if (page) assert.match(excerptOf(error.message).excerpt, new RegExp(`^<html> <head><title>${status} Bad`), what);
-          else assert.equal(excerptOf(error.message).excerpt, body, what);
-        }
-
-        for (const [method, options] of reads) {
-          const what = `${method}, a read, answered ${status} ${body}`;
-          const error = await raised(answering(status, body), method, options);
-          const retry =
-            ` The gateway answered ${status} instead of the server; the call changes nothing, so it can be retried.`;
-          const said = page
-            ? `${method} ${path} answered ${status} with a body that is not JSON: "<html>`
-            : blank
-              ? `${method} ${path} answered ${status} with no body.${retry}`
-              : `${status} ${body}.${retry}`;
-
-          assert.ok(!(error instanceof ApiOutcomeUnknownError), what);
-          assert.ok(error.message.startsWith(`Portfolixir API request failed: ${said}`), `${what}: ${error.message}`);
-          assert.ok(error.message.endsWith(retry), `${what}: ${error.message}`);
-        }
+      ] as const) {
+        await assertGateway(
+          status,
+          body,
+          ` The gateway's answer: ${JSON.stringify(body)}.`,
+          () => `${status} ${body}`
+        );
       }
     });
 
@@ -439,29 +466,38 @@ describe("the companion's API client", () => {
     //   naming the request, the status and the page: a proxy's 413, and its
     //   503, which it usually answers without forwarding the request.
     it("keeps an error the server answered, and a page of another status, a plain error", async () => {
-      const failed = "Portfolixir API request failed: ";
-      const provider = '{"errors":{"detail":"the rate provider could not be reached"}}';
       const refusal = '{"errors":{"target_weight":["must be at most 1"],"row":{"category_id":9,"security_id":12}}}';
-      const own = "The call changes nothing, so it can be retried.";
+      const provider = '{"errors":{"detail":"the rate provider could not be reached"}}';
+      const unavailable = '{"errors":{"detail":"Service Unavailable"}}';
 
       for (const [status, body, write, read] of [
         [422, refusal, `422 ${refusal}`, `422 ${refusal}`],
-        [502, provider, `502 ${provider}`, `502 ${provider}. ${own}`],
-        [503, '{"errors":{"detail":"Service Unavailable"}}', '503 {"errors":{"detail":"Service Unavailable"}}'],
-        [413, "<h1>413  Too Large</h1>", `${path} answered 413 with a body that is not JSON: "<h1>413 Too Large</h1>".`],
-        [503, "<h1>503</h1>", `${path} answered 503 with a body that is not JSON: "<h1>503</h1>".`]
-      ] as Array<[number, string, string, string?]>) {
-        const said = (method: string, message: string) =>
-          failed + (message.startsWith(path) ? `${method} ${message}` : message);
-
+        [502, provider, `502 ${provider}`, `502 ${provider}. The call changes nothing, so it can be retried.`],
+        [503, unavailable, `503 ${unavailable}`, `503 ${unavailable}`]
+      ] as const) {
         for (const method of writes) {
           const error = await raised(answering(status, body), method);
           assert.ok(!(error instanceof ApiOutcomeUnknownError), `${method}: ${error}`);
-          assert.equal(error.message, said(method, write));
+          assert.equal(error.message, `Portfolixir API request failed: ${write}`);
         }
 
         for (const [method, options] of reads) {
-          assert.equal((await raised(answering(status, body), method, options)).message, said(method, read ?? write));
+          const error = await raised(answering(status, body), method, options);
+          assert.equal(error.message, `Portfolixir API request failed: ${read}`);
+        }
+      }
+
+      for (const [status, body, excerpt] of [
+        [413, "<h1>413  Too Large</h1>", "<h1>413 Too Large</h1>"],
+        [503, "<h1>503</h1>", "<h1>503</h1>"]
+      ] as const) {
+        for (const [method, options] of [...writes.map((method) => [method] as const), ...reads]) {
+          const error = await raised(answering(status, body), method, options);
+          assert.ok(!(error instanceof ApiOutcomeUnknownError), `${method}: ${error}`);
+          assert.equal(
+            error.message,
+            `Portfolixir API request failed: ${method} ${path} answered ${status} with a body that is not JSON: "${excerpt}".`
+          );
         }
       }
     });
