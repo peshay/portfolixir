@@ -126,17 +126,22 @@ defmodule PortfolixirWeb.PortfolioAccountsLiveTest do
   # Acceptance criteria:
   # - Each listed cash account shows a liquidity-role selector defaulting to
   #   free_cash.
-  # - Changing the selector stores the new role and shows it selected.
-  test "sets a cash account's liquidity role", %{conn: conn} do
-    %{cash: cash} = world()
+  # - Changing the selector stores the new role on that account alone and
+  #   shows it selected there.
+  test "sets a cash account's liquidity role, and no other account's", %{conn: conn} do
+    [cash | others] = accounts = cash_between_others()
 
     {:ok, view, _html} = live(conn, "/portfolios")
 
     selected = fn ->
-      attribute(view, "#liquidity-role-#{cash.id} option[selected]", "value")
+      for %{id: id} <- accounts,
+          do: attribute(view, "#liquidity-role-#{id} option[selected]", "value")
     end
 
-    assert selected.() == "free_cash"
+    stored = fn -> Enum.map(accounts, &Portfolios.get_cash_account(&1.id).liquidity_role) end
+    free = Enum.map(others, fn _ -> "free_cash" end)
+
+    assert {selected.(), stored.()} == {["free_cash" | free], ["free_cash" | free]}
 
     # Drive the form the way the browser does: the account id is carried by the
     # form's hidden input, not hand-fed here. A form-less select did not
@@ -146,8 +151,7 @@ defmodule PortfolixirWeb.PortfolioAccountsLiveTest do
       |> element("#liquidity-role-form-#{cash.id}")
       |> render_change(%{"liquidity_role" => role})
 
-      assert Portfolios.get_cash_account(cash.id).liquidity_role == role
-      assert selected.() == role
+      assert {selected.(), stored.()} == {[role | free], [role | free]}
     end
   end
 
@@ -623,11 +627,11 @@ defmodule PortfolixirWeb.PortfolioAccountsLiveTest do
   #   of the newest booking that produced it (an em dash before any booking).
   # - A per-row action opens a native dialog with the account pre-chosen (no
   #   account select), an ISO date field and an amount field.
-  # - Submitting records the balance snapshot and the row updates in place;
-  #   no toast is raised.
+  # - Submitting records the balance snapshot on that account alone and its
+  #   row updates in place; no toast is raised.
   describe "cash balance per account row (#670)" do
     test "rows show balance with as-of date and a set-balance dialog", %{conn: conn} do
-      %{cash: cash} = world()
+      [cash | others] = cash_between_others()
 
       {:ok, _} =
         Portfolixir.Ledger.set_cash_balance(Actor.owner_ui(), cash, %{
@@ -636,11 +640,9 @@ defmodule PortfolixirWeb.PortfolioAccountsLiveTest do
         })
 
       {:ok, view, _html} = live(conn, "/portfolios")
+      balances = fn -> for %{id: id} <- [cash | others], do: text(view, "#cash-balance-#{id}") end
 
-      row_balance = view |> element("#cash-balance-#{cash.id}") |> render()
-      assert row_balance =~ "1,250.00"
-      assert row_balance =~ "EUR"
-      assert row_balance =~ "2026-08-01"
+      assert balances.() == ["1,250.00 EUR last booking 2026-08-01", "—", "—"]
 
       # Open the dialog: the account is pre-chosen, never re-picked.
       view
@@ -656,14 +658,13 @@ defmodule PortfolixirWeb.PortfolioAccountsLiveTest do
       # Submit a new balance: the row updates in place, no toast.
       view
       |> form("#balance-dialog form", %{
-        "balance" => %{"date" => Date.to_iso8601(Date.utc_today()), "amount" => "500"}
+        "balance" => %{"date" => "2026-08-02", "amount" => "500"}
       })
       |> render_submit()
 
       refute has_element?(view, "#balance-dialog")
       refute has_element?(view, ".status-toast")
-      row_balance = view |> element("#cash-balance-#{cash.id}") |> render()
-      assert row_balance =~ "500.00"
+      assert balances.() == ["500.00 EUR last booking 2026-08-02", "—", "—"]
     end
 
     # User story:
@@ -700,6 +701,14 @@ defmodule PortfolixirWeb.PortfolioAccountsLiveTest do
       assert refusal.("/portfolios", half_date) =~ ~r/\ADate /
       assert refusal.("/portfolios?locale=de", half_date) =~ ~r/\ADatum /
     end
+  end
+
+  # A cash account, then the ones that stand before and after it by name and by
+  # number: a write that lands on the first or on the last account is seen.
+  defp cash_between_others do
+    %{portfolio: portfolio, cash: first} = base_world(cash_name: "Alpha", depot_name: "Depot A")
+    [cash, last] = Enum.map(["Giro", "Zeta"], &cash!(portfolio, &1))
+    [cash, first, last]
   end
 
   # -- the bucket cell, used as the operator uses it ---------------------------

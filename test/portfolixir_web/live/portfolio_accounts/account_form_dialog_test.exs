@@ -5,7 +5,15 @@ defmodule PortfolixirWeb.PortfolioAccounts.AccountFormDialogTest do
   import Portfolixir.DatabaseProbe, only: [entries_since: 1, journal_mark: 0]
 
   import Portfolixir.WorldFixtures,
-    only: [base_world: 1, bucket!: 1, bucket!: 2, depot!: 3, portfolio!: 1, unique: 1]
+    only: [
+      base_world: 1,
+      bucket!: 1,
+      bucket!: 2,
+      cash!: 2,
+      depot!: 3,
+      portfolio!: 1,
+      unique: 1
+    ]
 
   import PortfolixirWeb.PageHelpers, only: [attribute: 3, document: 1, text: 2]
   import PortfolixirWeb.PreferenceCookieHelpers, only: [german: 1]
@@ -23,7 +31,8 @@ defmodule PortfolixirWeb.PortfolioAccounts.AccountFormDialogTest do
   #
   # Acceptance criteria:
   # - The page itself holds no create form; the dialog's asks for names, the
-  #   link, the currency from a list and buckets, never for a portfolio.
+  #   link, the currency from a list and buckets, never for a portfolio, with
+  #   a depot, with one linked to an account and for a cash account alone.
   # - The dialog creates the cash account and the depot linked to it in one
   #   flow, bound to the internal default portfolio.
   # - Checked buckets and an inline new tag become the initial membership of
@@ -87,7 +96,9 @@ defmodule PortfolixirWeb.PortfolioAccounts.AccountFormDialogTest do
   # - The depot is linked to it; no cash account and no portfolio is created,
   #   and the initial buckets go to the depot only.
   test "links a depot to an existing cash account, which stays as it is", %{conn: conn} do
-    %{portfolio: portfolio, cash: cash} = base_world(cash_name: "Giro", depot_name: "Depot A")
+    # The account chosen is neither the first nor the last, by name or number.
+    %{portfolio: portfolio, cash: first} = base_world(cash_name: "Alpha", depot_name: "Depot A")
+    [cash, last] = Enum.map(["Giro", "Zeta"], &cash!(portfolio, &1))
     tag = bucket!("Household")
     {:ok, view, _html} = live(conn, "/portfolios")
     open_form(view, "depot")
@@ -97,10 +108,19 @@ defmodule PortfolixirWeb.PortfolioAccounts.AccountFormDialogTest do
       |> element("#account-dialog-form")
       |> render_change(%{"account" => %{"cash_account_id" => id}})
 
-      {"input", "account[cash_name]"} in fields(view)
+      fields(view)
     end
 
-    assert {choose.("#{cash.id}"), choose.(""), choose.("#{cash.id}")} == {false, true, false}
+    linked = [
+      {"input", "account[depot_name]"},
+      {"select", "account[cash_account_id]"},
+      {"input", "account[bucket_ids][]"},
+      {"input", "account[new_tag]"}
+    ]
+
+    assert choose.("#{cash.id}") == linked
+    assert {"input", "account[cash_name]"} in choose.("")
+    assert choose.("#{cash.id}") == linked
 
     submit(view, %{"depot_name" => "Zweitdepot", "bucket_ids" => ["#{tag.id}"]})
 
@@ -108,7 +128,7 @@ defmodule PortfolixirWeb.PortfolioAccounts.AccountFormDialogTest do
              Enum.filter(Portfolios.list_securities_accounts(), &(&1.name == "Zweitdepot"))
 
     assert {second.cash_account_id, second.portfolio_id} == {cash.id, portfolio.id}
-    assert Enum.map(Portfolios.list_cash_accounts(), & &1.id) == [cash.id]
+    assert Enum.map(Portfolios.list_cash_accounts(), & &1.id) == [first.id, cash.id, last.id]
     assert Portfolios.count_portfolios() == 1
     assert Buckets.depot_default_bucket_ids(second.id) == [tag.id]
     assert Buckets.cash_account_bucket_ids(cash.id) == []
@@ -125,6 +145,14 @@ defmodule PortfolixirWeb.PortfolioAccounts.AccountFormDialogTest do
 
     {:ok, view, _html} = live(conn, "/portfolios")
     open_form(view, "cash")
+
+    assert fields(view) == [
+             {"input", "account[cash_name]"},
+             {"select", "account[currency_code]"},
+             {"input", "account[bucket_ids][]"},
+             {"input", "account[new_tag]"}
+           ]
+
     submit(view, %{"cash_name" => "Tagesgeld", "bucket_ids" => ["#{mine.id}", "#{tag.id}"]})
 
     assert text(view, "#accounts-result") =~ "Cash account created"
