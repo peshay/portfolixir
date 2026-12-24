@@ -1,0 +1,473 @@
+defmodule Portfolixir.Portfolios.AllocationPositionsTest do
+  # The positions inside an allocation's rows and the pot of the unassigned.
+  # What a plan makes of the categories themselves stands in
+  # allocation_test.exs.
+  use Portfolixir.DataCase, async: true
+
+  import Portfolixir.Assertions, only: [digits: 1]
+
+  import Portfolixir.WorldFixtures,
+    only: [
+      add_depot: 2,
+      assign!: 2,
+      base_world: 0,
+      buy!: 3,
+      category!: 2,
+      category!: 3,
+      create_security!: 1,
+      delivery!: 5,
+      deposit!: 3,
+      hold!: 4,
+      put_quote!: 3,
+      put_quotes!: 2,
+      put_rate!: 3,
+      put_targets!: 2,
+      tree!: 1
+    ]
+
+  alias Portfolixir.Actor
+  alias Portfolixir.Classifications
+  alias Portfolixir.Portfolios.Allocation
+  alias Portfolixir.Portfolios.Targets
+
+  # A portfolio with `amount` in cash and a tree with the categories `names`.
+  defp world!(amount, names) do
+    world = base_world()
+    deposit!(world, amount, ~D[2026-01-01])
+    tree = tree!("Strategy")
+    {world, tree, Enum.map(names, &category!(tree, &1))}
+  end
+
+  defp fund!(name, currency \\ "EUR"),
+    do: create_security!(name: name, ticker: nil, currency: currency)
+
+  defp read!(world, tree, prices \\ %{}) do
+    prices = Map.new(prices, fn {security, price} -> {security.id, Decimal.new(price)} end)
+    {:ok, allocation} = Allocation.for_portfolio(world.portfolio.id, tree.id, prices: prices)
+    allocation
+  end
+
+  # User story:
+  # As a local portfolio maintainer rebalancing against my plan (ADR-0023),
+  # I want a category's member securities to carry their share of the category
+  # drift and an indicative buy/sell quantity at the valuation's price,
+  # so that I can read what a corrective trade would look like — without the
+  # app ever creating, storing, or transmitting an order.
+  #
+  # Acceptance criteria:
+  # - Each category position carries its `quantity` and, when its category has
+  #   a target, `drift_value` (its proportional share of the category's drift,
+  #   weighted by market value within the rolled-up subtree value) and
+  #   `rebalance_quantity` (that share at the position's implied base-currency
+  #   unit price, i.e. drift_value × quantity / market value).
+  # - Positive values mean sell (overweight), negative mean buy (underweight).
+  # - A position valued at 0 has no share and no unit price, so both fields are
+  #   nil (board 12); they are nil for a position in a category without a
+  #   target and for an unassigned one.
+  # - A category without position targets steers by its own weight, without a
+  #   conflict or a stale flag, and its positions carry no target of their own.
+  test "a category's drift is shared among its positions by their value" do
+    {world, tree, [core, other]} = world!("1600", ["Core", "Other"])
+    below = category!(tree, "Below", parent_id: core.id)
+
+    hold!(world, core, "Alpha", "600")
+    beta = assign_to!(core, fund!("Beta"))
+    buy!(world, beta, quantity: "30", price: "10")
+    worthless = hold!(world, core, "Worthless", "100")
+    hold!(world, below, "Gamma", "300")
+    buy!(world, fund!("Loose"), quantity: "5", price: "60")
+    put_targets!(world, [{core, "0.6"}, {other, "0.4"}])
+
+    allocation = read!(world, tree, %{worthless => "0"})
+    [core_row, below_row, _other] = allocation.categories
+
+    # 1200 of 1500 against 60 %: 300 to sell, of which the 300 held below
+    # Core would be a quarter.
+    assert digits(allocation.total_value) == "1500"
+    assert digits(core_row.drift_value) == "300"
+    assert {core_row.conflict, core_row.has_stale} == {false, false}
+
+    shares = fn positions ->
+      for position <- positions do
+        assert {position.held, position.stale, position.quote_date} == {true, false, nil}
+        assert {position.target_weight, position.drift_weight} == {nil, nil}
+
+        {position.security_name, digits(position.market_value), digits(position.quantity),
+         digits(position.drift_value), digits(position.rebalance_quantity)}
+      end
+    end
+
+    # position, value, quantity, its share of the drift, units to sell
+    assert shares.(core_row.positions) == [
+             {"Alpha", "600", "10", "150", "2.5"},
+             {"Beta", "300", "30", "75", "7.5"},
+             {"Worthless", "0", "10", nil, nil}
+           ]
+
+    assert shares.(below_row.positions) == [{"Gamma", "300", "10", nil, nil}]
+    assert shares.(allocation.unassigned.positions) == [{"Loose", "300", "5", nil, nil}]
+  end
+
+  # User story (#481 slice 2a, ADR-0030 — the owner's own words):
+  # As the portfolio owner steering per position,
+  # I set SOLL on positions I do not own yet — that is the point of
+  # position-level SOLL — and those positions must be visible in the
+  # allocation view's plan, not silently dropped because I hold nothing yet.
+  #
+  # Acceptance criteria:
+  # - The category's target is the sum of its positions' targets.
+  # - A held position with a target drifts by its own weight against it.
+  # - A position with a target above 0 and no holding shows with quantity,
+  #   value and weight 0 and the full underweight drift — it tells the owner
+  #   "this needs buying". The indicative ADR-0023 quantity is taken at the
+  #   price the caller gave, else at the latest stored quote, whose date
+  #   (`quote_date`) the entry then names, converted at the stored rate.
+  # - Without a price, without a rate to convert it, or at a price of 0 no
+  #   quantity is invented; the drift still shows.
+  test "a targeted position that is not held shows its whole target as the drift to buy" do
+    {world, tree, [core]} = world!("1000", ["Core"])
+    held = hold!(world, core, "Held", "1000")
+
+    [given, quoted, dollars, no_rate, no_price, worthless] =
+      for {name, currency} <- [
+            {"Price given", "EUR"},
+            {"Quoted", "EUR"},
+            {"Quoted in dollars", "USD"},
+            {"Quoted without a rate", "CHF"},
+            {"No price", "EUR"},
+            {"Price given as 0", "EUR"}
+          ],
+          do: assign_to!(core, fund!(name, currency))
+
+    put_quotes!(quoted, [{~D[2026-07-01], "40"}, {~D[2026-07-18], "25"}])
+    put_quote!(dollars, ~D[2026-07-17], "50")
+    put_rate!("USD", ~D[2026-05-23], "1.25")
+    put_quote!(no_rate, ~D[2026-07-16], "50")
+
+    put_targets!(world, [
+      {core, held, "0.3"},
+      {core, given, "0.2"},
+      {core, quoted, "0.15"},
+      {core, dollars, "0.12"},
+      {core, no_rate, "0.1"},
+      {core, no_price, "0.08"},
+      {core, worthless, "0.05"}
+    ])
+
+    assert [row] = read!(world, tree, %{given => "50", worthless => "0"}).categories
+    assert {row.target_source, digits(row.target_weight)} == {:positions, "1"}
+    assert {row.conflict, row.has_stale} == {false, false}
+
+    assert [held | not_held] = row.positions
+    assert {held.held, held.quote_date, digits(held.weight)} == {true, nil, "1"}
+
+    assert {digits(held.target_weight), digits(held.drift_weight), digits(held.drift_value),
+            digits(held.rebalance_quantity)} == {"0.3", "0.7", "700", "7"}
+
+    for position <- not_held do
+      assert {position.security_name, position.held, digits(position.quantity),
+              digits(position.market_value), digits(position.weight)} ==
+               {position.security_name, false, "0", "0", "0"}
+    end
+
+    assert for(
+             position <- not_held,
+             do:
+               {position.security_name, digits(position.target_weight),
+                digits(position.drift_weight), digits(position.drift_value),
+                digits(position.rebalance_quantity), position.quote_date}
+           ) == [
+             # position, target, drift, drift in EUR, units to buy, the date
+             # of the stored quote they are priced at
+             {"Price given", "0.2", "-0.2", "-200", "-4", nil},
+             {"Quoted", "0.15", "-0.15", "-150", "-6", ~D[2026-07-18]},
+             # 50 dollars at 1.25 are 40 EUR.
+             {"Quoted in dollars", "0.12", "-0.12", "-120", "-3", ~D[2026-07-17]},
+             {"Quoted without a rate", "0.1", "-0.1", "-100", nil, ~D[2026-07-16]},
+             {"No price", "0.08", "-0.08", "-80", nil, nil},
+             {"Price given as 0", "0.05", "-0.05", "-50", nil, nil}
+           ]
+  end
+
+  # User story (ADR-0040, amendment of 2026-12-05, points 4 to 6):
+  # As the operator whose plan is short of 100 % and weighs single positions,
+  # I want a position's target scaled as its category's,
+  # so that the positions of a category add up to the row above them.
+  #
+  # Acceptance criteria:
+  # - A position's target t is compared as t × (1 − c) / (S − c), c the cash
+  #   target and S the plan's sum, held or not; `drift_target_weight` names
+  #   the figure, and those of a category add up to its own.
+  # - The cash target is not scaled.
+  test "a position's target is scaled as its category's, held and not held alike" do
+    {world, tree, [core]} = world!("1000", ["Core"])
+    first = hold!(world, core, "First", "480")
+    second = hold!(world, core, "Second", "160")
+    third = assign_to!(core, fund!("Third"))
+
+    # S is 0.7, so each target counts × 0.8 / 0.5.
+    put_targets!(world, [{core, first, "0.3"}, {core, second, "0.1"}, {core, third, "0.1"}])
+
+    :ok =
+      Targets.set_cash_target(Actor.owner_ui(), world.portfolio.id, Decimal.new("0.2"), [])
+
+    allocation = read!(world, tree)
+    assert digits(allocation.top_level_target_sum) == "0.7"
+    assert allocation.drift_basis == "allocated_portion"
+
+    assert [row] = allocation.categories
+
+    assert {digits(row.target_weight), digits(row.drift_target_weight), digits(row.drift_weight)} ==
+             {"0.5", "0.8", "-0.16"}
+
+    assert for(
+             position <- row.positions,
+             do:
+               {position.security_name, digits(position.target_weight),
+                digits(position.drift_target_weight), digits(position.drift_weight),
+                digits(position.drift_value)}
+           ) == [
+             # position, target, compared with, drift, drift in EUR
+             {"First", "0.3", "0.48", "0", "0"},
+             {"Second", "0.1", "0.16", "0", "0"},
+             {"Third", "0.1", "0.16", "-0.16", "-160"}
+           ]
+
+    assert {digits(allocation.cash.drift_target_weight), digits(allocation.cash.drift_weight)} ==
+             {"0.2", "0.16"}
+  end
+
+  # User story (ADR-0030, the binding display rule):
+  # As the portfolio owner steering per position,
+  # I want a position hidden only when it is neither held nor wanted,
+  # so that a row I can act on is never missing.
+  #
+  # Acceptance criteria:
+  # - A position shows when it has holdings in scope, at a target of 0 or
+  #   without one too, or when its target is above 0.
+  # - A category that holds nothing is kept for a position target in it.
+  test "a position hides only when it is neither held nor targeted above 0" do
+    {world, tree, [core, satellite]} = world!("1000", ["Core", "Satellite"])
+    hold!(world, core, "Held", "600")
+    at_zero = hold!(world, core, "Held at a target of 0", "400")
+    hidden = assign_to!(core, fund!("Not held at a target of 0"))
+    wish = assign_to!(satellite, fund!("Wish"))
+
+    put_targets!(world, [{core, at_zero, "0"}, {core, hidden, "0"}, {satellite, wish, "0.2"}])
+
+    assert for(
+             row <- read!(world, tree).categories,
+             do:
+               {row.name, digits(row.target_weight),
+                Enum.map(row.positions, &{&1.security_name, &1.held})}
+           ) == [
+             {"Core", "0", [{"Held", true}, {"Held at a target of 0", true}]},
+             {"Satellite", "0.2", [{"Wish", false}]}
+           ]
+  end
+
+  # User story (#481 slice 2a and its fix round, F1 and F3):
+  # As the portfolio owner steering per position,
+  # I want a security's target to keep counting where I filed it when the
+  # security moves on, and every row it touches to say so,
+  # so that no target silently steers a sum without a row that shows it.
+  #
+  # Acceptance criteria:
+  # - Where positions carry targets their sum is the category's target; a
+  #   weight of the category's own that differs is flagged as a `conflict`,
+  #   never dropped silently, and counts in no sum.
+  # - The security filed elsewhere, or nowhere, leaves the target counting
+  #   under the category it was set in, whose row reads `has_stale`; the
+  #   security's own entry carries the target and `stale`.
+  # - An unassigned position belongs to no portion of the plan, so its target
+  #   is compared as typed, where a filed one's is scaled.
+  test "a position's target counts where it was set, wherever the security goes" do
+    {world, tree, [core, satellite]} = world!("1000", ["Core", "Satellite"])
+    held = hold!(world, core, "Held", "1000")
+    put_targets!(world, [{core, "0.5"}, {core, held, "0.3"}])
+
+    unassign = fn ->
+      Classifications.unassign_security(Actor.owner_ui(), held.id, tree.id)
+    end
+
+    for {name, file, expected} <- [
+          # Core's target, conflict and stale flag; the row the position
+          # stands in; its target, what that is compared with, its drift and
+          # the units to sell; its own stale flag
+          {"in Core", fn -> :as_it_is end,
+           {{"0.3", true, false}, "Core", {"0.3", "1", "0", "0"}, false}},
+          {"moved", fn -> assign!(held, satellite) end,
+           {{"0.3", true, true}, "Satellite", {"0.3", "1", "0", "0"}, true}},
+          {"unassigned", unassign,
+           {{"0.3", true, true}, :unassigned, {"0.3", "0.3", "0.7", "7"}, true}},
+          {"back in Core", fn -> assign!(held, core) end,
+           {{"0.3", true, false}, "Core", {"0.3", "1", "0", "0"}, false}}
+        ] do
+      file.()
+      allocation = read!(world, tree)
+      [core_row | _rest] = allocation.categories
+      unassigned = (allocation.unassigned || %{positions: []}).positions
+      rows = Enum.map(allocation.categories, &{&1.name, &1.positions})
+
+      assert {name, core_row.name, digits(allocation.top_level_target_sum)} ==
+               {name, "Core", "0.3"}
+
+      assert [{place, [entry]}] =
+               Enum.reject([{:unassigned, unassigned} | rows], fn {_row, held} -> held == [] end)
+
+      assert {name,
+              {{digits(core_row.target_weight), core_row.conflict, core_row.has_stale}, place,
+               {digits(entry.target_weight), digits(entry.drift_target_weight),
+                digits(entry.drift_weight), digits(entry.rebalance_quantity)}, entry.stale}} ==
+               {name, expected}
+    end
+  end
+
+  # User story (#481 slice 2a fix round, F2):
+  # As the portfolio owner steering per position,
+  # I want a security I hold never read as one I do not,
+  # so that no buy hint is made up for shares already in the depot.
+  #
+  # Acceptance criteria:
+  # - "Held" is a quantity, not a value: a held security that cannot be
+  #   valued gets no row of an unheld one and no hint; `unvalued_count`
+  #   counts it.
+  test "a held but unpriceable security is not turned into a not-held SOLL row" do
+    {world, tree, [core]} = world!("1100", ["Core"])
+    held = hold!(world, core, "Held", "1000")
+    # Priced in yen, and no rate leads from there to the euro.
+    unpriceable = assign_to!(core, fund!("Unpriceable", "JPY"))
+    buy!(world, unpriceable, quantity: "10", price: "10")
+    put_targets!(world, [{core, held, "0.5"}, {core, unpriceable, "0.3"}])
+
+    allocation = read!(world, tree, %{unpriceable => "10"})
+
+    assert allocation.unvalued_count == 1
+    assert [row] = allocation.categories
+    assert Enum.map(row.positions, &{&1.security_name, &1.held}) == [{"Held", true}]
+  end
+
+  # User story (#570):
+  # As a local portfolio maintainer,
+  # I want negative-quantity positions to stay visible in the allocation
+  # instead of silently hiding the unassigned bucket,
+  # so that import debris from unmodeled corporate actions never blends in
+  # (or worse, makes healthy unassigned positions disappear with it).
+  #
+  # Acceptance criteria:
+  # - An unassigned pot worth less than 0, or exactly 0, is reported with its
+  #   positions, the healthy one beside the debris.
+  # - The oversold position keeps its negative quantity.
+  test "the unassigned pot shows whatever it is worth" do
+    # Eight at 110 beside `oversold` delivered out at 10.
+    pot = fn oversold ->
+      {world, tree, []} = world!("800", [])
+      healthy = fund!("Sound")
+      buy!(world, healthy, quantity: "8", price: "100")
+      put_quote!(healthy, ~D[2026-06-01], "110")
+      debris!(world, fund!("Doomed"), oversold, "10")
+
+      pot = read!(world, tree).unassigned
+
+      {digits(pot.market_value),
+       Enum.map(pot.positions, &{&1.security_name, digits(&1.quantity)})}
+    end
+
+    assert %{"below 0" => pot.("500"), "exactly 0" => pot.("88")} == %{
+             "below 0" => {"-4120", [{"Sound", "8"}, {"Doomed", "-500"}]},
+             "exactly 0" => {"0", [{"Sound", "8"}, {"Doomed", "-88"}]}
+           }
+  end
+
+  # User story:
+  # As the operator reading an allocation that holds import debris,
+  # I want a category without a target to keep its row whatever its value,
+  # so that a healthy holding does not vanish with the oversold one beside it
+  # and the rows add up to the total.
+  #
+  # Acceptance criteria:
+  # - A category without a target whose value is negative, or exactly zero,
+  #   is listed with all its positions, and so are the categories above it.
+  # - Without a target it carries no drift, with a plan of the tree or without.
+  # - A category that holds nothing stays out, a security whose depots net to
+  #   no shares included.
+  test "a category without a target keeps its row while it holds something" do
+    sound_and_oversold = fn quantity ->
+      fn world, category ->
+        hold!(world, category, "Sound", "500")
+        debris!(world, assign_to!(category, fund!("Doomed")), quantity, "40")
+        %{}
+      end
+    end
+
+    # what "Single names" holds, how it came there (answering the prices to
+    # read at), its value and positions or nil for no row, and the total, of
+    # which 2000 are in Core and nothing is cash
+    rows = [
+      {"worth less than 0", sound_and_oversold.("30"),
+       {"-700", [{"Sound", "10"}, {"Doomed", "-30"}]}, "1300"},
+      {"worth exactly 0", sound_and_oversold.("12.5"),
+       {"0", [{"Sound", "10"}, {"Doomed", "-12.5"}]}, "2000"},
+      {"a holding at a price of 0",
+       fn world, category -> %{hold!(world, category, "Worthless", "500") => "0"} end,
+       {"0", [{"Worthless", "10"}]}, "2000"},
+      {"depots that net to no shares",
+       fn world, category ->
+         moved = hold!(world, category, "Moved", "500")
+         second = add_depot(world.portfolio, depot_name: "Second Depot", cash_name: "Second Cash")
+         debris!(%{world | depot: second.depot}, moved, "10", "50")
+         %{}
+       end, nil, "2000"}
+    ]
+
+    for {name, book, held, total} <- rows do
+      {world, tree, [core, satellites, _bonds]} = world!("2500", ["Core", "Satellites", "Bonds"])
+      single_names = category!(tree, "Single names", parent_id: satellites.id)
+      hold!(world, core, "World fund", "2000")
+      prices = book.(world, single_names)
+
+      kept =
+        case held do
+          nil -> []
+          {value, positions} -> [{"Satellites", value, []}, {"Single names", value, positions}]
+        end
+
+      for plan <- ["no plan", "a plan"] do
+        if plan == "a plan", do: put_targets!(world, [{core, "1"}])
+        allocation = read!(world, tree, prices)
+
+        assert {name, plan,
+                for(
+                  row <- allocation.categories,
+                  do:
+                    {row.name, digits(row.market_value),
+                     Enum.map(row.positions, &{&1.security_name, digits(&1.quantity)})}
+                )} == {name, plan, [{"Core", "2000", [{"World fund", "10"}]} | kept]}
+
+        assert {name, digits(allocation.total_value), allocation.unassigned} ==
+                 {name, total, nil}
+
+        for row <- tl(allocation.categories) do
+          assert {name, plan, row.has_target, row.drift_weight, row.drift_value} ==
+                   {name, plan, false, nil, nil}
+
+          for position <- row.positions do
+            assert {name, position.drift_value, position.rebalance_quantity} == {name, nil, nil}
+          end
+        end
+      end
+    end
+  end
+
+  # `quantity` shares delivered out that the depot never had, quoted at
+  # `close` since.
+  defp debris!(world, security, quantity, close) do
+    delivery!(world, "outbound_delivery", security, quantity, ~D[2026-02-02])
+    put_quote!(security, ~D[2026-06-01], close)
+  end
+
+  defp assign_to!(category, security) do
+    assign!(security, category)
+    security
+  end
+end
