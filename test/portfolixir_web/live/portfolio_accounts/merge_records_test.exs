@@ -43,6 +43,9 @@ defmodule PortfolixirWeb.PortfolioAccounts.MergeRecordsTest do
   # - No choice line where the merge had nothing to choose. A merge that
   #   neither moved nor removed a booking had nothing to check, whatever its
   #   kind and however many days it read (#1032).
+  # - Every figure the list has a label for stands in a row here and is heard
+  #   there: without it the line reads otherwise, so a removal reason never
+  #   hides in the bare "removed", nor a table in no line at all.
   test "each figure of a merge is said on its line, in both languages" do
     isins = %{
       "identifiers.source_isin" => "XS0000000025",
@@ -189,6 +192,23 @@ defmodule PortfolixirWeb.PortfolioAccounts.MergeRecordsTest do
 
     assert in_order.("en") == rows |> Enum.map(&elem(&1, 0)) |> Enum.dedup()
     assert in_order.("de") == rows |> Enum.map(&elem(&1, 1)) |> Enum.dedup()
+
+    heard =
+      for {label, _german, kind, figures, english, _} <- rows,
+          english not in [nil, "nothing to check"],
+          {path, _figure} <- figures,
+          rest = summary(Map.delete(figures, path)),
+          said = in_locale("en", fn -> MergeRecords.lines(kind, rest) end),
+          Map.get(Map.new(said), label) != english,
+          uniq: true,
+          do: path
+
+    # The figures without a word of their own: two maps, whose figures the
+    # list says one by one, and the two halves of an ISIN change that its line
+    # takes from the target's ISIN and from the former ISIN's date.
+    assert Enum.sort(Enum.map(MergeRecords.labelled_paths(), &Enum.join(&1, ".")) -- heard) ==
+             ~w(choices.isin_changed_on identifier_aliases.created
+                identifier_aliases.created.former_isin transactions.deleted_by_reason)
   end
 
   # User story (#1032, pick H8.7):
