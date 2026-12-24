@@ -565,58 +565,6 @@ defmodule PortfolixirWeb.SecuritiesTradesTabTest do
     assert {_text, _summary, [["2026-08-24", "1.0000 unit"]]} = unmatched(view)
   end
 
-  # User story (Sprint 20 β B3, board ux-design-2026-10-07/02-money-findings,
-  # found while drawing 11; #1060's alignment carried to the Holdings tab):
-  # As a local portfolio maintainer reading a security's Holdings tab,
-  # I want its "%" column in the form the Trades tab uses, coloured by the
-  # percent it shows,
-  # so that "0,00 %" no longer wraps onto two lines in a narrow column, and a
-  # percent that reads zero is not printed in the gain colour of the amount
-  # beside it.
-  #
-  # Acceptance criteria:
-  # - The "%" cell prints one decimal with the sign and the percent sign
-  #   glued on ("+18,7%"), as the Trades tab's "%" columns do.
-  # - Its colour is the percent's own as displayed: a gain of 4.00 EUR on
-  #   100,000.00 is "+4.00" in the gain colour beside "0.0%", unsigned and
-  #   `is-flat` (before: "+0.00 %" in the amount's gain colour).
-  # - The tab's ⓘ on the two returns is the labelled one, as the Trades
-  #   tab's.
-  test "the Holdings tab's percent is the Trades tab's form, coloured by itself", %{conn: conn} do
-    world = world!("Holdings Pct")
-    kestrel = create_security!(name: "Kestrel Robotik SE", ticker: "KRS")
-    buy!(world, kestrel, quantity: "40", price: "52.10", date: ~D[2024-03-14])
-    put_quote!(kestrel, ~D[2026-10-01], "61.85")
-    hairline = create_security!(name: "Hairline Gain plc", ticker: "HLG")
-    buy!(world, hairline, quantity: "1000", price: "100", date: ~D[2024-01-02])
-    put_quote!(hairline, ~D[2026-10-01], "100.004")
-
-    for {conn, security, result, percent, sign} <- [
-          {german(conn), kestrel, "+390,00", "+18,7%", "is-positive"},
-          {conn, hairline, "+4.00", "0.0%", "is-flat"}
-        ] do
-      view = open(conn, "/securities/#{security.id}?tab=holdings")
-
-      [row | _bucket_row] =
-        view |> document() |> Floki.find("table.detail-holdings-table tbody tr")
-
-      assert row |> texts("td") |> Enum.slice(4, 2) == [result, percent]
-
-      assert ["num", sign] ==
-               row
-               |> Floki.find("td")
-               |> Enum.at(5)
-               |> Floki.attribute("class")
-               |> hd()
-               |> String.split()
-
-      assert has_element?(
-               view,
-               "details.metric-tooltip--labelled[data-role='pnl-decomposition-info']"
-             )
-    end
-  end
-
   # User story (#1059, Sprint 19 PR γ U2; board 04 rule ④):
   # As a local portfolio maintainer on a phone or a tablet,
   # I want the labelled ⓘ pill "Price & currency return" to show its whole

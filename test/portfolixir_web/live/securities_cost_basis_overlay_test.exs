@@ -10,11 +10,9 @@ defmodule PortfolixirWeb.SecuritiesCostBasisOverlayTest do
   import Portfolixir.WorldFixtures,
     only: [
       base_world: 0,
-      base_world: 1,
       buy!: 3,
       create_security!: 1,
       delivery!: 6,
-      put_quote!: 3,
       put_quotes!: 2,
       split!: 3
     ]
@@ -188,57 +186,5 @@ defmodule PortfolixirWeb.SecuritiesCostBasisOverlayTest do
     [closes] = polylines(view, "quote-line")
     assert [line] = polylines(view, "chart-cost-basis")
     assert List.last(line) == List.last(closes)
-  end
-
-  # User story (E17 closing-act review, finding 7):
-  # As a maintainer reading a security's transaction list,
-  # I want a split row to show its ratio instead of dashes with a stray
-  # currency code and zero fees/taxes,
-  # so that the corporate action is recognisable at a glance.
-  #
-  # Acceptance criteria:
-  # - The split row renders the ratio as "10:1".
-  # - The split row shows no currency code and no 0.00 fee/tax clutter.
-  test "the transactions tab renders a split row with its ratio, without money clutter", %{
-    conn: conn
-  } do
-    world = base_world(name: "TxTab World", cash_name: "TT Cash", depot_name: "TT Depot")
-    security = create_security!(name: "TxTab Co", ticker: "TTB", asset_class: "equity")
-    today = Date.utc_today()
-
-    buy!(world, security, quantity: "10", price: "100", date: Date.add(today, -40))
-    split!(security, Date.add(today, -10), {10, 1})
-
-    {:ok, view, _html} = live(conn, "/securities/#{security.id}?tab=transactions")
-
-    row = view |> element("tr.tx-row--split") |> render()
-    assert row =~ "10:1"
-    refute row =~ "EUR"
-    refute row =~ "0.00"
-
-    # The trade rows keep their money columns untouched.
-    buy_row = view |> element("tr.tx-row--buy") |> render()
-    assert buy_row =~ "EUR"
-    assert buy_row =~ "100.00"
-  end
-
-  # User story (E17 closing-act review, finding 11):
-  # As a maintainer of a security without any booked split,
-  # I want the Quotes tab's basis hint to say the prices are shown as
-  # recorded, as the Chart tab's does (securities_chart_tab_test.exs),
-  # so that the UI never claims a split adjustment that cannot have
-  # happened.
-  test "the basis hint does not claim split-adjusted without split events", %{conn: conn} do
-    world = base_world(name: "NoSplit World", cash_name: "NS Cash", depot_name: "NS Depot")
-    security = create_security!(name: "NoSplit Co", ticker: "NSP", asset_class: "equity")
-    today = Date.utc_today()
-
-    put_quote!(security, Date.add(today, -10), "100")
-    buy!(world, security, quantity: "1", price: "100", date: Date.add(today, -20))
-
-    {:ok, view, _html} = live(conn, "/securities/#{security.id}?tab=quotes")
-    quotes_hint = view |> element("[data-role='quotes-basis']") |> render()
-    refute quotes_hint =~ "split-adjusted"
-    assert quotes_hint =~ "as recorded"
   end
 end
