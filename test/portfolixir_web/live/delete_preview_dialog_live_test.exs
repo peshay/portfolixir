@@ -404,6 +404,8 @@ defmodule PortfolixirWeb.DeletePreviewDialogLiveTest do
     view |> element("header.detail-head button.button-danger") |> render_click()
     assert dialog(view) =~ "Cannot delete"
     assert dialog(view) =~ "Growth in band"
+    refute has_element?(view, "#delete-preview-confirm")
+    assert Classifications.get_classification(t.classification.id)
 
     {:ok, buckets, _html} = live(conn, "/buckets")
     open_view_menu(buckets, t.held.id)

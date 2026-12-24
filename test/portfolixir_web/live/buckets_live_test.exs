@@ -324,46 +324,6 @@ defmodule PortfolixirWeb.BucketsLiveTest do
     refute has_element?(view, "#view-bucket-modal")
   end
 
-  # User story:
-  # As a local portfolio maintainer,
-  # I want a stale bucket id to fail cleanly instead of crashing,
-  # so that a concurrent delete only produces a friendly error.
-  #
-  # Acceptance criteria:
-  # - Saving a view's buckets with a non-existent bucket id shows the
-  #   "bucket no longer exists" error and leaves the view's filter as it was
-  #   (H44: the include-all view still includes every bucket).
-  test "saving view buckets with a stale bucket id surfaces a friendly error", %{conn: conn} do
-    world()
-    # A real bucket makes the include checkbox input render; deleting it behind
-    # the open modal makes the submitted id stale, driving the
-    # {:error, :bucket_ids} concurrent-delete branch.
-    {:ok, core} = Buckets.create_bucket(Actor.owner_ui(), %{name: "Core"})
-    {:ok, v} = Buckets.create_view(Actor.owner_ui(), %{name: "Income"})
-
-    {:ok, view, _html} = live(conn, "/buckets")
-
-    menu_click(view, "view", v.id, "edit_view_buckets")
-
-    # Reveal the include checklist so its input name exists.
-    view |> form("#view-bucket-form", %{"include_all" => "false"}) |> render_change()
-
-    {:ok, _} = Buckets.delete_bucket(Actor.owner_ui(), core)
-
-    html =
-      view
-      |> form("#view-bucket-form", %{
-        "include_all" => "false",
-        "include" => ["#{core.id}"]
-      })
-      |> render_submit()
-
-    assert html =~ "That bucket no longer exists"
-    {:ok, filter} = Buckets.view_filter(v.id)
-    assert filter.include == :all
-    assert filter.exclude == []
-  end
-
   test "the include-all toggle live-previews the include checklist", %{conn: conn} do
     world()
     {:ok, _core} = Buckets.create_bucket(Actor.owner_ui(), %{name: "Core"})

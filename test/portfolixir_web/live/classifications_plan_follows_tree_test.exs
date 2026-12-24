@@ -144,6 +144,8 @@ defmodule PortfolixirWeb.ClassificationsPlanFollowsTreeTest do
     timber = create_security!(name: "Timber AG", ticker: "TIM")
     view = open_tree(conn, ctx.tree)
     refute has_element?(view, "#soll-positions-toggle-#{ctx.equity.id}")
+    # The note above the tree that asks to file the unsorted ones.
+    assert has_element?(view, "[data-role='assignment-nudge']")
 
     render_hook(view, "assign_security", %{
       "security_id" => timber.id,
@@ -153,6 +155,7 @@ defmodule PortfolixirWeb.ClassificationsPlanFollowsTreeTest do
 
     assert has_element?(view, "#soll-positions-toggle-#{ctx.equity.id}", "Position (1)")
     assert has_element?(view, "#soll-position-#{ctx.equity.id}-#{timber.id}")
+    refute has_element?(view, "[data-role='assignment-nudge']")
 
     render_hook(view, "unassign", %{
       "security_id" => timber.id,

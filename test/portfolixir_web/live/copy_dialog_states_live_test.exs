@@ -272,37 +272,6 @@ defmodule PortfolixirWeb.CopyDialogStatesLiveTest do
       assert phone_row.(view, gamma) =~ "Abfluss aus der Position 100,00"
     end
 
-    # User story (#1090, board 08 ⑥):
-    # As the operator deleting a booking,
-    # I want the dialog's journal sentence to say what the journal keeps,
-    # so that "kept" and "gone" do not stand in one sentence.
-    #
-    # Acceptance criteria:
-    # - The sentence reads "The audit journal records the deletion with every
-    #   value; the booking cannot be restored." (de "Das Audit-Journal hält die
-    #   Löschung mit allen Werten fest; wiederherstellen lässt sich die
-    #   Buchung nicht.").
-    test "the delete dialog says the journal records the deletion", %{conn: conn} do
-      world = world_with_holding()
-      [tx | _] = Portfolixir.Ledger.list_transactions_for_portfolio(world.portfolio.id)
-
-      for {conn, sentence} <- [
-            {conn,
-             "The audit journal records the deletion with every value; the booking cannot be restored."},
-            {german(conn),
-             "Das Audit-Journal hält die Löschung mit allen Werten fest; wiederherstellen lässt sich die Buchung nicht."}
-          ] do
-        {:ok, view, _html} = live(conn, "/transactions")
-        view |> element("#tx-kebab-#{tx.id}") |> render_click()
-        view |> element("#tx-delete-#{tx.id}") |> render_click()
-
-        dialog = view |> element("#booking-delete-dialog") |> render() |> text()
-        assert dialog =~ sentence
-        refute dialog =~ "keeps the booking"
-        refute dialog =~ "behält die Buchung"
-      end
-    end
-
     # User story (#1090, board 08 ⑥; the review of U6):
     # As the operator deleting a split booked in several portfolios,
     # I want the journal sentence to say what it records for every row the
@@ -1058,6 +1027,7 @@ defmodule PortfolixirWeb.CopyDialogStatesLiveTest do
                "Position target of “Nordwind Industrie AG” under “Aktien Europa”: must lie between 0 and 100 %"
 
       assert submit_cash(view, "150") =~ "Cash target: must lie between 0 and 100 %"
+      assert Targets.get_cash_target(Portfolixir.Portfolios.first_portfolio().id) == nil
 
       html =
         view

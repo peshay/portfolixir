@@ -386,8 +386,9 @@ defmodule PortfolixirWeb.ClassificationsViewCashTest do
   # - On an archived version the plan's weight fields are disabled and the
   #   cash row's field and button are not; saving there writes the view's
   #   cash target.
-  # - On a draft the hint about the cash field is gone, and after an input
-  #   in the plan form the Σ still counts the stored cash target.
+  # - A draft just picked shows the view's cash target in the field and the
+  #   row and counts it in the Σ, without the hint about the cash field; after
+  #   an input in the plan form the Σ still counts it.
   # - On the active plan an input keeps it too, and a field typed into the
   #   cash row stays typed across that input.
   test "the cash row is open on an archived version, and a draft's Σ keeps the cash target",
@@ -402,10 +403,13 @@ defmodule PortfolixirWeb.ClassificationsViewCashTest do
 
     {:ok, view, _html} = live_drained(conn, "/classifications/#{world.tree.id}")
 
-    # The draft: no hint, and the first input keeps the cash target in the Σ.
+    # The draft: the view's cash target in its field, its row and the Σ, no
+    # hint, and the first input keeps it in the Σ.
     view |> element("#soll-plan-picker-form") |> render_change(%{"soll_plan" => "#{draft.id}"})
     refute has_element?(view, "[data-role='soll-cash-lock-hint']")
-    refute has_element?(view, "#soll-cash-target[disabled]")
+    assert has_element?(view, "#soll-cash-target[value='5']:not([disabled])")
+    assert squish(text(view, "[data-role='soll-cash-read'] td")) == "5%"
+    assert squish(text(view, "[data-role='soll-sum']")) =~ ~r/^100 ?%/
 
     view
     |> element("#soll-plan-form")

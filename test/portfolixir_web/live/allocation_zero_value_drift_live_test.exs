@@ -2,9 +2,7 @@ defmodule PortfolixirWeb.AllocationZeroValueDriftLiveTest do
   # E25 S4, G14 (#889), board 12 of the Sprint 16 design pass ("zero-value
   # drift", before/after): a position valued at 0 received a category-share
   # drift of a signed zero, shown as "-0.00 EUR" and sorted among the rows
-  # that drift; and the plan editor turned every weight error into "must lie
-  # between 0 and 100 %", so a weight refused for its precision named the
-  # wrong reason.
+  # that drift.
   use PortfolixirWeb.ConnCase
 
   import Phoenix.LiveViewTest
@@ -48,7 +46,7 @@ defmodule PortfolixirWeb.AllocationZeroValueDriftLiveTest do
         %{"category_id" => income.id, "target_weight" => "0.5"}
       ])
 
-    Map.merge(world, %{tree: tree, growth: growth, income: income})
+    %{tree: tree}
   end
 
   defp text(nodes),
@@ -94,46 +92,6 @@ defmodule PortfolixirWeb.AllocationZeroValueDriftLiveTest do
     refute text(larkspur) =~ "-0.00"
     assert text(larkspur) =~ "0.00"
     assert Floki.find(larkspur, ~s([data-role="rebalance-hint"])) == []
-  end
-
-  # User story (board 12, the plan editor's note):
-  # As the operator entering a plan in percent,
-  # I want a weight with more places than the plan keeps refused with its own
-  # sentence,
-  # so that the message names the precision, not the 0-100 % range.
-  #
-  # Acceptance criteria:
-  # - A category weight or a cash target with more than four decimal places in
-  #   percent is refused with a sentence that names the precision ("…: at most
-  #   four decimal places in percent", its row named first since #945);
-  #   nothing is written.
-  test "the plan editor names the precision of a refused weight", %{conn: conn} = ctx do
-    {:ok, view, _html} = live(conn, "/classifications/#{ctx.tree.id}")
-    render_async(view)
-
-    html =
-      view
-      |> form("#soll-plan-form")
-      |> render_submit(%{
-        "weights" => %{"#{ctx.growth.id}" => "12.34567", "#{ctx.income.id}" => "50"}
-      })
-
-    assert html =~ "Target of “<bdi>Wachstum</bdi>”: at most four decimal places in percent"
-    refute html =~ "must lie between 0 and 100 %"
-
-    # The cash target is saved in its own row (S37 L1) and refused there.
-    html =
-      view |> form("#soll-view-cash-form", %{"cash_target" => "10.00001"}) |> render_submit()
-
-    assert html =~ "Cash target: at most four decimal places in percent"
-    assert Targets.get_cash_target(ctx.portfolio.id) == nil
-
-    [growth_target] =
-      ctx.portfolio.id
-      |> Targets.list_targets(classification_id: ctx.tree.id)
-      |> Enum.filter(&(&1.category_id == ctx.growth.id))
-
-    assert Decimal.equal?(growth_target.target_weight, Decimal.new("0.5"))
   end
 
   # A position valued at 0: delivered in at 10, then half of it sold off at

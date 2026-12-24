@@ -174,6 +174,7 @@ defmodule PortfolixirWeb.SnapshotsLiveTest do
 
   # Review finding: deleting a snapshot that vanished in another tab (or via
   # API/MCP) crashed the LiveView through a {:ok, _} match on :not_found.
+  # An id that is no number selects and deletes nothing.
   test "deleting an already-deleted snapshot does not crash", %{conn: conn} do
     seeded_world()
 
@@ -181,6 +182,11 @@ defmodule PortfolixirWeb.SnapshotsLiveTest do
       Snapshots.create_snapshot(Actor.owner_ui(), %{name: "Racy", as_of: ~D[2026-02-15]})
 
     {:ok, view, _html} = live(conn, "/snapshots")
+
+    for event <- ["select_snapshot", "delete_snapshot"] do
+      assert render_click(view, event, %{"id" => "abc"}) =~ "Racy", event
+      assert [_] = Snapshots.list_snapshots()
+    end
 
     {:ok, _} = Snapshots.delete_snapshot(Actor.owner_ui(), snapshot.id)
 
@@ -266,19 +272,6 @@ defmodule PortfolixirWeb.SnapshotsLiveTest do
   test "shows the empty state until accounts exist", %{conn: conn} do
     {:ok, _view, html} = live(conn, "/snapshots")
     assert html =~ "Snapshots need a depot with a cash account."
-  end
-
-  test "ignores crafted non-integer event payloads instead of crashing", %{conn: conn} do
-    seeded_world()
-
-    {:ok, _} =
-      Snapshots.create_snapshot(Actor.owner_ui(), %{name: "Sturdy", as_of: ~D[2026-02-15]})
-
-    {:ok, view, _html} = live(conn, "/snapshots")
-
-    assert render_click(view, "select_snapshot", %{"id" => "abc"}) =~ "Sturdy"
-    assert render_click(view, "delete_snapshot", %{"id" => "abc"}) =~ "Sturdy"
-    assert [_] = Snapshots.list_snapshots()
   end
 
   test "selecting a vanished snapshot flashes an error instead of crashing", %{conn: conn} do

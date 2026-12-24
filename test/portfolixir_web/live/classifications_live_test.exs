@@ -39,35 +39,6 @@ defmodule PortfolixirWeb.ClassificationsLiveTest do
   end
 
   # User story:
-  # As a new user who created categories but hasn't sorted holdings into them
-  # yet, I want the Classifications page to tell me holdings are still unassigned
-  # and how to fix it, so the portfolio's large "Unassigned" share is not a dead
-  # end (#499).
-  test "nudges to assign securities when categories exist but some are unsorted (#499)",
-       %{conn: conn} do
-    {:ok, classification} =
-      Classifications.create_classification(Portfolixir.Actor.owner_ui(), %{name: "Strategy"})
-
-    {:ok, _core} =
-      Classifications.create_category(Portfolixir.Actor.owner_ui(), %{
-        classification_id: classification.id,
-        name: "Core"
-      })
-
-    _sec = security!(%{name: "Unassigned Co"})
-
-    {:ok, view, _html} = live_drained(conn, "/classifications/#{classification.id}")
-
-    # Show all securities so the unassigned one is listed under Unsorted.
-    view
-    |> element("form[phx-change='toggle_current_only']")
-    |> render_change(%{"current_only" => "false"})
-
-    assert has_element?(view, "[data-role='assignment-nudge']")
-    assert render(view) =~ "category"
-  end
-
-  # User story:
   # As a maintainer setting target weights, I want the editor to warn me when a
   # target sits on a category with nothing assigned to it (#501), so I don't set
   # a target that can never be reached and shows permanent drift.
@@ -273,37 +244,6 @@ defmodule PortfolixirWeb.ClassificationsLiveTest do
       |> render_change()
 
     assert filtered =~ ~r/<details class="cat-node" open/
-  end
-
-  test "assigns and unassigns a security via the drag events", %{conn: conn} do
-    security = security!()
-
-    {:ok, classification} =
-      Classifications.create_classification(Portfolixir.Actor.owner_ui(), %{name: "Strategy"})
-
-    {:ok, category} =
-      Classifications.create_category(Portfolixir.Actor.owner_ui(), %{
-        classification_id: classification.id,
-        name: "Core"
-      })
-
-    {:ok, view, _html} = live_drained(conn, "/classifications/#{classification.id}")
-
-    render_hook(view, "assign_security", %{
-      "security_id" => security.id,
-      "classification_id" => classification.id,
-      "category_id" => category.id
-    })
-
-    expected = [%{security_id: security.id, category_id: category.id}]
-    assert assignments(classification.id) == expected
-
-    render_hook(view, "unassign", %{
-      "security_id" => security.id,
-      "classification_id" => classification.id
-    })
-
-    assert assignments(classification.id) == []
   end
 
   test "assigns and unassigns many securities via the bulk events", %{conn: conn} do

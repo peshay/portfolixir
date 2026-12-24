@@ -191,25 +191,11 @@ defmodule PortfolixirWeb.ClassificationsResultReloadTest do
     assert invested(view, ctx.equity) == "—"
   end
 
-  # A create changes no figure of its own (the new category holds nothing),
-  # so an assignment made elsewhere -- another tab, the API -- is what shows
-  # that the result was computed again.
-  test "a created category restarts the result", %{conn: conn} = ctx do
-    view = open!(conn, ctx.classification)
-    assign!(ctx.bravo, ctx.classification, ctx.satellite)
-    assert invested(view, ctx.satellite) == "—"
-
-    render_hook(view, "create_category", %{
-      "category" => %{"classification_id" => to_string(ctx.classification.id), "name" => "Bonds"}
-    })
-
-    assert invested(view, ctx.satellite) == "500.00"
-  end
-
-  # The same assignment made elsewhere is not picked up by a filter change
-  # or a rename, because neither computes the result again; the create at
-  # the end shows the assignment was there to be picked up.
-  test "a filter change or a rename does not restart the result", %{conn: conn} = ctx do
+  # An assignment made elsewhere -- another tab, the API -- shows whether the
+  # result was computed again: a filter change or a rename does not pick it
+  # up, a create does, although the new category holds nothing.
+  test "a filter change or a rename does not restart the result, a create does",
+       %{conn: conn} = ctx do
     view = open!(conn, ctx.classification)
     assign!(ctx.bravo, ctx.classification, ctx.satellite)
 
