@@ -16,6 +16,9 @@ defmodule PortfolixirWeb.DashboardCycleWidgetTest do
 
   import Phoenix.LiveViewTest
   import Portfolixir.CycleFixtures, only: [recent_shift: 1, synthetic_cycle_coin!: 1]
+  import Portfolixir.WorldFixtures, only: [base_world: 0, create_security!: 1, deposit!: 3]
+  import PortfolixirWeb.PageHelpers, only: [document: 1, open: 2, texts: 2]
+  import PortfolixirWeb.PreferenceCookieHelpers, only: [german: 1]
 
   alias Portfolixir.Catalog.Quote
   alias Portfolixir.Catalog.SecurityCycles
@@ -373,4 +376,59 @@ defmodule PortfolixirWeb.DashboardCycleWidgetTest do
       assert text(Floki.find(tile, "[data-role='cycle-band-parts']")) =~ "n = "
     end
   end
+
+  # User story (ADR-0060 §11):
+  # As the operator landing on the dashboard,
+  # I want each security with the cycle view named there, and its name to
+  # open its chart with cycles on,
+  # so that the next low's and the next top's windows are one look away, and
+  # the chart one click.
+  #
+  # Acceptance criteria:
+  # - Before the first transaction a card per security with the view, ordered
+  #   by name; none for a bound security with fewer than two confirmed
+  #   halvings, none for an unbound one. Its windows and price ranges are the
+  #   API's (what the card says stands in components/cycle_chart_test.exs).
+  # - On the grid the widget's title is its only heading, an h2; the
+  #   security's name is its one link to it, and no card is drawn.
+  test "the page's cards and its widget open the security's chart", %{conn: conn} do
+    beta = recent_coin!(name: "Beta Cycle Coin")
+    alpha = recent_coin!(name: "Alpha Cycle Coin")
+    _one = synthetic_cycle_coin!(name: "One Halving Coin", halvings: 1)
+    _plain = create_security!(name: "Plain Synthetic Fund")
+    href = &"/securities/#{&1.id}?tab=chart&cycles=1"
+
+    page = conn |> open("/") |> document()
+
+    assert texts(page, "[data-role='cycle-card'] h2") ==
+             ["Alpha Cycle Coin cycle", "Beta Cycle Coin cycle"]
+
+    assert Floki.attribute(page, "[data-role='cycle-card'] a", "href") ==
+             [href.(alpha), href.(beta)]
+
+    projection = api("/api/v1/securities/#{alpha.id}/cycles")["projection"]
+    card = "[data-role='cycle-card'][data-security-id='#{alpha.id}']"
+
+    for event <- ~w(next_low next_top) do
+      %{"window" => window, "price" => price} = projection[event]["band"]
+      row = "#{card} [data-event='#{event}']"
+
+      assert texts(page, row <> " [data-role='window']") == [
+               "#{window["from"]} – #{window["to"]}"
+             ]
+
+      assert texts(page, row <> " [data-role='price']") ==
+               ["#{amount(price["from"])} – #{amount(price["to"])} USD"]
+    end
+
+    deposit!(base_world(), "1000", Date.add(Clock.today(), -30))
+    page = conn |> german() |> open("/") |> document()
+
+    assert texts(page, "#dashboard-cycles h2") == ["Bitcoin-Zyklus"]
+    assert Floki.find(page, "#dashboard-cycles h3, [data-role='cycle-card']") == []
+    [link] = Floki.find(page, "#dashboard-cycles a[href^='/securities']")
+    assert {text([link]), Floki.attribute(link, "href")} == {"Alpha Cycle Coin", [href.(alpha)]}
+  end
+
+  defp amount(value), do: value |> Decimal.new() |> Format.decimal(2)
 end

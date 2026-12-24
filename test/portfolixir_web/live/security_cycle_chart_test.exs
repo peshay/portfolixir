@@ -1,536 +1,401 @@
 defmodule PortfolixirWeb.SecurityCycleChartTest do
-  # ADR-0060 §11 and ADR-0059 §8 (Sprint 29 H7, FR-58; the idea boards
-  # ux-design-2026-11-10-idea-i12/01 to 03 as adopted, and board
-  # ux-design-2026-11-12-sprint29/07, D-6 Q3 to Q9): the security chart's
-  # „Zyklen“ toggle, its cycle bar with „Zeitachse“ and „Ausgerichtet“, the
-  # three line switches and the chain's health line, and on the time axis
-  # the halvings, the tops and lows, the bands with „beide Wege“ and the
-  # cones. The screen reads the context (`SecurityCycles.for_security/2`),
-  # never the API; the figures it shows are compared with the API's answer
-  # for the same security.
+  # The halving cycles on the security page's chart tab (ADR-0060 §11): the
+  # „Cycles“ toggle and what the bar's buttons change, the range „Cycle“, the
+  # address `cycles=1`, the privacy mode, and the tables' figures against the
+  # API's answer for the same security. What the layers, labels, tables and
+  # the health line say for a given read stands in
+  # components/cycle_chart_test.exs, the look in
+  # test/browser/cycle_chart_test.exs.
   #
-  # The coin, its halvings and its closes are synthetic
-  # (`Portfolixir.CycleFixtures`): the stored closes run from 2013-01-10 to
-  # 2020-05-01, so the range „Max“ shows every window, the next low's band
-  # (29.12.2019 to 31.12.2020) overlaps the axis and the next top's (from
-  # 02.03.2021) lies right of it.
-  use PortfolixirWeb.ConnCase
+  # The coin is synthetic (`Portfolixir.CycleFixtures`), its closes run from
+  # 2013-01-10 to 2020-05-01; `recent_coin!/1` moves its dates so that the
+  # last close lies 30 days before today, its next low's band runs past
+  # today and its next top's band lies after it.
+  use PortfolixirWeb.ConnCase, async: true
 
   import Phoenix.LiveViewTest
   import Portfolixir.CycleFixtures
   import Portfolixir.WorldFixtures, only: [create_security!: 1]
-  import PortfolixirWeb.PreferenceCookieHelpers, only: [put_preference_cookie: 3]
+  import PortfolixirWeb.ConnCase, only: [api_data: 1]
+  import PortfolixirWeb.PageHelpers, only: [document: 1, open: 2, text: 1, text: 2, texts: 2]
+  import PortfolixirWeb.PreferenceCookieHelpers, only: [german: 1, put_preference_cookie: 3]
 
+  alias Portfolixir.Clock
   alias PortfolixirWeb.Format
+
+  @cycle_range "button[phx-value-range='CYCLE']"
+
+  defp recent_coin!(opts \\ []),
+    do: synthetic_cycle_coin!([shift_days: recent_shift(Clock.today())] ++ opts)
 
   defp chart_path(security), do: "/securities/#{security.id}?tab=chart"
 
-  # The chart tab at „Max“, so the whole stored history is on the axis.
-  defp open_max(conn, security) do
-    {:ok, view, _html} = live(conn, chart_path(security))
-
-    view
-    |> element("button[phx-click='set_detail_range'][phx-value-range='MAX']")
-    |> render_click()
-
+  defp press(view, selector) do
+    view |> element(selector) |> render_click()
     view
   end
 
-  defp cycles_on(view) do
-    view |> element("#toggle-cycles") |> render_click()
-    view
+  # The whole stored history on the axis, with cycles on.
+  defp open_max(conn, coin) do
+    conn
+    |> open(chart_path(coin))
+    |> press("button[phx-value-range='MAX']")
+    |> press("#toggle-cycles")
   end
 
-  defp nodes(view, selector) do
-    view
-    |> render()
-    |> LazyHTML.from_document()
-    |> LazyHTML.query(selector)
-    |> Enum.to_list()
-  end
+  defp api_cycles(security), do: api_data("/api/v1/securities/#{security.id}/cycles")
 
-  defp attr(node, name), do: node |> LazyHTML.attribute(name) |> List.first()
-  defp text(node), do: node |> LazyHTML.text() |> String.split() |> Enum.join(" ")
+  defp iso(value), do: Date.from_iso8601!(value)
+  defp axis_dates(view), do: texts(view, "text.chart-axis-x")
 
-  defp dates(view, selector), do: view |> nodes(selector) |> Enum.map(&attr(&1, "data-date"))
-
-  defp classes(node), do: node |> attr("class") |> String.split()
-
-  # User story (ADR-0060 §1, §11; board 07 ③, Q3 A):
+  # User story (ADR-0060 §1, §11):
   # As the operator reading a security's chart,
-  # I want a „Zyklen“ toggle only where the security has the cycle view,
+  # I want a „Cycles“ toggle only where the security has the cycle view,
   # so that a toggle never opens an empty view.
   #
   # Acceptance criteria:
-  # - A security bound to no chain has no toggle.
-  # - A bound security with fewer than two confirmed halvings has none
-  #   (Q3 A: the edit form says why, H8).
-  # - A security with the view has the toggle, unpressed, and no cycle bar
-  #   until it is pressed; pressing it shows the bar with „Timeline“
-  #   pressed and „Top ↔ low“ on, „Top – top“ and „Low – low“ off.
-  test "the toggle appears only where the view exists, and opens the cycle bar", %{conn: conn} do
-    plain = create_security!(name: "Plain Synthetic Fund")
-    {:ok, view, _html} = live(conn, chart_path(plain))
-    refute has_element?(view, "#toggle-cycles")
+  # - A security bound to no chain, and a bound one with fewer than two
+  #   confirmed halvings, have no toggle.
+  # - A security with the view has the toggle, unpressed, and nothing of the
+  #   cycles until it is pressed; pressing it shows the bar with „Timeline“
+  #   pressed, „Top ↔ low“ on and the other lines off, the chain's health,
+  #   the layer on the chart and the basis under it; pressing it again takes
+  #   them away.
+  test "the toggle stands only where the view exists, and opens and closes it", %{conn: conn} do
+    for security <- [
+          create_security!(name: "Plain Synthetic Fund"),
+          synthetic_cycle_coin!(name: "One Halving Coin", halvings: 1)
+        ] do
+      refute conn |> open(chart_path(security)) |> has_element?("#toggle-cycles"), security.name
+    end
 
-    one = synthetic_cycle_coin!(name: "One Halving Coin", halvings: 1)
-    {:ok, view, _html} = live(conn, chart_path(one))
-    refute has_element?(view, "#toggle-cycles")
+    cycles = ["[data-role='cycle-bar']", "g.cycle-layer", "[data-role='cycle-basis']"]
 
-    coin = synthetic_cycle_coin!()
-    view = open_max(conn, coin)
+    shown = fn view ->
+      page = document(view)
+      Enum.filter(cycles, &(Floki.find(page, &1) != []))
+    end
+
+    view = open(conn, chart_path(recent_coin!()))
     assert has_element?(view, "#toggle-cycles[aria-pressed='false']", "Cycles")
-    refute has_element?(view, "[data-role='cycle-bar']")
-    refute has_element?(view, "g.cycle-layer")
+    assert shown.(view) == []
 
-    cycles_on(view)
+    press(view, "#toggle-cycles")
     assert has_element?(view, "#toggle-cycles[aria-pressed='true']")
-    assert has_element?(view, "[data-role='cycle-bar'] #cycle-mode-timeline[aria-pressed='true']")
-    assert has_element?(view, "#cycle-mode-aligned[aria-pressed='false']", "Aligned")
-    assert has_element?(view, "#cycle-line-top_low[aria-pressed='true']", "Top ↔ low")
-    assert has_element?(view, "#cycle-line-top_top[aria-pressed='false']", "Top – top")
-    assert has_element?(view, "#cycle-line-low_low[aria-pressed='false']", "Low – low")
+    assert shown.(view) == cycles
 
-    view |> element("#toggle-cycles") |> render_click()
-    refute has_element?(view, "[data-role='cycle-bar']")
-    refute has_element?(view, "g.cycle-layer")
-  end
+    buttons =
+      for button <- view |> document() |> Floki.find("[data-role='cycle-bar'] button"),
+          do: {text(button), Floki.attribute(button, "aria-pressed")}
 
-  # User story (ADR-0060 §11 „Zeitachse“, §5, §6; boards 01 and 03 as
-  # adopted):
-  # As the operator with cycles on,
-  # I want the halvings as vertical lines, each window's top and low marked
-  # with date and close, the next low's band with „beide Wege“ shaded, the
-  # segments between tops and lows and the cone into the band,
-  # so that I see the cycles and where the stored ones point, never a line.
-  #
-  # Acceptance criteria:
-  # - One line per confirmed halving on the axis (four), none for the next
-  #   one, which lies right of the axis.
-  # - A top mark per window (the open one's anchored top provisional), a
-  #   low mark per closed window, and the open window's low so far.
-  # - The next low's band and its agree, at the band's own dates; the next
-  #   top's band lies right of the axis and is not drawn.
-  # - „Top ↔ low“ draws its six segments and the cone into top → low, so
-  #   the next low's band is an outline; „Low – low“ adds its two segments
-  #   and its cone; with no cone into it the band is filled again.
-  # - „Top – top“ draws its three segments and its cone.
-  test "the time axis draws halvings, tops, lows, the band and the cones", %{conn: conn} do
-    coin = synthetic_cycle_coin!()
-    view = conn |> open_max(coin) |> cycles_on()
+    assert buttons == [
+             {"Timeline", ["true"]},
+             {"Aligned", ["false"]},
+             {"Top ↔ low", ["true"]},
+             {"Top – top", ["false"]},
+             {"Low – low", ["false"]}
+           ]
 
-    assert dates(view, "line.cycle-halving") ==
-             ~w(2013-01-10 2015-01-10 2017-01-10 2019-01-10)
-
-    refute has_element?(view, "line.cycle-halving.is-estimate")
-
-    assert dates(view, "path.cycle-top") ==
-             ~w(2013-06-01 2016-03-01 2017-08-01 2019-10-01)
-
-    assert [provisional] = nodes(view, "path.cycle-top.is-provisional")
-    assert attr(provisional, "data-date") == "2019-10-01"
-    assert dates(view, "path.cycle-low:not(.is-so-far)") == ~w(2014-09-01 2016-09-01 2018-05-01)
-    assert dates(view, "path.cycle-low.is-so-far") == ["2020-05-01"]
-
-    assert has_element?(view, "text.cycle-label[data-date='2019-10-01']", "1,500 USD")
-
-    assert [band] = nodes(view, "rect.cycle-band")
-    assert attr(band, "data-event") == "next_low"
-    assert attr(band, "data-from") == "2019-12-29"
-    assert attr(band, "data-to") == "2020-12-31"
-    assert "is-outline" in classes(band)
-    assert [_agree] = nodes(view, "rect.cycle-band__agree[data-event='next_low']")
-
-    assert has_element?(
-             view,
-             "text.cycle-label[data-event='next_low']",
-             "Low band 300–383 USD"
-           )
-
-    assert has_element?(view, "text.cycle-label[data-event='next_low']", "both ways 333–374 USD")
-    assert has_element?(view, "text.cycle-label[data-event='next_low']", "running")
-
-    assert length(nodes(view, "line.cycle-segment[data-line='top_low']")) == 6
-    assert [_cone] = nodes(view, "g.cycle-cone[data-line='top_low']")
-    assert nodes(view, "g.cycle-cone[data-line='low_low']") == []
-
-    view |> element("#cycle-line-low_low") |> render_click()
-    assert has_element?(view, "#cycle-line-low_low[aria-pressed='true']")
-    assert length(nodes(view, "line.cycle-segment[data-line='low_low']")) == 2
-    assert [_cone] = nodes(view, "g.cycle-cone[data-line='low_low']")
-
-    view |> element("#cycle-line-low_low") |> render_click()
-    view |> element("#cycle-line-top_low") |> render_click()
-    assert nodes(view, "line.cycle-segment") == []
-    assert nodes(view, "g.cycle-cone") == []
-    assert [band] = nodes(view, "rect.cycle-band")
-    refute "is-outline" in classes(band)
-
-    view |> element("#cycle-line-top_top") |> render_click()
-    assert length(nodes(view, "line.cycle-segment[data-line='top_top']")) == 3
-    assert [_cone] = nodes(view, "g.cycle-cone[data-line='top_top']")
-  end
-
-  # User story (ADR-0059 §8; board 07 ③, Q4 A):
-  # As the operator with cycles on,
-  # I want the chain source's health in the cycle bar,
-  # so that a quiet chain and a dead or refused source look different.
-  #
-  # Acceptance criteria:
-  # - A chain without a source says its halvings are entered by hand.
-  # - Bitcoin's source: the host and the age of the last read; the fallback
-  #   named as such; stale after 24 hours in ADR-0059 §8's sentence with
-  #   the last host and time; a refused own URL with its host and reason in
-  #   the line; never read yet.
-  test "the cycle bar carries the chain source's health line", %{conn: conn} do
-    litecoin = synthetic_cycle_coin!()
-    view = conn |> open_max(litecoin) |> cycles_on()
-
-    assert has_element?(
-             view,
-             "[data-role='cycle-health'][data-status='by_hand']",
+    assert text(view, "[data-role='cycle-health']") ==
              "Halvings entered by hand · no chain source for Litecoin"
-           )
 
-    bitcoin = synthetic_cycle_coin!(name: "Synthetic Chain Coin", chain: :bitcoin)
-    view = conn |> open_max(bitcoin) |> cycles_on()
-    assert has_element?(view, "[data-role='cycle-health'][data-status='never_read']")
+    press(view, "#toggle-cycles")
+    assert shown.(view) == []
+  end
 
-    now = DateTime.truncate(DateTime.utc_now(), :second)
-    two_hours_ago = DateTime.add(now, -2 * 3600)
+  # User story (ADR-0060 §6, §11):
+  # As the operator with cycles on,
+  # I want each line switch to add or remove its own segments, and
+  # „Aligned“ to replace the price chart,
+  # so that I read one comparison at a time.
+  #
+  # Acceptance criteria:
+  # - „Top ↔ low“ draws six segments, „Low – low“ two, „Top – top“ three;
+  #   each switch changes its own alone.
+  # - On the linear scale no price on the axis is below 0.
+  # - „Aligned“ draws the four windows in place of the price chart; the line
+  #   switches and the time axis' basis leave with it. „Timeline“ brings the
+  #   chart back with the switches as they were.
+  test "the bar's buttons change the lines, and „Aligned“ replaces the chart", %{conn: conn} do
+    view = open_max(conn, synthetic_cycle_coin!())
 
-    chain_state!(:bitcoin, %{
-      source_host: "mempool.space",
-      last_tried_at: two_hours_ago,
-      last_ok_at: two_hours_ago
-    })
+    segments = fn ->
+      view
+      |> document()
+      |> Floki.attribute("line.cycle-segment", "data-line")
+      |> Enum.frequencies()
+    end
 
-    view = conn |> open_max(bitcoin) |> cycles_on()
+    assert segments.() == %{"top_low" => 6}
+    refute Enum.any?(texts(view, ".security-chart text.chart-axis-y"), &(&1 =~ ~r/^[-−]/))
 
-    assert has_element?(
-             view,
-             "[data-role='cycle-health'][data-status='current']",
-             "Chain source: mempool.space · read 2 h ago"
-           )
+    press(view, "#cycle-line-low_low")
+    assert segments.() == %{"top_low" => 6, "low_low" => 2}
+    assert has_element?(view, "#cycle-line-low_low[aria-pressed='true']")
 
-    Portfolixir.Repo.delete_all(Portfolixir.Chains.ChainRead)
+    press(view, "#cycle-line-top_low")
+    assert segments.() == %{"low_low" => 2}
+    press(view, "#cycle-line-top_top")
+    assert segments.() == %{"low_low" => 2, "top_top" => 3}
 
-    chain_state!(:bitcoin, %{
-      source_host: "blockstream.info",
-      last_tried_at: two_hours_ago,
-      last_ok_at: two_hours_ago
-    })
+    page = view |> press("#cycle-mode-aligned") |> document()
+    assert length(Floki.find(page, "[data-role='cycle-aligned'] polyline")) == 4
+    assert has_element?(view, "#cycle-mode-aligned[aria-pressed='true']")
 
-    view = conn |> open_max(bitcoin) |> cycles_on()
-    assert has_element?(view, "[data-role='cycle-health']", "blockstream.info (fallback)")
+    assert Floki.find(
+             page,
+             "polyline.quote-line, #cycle-line-top_low, [data-role='cycle-basis']"
+           ) == []
 
-    Portfolixir.Repo.delete_all(Portfolixir.Chains.ChainRead)
-    ok_at = DateTime.add(now, -31 * 3600)
+    press(view, "#cycle-mode-timeline")
+    refute has_element?(view, "[data-role='cycle-aligned']")
+    assert segments.() == %{"low_low" => 2, "top_top" => 3}
+  end
 
-    chain_state!(:bitcoin, %{
-      source_host: "mempool.space",
-      last_tried_at: DateTime.add(now, -600),
-      last_ok_at: ok_at,
-      last_error: "mempool.space: timeout; blockstream.info: http_503"
-    })
+  # User story (ADR-0060 §3, §4, §12):
+  # As the operator with cycles on,
+  # I want the intervals and the bands under the chart to be the figures the
+  # agent reads,
+  # so that we speak about the same cycles.
+  #
+  # Acceptance criteria:
+  # - One row per relation with the n the API answers.
+  # - Each band and each of its parts with the window and the price range
+  #   the API answers, each part with its time n and price n, without a
+  #   price n where it borrows the price side; an absent part shows none.
+  test "the tables under the chart carry the figures the API answers", %{conn: conn} do
+    coin = synthetic_cycle_coin!()
+    api = api_cycles(coin)
+    page = conn |> open_max(coin) |> document()
 
-    view = conn |> open_max(bitcoin) |> cycles_on()
+    assert text(page, "[data-role='cycle-count']") =~ "3 complete, 0 partial, 1 open"
 
-    assert has_element?(
-             view,
-             "[data-role='cycle-health'][data-status='stale']",
-             "Chain source without an answer for 31 h"
-           )
+    intervals = Floki.find(page, "table[data-role='cycle-intervals'] tbody tr")
 
-    assert has_element?(view, "[data-role='cycle-health']", "last mempool.space")
-    assert has_element?(view, "[data-role='cycle-health']", "halving estimate from then")
+    assert Map.new(intervals, &{relation(&1), text(&1, "td[data-role='n']")}) ==
+             Map.new(api["intervals"], fn {relation, %{"n" => n}} -> {relation, "n = #{n}"} end)
 
-    Portfolixir.Repo.delete_all(Portfolixir.Chains.ChainRead)
+    assert length(intervals) == 6
 
-    chain_state!(:bitcoin, %{
-      last_tried_at: DateTime.add(now, -600),
-      last_error: "node.example.invalid: url_not_allowed:private_address",
-      inserted_at: DateTime.add(now, -3600)
-    })
+    bands =
+      for row <- Floki.find(page, "[data-role='cycle-bands'] tbody tr"),
+          do:
+            {relation(row), text(row, "td[data-role='window']"),
+             text(row, "td[data-role='price']"),
+             ~r/n = (\d+)/
+             |> Regex.scan(text(row, "td[data-role='origin']"), capture: :all_but_first)
+             |> List.flatten()}
 
-    view = conn |> open_max(bitcoin) |> cycles_on()
+    answered =
+      Enum.flat_map(~w(next_low next_top), fn event ->
+        answer = api["projection"][event]
 
-    assert has_element?(
-             view,
-             "[data-role='cycle-health'][data-status='refused']",
-             "Chain source refused: node.example.invalid resolves to a private address"
-           )
+        [
+          {event, window(answer["band"]["window"]), price(answer["band"]["price"]), []}
+          | for(
+              part <- answer["parts"],
+              do:
+                {part["relation"], window(part["window"]), price(part["price"]),
+                 part_counts(part)}
+            )
+        ]
+      end)
 
-    # The closing act's security lens on Lane H (finding 4): an IPv6
-    # literal's host has colons, and the health line read its refusal as a
-    # plain failure.
-    for host <- ["::1", "fd00::5"] do
-      Portfolixir.Repo.delete_all(Portfolixir.Chains.ChainRead)
+    assert bands == answered
+    assert length(bands) == 7
+  end
 
-      chain_state!(:bitcoin, %{
-        last_tried_at: DateTime.add(now, -600),
-        last_error: "#{host}: url_not_allowed:private_address",
-        inserted_at: DateTime.add(now, -3600)
-      })
+  defp relation(row),
+    do: hd(Floki.attribute(row, "data-row") ++ Floki.attribute(row, "data-relation"))
 
-      view = conn |> open_max(bitcoin) |> cycles_on()
-
-      assert has_element?(
-               view,
-               "[data-role='cycle-health'][data-status='refused']",
-               "Chain source refused: #{host} resolves to a private address"
-             )
+  defp part_counts(part) do
+    cond do
+      part["reason"] -> []
+      part["price_from"] -> [to_string(part["n_time"])]
+      true -> [to_string(part["n_time"]), to_string(part["n_price"])]
     end
   end
 
-  # User story (ADR-0060 §11, the privacy mode; plan row H7):
+  defp window(nil), do: ""
+
+  defp window(%{"from" => from, "to" => to}),
+    do: "#{Format.date(iso(from))} – #{Format.date(iso(to))}"
+
+  defp price(nil), do: ""
+
+  defp price(%{"from" => from, "to" => to}) do
+    [from, to] = Enum.map([from, to], &(&1 |> Decimal.new() |> Format.decimal(2)))
+    "#{from} – #{to} USD"
+  end
+
+  # User story (ADR-0060 §11, the privacy mode):
   # As the operator showing the chart to someone,
   # I want the cycles drawn without a price in the privacy mode,
   # so that a top's close or a band's price never reaches the screen,
   # while the percent axis, the dates and the counts stay.
   #
   # Acceptance criteria:
-  # - The axis is in percent, as the chart is today.
-  # - A top's label names its month, no close; the band's label names the
-  #   band, its dates and its state, no price.
-  # - The disclosure hides its prices as every amount; „Ausgerichtet“
-  #   keeps its index axis, which is no amount.
+  # - The axis is in percent.
+  # - A top's label names its month, no close; the band's label the band,
+  #   its dates and its state, no price; nor does a marker's title give one.
+  # - The disclosure hides its prices as every amount; „Ausgerichtet“ keeps
+  #   its index axis, which is no amount.
   # - The German page says „Zyklen“, „Zeitachse“, „Top ↔ Tief“.
   test "the privacy mode draws the cycles without a price", %{conn: conn} do
     coin = synthetic_cycle_coin!()
 
-    masked =
-      conn
-      |> put_preference_cookie("portfolixir_privacy", "on")
-      |> put_preference_cookie("portfolixir_locale", "de")
+    view =
+      conn |> german() |> put_preference_cookie("portfolixir_privacy", "on") |> open_max(coin)
 
-    view = masked |> open_max(coin) |> cycles_on()
+    page = document(view)
 
-    assert has_element?(view, "#toggle-cycles", "Zyklen")
-    assert has_element?(view, "#cycle-mode-timeline", "Zeitachse")
-    assert has_element?(view, "#cycle-line-top_low", "Top ↔ Tief")
-    assert view |> nodes(".chart-axis-y") |> Enum.all?(&(text(&1) =~ "%"))
+    assert text(page, "#toggle-cycles") == "Zyklen"
+    assert text(page, "#cycle-mode-timeline") == "Zeitachse"
+    assert text(page, "#cycle-line-top_low") == "Top ↔ Tief"
 
-    top = view |> nodes("text.cycle-label[data-date='2019-10-01']") |> hd() |> text()
-    assert top =~ "10.2019"
-    refute top =~ "1.500"
+    axis = texts(page, ".chart-axis-y")
+    assert length(axis) > 1
+    assert Enum.reject(axis, &(&1 =~ "%")) == []
 
-    band = view |> nodes("text.cycle-label[data-event='next_low']") |> hd() |> text()
-    assert band =~ "Tief-Band"
-    assert band =~ "29.12.2019"
-    assert band =~ "läuft"
-    refute band =~ "300"
-    refute band =~ "383"
-    refute band =~ "USD"
+    assert text(page, "text.cycle-label[data-date='2019-10-01']") ==
+             "10.2019 verankert · vorläufig"
 
-    assert has_element?(view, "tr[data-row='next_low'] td[data-role='price'] .pf-mask")
-    assert has_element?(view, "tr[data-row='next_low'] td[data-role='agree']", "beide Wege")
-    refute view |> nodes("details[data-role='cycle-bands']") |> hd() |> text() =~ "USD"
+    assert text(page, "text.cycle-label[data-event='next_low']") ==
+             "Tief-Band 29.12.2019 – 31.12.2020 beide Wege läuft"
 
-    view |> element("#cycle-mode-aligned") |> render_click()
-    assert has_element?(view, "[data-role='cycle-aligned'] .chart-axis-y", "×1")
+    refute page |> Floki.find("g.cycle-layer") |> text() =~ "USD"
+
+    prices = Floki.find(page, "[data-role='cycle-bands'] td[data-role='price']")
+    assert length(Floki.find(prices, ".pf-mask")) == 6
+    assert text(page, "tr[data-row='next_low'] td[data-role='agree']") == "beide Wege"
+    refute text(page, "[data-role='cycle-bands']") =~ "USD"
+
+    press(view, "#cycle-mode-aligned")
+    assert "×1" in texts(view, "[data-role='cycle-aligned'] .chart-axis-y")
   end
 
-  defp api_cycles(security) do
-    build_conn()
-    |> put_req_header("accept", "application/json")
-    |> put_req_header("authorization", "Bearer test-api-token")
-    |> get("/api/v1/securities/#{security.id}/cycles")
-    |> json_response(200)
-    |> Map.fetch!("data")
+  # ADR-0060 §11: from three months before the last confirmed halving to
+  # four months after the later end of the two bands, read from the API.
+  defp cycle_axis(api) do
+    last_halving = api["halvings"] |> Enum.filter(& &1["confirmed"]) |> List.last()
+
+    band_end =
+      ~w(next_low next_top)
+      |> Enum.map(&iso(api["projection"][&1]["band"]["window"]["to"]))
+      |> Enum.max(Date)
+
+    [
+      last_halving["date"] |> iso() |> Date.shift(month: -3) |> Format.date(),
+      band_end |> Date.shift(month: 4) |> Format.date()
+    ]
   end
 
-  defp cell(row, role),
-    do: row |> LazyHTML.query("td[data-role='#{role}']") |> Enum.to_list() |> hd() |> text()
-
-  defp iso(value), do: Date.from_iso8601!(value)
-  defp dec(value), do: Decimal.new(value)
-
-  # User story (ADR-0060 §11 „Ausgerichtet“; board 01, A):
+  # User story (ADR-0060 §11):
   # As the operator with cycles on,
-  # I want the windows laid over each other from their halving, indexed to
-  # the halving day's close on a log scale, with the next low's band in
-  # cycle days,
-  # so that I see that the timing repeats and the size shrinks.
+  # I want a range „Cycle“ that runs from shortly before the last halving to
+  # past the later of the two bands, on the logarithmic scale,
+  # so that the bands, which lie mostly in the future, are large enough to
+  # read, and the axis right of today holds only the halving window and the
+  # bands.
   #
   # Acceptance criteria:
-  # - „Aligned“ replaces the price chart with one line per window (the
-  #   open one marked), its tops and lows at their cycle days, and the next
-  #   low's band from day 353 to day 721 of the open window.
-  # - The line switches belong to the time axis and leave the bar.
-  # - The axis is an index (×), so the privacy mode keeps it.
-  test "„Aligned“ lays the windows over each other from their halving", %{conn: conn} do
-    coin = synthetic_cycle_coin!()
-    view = conn |> open_max(coin) |> cycles_on()
-    view |> element("#cycle-mode-aligned") |> render_click()
-
-    assert has_element?(view, "#cycle-mode-aligned[aria-pressed='true']")
-    refute has_element?(view, "#cycle-line-top_low")
-    assert has_element?(view, "[data-role='cycle-aligned'] svg")
-    refute has_element?(view, "svg.security-chart polyline.quote-line")
-
-    lines = nodes(view, "[data-role='cycle-aligned'] polyline.cycle-aligned__line")
-
-    assert Enum.map(lines, &attr(&1, "data-start")) ==
-             ~w(2013-01-10 2015-01-10 2017-01-10 2019-01-10)
-
-    assert "is-open" in classes(List.last(lines))
-
-    tops = nodes(view, "[data-role='cycle-aligned'] path.cycle-top")
-    assert Enum.map(tops, &attr(&1, "data-days")) == ~w(142 416 203 264)
-
-    assert [band] =
-             nodes(view, "[data-role='cycle-aligned'] rect.cycle-band[data-event='next_low']")
-
-    assert attr(band, "data-from-day") == "353"
-    assert attr(band, "data-to-day") == "721"
-    assert has_element?(view, "[data-role='cycle-aligned'] .chart-axis-y", "×1")
-
-    view |> element("#cycle-mode-timeline") |> render_click()
-    assert has_element?(view, "svg.security-chart g.cycle-layer")
-  end
-
-  # User story (ADR-0060 §3, §11, §12; board 07 ④, Q9):
-  # As the operator with cycles on,
-  # I want the intervals under the chart, each with its n, and the count of
-  # complete, partial and open cycles,
-  # so that every figure says how few cycles stand behind it.
-  #
-  # Acceptance criteria:
-  # - The count line names the complete, partial and open cycles and the
-  #   month of the first stored close.
-  # - One row per relation, each with the n the API answers; a cell carries
-  #   its days and its change or factor; „provisional“ marks an
-  #   observation with an end that is not final, „Part“ one from the
-  #   partial window, whose column head says „Part“ too.
-  test "the interval table carries every row's n and the count", %{conn: conn} do
-    coin = synthetic_cycle_coin!()
+  # - „Cycle“ stands beside 1M to Max only while cycles are on; a pushed one
+  #   with cycles off changes nothing.
+  # - Chosen, the axis runs from three months before the last confirmed
+  #   halving to four months after the later band's end, and the
+  #   logarithmic scale is on; the basis' ⓘ then starts with the range.
+  # - Right of today: both bands at the API's dates, the next halving's
+  #   window, a „today“ line; the price line ends at the last close.
+  # - Cycles off while „Cycle“ is chosen: the button goes and the chart
+  #   returns to the default range, which ends at the last close.
+  test "the range „Cycle“ reaches past today to the later band's end", %{conn: conn} do
+    coin = recent_coin!(next_window_days: 25)
     api = api_cycles(coin)
-    view = conn |> open_max(coin) |> cycles_on()
+    today = Clock.today()
+    last_close = Date.add(today, -30)
+    basis = &text(&1, "[data-role='cycle-basis'] p[role=tooltip]")
 
-    assert has_element?(
-             view,
-             "[data-role='cycle-count']",
-             "Cycles: 3 complete, 0 partial, 1 open · closes from 2013-01"
-           )
+    view = open(conn, chart_path(coin))
+    default_axis = axis_dates(view)
+    assert List.last(default_axis) == Format.date(last_close)
 
-    rows = nodes(view, "table[data-role='cycle-intervals'] tbody tr")
+    render_click(view, "set_detail_range", %{"range" => "CYCLE"})
+    assert axis_dates(view) == default_axis
+    refute has_element?(view, @cycle_range)
 
-    assert Enum.map(rows, &attr(&1, "data-relation")) ==
-             ~w(halving_to_top top_to_low low_to_top top_to_top low_to_low low_to_next_halving)
+    press(view, "#toggle-cycles")
+    assert has_element?(view, "#toggle-log[aria-pressed='false']")
+    refute basis.(view) =~ "Range"
 
-    for row <- rows do
-      relation = attr(row, "data-relation")
-      [n] = row |> LazyHTML.query("td[data-role='n']") |> Enum.map(&text/1)
-      assert n == "n = #{api["intervals"][relation]["n"]}"
-    end
-
-    assert has_element?(
-             view,
-             "tr[data-relation='top_to_low'] td[data-window='2013-01-10']",
-             "457 d · -87.5 %"
-           )
-
-    assert has_element?(
-             view,
-             "tr[data-relation='low_to_top'] td[data-window='2017-01-10'] .badge",
-             "provisional"
-           )
-
-    partial = synthetic_cycle_coin!(name: "Late Close Coin", closes_from: ~D[2013-03-01])
-    view = conn |> open_max(partial) |> cycles_on()
-
-    assert has_element?(view, "[data-role='cycle-count']", "2 complete, 1 partial, 1 open")
-
-    assert has_element?(
-             view,
-             "table[data-role='cycle-intervals'] th[data-window='2013-01-10'] .badge",
-             "Part"
-           )
-
-    assert has_element?(
-             view,
-             "tr[data-relation='low_to_top'] td[data-window='2013-01-10'] .badge",
-             "Part"
-           )
-  end
-
-  # User story (ADR-0060 §4, §5, §7, §11; board 07 ⑤, Q6, Q8):
-  # As the operator with cycles on,
-  # I want a disclosure „Bands and their parts“ listing each band and each
-  # part with its window, its price range, its n, where the ways agree and
-  # its state,
-  # so that the band can be traced to what made it, as the agent reads it.
-  #
-  # Acceptance criteria:
-  # - Each event's row and each present part's row show the window and the
-  #   price range the API answers for the same security, and each part its
-  #   time n and price n (the borrowed price side named).
-  # - The next low's row says „both ways“ with agree's range; the next
-  #   top's says one price way; the states read running, missed, open.
-  # - An absent part says why (low → top waits for a final low).
-  # - The disclosure says the band is not a forecast.
-  test "the disclosure lists the bands and their parts as the API answers them", %{conn: conn} do
-    coin = synthetic_cycle_coin!()
-    api = api_cycles(coin)
-    view = conn |> open_max(coin) |> cycles_on()
-
-    assert has_element?(view, "details[data-role='cycle-bands'] summary", "Bands and their parts")
+    page = view |> press(@cycle_range) |> document()
+    assert texts(page, "[phx-click='set_detail_range'].is-active") == ["Cycle"]
+    assert texts(page, "text.chart-axis-x") == cycle_axis(api)
+    assert Floki.attribute(page, "#toggle-log", "aria-pressed") == ["true"]
+    assert basis.(page) =~ ~r/^Range „Cycle“: /
 
     for event <- ~w(next_low next_top) do
-      answer = api["projection"][event]
-      band = answer["band"]
-      [row] = nodes(view, "tr[data-row='#{event}']")
-
-      assert cell(row, "window") ==
-               "#{Format.date(iso(band["window"]["from"]))} – #{Format.date(iso(band["window"]["to"]))}"
-
-      assert cell(row, "price") ==
-               "#{Format.decimal(dec(band["price"]["from"]), 2)} – #{Format.decimal(dec(band["price"]["to"]), 2)} USD"
-
-      for part <- answer["parts"], part["reason"] == nil do
-        [prow] = nodes(view, "tr[data-row='#{event}'] ~ tr[data-relation='#{part["relation"]}']")
-        origin = cell(prow, "origin")
-
-        if part["price_from"] do
-          assert origin =~ "time n = #{part["n_time"]}, price from Top → top"
-        else
-          assert origin =~ "time n = #{part["n_time"]}, price n = #{part["n_price"]}"
-        end
-
-        assert cell(prow, "price") ==
-                 "#{Format.decimal(dec(part["price"]["from"]), 2)} – #{Format.decimal(dec(part["price"]["to"]), 2)} USD"
-
-        assert cell(prow, "window") ==
-                 "#{Format.date(iso(part["window"]["from"]))} – #{Format.date(iso(part["window"]["to"]))}"
-      end
+      %{"from" => from, "to" => to} = api["projection"][event]["band"]["window"]
+      band = Floki.find(page, "rect.cycle-band[data-event='#{event}']")
+      assert Floki.attribute(band, "data-from") == [from], event
+      assert Floki.attribute(band, "data-to") == [to], event
+      assert Date.after?(iso(to), today), event
     end
 
-    agree = api["projection"]["next_low"]["agree"]
+    %{"date" => from, "date_end" => to} = api["next_halving"]
+    assert Floki.attribute(page, "line.cycle-halving.is-estimate", "data-date") == [from]
+    assert Floki.attribute(page, "rect.cycle-halving-window", "data-date") == [from]
+    assert Floki.attribute(page, "rect.cycle-halving-window", "data-to") == [to]
 
-    assert has_element?(
-             view,
-             "tr[data-row='next_low'] td[data-role='agree']",
-             "both ways #{Format.decimal(dec(agree["from"]), 2)} – #{Format.decimal(dec(agree["to"]), 2)} USD"
-           )
+    assert Floki.attribute(page, "line.cycle-today", "data-date") == [Date.to_iso8601(today)]
+    assert text(page, "text.cycle-label--today") == "today"
 
-    assert has_element?(view, "tr[data-row='next_top'] td[data-role='agree']", "one price way")
-    assert has_element?(view, "tr[data-row='next_low'] td[data-role='state']", "running")
+    [payload] = Floki.find(page, "#detail-tab-panel-chart script[type='application/json']")
+    points = payload |> Floki.text(js: true) |> Jason.decode!() |> Map.fetch!("points")
+    assert points |> List.last() |> hd() == Date.to_iso8601(last_close)
 
-    assert has_element?(
-             view,
-             "tr[data-relation='low_to_low'] td[data-role='state']",
-             "missed · window over"
-           )
+    page = view |> press("#toggle-cycles") |> document()
+    assert Floki.find(page, @cycle_range <> ", line.cycle-today") == []
+    assert texts(page, "text.chart-axis-x") == default_axis
+  end
 
-    assert has_element?(view, "tr[data-row='next_top'] td[data-role='state']", "open")
+  # User story (ADR-0060 §11):
+  # As the operator handed a link, or reloading the page,
+  # I want the address to carry „Cycles“,
+  # so that the chart opens with cycles on, and a link from the dashboard
+  # opens it on the range „Cycle“ in one click.
+  #
+  # Acceptance criteria:
+  # - `?tab=chart&cycles=1` opens with the toggle pressed, „Cycle“ chosen
+  #   and the logarithmic scale on.
+  # - Pressing the toggle puts `cycles=1` in the address, pressing it again
+  #   takes it out; the range the operator chose stays.
+  # - On a security without the view, `cycles=1` shows no toggle, no bar and
+  #   the default range.
+  test "the address carries „Cycles“ and opens the range „Cycle“", %{conn: conn} do
+    coin = recent_coin!()
+    active = &texts(&1, "[phx-click='set_detail_range'].is-active")
 
-    assert has_element?(
-             view,
-             "tr[data-relation='low_to_top'] td[data-role='origin']",
-             "waits until the running cycle's low is final"
-           )
+    page = conn |> open(chart_path(coin) <> "&cycles=1") |> document()
+    assert Floki.attribute(page, "#toggle-cycles", "aria-pressed") == ["true"]
+    assert Floki.attribute(page, "#toggle-log", "aria-pressed") == ["true"]
+    assert length(Floki.find(page, "[data-role='cycle-bar']")) == 1
+    assert active.(page) == ["Cycle"]
+    assert texts(page, "text.chart-axis-x") == coin |> api_cycles() |> cycle_axis()
 
-    assert has_element?(view, "details[data-role='cycle-bands']", "not a forecast")
+    view = open_max(conn, coin)
+    assert_patch(view, "/securities/#{coin.id}?cycles=1&tab=chart")
+    assert has_element?(view, "#toggle-cycles[aria-pressed='true']")
+    assert active.(view) == ["Max"]
+
+    press(view, "#toggle-cycles")
+    assert_patch(view, "/securities/#{coin.id}?tab=chart")
+    assert has_element?(view, "#toggle-cycles[aria-pressed='false']")
+    assert active.(view) == ["Max"]
+
+    plain = create_security!(name: "Plain Synthetic Fund")
+    page = conn |> open(chart_path(plain) <> "&cycles=1") |> document()
+
+    assert Floki.find(page, "#toggle-cycles, [data-role='cycle-bar'], " <> @cycle_range) == []
+    assert active.(page) == ["1Y"]
   end
 end
