@@ -16,6 +16,7 @@ defmodule PortfolixirWeb.Browser.SecurityPageTest do
   use ExUnit.Case, async: false
 
   import Portfolixir.DataCase, only: [setup_sandbox: 1]
+  import Portfolixir.NewsFixtures, only: [story!: 2]
   import Portfolixir.WorldFixtures
   import PortfolixirWeb.BrowserWalk, only: [hold_sandbox!: 2, run!: 2, serve!: 0]
 
@@ -145,10 +146,10 @@ defmodule PortfolixirWeb.Browser.SecurityPageTest do
   # - "Price & currency return" stands inside its pill, at least 28 px high.
   # - A closed trade is a row with its figures at its end, and no table; an
   #   unmatched sale has its quantity beside its day.
-  # - A resolved call's facts stand two abreast; one that was right has a
-  #   green edge.
+  # - A resolved call's facts stand two abreast, its excess in the colour of
+  #   plain text; one that was right has a green edge.
   test "a phone shows a security's tabs whole", %{found: found} do
-    assert found["phone"] == %{"rows" => 7, "wrong" => []}
+    assert found["phone"] == %{"rows" => 9, "wrong" => []}
   end
 
   # User story (WCAG 2.4.3 and 2.4.11; #801, #920, #1166; Sprint 29 N4; the
@@ -165,16 +166,18 @@ defmodule PortfolixirWeb.Browser.SecurityPageTest do
   # - The custom range's popover closes on Esc, on Cancel and once a range is
   #   applied, and gives the focus to its trigger.
   # - An answer nobody dismissed is still there a minute later (#566).
-  # - A field the research form refuses has a red edge.
+  # - A headline the research log refuses has a red edge, in the log's own
+  #   form and in the one that takes a story into it.
   test "the focus lands where the answer is", %{found: found} do
-    assert found["focus"] == %{"rows" => 8, "wrong" => []}
+    assert found["focus"] == %{"rows" => 9, "wrong" => []}
   end
 
   # One security with everything its tabs draw: closes for a hundred days, two
   # of them entered by hand; a trade over a year with a gain and one of a month
   # with a loss, two sales of shares no buy was recorded for, a lot at no
-  # price, and a call that was right. Beside it a security delivered in at no
-  # price, and two bonds whose quotes and bookings are on two scales.
+  # price, a call that was right and one that was not, and a story. Beside it a
+  # security delivered in at no price, and two bonds whose quotes and bookings
+  # are on two scales.
   defp world! do
     today = Clock.today()
     ago = &Date.add(today, -&1)
@@ -212,18 +215,22 @@ defmodule PortfolixirWeb.Browser.SecurityPageTest do
 
     {:ok, made_at} = DateTime.new(ago.(90), ~T[12:00:00.000000], "Etc/UTC")
 
-    {:ok, _prediction} =
-      Predictions.create_prediction(
-        Actor.owner_ui(),
-        %{
-          "security_id" => security.id,
-          "direction" => "outperform",
-          "probability" => "0.70",
-          "benchmark" => "rate:0",
-          "resolves_on" => Date.to_iso8601(ago.(10))
-        },
-        now: made_at
-      )
+    for direction <- ["outperform", "underperform"] do
+      {:ok, _prediction} =
+        Predictions.create_prediction(
+          Actor.owner_ui(),
+          %{
+            "security_id" => security.id,
+            "direction" => direction,
+            "probability" => "0.70",
+            "benchmark" => "rate:0",
+            "resolves_on" => Date.to_iso8601(ago.(10))
+          },
+          now: made_at
+        )
+    end
+
+    story!(security, title: "Nordwind Industrie AG reports synthetic results")
 
     delivered = create_security!(name: "Fennwick Labs AG", ticker: "FWL")
     deliver_untraded!(world, delivered, "15", date: ago.(40))

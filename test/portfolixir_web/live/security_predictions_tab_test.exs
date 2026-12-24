@@ -12,7 +12,7 @@ defmodule PortfolixirWeb.SecurityPredictionsTabTest do
   import Portfolixir.Assertions, only: [assert_decimal: 3]
   import Portfolixir.WorldFixtures, only: [create_security!: 1, put_quotes!: 2]
   import PortfolixirWeb.ConnCase, only: [api_data: 1]
-  import PortfolixirWeb.PageHelpers, only: [attribute: 3, open: 2, text: 1, text: 2]
+  import PortfolixirWeb.PageHelpers, only: [open: 2, text: 1, text: 2]
   import PortfolixirWeb.PreferenceCookieHelpers, only: [put_preference_cookie: 3]
 
   alias Portfolixir.Actor
@@ -158,8 +158,8 @@ defmodule PortfolixirWeb.SecurityPredictionsTabTest do
   #   close: "open · waiting for the close" with the day by which it is
   #   scored. No figure on an open or unresolved call.
   # - Hit and miss show the return (sign-coloured), the benchmark return,
-  #   the excess in pp (no sign colour, closing act) and the dates of the
-  #   closes used; "missed" is muted
+  #   the excess in pp (without a sign colour, test/browser/security_page_test.exs)
+  #   and the dates of the closes used; "missed" is muted
   #   (`badge--retired`), never red; "hit" takes the intact thesis outline.
   # - Unresolved names its reason as a word and as a sentence.
   # - The return, the benchmark return and the excess are the figures the
@@ -250,12 +250,6 @@ defmodule PortfolixirWeb.SecurityPredictionsTabTest do
     assert text(miss) =~ "missed"
     assert text(miss) =~ "Falls by #{Format.date(day(-10))}"
     assert text(miss) =~ "Excess +10.00 pp"
-
-    # A green figure beside "missed" would read as a verdict the badge
-    # contradicts (board 02, judgment call 5, flipped in the closing act).
-    for resolved <- [miss, hit] do
-      assert attribute(resolved, "[data-role='prediction-excess']", "class") == nil
-    end
 
     unresolved = entry(view, w.unresolved)
     assert unresolved =~ "prediction-entry--unresolved"

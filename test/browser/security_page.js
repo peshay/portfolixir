@@ -310,6 +310,9 @@ async function phone(page) {
     const columns = new Set(Array.from(facts.children, (fact) => Math.round(look.box(fact).left))).size;
     return columns === 2 ? [] : ["its facts stand in " + columns + " column(s)"];
   }));
+  // The badge says how a call turned out. A green excess beside a missed
+  // "underperforms" would say the opposite.
+  for (const state of ["hit", "miss"]) await ask("phone", "the excess of a " + state, () => drawnAs(page, ".prediction-entry--" + state + " [data-role='prediction-excess']", { color: "var(--color-text)" }));
   await ask("phone", "a call that was right", () => drawnAs(page, ".prediction-entry--hit", { borderLeftColor: "var(--color-positive)" }));
 }
 
@@ -473,16 +476,20 @@ async function tabs(page) {
     ...(await drawnAs(page, "#detail-closed-trades-basis", { marginTop: "8px" }))
   ]);
 
-  await open(page, "/securities/" + ids.security + "?tab=research");
-  await ask("focus", "a refused field", async () => {
-    await page.selectOption("#research-entry-form [name='note[kind]']", "evidence");
-    await page.fill("#research-entry-form [name='note[headline]']", "x".repeat(81));
-    await page.fill("#research-entry-form [name='note[body]']", "Synthetic finding.");
-    await page.click("#research-entry-form [type='submit']");
-    await page.waitForSelector("#research-entry-form [aria-invalid='true']");
-    await page.focus("#research-entry-form [name='note[body]']");
-    return drawnAs(page, "#research-entry-form [aria-invalid='true']", { borderTopColor: "var(--color-danger)" });
+  // A headline the entry cannot take, in each of the two forms that write one.
+  const refused = (label, form) => ask("focus", label, async () => {
+    await page.fill(form + " [name$='[headline]']", "x".repeat(81));
+    await page.fill(form + " [name$='[body]']", "Synthetic finding.");
+    await page.click(form + " [type='submit']");
+    await page.waitForSelector(form + " [aria-invalid='true']");
+    await page.focus(form + " [name$='[body]']");
+    return drawnAs(page, form + " [name$='[headline]']", { borderColor: "var(--color-danger)" });
   });
+  await open(page, "/securities/" + ids.security + "?tab=research");
+  await refused("a refused headline", "#research-entry-form");
+  await patch(page, "/securities/" + ids.security + "?tab=news");
+  await page.click("#security-stories-table button[phx-click='open_promotion']");
+  await refused("a refused headline of a story", "#story-promotion-form");
 
   // The release takes the note its button stands in off the page.
   await open(page, "/securities/" + ids.security + "?tab=quotes");
