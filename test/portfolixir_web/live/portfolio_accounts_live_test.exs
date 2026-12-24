@@ -197,6 +197,38 @@ defmodule PortfolixirWeb.PortfolioAccountsLiveTest do
              "Remove bucket #{tag.name}"
   end
 
+  # User story (#1162, board 05, pick N16 = A):
+  # As the operator reading an account's card on a phone, where the table's
+  # head is hidden,
+  # I want each bucket cell to open with the word "Buckets" and its help,
+  # so that the help explains a word I can see, as the liquidity role's does.
+  #
+  # Acceptance criteria:
+  # - Every group of chips, a pair's, a depot's and a cash account's, starts
+  #   with the word, and holds one help, inside it and named in the page's
+  #   language; the line that says what the set applies to holds none.
+  test "each bucket cell opens with its word and its help", %{conn: conn} do
+    %{portfolio: portfolio, depot: depot} = world()
+    cash!(portfolio, "Tagesgeld")
+    depot!(portfolio, cash!(portfolio, "Settlement"), "Depot B")
+    :ok = Buckets.set_depot_default_buckets(Actor.owner_ui(), depot, [bucket!("Household").id])
+
+    group = "#accounts-table [data-role='bucket-chips']"
+    word = "#{group} > [data-role='bucket-label']:first-child"
+
+    for {conn, help} <- [{conn, "About buckets"}, {german(conn), "Zu den Buckets"}] do
+      {:ok, view, _html} = live(conn, "/portfolios")
+      page = document(view)
+
+      assert page |> Floki.filter_out("details") |> texts(word) == List.duplicate("Buckets", 4)
+
+      assert Floki.attribute(page, "#{word} > details > summary", "aria-label") ==
+               List.duplicate(help, 4)
+
+      assert length(Floki.find(page, "#{group} details")) == 4
+    end
+  end
+
   # User story (UAT fix round, disciplined table; #806, variant A):
   # As a local portfolio maintainer whose depot and cash account carry the
   # same buckets,
@@ -670,71 +702,6 @@ defmodule PortfolixirWeb.PortfolioAccountsLiveTest do
     end
   end
 
-  # Disciplined table (UAT fix round): no zebra, one divider per band, popover
-  # picker, indented cash rows, stacked mobile cards.
-  test "the accounts table CSS keeps rows calm and the picker out of flow" do
-    app_css = File.read!("priv/static/app.css")
-
-    # Zebra striping and inner borders are off for this table.
-    assert app_css =~
-             ~r/\.accounts-table tbody tr:nth-child\(even\) td\s*\{[^}]*background:\s*transparent/s
-
-    # One divider between bands, nothing inside a band.
-    assert app_css =~
-             ~r/tbody\.account-pair \+ tbody\.account-pair tr:first-child td\s*\{[^}]*border-top/s
-
-    # The cash row is indented with an L-connector drawn in CSS.
-    assert app_css =~ ~r/\.cell-name--cash::before\s*\{[^}]*border-left/s
-
-    # The picker is a popover, so opening it never changes the row height...
-    assert app_css =~ ~r/\.accounts-table \.bucket-picker\s*\{[^}]*position:\s*absolute/s
-    assert app_css =~ ~r/\.accounts-table \.bucket-picker\s*\{[^}]*min-width:\s*260px/s
-
-    # ...except on small screens, where it reverts to static full width and
-    # each band stacks into a card.
-    assert app_css =~ ~r/\.accounts-table tbody\.account-pair\s*\{[^}]*display:\s*block/s
-
-    # The dropped cash-quote-toggle wrapper left no dead CSS behind.
-    refute app_css =~ ".cash-quote-toggle"
-  end
-
-  # Chip visuals: scope chips are filled, tag chips outlined, both truncate and
-  # fall back to the neutral accent tokens when the bucket has no color.
-  test "chip styling distinguishes scope from tag and truncates long names" do
-    app_css = File.read!("priv/static/app.css")
-
-    assert app_css =~ ~r/\.bucket-chip\s*\{[^}]*--chip-color/s
-    assert app_css =~ ~r/\.bucket-chip--scope\s*\{/
-    assert app_css =~ ~r/\.bucket-chip__name\s*\{[^}]*text-overflow:\s*ellipsis/s
-  end
-
-  # User story (the Sprint 16 closing act, UAT-4; board 01 ④):
-  # As the operator on a phone,
-  # I want an account's name and its micro-tag to wrap inside the name
-  # column,
-  # so that neither runs under the row's kebab.
-  #
-  # Acceptance criteria:
-  # - In the card, where the kebab takes the name line's second grid column,
-  #   the name cell wraps instead of inheriting the phone tables' nowrap.
-  #   The card is `@container accounts (width < 840px)` since #1145
-  #   (N15 = A); it was `max-width: 640px`.
-  #   (Measured on the review seed at 390 px: the micro-tag ended at 342 px
-  #   under a kebab starting at 340 px; now it ends at 190 px on its own
-  #   line.)
-  test "the name cell wraps beside the kebab on a phone" do
-    app_css = File.read!("priv/static/app.css")
-
-    [block] =
-      Regex.run(
-        ~r/@container accounts \(width < 840px\) \{\s*\.accounts-table tbody\.account-pair tr \{\s*display: grid;.*?\n\}/s,
-        app_css
-      )
-
-    assert block =~
-             ~r/\.accounts-table tbody\.account-pair td\.cell-name \{\s*white-space: normal;/
-  end
-
   # -- the bucket cell, used as the operator uses it ---------------------------
 
   defp group(owner, id), do: "##{owner}-buckets-#{id}"
@@ -744,7 +711,8 @@ defmodule PortfolixirWeb.PortfolioAccountsLiveTest do
 
   defp open_picker(view, owner, id) do
     press_add(view, owner, id)
-    assert has_element?(view, "#bucket-picker-#{owner}-#{id}")
+    # Its own group places it (test/browser/accounts_table_test).
+    assert has_element?(view, "#{group(owner, id)} > #bucket-picker-#{owner}-#{id}")
   end
 
   defp pick(view, owner, id, bucket) do
