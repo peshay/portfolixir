@@ -211,9 +211,16 @@ defmodule Portfolixir.Catalog.LogoLookupTest do
       end
 
       security = %Security{provider: "manual", asset_class: "equity", name: name}
-      assert LogoLookup.find_url(security, req: [plug: answer]) == :skip
-      assert_received {:searched, searched}
-      assert {name, searched} == {name, query}
+      found = LogoLookup.find_url(security, req: [plug: answer])
+
+      searched =
+        receive do
+          {:searched, searched} -> searched
+        after
+          0 -> :not_asked
+        end
+
+      assert {name, found, searched} == {name, :skip, query}
     end
   end
 

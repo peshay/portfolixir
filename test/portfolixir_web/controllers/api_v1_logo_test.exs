@@ -56,13 +56,6 @@ defmodule PortfolixirWeb.ApiV1LogoTest do
   # As an API client (or the operator's agent), I want to read a security's
   # logo status, set a manual logo from a URL, remove it, and trigger
   # re-discovery, so logo coverage can be managed without shell access.
-  #
-  # User story (security review 2026-10-12, H61):
-  # As the operator who gives an agent its own named API token,
-  # I want a manual logo override, a logo removal and a logo rediscovery
-  # journaled under the token that asked for them, with the host the override
-  # was fetched from,
-  # so that the journal says which credential sent the instance to which host.
   test "a security without a logo reads as having none", %{conn: conn, security: security} do
     assert conn |> ask(:get, security) |> data() == %{
              "security_id" => security.id,
@@ -74,6 +67,12 @@ defmodule PortfolixirWeb.ApiV1LogoTest do
            }
   end
 
+  # User story (security review 2026-10-12, H61):
+  # As the operator who gives an agent its own named API token,
+  # I want a manual logo override, a logo removal and a logo rediscovery
+  # journaled under the token that asked for them, with the host the override
+  # was fetched from,
+  # so that the journal says which credential sent the instance to which host.
   test "PUT stores the image of a URL as a locked manual logo", %{
     conn: conn,
     security: security,
@@ -164,7 +163,7 @@ defmodule PortfolixirWeb.ApiV1LogoTest do
   # Acceptance criteria:
   # - A refusal is a 422 whose message names no host, address, status or
   #   inspected term, and stores nothing.
-  test "a refused PUT says why in a fixed message", %{conn: conn, security: security, dir: dir} do
+  test "a refused PUT says why in a fixed message", %{conn: conn, security: security} do
     png = &send_as(&1, "image/png", png())
     not_allowed = %{"logo" => ["image URL not allowed: use a public https address"]}
 
@@ -185,12 +184,11 @@ defmodule PortfolixirWeb.ApiV1LogoTest do
     ]
 
     for {name, body, answer, errors} <- refusals do
-      answer!(answer)
+      dir = answer!(answer)
       refused = conn |> ask(:put, security, "", body) |> json_response(422)
-      assert {name, refused} == {name, %{"errors" => errors}}
+      assert {name, refused, File.ls!(dir)} == {name, %{"errors" => errors}, []}
     end
 
-    assert File.ls!(dir) == []
     refute Catalog.logo_status(Catalog.get_security!(security.id)).has_logo
   end
 
