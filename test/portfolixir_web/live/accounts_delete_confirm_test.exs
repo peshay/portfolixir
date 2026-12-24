@@ -1,7 +1,8 @@
 defmodule PortfolixirWeb.AccountsDeleteConfirmTest do
-  use PortfolixirWeb.ConnCase
+  use PortfolixirWeb.ConnCase, async: true
 
   import Phoenix.LiveViewTest
+  import PortfolixirWeb.PageHelpers, only: [text: 3]
 
   alias Portfolixir.Actor
   alias Portfolixir.Ledger
@@ -31,12 +32,7 @@ defmodule PortfolixirWeb.AccountsDeleteConfirmTest do
   test "Delete asks even when the menu opened on a referenced account", %{conn: conn} do
     world = WorldFixtures.base_world(name: "Delete Asks", depot_name: "Depot Muster")
 
-    {:ok, tagesgeld} =
-      Portfolios.create_cash_account(owner(), %{
-        portfolio_id: world.portfolio.id,
-        name: "Tagesgeld",
-        currency_code: "EUR"
-      })
+    tagesgeld = WorldFixtures.cash!(world.portfolio, "Tagesgeld")
 
     booking =
       WorldFixtures.deposit!(
@@ -59,14 +55,7 @@ defmodule PortfolixirWeb.AccountsDeleteConfirmTest do
     refute Portfolios.get_cash_account(tagesgeld.id)
     refute has_element?(view, "#delete-blocked-dialog")
 
-    result =
-      view
-      |> element("#accounts-result")
-      |> render()
-      |> Floki.parse_fragment!()
-      |> Floki.text()
-
-    assert result =~ "“Tagesgeld” deleted."
+    assert text(view, "#accounts-result", sep: "") =~ "“Tagesgeld” deleted."
   end
 
   test "a depot's Delete asks with the depot's sentence and still refuses while it has bookings",

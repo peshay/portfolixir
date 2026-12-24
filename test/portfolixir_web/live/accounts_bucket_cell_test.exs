@@ -1,11 +1,11 @@
 defmodule PortfolixirWeb.AccountsBucketCellTest do
-  use PortfolixirWeb.ConnCase
+  use PortfolixirWeb.ConnCase, async: true
 
   import Phoenix.LiveViewTest
+  import Portfolixir.WorldFixtures, only: [base_world: 0, bucket!: 1]
 
   alias Portfolixir.Actor
   alias Portfolixir.Buckets
-  alias Portfolixir.Portfolios
 
   # User story (#806, review C9 — variant A, picked by the owner 2026-09-14):
   # As a local portfolio maintainer reading Accounts & depots,
@@ -26,32 +26,8 @@ defmodule PortfolixirWeb.AccountsBucketCellTest do
   # - "Tag separately" is in the row menu, not a fourth control in the cell;
   #   assignment, removal and the separate-tagging path still work.
 
-  defp world do
-    {:ok, portfolio} =
-      Portfolios.create_portfolio(Actor.owner_ui(), %{
-        name: "Cell World",
-        base_currency_code: "EUR"
-      })
-
-    {:ok, cash} =
-      Portfolios.create_cash_account(Actor.owner_ui(), %{
-        portfolio_id: portfolio.id,
-        name: "Cell Cash",
-        currency_code: "EUR"
-      })
-
-    {:ok, depot} =
-      Portfolios.create_securities_account(Actor.owner_ui(), %{
-        portfolio_id: portfolio.id,
-        name: "Cell Depot",
-        cash_account_id: cash.id
-      })
-
-    %{portfolio: portfolio, cash: cash, depot: depot}
-  end
-
   test "the role label renders once, in the head", %{conn: conn} do
-    world()
+    base_world()
     {:ok, _view, html} = live(conn, "/portfolios")
 
     # Once as the column head (with its ⓘ since #1090), once per row as the
@@ -65,7 +41,7 @@ defmodule PortfolixirWeb.AccountsBucketCellTest do
   end
 
   test "the bucket cell is readable without interacting", %{conn: conn} do
-    %{depot: depot} = world()
+    %{depot: depot} = base_world()
     {:ok, view, _html} = live(conn, "/portfolios")
 
     band = view |> element("#account-row-depot-#{depot.id}") |> render()
@@ -78,7 +54,7 @@ defmodule PortfolixirWeb.AccountsBucketCellTest do
   end
 
   test "the scope sub-line follows the split", %{conn: conn} do
-    %{cash: cash, depot: depot} = world()
+    %{cash: cash, depot: depot} = base_world()
     {:ok, view, _html} = live(conn, "/portfolios")
 
     view |> element("#account-kebab-#{depot.id}") |> render_click()
@@ -91,8 +67,8 @@ defmodule PortfolixirWeb.AccountsBucketCellTest do
   end
 
   test "Tag separately lives in the row menu and still splits the pair", %{conn: conn} do
-    %{cash: cash, depot: depot} = world()
-    {:ok, tag} = Buckets.create_bucket(Actor.owner_ui(), %{name: "Household"})
+    %{cash: cash, depot: depot} = base_world()
+    tag = bucket!("Household")
     :ok = Buckets.set_depot_default_buckets(Actor.owner_ui(), depot, [tag.id])
     :ok = Buckets.set_cash_account_buckets(Actor.owner_ui(), cash, [tag.id])
 

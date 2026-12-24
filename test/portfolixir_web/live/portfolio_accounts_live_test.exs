@@ -1,35 +1,27 @@
 defmodule PortfolixirWeb.PortfolioAccountsLiveTest do
-  use PortfolixirWeb.ConnCase
+  use PortfolixirWeb.ConnCase, async: true
 
   import Phoenix.LiveViewTest
+
+  import Portfolixir.WorldFixtures,
+    only: [
+      base_world: 1,
+      bucket!: 1,
+      bucket!: 2,
+      cash!: 2,
+      cash!: 3,
+      depot!: 3,
+      portfolio!: 1,
+      unique: 1
+    ]
+
+  import PortfolixirWeb.PageHelpers, only: [attribute: 3, text: 2]
 
   alias Portfolixir.Actor
   alias Portfolixir.Buckets
   alias Portfolixir.Portfolios
 
-  defp world do
-    {:ok, portfolio} =
-      Portfolios.create_portfolio(Actor.owner_ui(), %{
-        name: "Main",
-        base_currency_code: "EUR"
-      })
-
-    {:ok, cash} =
-      Portfolios.create_cash_account(Actor.owner_ui(), %{
-        portfolio_id: portfolio.id,
-        name: "Giro",
-        currency_code: "EUR"
-      })
-
-    {:ok, depot} =
-      Portfolios.create_securities_account(Actor.owner_ui(), %{
-        portfolio_id: portfolio.id,
-        cash_account_id: cash.id,
-        name: "Depot A"
-      })
-
-    %{portfolio: portfolio, cash: cash, depot: depot}
-  end
+  defp world, do: base_world(cash_name: "Giro", depot_name: "Depot A")
 
   # User story:
   # As a local portfolio maintainer with overdraft/reserve accounts,
@@ -84,12 +76,7 @@ defmodule PortfolixirWeb.PortfolioAccountsLiveTest do
   test "renders depot/cash pairs and unpaired cash accounts in one table", %{conn: conn} do
     %{portfolio: portfolio, cash: cash, depot: depot} = world()
 
-    {:ok, lone_cash} =
-      Portfolios.create_cash_account(Actor.owner_ui(), %{
-        portfolio_id: portfolio.id,
-        name: "Tagesgeld",
-        currency_code: "USD"
-      })
+    lone_cash = cash!(portfolio, "Tagesgeld", "USD")
 
     {:ok, view, html} = live(conn, "/portfolios")
 
@@ -134,12 +121,11 @@ defmodule PortfolixirWeb.PortfolioAccountsLiveTest do
   test "renders bucket memberships as scope/tag chips with color and title", %{conn: conn} do
     %{cash: cash, depot: depot} = world()
 
-    {:ok, scope} =
-      Buckets.create_bucket(Actor.owner_ui(), %{name: "Household", dimension: "scope"})
+    scope = bucket!("Household", "scope")
 
     {:ok, tag} =
       Buckets.create_bucket(Actor.owner_ui(), %{
-        name: "PP Import 2026-07-12 Broker Depot Transfer",
+        name: unique("PP Import 2026-07-12 Broker Depot Transfer"),
         color: "#0f766e"
       })
 
@@ -152,7 +138,7 @@ defmodule PortfolixirWeb.PortfolioAccountsLiveTest do
     assert depot_chips =~ "bucket-chip--scope"
     assert depot_chips =~ "Household"
     assert depot_chips =~ "--chip-color: #0f766e"
-    assert depot_chips =~ ~s(title="PP Import 2026-07-12 Broker Depot Transfer")
+    assert depot_chips =~ ~s(title="#{tag.name}")
 
     cash_chips = view |> element("#cash-buckets-#{cash.id}") |> render()
     assert cash_chips =~ "Household"
@@ -173,7 +159,7 @@ defmodule PortfolixirWeb.PortfolioAccountsLiveTest do
   test "adds and removes buckets as chips, with inline tag creation", %{conn: conn} do
     %{cash: cash, depot: depot} = world()
 
-    {:ok, tag} = Buckets.create_bucket(Actor.owner_ui(), %{name: "Retirement"})
+    tag = bucket!("Retirement")
 
     {:ok, view, _html} = live(conn, "/portfolios")
 
@@ -195,12 +181,13 @@ defmodule PortfolixirWeb.PortfolioAccountsLiveTest do
     assert Buckets.depot_default_bucket_ids(depot.id) == [tag.id]
 
     # Inline tag creation from the same picker.
+    typed = unique("Kids")
+
     view
     |> element("#bucket-create-form-depot-#{depot.id}")
-    |> render_submit(%{"bucket_name" => "Kids"})
+    |> render_submit(%{"bucket_name" => typed})
 
-    assert [%{name: "Kids"} = kids] =
-             Enum.filter(Buckets.list_buckets(), &(&1.name == "Kids"))
+    assert [kids] = Enum.filter(Buckets.list_buckets(), &(&1.name == typed))
 
     assert kids.dimension == "tag"
     assert Enum.sort(Buckets.depot_default_bucket_ids(depot.id)) == Enum.sort([tag.id, kids.id])
@@ -235,11 +222,8 @@ defmodule PortfolixirWeb.PortfolioAccountsLiveTest do
   test "adding a second scope bucket surfaces the exclusive-conflict message", %{conn: conn} do
     %{depot: depot} = world()
 
-    {:ok, scope_a} =
-      Buckets.create_bucket(Actor.owner_ui(), %{name: "Mine", dimension: "scope"})
-
-    {:ok, scope_b} =
-      Buckets.create_bucket(Actor.owner_ui(), %{name: "Partner", dimension: "scope"})
+    scope_a = bucket!("Mine", "scope")
+    scope_b = bucket!("Partner", "scope")
 
     :ok = Buckets.set_depot_default_buckets(Actor.owner_ui(), depot, [scope_a.id])
 
@@ -273,7 +257,8 @@ defmodule PortfolixirWeb.PortfolioAccountsLiveTest do
   # - Checked buckets and an inline new tag become the initial membership of
   #   both created records.
   test "creates a depot with its cash account and initial tags via the dialog", %{conn: conn} do
-    {:ok, tag} = Buckets.create_bucket(Actor.owner_ui(), %{name: "Household"})
+    tag = bucket!("Household")
+    typed = unique("Kids")
 
     {:ok, view, html} = live(conn, "/portfolios")
 
@@ -297,7 +282,7 @@ defmodule PortfolixirWeb.PortfolioAccountsLiveTest do
         "cash_name" => "Verrechnungskonto",
         "currency_code" => "EUR",
         "bucket_ids" => [to_string(tag.id)],
-        "new_tag" => "Kids"
+        "new_tag" => typed
       }
     })
     |> render_submit()
@@ -315,8 +300,7 @@ defmodule PortfolixirWeb.PortfolioAccountsLiveTest do
     assert Portfolios.count_portfolios() == 1
 
     # Initial buckets landed on both created records.
-    kids = Enum.find(Buckets.list_buckets(), &(&1.name == "Kids"))
-    assert kids
+    assert [kids] = Enum.filter(Buckets.list_buckets(), &(&1.name == typed))
     assert Enum.sort(Buckets.depot_default_bucket_ids(depot.id)) == Enum.sort([tag.id, kids.id])
     assert Enum.sort(Buckets.cash_account_bucket_ids(cash.id)) == Enum.sort([tag.id, kids.id])
   end
@@ -325,17 +309,8 @@ defmodule PortfolixirWeb.PortfolioAccountsLiveTest do
   # installation keeps binding new accounts to its earliest portfolio —
   # deterministic, no new "Default" record appears.
   test "creates a cash-account-only record bound to the earliest portfolio", %{conn: conn} do
-    {:ok, first} =
-      Portfolios.create_portfolio(Actor.owner_ui(), %{
-        name: "Alpha",
-        base_currency_code: "EUR"
-      })
-
-    {:ok, _b} =
-      Portfolios.create_portfolio(Actor.owner_ui(), %{
-        name: "Beta",
-        base_currency_code: "EUR"
-      })
+    first = portfolio!("Alpha")
+    portfolio!("Beta")
 
     {:ok, view, _html} = live(conn, "/portfolios")
 
@@ -388,11 +363,8 @@ defmodule PortfolixirWeb.PortfolioAccountsLiveTest do
   # Two scope buckets checked in the dialog are rejected before anything is
   # created — the exclusive invariant fails loud and early.
   test "the dialog rejects two initial scope buckets without creating records", %{conn: conn} do
-    {:ok, scope_a} =
-      Buckets.create_bucket(Actor.owner_ui(), %{name: "Mine", dimension: "scope"})
-
-    {:ok, scope_b} =
-      Buckets.create_bucket(Actor.owner_ui(), %{name: "Partner", dimension: "scope"})
+    scope_a = bucket!("Mine", "scope")
+    scope_b = bucket!("Partner", "scope")
 
     {:ok, view, _html} = live(conn, "/portfolios")
 
@@ -430,11 +402,7 @@ defmodule PortfolixirWeb.PortfolioAccountsLiveTest do
   # - API-created records appear with the API source label.
   # - The panel offers no create or edit controls.
   test "admin panel lists every portfolio record read-only", %{conn: conn} do
-    {:ok, ui} =
-      Portfolios.create_portfolio(Actor.owner_ui(), %{
-        name: "Mine",
-        base_currency_code: "EUR"
-      })
+    ui = portfolio!("Mine")
 
     {:ok, _api} =
       Portfolios.create_portfolio(Actor.api_token_rw("mcp"), %{
@@ -442,12 +410,7 @@ defmodule PortfolixirWeb.PortfolioAccountsLiveTest do
         base_currency_code: "USD"
       })
 
-    {:ok, _cash} =
-      Portfolios.create_cash_account(Actor.owner_ui(), %{
-        portfolio_id: ui.id,
-        name: "Cash EUR",
-        currency_code: "EUR"
-      })
+    cash!(ui, "Cash EUR")
 
     {:ok, view, _html} = live(conn, "/portfolios")
 
@@ -475,8 +438,7 @@ defmodule PortfolixirWeb.PortfolioAccountsLiveTest do
   # - The panel's summary is a `.disclosure-summary` with the defined
   #   chevron, which turns when the panel opens.
   test "the compatibility records open behind the spec'd disclosure", %{conn: conn} do
-    {:ok, _portfolio} =
-      Portfolios.create_portfolio(Actor.owner_ui(), %{name: "Mine", base_currency_code: "EUR"})
+    portfolio!("Mine")
 
     {:ok, view, _html} = live(conn, "/portfolios")
 
@@ -501,15 +463,10 @@ defmodule PortfolixirWeb.PortfolioAccountsLiveTest do
   test "a shared cash account renders its controls only on the first row", %{conn: conn} do
     %{portfolio: portfolio, cash: cash, depot: depot} = world()
 
-    {:ok, second} =
-      Portfolios.create_securities_account(Actor.owner_ui(), %{
-        portfolio_id: portfolio.id,
-        cash_account_id: cash.id,
-        name: "Depot B"
-      })
+    second = depot!(portfolio, cash, "Depot B")
 
     # Distinct sets keep the first band split, so the cash chips are visible.
-    {:ok, tag} = Buckets.create_bucket(Actor.owner_ui(), %{name: "Household"})
+    tag = bucket!("Household")
     :ok = Buckets.set_cash_account_buckets(Actor.owner_ui(), cash, [tag.id])
 
     {:ok, view, html} = live(conn, "/portfolios")
@@ -571,11 +528,7 @@ defmodule PortfolixirWeb.PortfolioAccountsLiveTest do
   test "the +N overflow chip expands the bucket cell in place", %{conn: conn} do
     %{depot: depot} = world()
 
-    tags =
-      for name <- ["Tag A", "Tag B", "Tag C", "Tag D", "Tag E", "Tag F"] do
-        {:ok, tag} = Buckets.create_bucket(Actor.owner_ui(), %{name: name})
-        tag
-      end
+    tags = Enum.map(["Tag A", "Tag B", "Tag C", "Tag D", "Tag E", "Tag F"], &bucket!/1)
 
     :ok = Buckets.set_depot_default_buckets(Actor.owner_ui(), depot, Enum.map(tags, & &1.id))
 
@@ -630,7 +583,7 @@ defmodule PortfolixirWeb.PortfolioAccountsLiveTest do
   test "equal bucket sets render one merged pair chip group with rowspan", %{conn: conn} do
     %{cash: cash, depot: depot} = world()
 
-    {:ok, tag} = Buckets.create_bucket(Actor.owner_ui(), %{name: "Household"})
+    tag = bucket!("Household")
     :ok = Buckets.set_depot_default_buckets(Actor.owner_ui(), depot, [tag.id])
     :ok = Buckets.set_cash_account_buckets(Actor.owner_ui(), cash, [tag.id])
 
@@ -694,7 +647,7 @@ defmodule PortfolixirWeb.PortfolioAccountsLiveTest do
   test "merged pair chip edits write both owners", %{conn: conn} do
     %{cash: cash, depot: depot} = world()
 
-    {:ok, tag} = Buckets.create_bucket(Actor.owner_ui(), %{name: "Retirement"})
+    tag = bucket!("Retirement")
 
     {:ok, view, _html} = live(conn, "/portfolios")
 
@@ -713,12 +666,13 @@ defmodule PortfolixirWeb.PortfolioAccountsLiveTest do
     assert has_element?(view, "#pair-buckets-#{depot.id}")
 
     # Inline tag creation also lands on both owners.
+    typed = unique("Kids")
+
     view
     |> element("#bucket-create-form-pair-#{depot.id}")
-    |> render_submit(%{"bucket_name" => "Kids"})
+    |> render_submit(%{"bucket_name" => typed})
 
-    kids = Enum.find(Buckets.list_buckets(), &(&1.name == "Kids"))
-    assert kids
+    assert [kids] = Enum.filter(Buckets.list_buckets(), &(&1.name == typed))
     assert Enum.sort(Buckets.depot_default_bucket_ids(depot.id)) == Enum.sort([tag.id, kids.id])
     assert Enum.sort(Buckets.cash_account_bucket_ids(cash.id)) == Enum.sort([tag.id, kids.id])
 
@@ -741,11 +695,8 @@ defmodule PortfolixirWeb.PortfolioAccountsLiveTest do
   test "pair write of a second scope bucket surfaces the conflict", %{conn: conn} do
     %{cash: cash, depot: depot} = world()
 
-    {:ok, scope_a} =
-      Buckets.create_bucket(Actor.owner_ui(), %{name: "Mine", dimension: "scope"})
-
-    {:ok, scope_b} =
-      Buckets.create_bucket(Actor.owner_ui(), %{name: "Partner", dimension: "scope"})
+    scope_a = bucket!("Mine", "scope")
+    scope_b = bucket!("Partner", "scope")
 
     :ok = Buckets.set_depot_default_buckets(Actor.owner_ui(), depot, [scope_a.id])
     :ok = Buckets.set_cash_account_buckets(Actor.owner_ui(), cash, [scope_a.id])
@@ -775,7 +726,7 @@ defmodule PortfolixirWeb.PortfolioAccountsLiveTest do
   test "diverged bucket sets auto-split the pair into per-entity chips", %{conn: conn} do
     %{cash: cash, depot: depot} = world()
 
-    {:ok, tag} = Buckets.create_bucket(Actor.owner_ui(), %{name: "Household"})
+    tag = bucket!("Household")
     :ok = Buckets.set_depot_default_buckets(Actor.owner_ui(), depot, [tag.id])
 
     {:ok, view, _html} = live(conn, "/portfolios")
@@ -798,11 +749,7 @@ defmodule PortfolixirWeb.PortfolioAccountsLiveTest do
   test "more than four chips collapse into a +N overflow chip", %{conn: conn} do
     %{depot: depot} = world()
 
-    tags =
-      for name <- ["Tag A", "Tag B", "Tag C", "Tag D", "Tag E", "Tag F"] do
-        {:ok, tag} = Buckets.create_bucket(Actor.owner_ui(), %{name: name})
-        tag
-      end
+    tags = Enum.map(["Tag A", "Tag B", "Tag C", "Tag D", "Tag E", "Tag F"], &bucket!/1)
 
     :ok = Buckets.set_depot_default_buckets(Actor.owner_ui(), depot, Enum.map(tags, & &1.id))
 
@@ -867,33 +814,10 @@ defmodule PortfolixirWeb.PortfolioAccountsLiveTest do
   test "sorts depot bands by downcased name and appends lone cash accounts", %{conn: conn} do
     %{portfolio: portfolio, cash: cash, depot: depot} = world()
 
-    {:ok, _zeta} =
-      Portfolios.create_securities_account(Actor.owner_ui(), %{
-        portfolio_id: portfolio.id,
-        cash_account_id: cash.id,
-        name: "zeta depot"
-      })
-
-    {:ok, _beta} =
-      Portfolios.create_securities_account(Actor.owner_ui(), %{
-        portfolio_id: portfolio.id,
-        cash_account_id: cash.id,
-        name: "beta"
-      })
-
-    {:ok, _money} =
-      Portfolios.create_cash_account(Actor.owner_ui(), %{
-        portfolio_id: portfolio.id,
-        name: "money market",
-        currency_code: "EUR"
-      })
-
-    {:ok, _alpha_cash} =
-      Portfolios.create_cash_account(Actor.owner_ui(), %{
-        portfolio_id: portfolio.id,
-        name: "Alpha Cash",
-        currency_code: "EUR"
-      })
+    depot!(portfolio, cash, "zeta depot")
+    depot!(portfolio, cash, "beta")
+    cash!(portfolio, "money market")
+    cash!(portfolio, "Alpha Cash")
 
     {:ok, _view, html} = live(conn, "/portfolios")
 
@@ -915,7 +839,7 @@ defmodule PortfolixirWeb.PortfolioAccountsLiveTest do
   # write an assignment.
   test "malformed and stale chip payloads are ignored without a write", %{conn: conn} do
     %{depot: depot, cash: cash} = world()
-    {:ok, tag} = Buckets.create_bucket(Actor.owner_ui(), %{name: "Retirement"})
+    tag = bucket!("Retirement")
     :ok = Buckets.set_depot_default_buckets(Actor.owner_ui(), depot, [tag.id])
 
     {:ok, view, _html} = live(conn, "/portfolios")
@@ -962,7 +886,7 @@ defmodule PortfolixirWeb.PortfolioAccountsLiveTest do
   # so that the stale picker fails with a refresh hint instead of a crash.
   test "adding a bucket deleted meanwhile shows the refresh hint", %{conn: conn} do
     %{depot: depot} = world()
-    {:ok, tag} = Buckets.create_bucket(Actor.owner_ui(), %{name: "Retirement"})
+    tag = bucket!("Retirement")
 
     {:ok, view, _html} = live(conn, "/portfolios")
 
@@ -991,8 +915,7 @@ defmodule PortfolixirWeb.PortfolioAccountsLiveTest do
   test "inline tag creation refuses a scope bucket's name and bad names", %{conn: conn} do
     %{depot: depot} = world()
 
-    {:ok, _scope} =
-      Buckets.create_bucket(Actor.owner_ui(), %{name: "Household", dimension: "scope"})
+    scope = bucket!("Household", "scope")
 
     {:ok, view, _html} = live(conn, "/portfolios")
 
@@ -1005,7 +928,7 @@ defmodule PortfolixirWeb.PortfolioAccountsLiveTest do
     html =
       view
       |> element("#bucket-create-form-pair-#{depot.id}")
-      |> render_submit(%{"bucket_name" => "Household"})
+      |> render_submit(%{"bucket_name" => scope.name})
 
     assert html =~ "belongs to a scope bucket"
     assert Buckets.depot_default_bucket_ids(depot.id) == []
@@ -1153,36 +1076,19 @@ defmodule PortfolixirWeb.PortfolioAccountsLiveTest do
   test "a depot name another depot answers to fails before creating the cash account", %{
     conn: conn
   } do
-    portfolio = Portfolios.default_portfolio(Portfolixir.Actor.owner_ui())
-
-    {:ok, cash} =
-      Portfolios.create_cash_account(Portfolixir.Actor.owner_ui(), %{
-        portfolio_id: portfolio.id,
-        name: "Giro",
-        currency_code: "EUR"
-      })
-
-    {:ok, depot} =
-      Portfolios.create_securities_account(Portfolixir.Actor.owner_ui(), %{
-        portfolio_id: portfolio.id,
-        cash_account_id: cash.id,
-        name: "Depot"
-      })
+    portfolio = Portfolios.default_portfolio(Actor.owner_ui())
+    cash = cash!(portfolio, "Giro")
+    depot = depot!(portfolio, cash, "Depot")
 
     {:ok, _} =
-      Portfolios.update_securities_account(Portfolixir.Actor.owner_ui(), depot, %{
-        name: "Broker depot"
-      })
+      Portfolios.update_securities_account(Actor.owner_ui(), depot, %{name: "Broker depot"})
 
     {:ok, view, _html} = live(conn, "/portfolios")
 
+    view |> element("#add-account-button") |> render_click()
+    view |> element("#account-form-dialog button[phx-value-mode='depot']") |> render_click()
+
     for taken <- ["Broker depot", "Depot"] do
-      view |> element("#add-account-button") |> render_click()
-
-      view
-      |> element("#account-form-dialog button[phx-value-mode='depot']")
-      |> render_click()
-
       html =
         view
         |> form("#account-dialog-form", %{
@@ -1200,18 +1106,12 @@ defmodule PortfolixirWeb.PortfolioAccountsLiveTest do
 
       # Since #921 (pick H8.3) the refusal names the depot by its name, in
       # the rename dialog's words, never by its internal number.
-      error =
-        view
-        |> element("#account-dialog-form .field-error")
-        |> render()
-        |> Floki.parse_fragment!()
-        |> Floki.text()
+      error = text(view, "#account-dialog-form .field-error")
 
+      assert error =~ "“#{taken}”"
       assert error =~ "“Broker depot”"
       refute error =~ "##{depot.id}"
       assert Enum.map(Portfolios.list_cash_accounts(), & &1.name) == ["Giro"]
-
-      view |> element("#account-form-dialog header button.icon-button") |> render_click()
     end
   end
 
@@ -1238,8 +1138,7 @@ defmodule PortfolixirWeb.PortfolioAccountsLiveTest do
   # unusable names,
   # so that the creation flow fails loud before any record is written.
   test "the dialog rejects a scope-named or unusable new tag before creating", %{conn: conn} do
-    {:ok, _scope} =
-      Buckets.create_bucket(Actor.owner_ui(), %{name: "Household", dimension: "scope"})
+    scope = bucket!("Household", "scope")
 
     {:ok, view, _html} = live(conn, "/portfolios")
 
@@ -1252,7 +1151,7 @@ defmodule PortfolixirWeb.PortfolioAccountsLiveTest do
     html =
       view
       |> form("#account-dialog-form", %{
-        "account" => %{"cash_name" => "Cash", "currency_code" => "EUR", "new_tag" => "Household"}
+        "account" => %{"cash_name" => "Cash", "currency_code" => "EUR", "new_tag" => scope.name}
       })
       |> render_submit()
 
@@ -1277,7 +1176,7 @@ defmodule PortfolixirWeb.PortfolioAccountsLiveTest do
   # A cash-only creation also honors the initial buckets (there is no depot to
   # tag, only the new cash account).
   test "cash-only creation tags the new account with the initial buckets", %{conn: conn} do
-    {:ok, tag} = Buckets.create_bucket(Actor.owner_ui(), %{name: "Household"})
+    tag = bucket!("Household")
 
     {:ok, view, _html} = live(conn, "/portfolios")
 
@@ -1469,12 +1368,7 @@ defmodule PortfolixirWeb.PortfolioAccountsLiveTest do
         view |> element("#set-balance-#{cash.id}") |> render_click()
         view |> form("#balance-dialog form", %{"balance" => balance}) |> render_submit()
 
-        view
-        |> element("#balance-dialog [data-role='balance-error']")
-        |> render()
-        |> Floki.parse_fragment!()
-        |> Floki.text()
-        |> String.trim()
+        text(view, "#balance-dialog [data-role='balance-error']")
       end
 
       too_long = %{"date" => "2026-06-01", "amount" => "123456789012345"}
@@ -1510,11 +1404,7 @@ defmodule PortfolixirWeb.PortfolioAccountsLiveTest do
   test "the overflow toggle keeps a stable id across expand and collapse", %{conn: conn} do
     %{depot: depot} = world()
 
-    tags =
-      for name <- ["Tag A", "Tag B", "Tag C", "Tag D", "Tag E"] do
-        {:ok, tag} = Buckets.create_bucket(Actor.owner_ui(), %{name: name})
-        tag
-      end
+    tags = Enum.map(["Tag A", "Tag B", "Tag C", "Tag D", "Tag E"], &bucket!/1)
 
     :ok = Buckets.set_depot_default_buckets(Actor.owner_ui(), depot, Enum.map(tags, & &1.id))
     {:ok, view, _html} = live(conn, "/portfolios")
@@ -1575,19 +1465,13 @@ defmodule PortfolixirWeb.PortfolioAccountsLiveTest do
     |> render_click()
 
     picker = view |> element("#bucket-picker-pair-#{depot.id}") |> render()
-    parsed = Floki.parse_fragment!(picker)
 
-    assert parsed |> Floki.find(".bucket-picker__caption") |> Floki.text() |> String.trim() ==
+    assert text(picker, ".bucket-picker__caption") ==
              "Buckets gelten für Depot & Verrechnungskonto"
 
-    assert parsed |> Floki.find("input[name='bucket_name']") |> Floki.attribute("placeholder") ==
-             ["Neuer Bucket"]
-
-    assert parsed |> Floki.find("input[name='bucket_name']") |> Floki.attribute("aria-label") ==
-             ["Neuer Bucket"]
-
-    assert parsed |> Floki.find(".bucket-picker__create button") |> Floki.text() |> String.trim() ==
-             "Bucket anlegen"
+    assert attribute(picker, "input[name='bucket_name']", "placeholder") == "Neuer Bucket"
+    assert attribute(picker, "input[name='bucket_name']", "aria-label") == "Neuer Bucket"
+    assert text(picker, ".bucket-picker__create button") == "Bucket anlegen"
 
     refute picker =~ ~r/\bTags?\b/
   end

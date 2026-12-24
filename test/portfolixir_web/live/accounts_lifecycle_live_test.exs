@@ -2,27 +2,27 @@ defmodule PortfolixirWeb.AccountsLifecycleLiveTest do
   # ADR-0050 §4, §11, §12 on Accounts & depots (L5a, #328; board
   # 01-accounts-lifecycle, pick G1-A: the existing row menu, one dialog per
   # action; board 13-l5a-merged-from, G13.1-A). Every name is synthetic.
-  use PortfolixirWeb.ConnCase
+  use PortfolixirWeb.ConnCase, async: true
 
   import Phoenix.LiveViewTest
+  import Portfolixir.StoredRows, only: [overwrite!: 2, store_cash!: 2]
+
+  import Portfolixir.WorldFixtures,
+    only: [bucket!: 1, cash!: 2, cash!: 3, deposit!: 3, depot!: 3, portfolio!: 1]
+
+  import PortfolixirWeb.PageHelpers, only: [attribute: 3, text: 3, texts: 3]
 
   alias Portfolixir.Actor
   alias Portfolixir.Buckets
-  alias Portfolixir.Journal
-  alias Portfolixir.Ledger
   alias Portfolixir.Lifecycle
   alias Portfolixir.Portfolios
-  alias Portfolixir.Portfolios.CashAccount
-  alias Portfolixir.Repo
 
   defp world do
-    {:ok, portfolio} =
-      Portfolios.create_portfolio(Actor.owner_ui(), %{name: "Main", base_currency_code: "EUR"})
-
+    portfolio = portfolio!("Main")
     giro = cash!(portfolio, "Giro")
-    depot = depot!(portfolio, "Depot 1", giro)
+    depot = depot!(portfolio, giro, "Depot 1")
     old = cash!(portfolio, "Tagesgeld (alt)")
-    depot_2 = depot!(portfolio, "Depot 2", old)
+    depot_2 = depot!(portfolio, old, "Depot 2")
     festgeld = cash!(portfolio, "Festgeld", "USD")
 
     %{
@@ -80,7 +80,7 @@ defmodule PortfolixirWeb.AccountsLifecycleLiveTest do
 
   test "the repeated row of a shared cash account carries no kebab", %{conn: conn} do
     w = world()
-    depot_3 = depot!(w.portfolio, "Depot 3", w.giro)
+    depot_3 = depot!(w.portfolio, w.giro, "Depot 3")
     {:ok, view, _html} = live(conn, "/portfolios")
 
     assert has_element?(view, "#account-row-depot-#{w.depot.id} #cash-kebab-#{w.giro.id}")
@@ -129,7 +129,7 @@ defmodule PortfolixirWeb.AccountsLifecycleLiveTest do
   test "the rename dialog says when the old name is not kept", %{conn: conn} do
     w = world()
     # A name two accounts shared before the name guard existed.
-    legacy_cash!(w.portfolio, "Giro")
+    store_cash!(w.portfolio, "Giro")
 
     {:ok, view, _html} = live(conn, "/portfolios")
     open_menu_item(view, "cash", w.giro.id, "rename")
@@ -149,7 +149,7 @@ defmodule PortfolixirWeb.AccountsLifecycleLiveTest do
   #   with no error and no write; the stored name stays as it was.
   test "saving an untrimmed legacy name unchanged writes nothing", %{conn: conn} do
     w = world()
-    legacy = legacy_cash!(w.portfolio, "Tagesgeld ")
+    legacy = store_cash!(w.portfolio, "Tagesgeld ")
     _twin = cash!(w.portfolio, "Tagesgeld")
 
     {:ok, view, _html} = live(conn, "/portfolios")
@@ -222,16 +222,7 @@ defmodule PortfolixirWeb.AccountsLifecycleLiveTest do
   } do
     w = world()
 
-    {:ok, _} =
-      Ecto.Multi.new()
-      |> Ecto.Multi.update(:account, Ecto.Changeset.change(w.giro, former_names: ["Festgeld"]))
-      |> Journal.record(Actor.owner_ui(),
-        resource_type: "cash_account",
-        operation: :update,
-        source: :account,
-        before: w.giro
-      )
-      |> Repo.transaction()
+    overwrite!(w.giro, former_names: ["Festgeld"])
 
     {:ok, view, _html} = live(conn, "/portfolios")
 
@@ -240,7 +231,7 @@ defmodule PortfolixirWeb.AccountsLifecycleLiveTest do
 
     # The field is named by its label (#1191, Sprint 21 γ8; board 08 "found
     # while drawing" 2): the sentence no longer starts with its verb.
-    assert text(view, "#rename-error") ==
+    assert text(view, "#rename-error", sep: "") ==
              ~s|Former names include "Festgeld", the name of cash account ##{w.festgeld.id} | <>
                "in this portfolio"
 
@@ -263,23 +254,14 @@ defmodule PortfolixirWeb.AccountsLifecycleLiveTest do
   } do
     w = world()
 
-    {:ok, _} =
-      Ecto.Multi.new()
-      |> Ecto.Multi.update(:account, Ecto.Changeset.change(w.giro, former_names: ["Festgeld"]))
-      |> Journal.record(Actor.owner_ui(),
-        resource_type: "cash_account",
-        operation: :update,
-        source: :account,
-        before: w.giro
-      )
-      |> Repo.transaction()
+    overwrite!(w.giro, former_names: ["Festgeld"])
 
     {:ok, view, _html} = live(conn, "/portfolios?locale=de")
 
     open_menu_item(view, "cash", w.giro.id, "rename")
     view |> form("#rename-form", rename: %{name: "Hauptkonto"}) |> render_submit()
 
-    assert text(view, "#rename-error") ==
+    assert text(view, "#rename-error", sep: "") ==
              "Frühere Namen enthalten „Festgeld“, den Namen von Verrechnungskonto " <>
                "##{w.festgeld.id} in diesem Portfolio"
 
@@ -391,8 +373,9 @@ defmodule PortfolixirWeb.AccountsLifecycleLiveTest do
   # - A depot with bookings names its bookings the same way.
   test "a referenced account's delete opens the refusal with Merge instead", %{conn: conn} do
     w = world()
-    deposit!(w.portfolio, w.old, "100.00", ~D[2025-01-02])
-    deposit!(w.portfolio, w.old, "50.00", ~D[2025-01-03])
+    old = %{portfolio: w.portfolio, cash: w.old}
+    deposit!(old, "100.00", ~D[2025-01-02])
+    deposit!(old, "50.00", ~D[2025-01-03])
 
     {:ok, view, _html} = live(conn, "/portfolios")
     view |> element("#cash-kebab-#{w.old.id}") |> render_click()
@@ -431,8 +414,7 @@ defmodule PortfolixirWeb.AccountsLifecycleLiveTest do
   #   disappears.
   test "an unreferenced account is deleted after one confirmation", %{conn: conn} do
     w = world()
-    {:ok, tag} = Buckets.create_bucket(Actor.owner_ui(), %{name: "Reserve"})
-    :ok = Buckets.set_cash_account_buckets(Actor.owner_ui(), w.festgeld, [tag.id])
+    :ok = Buckets.set_cash_account_buckets(Actor.owner_ui(), w.festgeld, [bucket!("Reserve").id])
 
     {:ok, view, _html} = live(conn, "/portfolios")
     view |> element("#cash-kebab-#{w.festgeld.id}") |> render_click()
@@ -472,7 +454,7 @@ defmodule PortfolixirWeb.AccountsLifecycleLiveTest do
     row = "#account-row-cash-#{tagesgeld.id}"
     today = Portfolixir.Clock.today() |> Calendar.strftime("%d.%m.%Y")
 
-    assert text(view, "#{row} [data-role='account-merged-from']") =~
+    assert text(view, "#{row} [data-role='account-merged-from']", sep: "") =~
              "zusammengeführt aus Tagesgeld 2 · #{today}"
 
     former = view |> element("#{row} [data-role='account-former']") |> render()
@@ -485,7 +467,7 @@ defmodule PortfolixirWeb.AccountsLifecycleLiveTest do
     merge_cash!(third, tagesgeld)
     {:ok, view, _html} = live(conn, "/portfolios?locale=de")
 
-    assert text(view, "#{row} [data-role='account-merged-from']") =~
+    assert text(view, "#{row} [data-role='account-merged-from']", sep: "") =~
              "zusammengeführt aus Tagesgeld 3 · #{today} +1"
 
     open_menu_item(view, "cash", tagesgeld.id, "rename")
@@ -550,68 +532,16 @@ defmodule PortfolixirWeb.AccountsLifecycleLiveTest do
     view |> element("#account-row-menu-#{id} [data-role='menu-#{item}']") |> render_click()
   end
 
-  # The line's words without its markup: since Sprint 17 V1 (G2-A ⑤) the
-  # date of the merged-from line is a link.
-  defp text(view, selector) do
-    view
-    |> element(selector)
-    |> render()
-    |> Floki.parse_fragment!()
-    |> Floki.text()
-    |> String.split()
-    |> Enum.join(" ")
-  end
+  defp items(view, menu),
+    do: view |> element(menu) |> texts(".row-context-menu__item", sep: "")
 
-  defp items(view, menu) do
-    view
-    |> element(menu)
-    |> render()
-    |> Floki.parse_fragment!()
-    |> Floki.find(".row-context-menu__item")
-    |> Enum.map(&(&1 |> Floki.text() |> String.trim()))
-  end
-
-  defp former_names(view) do
-    view
-    |> element("#rename-dialog [data-role='former-names']")
-    |> render()
-    |> Floki.parse_fragment!()
-    |> Floki.find("li [data-role='former-name']")
-    |> Enum.map(&(&1 |> Floki.text() |> String.trim()))
-  end
-
-  defp label(view, selector) do
-    view
-    |> element(selector)
-    |> render()
-    |> Floki.parse_fragment!()
-    |> Floki.attribute("aria-label")
-    |> List.first()
-  end
-
-  # A second account under one name, as two accounts could share one before
-  # the name guard existed (ADR-0050 §4): written past the changeset's guard,
-  # journaled like any write.
-  defp legacy_cash!(portfolio, name) do
-    {:ok, %{account: account}} =
-      Ecto.Multi.new()
-      |> Ecto.Multi.insert(
-        :account,
-        Ecto.Changeset.change(%CashAccount{}, %{
-          portfolio_id: portfolio.id,
-          name: name,
-          currency_code: "EUR"
-        })
+  defp former_names(view),
+    do:
+      texts(view, "#rename-dialog [data-role='former-names'] li [data-role='former-name']",
+        sep: ""
       )
-      |> Journal.record(Actor.owner_ui(),
-        resource_type: "cash_account",
-        operation: :create,
-        source: :account
-      )
-      |> Repo.transaction()
 
-    account
-  end
+  defp label(view, selector), do: attribute(view, selector, "aria-label")
 
   defp merge_cash!(source, target) do
     {:ok, preview} = Lifecycle.preview_cash_merge(source.id, target.id)
@@ -620,41 +550,5 @@ defmodule PortfolixirWeb.AccountsLifecycleLiveTest do
       Lifecycle.merge_cash_account(Actor.owner_ui(), source.id, target.id, %{
         plan_digest: preview.plan_digest
       })
-  end
-
-  defp cash!(portfolio, name, currency \\ "EUR") do
-    {:ok, cash} =
-      Portfolios.create_cash_account(Actor.owner_ui(), %{
-        portfolio_id: portfolio.id,
-        name: name,
-        currency_code: currency
-      })
-
-    cash
-  end
-
-  defp depot!(portfolio, name, cash) do
-    {:ok, depot} =
-      Portfolios.create_securities_account(Actor.owner_ui(), %{
-        portfolio_id: portfolio.id,
-        name: name,
-        cash_account_id: cash.id
-      })
-
-    depot
-  end
-
-  defp deposit!(portfolio, account, amount, date) do
-    {:ok, tx} =
-      Ledger.create_transaction(Actor.owner_ui(), %{
-        portfolio_id: portfolio.id,
-        cash_account_id: account.id,
-        type: "deposit",
-        date: date,
-        gross_amount: amount,
-        currency_code: account.currency_code
-      })
-
-    tx
   end
 end
