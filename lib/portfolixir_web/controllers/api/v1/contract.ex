@@ -57,9 +57,10 @@ defmodule PortfolixirWeb.Api.V1.Contract do
       tools: [],
       parameters: [
         "GET /api/v1/portfolios/:portfolio_id/income (portfolixir.portfolios.income), " <>
-          "/external_flows and /costs (portfolixir.cashflow.external_flows, " <>
-          "portfolixir.cashflow.costs): annual, positions, transactions and excluded hold " <>
-          "the bookings dated up to today; computation_basis.window states the rule",
+          "GET /api/v1/external_flows (portfolixir.cashflow.external_flows) and GET " <>
+          "/api/v1/costs (portfolixir.cashflow.costs), whose descriptions say the same: " <>
+          "annual and excluded, and the income's positions and transactions, hold the " <>
+          "bookings dated up to today; computation_basis.window states the rule",
         "GET /api/v1/cash_accounts/:id/merge_preview (portfolixir.cash_accounts.merge_preview): " <>
           "the balance of source, target and each outcome, and other_accounts' " <>
           "balance_before and balance_after, are the balances GET /api/v1/cash_accounts " <>

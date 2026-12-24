@@ -30,6 +30,7 @@ defmodule Portfolixir.Lifecycle.MergeIdentityCheckTest do
     only: [
       cash!: 2,
       create_security!: 1,
+      day: 1,
       deliver_untraded!: 4,
       deposit!: 3,
       depot!: 3,
@@ -149,6 +150,67 @@ defmodule Portfolixir.Lifecycle.MergeIdentityCheckTest do
              %{date: ~D[2025-01-03], securities_account_id: depot.id, security_id: target.id}
 
     assert {dec(failure.expected), dec(failure.actual)} == {dec("14"), dec("15")}
+    assert fingerprint() == before
+  end
+
+  # User story (#1689; ADR-0004, amendment of 2026-12-24):
+  # As the operator merging accounts, depots or securities that hold a booking
+  # dated ahead,
+  # I want the merge to check that booking's day too, though no balance and no
+  # holding shows it yet,
+  # so that a wrong write is found at the merge and not on the day it counts.
+  #
+  # Acceptance criteria:
+  # - Only the source's booking of next month lands other than planned: each of
+  #   the three merges answers {:identity_check_failed, ...} on that day with
+  #   the planned and the written figure, and every table is unchanged.
+  test "every merge checks the day of a booking dated ahead", ctx do
+    later = day(30)
+    cash = cash!(ctx.portfolio, "Savings")
+    old_cash = cash!(ctx.portfolio, "Savings (old)")
+    deposit!(%{portfolio: ctx.portfolio, cash: cash}, "500.00", ~D[2025-01-02])
+    deposit!(%{portfolio: ctx.portfolio, cash: old_cash}, "250.00", later)
+
+    depot = depot!(ctx.portfolio, cash, "Depot 1")
+    old_depot = depot!(ctx.portfolio, cash, "Depot 2")
+    security = security!("Synthetic Identity ETF")
+    duplicate = security!("Synthetic Identity ETF")
+
+    for {depot, security, quantity, date} <- [
+          {depot, security, "10", ~D[2025-01-02]},
+          {old_depot, security, "4", later},
+          {depot, duplicate, "4", later}
+        ],
+        do:
+          deliver_untraded!(%{portfolio: ctx.portfolio, depot: depot}, security, quantity,
+            date: date
+          )
+
+    MisplannedWrite.install!([
+      {"cash_account_id", "gross_amount"},
+      {"securities_account_id", "quantity"},
+      {"security_id", "quantity"}
+    ])
+
+    before = fingerprint()
+
+    for {preview, merge, source, target, planned, written} <- [
+          {&Lifecycle.preview_cash_merge/2, &Lifecycle.merge_cash_account/4, old_cash, cash,
+           "750", "751"},
+          {&Lifecycle.preview_depot_merge/2, &Lifecycle.merge_depot/4, old_depot, depot, "14",
+           "15"},
+          {&Lifecycle.preview_security_merge/2, &Lifecycle.merge_security/4, duplicate, security,
+           "14", "15"}
+        ] do
+      {:ok, plan} = preview.(source.id, target.id)
+
+      assert {:error, {:identity_check_failed, failure}} =
+               merge.(agent(), source.id, target.id, consent(plan))
+
+      assert {failure.date, dec(failure.expected), dec(failure.actual)} ==
+               {later, dec(planned), dec(written)}
+    end
+
     assert fingerprint() == before
   end
 

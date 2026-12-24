@@ -94,7 +94,8 @@ and stored rows and import files would remain to decide).
    list of payments, what they name as left out for want of a rate), and an
    account's balance before and after a merge.
 2. **A list of the bookings themselves shows every one**, a booking dated
-   ahead included, so that it is seen and corrected.
+   ahead included, so that it is seen and corrected. The sums per kind and
+   the running balance beside its rows count such a booking too.
 
 *Why.* The Cash flow reports and the merge preview folded every stored
 booking, so a report opened a year that had not begun while no balance held

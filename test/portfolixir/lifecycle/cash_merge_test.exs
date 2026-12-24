@@ -650,6 +650,30 @@ defmodule Portfolixir.Lifecycle.CashMergeTest do
       assert dec(Ledger.cash_balances(as_of: later)[ctx.target.id]) == dec("920")
     end
 
+    # User story (#1689; ADR-0004, amendment of 2026-12-24):
+    # As the operator folding an account into one whose balance is set for a
+    # day ahead,
+    # I want that set balance to take in what the other account holds by then,
+    # a booking dated ahead included,
+    # so that the merged account reads the sum of both on that day too.
+    #
+    # Acceptance criteria:
+    # - The source holds 400 and gets 70 in 30 days; the target's balance is
+    #   set to 500 for the day 40 days ahead.
+    # - The merge restates it as 500 + 470 = 970, and every day, the ones ahead
+    #   included, reads the sum of what both accounts read before.
+    test "a set balance dated ahead takes in what the other account holds by then", ctx do
+      book!(ctx, ctx.source, "deposit", "400.00", ~D[2025-01-02])
+      book!(ctx, ctx.source, "deposit", "70.00", day(30))
+      anchor = stated_balance!(ctx.target, "500.00", day(40))
+
+      oracle = daily_sums(ctx, [])
+      merge!(ctx, false)
+
+      assert dec(Repo.get!(Transaction, anchor.id).gross_amount) == dec("970")
+      assert merged_balances(ctx, Map.keys(oracle)) == oracle
+    end
+
     # User story (R-016, #1522; §16 invariant 9, its note of 2026-12-04):
     # As the operator collapsing a booking both cash accounts settled, where
     # a view holds its other leg and neither of the two accounts,

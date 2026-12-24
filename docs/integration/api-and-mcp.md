@@ -2918,7 +2918,9 @@ Example quote sync response:
     `after`, each `quantity`, `cost_basis`, `avg_cost` and `realized_result`;
     `target` is `null` where the target holds no booking of it),
     `rounding_differences`, `cash_accounts` (each cash account a
-    collapsed booking changes, with `balance_before` and `balance_after`)
+    collapsed booking names, with `balance_before` and `balance_after`, each
+    as `GET /api/v1/cash_accounts` reports a balance today, so the two are
+    equal for a collapsed booking dated ahead, issue #1689)
     and `flow_changes` (each external flow a collapse removes or moves,
     so the change in the time-weighted return is visible; every entry
     carries `kind`, `cash_account_id`, `securities_account_id`,

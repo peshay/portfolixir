@@ -3193,8 +3193,11 @@ Beispiel-Antwort für Kurssynchronisierung:
     `target` und `after`, je `quantity`, `cost_basis`, `avg_cost` und
     `realized_result`; `target` ist `null`, wo das Ziel keine Buchung davon
     hält), `rounding_differences`, `cash_accounts` (jedes
-    Verrechnungskonto, das eine entfernte gleiche Buchung ändert, mit
-    `balance_before` und `balance_after`) und `flow_changes` (jeder externe
+    Verrechnungskonto, auf dem eine entfernte gleiche Buchung steht, mit
+    `balance_before` und `balance_after`, je wie
+    `GET /api/v1/cash_accounts` einen Saldo heute meldet; bei einer
+    entfernten Buchung mit Datum nach heute sind beide also gleich, Issue
+    #1689) und `flow_changes` (jeder externe
     Fluss, den das Entfernen gleicher Buchungen wegnimmt oder verschiebt,
     damit die Änderung der zeitgewichteten Rendite sichtbar ist; jeder
     Eintrag trägt `kind`, `cash_account_id`, `securities_account_id`,
