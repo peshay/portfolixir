@@ -289,6 +289,10 @@ defmodule Portfolixir.Portfolios.Performance.IRRTest do
     end
   end
 
+  # User story (#568, ADR-0034 §2):
+  # As a local portfolio maintainer,
+  # I want the rates solved from the flows and values the chart shows,
+  # so that IRR and MWR describe the same money as the series beside them.
   test "derives a cashflow vector from a summary with the series flow sign" do
     summary = %{
       start_date: ~D[2024-01-01],

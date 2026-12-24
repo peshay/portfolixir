@@ -160,6 +160,10 @@ defmodule Portfolixir.Portfolios.PerformanceViewTest do
     assert read == for({name, _worlds, figures} <- table, do: {name, figures})
   end
 
+  # User story (#577):
+  # As the operator's agent reading a view I have since deleted,
+  # I want to hear that it is gone,
+  # so that I never take the figures of another scope for those of that view.
   test "a deleted view is not found" do
     view = view!("Vanishing", :all)
     {:ok, _deleted} = Buckets.delete_view(Actor.owner_ui(), view)

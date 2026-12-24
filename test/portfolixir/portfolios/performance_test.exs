@@ -244,7 +244,8 @@ defmodule Portfolixir.Portfolios.PerformanceTest do
   #   also exposed separately (two labeled numbers, ADR-0034 §3).
   # - `wealth_multiple` = end value / invested capital.
   # - `irr` is the money-weighted rate of a year; `mwr` the rate of the period
-  #   that solves the same flows, equal to it over exactly one year.
+  #   that solves the same flows, equal to it over exactly one year. Over a
+  #   shorter window it is what the window made, not a year of such windows.
   test "derives invested capital, wealth multiple, IRR and period MWR" do
     world = invested!(~D[2025-06-13])
     put_quotes!(world.fund, [{~D[2025-06-13], "100"}, {~D[2026-06-13], "110"}])
@@ -369,6 +370,7 @@ defmodule Portfolixir.Portfolios.PerformanceTest do
   #   0.05 is 1.00005 of itself and reads 1.0001, by 0.04 it reads 1.
   # - There is no wealth multiple where the capital paid in is 0, nor where the
   #   end value is negative.
+  # - An empty portfolio has no series, no rate and no multiple.
   test "a cash booking is a flow or a return" do
     day = ~D[2026-01-05]
 

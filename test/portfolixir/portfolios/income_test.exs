@@ -20,6 +20,9 @@ defmodule Portfolixir.Portfolios.IncomeTest do
   #   total, all as Decimal amounts in the portfolio base currency.
   # - The per-position table reports security, gross, withheld tax, net, number
   #   of payments and the last payment date; gross = net + withheld tax.
+  # - Interest that names a security, a bond's coupon, stands on that
+  #   security's row, other interest on a row without one; the matrix counts
+  #   both as interest (#928, ADR-0051's amendment of 2026-10-09).
   # - Foreign-currency income is converted via the EUR hub at the booking date's
   #   stored rate while the original currency stays visible.
 
@@ -82,9 +85,6 @@ defmodule Portfolixir.Portfolios.IncomeTest do
     assert Decimal.equal?(y2024.dividends_total, Decimal.new("40"))
   end
 
-  # - Interest that names a security, a bond's coupon, stands on that
-  #   security's row, other interest on a row without one; the matrix counts
-  #   both as interest (#928, ADR-0051's amendment of 2026-10-09).
   test "per-position table reports gross, withheld tax, net, count and last payment" do
     world = WorldFixtures.base_world(currency: "EUR")
     security = WorldFixtures.create_security!(name: "Payer Inc", ticker: "PAY")

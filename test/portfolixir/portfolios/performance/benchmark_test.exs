@@ -332,6 +332,7 @@ defmodule Portfolixir.Portfolios.Performance.BenchmarkTest do
   # Acceptance criteria:
   # - A pence quote follows the walk's own rule, GBX is GBP / 100, and a rate
   #   stored before the window carries into it like a close does.
+  # - A day without a close reads the most recent one before it.
   # - A day without a stored rate is a day without a price: the window opens
   #   after the first rate, and the earlier flow enters through the opening
   #   value, named.
@@ -435,6 +436,15 @@ defmodule Portfolixir.Portfolios.Performance.BenchmarkTest do
     assert cmp.savings_plan.benchmark_mwr == d("0.025000")
   end
 
+  # User story (#572, ADR-0046):
+  # As the operator comparing where there is nothing to compare,
+  # I want an empty comparison that names what it left out,
+  # so that no figure stands on days the portfolio or the benchmark never had.
+  #
+  # Acceptance criteria:
+  # - Without a booking, and without a close of the benchmark in the window, the
+  #   window it covers has no first day, and no benchmark figure is given.
+  # - Every flow the benchmark has no close for is named with its date.
   test "a portfolio with nothing to walk yields an empty comparison, never an inverted one" do
     world = base_world(name: "Nothing Walked")
 
