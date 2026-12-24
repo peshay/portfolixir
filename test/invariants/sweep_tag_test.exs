@@ -1,6 +1,9 @@
 defmodule Portfolixir.Invariants.SweepTagTest do
   use ExUnit.Case, async: true
 
+  alias Portfolixir.LibSource
+  alias Portfolixir.RepositoryFiles
+
   # User story (Sprint 30 plan M2, Sprint 29 retrospective carry-forward 1):
   # As the orchestrating session that integrates parallel stories,
   # I want every test module that walks the whole application (every route,
@@ -29,14 +32,24 @@ defmodule Portfolixir.Invariants.SweepTagTest do
 
   @skipped_dirs ["test/invariants/", "test/browser/"]
 
-  test "every test module that walks the whole application carries @moduletag :sweep" do
-    files =
-      for path <- Path.wildcard("test/**/*_test.exs"),
-          not String.starts_with?(path, @skipped_dirs),
-          do: {path, File.read!(path)}
+  # The test files git tracks, read in one go.
+  setup_all do
+    texts =
+      for {"test/" <> _ = path, text} <- RepositoryFiles.texts(),
+          String.ends_with?(path, "_test.exs"),
+          do: {path, text}
+
+    %{texts: Map.new(texts)}
+  end
+
+  test "every test module that walks the whole application carries @moduletag :sweep", %{
+    texts: texts
+  } do
+    files = Enum.reject(texts, fn {path, _text} -> String.starts_with?(path, @skipped_dirs) end)
+    assert length(files) > 500
 
     walkers = for {path, source} <- files, walks_application?(source), do: path
-    untagged = for {path, source} <- files, path in walkers, not sweep_tagged?(source), do: path
+    untagged = for path <- walkers, not sweep_tagged?(texts[path]), do: path
 
     assert untagged == [],
            "test modules that walk every route, template, schema or lib/** file " <>
@@ -55,15 +68,13 @@ defmodule Portfolixir.Invariants.SweepTagTest do
   end
 
   # It walks a list of schemas of its own.
-  test "the field label sweep carries the tag" do
-    assert sweep_tagged?(File.read!("test/portfolixir_web/field_label_test.exs"))
+  test "the field label sweep carries the tag", %{texts: texts} do
+    assert sweep_tagged?(texts["test/portfolixir_web/field_label_test.exs"])
   end
 
-  test "no browser walk carries the sweep tag" do
+  test "no browser walk carries the sweep tag", %{texts: texts} do
     tagged =
-      for path <- Path.wildcard("test/browser/**/*_test.exs"),
-          sweep_tagged?(File.read!(path)),
-          do: path
+      for {"test/browser/" <> _ = path, text} <- texts, sweep_tagged?(text), do: path
 
     assert tagged == [], "browser walks tagged :sweep:\n" <> Enum.join(tagged, "\n")
   end
@@ -115,14 +126,14 @@ defmodule Portfolixir.Invariants.SweepTagTest do
     """
   end
 
+  # Each form `walk?/1` knows is written with one of these words, so a text
+  # without them need not be parsed: the tree holds a thousand test files.
+  @walk_words ["lib/**", "lib/portfolixir_web/**", "routes", ":modules"]
+
   # True when the source calls one of the walks over the whole application.
   defp walks_application?(source) do
-    {_ast, found} =
-      source
-      |> Code.string_to_quoted!()
-      |> Macro.prewalk(false, fn node, found -> {node, found or walk?(node)} end)
-
-    found
+    String.contains?(source, @walk_words) and
+      source |> Code.string_to_quoted!() |> LibSource.found?(&walk?/1)
   end
 
   defp walk?({{:., _, [{:__aliases__, _, [:Path]}, :wildcard]}, _, [pattern | _]})
@@ -150,17 +161,12 @@ defmodule Portfolixir.Invariants.SweepTagTest do
 
   # True when the module body sets `@moduletag :sweep` (alone or in a list).
   defp sweep_tagged?(source) do
-    {_ast, found} =
+    source =~ ":sweep" and
       source
       |> Code.string_to_quoted!()
-      |> Macro.prewalk(false, fn
-        {:@, _, [{:moduletag, _, [tags]}]} = node, found ->
-          {node, found or :sweep in List.wrap(tags)}
-
-        node, found ->
-          {node, found}
+      |> LibSource.found?(fn
+        {:@, _, [{:moduletag, _, [tags]}]} -> :sweep in List.wrap(tags)
+        _node -> false
       end)
-
-    found
   end
 end
