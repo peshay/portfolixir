@@ -6,8 +6,12 @@ defmodule Portfolixir.Imports.PreviewStoreTest do
 
   alias Portfolixir.Imports.PreviewStore
 
-  # Use per-test unique tokens to prevent cross-test interference on the
-  # shared ETS table.
+  # A store that earlier tests filled evicts the oldest entry on the next one.
+  setup do
+    PreviewStore.clear()
+    on_exit(&PreviewStore.clear/0)
+  end
+
   defp token(label),
     do: "test-token-#{label}-#{System.unique_integer([:positive])}"
 
@@ -49,7 +53,6 @@ defmodule Portfolixir.Imports.PreviewStoreTest do
 
       refute PreviewStore.parked?(stale)
       assert PreviewStore.parked?(kept)
-      PreviewStore.delete(kept)
     end
   end
 
@@ -84,9 +87,6 @@ defmodule Portfolixir.Imports.PreviewStoreTest do
     #   large previews runs in a process whose heap could not hold one of
     #   them, and still evicts the oldest-touched key.
     test "eviction removes the oldest keys without reading any preview payload" do
-      PreviewStore.clear()
-      on_exit(&PreviewStore.clear/0)
-
       large = Enum.to_list(1..100_000)
       keys = for i <- 1..PreviewStore.max_entries(), do: token("heavy-#{i}")
 
@@ -125,8 +125,6 @@ defmodule Portfolixir.Imports.PreviewStoreTest do
     # - A preview larger than one entry's share is not parked, and the entry
     #   its key held before is dropped, so a remount never shows an older file.
     test "evicts past the byte budget and refuses a preview past one entry's share" do
-      PreviewStore.clear()
-      on_exit(&PreviewStore.clear/0)
       Application.put_env(:portfolixir, :import_preview_max_bytes, 8 * 1024 * 1024)
       on_exit(fn -> Application.delete_env(:portfolixir, :import_preview_max_bytes) end)
 
