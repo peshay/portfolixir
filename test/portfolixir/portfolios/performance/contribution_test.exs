@@ -495,6 +495,33 @@ defmodule Portfolixir.Portfolios.Performance.ContributionTest do
     assert digits(Performance.trade_costs_of(day)) == "3"
   end
 
+  # User story (ADR-0051 section 1 and its amendment of 2026-10-09):
+  # As the operator whose dividends and coupons arrive after withheld tax,
+  # I want a position's income to be what was credited,
+  # so that the table adds up to the money I got.
+  #
+  # Acceptance criteria:
+  # - 73.50 credited after 26.50 withheld is an income of 73.50; the tax
+  #   recorded on the booking is in no figure and no remainder line.
+  test "a dividend or a coupon counts as credited, after the tax withheld on it" do
+    for type <- ["dividend", "interest"] do
+      world = base_world()
+      payer = create_security!(name: "Payer", ticker: nil)
+      deposit!(world, "1000", ~D[2025-12-01])
+      buy!(world, payer, quantity: "10", price: "100", date: ~D[2025-12-01])
+      put_quotes!(payer, [{~D[2025-12-01], "100"}])
+      withheld = [security_id: payer.id, taxes: "26.50"]
+      book_cash!(world, type, "73.50", ~D[2026-04-15], withheld)
+
+      result = contribution!(world)
+
+      assert {type, rows(result)} ==
+               {type, [{"Payer", "1000", "0", "73.5", "0", "1000", "73.5"}]}
+
+      assert {type, foot(result)} == {type, {"73.5", @no_remainder, "73.5"}}
+    end
+  end
+
   # User story (#928, ADR-0051 I12 and I13, the amendment of 2026-10-09):
   # As the operator holding a bond,
   # I want an interest booking that names it counted as the bond's income, as
