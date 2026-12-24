@@ -24,6 +24,10 @@ description: "Design gate for #1076, risk-tier (money and import idempotency), s
   - 2026-12-24: a settlement figure changed by hand is an edit since the
     import, so the correction leaves the booking (A11; see "Amendment
     (2026-12-24)" below). Owner, 2026-12-24: the recommended option.
+  - 2026-12-24: an edit of a trade booked in its cash account's currency, of
+    a security in another one, states its settlement with its cash (points 1
+    and 3 of the amendment of 2026-11-02, #1669; see "Second amendment
+    (2026-12-24)" below). Owner, 2026-12-24: the recommended option.
 - **Answers:** #1076, filed by Sprint 18's PR δ while it checked the
   synthetic CSV sample against Portfolio Performance's source (#1024).
 - **Risk tier** ([ADR-0036](0036-risk-tier-rides-the-batch.html)): money
@@ -1300,6 +1304,66 @@ the operator nor the file stated.
 **What does not change.** No stored booking, no content hash, and no line of a
 booking whose settlement nobody changed. The correction keeps no `/api/v1`
 route and no MCP tool.
+
+## Second amendment (2026-12-24): a trade booked in its cash account's currency states its settlement with its cash
+
+**Status:** adopted. Owner, 2026-12-24: the recommended option, (b), for
+#1669. Risk tier (how a stored booking is corrected, ADR-0036). It changes
+points 1 and 3 of the amendment of 2026-11-02 and leaves the rest of it.
+
+**The rule.** It covers a buy or a sell booked in its cash account's currency
+while its security has another one: the form a Portfolio Performance import
+stores ([ADR-0033](0033-per-position-pnl-fx-decomposition.html)). Its price,
+its fees, its taxes and its cash are in one currency, so its cash is quantity
+× price with the fees and taxes, as on a trade in one currency.
+
+- An update that changes the quantity, the price, the fees or the taxes, or
+  turns a buy into a sell or back, states `gross_amount`, `settlement_amount`
+  and `security_amount` too, each of them the row stores. One left out, or
+  sent as null, is refused on its own field, and nothing is written. An
+  update that changes the cash alone states the other two: they follow it.
+- The stated cash agrees with the new figures as point 1 reads agreement,
+  its tolerance included. ADR-0015's settlement guard holds the settlement
+  amount against that cash, and the rate is what the two amounts give.
+- An update that brings a row into this form, by its booking currency or its
+  kind, is held to the same relation in the same write.
+- The drawer shows the amounts the row stores. A changed figure fills them in
+  with what the new figures give at the row's own rate, its settlement amount
+  over its security amount; a changed cash fills in the other two. The
+  operator may overwrite each.
+- The cash-mismatch read (point 4) lists the stored rows of this form whose
+  cash misses their figures. Nothing stored is rewritten.
+
+**The example** (synthetic). An imported buy of a USD security through a EUR
+account: 10 at 181.818 EUR, cash and settlement amount 1,818.18 EUR, security
+amount 2,000.00 USD. Its quantity is corrected to 5.
+
+- Before, quantity 5 alone was stored. The cash and the settlement amount
+  stayed at 1,818.18 EUR and the security amount at 2,000.00 USD, where the
+  figures give 909.09 EUR and 1,000.00 USD, and no check listed the row.
+- Now it is refused on each of the three amounts. With 909.09, 909.09 and
+  1,000.00 stated it is stored, and the drawer has filled in these figures.
+
+**Why.** Point 3 left every cross-currency row with a settlement amount to
+the settlement guard. The guard holds the cash against the settlement amount
+and reads neither the quantity nor the price, so the two agreed with each
+other at the old size of the trade. The cash balance, the cost and the
+position's return then read a trade that never took place.
+
+**Not taken:** (a), working the three amounts out from the new figures without
+asking. It would replace the broker's figures by the app's, which is why the
+amendment of 2026-11-02 refused it for the cash.
+
+**What does not change.** A trade priced in its security's currency: its
+quantity × price is in another currency than its cash, so only its settlement
+amount relates to it (ADR-0015). The import's correction, which states every
+amount it keeps; the price it writes is one the file rounded, so point 1
+allows its rounding there too. The settlement backfill, which changes no
+figure and no cash. An update of a note, a date or an account.
+
+**A limit.** The read compares the cash. A row whose cash and settlement
+amount were stated over the API while its security amount was left behind is
+not on it.
 
 ## References
 
