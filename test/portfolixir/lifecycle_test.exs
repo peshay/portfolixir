@@ -286,6 +286,75 @@ defmodule Portfolixir.LifecycleTest do
       assert Map.take(listed[third.id], [:source_name, :target_name, :target_merged_into]) ==
                %{source_name: "Delta", target_name: nil, target_merged_into: nil}
     end
+
+    # User story (ADR-0050 §12):
+    # As the operator or the agent explaining why a merge removed bookings,
+    # I want its manifest read as counts, the removed bookings split by the
+    # reason the merge removed them,
+    # so that "6 removed" says how many were transfers between the two accounts
+    # and how many were duplicates I chose to drop, without a list of ids.
+    #
+    # Acceptance criteria:
+    # - Every list, nested ones too, is replaced by its count; every other
+    #   value, the operator's choices among them, is as stored.
+    # - `transactions.deleted` stays the count of every removed booking, and
+    #   `deleted_by_reason` beside it counts the reasons present, `%{}` for
+    #   none; a row without a reason counts as "unknown".
+    # - A manifest without removed bookings to list gets no such split.
+    test "a manifest is summarized as counts, the removed bookings per reason" do
+      removed = fn reasons ->
+        for {reason, id} <- Enum.with_index(reasons, 1), do: %{"id" => id, "reason" => reason}
+      end
+
+      for {what, manifest, summary} <- [
+            {"every reason a merge names",
+             %{
+               "transactions" => %{
+                 "moved" => [1, 2, 3],
+                 "deleted" =>
+                   removed.(
+                     ~w(internal_transfer collapsed_duplicate internal_transfer folded_anchor) ++
+                       ["collapsed_split"]
+                   )
+               }
+             },
+             %{
+               "transactions" => %{
+                 "moved" => 3,
+                 "deleted" => 5,
+                 "deleted_by_reason" => %{
+                   "internal_transfer" => 2,
+                   "collapsed_duplicate" => 1,
+                   "folded_anchor" => 1,
+                   "collapsed_split" => 1
+                 }
+               }
+             }},
+            {"rows that name no reason",
+             %{"transactions" => %{"deleted" => [%{"id" => 1}, 2, %{"reason" => nil}]}},
+             %{"transactions" => %{"deleted" => 3, "deleted_by_reason" => %{"unknown" => 3}}}},
+            {"nothing removed", %{"transactions" => %{"moved" => [], "deleted" => []}},
+             %{"transactions" => %{"moved" => 0, "deleted" => 0, "deleted_by_reason" => %{}}}},
+            {"no bookings, but choices and nested lists",
+             %{
+               "choices" => %{
+                 "collapse_key_equal" => nil,
+                 "identity_choice" => "keep_target_isin"
+               },
+               "quotes" => %{"moved" => ["2025-03-05"], "dropped" => []},
+               "rounding_differences" => []
+             },
+             %{
+               "choices" => %{
+                 "collapse_key_equal" => nil,
+                 "identity_choice" => "keep_target_isin"
+               },
+               "quotes" => %{"moved" => 1, "dropped" => 0},
+               "rounding_differences" => 0
+             }}
+          ],
+          do: assert({what, Lifecycle.manifest_summary(manifest)} == {what, summary})
+    end
   end
 
   defp cash!(portfolio, name) do

@@ -55,12 +55,17 @@ defmodule PortfolixirWeb.ApiV1NamedPrincipalsTest do
   #
   # Acceptance criteria:
   # - A write under the second named token journals actor_type api_token_rw
-  #   and actor_label that token's name; the first named token its own name.
+  #   and actor_label that token's name, whatever name the request claims;
+  #   the first named token its own name.
   # - A write under the unnamed default token (PORTFOLIXIR_API_TOKEN) journals
   #   no label, as before named tokens existed.
   # - A token no entry carries answers 401 and writes nothing.
   test "a write journals the name of the token entry it was made with", %{conn: conn} do
-    scripts_id = create_security(conn, @scripts_token, "Written By Scripts")
+    scripts_id =
+      conn
+      |> put_req_header("x-actor-label", "operator")
+      |> create_security(@scripts_token, "Written By Scripts")
+
     agent_id = create_security(conn, @agent_token, "Written By The Agent")
     default_id = create_security(conn, @default_token, "Written Unnamed")
 
@@ -82,15 +87,6 @@ defmodule PortfolixirWeb.ApiV1NamedPrincipalsTest do
       )
 
     assert json_response(refused, 401)
-  end
-
-  test "the label comes from the matched entry, never from the request", %{conn: conn} do
-    id =
-      conn
-      |> put_req_header("x-actor-label", "operator")
-      |> create_security(@scripts_token, "Claimed Elsewhere")
-
-    assert %{"actor_label" => "scripts"} = journal_entry(conn, id)
   end
 
   # User story (FR-14, FR-28; E25 S7, G26):
