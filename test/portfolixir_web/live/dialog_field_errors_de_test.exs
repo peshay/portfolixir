@@ -2,7 +2,9 @@ defmodule PortfolixirWeb.DialogFieldErrorsDeTest do
   # What the accounts page's dialogs say on a German page about a name that
   # is refused (#921, pick H8.3, board 08-dialogs-copy): in German, in the
   # rename dialog's words, which address no one. The security dialog's field
-  # errors are securities/security_form_dialog_test.exs.
+  # errors are securities/security_form_dialog_test.exs; that every refusal has
+  # its German is dialog_refusals_german_test.exs, that no German text says
+  # "Sie" microcopy_voice_test.exs.
   use PortfolixirWeb.ConnCase, async: true
 
   import Phoenix.LiveViewTest
@@ -110,7 +112,6 @@ defmodule PortfolixirWeb.DialogFieldErrorsDeTest do
   # Acceptance criteria:
   # - The rename dialog's taken-name sentence reads "… Einen anderen Namen
   #   wählen oder jenes Depot zusammenführen oder umbenennen." — no "Sie".
-  # - No msgstr of the German catalog addresses the reader as "Sie".
   test "the rename dialog's taken-name refusal is impersonal", %{conn: conn} do
     world = base_world(name: "Umbenennen", depot_name: "Depot 1", cash_name: "Giro")
 
@@ -133,8 +134,5 @@ defmodule PortfolixirWeb.DialogFieldErrorsDeTest do
 
     assert text(view, "#rename-error") ==
              "„Depot 2“ heißt bereits ein anderes Depot. Einen anderen Namen wählen oder jenes Depot zusammenführen oder umbenennen."
-
-    po = File.read!("priv/gettext/de/LC_MESSAGES/default.po")
-    refute po =~ ~r/msgstr.*\b(Wählen|führen|benennen|geben|prüfen) Sie\b/
   end
 end

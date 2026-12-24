@@ -54,7 +54,8 @@ defmodule Portfolixir.Invariants.MicrocopyVoiceTest do
   # Acceptance criteria:
   # - No German text addresses the reader as "du" or as "Sie", in any case, or
   #   carries a du imperative ("Lade die Datei …", "— wähle einen") of a verb the
-  #   interface names an action or a remedy with, written out below.
+  #   interface names an action or a remedy with: one written out below, or one
+  #   a German text uses in the infinitive.
   # - No English source text says "you", "your", "yours" or "yourself".
   # - Neither language says "journaled" / "journalisiert"; the journal records
   #   it ("hält … fest").
@@ -66,11 +67,12 @@ defmodule Portfolixir.Invariants.MicrocopyVoiceTest do
       end)
 
     assert length(texts.de) > 4000 and length(texts.en) > 3000
+    imperatives = imperatives(texts.de)
 
     offending =
       for {language, texts} <- texts,
           text <- texts,
-          what <- unsaid(language, text),
+          what <- unsaid(language, text, imperatives),
           do: {what, text}
 
     assert_registry(
@@ -99,7 +101,10 @@ defmodule Portfolixir.Invariants.MicrocopyVoiceTest do
     {"Speichere „Plan“", :de, [@imperative]},
     {"Den Text prüfen; gib ihn ein", :de, [@imperative]},
     {"Tippe auf eine Zeile", :de, [@imperative]},
+    # A verb written out below, and two the texts of the case name.
     {"Hänge die Datei an", :de, [@imperative]},
+    {"Addiere die Beträge", :de, [@imperative]},
+    {"Kein Betrag — führe beide zusammen", :de, [@imperative]},
     {"Suche", :de, []},
     {"Neue Kategorie, eine gleiche Rolle", :de, []},
     {"Ein Kauf zählt wie die anderen. Andere Währung, letzte Zahlung", :de, []},
@@ -111,9 +116,18 @@ defmodule Portfolixir.Invariants.MicrocopyVoiceTest do
   ]
 
   test "a text that addresses the reader is found in each form" do
+    # Two remedies, and two texts whose last word is no verb.
+    imperatives =
+      imperatives([
+        "Alle Beträge addieren.",
+        "Beide Kategorien zusammenführen",
+        "Je Kategorie einen; mit einer Rolle",
+        "Ein Kauf wie die anderen, eine Zahlung wie die letzten."
+      ])
+
     misread =
       for {text, language, expected} <- @said,
-          found = unsaid(language, text),
+          found = unsaid(language, text, imperatives),
           found != expected,
           do: "#{text}: #{inspect(found)}"
 
@@ -198,9 +212,9 @@ defmodule Portfolixir.Invariants.MicrocopyVoiceTest do
   defp forms(:en, message), do: [message.msgid]
 
   # What `text` says that no text of its language may.
-  defp unsaid(language, text) do
+  defp unsaid(language, text, imperatives) do
     said = for {what, ^language, pattern} <- @unsaid, text =~ pattern, do: what
-    if language == :de and imperative?(text), do: said ++ [@imperative], else: said
+    if language == :de and imperative?(text, imperatives), do: said ++ [@imperative], else: said
   end
 
   # The words that register `text` as open for `what`.
@@ -212,8 +226,8 @@ defmodule Portfolixir.Invariants.MicrocopyVoiceTest do
 
   # The du imperatives of the verbs the German interface names its actions and
   # remedies with; a verb with a prefix stands without it ("lade … hoch",
-  # "lege … an"). A verb new to the interface is added here.
-  @imperatives MapSet.new(~w(
+  # "lege … an"). The verbs that change their vowel stand here alone ("gib").
+  @written_out MapSet.new(~w(
     aktiviere aktualisiere ändere beachte bearbeite beende behalte belasse benenne bestätige
     bewege blende buche dupliziere entferne entscheide erfasse ergänze erstelle erzeuge
     exportiere filtere friere füge gehe gib hänge hilf hinterlege hole importiere klappe klicke
@@ -225,16 +239,51 @@ defmodule Portfolixir.Invariants.MicrocopyVoiceTest do
     wähle warte wechsle weise wende wiederhole wirf zähle zeige
   ))
 
+  # A word in lower case.
+  @word ~r/(?<![\p{L}-])\p{Ll}+(?![\p{L}-])/u
+
+  # What ends a sentence or a text right after a noun is an infinitive ("Alle
+  # Beträge addieren"), and an adjective or a participle there makes no word
+  # that a text could hold ("abgeschlosse"). The prefix it stands without.
+  @infinitive ~r/(?:\p{Lu}[\p{L}-]*|[“”)%]) (\p{Ll}+e[lr]?n)(?=$|[.;!?…])/u
+  @prefix ~r/^(hinzu|zurück|zusammen|wieder|heraus|hinein|weg|hoch|nach|neu|fest|frei|auf|aus|ein|an|ab|um|zu|vor|mit|her|hin|los|durch|über|unter|weiter)(?=.{4})/u
+
+  # The du imperatives `texts` could hold: the ones written out, and those of
+  # the verbs the texts themselves use in the infinitive. A word the texts also
+  # decline ("eine", "einer") is no verb.
+  defp imperatives(texts) do
+    declined =
+      for text <- texts,
+          [word] <- Regex.scan(@word, text),
+          String.ends_with?(word, "er"),
+          do: word
+
+    own =
+      for text <- texts,
+          [_, infinitive] <- Regex.scan(@infinitive, text),
+          verb <- [infinitive, String.replace(infinitive, @prefix, "")],
+          imperative = imperative(verb),
+          (imperative <> "r") not in declined,
+          do: imperative
+
+    MapSet.union(@written_out, MapSet.new(own))
+  end
+
+  # "addieren" gives "addiere", "ändern" "ändere", "sammeln" "sammle".
+  defp imperative(verb) do
+    stem = verb |> String.replace(~r/eln$/, "len") |> String.trim_trailing("n")
+    if String.ends_with?(stem, "e"), do: stem, else: stem <> "e"
+  end
+
   # An imperative in lower case wherever it stands, since a noun has a capital;
   # with a capital where a sentence begins and goes on.
-  @word ~r/(?<![\p{L}-])\p{Ll}+(?![\p{L}-])/u
   @opening ~r/(?:^|[.!?:;—–] |[„(])(\p{Lu}\p{Ll}+)(?= [\p{L}„%])/u
 
-  defp imperative?(text) do
+  defp imperative?(text, imperatives) do
     words =
       List.flatten(Regex.scan(@word, text)) ++
         List.flatten(Regex.scan(@opening, text, capture: :all_but_first))
 
-    Enum.any?(words, &(String.downcase(&1) in @imperatives))
+    Enum.any?(words, &(String.downcase(&1) in imperatives))
   end
 end
