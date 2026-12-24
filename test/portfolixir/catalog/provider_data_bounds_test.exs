@@ -1,33 +1,38 @@
 defmodule Portfolixir.Catalog.ProviderDataBoundsTest do
   # E25 S3, F26 (#888): provider quote and FX rows are bounded before they are
   # stored — a date no later than today (with one day of zone slack, see
-  # Portfolixir.Catalog.MarketDataBounds) and a positive value — so one
-  # implausible row can neither become the valuation price nor hide a stale
-  # one. Adapters drop such points instead of failing the batch, and the
-  # latest-quote and latest-rate reads never serve a row dated past the bound.
+  # Portfolixir.Catalog.MarketDataBounds) and a positive value its column
+  # holds — so one implausible row can neither become the valuation price nor
+  # hide a stale one. Adapters drop such points instead of failing the batch,
+  # and the latest-quote and latest-rate reads never serve a row dated past the
+  # bound.
   # Not async: the FX backfill is single-flight across the node (G04), and
   # this module runs one.
   use Portfolixir.DataCase, async: false
 
+  import ExUnit.CaptureLog, only: [with_log: 1]
+  import Portfolixir.Assertions, only: [assert_decimal: 2, digits: 1]
+  import Portfolixir.StoredRows, only: [store_close!: 4, store_past_changeset!: 1]
+  import Portfolixir.StubPlug, only: [send_as: 3, send_json: 2]
+  import Portfolixir.WorldFixtures, only: [day: 1]
+
+  alias Portfolixir.Actor
   alias Portfolixir.Catalog
   alias Portfolixir.Catalog.DataQuality
   alias Portfolixir.Catalog.MarketDataBounds
   alias Portfolixir.Catalog.Quote
   alias Portfolixir.Catalog.Quotes
   alias Portfolixir.Catalog.QuoteSync
-  alias Portfolixir.Catalog.QuoteSync.Fake
   alias Portfolixir.Catalog.QuoteSync.Yahoo
-  alias Portfolixir.Clock
   alias Portfolixir.Fx
   alias Portfolixir.Fx.ExchangeRate
   alias Portfolixir.Fx.RateSync
   alias Portfolixir.Fx.RateSync.Ecb
-  alias Portfolixir.Repo
 
   defp security!(attrs \\ %{}) do
     {:ok, security} =
       Catalog.create_security(
-        Portfolixir.Actor.owner_ui(),
+        Actor.owner_ui(),
         Map.merge(
           %{
             name: "Synthetic Provider Co",
@@ -43,111 +48,157 @@ defmodule Portfolixir.Catalog.ProviderDataBoundsTest do
     security
   end
 
-  defp unix(%Date{} = date),
-    do: date |> DateTime.new!(~T[14:30:00], "Etc/UTC") |> DateTime.to_unix()
+  # User story:
+  # As an operator, and as the agent, writing quotes and rates by hand beside
+  # the sync,
+  # I want one set of plausibility bounds on every writer,
+  # so that no path stores what another refuses, and no stored zero becomes a
+  # valuation price or a divisor.
+  #
+  # Acceptance criteria:
+  # - The Quote and ExchangeRate changesets refuse a date past the bound, today
+  #   and one day of slack; today and the slack day are accepted.
+  # - They round the value to its column's scale before the positive check: a
+  #   value that rounds to zero is refused, a finer positive value is kept
+  #   rounded half up. A value past its column's precision is refused.
+  # - The sync judges a point as the changeset does.
+  test "a close and a rate are held to the same bounds, by hand and at the sync" do
+    today = day(0)
+    assert MarketDataBounds.latest_date() == day(1)
 
-  defp yahoo_stub(points) do
-    body = %{
-      "chart" => %{
-        "result" => [
-          %{
-            "timestamp" => Enum.map(points, &unix(elem(&1, 0))),
-            "indicators" => %{"quote" => [%{"close" => Enum.map(points, &elem(&1, 1))}]}
-          }
-        ]
-      }
-    }
-
-    [
-      plug: fn conn ->
-        conn
-        |> Plug.Conn.put_resp_content_type("application/json")
-        |> Plug.Conn.send_resp(200, Jason.encode!(body))
-      end
+    rows = [
+      {:close, today, "10", "10"},
+      {:close, day(1), "10", "10"},
+      {:close, day(2), "10", :date},
+      {:close, today, "0", :close},
+      {:close, today, "-1.5", :close},
+      {:close, today, "0.0000004", :close},
+      {:close, today, "0.0000005", "0.000001"},
+      {:close, today, "100000000000000", :close},
+      {:close, today, "1e15", :close},
+      {:rate, today, "1.1", "1.1"},
+      {:rate, day(1), "1.1", "1.1"},
+      {:rate, day(2), "1.1", :date},
+      {:rate, today, "0", :rate},
+      {:rate, today, "-1.1", :rate},
+      {:rate, today, "0.0000000000000004", :rate},
+      {:rate, today, "0.0000000000000005", "0.000000000000001"},
+      {:rate, today, "1000000000000000", :rate}
     ]
-  end
 
-  defp ecb_stub(xml) do
-    [
-      plug: fn conn ->
-        conn
-        |> Plug.Conn.put_resp_content_type("application/xml")
-        |> Plug.Conn.send_resp(200, xml)
+    stored =
+      for {kind, date, value, _expected} <- rows do
+        changeset = changeset(kind, date, value)
+
+        outcome =
+          if changeset.valid?,
+            do: digits(Map.fetch!(changeset.changes, kind)),
+            else: changeset |> errors_on() |> Map.keys() |> hd()
+
+        {kind, date, value, outcome}
       end
-    ]
+
+    assert stored == rows
+
+    judged_otherwise =
+      for {kind, date, value, _expected} <- rows,
+          MarketDataBounds.plausible?(date, value, column(kind)) !=
+            changeset(kind, date, value).valid?,
+          do: {kind, date, value}
+
+    assert judged_otherwise == []
   end
 
-  defp stored_quote_dates(security_id) do
-    Quote
-    |> where([q], q.security_id == ^security_id)
-    |> order_by([q], asc: q.date)
-    |> select([q], q.date)
-    |> Repo.all()
+  defp changeset(:close, date, close),
+    do: Quote.changeset(%Quote{}, %{security_id: 1, source: "manual", close: close, date: date})
+
+  defp changeset(:rate, date, rate) do
+    attrs = %{base_currency: "EUR", quote_currency: "USD", source: "manual"}
+    ExchangeRate.changeset(%ExchangeRate{}, Map.merge(attrs, %{rate: rate, date: date}))
   end
+
+  defp column(:close), do: MarketDataBounds.close_column()
+  defp column(:rate), do: MarketDataBounds.rate_column()
 
   # User story:
   # As an operator whose valuation prices every position from the latest
   # provider close,
-  # I want a provider point dated in the future or carrying a zero or negative
-  # close dropped at the sync,
+  # I want a provider point that no bound allows dropped at the sync,
   # so that one implausible row can neither become my valuation price nor make
   # a stale security look fresh — and the rest of the batch still lands.
   #
   # Acceptance criteria:
-  # - Stubbed Yahoo points dated past the bound, or with a zero or negative
-  #   close, store nothing; the plausible points of the same batch are stored.
+  # - Stubbed Yahoo points dated past the bound, with a zero or negative close,
+  #   or with one that rounds to zero at its column or overflows it, store
+  #   nothing; the plausible points of the same batch are stored.
   # - The sync reports the security as ok, not as a failed batch.
+  # - The adapter drops them itself (defense in depth), before the writer.
   test "a quote sync drops implausible provider points and keeps the batch" do
     security = security!()
-    today = Clock.today()
-    good_1 = Date.add(today, -10)
-    good_2 = Date.add(today, -3)
 
-    stub =
-      yahoo_stub([
-        {good_1, 101.5},
-        {Date.add(today, -9), 0},
-        {Date.add(today, -8), -4.25},
-        {good_2, 103.0},
-        {Date.add(today, 30), 999.0},
-        {Date.add(today, 4000), 1.0e9}
-      ])
+    points = [
+      {day(-10), 101.5},
+      {day(-9), 0},
+      {day(-8), -4.25},
+      {day(-5), 1.0e-7},
+      {day(-4), 1.0e15},
+      {day(-3), 103.0},
+      {day(30), 999.0},
+      {day(4000), 1.0e9}
+    ]
 
-    result =
-      QuoteSync.sync_security(security,
-        adapter_for: %{"portfolio_performance" => Yahoo},
-        req: stub
-      )
+    req = [plug: &send_json(&1, yahoo_body(points))]
 
-    assert %{status: :ok, upserted: 2} = result
-    assert stored_quote_dates(security.id) == [good_1, good_2]
+    assert %{status: :ok, upserted: 2} =
+             QuoteSync.sync_security(security,
+               adapter_for: %{"portfolio_performance" => Yahoo},
+               req: req
+             )
 
-    # The adapter drops them itself (defense in depth), before the writer.
-    assert {:ok, points} = Yahoo.fetch(security, req: stub)
-    assert Enum.map(points, & &1.date) == [good_1, good_2]
+    assert stored_closes(security) == [{day(-10), "101.5"}, {day(-3), "103"}]
+
+    assert {:ok, fetched} = Yahoo.fetch(security, req: req)
+    assert Enum.map(fetched, & &1.date) == [day(-10), day(-3)]
+  end
+
+  defp yahoo_body(points) do
+    at = fn {date, _close} ->
+      date |> DateTime.new!(~T[14:30:00], "Etc/UTC") |> DateTime.to_unix()
+    end
+
+    closes = [%{"close" => Enum.map(points, &elem(&1, 1))}]
+    result = %{"timestamp" => Enum.map(points, at), "indicators" => %{"quote" => closes}}
+    %{"chart" => %{"result" => [result]}}
+  end
+
+  defp stored_closes(security) do
+    Quote
+    |> where([q], q.security_id == ^security.id)
+    |> order_by([q], asc: q.date)
+    |> Repo.all()
+    |> Enum.map(&{&1.date, digits(&1.close)})
   end
 
   test "the sync writer drops what any adapter returns out of bounds" do
     security = security!(%{provider: "coingecko", ticker_symbol: "SYNC", currency_code: "USD"})
-    today = Clock.today()
 
-    Fake.put_response(
+    QuoteSync.Fake.put_response(
       security.id,
       {:ok,
        [
-         %{date: Date.add(today, -2), close: Decimal.new("12.5")},
-         %{date: Date.add(today, 9), close: Decimal.new("13")},
-         %{date: Date.add(today, -1), close: Decimal.new("0")}
+         %{date: day(-2), close: Decimal.new("12.5")},
+         %{date: day(9), close: Decimal.new("13")},
+         %{date: day(-1), close: Decimal.new("0")}
        ]}
     )
 
     {result, log} =
-      ExUnit.CaptureLog.with_log(fn ->
-        QuoteSync.sync_security(security, adapter_for: %{"coingecko" => Fake})
+      with_log(fn ->
+        QuoteSync.sync_security(security, adapter_for: %{"coingecko" => QuoteSync.Fake})
       end)
 
     assert %{status: :ok, upserted: 1} = result
-    assert stored_quote_dates(security.id) == [Date.add(today, -2)]
+    assert stored_closes(security) == [{day(-2), "12.5"}]
 
     assert log =~
              "quote sync dropped 2 implausible provider point(s) for security ##{security.id}"
@@ -155,297 +206,111 @@ defmodule Portfolixir.Catalog.ProviderDataBoundsTest do
 
   # User story:
   # As an operator whose multi-currency figures convert through the ECB rates,
-  # I want a published rate dated in the future or with a zero value dropped,
+  # I want a published rate that no bound allows dropped,
   # so that no implausible rate converts my positions.
   #
   # Acceptance criteria:
-  # - The daily feed dated past the bound stores nothing.
-  # - The history feed's implausible cubes store nothing; its plausible ones
-  #   are stored.
+  # - The daily feed dated past the bound stores nothing and is no failed run.
+  # - The history feed's implausible cubes (dated past the bound, zero, rounding
+  #   to zero, overflowing) store nothing; its plausible ones are stored.
+  # - The adapter drops them itself (defense in depth), before the writer.
   test "an FX sync drops implausible provider rates" do
-    today = Clock.today()
-    future = today |> Date.add(20) |> Date.to_iso8601()
-    past = today |> Date.add(-5) |> Date.to_iso8601()
+    # No plausible rate in the daily feed: the writer gets an empty batch,
+    # which only this case shows it to take.
+    daily = ~s(<Cube><Cube time="#{day(20)}"><Cube currency="USD" rate="1.1"/></Cube></Cube>)
 
-    daily =
-      ~s(<Cube><Cube time="#{future}"><Cube currency="USD" rate="1.1"/></Cube></Cube>)
-
-    assert {:ok, %{upserted: 0}} = RateSync.sync(provider: Ecb, req: ecb_stub(daily))
+    assert {:ok, %{upserted: 0}} = RateSync.sync(provider: Ecb, req: ecb(daily))
+    assert Ecb.parse(daily) == []
 
     history = """
     <Cube>
-      <Cube time="#{future}"><Cube currency="USD" rate="1.2"/></Cube>
-      <Cube time="#{past}"><Cube currency="USD" rate="1.1"/><Cube currency="GBP" rate="0.000"/></Cube>
+      <Cube time="#{day(20)}"><Cube currency="USD" rate="1.2"/></Cube>
+      <Cube time="#{day(-5)}">
+        <Cube currency="USD" rate="1.1"/>
+        <Cube currency="GBP" rate="0.000"/>
+        <Cube currency="CHF" rate="0.0000000000000001"/>
+        <Cube currency="JPY" rate="1000000000000000"/>
+      </Cube>
     </Cube>
     """
 
-    assert {:ok, %{upserted: 1}} = RateSync.backfill(provider: Ecb, req: ecb_stub(history))
-
-    assert [%ExchangeRate{quote_currency: "USD", rate: rate}] = Repo.all(ExchangeRate)
-    assert Decimal.equal?(rate, Decimal.new("1.1"))
-
-    # The adapter drops them itself (defense in depth), before the writer.
-    assert Ecb.parse(daily) == []
-
-    assert [%{quote_currency: "USD", date: date}] = Ecb.parse_history(history)
-    assert Date.to_iso8601(date) == past
+    assert {:ok, %{upserted: 1}} = RateSync.backfill(provider: Ecb, req: ecb(history))
+    assert stored_rates() == [{"USD", day(-5), "1.1"}]
+    assert [%{quote_currency: "USD", rate: "1.1"}] = Ecb.parse_history(history)
   end
+
+  defp ecb(xml), do: [plug: &send_as(&1, "application/xml", xml)]
+
+  defp stored_rates,
+    do: for(rate <- Fx.list_rates(), do: {rate.quote_currency, rate.date, digits(rate.rate)})
 
   # Acceptance criteria:
   # - Whatever a provider other than the ECB adapter returns, the FX sync
   #   writer drops a rate dated past the bound or not positive, stores the
   #   plausible rows of the same batch and answers ok, not a failed batch.
   test "the FX sync writer drops what any provider returns out of bounds" do
-    today = Clock.today()
-
     row = fn quote, rate, date ->
       %{base_currency: "EUR", quote_currency: quote, date: date, rate: rate, source: "ecb"}
     end
 
-    Portfolixir.Fx.RateSync.Fake.put_response(
-      {:ok,
-       [
-         row.("USD", "1.1", Date.add(today, -2)),
-         row.("GBP", "0.9", Date.add(today, 30)),
-         row.("CHF", "0", Date.add(today, -2))
-       ]}
+    RateSync.Fake.put_response(
+      {:ok, [row.("USD", "1.1", day(-2)), row.("GBP", "0.9", day(30)), row.("CHF", "0", day(-2))]}
     )
 
-    log =
-      ExUnit.CaptureLog.capture_log(fn ->
-        assert {:ok, %{upserted: 1}} = RateSync.sync(provider: Portfolixir.Fx.RateSync.Fake)
-      end)
+    {result, log} = with_log(fn -> RateSync.sync(provider: RateSync.Fake) end)
 
+    assert {:ok, %{upserted: 1}} = result
     assert log =~ "dropped 2 implausible provider rate(s)"
-    assert [%ExchangeRate{quote_currency: "USD", rate: rate}] = Repo.all(ExchangeRate)
-    assert Decimal.equal?(rate, Decimal.new("1.1"))
-  end
-
-  # User story:
-  # As an operator and as the agent writing quotes and rates by hand,
-  # I want the same plausibility bounds on every writer,
-  # so that no path stores what the sync refuses.
-  #
-  # Acceptance criteria:
-  # - The Quote and ExchangeRate changesets refuse a date past the bound and a
-  #   value that is not positive; today and the slack day are accepted.
-  test "the Quote and ExchangeRate changesets bound date and value" do
-    bound = MarketDataBounds.latest_date()
-    assert bound == Date.add(Clock.today(), 1)
-
-    quote = fn attrs ->
-      Quote.changeset(
-        %Quote{},
-        Map.merge(%{security_id: 1, source: "manual", close: "10", date: Clock.today()}, attrs)
-      )
-    end
-
-    assert quote.(%{}).valid?
-    assert quote.(%{date: bound}).valid?
-    assert %{date: [_]} = errors_on(quote.(%{date: Date.add(bound, 1)}))
-    assert %{close: [_]} = errors_on(quote.(%{close: "0"}))
-    assert %{close: [_]} = errors_on(quote.(%{close: "-1.5"}))
-
-    rate = fn attrs ->
-      ExchangeRate.changeset(
-        %ExchangeRate{},
-        Map.merge(
-          %{base_currency: "EUR", quote_currency: "USD", rate: "1.1", date: Clock.today()},
-          Map.put(attrs, :source, "manual")
-        )
-      )
-    end
-
-    assert rate.(%{}).valid?
-    assert rate.(%{date: bound}).valid?
-    assert %{date: [_]} = errors_on(rate.(%{date: Date.add(bound, 1)}))
-    assert %{rate: [_]} = errors_on(rate.(%{rate: "0"}))
+    assert stored_rates() == [{"USD", day(-2), "1.1"}]
   end
 
   # User story:
   # As an operator upgrading an instance that may already hold a row dated in
   # the future,
-  # I want the latest-quote and latest-rate reads capped at the bound,
+  # I want the latest-quote and latest-rate reads, and the close a day change
+  # is measured against, capped at the bound,
   # so that such a row neither prices my positions nor hides a stale quote.
   #
   # Acceptance criteria:
   # - A stored quote dated past the bound is not the latest quote, in the
   #   single, bulk, last-two and catalog-metrics reads.
+  # - The day change goes from the older plausible close to the newer one:
+  #   9 to 10 is +1, exactly one ninth.
   # - A security whose newest plausible quote is stale stays in stale_quote.
   # - A stored rate dated past the bound is not the latest rate.
   test "the latest reads never serve a row dated past the bound" do
     security = security!()
-    today = Clock.today()
-    old = Date.add(today, -30)
-    older = Date.add(today, -31)
-    future = Date.add(today, 60)
-    now = NaiveDateTime.utc_now() |> NaiveDateTime.truncate(:second)
+    {older, old, future} = {day(-31), day(-30), day(60)}
 
-    # Rows stored before the bound existed, written past the changeset.
-    Repo.insert_all(
-      Quote,
-      [
-        %{security_id: security.id, date: older, close: Decimal.new("9"), source: "auto"},
-        %{security_id: security.id, date: old, close: Decimal.new("10"), source: "auto"},
-        %{security_id: security.id, date: future, close: Decimal.new("5000"), source: "auto"}
-      ]
-      |> Enum.map(&Map.merge(&1, %{inserted_at: now, updated_at: now}))
-    )
+    for {date, close} <- [{older, "9"}, {old, "10"}, {future, "5000"}],
+        do: store_close!(security, date, close, "auto")
 
     assert %Quote{date: ^old} = Quotes.latest(security.id)
     assert %{date: ^old} = Quotes.adjusted_latest(security.id)
-    assert %{} = latest = Quotes.latest_by_security_ids([security.id])
+    latest = Quotes.latest_by_security_ids([security.id])
     assert %Quote{date: ^old} = latest[security.id]
     assert [%Quote{date: ^old}, %Quote{date: ^older}] = Quotes.latest_two(security.id)
 
     [%{metrics: metrics}] = Quotes.attach_metrics([security])
-    assert metrics.latest_price_date == old
-    assert Decimal.equal?(metrics.latest_price, Decimal.new("10"))
+    assert {metrics.latest_price_date, digits(metrics.latest_price)} == {old, "10"}
+    assert_decimal(metrics.day_change_abs, "1")
+    assert_decimal(metrics.day_change_pct, Decimal.div(1, 9))
 
     assert security.id in Enum.map(DataQuality.list("stale_quote"), & &1.security.id)
 
-    Repo.insert_all(ExchangeRate, [
-      %{
+    for {date, rate} <- [{old, "1.1"}, {future, "900"}] do
+      store_past_changeset!(%ExchangeRate{
         base_currency: "EUR",
         quote_currency: "USD",
-        date: old,
-        rate: Decimal.new("1.1"),
-        source: "ecb",
-        inserted_at: now,
-        updated_at: now
-      },
-      %{
-        base_currency: "EUR",
-        quote_currency: "USD",
-        date: future,
-        rate: Decimal.new("900"),
-        source: "ecb",
-        inserted_at: now,
-        updated_at: now
-      }
-    ])
+        date: date,
+        rate: Decimal.new(rate),
+        source: "ecb"
+      })
+    end
 
     assert %ExchangeRate{date: ^old} = Fx.latest("EUR", "USD")
-    assert Decimal.equal?(Fx.hub_rates(["USD"])["USD"], Decimal.new("1.1"))
+    assert_decimal(Fx.hub_rates(["USD"])["USD"], "1.1")
     assert {:ok, rate} = Fx.rate("EUR", "USD")
-    assert Decimal.equal?(rate, Decimal.new("1.1"))
-  end
-
-  # User story (the closing act's mutation re-run, F26):
-  # As an operator whose securities table shows each paper's day change,
-  # I want the previous close capped at the bound as the latest close is,
-  # so that a stored row dated in the future never becomes the close the day
-  # change is measured against.
-  #
-  # Acceptance criteria:
-  # - With a row dated past the bound stored beside two plausible closes, the
-  #   catalog metrics measure the day change from the older plausible close to
-  #   the newer one: 9 to 10 is +1, exactly one ninth.
-  test "the day change compares the two newest closes within the bound" do
-    security = security!()
-    today = Clock.today()
-    now = NaiveDateTime.utc_now() |> NaiveDateTime.truncate(:second)
-
-    # Rows stored before the bound existed, written past the changeset.
-    Repo.insert_all(
-      Quote,
-      [
-        %{security_id: security.id, date: Date.add(today, -3), close: Decimal.new("9")},
-        %{security_id: security.id, date: Date.add(today, -2), close: Decimal.new("10")},
-        %{security_id: security.id, date: Date.add(today, 60), close: Decimal.new("5000")}
-      ]
-      |> Enum.map(&Map.merge(&1, %{source: "auto", inserted_at: now, updated_at: now}))
-    )
-
-    [%{metrics: metrics}] = Quotes.attach_metrics([security])
-    assert Decimal.equal?(metrics.latest_price, Decimal.new("10"))
-    assert Decimal.equal?(metrics.day_change_abs, Decimal.new("1"))
-    assert Decimal.equal?(metrics.day_change_pct, Decimal.div(Decimal.new(1), Decimal.new(9)))
-  end
-
-  # User story:
-  # As an operator whose valuation prices every position from the latest close
-  # and converts every currency through a stored rate,
-  # I want a close or a rate the database would round to zero, or one past what
-  # its column holds, refused on every writer and dropped at the sync,
-  # so that no stored zero becomes a valuation price or a divisor, and one bad
-  # provider point still never fails the batch.
-  #
-  # Acceptance criteria:
-  # - The Quote and ExchangeRate changesets round the value to its column's
-  #   scale before the positive check: a value that rounds to zero is refused,
-  #   a finer positive value is kept rounded half up.
-  # - A value past its column's precision is refused on the value.
-  # - Stubbed Yahoo and ECB points that round to zero at their column, or that
-  #   overflow it, store nothing; the plausible points of the batch land.
-  test "a value that rounds to zero or overflows its column is refused and dropped" do
-    quote = fn close ->
-      Quote.changeset(%Quote{}, %{
-        security_id: 1,
-        source: "manual",
-        close: close,
-        date: Clock.today()
-      })
-    end
-
-    assert %{close: [_]} = errors_on(quote.("0.0000004"))
-    assert %{close: [_]} = errors_on(quote.("100000000000000"))
-    assert Decimal.equal?(Ecto.Changeset.get_change(quote.("0.0000005"), :close), "0.000001")
-
-    rate = fn value ->
-      ExchangeRate.changeset(%ExchangeRate{}, %{
-        base_currency: "EUR",
-        quote_currency: "USD",
-        rate: value,
-        date: Clock.today(),
-        source: "manual"
-      })
-    end
-
-    assert %{rate: [_]} = errors_on(rate.("0.0000000000000004"))
-    assert %{rate: [_]} = errors_on(rate.("1000000000000000"))
-
-    refute MarketDataBounds.plausible?(Clock.today(), 1.0e-7, MarketDataBounds.close_column())
-    refute MarketDataBounds.plausible?(Clock.today(), "1e15", MarketDataBounds.close_column())
-
-    assert MarketDataBounds.plausible?(
-             Clock.today(),
-             "0.0000005",
-             MarketDataBounds.close_column()
-           )
-
-    security = security!()
-    today = Clock.today()
-    good = Date.add(today, -3)
-
-    stub =
-      yahoo_stub([
-        {Date.add(today, -5), 1.0e-7},
-        {Date.add(today, -4), 1.0e15},
-        {good, 103.0}
-      ])
-
-    assert %{status: :ok, upserted: 1} =
-             QuoteSync.sync_security(security,
-               adapter_for: %{"portfolio_performance" => Yahoo},
-               req: stub
-             )
-
-    assert stored_quote_dates(security.id) == [good]
-
-    past = today |> Date.add(-5) |> Date.to_iso8601()
-
-    history = """
-    <Cube>
-      <Cube time="#{past}">
-        <Cube currency="USD" rate="1.1"/>
-        <Cube currency="GBP" rate="0.0000000000000001"/>
-        <Cube currency="JPY" rate="1000000000000000"/>
-      </Cube>
-    </Cube>
-    """
-
-    assert {:ok, %{upserted: 1}} = RateSync.backfill(provider: Ecb, req: ecb_stub(history))
-    assert [%ExchangeRate{quote_currency: "USD"}] = Repo.all(ExchangeRate)
+    assert_decimal(rate, "1.1")
   end
 end
