@@ -7,18 +7,32 @@ defmodule PortfolixirWeb.RealizedTradesLiveTest do
   import PortfolixirWeb.PageHelpers
   import PortfolixirWeb.PreferenceCookieHelpers, only: [german: 1]
 
+  import Portfolixir.StoredRows, only: [store_booking!: 3]
+
   import Portfolixir.WorldFixtures,
     only: [
+      account_trade!: 5,
       add_depot: 2,
       base_world: 0,
       buy!: 3,
       create_security!: 1,
+      cross_trade!: 3,
       deposit!: 3,
       delivery!: 5,
+      put_rate!: 3,
       sell!: 3
     ]
 
+  alias Portfolixir.Actor
+  alias Portfolixir.Ledger
+
   @trades "/cashflow?tab=realized"
+
+  # The note's sentence on the rate backfill, where one can help.
+  @backfill "The daily rate sync cannot fill a past date. The backfill fetches the " <>
+              "historical ECB series once, stores every published day and derives from it " <>
+              "the settlement legs imported buys and sells lack; a day the ECB did not " <>
+              "publish stays excluded."
 
   # Three closed trades: two held 730 days, one gaining 20 % a year (1440 / 1000
   # over two years) and one losing 20 % a year (640 / 1000), and one held 30
@@ -40,31 +54,80 @@ defmodule PortfolixirWeb.RealizedTradesLiveTest do
     {world, %{long: long, fade: fade, quick: quick}}
   end
 
+  # The same portfolio through a depot whose cash account is in `currency`.
+  defp through_account_in(world, currency) do
+    names = [cash_name: "#{currency} Cash", depot_name: "#{currency} Depot"]
+    Map.merge(world, add_depot(world.portfolio, [currency: currency] ++ names))
+  end
+
   # A closed trade in pounds. No rate is stored for its close date, so no total
   # holds it.
   defp sell_pounds!(world, name) do
     security = create_security!(name: name, ticker: nil, currency: "GBP")
-
-    pounds =
-      Map.merge(
-        world,
-        add_depot(world.portfolio,
-          currency: "GBP",
-          cash_name: "GBP Cash",
-          depot_name: "GBP Depot"
-        )
-      )
-
+    pounds = through_account_in(world, "GBP")
     buy!(pounds, security, quantity: "2", price: "10", date: ~D[2026-01-09], currency: "GBP")
     sell!(pounds, security, quantity: "2", price: "30", date: ~D[2026-02-20], currency: "GBP")
   end
 
-  # The trades of the table and of the phone rows, in the order of the page.
-  defp table_rows(view),
-    do: view |> document() |> Floki.find("#realized-trades-table tbody tr")
+  # A sale priced in dollars, `settled` in euros on the account.
+  defp sell_dollars!(world, security, date, opts) do
+    cross_trade!(world, security, [type: "sell", gross: opts[:settled], date: date] ++ opts)
+  end
 
-  defp phone_rows(view),
-    do: view |> document() |> Floki.find("#realized-trades-phone-rows li.phone-row")
+  # Three sales no rate converts. Bought through a dollar account, sold through
+  # the euro account:
+  defp sell_dollar_fund!(world) do
+    fund = create_security!(name: "Dollar Fund", ticker: nil, currency: "USD")
+    dollars = through_account_in(world, "USD")
+    buy!(dollars, fund, quantity: "10", price: "100", date: ~D[2025-04-01], currency: "USD")
+
+    account_trade!(world, "sell", fund, ~D[2025-05-02],
+      quantity: "10",
+      price: "96",
+      security_amount: "1200",
+      settlement_amount: "960",
+      settlement_fx_rate: "0.8",
+      gross_amount: "960"
+    )
+  end
+
+  # Allotted for nothing:
+  defp sell_allotted_fund!(world) do
+    fund = create_security!(name: "Allotted Fund", ticker: nil, currency: "USD")
+    account_trade!(world, "buy", fund, ~D[2025-04-01], quantity: "5", price: "0")
+    sell_dollars!(world, fund, ~D[2025-05-02], quantity: "5", price: "120", settled: "480")
+  end
+
+  # Stored with a buy priced in francs, a third currency:
+  defp sell_franc_fund!(world) do
+    fund = create_security!(name: "Franc Fund", ticker: nil, currency: "USD")
+
+    store_booking!(world, fund, %{
+      type: "buy",
+      date: ~D[2025-04-01],
+      quantity: Decimal.new("5"),
+      price: Decimal.new("90"),
+      fees: Decimal.new("5"),
+      currency_code: "CHF",
+      security_amount: Decimal.new("450"),
+      settlement_amount: Decimal.new("400"),
+      settlement_fx_rate: Decimal.new("0.888889"),
+      gross_amount: Decimal.new("405")
+    })
+
+    sell_dollars!(world, fund, ~D[2025-05-02], quantity: "5", price: "120", settled: "480")
+  end
+
+  # The sentences of the note on the sales no total holds.
+  defp exclusions(source),
+    do: texts(source, "#realized-excluded.data-note--clamped .data-note__text > [data-role]")
+
+  # The trades of the table and of the phone rows, in the order of the page.
+  defp table_rows(source),
+    do: source |> document() |> Floki.find("#realized-trades-table tbody tr")
+
+  defp phone_rows(source),
+    do: source |> document() |> Floki.find("#realized-trades-phone-rows li.phone-row")
 
   # A phone row as it is read: name, dates and days, result, returns, and the
   # sentence only a screen reader gets.
@@ -113,7 +176,8 @@ defmodule PortfolixirWeb.RealizedTradesLiveTest do
   #   of "Result": a trade held 365 days or more shows its annualized return, a
   #   shorter one a muted dash with its reason, as the cell's title and for the
   #   screen reader.
-  # - Every result, percent and p. a. figure carries its sign and its colour.
+  # - Every result, percent and p. a. figure carries its sign and its colour, and
+  #   a space parts it from its currency.
   # - Under 560 px the table gives way to two-line rows: the name over "bought →
   #   sold · days", the result over the return and, from 365 days, " · p. a.". A
   #   row without p. a. ends its return in "total", outside the coloured figure,
@@ -124,22 +188,23 @@ defmodule PortfolixirWeb.RealizedTradesLiveTest do
   test "the facet opens on three figures and the closed trades", %{conn: conn} do
     {_world, %{long: long, fade: fade, quick: quick}} = seed_reach!()
     view = open(conn, @trades)
+    page = document(view)
 
     refute has_element?(view, "#realized-trades .data-note")
 
-    assert texts(view, "#realized-figures article") == [
+    assert texts(page, "#realized-figures article") == [
              "Realized total +60.00 EUR",
              "Hit rate 33.3% over 3 closed trades",
              "Average holding period 497 days"
            ]
 
-    assert tone(view, "#realized-figures [data-role='realized-total']") == "is-positive"
+    assert tone(page, "#realized-figures [data-role='realized-total']") == "is-positive"
 
-    assert texts(view, "#realized-trades-table-wrapper > #realized-trades-table thead th") ==
+    assert texts(page, "#realized-trades-table-wrapper > #realized-trades-table thead th") ==
              ["Security", "Bought → sold", "Holding period", "Quantity", "Cost", "Proceeds"] ++
                ["p. a.", "Result"]
 
-    rows = table_rows(view)
+    rows = table_rows(page)
 
     assert Enum.map(rows, &texts(&1, "td")) == [
              ["Quickturn Retail", "2026-02-01 → 2026-03-03", "30 days", "4.0000"] ++
@@ -169,7 +234,7 @@ defmodule PortfolixirWeb.RealizedTradesLiveTest do
     assert text(dash, "[aria-hidden='true']") == "—"
     assert text(dash, ".visually-hidden") == "not annualized, under one year of holding"
 
-    phone = phone_rows(view)
+    phone = phone_rows(page)
 
     assert Enum.map(phone, &phone_row/1) == [
              ["Quickturn Retail", "2026-02-01 → 2026-03-03 · 30 days", "-20.00 EUR"] ++
@@ -192,17 +257,22 @@ defmodule PortfolixirWeb.RealizedTradesLiveTest do
     assert Enum.map(phone, &attribute(&1, "a.phone-row__target", "href")) ==
              Enum.map(rows, &attribute(&1, "a", "href"))
 
-    assert text(view, "#realized-trades > p.summary-basis[data-role='trades-basis']") ==
+    # Read without the space `text/2` puts between two elements.
+    assert text(page, "[data-role='realized-total']", sep: "") == "+60.00 EUR"
+    assert text(hd(rows), "td[data-role='trade-result']", sep: "") == "-20.00 EUR -10.0%"
+    assert text(hd(phone), ".phone-row__figure", sep: "") == "-20.00 EUR"
+
+    assert text(page, "#realized-trades > p.summary-basis[data-role='trades-basis']") ==
              "fees and taxes in cost and proceeds · income received while a trade was open not included"
 
-    info = text(view, "[data-role='facet-composition']")
+    info = text(page, "[data-role='facet-composition']")
     assert info =~ "Deliveries open no lot"
     assert info =~ "p. a. only from 365 days of holding and only where a rate solves the flows"
 
-    assert text(view, "#realized-annual > h2") == "Realized per period"
-    assert text(view, "#realized-annual-disclosure > summary") == "Year and month matrix"
+    assert text(page, "#realized-annual > h2") == "Realized per period"
+    assert text(page, "#realized-annual-disclosure > summary") == "Year and month matrix"
 
-    assert texts(view, "#realized-annual-disclosure tbody td:first-child") ==
+    assert texts(page, "#realized-annual-disclosure tbody td:first-child") ==
              ["2026 (EUR)", "2025 (EUR)"]
   end
 
@@ -229,23 +299,23 @@ defmodule PortfolixirWeb.RealizedTradesLiveTest do
     assert text(view, "#app-topbar-title") == "Cashflow"
 
     view |> element("[data-role='cashflow-facets'] a[href='#{@trades}']") |> render_click()
-    settle(view)
+    page = view |> settle() |> document()
 
-    assert text(view, "#app-topbar-title") == "Trades"
-    assert texts(view, "[data-role='cashflow-facets'] a[aria-current='true']") == ["Trades"]
+    assert text(page, "#app-topbar-title") == "Trades"
+    assert texts(page, "[data-role='cashflow-facets'] a[aria-current='true']") == ["Trades"]
 
-    assert text(view, "#app-topbar-subtitle") ==
+    assert text(page, "#app-topbar-subtitle") ==
              "Abgeschlossene Trades und ihr realisiertes Ergebnis"
 
-    assert text(view, "[data-role='facet-basis']") =~ "FIFO je Wertpapier · alle Depots"
+    assert text(page, "[data-role='facet-basis']") =~ "FIFO je Wertpapier · alle Depots"
 
     no_rate = "keine annualisierte Rendite, kein Zinssatz löst die Zahlungen dieses Trades"
     too_short = "nicht annualisiert, unter einem Jahr Haltedauer"
 
-    assert text(view, "[data-role='realized-total']") == "-340,00 EUR"
-    assert tone(view, "[data-role='realized-total']") == "is-negative"
+    assert text(page, "[data-role='realized-total']") == "-340,00 EUR"
+    assert tone(page, "[data-role='realized-total']") == "is-negative"
 
-    assert Enum.map(table_rows(view), &(&1 |> texts("td") |> Enum.take(-2))) == [
+    assert Enum.map(table_rows(page), &(&1 |> texts("td") |> Enum.take(-2))) == [
              ["— " <> no_rate, "-400,00 EUR -100,0%"],
              ["— " <> too_short, "-20,00 EUR -10,0%"],
              ["+20,0%", "+440,00 EUR +44,0%"],
@@ -253,7 +323,7 @@ defmodule PortfolixirWeb.RealizedTradesLiveTest do
            ]
 
     assert for(
-             row <- Enum.take(table_rows(view), 2),
+             row <- Enum.take(table_rows(page), 2),
              do: attribute(row, "td.trade-pa--na", "title")
            ) ==
              [
@@ -261,7 +331,7 @@ defmodule PortfolixirWeb.RealizedTradesLiveTest do
                "Unter einem Jahr Haltedauer nicht annualisiert"
              ]
 
-    assert Enum.map(phone_rows(view), &phone_row/1) == [
+    assert Enum.map(phone_rows(page), &phone_row/1) == [
              ["Tamarisk Mining Ltd", "02.11.2024 → 25.06.2026 · 600 Tage", "-400,00 EUR"] ++
                ["-100,0% gesamt", no_rate],
              ["Quickturn Retail", "01.02.2026 → 03.03.2026 · 30 Tage", "-20,00 EUR"] ++
@@ -272,12 +342,12 @@ defmodule PortfolixirWeb.RealizedTradesLiveTest do
                ["-36,0% · -20,0% p. a."]
            ]
 
-    assert figure2_nodes(hd(phone_rows(view))) == [{"decimal-negative", "-100,0%"}, "gesamt"]
+    assert figure2_nodes(hd(phone_rows(page))) == [{"decimal-negative", "-100,0%"}, "gesamt"]
 
-    assert text(view, "[data-role='trades-basis']") =~
+    assert text(page, "[data-role='trades-basis']") =~
              "Gebühren und Steuern in Einstand und Erlös"
 
-    info = text(view, "[data-role='facet-composition']")
+    info = text(page, "[data-role='facet-composition']")
     assert info =~ "Einlieferungen eröffnen keinen Lot"
 
     assert info =~
@@ -367,57 +437,231 @@ defmodule PortfolixirWeb.RealizedTradesLiveTest do
   end
 
   # User story:
-  # As a local portfolio maintainer with an imported history,
-  # I want the sells no buy could be matched to named where the totals are
-  # read,
-  # so that a sale of delivered-in shares missing from every figure is a
-  # stated gap, not a silent one.
+  # As the operator reading totals that leave sales out,
+  # I want the sales no rate converts and the quantities no buy was matched to
+  # named above the figures, with what can be done about them,
+  # so that a gap in the totals is stated, not silent.
   #
   # Acceptance criteria:
-  # - An attention note leads the section with the count and the reason,
-  #   after the currency-exclusion note when both appear, before the figures.
-  # - Its disclosure lists each sell as security · date · quantity.
-  # - It carries no remedy control: there is none (UX-DR25 clause 3); the
-  #   basis line under the list states the limit.
-  # - The note speaks of the unmatched quantity: a sale larger than the
-  #   shares bought keeps its matched part as a trade.
-  test "the sells no buy was matched to are named after the currency note", %{conn: conn} do
+  # - Two attention notes lead the section, before the figures, and clamp:
+  #   first the sale without a rate at its close date, then the quantity
+  #   without a matched buy.
+  # - The first says what the backfill can do and holds its button. It has no
+  #   link: the daily sync cannot fill a past date.
+  # - The second lists each sale as security, date and quantity and offers no
+  #   remedy: there is none.
+  # - The total and the matrix hold the converted trade alone: 1,190.10 of
+  #   proceeds less 1,000.00.
+  test "the sales the totals leave out are named above them", %{conn: conn} do
     world = base_world()
-    delivered = create_security!(name: "Delivered Holdings", ticker: "DHD")
+    converted = create_security!(name: "Euro Equity", ticker: nil)
+    buy!(world, converted, quantity: "10", price: "100", date: ~D[2026-01-05])
+    sell!(world, converted, quantity: "10", price: "120", fees: "9.90", date: ~D[2026-03-10])
+    sell_pounds!(world, "Pound Holdings")
+    delivered = create_security!(name: "Delivered Holdings", ticker: nil)
     delivery!(world, "inbound_delivery", delivered, "15", ~D[2026-01-10])
     sell!(world, delivered, quantity: "15", price: "20", date: ~D[2026-05-12])
 
-    # The currency note.
-    sell_pounds!(world, "Pound Holdings")
+    page = conn |> open(@trades) |> document()
+
+    assert page
+           |> node!("#realized-trades")
+           |> Floki.children(include_text: false)
+           |> Enum.take(3)
+           |> Enum.flat_map(&Floki.attribute(&1, "id")) ==
+             ["realized-excluded", "realized-unmatched", "realized-figures"]
+
+    for note <- ["#realized-excluded", "#realized-unmatched"] do
+      assert ["data-note--attention", "data-note--clamped"] -- classes(page, note) == [], note
+    end
+
+    assert text(page, "#realized-excluded .data-note__text") ==
+             "1 sale could not be converted — no stored rate at its close date — and is " <>
+               "excluded from every total: Pound Holdings. " <> @backfill
+
+    assert texts(page, "#realized-excluded .data-note__actions button") ==
+             ["Backfill historical rates"]
+
+    assert texts(page, "#realized-excluded a") == []
+
+    assert text(page, "#realized-unmatched .data-note__text") ==
+             "1 sale has no matched buy for all or part of its quantity (shares from an " <>
+               "inbound delivery, for example): that quantity is not included in the three " <>
+               "figures, the rows or the matrix."
+
+    assert text(page, "#realized-unmatched .data-note__actions") ==
+             "The sale Delivered Holdings 2026-05-12 15.0000 units"
+
+    assert text(page, "[data-role='realized-total']") == "+190.10 EUR"
+
+    assert texts(page, "#realized-annual tbody tr") ==
+             ["2026 (EUR) – – 190.10 – – – – – – – – – 190.10"]
+
+    in_german = conn |> german() |> open(@trades) |> document()
+
+    assert text(in_german, "#realized-unmatched .data-note__text") ==
+             "1 Verkauf hat für seine ganze Stückzahl oder einen Teil davon keinen " <>
+               "zugeordneten Kauf (z. B. aus einer Einlieferung): Diese Stückzahl ist in " <>
+               "keiner der drei Kennzahlen, keiner Zeile und nicht in der Matrix enthalten."
+
+    assert text(in_german, "#realized-unmatched .data-note__actions") ==
+             "Der Verkauf Delivered Holdings 12.05.2026 15,0000 Stück"
+  end
+
+  # User story:
+  # As the operator whose sales are left out for more than one reason,
+  # I want every count once in the note's first sentence and each reason after
+  # it naming its sales, with the backfill offered where a rate helps,
+  # so that the note reads short and sends me to no remedy that cannot act.
+  #
+  # Acceptance criteria:
+  # - The first sentence counts the sales of each reason; then each reason is
+  #   said by its name and its sales, a name's own full stop ending the
+  #   sentence.
+  # - A sale without a rate at its close date and one whose buy has no figure in
+  #   its currency are what a rate fixes: the backfill's sentence ends the note
+  #   and its button stands below.
+  # - A third currency, a buy paid in another currency and a buy of amount zero
+  #   are not: no backfill is spoken of.
+  test "two reasons a rate fixes are counted, named and offered the backfill", %{conn: conn} do
+    world = base_world()
+    arbolia = create_security!(name: "Arbolia Inc.", ticker: nil, currency: "USD")
+    put_rate!("USD", ~D[2026-07-08], "1.25")
+
+    account_trade!(world, "buy", arbolia, ~D[2025-02-12],
+      quantity: "10",
+      price: "80",
+      gross_amount: "800"
+    )
+
+    sell_dollars!(world, arbolia, ~D[2026-07-08], quantity: "10", price: "120", settled: "960")
+
+    # No rate is stored for the close date.
+    kestrel = create_security!(name: "Kestrel Inc.", ticker: nil, currency: "USD")
+
+    cross_trade!(world, kestrel,
+      quantity: "10",
+      price: "50",
+      settled: "500",
+      gross: "500",
+      date: ~D[2026-01-05]
+    )
+
+    sell_dollars!(world, kestrel, ~D[2026-03-02], quantity: "10", price: "60", settled: "600")
 
     view = open(conn, @trades)
 
-    assert text(view, "#realized-unmatched[data-role='realized-unmatched'] .data-note__text") ==
-             "1 sale has no matched buy for all or part of its quantity (shares from an inbound delivery, for example): that quantity is not included in the three figures, the rows or the matrix."
+    assert exclusions(view) == [
+             "Excluded from every total: 1 sale with no stored rate; " <>
+               "1 sale whose buy has no figure in its currency.",
+             "No stored rate: Kestrel Inc.",
+             "Buy without a figure in the sale's currency: Arbolia Inc.",
+             @backfill
+           ]
 
-    assert texts(view, "[data-role='realized-unmatched-list'] li") ==
-             ["Delivered Holdings 2026-05-12 15.0000 units"]
+    assert has_element?(view, "#realized-excluded .data-note__actions #fx-backfill-button")
 
-    # No remedy control in the note's body; the clamp's own "more" (I1,
-    # #1351) sits outside it.
-    refute has_element?(view, "#realized-unmatched .data-note__body button")
+    assert conn |> german() |> open(@trades) |> exclusions() |> Enum.take(3) == [
+             "Aus jeder Summe ausgeschlossen: 1 Verkauf ohne gespeicherten Wechselkurs; " <>
+               "1 Verkauf, dessen Kauf keinen Gegenwert in seiner Währung hat.",
+             "Ohne gespeicherten Wechselkurs: Kestrel Inc.",
+             "Kauf ohne Gegenwert in der Währung des Verkaufs: Arbolia Inc."
+           ]
+  end
 
-    section = view |> element("#realized-trades") |> render()
-    {excluded_at, _} = :binary.match(section, "realized-excluded")
-    {unmatched_at, _} = :binary.match(section, "realized-unmatched")
-    {figures_at, _} = :binary.match(section, "realized-figures")
-    assert excluded_at < unmatched_at and unmatched_at < figures_at
+  # Acceptance criteria (the story above):
+  # - The facet's ⓘ says what each reason means, one per line in the note's
+  #   order, after the facet's own text and the list's two method lines. A
+  #   missing rate is defined by the facet's own text.
+  test "the reasons no rate fixes are counted, named and defined in the ⓘ", %{conn: conn} do
+    world = base_world()
+    sell_dollar_fund!(world)
+    sell_allotted_fund!(world)
+    sell_franc_fund!(world)
 
-    # In German, the board's copy and the German date and quantity forms.
-    in_german = open(german(conn), @trades)
+    view = open(conn, @trades)
 
-    assert text(in_german, "#realized-unmatched .data-note__text") ==
-             "1 Verkauf hat für seine ganze Stückzahl oder einen Teil davon keinen zugeordneten Kauf (z. B. aus einer Einlieferung): Diese Stückzahl ist in keiner der drei Kennzahlen, keiner Zeile und nicht in der Matrix enthalten."
+    assert exclusions(view) == [
+             "Excluded from every total: 1 sale priced in a third currency; " <>
+               "1 sale whose buy was paid in another currency; " <>
+               "1 sale whose buy has an amount of zero.",
+             "Third currency: Franc Fund.",
+             "Buy paid in another currency: Dollar Fund.",
+             "Buy of amount zero: Allotted Fund."
+           ]
 
-    assert text(in_german, "[data-role='realized-unmatched-list'] summary") == "Der Verkauf"
+    refute has_element?(view, "#realized-excluded .data-note__actions")
+    refute has_element?(view, "#fx-backfill-button")
 
-    assert texts(in_german, "[data-role='realized-unmatched-list'] li") ==
-             ["Delivered Holdings 12.05.2026 15,0000 Stück"]
+    assert ["Realized gains and losses from FIFO-matched sales" <> _ | rest] =
+             lines(view, "[data-role='facet-info'] p[role='tooltip']")
+
+    assert rest == [
+             "",
+             "Deliveries open no lot",
+             "p. a. only from 365 days of holding and only where a rate solves the flows",
+             "",
+             "Buy without a figure in the sale's currency: a buy the sale closes has no " <>
+               "figure in the sale's currency.",
+             "Third currency: the sale or a buy it closes is priced in a currency that is " <>
+               "neither the security's nor its account's; no rate fixes it.",
+             "Buy paid in another currency: a buy the sale closes was paid in another " <>
+               "currency than the sale's, which no stored figure bridges; no rate fixes it.",
+             "Buy of amount zero: a buy the sale closes has an amount of zero, which the " <>
+               "rate backfill does not complete."
+           ]
+
+    in_german = conn |> german() |> open(@trades) |> document()
+
+    assert exclusions(in_german) == [
+             "Aus jeder Summe ausgeschlossen: 1 Verkauf in einer dritten Währung; " <>
+               "1 Verkauf, dessen Kauf in einer anderen Währung bezahlt wurde; " <>
+               "1 Verkauf, dessen Kauf einen Betrag von null hat.",
+             "Dritte Währung: Franc Fund.",
+             "Kauf in anderer Währung bezahlt: Dollar Fund.",
+             "Kauf mit Betrag null: Allotted Fund."
+           ]
+
+    assert in_german |> lines("[data-role='facet-info'] p[role='tooltip']") |> Enum.take(-4) == [
+             "Kauf ohne Gegenwert in der Währung des Verkaufs: Ein Kauf, den der Verkauf " <>
+               "schließt, hat keinen Gegenwert in der Währung des Verkaufs.",
+             "Dritte Währung: Der Verkauf oder ein Kauf, den er schließt, ist weder in der " <>
+               "Währung des Wertpapiers noch in der seines Kontos bepreist; kein Wechselkurs " <>
+               "behebt das.",
+             "Kauf in anderer Währung bezahlt: Ein Kauf, den der Verkauf schließt, wurde in " <>
+               "einer anderen Währung als der des Verkaufs bezahlt, die kein gespeicherter " <>
+               "Wert überbrückt; kein Wechselkurs behebt das.",
+             "Kauf mit Betrag null: Ein Kauf, den der Verkauf schließt, hat einen Betrag von " <>
+               "null, den das Nachladen der Kurse nicht ergänzt."
+           ]
+  end
+
+  # User story:
+  # As the operator whose sales are left out for one reason,
+  # I want that reason said in a full sentence that names its sales,
+  # so that a single reason needs no count before it and no look at the ⓘ.
+  test "a reason that stands alone is said in one sentence", %{conn: conn} do
+    world = base_world()
+
+    rows = [
+      {"a buy paid in another currency", &sell_dollar_fund!/1,
+       "1 sale is not convertible — a buy it closes was paid in another currency than the " <>
+         "sale's, which no stored figure bridges — and is excluded from every total: Dollar Fund."},
+      {"a buy of amount zero", &sell_allotted_fund!/1,
+       "1 sale is not convertible — a buy it closes has an amount of zero, which the rate " <>
+         "backfill does not complete — and is excluded from every total: Allotted Fund."}
+    ]
+
+    shown =
+      for {reason, sell!, _sentence} <- rows do
+        sale = sell!.(world)
+        said = conn |> open(@trades) |> exclusions()
+        # The sale goes again, so that the next row's reason stands alone too.
+        {:ok, _sale} = Ledger.delete_transaction(Actor.owner_ui(), sale)
+        {reason, said}
+      end
+
+    assert shown == for({reason, _sell, sentence} <- rows, do: {reason, [sentence]})
   end
 
   # User story:

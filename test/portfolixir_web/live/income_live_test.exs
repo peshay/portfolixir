@@ -10,7 +10,6 @@ defmodule PortfolixirWeb.IncomeLiveTest do
 
   import Portfolixir.WorldFixtures,
     only: [
-      add_depot: 2,
       base_world: 0,
       book_cash!: 4,
       book_cash!: 5,
@@ -514,51 +513,5 @@ defmodule PortfolixirWeb.IncomeLiveTest do
     # (review finding; mirrors .data-table-wrapper).
     assert app_css =~ ~r/\.income-chart\s*\{[^}]*border:\s*1px solid var\(--color-border\)/s
     assert app_css =~ ~r/\.income-chart\s*\{[^}]*border-radius:\s*var\(--radius-md\)/s
-  end
-
-  # User story (issue #724):
-  # As a local portfolio maintainer,
-  # I want the Realized-gains facet on /cashflow,
-  # so that what selling actually made is readable by period — converted on
-  # a stated basis, with the unconvertible sales named instead of guessed.
-  #
-  # Acceptance criteria:
-  # - The converted roll-up shows per period; a sale with no close-date rate
-  #   is excluded from the totals and named in an attention data note.
-  # - The note offers no link: the daily rate sync cannot fill a past booking
-  #   date (issue #737), so a "store the missing rates" link would fail.
-  test "the realized facet shows the converted roll-up and names exclusions (#724)",
-       %{conn: conn} do
-    world = base_world()
-
-    eur = create_security!(name: "Euro Equity", ticker: "EEQ")
-    buy!(world, eur, quantity: "10", price: "100", date: ~D[2026-01-05])
-    sell!(world, eur, quantity: "10", price: "120", fees: "9.90", date: ~D[2026-03-10])
-
-    gbp = create_security!(name: "Pound Equity", ticker: "PGB", currency: "GBP")
-
-    gbp_world =
-      Map.merge(
-        world,
-        add_depot(world.portfolio,
-          currency: "GBP",
-          cash_name: "GBP Cash",
-          depot_name: "GBP Depot"
-        )
-      )
-
-    buy!(gbp_world, gbp, quantity: "2", price: "10", date: ~D[2026-01-09], currency: "GBP")
-    sell!(gbp_world, gbp, quantity: "2", price: "30", date: ~D[2026-02-20], currency: "GBP")
-
-    view = open(conn, "/cashflow?tab=realized")
-
-    # The EUR round-trip: 1190.10 proceeds − 1000 basis = 190.10. The GBP sale
-    # has no stored rate at its close date.
-    assert matrix(view, "#realized-annual") ==
-             [row(["2026 (EUR)"], %{3 => "190.10"}, "190.10")]
-
-    assert "data-note--attention" in classes(view, "[data-role='realized-excluded']")
-    assert text(view, "[data-role='realized-excluded']") =~ "Pound Equity"
-    refute has_element?(view, "[data-role='realized-excluded'] a")
   end
 end
