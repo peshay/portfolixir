@@ -1,6 +1,6 @@
 defmodule Portfolixir.Catalog.SecurityTest do
-  # What a security's changeset accepts: identifiers, lengths and the halving
-  # chain. Every name and identifier is synthetic.
+  # What a caller may write of a security: identifiers, lengths and the halving
+  # chain, not what a provider stated. Every name and identifier is synthetic.
   use Portfolixir.DataCase, async: true
 
   import Portfolixir.DatabaseProbe, only: [entries_since: 1, journal_mark: 0]
@@ -64,6 +64,29 @@ defmodule Portfolixir.Catalog.SecurityTest do
 
     assert Security.ticker_valid?(String.duplicate("A", 64))
     refute Security.ticker_valid?(String.duplicate("A", 65))
+  end
+
+  # User story (#1415):
+  # As the operator whose agent sends a security back with a field emptied,
+  # I want the currency the quote sync stored left alone,
+  # so that no caller clears what a provider stated.
+  test "a caller's null clears no provider currency the sync stored" do
+    {:ok, security} =
+      Catalog.create_security(Actor.owner_ui(), %{name: "Stated Line", currency_code: "EUR"})
+
+    read_at = ~U[2026-11-09 08:15:00Z]
+    sync = Actor.system_job("quote_sync")
+    {:ok, stated} = Catalog.put_provider_currency(sync, security, "USD", read_at)
+
+    {:ok, _updated} =
+      Catalog.update_security(Actor.api_token_rw("agent"), stated, %{
+        "note" => "cleared?",
+        "provider_currency" => nil,
+        "provider_currency_at" => nil
+      })
+
+    assert %{note: "cleared?", provider_currency: "USD", provider_currency_at: ^read_at} =
+             Repo.reload!(security)
   end
 
   # User story (ADR-0059 §4; Sprint 29 H1, FR-58):
