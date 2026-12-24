@@ -38,6 +38,7 @@ defmodule PortfolixirWeb.Browser.WidgetLinksArriveTest do
   alias Portfolixir.Classifications
   alias Portfolixir.Dashboards
   alias Portfolixir.Dashboards.Starters
+  alias Portfolixir.LibSource
   alias Portfolixir.Repo
 
   @moduletag :browser
@@ -47,11 +48,8 @@ defmodule PortfolixirWeb.Browser.WidgetLinksArriveTest do
   @seed "priv/demo/finding_surfaces_seed.exs"
   @register "test/invariants/widget_foot_links_test.exs"
 
-  @overview "lib/portfolixir_web/live/dashboard_live.ex"
-  @widgets "lib/portfolixir_web/live/dashboard/widgets/"
-
   # Each link the register excuses: the German label the operator clicks,
-  # the register's file and msgids, the starter and the kind that hold it,
+  # the register's kind and label, the starter that holds the kind,
   # and what it arrives at: a form's first field (`form: true`), with the
   # line the form names its scope by (`beside`), or the heading or first
   # element of the editor or list its reason names.
@@ -60,8 +58,7 @@ defmodule PortfolixirWeb.Browser.WidgetLinksArriveTest do
   @links [
     %{
       name: "Ziele bearbeiten →",
-      file: @widgets <> "allocation_drift.ex",
-      msgids: ["Edit targets →"],
+      label: "Edit targets →",
       starter: "overview",
       kind: "allocation_drift",
       # The plan editor „Soll-Plan“, which the page focuses (S42 L2).
@@ -70,8 +67,7 @@ defmodule PortfolixirWeb.Browser.WidgetLinksArriveTest do
     },
     %{
       name: "Ziele bearbeiten →",
-      file: @widgets <> "allocation_drift.ex",
-      msgids: ["Edit targets →"],
+      label: "Edit targets →",
       starter: "overview",
       kind: "allocation_drift",
       # On a built-in tree the note in the editor's place, which the page
@@ -82,8 +78,7 @@ defmodule PortfolixirWeb.Browser.WidgetLinksArriveTest do
     },
     %{
       name: "Regeln bearbeiten →",
-      file: @widgets <> "own_rules.ex",
-      msgids: ["Edit rules →"],
+      label: "Edit rules →",
       starter: "risk",
       kind: "own_rules",
       # Risk's section „Eigene Regeln“, where a rule is added and changed.
@@ -91,8 +86,7 @@ defmodule PortfolixirWeb.Browser.WidgetLinksArriveTest do
     },
     %{
       name: "Neuer Snapshot →",
-      file: @widgets <> "snapshot_list.ex",
-      msgids: ["New snapshot →"],
+      label: "New snapshot →",
       starter: "snapshots",
       kind: "snapshot_list",
       target: "#snapshot-create-name",
@@ -100,8 +94,7 @@ defmodule PortfolixirWeb.Browser.WidgetLinksArriveTest do
     },
     %{
       name: "Vergleichen →",
-      file: @widgets <> "snapshots.ex",
-      msgids: ["Compare →"],
+      label: "Compare →",
       starter: "overview",
       kind: "snapshots",
       # The comparison with the latest snapshot picked.
@@ -109,8 +102,7 @@ defmodule PortfolixirWeb.Browser.WidgetLinksArriveTest do
     },
     %{
       name: "Neuer Snapshot →",
-      file: @widgets <> "snapshots.ex",
-      msgids: ["New snapshot →"],
+      label: "New snapshot →",
       starter: "overview",
       kind: "snapshots",
       target: "#snapshot-create-name",
@@ -119,8 +111,7 @@ defmodule PortfolixirWeb.Browser.WidgetLinksArriveTest do
     },
     %{
       name: "Wertpapiere prüfen →",
-      file: @overview,
-      msgids: ["Check securities →"],
+      label: "Check securities →",
       starter: "overview",
       kind: "data_quality",
       # The securities list's toolbar, the worklist's first element (its
@@ -129,9 +120,7 @@ defmodule PortfolixirWeb.Browser.WidgetLinksArriveTest do
     },
     %{
       name: "Wechselkurse auf Vermögen abrufen →",
-      file: @widgets <> "data_notes.ex",
-      msgids: ["Sync exchange rates on Wealth →"],
-      place: "body",
+      label: "Sync exchange rates on Wealth →",
       starter: "holdings",
       kind: "data_notes",
       # Wealth, where the remedy „Wechselkurse synchronisieren“ stands: its
@@ -143,9 +132,7 @@ defmodule PortfolixirWeb.Browser.WidgetLinksArriveTest do
     },
     %{
       name: "Neue Abrechnung erfassen →",
-      file: @widgets <> "tax_budget.ex",
-      msgids: ["Record a new statement →"],
-      place: "body",
+      label: "Record a new statement →",
       starter: "taxes",
       kind: "tax_budget",
       target: "#tax-statement-holder",
@@ -153,9 +140,7 @@ defmodule PortfolixirWeb.Browser.WidgetLinksArriveTest do
     },
     %{
       name: "Abrechnung erfassen →",
-      file: @widgets <> "tax_statements.ex",
-      msgids: ["Record a statement →"],
-      place: "body",
+      label: "Record a statement →",
       starter: "taxes",
       kind: "tax_statements",
       target: "#tax-statement-holder",
@@ -163,9 +148,7 @@ defmodule PortfolixirWeb.Browser.WidgetLinksArriveTest do
     },
     %{
       name: "Freistellungsauftrag hinterlegen →",
-      file: @widgets <> "tax_statements.ex",
-      msgids: ["Record an allowance order →"],
-      place: "body",
+      label: "Record an allowance order →",
       starter: "taxes",
       kind: "tax_statements",
       target: "#tax-order-institution",
@@ -177,13 +160,36 @@ defmodule PortfolixirWeb.Browser.WidgetLinksArriveTest do
     },
     %{
       name: "Abrechnungen bearbeiten →",
-      file: @widgets <> "tax_statements.ex",
-      msgids: ["Edit statements →"],
+      label: "Edit statements →",
       starter: "taxes",
       kind: "tax_statements",
       # The page's list „Erfasste Abrechnungen“, where a statement is
       # corrected and deleted.
       target: "#tax-statements h2"
+    },
+    %{
+      name: "Fenster bearbeiten →",
+      label: "Edit windows →",
+      starter: "risk",
+      kind: "crash_section",
+      # Risk, whose section „Crashes“ holds the windows' forms and stands
+      # further down: the link lands at the page's head, on its first section.
+      target: "#policy-rules-title"
+    },
+    %{
+      name: "Im Depot ansehen →",
+      label: "View in holdings →",
+      starter: "risk",
+      kind: "crash_section",
+      # Holdings over the window's days, its first figure.
+      target: "#kpi-total"
+    },
+    %{
+      name: "Alle Kennzahlen → Bestände",
+      label: "All key figures → Holdings",
+      starter: "allocation_targets",
+      kind: "summary_line",
+      target: "#kpi-total"
     }
   ]
 
@@ -399,91 +405,26 @@ defmodule PortfolixirWeb.Browser.WidgetLinksArriveTest do
 
   # The walk follows every link the register excuses, to each place its
   # reasons name, and only those: a registered link or a reason no walk entry
-  # follows, or an entry for one the register no longer holds, fails. A link
-  # is its file, its place (the foot, or the body since Sprint 42 T2) and its
-  # msgid, each counted (Sprint 42 closing act, lens 3 F4: merged, a foot and
-  # a body entry with one label passed for one walk entry); and an entry's
-  # kind is the widget its file defines (the overview's card `data_quality`
-  # stands in the overview's own LiveView).
+  # follows, or an entry for one the register no longer holds, fails.
   test "the walk's links are the register's" do
-    register = registered_links()
-
-    walked =
-      for link <- @links,
-          msgid <- link.msgids,
-          do: {link.file, Map.get(link, :place, "foot"), msgid}
-
-    assert Enum.sort(walked) == Enum.sort(register)
-
-    for link <- @links do
-      module = Module.concat(PortfolixirWeb.Dashboard.Widgets, Macro.camelize(link.kind))
-
-      if Code.ensure_loaded?(module) do
-        source = module.__info__(:compile)[:source] |> to_string()
-
-        assert String.ends_with?(source, link.file),
-               "#{link.kind} is defined in #{source}, not #{link.file}"
-      else
-        assert link.file == @overview,
-               "#{link.kind} has no widget module, and #{link.file} is not the overview"
-      end
-    end
+    assert Enum.sort(Enum.map(@links, &{&1.kind, &1.label})) == Enum.sort(registered_links())
   end
 
-  # The register's reader (Sprint 42 closing act, lens 3 F4): a msgid that
-  # holds „]“ is read, a file's foot and body entries with one label are two
-  # links, and a link with two reasons counts twice.
-  test "the register's reader keeps every key" do
-    source = ~S"""
-    @registered %{
-      {"lib/a.ex", ["Edit [beta] →"]} => "why",
-      {"lib/a.ex", "body", ["Edit [beta] →"]} => "why " <> "too",
-      {"lib/b.ex", ["One →", "Two →"]} => "why",
-      {"lib/c.ex", ["Edit →"]} => ["the form", "the note " <> "without one"]
-    }
-    """
+  # `{kind, label}` of each link `@registered` holds, once for each of its
+  # reasons, read from the register's code (the walk runs apart from
+  # test/invariants).
+  defp registered_links do
+    {:%{}, _meta, entries} =
+      @register
+      |> LibSource.read!()
+      |> LibSource.parse!()
+      |> LibSource.attributes()
+      |> Map.get(:registered)
 
-    assert Enum.sort(registered_links(source)) ==
-             Enum.sort([
-               {"lib/a.ex", "foot", "Edit [beta] →"},
-               {"lib/a.ex", "body", "Edit [beta] →"},
-               {"lib/b.ex", "foot", "One →"},
-               {"lib/b.ex", "foot", "Two →"},
-               {"lib/c.ex", "foot", "Edit →"},
-               {"lib/c.ex", "foot", "Edit →"}
-             ])
+    Enum.flat_map(entries, fn {{kind, label}, {_file, reasons}} ->
+      List.duplicate({kind, label}, reasons |> List.wrap() |> length())
+    end)
   end
-
-  # {file, place, msgid} for each link `@registered` holds, once for each of
-  # its reasons, read from the register's code (the walk runs apart from
-  # test/invariants): each key of its map, `{file, msgids}` for the foot or
-  # `{file, "body", msgids}`; a key of another shape fails here.
-  defp registered_links(source \\ File.read!(@register)) do
-    {_ast, entries} =
-      source
-      |> Code.string_to_quoted!()
-      |> Macro.prewalk([], fn
-        {:@, _, [{:registered, _, [{:%{}, _, pairs}]}]} = node, acc ->
-          {node, acc ++ pairs}
-
-        node, acc ->
-          {node, acc}
-      end)
-
-    for {key, reasons} <- entries,
-        {file, place, msgids} <- [register_key(key)],
-        msgid <- msgids,
-        _reason <- List.wrap(reasons) do
-      {file, place, msgid}
-    end
-  end
-
-  defp register_key({file, msgids}) when is_binary(file) and is_list(msgids),
-    do: {file, "foot", msgids}
-
-  defp register_key({:{}, _meta, [file, place, msgids]})
-       when is_binary(file) and is_binary(place) and is_list(msgids),
-       do: {file, place, msgids}
 
   defp assert_arrive(base_url, links) do
     result = run!(base_url, "walk", links)

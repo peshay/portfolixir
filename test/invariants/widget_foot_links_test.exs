@@ -1,428 +1,444 @@
 defmodule Portfolixir.Invariants.WidgetFootLinksTest do
-  use ExUnit.Case, async: true
-
-  # User story (Sprint 41 F4; idea I67; ADR-0062's amendment of
-  # 2026-12-13, the addition of 2026-12-15, point 7; board 04 A):
-  # As the owner who wants a widget to stand for itself,
-  # I want a gate that refuses a widget's foot link unless it is registered
-  # here with its reason,
-  # so that no kind leads to another screen's view of what it draws again,
-  # and the links that stay lead to a form or a worklist, each named for
-  # what is done there.
+  # A widget stands for itself (idea I67; ADR-0062's amendment of 2026-12-13,
+  # the addition of 2026-12-15, point 7, and of 2026-12-17, point 3): its foot
+  # leads to no other screen's view of what it draws, and a link that stays
+  # leads to what a widget, which is one read, cannot do, a form or a worklist,
+  # and is named for it. Each such link is registered here with its reason; a
+  # row's link to its security, named by the security, is none.
   #
-  # Acceptance criteria:
-  # - Every foot link a widget passes its frame (`Widget.frame/1`'s
-  #   `action_href`, before Sprint 41 `full_href`), in the dashboard's page
-  #   and its widget modules, is registered below by its file and its
-  #   label's msgids, or fails the test naming it.
-  # - A registered link that no longer occurs fails too, so the list never
-  #   outlives the code it excuses.
-  # - The scan is shown to see (`@templates`): a frame passing an
-  #   unregistered link, under either attribute name, is found with its
-  #   label; an attribute that is only read (`@item.full_href`,
-  #   `:if={@action_href}`) is not a link passed.
-  # - Since the closing act (finding 4): the label is read in the frame's
-  #   own tag only, and a link in the footer's warning line, inside a
-  #   `<:foot>` or `<:scope>` block, or passed as an `action_href:`
-  #   keyword is held to the same register.
-  # - Since Sprint 42 T2 (ADR-0062's amendment of 2026-12-17, point 3): a
-  #   link in a widget's body that is named for where it leads (an `<a>`
-  #   or a `<.link>` whose label is a msgid ending in „→“) is held to the
-  #   same register, as `{file, "body", msgids}`: „Abrechnung erfassen →“
-  #   stands in „Erfasste Abrechnungen“' body, not in its foot. A row's
-  #   link to its security, named by the security, is no such link.
-  #
-  # Source: the recut of the Sprint 41 plan (2026-12-15): 25 places passed
-  # a foot link, 20 to another screen's view („Ganze Ansicht →“, „In
-  # Vermögen →“, „Alle Fenster →“, „Alle Trades →“, „Wertpapiere →“).
+  # group: :dashboards -- a create takes the count lock (LockTable row 30).
+  use PortfolixirWeb.ConnCase, async: true, group: :dashboards
 
-  @sources [
-    "lib/portfolixir_web/live/dashboard_live.ex"
-    | Path.wildcard("lib/portfolixir_web/live/dashboard/**/*.ex")
-  ]
+  import Portfolixir.DashboardFixtures, only: [dashboard!: 2, item: 4]
+  import Portfolixir.RegistryAssertions, only: [assert_registry: 3]
+  import Portfolixir.TaxFixtures, only: [statement!: 4]
 
-  # {file, the label's msgids} => why the foot may lead there: a form or a
-  # worklist, what a widget, which is one read, cannot do (ADR-0062 §1).
-  # A link in the footer's slots or passed as a keyword is registered as
-  # {file, "<:warning" | "<:foot" | "<:scope" | "action_href:", msgids};
-  # none is today (the closing act's finding 4 found none in the code). A
-  # link in a widget's body as {file, "body", msgids} (Sprint 42 T2). A link
-  # that leads to more than one place has a reason for each, as a list;
-  # test/browser/widget_links_arrive_test.exs follows it to each of them.
+  import Portfolixir.WorldFixtures,
+    only: [
+      base_world: 0,
+      buy!: 3,
+      cash!: 3,
+      create_security!: 0,
+      deposit!: 4,
+      policy_rule!: 3,
+      put_quotes!: 2,
+      unique: 1
+    ]
+
+  import PortfolixirWeb.PageHelpers, only: [document: 1, open: 2, text: 1]
+
+  alias Portfolixir.Actor
+  alias Portfolixir.Clock
+  alias Portfolixir.Crashes
+  alias Portfolixir.Dashboards.Layout
+  alias Portfolixir.Dashboards.Widgets
+  alias Portfolixir.LibSource
+  alias Portfolixir.Portfolios.Snapshots
+  alias Portfolixir.SourceAliases
+  alias PortfolixirWeb.TemplateTree
+
+  # {the widget's kind, the link's words} => {the file that draws it, why the
+  # widget may lead there}. A link that leads to more than one place has a
+  # reason for each, as a list; test/browser/widget_links_arrive_test.exs
+  # reads this map and follows each link to each of them.
   @registered %{
-    {"lib/portfolixir_web/live/dashboard/widgets/allocation_drift.ex", ["Edit targets →"]} => [
-      "the plan editor „Soll-Plan“ on the classification's page, for the tree and the view " <>
-        "the widget measures (/classifications/:id?view=…&form=plan): the form that changes " <>
-        "the targets the drift is measured against, and makes the first plan",
-      "on a built-in tree, which has no editor, the note in the editor's place that names the " <>
-        "API and the agent as the doors that write its plan (S42 closing act, lens 2 F5)"
-    ],
-    {"lib/portfolixir_web/live/dashboard/widgets/own_rules.ex", ["Edit rules →"]} =>
-      "Risk's rule editor: a form that adds, changes and deletes the own rules the widget measures",
-    {"lib/portfolixir_web/live/dashboard/widgets/snapshot_list.ex", ["New snapshot →"]} =>
-      "the Snapshots page with its form „Neuer Snapshot“ open (/snapshots?form=new): the " <>
-        "form that stores a new snapshot",
-    {"lib/portfolixir_web/live/dashboard/widgets/snapshots.ex", ["Compare →", "New snapshot →"]} =>
-      "Snapshots' comparison with the latest snapshot picked, a form that picks another to " <>
-        "compare; with no snapshot yet, the page with its form „Neuer Snapshot“ open " <>
-        "(/snapshots?form=new), the form that stores the first",
-    {"lib/portfolixir_web/live/dashboard_live.ex", ["Check securities →"]} =>
-      "the securities list filtered to the held ones: a worklist where each finding is fixed",
-    # --- S42 T2 begin ---
-    # The links in a widget's body, read since Sprint 42 T2. The one that
-    # leads to Wealth was there before: the scan found it when it began to
-    # read a body. A second, the total's „Details →“, was drawn by no
-    # caller; Sprint 42 L3's walk found it on no dashboard, and it went.
-    {"lib/portfolixir_web/live/dashboard/widgets/data_notes.ex", "body",
-     ["Sync exchange rates on Wealth →"]} =>
-      "Wealth's remedy „Wechselkurse synchronisieren“, a write that fetches and stores " <>
-        "exchange rates",
-    {"lib/portfolixir_web/live/dashboard/widgets/tax_budget.ex", "body",
-     ["Record a new statement →"]} =>
-      "the Tax page with its statement form open for the widget's taxpayer and year " <>
-        "(/tax?form=statement): the form that records the statement the stale budget lacks",
-    {"lib/portfolixir_web/live/dashboard/widgets/tax_statements.ex", "body",
-     ["Record a statement →"]} =>
-      "the Tax page with its statement form open for the widget's taxpayer and year " <>
-        "(/tax?form=statement): the form that records a statement",
-    {"lib/portfolixir_web/live/dashboard/widgets/tax_statements.ex", "body",
-     ["Record an allowance order →"]} =>
-      "the Tax page with its allowance-order form open for the widget's taxpayer and year " <>
-        "(/tax?form=order): the form that stores an allowance order",
-    {"lib/portfolixir_web/live/dashboard/widgets/tax_statements.ex", ["Edit statements →"]} =>
-      "the Tax page for the widget's taxpayer and year, where a statement is corrected and " <>
-        "deleted from its row's menu and the stored allowance orders stand: forms a widget, " <>
-        "one read, cannot hold"
-    # --- S42 T2 end ---
+    {"allocation_drift", "Edit targets →"} =>
+      {"live/dashboard/widgets/allocation_drift.ex",
+       [
+         "the plan editor „Soll-Plan“ on the classification's page, for the tree and the view " <>
+           "the widget measures (/classifications/:id?view=…&form=plan): the form that changes " <>
+           "the targets the drift is measured against, and makes the first plan",
+         "on a built-in tree, which has no editor, the note in the editor's place that names " <>
+           "the API and the agent as the doors that write its plan (S42 closing act, lens 2 F5)"
+       ]},
+    {"own_rules", "Edit rules →"} =>
+      {"live/dashboard/widgets/own_rules.ex",
+       "Risk's rule editor: a form that adds, changes and deletes the own rules the widget measures"},
+    {"snapshot_list", "New snapshot →"} =>
+      {"live/dashboard/widgets/snapshot_list.ex",
+       "the Snapshots page with its form „Neuer Snapshot“ open (/snapshots?form=new): the " <>
+         "form that stores a new snapshot"},
+    {"snapshots", "Compare →"} =>
+      {"live/dashboard/widgets/snapshots.ex",
+       "Snapshots' comparison with the latest snapshot picked, a form that picks another to " <>
+         "compare"},
+    {"snapshots", "New snapshot →"} =>
+      {"live/dashboard/widgets/snapshots.ex",
+       "with no snapshot yet, the page with its form „Neuer Snapshot“ open " <>
+         "(/snapshots?form=new), the form that stores the first"},
+    {"data_quality", "Check securities →"} =>
+      {"live/dashboard_live.ex",
+       "the securities list filtered to the held ones: a worklist where each finding is fixed"},
+    {"data_notes", "Sync exchange rates on Wealth →"} =>
+      {"live/dashboard/widgets/data_notes.ex",
+       "Wealth's remedy „Wechselkurse synchronisieren“, a write that fetches and stores " <>
+         "exchange rates"},
+    {"tax_budget", "Record a new statement →"} =>
+      {"live/dashboard/widgets/tax_budget.ex",
+       "the Tax page with its statement form open for the widget's taxpayer and year " <>
+         "(/tax?form=statement): the form that records the statement the stale budget lacks"},
+    {"tax_statements", "Record a statement →"} =>
+      {"live/dashboard/widgets/tax_statements.ex",
+       "the Tax page with its statement form open for the widget's taxpayer and year " <>
+         "(/tax?form=statement): the form that records a statement"},
+    {"tax_statements", "Record an allowance order →"} =>
+      {"live/dashboard/widgets/tax_statements.ex",
+       "the Tax page with its allowance-order form open for the widget's taxpayer and year " <>
+         "(/tax?form=order): the form that stores an allowance order"},
+    {"tax_statements", "Edit statements →"} =>
+      {"live/dashboard/widgets/tax_statements.ex",
+       "the Tax page for the widget's taxpayer and year, where a statement is corrected and " <>
+         "deleted from its row's menu and the stored allowance orders stand: forms a widget, " <>
+         "one read, cannot hold"},
+    {"crash_section", "Edit windows →"} =>
+      {"live/risk/crash_section.ex",
+       "Risk, whose section „Crashes“ holds the forms that name, add, change and delete a " <>
+         "crash window and choose the benchmark"},
+    {"crash_section", "View in holdings →"} =>
+      {"live/risk/crash_section.ex",
+       "Holdings over the days of the window picked (/portfolio?from=…&to=…): no period a " <>
+         "widget takes names a crash window's days"},
+    {"summary_line", "All key figures → Holdings"} =>
+      {"live/dashboard/widgets/summary_line.ex",
+       "open: Holdings' key figures, which the widget „Kennzahlen“ draws too. The line is " <>
+         "Wealth's own, link included, moved onto a dashboard before the rule; the link's " <>
+         "place there is the owner's to decide, with the pages"}
   }
 
-  test "a widget leads elsewhere only as registered, and each registered link still occurs" do
-    links = found()
-    offenders = offenders(links)
-    stale = for {link, _why} <- @registered, link not in links, do: describe(link)
+  # The texts with an arrow in a widget's source that name no link.
+  @no_link %{
+    {"live/dashboard/widgets/crashes.ex", "%{start} → %{low}"} => "a window's high and its low",
+    {"live/dashboard/widgets/snapshot_comparison.ex",
+     "Buy-and-hold of the holdings frozen on %{date}: %{then} → %{today} %{currency}"} =>
+      "a value then and the value today",
+    {"live/risk/crash_section.ex", "Price return high → low, EUR"} =>
+      "a column's heading: from the high to the low",
+    {"live/risk/crash_section.ex",
+     "Rule: high → low from 10 % in the crash benchmark's close · crash benchmark"} =>
+      "the detection rule in words: from the high to the low"
+  }
 
-    assert offenders == [],
-           "A widget's foot leads to another screen (ADR-0062, addition of 2026-12-15, " <>
-             "point 7): remove the link, the widget's full size shows more, or register " <>
-             "it here with its reason if it leads to a form or a worklist:\n" <>
-             Enum.join(offenders, "\n")
+  @web "lib/portfolixir_web/"
 
-    assert stale == [], "Registered foot links that no longer occur:\n" <> Enum.join(stale, "\n")
+  # User story:
+  # As the owner who wants a widget to stand for itself,
+  # I want each link a widget draws held to the register above,
+  # so that no kind leads to another screen's view of what it draws, and the
+  # links that stay lead to a form or a worklist, named for what is done there.
+  #
+  # Acceptance criteria:
+  # - Every kind in every size it takes is drawn, over one purchase and over a
+  #   world that gives each registered link its reason. A link in the foot, and
+  #   any link of a tile whose words or label hold an arrow, is registered for
+  #   its kind, whatever component draws it.
+  # - Each registered link is drawn, and once in a tile: two with the same words
+  #   would be one entry for two places.
+  test "each link a widget draws is registered, and drawn", %{conn: conn} do
+    world = base_world()
+    security = create_security!()
+    put_quotes!(security, [{Date.add(Clock.today(), -60), "100"}, {Clock.today(), "104"}])
+    buy!(world, security, date: Date.add(Clock.today(), -60))
+    after_one_purchase = pages(conn, "One purchase")
+
+    find_fault!(world, security)
+    links = links(after_one_purchase ++ pages(conn, "Findings"))
+
+    assert_registry(
+      for({_tile, link} <- links, do: link),
+      Map.new(@registered, fn {link, {_file, reasons}} -> {link, reasons(reasons)} end),
+      "links of a widget to another screen"
+    )
+
+    assert twice(links) == []
   end
 
-  # What the scan reads in a template: the links it finds, each with where it
-  # stands (nothing for the frame's own) and the msgids of its label. A link
-  # in a slot is the slot's and never the body's again.
+  # User story:
+  # As the maintainer adding a link that a widget draws in one state only,
+  # I want it found in the source as well,
+  # so that it is registered though neither of the two worlds above draws it.
+  #
+  # Acceptance criteria:
+  # - Every translated text with an arrow, in any form of gettext the extraction
+  #   knows, that stands in the dashboard's page, a widget's module or a part of
+  #   another screen a widget draws, is a registered link's or listed as none.
+  # - Every link handed to a frame's foot is named with an arrow, so that it is
+  #   one of these texts.
+  test "each text with an arrow in a widget's source is a registered link's, or no link's" do
+    sources = sources()
+    assert "live/risk/crash_section.ex" in sources
+
+    links = for {{_kind, words}, {file, why}} <- @registered, do: {{file, words}, reasons(why)}
+
+    assert_registry(
+      for({file, _words} = text <- texts("priv/gettext/default.pot"), file in sources, do: text),
+      links |> Map.new() |> Map.merge(@no_link),
+      "texts with an arrow in a widget's source"
+    )
+
+    unnamed =
+      for file <- sources, tag <- unnamed(LibSource.read!(@web <> file)), do: "#{file}: #{tag}"
+
+    assert unnamed == [], "a foot's link without an arrow:\n" <> Enum.join(unnamed, "\n")
+  end
+
+  test "a drawn link is read with its kind, and one drawn twice in a tile is named" do
+    [tile] =
+      links =
+      links([
+        document("""
+        <section data-widget-kind="movers">
+          <a href="/securities/1">Synthetic AG</a>
+          <a href="/portfolio">Full table → <b>Wealth</b></a>
+          <a href="/risk" aria-label="Details in Risk →">Details</a>
+          <footer class="widget__foot"><a href="/risk">Risk</a><a href="/risk">Risk</a></footer>
+        </section>
+        """)
+      ])
+      |> Enum.group_by(&elem(&1, 0))
+      |> Map.values()
+
+    assert tile |> Enum.map(&elem(&1, 1)) |> Enum.sort() == [
+             {"movers", "Details in Risk → Details"},
+             {"movers", "Full table → Wealth"},
+             {"movers", "Risk"},
+             {"movers", "Risk"}
+           ]
+
+    assert links |> List.flatten() |> twice() == [{"movers", "Risk"}]
+  end
+
+  test "a text with an arrow is read in each form of gettext, at every place it stands" do
+    texts =
+      texts_of(
+        Expo.PO.parse_string!("""
+        #: lib/portfolixir_web/live/a.ex:1
+        #: lib/portfolixir_web/live/b.ex:2 lib/portfolixir_web/live/b.ex:9
+        msgctxt "crash"
+        msgid "All %{count} positions "
+        "in Wealth →"
+        msgstr ""
+
+        #: lib/portfolixir_web/live/c.ex:3
+        msgid "One trade → Cash flow"
+        msgid_plural "%{count} trades"
+        msgstr[0] ""
+        msgstr[1] ""
+
+        #: lib/portfolixir_web/live/d.ex:4
+        msgid "Name"
+        msgstr ""
+        """)
+      )
+
+    assert texts == [
+             {"live/a.ex", "All %{count} positions in Wealth →"},
+             {"live/b.ex", "All %{count} positions in Wealth →"},
+             {"live/c.ex", "One trade → Cash flow"}
+           ]
+  end
+
+  # {what a template passes its frame's foot, the template, the links of it that
+  # no arrow names}
   @templates [
-    {"a frame's link, its label on several lines",
+    {"a frame's link named with an arrow, on lines of its own",
      ~S'''
-     <Widget.frame
-       id="x"
-       action_href="/elsewhere"
-       action_label={
-         gettext("In Wealth →")
-       }
-     >
-     ''', [{["In Wealth →"]}]},
-    {"the name the link had before Sprint 41, with a choice of labels",
+     <Widget.frame action_href="/tax" action_label={
+         gettext("Edit statements →")
+       }></Widget.frame>
+     ''', []},
+    {"a frame's link without words, before one with them",
      ~S'''
-     <Widget.frame id="y" full_href={@href} full_label={if @a, do: gettext("A →"), else: gettext("B →")}>
-     ''', [{["A →", "B →"]}]},
-    {"a link attribute that is only read",
+     <Widget.frame action_href="/tax"></Widget.frame>
+     <Widget.frame action_href="/tax" action_label={gettext("Edit statements →")}></Widget.frame>
+     ''', ["Widget.frame"]},
+    {"a frame's link without an arrow, its attributes a map",
+     ~S'''
+     <Widget.frame id="x" {%{action_href: "/risk", action_label: gettext("Risk")}} />
+     ''', ["Widget.frame"]},
+    {"an attribute that is only read",
      ~S'''
      <a :if={@action_href} href={@action_href}><%= @action_label %></a>
-     <.link patch={@item.full_href} />
      ''', []},
-    {"a frame without a label before one with a label registered elsewhere",
+    {"the warning line's link, and a warning without one",
      ~S'''
-     <Widget.frame id="bare" action_href="/elsewhere">
-     <Widget.frame
-       id="dq"
-       action_href="/securities?holding=held"
-       action_label={gettext("Check securities →")}
-     >
-     ''', [{[]}, {["Check securities →"]}]},
-    {"the warning line's link",
-     ~S'''
-     <:warning href="/portfolio" link={gettext("In Wealth →")}>x</:warning>
+     <:warning href="/portfolio" link={gettext("Wealth")}>x</:warning>
+     <:warning href="/portfolio" link={gettext("Sync on Wealth →")}>x</:warning>
      <:warning role="apart"><%= gettext("apart") %></:warning>
-     ''', [{"<:warning", ["In Wealth →"]}]},
-    {"links inside the foot and the scope",
+     ''', [":warning"]},
+    {"links in the foot and the scope, and one in the body",
      ~S'''
-     <:foot><.link navigate="/risk"><%= gettext("Full view →") %></.link></:foot>
-     <:scope :if={@ready}><span><%= gettext("A view") %></span> <a href="/snapshots">
-       <%= gettext("To the snapshots →") %></a></:scope>
-     <:foot :if={@hidden > 0}><span><%= gettext("more") %></span></:foot>
-     ''', [{"<:foot", ["Full view →"]}, {"<:scope", ["To the snapshots →"]}]},
-    {"the frame's attributes as a map",
-     ~S'''
-     <Widget.frame id="k" {%{action_href: "/risk", action_label: gettext("Full view →")}}>
-     ''', [{"action_href:", ["Full view →"]}]},
-    {"links in the body named for where they lead, an aria-label included",
-     ~S'''
-     <p><a href="/tax?form=statement"><%= gettext("Record a statement →") %></a></p>
-     <.link
-       navigate={@href}
-       aria-label={gettext("Details in Wealth →")}
-     ><%= gettext("Details →") %></.link>
-     <.link patch="/tax?form=order">
-       <%= gettext("Record an allowance order →") %>
-     </.link>
-     ''',
-     [
-       {"body", ["Record a statement →"]},
-       {"body", ["Details in Wealth →", "Details →"]},
-       {"body", ["Record an allowance order →"]}
-     ]},
-    {"a row's link to its security, a plain text's arrow, a label without one",
-     ~S'''
-     <a href={"/securities/" <> to_string(@id)}><%= @security.name %></a>
-     <a href="/elsewhere">Plain →</a>
-     <.link navigate="/x"><%= gettext("A heading") %></.link>
-     ''', []}
+     <:foot><span><.link navigate="/risk"><%= gettext("Risk") %></.link></span></:foot>
+     <:scope :if={@ready}><a href="/snapshots"><%= gettext("To the snapshots →") %></a></:scope>
+     <a href={"/securities/#{@id}"}><%= @security.name %></a>
+     ''', [".link"]}
   ]
 
-  test "the scan finds each link a template passes, once, with its own label" do
-    scanned =
-      for {template, source, expected} <- @templates,
-          do:
-            {template, links(source, "x.ex"), Enum.map(expected, &Tuple.insert_at(&1, 0, "x.ex"))}
-
+  test "a link handed to the foot without an arrow is named" do
     misread =
-      for {template, links, expected} <- scanned, links != expected do
-        "#{template}: #{inspect(links)}"
-      end
+      for {what, template, expected} <- @templates,
+          found = unnamed(~s|def x(assigns) do\n~H"""\n#{template}"""\nend|),
+          found != expected,
+          do: "#{what}: #{inspect(found)}"
 
     assert misread == [], Enum.join(misread, "\n")
-
-    # No link of this file is registered, one without a label included.
-    links = Enum.flat_map(scanned, &elem(&1, 1))
-    assert length(offenders(links)) == length(links)
   end
 
-  defp found, do: Enum.flat_map(@sources, &links(File.read!(&1), &1)) |> Enum.uniq()
+  # -- what a tile draws ----------------------------------------------------------
 
-  # A frame's link as `{file, labels}`, a slot's or a keyword's as
-  # `{file, where, labels}`, the shapes `@registered` takes.
-  defp links(source, path) do
-    Enum.map(foot_links(source), &{path, &1}) ++
-      Enum.map(slot_links(source), fn {where, labels} -> {path, where, labels} end) ++
-      Enum.map(body_links(source), &{path, "body", &1})
+  # A snapshot to compare with, a rule, a holding without a price, a balance
+  # without a rate, a statement of last year and a crash window.
+  defp find_fault!(world, security) do
+    owner = Actor.owner_ui()
+    today = Clock.today()
+
+    {:ok, _snapshot} =
+      Snapshots.create_snapshot(owner, %{name: unique("Synthetic"), as_of: today})
+
+    policy_rule!(world, "Synthetic cap", %{
+      subject_type: "security",
+      security_id: security.id,
+      measure: "weight",
+      kind: "cap",
+      threshold: "10",
+      severity: "hard"
+    })
+
+    buy!(world, create_security!(), date: Date.add(today, -30))
+    dollars = %{world | cash: cash!(world.portfolio, "Synthetic Dollars", "USD")}
+    deposit!(dollars, "250", Date.add(today, -30), currency: "USD")
+
+    statement!("Synthetic Holder", "Example Bank", Date.add(today, -370), %{
+      allowance_granted: "1000.00",
+      allowance_used: "400.00"
+    })
+
+    {:ok, _window} =
+      Crashes.create_manual_window(owner, %{
+        "name" => "Synthetic Crash",
+        "start" => Date.to_iso8601(Date.add(today, -50)),
+        "trough" => Date.to_iso8601(Date.add(today, -40))
+      })
   end
 
-  defp offenders(links),
-    do: for(link <- links, not Map.has_key?(@registered, link), do: describe(link))
-
-  defp describe({path, labels}), do: "#{path}: #{inspect(labels)}"
-  defp describe({path, where, labels}), do: "#{path}: #{where} #{inspect(labels)}"
-
-  # Each attribute that passes a foot link (`action_href=` or the name it
-  # had, `full_href=`), with the msgids of the label its own frame's tag
-  # passes (`action_label=`), none where that tag names no label: a label
-  # further down belongs to another frame (the closing act's finding 4).
-  @href ~r/(?<![\w@.:])(?:action|full)_href=/
-  @label ~r/(?<![\w@.:])(?:action|full)_label=/
-  @msgid ~r/gettext\("((?:[^"\\]|\\.)*)"\)/
-
-  defp foot_links(source) do
-    for [{at, _length}] <- Regex.scan(@href, source, return: :index) do
-      case enclosing_tag(source, at) do
-        {start, stop} -> source |> binary_part(start, stop - start) |> label()
-        nil -> []
-      end
-    end
+  # Every kind in every size a layout takes (`full` is none), on as few
+  # dashboards as its caps allow, each once its reads have landed.
+  defp pages(conn, name) do
+    for {layout, n} <- Enum.with_index(layouts(), 1),
+        do: conn |> open("/dashboards/#{dashboard!("#{name} #{n}", layout).id}") |> document()
   end
 
-  # The msgids of the label a tag passes: a `{…}` expression read to its
-  # closing brace however many lines it spans, or a literal string.
-  defp label(tag) do
-    case Regex.run(@label, tag, return: :index) do
-      [{at, length}] ->
-        case binary_part(tag, at + length, byte_size(tag) - at - length) do
-          "{" <> _rest = value -> msgids(binary_part(value, 0, group_end(value, 0, 0, false)))
-          "\"" <> rest -> rest |> String.split("\"", parts: 2) |> Enum.take(1)
-          _other -> []
-        end
+  defp layouts do
+    items =
+      for kind <- Widgets.kinds(),
+          size <- kind.sizes,
+          {:ok, {_width, height}} <- [Widgets.dimensions(size)],
+          do: {kind.key, size, height}
 
-      nil ->
-        []
-    end
+    Enum.chunk_while(
+      items,
+      [],
+      fn {kind, size, height}, layout ->
+        row = next_row(layout)
+
+        if length(layout) < Layout.max_items() and row + height - 1 <= Layout.max_row(),
+          do: {:cont, layout ++ [item(kind, size, 1, row)]},
+          else: {:cont, layout, [item(kind, size, 1, 1)]}
+      end,
+      &{:cont, &1, []}
+    )
   end
 
-  # Every other way a widget's foot could lead elsewhere (finding 4): a
-  # link attribute (`href=`, `navigate=`, `patch=`, the warning line's
-  # `link=`) inside a `<:warning>`, `<:foot>` or `<:scope>` block, and an
-  # `action_href:` keyword (a frame's attributes passed as a map). Each
-  # with the msgids of its tag (a `<.link>`'s or `<a>`'s content
-  # included), or, for a keyword, of the map or list that holds it.
-  @slot ~r/<:(warning|foot|scope)(?![\w-])/
-  @link_attribute ~r/(?<![\w@.:-])(?:href|navigate|patch|link)=/
-  @keyword ~r/(?<![\w@.:])action_href:\s/
+  defp next_row([]), do: 1
 
-  defp slot_links(source) do
-    slots =
-      for [{at, _length}, {name_at, name_length}] <- Regex.scan(@slot, source, return: :index),
-          name = binary_part(source, name_at, name_length),
-          {block_start, block} = slot_block(source, at, name),
-          tag_at <- link_tags(block),
-          uniq: true do
-        {"<:" <> name, block_start + tag_at}
-      end
-      |> Enum.map(fn {where, tag_at} -> {tag_at, {where, tag_labels(source, tag_at)}} end)
-
-    keywords =
-      for [{at, _length}] <- Regex.scan(@keyword, source, return: :index) do
-        {at, {"action_href:", source |> enclosing_group(at) |> msgids()}}
-      end
-
-    (slots ++ keywords) |> Enum.sort_by(&elem(&1, 0)) |> Enum.map(&elem(&1, 1))
+  defp next_row(layout) do
+    last = List.last(layout)
+    {:ok, {_width, height}} = Widgets.dimensions(last["size"])
+    last["row"] + height
   end
 
-  # The links in a widget's body named for where they lead (Sprint 42
-  # T2): each `<a>` or `<.link>` with a link attribute whose msgids (its
-  # tag's and its content's) hold one ending in „→“, outside the foot's
-  # slots, whose links `slot_links/1` reads. Each as its msgids.
-  @link_tag ~r/<(?:a|\.link)(?![\w.:-])/
-
-  defp body_links(source) do
-    slots =
-      for [{at, _length}, {name_at, name_length}] <- Regex.scan(@slot, source, return: :index) do
-        {start, block} = slot_block(source, at, binary_part(source, name_at, name_length))
-        start..(start + byte_size(block))
-      end
-
-    for [{at, _length}] <- Regex.scan(@link_tag, source, return: :index),
-        not Enum.any?(slots, &(at in &1)),
-        tag_end = tag_end(source, at),
-        is_integer(tag_end),
-        Regex.match?(@link_attribute, binary_part(source, at, tag_end - at)),
-        labels = tag_labels(source, at),
-        Enum.any?(labels, &String.ends_with?(&1, "→")),
-        do: labels
+  # Each link of the tiles in `docs` that leads to another screen, as
+  # `{tile, {kind, words}}`: a link of the foot, and any whose words or label
+  # hold an arrow.
+  defp links(docs) do
+    for doc <- List.wrap(docs),
+        tile <- Floki.find(doc, "section[data-widget-kind]"),
+        [kind] = Floki.attribute(tile, "data-widget-kind"),
+        id = make_ref(),
+        foot = Floki.find(tile, ".widget__foot a[href]"),
+        link <- Floki.find(tile, "a[href]"),
+        words = Enum.join(Floki.attribute(link, "aria-label") ++ [text(link)], " "),
+        link in foot or words =~ "→",
+        do: {id, {kind, words}}
   end
 
-  # A slot's block, from its `<:name` to its `</:name>` (or its own tag
-  # where it closes itself), with its offset in `source`.
-  defp slot_block(source, at, name) do
-    stop = tag_end(source, at) || byte_size(source)
-    tag = binary_part(source, at, stop - at)
-    rest = binary_part(source, stop, byte_size(source) - stop)
+  defp twice(links), do: Enum.uniq(for({_tile, link} <- links -- Enum.uniq(links), do: link))
 
-    block_stop =
-      cond do
-        String.ends_with?(tag, "/>") -> stop
-        match = :binary.match(rest, "</:" <> name <> ">") -> stop + elem(match, 0)
-        true -> byte_size(source)
-      end
+  # -- what the source holds ------------------------------------------------------
 
-    {at, binary_part(source, at, block_stop - at)}
+  # The dashboard's page, the widgets' modules, and the parts of another screen
+  # (a module in a folder of `live/`) that one of them names.
+  defp sources do
+    own = [@web <> "live/dashboard_live.ex" | Path.wildcard(@web <> "live/dashboard/**/*.ex")]
+
+    parts =
+      for path <- own,
+          module <- path |> LibSource.read!() |> SourceAliases.references(),
+          source = module |> Module.concat() |> source(),
+          source =~ ~r{\A#{@web}live/\w+/},
+          do: source
+
+    Enum.uniq(for path <- own ++ parts, do: String.replace_prefix(path, @web, ""))
   end
 
-  # The offsets, in `block`, of the tags that hold a link attribute.
-  defp link_tags(block) do
-    for [{at, _length}] <- Regex.scan(@link_attribute, block, return: :index),
-        {start, _stop} <- [enclosing_tag(block, at)],
+  defp source(module) do
+    if Code.ensure_loaded?(module),
+      do: module.module_info(:compile)[:source] |> to_string() |> Path.relative_to_cwd(),
+      else: ""
+  end
+
+  # `{file, words}` of each translated text with an arrow, as the extraction
+  # wrote it to `catalog`; `mix gettext.extract --check-up-to-date` holds that
+  # it is what the source says.
+  defp texts(catalog), do: catalog |> Expo.PO.parse_file!() |> texts_of()
+
+  defp texts_of(messages) do
+    for message <- messages.messages,
+        words = IO.iodata_to_binary(message.msgid),
+        Enum.join([words, message |> Map.get(:msgid_plural, "") |> IO.iodata_to_binary()]) =~ "→",
+        {file, _line} <- List.flatten(message.references),
         uniq: true,
-        do: start
+        do: {String.replace_prefix(file, @web, ""), words}
   end
 
-  # The msgids of the tag at `at`, with its content where it is a
-  # `<.link>` or an `<a>`.
-  defp tag_labels(source, at) do
-    stop = tag_end(source, at) || byte_size(source)
-    tag = binary_part(source, at, stop - at)
-    rest = binary_part(source, stop, byte_size(source) - stop)
+  # The tags of `source` that hand the foot a link no arrow names: a frame with
+  # an `action_href`, the warning line with an address, and a link in one of the
+  # foot's slots.
+  @passes_link ~r/(?<![\w@.:])action_href\s*[=:]/
 
-    content =
-      with [_all, name] <- Regex.run(~r/^<(\.link|a)(?![\w.:-])/, tag),
-           false <- String.ends_with?(tag, "/>"),
-           {close, _length} <- :binary.match(rest, "</" <> name <> ">") do
-        binary_part(rest, 0, close)
-      else
-        _none -> ""
+  defp unnamed(source) do
+    for {_function, tags} <- TemplateTree.templates(source),
+        {_id, tag} <- Enum.sort_by(tags, &elem(&1, 0)),
+        tag.raw =~ @passes_link or foot_link?(tag, tags),
+        not (written(tag, tags) =~ "→"),
+        do: tag.tag
+  end
+
+  defp foot_link?(%{tag: ":warning", attrs: attrs}, _tags), do: is_map_key(attrs, "href")
+
+  defp foot_link?(tag, tags) do
+    Enum.any?(~w(href navigate patch), &is_map_key(tag.attrs, &1)) and
+      Enum.any?(TemplateTree.ancestors(tag, tags), &(&1.tag in ~w(:foot :scope :warning)))
+  end
+
+  # A tag as it is written, with what stands inside it.
+  defp written(tag, tags) do
+    inside =
+      for node <- [tag | TemplateTree.descendants(tag, tags)], {:text, text} <- node.children do
+        text
       end
 
-    msgids(tag <> content)
+    Enum.join([tag.raw | inside])
   end
 
-  defp msgids(text), do: @msgid |> Regex.scan(text, capture: :all_but_first) |> List.flatten()
-
-  # The tag that holds the byte at `at`: `{start, stop}` from its `<` to
-  # after its closing `>`, read past `{…}` expressions and quoted values;
-  # nil where the nearest tag before it has closed.
-  @tag_start ~r/<[A-Za-z.:][\w.:-]*/
-
-  defp enclosing_tag(source, at) do
-    with [_ | _] = starts <- Regex.scan(@tag_start, binary_part(source, 0, at), return: :index),
-         [{start, _length}] = List.last(starts),
-         stop when is_integer(stop) and stop > at <- tag_end(source, start) do
-      {start, stop}
-    else
-      _none -> nil
-    end
-  end
-
-  defp tag_end(source, start) do
-    case scan_tag(binary_part(source, start, byte_size(source) - start), 0, 0, nil) do
-      nil -> nil
-      length -> start + length
-    end
-  end
-
-  # The length up to and including the tag's closing `>`: braces counted,
-  # a quoted value (at the tag's level or inside an expression) skipped.
-  defp scan_tag(<<>>, _offset, _depth, _quote), do: nil
-
-  defp scan_tag(<<"\\", _c, rest::binary>>, i, d, q) when q != nil,
-    do: scan_tag(rest, i + 2, d, q)
-
-  defp scan_tag(<<"\"", rest::binary>>, i, d, nil), do: scan_tag(rest, i + 1, d, "\"")
-  defp scan_tag(<<"\"", rest::binary>>, i, d, "\""), do: scan_tag(rest, i + 1, d, nil)
-  defp scan_tag(<<_c, rest::binary>>, i, d, q) when q != nil, do: scan_tag(rest, i + 1, d, q)
-  defp scan_tag(<<"{", rest::binary>>, i, d, nil), do: scan_tag(rest, i + 1, d + 1, nil)
-  defp scan_tag(<<"}", rest::binary>>, i, d, nil), do: scan_tag(rest, i + 1, max(d - 1, 0), nil)
-  defp scan_tag(<<">", _rest::binary>>, i, 0, nil), do: i + 1
-  defp scan_tag(<<_c, rest::binary>>, i, d, nil), do: scan_tag(rest, i + 1, d, nil)
-
-  # The length of the `{…}` group `value` starts with, to its closing
-  # brace, strings skipped.
-  defp group_end(<<>>, i, _depth, _string), do: i
-  defp group_end(<<"\\", _c, rest::binary>>, i, d, true), do: group_end(rest, i + 2, d, true)
-  defp group_end(<<"\"", rest::binary>>, i, d, string), do: group_end(rest, i + 1, d, not string)
-  defp group_end(<<_c, rest::binary>>, i, d, true), do: group_end(rest, i + 1, d, true)
-  defp group_end(<<"{", rest::binary>>, i, d, false), do: group_end(rest, i + 1, d + 1, false)
-  defp group_end(<<"}", _rest::binary>>, i, 1, false), do: i + 1
-  defp group_end(<<"}", rest::binary>>, i, d, false), do: group_end(rest, i + 1, d - 1, false)
-  defp group_end(<<_c, rest::binary>>, i, d, false), do: group_end(rest, i + 1, d, false)
-
-  # The map, list or call that holds the keyword at `at`: from its
-  # unclosed opener before it to the closer that matches it; the line
-  # where none holds it.
-  defp enclosing_group(source, at) do
-    before = binary_part(source, 0, at)
-
-    case opener(before |> :binary.bin_to_list() |> Enum.reverse(), at - 1, 0) do
-      nil ->
-        line_start = before |> :binary.matches("\n") |> List.last({-1, 1}) |> elem(0)
-        rest = binary_part(source, at, byte_size(source) - at)
-        line = rest |> String.split("\n", parts: 2) |> hd()
-        binary_part(source, line_start + 1, at - line_start - 1) <> line
-
-      open ->
-        rest = binary_part(source, open, byte_size(source) - open)
-        binary_part(rest, 0, closer(rest, 0, 0))
-    end
-  end
-
-  defp opener([], _i, _depth), do: nil
-  defp opener([c | _rest], i, 0) when c in ~c"{[(", do: i
-  defp opener([c | rest], i, d) when c in ~c"{[(", do: opener(rest, i - 1, d - 1)
-  defp opener([c | rest], i, d) when c in ~c"}])", do: opener(rest, i - 1, d + 1)
-  defp opener([_c | rest], i, d), do: opener(rest, i - 1, d)
-
-  defp closer(<<>>, i, _depth), do: i
-  defp closer(<<c, rest::binary>>, i, d) when c in ~c"{[(", do: closer(rest, i + 1, d + 1)
-  defp closer(<<c, _rest::binary>>, i, 1) when c in ~c"}])", do: i + 1
-  defp closer(<<c, rest::binary>>, i, d) when c in ~c"}])", do: closer(rest, i + 1, d - 1)
-  defp closer(<<_c, rest::binary>>, i, d), do: closer(rest, i + 1, d)
+  defp reasons(reasons), do: reasons |> List.wrap() |> Enum.join("; ")
 end
