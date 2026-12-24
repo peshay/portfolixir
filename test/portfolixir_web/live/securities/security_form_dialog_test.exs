@@ -2,9 +2,9 @@ defmodule PortfolixirWeb.Securities.SecurityFormDialogTest do
   # The dialog that creates and edits a security, on the securities page: its
   # steps, what a save writes, the security it finds already stored, and what
   # it says about a refused field. Its bond section is
-  # bond_master_data_live_test.exs. Every security is synthetic; the provider
-  # is the search's fake, asked for "quillmoor" because no other module stores
-  # that listing's ISIN.
+  # security_form_dialog_bond_test.exs. Every security is synthetic; the
+  # provider is the search's fake, asked for "quillmoor" because no other
+  # module stores that listing's ISIN.
   use PortfolixirWeb.ConnCase, async: true
 
   import Phoenix.LiveViewTest
@@ -20,40 +20,29 @@ defmodule PortfolixirWeb.Securities.SecurityFormDialogTest do
       click: 3,
       document: 1,
       form_values: 2,
-      open: 2,
       text: 2,
       texts: 2
     ]
 
   import PortfolixirWeb.PreferenceCookieHelpers, only: [german: 1]
 
+  import PortfolixirWeb.SecurityDialog,
+    only: [
+      choose: 2,
+      field_errors: 2,
+      find_listing: 2,
+      open_edit: 2,
+      open_new: 1,
+      pick_market: 2,
+      save: 1,
+      save: 2
+    ]
+
   alias Portfolixir.Actor
   alias Portfolixir.Catalog
   alias PortfolixirWeb.Securities.SecurityFormDialog
 
   @form "#security-dialog-form"
-
-  defp open_new(conn) do
-    view = open(conn, "/securities")
-    click(view, "#open-new-dialog")
-    view
-  end
-
-  defp choose(view, mode),
-    do: click(view, "#security-form-dialog button[phx-value-mode='#{mode}']")
-
-  defp open_edit(conn, security) do
-    view = open(conn, "/securities/#{security.id}")
-    click(view, "#detail-edit")
-    view
-  end
-
-  defp save(view, fields),
-    do: view |> form(@form, %{"security" => fields}) |> render_submit()
-
-  # The words under the form's field `name`; none when it is accepted.
-  defp field_errors(view, name),
-    do: texts(view, "#{@form} [name$='[#{name}]'] ~ .field-error")
 
   # User story (#491 item 7):
   # As a local portfolio maintainer adding a security no search knows,
@@ -145,20 +134,6 @@ defmodule PortfolixirWeb.Securities.SecurityFormDialogTest do
            ] = Catalog.list_securities()
   end
 
-  # The fake's Quillmoor listing, found and opened at its market step.
-  defp find_quillmoor(view) do
-    choose(view, "security")
-
-    view
-    |> form("#security-dialog-search-form", %{"dialog_query" => "quillmoor"})
-    |> render_change()
-
-    click(view, "#security-form-dialog .search-result")
-  end
-
-  defp pick_market(view, name),
-    do: click(view, "#security-form-dialog button[phx-click='pick_market']", name)
-
   # User story (#489, #491 item 3):
   # As a maintainer adding a security,
   # I want the dialog's own search to answer in the dialog, the usual market
@@ -206,7 +181,7 @@ defmodule PortfolixirWeb.Securities.SecurityFormDialogTest do
              "feed" => "PORTFOLIO_PERFORMANCE"
            } = form_values(view, @form)
 
-    save(view, %{})
+    save(view)
     refute has_element?(view, "#security-form-dialog")
     assert has_element?(view, "#securities-table td", "Quillmoor Systems Inc.")
 
@@ -223,12 +198,12 @@ defmodule PortfolixirWeb.Securities.SecurityFormDialogTest do
   end
 
   # The security the Quillmoor listing matches, as an earlier search stored
-  # it.
+  # it, under the ticker it had then.
   defp stored_quillmoor! do
     {:ok, security} =
       Catalog.create_security(Actor.owner_ui(), %{
         name: "Quillmoor Systems Inc.",
-        ticker_symbol: "QLMR",
+        ticker_symbol: "QLMO",
         isin: "USEXMPL40060",
         currency_code: "USD",
         asset_class: "equity",
@@ -249,33 +224,33 @@ defmodule PortfolixirWeb.Securities.SecurityFormDialogTest do
   # so that I can fix a value such as the quote feed there and store no
   # second record of the same ISIN.
   #
-  # Acceptance criteria:
+  # Acceptance criteria, a row each on a security of its own, stored as QLMO:
   # - The form says "This security already exists" and names it.
   # - "Update existing" stores the form's values on it.
   # - "Merge online fields" stores the edits made in the form over what the
-  #   listing says, and keeps the note.
+  #   listing says, its ticker among them, and keeps the note.
   test "a listing already stored is updated, not stored twice", %{conn: conn} do
-    existing = stored_quillmoor!()
-
     rows = [
-      {"Update existing", "MANUAL",
+      {"Update existing", {"QLM2", "MANUAL"},
        fn view -> save(view, %{"feed" => "MANUAL", "ticker_symbol" => "QLM2"}) end},
-      {"Merge online fields", "COINGECKO",
+      {"Merge online fields", {"QLMR", "COINGECKO"},
        fn view ->
          view |> form(@form, %{"security" => %{"feed" => "COINGECKO"}}) |> render_change()
          click(view, "#{@form} button", "Merge online fields")
        end}
     ]
 
-    for {button, feed, write} <- rows do
+    for {button, ticker_and_feed, write} <- rows do
+      existing = stored_quillmoor!()
       view = open_new(conn)
-      find_quillmoor(view)
+      find_listing(view, "quillmoor")
       pick_market(view, "NASDAQ")
 
       assert text(view, "#{@form} [role='alert'] strong") == "This security already exists"
 
-      assert text(view, "#{@form} [role='alert'] p") =~
-               ~r/^Matching existing entry: Quillmoor Systems Inc\. · QLM[R2] · USEXMPL40060$/
+      assert text(view, "#{@form} [role='alert'] p") ==
+               "Matching existing entry: Quillmoor Systems Inc. · QLMO · USEXMPL40060",
+             button
 
       assert has_element?(view, "#{@form} button", button)
 
@@ -283,8 +258,10 @@ defmodule PortfolixirWeb.Securities.SecurityFormDialogTest do
       refute has_element?(view, "#security-form-dialog"), button
 
       assert [updated] = Catalog.list_securities()
-      assert {updated.id, updated.feed} == {existing.id, feed}, button
-      assert updated.note == "kept across merges", button
+      assert {updated.id, updated.note} == {existing.id, "kept across merges"}, button
+      assert {updated.ticker_symbol, updated.feed} == ticker_and_feed, button
+
+      {:ok, _} = Catalog.delete_security(Actor.owner_ui(), updated)
     end
   end
 
@@ -306,10 +283,10 @@ defmodule PortfolixirWeb.Securities.SecurityFormDialogTest do
 
     for {button, write} <- [
           {"Merge online fields", &click(&1, "#{@form} button", "Merge online fields")},
-          {"Update existing", &save(&1, %{})}
+          {"Update existing", &save/1}
         ] do
       view = open_new(conn)
-      find_quillmoor(view)
+      find_listing(view, "quillmoor")
       pick_market(view, "Xetra")
       assert has_element?(view, "#{@form} button", button)
 
@@ -319,7 +296,7 @@ defmodule PortfolixirWeb.Securities.SecurityFormDialogTest do
              button
     end
 
-    assert %{currency_code: "USD", ticker_symbol: "QLMR", exchange_code: nil} =
+    assert %{currency_code: "USD", ticker_symbol: "QLMO", exchange_code: nil} =
              Catalog.get_security(existing.id)
   end
 
