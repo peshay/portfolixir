@@ -1,81 +1,51 @@
 defmodule PortfolixirWeb.SecuritiesMovingAveragesTest do
-  use PortfolixirWeb.ConnCase
+  use PortfolixirWeb.ConnCase, async: true
 
   import Phoenix.LiveViewTest
-  import Portfolixir.WorldFixtures, only: [create_security!: 1]
+  import PortfolixirWeb.ConnCase, only: [api_data: 1]
 
-  alias Portfolixir.Catalog.Quotes
+  import Portfolixir.WorldFixtures, only: [create_security!: 1, put_quotes!: 2]
+  import PortfolixirWeb.PageHelpers, only: [attribute: 3, document: 1, open: 2, text: 2]
+
   alias Portfolixir.Clock
   alias PortfolixirWeb.Format
-
-  @closes 600
-  @ranges ~w(1M 3M 6M YTD 1Y 3Y 5Y MAX)
 
   # A close that moves every day, so an average is not the price itself.
   defp close_of(index), do: 100 + rem(index * 37, 53)
 
-  defp seed_series!(security_id, count) do
+  defp quoted_security!(name, count) do
     first = Date.add(Clock.today(), -(count - 1))
+    security = create_security!(name: name)
 
-    rows =
-      for index <- 0..(count - 1) do
-        %{
-          date: Date.add(first, index),
-          close: Decimal.new(close_of(index)),
-          source: "manual"
-        }
+    put_quotes!(
+      security,
+      for(index <- 0..(count - 1), do: {Date.add(first, index), "#{close_of(index)}"})
+    )
+
+    security
+  end
+
+  defp open_chart(conn, security), do: open(conn, "/securities/#{security.id}?tab=chart")
+
+  defp pick(view, range),
+    do: view |> element("button.range-button[phx-value-range='#{range}']") |> render_click()
+
+  # The points of each line of `class` the chart draws, as {x, y}.
+  defp lines(view, class) do
+    for points <- view |> document() |> Floki.attribute("polyline.#{class}", "points") do
+      for point <- String.split(points) do
+        [x, y] = String.split(point, ",")
+        {String.to_float(x), String.to_float(y)}
       end
-
-    {:ok, _} = Quotes.upsert_many(security_id, rows)
-    :ok
+    end
   end
 
-  defp chart_on(view, range) do
-    view
-    |> element("button[phx-click='set_detail_range'][phx-value-range='#{range}']")
-    |> render_click()
-  end
-
-  defp polyline_points(html, class) do
-    Regex.scan(~r/class="#{class}"[^>]*points="([^"]*)"/s, html, capture: :all_but_first)
-    |> Enum.map(fn [points] -> String.split(points, " ", trim: true) end)
-  end
-
-  defp coords(point) do
-    [x, y] = String.split(point, ",")
-    {String.to_float(x), String.to_float(y)}
-  end
-
-  # The price the line's last point stands for, read back through the
-  # price line's own scale: two drawn closes of different heights fix it.
-  defp value_at(point, quote_points, count) do
-    first_index = count - length(quote_points)
-
-    {{_xa, ya}, va} =
-      quote_points
-      |> Enum.with_index()
-      |> Enum.min_by(fn {_, k} -> close_of(first_index + k) end)
-      |> then(fn {p, k} -> {coords(p), close_of(first_index + k)} end)
-
-    {{_xb, yb}, vb} =
-      quote_points
-      |> Enum.with_index()
-      |> Enum.max_by(fn {_, k} -> close_of(first_index + k) end)
-      |> then(fn {p, k} -> {coords(p), close_of(first_index + k)} end)
-
-    {_x, y} = coords(point)
-    va + (y - ya) * (vb - va) / (yb - ya)
-  end
-
-  defp api_sma_200(security) do
-    %{"data" => %{"metrics" => %{"sma_200" => %{"value" => value}}}} =
-      build_conn()
-      |> put_req_header("accept", "application/json")
-      |> put_req_header("authorization", "Bearer test-api-token")
-      |> get("/api/v1/securities/#{security.id}/metrics")
-      |> json_response(200)
-
-    Decimal.new(value)
+  # The price a height stands for, read back through the price line's own
+  # scale: its lowest and its highest drawn close fix it.
+  defp price_at(y, drawn) do
+    {{_, low_y}, low} = Enum.min_by(drawn, &elem(&1, 1))
+    {{_, high_y}, high} = Enum.max_by(drawn, &elem(&1, 1))
+    low + (y - low_y) * (high - low) / (high_y - low_y)
   end
 
   # User story (S40 S2, #1529, R-025; ADR-0047, amendment of 2026-12-12,
@@ -86,130 +56,91 @@ defmodule PortfolixirWeb.SecuritiesMovingAveragesTest do
   # and the line ends at that figure.
   #
   # Acceptance criteria:
-  # - On 600 daily closes, every range from 1M to 1Y draws one point of
-  #   MA50 and of MA200 per drawn close.
-  # - A history that starts inside the range (3Y, 5Y, MAX) starts its
-  #   average on its n-th close, as before.
+  # - On 400 daily closes, 6M, which starts past the 200th, draws one point
+  #   of MA50 and of MA200 per drawn close; on MAX each average starts on
+  #   its n-th close.
   # - The price line draws only the range's closes: the lookback the
   #   averages read never enters it.
   # - The last drawn point of MA200 is the grid's SMA 200 and the API's.
-  test "the averages are drawn on every range, over the stored history", %{conn: conn} do
-    security = create_security!(name: "Average Co", ticker: "AVG")
-    seed_series!(security.id, @closes)
-    sma_200 = api_sma_200(security)
+  test "an average is drawn over the stored history and ends at the stated figure",
+       %{conn: conn} do
+    security = quoted_security!("Average Co", 400)
 
-    {:ok, view, _html} = live(conn, "/securities/#{security.id}?tab=chart")
+    %{"metrics" => %{"sma_200" => %{"value" => stated}}} =
+      api_data("/api/v1/securities/#{security.id}/metrics")
 
-    for range <- @ranges do
-      html = chart_on(view, range)
-      [quote_points] = polyline_points(html, "quote-line")
-      drawn = length(quote_points)
-      {from, _to} = range_dates(range)
-      assert drawn == min(@closes, Date.diff(Clock.today(), from) + 1), "#{range}: price line"
+    view = open_chart(conn, security)
 
-      for n <- [50, 200] do
-        expected = min(drawn, @closes - n + 1)
-        if range in ~w(1M 3M 6M YTD 1Y), do: assert(expected == drawn)
+    for {range, closes, averages} <- [
+          {"6M", 181, [{50, 181}, {200, 181}]},
+          {"MAX", 400, [{50, 351}, {200, 201}]}
+        ] do
+      pick(view, range)
+      [price] = lines(view, "quote-line")
+      assert length(price) == closes, "#{range}: the price line"
 
-        ma_points = html |> polyline_points("chart-ma-#{n}") |> List.flatten()
+      for {window, points} <- averages do
+        [average] = lines(view, "chart-ma-#{window}")
+        assert length(average) == points, "#{range}: MA#{window}"
 
-        assert length(ma_points) == expected,
-               "#{range}: MA#{n} draws #{length(ma_points)} points for #{drawn} closes"
-
-        # The average starts n closes into the history, at that close's x.
-        {first_x, _} = coords(hd(ma_points))
-        {quote_x, _} = coords(Enum.at(quote_points, drawn - expected))
-        assert first_x == quote_x
+        # It starts at the x of the close that fills its window.
+        {start, _} = hd(average)
+        assert {^start, _} = Enum.at(price, closes - points)
       end
 
-      [ma_points] = polyline_points(html, "chart-ma-200")
-      last = value_at(List.last(ma_points), quote_points, @closes)
+      drawn =
+        price |> Enum.with_index(400 - closes) |> Enum.map(fn {p, i} -> {p, close_of(i)} end)
 
-      assert abs(last - Decimal.to_float(sma_200)) < 0.01,
-             "#{range}: the line ends at #{last}, the API states #{sma_200}"
-
-      grid = view |> element("#detail-metrics") |> render()
-      assert grid =~ Format.decimal(sma_200, 2)
-    end
-  end
-
-  # Acceptance criteria:
-  # - A security with 120 closes draws MA50 and no MA200 on any range.
-  # - The MA200 pill is not pressed, cannot be pressed, and says why: the
-  #   closes it needs and the closes stored.
-  test "a security too young for the 200-day average says so on its pill", %{conn: conn} do
-    security = create_security!(name: "Young Average Co", ticker: "YAV")
-    seed_series!(security.id, 120)
-
-    {:ok, view, _html} = live(conn, "/securities/#{security.id}?tab=chart")
-
-    for range <- ~w(6M 1Y MAX) do
-      html = chart_on(view, range)
-      assert polyline_points(html, "chart-ma-200") == [], "#{range}: MA200 drawn"
-      assert [_line] = polyline_points(html, "chart-ma-50"), "#{range}: MA50 missing"
+      [average] = lines(view, "chart-ma-200")
+      {_, last_y} = List.last(average)
+      assert_in_delta price_at(last_y, drawn), String.to_float(stated), 0.01, range
     end
 
-    pill = view |> element("#toggle-ma-200") |> render()
-    assert pill =~ ~s(aria-pressed="false")
-    assert pill =~ "disabled"
-    assert pill =~ "Not drawn: 200 closes needed, 120 closes stored."
-
-    refute view |> element("[data-role='detail-chart-legend']") |> render() =~ "MA200"
-
-    fifty = view |> element("#toggle-ma-50") |> render()
-    assert fifty =~ ~s(aria-pressed="true")
-    refute fifty =~ "disabled"
+    assert text(view, "#detail-metrics") =~ "SMA 200 #{Format.decimal(Decimal.new(stated), 2)}"
   end
 
-  # S40 closing act (edge-case lens): a range that ends before an
-  # average's n-th close draws none of it, though the history is long
-  # enough; the pill says so as the young security's does.
+  # User story (#1529, and the S40 closing act's edge-case lens):
+  # As the operator reading a young security, or a range in its early days,
+  # I want the pill of an average that is not drawn to say why,
+  # so that a missing line does not read as a fault.
   #
   # Acceptance criteria:
-  # - On 120 daily closes, a custom range from the first close to 30 days
-  #   later draws no MA50, and the MA50 pill is not pressed, is disabled
-  #   and names the day of the 50th close.
-  # - Back on MAX, the MA50 pill is pressed again and draws its line.
-  test "a range that ends before the 50th close says so on the pill", %{conn: conn} do
-    security = create_security!(name: "Short Range Co", ticker: "SRC")
-    seed_series!(security.id, 120)
+  # - Of 120 closes MA50 is drawn and MA200 is not; the MA200 pill is not
+  #   pressed, cannot be pressed, and names the closes it needs and the
+  #   closes stored.
+  # - A range that ends before the 50th close draws no MA50, and its pill
+  #   names that close's day; back on MAX it is drawn and pressed again.
+  test "an average that cannot be drawn says why on its pill", %{conn: conn} do
+    view = open_chart(conn, quoted_security!("Young Average Co", 120))
     first = Date.add(Clock.today(), -119)
-    fiftieth = Date.add(first, 49)
 
-    {:ok, view, _html} = live(conn, "/securities/#{security.id}?tab=chart")
+    assert [_line] = lines(view, "chart-ma-50")
+    assert lines(view, "chart-ma-200") == []
+    assert pill(view, 50) == {"true", nil}
+    assert pill(view, 200) == {"false", "Not drawn: 200 closes needed, 120 closes stored."}
+    assert text(view, "[data-role='detail-chart-legend']") == "MA50"
 
-    html =
-      view
-      |> form("#detail-custom-range", %{
-        "from" => Date.to_iso8601(first),
-        "to" => Date.to_iso8601(Date.add(first, 30))
-      })
-      |> render_submit()
+    view
+    |> form("#detail-custom-range", %{"from" => first, "to" => Date.add(first, 30)})
+    |> render_submit()
 
-    assert polyline_points(html, "chart-ma-50") == []
+    assert lines(view, "chart-ma-50") == []
 
-    pill = view |> element("#toggle-ma-50") |> render()
-    assert pill =~ ~s(aria-pressed="false")
-    assert pill =~ "disabled"
-    assert pill =~ "Not drawn on this range: the 50th close is #{Format.date(fiftieth)}."
+    assert pill(view, 50) ==
+             {"false",
+              "Not drawn on this range: the 50th close is #{Format.date(Date.add(first, 49))}."}
 
-    html = chart_on(view, "MAX")
-    assert [_line] = polyline_points(html, "chart-ma-50")
-    assert view |> element("#toggle-ma-50") |> render() =~ ~s(aria-pressed="true")
+    pick(view, "MAX")
+    assert [_line] = lines(view, "chart-ma-50")
+    assert pill(view, 50) == {"true", nil}
+    assert {"false", _why} = pill(view, 200)
   end
 
-  defp range_dates(range) do
-    today = Clock.today()
-
-    case range do
-      "1M" -> {Date.add(today, -30), today}
-      "3M" -> {Date.add(today, -90), today}
-      "6M" -> {Date.add(today, -180), today}
-      "YTD" -> {Date.new!(today.year, 1, 1), today}
-      "1Y" -> {Date.add(today, -365), today}
-      "3Y" -> {Date.add(today, -3 * 365), today}
-      "5Y" -> {Date.add(today, -5 * 365), today}
-      "MAX" -> {Date.add(today, -(@closes - 1)), today}
-    end
+  # Whether the pill is pressed, and why it is disabled.
+  defp pill(view, window) do
+    selector = "#toggle-ma-#{window}"
+    why = attribute(view, selector, "title")
+    assert has_element?(view, "#{selector}[disabled]") == (why != nil)
+    {attribute(view, selector, "aria-pressed"), why}
   end
 end

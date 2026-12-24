@@ -546,14 +546,10 @@ defmodule PortfolixirWeb.SecuritiesCostBasisOverlayTest do
 
   # User story (E17 closing-act review, finding 11):
   # As a maintainer of a security without any booked split,
-  # I want the chart/quotes basis hint to say the prices are shown as
-  # recorded,
+  # I want the Quotes tab's basis hint to say the prices are shown as
+  # recorded, as the Chart tab's does (securities_chart_tab_test.exs),
   # so that the UI never claims a split adjustment that cannot have
   # happened.
-  #
-  # Acceptance criteria:
-  # - With zero split events the chart and quotes hints do not contain
-  #   "split-adjusted" and use the as-recorded wording instead.
   test "the basis hint does not claim split-adjusted without split events", %{conn: conn} do
     world = base_world(name: "NoSplit World", cash_name: "NS Cash", depot_name: "NS Depot")
     security = create_security!(name: "NoSplit Co", ticker: "NSP", asset_class: "equity")
@@ -561,11 +557,6 @@ defmodule PortfolixirWeb.SecuritiesCostBasisOverlayTest do
 
     put_quote!(security, Date.add(today, -10), "100")
     buy!(world, security, quantity: "1", price: "100", date: Date.add(today, -20))
-
-    {:ok, view, _html} = live(conn, "/securities/#{security.id}?tab=chart")
-    chart_hint = view |> element("[data-role='chart-basis']") |> render()
-    refute chart_hint =~ "split-adjusted"
-    assert chart_hint =~ "as recorded"
 
     {:ok, view, _html} = live(conn, "/securities/#{security.id}?tab=quotes")
     quotes_hint = view |> element("[data-role='quotes-basis']") |> render()

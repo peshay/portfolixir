@@ -24,7 +24,8 @@ defmodule PortfolixirWeb.CustomRangePopoverTest do
   #   with Cancel and Apply.
   # - An applied year or range pushes the close event; a refused range keeps
   #   the popover open with the violation on its field.
-  # - The security detail chart's custom range takes the same treatment.
+  # - The security detail chart's custom range takes the same treatment
+  #   (securities_chart_tab_test.exs).
 
   defp world do
     Classifications.ensure_builtins()
@@ -76,30 +77,5 @@ defmodule PortfolixirWeb.CustomRangePopoverTest do
 
     assert has_element?(view, ~s([data-role="range-error"]))
     refute_push_event(view, "close-popover", %{id: "period-custom"})
-  end
-
-  test "the security detail chart's custom range takes the same treatment", %{conn: conn} do
-    %{security: security} = world()
-
-    {:ok, view, _html} = live(conn, "/securities/#{security.id}?tab=chart")
-
-    assert has_element?(
-             view,
-             ~s(details#detail-period-custom.period-disclosure[phx-hook="PopoverDisclosure"] form#detail-custom-range)
-           )
-
-    view
-    |> element("#detail-custom-range")
-    |> render_submit(%{"from" => "2026-03-31", "to" => "2026-01-01"})
-
-    assert has_element?(view, ~s([data-role="detail-range-error"]))
-    refute_push_event(view, "close-popover", %{id: "detail-period-custom"})
-
-    view
-    |> element("#detail-custom-range")
-    |> render_submit(%{"from" => "2026-01-01", "to" => "2026-03-31"})
-
-    assert has_element?(view, ~s([data-role="custom-range-chip"]), "2026-01-01")
-    assert_push_event(view, "close-popover", %{id: "detail-period-custom"})
   end
 end

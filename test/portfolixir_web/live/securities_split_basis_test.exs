@@ -44,33 +44,6 @@ defmodule PortfolixirWeb.SecuritiesSplitBasisTest do
   end
 
   # User story (ADR-0028 §2, UX-DR10/11, issue #590):
-  # As a local portfolio maintainer viewing a security's chart after a split,
-  # I want the chart to render the split-adjusted series with the basis
-  # stated,
-  # so that the price history is continuous and I know which basis I look at.
-  test "the detail chart renders the split-adjusted series and states the basis", %{conn: conn} do
-    {_world, security} = world_with_split()
-
-    {:ok, view, _html} = live(conn, "/securities/#{security.id}?tab=chart")
-
-    html = render(view)
-
-    # The basis is stated next to the chart (UX-DR11).
-    assert has_element?(view, "[data-role='chart-basis']")
-    assert html =~ "split-adjusted"
-
-    # The crosshair payload carries the adjusted closes: the raw pre-split
-    # 110 is displayed as 11 — no phantom 10x cliff in the series.
-    payload =
-      view
-      |> element("script[data-chart-payload]")
-      |> render()
-
-    assert payload =~ "11"
-    refute payload =~ "110.000000"
-  end
-
-  # User story (ADR-0028 §2, UX-DR10/11, issue #590):
   # As a user of the chart-as-table (Quotes tab),
   # I want each row to show the displayed (adjusted) close with the stored
   # value still reachable and the basis stated,

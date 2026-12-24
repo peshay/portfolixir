@@ -914,63 +914,6 @@ defmodule PortfolixirWeb.SecuritiesLiveTest do
       assert has_element?(view, "#security-detail-pane")
     end
 
-    test "chart tab exposes the range buttons and Log scale toggle",
-         %{conn: conn, arbolia: arbolia} do
-      {:ok, view, _html} = live(conn, "/securities/#{arbolia.id}?tab=chart")
-
-      assert render(view) =~ "Log scale"
-
-      # #1033 (H7.3): the value stays the code, the label is the app's
-      # vocabulary — "MAX" reads "Max".
-      for {range, label} <- [
-            {"1M", "1M"},
-            {"3M", "3M"},
-            {"6M", "6M"},
-            {"YTD", "YTD"},
-            {"1Y", "1Y"},
-            {"MAX", "Max"}
-          ] do
-        assert has_element?(view, "button[phx-value-range='#{range}']", label)
-      end
-    end
-
-    # User story (issue #721, D5 — the second surface carrying a custom range):
-    # As a local portfolio maintainer reading a security chart,
-    # I want the custom from/to pair labelled, validated as a range, and the
-    # applied range shown in the range control,
-    # so that a mistake is reported against the field that can fix it and the
-    # control always answers "what am I looking at".
-    #
-    # Acceptance criteria:
-    # - The from/to inputs carry visible labels.
-    # - A backwards range is refused with the violation on the `to` field —
-    #   never silently ignored.
-    # - The applied range echoes into the range group as an active chip
-    #   carrying the resolved dates.
-    test "the detail chart's custom range is labelled, validates, and shows itself",
-         %{conn: conn, arbolia: arbolia} do
-      {:ok, view, _html} = live(conn, "/securities/#{arbolia.id}?tab=chart")
-
-      form = view |> element("#detail-custom-range") |> render()
-      assert form =~ "<label"
-
-      view
-      |> element("#detail-custom-range")
-      |> render_submit(%{"from" => "2026-03-31", "to" => "2026-01-01"})
-
-      assert has_element?(view, ~s([data-role="detail-range-error"]))
-      assert view |> element("#detail-range-to") |> render() =~ ~s(aria-invalid="true")
-
-      view
-      |> element("#detail-custom-range")
-      |> render_submit(%{"from" => "2026-01-01", "to" => "2026-03-31"})
-
-      chip = view |> element(~s([data-role="custom-range-chip"])) |> render()
-      assert chip =~ "2026-01-01"
-      assert chip =~ "2026-03-31"
-      refute has_element?(view, ~s([data-role="detail-range-error"]))
-    end
-
     test "patching to a row id opens the pane without a full navigation",
          %{conn: conn, arbolia: arbolia} do
       {:ok, view, html_before} = live(conn, "/securities")
@@ -1310,111 +1253,6 @@ defmodule PortfolixirWeb.SecuritiesLiveTest do
                view,
                "#detail-pane-tabs button[phx-value-tab='overview'][aria-selected='true']"
              )
-    end
-  end
-
-  describe "detail pane — chart enhancements" do
-    # User story:
-    # As a local portfolio maintainer,
-    # I want a custom from/to date picker and a percent-return toggle on
-    # the price chart,
-    # so that I can analyse arbitrary windows and compare relative
-    # performance without rebuilding the data.
-    #
-    # Acceptance criteria:
-    # - Selecting a custom range narrows the rendered range and deselects
-    #   the preset range buttons.
-    # - The percent-return toggle changes the chart payload so the Y axis
-    #   reflects % change from the first visible close.
-    # - All math stays in Decimal until the final pixel conversion.
-
-    setup do
-      {:ok, security} =
-        Catalog.create_security(Portfolixir.Actor.owner_ui(), %{
-          name: "Arbolia Inc.",
-          ticker_symbol: "ARBL",
-          currency_code: "USD",
-          asset_class: "equity"
-        })
-
-      today = Date.utc_today()
-
-      # 90 daily quotes — enough for the MA30 toggle to render points.
-      rows =
-        for i <- 0..89 do
-          %{
-            date: Date.add(today, -i),
-            close: Decimal.to_string(Decimal.new("100.00") |> Decimal.add(Decimal.new(i))),
-            source: "manual"
-          }
-        end
-
-      {:ok, _} = Quotes.upsert_many(security.id, rows)
-
-      {:ok, security: security, today: today}
-    end
-
-    test "applying a custom date range deselects the preset range buttons",
-         %{conn: conn, security: security, today: today} do
-      {:ok, view, _html} = live(conn, "/securities/#{security.id}?tab=chart")
-
-      from = Date.to_iso8601(Date.add(today, -45))
-      to = Date.to_iso8601(today)
-
-      view
-      |> form("#detail-custom-range", %{"from" => from, "to" => to})
-      |> render_submit()
-
-      # The default "1Y" range is no longer the active one
-      refute has_element?(view, "button[phx-value-range='1Y'].is-active")
-      assert has_element?(view, "#detail-custom-range[data-active='true']")
-    end
-
-    test "MA30 toggle adds a chart-ma-30 polyline to the SVG",
-         %{conn: conn, security: security} do
-      {:ok, view, _html} = live(conn, "/securities/#{security.id}?tab=chart")
-
-      view |> element("#toggle-ma-30") |> render_click()
-
-      assert has_element?(view, "polyline.chart-ma-30")
-      refute has_element?(view, "polyline.chart-cost-basis")
-    end
-
-    test "renders SVG and PNG export buttons on the chart tab",
-         %{conn: conn, security: security} do
-      {:ok, view, _html} = live(conn, "/securities/#{security.id}?tab=chart")
-
-      assert has_element?(view, "#chart-export-svg")
-      assert has_element?(view, "#chart-export-png")
-    end
-
-    test "clear_detail_custom_range event clears any active custom range",
-         %{conn: conn, security: security, today: today} do
-      {:ok, view, _html} = live(conn, "/securities/#{security.id}?tab=chart")
-
-      from = Date.to_iso8601(Date.add(today, -45))
-      to = Date.to_iso8601(today)
-
-      view
-      |> form("#detail-custom-range", %{"from" => from, "to" => to})
-      |> render_submit()
-
-      assert has_element?(view, "#detail-custom-range[data-active='true']")
-
-      render_hook(view, "clear_detail_custom_range", %{})
-
-      assert has_element?(view, "#detail-custom-range[data-active='false']")
-    end
-
-    test "percent-return toggle marks the chart payload as percent mode",
-         %{conn: conn, security: security} do
-      {:ok, view, _html} = live(conn, "/securities/#{security.id}?tab=chart")
-
-      view |> element("#toggle-percent-mode") |> render_click()
-
-      assert has_element?(view, "#toggle-percent-mode.is-active")
-      payload_html = element(view, "script[data-chart-payload]") |> render()
-      assert payload_html =~ ~s|"mode":"percent"|
     end
   end
 
@@ -2555,13 +2393,10 @@ defmodule PortfolixirWeb.SecuritiesLiveTest do
   describe "ARIA state attributes render as strings (#836)" do
     # User story:
     # As a local portfolio maintainer using a screen reader,
-    # I want every toggle and disclosure control to announce its state,
-    # so that I hear "not pressed" or "collapsed" instead of nothing at all.
+    # I want every disclosure control to announce its state,
+    # so that I hear "collapsed" instead of nothing at all.
     #
     # Acceptance criteria:
-    # - The chart toolbar's log-scale, percent, transactions and cost-basis
-    #   toggles render `aria-pressed="true"` or `aria-pressed="false"`, never
-    #   a valueless attribute and never no attribute at all.
     # - The row kebab, the columns button and "More filters" render
     #   `aria-expanded="true"` or `"false"` in both states.
     setup do
@@ -2574,31 +2409,6 @@ defmodule PortfolixirWeb.SecuritiesLiveTest do
         })
 
       {:ok, security: security}
-    end
-
-    test "the chart toolbar toggles render aria-pressed as a string in both states",
-         %{conn: conn, security: security} do
-      {:ok, view, _html} = live(conn, "/securities/#{security.id}?tab=chart")
-
-      for {id, initial} <- [
-            {"#toggle-log", "false"},
-            {"#toggle-percent-mode", "false"},
-            {"#toggle-transactions", "true"},
-            {"#toggle-cost-basis", "false"}
-          ] do
-        assert view |> element(id) |> render() =~ ~s(aria-pressed="#{initial}")
-      end
-
-      view |> element("#toggle-log") |> render_click()
-      view |> element("#toggle-transactions") |> render_click()
-      view |> element("#toggle-cost-basis") |> render_click()
-
-      assert view |> element("#toggle-log") |> render() =~ ~s(aria-pressed="true")
-      assert view |> element("#toggle-transactions") |> render() =~ ~s(aria-pressed="false")
-      assert view |> element("#toggle-cost-basis") |> render() =~ ~s(aria-pressed="true")
-
-      view |> element("#toggle-percent-mode") |> render_click()
-      assert view |> element("#toggle-percent-mode") |> render() =~ ~s(aria-pressed="true")
     end
 
     test "the list's disclosure controls render aria-expanded as a string in both states",
