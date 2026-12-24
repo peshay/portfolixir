@@ -328,10 +328,13 @@ defmodule Portfolixir.Lifecycle.DepotMergeTest do
     #   while the source's position inherits the default, is cleared so the
     #   moved rows keep the default.
     # - An override of the source on a security it has no booking of goes with
-    #   the source, as one without rows; one of the target on such a security
-    #   stays and is not the merge's to list.
+    #   the source, as one without rows, also where the target holds the
+    #   security: its position keeps the default. One of the target on a
+    #   security the source has no booking of stays and is not the merge's to
+    #   list.
     # - The preview states each position's plan; the record names each override
     #   the source had, the empty one as [], and why each dropped one went.
+    #   Each went with one journal entry.
     test "an override is carried, dropped or cleared so every position keeps its set", ctx do
       long = bucket!("Long term")
       spec = bucket!("Speculative")
@@ -354,6 +357,8 @@ defmodule Portfolixir.Lifecycle.DepotMergeTest do
          [long.id]},
         {"the source's, without a booking", [], [spec.id], nil, :drop_unheld, :inherit,
          [long.id]},
+        {"the source's, on one only the target holds", [t], [spec.id], nil, :drop_unheld,
+         :inherit, [long.id]},
         {"the target's, without a booking", [], nil, [spec.id], nil, {:explicit, [spec.id]},
          [spec.id]}
       ]
@@ -381,6 +386,7 @@ defmodule Portfolixir.Lifecycle.DepotMergeTest do
                  {label, plan && {plan, in_source, in_target}}
       end
 
+      mark = journal_mark()
       record = merge!(ctx, false, preview)
 
       for {label, security, _in_source, _in_target, _plan, override, buckets} <- rows do
@@ -389,12 +395,20 @@ defmodule Portfolixir.Lifecycle.DepotMergeTest do
                  {label, override, buckets}
       end
 
-      assert Enum.sort(record.source_snapshot["position_overrides"]) ==
-               Enum.sort(
-                 for {_, security, ids, _, _, _, _} <- rows,
-                     ids,
-                     do: %{"security_id" => security.id, "bucket_ids" => ids}
-               )
+      overrides =
+        for {_, security, ids, _, _, _, _} <- rows,
+            ids,
+            do: %{"security_id" => security.id, "bucket_ids" => ids}
+
+      assert Enum.sort(record.source_snapshot["position_overrides"]) == Enum.sort(overrides)
+
+      removed =
+        for entry <- entries_since(mark),
+            entry.resource_type == "position_bucket_override",
+            entry.before["securities_account_id"] == ctx.source.id,
+            do: Map.take(entry.before, ["security_id", "bucket_ids"])
+
+      assert Enum.sort(removed) == Enum.sort(overrides)
 
       reasons = %{drop_redundant: "redundant", drop_unheld: "no_rows"}
 

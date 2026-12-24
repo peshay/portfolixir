@@ -802,6 +802,9 @@ defmodule Portfolixir.Lifecycle.SecurityMergeTest do
     #   target's effective set, is dropped as redundant.
     # - A dead override of the target in a depot only the source holds,
     #   while the source's position inherits, is cleared.
+    # - The source's override in a depot where only the target has bookings is
+    #   dropped as one without rows: the target's position keeps the default.
+    # - Each override of the source goes with one journal entry.
     test "an override is carried, dropped or cleared so every position keeps its set", ctx do
       worked_example!(ctx)
       d4 = depot!(ctx.main, ctx.c1, "Broker D")
@@ -810,11 +813,12 @@ defmodule Portfolixir.Lifecycle.SecurityMergeTest do
       long = bucket!("Long term")
       spec = bucket!("Speculative")
 
-      for depot <- [ctx.d1, ctx.d2, d4],
+      for depot <- [ctx.d1, ctx.d2, ctx.d3, d4],
           do: :ok = Buckets.set_depot_default_buckets(Actor.owner_ui(), depot, [long.id])
 
       :ok = Buckets.set_position_override(Actor.owner_ui(), ctx.d2, ctx.source, [spec.id])
       :ok = Buckets.set_position_override(Actor.owner_ui(), ctx.d1, ctx.source, [long.id])
+      :ok = Buckets.set_position_override(Actor.owner_ui(), ctx.d3, ctx.source, [spec.id])
       :ok = Buckets.set_position_override(Actor.owner_ui(), d4, ctx.target, [spec.id])
 
       preview = preview!(ctx)
@@ -822,14 +826,37 @@ defmodule Portfolixir.Lifecycle.SecurityMergeTest do
       assert plan_of(preview, ctx.d2) == :carry
       assert plan_of(preview, ctx.d1) == :drop_redundant
       assert plan_of(preview, d4) == :clear_target
+      assert plan_of(preview, ctx.d3) == :drop_unheld
 
-      merge!(ctx, false, preview)
+      mark = journal_mark()
+      record = merge!(ctx, false, preview)
 
       assert Buckets.effective_position_buckets(ctx.d2.id, ctx.target.id) == [spec.id]
       assert Buckets.effective_position_buckets(ctx.d1.id, ctx.target.id) == [long.id]
       assert Buckets.effective_position_buckets(d4.id, ctx.target.id) == [long.id]
       assert Buckets.position_override(d4.id, ctx.target.id) == :inherit
       assert Buckets.position_override(ctx.d1.id, ctx.target.id) == :inherit
+      assert Buckets.effective_position_buckets(ctx.d3.id, ctx.target.id) == [long.id]
+      assert Buckets.position_override(ctx.d3.id, ctx.target.id) == :inherit
+
+      assert Enum.sort(record.manifest["position_bucket_overrides"]["dropped"]) ==
+               Enum.sort([
+                 %{"securities_account_id" => ctx.d1.id, "reason" => "redundant"},
+                 %{"securities_account_id" => ctx.d3.id, "reason" => "no_rows"}
+               ])
+
+      removed =
+        for entry <- entries_since(mark),
+            entry.resource_type == "position_bucket_override",
+            entry.before["security_id"] == ctx.source.id,
+            do: {entry.before["securities_account_id"], entry.before["bucket_ids"]}
+
+      assert Enum.sort(removed) ==
+               Enum.sort([
+                 {ctx.d1.id, [long.id]},
+                 {ctx.d2.id, [spec.id]},
+                 {ctx.d3.id, [spec.id]}
+               ])
     end
 
     # User story:
@@ -1047,6 +1074,7 @@ defmodule Portfolixir.Lifecycle.SecurityMergeTest do
     #   one deleted without a merge is said not to exist, and nothing of a
     #   merge is added.
     # - An unknown source answers :not_found.
+    # - A target and a source that are both retired fail no guard and merge.
     test "each target that does not fit refuses with its code and writes nothing", ctx do
       flagged = fn name, flags ->
         pair = fresh_pair!(ctx, name)
@@ -1097,6 +1125,12 @@ defmodule Portfolixir.Lifecycle.SecurityMergeTest do
                "(it was merged into security ##{survivor.id})"
 
       assert preview(%{ctx | source: deleted.target}) == {:error, :not_found}
+
+      {:ok, _} = Catalog.update_security(Actor.owner_ui(), retired.source, %{is_retired: true})
+      assert {:ok, both_retired} = preview(retired)
+      assert failed(both_retired.guards) == []
+      merge!(retired, false, both_retired)
+      refute Catalog.get_security(retired.source.id)
     end
 
     # User story (with ADR-0055 §2; Sprint 25 plan, F1):
