@@ -27,6 +27,7 @@ defmodule Portfolixir.Lifecycle.DepotMergeTest do
       flows: 1,
       held: 2,
       held_or_retired: 0,
+      import_row!: 1,
       import_row!: 2,
       import_trade!: 5,
       import_trade!: 6,
@@ -727,12 +728,15 @@ defmodule Portfolixir.Lifecycle.DepotMergeTest do
     #   carries, valued at the day's price (valued_at market, no change); a
     #   buy with its cash account and the booked value (valued_at
     #   booked_value, no quantity), -440 where the view holds the depot and
-    #   +440 where it holds the cash account. A transfer inside the portfolio
-    #   is no flow of the portfolio's own walk, so nothing else is listed.
+    #   +440 where it holds the cash account. The buy is booked in USD and
+    #   settled at 0.8 on a EUR account: its flow is stated in EUR. A transfer
+    #   inside the portfolio is no flow of the portfolio's own walk, so
+    #   nothing else is listed.
     # - Each view's flow on each day moves by exactly what is listed with the
     #   apply, and stays where nothing is.
     test "a collapsed booking that straddles a view is a listed boundary flow", ctx do
       %{source: s, target: t, cash_t: cash_t, meridian: meridian} = ctx
+      dollars = create_security!(name: "Plover Dollar Fund", ticker: nil, currency: "USD")
       third = depot!(ctx.portfolio, cash_t, "Depot 3")
       [depots, cash] = for name <- ["Merged depots", "Broker cash"], do: bucket!(name)
 
@@ -749,11 +753,25 @@ defmodule Portfolixir.Lifecycle.DepotMergeTest do
       [{s_out, s_buy}, _target] =
         for depot <- [s, t] do
           {security_transfer!(ctx, depot, third, meridian, "5", moved_on),
-           buy!(depot, cash_t, meridian, "5", "88.00", bought_on)}
+           import_row!(%{
+             portfolio_id: ctx.portfolio.id,
+             securities_account_id: depot.id,
+             cash_account_id: cash_t.id,
+             security_id: dollars.id,
+             type: "buy",
+             date: bought_on,
+             quantity: "5",
+             price: "110.00",
+             currency_code: "USD",
+             security_amount: "550.00",
+             settlement_amount: "440.00",
+             settlement_fx_rate: "0.8",
+             gross_amount: "440.00"
+           })}
         end
 
-      transfer = {nil, moved_on, dec("5"), nil, nil, :market, s_out.id}
-      buy = &{cash_t.id, bought_on, nil, dec(&1), "EUR", :booked_value, s_buy.id}
+      transfer = {nil, meridian.id, moved_on, dec("5"), nil, nil, :market, s_out.id}
+      buy = &{cash_t.id, dollars.id, bought_on, nil, dec(&1), "EUR", :booked_value, s_buy.id}
 
       # {what the view holds, the view, the changes listed for it, its flow on
       #  the transfer's and on the buy's day before the merge, and after it}
@@ -783,9 +801,10 @@ defmodule Portfolixir.Lifecycle.DepotMergeTest do
 
         assert {label, changes} ==
                  {label,
-                  for {cash_id, date, quantity, change, currency, valued_at, row_id} <- listed do
+                  for {cash_id, security_id, date, quantity, change, currency, valued_at, row_id} <-
+                        listed do
                     {cash_id,
-                     {:boundary_removed, s.id, meridian.id, view.id, date, quantity, change,
+                     {:boundary_removed, s.id, security_id, view.id, date, quantity, change,
                       currency, valued_at, row_id}}
                   end}
       end

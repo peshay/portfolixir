@@ -78,9 +78,10 @@ defmodule Portfolixir.Lifecycle.CashMergeTest do
     # figure computed before the merge is served after it.
     #
     # Acceptance criteria:
-    # - The preview names the S↔T transfer, the key-equal pairs and every
-    #   anchor with "stated + other account = after", for both values of
-    #   collapse_key_equal, and a plan digest.
+    # - The preview names each account's own number of bookings, the S↔T
+    #   transfer counted on both, the transfer itself, the key-equal pairs and
+    #   every anchor with "stated + other account = after", for both values
+    #   of collapse_key_equal, and a plan digest.
     # - Without collapse, the source's anchor becomes 900.00 + 712.40 =
     #   1612.40 and moves; the target's becomes 800.00 + 900.00 = 1700.00;
     #   the merged balance is 1710.00, the sum of both accounts.
@@ -98,6 +99,7 @@ defmodule Portfolixir.Lifecycle.CashMergeTest do
       assert Enum.all?(preview.guards, & &1.passed)
       assert n(preview.source.balance) == dec("902.50")
       assert n(preview.target.balance) == dec("807.50")
+      assert {preview.source.transaction_count, preview.target.transaction_count} == {6, 5}
       assert preview.choice_required
       assert Enum.map(preview.internal_transfers, & &1.id) == [rows.transfer.id]
 
@@ -363,22 +365,24 @@ defmodule Portfolixir.Lifecycle.CashMergeTest do
     # Acceptance criteria:
     # - The performance walk's flows differ exactly by the listed changes: a
     #   collapsed deposit removes its flow on its day; a collapsed row
-    #   before one of the source's anchors moves its amount into that
-    #   anchor's residual on the anchor's day. Each change names the cash
-    #   account it lands on.
+    #   before the source's anchors moves its amount into the residual of the
+    #   first of them, on that anchor's day, and into no later one. Each
+    #   change names the cash account it lands on.
     # - The values differ by the collapsed rows until the source's anchor
     #   restates them.
     test "with collapse, flows and values change by the collapsed rows alone", ctx do
       rows = cash_example!(ctx.source, ctx.target)
       s_deposit = book!(ctx, ctx.source, "deposit", "25.00", ~D[2025-02-20])
       book!(ctx, ctx.target, "deposit", "25.00", ~D[2025-02-20])
+      stated_balance!(ctx.source, "890.00", ~D[2025-06-30])
       before = daily(ctx.portfolio)
 
       preview = preview!(ctx)
       changes = preview.outcomes[true].flow_changes
 
       # The deposit's flow leaves its day; as a row before the source's
-      # anchor it also moves into that anchor's residual, as the interest does.
+      # anchors it also moves into the residual of the first, as the interest
+      # does. The late interest has no anchor after it.
       assert MapSet.new(
                changes,
                &{&1.kind, &1.cash_account_id, &1.transaction_id, &1.date, n(&1.change)}
@@ -929,7 +933,8 @@ defmodule Portfolixir.Lifecycle.CashMergeTest do
     # - Preview and apply answer {:refused, guards} with
     #   unstorable_anchor, whose detail and anchors name the anchor and
     #   whose detail names the trade; every table is unchanged.
-    # - With the trade's amount recorded, the same pair merges.
+    # - With the trade's amount recorded, 1.111111, the anchor becomes
+    #   98.888889, the six places the column has, and the same pair merges.
     test "an anchor restatement the amount column cannot hold is refused by name", ctx do
       depot = depot!(ctx.portfolio, ctx.source, "Savings plan depot")
       security = create_security!(name: "Synthetic Fraction Fund", ticker: nil)
@@ -955,10 +960,11 @@ defmodule Portfolixir.Lifecycle.CashMergeTest do
       assert :unstorable_anchor in failed(guards)
       assert fingerprint() == before
 
-      {:ok, _} = Ledger.update_transaction(agent(), buy, %{gross_amount: "1.11"})
+      {:ok, _} = Ledger.update_transaction(agent(), buy, %{gross_amount: "1.111111"})
       assert {:ok, preview} = preview(ctx)
       merge!(ctx, false, preview)
-      assert balance(ctx.target) == dec("98.89")
+      assert n(Repo.get!(Transaction, anchor.id).gross_amount) == dec("98.888889")
+      assert balance(ctx.target) == dec("98.888889")
     end
 
     # User story:
