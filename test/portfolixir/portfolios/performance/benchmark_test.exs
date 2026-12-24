@@ -21,6 +21,7 @@ defmodule Portfolixir.Portfolios.Performance.BenchmarkTest do
       put_quotes!: 2,
       put_rate!: 3,
       sell!: 3,
+      split!: 3,
       view!: 2
     ]
 
@@ -111,6 +112,35 @@ defmodule Portfolixir.Portfolios.Performance.BenchmarkTest do
     assert_decimal(total.savings_plan.invested_capital, "1500")
     assert_decimal(total.savings_plan.benchmark_end_value, "1500")
     assert_decimal(total.savings_plan.end_value_delta, "200")
+  end
+
+  # User story (ADR-0046 section 3):
+  # As the operator who keeps a strategy in a view of one portfolio,
+  # I want the savings plan fed with the view's deposits alone,
+  # so that "was it worth it" is answered for the strategy, not for the
+  # household.
+  #
+  # Acceptance criteria:
+  # - 1000 paid into the view's account and 500 into another one of the same
+  #   portfolio: the plan invests 1000 with the view and 1500 without it.
+  test "a portfolio compared under a view leaves the other accounts' deposits out" do
+    world = funded!("Scoped")
+    outside = add_depot(world.portfolio, cash_name: "Outside", depot_name: "Outside Depot")
+    deposit!(%{world | cash: outside.cash}, "500", ~D[2026-01-05])
+
+    strategy = bucket!("Strategy")
+    :ok = Buckets.set_cash_account_buckets(Actor.owner_ui(), world.cash, [strategy.id])
+    view = view!("Strategy", [strategy])
+
+    for {name, scope, figure} <- [
+          {"the view", [view: view.id], "1000"},
+          {"the portfolio", [], "1500"}
+        ] do
+      plan = compare!(world, {:rate, d("0")}, [today: ~D[2026-01-21]] ++ scope).savings_plan
+
+      assert {name, digits(plan.invested_capital), digits(plan.benchmark_end_value),
+              digits(plan.portfolio_end_value)} == {name, figure, figure, figure}
+    end
   end
 
   # User story (#572, ADR-0046 identity 2):
@@ -392,6 +422,38 @@ defmodule Portfolixir.Portfolios.Performance.BenchmarkTest do
              } == read,
              name
     end
+  end
+
+  # User story (ADR-0028 section 2, "every read of stored closes"):
+  # As the operator comparing against a security that split,
+  # I want its closes from before the split read in the units after it,
+  # so that a booked split is no loss of the index.
+  #
+  # Acceptance criteria:
+  # - It is none when the close from before it lies in the window, nor when
+  #   the window opens after that close and takes it as its start value.
+  test "a split of the benchmark is no move of it" do
+    world = funded!("Split")
+    bench = benchmark_security!(name: "Split ETF", ticker: "SPLT")
+    put_quotes!(bench, [{~D[2026-01-01], "200"}, {~D[2026-01-10], "100"}])
+    buy!(world, bench, quantity: "5", price: "200", date: ~D[2026-01-01])
+    split!(bench, ~D[2026-01-10], {2, 1})
+
+    cmp = compare!(world, {:security, bench}, today: ~D[2026-01-11])
+
+    # 200 for one unit is 100 for each of two: 1000 buys 10, worth 100 each at
+    # the end, as the depot's 5 units became 10.
+    assert_decimal(cmp.bought_once.benchmark_return, "0")
+    assert_decimal(cmp.savings_plan.benchmark_units, "10")
+    assert_decimal(cmp.savings_plan.benchmark_end_value, "1000")
+    assert_decimal(cmp.savings_plan.end_value_delta, "0")
+
+    later = {:range, ~D[2026-01-05], ~D[2026-01-11]}
+    cmp = compare!(world, {:security, bench}, period: later, today: ~D[2026-01-11])
+
+    assert cmp.window == window(~D[2026-01-05], ~D[2026-01-11], ~D[2026-01-04])
+    assert_decimal(cmp.bought_once.benchmark_return, "0")
+    assert_decimal(cmp.savings_plan.end_value_delta, "0")
   end
 
   test "days without a benchmark close carry the most recent close forward" do

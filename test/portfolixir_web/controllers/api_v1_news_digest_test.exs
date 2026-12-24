@@ -97,6 +97,9 @@ defmodule PortfolixirWeb.ApiV1NewsDigestTest do
              {"Northwind and Southwind share a berth", "https://agg.example.com/ns"},
              {"Unrelated market chatter", "https://agg.example.com/u"}
            ], 3},
+          # Northwind's newest story, of a lower tier than its own releases.
+          {feed!(%{class: "aggregator"}),
+           [{"Northwind said to move more freight", "https://agg.example.com/n"}], 1},
           {feed!(%{class: "thematic", category_id: category.id}),
            [{"Water tariffs rise across the region", "https://theme.example.com/w"}], 4}
         ],
@@ -123,17 +126,20 @@ defmodule PortfolixirWeb.ApiV1NewsDigestTest do
            ]
 
     # Southwind's only story is an aggregator's: hidden, so Southwind is not
-    # quiet; the thematic story is hidden too.
-    assert %{"quiet" => 1, "hidden" => 2, "unassigned" => 1, "ambiguous" => 1} = data
+    # quiet; Northwind's third and the thematic story are hidden too.
+    assert %{"quiet" => 1, "hidden" => 3, "unassigned" => 1, "ambiguous" => 1} = data
     assert data["truncated"] == false
     refute Map.has_key?(data, "categories")
     refute Map.has_key?(data, "more")
 
     unlabeled = digest(include_unlabeled: true)
 
-    assert Enum.map(unlabeled["rows"], &{&1["id"], &1["count"], &1["top"]["tier"]}) == [
-             {north.id, 2, "primary"},
-             {south.id, 1, "awareness"}
+    assert Enum.map(
+             unlabeled["rows"],
+             &{&1["id"], &1["count"], &1["top"]["tier"], &1["top"]["title"]}
+           ) == [
+             {north.id, 3, "primary", "Northwind names a new finance chief"},
+             {south.id, 1, "awareness", "Southwind freight volumes slip"}
            ]
 
     assert %{"quiet" => 1, "hidden" => 0} = unlabeled

@@ -14,7 +14,9 @@ defmodule Portfolixir.Imports.RefusedRowBookedTest do
 
   import Portfolixir.PPExport
   import Portfolixir.StoredRows, only: [overwrite!: 2]
-  import Portfolixir.WorldFixtures, only: [base_world: 1, buy!: 3, delivery!: 5]
+
+  import Portfolixir.WorldFixtures,
+    only: [base_world: 1, buy!: 3, cash!: 2, cash_transfer!: 5, delivery!: 5, sell!: 3]
 
   alias Portfolixir.Actor
   alias Portfolixir.Catalog
@@ -246,6 +248,61 @@ defmodule Portfolixir.Imports.RefusedRowBookedTest do
 
     delivery = delivery!(world, "inbound_delivery", security, "4", ~D[2026-03-04])
     assert booked(errors.(), 4) == [delivery.id]
+  end
+
+  # User story (#1219; ADR-0053, the note of 2026-11-01: the cash on each
+  # account the booking moves):
+  # As the operator who booked a refused transfer or a refused sale by hand,
+  # as its warning told me,
+  # I want the next drop to name that booking too, also after I renamed one of
+  # its accounts,
+  # so that I do not book the transfer or the sale a second time.
+  #
+  # Acceptance criteria:
+  # - Row 2, a transfer of 100.00 with a tax refund of 5.00, is the transfer
+  #   that takes 100.00 from Test-Cash and gives it to Test-Savings, never one
+  #   of 105.00.
+  # - Row 3, a sale of 10 for 997.00 with fees of 5.00 and -2.00, is the sale
+  #   that credits 997.00 (10 at 100.00 less 3.00), never one of 998.00.
+  # - Test-Savings renamed is still the row's account, by its former name.
+  test "a refused transfer or sale names the booking that moves its cash" do
+    world = base_world(cash_name: "Test-Cash", depot_name: "Test-Depot")
+    savings = cash!(world.portfolio, "Test-Savings")
+    arbolia = %{"name" => "Arbolia Inc.", "isin" => "DE000ACME016", "currency" => "EUR"}
+    accounts = {"Test-Depot", "Test-Cash"}
+    held = purchase(accounts, arbolia, {"30", "3000.00"}, "2026-02-04")
+    apply!(parse!(json([held])), world.portfolio)
+    [security] = Catalog.list_securities()
+
+    transfer =
+      deposit("Test-Cash", "100.00", "2026-02-10", %{
+        "type" => "CASH_TRANSFER",
+        "otherAccount" => "Test-Savings",
+        "units" => [%{"type" => "TAX", "amount" => num("-5.00")}]
+      })
+
+    sale =
+      purchase(accounts, arbolia, {"10", "997.00"}, "2026-03-03", %{
+        "type" => "SALE",
+        "units" => for(fee <- ~w(5.00 -2.00), do: %{"type" => "FEE", "amount" => num(fee)})
+      })
+
+    preview = preview!(json([held, transfer, sale]))
+    errors = fn -> Imports.row_errors(preview, portfolio_id: world.portfolio.id) end
+    assert Enum.map(preview.errors, & &1.row) == [2, 3]
+
+    moved = &cash_transfer!(world, world.cash, savings, &1, ~D[2026-02-10])
+
+    sold =
+      &sell!(world, security, date: ~D[2026-03-03], quantity: "10", price: &1, fees: "3.00")
+
+    moved.("105.00")
+    sold.("100.10")
+    assert {booked(errors.(), 2), booked(errors.(), 3)} == {nil, nil}
+
+    {:ok, _} = Portfolios.update_cash_account(Actor.owner_ui(), savings, %{name: "Reserve"})
+    [transferred, credited] = [moved.("100.00"), sold.("100.00")]
+    assert {booked(errors.(), 2), booked(errors.(), 3)} == {[transferred.id], [credited.id]}
   end
 
   defp booked(errors, row) do

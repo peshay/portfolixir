@@ -59,14 +59,17 @@ defmodule Portfolixir.LocalizationTest do
   # every language.
   @same_in_every_language %{"MA" => "a moving average is \"MA200\" in German too"}
 
-  # Each catalogue is parsed once, the four beside each other.
+  # Each catalogue is parsed once, the four beside each other. The parse takes
+  # under a second alone, and past the default 5 s in the crowded start of a
+  # full run on a busy machine, so its wait has no limit of its own; the
+  # callback's 60 s hold.
   setup_all do
     [template, german, errors_template, errors_german] =
       for domain <- @domains,
           path <- ["priv/gettext/#{domain}.pot", "priv/gettext/de/LC_MESSAGES/#{domain}.po"] do
         Task.async(fn -> messages!(path) end)
       end
-      |> Task.await_many()
+      |> Task.await_many(:infinity)
 
     %{
       templates: %{"default" => template, "errors" => errors_template},

@@ -9,7 +9,7 @@ defmodule Portfolixir.Imports.ReimportContractTest do
   import Portfolixir.PPExport
 
   import Portfolixir.WorldFixtures,
-    only: [base_world: 1, cash!: 2, create_security!: 1, portfolio!: 1]
+    only: [base_world: 1, cash!: 2, create_security!: 1, depot!: 3, portfolio!: 1]
 
   alias Portfolixir.Actor
   alias Portfolixir.Buckets
@@ -362,21 +362,49 @@ defmodule Portfolixir.Imports.ReimportContractTest do
   # so that twin fees or twin savings plans are never silently merged into
   # one. (One paper listed under its old and its new ISIN still collapses:
   # `ApplierSecurityLadderTest`.)
+  #
+  # Acceptance criteria:
+  # - Any one of the four names a row can carry tells two rows apart: its
+  #   account, its depot, and the account or the depot on the other side of a
+  #   transfer.
   test "twin rows from different file accounts are both booked", %{portfolio: portfolio} do
-    main = {:existing, cash!(portfolio, "Main account").id}
+    giro = cash!(portfolio, "Main account")
+    create_security!(name: "Contract Fund", ticker: nil, isin: fund()["isin"])
 
-    fees =
-      for broker <- ["Broker A", "Broker B"],
-          do: deposit(broker, "4.90", "2025-06-30", %{"type" => "FEE"})
+    # Each stored account under two names of the file.
+    twice = fn name, stored -> for x <- ~w(A B), do: {"#{name} #{x}", {:existing, stored.id}} end
+    [main, second] = for name <- ["Main", "Second"], do: depot!(portfolio, giro, "#{name} depot")
+    cash = twice.("Giro", giro) ++ twice.("Savings", cash!(portfolio, "Second account"))
+    depots = twice.("Depot", main) ++ twice.("Reserve", second)
 
-    {{:ok, result}, written} =
-      attempt(export(fees), %{
-        cash_accounts: %{"Broker A" => main, "Broker B" => main},
-        depots: %{}
-      })
+    mapping = %{
+      cash_accounts: Map.new(cash),
+      depots: Map.new(depots, fn {name, onto} -> {name, %{target: onto, cash: "Giro A"}} end)
+    }
 
-    assert written == %{bookings: 2}
-    assert result.collapsed_duplicates == []
+    moved = fn to ->
+      %{
+        "type" => "SECURITY_TRANSFER",
+        "portfolio" => "Depot A",
+        "otherPortfolio" => to,
+        "date" => "2025-06-30",
+        "currency" => "EUR",
+        "amount" => num("300.00"),
+        "shares" => num("3"),
+        "security" => fund()
+      }
+    end
+
+    for {name, row} <- [
+          {"the account", &deposit("Giro #{&1}", "4.90", "2025-06-30", %{"type" => "FEE"})},
+          {"the depot", &buy(fund(), "2025-06-30", {"Depot #{&1}", "Giro A"})},
+          {"the account a transfer goes to", &transfer("Giro A", "Savings #{&1}", "200.00")},
+          {"the depot a transfer goes to", &moved.("Reserve #{&1}")}
+        ] do
+      {{:ok, result}, written} = attempt(export(Enum.map(~w(A B), row)), mapping)
+
+      assert {name, written, result.collapsed_duplicates} == {name, %{bookings: 2}, []}
+    end
   end
 
   describe "the already-imported counts before the apply (§3)" do

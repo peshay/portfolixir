@@ -49,7 +49,9 @@ defmodule Portfolixir.DeploymentDocsTest do
        under: "### Restore",
        says: [
          "pg_restore -U portfolixir -d portfolixir_prod --no-owner --exit-on-error --single-transaction",
-         "Only if step 3 ended without an error"
+         "Only if step 3 ended without an error",
+         # Rows loaded into tables that stand meet the journal's guard (ADR-0017).
+         "session_replication_role = replica"
        ]},
       {@guide,
        under: "### Check the restore",
@@ -58,7 +60,8 @@ defmodule Portfolixir.DeploymentDocsTest do
        under: "### Wiederherstellen",
        says: [
          "pg_restore -U portfolixir -d portfolixir_prod --no-owner --exit-on-error --single-transaction",
-         "Nur wenn Schritt 3 ohne Fehler endete"
+         "Nur wenn Schritt 3 ohne Fehler endete",
+         "session_replication_role = replica"
        ]},
       {@guide_de,
        under: "### Wiederherstellung prüfen",

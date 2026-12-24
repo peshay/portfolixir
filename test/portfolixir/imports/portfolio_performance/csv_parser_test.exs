@@ -644,6 +644,8 @@ defmodule Portfolixir.Imports.PortfolioPerformance.CsvParserTest do
   # so that one incomplete row never fails the whole file after I confirm.
   #
   # Acceptance criteria:
+  # - It is named before a Gesamtpreis that contradicts its Betrag (ADR-0053,
+  #   the note of 2026-12-22).
   # - A Kurs of 0 (a free allotment, a worthless write-off), a share movement
   #   without one, and a Dividende without Stück book.
   test "a trade without a Kurs, or a Kurs below 0, is the row's error" do
@@ -652,6 +654,8 @@ defmodule Portfolixir.Imports.PortfolioPerformance.CsvParserTest do
             {"Kauf;Fund;5;;60,00;;;60,00;A;B;;", "buy without a Kurs of at least 0",
              "Kauf ohne Kurs von mindestens 0"},
             {"Kauf;Fund;5;-12,00;60,00;;;60,00;A;B;;", "buy without a Kurs of at least 0",
+             "Kauf ohne Kurs von mindestens 0"},
+            {"Kauf;Fund;5;;60,00;;;61,00;A;B;;", "buy without a Kurs of at least 0",
              "Kauf ohne Kurs von mindestens 0"},
             {"Verkauf;Fund;5;;60,00;;;60,00;A;B;;", "sell without a Kurs of at least 0",
              "Verkauf ohne Kurs von mindestens 0"},

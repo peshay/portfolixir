@@ -36,4 +36,25 @@ defmodule Portfolixir.ClockTest do
 
     assert Clock.local_date(instant) == Date.new!(year, month, day)
   end
+
+  # The VM reads TZ once, when it starts, and where it is unset, as in CI, the
+  # host's day and the UTC day are one: a second VM with a zone of its own
+  # tells them apart. In March Berlin is an hour ahead of UTC until the 29th.
+  test "an instant's day is the one of the zone the instance runs in" do
+    {:ok, berlin, _node} =
+      :peer.start_link(%{
+        connection: :standard_io,
+        env: [{~c"TZ", ~c"Europe/Berlin"}],
+        args: Enum.flat_map(:code.get_path(), &[~c"-pa", &1])
+      })
+
+    {:ok, _started} = :peer.call(berlin, :application, :ensure_all_started, [:elixir])
+
+    days =
+      for instant <- [~U[2026-03-10 22:59:59Z], ~U[2026-03-10 23:00:00Z]],
+          do: :peer.call(berlin, Clock, :local_date, [instant])
+
+    :peer.stop(berlin)
+    assert days == [~D[2026-03-10], ~D[2026-03-11]]
+  end
 end

@@ -566,10 +566,14 @@ defmodule Portfolixir.Crashes.RankingsTest do
       put_quotes!(security, points)
     end
 
+    # Lower before the start and again after the trough: neither is its own
+    # low, 30.
     series.("Rho Rebound", "RHO", [], [
+      {~D[2021-10-20], "20"},
       {~D[2021-11-01], "50"},
       {~D[2021-11-15], "30"},
       {~D[2021-11-30], "35"},
+      {~D[2021-12-20], "25"},
       {~D[2022-01-10], "50"},
       {~D[2022-02-28], "60"}
     ])
@@ -638,7 +642,8 @@ defmodule Portfolixir.Crashes.RankingsTest do
 
     [rho, sigma, tau, upsilon] = rebounders.entries
 
-    # 60 / 30 − 1; back at 50 on 10 January 2022, 56 days after the low.
+    # 60 / 30 − 1, never 60 / 20 − 1 or 60 / 25 − 1; back at 50 on 10 January
+    # 2022, 56 days after the low.
     assert %{low: %{date: ~D[2021-11-15]}, days_back: 56, back_on: ~D[2022-01-10], not_yet: false} =
              rho
 

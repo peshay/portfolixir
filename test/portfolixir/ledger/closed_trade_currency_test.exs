@@ -245,6 +245,9 @@ defmodule Portfolixir.Ledger.ClosedTradeCurrencyTest do
   # - Where the trades settled at the hub's rate, the realized result in
   #   euros is the cash they moved. A broker's own rate (0.75) converts the
   #   fees, and the result is converted at the sale's day.
+  # - Read in dollars, which no account here holds, every result is converted
+  #   at the sale's day, 1.25 dollars a euro: no euro of cash passes for a
+  #   dollar (the ADR-0015 amendment's note of 2026-10-31).
   # - The realized-gains report and the newest trades read the same trade.
   test "a closed trade is in its sale's currency, whoever booked each side", %{world: world} do
     form = &cross_trade!(world, &1, [quantity: "10", date: @bought, price: "100"] ++ &2)
@@ -257,21 +260,22 @@ defmodule Portfolixir.Ledger.ClosedTradeCurrencyTest do
 
     # The bookings; the trade's currency, price a share bought, fees and taxes
     # bought, fees sold, the lots' costs, proceeds and result; the cash the
-    # bookings moved and the result in euros.
+    # bookings moved, the result in euros and in dollars.
     rows = [
       {"both by hand",
        &[
          form.(&1, settled: "800", fees: "5", taxes: "1", gross: "806"),
          form_sale.(&1, whole)
-       ], "USD", ~w(100 6.25 1.25 3.75), ["1007.50"], "1196.25", "188.75", {"151", "151"}},
+       ], "USD", ~w(100 6.25 1.25 3.75), ["1007.50"], "1196.25", "188.75",
+       {"151", "151", "188.75"}},
       {"by hand, at the broker's own rate",
        &[
          form.(&1, settled: "750", fees: "6", taxes: "1.50", gross: "757.50"),
          form_sale.(&1, quantity: "10", settled: "960", fees: "4", gross: "956")
-       ], "USD", ~w(100 8 2 5), ["1010"], "1195", "185", {"198.50", "148"}},
+       ], "USD", ~w(100 8 2 5), ["1010"], "1195", "185", {"198.50", "148", "185"}},
       {"imported, sold by hand",
        &[import_side.(&1, "buy", @bought, imported_buy), form_sale.(&1, whole)], "USD",
-       ~w(100 6.25 1.25 3.75), ["1007.50"], "1196.25", "188.75", {"151", "151"}},
+       ~w(100 6.25 1.25 3.75), ["1007.50"], "1196.25", "188.75", {"151", "151", "188.75"}},
       {"one lot by hand and one imported",
        &[
          form.(&1, settled: "800", gross: "800"),
@@ -282,7 +286,7 @@ defmodule Portfolixir.Ledger.ClosedTradeCurrencyTest do
            [price: "80", gross_amount: "800"] ++ legs("1000", "800", "0.8")
          ),
          form_sale.(&1, quantity: "20", settled: "1920", gross: "1920")
-       ], "USD", ~w(100 0 0 0), ["1000", "1000"], "2400", "400", {"320", "320"}},
+       ], "USD", ~w(100 0 0 0), ["1000", "1000"], "2400", "400", {"320", "320", "400"}},
       {"by hand, the sale imported",
        &[
          form.(&1, settled: "800", fees: "5", taxes: "1", gross: "806"),
@@ -292,11 +296,11 @@ defmodule Portfolixir.Ledger.ClosedTradeCurrencyTest do
            @sold,
            [price: "96", fees: "3", gross_amount: "957"] ++ legs("1200", "960", "0.8")
          )
-       ], "EUR", ~w(80 5 1 3), ["806"], "957", "151", {"151", "151"}}
+       ], "EUR", ~w(80 5 1 3), ["806"], "957", "151", {"151", "151", "188.75"}}
     ]
 
     booked =
-      for {name, book, currency, prices, costs, proceeds, result, {cash, euros}} <- rows do
+      for {name, book, currency, prices, costs, proceeds, result, {cash, euros, dollars}} <- rows do
         security = dollar_share!(name)
 
         moved =
@@ -323,17 +327,26 @@ defmodule Portfolixir.Ledger.ClosedTradeCurrencyTest do
         assert_decimal(trade.realized_pnl_abs, result, name)
         assert_decimal(trade.realized_pnl_pct, Decimal.div(Decimal.new(result), basis), name)
 
-        {name, security, basis, euros}
+        {name, security, basis, euros, dollars}
       end
 
     realized = report().trades
     newest = RealizedGains.newest_trades(length(rows), base_currency: "EUR").trades
+    in_dollars = RealizedGains.report(base_currency: "USD")
 
-    for {name, security, basis, euros} <- booked, trades <- [realized, newest] do
-      row = row_of(trades, security)
-      assert_decimal(row.realized_base, euros, name)
-      assert_decimal(row.basis, basis, name)
+    for {name, security, basis, euros, dollars} <- booked do
+      for trades <- [realized, newest] do
+        row = row_of(trades, security)
+        assert_decimal(row.realized_base, euros, name)
+        assert_decimal(row.basis, basis, name)
+      end
+
+      row = row_of(in_dollars.trades, security)
+      assert_decimal(row.realized_base, dollars, "#{name}, in dollars")
+      assert {name, row.realized_base_source} == {name, :close_date_rate}
     end
+
+    assert_decimal(in_dollars.summary.realized_total, "1151.25")
   end
 
   # User story (#1108 closing act, BML-2; ADR-0016 §1):
@@ -380,6 +393,8 @@ defmodule Portfolixir.Ledger.ClosedTradeCurrencyTest do
   # - Bought for 1,004.00 EUR at 0.94 CHF a euro and sold for 1,154.90 EUR at
   #   0.95: the trade stays in francs (153.39 to the cent), and the report,
   #   its total and the newest trades read 150.90 EUR, path settlement_legs.
+  # - Read in francs it is the trade's own 153.39, path close_date_rate, not
+  #   the euros it moved at the sale's 0.95.
   # - A round trip booked by hand on both sides converts its 100 CHF at the
   #   sale's day, 100 / 0.95 EUR, path close_date_rate.
   test "a trade that moved cash at two rates reads the cash it moved", %{world: world} do
@@ -434,6 +449,10 @@ defmodule Portfolixir.Ledger.ClosedTradeCurrencyTest do
     assert_decimal(row.realized_base, converted)
     assert row.realized_base_source == :close_date_rate
     assert_decimal(report.summary.realized_total, Decimal.add(converted, "150.90"))
+
+    row = row_of(RealizedGains.report(base_currency: "CHF").trades, imported)
+    assert_decimal(Decimal.round(row.realized_base, 2), "153.39")
+    assert row.realized_base_source == :close_date_rate
   end
 
   # User story (#1198; the ADR-0015 amendment of 2026-10-09, point 3):

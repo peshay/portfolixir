@@ -298,22 +298,28 @@ defmodule Portfolixir.ComposeTest do
     end
   end
 
-  # User story (ADR-0045 §2; #1026; E25 S7, F23, G26 and T-8; Sprint 17 A1,
-  # #992):
+  # User story (ADR-0045 §1 and §2; #1026; E25 S7, F23, G26 and T-8; Sprint 17
+  # A1, #992):
   # As the operator who configures the Compose deployment in .env,
   # I want every setting passed on by docker-compose.yml, the companion's
   # switch and profile and further API tokens by both files, and each carried
   # by the example environment I copy, at the default it has without it,
   # so that setting one takes a line in .env, and leaving it out changes
-  # nothing: a companion I made read-only does not write, and a copied file
-  # starts the agent's full one. What a release reads of the app's environment
-  # is release_config_test.exs's subject.
+  # nothing: the password I wrote there switches the login on, a companion I
+  # made read-only does not write, and a copied file starts the agent's full
+  # one. What a release reads of the app's environment is
+  # release_config_test.exs's subject.
   test "Compose passes each setting on, and .env.example carries it",
        %{services: services} do
     shipped = dotenv()
 
     for {paths, service, name, carried, default, {set, passed}} <- [
           {ComposeFile.paths(), "app", "PORTFOLIXIR_API_TOKENS", "", "", {"cli=t", "cli=t"}},
+          {[@release], "app", "PORTFOLIXIR_UI_PASSWORD", "", "",
+           {"synthetic-password", "synthetic-password"}},
+          {[@release], "app", "PHX_HOST", "localhost", "localhost",
+           {"nas.example", "nas.example"}},
+          {[@release], "app", "PHX_FORCE_SSL", "false", "false", {"true", "true"}},
           {[@release], "app", "PORTFOLIXIR_ALLOWED_HOSTS", "", "app,",
            {"nas.example", "app,nas.example"}},
           {[@release], "app", "PORTFOLIXIR_TRUSTED_PROXIES", "", "",
@@ -335,6 +341,11 @@ defmodule Portfolixir.ComposeTest do
                "#{path}: #{name}"
       end
     end
+
+    # Left out it is empty, which the app reads as the 30 days .env.example names.
+    name = "PORTFOLIXIR_SESSION_DAYS"
+    given = &ComposeFile.environment(services[@release]["app"], &1)[name]
+    assert {given.(%{}), given.(shipped), given.(%{name => "7"})} == {"", "30", "7"}, name
   end
 
   # User story (ADR-0045 §2; E25 S7, F23 and G26):

@@ -93,6 +93,30 @@ defmodule Portfolixir.Engines.PriceMetricsTest do
     refute extremes.insufficient_data
   end
 
+  # User story (ADR-0047 section 3):
+  # As the operator's agent reading where a security stands against its
+  # average,
+  # I want the latest close's distance to it as a share of the average,
+  # so that I read by how much the close stands above or below it.
+  #
+  # Acceptance criteria:
+  # - A close above the average is a positive distance, one below it a
+  #   negative one, and the average is what it is a share of.
+  test "a moving average's distance is the latest close's, as a share of the average" do
+    for {name, others, latest, distance} <- [
+          # (49 x 99 + 149) / 50 = 100; (149 - 100) / 100.
+          {"the close above", "99", "149", "0.490000"},
+          # (49 x 101 + 51) / 50 = 100; (51 - 100) / 100.
+          {"the close below", "101", "51", "-0.490000"}
+        ] do
+      closes = List.duplicate(others, 49) ++ [latest]
+      average = PriceMetrics.compute(series(closes), @as_of).sma_50
+
+      assert_decimal_text(average.value, "100.000000", name)
+      assert_decimal_text(average.distance_pct, distance, name)
+    end
+  end
+
   # User story (ADR-0047 §3 and §11, identity I2; #1343, Sprint 22 U4 and
   # closing act):
   # As the operator's agent researching how far a security fell,

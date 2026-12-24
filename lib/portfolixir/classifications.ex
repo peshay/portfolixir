@@ -847,7 +847,9 @@ defmodule Portfolixir.Classifications do
 
   @doc """
   Assigns a security to one category of a custom classification, replacing any
-  existing assignment for that `(security, classification)` pair.
+  existing assignment for that `(security, classification)` pair. A security
+  already in that category keeps its stored assignment, which is the answer,
+  and nothing is written or journaled (ADR-0017).
   """
   def assign_security(%Actor{} = actor, security_id, classification_id, category_id) do
     with {:ok, classification} <- fetch_classification_by_id(classification_id),
@@ -860,30 +862,51 @@ defmodule Portfolixir.Classifications do
   # One journaled upsert of a `(security, classification)` assignment. A new pair
   # journals a `:create`; reassigning an existing pair to another category
   # journals an `:update` with the prior assignment as `before` (FR-28, 2(a):
-  # one entry per affected security, including in the bulk path).
+  # one entry per affected security, including in the bulk path). An existing
+  # pair is updated from its locked row, so the category it already has is no
+  # change: no write, `updated_at` as stored, no entry (ADR-0017, as amended in
+  # Sprint 16). A pair another writer files after the read here is one, too: the
+  # insert waits for that writer and yields to its row (no entry), and the
+  # second read finds the row.
   defp upsert_assignment(actor, security_id, classification_id, category_id) do
-    existing = get_assignment(security_id, classification_id)
-    operation = if existing, do: :update, else: :create
+    attrs = %{
+      security_id: security_id,
+      classification_id: classification_id,
+      category_id: category_id
+    }
 
-    Multi.new()
-    |> Multi.insert(
-      :assignment,
-      Assignment.changeset(%Assignment{}, %{
-        security_id: security_id,
-        classification_id: classification_id,
-        category_id: category_id
-      }),
-      on_conflict: {:replace, [:category_id, :updated_at]},
-      conflict_target: [:security_id, :classification_id]
-    )
+    existing = get_assignment(security_id, classification_id)
+
+    existing
+    |> write_assignment(attrs)
     |> Journal.record(actor,
       resource_type: "security_category_assignment",
-      operation: operation,
+      operation: if(existing, do: :update, else: :create),
       source: :assignment,
       before: existing
     )
     |> Repo.transaction()
     |> assignment_result()
+    |> case do
+      {:ok, %Assignment{id: nil}} ->
+        upsert_assignment(actor, security_id, classification_id, category_id)
+
+      result ->
+        result
+    end
+  end
+
+  defp write_assignment(nil, attrs) do
+    Multi.insert(Multi.new(), :assignment, Assignment.changeset(%Assignment{}, attrs),
+      on_conflict: :nothing,
+      conflict_target: [:security_id, :classification_id]
+    )
+  end
+
+  defp write_assignment(%Assignment{}, attrs) do
+    Multi.update(Multi.new(), :assignment, fn changes ->
+      changes |> Journal.locked_row() |> Assignment.changeset(attrs)
+    end)
   end
 
   @doc """

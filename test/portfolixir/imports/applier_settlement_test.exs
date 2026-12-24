@@ -83,6 +83,22 @@ defmodule Portfolixir.Imports.ApplierSettlementTest do
     end
   end
 
+  # User story (ADR-0015, amendment of 2026-10-09, point 6):
+  # As the operator who imported a dollar share before a rate was stored for
+  # its day, and whose export writes the row a minute later since,
+  # I want the row recognised once the rate is there,
+  # so that the legs it would carry now never book the purchase twice.
+  test "a booking stored without its legs is found after the rate came",
+       %{portfolio: portfolio} do
+    row = buy("2026-01-14", @usd, {"10", "800.00"}, %{"time" => "10:30"})
+    apply!(file([row]), portfolio)
+    assert legs(portfolio, "2026-01-14") == {"800", nil, nil, nil}
+
+    put_rate!("USD", ~D[2026-01-14], "1.25")
+
+    assert redrop!(file([%{row | "time" => "10:31"}]), portfolio) == %{1 => :economics}
+  end
+
   # User story (ADR-0053 §1 meets ADR-0033):
   # As a maintainer importing a CSV that buys a USD security against a euro
   # account,

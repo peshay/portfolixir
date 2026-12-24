@@ -102,6 +102,39 @@ defmodule PortfolixirWeb.ApiV1NewsDigestCursorTest do
     assert top_titles(digest(consumer: "morning-run")) == ["Northwind second release"]
   end
 
+  # User story (ADR-0056 B4 and D3: "a little early, so a story may repeat
+  # and never be skipped"):
+  # As the operator whose agent reads the news while a feed is being fetched,
+  # I want the position a read answers to lie a whole fetch's time before the
+  # read,
+  # so that a story the fetch saw before the read and stored after it is
+  # never behind the position my agent goes on from.
+  #
+  # Acceptance criteria:
+  # - A story first seen 90 seconds before a consumer's digest, a digest
+  #   without one and a list, and stored only after them, is in the next read
+  #   of each: from the confirmed cursor, and since the `as_of` answered.
+  test "a story seen before a read and stored after it is in the next one", %{now: now} do
+    security = watched!("Latestored Harbour AG", "Latestored")
+    stories = "/api/v1/news/stories"
+
+    consumed = digest(consumer: "late-run")
+    plain = digest([])
+    listed = api_data(stories, security_id: security.id)
+    assert {consumed["rows"], plain["rows"], listed["rows"]} == {[], [], []}
+
+    story!(security, title: "Latestored slow release", at: DateTime.add(now, -90, :second))
+
+    since = api_data(stories, security_id: security.id, since: listed["as_of"])
+
+    assert [
+             cursor: top_titles(digest(consumer: "late-run", ack_cursor: consumed["cursor"])),
+             digest: top_titles(digest(since: plain["as_of"])),
+             list: Enum.map(since["rows"], & &1["title"])
+           ] ==
+             Enum.map([:cursor, :digest, :list], &{&1, ["Latestored slow release"]})
+  end
+
   # User story (ADR-0056 §9 "at least once", plan D-1 criterion 4):
   # As the operator whose agent reads the digest under a consumer name on a
   # busy day,

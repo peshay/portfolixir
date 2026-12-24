@@ -95,6 +95,35 @@ defmodule PortfolixirWeb.Dashboard.Widgets.KeyFiguresTest do
     end
   end
 
+  # User story (ADR-0034 section 2):
+  # As the operator who reads what my money earned over a window,
+  # I want a window shorter than a year shown as the period's MWR and any
+  # other as the annualised IRR, each under its own name,
+  # so that the gain of a few months is never blown up to a year's rate.
+  #
+  # Acceptance criteria:
+  # - The first and the last day both count: 364 days are under a year, 365
+  #   days are one.
+  test "a window of 364 days reads the period's MWR, one of 365 days the IRR" do
+    today = Clock.today()
+
+    for {days, at_m, in_row} <- [
+          {364, "MWR · 1Y +0.4%", "MWR · 1Y +0.4% money-weighted, not annualized"},
+          {365, "IRR · 1Y +0.8%", "IRR · 1Y +0.8% money-weighted, p. a."}
+        ] do
+      window = %{
+        start_date: Date.add(today, 1 - days),
+        mwr: Decimal.new("0.004"),
+        irr: Decimal.new("0.008")
+      }
+
+      for {size, words} <- [{"M", at_m}, {"row", in_row}] do
+        shown = size |> draw(window) |> text("[data-role='kf-irr']")
+        assert {days, size, shown} == {days, size, words}
+      end
+    end
+  end
+
   # User story (Sprint 34 closing act, correctness lens, finding 3; #1149's
   # rule; Sprint 41 N4 for the „Zeile“):
   # As the operator who reads „Kennzahlen“ at M or as a „Zeile“,

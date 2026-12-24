@@ -48,6 +48,52 @@ defmodule Portfolixir.Invariants.ClockTodayTest do
     end
   end
 
+  # User story (ADR-0056 §8 and D6: an entry's `as_of` is the story's
+  # publication day "on the instance's calendar"):
+  # As the operator who keeps a story published late in the evening,
+  # I want the news layer to read an instant's day where my instance runs,
+  # so that the entry is not dated a day before I could read it.
+  #
+  # Acceptance criteria:
+  # - No module of the news layer cuts a timestamp, stored in UTC, to its
+  #   date; the day comes from `Portfolixir.Clock.local_date/1`, whose zone
+  #   clock_test.exs holds. A run in UTC, as CI's, reads the same day either
+  #   way, so the source is asked and not an entry.
+  # - The day an entry is dated with, promotion.ex's one "as_of", is that
+  #   call: a timestamp cut in any other way is none.
+  test "the news layer reads no instant's day in UTC" do
+    offenders =
+      for path <- ["lib/portfolixir/news.ex" | Path.wildcard("lib/portfolixir/news/**/*.ex")],
+          line <- utc_day_cuts(LibSource.read!(path)) do
+        "#{path}:#{line}"
+      end
+
+    assert offenders == [],
+           "Read an instant's day through Portfolixir.Clock.local_date/1 (ADR-0056 D6):\n" <>
+             Enum.join(offenders, "\n")
+
+    assert entry_days(LibSource.read!("lib/portfolixir/news/promotion.ex")) == [:local_date],
+           "Date an entry with Portfolixir.Clock.local_date/1 (ADR-0056 D6)"
+
+    assert utc_day_cuts("""
+           defmodule A do
+             @doc "DateTime.to_date/1"
+             def x(at), do: DateTime.to_date(at)
+             def y(at), do: at |> DateTime.to_naive() |> NaiveDateTime.to_date()
+             def z(times), do: Enum.map(times, &DateTime.to_date/1)
+             def w(at), do: Clock.local_date(at)
+           end
+           """) == [3, 4, 5]
+
+    assert entry_days("""
+           defmodule A do
+             def x(at), do: %{"as_of" => Clock.local_date(at)}
+             def y(at), do: %{"as_of" => at |> Clock.local_date()}
+             def z(at), do: %{"as_of" => at |> to_string() |> String.slice(0, 10)}
+           end
+           """) == [:local_date, :local_date, :other]
+  end
+
   test "the scan finds the day in UTC in each form, and no other day" do
     forms = [
       {"the call", "def x, do: Date.utc_today()"},
@@ -103,6 +149,23 @@ defmodule Portfolixir.Invariants.ClockTodayTest do
     found = for {form, code} <- others, utc_days("defmodule A do\n  #{code}\nend") != [], do: form
     assert found == []
   end
+
+  # The lines on which `source` cuts any instant to its day in UTC.
+  defp utc_day_cuts(source) do
+    for {{:., _, [{:__aliases__, _, [module]}, :to_date]}, meta, _args}
+        when module in [:DateTime, :NaiveDateTime] <-
+          source |> SourceAliases.resolve() |> LibSource.nodes(),
+        do: meta[:line]
+  end
+
+  # For each "as_of" a map of `source` holds, whether the clock names its day.
+  defp entry_days(source) do
+    for {"as_of", value} <- source |> LibSource.parse!() |> LibSource.nodes(),
+        do: day(LibSource.unpipe(value))
+  end
+
+  defp day({{:., _, [{:__aliases__, _, [:Clock]}, :local_date]}, _, [_instant]}), do: :local_date
+  defp day(_other), do: :other
 
   # A HEEx template is a string to the parser; its expressions are scanned as
   # text.

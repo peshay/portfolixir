@@ -16,9 +16,11 @@ defmodule PortfolixirWeb.ApiV1NewsLabelReadsTest do
       hours_ago: 2,
       label!: 2,
       story!: 2,
-      story_of!: 1
+      story_of!: 1,
+      watched!: 2
     ]
 
+  import Portfolixir.StoredRows, only: [overwrite!: 2]
   import Portfolixir.WorldFixtures, only: [base_world: 1]
   import PortfolixirWeb.ConnCase, only: [api_conn: 0, api_data: 1, api_data: 2, api_errors: 2]
 
@@ -158,6 +160,41 @@ defmodule PortfolixirWeb.ApiV1NewsLabelReadsTest do
       assert row_ids(high["rows"]) == [w.north.id]
       assert high["hidden"] == 2
     end
+
+    # User story (ADR-0056 §9, D2: a row names "at most two event types, the
+    # most material first"):
+    # As the operator's agent reading a security with several new stories,
+    # I want its one row to say how material the most material of them is and
+    # what kind of event that was,
+    # so that a small change never stands where the large one belongs.
+    #
+    # Acceptance criteria:
+    # - Three stories labelled 2, 3 and 1 in the order they came give
+    #   materiality 3 and the event types of the 3 and the 2, in that order;
+    #   the third type is left out. The oldest and the newest story are not
+    #   the most material one.
+    test "a row names its highest materiality and two event types, the most material first",
+         %{now: now} do
+      north = watched!("Northwind Harbour Logistics AG", "Northwind")
+
+      for {title, event_type, materiality} <- [
+            {"Northwind raises its outlook", "guidance", 2},
+            {"Northwind opens a second terminal", "product", 3},
+            {"Northwind issues new shares", "capital_measure", 1}
+          ] do
+        story = story!(north, title: title, at: hours_ago(now, 1))
+        label!(story.id, event_type: event_type, materiality: materiality)
+      end
+
+      assert [row] = api_data("/api/v1/news/digest")["rows"]
+
+      assert Map.take(row, ~w(id count materiality event_types)) == %{
+               "id" => north.id,
+               "count" => 3,
+               "materiality" => 3,
+               "event_types" => ["product", "guidance"]
+             }
+    end
   end
 
   # User story (ADR-0056 §7: "the active label of a cluster is the newest
@@ -173,6 +210,12 @@ defmodule PortfolixirWeb.ApiV1NewsLabelReadsTest do
   #   read v2 and name it; a story without a v2 label is unlabeled there.
   # - prompt_version=v1 reads v1's labels; a prompt_version that is not an
   #   identifier answers 422 naming it.
+  # - The newest version is that of the label created last (D2), whatever it
+  #   is called: v10 follows v9, and a label of v9 written again after v10's
+  #   moves no read back to v9.
+  # - The active label of a version is the one written last, a label written
+  #   again included; of two written at one time the smaller model name's,
+  #   whichever was stored first (D2).
   describe "the active label" do
     test "the newest label of the newest prompt version, unless one is named",
          %{now: now} do
@@ -204,6 +247,46 @@ defmodule PortfolixirWeb.ApiV1NewsLabelReadsTest do
       assert story["label"]["materiality"] == 3
 
       assert %{"prompt_version" => _} = api_errors("/api/v1/news/digest", prompt_version: "v 1")
+    end
+
+    test "a label of an older version written again moves no read back to it", %{now: now} do
+      w = world!(now)
+
+      label!(w.report, prompt_version: "v9", materiality: 1)
+      label!(w.report, prompt_version: "v10", materiality: 2)
+      label!(w.report, prompt_version: "v9", materiality: 3)
+
+      digest = api_data("/api/v1/news/digest")
+      list = api_data("/api/v1/news/stories", security_id: w.south.id)
+
+      assert {digest["prompt_version"], list["prompt_version"]} == {"v10", "v10"}
+      assert [%{"materiality" => 2}] = list["rows"]
+    end
+
+    test "the label written last stands, then the one of the smaller model name", %{now: now} do
+      w = world!(now)
+
+      materiality = fn security ->
+        [row] = api_data("/api/v1/news/stories", security_id: security.id)["rows"]
+        row["materiality"]
+      end
+
+      for {model, materiality} <- [{"model-a", 1}, {"model-b", 3}, {"model-a", 2}],
+          do: label!(w.report, model: model, materiality: materiality)
+
+      assert materiality.(w.south) == 2
+
+      # Two stories, each with a label of either model written at one time;
+      # model-a's, a 1, is stored first of one and last of the other.
+      written = DateTime.utc_now()
+
+      for {story, models} <- [{w.report, ~w(model-a model-b)}, {w.other, ~w(model-b model-a)}],
+          model <- models do
+        label = label!(story, model: model, materiality: if(model == "model-a", do: 1, else: 3))
+        overwrite!(label, created_at: written, updated_at: written)
+      end
+
+      assert {materiality.(w.south), materiality.(w.east)} == {1, 1}
     end
   end
 

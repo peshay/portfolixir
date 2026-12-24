@@ -106,6 +106,8 @@ defmodule PortfolixirWeb.OverviewExplanationsLiveTest do
   #   catalog — held or not — falling in the next 30 days.", which the S
   #   draws as no line of its own since Sprint 34 C2 (until then a basis
   #   line the S kept in its markup).
+  # - The value card's ⓘ says of its IRR what Wealth says: the return in the
+  #   base currency, exchange rates included (ADR-0034 §3).
   # - The value card's note names the money the total leaves out, the count
   #   first ("Not in the total: …"). Since Sprint 38 K2 (ADR-0062's
   #   amendment of 2026-12-08, point 2) the L says it in brief on one line,
@@ -139,6 +141,11 @@ defmodule PortfolixirWeb.OverviewExplanationsLiveTest do
            ]
 
     refute has_element?(view, "#dashboard-upcoming [data-role='upcoming-basis']")
+
+    assert Enum.any?(
+             tip_lines(view, "#dashboard-wealth"),
+             &(&1 =~ "the return in the base currency, exchange-rate changes included")
+           )
 
     note = "#dashboard-wealth [data-role='wealth-card-excluded-short']"
     assert text(view, note <> " [data-role='wealth-card-excluded']") =~ ~r/^Not in the total: /

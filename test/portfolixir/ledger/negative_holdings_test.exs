@@ -2,7 +2,15 @@ defmodule Portfolixir.Ledger.NegativeHoldingsTest do
   use Portfolixir.DataCase, async: true
 
   import Portfolixir.WorldFixtures,
-    only: [base_world: 0, base_world: 1, add_depot: 2, create_security!: 1, buy!: 3]
+    only: [
+      add_depot: 2,
+      base_world: 0,
+      base_world: 1,
+      buy!: 3,
+      create_security!: 1,
+      day: 1,
+      delivery!: 5
+    ]
 
   alias Portfolixir.Actor
   alias Portfolixir.Ledger
@@ -105,5 +113,20 @@ defmodule Portfolixir.Ledger.NegativeHoldingsTest do
 
     assert report.rows == []
     assert report.totals == []
+  end
+
+  # User story (ADR-0004, amendment of 2026-12-03, point 1):
+  # As the maintainer who books an outbound delivery with its value date,
+  # I want it left out of this report until that day,
+  # so that I am not sent to repair a holding that is right today.
+  test "a delivery dated ahead makes no holding negative before its day" do
+    world = base_world()
+    security = create_security!(name: "Later Co.", ticker: "LATE")
+    buy!(world, security, quantity: "10", price: "5")
+    delivery!(world, "outbound_delivery", security, "15", day(1))
+
+    report = Ledger.negative_holdings_report()
+
+    assert {report.rows, report.totals} == {[], []}
   end
 end
