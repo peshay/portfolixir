@@ -23,7 +23,10 @@ defmodule Portfolixir.Invariants.PageFiguresHaveATwinTest do
   #   function the registry does not name fails the test. The float
   #   conversions count because arithmetic on floats is arithmetic outside
   #   Decimal (the plan's "a float sum"): each function that converts says
-  #   what for.
+  #   what for. A text read as a float (`Float.parse`, `String.to_float`,
+  #   `List.to_float`, Erlang's `binary_to_float` and `list_to_float`) counts
+  #   as a conversion: `Float.parse(Decimal.to_string(a))` is
+  #   `Decimal.to_float(a)` in two steps.
   # - A `:figure` row names its twin and its pin (a test file, and a string
   #   that file holds naming the row), or says why no twin exists. There is
   #   no waiting state: a row lands with its pin or its reason (P3 wrote the
@@ -45,16 +48,19 @@ defmodule Portfolixir.Invariants.PageFiguresHaveATwinTest do
   #   `defdelegate …, to: Decimal` are refused outright under the web
   #   layer, whatever the module then calls: with them `D.add/2`, a bare
   #   `add/2` or a delegate would be invisible to the scan. A plain
-  #   `alias Decimal` renames nothing and is allowed.
+  #   `alias Decimal` renames nothing and is allowed. The modules that read a
+  #   text as a float (`Float`, `String`, `List`, `:erlang`) are refused the
+  #   same way.
   # - A call of one of the six on a receiver that is not a module named in
   #   the source (a variable, `@attr`, `money()`, `&1`) is refused, and so
   #   is `Decimal.unquote(op)(…)` or any computed function name on Decimal:
   #   the scan cannot know which module or function it reaches. `apply`
   #   with three arguments (also `Kernel.apply`, `Elixir.Kernel.apply`,
   #   `:erlang.apply`, `Function.capture`, piped or not) is refused when its
-  #   module is Decimal or not a module named in the source;
-  #   `apply(__MODULE__, which, [])` names its module and passes. A module
-  #   named in the source is an alias, `__MODULE__` or an atom.
+  #   module is Decimal, one that reads a text as a float, or not a module
+  #   named in the source; `apply(__MODULE__, which, [])` names its module and
+  #   passes. A module named in the source is an alias, `__MODULE__` or an
+  #   atom.
   # - A template holds Elixir the AST keeps as a string. Inside a `~H`
   #   sigil (or `~L`, `~E`) and in a `.heex` file, each `{…}` and
   #   `<%= … %>` expression is parsed with `Code.string_to_quoted` and
@@ -65,10 +71,10 @@ defmodule Portfolixir.Invariants.PageFiguresHaveATwinTest do
   #   enclosing function and counts against {file, "(template)"}. What does
   #   not parse (an EEx comment, a block's `<% end %>`, a brace in a
   #   `<script>`, where HEEx reads none) is matched by @template_call, which
-  #   counts `Decimal.op`, `"Elixir.Decimal".op` and `apply(Decimal`: a
-  #   match in a template comment counts too, stricter, never looser.
-  #   lib/portfolixir_web/ holds no `.heex` file today; the glob reads any
-  #   that lands.
+  #   counts `Decimal.op`, `"Elixir.Decimal".op`, a text read as a float and
+  #   `apply(Decimal`: a match in a template comment counts too, stricter,
+  #   never looser. lib/portfolixir_web/ holds no `.heex` file today; the
+  #   glob reads any that lands.
   #
   # Known limits, stated, not covered:
   # - A helper outside lib/portfolixir_web/ that a page calls to do the
@@ -94,9 +100,18 @@ defmodule Portfolixir.Invariants.PageFiguresHaveATwinTest do
   # D-1 item 7); the shape of context_web_boundary_test.exs.
 
   @ops [:add, :sub, :mult, :div, :to_float, :from_float]
+  @text_to_float [
+    {[:Float], :parse},
+    {[:String], :to_float},
+    {[:List], :to_float},
+    {:erlang, :binary_to_float},
+    {:erlang, :list_to_float}
+  ]
+  # The modules whose functions the scan counts, by the name it knows them by.
+  @counted_modules [[:Decimal] | @text_to_float |> Enum.map(&elem(&1, 0)) |> Enum.uniq()]
   @defs [:def, :defp, :defmacro, :defmacrop]
   @template_sigils [:sigil_H, :sigil_L, :sigil_E]
-  @template_call ~r/\bDecimal"?\s*\.\s*(add|sub|mult|div|to_float|from_float)\b|\bapply\s*\(\s*:?"?(Elixir\.)?Decimal\b/
+  @template_call ~r/\bDecimal"?\s*\.\s*(add|sub|mult|div|to_float|from_float)\b|\b(Float\s*\.\s*parse|(String|List)\s*\.\s*to_float|(binary|list)_to_float)\b|\bapply\s*\(\s*:?"?(Elixir\.)?(Decimal|Float|String|List|erlang)\b/
 
   # -- the registry -------------------------------------------------------------
   #
@@ -366,6 +381,10 @@ defmodule Portfolixir.Invariants.PageFiguresHaveATwinTest do
      "PortfolixirWeb.Components.CycleChart.index_text/1"} =>
       "an aligned-chart tick, a power of two the log scale chose, as the " <>
         "Decimal its label prints",
+    {"lib/portfolixir_web/components/cycle_chart.ex",
+     "PortfolixirWeb.Components.CycleChart.number/1"} =>
+      "a label's x or y, written as text for the SVG, back as the float its box " <>
+        "is measured with",
     {"lib/portfolixir_web/components/cycle_chart.ex",
      "PortfolixirWeb.Components.CycleChart.timeline_values/3"} =>
       "the bands' and cones' prices as floats, so the price chart's axis " <>
@@ -665,6 +684,13 @@ defmodule Portfolixir.Invariants.PageFiguresHaveATwinTest do
     {"two float conversions", "def f(a, b), do: Decimal.to_float(a) + Decimal.to_float(b)",
      %{"f/2" => 2}},
     {"a conversion back", "def f(x), do: x |> Decimal.from_float()", %{"f/1" => 1}},
+    {"a text read as a float, by each way",
+     """
+     def f(a), do: a |> Decimal.to_string() |> Float.parse() |> elem(0)
+     def g(a, b), do: String.to_float(a) / List.to_float(b)
+     def h(list), do: Enum.map(list, &:erlang.binary_to_float/1)
+     def i(assigns), do: ~H"<b>{Elixir.Float.parse(@a)}</b>"
+     """, %{"f/1" => 1, "g/2" => 2, "h/1" => 1, "i/1" => 1}},
     {"a template's two expressions",
      ~S|def f(assigns), do: ~H"<b>{Decimal.add(@a, @b)}</b> <%= Decimal.sub(@a, @b) %>"|,
      %{"f/1" => 2}},
@@ -676,7 +702,8 @@ defmodule Portfolixir.Invariants.PageFiguresHaveATwinTest do
      %{"f/2" => 1, "Totals.f/2" => 1}},
     {"a doc, a comment and a string",
      ~S|@doc "Decimal.add(a, b)"| <>
-       "\n# Decimal.sub(a, b)\n" <> ~S|def f, do: "Decimal.add(1, 2)"|, %{}}
+       "\n# Decimal.sub(a, b)\n" <> ~S|def f, do: "Decimal.add(1, 2)"|, %{}},
+    {"a text read as a whole number", "def f(a), do: String.to_integer(a)", %{}}
   ]
 
   test "every form of a Decimal call counts for the function that holds it" do
@@ -712,6 +739,9 @@ defmodule Portfolixir.Invariants.PageFiguresHaveATwinTest do
           {"import Decimal\n  def f(a, b), do: add(a, b)", "import Decimal"},
           {"import Decimal, only: [add: 2]\n  def f(a, b), do: add(a, b)", "import Decimal"},
           {"defdelegate f(a, b), to: Decimal, as: :add", "defdelegate"},
+          {"alias Float, as: F\n  def f(a), do: F.parse(a)", "alias Float, as:"},
+          {"import String, only: [to_float: 1]\n  def f(a), do: to_float(a)", "import String"},
+          {"def f(a), do: apply(:erlang, :binary_to_float, [a])", "apply"},
           {"def f(a, b), do: apply(Decimal, :add, [a, b])", "apply"},
           {"def f(a, b), do: Kernel.apply(Decimal, :sub, [a, b])", "apply"},
           {"def f(a, b), do: Elixir.Kernel.apply(Decimal, :sub, [a, b])", "apply"},
@@ -839,11 +869,19 @@ defmodule Portfolixir.Invariants.PageFiguresHaveATwinTest do
   end
 
   # `a |> f(b)` becomes `f(a, b)`, so `Decimal |> apply(...)` reads as the
-  # apply it is.
+  # apply it is; and a text read as a float becomes the conversion it is.
   defp unpipe(ast) do
     Macro.prewalk(ast, fn
-      {:|>, _meta, [lhs, {call, meta, args}]} when is_list(args) -> {call, meta, [lhs | args]}
-      node -> node
+      {:|>, _meta, [lhs, {call, meta, args}]} when is_list(args) ->
+        {call, meta, [lhs | args]}
+
+      {:., meta, [module, name]} = node ->
+        if {named(module), name} in @text_to_float,
+          do: {:., meta, [{:__aliases__, meta, [:Decimal]}, :to_float]},
+          else: node
+
+      node ->
+        node
     end)
   end
 
@@ -855,22 +893,22 @@ defmodule Portfolixir.Invariants.PageFiguresHaveATwinTest do
 
   defp walk({directive, _, [target, opts]} = node, ctx, acc)
        when directive in [:alias, :require] and is_list(opts) do
-    if decimal?(target) and Keyword.has_key?(opts, :as),
-      do: refuse(ctx, node, "#{directive} Decimal, as: hides it", acc),
+    if counted?(target) and Keyword.has_key?(opts, :as),
+      do: refuse(ctx, node, "#{directive} #{Macro.to_string(target)}, as: hides it", acc),
       else: acc
   end
 
   defp walk({:import, _, [target | _]} = node, ctx, acc) do
-    if decimal?(target),
-      do: refuse(ctx, node, "import Decimal hides it", acc),
+    if counted?(target),
+      do: refuse(ctx, node, "import #{Macro.to_string(target)} hides it", acc),
       else: walk(target, ctx, acc)
   end
 
   defp walk({:defdelegate, _, [_head, opts]} = node, ctx, acc) when is_list(opts) do
     target = Keyword.get(opts, :to)
 
-    if decimal?(target) or not module_name?(target),
-      do: refuse(ctx, node, "defdelegate to Decimal (or to no module name) hides it", acc),
+    if counted?(target) or not module_name?(target),
+      do: refuse(ctx, node, "defdelegate to a counted (or to no named) module hides it", acc),
       else: acc
   end
 
@@ -900,7 +938,7 @@ defmodule Portfolixir.Invariants.PageFiguresHaveATwinTest do
   end
 
   defp walk({call, _, [module, _fun, _args] = args} = node, ctx, acc) do
-    if apply?(call) and receiver(module) != :module do
+    if apply?(call) and (counted?(module) or receiver(module) != :module) do
       refuse(ctx, node, "apply hides the call", acc)
     else
       walk(args, ctx, walk(call, ctx, acc))
@@ -1054,10 +1092,14 @@ defmodule Portfolixir.Invariants.PageFiguresHaveATwinTest do
 
   defp module_name(_outer, name), do: Macro.to_string(name)
 
-  defp decimal?({:__aliases__, _, [:Decimal]}), do: true
-  defp decimal?({:__aliases__, _, [:"Elixir", :Decimal]}), do: true
-  defp decimal?(Decimal), do: true
-  defp decimal?(_other), do: false
+  defp decimal?(module), do: named(module) == [:Decimal]
+  defp counted?(module), do: named(module) in @counted_modules
+
+  # A module's name without its `Elixir.` prefix, however it is written.
+  defp named({:__aliases__, _, [:"Elixir" | parts]}), do: parts
+  defp named({:__aliases__, _, parts}), do: parts
+  defp named(Decimal), do: [:Decimal]
+  defp named(other), do: other
 
   defp receiver(ast) do
     cond do
