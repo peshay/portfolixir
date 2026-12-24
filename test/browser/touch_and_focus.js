@@ -12,6 +12,7 @@
 // - `touch`: what answers a tap at a control, and the size it is drawn at;
 // - `menu`: a row's menu beside the control that opened it;
 // - `rings`: the focus ring a control reached by keyboard draws;
+// - `shown`: every control of a page, with the focus and without;
 // - `stops`: where a result or a heading brought into view comes to rest.
 //
 // Prints one JSON object on stdout: a list of findings per case, all empty
@@ -22,8 +23,8 @@ const { launchChromium } = require("./launch");
 const { settle, visit, leave } = require("./settle");
 
 const args = JSON.parse(process.argv[2]);
-const { base_url: base, ids } = args;
-const found = { touch: [], menu: [], rings: [], stops: [], rows: { touch: 0, menu: 0, rings: 0, stops: 0 } };
+const { base_url: base, ids, results } = args;
+const found = { touch: [], menu: [], rings: [], shown: [], stops: [], rows: { touch: 0, menu: 0, rings: 0, shown: 0, stops: 0 } };
 
 const TOUCH = 44;
 
@@ -41,6 +42,7 @@ async function at(page, path, run) {
     await visit(page, base + path);
     await page.waitForSelector("[data-phx-main].phx-connected");
     await settle(page);
+    await focusSeen(page, path);
     await run();
   });
 }
@@ -120,6 +122,56 @@ function token(page, name, property = "color") {
     probe.remove();
     return value;
   }, [name, property]);
+}
+
+// Controls that take the focus and draw nothing today, each a defect that is
+// known: a repair takes its entry off. The ground of the page shown in the
+// menu, and that of the language chosen, covers the one ground their rules
+// draw for the focus; the import's file is hidden beside the button that opens
+// it and stays a stop of the keyboard.
+const SILENT = ["a.nav-link.is-active", "a.locale-link.is-active", "#pp-import-form input[type=file]"];
+
+// Every control of the page, or of the dialog `within`, that the keyboard
+// reaches: with the focus on it, it, its frame, its label or what stands in it
+// is drawn otherwise than before. Of controls with the same classes all the
+// way up, one stands for the others.
+async function focusSeen(page, label, within = "body") {
+  await row("shown", label, async (report) => {
+    await page.keyboard.press("Shift");
+    const seen = await page.evaluate(({ within, silent }) => {
+      const drawn = (el) => el.getClientRects().length > 0 && el.checkVisibility({ visibilityProperty: true });
+      const place = (el) => el.tagName.toLowerCase() + Array.from(el.classList, (name) => "." + name).join("");
+      const path = (el) => (el === document.body ? "" : path(el.parentElement) + " > " + place(el));
+      const named = (el) => path(el).split(" > ").slice(-3).join(" > ");
+      const look = (el) => {
+        const s = getComputedStyle(el);
+        if (s.clip !== "auto" || s.opacity === "0") return "";
+        const clear = /^rgba\(.*, 0\)$| \/ 0\)$/.test(s.outlineColor);
+        const ring = s.outlineStyle === "none" || s.outlineWidth === "0px" || clear ? "" : s.outline;
+        return [ring, s.backgroundColor, s.backgroundImage, s.borderColor, s.color, s.boxShadow, s.textDecoration].join("; ");
+      };
+      const around = (el) => [el, el.parentElement, ...el.children, ...(el.labels || [])].map(look).join("\n");
+      const still = () => document.getAnimations().forEach((a) => a instanceof CSSTransition && a.finish());
+
+      const [asked, findings] = [new Set(), []];
+      if (document.activeElement) document.activeElement.blur();
+      for (const el of document.querySelector(within).querySelectorAll("a[href], button, input, select, textarea, summary, [tabindex='0']")) {
+        if (!drawn(el) || el.disabled || asked.has(path(el))) continue;
+        asked.add(path(el));
+        still();
+        const before = around(el);
+        el.focus({ preventScroll: true });
+        still();
+        const shows = around(el) !== before;
+        const known = silent.some((selector) => el.matches(selector));
+        if (document.activeElement !== el) findings.push(named(el) + " does not take the focus");
+        else if (shows === known) findings.push(named(el) + (shows ? " shows the focus now: it is no longer silent" : " draws nothing with the focus on it"));
+        el.blur();
+      }
+      return asked.size === 0 ? ["no control is on it"] : findings;
+    }, { within, silent: SILENT });
+    seen.forEach(report);
+  });
 }
 
 // The ring `drawer` draws while `selector` has the focus from the keyboard.
@@ -212,6 +264,7 @@ async function openLogo(page) {
   await page.click("[role='menu'] [phx-value-action='manage_logo']");
   await page.waitForSelector("#logo-override-dialog[open] input[type='file']", { state: "attached" });
   await settle(page);
+  await focusSeen(page, "the logo's dialog", "#logo-override-dialog");
 }
 
 async function openSplit(page) {
@@ -461,7 +514,6 @@ async function mouse(browser) {
     await openLogo(page);
     await ring(page, "the logo's file", ".logo-override__choose + input", { drawer: ".logo-override__choose" });
     await dismiss(page, "#logo-override-dialog");
-    await ring(page, "the securities' result", "#securities-action-result", { corner: "--radius-md" });
     await stop(page, "the securities' result", "#securities-action-result");
   });
 
@@ -484,14 +536,16 @@ async function mouse(browser) {
   });
 
   await at(page, "/classifications/" + ids.tree, async () => {
-    await ring(page, "the classification's result", "#classifications-result", { corner: "--radius-md" });
     await stop(page, "the classification's result", "#classifications-result");
   });
 
-  // A correction's result stands on an import's preview alone.
+  // Every result of the templates that a page gives the focus to, put on one
+  // page as its template names it: some stand on a page no walk brings up.
   await at(page, "/imports", async () => {
-    await stop(page, "a correction's result", "#import-correction-result", "<div id='import-correction-result' tabindex='-1'>Corrected.</div>");
-    await ring(page, "a correction's result", "#import-correction-result", { corner: "--radius-md" });
+    for (const { id, classes } of results) {
+      await stop(page, "the result " + id, "#" + id, "<div id='" + id + "' class='" + classes + "' tabindex='-1'>Saved.</div>");
+      await ring(page, "the result " + id, "#" + id, { corner: "--radius-md" });
+    }
   });
 
   await at(page, "/risk", async () => {

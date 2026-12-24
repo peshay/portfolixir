@@ -36,6 +36,7 @@ defmodule PortfolixirWeb.Browser.TouchAndFocusTest do
   alias Portfolixir.Classifications
   alias PortfolixirWeb.PreferenceCookieHelpers
   alias PortfolixirWeb.ReviewSeedBoard
+  alias PortfolixirWeb.TemplateTree
 
   @moduletag :browser
   @moduletag timeout: 240_000
@@ -47,7 +48,10 @@ defmodule PortfolixirWeb.Browser.TouchAndFocusTest do
     base_url = serve!()
     ReviewSeedBoard.load_seed!()
 
-    %{found: run!(@script, %{base_url: base_url, locale: locale(), ids: world!()})}
+    results = focusable_results()
+    args = %{base_url: base_url, locale: locale(), ids: world!(), results: results}
+
+    %{found: run!(@script, args), results: length(results)}
   end
 
   # User story (UX-DR6; #1013, #1033, #1062, #1085, #1164, FR-55; boards
@@ -105,9 +109,26 @@ defmodule PortfolixirWeb.Browser.TouchAndFocusTest do
   #   dialog's chooser for the file input it stands for.
   # - A result's corners are the medium radius, a heading's and a finding's
   #   row the small one.
-  test "every control reached by keyboard draws the accent ring", %{found: found} do
-    assert found["rings"] == []
-    assert found["rows"]["rings"] == 40
+  # - Each result a template makes `focusable` draws it, on whatever page.
+  test "every control reached by keyboard draws the accent ring", ctx do
+    assert ctx.found["rings"] == []
+    assert ctx.found["rows"]["rings"] == 37 + ctx.results
+  end
+
+  # User story (WCAG 2.4.7):
+  # As the operator moving by keyboard,
+  # I want every control of a page to look different while it has the focus,
+  # so that no rule written for one place takes the focus out of sight there.
+  #
+  # Acceptance criteria:
+  # - On every page this walk opens and in the logo's dialog, each control the
+  #   keyboard reaches, its frame, its label or what stands in it draws an
+  #   outline, a ground, an edge or a colour it does not draw without the focus.
+  # - The three that draw nothing today are listed in the walk; one that shows
+  #   the focus again is refused there.
+  test "no control hides that it has the focus", %{found: found} do
+    assert found["shown"] == []
+    assert found["rows"]["shown"] == 22
   end
 
   # User story (#912, #920, #1064, #1166; WCAG 2.4.11):
@@ -116,13 +137,31 @@ defmodule PortfolixirWeb.Browser.TouchAndFocusTest do
   # so that I read it and see the focus on it.
   #
   # Acceptance criteria:
-  # - The securities', the classification's and a correction's result, the
-  #   history's heading and result, a section's heading and a booking's
-  #   kebab, at 1200 and at 390 px, stop 8 to 24 px below the bar; those the
-  #   page focuses have the focus.
-  test "what an action brings into view stops below the top bar", %{found: found} do
-    assert found["stops"] == []
-    assert found["rows"]["stops"] == 8
+  # - Each result a template makes `focusable`, the securities' and the
+  #   classification's in its place as well, the history's heading and result, a
+  #   section's heading and a booking's kebab, at 1200 and at 390 px, stop 8 to
+  #   24 px below the bar; those the page focuses have the focus.
+  test "what an action brings into view stops below the top bar", ctx do
+    assert ctx.found["stops"] == []
+    assert ctx.found["rows"]["stops"] == 7 + ctx.results
+  end
+
+  # The result slots a page can give the focus to, each with the classes it is
+  # drawn with. A page without one here would measure nothing.
+  defp focusable_results do
+    results =
+      for file <- Path.wildcard("lib/portfolixir_web/**/*.ex"),
+          {_function, tags} <- TemplateTree.templates(File.read!(file)),
+          {_id, tag} <- tags,
+          String.ends_with?(to_string(tag.tag), "inline_result"),
+          tag.attrs["focusable"],
+          uniq: true,
+          do: %{
+            id: tag.attrs["id"],
+            classes: Enum.join(["inline-result" | TemplateTree.classes(tag)], " ")
+          }
+
+    assert [_ | _] = results
   end
 
   # What the seed does not hold: a dashboard with the largest drifts and the
