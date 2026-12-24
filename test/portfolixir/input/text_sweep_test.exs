@@ -1,10 +1,6 @@
 defmodule Portfolixir.Input.TextSweepTest do
-  # E25 S4, G17 and G24 (#889): the Sprint 15 lesson — an invariant added to a
-  # write path is swept over every writer of the table. Every varchar column a
-  # schema casts from outside meets the shared text rule, or is a closed set
-  # the changeset checks by membership; a column added later without either
-  # fails here by name. The sweep reads each schema's syntax tree, so a comment
-  # or a doc string that names the call does not count as the call.
+  # The Sprint 15 lesson: a rule added to a write path is swept over every
+  # writer of the table. What the text rule refuses is text_test.exs's subject.
   use Portfolixir.DataCase, async: true
   @moduletag :sweep
 
@@ -97,6 +93,19 @@ defmodule Portfolixir.Input.TextSweepTest do
   defp source!(module),
     do: module.__info__(:compile)[:source] |> List.to_string() |> File.read!()
 
+  # User story (E25 S4, G17, #889):
+  # As the operator, or the agent, whose texts come from a form, the API or a
+  # file,
+  # I want every text a schema stores to meet the shared text rule,
+  # so that a text the database would refuse is an error at its field, and a
+  # column added later cannot miss the rule unseen.
+  #
+  # Acceptance criteria:
+  # - Every text column of a schema stands in `Text.validate/3`, or in a check
+  #   against a closed set, in the schema's own code; a comment or a doc string
+  #   that names the call is no call.
+  # - Excepted are the schemas the application alone writes and the columns
+  #   registered above, each with the check it has instead.
   test "every text column a schema casts meets the text rule or a closed set" do
     probe = """
     # Text.validate(changeset, :commented)
@@ -139,9 +148,15 @@ defmodule Portfolixir.Input.TextSweepTest do
     end
   end
 
-  # The S3/S4 review round (G24): a jsonb column refuses a NUL in a key or a
-  # value as the text columns do, so a free-form map a schema casts meets the
-  # text rule at any depth, and one added later without it fails here by name.
+  # User story (E25 S4, G24, #889):
+  # As the operator, or the agent, who hands over a free-form map,
+  # I want its keys and values to meet the text rule at any depth,
+  # so that a NUL inside it, which a jsonb column refuses as a text column does,
+  # is an error at its field.
+  #
+  # Acceptance criteria:
+  # - Every map and list a schema casts stands in `Text.validate_map/3`; the
+  #   fields registered above hold no caller's text, each with what it holds.
   test "every free-form map or list a schema casts meets the text rule at any depth" do
     swept =
       for module <- schemas(),

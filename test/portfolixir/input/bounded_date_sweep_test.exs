@@ -1,9 +1,7 @@
 defmodule Portfolixir.Input.BoundedDateSweepTest do
-  # E25 S4, F70 (#889): the Sprint 15 lesson — an invariant added to a write
-  # path is swept over every writer of the table. Every date column a schema
-  # casts meets the shared bounded date, so a date field added later without
-  # it fails here by name; and so does a second changeset that casts one the
-  # first already bounds (the test review, G-118).
+  # The Sprint 15 lesson: a rule added to a write path is swept over every
+  # writer of the table. What a bounded date refuses is
+  # bounded_date_test.exs's subject.
   use ExUnit.Case, async: true
   @moduletag :sweep
 
@@ -110,6 +108,17 @@ defmodule Portfolixir.Input.BoundedDateSweepTest do
     if called == [], do: bodies, else: reached(names ++ called, defs)
   end
 
+  # User story (E25 S4, F70, #889; the test review, G-118):
+  # As the maintainer adding a second changeset to a schema,
+  # I want the sweep to judge every function that casts a date by itself,
+  # so that one changeset's bound does not pass for another that has none.
+  #
+  # Acceptance criteria:
+  # - A cast is refused by its function's name unless that function, or a local
+  #   one it calls, hands the field to the bound; a bound named in a comment, or
+  #   one on another field, is none.
+  # - The fields of a cast are read through the module's attributes; a list the
+  #   caller gives may hold any field.
   test "a cast of a date field without the bound is refused, whatever else bounds it" do
     for {what, code, unbounded} <- [
           {"bounded in its pipeline",
@@ -157,6 +166,19 @@ defmodule Portfolixir.Input.BoundedDateSweepTest do
     end
   end
 
+  # User story (E25 S4, F70, #889):
+  # As the operator, or the agent, whose dates come from a form, the API or a
+  # file,
+  # I want every date a schema stores to meet the shared bounded date,
+  # so that a year typed wrong is refused at the field, and a date field added
+  # later cannot miss the rule unseen.
+  #
+  # Acceptance criteria:
+  # - No function under lib/ casts a schema's date field without the bound,
+  #   whether it stands in the schema's own file or in another.
+  # - A date field that no function casts is bounded in its schema's file. The
+  #   one exception is a policy rule version's end, which the context sets from
+  #   a date it computed or parsed through the bound.
   test "every cast date field of every schema meets the bounded date" do
     schemas = Enum.group_by(schemas(), &source_path/1)
     dates = for module <- schemas(), field <- date_fields(module), do: {module, field}
@@ -199,6 +221,11 @@ defmodule Portfolixir.Input.BoundedDateSweepTest do
   defp source_path(module),
     do: module.__info__(:compile)[:source] |> List.to_string() |> Path.relative_to_cwd()
 
+  # User story (E25 S4, F70, #889):
+  # As the maintainer reading the sweep, which takes the market-data rule for a
+  # bound,
+  # I want that rule to refuse what the bounded date refuses,
+  # so that the sweep's word holds for quotes and rates as well.
   test "the market-data bound includes the bounded date" do
     changeset =
       {%{}, %{date: :date, close: :decimal}}
