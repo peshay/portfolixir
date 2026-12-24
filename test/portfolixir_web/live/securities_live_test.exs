@@ -1323,82 +1323,18 @@ defmodule PortfolixirWeb.SecuritiesLiveTest do
     end
   end
 
-  describe "detail pane — overview tab" do
-    # User story:
-    # As a local portfolio maintainer,
-    # I want a master-data summary for the selected security,
-    # so that I can confirm its identifiers, classification and key metrics
-    # at a glance without opening the edit dialog.
-    #
-    # Acceptance criteria:
-    # - The overview tab shows ISIN, WKN, ticker, exchange, currency, asset
-    #   class, and feed configuration when present.
-    # - It surfaces the latest quote and 1M/1Y performance derived metrics.
-    # - It shows a clearly labelled retired badge when the security is
-    #   retired.
-    # - Notes can be edited inline and the form persists via
-    #   Catalog.update_security/2.
-
+  # What the Overview tab reads is security_detail_overview_test.exs.
+  describe "detail pane — the edit dialog" do
     setup do
       {:ok, arbolia} =
         Catalog.create_security(Portfolixir.Actor.owner_ui(), %{
           name: "Arbolia Inc.",
           ticker_symbol: "ARBL",
-          isin: "USEXMPL10014",
-          wkn: "ARBOL1",
           currency_code: "USD",
-          exchange_code: "XNAS",
-          asset_class: "equity",
-          note: "Bellwether holding"
+          asset_class: "equity"
         })
 
       {:ok, arbolia: arbolia}
-    end
-
-    test "renders master data fields", %{conn: conn, arbolia: arbolia} do
-      {:ok, view, _html} = live(conn, "/securities/#{arbolia.id}")
-
-      html = render(view)
-      assert html =~ "USEXMPL10014"
-      assert html =~ "ARBOL1"
-      assert html =~ "ARBL"
-      assert html =~ "XNAS"
-      assert html =~ "USD"
-      # asset class is rendered through the existing AssetClasses copy
-      assert html =~ "Equity"
-    end
-
-    test "shows the retired badge when the security is retired",
-         %{conn: conn, arbolia: arbolia} do
-      {:ok, _} =
-        Portfolixir.Catalog.update_security(Portfolixir.Actor.owner_ui(), arbolia, %{
-          is_retired: true
-        })
-
-      {:ok, view, _html} = live(conn, "/securities/#{arbolia.id}")
-
-      assert has_element?(view, "#detail-tab-panel-overview .badge", "Retired")
-    end
-
-    # #804: the overview's period figure is the one-year return; 1M left with
-    # the master-data form when the tab became a reading surface.
-    test "renders the 1Y performance metric when quotes are present",
-         %{conn: conn, arbolia: arbolia} do
-      today = Date.utc_today()
-
-      {:ok, _} =
-        Quotes.upsert_many(arbolia.id, [
-          %{date: Date.add(today, -400), close: "100.00", source: "manual"},
-          %{date: Date.add(today, -45), close: "120.00", source: "manual"},
-          %{date: today, close: "150.00", source: "manual"}
-        ])
-
-      {:ok, view, _html} = live(conn, "/securities/#{arbolia.id}")
-
-      panel = element(view, "#detail-tab-panel-overview") |> render()
-      assert panel =~ "1Y"
-      # The latest price appears in both the header and overview body.
-      assert panel =~ "150"
     end
 
     # #804: master data is saved through the dialog the header's Edit control

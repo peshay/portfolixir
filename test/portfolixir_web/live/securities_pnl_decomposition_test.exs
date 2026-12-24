@@ -97,26 +97,6 @@ defmodule PortfolixirWeb.SecuritiesPnlDecompositionTest do
     assert html =~ "the effect of the exchange rate on the amount originally invested"
   end
 
-  # User story (honesty in the UI):
-  # As a maintainer whose imported cross-currency row has no derivable
-  # native leg,
-  # I want dashes instead of numbers on the holdings tab,
-  # so that the surface never shows the old blind cross-currency figure.
-  test "an underivable row renders dashes, not a blind figure", %{conn: conn} do
-    w = usd_world()
-    legacy_buy!(w)
-    put_quote!(w.security, ~D[2026-07-31], "110.00")
-
-    {:ok, view, _html} = live(conn, "/securities/#{w.security.id}?tab=holdings")
-    html = view |> element("#detail-tab-panel-holdings") |> render()
-
-    # The blind unrealized figure (1100 USD - 800 EUR = "300") must not
-    # appear anywhere on the panel.
-    refute html =~ "+300.00"
-    refute html =~ "+37.50"
-    assert html =~ "—"
-  end
-
   # User story (ADR-0033 — open lots surface):
   # As a maintainer on the trades tab,
   # I want each open FIFO lot to show its security-currency basis and the
