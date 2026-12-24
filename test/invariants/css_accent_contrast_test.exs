@@ -1,7 +1,11 @@
 defmodule Portfolixir.Invariants.CssAccentContrastTest do
   use ExUnit.Case, async: true
 
+  import Phoenix.LiveViewTest, only: [render_component: 2]
+  import PortfolixirWeb.PageHelpers, only: [document: 1]
+
   alias Portfolixir.Stylesheet
+  alias PortfolixirWeb.AppShell
 
   # The WCAG 2.x contrast of the colour tokens, computed from their values in
   # app.css. A translucent tint is laid over the surface under it in sRGB, as
@@ -90,6 +94,20 @@ defmodule Portfolixir.Invariants.CssAccentContrastTest do
       assert measured == figures,
              "#{ink} in #{theme} measures #{inspect(measured)}, the board #{inspect(figures)}"
     end
+  end
+
+  # User story:
+  # As the operator choosing an accent in the top bar,
+  # I want those offered to be those the stylesheet defines,
+  # so that each one is measured above.
+  test "the top bar offers the accents that are measured" do
+    offered =
+      (&AppShell.shell/1)
+      |> render_component(%{inner_block: []})
+      |> document()
+      |> Floki.attribute("[data-accent-choice]", "data-accent-choice")
+
+    assert Enum.sort(offered) == Enum.sort(Stylesheet.accents())
   end
 
   # The computation reproduces DESIGN.md's archived figures, so the floor above
