@@ -443,7 +443,7 @@ defmodule PortfolixirWeb.PortfolioBenchmarkLiveTest do
     buy!(world, world.bench, quantity: "1", price: "50", date: days_ago(20))
     watched = fund!("Watched Fund", [{20, "10"}, {1, "11"}])
 
-    for isin <- ["DE000TWIN011", "LU000TWIN022"] do
+    for isin <- ["XSBENCHPK014", "XSBENCHPK022"] do
       twin = fund!("Twin Fund", [{20, "10"}], isin: isin)
       buy!(world, twin, quantity: "1", price: "10", date: days_ago(20))
     end
@@ -453,7 +453,7 @@ defmodule PortfolixirWeb.PortfolioBenchmarkLiveTest do
     assert groups(page) == [
              {"Benchmarks", ["Bench ETF"]},
              {"In holdings",
-              ["Twin Fund · DE000TWIN011", "Twin Fund · LU000TWIN022", "World ETF"]},
+              ["Twin Fund · XSBENCHPK014", "Twin Fund · XSBENCHPK022", "World ETF"]},
              {"Other", ["Watched Fund"]}
            ]
 

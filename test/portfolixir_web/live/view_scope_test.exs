@@ -4,7 +4,11 @@ defmodule PortfolixirWeb.ViewScopeLiveTest do
   # keeps of a choice is plugs/view_scope_test.exs, the row of views itself
   # components/view_switcher_test.exs, the figures of a view
   # test/portfolixir/portfolios/view_valuation_test.exs.
-  use PortfolixirWeb.ConnCase, async: true
+  # group: :settings -- the async modules that store the default view or that
+  # the migration's notice is dismissed never run at the same time: each is one
+  # row for the instance (Settings), and a sandboxed test holds it until it
+  # ends, so another module's write of the same key would wait for that long.
+  use PortfolixirWeb.ConnCase, async: true, group: :settings
 
   import Phoenix.LiveViewTest
 

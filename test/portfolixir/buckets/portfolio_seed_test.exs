@@ -13,7 +13,9 @@ defmodule Portfolixir.Buckets.PortfolioSeedTest do
 
   All money assertions are exact `Decimal` — never float tolerance.
   """
-  use Portfolixir.DataCase, async: true
+  # group: :settings -- the dismissed notice is one row for the instance, which
+  # a sandboxed test holds until it ends (see view_scope_test.exs).
+  use Portfolixir.DataCase, async: true, group: :settings
 
   import Portfolixir.WorldFixtures,
     only: [
