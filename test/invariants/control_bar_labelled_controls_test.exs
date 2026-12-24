@@ -25,9 +25,10 @@ defmodule Portfolixir.Invariants.ControlBarLabelledControlsTest do
   #   2. a visible `<label for>` naming the select's id;
   #   3. a visible `<label>` around it that carries text of its own;
   #   4. a family's name inside it, or the name standing for it;
-  #   5. its place: what stands right before it is text, or an element
-  #      that carries visible text and holds no control (a label linked to
-  #      nothing, or one split across elements);
+  #   5. its place: what stands right before it, or before a wrapper that
+  #      holds no other family, is text, or an element that carries visible
+  #      text and holds no control (a label linked to nothing, one split
+  #      across elements, or a label cell beside a control cell);
   #   6. inside the component, its group's `label`.
   #
   # A labelled family inside `<ControlBar.bar>` is the component's; one
@@ -74,7 +75,7 @@ defmodule Portfolixir.Invariants.ControlBarLabelledControlsTest do
   # relative to lib/portfolixir_web/; `match` is text on the opening tag of
   # the family or of one of its ancestors in the template. An entry that
   # matches no family of its kind fails as stale; one without a reason
-  # fails.
+  # fails; one whose reason is @single excuses one family and no second.
   @exceptions [
     # The bars the inventory found without a visible label (§1, "Named in
     # the issue, but not labelled bars"): each must stay without one.
@@ -217,7 +218,12 @@ defmodule Portfolixir.Invariants.ControlBarLabelledControlsTest do
       match: ~s(id="soll-plan-picker-form"),
       reason: @single
     },
-    %{file: "live/classifications_live.ex", match: ~s(id="soll-copy-form), reason: @single},
+    %{file: "live/classifications_live.ex", match: ~s(id="soll-copy-form"), reason: @single},
+    %{
+      file: "live/classifications_live.ex",
+      match: ~s(id="soll-copy-form-empty"),
+      reason: @single
+    },
     %{
       file: "live/portfolio_accounts_live.ex",
       match: ~s(id={"liquidity-role-form-),
@@ -254,6 +260,7 @@ defmodule Portfolixir.Invariants.ControlBarLabelledControlsTest do
   #   no visible label.
   # - Every exception carries a reason and matches at least one family of
   #   its kind; one that matches none fails as stale.
+  # - An exception for one labelled select on its own line excuses one.
   test "no labelled select, segmented control or chip family stands outside the control bar" do
     families = scan_web()
     assert length(families) > 30, "the scan found only #{length(families)} control families"
@@ -276,6 +283,9 @@ defmodule Portfolixir.Invariants.ControlBarLabelledControlsTest do
   #   its family gains one.
   # - The journal as it was before L2 (6177b94, its chips and its form) is
   #   caught.
+  # - A label cell beside a control cell is caught, whatever wraps the control;
+  #   a paragraph or a control before the wrapper is no label.
+  # - A second labelled select under an exception for one is caught.
   # - Chip families under a class no rule names (a `role="group"` holding
   #   chips, or chips' parent), labelled through aria-labelledby or by the
   #   text before them, are caught (PR 2 closing act).
@@ -319,6 +329,30 @@ defmodule Portfolixir.Invariants.ControlBarLabelledControlsTest do
     assert [%{kind: :chips, labelled: true}, %{kind: :select, labelled: true}] =
              scan_source("probe.ex", heex(split))
 
+    cells = ~S"""
+    <div class="row">
+      <div class="cell"><span class="muted">Kind</span></div>
+      <div class="cell"><form><select name="kind"><option>All</option></select><button>Show</button></form></div>
+      <div class="cell"><strong>Sort</strong></div>
+      <div class="cell"><div><span class="filter-chips"><button class="filter-chip">Name</button></span></div></div>
+    </div>
+    <p>Prose before a form.</p>
+    <form><select name="alone"><option>1</option></select></form>
+    <div><span>Two</span><button>No label</button></div>
+    <form><select name="after_a_button"><option>1</option></select></form>
+    <span>Pair</span>
+    <div><select name="first"></select><select name="second"></select></div>
+    """
+
+    assert [
+             %{kind: :select, labelled: true, label: "the element before it Kind"},
+             %{kind: :chips, labelled: true, label: "the element before it Sort"},
+             %{labelled: false},
+             %{labelled: false},
+             %{labelled: false},
+             %{labelled: false}
+           ] = scan_source("probe.ex", heex(cells))
+
     named = ~S"""
     <span class="filter-chips__group" role="group">
       <span class="filter-chips__family">Account</span>
@@ -354,6 +388,15 @@ defmodule Portfolixir.Invariants.ControlBarLabelledControlsTest do
              problems(families, excused ++ [%{file: "probe.ex", match: "nowhere", reason: "x"}])
 
     assert stale =~ "is stale"
+
+    pair =
+      scan_source("probe.ex", heex(outside <> String.replace(outside, "toolbar", "toolbar two")))
+
+    assert [_, _] = pair
+    single = %{file: "probe.ex", match: ~s(class="toolbar), reason: @single <> " (a probe)"}
+    assert problems(families, [single]) == []
+    assert ["probe.ex:9: a second labelled select" <> _] = problems(pair, [single])
+    assert problems(pair, [%{single | reason: @form_field}]) == []
 
     unlabelled = [%{file: "probe.ex", match: ~s(class="toolbar"), labelled: false, reason: "x"}]
     assert [gained, still_outside] = problems(families, unlabelled)
@@ -469,14 +512,8 @@ defmodule Portfolixir.Invariants.ControlBarLabelledControlsTest do
                 "has a visible label now (#{family.label}); move it onto ControlBar.bar"
             end
 
-          not Enum.any?(matched, &(&1.labelled and not &1.in_bar)) ->
-            [
-              "the exception #{inspect(exception.match)} in #{exception.file} is stale: " <>
-                "it matches no labelled family outside ControlBar.bar"
-            ]
-
           true ->
-            []
+            excused_problems(exception, Enum.filter(matched, &(&1.labelled and not &1.in_bar)))
         end
       end)
 
@@ -493,6 +530,22 @@ defmodule Portfolixir.Invariants.ControlBarLabelledControlsTest do
 
     exception_problems ++ violations
   end
+
+  defp excused_problems(%{file: file, match: match}, []) do
+    [
+      "the exception #{inspect(match)} in #{file} is stale: " <>
+        "it matches no labelled family outside ControlBar.bar"
+    ]
+  end
+
+  defp excused_problems(%{match: match, reason: @single <> _}, [_first | [_ | _] = others]) do
+    for family <- others do
+      "#{where(family)}: a second labelled #{family.kind} (#{family.label}) under the exception " <>
+        "#{inspect(match)}, which is for one on a line of its own: together they are a bar"
+    end
+  end
+
+  defp excused_problems(_exception, _families), do: []
 
   defp matches?(family, %{file: file, match: match}) do
     family.file == file and Enum.any?(family.tags, &String.contains?(&1, match))
@@ -680,25 +733,47 @@ defmodule Portfolixir.Invariants.ControlBarLabelledControlsTest do
   # A label beside the family, linked to nothing: what stands right before
   # it (nothing but space between) is text, or an element that carries
   # visible text and is no control (a span, a strong, ...; never a button
-  # or a link).
+  # or a link). A family that stands first in its parent is read by its
+  # parent's place, as long as the parent holds no other family: the wrapper
+  # of a bar's control cell.
   defp by_place(node, nodes) do
     case previous_sibling(node, nodes) do
+      nil ->
+        wrapper = nodes[node.parent]
+        if wrapper.id != 0 and only_family?(wrapper, node, nodes), do: by_place(wrapper, nodes)
+
       {:text, text} ->
         if String.match?(text, ~r/\p{L}|<%/u), do: "the text before it " <> text
 
-      %{tag: tag} = before when tag in ~w(div p) or tag in @label_tags ->
+      before ->
         text = text_of(before, nodes)
 
-        label? =
-          (tag in @label_tags or Enum.any?(classes(before), &String.contains?(&1, "label"))) and
-            not hidden?(before, nodes) and not control?(before, nodes) and text != ""
-
-        if label?, do: "the element before it " <> text
-
-      _ ->
-        nil
+        if text != "" and label_element?(before, nodes) and not hidden?(before, nodes) and
+             not control?(before, nodes),
+           do: "the element before it " <> text
     end
   end
+
+  # Whether every family inside `wrapper` stands inside `node`.
+  defp only_family?(wrapper, node, nodes) do
+    inside = [node.id | Enum.map(descendants(node, nodes), & &1.id)]
+    Enum.all?(descendants(wrapper, nodes), &(&1.id in inside or kind(&1, nodes) == nil))
+  end
+
+  # An element that can stand as a label: one of the inline ones, a block whose
+  # class says so, or a block that holds nothing but such elements (the label
+  # cell of a bar).
+  defp label_element?(%{tag: tag}, _nodes) when tag in @label_tags, do: true
+
+  defp label_element?(%{tag: tag} = node, nodes) when tag in ~w(div p) do
+    Enum.any?(classes(node), &String.contains?(&1, "label")) or
+      Enum.all?(node.children, fn
+        {:text, text} -> String.trim(text) == ""
+        {:node, id} -> label_element?(nodes[id], nodes)
+      end)
+  end
+
+  defp label_element?(_node, _nodes), do: false
 
   # A family's name standing for its family is its label.
   defp own_name(node, nodes) do

@@ -354,6 +354,9 @@ defmodule PortfolixirWeb.Browser.ControlBarTest do
   #   crossing, and a break in a band narrower than a step (761 to 767,
   #   321 to 327 px) or past 1440 px at the stylesheet's breakpoints; the
   #   strays' exceptions need a reason and go stale.
+  # - A label in a cell of its own beside a control's cell is read as its
+  #   label though nothing links them; a second control under an exception for
+  #   a single one is caught.
   # - PR 2's closing act after CI (test/browser/fonts.js): a fold measured
   #   in Inter alone, whose line holds in Inter and wraps in DejaVu Sans, is
   #   caught in DejaVu Sans and only in its band; a break the same in both
@@ -381,11 +384,15 @@ defmodule PortfolixirWeb.Browser.ControlBarTest do
     # controls outside every bar, its labels plain elements named by
     # aria-labelledby (a span or a label); in a bar the walk knows, labels
     # named only by aria-labelledby are read as labels.
-    for name <- ~w(unlisted_class unlisted_class_label) do
+    for name <- ~w(unlisted_class unlisted_class_label label_cells) do
       assert [_ | _] = errors = fixtures[name]["errors"], "#{name} went uncaught:\n" <> output
       assert Enum.all?(errors, &(&1 =~ "outside every bar of labelled controls")), output
       assert Enum.any?(errors, &(&1 =~ "„Konto“")), output
     end
+
+    # A label linked to nothing is read by its place, and a paragraph is none.
+    assert Enum.map(fixtures["label_cells"]["errors"], &(&1 =~ ~r/„(Konto|Typ)“/)) == [true, true],
+           output
 
     assert [unnamed] = fixtures["unnamed_labels"]["errors"], output
     assert unnamed =~ "sits neither after nor under its label „Konto“", output
@@ -412,9 +419,13 @@ defmodule PortfolixirWeb.Browser.ControlBarTest do
 
     # The controls outside every bar take an exception only with a reason,
     # and one that excuses nothing fails as stale; the one that matches
-    # excuses its bar.
+    # excuses its bar, and one for a single control excuses no second.
     strays = result["strays"]
-    refute Enum.any?(strays, &(&1 =~ "outside every bar of labelled controls")), output
+
+    assert [second] = Enum.filter(strays, &(&1 =~ "outside every bar of labelled controls")),
+           output
+
+    assert second =~ "„Vergleich“, the second one under the exception .single", output
     assert Enum.any?(strays, &(&1 =~ "the exception .no-reason gives no reason")), output
     assert Enum.any?(strays, &(&1 =~ "the exception .nowhere excuses no control")), output
 
