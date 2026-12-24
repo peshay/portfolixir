@@ -82,8 +82,7 @@ defmodule PortfolixirWeb.Api.V1.SecurityEventControllerTest do
   # so that a candidate I do not own yet cannot have an invisible date.
   #
   # Acceptance criteria:
-  # - The default scope is the whole catalog; `held_only=true` narrows it and
-  #   is never the default.
+  # - The default scope is the whole catalog, never what is held.
   # - The payload states the scope it applied, so the answer is
   #   self-describing (FR-13).
   test "upcoming covers the catalog by default and states its scope" do
@@ -97,29 +96,65 @@ defmodule PortfolixirWeb.Api.V1.SecurityEventControllerTest do
     all = api_data("/api/v1/events/upcoming?days=30")
     assert {all["days"], all["held_only"], ids(all)} == {30, false, [owned.id, wanted.id]}
     assert all["scope_note"] =~ "whole catalog"
-
-    narrowed = api_data("/api/v1/events/upcoming?days=30&held_only=true")
-    assert {narrowed["held_only"], ids(narrowed)} == {true, [owned.id]}
   end
 
   # Acceptance criteria (ADR-0048 §5.3, §5.4):
   # - The "did it happen?" queue and the "nobody re-read this" queue are two
-  #   separate reads, each echoing what it applied.
+  #   separate reads: an event read again today is not stale, one confirmed
+  #   long ago is.
+  # - Never checked counts as stale, with a null age rather than a number.
   test "answers the unconfirmed-past and the stale reads" do
     security = create_security!(name: "Queue Co", ticker: "QUE")
     today = Clock.today()
+    past = Date.add(today, -5)
 
-    past = event!(security, date: Date.add(today, -5))
-    event!(security, date: Date.add(today, -6), confirmed: true, checked_at: today)
+    unread = event!(security, date: past)
+    read_today = event!(security, date: past, checked_at: today)
 
-    unconfirmed = api_data("/api/v1/events/unconfirmed")
-    assert ids(unconfirmed) == [past.id]
+    read_long_ago =
+      event!(security, date: past, confirmed: true, checked_at: Date.add(today, -40))
 
-    # Never checked counts as stale, with a null age rather than a number; the
-    # confirmed one was read again today.
+    assert ids(api_data("/api/v1/events/unconfirmed")) == [unread.id, read_today.id]
+
     stale = api_data("/api/v1/events/stale?days=30")
-    assert {stale["days"], ids(stale)} == {30, [past.id]}
-    assert [%{"days_since_checked" => nil}] = stale["events"]
+    ages = Enum.map(stale["events"], &{&1["id"], &1["days_since_checked"]})
+    assert {stale["days"], ages} == {30, [{unread.id, nil}, {read_long_ago.id, 40}]}
+  end
+
+  # Acceptance criteria (ADR-0048 §2, §5.2 to §5.4):
+  # - The three reads across the catalog take a kind and `held_only=true`, the
+  #   two queues one security too; each lists only what matches the filter it
+  #   echoes.
+  test "a read across the catalog lists what the filter it echoes lets through" do
+    today = Clock.today()
+    held = create_security!(name: "Held Co", ticker: "HLD")
+    buy!(base_world(), held)
+    candidate = create_security!(name: "Candidate Co", ticker: "CND")
+
+    # Two that are due and were read today; two that are past, unconfirmed and
+    # never checked, in both queues.
+    [due, past] =
+      for attrs <- [[date: Date.add(today, 3), checked_at: today], [date: Date.add(today, -3)]] do
+        %{held: event!(held, attrs), dividend: event!(candidate, [kind: "ex_dividend"] ++ attrs)}
+      end
+
+    kind = %{"kind" => "ex_dividend"}
+    held_only = %{"held_only" => true}
+    one = %{"security_id" => candidate.id}
+
+    for {read, filter, listed} <- [
+          {"upcoming", kind, due.dividend},
+          {"upcoming", held_only, due.held},
+          {"unconfirmed", kind, past.dividend},
+          {"unconfirmed", held_only, past.held},
+          {"unconfirmed", one, past.dividend},
+          {"stale", kind, past.dividend},
+          {"stale", held_only, past.held},
+          {"stale", one, past.dividend}
+        ] do
+      data = api_data("/api/v1/events/#{read}?#{URI.encode_query(filter)}")
+      assert {read, Map.take(data, Map.keys(filter)), ids(data)} == {read, filter, [listed.id]}
+    end
   end
 
   # User story (#811's bounded-list contract, applied to `days`):
