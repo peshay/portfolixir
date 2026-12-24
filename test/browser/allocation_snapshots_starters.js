@@ -15,7 +15,9 @@
 //     whitespace collapsed (a part found in neither is reported missing);
 //     a part "all:<selector>" reads every match, in order;
 //   - at 393 px each finding of „Eigene Regeln“, in the widget and on the
-//     tab: its line, and every place a reader sees it in.
+//     tab: its line, and every place a reader sees it in;
+//   - in a rule's dialog, which only the tab opens, the marker and the
+//     indent its version list draws.
 //
 // With `tamper` set it changes the first part's text on the tab before
 // reading it, so the test sees its comparison name a difference.
@@ -94,6 +96,18 @@ async function findingLines(page, rootSelector) {
   return findings;
 }
 
+// The dialog of the first finding's rule: the marker each version in its
+// list computes to, and the list's indent.
+async function versionList(page) {
+  await page.click("#policy-findings button.policy-rule__name");
+  const list = "#policy-rule-dialog[open] ol.policy-rule-versions";
+  await page.waitForSelector(list + " li");
+  return page.$eval(list, (node) => ({
+    markers: Array.from(node.children).map((entry) => getComputedStyle(entry).listStyleType),
+    indent: getComputedStyle(node).paddingLeft
+  }));
+}
+
 async function compare(page, starter) {
   const rules = starter.sections.find((s) => s.kind === "own_rules");
   const lines = {};
@@ -117,8 +131,9 @@ async function compare(page, starter) {
     wealth.push(await read(page, section.wealth_root, section.parts, Boolean(tamper) && i === 0));
   }
   if (rules) lines.tab = await findingLines(page, rules.wealth_root);
+  const versions = rules && !tamper ? await versionList(page) : null;
 
-  return { key: starter.key, kinds, ordered, widgets, wealth, lines };
+  return { key: starter.key, kinds, ordered, widgets, wealth, lines, versions };
 }
 
 (async () => {

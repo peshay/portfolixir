@@ -1,4 +1,10 @@
 defmodule PortfolixirWeb.RiskPolicyRulesLiveTest do
+  # „Eigene Regeln“ on Wealth → Risk and the rule dialog (FR-43, ADR-0049):
+  # what the section shows of each rule, what the dialog writes, and who
+  # wrote a version or gave a name. The API's fields stand in
+  # controllers/api/v1/policy_rule_controller_test.exs, the version list's
+  # look in test/browser/allocation_snapshots_starters_test.exs.
+  #
   # group: :builtin_classifications -- seeds the built-in trees, whose
   # classification key is unique; the async modules that seed them never run
   # at the same time (#1047, see Portfolixir.ClassificationsTest).
@@ -7,14 +13,32 @@ defmodule PortfolixirWeb.RiskPolicyRulesLiveTest do
   import Phoenix.LiveViewTest
 
   import Portfolixir.WorldFixtures,
-    only: [base_world: 1, buy!: 3, create_security!: 1, deposit!: 3, put_quote!: 3]
+    only: [
+      base_world: 1,
+      buy!: 3,
+      create_security!: 1,
+      deposit!: 3,
+      policy_rule!: 3,
+      policy_rule!: 4,
+      put_quote!: 3
+    ]
+
+  import PortfolixirWeb.PageHelpers, only: [document: 1, open: 2, text: 1, text: 2, texts: 2]
+  import PortfolixirWeb.PreferenceCookieHelpers, only: [german: 1]
 
   alias Portfolixir.Actor
   alias Portfolixir.Buckets
+  alias Portfolixir.Catalog
+  alias Portfolixir.Classifications
   alias Portfolixir.Journal
   alias Portfolixir.Portfolios.PolicyRules
+  alias PortfolixirWeb.Format
+
+  @dialog "dialog#policy-rule-dialog"
+  @form "#policy-rule-form"
 
   defp today, do: Portfolixir.Clock.today()
+  defp from_today(days), do: Date.add(today(), days)
 
   # A young portfolio: 10 000 deposited, Nordic 1 240 and Helios 2 000 bought
   # five days ago — every portfolio metric refuses (fewer than 20 returns).
@@ -29,7 +53,7 @@ defmodule PortfolixirWeb.RiskPolicyRulesLiveTest do
     helios =
       create_security!(name: "Helios Solar Systems SE", ticker: "HSS", asset_class: "equity")
 
-    start = Date.add(today(), -5)
+    start = from_today(-5)
     deposit!(world, "10000", start)
     buy!(world, nordic, quantity: "10", price: "124", date: start)
     buy!(world, helios, quantity: "20", price: "100", date: start)
@@ -38,20 +62,10 @@ defmodule PortfolixirWeb.RiskPolicyRulesLiveTest do
     Map.merge(world, %{nordic: nordic, helios: helios})
   end
 
-  defp rule!(world, name, version, opts \\ []) do
-    {:ok, rule} =
-      PolicyRules.create_rule(
-        Actor.owner_ui(),
-        %{
-          portfolio_id: world.portfolio.id,
-          view_id: Keyword.get(opts, :view_id),
-          name: name,
-          version: version
-        },
-        today: Keyword.get(opts, :today, today())
-      )
-
-    rule
+  # The rule as if it was written `days` ago, in force since that day.
+  defp past_rule!(world, name, version, days) do
+    start = from_today(-days)
+    policy_rule!(world, name, Map.put(version, :valid_from, start), today: start)
   end
 
   defp single_cap(world, attrs \\ %{}) do
@@ -67,6 +81,43 @@ defmodule PortfolixirWeb.RiskPolicyRulesLiveTest do
       attrs
     )
   end
+
+  defp cash_floor(attrs \\ %{}) do
+    Map.merge(
+      %{subject_type: "cash", measure: "weight", kind: "floor", threshold: "5", severity: "warn"},
+      attrs
+    )
+  end
+
+  defp versions(rule), do: PolicyRules.get_rule(rule.id).versions
+
+  # -- the page --------------------------------------------------------------
+
+  # A rule's name opens its dialog wherever the section lists it.
+  defp edit(view, rule) do
+    view |> element("#policy-rules button[phx-value-id='#{rule.id}']") |> render_click()
+    view
+  end
+
+  defp press_new_rule(view),
+    do: view |> element("#policy-rules button", "New rule") |> render_click()
+
+  defp press(view, label) do
+    view |> element("#{@dialog} button", label) |> render_click()
+    view
+  end
+
+  defp change(view, attrs), do: view |> form(@form, rule: attrs) |> render_change()
+  defp save(view, attrs), do: view |> form(@form, rule: attrs) |> render_submit()
+  defp dialog?(view), do: has_element?(view, @dialog)
+  defp save_label(view), do: text(view, "#{@dialog} button[type=submit]")
+
+  defp field(view, name),
+    do: view |> document() |> Floki.attribute("#{@form} [name='rule[#{name}]']", "value")
+
+  defp row(rule), do: "#policy-findings tr[data-rule-id='#{rule.id}']"
+  defp row(rule, state), do: "#{row(rule)}[data-state='#{state}']"
+  defp name_marks(source), do: texts(source, "[data-role='policy-rule-name-author']")
 
   # User story (FR-43, ADR-0049 §9, pick F1-A, board 01-policy-rules-surface):
   # As the operator,
@@ -86,16 +137,9 @@ defmodule PortfolixirWeb.RiskPolicyRulesLiveTest do
   #   the operator's rules.
   test "shows the operator's rules above the lens, breached and undetermined first", %{conn: conn} do
     world = rules_world()
+    policy_rule!(world, "Barreserve", cash_floor())
 
-    rule!(world, "Barreserve", %{
-      subject_type: "cash",
-      measure: "weight",
-      kind: "floor",
-      threshold: "5",
-      severity: "warn"
-    })
-
-    rule!(world, "Schwankung begrenzen", %{
+    policy_rule!(world, "Schwankung begrenzen", %{
       subject_type: "basis",
       measure: "volatility",
       window: "90d",
@@ -104,108 +148,149 @@ defmodule PortfolixirWeb.RiskPolicyRulesLiveTest do
       severity: "warn"
     })
 
-    rule!(world, "Einzeltitel höchstens 10 %", single_cap(world))
+    policy_rule!(world, "Einzeltitel höchstens 10 %", single_cap(world))
 
-    {:ok, view, html} = live(conn, "/risk")
+    page = conn |> open("/risk") |> document()
 
-    # Above the metrics.
-    {rules_at, _} = :binary.match(html, ~s(id="policy-rules"))
-    {metrics_at, _} = :binary.match(html, ~s(id="risk-metrics"))
-    assert rules_at < metrics_at
+    assert Floki.attribute(page, "#policy-rules, #risk-metrics", "id") ==
+             ["policy-rules", "risk-metrics"]
 
-    assert has_element?(view, "#policy-rules [data-role='policy-rules-summary']", "1 breached")
+    summary = text(page, "#policy-rules [data-role='policy-rules-summary']")
+    for count <- ["1 breached", "1 undetermined", "1 met"], do: assert(summary =~ count)
 
-    assert has_element?(
-             view,
-             "#policy-rules [data-role='policy-rules-summary']",
-             "1 undetermined"
-           )
+    assert Floki.attribute(page, "#policy-findings tbody tr", "data-state") ==
+             ["breached", "undetermined", "ok"]
 
-    assert has_element?(view, "#policy-rules [data-role='policy-rules-summary']", "1 met")
+    breached = Floki.find(page, "#policy-findings tr[data-state='breached']")
+    assert text(breached, ".policy-rule__name") == "Einzeltitel höchstens 10 %"
 
-    states =
-      view
-      |> element("#policy-findings")
-      |> render()
-      |> Floki.parse_fragment!()
-      |> Floki.find("tbody tr")
-      |> Enum.map(&(Floki.attribute(&1, "data-state") |> hd()))
+    assert text(breached, ".policy-rule__words") ==
+             "Weight · Nordic Timber Holdings AB · Cap · Hard"
 
-    assert states == ["breached", "undetermined", "ok"]
+    assert text(breached, "bdi") == "Nordic Timber Holdings AB"
+    assert text(breached) =~ "38.3\u00A0%"
+    assert text(breached, ".policy-col-line") == "10.0\u00A0%"
+    assert text(breached, ".badge") == "breached · +28.3\u00A0pp"
 
-    breached = view |> element("#policy-findings tr[data-state='breached']") |> render()
-    assert breached =~ "Einzeltitel höchstens 10 %"
-    assert breached =~ "Weight · <bdi>Nordic Timber Holdings AB</bdi> · Cap · Hard"
-    assert breached =~ "38.3\u00A0%"
-    assert breached =~ "10.0\u00A0%"
-    assert breached =~ "+28.3\u00A0pp"
+    undetermined = Floki.find(page, "#policy-findings tr[data-state='undetermined']")
+    assert text(undetermined, ".policy-rule__words") =~ "Volatility · 90 days"
+    assert text(undetermined, ".policy-rule__reason") =~ "of 20 observations"
 
-    undetermined = view |> element("#policy-findings tr[data-state='undetermined']") |> render()
-    assert undetermined =~ "Volatility · 90 days"
-    assert undetermined =~ "of 20 observations"
-
-    assert has_element?(view, "#risk-top-title", "generic thresholds, not policy rules")
+    assert text(page, "#risk-top-title") =~ "generic thresholds, not policy rules"
   end
 
-  # Acceptance criteria (ADR-0049 §8, §9):
-  # - "New rule" opens a native dialog; saving creates the rule, journaled,
-  #   in the context of the active view, and its finding appears at once.
-  # - A predicate that does not fit its measure is refused with the field
-  #   named, and nothing is written.
-  test "creates a rule from the dialog", %{conn: conn} do
+  # User story (FR-43, ADR-0049 §1, §2, §8, §9):
+  # As the operator,
+  # I want one dialog that writes every shape a rule has and names the field
+  # a rule does not fit,
+  # so that I set my standard where its findings stand.
+  #
+  # Acceptance criteria:
+  # - The dialog shows the fields the measure, its subject and the kind need
+  #   and no others: the window for a portfolio metric, the plan's tree for
+  #   the drift of a security, From and To for a band.
+  # - The subject control offers every subject the matrix admits: the basis,
+  #   a security, a category of a tree, a view.
+  # - Saving stores the rule as filled in, journaled as the operator's, and
+  #   its finding stands on the page at once.
+  # - A blank line, or a band whose From lies above its To, is refused at
+  #   its field: the dialog stays open and nothing is written.
+  test "the dialog writes each shape of a rule, and refuses what does not fit", %{conn: conn} do
     world = rules_world()
-    {:ok, view, _html} = live(conn, "/risk")
+    owner = Actor.owner_ui()
+    {:ok, tree} = Classifications.create_classification(owner, %{name: "Stil"})
 
-    view |> element("#policy-rules button", "New rule") |> render_click()
-    assert has_element?(view, "dialog#policy-rule-dialog")
+    {:ok, growth} =
+      Classifications.create_category(owner, %{classification_id: tree.id, name: "Wachstum"})
 
-    view
-    |> form("#policy-rule-form", rule: %{measure: "weight"})
-    |> render_change()
+    {:ok, core} =
+      Buckets.create_view(owner, %{name: "Kern #{System.unique_integer([:positive])}"})
 
-    view
-    |> form("#policy-rule-form",
-      rule: %{
-        name: "Helios höchstens 50 %",
-        measure: "weight",
-        subject: "security:#{world.helios.id}",
-        kind: "cap",
-        threshold: "50",
-        severity: "hard"
-      }
-    )
-    |> render_submit()
+    helios = "security:#{world.helios.id}"
+    category = "category:#{tree.id}:#{growth.id}"
 
-    refute has_element?(view, "dialog#policy-rule-dialog")
+    shapes = [
+      {"Helios höchstens 50 %", %{measure: "weight", subject: helios, kind: "cap"},
+       %{threshold: "50", severity: "hard"}, ~w(threshold),
+       %{subject_type: :security, security_id: world.helios.id, threshold: "50", severity: :hard}},
+      {"Kern mindestens 20 %", %{measure: "weight", subject: "view:#{core.id}", kind: "floor"},
+       %{threshold: "20"}, ~w(threshold),
+       %{subject_type: :view, subject_view_id: core.id, kind: :floor, threshold: "20"}},
+      {"Schwankung 30 Tage", %{measure: "volatility", subject: "basis", kind: "cap"},
+       %{window: "30d", threshold: "25"}, ~w(threshold window),
+       %{subject_type: :basis, measure: :volatility, window: :"30d", threshold: "25"}},
+      {"Wachstum im Band", %{measure: "drift", subject: category, kind: "band"},
+       %{lower: "-3", upper: "3"}, ~w(lower upper),
+       %{subject_type: :category, category_id: growth.id, kind: :band, lower: "-3", upper: "3"}},
+      {"Helios am Ziel", %{measure: "drift", subject: helios, kind: "band"},
+       %{classification_id: tree.id, lower: "-2", upper: "2"}, ~w(classification_id lower upper),
+       %{subject_type: :security, classification_id: tree.id, lower: "-2", upper: "2"}}
+    ]
 
-    assert has_element?(
-             view,
-             "#policy-findings tr[data-state='breached']",
+    always = ~w(kind measure name note severity subject valid_from)
+    view = open(conn, "/risk")
+
+    fill = fn chosen ->
+      press_new_rule(view)
+      change(view, Map.take(chosen, [:measure]))
+      change(view, Map.take(chosen, [:measure, :subject]))
+      change(view, chosen)
+    end
+
+    for {name, chosen, typed, fields, _stored} <- shapes do
+      fill.(chosen)
+
+      shown =
+        for field <- view |> document() |> Floki.attribute("#{@form} [name^='rule[']", "name"),
+            do: field |> String.trim_leading("rule[") |> String.trim_trailing("]")
+
+      assert Enum.sort(shown) == Enum.sort(always ++ fields), name
+
+      save(view, chosen |> Map.merge(typed) |> Map.put(:name, name))
+      refute dialog?(view), name
+    end
+
+    stored = fn ->
+      world.portfolio.id
+      |> PolicyRules.list_rules(view: :any)
+      |> Map.new(&{&1.name, hd(versions(&1))})
+    end
+
+    by_name = stored.()
+    assert map_size(by_name) == length(shapes)
+
+    for {name, _chosen, _typed, _fields, expected} <- shapes do
+      assert Map.new(expected, fn {key, _value} ->
+               case Map.fetch!(by_name[name], key) do
+                 %Decimal{} = value -> {key, Decimal.to_string(value, :normal)}
+                 value -> {key, value}
+               end
+             end) == expected,
+             name
+    end
+
+    entries = Journal.list_entries(resource_type: "policy_rule")
+    assert Enum.map(entries, & &1.actor_type) == List.duplicate(:owner_ui, length(shapes))
+
+    assert view |> texts("#policy-findings .policy-rule__name") |> Enum.sort() ==
+             by_name |> Map.keys() |> Enum.sort()
+
+    assert text(view, "#policy-findings tr[data-state='breached'] .policy-rule__name") ==
              "Helios höchstens 50 %"
-           )
 
-    assert [%{actor_type: :owner_ui} | _] = Journal.list_entries(resource_type: "policy_rule")
+    for {name, chosen, typed, error, message} <- [
+          {"a blank line", %{measure: "hhi", subject: "basis", kind: "cap"}, %{threshold: ""},
+           "#rule-error-threshold", "can't be blank"},
+          {"a band upside down", %{measure: "drift", subject: category, kind: "band"},
+           %{lower: "5", upper: "1"}, "#rule-error-upper", "must be at least lower"}
+        ] do
+      fill.(chosen)
+      save(view, chosen |> Map.merge(typed) |> Map.put(:name, name))
+      assert text(view, "#{@dialog} #{error}") == message, name
+      press(view, "Cancel")
+    end
 
-    view |> element("#policy-rules button", "New rule") |> render_click()
-    view |> form("#policy-rule-form", rule: %{measure: "hhi"}) |> render_change()
-
-    html =
-      view
-      |> form("#policy-rule-form",
-        rule: %{
-          name: "Leer",
-          measure: "hhi",
-          subject: "basis",
-          kind: "cap",
-          threshold: "",
-          severity: "warn"
-        }
-      )
-      |> render_submit()
-
-    assert html =~ "can&#39;t be blank"
-    assert has_element?(view, "dialog#policy-rule-dialog")
-    assert length(PolicyRules.list_rules(world.portfolio.id)) == 1
+    assert stored.() == by_name
   end
 
   # Acceptance criteria (ADR-0049 §4, board 01's edit dialog):
@@ -216,64 +301,31 @@ defmodule PortfolixirWeb.RiskPolicyRulesLiveTest do
   #   stays readable behind the "retired rules" disclosure.
   test "edits by version, retires, and keeps a retired rule readable", %{conn: conn} do
     world = rules_world()
+    rule = past_rule!(world, "Einzeltitel höchstens 10 %", single_cap(world), 30)
+    older = past_rule!(world, "Barreserve", cash_floor(), 30)
+    view = conn |> open("/risk") |> edit(rule)
 
-    rule =
-      rule!(
-        world,
-        "Einzeltitel höchstens 10 %",
-        single_cap(world, %{valid_from: Date.add(today(), -30)}),
-        today: Date.add(today(), -30)
-      )
+    assert text(view, "[data-role='policy-rule-version-note']") =~
+             "Saving creates version 2. Version 1 (10.0\u00A0%) is in force since"
 
-    {:ok, view, _html} = live(conn, "/risk")
+    save(view, %{threshold: "40"})
 
-    view |> element("#policy-findings button[phx-value-id='#{rule.id}']") |> render_click()
-    dialog = view |> element("dialog#policy-rule-dialog") |> render()
-    assert dialog =~ "Saving creates version 2"
-    assert dialog =~ "Version 1"
-    assert dialog =~ "10.0\u00A0%"
+    assert text(view, row(rule, "ok") <> " .policy-col-line") == "40.0\u00A0%"
 
-    view
-    |> form("#policy-rule-form", rule: %{threshold: "40"})
-    |> render_submit()
-
-    assert has_element?(
-             view,
-             "#policy-findings tr[data-state='ok']",
-             "Einzeltitel höchstens 10 %"
-           )
-
-    assert length(PolicyRules.get_rule(rule.id).versions) == 2
+    assert length(versions(rule)) == 2
 
     # The version in force started today: retiring it now would end it
     # tonight, and the dialog says so rather than pretending it is gone.
-    view |> element("#policy-findings button[phx-value-id='#{rule.id}']") |> render_click()
-    assert has_element?(view, "dialog#policy-rule-dialog", "ends tonight")
-    view |> element("dialog#policy-rule-dialog button", "Cancel") |> render_click()
+    edit(view, rule)
+    assert has_element?(view, @dialog, "ends tonight")
+    press(view, "Cancel")
 
-    older =
-      rule!(
-        world,
-        "Barreserve",
-        %{
-          subject_type: "cash",
-          measure: "weight",
-          kind: "floor",
-          threshold: "5",
-          severity: "warn",
-          valid_from: Date.add(today(), -30)
-        },
-        today: Date.add(today(), -30)
-      )
+    edit(view, older)
+    assert has_element?(view, "#{@dialog} button[data-confirm]", "Retire rule")
+    press(view, "Retire rule")
 
-    {:ok, view, _html} = live(conn, "/risk")
-    view |> element("#policy-findings button[phx-value-id='#{older.id}']") |> render_click()
-    assert has_element?(view, "dialog#policy-rule-dialog button[data-confirm]", "Retire rule")
-
-    view |> element("dialog#policy-rule-dialog button", "Retire rule") |> render_click()
-
-    refute has_element?(view, "#policy-findings tr", "Barreserve")
-    assert has_element?(view, "#policy-rules-retired", "Barreserve")
+    refute has_element?(view, row(older))
+    assert texts(view, "#policy-rules-retired li button") == ["Barreserve"]
   end
 
   # Acceptance criteria (closing act: correctness, edge-case and UAT roles):
@@ -284,91 +336,65 @@ defmodule PortfolixirWeb.RiskPolicyRulesLiveTest do
   #   its date — not from the one it replaces, so the edit reads as saved.
   # - A scheduled rule, and the scheduled change of a rule in force, are shown
   #   on the page with their start date; a scheduled rule opens its dialog.
+  # - A rule scheduled for a later day has never been in force, so its
+  #   dialog offers Delete, not Retire, and deleting removes it.
   test "a rule edited on the day it starts, and scheduled rules, are visible", %{conn: conn} do
     world = rules_world()
-    rule = rule!(world, "Heute angelegt", single_cap(world, %{threshold: "40"}))
-    tomorrow = Date.add(today(), 1)
+    rule = policy_rule!(world, "Heute angelegt", single_cap(world, %{threshold: "40"}))
 
-    {:ok, view, _html} = live(conn, "/risk")
-    view |> element("#policy-findings button[phx-value-id='#{rule.id}']") |> render_click()
-
-    assert has_element?(
-             view,
-             ~s(#policy-rule-form input[name="rule[valid_from]"][value="#{Date.to_iso8601(tomorrow)}"])
-           )
-
-    view |> form("#policy-rule-form", rule: %{threshold: "45"}) |> render_submit()
-    refute has_element?(view, "dialog#policy-rule-dialog")
-    assert length(PolicyRules.get_rule(rule.id).versions) == 2
-
-    # The change is listed beside the rule, with its start.
-    assert has_element?(view, "#policy-findings [data-role='policy-rule-next']", "45.0\u00A0%")
-
-    view |> element("#policy-findings button[phx-value-id='#{rule.id}']") |> render_click()
-    assert has_element?(view, ~s(#policy-rule-form input[name="rule[threshold]"][value="45"]))
-
-    assert has_element?(
-             view,
-             ~s(#policy-rule-form input[name="rule[valid_from]"][value="#{Date.to_iso8601(tomorrow)}"])
-           )
-
-    view |> element("dialog#policy-rule-dialog button", "Cancel") |> render_click()
-
-    # A rule that only starts next week is listed, and opens.
     later =
-      rule!(world, "Ab nächster Woche", single_cap(world, %{valid_from: Date.add(today(), 7)}))
+      policy_rule!(
+        world,
+        "Ab nächster Woche",
+        single_cap(world, %{valid_from: from_today(7)})
+      )
 
-    {:ok, view, _html} = live(conn, "/risk")
-    assert has_element?(view, "#policy-rules-scheduled", "Ab nächster Woche")
+    tomorrow = Date.to_iso8601(from_today(1))
+    view = conn |> open("/risk") |> edit(rule)
+    assert field(view, "valid_from") == [tomorrow]
 
-    view
-    |> element("#policy-rules-scheduled button[phx-value-id='#{later.id}']")
-    |> render_click()
+    save(view, %{threshold: "45"})
+    refute dialog?(view)
+    assert length(versions(rule)) == 2
 
-    assert has_element?(view, "dialog#policy-rule-dialog button", "Delete rule")
+    assert text(view, row(rule) <> " [data-role='policy-rule-next']") ==
+             "From #{Format.date(from_today(1))}: line 45.0\u00A0%"
+
+    edit(view, rule)
+    assert field(view, "threshold") == ["45"]
+    assert field(view, "valid_from") == [tomorrow]
+    press(view, "Cancel")
+
+    assert text(view, "#policy-rules-scheduled li") =~
+             "Ab nächster Woche · from #{Format.date(from_today(7))}"
+
+    edit(view, later)
+    refute has_element?(view, "#{@dialog} button", "Retire rule")
+    press(view, "Delete rule")
+    refute PolicyRules.get_rule(later.id)
+    refute has_element?(view, "#policy-rules-scheduled")
   end
 
   # Acceptance criteria (closing act, UAT persona): the dialog's validation
   # speaks the page's language — Ecto's messages and the policy rule's own,
-  # with their values filled in.
+  # with their values filled in — and so does what it says of a rename.
   test "the dialog's errors are in German on a German page", %{conn: conn} do
     world = rules_world()
+    rule = past_rule!(world, "Einzeltitel", single_cap(world), 3)
+    view = conn |> german() |> open("/risk") |> edit(rule)
 
-    rule =
-      rule!(world, "Einzeltitel", single_cap(world, %{valid_from: Date.add(today(), -3)}),
-        today: Date.add(today(), -3)
-      )
+    change(view, %{name: "Umbenannt"})
 
-    conn =
-      PortfolixirWeb.PreferenceCookieHelpers.put_preference_cookie(
-        conn,
-        "portfolixir_locale",
-        "de"
-      )
+    assert text(view, "[data-role='policy-rule-rename-note']") =~
+             "Nur der Name ändert sich: Speichern legt keine neue Version an."
 
-    {:ok, view, _html} = live(conn, "/risk")
+    assert save_label(view) == "Namen speichern"
 
-    view |> element("#policy-findings button[phx-value-id='#{rule.id}']") |> render_click()
+    save(view, %{threshold: "abc"})
+    assert text(view, "#rule-error-threshold") == "ist ungültig"
 
-    html =
-      view
-      |> form("#policy-rule-form", rule: %{threshold: "abc"})
-      |> render_submit()
-
-    assert html =~ "ist ungültig"
-    refute html =~ "is invalid"
-
-    html =
-      view
-      |> form("#policy-rule-form",
-        rule: %{threshold: "12", valid_from: Date.to_iso8601(Date.add(today(), -3))}
-      )
-      |> render_submit()
-
-    assert html =~ "muss nach dem #{Date.to_iso8601(Date.add(today(), -3))} liegen" or
-             html =~ "darf nicht vor heute liegen"
-
-    refute html =~ "must be after"
+    save(view, %{threshold: "12", valid_from: Date.to_iso8601(from_today(-3))})
+    assert text(view, "#rule-error-valid_from") == "darf nicht vor heute liegen"
   end
 
   # Acceptance criteria (closing act, design critic, board 07 F28/F29):
@@ -379,8 +405,6 @@ defmodule PortfolixirWeb.RiskPolicyRulesLiveTest do
   #   non-breaking space, so the phone table can only break at "…".
   test "built-in categories read in German and a figure keeps its unit", %{conn: conn} do
     world = rules_world()
-    alias Portfolixir.Classifications
-
     Classifications.ensure_builtins()
     asset_class = Classifications.get_classification_by_key("asset_class")
 
@@ -389,191 +413,30 @@ defmodule PortfolixirWeb.RiskPolicyRulesLiveTest do
       |> Classifications.list_categories()
       |> Enum.find(&(&1.key == "government_bond"))
 
-    _rule =
-      rule!(world, "Anleihen mindestens 5 %", %{
-        subject_type: "category",
-        classification_id: asset_class.id,
-        category_id: bond.id,
-        measure: "weight",
-        kind: "floor",
-        threshold: "5",
-        severity: "warn"
-      })
+    policy_rule!(world, "Anleihen mindestens 5 %", %{
+      subject_type: "category",
+      classification_id: asset_class.id,
+      category_id: bond.id,
+      measure: "weight",
+      kind: "floor",
+      threshold: "5",
+      severity: "warn"
+    })
 
-    conn =
-      PortfolixirWeb.PreferenceCookieHelpers.put_preference_cookie(
-        conn,
-        "portfolixir_locale",
-        "de"
-      )
+    view = conn |> german() |> open("/risk")
 
-    {:ok, view, _html} = live(conn, "/risk")
-    html = render_async(view)
+    assert text(view, "#policy-findings .policy-rule__words") =~
+             "Gewicht · Staatsanleihe · Untergrenze"
 
-    assert html =~ "Gewicht · <bdi>Staatsanleihe</bdi> · Untergrenze"
-    refute html =~ "Government bond"
-    assert html =~ "5,0\u00A0%"
+    assert text(view, "#policy-findings bdi") == "Staatsanleihe"
+    refute render(view) =~ "Government bond"
+    assert text(view, "#policy-findings td.policy-col-line") == "5,0\u00A0%"
 
     view |> element("button", "Regel anlegen") |> render_click()
-    assert has_element?(view, "#policy-rule-form option", "Staatsanleihe")
-    assert has_element?(view, "#policy-rule-form option", "US-Dollar")
-    refute has_element?(view, "#policy-rule-form option", "Government bond")
-  end
-
-  # Acceptance criteria (ADR-0049 §1, §2; the dialog's field set per measure):
-  # - The subject control carries every subject the matrix admits — the
-  #   basis, a category of a tree, a view — and the extra fields appear with
-  #   the measure that needs them: the window for a portfolio metric, the
-  #   plan's tree for the drift of a security, From/To for a band.
-  # - A band whose From lies above its To is refused on the field, and
-  #   nothing is written.
-  # - A rule scheduled for a later day has never been in force, so its
-  #   dialog offers Delete, not Retire, and deleting removes it.
-  test "the dialog carries every subject and measure shape", %{conn: conn} do
-    world = rules_world()
-    alias Portfolixir.Classifications
-
-    {:ok, tree} = Classifications.create_classification(Actor.owner_ui(), %{name: "Stil"})
-
-    {:ok, growth} =
-      Classifications.create_category(Actor.owner_ui(), %{
-        classification_id: tree.id,
-        name: "Wachstum"
-      })
-
-    {:ok, kern} =
-      Buckets.create_view(Actor.owner_ui(), %{name: "Kern #{System.unique_integer([:positive])}"})
-
-    {:ok, view, _html} = live(conn, "/risk")
-
-    submit = fn attrs ->
-      view |> element("#policy-rules button", "New rule") |> render_click()
-
-      view |> form("#policy-rule-form", rule: Map.take(attrs, [:measure])) |> render_change()
-
-      view
-      |> form("#policy-rule-form", rule: Map.take(attrs, [:measure, :subject, :kind]))
-      |> render_change()
-
-      view |> form("#policy-rule-form", rule: attrs) |> render_submit()
-    end
-
-    # A metric rule shows the window.
-    view |> element("#policy-rules button", "New rule") |> render_click()
-    view |> form("#policy-rule-form", rule: %{measure: "volatility"}) |> render_change()
-    assert has_element?(view, ~s(#policy-rule-form select[name="rule[window]"]))
-    view |> element("dialog#policy-rule-dialog button", "Cancel") |> render_click()
-
-    submit.(%{
-      name: "Schwankung 30 Tage",
-      measure: "volatility",
-      subject: "basis",
-      window: "30d",
-      kind: "cap",
-      threshold: "25",
-      severity: "warn"
-    })
-
-    # A category drift band.
-    submit.(%{
-      name: "Wachstum im Band",
-      measure: "drift",
-      subject: "category:#{tree.id}:#{growth.id}",
-      kind: "band",
-      lower: "-3",
-      upper: "3",
-      severity: "warn"
-    })
-
-    # The drift of a security asks for the plan's tree.
-    view |> element("#policy-rules button", "New rule") |> render_click()
-
-    view
-    |> form("#policy-rule-form",
-      rule: %{measure: "drift", subject: "security:#{world.helios.id}"}
-    )
-    |> render_change()
-
-    assert has_element?(view, ~s(#policy-rule-form select[name="rule[classification_id]"]))
-
-    view
-    |> form("#policy-rule-form",
-      rule: %{
-        name: "Helios am Ziel",
-        measure: "drift",
-        subject: "security:#{world.helios.id}",
-        classification_id: tree.id,
-        kind: "band",
-        lower: "-2",
-        upper: "2",
-        severity: "hard"
-      }
-    )
-    |> render_submit()
-
-    # A view's weight.
-    submit.(%{
-      name: "Kern mindestens 20 %",
-      measure: "weight",
-      subject: "view:#{kern.id}",
-      kind: "floor",
-      threshold: "20",
-      severity: "warn"
-    })
-
-    by_name =
-      world.portfolio.id
-      |> PolicyRules.list_rules(view: :any)
-      |> Map.new(&{&1.name, PolicyRules.get_rule(&1.id).versions |> hd()})
-
-    assert %{subject_type: :basis, window: :"30d"} = by_name["Schwankung 30 Tage"]
-
-    assert %{subject_type: :category, category_id: category_id, lower: lower} =
-             by_name["Wachstum im Band"]
-
-    assert category_id == growth.id
-    assert Decimal.equal?(lower, Decimal.new("-3"))
-
-    assert %{subject_type: :security, classification_id: classification_id} =
-             by_name["Helios am Ziel"]
-
-    assert classification_id == tree.id
-
-    assert %{subject_type: :view, subject_view_id: subject_view_id} =
-             by_name["Kern mindestens 20 %"]
-
-    assert subject_view_id == kern.id
-
-    # An inverted band is refused on its field.
-    html =
-      submit.(%{
-        name: "Verkehrt",
-        measure: "drift",
-        subject: "category:#{tree.id}:#{growth.id}",
-        kind: "band",
-        lower: "5",
-        upper: "1",
-        severity: "warn"
-      })
-
-    assert html =~ "must be at least lower"
-    refute Map.has_key?(by_name, "Verkehrt")
-    assert length(PolicyRules.list_rules(world.portfolio.id, view: :any)) == 4
-    view |> element("dialog#policy-rule-dialog button", "Cancel") |> render_click()
-
-    # A rule that starts tomorrow was never in force: Delete, not Retire.
-    scheduled =
-      rule!(world, "Ab morgen", single_cap(world, %{valid_from: Date.add(today(), 1)}))
-
-    {:ok, view, _html} = live(conn, "/risk")
-
-    view
-    |> element("#policy-rules-scheduled button[phx-value-id='#{scheduled.id}']")
-    |> render_click()
-
-    refute has_element?(view, "dialog#policy-rule-dialog button", "Retire rule")
-    view |> element("dialog#policy-rule-dialog button", "Delete rule") |> render_click()
-    refute PolicyRules.get_rule(scheduled.id)
+    options = texts(view, @form <> " select[name='rule[subject]'] option")
+    assert "Staatsanleihe" in options
+    assert "US-Dollar" in options
+    refute "Government bond" in options
   end
 
   # Acceptance criteria (UX-DR26, ADR-0049 §1):
@@ -581,17 +444,86 @@ defmodule PortfolixirWeb.RiskPolicyRulesLiveTest do
   #   not shown, and the section says which view it evaluates.
   test "is scoped by the active view", %{conn: conn} do
     world = rules_world()
+    name = "Kern #{System.unique_integer([:positive])}"
+    {:ok, core} = Buckets.create_view(Actor.owner_ui(), %{name: name})
 
-    {:ok, kern} =
-      Buckets.create_view(Actor.owner_ui(), %{name: "Kern #{System.unique_integer([:positive])}"})
+    policy_rule!(world, "Portfolioweit", single_cap(world))
+    policy_rule!(world, "Nur im Kern", single_cap(world), view_id: core.id)
 
-    rule!(world, "Portfolioweit", single_cap(world))
-    rule!(world, "Nur im Kern", single_cap(world), view_id: kern.id)
+    view = open(conn, "/risk?view=#{core.id}")
 
-    {:ok, view, _html} = live(conn, "/risk?view=#{kern.id}")
+    assert texts(view, "#policy-findings .policy-rule__name") == ["Nur im Kern"]
+    assert text(view, "#policy-rules [data-role='policy-rules-basis']") =~ "“#{name}”"
+  end
 
-    assert has_element?(view, "#policy-findings", "Nur im Kern")
-    refute has_element?(view, "#policy-findings", "Portfolioweit")
+  # User story (the S3/S4/D review round, LD-1):
+  # As the operator whose rule reads a security I have since retired — the
+  # remedy ADR-0049 §8 gives for a security a rule reads —
+  # I want to rename the rule from its dialog,
+  # so that the rename stays a rename and never moves the rule to another
+  # security or puts a retired rule back in force.
+  #
+  # Acceptance criteria:
+  # - The dialog keeps the rule's own subject selected, even though a retired
+  #   security is not offered for a new rule.
+  # - Changing only the name saves "Save name": no version is added and the
+  #   subject is unchanged, for a rule in force and for a retired rule, and
+  #   the list the rule stands in shows the new name.
+  test "renames a rule on a retired security without moving it", %{conn: conn} do
+    world = rules_world()
+    in_force = past_rule!(world, "Deckel Nordic", single_cap(world), 30)
+    retired = past_rule!(world, "Alter Deckel Nordic", single_cap(world), 30)
+    {:ok, _} = PolicyRules.retire_rule(Actor.owner_ui(), retired, %{})
+    {:ok, _} = Catalog.update_security(Actor.owner_ui(), world.nordic, %{is_retired: true})
+
+    view = open(conn, "/risk")
+
+    for {rule, list, name} <- [
+          {in_force, "#policy-findings", "Deckel Nordic neu"},
+          {retired, "#policy-rules-retired", "Alter Deckel Nordic neu"}
+        ] do
+      edit(view, rule)
+
+      assert has_element?(
+               view,
+               "select[name='rule[subject]'] option[selected][value='security:#{world.nordic.id}']"
+             ),
+             name
+
+      change(view, %{name: name})
+      assert save_label(view) == "Save name", name
+      save(view, %{name: name})
+      assert has_element?(view, "#{list} button[phx-value-id='#{rule.id}']", name)
+
+      stored = PolicyRules.get_rule(rule.id)
+      assert stored.name == name
+      assert [version] = stored.versions
+      assert version.security_id == world.nordic.id, name
+    end
+
+    assert hd(versions(retired)).valid_until
+
+    press_new_rule(view)
+    offered = view |> document() |> Floki.attribute(@form <> " option", "value")
+    assert "security:#{world.helios.id}" in offered
+    refute "security:#{world.nordic.id}" in offered
+  end
+
+  # The S3/S4/D review round (LD-3):
+  # Acceptance criteria:
+  # - A rename saved from a dialog whose rule was deleted meanwhile (from
+  #   another tab) says the rule no longer exists; the page stays alive.
+  test "a rename of a rule deleted meanwhile says so in the dialog", %{conn: conn} do
+    world = rules_world()
+
+    rule =
+      policy_rule!(world, "Geplanter Deckel", single_cap(world, %{valid_from: from_today(5)}))
+
+    view = conn |> open("/risk") |> edit(rule)
+    {:ok, _deleted} = PolicyRules.delete_rule(Actor.owner_ui(), rule)
+
+    save(view, %{name: "Umbenannt"})
+    assert text(view, "#{@dialog} [role='alert']") == "This rule no longer exists."
   end
 
   # User story (#872, plan D-6, pick G7-A, board
@@ -612,196 +544,164 @@ defmodule PortfolixirWeb.RiskPolicyRulesLiveTest do
   #   that the new name applies to the rule with all its versions; the button
   #   stays "Save new version", and one save does both.
   # - A blank name is refused at the field, and nothing is written.
-  # - A retired rule is renamed from its dialog the same way.
-  # User story (the S3/S4/D review round, LD-1):
-  # As the operator whose rule reads a security I have since retired — the
-  # remedy ADR-0049 §8 gives for a security a rule reads —
-  # I want to rename the rule from its dialog,
-  # so that the rename stays a rename and never moves the rule to another
-  # security or puts a retired rule back in force.
-  #
-  # Acceptance criteria:
-  # - The dialog keeps the rule's own subject selected, even though a retired
-  #   security is not offered for a new rule.
-  # - Changing only the name saves "Save name": no version is added and the
-  #   subject is unchanged, for a rule in force and for a retired rule.
-  test "renames a rule on a retired security without moving it", %{conn: conn} do
-    world = rules_world()
-    past = Date.add(today(), -30)
-
-    in_force =
-      rule!(world, "Deckel Nordic", single_cap(world, %{valid_from: past}), today: past)
-
-    retired =
-      rule!(world, "Alter Deckel Nordic", single_cap(world, %{valid_from: past}), today: past)
-
-    {:ok, _} = PolicyRules.retire_rule(Actor.owner_ui(), retired, %{})
-
-    {:ok, _} =
-      Portfolixir.Catalog.update_security(Actor.owner_ui(), world.nordic, %{is_retired: true})
-
-    for {rule, list, name} <- [
-          {in_force, "#policy-findings", "Deckel Nordic neu"},
-          {retired, "#policy-rules-retired", "Alter Deckel Nordic neu"}
-        ] do
-      {:ok, view, _html} = live(conn, "/risk")
-      view |> element("#{list} button[phx-value-id='#{rule.id}']") |> render_click()
-
-      assert has_element?(
-               view,
-               "select[name='rule[subject]'] option[selected][value='security:#{world.nordic.id}']"
-             )
-
-      view |> form("#policy-rule-form", rule: %{name: name}) |> render_change()
-      assert has_element?(view, "dialog#policy-rule-dialog button[type=submit]", "Save name")
-
-      view |> form("#policy-rule-form", rule: %{name: name}) |> render_submit()
-
-      stored = PolicyRules.get_rule(rule.id)
-      assert stored.name == name
-      assert [version] = stored.versions
-      assert version.security_id == world.nordic.id
-    end
-
-    assert PolicyRules.get_rule(retired.id).versions |> hd() |> Map.get(:valid_until)
-  end
-
-  # The S3/S4/D review round (LD-3):
-  # Acceptance criteria:
-  # - A rename saved from a dialog whose rule was deleted meanwhile (from
-  #   another tab) says the rule no longer exists; the page stays alive.
-  test "a rename of a rule deleted meanwhile says so in the dialog", %{conn: conn} do
-    world = rules_world()
-
-    rule =
-      rule!(world, "Geplanter Deckel", single_cap(world, %{valid_from: Date.add(today(), 5)}))
-
-    {:ok, view, _html} = live(conn, "/risk")
-    view |> element("button[phx-value-id='#{rule.id}']") |> render_click()
-
-    {:ok, _deleted} = PolicyRules.delete_rule(Actor.owner_ui(), rule)
-
-    html =
-      view
-      |> form("#policy-rule-form", rule: %{name: "Umbenannt"})
-      |> render_submit()
-
-    assert html =~ "This rule no longer exists."
-    assert has_element?(view, "dialog#policy-rule-dialog")
-  end
-
   test "renames a rule from its dialog without a new version", %{conn: conn} do
     world = rules_world()
+    name = "Barreserve mindestens 1 %"
+    rule = past_rule!(world, name, cash_floor(%{threshold: "1"}), 30)
+    view = conn |> open("/risk") |> edit(rule)
 
-    rule =
-      rule!(
-        world,
-        "Barreserve mindestens 1 %",
-        %{
-          subject_type: "cash",
-          measure: "weight",
-          kind: "floor",
-          threshold: "1",
-          severity: "warn",
-          valid_from: Date.add(today(), -30)
-        },
-        today: Date.add(today(), -30)
-      )
+    assert view |> document() |> Floki.attribute("#{@form} input", "name") |> hd() == "rule[name]"
+    assert field(view, "name") == [name]
+    assert save_label(view) == "Save new version"
 
-    {:ok, view, _html} = live(conn, "/risk")
-    view |> element("#policy-findings button[phx-value-id='#{rule.id}']") |> render_click()
+    change(view, %{name: "Barreserve mindestens 2 %"})
 
-    assert has_element?(
-             view,
-             ~s(#policy-rule-form .form-grid label:first-child input[name="rule[name]"][value="Barreserve mindestens 1 %"])
-           )
+    assert text(view, "[data-role='policy-rule-rename-note']") =~
+             "Only the name changes: saving creates no new version."
 
-    assert has_element?(view, "dialog#policy-rule-dialog button[type=submit]", "Save new version")
+    refute has_element?(view, "[data-role='policy-rule-version-note']")
+    assert save_label(view) == "Save name"
+    assert text(view, "#{@dialog} h2") =~ name
 
-    html =
-      view
-      |> form("#policy-rule-form", rule: %{name: "Barreserve mindestens 2 %"})
-      |> render_change()
+    save(view, %{name: "  "})
+    assert text(view, "#rule-error-name") == "can't be blank"
+    assert PolicyRules.get_rule(rule.id).name == name
 
-    assert html =~ "Only the name changes: saving creates no new version."
-    assert has_element?(view, "dialog#policy-rule-dialog button[type=submit]", "Save name")
-    assert has_element?(view, "dialog#policy-rule-dialog h2", "Barreserve mindestens 1 %")
-
-    # Blank: refused at the field, nothing written.
-    html = view |> form("#policy-rule-form", rule: %{name: "  "}) |> render_submit()
-    assert html =~ "can&#39;t be blank"
-    assert has_element?(view, "dialog#policy-rule-dialog")
-    assert PolicyRules.get_rule(rule.id).name == "Barreserve mindestens 1 %"
-
-    view
-    |> form("#policy-rule-form", rule: %{name: "Barreserve mindestens 2 %"})
-    |> render_submit()
-
-    refute has_element?(view, "dialog#policy-rule-dialog")
-
-    assert has_element?(
-             view,
-             "#policy-findings button[phx-value-id='#{rule.id}']",
-             "Barreserve mindestens 2 %"
-           )
-
+    save(view, %{name: "Barreserve mindestens 2 %"})
+    refute dialog?(view)
+    assert text(view, row(rule) <> " .policy-rule__name") == "Barreserve mindestens 2 %"
     renamed = PolicyRules.get_rule(rule.id)
-    assert renamed.name == "Barreserve mindestens 2 %"
-    assert length(renamed.versions) == 1
+    assert {renamed.name, length(renamed.versions)} == {"Barreserve mindestens 2 %", 1}
 
     # Name and line together: the version note stays, and says what the new
     # name covers; one save does both.
-    view |> element("#policy-findings button[phx-value-id='#{rule.id}']") |> render_click()
+    both = %{name: "Barreserve mindestens 3 %", threshold: "3"}
+    view |> edit(rule) |> change(both)
 
-    html =
-      view
-      |> form("#policy-rule-form", rule: %{name: "Barreserve mindestens 3 %", threshold: "3"})
-      |> render_change()
+    note = text(view, "[data-role='policy-rule-version-note']")
+    assert note =~ "Saving creates version 2"
+    assert note =~ "The new name applies to the rule with all its versions."
+    assert save_label(view) == "Save new version"
 
-    assert html =~ "Saving creates version 2"
-    assert html =~ "The new name applies to the rule with all its versions."
-    assert has_element?(view, "dialog#policy-rule-dialog button[type=submit]", "Save new version")
+    save(view, both)
+    saved = PolicyRules.get_rule(rule.id)
+    assert {saved.name, length(saved.versions)} == {"Barreserve mindestens 3 %", 2}
+  end
 
-    view
-    |> form("#policy-rule-form", rule: %{name: "Barreserve mindestens 3 %", threshold: "3"})
-    |> render_submit()
+  # User story (E25 S7, G30, T-8; pick G12.1 = A, board 12-e25-new-marks;
+  # #910, pick H8.1, board ux-design-2026-10-02/08-dialogs-copy):
+  # As the operator reading Wealth → Risk,
+  # I want a rule whose line the agent drew to say so where I read what the
+  # rule is, and each version in its dialog numbered once, with its author,
+  # so that the agent's line does not read as mine, and the version note and
+  # the list speak of the same version.
+  #
+  # Acceptance criteria:
+  # - A finding whose version in force the agent wrote ends its words line
+  #   with "Agent", preceded by the hidden "Version in force by:"; the
+  #   operator's own rules carry no word, so a portfolio without agent rules
+  #   reads as before.
+  # - A scheduled rule whose coming version the agent wrote, and a retired
+  #   rule whose last version the agent wrote, carry the same word at the end
+  #   of their muted line.
+  # - The dialog lists each version once, by its label "Version n", with its
+  #   line and its author, "Operator" or "Agent"; the number the version note
+  #   gives the version in force is that version's label in the list.
+  # - The list is marked `role="list"`: it carries no markers (the browser
+  #   walk measures that), and Safari drops the semantics of such a list.
+  # - On a German page the word stays "Agent", and the hidden text reads
+  #   "Version in Kraft von:".
+  test "the agent's versions say so, and the dialog numbers each version once", %{conn: conn} do
+    world = rules_world()
+    token = Actor.api_token_rw("mcp")
 
-    both = PolicyRules.get_rule(rule.id)
-    assert both.name == "Barreserve mindestens 3 %"
-    assert length(both.versions) == 2
+    by_token = fn name, version, opts ->
+      {:ok, rule} =
+        PolicyRules.create_rule(
+          token,
+          %{portfolio_id: world.portfolio.id, name: name, version: version},
+          opts
+        )
 
-    # A retired rule keeps its name field and is renamed the same way.
-    old =
-      rule!(world, "Deckel Einzeltitel", single_cap(world, %{valid_from: Date.add(today(), -30)}),
-        today: Date.add(today(), -30)
-      )
+      rule
+    end
 
-    {:ok, _} = PolicyRules.retire_rule(Actor.owner_ui(), old, %{})
-    {:ok, view, _html} = live(conn, "/risk")
+    own = policy_rule!(world, "Barreserve", cash_floor())
+    shared = past_rule!(world, "Liquiditätsreserve halten", cash_floor(), 30)
+    {:ok, _} = PolicyRules.add_version(token, shared, cash_floor(%{threshold: "4"}))
+    by_token.("Bald", cash_floor(%{valid_from: from_today(10)}), [])
+    past = from_today(-30)
+    retired = by_token.("Alte Reserve", cash_floor(%{valid_from: past}), today: past)
+    {:ok, _} = PolicyRules.retire_rule(Actor.owner_ui(), retired, %{})
 
-    view
-    |> element("#policy-rules-retired button[phx-value-id='#{old.id}']")
-    |> render_click()
+    view = open(conn, "/risk")
+    words = &text(&1, row(&2) <> " .policy-rule__words")
 
-    view
-    |> form("#policy-rule-form", rule: %{name: "Alter Deckel Einzeltitel"})
-    |> render_submit()
+    assert words.(view, own) == "Weight · Cash · Floor · Warning"
+    assert words.(view, shared) == "Weight · Cash · Floor · Warning · Version in force by: Agent"
 
-    assert has_element?(view, "#policy-rules-retired", "Alter Deckel Einzeltitel")
-    assert length(PolicyRules.get_rule(old.id).versions) == 1
+    for list <- ~w(scheduled retired) do
+      assert text(view, "#policy-rules-#{list} li .muted") =~
+               ~r/ · 5\.0\x{A0}% · Version by: Agent$/u,
+             list
+    end
 
-    # On a German page the dialog says it in German.
-    conn =
-      PortfolixirWeb.PreferenceCookieHelpers.put_preference_cookie(
-        conn,
-        "portfolixir_locale",
-        "de"
-      )
+    edit(view, shared)
 
-    {:ok, view, _html} = live(conn, "/risk")
-    view |> element("#policy-findings button[phx-value-id='#{rule.id}']") |> render_click()
-    html = view |> form("#policy-rule-form", rule: %{name: "Barreserve"}) |> render_change()
-    assert html =~ "Nur der Name ändert sich: Speichern legt keine neue Version an."
-    assert has_element?(view, "dialog#policy-rule-dialog button[type=submit]", "Namen speichern")
+    assert texts(view, "#{@dialog} ol.policy-rule-versions[role='list'] li") == [
+             "Version 1 · #{Format.date(past)} – #{Format.date(from_today(-1))} · 5.0\u00A0% · " <>
+               "Warning · Operator",
+             "Version 2 · from #{Format.date(today())} · 4.0\u00A0% · Warning · Agent"
+           ]
+
+    assert text(view, "[data-role='policy-rule-version-note']") =~
+             "Saving creates version 3. Version 2 (4.0\u00A0%) is in force since today"
+
+    assert conn |> german() |> open("/risk") |> words.(shared) ==
+             "Gewicht · Cash · Untergrenze · Warnung · Version in Kraft von: Agent"
+  end
+
+  # User story (security review 2026-10-12, H14; T-16; board 03):
+  # As the operator whose agent can rename my rules with its token,
+  # I want the name an agent gave marked as its own, in the list and in the
+  # dialog, apart from who wrote the version,
+  # so that I do not read the agent's label as mine.
+  #
+  # Acceptance criteria:
+  # - A rule a token renamed carries "Named by: Agent" beside its name and
+  #   at the head of its dialog, while its words line and its version list
+  #   keep the operator as the version's author.
+  # - A rule the operator renamed last carries no mark in either place.
+  test "a name an API token gave is marked as the agent's, the operator's is not", %{conn: conn} do
+    world = rules_world()
+
+    rename = fn actor, rule, name ->
+      {:ok, renamed} = PolicyRules.rename_rule(actor, rule, %{"name" => name})
+      renamed
+    end
+
+    token = Actor.api_token_rw("mcp")
+    agents = policy_rule!(world, "Einzeltitel höchstens 10 %", single_cap(world))
+    own = policy_rule!(world, "Barreserve", cash_floor())
+    rename.(token, agents, "Vom Agenten benannt")
+    rename.(Actor.owner_ui(), rename.(token, own, "Vom Agenten benannt"), "Selbst benannt")
+
+    view = open(conn, "/risk")
+
+    for {rule, name, marks} <- [
+          {agents, "Vom Agenten benannt", ["· Named by: Agent"]},
+          {own, "Selbst benannt", []}
+        ] do
+      row = view |> document() |> Floki.find(row(rule))
+      assert text(row, ".policy-rule__name") == name
+      assert name_marks(row) == marks, name
+      assert Floki.find(row, "[data-role='policy-rule-author']") == [], name
+
+      dialog = view |> edit(rule) |> element(@dialog) |> document()
+      assert text(dialog, "h2") =~ name
+      assert name_marks(dialog) == marks, name
+      assert texts(dialog, "[data-role='policy-rule-version-author']") == ["· Operator"], name
+      press(view, "Cancel")
+    end
   end
 end

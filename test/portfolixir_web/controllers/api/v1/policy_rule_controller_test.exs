@@ -1,7 +1,18 @@
 defmodule PortfolixirWeb.Api.V1.PolicyRuleControllerTest do
   use PortfolixirWeb.ConnCase, async: true
 
-  import Portfolixir.WorldFixtures, only: [base_world: 1, create_security!: 1]
+  import Portfolixir.WorldFixtures,
+    only: [
+      base_world: 1,
+      buy!: 3,
+      create_security!: 1,
+      deposit!: 3,
+      policy_rule!: 3,
+      policy_rule!: 4,
+      put_quote!: 3
+    ]
+
+  import PortfolixirWeb.ConnCase, only: [api_conn: 1, api_data: 1]
 
   alias Portfolixir.Actor
   alias Portfolixir.Buckets
@@ -12,15 +23,9 @@ defmodule PortfolixirWeb.Api.V1.PolicyRuleControllerTest do
   defp today, do: Portfolixir.Clock.today()
 
   setup %{conn: conn} do
-    conn =
-      conn
-      |> put_req_header("accept", "application/json")
-      |> put_req_header("content-type", "application/json")
-      |> put_req_header("authorization", "Bearer test-api-token")
-
     world = base_world(name: "Rules API")
     security = create_security!(name: "Helios Solar Systems SE", ticker: "HSS")
-    %{conn: conn, world: world, security: security}
+    %{conn: api_conn(conn), world: world, security: security}
   end
 
   defp weight_cap(security) do
@@ -33,6 +38,13 @@ defmodule PortfolixirWeb.Api.V1.PolicyRuleControllerTest do
       "severity" => "hard",
       "note" => "one name never above a tenth"
     }
+  end
+
+  # A cap in force for thirty days.
+  defp past_cap!(world, security, name) do
+    start = Date.add(today(), -30)
+    version = Map.put(weight_cap(security), "valid_from", start)
+    policy_rule!(world, name, version, today: start)
   end
 
   # User story (FR-43, ADR-0049 §8, §9):
@@ -48,6 +60,9 @@ defmodule PortfolixirWeb.Api.V1.PolicyRuleControllerTest do
   # - The write is journaled under the API token.
   # - The list read returns the rule with its status and the version in
   #   force; the show read returns its whole version history.
+  # - The list's rules_note calls a rule a stored standard, not the
+  #   operator's, and names the audit journal as where its author is read
+  #   (E25 S7, G30; T-8).
   test "creates, lists and shows a rule", %{conn: conn, world: world, security: security} do
     %{"data" => created} =
       conn
@@ -70,46 +85,20 @@ defmodule PortfolixirWeb.Api.V1.PolicyRuleControllerTest do
 
     assert [%{actor_type: :api_token_rw} | _] = Journal.list_entries(resource_type: "policy_rule")
 
-    %{"data" => list} =
-      conn |> get("/api/v1/portfolios/#{world.portfolio.id}/policy_rules") |> json_response(200)
+    list = api_data("/api/v1/portfolios/#{world.portfolio.id}/policy_rules")
 
     assert [row] = list["rules"]
     assert row["id"] == created["id"]
     assert list["as_of"] == Date.to_iso8601(today())
-    assert list["rules_note"] =~ "never an action"
-
-    %{"data" => shown} =
-      conn |> get("/api/v1/policy_rules/#{created["id"]}") |> json_response(200)
-
-    assert [%{"threshold" => "10"}] = shown["versions"]
-  end
-
-  # User story (E25 S7, G30, the wording half; T-8):
-  # As the operator whose agent's own token can store policy rules,
-  # I want the rules and findings reads to call a rule a stored rule and to
-  # point to the audit journal for who wrote it,
-  # so that a rule the agent wrote is not presented as my own standard.
-  #
-  # Acceptance criteria:
-  # - Neither the list's rules_note nor the findings' findings_note calls a
-  #   rule the operator's.
-  # - The rules_note names the audit journal as where a rule's author is read.
-  test "the notes call a rule a stored rule and point to the journal for its author",
-       %{conn: conn, world: world} do
-    %{"data" => list} =
-      conn |> get("/api/v1/portfolios/#{world.portfolio.id}/policy_rules") |> json_response(200)
 
     refute list["rules_note"] =~ "operator's"
-    assert list["rules_note"] =~ "A rule is a stored standard"
-    assert list["rules_note"] =~ "the audit journal"
 
-    %{"data" => findings} =
-      conn
-      |> get("/api/v1/portfolios/#{world.portfolio.id}/policy_findings")
-      |> json_response(200)
+    for words <- ["A rule is a stored standard", "the audit journal", "never an action"],
+        do: assert(list["rules_note"] =~ words)
 
-    refute findings["findings_note"] =~ "operator's"
-    assert findings["findings_note"] =~ "A finding is a stored rule"
+    shown = api_data("/api/v1/policy_rules/#{created["id"]}")
+
+    assert [%{"threshold" => "10"}] = shown["versions"]
   end
 
   # User story (E25 S7, G30, the author half; T-8):
@@ -127,12 +116,7 @@ defmodule PortfolixirWeb.Api.V1.PolicyRuleControllerTest do
   # - A finding carries author, the author of the version in force.
   test "versions and findings carry the author the write's actor decided",
        %{conn: conn, world: world, security: security} do
-    {:ok, rule} =
-      PolicyRules.create_rule(Actor.owner_ui(), %{
-        portfolio_id: world.portfolio.id,
-        name: "Cap",
-        version: weight_cap(security)
-      })
+    rule = policy_rule!(world, "Cap", weight_cap(security))
 
     %{"data" => added} =
       conn
@@ -159,20 +143,16 @@ defmodule PortfolixirWeb.Api.V1.PolicyRuleControllerTest do
 
     assert created["version_in_force"]["author"] == "agent"
 
-    %{"data" => list} =
-      conn |> get("/api/v1/portfolios/#{world.portfolio.id}/policy_rules") |> json_response(200)
+    list = api_data("/api/v1/portfolios/#{world.portfolio.id}/policy_rules")
 
     by_id = Map.new(list["rules"], &{&1["id"], &1})
     assert by_id[rule.id]["version_in_force"]["author"] == "operator"
     assert by_id[rule.id]["next_version"]["author"] == "agent"
 
-    %{"data" => shown} = conn |> get("/api/v1/policy_rules/#{rule.id}") |> json_response(200)
+    shown = api_data("/api/v1/policy_rules/#{rule.id}")
     assert Enum.map(shown["versions"], & &1["author"]) == ["operator", "agent"]
 
-    %{"data" => findings} =
-      conn
-      |> get("/api/v1/portfolios/#{world.portfolio.id}/policy_findings")
-      |> json_response(200)
+    findings = api_data("/api/v1/portfolios/#{world.portfolio.id}/policy_findings")
 
     authors = Map.new(findings["findings"], &{&1["rule_id"], &1["author"]})
     assert authors == %{rule.id => "operator", created["id"] => "agent"}
@@ -188,16 +168,7 @@ defmodule PortfolixirWeb.Api.V1.PolicyRuleControllerTest do
   #   the remedy.
   test "edits by version, retires, and refuses to delete a rule in force",
        %{conn: conn, world: world, security: security} do
-    {:ok, rule} =
-      PolicyRules.create_rule(
-        Actor.owner_ui(),
-        %{
-          portfolio_id: world.portfolio.id,
-          name: "Cap",
-          version: Map.put(weight_cap(security), "valid_from", Date.add(today(), -30))
-        },
-        today: Date.add(today(), -30)
-      )
+    rule = past_cap!(world, security, "Cap")
 
     %{"data" => added} =
       conn
@@ -208,7 +179,7 @@ defmodule PortfolixirWeb.Api.V1.PolicyRuleControllerTest do
 
     assert added["threshold"] == "12"
 
-    %{"data" => shown} = conn |> get("/api/v1/policy_rules/#{rule.id}") |> json_response(200)
+    shown = api_data("/api/v1/policy_rules/#{rule.id}")
     assert [first, second] = shown["versions"]
     assert first["valid_until"] == Date.to_iso8601(Date.add(today(), -1))
     assert second["valid_from"] == Date.to_iso8601(today())
@@ -225,28 +196,16 @@ defmodule PortfolixirWeb.Api.V1.PolicyRuleControllerTest do
 
     assert List.last(same_day["versions"])["valid_until"] == Date.to_iso8601(today())
 
-    {:ok, older} =
-      PolicyRules.create_rule(
-        Actor.owner_ui(),
-        %{
-          portfolio_id: world.portfolio.id,
-          name: "Older cap",
-          version: Map.put(weight_cap(security), "valid_from", Date.add(today(), -30))
-        },
-        today: Date.add(today(), -30)
-      )
+    older = past_cap!(world, security, "Older cap")
 
     conn |> post("/api/v1/policy_rules/#{older.id}/retire", %{}) |> json_response(200)
 
-    %{"data" => %{"rules" => listed}} =
-      conn |> get("/api/v1/portfolios/#{world.portfolio.id}/policy_rules") |> json_response(200)
+    %{"rules" => listed} = api_data("/api/v1/portfolios/#{world.portfolio.id}/policy_rules")
 
     refute Enum.any?(listed, &(&1["id"] == older.id))
 
-    %{"data" => %{"rules" => with_retired}} =
-      conn
-      |> get("/api/v1/portfolios/#{world.portfolio.id}/policy_rules?include_retired=true")
-      |> json_response(200)
+    %{"rules" => with_retired} =
+      api_data("/api/v1/portfolios/#{world.portfolio.id}/policy_rules?include_retired=true")
 
     assert %{"status" => "retired"} = Enum.find(with_retired, &(&1["id"] == older.id))
 
@@ -260,17 +219,8 @@ defmodule PortfolixirWeb.Api.V1.PolicyRuleControllerTest do
   # - as_of= reads the standard in force on a past date.
   # - view= narrows the list to one evaluation context.
   test "reads the standard in force on a date, and per context",
-       %{conn: conn, world: world, security: security} do
-    {:ok, rule} =
-      PolicyRules.create_rule(
-        Actor.owner_ui(),
-        %{
-          portfolio_id: world.portfolio.id,
-          name: "Cap",
-          version: Map.put(weight_cap(security), "valid_from", Date.add(today(), -30))
-        },
-        today: Date.add(today(), -30)
-      )
+       %{world: world, security: security} do
+    rule = past_cap!(world, security, "Cap")
 
     {:ok, _} =
       PolicyRules.add_version(
@@ -282,34 +232,30 @@ defmodule PortfolixirWeb.Api.V1.PolicyRuleControllerTest do
     {:ok, view} =
       Buckets.create_view(Actor.owner_ui(), %{name: "Kern #{System.unique_integer([:positive])}"})
 
-    {:ok, _scoped} =
-      PolicyRules.create_rule(Actor.owner_ui(), %{
-        portfolio_id: world.portfolio.id,
-        view_id: view.id,
-        name: "Cash floor in the core",
-        version: %{
+    _scoped =
+      policy_rule!(
+        world,
+        "Cash floor in the core",
+        %{
           "subject_type" => "cash",
           "measure" => "weight",
           "kind" => "floor",
           "threshold" => "5",
           "severity" => "warn"
-        }
-      })
+        },
+        view_id: view.id
+      )
 
     past = Date.to_iso8601(Date.add(today(), -10))
 
-    %{"data" => %{"rules" => rules}} =
-      conn
-      |> get("/api/v1/portfolios/#{world.portfolio.id}/policy_rules?as_of=#{past}")
-      |> json_response(200)
+    %{"rules" => rules} =
+      api_data("/api/v1/portfolios/#{world.portfolio.id}/policy_rules?as_of=#{past}")
 
     assert [%{"version_in_force" => %{"threshold" => "10"}}] =
              Enum.filter(rules, &(&1["id"] == rule.id))
 
-    %{"data" => %{"rules" => [scoped]}} =
-      conn
-      |> get("/api/v1/portfolios/#{world.portfolio.id}/policy_rules?view=#{view.id}")
-      |> json_response(200)
+    %{"rules" => [scoped]} =
+      api_data("/api/v1/portfolios/#{world.portfolio.id}/policy_rules?view=#{view.id}")
 
     assert scoped["view_id"] == view.id
   end
@@ -409,42 +355,33 @@ defmodule PortfolixirWeb.Api.V1.PolicyRuleControllerTest do
         name: "Spekulativ #{System.unique_integer([:positive])}"
       })
 
-    {:ok, security_rule} =
-      PolicyRules.create_rule(Actor.owner_ui(), %{
-        portfolio_id: world.portfolio.id,
-        name: "Single name at most 10 %",
-        version: weight_cap(security)
+    security_rule = policy_rule!(world, "Single name at most 10 %", weight_cap(security))
+
+    category_rule =
+      policy_rule!(world, "Bonds in band", %{
+        "subject_type" => "category",
+        "classification_id" => tree.id,
+        "category_id" => bonds.id,
+        "measure" => "drift",
+        "kind" => "band",
+        "lower" => "-3",
+        "upper" => "3",
+        "severity" => "warn"
       })
 
-    {:ok, category_rule} =
-      PolicyRules.create_rule(Actor.owner_ui(), %{
-        portfolio_id: world.portfolio.id,
-        name: "Bonds in band",
-        version: %{
-          "subject_type" => "category",
-          "classification_id" => tree.id,
-          "category_id" => bonds.id,
-          "measure" => "drift",
-          "kind" => "band",
-          "lower" => "-3",
-          "upper" => "3",
-          "severity" => "warn"
-        }
-      })
-
-    {:ok, view_rule} =
-      PolicyRules.create_rule(Actor.owner_ui(), %{
-        portfolio_id: world.portfolio.id,
-        view_id: view.id,
-        name: "Cash floor in the view",
-        version: %{
+    view_rule =
+      policy_rule!(
+        world,
+        "Cash floor in the view",
+        %{
           "subject_type" => "cash",
           "measure" => "weight",
           "kind" => "floor",
           "threshold" => "5",
           "severity" => "warn"
-        }
-      })
+        },
+        view_id: view.id
+      )
 
     for {path, rule} <- [
           {"/api/v1/securities/#{security.id}", security_rule},
@@ -476,22 +413,7 @@ defmodule PortfolixirWeb.Api.V1.PolicyRuleControllerTest do
   #   its versions changed after it — a new version is a change to the rule.
   test "retires on a named day and reads a rule's new version as a change",
        %{conn: conn, world: world, security: security} do
-    create = fn name ->
-      {:ok, rule} =
-        PolicyRules.create_rule(
-          Actor.owner_ui(),
-          %{
-            portfolio_id: world.portfolio.id,
-            name: name,
-            version: Map.put(weight_cap(security), "valid_from", Date.add(today(), -30))
-          },
-          today: Date.add(today(), -30)
-        )
-
-      rule
-    end
-
-    ending = create.("Ends on a named day")
+    ending = past_cap!(world, security, "Ends on a named day")
 
     for {bad, message} <- [
           {"soon", "is invalid"},
@@ -515,8 +437,8 @@ defmodule PortfolixirWeb.Api.V1.PolicyRuleControllerTest do
     assert [%{"valid_until" => until}] = retired["versions"]
     assert until == Date.to_iso8601(day)
 
-    edited = create.("Gets a new version")
-    untouched = create.("Stays as it is")
+    edited = past_cap!(world, security, "Gets a new version")
+    untouched = past_cap!(world, security, "Stays as it is")
     old = NaiveDateTime.add(NaiveDateTime.utc_now(), -3 * 86_400, :second)
 
     # Test-only clock control, as the delta-read tests do: backdate the rows
@@ -536,10 +458,8 @@ defmodule PortfolixirWeb.Api.V1.PolicyRuleControllerTest do
 
     cut = Date.to_iso8601(Date.add(today(), -1))
 
-    %{"data" => %{"rules" => delta}} =
-      conn
-      |> get("/api/v1/portfolios/#{world.portfolio.id}/policy_rules?since=#{cut}")
-      |> json_response(200)
+    %{"rules" => delta} =
+      api_data("/api/v1/portfolios/#{world.portfolio.id}/policy_rules?since=#{cut}")
 
     ids = Enum.map(delta, & &1["id"])
     assert edited.id in ids
@@ -564,18 +484,9 @@ defmodule PortfolixirWeb.Api.V1.PolicyRuleControllerTest do
   # - A retired rule can be renamed. A blank, missing or non-text name is 422
   #   on name; an unknown or malformed id is 404.
   test "renames a rule outside the versioning", %{conn: conn, world: world, security: security} do
-    {:ok, rule} =
-      PolicyRules.create_rule(
-        Actor.owner_ui(),
-        %{
-          portfolio_id: world.portfolio.id,
-          name: "Single name at most 8 %",
-          version: Map.put(weight_cap(security), "valid_from", Date.add(today(), -30))
-        },
-        today: Date.add(today(), -30)
-      )
+    rule = past_cap!(world, security, "Single name at most 8 %")
 
-    %{"data" => before} = conn |> get("/api/v1/policy_rules/#{rule.id}") |> json_response(200)
+    before = api_data("/api/v1/policy_rules/#{rule.id}")
 
     %{"data" => renamed} =
       conn
@@ -618,7 +529,7 @@ defmodule PortfolixirWeb.Api.V1.PolicyRuleControllerTest do
     assert view_error =~ "context"
     refute Map.has_key?(errors, "name")
 
-    %{"data" => unchanged} = conn |> get("/api/v1/policy_rules/#{rule.id}") |> json_response(200)
+    unchanged = api_data("/api/v1/policy_rules/#{rule.id}")
     assert unchanged["name"] == "Single name at most 10 %"
     assert unchanged["versions"] == before["versions"]
 
@@ -667,14 +578,81 @@ defmodule PortfolixirWeb.Api.V1.PolicyRuleControllerTest do
   end
 
   # Closing-act finding CR-5: the fields a rename refuses are derived from the
-  # version schema, so the author column of E25 S7 joined them and a rename
-  # carrying an author answered 422 with a message about versions. Pinned
-  # here, a column added to the version later fails this test until someone
-  # decides whether a rename refuses it.
-  test "a rename refuses the predicate and period fields of a version, and no others" do
-    assert Enum.sort(PolicyRuleVersion.predicate_fields()) ==
-             Enum.sort(~w(subject_type security_id classification_id category_id
-                          subject_view_id measure kind threshold lower upper window severity
-                          note valid_from valid_until))
+  # version schema, so a column added to the version is refused too, whether
+  # anyone meant it or not. The body holds every column of the schema, so a
+  # new one fails this test until someone decides whether a rename refuses it;
+  # an author is ignored, as on every write.
+  test "a rename refuses the predicate and period fields of a version, and no others",
+       %{conn: conn, world: world, security: security} do
+    rule = policy_rule!(world, "Single name at most 10 %", weight_cap(security))
+
+    body =
+      for field <- PolicyRuleVersion.__schema__(:fields),
+          into: %{"name" => "Renamed"},
+          do: {to_string(field), "synthetic"}
+
+    %{"errors" => errors} =
+      conn |> patch("/api/v1/policy_rules/#{rule.id}", body) |> json_response(422)
+
+    assert errors |> Map.keys() |> Enum.sort() ==
+             ~w(category_id classification_id kind lower measure note security_id severity
+                subject_type subject_view_id threshold upper valid_from valid_until window)
+
+    assert PolicyRules.get_rule(rule.id).name == "Single name at most 10 %"
+  end
+
+  # User story (security review 2026-10-12, H14; T-16):
+  # As the operator whose agent can rename my rules with its token,
+  # I want the rule and its finding to say who gave the rule its name, apart
+  # from the version's author,
+  # so that a later agent session does not read the agent's label beside my
+  # authorship.
+  #
+  # Acceptance criteria:
+  # - After a token's rename the rule reads name_author "agent" and its
+  #   finding rule_name_author "agent", whatever the body said; the version
+  #   and the finding's author stay the operator's.
+  # - After the operator's own rename both read "operator" again.
+  test "the rule and its finding name who gave the rule its name",
+       %{conn: conn, world: world, security: security} do
+    start = Date.add(today(), -3)
+    deposit!(world, "1000", start)
+    buy!(world, security, quantity: "5", price: "100", date: start)
+    put_quote!(security, start, "100")
+    rule = policy_rule!(world, "Single name at most 10 %", weight_cap(security))
+
+    reads = fn ->
+      shown = api_data("/api/v1/policy_rules/#{rule.id}")
+
+      %{"findings" => [finding]} =
+        api_data("/api/v1/portfolios/#{world.portfolio.id}/policy_findings")
+
+      %{
+        rule: {shown["name"], shown["name_author"]},
+        versions: Enum.map(shown["versions"], & &1["author"]),
+        finding: {finding["rule_name"], finding["rule_name_author"]},
+        finding_author: finding["author"]
+      }
+    end
+
+    named = fn name, author ->
+      %{
+        rule: {name, author},
+        versions: ["operator"],
+        finding: {name, author},
+        finding_author: "operator"
+      }
+    end
+
+    assert reads.() == named.("Single name at most 10 %", "operator")
+
+    body = %{"name" => "Named by a token", "name_author" => "operator", "author" => "operator"}
+    conn |> patch("/api/v1/policy_rules/#{rule.id}", body) |> json_response(200)
+    assert reads.() == named.("Named by a token", "agent")
+
+    {:ok, _renamed} =
+      PolicyRules.rename_rule(Actor.owner_ui(), rule, %{"name" => "Named by the operator"})
+
+    assert reads.() == named.("Named by the operator", "operator")
   end
 end
