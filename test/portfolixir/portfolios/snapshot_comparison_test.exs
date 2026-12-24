@@ -246,6 +246,34 @@ defmodule Portfolixir.Portfolios.SnapshotComparisonTest do
              for({name, _base, _currency, _rate, _closes, worth} <- table, do: {name, worth})
   end
 
+  # User story (ADR-0027, ADR-0007):
+  # As a local portfolio maintainer who looks the day after taking a snapshot,
+  # I want the frozen holdings read at that day's price and exchange rate,
+  # so that their first move is not hidden until a later one is stored.
+  #
+  # Acceptance criteria:
+  # - A close and a rate dated the day after the snapshot's day both count on
+  #   that day, and neither on the snapshot's.
+  test "the day after the snapshot reads its own price and its own rate" do
+    world = base_world(cash_currency: "NZD")
+    security = create_security!(name: "Kiwi Ltd", ticker: nil, currency: "NZD")
+    next_day = Date.add(@as_of, 1)
+
+    buy!(world, security, quantity: "6", price: "90", date: ~D[2026-01-05], currency: "NZD")
+
+    put_quotes!(security, [{@as_of, "100"}, {next_day, "110"}])
+    put_rate!("NZD", @as_of, "2")
+    put_rate!("NZD", next_day, "1.5")
+
+    comparison = compare!(world, snapshot!(@as_of), next_day)
+
+    # 6 x 100 / 2, then 6 x 110 / 1.5: 330 at the old rate, 400 at the old price.
+    assert Enum.map(comparison.series, &{&1.date, digits(&1.snapshot_value)}) ==
+             [{@as_of, "300"}, {next_day, "440"}]
+
+    assert {digits(comparison.as_of_value), digits(comparison.current_value)} == {"300", "440"}
+  end
+
   # User story (#1473, ADR-0051's amendment of 2026-11-21, item 1):
   # As the operator asking whether I would have done better keeping what I had,
   # I want a stored close of 0 or below read as no price on the snapshot side,
@@ -285,20 +313,24 @@ defmodule Portfolixir.Portfolios.SnapshotComparisonTest do
   # split-sized cliff.
   #
   # Acceptance criteria:
-  # - A split before the snapshot's day is in the frozen quantity already and
-  #   moves nothing.
+  # - A split before the snapshot's day, or on it, is in the frozen quantity
+  #   already: it scales neither the quantity nor the price again.
   test "across a split the frozen holdings keep their value, on either basis of closes" do
-    # The same two prices, 110 before a split of 10 for 1 and 12.10 after it.
+    # The same two prices, 110 before a split of 10 for 1 and 12.10 after it:
+    # the source, the day of an earlier split of 2 for 1 and the close stored
+    # for the 14th, the day before the snapshot's.
     table = [
-      {"as traded", "manual", "110"},
-      {"adjusted by the provider", "coingecko", "11"}
+      {"as traded", "manual", ~D[2026-01-20], "110"},
+      {"adjusted by the provider", "coingecko", ~D[2026-01-20], "11"},
+      {"as traded, split on the snapshot's day", "manual", @as_of, "220"},
+      {"adjusted, split on the snapshot's day", "coingecko", @as_of, "11"}
     ]
 
-    for {name, source, before_split} <- table do
+    for {name, source, first_split, before_split} <- table do
       world = base_world(name: name)
       security = create_security!(name: name, ticker: nil)
       buy!(world, security, quantity: "5", price: "200", date: ~D[2026-01-05])
-      split!(security, ~D[2026-01-20], {2, 1})
+      split!(security, first_split, {2, 1})
       put_quote!(security, ~D[2026-02-14], before_split, source)
       put_quote!(security, ~D[2026-03-05], "12.1", source)
       split!(security, ~D[2026-03-01], {10, 1})
