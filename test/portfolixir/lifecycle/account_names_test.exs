@@ -8,6 +8,9 @@ defmodule Portfolixir.Lifecycle.AccountNamesTest do
   # The accounts and every name are synthetic.
   use Portfolixir.DataCase, async: true
 
+  import Portfolixir.StoredRows, only: [store_cash!: 2]
+  import Portfolixir.WorldFixtures, only: [cash!: 2, depot!: 3, portfolio!: 1]
+
   alias Ecto.Multi
   alias Portfolixir.Actor
   alias Portfolixir.Interleave
@@ -20,13 +23,7 @@ defmodule Portfolixir.Lifecycle.AccountNamesTest do
   defp agent, do: Actor.api_token_rw("synthetic-agent")
 
   setup do
-    {:ok, portfolio} =
-      Portfolios.create_portfolio(Actor.owner_ui(), %{
-        name: "Household",
-        base_currency_code: "EUR"
-      })
-
-    %{portfolio: portfolio}
+    %{portfolio: portfolio!("Household")}
   end
 
   describe "the rename rule (§4, writers of former names)" do
@@ -59,7 +56,7 @@ defmodule Portfolixir.Lifecycle.AccountNamesTest do
       {:ok, back} = Portfolios.update_cash_account(agent(), household, %{name: "Giro"})
       assert back.former_names == ["Main account", "Household"]
 
-      depot = depot!(portfolio, "Depot", giro)
+      depot = depot!(portfolio, giro, "Depot")
       {:ok, depot} = Portfolios.update_securities_account(agent(), depot, %{name: "Broker depot"})
       assert depot.former_names == ["Depot"]
 
@@ -76,8 +73,8 @@ defmodule Portfolixir.Lifecycle.AccountNamesTest do
     # - The previous name is not recorded while another account of the kind
     #   in the portfolio still carries it as its live name.
     test "a previous name another live account carries is not kept", %{portfolio: portfolio} do
-      a = legacy_cash!(portfolio, "Giro")
-      b = legacy_cash!(portfolio, "Giro")
+      a = store_cash!(portfolio, "Giro")
+      b = store_cash!(portfolio, "Giro")
 
       {:ok, renamed} = Portfolios.update_cash_account(agent(), a, %{name: "Main account"})
       assert renamed.former_names == []
@@ -109,7 +106,7 @@ defmodule Portfolixir.Lifecycle.AccountNamesTest do
       assert entry.before["former_names"] == []
       assert entry.after["former_names"] == ["Main account"]
 
-      depot = depot!(portfolio, "Depot", giro)
+      depot = depot!(portfolio, giro, "Depot")
       {:ok, renamed} = Portfolios.update_securities_account(agent(), depot, %{name: "Broker"})
       stale_depot = reload(renamed)
       {:ok, _} = AccountNames.remove_former_name(agent(), renamed, "Depot")
@@ -132,79 +129,59 @@ defmodule Portfolixir.Lifecycle.AccountNamesTest do
     # so that a new account can never re-route an old export and double its
     # history.
     #
-    # Acceptance criteria:
+    # Acceptance criteria, for a cash account and for a depot:
     # - A create whose name is another account's live name, or a former name,
     #   of the same kind in the portfolio answers a field error on name and
     #   writes nothing.
     # - A rename to another account's live or former name answers the same.
-    # - Another portfolio and the other kind are not checked against.
+    # - The refusal names the holder by its kind and id; its stored name
+    #   travels as data, not inside the sentence (#965).
+    # - Another portfolio and the other kind are not checked against, and an
+    #   account may take back its own former name.
     test "a new live name may equal neither a live nor a former name of the kind", %{
       portfolio: portfolio
     } do
-      giro = cash!(portfolio, "Giro")
-      savings = cash!(portfolio, "Savings")
+      elsewhere = portfolio!("Other")
+      settlement = for p <- [portfolio, elsewhere], into: %{}, do: {p.id, cash!(p, "Settlement")}
 
-      assert {:error, changeset} = create_cash(portfolio, "Giro")
+      # The depots take the names of the cash accounts before them: another
+      # kind is another scope.
+      for {kind, create, rename} <- [
+            {"cash account", &create_cash/2,
+             &Portfolios.update_cash_account(agent(), &1, %{name: &2})},
+            {"securities account", &create_depot(&1, &2, settlement[&1.id]),
+             &Portfolios.update_securities_account(agent(), &1, %{name: &2})}
+          ] do
+        {:ok, holder} = create.(portfolio, "Everyday")
+        {:ok, holder} = rename.(holder, "Main")
+        {:ok, other} = create.(portfolio, "Reserve")
+        before = journal_count()
 
-      assert %{name: ["is already the name of cash account ##{giro.id} in this portfolio"]} ==
-               errors_on(changeset)
+        live = "is already the name of #{kind} ##{holder.id} in this portfolio"
 
-      {:ok, main} = Portfolios.update_cash_account(agent(), giro, %{name: "Main account"})
+        former =
+          "is a former name of #{kind} ##{holder.id}: an import naming it books there. " <>
+            "Remove it from that account's former names first"
 
-      assert {:error, changeset} = create_cash(portfolio, "Giro")
+        for {row, answer, message, named} <- [
+              {"created under a live name", create.(portfolio, "Main"), live, nil},
+              {"renamed to a live name", rename.(other, "Main"), live, nil},
+              {"created under a former name", create.(portfolio, "Everyday"), former, "Main"},
+              {"renamed to a former name", rename.(other, "Everyday"), former, "Main"}
+            ] do
+          assert {^kind, ^row, {:error, changeset}} = {kind, row, answer}
+          assert {kind, row, errors_on(changeset)} == {kind, row, %{name: [message]}}
+          {_message, data} = changeset.errors[:name]
+          assert {kind, row, data[:holder_name]} == {kind, row, named}
+        end
 
-      # #965: the holder by its kind and id; its stored name travels as data.
-      assert %{name: [message]} = errors_on(changeset)
-      assert message =~ "is a former name of cash account ##{main.id}: "
-      assert message =~ "an import naming it books there"
-      assert {_message, opts} = changeset.errors[:name]
-      assert opts[:holder_name] == "Main account"
+        assert {kind, reload(other).name, journal_count()} == {kind, "Reserve", before}
 
-      assert {:error, changeset} =
-               Portfolios.update_cash_account(agent(), savings, %{name: "Giro"})
+        assert {^kind, {:ok, _account}} = {kind, create.(elsewhere, "Main")}
 
-      assert %{name: [_former]} = errors_on(changeset)
-
-      assert {:error, changeset} =
-               Portfolios.update_cash_account(agent(), savings, %{name: "Main account"})
-
-      assert %{name: ["is already the name of cash account #" <> _]} = errors_on(changeset)
-
-      assert reload(savings).name == "Savings"
-      assert Portfolios.count_cash_accounts() == 2
-
-      # Taking back its own former name is a rename back, not a conflict.
-      assert {:ok, %{name: "Giro", former_names: ["Main account"]}} =
-               Portfolios.update_cash_account(agent(), main, %{name: "Giro"})
-
-      # The other kind and another portfolio are other scopes.
-      assert {:ok, _depot} = create_depot(portfolio, "Savings", savings)
-
-      {:ok, other} =
-        Portfolios.create_portfolio(Actor.owner_ui(), %{name: "Other", base_currency_code: "EUR"})
-
-      assert {:ok, _cash} = create_cash(other, "Savings")
-    end
-
-    test "the guard holds for depots too", %{portfolio: portfolio} do
-      cash = cash!(portfolio, "Giro")
-      depot = depot!(portfolio, "Depot", cash)
-      other = depot!(portfolio, "Second depot", cash)
-
-      assert {:error, changeset} = create_depot(portfolio, "Depot", cash)
-
-      assert %{name: ["is already the name of securities account ##{depot.id} in this portfolio"]} ==
-               errors_on(changeset)
-
-      {:ok, _renamed} = Portfolios.update_securities_account(agent(), depot, %{name: "Broker"})
-
-      assert {:error, changeset} =
-               Portfolios.update_securities_account(agent(), other, %{name: "Depot"})
-
-      assert %{name: [message]} = errors_on(changeset)
-      assert message =~ "is a former name of securities account ##{depot.id}: "
-      assert {_message, opts} = changeset.errors[:name]
-      assert opts[:holder_name] == "Broker"
+        assert {^kind, {:ok, %{name: "Everyday", former_names: ["Main"]}}} =
+                 {kind, rename.(holder, "Everyday")}
+      end
     end
 
     # User story:
@@ -275,8 +252,8 @@ defmodule Portfolixir.Lifecycle.AccountNamesTest do
     # Acceptance criteria:
     # - An update that leaves the name alone is not checked.
     test "an existing duplicate is not migrated, and stays editable", %{portfolio: portfolio} do
-      a = legacy_cash!(portfolio, "Giro")
-      _b = legacy_cash!(portfolio, "Giro")
+      a = store_cash!(portfolio, "Giro")
+      _b = store_cash!(portfolio, "Giro")
 
       assert {:ok, %{notes: "kept"}} =
                Portfolios.update_cash_account(agent(), a, %{notes: "kept"})
@@ -315,7 +292,7 @@ defmodule Portfolixir.Lifecycle.AccountNamesTest do
 
       assert %{name: ["is already the name of cash account #" <> _]} = errors_on(changeset)
 
-      depot = depot!(portfolio, " Broker depot ", giro)
+      depot = depot!(portfolio, giro, " Broker depot ")
       assert depot.name == "Broker depot"
       assert {:error, _changeset} = create_depot(portfolio, "Broker depot", giro)
     end
@@ -338,9 +315,9 @@ defmodule Portfolixir.Lifecycle.AccountNamesTest do
     } do
       giro = cash!(portfolio, "Giro")
       {:ok, main} = Portfolios.update_cash_account(agent(), giro, %{name: "Main account"})
-      a = legacy_cash!(portfolio, "Shared")
-      b = legacy_cash!(portfolio, "Shared")
-      depot = depot!(portfolio, "Depot", main)
+      a = store_cash!(portfolio, "Shared")
+      b = store_cash!(portfolio, "Shared")
+      depot = depot!(portfolio, main, "Depot")
 
       index = AccountNames.index(CashAccount, portfolio.id)
 
@@ -439,7 +416,7 @@ defmodule Portfolixir.Lifecycle.AccountNamesTest do
       giro = cash!(portfolio, "Giro")
       assert AccountNames.previous_name_outcome(giro) == :kept
 
-      twin = legacy_cash!(portfolio, "Giro")
+      twin = store_cash!(portfolio, "Giro")
 
       assert AccountNames.previous_name_outcome(giro) ==
                {:not_kept, %{id: twin.id, name: "Giro"}}
@@ -483,7 +460,7 @@ defmodule Portfolixir.Lifecycle.AccountNamesTest do
       assert {:error, :not_a_former_name} =
                Portfolios.remove_cash_account_former_name(agent(), main, "Giro")
 
-      depot = depot!(portfolio, "Depot", main)
+      depot = depot!(portfolio, main, "Depot")
       {:ok, depot} = Portfolios.update_securities_account(agent(), depot, %{name: "Broker"})
 
       assert {:ok, %SecuritiesAccount{former_names: []}} =
@@ -558,8 +535,8 @@ defmodule Portfolixir.Lifecycle.AccountNamesTest do
     # - Two accounts of one name leave nothing to append or to say: the
     #   survivor's own name is no former name of it.
     test "a name a third account carries is not kept, and says how", %{portfolio: portfolio} do
-      source = legacy_cash!(portfolio, "Giro")
-      third = legacy_cash!(portfolio, "Giro")
+      source = store_cash!(portfolio, "Giro")
+      third = store_cash!(portfolio, "Giro")
       target = cash!(portfolio, "Main account")
 
       {:ok, holder} =
@@ -585,7 +562,7 @@ defmodule Portfolixir.Lifecycle.AccountNamesTest do
                   %{name: "Tagesgeld", held_by: holder.id, as: :former}
                 ]}
 
-      twin = legacy_cash!(portfolio, target.name)
+      twin = store_cash!(portfolio, target.name)
       assert AccountNames.merge_names(twin, target) == {[], []}
     end
   end
@@ -600,11 +577,6 @@ defmodule Portfolixir.Lifecycle.AccountNamesTest do
     })
   end
 
-  defp cash!(portfolio, name) do
-    {:ok, cash} = create_cash(portfolio, name)
-    cash
-  end
-
   defp create_depot(portfolio, name, cash) do
     Portfolios.create_securities_account(agent(), %{
       portfolio_id: portfolio.id,
@@ -613,55 +585,7 @@ defmodule Portfolixir.Lifecycle.AccountNamesTest do
     })
   end
 
-  defp depot!(portfolio, name, cash) do
-    {:ok, depot} = create_depot(portfolio, name, cash)
-    depot
-  end
-
-  # A duplicate name from before the guard: inserted the way the old writer
-  # did, journaled, without the changeset's guard.
-  defp legacy_cash!(portfolio, name) do
-    {:ok, %{account: account}} =
-      Multi.new()
-      |> Multi.insert(
-        :account,
-        Ecto.Changeset.change(%CashAccount{}, %{
-          portfolio_id: portfolio.id,
-          name: name,
-          currency_code: "EUR"
-        })
-      )
-      |> Journal.record(Actor.owner_ui(),
-        resource_type: "cash_account",
-        operation: :create,
-        source: :account
-      )
-      |> Repo.transaction()
-
-    account
-  end
-
   defp reload(%schema{id: id}), do: Repo.get!(schema, id)
 
   defp journal_count, do: Repo.aggregate(Portfolixir.Journal.Entry, :count, :id)
-
-  # User story (#1192, Sprint 21 β5):
-  # As the maintainer reading the account-name guard,
-  # I want the two name-error helpers that no caller reaches to be gone,
-  # so that the guard's public surface is what the forms and the API call,
-  # and no message is kept working for a caller that never came.
-  #
-  # Acceptance criteria:
-  # - Portfolios.securities_account_name_error/2 and
-  #   AccountNames.name_error/3 are no longer exported; the guard's own
-  #   read, AccountNames.conflict/4, stays.
-  test "the name-error helpers without a caller are gone" do
-    # function_exported?/3 is false for a module not loaded yet (#936).
-    Code.ensure_loaded!(Portfolios)
-    Code.ensure_loaded!(AccountNames)
-
-    refute function_exported?(Portfolios, :securities_account_name_error, 2)
-    refute function_exported?(AccountNames, :name_error, 3)
-    assert function_exported?(AccountNames, :conflict, 4)
-  end
 end

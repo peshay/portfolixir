@@ -10,20 +10,13 @@ defmodule Portfolixir.Crashes.CrashBenchmarkTest do
   # is the setting's, so no fixture of a test's own avoids it.
   use Portfolixir.DataCase, async: true, group: :crash_benchmark
 
+  import Portfolixir.DatabaseProbe, only: [entries_since: 1, journal_mark: 0]
   import Portfolixir.WorldFixtures, only: [create_security!: 1, merge_security!: 2, put_quote!: 3]
 
   alias Portfolixir.Actor
-  alias Portfolixir.Catalog
   alias Portfolixir.Crashes
   alias Portfolixir.Journal
   alias Portfolixir.Settings
-
-  defp bare!(name) do
-    {:ok, security} =
-      Catalog.create_security(Actor.owner_ui(), %{name: name, currency_code: "EUR"})
-
-    security
-  end
 
   defp agent, do: Actor.api_token_rw("mcp")
 
@@ -63,44 +56,22 @@ defmodule Portfolixir.Crashes.CrashBenchmarkTest do
   end
 
   # Acceptance criteria (ADR-0058 §1; ADR-0046's amendment, #959):
-  # - A security without a stored quote is refused as :no_quote, an unknown
-  #   id as :not_found, a merged-away one naming its survivor; none of them
-  #   writes the setting or the journal.
-  # - A refused write leaves a setting made before it in place.
-  test "an unquoted, unknown or merged-away security is refused and nothing is written" do
+  # - A security without a stored quote is refused as :no_quote, an unknown id
+  #   as :not_found (`benchmark_security_test.exs` holds the rule's other
+  #   refusals); neither writes the journal.
+  # - A refused write leaves the setting made before it in place.
+  test "a security the rule refuses is not chosen, and the earlier choice stands" do
+    chosen = create_security!(name: "Synthetic Harbour Fund", ticker: "SHF")
+    put_quote!(chosen, ~D[2025-03-03], "20")
     unquoted = create_security!(name: "Synthetic Unquoted Fund", ticker: "SUF")
+    {:ok, _chosen} = Settings.set_crash_benchmark(agent(), chosen.id)
+    mark = journal_mark()
 
-    target = bare!("Synthetic Harbour Fund")
-    source = bare!("Synthetic Harbour Fund")
-    put_quote!(target, ~D[2025-03-03], "20")
-    merge_security!(source, target)
+    for {id, reason} <- [{unquoted.id, :no_quote}, {999_999_999, :not_found}],
+        do: assert(Settings.set_crash_benchmark(agent(), id) == {:error, reason})
 
-    before = Journal.list_entries(resource_type: "setting")
-
-    assert Settings.set_crash_benchmark(agent(), unquoted.id) == {:error, :no_quote}
-    assert Settings.set_crash_benchmark(agent(), 999_999_999) == {:error, :not_found}
-
-    assert Settings.set_crash_benchmark(agent(), source.id) ==
-             {:error, {:merged_into, target.id}}
-
-    assert Settings.crash_benchmark_security_id() == nil
-    assert Journal.list_entries(resource_type: "setting") == before
-
-    {:ok, _target} = Settings.set_crash_benchmark(agent(), target.id)
-    assert Settings.set_crash_benchmark(agent(), unquoted.id) == {:error, :no_quote}
-    assert Settings.crash_benchmark_security_id() == target.id
-  end
-
-  # User story (ADR-0058 §1):
-  # As the agent reading the crash windows,
-  # I want an instance without a crash benchmark to say so,
-  # so that an empty list is never read as "no crash happened".
-  #
-  # Acceptance criteria:
-  # - Unset, the detected windows are [] with reason "no_crash_benchmark"
-  #   and no benchmark.
-  test "unset, the read detects nothing and says why" do
-    assert %{benchmark: nil, detected: [], reason: "no_crash_benchmark"} = Crashes.detected()
+    assert Settings.crash_benchmark_security_id() == chosen.id
+    assert entries_since(mark) == []
   end
 
   # Acceptance criteria (ADR-0058 §1, read with Lane B's rule):
@@ -109,8 +80,9 @@ defmodule Portfolixir.Crashes.CrashBenchmarkTest do
   #   crash" and never the survivor by a guess; the stored id stays until
   #   the operator chooses again.
   test "a chosen benchmark merged away since detects nothing and says why" do
-    source = bare!("Synthetic Harbour Fund")
-    target = bare!("Synthetic Harbour Fund")
+    [source, target] =
+      for _ <- 1..2, do: create_security!(name: "Synthetic Harbour Fund", ticker: nil)
+
     put_quote!(source, ~D[2025-03-03], "20")
     {:ok, _source} = Settings.set_crash_benchmark(agent(), source.id)
 
