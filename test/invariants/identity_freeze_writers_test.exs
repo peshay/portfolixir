@@ -112,6 +112,10 @@ defmodule Portfolixir.Invariants.IdentityFreezeWritersTest do
       :replay_no_write,
     {"lib/portfolixir/imports/applier.ex", :write_security, "Security.changeset"} =>
       :simulate_no_write,
+    # A cash account's or a depot's, whichever schema it is handed. The apply
+    # creates both through `Portfolios`, classified above.
+    {"lib/portfolixir/imports/applier.ex", :write_account, "schema.changeset"} =>
+      :simulate_no_write,
     {"lib/portfolixir_web/live/securities/security_form_dialog.ex", :refuse, "Security.changeset"} =>
       :check_no_write
   }
@@ -197,7 +201,8 @@ defmodule Portfolixir.Invariants.IdentityFreezeWritersTest do
   #
   # Acceptance criteria:
   # - The functions outside the three schemas that call one of their
-  #   changeset builders are exactly the expected set.
+  #   changeset builders, under whatever alias, or a builder of a schema held
+  #   in a variable, are exactly the expected set.
   # - Every update among them goes through `changeset/2`, which carries the
   #   freeze; the only other builder is the logo changeset.
   # - Any other function that writes a row and names one of the three is listed
@@ -293,11 +298,24 @@ defmodule Portfolixir.Invariants.IdentityFreezeWritersTest do
       def i(cs), do: Repo.insert(cs, on_conflict: {:replace_all_except, [:id]}, conflict_target: :id, into: SecuritiesAccount)
       @currency ~w(currency_code)a
       def j(%Security{} = row, attrs), do: row |> cast(attrs, [:notes | @currency]) |> Repo.update()
+      alias Portfolixir.Portfolios.CashAccount, as: Till
+      def k(till, attrs), do: till |> Till.changeset(attrs) |> Repo.update()
+      def l(schema, row, attrs), do: row |> schema.changeset(attrs) |> Repo.update()
+      def m(schema, rows, names), do: Enum.map(rows, &schema.former_names_changeset(&1, names))
+      def n(schema, row, attrs), do: schema |> apply(:changeset, [row, attrs]) |> Repo.update()
+      def o(rows, attrs), do: Enum.map(rows, &Note.changeset(&1, attrs))
     end
     """
 
-    assert [{"sample.ex", :a, "Security.changeset"}] =
-             builder_calls_in_source("sample.ex", sample)
+    # a by name, k under another alias, l to n whichever schema is handed in; o
+    # is another table's.
+    assert builder_calls_in_source("sample.ex", sample) == [
+             {"sample.ex", :a, "Security.changeset"},
+             {"sample.ex", :k, "CashAccount.changeset"},
+             {"sample.ex", :l, "schema.changeset"},
+             {"sample.ex", :m, "schema.former_names_changeset"},
+             {"sample.ex", :n, "schema.changeset"}
+           ]
 
     offenders = side_writes_in_source("sample.ex", sample)
 
@@ -334,11 +352,12 @@ defmodule Portfolixir.Invariants.IdentityFreezeWritersTest do
       def j(row, attrs), do: cast(row, attrs, [:notes | @more])
       @more ~w(comment)a
       def k(%Paper{} = row), do: Repo.transaction(fn repo -> repo.update!(renamed(row)) end)
+      def l(actor, name), do: Multi.new() |> Multi.insert(:account, %CashAccount{name: name}) |> Journal.record(actor)
     end
     """
 
     assert writers_in_source("sample.ex", sample) ==
-             for(name <- ~w(a b c d k)a, do: {"sample.ex", name})
+             for(name <- ~w(a b c d k l)a, do: {"sample.ex", name})
 
     assert changes_handed_in("sample.ex", sample) ==
              for(name <- ~w(a e f)a, do: {"sample.ex", name})
@@ -476,6 +495,7 @@ defmodule Portfolixir.Invariants.IdentityFreezeWritersTest do
       def g, do: Repo.query!("UPDATE securities_accounts SET name = 'X'")
       def h(category), do: category |> Ecto.Changeset.change(name: "Core") |> Repo.update()
       def i(%CashAccount{} = acc, name), do: Changeset.force_change(acc, :notes, name)
+      def j(schema, acc, names), do: acc |> schema.former_names_changeset(names) |> Repo.update()
     end
     """
 
@@ -483,14 +503,14 @@ defmodule Portfolixir.Invariants.IdentityFreezeWritersTest do
            |> former_name_writers_in_source(sample)
            |> Enum.map(&elem(&1, 1))
            |> Enum.sort() ==
-             [:a, :b, :c, :d]
+             [:a, :b, :c, :d, :j]
 
     offenders = name_side_writes_in_source("sample.ex", sample)
 
-    # a to d write former_names; e to g write an account's name; h renames
-    # something that is not an account, and i only passes a variable called
-    # name.
-    assert length(offenders) == 7, Enum.join(offenders, "\n")
+    # a to d and j write former_names; e to g write an account's name; h
+    # renames something that is not an account, and i only passes a variable
+    # called name.
+    assert length(offenders) == 8, Enum.join(offenders, "\n")
     refute Enum.any?(offenders, &(&1 =~ ~r/sample\.ex:(9|10) /))
   end
 
@@ -499,31 +519,33 @@ defmodule Portfolixir.Invariants.IdentityFreezeWritersTest do
   defp builder_calls_in(path), do: builder_calls_in_source(path, LibSource.read!(path))
 
   defp builder_calls_in_source(path, source) do
-    source
-    |> LibSource.parse!()
-    |> LibSource.defs()
-    |> Enum.flat_map(fn {name, _head, body} ->
-      for builder <- builders_called(body), do: {path, name, builder}
-    end)
-    |> Enum.uniq()
+    tree = source |> SourceAliases.resolve() |> Macro.prewalk(&LibSource.unpipe/1)
+
+    for {name, _head, body} <- LibSource.defs(tree),
+        node <- LibSource.nodes(body),
+        builder = builder_called(node),
+        uniq: true,
+        do: {path, name, builder}
   end
 
-  defp builders_called(body) do
-    {_ast, builders} =
-      Macro.prewalk(body, [], fn
-        {{:., _, [{:__aliases__, _, segments}, fun]}, _, _args} = node, acc
-        when is_atom(fun) ->
-          schema = List.last(segments)
+  # One of the three schemas by its name; any other expression before the dot,
+  # as it is written, for it may hold one.
+  defp builder_called({{:., _, [schema, fun]}, _, _args}) when is_atom(fun),
+    do: builder_called(schema, fun)
 
-          if schema in @schemas and String.ends_with?(Atom.to_string(fun), "changeset"),
-            do: {node, ["#{schema}.#{fun}" | acc]},
-            else: {node, acc}
+  defp builder_called({:apply, _, [schema, fun, _args]}) when is_atom(fun),
+    do: builder_called(schema, fun)
 
-        node, acc ->
-          {node, acc}
-      end)
+  defp builder_called(_node), do: nil
 
-    Enum.reverse(builders)
+  defp builder_called(schema, fun) do
+    named =
+      case schema do
+        {:__aliases__, _, segments} -> if List.last(segments) in @schemas, do: List.last(segments)
+        handed_in -> Macro.to_string(handed_in)
+      end
+
+    if named && String.ends_with?(Atom.to_string(fun), "changeset"), do: "#{named}.#{fun}"
   end
 
   # The functions that hold a write of the repository, for one row or many, and
@@ -799,8 +821,8 @@ defmodule Portfolixir.Invariants.IdentityFreezeWritersTest do
       {{:., _, [_mod, fun]}, _, args} when fun in @field_writes ->
         mentions?(args, :former_names)
 
-      {{:., _, [{:__aliases__, _, segments}, :former_names_changeset]}, _, _args} ->
-        List.last(segments) in @account_schemas
+      {{:., _, [_schema, :former_names_changeset]}, _, _args} ->
+        true
 
       _other ->
         false
