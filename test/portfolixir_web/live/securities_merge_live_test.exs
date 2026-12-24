@@ -10,6 +10,7 @@ defmodule PortfolixirWeb.SecuritiesMergeLiveTest do
   use PortfolixirWeb.ConnCase, async: true
 
   import Phoenix.LiveViewTest
+  import Portfolixir.Assertions, only: [digits: 1]
   import Portfolixir.MergeWorlds, only: [import_row!: 1]
   import Portfolixir.StoredRows, only: [overwrite!: 2]
 
@@ -256,7 +257,7 @@ defmodule PortfolixirWeb.SecuritiesMergeLiveTest do
 
     # The world's own figures: 6.75 + 17.75 = 24.5, and 22.5 without the
     # equal buy; the second depot's 3.25 is in both.
-    assert Enum.map([held[source.id], held[target.id], elsewhere, keep, collapsed], &plain/1) ==
+    assert Enum.map([held[source.id], held[target.id], elsewhere, keep, collapsed], &digits/1) ==
              ~w(6.75 17.75 3.25 24.5 22.5)
 
     view = open(ctx.conn, "/securities")
@@ -915,13 +916,11 @@ defmodule PortfolixirWeb.SecuritiesMergeLiveTest do
     security.id
     |> Ledger.list_transactions_for_security()
     |> Enum.sort_by(& &1.date, Date)
-    |> Enum.map(&plain(&1.quantity))
+    |> Enum.map(&digits(&1.quantity))
   end
 
   defp api_path(source, target),
     do: "/api/v1/securities/#{source.id}/merge_preview?target_id=#{target.id}"
-
-  defp plain(value), do: value |> Decimal.normalize() |> Decimal.to_string(:normal)
 
   defp security!(name, opts), do: create_security!([name: name, ticker: nil] ++ opts)
 

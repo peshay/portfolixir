@@ -8,6 +8,8 @@ defmodule Portfolixir.Lifecycle.MergeFifoTest do
   # synthetic.
   use ExUnit.Case, async: true
 
+  import Portfolixir.Assertions, only: [digits: 2]
+
   alias Portfolixir.Clock
   alias Portfolixir.Ledger.Transaction
   alias Portfolixir.Lifecycle.MergeFifo
@@ -60,22 +62,22 @@ defmodule Portfolixir.Lifecycle.MergeFifoTest do
 
     rows = [
       {"a pooled older lot", "EUR", [january], [february, march],
-       years: [{2025, "EUR", nil, "-500.00", "500.00", "1000.00"}],
-       open: [{"EUR", "1000.00", "0.00", "2000.00", "1000.00"}],
+       years: [{2025, "EUR", nil, "-500", "500", "1000"}],
+       open: [{"EUR", "1000", "0", "2000", "1000"}],
        unchanged: false},
       {"a lot younger than the sale", "EUR", [april], [february, march],
-       years: [{2025, "EUR", nil, "-500.00", "-500.00", "0.00"}],
-       open: [{"EUR", "1000.00", "0.00", "1000.00", "0.00"}],
+       years: [{2025, "EUR", nil, "-500", "-500", "0"}],
+       open: [{"EUR", "1000", "0", "1000", "0"}],
        unchanged: true},
       {"a lot in the account's currency", "CHF", francs, [franc_lot],
-       years: [{2026, "CHF", "153.39", nil, "153.39", "0.00"}],
-       open: [{"CHF", "0.00", "300.00", "300.00", "0.00"}],
+       years: [{2026, "CHF", "153.39", nil, "153.39", "0"}],
+       open: [{"CHF", "0", "300", "300", "0"}],
        unchanged: true},
       {"a sale dated ahead", "EUR", [january],
        [february, trade("sell", "10", "150", Date.add(Clock.today(), 1))],
-       years: [], open: [{"EUR", "1000.00", "2000.00", "3000.00", "0.00"}], unchanged: true},
+       years: [], open: [{"EUR", "1000", "2000", "3000", "0"}], unchanged: true},
       {"no booking at all", "EUR", [], [],
-       years: [], open: [{"EUR", "0.00", "0.00", "0.00", "0.00"}], unchanged: true}
+       years: [], open: [{"EUR", "0", "0", "0", "0"}], unchanged: true}
     ]
 
     for {row, currency, source, target, stated} <- rows do
@@ -115,13 +117,13 @@ defmodule Portfolixir.Lifecycle.MergeFifoTest do
     rows = [
       {"a lot without its leg", "USD", dollar_sale,
        years: [],
-       open: [{"EUR", "800.00", "0.00", "0.00", "-800.00"}],
+       open: [{"EUR", "800", "0", "0", "-800"}],
        unmatched: {0, 1, 0},
        unavailable: {0, 0, 1},
        unchanged: false},
       {"a sale no lot covered", "EUR", euro_sale,
-       years: [{2025, "EUR", nil, nil, "400.00", "400.00"}],
-       open: [{"EUR", "800.00", "0.00", "0.00", "-800.00"}],
+       years: [{2025, "EUR", nil, nil, "400", "400"}],
+       open: [{"EUR", "800", "0", "0", "-800"}],
        unmatched: {0, 1, 0},
        unavailable: {0, 0, 0},
        unchanged: false}
@@ -155,10 +157,7 @@ defmodule Portfolixir.Lifecycle.MergeFifoTest do
   end
 
   defp amounts(line),
-    do: for(key <- [:source, :target, :after, :change], do: cents(Map.fetch!(line, key)))
-
-  defp cents(nil), do: nil
-  defp cents(%Decimal{} = amount), do: amount |> Decimal.round(2) |> Decimal.to_string()
+    do: for(key <- [:source, :target, :after, :change], do: digits(Map.fetch!(line, key), 2))
 
   defp sides(%{source: source, target: target, after: merged}), do: {source, target, merged}
 

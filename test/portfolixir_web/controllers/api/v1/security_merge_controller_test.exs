@@ -11,6 +11,7 @@ defmodule PortfolixirWeb.Api.V1.SecurityMergeControllerTest do
   # synthetic.
   use PortfolixirWeb.ConnCase, async: true
 
+  import Portfolixir.Assertions, only: [assert_decimal: 3, digits: 1]
   import Portfolixir.DatabaseProbe, only: [journal_mark: 0]
   import Portfolixir.MergeWorlds, only: [legacy_guard: 1]
   import PortfolixirWeb.ConnCase, only: [api_conn: 1, api_data: 1, api_request: 3]
@@ -262,7 +263,7 @@ defmodule PortfolixirWeb.Api.V1.SecurityMergeControllerTest do
              {depot_id, ctx.target.id}
 
     for field <- ["quantity", "cost_basis", "avg_cost"],
-        do: assert({field, plain(holding[field])} == {field, plain(after_figures[field])})
+        do: assert_decimal(Decimal.new(holding[field]), after_figures[field], field)
 
     # §16 invariant 12 for the open lots: their cost the preview states for
     # after is what the target's trades read.
@@ -409,7 +410,7 @@ defmodule PortfolixirWeb.Api.V1.SecurityMergeControllerTest do
     [holding] = api_data("/api/v1/portfolios/#{ctx.portfolio.id}/holdings")
 
     for field <- ["quantity", "cost_basis", "avg_cost"],
-        do: assert({field, plain(holding[field])} == {field, plain(promised[field])})
+        do: assert_decimal(Decimal.new(holding[field]), promised[field], field)
   end
 
   # User story:
@@ -778,12 +779,9 @@ defmodule PortfolixirWeb.Api.V1.SecurityMergeControllerTest do
   # The realized gains the app reads: the total and each close year's.
   defp realized_gains do
     read = api_data("/api/v1/realized_gains")
-    years = for year <- read["annual"], do: {year["year"], plain(year["total"])}
-    {plain(read["summary"]["realized_total"]), years}
+    years = for year <- read["annual"], do: {year["year"], digits(Decimal.new(year["total"]))}
+    {digits(Decimal.new(read["summary"]["realized_total"])), years}
   end
-
-  defp plain(amount),
-    do: amount |> Decimal.new() |> Decimal.normalize() |> Decimal.to_string(:normal)
 
   defp find(guards, code), do: Enum.find(guards, &(&1["code"] == code))
 end

@@ -72,7 +72,6 @@ A test `use`s a case and imports the functions it needs with `only:`.
 | **Assertions** | | |
 | `assert_decimal/2,3`, `assert_decimal_text/2,3` | `Portfolixir.Assertions` | Two decimals are equal, whatever their scale; a decimal written as a text, scale included. |
 | `digits/1,2` | `Portfolixir.Assertions` | A decimal as its digits without trailing zeros, rounded half up to some places if asked, for a row that compares several figures. |
-| `exact/1` | `Portfolixir.Assertions` | A decimal as its digits, for a table of figures compared whole. |
 | `bands!/2`, `band/2`, `worth_on/2`, `gaps/2` | `Portfolixir.BandReads` | The bands of the stacked value chart, one of them, what the bands are worth on a day, the days they do not add up. |
 | `wait_until/1` | `Portfolixir.Assertions` | Waits for a state another process reaches without a message. |
 | `atom?/1` | `Portfolixir.Assertions` | Whether an atom of a name exists, asked without making one. |
