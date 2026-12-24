@@ -68,8 +68,8 @@ defmodule PortfolixirWeb.SnapshotsFormAddressTest do
   # Acceptance criteria:
   # - `form=new` opens the disclosure „Neuer Snapshot“; its first field,
   #   the name (`#snapshot-create-name`), is the one the page brings into
-  #   view and focuses (the layout's `phx:focus-into-view`); the field
-  #   stops below the sticky top bar by its `scroll-margin-top`.
+  #   view and focuses (the layout's `phx:focus-into-view`); that it stops
+  #   below the sticky top bar is test/browser/widget_links_arrive_test.
   # - The comparison still opens on the newest snapshot, as without
   #   `form`.
   # - Opening writes nothing.
@@ -93,11 +93,6 @@ defmodule PortfolixirWeb.SnapshotsFormAddressTest do
     assert has_element?(view, "[data-role='snapshot-row'].is-selected", w.snapshot.name)
     assert_push_event(view, "focus-into-view", %{id: "snapshot-create-name"})
     assert [_] = Snapshots.list_snapshots()
-
-    css = File.read!("priv/static/app.css")
-
-    assert css =~
-             ~r/\n#snapshot-create-name \{\n  scroll-margin-top: calc\(var\(--topbar-height\) \+ var\(--space-3\) \+ 2\.5rem\);/
   end
 
   # User story (S42 closing act, lens 1 F2):
@@ -154,13 +149,20 @@ defmodule PortfolixirWeb.SnapshotsFormAddressTest do
   test "an unknown form opens the page as it is", %{conn: conn} do
     world!()
 
+    {:ok, view, _html} = live(conn, "/snapshots")
+
     for form <- ["New", "new ", "", "statement", "new;order"] do
-      {:ok, view, _html} = live(conn, "/snapshots?" <> URI.encode_query(form: form))
+      render_patch(view, "/snapshots?" <> URI.encode_query(form: form))
 
       refute disclosure_open?(view), form
-      refute_push_event(view, "focus-into-view", %{id: _id})
+      # What a patch pushes has arrived when its markup is back: no wait.
+      refute_push_event(view, "focus-into-view", %{id: _id}, 0)
     end
 
     assert [_] = Snapshots.list_snapshots()
+
+    render_patch(view, "/snapshots?form=new")
+    assert disclosure_open?(view)
+    assert_push_event(view, "focus-into-view", %{id: "snapshot-create-name"}, 0)
   end
 end

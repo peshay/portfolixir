@@ -45,7 +45,10 @@
 //   for whom and which year the form stores without scrolling;
 // - a link to an editor or a list: the heading (or the first element) of
 //   what its registered reason names holds the same, focus only where the
-//   page gives it.
+//   page gives it;
+// - the note a built-in tree shows in the plan editor's place: its focus
+//   ring (`ring`) is drawn, clear of the note's words and of what follows
+//   it.
 //
 // A link not found on its dashboard fails too: a registered link nobody can
 // follow is a stale excuse.
@@ -163,7 +166,7 @@ async function findLink(page, link, strip, twin = false) {
 
 // What the page shows of the link's target, as a list of named problems
 // (none where it arrived). Runs in the page.
-function measure({ target, form, focus, href, beside }) {
+function measure({ target, form, focus, href, beside, ring }) {
   const problems = [];
   // What the ink check (`inkProblems`) screenshots: each drawn thing's box
   // in the window and the node whose ink it hides to compare.
@@ -368,6 +371,35 @@ function measure({ target, form, focus, href, beside }) {
         problems.push(...check(name, textRect(text), text.parentElement, 8));
         ink(name, textRect(text), text, "text");
       }
+    }
+  }
+  if (ring) {
+    const cs = getComputedStyle(el);
+    const width = cs.outlineStyle === "none" ? 0 : parseFloat(cs.outlineWidth);
+    if (width === 0) problems.push(`${target} draws no focus ring`);
+    // The ring's inner and outer edge, as far outside the box.
+    const inner = parseFloat(cs.outlineOffset);
+    const outer = inner + width;
+    const box = el.getBoundingClientRect();
+    const range = document.createRange();
+    range.selectNodeContents(el);
+    const words = [...range.getClientRects()];
+    const gaps = {
+      left: Math.min(...words.map((r) => r.left)) - box.left,
+      right: box.right - Math.max(...words.map((r) => r.right)),
+      top: Math.min(...words.map((r) => r.top)) - box.top,
+      bottom: box.bottom - Math.max(...words.map((r) => r.bottom))
+    };
+    for (const [side, gap] of Object.entries(gaps)) {
+      if (gap + inner < ring) problems.push(`${target}'s focus ring stands ${(gap + inner).toFixed(1)} px from its words (${side}), under ${ring}`);
+    }
+    let next = el.nextElementSibling;
+    while (next && next.getClientRects().length === 0) next = next.nextElementSibling;
+    if (!next) {
+      problems.push(`nothing is drawn after ${target}, so its ring is clear of nothing`);
+    } else {
+      const gap = next.getBoundingClientRect().top - box.bottom - outer;
+      if (gap < 1) problems.push(`${target}'s focus ring stands ${gap.toFixed(1)} px from ${describe(next)} after it`);
     }
   }
   if (beside) {

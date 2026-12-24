@@ -34,10 +34,13 @@ defmodule PortfolixirWeb.Browser.WidgetLinksArriveTest do
 
   import PortfolixirWeb.BrowserWalk, only: [hold_sandbox!: 2, run!: 2, serve!: 0]
 
+  alias Portfolixir.Actor
   alias Portfolixir.Classifications
+  alias Portfolixir.Clock
   alias Portfolixir.Dashboards
   alias Portfolixir.Dashboards.Starters
   alias Portfolixir.LibSource
+  alias Portfolixir.Portfolios.Snapshots
   alias PortfolixirWeb.ReviewSeedBoard
 
   @moduletag :browser
@@ -69,9 +72,11 @@ defmodule PortfolixirWeb.Browser.WidgetLinksArriveTest do
       starter: "overview",
       kind: "allocation_drift",
       # On a built-in tree the note in the editor's place, which the page
-      # focuses.
+      # focuses. Its ring keeps 6 px from its words (without the note's
+      # padding: 2 px beside them, 4 px above).
       target: "#builtin-plan-note",
       focus: true,
+      ring: 6,
       new: true
     },
     %{
@@ -232,6 +237,8 @@ defmodule PortfolixirWeb.Browser.WidgetLinksArriveTest do
   #   holds its widget, to each place its reasons name, at 393 and 1200 px,
   #   in Inter and in DejaVu Sans, and each arrives; a link that does not is
   #   named with what it found.
+  # - The note in the editor's place draws its focus ring, clear of its
+  #   words and of the warning under it.
   # - A link not found on its dashboard fails, named.
   # - The walk says how many links it followed per width and font, and its
   #   time.
@@ -239,6 +246,13 @@ defmodule PortfolixirWeb.Browser.WidgetLinksArriveTest do
     base_url: base_url,
     links: links
   } do
+    # A list long enough for the form over it to reach the window's top,
+    # where only its scroll margin keeps it clear of the bar.
+    for days <- 91..110 do
+      attrs = %{name: "Stand vor #{days} Tagen", as_of: Date.add(Clock.today(), -days)}
+      {:ok, _snapshot} = Snapshots.create_snapshot(Actor.owner_ui(), attrs)
+    end
+
     assert_arrive(base_url, links)
   end
 
@@ -434,7 +448,10 @@ defmodule PortfolixirWeb.Browser.WidgetLinksArriveTest do
   defp follow!(base_url, mode, links) do
     payload =
       Enum.map(links, fn link ->
-        Map.take(link, [:name, :kind, :dashboard, :target, :form, :focus, :beside, :attacks])
+        Map.take(
+          link,
+          [:name, :kind, :dashboard, :target, :form, :focus, :beside, :ring, :attacks]
+        )
       end)
 
     result = run!(@script, %{base_url: base_url, mode: mode, links: payload})
