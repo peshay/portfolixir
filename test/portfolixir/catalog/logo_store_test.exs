@@ -226,6 +226,28 @@ defmodule Portfolixir.Catalog.LogoStoreTest do
     refute_received {:security_logo_updated, ^id}
   end
 
+  # The same story, for an image of the type already stored, which takes the
+  # same name: written into the stored file, one that fails halfway would leave
+  # neither the previous logo nor its own. A second name for the previous file
+  # shows whether anything was written into it. An upload is not held to it yet:
+  # it writes into the stored file.
+  test "a downloaded image takes the place of one of its type, never written into it",
+       %{dir: dir, security: %{id: id} = security} do
+    [discovery, override, _upload] = ways(security, dir)
+    current = Path.join(dir, "#{id}.png")
+    previous = Path.join(dir, "previous")
+    File.write!(current, png())
+
+    for {way, store} <- [discovery, override] do
+      before = File.read!(current)
+      File.ln!(current, previous)
+
+      assert {way, elem(store.(png() <> way, "image/png"), 0)} == {way, :ok}
+      assert {way, files(dir)} == {way, %{"#{id}.png" => png() <> way, "previous" => before}}
+      File.rm!(previous)
+    end
+  end
+
   # User story (#763):
   # As the discovery job,
   # I want every upstream misbehaviour named as an error value,
