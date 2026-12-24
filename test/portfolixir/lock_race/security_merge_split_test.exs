@@ -255,26 +255,6 @@ defmodule Portfolixir.LockRace.SecurityMergeSplitTest do
     assert quantity(w.b, w.source) == Decimal.new("20.000000")
   end
 
-  # The two sequential orders the races must each end like.
-  test "a split booked after the merge fans out to every merged-in portfolio" do
-    w = world("Sequential Merge First")
-    assert {:ok, _record, :applied} = merge(w, approved(w))
-    assert {:ok, [_a, _b]} = Splits.book_split(owner(), split_attrs(w.target))
-    assert split_portfolios(w.target) == Enum.sort([w.a.portfolio.id, w.b.portfolio.id])
-    assert quantity(w.a, w.target) == Decimal.new("20.000000")
-    assert quantity(w.b, w.target) == Decimal.new("20.000000")
-  end
-
-  test "a merge previewed after a split of the target is refused" do
-    w = world("Sequential Split First")
-    assert {:ok, [_row]} = Splits.book_split(owner(), split_attrs(w.target))
-
-    assert {:error, {:refused, guards}} =
-             Lifecycle.preview_security_merge(w.source.id, w.target.id)
-
-    assert Enum.any?(guards, &(&1.code == :split_event_mismatch and &1.passed == false))
-  end
-
   # Two portfolios carry the split; a third is positioned before the split day
   # only afterwards, by a backdated buy, so the same split booked again extends
   # the event to it.

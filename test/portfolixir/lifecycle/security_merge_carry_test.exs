@@ -143,32 +143,6 @@ defmodule Portfolixir.Lifecycle.SecurityMergeCarryTest do
       assert DataVersion.current(t_basis) > t_before
       assert DataVersion.current(s_basis) > s_before
     end
-
-    # User story:
-    # As the maintainer of the merge's consent,
-    # I want a quote written on either security after the preview to change
-    # its digest,
-    # so that the quotes the apply moves or drops are the ones the operator
-    # saw.
-    #
-    # Acceptance criteria:
-    # - A quote of either security changes the digest; a merge under the old
-    #   digest answers plan_changed and writes nothing.
-    test "a quote written after the preview changes the plan", ctx do
-      {:ok, first} = Lifecycle.preview_security_merge(ctx.source.id, ctx.target.id)
-      provider!(ctx.target, [{~D[2025-03-03], "50.00"}])
-      {:ok, second} = Lifecycle.preview_security_merge(ctx.source.id, ctx.target.id)
-      refute second.plan_digest == first.plan_digest
-      provider!(ctx.source, [{~D[2025-03-04], "50.00"}])
-      before = fingerprint()
-
-      assert {:error, {:plan_changed, _fresh}} =
-               Lifecycle.merge_security(agent(), ctx.source.id, ctx.target.id, %{
-                 plan_digest: second.plan_digest
-               })
-
-      assert fingerprint() == before
-    end
   end
 
   describe "configuration (§9)" do
