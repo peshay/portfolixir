@@ -488,7 +488,7 @@ defmodule PortfolixirWeb.PortfolioAccounts.MergePreviewTest do
     wrong =
       for {name, asked, english, german} <- rows,
           {locale, expected} <- [{"en", english}, {"de", german}],
-          said = texts(step(asked, locale), "[data-role='merge-refused'] p", sep: ""),
+          said <- [texts(step(asked, locale), "[data-role='merge-refused'] p", sep: "")],
           said != expected,
           do: {name, said, expected}
 

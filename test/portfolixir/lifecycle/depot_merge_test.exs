@@ -192,7 +192,9 @@ defmodule Portfolixir.Lifecycle.DepotMergeTest do
       assert balance(ctx.cash_t) == dec("6360")
       assert record.manifest["choices"] == %{"collapse_key_equal" => true}
 
-      for %{security_id: security_id, after: stated} <- preview.outcomes[true].positions do
+      for position <- preview.outcomes[true].positions do
+        %{security_id: security_id, after: stated} = position
+
         assert {security_id, stored_figures(ctx.target, %{id: security_id})} ==
                  {security_id,
                   {dec(stated.quantity), dec(stated.cost_basis), dec(stated.avg_cost)}}

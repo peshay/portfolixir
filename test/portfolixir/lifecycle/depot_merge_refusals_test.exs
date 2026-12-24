@@ -111,8 +111,8 @@ defmodule Portfolixir.Lifecycle.DepotMergeRefusalsTest do
       refute position.detail =~ "##{ctx.kestrel.id}"
 
       for stored <- [long.name, spec.name, "Meridian"],
-          %{detail: detail} <- [refused.buckets_mismatch, position],
-          do: refute(detail =~ stored)
+          guard <- [refused.buckets_mismatch, position],
+          do: refute(guard.detail =~ stored)
 
       assert position.positions == [
                %{

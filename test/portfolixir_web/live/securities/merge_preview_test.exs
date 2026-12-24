@@ -920,9 +920,9 @@ defmodule PortfolixirWeb.Securities.MergePreviewTest do
 
     wrong =
       for {name, asked, english, german} <- rows,
-          asked = if(is_map(asked), do: asked, else: answered(asked)),
+          asked <- [if(is_map(asked), do: asked, else: answered(asked))],
           {locale, expected} <- [{"en", english}, {"de", german}],
-          said = texts(step(asked, locale), "#{refused} p, #{refused} li", sep: ""),
+          said <- [texts(step(asked, locale), "#{refused} p, #{refused} li", sep: "")],
           said != expected,
           do: {name, said, expected}
 

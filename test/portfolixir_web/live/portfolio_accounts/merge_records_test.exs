@@ -271,8 +271,7 @@ defmodule PortfolixirWeb.PortfolioAccounts.MergeRecordsTest do
       for {label, _german, kind, figures, english, _} <- @rows,
           english not in [nil, "nothing to check"],
           {path, _figure} <- figures,
-          rest = Map.delete(figures, path),
-          in_locale("en", fn -> line(kind, rest, label) end) != english,
+          in_locale("en", fn -> line(kind, Map.delete(figures, path), label) end) != english,
           uniq: true,
           do: path
 
@@ -321,7 +320,9 @@ defmodule PortfolixirWeb.PortfolioAccounts.MergeRecordsTest do
     wrong =
       for {kind, figures, english, german} <- rows,
           {locale, expected} <- [{"en", english}, {"de", german}],
-          said = in_locale(locale, fn -> MergeRecords.result_phrase(kind, summary(figures)) end),
+          said <- [
+            in_locale(locale, fn -> MergeRecords.result_phrase(kind, summary(figures)) end)
+          ],
           said != expected,
           do: {kind, said, expected}
 

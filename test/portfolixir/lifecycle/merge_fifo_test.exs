@@ -145,8 +145,8 @@ defmodule Portfolixir.Lifecycle.MergeFifoTest do
     [
       years:
         for(
-          %{year: year, currency_code: code} = line <- restated.years,
-          do: List.to_tuple([year, code | amounts(line)])
+          line <- restated.years,
+          do: List.to_tuple([line.year, line.currency_code | amounts(line)])
         ),
       open:
         for(line <- restated.open_lots, do: List.to_tuple([line.currency_code | amounts(line)])),

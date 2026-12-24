@@ -600,7 +600,7 @@ defmodule PortfolixirWeb.Api.V1.SecurityMergeControllerTest do
     assert %{"mergeable" => false, "refused" => refused} = preview["reverse"]
     assert find(refused, "invalid_source_isin")
 
-    for %{"detail" => detail} <- refused, do: refute(detail =~ @planted_isin)
+    for guard <- refused, do: refute(guard["detail"] =~ @planted_isin)
 
     assert %{"errors" => %{"identity_choice" => [message], "isins" => isins}} =
              ctx.conn

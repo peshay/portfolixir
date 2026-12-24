@@ -182,7 +182,9 @@ defmodule PortfolixirWeb.Api.V1.DepotMergeControllerTest do
     refute Enum.any?(holdings, &(&1["securities_account_id"] == ctx.source.id))
     assert length(outcome["positions"]) == 2
 
-    for %{"security_id" => security_id, "after" => stated} <- outcome["positions"] do
+    for position <- outcome["positions"] do
+      %{"security_id" => security_id, "after" => stated} = position
+
       holding =
         Enum.find(
           holdings,
