@@ -580,24 +580,23 @@ defmodule PortfolixirWeb.WealthAllocationLiveTest do
   test "an answer for another tree or view does not land" do
     valuation = %{total_with_cash: Decimal.new(1)}
     tags = %{cash: %{}, depot: %{}}
+    late = %{categories: []}
 
-    overview = fn tree, allocation ->
-      {:overview, {valuation, tree, allocation, nil, [], [], tags}}
-    end
+    overview = fn tree -> {:overview, {valuation, tree, late, nil, [], [], tags}} end
 
-    for {case, {read, answer}, valued, lands?} <- [
-          {"the overview of the tree shown", overview.(1, %{categories: []}), valuation, true},
-          {"the overview of another tree", overview.(2, %{categories: []}), valuation, false},
-          {"the allocation of the view shown", {:allocation, {3, %{categories: []}}}, nil, true},
-          {"the allocation of a view left", {:allocation, {4, %{categories: []}}}, nil, false},
-          {"the allocation of Everything, left for a view",
-           {:allocation, {nil, %{categories: []}}}, nil, false}
+    for {case, view, {read, answer}, valued, allocation} <- [
+          {"the overview of the tree shown", 3, overview.(1), valuation, late},
+          {"the overview of another tree", 3, overview.(2), valuation, :shown},
+          {"the view shown", 3, {:allocation, {3, late}}, nil, late},
+          {"a view left for another", 3, {:allocation, {4, late}}, nil, :shown},
+          {"a view deleted, on Everything", nil, {:allocation, {3, late}}, nil, :shown},
+          {"Everything, left for a view", 3, {:allocation, {nil, late}}, nil, :shown}
         ] do
       socket = %Phoenix.LiveView.Socket{
         assigns: %{
           __changed__: %{},
           classification_id: 1,
-          active_view_id: 3,
+          active_view_id: view,
           allocation: :shown,
           valuation: nil
         }
@@ -605,9 +604,8 @@ defmodule PortfolixirWeb.WealthAllocationLiveTest do
 
       {:noreply, socket} = PortfolioLive.handle_async(read, {:ok, answer}, socket)
 
-      assert {case, socket.assigns.valuation} == {case, valued}
-      expected = if lands?, do: %{categories: []}, else: :shown
-      assert {case, socket.assigns.allocation} == {case, expected}
+      assert {case, socket.assigns.valuation, socket.assigns.allocation} ==
+               {case, valued, allocation}
     end
   end
 end
