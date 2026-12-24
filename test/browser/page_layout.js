@@ -16,7 +16,7 @@
 const { settle } = require("./settle");
 const { PHONE, DESKTOP, measuring } = require("./measure");
 
-const { ids, lists, routes, export: statement, open: arrive, resize, row, style, survey } = measuring([
+const { ids, lists, routes, export: statement, open: arrive, resize: narrow, row, style, survey } = measuring([
   "gutters",
   "width",
   "shown",
@@ -29,16 +29,24 @@ const { ids, lists, routes, export: statement, open: arrive, resize, row, style,
   "placed",
   "small",
   "title",
-  "dates"
+  "dates",
+  "alike"
 ]);
 
-// Opens a page and reads its dates; `reached` keeps the pages for the row that
+// Opens a page and reads its dates and its shared parts, those once more when
+// it is made as narrow as a phone; `reached` keeps the pages for the row that
 // asks after all of them.
 const reached = new Set();
 async function open(page, path) {
   await arrive(page, path);
   reached.add(path.split("?")[0]);
   await dates(page, path);
+  await alike(page, path);
+}
+
+async function resize(page, width, height) {
+  await narrow(page, width, height);
+  if (width === PHONE) await alike(page, new URL(page.url()).pathname);
 }
 
 // A German page writes a date as 24.12.2026: in its text, drawn or in a part
@@ -55,6 +63,35 @@ function dates(page, label) {
       return "„" + words.trim().replace(/\s+/g, " ").slice(0, 80) + "“ in " + el.tagName.toLowerCase() + (holder ? " of #" + holder.id : "");
     });
   });
+}
+
+// The parts one rule draws for every page, also where they are still closed: a
+// sign's colour, a table that leaves the scrolling to its frame, the column it
+// is read for and the summary of a disclosure. Each figure of a table is asked
+// as a loss, so a table without one today is measured as well; the cells left
+// out say why there is no figure, or stand muted beside one. `all` asks for a
+// page that has every part.
+function alike(page, label, all = false) {
+  return row(page, "alike", label, (all) => {
+    const every = (selector) => Array.from(document.querySelectorAll(selector));
+    const kinds = {
+      "a gain": [every(".is-positive"), { color: "var(--color-positive)" }],
+      "a loss": [every(".is-negative"), { color: "var(--color-danger)" }],
+      "a figure as a loss": [every("td.num:not(.is-positive, .is-negative, .trade-pa--na, .hs-span--open, .contribution-table__none, .crash-pp)"), { color: "var(--color-danger)" }],
+      "a table in its frame": [every(".data-table-wrapper > table"), { overflow: "visible" }],
+      "the column it is read for": [every(".col-subject"), { position: "sticky", right: "0px" }],
+      "a summary": [every(".disclosure-summary:not(:hover)"), { color: "var(--color-text-muted)", fontSize: "12px", fontWeight: "500", letterSpacing: "0.48px" }]
+    };
+    const asked = kinds["a figure as a loss"][0];
+    asked.forEach((el) => el.classList.add("is-negative"));
+    const findings = Object.entries(kinds).flatMap(([kind, [els, wanted]]) => {
+      if (all && els.length === 0) return ["it has no " + kind];
+      const named = (el) => kind + " „" + layout.words(el) + "“ in " + (el.closest("[id]") ? "#" + el.closest("[id]").id : el.className);
+      return els.flatMap((el) => layout.differs(el, wanted).map((finding) => named(el) + ": " + finding)).slice(0, 3);
+    });
+    asked.forEach((el) => el.classList.remove("is-negative"));
+    return findings;
+  }, all);
 }
 
 // What this walk reads for its dates alone: the pages it measures nothing
@@ -74,6 +111,7 @@ async function read(page) {
       await page.waitForFunction(([tabs, tab]) => document.querySelectorAll(tabs)[tab].classList.contains("is-active"), [tabs, tab]);
       await settle(page);
       await dates(page, path + ", tab " + (tab + 1));
+      await alike(page, path + ", tab " + (tab + 1));
     }
   }
   await open(page, "/risk");
@@ -81,6 +119,7 @@ async function read(page) {
   await page.waitForSelector("#policy-rule-versions");
   await settle(page);
   await dates(page, "a rule's versions");
+  await alike(page, "a rule's versions");
 }
 
 // Every page the router has was opened.
@@ -680,6 +719,7 @@ async function others(page) {
     ["/", "the overview", false]
   ]) {
     await open(page, path);
+    if (label === "the trades") await alike(page, "a page that has them all", true);
     if (listed) await forms(page, label);
     await resize(page, PHONE);
     if (listed) await forms(page, label);

@@ -274,6 +274,24 @@ defmodule PortfolixirWeb.Browser.PageLayoutTest do
     assert_answers(found, "dates", 50)
   end
 
+  # User story (#1009, #1010, #1011; board 04-tables-conformance; DESIGN.md →
+  # Colors, "at every level of a table"):
+  # As the operator moving from page to page,
+  # I want a gain, a loss, the column a table is read for and a summary drawn
+  # as on the page before,
+  # so that a loss is red and a summary quiet wherever it stands.
+  #
+  # Acceptance criteria (every page and tab, at 1200 px and, where the walk goes
+  # there, at 390 px, a part that is still closed included):
+  # - Each gain is green and each loss red, and so would any figure of a table
+  #   be that turned into one.
+  # - A table in its frame does not scroll by itself, so the column it is read
+  #   for sticks to the frame's right edge.
+  # - A summary is 12 px at 500, spaced 0.04 em and muted.
+  test "a table and a summary look alike on every page", %{found: found} do
+    assert_answers(found, "alike", 78)
+  end
+
   # A question that measured nothing would find nothing.
   defp assert_answers(found, question, rows) do
     assert found[question] == []
