@@ -6,8 +6,11 @@ defmodule Portfolixir.Net.ProviderParseBoundsTest do
   use Portfolixir.DataCase, async: false
 
   import ExUnit.CaptureLog
+  import Portfolixir.Assertions, only: [wait_until: 1]
+  import Portfolixir.LogoFixtures, only: [stub_logo_lookup!: 1]
+  import Portfolixir.StubPlug, only: [recorded: 1, requests: 0, send_as: 3, send_json: 2]
+  import Portfolixir.WorldFixtures, only: [create_security!: 1]
 
-  alias Portfolixir.Catalog
   alias Portfolixir.Catalog.LogoDiscovery
   alias Portfolixir.Catalog.LogoLookup.CompaniesLogo
   alias Portfolixir.Catalog.LogoLookup.Wikipedia
@@ -43,6 +46,8 @@ defmodule Portfolixir.Net.ProviderParseBoundsTest do
     div(us, 1000)
   end
 
+  defp unclosed_metas, do: String.duplicate("<meta ", div(512 * 1024, 6))
+
   defp openers_only(bytes), do: String.duplicate(@opener, div(bytes, byte_size(@opener)))
 
   defp legit_history(bytes),
@@ -50,23 +55,7 @@ defmodule Portfolixir.Net.ProviderParseBoundsTest do
       "<gesmes:Envelope><Cube>" <>
         String.duplicate(@day, max(div(bytes, byte_size(@day)), 1)) <> "</Cube></gesmes:Envelope>"
 
-  defp body_stub(test_pid, content_type, body) do
-    [
-      plug: fn conn ->
-        send(test_pid, {:served, conn.host, byte_size(body)})
-
-        conn
-        |> Plug.Conn.put_resp_content_type(content_type)
-        |> Plug.Conn.send_resp(200, body)
-      end
-    ]
-  end
-
-  defp json(conn, body) do
-    conn
-    |> Plug.Conn.put_resp_content_type("application/json")
-    |> Plug.Conn.send_resp(200, Jason.encode!(body))
-  end
+  defp serving(content_type, body), do: recorded(&send_as(&1, content_type, body))
 
   # -- ECB history ---------------------------------------------------------------
 
@@ -79,30 +68,27 @@ defmodule Portfolixir.Net.ProviderParseBoundsTest do
   # - A body of dated openers that never close is answered at once with no
   #   rows; a legit-shaped history of twice the size still parses.
   test "ECB history: a body of unclosed dated openers is answered within the budget" do
-    test_pid = self()
-
     # Control: a legit-shaped history twice the hostile size parses at once.
     legit = legit_history(2 * 1024 * 1024)
+    req = serving("text/xml", legit)
 
     assert {:returned, {:ok, rows}, legit_ms} =
-             within_budget(fn ->
-               Ecb.fetch_history(req: body_stub(test_pid, "text/xml", legit))
-             end)
+             within_budget(fn -> Ecb.fetch_history(req: req) end)
 
     assert rows != []
+    assert [{"www.ecb.europa.eu", _}] = requests()
 
     # Scaling evidence, run directly on the public parser.
     small_ms = ms(fn -> Ecb.parse_history(openers_only(32 * 1024)) end)
     double_ms = ms(fn -> Ecb.parse_history(openers_only(64 * 1024)) end)
 
     hostile = openers_only(1024 * 1024)
-
-    result =
-      within_budget(fn -> Ecb.fetch_history(req: body_stub(test_pid, "text/xml", hostile)) end)
+    req = serving("text/xml", hostile)
+    result = within_budget(fn -> Ecb.fetch_history(req: req) end)
 
     # The fetch itself completed (the stub served the body); what runs on is
     # the parse, outside Net.Http's deadline.
-    assert_received {:served, "www.ecb.europa.eu", served} when served == byte_size(hostile)
+    assert [{"www.ecb.europa.eu", _}] = requests()
 
     assert match?({:returned, {:ok, []}, _}, result),
            "Ecb.fetch_history/1 was still parsing a #{byte_size(hostile)}-byte body of unclosed " <>
@@ -118,37 +104,25 @@ defmodule Portfolixir.Net.ProviderParseBoundsTest do
   # so that the next backfill is not refused as already in progress.
   #
   # Acceptance criteria:
-  # - Once a hostile body has been served, a second backfill is not
-  #   answered {:error, :backfill_in_progress}.
-  test "ECB history: the FX-backfill single-flight key is free again after the budget" do
-    test_pid = self()
-    hostile = openers_only(1024 * 1024)
+  # - A run a hostile body was served to ends within the budget.
+  # - The next backfill, over a healthy body, is not answered
+  #   {:error, :backfill_in_progress} but stores its rates.
+  test "ECB history: the FX-backfill single-flight key is free again after a hostile body" do
+    hostile = serving("text/xml", openers_only(1024 * 1024))
+    healthy = serving("text/xml", legit_history(1))
 
-    {second, _log} =
-      with_log(fn ->
-        spinning =
-          Task.async(fn ->
-            RateSync.backfill(provider: Ecb, req: body_stub(test_pid, "text/xml", hostile))
-          end)
+    {first, _log} =
+      with_log(fn -> within_budget(fn -> RateSync.backfill(provider: Ecb, req: hostile) end) end)
 
-        assert_receive {:served, "www.ecb.europa.eu", _}, 5_000
-        Process.sleep(@budget_ms)
+    assert [{"www.ecb.europa.eu", _}] = requests()
 
-        # The operator's (or the agent's) next backfill, against a healthy body.
-        second =
-          RateSync.backfill(
-            provider: Ecb,
-            req: body_stub(test_pid, "text/xml", legit_history(4_000))
-          )
-
-        _ = Task.yield(spinning, 0) || Task.shutdown(spinning, :brutal_kill)
-        second
-      end)
-
-    refute second == {:error, :backfill_in_progress},
+    assert {:returned, _, _} = first,
            "#{@budget_ms} ms after a hostile ECB history body was served, RateSync.backfill/1 " <>
-             "still answers {:error, :backfill_in_progress} (the API's 409): the first run is " <>
-             "parsing while it holds :fx_backfill."
+             "still parses it while it holds :fx_backfill: the next backfill would be " <>
+             "answered {:error, :backfill_in_progress} (the API's 409)."
+
+    # The operator's (or the agent's) next backfill: the day's two rates.
+    assert {:ok, %{upserted: 2}} = RateSync.backfill(provider: Ecb, req: healthy)
   end
 
   # -- companieslogo og:image ------------------------------------------------------
@@ -162,8 +136,6 @@ defmodule Portfolixir.Net.ProviderParseBoundsTest do
   # - A page of tag starts that never close is answered :not_found at once;
   #   a legit page with its og:image last still yields the image.
   test "companieslogo: a page of unclosed <meta starts is answered within the budget" do
-    test_pid = self()
-
     # Control: a 2 MiB page of ordinary closed meta tags with the og:image last.
     legit =
       "<html><head>" <>
@@ -171,23 +143,18 @@ defmodule Portfolixir.Net.ProviderParseBoundsTest do
         ~s(<meta property="og:image" content="https://companieslogo.com/img/synthetic.png">) <>
         "</head></html>"
 
+    req = serving("text/html", legit)
+
     assert {:returned, {:ok, "https://companieslogo.com/img/synthetic.png"}, legit_ms} =
-             within_budget(fn ->
-               CompaniesLogo.fetch_image_url("Synthetic Co",
-                 req: body_stub(test_pid, "text/html", legit)
-               )
-             end)
+             within_budget(fn -> CompaniesLogo.fetch_image_url("Synthetic Co", req: req) end)
 
-    hostile = String.duplicate("<meta ", div(512 * 1024, 6))
+    assert [{"companieslogo.com", _}] = requests()
 
-    result =
-      within_budget(fn ->
-        CompaniesLogo.fetch_image_url("Synthetic Co",
-          req: body_stub(test_pid, "text/html", hostile)
-        )
-      end)
+    hostile = unclosed_metas()
+    req = serving("text/html", hostile)
+    result = within_budget(fn -> CompaniesLogo.fetch_image_url("Synthetic Co", req: req) end)
 
-    assert_received {:served, "companieslogo.com", served} when served == byte_size(hostile)
+    assert [{"companieslogo.com", _}] = requests()
 
     assert match?({:returned, :not_found, _}, result),
            "CompaniesLogo.fetch_image_url/2 was still matching og:image over a " <>
@@ -206,42 +173,31 @@ defmodule Portfolixir.Net.ProviderParseBoundsTest do
   # - A title of unclosed parentheses is answered :not_found at once, and so
   #   is a long balanced title.
   test "Wikipedia search: a candidate title of unclosed parentheses is answered within the budget" do
-    test_pid = self()
-
     answer = fn title ->
-      [
-        plug: fn conn ->
-          send(test_pid, {:served, conn.host, conn.request_path})
+      recorded(fn
+        %{request_path: "/w/rest.php/v1/search/page"} = conn ->
+          send_json(conn, %{
+            "pages" => [
+              %{"key" => "Synthetic_Hostile", "title" => title, "description" => "company"}
+            ]
+          })
 
-          case conn.request_path do
-            "/w/rest.php/v1/search/page" ->
-              json(conn, %{
-                "pages" => [
-                  %{"key" => "Synthetic_Hostile", "title" => title, "description" => "company"}
-                ]
-              })
-
-            _ ->
-              Plug.Conn.send_resp(conn, 404, "")
-          end
-        end
-      ]
+        conn ->
+          Plug.Conn.send_resp(conn, 404, "")
+      end)
     end
 
     # Control: a 1 MiB title with balanced parentheses.
     legit_title = String.duplicate("Synthetic Hostile (holding) ", 37_000)
 
+    req = answer.(legit_title)
+
     assert {:returned, :not_found, legit_ms} =
-             within_budget(fn ->
-               Wikipedia.search_logo("Synthetic Hostile Co", req: answer.(legit_title))
-             end)
+             within_budget(fn -> Wikipedia.search_logo("Synthetic Hostile Co", req: req) end)
 
     hostile_title = String.duplicate("(", 256 * 1024)
-
-    result =
-      within_budget(fn ->
-        Wikipedia.search_logo("Synthetic Hostile Co", req: answer.(hostile_title))
-      end)
+    req = answer.(hostile_title)
+    result = within_budget(fn -> Wikipedia.search_logo("Synthetic Hostile Co", req: req) end)
 
     assert match?({:returned, :not_found, _}, result),
            "Wikipedia.search_logo/2 was still tokenizing a #{byte_size(hostile_title)}-byte " <>
@@ -260,75 +216,43 @@ defmodule Portfolixir.Net.ProviderParseBoundsTest do
   # - The discovery process answers a state probe within the budget while it
   #   handles a hostile companieslogo page.
   test "LogoDiscovery: the discovery GenServer stays responsive while a hostile logo page is parsed" do
-    test_pid = self()
-    prior_enabled = Application.get_env(:portfolixir, :enable_logo_discovery, false)
-    prior_opts = Application.get_env(:portfolixir, :logo_discovery_opts, [])
-
     # Created while discovery is off, so nothing is enqueued to the app's own
     # discovery process.
-    {:ok, security} =
-      Catalog.create_security(Portfolixir.Actor.owner_ui(), %{
-        name: "Synthetic Hostile Co",
-        currency_code: "EUR",
-        provider: "portfolio_performance",
-        feed: "PORTFOLIO_PERFORMANCE",
-        asset_class: "equity"
-      })
+    create_security!(name: "Synthetic Hostile Co", ticker: nil, asset_class: "equity")
+    hostile = unclosed_metas()
 
-    hostile = String.duplicate("<meta ", div(512 * 1024, 6))
+    stub_logo_lookup!(
+      recorded(fn
+        %{host: "companieslogo.com"} = conn -> send_as(conn, "text/html", hostile)
+        %{request_path: "/w/rest.php/v1/search/page"} = conn -> send_json(conn, %{"pages" => []})
+        conn -> Plug.Conn.send_resp(conn, 404, "")
+      end)
+    )
 
-    stub = [
-      plug: fn conn ->
-        send(test_pid, {:served, conn.host, conn.request_path})
+    prior_enabled = Application.get_env(:portfolixir, :enable_logo_discovery, false)
+    Application.put_env(:portfolixir, :enable_logo_discovery, true)
+    on_exit(fn -> Application.put_env(:portfolixir, :enable_logo_discovery, prior_enabled) end)
 
-        cond do
-          conn.host == "companieslogo.com" ->
-            conn
-            |> Plug.Conn.put_resp_content_type("text/html")
-            |> Plug.Conn.send_resp(200, hostile)
-
-          conn.request_path == "/w/rest.php/v1/search/page" ->
-            json(conn, %{"pages" => []})
-
-          true ->
-            Plug.Conn.send_resp(conn, 404, "")
-        end
-      end
-    ]
-
-    storage =
-      Path.join(System.tmp_dir!(), "provider-parse-logos-#{System.unique_integer([:positive])}")
-
+    # Captured throughout: a fixed version may log a bounded lookup failure
+    # from the GenServer while the probe waits.
     {{probe, info}, _log} =
-      try do
-        Application.put_env(:portfolixir, :enable_logo_discovery, true)
-        Application.put_env(:portfolixir, :logo_discovery_opts, req: stub, storage_dir: storage)
+      with_log(fn ->
+        pid = start_supervised!({LogoDiscovery, name: :provider_parse_discovery})
+        # The GenServer reached the companieslogo page for this security.
+        wait_until(fn -> List.keymember?(requests(), "companieslogo.com", 0) end)
 
-        # Captured throughout: a fixed version may log a bounded lookup failure
-        # from the GenServer while the probe waits.
-        with_log(fn ->
-          pid = start_supervised!({LogoDiscovery, name: :provider_parse_discovery})
-          # The GenServer reached the companieslogo page for this security.
-          assert_receive {:served, "companieslogo.com", _}, 10_000
+        probe =
+          try do
+            {:answered, :sys.get_state(pid, @budget_ms)}
+          catch
+            :exit, {:timeout, _} -> :timeout
+          end
 
-          probe =
-            try do
-              {:answered, :sys.get_state(pid, @budget_ms)}
-            catch
-              :exit, {:timeout, _} -> :timeout
-            end
+        info = Process.info(pid, [:current_stacktrace, :message_queue_len])
+        stop_supervised!(:provider_parse_discovery)
+        {probe, info}
+      end)
 
-          info = Process.info(pid, [:current_stacktrace, :message_queue_len])
-          stop_supervised!(:provider_parse_discovery)
-          {probe, info}
-        end)
-      after
-        Application.put_env(:portfolixir, :enable_logo_discovery, prior_enabled)
-        Application.put_env(:portfolixir, :logo_discovery_opts, prior_opts)
-        File.rm_rf(storage)
-      end
-
-    assert security.id
     frames = info && Enum.take(info[:current_stacktrace] || [], 4)
 
     assert match?({:answered, _}, probe),
@@ -360,40 +284,35 @@ defmodule Portfolixir.Net.ProviderParseBoundsTest do
   # As the operator,
   # I want every provider parse to run under the HTTP client's kind of
   # wall-clock guard,
-  # so that a parse that runs long fails alone with a named error.
+  # so that a parse that runs long or fails does so alone, with a named error,
+  # and never takes down the caller that asked for it.
   #
   # Acceptance criteria:
-  # - A parse that returns answers {:ok, value}; one past its bound answers
-  #   {:error, :parse_timeout} and leaves no process behind.
+  # - A parse that returns answers {:ok, value}; one that throws, raises or
+  #   exits answers {:error, {:parse_failed, _}}; one past its bound answers
+  #   {:error, :parse_timeout}. The caller lives on.
+  # - A parse past its bound leaves no process behind.
   test "a provider parse runs under a wall-clock guard of its own" do
-    assert ParseGuard.run(fn -> :parsed end) == {:ok, :parsed}
-
     test_pid = self()
 
-    assert ParseGuard.run(
-             fn ->
-               send(test_pid, {:parser, self()})
-               Process.sleep(:infinity)
-             end,
-             50
-           ) == {:error, :parse_timeout}
+    runs_on = fn ->
+      send(test_pid, {:parser, self()})
+      Process.sleep(:infinity)
+    end
+
+    for {parse, fun, bound, answer} <- [
+          {"returns", fn -> :parsed end, 5_000, {:ok, :parsed}},
+          {"throws", fn -> throw(:hostile) end, 5_000,
+           {:error, {:parse_failed, {:throw, :hostile}}}},
+          {"raises", fn -> raise "hostile" end, 5_000, {:error, {:parse_failed, RuntimeError}}},
+          {"exits", fn -> exit(:hostile) end, 5_000,
+           {:error, {:parse_failed, {:exit, :hostile}}}},
+          {"runs on", runs_on, 50, {:error, :parse_timeout}}
+        ] do
+      assert {parse, ParseGuard.run(fun, bound)} == {parse, answer}
+    end
 
     assert_received {:parser, parser}
     refute Process.alive?(parser)
-  end
-
-  # User story (security review 2026-10-12, H50, review note):
-  # As the operator,
-  # I want a parse that throws to fail alone under the guard,
-  # so that it never takes down the caller that asked for it.
-  #
-  # Acceptance criteria:
-  # - A parse that throws answers {:error, {:parse_failed, _}}, and so do a
-  #   parse that raises and one that exits; the caller lives on.
-  test "a parse that throws, raises or exits fails alone under the guard" do
-    assert {:error, {:parse_failed, _}} = ParseGuard.run(fn -> throw(:hostile) end)
-    assert {:error, {:parse_failed, _}} = ParseGuard.run(fn -> raise "hostile" end)
-    assert {:error, {:parse_failed, _}} = ParseGuard.run(fn -> exit(:hostile) end)
-    assert Process.alive?(self())
   end
 end
