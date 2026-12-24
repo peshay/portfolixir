@@ -15,29 +15,42 @@ defmodule PortfolixirWeb.LiveParamSweepTest do
          "\\.(?:parse|cast|from_iso8601|new)\\w*!?|" <>
          "(?:String|List|:erlang|:string)\\.(?:\\w+_)?to_(?:integer|float))"
 
-  # The functions that call one, each with what bounds it. The first five read
-  # what a client sends; the others are handed the app's own figures.
+  # The calls of one, each by its file and function, with what bounds it. The
+  # first six read what a client sends; the others are handed the app's own
+  # figures.
   @registered %{
-    {"live_param.ex", :integer} => "the whole text, inside the range its caller names",
-    {"view_scope.ex", :normalize} =>
+    {"live_param.ex", :integer, "Integer.parse"} =>
+      "the whole text, inside the range its caller names",
+    {"view_scope.ex", :normalize, "Integer.parse"} =>
       "a positive id, only compared with the ids of the stored views",
-    {"benchmark_scope.ex", :normalize_selector} => "a positive id up to the last a column holds",
-    {"benchmark_scope.ex", :parse_decimal} =>
+    {"benchmark_scope.ex", :normalize_selector, "Integer.parse"} =>
+      "a positive id up to the last a column holds",
+    {"benchmark_scope.ex", :parse_decimal, "Decimal.parse"} =>
       "at most 32 characters, then the range and scale of Benchmark.exact_rate/1",
-    {"date_input.ex", :to_iso} =>
-      "at most four digits a part, handed on as ISO for the changeset to bound",
-    {"components/cycle_chart.ex", :number} => "a coordinate the chart wrote",
-    {"components/security_chart.ex", :chart_decimal} => "a stored close or booking",
-    {"live/dashboard/widgets/allocation.ex", :min_drift_decimal} =>
+    {"date_input.ex", :to_iso, "String.to_integer"} => "one to four digits",
+    {"date_input.ex", :to_iso, "Date.new"} =>
+      "a year of at most four digits, handed on as ISO for the changeset to bound",
+    {"components/cycle_chart.ex", :number, "Float.parse"} => "a coordinate the chart wrote",
+    {"components/security_chart.ex", :chart_decimal, "Decimal.new"} =>
+      "a stored close or booking",
+    {"live/dashboard/widgets/allocation.ex", :min_drift_decimal, "Decimal.new"} =>
       "one of the page's drift steps",
-    {"live/dashboard/widgets/allocation.ex", :target_mismatch?} => "a whole number",
-    {"live/dashboard/widgets/crash_chart.ex", :read} => "the ends of a period the app resolved",
-    {"live/portfolio/stacked_chart.ex", :tick_label} => "a percent the chart rounded",
-    {"live/risk/crash_section.ex", :bar_style} => "a place on the track the section wrote",
-    {"live/securities/security_form_dialog.ex", :chain_help} => "a known chain's interval",
-    {"live/securities/security_form_dialog.ex", :estimate_text} => "a stored block height",
-    {"live/securities_live.ex", :decimal_for_display} => "a figure of the security's reads",
-    {"live/securities_live.ex", :range_to_dates} => "the first day of the current year"
+    {"live/dashboard/widgets/allocation.ex", :target_mismatch?, "Decimal.new"} =>
+      "a whole number",
+    {"live/dashboard/widgets/crash_chart.ex", :read, "Date.from_iso8601!"} =>
+      "the ends of a period the app resolved",
+    {"live/portfolio/stacked_chart.ex", :tick_label, "Decimal.new"} =>
+      "a percent the chart rounded",
+    {"live/risk/crash_section.ex", :bar_style, "Decimal.new"} =>
+      "a place on the track the section wrote",
+    {"live/securities/security_form_dialog.ex", :chain_help, "Decimal.new"} =>
+      "a known chain's interval",
+    {"live/securities/security_form_dialog.ex", :estimate_text, "Decimal.new"} =>
+      "a stored block height",
+    {"live/securities_live.ex", :decimal_for_display, "Decimal.new"} =>
+      "a figure of the security's reads",
+    {"live/securities_live.ex", :range_to_dates, "Date.new!"} =>
+      "the first day of the current year"
   }
 
   # User story (E25 S4, F16, F17, #868; the test review, G-198 and G-199):
@@ -50,10 +63,11 @@ defmodule PortfolixirWeb.LiveParamSweepTest do
   # Acceptance criteria:
   # - No file of lib/portfolixir_web/ outside the controllers, whose parameters
   #   the API's own sweeps send past their bounds, calls a raw parser on
-  #   anything but literals, in a template neither, except the functions
+  #   anything but literals, in a template neither, except the calls
   #   registered above, each with its bound.
   # - None gives such a module another name or imports it.
-  # - A registered function that calls none any more is refused too.
+  # - A registered function that calls another parser is refused, and so is a
+  #   registered call that is gone.
   test "the web layer parses no id, integer, date or decimal by itself" do
     for {what, code, found} <- [
           {"through the shared rules",
@@ -87,17 +101,31 @@ defmodule PortfolixirWeb.LiveParamSweepTest do
       assert {what, Enum.sort(calls)} == {what, found}
     end
 
-    calls =
+    gained = """
+    defmodule Probe do
+      def f(year, date), do: {Date.new!(year, 1, 1), Date.from_iso8601(date)}
+    end
+    """
+
+    assert judge([{"probe.ex", gained}], [
+             {"probe.ex", :f, "Date.new!"},
+             {"probe.ex", :g, "Date.new!"}
+           ]) ==
+             {[{"probe.ex", :f, "Date.from_iso8601"}], [{"probe.ex", :g, "Date.new!"}]}
+
+    sources =
       for path <- Path.wildcard("lib/portfolixir_web/**/*.ex"),
           file = String.replace_prefix(path, @web, ""),
           not String.starts_with?(file, "controllers/"),
-          {function, call} <- path |> LibSource.read!() |> raw_calls(),
-          do: {{file, function}, call}
+          do: {file, LibSource.read!(path)}
 
-    assert for({key, call} <- calls, not is_map_key(@registered, key), do: {key, call}) == [],
-           "parse through PortfolixirWeb.LiveParam, BoundedDate or BoundedDecimal"
+    {refused, gone} = judge(sources, Map.keys(@registered))
 
-    assert Map.keys(@registered) -- Enum.map(calls, &elem(&1, 0)) == []
+    assert refused == [],
+           "parse through PortfolixirWeb.LiveParam, BoundedDate or BoundedDecimal: " <>
+             inspect(refused)
+
+    assert gone == []
   end
 
   # User story (E25 S4, F17):
@@ -123,6 +151,18 @@ defmodule PortfolixirWeb.LiveParamSweepTest do
       for module <- live_modules, not LiveSource.catch_all_event?(module), do: inspect(module)
 
     assert missing == [], "no catch-all handle_event/3 in: " <> Enum.join(missing, ", ")
+  end
+
+  # The calls in `sources` (file and text) that are not registered, and the
+  # registered ones no source holds.
+  defp judge(sources, registered) do
+    calls =
+      for {file, source} <- sources,
+          {function, call} <- raw_calls(source),
+          uniq: true,
+          do: {file, function, call}
+
+    {calls -- registered, registered -- calls}
   end
 
   # The raw parsers a source calls, each with the function that calls it.
