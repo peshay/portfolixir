@@ -26,7 +26,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PerformanceSectionTest do
     ]
 
   import PortfolixirWeb.PageHelpers,
-    only: [attribute: 3, classes: 2, document: 1, text: 2, texts: 2, texts: 3]
+    only: [attribute: 3, classes: 2, document: 1, text: 1, text: 2, texts: 2, texts: 3]
 
   alias Portfolixir.Clock
   alias PortfolixirWeb.Dashboard.Widget
@@ -348,7 +348,6 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PerformanceSectionTest do
   # - The ⓘ, which describes the card, says which costs were summed for the
   #   scope, at which rate, and that the return the money would have earned is
   #   not in them.
-  # - No remainder is called "selection and timing" (the amendment's point 4).
   test "the costs line says what was paid, what it leaves out and for which scope" do
     paid = %{
       "en" =>
@@ -389,7 +388,6 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PerformanceSectionTest do
       assert {row, texts(drawn, costs_line, sep: "")} == {row, line}
       under_the_rows = "[data-role='benchmark-rows'] + " <> costs_line
       assert {row, texts(drawn, under_the_rows, sep: "")} == {row, line}
-      refute drawn =~ ~r/selection and timing|Auswahl und Timing/i
     end
 
     for {locale, view_id, info} <- [
@@ -410,6 +408,44 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PerformanceSectionTest do
       assert {locale, view_id, texts(drawn, "#tip-benchmark .benchmark-costs__info")} ==
                {locale, view_id, [info]}
     end
+  end
+
+  # User story (ADR-0046, amended 2026-11-04, point 4):
+  # As the operator who reads how far I am ahead beside what I paid,
+  # I want no figure for what is left between the two,
+  # so that a remainder the bookings do not make is never read as my skill,
+  # whatever it is called.
+  #
+  # Acceptance criteria:
+  # - A card that says all it can prints its name, each benchmark's row and the
+  #   costs, and nothing else; the ⓘ prints no figure.
+  test "the card prints the comparison and the costs, and no figure for the rest" do
+    drawn =
+      card([
+        comparison(
+          window: %{start_date: ~D[2025-03-02], end_date: ~D[2025-12-31]},
+          excluded_flows: [%{date: ~D[2025-01-15], amount: Decimal.new(500)}],
+          costs_paid: %{
+            fees: Decimal.new("7"),
+            taxes: Decimal.new("1.5"),
+            excluded: %{count: 1, currencies: ["USD"]}
+          }
+        )
+      ])
+
+    [{"article", _attributes, parts}] = drawn |> document() |> Floki.filter_out("details")
+    assert [name, rows, costs] = parts
+    assert text(name) == "Benchmark comparison (1Y)"
+
+    assert text(rows) ==
+             "Bench ETF savings plan: +50.00 EUR bought once: +20.0% vs +10.0% · MWR: +4.0% vs +3.0% " <>
+               "from 2025-03-02 — 1 earlier flow enters through the opening value"
+
+    assert text(costs, sep: "") ==
+             "Paid in the period: fees\u00a07.00 EUR · taxes\u00a01.50 EUR; the benchmark pays none. " <>
+               "1 cost in USD has no stored rate on its booking day and is not included."
+
+    refute text(drawn, "#tip-benchmark") =~ ~r/\d/
   end
 
   # User story (S40 V2; ADR-0046's amendment of 2026-12-12, points 2 and 5):

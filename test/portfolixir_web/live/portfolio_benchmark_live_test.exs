@@ -217,6 +217,39 @@ defmodule PortfolixirWeb.PortfolioBenchmarkLiveTest do
       " vs " <> signed_percent(read["benchmark_#{benchmark}"])
   end
 
+  # User story (ADR-0046, amended 2026-11-04, point 4):
+  # As the operator, or my agent, who reads how far I am ahead beside what I
+  # paid,
+  # I want no figure for what is left between the two,
+  # so that a remainder the bookings do not make is never read as my skill,
+  # whatever it is called.
+  #
+  # Acceptance criteria:
+  # - A comparison answers the figures named here and no other. That the card
+  #   prints none is dashboard/widgets/performance_section_test.exs.
+  test "a comparison answers its figures and none for the rest", world do
+    for benchmark <- ["security:#{world.bench.id}", "rate:0.02"] do
+      read = read(benchmark)
+      parts = Map.take(read, ~w(bought_once savings_plan costs_paid))
+
+      assert {benchmark, Enum.sort(Map.keys(read))} ==
+               {benchmark,
+                ~w(as_of base_currency benchmark bought_once computation_basis costs_paid
+                   excluded_flows period requested_window savings_plan stale
+                   unvalued_cash_accounts view_id window)}
+
+      assert {benchmark, Map.new(parts, fn {part, held} -> {part, Enum.sort(Map.keys(held))} end)} ==
+               {benchmark,
+                %{
+                  "bought_once" => ~w(benchmark_return portfolio_ttwror),
+                  "savings_plan" => ~w(benchmark_end_value benchmark_irr benchmark_mwr
+                     benchmark_mwr_reason benchmark_units end_value_delta invested_capital
+                     portfolio_end_value portfolio_irr portfolio_mwr portfolio_mwr_reason),
+                  "costs_paid" => ~w(computation_basis excluded fees taxes window)
+                }}
+    end
+  end
+
   # User story (UX-DR26; #1366, amendment D-A4, board 07 ③):
   # As the operator with a benchmark chosen, reading the value chart,
   # I want to be told where the benchmarks are drawn, the series named as the
