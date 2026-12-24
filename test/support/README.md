@@ -56,8 +56,9 @@ A test `use`s a case and imports the functions it needs with `only:`.
 | **Assertions** | | |
 | `assert_decimal/2,3` | `Portfolixir.Assertions` | Two decimals are equal, whatever their scale. |
 | `wait_until/1` | `Portfolixir.Assertions` | Waits for a state another process reaches without a message. |
-| `capture_queries/1`, `capture_all_queries/1` | `Portfolixir.DatabaseProbe` | What a call sent to the database, itself or with the tasks and pages it starts. |
+| `capture_queries/1` | `Portfolixir.DatabaseProbe` | What a call sent to the database. |
 | `journal_mark/0`, `entries_since/1`, `fingerprint/0` | `Portfolixir.DatabaseProbe` | The journal entries a call wrote; the content of every table, to compare. |
+| `capture_all_queries/1` | `Portfolixir.DatabaseProbe` | The same as `capture_queries/1`, with what the tasks and pages it starts sent. |
 | **Stored past the rules** | | |
 | `store_booking!/3`, `store_close!/3,4`, `store_cash!/2`, `store_depot!/3` | `Portfolixir.StoredRows` | A row an earlier release stored and today's rules refuse. |
 | `overwrite!/2`, `store_past_changeset!/1`, `under_actor!/1` | `Portfolixir.StoredRows` | Any row or field past its changeset, under the actor the journal's guard asks for. |
