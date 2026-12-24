@@ -1,852 +1,358 @@
 defmodule Portfolixir.Catalog.LogoLookupTest do
+  # What each source makes of an answer stands in its own file in logo_lookup/.
+  use Portfolixir.DataCase, async: true
+
+  import ExUnit.CaptureLog, only: [with_log: 1]
+  import Portfolixir.LogoFixtures, only: [logo_dir!: 0, png: 0]
+  import Portfolixir.StubPlug, only: [recorded: 1, requests: 0, send_as: 3, send_json: 3]
+  import Portfolixir.WorldFixtures, only: [create_security!: 1]
+
+  alias Portfolixir.Catalog.LogoLookup
+  alias Portfolixir.Catalog.Security
+
+  @imported "portfolio_performance"
+  @image "https://example.test/logo.png"
+  # What a source answers that has the image, and one that has none.
+  @article %{originalimage: %{source: @image}}
+  @bare_article %{title: "An article without an image"}
+  @logo_page ~s(<meta property="og:image" content="#{@image}">)
+
+  # Looks up `security` where the outside world holds `pages`, by the address
+  # `address/2` gives, and answers `missing` for any other. Gives what was
+  # found and the addresses asked, in order.
+  defp find(security, pages, missing \\ 404) do
+    req =
+      recorded(fn conn ->
+        case pages[address({conn.host, conn.request_path})] do
+          nil -> send_json(conn, %{}, missing)
+          page when is_binary(page) -> send_as(conn, "text/html", page)
+          page -> send_json(conn, page, 200)
+        end
+      end)
+
+    found = LogoLookup.find_url(struct!(Security, security), req: req)
+    {found, Enum.map(requests(), &address/1)}
+  end
+
+  defp address({"en.wikipedia.org", "/api/rest_v1/page/summary/" <> title}),
+    do: URI.decode(title)
+
+  defp address({"en.wikipedia.org", "/w/rest.php/v1/search/page"}), do: :search
+  defp address({host, path}), do: host <> path
+
+  # Of the titles a name is asked by, only the last has an image.
+  defp assert_titles(rows) do
+    for {provider, class, name, titles} <- rows do
+      security = %{provider: provider, asset_class: class, name: name}
+
+      assert {name, find(security, %{List.last(titles) => @article})} ==
+               {name, {{:ok, @image, :wikipedia}, titles}}
+    end
+  end
+
   # User story:
   # As a local portfolio maintainer,
   # I want Portfolixir to find a logo for each new security on its own
   # (crypto via CoinGecko, equities/ETFs via Wikipedia), so I don't have to
   # download images manually like I did in Portfolio Performance.
   #
-  # Acceptance criteria for the dispatcher:
-  # - Crypto with `provider="coingecko"` and an `online_id` consults the
-  #   CoinGecko detail API and yields `{:ok, url, :coingecko}`.
-  # - Equity/ETF/Fund consults Wikipedia REST `page/summary/{title}` and
-  #   yields `{:ok, url, :wikipedia}` when the page returns an
-  #   `originalimage`.
-  # - Anything else (index, commodity, bond, crypto without online_id,
-  #   …) returns `:skip` without touching the network.
-  # - Transport-level errors are surfaced as `{:error, reason}` so the
-  #   caller can log them; the security is left unchanged.
-  use ExUnit.Case, async: true
+  # Acceptance criteria:
+  # - A coin is asked by its CoinGecko id, or by the one its ticker names:
+  #   an import carries no id.
+  # - A company is asked by its name. A bare one may name a fruit or a place,
+  #   so it is asked as "(company)" first; a name with a legal form is not.
+  # - An all-caps or broker-spelled name is asked in Wikipedia's spelling too,
+  #   after the stored one.
+  # - An import needs no asset class for that.
+  # - Whatever has no logo of its own (index, commodity, bond, unknown coin) is
+  #   skipped without a request.
+  test "a coin is asked at CoinGecko by its id, or by the one its ticker names" do
+    coin = %{image: %{thumb: "thumb.png", small: "small.png", large: @image}}
+    address = "api.coingecko.com/api/v3/coins/bitcoin"
 
-  alias Portfolixir.Catalog.LogoLookup
-  alias Portfolixir.Catalog.Security
-
-  defp plug_stub(fun), do: [plug: fun]
-
-  defp json_response(conn, status, body) do
-    conn
-    |> Plug.Conn.put_resp_content_type("application/json")
-    |> Plug.Conn.send_resp(status, Jason.encode!(body))
+    for security <- [
+          %{provider: "coingecko", asset_class: "crypto", online_id: "bitcoin", name: "Any"},
+          %{provider: @imported, asset_class: "crypto", ticker_symbol: "BTC", name: "Any"},
+          %{provider: @imported, ticker_symbol: "BTC", name: "Bitcoin"}
+        ] do
+      assert {security, find(security, %{address => coin})} ==
+               {security, {{:ok, @image, :coingecko}, [address]}}
+    end
   end
 
-  describe "find_url/2" do
-    test "crypto -> CoinGecko detail endpoint -> image.large" do
-      stub =
-        plug_stub(fn conn ->
-          assert conn.request_path =~ "/coins/bitcoin"
+  test "a company is asked by its name, a bare name as a company first" do
+    assert_titles([
+      {"manual", "equity", "Arbolia Inc.", ["Arbolia Inc."]},
+      {"manual", "equity", "Velmora SE", ["Velmora SE"]},
+      {"manual", "equity", "Torvane, Inc", ["Torvane, Inc"]},
+      {"manual", "equity", "Stahlmond AG", ["Stahlmond AG"]},
+      {"manual", "equity", "Arbolia", ["Arbolia (company)"]},
+      {"manual", "equity", "Example", ["Example (company)", "Example"]},
+      {"manual", "equity", "ALDERBRIGHT INC", ["ALDERBRIGHT INC", "Alderbright Inc."]},
+      {"manual", "equity", "FJORDAN WIND SYS. DK -,20",
+       [
+         "FJORDAN WIND SYS. DK -,20 (company)",
+         "FJORDAN WIND SYS. DK -,20",
+         "Fjordan Wind Sys. Dk -,20",
+         "Fjordan Wind Sys"
+       ]},
+      {@imported, nil, "Imported Fund", ["Imported Fund (company)"]},
+      {@imported, nil, "Zelvaro", ["Zelvaro (company)"]}
+    ])
+  end
 
-          json_response(conn, 200, %{
-            "image" => %{
-              "thumb" => "thumb.png",
-              "small" => "small.png",
-              "large" => "https://coingecko/large.png"
-            }
-          })
-        end)
+  # User story:
+  # As a local portfolio maintainer adding ETFs and leverage certificates,
+  # I want Portfolixir to use the issuer's logo (iShares, Vanguard, BNP
+  # Paribas, …) before trying the individual product's name,
+  # so that these rows get a recognizable logo automatically.
+  #
+  # Acceptance criteria:
+  # - The issuer's titles are asked first, the fund's own name after them; a
+  #   leverage product has no logo of its own.
+  # - Broker exports abbreviate the big houses and leave out the asset class,
+  #   or carry "Registered Shares" and so infer as equity: the issuer is
+  #   recognized all the same.
+  # - An accented issuer is recognized as brokers spell it.
+  test "a product with a known issuer is asked by its issuer first" do
+    vanguard = "Vanguard Examplia All-World UCITS ETF"
+    knock_out = "Société Générale Effekten GmbH MiniL O.End Examplia 40 14881,465523"
+    xtrackers = "Xtr.(IE) - Examplia World Quality Registered Shares 1C USD o.N."
+    wisdom_tree = "WisdomTree Tidal Soluti.U.E. Registered Shares USD Acc.o.N."
 
-      security = %Security{
-        provider: "coingecko",
-        online_id: "bitcoin",
-        asset_class: "crypto",
-        name: "Bitcoin"
-      }
+    assert_titles([
+      {"manual", "etf", "iShares Core Examplia World UCITS ETF", ["iShares"]},
+      {@imported, nil, "iShares Core Examplia Emerging Markets IMI UCITS ETF", ["iShares"]},
+      {"manual", "etf", vanguard, ["The Vanguard Group", vanguard <> " (company)", vanguard]},
+      {"manual", "etf", "Lyxor Examplia UCITS ETF", ["Lyxor Asset Management", "Lyxor"]},
+      {@imported, "etf", "iShsII-Gl.Tidal Ener.Tra.U.ETF Reg. Shs USD Acc. oN", ["iShares"]},
+      {@imported, "etf", "Amu.Examplia Wld Inds Screened UETF Reg.Shs UCITS ETF Acc o.N.",
+       ["Amundi"]},
+      {@imported, "etf", "MUL-Am.Examplia Smart Mobil.Filt. UCITS ETF USD Acc.oN", ["Amundi"]},
+      {@imported, "etf", "Gl.X-Eur.TIDAL TECH ETF Reg.Shs EUR Acc. oN", ["Global X ETFs"]},
+      {@imported, "etf", "Glbl X ETFs-TIDAL TECH ETF Reg.Shs EUR Acc. oN", ["Global X ETFs"]},
+      {@imported, "etf", "L&G Tidal Tech.& Innov.U.ETF Reg.Shs USD Dis. o.N.",
+       ["Legal & General"]},
+      {@imported, "equity", xtrackers, ["DWS Group"]},
+      {@imported, "equity", wisdom_tree, ["WisdomTree Investments"]},
+      {@imported, "knock_out", "BNP Paribas Issuance B.V. Call Turbo o.End Examplia 40",
+       ["BNP Paribas"]},
+      {@imported, "knock_out", knock_out, ["Société Générale"]}
+    ])
+  end
 
-      assert {:ok, "https://coingecko/large.png", :coingecko} =
-               LogoLookup.find_url(security, req: stub)
+  test "a security without a logo of its own is skipped without a request" do
+    for security <- [
+          %{provider: "manual", asset_class: "index", name: "X"},
+          %{provider: "manual", asset_class: "commodity", name: "X"},
+          %{provider: "manual", asset_class: "bond", name: "X"},
+          %{provider: "manual", asset_class: "crypto", name: "X"},
+          %{provider: "manual", asset_class: "warrant", name: "Generic Turbo XYZ"},
+          %{provider: "manual", asset_class: nil, name: "Zelvaro"},
+          %{provider: @imported, asset_class: "commodity", name: "Gold"},
+          %{
+            provider: @imported,
+            asset_class: "crypto",
+            ticker_symbol: "ZZZ",
+            name: "Mystery Coin"
+          }
+        ] do
+      assert {security, find(security, %{})} == {security, {:skip, []}}
     end
+  end
 
-    test "equity -> Wikipedia REST page summary -> originalimage.source" do
-      stub =
-        plug_stub(fn conn ->
-          assert conn.request_path =~ "/api/rest_v1/page/summary/"
+  # User story:
+  # As a maintainer with broker-spelled names ("HALDEN SCIENCES") that don't
+  # resolve to an exact Wikipedia title, I want a name search to recover the
+  # logo, without ever matching an unrelated topic.
+  #
+  # Acceptance criteria:
+  # - The search comes after every title.
+  # - It asks for the name without the broker's noise: nominal value, share
+  #   kind and class, depositary receipt, "HLDGS".
+  test "a name that is no article's title is searched for" do
+    halden = %{
+      key: "Halden_Sciences",
+      title: "Halden Sciences",
+      description: "American biotechnology company"
+    }
 
-          json_response(conn, 200, %{
-            "originalimage" => %{"source" => "https://wikipedia/Arbolia_Inc..png"}
-          })
-        end)
+    assert find(
+             %{provider: "manual", asset_class: "equity", name: "HALDEN SCIENCES"},
+             %{:search => %{pages: [halden]}, "Halden_Sciences" => @article}
+           ) ==
+             {{:ok, @image, :wikipedia},
+              [
+                "HALDEN SCIENCES (company)",
+                "HALDEN SCIENCES",
+                "Halden Sciences",
+                :search,
+                "Halden_Sciences"
+              ]}
+  end
 
-      security = %Security{
-        provider: "manual",
-        asset_class: "equity",
-        name: "Arbolia Inc.",
-        ticker_symbol: "ARBL"
-      }
+  test "the search leaves out what a broker adds to a name" do
+    for {name, query} <- [
+          {"FJORDAN WIND SYS. DK -,20", "FJORDAN WIND SYS"},
+          {"QMX ENTERTAINMENT HLDGS A", "QMX ENTERTAINMENT"},
+          {"Oberland Motoren Werke AG Vorzugsaktien o.St. EO 1", "Oberland Motoren Werke AG"},
+          {"Examplia Pharma (Spons.ADRs)/4 o.N.", "Examplia Pharma"},
+          {"EXAMPLIA-NORDIC Reg.Shs", "EXAMPLIA NORDIC"}
+        ] do
+      test_pid = self()
 
-      assert {:ok, "https://wikipedia/Arbolia_Inc..png", :wikipedia} =
-               LogoLookup.find_url(security, req: stub)
-    end
+      answer = fn
+        %{request_path: "/w/rest.php/v1/search/page"} = conn ->
+          send(test_pid, {:searched, URI.decode_query(conn.query_string)["q"]})
+          send_json(conn, %{pages: []}, 200)
 
-    # User story:
-    # As a local portfolio maintainer importing Portfolio Performance securities,
-    # I want logo lookup to use the security name even when PP did not provide an asset class,
-    # so that import-created securities can be enriched without inventing classifications.
-    #
-    # Acceptance criteria:
-    # - `provider="portfolio_performance"` with a name uses Wikipedia lookup.
-    # - No asset class is required for that path.
-    # - The lookup still uses the normal stubbed request path in tests.
-    test "Portfolio Performance securities can use name-based Wikipedia lookup without asset class" do
-      stub =
-        plug_stub(fn conn ->
-          assert conn.request_path =~ "/api/rest_v1/page/summary/"
-
-          json_response(conn, 200, %{
-            "originalimage" => %{"source" => "https://wikipedia/Imported.png"}
-          })
-        end)
-
-      security = %Security{
-        provider: "portfolio_performance",
-        asset_class: nil,
-        name: "Imported Fund"
-      }
-
-      assert {:ok, "https://wikipedia/Imported.png", :wikipedia} =
-               LogoLookup.find_url(security, req: stub)
-    end
-
-    test "Wikipedia page without originalimage -> :skip" do
-      stub =
-        plug_stub(fn conn ->
-          # No originalimage in the body
-          json_response(conn, 200, %{"title" => "Whatever"})
-        end)
-
-      security = %Security{provider: "manual", asset_class: "equity", name: "Whatever Inc."}
-
-      assert :skip = LogoLookup.find_url(security, req: stub)
-    end
-
-    test "ambiguous bare names get the (company) disambiguator on Wikipedia" do
-      # A bare brand name like "Arbolia" may resolve to an unrelated article
-      # (a plant, a place); "Arbolia (company)" points at the company. The
-      # dispatcher must prefer the (company) variant for names without a
-      # corporate suffix to avoid picking up the wrong page.
-      stub =
-        plug_stub(fn conn ->
-          assert conn.request_path =~ "Arbolia%20%28company%29"
-
-          json_response(conn, 200, %{
-            "originalimage" => %{"source" => "https://wikipedia/Arbolia_logo.png"}
-          })
-        end)
-
-      security = %Security{
-        provider: "manual",
-        asset_class: "equity",
-        name: "Arbolia"
-      }
-
-      assert {:ok, "https://wikipedia/Arbolia_logo.png", :wikipedia} =
-               LogoLookup.find_url(security, req: stub)
-    end
-
-    test "falls back to the normal name when the special Wikipedia variant has no image" do
-      {:ok, calls} = Agent.start_link(fn -> [] end)
-
-      stub =
-        plug_stub(fn conn ->
-          title =
-            conn.request_path
-            |> String.replace_prefix("/api/rest_v1/page/summary/", "")
-            |> URI.decode()
-
-          Agent.update(calls, &(&1 ++ [title]))
-
-          case title do
-            "Example (company)" ->
-              json_response(conn, 200, %{"title" => "Example"})
-
-            "Example" ->
-              json_response(conn, 200, %{
-                "originalimage" => %{"source" => "https://wikipedia/Example.png"}
-              })
-          end
-        end)
-
-      security = %Security{
-        provider: "manual",
-        asset_class: "equity",
-        name: "Example"
-      }
-
-      assert {:ok, "https://wikipedia/Example.png", :wikipedia} =
-               LogoLookup.find_url(security, req: stub)
-
-      assert Agent.get(calls, & &1) == ["Example (company)", "Example"]
-    end
-
-    # User story:
-    # As a local portfolio maintainer with imported securities,
-    # I want logo lookup to recover from all-caps names like "ALDERBRIGHT INC",
-    # so that updating a logo does not fail just because the Wikipedia title
-    # uses normal company punctuation.
-    #
-    # Acceptance criteria:
-    # - A suffix-bearing all-caps company name is tried as stored first.
-    # - A normalized Wikipedia title variant is tried after a 404.
-    # - The lookup succeeds without adding a "(company)" disambiguator.
-    test "falls back from all-caps imported company names to normalized Wikipedia titles" do
-      {:ok, calls} = Agent.start_link(fn -> [] end)
-
-      stub =
-        plug_stub(fn conn ->
-          title =
-            conn.request_path
-            |> String.replace_prefix("/api/rest_v1/page/summary/", "")
-            |> URI.decode()
-
-          Agent.update(calls, &(&1 ++ [title]))
-
-          case title do
-            "ALDERBRIGHT INC" ->
-              Plug.Conn.send_resp(conn, 404, "not found")
-
-            "Alderbright Inc." ->
-              json_response(conn, 200, %{
-                "originalimage" => %{"source" => "https://wikipedia/Alderbright_Inc..png"}
-              })
-          end
-        end)
-
-      security = %Security{
-        provider: "manual",
-        asset_class: "equity",
-        name: "ALDERBRIGHT INC"
-      }
-
-      assert {:ok, "https://wikipedia/Alderbright_Inc..png", :wikipedia} =
-               LogoLookup.find_url(security, req: stub)
-
-      assert Agent.get(calls, & &1) == ["ALDERBRIGHT INC", "Alderbright Inc."]
-    end
-
-    # User story:
-    # As a local portfolio maintainer adding ETFs,
-    # I want Portfolixir to use the ETF issuer logo (iShares, Vanguard,
-    # Lyxor, Amundi, …) before trying the individual fund name,
-    # so that ETF rows get a recognizable provider logo automatically.
-    #
-    # Acceptance criteria:
-    # - ETF names with a known issuer try the issuer Wikipedia title first.
-    # - The individual ETF name remains a fallback when the issuer has no image.
-    # - The behavior is deterministic and tested with a local Req plug.
-    test "ETF lookup prefers issuer logo titles before the full fund name" do
-      {:ok, calls} = Agent.start_link(fn -> [] end)
-
-      stub =
-        plug_stub(fn conn ->
-          title =
-            conn.request_path
-            |> String.replace_prefix("/api/rest_v1/page/summary/", "")
-            |> URI.decode()
-
-          Agent.update(calls, &(&1 ++ [title]))
-
-          case title do
-            "iShares" ->
-              json_response(conn, 200, %{
-                "originalimage" => %{"source" => "https://wikipedia/iShares.png"}
-              })
-          end
-        end)
-
-      security = %Security{
-        provider: "manual",
-        asset_class: "etf",
-        name: "iShares Core Examplia World UCITS ETF"
-      }
-
-      assert {:ok, "https://wikipedia/iShares.png", :wikipedia} =
-               LogoLookup.find_url(security, req: stub)
-
-      assert Agent.get(calls, & &1) == ["iShares"]
-    end
-
-    test "ETF issuer lookup falls back to the fund name when the issuer has no image" do
-      {:ok, calls} = Agent.start_link(fn -> [] end)
-
-      stub =
-        plug_stub(fn conn ->
-          title =
-            conn.request_path
-            |> String.replace_prefix("/api/rest_v1/page/summary/", "")
-            |> URI.decode()
-
-          Agent.update(calls, &(&1 ++ [title]))
-
-          case title do
-            "The Vanguard Group" ->
-              json_response(conn, 200, %{"title" => "The Vanguard Group"})
-
-            "Vanguard Examplia All-World UCITS ETF (company)" ->
-              json_response(conn, 200, %{"title" => "Vanguard Examplia All-World UCITS ETF"})
-
-            "Vanguard Examplia All-World UCITS ETF" ->
-              json_response(conn, 200, %{
-                "originalimage" => %{"source" => "https://wikipedia/VanguardFund.png"}
-              })
-          end
-        end)
-
-      security = %Security{
-        provider: "manual",
-        asset_class: "etf",
-        name: "Vanguard Examplia All-World UCITS ETF"
-      }
-
-      assert {:ok, "https://wikipedia/VanguardFund.png", :wikipedia} =
-               LogoLookup.find_url(security, req: stub)
-
-      assert Agent.get(calls, & &1) == [
-               "The Vanguard Group",
-               "Vanguard Examplia All-World UCITS ETF (company)",
-               "Vanguard Examplia All-World UCITS ETF"
-             ]
-    end
-
-    # User story:
-    # As a local portfolio maintainer importing Portfolio Performance data,
-    # I want imported ETF names to use issuer-logo lookup even when the export
-    # did not carry an asset class,
-    # so that import-created ETFs don't require manual type cleanup first.
-    #
-    # Acceptance criteria:
-    # - `provider="portfolio_performance"` and a PP-style ETF name infer the
-    #   ETF logo strategy from the name.
-    # - iShares/AIS-Amundi/Vanguard U.ETF spellings from imports hit issuer
-    #   titles before full fund titles.
-    test "Portfolio Performance ETF names infer issuer logo lookup without asset_class" do
-      {:ok, calls} = Agent.start_link(fn -> [] end)
-
-      stub =
-        plug_stub(fn conn ->
-          title =
-            conn.request_path
-            |> String.replace_prefix("/api/rest_v1/page/summary/", "")
-            |> URI.decode()
-
-          Agent.update(calls, &(&1 ++ [title]))
-
-          case title do
-            "iShares" ->
-              json_response(conn, 200, %{
-                "originalimage" => %{"source" => "https://wikipedia/iShares.png"}
-              })
-          end
-        end)
-
-      security = %Security{
-        provider: "portfolio_performance",
-        asset_class: nil,
-        name: "iShares Core Examplia Emerging Markets IMI UCITS ETF"
-      }
-
-      assert {:ok, "https://wikipedia/iShares.png", :wikipedia} =
-               LogoLookup.find_url(security, req: stub)
-
-      assert Agent.get(calls, & &1) == ["iShares"]
-    end
-
-    test "names that already carry a corporate suffix go straight to the bare lookup" do
-      stub =
-        plug_stub(fn conn ->
-          # No (company) suffix appended for names like "Velmora SE" or "Arbolia Inc."
-          refute conn.request_path =~ "company"
-
-          json_response(conn, 200, %{
-            "originalimage" => %{"source" => "https://wikipedia/Velmora.png"}
-          })
-        end)
-
-      for name <- ["Velmora SE", "Arbolia Inc.", "Torvane, Inc", "Stahlmond AG"] do
-        security = %Security{provider: "manual", asset_class: "equity", name: name}
-        assert {:ok, _url, :wikipedia} = LogoLookup.find_url(security, req: stub)
+        conn ->
+          send_json(conn, %{}, 404)
       end
-    end
 
-    test "asset classes outside the heuristic return :skip without HTTP" do
-      stub =
-        plug_stub(fn _conn ->
-          flunk("must not hit the network for skipped asset classes")
-        end)
+      security = %Security{provider: "manual", asset_class: "equity", name: name}
+      found = LogoLookup.find_url(security, req: [plug: answer])
 
-      for {asset_class, online_id} <- [
-            {"index", nil},
-            {"commodity", nil},
-            {"bond", nil},
-            {"crypto", nil}
-          ] do
-        security = %Security{
-          provider: "manual",
-          asset_class: asset_class,
-          online_id: online_id,
-          name: "X"
-        }
+      searched =
+        receive do
+          {:searched, searched} -> searched
+        after
+          0 -> :not_asked
+        end
 
-        assert :skip = LogoLookup.find_url(security, req: stub)
-      end
-    end
-
-    test "transport errors propagate as {:error, reason}" do
-      stub =
-        plug_stub(fn conn ->
-          conn
-          |> Plug.Conn.put_resp_content_type("text/plain")
-          |> Plug.Conn.send_resp(500, "boom")
-        end)
-
-      security = %Security{
-        provider: "coingecko",
-        online_id: "bitcoin",
-        asset_class: "crypto",
-        name: "Bitcoin"
-      }
-
-      assert {:error, _} = LogoLookup.find_url(security, req: stub)
+      assert {name, found, searched} == {name, :skip, query}
     end
   end
 
-  describe "find_url/2 crypto mapping" do
-    # User story:
-    # As a maintainer importing cryptos from Portfolio Performance (provider
-    # "portfolio_performance", no CoinGecko online_id), I want their ticker
-    # mapped to a CoinGecko coin id so the logo is fetched anyway.
-    test "PP-imported crypto resolves its CoinGecko id from the ticker" do
-      stub =
-        plug_stub(fn conn ->
-          assert conn.request_path =~ "/coins/bitcoin"
+  # User story:
+  # As a maintainer whose equities get no logo from Wikipedia, I want
+  # companieslogo.com asked last, by the issuer of a fund or a leverage
+  # product and else by the company's name, also when Wikipedia fails.
+  test "companieslogo.com is asked last, by the issuer where there is one" do
+    lanzhuo = %{provider: "manual", asset_class: "equity", name: "Lanzhuo"}
+    fund = %{provider: "manual", asset_class: "etf", name: "iShares Core Examplia UCITS ETF"}
+    warrant = %{provider: "manual", asset_class: "warrant", name: "BNP Paribas Turbo Call"}
 
-          json_response(conn, 200, %{"image" => %{"large" => "https://coingecko/btc.png"}})
-        end)
+    for {security, slug} <- [{lanzhuo, "lanzhuo"}, {fund, "ishares"}, {warrant, "bnp-paribas"}],
+        {wikipedia, pages, missing} <- [
+          {"has no article", %{}, 404},
+          {"has articles without an image",
+           %{
+             "Lanzhuo (company)" => @bare_article,
+             "Lanzhuo" => @bare_article,
+             "iShares" => @bare_article,
+             "BNP Paribas" => @bare_article
+           }, 404},
+          {"fails", %{}, 500}
+        ] do
+      address = "companieslogo.com/#{slug}/logo/"
+      {found, asked} = find(security, Map.put(pages, address, @logo_page), missing)
 
-      security = %Security{
-        provider: "portfolio_performance",
-        asset_class: "crypto",
-        ticker_symbol: "BTC",
-        name: "Bitcoin"
-      }
-
-      assert {:ok, "https://coingecko/btc.png", :coingecko} =
-               LogoLookup.find_url(security, req: stub)
-    end
-
-    test "crypto outside the curated map skips without a network call" do
-      stub = plug_stub(fn _conn -> flunk("must not hit the network for unknown coins") end)
-
-      security = %Security{
-        provider: "portfolio_performance",
-        asset_class: "crypto",
-        ticker_symbol: "ZZZ",
-        name: "Mystery Coin"
-      }
-
-      assert :skip = LogoLookup.find_url(security, req: stub)
+      assert {slug, wikipedia, found, List.last(asked)} ==
+               {slug, wikipedia, {:ok, @image, :companieslogo}, address}
     end
   end
 
-  describe "find_url/2 Wikipedia search fallback" do
-    # User story:
-    # As a maintainer with broker-spelled names ("HALDEN SCIENCES") that don't
-    # resolve to an exact Wikipedia title, I want a name search to recover the
-    # logo, without ever matching an unrelated topic.
-    test "searches Wikipedia when no deterministic title resolves" do
-      stub =
-        plug_stub(fn conn ->
-          cond do
-            conn.request_path =~ "/w/rest.php/v1/search/page" ->
-              json_response(conn, 200, %{
-                "pages" => [
-                  %{
-                    "key" => "Halden_Sciences",
-                    "title" => "Halden Sciences",
-                    "description" => "American biotechnology company"
-                  }
-                ]
-              })
+  test "a security no source has an image for is skipped, a failing source is an error" do
+    company = %{provider: "manual", asset_class: "equity", name: "Whatever Inc."}
+    warrant = %{provider: "manual", asset_class: "warrant", name: "BNP Paribas Turbo Call"}
+    coin = %{provider: "coingecko", asset_class: "crypto", online_id: "bitcoin", name: "Bitcoin"}
 
-            conn.request_path =~ "/api/rest_v1/page/summary/Halden_Sciences" ->
-              json_response(conn, 200, %{
-                "originalimage" => %{"source" => "https://wikipedia/Halden.png"}
-              })
+    assert find(company, %{"Whatever Inc." => @bare_article}) ==
+             {:skip, ["Whatever Inc.", :search, "companieslogo.com/whatever/logo/"]}
 
-            conn.request_path =~ "/api/rest_v1/page/summary/" ->
-              Plug.Conn.send_resp(conn, 404, "not found")
-          end
-        end)
-
-      security = %Security{provider: "manual", asset_class: "equity", name: "HALDEN SCIENCES"}
-
-      assert {:ok, "https://wikipedia/Halden.png", :wikipedia} =
-               LogoLookup.find_url(security, req: stub)
-    end
-
-    test "search ignores candidates that do not look like a company" do
-      stub =
-        plug_stub(fn conn ->
-          cond do
-            conn.request_path =~ "/w/rest.php/v1/search/page" ->
-              json_response(conn, 200, %{
-                "pages" => [
-                  %{
-                    "key" => "Pomegranate",
-                    "title" => "Pomegranate",
-                    "description" => "A fruit-bearing shrub"
-                  }
-                ]
-              })
-
-            conn.request_path =~ "/api/rest_v1/page/summary/" ->
-              Plug.Conn.send_resp(conn, 404, "not found")
-
-            true ->
-              Plug.Conn.send_resp(conn, 404, "not found")
-          end
-        end)
-
-      security = %Security{provider: "manual", asset_class: "equity", name: "Pomegranate"}
-
-      assert :skip = LogoLookup.find_url(security, req: stub)
-    end
-
-    test "the search query strips broker nominal/share noise" do
-      {:ok, captured} = Agent.start_link(fn -> nil end)
-
-      stub =
-        plug_stub(fn conn ->
-          cond do
-            conn.request_path =~ "/w/rest.php/v1/search/page" ->
-              q = URI.decode_query(conn.query_string)["q"]
-              Agent.update(captured, fn _ -> q end)
-              json_response(conn, 200, %{"pages" => []})
-
-            conn.request_path =~ "/api/rest_v1/page/summary/" ->
-              Plug.Conn.send_resp(conn, 404, "not found")
-
-            true ->
-              Plug.Conn.send_resp(conn, 404, "not found")
-          end
-        end)
-
-      security = %Security{
-        provider: "manual",
-        asset_class: "equity",
-        name: "FJORDAN WIND SYS. DK -,20"
-      }
-
-      assert :skip = LogoLookup.find_url(security, req: stub)
-      assert Agent.get(captured, & &1) == "FJORDAN WIND SYS"
+    for security <- [company, warrant, coin] do
+      assert {found, [_ | _]} = find(security, %{}, 500)
+      assert {security.name, found} == {security.name, {:error, {:http_status, 500}}}
     end
   end
 
-  describe "find_url/2 companieslogo fallback and issuer logos" do
-    test "equity falls back to companieslogo when Wikipedia has nothing" do
-      stub =
-        plug_stub(fn conn ->
-          cond do
-            conn.request_path =~ "/w/rest.php/v1/search/page" ->
-              json_response(conn, 200, %{"pages" => []})
+  # User story:
+  # As a maintainer, imported companies whose PP name carries no legal form
+  # ("Amblewick", "Zelvaro", "XUNMAO WINDFORGE") infer no asset class but are
+  # still companies: background discovery must try them, like the manual
+  # "Update logo" already does. Commodities/bonds stay flag/initials.
+  test "the background looks for companies, coins and products of a known issuer" do
+    for {provider, class, name, candidate} <- [
+          {"manual", "equity", "Anything", true},
+          {"manual", "crypto", "Bitcoin", true},
+          {"manual", "knock_out", "BNP Paribas Turbo", true},
+          {"manual", "knock_out", "Société Générale Effekten GmbH MiniL", true},
+          {@imported, nil, "Zelvaro", true},
+          {@imported, nil, "XUNMAO WINDFORGE", true},
+          {"manual", nil, "Zelvaro", false},
+          {"manual", "warrant", "Generic Turbo", false},
+          {"manual", "government_bond", "Republic of Examplia 2030", false},
+          {@imported, "commodity", "Gold", false},
+          {@imported, "government_bond", "Anleihe USA 21/47", false}
+        ] do
+      security = %Security{provider: provider, asset_class: class, name: name}
 
-            conn.request_path =~ "/api/rest_v1/page/summary/" ->
-              Plug.Conn.send_resp(conn, 404, "not found")
-
-            conn.request_path =~ "/lanzhuo/logo/" ->
-              conn
-              |> Plug.Conn.put_resp_content_type("text/html")
-              |> Plug.Conn.send_resp(
-                200,
-                ~s(<meta property="og:image" content="https://logos/lanzhuo.png">)
-              )
-
-            true ->
-              Plug.Conn.send_resp(conn, 404, "not found")
-          end
-        end)
-
-      security = %Security{provider: "manual", asset_class: "equity", name: "Lanzhuo"}
-
-      assert {:ok, "https://logos/lanzhuo.png", :companieslogo} =
-               LogoLookup.find_url(security, req: stub)
-    end
-
-    # User story:
-    # As a maintainer holding leverage certificates (BNP Paribas, Morgan
-    # Stanley, …), I want the issuer's logo on the row instead of bare
-    # initials, since the product itself has no logo.
-    test "a leverage product resolves its issuer's logo" do
-      stub =
-        plug_stub(fn conn ->
-          assert conn.request_path =~ "/api/rest_v1/page/summary/BNP"
-
-          json_response(conn, 200, %{
-            "originalimage" => %{"source" => "https://wikipedia/BNP_Paribas.png"}
-          })
-        end)
-
-      security = %Security{
-        provider: "portfolio_performance",
-        asset_class: "knock_out",
-        name: "BNP Paribas Issuance B.V. Call Turbo o.End Examplia 40"
-      }
-
-      assert {:ok, "https://wikipedia/BNP_Paribas.png", :wikipedia} =
-               LogoLookup.find_url(security, req: stub)
-    end
-
-    test "a leverage product with no recognizable issuer skips without HTTP" do
-      stub = plug_stub(fn _conn -> flunk("must not hit the network without an issuer") end)
-
-      security = %Security{provider: "manual", asset_class: "warrant", name: "Generic Turbo XYZ"}
-
-      assert :skip = LogoLookup.find_url(security, req: stub)
-    end
-
-    # Regression: the Société Générale issuer pattern needs the /u flag, or the
-    # accented [ée] character classes never match the real broker spelling and
-    # every SG knock-out silently gets no logo.
-    test "an accented Société Générale knock-out resolves the issuer logo" do
-      stub =
-        plug_stub(fn conn ->
-          assert conn.request_path =~ "/api/rest_v1/page/summary/"
-
-          json_response(conn, 200, %{
-            "originalimage" => %{"source" => "https://wikipedia/SocGen.png"}
-          })
-        end)
-
-      security = %Security{
-        provider: "portfolio_performance",
-        asset_class: "knock_out",
-        name: "Société Générale Effekten GmbH MiniL O.End Examplia 40 14881,465523"
-      }
-
-      assert {:ok, "https://wikipedia/SocGen.png", :wikipedia} =
-               LogoLookup.find_url(security, req: stub)
-
-      assert LogoLookup.candidate?(security)
-    end
-
-    test "candidate?/1 covers equities, crypto and issuer-backed derivatives only" do
-      assert LogoLookup.candidate?(%Security{asset_class: "equity", name: "Anything"})
-      assert LogoLookup.candidate?(%Security{asset_class: "crypto", name: "Bitcoin"})
-      assert LogoLookup.candidate?(%Security{asset_class: "knock_out", name: "BNP Paribas Turbo"})
-      refute LogoLookup.candidate?(%Security{asset_class: "warrant", name: "Generic Turbo"})
-
-      refute LogoLookup.candidate?(%Security{
-               asset_class: "government_bond",
-               name: "Republic of Examplia 2030"
-             })
-    end
-
-    # User story:
-    # As a maintainer, imported companies whose PP name carries no legal form
-    # ("Amblewick", "Zelvaro", "XUNMAO WINDFORGE") infer no asset class but are
-    # still companies — background discovery must try them, like the manual
-    # "Update logo" already does. Commodities/bonds stay flag/initials.
-    test "candidate?/1 includes untagged imported equities, not commodities/bonds" do
-      assert LogoLookup.candidate?(%Security{provider: "portfolio_performance", name: "Zelvaro"})
-
-      assert LogoLookup.candidate?(%Security{
-               provider: "portfolio_performance",
-               name: "XUNMAO WINDFORGE"
-             })
-
-      # Only for imported rows — a manual untagged row is not auto-discovered.
-      refute LogoLookup.candidate?(%Security{provider: "manual", name: "Zelvaro"})
-
-      # Imported commodities/bonds keep their flag/initials fallback.
-      refute LogoLookup.candidate?(%Security{
-               provider: "portfolio_performance",
-               asset_class: "commodity",
-               name: "Gold"
-             })
-
-      refute LogoLookup.candidate?(%Security{
-               provider: "portfolio_performance",
-               asset_class: "government_bond",
-               name: "Anleihe USA 21/47"
-             })
-    end
-
-    test "an untagged imported equity still resolves a company logo" do
-      stub =
-        plug_stub(fn conn ->
-          if conn.request_path =~ "/api/rest_v1/page/summary/" do
-            json_response(conn, 200, %{
-              "originalimage" => %{"source" => "https://wikipedia/Zelvaro.png"}
-            })
-          else
-            Plug.Conn.send_resp(conn, 404, "not found")
-          end
-        end)
-
-      security = %Security{provider: "portfolio_performance", asset_class: nil, name: "Zelvaro"}
-
-      assert {:ok, "https://wikipedia/Zelvaro.png", :wikipedia} =
-               LogoLookup.find_url(security, req: stub)
-    end
-
-    test "equity falls back to companieslogo after a Wikipedia transport error" do
-      stub =
-        plug_stub(fn conn ->
-          cond do
-            conn.request_path =~ "/api/rest_v1/page/summary/" ->
-              Plug.Conn.send_resp(conn, 500, "boom")
-
-            conn.request_path =~ "/lanzhuo/logo/" ->
-              conn
-              |> Plug.Conn.put_resp_content_type("text/html")
-              |> Plug.Conn.send_resp(
-                200,
-                ~s(<meta property="og:image" content="https://logos/lanzhuo.png">)
-              )
-
-            true ->
-              Plug.Conn.send_resp(conn, 404, "not found")
-          end
-        end)
-
-      security = %Security{provider: "manual", asset_class: "equity", name: "Lanzhuo"}
-
-      assert {:ok, "https://logos/lanzhuo.png", :companieslogo} =
-               LogoLookup.find_url(security, req: stub)
-    end
-
-    # Broker exports abbreviate the big ETF houses; the issuer (and thus its
-    # logo) must still be detected. The stub returns an image *only* for the
-    # issuer's Wikipedia title, so a pass proves the abbreviation was mapped to
-    # the issuer rather than resolved by the raw fund name.
-    test "abbreviated ETF-issuer spellings resolve the issuer logo" do
-      cases = [
-        {"iShsII-Gl.Tidal Ener.Tra.U.ETF Reg. Shs USD Acc. oN", "iShares", "etf"},
-        {"Amu.Examplia Wld Inds Screened UETF Reg.Shs UCITS ETF Acc o.N.", "Amundi", "etf"},
-        {"MUL-Am.Examplia Smart Mobil.Filt. UCITS ETF USD Acc.oN", "Amundi", "etf"},
-        {"Gl.X-Eur.TIDAL TECH ETF Reg.Shs EUR Acc. oN", "Global", "etf"},
-        {"Glbl X ETFs-TIDAL TECH ETF Reg.Shs EUR Acc. oN", "Global", "etf"},
-        {"Xtr.(IE) - Examplia World Quality Registered Shares 1C USD o.N.", "DWS", "equity"},
-        {"L&G Tidal Tech.& Innov.U.ETF Reg.Shs USD Dis. o.N.", "Legal", "etf"},
-        # Issuer ETFs that infer as "equity" (carry "Registered Shares", no ETF
-        # token) must still reach the issuer logo via the Wikipedia title path.
-        {"WisdomTree Tidal Soluti.U.E. Registered Shares USD Acc.o.N.", "WisdomTree", "equity"}
-      ]
-
-      for {name, issuer_title_fragment, class} <- cases do
-        stub =
-          plug_stub(fn conn ->
-            if conn.request_path =~ "/api/rest_v1/page/summary/" and
-                 conn.request_path =~ issuer_title_fragment do
-              json_response(conn, 200, %{
-                "originalimage" => %{"source" => "https://wikipedia/#{issuer_title_fragment}.png"}
-              })
-            else
-              Plug.Conn.send_resp(conn, 404, "not found")
-            end
-          end)
-
-        security = %Security{provider: "portfolio_performance", asset_class: class, name: name}
-        expected = "https://wikipedia/#{issuer_title_fragment}.png"
-
-        assert {:ok, ^expected, :wikipedia} = LogoLookup.find_url(security, req: stub)
-      end
-    end
-
-    test "issuer logo falls back to companieslogo when the issuer page has no image" do
-      stub =
-        plug_stub(fn conn ->
-          cond do
-            conn.request_path =~ "/api/rest_v1/page/summary/" ->
-              conn
-              |> Plug.Conn.put_resp_content_type("application/json")
-              |> Plug.Conn.send_resp(200, Jason.encode!(%{"title" => "BNP"}))
-
-            conn.request_path =~ "/bnp-paribas/logo/" ->
-              conn
-              |> Plug.Conn.put_resp_content_type("text/html")
-              |> Plug.Conn.send_resp(
-                200,
-                ~s(<meta property="og:image" content="https://logos/bnp.png">)
-              )
-
-            true ->
-              Plug.Conn.send_resp(conn, 404, "not found")
-          end
-        end)
-
-      security = %Security{
-        provider: "manual",
-        asset_class: "warrant",
-        name: "BNP Paribas Turbo Call"
-      }
-
-      assert {:ok, "https://logos/bnp.png", :companieslogo} =
-               LogoLookup.find_url(security, req: stub)
+      assert {provider, class, name, LogoLookup.candidate?(security)} ==
+               {provider, class, name, candidate}
     end
   end
 
-  describe "find_url/2 search resilience" do
-    # User story:
-    # As a maintainer, I want companies whose Wikipedia article lives under a
-    # different title than their brokerage name (OMW vs "Oberland Motoren
-    # Werke", Windforge vs "Xunmao Windforge") to still get a logo — the search
-    # accepts the first company-like result regardless of title word overlap.
-    test "search accepts a company under a differently-titled article" do
-      stub =
-        plug_stub(fn conn ->
-          cond do
-            conn.request_path =~ "/w/rest.php/v1/search/page" ->
-              json_response(conn, 200, %{
-                "pages" => [
-                  %{
-                    "key" => "OMW",
-                    "title" => "OMW",
-                    "description" => "German multinational manufacturer of vehicles"
-                  }
-                ]
-              })
+  # User story (E25 S3, F30, #888, and its review round):
+  # As the discovery job, the securities page and the API's rediscover action,
+  # I want an unexpected failure inside a logo lookup returned as a named error,
+  # so that no caller crashes on one upstream's answer, and a fault of my own
+  # instance is not blamed on a provider.
+  #
+  # Acceptance criteria:
+  # - An answer with a field of the wrong type is a skip.
+  # - An exception anywhere in the lookup is {:error, :malformed_upstream},
+  #   one while the found logo is stored {:error, :store_failed}.
+  # - A security deleted by the time its found logo is recorded answers
+  #   {:error, :not_found} (the journal's locked re-read, E25 S6, F49).
+  test "an answer no source expects is a value, never a crash" do
+    security = %Security{id: 1, provider: "manual", asset_class: "equity", name: "Synthetic Corp"}
 
-            conn.request_path =~ "/api/rest_v1/page/summary/OMW" ->
-              json_response(conn, 200, %{
-                "originalimage" => %{"source" => "https://wikipedia/OMW.png"}
-              })
-
-            conn.request_path =~ "/api/rest_v1/page/summary/" ->
-              Plug.Conn.send_resp(conn, 404, "not found")
-
-            true ->
-              Plug.Conn.send_resp(conn, 404, "not found")
-          end
-        end)
-
-      security = %Security{
-        provider: "manual",
-        asset_class: "equity",
-        name: "Oberland Motoren Werke AG Vorzugsaktien o.St. EO 1"
-      }
-
-      assert {:ok, "https://wikipedia/OMW.png", :wikipedia} =
-               LogoLookup.find_url(security, req: stub)
+    answer = fn
+      %{host: "en.wikipedia.org"} = conn -> send_json(conn, %{wikibase_item: "Q1"}, 200)
+      %{host: "www.wikidata.org"} = conn -> send_json(conn, %{entities: ["not a map"]}, 200)
+      conn -> send_json(conn, %{}, 404)
     end
 
-    test "the search query strips ADR, holdings and class-letter noise" do
-      {:ok, captured} = Agent.start_link(fn -> nil end)
+    assert LogoLookup.run(security, req: [plug: answer]) == :skip
 
-      stub =
-        plug_stub(fn conn ->
-          if conn.request_path =~ "/w/rest.php/v1/search/page" do
-            Agent.update(captured, fn _ -> URI.decode_query(conn.query_string)["q"] end)
-            json_response(conn, 200, %{"pages" => []})
-          else
-            Plug.Conn.send_resp(conn, 404, "not found")
-          end
+    # A request option the client refuses raises inside the adapter, before
+    # any request.
+    {result, log} =
+      with_log(fn -> LogoLookup.run(security, req: [plug: answer, not_a_req_option: true]) end)
+
+    assert result == {:error, :malformed_upstream}
+    assert log =~ "logo lookup for security #1 met a malformed upstream answer: ArgumentError"
+    assert log =~ "logo lookup failed for security #1: :malformed_upstream"
+  end
+
+  test "a local fault while a found logo is stored is not blamed on the source" do
+    stored = create_security!(name: "Synthetic Coin", ticker: nil, asset_class: "crypto")
+    security = %{stored | provider: "coingecko", online_id: "synthetic-coin"}
+    vanished = stored.id + 1_000_000
+
+    answer = fn
+      %{host: "api.coingecko.com"} = conn ->
+        send_json(conn, %{image: %{large: "https://coingecko/synthetic.png"}}, 200)
+
+      conn ->
+        send_as(conn, "image/png", png())
+    end
+
+    for {fault, id, error, logged} <- [
+          # A struct that names no stored row cannot be recorded at all.
+          {"no stored row", nil, :store_failed, "could not be stored"},
+          {"the row is gone by then", vanished, :not_found,
+           "logo download failed for security ##{vanished}: :not_found"}
+        ] do
+      {result, log} =
+        with_log(fn ->
+          LogoLookup.run(%{security | id: id}, req: [plug: answer], storage_dir: logo_dir!())
         end)
 
-      security = %Security{
-        provider: "manual",
-        asset_class: "equity",
-        name: "QMX ENTERTAINMENT HLDGS A"
-      }
-
-      assert :skip = LogoLookup.find_url(security, req: stub)
-      assert Agent.get(captured, & &1) == "QMX ENTERTAINMENT"
+      assert {fault, result} == {fault, {:error, error}}
+      assert log =~ logged
+      refute log =~ "malformed upstream"
     end
   end
 end

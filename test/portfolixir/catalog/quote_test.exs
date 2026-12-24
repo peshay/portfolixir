@@ -1,7 +1,9 @@
 defmodule Portfolixir.Catalog.QuoteTest do
+  # What makes a quote storable but for its bounds, which are in
+  # `provider_data_bounds_test.exs`.
   use Portfolixir.DataCase, async: true
 
-  alias Portfolixir.Catalog.Quote, as: SecurityQuote
+  alias Portfolixir.Catalog.Quote
 
   # User story:
   # As a local portfolio maintainer,
@@ -9,77 +11,37 @@ defmodule Portfolixir.Catalog.QuoteTest do
   # so that chart history is reproducible and auditable from local data.
   #
   # Acceptance criteria:
-  # - A quote with `security_id`, `date`, `close` (Decimal) and a valid
-  #   `source` is accepted by the changeset.
-  # - Missing fields are rejected with errors.
-  # - Unknown sources are rejected so we never store unverified provenance.
+  # - A quote of a known source is accepted, its close a Decimal even where
+  #   it came as text; one of any other source is refused.
+  # - A quote without its security, day, close or source is refused on each.
+  test "a quote names one of the known sources" do
+    known = ~w(auto manual coingecko portfolio_performance)
+    assert Quote.sources() == known
 
-  test "sources/0 lists the known quote provenance tags" do
-    assert SecurityQuote.sources() == ~w(auto manual coingecko portfolio_performance)
+    for source <- known do
+      quote = changeset(source)
+      assert {source, errors_on(quote)} == {source, %{}}
+      assert get_field(quote, :close) == Decimal.new("123.45")
+    end
+
+    for source <- ["rumour", "MANUAL", "trade"] do
+      assert {source, errors_on(changeset(source))} == {source, %{source: ["is invalid"]}}
+    end
   end
 
-  describe "changeset/2" do
-    test "accepts a complete quote with a Decimal close" do
-      attrs = %{
-        security_id: 1,
-        date: ~D[2026-05-15],
-        close: Decimal.new("123.4500"),
-        source: "auto"
-      }
+  test "a quote needs its security, day, close and source" do
+    missing = ["can't be blank"]
 
-      changeset = SecurityQuote.changeset(%SecurityQuote{}, attrs)
-      assert changeset.valid?
-    end
+    assert errors_on(Quote.changeset(%Quote{}, %{})) ==
+             %{security_id: missing, date: missing, close: missing, source: missing}
+  end
 
-    test "requires security_id, date, close, source" do
-      changeset = SecurityQuote.changeset(%SecurityQuote{}, %{})
-      refute changeset.valid?
-
-      errors = errors_on(changeset)
-
-      for field <- [:security_id, :date, :close, :source] do
-        assert errors[field], "expected #{inspect(field)} to be required"
-      end
-    end
-
-    test "rejects unknown sources" do
-      changeset =
-        SecurityQuote.changeset(%SecurityQuote{}, %{
-          security_id: 1,
-          date: ~D[2026-05-15],
-          close: Decimal.new("1"),
-          source: "rumour"
-        })
-
-      refute changeset.valid?
-      assert errors_on(changeset)[:source]
-    end
-
-    test "accepts each known source" do
-      for source <- ~w(auto manual coingecko portfolio_performance) do
-        changeset =
-          SecurityQuote.changeset(%SecurityQuote{}, %{
-            security_id: 1,
-            date: ~D[2026-05-15],
-            close: Decimal.new("1"),
-            source: source
-          })
-
-        assert changeset.valid?, "expected source #{inspect(source)} to be allowed"
-      end
-    end
-
-    test "casts a string close into a Decimal value" do
-      changeset =
-        SecurityQuote.changeset(%SecurityQuote{}, %{
-          security_id: 1,
-          date: ~D[2026-05-15],
-          close: "123.45",
-          source: "manual"
-        })
-
-      assert changeset.valid?
-      assert Decimal.equal?(Ecto.Changeset.get_field(changeset, :close), Decimal.new("123.45"))
-    end
+  defp changeset(source) do
+    Quote.changeset(%Quote{}, %{
+      security_id: 1,
+      date: ~D[2026-05-15],
+      close: "123.45",
+      source: source
+    })
   end
 end

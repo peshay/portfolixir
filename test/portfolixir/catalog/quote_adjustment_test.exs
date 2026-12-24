@@ -1,15 +1,18 @@
 defmodule Portfolixir.Catalog.QuoteAdjustmentTest do
-  # Pure engine — no DB, no Repo (AR-2: engines compute, the shell loads).
+  # The split adjustment of stored closes as a pure rule (AR-2: engines
+  # compute, the shell loads). What the database reads hand to it is in
+  # `quotes_split_adjustment_test.exs`.
   use ExUnit.Case, async: true
 
-  alias Portfolixir.Catalog.Quote, as: SecurityQuote
+  import Portfolixir.Assertions, only: [digits: 1]
+
+  alias Portfolixir.Catalog.Quote
   alias Portfolixir.Catalog.QuoteAdjustment
   alias Portfolixir.Catalog.Security
 
-  defp event(date, {p, q}), do: %{date: date, ratio: {p, q}}
-
-  defp quote_row(date, close, source),
-    do: %{date: date, close: Decimal.new(close), source: source}
+  # Ten new shares for one old, and a month later one new for three old.
+  @split %{date: ~D[2026-02-01], ratio: {10, 1}}
+  @reverse %{date: ~D[2026-03-01], ratio: {1, 3}}
 
   # User story (ADR-0028 §2, issue #590):
   # As a local portfolio maintainer,
@@ -19,187 +22,160 @@ defmodule Portfolixir.Catalog.QuoteAdjustmentTest do
   # instead of silently guessing (the double-adjustment trap, AR-7 spirit).
   #
   # Acceptance criteria:
-  # - Every value of `Quote.sources/0` has an explicit basis.
-  # - "manual" is raw; "auto"/"coingecko"/"portfolio_performance" are
-  #   provider mirrors; the trade-price fallback is always raw.
-  # - An unknown source raises instead of falling through a default.
-  # - The per-security "treat as raw" override forces the raw basis for
-  #   synced sources but is irrelevant for already-raw sources.
-  describe "basis/2 (total, no catch-all)" do
-    test "every declared quote source has an explicit basis" do
-      for source <- SecurityQuote.sources() do
-        assert QuoteAdjustment.basis(source, %Security{}) in [:raw, :provider_mirror]
+  # - A manual close and the trade-price fallback are raw; a synced close
+  #   mirrors the provider, which adjusts its own history.
+  # - A security set to treat its quotes as raw makes every source raw.
+  # - Every source a quote may have has a basis; another one raises.
+  test "the basis follows from the source and the security's own setting" do
+    mirror = :provider_mirror
+
+    rows = [
+      {"manual", :raw, :raw},
+      {:trade, :raw, :raw},
+      {"auto", mirror, :raw},
+      {"coingecko", mirror, :raw},
+      {"portfolio_performance", mirror, :raw}
+    ]
+
+    bases =
+      for {source, _basis, _forced} <- rows do
+        {source, QuoteAdjustment.basis(source, %Security{}),
+         QuoteAdjustment.basis(source, %Security{treat_quotes_as_raw: true})}
       end
+
+    assert bases == rows
+  end
+
+  test "every source a quote may have has a basis" do
+    for source <- Quote.sources() do
+      assert {source, QuoteAdjustment.basis(source, %Security{}) in [:raw, :provider_mirror]} ==
+               {source, true}
     end
+  end
 
-    test "manual and the trade fallback are raw; sync sources mirror the provider" do
-      assert QuoteAdjustment.basis("manual", %Security{}) == :raw
-      assert QuoteAdjustment.basis(:trade, %Security{}) == :raw
-      assert QuoteAdjustment.basis("auto", %Security{}) == :provider_mirror
-      assert QuoteAdjustment.basis("coingecko", %Security{}) == :provider_mirror
-      assert QuoteAdjustment.basis("portfolio_performance", %Security{}) == :provider_mirror
-    end
-
-    test "an undeclared source raises instead of guessing a basis" do
-      assert_raise FunctionClauseError, fn ->
-        QuoteAdjustment.basis("new_provider", %Security{})
-      end
-    end
-
-    test "the per-security override forces the raw basis for synced rows" do
-      flagged = %Security{treat_quotes_as_raw: true}
-
-      assert QuoteAdjustment.basis("coingecko", flagged) == :raw
-      assert QuoteAdjustment.basis("portfolio_performance", flagged) == :raw
-      assert QuoteAdjustment.basis("auto", flagged) == :raw
-      assert QuoteAdjustment.basis("manual", flagged) == :raw
+  test "an undeclared source raises instead of guessing a basis" do
+    assert_raise FunctionClauseError, fn ->
+      QuoteAdjustment.basis("new_provider", %Security{})
     end
   end
 
   # User story (ADR-0028 §2/§5, issue #590):
   # As a local portfolio maintainer whose security split,
   # I want raw stored closes displayed divided by the cumulative ratio of all
-  # strictly-later splits while provider-mirror closes pass through unchanged,
+  # strictly-later splits while provider closes pass through unchanged,
   # so that the chart is continuous on every basis and no series is ever
   # double-adjusted — with the stored values untouched (NFR-2).
   #
-  # Acceptance criteria (deterministic quote-basis matrix, exact Decimals):
-  # - Raw-only series: pre-split closes divide by the ratio; a close dated ON
-  #   the effective date is post-split basis and stays as stored.
-  # - Provider-adjusted series: no additional factor, byte-identical closes.
-  # - Mixed series: each row adjusts per its own source.
-  # - Sequential splits compound exactly (integer-pair product).
-  # - A reverse split multiplies raw pre-split closes up.
-  describe "display_close/4 and adjust_series/3 (quote-basis matrix)" do
-    test "raw series: closes strictly before the effective date divide by the ratio" do
-      events = [event(~D[2026-02-01], {10, 1})]
+  # Acceptance criteria:
+  # - A raw close before a split is divided by its ratio; one of the split's
+  #   own day is already in the new shares.
+  # - Several later splits compound exactly, as one pair of integers; a
+  #   reverse split multiplies earlier closes up.
+  # - A provider close stays the stored value itself, digit for digit, and so
+  #   does a raw one no split follows.
+  test "a raw close is divided by the splits after it, a provider's never" do
+    rows = [
+      {"raw, before the split", "100.00", ~D[2026-01-31], :raw, [@split], "10"},
+      {"raw, on its day", "10.00", ~D[2026-02-01], :raw, [@split], :as_stored},
+      {"raw, after it", "10.50", ~D[2026-02-02], :raw, [@split], :as_stored},
+      {"raw, before both", "100", ~D[2026-01-15], :raw, [@split, @reverse], "30"},
+      {"raw, between the two", "10", ~D[2026-02-15], :raw, [@split, @reverse], "30"},
+      {"a provider's, before it", "10.00", ~D[2026-01-31], :provider_mirror, [@split], :as_stored}
+    ]
 
-      before_split =
-        QuoteAdjustment.display_close(Decimal.new("100"), ~D[2026-01-31], :raw, events)
+    shown =
+      for {name, close, day, basis, events, _shown} <- rows do
+        display = QuoteAdjustment.display_close(Decimal.new(close), day, basis, events)
+        {name, close, day, basis, events, value(display, close)}
+      end
 
-      on_split = QuoteAdjustment.display_close(Decimal.new("10"), ~D[2026-02-01], :raw, events)
+    assert shown == rows
+  end
 
-      after_split =
-        QuoteAdjustment.display_close(Decimal.new("10.5"), ~D[2026-02-02], :raw, events)
+  test "a series keeps its stored closes and adjusts each row by its own basis" do
+    split = [%{@split | ratio: {2, 1}}]
 
-      assert Decimal.equal?(before_split, Decimal.new("10"))
-      assert Decimal.equal?(on_split, Decimal.new("10"))
-      assert Decimal.equal?(after_split, Decimal.new("10.5"))
-    end
+    # Rows as {day, stored close, source}, answers as {close, basis, adjusted}.
+    rows = [
+      {"both sources around the split", split,
+       [
+         {~D[2026-01-30], "100", "manual"},
+         {~D[2026-01-31], "50", "coingecko"},
+         {~D[2026-02-01], "50", "coingecko"},
+         {~D[2026-02-02], "51", "manual"}
+       ],
+       [
+         {"50", :raw, true},
+         {"50", :provider_mirror, false},
+         {"50", :provider_mirror, false},
+         {"51", :raw, false}
+       ]},
+      {"a manual row between a provider's", split,
+       [
+         {~D[2026-01-20], "50", "coingecko"},
+         {~D[2026-01-25], "101", "manual"},
+         {~D[2026-01-31], "51", "coingecko"}
+       ],
+       [
+         {"50", :provider_mirror, false},
+         {"50.5", :raw, true},
+         {"51", :provider_mirror, false}
+       ]},
+      {"no split", [], [{~D[2026-01-30], "100", "manual"}], [{"100", :raw, false}]}
+    ]
 
-    test "provider-mirror series: no additional factor (already back-adjusted)" do
-      events = [event(~D[2026-02-01], {10, 1})]
-      close = Decimal.new("10")
+    for {name, events, stored, shown} <- rows do
+      quotes =
+        for {day, close, source} <- stored,
+            do: %{date: day, close: Decimal.new(close), source: source}
 
-      assert QuoteAdjustment.display_close(close, ~D[2026-01-31], :provider_mirror, events) ==
-               close
-    end
+      series = QuoteAdjustment.adjust_series(quotes, events, %Security{})
 
-    test "sequential splits compound as an exact integer-pair product" do
-      events = [event(~D[2026-02-01], {10, 1}), event(~D[2026-03-01], {1, 3})]
+      assert {name, Enum.map(series, &{&1.date, &1.stored_close, &1.source})} ==
+               {name, Enum.map(quotes, &{&1.date, &1.close, &1.source})}
 
-      # 10:1 then 1:3 -> cumulative 10/3; a raw pre-both close of 100 displays
-      # as 100 / (10/3) = 30.
-      display = QuoteAdjustment.display_close(Decimal.new("100"), ~D[2026-01-15], :raw, events)
-      assert Decimal.equal?(display, Decimal.new("30"))
-
-      # Between the two events only the later reverse split applies: 10 / (1/3) = 30.
-      between = QuoteAdjustment.display_close(Decimal.new("10"), ~D[2026-02-15], :raw, events)
-      assert Decimal.equal?(between, Decimal.new("30"))
-    end
-
-    test "a reverse split multiplies raw pre-split closes up" do
-      events = [event(~D[2026-02-01], {1, 3})]
-
-      display = QuoteAdjustment.display_close(Decimal.new("30"), ~D[2026-01-15], :raw, events)
-      assert Decimal.equal?(display, Decimal.new("90"))
-    end
-
-    test "adjust_series/3 keeps stored closes reachable and flags adjusted rows per basis" do
-      events = [event(~D[2026-02-01], {2, 1})]
-
-      rows =
-        QuoteAdjustment.adjust_series(
-          [
-            quote_row(~D[2026-01-30], "100", "manual"),
-            quote_row(~D[2026-01-31], "50", "coingecko"),
-            quote_row(~D[2026-02-01], "50", "coingecko"),
-            quote_row(~D[2026-02-02], "51", "manual")
-          ],
-          events,
-          %Security{}
-        )
-
-      [manual_before, provider_before, provider_on, manual_after] = rows
-
-      assert Decimal.equal?(manual_before.close, Decimal.new("50"))
-      assert Decimal.equal?(manual_before.stored_close, Decimal.new("100"))
-      assert manual_before.basis == :raw
-      assert manual_before.adjusted?
-
-      assert Decimal.equal?(provider_before.close, Decimal.new("50"))
-      assert provider_before.basis == :provider_mirror
-      refute provider_before.adjusted?
-
-      refute provider_on.adjusted?
-
-      assert Decimal.equal?(manual_after.close, Decimal.new("51"))
-      refute manual_after.adjusted?
-    end
-
-    test "with no split events every close passes through as stored" do
-      rows =
-        QuoteAdjustment.adjust_series(
-          [quote_row(~D[2026-01-30], "100", "manual")],
-          [],
-          %Security{}
-        )
-
-      assert [%{close: close, adjusted?: false}] = rows
-      assert Decimal.equal?(close, Decimal.new("100"))
+      assert {name, Enum.map(series, &{digits(&1.close), &1.basis, &1.adjusted?})} ==
+               {name, shown}
     end
   end
 
   # User story (ADR-0028 §2, issue #590):
   # As a consumer of the valuation and performance walks,
-  # I want the raw as-traded close of any row for its own date — and a carry
-  # helper that moves a price across effective-date boundaries,
-  # so that a daily walk can value every day in that day's own quantity basis
-  # regardless of which source priced the day.
-  describe "raw_close/4 and rebase_close/4 (walk pricing basis)" do
-    test "a provider close before the effective date multiplies back to as-traded" do
-      events = [event(~D[2026-02-01], {10, 1})]
+  # I want the price a close had on its own day, and a carried price moved
+  # across the splits it passes,
+  # so that a daily walk values every day in that day's own number of shares,
+  # whichever source priced it.
+  #
+  # Acceptance criteria:
+  # - A provider close before a split is multiplied back to the price traded
+  #   that day; a raw close already is that price, digit for digit.
+  # - A price carried from one day to another is divided by every split after
+  #   the first day, up to and including the second.
+  test "the price traded on a close's own day" do
+    rows = [
+      {"a provider's, before the split", "10", ~D[2026-01-31], :provider_mirror, "100"},
+      {"a provider's, on its day", "10.00", ~D[2026-02-01], :provider_mirror, :as_stored},
+      {"raw, before the split", "100.00", ~D[2026-01-31], :raw, :as_stored}
+    ]
 
-      raw = QuoteAdjustment.raw_close(Decimal.new("10"), ~D[2026-01-31], :provider_mirror, events)
-      assert Decimal.equal?(raw, Decimal.new("100"))
+    traded =
+      for {name, close, day, basis, _traded} <- rows do
+        raw = QuoteAdjustment.raw_close(Decimal.new(close), day, basis, [@split])
+        {name, close, day, basis, value(raw, close)}
+      end
 
-      raw_on =
-        QuoteAdjustment.raw_close(Decimal.new("10"), ~D[2026-02-01], :provider_mirror, events)
+    assert traded == rows
+  end
 
-      assert Decimal.equal?(raw_on, Decimal.new("10"))
-    end
+  test "a carried price is divided by the splits it passes" do
+    carry =
+      &(Decimal.new("100")
+        |> QuoteAdjustment.rebase_close(&1, &2, [@split, @reverse])
+        |> value("100"))
 
-    test "a raw close is already as-traded for its own date" do
-      events = [event(~D[2026-02-01], {10, 1})]
-      close = Decimal.new("100")
-
-      assert QuoteAdjustment.raw_close(close, ~D[2026-01-31], :raw, events) == close
-    end
-
-    test "rebase_close/4 divides by every ratio effective within (from, to]" do
-      events = [event(~D[2026-02-01], {10, 1}), event(~D[2026-03-01], {1, 3})]
-
-      carried =
-        QuoteAdjustment.rebase_close(Decimal.new("100"), ~D[2026-01-31], ~D[2026-03-01], events)
-
-      # Across both boundaries: 100 / 10 / (1/3) = 30.
-      assert Decimal.equal?(carried, Decimal.new("30"))
-
-      unchanged =
-        QuoteAdjustment.rebase_close(Decimal.new("100"), ~D[2026-02-01], ~D[2026-02-28], events)
-
-      assert Decimal.equal?(unchanged, Decimal.new("100"))
-    end
+    assert carry.(~D[2026-01-31], ~D[2026-03-01]) == "30"
+    assert carry.(~D[2026-01-31], ~D[2026-02-28]) == "10"
+    assert carry.(~D[2026-02-01], ~D[2026-02-28]) == :as_stored
   end
 
   # User story (ADR-0028 §2 trade-price-fallback era, issue #590):
@@ -208,20 +184,19 @@ defmodule Portfolixir.Catalog.QuoteAdjustmentTest do
   # divided by the cumulative ratio of splits effective after the trade date,
   # so that a pre-split trade price never values a post-split position at the
   # unsplit price.
-  describe "display_trade_price/3 (trade-price fallback era)" do
-    test "a pre-split trade price divides by the cumulative later ratio" do
-      events = [event(~D[2026-02-01], {10, 1})]
+  test "a trade price is divided by the splits after the trade" do
+    rows = [
+      {"before the split", "100", ~D[2026-01-15], "10"},
+      {"on its day", "10.00", ~D[2026-02-01], :as_stored}
+    ]
 
-      display = QuoteAdjustment.display_trade_price(Decimal.new("100"), ~D[2026-01-15], events)
-      assert Decimal.equal?(display, Decimal.new("10"))
-    end
+    shown =
+      for {name, price, day, _shown} <- rows do
+        display = QuoteAdjustment.display_trade_price(Decimal.new(price), day, [@split])
+        {name, price, day, value(display, price)}
+      end
 
-    test "a post-split trade price stays as booked" do
-      events = [event(~D[2026-02-01], {10, 1})]
-      price = Decimal.new("10")
-
-      assert QuoteAdjustment.display_trade_price(price, ~D[2026-02-01], events) == price
-    end
+    assert shown == rows
   end
 
   # User story (ADR-0028 §2 UX-DR11, issue #590):
@@ -229,114 +204,79 @@ defmodule Portfolixir.Catalog.QuoteAdjustmentTest do
   # I want the series' basis stated,
   # so that I know whether I look at split-adjusted raw rows, a
   # provider-adjusted mirror, or a mix.
-  describe "series_basis/1" do
-    test "classifies raw-only, provider-only, mixed and empty series" do
-      raw = [%{basis: :raw}, %{basis: :raw}]
-      provider = [%{basis: :provider_mirror}]
-      mixed = raw ++ provider
+  test "a series is labelled raw, the provider's, mixed or empty" do
+    raw = [%{basis: :raw}, %{basis: :raw}]
+    provider = [%{basis: :provider_mirror}]
 
-      assert QuoteAdjustment.series_basis(raw) == :raw
-      assert QuoteAdjustment.series_basis(provider) == :provider_mirror
-      assert QuoteAdjustment.series_basis(mixed) == :mixed
-      assert QuoteAdjustment.series_basis([]) == :empty
-    end
+    assert QuoteAdjustment.series_basis(raw) == :raw
+    assert QuoteAdjustment.series_basis(provider) == :provider_mirror
+    assert QuoteAdjustment.series_basis(raw ++ provider) == :mixed
+    assert QuoteAdjustment.series_basis([]) == :empty
   end
 
-  # User story (ADR-0028 §2 misclassification guard, issue #590):
+  # User story (ADR-0028 §2 misclassification guard, issue #590; E17
+  # closing-act review, finding 9):
   # As a maintainer about to book a split,
   # I want the preview to check the stored closes around the effective date
-  # against the per-row basis classification,
-  # so that a contradiction warns me before a PP-style silent double
-  # adjustment — and too few quotes state "insufficient" instead of implying
-  # a clean check.
-  describe "basis_check/4 (booking-preview basis guard)" do
-    test "a raw series with the expected jump is consistent" do
-      quotes = [
-        quote_row(~D[2026-01-30], "100", "manual"),
-        quote_row(~D[2026-02-01], "10", "manual")
-      ]
+  # against the basis their source implies,
+  # so that a contradiction warns me before a silent double adjustment, and
+  # closes that can tell nothing say so instead of implying a clean check.
+  #
+  # Acceptance criteria:
+  # - Raw closes that jump by the ratio, and a provider's that do not, are
+  #   consistent; the other two contradict their basis. A reverse split jumps
+  #   the other way.
+  # - The nearest close before the day and the nearest from it on are
+  #   compared, each at most 14 days away.
+  # - A missing close, or one of zero, on either side gives no verdict.
+  test "the closes around a split confirm or contradict their basis" do
+    consistent = &%{status: :consistent, expected_basis: &1, observed: &2}
+    contradiction = &%{status: :contradiction, expected_basis: &1, observed: &2}
+    insufficient = &%{status: :insufficient_quotes, expected_basis: &1, observed: nil}
+    mirror = :provider_mirror
 
-      assert %{status: :consistent, expected_basis: :raw, observed: :jump} =
-               QuoteAdjustment.basis_check(quotes, ~D[2026-02-01], {10, 1}, %Security{})
-    end
+    # Closes as {days after the split's day, close}.
+    rows = [
+      {"raw with a jump", "manual", {10, 1}, [{-2, "100"}, {0, "10"}], consistent.(:raw, :jump)},
+      {"raw without one", "manual", {10, 1}, [{-2, "10"}, {0, "10.2"}],
+       contradiction.(:raw, :continuous)},
+      {"a provider's without one", "coingecko", {10, 1}, [{-2, "10"}, {0, "10.2"}],
+       consistent.(mirror, :continuous)},
+      {"a provider's with a jump", "coingecko", {10, 1}, [{-2, "100"}, {0, "10"}],
+       contradiction.(mirror, :jump)},
+      {"raw with a reverse jump", "manual", {1, 3}, [{-2, "30"}, {0, "90"}],
+       consistent.(:raw, :jump)},
+      {"a provider's without a reverse one", "coingecko", {1, 3}, [{-2, "30"}, {0, "31"}],
+       consistent.(mirror, :continuous)},
+      {"several, the nearest count", "manual", {10, 1},
+       [{-9, "10"}, {-1, "100"}, {1, "10"}, {9, "100"}], consistent.(:raw, :jump)},
+      {"each 14 days away", "manual", {10, 1}, [{-14, "100"}, {14, "10"}],
+       consistent.(:raw, :jump)},
+      {"one 15 days before", "manual", {10, 1}, [{-15, "100"}, {0, "10"}], insufficient.(nil)},
+      {"one 15 days after", "manual", {10, 1}, [{-1, "100"}, {15, "10"}], insufficient.(nil)},
+      {"a zero before", "manual", {10, 1}, [{-2, "0"}, {0, "10"}], insufficient.(:raw)},
+      {"a zero after", "manual", {10, 1}, [{-2, "100"}, {0, "0"}], insufficient.(:raw)},
+      {"none after", "manual", {10, 1}, [{-2, "100"}], insufficient.(nil)},
+      {"none before", "manual", {10, 1}, [{0, "10"}], insufficient.(nil)},
+      {"none at all", "manual", {10, 1}, [], insufficient.(nil)}
+    ]
 
-    test "a continuous provider series is consistent for the mirror basis" do
-      quotes = [
-        quote_row(~D[2026-01-30], "10", "coingecko"),
-        quote_row(~D[2026-02-01], "10.2", "coingecko")
-      ]
+    verdicts =
+      for {name, source, ratio, closes, _verdict} <- rows do
+        quotes =
+          for {days, close} <- closes do
+            %{date: Date.add(@split.date, days), close: Decimal.new(close), source: source}
+          end
 
-      assert %{status: :consistent, expected_basis: :provider_mirror, observed: :continuous} =
-               QuoteAdjustment.basis_check(quotes, ~D[2026-02-01], {10, 1}, %Security{})
-    end
+        {name, source, ratio, closes,
+         QuoteAdjustment.basis_check(quotes, @split.date, ratio, %Security{})}
+      end
 
-    test "a continuous series classified raw contradicts the classification" do
-      quotes = [
-        quote_row(~D[2026-01-30], "10", "manual"),
-        quote_row(~D[2026-02-01], "10.2", "manual")
-      ]
-
-      assert %{status: :contradiction, expected_basis: :raw, observed: :continuous} =
-               QuoteAdjustment.basis_check(quotes, ~D[2026-02-01], {10, 1}, %Security{})
-    end
-
-    test "a jumping series classified as provider mirror contradicts (names the override)" do
-      quotes = [
-        quote_row(~D[2026-01-30], "100", "coingecko"),
-        quote_row(~D[2026-02-01], "10", "coingecko")
-      ]
-
-      result = QuoteAdjustment.basis_check(quotes, ~D[2026-02-01], {10, 1}, %Security{})
-      assert %{status: :contradiction, expected_basis: :provider_mirror, observed: :jump} = result
-    end
-
-    test "a reverse split expects a downward jump on the raw basis" do
-      quotes = [
-        quote_row(~D[2026-01-30], "30", "manual"),
-        quote_row(~D[2026-02-01], "90", "manual")
-      ]
-
-      assert %{status: :consistent, observed: :jump} =
-               QuoteAdjustment.basis_check(quotes, ~D[2026-02-01], {1, 3}, %Security{})
-    end
-
-    # User story (E17 closing-act review, finding 9):
-    # As a maintainer whose stored history carries a zero close on either
-    # side of the effective date,
-    # I want the basis check to report :insufficient_quotes for a zero
-    # BEFORE-close exactly like it does for a zero after-close,
-    # so that a division-by-zero guard on one side cannot produce a false
-    # consistent/contradiction verdict on the other.
-    #
-    # Acceptance criteria:
-    # - A zero close before the effective date reports :insufficient_quotes.
-    # - A zero close after the effective date reports :insufficient_quotes.
-    test "a zero close on either side of the effective date reports insufficient quotes" do
-      zero_before = [
-        quote_row(~D[2026-01-30], "0", "manual"),
-        quote_row(~D[2026-02-01], "10", "manual")
-      ]
-
-      assert %{status: :insufficient_quotes} =
-               QuoteAdjustment.basis_check(zero_before, ~D[2026-02-01], {10, 1}, %Security{})
-
-      zero_after = [
-        quote_row(~D[2026-01-30], "100", "manual"),
-        quote_row(~D[2026-02-01], "0", "manual")
-      ]
-
-      assert %{status: :insufficient_quotes} =
-               QuoteAdjustment.basis_check(zero_after, ~D[2026-02-01], {10, 1}, %Security{})
-    end
-
-    test "too few quotes around the effective date report insufficient instead of a clean check" do
-      only_before = [quote_row(~D[2026-01-30], "100", "manual")]
-
-      assert %{status: :insufficient_quotes} =
-               QuoteAdjustment.basis_check(only_before, ~D[2026-02-01], {10, 1}, %Security{})
-
-      assert %{status: :insufficient_quotes} =
-               QuoteAdjustment.basis_check([], ~D[2026-02-01], {10, 1}, %Security{})
-    end
+    assert verdicts == rows
   end
+
+  # `:as_stored` for the stored value itself, its digits for one worked out:
+  # a value that is equal but written anew is the second.
+  defp value(result, stored),
+    do: if(result == Decimal.new(stored), do: :as_stored, else: digits(result))
 end

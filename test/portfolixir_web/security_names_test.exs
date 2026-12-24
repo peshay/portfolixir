@@ -5,154 +5,105 @@ defmodule PortfolixirWeb.SecurityNamesTest do
   # apart, so the Positions table and the contribution table cannot drift
   # into two rules. Plain maps in the shape both tables carry; every name and
   # identifier is synthetic.
-  use ExUnit.Case, async: true
+  use Portfolixir.DataCase, async: true
 
   import Phoenix.LiveViewTest, only: [render_component: 2]
+  import Portfolixir.WorldFixtures, only: [create_security!: 1]
 
+  alias Portfolixir.Actor
+  alias Portfolixir.Catalog
   alias PortfolixirWeb.SecurityNames
 
   defp row(security_id, name, extra \\ %{}),
     do: Map.merge(%{security_id: security_id, name: name, isin: nil}, extra)
 
-  defp ids(rows, key), do: rows |> SecurityNames.put_twin_ids(key) |> Enum.map(& &1.twin_id)
+  defp ids(rows), do: rows |> SecurityNames.put_twin_ids(& &1.name) |> Enum.map(& &1.twin_id)
 
-  # User story (#1057, pick J6.2 A):
+  # User story (#1057, pick J6.2 A; the review of PR γ U4):
   # As the operator reading a table of positions,
   # I want an identifier after a name only where two rows of the table would
-  # read the same,
+  # read the same, whichever depot either sits in,
   # so that the common row stays as quiet as today and a twin says which
   # security it is.
   #
   # Acceptance criteria:
-  # - A key one security alone carries gets no identifier.
+  # - A key one security alone carries gets no identifier; one security held
+  #   in two depots is never its own twin.
   # - Twins take the first of the chain ISIN, WKN that is present on every
   #   twin and distinct across them; else each takes its number.
   # - An empty string counts as absent.
-  # - The same security twice under one key is no collision.
-  test "the chain is ISIN, else WKN, else the number, and only on a collision" do
-    assert ids([row(1, "Alpha"), row(2, "Beta")], & &1.name) == [nil, nil]
+  # - Every row of a colliding name is tagged, wherever it sits in the list:
+  #   a depot's name is no tie-breaker, because two depots may share one.
+  test "twins take their ISIN, else their WKN, else their number, no other row takes any" do
+    isin = "XSNAMES00011"
+    other = "XSNAMES00029"
 
-    isins = [row(1, "Twin", %{isin: "XSNAMES00011"}), row(2, "Twin", %{isin: "XSNAMES00029"})]
-    assert ids(isins, & &1.name) == [{:isin, "XSNAMES00011"}, {:isin, "XSNAMES00029"}]
-
-    wkns = [
-      row(1, "Twin", %{isin: "XSNAMES00011", wkn: "NAMES1"}),
-      row(2, "Twin", %{isin: "", wkn: "NAMES2"})
-    ]
-
-    assert ids(wkns, & &1.name) == [{:wkn, "NAMES1"}, {:wkn, "NAMES2"}]
-
-    same_wkn = [row(7, "Twin", %{wkn: "NAMES1"}), row(9, "Twin", %{wkn: "NAMES1"})]
-    assert ids(same_wkn, & &1.name) == [{:number, 7}, {:number, 9}]
-
-    # One twin with only an ISIN, the other with only a WKN: neither
-    # identifier is on every twin, so both take their number.
-    isin_wkn = [row(11, "Twin", %{isin: "XSNAMES00011"}), row(12, "Twin", %{wkn: "NAMES2"})]
-    assert ids(isin_wkn, & &1.name) == [{:number, 11}, {:number, 12}]
-
-    # A payload without a WKN field (the contribution's) falls through too.
-    assert ids([row(3, "Twin"), row(4, "Twin")], & &1.name) == [{:number, 3}, {:number, 4}]
-
-    assert ids([row(5, "Twin"), row(5, "Twin")], & &1.name) == [nil, nil]
+    for {case, rows, ids} <- [
+          {"two names", [row(1, "Alpha"), row(2, "Beta")], [nil, nil]},
+          {"an ISIN each", [row(1, "Twin", %{isin: isin}), row(2, "Twin", %{isin: other})],
+           [{:isin, isin}, {:isin, other}]},
+          {"one ISIN empty",
+           [
+             row(1, "Twin", %{isin: isin, wkn: "NAMES1"}),
+             row(2, "Twin", %{isin: "", wkn: "NAMES2"})
+           ], [{:wkn, "NAMES1"}, {:wkn, "NAMES2"}]},
+          {"one WKN", [row(7, "Twin", %{wkn: "NAMES1"}), row(9, "Twin", %{wkn: "NAMES1"})],
+           [{:number, 7}, {:number, 9}]},
+          {"an ISIN beside a WKN",
+           [row(11, "Twin", %{isin: isin}), row(12, "Twin", %{wkn: "NAMES2"})],
+           [{:number, 11}, {:number, 12}]},
+          # The contribution's payload has no WKN field.
+          {"no identifier", [row(3, "Twin"), row(4, "Twin")], [{:number, 3}, {:number, 4}]},
+          {"one security twice", [row(5, "Twin"), row(5, "Twin")], [nil, nil]},
+          {"a whole table",
+           [
+             row(1, "Twin", %{depot: "A", isin: isin}),
+             row(2, "Solo", %{depot: "A"}),
+             row(3, "Twin", %{depot: "B", isin: other}),
+             row(4, "Held twice", %{depot: "A", isin: "XSNAMES00037"}),
+             row(4, "Held twice", %{depot: "B", isin: "XSNAMES00037"}),
+             row(1, "Twin", %{depot: "B", isin: isin})
+           ], [{:isin, isin}, nil, {:isin, other}, nil, nil, {:isin, isin}]}
+        ] do
+      assert {case, ids(rows)} == {case, ids}
+    end
   end
 
-  # User story (#1057, pick J6.2 A; the review of PR γ U4):
-  # As the operator reading a table of positions,
-  # I want a name to count as a twin wherever the table holds another
-  # security under it, whichever depot either sits in,
-  # so that two securities never read as one row printed twice — a depot
-  # name is no tie-breaker, because two depots may share a name and the
-  # Depot column can be switched off.
-  #
-  # Acceptance criteria:
-  # - The collision is decided over every row of the list by the displayed
-  #   name: one name held by two securities in two depots tags both.
-  # - One security held in two depots is never its own twin: no identifier.
-  # - Every row of a colliding name is tagged, wherever it sits in the list,
-  #   and every row of one security carries the same identifier.
-  test "a twin is the same name for another security, over the whole table" do
-    rows = [
-      row(1, "Twin", %{depot: "A", isin: "XSNAMES00011"}),
-      row(2, "Solo", %{depot: "A"}),
-      row(3, "Twin", %{depot: "B", isin: "XSNAMES00029"}),
-      row(4, "Held twice", %{depot: "A", isin: "XSNAMES00037"}),
-      row(4, "Held twice", %{depot: "B", isin: "XSNAMES00037"}),
-      row(1, "Twin", %{depot: "B", isin: "XSNAMES00011"})
-    ]
-
-    assert ids(rows, & &1.name) == [
-             {:isin, "XSNAMES00011"},
-             nil,
-             {:isin, "XSNAMES00029"},
-             nil,
-             nil,
-             {:isin, "XSNAMES00011"}
-           ]
-  end
-
-  # User story (#1057, pick J6.2 A; the review of PR γ U4):
+  # User story (#1057; the review of PR γ U4 and its closing act):
   # As the operator reading two names that look the same on the screen,
   # I want them to count as twins even where their stored bytes differ,
-  # so that a name in decomposed Unicode, or with a doubled space the
-  # browser collapses, still says which security it is.
+  # so that a name in decomposed Unicode, with a doubled space the browser
+  # collapses, or with a no-break space pasted from a web page still says
+  # which security it is.
   #
   # Acceptance criteria:
-  # - Names are compared as a reader sees them: Unicode NFC, and every run
+  # - Names are compared as a reader sees them: Unicode NFC, a no-break, a
+  #   figure and a narrow no-break space read as a plain one, and every run
   #   of whitespace one space (HTML collapses it), edges trimmed.
   # - Nothing more is folded: `SecurityResolver.skeleton/1` also lowercases,
   #   applies NFKC and folds Cyrillic and Greek lookalikes, which is
   #   "looks alike to a reader" for the import's at-risk check, not "reads
   #   the same in this table". Case stays significant here.
-  test "names that read the same collide, whatever their bytes" do
-    nfc = :unicode.characters_to_nfc_binary("M\u00FCller AG")
-    nfd = :unicode.characters_to_nfd_binary("M\u00FCller AG")
-    refute nfc == nfd
+  test "names that print the same are twins, whatever their bytes" do
+    for {name, other, twins?} <- [
+          {"M\u00FCller AG", "Mu\u0308ller AG", true},
+          {"Juniper Rail AG", "Juniper  Rail AG", true},
+          {"Juniper Rail AG", " Juniper\tRail AG ", true},
+          {"Lumen Werke AG", "Lumen\u00A0Werke AG", true},
+          {"Lumen Werke AG", "Lumen\u2007Werke AG", true},
+          {"Lumen Werke AG", "Lumen\u202FWerke AG", true},
+          {"Lumen Werke AG", "\u00A0Lumen \u2007 Werke AG\u202F", true},
+          {"Lumen Werke AG", "Lumen-Werke AG", false},
+          {"Juniper Rail AG", "JUNIPER RAIL AG", false},
+          {nil, nil, false},
+          {nil, "\u00A0 \u202F", false}
+        ] do
+      ids = if twins?, do: [{:number, 1}, {:number, 2}], else: [nil, nil]
+      assert {name, other, ids([row(1, name), row(2, other)])} == {name, other, ids}
 
-    assert ids(
-             [row(1, nfc, %{isin: "XSNAMES00011"}), row(2, nfd, %{isin: "XSNAMES00029"})],
-             & &1.name
-           ) ==
-             [{:isin, "XSNAMES00011"}, {:isin, "XSNAMES00029"}]
-
-    assert ids([row(1, "Juniper Rail AG"), row(2, "Juniper  Rail AG")], & &1.name) ==
-             [{:number, 1}, {:number, 2}]
-
-    assert ids([row(1, "Juniper Rail AG"), row(2, " Juniper\tRail AG ")], & &1.name) ==
-             [{:number, 1}, {:number, 2}]
-
-    # Case is what a reader sees, so it stays significant.
-    assert ids([row(1, "Juniper Rail AG"), row(2, "JUNIPER RAIL AG")], & &1.name) == [nil, nil]
-
-    # A row without a name never collides.
-    assert ids([row(1, nil), row(2, nil)], & &1.name) == [nil, nil]
-  end
-
-  # User story (#1057; the PR γ closing act, edge-case hunter #3):
-  # As the operator holding a security whose name was pasted from a web page
-  # or a PDF,
-  # I want a name with a no-break space to count as the twin of the same
-  # name with a plain space,
-  # so that two rows that print "Lumen Werke AG" identically still say which
-  # security each one is.
-  #
-  # Acceptance criteria:
-  # - U+00A0 (no-break space), U+2007 (figure space) and U+202F (narrow
-  #   no-break space) read as a plain space: `String.split/1` keeps them as
-  #   part of a word, so they are normalised before the runs collapse.
-  # - Any other character stays significant.
-  test "a no-break space reads as the plain space it prints as" do
-    for space <- [" ", " ", " "] do
-      assert SecurityNames.display_key("Lumen#{space}Werke AG") == "Lumen Werke AG"
-
-      assert ids([row(1, "Lumen Werke AG"), row(2, "Lumen#{space}Werke AG")], & &1.name) ==
-               [{:number, 1}, {:number, 2}]
+      if twins? or name == nil,
+        do: assert({other, SecurityNames.display_key(other)} == {other, name})
     end
-
-    assert SecurityNames.display_key(" Lumen   Werke AG ") ==
-             "Lumen Werke AG"
-
-    assert SecurityNames.display_key("   ") == nil
-    assert ids([row(1, "Lumen Werke AG"), row(2, "Lumen-Werke AG")], & &1.name) == [nil, nil]
   end
 
   # User story (#1152; ADR-0050's amendment of 2026-10-07, point 6):
@@ -257,5 +208,58 @@ defmodule PortfolixirWeb.SecurityNamesTest do
              1 => {:isin, "XSG8TWIN0002"},
              2 => {:isin, "XSG8TWIN0010"}
            }
+  end
+
+  # User story (#1155, Sprint 21 γ8; board 08, N14 = A):
+  # As the operator reading my closed trades and my allocation,
+  # I want two securities stored under one name told apart there too,
+  # so that a payload that carries no ISIN still tags a twin the way the
+  # Positions table does.
+  #
+  # Acceptance criteria:
+  # - Each row of a twin carries the identifier the catalog's ISIN and WKN
+  #   give it (ISIN, else WKN, else the number), one security on several rows
+  #   the same one.
+  # - A unique name, a row without a security id (the flat positions' cash
+  #   entry) and a row the catalog does not know carry `nil`.
+  # - Nothing else of a row changes.
+  test "put_catalog_twin_ids/2 tags a twin from the catalog" do
+    # This module's own ISINs (#1018: unique instance-wide, async writers).
+    [isin_a, isin_b] = ["XSG8TWIN0036", "XSG8TWIN0044"]
+    a = create_security!(name: "Arbolia Inc.", ticker: nil, isin: isin_a)
+    b = create_security!(name: "Arbolia Inc.", ticker: nil, isin: isin_b)
+    c = with_wkn!("Larkspur Rail AG", "G8LRK1")
+    d = with_wkn!("Wrenfield Gardens AG", "G8WRN1")
+    e = create_security!(name: "Wrenfield Gardens AG", ticker: nil)
+
+    rows = [
+      %{security_id: a.id, security_name: "Arbolia Inc.", value: 1},
+      %{security_id: b.id, security_name: "Arbolia Inc.", value: 2},
+      %{security_id: a.id, security_name: "Arbolia Inc.", value: 3},
+      %{security_id: c.id, security_name: "Larkspur Rail AG", value: 4},
+      %{security_id: d.id, security_name: "Wrenfield Gardens AG", value: 5},
+      %{security_id: e.id, security_name: "Wrenfield Gardens AG", value: 6},
+      %{security_id: :cash, security_name: "Cash", value: 7}
+    ]
+
+    tagged = SecurityNames.put_catalog_twin_ids(rows, & &1.security_name)
+
+    assert Enum.map(tagged, & &1.twin_id) == [
+             {:isin, isin_a},
+             {:isin, isin_b},
+             {:isin, isin_a},
+             nil,
+             {:number, d.id},
+             {:number, e.id},
+             nil
+           ]
+
+    assert Enum.map(tagged, &Map.delete(&1, :twin_id)) == rows
+  end
+
+  defp with_wkn!(name, wkn) do
+    security = create_security!(name: name, ticker: nil)
+    {:ok, security} = Catalog.update_security(Actor.owner_ui(), security, %{wkn: wkn})
+    security
   end
 end

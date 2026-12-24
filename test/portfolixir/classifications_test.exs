@@ -567,6 +567,8 @@ defmodule Portfolixir.ClassificationsTest do
     assert infer("Discount-Zertifikat auf VELMORA") == "discount_certificate"
     assert infer("HVB DiscC VELMORA 100") == "discount_certificate"
     assert infer("DiscP KALVO 40") == "discount_certificate"
+    assert infer("Muster Bonus-Zertifikat Examplia") == "bonus_certificate"
+    assert infer("Muster Express-Zertifikat Examplia") == "express_certificate"
     assert infer("SG Call 15000 Examplia 40") == "warrant"
 
     assert infer("BNP Paribas Em.-u.Handelsg.mbH TurboL 17.01.23 Examplia Crude 58") ==

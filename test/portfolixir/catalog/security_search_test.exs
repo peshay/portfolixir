@@ -2,9 +2,11 @@ defmodule Portfolixir.Catalog.SecuritySearchTest do
   use ExUnit.Case, async: true
 
   import ExUnit.CaptureLog
+  import Portfolixir.StubPlug, only: [send_json: 2]
 
   alias Portfolixir.Catalog.SecuritySearch
-  alias Portfolixir.Catalog.SecuritySearch.SearchResult
+  alias Portfolixir.Catalog.SecuritySearch.{PortfolioPerformance, SearchResult}
+  alias PortfolixirWeb.Api.V1.JSON
 
   test "returns empty list for blank queries without invoking providers" do
     assert {:ok, []} = SecuritySearch.search("")
@@ -65,6 +67,74 @@ defmodule Portfolixir.Catalog.SecuritySearchTest do
 
     assert [%SearchResult{online_id: "ok"}] = results
     assert log =~ "security search provider #{inspect(crashing)} failed"
+  end
+
+  # User story (E25 S3, F29, #888):
+  # As an operator who creates securities from a public search API I do not
+  # control,
+  # I want every field of a search answer checked for its type and bounded in
+  # size, and the raw answer never echoed,
+  # so that a hostile or broken answer can neither bloat my catalog and my
+  # agent's responses nor carry arbitrary structures into them.
+  #
+  # Acceptance criteria:
+  # - A text field of the wrong type or over its bound is absent from the
+  #   result; a result whose name is unusable is dropped.
+  # - Markets keep only type-matched, bounded fields; properties keep only
+  #   bounded scalars whose key and text meet the text rule (no control
+  #   character, which the database refuses in a stored attribute).
+  # - The raw echo carries only the allow-listed keys, as bounded scalars, and
+  #   neither the serialized result nor the attributes it would write hold
+  #   anything else.
+  test "a hostile Portfolio Performance answer leaves the search bounded" do
+    body = [
+      %{
+        "description" => "Synthetic Corp",
+        "isin" => %{"not" => "a string"},
+        "wkn" => String.duplicate("W", 5000),
+        "type" => "Common Stock",
+        "unlisted_blob" => String.duplicate("s", 100_000),
+        "markets" => [
+          %{
+            "symbol" => "SYN",
+            "currency" => "EUR",
+            "exchange" => "XETR",
+            "exchangeName" => String.duplicate("E", 5000),
+            "url" => %{"not" => "a url"},
+            "properties" => %{
+              "nested" => %{"a" => 1},
+              "ok" => "fine",
+              "big" => String.duplicate("b", 5000),
+              "nul_value" => "a\u0000b",
+              "nul\u0000key" => "x",
+              "control" => "a\u0007b"
+            }
+          },
+          %{"symbol" => ["not", "a", "symbol"], "currency" => "EUR"}
+        ]
+      },
+      %{"description" => String.duplicate("N", 10_000), "type" => "ETF"},
+      %{"description" => ["not", "a", "name"]}
+    ]
+
+    assert {:ok, [%{markets: [market]} = result]} =
+             SecuritySearch.search("synthetic",
+               providers: [PortfolioPerformance],
+               req: [plug: &send_json(&1, body)]
+             )
+
+    assert {result.name, result.isin, result.wkn} == {"Synthetic Corp", nil, nil}
+    assert result.raw == %{"type" => "Common Stock"}
+
+    assert {market.symbol, market.exchange_name, market.url} == {"SYN", nil, nil}
+    assert market.properties == %{"ok" => "fine"}
+
+    encoded = result |> JSON.search_result() |> Jason.encode!()
+    refute encoded =~ "unlisted_blob"
+    assert byte_size(encoded) < 2_000
+
+    assert SearchResult.to_security_attrs(result, market).attributes ==
+             %{"type" => "Common Stock", "ok" => "fine"}
   end
 
   # ---- helpers ------------------------------------------------------------

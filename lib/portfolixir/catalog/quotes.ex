@@ -538,7 +538,7 @@ defmodule Portfolixir.Catalog.Quotes do
   invalidation runs, in the caller's transaction.
 
   Called by `Portfolixir.Lifecycle.SecurityMerge` only (pinned by
-  `test/portfolixir/catalog/quotes_authored_test.exs`), inside the merge's
+  `test/invariants/quote_writers_test.exs`), inside the merge's
   transaction with both securities locked and every row read `FOR UPDATE`.
   A row the database refuses answers `{:error, {:write_refused,
   "security_quote", id, changeset}}` and the caller rolls back.
@@ -655,7 +655,7 @@ defmodule Portfolixir.Catalog.Quotes do
   **outside the journal**: the market-data writer ADR-0017 exempts, called by
   the quote sync (`protect_manual: true`) and by test fixtures. Every authored
   write goes through `upsert_authored/3` instead, and
-  `test/portfolixir/catalog/quotes_authored_test.exs` pins that no other
+  `test/invariants/quote_writers_test.exs` pins that no other
   writer in `lib/` or the seeds calls this one (E25 S6, T-9).
 
   Returns `{:ok, count}` on success. Validates each row through the schema

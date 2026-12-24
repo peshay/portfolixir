@@ -132,6 +132,14 @@ defmodule Portfolixir.Tax.StatementSnapshotsTest do
                )
 
       assert snapshot.source == "manual"
+
+      assert {:ok, %{source: "manual", note: "re-typed"}} =
+               Tax.update_snapshot(
+                 Actor.owner_ui(),
+                 snapshot,
+                 %{source: source, note: "re-typed"},
+                 today: ~D[2026-01-15]
+               )
     end
   end
 

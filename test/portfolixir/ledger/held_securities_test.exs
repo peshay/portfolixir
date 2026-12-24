@@ -21,6 +21,7 @@ defmodule Portfolixir.Ledger.HeldSecuritiesTest do
 
   alias Portfolixir.Actor
   alias Portfolixir.Catalog
+  alias Portfolixir.Clock
   alias Portfolixir.Knowledge
   alias Portfolixir.Knowledge.Events
   alias Portfolixir.Ledger.HeldSecurities
@@ -159,5 +160,23 @@ defmodule Portfolixir.Ledger.HeldSecuritiesTest do
     end
 
     assert {:error, :view_not_found} = HeldSecurities.in_scope_on(9_999_999, ~D[2026-11-09])
+  end
+
+  # User story (ADR-0004, amendment of 2026-12-03, point 1; ADR-0028 §3):
+  # As the operator whose sale carries a date ahead,
+  # I want a security that was split held until the day of that sale, as one
+  # that never split is,
+  # so that neither the securities list nor a review drops it too early.
+  test "a split security sold in full from tomorrow on is still held today" do
+    world = base_world(name: "Sale Ahead")
+    security = create_security!(name: "Sold Tomorrow Co", ticker: nil)
+    ahead = &Date.add(Clock.today(), &1)
+
+    buy!(world, security, quantity: "10", date: ahead.(-30))
+    split!(security, ahead.(-7), {2, 1})
+    sell!(world, security, quantity: "20", price: "50", date: ahead.(1))
+
+    assert HeldSecurities.held_ids() == [security.id]
+    assert ids(Catalog.list_securities(holding_status: :held)) == [security.id]
   end
 end

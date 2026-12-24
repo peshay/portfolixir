@@ -1,21 +1,8 @@
 defmodule PortfolixirWeb.ApiV1SecuritiesAccountsTest do
-  use PortfolixirWeb.ConnCase
+  use PortfolixirWeb.ConnCase, async: true
 
-  import Portfolixir.WorldFixtures, only: [base_world: 1, create_security!: 1, buy!: 3]
-
-  @auth {"authorization", "Bearer test-api-token"}
-
-  defp api_conn(conn) do
-    conn
-    |> put_req_header("accept", "application/json")
-    |> put_req_header("content-type", "application/json")
-    |> put_req_header(elem(@auth, 0), elem(@auth, 1))
-  end
-
-  defp get_json(conn, path), do: conn |> api_conn() |> get(path)
-  defp post_json(conn, path, body), do: conn |> api_conn() |> post(path, Jason.encode!(body))
-  defp patch_json(conn, path, body), do: conn |> api_conn() |> patch(path, Jason.encode!(body))
-  defp delete_json(conn, path), do: conn |> api_conn() |> delete(path)
+  import Portfolixir.WorldFixtures, only: [add_depot: 2, base_world: 1]
+  import PortfolixirWeb.ConnCase, only: [api_conn: 0, api_data: 1, api_request: 2, api_request: 3]
 
   # User story:
   # As an API client (and the LLM I connect over MCP),
@@ -23,38 +10,29 @@ defmodule PortfolixirWeb.ApiV1SecuritiesAccountsTest do
   # so that I can manage where holdings live entirely through the JSON API.
   #
   # Acceptance criteria:
-  # - GET lists depots and GET /:id returns one; an unknown or non-numeric id
-  #   returns 404.
+  # - GET lists depots and GET /:id returns one.
   # - POST creates a depot (201) and rejects invalid attrs (422).
-  # - PATCH updates a depot, never moves it to another portfolio, and returns
-  #   404 for unknown ids / 422 for invalid attrs.
-  # - DELETE removes an unreferenced depot (204), returns 404 for unknown ids,
-  #   and 409 when the depot is referenced by transactions.
+  # - PATCH updates a depot, never moves it to another portfolio, and rejects
+  #   invalid attrs (422).
+  # - DELETE removes an unreferenced depot (204). A referenced one is refused
+  #   in test/portfolixir_web/controllers/api/v1/lifecycle_delete_controller_test.exs.
+  # - An unknown or non-numeric id returns 404 on GET, PATCH and DELETE.
 
-  test "lists and shows securities accounts", %{conn: conn} do
+  test "lists and shows securities accounts" do
     %{depot: depot} = base_world(name: "Depots")
 
-    listed = get_json(conn, "/api/v1/securities_accounts") |> json_response(200)
-    assert Enum.any?(listed["data"], &(&1["id"] == depot.id))
+    assert Enum.any?(api_data("/api/v1/securities_accounts"), &(&1["id"] == depot.id))
 
-    shown = get_json(conn, "/api/v1/securities_accounts/#{depot.id}") |> json_response(200)
-    assert shown["data"]["id"] == depot.id
-    assert shown["data"]["name"] == "Main Depot"
+    shown = api_data("/api/v1/securities_accounts/#{depot.id}")
+    assert shown["id"] == depot.id
+    assert shown["name"] == "Main Depot"
   end
 
-  test "show returns 404 for unknown and non-numeric ids", %{conn: conn} do
-    assert get_json(conn, "/api/v1/securities_accounts/999999") |> json_response(404) ==
-             %{"errors" => %{"detail" => "not found"}}
-
-    assert get_json(conn, "/api/v1/securities_accounts/not-a-number") |> json_response(404) ==
-             %{"errors" => %{"detail" => "not found"}}
-  end
-
-  test "creates a depot and rejects invalid attributes", %{conn: conn} do
+  test "creates a depot and rejects invalid attributes" do
     %{portfolio: portfolio, cash: cash} = base_world(name: "Create")
 
     created =
-      post_json(conn, "/api/v1/securities_accounts", %{
+      api_request(:post, "/api/v1/securities_accounts", %{
         "securities_account" => %{
           "portfolio_id" => portfolio.id,
           "cash_account_id" => cash.id,
@@ -67,17 +45,17 @@ defmodule PortfolixirWeb.ApiV1SecuritiesAccountsTest do
     assert data["portfolio_id"] == portfolio.id
 
     rejected =
-      post_json(conn, "/api/v1/securities_accounts", %{"securities_account" => %{"name" => ""}})
+      api_request(:post, "/api/v1/securities_accounts", %{"securities_account" => %{"name" => ""}})
 
-    assert %{"errors" => errors} = json_response(rejected, 422)
-    assert errors != %{}
+    assert %{"errors" => %{"name" => [_ | _]}} = json_response(rejected, 422)
   end
 
-  test "updates a depot without moving it to another portfolio", %{conn: conn} do
+  test "updates a depot without moving it to another portfolio, and rejects invalid attributes" do
     %{portfolio: portfolio, depot: depot} = base_world(name: "Update")
+    path = "/api/v1/securities_accounts/#{depot.id}"
 
     updated =
-      patch_json(conn, "/api/v1/securities_accounts/#{depot.id}", %{
+      api_request(:patch, path, %{
         "securities_account" => %{"name" => "Renamed Depot", "portfolio_id" => 999_999}
       })
 
@@ -85,57 +63,35 @@ defmodule PortfolixirWeb.ApiV1SecuritiesAccountsTest do
     assert data["name"] == "Renamed Depot"
     # portfolio_id is dropped from the update, so the depot stays put.
     assert data["portfolio_id"] == portfolio.id
+
+    rejected = api_request(:patch, path, %{"securities_account" => %{"name" => ""}})
+    assert %{"errors" => %{"name" => [_ | _]}} = json_response(rejected, 422)
+    assert api_data(path)["name"] == "Renamed Depot"
   end
 
-  test "update returns 404 for unknown ids and 422 for invalid attrs", %{conn: conn} do
-    %{depot: depot} = base_world(name: "UpdateErr")
+  test "deletes an unreferenced depot" do
+    %{portfolio: portfolio} = base_world(name: "Delete")
+    %{depot: spare} = add_depot(portfolio, cash_name: "Spare Cash", depot_name: "Spare Depot")
+    path = "/api/v1/securities_accounts/#{spare.id}"
 
-    assert patch_json(conn, "/api/v1/securities_accounts/999999", %{
-             "securities_account" => %{"name" => "x"}
-           })
-           |> json_response(404) == %{"errors" => %{"detail" => "not found"}}
-
-    assert patch_json(conn, "/api/v1/securities_accounts/not-a-number", %{
-             "securities_account" => %{"name" => "x"}
-           })
-           |> json_response(404) == %{"errors" => %{"detail" => "not found"}}
-
-    invalid =
-      patch_json(conn, "/api/v1/securities_accounts/#{depot.id}", %{
-        "securities_account" => %{"name" => ""}
-      })
-
-    assert %{"errors" => errors} = json_response(invalid, 422)
-    assert errors != %{}
+    assert :delete |> api_request(path) |> response(204)
+    assert api_conn() |> get(path) |> json_response(404)
   end
 
-  test "deletes an unreferenced depot and 404s for unknown ids", %{conn: conn} do
-    %{portfolio: portfolio, cash: cash} = base_world(name: "Delete")
+  test "an unknown or non-numeric id is a 404 on every route of one depot" do
+    rename = %{"securities_account" => %{"name" => "x"}}
 
-    {:ok, spare} =
-      Portfolixir.Portfolios.create_securities_account(Portfolixir.Actor.owner_ui(), %{
-        portfolio_id: portfolio.id,
-        cash_account_id: cash.id,
-        name: "Spare Depot"
-      })
+    for id <- ["999999999", "not-a-number"] do
+      path = "/api/v1/securities_accounts/#{id}"
 
-    assert delete_json(conn, "/api/v1/securities_accounts/#{spare.id}") |> response(204)
-
-    assert delete_json(conn, "/api/v1/securities_accounts/999999") |> json_response(404) ==
-             %{"errors" => %{"detail" => "not found"}}
-
-    assert delete_json(conn, "/api/v1/securities_accounts/not-a-number") |> json_response(404) ==
-             %{"errors" => %{"detail" => "not found"}}
-  end
-
-  test "refuses to delete a depot referenced by a transaction", %{conn: conn} do
-    world = base_world(name: "Referenced")
-    security = create_security!(name: "Held", ticker: "HELD")
-    buy!(world, security, quantity: "1", price: "100")
-
-    response = delete_json(conn, "/api/v1/securities_accounts/#{world.depot.id}")
-
-    assert %{"errors" => %{"detail" => detail}} = json_response(response, 409)
-    assert detail =~ "referenced"
+      for {verb, answer} <- [
+            get: get(api_conn(), path),
+            patch: api_request(:patch, path, rename),
+            delete: api_request(:delete, path)
+          ] do
+        assert {verb, id, json_response(answer, 404)} ==
+                 {verb, id, %{"errors" => %{"detail" => "not found"}}}
+      end
+    end
   end
 end

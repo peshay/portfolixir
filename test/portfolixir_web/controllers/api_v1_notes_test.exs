@@ -53,7 +53,7 @@ defmodule PortfolixirWeb.ApiV1NotesTest do
   # - GET /api/v1/securities/:security_id/notes lists entries newest first,
   #   each with superseded_by_ids, plus the derived thesis_state and a note
   #   stating that entries never vanish.
-  # - There is no PATCH and no DELETE route for an entry.
+  # - There is no PATCH, PUT or DELETE route for the log or an entry.
   test "appends an entry and lists the log newest first", %{conn: conn} do
     security = WorldFixtures.create_security!(name: "Log Co.", ticker: "LOGC")
 
@@ -119,14 +119,12 @@ defmodule PortfolixirWeb.ApiV1NotesTest do
     assert data["log_note"] =~ "never"
 
     # No update, no delete (ADR-0044 §3): the routes do not exist.
-    for {verb, path} <- [
-          {:patch, "/api/v1/securities/#{security.id}/notes/#{thesis["id"]}"},
-          {:delete, "/api/v1/securities/#{security.id}/notes/#{thesis["id"]}"},
-          {:delete, "/api/v1/notes/#{thesis["id"]}"}
-        ] do
-      assert api_conn(conn)
-             |> Phoenix.ConnTest.dispatch(@endpoint, verb, path)
-             |> response(404)
+    log = "/api/v1/securities/#{security.id}/notes"
+
+    for verb <- [:patch, :put, :delete],
+        path <- [log, "#{log}/#{thesis["id"]}", "/api/v1/notes/#{thesis["id"]}"] do
+      answer = Phoenix.ConnTest.dispatch(api_conn(conn), @endpoint, verb, path)
+      assert {verb, path, answer.status} == {verb, path, 404}
     end
   end
 
@@ -208,7 +206,8 @@ defmodule PortfolixirWeb.ApiV1NotesTest do
   #
   # Acceptance criteria:
   # - GET /api/v1/notes/unreviewed?days=N lists held securities with no entry
-  #   in the window (nulls for never-reviewed); an invalid days is a 422.
+  #   in the window (nulls for never-reviewed), and its basis names the kinds
+  #   that move a quantity, deliveries included; an invalid days is a 422.
   # - GET /api/v1/notes/uncorroborated lists non-primary, unsuperseded entries.
   # - GET /api/v1/notes/expiring?days=N lists blocks ending in the window.
   test "the three hygiene reads answer with their parameters echoed", %{conn: conn} do
@@ -230,6 +229,8 @@ defmodule PortfolixirWeb.ApiV1NotesTest do
     assert row["security_name"] == "Stale Co."
     assert row["days_since_last_entry"] == 200
     assert unreviewed["basis"] =~ "Held securities"
+    assert unreviewed["basis"] =~ "inbound_delivery"
+    refute unreviewed["basis"] =~ "buy/sell"
 
     assert %{"errors" => %{"days" => ["is invalid"]}} =
              get_json(conn, "/api/v1/notes/unreviewed?days=-3", 422)

@@ -13,7 +13,7 @@ defmodule Portfolixir.Journal.Allowlist do
   manual quotes — is journaled under `resource_type: "security_quotes"`
   (`Portfolixir.Catalog.Quotes.upsert_authored/3`, `release_manual/4`). Only
   the sync writers and ADR-0050 §13's merge writer write `security_quotes`
-  outside the journal; `test/portfolixir/catalog/quotes_authored_test.exs`
+  outside the journal; `test/invariants/quote_writers_test.exs`
   pins the unjournaled upsert to the sync.
 
   This list is governed by a meta-test so the exception set can only **shrink**,

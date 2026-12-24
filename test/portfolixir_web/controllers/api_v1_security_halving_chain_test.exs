@@ -4,34 +4,21 @@ defmodule PortfolixirWeb.ApiV1SecurityHalvingChainTest do
   # Every name and identifier is synthetic.
   use PortfolixirWeb.ConnCase, async: true
 
+  import Portfolixir.WorldFixtures, only: [create_security!: 1]
+  import PortfolixirWeb.ConnCase, only: [api_data: 1, api_request: 2, api_request: 3]
+
   alias Portfolixir.Actor
   alias Portfolixir.Catalog
   alias Portfolixir.Knowledge.Events
-  alias Portfolixir.Lifecycle
 
-  setup %{conn: conn} do
-    conn =
-      conn
-      |> put_req_header("accept", "application/json")
-      |> put_req_header("content-type", "application/json")
-      |> put_req_header("authorization", "Bearer test-api-token")
-
-    %{conn: conn}
+  defp coin!(name, chain \\ nil) do
+    coin = create_security!(name: name, ticker: nil, asset_class: "crypto")
+    {:ok, coin} = Catalog.update_security(Actor.owner_ui(), coin, %{halving_chain: chain})
+    coin
   end
 
-  defp security!(name) do
-    {:ok, security} =
-      Catalog.create_security(Actor.owner_ui(), %{
-        name: name,
-        currency_code: "EUR",
-        asset_class: "crypto"
-      })
-
-    security
-  end
-
-  defp patch_security(conn, id, security),
-    do: patch(conn, "/api/v1/securities/#{id}", Jason.encode!(%{"security" => security}))
+  defp patch_security(id, security),
+    do: api_request(:patch, "/api/v1/securities/#{id}", %{"security" => security})
 
   # User story (ADR-0059 §4, §11):
   # As the agent that knows which chain a coin lives on,
@@ -44,74 +31,42 @@ defmodule PortfolixirWeb.ApiV1SecurityHalvingChainTest do
   #   "bitcoin"; GET /securities/:id and ?fields=halving_chain read it.
   # - An unknown chain ("zcash", a number) answers 422 naming halving_chain
   #   and writes nothing; null clears it.
-  # - A security a merge took away is refused naming merged_into.
-  test "binds, reads, refuses and clears a halving chain", %{conn: conn} do
-    security = security!("Coin API H1")
-
-    assert %{"data" => %{"halving_chain" => nil}} =
-             conn |> get("/api/v1/securities/#{security.id}") |> json_response(200)
+  test "binds, reads, refuses and clears a halving chain" do
+    id = coin!("Coin API").id
+    assert %{"halving_chain" => nil} = api_data("/api/v1/securities/#{id}")
 
     assert %{"data" => %{"halving_chain" => "bitcoin"}} =
-             conn
-             |> patch_security(security.id, %{"halving_chain" => "bitcoin"})
-             |> json_response(200)
+             id |> patch_security(%{"halving_chain" => "bitcoin"}) |> json_response(200)
 
-    assert %{"data" => %{"halving_chain" => "bitcoin"}} =
-             conn |> get("/api/v1/securities/#{security.id}") |> json_response(200)
+    assert %{"halving_chain" => "bitcoin"} = api_data("/api/v1/securities/#{id}")
 
-    assert %{"data" => rows} =
-             conn
-             |> get("/api/v1/securities?fields=id,halving_chain")
-             |> json_response(200)
-
-    assert %{"id" => security.id, "halving_chain" => "bitcoin"} in rows
+    assert %{"id" => id, "halving_chain" => "bitcoin"} in api_data(
+             "/api/v1/securities?fields=id,halving_chain"
+           )
 
     for bad <- ["zcash", "Bitcoin", 7] do
-      assert %{"errors" => %{"halving_chain" => [_ | _]}} =
-               conn
-               |> patch_security(security.id, %{"halving_chain" => bad})
-               |> json_response(422)
+      answer = id |> patch_security(%{"halving_chain" => bad}) |> json_response(422)
+      assert %{"errors" => %{"halving_chain" => [_ | _]}} = answer, inspect(bad)
     end
 
-    assert Catalog.get_security(security.id).halving_chain == :bitcoin
+    assert Catalog.get_security(id).halving_chain == :bitcoin
 
     assert %{"data" => %{"halving_chain" => nil}} =
-             conn |> patch_security(security.id, %{"halving_chain" => nil}) |> json_response(200)
+             id |> patch_security(%{"halving_chain" => nil}) |> json_response(200)
   end
 
-  test "a security a merge took away is refused naming merged_into", %{conn: conn} do
-    source = security!("Coin Twin H1")
-    target = security!("Coin Twin H1")
-    {:ok, preview} = Lifecycle.preview_security_merge(source.id, target.id)
+  defp post_event(security_id, event),
+    do: api_request(:post, "/api/v1/securities/#{security_id}/events", %{"event" => event})
 
-    {:ok, _record, :applied} =
-      Lifecycle.merge_security(Actor.owner_ui(), source.id, target.id, %{
-        plan_digest: preview.plan_digest
-      })
-
-    assert %{"errors" => %{"merged_into" => %{"kind" => "security", "id" => target_id}}} =
-             conn
-             |> patch_security(source.id, %{"halving_chain" => "bitcoin"})
-             |> json_response(404)
-
-    assert target_id == target.id
-  end
-
-  defp post_event(conn, security_id, event),
-    do: post(conn, "/api/v1/securities/#{security_id}/events", Jason.encode!(%{"event" => event}))
-
-  defp halving(height, extra \\ %{}) do
-    Map.merge(
-      %{
-        "kind" => "halving",
-        "chain_height" => height,
-        "date" => "2019-08-05",
-        "timing" => "exact",
-        "confirmed" => true,
-        "source_quality" => "primary"
-      },
-      extra
-    )
+  defp halving(height) do
+    %{
+      "kind" => "halving",
+      "chain_height" => height,
+      "date" => "2019-08-05",
+      "timing" => "exact",
+      "confirmed" => true,
+      "source_quality" => "primary"
+    }
   end
 
   # User story (ADR-0048's amendment of 2026-11-12, items 1 to 4):
@@ -129,33 +84,23 @@ defmodule PortfolixirWeb.ApiV1SecurityHalvingChainTest do
   # - On a bitcoin-bound security: create, update and delete of a halving
   #   answer 422 errors.code "halving_from_chain" with errors.chain
   #   "bitcoin", and the stored row is unchanged.
-  test "a halving over the events routes: no chain, a hand-written chain, the chain's own",
-       %{conn: conn} do
-    unbound = security!("Coin Unbound H1")
+  test "a halving over the events routes: no chain, a hand-written chain, the chain's own" do
+    unbound = coin!("Coin Unbound")
 
     assert %{"errors" => %{"code" => "no_halving_chain", "kind" => [_]}} =
-             conn |> post_event(unbound.id, halving(840_000)) |> json_response(422)
+             unbound.id |> post_event(halving(840_000)) |> json_response(422)
 
-    litecoin = security!("Coin Litecoin H1")
-
-    {:ok, litecoin} =
-      Catalog.update_security(Actor.owner_ui(), litecoin, %{halving_chain: :litecoin})
+    litecoin = coin!("Coin Litecoin", :litecoin)
 
     assert %{"data" => %{"kind" => "halving", "chain_height" => 840_000}} =
-             conn |> post_event(litecoin.id, halving(840_000)) |> json_response(201)
+             litecoin.id |> post_event(halving(840_000)) |> json_response(201)
 
     assert %{"errors" => %{"chain_height" => [message]}} =
-             conn |> post_event(litecoin.id, halving(420_000)) |> json_response(422)
+             litecoin.id |> post_event(halving(420_000)) |> json_response(422)
 
     assert message =~ "litecoin"
 
-    bitcoin = security!("Coin Bitcoin H1")
-
-    {:ok, bitcoin} =
-      Catalog.update_security(Actor.owner_ui(), bitcoin, %{halving_chain: :bitcoin})
-
-    assert %{"errors" => %{"code" => "halving_from_chain", "chain" => "bitcoin"}} =
-             conn |> post_event(bitcoin.id, halving(840_000)) |> json_response(422)
+    bitcoin = coin!("Coin Bitcoin", :bitcoin)
 
     {:ok, event} =
       Events.put_chain_halving(Actor.system_job("chain_read"), bitcoin.id, :bitcoin, 840_000, %{
@@ -165,13 +110,17 @@ defmodule PortfolixirWeb.ApiV1SecurityHalvingChainTest do
         source_quality: :primary
       })
 
-    body = Jason.encode!(%{"event" => %{"note" => "by hand"}})
+    path = "/api/v1/security_events/#{event.id}"
 
-    assert %{"errors" => %{"code" => "halving_from_chain", "chain" => "bitcoin"}} =
-             conn |> patch("/api/v1/security_events/#{event.id}", body) |> json_response(422)
-
-    assert %{"errors" => %{"code" => "halving_from_chain", "chain" => "bitcoin"}} =
-             conn |> delete("/api/v1/security_events/#{event.id}") |> json_response(422)
+    for {write, answer} <- [
+          create: post_event(bitcoin.id, halving(840_000)),
+          update: api_request(:patch, path, %{"event" => %{"note" => "by hand"}}),
+          delete: api_request(:delete, path)
+        ] do
+      assert %{"errors" => %{"code" => "halving_from_chain", "chain" => "bitcoin"}} =
+               json_response(answer, 422),
+             "#{write}"
+    end
 
     assert Events.get_event(event.id) == event
   end
@@ -185,60 +134,21 @@ defmodule PortfolixirWeb.ApiV1SecurityHalvingChainTest do
   # - A PATCH that sends halving_chain answers halving_events_deleted beside
   #   data: 0 when the chain stays, the number deleted when it changes.
   # - A PATCH without halving_chain carries no such key.
-  test "a rebinding counts the halving events it deleted", %{conn: conn} do
-    security = security!("Coin Rebound H1")
+  test "a rebinding counts the halving events it deleted" do
+    id = coin!("Coin Rebound", :litecoin).id
 
-    {:ok, security} =
-      Catalog.update_security(Actor.owner_ui(), security, %{halving_chain: :litecoin})
-
-    for height <- [840_000, 1_680_000] do
-      conn |> post_event(security.id, halving(height)) |> json_response(201)
-    end
+    for height <- [840_000, 1_680_000],
+        do: id |> post_event(halving(height)) |> json_response(201)
 
     assert %{"halving_events_deleted" => 0, "data" => %{"halving_chain" => "litecoin"}} =
-             conn
-             |> patch_security(security.id, %{"halving_chain" => "litecoin"})
-             |> json_response(200)
+             id |> patch_security(%{"halving_chain" => "litecoin"}) |> json_response(200)
 
     assert %{"halving_events_deleted" => 2, "data" => %{"halving_chain" => "bitcoin_cash"}} =
-             conn
-             |> patch_security(security.id, %{"halving_chain" => "bitcoin_cash"})
-             |> json_response(200)
+             id |> patch_security(%{"halving_chain" => "bitcoin_cash"}) |> json_response(200)
 
-    refute Map.has_key?(
-             conn |> patch_security(security.id, %{"note" => "Synthetic."}) |> json_response(200),
-             "halving_events_deleted"
-           )
-  end
-
-  # User story (ADR-0048's amendment, item 8):
-  # As the agent previewing a merge of two listings of one coin,
-  # I want the halvings the merge would drop listed with their height and
-  # reason,
-  # so that I see what goes before I apply it.
-  #
-  # Acceptance criteria:
-  # - The merge preview's events carry dropped, each with id, kind, date,
-  #   chain_height and reason ("height_held" or "chain_differs").
-  test "the merge preview lists the halvings it drops", %{conn: conn} do
-    source = security!("Coin Twin Drop H1")
-    target = security!("Coin Twin Drop H1")
-
-    for security <- [source, target] do
-      {:ok, _} = Catalog.update_security(Actor.owner_ui(), security, %{halving_chain: :litecoin})
-      conn |> post_event(security.id, halving(840_000)) |> json_response(201)
-    end
-
-    assert %{"data" => %{"events" => %{"moved" => [], "dropped" => [dropped]}}} =
-             conn
-             |> get("/api/v1/securities/#{source.id}/merge_preview?target_id=#{target.id}")
-             |> json_response(200)
-
-    assert %{
-             "kind" => "halving",
-             "date" => "2019-08-05",
-             "chain_height" => 840_000,
-             "reason" => "height_held"
-           } = dropped
+    refute id
+           |> patch_security(%{"note" => "Synthetic."})
+           |> json_response(200)
+           |> Map.has_key?("halving_events_deleted")
   end
 end

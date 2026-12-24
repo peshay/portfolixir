@@ -15,6 +15,7 @@ defmodule Portfolixir.Portfolios.ValuationTest do
   alias Portfolixir.Actor
   alias Portfolixir.Buckets
   alias Portfolixir.Catalog
+  alias Portfolixir.Clock
   alias Portfolixir.Ledger
   alias Portfolixir.Portfolios
   alias Portfolixir.Portfolios.Valuation
@@ -289,6 +290,45 @@ defmodule Portfolixir.Portfolios.ValuationTest do
     assert Decimal.equal?(unvalued_row.quantity, Decimal.new("7"))
     refute unvalued_row.valued
     assert is_nil(unvalued_row.market_value)
+  end
+
+  # User story (#798):
+  # As the operator or the agent asking whether a total is current,
+  # I want the date of the newest quote behind it,
+  # so that I read how fresh the figure is without comparing every position.
+  #
+  # Acceptance criteria:
+  # - newest_quote_date is the newest quote date over the held positions
+  #   priced from a quote, for a portfolio and for a view.
+  # - A position priced from its own trade does not count, however new the
+  #   trade; nor does a retired one, whose stopped feed is expected (#610).
+  # - It is nil when no other position is quoted.
+  test "newest_quote_date is the newest quote of the held, quoted, non-retired positions" do
+    world = base_world()
+    today = Clock.today()
+    deposit!(world, "10000", Date.add(today, -100))
+
+    quoted = fn name, days_ago ->
+      security = equity!(name, nil)
+      buy!(world, security, price: "10", date: Date.add(today, -50))
+      put_quote!(security, Date.add(today, -days_ago), "9")
+      security
+    end
+
+    retired = quoted.("Delisted Co.", 1)
+    {:ok, _} = Catalog.update_security(Actor.owner_ui(), retired, %{is_retired: true})
+    buy!(world, equity!("Traded Co.", nil), price: "10", date: today)
+
+    newest = fn ->
+      for valuation <- [Valuation.for_portfolio(world.portfolio.id), Valuation.for_view(nil)],
+          do: valuation.newest_quote_date
+    end
+
+    assert newest.() == [nil, nil]
+
+    quoted.("Newer Co.", 2)
+    quoted.("Older Co.", 4)
+    assert newest.() == [Date.add(today, -2), Date.add(today, -2)]
   end
 
   # User story (#1081, D-3 — the agent's half):

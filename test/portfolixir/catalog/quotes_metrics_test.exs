@@ -1,95 +1,98 @@
 defmodule Portfolixir.Catalog.QuotesMetricsTest do
+  # The price figures of the securities list, read from stored closes. Closes
+  # read across a split are in `quotes_split_adjustment_test.exs`.
   use Portfolixir.DataCase, async: true
 
-  alias Portfolixir.Catalog
-  alias Portfolixir.Catalog.Quote, as: SecurityQuote
-  alias Portfolixir.Catalog.Quotes
-  alias Portfolixir.Catalog.SecurityWithMetrics
+  import Portfolixir.Assertions, only: [digits: 1]
+  import Portfolixir.StoredRows, only: [store_close!: 3]
+  import Portfolixir.WorldFixtures, only: [create_security!: 1, day: 1, put_quotes!: 2]
 
-  # User story:
-  # As a local portfolio maintainer,
-  # I want the securities list to surface last price, day-change and 1M/1Y
-  # performance derived from quote history,
-  # so that the table matches the columns Portfolio Performance shows.
+  alias Portfolixir.Catalog.Quotes
+  alias Portfolixir.Clock
+
+  # User story (#1473, ADR-0051's amendment of 2026-11-21; ADR-0047's
+  # amendment of 2026-12-12):
+  # As a local portfolio maintainer scanning the securities list,
+  # I want the last price, the day change and the change over a month and a
+  # year read from the stored closes,
+  # so that the table shows what the prices did, never a feed's placeholder
+  # as -100 % and never a change over a window no price covers.
   #
   # Acceptance criteria:
-  # - `Quotes.attach_metrics/1` decorates each security with `:metrics`
-  #   containing latest_price, latest_price_date, day_change_abs / _pct,
-  #   performance_1m and performance_1y.
-  # - Securities without quote history get a `%SecurityWithMetrics{}` whose
-  #   metric fields are all nil.
-  # - Computation handles gaps: 1M/1Y baselines fall back to the closest
-  #   prior available date (PP behaviour).
+  # - The day change is the latest close against the one before it, however
+  #   many days lie between.
+  # - A window (30 or 365 days) starts from the closest close on or before
+  #   its first day; without one, or where the newest close is not after that
+  #   day, the change is nil.
+  # - A stored close of 0 or below is no price: not the latest, not the one
+  #   before, not a window's start.
+  # - Without a close every figure is nil.
+  test "the list's price figures from the stored closes" do
+    none = {nil, nil, nil, nil, nil, nil}
 
-  defp security_fixture(name, currency \\ "USD") do
-    {:ok, sec} =
-      Catalog.create_security(Portfolixir.Actor.owner_ui(), %{name: name, currency_code: currency})
+    # Closes as {days ago, close}; figures as {latest, days ago, day change,
+    # its share, one month, one year}.
+    rows = [
+      {"no close", [], none},
+      {"one close", [{0, "126"}], {"126", 0, nil, nil, nil, nil}},
+      {"two closes", [{1, "120"}, {0, "126"}], {"126", 0, "6", "0.05", nil, nil}},
+      {"a gap at each window's start", [{400, "50"}, {45, "90"}, {0, "99"}],
+       {"99", 0, "9", "0.1", "0.1", "0.98"}},
+      {"closes around each window's start",
+       [
+         {366, "40"},
+         {365, "50"},
+         {364, "60"},
+         {31, "80"},
+         {30, "90"},
+         {29, "49.5"},
+         {0, "99"}
+       ], {"99", 0, "49.5", "1", "0.1", "0.98"}},
+      {"none since the month's first day", [{400, "50"}, {31, "80"}, {30, "100"}],
+       {"100", 30, "20", "0.25", nil, "1"}},
+      {"none since the year's first day", [{366, "80"}, {365, "100"}],
+       {"100", 365, "20", "0.25", nil, nil}},
+      {"a zero as the latest, a negative at the month's start",
+       [{40, "10"}, {30, "-1"}, {2, "11"}, {1, "0"}], {"11", 2, "1", "0.1", "0.1", nil}},
+      {"a zero at the month's start and before the latest",
+       [{40, "10"}, {30, "0"}, {2, "0"}, {1, "12"}], {"12", 1, "2", "0.2", "0.2", nil}},
+      {"a zero at the year's start", [{400, "10"}, {365, "0"}, {0, "15"}],
+       {"15", 0, "5", "0.5", "0.5", "0.5"}}
+    ]
 
-    sec
+    figures =
+      for {name, closes, _figures} <- rows do
+        security = create_security!(name: name, ticker: nil)
+        # Past the changeset: today's rules refuse a close of 0 or below.
+        for {age, close} <- closes, do: store_close!(security, day(-age), close)
+        [%{metrics: metrics}] = Quotes.attach_metrics([security])
+        {name, closes, figures(metrics)}
+      end
+
+    assert figures == rows
   end
 
-  defp insert_quote(security, date, close) do
-    %SecurityQuote{}
-    |> SecurityQuote.changeset(%{
-      security_id: security.id,
-      date: date,
-      close: close,
-      source: "manual"
-    })
-    |> Repo.insert!()
+  test "the securities keep their order, each with its own figures" do
+    [first, second, third] =
+      for close <- ["11", "22", "33"] do
+        security = create_security!(name: "Priced at #{close}", ticker: nil)
+        put_quotes!(security, [{day(0), close}])
+        security
+      end
+
+    assert Quotes.attach_metrics([]) == []
+
+    assert for(
+             %{security: security, metrics: metrics} <-
+               Quotes.attach_metrics([third, first, second]),
+             do: {security.id, digits(metrics.latest_price)}
+           ) == [{third.id, "33"}, {first.id, "11"}, {second.id, "22"}]
   end
 
-  test "attaches latest price, date and day-change for two recent quotes" do
-    sec = security_fixture("Arbolia")
-    insert_quote(sec, ~D[2026-05-14], "120.00")
-    insert_quote(sec, ~D[2026-05-15], "126.00")
-
-    [%SecurityWithMetrics{} = wrapped] = Quotes.attach_metrics([sec])
-
-    assert wrapped.security.id == sec.id
-    assert wrapped.metrics.latest_price_date == ~D[2026-05-15]
-    assert Decimal.equal?(wrapped.metrics.latest_price, Decimal.new("126.00"))
-    assert Decimal.equal?(wrapped.metrics.day_change_abs, Decimal.new("6.00"))
-    assert Decimal.equal?(Decimal.round(wrapped.metrics.day_change_pct, 4), Decimal.new("0.0500"))
-  end
-
-  test "computes 1M and 1Y performance with closest-prior-date fallback" do
-    sec = security_fixture("Test")
-    today = Date.utc_today()
-    # 1Y baseline (use a date that lies before today - 365 days to test fallback)
-    insert_quote(sec, Date.add(today, -400), "50.00")
-    # 1M baseline (use a date before today - 30 days to test fallback)
-    insert_quote(sec, Date.add(today, -45), "90.00")
-    insert_quote(sec, today, "99.00")
-
-    [wrapped] = Quotes.attach_metrics([sec])
-
-    # 1M: (99 - 90) / 90 = 0.1
-    assert Decimal.equal?(Decimal.round(wrapped.metrics.performance_1m, 4), Decimal.new("0.1000"))
-    # 1Y: (99 - 50) / 50 = 0.98
-    assert Decimal.equal?(Decimal.round(wrapped.metrics.performance_1y, 4), Decimal.new("0.9800"))
-  end
-
-  test "returns nil metrics for securities with no quotes" do
-    sec = security_fixture("Empty")
-    [wrapped] = Quotes.attach_metrics([sec])
-
-    assert wrapped.metrics.latest_price == nil
-    assert wrapped.metrics.latest_price_date == nil
-    assert wrapped.metrics.day_change_abs == nil
-    assert wrapped.metrics.day_change_pct == nil
-    assert wrapped.metrics.performance_1m == nil
-    assert wrapped.metrics.performance_1y == nil
-  end
-
-  test "preserves input order" do
-    a = security_fixture("Aaa")
-    b = security_fixture("Bbb")
-    c = security_fixture("Ccc")
-
-    assert [%{security: %{id: id_a}}, %{security: %{id: id_b}}, %{security: %{id: id_c}}] =
-             Quotes.attach_metrics([a, b, c])
-
-    assert {id_a, id_b, id_c} == {a.id, b.id, c.id}
+  defp figures(metrics) do
+    {digits(metrics.latest_price),
+     metrics.latest_price_date && Date.diff(Clock.today(), metrics.latest_price_date),
+     digits(metrics.day_change_abs), digits(metrics.day_change_pct),
+     digits(metrics.performance_1m), digits(metrics.performance_1y)}
   end
 end

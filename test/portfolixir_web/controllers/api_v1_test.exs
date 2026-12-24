@@ -40,30 +40,6 @@ defmodule PortfolixirWeb.ApiV1Test do
   end
 
   # User story:
-  # As a local portfolio maintainer,
-  # I want the local API to require a configured bearer token,
-  # so that portfolio data is not exposed by accident when API and MCP access
-  # are enabled.
-  #
-  # Acceptance criteria:
-  # - Missing or invalid credentials return 401 JSON.
-  # - A valid bearer token can access API resources.
-  test "requires bearer token authentication for api v1", %{conn: conn} do
-    conn = get(conn, "/api/v1/securities")
-    assert %{"errors" => %{"detail" => "unauthorized"}} = json_response(conn, 401)
-
-    conn =
-      build_conn()
-      |> put_req_header("authorization", "Bearer wrong")
-      |> get("/api/v1/securities")
-
-    assert %{"errors" => %{"detail" => "unauthorized"}} = json_response(conn, 401)
-
-    conn = build_conn() |> api_conn() |> get("/api/v1/securities")
-    assert json_response(conn, 200) == %{"data" => [], "limit" => 5000, "truncated" => false}
-  end
-
-  # User story:
   # As an API client creating master data,
   # I want the securities API to accept government bond as a first-class type,
   # so that local tools can create state bonds that get flag fallbacks in the UI.

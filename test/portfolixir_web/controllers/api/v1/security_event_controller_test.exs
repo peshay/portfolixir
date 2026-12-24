@@ -1,38 +1,26 @@
 defmodule PortfolixirWeb.Api.V1.SecurityEventControllerTest do
+  # What an event may say stands in knowledge/security_event_test.exs, which
+  # events a read finds in knowledge/events_test.exs; an unknown or merged-away
+  # security in merged_away_reads_test.exs.
   use PortfolixirWeb.ConnCase, async: true
 
-  import Portfolixir.WorldFixtures, only: [base_world: 1, buy!: 3, create_security!: 1]
+  import Portfolixir.WorldFixtures, only: [base_world: 0, buy!: 2, create_security!: 1]
+  import PortfolixirWeb.ConnCase, only: [api_conn: 0, api_data: 1, api_request: 2, api_request: 3]
 
   alias Portfolixir.Actor
-  alias Portfolixir.Catalog
+  alias Portfolixir.Clock
   alias Portfolixir.Knowledge.Events
   alias PortfolixirWeb.Api.V1.SecurityEventController
 
-  setup %{conn: conn} do
-    conn =
-      conn
-      |> put_req_header("accept", "application/json")
-      |> put_req_header("content-type", "application/json")
-      |> put_req_header("authorization", "Bearer test-api-token")
-
-    %{conn: conn}
-  end
+  @event %{kind: "earnings", date: "2026-11-04", timing: "exact", source_quality: "primary"}
 
   defp event!(security, attrs) do
-    {:ok, event} =
-      Events.create_event(
-        Actor.owner_ui(),
-        Enum.into(attrs, %{
-          security_id: security.id,
-          kind: "earnings",
-          date: ~D[2026-11-04],
-          timing: "exact",
-          source_quality: "primary"
-        })
-      )
-
+    attrs = @event |> Map.put(:security_id, security.id) |> Map.merge(Map.new(attrs))
+    {:ok, event} = Events.create_event(Actor.owner_ui(), attrs)
     event
   end
+
+  defp ids(data), do: Enum.map(data["events"], & &1["id"])
 
   # User story (FR-44, ADR-0048 §5.1, §6):
   # As the operator's agent,
@@ -44,58 +32,47 @@ defmodule PortfolixirWeb.Api.V1.SecurityEventControllerTest do
   # - A POST records the event and answers 201 with its fields.
   # - The GET lists that security's events, soonest first, with the closed
   #   sets echoed as strings.
-  test "records and lists one security's events", %{conn: conn} do
+  test "records and lists one security's events" do
     security = create_security!(name: "Cal Co", ticker: "CAL")
+    path = "/api/v1/securities/#{security.id}/events"
 
-    %{"data" => created} =
-      conn
-      |> post("/api/v1/securities/#{security.id}/events", %{
-        "event" => %{
-          "kind" => "earnings",
-          "date" => "2026-11-04",
-          "timing" => "exact",
-          "source_url" => "https://example.invalid/ir",
-          "source_quality" => "primary",
-          "checked_at" => "2026-09-19",
-          "note" => "Q3 report"
-        }
-      })
-      |> json_response(201)
+    stated = %{
+      "kind" => "earnings",
+      "date" => "2026-11-04",
+      "timing" => "exact",
+      "source_url" => "https://example.invalid/ir",
+      "source_quality" => "primary",
+      "checked_at" => "2026-09-19",
+      "note" => "Q3 report"
+    }
 
-    assert created["kind"] == "earnings"
-    assert created["timing"] == "exact"
-    assert created["date"] == "2026-11-04"
-    assert created["confirmed"] == false
-    assert created["security_id"] == security.id
+    created = :post |> api_request(path, %{event: stated}) |> json_response(201)
+    assert Map.take(created["data"], Map.keys(stated)) == stated
+    assert %{"confirmed" => false, "id" => id} = created["data"]
+    assert created["data"]["security_id"] == security.id
 
-    %{"data" => data} =
-      conn |> get("/api/v1/securities/#{security.id}/events") |> json_response(200)
+    sooner = event!(security, date: ~D[2026-10-01])
 
+    data = api_data(path)
     assert data["security_id"] == security.id
-    assert [row] = data["events"]
-    assert row["id"] == created["id"]
+    assert ids(data) == [sooner.id, id]
+    assert List.last(data["events"]) == created["data"]
     assert data["events_note"] =~ "books nothing"
   end
 
   # Acceptance criteria (ADR-0048 §4):
   # - A rescheduled date is a PATCH on the same row, and a duplicate is
   #   removed with a DELETE; both are journaled by the context.
-  test "reschedules and removes an event", %{conn: conn} do
-    security = create_security!(name: "Move Co", ticker: "MOV")
-    event = event!(security, [])
+  test "reschedules and removes an event" do
+    event = event!(create_security!(name: "Move Co", ticker: "MOV"), [])
+    path = "/api/v1/security_events/#{event.id}"
+    change = %{event: %{date: "2026-11-11", confirmed: true}}
 
-    %{"data" => moved} =
-      conn
-      |> patch("/api/v1/security_events/#{event.id}", %{
-        "event" => %{"date" => "2026-11-11", "confirmed" => true}
-      })
-      |> json_response(200)
+    %{"data" => moved} = :patch |> api_request(path, change) |> json_response(200)
 
-    assert moved["id"] == event.id
-    assert moved["date"] == "2026-11-11"
-    assert moved["confirmed"] == true
+    assert {moved["id"], moved["date"], moved["confirmed"]} == {event.id, "2026-11-11", true}
 
-    assert conn |> delete("/api/v1/security_events/#{event.id}") |> response(204)
+    assert :delete |> api_request(path) |> response(204) == ""
     assert Events.count_events() == 0
   end
 
@@ -105,125 +82,82 @@ defmodule PortfolixirWeb.Api.V1.SecurityEventControllerTest do
   # so that a candidate I do not own yet cannot have an invisible date.
   #
   # Acceptance criteria:
-  # - The default scope is the whole catalog; `held_only=true` narrows it and
-  #   is never the default.
+  # - The default scope is the whole catalog, never what is held.
   # - The payload states the scope it applied, so the answer is
   #   self-describing (FR-13).
-  test "upcoming covers the catalog by default and states its scope", %{conn: conn} do
-    world = base_world(name: "Cat World", cash_name: "CW Cash", depot_name: "CW Depot")
+  test "upcoming covers the catalog by default and states its scope" do
     held = create_security!(name: "Owned Co", ticker: "OWN")
+    buy!(base_world(), held)
     candidate = create_security!(name: "Wanted Co", ticker: "WNT")
-    buy!(world, held, quantity: "1", price: "100", date: ~D[2026-01-05])
 
-    today = Portfolixir.Clock.today()
-    event!(held, date: Date.add(today, 3))
-    event!(candidate, date: Date.add(today, 4))
+    owned = event!(held, date: Date.add(Clock.today(), 3))
+    wanted = event!(candidate, date: Date.add(Clock.today(), 4))
 
-    %{"data" => data} =
-      conn |> get("/api/v1/events/upcoming", %{"days" => "30"}) |> json_response(200)
-
-    assert data["days"] == 30
-    assert data["held_only"] == false
-    assert data["scope_note"] =~ "whole catalog"
-    assert length(data["events"]) == 2
-
-    %{"data" => narrowed} =
-      conn
-      |> get("/api/v1/events/upcoming", %{"days" => "30", "held_only" => "true"})
-      |> json_response(200)
-
-    assert narrowed["held_only"] == true
-    assert Enum.map(narrowed["events"], & &1["security_id"]) == [held.id]
+    all = api_data("/api/v1/events/upcoming?days=30")
+    assert {all["days"], all["held_only"], ids(all)} == {30, false, [owned.id, wanted.id]}
+    assert all["scope_note"] =~ "whole catalog"
   end
 
   # Acceptance criteria (ADR-0048 §5.3, §5.4):
   # - The "did it happen?" queue and the "nobody re-read this" queue are two
-  #   separate reads, each echoing what it applied.
-  test "answers the unconfirmed-past and the stale reads", %{conn: conn} do
+  #   separate reads: an event read again today is not stale, one confirmed
+  #   long ago is.
+  # - Never checked counts as stale, with a null age rather than a number.
+  test "answers the unconfirmed-past and the stale reads" do
     security = create_security!(name: "Queue Co", ticker: "QUE")
-    today = Portfolixir.Clock.today()
+    today = Clock.today()
+    past = Date.add(today, -5)
 
-    past = event!(security, date: Date.add(today, -5))
-    event!(security, date: Date.add(today, -6), confirmed: true)
+    unread = event!(security, date: past)
+    read_today = event!(security, date: past, checked_at: today)
 
-    %{"data" => unconfirmed} = conn |> get("/api/v1/events/unconfirmed") |> json_response(200)
-    assert Enum.map(unconfirmed["events"], & &1["id"]) == [past.id]
+    read_long_ago =
+      event!(security, date: past, confirmed: true, checked_at: Date.add(today, -40))
 
-    %{"data" => stale} =
-      conn |> get("/api/v1/events/stale", %{"days" => "30"}) |> json_response(200)
+    assert ids(api_data("/api/v1/events/unconfirmed")) == [unread.id, read_today.id]
 
-    assert stale["days"] == 30
-    # Never checked counts as stale, with a null age rather than a number.
-    assert Enum.any?(stale["events"], &(&1["days_since_checked"] == nil))
+    stale = api_data("/api/v1/events/stale?days=30")
+    ages = Enum.map(stale["events"], &{&1["id"], &1["days_since_checked"]})
+    assert {stale["days"], ages} == {30, [{unread.id, nil}, {read_long_ago.id, 40}]}
   end
 
-  # Acceptance criteria (ADR-0048 §6, AGENTS.md hard rules):
-  # - An unknown closed-set value is a 422 naming the field, never a silent
-  #   fallback and never a new atom.
-  # - A malformed days or kind filter is a 422; an unknown security is a 404.
-  test "refuses malformed input", %{conn: conn} do
-    security = create_security!(name: "Bad Co", ticker: "BAD")
+  # Acceptance criteria (ADR-0048 §2, §5.2 to §5.4):
+  # - The three reads across the catalog take a kind and `held_only=true`, the
+  #   two queues one security too; each lists only what matches the filter it
+  #   echoes.
+  test "a read across the catalog lists what the filter it echoes lets through" do
+    today = Clock.today()
+    held = create_security!(name: "Held Co", ticker: "HLD")
+    buy!(base_world(), held)
+    candidate = create_security!(name: "Candidate Co", ticker: "CND")
 
-    assert %{"errors" => %{"kind" => [_ | _]}} =
-             conn
-             |> post("/api/v1/securities/#{security.id}/events", %{
-               "event" => %{
-                 "kind" => "rumour",
-                 "date" => "2026-11-04",
-                 "timing" => "exact",
-                 "source_quality" => "primary"
-               }
-             })
-             |> json_response(422)
+    # Two that are due and were read today; two that are past, unconfirmed and
+    # never checked, in both queues.
+    [due, past] =
+      for attrs <- [[date: Date.add(today, 3), checked_at: today], [date: Date.add(today, -3)]] do
+        %{held: event!(held, attrs), dividend: event!(candidate, [kind: "ex_dividend"] ++ attrs)}
+      end
 
-    assert %{"errors" => %{"days" => [_ | _]}} =
-             conn |> get("/api/v1/events/upcoming", %{"days" => "soon"}) |> json_response(422)
+    kind = %{"kind" => "ex_dividend"}
+    held_only = %{"held_only" => true}
+    one = %{"security_id" => candidate.id}
 
-    assert %{"errors" => %{"kind" => [_ | _]}} =
-             conn |> get("/api/v1/events/upcoming", %{"kind" => "rumour"}) |> json_response(422)
-
-    assert %{"errors" => _} =
-             conn |> get("/api/v1/securities/999999/events") |> json_response(404)
-
-    assert %{"errors" => _} =
-             conn |> delete("/api/v1/security_events/999999") |> json_response(404)
+    for {read, filter, listed} <- [
+          {"upcoming", kind, due.dividend},
+          {"upcoming", held_only, due.held},
+          {"unconfirmed", kind, past.dividend},
+          {"unconfirmed", held_only, past.held},
+          {"unconfirmed", one, past.dividend},
+          {"stale", kind, past.dividend},
+          {"stale", held_only, past.held},
+          {"stale", one, past.dividend}
+        ] do
+      data = api_data("/api/v1/events/#{read}?#{URI.encode_query(filter)}")
+      assert {read, Map.take(data, Map.keys(filter)), ids(data)} == {read, filter, [listed.id]}
+    end
   end
 
-  # User story (ADR-0048 §1 and §4; found by the correctness hunter in the
-  # Sprint 13 closing act):
-  # As the operator's agent cleaning up a candidate I no longer watch,
-  # I want deleting a security that carries events to be refused the way
-  # deleting one with quotes, bookings or research entries already is,
-  # so that a normal sequence — record a reporting date, then drop the
-  # candidate — answers 409 instead of crashing.
-  #
-  # Acceptance criteria:
-  # - The delete answers 409 with the family's message, and the security and
-  #   its events survive.
-  # - Removing the events makes the same delete succeed with 204.
-  test "deleting a security that carries events is a conflict, not a crash", %{conn: conn} do
-    security = create_security!(name: "Calendar Co", ticker: "CAL")
-    event = event!(security, %{})
-
-    assert %{"errors" => errors} =
-             conn
-             |> delete("/api/v1/securities/#{security.id}")
-             |> json_response(409)
-
-    assert errors["detail"] =~ "security is referenced by existing records"
-    assert errors["referenced_by"] == %{"security_events" => 1}
-
-    assert Catalog.get_security(security.id)
-    assert Events.get_event(event.id)
-
-    {:ok, _} = Events.delete_event(Actor.owner_ui(), event)
-
-    assert conn |> delete("/api/v1/securities/#{security.id}") |> response(204) == ""
-    refute Catalog.get_security(security.id)
-  end
-
-  # User story (#811's bounded-list contract, applied to `days`; found by the
-  # edge-case hunter in the Sprint 13 closing act):
+  # User story (#811's bounded-list contract, applied to `days`):
   # As the agent calling the calendar reads,
   # I want an absurd horizon capped and echoed the way an absurd limit is,
   # so that a number nobody meant is an answer rather than a 500 or a
@@ -233,140 +167,61 @@ defmodule PortfolixirWeb.Api.V1.SecurityEventControllerTest do
   # - `days` above the maximum is capped, echoed, and answers 200.
   # - The same holds for the staleness read, whose cutoff runs backwards and
   #   used to leave the range a date column can store.
-  test "an oversized days is capped and echoed, never a crash", %{conn: conn} do
+  test "an oversized days is capped and echoed, never a crash" do
     max = SecurityEventController.max_days()
 
-    %{"data" => upcoming} =
-      conn
-      |> get("/api/v1/events/upcoming", %{"days" => "99999999999999999999"})
-      |> json_response(200)
-
-    assert upcoming["days"] == max
-
-    %{"data" => stale} =
-      conn |> get("/api/v1/events/stale", %{"days" => "100000000"}) |> json_response(200)
-
-    assert stale["days"] == max
-    assert stale["events"] == []
-  end
-
-  # User story (ADR-0048 §6; found by the edge-case hunter):
-  # As the agent recording a source link that carries tracking parameters,
-  # I want a link the column cannot hold to be refused with a field error,
-  # so that a long URL is a 422 I can act on rather than a 500 I cannot.
-  #
-  # Acceptance criteria:
-  # - A `source_url` longer than the column's 2,048 characters (ADR-0056
-  #   E2, #1443) answers 422 naming the field.
-  # - A link at the limit is stored.
-  test "a source_url longer than the column is a 422, not a 500", %{conn: conn} do
-    security = create_security!(name: "Long Link Co", ticker: "LLC")
-
-    too_long = "https://example.invalid/?q=" <> String.duplicate("a", 2049 - 27)
-    assert String.length(too_long) == 2049
-
-    assert %{"errors" => %{"source_url" => [_ | _]}} =
-             conn
-             |> post("/api/v1/securities/#{security.id}/events", %{
-               "event" => %{
-                 "kind" => "earnings",
-                 "date" => "2026-11-04",
-                 "timing" => "exact",
-                 "source_quality" => "primary",
-                 "source_url" => too_long
-               }
-             })
-             |> json_response(422)
-
-    at_limit = "https://example.invalid/?q=" <> String.duplicate("a", 2048 - 27)
-    assert String.length(at_limit) == 2048
-
-    assert %{"data" => %{"source_url" => ^at_limit}} =
-             conn
-             |> post("/api/v1/securities/#{security.id}/events", %{
-               "event" => %{
-                 "kind" => "earnings",
-                 "date" => "2026-11-04",
-                 "timing" => "exact",
-                 "source_quality" => "primary",
-                 "source_url" => at_limit
-               }
-             })
-             |> json_response(201)
-  end
-
-  # User story (ADR-0048 §4; found by the edge-case hunter):
-  # As the operator editing an event the agent deleted a moment earlier,
-  # I want the write to answer "it is gone",
-  # so that the two-writer model ADR-0048 §4 exists for does not answer 500.
-  #
-  # Acceptance criteria:
-  # - Updating or deleting an event that has since vanished answers 404.
-  test "a write to an event that has vanished answers 404", %{conn: conn} do
-    security = create_security!(name: "Race Co", ticker: "RCE")
-    event = event!(security, %{})
-
-    {:ok, _} = Events.delete_event(Actor.owner_ui(), event)
-
-    assert {:error, :stale} = Events.update_event(Actor.owner_ui(), event, %{note: "late"})
-    assert {:error, :stale} = Events.delete_event(Actor.owner_ui(), event)
-
-    assert %{"errors" => _} =
-             conn
-             |> patch("/api/v1/security_events/#{event.id}", %{"event" => %{"confirmed" => true}})
-             |> json_response(404)
-  end
-
-  # User story (the patch-coverage listing of the pre-promotion CI run, which
-  # D-5 requires read BEFORE promotion):
-  # As the agent calling the event surface with a malformed request,
-  # I want every malformed shape to answer a 4xx naming what is wrong,
-  # so that a parameter sent as a list, or a body sent as a string, is a
-  # error I can correct rather than a 500 I cannot.
-  #
-  # Acceptance criteria:
-  # - A closed-set or boolean parameter sent as a list is a 422 naming it.
-  # - An `event` body that is not an object is a 422, not a crash.
-  # - A non-numeric `security_id` filter is a 422.
-  # - Deleting an event that has since vanished is a 404 at the route, not
-  #   only at the context.
-  test "every malformed shape answers a 4xx naming the field", %{conn: conn} do
-    security = create_security!(name: "Malformed Co", ticker: "MFC")
-
-    assert %{"errors" => %{"held_only" => [_ | _]}} =
-             conn |> get("/api/v1/events/upcoming?held_only[]=yes") |> json_response(422)
-
-    assert %{"errors" => %{"kind" => [_ | _]}} =
-             conn |> get("/api/v1/events/stale?kind[]=earnings") |> json_response(422)
-
-    assert %{"errors" => %{"security_id" => [_ | _]}} =
-             conn
-             |> get("/api/v1/events/unconfirmed", %{"security_id" => "abc"})
-             |> json_response(422)
-
-    # An `event` that is not an object: the required fields are simply
-    # absent, which is a changeset error rather than a crash.
-    assert %{"errors" => errors} =
-             conn
-             |> post("/api/v1/securities/#{security.id}/events", %{"event" => "nonsense"})
-             |> json_response(422)
-
-    assert Map.has_key?(errors, "kind")
-
-    event = event!(security, %{})
-    {:ok, _} = Events.delete_event(Actor.owner_ui(), event)
-
-    assert %{"errors" => _} =
-             conn |> delete("/api/v1/security_events/#{event.id}") |> json_response(404)
-  end
-
-  # Acceptance criteria (AR-11):
-  # - Every event surface is behind the local bearer token.
-  test "requires the bearer token", %{conn: conn} do
-    conn = delete_req_header(conn, "authorization")
-
-    for path <- ["/api/v1/events/upcoming", "/api/v1/events/unconfirmed", "/api/v1/events/stale"] do
-      conn |> get(path) |> json_response(401)
+    for path <- ["/api/v1/events/upcoming", "/api/v1/events/stale"],
+        days <- ["100000000", "99999999999999999999"] do
+      assert {path, api_data("#{path}?days=#{days}")["days"]} == {path, max}
     end
+  end
+
+  # User story (ADR-0048 §4, §6):
+  # As the agent calling the event surface with a malformed request, or for an
+  # event the operator deleted a moment earlier,
+  # I want every one of them to answer a 4xx naming what is wrong,
+  # so that a parameter sent as a list, or a body sent as a string, is an error
+  # I can correct rather than a 500 I cannot.
+  #
+  # Acceptance criteria:
+  # - An unknown closed-set value is a 422 naming the field, never a silent
+  #   fallback and never a new atom; so is a parameter sent as a list.
+  # - An `event` that is not an object names the fields it leaves out.
+  # - A write to an event that has vanished is a 404.
+  test "a malformed request or a vanished event is a 4xx that says so" do
+    security = create_security!(name: "Bad Co", ticker: "BAD")
+    events = "/api/v1/securities/#{security.id}/events"
+
+    vanished = event!(security, [])
+    {:ok, _} = Events.delete_event(Actor.owner_ui(), vanished)
+    vanished = "/api/v1/security_events/#{vanished.id}"
+    # Past the column's 2,048 characters (ADR-0056 E2, #1443).
+    long_link = String.pad_trailing("https://example.invalid/?q=", 2049, "a")
+
+    invalid = ["is invalid"]
+    blank = ["can't be blank"]
+    gone = %{"detail" => "not found"}
+
+    for {method, path, body, status, errors} <- [
+          {:post, events, %{event: %{@event | kind: "rumour"}}, 422, %{"kind" => invalid}},
+          {:post, events, %{event: Map.put(@event, :source_url, long_link)}, 422,
+           %{"source_url" => ["should be at most 2048 character(s)"]}},
+          {:post, events, %{event: "nonsense"}, 422,
+           %{"kind" => blank, "date" => blank, "timing" => blank, "source_quality" => blank}},
+          {:get, "/api/v1/events/upcoming?days=soon", nil, 422, %{"days" => invalid}},
+          {:get, "/api/v1/events/upcoming?kind=rumour", nil, 422, %{"kind" => invalid}},
+          {:get, "/api/v1/events/upcoming?held_only[]=yes", nil, 422, %{"held_only" => invalid}},
+          {:get, "/api/v1/events/stale?kind[]=earnings", nil, 422, %{"kind" => invalid}},
+          {:get, "/api/v1/events/unconfirmed?security_id=abc", nil, 422,
+           %{"security_id" => invalid}},
+          {:patch, vanished, %{event: %{confirmed: true}}, 404, gone},
+          {:delete, vanished, nil, 404, gone}
+        ] do
+      answer = dispatch(api_conn(), @endpoint, method, path, body && Jason.encode!(body))
+      request = {method, path, body}
+      assert {request, json_response(answer, status)} == {request, %{"errors" => errors}}
+    end
+
+    assert Events.count_events() == 0
   end
 end

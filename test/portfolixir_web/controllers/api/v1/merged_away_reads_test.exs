@@ -7,13 +7,40 @@ defmodule PortfolixirWeb.Api.V1.MergedAwayReadsTest do
   # agent holding an old id learned nothing. Every name and identifier is
   # synthetic.
   use PortfolixirWeb.ConnCase, async: true
+  @moduletag :sweep
 
   import Portfolixir.WorldFixtures, only: [base_world: 1, put_quote!: 3]
+  import PortfolixirWeb.ConnCase, only: [api_conn: 0, api_request: 3]
 
   alias Portfolixir.Actor
   alias Portfolixir.Buckets
   alias Portfolixir.Catalog
   alias Portfolixir.Lifecycle
+
+  # The routes that do not name the survivor in a 404. What they answer has a
+  # case of its own.
+  @answers_otherwise [
+    {:delete, "/api/v1/securities/:id"},
+    {:get, "/api/v1/securities/:id/merge_preview"},
+    {:post, "/api/v1/securities/:id/merge"}
+  ]
+
+  # What a write needs beside the id before it can look the security up.
+  @bodies %{
+    {:patch, "/api/v1/securities/:id"} => %{"security" => %{"halving_chain" => "bitcoin"}},
+    {:put, "/api/v1/securities/:security_id/quotes"} => %{
+      "quotes" => [%{"date" => "2025-01-02", "close" => "10.00"}]
+    },
+    {:post, "/api/v1/securities/:security_id/notes"} => %{
+      "note" => %{"kind" => "observation", "body" => "Synthetic note."}
+    },
+    {:post, "/api/v1/securities/:security_id/events"} => %{
+      "event" => %{"kind" => "earnings", "date" => "2025-03-01"}
+    },
+    {:post, "/api/v1/securities/:security_id/isin-change"} => %{
+      "isin_change" => %{"new_isin" => "XS00EXSRCH08"}
+    }
+  }
 
   setup %{conn: conn} do
     conn =
@@ -40,29 +67,63 @@ defmodule PortfolixirWeb.Api.V1.MergedAwayReadsTest do
   # so that I follow it instead of concluding the history is gone.
   #
   # Acceptance criteria:
-  # - GET quotes, the manual-quote summary (Sprint 17 V2), trades, metrics,
-  #   notes, events and logo of the merged-away id, and PUT quotes, POST notes and events, POST quotes/release and
-  #   sync_quotes, PUT, DELETE and discover of the logo, POST isin-change and
-  #   DELETE of an identifier alias (closing act, CR-4) answer 404 with
-  #   errors.merged_into {"kind": "security", "id": <survivor>}.
-  # - The same routes for an id no merge names answer the plain 404.
-  test "every security-keyed route of a merged-away id names the survivor", ctx do
-    for {method, path, body} <- routes(ctx.source.id) do
-      conn = request(ctx.conn, method, path, body)
+  # - Every route under /api/v1/securities/:id, a later one included (they are
+  #   read from the router), answers a merged-away id 404 with
+  #   errors.merged_into {"kind": "security", "id": <survivor>} and one and
+  #   the same detail, which names both ids.
+  # - The same routes for an id no merge names, and for one that is no id,
+  #   answer the plain 404.
+  # - Left out are the routes in `@answers_otherwise`, the delete of the
+  #   security itself and the two of its merge.
+  test "every route under a merged-away id, its delete and merge apart, names the survivor",
+       ctx do
+    merged_away = %{
+      "merged_into" => %{"kind" => "security", "id" => ctx.target.id},
+      "detail" =>
+        "security ##{ctx.source.id} was merged into security ##{ctx.target.id} and no longer " <>
+          "exists; its history lives on security ##{ctx.target.id}"
+    }
 
-      assert %{"errors" => %{"merged_into" => merged_into, "detail" => detail}} =
-               json_response(conn, 404),
-             "#{method} #{path}"
+    plain = %{"detail" => "not found"}
+    routes = security_routes()
+    assert length(routes) > 20
 
-      assert merged_into == %{"kind" => "security", "id" => ctx.target.id}, "#{method} #{path}"
-      assert detail =~ "was merged into security ##{ctx.target.id}"
+    for {id, errors} <- [
+          {ctx.source.id, merged_away},
+          {999_999_999, plain},
+          {"not-an-id", plain}
+        ],
+        {verb, path} = route <- routes -- @answers_otherwise do
+      assert {verb, path, id, ask(route, id)} == {verb, path, id, {404, %{"errors" => errors}}}
     end
 
-    for {method, path, body} <- routes(999_999_999) do
-      conn = request(ctx.conn, method, path, body)
+    # A route that is gone leaves the list, too.
+    assert @answers_otherwise -- routes == []
+  end
 
-      assert %{"errors" => errors} = json_response(conn, 404), "#{method} #{path}"
-      refute Map.has_key?(errors, "merged_into"), "#{method} #{path}"
+  # Acceptance criteria, for the routes left out above:
+  # - The delete answers the plain 404: the row is gone, which is all it asks
+  #   for.
+  # - The merge and its preview answer 409 already_merged with the same
+  #   merged_into.
+  test "the delete of a merged-away id answers plainly, its merge already_merged", ctx do
+    for id <- [ctx.source.id, 999_999_999, "not-an-id"] do
+      assert {id, ask({:delete, "/api/v1/securities/:id"}, id)} ==
+               {id, {404, %{"errors" => %{"detail" => "not found"}}}}
+    end
+
+    other = security!("Synthetic Harbour Fund")
+    path = "/api/v1/securities/#{ctx.source.id}/merge"
+    body = %{"target_id" => other.id, "plan_digest" => "sha256:whatever"}
+
+    for {name, answer} <- [
+          {"the preview", get(api_conn(), path <> "_preview", %{"target_id" => other.id})},
+          {"the merge", api_request(:post, path, body)}
+        ] do
+      errors = answer |> json_response(409) |> Map.fetch!("errors")
+
+      assert {name, errors["code"], errors["merged_into"]} ==
+               {name, "already_merged", %{"kind" => "security", "id" => ctx.target.id}}
     end
   end
 
@@ -210,36 +271,25 @@ defmodule PortfolixirWeb.Api.V1.MergedAwayReadsTest do
     ]
   end
 
-  defp routes(id) do
-    [
-      {:get, "/api/v1/securities/#{id}/quotes", nil},
-      {:get, "/api/v1/securities/#{id}/quotes/manual", nil},
-      {:get, "/api/v1/securities/#{id}/trades", nil},
-      {:get, "/api/v1/securities/#{id}/metrics", nil},
-      {:get, "/api/v1/securities/#{id}/notes", nil},
-      {:get, "/api/v1/securities/#{id}/events", nil},
-      {:get, "/api/v1/securities/#{id}/logo", nil},
-      {:put, "/api/v1/securities/#{id}/quotes",
-       %{"quotes" => [%{"date" => "2025-01-02", "close" => "10.00"}]}},
-      {:post, "/api/v1/securities/#{id}/notes",
-       %{"note" => %{"kind" => "observation", "body" => "Synthetic note."}}},
-      {:post, "/api/v1/securities/#{id}/events",
-       %{"event" => %{"kind" => "earnings", "date" => "2025-03-01"}}},
-      {:post, "/api/v1/securities/#{id}/quotes/release", %{}},
-      {:post, "/api/v1/securities/#{id}/sync_quotes", %{}},
-      {:put, "/api/v1/securities/#{id}/logo", %{}},
-      {:delete, "/api/v1/securities/#{id}/logo", nil},
-      {:post, "/api/v1/securities/#{id}/logo/discover", %{}},
-      {:post, "/api/v1/securities/#{id}/isin-change",
-       %{"isin_change" => %{"new_isin" => "XS00EXSRCH08"}}},
-      {:delete, "/api/v1/securities/#{id}/identifier_aliases/1", nil}
-    ]
+  # The verb and the path of every route of the API below one security.
+  defp security_routes do
+    for %{verb: verb, path: "/api/v1/securities/:" <> _ = path} <-
+          PortfolixirWeb.Router.__routes__(),
+        do: {verb, path}
   end
 
-  defp request(conn, :get, path, nil), do: get(conn, path)
-  defp request(conn, :delete, path, nil), do: delete(conn, path)
-  defp request(conn, :put, path, body), do: put(conn, path, body)
-  defp request(conn, :post, path, body), do: post(conn, path, body)
+  # The status and the body `id` answers with on a route.
+  defp ask({verb, path} = route, id) do
+    path =
+      path |> String.replace(~r{:\w+}, "#{id}", global: false) |> String.replace(~r{:\w+}, "1")
+
+    conn =
+      if verb == :get,
+        do: get(api_conn(), path),
+        else: api_request(verb, path, Map.get(@bodies, route, %{}))
+
+    {conn.status, Jason.decode!(conn.resp_body)}
+  end
 
   defp security!(name) do
     {:ok, security} =

@@ -59,7 +59,7 @@ A test `use`s a case and imports the functions it needs with `only:`.
 | `serve/1`, `block/1`, `hash/1`, `timestamp/1`, `suffix/1` | `Portfolixir.EsploraFixtures` | A synthetic chain behind the chain source's address. |
 | `crash_world!/0`, `manual_window!/3` | `Portfolixir.CrashFixtures` | A crash benchmark with three falls and the securities that fell with it; a window stored by hand. |
 | `synthetic_cycle_coin!/1`, `chain_state!/2`, `recent_shift/1` | `Portfolixir.CycleFixtures` | A coin with halving cycles. |
-| `png/0`, `logo_dir!/0`, `store_logo!/0`, `stub_logo_lookup!/1` | `Portfolixir.LogoFixtures` | An image, a folder for logos, a logo the app serves, the logo lookup answered by a stub. |
+| `png/0`, `jpeg/0`, `webp/0`, `logo_dir!/0`, `store_logo!/0`, `stub_logo_lookup!/1` | `Portfolixir.LogoFixtures` | An image, the first bytes of the two other types, a folder for logos, a logo the app serves, the logo lookup answered by a stub. |
 | `put_response/1,2`, `clear_response/0`, `clear_responses/0` | `Portfolixir.Catalog.QuoteSync.Fake`, `Portfolixir.Fx.RateSync.Fake`, `Portfolixir.Catalog.SecuritySearch.Fake` | What the quote source, the rate source and the security search answer. |
 | `scratch_dir!/1` | `Portfolixir.ScratchDir` | A folder of the test's own, outside the checkout, gone with the test. |
 | `enable!/1`, `with_layer_off/1` | `Portfolixir.DerivedConfig` | The derived layer switched on for a test, or off around a call. |
@@ -72,7 +72,7 @@ A test `use`s a case and imports the functions it needs with `only:`.
 | `atom?/1` | `Portfolixir.Assertions` | Whether an atom of a name exists, asked without making one. |
 | `reductions/1` | `Portfolixir.Assertions` | The work a call takes as the VM counts it, for a bound without a clock. |
 | `capture_queries/1` | `Portfolixir.DatabaseProbe` | What a call sent to the database. |
-| `journal_mark/0`, `entries_since/1`, `fingerprint/0` | `Portfolixir.DatabaseProbe` | The journal entries a call wrote; the content of every table, to compare. |
+| `journal_mark/0`, `entries_since/1`, `written/1`, `fingerprint/0` | `Portfolixir.DatabaseProbe` | The journal entries a call wrote, whole or as type and operation; the content of every table, to compare. |
 | `capture_all_queries/1` | `Portfolixir.DatabaseProbe` | The same as `capture_queries/1`, with what the tasks and pages it starts sent. |
 | **Stored past the rules** | | |
 | `store_booking!/3`, `store_close!/3,4`, `store_cash!/2`, `store_depot!/3` | `Portfolixir.StoredRows` | A row an earlier release stored and today's rules refuse. |
@@ -93,7 +93,7 @@ A test `use`s a case and imports the functions it needs with `only:`.
 | **Locks and races** | | |
 | `database!/0`, `race!/3,4`, `lock?/1`, `locks?/1`, `updates?/1`, `query?/1` | `Portfolixir.LockRace` | Two writers on two real connections, the first held after a query. |
 | `run/3` | `Portfolixir.Interleave` | Another writer run at an exact point of a call. |
-| `install!/1,2` | `Portfolixir.LostLockCycle`, `Portfolixir.MisplannedWrite` | A write the database aborts as a lost lock cycle; a write that lands other than planned. |
+| `install!/1,2` | `Portfolixir.LostLockCycle`, `Portfolixir.MisplannedWrite`, `Portfolixir.RefusedWrite` | A write the database aborts as a lost lock cycle; a write that lands other than planned; an insert the database refuses. |
 | its documentation | `Portfolixir.LockTable` | The order in which the writers take their locks. |
 | `start!/0,1`, `migrate!/2,3`, `rollback!/3`, `query!/2,3`, `run/2` | `Portfolixir.ScratchDatabase` | A database of its own, outside the sandbox. |
 | **Gates** | | |

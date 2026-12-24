@@ -1,456 +1,332 @@
 defmodule Portfolixir.Catalog.QuoteSyncTest do
+  # The quote sync over the whole catalog and over one security, every
+  # provider answered by a stub. A full sync runs once at a time across the
+  # node: not async. What Yahoo's answers mean is in `quote_sync/yahoo_test.exs`.
   use Portfolixir.DataCase, async: false
 
+  import ExUnit.CaptureLog, only: [with_log: 1]
+  import Portfolixir.Assertions, only: [digits: 1]
+  import Portfolixir.StubPlug, only: [recorded: 1, requests: 0, send_json: 2]
+  import Portfolixir.WorldFixtures, only: [put_quote!: 4]
+
+  alias Portfolixir.Actor
   alias Portfolixir.Catalog
   alias Portfolixir.Catalog.Quotes
   alias Portfolixir.Catalog.QuoteSync
   alias Portfolixir.Catalog.QuoteSync.Fake
+  alias Portfolixir.Catalog.QuoteSync.Yahoo
+  alias Portfolixir.Journal
+  alias Portfolixir.RefusedWrite
 
-  defmodule MissingTickerAdapter do
+  # Tells the test which security it was asked for, and answers a close, so
+  # that a call which should not be made leaves a quote behind too.
+  defmodule Asked do
     @moduledoc false
     @behaviour Portfolixir.Catalog.QuoteSync.Provider
 
     @impl true
-    def id, do: :missing_ticker
-
-    @impl true
-    def fetch(_security, _opts), do: {:error, :missing_ticker}
-  end
-
-  # Q1 (#1410): an adapter that must never be asked. It tells the test it was
-  # called (the sync runs it in the test's own process, under its
-  # single-flight key, and rescues what it raises, so a raise would only turn
-  # into an :error result) and hands back a close, so a call would also leave
-  # a stored row behind; the tests refute both.
-  defmodule TripwireAdapter do
-    @moduledoc false
-    @behaviour Portfolixir.Catalog.QuoteSync.Provider
-
-    @impl true
-    def id, do: :tripwire
+    def id, do: :asked
 
     @impl true
     def fetch(security, _opts) do
-      send(self(), {:tripwire_fetched, security.id})
-      {:ok, [%{date: ~D[2026-05-15], close: Decimal.new("999.00")}]}
+      send(self(), {:asked, security.name})
+      {:ok, [%{date: ~D[2026-05-15], close: Decimal.new("999")}]}
     end
   end
 
-  # User story:
-  # As a local portfolio maintainer,
-  # I want quote history to keep itself up to date in the background and to
-  # be syncable on demand,
-  # so that the security list and chart reflect today's market without
-  # manual data entry.
-  #
-  # Acceptance criteria:
-  # - `QuoteSync.sync_now/0` triggers fetch+upsert for every security whose
-  #   provider has a registered adapter; rows returned by the adapter end up
-  #   in `security_quotes` with the right source.
-  # - Securities whose provider has no adapter are skipped without raising.
-  # - The background scheduler is opt-in (disabled by default in test).
-
-  setup do
-    Fake.clear_responses()
-
-    {:ok, _pid} =
-      start_supervised(
-        {QuoteSync,
-         name: :"quote_sync_#{System.unique_integer([:positive])}",
-         enabled?: false,
-         adapter_for: %{"manual" => Fake},
-         interval_ms: 60_000}
-      )
-
-    :ok
-  end
-
-  defp security_fixture(attrs) do
-    base = Enum.into(attrs, %{name: "Sec", currency_code: "USD", provider: "manual"})
-    {:ok, sec} = Catalog.create_security(Portfolixir.Actor.owner_ui(), base)
-    sec
-  end
-
-  test "sync_all/1 fetches via the adapter and upserts quote history" do
-    sec = security_fixture(name: "Alpha", provider: "manual")
-
-    Fake.put_response(
-      sec.id,
-      {:ok,
-       [
-         %{date: ~D[2026-05-14], close: Decimal.new("100.00")},
-         %{date: ~D[2026-05-15], close: Decimal.new("110.00")}
-       ]}
-    )
-
-    assert {:ok, %{ok: 1, skipped: 0, error: 0}} =
-             QuoteSync.sync_all(adapter_for: %{"manual" => Fake})
-
-    quotes = Quotes.range(sec.id, ~D[2026-01-01], ~D[2026-12-31])
-    assert length(quotes) == 2
-    assert Enum.all?(quotes, &(&1.source == "manual"))
-  end
-
-  test "skips securities whose provider has no registered adapter" do
-    _alpha = security_fixture(provider: "coingecko")
-    _beta = security_fixture(provider: nil)
-
-    assert {:ok, %{ok: 0, skipped: 2, error: 0, results: results}} =
-             QuoteSync.sync_all(adapter_for: %{"portfolio_performance" => Fake})
-
-    assert Enum.all?(results, &(&1.status == :skipped))
-    assert Enum.all?(results, &(&1.reason == :no_provider_adapter))
-  end
-
-  test "isolates a failing fetch — other securities still succeed" do
-    sec_a = security_fixture(name: "Alpha", provider: "manual")
-    sec_b = security_fixture(name: "Beta", provider: "manual")
-
-    Fake.put_response(sec_a.id, {:error, :timeout})
-
-    Fake.put_response(
-      sec_b.id,
-      {:ok, [%{date: ~D[2026-05-15], close: Decimal.new("50")}]}
-    )
-
-    {result, log} =
-      ExUnit.CaptureLog.with_log(fn -> QuoteSync.sync_all(adapter_for: %{"manual" => Fake}) end)
-
-    assert {:ok, %{ok: 1, error: 1, skipped: 0, results: results}} = result
-    assert Enum.any?(results, &(&1.status == :error and &1.reason == :timeout))
-    assert log =~ "quote fetch failed for security ##{sec_a.id} via #{inspect(Fake)}: :timeout"
-    assert Quotes.latest(sec_b.id).date == ~D[2026-05-15]
-    assert Quotes.latest(sec_a.id) == nil
-  end
+  @day ~D[2026-05-15]
 
   # User story:
   # As a local portfolio maintainer,
-  # I want the background sync to never overwrite my hand-entered quote rows,
-  # so that a manual correction survives every sync cycle instead of being
-  # silently replaced by provider history.
-  #
-  # Acceptance criteria:
-  # - A stored row with source "manual" on a provider-covered date keeps its
-  #   close and source after a sync.
-  # - The sync's remaining rows are still written, the per-security result
-  #   reports the skipped-manual count, and a warning is logged.
-  test "sync does not overwrite manual rows and reports the skipped count" do
-    sec = security_fixture(name: "Gamma", provider: "coingecko")
-
-    {:ok, 1} =
-      Quotes.upsert_many(sec.id, [
-        %{date: ~D[2026-05-15], close: Decimal.new("100"), source: "manual"}
-      ])
-
-    Fake.put_response(
-      sec.id,
-      {:ok,
-       [
-         %{date: ~D[2026-05-14], close: Decimal.new("90.00")},
-         %{date: ~D[2026-05-15], close: Decimal.new("110.00")}
-       ]}
-    )
-
-    log =
-      ExUnit.CaptureLog.capture_log(fn ->
-        assert {:ok, %{ok: 1, skipped: 0, error: 0, results: [result]}} =
-                 QuoteSync.sync_all(adapter_for: %{"coingecko" => Fake})
-
-        assert %{status: :ok, upserted: 1, skipped_manual: 1} = result
-      end)
-
-    assert log =~ "skipped 1 manual quote row"
-
-    by_date =
-      Quotes.range(sec.id, ~D[2026-01-01], ~D[2026-12-31])
-      |> Map.new(&{&1.date, &1})
-
-    assert Decimal.equal?(by_date[~D[2026-05-15]].close, Decimal.new("100"))
-    assert by_date[~D[2026-05-15]].source == "manual"
-    assert Decimal.equal?(by_date[~D[2026-05-14]].close, Decimal.new("90.00"))
-    assert by_date[~D[2026-05-14]].source == "coingecko"
-  end
-
-  test "sync still replaces its own previously synced rows" do
-    sec = security_fixture(name: "Delta", provider: "coingecko")
-
-    Fake.put_response(
-      sec.id,
-      {:ok, [%{date: ~D[2026-05-15], close: Decimal.new("100.00")}]}
-    )
-
-    assert {:ok, %{ok: 1}} = QuoteSync.sync_all(adapter_for: %{"coingecko" => Fake})
-
-    Fake.put_response(
-      sec.id,
-      {:ok, [%{date: ~D[2026-05-15], close: Decimal.new("105.00")}]}
-    )
-
-    assert {:ok, %{ok: 1, results: [%{upserted: 1, skipped_manual: 0}]}} =
-             QuoteSync.sync_all(adapter_for: %{"coingecko" => Fake})
-
-    latest = Quotes.latest(sec.id)
-    assert Decimal.equal?(latest.close, Decimal.new("105.00"))
-    assert latest.source == "coingecko"
-  end
-
-  # User story:
-  # As a local portfolio maintainer,
-  # I want quote sync to report skipped and failed securities with reasons,
+  # I want quote sync to report the securities it skipped, each with its
+  # reason,
   # so that missing setup is auditable instead of being counted as success.
   #
   # Acceptance criteria:
-  # - Missing ticker is reported as skipped with reason `:missing_ticker`.
-  # - Missing adapter is reported as skipped with reason `:no_provider_adapter`.
-  # - Aggregate counts still expose ok/skipped/error totals.
-  test "sync_security returns detailed skipped reasons" do
-    no_ticker = security_fixture(name: "No Ticker", provider: "manual", ticker_symbol: nil)
-    no_ticker_id = no_ticker.id
+  # - A security whose provider has no adapter, or that has no provider, is
+  #   skipped as `:no_provider_adapter`; one its adapter cannot ask for as
+  #   `:missing_ticker` or `:missing_currency`. No request leaves for it.
+  # - The full sync counts them as skipped and gives the same reasons.
+  test "a security nothing can be asked for is skipped with its reason" do
+    opts = [adapter_for: %{"manual" => Yahoo}, req: recorded(&send_json(&1, %{}))]
 
-    assert %{
-             status: :skipped,
-             reason: :missing_ticker,
-             security_id: ^no_ticker_id
-           } =
-             QuoteSync.sync_security(no_ticker, adapter_for: %{"manual" => MissingTickerAdapter})
+    rows = [
+      {security!("No adapter", provider: "coingecko"), :no_provider_adapter},
+      {security!("No provider", provider: nil), :no_provider_adapter},
+      {security!("No ticker", ticker_symbol: nil), :missing_ticker}
+    ]
 
-    no_adapter = security_fixture(name: "No Adapter", provider: "coingecko")
-    no_adapter_id = no_adapter.id
+    skipped =
+      for {security, reason} <- rows, into: %{}, do: {security.id, {:skipped, reason, nil}}
 
-    assert %{
-             status: :skipped,
-             reason: :no_provider_adapter,
-             security_id: ^no_adapter_id
-           } = QuoteSync.sync_security(no_adapter, adapter_for: %{"manual" => Fake})
+    alone = for {security, _} <- rows, do: QuoteSync.sync_security(security, opts)
+    assert outcomes(alone) == skipped
+
+    assert {:ok, %{ok: 0, skipped: 3, error: 0, results: results}} = QuoteSync.sync_all(opts)
+    assert outcomes(results) == skipped
+
+    # A coin is asked for as a pair with its currency, which a stored one has.
+    coin = %{security!("Coin", provider: "coingecko", ticker_symbol: "SYN") | currency_code: nil}
+    opts = Keyword.put(opts, :adapter_for, %{"coingecko" => Yahoo})
+
+    assert %{status: :skipped, reason: :missing_currency} = QuoteSync.sync_security(coin, opts)
+    assert requests() == []
   end
 
-  # User story:
+  # User story (#1410):
   # As a local portfolio maintainer who keeps a security's quotes by hand,
   # I want the scheduled run and "sync all" to leave a security alone whose
-  # feed is Manual or None, and a retired one,
-  # so that no provider row lands behind a feed the screen says is manual,
-  # or on a sold-out or delisted security nobody prices any more (#1410).
+  # feed is Manual or None, and a retired one, and an explicit sync of one
+  # security to still fetch a retired one,
+  # so that no provider row lands behind a feed the screen says is manual, or
+  # on a sold-out or delisted security nobody prices any more, while I can
+  # refill a retired security's history on purpose.
   #
   # Acceptance criteria:
-  # - A security whose feed is MANUAL or NONE is skipped with reason
-  #   `:manual_feed`; its adapter is never called and no quote is stored.
-  # - A retired security is skipped with reason `:retired`, the same way.
-  # - Both are counted as skipped, as `:missing_ticker` is; the other
-  #   securities of the run are synced as before.
-  for feed <- ~w(MANUAL NONE) do
-    test "the full sync skips a security whose feed is #{feed} and calls no provider" do
-      stopped = security_fixture(name: "Stopped", provider: "manual", feed: unquote(feed))
-      synced = security_fixture(name: "Synced", provider: "manual", feed: "PORTFOLIO_PERFORMANCE")
-      stopped_id = stopped.id
-      synced_id = synced.id
+  # - A security whose feed is MANUAL or NONE is skipped as `:manual_feed` on
+  #   both paths; the full run skips a retired one as `:retired`. No provider
+  #   is asked for them and no quote is stored.
+  # - The other securities of the run are synced as before; an explicit sync
+  #   of the retired security asks its provider and stores the rows.
+  test "a manual feed stops every sync, a retired security only the full run" do
+    adapters = [adapter_for: %{"manual" => Asked}]
+    manual = security!("Manual", feed: "MANUAL")
+    none = security!("None", feed: "NONE")
+    retired = security!("Retired", is_retired: true)
+    synced = security!("Synced", feed: "PORTFOLIO_PERFORMANCE")
 
-      assert {:ok, %{ok: 1, skipped: 1, error: 0, results: results}} =
-               QuoteSync.sync_all(adapter_for: %{"manual" => TripwireAdapter})
+    assert {:ok, %{ok: 1, skipped: 3, error: 0, results: results}} = QuoteSync.sync_all(adapters)
 
-      assert %{status: :skipped, reason: :manual_feed} =
-               Enum.find(results, &(&1.security_id == stopped_id))
+    assert outcomes(results) == %{
+             manual.id => {:skipped, :manual_feed, nil},
+             none.id => {:skipped, :manual_feed, nil},
+             retired.id => {:skipped, :retired, nil},
+             synced.id => {:ok, nil, 1}
+           }
 
-      refute_received {:tripwire_fetched, ^stopped_id}
-      assert_received {:tripwire_fetched, ^synced_id}
-      assert Quotes.latest(stopped_id) == nil
-      assert Decimal.equal?(Quotes.latest(synced_id).close, Decimal.new("999.00"))
-    end
+    assert asked() == ["Synced"]
+
+    alone =
+      for security <- [manual, none, retired], do: QuoteSync.sync_security(security, adapters)
+
+    assert outcomes(alone) == %{
+             manual.id => {:skipped, :manual_feed, nil},
+             none.id => {:skipped, :manual_feed, nil},
+             retired.id => {:ok, nil, 1}
+           }
+
+    assert asked() == ["Retired"]
+    assert Enum.map([manual, none], &stored/1) == [[], []]
+    assert Enum.map([retired, synced], &stored/1) == List.duplicate([{@day, "999", "manual"}], 2)
   end
 
-  test "the full sync skips a retired security and calls no provider" do
-    retired = security_fixture(name: "Retired", provider: "manual", is_retired: true)
-    retired_id = retired.id
+  # User story (T-9, Sprint 17; closing act, γ D7; #1410):
+  # As the operator releasing the manual quotes of a security,
+  # I want the page to know beforehand whether a sync can refill it,
+  # so that it says the released days stay empty and never promises a refill
+  # the sync will skip.
+  #
+  # Acceptance criteria:
+  # - `adapter?/2` is true exactly when the configured adapter map (or
+  #   `:adapter_for`) has an adapter for the security's provider and that
+  #   adapter can ask for the security: Yahoo needs a ticker, and for a coin
+  #   a currency too. An adapter that does not say can ask for any.
+  # - It is false for a feed of MANUAL or NONE, and true for a retired one.
+  test "adapter?/2 says whether a sync could fetch the security's quotes" do
+    fake = %{"manual" => Fake}
+    yahoo = %{"portfolio_performance" => Yahoo, "coingecko" => Yahoo}
+    listed = %{provider: "portfolio_performance", ticker_symbol: "MGEQ.DE"}
+    coin = %{provider: "coingecko", ticker_symbol: "BTC"}
 
-    assert {:ok, %{ok: 0, skipped: 1, error: 0, results: [result]}} =
-             QuoteSync.sync_all(adapter_for: %{"manual" => TripwireAdapter})
+    rows = [
+      {"an adapter for the provider", %{}, fake, true},
+      {"none for the provider", %{}, yahoo, false},
+      {"no provider", %{provider: nil}, fake, false},
+      {"a feed of MANUAL", %{feed: "MANUAL"}, fake, false},
+      {"a feed of NONE", %{feed: "NONE"}, fake, false},
+      {"a retired security", %{is_retired: true}, fake, true},
+      {"Yahoo with a ticker", listed, yahoo, true},
+      {"Yahoo without a ticker", %{listed | ticker_symbol: nil}, yahoo, false},
+      {"Yahoo with an empty ticker", %{listed | ticker_symbol: ""}, yahoo, false},
+      {"Yahoo with a coin and its currency", coin, yahoo, true},
+      {"Yahoo with a coin without one", Map.put(coin, :currency_code, nil), yahoo, false}
+    ]
 
-    assert %{security_id: ^retired_id, status: :skipped, reason: :retired} = result
-    refute_received {:tripwire_fetched, _id}
-    assert Quotes.latest(retired_id) == nil
+    security = security!("Meridian Global Equity ETF")
+
+    answers =
+      for {name, fields, adapters, _expected} <- rows do
+        {name, fields, adapters,
+         QuoteSync.adapter?(Map.merge(security, fields), adapter_for: adapters)}
+      end
+
+    assert answers == rows
+
+    # The test configuration names no adapter at all.
+    refute QuoteSync.adapter?(security)
+  end
+
+  # User story:
+  # As an operator syncing every security on a schedule,
+  # I want one security whose quotes cannot be fetched or stored reported as
+  # that security's error,
+  # so that the rest of the catalog is still synced in the same run.
+  #
+  # Acceptance criteria:
+  # - The failing security's result is an error with its reason, logged with
+  #   the provider's or the database's own words; it keeps no quote, and
+  #   every other security's quotes are stored.
+  test "a failed fetch is that security's error alone" do
+    failing = security!("Failing")
+    healthy = security!("Healthy")
+    Fake.put_response(failing.id, {:error, :timeout})
+    Fake.put_response(healthy.id, {:ok, [point(@day, "50")]})
+
+    {{:ok, result}, log} =
+      with_log(fn -> QuoteSync.sync_all(adapter_for: %{"manual" => Fake}) end)
+
+    assert %{ok: 1, error: 1, skipped: 0} = result
+
+    assert outcomes(result.results) ==
+             %{failing.id => {:error, :timeout, nil}, healthy.id => {:ok, nil, 1}}
+
+    assert log =~ "quote fetch failed for security ##{failing.id} via #{inspect(Fake)}: :timeout"
+    assert {stored(failing), stored(healthy)} == {[], [{@day, "50", "manual"}]}
+  end
+
+  test "a failed write is that security's error alone" do
+    failing = security!("Refused")
+    healthy = security!("Healthy")
+    RefusedWrite.install!("security_quotes", "NEW.security_id = #{failing.id}")
+
+    for security <- [failing, healthy],
+        do: Fake.put_response(security.id, {:ok, [point(@day, "42")]})
+
+    {{:ok, result}, log} =
+      with_log(fn -> QuoteSync.sync_all(adapter_for: %{"manual" => Fake}) end)
+
+    assert %{ok: 1, error: 1, skipped: 0} = result
+
+    assert outcomes(result.results) ==
+             %{failing.id => {:error, :persist_failed, nil}, healthy.id => {:ok, nil, 1}}
+
+    assert log =~
+             "quote persistence failed for security ##{failing.id}: " <>
+               "ERROR P0001 (raise_exception) synthetic persistence failure"
+
+    assert {stored(failing), stored(healthy)} == {[], [{@day, "42", "manual"}]}
   end
 
   # User story:
   # As a local portfolio maintainer,
-  # I want an explicit sync of one security to still fetch a retired one, and
-  # never one whose feed is Manual or None,
-  # so that I can refill a retired security's history on purpose while a
-  # manual feed stays a stop on every path (#1410).
+  # I want quote history to keep itself up to date, and never to overwrite a
+  # quote I entered by hand,
+  # so that the list and the chart reflect today's market without manual
+  # entry, and a correction survives every sync.
   #
   # Acceptance criteria:
-  # - `sync_security/2` of a retired security calls its adapter and stores
-  #   the rows.
-  # - `sync_security/2` of a security whose feed is MANUAL skips it with
-  #   `:manual_feed` and calls no provider.
-  # - `adapter?/2` is false for a security whose feed is MANUAL or NONE, so
-  #   the release of manual quotes says no sync refills the days.
-  test "an explicit sync runs for a retired security and stops at a manual feed" do
-    retired = security_fixture(name: "Retired", provider: "manual", is_retired: true)
-    retired_id = retired.id
+  # - The sync stores the provider's closes under the provider's name, a new
+  #   day as well as one an earlier sync stored.
+  # - A stored manual quote keeps its close and source; the result counts it
+  #   as skipped, and a warning says so.
+  test "a sync stores new closes, replaces its own and leaves a manual one alone" do
+    security = security!("Gamma", provider: "coingecko")
+    put_quote!(security, ~D[2026-05-14], "90", "coingecko")
+    put_quote!(security, ~D[2026-05-15], "100", "manual")
 
-    Fake.put_response(retired_id, {:ok, [%{date: ~D[2026-05-15], close: Decimal.new("12.50")}]})
+    Fake.put_response(
+      security.id,
+      {:ok,
+       [point(~D[2026-05-13], "85"), point(~D[2026-05-14], "95"), point(~D[2026-05-15], "110")]}
+    )
 
-    assert %{status: :ok, upserted: 1} =
-             QuoteSync.sync_security(retired, adapter_for: %{"manual" => Fake})
+    {result, log} =
+      with_log(fn -> QuoteSync.sync_all(adapter_for: %{"coingecko" => Fake}) end)
 
-    assert Decimal.equal?(Quotes.latest(retired_id).close, Decimal.new("12.50"))
+    assert {:ok, %{ok: 1, skipped: 0, error: 0, results: [%{upserted: 2, skipped_manual: 1}]}} =
+             result
 
-    manual = security_fixture(name: "Manual", provider: "manual", feed: "MANUAL")
-    manual_id = manual.id
+    assert log =~ "quote sync skipped 1 manual quote row(s) for security ##{security.id}"
 
-    assert %{security_id: ^manual_id, status: :skipped, reason: :manual_feed} =
-             QuoteSync.sync_security(manual, adapter_for: %{"manual" => TripwireAdapter})
-
-    refute_received {:tripwire_fetched, ^manual_id}
-    assert Quotes.latest(manual_id) == nil
-
-    refute QuoteSync.adapter?(manual, adapter_for: %{"manual" => Fake})
-
-    none = security_fixture(name: "None", provider: "manual", feed: "NONE")
-    refute QuoteSync.adapter?(none, adapter_for: %{"manual" => Fake})
-    assert QuoteSync.adapter?(retired, adapter_for: %{"manual" => Fake})
+    assert stored(security) == [
+             {~D[2026-05-13], "85", "coingecko"},
+             {~D[2026-05-14], "95", "coingecko"},
+             {~D[2026-05-15], "100", "manual"}
+           ]
   end
 
-  # User story (#1411, Sprint 28 Q2):
+  # User story (#1411, #1415; Sprint 28 Q2 and Q3):
   # As a local portfolio maintainer,
-  # I want the sync to store nothing for a security whose provider answers
-  # in another currency, and to name it in the sync's result,
+  # I want the sync to store nothing for a security whose provider answers in
+  # another currency, to name it in the sync's result, and to keep the
+  # currency a provider stated on the security, a refused one too,
   # so that a wrong listing never writes a series every figure then reads,
-  # and the one security it concerns is named while the others sync.
+  # the others still sync, and a series stored before the check, or a ticker
+  # that moved to another listing, can be named later without fetching
+  # anything.
   #
   # Acceptance criteria:
   # - Through the shipped Yahoo adapter, a USD answer for a EUR security and
   #   a GBp answer for a GBP security are each that security's error,
   #   `{:currency_mismatch, provider_currency}`, with no quote stored.
-  # - An answer in the security's own currency, and one that states none,
-  #   are stored as before; the run counts them ok and the two above errors.
-  test "the sync stores nothing for an answer in another currency and names it per security" do
-    usd_for_eur =
-      security_fixture(name: "Listing USD", currency_code: "EUR", ticker_symbol: "ALSD")
+  # - An answer in the security's own currency, and one that states none, are
+  #   stored.
+  # - Each stated currency is on its security afterwards, journaled under the
+  #   system job "quote_sync"; the answer that stated none leaves none.
+  test "an answer in another currency stores no quote, and the currency stated is kept" do
+    usd = security!("Listing USD", currency_code: "EUR", ticker_symbol: "ALSD")
+    pence = security!("Listing GBp", currency_code: "GBP", ticker_symbol: "ALGB")
+    own = security!("Listing EUR", currency_code: "EUR", ticker_symbol: "ALEU")
+    unstated = security!("Listing none", currency_code: "EUR", ticker_symbol: "ALNO")
 
-    pence = security_fixture(name: "Listing GBp", currency_code: "GBP", ticker_symbol: "ALGB")
-    own = security_fixture(name: "Listing EUR", currency_code: "EUR", ticker_symbol: "ALEU")
-    unstated = security_fixture(name: "Listing none", currency_code: "EUR", ticker_symbol: "ALNO")
+    result = sync_stating(%{"ALSD" => "USD", "ALGB" => "GBp", "ALEU" => "EUR", "ALNO" => nil})
 
-    stated = %{"ALSD" => "USD", "ALGB" => "GBp", "ALEU" => "EUR", "ALNO" => nil}
+    assert %{ok: 2, skipped: 0, error: 2} = result
 
-    plug = fn conn ->
-      ticker = conn.path_info |> List.last()
+    assert outcomes(result.results) == %{
+             usd.id => {:error, {:currency_mismatch, "USD"}, nil},
+             pence.id => {:error, {:currency_mismatch, "GBp"}, nil},
+             own.id => {:ok, nil, 1},
+             unstated.id => {:ok, nil, 1}
+           }
 
-      meta =
-        case Map.fetch!(stated, ticker) do
-          nil -> %{}
-          currency -> %{"currency" => currency}
-        end
+    quotes = [{~D[2024-05-06], "100.1", "manual"}]
 
-      body = %{
-        "chart" => %{
-          "result" => [
-            %{
-              "meta" => meta,
-              "timestamp" => [1_715_001_600],
-              "indicators" => %{"quote" => [%{"close" => [100.10]}]}
-            }
-          ]
-        }
-      }
+    for {security, currency, writes, stored} <- [
+          {usd, "USD", [:update], []},
+          {pence, "GBp", [:update], []},
+          {own, "EUR", [:update], quotes},
+          {unstated, nil, [], quotes}
+        ] do
+      kept = Catalog.get_security!(security.id)
 
-      conn
-      |> Plug.Conn.put_resp_content_type("application/json")
-      |> Plug.Conn.send_resp(200, Jason.encode!(body))
+      assert {security.name, kept.provider_currency, is_nil(kept.provider_currency_at),
+              currency_writes(security), stored(security)} ==
+               {security.name, currency, is_nil(currency), writes, stored}
     end
-
-    {result, _log} =
-      ExUnit.CaptureLog.with_log(fn ->
-        QuoteSync.sync_all(
-          adapter_for: %{"manual" => Portfolixir.Catalog.QuoteSync.Yahoo},
-          req: [plug: plug]
-        )
-      end)
-
-    assert {:ok, %{ok: 2, skipped: 0, error: 2, results: results}} = result
-    by_id = Map.new(results, &{&1.security_id, &1})
-
-    assert %{status: :error, reason: {:currency_mismatch, "USD"}} = by_id[usd_for_eur.id]
-    assert %{status: :error, reason: {:currency_mismatch, "GBp"}} = by_id[pence.id]
-    assert %{status: :ok, upserted: 1} = by_id[own.id]
-    assert %{status: :ok, upserted: 1} = by_id[unstated.id]
-
-    assert Quotes.latest(usd_for_eur.id) == nil
-    assert Quotes.latest(pence.id) == nil
-    assert Decimal.equal?(Quotes.latest(own.id).close, Decimal.new("100.1"))
-    assert Decimal.equal?(Quotes.latest(unstated.id).close, Decimal.new("100.1"))
   end
 
-  # User story (#1415, Sprint 28 Q3):
-  # As a local portfolio maintainer,
-  # I want every sync that reads the provider's currency to keep it on the
-  # security, a refused one too,
-  # so that a series stored before the check, or a ticker that moved to
-  # another listing, can be named later without fetching anything.
-  #
-  # Acceptance criteria:
-  # - A refused answer (USD for a EUR security) stores no quote but stores
-  #   `provider_currency` "USD" and `provider_currency_at`, the time of the
-  #   sync that read it.
-  # - An answer in the security's own currency stores it too; an answer that
-  #   states none leaves `provider_currency` as it was (nil: not yet known).
-  # - A later sync that reads the same currency writes nothing (the time
-  #   stays the first read's, no journal entry); one that reads another
-  #   currency replaces both, journaled under the system job "quote_sync".
-  test "the sync stores the currency the provider stated, a refused answer's too" do
-    refused = security_fixture(name: "Listing USD", currency_code: "EUR", ticker_symbol: "PCUS")
-    own = security_fixture(name: "Listing EUR", currency_code: "EUR", ticker_symbol: "PCEU")
-    unstated = security_fixture(name: "Listing none", currency_code: "EUR", ticker_symbol: "PCNO")
-
-    stated = %{"PCUS" => "USD", "PCEU" => "EUR", "PCNO" => nil}
+  # Acceptance criteria (#1415):
+  # - A later sync that reads the same currency writes nothing: the time stays
+  #   the first read's, no journal entry. One that reads another currency
+  #   replaces both.
+  test "a currency stated again writes nothing, another one replaces it" do
+    listing = security!("Listing", currency_code: "EUR", ticker_symbol: "PCUS")
     before_sync = DateTime.utc_now() |> DateTime.truncate(:second)
 
-    sync = fn ->
-      ExUnit.CaptureLog.with_log(fn ->
-        QuoteSync.sync_all(
-          adapter_for: %{"manual" => Portfolixir.Catalog.QuoteSync.Yahoo},
-          req: [plug: chart_plug(stated)]
-        )
-      end)
-    end
-
-    {{:ok, %{ok: 2, error: 1}}, _log} = sync.()
-
-    first = Catalog.get_security(refused.id)
+    sync_stating(%{"PCUS" => "USD"})
+    %{provider_currency_at: read_at} = first = Catalog.get_security!(listing.id)
     assert first.provider_currency == "USD"
-    assert %DateTime{} = first.provider_currency_at
-    assert DateTime.compare(first.provider_currency_at, before_sync) != :lt
-    assert Quotes.latest(refused.id) == nil
+    assert DateTime.compare(read_at, before_sync) != :lt
 
-    assert Catalog.get_security(own.id).provider_currency == "EUR"
-
-    assert %{provider_currency: nil, provider_currency_at: nil} =
-             Catalog.get_security(unstated.id)
-
-    journaled = fn id ->
-      Portfolixir.Journal.list_entries(resource_type: "security", resource_id: to_string(id))
-      |> Enum.filter(&(&1.actor_type == :system_job and &1.actor_label == "quote_sync"))
-    end
-
-    assert [%{operation: :update}] = journaled.(refused.id)
-
-    # The same answer again: nothing written.
-    {{:ok, %{ok: 2, error: 1}}, _log} = sync.()
-    again = Catalog.get_security(refused.id)
-    assert again.provider_currency_at == first.provider_currency_at
-    assert length(journaled.(refused.id)) == 1
+    sync_stating(%{"PCUS" => "USD"})
+    assert Catalog.get_security!(listing.id) == first
+    assert currency_writes(listing) == [:update]
 
     # The ticker fixed: the provider now states the security's own currency.
-    {{:ok, %{ok: 3, error: 0}}, _log} =
-      ExUnit.CaptureLog.with_log(fn ->
-        QuoteSync.sync_all(
-          adapter_for: %{"manual" => Portfolixir.Catalog.QuoteSync.Yahoo},
-          req: [plug: chart_plug(Map.put(stated, "PCUS", "EUR"))]
-        )
-      end)
-
-    assert Catalog.get_security(refused.id).provider_currency == "EUR"
-    assert length(journaled.(refused.id)) == 2
+    assert %{ok: 1, error: 0} = sync_stating(%{"PCUS" => "EUR"})
+    assert Catalog.get_security!(listing.id).provider_currency == "EUR"
+    assert currency_writes(listing) == [:update, :update]
   end
 
   # User story (Sprint 28 Q, coverage):
@@ -468,47 +344,79 @@ defmodule Portfolixir.Catalog.QuoteSyncTest do
   # - An answer whose meta carries no currency string stores its rows and
   #   keeps nothing.
   test "a stated currency the writer refuses costs no quote and is logged" do
-    unstorable = security_fixture(name: "Unstorable", currency_code: "EUR")
-    unstated = security_fixture(name: "Unstated", currency_code: "EUR")
-    row = %{date: ~D[2026-05-14], close: Decimal.new("100.00")}
-
-    Fake.put_response(unstorable.id, {:ok, [row], %{currency: "EURO"}})
-    Fake.put_response(unstated.id, {:ok, [row], %{currency: nil}})
+    unstorable = security!("Unstorable", currency_code: "EUR")
+    unstated = security!("Unstated", currency_code: "EUR")
+    Fake.put_response(unstorable.id, {:ok, [point(@day, "100")], %{currency: "EURO"}})
+    Fake.put_response(unstated.id, {:ok, [point(@day, "100")], %{currency: nil}})
 
     {{:ok, %{ok: 2, error: 0}}, log} =
-      ExUnit.CaptureLog.with_log(fn -> QuoteSync.sync_all(adapter_for: %{"manual" => Fake}) end)
+      with_log(fn -> QuoteSync.sync_all(adapter_for: %{"manual" => Fake}) end)
 
     assert log =~ "quote sync kept no provider currency for security ##{unstorable.id}"
+    refute log =~ "##{unstated.id}"
 
     for security <- [unstorable, unstated] do
-      assert Decimal.equal?(Quotes.latest(security.id).close, Decimal.new("100.00"))
-      assert %{provider_currency: nil} = Catalog.get_security(security.id)
+      assert stored(security) == [{@day, "100", "manual"}]
+      assert Catalog.get_security!(security.id).provider_currency == nil
     end
   end
 
-  defp chart_plug(stated) do
-    fn conn ->
-      meta =
-        case Map.fetch!(stated, List.last(conn.path_info)) do
-          nil -> %{}
-          currency -> %{"currency" => currency}
-        end
+  # A full sync through the Yahoo adapter, each ticker answered with one close
+  # in the currency `stated` names for it.
+  defp sync_stating(stated) do
+    answer = fn conn ->
+      currency = Map.fetch!(stated, List.last(conn.path_info))
+      meta = if currency, do: %{"currency" => currency}, else: %{}
 
-      body = %{
-        "chart" => %{
-          "result" => [
-            %{
-              "meta" => meta,
-              "timestamp" => [1_715_001_600],
-              "indicators" => %{"quote" => [%{"close" => [100.10]}]}
-            }
-          ]
-        }
+      result = %{
+        "meta" => meta,
+        "timestamp" => [1_715_001_600],
+        "indicators" => %{"quote" => [%{"close" => [100.10]}]}
       }
 
-      conn
-      |> Plug.Conn.put_resp_content_type("application/json")
-      |> Plug.Conn.send_resp(200, Jason.encode!(body))
+      send_json(conn, %{"chart" => %{"result" => [result]}})
     end
+
+    opts = [adapter_for: %{"manual" => Yahoo}, req: recorded(answer)]
+    {{:ok, result}, _log} = with_log(fn -> QuoteSync.sync_all(opts) end)
+    result
+  end
+
+  defp security!(name, attrs \\ []) do
+    {:ok, security} =
+      Catalog.create_security(
+        Actor.owner_ui(),
+        Map.merge(%{name: name, currency_code: "USD", provider: "manual"}, Map.new(attrs))
+      )
+
+    security
+  end
+
+  defp point(date, close), do: %{date: date, close: Decimal.new(close)}
+
+  defp outcomes(results),
+    do: Map.new(results, &{&1.security_id, {&1.status, &1.reason, &1.upserted}})
+
+  # The names `Asked` was asked for since the last call.
+  defp asked do
+    receive do
+      {:asked, name} -> [name | asked()]
+    after
+      0 -> []
+    end
+  end
+
+  defp stored(security) do
+    security.id
+    |> Quotes.range(~D[2024-01-01], ~D[2026-12-31])
+    |> Enum.map(&{&1.date, digits(&1.close), &1.source})
+  end
+
+  # What the sync journaled on the security under its own system job.
+  defp currency_writes(security) do
+    [resource_type: "security", resource_id: to_string(security.id)]
+    |> Journal.list_entries()
+    |> Enum.filter(&(&1.actor_type == :system_job and &1.actor_label == "quote_sync"))
+    |> Enum.map(& &1.operation)
   end
 end

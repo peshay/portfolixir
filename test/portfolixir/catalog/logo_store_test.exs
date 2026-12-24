@@ -1,194 +1,56 @@
 defmodule Portfolixir.Catalog.LogoStoreTest do
-  # User story (continuation of the dispatcher story):
-  # Once a logo URL is known, Portfolixir downloads the image once and stores
-  # it next to the app's other static assets, so that
-  #   - the list view never makes third-party requests at render time,
-  #   - the logo survives the upstream service going down or rotating URLs,
-  #   - the user's holdings are not leaked to the source's CDN logs.
-  #
-  # Acceptance criteria:
-  # - Successful PNG download is written to
-  #   `<storage_dir>/<security_id>.png` and the security's
-  #   `attributes["logo_path"]` + `attributes["logo_source"]` are updated.
-  # - A discovery's download, an override's and an upload take PNG, JPEG and
-  #   WebP under their own content types and extensions, and no other type the
-  #   MIME table knows; an image of another type is refused with its own header,
-  #   nothing stored.
-  # - Each takes at most 256 KiB, with no limit handed in; one byte more is
-  #   refused, nothing stored.
-  # - Network/HTTP errors return `{:error, _}` and do not touch the DB.
+  # One logo per security: what the store takes, from where, and what it keeps
+  # when a store, a replacement or a lookup fails. What it does about files
+  # gone from the disk is in `logo_store_reconcile_test.exs`. Swaps the
+  # configured logo directory: not async.
   use Portfolixir.DataCase, async: false
 
-  import ExUnit.CaptureLog
+  import Portfolixir.LogoFixtures, only: [jpeg: 0, logo_dir!: 0, png: 0, webp: 0]
 
-  require Logger
+  import Portfolixir.StubPlug,
+    only: [recorded: 1, requests: 0, send_as: 3, send_as: 4, send_json: 2]
+
+  import Portfolixir.WorldFixtures, only: [create_security!: 1]
 
   alias Portfolixir.Actor
   alias Portfolixir.Catalog
   alias Portfolixir.Catalog.LogoStore
-  alias Portfolixir.Catalog.Security
-  alias Portfolixir.Journal
-  alias Portfolixir.Repo
 
-  # 1x1 PNG
-  @png <<137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82, 0, 0, 0, 1, 0, 0, 0, 1, 8,
-         6, 0, 0, 0, 31, 21, 196, 137, 0, 0, 0, 13, 73, 68, 65, 84, 120, 156, 99, 250, 207, 0, 0,
-         0, 3, 0, 1, 5, 12, 60, 192, 0, 0, 0, 0, 73, 69, 78, 68, 174, 66, 96, 130>>
+  @url "https://example.test/logo.png"
 
   setup do
-    tmp = Path.join(System.tmp_dir!(), "portfolixir-logos-#{System.unique_integer([:positive])}")
-    File.mkdir_p!(tmp)
-    on_exit(fn -> File.rm_rf!(tmp) end)
-
-    {:ok, sec} =
-      Catalog.create_security(Portfolixir.Actor.owner_ui(), %{
-        name: "Arbolia Inc.",
-        currency_code: "USD",
-        provider: "manual",
-        asset_class: "equity"
-      })
-
-    %{tmp: tmp, security: sec}
+    %{dir: logo_dir!(), security: create_security!(name: "Arbolia Inc.")}
   end
 
-  defp png_stub(bytes, content_type \\ "image/png") do
-    [
-      plug: fn conn ->
-        conn
-        |> Plug.Conn.put_resp_content_type(content_type)
-        |> Plug.Conn.send_resp(200, bytes)
-      end
-    ]
-  end
-
-  # User story (security review 2026-10-12, H52):
-  # As the operator whose logo is replaced by one of another image type,
-  # I want the store to keep one file per security,
-  # so that the replaced image is not still served under its old name.
+  # User story (the dispatcher story; security review 2026-10-12, H52):
+  # As the operator whose securities list shows logos,
+  # I want each image downloaded once and kept as the security's one file,
+  # so that the list asks no third party at render time, and a replaced image
+  # is not still served under its old name.
   #
   # Acceptance criteria:
-  # - A PNG replaced by a JPEG through discovery leaves only `<id>.jpg`.
-  # - A manual upload of a WebP over that leaves only `<id>.webp`.
-  # - Another security's file is never touched.
-  test "a logo stored under a new extension leaves no other file of that security",
-       %{tmp: tmp, security: sec} do
-    jpg = <<0xFF, 0xD8, 0xFF, 0xE0, 0, 16>>
-    webp = "RIFF" <> <<0, 0, 0, 0>> <> "WEBP" <> "VP8 "
+  # - A discovery's download, an override's and an upload take PNG, JPEG and
+  #   WebP, and each lands as `<id>.<extension>`, its path on the security.
+  # - A logo stored under a new extension leaves no other file of that
+  #   security, and never touches another's.
+  test "each image type is stored under its extension as the security's one file",
+       %{dir: dir, security: security} do
+    other = create_security!(name: "Brindle AG")
+    {:ok, _} = upload(other, png(), "image/png", dir)
 
-    {:ok, other} =
-      Catalog.create_security(Actor.owner_ui(), %{
-        name: "Brindle AG",
-        currency_code: "EUR",
-        provider: "manual",
-        asset_class: "equity"
-      })
+    for {way, store} <- ways(security, dir),
+        {type, bytes, ext} <- [
+          {"image/png", png(), "png"},
+          {"image/jpeg", jpeg(), "jpg"},
+          {"image/webp", webp(), "webp"},
+          {"image/jpg", jpeg(), "jpg"}
+        ] do
+      assert {way, type, elem(store.(bytes, type), 0)} == {way, type, :ok}
 
-    {:ok, _} =
-      LogoStore.store_manual_bytes(Actor.owner_ui(), other, @png, "image/png", storage_dir: tmp)
-
-    {:ok, _} =
-      LogoStore.download_and_store(sec, "https://example.test/logo.png", :wikipedia,
-        req: png_stub(@png),
-        storage_dir: tmp
-      )
-
-    {:ok, _} =
-      LogoStore.download_and_store(sec, "https://example.test/logo.jpg", :wikipedia,
-        req: png_stub(jpg, "image/jpeg"),
-        storage_dir: tmp
-      )
-
-    assert Enum.sort(File.ls!(tmp)) == Enum.sort(["#{sec.id}.jpg", "#{other.id}.png"])
-
-    {:ok, stored} =
-      LogoStore.store_manual_bytes(Actor.owner_ui(), sec, webp, "image/webp", storage_dir: tmp)
-
-    assert stored.attributes["logo_path"] == "/security_logos/#{sec.id}.webp"
-    assert Enum.sort(File.ls!(tmp)) == Enum.sort(["#{sec.id}.webp", "#{other.id}.png"])
-  end
-
-  # User story (security review 2026-10-12, H52, review note):
-  # As the operator whose logo is being replaced,
-  # I want a replacement that fails to be written to leave my logo as it was,
-  # so that a failed store never leaves the security pointing at a removed
-  # file.
-  #
-  # Acceptance criteria:
-  # - When the new file cannot be written, the previous file stays on disk
-  #   and `logo_path` still names it, through discovery and through an upload.
-  test "a logo write that fails leaves the previous logo in place", %{tmp: tmp, security: sec} do
-    jpg = <<0xFF, 0xD8, 0xFF, 0xE0, 0, 16>>
-    webp = "RIFF" <> <<0, 0, 0, 0>> <> "WEBP" <> "VP8 "
-
-    {:ok, _} =
-      LogoStore.download_and_store(sec, "https://example.test/logo.png", :wikipedia,
-        req: png_stub(@png),
-        storage_dir: tmp
-      )
-
-    # The new file's name is taken by a directory, so its write fails.
-    File.mkdir_p!(Path.join(tmp, "#{sec.id}.jpg"))
-    File.mkdir_p!(Path.join(tmp, "#{sec.id}.webp"))
-
-    assert {:error, _} =
-             LogoStore.download_and_store(sec, "https://example.test/logo.jpg", :wikipedia,
-               req: png_stub(jpg, "image/jpeg"),
-               storage_dir: tmp
-             )
-
-    assert {:error, _} =
-             LogoStore.store_manual_bytes(Actor.owner_ui(), sec, webp, "image/webp",
-               storage_dir: tmp
-             )
-
-    assert File.read!(Path.join(tmp, "#{sec.id}.png")) == @png
-
-    assert Catalog.get_security!(sec.id).attributes["logo_path"] ==
-             "/security_logos/#{sec.id}.png"
-  end
-
-  test "writes the image to <storage_dir>/<id>.png and updates the attributes",
-       %{tmp: tmp, security: sec} do
-    assert {:ok, updated} =
-             LogoStore.download_and_store(
-               sec,
-               "https://example.test/logo.png",
-               :wikipedia,
-               req: png_stub(@png),
-               storage_dir: tmp
-             )
-
-    expected_path = "/security_logos/#{sec.id}.png"
-    assert updated.attributes["logo_path"] == expected_path
-    assert updated.attributes["logo_source"] == "wikipedia"
-    assert File.read!(Path.join(tmp, "#{sec.id}.png")) == @png
-
-    # Reload from DB to verify persistence
-    reloaded = Repo.get!(Security, sec.id)
-    assert reloaded.attributes["logo_path"] == expected_path
-  end
-
-  # Each way an image comes into the store, no option handed in but the folder.
-  defp ways(security, tmp) do
-    url = "https://example.test/logo"
-    actor = Actor.owner_ui()
-
-    [
-      {"a discovery's download",
-       fn bytes, type ->
-         opts = [req: png_stub(bytes, type), storage_dir: tmp]
-         LogoStore.download_and_store(security, url, :wikipedia, opts)
-       end},
-      {"an override's download",
-       fn bytes, type ->
-         opts = [req: png_stub(bytes, type), storage_dir: tmp]
-         LogoStore.store_manual_override(actor, security, url, opts)
-       end},
-      {"an upload",
-       fn bytes, type ->
-         LogoStore.store_manual_bytes(actor, security, bytes, type, storage_dir: tmp)
-       end}
-    ]
+      assert {way, type, stored(security).attributes["logo_path"], files(dir)} ==
+               {way, type, "/security_logos/#{security.id}.#{ext}",
+                %{"#{security.id}.#{ext}" => bytes, "#{other.id}.png" => png()}}
+    end
   end
 
   test "the store takes PNG, JPEG and WebP under their own types, and no other" do
@@ -207,690 +69,349 @@ defmodule Portfolixir.Catalog.LogoStoreTest do
     assert Enum.sort(served) == ~w(jpg png webp)
   end
 
-  test "an image of any other type is refused with its own header, nothing stored",
-       %{tmp: tmp, security: sec} do
+  # User story (#763):
+  # As an operator,
+  # I want stored logo bytes checked by their first bytes and not only by the
+  # Content-Type header,
+  # so that a page or a script labelled image/png is never written next to
+  # the app's assets.
+  #
+  # Acceptance criteria:
+  # - An image of another type is refused with its own header, and so are
+  #   bytes that are not what an allowed header says; whichever way they
+  #   come in, nothing is stored and the logo is not locked.
+  test "bytes of another type, or not of the type the header names, are refused",
+       %{dir: dir, security: security} do
     svg = ~S|<svg xmlns="http://www.w3.org/2000/svg"><script>alert("x")</script></svg>|
 
-    for {type, bytes} <- [
-          {"image/gif", "GIF89a" <> <<1, 0, 1, 0, 0, 0, 0>>},
-          {"image/bmp", "BM" <> <<0::size(192)>>},
-          {"image/tiff", "II" <> <<42, 0, 8, 0, 0, 0>>},
-          {"image/avif", <<0, 0, 0, 28>> <> "ftypavif"},
-          {"image/vnd.microsoft.icon", <<0, 0, 1, 0, 1, 0>>},
-          {"image/svg+xml", svg},
-          {"application/pdf", "%PDF-1.7"},
-          {"text/html", "<html/>"}
-        ],
-        {way, store} <- ways(sec, tmp) do
-      assert store.(bytes, type) == {:error, :unsupported_content_type}, "#{type}, #{way}"
-    end
-
-    assert File.ls!(tmp) == []
-    assert Repo.get!(Security, sec.id).attributes == sec.attributes
-  end
-
-  test "an image takes at most 256 KiB, whichever way it comes in", %{tmp: tmp, security: sec} do
-    cap = 256 * 1024
-    assert LogoStore.upload_max_bytes() == cap
-    image = fn size -> @png <> :binary.copy(<<0>>, size - byte_size(@png)) end
-
-    for {way, store} <- ways(sec, tmp) do
-      assert store.(image.(cap + 1), "image/png") == {:error, :too_large}, way
-      assert File.ls!(tmp) == [], way
-
-      assert {:ok, _} = store.(image.(cap), "image/png"), way
-      assert File.stat!(Path.join(tmp, "#{sec.id}.png")).size == cap, way
-      File.rm!(Path.join(tmp, "#{sec.id}.png"))
-    end
-  end
-
-  test "transport errors surface and leave the security untouched",
-       %{tmp: tmp, security: sec} do
-    stub = [
-      plug: fn conn ->
-        Plug.Conn.send_resp(conn, 503, "down")
-      end
+    rows = [
+      {"a GIF", "image/gif", "GIF89a" <> <<1, 0, 1, 0, 0, 0, 0>>},
+      {"a BMP", "image/bmp", "BM" <> <<0::size(192)>>},
+      {"a TIFF", "image/tiff", "II" <> <<42, 0, 8, 0, 0, 0>>},
+      {"an AVIF", "image/avif", <<0, 0, 0, 28>> <> "ftypavif"},
+      {"an icon", "image/vnd.microsoft.icon", <<0, 0, 1, 0, 1, 0>>},
+      {"an SVG", "image/svg+xml", svg},
+      {"a PDF", "application/pdf", "%PDF-1.7"},
+      {"a page", "text/html", "<html/>"},
+      {"a page labelled PNG", "image/png", "<html><script>alert(1)</script></html>"},
+      {"a PNG labelled JPEG", "image/jpeg", png()},
+      {"a PNG labelled WebP", "image/webp", png()}
     ]
 
-    assert {:error, _} =
-             LogoStore.download_and_store(
-               sec,
-               "https://example.test/logo.png",
-               :wikipedia,
-               req: stub,
-               storage_dir: tmp
-             )
+    answers =
+      for {what, type, bytes} <- rows,
+          {way, store} <- ways(security, dir),
+          do: {what, way, store.(bytes, type)}
 
-    refute Repo.get!(Security, sec.id).attributes["logo_path"]
+    refused = {:error, :unsupported_content_type}
+    assert Enum.reject(answers, fn {_what, _way, answer} -> answer == refused end) == []
+    assert files(dir) == %{}
+    assert stored(security).attributes == security.attributes
+  end
+
+  test "an image takes at most 256 KiB, whichever way it comes in",
+       %{dir: dir, security: security} do
+    cap = 256 * 1024
+    assert LogoStore.upload_max_bytes() == cap
+    image = fn size -> png() <> :binary.copy(<<0>>, size - byte_size(png())) end
+
+    for {way, store} <- ways(security, dir) do
+      assert store.(image.(cap + 1), "image/png") == {:error, :too_large}, way
+      assert File.ls!(dir) == [], way
+
+      assert {way, elem(store.(image.(cap), "image/png"), 0)} == {way, :ok}
+      assert File.stat!(Path.join(dir, "#{security.id}.png")).size == cap, way
+      File.rm!(Path.join(dir, "#{security.id}.png"))
+    end
+  end
+
+  # User story:
+  # As a maintainer watching the securities list during a large import,
+  # I want a freshly discovered logo to replace the initials without a reload,
+  # so that I see the list fill up.
+  #
+  # Acceptance criteria:
+  # - The download's path and source are on the security, which stays open to
+  #   discovery; the store broadcasts the security's id.
+  test "a discovered logo names its source, is not locked, and is broadcast",
+       %{dir: dir, security: %{id: id} = security} do
+    :ok = LogoStore.subscribe()
+
+    assert {:ok, updated} =
+             LogoStore.download_and_store(security, @url, :wikipedia, opts(png(), dir))
+
+    assert updated.attributes == %{
+             "logo_path" => "/security_logos/#{id}.png",
+             "logo_source" => "wikipedia"
+           }
+
+    assert stored(security).attributes == updated.attributes
+    assert_received {:security_logo_updated, ^id}
   end
 
   # User story:
   # As a maintainer whose security has no automatic logo (an exotic title),
-  # I want to paste an image URL and have it stick, so background discovery
-  # never overwrites my manual choice.
-  test "store_manual_override downloads, marks the source manual and locks",
-       %{tmp: tmp, security: sec} do
-    assert {:ok, updated} =
-             LogoStore.store_manual_override(
-               Portfolixir.Actor.owner_ui(),
-               sec,
-               "https://example.test/logo.png",
-               req: png_stub(@png),
-               storage_dir: tmp
-             )
+  # I want to paste an image URL or upload a file and have it stick,
+  # so that background discovery never overwrites my manual choice.
+  test "an override and an upload are manual, locked and broadcast",
+       %{dir: dir, security: %{id: id} = security} do
+    :ok = LogoStore.subscribe()
+    owner = Actor.owner_ui()
 
-    assert updated.attributes["logo_path"] == "/security_logos/#{sec.id}.png"
-    assert updated.attributes["logo_source"] == "manual"
-    assert updated.attributes["logo_locked"] == true
-    assert File.exists?(Path.join(tmp, "#{sec.id}.png"))
-  end
+    manual = %{
+      "logo_path" => "/security_logos/#{id}.png",
+      "logo_source" => "manual",
+      "logo_locked" => true
+    }
 
-  test "store_manual_bytes writes validated upload bytes and locks",
-       %{tmp: tmp, security: sec} do
-    assert {:ok, updated} =
-             LogoStore.store_manual_bytes(Actor.owner_ui(), sec, @png, "image/png",
-               storage_dir: tmp
-             )
+    assert {:ok, overridden} =
+             LogoStore.store_manual_override(owner, security, @url, opts(png(), dir))
 
-    assert updated.attributes["logo_source"] == "manual"
-    assert updated.attributes["logo_locked"] == true
-    assert File.read!(Path.join(tmp, "#{sec.id}.png")) == @png
+    assert overridden.attributes == Map.put(manual, "logo_source_host", "example.test")
+    assert stored(security).attributes == overridden.attributes
+    assert_received {:security_logo_updated, ^id}
+
+    assert {:ok, uploaded} = upload(security, png() <> "uploaded", "image/png", dir)
+    assert uploaded.attributes == manual
+    assert stored(security).attributes == manual
+    assert files(dir) == %{"#{id}.png" => png() <> "uploaded"}
+    assert_received {:security_logo_updated, ^id}
   end
 
   # User story:
-  # As a maintainer, I want to remove a wrong/unwanted logo and have the row
-  # fall back to initials, with discovery leaving it alone afterwards.
-  test "remove_logo deletes the file, clears the path/source and locks",
-       %{tmp: tmp, security: sec} do
+  # As a maintainer, I want to remove a wrong or unwanted logo and have the
+  # row fall back to initials, with discovery leaving it alone afterwards.
+  test "a removal deletes the file, clears path and source, locks, and is broadcast",
+       %{dir: dir, security: %{id: id} = security} do
     {:ok, with_logo} =
-      LogoStore.download_and_store(
-        sec,
-        "https://example.test/logo.png",
-        :wikipedia,
-        req: png_stub(@png),
-        storage_dir: tmp
-      )
+      LogoStore.store_manual_override(Actor.owner_ui(), security, @url, opts(png(), dir))
 
-    assert File.exists?(Path.join(tmp, "#{sec.id}.png"))
+    assert Map.keys(files(dir)) == ["#{id}.png"]
+    :ok = LogoStore.subscribe()
 
     assert {:ok, removed} =
-             LogoStore.remove_logo(Portfolixir.Actor.owner_ui(), with_logo, storage_dir: tmp)
+             LogoStore.remove_logo(Actor.owner_ui(), with_logo, storage_dir: dir)
 
-    refute removed.attributes["logo_path"]
-    refute removed.attributes["logo_source"]
-    assert removed.attributes["logo_locked"] == true
-    refute File.exists?(Path.join(tmp, "#{sec.id}.png"))
-    refute Repo.get!(Security, sec.id).attributes["logo_path"]
+    assert removed.attributes == %{"logo_locked" => true}
+    assert stored(security).attributes == removed.attributes
+    assert files(dir) == %{}
+    assert_received {:security_logo_updated, ^id}
+  end
+
+  # User story (security review 2026-10-12, H52, review note):
+  # As the operator whose logo is being replaced,
+  # I want a replacement that cannot be written to leave my logo as it was,
+  # so that a failed store never leaves the security pointing at a removed
+  # file.
+  test "an image that cannot be written leaves the previous logo in place",
+       %{dir: dir, security: %{id: id} = security} do
+    {:ok, _} = LogoStore.download_and_store(security, @url, :wikipedia, opts(png(), dir))
+    before = stored(security).attributes
+
+    # The new file's name is taken by a directory.
+    File.mkdir_p!(Path.join(dir, "#{id}.jpg"))
+    :ok = LogoStore.subscribe()
+
+    for {way, store} <- ways(security, dir) do
+      assert {way, elem(store.(jpeg(), "image/jpeg"), 0)} == {way, :error}
+      assert {way, stored(security).attributes} == {way, before}
+      # Nothing half-written stays beside it either.
+      assert {way, Enum.sort(File.ls!(dir))} == {way, ["#{id}.jpg", "#{id}.png"]}
+    end
+
+    assert File.read!(Path.join(dir, "#{id}.png")) == png()
+    refute_received {:security_logo_updated, ^id}
+  end
+
+  # The same story, for an image of the type already stored, which takes the
+  # same name: written into the stored file, one that fails halfway would leave
+  # neither the previous logo nor its own. A second name for the previous file
+  # shows whether anything was written into it. An upload is not held to it yet:
+  # it writes into the stored file.
+  test "a downloaded image takes the place of one of its type, never written into it",
+       %{dir: dir, security: %{id: id} = security} do
+    [discovery, override, _upload] = ways(security, dir)
+    current = Path.join(dir, "#{id}.png")
+    previous = Path.join(dir, "previous")
+    File.write!(current, png())
+
+    for {way, store} <- [discovery, override] do
+      before = File.read!(current)
+      File.ln!(current, previous)
+
+      assert {way, elem(store.(png() <> way, "image/png"), 0)} == {way, :ok}
+      assert {way, files(dir)} == {way, %{"#{id}.png" => png() <> way, "previous" => before}}
+      File.rm!(previous)
+    end
+  end
+
+  # User story (#763):
+  # As the discovery job,
+  # I want every upstream misbehaviour named as an error value,
+  # so that a redirect loop, a bad status or a body without a type never
+  # writes a file, changes the row or announces a logo.
+  test "a download that brings no image is a named error and changes nothing",
+       %{dir: dir, security: %{id: id} = security} do
+    :ok = LogoStore.subscribe()
+
+    rows = [
+      {"the host is down", &send_as(&1, "text/html", "down", 503), {:http_status, 503}},
+      {"no such file", &Plug.Conn.send_resp(&1, 404, ""), {:http_status, 404}},
+      {"a redirect loop", &redirect(&1, @url), :too_many_redirects},
+      {"no content type", &Plug.Conn.send_resp(&1, 200, png()), :unsupported_content_type}
+    ]
+
+    answers =
+      for {what, answer, _reason} <- rows do
+        opts = [req: recorded(answer), storage_dir: dir]
+        {what, LogoStore.download_and_store(security, @url, :wikipedia, opts)}
+      end
+
+    assert answers == for({what, _answer, reason} <- rows, do: {what, {:error, reason}})
+    assert files(dir) == %{}
+    assert stored(security).attributes == security.attributes
+    refute_received {:security_logo_updated, ^id}
+  end
+
+  # User story (#762):
+  # As an operator,
+  # I want a manual logo URL that points inside my network refused before any
+  # connection is made,
+  # so that neither I nor my agent can turn the logo feature into a probe of
+  # my LAN.
+  #
+  # Acceptance criteria:
+  # - A private, loopback or metadata address, or a plain-http URL, is
+  #   refused with a policy error, no request sent and no file written.
+  test "a manual URL to a non-public address is refused without a request",
+       %{dir: dir, security: security} do
+    for url <- [
+          "https://internal.test/logo.png",
+          "https://loopback.test/logo.png",
+          "https://meta.test/latest/meta-data",
+          "https://10.0.0.5/logo.png",
+          "http://example.test/logo.png"
+        ] do
+      answer = LogoStore.store_manual_override(Actor.owner_ui(), security, url, opts(png(), dir))
+      assert match?({:error, {:url_not_allowed, _}}, answer), "#{url}: #{inspect(answer)}"
+      assert {url, requests()} == {url, []}
+    end
+
+    assert files(dir) == %{}
+    assert stored(security).attributes == security.attributes
+  end
+
+  # User story (#762):
+  # As the discovery job,
+  # I want an image URL confined to its provider's own image host,
+  # so that a poisoned provider payload cannot send the fetch elsewhere.
+  #
+  # Acceptance criteria:
+  # - A discovery source fetches only from the hosts configured for it (test
+  #   configuration: coingecko -> "coingecko"); another host is refused
+  #   without a request.
+  test "a discovery source fetches from its configured hosts only",
+       %{dir: dir, security: security} do
+    evil = "https://evil.test/btc.png"
+
+    assert LogoStore.download_and_store(security, evil, :coingecko, opts(png(), dir)) ==
+             {:error, {:url_not_allowed, :host_not_allowed}}
+
+    assert requests() == []
+
+    own = "https://coingecko/btc.png"
+    assert {:ok, _} = LogoStore.download_and_store(security, own, :coingecko, opts(png(), dir))
+    assert requests() == [{"coingecko", "/btc.png"}]
+  end
+
+  # User story (#762):
+  # As the discovery job following a Commons file redirect,
+  # I want a redirect followed only when its target passes the same policy,
+  # so that a redirect cannot do what a direct URL may not.
+  #
+  # Acceptance criteria:
+  # - A redirect to an allowed public https host is followed and stored.
+  # - One to a non-public address, another scheme or a host outside the
+  #   source's list is refused before that request.
+  test "a redirect is followed to an allowed target only", %{dir: dir, security: security} do
+    redirected = fn target ->
+      answer = fn
+        %{request_path: "/start.png"} = conn -> redirect(conn, target)
+        conn -> send_as(conn, "image/png", png())
+      end
+
+      opts = [req: recorded(answer), storage_dir: dir]
+      LogoStore.download_and_store(security, "https://wikipedia/start.png", :wikipedia, opts)
+    end
+
+    for target <- [
+          "https://internal.test/final.png",
+          "http://wikipedia/final.png",
+          "https://evil.test/final.png"
+        ] do
+      answer = redirected.(target)
+      assert match?({:error, {:url_not_allowed, _}}, answer), "#{target}: #{inspect(answer)}"
+      assert {target, requests()} == {target, [{"wikipedia", "/start.png"}]}
+    end
+
+    assert files(dir) == %{}
+
+    assert {:ok, _} = redirected.("https://wikipedia/final.png")
+    assert requests() == [{"wikipedia", "/start.png"}, {"wikipedia", "/final.png"}]
+    assert files(dir) == %{"#{security.id}.png" => png()}
   end
 
   # User story:
-  # As a maintainer watching the securities list during a large import, I want
-  # freshly discovered logos to replace the initials placeholder without a page
-  # reload. LogoStore broadcasts on the "security_logos" topic after every
-  # store/remove so subscribed LiveViews can patch the affected row.
+  # As the operator who removes or uploads a security's logo while a "search
+  # again" is still looking one up,
+  # I want my decision to stand,
+  # so that a lookup that started before it never overwrites it.
+  #
+  # Acceptance criteria:
+  # - The rediscovery, handed the security as read before the decision,
+  #   answers `:skip`. The logo stays as decided and locked, and the lookup
+  #   leaves nothing of its own on the disk.
+  test "a lookup under way does not replace what the operator decided meanwhile" do
+    owner = Actor.owner_ui()
+
+    {coin, dir} = rediscover_while("first-coin", &Catalog.remove_logo(owner, &1, storage_dir: &2))
+
+    assert Catalog.logo_status(coin) ==
+             %{path: nil, source: nil, has_logo: false, locked: true, file_missing: false}
+
+    assert files(dir) == %{}
+
+    uploaded = png() <> "uploaded"
+
+    {%{id: id} = coin, dir} =
+      rediscover_while("second-coin", &upload(&1, uploaded, "image/png", &2))
+
+    path = "/security_logos/#{id}.png"
+
+    assert Catalog.logo_status(coin) ==
+             %{path: path, source: "manual", has_logo: true, locked: true, file_missing: false}
+
+    assert files(dir) == %{"#{id}.png" => uploaded}
+  end
+
   # E25 S2, F59: the directory is configuration, so a release keeps its logos
   # on a volume outside its own tree. Unconfigured, it is the release's own
   # priv directory, as before.
   test "stores into the configured directory, and storage_dir/0 names it",
-       %{tmp: tmp, security: sec} do
+       %{dir: dir, security: security} do
     assert LogoStore.storage_dir() ==
              Application.app_dir(:portfolixir, "priv/static/security_logos")
 
     previous = Application.get_env(:portfolixir, LogoStore, [])
-    Application.put_env(:portfolixir, LogoStore, Keyword.put(previous, :storage_dir, tmp))
+    Application.put_env(:portfolixir, LogoStore, Keyword.put(previous, :storage_dir, dir))
     on_exit(fn -> Application.put_env(:portfolixir, LogoStore, previous) end)
 
-    assert LogoStore.storage_dir() == tmp
-    assert {:ok, _} = LogoStore.store_manual_bytes(Actor.owner_ui(), sec, @png, "image/png")
-    assert File.read!(Path.join(tmp, "#{sec.id}.png")) == @png
-  end
+    assert LogoStore.storage_dir() == dir
 
-  # User story (#933, redesigned in review pass 1):
-  # As an operator whose instance lost logo files — an upgrade across F59's
-  # move into the volume, a lost, unmounted or restored volume —
-  # I want a stored logo whose file is gone marked rather than cleared,
-  # so that the row shows its monogram or flag and counts as without a logo,
-  # while nothing about the logo is destroyed: the path, the source and the
-  # lock stay, a remounted or restored volume heals the mark at the next run,
-  # and no holding is reclassified.
-  #
-  # Acceptance criteria:
-  # - A path that names no regular file gets logo_file_missing: true; path,
-  #   source and lock are kept, whatever the lock. has_logo reads false and
-  #   file_missing true. The effective asset class does not move.
-  # - A present file of every stored extension (png, jpg, webp) is never
-  #   marked; the "no logo" choice is never touched; nothing is journaled for
-  #   them.
-  # - A mark is removed when the file is back.
-  # - Every write is journaled under the system job "logo_reconcile" and
-  #   broadcast; a second run writes, journals and broadcasts nothing.
-  # - A missing or unreadable directory skips the run with a warning and
-  #   writes nothing; an existing empty one marks every row.
-  # - The write is a compare-and-set inside the locked row: a path that moved
-  #   or a file state that changed since the check writes nothing.
-  # - Storing a logo (discovered, chosen or uploaded) and removing one clear
-  #   the mark.
-  # - One info line names the counts when anything changed.
-  defp security!(name, attrs \\ %{}) do
-    {:ok, security} =
-      Catalog.create_security(
-        Portfolixir.Actor.owner_ui(),
-        Map.merge(%{name: name, currency_code: "EUR", provider: "manual"}, attrs)
-      )
+    assert {:ok, _} =
+             LogoStore.store_manual_bytes(Actor.owner_ui(), security, png(), "image/png")
 
-    security
-  end
-
-  defp with_logo!(security, source, locked? \\ false) do
-    attrs = %{"logo_path" => "/security_logos/#{security.id}.png", "logo_source" => source}
-    attrs = if locked?, do: Map.put(attrs, "logo_locked", true), else: attrs
-    {:ok, updated} = Catalog.put_logo_attributes(security, attrs)
-    updated
-  end
-
-  defp reconcile_journal(security) do
-    [resource_type: "security", resource_id: to_string(security.id)]
-    |> Journal.list_entries()
-    |> Enum.filter(&(&1.actor_type == :system_job and &1.actor_label == "logo_reconcile"))
-  end
-
-  defp journal(security),
-    do: Journal.list_entries(resource_type: "security", resource_id: to_string(security.id))
-
-  defp reload(security), do: Repo.get!(Security, security.id)
-
-  describe "reconcile_missing_files/1 (#933)" do
-    test "marks a discovered logo whose file is gone and keeps everything else",
-         %{tmp: tmp, security: sec} do
-      discovered = with_logo!(sec, "wikipedia")
-      :ok = LogoStore.subscribe()
-
-      assert LogoStore.reconcile_missing_files(storage_dir: tmp) ==
-               {:ok, %{marked: 1, unmarked: 0, failed: 0}}
-
-      marked = reload(discovered)
-
-      assert marked.attributes ==
-               Map.put(discovered.attributes, "logo_file_missing", true)
-
-      assert Catalog.logo_status(marked) == %{
-               path: "/security_logos/#{sec.id}.png",
-               source: "wikipedia",
-               has_logo: false,
-               locked: false,
-               file_missing: true
-             }
-
-      assert [entry] = reconcile_journal(discovered)
-      assert entry.operation == :update
-      assert_receive {:security_logo_updated, id}
-      assert id == discovered.id
-    end
-
-    test "marks a locked manual logo whose file is gone, keeping its source and lock",
-         %{tmp: tmp, security: sec} do
-      manual = with_logo!(sec, "manual", true)
-
-      assert LogoStore.reconcile_missing_files(storage_dir: tmp) ==
-               {:ok, %{marked: 1, unmarked: 0, failed: 0}}
-
-      assert Catalog.logo_status(reload(manual)) == %{
-               path: "/security_logos/#{sec.id}.png",
-               source: "manual",
-               has_logo: false,
-               locked: true,
-               file_missing: true
-             }
-    end
-
-    test "a mark does not move the effective asset class", %{tmp: tmp} do
-      unclassified =
-        "Zentavo"
-        |> security!(%{isin: "DEEXMPL20530", asset_class: nil})
-        |> with_logo!("wikipedia")
-
-      assert Security.effective_asset_class(unclassified) == "equity"
-
-      LogoStore.reconcile_missing_files(storage_dir: tmp)
-
-      assert Catalog.logo_status(reload(unclassified)).file_missing
-      assert Security.effective_asset_class(reload(unclassified)) == "equity"
-    end
-
-    test "never marks a present file of any stored extension, nor the no-logo choice",
-         %{tmp: tmp, security: sec} do
-      jpg = <<0xFF, 0xD8, 0xFF, 0xE0, 0, 16>>
-      webp = "RIFF" <> <<0, 0, 0, 0>> <> "WEBP" <> "VP8 "
-
-      stored =
-        for {security, bytes, type} <- [
-              {sec, @png, "image/png"},
-              {security!("Brindle AG"), jpg, "image/jpeg"},
-              {security!("Corvala AG"), webp, "image/webp"}
-            ] do
-          {:ok, stored} =
-            LogoStore.store_manual_bytes(Actor.owner_ui(), security, bytes, type,
-              storage_dir: tmp
-            )
-
-          stored
-        end
-
-      assert stored |> Enum.map(&Path.extname(&1.attributes["logo_path"])) |> Enum.sort() ==
-               [".jpg", ".png", ".webp"]
-
-      {:ok, no_logo} =
-        LogoStore.remove_logo(Portfolixir.Actor.owner_ui(), security!("Dunmere AG"),
-          storage_dir: tmp
-        )
-
-      before = Enum.map([no_logo | stored], &{&1.attributes, journal(&1)})
-      :ok = LogoStore.subscribe()
-
-      assert LogoStore.reconcile_missing_files(storage_dir: tmp) ==
-               {:ok, %{marked: 0, unmarked: 0, failed: 0}}
-
-      assert Enum.map([no_logo | stored], &{reload(&1).attributes, journal(&1)}) == before
-      refute_receive {:security_logo_updated, _id}
-    end
-
-    test "removes the mark once the file is back, and a second run does nothing",
-         %{tmp: tmp, security: sec} do
-      discovered = with_logo!(sec, "wikipedia")
-      manual = with_logo!(security!("Brindle AG"), "manual", true)
-
-      assert LogoStore.reconcile_missing_files(storage_dir: tmp) ==
-               {:ok, %{marked: 2, unmarked: 0, failed: 0}}
-
-      after_first = {reload(discovered), reload(manual), journal(discovered), journal(manual)}
-      :ok = LogoStore.subscribe()
-
-      assert LogoStore.reconcile_missing_files(storage_dir: tmp) ==
-               {:ok, %{marked: 0, unmarked: 0, failed: 0}}
-
-      assert {reload(discovered), reload(manual), journal(discovered), journal(manual)} ==
-               after_first
-
-      refute_receive {:security_logo_updated, _id}
-
-      File.write!(Path.join(tmp, "#{manual.id}.png"), @png)
-
-      assert LogoStore.reconcile_missing_files(storage_dir: tmp) ==
-               {:ok, %{marked: 0, unmarked: 1, failed: 0}}
-
-      assert reload(manual).attributes == manual.attributes
-      assert Catalog.logo_status(reload(manual)).has_logo
-      assert length(reconcile_journal(manual)) == 2
-      assert_receive {:security_logo_updated, id}
-      assert id == manual.id
-    end
-
-    test "skips a missing or unreadable directory with a warning and writes nothing",
-         %{tmp: tmp, security: sec} do
-      discovered = with_logo!(sec, "wikipedia")
-      not_a_dir = Path.join(tmp, "a-file")
-      File.write!(not_a_dir, "")
-
-      for dir <- [Path.join(tmp, "missing"), not_a_dir] do
-        log =
-          capture_log(fn ->
-            assert {:skipped, _reason} = LogoStore.reconcile_missing_files(storage_dir: dir)
-          end)
-
-        assert log =~ "logo directory"
-        assert log =~ dir
-        assert log =~ "#933"
-      end
-
-      assert reload(discovered).attributes == discovered.attributes
-      assert reconcile_journal(discovered) == []
-    end
-
-    test "an existing empty directory marks every stored logo, retired and benchmark included",
-         %{tmp: tmp, security: sec} do
-      rows = [
-        with_logo!(sec, "wikipedia"),
-        with_logo!(security!("Brindle AG"), "manual", true),
-        with_logo!(security!("Corvala AG", %{is_retired: true}), "wikipedia"),
-        with_logo!(security!("Dunmere Index", %{is_benchmark: true}), "coingecko")
-      ]
-
-      assert LogoStore.reconcile_missing_files(storage_dir: tmp) ==
-               {:ok, %{marked: 4, unmarked: 0, failed: 0}}
-
-      assert Enum.all?(rows, &Catalog.logo_status(reload(&1)).file_missing)
-    end
-
-    test "logs one info line with the counts when it changes anything",
-         %{tmp: tmp, security: sec} do
-      Logger.put_module_level(LogoStore, :info)
-      on_exit(fn -> Logger.delete_module_level(LogoStore) end)
-
-      with_logo!(sec, "wikipedia")
-      with_logo!(security!("Brindle AG"), "manual", true)
-
-      log =
-        capture_log([level: :info], fn -> LogoStore.reconcile_missing_files(storage_dir: tmp) end)
-
-      assert [line] = log |> String.split("\n") |> Enum.filter(&(&1 =~ "#933"))
-      assert line =~ "2 marked"
-      assert line =~ "0 unmarked"
-      assert line =~ "0 failed"
-
-      assert capture_log([level: :info], fn ->
-               LogoStore.reconcile_missing_files(storage_dir: tmp)
-             end) == ""
-    end
-
-    test "the mark is a compare-and-set inside the locked row", %{security: sec} do
-      discovered = with_logo!(sec, "wikipedia")
-      path = discovered.attributes["logo_path"]
-
-      # The path moved since the check: nothing is written.
-      assert Catalog.put_logo_file_mark(discovered, "/security_logos/0.png", fn -> false end) ==
-               {:error, :changed}
-
-      # The file came back between the check and the write: nothing is written.
-      assert Catalog.put_logo_file_mark(discovered, path, fn -> true end) == {:error, :changed}
-
-      assert reload(discovered).attributes == discovered.attributes
-      assert reconcile_journal(discovered) == []
-
-      assert {:ok, marked} = Catalog.put_logo_file_mark(discovered, path, fn -> false end)
-      assert marked.attributes["logo_file_missing"] == true
-      assert [_entry] = reconcile_journal(discovered)
-    end
-
-    test "storing or removing a logo clears the mark", %{tmp: tmp, security: sec} do
-      marked = fn security, source, locked? ->
-        security = with_logo!(security, source, locked?)
-
-        {:ok, marked} =
-          Catalog.put_logo_file_mark(security, security.attributes["logo_path"], fn -> false end)
-
-        assert Catalog.logo_status(marked).file_missing
-        marked
-      end
-
-      {:ok, uploaded} =
-        LogoStore.store_manual_bytes(
-          Actor.owner_ui(),
-          marked.(sec, "manual", true),
-          @png,
-          "image/png",
-          storage_dir: tmp
-        )
-
-      {:ok, chosen} =
-        LogoStore.store_manual_override(
-          Portfolixir.Actor.owner_ui(),
-          marked.(security!("Brindle AG"), "manual", true),
-          "https://example.test/l.png",
-          req: png_stub(@png),
-          storage_dir: tmp
-        )
-
-      {:ok, discovered} =
-        LogoStore.download_and_store(
-          # A discovery replaces only an unlocked logo (the closing act).
-          marked.(security!("Corvala AG"), "wikipedia", false),
-          "https://example.test/l.png",
-          :wikipedia,
-          req: png_stub(@png),
-          storage_dir: tmp
-        )
-
-      {:ok, removed} =
-        LogoStore.remove_logo(
-          Portfolixir.Actor.owner_ui(),
-          marked.(security!("Dunmere AG"), "manual", true),
-          storage_dir: tmp
-        )
-
-      for security <- [uploaded, chosen, discovered, removed] do
-        refute Map.has_key?(reload(security).attributes, "logo_file_missing")
-      end
-
-      assert Catalog.logo_status(reload(uploaded)).has_logo
-      refute Catalog.logo_status(reload(removed)).has_logo
-    end
-  end
-
-  # User story (#933, review pass 1):
-  # As an operator starting an instance,
-  # I want the logo reconciliation to run after the supervisor is up, in a
-  # supervised task of its own, against the configured logo directory,
-  # so that it can neither hold up nor stop the boot, and its errors land in
-  # the log.
-  #
-  # Acceptance criteria:
-  # - Application.after_start/0, the step start/2 runs once the supervisor is
-  #   up, starts it when :reconcile_logos_on_boot is on (off in config/test.exs)
-  #   and returns :ok at once.
-  # - It reads the configured directory: a file present there is not marked,
-  #   a missing one is.
-  # - A crash in the work is logged and the boot step still answers.
-  # - A task that cannot start, with no supervisor or one that refuses it, is
-  #   logged, and the boot step answers {:error, reason} rather than raising.
-  describe "the boot reconciliation (#933)" do
-    setup %{tmp: tmp} do
-      gate = Application.fetch_env(:portfolixir, :reconcile_logos_on_boot)
-      previous = Application.get_env(:portfolixir, LogoStore, [])
-      Application.put_env(:portfolixir, LogoStore, Keyword.put(previous, :storage_dir, tmp))
-
-      on_exit(fn ->
-        case gate do
-          {:ok, value} -> Application.put_env(:portfolixir, :reconcile_logos_on_boot, value)
-          :error -> Application.delete_env(:portfolixir, :reconcile_logos_on_boot)
-        end
-
-        Application.put_env(:portfolixir, LogoStore, previous)
-      end)
-
-      %{gate: gate}
-    end
-
-    defp await_logo_tasks do
-      for pid <- Task.Supervisor.children(Portfolixir.LogoSupervisor) do
-        ref = Process.monitor(pid)
-        assert_receive {:DOWN, ^ref, :process, ^pid, _reason}, 5_000
-      end
-
-      :ok
-    end
-
-    test "after_start/0 starts it against the configured directory when the gate is on",
-         %{tmp: tmp, security: sec, gate: gate} do
-      assert gate == {:ok, false}
-
-      # The file of one sits in the configured directory, the other's nowhere.
-      {:ok, present} = LogoStore.store_manual_bytes(Actor.owner_ui(), sec, @png, "image/png")
-      assert File.exists?(Path.join(tmp, "#{sec.id}.png"))
-      missing = with_logo!(security!("Brindle AG"), "wikipedia")
-
-      # after_start/0 also logs the exposure warnings, which depend on how the
-      # test endpoint is bound; they are not this test's subject.
-      capture_log(fn ->
-        assert Portfolixir.Application.after_start() == :ok
-        await_logo_tasks()
-      end)
-
-      refute Catalog.logo_status(reload(missing)).file_missing
-
-      Application.put_env(:portfolixir, :reconcile_logos_on_boot, true)
-
-      capture_log(fn ->
-        assert Portfolixir.Application.after_start() == :ok
-        await_logo_tasks()
-      end)
-
-      refute Catalog.logo_status(reload(present)).file_missing
-      assert Catalog.logo_status(reload(missing)).file_missing
-    end
-
-    test "a crash in the work is logged and the boot step still answers" do
-      Application.put_env(:portfolixir, :reconcile_logos_on_boot, true)
-
-      log =
-        capture_log(fn ->
-          assert {:ok, pid} = Catalog.reconcile_logos_on_boot(fn -> raise "synthetic failure" end)
-          ref = Process.monitor(pid)
-          assert_receive {:DOWN, ^ref, :process, ^pid, _reason}, 5_000
-        end)
-
-      assert log =~ "logo reconciliation"
-      assert log =~ "synthetic failure"
-      # Review pass 2: the crash keeps its stacktrace.
-      assert log =~ "RuntimeError"
-      assert log =~ ~r/test\/portfolixir\/catalog\/logo_store_test\.exs:\d+/
-    end
-
-    test "a task that cannot start is logged and the boot step still answers" do
-      Application.put_env(:portfolixir, :reconcile_logos_on_boot, true)
-
-      log =
-        capture_log(fn ->
-          assert {:error, _reason} =
-                   Catalog.reconcile_logos_on_boot(fn -> :ok end, :no_such_logo_supervisor)
-        end)
-
-      assert log =~ "The logo reconciliation (#933) could not start"
-    end
-
-    test "a supervisor that refuses the task is logged and the boot step answers its reason" do
-      Application.put_env(:portfolixir, :reconcile_logos_on_boot, true)
-      supervisor = start_supervised!({Task.Supervisor, max_children: 0})
-
-      log =
-        capture_log(fn ->
-          assert {:error, :max_children} =
-                   Catalog.reconcile_logos_on_boot(fn -> :ok end, supervisor)
-        end)
-
-      assert log =~ "The logo reconciliation (#933) could not start: :max_children"
-    end
-  end
-
-  # User story (#933, review pass 2):
-  # As an operator reading the log of an instance whose logo directory is in
-  # an unusual state,
-  # I want the reconciliation to stay quiet when there is nothing to check,
-  # to stop rather than mark everything when it cannot look inside the
-  # directory, to pass over a stored path that is not a string, and to name
-  # a write it could not make,
-  # so that a warning means something, and no mark is set on a guess.
-  #
-  # Acceptance criteria:
-  # - No security stores a logo path: {:ok, all zero}, no warning, even when
-  #   the directory does not exist yet.
-  # - A directory readable but not searchable (its "." answers :eacces)
-  #   skips the run with the warning; nothing is written.
-  # - A file that answers :eacces after that (a link into a directory the
-  #   app may not search) stops the run there with a warning naming what was
-  #   written before it; those writes stand.
-  # - A stored logo_path that is not a string is passed over, not crashed on.
-  # - A write that fails for another reason than :changed is logged with the
-  #   security's id and counted as failed, in the result and the info line.
-  # - put_logo_file_mark/3 on a row that has gone answers {:error, :not_found}.
-  describe "reconcile_missing_files/1 edge cases (#933, review pass 2)" do
-    test "is quiet when no security stores a logo path", %{tmp: tmp} do
-      log =
-        capture_log(fn ->
-          assert LogoStore.reconcile_missing_files(storage_dir: Path.join(tmp, "not-yet")) ==
-                   {:ok, %{marked: 0, unmarked: 0, failed: 0}}
-        end)
-
-      assert log == ""
-    end
-
-    test "a directory it may not search skips the run instead of marking everything",
-         %{tmp: tmp, security: sec} do
-      discovered = with_logo!(sec, "wikipedia")
-
-      log =
-        capture_log(fn ->
-          assert LogoStore.reconcile_missing_files(
-                   storage_dir: tmp,
-                   stat: fn _path -> {:error, :eacces} end
-                 ) == {:skipped, :eacces}
-        end)
-
-      assert log =~ "logo directory"
-      assert log =~ tmp
-      assert reload(discovered).attributes == discovered.attributes
-      assert reconcile_journal(discovered) == []
-    end
-
-    test "a file it may not check stops the run partway and names what it wrote",
-         %{tmp: tmp, security: sec} do
-      first = with_logo!(sec, "wikipedia")
-      second = with_logo!(security!("Brindle AG"), "wikipedia")
-
-      stat = fn path ->
-        if Path.basename(path) == "#{second.id}.png",
-          do: {:error, :eacces},
-          else: File.stat(path)
-      end
-
-      log =
-        capture_log(fn ->
-          assert LogoStore.reconcile_missing_files(storage_dir: tmp, stat: stat) ==
-                   {:stopped, :eacces, %{marked: 1, unmarked: 0, failed: 0}}
-        end)
-
-      assert log =~ "stopped partway"
-      assert log =~ "1 marked as file missing"
-      refute log =~ "no logo was marked"
-      assert Catalog.logo_status(reload(first)).file_missing
-      refute Catalog.logo_status(reload(second)).file_missing
-    end
-
-    test "passes over a stored logo path that is not a string", %{tmp: tmp, security: sec} do
-      {:ok, odd} = Catalog.put_logo_attributes(sec, %{"logo_path" => 42})
-
-      assert LogoStore.reconcile_missing_files(storage_dir: tmp) ==
-               {:ok, %{marked: 0, unmarked: 0, failed: 0}}
-
-      assert reload(odd).attributes == odd.attributes
-    end
-
-    test "logs a write it could not make with the security's id and counts it as failed",
-         %{tmp: tmp, security: sec} do
-      Logger.put_module_level(LogoStore, :info)
-      on_exit(fn -> Logger.delete_module_level(LogoStore) end)
-
-      gone = with_logo!(sec, "wikipedia")
-      kept = with_logo!(security!("Brindle AG"), "wikipedia")
-
-      # The row goes away between the check and the write.
-      stat = fn path ->
-        if Path.basename(path) == "#{gone.id}.png" and Repo.get(Security, gone.id),
-          do: {:ok, _} = Catalog.delete_security(Portfolixir.Actor.owner_ui(), gone)
-
-        File.stat(path)
-      end
-
-      log =
-        capture_log([level: :info], fn ->
-          assert LogoStore.reconcile_missing_files(storage_dir: tmp, stat: stat) ==
-                   {:ok, %{marked: 1, unmarked: 0, failed: 1}}
-        end)
-
-      assert log =~ "##{gone.id}"
-      assert log =~ ":not_found"
-      assert log =~ "1 marked"
-      assert log =~ "1 failed"
-      assert Catalog.logo_status(reload(kept)).file_missing
-    end
-
-    test "put_logo_file_mark/3 on a row that has gone answers :not_found", %{security: sec} do
-      discovered = with_logo!(sec, "wikipedia")
-      {:ok, _} = Catalog.delete_security(Portfolixir.Actor.owner_ui(), discovered)
-
-      assert Catalog.put_logo_file_mark(discovered, discovered.attributes["logo_path"], fn ->
-               false
-             end) == {:error, :not_found}
-    end
+    assert files(dir) == %{"#{security.id}.png" => png()}
   end
 
   # User story (#933, review pass 2):
@@ -920,77 +441,66 @@ defmodule Portfolixir.Catalog.LogoStoreTest do
           "1.png.png",
           ".png",
           "../42.png",
-          "42"
+          "42",
+          42,
+          nil
         ] do
-      assert LogoStore.served_file(name, "/logos") == :error, name
-    end
-
-    assert LogoStore.served_file(42, "/logos") == :error
-    assert LogoStore.served_file(nil, "/logos") == :error
-  end
-
-  describe "PubSub broadcast" do
-    test "download_and_store broadcasts the updated security id",
-         %{tmp: tmp, security: sec} do
-      :ok = LogoStore.subscribe()
-
-      assert {:ok, _updated} =
-               LogoStore.download_and_store(
-                 sec,
-                 "https://example.test/logo.png",
-                 :wikipedia,
-                 req: png_stub(@png),
-                 storage_dir: tmp
-               )
-
-      assert_receive {:security_logo_updated, id}
-      assert id == sec.id
-    end
-
-    test "store_manual_bytes broadcasts", %{tmp: tmp, security: sec} do
-      :ok = LogoStore.subscribe()
-
-      assert {:ok, _updated} =
-               LogoStore.store_manual_bytes(Actor.owner_ui(), sec, @png, "image/png",
-                 storage_dir: tmp
-               )
-
-      assert_receive {:security_logo_updated, id}
-      assert id == sec.id
-    end
-
-    test "remove_logo broadcasts", %{tmp: tmp, security: sec} do
-      {:ok, with_logo} =
-        LogoStore.download_and_store(
-          sec,
-          "https://example.test/logo.png",
-          :wikipedia,
-          req: png_stub(@png),
-          storage_dir: tmp
-        )
-
-      :ok = LogoStore.subscribe()
-
-      assert {:ok, _removed} =
-               LogoStore.remove_logo(Portfolixir.Actor.owner_ui(), with_logo, storage_dir: tmp)
-
-      assert_receive {:security_logo_updated, id}
-      assert id == sec.id
-    end
-
-    test "a failed download does not broadcast", %{tmp: tmp, security: sec} do
-      :ok = LogoStore.subscribe()
-
-      assert {:error, _} =
-               LogoStore.download_and_store(
-                 sec,
-                 "https://example.test/logo.png",
-                 :wikipedia,
-                 req: [plug: fn conn -> Plug.Conn.send_resp(conn, 503, "down") end],
-                 storage_dir: tmp
-               )
-
-      refute_receive {:security_logo_updated, _id}
+      assert LogoStore.served_file(name, "/logos") == :error, inspect(name)
     end
   end
+
+  # Each way an image comes into the store, no option handed in but the
+  # folder and the stub. Discovery comes first: the other two lock the logo.
+  defp ways(security, dir) do
+    [
+      {"a discovery's download",
+       &LogoStore.download_and_store(security, @url, :wikipedia, opts(&1, dir, &2))},
+      {"an override's download",
+       &LogoStore.store_manual_override(Actor.owner_ui(), security, @url, opts(&1, dir, &2))},
+      {"an upload", &upload(security, &1, &2, dir)}
+    ]
+  end
+
+  # Searches again for a coin's logo; `decide` runs while the source is asked.
+  defp rediscover_while(online_id, decide) do
+    dir = logo_dir!()
+
+    {:ok, coin} =
+      Catalog.create_security(Actor.owner_ui(), %{
+        name: "Synthetic Coin",
+        currency_code: "USD",
+        provider: "coingecko",
+        asset_class: "crypto",
+        online_id: online_id
+      })
+
+    refute Catalog.logo_status(coin).locked
+
+    answer = fn
+      %{host: "api.coingecko.com"} = conn ->
+        {:ok, _} = decide.(coin, dir)
+        send_json(conn, %{"image" => %{"large" => "https://coingecko/synthetic.png"}})
+
+      conn ->
+        send_as(conn, "image/png", png() <> "discovered")
+    end
+
+    opts = [req: recorded(answer), storage_dir: dir]
+    assert Catalog.rediscover_logo(Actor.owner_ui(), coin, opts) == :skip
+    assert List.last(requests()) == {"coingecko", "/synthetic.png"}
+    {stored(coin), dir}
+  end
+
+  defp opts(bytes, dir, type \\ "image/png"),
+    do: [req: recorded(&send_as(&1, type, bytes)), storage_dir: dir]
+
+  defp upload(security, bytes, type, dir),
+    do: LogoStore.store_manual_bytes(Actor.owner_ui(), security, bytes, type, storage_dir: dir)
+
+  defp redirect(conn, target),
+    do: conn |> Plug.Conn.put_resp_header("location", target) |> Plug.Conn.send_resp(302, "")
+
+  defp stored(security), do: Catalog.get_security!(security.id)
+
+  defp files(dir), do: Map.new(File.ls!(dir), &{&1, File.read!(Path.join(dir, &1))})
 end

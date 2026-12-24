@@ -12,6 +12,8 @@ defmodule Portfolixir.Catalog.IsinWriteLockScopeTest do
   # normalized ISIN: its second key folds the scope and the ISIN together.
   use Portfolixir.DataCase, async: true
 
+  import Portfolixir.DatabaseProbe, only: [capture_queries: 1]
+
   alias Ecto.Adapters.SQL.Sandbox
   alias Portfolixir.Actor
   alias Portfolixir.Catalog
@@ -27,11 +29,13 @@ defmodule Portfolixir.Catalog.IsinWriteLockScopeTest do
   # - After an ISIN write in the sandbox, the test's transaction holds the
   #   ISIN write lock of that ISIN under its own scope (its connection's
   #   backend pid), and not under the database-wide scope 0.
-  test "a sandboxed ISIN write holds the lock of its own transaction" do
+  # - An edit that carries no ISIN takes no lock of the kind, so it waits for
+  #   no ISIN writer (E25 S6, F49).
+  test "a sandboxed ISIN write holds the lock of its own transaction, a rename none" do
     # An ISIN of this test's own: ISINs are unique instance-wide.
     isin = "XS" <> String.pad_leading("#{System.unique_integer([:positive])}", 10, "0")
 
-    {:ok, _security} =
+    {:ok, security} =
       Catalog.create_security(Actor.owner_ui(), %{
         name: "Lock Scope AG",
         isin: isin,
@@ -40,7 +44,13 @@ defmodule Portfolixir.Catalog.IsinWriteLockScopeTest do
 
     %{rows: [[backend]]} = Repo.query!("SELECT pg_backend_pid()")
 
-    assert held_isin_scopes(Repo) == [unsigned(lock_key(Repo, "#{backend}", isin))]
+    assert held_isin_locks() == [unsigned(IdentifierAliases.lock_key_for("#{backend}", isin))]
+
+    rename = fn ->
+      {:ok, _} = Catalog.update_security(Actor.owner_ui(), security, %{name: "Renamed AG"})
+    end
+
+    assert locks_taken(rename) == []
   end
 
   # User story (security review 2026-10-12, H53):
@@ -57,29 +67,19 @@ defmodule Portfolixir.Catalog.IsinWriteLockScopeTest do
   #   letter case or padding, another key for another ISIN.
   # - Its locks are taken in ascending key order.
   test "outside the sandbox the ISIN write lock is one lock per ISIN" do
-    {held, taken, expected} =
+    written = ["DE000EXMPL17", " de000exmpl17 ", "XS0000000165", nil]
+
+    {held, taken} =
       fn ->
         Sandbox.unboxed_run(Repo, fn ->
           {:ok, outcome} =
             Repo.transaction(fn ->
               taken =
-                observe_locks(fn ->
-                  {:ok, :locked} =
-                    IdentifierAliases.lock_isin_writes(Repo, [
-                      "DE000EXMPL17",
-                      " de000exmpl17 ",
-                      "XS0000000165",
-                      nil
-                    ])
+                locks_taken(fn ->
+                  {:ok, :locked} = IdentifierAliases.lock_isin_writes(Repo, written)
                 end)
 
-              expected =
-                Enum.sort([
-                  lock_key(Repo, "0", "DE000EXMPL17"),
-                  lock_key(Repo, "0", "XS0000000165")
-                ])
-
-              {held_isin_scopes(Repo), taken, expected}
+              {held_isin_locks(), taken}
             end)
 
           outcome
@@ -88,52 +88,29 @@ defmodule Portfolixir.Catalog.IsinWriteLockScopeTest do
       |> Task.async()
       |> Task.await()
 
-    assert held == Enum.sort(Enum.map(expected, &unsigned/1))
-    assert taken == expected
-  end
+    keys =
+      for isin <- ["DE000EXMPL17", "XS0000000165"], do: IdentifierAliases.lock_key_for("0", isin)
 
-  # The second key of the ISIN write lock of `isin` under `scope`.
-  defp lock_key(_repo, scope, isin), do: IdentifierAliases.lock_key_for(scope, isin)
+    assert taken == Enum.map(Enum.sort(keys), &[IdentifierAliases.isin_write_lock_key(), &1])
+    assert held == Enum.sort(Enum.map(keys, &unsigned/1))
+  end
 
   # pg_locks shows a two-key advisory lock's second key as an unsigned oid.
   defp unsigned(key) when key < 0, do: key + 4_294_967_296
   defp unsigned(key), do: key
 
-  # The second keys of the ISIN write locks `fun` takes, in the order taken.
-  defp observe_locks(fun) do
-    handler = "isin-lock-order-#{System.unique_integer([:positive])}"
-    me = self()
-
-    :ok =
-      :telemetry.attach(
-        handler,
-        [:portfolixir, :repo, :query],
-        fn _event, _m, meta, _config ->
-          with true <- self() == me,
-               query when is_binary(query) <- meta[:query],
-               true <- String.contains?(query, "pg_advisory_xact_lock("),
-               [key, second] <- meta[:params],
-               true <- key == IdentifierAliases.isin_write_lock_key() do
-            Process.put(:isin_locks_taken, [second | Process.get(:isin_locks_taken, [])])
-          end
-        end,
-        nil
-      )
-
-    try do
-      fun.()
-      Enum.reverse(Process.get(:isin_locks_taken, []))
-    after
-      :telemetry.detach(handler)
-    end
+  # The keys of the advisory locks `write` takes, in the order taken.
+  defp locks_taken(write) do
+    {_result, queries} = capture_queries(write)
+    for query <- queries, query.query =~ "pg_advisory_xact_lock(", do: query.params
   end
 
   # The second keys of the ISIN write locks the calling connection holds, as
   # stored: the two-key form of a transaction advisory lock stores its keys in
   # classid and objid, and marks itself with objsubid 2.
-  defp held_isin_scopes(repo) do
+  defp held_isin_locks do
     %{rows: rows} =
-      repo.query!(
+      Repo.query!(
         """
         SELECT objid::bigint FROM pg_locks
         WHERE locktype = 'advisory' AND pid = pg_backend_pid() AND granted
@@ -143,6 +120,6 @@ defmodule Portfolixir.Catalog.IsinWriteLockScopeTest do
         [IdentifierAliases.isin_write_lock_key()]
       )
 
-    Enum.map(rows, fn [scope] -> scope end)
+    List.flatten(rows)
   end
 end

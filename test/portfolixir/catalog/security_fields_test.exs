@@ -3,89 +3,71 @@ defmodule Portfolixir.Catalog.SecurityFieldsTest do
 
   alias Portfolixir.Catalog.Security
   alias Portfolixir.Catalog.SecurityFields
-  alias Portfolixir.Catalog.SecurityFields.Field
 
-  describe "visible_default/0" do
-    test "lists at least name, ticker_symbol, isin, currency_code, asset_class" do
-      defaults = SecurityFields.visible_default()
+  # User story:
+  # As a local portfolio maintainer opening the securities list,
+  # I want a security's name, identifiers, class and price shown before I pick
+  # a column,
+  # so that the list reads without setting it up.
+  test "the default columns" do
+    assert SecurityFields.visible_default() == [
+             :name,
+             :ticker_symbol,
+             :isin,
+             :currency_code,
+             :asset_class,
+             :latest_price,
+             :day_change_pct
+           ]
+  end
 
-      for key <- [:name, :ticker_symbol, :isin, :currency_code, :asset_class] do
-        assert key in defaults, "expected #{inspect(key)} to be a default-visible column"
-      end
+  test "a field reads its value from the column or the attribute it names" do
+    for {key, security, value} <- [
+          {:name, %Security{name: "Arbolia Inc."}, "Arbolia Inc."},
+          # An import leaves the class open; the name gives it (its own test:
+          # security_asset_class_inference_test.exs).
+          {:asset_class, %Security{name: "Anleihe USA 21/47", asset_class: nil},
+           "government_bond"},
+          {:asset_class, %Security{name: "Anleihe USA 21/47", asset_class: "bond"}, "bond"},
+          {:attr_exchange_name, %Security{attributes: %{"exchange_name" => "NASDAQ"}}, "NASDAQ"},
+          {:attr_exchange_name, %Security{attributes: %{}}, nil},
+          {:latest_price, %Security{}, nil}
+        ] do
+      field = SecurityFields.get!(key)
+      assert {key, SecurityFields.value(field, security)} == {key, value}
     end
   end
 
-  describe "value/2" do
-    test "extracts column values" do
-      field = SecurityFields.get!(:name)
-      security = %Security{name: "Arbolia Inc."}
-      assert SecurityFields.value(field, security) == "Arbolia Inc."
-    end
-
-    test "infers asset class display value for imported securities with blank asset_class" do
-      field = SecurityFields.get!(:asset_class)
-
-      assert SecurityFields.value(field, %Security{
-               name: "iShares Core Examplia Emerging Markets IMI UCITS ETF",
-               asset_class: nil
-             }) == "etf"
-
-      assert SecurityFields.value(field, %Security{
-               name: "Anleihe USA 21/47",
-               isin: "USEXMPL21490",
-               asset_class: nil
-             }) == "government_bond"
-    end
-
-    test "extracts JSONB-backed values via the registered key" do
-      field = SecurityFields.get!(:attr_exchange_name)
-      security = %Security{attributes: %{"exchange_name" => "NASDAQ"}}
-      assert SecurityFields.value(field, security) == "NASDAQ"
-    end
-
-    test "returns nil when JSONB key is missing" do
-      field = SecurityFields.get!(:attr_exchange_name)
-      security = %Security{attributes: %{}}
-      assert SecurityFields.value(field, security) == nil
+  # Filters mirror what Portfolio Performance offers: none on an attribute, or
+  # on a figure computed after the read.
+  test "each field is filtered by the operators of its type only" do
+    for {key, allowed} <- [
+          {:name, [:eq, :neq, :contains, :starts_with]},
+          {:currency_code, [:eq, :neq]},
+          {:asset_class, [:eq, :neq, :is_nil]},
+          {:is_retired, [:is_true, :is_false]},
+          {:latest_price, []},
+          {:attr_exchange_name, []},
+          {:attr_market_cap_rank, []},
+          {:nope, []}
+        ] do
+      operators = [:eq, :neq, :contains, :starts_with, :gt, :lt, :is_true, :is_false, :is_nil]
+      valid = Enum.filter(operators, &SecurityFields.valid_filter?(key, &1, "x"))
+      assert {key, Enum.sort(valid)} == {key, Enum.sort(allowed)}
     end
   end
 
-  describe "valid_filter?/3" do
-    test "string fields accept contains/starts_with/eq/neq" do
-      assert SecurityFields.valid_filter?(:name, :contains, "foo")
-      assert SecurityFields.valid_filter?(:name, :starts_with, "f")
-      assert SecurityFields.valid_filter?(:name, :eq, "x")
-      assert SecurityFields.valid_filter?(:name, :neq, "x")
-    end
+  test "the pickers offer the filterable and the sortable fields, and hold back the others" do
+    filterable = Enum.map(SecurityFields.filterable(), & &1.key)
+    sortable = Enum.map(SecurityFields.sortable(), & &1.key)
 
-    test "string fields reject gt/lt" do
-      refute SecurityFields.valid_filter?(:name, :gt, "x")
-      refute SecurityFields.valid_filter?(:name, :lt, "x")
-    end
-
-    test "boolean fields only accept is_true / is_false" do
-      assert SecurityFields.valid_filter?(:is_retired, :is_true, nil)
-      assert SecurityFields.valid_filter?(:is_retired, :is_false, nil)
-      refute SecurityFields.valid_filter?(:is_retired, :eq, true)
-    end
-
-    test "JSONB attribute-backed fields are not filterable in v1" do
-      # Filters mirror what Portfolio Performance offers; attribute-backed
-      # fields are intentionally non-filterable until we add typed casts.
-      refute SecurityFields.valid_filter?(:attr_market_cap_rank, :gt, "10")
-      refute SecurityFields.valid_filter?(:attr_market_cap_rank, :eq, "10")
-      refute SecurityFields.valid_filter?(:attr_exchange_name, :eq, "NASDAQ")
-    end
-
-    test "unknown keys are rejected" do
-      refute SecurityFields.valid_filter?(:nope, :eq, "foo")
-    end
-  end
-
-  describe "filterable/0 and sortable/0" do
-    test "returns only Field structs with the respective flag set" do
-      Enum.each(SecurityFields.filterable(), fn %Field{filterable?: f} -> assert f end)
-      Enum.each(SecurityFields.sortable(), fn %Field{sortable?: f} -> assert f end)
+    for {key, filter?, sort?} <- [
+          {:name, true, true},
+          {:latest_price, false, true},
+          {:note, false, false}
+        ] do
+      assert {key, key in filterable, key in sortable, SecurityFields.valid_sort?(key)} ==
+               {key, filter?, sort?, sort?}
     end
   end
 end

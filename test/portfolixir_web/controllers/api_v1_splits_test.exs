@@ -1,7 +1,8 @@
 defmodule PortfolixirWeb.ApiV1SplitsTest do
   use PortfolixirWeb.ConnCase
 
-  import Portfolixir.WorldFixtures, only: [base_world: 1, buy!: 3, create_security!: 1]
+  import Portfolixir.WorldFixtures,
+    only: [base_world: 1, buy!: 3, create_security!: 1, put_quotes!: 2]
 
   alias Portfolixir.Actor
   alias Portfolixir.Ledger
@@ -85,6 +86,36 @@ defmodule PortfolixirWeb.ApiV1SplitsTest do
     assert [] ==
              Ledger.list_transactions(security_id: security.id)
              |> Enum.filter(&(&1.type == "split"))
+  end
+
+  # User story (ADR-0028 §2, #590):
+  # As an MCP agent previewing a split booking,
+  # I want the preview to carry the stored closes around the effective date
+  # and the basis check, with the flag that overrides it named,
+  # so that I can detect an already-adjusted history before booking.
+  test "the preview carries the closes around the day and the check of their basis",
+       %{conn: conn} do
+    %{security: security} = split_world()
+    # No jump at the split: the closes stored as raw are adjusted already.
+    put_quotes!(security, [{~D[2026-02-01], "10"}, {~D[2026-02-02], "10.2"}])
+
+    %{"data" => data} =
+      conn
+      |> api_conn()
+      |> post("/api/v1/splits/preview", Jason.encode!(split_body(security)))
+      |> json_response(200)
+
+    assert data["warnings"] == ["quote_basis_contradiction"]
+
+    assert %{"status" => "contradiction", "expected_basis" => "raw", "observed" => "continuous"} =
+             data["quote_basis_check"]
+
+    assert data["quote_basis_check"]["note"] =~ "treat_quotes_as_raw"
+
+    assert [
+             %{"date" => "2026-02-01", "close" => "10", "source" => "manual"},
+             %{"date" => "2026-02-02", "close" => "10.2", "source" => "manual"}
+           ] = data["quotes_around"]
   end
 
   # User story (ADR-0028 §1/§5, issue #589):

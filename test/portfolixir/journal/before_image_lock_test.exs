@@ -8,15 +8,19 @@ defmodule Portfolixir.Journal.BeforeImageLockTest do
   # after-image; a row gone in the meantime answers not found.
   use Portfolixir.DataCase, async: true
 
+  import Portfolixir.Assertions, only: [assert_decimal: 2]
+
   alias Portfolixir.Actor
   alias Portfolixir.Buckets
   alias Portfolixir.Catalog
   alias Portfolixir.Classifications
+  alias Portfolixir.Interleave
   alias Portfolixir.Journal
   alias Portfolixir.Knowledge.Events
   alias Portfolixir.LazyLoad
   alias Portfolixir.Ledger
   alias Portfolixir.Portfolios
+  alias Portfolixir.Portfolios.Targets
   alias Portfolixir.Tax
   alias Portfolixir.WorldFixtures
 
@@ -129,15 +133,38 @@ defmodule Portfolixir.Journal.BeforeImageLockTest do
     for {type, stale, first, _second, delete} <- cases(), delete do
       assert {:ok, _} = delete.(stale), "delete of #{type}"
       before = Journal.list_entries(resource_type: type)
+      gone = if type == "security_event", do: :stale, else: :not_found
 
-      assert {:error, reason} = first.(stale)
-      assert reason in [:not_found, :stale], "#{type} update answered #{inspect(reason)}"
-
-      assert {:error, reason} = delete.(stale)
-      assert reason in [:not_found, :stale], "#{type} delete answered #{inspect(reason)}"
-
+      assert {type, first.(stale), delete.(stale)} == {type, {:error, gone}, {:error, gone}}
       assert Journal.list_entries(resource_type: type) == before
     end
+  end
+
+  # User story (ADR-0017, the amendment on before-images, F49):
+  # As the operator setting a category's target weight while the agent clears
+  # that target,
+  # I want my weight stored as a new row, its entry without a before-image,
+  # so that the write neither fails on the row that is gone nor names it as
+  # what it replaced.
+  test "an upsert whose prior row is deleted in the meantime inserts afresh" do
+    world = WorldFixtures.base_world(name: "Target World")
+    category = "Upsert style" |> WorldFixtures.tree!() |> WorldFixtures.category!("Growth")
+    set = &WorldFixtures.put_targets!(world, [{category, &1}])
+    [read] = set.("0.2")
+
+    # The agent clears the target between the upsert's read of it and its lock.
+    prior_read? = &match?(%{source: "portfolio_targets"}, &1)
+    clear = fn -> Targets.delete_target(owner(), world.portfolio.id, category.id) end
+
+    assert {[written], {:ok, 1}} = Interleave.run(prior_read?, clear, fn -> set.("0.25") end)
+    assert written.id != read.id
+
+    assert [stored] = Targets.list_targets(world.portfolio.id)
+    assert stored.id == written.id
+    assert_decimal(stored.target_weight, "0.25")
+
+    assert [entry] = entries("target", written.id, :upsert)
+    assert {entry.before, entry.after["target_weight"]} == {nil, "0.25"}
   end
 
   # User story (E25 S6 review round, M5):
@@ -177,20 +204,26 @@ defmodule Portfolixir.Journal.BeforeImageLockTest do
 
   # Acceptance criteria (#936):
   # - Whether a stored row's before-image is re-read under the lock does not
-  #   depend on whether anything loaded its schema module first: the lock
-  #   step is planned for a row whose schema nothing has touched yet.
-  test "a stored row is locked even when nothing has loaded its schema module yet" do
+  #   depend on whether anything loaded its schema module first: it is the
+  #   stored row, not the caller's, for a schema nothing has touched yet.
+  test "a stored row is re-read even when nothing has loaded its schema module yet" do
+    Repo.query!("CREATE TEMPORARY TABLE lazy_load_rows (id bigint, name text) ON COMMIT DROP")
+    Repo.query!("INSERT INTO lazy_load_rows VALUES (7, 'As stored')")
+    read = %LazyLoad.LockedRow{id: 7, name: "As read"}
     LazyLoad.unload!(LazyLoad.LockedRow)
 
-    multi =
-      Journal.record(Ecto.Multi.new(), owner(),
+    {:ok, _} =
+      Ecto.Multi.new()
+      |> Ecto.Multi.update(:row, fn _ -> Ecto.Changeset.change(read, name: "As written") end)
+      |> Journal.record(owner(),
         resource_type: "lazy_load_row",
         operation: :update,
         source: :row,
-        before: %LazyLoad.LockedRow{id: 7, name: "Lazy"}
+        before: read
       )
+      |> Repo.transaction()
 
-    steps = multi |> Ecto.Multi.to_list() |> Enum.map(&elem(&1, 0))
-    assert {:journal_lock, :journal_entry} in steps
+    assert [entry] = entries("lazy_load_row", 7, :update)
+    assert {entry.before["name"], entry.after["name"]} == {"As stored", "As written"}
   end
 end

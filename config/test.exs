@@ -61,8 +61,8 @@ config :portfolixir, Portfolixir.Derived.PostCommit, enabled?: false
 # The search kills a provider task at timeout_ms + 500. No test relies on
 # that kill (a test of the timeout passes its own), so the budget is a cap,
 # not a delay: at 1000 a loaded machine killed a provider still parsing its
-# stubbed payload, and the search answered no hits (SearchPayloadBoundsTest,
-# the same class as #1268).
+# stubbed payload, and the search answered no hits (SecuritySearchTest, the
+# same class as #1268).
 config :portfolixir, Portfolixir.Catalog.SecuritySearch,
   providers: [Portfolixir.Catalog.SecuritySearch.Fake],
   timeout_ms: 10_000

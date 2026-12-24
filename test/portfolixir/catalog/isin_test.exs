@@ -15,30 +15,23 @@ defmodule Portfolixir.Catalog.IsinTest do
   #   form whose ISO 6166 check digit agrees.
   # - A wrong check digit, a letter from another script, an invisible
   #   character and lowercase are refused.
-  # - The reconcile's ISIN typing is the same predicate.
-  test "valid?/1 checks the shape and the check digit" do
-    for isin <- ["USEXMPL10014", "DE000ACME008", "DE000EXMPL09"] do
-      assert Isin.valid?(isin), isin
-    end
-
-    for isin <- [
-          "USEXMPL10015",
-          "DE000ACME001",
-          "D\u0415000ACME008",
-          "DE000ACME008\u200B",
-          "DE000A\u200BCME08",
-          "usexmpl10014",
-          "DE000ACME08",
-          nil,
-          42
+  # - The reconcile types an ISIN by the same rule.
+  test "an ISIN is twelve characters of its shape with a check digit that agrees" do
+    for {value, valid?} <- [
+          {"USEXMPL10014", true},
+          {"DE000ACME008", true},
+          {"DE000EXMPL09", true},
+          {"USEXMPL10015", false},
+          {"DE000ACME001", false},
+          {"D\u0415000ACME008", false},
+          {"DE000ACME008\u200B", false},
+          {"DE000A\u200BCME08", false},
+          {"usexmpl10014", false},
+          {"DE000ACME08", false},
+          {nil, false},
+          {42, false}
         ] do
-      refute Isin.valid?(isin), inspect(isin)
-    end
-  end
-
-  test "the reconcile's ISIN typing is the catalog predicate" do
-    for value <- ["USEXMPL10014", "USEXMPL10015", "D\u0415000ACME008", "DE000ACME008"] do
-      assert Reconcile.isin?(value) == Isin.valid?(value), value
+      assert {value, Isin.valid?(value), Reconcile.isin?(value)} == {value, valid?, valid?}
     end
   end
 end

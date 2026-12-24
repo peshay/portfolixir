@@ -7,9 +7,13 @@ defmodule PortfolixirWeb.ApiV1FxBackfillTest do
   import ExUnit.CaptureLog
 
   alias Portfolixir.Actor
+  alias Portfolixir.Fx.ExchangeRate
+  alias Portfolixir.Fx.RateSync
   alias Portfolixir.Fx.RateSync.Fake
   alias Portfolixir.Ledger
   alias Portfolixir.LostLockCycle
+  alias Portfolixir.RefusedWrite
+  alias Portfolixir.Repo
   alias Portfolixir.WorldFixtures
 
   defp api_conn(conn) do
@@ -353,6 +357,34 @@ defmodule PortfolixirWeb.ApiV1FxBackfillTest do
     assert Decimal.to_string(Ledger.get_transaction(buy.id).settlement_fx_rate) == "0.800000"
   end
 
+  # User story:
+  # As the operator or the agent running the one-shot FX backfill,
+  # I want a backfill whose rows cannot be stored answered as a failed
+  # upstream operation,
+  # so that the API names it the way it names an unreachable provider,
+  # instead of failing with an internal error.
+  #
+  # Acceptance criteria:
+  # - A history whose persistence fails in the database answers 502 with the
+  #   fixed detail, and stores nothing.
+  test "a backfill that cannot be stored answers 502 and stores nothing", %{conn: conn} do
+    RefusedWrite.install!("exchange_rates", "NEW.quote_currency = 'GBP'")
+
+    {:ok, [usd]} = usd_history([~D[2026-01-21]])
+    Fake.put_history_response({:ok, [usd, %{usd | quote_currency: "GBP", rate: "0.86"}]})
+
+    {response, log} = with_log(fn -> history!(conn, 502) end)
+
+    assert response == %{"errors" => %{"detail" => "the rate provider could not be reached"}}
+
+    assert log =~
+             "fx rate persistence failed: ERROR P0001 (raise_exception) synthetic persistence failure"
+
+    assert log =~ "fx rate upsert failed: :persist_failed"
+    assert log =~ "exchange-rate sync failed: {:upsert_failed, :persist_failed}"
+    assert Repo.aggregate(ExchangeRate, :count) == 0
+  end
+
   defmodule NoHistoryProvider do
     @moduledoc false
     @behaviour Portfolixir.Fx.RateSync.Provider
@@ -395,5 +427,39 @@ defmodule PortfolixirWeb.ApiV1FxBackfillTest do
              |> json_response(422)
 
     assert message =~ "publishes no history"
+  end
+
+  defmodule WaitingHistoryProvider do
+    @moduledoc false
+    @behaviour Portfolixir.Fx.RateSync.Provider
+
+    @impl true
+    def id, do: :waiting
+    @impl true
+    def fetch(_opts), do: {:ok, []}
+    @impl true
+    def fetch_history(opts) do
+      send(Keyword.fetch!(opts, :test_pid), {:fetching, self()})
+      receive do: (:release -> {:ok, []})
+    end
+  end
+
+  # User story (#888, G04):
+  # As the operator or the agent asking for the historical rates,
+  # I want a second backfill answered as "already running" while the first
+  # runs, and the next one to run once it has ended,
+  # so that repeated clicks or calls do not stack provider requests.
+  test "a second backfill answers 409 while one runs", %{conn: conn} do
+    options = [provider: WaitingHistoryProvider, test_pid: self()]
+    first = Task.async(fn -> RateSync.backfill(options) end)
+    assert_receive {:fetching, provider}, 2_000
+
+    assert history!(conn, 409) == %{
+             "errors" => %{"detail" => "a backfill of the historical rates is already running"}
+           }
+
+    send(provider, :release)
+    assert {:ok, %{upserted: 0}} = Task.await(first)
+    assert %{"data" => %{"status" => "ok"}} = history!(conn, 200)
   end
 end
