@@ -3,13 +3,17 @@ defmodule Portfolixir.Knowledge.ThesisStateTest do
   # pure over the entries, rebuildable from them alone.
   use Portfolixir.DataCase, async: true
 
+  import Portfolixir.DatabaseProbe, only: [capture_queries: 1]
+  import Portfolixir.WorldFixtures, only: [create_security!: 1]
+
   alias Portfolixir.Actor
   alias Portfolixir.Knowledge
   alias Portfolixir.Knowledge.SecurityNote
   alias Portfolixir.Knowledge.ThesisState
-  alias Portfolixir.WorldFixtures
 
-  defp security!, do: WorldFixtures.create_security!(name: "Thesis Co.", ticker: "THES")
+  setup do
+    %{security: create_security!(name: "Thesis Co.", ticker: nil)}
+  end
 
   defp append!(security, attrs) do
     base = %{
@@ -39,16 +43,29 @@ defmodule Portfolixir.Knowledge.ThesisStateTest do
   # - A thesis superseded by a newer thesis yields the newer one (intact).
   # - A thesis superseded by a retraction is retracted, naming the retraction.
   # - last_reviewed is the newest thesis or invalidation_check entry.
-  test "an empty log projects to none" do
-    assert %{status: :none, thesis: nil, derived_from_entry_id: nil, basis: basis} =
-             ThesisState.project([])
+  # - Of all the texts of the log only the current thesis's is loaded (#891,
+  #   G01), so a security's read costs what it shows.
+  test "a log without a thesis projects to none, reviewed when a check says so" do
+    check = %SecurityNote{
+      id: 1,
+      kind: :invalidation_check,
+      as_of: ~D[2026-07-01],
+      inserted_at: ~N[2026-07-01 10:00:00],
+      author: :operator
+    }
 
-    assert basis =~ "never stored"
+    evidence = %{check | id: 2, kind: :evidence, as_of: ~D[2026-08-01], author: :agent}
+
+    for {log, reviewed} <- [{[], {nil, nil}}, {[check, evidence], {~D[2026-07-01], :operator}}] do
+      state = ThesisState.project(log)
+      assert %{status: :none, thesis: nil, as_of: nil, derived_from_entry_id: nil} = state
+      assert {state.last_reviewed_at, state.last_reviewed_by} == reviewed
+      assert state.basis =~ "never stored"
+    end
   end
 
-  test "the newest unsuperseded thesis is current and intact, carrying its fields" do
-    security = security!()
-
+  test "the newest unsuperseded thesis is current and intact, and the one text loaded",
+       %{security: security} do
     old =
       append!(security, %{
         kind: "thesis",
@@ -68,30 +85,39 @@ defmodule Portfolixir.Knowledge.ThesisStateTest do
         supersedes_id: old.id
       })
 
-    check =
-      append!(security, %{
-        kind: "invalidation_check",
-        body: "Q2: margin 43%, condition not met",
-        as_of: ~D[2026-08-15],
-        author: "operator"
-      })
+    append!(security, %{
+      kind: "invalidation_check",
+      body: "Q2: margin 43%, condition not met",
+      as_of: ~D[2026-08-15],
+      author: "operator"
+    })
 
-    state = Knowledge.thesis_state(security.id)
+    append!(security, %{body: "volumes up 4% in the quarter", as_of: ~D[2026-08-20]})
 
-    assert state.status == :intact
-    assert state.thesis == "pricing power holds and margins expand"
-    assert state.conviction == :high
-    assert state.invalidation_condition == "gross margin below 40% for two quarters"
-    assert state.time_stop == ~D[2027-03-01]
-    assert state.as_of == ~D[2026-06-01]
-    assert state.derived_from_entry_id == new.id
-    assert state.retracted_by_entry_id == nil
-    assert state.last_reviewed_at == check.as_of
-    assert state.last_reviewed_by == :operator
+    {state, queries} = capture_queries(fn -> Knowledge.thesis_state(security.id) end)
+
+    assert Map.delete(state, :basis) == %{
+             status: :intact,
+             thesis: "pricing power holds and margins expand",
+             conviction: :high,
+             invalidation_condition: "gross margin below 40% for two quarters",
+             time_stop: ~D[2027-03-01],
+             as_of: ~D[2026-06-01],
+             derived_from_entry_id: new.id,
+             retracted_by_entry_id: nil,
+             last_reviewed_at: ~D[2026-08-15],
+             last_reviewed_by: :operator
+           }
+
+    texts =
+      Enum.filter(queries, &(&1.query =~ ~s("body") or &1.query =~ "invalidation_condition"))
+
+    assert [%{params: [id], rows: 1}] = texts
+    assert id == new.id
   end
 
-  test "a thesis superseded by a retraction is retracted, naming the retraction" do
-    security = security!()
+  test "a thesis superseded by a retraction is retracted, naming the retraction",
+       %{security: security} do
     thesis = append!(security, %{kind: "thesis", body: "turnaround by 2027", conviction: "low"})
 
     retraction =

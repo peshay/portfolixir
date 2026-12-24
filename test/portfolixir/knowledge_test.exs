@@ -1,478 +1,460 @@
 defmodule Portfolixir.KnowledgeTest do
-  # ADR-0044 §§1–5 (issue #748): the security research log as an append-only
-  # table, and the four reads §7 names as the acceptance criteria. Risk-tier
-  # attention label (ADR-0036): an agent write path and an append-only
-  # invariant — the database half of that invariant is pinned in
-  # test/portfolixir/journal/append_only_test.exs (unboxed, real commits).
+  # ADR-0044: the security research log as an append-only table (ADR-0036, risk
+  # tier). That no stored row changes is pinned in
+  # test/portfolixir/journal/append_only_test.exs (unboxed, real commits), that
+  # no route changes one in the API's notes test.
   use Portfolixir.DataCase, async: true
+
+  import Portfolixir.Assertions, only: [atom?: 1]
+
+  import Portfolixir.StoredRows, only: [store_past_changeset!: 1, under_actor!: 1]
+
+  import Portfolixir.WorldFixtures, only: [base_world: 0, buy!: 2, create_security!: 1]
 
   alias Portfolixir.Actor
   alias Portfolixir.Journal
   alias Portfolixir.Knowledge
   alias Portfolixir.Knowledge.SecurityNote
-  alias Portfolixir.WorldFixtures
 
-  defp owner, do: Actor.owner_ui()
+  @today ~D[2026-08-01]
 
-  defp security!(opts \\ []) do
-    WorldFixtures.create_security!(
-      Keyword.merge([name: "Knowledge Co.", ticker: "KNOW", asset_class: "equity"], opts)
+  setup do
+    %{security: create_security!(name: "Knowledge Co.", ticker: nil)}
+  end
+
+  defp entry(security, attrs) do
+    Map.merge(
+      %{
+        security_id: security.id,
+        author: "agent",
+        kind: "evidence",
+        body: "a dated finding",
+        source_quality: "primary",
+        as_of: @today
+      },
+      Map.new(attrs)
     )
   end
 
-  defp append!(security, attrs) do
-    base = %{
-      security_id: security.id,
-      author: "agent",
-      kind: "evidence",
-      body: "a dated finding",
-      source_quality: "primary",
-      as_of: ~D[2026-08-01]
-    }
+  defp append(security, attrs),
+    do: Knowledge.append_note(Actor.owner_ui(), entry(security, attrs), today: @today)
 
-    {:ok, note} = Knowledge.append_note(owner(), Map.merge(base, attrs))
+  defp append!(security, attrs) do
+    {:ok, note} = append(security, attrs)
     note
   end
 
-  # User story (ADR-0044 §§1–2, §5):
+  defp refusal(security, attrs) do
+    assert {:error, changeset} = append(security, attrs)
+    errors_on(changeset)
+  end
+
+  defp bodies(notes), do: Enum.map(notes, & &1.body)
+
+  # User story (ADR-0044 §§1-2, §5):
   # As the operating agent recording what I learned about a security,
   # I want to append a dated, sourced, typed entry to that security's research
   # log,
-  # so that the next run starts from a record instead of from nothing — and
+  # so that the next run starts from a record instead of from nothing, and
   # the write is attributed in the audit journal like every other write.
-  #
-  # Acceptance criteria:
-  # - The entry stores kind, body, source URL, source quality, `as_of`
-  #   (distinct from the write time), author and the machine_generated marker.
-  # - kind, source_quality and author are closed sets: an unknown value is a
-  #   changeset error, never a new atom.
-  # - The write is journaled as `security_note` / create under the actor.
-  describe "append_note/2" do
-    test "stores a typed, dated, sourced entry and journals the write" do
-      security = security!()
-      actor = Actor.api_token_rw("agent-token")
+  test "an entry is stored typed, dated and sourced, and its write is journaled",
+       %{security: security} do
+    # With text keys, as the API hands an entry over.
+    attrs =
+      security
+      |> entry(
+        body: "Q2 report: margin guidance confirmed.",
+        source_url: "https://example.invalid/ir/q2",
+        as_of: ~D[2026-07-31]
+      )
+      |> Map.new(fn {field, value} -> {"#{field}", value} end)
 
-      assert {:ok, %SecurityNote{} = note} =
-               Knowledge.append_note(actor, %{
-                 security_id: security.id,
-                 author: "agent",
-                 kind: "evidence",
-                 body: "Q2 report: margin guidance confirmed.",
-                 source_url: "https://example.invalid/ir/q2",
-                 source_quality: "primary",
-                 as_of: ~D[2026-07-31]
-               })
+    assert {:ok, %SecurityNote{} = note} =
+             Knowledge.append_note(Actor.api_token_rw("agent-token"), attrs, today: @today)
 
-      assert note.kind == :evidence
-      assert note.author == :agent
-      assert note.source_quality == :primary
-      assert note.as_of == ~D[2026-07-31]
-      assert note.machine_generated == false
-      assert %NaiveDateTime{} = note.inserted_at
+    assert %{
+             kind: :evidence,
+             author: :agent,
+             source_quality: :primary,
+             source_url: "https://example.invalid/ir/q2",
+             as_of: ~D[2026-07-31],
+             machine_generated: false,
+             inserted_at: %NaiveDateTime{}
+           } = note
 
-      assert [entry] = Journal.list_entries(resource_type: "security_note")
-      assert entry.operation == :create
-      assert entry.actor_type == :api_token_rw
-      assert entry.actor_label == "agent-token"
-      assert entry.resource_id == to_string(note.id)
-      assert entry.after["kind"] == "evidence"
+    assert Knowledge.get_note(note.id).body == "Q2 report: margin guidance confirmed."
+
+    assert [entry] = Journal.list_entries(resource_type: "security_note")
+
+    assert {entry.operation, entry.actor_type, entry.actor_label, entry.resource_id} ==
+             {:create, :api_token_rw, "agent-token", "#{note.id}"}
+
+    assert entry.after["kind"] == "evidence"
+  end
+
+  # User story (ADR-0044 §2; #891, F44):
+  # As the operator keeping a log that is never edited,
+  # I want an entry refused on the field that is missing, unknown or out of
+  # place,
+  # so that a slip never becomes a permanent row, nor a new atom.
+  test "an entry that leaves out or misstates a field is refused on it", %{security: security} do
+    thesis_only = ["is only recorded on a thesis entry"]
+
+    for {name, attrs, errors} <- [
+          {"texts outside the closed sets",
+           [author: "someone_else_entirely_zz", kind: "rumour_zz", source_quality: "guess_zz"],
+           %{author: ["is invalid"], kind: ["is invalid"], source_quality: ["is invalid"]}},
+          {"an atom outside its set, a number", [author: :nobody, kind: 42],
+           %{author: ["is invalid"], kind: ["is invalid"]}},
+          {"numbers for texts", [body: 42, source_url: 42],
+           %{body: ["is invalid"], source_url: ["is invalid"]}},
+          {"blanks", [body: "   ", source_quality: ""],
+           %{body: ["can't be blank"], source_quality: ["can't be blank"]}},
+          {"no quality and no day", [source_quality: nil, as_of: nil],
+           %{source_quality: ["can't be blank"], as_of: ["can't be blank"]}},
+          {"a day after today", [as_of: ~D[2026-08-02]], %{as_of: ["must not be in the future"]}},
+          {"a retraction of nothing", [kind: "retraction"],
+           %{supersedes_id: ["a retraction must supersede an entry"]}},
+          {"a thesis's fields on evidence",
+           [conviction: "high", invalidation_condition: "margin", time_stop: ~D[2027-01-01]],
+           %{conviction: thesis_only, invalidation_condition: thesis_only, time_stop: thesis_only}}
+        ] do
+      # A field left out, not one sent as null.
+      attrs = security |> entry(attrs) |> Map.reject(fn {_field, value} -> is_nil(value) end)
+      assert {:error, changeset} = Knowledge.append_note(Actor.owner_ui(), attrs, today: @today)
+      assert {name, errors_on(changeset)} == {name, errors}
     end
 
-    test "rejects values outside the closed sets without minting atoms" do
-      security = security!()
+    for text <- ~w(someone_else_entirely_zz rumour_zz guess_zz), do: refute(atom?(text), text)
+    assert Knowledge.count_notes() == 0
+  end
 
-      assert {:error, changeset} =
-               Knowledge.append_note(owner(), %{
-                 security_id: security.id,
-                 author: "someone_else_entirely_zz",
-                 kind: "rumour_zz",
-                 body: "x",
-                 source_quality: "gut_feeling_zz",
-                 as_of: ~D[2026-08-01]
-               })
+  # User story (ADR-0044 §2, §6; #841, ADR-0056 E2 for the length):
+  # As the operator opening an entry's source from the log,
+  # I want only a web address stored as its link,
+  # so that a click never runs a script or leads to another host than shown.
+  #
+  # Acceptance criteria:
+  # - Only http and https, and no backslash, which a browser reads as `/` and
+  #   RFC 3986 does not (Sprint 29's closing act, F2).
+  # - The column's 2,048 characters are code points, not graphemes.
+  # - An entry a machine extracted is a proposal and names its source (§4).
+  test "an entry's source link is a web address the column holds", %{security: security} do
+    link = fn length -> String.pad_trailing("https://example.invalid/?q=", length, "a") end
+    # 2,048 characters as a reader counts them, 4,078 as the column does.
+    accents = "https://x.invalid/" <> String.duplicate("e\u0301", 2030)
 
-      errors = errors_on(changeset)
-      assert errors.kind == ["is invalid"]
-      assert errors.source_quality == ["is invalid"]
-      assert errors.author == ["is invalid"]
+    for {name, attrs, message} <- [
+          {"a script", [source_url: "javascript:alert(1)"], "must be an http(s) URL"},
+          {"data", [source_url: "data:text/html,x"], "must be an http(s) URL"},
+          {"another scheme", [source_url: "ftp://x"], "must be an http(s) URL"},
+          {"no address", [source_url: "not a url"], "must be an http(s) URL"},
+          {"a backslash", [source_url: "https://attacker.example\\@ir.example/report"],
+           "must be an http(s) URL"},
+          {"2,049 characters", [source_url: link.(2049)], "should be at most 2048 character(s)"},
+          {"accents", [source_url: accents], "should be at most 2048 character(s)"},
+          {"none on an extracted entry", [machine_generated: true],
+           "is required for a machine-generated entry"}
+        ] do
+      assert {name, refusal(security, attrs)} == {name, %{source_url: [message]}}
+    end
 
-      # The rejected strings never became atoms.
-      for value <- ~w(rumour_zz gut_feeling_zz someone_else_entirely_zz) do
-        assert_raise ArgumentError, fn -> String.to_existing_atom(value) end
+    for {given, stored} <- [
+          {"HTTPS://example.invalid/ir?q=1", "HTTPS://example.invalid/ir?q=1"},
+          {link.(2048), link.(2048)},
+          {"   ", nil}
+        ] do
+      assert append!(security, source_url: given).source_url == stored
+    end
+
+    assert append!(security, source_url: link.(40), machine_generated: true).machine_generated
+  end
+
+  # User story (ADR-0044 §2):
+  # As the code that builds an entry inside the app,
+  # I want a closed value taken as an atom, a text trimmed, and what a thesis
+  # says about the future accepted,
+  # so that the log reads the same whoever wrote it.
+  test "a thesis is stored trimmed, its block and its time stop ahead of today",
+       %{security: security} do
+    note =
+      append!(security,
+        author: :operator,
+        kind: :thesis,
+        body: "  trimmed thesis  ",
+        source_quality: :awareness,
+        conviction: :low,
+        invalidation_condition: "   ",
+        valid_until: ~D[2027-12-31],
+        time_stop: ~D[2028-06-30]
+      )
+
+    assert %{
+             author: :operator,
+             kind: :thesis,
+             body: "trimmed thesis",
+             source_quality: :awareness,
+             conviction: :low,
+             invalidation_condition: nil,
+             as_of: @today,
+             valid_until: ~D[2027-12-31],
+             time_stop: ~D[2028-06-30]
+           } = note
+  end
+
+  # What the API's contract and the MCP tools' schemas name.
+  test "the closed sets are these words" do
+    assert SecurityNote.kinds() ==
+             ~w(thesis evidence invalidation_check event_result risk retraction decision)
+
+    assert SecurityNote.source_qualities() == ~w(primary secondary_multi awareness unverified)
+    assert SecurityNote.authors() == ~w(operator agent local_model)
+    assert SecurityNote.convictions() == ~w(low medium high)
+    assert SecurityNote.marker_kinds() == ~w(evidence event_result)
+
+    assert SecurityNote.event_types() ==
+             ~w(earnings guidance capital_measure legal m_and_a product regulatory macro)
+  end
+
+  # User story (ADR-0044, amendment of 2026-11-06; Sprint 28, N5):
+  # As the operator who wants a kept news item drawn on the security's chart
+  # with a short headline, coloured by how it reads for the security,
+  # I want an evidence or event_result entry to carry a headline, an event
+  # type and a tone, stated once by its writer,
+  # so that the chart has something short to show and nothing about an entry
+  # changes after it was written.
+  describe "headline, event_type and tone" do
+    test "evidence and an event_result store all three, an entry without them none",
+         %{security: security} do
+      headline = String.duplicate("x", 80)
+
+      for {kind, attrs, stored} <- [
+            {"evidence", [headline: headline, event_type: "earnings", tone: 1],
+             {headline, :earnings, 1}},
+            {"event_result", [headline: " Merger closed ", event_type: "m_and_a", tone: -1],
+             {"Merger closed", :m_and_a, -1}},
+            {"evidence", [tone: 0], {nil, nil, 0}},
+            {"evidence", [], {nil, nil, nil}}
+          ] do
+        note = append!(security, [kind: kind] ++ attrs)
+        assert {note.headline, note.event_type, note.tone} == stored
       end
     end
 
-    test "source_quality and as_of are set, not guessed" do
-      security = security!()
+    # A headline is one visible line of at most 80 characters (ADR-0054 §4).
+    test "each is refused on another kind of entry and outside its values",
+         %{security: security} do
+      misplaced = ["is only recorded on an evidence or event_result entry"]
+      all = [headline: "A headline", event_type: "legal", tone: 0]
 
-      assert {:error, changeset} =
-               Knowledge.append_note(owner(), %{
-                 security_id: security.id,
-                 author: "agent",
-                 kind: "evidence",
-                 body: "undated, unrated"
-               })
+      for kind <- ~w(thesis risk decision invalidation_check) do
+        assert {kind, refusal(security, [kind: kind] ++ all)} ==
+                 {kind, %{headline: misplaced, event_type: misplaced, tone: misplaced}}
+      end
 
-      errors = errors_on(changeset)
-      assert "can't be blank" in errors.source_quality
-      assert "can't be blank" in errors.as_of
+      for {field, value, message} <- [
+            {:headline, String.duplicate("x", 81), "should be at most 80 character(s)"},
+            {:headline, "two\nlines", "must not contain control characters or line breaks"},
+            {:headline, "a line\u2028separator",
+             "must not contain control characters or line breaks"},
+            {:headline, "a paragraph\u2029separator",
+             "must not contain control characters or line breaks"},
+            {:headline, "zero\u200Bwidth",
+             "must not contain invisible characters (U+200B); retype the text without them"},
+            {:event_type, "noise", "is invalid"},
+            {:event_type, "not_an_event_type_atom_n5", "is invalid"},
+            {:tone, 2, "must be -1, 0 or 1"},
+            {:tone, -2, "must be -1, 0 or 1"},
+            {:tone, "up", "is invalid"}
+          ] do
+        assert {value, refusal(security, [{field, value}])} == {value, %{field => [message]}}
+      end
+
+      refute atom?("not_an_event_type_atom_n5")
     end
 
-    # ADR-0044 §4: an extracted entry is a proposal carrying its source.
-    test "a machine-generated entry must carry its source link" do
-      security = security!()
-
-      assert {:error, changeset} =
-               Knowledge.append_note(owner(), %{
-                 security_id: security.id,
-                 author: "local_model",
-                 machine_generated: true,
-                 kind: "evidence",
-                 body: "extracted from a filing",
-                 source_quality: "unverified",
-                 as_of: ~D[2026-08-01]
-               })
-
-      assert errors_on(changeset).source_url == ["is required for a machine-generated entry"]
+    test "the database refuses each rule too", %{security: security} do
+      for {check, kind, column, value} <- [
+            {"marker_kind", "thesis", "headline", "A headline"},
+            {"headline_length", "evidence", "headline", String.duplicate("x", 81)},
+            {"event_type", "evidence", "event_type", "noise"},
+            {"tone", "evidence", "tone", 2}
+          ] do
+        assert_raise Postgrex.Error, ~r/security_notes_#{check}_check/, fn ->
+          under_actor!(fn ->
+            Repo.query!(
+              "INSERT INTO security_notes (security_id, author, kind, body, source_quality, " <>
+                "as_of, inserted_at, #{column}) VALUES ($1, 'agent', $2, 'b', 'primary', " <>
+                "'2026-07-01', now(), $3)",
+              [security.id, kind, value]
+            )
+          end)
+        end
+      end
     end
   end
 
-  # User story (ADR-0044 §3 — the load-bearing clause):
+  # User story (ADR-0044 §3, the load-bearing clause):
   # As the operating agent who found a premise refuted on the primary source,
   # I want to withdraw the earlier finding by appending a retraction that
   # supersedes it and carries the reason,
-  # so that both stay readable and the next run sees the retraction first —
+  # so that both stay readable and the next run sees the retraction first, and
   # the fourth investigation of a settled premise never happens.
   #
   # Acceptance criteria:
-  # - A retraction must supersede an earlier entry of the same security.
   # - The superseded entry stays in the list, marked with what superseded it.
-  # - Nothing in the context updates or deletes an entry.
-  describe "supersession and retraction" do
-    test "a retraction supersedes an earlier entry; both stay readable" do
-      security = security!()
-      finding = append!(security, %{body: "supplier dispute will hit Q3", as_of: ~D[2026-07-10]})
+  # - A retraction must supersede an earlier entry of the same security.
+  test "a retraction supersedes an earlier entry of its security; both stay readable",
+       %{security: security} do
+    finding = append!(security, body: "supplier dispute will hit Q3", as_of: ~D[2026-07-10])
 
-      retraction =
-        append!(security, %{
-          kind: "retraction",
-          body: "Checked the 10-Q on 2026-08-02: no dispute disclosed. Withdrawn.",
-          supersedes_id: finding.id,
-          as_of: ~D[2026-08-02]
-        })
+    retraction =
+      append!(security,
+        kind: "retraction",
+        body: "Checked the 10-Q: no dispute disclosed. Withdrawn.",
+        supersedes_id: finding.id
+      )
 
-      [newest, oldest] = Knowledge.list_notes(security.id)
-      assert newest.id == retraction.id
-      assert oldest.id == finding.id
-      assert oldest.superseded_by_ids == [retraction.id]
-      assert newest.superseded_by_ids == []
-    end
+    assert security.id
+           |> Knowledge.list_notes()
+           |> Enum.map(&{&1.id, &1.superseded_by_ids}) ==
+             [{retraction.id, []}, {finding.id, [retraction.id]}]
 
-    test "a retraction without a superseded entry is rejected" do
-      security = security!()
+    other = create_security!(name: "Other Co.", ticker: nil)
 
-      assert {:error, changeset} =
-               Knowledge.append_note(owner(), %{
-                 security_id: security.id,
-                 author: "agent",
-                 kind: "retraction",
-                 body: "withdrawn",
-                 source_quality: "primary",
-                 as_of: ~D[2026-08-02]
-               })
-
-      assert errors_on(changeset).supersedes_id == ["a retraction must supersede an entry"]
-    end
-
-    test "an entry cannot supersede an entry of another security" do
-      security = security!()
-      other = security!(name: "Other Co.", ticker: "OTHR")
-      foreign = append!(other, %{})
-
-      assert {:error, changeset} =
-               Knowledge.append_note(owner(), %{
-                 security_id: security.id,
-                 author: "agent",
-                 kind: "evidence",
-                 body: "replaces something it may not",
-                 source_quality: "primary",
-                 as_of: ~D[2026-08-02],
-                 supersedes_id: foreign.id
-               })
-
-      assert errors_on(changeset).supersedes_id == [
-               "must reference an entry of the same security"
-             ]
-    end
-
-    test "the context exposes no update and no delete" do
-      # function_exported?/3 is false for a module not loaded yet, which
-      # would make both refutes vacuous whenever this test ran first (#936).
-      Code.ensure_loaded!(Knowledge)
-      refute function_exported?(Knowledge, :update_note, 3)
-      refute function_exported?(Knowledge, :delete_note, 2)
-    end
+    assert refusal(other, supersedes_id: finding.id) ==
+             %{supersedes_id: ["must reference an entry of the same security"]}
   end
 
-  # User story (ADR-0044 §7 — the four reads are the acceptance criteria):
+  # User story (ADR-0044 §7, the four reads are the acceptance criteria):
   # As the operating agent starting a research run,
   # I want the log of one security newest first, the held positions with no
   # entry for N days, the entries that still need corroboration, and the
   # dated blocks expiring within N days,
   # so that review hygiene is a query, not a re-read of old conversations.
-  #
-  # Acceptance criteria:
-  # - list_notes/1 orders by as_of, then write time, newest first.
-  # - unreviewed_positions/1 lists held securities whose newest entry is
-  #   older than N days (or absent); a security with a fresh entry is not
-  #   listed; a security that is not held is not listed.
-  # - uncorroborated_notes/1 lists entries whose source_quality is not
-  #   primary, skipping superseded ones.
-  # - expiring_notes/1 lists entries whose valid_until falls in [today,
-  #   today + N days], skipping superseded ones and past blocks.
   describe "the four reads" do
-    test "list_notes/1 is newest first by as_of, then write time" do
-      security = security!()
-      older = append!(security, %{as_of: ~D[2026-06-01]})
-      newest = append!(security, %{as_of: ~D[2026-08-01]})
-      middle = append!(security, %{as_of: ~D[2026-07-01]})
+    test "a security's log is newest first by its day, then by the time it was written",
+         %{security: security} do
+      for {body, as_of, written} <- [
+            {"earlier day", ~D[2026-06-01], ~N[2026-07-05 12:00:00]},
+            {"latest day, written last", ~D[2026-07-01], ~N[2026-07-03 10:00:00]},
+            {"latest day, written first", ~D[2026-07-01], ~N[2026-07-03 09:00:00]},
+            {"latest day, same second", ~D[2026-07-01], ~N[2026-07-03 09:00:00]},
+            {"day between", ~D[2026-06-15], ~N[2026-07-04 12:00:00]}
+          ] do
+        store_past_changeset!(%SecurityNote{
+          security_id: security.id,
+          author: :agent,
+          kind: :evidence,
+          body: body,
+          source_quality: :primary,
+          as_of: as_of,
+          inserted_at: written
+        })
+      end
 
-      assert Enum.map(Knowledge.list_notes(security.id), & &1.id) == [
-               newest.id,
-               middle.id,
-               older.id
+      append!(create_security!(name: "Other Co.", ticker: nil), %{})
+
+      assert bodies(Knowledge.list_notes(security.id)) == [
+               "latest day, written last",
+               "latest day, same second",
+               "latest day, written first",
+               "day between",
+               "earlier day"
              ]
     end
 
-    test "unreviewed_positions/1 names held securities without a recent entry" do
-      world = WorldFixtures.base_world()
-      stale = security!(name: "Stale Co.", ticker: "STAL")
-      fresh = security!(name: "Fresh Co.", ticker: "FRSH")
-      never = security!(name: "Never Co.", ticker: "NEVR")
-      unheld = security!(name: "Unheld Co.", ticker: "UNHD")
-
-      for s <- [stale, fresh, never], do: WorldFixtures.buy!(world, s, quantity: "1", price: "10")
+    # An entry stored with a day ahead of its writing, before that was refused
+    # (#891, F44), counts as a review on the day after it was written: it cannot
+    # keep a held position off the list for years.
+    test "held positions without an entry in the window are named with their last one's age" do
+      world = base_world()
       today = ~D[2026-09-03]
 
-      append!(stale, %{as_of: Date.add(today, -120)})
-      append!(fresh, %{as_of: Date.add(today, -10)})
-      append!(unheld, %{as_of: Date.add(today, -400)})
+      [never, ahead, stale, at_edge, fresh, unheld] =
+        for name <- ~w(Never Ahead Stale Edge Fresh Unheld),
+            do: create_security!(name: name, ticker: nil)
 
-      rows = Knowledge.unreviewed_positions(days: 90, today: today)
+      for security <- [never, ahead, stale, at_edge, fresh], do: buy!(world, security)
 
-      assert Enum.map(rows, & &1.security.id) |> Enum.sort() == Enum.sort([stale.id, never.id])
+      for {security, days_ago} <- [
+            {stale, 400},
+            {stale, 91},
+            {at_edge, 90},
+            {fresh, 34},
+            {unheld, 400}
+          ],
+          do: append!(security, as_of: Date.add(today, -days_ago))
 
-      stale_row = Enum.find(rows, &(&1.security.id == stale.id))
-      assert stale_row.last_entry_as_of == Date.add(today, -120)
-      assert stale_row.days_since_last_entry == 120
+      store_past_changeset!(%SecurityNote{
+        security_id: ahead.id,
+        author: :operator,
+        kind: :thesis,
+        body: "dated ahead",
+        source_quality: :primary,
+        as_of: ~D[2099-01-01],
+        inserted_at: ~N[2026-03-10 10:00:00]
+      })
 
-      never_row = Enum.find(rows, &(&1.security.id == never.id))
-      assert never_row.last_entry_as_of == nil
-      assert never_row.days_since_last_entry == nil
+      assert [days: 90, today: today]
+             |> Knowledge.unreviewed_positions()
+             |> Enum.map(&{&1.security.name, &1.last_entry_as_of, &1.days_since_last_entry}) == [
+               {"Never", nil, nil},
+               {"Ahead", ~D[2026-03-11], 176},
+               {"Stale", Date.add(today, -91), 91}
+             ]
+
+      assert %{last_reviewed_at: ~D[2026-03-11], as_of: ~D[2099-01-01]} =
+               Knowledge.thesis_state(ahead.id)
     end
 
-    test "uncorroborated_notes/1 lists non-primary entries that are not superseded" do
-      security = security!()
-      primary = append!(security, %{source_quality: "primary"})
-      rumour = append!(security, %{source_quality: "awareness", body: "heard at a conference"})
+    test "entries not from a primary source are listed, superseded ones on request",
+         %{security: security} do
+      append!(security, body: "read in the filing")
+      append!(security, body: "heard at a conference", source_quality: "awareness")
 
-      superseded =
-        append!(security, %{
-          source_quality: "unverified",
+      doubted =
+        append!(security,
           body: "later confirmed",
+          source_quality: "unverified",
           as_of: ~D[2026-07-01]
-        })
+        )
 
-      _confirmation =
-        append!(security, %{
-          source_quality: "primary",
-          body: "confirmed on the filing",
-          supersedes_id: superseded.id,
-          as_of: ~D[2026-08-05]
-        })
+      append!(security, body: "confirmed", supersedes_id: doubted.id)
+      other = create_security!(name: "Other Co.", ticker: nil)
 
-      ids = Knowledge.uncorroborated_notes() |> Enum.map(& &1.id)
-      assert rumour.id in ids
-      refute primary.id in ids
-      refute superseded.id in ids
+      append!(other,
+        body: "of another",
+        source_quality: "secondary_multi",
+        as_of: ~D[2026-06-01]
+      )
 
-      assert Knowledge.uncorroborated_notes(include_superseded: true)
-             |> Enum.map(& &1.id)
-             |> Enum.member?(superseded.id)
-    end
-
-    test "expiring_notes/1 lists dated blocks ending within the window" do
-      security = security!()
-      today = ~D[2026-09-03]
-
-      soon =
-        append!(security, %{
-          kind: "decision",
-          body: "buying block",
-          valid_until: Date.add(today, 5)
-        })
-
-      _later =
-        append!(security, %{kind: "decision", body: "lockup", valid_until: Date.add(today, 40)})
-
-      _past =
-        append!(security, %{kind: "decision", body: "expired", valid_until: Date.add(today, -1)})
-
-      lifted =
-        append!(security, %{
-          kind: "decision",
-          body: "lifted later",
-          valid_until: Date.add(today, 3)
-        })
-
-      _lift =
-        append!(security, %{kind: "decision", body: "block lifted", supersedes_id: lifted.id})
-
-      rows = Knowledge.expiring_notes(days: 7, today: today)
-      assert Enum.map(rows, & &1.id) == [soon.id]
-      assert hd(rows).days_until_expiry == 5
-    end
-  end
-
-  # Review round: the closed-set resolution accepts atoms and strings, skips
-  # blanks (validate_required speaks), and rejects everything else; the
-  # thesis-only fields are refused on other kinds; get_note/1 and the
-  # security_id narrowing of the corroboration read.
-  describe "input shapes" do
-    test "closed sets accept atoms, skip blanks, reject other types" do
-      security = security!()
-
-      assert {:ok, note} =
-               Knowledge.append_note(owner(), %{
-                 security_id: security.id,
-                 author: :operator,
-                 kind: :thesis,
-                 body: "  trimmed thesis  ",
-                 source_quality: :primary,
-                 conviction: :low,
-                 source_url: "   ",
-                 as_of: ~D[2026-08-01]
-               })
-
-      assert note.author == :operator and note.kind == :thesis and note.conviction == :low
-      assert note.body == "trimmed thesis"
-      assert note.source_url == nil
-      assert Knowledge.get_note(note.id).id == note.id
-
-      assert {:error, changeset} =
-               Knowledge.append_note(owner(), %{
-                 security_id: security.id,
-                 author: :nobody,
-                 kind: 42,
-                 body: "x",
-                 source_quality: "",
-                 as_of: ~D[2026-08-01]
-               })
-
-      errors = errors_on(changeset)
-      assert errors.author == ["is invalid"]
-      assert errors.kind == ["is invalid"]
-      assert "can't be blank" in errors.source_quality
-
-      assert SecurityNote.authors() == ~w(operator agent local_model)
-      assert SecurityNote.convictions() == ~w(low medium high)
-    end
-
-    test "thesis-only fields are refused on other kinds" do
-      security = security!()
-
-      assert {:error, changeset} =
-               Knowledge.append_note(owner(), %{
-                 security_id: security.id,
-                 author: "agent",
-                 kind: "evidence",
-                 body: "x",
-                 source_quality: "primary",
-                 as_of: ~D[2026-08-01],
-                 conviction: "high",
-                 time_stop: ~D[2027-01-01]
-               })
-
-      assert errors_on(changeset).conviction == ["is only recorded on a thesis entry"]
-      assert errors_on(changeset).time_stop == ["is only recorded on a thesis entry"]
-    end
-
-    test "uncorroborated_notes/1 narrows to one security" do
-      a = security!(name: "A Co.", ticker: "AAA")
-      b = security!(name: "B Co.", ticker: "BBB")
-      append!(a, %{source_quality: "awareness"})
-      append!(b, %{source_quality: "awareness"})
-
-      assert Knowledge.uncorroborated_notes(security_id: a.id) |> Enum.map(& &1.security_id) ==
-               [a.id]
-    end
-
-    test "source_url must be an http(s) URL — a script or data scheme is refused" do
-      security = security!()
-
-      # Closing act, F2: a backslash, which a browser reads as `/` and
-      # RFC 3986 does not, so the shown host and the opened one differ.
-      for bad <- [
-            "javascript:alert(1)",
-            "data:text/html,x",
-            "ftp://x",
-            "not a url",
-            "https://attacker.example\\@ir.example/report"
+      for {options, listed} <- [
+            {[], ["heard at a conference", "of another"]},
+            {[include_superseded: true],
+             ["heard at a conference", "later confirmed", "of another"]},
+            {[security_id: security.id], ["heard at a conference"]},
+            {[security_id: other.id], ["of another"]}
           ] do
-        assert {:error, changeset} =
-                 Knowledge.append_note(owner(), %{
-                   security_id: security.id,
-                   author: "agent",
-                   kind: "evidence",
-                   body: "x",
-                   source_quality: "primary",
-                   as_of: ~D[2026-08-01],
-                   source_url: bad
-                 })
-
-        assert errors_on(changeset).source_url == ["must be an http(s) URL"], bad
+        assert {options, bodies(Knowledge.uncorroborated_notes(options))} == {options, listed}
       end
-
-      assert {:ok, _} =
-               Knowledge.append_note(owner(), %{
-                 security_id: security.id,
-                 author: "agent",
-                 kind: "evidence",
-                 body: "x",
-                 source_quality: "primary",
-                 as_of: ~D[2026-08-01],
-                 source_url: "HTTPS://example.invalid/ir?q=1"
-               })
     end
 
-    # #841: a link longer than the column is a field error, not a Postgrex
-    # 22001 raised out of the insert. ADR-0056 E2 (#1443): the column holds
-    # the 2,048 characters the news parser accepts.
-    test "a source_url longer than the column is a changeset error; one at the limit is stored" do
-      security = security!()
-      prefix = "https://example.invalid/?q="
+    test "blocks that end within the window are listed, the soonest first",
+         %{security: security} do
+      [_, _, _, _, _, lifted] =
+        for days <- [5, 7, 0, 8, -1, 3],
+            do: append!(security, kind: "decision", valid_until: Date.add(@today, days))
 
-      attrs = %{
-        security_id: security.id,
-        author: "agent",
-        kind: "evidence",
-        body: "x",
-        source_quality: "primary",
-        as_of: ~D[2026-08-01]
-      }
+      append!(security, kind: "decision", body: "block lifted", supersedes_id: lifted.id)
 
-      too_long = prefix <> String.duplicate("a", 2049 - String.length(prefix))
-      assert String.length(too_long) == 2049
+      other = create_security!(name: "Other Co.", ticker: nil)
+      append!(other, kind: "decision", valid_until: Date.add(@today, 6))
 
-      assert {:error, changeset} =
-               Knowledge.append_note(owner(), Map.put(attrs, :source_url, too_long))
-
-      assert errors_on(changeset).source_url == ["should be at most 2048 character(s)"]
-
-      at_limit = prefix <> String.duplicate("a", 2048 - String.length(prefix))
-
-      assert {:ok, %{source_url: ^at_limit}} =
-               Knowledge.append_note(owner(), Map.put(attrs, :source_url, at_limit))
+      for {options, days_left} <- [{[], [0, 5, 6, 7]}, {[security_id: security.id], [0, 5, 7]}] do
+        rows = Knowledge.expiring_notes([days: 7, today: @today] ++ options)
+        assert Enum.map(rows, & &1.days_until_expiry) == days_left
+      end
     end
   end
 end
