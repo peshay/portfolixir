@@ -399,7 +399,7 @@ defmodule Portfolixir.Portfolios.ValuationTest do
   #
   # Acceptance criteria:
   # - The cash quote is deployable cash over the positions plus deployable
-  #   cash, 0 where there is nothing to value.
+  #   cash: 1 where cash is all there is, 0 where there is nothing to value.
   # - Deployable is a free_cash account that is not overdrawn. A credit line
   #   never is, drawn or not, and a reserve is not.
   # - The total cash spans every account, so what I owe reduces it.
@@ -417,8 +417,9 @@ defmodule Portfolixir.Portfolios.ValuationTest do
 
     assert read.() == ["0", "0", "0", "0", "0"]
 
-    # 1000 paid in, 800 of it spent on shares.
+    # 1000 paid in, then 800 of it spent on shares.
     deposit!(world, "1000", ~D[2026-01-01])
+    assert read.() == ["0", "1000", "1000", "1000", "1"]
     buy!(world, security, quantity: "10", price: "80")
     assert read.() == ["800", "200", "200", "1000", "0.2"]
 
