@@ -9,7 +9,6 @@ defmodule Portfolixir.Catalog.QuotesMetricsTest do
 
   alias Portfolixir.Catalog
   alias Portfolixir.Catalog.Quotes
-  alias Portfolixir.Catalog.SecurityFields
   alias Portfolixir.Clock
 
   # User story (#1473, ADR-0051's amendment of 2026-11-21; ADR-0047's
@@ -105,8 +104,8 @@ defmodule Portfolixir.Catalog.QuotesMetricsTest do
   # Acceptance criteria:
   # - Sorted by performance_1y or performance_1m, both stale securities come
   #   last in both directions, in name order, and the fresh ones by their
-  #   figure.
-  # - Both are fields the list, and with it the API, takes as a sort.
+  #   figure. That the API takes both as a sort is
+  #   api/v1/security_controller_test.exs.
   test "a sort by a trailing return puts a security without it last" do
     for {name, closes} <- [
           {"Fresh Alpha AG", [{-400, "30"}, {-45, "90"}, {-1, "100"}]},
@@ -118,14 +117,11 @@ defmodule Portfolixir.Catalog.QuotesMetricsTest do
       put_quotes!(security, for({offset, close} <- closes, do: {day(offset), close}))
     end
 
-    sortable = Enum.map(SecurityFields.sortable(), & &1.key)
-
     for key <- [:performance_1y, :performance_1m],
         {direction, fresh} <- [
           desc: ["Fresh Alpha AG", "Fresh Beta AG"],
           asc: ["Fresh Beta AG", "Fresh Alpha AG"]
         ] do
-      assert key in sortable
       rows = Catalog.list_securities_with_metrics(sort: {key, direction})
 
       assert Enum.map(rows, & &1.security.name) == fresh ++ ["Stale Month AG", "Stale Year AG"],

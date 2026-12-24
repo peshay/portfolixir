@@ -4,13 +4,21 @@ defmodule PortfolixirWeb.Api.V1.SecurityControllerTest do
   use PortfolixirWeb.ConnCase, async: true
 
   import Portfolixir.WorldFixtures,
-    only: [base_world: 0, create_security!: 1, deliver_untraded!: 3, delivery!: 5]
+    only: [
+      base_world: 0,
+      create_security!: 1,
+      day: 1,
+      deliver_untraded!: 3,
+      delivery!: 5,
+      put_quotes!: 2
+    ]
 
   import PortfolixirWeb.ConnCase,
     only: [api_data: 1, api_data: 2, api_errors: 1, api_request: 3]
 
   alias Portfolixir.Actor
   alias Portfolixir.Catalog
+  alias Portfolixir.Catalog.SecurityFields
 
   # User story (#572, #839, #1103):
   # As the operating agent,
@@ -153,5 +161,41 @@ defmodule PortfolixirWeb.Api.V1.SecurityControllerTest do
           do: row["id"]
 
     assert walked == securities |> Enum.map(& &1.id) |> Enum.sort()
+  end
+
+  # User story (#1525, R-021; the order itself is catalog_test.exs and
+  # catalog/quotes_metrics_test.exs):
+  # As the operator's agent sorting the securities list,
+  # I want every sort the list on the page offers, a trailing return among
+  # them,
+  # so that I read the securities in the order the operator sees.
+  #
+  # Acceptance criteria:
+  # - Every sortable field of the registry is answered in both directions, in
+  #   the Catalog's order.
+  # - By the 1M and the 1Y return that order is not the ids'.
+  test "the list is sorted by every field the page sorts by" do
+    [slow, fast] =
+      for {name, year_ago, month_ago} <- [{"Slow AG", "90", "95"}, {"Fast AG", "50", "80"}] do
+        security = create_security!(name: name, ticker: nil)
+        put_quotes!(security, [{day(-400), year_ago}, {day(-45), month_ago}, {day(-1), "100"}])
+        security.id
+      end
+
+    sorted = fn key, direction ->
+      "/api/v1/securities" |> api_data(sort: key, direction: direction) |> Enum.map(& &1["id"])
+    end
+
+    keys = Enum.map(SecurityFields.sortable(), & &1.key)
+
+    for key <- keys, direction <- [:asc, :desc] do
+      listed = Catalog.list_securities_with_metrics(sort: {key, direction})
+      assert sorted.(key, direction) == Enum.map(listed, & &1.security.id), "#{key} #{direction}"
+    end
+
+    for key <- [:performance_1m, :performance_1y] do
+      assert key in keys
+      assert sorted.(key, :desc) == [fast, slow], "#{key}"
+    end
   end
 end
