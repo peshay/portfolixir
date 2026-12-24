@@ -2,9 +2,9 @@ defmodule Portfolixir.CrashFixtures do
   @moduledoc """
   A crash benchmark with its falls, and the securities that fell with it.
 
-  A module that calls `crash_world!/0` or `bear_market_world!/0` chooses the
-  crash benchmark, so it joins `group: :crash_benchmark`
-  (`Portfolixir.LockTable` row 27).
+  A module that calls `crash_world!/0`, `bear_market_world!/0` or
+  `choose_crash_benchmark!/1` chooses the crash benchmark, so it joins
+  `group: :crash_benchmark` (`Portfolixir.LockTable` row 27).
   """
   import Portfolixir.WorldFixtures,
     only: [
@@ -20,6 +20,12 @@ defmodule Portfolixir.CrashFixtures do
   alias Portfolixir.Actor
   alias Portfolixir.Crashes
   alias Portfolixir.Settings
+
+  @doc "Chooses `security` as the crash benchmark; `nil` chooses none."
+  def choose_crash_benchmark!(security) do
+    {:ok, _} = Settings.set_crash_benchmark(Actor.owner_ui(), security && security.id)
+    :ok
+  end
 
   @doc """
   An index chosen as the crash benchmark, and the key of each of its three
@@ -68,7 +74,7 @@ defmodule Portfolixir.CrashFixtures do
 
     deposit!(world, "10000", day(-720))
     buy!(world, held, quantity: "10", price: "45", date: day(-720))
-    {:ok, _} = Settings.set_crash_benchmark(Actor.owner_ui(), index.id)
+    choose_crash_benchmark!(index)
 
     keys =
       Map.new([old: -700, dip: -60, running: -35], fn {window, start} ->
@@ -155,7 +161,7 @@ defmodule Portfolixir.CrashFixtures do
     deposit!(world, "10000", ~D[2021-05-04])
     buy!(world, faller, quantity: "10", price: "45", date: ~D[2021-05-04])
     buy!(world, riser, quantity: "10", price: "19", date: ~D[2021-05-04])
-    {:ok, _} = Settings.set_crash_benchmark(Actor.owner_ui(), index.id)
+    choose_crash_benchmark!(index)
 
     Map.merge(world, %{
       index: index,

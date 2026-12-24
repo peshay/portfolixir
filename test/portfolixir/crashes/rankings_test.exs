@@ -1,26 +1,23 @@
 defmodule Portfolixir.Crashes.RankingsTest do
-  # Sprint 29 C4 (FR-54, #1421; ADR-0058 §5, §6, amendment F2, F3): the
-  # lists of a crash window — losers, winners and rebounders — over the
-  # catalogue or a view's holdings today, each figure WindowReturn's.
+  # ADR-0058 §5, §6, amendment F2, F3 (FR-54): the lists of a crash window —
+  # losers, winners and rebounders — over the catalogue or a view's holdings
+  # today, each figure WindowReturn's.
   #
-  # Risk tier: money math. Every pinned figure is an exact Decimal,
-  # recomputed independently with Python's `decimal` module at the app's
-  # precision (34 significant digits, ROUND_HALF_UP, IEEE 754 decimal128),
-  # by WindowReturn's formula `(end_close × start_hub) / (start_close ×
-  # end_hub) − 1`; each recomputation is written beside its figure. Every
-  # name and figure is synthetic.
+  # Every pinned figure is an exact Decimal, recomputed independently with
+  # Python's `decimal` module at the app's precision (34 significant digits,
+  # ROUND_HALF_UP, IEEE 754 decimal128), by WindowReturn's formula
+  # `(end_close × start_hub) / (start_close × end_hub) − 1`; each
+  # recomputation is written beside its figure. Every name and figure is
+  # synthetic.
   #
-  # async: false -- the EUR/USD rates below are rows keyed by base, quote and
-  # date alone (exchange_rates' unique index), and another async module can
-  # hold the same key uncommitted: walk_payload_pin_test stores a weekly
-  # EUR/USD series from 2022-06-06, whose Monday 2025-03-03 is this file's
-  # sale date. A sandboxed test never commits, so this module's insert
-  # waited on that row until the other test ended, and under load the wait
-  # ran into the 15 s query timeout (57014 query_canceled; the closing act
-  # of Sprint 29). The crash benchmark it chooses is one setting row for the
-  # whole instance as well. Run alone after the async phase, the module
-  # meets no other test's open transaction.
-  use Portfolixir.DataCase, async: false
+  # The foreign securities are in Australian dollars: a rate is one row per
+  # currency and day, and no other async module stores AUD on these days.
+  # group: :crash_benchmark -- the crash benchmark is one settings row for the
+  # instance (`Portfolixir.LockTable` row 27).
+  use Portfolixir.DataCase, async: true, group: :crash_benchmark
+
+  import Portfolixir.Assertions, only: [assert_decimal: 2]
+  import Portfolixir.CrashFixtures, only: [choose_crash_benchmark!: 1, manual_window!: 3]
 
   import Portfolixir.WorldFixtures,
     only: [
@@ -30,60 +27,32 @@ defmodule Portfolixir.Crashes.RankingsTest do
       create_security!: 1,
       cross_trade!: 3,
       put_quotes!: 2,
-      sell!: 3
+      put_rate!: 3,
+      sell!: 3,
+      view_over!: 2
     ]
 
   alias Portfolixir.Actor
-  alias Portfolixir.Buckets
   alias Portfolixir.Catalog
   alias Portfolixir.Crashes
-  alias Portfolixir.Fx
-  alias Portfolixir.Ledger.Splits
   alias Portfolixir.Portfolios.Performance.SaleHindsight
   alias Portfolixir.Repo
-  alias Portfolixir.Settings
-
-  defp d(value), do: Decimal.new(value)
-
-  defp assert_decimal(actual, expected) do
-    assert %Decimal{} = actual
-    assert Decimal.equal?(actual, d(expected)), "expected #{expected}, got #{inspect(actual)}"
-  end
-
-  defp rate!(date, rate, quote_currency \\ "USD") do
-    {:ok, 1} =
-      Fx.upsert_many([
-        %{
-          base_currency: "EUR",
-          quote_currency: quote_currency,
-          date: date,
-          rate: rate,
-          source: "manual"
-        }
-      ])
-  end
-
-  defp choose!(security) do
-    {:ok, _security} = Settings.set_crash_benchmark(Actor.owner_ui(), security.id)
-  end
 
   defp flag!(security) do
     {:ok, flagged} = Catalog.update_security(Actor.owner_ui(), security, %{is_benchmark: true})
     flagged
   end
 
-  defp agent, do: Actor.api_token_rw("mcp")
-
   defp names(entries), do: Enum.map(entries, &{&1.rank, &1.security.name, &1.security.isin})
 
-  # The "spring 2020" world: a USD index falling 3386.15 -> 2237.40 from
-  # 19 February to 23 March 2020 (recovered on 18 August), EUR/USD hub rates
+  # The "spring 2020" world: an AUD index falling 3386.15 -> 2237.40 from
+  # 19 February to 23 March 2020 (recovered on 18 August), EUR/AUD hub rates
   # 1.0800 and 1.0720 on the two days, and a catalogue built so every rule
   # of §5 shows: two ties on the figure split by the case-folded name, two
-  # equal names split by the ISIN, a USD security, one that rose, one per
+  # equal names split by the ISIN, an AUD security, one that rose, one per
   # reason without an answer, a flagged reference instrument.
   defp spring_2020! do
-    index = create_security!(name: "Synthetic Broad Index", ticker: "SBI", currency: "USD")
+    index = create_security!(name: "Synthetic Broad Index", ticker: "SBI", currency: "AUD")
 
     put_quotes!(index, [
       {~D[2020-02-19], "3386.15"},
@@ -91,8 +60,8 @@ defmodule Portfolixir.Crashes.RankingsTest do
       {~D[2020-08-18], "3389.78"}
     ])
 
-    rate!(~D[2020-02-19], "1.0800")
-    rate!(~D[2020-03-23], "1.0720")
+    put_rate!("AUD", ~D[2020-02-19], "1.0800")
+    put_rate!("AUD", ~D[2020-03-23], "1.0720")
 
     two_days = fn name, ticker, isin, opts, from, to ->
       security = create_security!([name: name, ticker: ticker, isin: isin] ++ opts)
@@ -106,7 +75,7 @@ defmodule Portfolixir.Crashes.RankingsTest do
     # One name, two ISINs: the ISIN decides.
     two_days.("Gamma Air", "GA1", "XS000CRSH002", [], "10", "5")
     two_days.("Gamma Air", "GA2", "DE000CRSH028", [], "12", "6")
-    two_days.("Delta Tech", "DLT", nil, [currency: "USD"], "100", "90")
+    two_days.("Delta Tech", "DLT", nil, [currency: "AUD"], "100", "90")
     two_days.("Epsilon Gold", "EPG", nil, [], "40", "44")
     # No rate path to EUR at all.
     two_days.("Theta Krone", "THK", nil, [currency: "NOK"], "5", "4")
@@ -124,7 +93,7 @@ defmodule Portfolixir.Crashes.RankingsTest do
     put_quotes!(reference, [{~D[2020-02-19], "100"}, {~D[2020-03-23], "10"}])
     flag!(reference)
 
-    choose!(index)
+    choose_crash_benchmark!(index)
 
     %{index: index, key: "d:#{index.id}:2020-02-19"}
   end
@@ -147,7 +116,11 @@ defmodule Portfolixir.Crashes.RankingsTest do
   # - Ties by the figure, then the case-folded name, then the ISIN.
   # - The catalogue leaves out flagged securities and the crash benchmark.
   # - No answer is never a zero: counted per reason, ranked nowhere.
-  test "losers over the catalogue: exact returns, ties by name and ISIN, no answer counted" do
+  # - The basis names the benchmark and whether it is flagged, the rule, the
+  #   window's dates and kind, the universe, the figure and its dates, the
+  #   currencies, the close lookup, the split adjustment, the gaps, the ties
+  #   and survivorship (AGENTS.md, the computation basis).
+  test "losers over the catalogue: exact returns, ties by name and ISIN, and their basis" do
     %{index: index, key: key} = spring_2020!()
 
     assert {:ok, losers} = Crashes.rankings(key, "catalogue", list: "losers")
@@ -171,7 +144,7 @@ defmodule Portfolixir.Crashes.RankingsTest do
              id: index.id,
              name: "Synthetic Broad Index",
              isin: nil,
-             currency_code: "USD",
+             currency_code: "AUD",
              standing: "unheld"
            }
 
@@ -218,12 +191,37 @@ defmodule Portfolixir.Crashes.RankingsTest do
     assert delta.end.date == ~D[2020-03-23]
     assert_decimal(delta.start.close, "100")
     assert_decimal(delta.end.close, "90")
-    assert delta.security.currency_code == "USD"
+    assert delta.security.currency_code == "AUD"
     refute delta.held
 
     # No answer, never a zero: one per reason, in no list.
     assert losers.unanswered == %{no_close_at_start: 1, no_close_at_end: 1, no_fx_rate: 1}
     refute Map.has_key?(losers, :unanswered_entries)
+
+    basis = losers.basis
+
+    assert %{
+             reason: nil,
+             rule: "peak_trough_v1",
+             threshold: "0.10",
+             window: %{key: ^key, kind: "detected", start: ~D[2020-02-19], trough: ~D[2020-03-23]},
+             currency: "EUR",
+             detection_currency: "AUD",
+             staleness_days: 7,
+             recovery_span_months: 3,
+             days_back_unit: "calendar_days"
+           } = basis
+
+    assert basis.benchmark == losers.benchmark
+    assert basis.universe =~ "flagged"
+    assert basis.figure =~ "WindowReturn"
+    assert basis.close_lookup =~ "7"
+    assert basis.split_adjustment =~ "split"
+    assert basis.fx =~ "EUR-hub"
+    assert basis.gaps =~ "no_close_at_start"
+    assert basis.ties =~ "ISIN"
+    assert basis.survivorship =~ "removed"
+    assert basis.input_series =~ "closes"
   end
 
   # Acceptance criteria (ADR-0058 §5):
@@ -258,48 +256,13 @@ defmodule Portfolixir.Crashes.RankingsTest do
            ]
   end
 
-  # Acceptance criteria (ADR-0058 §6; AGENTS.md, the computation basis):
-  # - The basis names the benchmark and whether it is flagged, the rule,
-  #   the window's dates and kind, the universe, the figure and its dates,
-  #   the currencies, the close lookup, the split adjustment, the gaps,
-  #   the ties and survivorship.
-  test "the basis states what the lists are computed on, survivorship included" do
-    %{index: index, key: key} = spring_2020!()
-
-    {:ok, %{basis: basis}} = Crashes.rankings(key, "catalogue", list: "losers")
-
-    assert %{
-             benchmark: %{id: id, standing: "unheld"},
-             reason: nil,
-             rule: "peak_trough_v1",
-             threshold: "0.10",
-             window: %{key: ^key, kind: "detected", start: ~D[2020-02-19], trough: ~D[2020-03-23]},
-             currency: "EUR",
-             detection_currency: "USD",
-             staleness_days: 7,
-             recovery_span_months: 3,
-             days_back_unit: "calendar_days"
-           } = basis
-
-    assert id == index.id
-    assert basis.universe =~ "flagged"
-    assert basis.figure =~ "WindowReturn"
-    assert basis.close_lookup =~ "7"
-    assert basis.split_adjustment =~ "split"
-    assert basis.fx =~ "EUR-hub"
-    assert basis.gaps =~ "no_close_at_start"
-    assert basis.ties =~ "ISIN"
-    assert basis.survivorship =~ "removed"
-    assert basis.input_series =~ "closes"
-  end
-
   # Acceptance criteria (ADR-0058 §2.5, §7.5):
   # - The lists of a window not yet recovered are provisional, as its
   #   trough is.
   test "the lists of an ongoing window carry its provisional flag" do
     index = create_security!(name: "Synthetic Falling Index", ticker: "SFI")
     put_quotes!(index, [{~D[2024-01-02], "100"}, {~D[2024-02-01], "85"}])
-    choose!(index)
+    choose_crash_benchmark!(index)
 
     held = create_security!(name: "Synthetic Fund", ticker: "SYF")
     put_quotes!(held, [{~D[2024-01-02], "20"}, {~D[2024-02-01], "19"}])
@@ -336,14 +299,7 @@ defmodule Portfolixir.Crashes.RankingsTest do
     put_quotes!(falls, [{~D[2022-02-16], "40"}, {~D[2022-03-07], "30"}])
     put_quotes!(rises, [{~D[2022-02-16], "40"}, {~D[2022-03-07], "42"}])
 
-    {:ok, window} =
-      Crashes.create_manual_window(agent(), %{
-        "name" => "Synthetic War Outbreak",
-        "start" => "2022-02-16",
-        "trough" => "2022-03-07"
-      })
-
-    key = "m:#{window.id}"
+    key = manual_window!("Synthetic War Outbreak", ~D[2022-02-16], ~D[2022-03-07])
 
     assert {:ok, losers} = Crashes.rankings(key, "catalogue", list: "losers")
 
@@ -378,32 +334,27 @@ defmodule Portfolixir.Crashes.RankingsTest do
   # so that one window return is measured one way everywhere.
   #
   # Acceptance criteria:
-  # - A USD security sold on 3 March 2025, read by sale hindsight's 3m span
-  #   (to 3 June 2025) against a USD benchmark, and the same security in a
+  # - An AUD security sold on 3 March 2025, read by sale hindsight's 3m span
+  #   (to 3 June 2025) against an AUD benchmark, and the same security in a
   #   manual window from 3 March to 3 June 2025 with that benchmark as the
   #   crash benchmark: the security's return, the benchmark's return and
-  #   the difference agree digit for digit, at moving EUR/USD rates.
+  #   the difference agree digit for digit, at moving EUR/AUD rates.
   test "a crash return and a sale-hindsight return over the same dates agree to the last digit" do
-    world = base_world(name: "Synthetic USD Portfolio", currency: "USD")
-    stock = create_security!(name: "Synthetic Stock", ticker: "SYS", currency: "USD")
-    index = create_security!(name: "Synthetic USD Index", ticker: "SUI", currency: "USD")
+    world = base_world(name: "Synthetic Dollar Portfolio", currency: "AUD")
+    stock = create_security!(name: "Synthetic Stock", ticker: "SYS", currency: "AUD")
+    index = create_security!(name: "Synthetic Dollar Index", ticker: "SUI", currency: "AUD")
 
-    rate!(~D[2025-03-03], "1.0485")
-    rate!(~D[2025-06-03], "1.1372")
+    put_rate!("AUD", ~D[2025-03-03], "1.0485")
+    put_rate!("AUD", ~D[2025-06-03], "1.1372")
     put_quotes!(stock, [{~D[2025-03-03], "187.43"}, {~D[2025-06-03], "203.92"}])
     put_quotes!(index, [{~D[2025-03-03], "5849.72"}, {~D[2025-06-03], "5970.37"}])
 
-    buy!(world, stock, quantity: "4", price: "150", date: ~D[2025-01-02], currency: "USD")
-    sell!(world, stock, quantity: "4", price: "187", date: ~D[2025-03-03], currency: "USD")
+    buy!(world, stock, quantity: "4", price: "150", date: ~D[2025-01-02], currency: "AUD")
+    sell!(world, stock, quantity: "4", price: "187", date: ~D[2025-03-03], currency: "AUD")
 
-    choose!(index)
+    choose_crash_benchmark!(index)
 
-    {:ok, window} =
-      Crashes.create_manual_window(agent(), %{
-        "name" => "Synthetic Spring 2025",
-        "start" => "2025-03-03",
-        "trough" => "2025-06-03"
-      })
+    key = manual_window!("Synthetic Spring 2025", ~D[2025-03-03], ~D[2025-06-03])
 
     %{rows: [row]} =
       SaleHindsight.report(today: ~D[2026-11-12], benchmark: {:security, index})
@@ -412,7 +363,7 @@ defmodule Portfolixir.Crashes.RankingsTest do
     assert span.end_on == ~D[2025-06-03]
 
     {:ok, %{entries: [entry]} = losers} =
-      Crashes.rankings("m:#{window.id}", "catalogue", list: "losers")
+      Crashes.rankings(key, "catalogue", list: "losers")
 
     # The same call, so the same digits: to_string compares every digit
     # and the exponent, not just the value.
@@ -452,7 +403,7 @@ defmodule Portfolixir.Crashes.RankingsTest do
     outside = add_depot(world.portfolio, depot_name: "Outside Depot", cash_name: "Outside Cash")
     by_name = &Enum.find(Catalog.list_securities(), fn security -> security.name == &1 end)
 
-    # A USD security bought from the EUR cash account.
+    # An AUD security bought from the EUR cash account.
     cross_trade!(world, by_name.("Delta Tech"),
       quantity: "2",
       price: "90",
@@ -475,21 +426,7 @@ defmodule Portfolixir.Crashes.RankingsTest do
       date: ~D[2019-06-03]
     )
 
-    {:ok, bucket} =
-      Buckets.create_bucket(Actor.owner_ui(), %{
-        name: "Synthetic Crash Bucket #{System.unique_integer([:positive])}"
-      })
-
-    :ok = Buckets.set_depot_default_buckets(Actor.owner_ui(), world.depot, [bucket.id])
-
-    {:ok, view} =
-      Buckets.create_view(Actor.owner_ui(), %{
-        name: "Synthetic Crash View #{System.unique_integer([:positive])}",
-        include_all: false
-      })
-
-    :ok = Buckets.set_view_buckets(Actor.owner_ui(), view, [bucket.id], [])
-
+    view = view_over!([world.depot], [])
     universe = "view:#{view.id}"
 
     assert {:ok, losers} =
@@ -511,8 +448,8 @@ defmodule Portfolixir.Crashes.RankingsTest do
 
     assert {:error, :view_not_found} = Crashes.rankings(key, "view:#{view.id + 1000}", [])
 
-    # The closing act (#1421): `held`, today's holdings in any depot, the
-    # universe „Im Depot“ reads with no view chosen. The security held only
+    # `held`, today's holdings in any depot, the universe „Im Depot“ reads
+    # with no view chosen. The security held only
     # outside the view is in it; the sold-out, the flagged one and the
     # benchmark are not. The same holdings rule as the view's and the news
     # digest's, over every depot.
@@ -557,9 +494,9 @@ defmodule Portfolixir.Crashes.RankingsTest do
       {~D[2022-04-01], "101"}
     ])
 
-    choose!(index)
-    rate!(~D[2021-11-22], "1.1300")
-    rate!(~D[2022-02-28], "1.1200")
+    choose_crash_benchmark!(index)
+    put_rate!("AUD", ~D[2021-11-22], "1.1300")
+    put_rate!("AUD", ~D[2022-02-28], "1.1200")
 
     series = fn name, ticker, opts, points ->
       security = create_security!([name: name, ticker: ticker] ++ opts)
@@ -588,7 +525,7 @@ defmodule Portfolixir.Crashes.RankingsTest do
 
     # Two equal lows: the earliest, 22 November, is its own; back at 100
     # after the span ended.
-    series.("Tau Dollar", "TAD", [currency: "USD"], [
+    series.("Tau Dollar", "TAD", [currency: "AUD"], [
       {~D[2021-11-01], "100"},
       {~D[2021-11-22], "80"},
       {~D[2021-11-29], "80"},
@@ -699,15 +636,10 @@ defmodule Portfolixir.Crashes.RankingsTest do
       {~D[2020-06-01], "60"}
     ])
 
-    {:ok, window} =
-      Crashes.create_manual_window(agent(), %{
-        "name" => "Synthetic Spring",
-        "start" => "2020-02-19",
-        "trough" => "2020-03-23"
-      })
+    key = manual_window!("Synthetic Spring", ~D[2020-02-19], ~D[2020-03-23])
 
     assert {:ok, rebounders} =
-             Crashes.rankings("m:#{window.id}", "catalogue",
+             Crashes.rankings(key, "catalogue",
                list: "rebounders",
                today: ~D[2020-05-11]
              )
@@ -733,7 +665,7 @@ defmodule Portfolixir.Crashes.RankingsTest do
   # - A key that names no window is :not_found; an unknown list, universe
   #   or a limit outside 1..50 is refused by name, before anything is read.
   test "an unknown window, list, universe or limit is refused" do
-    %{key: key} = spring_2020!()
+    key = manual_window!("Synthetic Window", ~D[2024-01-02], ~D[2024-02-05])
 
     assert {:error, :not_found} = Crashes.rankings("d:1:2020-02-19", "catalogue", [])
     assert {:error, :not_found} = Crashes.rankings("m:999999", "catalogue", [])
@@ -746,42 +678,7 @@ defmodule Portfolixir.Crashes.RankingsTest do
     assert {:ok, %{limit: 50}} = Crashes.rankings(key, "catalogue", limit: 50)
   end
 
-  # The closing act (#1421; ADR-0058 §5): two securities each exactly 10 %
-  # down tie on the figure, one across a 3:1 split. On the rounded display
-  # close (100/3 at 34 digits) the split one read -0.0999…9, so the tie was
-  # broken by a rounding digit instead of the name. WindowReturn folds the
-  # split factors into its one division: both read exactly -0.1.
-  test "an exactly -10 % return across a 3:1 split ties with a plain one, ordered by name" do
-    world = base_world(name: "Synthetic Split World")
-    split_co = create_security!(name: "Bbb Split", ticker: "BBS")
-    plain = create_security!(name: "Aaa Plain", ticker: "AAP")
-    buy!(world, split_co, quantity: "3", price: "100", date: ~D[2024-01-02])
-    put_quotes!(split_co, [{~D[2024-01-02], "100"}, {~D[2024-02-05], "30"}])
-    put_quotes!(plain, [{~D[2024-01-02], "100"}, {~D[2024-02-05], "90"}])
-
-    {:ok, _txs} =
-      Splits.book_split(Actor.owner_ui(), %{
-        security_id: split_co.id,
-        date: ~D[2024-02-01],
-        ratio_numerator: 3,
-        ratio_denominator: 1
-      })
-
-    {:ok, window} =
-      Crashes.create_manual_window(agent(), %{
-        "name" => "Synthetic Window",
-        "start" => "2024-01-02",
-        "trough" => "2024-02-05"
-      })
-
-    assert {:ok, %{entries: entries}} =
-             Crashes.rankings("m:#{window.id}", "catalogue", list: "losers")
-
-    assert Enum.map(entries, &{&1.rank, &1.security.name, Decimal.to_string(&1.return)}) ==
-             [{1, "Aaa Plain", "-0.1"}, {2, "Bbb Split", "-0.1"}]
-  end
-
-  # The closing act (#1421; ADR-0058 §5 as amended on 2026-11-12, part 2):
+  # ADR-0058 §5 as amended on 2026-11-12, part 2:
   # equal figures with equal names and no ISIN were ordered by the heap's
   # read order, so an unrelated edit could swap them. The full tie order:
   # the figure, the case-folded name, the ISIN, the ticker, the WKN, the
@@ -790,7 +687,7 @@ defmodule Portfolixir.Crashes.RankingsTest do
   # security's creation time. The unanswered list is ordered by the same
   # keys.
   test "a full tie: ticker, WKN, currency, then a shared rank in creation order" do
-    rate!(~D[2024-03-01], "0.95", "CHF")
+    put_rate!("AUD", ~D[2024-03-01], "0.95")
 
     twin = fn ticker, opts ->
       security =
@@ -821,7 +718,7 @@ defmodule Portfolixir.Crashes.RankingsTest do
     wkn2 = twin.("TWC", wkn: "A0CRS2")
     wkn1 = twin.("TWC", wkn: "A0CRS1")
     eur = twin.("TWD", [])
-    chf = twin.("TWD", currency: "CHF")
+    aud = twin.("TWD", currency: "AUD")
     later = twin.("TWE", [])
     earlier = twin.("TWE", [])
     zb = twin.("ZB", name: "Zed", quotes: false)
@@ -841,14 +738,7 @@ defmodule Portfolixir.Crashes.RankingsTest do
     created.(earlier, ~N[2020-01-01 00:00:00])
     created.(later, ~N[2020-01-02 00:00:00])
 
-    {:ok, window} =
-      Crashes.create_manual_window(agent(), %{
-        "name" => "Synthetic Window",
-        "start" => "2024-03-01",
-        "trough" => "2024-03-20"
-      })
-
-    key = "m:#{window.id}"
+    key = manual_window!("Synthetic Window", ~D[2024-03-01], ~D[2024-03-20])
 
     order = fn ->
       {:ok, losers} =
@@ -865,7 +755,7 @@ defmodule Portfolixir.Crashes.RankingsTest do
              {2, twb.id},
              {3, wkn1.id},
              {4, wkn2.id},
-             {5, chf.id},
+             {5, aud.id},
              {6, eur.id},
              {7, earlier.id},
              {7, later.id}

@@ -1,33 +1,23 @@
 defmodule Portfolixir.Crashes.NamesTest do
-  # Sprint 29 C3 (FR-54, #1421; ADR-0058 §3): a detected window is named by
-  # its key, d:<benchmark>:<start>; the name is stored with that key and
-  # journaled, never moves the window's dates, and is never re-attached to
-  # another window by a guess. Risk tier: money math. Every name and figure
-  # is synthetic.
-  # group: :crash_benchmark -- the async modules that choose the crash
-  # benchmark never run at the same time (the closing act of Sprint 29). The
-  # choice is one settings row for the instance (settings_key_index), taken
-  # under an advisory lock on its key, and a sandboxed test never commits: a
-  # module choosing beside another one waited on the other's lock and row
-  # until that test ended, into the 15 s query timeout under load. The key
-  # is the setting's, so no fixture of a test's own avoids it.
+  # ADR-0058 §3 (FR-54): a detected window is named by its key,
+  # d:<benchmark>:<start>; the name is stored with that key and journaled,
+  # never moves the window's dates, and is never re-attached to another window
+  # by a guess. That such a write moves no derived figure stands in
+  # derived/knowledge_radius_test.exs. Every name and figure is synthetic.
+  # group: :crash_benchmark -- the crash benchmark is one settings row for the
+  # instance (`Portfolixir.LockTable` row 27).
   use Portfolixir.DataCase, async: true, group: :crash_benchmark
 
+  import Portfolixir.CrashFixtures, only: [choose_crash_benchmark!: 1]
   import Portfolixir.WorldFixtures, only: [create_security!: 1, put_quotes!: 2]
 
   alias Portfolixir.Actor
   alias Portfolixir.Crashes
   alias Portfolixir.Crashes.WindowName
-  alias Portfolixir.Derived.BlastRadius
   alias Portfolixir.Input.BoundedDate
   alias Portfolixir.Journal
-  alias Portfolixir.Settings
 
   defp agent, do: Actor.api_token_rw("mcp")
-
-  defp choose!(security) do
-    {:ok, _security} = Settings.set_crash_benchmark(Actor.owner_ui(), security.id)
-  end
 
   # One fall of 33.9 % from 19 February 2020, recovered on 18 August.
   defp spring_index! do
@@ -72,7 +62,7 @@ defmodule Portfolixir.Crashes.NamesTest do
   #   write is journaled under its actor (create, update, delete).
   test "a detected window is named, renamed and unnamed by its key, journaled under its actor" do
     index = spring_index!()
-    choose!(index)
+    choose_crash_benchmark!(index)
     key = "d:#{index.id}:2020-02-19"
 
     assert names(Crashes.list_windows()) == [{key, nil}]
@@ -126,7 +116,7 @@ defmodule Portfolixir.Crashes.NamesTest do
     assert Crashes.name_window(agent(), "d:#{index.id}:2020-02-19", attrs) ==
              {:error, :not_found}
 
-    choose!(index)
+    choose_crash_benchmark!(index)
 
     for key <- [
           "d:#{index.id}:2020-02-20",
@@ -153,7 +143,7 @@ defmodule Portfolixir.Crashes.NamesTest do
   #   written.
   test "a name is one visible line of at most 80 characters, and an unknown field is refused" do
     index = spring_index!()
-    choose!(index)
+    choose_crash_benchmark!(index)
     key = "d:#{index.id}:2020-02-19"
 
     assert {:error, blank} = Crashes.name_window(agent(), key, %{"name" => "  "})
@@ -188,7 +178,7 @@ defmodule Portfolixir.Crashes.NamesTest do
     assert String.length(eighty) == 80
   end
 
-  # The closing act (#1421): the key's start is a stored date like every
+  # The key's start is a stored date like every
   # other, so the changeset bounds it (Portfolixir.Input.BoundedDate) even
   # though the context, not the caller, puts it.
   test "a name's key start is bounded like every stored date" do
@@ -211,7 +201,7 @@ defmodule Portfolixir.Crashes.NamesTest do
   # - The name can be deleted by its stored key.
   test "a name whose key loses its window is listed unmatched, never re-attached" do
     index = spring_index!()
-    choose!(index)
+    choose_crash_benchmark!(index)
     old_key = "d:#{index.id}:2020-02-19"
     {:ok, _named} = Crashes.name_window(agent(), old_key, %{"name" => "Synthetic Spring Fall"})
 
@@ -252,11 +242,11 @@ defmodule Portfolixir.Crashes.NamesTest do
   test "a benchmark switch hides the names under unmatched_names and switching back restores them" do
     spring = spring_index!()
     bear = bear_index!()
-    choose!(spring)
+    choose_crash_benchmark!(spring)
     spring_key = "d:#{spring.id}:2020-02-19"
     {:ok, _named} = Crashes.name_window(agent(), spring_key, %{"name" => "Synthetic Spring Fall"})
 
-    choose!(bear)
+    choose_crash_benchmark!(bear)
     bear_key = "d:#{bear.id}:2022-01-03"
 
     assert %{detected: [bear_window], unmatched_names: [hidden]} = Crashes.list_windows()
@@ -273,7 +263,7 @@ defmodule Portfolixir.Crashes.NamesTest do
 
     {:ok, _named} = Crashes.name_window(agent(), bear_key, %{"name" => "Synthetic Bear Market"})
 
-    {:ok, nil} = Settings.set_crash_benchmark(Actor.owner_ui(), nil)
+    choose_crash_benchmark!(nil)
 
     assert %{detected: [], reason: "no_crash_benchmark", unmatched_names: unmatched} =
              Crashes.list_windows()
@@ -281,17 +271,9 @@ defmodule Portfolixir.Crashes.NamesTest do
     assert Enum.map(unmatched, &{&1.key, &1.for_current_benchmark}) ==
              [{spring_key, false}, {bear_key, false}]
 
-    choose!(spring)
+    choose_crash_benchmark!(spring)
 
     assert %{detected: [window], unmatched_names: [%{key: ^bear_key}]} = Crashes.list_windows()
     assert {window.key, window.name} == {spring_key, "Synthetic Spring Fall"}
-  end
-
-  # Acceptance criteria (ADR-0039; ADR-0032 §3.3's allowlist):
-  # - A name write resolves to no portfolio and no security: a name is no
-  #   figure, and the rankings read it at request time.
-  test "a name write moves no derived figure" do
-    assert BlastRadius.for_write("crash_window_name", %WindowName{}) == []
-    assert BlastRadius.securities_for_write("crash_window_name", %WindowName{}) == []
   end
 end

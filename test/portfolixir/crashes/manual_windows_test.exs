@@ -1,34 +1,24 @@
 defmodule Portfolixir.Crashes.ManualWindowsTest do
-  # Sprint 29 C3 (FR-54, #1421; ADR-0058 §4 and its amendment's F1): a
-  # manual window is stored with the dates a person chose, marked manual on
-  # every read, may overlap any other window, and is created, edited and
-  # deleted under its actor, journaled. A name without a window becomes one
-  # only with a trough the caller gives. Risk tier: money math. Every name
-  # and figure is synthetic.
-  # group: :crash_benchmark -- the async modules that choose the crash
-  # benchmark never run at the same time (the closing act of Sprint 29). The
-  # choice is one settings row for the instance (settings_key_index), taken
-  # under an advisory lock on its key, and a sandboxed test never commits: a
-  # module choosing beside another one waited on the other's lock and row
-  # until that test ended, into the 15 s query timeout under load. The key
-  # is the setting's, so no fixture of a test's own avoids it.
+  # ADR-0058 §4 and its amendment's F1 (FR-54): a manual window is stored with
+  # the dates a person chose, marked manual on every read, may overlap any
+  # other window, and is created, edited and deleted under its actor,
+  # journaled. A name without a window becomes one only with a trough the
+  # caller gives. That such a write moves no derived figure stands in
+  # derived/knowledge_radius_test.exs. Every name and figure is synthetic.
+  # group: :crash_benchmark -- the crash benchmark is one settings row for the
+  # instance (`Portfolixir.LockTable` row 27).
   use Portfolixir.DataCase, async: true, group: :crash_benchmark
 
+  import Portfolixir.CrashFixtures, only: [choose_crash_benchmark!: 1]
   import Portfolixir.WorldFixtures, only: [create_security!: 1, put_quotes!: 2]
 
   alias Portfolixir.Actor
   alias Portfolixir.Clock
   alias Portfolixir.Crashes
   alias Portfolixir.Crashes.ManualWindow
-  alias Portfolixir.Derived.BlastRadius
   alias Portfolixir.Journal
-  alias Portfolixir.Settings
 
   defp agent, do: Actor.api_token_rw("mcp")
-
-  defp choose!(security) do
-    {:ok, _security} = Settings.set_crash_benchmark(Actor.owner_ui(), security.id)
-  end
 
   # One fall of 25 % from 3 January 2022, recovered on 18 January 2024.
   defp bear_index! do
@@ -92,7 +82,7 @@ defmodule Portfolixir.Crashes.ManualWindowsTest do
     assert created.after["trough"] == "2022-03-07"
 
     index = bear_index!()
-    choose!(index)
+    choose_crash_benchmark!(index)
 
     # Inside the detected window, and overlapping the first manual one.
     assert {:ok, second} =
@@ -256,7 +246,7 @@ defmodule Portfolixir.Crashes.ManualWindowsTest do
   #   refused and nothing is written.
   test "a name without a window becomes a manual window only with the trough the caller gives" do
     index = bear_index!()
-    choose!(index)
+    choose_crash_benchmark!(index)
     key = "d:#{index.id}:2022-01-03"
     {:ok, _named} = Crashes.name_window(agent(), key, %{"name" => "Synthetic Bear Market"})
 
@@ -310,10 +300,10 @@ defmodule Portfolixir.Crashes.ManualWindowsTest do
   # Acceptance criteria (ADR-0058 F1): the caller may name the new window.
   test "a window made from a name may take a name the caller gives" do
     index = bear_index!()
-    choose!(index)
+    choose_crash_benchmark!(index)
     key = "d:#{index.id}:2022-01-03"
     {:ok, _named} = Crashes.name_window(agent(), key, %{"name" => "Synthetic Bear Market"})
-    {:ok, nil} = Settings.set_crash_benchmark(Actor.owner_ui(), nil)
+    choose_crash_benchmark!(nil)
 
     assert {:ok, made} =
              Crashes.manual_window_from_name(Actor.owner_ui(), key, %{
@@ -331,7 +321,7 @@ defmodule Portfolixir.Crashes.ManualWindowsTest do
   #   one for an m: key; delete_window/2 unnames or deletes.
   test "a key's kind chooses the write" do
     index = bear_index!()
-    choose!(index)
+    choose_crash_benchmark!(index)
     detected_key = "d:#{index.id}:2022-01-03"
     {:ok, manual} = Crashes.create_manual_window(agent(), war())
     manual_key = "m:#{manual.id}"
@@ -349,13 +339,5 @@ defmodule Portfolixir.Crashes.ManualWindowsTest do
     assert Crashes.delete_window(agent(), "x:1") == {:error, :not_found}
 
     assert %{detected: [%{name: nil}], manual: []} = Crashes.list_windows()
-  end
-
-  # Acceptance criteria (ADR-0039; ADR-0032 §3.3's allowlist):
-  # - A manual window's write resolves to no portfolio and no security: its
-  #   rankings are read at request time.
-  test "a manual window's write moves no derived figure" do
-    assert BlastRadius.for_write("crash_manual_window", %ManualWindow{}) == []
-    assert BlastRadius.securities_for_write("crash_manual_window", %ManualWindow{}) == []
   end
 end

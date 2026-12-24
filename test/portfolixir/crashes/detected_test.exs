@@ -12,17 +12,14 @@ defmodule Portfolixir.Crashes.DetectedTest do
   # is the setting's, so no fixture of a test's own avoids it.
   use Portfolixir.DataCase, async: true, group: :crash_benchmark
 
+  import Portfolixir.CrashFixtures, only: [choose_crash_benchmark!: 1]
+
   import Portfolixir.WorldFixtures,
     only: [base_world: 1, buy!: 3, create_security!: 1, put_quotes!: 2]
 
   alias Portfolixir.Actor
   alias Portfolixir.Crashes
   alias Portfolixir.Ledger.Splits
-  alias Portfolixir.Settings
-
-  defp choose!(security) do
-    {:ok, _security} = Settings.set_crash_benchmark(Actor.owner_ui(), security.id)
-  end
 
   defp window_shape(window) do
     %{
@@ -62,7 +59,7 @@ defmodule Portfolixir.Crashes.DetectedTest do
       {~D[2020-08-19], "3374.85"}
     ])
 
-    choose!(index)
+    choose_crash_benchmark!(index)
 
     key = "d:#{index.id}:2020-02-19"
 
@@ -115,7 +112,7 @@ defmodule Portfolixir.Crashes.DetectedTest do
         ratio_denominator: 1
       })
 
-    choose!(index)
+    choose_crash_benchmark!(index)
 
     # Adjusted: 50, 49, 49, 48 — a 4 % decline, no window.
     assert %{detected: [], reason: nil} = Crashes.detected()
@@ -160,7 +157,7 @@ defmodule Portfolixir.Crashes.DetectedTest do
         ratio_denominator: 1
       })
 
-    choose!(index)
+    choose_crash_benchmark!(index)
 
     assert %{detected: [window]} = Crashes.detected()
     assert window.start == ~D[2024-01-02]

@@ -3,6 +3,8 @@ defmodule Portfolixir.Derived.KnowledgeRadiusTest do
 
   alias Portfolixir.Actor
   alias Portfolixir.Catalog
+  alias Portfolixir.Crashes.ManualWindow
+  alias Portfolixir.Crashes.WindowName
   alias Portfolixir.Derived.BlastRadius
   alias Portfolixir.Derived.DataVersion
   alias Portfolixir.Knowledge
@@ -62,11 +64,23 @@ defmodule Portfolixir.Derived.KnowledgeRadiusTest do
     assert DataVersion.current(basis) == before
   end
 
-  test "a note or event resolves to no portfolio per struct, and widens otherwise" do
-    assert BlastRadius.for_write("security_note", %SecurityNote{security_id: 1}) == []
-    assert BlastRadius.for_write("security_event", %SecurityEvent{security_id: 1}) == []
-
-    assert BlastRadius.for_write("security_note", %{security_id: 1}) == :all
-    assert BlastRadius.for_write("security_event", %{security_id: 1}) == :all
+  # Acceptance criteria (ADR-0032 §3.3's allowlist, ADR-0039; ADR-0058 §3, §4):
+  # - A note, an event, a crash window's name and a manual crash window move no
+  #   portfolio's and no security's figures: none of them is a figure, and the
+  #   crash rankings are read at request time. (A halving moves its security's
+  #   cycles: security_basis_test.exs.)
+  # - The answer is per struct: a record of another shape widens to every
+  #   portfolio.
+  test "knowledge about a security or a crash moves no figure, per struct" do
+    for {type, record} <- [
+          {"security_note", %SecurityNote{security_id: 1}},
+          {"security_event", %SecurityEvent{security_id: 1}},
+          {"crash_window_name", %WindowName{}},
+          {"crash_manual_window", %ManualWindow{}}
+        ] do
+      assert {type, BlastRadius.for_write(type, record)} == {type, []}
+      assert {type, BlastRadius.securities_for_write(type, record)} == {type, []}
+      assert {type, BlastRadius.for_write(type, Map.from_struct(record))} == {type, :all}
+    end
   end
 end
