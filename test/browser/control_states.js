@@ -19,54 +19,16 @@
 
 const { launchChromium } = require("./launch");
 const { settle, visit, leave } = require("./settle");
+const { walk, token } = require("./walk");
 
 const args = JSON.parse(process.argv[2]);
 const { base_url: base, ids } = args;
 const found = { controls: [], looks: [], forms: [], dismissed: [] };
+const { context, open, step } = walk(args, found);
 
 const RING = "2px solid";
 const TOUCH = 44;
 const CONTROL = 34;
-
-async function context(browser, width) {
-  const phone = width < 600;
-  const ctx = await browser.newContext({
-    viewport: { width, height: phone ? 844 : 900 },
-    hasTouch: phone,
-    isMobile: phone
-  });
-  const domain = new URL(base).hostname;
-  await ctx.addCookies([{ name: "portfolixir_locale", value: args.locales.en, domain, path: "/" }]);
-  return ctx;
-}
-
-async function open(page, path) {
-  await visit(page, base + path);
-  await page.waitForSelector("[data-phx-main].phx-connected");
-  await settle(page);
-}
-
-// Files what `run` reports under `name`; a step that breaks off is a finding
-// too, and the other cases still run.
-async function step(name, label, run) {
-  try {
-    await run((finding) => found[name].push(label + ": " + finding));
-  } catch (error) {
-    found[name].push(label + ": " + String(error && error.message).split("\n")[0]);
-  }
-}
-
-// The colour a token of the page's theme computes to.
-function token(page, name) {
-  return page.evaluate((token) => {
-    const probe = document.createElement("span");
-    probe.style.color = "var(" + token + ")";
-    document.body.appendChild(probe);
-    const { color } = getComputedStyle(probe);
-    probe.remove();
-    return color;
-  }, name);
-}
 
 // Every hover and state change drawn to its end.
 function drawn(page) {

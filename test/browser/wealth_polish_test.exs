@@ -16,11 +16,12 @@ defmodule PortfolixirWeb.Browser.WealthPolishTest do
   # browser talks to 127.0.0.1.
   use PortfolixirWeb.ConnCase, async: false
 
+  import PortfolixirWeb.BrowserWalk, only: [locales: 0]
+
   alias Portfolixir.Derived.Memo
   alias Portfolixir.DerivedConfig
   alias Portfolixir.Fx
   alias Portfolixir.Fx.RateSync
-  alias PortfolixirWeb.PreferenceCookieHelpers
 
   # Moves the franc's rate at each sync, so the totals change, and leaves the
   # dollar without one, so the note that offers the sync stays.
@@ -79,16 +80,6 @@ defmodule PortfolixirWeb.Browser.WealthPolishTest do
     after
       Code.put_compiler_option(:ignore_module_conflict, conflicts)
     end
-  end
-
-  defp locales do
-    Map.new(["en", "de"], fn locale ->
-      {locale,
-       "portfolixir_locale"
-       |> PreferenceCookieHelpers.cookie_pair(locale)
-       |> String.split("=", parts: 2)
-       |> List.last()}
-    end)
   end
 
   defp run!(case_name, base_url) do

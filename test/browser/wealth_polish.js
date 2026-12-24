@@ -28,11 +28,12 @@
 "use strict";
 
 const { launchChromium } = require("./launch");
-const { settle, visit, leave } = require("./settle");
+const { settle, leave } = require("./settle");
 const { FONTS, eachFont } = require("./fonts");
+const { walk } = require("./walk");
 
 const args = JSON.parse(process.argv[2]);
-const base = args.base_url;
+const { context, open } = walk(args);
 
 // A classic scrollbar's width, which a window with visible scrollbars takes
 // from the page (#1366 line 1).
@@ -48,25 +49,6 @@ const COLUMNS = [
   "unrealized_pnl_abs",
   "unrealized_pnl_pct"
 ];
-
-async function context(browser, width, locale, options = {}) {
-  const host = new URL(base).hostname;
-  const phone = width < 600;
-  const ctx = await browser.newContext({
-    viewport: { width, height: phone ? 844 : 900 },
-    hasTouch: phone,
-    isMobile: phone,
-    ...options
-  });
-  await ctx.addCookies([{ name: "portfolixir_locale", value: args.locales[locale], domain: host, path: "/" }]);
-  return ctx;
-}
-
-async function open(page, path) {
-  await visit(page, base + path);
-  await page.waitForSelector("[data-phx-main].phx-connected");
-  await settle(page);
-}
 
 // ① Each note and each depot: the lines its text takes (the distinct tops
 // of its text's boxes), and each row's height.

@@ -14,7 +14,7 @@ defmodule PortfolixirWeb.Browser.TablesAndMergePreviewTest do
   use ExUnit.Case, async: false
 
   import Portfolixir.DataCase, only: [setup_sandbox: 1]
-  import PortfolixirWeb.BrowserWalk, only: [hold_sandbox!: 2, run!: 2, serve!: 0]
+  import PortfolixirWeb.BrowserWalk, only: [hold_sandbox!: 2, locales: 0, run!: 2, serve!: 0]
 
   alias Portfolixir.Actor
   alias Portfolixir.Buckets
@@ -22,7 +22,6 @@ defmodule PortfolixirWeb.Browser.TablesAndMergePreviewTest do
   alias Portfolixir.Classifications
   alias Portfolixir.Ledger
   alias Portfolixir.Portfolios
-  alias PortfolixirWeb.PreferenceCookieHelpers
   alias PortfolixirWeb.ReviewSeedBoard
 
   @moduletag :browser
@@ -147,15 +146,5 @@ defmodule PortfolixirWeb.Browser.TablesAndMergePreviewTest do
       isin: other.isin,
       classification: classification.id
     }
-  end
-
-  defp locales do
-    Map.new(["en", "de"], fn locale ->
-      {locale,
-       "portfolixir_locale"
-       |> PreferenceCookieHelpers.cookie_pair(locale)
-       |> String.split("=", parts: 2)
-       |> List.last()}
-    end)
   end
 end

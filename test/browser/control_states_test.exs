@@ -16,7 +16,8 @@ defmodule PortfolixirWeb.Browser.ControlStatesTest do
   use ExUnit.Case, async: false
 
   import Portfolixir.DataCase, only: [setup_sandbox: 1]
-  import PortfolixirWeb.BrowserWalk, only: [hold_sandbox!: 2, run!: 2, serve!: 0]
+  import Portfolixir.StoredRows, only: [store_past_changeset!: 1]
+  import PortfolixirWeb.BrowserWalk, only: [hold_sandbox!: 2, locales: 0, run!: 2, serve!: 0]
 
   alias Portfolixir.Actor
   alias Portfolixir.Buckets
@@ -24,8 +25,6 @@ defmodule PortfolixirWeb.Browser.ControlStatesTest do
   alias Portfolixir.Ledger
   alias Portfolixir.Ledger.Transaction
   alias Portfolixir.Portfolios
-  alias Portfolixir.Repo
-  alias PortfolixirWeb.PreferenceCookieHelpers
   alias PortfolixirWeb.ReviewSeedBoard
 
   @moduletag :browser
@@ -165,33 +164,17 @@ defmodule PortfolixirWeb.Browser.ControlStatesTest do
 
   # Such a transfer is refused since #1490, so it is stored as one was before.
   defp transfer!(from, to) do
-    {:ok, _row} =
-      Repo.transaction(fn ->
-        {type, _label} = Actor.to_columns(Actor.owner_ui())
-        Repo.query!("SELECT set_config('portfolixir.journal_actor', $1, true)", [type])
-
-        Repo.insert!(%Transaction{
-          portfolio_id: from.portfolio_id,
-          type: "cash_transfer",
-          date: ~D[2026-03-04],
-          cash_account_id: from.id,
-          counter_cash_account_id: to.id,
-          gross_amount: Decimal.new("475.00"),
-          currency_code: "CHF"
-        })
-      end)
+    store_past_changeset!(%Transaction{
+      portfolio_id: from.portfolio_id,
+      type: "cash_transfer",
+      date: ~D[2026-03-04],
+      cash_account_id: from.id,
+      counter_cash_account_id: to.id,
+      gross_amount: Decimal.new("475.00"),
+      currency_code: "CHF"
+    })
   end
 
   defp security!,
     do: Enum.find(Catalog.list_securities(), &(&1.name == "Meridian Global Equity ETF"))
-
-  defp locales do
-    Map.new(["en", "de"], fn locale ->
-      {locale,
-       "portfolixir_locale"
-       |> PreferenceCookieHelpers.cookie_pair(locale)
-       |> String.split("=", parts: 2)
-       |> List.last()}
-    end)
-  end
 end

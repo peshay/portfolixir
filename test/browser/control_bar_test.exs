@@ -20,6 +20,8 @@ defmodule PortfolixirWeb.Browser.ControlBarTest do
   import Portfolixir.WorldFixtures,
     only: [base_world: 1, buy!: 3, create_security!: 1, deposit!: 3, put_quotes!: 2]
 
+  import PortfolixirWeb.BrowserWalk, only: [locales: 0]
+
   import Ecto.Query
 
   alias Ecto.Adapters.SQL.Sandbox
@@ -29,7 +31,6 @@ defmodule PortfolixirWeb.Browser.ControlBarTest do
   alias Portfolixir.Classifications.Classification
   alias Portfolixir.Ledger.Transaction
   alias Portfolixir.Repo
-  alias PortfolixirWeb.PreferenceCookieHelpers
 
   @moduletag :browser
   @moduletag timeout: 180_000
@@ -66,16 +67,6 @@ defmodule PortfolixirWeb.Browser.ControlBarTest do
       |> Jason.decode!()
 
     {result, output}
-  end
-
-  defp locales do
-    Map.new(["en", "de"], fn locale ->
-      {locale,
-       "portfolixir_locale"
-       |> PreferenceCookieHelpers.cookie_pair(locale)
-       |> String.split("=", parts: 2)
-       |> List.last()}
-    end)
   end
 
   # Issue 1435 (Sprint 29 L1; board

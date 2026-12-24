@@ -110,5 +110,5 @@ A test `use`s a case and imports the functions it needs with `only:`.
 | `unload!/1` | `Portfolixir.LazyLoad` | A module unloaded, for a check that must load it. |
 | `install/0` | `Portfolixir.LogNoise` | Fails a run whose log carries a warning no test captured. |
 | **Browser** | | |
-| `serve!/0`, `hold_sandbox!/2`, `run!/2` | `PortfolixirWeb.BrowserWalk` | The app served to a browser, and the Node script that drives it. |
-| `launch.js`, `settle.js`, `fonts.js` | [`test/browser`](../browser) | The browser started, a page waited for, the page's font checked. |
+| `serve!/0`, `hold_sandbox!/2`, `locales/0`, `run!/2` | `PortfolixirWeb.BrowserWalk` | The app served to a browser, the language cookies it may be given, and the Node script that drives it. |
+| `launch.js`, `settle.js`, `fonts.js`, `walk.js` | [`test/browser`](../browser) | The browser started, a page waited for, the page's font checked; a window with its language, a page opened, findings by case. |

@@ -599,16 +599,18 @@ defmodule Portfolixir.CITest do
 
     for step <- job["steps"], do: refute(to_string(step["run"]) =~ "fonts-inter", step["name"])
 
-    # launch.js, settle.js and fonts.js are the walks' helpers, not walks: the
-    # first starts Chromium, the others launch no browser of their own.
-    helpers = ["test/browser/launch.js", "test/browser/settle.js", "test/browser/fonts.js"]
-    walks = Path.wildcard("test/browser/*.js") -- helpers
-    assert walks != []
+    # launch.js alone starts Chromium; settle.js, fonts.js and walk.js help the
+    # walks and start none.
+    scripts = Path.wildcard("test/browser/*.js") -- ["test/browser/launch.js"]
+    helpers = for name <- ~w(settle fonts walk), do: "test/browser/#{name}.js"
+    assert scripts -- helpers != []
 
-    for walk <- walks do
-      source = File.read!(walk)
-      assert source =~ ~s{require("./launch")}, "#{walk} launches Chromium on its own"
-      refute source =~ "chromium.launch(", "#{walk} launches Chromium on its own"
+    for script <- scripts do
+      source = File.read!(script)
+      refute source =~ "chromium.launch(", "#{script} launches Chromium on its own"
+
+      assert script in helpers or source =~ ~s{require("./launch")},
+             "#{script} launches Chromium on its own"
     end
 
     assert File.read!("test/browser/launch.js") =~ "PLAYWRIGHT_CHROMIUM_EXECUTABLE"
