@@ -232,10 +232,11 @@ defmodule Portfolixir.Ledger.StatedCash do
   """
   @spec settlement_at_own_rate(
           %{
-            type: String.t(),
-            cash: Decimal.t(),
-            fees: Decimal.t() | nil,
-            taxes: Decimal.t() | nil
+            required(:type) => String.t(),
+            required(:cash) => Decimal.t(),
+            required(:fees) => Decimal.t() | nil,
+            required(:taxes) => Decimal.t() | nil,
+            optional(atom()) => term()
           },
           %{settlement_amount: Decimal.t() | nil, security_amount: Decimal.t() | nil}
         ) :: %{settlement_amount: Decimal.t(), security_amount: Decimal.t() | nil}
