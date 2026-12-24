@@ -4,7 +4,7 @@ import { describe, it } from "node:test";
 import { createApiClient } from "../src/api-client.js";
 import { getPrompt } from "../src/prompts.js";
 import { callTool, listTools } from "../src/tools.js";
-import { assertSent } from "./support/calls.js";
+import { assertRefused, assertSent } from "./support/calls.js";
 import { createRecordingClient } from "./support/recording-client.js";
 
 describe("Portfolixir MCP tools", () => {
@@ -605,25 +605,6 @@ describe("Portfolixir MCP tools", () => {
     assert.match(result.content[0].text, /Synthetic/);
   });
 
-  // User story (Andi, 2026-07-16, ADR-0027): plan versions and depot
-  // snapshots are operable by an agent at API parity (FR-14, AR-11) — the
-  // restructuring workflow (duplicate plan, freeze state, compare later)
-  // never requires the UI.
-  it("routes plan-version tools to the plans API", async () => {
-    const { client, requests } = createRecordingClient({
-      data: { id: 12, name: "Plan 2027", status: "draft" }
-    });
-
-    await callTool(client, "portfolixir.plans.duplicate", { plan_id: 4, name: "Plan 2027" });
-    assert.equal(requests[0].method, "POST");
-    assert.equal(requests[0].path, "/api/v1/plans/4/duplicate");
-    assert.deepEqual(requests[0].body, { name: "Plan 2027" });
-
-    await callTool(client, "portfolixir.plans.activate", { plan_id: 12 });
-    assert.equal(requests[1].method, "POST");
-    assert.equal(requests[1].path, "/api/v1/plans/12/activate");
-  });
-
   // User story (#1135):
   // As the operator's agent about to duplicate or delete a plan version,
   // I want the tool descriptions to say that position targets go with it,
@@ -685,24 +666,31 @@ describe("Portfolixir MCP tools", () => {
     assert.match(describe("portfolixir.plans.delete"), /^Delete one plan version /);
   });
 
+  // User story (ADR-0027):
+  // As the operator's agent,
+  // I want depot snapshots to take and compare as the plan versions are to
+  // copy and put in force, at parity with the API (FR-14, AR-11),
+  // so that a restructuring (duplicate the plan, freeze the state, compare
+  // later) never needs the screen.
   it("routes snapshot tools to the snapshots API with decimal-string output", async () => {
-    const { client, requests } = createRecordingClient({
-      data: { id: 3, name: "Before restructuring", as_of: "2026-02-15", view_id: null }
-    });
+    const snapshot = { name: "Before restructuring", as_of: "2026-02-15" };
 
-    await callTool(client, "portfolixir.snapshots.create", {
-      name: "Before restructuring",
-      as_of: "2026-02-15"
-    });
-    assert.equal(requests[0].method, "POST");
-    assert.equal(requests[0].path, "/api/v1/snapshots");
-
-    await callTool(client, "portfolixir.snapshots.comparison", {
-      portfolio_id: 1,
-      snapshot_id: 3
-    });
-    assert.equal(requests[1].method, "GET");
-    assert.equal(requests[1].path, "/api/v1/portfolios/1/snapshots/3/comparison");
+    await assertSent([
+      ["everything", "portfolixir.snapshots.create", snapshot, "POST /api/v1/snapshots", snapshot],
+      [
+        "a view",
+        "portfolixir.snapshots.create",
+        { ...snapshot, view_id: 5 },
+        "POST /api/v1/snapshots",
+        { ...snapshot, view_id: 5 }
+      ],
+      [
+        "a portfolio beside a snapshot",
+        "portfolixir.snapshots.comparison",
+        { portfolio_id: 1, snapshot_id: 3 },
+        "GET /api/v1/portfolios/1/snapshots/3/comparison"
+      ]
+    ]);
 
     const tools = listTools();
     const comparison = tools.find((tool) => tool.name === "portfolixir.snapshots.comparison");
@@ -1689,23 +1677,6 @@ describe("Portfolixir MCP tools", () => {
     assert.match(result.content[0].text, /ecb/);
   });
 
-  it("routes classification assignment to PUT /assignments with the body", async () => {
-    const { client, requests } = createRecordingClient({
-      data: { security_id: 7, classification_id: 3, category_id: 9 }
-    });
-
-    const result = await callTool(client, "portfolixir.classifications.assign", {
-      classification_id: 3,
-      security_id: 7,
-      category_id: 9
-    });
-
-    assert.equal(requests[0].method, "PUT");
-    assert.equal(requests[0].path, "/api/v1/classifications/3/assignments");
-    assert.deepEqual(requests[0].body, { security_id: 7, category_id: 9 });
-    assert.match(result.content[0].text, /category_id/);
-  });
-
   // E25 S6, G27 under decision T-9: the journaled release of manual quotes;
   // its control on the security page landed in Sprint 17 (V2).
   it("releases a security's manual quotes of a range through the API", async () => {
@@ -2157,43 +2128,6 @@ describe("Portfolixir MCP tools", () => {
 
     assert.equal(requests[0].method, "GET");
     assert.equal(requests[0].path, "/api/v1/securities?query=etf&limit=50&offset=100");
-  });
-
-  it("routes category update to PATCH /categories/:id with the body", async () => {
-    const { client, requests } = createRecordingClient({ data: { id: 5 } });
-
-    await callTool(client, "portfolixir.classifications.categories.update", {
-      classification_id: 3,
-      id: 5,
-      category: { description: "Core equity", color: "#2563eb" }
-    });
-
-    assert.equal(requests[0].method, "PATCH");
-    assert.equal(requests[0].path, "/api/v1/classifications/3/categories/5");
-    assert.deepEqual(requests[0].body, { category: { description: "Core equity", color: "#2563eb" } });
-  });
-
-  it("routes classification delete to DELETE /classifications/:id", async () => {
-    const { client, requests } = createRecordingClient({ data: { deleted: true } });
-
-    await callTool(client, "portfolixir.classifications.delete", { id: 4 });
-
-    assert.equal(requests[0].method, "DELETE");
-    assert.equal(requests[0].path, "/api/v1/classifications/4");
-  });
-
-  it("routes bulk assign to PUT /assignments/bulk with the body", async () => {
-    const { client, requests } = createRecordingClient({ data: { assigned: 3 } });
-
-    await callTool(client, "portfolixir.classifications.assign_bulk", {
-      classification_id: 3,
-      category_id: 9,
-      security_ids: [1, 2, 7]
-    });
-
-    assert.equal(requests[0].method, "PUT");
-    assert.equal(requests[0].path, "/api/v1/classifications/3/assignments/bulk");
-    assert.deepEqual(requests[0].body, { category_id: 9, security_ids: [1, 2, 7] });
   });
 
   // User story:
@@ -3748,35 +3682,32 @@ describe("Portfolixir MCP tools", () => {
   });
 
   it("routes view CRUD and set_buckets to the /views endpoints", async () => {
-    const { client, requests } = createRecordingClient({ data: { id: 2, name: "Liquid" } });
-
-    await callTool(client, "portfolixir.views.list", {});
-    await callTool(client, "portfolixir.views.get", { id: 2 });
-    await callTool(client, "portfolixir.views.create", { view: { name: "Liquid" } });
-    await callTool(client, "portfolixir.views.update", {
-      id: 2,
-      view: { include_all: false }
-    });
-    await callTool(client, "portfolixir.views.set_buckets", {
-      id: 2,
-      include: [3, 4],
-      exclude: [9]
-    });
-    await callTool(client, "portfolixir.views.delete", { id: 2 });
-
-    assert.equal(requests[0].path, "/api/v1/views");
-    assert.equal(requests[1].path, "/api/v1/views/2");
-    assert.deepEqual(requests[2].body, { view: { name: "Liquid" } });
-    assert.deepEqual(requests[3].body, { view: { include_all: false } });
-    assert.deepEqual(requests[4], {
-      method: "PUT",
-      path: "/api/v1/views/2/buckets",
-      body: { include: [3, 4], exclude: [9] },
-      token: "Bearer api-token"
-    });
-    // Omitted bucket sets default to empty arrays.
-    assert.equal(requests[5].method, "DELETE");
-    assert.equal(requests[5].path, "/api/v1/views/2");
+    await assertSent([
+      ["the views", "portfolixir.views.list", {}, "GET /api/v1/views"],
+      ["a view", "portfolixir.views.get", { id: 2 }, "GET /api/v1/views/2"],
+      [
+        "a new view",
+        "portfolixir.views.create",
+        { view: { name: "Liquid" } },
+        "POST /api/v1/views",
+        { view: { name: "Liquid" } }
+      ],
+      [
+        "a view's rule",
+        "portfolixir.views.update",
+        { id: 2, view: { include_all: false } },
+        "PATCH /api/v1/views/2",
+        { view: { include_all: false } }
+      ],
+      [
+        "a view's buckets",
+        "portfolixir.views.set_buckets",
+        { id: 2, include: [3, 4], exclude: [9] },
+        "PUT /api/v1/views/2/buckets",
+        { include: [3, 4], exclude: [9] }
+      ],
+      ["a view removed", "portfolixir.views.delete", { id: 2 }, "DELETE /api/v1/views/2"]
+    ]);
   });
 
   // User story: as an MCP client I want one tool for a view's cross-portfolio
@@ -5227,64 +5158,74 @@ describe("Portfolixir MCP tools", () => {
   // operator's standard from the instance instead of restating it from a
   // prompt, and an edit is a new version, never an overwrite.
   it("wraps the policy-rules surface: list, show, create, add a version, retire, delete", async () => {
-    const { client, requests } = createRecordingClient({ data: { rules: [] } });
-
-    await callTool(client, "portfolixir.policy_rules.list", {
-      portfolio_id: 3,
-      view: 5,
-      as_of: "2026-09-01",
-      include_retired: true,
-      since: "2026-09-01T00:00:00Z",
-      limit: 20
-    });
-    await callTool(client, "portfolixir.policy_rules.get", { id: 9 });
-    await callTool(client, "portfolixir.policy_rules.create", {
-      portfolio_id: 3,
-      rule: {
-        name: "Single name at most 10 %",
-        version: {
-          subject_type: "security",
-          security_id: 7,
-          measure: "weight",
-          kind: "cap",
-          threshold: "10",
-          severity: "hard"
-        }
-      }
-    });
-    await callTool(client, "portfolixir.policy_rules.add_version", {
-      id: 9,
+    const rule = {
+      name: "Single name at most 10 %",
       version: {
-        subject_type: "basis",
-        measure: "volatility",
-        window: "90d",
+        subject_type: "security",
+        security_id: 7,
+        measure: "weight",
         kind: "cap",
-        threshold: "15",
-        severity: "warn",
-        valid_from: "2026-10-01"
+        threshold: "10",
+        severity: "hard"
       }
-    });
-    await callTool(client, "portfolixir.policy_rules.retire", { id: 9 });
-    await callTool(client, "portfolixir.policy_rules.delete", { id: 9 });
+    };
+    const version = {
+      subject_type: "basis",
+      measure: "volatility",
+      window: "90d",
+      kind: "cap",
+      threshold: "15",
+      severity: "warn",
+      valid_from: "2026-10-01"
+    };
 
-    assert.deepEqual(
-      requests.map((request) => `${request.method} ${request.path}`),
+    await assertSent([
       [
-        "GET /api/v1/portfolios/3/policy_rules?view=5&as_of=2026-09-01&include_retired=true&since=2026-09-01T00%3A00%3A00Z&limit=20",
-        "GET /api/v1/policy_rules/9",
+        "a view's rules on a day",
+        "portfolixir.policy_rules.list",
+        {
+          portfolio_id: 3,
+          view: 5,
+          as_of: "2026-09-01",
+          include_retired: true,
+          since: "2026-09-01T00:00:00Z",
+          limit: 20
+        },
+        "GET /api/v1/portfolios/3/policy_rules?view=5&as_of=2026-09-01&include_retired=true" +
+          "&since=2026-09-01T00%3A00%3A00Z&limit=20"
+      ],
+      ["a rule", "portfolixir.policy_rules.get", { id: 9 }, "GET /api/v1/policy_rules/9"],
+      [
+        "a new rule",
+        "portfolixir.policy_rules.create",
+        { portfolio_id: 3, rule },
         "POST /api/v1/portfolios/3/policy_rules",
+        { rule }
+      ],
+      [
+        "a rule's new version",
+        "portfolixir.policy_rules.add_version",
+        { id: 9, version },
         "POST /api/v1/policy_rules/9/versions",
+        { version }
+      ],
+      ["a rule's end today", "portfolixir.policy_rules.retire", { id: 9 }, "POST /api/v1/policy_rules/9/retire", {}],
+      [
+        "a rule's end on a day",
+        "portfolixir.policy_rules.retire",
+        { id: 9, valid_until: "2026-12-31" },
         "POST /api/v1/policy_rules/9/retire",
-        "DELETE /api/v1/policy_rules/9"
-      ]
-    );
+        { valid_until: "2026-12-31" }
+      ],
+      ["a rule removed", "portfolixir.policy_rules.delete", { id: 9 }, "DELETE /api/v1/policy_rules/9"]
+    ]);
 
     const create = listTools().find((tool) => tool.name === "portfolixir.policy_rules.create");
-    const version = (create?.inputSchema as any).properties.rule.properties.version;
-    assert.equal(version.properties.threshold.type, "string");
-    assert.equal(version.properties.lower.type, "string");
-    assert.equal(version.properties.upper.type, "string");
-    assert.deepEqual(version.properties.measure.enum, [
+    const published = (create?.inputSchema as any).properties.rule.properties.version;
+    assert.equal(published.properties.threshold.type, "string");
+    assert.equal(published.properties.lower.type, "string");
+    assert.equal(published.properties.upper.type, "string");
+    assert.deepEqual(published.properties.measure.enum, [
       "weight",
       "drift",
       "hhi",
@@ -5301,19 +5242,23 @@ describe("Portfolixir MCP tools", () => {
     // The validator agrees with the schema: a create without its version's
     // required fields fails before the round trip, and a decimal passed as a
     // number is refused rather than silently floated.
-    await assert.rejects(
-      callTool(client, "portfolixir.policy_rules.create", {
-        portfolio_id: 3,
-        rule: { name: "x", version: {} }
-      })
-    );
-    await assert.rejects(
-      callTool(client, "portfolixir.policy_rules.add_version", {
-        id: 9,
-        version: { subject_type: "basis", measure: "hhi", kind: "cap", threshold: 2500, severity: "warn" }
-      })
-    );
-    assert.equal(requests.length, 6);
+    await assertRefused([
+      [
+        "a rule without its version",
+        "portfolixir.policy_rules.create",
+        { portfolio_id: 3, rule: { name: "x", version: {} } },
+        /"subject_type"/
+      ],
+      [
+        "a threshold that is a number",
+        "portfolixir.policy_rules.add_version",
+        {
+          id: 9,
+          version: { subject_type: "basis", measure: "hhi", kind: "cap", threshold: 2500, severity: "warn" }
+        },
+        /"threshold"/
+      ]
+    ]);
 
     const retire = listTools().find((tool) => tool.name === "portfolixir.policy_rules.retire");
     assert.match(retire?.description ?? "", /stay readable/);
@@ -6425,5 +6370,184 @@ describe("Portfolixir MCP tools", () => {
       const description = listTools().find((tool) => tool.name === name)?.description ?? "";
       assert.match(description, /10\^12/, name);
     }
+  });
+
+  // User story (ADR-0002):
+  // As the operator's agent keeping classifications, accounts, plans and tax
+  // records through the companion,
+  // I want each call to reach the one route the API serves it under, with
+  // what I gave it,
+  // so that a read answers what I asked and a write changes the record I
+  // named.
+  //
+  // Acceptance criteria:
+  // - Each row's call makes its one request: the ids in the path, the filters
+  //   in the query, the record in the body under its own name.
+  // - A classification's and a category's position is sent up to both ends of
+  //   the four bytes its column holds.
+  it("sends each classification read and write to its route", async () => {
+    const tree = { name: "Satellite", position: 2_147_483_647 };
+    const category = { name: "Edge", parent_id: 8, position: 0 };
+
+    await assertSent([
+      ["the trees", "portfolixir.classifications.list", {}, "GET /api/v1/classifications"],
+      [
+        "a new tree",
+        "portfolixir.classifications.create",
+        { classification: tree },
+        "POST /api/v1/classifications",
+        { classification: tree }
+      ],
+      [
+        "a tree's place",
+        "portfolixir.classifications.update",
+        { id: 3, classification: { position: -2_147_483_648 } },
+        "PATCH /api/v1/classifications/3",
+        { classification: { position: -2_147_483_648 } }
+      ],
+      ["a tree removed", "portfolixir.classifications.delete", { id: 4 }, "DELETE /api/v1/classifications/4"],
+      [
+        "a new category",
+        "portfolixir.classifications.categories.create",
+        { classification_id: 3, category },
+        "POST /api/v1/classifications/3/categories",
+        { category }
+      ],
+      [
+        "a category's text and color",
+        "portfolixir.classifications.categories.update",
+        { classification_id: 3, id: 5, category: { description: "Core equity", color: "#2563eb" } },
+        "PATCH /api/v1/classifications/3/categories/5",
+        { category: { description: "Core equity", color: "#2563eb" } }
+      ],
+      [
+        "a security's category",
+        "portfolixir.classifications.assign",
+        { classification_id: 3, security_id: 7, category_id: 9 },
+        "PUT /api/v1/classifications/3/assignments",
+        { security_id: 7, category_id: 9 }
+      ],
+      [
+        "several securities' category",
+        "portfolixir.classifications.assign_bulk",
+        { classification_id: 3, category_id: 9, security_ids: [1, 2, 7] },
+        "PUT /api/v1/classifications/3/assignments/bulk",
+        { category_id: 9, security_ids: [1, 2, 7] }
+      ],
+      [
+        "a security's category cleared",
+        "portfolixir.classifications.unassign",
+        { classification_id: 3, security_id: 7 },
+        "DELETE /api/v1/classifications/3/assignments/7"
+      ]
+    ]);
+  });
+
+  it("sends each account, plan, snapshot and tax record's call to its route", async () => {
+    const portfolio = { name: "Synthetic", base_currency_code: "EUR" };
+    const cash_account = { name: "Synthetic cash", currency_code: "EUR", liquidity_role: "reserve" };
+    const securities_account = { cash_account_id: 2, name: "Synthetic depot" };
+    const quotes = [{ date: "2026-02-02", close: "101.25" }];
+
+    await assertSent([
+      ["the portfolios", "portfolixir.portfolios.list", {}, "GET /api/v1/portfolios"],
+      ["a new portfolio", "portfolixir.portfolios.create", { portfolio }, "POST /api/v1/portfolios", { portfolio }],
+      ["the cash accounts", "portfolixir.cash_accounts.list", {}, "GET /api/v1/cash_accounts"],
+      [
+        "a new cash account",
+        "portfolixir.cash_accounts.create",
+        { cash_account },
+        "POST /api/v1/cash_accounts",
+        { cash_account }
+      ],
+      ["the depots", "portfolixir.securities_accounts.list", {}, "GET /api/v1/securities_accounts"],
+      [
+        "a new depot",
+        "portfolixir.securities_accounts.create",
+        { securities_account },
+        "POST /api/v1/securities_accounts",
+        { securities_account }
+      ],
+      [
+        "a depot's other cash account",
+        "portfolixir.securities_accounts.update",
+        { id: 6, securities_account: { cash_account_id: 3 } },
+        "PATCH /api/v1/securities_accounts/6",
+        { securities_account: { cash_account_id: 3 } }
+      ],
+
+      [
+        "a provider's securities",
+        "portfolixir.securities.search_online",
+        { query: "synthetic coin", type: "crypto" },
+        "GET /api/v1/securities/search?query=synthetic+coin&type=crypto"
+      ],
+      [
+        "a security's quotes",
+        "portfolixir.quotes.upsert",
+        { security_id: 7, quotes },
+        "PUT /api/v1/securities/7/quotes",
+        { quotes }
+      ],
+
+      ["a portfolio's plans", "portfolixir.plans.list", { portfolio_id: 1 }, "GET /api/v1/portfolios/1/plans"],
+      [
+        "a tree's plans",
+        "portfolixir.plans.list",
+        { portfolio_id: 1, classification_id: 3 },
+        "GET /api/v1/portfolios/1/plans?classification_id=3"
+      ],
+      [
+        "a plan's copy",
+        "portfolixir.plans.duplicate",
+        { plan_id: 4, name: "Plan 2027" },
+        "POST /api/v1/plans/4/duplicate",
+        { name: "Plan 2027" }
+      ],
+      [
+        "a plan's copy without a name",
+        "portfolixir.plans.duplicate",
+        { plan_id: 4 },
+        "POST /api/v1/plans/4/duplicate",
+        {}
+      ],
+      ["a plan put in force", "portfolixir.plans.activate", { plan_id: 12 }, "POST /api/v1/plans/12/activate", {}],
+      [
+        "a plan's name",
+        "portfolixir.plans.rename",
+        { plan_id: 12, name: "Plan 2027" },
+        "PATCH /api/v1/plans/12",
+        { name: "Plan 2027" }
+      ],
+      ["a plan removed", "portfolixir.plans.delete", { plan_id: 12 }, "DELETE /api/v1/plans/12"],
+      ["a depot snapshot removed", "portfolixir.snapshots.delete", { snapshot_id: 3 }, "DELETE /api/v1/snapshots/3"],
+
+      [
+        "a holder's tax profiles",
+        "portfolixir.tax_profiles.list",
+        { holder: "Owner" },
+        "GET /api/v1/tax/profiles?holder=Owner"
+      ],
+      ["a tax profile removed", "portfolixir.tax_profiles.delete", { profile_id: 4 }, "DELETE /api/v1/tax/profiles/4"],
+      ["the allowance orders", "portfolixir.allowance_orders.list", {}, "GET /api/v1/tax/allowance_orders"],
+      [
+        "a bank's allowance order of a year",
+        "portfolixir.allowance_orders.list",
+        { holder: "Owner", institution: "Example Bank", tax_year: 2025 },
+        "GET /api/v1/tax/allowance_orders?holder=Owner&institution=Example+Bank&tax_year=2025"
+      ],
+      [
+        "a tax statement",
+        "portfolixir.tax_snapshots.get",
+        { snapshot_id: 3 },
+        "GET /api/v1/tax/statement_snapshots/3"
+      ],
+      [
+        "a tax statement removed",
+        "portfolixir.tax_snapshots.delete",
+        { snapshot_id: 3 },
+        "DELETE /api/v1/tax/statement_snapshots/3"
+      ]
+    ]);
   });
 });

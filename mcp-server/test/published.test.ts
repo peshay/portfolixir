@@ -288,6 +288,26 @@ describe("the companion's published tool surface", () => {
     assert.ok(decimals >= 60, `the walk found too few decimal properties: ${decimals}`);
   });
 
+  // User story (security review 2026-10-12):
+  // As the agent ordering classifications, categories and dashboards through
+  // the companion,
+  // I want a position the database cannot hold refused by the tool's own
+  // schema,
+  // so that my call answers with the bound instead of reaching the API as a
+  // server error.
+  //
+  // Acceptance criteria:
+  // - Every position is published within what its four-byte column holds.
+  it("bounds every position to what its column holds", () => {
+    const positions = inputs.filter(({ path }) => path.at(-1) === "position");
+
+    assert.ok(positions.length >= 5, `the walk found too few positions: ${positions.length}`);
+
+    for (const { schema, name } of positions) {
+      assert.ok(schema.minimum >= -(2 ** 31) && schema.maximum < 2 ** 31, `${name}: ${JSON.stringify(schema)}`);
+    }
+  });
+
   // User story (E25 S7, F21, with #766; ADR-0055):
   // As the operator reading the research log, the rules and the predictions,
   // I want no write to take an author or a provenance field,
