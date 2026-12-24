@@ -169,16 +169,18 @@ defmodule PortfolixirWeb.ApiV1NewsLabelReadsTest do
     # so that a small change never stands where the large one belongs.
     #
     # Acceptance criteria:
-    # - Three stories labelled 1, 2 and 3 give materiality 3 and the event
-    #   types of the 3 and the 2, in that order; the third type is left out.
+    # - Three stories labelled 2, 3 and 1 in the order they came give
+    #   materiality 3 and the event types of the 3 and the 2, in that order;
+    #   the third type is left out. The oldest and the newest story are not
+    #   the most material one.
     test "a row names its highest materiality and two event types, the most material first",
          %{now: now} do
       north = watched!("Northwind Harbour Logistics AG", "Northwind")
 
       for {title, event_type, materiality} <- [
-            {"Northwind issues new shares", "capital_measure", 1},
             {"Northwind raises its outlook", "guidance", 2},
-            {"Northwind opens a second terminal", "product", 3}
+            {"Northwind opens a second terminal", "product", 3},
+            {"Northwind issues new shares", "capital_measure", 1}
           ] do
         story = story!(north, title: title, at: hours_ago(now, 1))
         label!(story.id, event_type: event_type, materiality: materiality)
@@ -208,8 +210,9 @@ defmodule PortfolixirWeb.ApiV1NewsLabelReadsTest do
   #   read v2 and name it; a story without a v2 label is unlabeled there.
   # - prompt_version=v1 reads v1's labels; a prompt_version that is not an
   #   identifier answers 422 naming it.
-  # - The newest version is that of the label created last (D2): a label of
-  #   v1 written again after v2's moves no read back to v1.
+  # - The newest version is that of the label created last (D2), whatever it
+  #   is called: v10 follows v9, and a label of v9 written again after v10's
+  #   moves no read back to v9.
   # - The active label of a version is the one written last, a label written
   #   again included; of two written at one time the smaller model name's,
   #   whichever was stored first (D2).
@@ -249,14 +252,14 @@ defmodule PortfolixirWeb.ApiV1NewsLabelReadsTest do
     test "a label of an older version written again moves no read back to it", %{now: now} do
       w = world!(now)
 
-      label!(w.report, prompt_version: "v1", materiality: 1)
-      label!(w.report, prompt_version: "v2", materiality: 2)
-      label!(w.report, prompt_version: "v1", materiality: 3)
+      label!(w.report, prompt_version: "v9", materiality: 1)
+      label!(w.report, prompt_version: "v10", materiality: 2)
+      label!(w.report, prompt_version: "v9", materiality: 3)
 
       digest = api_data("/api/v1/news/digest")
       list = api_data("/api/v1/news/stories", security_id: w.south.id)
 
-      assert {digest["prompt_version"], list["prompt_version"]} == {"v2", "v2"}
+      assert {digest["prompt_version"], list["prompt_version"]} == {"v10", "v10"}
       assert [%{"materiality" => 2}] = list["rows"]
     end
 
