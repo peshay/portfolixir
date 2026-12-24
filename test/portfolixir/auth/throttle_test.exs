@@ -1,7 +1,11 @@
 defmodule Portfolixir.Auth.ThrottleTest do
   # Issue #771 (and ADR-0045 §1): failed credential checks are counted per
   # source and locked out with an exponential back-off, without a dependency.
-  use ExUnit.Case, async: true
+  #
+  # async: false -- a case fills the one table that every credential check of
+  # the suite writes to: beside it, another test's success would take a row out
+  # of the full table, and another test's failure would not be recorded in it.
+  use ExUnit.Case, async: false
 
   alias Portfolixir.Auth.Throttle
 
@@ -221,8 +225,9 @@ defmodule Portfolixir.Auth.ThrottleTest do
     now = 3_000 * window
 
     try do
+      # On the real clock: the table's own sweep, every ten minutes, keeps them.
       fill = Throttle.max_rows() - :ets.info(Throttle, :size)
-      Enum.each(1..max(fill, 1), fn i -> Throttle.failure(:full_fill, "fill-#{i}", now: now) end)
+      Enum.each(1..max(fill, 1), fn i -> Throttle.failure(:full_fill, "fill-#{i}") end)
       assert :ets.info(Throttle, :size) >= Throttle.max_rows()
 
       login = key("unseen-login")
