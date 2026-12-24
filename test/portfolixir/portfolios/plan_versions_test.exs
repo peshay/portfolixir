@@ -255,47 +255,6 @@ defmodule Portfolixir.Portfolios.PlanVersionsTest do
   end
 end
 
-# Regression tests from the ADR-0026 adversarial review round (2026-07-16).
-defmodule Portfolixir.Portfolios.PlanVersionsReviewTest do
-  use Portfolixir.DataCase, async: true
-
-  alias Portfolixir.Actor
-  alias Portfolixir.Classifications
-  alias Portfolixir.Portfolios
-  alias Portfolixir.Portfolios.Targets
-
-  # Review finding: plan resolution used to commit outside the batch
-  # transaction, so a rejected entry left an empty ACTIVE plan behind —
-  # flipping the Wealth page from IST-only into SOLL mode on a failed save.
-  test "a rejected batch does not leave a freshly created plan behind" do
-    {:ok, portfolio} =
-      Portfolios.create_portfolio(Actor.owner_ui(), %{name: "P", base_currency_code: "EUR"})
-
-    {:ok, classification} =
-      Classifications.create_classification(Actor.owner_ui(), %{name: "Strategy"})
-
-    {:ok, category} =
-      Classifications.create_category(Actor.owner_ui(), %{
-        classification_id: classification.id,
-        name: "Core"
-      })
-
-    assert {:error, %Ecto.Changeset{}} =
-             Targets.set_targets(Actor.owner_ui(), portfolio.id, classification.id, [
-               %{category_id: category.id, target_weight: Decimal.new("1.5")}
-             ])
-
-    refute Targets.plan_exists?(portfolio.id, classification.id)
-    assert Targets.list_plans(portfolio.id, classification_id: classification.id) == []
-
-    # Same guarantee for the cash-target create path.
-    assert {:error, %Ecto.Changeset{}} =
-             Targets.set_cash_target(Actor.owner_ui(), portfolio.id, Decimal.new("2"))
-
-    assert Targets.list_plans(portfolio.id) == []
-  end
-end
-
 # Contract tests for the version API's error and addressing paths (coverage
 # ratchet #314: every branch a client can reach carries an assertion).
 defmodule Portfolixir.Portfolios.PlanVersionsContractTest do
@@ -308,7 +267,7 @@ defmodule Portfolixir.Portfolios.PlanVersionsContractTest do
   alias Portfolixir.Portfolios.TargetPlan
   alias Portfolixir.Portfolios.Targets
 
-  import Portfolixir.WorldFixtures, only: [create_security!: 1]
+  import Portfolixir.WorldFixtures, only: [create_security!: 1, view!: 2]
 
   defp world do
     {:ok, portfolio} =
@@ -376,19 +335,32 @@ defmodule Portfolixir.Portfolios.PlanVersionsContractTest do
              )
   end
 
-  test "ensure_plan materialises an empty active plan" do
+  # An empty plan (a plan row without targets) is not "no plan at all"
+  # (ADR-0020), and each scope has its own.
+  test "ensure_plan materialises an empty active plan of the scope it names" do
     %{portfolio: portfolio, classification: classification} = world()
+    view = view!("Stocks", :all)
+    planned? = &Targets.plan_exists?(portfolio.id, classification.id, &1)
 
-    {:ok, %TargetPlan{status: "active"} = plan} =
-      Targets.ensure_plan(Actor.owner_ui(), portfolio.id, classification.id)
+    for {scope, opts, others} <- [
+          {"the whole portfolio", [], [view: view]},
+          {"a view", [view: view], []}
+        ] do
+      refute planned?.(opts), scope
 
-    assert Targets.plan_exists?(portfolio.id, classification.id)
-    # Idempotent: a second ensure returns the same row.
-    {:ok, same} = Targets.ensure_plan(Actor.owner_ui(), portfolio.id, classification.id)
-    assert same.id == plan.id
+      {:ok, %TargetPlan{status: "active"} = plan} =
+        Targets.ensure_plan(Actor.owner_ui(), portfolio.id, classification.id, opts)
 
-    assert {:ok, %TargetPlan{}} = Targets.delete_plan_version(Actor.owner_ui(), plan.id)
-    refute Targets.plan_exists?(portfolio.id, classification.id)
+      assert {scope, planned?.(opts), planned?.(others)} == {scope, true, false}
+      assert Targets.list_targets(portfolio.id, opts) == []
+
+      # Idempotent: a second ensure returns the same row.
+      {:ok, same} = Targets.ensure_plan(Actor.owner_ui(), portfolio.id, classification.id, opts)
+      assert same.id == plan.id
+
+      assert {:ok, %TargetPlan{}} = Targets.delete_plan_version(Actor.owner_ui(), plan.id)
+      refute planned?.(opts), scope
+    end
   end
 
   # S37 L2 (#1533, R-029; ADR-0027, note of 2026-12-05): a delete names its
@@ -458,30 +430,6 @@ defmodule Portfolixir.Portfolios.PlanVersionsContractTest do
       assert {:error, :not_found} =
                Targets.delete_plan_version(ctx.owner, ctx.plan.id, expect_status: "active")
     end
-  end
-
-  test "plan-addressed reads and deletes hit exactly the addressed version" do
-    %{portfolio: portfolio, classification: classification, category: category} = world()
-
-    {:ok, _} =
-      Targets.set_targets(Actor.owner_ui(), portfolio.id, classification.id, [
-        %{category_id: category.id, target_weight: Decimal.new("0.5")}
-      ])
-
-    [active] = Targets.list_plans(portfolio.id, classification_id: classification.id)
-    {:ok, draft} = Targets.duplicate_plan(Actor.owner_ui(), active, %{name: "Draft"})
-
-    # get_target/delete_target with plan: address the draft only.
-    draft_target = Targets.get_target(portfolio.id, category.id, plan: draft)
-    assert Decimal.equal?(draft_target.target_weight, Decimal.new("0.5"))
-
-    assert {:ok, 1} =
-             Targets.delete_target(Actor.owner_ui(), portfolio.id, category.id, plan: draft.id)
-
-    assert Targets.list_targets(portfolio.id, plan: draft.id) == []
-
-    [kept] = Targets.list_targets(portfolio.id, classification_id: classification.id)
-    assert Decimal.equal?(kept.target_weight, Decimal.new("0.5"))
   end
 
   test "list_plans filters by view scope, nil meaning Gesamt" do

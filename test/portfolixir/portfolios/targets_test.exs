@@ -1,202 +1,198 @@
 defmodule Portfolixir.Portfolios.TargetsTest do
+  # The targets of a plan as they are written, read and deleted one by one.
+  # One save of the plan editor stands in targets_edit_plan_test.exs, a plan
+  # and its versions in plan_versions_test.exs, the race for a security's
+  # one position target in position_target_unique_test.exs.
   use Portfolixir.DataCase, async: true
 
-  alias Portfolixir.Actor
+  import Portfolixir.Assertions, only: [digits: 1]
+  import Portfolixir.DatabaseProbe, only: [entries_since: 1, journal_mark: 0]
+  import Portfolixir.StoredRows, only: [overwrite!: 2]
 
+  import Portfolixir.WorldFixtures,
+    only: [
+      assign!: 2,
+      category!: 2,
+      category!: 3,
+      create_security!: 1,
+      portfolio!: 1,
+      tree!: 1,
+      view!: 2
+    ]
+
+  alias Portfolixir.Actor
   alias Portfolixir.Catalog
   alias Portfolixir.Classifications
-  alias Portfolixir.Journal
-  alias Portfolixir.Portfolios
+  alias Portfolixir.Portfolios.Target
+  alias Portfolixir.Portfolios.TargetPlan
   alias Portfolixir.Portfolios.Targets
+
+  # No row has it: the ids start at 1.
+  @unknown 0
+
+  setup do
+    tree = tree!("Strategy")
+    core = category!(tree, "Core")
+
+    %{
+      portfolio: portfolio!("Local Portfolio"),
+      tree: tree,
+      core: core,
+      tech: category!(tree, "Tech", parent_id: core.id),
+      satellite: category!(tree, "Satellite")
+    }
+  end
+
+  defp owner, do: Actor.owner_ui()
+
+  # A security filed under `category`, or nowhere for `nil`.
+  defp security!(category, name) do
+    security = create_security!(name: name, ticker: nil)
+    if category, do: assign!(security, category)
+    security
+  end
+
+  defp entry(category, weight), do: %{category_id: category.id, target_weight: weight}
+
+  defp entry(category, security, weight),
+    do: category |> entry(weight) |> Map.put(:security_id, security.id)
+
+  defp set(%{portfolio: portfolio, tree: tree}, entries, opts \\ []),
+    do: Targets.set_targets(owner(), portfolio.id, tree.id, entries, opts)
+
+  # A plan's targets, the categories' own before the positions'.
+  defp stored(portfolio, opts \\ []) do
+    rows =
+      Targets.list_targets(portfolio.id, opts) ++
+        Targets.list_position_targets(portfolio.id, opts)
+
+    for row <- rows, do: {row.category_id, row.security_id, digits(row.target_weight)}
+  end
+
+  defp refusal({:error, %Ecto.Changeset{} = changeset}), do: errors_on(changeset)
+  defp refusal({:error, reason}), do: reason
+  defp refusal(accepted), do: accepted
 
   # User story:
   # As a local portfolio maintainer (and the LLM I connect over MCP),
   # I want to store my target weights per strategy category in Portfolixir,
   # so that the single source of truth carries my SOLL allocation instead of an
   # external document I have to keep in sync by hand.
-  #
-  # Acceptance criteria:
-  # - Targets can be set, listed (optionally scoped to one classification), and
-  #   deleted per portfolio and category.
-  # - Setting a target again upserts the weight rather than duplicating it.
-  # - A weight outside [0, 1] is rejected.
-  # - A category from another classification cannot be targeted.
+  test "targets are listed for the portfolio, and for one of its trees", world do
+    %{portfolio: portfolio, tree: tree, core: core, satellite: satellite} = world
+    regions = tree!("Regions")
+    europe = category!(regions, "Europe")
 
-  defp setup_world do
-    {:ok, portfolio} =
-      Portfolios.create_portfolio(Portfolixir.Actor.owner_ui(), %{
-        name: "Local Portfolio",
-        base_currency_code: "EUR"
-      })
+    assert {:ok, [_, _]} = set(world, [entry(satellite, "0.4"), entry(core, "0.6")])
+    assert {:ok, [_]} = set(%{world | tree: regions}, [entry(europe, "0.9")])
 
-    {:ok, classification} =
-      Classifications.create_classification(Portfolixir.Actor.owner_ui(), %{name: "Strategy"})
-
-    {:ok, core} =
-      Classifications.create_category(Portfolixir.Actor.owner_ui(), %{
-        classification_id: classification.id,
-        name: "Core"
-      })
-
-    {:ok, satellite} =
-      Classifications.create_category(Portfolixir.Actor.owner_ui(), %{
-        classification_id: classification.id,
-        name: "Satellite"
-      })
-
-    %{portfolio: portfolio, classification: classification, core: core, satellite: satellite}
-  end
-
-  test "sets, lists, and scopes target weights per portfolio" do
-    %{portfolio: portfolio, classification: classification, core: core, satellite: satellite} =
-      setup_world()
-
-    {:ok, targets} =
-      Targets.set_targets(Actor.owner_ui(), portfolio.id, classification.id, [
-        %{"category_id" => core.id, "target_weight" => "0.6"},
-        %{"category_id" => satellite.id, "target_weight" => "0.4"}
-      ])
-
-    assert length(targets) == 2
-
-    listed = Targets.list_targets(portfolio.id)
-    assert length(listed) == 2
-
-    scoped = Targets.list_targets(portfolio.id, classification_id: classification.id)
-    assert length(scoped) == 2
-
-    assert Targets.list_targets(portfolio.id, classification_id: classification.id + 999) == []
-  end
-
-  test "upserts an existing target instead of duplicating it" do
-    %{portfolio: portfolio, classification: classification, core: core} = setup_world()
-
-    {:ok, _} =
-      Targets.set_targets(Actor.owner_ui(), portfolio.id, classification.id, [
-        %{"category_id" => core.id, "target_weight" => "0.5"}
-      ])
-
-    {:ok, _} =
-      Targets.set_targets(Actor.owner_ui(), portfolio.id, classification.id, [
-        %{"category_id" => core.id, "target_weight" => "0.7"}
-      ])
-
-    [target] = Targets.list_targets(portfolio.id)
-    assert Decimal.equal?(target.target_weight, Decimal.new("0.7"))
-  end
-
-  test "rejects a weight outside the unit interval" do
-    %{portfolio: portfolio, classification: classification, core: core} = setup_world()
-
-    assert {:error, %Ecto.Changeset{} = changeset} =
-             Targets.set_targets(Actor.owner_ui(), portfolio.id, classification.id, [
-               %{"category_id" => core.id, "target_weight" => "1.5"}
-             ])
-
-    assert %{target_weight: [_ | _]} = errors_on(changeset)
-    assert Targets.list_targets(portfolio.id) == []
-  end
-
-  test "rejects a category from a different classification" do
-    %{portfolio: portfolio, classification: classification} = setup_world()
-
-    {:ok, other} =
-      Classifications.create_classification(Portfolixir.Actor.owner_ui(), %{name: "Regions"})
-
-    {:ok, foreign} =
-      Classifications.create_category(Portfolixir.Actor.owner_ui(), %{
-        classification_id: other.id,
-        name: "Europe"
-      })
-
-    assert {:error, :category_mismatch} =
-             Targets.set_targets(Actor.owner_ui(), portfolio.id, classification.id, [
-               %{"category_id" => foreign.id, "target_weight" => "0.5"}
-             ])
-  end
-
-  test "deletes a target for one category" do
-    %{portfolio: portfolio, classification: classification, core: core} = setup_world()
-
-    {:ok, _} =
-      Targets.set_targets(Actor.owner_ui(), portfolio.id, classification.id, [
-        %{"category_id" => core.id, "target_weight" => "0.5"}
-      ])
-
-    assert {:ok, 1} = Targets.delete_target(Actor.owner_ui(), portfolio.id, core.id)
-    assert Targets.list_targets(portfolio.id) == []
-    assert {:ok, 0} = Targets.delete_target(Actor.owner_ui(), portfolio.id, core.id)
-  end
-
-  test "rejects a non-map target entry instead of crashing" do
-    %{portfolio: portfolio, classification: classification} = setup_world()
-
-    assert {:error, :invalid_entry} =
-             Targets.set_targets(Actor.owner_ui(), portfolio.id, classification.id, [1])
-
-    assert Targets.list_targets(portfolio.id) == []
+    strategy = [{core.id, nil, "0.6"}, {satellite.id, nil, "0.4"}]
+    assert stored(portfolio) == strategy ++ [{europe.id, nil, "0.9"}]
+    assert stored(portfolio, classification_id: tree.id) == strategy
+    assert stored(portfolio, classification_id: @unknown) == []
+    assert stored(portfolio!("Another")) == []
   end
 
   # User story:
-  # As a maintainer (or the MCP client) reading and editing one target,
-  # I want to fetch a single portfolio/category target and to get clear errors
-  # for unknown trees or malformed entries,
-  # so that the SOLL editor never silently mis-files a weight.
+  # As a maintainer (or the MCP client) writing a batch of targets,
+  # I want a batch with one bad entry refused as a whole and with its reason,
+  # so that the SOLL plan never holds half of what I sent, a weight filed
+  # wrongly, or an empty plan that flips the Wealth page into SOLL mode.
   #
   # Acceptance criteria:
-  # - get_target/2 returns the stored target, or nil when none exists.
-  # - set_targets/3 against an unknown classification returns {:error, :not_found}.
-  # - An entry whose category_id is a numeric string is matched to its category;
-  #   a non-numeric id is treated as "no id" and left to the changeset.
-  test "get_target/2 returns the stored target or nil" do
-    %{portfolio: portfolio, classification: classification, core: core} = setup_world()
+  # - A weight is a fraction from 0 to 1 with at most six decimal places.
+  # - An entry names a category of the tree written, and once a batch; an id
+  #   sent as text is judged as the number it spells.
+  # - A batch holds at most a row per category and per security filed in the
+  #   tree, and never more than the fixed maximum, which is judged before
+  #   anything is read.
+  # - Nothing of a refused batch is stored: no target, no plan, no journal
+  #   entry.
+  test "a batch with a bad entry is refused whole", world do
+    %{portfolio: portfolio, tree: tree, core: core, tech: tech, satellite: satellite} = world
+    alpha = security!(core, "Alpha")
+    europe = category!(tree!("Regions"), "Europe")
 
-    assert Targets.get_target(portfolio.id, core.id) == nil
+    good = entry(core, "0.5")
+    # Three categories and one filed security.
+    full = [good, entry(tech, "0.4"), entry(satellite, "0.4"), entry(core, alpha, "0.1")]
+    many = &for(id <- 1..&1, do: %{category_id: id, target_weight: "0.1"})
+    most = Targets.max_batch()
 
-    {:ok, _} =
-      Targets.set_targets(Actor.owner_ui(), portfolio.id, classification.id, [
-        %{"category_id" => core.id, "target_weight" => "0.6"}
-      ])
+    refused = [
+      # what is wrong, the tree written, the batch, the answer
+      {"a weight above 1", tree.id, [good, entry(satellite, "1.5")],
+       %{target_weight: ["must be less than or equal to 1"]}},
+      {"a weight below 0", tree.id, [good, entry(satellite, "-0.1")],
+       %{target_weight: ["must be greater than or equal to 0"]}},
+      {"a seventh decimal", tree.id, [good, entry(satellite, "0.1234567")],
+       %{target_weight: ["must have at most 6 decimal places"]}},
+      {"no weight", tree.id, [good, entry(satellite, nil)], %{target_weight: ["can't be blank"]}},
+      {"no category", tree.id, [good, %{target_weight: "0.4"}],
+       %{category_id: ["can't be blank"]}},
+      {"no map", tree.id, [good, 1], :invalid_entry},
+      {"another tree's category", tree.id, [good, entry(europe, "0.4")], :category_mismatch},
+      {"the same, its id as text", tree.id,
+       [good, %{category_id: "#{europe.id}", target_weight: "0.4"}], :category_mismatch},
+      {"a category twice", tree.id, [good, entry(core, "0.4")], {:duplicate_category, core.id}},
+      {"a category twice, once as text", tree.id,
+       [good, %{category_id: "#{core.id}", target_weight: "0.4"}],
+       {:duplicate_category, core.id}},
+      {"more rows than the tree has", tree.id, full ++ [entry(core, alpha, "0.1")],
+       {:too_many_targets, 4}},
+      {"the most rows of any batch", tree.id, many.(most), {:too_many_targets, 4}},
+      {"one more, for no tree", @unknown, many.(most + 1), {:too_many_targets, most}},
+      {"no such tree", @unknown, [good], :not_found},
+      {"no such tree, no entry", @unknown, [], :not_found},
+      {"no such tree, no map", @unknown, [1], :not_found}
+    ]
 
-    target = Targets.get_target(portfolio.id, core.id)
-    assert target.category_id == core.id
-    assert Decimal.equal?(target.target_weight, Decimal.new("0.6"))
+    mark = journal_mark()
+
+    left = fn ->
+      {Repo.aggregate(Target, :count), Targets.list_plans(portfolio.id), entries_since(mark)}
+    end
+
+    answers =
+      for {what, tree_id, entries, answer} <- refused do
+        got = refusal(Targets.set_targets(owner(), portfolio.id, tree_id, entries))
+        {what, {got, left.()}, {answer, {0, [], []}}}
+      end
+
+    assert Enum.reject(answers, fn {_what, got, expected} -> got == expected end) == []
+    assert {:ok, [_, _, _, _]} = set(world, full)
   end
 
-  test "set_targets/3 reports an unknown classification as :not_found" do
-    %{portfolio: portfolio, classification: classification, core: core} = setup_world()
+  test "a refused cash target stores nothing either", %{portfolio: portfolio} do
+    refused = [
+      {"1.5", "must be less than or equal to 1"},
+      {"-0.1", "must be greater than or equal to 0"},
+      {"0.0500001", "must have at most 6 decimal places"}
+    ]
 
-    assert {:error, :not_found} =
-             Targets.set_targets(Actor.owner_ui(), portfolio.id, classification.id + 999, [
-               %{"category_id" => core.id, "target_weight" => "0.5"}
-             ])
+    for {weight, message} <- refused do
+      answer = Targets.set_cash_target(owner(), portfolio.id, Decimal.new(weight))
+
+      assert {weight, refusal(answer), Targets.list_plans(portfolio.id)} ==
+               {weight, %{cash_target_weight: [message]}, []}
+    end
   end
 
-  test "set_targets/3 accepts a numeric-string category id" do
-    %{portfolio: portfolio, classification: classification, core: core} = setup_world()
+  # The writers above bound a weight; the database refuses a finer one on
+  # every writer that goes past them (E25 S4, G14).
+  test "a raw write of a weight finer than six decimal places violates the check", world do
+    {:ok, [target]} = set(world, [entry(world.core, "0.123456")])
+    plan = Repo.get!(TargetPlan, target.plan_id)
 
-    # The string id matches the in-tree category (normalize_id parses it), so
-    # the foreign-category guard passes and the weight is upserted.
-    assert {:ok, [target]} =
-             Targets.set_targets(Actor.owner_ui(), portfolio.id, classification.id, [
-               %{"category_id" => Integer.to_string(core.id), "target_weight" => "0.5"}
-             ])
+    assert_raise Postgrex.Error, ~r/portfolio_targets_target_weight_scale_check/, fn ->
+      overwrite!(target, target_weight: Decimal.new("0.1234567"))
+    end
 
-    assert target.category_id == core.id
-  end
+    assert_raise Postgrex.Error, ~r/portfolio_target_plans_cash_target_weight_scale_check/, fn ->
+      overwrite!(plan, cash_target_weight: Decimal.new("0.0500001"))
+    end
 
-  test "set_targets/3 leaves a missing category id to the changeset" do
-    %{portfolio: portfolio, classification: classification} = setup_world()
-
-    # No category_id: the foreign-category guard treats it as "no id" and the
-    # changeset rejects the row for the missing required category.
-    assert {:error, %Ecto.Changeset{} = changeset} =
-             Targets.set_targets(Actor.owner_ui(), portfolio.id, classification.id, [
-               %{"target_weight" => "0.5"}
-             ])
-
-    assert %{category_id: [_ | _]} = errors_on(changeset)
-    assert Targets.list_targets(portfolio.id) == []
+    assert stored(world.portfolio) == [{world.core.id, nil, "0.123456"}]
   end
 
   # User story:
@@ -205,227 +201,75 @@ defmodule Portfolixir.Portfolios.TargetsTest do
   # category, with the category's effective target rolling up from its
   # positions,
   # so that categories become a derived pivot over positions instead of a
-  # figure I have to hand-maintain.
+  # figure I have to hand-maintain (ADR-0030).
   #
-  # Acceptance criteria (ADR-0030, #481 slice 1):
-  # - A per-position target is stored and read back with the exact Decimal.
-  # - Category-only reads never see position rows (back-compat).
-  # - A category's effective target rolls up from its position rows.
-  # - When both a category row and position rows carry explicit weights, both
-  #   are stored non-destructively; the position sum wins as the steering
-  #   number and the mismatch is surfaced (never silently dropped).
-  # - A position target for a security not under the category is rejected.
-  # - Both partial unique indexes are enforced: a category row and N position
-  #   rows coexist, and each upserts independently.
-  # - Position-target writes are journaled (ADR-0017).
+  # Acceptance criteria:
+  # - A position's target is stored to the last decimal and journaled with
+  #   its security (ADR-0017).
+  # - The categories' reads never show a position's target.
+  test "a position's target stands apart from the categories'", world do
+    %{portfolio: portfolio, core: core, satellite: satellite} = world
+    [alpha, beta] = for name <- ["Alpha", "Beta"], do: security!(core, name)
+    mark = journal_mark()
 
-  defp create_assigned_security(classification, category, name) do
-    {:ok, security} =
-      Catalog.create_security(Actor.owner_ui(), %{
-        name: name,
-        currency_code: "EUR",
-        asset_class: "equity"
-      })
+    assert {:ok, [target, _]} =
+             set(world, [entry(core, alpha, "0.123456"), entry(core, beta, "0.2")])
 
-    {:ok, _} =
-      Classifications.assign_security(
-        Actor.owner_ui(),
-        security.id,
-        classification.id,
-        category.id
-      )
+    assert {target.category_id, target.security_id} == {core.id, alpha.id}
 
-    security
-  end
+    assert for(
+             %{resource_type: "target"} = entry <- entries_since(mark),
+             do: {entry.after["security_id"], entry.after["target_weight"], entry.before}
+           ) == [{alpha.id, "0.123456", nil}, {beta.id, "0.2", nil}]
 
-  test "sets a per-position target and reads it back with an exact Decimal" do
-    %{portfolio: portfolio, classification: classification, core: core} = setup_world()
-    security = create_assigned_security(classification, core, "Alpha")
-
-    assert {:ok, [target]} =
-             Targets.set_targets(Actor.owner_ui(), portfolio.id, classification.id, [
-               %{"category_id" => core.id, "security_id" => security.id, "target_weight" => "0.3"}
-             ])
-
-    assert target.security_id == security.id
-    assert target.category_id == core.id
-
-    got = Targets.get_position_target(portfolio.id, core.id, security.id)
-    assert got.security_id == security.id
-    assert Decimal.equal?(got.target_weight, Decimal.new("0.3"))
-
-    # Category-only reads never see the position row (back-compat with callers
-    # like the allocation engine, which key targets by category_id).
     assert Targets.list_targets(portfolio.id) == []
     assert Targets.get_target(portfolio.id, core.id) == nil
 
-    assert [listed] = Targets.list_position_targets(portfolio.id)
-    assert listed.security_id == security.id
+    assert for(
+             row <- Targets.list_position_targets(portfolio.id),
+             do: {row.security.name, digits(row.target_weight)}
+           ) == [{"Alpha", "0.123456"}, {"Beta", "0.2"}]
+
+    assert digits(Targets.get_position_target(portfolio.id, core.id, alpha.id).target_weight) ==
+             "0.123456"
+
+    assert Targets.get_position_target(portfolio.id, satellite.id, alpha.id) == nil
   end
 
-  test "a category's effective target rolls up from its position rows" do
-    %{portfolio: portfolio, classification: classification, core: core} = setup_world()
-    alpha = create_assigned_security(classification, core, "Alpha")
-    beta = create_assigned_security(classification, core, "Beta")
+  test "setting a target again replaces it, a category's and a position's apart", world do
+    %{portfolio: portfolio, core: core} = world
+    alpha = security!(core, "Alpha")
 
-    {:ok, _} =
-      Targets.set_targets(Actor.owner_ui(), portfolio.id, classification.id, [
-        %{"category_id" => core.id, "security_id" => alpha.id, "target_weight" => "0.3"},
-        %{"category_id" => core.id, "security_id" => beta.id, "target_weight" => "0.2"}
-      ])
+    assert {:ok, [_, _]} = set(world, [entry(core, "0.6"), entry(core, alpha, "0.3")])
+    mark = journal_mark()
 
-    effective = Targets.effective_target(portfolio.id, core.id)
-    assert effective.explicit == nil
-    assert Decimal.equal?(effective.position_sum, Decimal.new("0.5"))
-    assert Decimal.equal?(effective.effective, Decimal.new("0.5"))
-    refute effective.conflict
+    assert {:ok, [_]} = set(world, [entry(core, "0.7")])
+    assert stored(portfolio) == [{core.id, nil, "0.7"}, {core.id, alpha.id, "0.3"}]
+
+    assert {:ok, [_]} = set(world, [entry(core, alpha, "0.4")])
+    assert stored(portfolio) == [{core.id, nil, "0.7"}, {core.id, alpha.id, "0.4"}]
+
+    assert for(
+             entry <- entries_since(mark),
+             do: {entry.operation, entry.before["target_weight"], entry.after["target_weight"]}
+           ) == [{:upsert, "0.6", "0.7"}, {:upsert, "0.3", "0.4"}]
   end
 
-  test "stores and surfaces a category/position conflict instead of dropping either" do
-    %{portfolio: portfolio, classification: classification, core: core} = setup_world()
-    alpha = create_assigned_security(classification, core, "Alpha")
-    beta = create_assigned_security(classification, core, "Beta")
+  test "an id sent as text is the id it spells", world do
+    %{portfolio: portfolio, core: core} = world
+    alpha = security!(core, "Alpha")
 
-    {:ok, _} =
-      Targets.set_targets(Actor.owner_ui(), portfolio.id, classification.id, [
-        %{"category_id" => core.id, "target_weight" => "0.6"},
-        %{"category_id" => core.id, "security_id" => alpha.id, "target_weight" => "0.3"},
-        %{"category_id" => core.id, "security_id" => beta.id, "target_weight" => "0.2"}
-      ])
-
-    # Non-destructive: the explicit category row AND both position rows survive.
-    assert [category_row] = Targets.list_targets(portfolio.id)
-    assert Decimal.equal?(category_row.target_weight, Decimal.new("0.6"))
-    assert length(Targets.list_position_targets(portfolio.id)) == 2
-
-    effective = Targets.effective_target(portfolio.id, core.id)
-    assert Decimal.equal?(effective.explicit, Decimal.new("0.6"))
-    assert Decimal.equal?(effective.position_sum, Decimal.new("0.5"))
-    # The position sum wins as the steering number (positions are the source of
-    # truth, #481), and the mismatch is surfaced.
-    assert Decimal.equal?(effective.effective, Decimal.new("0.5"))
-    assert effective.conflict
-  end
-
-  test "rejects a position target for a security not under the category" do
-    %{portfolio: portfolio, classification: classification, core: core, satellite: satellite} =
-      setup_world()
-
-    # Assigned to Satellite, not under Core. The error names the offending
-    # (security, category) pair so the caller can render an actionable message
-    # (UAT polish round).
-    foreign = create_assigned_security(classification, satellite, "Beta")
-
-    assert {:error, {:security_category_mismatch, security_id, category_id}} =
-             Targets.set_targets(Actor.owner_ui(), portfolio.id, classification.id, [
-               %{"category_id" => core.id, "security_id" => foreign.id, "target_weight" => "0.3"}
+    assert {:ok, [_, _]} =
+             set(world, [
+               %{"category_id" => "#{core.id}", "target_weight" => "0.5"},
+               %{
+                 "category_id" => "#{core.id}",
+                 "security_id" => "#{alpha.id}",
+                 "target_weight" => "0.4"
+               }
              ])
 
-    assert security_id == foreign.id
-    assert category_id == core.id
-
-    assert Targets.list_position_targets(portfolio.id) == []
-
-    # An unassigned security is likewise rejected — a position target must name a
-    # category the security actually sits in.
-    {:ok, floating} =
-      Catalog.create_security(Actor.owner_ui(), %{
-        name: "Floating",
-        currency_code: "EUR",
-        asset_class: "equity"
-      })
-
-    assert {:error, {:security_category_mismatch, floating_id, _category_id}} =
-             Targets.set_targets(Actor.owner_ui(), portfolio.id, classification.id, [
-               %{"category_id" => core.id, "security_id" => floating.id, "target_weight" => "0.3"}
-             ])
-
-    assert floating_id == floating.id
-  end
-
-  test "accepts a position target on an ancestor category the security sits under" do
-    %{portfolio: portfolio, classification: classification, core: core} = setup_world()
-
-    {:ok, tech} =
-      Classifications.create_category(Actor.owner_ui(), %{
-        classification_id: classification.id,
-        name: "Tech",
-        parent_id: core.id
-      })
-
-    # Assigned to the child Tech; steering it at the ancestor Core is valid.
-    security = create_assigned_security(classification, tech, "Alpha")
-
-    assert {:ok, [target]} =
-             Targets.set_targets(Actor.owner_ui(), portfolio.id, classification.id, [
-               %{"category_id" => core.id, "security_id" => security.id, "target_weight" => "0.4"}
-             ])
-
-    assert target.category_id == core.id
-    assert target.security_id == security.id
-  end
-
-  test "enforces both partial unique indexes: category and position rows coexist and upsert" do
-    %{portfolio: portfolio, classification: classification, core: core} = setup_world()
-    alpha = create_assigned_security(classification, core, "Alpha")
-
-    {:ok, _} =
-      Targets.set_targets(Actor.owner_ui(), portfolio.id, classification.id, [
-        %{"category_id" => core.id, "target_weight" => "0.6"},
-        %{"category_id" => core.id, "security_id" => alpha.id, "target_weight" => "0.3"}
-      ])
-
-    assert length(Targets.list_targets(portfolio.id)) == 1
-    assert length(Targets.list_position_targets(portfolio.id)) == 1
-
-    # Re-setting upserts each index independently rather than duplicating.
-    {:ok, _} =
-      Targets.set_targets(Actor.owner_ui(), portfolio.id, classification.id, [
-        %{"category_id" => core.id, "target_weight" => "0.7"},
-        %{"category_id" => core.id, "security_id" => alpha.id, "target_weight" => "0.4"}
-      ])
-
-    assert [category_row] = Targets.list_targets(portfolio.id)
-    assert Decimal.equal?(category_row.target_weight, Decimal.new("0.7"))
-    assert [position_row] = Targets.list_position_targets(portfolio.id)
-    assert Decimal.equal?(position_row.target_weight, Decimal.new("0.4"))
-  end
-
-  test "journals a position-target write" do
-    %{portfolio: portfolio, classification: classification, core: core} = setup_world()
-    alpha = create_assigned_security(classification, core, "Alpha")
-
-    {:ok, [target]} =
-      Targets.set_targets(Actor.owner_ui(), portfolio.id, classification.id, [
-        %{"category_id" => core.id, "security_id" => alpha.id, "target_weight" => "0.3"}
-      ])
-
-    entries = Journal.list_entries(resource_type: "target")
-
-    assert Enum.any?(entries, fn entry ->
-             entry.resource_id == to_string(target.id) and entry.after["security_id"] == alpha.id
-           end)
-  end
-
-  test "deletes a single position target and leaves the category row" do
-    %{portfolio: portfolio, classification: classification, core: core} = setup_world()
-    alpha = create_assigned_security(classification, core, "Alpha")
-
-    {:ok, _} =
-      Targets.set_targets(Actor.owner_ui(), portfolio.id, classification.id, [
-        %{"category_id" => core.id, "target_weight" => "0.6"},
-        %{"category_id" => core.id, "security_id" => alpha.id, "target_weight" => "0.3"}
-      ])
-
-    assert {:ok, 1} =
-             Targets.delete_position_target(Actor.owner_ui(), portfolio.id, core.id, alpha.id)
-
-    assert Targets.list_position_targets(portfolio.id) == []
-    # The category row is untouched.
-    assert [_category_row] = Targets.list_targets(portfolio.id)
-
-    assert {:ok, 0} =
-             Targets.delete_position_target(Actor.owner_ui(), portfolio.id, core.id, alpha.id)
+    assert stored(portfolio) == [{core.id, nil, "0.5"}, {core.id, alpha.id, "0.4"}]
   end
 
   # User story:
@@ -436,31 +280,57 @@ defmodule Portfolixir.Portfolios.TargetsTest do
   #
   # Acceptance criteria:
   # - A present security_id that does not normalize to a positive integer
-  #   (non-numeric string, float, boolean, zero, negative) rejects the batch.
-  # - Nothing is written: no position row and no silently coerced category row.
+  #   (non-numeric string, float, boolean, zero, negative) rejects the batch,
+  #   and the category's target stays.
   # - An explicit nil security_id (JSON null) stays a category write.
-  test "rejects a present-but-invalid security_id instead of coercing to a category write" do
-    %{portfolio: portfolio, classification: classification, core: core} = setup_world()
+  test "a security_id that is none is refused, and null is the category's own row", world do
+    %{portfolio: portfolio, core: core} = world
+    assert {:ok, [_]} = set(world, [entry(core, "0.6")])
+    write = &set(world, [core |> entry("0.3") |> Map.put(:security_id, &1)])
 
     for bad <- ["abc", "12x", 12.5, 12.0, true, 0, -3, "-3"] do
-      assert {:error, :invalid_security_id} =
-               Targets.set_targets(Actor.owner_ui(), portfolio.id, classification.id, [
-                 %{"category_id" => core.id, "security_id" => bad, "target_weight" => "0.3"}
-               ]),
-             "expected #{inspect(bad)} to be rejected as an invalid security_id"
+      assert {bad, write.(bad)} == {bad, {:error, :invalid_security_id}}
     end
 
-    # Nothing was written — neither a position row nor a coerced category row.
-    assert Targets.list_targets(portfolio.id) == []
-    assert Targets.list_position_targets(portfolio.id) == []
+    assert stored(portfolio) == [{core.id, nil, "0.6"}]
 
-    # An explicit nil (JSON null) keeps meaning "category row" (back-compat).
-    assert {:ok, [target]} =
-             Targets.set_targets(Actor.owner_ui(), portfolio.id, classification.id, [
-               %{"category_id" => core.id, "security_id" => nil, "target_weight" => "0.5"}
-             ])
+    assert {:ok, [_]} = write.(nil)
+    assert stored(portfolio) == [{core.id, nil, "0.3"}]
+  end
 
-    assert target.security_id == nil
+  # Acceptance criteria (ADR-0030, #481 slice 1):
+  # - A position's target names a category its security sits under: the one it
+  #   is filed in or one above it. The refusal names the pair.
+  test "a position's target names a category its security sits under", world do
+    %{portfolio: portfolio, core: core, tech: tech, satellite: satellite} = world
+
+    placed = [
+      # where the security is filed, the category named, taken
+      {"in it", tech, tech, true},
+      {"below it", tech, core, true},
+      {"above it", core, tech, false},
+      {"beside it", satellite, core, false},
+      {"nowhere", nil, core, false}
+    ]
+
+    for {where, filed_under, named, taken?} <- placed do
+      security = security!(filed_under, "Filed #{where}")
+      before = stored(portfolio)
+      row = {named.id, security.id, "0.1"}
+
+      {answer, rows} =
+        if taken?,
+          do: {:ok, before ++ [row]},
+          else: {{:security_category_mismatch, security.id, named.id}, before}
+
+      got =
+        case set(world, [entry(named, security, "0.1")]) do
+          {:ok, [_target]} -> :ok
+          refused -> refusal(refused)
+        end
+
+      assert {where, got, Enum.sort(stored(portfolio))} == {where, answer, Enum.sort(rows)}
+    end
   end
 
   # User story:
@@ -470,133 +340,73 @@ defmodule Portfolixir.Portfolios.TargetsTest do
   # stays interpretable.
   #
   # Acceptance criteria:
-  # - A position entry for a security that already has a position row under a
-  #   DIFFERENT category in the same plan is rejected with a clear error.
-  # - Re-writing the same (category, security) row stays a legitimate upsert.
-  # - Two entries for the same security under different categories within one
-  #   batch are rejected.
-  # - A batch naming the same (category, security) twice is rejected, not
-  #   silently last-wins.
-  test "rejects a second position row for the same security under a different category" do
-    %{portfolio: portfolio, classification: classification, core: core} = setup_world()
+  # - A batch that names a security twice is refused, never last-wins, under
+  #   one category and under two that would each take it.
+  # - A security with a row under one category is refused under another of
+  #   the same plan; its own row can still change.
+  test "a batch names a security once", world do
+    %{portfolio: portfolio, core: core, tech: tech} = world
+    alpha = security!(tech, "Alpha")
 
-    {:ok, tech} =
-      Classifications.create_category(Actor.owner_ui(), %{
-        classification_id: classification.id,
-        name: "Tech",
-        parent_id: core.id
-      })
+    for {where, second} <- [{"the same category", tech}, {"the one above it", core}] do
+      batch = [entry(tech, alpha, "0.3"), entry(second, alpha, "0.2")]
 
-    alpha = create_assigned_security(classification, tech, "Alpha")
-
-    {:ok, _} =
-      Targets.set_targets(Actor.owner_ui(), portfolio.id, classification.id, [
-        %{"category_id" => tech.id, "security_id" => alpha.id, "target_weight" => "0.3"}
-      ])
-
-    # Filing the same security a second time under the ancestor Core (a valid
-    # placement on its own) is rejected: one position row per (plan, security).
-    assert {:error, {:duplicate_position, sid}} =
-             Targets.set_targets(Actor.owner_ui(), portfolio.id, classification.id, [
-               %{"category_id" => core.id, "security_id" => alpha.id, "target_weight" => "0.2"}
-             ])
-
-    assert sid == alpha.id
-    assert [row] = Targets.list_position_targets(portfolio.id)
-    assert row.category_id == tech.id
-    assert Decimal.equal?(row.target_weight, Decimal.new("0.3"))
-
-    # The same (category, security) pair stays a legitimate upsert.
-    assert {:ok, _} =
-             Targets.set_targets(Actor.owner_ui(), portfolio.id, classification.id, [
-               %{"category_id" => tech.id, "security_id" => alpha.id, "target_weight" => "0.4"}
-             ])
-
-    assert [row] = Targets.list_position_targets(portfolio.id)
-    assert Decimal.equal?(row.target_weight, Decimal.new("0.4"))
+      assert {where, set(world, batch), stored(portfolio)} ==
+               {where, {:error, {:duplicate_position, alpha.id}}, []}
+    end
   end
 
-  test "rejects one batch filing the same security under two different categories" do
-    %{portfolio: portfolio, classification: classification, core: core} = setup_world()
+  test "a security with a position's target gets no second under another category", world do
+    %{portfolio: portfolio, core: core, tech: tech} = world
+    alpha = security!(tech, "Alpha")
+    assert {:ok, [_]} = set(world, [entry(tech, alpha, "0.3")])
 
-    {:ok, tech} =
-      Classifications.create_category(Actor.owner_ui(), %{
-        classification_id: classification.id,
-        name: "Tech",
-        parent_id: core.id
-      })
+    assert set(world, [entry(core, alpha, "0.2")]) ==
+             {:error, {:duplicate_position, alpha.id}}
 
-    alpha = create_assigned_security(classification, tech, "Alpha")
+    assert stored(portfolio) == [{tech.id, alpha.id, "0.3"}]
 
-    assert {:error, {:duplicate_position, sid}} =
-             Targets.set_targets(Actor.owner_ui(), portfolio.id, classification.id, [
-               %{"category_id" => tech.id, "security_id" => alpha.id, "target_weight" => "0.3"},
-               %{"category_id" => core.id, "security_id" => alpha.id, "target_weight" => "0.2"}
-             ])
-
-    assert sid == alpha.id
-    assert Targets.list_position_targets(portfolio.id) == []
+    assert {:ok, [_]} = set(world, [entry(tech, alpha, "0.4")])
+    assert stored(portfolio) == [{tech.id, alpha.id, "0.4"}]
   end
 
-  test "rejects one batch naming the same (category, security) position twice" do
-    %{portfolio: portfolio, classification: classification, core: core} = setup_world()
-    alpha = create_assigned_security(classification, core, "Alpha")
+  # Acceptance criteria (ADR-0030, #481 slice 1):
+  # - A category steers by the sum of its positions' targets, by its own
+  #   without one.
+  # - Where the two disagree both stay stored, the positions' sum steers and
+  #   the conflict is shown.
+  test "a category's effective target is its positions' sum, or its own weight", world do
+    %{core: core} = world
+    [alpha, beta] = for name <- ["Alpha", "Beta"], do: security!(core, name)
+    positions = [entry(core, alpha, "0.3"), entry(core, beta, "0.2")]
 
-    assert {:error, {:duplicate_position, sid}} =
-             Targets.set_targets(Actor.owner_ui(), portfolio.id, classification.id, [
-               %{"category_id" => core.id, "security_id" => alpha.id, "target_weight" => "0.3"},
-               %{"category_id" => core.id, "security_id" => alpha.id, "target_weight" => "0.4"}
-             ])
+    plans = [
+      # the targets, own weight, positions' sum, what steers, a conflict
+      {"none", [], nil},
+      {"its own", [entry(core, "0.6")], {"0.6", nil, "0.6", false}},
+      {"its positions'", positions, {nil, "0.5", "0.5", false}},
+      {"both alike", [entry(core, "0.5") | positions], {"0.5", "0.5", "0.5", false}},
+      {"both, apart", [entry(core, "0.6") | positions], {"0.6", "0.5", "0.5", true}}
+    ]
 
-    assert sid == alpha.id
-    # Rejected outright — no silent last-wins write.
-    assert Targets.list_position_targets(portfolio.id) == []
-  end
+    for {name, entries, effective} <- plans do
+      portfolio = portfolio!(name)
+      if entries != [], do: {:ok, _} = set(%{world | portfolio: portfolio}, entries)
 
-  # User story:
-  # As a local portfolio maintainer auditing my SOLL history (#481 fix round),
-  # I want deleting a security to remove its position-target rows explicitly and
-  # journaled, in every plan version,
-  # so that the audit journal shows why a SOLL row vanished instead of a silent
-  # FK cascade.
-  #
-  # Acceptance criteria:
-  # - Deleting a security removes its position rows from active AND archived
-  #   plans in the same transaction.
-  # - Each removed row gets its own "target" journal delete entry.
-  test "deleting a security journals the removal of its position rows in every plan" do
-    %{portfolio: portfolio, classification: classification, core: core} = setup_world()
-    alpha = create_assigned_security(classification, core, "Alpha")
+      target = Targets.effective_target(portfolio.id, core.id)
 
-    {:ok, _} =
-      Targets.set_targets(Actor.owner_ui(), portfolio.id, classification.id, [
-        %{"category_id" => core.id, "security_id" => alpha.id, "target_weight" => "0.3"}
-      ])
+      got =
+        target &&
+          {digits(target.explicit), digits(target.position_sum), digits(target.effective),
+           target.conflict}
 
-    # Duplicate into a draft (copies the position row) and activate it, so the
-    # original plan is archived — the security now has a position row in an
-    # active AND an archived plan.
-    [original] = Targets.list_plans(portfolio.id, classification_id: classification.id)
-    {:ok, copy} = Targets.duplicate_plan(Actor.owner_ui(), original)
-    {:ok, _} = Targets.activate_plan(Actor.owner_ui(), copy)
+      assert {name, got} == {name, effective}
+      assert {name, length(stored(portfolio))} == {name, length(entries)}
 
-    assert length(Targets.list_position_targets(portfolio.id, plan: original.id)) == 1
-    assert length(Targets.list_position_targets(portfolio.id, plan: copy.id)) == 1
-
-    assert {:ok, _} = Catalog.delete_security(Actor.owner_ui(), alpha)
-
-    # Both rows are gone...
-    assert Targets.list_position_targets(portfolio.id, plan: original.id) == []
-    assert Targets.list_position_targets(portfolio.id, plan: copy.id) == []
-
-    # ...and each removal is journaled as its own "target" delete entry.
-    deletes =
-      Journal.list_entries(resource_type: "target")
-      |> Enum.filter(fn entry ->
-        entry.operation == :delete and entry.before["security_id"] == alpha.id
-      end)
-
-    assert length(deletes) == 2
+      # The read of the whole plan lists the categories with positions only.
+      listed = if target && target.position_sum, do: [target], else: []
+      assert {name, Targets.effective_targets(portfolio.id)} == {name, listed}
+    end
   end
 
   # User story:
@@ -605,411 +415,179 @@ defmodule Portfolixir.Portfolios.TargetsTest do
   # category to be flagged as stale,
   # so that the "never silently dropped" promise holds: the row keeps counting
   # where it was filed, and I see that re-filing it is my move.
+  test "a position's target goes stale once its security leaves the category", world do
+    %{portfolio: portfolio, tree: tree, core: core, tech: tech, satellite: satellite} = world
+    [alpha, beta] = for name <- ["Alpha", "Beta"], do: security!(core, name)
+    assert {:ok, [_, _]} = set(world, [entry(core, alpha, "0.3"), entry(core, beta, "0.2")])
+
+    # Alpha's flag, Beta's, the category's, and the sum both still count in.
+    read = fn ->
+      [alpha, beta] = Targets.list_position_targets(portfolio.id)
+      effective = Targets.effective_target(portfolio.id, core.id)
+      {alpha.stale, beta.stale, effective.has_stale, digits(effective.position_sum)}
+    end
+
+    assert read.() == {false, false, false, "0.5"}
+
+    assign!(alpha, satellite)
+    assert read.() == {true, false, true, "0.5"}
+
+    # Back below the category the row names.
+    assign!(alpha, tech)
+    assert read.() == {false, false, false, "0.5"}
+
+    {:ok, _} = Classifications.unassign_security(owner(), beta.id, tree.id)
+    assert read.() == {false, true, true, "0.5"}
+  end
+
+  # User story:
+  # As a local portfolio maintainer who runs more than one coherent strategy,
+  # I want each view to carry its own SOLL target plan per classification (or
+  # none), with the portfolio-wide "Gesamt" plan as the default,
+  # so that I can steer a stock view and a crypto view to 100% each on the same
+  # classification without their targets colliding into a ~200% Σ (ADR-0020).
   #
   # Acceptance criteria:
-  # - A position row is flagged stale: true when its security is reassigned to a
-  #   category outside the stored one, and stale: false while it still sits
-  #   under it.
-  # - An unassigned security's row is stale.
-  # - The category roll-up carries has_stale.
-  # - The math is unchanged: the stale row keeps counting in the position sum.
-  test "flags position rows as stale when their security is reassigned or unassigned" do
-    %{portfolio: portfolio, classification: classification, core: core, satellite: satellite} =
-      setup_world()
+  # - A write and a read without a view, or with `view: nil`, address the
+  #   whole portfolio's plan; one with a view that view's, named by its id or
+  #   its struct.
+  test "each view has a plan of its own beside the whole portfolio's", world do
+    %{portfolio: portfolio, core: core, satellite: satellite} = world
+    [stocks, crypto, empty] = for name <- ["Stocks", "Crypto", "Empty"], do: view!(name, :all)
 
-    alpha = create_assigned_security(classification, core, "Alpha")
-    beta = create_assigned_security(classification, core, "Beta")
+    assert {:ok, [_]} = set(world, [entry(core, "0.3")], view: stocks.id)
+    assert {:ok, [_]} = set(world, [entry(satellite, "1")], view: crypto)
+    assert stored(portfolio) == []
+    assert {:ok, [_]} = set(world, [entry(core, "0.6")])
 
-    {:ok, _} =
-      Targets.set_targets(Actor.owner_ui(), portfolio.id, classification.id, [
-        %{"category_id" => core.id, "security_id" => alpha.id, "target_weight" => "0.3"},
-        %{"category_id" => core.id, "security_id" => beta.id, "target_weight" => "0.2"}
-      ])
-
-    assert [a, b] = Targets.list_position_targets(portfolio.id)
-    refute a.stale
-    refute b.stale
-    effective = Targets.effective_target(portfolio.id, core.id)
-    refute effective.has_stale
-
-    # Reassign Alpha out from under Core: its row now steers the old category.
-    {:ok, _} =
-      Classifications.assign_security(Actor.owner_ui(), alpha.id, classification.id, satellite.id)
-
-    assert [a, b] = Targets.list_position_targets(portfolio.id)
-    stale_by_security = %{a.security_id => a.stale, b.security_id => b.stale}
-    assert stale_by_security[alpha.id] == true
-    assert stale_by_security[beta.id] == false
-
-    effective = Targets.effective_target(portfolio.id, core.id)
-    assert effective.has_stale
-    # No math change: the stale row keeps counting where it is (auditability).
-    assert Decimal.equal?(effective.position_sum, Decimal.new("0.5"))
-
-    # An unassigned security's row is stale too.
-    {:ok, _} = Classifications.unassign_security(Actor.owner_ui(), beta.id, classification.id)
-
-    assert [a, b] = Targets.list_position_targets(portfolio.id)
-    assert a.stale
-    assert b.stale
-  end
-
-  # -- one save of the plan editor (ADR-0030, amendment of 2026-12-05) ---------
-
-  defp d(value), do: Decimal.new(value)
-
-  # The plan's stored rows as `{category_id, security_id | nil} => weight`.
-  defp stored_rows(portfolio_id, opts \\ []) do
-    categories = Targets.list_targets(portfolio_id, opts)
-    positions = Targets.list_position_targets(portfolio_id, opts)
-
-    Map.new(categories ++ positions, fn row ->
-      {{row.category_id, row.security_id},
-       Decimal.to_string(Decimal.normalize(row.target_weight))}
-    end)
-  end
-
-  defp journal_count, do: length(Journal.list_entries())
-
-  defp save(world, form, opts \\ []) do
-    Targets.edit_plan(Actor.owner_ui(), world.portfolio.id, world.classification.id, form, opts)
-  end
-
-  defp position_world do
-    world = setup_world()
-    alpha = create_assigned_security(world.classification, world.core, "Alpha")
-    beta = create_assigned_security(world.classification, world.core, "Beta")
-    Map.merge(world, %{alpha: alpha, beta: beta})
-  end
-
-  defp store!(world, entries, opts \\ []) do
-    {:ok, _} =
-      Targets.set_targets(
-        Actor.owner_ui(),
-        world.portfolio.id,
-        world.classification.id,
-        entries,
-        opts
-      )
-
-    :ok
-  end
-
-  # User story (S37 W1; R-057 and R-014 of the architecture review of
-  # 2026-11-24; ADR-0030, amendment of 2026-12-05, points 1, 2 and 4):
-  # As the operator saving the plan editor (and the agent that writes the
-  # same plan over the API),
-  # I want the context to decide what one save writes and clears from what
-  # the form carried and what it sent back,
-  # so that the page holds the form and no rule, and a save never rewrites
-  # a row whose field I did not change.
-  #
-  # Acceptance criteria:
-  # - `edit_plan/5` takes the form: per carried category field and per
-  #   carried position field the weight sent back, `nil` for a blank one.
-  # - A save that changes nothing writes nothing and journals nothing, the
-  #   cash target included, and creates no plan.
-  test "edit_plan/5: a save that changes nothing writes and journals nothing" do
-    world = position_world()
-    %{core: core, satellite: satellite, alpha: alpha} = world
-
-    # Two explicit writes that disagree (ADR-0030 §2): both stay stored.
-    store!(world, [%{category_id: core.id, target_weight: "0.5"}])
-    store!(world, [%{category_id: core.id, security_id: alpha.id, target_weight: "0.3"}])
-    store!(world, [%{category_id: satellite.id, target_weight: "0.4"}])
-    :ok = Targets.set_cash_target(Actor.owner_ui(), world.portfolio.id, d("0.1"))
-
-    before = journal_count()
-
-    # What the editor carries for this plan: Core as "Σ positions" (no
-    # field), its position and Satellite's field. The cash target is no
-    # field of the plan form (S37 L1) and stays as stored.
-    form = %{
-      categories: %{satellite.id => d("0.40")},
-      positions: %{{core.id, alpha.id} => d("0.3"), {core.id, world.beta.id} => nil}
-    }
-
-    assert {:ok, %{changed?: false, written: [], cleared: 0}} = save(world, form)
-
-    assert journal_count() == before
-
-    assert stored_rows(world.portfolio.id) == %{
-             {core.id, nil} => "0.5",
-             {core.id, alpha.id} => "0.3",
-             {satellite.id, nil} => "0.4"
-           }
-
-    # A blank form over no plan writes nothing either, and creates no plan.
-    {:ok, named} = Portfolixir.Buckets.create_view(Actor.owner_ui(), %{name: "Stocks"})
-
-    assert {:ok, %{changed?: false}} =
-             save(world, %{categories: %{core.id => nil}}, view: named.id)
-
-    assert journal_count() == before
-    assert Targets.list_plans(world.portfolio.id, view: named.id) == []
-  end
-
-  # Acceptance criteria (point 2, first rule):
-  # - A category that has position rows after the save gets no explicit
-  #   weight written: a weight the form sent for it is not stored.
-  # - When the save changes one of its position rows, its row follows the
-  #   positions' sum, as the editor's save did before the rule moved; an
-  #   untouched category's row is left as it is.
-  test "edit_plan/5: a category with position rows takes no weight from the form" do
-    world = position_world()
-    %{core: core, alpha: alpha, beta: beta} = world
-
-    store!(world, [%{category_id: core.id, target_weight: "0.5"}])
-
-    assert {:ok, %{changed?: true}} =
-             save(world, %{
-               categories: %{core.id => d("0.9")},
-               positions: %{{core.id, alpha.id} => d("0.08"), {core.id, beta.id} => d("0.52")}
-             })
-
-    assert stored_rows(world.portfolio.id) == %{
-             {core.id, nil} => "0.6",
-             {core.id, alpha.id} => "0.08",
-             {core.id, beta.id} => "0.52"
-           }
-
-    # No position row changed: the weight sent for the category is ignored.
-    before = journal_count()
-
-    assert {:ok, %{changed?: false}} =
-             save(world, %{
-               categories: %{core.id => d("0.9")},
-               positions: %{{core.id, alpha.id} => d("0.08"), {core.id, beta.id} => d("0.52")}
-             })
-
-    assert journal_count() == before
-    assert stored_rows(world.portfolio.id)[{core.id, nil}] == "0.6"
-  end
-
-  # Acceptance criteria (point 2, second rule):
-  # - A category whose last position row the save clears loses its row too.
-  # - Unless the same save carries an explicit weight for it.
-  test "edit_plan/5: clearing the last position row clears the category's row" do
-    world = position_world()
-    %{core: core, alpha: alpha, beta: beta} = world
-
-    rows = [
-      %{category_id: core.id, target_weight: "0.3"},
-      %{category_id: core.id, security_id: alpha.id, target_weight: "0.1"},
-      %{category_id: core.id, security_id: beta.id, target_weight: "0.2"}
+    reads = [
+      # the plan read, Core's target, Satellite's
+      {"no view", [], "0.6", nil},
+      {"view nil", [view: nil], "0.6", nil},
+      {"a view by its id", [view: stocks.id], "0.3", nil},
+      {"by its struct", [view: stocks], "0.3", nil},
+      {"another view", [view: crypto.id], nil, "1"},
+      {"a view without a plan", [view: empty.id], nil, nil}
     ]
 
-    store!(world, rows)
+    for {name, opts, of_core, of_satellite} <- reads do
+      target = fn category ->
+        found = Targets.get_target(portfolio.id, category.id, opts)
+        found && digits(found.target_weight)
+      end
 
-    # One of two cleared: the category keeps a position, its row follows.
-    assert {:ok, %{cleared: 1}} = save(world, %{positions: %{{core.id, alpha.id} => nil}})
+      listed =
+        for {category, weight} <- [{core, of_core}, {satellite, of_satellite}],
+            weight,
+            do: {category.id, nil, weight}
 
-    assert stored_rows(world.portfolio.id) == %{
-             {core.id, nil} => "0.2",
-             {core.id, beta.id} => "0.2"
-           }
-
-    # The last one cleared: the row goes with it.
-    assert {:ok, %{cleared: 2, written: []}} =
-             save(world, %{positions: %{{core.id, beta.id} => nil}})
-
-    assert stored_rows(world.portfolio.id) == %{}
-
-    # With an explicit weight in the same save, the category keeps a row.
-    store!(world, rows)
-
-    assert {:ok, %{cleared: 2}} =
-             save(world, %{
-               categories: %{core.id => d("0.35")},
-               positions: %{{core.id, alpha.id} => nil, {core.id, beta.id} => nil}
-             })
-
-    assert stored_rows(world.portfolio.id) == %{{core.id, nil} => "0.35"}
+      assert {name, stored(portfolio, opts), target.(core), target.(satellite)} ==
+               {name, listed, of_core, of_satellite}
+    end
   end
 
-  # Acceptance criteria (point 2, third rule, the new one; R-014):
-  # - A blank category field that the form carried clears the stored row.
-  # - A field the form did not carry is left alone.
-  # - A blank field without a stored row writes nothing.
-  test "edit_plan/5: a blank category field the form carried clears its row" do
-    world = setup_world()
-    %{core: core, satellite: satellite} = world
+  # User story:
+  # As a maintainer steering a cash quote per view,
+  # I want the cash target to be the view's,
+  # so that each view carries its own coherent cash steering (ADR-0020;
+  # ADR-0027, note of 2026-12-05).
+  test "each view has a cash target of its own beside the whole portfolio's", world do
+    %{portfolio: portfolio} = world
+    view = view!("Stocks", :all)
+    set_cash = &Targets.set_cash_target(owner(), portfolio.id, &1, &2)
 
-    store!(world, [
-      %{category_id: core.id, target_weight: "0.6"},
-      %{category_id: satellite.id, target_weight: "0.4"}
-    ])
+    read = fn ->
+      {digits(Targets.get_cash_target(portfolio.id)),
+       digits(Targets.get_cash_target(portfolio.id, view: view))}
+    end
 
-    assert {:ok, %{changed?: true, cleared: 1, written: []}} =
-             save(world, %{categories: %{satellite.id => nil}})
-
-    assert stored_rows(world.portfolio.id) == %{{core.id, nil} => "0.6"}
-
-    [entry | _] = Journal.list_entries(resource_type: "target")
-    assert entry.operation == :delete
-
-    before = journal_count()
-    assert {:ok, %{changed?: false}} = save(world, %{categories: %{satellite.id => nil}})
-    assert journal_count() == before
-    assert stored_rows(world.portfolio.id) == %{{core.id, nil} => "0.6"}
+    assert set_cash.(Decimal.new("0.05"), []) == :ok
+    assert read.() == {"0.05", nil}
+    assert set_cash.(Decimal.new("0.1"), view: view.id) == :ok
+    assert read.() == {"0.05", "0.1"}
+    assert set_cash.(nil, []) == :ok
+    assert read.() == {nil, "0.1"}
   end
 
-  # Acceptance criteria (point 2, fourth rule; ADR-0030 §2):
-  # - A stale position row the save did not change is left as it is, and
-  #   does not block the save.
-  # - A changed stale row goes to the write, which refuses it with the
-  #   reason; the refused save changes nothing, a clear of the same save
-  #   included.
-  test "edit_plan/5: an unchanged stale position row is left as it is" do
-    world = position_world()
-    %{core: core, satellite: satellite, alpha: alpha, beta: beta} = world
-
-    store!(world, [
-      %{category_id: core.id, security_id: alpha.id, target_weight: "0.08"},
-      %{category_id: core.id, security_id: beta.id, target_weight: "0.2"}
-    ])
-
-    {:ok, _} =
-      Classifications.assign_security(
-        Actor.owner_ui(),
-        alpha.id,
-        world.classification.id,
-        satellite.id
-      )
-
-    assert {:ok, %{changed?: true}} =
-             save(world, %{
-               positions: %{{core.id, alpha.id} => d("0.08"), {core.id, beta.id} => d("0.25")}
-             })
-
-    assert {:error, {:security_category_mismatch, _, _}} =
-             save(world, %{
-               positions: %{{core.id, alpha.id} => d("0.09"), {core.id, beta.id} => nil}
-             })
-
-    assert stored_rows(world.portfolio.id) == %{
-             {core.id, nil} => "0.33",
-             {core.id, alpha.id} => "0.08",
-             {core.id, beta.id} => "0.25"
-           }
-  end
-
-  # User story (S37 W1; R-014, run 3; the amendment's point 3):
-  # As the operator copying another view's plan over this view's plan,
-  # I want the save to replace the plan,
-  # so that the stored plan is the copy and not the union of both.
-  #
   # Acceptance criteria:
-  # - With `replace: true` the save also clears every stored row whose
-  #   field the form did not carry, in the save's one transaction: a refused
-  #   write leaves every row.
-  # - `preview_edit/4` answers how many rows the save would write and clear
-  #   without writing, and the save then does exactly that.
-  test "edit_plan/5 with replace: true clears the rows the form does not carry" do
-    world = position_world()
-    %{core: core, satellite: satellite, alpha: alpha, beta: beta} = world
+  # - A delete takes one row of the plan addressed: the whole portfolio's
+  #   without a word, a view's by `view:`, a version's by `plan:`. The other
+  #   row of the category and the other plans keep theirs.
+  # - It answers how many rows it took: 1, and 0 for the same delete again.
+  test "a delete takes one target of the plan it addresses", world do
+    %{portfolio: portfolio, tree: tree, core: core} = world
+    alpha = security!(core, "Alpha")
+    view = view!("Stocks", :all)
 
-    {:ok, extra} =
-      Classifications.create_category(Actor.owner_ui(), %{
-        classification_id: world.classification.id,
-        name: "Extra"
-      })
+    assert {:ok, [_, _]} = set(world, [entry(core, "0.6"), entry(core, alpha, "0.5")])
+    [active] = Targets.list_plans(portfolio.id, classification_id: tree.id)
+    {:ok, draft} = Targets.duplicate_plan(owner(), active, %{name: "Draft"})
 
-    stored = [
-      %{category_id: satellite.id, target_weight: "0.4"},
-      %{category_id: extra.id, target_weight: "0.1"},
-      %{category_id: core.id, target_weight: "0.2"},
-      %{category_id: core.id, security_id: beta.id, target_weight: "0.2"}
-    ]
+    assert {:ok, [_, _]} =
+             set(world, [entry(core, "0.4"), entry(core, alpha, "0.3")], view: view)
 
-    store!(world, stored)
+    # Core's own target and Alpha's: the whole portfolio's, the view's, the
+    # draft's.
+    read = fn ->
+      for opts <- [[], [view: view], [plan: draft]] do
+        own = Targets.get_target(portfolio.id, core.id, opts)
+        position = Targets.get_position_target(portfolio.id, core.id, alpha.id, opts)
+        {own && digits(own.target_weight), position && digits(position.target_weight)}
+      end
+    end
 
-    form = %{
-      categories: %{satellite.id => nil},
-      positions: %{{core.id, alpha.id} => d("0.7")}
-    }
+    own = &Targets.delete_target(owner(), portfolio.id, core.id, &1)
+    position = &Targets.delete_position_target(owner(), portfolio.id, core.id, alpha.id, &1)
 
-    assert Targets.preview_edit(world.portfolio.id, world.classification.id, form, replace: true) ==
-             %{written: 2, cleared: 3}
+    assert read.() == [{"0.6", "0.5"}, {"0.4", "0.3"}, {"0.6", "0.5"}]
 
-    assert Targets.preview_edit(world.portfolio.id, world.classification.id, form) ==
-             %{written: 2, cleared: 1}
-
-    # Refused whole: a weight above 100 % rolls the clears back.
-    assert {:error, %Ecto.Changeset{}} =
-             save(world, put_in(form, [:positions, {core.id, alpha.id}], d("1.7")), replace: true)
-
-    assert map_size(stored_rows(world.portfolio.id)) == 4
-
-    assert {:ok, %{cleared: 3, written: written}} = save(world, form, replace: true)
-    assert length(written) == 2
-
-    assert stored_rows(world.portfolio.id) == %{
-             {core.id, nil} => "0.7",
-             {core.id, alpha.id} => "0.7"
-           }
+    for {what, delete, opts, rest} <- [
+          {"the draft's own", own, [plan: draft.id],
+           [{"0.6", "0.5"}, {"0.4", "0.3"}, {nil, "0.5"}]},
+          {"the view's position", position, [view: view.id],
+           [{"0.6", "0.5"}, {"0.4", nil}, {nil, "0.5"}]},
+          {"the position", position, [], [{"0.6", nil}, {"0.4", nil}, {nil, "0.5"}]},
+          {"the view's own", own, [view: view], [{"0.6", nil}, {nil, nil}, {nil, "0.5"}]},
+          {"its own", own, [], [{nil, nil}, {nil, nil}, {nil, "0.5"}]},
+          {"the draft's position", position, [plan: draft], [{nil, nil}, {nil, nil}, {nil, nil}]}
+        ] do
+      assert {what, delete.(opts), read.()} == {what, {:ok, 1}, rest}
+      assert {what, delete.(opts), read.()} == {what, {:ok, 0}, rest}
+    end
   end
 
-  # Acceptance criteria (S37 closing act, W; the amendment's point 3):
-  # - With `replace: true` a stored category row beside position rows the
-  #   save does not change follows their sum, and `preview_edit/4` counts it
-  #   as written; without `replace:` it is left, as a row the form did not
-  #   carry.
-  # - A category without a stored row gets none from an unchanged copy.
-  test "edit_plan/5 with replace: true rewrites a category row beside unchanged positions" do
-    world = position_world()
-    %{core: core, alpha: alpha} = world
+  # User story:
+  # As a local portfolio maintainer auditing my SOLL history (#481 fix round),
+  # I want deleting a security to remove its position-target rows explicitly and
+  # journaled, in every plan version,
+  # so that the audit journal shows why a SOLL row vanished instead of a silent
+  # FK cascade.
+  test "a security's delete takes its targets out of every plan, journaled", world do
+    %{portfolio: portfolio, tree: tree, core: core} = world
+    [alpha, beta] = for name <- ["Alpha", "Beta"], do: security!(core, name)
 
-    store!(world, [%{category_id: core.id, security_id: alpha.id, target_weight: "0.3"}])
-    form = %{categories: %{}, positions: %{{core.id, alpha.id} => d("0.3")}}
+    assert {:ok, [_, _]} = set(world, [entry(core, alpha, "0.3"), entry(core, beta, "0.2")])
 
-    assert Targets.preview_edit(world.portfolio.id, world.classification.id, form, replace: true) ==
-             %{written: 0, cleared: 0}
+    # The copy activated, the first plan is archived: Alpha has a row in each.
+    [archived] = Targets.list_plans(portfolio.id, classification_id: tree.id)
+    {:ok, active} = Targets.duplicate_plan(owner(), archived)
+    {:ok, _} = Targets.activate_plan(owner(), active)
 
-    store!(world, [%{category_id: core.id, target_weight: "0.5"}])
+    rows = fn plan -> stored(portfolio, plan: plan.id) end
+    both = [{core.id, alpha.id, "0.3"}, {core.id, beta.id, "0.2"}]
+    assert {rows.(archived), rows.(active)} == {both, both}
+    mark = journal_mark()
 
-    assert {:ok, %{changed?: false}} = save(world, form)
+    assert {:ok, _} = Catalog.delete_security(owner(), alpha)
 
-    assert Targets.preview_edit(world.portfolio.id, world.classification.id, form, replace: true) ==
-             %{written: 1, cleared: 0}
+    left = [{core.id, beta.id, "0.2"}]
+    assert {rows.(archived), rows.(active)} == {left, left}
 
-    assert {:ok, %{cleared: 0, written: [_row], changed?: true}} =
-             save(world, form, replace: true)
+    deleted =
+      for %{resource_type: "target"} = entry <- entries_since(mark),
+          do: {entry.operation, entry.before["plan_id"], entry.before["security_id"]}
 
-    assert stored_rows(world.portfolio.id) == %{
-             {core.id, nil} => "0.3",
-             {core.id, alpha.id} => "0.3"
-           }
-
-    assert {:ok, %{changed?: false}} = save(world, form, replace: true)
-  end
-
-  # Acceptance criteria (Sprint 37 L1, #1531; ADR-0027, note of 2026-12-05):
-  # - A plan save never writes the view's cash target: `edit_plan/5` takes
-  #   no `cash:` option any more and refuses one, and a save beside a stored
-  #   cash target leaves it and journals no plan row for it.
-  test "edit_plan/5 takes no cash target: it is the view's, saved on its own" do
-    %{core: core} = world = setup_world()
-    :ok = Targets.set_cash_target(Actor.owner_ui(), world.portfolio.id, d("0.05"))
-
-    assert_raise ArgumentError, fn -> save(world, %{}, cash: d("0.4")) end
-    assert_raise ArgumentError, fn -> save(world, %{}, cash: nil) end
-
-    plan_rows = fn -> length(Journal.list_entries(resource_type: "target_plan")) end
-    assert {:ok, %{changed?: true}} = save(world, %{categories: %{core.id => d("0.6")}})
-    cash_row_writes = plan_rows.()
-
-    assert {:ok, %{changed?: true}} = save(world, %{categories: %{core.id => d("0.7")}})
-    assert plan_rows.() == cash_row_writes
-    assert Decimal.equal?(Targets.get_cash_target(world.portfolio.id), d("0.05"))
-  end
-
-  # A form value that is no Decimal is refused before anything is read.
-  test "edit_plan/5 refuses a form weight that is no Decimal" do
-    world = setup_world()
-
-    assert save(world, %{categories: %{world.core.id => "0.5"}}) == {:error, :invalid_weight}
-    assert save(world, %{positions: %{{world.core.id, 1} => 0.5}}) == {:error, :invalid_weight}
-    assert stored_rows(world.portfolio.id) == %{}
+    assert Enum.sort(deleted) ==
+             Enum.sort(for plan <- [archived, active], do: {:delete, plan.id, alpha.id})
   end
 end
