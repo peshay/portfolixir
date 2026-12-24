@@ -20,21 +20,6 @@ defmodule Portfolixir.Derived.SecurityBasisTest do
   alias Portfolixir.Knowledge.SecurityEvent
   alias Portfolixir.Ledger.Transaction
 
-  # User story (2026-09-23, issue #825, ADR-0047 §8, ADR-0039 §2 / C3):
-  # As the maintainer of the derived-value layer,
-  # I want a per-security data-version basis that every write feeding one
-  # security's own series bumps,
-  # so that a memo of a security's metrics could be invalidated even for a
-  # security no portfolio has ever held (a benchmark, a watch-only candidate).
-  #
-  # Acceptance criteria:
-  # - A quote write for a security nobody ever transacted bumps its basis,
-  #   and no other security's.
-  # - The portfolio bases (and the global basis) still bump as before.
-  # - A split booked for the security, and an edit of the security itself,
-  #   bump its basis; a write that feeds no security's own data does not.
-  # - A security write the resolver cannot resolve widens to every security.
-
   defp security!(name), do: create_security!(name: name, ticker: nil)
 
   defp version(%Security{id: id}), do: DataVersion.current(DataVersion.security_basis(id))
@@ -46,10 +31,20 @@ defmodule Portfolixir.Derived.SecurityBasisTest do
     for {name, basis} <- bases, DataVersion.current(basis) > before[name], do: name
   end
 
+  # User story (2026-09-23, issue #825, ADR-0047 §8, ADR-0039 §2 / C3):
+  # As the maintainer of the derived-value layer,
+  # I want a per-security data-version basis that every write feeding one
+  # security's own series bumps,
+  # so that a memo of a security's metrics could be invalidated even for a
+  # security no portfolio has ever held (a benchmark, a watch-only candidate).
   test "a security and a portfolio with one number have a basis each" do
     refute DataVersion.security_basis(42) == DataVersion.portfolio_basis(42)
   end
 
+  # Acceptance criteria:
+  # - A quote write for a security nobody ever transacted bumps its basis,
+  #   and no other security's.
+  # - The portfolio bases (and the global basis) still bump as before.
   test "a quote moves its security's basis, its holders' and the global one, no other" do
     [holder, bystander] = for name <- ["Holder", "Bystander"], do: base_world(name: name)
     [held, watched] = for name <- ["Held AG", "Benchmark Index Fund"], do: security!(name)
@@ -70,6 +65,9 @@ defmodule Portfolixir.Derived.SecurityBasisTest do
              [:watched, :global]
   end
 
+  # Acceptance criteria:
+  # - A split booked for the security, and an edit of the security itself,
+  #   bump its basis; a write that feeds no security's own data does not.
   test "a split and an edit move their security's basis alone, a new portfolio moves none" do
     world = base_world()
     [own, other] = for name <- ["Own AG", "Other AG"], do: security!(name)
@@ -92,6 +90,9 @@ defmodule Portfolixir.Derived.SecurityBasisTest do
     end
   end
 
+  # The cycles read (`security_cycles`, ADR-0060 §10) reads the security's
+  # halving events under its own basis, so a halving is security data; every
+  # other event kind stays knowledge that feeds no figure.
   test "a halving the chain reader writes bumps its security's basis" do
     {:ok, security} =
       Catalog.update_security(Actor.owner_ui(), security!("Halving AG"), %{
@@ -121,9 +122,9 @@ defmodule Portfolixir.Derived.SecurityBasisTest do
     assert version(security) > before
   end
 
-  # The cycles read (`security_cycles`, ADR-0060 §10) reads the security's
-  # halving events under its own basis, so a halving is security data; every
-  # other event kind stays knowledge that feeds no figure.
+  # Acceptance criteria:
+  # - A write that cannot be placed at a security widens to every security,
+  #   so that no memo outlives it.
   test "a write names the securities it feeds, or all where it cannot be placed" do
     for {write, type, record, securities} <- [
           {"a trade", "transaction", %Transaction{security_id: 3}, [3]},
