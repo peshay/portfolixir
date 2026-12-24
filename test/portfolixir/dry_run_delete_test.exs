@@ -47,7 +47,7 @@ defmodule Portfolixir.DryRunDeleteTest do
 
   # The kinds whose rows the journal names one by one, and its name for each.
   # The bucket sets of a view stand in the view's own entry
-  # (view_definition_journal_test.exs).
+  # (buckets/views_test.exs).
   @journaled %{
     classifications: "classification",
     categories: "category",

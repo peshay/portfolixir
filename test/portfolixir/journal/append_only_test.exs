@@ -14,6 +14,7 @@ defmodule Portfolixir.Journal.AppendOnlyTest do
 
   alias Ecto.Adapters.SQL.Sandbox
   alias Portfolixir.Actor
+  alias Portfolixir.Buckets
   alias Portfolixir.Catalog
   alias Portfolixir.DataCase
   alias Portfolixir.Journal
@@ -153,23 +154,27 @@ defmodule Portfolixir.Journal.AppendOnlyTest do
 
     # Acceptance criteria:
     # - An actor-first write commits the business row and its one journal entry
-    #   together.
+    #   together: a security's and a bucket's.
     test "an actor-first write commits the row and its journal entry together" do
       unboxed(fn ->
         marker = "guard_ok_#{System.unique_integer([:positive])}"
         actor = Actor.system_job(marker)
-        {:ok, security} = Catalog.create_security(actor, %{name: marker, currency_code: "EUR"})
 
-        try do
-          assert Repo.reload!(security).name == marker
+        for {type, create} <- [
+              {"security", &Catalog.create_security/2},
+              {"bucket", &Buckets.create_bucket/2}
+            ] do
+          {:ok, row} = create.(actor, %{name: marker, currency_code: "EUR"})
 
-          assert [%{operation: :create, actor_type: :system_job, actor_label: ^marker}] =
-                   Journal.list_entries(
-                     resource_type: "security",
-                     resource_id: to_string(security.id)
-                   )
-        after
-          forget!(security)
+          try do
+            assert {type, Repo.reload!(row).name} == {type, marker}
+            entries = Journal.list_entries(resource_type: type, resource_id: to_string(row.id))
+
+            assert {type, Enum.map(entries, &{&1.operation, &1.actor_type, &1.actor_label})} ==
+                     {type, [{:create, :system_job, marker}]}
+          after
+            forget!(type, row)
+          end
         end
       end)
     end
@@ -180,17 +185,17 @@ defmodule Portfolixir.Journal.AppendOnlyTest do
   defp refusal(write), do: assert_raise(Postgrex.Error, write).postgres.message
 
   # The documented escape hatch (`session_replication_role = replica`,
-  # ADR-0017) is the only way to take a row out of the journal; the one row a
+  # ADR-0017) is the only way to take a row out of the journal; each row a
   # test commits leaves by it with its entry, also when the test fails.
-  defp forget!(security) do
+  defp forget!(type, %schema{id: id}) do
     {:ok, _} =
       Repo.transaction(fn ->
         Repo.query!("SET LOCAL session_replication_role = replica")
-        Repo.query!("DELETE FROM securities WHERE id = $1", [security.id])
+        Repo.query!("DELETE FROM #{schema.__schema__(:source)} WHERE id = $1", [id])
 
         Repo.query!(
-          "DELETE FROM audit_journal WHERE resource_type = 'security' AND resource_id = $1",
-          [to_string(security.id)]
+          "DELETE FROM audit_journal WHERE resource_type = $1 AND resource_id = $2",
+          [type, to_string(id)]
         )
       end)
   end

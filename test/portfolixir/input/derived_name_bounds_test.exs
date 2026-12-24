@@ -1,19 +1,14 @@
 defmodule Portfolixir.Input.DerivedNameBoundsTest do
-  # E25 S4, G17 and G24 (#889), from the S3/S4 review round (R2): the name
-  # bounds now count Unicode code points, the unit the database counts, but
-  # the names the contexts derive themselves (a duplicated plan's default
-  # name; a seeded bucket's and view's name, see portfolio_seed_test.exs) were
-  # still cut to length in graphemes, and the import preview's tag-name check
-  # counted graphemes too.
-  # A name made of combining marks fit the grapheme count and not the code
-  # point bound, so the derived write was refused — and the import preview
-  # passed a tag its apply then failed on.
+  # E25 S4, G17 and G24 (#889): the name bounds count Unicode code points, the
+  # unit the database counts, so a name a context derives itself is cut to
+  # length in them too: a duplicated plan's default name here, a seeded
+  # bucket's and view's in buckets/portfolio_seed_test.exs. An import's tag is
+  # checked in the same unit in buckets_test.exs.
   use Portfolixir.DataCase, async: false
 
   import Portfolixir.WorldFixtures, only: [base_world: 1]
 
   alias Portfolixir.Actor
-  alias Portfolixir.Buckets
   alias Portfolixir.Classifications
   alias Portfolixir.Input.Text
   alias Portfolixir.Portfolios.Targets
@@ -59,15 +54,5 @@ defmodule Portfolixir.Input.DerivedNameBoundsTest do
     assert {:ok, copy} = Targets.duplicate_plan(Actor.owner_ui(), target.plan_id)
     assert codepoints(copy.name) <= 120
     assert String.starts_with?(copy.name, String.duplicate(@mark, 30))
-  end
-
-  # Acceptance criteria:
-  # - The import preview's tag-name check refuses a tag name past the
-  #   bucket-name bound in code points, as the apply would.
-  test "the tag-bucket name check counts code points" do
-    assert Buckets.validate_tag_bucket_name(String.duplicate(@mark, 34)) ==
-             {:error, :name_too_long}
-
-    assert Buckets.validate_tag_bucket_name(String.duplicate(@mark, 33)) == :ok
   end
 end

@@ -26,7 +26,7 @@ defmodule Portfolixir.Journal.Cascades do
   The behaviour is pinned per parent: a classification, a category and a view
   in `test/portfolixir/dry_run_delete_test.exs`, a plan version in
   `test/portfolixir/journal/cascade_removals_test.exs`, a bucket in
-  `test/portfolixir/buckets/view_definition_journal_test.exs`.
+  `test/portfolixir/buckets_test.exs`.
   """
 
   alias Portfolixir.Buckets
