@@ -193,24 +193,24 @@ defmodule PortfolixirWeb.NavigationTest do
   # I want its title in the top bar and nowhere else, over a page as wide as
   # the window,
   # so that the height and the width go to the figures.
+  #
+  # Acceptance criteria:
+  # - Every page of the sidebar bears its entry's name, once, as the page's one
+  #   first-level heading.
+  # - The content area holds the page's box and nothing beside it, so no page
+  #   puts a header of its own above.
   test "every page is named once, in the top bar, over the full width", %{conn: conn} do
     base_world()
+    sidebar = conn |> open("/") |> document() |> Floki.filter_out(".nav-badge")
 
-    for {path, title, page_box} <- [
-          {"/", "Overview", "#dashboard-workspace.workspace-page"},
-          {"/portfolio", "Wealth", "#portfolio-overview.workspace-page"},
-          {"/securities", "Securities", "#securities-panel.workspace-panel"},
-          {"/transactions", "Transactions", "#transactions-workspace.workspace-page"},
-          {"/imports", "Imports", "#imports-workspace.workspace-page"},
-          {"/portfolios", "Accounts & depots", "#portfolios-workspace.workspace-page"},
-          {"/classifications", "Classifications", ".workspace-page"}
-        ] do
+    for {name, path} <- links(sidebar, "#app-sidebar nav") ++ [{"Imports", "/imports"}] do
       page = conn |> open(path) |> document()
-      assert {path, texts(page, "#app-topbar-title .topbar-title-text")} == {path, [title]}
+      assert {path, texts(page, "#app-topbar-title .topbar-title-text")} == {path, [name]}
       assert {path, length(Floki.find(page, "h1"))} == {path, 1}
 
-      assert {path, length(Floki.find(page, "main.app-main--workspace > #{page_box}"))} ==
-               {path, 1}
+      content = Floki.find(page, "main.app-main--workspace > *")
+      boxes = Floki.filter_out(content, ":not(.workspace-page, .workspace-panel)")
+      assert {path, length(content), length(boxes)} == {path, 1, 1}
     end
   end
 
