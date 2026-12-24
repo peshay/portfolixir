@@ -666,6 +666,19 @@ defmodule Portfolixir.Invariants.PageFiguresHaveATwinTest do
     assert problems == [], "Registry rows that do not hold:\n" <> Enum.join(problems, "\n")
   end
 
+  # The period's result has one owner, `Performance.summarise/2` (#1604). The
+  # contribution read is a context and has no row above, so its arithmetic is
+  # named here: a position's own contribution, and adding contributions up.
+  test "the contribution read takes the period's result from its owner" do
+    path = "lib/portfolixir/portfolios/performance/contribution.ex"
+    module = "Portfolixir.Portfolios.Performance.Contribution."
+
+    assert scan(path, LibSource.read!(path)) == %{
+             calls: %{{path, module <> "row/3"} => 4, {path, module <> "sum/1"} => 1},
+             refusals: []
+           }
+  end
+
   # -- the attack cases ---------------------------------------------------------
 
   @scratch "lib/portfolixir_web/live/scratch_attack.ex"

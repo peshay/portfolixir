@@ -125,7 +125,8 @@ defmodule PortfolixirWeb.ApiV1ContributionTest do
   # - Positions are sorted by contribution, largest first, with no rank or
   #   label key; a position bought and sold inside the window is listed.
   # - The positions plus the remainder lines sum to totals.result, the
-  #   performance read's end_value − start_value − net_external_flows (I1).
+  #   performance read's end_value − start_value − net_external_flows (I1),
+  #   which that read answers as `result` and names in its basis.
   test "answers each position's contribution, the remainder and the totals", %{conn: conn} do
     world = world()
 
@@ -216,6 +217,10 @@ defmodule PortfolixirWeb.ApiV1ContributionTest do
       |> Decimal.sub(Decimal.new(performance["net_external_flows"]))
 
     assert Decimal.equal?(money_result, data["totals"]["result"])
+    assert performance["result"] == data["totals"]["result"]
+
+    assert performance["computation_basis"]["assumptions"] =~
+             "result = end_value − start_value − net_external_flows"
 
     # §11: no rank or label key on a row.
     for position <- data["positions"],
@@ -336,6 +341,9 @@ defmodule PortfolixirWeb.ApiV1ContributionTest do
              path
 
       assert data["totals"] == %{"result" => "0", "positions" => "0", "remainder" => "0"}, path
+
+      performance = get_json(conn, String.replace(path, "/contribution", ""))["data"]
+      assert performance["result"] == "0", path
       assert data["computation_basis"]["window"]["start_date"] == nil, path
       assert is_binary(data["end_date"]), path
       assert data["stale"] == false, path

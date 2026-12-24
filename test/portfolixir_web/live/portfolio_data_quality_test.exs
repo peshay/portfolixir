@@ -457,8 +457,15 @@ defmodule PortfolixirWeb.PortfolioDataQualityTest do
     {:ok, view, _html} = live(conn, "/portfolio")
     html = render_async(view)
 
+    assert has_element?(view, "#portfolio-data-quality h2", "Data quality")
+
     # It names the position -- the whole point of the row.
-    assert has_element?(view, ~s([data-role="dq-trade-priced"]))
+    assert has_element?(
+             view,
+             ~s([data-role="dq-trade-priced"]),
+             "valued at its last trade price"
+           )
+
     assert html =~ "Ghost Co."
 
     # It states what this does to the total, rather than restating the alarm.

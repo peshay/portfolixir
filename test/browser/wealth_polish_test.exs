@@ -118,6 +118,14 @@ defmodule PortfolixirWeb.Browser.WealthPolishTest do
   # - At 820 px the table fits its scroller in Inter. In one too narrow for
   #   it no figure and no word of a name breaks, and the name column keeps
   #   14ch; the page hyphenates in its own language.
+  #
+  # And (#411; ADR-0022), on the same page:
+  # As a maintainer who picked another accent than violet,
+  # I want the performance line to follow it,
+  # so that the chart matches the rest of the app.
+  #
+  # Acceptance criteria:
+  # - Under each of the three accents the line is that accent's colour.
   test "at 1200 px the positions fit and the contributions choose their form by their block", %{
     base_url: base_url
   } do
@@ -169,6 +177,15 @@ defmodule PortfolixirWeb.Browser.WealthPolishTest do
   # - A tap on a slice selects it (the centre reads it) and shows no
   #   floating tooltip.
   # - Escape clears the selection and no tooltip shows.
+  #
+  # And (issue 634), in the flat list of the same section:
+  # As a maintainer scanning the positions to rebalance,
+  # I want the heads I sort by to read as heads,
+  # so that none stands as a floating button in the head's band.
+  #
+  # Acceptance criteria:
+  # - A sort control has no ground, border or shadow of its own and its
+  #   head's type.
   test "a tapped slice leaves no tooltip behind", %{base_url: base_url} do
     walk!("touch_tooltip", base_url)
   end

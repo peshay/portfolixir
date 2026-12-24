@@ -24,6 +24,7 @@ defmodule Portfolixir.Portfolios.ValuationTest do
       put_quote!: 4,
       put_quotes!: 2,
       put_rate!: 3,
+      rate_day: 0,
       sell!: 3,
       split!: 3,
       view!: 2
@@ -447,7 +448,9 @@ defmodule Portfolixir.Portfolios.ValuationTest do
   #   accounts in scope with no rate path to the base currency and a
   #   non-zero balance, an overdrawn one, a reserve and a credit line
   #   included, in unvalued_cash_count.
-  # - An empty such account is listed with valued: false and not counted.
+  # - An empty such account is listed with valued: false and not counted; one
+  #   whose currency has a rate is converted into the total and is no such
+  #   account.
   # - The count and the screens' list of those accounts
   #   (ValuationNotes.unvalued_cash/1) agree.
   test "counts the cash accounts with no rate path and a non-zero balance" do
@@ -463,13 +466,17 @@ defmodule Portfolixir.Portfolios.ValuationTest do
         ],
         do: cash_account!(world, name, "USD", role, balance)
 
+    # One euro is 1.1 francs: 100 euros.
+    put_rate!("CHF", rate_day(), "1.1")
+    cash_account!(world, "Converted", "CHF", "free_cash", "110")
+
     for {form, valuation} <- [
           {"the portfolio", Valuation.for_portfolio(world.portfolio.id)},
           {"a view", Valuation.for_view(view!("Everything", :all).id)},
           {"everything", Valuation.for_view(nil)}
         ] do
       assert {form, valuation.unvalued_cash_count} == {form, 4}
-      assert_decimal(valuation.total_cash, "300", form)
+      assert_decimal(valuation.total_cash, "400", form)
 
       assert Enum.map(ValuationNotes.unvalued_cash(valuation), & &1.name) ==
                ["In credit", "Line drawn", "Overdrawn", "Reserve"]

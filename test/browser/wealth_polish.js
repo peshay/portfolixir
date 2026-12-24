@@ -13,12 +13,14 @@
 //   note, and the name column at its floor where the scroller is too narrow
 //   for the columns. On the same page „Beitrag je Position“: its table from
 //   820 px of its block, its rows below, whatever the window; and the
-//   table's bars, band, sum row, marks and names.
+//   table's bars, band, sum row, marks and names. And the performance line
+//   in each accent.
 // - `stack_gutter`: the stacked chart keeps its values outside the plot,
 //   beside its legend at 1200 px (board 02 ②) and on a phone at 390 px
 //   (since Sprint 38 K3: the chart language's gutter at every width). On
 //   the phone's page also the rows of „Beitrag je Position“.
-// - `touch_tooltip`: a tapped sunburst slice leaves no floating tooltip.
+// - `touch_tooltip`: a tapped sunburst slice leaves no floating tooltip; in
+//   the flat list of the same section the sort controls read as heads.
 // - `warm_switch` (I34 step 2, Sprint 31 P2): a switch to a period whose
 //   stack the memo holds draws the chart without the "computing"
 //   skeleton; a switch to one it does not hold still shows it.
@@ -53,6 +55,8 @@ const CONTRIBUTION_TABLE_FROM = 820;
 // The bar under a contribution, and the least size of a target on touch.
 const BAR = 110;
 const TOUCH = 44;
+
+const ACCENTS = ["violet", "teal", "coral"];
 
 const COLUMNS = [
   "depot",
@@ -360,6 +364,27 @@ function contributionRowsErrors(m) {
   return errors.map((error) => "„Beitrag je Position“ on a phone: " + error);
 }
 
+// The performance line's colour under each accent, beside the accent's own.
+function measureLine(page) {
+  return page.evaluate((accents) => {
+    const root = document.documentElement;
+    const chosen = root.dataset.accent;
+    const line = document.querySelector("#performance-figure .quote-line");
+    const seen = accents.map((accent) => {
+      root.dataset.accent = accent;
+      return { accent, line: getComputedStyle(line).stroke, own: window.walk.computed("color", "var(--color-accent)") };
+    });
+    root.dataset.accent = chosen;
+    return seen;
+  }, ACCENTS);
+}
+
+function lineErrors(seen) {
+  const errors = seen.filter((m) => m.line !== m.own).map((m) => "in " + m.accent + " the performance line is " + m.line + ", not " + m.own);
+  if (new Set(seen.map((m) => m.own)).size !== ACCENTS.length) errors.push("the accents are not told apart: " + JSON.stringify(seen));
+  return errors;
+}
+
 async function holdings(browser) {
   const errors = [];
   for (const locale of ["de", "en"]) {
@@ -429,6 +454,7 @@ async function holdings(browser) {
       const seen = await measureContribution(page, width);
       if (seen !== drawn) errors.push(locale + ": „Beitrag je Position“ draws its " + (seen || "nothing") + " at " + width + " px of its block, not its " + drawn);
     }
+    if (locale === "de") errors.push(...lineErrors(await measureLine(page)));
     await leave(ctx);
   }
   if (errors.length > 0) throw new Error(errors.slice(0, 12).join("; "));
@@ -504,6 +530,29 @@ async function slicePoint(page) {
 const tooltipShown = (page) =>
   page.evaluate(() => Array.from(document.querySelectorAll(".sunburst-tooltip")).some((t) => !t.hidden));
 
+// The sort controls in the heads of the section's flat list: each one's own
+// box, and its type beside that of the head it stands in.
+function measureSortHeads(page) {
+  return page.evaluate(() => {
+    const type = (node) => {
+      const { fontFamily, fontSize, fontWeight, color, textTransform, letterSpacing } = getComputedStyle(node);
+      return [fontFamily, fontSize, fontWeight, color, textTransform, letterSpacing].join(" ");
+    };
+    return Array.from(document.querySelectorAll("[data-role='flat-positions'] th button")).map((control) => {
+      const { backgroundColor, borderStyle, boxShadow } = getComputedStyle(control);
+      return { text: control.textContent.trim(), box: [backgroundColor, borderStyle, boxShadow].join(" "), type: type(control), head: type(control.closest("th")) };
+    });
+  });
+}
+
+function sortHeadErrors(heads) {
+  const none = "rgba(0, 0, 0, 0) none none";
+  const errors = heads.filter((m) => m.box !== none).map((m) => "the head „" + m.text + "“ is a box: " + m.box);
+  for (const m of heads) if (m.type !== m.head) errors.push("the head „" + m.text + "“ reads " + m.type + ", not " + m.head);
+  if (heads.length < 3) errors.push("the flat list has " + heads.length + " heads to sort by");
+  return errors;
+}
+
 async function touchTooltip(browser) {
   const ctx = await context(browser, 390, "de");
   const page = await ctx.newPage();
@@ -531,6 +580,10 @@ async function touchTooltip(browser) {
   );
   await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => resolve())));
   if (await tooltipShown(page)) errors.push("the tooltip stays once the selection is cleared");
+
+  await open(page, "/portfolio?tab=allocation&alloc=positions");
+  await page.waitForSelector("[data-role='flat-positions']", { state: "attached" });
+  errors.push(...sortHeadErrors(await measureSortHeads(page)));
   await leave(ctx);
   if (errors.length > 0) throw new Error(errors.join("; "));
 }

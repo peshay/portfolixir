@@ -22,6 +22,8 @@ defmodule PortfolixirWeb.PerformanceStaleServeTest do
   #   contains (booking count, newest booking, as-of) and a recomputing
   #   marker — never as a bare number (owner requirement).
   # - When the fresh series lands, the banner disappears in the same update.
+  # - Wealth's other tab, whose summary line has no room for that label,
+  #   holds the figure's place with the app's busy placeholder.
   # - The dashboard tile serves the last known YTD figure the same way.
   # - Without a superseded generation, the skeleton renders as before.
 
@@ -112,6 +114,25 @@ defmodule PortfolixirWeb.PerformanceStaleServeTest do
     html = render_async(view)
     refute html =~ "data-role=\"performance-stale\""
     assert html =~ "data-role=\"period-badge\""
+  end
+
+  # #1366: the busy-marker rule of busy_placeholders_test, found by the browser
+  # privacy walk on #1436.
+  test "the Allocation tab marks its return busy while a fresh walk computes", %{conn: conn} do
+    world = seeded_world!()
+    buy!(world, ~D[2024-01-02], "100")
+    supersede!(world)
+
+    {:ok, view, html} = live(conn, "/portfolio?tab=allocation")
+
+    waiting = ".value-slot-pending[aria-busy='true'][data-waits='performance']"
+    summary = html |> Floki.parse_document!() |> Floki.find("[data-role='kpi-summary']")
+    assert Floki.attribute(summary, "aria-busy") == ["true"]
+    assert [_slot] = Floki.find(summary, waiting)
+
+    render_async(view)
+    assert has_element?(view, "[data-role='kpi-summary']:not([aria-busy]) strong", "%")
+    refute has_element?(view, "[data-role='kpi-summary'] .value-slot-pending")
   end
 
   test "without a superseded generation the chart loads as before", %{conn: conn} do
