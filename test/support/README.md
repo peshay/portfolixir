@@ -57,6 +57,7 @@ A test `use`s a case and imports the functions it needs with `only:`.
 | `book_days!/3` | `Portfolixir.WorldFixtures` | A table's row of days: each day's deposits, trades, deliveries, splits and closes of one security. |
 | `bucket!/1,2`, `printable_bucket!/1`, `view!/2`, `view_over!/2` | `Portfolixir.WorldFixtures` | Buckets, a view over buckets or everything, a view over given accounts. |
 | `tree!/1`, `category!/2,3`, `assign!/2`, `put_targets!/2,3`, `policy_rule!/3,4` | `Portfolixir.WorldFixtures` | A classification tree, its members, a target plan, a policy rule. |
+| `hold!/3,4` | `Portfolixir.WorldFixtures` | Ten units of a new fund bought and filed under a category, worth a given value. |
 | `cascade_world!/0` | `Portfolixir.CascadeWorld` | A tree, a category and a view whose deletes take plans, targets, assignments and a snapshot with them. |
 | `merge_security!/2,3`, `security_id_for/1`, `unique/1` | `Portfolixir.WorldFixtures` | A security merged away, a security's id, a name nothing else holds. |
 | `import_row!/1,2`, `import_trade!/5,6`, `import_dividend!/4,5`, `stated_balance!/3` | `Portfolixir.MergeWorlds` | Bookings as an import writes them, with their hash; a stated balance. |

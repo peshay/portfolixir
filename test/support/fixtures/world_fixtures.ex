@@ -631,6 +631,19 @@ defmodule Portfolixir.WorldFixtures do
   end
 
   @doc """
+  Buys ten units of a new fund worth `value` in all, files it under `category`
+  and answers it. Its name is `"<category> fund"` unless given, and it has no
+  ticker. Without a quote the valuation takes the price of this buy.
+  """
+  def hold!(world, category, name \\ nil, value) do
+    fund = create_security!(name: name || "#{category.name} fund", ticker: nil)
+    assign!(fund, category)
+    price = value |> Decimal.new() |> Decimal.div(10)
+    buy!(world, fund, quantity: "10", price: price)
+    fund
+  end
+
+  @doc """
   Stores the target weights of `world`'s portfolio in one tree and answers the
   target rows. A row is `{category, weight}`, or `{category, security,
   weight}` for a position's target; `"0.4"` is 40 %. `opts` go to
