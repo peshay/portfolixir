@@ -1,7 +1,7 @@
 defmodule PortfolixirWeb.BenchmarkScopeTest do
   # `PortfolixirWeb.BenchmarkScope` alone: which benchmarks a request's address
   # and its remembered ones leave for the page and for the next request. Which
-  # requests may change the choice at all is preference_persistence_test.exs;
+  # requests may change the choice at all is ../fetch_site_test.exs;
   # which of them name a benchmark is decided where they are used
   # (dashboard/widgets/performance_section_test.exs).
   use ExUnit.Case, async: true

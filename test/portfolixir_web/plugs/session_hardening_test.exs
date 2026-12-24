@@ -1,8 +1,13 @@
 defmodule PortfolixirWeb.SessionHardeningTest do
-  # Issue #759 (ADR-0045 §2): the session cookie's attributes, the derived
-  # signing salts, and the opt-in TLS posture behind a reverse proxy.
+  # Issue #759 (ADR-0045 §2): the session cookie's attributes and its reading
+  # by the live socket, the derived signing salts, and the opt-in TLS posture
+  # behind a reverse proxy.
   use PortfolixirWeb.ConnCase
 
+  import PortfolixirWeb.PageHelpers, only: [attribute: 3]
+
+  alias Phoenix.Socket.Transport
+  alias Plug.Session.Store
   alias Portfolixir.RuntimeConfig
 
   # User story:
@@ -234,6 +239,46 @@ defmodule PortfolixirWeb.SessionHardeningTest do
 
     assert served.status == 200
     assert get_resp_header(served, "strict-transport-security") == []
+  end
+
+  # User story (security review 2026-10-12, K02):
+  # As an operator whose browser also holds cookies another origin of the same
+  # host name set,
+  # I want my live pages to find the session my instance signed,
+  # so that a cookie of the same name cannot keep every live page from
+  # connecting.
+  test "the live socket finds the session the instance signed among twins", %{conn: conn} do
+    page = get(conn, "/")
+    csrf = page |> html_response(200) |> attribute("meta[name='csrf-token']", "content")
+    signed = "_portfolixir_key=" <> page.resp_cookies["_portfolixir_key"].value
+    unsigned = "_portfolixir_key=x"
+
+    for {name, cookies, found?} <- [
+          {"its own", signed, true},
+          {"an unsigned one first", unsigned <> "; " <> signed, true},
+          {"an unsigned one last", signed <> "; " <> unsigned, true},
+          {"two unsigned ones first", unsigned <> "; _portfolixir_key=y; " <> signed, true},
+          {"its own under another signature", String.replace(signed, ~r/[^.]*$/, "x"), false}
+        ] do
+      session = socket_session(cookies, csrf)
+      assert {name, is_map(session) and is_binary(session["_csrf_token"])} == {name, found?}
+    end
+  end
+
+  # What the endpoint hands the /live socket (its `connect_info`).
+  defp socket_session(cookies, csrf) do
+    opts = PortfolixirWeb.Endpoint.session_options()
+    store = Store.get(Keyword.fetch!(opts, :store))
+    config = {"_csrf_token", store.init(Keyword.drop(opts, [:store, :key]))}
+    query = URI.encode_query(%{"_csrf_token" => csrf, "vsn" => "2.0.0"})
+
+    build_conn(:get, "/live/websocket?" <> query)
+    |> put_req_header("cookie", cookies)
+    |> Plug.Conn.fetch_query_params()
+    |> Transport.connect_info(PortfolixirWeb.Endpoint,
+      session: {Keyword.fetch!(opts, :key), store, config}
+    )
+    |> Map.fetch!(:session)
   end
 
   defp session_cookie(conn) do
