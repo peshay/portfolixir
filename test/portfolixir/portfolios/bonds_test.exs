@@ -4,11 +4,13 @@ defmodule Portfolixir.Portfolios.BondsTest do
   # in its national part (no real XS number carries them), invented amounts.
   use Portfolixir.DataCase, async: true
 
-  import Portfolixir.Assertions, only: [assert_decimal: 3]
+  import Portfolixir.Assertions, only: [assert_decimal: 3, digits: 1]
   import Portfolixir.PPExport, only: [apply_beside!: 2, fixture!: 1, isin: 2, parse!: 1]
 
+  import Portfolixir.StoredRows, only: [overwrite!: 2]
+
   import Portfolixir.WorldFixtures,
-    only: [base_world: 0, base_world: 1, buy!: 3, put_quote!: 3]
+    only: [base_world: 0, base_world: 1, buy!: 3, delivery!: 6, put_quote!: 3]
 
   alias Portfolixir.Actor
   alias Portfolixir.Catalog
@@ -45,22 +47,6 @@ defmodule Portfolixir.Portfolios.BondsTest do
   end
 
   defp dec(value), do: Decimal.new(value)
-
-  defp deliver!(world, security, opts) do
-    {:ok, delivery} =
-      Ledger.create_transaction(Actor.owner_ui(), %{
-        portfolio_id: world.portfolio.id,
-        securities_account_id: world.depot.id,
-        security_id: security.id,
-        type: "inbound_delivery",
-        date: Keyword.fetch!(opts, :date),
-        quantity: Keyword.fetch!(opts, :quantity),
-        price: Keyword.fetch!(opts, :price),
-        currency_code: "EUR"
-      })
-
-    delivery
-  end
 
   defp assert_scale_6(actual, expected),
     do: assert(Decimal.to_string(actual, :normal) == expected)
@@ -125,96 +111,86 @@ defmodule Portfolixir.Portfolios.BondsTest do
     assert reading.two_scales == nil
   end
 
-  # User story (#330, the two-scales guard; bond discovery, point 5):
+  # User story (#330, the two-scales guard; bond discovery, point 5; closing
+  # act on U7, finding 4; #1068, D-15, board 02 pin 4):
   # As the operator whose export may have booked a bond's nominal as its
-  # quantity,
+  # quantity, or whose stored quotes sit near 1 beside bookings near 100,
   # I want that bond named as priced on two scales where its figures are
   # read, and listed among the bonds a total holds,
-  # so that a hundredfold value is visible although the TTWROR hides it.
+  # so that a value a hundred times too high or too low is visible although
+  # the TTWROR hides it.
   #
   # Acceptance criteria:
-  # - 10000 units bought at 0.985 and a quote of 97.25: the reading names the
-  #   quote, one buy on the unit scale and that buy, and its nominal reads
-  #   1000000 — the figure is shown, not corrected.
-  # - two_scales_findings/1 over a set of ids returns that bond, with its
-  #   name, and leaves out a bond in the hundredth reading, an unquoted bond
-  #   and a non-bond on the same two scales.
-  test "a bond booked at its face amount is named as priced on two scales" do
+  # - The finding names its direction, the latest quote and the booking it
+  #   contradicts, which is a buy or a priced inbound delivery (#779); a
+  #   delivery without a price is no price per unit, and without a quote there
+  #   is nothing to compare.
+  # - The nominal is shown as booked, not corrected.
+  # - two_scales_findings/1 over a set of ids lists the same findings by name,
+  #   each with its bond and its class.
+  # - The rule states both bands, the bookings and the bonds it reads, and that
+  #   nothing is converted.
+  test "a bond whose quote and booked price are a hundredfold apart is named, with its direction" do
     world = base_world()
-    face = bond!()
-    buy!(world, face, quantity: "10000", price: "0.985", date: ~D[2026-03-12])
-    put_quote!(face, ~D[2026-09-30], "97.25")
+    day = ~D[2026-03-12]
+    buy = &buy!(world, &1, quantity: &2, price: &3, date: day)
+    delivery = &delivery!(world, "inbound_delivery", &1, &2, day, price: &3)
 
-    reading = Bonds.reading(face, as_of: @as_of)
-    assert Decimal.equal?(reading.nominal_held.amount, dec("1000000"))
+    # The booking, its units and price, the quote; the nominal as booked and
+    # the direction it is named in.
+    table = [
+      {"bought at its face amount", buy, "10000", "0.985", "97.25", "1000000", :forward},
+      {"delivered at its face amount", delivery, "10000", "0.985", "97.25", "1000000", :forward},
+      {"bought near 100, quoted near 1", buy, "100", "98.40", "0.981", "10000", :reverse},
+      {"delivered without a price", delivery, "10000", nil, "97.25", "1000000", nil},
+      {"bought and quoted near 100", buy, "50", "99.10", "98.40", "5000", nil},
+      {"never quoted", buy, "10000", "0.99", nil, "1000000", nil}
+    ]
 
-    assert %{
-             latest_quote: %{close: close, date: ~D[2026-09-30]},
-             unit_scale_bookings: 1,
-             last_unit_scale_booking: %{price: price, date: ~D[2026-03-12]}
-           } = reading.two_scales
+    read =
+      for {name, book!, quantity, price, close, nominal, direction} <- table do
+        bond = bond!(%{name: name, isin: nil})
+        book!.(bond, quantity, price)
+        if close, do: put_quote!(bond, ~D[2026-09-30], close)
 
-    assert Decimal.equal?(close, dec("97.25"))
-    assert Decimal.equal?(price, dec("0.985"))
+        reading = Bonds.reading(bond, as_of: @as_of)
+        assert {name, digits(reading.nominal_held.amount)} == {name, nominal}
 
-    hundredth = bond!(%{name: "Musterland Anleihe 2029", isin: "XSMUSTRL0295"})
-    buy!(world, hundredth, quantity: "50", price: "99.10", date: ~D[2026-03-12])
-    put_quote!(hundredth, ~D[2026-09-30], "98.40")
+        named =
+          with %{latest_quote: quote, last_unit_scale_booking: booking} = found <-
+                 reading.two_scales do
+            {found.direction, found.unit_scale_bookings, quote.date, digits(quote.close),
+             booking.date, digits(booking.price)}
+          end
 
-    unquoted = bond!(%{name: "Nordwind Bank Anleihe 2027", isin: "XSNORDWB0270"})
-    buy!(world, unquoted, quantity: "10000", price: "0.99", date: ~D[2026-03-12])
+        expected =
+          if direction,
+            do: {direction, 1, ~D[2026-09-30], digits(dec(close)), day, digits(dec(price))}
 
-    {:ok, etf} =
-      Catalog.create_security(Actor.owner_ui(), %{
-        name: "Examplia World ETF",
-        currency_code: "EUR",
-        asset_class: "etf"
-      })
+        assert {name, named} == {name, expected}
+        {bond, reading.two_scales}
+      end
 
-    buy!(world, etf, quantity: "10", price: "1", date: ~D[2026-03-12])
-    put_quote!(etf, ~D[2026-09-30], "100")
+    listed = for {bond, found} when found != nil <- read, do: listed(bond, found)
+    ids = Enum.map(read, fn {bond, _found} -> bond.id end)
+    assert length(listed) == 3
+    assert Bonds.two_scales_findings(ids) == Enum.sort_by(listed, & &1.name)
 
-    assert [finding] =
-             Bonds.two_scales_findings([face.id, hundredth.id, unquoted.id, etf.id])
-
-    assert finding.security_id == face.id
-    assert finding.name == "Musterland Anleihe 2031"
-    assert finding.unit_scale_bookings == 1
-  end
-
-  # User story (#330, closing act on U7, finding 4):
-  # As the operator whose export delivered a bond in at its nominal rather
-  # than buying it,
-  # I want a priced inbound delivery read by the guard as a buy is,
-  # so that a bond delivered at 0.985 per unit and quoted 97.25 is named,
-  # since #779 the delivery's booked price opens its lot and drives its flow
-  # exactly as a buy's does.
-  #
-  # Acceptance criteria:
-  # - Delivered in at 0.985 and quoted 97.25: the reading names one booking
-  #   on the unit scale and that booking, and two_scales_findings/1 lists the
-  #   bond; the rule says "booked price per unit" and names the delivery.
-  # - A delivery without a price is not a price per unit and is not read.
-  test "a priced inbound delivery on the unit scale is named as a buy is" do
-    world = base_world()
-    delivered = bond!()
-    deliver!(world, delivered, quantity: "10000", price: "0.985", date: ~D[2026-03-12])
-    put_quote!(delivered, ~D[2026-09-30], "97.25")
-
-    assert %{unit_scale_bookings: 1, last_unit_scale_booking: %{price: price}, rule: rule} =
-             Bonds.reading(delivered, as_of: @as_of).two_scales
-
-    assert Decimal.equal?(price, dec("0.985"))
+    [%{rule: rule} | _] = listed
+    assert rule =~ "between 20 and 500 times a booked price per unit"
     assert rule =~ "a booked price per unit (a buy or a priced inbound delivery)"
 
-    unpriced = bond!(%{name: "Musterland Anleihe 2029", isin: "XSMUSTRL0295"})
-    deliver!(world, unpriced, quantity: "10000", price: nil, date: ~D[2026-03-12])
-    put_quote!(unpriced, ~D[2026-09-30], "97.25")
+    assert rule =~
+             "between 1/500 and 1/20 of one, both ends included, with the quote itself at most 5"
 
-    assert Bonds.reading(unpriced, as_of: @as_of).two_scales == nil
+    assert rule =~ "direction forward"
+    assert rule =~ "direction reverse"
+    assert rule =~ "bond or government_bond"
 
-    assert [%{security_id: id}] = Bonds.two_scales_findings([delivered.id, unpriced.id])
-    assert id == delivered.id
+    assert rule =~
+             "no asset class as shown (none stored, none inferred), a maturity_date or coupon_rate"
+
+    assert rule =~ "nothing is converted"
   end
 
   # User story (#330, closing act on U7, finding 3):
@@ -253,29 +229,84 @@ defmodule Portfolixir.Portfolios.BondsTest do
     assert reading.two_scales == nil
   end
 
-  # User story (#330, ADR-0052 §1; #1068 for the unclassed case below):
-  # As the operator whose security is classed as something other than a
-  # bond,
-  # I want no bond reading for it, whatever master data it carries,
-  # so that the detail of a share or a fund does not change.
+  # User story (#330, ADR-0052 §1; #1068, D-15, board 02 pin 3; #1127):
+  # As the operator whose catalog has no class for a corporate bond, because
+  # the name inference recognises only government-bond names and explicit bond
+  # words,
+  # I want the master data I entered to bring it under the bond reading and
+  # its two-scales guard, and nothing I classed or see as something else,
+  # so that such a bond is not silent, while a share, a fund or a certificate
+  # does not change.
   #
   # Acceptance criteria:
-  # - An ETF has no reading; a security whose class is inferred as a
-  #   government bond from its name has one; a bond with no master data has
-  #   a reading whose metrics name what is missing, and its nominal held.
-  #   (A security with no class at all and bond master data is read as a
-  #   bond: the next test.)
-  test "only the two bond classes have a reading among classed securities" do
-    {:ok, etf} =
-      Catalog.create_security(Actor.owner_ui(), %{
-        name: "Examplia World ETF",
-        currency_code: "EUR",
-        asset_class: "etf",
-        coupon_rate: "1"
-      })
+  # - A bond is a security of the two bond classes, stored or inferred from its
+  #   name, or one shown without a class that has a maturity date or a coupon.
+  # - The class as shown decides, also where it is inferred from the logo; a
+  #   certificate by its name is none, although its expiry may be stored as a
+  #   maturity date.
+  # - Only a bond has a reading, and only a bond is listed among the findings,
+  #   there with the class it is shown under.
+  test "a bond is what is shown as one, or shown without a class beside a bond's master data" do
+    world = base_world()
+    maturity = %{maturity_date: "2033-06-30"}
+    coupon = %{coupon_rate: "3"}
 
-    assert Bonds.reading(etf, as_of: @as_of) == nil
+    # The name, the master data; the class it is shown under, whether it is
+    # read as a bond. All are booked and quoted on two scales.
+    table = [
+      {"Classed 1", Map.put(coupon, :asset_class, "bond"), "bond", true},
+      {"Classed 2", %{asset_class: "government_bond"}, "government_bond", true},
+      {"Classed 3", Map.merge(maturity, %{asset_class: "etf", coupon_rate: "1"}), "etf", false},
+      {"Republic of Examplia 2.25% 2035", %{}, "government_bond", true},
+      {"Ostsee Hafen Anleihe", %{}, "bond", true},
+      {"Ostsee Logistik 4,10% 2028/2033", maturity, nil, true},
+      {"Ostsee Hafen 3% 2031", coupon, nil, true},
+      {"Ostsee Holz", %{}, nil, false},
+      {"Ostsee Werft", Map.merge(maturity, %{isin: "XSMUSTRL0303", logo: "/logos/ostsee.png"}),
+       "equity", false},
+      {"Muster Indexzertifikat", maturity, nil, false}
+    ]
 
+    read =
+      for {name, attrs, class, bond?} <- table do
+        {logo, attrs} = Map.pop(attrs, :logo)
+        attrs = Map.merge(%{name: name, currency_code: "EUR"}, attrs)
+        {:ok, security} = Catalog.create_security(Actor.owner_ui(), attrs)
+        # An earlier release stored no class it had inferred.
+        security = overwrite!(security, asset_class: attrs[:asset_class])
+
+        {:ok, security} =
+          if logo,
+            do: Catalog.put_logo_attributes(security, %{"logo_path" => logo}),
+            else: {:ok, security}
+
+        buy!(world, security, quantity: "10000", price: "0.991", date: ~D[2026-03-12])
+        put_quote!(security, ~D[2026-09-30], "99.10")
+        reading = Bonds.reading(security, as_of: @as_of)
+
+        assert {name, Security.effective_asset_class(security), Bonds.bond?(security)} ==
+                 {name, class, bond?}
+
+        assert {name, reading && reading.two_scales.direction} == {name, if(bond?, do: :forward)}
+        security
+      end
+
+    assert Enum.map(
+             Bonds.two_scales_findings(Enum.map(read, & &1.id)),
+             &{&1.name, &1.effective_asset_class}
+           ) ==
+             Enum.sort(for {name, _attrs, class, true} <- table, do: {name, class})
+  end
+
+  # User story (#330, ADR-0052 §1):
+  # As the operator who has entered nothing of a bond but its name,
+  # I want its reading to name what is missing,
+  # so that an empty figure says what would fill it.
+  #
+  # Acceptance criteria:
+  # - Each metric names its missing inputs; the nominal of a bond not held is
+  #   0, in the security's currency while no face value names another.
+  test "a bond without master data, holding or price names what its figures miss" do
     {:ok, inferred} =
       Catalog.create_security(Actor.owner_ui(), %{
         name: "Republic of Examplia 2.25% 2035",
@@ -284,148 +315,9 @@ defmodule Portfolixir.Portfolios.BondsTest do
 
     reading = Bonds.reading(inferred, as_of: @as_of)
     assert reading.nominal_held.currency_code == "USD"
-    assert Decimal.equal?(reading.nominal_held.amount, dec("0"))
+    assert digits(reading.nominal_held.amount) == "0"
     assert reading.current_yield.missing == ["coupon_rate", "price"]
     assert reading.remaining_term.missing == ["maturity_date"]
-  end
-
-  defp unclassed!(name, attrs \\ %{}) do
-    {:ok, security} =
-      Catalog.create_security(
-        Actor.owner_ui(),
-        Map.merge(%{name: name, currency_code: "EUR"}, attrs)
-      )
-
-    # The name inference misses each of these names, so nothing is stored.
-    assert security.asset_class == nil
-    security
-  end
-
-  # User story (#1068, D-15; board 02, pin 3):
-  # As the operator holding a corporate bond the catalog has no class for,
-  # because the name inference recognises only government-bond names and
-  # explicit bond words (#1127), which its name does not carry,
-  # I want the master data I entered (a maturity date or a coupon) to bring
-  # it under the two-scales guard,
-  # so that a bond on two scales is not silent because it has no class —
-  # while an unclassed share that rose twentyfold stays unnamed.
-  #
-  # Acceptance criteria:
-  # - A security with no class (none stored, none inferred) and a maturity
-  #   date, bought 10000 at 0.991 and quoted 99.10, is a bond: its reading
-  #   names it on two scales, and two_scales_findings/1 lists it as forward,
-  #   saying it shows no class.
-  # - A coupon alone is master data too.
-  # - An unclassed security with no master data, quoted 25 times its buy
-  #   price, is no bond: no reading, nothing named.
-  # - A security whose stored class is not a bond class stays no bond,
-  #   whatever master data it carries (ADR-0052 §1).
-  test "an unclassed security carrying bond master data is guarded; one without is not" do
-    world = base_world()
-
-    corporate = unclassed!("Ostsee Logistik 4,10% 2028/2033", %{maturity_date: "2033-06-30"})
-    buy!(world, corporate, quantity: "10000", price: "0.991", date: ~D[2026-03-12])
-    put_quote!(corporate, ~D[2026-09-30], "99.10")
-
-    coupon_only = unclassed!("Ostsee Hafen 3% 2031", %{coupon_rate: "3"})
-    buy!(world, coupon_only, quantity: "5000", price: "0.98", date: ~D[2026-03-12])
-    put_quote!(coupon_only, ~D[2026-09-30], "98.00")
-
-    share = unclassed!("Ostsee Holz")
-    buy!(world, share, quantity: "10", price: "4", date: ~D[2026-03-12])
-    put_quote!(share, ~D[2026-09-30], "100")
-
-    {:ok, etf} =
-      Catalog.create_security(Actor.owner_ui(), %{
-        name: "Examplia World ETF",
-        currency_code: "EUR",
-        asset_class: "etf",
-        maturity_date: "2033-06-30"
-      })
-
-    buy!(world, etf, quantity: "10", price: "1", date: ~D[2026-03-12])
-    put_quote!(etf, ~D[2026-09-30], "100")
-
-    assert Bonds.bond?(corporate)
-    assert Bonds.bond?(coupon_only)
-    refute Bonds.bond?(share)
-    refute Bonds.bond?(etf)
-
-    assert %{direction: :forward, unit_scale_bookings: 1} =
-             Bonds.reading(corporate, as_of: @as_of).two_scales
-
-    assert Bonds.reading(share, as_of: @as_of) == nil
-    assert Bonds.reading(etf, as_of: @as_of) == nil
-
-    assert [hafen, logistik] =
-             Bonds.two_scales_findings([corporate.id, coupon_only.id, share.id, etf.id])
-
-    assert %{name: "Ostsee Hafen 3% 2031", direction: :forward, effective_asset_class: nil} =
-             hafen
-
-    assert %{
-             security_id: id,
-             direction: :forward,
-             effective_asset_class: nil,
-             latest_quote: %{close: close}
-           } = logistik
-
-    assert id == corporate.id
-    assert Decimal.equal?(close, dec("99.10"))
-  end
-
-  # User story (#1068, D-15; board 02, pin 4):
-  # As the operator whose stored quotes for a bond sit near 1 while the
-  # bond was booked at percent of face, near 100 per unit,
-  # I want the bond named as priced on two scales in the reverse direction,
-  # where its figures are read and among the bonds a total holds,
-  # so that a bond counting a hundredfold too low is named as the forward
-  # case is.
-  #
-  # Acceptance criteria:
-  # - A government bond bought 100 at 98.40 and quoted 0.981: the reading's
-  #   two_scales is reverse, with the quote and the buy; the nominal reads
-  #   10000 as booked — nothing is converted.
-  # - two_scales_findings/1 lists it as reverse, with its class.
-  # - The rule states both bands, which bonds the guard reads (a bond class,
-  #   or no class as shown and a maturity date or coupon), and that nothing
-  #   is converted.
-  test "a bond whose quotes sit near 1 beside bookings near 100 is named in reverse" do
-    world = base_world()
-    reverse = bond!()
-    buy!(world, reverse, quantity: "100", price: "98.40", date: ~D[2026-03-12])
-    put_quote!(reverse, ~D[2026-09-30], "0.981")
-
-    reading = Bonds.reading(reverse, as_of: @as_of)
-    assert Decimal.equal?(reading.nominal_held.amount, dec("10000"))
-
-    assert %{
-             direction: :reverse,
-             latest_quote: %{close: close, date: ~D[2026-09-30]},
-             unit_scale_bookings: 1,
-             last_unit_scale_booking: %{price: price, date: ~D[2026-03-12]},
-             rule: rule
-           } = reading.two_scales
-
-    assert Decimal.equal?(close, dec("0.981"))
-    assert Decimal.equal?(price, dec("98.40"))
-
-    assert [%{direction: :reverse, effective_asset_class: "government_bond"}] =
-             Bonds.two_scales_findings([reverse.id])
-
-    assert rule =~ "between 20 and 500 times a booked price per unit"
-
-    assert rule =~
-             "between 1/500 and 1/20 of one, both ends included, with the quote itself at most 5"
-
-    assert rule =~ "direction forward"
-    assert rule =~ "direction reverse"
-    assert rule =~ "bond or government_bond"
-
-    assert rule =~
-             "no asset class as shown (none stored, none inferred), a maturity_date or coupon_rate"
-
-    assert rule =~ "nothing is converted"
   end
 
   # User story (ADR-0052 §4; ADR-0010, amendment of 2026-12-03):
@@ -467,8 +359,7 @@ defmodule Portfolixir.Portfolios.BondsTest do
       assert Decimal.equal?(named_close, dec(close))
       assert Decimal.equal?(named_price, dec(second))
 
-      assert [listed] = Bonds.two_scales_findings([bond.id])
-      assert Map.drop(listed, [:security_id, :name, :effective_asset_class]) == reading.two_scales
+      assert Bonds.two_scales_findings([bond.id]) == [listed(bond, reading.two_scales)]
 
       handed_in = [
         as_of: @as_of,
@@ -478,48 +369,6 @@ defmodule Portfolixir.Portfolios.BondsTest do
 
       assert Bonds.reading(bond, handed_in) == reading
     end
-  end
-
-  # User story (#1068, review of D-15's signal):
-  # As the operator reading the asset class the list and the dialog show,
-  # I want the master-data signal to apply only to a security they show
-  # without a class, and never to a certificate,
-  # so that a security shown as Equity is not badged "ohne Anlageklasse",
-  # and a certificate whose expiry is stored as a maturity date is not
-  # named as a bond.
-  #
-  # Acceptance criteria:
-  # - A security with no stored class, an ISIN and a stored logo (shown as
-  #   Equity by the logo rule) and a maturity date, on two scales, is no
-  #   bond: no reading, nothing named.
-  # - "Muster Indexzertifikat" with a maturity date, on two scales, is no
-  #   bond either: the inference reads its name as a structured product.
-  test "the master-data signal needs no class as shown and a name that is no certificate's" do
-    world = base_world()
-
-    logo_equity =
-      unclassed!("Ostsee Logistik 4,10% 2028/2033", %{
-        isin: "XSMUSTRL0303",
-        maturity_date: "2033-06-30"
-      })
-
-    {:ok, logo_equity} =
-      Catalog.put_logo_attributes(logo_equity, %{"logo_path" => "/logos/ostsee.png"})
-
-    assert Security.effective_asset_class(logo_equity) == "equity"
-    buy!(world, logo_equity, quantity: "10000", price: "0.991", date: ~D[2026-03-12])
-    put_quote!(logo_equity, ~D[2026-09-30], "99.10")
-
-    certificate = unclassed!("Muster Indexzertifikat", %{maturity_date: "2027-12-17"})
-    buy!(world, certificate, quantity: "100", price: "1", date: ~D[2026-03-12])
-    put_quote!(certificate, ~D[2026-09-30], "100")
-
-    for security <- [logo_equity, certificate] do
-      refute Bonds.bond?(security), security.name
-      assert Bonds.reading(security, as_of: @as_of) == nil
-    end
-
-    assert Bonds.two_scales_findings([logo_equity.id, certificate.id]) == []
   end
 
   # User story (#330):
@@ -602,5 +451,14 @@ defmodule Portfolixir.Portfolios.BondsTest do
       two_scales = Bonds.reading(bond, as_of: ~D[2026-03-31]).two_scales
       assert {reading, two_scales[:unit_scale_bookings]} == {reading, unit_scale}
     end
+  end
+
+  # A finding of the reading as the list over several bonds states it.
+  defp listed(bond, finding) do
+    Map.merge(finding, %{
+      security_id: bond.id,
+      name: bond.name,
+      effective_asset_class: bond.asset_class
+    })
   end
 end

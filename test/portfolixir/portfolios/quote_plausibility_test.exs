@@ -11,14 +11,22 @@ defmodule Portfolixir.Portfolios.QuotePlausibilityTest do
   # with 4,87 that day.
   use Portfolixir.DataCase, async: true
 
+  import Portfolixir.Assertions, only: [digits: 1]
+
   import Portfolixir.WorldFixtures,
-    only: [base_world: 1, buy!: 3, create_security!: 1, put_quote!: 3, sell!: 3]
+    only: [
+      account_trade!: 5,
+      base_world: 1,
+      buy!: 3,
+      create_security!: 1,
+      put_quote!: 3,
+      put_quote!: 4,
+      sell!: 3,
+      split!: 3
+    ]
 
   alias Portfolixir.Actor
   alias Portfolixir.Catalog
-  alias Portfolixir.Catalog.Quote, as: SecurityQuote
-  alias Portfolixir.Ledger
-  alias Portfolixir.Ledger.Splits
   alias Portfolixir.Portfolios.Bonds
   alias Portfolixir.Portfolios.QuotePlausibility
 
@@ -90,60 +98,50 @@ defmodule Portfolixir.Portfolios.QuotePlausibilityTest do
     assert QuotePlausibility.findings([riser.id]) == []
   end
 
-  # User story (board 02, found while drawing 3):
-  # As the operator holding a bond of a 1.000 denomination booked per piece
-  # beside percent quotes,
-  # I want it named here, since the two-scales bands do not reach a ratio
-  # of 1/10,
-  # so that its fix — the booked quantity — is asked for ("then the
-  # booking").
+  # User story (#1101, D-7 "Overlap"; board 02, found while drawing 3):
+  # As the operator holding a bond whose quotes contradict its bookings,
+  # I want it named once, by the two-scales guard where that reads its cause,
+  # and here where its bands do not reach,
+  # so that a bond of a 1.000 denomination booked per piece beside percent
+  # quotes is asked for its fix too: the booked quantity.
   #
   # Acceptance criteria:
-  # - Bought 10 at 985.00 per piece, quoted 98.50 that day: the two-scales
-  #   guard is silent, and this one names it, ratio 0.1.
-  test "a bond booked per piece beside percent quotes is named, outside both two-scales bands" do
+  # - A bond the two-scales guard names, in either direction, is not named
+  #   here a second time.
+  # - Bought at 985.00 per piece and quoted 98.50 that day, a ratio of 0.1, it
+  #   is outside both bands and named here.
+  test "a bond is named here only where the two-scales guard is silent" do
     world = base_world(name: "Anleihen")
 
-    {:ok, bond} =
-      Catalog.create_security(Actor.owner_ui(), %{
-        name: "Talgrund Energie Anleihe 2030 3,10%",
-        currency_code: "EUR",
-        asset_class: "bond",
-        face_value: "1000"
-      })
+    # The booked price and the day's quote; the guard's direction, the ratio
+    # named here.
+    table = [
+      {"booked per piece", "985.00", "98.50", nil, "0.1"},
+      {"booked at its face amount", "0.985", "97.25", :forward, nil},
+      {"quoted near 1", "98.40", "0.981", :reverse, nil}
+    ]
 
-    buy!(world, bond, quantity: "10", price: "985.00", date: ~D[2026-06-15])
-    put_quote!(bond, ~D[2026-06-15], "98.50")
+    read =
+      for {name, price, close, _direction, _ratio} <- table do
+        {:ok, bond} =
+          Catalog.create_security(Actor.owner_ui(), %{
+            name: name,
+            currency_code: "EUR",
+            asset_class: "bond"
+          })
 
-    assert Bonds.two_scales_among([bond]) == []
-    assert [finding] = QuotePlausibility.findings([bond.id])
-    assert Decimal.equal?(finding.ratio, d("0.1"))
-  end
+        buy!(world, bond, quantity: "10", price: price, date: ~D[2026-06-15])
+        put_quote!(bond, ~D[2026-06-15], close)
 
-  # User story (#1101, D-7 "Overlap"):
-  # As the operator,
-  # I want a bond the two-scales guard names left out of this finding,
-  # so that one fault is named once, by the rule that names its cause more
-  # precisely.
-  #
-  # Acceptance criteria:
-  # - A bond bought at 0.985 per unit and quoted 97.25 that day (ratio about
-  #   98.7, outside [1/2, 2]) is in the two-scales findings and not here.
-  test "a security the two-scales guard names is not counted again" do
-    world = base_world(name: "Anleihen")
+        {name, Enum.map(Bonds.two_scales_among([bond]), & &1.direction),
+         Enum.map(QuotePlausibility.findings([bond.id]), &digits(&1.ratio))}
+      end
 
-    {:ok, bond} =
-      Catalog.create_security(Actor.owner_ui(), %{
-        name: "Kestrel Anleihe 2030 2,75%",
-        currency_code: "EUR",
-        asset_class: "bond"
-      })
-
-    buy!(world, bond, quantity: "10000", price: "0.985", date: ~D[2026-03-12])
-    put_quote!(bond, ~D[2026-03-12], "97.25")
-
-    assert [%{direction: :forward}] = Bonds.two_scales_among([bond])
-    assert QuotePlausibility.findings([bond.id]) == []
+    assert read ==
+             for(
+               {name, _price, _close, direction, ratio} <- table,
+               do: {name, List.wrap(direction), List.wrap(ratio)}
+             )
   end
 
   # User story (board 02, found while drawing 1; ADR-0028 §2):
@@ -164,24 +162,10 @@ defmodule Portfolixir.Portfolios.QuotePlausibilityTest do
     for security <- [recorded, unrecorded] do
       buy!(world, security, quantity: "10", price: "100.00", date: ~D[2026-01-05])
 
-      {:ok, _} =
-        %SecurityQuote{}
-        |> SecurityQuote.changeset(%{
-          security_id: security.id,
-          date: ~D[2026-01-05],
-          close: d("10.05"),
-          source: "portfolio_performance"
-        })
-        |> Repo.insert()
+      put_quote!(security, ~D[2026-01-05], "10.05", "portfolio_performance")
     end
 
-    {:ok, _} =
-      Splits.book_split(Actor.owner_ui(), %{
-        security_id: recorded.id,
-        date: ~D[2026-02-01],
-        ratio_numerator: 10,
-        ratio_denominator: 1
-      })
+    split!(recorded, ~D[2026-02-01], {10, 1})
 
     assert [finding] = QuotePlausibility.findings([recorded.id, unrecorded.id])
     assert finding.security_id == unrecorded.id
@@ -203,37 +187,21 @@ defmodule Portfolixir.Portfolios.QuotePlausibilityTest do
   test "a booking in another currency is compared at its security-currency leg, or not at all" do
     world = base_world(name: "Kreuzwährung")
 
-    eur_buy = fn security, extra ->
-      {:ok, _} =
-        Ledger.create_transaction(
-          Actor.owner_ui(),
-          Map.merge(
-            %{
-              portfolio_id: world.portfolio.id,
-              securities_account_id: world.depot.id,
-              cash_account_id: world.cash.id,
-              security_id: security.id,
-              type: "buy",
-              date: ~D[2026-05-12],
-              quantity: "10",
-              price: "92.00",
-              currency_code: "EUR"
-            },
-            extra
-          )
-        )
+    buy_in_euros = fn security, legs ->
+      booking = Map.merge(%{quantity: "10", price: "92.00"}, legs)
+      account_trade!(world, "buy", security, ~D[2026-05-12], booking)
     end
 
     legged = create_security!(name: "Corvane Systems Inc.", ticker: "CVS", currency: "USD")
-    eur_buy.(legged, %{security_amount: "1000.00", gross_amount: "920.00"})
+    buy_in_euros.(legged, %{security_amount: "1000.00", gross_amount: "920.00"})
     put_quote!(legged, ~D[2026-05-12], "101.00")
 
     legless = create_security!(name: "Dunmere Freight Inc.", ticker: "DFR", currency: "USD")
-    eur_buy.(legless, %{})
+    buy_in_euros.(legless, %{})
     put_quote!(legless, ~D[2026-05-12], "9.10")
 
     off = create_security!(name: "Ellwood Biotech Inc.", ticker: "EWB", currency: "USD")
-    eur_buy.(off, %{security_amount: "100.00", gross_amount: "920.00"})
+    buy_in_euros.(off, %{security_amount: "100.00", gross_amount: "920.00"})
     put_quote!(off, ~D[2026-05-12], "101.00")
 
     assert [finding] = QuotePlausibility.findings([legged.id, legless.id, off.id])
