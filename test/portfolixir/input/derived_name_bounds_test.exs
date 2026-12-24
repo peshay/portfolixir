@@ -2,8 +2,9 @@ defmodule Portfolixir.Input.DerivedNameBoundsTest do
   # E25 S4, G17 and G24 (#889), from the S3/S4 review round (R2): the name
   # bounds now count Unicode code points, the unit the database counts, but
   # the names the contexts derive themselves (a duplicated plan's default
-  # name, a seeded bucket's and view's name) were still cut to length in
-  # graphemes, and the import preview's tag-name check counted graphemes too.
+  # name; a seeded bucket's and view's name, see portfolio_seed_test.exs) were
+  # still cut to length in graphemes, and the import preview's tag-name check
+  # counted graphemes too.
   # A name made of combining marks fit the grapheme count and not the code
   # point bound, so the derived write was refused — and the import preview
   # passed a tag its apply then failed on.
@@ -15,7 +16,6 @@ defmodule Portfolixir.Input.DerivedNameBoundsTest do
   alias Portfolixir.Buckets
   alias Portfolixir.Classifications
   alias Portfolixir.Input.Text
-  alias Portfolixir.Portfolios
   alias Portfolixir.Portfolios.Targets
 
   # One grapheme, three code points.
@@ -59,29 +59,6 @@ defmodule Portfolixir.Input.DerivedNameBoundsTest do
     assert {:ok, copy} = Targets.duplicate_plan(Actor.owner_ui(), target.plan_id)
     assert codepoints(copy.name) <= 120
     assert String.starts_with?(copy.name, String.duplicate(@mark, 30))
-  end
-
-  # User story:
-  # As an operator upgrading a portfolio whose name is written with combining
-  # marks,
-  # I want its seeded bucket and view named within their bound,
-  # so that the seed never stops on a name it derived itself.
-  #
-  # Acceptance criteria:
-  # - A portfolio name within its own bound but past the bucket-name bound in
-  #   code points seeds a bucket and a view whose names fit the bound.
-  test "a seeded bucket's and view's name fit the bound in code points" do
-    {:ok, portfolio} =
-      Portfolios.create_portfolio(Actor.owner_ui(), %{
-        name: String.duplicate(@mark, 80),
-        base_currency_code: "EUR"
-      })
-
-    assert {:ok, %{buckets_created: 1, views_created: 1}} =
-             Buckets.seed_scope_buckets_at_head(Actor.system_job("portfolio_scope_seed"))
-
-    [bucket] = Enum.filter(Buckets.list_buckets(), &(&1.source_portfolio_id == portfolio.id))
-    assert codepoints(bucket.name) <= 100
   end
 
   # Acceptance criteria:
