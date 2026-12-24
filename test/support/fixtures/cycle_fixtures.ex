@@ -10,7 +10,7 @@ defmodule Portfolixir.CycleFixtures do
   parts and `agree`. Every name, date and close is synthetic.
   """
 
-  import Portfolixir.WorldFixtures, only: [create_security!: 1]
+  import Portfolixir.WorldFixtures, only: [create_security!: 1, unique: 1]
 
   alias Portfolixir.Actor
   alias Portfolixir.Catalog
@@ -43,6 +43,28 @@ defmodule Portfolixir.CycleFixtures do
     {~D[2019-10-01], "1500"},
     {~D[2020-05-01], "1000"}
   ]
+
+  @doc """
+  A coin in USD without halvings or closes, bound to `chain`; `nil` leaves it
+  unbound.
+  """
+  def chain_coin!(chain \\ :bitcoin) do
+    coin =
+      create_security!(
+        name: unique("Synthetic Coin"),
+        ticker: nil,
+        asset_class: "crypto",
+        currency: "USD"
+      )
+
+    if chain do
+      agent = Actor.api_token_rw("synthetic-agent")
+      {:ok, bound} = Catalog.update_security(agent, coin, %{halving_chain: chain})
+      bound
+    else
+      coin
+    end
+  end
 
   @doc """
   The coin, bound to `chain` (`:litecoin` by default), with the halvings

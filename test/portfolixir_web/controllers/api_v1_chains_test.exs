@@ -1,46 +1,20 @@
 defmodule PortfolixirWeb.ApiV1ChainsTest do
-  # ADR-0059 §8, §11 (Sprint 29, H6, FR-58): GET /api/v1/chains and
+  # ADR-0059 §8, §11 (FR-58): GET /api/v1/chains and
   # POST /api/v1/chains/:chain/refresh. Every chain answer is synthetic
   # (Portfolixir.EsploraFixtures); no test touches the network. The
   # ten-minute throttle is read to the second with an injected clock in
-  # test/portfolixir/chains/chains_test.exs; here the stored last try is set
-  # three minutes before the request, so retry_after lies within a few
-  # seconds of 420.
+  # test/portfolixir/chains/chains_test.exs.
   use PortfolixirWeb.ConnCase, async: true
 
-  import Portfolixir.EsploraFixtures
+  import Portfolixir.CycleFixtures, only: [chain_coin!: 1]
+  import Portfolixir.EsploraFixtures, only: [requested: 0, serve: 1, timestamp: 1]
 
-  alias Portfolixir.Actor
-  alias Portfolixir.Catalog
-  alias Portfolixir.Chains.ChainRead
-  alias Portfolixir.Repo
+  import PortfolixirWeb.ConnCase,
+    only: [api_data: 1, api_errors: 1, api_request: 2, api_request: 3]
 
   @tip 870_000
 
-  setup %{conn: conn} do
-    conn =
-      conn
-      |> put_req_header("accept", "application/json")
-      |> put_req_header("authorization", "Bearer test-api-token")
-
-    %{conn: conn}
-  end
-
-  defp bound!(chain) do
-    {:ok, security} =
-      Catalog.create_security(Actor.owner_ui(), %{
-        name: "Synthetic Chain Coin #{System.unique_integer([:positive])}",
-        currency_code: "USD",
-        asset_class: "crypto"
-      })
-
-    {:ok, bound} =
-      Catalog.update_security(Actor.api_token_rw("synthetic-agent"), security, %{
-        halving_chain: chain
-      })
-
-    bound
-  end
+  defp refresh(chain), do: api_request(:post, "/api/v1/chains/#{chain}/refresh")
 
   # User story (ADR-0059 §8, §11):
   # As the operator's agent,
@@ -56,17 +30,15 @@ defmodule PortfolixirWeb.ApiV1ChainsTest do
   # - After a run, bitcoin's health names the host and its times as ISO 8601
   #   UTC, stale false, the inputs with mean_block_seconds a decimal string.
   # - A query parameter is refused with 422 naming it.
-  test "GET /api/v1/chains lists the registry with Bitcoin's health", %{conn: conn} do
+  test "GET /api/v1/chains lists the registry with Bitcoin's health" do
     assert build_conn() |> get("/api/v1/chains") |> json_response(401)
     assert build_conn() |> post("/api/v1/chains/bitcoin/refresh") |> json_response(401)
 
-    bound!(:bitcoin)
+    chain_coin!(:bitcoin)
     serve(%{"mempool.space" => {:chain, @tip}})
+    assert %{"data" => %{"run" => %{"status" => "ok"}}} = json_response(refresh("bitcoin"), 200)
 
-    assert %{"data" => %{"run" => %{"status" => "ok"}}} =
-             conn |> post("/api/v1/chains/bitcoin/refresh") |> json_response(200)
-
-    %{"data" => chains} = conn |> get("/api/v1/chains") |> json_response(200)
+    chains = api_data("/api/v1/chains")
     assert Enum.map(chains, & &1["chain"]) == ["bitcoin", "bitcoin_cash", "litecoin"]
 
     assert %{
@@ -104,9 +76,7 @@ defmodule PortfolixirWeb.ApiV1ChainsTest do
     assert %{"interval_seconds" => 600, "available_at" => available} = bitcoin["refresh"]
     assert is_binary(available)
 
-    assert %{"errors" => %{"limit" => [message]}} =
-             conn |> get("/api/v1/chains?limit=5") |> json_response(422)
-
+    assert %{"limit" => [message]} = api_errors("/api/v1/chains?limit=5")
     assert message =~ "no parameters"
   end
 
@@ -124,12 +94,11 @@ defmodule PortfolixirWeb.ApiV1ChainsTest do
   # - A chain without a source: 422 errors.code no_source naming the chain;
   #   an unregistered chain: 404; a parameter or body field: 422 naming it,
   #   before anything runs.
-  test "POST /api/v1/chains/:chain/refresh runs once per ten minutes", %{conn: conn} do
-    bound!(:bitcoin)
+  test "POST /api/v1/chains/:chain/refresh runs once per ten minutes" do
+    chain_coin!(:bitcoin)
     serve(%{"mempool.space" => {:chain, @tip}})
-
-    assert %{"data" => data} =
-             conn |> post("/api/v1/chains/bitcoin/refresh") |> json_response(200)
+    assert %{"data" => data} = json_response(refresh("bitcoin"), 200)
+    assert requested() != []
 
     assert data["run"] == %{
              "status" => "ok",
@@ -141,7 +110,7 @@ defmodule PortfolixirWeb.ApiV1ChainsTest do
     assert data["chain"] == "bitcoin"
     assert data["health"]["source_host"] == "mempool.space"
 
-    refused = post(conn, "/api/v1/chains/bitcoin/refresh")
+    refused = refresh("bitcoin")
 
     assert %{"errors" => %{"retry_after" => seconds, "detail" => detail}} =
              json_response(refused, 429)
@@ -149,46 +118,31 @@ defmodule PortfolixirWeb.ApiV1ChainsTest do
     assert seconds in 595..600
     assert get_resp_header(refused, "retry-after") == [Integer.to_string(seconds)]
     assert detail =~ "10 minutes"
+    assert requested() == []
   end
 
-  test "a stored try three minutes ago leaves about seven minutes", %{conn: conn} do
-    now = DateTime.utc_now() |> DateTime.truncate(:second)
-
-    Repo.insert!(%ChainRead{
-      chain: "bitcoin",
-      last_tried_at: DateTime.add(now, -180),
-      inserted_at: now,
-      updated_at: now
-    })
-
-    conn = post(conn, "/api/v1/chains/bitcoin/refresh")
-    assert %{"errors" => %{"retry_after" => seconds}} = json_response(conn, 429)
-    assert seconds in 410..420
-    refute_received {:esplora, _host, _path}
-  end
-
-  test "no source, an unknown chain and a parameter are refused before anything runs",
-       %{conn: conn} do
-    bound!(:litecoin)
+  test "no source, an unknown chain and a parameter are refused before anything runs" do
+    chain_coin!(:bitcoin)
+    chain_coin!(:litecoin)
+    serve(%{"mempool.space" => {:chain, @tip}})
 
     for chain <- ["litecoin", "bitcoin_cash"] do
       assert %{"errors" => %{"code" => "no_source", "chain" => ^chain, "detail" => detail}} =
-               conn |> post("/api/v1/chains/#{chain}/refresh") |> json_response(422)
+               json_response(refresh(chain), 422)
 
       assert detail =~ "no source"
     end
 
-    assert %{"errors" => %{"detail" => "not found"}} =
-             conn |> post("/api/v1/chains/dogecoin/refresh") |> json_response(404)
+    assert %{"errors" => %{"detail" => "not found"}} = json_response(refresh("dogecoin"), 404)
 
     assert %{"errors" => %{"force" => [_]}} =
-             conn |> post("/api/v1/chains/bitcoin/refresh?force=true") |> json_response(422)
+             json_response(api_request(:post, "/api/v1/chains/bitcoin/refresh?force=true"), 422)
+
+    body = %{"chain" => "litecoin"}
 
     assert %{"errors" => %{"chain" => [_]}} =
-             conn
-             |> post("/api/v1/chains/bitcoin/refresh", %{"chain" => "litecoin"})
-             |> json_response(422)
+             json_response(api_request(:post, "/api/v1/chains/bitcoin/refresh", body), 422)
 
-    refute_received {:esplora, _host, _path}
+    assert requested() == []
   end
 end
