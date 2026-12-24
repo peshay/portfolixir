@@ -10,7 +10,12 @@ defmodule Portfolixir.Invariants.DisplayedDatesTest do
   # shows, on every page in German: `test/browser/page_layout_test.exs`.
   use ExUnit.Case, async: true
 
+  import Phoenix.LiveViewTest, only: [render_component: 2]
+
+  alias Portfolixir.Catalog.SecurityFields
   alias Portfolixir.LibSource
+  alias PortfolixirWeb.Securities.FilterPopover
+  alias PortfolixirWeb.TemplateTree
 
   # The API is the exchange format: its JSON keeps ISO by contract.
   @excluded_dirs ["lib/portfolixir_web/controllers/api/"]
@@ -125,6 +130,14 @@ defmodule Portfolixir.Invariants.DisplayedDatesTest do
     assert misread == [], Enum.join(misread, "\n")
   end
 
+  # The date fields that miss a part of the rule today: found wrong, not allowed.
+  # Each part here is still missing, so a field put right leaves the list.
+  @known_wrong %{
+    {"merge_preview.ex", "merge[isin_changed_on]"} => ["pattern", "inputmode"],
+    {"quote_release_dialog.ex", "release[from]"} => ["pattern"],
+    {"quote_release_dialog.ex", "release[to]"} => ["pattern"]
+  }
+
   # User story:
   # As a maintainer of a product whose every date field is ISO,
   # I want date entry to accept and display ISO in every field,
@@ -133,23 +146,129 @@ defmodule Portfolixir.Invariants.DisplayedDatesTest do
   # format, e.g. MM/DD/YYYY, and cannot be told otherwise).
   #
   # Acceptance criteria:
-  # - No native date or time input ships in the web layer; date fields are ISO
-  #   text inputs with the YYYY-MM-DD pattern.
-  test "no native date input remains in the web layer" do
-    offenders =
+  # - No native date or time input ships in the web layer.
+  # - A field for a date, known by its name, its placeholder or its pattern, is
+  #   a text input with the YYYY-MM-DD placeholder and pattern, or with those of
+  #   `PortfolixirWeb.DateInput`, ten characters long and without an inputmode:
+  #   the digits' keypad of iOS has no dash.
+  # - A type an input computes is a registered one, whose values a test reads.
+  test "every date field is an ISO text input" do
+    native =
       for path <- Path.wildcard("lib/portfolixir_web/**/*.ex"),
           {line, number} <- path |> LibSource.read!() |> String.split("\n") |> Enum.with_index(1),
           line =~ ~r/type="(?:date|datetime-local|month|week|time)"/,
           do: "#{path}:#{number}"
 
-    assert offenders == [], """
+    assert native == [], """
     Native date inputs render the browser locale's format and break the
     ISO-input rule (UX-DR19). Use the ISO text-input pattern instead
     (type="text" placeholder="YYYY-MM-DD"
     pattern="[0-9]{4}-[0-9]{2}-[0-9]{2}" maxlength="10" — no numeric
     inputmode: the iOS digits keypad has no dash):
-    #{Enum.join(offenders, "\n")}
+    #{Enum.join(native, "\n")}
     """
+
+    inputs =
+      for path <- Path.wildcard("lib/portfolixir_web/**/*.ex"),
+          input <- inputs(LibSource.read!(path)),
+          do: {Path.basename(path), input}
+
+    wrong =
+      for {file, %{attrs: attrs}} <- inputs,
+          missing = missing_parts(attrs),
+          missing != [],
+          into: %{},
+          do: {{file, attrs["name"]}, missing}
+
+    assert wrong == @known_wrong
+
+    # The popover of the securities list's filters: the next test reads it.
+    assert for({file, %{attrs: %{"type" => "{" <> _ = type}}} <- inputs, do: {file, type}) ==
+             [{"filter_popover.ex", "{input_type(@field.type)}"}]
+  end
+
+  test "a filter's value is no native date input, whatever the column" do
+    fields = SecurityFields.filterable()
+    assert fields != []
+
+    native =
+      for field <- fields,
+          html = render_component(FilterPopover, id: "filter", field_key: field.key),
+          [type] <- Regex.scan(~r/<input type="([^"]*)"/, html, capture: :all_but_first),
+          type not in ~w(text number),
+          do: {field.key, type}
+
+    assert native == []
+  end
+
+  test "a date field without a part of the rule is named, by whatever it is known" do
+    iso = ~S|placeholder="YYYY-MM-DD" pattern="[0-9]{4}-[0-9]{2}-[0-9]{2}" maxlength="10"|
+
+    for {what, input, expected} <- [
+          {"an ISO field", ~s|type="text" name="to" #{iso}|, []},
+          {"a field in the page's language",
+           ~S|type="text" name="period[to]" placeholder={DateInput.placeholder()} pattern={DateInput.pattern()} maxlength="10"|,
+           []},
+          {"no pattern", ~S|type="text" name="x" placeholder="YYYY-MM-DD" maxlength="10"|,
+           ["pattern"]},
+          {"a digits' keypad", ~s|type="text" name="x" #{iso} inputmode="numeric"|,
+           ["inputmode"]},
+          {"another placeholder",
+           ~S|type="text" name="x" placeholder="MM/DD/YYYY" pattern="[0-9/]+" maxlength="10"|,
+           ["placeholder", "pattern"]},
+          {"a name alone", ~S|type="text" name="snapshot[as_of]"|,
+           ["placeholder", "pattern", "maxlength"]},
+          {"a name that ends in its day", ~S|name="merge[isin_changed_on]"|,
+           ["type", "placeholder", "pattern", "maxlength"]},
+          {"no date", ~S|type="text" name="bucket[name]" placeholder={gettext("Name")}|, []},
+          {"a hidden one", ~S|type="hidden" name="to" value={@to}|, []}
+        ] do
+      source = """
+      defmodule A do
+        def r(assigns), do: ~H'''
+        <form><input #{input} /></form>
+        '''
+      end
+      """
+
+      assert Enum.map(inputs(source), &missing_parts(&1.attrs)) == [expected], what
+    end
+  end
+
+  defp inputs(source) do
+    for {_function, tags} <- TemplateTree.templates(source),
+        {_id, %{tag: "input"} = input} <- Enum.sort(tags),
+        do: input
+  end
+
+  # What a date field may say, in ISO or in the page's language.
+  @date_field %{
+    "type" => ["text"],
+    "placeholder" => ["YYYY-MM-DD", "{DateInput.placeholder()}"],
+    "pattern" => ["[0-9]{4}-[0-9]{2}-[0-9]{2}", "{DateInput.pattern()}"],
+    "maxlength" => ["10"],
+    "inputmode" => [nil]
+  }
+
+  defp missing_parts(attrs) do
+    if date_field?(attrs) do
+      for part <- ~w(type placeholder pattern maxlength inputmode),
+          attrs[part] not in @date_field[part],
+          do: part
+    else
+      []
+    end
+  end
+
+  defp date_field?(%{"type" => type}) when type in ~w(hidden checkbox radio), do: false
+
+  defp date_field?(attrs) do
+    name = ~r/\w+(?=\]?$)/ |> Regex.run(attrs["name"] || "") |> List.wrap() |> Enum.join()
+
+    name =~
+      ~r/^(from|to|since|until|start|end|trough|time_stop|as_of)$|(^|_)(date|day|from|until|on)$/ or
+      "#{attrs["placeholder"]}" =~ ~r/^[YMDTJ]+\W[YMDTJ]+\W[YMDTJ]+$|DateInput/ or
+      attrs["pattern"] in @date_field["pattern"]
   end
 
   defp sources do
