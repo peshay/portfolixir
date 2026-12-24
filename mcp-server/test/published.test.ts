@@ -199,6 +199,19 @@ const UNSTATED_LIMITS: Record<string, object> = {
   "portfolixir.dashboards.put > dashboard > view_id": { minimum: 1 }
 };
 
+// The free texts a write stores, and the characters each takes: 10,000, but
+// for a log entry's body, a category's description and a prediction's
+// rationale. The ISIN change's note is the one whose limit, its column's 255
+// characters, is the API's answer alone.
+const FREE_TEXT = /^(notes?|description|body|invalidation_condition|rationale)$/;
+const FREE_TEXT_LIMITS: Record<string, number | undefined> = {
+  "portfolixir.notes.append > note > body": 20000,
+  "portfolixir.classifications.categories.create > category > description": 2000,
+  "portfolixir.classifications.categories.update > category > description": 2000,
+  "portfolixir.predictions.create > rationale": 4000,
+  "portfolixir.securities.isin_change > note": undefined
+};
+
 const inputs = allTools().flatMap((tool) =>
   [...inputsOf(tool.inputSchema)].map(([path, schema]) => ({ tool, path, schema, name: inputName(tool, path) }))
 );
@@ -249,12 +262,23 @@ describe("the companion's published tool surface", () => {
     }
   });
 
-  it("states the shortest and the longest text its validator takes", () => {
+  // User story (E25 S6, G01 and G02; #951, #1356):
+  // As the agent writing a note in any script,
+  // I want each text's limit published where I read the schema and counted as
+  // the server counts it,
+  // so that a text too long is refused before the call, and one of
+  // characters outside the basic plane is not refused at half its length.
+  //
+  // Acceptance criteria:
+  // - A text of each published length is taken and one a character longer, or
+  //   shorter, is not, each character two UTF-16 units long.
+  // - Every free text a write stores publishes its limit.
+  it("states the shortest and the longest text its validator takes, in code points", () => {
     let limits = 0;
 
     for (const { tool, path, schema, name } of inputs) {
       const refusals = (length: number) =>
-        (tool.zodSchema.safeParse(reaching(path, "a".repeat(length))).error?.issues ?? []).filter(
+        (tool.zodSchema.safeParse(reaching(path, "\u{1F4C8}".repeat(length))).error?.issues ?? []).filter(
           (issue) => issue.path.join(".") === path.join(".")
         ).length;
 
@@ -270,6 +294,12 @@ describe("the companion's published tool surface", () => {
     }
 
     assert.ok(limits > 40, `the walk found too few limits: ${limits}`);
+
+    for (const { tool, path, schema, name } of inputs) {
+      if (tool.annotations.readOnlyHint || !FREE_TEXT.test(String(path.at(-1))) || schema.type === "object") continue;
+
+      assert.equal(schema.maxLength, name in FREE_TEXT_LIMITS ? FREE_TEXT_LIMITS[name] : 10000, name);
+    }
   });
 
   it("types every decimal as a string and no property as a JSON number", () => {

@@ -3,7 +3,7 @@ import { describe, it } from "node:test";
 
 import { allTools, listTools } from "../src/tools.js";
 import { connectCompanion } from "./support/companion.js";
-import { inputName, inputsOf, reaching } from "./support/input-schema.js";
+import { inputName, inputsOf, reaching, taking } from "./support/input-schema.js";
 import { createRecordingClient } from "./support/recording-client.js";
 
 // A name no tool takes, at any depth.
@@ -120,19 +120,13 @@ describe("an argument a tool does not take", () => {
   //   target tools, which name the view `view`, take no view_id; any other
   //   delete, release or plan write refuses them as any unknown key.
   it("is dry_run on a write that has no preview, and view_id on a target", () => {
-    const taking = (key: string) =>
-      allTools()
-        .filter((tool) => [...inputsOf(tool.inputSchema)].some(([path]) => path.at(-1) === key))
-        .map((tool) => tool.name)
-        .sort();
-
-    assert.deepEqual(taking("dry_run"), [
-      "portfolixir.classifications.categories.delete",
+    assert.deepEqual(taking(allTools(), "dry_run"), [
       "portfolixir.classifications.delete",
-      "portfolixir.dashboards.delete",
-      "portfolixir.views.delete"
+      "portfolixir.classifications.categories.delete",
+      "portfolixir.views.delete",
+      "portfolixir.dashboards.delete"
     ]);
-    assert.deepEqual(taking("view_id").filter((name) => /target/.test(name)), []);
+    assert.deepEqual(taking(allTools(), "view_id").filter((name) => /target/.test(name)), []);
   });
 
   // Acceptance criteria:

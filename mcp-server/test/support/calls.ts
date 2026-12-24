@@ -11,8 +11,12 @@ export type SentRow = [what: string, tool: string, args: Args, request: string, 
 /** A call refused before any request: what it is, the tool, its arguments and what the refusal says. */
 export type RefusedRow = [what: string, tool: string, args: Args, refusal: RegExp];
 
-/** What a tool's description says, by tool: what the agent learns from it, and the words that say it. */
-export type Says = Record<string, Record<string, RegExp>>;
+/**
+ * What a description says, by the tool, or by the input whose own it is
+ * ("portfolixir.notes.append > note > as_of"): what the agent learns from it,
+ * and the words that say it.
+ */
+export type Says = Record<string, Record<string, RegExp | readonly RegExp[]>>;
 
 /** Each row's call makes its request and no other. */
 export async function assertSent(rows: readonly SentRow[], policy: ToolPolicy = {}): Promise<void> {
@@ -38,16 +42,34 @@ export async function assertRefused(rows: readonly RefusedRow[], policy: ToolPol
   }
 }
 
-/** The description of a tool, whichever profile lists it. */
-export function description(name: string): string {
-  return allTools().find((tool) => tool.name === name)?.description ?? "";
+/** What a tool publishes for one of its inputs: "portfolixir.quotes.upsert > quotes > [] > close". */
+export function input(name: string): any {
+  const [tool, ...path] = name.split(" > ");
+  const schema = path.reduce<any>(
+    (inner, step) => (step === "[]" ? inner?.items : inner?.properties?.[step]),
+    allTools().find((candidate) => candidate.name === tool)?.inputSchema
+  );
+
+  assert.ok(schema, `no tool publishes ${name}`);
+  return schema;
 }
 
-/** Each tool's description says each of its rows. */
+/** The description of a tool, whichever profile lists it, or of the input a name gives. */
+export function description(name: string): string {
+  if (name.includes(" > ")) return input(name).description ?? "";
+
+  const tool = allTools().find((candidate) => candidate.name === name);
+  assert.ok(tool, `no tool is named ${name}`);
+  return tool.description;
+}
+
+/** Each description says each of its rows. */
 export function assertSays(says: Says): void {
-  for (const [tool, rows] of Object.entries(says)) {
+  for (const [name, rows] of Object.entries(says)) {
     for (const [what, words] of Object.entries(rows)) {
-      assert.match(description(tool), words, `${tool} says ${what}`);
+      for (const said of [words].flat()) {
+        assert.match(description(name), said, `${name} says ${what}: ${said}`);
+      }
     }
   }
 }

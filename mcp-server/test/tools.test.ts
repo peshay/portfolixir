@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
 import { createApiClient } from "../src/api-client.js";
-import { getPrompt } from "../src/prompts.js";
 import { callTool, listTools } from "../src/tools.js";
 import { assertRefused, assertSent } from "./support/calls.js";
 import { createRecordingClient } from "./support/recording-client.js";
@@ -1113,14 +1112,7 @@ describe("Portfolixir MCP tools", () => {
   // I want since= on the other row-collection reads I poll — a security's
   // research log and events, the category and position target reads —
   // so that every read of the family is a delta read, not a full re-read.
-  //
-  // Acceptance criteria:
-  // - notes.list, events.list, targets.list and targets.list_positions expose
-  //   since as a string and forward it as a query parameter.
-  // - The time-derived queues (notes.unreviewed/expiring/uncorroborated,
-  //   events.upcoming/stale/unconfirmed) and the derived projections do NOT
-  //   expose since: their membership moves with time or a basis, not a row.
-  it("forwards since= on the row-collection reads of #830 and keeps it off the queues", async () => {
+  it("forwards since= on the row-collection reads of #830", async () => {
     const { client, requests } = createRecordingClient({ data: {} });
     const since = "2026-06-01T00:00:00Z";
     const encoded = "since=2026-06-01T00%3A00%3A00Z";
@@ -1139,36 +1131,6 @@ describe("Portfolixir MCP tools", () => {
         `/api/v1/portfolios/3/position_targets?${encoded}`
       ]
     );
-
-    const tools = listTools();
-    const byName = (name: string) => tools.find((tool) => tool.name === name) as any;
-
-    for (const name of [
-      "portfolixir.notes.list",
-      "portfolixir.events.list",
-      "portfolixir.targets.list",
-      "portfolixir.targets.list_positions"
-    ]) {
-      assert.equal(byName(name).inputSchema.properties.since?.type, "string", name);
-      assert.match(String(byName(name).description), /since/, name);
-    }
-
-    for (const name of [
-      "portfolixir.notes.unreviewed",
-      "portfolixir.notes.expiring",
-      "portfolixir.notes.uncorroborated",
-      "portfolixir.events.upcoming",
-      "portfolixir.events.stale",
-      "portfolixir.events.unconfirmed",
-      "portfolixir.portfolios.valuation",
-      "portfolixir.portfolios.allocation",
-      "portfolixir.portfolios.performance",
-      "portfolixir.portfolios.risk"
-    ]) {
-      const tool = byName(name);
-      assert.ok(tool, name);
-      assert.equal(tool.inputSchema.properties?.since, undefined, name);
-    }
   });
 
   // User story (Sprint 24 J2, I16; decision D-4):
@@ -1176,35 +1138,15 @@ describe("Portfolixir MCP tools", () => {
   // I want journal.list to take since= as the family's paged delta,
   // so that a walk from any date reaches every entry once, past the newest
   // 1000 a plain read stops at.
-  //
-  // Acceptance criteria:
-  // - journal.list exposes since as a string (a date, an instant or the
-  //   answered cursor) and forwards it with the other filters.
-  // - Its description says the delta is oldest first, pages by as_of with
-  //   has_more, and that the top-level as_of is the cursor, not meta.as_of.
-  // - Closing act (J2, the agent's lens): it states the siblings' in-flight
-  //   rule, in their words: an as_of with no ~id means poll later, a write
-  //   is in flight, and a later read may re-deliver an entry, never skip one.
-  it("forwards since= on journal.list and describes its paged delta", async () => {
-    const { client, requests } = createRecordingClient({ data: [] });
-    const cursor = "2026-10-28T09:15:02.250000Z~48";
-
-    await callTool(client, "portfolixir.journal.list", { since: cursor, operation: "delete" });
-
-    assert.equal(
-      requests[0].path,
-      "/api/v1/journal?operation=delete&since=2026-10-28T09%3A15%3A02.250000Z%7E48"
-    );
-
-    const journal = listTools().find((tool) => tool.name === "portfolixir.journal.list") as any;
-    assert.equal(journal.inputSchema.properties.since?.type, "string");
-    assert.match(String(journal.inputSchema.properties.since?.description), /cursor/);
-    assert.match(journal.description, /oldest first/);
-    assert.match(journal.description, /has_more/);
-    assert.match(journal.description, /page by as_of/);
-    assert.match(journal.description, /top-level as_of is the cursor, not meta\.as_of/);
-    assert.match(journal.description, /with no ~id, poll later: a write is in flight/);
-    assert.match(journal.description, /A later read may re-deliver an entry, never skip one/);
+  it("forwards since= on journal.list", async () => {
+    await assertSent([
+      [
+        "the deletes after a cursor",
+        "portfolixir.journal.list",
+        { since: "2026-10-28T09:15:02.250000Z~48", operation: "delete" },
+        "GET /api/v1/journal?operation=delete&since=2026-10-28T09%3A15%3A02.250000Z%7E48"
+      ]
+    ]);
   });
 
   // User story (Sprint 7 closing act, #414 parity gap):
@@ -1756,124 +1698,6 @@ describe("Portfolixir MCP tools", () => {
     assert.match(release?.description ?? "", /portfolixir\.quotes\.manual/);
   });
 
-  // E25 S6, G06: a delta read's as_of lies no later than the oldest write
-  // still in flight, and the tools say so where the agent reads them: the
-  // next read may re-deliver a row, never skip one.
-  it("states that a delta read's as_of may re-deliver a row but never skips one", () => {
-    const description = (name: string) =>
-      listTools().find((tool) => tool.name === name)?.description ?? "";
-
-    for (const name of [
-      "portfolixir.securities.list",
-      "portfolixir.transactions.list",
-      "portfolixir.notes.list",
-      "portfolixir.events.list",
-      "portfolixir.targets.list",
-      "portfolixir.targets.list_positions",
-      // Closing act (J2, the agent's lens): the journal's paged delta too.
-      "portfolixir.journal.list"
-    ]) {
-      assert.match(description(name), /never skips? one/, name);
-    }
-  });
-
-  // K17: a capped delta read is a page. The tools say that a full page
-  // carries has_more and a cursor as_of, and that the reads echo limit and
-  // truncated, so a full page is never taken for the whole answer.
-  it("states that a capped delta read pages with has_more and echoes limit and truncated", () => {
-    const description = (name: string) =>
-      listTools().find((tool) => tool.name === name)?.description ?? "";
-
-    for (const name of [
-      "portfolixir.securities.list",
-      "portfolixir.transactions.list",
-      "portfolixir.notes.list",
-      "portfolixir.events.list"
-    ]) {
-      assert.match(description(name), /has_more=true/, name);
-      // One wording for the cursor, as the docs and the delta note say it.
-      assert.match(description(name), /a cursor at the page's last (row|entry)/, name);
-      assert.doesNotMatch(description(name), /cursor past/, name);
-      assert.match(description(name), /truncated/, name);
-      // A page held at the in-flight bound: no ~id, poll again later.
-      assert.match(description(name), /no ~id/, name);
-      assert.match(description(name), /poll later/, name);
-      // A cursor belongs to the read that answered it, and a delta read
-      // pages by it alone.
-      assert.match(description(name), /this read's next since/, name);
-      assert.match(description(name), /page by as_of/, name);
-    }
-
-    for (const name of [
-      "portfolixir.securities.list",
-      "portfolixir.transactions.list",
-      "portfolixir.events.list"
-    ]) {
-      assert.match(description(name), /with since, page by as_of, never offset/, name);
-    }
-
-    // A delta read's page of the log holds the oldest entries after since.
-    assert.match(description("portfolixir.notes.list"), /in a delta read, the oldest after since/);
-    const notesLimit = listTools().find((tool) => tool.name === "portfolixir.notes.list")
-      ?.inputSchema.properties?.limit as { description?: string } | undefined;
-    assert.match(notesLimit?.description ?? "", /in a delta read, the oldest after since/);
-
-    const rules = description("portfolixir.policy_rules.list");
-    assert.match(rules, /paged as in portfolixir\.securities\.list/);
-    assert.match(rules, /the top-level as_of is the cursor, not data\.as_of/);
-    assert.match(rules, /truncated/);
-  });
-
-  // #1254 (Sprint 22, A1): every other capped list read echoes its limit and
-  // truncated too, and its tool says so where it describes the read's shape,
-  // so an agent never takes a capped answer for the whole one.
-  it("names limit and truncated on every capped list read outside the delta reads", () => {
-    const description = (name: string) =>
-      listTools().find((tool) => tool.name === name)?.description ?? "";
-
-    for (const name of [
-      "portfolixir.journal.list",
-      "portfolixir.merges.list",
-      "portfolixir.exchange_rates.list",
-      "portfolixir.quotes.list",
-      "portfolixir.quotes.manual",
-      "portfolixir.snapshots.list",
-      "portfolixir.cashflow.realized_gains",
-      "portfolixir.cashflow.external_flows",
-      "portfolixir.cashflow.costs",
-      "portfolixir.sales.hindsight",
-      "portfolixir.predictions.list",
-      "portfolixir.notes.unreviewed",
-      "portfolixir.notes.uncorroborated",
-      "portfolixir.notes.expiring",
-      "portfolixir.events.upcoming",
-      "portfolixir.events.unconfirmed",
-      "portfolixir.events.stale"
-    ]) {
-      assert.match(description(name), /\blimit\b/, name);
-      assert.match(description(name), /\btruncated\b/, name);
-    }
-  });
-
-  // E25 S6, F43: a delete removes its children through their journaled
-  // writers first, one entry per row, and the tools say what goes with it.
-  it("states the per-row journaled children of the classification, category, plan and view deletes", () => {
-    const description = (name: string) =>
-      listTools().find((tool) => tool.name === name)?.description ?? "";
-
-    for (const name of [
-      "portfolixir.classifications.delete",
-      "portfolixir.classifications.categories.delete",
-      "portfolixir.plans.delete",
-      "portfolixir.views.delete"
-    ]) {
-      assert.match(description(name), /journaled as its own delete|journaled one delete each/);
-    }
-
-    assert.match(description("portfolixir.classifications.delete"), /assignments/);
-    assert.match(description("portfolixir.views.delete"), /snapshots/);
-  });
-
   // User story (Sprint 25 X1, #894; plan D-4):
   // As the operating LLM agent about to run a cascading delete,
   // I want each of the three cascading delete tools to take dry_run and say
@@ -1982,99 +1806,6 @@ describe("Portfolixir MCP tools", () => {
     for (const name of ["portfolixir.events.create", "portfolixir.events.update"]) {
       assert.match(property(name, ["event", "checked_at"]), /no later than tomorrow/, name);
     }
-  });
-
-  // E25 S6, G01: the append-only and journaled knowledge text is capped in
-  // code points, and the schemas carry the cap where the agent reads them.
-  it("caps the research, event and rule-version text in code points", () => {
-    const find = (name: string) => listTools().find((tool) => tool.name === name);
-    const at = (name: string, path: string[]) => {
-      let node: any = find(name)?.inputSchema;
-      for (const key of path) node = node?.properties?.[key];
-      return node;
-    };
-
-    assert.equal(at("portfolixir.notes.append", ["note", "body"]).maxLength, 20000);
-    assert.equal(at("portfolixir.notes.append", ["note", "invalidation_condition"]).maxLength, 10000);
-    assert.equal(at("portfolixir.events.create", ["event", "note"]).maxLength, 10000);
-    assert.equal(at("portfolixir.events.update", ["event", "note"]).maxLength, 10000);
-    assert.equal(at("portfolixir.policy_rules.create", ["rule", "version", "note"]).maxLength, 10000);
-    assert.equal(at("portfolixir.policy_rules.add_version", ["version", "note"]).maxLength, 10000);
-
-    const append = find("portfolixir.notes.append");
-    const note = (body: string) => ({
-      security_id: 1,
-      note: { kind: "evidence", body, source_quality: "primary", as_of: "2026-01-02" }
-    });
-    // The cap counts code points, as the server does: 20000 astral characters
-    // are 40000 UTF-16 units and still inside it.
-    assert.doesNotThrow(() => append?.zodSchema.parse(note("\u{1F4C8}".repeat(20000))));
-    assert.throws(() => append?.zodSchema.parse(note("a".repeat(20001))));
-  });
-
-  // #951 (E25 S6, G02; #1356): every other free-text note and description a
-  // write stores is capped in code points by the API (10000, a category's
-  // description 2000), and the schemas carry the cap where the agent reads
-  // them, with the same code-point check before the call.
-  it("caps the G02 notes and descriptions in code points", () => {
-    const find = (name: string) => listTools().find((tool) => tool.name === name);
-    const at = (name: string, path: string[]) => {
-      let node: any = find(name)?.inputSchema;
-      for (const key of path) node = node?.properties?.[key];
-      return node;
-    };
-
-    const caps: Array<[string, string[], number]> = [
-      ["portfolixir.portfolios.create", ["portfolio", "notes"], 10000],
-      ["portfolixir.cash_accounts.create", ["cash_account", "notes"], 10000],
-      ["portfolixir.cash_accounts.update", ["cash_account", "notes"], 10000],
-      ["portfolixir.cash_accounts.set_balance", ["notes"], 10000],
-      ["portfolixir.securities_accounts.create", ["securities_account", "notes"], 10000],
-      ["portfolixir.securities_accounts.update", ["securities_account", "notes"], 10000],
-      ["portfolixir.transactions.create", ["transaction", "notes"], 10000],
-      ["portfolixir.transactions.update", ["transaction", "notes"], 10000],
-      ["portfolixir.securities.create", ["security", "note"], 10000],
-      ["portfolixir.securities.update", ["security", "note"], 10000],
-      ["portfolixir.classifications.create", ["classification", "description"], 10000],
-      ["portfolixir.classifications.update", ["classification", "description"], 10000],
-      ["portfolixir.classifications.categories.create", ["category", "description"], 2000],
-      ["portfolixir.classifications.categories.update", ["category", "description"], 2000],
-      ["portfolixir.tax_profiles.create", ["note"], 10000],
-      ["portfolixir.tax_profiles.update", ["note"], 10000],
-      ["portfolixir.allowance_orders.put", ["note"], 10000],
-      ["portfolixir.tax_snapshots.create", ["note"], 10000],
-      ["portfolixir.tax_snapshots.update", ["note"], 10000]
-    ];
-
-    for (const [name, path, max] of caps) {
-      assert.equal(at(name, path)?.maxLength, max, `${name} ${path.join(".")}`);
-    }
-
-    // The companion counts code points, as the server does: 10000 astral
-    // characters are 20000 UTF-16 units and still inside the cap.
-    const create = find("portfolixir.transactions.create");
-    const booking = (notes: string) => ({
-      transaction: {
-        type: "deposit",
-        date: "2026-01-02",
-        portfolio_id: 1,
-        cash_account_id: 1,
-        gross_amount: "10.00",
-        currency_code: "EUR",
-        notes
-      }
-    });
-    assert.doesNotThrow(() => create?.zodSchema.parse(booking("\u{1F4C8}".repeat(10000))));
-    assert.throws(() => create?.zodSchema.parse(booking("a".repeat(10001))));
-
-    const category = find("portfolixir.classifications.categories.update");
-    const describe = (description: string) => ({
-      classification_id: 1,
-      id: 1,
-      category: { description }
-    });
-    assert.doesNotThrow(() => category?.zodSchema.parse(describe("\u{1F4C8}".repeat(2000))));
-    assert.throws(() => category?.zodSchema.parse(describe("a".repeat(2001))));
   });
 
   // E25 S6, F20: a tax statement's source is the system's to state.
@@ -4889,59 +4620,6 @@ describe("Portfolixir MCP tools", () => {
   });
   // --- Sprint 26 closing act R end ---
 
-  // --- S29 B1 begin ---
-  // User story (Sprint 29 B1, #1416; ADR-0046's amendment of 2026-11-07):
-  // As the agent comparing against the fund the operator holds,
-  // I want every tool that takes benchmark=security:<id> to say that any
-  // security with a stored quote is taken, flagged or not,
-  // so that I do not ask the operator to flag a held fund, which would take
-  // it out of the booking form and the data-quality checks.
-  //
-  // Acceptance criteria:
-  // - The benchmark property of portfolios.benchmark, views.benchmark and
-  //   sales.hindsight, and the descriptions of portfolios.benchmark,
-  //   sales.hindsight and predictions.create, say "with a stored quote" and
-  //   none of them says the security must be flagged is_benchmark.
-  // - portfolios.benchmark names computation_basis.benchmark_security and
-  //   its three values; views.benchmark answers its shape.
-  it("says any security with a stored quote is a benchmark, flagged or not", () => {
-    const tools = listTools();
-    const find = (name: string) => tools.find((entry) => entry.name === name);
-    const property = (name: string) =>
-      ((find(name)?.inputSchema.properties?.benchmark as { description?: string } | undefined)
-        ?.description ?? "");
-
-    for (const name of [
-      "portfolixir.portfolios.benchmark",
-      "portfolixir.views.benchmark",
-      "portfolixir.sales.hindsight"
-    ]) {
-      assert.match(property(name), /with a stored quote/, name);
-      assert.doesNotMatch(property(name), /security flagged is_benchmark|<id> flagged is_benchmark/, name);
-    }
-
-    for (const name of [
-      "portfolixir.portfolios.benchmark",
-      "portfolixir.sales.hindsight",
-      "portfolixir.predictions.create"
-    ]) {
-      const description = find(name)?.description ?? "";
-      assert.match(description, /with a stored quote/, name);
-      assert.doesNotMatch(description, /security flagged is_benchmark|<id> flagged is_benchmark|list flagged securities/, name);
-    }
-
-    assert.match(
-      find("portfolixir.portfolios.benchmark")?.description ?? "",
-      /benchmark_security \(flagged, held or unheld\)/
-    );
-
-    // The position_review prompt's benchmark line says the same.
-    const review = JSON.stringify(getPrompt("position_review", undefined, "full"));
-    assert.match(review, /security:<id> of a security with a stored quote/);
-    assert.doesNotMatch(review, /security flagged is_benchmark/);
-  });
-  // --- S29 B1 end ---
-
   // User story (Sprint 25, F4; ADR-0055 §5):
   // As the operator's agent with a view on a position,
   // I want one write that records a call and three reads that resolve and
@@ -6024,80 +5702,6 @@ describe("Portfolixir MCP tools", () => {
     assert.ok(!("machine_generated" in noteProperties));
   });
 
-  // E25 S4, F70 (#889): every date a write stores is an ISO date inside one
-  // bounded range; each write tool's date fields say so where the agent reads
-  // the schema.
-  it("states the bounded date range on every date a write tool stores", () => {
-    const dateKeys = new Set([
-      "date",
-      "date_end",
-      "checked_at",
-      "as_of",
-      "valid_from",
-      "valid_until",
-      "time_stop",
-      "changed_on",
-      "maturity_date",
-      "issue_date",
-      "resolves_on"
-    ]);
-    const writeTools = [
-      "portfolixir.securities.create",
-      "portfolixir.securities.update",
-      "portfolixir.securities.isin_change",
-      "portfolixir.events.create",
-      "portfolixir.events.update",
-      "portfolixir.notes.append",
-      "portfolixir.predictions.create",
-      "portfolixir.quotes.upsert",
-      "portfolixir.transactions.create",
-      "portfolixir.transactions.update",
-      "portfolixir.splits.preview",
-      "portfolixir.splits.create",
-      "portfolixir.policy_rules.create",
-      "portfolixir.policy_rules.add_version",
-      "portfolixir.policy_rules.retire",
-      "portfolixir.cash_accounts.set_balance",
-      "portfolixir.snapshots.create",
-      "portfolixir.tax_profiles.create",
-      "portfolixir.tax_profiles.update",
-      "portfolixir.tax_snapshots.create"
-    ];
-
-    const found: string[] = [];
-
-    const walk = (toolName: string, schema: unknown, path: string) => {
-      if (!schema || typeof schema !== "object") return;
-      const node = schema as { properties?: Record<string, unknown>; items?: unknown };
-
-      for (const [key, child] of Object.entries(node.properties ?? {})) {
-        if (dateKeys.has(key)) {
-          const description = (child as { description?: string }).description ?? "";
-          found.push(`${toolName} ${path}${key}`);
-          assert.match(description, /1900-01-01/, `${toolName} ${path}${key}`);
-          assert.match(description, /2999-12-31/, `${toolName} ${path}${key}`);
-        }
-
-        walk(toolName, child, `${path}${key}.`);
-      }
-
-      walk(toolName, node.items, `${path}[].`);
-    };
-
-    for (const name of writeTools) {
-      const definition = listTools().find((candidate) => candidate.name === name);
-      assert.ok(definition, name);
-      walk(name, definition?.inputSchema, "");
-    }
-
-    assert.ok(found.includes("portfolixir.transactions.create transaction.date"));
-    assert.ok(found.includes("portfolixir.policy_rules.create rule.version.valid_from"));
-    assert.ok(found.includes("portfolixir.snapshots.create as_of"));
-    assert.ok(found.includes("portfolixir.securities.update security.maturity_date"));
-    assert.ok(found.includes("portfolixir.securities.create security.issue_date"));
-    assert.ok(found.includes("portfolixir.predictions.create resolves_on"));
-  });
-
   // E25 S4, G11 (#889): a target batch is bounded, and the schema says so
   // with the API's fixed maximum.
   it("caps the target batch at the API's maximum", async () => {
@@ -6126,78 +5730,6 @@ describe("Portfolixir MCP tools", () => {
     assert.match(describe("portfolixir.targets.set"), /at most 6 decimal places/);
     assert.match(describe("portfolixir.portfolios.allocation"), /valued at 0/);
     assert.match(describe("portfolixir.portfolios.allocation"), /computation_basis/);
-  });
-
-  // E25 S4, G16 and G17 (#889): a ledger amount is rounded to the column's
-  // scale before it is checked, and one past the column's precision is a 422.
-  it("states the ledger's amount scale and bound on the booking tools", () => {
-    for (const name of [
-      "portfolixir.transactions.create",
-      "portfolixir.transactions.update",
-      "portfolixir.cash_accounts.set_balance"
-    ]) {
-      const description = listTools().find((tool) => tool.name === name)?.description ?? "";
-      assert.match(description, /rounded half up to 6 decimal places/, name);
-      assert.match(description, /14 digits before the decimal point/, name);
-    }
-  });
-
-  // E25 S4, G16 and G17, with S3 F26 (the S3/S4 review round): the same column
-  // rule reaches the quote and tax writers, and the tools say so.
-  it("states the stored scale and bound on the quote and tax write tools", () => {
-    for (const name of [
-      "portfolixir.quotes.upsert",
-      "portfolixir.tax_parameters.upsert",
-      "portfolixir.tax_profiles.create",
-      "portfolixir.tax_profiles.update",
-      "portfolixir.allowance_orders.put",
-      "portfolixir.tax_snapshots.create",
-      "portfolixir.tax_snapshots.update"
-    ]) {
-      const description = listTools().find((tool) => tool.name === name)?.description ?? "";
-      assert.match(description, /rounded half up to/, name);
-      assert.match(description, /14 digits before the decimal point/, name);
-    }
-  });
-
-  // E25 S4, F70 and G24 (the S3/S4 review round): a read's date and text
-  // filters meet the writers' rules, and the read tools say so.
-  it("states the bounded date and the text rule on the read tools' filters", () => {
-    const property = (name: string, key: string) => {
-      const schema = listTools().find((tool) => tool.name === name)?.inputSchema as
-        | { properties?: Record<string, { description?: string }> }
-        | undefined;
-      return schema?.properties?.[key]?.description ?? "";
-    };
-
-    for (const [name, key] of [
-      ["portfolixir.transactions.list", "from"],
-      ["portfolixir.transactions.list", "to"],
-      ["portfolixir.quotes.list", "from"],
-      ["portfolixir.quotes.list", "to"],
-      ["portfolixir.trades.list", "from"],
-      ["portfolixir.sales.hindsight", "from"],
-      ["portfolixir.sales.hindsight", "to"],
-      ["portfolixir.predictions.list", "due_before"],
-      ["portfolixir.predictions.calibration", "from"],
-      ["portfolixir.predictions.calibration", "to"],
-      ["portfolixir.securities.metrics", "as_of"],
-      ["portfolixir.policy_rules.list", "as_of"]
-    ]) {
-      assert.match(property(name, key), /1900-01-01/, `${name} ${key}`);
-    }
-
-    for (const [name, key] of [
-      ["portfolixir.securities.list", "query"],
-      ["portfolixir.journal.list", "resource_type"],
-      ["portfolixir.tax_profiles.list", "holder"],
-      ["portfolixir.allowance_orders.list", "institution"],
-      ["portfolixir.tax_snapshots.list", "holder"],
-      ["portfolixir.predictions.list", "model"],
-      ["portfolixir.predictions.calibration", "model"]
-    ]) {
-      assert.match(property(name, key), /at most 255 characters/, `${name} ${key}`);
-    }
   });
 
   // E25 S4, G24 (the S3/S4 review round): a security's free-form attributes

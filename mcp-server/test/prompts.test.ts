@@ -221,6 +221,7 @@ describe("the companion's prompts", () => {
     assert.match(text, /two catalogue rows match/);
     assert.match(text, /ask the operator which to keep before recording/);
     assert.match(text, /portfolixir\.quotes\.list/);
+    assert.match(text, /security:<id> of a security with a stored quote/);
     assert.match(text, /stored close in the last 7 days/);
     assert.match(text, /resolves unresolved and stays in the counts/);
     assert.match(text, /rate:0\.02 is 2 % a year/);

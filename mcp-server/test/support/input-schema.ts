@@ -31,3 +31,10 @@ export function reaching(path: Step[], value: unknown): any {
 export function inputName(tool: ToolDefinition, path: Step[]): string {
   return [tool.name, ...path.map((step) => (step === 0 ? "[]" : step))].join(" > ");
 }
+
+/** The tools that take an input of this name, at any depth. */
+export function taking(tools: ToolDefinition[], input: string): string[] {
+  return tools
+    .filter((tool) => [...inputsOf(tool.inputSchema)].some(([path]) => path.at(-1) === input))
+    .map((tool) => tool.name);
+}

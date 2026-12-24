@@ -2,13 +2,16 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
 import { allTools } from "../src/tools.js";
-import { assertSays, description, type Says } from "./support/calls.js";
+import { assertSays, description, input, type Says } from "./support/calls.js";
+import { inputName, inputsOf, taking } from "./support/input-schema.js";
 
-// What several tools' descriptions have to tell the agent in the same words,
-// or against each other: which of two scopes a figure has, what a figure
-// leaves out, what a call removes or makes permanent, what a retry does. The
-// words of one tool alone stand with its calls; that a host receives a
-// description as it is defined, in published.test.ts.
+// What several tools' descriptions, or their inputs', have to tell the agent
+// in the same words, or against each other: which of two scopes a figure has,
+// what a figure leaves out, how a delta read pages, what a capped answer
+// looks like, which dates and amounts a write takes, what a call removes or
+// makes permanent, what a retry does. The words of one tool alone stand with
+// its calls; that a host receives a description as it is defined, in
+// published.test.ts.
 
 // The reads that exist at two scopes, steered to each other and not merged:
 // what the view tool reads when it is given no id, and where the portfolio
@@ -21,6 +24,39 @@ const TWINS = [
   ["contribution", EVERY_ACCOUNT, "For every account, read that, not a sum of portfolios."],
   ["bands", EVERY_ACCOUNT, "For every account, read that, not a sum of portfolios."]
 ] as const;
+
+// The words of a delta read that pages, on the four lists that carry them in
+// full.
+const PAGED = {
+  "that a full page is not the whole": [/has_more=true/, /truncated/],
+  "what its cursor is": [/this read's next since/, /a cursor at the page's last (row|entry)/],
+  "that it pages by its cursor": /page by as_of/,
+  "what an answer held at a write in flight is": /with no ~id, poll later/
+};
+const NEVER_BY_OFFSET = { "that it never pages by offset": /with since, page by as_of, never offset/ };
+
+// The reads that take a limit and answer a ranking's first rows, not a list
+// cut short.
+const TOP_ROWS = ["portfolixir.views.movers", "portfolixir.crashes.rankings"];
+
+// The date inputs by name, since not every one is published as a date's
+// format; and those whose description leaves the bound to the API's answer,
+// a list that only ever shrinks: the period reads' from and to, a drawn
+// crash window's dates and an own period's.
+const DATES =
+  /^(date|date_end|as_of|checked_at|valid_from|valid_until|time_stop|changed_on|isin_changed_on|maturity_date|issue_date|resolves_on|due_before|from|to|start|trough)$/;
+const WITHOUT_THE_BOUND = [
+  ...["portfolios", "views"].flatMap((scope) =>
+    ["performance", "benchmark", "contribution", "bands"].flatMap((figure) => [
+      `portfolixir.${scope}.${figure} > from`,
+      `portfolixir.${scope}.${figure} > to`
+    ])
+  ),
+  "portfolixir.crashes.put > window > start",
+  "portfolixir.crashes.put > window > trough",
+  "portfolixir.periods.put > period > from",
+  "portfolixir.periods.put > period > to"
+];
 
 const names = (tools: ReturnType<typeof allTools>) => tools.map((tool) => tool.name);
 
@@ -93,6 +129,178 @@ describe("the tools' descriptions", () => {
     assertSays(figures);
   });
 
+  // User story (FR-38, #666 and #830; I16):
+  // As the agent on a recurring run,
+  // I want the reads that take since= to say how their answer pages, in the
+  // same words,
+  // so that a run reads what changed since the last one, misses no row and
+  // never takes a full page for the whole answer.
+  //
+  // Acceptance criteria:
+  // - The tools listed here are the only ones that take since: rows change
+  //   what they answer. A queue, which time changes, takes none, and no
+  //   derived figure does.
+  // - A delta read says that a later read may re-deliver a row and never
+  //   skips one.
+  // - A paged one says that a full page carries has_more and a cursor of this
+  //   read, that an as_of with no ~id means a write in flight, and that it
+  //   pages by as_of; the journal and the rules, which answer two as_of, say
+  //   which one is the cursor.
+  it("say how a delta read pages, on every tool that takes since", () => {
+    const deltas = [
+      "portfolixir.securities.list",
+      "portfolixir.events.list",
+      "portfolixir.notes.list",
+      "portfolixir.transactions.list",
+      "portfolixir.targets.list",
+      "portfolixir.targets.list_positions",
+      "portfolixir.journal.list"
+    ];
+
+    assert.deepEqual(
+      taking(allTools(), "since").sort(),
+      [
+        ...deltas,
+        "portfolixir.contract.get",
+        "portfolixir.policy_rules.list",
+        "portfolixir.news.list",
+        "portfolixir.news.digest"
+      ].sort()
+    );
+
+    for (const name of deltas) {
+      assertSays({ [name]: { "that no row is skipped": /may re-deliver an? (row|entry),? (but )?never skips? one/ } });
+    }
+
+    assertSays({
+      "portfolixir.securities.list": { ...PAGED, ...NEVER_BY_OFFSET },
+      "portfolixir.transactions.list": { ...PAGED, ...NEVER_BY_OFFSET },
+      "portfolixir.events.list": { ...PAGED, ...NEVER_BY_OFFSET },
+      "portfolixir.notes.list": { ...PAGED, "which entries a page keeps": /in a delta read, the oldest after since/ },
+      "portfolixir.notes.list > limit": { "which entries it keeps": /in a delta read, the oldest after since/ },
+      "portfolixir.journal.list": {
+        "the order of a delta": /oldest first/,
+        "that a full page is not the whole": /has_more/,
+        "that it pages by its cursor": /page by as_of/,
+        "which as_of is the cursor": /top-level as_of is the cursor, not meta\.as_of/,
+        "what an answer held at a write in flight is": /with no ~id, poll later: a write is in flight/
+      },
+      "portfolixir.journal.list > since": { "that it takes the cursor": /cursor/ },
+      "portfolixir.policy_rules.list": {
+        "that it pages as the others": /paged as in portfolixir\.securities\.list/,
+        "which as_of is the cursor": /the top-level as_of is the cursor, not data\.as_of/
+      }
+    });
+  });
+
+  // User story (#1254, #771 and #776):
+  // As the agent reading a list,
+  // I want every read that takes a limit to say that it answers the limit it
+  // used and whether it cut the list short,
+  // so that I never take a capped answer for the whole one.
+  //
+  // Acceptance criteria:
+  // - Each tool with a limit names limit and truncated; a ranking's first
+  //   rows are the two exceptions.
+  // - No limit is below 1.
+  it("say what a capped list answers, on every tool that takes a limit", () => {
+    const capped = taking(allTools(), "limit");
+
+    assert.ok(capped.length >= 25, `the walk found too few limits: ${capped.length}`);
+
+    for (const name of capped) {
+      assert.equal(input(`${name} > limit`).minimum, 1, name);
+      if (!TOP_ROWS.includes(name)) {
+        assertSays({ [name]: { "what a capped answer holds": [/\blimit\b/, /\btruncated\b/] } });
+      }
+    }
+  });
+
+  // User story (E25 S4, #889):
+  // As the agent writing a date or an amount, or filtering a read by one,
+  // I want each input to say what it takes where I read the schema,
+  // so that a 422 is a rule I know and a stored figure is the one I sent.
+  //
+  // Acceptance criteria:
+  // - Every date input says the range it takes, but the ones listed above.
+  // - A text filter of a read says the text rule the writers meet.
+  // - The ledger, quote and tax writers say that a figure is rounded half up
+  //   to its column's scale before it is checked, and which one is too large.
+  it("say which dates, texts and amounts an input takes", () => {
+    const dates = allTools().flatMap((tool) =>
+      [...inputsOf(tool.inputSchema)]
+        .filter(([path, schema]) => schema.format === "date" || DATES.test(String(path.at(-1))))
+        .map(([path]) => inputName(tool, path))
+    );
+    const bounded = (name: string) => /1900-01-01/.test(description(name)) && /2999-12-31/.test(description(name));
+
+    assert.ok(dates.length >= 60, `the walk found too few dates: ${dates.length}`);
+    assert.deepEqual(dates.filter((name) => !bounded(name)).sort(), [...WITHOUT_THE_BOUND].sort());
+
+    for (const name of [
+      "portfolixir.securities.list > query",
+      "portfolixir.journal.list > resource_type",
+      "portfolixir.tax_profiles.list > holder",
+      "portfolixir.allowance_orders.list > holder",
+      "portfolixir.allowance_orders.list > institution",
+      "portfolixir.tax_snapshots.list > holder",
+      "portfolixir.tax_snapshots.list > institution",
+      "portfolixir.tax_snapshots.trim_budget > holder",
+      "portfolixir.predictions.list > model",
+      "portfolixir.predictions.calibration > model"
+    ]) {
+      assertSays({ [name]: { "the text rule": /at most 255 characters/ } });
+    }
+
+    const sixPlaces = /rounded half up to 6 decimal places/;
+    const storedScale = /rounded half up to/;
+
+    for (const [name, scale] of [
+      ["portfolixir.transactions.create", sixPlaces],
+      ["portfolixir.transactions.update", sixPlaces],
+      ["portfolixir.cash_accounts.set_balance", sixPlaces],
+      ["portfolixir.quotes.upsert", storedScale],
+      ["portfolixir.tax_parameters.upsert", storedScale],
+      ["portfolixir.tax_profiles.create", storedScale],
+      ["portfolixir.tax_profiles.update", storedScale],
+      ["portfolixir.allowance_orders.put", storedScale],
+      ["portfolixir.tax_snapshots.create", storedScale],
+      ["portfolixir.tax_snapshots.update", storedScale]
+    ] as const) {
+      assertSays({ [name]: { "its scale": scale, "its bound": /14 digits before the decimal point/ } });
+    }
+  });
+
+  // User story (#1416; ADR-0046, amendment of 2026-11-07):
+  // As the agent comparing against the fund the operator holds,
+  // I want every tool that takes benchmark=security:<id> to say that any
+  // security with a stored quote is taken, flagged or not,
+  // so that I do not ask the operator to flag a held fund, which would take
+  // it out of the booking form and the data-quality checks.
+  //
+  // Acceptance criteria:
+  // - The descriptions and the benchmark inputs below say "with a stored
+  //   quote", and none says that the security has to be flagged; the
+  //   position_review prompt says the same (prompts.test.ts).
+  // - portfolios.benchmark says that its basis names which one it took.
+  it("take any security with a stored quote as a benchmark, flagged or not", () => {
+    for (const name of [
+      "portfolixir.portfolios.benchmark",
+      "portfolixir.portfolios.benchmark > benchmark",
+      "portfolixir.views.benchmark > benchmark",
+      "portfolixir.sales.hindsight",
+      "portfolixir.sales.hindsight > benchmark",
+      "portfolixir.predictions.create"
+    ]) {
+      assertSays({ [name]: { "what a benchmark needs": /with a stored quote/ } });
+      assert.doesNotMatch(description(name), /flagged is_benchmark|list flagged securities/, name);
+    }
+
+    assertSays({
+      "portfolixir.portfolios.benchmark": { "which security it took": /benchmark_security \(flagged, held or unheld\)/ }
+    });
+  });
+
   // User story (E25 S7, G31; the review round, R1):
   // As the agent about to retry a write that timed out,
   // I want every write whose retry can add a second record to say, where I
@@ -113,17 +321,17 @@ describe("the tools' descriptions", () => {
 
   // User story (E25 S7, G28; the review round, R1, R6; #1378 with ADR-0017's
   // amendment of 2026-11-04):
-  // As the agent about to delete a tree, a category or a view, or to store an
-  // entry or a policy rule,
+  // As the agent about to delete a tree, a category, a view or a plan, or to
+  // store an entry or a policy rule,
   // I want the description to name everything one call removes or makes
   // permanent, and what the journal keeps of it,
   // so that I do not take a one-row delete for what is a cascade.
   //
   // Acceptance criteria:
-  // - The classification, category and view deletes name each kind of row the
-  //   delete removes with them, and say that the journal keeps each removed
-  //   row as its own delete; the journal tool says that a delete's after is
-  //   null, and up to which release it was not.
+  // - The classification, category, view and plan deletes name each kind of
+  //   row the delete removes with them, and say that the journal keeps each
+  //   removed row as its own delete; the journal tool says that a delete's
+  //   after is null, and up to which release it was not.
   // - Each append-only write says that what it adds is permanent; a rule's
   //   says since when, and that retiring is the only way to end it.
   // - The security create says that it reaches a provider.
@@ -150,6 +358,10 @@ describe("the tools' descriptions", () => {
       plans: /every target plan scoped to the view/,
       snapshots: /every depot snapshot taken in its scope/,
       "the journal's order": /journaled one delete each before the view's/
+    },
+    "portfolixir.plans.delete": {
+      targets: /with its category and position targets/,
+      "the journal's order": /each journaled as its own delete before the plan's/
     },
     "portfolixir.journal.list": {
       "what a delete's after holds": /A delete's after is null/,
