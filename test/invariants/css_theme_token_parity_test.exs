@@ -52,6 +52,56 @@ defmodule Portfolixir.Invariants.CssThemeTokenParityTest do
            "a colour of :root the dark theme does not change, or a listed one that is gone"
   end
 
+  # What a system's scheme repaints beside the tokens and a chosen theme does
+  # not: known defects of 2026-12-24, one that is repaired leaves the list.
+  @follows_the_system "a known defect: under a chosen theme the ground follows the system's"
+  @never_dark "a known defect: the light ground written later wins, on a dark system too"
+  @system_alone %{
+    {".search-field", "background"} => @follows_the_system,
+    {".alert-warning", "background"} => @follows_the_system,
+    {"dialog.filter-sheet::backdrop", "background"} => @never_dark,
+    {"dialog.booking-drawer::backdrop", "background"} => @never_dark
+  }
+
+  # User story (issue 643):
+  # As the operator who forces a theme against the system's,
+  # I want what a dark system repaints by itself set for each chosen theme too,
+  # so that no part of the page stays dark on a light one.
+  test "what a rule for the system's scheme sets, both chosen themes set" do
+    rules = Stylesheet.placed_rules()
+
+    for_the_system =
+      for {around, selectors, body} <- rules,
+          Enum.any?(around, &(&1 =~ "prefers-color-scheme")),
+          selector <- String.split(selectors, ", "),
+          property <- properties(body),
+          do: {selector, property}
+
+    assert {".brand-mark-dark", "display"} in for_the_system, "the scan reads no such rule"
+
+    missing =
+      for {selector, property} <- for_the_system,
+          Enum.any?(~w(light dark), fn theme ->
+            # The page itself is `:root` for the system and the theme's own element.
+            chosen =
+              String.trim(
+                ~s([data-theme="#{theme}"] #{String.replace(selector, ~r"^:root ?", "")})
+              )
+
+            not Enum.any?(rules, fn {around, selectors, body} ->
+              around == [] and chosen in String.split(selectors, ", ") and
+                property in properties(body)
+            end)
+          end),
+          do: {selector, property}
+
+    assert_registry(
+      missing,
+      @system_alone,
+      "rules for the system's scheme that no chosen theme has"
+    )
+  end
+
   # Where a token stands beside the theme blocks, each with its reason.
   @accent_block "the accent the operator chose takes the place of the default one"
   @narrow_figure "a widget's figure is smaller in a narrower dashboard, by its container"
@@ -296,6 +346,11 @@ defmodule Portfolixir.Invariants.CssThemeTokenParityTest do
     """
 
     assert length(off) == @off_ramp, "the drift shrank: lower @off_ramp to #{length(off)}"
+  end
+
+  # The properties a rule sets, its tokens aside.
+  defp properties(body) do
+    for [_, property] <- Regex.scan(~r/(?:^|;)\s*([a-z][a-z-]*)\s*:/, body), do: property
   end
 
   defp names(theme), do: theme |> Stylesheet.tokens() |> Map.keys() |> Enum.sort()
