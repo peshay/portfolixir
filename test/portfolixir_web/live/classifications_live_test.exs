@@ -2323,9 +2323,11 @@ defmodule PortfolixirWeb.ClassificationsLiveTest do
 
   # The note takes its category names from the tree on screen. When a
   # member's category id is not among them, the member is still named, only
-  # without a category, and the page does not fail. Deleting the category is
-  # merely how this test reaches that path: the roll-up does not reload after
-  # a tree edit, which is a known gap (#1110), not behaviour this test pins.
+  # without a category, and the page does not fail. Deleting the category
+  # reaches that path for a moment: the answer to the confirm carries the new
+  # tree beside the result read before it, and the result read again (#1110)
+  # lands after. So the first assertion reads that answer, not the page a
+  # moment later, and the last one the page once the new result is in.
   test "a member whose category the tree does not name is named without one (#1048)",
        %{conn: conn} do
     world = currency_tree!()
@@ -2336,14 +2338,16 @@ defmodule PortfolixirWeb.ClassificationsLiveTest do
     # Sprint 26 V4: the delete confirms in its dialog.
     render_hook(view, "ask_delete_category", %{"id" => to_string(world.platforms.id)})
 
-    render_hook(view, "confirm_delete_preview", %{
-      "kind" => "category",
-      "id" => to_string(world.platforms.id)
-    })
+    answer =
+      render_hook(view, "confirm_delete_preview", %{
+        "kind" => "category",
+        "id" => to_string(world.platforms.id)
+      })
 
-    html = render(view)
+    assert note_text(answer) =~
+             ~r/bezahlt wurde: Harborline Freight Inc, Einstand 1\.500,00 USD\./
 
-    assert note_text(html) =~ ~r/bezahlt wurde: Harborline Freight Inc, Einstand 1\.500,00 USD\./
+    assert note_text(render_async(view)) == ""
   end
 
   test "a USD member that Value cannot price is not said to be in it (#1048)", %{conn: conn} do
