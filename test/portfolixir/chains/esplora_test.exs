@@ -432,8 +432,8 @@ defmodule Portfolixir.Chains.EsploraTest do
   # rather than reached (ADR-0059 §3, §14).
   #
   # Acceptance criteria:
-  # - https, no userinfo, no query or fragment, a host resolving to public
-  #   addresses only; each refusal names its reason.
+  # - https, no userinfo, no query or fragment, not even an empty one, a host
+  #   resolving to public addresses only; each refusal names its reason.
   describe "the operator's own URL is checked" do
     test "a public https base passes" do
       assert Esplora.check_own_url("https://node.example.com/api") == :ok
@@ -448,7 +448,9 @@ defmodule Portfolixir.Chains.EsploraTest do
           {"https://mixed.test/api", :private_address},
           {"https://user:pass@node.example.com/api", :userinfo},
           {"https://node.example.com/api?x=1", :query},
+          {"https://node.example.com/api?", :query},
           {"https://node.example.com/api#frag", :query},
+          {"https://node.example.com/api#", :query},
           {"https://unresolvable.test/api", :unresolvable},
           {"node.example.com/api", :scheme}
         ] do
