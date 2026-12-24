@@ -76,8 +76,9 @@ defmodule PortfolixirWeb.Browser.WidgetGalleryTest do
   #   `<kind>-<size>-<theme>.png`, the size in lower case, at 2× and
   #   cropped to the tile; none left over from a kind or size no longer
   #   registered.
-  # - Every file the catalogue pages link exists, and every PNG is linked
-  #   from both pages.
+  # - Every picture is linked from both catalogue pages, and every link has
+  #   its file: test/portfolixir/dashboards_docs_test.exs holds it in the
+  #   test job, without a browser.
   # - Sprint 32 W5: a picture changes only with its widget: the throwaway
   #   grids draw no rounded corner, which clipped a widget only where it
   #   stood first or last, and an instant a walk was computed at reads as
@@ -119,12 +120,6 @@ defmodule PortfolixirWeb.Browser.WidgetGalleryTest do
 
     for file <- written do
       assert <<0x89, "PNG", _rest::binary>> = File.read!(Path.join(@out, file)), file
-    end
-
-    for page <- ["docs/guides/widgets.md", "docs/de/guides/widgets.md"] do
-      text = File.read!(page)
-      linked = ~r{/assets/widgets/([\w-]+\.png)} |> Regex.scan(text) |> Enum.map(&List.last/1)
-      assert Enum.sort(Enum.uniq(linked)) == Enum.sort(expected), page
     end
   end
 
