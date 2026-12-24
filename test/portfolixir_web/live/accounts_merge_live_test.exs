@@ -4,8 +4,9 @@ defmodule PortfolixirWeb.AccountsMergeLiveTest do
   # preview of exactly that pair). The merge the page applies is the one the
   # API applies (Portfolixir.Lifecycle); what is pinned here is what the
   # operator sees and sends. What the preview says of each refusal and each
-  # special case is portfolio_accounts/merge_preview_test.exs. Every name,
-  # amount and quantity is synthetic.
+  # special case is portfolio_accounts/merge_preview_test.exs. The file is
+  # long and stays one: it walks one dialog, for a cash account and for a
+  # depot, step by step. Every name, amount and quantity is synthetic.
   use PortfolixirWeb.ConnCase, async: true
 
   import Phoenix.LiveViewTest

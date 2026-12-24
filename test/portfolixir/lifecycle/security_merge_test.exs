@@ -18,8 +18,10 @@ defmodule Portfolixir.Lifecycle.SecurityMergeTest do
   #
   # What the source carries besides its bookings is
   # security_merge_carry_test.exs, what the merge decides about identifiers
-  # and master data security_merge_identity_test.exs. Every name, amount and
-  # quantity is synthetic.
+  # and master data security_merge_identity_test.exs. The file is long and
+  # stays one: every describe merges the same two securities through the
+  # helpers and the oracles at its end. Every name, amount and quantity is
+  # synthetic.
   use Portfolixir.DataCase, async: true
 
   import Portfolixir.Assertions, only: [digits: 2]

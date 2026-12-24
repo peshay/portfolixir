@@ -8,7 +8,9 @@ defmodule Portfolixir.Lifecycle.CashMergeTest do
   # leaves every table unchanged; a stale digest answers plan_changed and
   # writes nothing). The re-import half (1, 5, 6 and 9's last clause) is
   # test/portfolixir/lifecycle/cash_merge_reimport_test.exs; the API half
-  # (12, and 13 over the wire) is the controller test.
+  # (12, and 13 over the wire) is the controller test. The file is long and
+  # stays one: every describe merges the same two accounts through the
+  # helpers at its end.
   #
   # Every name and amount is synthetic.
   use Portfolixir.DataCase, async: true

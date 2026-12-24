@@ -3,7 +3,8 @@ defmodule PortfolixirWeb.Securities.MergePreviewTest do
   # for a pair (ADR-0050 §8, §9, §10; board 03-security-merge): the refusal,
   # the counts, the source's settings, the master data that differ, the
   # realized gains it restates, and the result of the merge. The dialog
-  # around it is walked in securities_merge_live_test.exs. Every name,
+  # around it is walked in securities_merge_live_test.exs. Its length is its
+  # sentences: each stands here whole, in English and in German. Every name,
   # identifier, price and quantity is synthetic.
   use Portfolixir.DataCase, async: true
 

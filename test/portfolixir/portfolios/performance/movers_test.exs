@@ -6,7 +6,9 @@ defmodule Portfolixir.Portfolios.Performance.MoversTest do
   # (34 significant digits, half-up), and was recomputed independently in
   # Python's `decimal` at the same precision. The price side must agree with
   # `WindowReturn` (sale hindsight's function) and the money side with
-  # ADR-0051's contribution read (Wealth's table) to the last digit.
+  # ADR-0051's contribution read (Wealth's table) to the last digit. The file
+  # is long and stays one: each case writes the bookings and closes of its own
+  # world out, so that its figures can be followed by hand.
   use Portfolixir.DataCase, async: true
 
   import Portfolixir.Assertions, only: [assert_decimal: 2, digits: 1]
