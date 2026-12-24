@@ -731,88 +731,102 @@ defmodule Portfolixir.Lifecycle.DepotMergeTest do
     #   +440 where it holds the cash account. The buy is booked in USD and
     #   settled at 0.8 on a EUR account: its flow is stated in EUR. A transfer
     #   inside the portfolio is no flow of the portfolio's own walk, so
-    #   nothing else is listed.
-    # - Each view's flow on each day moves by exactly what is listed with the
+    #   nothing else is listed. Each is the only booking its merge collapses.
+    # - Each view's flow on the day moves by exactly what is listed with the
     #   apply, and stays where nothing is.
     test "a collapsed booking that straddles a view is a listed boundary flow", ctx do
-      %{source: s, target: t, cash_t: cash_t, meridian: meridian} = ctx
+      %{meridian: meridian} = ctx
       dollars = create_security!(name: "Plover Dollar Fund", ticker: nil, currency: "USD")
-      third = depot!(ctx.portfolio, cash_t, "Depot 3")
+      third = depot!(ctx.portfolio, ctx.cash_t, "Depot 3")
       [depots, cash] = for name <- ["Merged depots", "Broker cash"], do: bucket!(name)
 
-      for depot <- [s, t],
-          do: :ok = Buckets.set_depot_default_buckets(Actor.owner_ui(), depot, [depots.id])
+      views = %{
+        depots: view!("Depots", [depots]),
+        cash: view!("Cash", [cash]),
+        both: view!("Both", [depots, cash])
+      }
 
-      :ok = Buckets.set_cash_account_buckets(Actor.owner_ui(), cash_t, [cash.id])
       {moved_on, bought_on} = {~D[2025-05-12], ~D[2025-07-01]}
-
-      buy!(s, ctx.cash_s, meridian, "10", "80.00", ~D[2025-01-10])
-      buy!(t, cash_t, meridian, "10", "85.00", ~D[2025-01-12])
       put_quote!(meridian, moved_on, "90.00")
 
-      [{s_out, s_buy}, _target] =
-        for depot <- [s, t] do
-          {security_transfer!(ctx, depot, third, meridian, "5", moved_on),
-           import_row!(%{
-             portfolio_id: ctx.portfolio.id,
-             securities_account_id: depot.id,
-             cash_account_id: cash_t.id,
-             security_id: dollars.id,
-             type: "buy",
-             date: bought_on,
-             quantity: "5",
-             price: "110.00",
-             currency_code: "USD",
-             security_amount: "550.00",
-             settlement_amount: "440.00",
-             settlement_fx_rate: "0.8",
-             gross_amount: "440.00"
-           })}
-        end
+      transfer! = fn _pair, depot ->
+        security_transfer!(ctx, depot, third, meridian, "5", moved_on)
+      end
 
-      transfer = {nil, meridian.id, moved_on, dec("5"), nil, nil, :market, s_out.id}
-      buy = &{cash_t.id, dollars.id, bought_on, nil, dec(&1), "EUR", :booked_value, s_buy.id}
+      buy_in_dollars! = fn pair, depot ->
+        import_row!(%{
+          portfolio_id: ctx.portfolio.id,
+          securities_account_id: depot.id,
+          cash_account_id: pair.cash_t.id,
+          security_id: dollars.id,
+          type: "buy",
+          date: bought_on,
+          quantity: "5",
+          price: "110.00",
+          currency_code: "USD",
+          security_amount: "550.00",
+          settlement_amount: "440.00",
+          settlement_fx_rate: "0.8",
+          gross_amount: "440.00"
+        })
+      end
 
-      # {what the view holds, the view, the changes listed for it, its flow on
-      #  the transfer's and on the buy's day before the merge, and after it}
+      # What is listed: units, change, currency and how it is valued.
+      moved = {dec("5"), nil, nil, :market}
+      paid = &{nil, dec(&1), "EUR", :booked_value}
+
+      # {what both depots booked, the booking, its security and day, and for
+      #  each view the day's flow before, what is listed and the flow after}
       rows = [
-        {"the depots", view!("Depots", [depots]), [transfer, buy.("-440")], ["-900", "880"],
-         ["-450", "440"]},
-        {"the cash account", view!("Cash", [cash]), [buy.("440")], ["0", "-880"], ["0", "-440"]},
-        {"the depots and the cash account", view!("Both", [depots, cash]), [transfer],
-         ["-900", "0"], ["-450", "0"]}
+        {"a transfer", transfer!, meridian, moved_on,
+         depots: {"-900", moved, "-450"}, cash: {"0", nil, "0"}, both: {"-900", moved, "-450"}},
+        {"a buy", buy_in_dollars!, dollars, bought_on,
+         depots: {"880", paid.("-440"), "440"},
+         cash: {"-880", paid.("440"), "-440"},
+         both: {"0", nil, "0"}}
       ]
 
-      view_flows = fn ->
-        for {label, view, _, _, _} <- rows,
-            do: {label, for(day <- [moved_on, bought_on], do: view_flow(view, day))}
+      for {label, book!, security, day, expected} <- rows do
+        %{source: s, target: t} = pair = fresh_pair!(ctx)
+
+        for depot <- [s, t],
+            do: :ok = Buckets.set_depot_default_buckets(Actor.owner_ui(), depot, [depots.id])
+
+        :ok = Buckets.set_cash_account_buckets(Actor.owner_ui(), pair.cash_t, [cash.id])
+        buy!(s, pair.cash_s, meridian, "10", "80.00", ~D[2025-01-10])
+        buy!(t, pair.cash_t, meridian, "10", "85.00", ~D[2025-01-12])
+        [collapsed, _twin] = for depot <- [s, t], do: book!.(pair, depot)
+
+        flows = fn -> for {view, _} <- expected, do: {view, view_flow(views[view], day)} end
+
+        assert {label, flows.()} ==
+                 {label, for({view, {before, _, _}} <- expected, do: {view, dec(before)})}
+
+        preview = preview!(pair)
+
+        for {view, {_before, listed, _after}} <- expected do
+          changes =
+            for change <- preview.outcomes[true].flow_changes,
+                change.kind != :boundary_removed or change.view_id == views[view].id,
+                do: {change.cash_account_id, flow_line(change)}
+
+          cash_id = if label == "a buy", do: pair.cash_t.id
+
+          lines =
+            for {quantity, change, currency, valued_at} <- List.wrap(listed) do
+              {cash_id,
+               {:boundary_removed, s.id, security.id, views[view].id, day, quantity, change,
+                currency, valued_at, collapsed.id}}
+            end
+
+          assert {label, view, changes} == {label, view, lines}
+        end
+
+        merge!(pair, true, preview)
+
+        assert {label, flows.()} ==
+                 {label, for({view, {_, _, later}} <- expected, do: {view, dec(later)})}
       end
-
-      assert view_flows.() ==
-               for({label, _, _, flows, _} <- rows, do: {label, Enum.map(flows, &dec/1)})
-
-      preview = preview!(ctx)
-
-      for {label, view, listed, _, _} <- rows do
-        changes =
-          for change <- preview.outcomes[true].flow_changes,
-              change.kind != :boundary_removed or change.view_id == view.id,
-              do: {change.cash_account_id, flow_line(change)}
-
-        assert {label, changes} ==
-                 {label,
-                  for {cash_id, security_id, date, quantity, change, currency, valued_at, row_id} <-
-                        listed do
-                    {cash_id,
-                     {:boundary_removed, s.id, security_id, view.id, date, quantity, change,
-                      currency, valued_at, row_id}}
-                  end}
-      end
-
-      merge!(ctx, true, preview)
-
-      assert view_flows.() ==
-               for({label, _, _, _, flows} <- rows, do: {label, Enum.map(flows, &dec/1)})
     end
   end
 

@@ -557,56 +557,60 @@ defmodule Portfolixir.Lifecycle.CashMergeTest do
     # Acceptance criteria:
     # - The collapse outcome lists kind boundary_removed in EUR (valued_at
     #   booked_value) for that view, with the leg it names: a buy the
-    #   source's cash account, the depot and the security, change -440; a
-    #   transfer to a third account the third account, change -100.
+    #   source's cash account, the depot and the security, change -440, a
+    #   sale likewise, change 440; a transfer to a third account the third
+    #   account, change -100. Each is the only booking its merge collapses.
     # - The view's flow on the day moves by exactly that change with the
-    #   apply: 880 to 440, 200 to 100.
+    #   apply: 880 to 440, -880 to -440, 200 to 100.
     test "a collapsed booking that straddles a view is a listed boundary flow", ctx do
       depot = depot!(ctx.portfolio, ctx.target, "Depot 1")
       reserve = cash!(ctx.portfolio, "Reserve")
       security = create_security!(name: "Synthetic View ETF", ticker: "SVEW")
-      day = ~D[2025-07-01]
+      import_trade!("buy", {depot, ctx.target}, security, {"50", "80.00"}, ~D[2025-01-10])
+      {bought_on, sold_on} = {~D[2025-07-01], ~D[2025-08-01]}
+      trade! = &import_trade!(&1, {depot, &2}, security, {"5", "88.00"}, &3)
+      held = view_over!([depot], [])
 
-      {depot_view, cash_view} = {view_over!([depot], []), view_over!([], [reserve])}
-
-      [{s_buy, s_transfer}, _target] =
-        for cash <- [ctx.source, ctx.target] do
-          {import_trade!("buy", {depot, cash}, security, {"5", "88.00"}, day),
-           cash_transfer!(ctx, cash, reserve, "100.00", day)}
-        end
-
+      # {what both accounts booked, its day, the booking, the view on its other
+      #  leg, the legs listed for the source, the flow before, the change, the
+      #  flow after}
       rows = [
-        {"a buy", depot_view, {s_buy.id, ctx.source.id, depot.id, security.id}, "880", "-440",
-         "440"},
-        {"a transfer", cash_view, {s_transfer.id, reserve.id, nil, nil}, "200", "-100", "100"}
+        {"a buy", bought_on, &trade!.("buy", &1, &2), held, &{&1.id, depot.id, security.id},
+         "880", "-440", "440"},
+        {"a sale", sold_on, &trade!.("sell", &1, &2), held, &{&1.id, depot.id, security.id},
+         "-880", "440", "-440"},
+        {"a transfer", bought_on, &cash_transfer!(ctx, &1, reserve, "100.00", &2),
+         view_over!([], [reserve]), fn _source -> {reserve.id, nil, nil} end, "200", "-100",
+         "100"}
       ]
 
-      view_flows = fn ->
-        for {label, view, _, _, _, _} <- rows, do: {label, view_flow(view, day)}
+      for {label, day, book!, view, legs, before, change, after_merge} <- rows do
+        [source, target] =
+          for side <- ["source", "target"], do: cash!(ctx.portfolio, "#{label}, #{side}")
+
+        [collapsed, _twin] = for account <- [source, target], do: book!.(account, day)
+        assert {label, view_flow(view, day)} == {label, dec(before)}
+
+        pair = %{ctx | source: source, target: target}
+        preview = preview!(pair)
+
+        listed =
+          for line <- preview.outcomes[true].flow_changes, line.view_id == view.id do
+            {line.kind, line.collapsed_transaction_id,
+             {line.cash_account_id, line.securities_account_id, line.security_id}, line.date,
+             dec(line.change), line.currency_code, line.valued_at}
+          end
+
+        assert {label, listed} ==
+                 {label,
+                  [
+                    {:boundary_removed, collapsed.id, legs.(source), day, dec(change), "EUR",
+                     :booked_value}
+                  ]}
+
+        merge!(pair, true, preview)
+        assert {label, view_flow(view, day)} == {label, dec(after_merge)}
       end
-
-      assert view_flows.() == for({label, _, _, flow, _, _} <- rows, do: {label, dec(flow)})
-
-      preview = preview!(ctx)
-      changes = preview.outcomes[true].flow_changes
-
-      for {label, view, legs, _before, change, _after} <- rows do
-        assert {label,
-                for(
-                  line <- changes,
-                  line.view_id == view.id,
-                  do:
-                    {line.kind,
-                     {line.collapsed_transaction_id, line.cash_account_id,
-                      line.securities_account_id, line.security_id}, line.date, n(line.change),
-                     line.currency_code, line.valued_at}
-                )} ==
-                 {label, [{:boundary_removed, legs, day, dec(change), "EUR", :booked_value}]}
-      end
-
-      merge!(ctx, true, preview)
-
-      assert view_flows.() == for({label, _, _, _, _, flow} <- rows, do: {label, dec(flow)})
     end
   end
 
