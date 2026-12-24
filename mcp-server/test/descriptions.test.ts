@@ -346,7 +346,7 @@ describe("the tools' descriptions", () => {
       assignments: /every security's assignment in it/,
       "target weights": /every target weight on its categories/,
       plans: /every target plan of the tree/,
-      "the journal's order": /journaled as its own delete before the classification's/
+      "the journal's order": /Each row, the assignments too, is journaled as its own delete before the classification's/
     },
     "portfolixir.classifications.categories.delete": {
       "that it is a cascade": /ONE CALL REMOVES/,

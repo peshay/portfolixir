@@ -488,6 +488,7 @@ describe("the trade and cash-flow tools", () => {
     },
     [COSTS]: {
       "what it adds up": [/LEGS/, /gross amounts are never summed/],
+      "why it adds no gross": /a buy's gross includes its legs while a sell's is net of them/,
       "when a cost converts": /EUR hub/,
       "that one without a rate is left out": /excluded/,
       "its totals and their basis": [/total per month and per year/, /computation_basis\.totals/]
