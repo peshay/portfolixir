@@ -436,6 +436,7 @@ defmodule Portfolixir.WriteActorTest do
           {"alias Portfolixir.{Actor, Ledger}\n@me Actor.owner_ui()", true},
           {"alias Portfolixir.Actor\ndef a(c, who \\\\ Actor.owner_ui()), do: who", true},
           {"alias Portfolixir.Actor\ndef a(c), do: Ledger.b(%Actor{type: :owner_ui})", true},
+          {"alias Portfolixir.Actor\ndef a(c, type), do: Ledger.b(%Actor{type: type})", true},
           {"def a(c), do: Ledger.b(apply(Portfolixir.Actor, :owner_ui, []))", true},
           {"def a(c), do: Ledger.b(c.assigns.actor)", false},
           {"alias Portfolixir.Actor\ndef a, do: Actor.types()", false},
