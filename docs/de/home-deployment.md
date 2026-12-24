@@ -930,6 +930,15 @@ wiederhole ab Schritt 2. Eine Sicherung lässt sich in dieselbe oder eine
 neuere PostgreSQL-Hauptversion zurückspielen; das `db`-Image aus
 `docker-compose.yml` ist das richtige.
 
+Diese Schritte stellen in eine leere Datenbank wieder her: Die Sicherung bringt
+die Zeilen vor den Triggern, der Schutz des Audit-Journals hat also nichts
+abzulehnen. Zeilen, die in schon bestehende Tabellen geladen werden (eine
+Wiederherstellung nur der Daten), lehnt er ab wie jedes Schreiben am Journal
+vorbei: Sie brauchen eine Superuser-Sitzung mit
+`SET session_replication_role = replica`; das schaltet jeden Trigger ab, auch
+die der Fremdschlüssel, deshalb diese Sitzung danach beenden und den Vergleich
+unten machen.
+
 ### Wiederherstellung prüfen
 
 Drei Zahlen vor der Sicherung und nach der Wiederherstellung vergleichen: den

@@ -872,6 +872,14 @@ the cause and repeat from step 2. A backup restores into the same or a newer
 PostgreSQL major version; the `db` image in `docker-compose.yml` is the one to
 use.
 
+These steps restore into an empty database, where the backup brings the rows in
+before the triggers, so the audit journal's guard has nothing to refuse. Rows
+loaded into tables that already stand (a data-only restore) are refused, as any
+write past the journal is: they need a superuser session with
+`SET session_replication_role = replica`, which switches off every trigger, the
+foreign keys' too, so end that session afterwards and make the comparison
+below.
+
 ### Check the restore
 
 Compare three figures before the backup and after the restore: the total value,
