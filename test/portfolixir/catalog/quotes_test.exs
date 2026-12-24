@@ -117,6 +117,42 @@ defmodule Portfolixir.Catalog.QuotesTest do
       assert days.(positive: true, limit: 1) == [22]
     end
 
+    # User story (#1473, ADR-0051's amendment of 2026-11-21):
+    # As the code that prices a position from the stored closes,
+    # I want every read of a latest close to pass over a close of 0 or below,
+    # so that a feed's placeholder prices nothing, whichever read is asked.
+    #
+    # Acceptance criteria:
+    # - For one security or several, as stored or adjusted for splits, the
+    #   latest close is the last positive one; a security without one is absent.
+    # - `positive: false` serves the stored newest row, for a surface that
+    #   lists stored rows as they are.
+    test "a close of zero or below is no latest close, in any read", %{security: priced} do
+      placeholder = create_security!(name: "Placeholder Fund", ticker: nil)
+      put_quote!(priced, ~D[2026-11-10], "10", "manual")
+      store_close!(priced, ~D[2026-11-11], "-2")
+      store_close!(placeholder, ~D[2026-11-11], "0")
+      ids = [priced.id, placeholder.id]
+
+      for {name, read} <- [
+            {"latest/1", &Quotes.latest/1},
+            {"adjusted_latest/1", &Quotes.adjusted_latest/1}
+          ] do
+        assert {name, read.(priced.id).date, read.(placeholder.id)} ==
+                 {name, ~D[2026-11-10], nil}
+      end
+
+      for {name, read} <- [
+            {"latest_by_security_ids/1", &Quotes.latest_by_security_ids/1},
+            {"adjusted_latest_by_security_ids/1", &Quotes.adjusted_latest_by_security_ids/1}
+          ] do
+        dates = Map.new(read.(ids), fn {id, row} -> {id, row.date} end)
+        assert {name, dates} == {name, %{priced.id => ~D[2026-11-10]}}
+      end
+
+      for id <- ids, do: assert(Quotes.latest(id, positive: false).date == ~D[2026-11-11])
+    end
+
     test "a range holds both its days, ascending", %{security: security} do
       put_quotes!(security, [
         {~D[2026-06-01], "130"},

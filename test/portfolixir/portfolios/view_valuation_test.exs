@@ -232,6 +232,7 @@ defmodule Portfolixir.Portfolios.ViewValuationTest do
     assert Decimal.equal?(everything.total_with_cash, unscoped_sum)
     # Positions 100 + 50; cash 200 + 400.
     assert Decimal.equal?(everything.total_with_cash, Decimal.new("750"))
+    assert Decimal.equal?(everything.cash_quote, Decimal.new("0.8"))
 
     assert everything.overlap == %{
              overlapping?: false,
@@ -251,7 +252,8 @@ defmodule Portfolixir.Portfolios.ViewValuationTest do
   #
   # Acceptance criteria:
   # - A quote-less security delivered into portfolio A but traded only in
-  #   portfolio B is trade-priced in BOTH portfolios under `for_view/2`.
+  #   portfolio B is trade-priced in BOTH portfolios under `for_view/2`, in
+  #   A's own valuation, and in the read per security.
   # - `for_view(nil)` equals the Decimal-exact sum of the unscoped
   #   `for_portfolio/2` totals.
   test "quote-less positions use the global latest trade price on every surface" do
@@ -290,6 +292,18 @@ defmodule Portfolixir.Portfolios.ViewValuationTest do
     assert beta_row.price_source == :trade
     assert everything.unvalued_count == 0
     assert everything.trade_priced_count == 2
+
+    # Alpha alone and the read per security price it the same: 7 x 30, and
+    # 9 x 30 over both portfolios.
+    alpha_alone = Valuation.for_portfolio(alpha.portfolio.id)
+    assert [%{price_source: :trade, valued: true} = row] = alpha_alone.positions
+    assert Decimal.equal?(row.latest_price, Decimal.new("30"))
+    assert Decimal.equal?(row.market_value, Decimal.new("210"))
+    assert alpha_alone.unvalued_count == 0
+
+    held = Valuation.holdings_by_security()[ghost.id]
+    assert held.valued
+    assert Decimal.equal?(held.market_value, Decimal.new("270"))
 
     # Decimal-exact parity with the sum of the unscoped portfolio totals:
     # Alpha 210 position; Beta 60 position + 440 cash.
