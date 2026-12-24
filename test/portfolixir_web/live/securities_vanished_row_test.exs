@@ -6,9 +6,13 @@ defmodule PortfolixirWeb.SecuritiesVanishedRowTest do
   use PortfolixirWeb.ConnCase, async: true
 
   import Phoenix.LiveViewTest
+  import Portfolixir.PPExport, only: [isin: 2]
   import Portfolixir.StoredRows, only: [overwrite!: 2]
-  import Portfolixir.WorldFixtures, only: [put_quote!: 3]
-  import PortfolixirWeb.PageHelpers, only: [attribute: 3, node!: 2, open: 2, text: 2, texts: 3]
+  import Portfolixir.WorldFixtures, only: [create_security!: 1, put_quote!: 3]
+
+  import PortfolixirWeb.PageHelpers,
+    only: [attribute: 3, document: 1, node!: 2, open: 2, text: 2, texts: 3]
+
   import PortfolixirWeb.PreferenceCookieHelpers, only: [german: 1]
 
   import PortfolixirWeb.SecuritiesPage,
@@ -20,6 +24,8 @@ defmodule PortfolixirWeb.SecuritiesVanishedRowTest do
 
   @result "#securities-action-result"
   @dialogs "#security-form-dialog, #delete-blocked-dialog, #security-merge-dialog"
+  # Where the page draws a row: the table, the phone's list, the open menu.
+  @places ~w(security-row security-phone row-menu)
 
   defp agent, do: Actor.api_token_rw("synthetic-agent")
 
@@ -169,6 +175,76 @@ defmodule PortfolixirWeb.SecuritiesVanishedRowTest do
       end
     end
   end
+
+  # User story (the same):
+  # As the operator using whatever a row or its menu offers, on a security
+  # another writer deleted since the list loaded,
+  # I want the same answer from every one of them,
+  # so that no control of a row does nothing without a word.
+  #
+  # Acceptance criteria:
+  # - Every control the page draws in a row, in the table, in the phone's list
+  #   and in the open menu, drops the row and leaves the note. They are read
+  #   from the page; only the kebab, which opens the menu, is left out.
+  test "every control of a row says that its security is gone", %{conn: conn} do
+    row = offering!("Amblewick", 90_300)
+    view = open(conn, "/securities")
+    open_row_menu(view, row)
+    controls = controls(view, row)
+
+    assert controls |> Enum.map(fn {place, _event, _control} -> place end) |> Enum.uniq() ==
+             @places
+
+    rows =
+      for {control, n} <- Enum.with_index(controls, 1),
+          do: {control, offering!("Tarnowbrook #{n}", 90_300 + n)}
+
+    view = open(conn, "/securities")
+
+    for {{place, event, control}, gone} <- rows do
+      if place == "row-menu", do: open_row_menu(view, gone)
+      delete!(gone)
+      use_control(view, event, "##{place}-#{gone.id} #{control}")
+
+      assert {place, control, result_note(view)} ==
+               {place, control, "“#{gone.name}” was deleted meanwhile; the list is reloaded."}
+
+      refute row?(view, gone), control
+    end
+  end
+
+  # A security whose row offers every control: with an ISIN and a ticker to
+  # copy, and without an asset class.
+  defp offering!(name, number) do
+    create_security!(
+      name: name,
+      isin: isin("XS", number),
+      ticker: "T#{number}",
+      asset_class: nil
+    )
+  end
+
+  # What stands in `security`'s row, in its three places, and sends an event:
+  # the place, the event and the selector within the place.
+  defp controls(view, security) do
+    page = document(view)
+
+    for place <- @places,
+        node <- Floki.find(page, "##{place}-#{security.id} *"),
+        event <- ~w(phx-click phx-change phx-submit),
+        handler <- Floki.attribute(node, event),
+        handler != "open_row_menu" do
+      action =
+        for name <- Floki.attribute(node, "phx-value-action"), do: "[phx-value-action='#{name}']"
+
+      {place, event, "[#{event}='#{handler}']#{action}"}
+    end
+  end
+
+  defp use_control(view, "phx-click", control), do: view |> element(control) |> render_click()
+
+  defp use_control(view, "phx-change", control),
+    do: view |> form(control, asset_class: "equity") |> render_change()
 
   # User story (the same):
   # As the operator whose click on a row meets a delete by another writer
