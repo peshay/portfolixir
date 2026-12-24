@@ -93,6 +93,41 @@ defmodule PortfolixirWeb.Api.V1.TaxControllerTest do
     assert body["errors"]["capital_gains_tax_rate"]
   end
 
+  # User story (#889, G16 and G17):
+  # As the operator's agent transcribing a tax statement,
+  # I want an amount larger than its column holds refused on each write,
+  # so that a typo answers with its field instead of a server error.
+  test "an amount past its column answers 422 on its field and stores nothing", %{conn: conn} do
+    past = "100000000000000"
+    order = %{"holder" => "Owner", "institution" => "Example Bank", "tax_year" => 2031}
+
+    parameters = %{
+      "jurisdiction" => "DE",
+      "tax_year" => 2031,
+      "capital_gains_tax_rate" => "0.25",
+      "solidarity_surcharge_rate" => "0.055",
+      "saver_allowance_single" => past,
+      "saver_allowance_joint" => "2200.00"
+    }
+
+    for {method, path, body, field} <- [
+          {:put, "/api/v1/tax/parameters", %{"parameters" => parameters},
+           "saver_allowance_single"},
+          {:put, "/api/v1/tax/allowance_orders",
+           %{"allowance_order" => Map.put(order, "amount_granted", past)}, "amount_granted"},
+          {:post, "/api/v1/tax/statement_snapshots",
+           %{"statement_snapshot" => snapshot_params(%{"taxable_income" => past})},
+           "taxable_income"}
+        ] do
+      answer = conn |> api_conn() |> dispatch(@endpoint, method, path, Jason.encode!(body))
+      assert {path, answer.status} == {path, 422}
+      assert Map.keys(json_response(answer, 422)["errors"]) == [field]
+    end
+
+    assert {Tax.list_snapshots(), Tax.list_allowance_orders()} == {[], []}
+    refute Enum.any?(Tax.list_parameters(), &(&1.tax_year == 2031))
+  end
+
   test "profiles reach create, list, update and delete parity", %{conn: conn} do
     created =
       conn

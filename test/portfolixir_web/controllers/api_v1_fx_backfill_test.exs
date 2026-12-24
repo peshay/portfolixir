@@ -8,6 +8,7 @@ defmodule PortfolixirWeb.ApiV1FxBackfillTest do
 
   alias Portfolixir.Actor
   alias Portfolixir.Fx.ExchangeRate
+  alias Portfolixir.Fx.RateSync
   alias Portfolixir.Fx.RateSync.Fake
   alias Portfolixir.Ledger
   alias Portfolixir.LostLockCycle
@@ -426,5 +427,39 @@ defmodule PortfolixirWeb.ApiV1FxBackfillTest do
              |> json_response(422)
 
     assert message =~ "publishes no history"
+  end
+
+  defmodule WaitingHistoryProvider do
+    @moduledoc false
+    @behaviour Portfolixir.Fx.RateSync.Provider
+
+    @impl true
+    def id, do: :waiting
+    @impl true
+    def fetch(_opts), do: {:ok, []}
+    @impl true
+    def fetch_history(opts) do
+      send(Keyword.fetch!(opts, :test_pid), {:fetching, self()})
+      receive do: (:release -> {:ok, []})
+    end
+  end
+
+  # User story (#888, G04):
+  # As the operator or the agent asking for the historical rates,
+  # I want a second backfill answered as "already running" while the first
+  # runs, and the next one to run once it has ended,
+  # so that repeated clicks or calls do not stack provider requests.
+  test "a second backfill answers 409 while one runs", %{conn: conn} do
+    options = [provider: WaitingHistoryProvider, test_pid: self()]
+    first = Task.async(fn -> RateSync.backfill(options) end)
+    assert_receive {:fetching, provider}, 2_000
+
+    assert history!(conn, 409) == %{
+             "errors" => %{"detail" => "a backfill of the historical rates is already running"}
+           }
+
+    send(provider, :release)
+    assert {:ok, %{upserted: 0}} = Task.await(first)
+    assert %{"data" => %{"status" => "ok"}} = history!(conn, 200)
   end
 end

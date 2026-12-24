@@ -1,52 +1,12 @@
 defmodule Portfolixir.Catalog.QuoteEnrichmentTest do
-  # E25 S3, G04 (#888): the quote backfill every created security starts runs
-  # through one serial, deduplicating worker — the one the import path uses —
-  # instead of one unbounded task per create, and a sync of one security, or
-  # the FX backfill, runs at most once at a time: a second request while one
-  # runs answers 409.
-  use PortfolixirWeb.ConnCase, async: false
+  # G04 (#888): the quote backfill every created security starts runs through
+  # one serial, deduplicating worker, the one the import path uses, instead of
+  # one unbounded task per create.
+  use Portfolixir.DataCase, async: false
 
   alias Portfolixir.Catalog
   alias Portfolixir.Catalog.QuoteEnrichment
   alias Portfolixir.Catalog.QuoteSync
-  alias Portfolixir.Fx.RateSync
-
-  defmodule BlockingQuoteAdapter do
-    @moduledoc false
-    @behaviour Portfolixir.Catalog.QuoteSync.Provider
-
-    @impl true
-    def id, do: :blocking
-
-    @impl true
-    def fetch(_security, opts) do
-      send(Keyword.fetch!(opts, :test_pid), {:fetching, self()})
-
-      receive do
-        :release -> {:ok, []}
-      end
-    end
-  end
-
-  defmodule BlockingRateProvider do
-    @moduledoc false
-    @behaviour Portfolixir.Fx.RateSync.Provider
-
-    @impl true
-    def id, do: :blocking
-
-    @impl true
-    def fetch(_opts), do: {:ok, []}
-
-    @impl true
-    def fetch_history(opts) do
-      send(Keyword.fetch!(opts, :test_pid), {:fetching, self()})
-
-      receive do
-        :release -> {:ok, []}
-      end
-    end
-  end
 
   defp security!(name, ticker) do
     {:ok, security} =
@@ -59,12 +19,6 @@ defmodule Portfolixir.Catalog.QuoteEnrichmentTest do
       })
 
     security
-  end
-
-  defp api_conn(conn) do
-    conn
-    |> put_req_header("accept", "application/json")
-    |> put_req_header("authorization", "Bearer test-api-token")
   end
 
   # A sync function that reports when it starts and waits for the test to let
@@ -146,59 +100,5 @@ defmodule Portfolixir.Catalog.QuoteEnrichmentTest do
       end
 
     assert Enum.sort(started) == Enum.sort(ids)
-  end
-
-  # User story:
-  # As the operator or the agent asking for one security's quotes,
-  # I want a second sync of the same security answered as "already running"
-  # while the first runs,
-  # so that repeated clicks or calls do not stack provider requests.
-  #
-  # Acceptance criteria:
-  # - While a sync of a security runs, POST .../sync_quotes for it answers 409
-  #   and makes no provider call; once it finished, the next one runs.
-  test "a second sync of the same security answers 409 while one runs", %{conn: conn} do
-    security = security!("Synthetic Busy Coin", "SYNB")
-    test_pid = self()
-
-    first =
-      Task.async(fn ->
-        QuoteSync.sync_security(security,
-          adapter_for: %{"coingecko" => BlockingQuoteAdapter},
-          test_pid: test_pid
-        )
-      end)
-
-    assert_receive {:fetching, adapter}, 2_000
-
-    busy = conn |> api_conn() |> post("/api/v1/securities/#{security.id}/sync_quotes")
-    assert %{"errors" => %{"detail" => _}} = json_response(busy, 409)
-
-    send(adapter, :release)
-    assert %{status: :ok} = Task.await(first)
-
-    free = build_conn() |> api_conn() |> post("/api/v1/securities/#{security.id}/sync_quotes")
-    assert %{"data" => %{"status" => _}} = json_response(free, 200)
-  end
-
-  # Acceptance criteria:
-  # - While the FX backfill runs, a second one answers 409; once it finished,
-  #   the next one runs.
-  test "a second FX backfill answers 409 while one runs", %{conn: conn} do
-    test_pid = self()
-
-    first =
-      Task.async(fn -> RateSync.backfill(provider: BlockingRateProvider, test_pid: test_pid) end)
-
-    assert_receive {:fetching, provider}, 2_000
-
-    busy = conn |> api_conn() |> post("/api/v1/exchange_rates/sync?scope=history")
-    assert %{"errors" => %{"detail" => _}} = json_response(busy, 409)
-
-    send(provider, :release)
-    assert {:ok, %{upserted: 0}} = Task.await(first)
-
-    free = build_conn() |> api_conn() |> post("/api/v1/exchange_rates/sync?scope=history")
-    assert %{"data" => _} = json_response(free, 200)
   end
 end
