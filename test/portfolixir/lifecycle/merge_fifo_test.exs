@@ -3,9 +3,9 @@ defmodule Portfolixir.Lifecycle.MergeFifoTest do
   # every depot. A security merge pools two queues, so a sale can close the
   # other security's older lot: this is what the restatement says of that,
   # over bookings built in memory (ADR-0050 §9, §16 invariant 12; security
-  # review of 2026-10-12, K11). What the reads answer after the apply is
-  # held on the wire in security_merge_controller_test.exs. Every amount is
-  # synthetic.
+  # review of 2026-10-12, K11). That the reads answer the same after the
+  # apply is held on the wire in security_merge_controller_test.exs, and for
+  # a pair in francs in security_merge_test.exs. Every amount is synthetic.
   use ExUnit.Case, async: true
 
   import Portfolixir.Assertions, only: [digits: 2]

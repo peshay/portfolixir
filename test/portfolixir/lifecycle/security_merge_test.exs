@@ -22,6 +22,7 @@ defmodule Portfolixir.Lifecycle.SecurityMergeTest do
   # quantity is synthetic.
   use Portfolixir.DataCase, async: true
 
+  import Portfolixir.Assertions, only: [digits: 2]
   import Portfolixir.DatabaseProbe, only: [entries_since: 1, fingerprint: 0, journal_mark: 0]
 
   import Portfolixir.MergeWorlds,
@@ -43,6 +44,7 @@ defmodule Portfolixir.Lifecycle.SecurityMergeTest do
 
   import Portfolixir.WorldFixtures,
     only: [
+      book!: 3,
       book_cash!: 4,
       bucket!: 1,
       cash!: 2,
@@ -360,6 +362,81 @@ defmodule Portfolixir.Lifecycle.SecurityMergeTest do
 
       merge!(ctx, false, preview)
       assert_stored(preview.outcomes[false], ctx.target)
+    end
+
+    # User story (#1523, R-017; ADR-0050 §16 invariant 12):
+    # As the operator merging a duplicate in francs whose buy was imported
+    # from a euro account and whose sale was booked in francs,
+    # I want the preview to state its realized gains in francs, through the
+    # francs the buy carries beside its euros,
+    # so that the result I confirm is the one my trades read afterwards, and
+    # no sale leaves the sums for want of a currency.
+    #
+    # Acceptance criteria:
+    # - The source's round trip of 2026 is 153.39 CHF before, and the kept
+    #   security's after; the target's later lot stays open at 300 CHF.
+    # - Right after the apply the trades of the target read that very result.
+    test "a pair in francs states its realized gains in francs, as the trades read them", ctx do
+      ctx = fresh_pair!(ctx, "Lakeside Turbines", "CHF")
+
+      trade! = fn type, security, attrs ->
+        accounts = [securities_account_id: ctx.d1.id, cash_account_id: ctx.c1.id]
+        book!(%{portfolio: ctx.main}, type, accounts ++ [security_id: security.id] ++ attrs)
+      end
+
+      # As the importer books it: in the account's currency, its legs beside it.
+      trade!.("buy", ctx.source,
+        date: ~D[2026-07-11],
+        quantity: "20",
+        price: "50",
+        fees: "4",
+        currency_code: "EUR",
+        security_amount: "940",
+        settlement_amount: "1000",
+        settlement_fx_rate: "1.063830",
+        gross_amount: "1004"
+      )
+
+      # As the booking form books it: in the security's currency.
+      trade!.("sell", ctx.source,
+        date: ~D[2026-10-21],
+        quantity: "20",
+        price: "55",
+        fees: "3.00",
+        currency_code: "CHF",
+        security_amount: "1100",
+        settlement_amount: "1157.90",
+        settlement_fx_rate: Decimal.div(Decimal.new("1157.90"), Decimal.new("1100")),
+        gross_amount: "1154.90"
+      )
+
+      trade!.("buy", ctx.target,
+        date: ~D[2026-11-02],
+        quantity: "5",
+        price: "60",
+        currency_code: "CHF",
+        security_amount: "300",
+        settlement_amount: "315.00",
+        settlement_fx_rate: "1.05",
+        gross_amount: "315.00"
+      )
+
+      preview = preview!(ctx)
+      restated = preview.outcomes[false].fifo_realized
+      assert restated.unavailable_trades == %{source: 0, target: 0, after: 0}
+
+      assert [%{year: 2026, currency_code: "CHF", target: nil} = year] = restated.years
+      assert {digits(year.source, 2), digits(year.after, 2)} == {"153.39", "153.39"}
+
+      assert [%{currency_code: "CHF"} = open] = restated.open_lots
+
+      assert {dec(open.source), dec(open.target), dec(open.after)} ==
+               {dec("0"), dec("300"), dec("300")}
+
+      merge!(ctx, false, preview)
+
+      assert [closed] = Ledger.list_trades_for_security(ctx.target.id).closed_trades
+      assert {closed.currency_code, dec(closed.realized_pnl_abs)} == {"CHF", dec(year.after)}
     end
   end
 
@@ -1307,8 +1384,8 @@ defmodule Portfolixir.Lifecycle.SecurityMergeTest do
   # A pair of securities of its own, for a row or a second merge. Its own
   # name: a name-only identity shared with another pair would be ambiguous
   # after the merge, and the resolvability precondition refuses that (§9).
-  defp fresh_pair!(ctx, name),
-    do: %{ctx | target: security!(name), source: security!(name)}
+  defp fresh_pair!(ctx, name, currency \\ "EUR"),
+    do: %{ctx | target: security!(name, currency), source: security!(name, currency)}
 
   # --- world ------------------------------------------------------------------------
 
