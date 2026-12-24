@@ -1,288 +1,332 @@
 defmodule Portfolixir.LocalizationTest do
+  # The gettext catalogues, read as the entries they hold: what the interface
+  # says in German, and what no entry of theirs may carry. That a string of
+  # the source is in the template at all is CI's `mix gettext.extract
+  # --check-up-to-date` (ci_test.exs).
   use ExUnit.Case, async: true
   @moduletag :sweep
 
-  # ADR-0024: "Portfolios" and "Create one portfolio" left the UI — the
-  # accounts page and the wizard speak of depots and cash accounts.
-  @core_messages [
-    "Overview",
-    "Securities",
-    "Transactions",
-    "Theme",
-    "Light",
-    "Dark",
-    "Accent color",
-    "Violet",
-    "Teal",
-    "Coral",
-    "Language",
-    "German",
-    "Create securities",
-    "Create one cash account",
-    "Record manual buy and sell transactions",
-    "Costs and note",
-    "Books to depot"
-  ]
+  alias Expo.Message
+  alias Expo.Message.Plural
+  alias Expo.Message.Singular
+  alias Portfolixir.LibSource
+
+  @domains ["default", "errors"]
+
+  # Words after a value that say it counts nothing: they end in "s" and are no
+  # plural noun, or they part the value from the noun behind them. A word that
+  # is a noun too ("closes") does not belong here.
+  @no_noun ~w(absorbs afterwards ambiguous as becomes books carries claims contains does has
+              holds is its keeps less stays this times vs was the without)
+
+  # A value before a plural noun, outside `ngettext/3`, by the words of the
+  # message around it: why it is never one, or what a one reads as.
+  @fixed "a limit or a span the code fixes, never one"
+  @past_the_limit "said only past the import's limit"
+  @reads_badly_at_one "a real count or quantity: at one the English reads wrong (its German has " <>
+                        "no plural to miss); found on 2026-12-23, for the screen's polish list"
+  @no_plural_form %{
+    "is longer than %{count} characters" => @fixed,
+    "%{digits} digits before the decimal point" => @fixed,
+    "at most %{max} levels" => @fixed,
+    "holds at most %{max} periods" => @fixed,
+    "More than %{max} securities match" => @fixed,
+    "already holds %{max} widgets" => @fixed,
+    "at most %{rows} rows" => @fixed,
+    "at least %{required} shared observations" => @fixed,
+    "from %{minimum} resolved predictions" => @fixed,
+    "the chain's interval (%{interval} blocks)" => @fixed,
+    "No quote in %{days} days" => @fixed,
+    "next %{days} days" => @fixed,
+    "%{days} days before" => @fixed,
+    "%{days} days after it" => @fixed,
+    "at most %{days} days old" => @fixed,
+    "within %{days} days" => @fixed,
+    "the statement is %{days} days old" => "said only past 90 days",
+    "The file has %{n} rows" => @past_the_limit,
+    "The file expands to %{n} entries" => @past_the_limit,
+    "while %{benchmark} closes lower" => "a verb, of the benchmark",
+    "%{gap} percentage points to go" => "a figure with two decimals",
+    "%{years} years from" => "a figure with two decimals",
+    "%{quantity} shares" => @reads_badly_at_one,
+    "%{change} shares" => @reads_badly_at_one,
+    "%{quantity} units × 100 %{currency}" => @reads_badly_at_one,
+    "%{total} categories" => @reads_badly_at_one,
+    "%{total} securities assigned" => @reads_badly_at_one
+  }
+
+  # The words a label holds outside gettext, with what makes them the same in
+  # every language.
+  @same_in_every_language %{"MA" => "a moving average is \"MA200\" in German too"}
+
+  # Each catalogue is parsed once, the four beside each other.
+  setup_all do
+    [template, german, errors_template, errors_german] =
+      for domain <- @domains,
+          path <- ["priv/gettext/#{domain}.pot", "priv/gettext/de/LC_MESSAGES/#{domain}.po"] do
+        Task.async(fn -> messages!(path) end)
+      end
+      |> Task.await_many()
+
+    %{
+      templates: %{"default" => template, "errors" => errors_template},
+      german: %{"default" => german, "errors" => errors_german}
+    }
+  end
+
+  # User story:
+  # As a local portfolio maintainer running the German instance,
+  # I want the words I meet on every screen -- the areas, the theme and
+  # accent pickers, the first steps, the allocation, the income page and the
+  # securities table's headers -- in the German agreed for them,
+  # so that a reworded or lost entry is seen in review and not by me.
+  test "the interface's core words read in German as agreed", %{german: german} do
+    messages = Map.new(german["default"], &{{context(&1), text(&1.msgid)}, &1})
+
+    for {english, agreed} <- [
+          # The areas and the pickers; the Overview was the Dashboard once
+          # (ADR-0022).
+          {"Overview", "Übersicht"},
+          {"Securities", "Wertpapiere"},
+          {"Transactions", "Transaktionen"},
+          {"Theme", "Erscheinungsbild"},
+          {"Light", "Hell"},
+          {"Dark", "Dunkel"},
+          {"Accent color", "Akzentfarbe"},
+          {"Violet", "Violett"},
+          {"Teal", "Petrol"},
+          {"Coral", "Koralle"},
+          {"Language", "Sprache"},
+          {"German", "Deutsch"},
+          # The first steps: depots and cash accounts, no "portfolio"
+          # (ADR-0024).
+          {"Create securities", "Wertpapiere anlegen"},
+          {"Create one cash account", "Ein Verrechnungskonto anlegen"},
+          {"Record manual buy and sell transactions",
+           "Manuelle Kauf- und Verkaufstransaktionen erfassen"},
+          {"Costs and note", "Kosten und Notiz"},
+          {"Books to depot", "Bucht auf Depot"},
+          # The allocation
+          {"Σ target top level:", "Σ Soll oberste Ebene:"},
+          {"subcategories:", "Unterkategorien:"},
+          {"of", "von"},
+          # The income page
+          {"Income", "Erträge"},
+          {"Received dividends and interest", "Erhaltene Dividenden und Zinsen"},
+          {"Annual overview", "Jahresübersicht"},
+          {"No dividends or interest booked yet.", "Noch keine Dividenden oder Zinsen gebucht."},
+          {"Net", "Netto"},
+          {"Withheld tax", "Einbehaltene Steuer"},
+          {"Payments", "Zahlungen"},
+          {"Last payment", "Letzte Zahlung"},
+          {"Per position", "Je Position"},
+          # The securities table's headers (#701)
+          {"Asset class", "Anlageklasse"},
+          {"Latest price", "Letzter Kurs"},
+          {"Day change", "Tagesänderung"},
+          {"Note", "Notiz"},
+          {"Exchange", "Börse"}
+        ] do
+      assert message = messages[{nil, english}], "no German entry for #{inspect(english)}"
+      assert text(message.msgstr) == agreed, english
+    end
+  end
 
   # User story:
   # As a contributor adding visible Portfolixir behavior,
-  # I want English-first interface text backed by gettext catalogs and German translations,
-  # so that future languages can be added without rewriting features.
+  # I want every message of the templates to have its German, each plural form
+  # too,
+  # so that no string ships that a German screen shows in English.
   #
   # Acceptance criteria:
-  # - The English gettext template exists.
-  # - The German gettext catalog exists.
-  # - Core visible workflow messages have German translations.
-  test "visible messages have gettext template entries and German translations" do
-    template = File.read!("priv/gettext/default.pot")
-    german = File.read!("priv/gettext/de/LC_MESSAGES/default.po")
+  # - Every message of each template, under its context, is in the German
+  #   catalogue, and no form of its translation is empty.
+  # - No translation is marked fuzzy: that is another message's German, which
+  #   the merge took for a new message that reads much alike.
+  test "every message of the templates has its German, each plural form too", %{
+    templates: templates,
+    german: german
+  } do
+    for domain <- @domains do
+      missing = without_german(templates[domain], german[domain])
 
-    for message <- @core_messages do
-      assert template =~ ~s(msgid "#{message}")
-      assert german =~ ~s(msgid "#{message}")
+      assert missing == [],
+             "without German in de/LC_MESSAGES/#{domain}.po (run `mix gettext.extract " <>
+               "--merge` and translate):\n  #{Enum.map_join(missing, "\n  ", &inspect/1)}"
     end
-
-    # The Overview area (ADR-0022, formerly "Dashboard") translates to German.
-    assert german =~ ~s(msgstr "Übersicht")
-    assert german =~ ~s(msgstr "Wertpapiere")
-    assert german =~ ~s(msgstr "Transaktionen")
-    assert german =~ ~s(msgstr "Wertpapiere anlegen")
   end
 
-  # User story:
-  # As a contributor adding gettext-wrapped strings to a LiveView,
-  # I want the CI pipeline to reject a PR whose .pot is stale,
-  # so that newly added gettext() calls always have DE translations
-  # before they ship.
-  #
-  # Acceptance criteria:
-  # - Every msgid in the .pot file has a corresponding msgid in the DE .po file.
-  # - Strings known to be missing from the .pot (allocation, income, logo views)
-  #   are now present in the template.
-  # - All msgids in the DE .po that have an empty msgstr are flagged by this test.
-  test "DE catalog covers every msgid in the .pot (no stale .pot entries)" do
-    pot = File.read!("priv/gettext/default.pot")
-    po = File.read!("priv/gettext/de/LC_MESSAGES/default.po")
+  # The check above, attacked: what a merge leaves when nobody translates.
+  test "a message left without its German is found" do
+    template = """
+    msgid "Quote"
+    msgstr ""
 
-    pot_ids = extract_msgids(pot)
-    po_ids = extract_msgids(po)
+    msgctxt "a line of the plan"
+    msgid "Quote"
+    msgstr ""
 
-    missing_from_po = MapSet.difference(pot_ids, po_ids)
+    msgid "%{count} row"
+    msgid_plural "%{count} rows"
+    msgstr[0] ""
+    msgstr[1] ""
+    """
 
-    assert MapSet.size(missing_from_po) == 0,
-           "The following msgids are in default.pot but missing from de/LC_MESSAGES/default.po " <>
-             "(run `mix gettext.extract --merge` and translate in priv/gettext/de/):\n" <>
-             Enum.map_join(missing_from_po, "\n", &"  #{inspect(&1)}")
+    sound = """
+    msgid "Quote"
+    msgstr "Kurs"
+
+    msgctxt "a line of the plan"
+    msgid "Quote"
+    msgstr "Anteil"
+
+    msgid "%{count} row"
+    msgid_plural "%{count} rows"
+    msgstr[0] "%{count} Zeile"
+    msgstr[1] "%{count} Zeilen"
+    """
+
+    without = &without_german(parse!(template), parse!(&1))
+    assert without.(sound) == []
+
+    for {name, was, is, found} <- [
+          {"an empty translation", ~s("Kurs"), ~s(""), {nil, "Quote"}},
+          {"an empty one under a context", ~s("Anteil"), ~s(""), {"a line of the plan", "Quote"}},
+          {"an empty plural form", ~s("%{count} Zeilen"), ~s(""),
+           {nil, "%{count} row | %{count} rows"}},
+          {"a guess of the merge", ~s(msgid "Quote"\nmsgstr "Kurs"),
+           ~s(#, fuzzy\nmsgid "Quote"\nmsgstr "Kurse"), {nil, "Quote"}},
+          {"a message that is not there", ~s(msgid "Quote"\nmsgstr "Kurs"),
+           ~s(msgid "Quota"\nmsgstr "Kurs"), {nil, "Quote"}}
+        ] do
+      left = String.replace(sound, was, is)
+      assert left != sound, name
+      assert {name, without.(left)} == {name, [found]}
+    end
   end
 
-  test "critical portfolio and income view strings are present in the .pot" do
-    template = File.read!("priv/gettext/default.pot")
-
-    # Allocation view strings (portfolio_live.ex) previously missing from .pot
-    assert template =~ ~s(msgid "Σ target top level:")
-    assert template =~ ~s(msgid "subcategories:")
-    assert template =~ ~s(msgid "of")
-
-    # Income view strings (income_live.ex) previously missing from .pot
-    assert template =~ ~s(msgid "Income")
-    assert template =~ ~s(msgid "Received dividends and interest")
-    assert template =~ ~s(msgid "Annual overview")
-    assert template =~ ~s(msgid "No dividends or interest booked yet.")
-    assert template =~ ~s(msgid "Net")
-    assert template =~ ~s(msgid "Withheld tax")
-    assert template =~ ~s(msgid "Payments")
-    assert template =~ ~s(msgid "Last payment")
-    assert template =~ ~s(msgid "Per position")
-  end
-
-  test "critical portfolio and income view strings have German translations" do
-    german = File.read!("priv/gettext/de/LC_MESSAGES/default.po")
-
-    assert german =~ ~s(msgstr "Σ Soll oberste Ebene:")
-    assert german =~ ~s(msgstr "Unterkategorien:")
-    assert german =~ ~s(msgstr "Erträge")
-    assert german =~ ~s(msgstr "Erhaltene Dividenden und Zinsen")
-    assert german =~ ~s(msgstr "Jahresübersicht")
-    assert german =~ ~s(msgstr "Netto")
-    assert german =~ ~s(msgstr "Einbehaltene Steuer")
-    assert german =~ ~s(msgstr "Je Position")
-  end
-
-  # User story:
-  # As a contributor who adds gettext-wrapped strings to a view file,
-  # I want the CI pipeline to detect that the .pot is stale
-  # (i.e., source files contain gettext() calls whose msgids are absent from
-  # the .pot), so that missing extractions are caught before merge.
-  #
-  # Acceptance criteria:
-  # - Every plain gettext("…") call in the flagged view files has a matching
-  #   msgid entry in default.pot.
-  # - The test fails with a human-readable list of missing msgids.
-  #
-  # Implementation note: this test statically parses source files for
-  # gettext("literal string") patterns and cross-checks them against the .pot.
-  # It does NOT replace running `mix gettext.extract`; rather it is a fast
-  # cheap guard that catches the most common miss (adding a string to a view
-  # without extracting). Interpolated strings (`gettext("foo %{x}", x: v)`)
-  # are also covered because the msgid is always the literal template string.
-  test "flagged view files have no gettext() calls missing from the .pot" do
-    pot = File.read!("priv/gettext/default.pot")
-
-    flagged_views = [
-      "lib/portfolixir_web/live/portfolio_live.ex",
-      "lib/portfolixir_web/live/income_live.ex",
-      "lib/portfolixir_web/live/classifications_live.ex",
-      "lib/portfolixir_web/live/securities_live.ex",
-      "lib/portfolixir_web/live/securities/logo_override_dialog.ex"
-    ]
-
-    missing =
-      for path <- flagged_views,
-          content = File.read!(path),
-          msgid <- extract_gettext_literals(content),
-          not (pot =~ ~s(msgid "#{msgid}")),
-          do: {path, msgid}
-
-    # A pgettext call is extracted under its context: its context and msgid
-    # stand together in the .pot (Sprint 29 H8, the range „Zyklus“). Read as a
-    # plain call, its context was taken for a msgid the .pot lacks.
-    missing =
-      missing ++
-        for path <- flagged_views,
-            content = File.read!(path),
-            {context, msgid} <- extract_pgettext_literals(content),
-            not (pot =~ ~s(msgctxt "#{context}"\nmsgid "#{msgid}")),
-            do: {path, "#{context} | #{msgid}"}
-
-    assert missing == [],
-           "The following gettext() calls are not extracted in default.pot — " <>
-             "run `mix gettext.extract --merge` and translate in priv/gettext/de/:\n" <>
-             Enum.map_join(missing, "\n", fn {path, id} -> "  #{path}: #{inspect(id)}" end)
-  end
-
-  # User story:
+  # User story (issue 636):
   # As a German-locale maintainer,
   # I want count-bearing strings to use real plural forms,
   # so that a count of one never reads "1 held positions" and the German
-  # catalogue can apply its own plural rules (issue 636).
+  # catalogue can apply its own plural rules.
   #
   # Acceptance criteria:
-  # - No `gettext` call in the web layer interpolates `%{count}` — a count
-  #   belongs in `ngettext/3`, where the catalogue owns the plural forms.
-  test "count interpolations go through ngettext, not gettext (issue 636)" do
-    offenders =
-      "lib/portfolixir_web/**/*.ex"
-      |> Path.wildcard()
-      |> Enum.flat_map(fn path ->
-        content = File.read!(path)
+  # - No message without plural forms interpolates `%{count}`, or puts any
+  #   value before a plural noun ("%{total} categories"), whatever its
+  #   context: a count belongs in `ngettext/3` or `pngettext/4`, where the
+  #   catalogue owns the plural forms.
+  # - A value that is never one is named with its reason, and a name nothing
+  #   needs any more goes.
+  test "a count before a plural noun goes through ngettext, not gettext (issue 636)", %{
+    templates: templates
+  } do
+    messages = Enum.flat_map(@domains, &templates[&1])
+    counts = counts_without_plural(messages)
 
-        # A gettext( call whose msgid (possibly spanning lines) carries
-        # %{count}: scan call-by-call so ngettext's own %{count} plurals
-        # (the intended use) do not trip the check.
-        ~r/(?<!n)gettext\(\s*"((?:[^"\\]|\\.)*)"/s
-        |> Regex.scan(content)
-        |> Enum.filter(fn [_full, msgid] -> String.contains?(msgid, "%{count}") end)
-        |> Enum.map(fn [_full, msgid] -> "#{path}: #{inspect(String.slice(msgid, 0, 60))}" end)
-      end)
+    excused =
+      for {text, count} <- counts,
+          {words, _reason} <- @no_plural_form,
+          String.contains?(text, words) and String.contains?(words, count),
+          do: {text, count, words}
 
-    assert offenders == [], """
-    gettext() with a %{count} interpolation hard-codes one plural form; use
-    ngettext/3 so the catalogue owns pluralisation:
-    #{Enum.join(offenders, "\n")}
+    left = counts -- for({text, count, _words} <- excused, do: {text, count})
+
+    assert left == [], """
+    gettext() with a count hard-codes one plural form; use ngettext/3 so the
+    catalogue owns pluralisation, or name the words in @no_plural_form with the
+    reason the value is never one (a word that is no noun goes to @no_noun):
+    #{Enum.map_join(left, "\n", fn {text, count} -> "#{count}: #{text}" end)}
     """
+
+    needless = Map.keys(@no_plural_form) -- for({_text, _count, words} <- excused, do: words)
+    assert needless == [], "in @no_plural_form for no message: #{inspect(needless)}"
   end
 
-  # ---------------------------------------------------------------------------
-  # Helpers
-  # ---------------------------------------------------------------------------
+  # The check above, attacked: the example the rule was written for, by the
+  # ways a message can be written.
+  test "a count without its plural is found under any name and context" do
+    catalogue = """
+    msgctxt "import summary"
+    msgid "%{count} rows"
+    msgstr ""
 
-  # Extract all plain msgid values (single-line) from a .pot/.po file.
-  # Skips the empty header msgid and plural msgids.
-  defp extract_msgids(content) do
-    content
-    |> String.split("\n")
-    |> Enum.flat_map(fn line ->
-      case Regex.run(~r/^msgid "(.+)"$/, line) do
-        [_, id] -> [id]
-        _ -> []
-      end
-    end)
-    |> MapSet.new()
-  end
+    msgid "Import: %{n} rows skipped"
+    msgstr ""
 
-  # Extract literal string arguments from gettext("…") calls in Elixir source.
-  # Only matches the first (msgid) argument when it is a plain string literal.
-  # Does not attempt to match multiline or interpolated strings.
-  defp extract_gettext_literals(content) do
-    Regex.scan(~r/(?<!p)gettext\("((?:[^"\\]|\\.)*)"\s*(?:,|\))/, content)
-    |> Enum.map(fn [_full, msgid] -> decode_unicode_escapes(msgid) end)
-    |> Enum.uniq()
-  end
+    msgid "%{held} open positions"
+    msgstr ""
 
-  defp extract_pgettext_literals(content) do
-    Regex.scan(~r/pgettext\(\s*"((?:[^"\\]|\\.)*)",\s*"((?:[^"\\]|\\.)*)"/, content)
-    |> Enum.map(fn [_full, context, msgid] -> {context, decode_unicode_escapes(msgid)} end)
-    |> Enum.uniq()
-  end
+    msgid "%{count} more"
+    msgstr ""
 
-  # A `\uXXXX` escape in the source compiles to its character, and that
-  # character is what `mix gettext.extract` writes into the .pot (a PO file
-  # has no such escape): "p.\u00A0a." is extracted with a literal no-break
-  # space (design critic R6). Only this escape is decoded — `\"` and `\\` are
-  # spelled the same way in the source and in the .pot.
-  defp decode_unicode_escapes(msgid) do
-    Regex.replace(~r/\\u([0-9A-Fa-f]{4})/, msgid, fn _escape, hex ->
-      <<String.to_integer(hex, 16)::utf8>>
-    end)
+    msgid "%{account} holds %{amount} as cash"
+    msgstr ""
+
+    msgid "%{count} row"
+    msgid_plural "%{count} rows"
+    msgstr[0] ""
+    msgstr[1] ""
+    """
+
+    assert counts_without_plural(parse!(catalogue)) == [
+             {"%{count} rows", "%{count} rows"},
+             {"Import: %{n} rows skipped", "%{n} rows"},
+             {"%{held} open positions", "%{held} open positions"},
+             {"%{count} more", "%{count}"}
+           ]
   end
 
   # User story (#701; feedback triage 2026-08-15 F2):
   # As a local portfolio maintainer running the German instance,
-  # I want the securities table's column headers translated like everything else,
+  # I want a table's column headers translated like everything else,
   # so that I stop reading German cells under English headers.
   #
-  # Why a meta-test and not just a fix: `localization_test` could never have
-  # caught this. The labels were hard-coded `label:` strings in a field registry,
-  # so they never entered a gettext catalog at all -- there was nothing for a
-  # "missing translation" check to find. The registry is the drift source, so the
-  # assertion is on the registry.
+  # The securities table's labels were bare strings in its field registry, so
+  # they never entered a catalogue: no check of a catalogue can find them.
   #
   # Acceptance criteria:
-  # - No field-definition label is a bare string literal: every `label:` in a
-  #   `*_fields.ex` registry goes through gettext.
-  # - The headers the owner actually sees carry German translations.
-  # - This holds for any future field table, not only the securities one.
-  test "no field-definition label bypasses the gettext catalog (#701)" do
-    registries = Path.wildcard("lib/**/*_fields.ex")
+  # - No `label:` in the source, whatever file, table or structure it stands
+  #   in, holds a string that gettext does not carry.
+  # - A label that is the same in every language is named with its reason.
+  test "no label bypasses the gettext catalogue (#701)" do
+    bare =
+      for path <- Path.wildcard("lib/**/*.ex"),
+          words <- bare_labels(LibSource.read!(path)),
+          not is_map_key(@same_in_every_language, words),
+          do: "#{path}: #{words}"
 
-    assert registries != [], "expected at least one field registry to guard"
+    assert bare == [],
+           "a label goes through gettext (`label: gettext(\"...\")`), or no catalogue holds " <>
+             "it and no check sees its German missing:\n  #{Enum.join(bare, "\n  ")}"
+  end
 
-    offenders =
-      Enum.flat_map(registries, fn path ->
-        path
-        |> File.read!()
-        |> String.split("\n")
-        |> Enum.with_index(1)
-        # A label given as a bare string literal, e.g. `label: "Asset class"`.
-        |> Enum.filter(fn {line, _} -> Regex.match?(~r/label:\s*"/, line) end)
-        |> Enum.map(fn {line, lineno} -> "#{path}:#{lineno}: #{String.trim(line)}" end)
-      end)
+  # The check above, attacked: a registry under any name, its labels written
+  # on the line, below it, in a map or joined.
+  test "a label gettext does not carry is found however it is written" do
+    source = ~S"""
+    defmodule Portfolixir.Ledger.TransactionColumns do
+      use Gettext, backend: PortfolixirWeb.Gettext
 
-    assert offenders == [], """
-    Field-definition labels must go through gettext, or they never enter a
-    catalog and no localization check can see them missing.
-    Use `label: gettext("...")`.
-
-    #{Enum.join(offenders, "\n")}
+      def columns(side) do
+        [
+          build(:date, :column, label: "Trade date"),
+          build(:price, :column,
+            label:
+              "Price"
+          ),
+          %{key: :side, label: if(side == :buy, do: "Bought", else: gettext("Sold"))},
+          %{key: :fees, label: "Fees " <> gettext("and taxes")},
+          %{key: :note, label: gettext("Note")},
+          %{key: :depot, label: pgettext("a column", "Depot")},
+          %{key: :mark, label: "—"},
+          %{key: :own, label: column_label(side)}
+        ]
+      end
+    end
     """
 
-    template = File.read!("priv/gettext/default.pot")
-    german = File.read!("priv/gettext/de/LC_MESSAGES/default.po")
-
-    for header <- ["Asset class", "Latest price", "Day change", "Note", "Exchange"] do
-      assert template =~ ~s(msgid "#{header}"), "#{header} is not in the template"
-      assert german =~ ~s(msgid "#{header}"), "#{header} is not in the German catalog"
-    end
+    assert bare_labels(source) == ["Trade date", "Price", "Bought", "Fees "]
   end
 
   # User story (#704; feedback triage 2026-08-15 F5):
@@ -292,30 +336,23 @@ defmodule Portfolixir.LocalizationTest do
   # internal decision record I have no way to read.
   #
   # Acceptance criteria:
-  # - No gettext msgid cites an ADR identifier.
+  # - No message cites an ADR identifier, in English or in German.
   # - The computation-basis *content* stays -- it is the disclosure the identity
   #   gate made mandatory, and dropping it would trade one defect for a worse
   #   one. Only the citation goes.
-  # - This holds for every catalog, so the next such string is caught in review
-  #   rather than by the owner.
-  test "no user-facing string cites an internal ADR (#704)" do
-    catalogs = [
-      "priv/gettext/default.pot",
-      "priv/gettext/de/LC_MESSAGES/default.po",
-      "priv/gettext/errors.pot",
-      "priv/gettext/de/LC_MESSAGES/errors.po"
-    ]
+  test "no user-facing string cites an internal ADR (#704)", context do
+    messages =
+      for catalogue <- [context.templates, context.german],
+          {_domain, messages} <- catalogue,
+          message <- messages,
+          do: message
 
     offenders =
-      Enum.flat_map(catalogs, fn path ->
-        path
-        |> File.read!()
-        |> String.split("\n")
-        |> Enum.filter(fn line ->
-          String.starts_with?(line, "msgid ") and Regex.match?(~r/ADR-\d{4}/, line)
-        end)
-        |> Enum.map(&"#{path}: #{&1}")
-      end)
+      for message <- messages,
+          said <- [elem(key(message), 1) | forms(message)],
+          said =~ ~r/ADR-\d{4}/,
+          uniq: true,
+          do: said
 
     assert offenders == [], """
     User-facing strings must not cite ADR identifiers -- the reader has no way
@@ -325,7 +362,83 @@ defmodule Portfolixir.LocalizationTest do
     """
 
     # The content the citation was attached to is still on the surface.
-    template = File.read!("priv/gettext/default.pot")
-    assert template =~ "dividends are not yet included"
+    assert Enum.any?(messages, &(text(&1.msgid) =~ "dividends are not yet included"))
   end
+
+  defp messages!(path) do
+    %Expo.Messages{messages: messages} = Expo.PO.parse_file!(path)
+    assert messages != [], path
+    messages
+  end
+
+  defp parse!(catalogue), do: Expo.PO.parse_string!(catalogue).messages
+
+  # The messages of a template that a catalogue leaves without its language:
+  # absent, a form empty, or a guess.
+  defp without_german(template, german) do
+    translated =
+      for message <- german, not Message.has_flag?(message, "fuzzy"), into: %{} do
+        {key(message), forms(message)}
+      end
+
+    for message <- template, "" in Map.get(translated, key(message), [""]), do: key(message)
+  end
+
+  # Each value a message without plural forms puts before a plural noun, an
+  # adjective between them or not, and each `%{count}`, as `{message, value}`.
+  defp counts_without_plural(messages) do
+    for %Singular{msgid: msgid} <- messages,
+        text = text(msgid),
+        count <- plural_nouns(text) ++ bare_counts(text),
+        uniq: true,
+        do: {text, count}
+  end
+
+  defp plural_nouns(text) do
+    for [count, adjective, noun] <-
+          Regex.scan(~r/(?<!#)%\{\w+\} (?:([a-z]+) )??([a-z]+s)\b/, text),
+        noun not in @no_noun and adjective not in @no_noun,
+        do: count
+  end
+
+  defp bare_counts(text) do
+    counted? = Enum.any?(plural_nouns(text), &(&1 =~ "%{count}"))
+    if text =~ "%{count}" and not counted?, do: ["%{count}"], else: []
+  end
+
+  # The words each `label:` of a source holds as they stand. What a call
+  # answers is the call's own matter, gettext's above all.
+  defp bare_labels(source) do
+    {_tree, labels} =
+      source
+      |> LibSource.parse!()
+      |> Macro.prewalk([], fn
+        {:label, value} = node, labels -> {node, [bare_words(value) | labels]}
+        node, labels -> {node, labels}
+      end)
+
+    labels |> Enum.reverse() |> List.flatten()
+  end
+
+  defp bare_words({:if, _meta, [_condition, branches]}), do: bare_words(branches)
+  defp bare_words({join, _meta, parts}) when join in [:<>, :<<>>, :||], do: bare_words(parts)
+  defp bare_words({branch, value}) when branch in [:do, :else], do: bare_words(value)
+  defp bare_words(parts) when is_list(parts), do: Enum.map(parts, &bare_words/1)
+  defp bare_words(text) when is_binary(text), do: if(text =~ ~r/\p{L}/u, do: [text], else: [])
+  defp bare_words(_other), do: []
+
+  # A long string stands on several lines, each a part of the list.
+  defp text(parts), do: IO.iodata_to_binary(parts)
+
+  defp context(%{msgctxt: nil}), do: nil
+  defp context(%{msgctxt: parts}), do: text(parts)
+
+  defp key(%Singular{msgid: msgid} = message), do: {context(message), text(msgid)}
+
+  defp key(%Plural{msgid: one, msgid_plural: many} = message),
+    do: {context(message), text(one) <> " | " <> text(many)}
+
+  # German has two plural forms; an entry with one is short of the other.
+  defp forms(%Singular{msgstr: msgstr}), do: [text(msgstr)]
+  defp forms(%Plural{msgstr: forms}), do: for(form <- [0, 1], do: text(forms[form] || []))
 end

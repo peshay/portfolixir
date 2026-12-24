@@ -9,8 +9,8 @@ defmodule Portfolixir.DocsLookupPagesTest do
   # What a person reads first names no code: the agent's calls, the issue
   # trail and the decision records belong to the folded rules.
   @not_for_people [
-    {~r/`/, "code"},
-    {~r/(?<![\w\/(])#\d+/, "an issue number"},
+    {~r/`|^\s*~~~|<(?:code|pre)\b|^(?: {4}|\t)\S/m, "code"},
+    {~r/(?<![\w\/])#\d+/, "an issue number"},
     {~r/\bADR[- ]?\d/, "an ADR number"},
     {~r/\bPortfolixir\.[A-Z]/, "a module"},
     {~r/\b[a-z_]+[?!]?\/\d\b/, "a function"},
@@ -33,7 +33,8 @@ defmodule Portfolixir.DocsLookupPagesTest do
   # - The first part shows the screen (the screenshot include); the second
   #   lists at least three tasks, each a link.
   # - The first two parts name no code, function, module, API route, MCP
-  #   tool, environment variable, issue, ADR or sprint (link targets aside).
+  #   tool, environment variable, issue, ADR or sprint: not in a fenced
+  #   block, not in a picture's caption. A link's target is no text.
   # - Every heading of the moved rules stands under the third part, one
   #   level down, and the layout loads the script that folds them.
   test "every look-up page has its three parts in order, the first two for people" do
@@ -41,33 +42,8 @@ defmodule Portfolixir.DocsLookupPagesTest do
     assert length(pages) == 28
 
     for path <- pages do
-      lang = if String.starts_with?(path, "docs/de/"), do: "de", else: "en"
-      [first, second, third] = Map.fetch!(@parts, lang)
-      text = path |> File.read!() |> prose()
-
-      assert Regex.scan(~r/^## (.+)$/m, text, capture: :all_but_first) ==
-               [[first], [second], [third]],
-             "#{path}: the h2s are not the three parts of a look-up page"
-
-      [before_rules, rules] = String.split(text, "\n## #{third}\n", parts: 2)
-      [_front, for_people] = String.split(before_rules, "\n## #{first}\n", parts: 2)
-      [see, can_do] = String.split(for_people, "\n## #{second}\n", parts: 2)
-
-      assert see =~ "{% include screenshot.html", "#{path}: the first part shows no screen"
-
-      tasks = Regex.scan(~r/^- \[[^\]]+\]\([^)\s]+\)$/m, can_do)
-      assert length(tasks) >= 3, "#{path}: the second part lists fewer than three tasks"
-
-      visible =
-        for_people
-        |> String.replace(~r/\]\([^)\s]*\)/, "]")
-        |> String.replace(~r/\{%.*?%\}/s, "")
-
-      for {pattern, what} <- @not_for_people do
-        refute visible =~ pattern, "#{path}: the first two parts name #{what}"
-      end
-
-      assert rules =~ ~r/^### /m, "#{path}: no rule stands under the third part"
+      language = if String.starts_with?(path, "docs/de/"), do: "de", else: "en"
+      assert {path, problems(File.read!(path), language)} == {path, []}
     end
 
     layout = File.read!("docs/_layouts/docs.html")
@@ -75,7 +51,97 @@ defmodule Portfolixir.DocsLookupPagesTest do
     assert File.exists?("docs/assets/docs-fold.js")
   end
 
-  # The page's text with fenced code taken out, so a `## ` inside code is no
-  # heading.
-  defp prose(markdown), do: String.replace(markdown, ~r/```.*?```/s, "")
+  # The check above, attacked: a sound page changed in one place (the test
+  # review, G-111, G-112).
+  test "a look-up page that is not for people first is refused" do
+    page = """
+    ---
+    title: Quotes
+    ---
+
+    ## What you see here
+
+    The closes of a security, undetermined ones first.
+
+    {% include screenshot.html name="quotes" alt="The page" caption="The closes" %}
+
+    ## What you can do
+
+    - [Fetch a close](/guides/targets.html#961)
+    - [Read a close](#closes)
+    - [Correct a close](#closes)
+
+    ## How it is calculated
+
+    ### Closes
+
+    ```bash
+    ## a comment
+    curl "$PORTFOLIXIR_URL/api/v1/quotes"
+    ```
+    """
+
+    assert problems(page, "en") == []
+
+    code = "the first two parts name code"
+    issue = "the first two parts name an issue number"
+
+    for {what, text, changed, problem} <- [
+          {"a call in a fence", "## How it is calculated\n",
+           "```bash\ncurl localhost\n```\n\n## How it is calculated\n", code},
+          {"a call in a fence of tildes", "## How it is calculated\n",
+           "~~~\ncurl localhost\n~~~\n\n## How it is calculated\n", code},
+          {"an indented call", "## How it is calculated\n",
+           "    curl localhost\n\n## How it is calculated\n", code},
+          {"code in a caption", "caption=\"The closes\"", "caption=\"The `closes`\"", code},
+          {"an issue in parentheses", "ones first.", "ones first (#961).", issue},
+          {"an issue in a sentence", "ones first.", "ones first since #961.", issue},
+          {"no picture", ~r/\{%.*%\}/, "", "the first part shows no screen"},
+          {"two tasks", "- [Read a close](#closes)\n", "",
+           "the second part lists fewer than three tasks"},
+          {"no rule", "### Closes", "Closes", "no rule stands under the third part"},
+          {"a text before the first part", "## What you see here",
+           "Hello.\n\n## What you see here", "a text stands before the first part"},
+          {"a part too many", "### Closes", "## Closes",
+           "the h2s are not the three parts of a look-up page"}
+        ] do
+      changed = String.replace(page, text, changed, global: false)
+      assert {what, problems(changed, "en")} == {what, [problem]}
+    end
+  end
+
+  # What a page breaks of the rules above. Only the headings are read without
+  # the fenced blocks, where a `## ` is no heading.
+  defp problems(markdown, language) do
+    [first, second, third] = Map.fetch!(@parts, language)
+    unfenced = String.replace(markdown, ~r/^```.*?^```/ms, "")
+
+    if Regex.scan(~r/^## (.+)$/m, unfenced, capture: :all_but_first) ==
+         [[first], [second], [third]] do
+      [front, rest] = String.split(markdown, "\n## #{first}\n", parts: 2)
+      [see, rest] = String.split(rest, "\n## #{second}\n", parts: 2)
+      [can_do, rules] = String.split(rest, "\n## #{third}\n", parts: 2)
+
+      visible = String.replace(see <> "\n" <> can_do, ~r/\]\([^)\s]*\)/, "]")
+      tasks = Regex.scan(~r/^- \[[^\]]+\]\([^)\s]+\)$/m, can_do)
+
+      missing =
+        for {true, problem} <- [
+              {not (front =~ ~r/\A---\n.*\n---\s*\z/s), "a text stands before the first part"},
+              {not (see =~ "{% include screenshot.html"), "the first part shows no screen"},
+              {length(tasks) < 3, "the second part lists fewer than three tasks"},
+              {not (rules =~ ~r/^### /m), "no rule stands under the third part"}
+            ],
+            do: problem
+
+      named =
+        for {pattern, what} <- @not_for_people,
+            visible =~ pattern,
+            do: "the first two parts name #{what}"
+
+      missing ++ named
+    else
+      ["the h2s are not the three parts of a look-up page"]
+    end
+  end
 end

@@ -67,10 +67,11 @@ A guide has a lead paragraph, then "What you need", the steps, one note,
 numbered list followed by `{: .doc-steps}`; each step opens with its action
 in bold. A label a step quotes is written exactly as the screen shows it,
 "…" in English and „…“ in German, and `docs_guides_test.exs` holds every
-such label to the app's translation catalogue. The older buckets-and-views
-guide works through use cases and names its controls in bold instead; in its
-steps bold is a control's name and nothing else, and the same test holds
-those. The note is
+such label, on every page of the guides, to the app's translation catalogue.
+The older guides buckets-and-views and own-rules work through use cases and
+questions and name their controls in bold instead; in their lists bold is a
+control's name, or the sentence that opens a bullet, and nothing else, and
+the same test holds those. A new guide takes the numbered list. The note is
 `{% raw %}{% include callout.html text="…" %}{% endraw %}`.
 
 The navigation (`docs/_data/navigation.yml` and `navigation_de.yml`) lists

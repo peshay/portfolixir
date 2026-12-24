@@ -106,6 +106,29 @@ async function headingNearTop(browser, path, tip, viewport, label) {
   await leave(page);
 }
 
+// A section's ⓘ, on Risk's "Own rules": beside its heading, its panel inside
+// a phone's screen and as wide as its rule says where a screen has the room
+// (UX-DR11, Sprint 22 U1).
+async function sectionHeading(browser) {
+  const tip = "#policy-rules .section-title details.metric-tooltip";
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  await ready(page, "/risk");
+  assertInside("Risk's Own rules ⓘ at 390", await openAndMeasure(page, tip));
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await settle(page);
+  const wide = await page.$eval(tip, (el) => {
+    const heading = el.closest(".section-title").querySelector("h2, h3").getBoundingClientRect();
+    const mark = el.querySelector("summary").getBoundingClientRect();
+    return {
+      beside: mark.left >= heading.right - 0.5 && mark.top < heading.bottom && heading.top < mark.bottom,
+      width: el.querySelector("p").getBoundingClientRect().width
+    };
+  });
+  check(wide.beside, "Risk's Own rules ⓘ at 1280: it does not stand beside its heading");
+  check(wide.width === 26 * 16, "Risk's Own rules ⓘ at 1280: its panel is " + wide.width + " px wide");
+  await leave(page);
+}
+
 // PR 2's closing act (board ux-design-2026-11-12-sprint29/06 ⑬): a
 // section's ⓘ on its basis line (Wealth's positions at 390 px) opens under
 // its line, so it never covers the sentence it explains; where the window
@@ -164,14 +187,7 @@ async function basisLine(browser) {
         { width: 1280, height: 900 },
         "Snapshots' heading ⓘ at 1280"
       ),
-    () =>
-      headingNearTop(
-        browser,
-        "/risk",
-        "#policy-rules .section-title details.metric-tooltip",
-        { width: 390, height: 844 },
-        "Risk's Own rules ⓘ at 390"
-      ),
+    () => sectionHeading(browser),
     () => basisLine(browser)
   ];
   const errors = [];

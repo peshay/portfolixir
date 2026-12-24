@@ -2,7 +2,7 @@ defmodule PortfolixirWeb.PrivacyModeTest do
   # Sprint 26 P1 (I22, FR-51; plan D-4): the privacy mode's switch, per
   # browser in a signed preference cookie, and the mask on the server for a
   # LiveView's first (disconnected) render and its connected one alike. The
-  # formatters' half is test/portfolixir_web/privacy_mode_format_test.exs;
+  # formatters' half is test/portfolixir_web/format_test.exs;
   # every page of the shell is walked in a real browser by
   # test/browser/privacy_leak_test.exs.
   use PortfolixirWeb.ConnCase, async: false

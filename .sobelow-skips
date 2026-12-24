@@ -10,8 +10,8 @@
 # and sets HSTS (PortfolixirWeb.OptionalSsl; D-2 of the Sprint 11 plan, #382).
 # sobelow 0.16 clears the check only for TLS forced in prod.exs, so this entry
 # waives it for good: its fingerprint names line 0 and never changes. The
-# posture is pinned by ci_test.exs ("prod.exs states the HTTPS posture") and
-# session_hardening_test.exs (the PHX_FORCE_SSL opt-in).
+# posture is pinned by release_config_test.exs ("prod.exs ... forces no HTTPS")
+# and session_hardening_test.exs (the PHX_FORCE_SSL opt-in).
 #
 # Config.CSWH (lib/portfolixir_web/endpoint.ex): the LiveView socket inherits
 # the endpoint's check_origin, which config/runtime.exs sets in a release to

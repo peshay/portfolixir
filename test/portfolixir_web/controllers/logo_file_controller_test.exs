@@ -8,8 +8,12 @@ defmodule PortfolixirWeb.LogoFileControllerTest do
   # Acceptance criteria:
   # - A stored .png, .jpg and .webp answer 200 with image/png, image/jpeg and
   #   image/webp, and nosniff.
-  # - An uppercase or unknown extension answers 404.
+  # - A name the store does not write answers 404 although it leads to a file:
+  #   an uppercase or unknown extension, a path into or out of a folder. So
+  #   does a logo that is not stored.
   use PortfolixirWeb.ConnCase
+
+  import Portfolixir.LogoFixtures, only: [logo_dir!: 0]
 
   alias Portfolixir.Catalog.LogoStore
 
@@ -20,18 +24,10 @@ defmodule PortfolixirWeb.LogoFileControllerTest do
   }
 
   setup do
-    tmp =
-      Path.join(System.tmp_dir!(), "portfolixir-logo-serve-#{System.unique_integer([:positive])}")
-
-    File.mkdir_p!(tmp)
+    tmp = logo_dir!()
     previous = Application.get_env(:portfolixir, LogoStore, [])
     Application.put_env(:portfolixir, LogoStore, Keyword.put(previous, :storage_dir, tmp))
-
-    on_exit(fn ->
-      Application.put_env(:portfolixir, LogoStore, previous)
-      File.rm_rf(tmp)
-    end)
-
+    on_exit(fn -> Application.put_env(:portfolixir, LogoStore, previous) end)
     %{tmp: tmp}
   end
 
@@ -49,8 +45,13 @@ defmodule PortfolixirWeb.LogoFileControllerTest do
 
     File.write!(Path.join(tmp, "7.PNG"), @bytes["png"])
     File.write!(Path.join(tmp, "7.svg"), "<svg/>")
+    File.mkdir!(Path.join(tmp, "below"))
+    File.write!(Path.join(tmp, "below/7.png"), @bytes["png"])
 
-    assert conn |> get("/security_logos/7.PNG") |> response(404)
-    assert conn |> get("/security_logos/7.svg") |> response(404)
+    round_about = "..%2F#{Path.basename(tmp)}%2F7.png"
+
+    for name <- ["7.PNG", "7.svg", "below%2F7.png", round_about, "8.png"] do
+      assert get(conn, "/security_logos/#{name}").status == 404, name
+    end
   end
 end

@@ -9,6 +9,7 @@ defmodule PortfolixirWeb.BrowserWalk do
 
   alias Ecto.Adapters.SQL.Sandbox
   alias Portfolixir.DataCase
+  alias PortfolixirWeb.PreferenceCookieHelpers
   alias PortfolixirWeb.TestListener
 
   @doc """
@@ -45,6 +46,21 @@ defmodule PortfolixirWeb.BrowserWalk do
       Sandbox.start_owner!(Portfolixir.Repo, shared: true, ownership_timeout: ownership_timeout)
 
     on_exit(fn -> DataCase.stop_sandbox(long_owner) end)
+  end
+
+  @doc """
+  The value of the language cookie for each language, signed as the app signs
+  it, for the script to set in the browser.
+  """
+  @spec locales() :: %{String.t() => String.t()}
+  def locales do
+    Map.new(["en", "de"], fn locale ->
+      {locale,
+       "portfolixir_locale"
+       |> PreferenceCookieHelpers.cookie_pair(locale)
+       |> String.split("=", parts: 2)
+       |> List.last()}
+    end)
   end
 
   @doc """

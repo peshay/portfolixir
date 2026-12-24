@@ -1,8 +1,10 @@
 defmodule PortfolixirWeb.ErrorViewTest do
-  # Not async: the oversized-body requests allocate a few megabytes each.
+  # Not async: one case sets the logger's level.
   use PortfolixirWeb.ConnCase, async: false
 
   import ExUnit.CaptureLog
+  import PortfolixirWeb.PageHelpers, only: [squish: 1]
+  import PortfolixirWeb.PreferenceCookieHelpers, only: [german: 1]
 
   alias Phoenix.HTML.Safe
   alias Phoenix.LiveView.Rendered
@@ -29,49 +31,74 @@ defmodule PortfolixirWeb.ErrorViewTest do
   # - Nothing the refused request carried, its password, a value under any
   #   other name or its body, reaches the log, even at the debug level.
   describe "the browser's error pages" do
-    test "a form posted without its CSRF token answers 403 with a status line", %{conn: conn} do
-      password = "error-page-" <> Integer.to_string(System.unique_integer([:positive]))
+    test "every status answers its number and its reason, as a page", %{conn: conn} do
+      browser = put_req_header(conn, "accept", "text/html")
+      as_json = put_req_header(browser, "content-type", "application/json")
 
-      {403, _headers, body} =
-        assert_error_sent(403, fn ->
-          post(with_csrf(conn), "/login", %{"password" => password})
-        end)
+      rows = [
+        {"a form without its CSRF token", "403 · Forbidden",
+         fn ->
+           assert_error_sent(403, fn -> post(with_csrf(conn), "/login", %{"password" => "x"}) end)
+         end},
+        {"an unreadable body", "400 · Bad Request",
+         fn -> assert_error_sent(400, fn -> post(as_json, "/login", "{") end) end},
+        {"a format the address does not serve", "406 · Not Acceptable",
+         fn ->
+           assert_error_sent(406, fn ->
+             conn |> put_req_header("accept", "application/xml") |> get("/")
+           end)
+         end},
+        {"a body over the server's bound", "413 · Content Too Large",
+         fn -> assert_error_sent(413, fn -> post(as_json, "/login", oversized_json()) end) end},
+        {"an unknown address", "404 · Not Found", fn -> answered(get(conn, "/no-such-page")) end}
+      ]
 
-      assert status_line(body) == "403 · Forbidden"
-      refute body =~ password
+      for {name, line, request} <- rows do
+        {status, headers, body} = request.()
 
-      # What the adapter logs is the original error, and its message holds
-      # nothing the request carried.
-      error =
-        assert_raise Plug.CSRFProtection.InvalidCSRFTokenError, fn ->
-          post(with_csrf(conn), "/login", %{"password" => password})
-        end
+        assert String.starts_with?(line, "#{status} · "), name
+        assert status_line(body) == line, name
+        assert {"content-type", "text/html; charset=utf-8"} in headers, name
+      end
 
-      refute Exception.message(error) =~ password
+      # No address answers 500, so its page is drawn as the endpoint draws it.
+      assert status_line(ErrorView.render("500.html", %{conn: conn})) ==
+               "500 · Internal Server Error"
     end
 
-    test "a refused request leaves its password and its body out of the log", %{conn: conn} do
-      secret = "error-log-" <> Integer.to_string(System.unique_integer([:positive]))
+    test "nothing a refused request carried reaches its page, its error or the log",
+         %{conn: conn} do
+      secret = "error-page-" <> Integer.to_string(System.unique_integer([:positive]))
       level = Logger.level()
       Logger.configure(level: :debug)
       on_exit(fn -> Logger.configure(level: level) end)
 
+      login = fn ->
+        post(with_csrf(conn), "/login", %{
+          "session" => %{"password" => secret},
+          "pass" => secret,
+          "lines" => [%{"amount" => secret}]
+        })
+      end
+
       log =
         capture_log([level: :debug], fn ->
-          assert_error_sent(403, fn ->
-            post(with_csrf(conn), "/login", %{
-              "session" => %{"password" => secret},
-              "pass" => secret,
-              "lines" => [%{"amount" => secret}]
-            })
-          end)
+          {403, _headers, body} = assert_error_sent(403, login)
+          refute body =~ secret
 
-          assert_error_sent(413, fn ->
-            conn
-            |> put_req_header("accept", "text/html")
-            |> put_req_header("content-type", "application/json")
-            |> post("/login", oversized_json(secret))
-          end)
+          # What the adapter logs is the original error, not a rendering crash.
+          error = assert_raise Plug.CSRFProtection.InvalidCSRFTokenError, login
+          refute Exception.message(error) =~ secret
+
+          {413, _headers, body} =
+            assert_error_sent(413, fn ->
+              conn
+              |> put_req_header("accept", "text/html")
+              |> put_req_header("content-type", "application/json")
+              |> post("/login", oversized_json(secret))
+            end)
+
+          refute body =~ secret
         end)
 
       # The log was written, down to the conversion of each error to its status.
@@ -79,49 +106,9 @@ defmodule PortfolixirWeb.ErrorViewTest do
       assert log =~ "to 413 response"
       # The names stay, the values do not.
       assert log =~ ~s("amount" => "[FILTERED]")
+      # The names stay, the values do not.
+      assert log =~ ~s("amount" => "[FILTERED]")
       refute log =~ secret
-    end
-
-    test "an unreadable body answers 400", %{conn: conn} do
-      {400, _headers, body} =
-        assert_error_sent(400, fn ->
-          conn
-          |> put_req_header("accept", "text/html")
-          |> put_req_header("content-type", "application/json")
-          |> post("/login", "{")
-        end)
-
-      assert status_line(body) == "400 · Bad Request"
-    end
-
-    test "a format the address does not serve answers 406", %{conn: conn} do
-      {406, _headers, body} =
-        assert_error_sent(406, fn ->
-          conn |> put_req_header("accept", "application/xml") |> get("/")
-        end)
-
-      assert status_line(body) == "406 · Not Acceptable"
-    end
-
-    test "a body over the server's bound answers 413", %{conn: conn} do
-      {413, headers, body} =
-        assert_error_sent(413, fn ->
-          conn
-          |> put_req_header("accept", "text/html")
-          |> put_req_header("content-type", "application/json")
-          |> post("/login", oversized_json())
-        end)
-
-      assert status_line(body) == "413 · Content Too Large"
-      assert {"content-type", "text/html; charset=utf-8"} in headers
-    end
-
-    test "404 and 500 carry their number through the same clause", %{conn: conn} do
-      assert conn |> get("/no-such-page") |> html_response(404) |> status_line() ==
-               "404 · Not Found"
-
-      assert status_line(ErrorView.render("500.html", %{conn: conn})) ==
-               "500 · Internal Server Error"
     end
 
     test "the status line follows the page's language, even before the router ran",
@@ -130,10 +117,7 @@ defmodule PortfolixirWeb.ErrorViewTest do
       {403, _headers, body} =
         assert_error_sent(403, fn ->
           conn
-          |> PortfolixirWeb.PreferenceCookieHelpers.put_preference_cookie(
-            "portfolixir_locale",
-            "de"
-          )
+          |> german()
           |> with_csrf()
           |> post("/login", %{"password" => "x"})
         end)
@@ -164,10 +148,7 @@ defmodule PortfolixirWeb.ErrorViewTest do
         de =
           conn
           |> Map.put(:secret_key_base, PortfolixirWeb.Endpoint.config(:secret_key_base))
-          |> PortfolixirWeb.PreferenceCookieHelpers.put_preference_cookie(
-            "portfolixir_locale",
-            "de"
-          )
+          |> german()
 
         assert status_line(ErrorView.render(template, %{conn: de})) == line
       end
@@ -186,7 +167,8 @@ defmodule PortfolixirWeb.ErrorViewTest do
   # - The HTML error body is a document in the page's language that declares
   #   both colour schemes and loads the app's stylesheet, whose theme tokens
   #   give it its background, text colour and font; the status line is one
-  #   element on the page's side gutter, and nothing else is added.
+  #   element, and nothing else is added (its gutter is measured in
+  #   `test/browser/control_states_test.exs`).
   # - It applies the operator's stored light, dark and accent choice through
   #   a script the page's policy admits: served by the instance without a
   #   session, never inline, and the very code the root layout runs inline.
@@ -195,10 +177,7 @@ defmodule PortfolixirWeb.ErrorViewTest do
       {403, _headers, body} =
         assert_error_sent(403, fn ->
           conn
-          |> PortfolixirWeb.PreferenceCookieHelpers.put_preference_cookie(
-            "portfolixir_locale",
-            "de"
-          )
+          |> german()
           |> with_csrf()
           |> post("/login", %{"password" => "x"})
         end)
@@ -212,9 +191,6 @@ defmodule PortfolixirWeb.ErrorViewTest do
       assert Floki.find(doc, "script:not([src])") == []
       assert doc |> Floki.find("title") |> Floki.text() == "403 · Zugriff verweigert"
       assert [_one] = Floki.find(doc, ~s(body > .error-page[data-role="error-status"]))
-
-      css = File.read!("priv/static/app.css")
-      assert css =~ ~r/\.error-page\s*\{[^}]*padding:\s*var\(--space-4\)/
     end
 
     test "the theme script is served without a session and is the root layout's own", %{
@@ -249,50 +225,43 @@ defmodule PortfolixirWeb.ErrorViewTest do
   #   in the same shape.
   # - Every status renders through one JSON clause, in English whatever the
   #   request's language.
-  describe "the API's error answers" do
-    test "an unreadable body answers 400 in the API's error shape", %{conn: conn} do
-      {400, _headers, body} =
-        assert_error_sent(400, fn ->
-          conn
-          |> put_req_header("accept", "application/json")
-          |> put_req_header("content-type", "application/json")
-          |> post("/api/v1/portfolios", "{")
-        end)
+  test "the API's error answers carry their status and detail, in English", %{conn: conn} do
+    api =
+      conn
+      |> put_req_header("accept", "application/json")
+      |> put_req_header("accept-language", "de")
 
-      assert Jason.decode!(body) == %{"errors" => %{"detail" => "Bad Request"}}
+    as_json = put_req_header(api, "content-type", "application/json")
+
+    rows = [
+      {"an unreadable body", 400, "Bad Request",
+       fn -> assert_error_sent(400, fn -> post(as_json, "/api/v1/portfolios", "{") end) end},
+      {"a body over the server's bound", 413, "Content Too Large",
+       fn ->
+         assert_error_sent(413, fn -> post(as_json, "/api/v1/portfolios", oversized_json()) end)
+       end},
+      {"an unknown route", 404, "Not Found",
+       fn -> answered(get(api, "/api/v1/no-such-route")) end}
+    ]
+
+    for {name, status, detail, request} <- rows do
+      assert {^status, _headers, body} = request.(), name
+      assert Jason.decode!(body) == %{"errors" => %{"detail" => detail}}, name
     end
 
-    test "a body over the server's bound answers 413 in the API's error shape",
-         %{conn: conn} do
-      {413, _headers, body} =
-        assert_error_sent(413, fn ->
-          conn
-          |> put_req_header("accept", "application/json")
-          |> put_req_header("accept-language", "de")
-          |> put_req_header("content-type", "application/json")
-          |> post("/api/v1/portfolios", oversized_json())
-        end)
-
-      assert Jason.decode!(body) == %{"errors" => %{"detail" => "Content Too Large"}}
-    end
-
-    test "an unknown API route answers 404 in the API's error shape", %{conn: conn} do
-      response =
-        conn |> put_req_header("accept", "application/json") |> get("/api/v1/no-such-route")
-
-      assert json_response(response, 404) == %{"errors" => %{"detail" => "Not Found"}}
-    end
-
-    test "every status renders through the one JSON clause" do
-      for {template, detail} <- [
-            {"403.json", "Forbidden"},
-            {"406.json", "Not Acceptable"},
-            {"500.json", "Internal Server Error"}
-          ] do
-        assert ErrorView.render(template, %{}) == %{errors: %{detail: detail}}
-      end
+    # The statuses no API route answers this way render through the same clause.
+    for {template, detail} <- [
+          {"403.json", "Forbidden"},
+          {"406.json", "Not Acceptable"},
+          {"500.json", "Internal Server Error"}
+        ] do
+      assert ErrorView.render(template, %{}) == %{errors: %{detail: detail}}, template
     end
   end
+
+  # An answer the endpoint gave without raising, as `assert_error_sent/2`
+  # answers one it raised for.
+  defp answered(conn), do: {conn.status, conn.resp_headers, conn.resp_body}
 
   # The one line the error page says: its status and reason. A direct render
   # is a template, what the endpoint sends is its HTML.
@@ -305,8 +274,6 @@ defmodule PortfolixirWeb.ErrorViewTest do
     |> Floki.find(~s([data-role="error-status"]))
     |> Floki.text()
   end
-
-  defp squish(text), do: text |> String.split() |> Enum.join(" ")
 
   # ConnTest skips CSRF protection by default; these requests keep it on.
   defp with_csrf(conn), do: Plug.Conn.put_private(conn, :plug_skip_csrf_protection, false)

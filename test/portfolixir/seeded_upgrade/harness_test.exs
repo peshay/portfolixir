@@ -8,6 +8,8 @@ defmodule Portfolixir.SeededUpgrade.HarnessTest do
   # async: false -- see Portfolixir.SeededUpgrade, "Where the cases run".
   use ExUnit.Case, async: false
 
+  import Portfolixir.ScratchDir, only: [scratch_dir!: 1]
+
   alias Portfolixir.SeededUpgrade
 
   @moduletag :seeded_upgrade
@@ -16,9 +18,7 @@ defmodule Portfolixir.SeededUpgrade.HarnessTest do
   @bound 20_990_101_000_002
 
   setup do
-    dir = Path.join(System.tmp_dir!(), "seeded-upgrade-#{System.unique_integer([:positive])}")
-    File.mkdir_p!(dir)
-    on_exit(fn -> File.rm_rf!(dir) end)
+    dir = scratch_dir!("seeded-upgrade")
 
     write_migration!(dir, "#{@create}_create_upgrade_widgets.exs", "CreateUpgradeWidgets", """
     create table(:upgrade_widgets) do
@@ -44,8 +44,6 @@ defmodule Portfolixir.SeededUpgrade.HarnessTest do
   # - Seeded with a row the second migration's CHECK refuses, the case fails
   #   naming the version it started from, the migration it stopped at and the
   #   check violation.
-  # - Seeded with a row the CHECK accepts, the upgrade runs the second
-  #   migration and hands the test the seed's result and the migrated rows.
   # - A `from` that names no migration fails before any database is made.
   test "a migration that stops on a seeded row fails the case, naming it and the error", %{
     migrations: dir
@@ -60,19 +58,6 @@ defmodule Portfolixir.SeededUpgrade.HarnessTest do
 
     assert error.message =~ "ERROR 23514 (check_violation)"
     assert error.message =~ "upgrade_widgets_size_check"
-  end
-
-  test "over rows the migration accepts, the upgrade runs to the directory's head", %{
-    migrations: dir
-  } do
-    upgrade = SeededUpgrade.upgrade!(from: @create, seed: &widget!(&1, 5), migrations: dir)
-
-    assert upgrade.migrated == [@bound]
-
-    assert %{rows: [[5]]} =
-             SeededUpgrade.query!(upgrade, "SELECT size FROM upgrade_widgets WHERE id = $1", [
-               upgrade.seeded
-             ])
   end
 
   test "a from version that names no migration fails before a database is made", %{

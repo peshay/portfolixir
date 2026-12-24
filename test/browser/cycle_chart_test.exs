@@ -14,7 +14,7 @@ defmodule PortfolixirWeb.Browser.CycleChartTest do
   # browser's requests start. Synthetic data only, no external network.
   use PortfolixirWeb.ConnCase, async: false
 
-  import Portfolixir.CycleFixtures, only: [synthetic_cycle_coin!: 0]
+  import Portfolixir.CycleFixtures, only: [chain_state!: 2, synthetic_cycle_coin!: 1]
 
   @moduletag :browser
   @moduletag timeout: 300_000
@@ -50,11 +50,18 @@ defmodule PortfolixirWeb.Browser.CycleChartTest do
   # - at 390 px each bar label stands over its controls (board 07 ⑧);
   # - every cycle label shown is at least 7 CSS px tall;
   # - the four halvings and the next low's band are drawn;
-  # - in the privacy mode the axis is in percent and no price shows.
+  # - in the privacy mode the axis is in percent and no price shows;
+  # - at 1200 px the bands table fits its frame, and a figure of it or of the
+  #   interval table never breaks over two lines;
+  # - „Jetzt lesen“, waiting because the chain was just read, is muted, takes
+  #   no press and follows its health line, which is as wide as its text, in
+  #   the bar and in „Bearbeiten“ (board 07 ⑨).
   test "the cycles fit at 1200 and 390 px, in both themes and the privacy mode", %{
     base_url: base_url
   } do
-    coin = synthetic_cycle_coin!()
+    now = DateTime.truncate(DateTime.utc_now(), :second)
+    chain_state!(:bitcoin, %{source_host: "mempool.space", last_tried_at: now, last_ok_at: now})
+    coin = synthetic_cycle_coin!(chain: :bitcoin)
 
     {output, status} =
       System.cmd("node", [@script, base_url <> "/securities/#{coin.id}?tab=chart"],

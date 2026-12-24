@@ -20,6 +20,8 @@ defmodule PortfolixirWeb.Browser.ControlBarTest do
   import Portfolixir.WorldFixtures,
     only: [base_world: 1, buy!: 3, create_security!: 1, deposit!: 3, put_quotes!: 2]
 
+  import PortfolixirWeb.BrowserWalk, only: [locales: 0]
+
   import Ecto.Query
 
   alias Ecto.Adapters.SQL.Sandbox
@@ -29,7 +31,6 @@ defmodule PortfolixirWeb.Browser.ControlBarTest do
   alias Portfolixir.Classifications.Classification
   alias Portfolixir.Ledger.Transaction
   alias Portfolixir.Repo
-  alias PortfolixirWeb.PreferenceCookieHelpers
 
   @moduletag :browser
   @moduletag timeout: 180_000
@@ -68,16 +69,6 @@ defmodule PortfolixirWeb.Browser.ControlBarTest do
     {result, output}
   end
 
-  defp locales do
-    Map.new(["en", "de"], fn locale ->
-      {locale,
-       "portfolixir_locale"
-       |> PreferenceCookieHelpers.cookie_pair(locale)
-       |> String.split("=", parts: 2)
-       |> List.last()}
-    end)
-  end
-
   # Issue 1435 (Sprint 29 L1; board
   # `ux-design-2026-11-12-sprint29/06-control-bar`, inventory §1 row 1).
   #
@@ -96,8 +87,11 @@ defmodule PortfolixirWeb.Browser.ControlBarTest do
   #   bar is the label column (A): every label at the bar's left edge, every
   #   control 10 px after the widest label (±1 px).
   # - At 390 and 320 px every label stands above its control, both at the
-  #   bar's left edge (B): its floor of 380 px since PR 2's closing act
+  #   bar's left edge (B), 4 px between the two and 10 px down to the next
+  #   label (±1 px): its floor of 380 px since PR 2's closing act
   #   (board 06 ⑮), where the label column needs 357 px in DejaVu Sans.
+  # - Every control, a select with short options too, is as wide as its
+  #   content, never as wide as its column.
   # - No control leaves the bar, and the page never scrolls sideways.
   test "the stacked chart's bar keeps its line, its label column and its labels above",
        %{base_url: base_url} do

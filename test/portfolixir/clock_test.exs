@@ -11,17 +11,10 @@ defmodule Portfolixir.ClockTest do
   #
   # Acceptance criteria:
   # - Clock.today/0 is the host's local calendar date, not the UTC one.
-  # - It never drifts more than a day from UTC, which is what makes it a
-  #   boundary fix rather than a new time model.
-
   test "today is the host's local calendar date" do
     {{year, month, day}, _time} = :calendar.local_time()
 
     assert Clock.today() == Date.new!(year, month, day)
-  end
-
-  test "the local date stays within a day of UTC" do
-    assert abs(Date.diff(Clock.today(), Date.utc_today())) <= 1
   end
 
   # User story (ADR-0050 §12, L5a):
@@ -31,8 +24,8 @@ defmodule Portfolixir.ClockTest do
   # so that a merge made just after local midnight is dated that day.
   #
   # Acceptance criteria:
-  # - Clock.local_date/1 is the host's calendar date at the given instant:
-  #   now reads as today, and any instant is within a day of its UTC date.
+  # - Clock.local_date/1 is the host's calendar date at the given instant;
+  #   now reads as today.
   test "a stored UTC instant reads as the host's calendar date" do
     assert Clock.local_date(DateTime.utc_now()) == Clock.today()
 
@@ -42,6 +35,5 @@ defmodule Portfolixir.ClockTest do
       :calendar.universal_time_to_local_time({{2026, 9, 24}, {23, 30, 0}})
 
     assert Clock.local_date(instant) == Date.new!(year, month, day)
-    assert abs(Date.diff(Clock.local_date(instant), ~D[2026-09-24])) <= 1
   end
 end

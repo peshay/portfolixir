@@ -60,16 +60,16 @@ elsewhere, read in the rule's view.
 - **The subject follows the measure.** The **Subject** list offers only what
   the chosen measure can be read for, so the dialog cannot save a pair that
   has no figure.
-- **A security's weight** is its single-name weight, merged across depots —
-  the figure the *Largest single names* table shows.
-- **A security's drift** needs one more choice, **Plan of the classification**:
-  a position target lives in one classification's plan, and the drift is only
-  one figure once the plan is named.
+- **What a security's weight is.** Its single-name weight, merged across
+  depots — the figure the *Largest single names* table shows.
+- **A security's drift needs one more choice.** Pick the **Plan of the
+  classification**: a position target lives in one classification's plan, and
+  the drift is only one figure once the plan is named.
 - **A bucket is capped through a view.** "The speculative bucket stays under
   5 % of everything" is a **Weight** cap whose subject is the view that
   selects that bucket, written while **Everything** is the active view.
-- **A drawdown reads negative** ("-12.0 %"). "Never more than 20 % down" is
-  therefore a **Floor** at -20. A positive line is refused, because a
+- **A drawdown reads negative.** It stands as "-12.0 %", so "never more than
+  20 % down" is a **Floor** at -20. A positive line is refused, because a
   drawdown never rises above 0.
 
 ## Writing a rule

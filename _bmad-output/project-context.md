@@ -23,7 +23,7 @@ do not assume. Policy: track latest stable (see Dependency Update Policy below).
 
 - **Elixir/Phoenix** — CI (authoritative) runs **Elixir 1.18.5 / OTP 27.3.4.18**,
   the exact patch both images ship (the Hex team's `hexpm/elixir` images, pinned
-  by tag and digest; `ci_test` pins the parity since the 2026-09-24 runtime
+  by tag and digest; `toolchain_test` pins the parity since the 2026-09-24 runtime
   hotfix); local toolchains may be newer. Do not use language features beyond
   the CI version.
 - **LiveView 1.2.8 / Phoenix 1.8.9** (ADR-0037, accepted 2026-08-04 — taken as
@@ -180,11 +180,13 @@ that, the repo-specific mechanics:
   invalid samples — extending the import means adding both kinds. All other
   test data is built inline through public context functions; there is no
   central fixtures module — keep it that way.
-- **Meta-tests guard repo invariants:** `ci_test.exs`, `docs_test.exs`,
-  `workflow_docs_test.exs`, `localization_test.exs` assert on CI workflow
-  content, doc files, and locale completeness. Changes to `.github/`, docs, or
-  UI strings can fail these — update the meta-test together with the change;
-  never delete or skip it.
+- **Meta-tests guard repo invariants:** `ci_test.exs`,
+  `workflow_scripts_test.exs`, `images_test.exs`, `image_scripts_test.exs`,
+  `toolchain_test.exs`, `compose_test.exs`, `docs_test.exs`,
+  `workflow_docs_test.exs` and `localization_test.exs` assert on CI
+  workflows, images, Compose files, doc files, and locale completeness.
+  Changes to `.github/`, docs, or UI strings can fail these — update the
+  meta-test together with the change; never delete or skip it.
 - **Exact Decimal expectations:** `Decimal.equal?/2` or exact serialized
   strings — never float tolerance/delta assertions on money.
 - **Capture local full runs:** `scripts/capture-test-run.sh` tees the complete

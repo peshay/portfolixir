@@ -3,9 +3,10 @@ defmodule PortfolixirWeb.Components.ControlBarTest do
   # Sprint 29 L1; DESIGN.md, amendment of 2026-11-08 "Labelled controls
   # start on one edge", and the anatomy of the control bar; board
   # `ux-design-2026-11-12-sprint29/06-control-bar`, inventory §1 and §2).
-  # The markup is pinned here, the rules it selects in `app.css` below, and
-  # where the boxes land in `test/browser/control_bar_test.exs`; the stacked
-  # chart's bar, its first user, in `stacked_chart_bar_test.exs`.
+  # The markup is pinned here, with a rule in `app.css` for every width a bar
+  # can name; where the boxes land is measured in
+  # `test/browser/control_bar_test.exs`. The stacked chart's bar, its first
+  # user, is in `stacked_chart_bar_test.exs`.
   use ExUnit.Case, async: true
 
   import Phoenix.Component, only: [sigil_H: 2]
@@ -14,22 +15,6 @@ defmodule PortfolixirWeb.Components.ControlBarTest do
   alias PortfolixirWeb.ControlBar
 
   @css File.read!("priv/static/app.css")
-
-  defp rule(selector) do
-    case Regex.run(~r/(?:^|\n)\s*#{Regex.escape(selector)} \{([^}]*)\}/, @css) do
-      [_, body] -> body
-      nil -> flunk("no rule for #{selector}")
-    end
-  end
-
-  # Every container query at `width`, joined: the fold's and the floor's
-  # may share a width in two blocks.
-  defp container_block(width) do
-    case Regex.scan(~r/@container control-bar \(max-width: #{width}px\) \{(.*?)\n\}/s, @css) do
-      [] -> flunk("no container query at #{width} px")
-      blocks -> Enum.map_join(blocks, "\n", fn [_, body] -> body end)
-    end
-  end
 
   defp query(html, selector), do: html |> LazyHTML.from_fragment() |> LazyHTML.query(selector)
 
@@ -204,74 +189,48 @@ defmodule PortfolixirWeb.Components.ControlBarTest do
     end
   end
 
-  # User story (issue 1435; DESIGN.md "Labelled controls start on one
-  # edge"):
-  # As the operator on any page with a bar of labelled controls,
-  # I want the bar to be one line while it fits, a label column when it
-  # wraps (A) and every label above its control where that does not fit
-  # (B),
-  # so that controls under one another always start on one edge.
+  # User story (issue 1435, inventory §2 "When the bar folds"):
+  # As the developer naming a width for a bar,
+  # I want every width the component accepts to have its rule,
+  # so that no bar carries a class the stylesheet does not know.
   #
   # Acceptance criteria:
-  # - The bar is the container `control-bar` and, at rest, one wrapping line:
-  #   each group an inline row of its label (600, 2 px to its right) and its
-  #   control.
-  # - A (the label column): a container query per fold width, and the
-  #   always-folded bar without one, turn the controls into a two-column
-  #   grid (`max-content` labels, controls from the second column's edge,
-  #   10 px apart, the groups `display: contents`).
-  # - B (labels above): a container query per floor width, and the
-  #   always-floored bar, make it one column, 4 px between label and
-  #   control, 6 px under each control; B comes after A, so where both
-  #   match B wins.
-  # - Every control starts at its column's start (`justify-self: start`),
-  #   a select at its own width in A and B; a bare group's control stands in
-  #   the control column.
-  # - The stacked chart's `.stack-bar*` rules are gone: its bar is this
-  #   component.
-  test "app.css lays the bar out as one line, then a label column, then labels above" do
-    assert rule(".control-bar") =~ ~r/container:\s*control-bar \/ inline-size;/
-    assert rule(".control-bar__controls") =~ ~r/display:\s*var\(--control-bar-display, flex\);/
-    assert rule(".control-bar__group") =~ ~r/display:\s*var\(--control-bar-group, inline-flex\);/
+  # - Each `fold` and each `floor` the component renders has its class's rule
+  #   in app.css, inside the container query of that width, or outside any
+  #   for `:always`.
+  # - app.css has no rule for a width the component refuses.
+  test "every width a bar can name has its rule" do
+    queries = Regex.scan(~r/@container control-bar \(max-width: (\d+)px\) \{(.*?)\n\}/s, @css)
+    ruled = for [_, width, block] <- queries, rule <- rules(block), do: {width, rule}
 
-    assert rule(".control-bar__label") =~
-             ~r/margin-right:\s*var\(--control-bar-label-margin, 2px\);/
+    for {width, {_kind, named}} <- ruled, do: assert(named == width)
 
-    assert rule(".control-bar__group > :not(.control-bar__label)") =~ ~r/justify-self:\s*start;/
+    always = Enum.filter(rules(@css), fn {_kind, width} -> width == "always" end)
+    widths = [:always | Enum.to_list(300..1000//10)]
 
-    assert rule(".control-bar__group > select") =~
-             ~r/width:\s*var\(--control-bar-select-width, 100%\);/
+    folds = for width <- widths, renders?(width, :always), do: {"fold", "#{width}"}
+    floors = for width <- widths, renders?(:always, width), do: {"floor", "#{width}"}
 
-    assert rule(".control-bar__group--bare > *") =~ ~r/grid-column:\s*-2 \/ -1;/
+    in_css = Enum.uniq(always ++ Enum.map(ruled, fn {_width, rule} -> rule end))
+    assert Enum.sort(in_css) == Enum.sort(folds ++ floors)
+  end
 
-    column =
-      ~r/--control-bar-display:\s*grid;.*--control-bar-columns:\s*max-content minmax\(0, 1fr\);.*--control-bar-group:\s*contents;/s
+  # The widths a stylesheet's text gives the controls a layout for.
+  defp rules(css) do
+    for [_, kind, width] <-
+          Regex.scan(~r/\.control-bar--(fold|floor)-(\w+) > \.control-bar__controls/, css),
+        do: {kind, width}
+  end
 
-    above =
-      ~r/--control-bar-display:\s*grid;.*--control-bar-columns:\s*minmax\(0, 1fr\);.*--control-bar-control-margin:\s*6px;/s
+  defp renders?(fold, floor) do
+    assigns = %{fold: fold, floor: floor}
 
-    for width <- [560, 760, 780, 860, 900, 960] do
-      assert container_block(width) =~ ".control-bar--fold-#{width} > .control-bar__controls"
-    end
-
-    assert rule(".control-bar--fold-always > .control-bar__controls") =~ column
-    assert container_block(760) =~ column
-
-    for width <- [330, 380, 560] do
-      assert container_block(width) =~ ".control-bar--floor-#{width} > .control-bar__controls"
-    end
-
-    assert container_block(380) =~ above
-    refute @css =~ ~r/\.control-bar--(fold-840|floor-340)\b/
-
-    assert rule(".control-bar--floor-always > .control-bar__controls") =~ above
-    assert container_block(330) =~ above
-
-    # B after A: the floor's rules come later in the file than the fold's.
-    [{fold_at, _}] = Regex.run(~r/\.control-bar--fold-always > /, @css, return: :index)
-    [{floor_at, _}] = Regex.run(~r/\.control-bar--floor-always > /, @css, return: :index)
-    assert floor_at > fold_at
-
-    refute @css =~ ~r/\.stack-bar/
+    rendered_to_string(~H"""
+    <ControlBar.bar fold={@fold} floor={@floor}>
+      <:group label="Account">x</:group>
+    </ControlBar.bar>
+    """) =~ "control-bar--fold-#{fold} control-bar--floor-#{floor}"
+  rescue
+    ArgumentError -> false
   end
 end

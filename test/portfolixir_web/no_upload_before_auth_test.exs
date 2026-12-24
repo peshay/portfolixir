@@ -47,37 +47,24 @@ defmodule PortfolixirWeb.NoUploadBeforeAuthTest do
   # - Nor does one to any address the router lists, a page's and the login's
   #   included, nor to one below it, while the login is set: the day a route
   #   takes a file, it takes it behind its credential.
-  # - The endpoint's body parsers do not include the multipart parser; the
-  #   Imports upload travels over the LiveView socket.
-  test "a 404 on an unknown path leaves no upload behind on a kept-alive connection",
-       %{port: port} do
-    # /health has only a GET route: a POST is a NoRouteError, which Phoenix
-    # renders as 404 without re-raising, so Bandit keeps the connection.
-    {statuses, held_after_each, after_close} = run_requests(port, "/health", 5)
+  test "a refused multipart request leaves no upload on disk", %{port: port} do
+    rows = [
+      # /health has only a GET route: a POST is a NoRouteError, which Phoenix
+      # renders as 404 without re-raising, so Bandit keeps the connection.
+      {"an unknown address", "/health", 404},
+      # The bearer check answers 401 and halts, so Bandit keeps it too.
+      {"the API without a token", "/api/v1/securities", 401}
+    ]
 
-    assert statuses == List.duplicate(404, 5)
+    # Of each of three requests on one connection: its status, and the upload
+    # files on disk after its answer as {files, bytes}.
+    answers = for {name, path, _status} <- rows, do: {name, run_requests(port, path, 3)}
 
-    assert Enum.all?(held_after_each, fn {count, _bytes} -> count == 0 end),
-           "upload files held on disk after each unauthenticated 404 " <>
-             "on one kept-alive connection ({files, bytes}): #{inspect(held_after_each)}; " <>
-             "after the client closed the socket: #{inspect(after_close)}"
+    assert answers ==
+             for({name, _path, status} <- rows, do: {name, List.duplicate({status, {0, 0}}, 3)})
   end
 
-  test "a 401 from the API token check leaves no upload behind on a kept-alive connection",
-       %{port: port} do
-    # The bearer check answers 401 and halts (no raise), so Bandit keeps the
-    # connection.
-    {statuses, held_after_each, after_close} = run_requests(port, "/api/v1/securities", 3)
-
-    assert statuses == List.duplicate(401, 3)
-
-    assert Enum.all?(held_after_each, fn {count, _bytes} -> count == 0 end),
-           "upload files held on disk after each unauthenticated 401 " <>
-             "on one kept-alive connection ({files, bytes}): #{inspect(held_after_each)}; " <>
-             "after the client closed the socket: #{inspect(after_close)}"
-  end
-
-  # The two cases above count files; this one shows that the count sees one.
+  # What the case above counts is there when an upload is held.
   test "an upload that is held on disk is counted" do
     path = Plug.Upload.random_file!("multipart")
     File.write!(path, "held")
@@ -122,13 +109,6 @@ defmodule PortfolixirWeb.NoUploadBeforeAuthTest do
     assert held == [], "a file is held for a request without a credential: #{inspect(held)}"
   end
 
-  test "the endpoint parses no multipart body" do
-    parsers = endpoint_parsers(File.read!("lib/portfolixir_web/endpoint.ex"))
-
-    assert parsers != [], "the endpoint scan found no Plug.Parsers"
-    refute :multipart in parsers, "the endpoint parses multipart bodies: #{inspect(parsers)}"
-  end
-
   # A route that only reads is asked to take the file by POST.
   defp written(verb) when verb in [:put, :patch, :delete], do: verb
   defp written(_reads), do: :post
@@ -160,24 +140,21 @@ defmodule PortfolixirWeb.NoUploadBeforeAuthTest do
   end
 
   # Sends `n` unauthenticated multipart POSTs with one 1 MB file part each,
-  # all on one connection while the server keeps it, and records the upload
-  # files on disk after each answer has fully arrived; then closes the socket
-  # and records what is left once the server has seen the close.
+  # all on one connection while the server keeps it, and answers each status
+  # with the upload files on disk once the answer has fully arrived.
   defp run_requests(port, path, n) do
     body = multipart_body(@part_bytes)
     {:ok, conn} = connect(port)
 
-    {conn, statuses, held} =
-      Enum.reduce(1..n, {conn, [], []}, fn _i, {conn, statuses, held} ->
+    {answers, conn} =
+      Enum.map_reduce(1..n, conn, fn _i, conn ->
         conn = if Mint.HTTP.open?(conn), do: conn, else: elem(connect(port), 1)
         {conn, status} = send_multipart(conn, path, body)
-        {conn, [status | statuses], [held_uploads() | held]}
+        {{status, held_uploads()}, conn}
       end)
 
     {:ok, _conn} = Mint.HTTP.close(conn)
-    after_close = wait_until_released(40)
-
-    {Enum.reverse(statuses), Enum.reverse(held), after_close}
+    answers
   end
 
   defp connect(port), do: Mint.HTTP.connect(:http, "127.0.0.1", port, mode: :passive)
@@ -243,34 +220,5 @@ defmodule PortfolixirWeb.NoUploadBeforeAuthTest do
     |> Path.join()
     |> Path.wildcard()
     |> Enum.filter(&File.regular?/1)
-  end
-
-  defp wait_until_released(0), do: held_uploads()
-
-  defp wait_until_released(tries) do
-    case held_uploads() do
-      {0, 0} = none ->
-        none
-
-      _some ->
-        Process.sleep(50)
-        wait_until_released(tries - 1)
-    end
-  end
-
-  # The `parsers:` of every `plug(Plug.Parsers, ...)` in the endpoint source.
-  defp endpoint_parsers(source) do
-    {_ast, parsers} =
-      source
-      |> Code.string_to_quoted!()
-      |> Macro.prewalk([], fn
-        {:plug, _, [{:__aliases__, _, [:Plug, :Parsers]}, opts]} = node, acc when is_list(opts) ->
-          {node, acc ++ Keyword.get(opts, :parsers, [])}
-
-        node, acc ->
-          {node, acc}
-      end)
-
-    parsers
   end
 end

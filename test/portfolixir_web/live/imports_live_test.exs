@@ -357,7 +357,9 @@ defmodule PortfolixirWeb.ImportsLiveTest do
     view |> element("form#pp-import-apply") |> render_submit(keyed(submit_params))
     assert_receive {:imports_apply_gate, task}, 5_000
 
-    assert has_element?(view, "#pp-import-discard[disabled]", "Discard")
+    # The button of no class is the one that looks disabled, as
+    # `test/browser/control_states_test.exs` measures it.
+    assert has_element?(view, "#pp-import-discard:not([class])[disabled]", "Discard")
     assert has_element?(view, "#pp-import-confirm[disabled]", "Importing…")
 
     render_hook(view, "reset", %{})

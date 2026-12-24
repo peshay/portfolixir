@@ -137,7 +137,7 @@ The `npm` checks need **Node 26** (the Active LTS line). That version is
 pinned in three places that must agree: `actions/setup-node` in CI,
 `engines.node` in `mcp-server/package.json`, and the Node 26 base image in
 `mcp-server/Dockerfile` (an exact tag pinned by digest) —
-`test/portfolixir/ci_test.exs` asserts that they do, and that `@types/node`
+`test/portfolixir/toolchain_test.exs` asserts that they do, and that `@types/node`
 describes the same major. Running the checks on another
 major produces an `EBADENGINE` warning rather than an error; CI is the
 authority.
@@ -246,10 +246,11 @@ to be compared against.
 Tests and CI migrate an empty database; a release migrates the database an
 instance already holds, at boot. A migration that adds a CHECK, a NOT NULL, a
 backfill, a UNIQUE index, a foreign key or an exclusion constraint to a table
-that already exists can therefore pass every test and still stop an upgrade
-on a row only an older instance has: a value the check refuses, a duplicate
-the index refuses, an orphan the foreign key refuses. So every new migration
-that adds one of the six needs a **seeded case**: a test that inserts, with
+that already exists, or changes the type of a column in it, can therefore pass
+every test and still stop an upgrade on a row only an older instance has: a
+value the check refuses, a duplicate the index refuses, an orphan the foreign
+key refuses, a text longer than the new type holds. So every new migration
+that does one of the seven needs a **seeded case**: a test that inserts, with
 plain SQL, the rows an instance on an earlier release can hold, migrates to
 head and asserts the migrated shape. An index built `CONCURRENTLY` or behind a
 cleanup step is no exception, because the cleanup is what the case proves.
@@ -259,13 +260,17 @@ until the case exists.
 A case uses `Portfolixir.SeededUpgrade`. `from:` is the version the scratch
 database is migrated to before the seed (the last migration of the release
 whose rows you seed), the seed runs in one transaction with a journal actor
-set, and the tag names the migration the case covers:
+set, and the tag names the migration the case covers. The case takes the tag
+from its context and asserts that the upgrade ran that migration, so one that
+seeds at the migration's own version fails, and the rule counts no case
+without the assertion and none that is skipped:
 
 ```elixir
 @moduletag :seeded_upgrade
 
 @tag seeded_upgrade: 20_261_002_120_000
-test "the new check does not stop the upgrade over a legacy row" do
+test "the new check does not stop the upgrade over a legacy row",
+     %{seeded_upgrade: migration} do
   upgrade =
     SeededUpgrade.upgrade!(
       from: 20_260_926_121_500,
@@ -275,6 +280,8 @@ test "the new check does not stop the upgrade over a legacy row" do
       end
     )
 
+  assert migration in upgrade.migrated
+
   assert %{rows: [[_value]]} =
            SeededUpgrade.query!(upgrade, "SELECT ... WHERE id = $1", [upgrade.seeded])
 end
@@ -282,9 +289,11 @@ end
 
 Each case gets a scratch database of its own, dropped when the test exits,
 so the cases run in the default `mix test` and, on their own, in CI's
-`migration-roundtrip` job (`mix test --only seeded_upgrade`). Prove a new
-case once by putting the defect back locally and watching it fail;
-`test/portfolixir/seeded_upgrade/sprint16_test.exs` holds the first two.
+`migration-roundtrip` job (`mix test --only seeded_upgrade`). Cases that start
+at the same version may share one upgrade in a `setup_all`, when each reads
+only its own rows. Prove a new case once by putting the defect back locally
+and watching it fail; `test/portfolixir/seeded_upgrade/sprint16_test.exs`
+holds the first two.
 
 **A migration that calls application code** runs today's code against the
 schema of its own version. A column a later migration adds to a table that

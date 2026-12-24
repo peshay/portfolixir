@@ -11,19 +11,19 @@ defmodule Portfolixir.DocsScreenshotsTest do
   # - Every variant is a palette PNG (colour type 3, 256 colours at most),
   #   read from its IHDR chunk, so the four variants cost about what one
   #   full-colour picture did.
-  # - `docs/_includes/screenshot.html` writes a `<figure class="doc-figure">`
-  #   with a `<picture>`: a `<source>` of the dark variant for
-  #   `prefers-color-scheme: dark` and an `<img>` of the light one, lazy, with
-  #   its size and its alt text; the language defaults to the page's.
+  # - What `docs/_includes/screenshot.html` draws -- the picture of the page's
+  #   language and the reader's scheme, lazily, at its size, with its alt text
+  #   and caption -- is read from the built pages by test/docs_site/walk.js.
   # - Every picture a docs page shows through it exists in both themes in the
   #   page's language, and the size the page states is the picture's.
   # - A German page shows the German pictures, an English page the English
   #   ones, and no English caption says its picture shows the German screen.
-  # - No docs page and not the README links a single-variant screenshot,
-  #   and none is left in `docs/screenshots/`; the tour GIF is the one file
-  #   that stays single.
-  # - The README (GitHub renders no Liquid) shows each picture as a
-  #   `<picture>` with the English pair: a dark `<source>` and a light `<img>`.
+  # - No docs page names a picture's file itself, in Markdown or in HTML: the
+  #   reader would get one language and one theme. The README (GitHub renders
+  #   no Liquid) shows each picture as a `<picture>` with the English pair, a
+  #   dark `<source>` and a light `<img>`, and names none otherwise.
+  # - The tour GIF is the one picture with a single file, and the only file of
+  #   `docs/screenshots/` that is no variant.
   use ExUnit.Case, async: true
 
   @docs "docs"
@@ -32,6 +32,9 @@ defmodule Portfolixir.DocsScreenshotsTest do
   @themes ~w(light dark)
   @variant ~r/\A[a-z0-9-]+\.(de|en)\.(light|dark)\.png\z/
   @singles ~w(tour.gif)
+
+  @include_call ~r/\{%-?\s*include\s+screenshot\.html\b.*?-?%\}/s
+  @readme_picture ~r{<picture><source media="\(prefers-color-scheme: dark\)" srcset="docs/screenshots/([a-z0-9-]+)\.en\.dark\.png"><img src="docs/screenshots/\1\.en\.light\.png" alt="[^"]+"></picture>}
 
   # Every docs page a reader opens: Markdown and HTML, the built site and the
   # pictures left out, and the include itself (its paths are Liquid).
@@ -63,7 +66,7 @@ defmodule Portfolixir.DocsScreenshotsTest do
   defp uses do
     for page <- pages(),
         text = File.read!(page),
-        [call] <- Regex.scan(~r/\{%-?\s*include\s+screenshot\.html\b.*?-?%\}/s, text) do
+        [call] <- Regex.scan(@include_call, text) do
       %{
         page: page,
         name: param(call, "name"),
@@ -99,26 +102,14 @@ defmodule Portfolixir.DocsScreenshotsTest do
     end
   end
 
-  test "the include writes a picture with a dark source, a light img, its size and the page's language" do
-    include = File.read!(@include)
-
-    assert include =~ ~s(<figure class="doc-figure">)
-    assert include =~ "<picture>"
-    assert include =~ ~s{media="(prefers-color-scheme: dark)"}
-    assert include =~ ~r/<source[^>]*srcset="[^"]*\.dark\.png/s
-    assert include =~ ~r/<img[^>]*src="[^"]*\.light\.png/s
-    assert include =~ ~s(loading="lazy")
-    assert include =~ ~s(alt="{{ include.alt | escape }}")
-    assert include =~ ~s(width="{{ shot_width }}" height="{{ shot_height }}")
-    assert include =~ "<figcaption>{{ include.caption }}</figcaption>"
-    assert include =~ "page.lang | default: 'en'"
-  end
-
-  test "every picture a docs page shows exists in both themes in the page's language, at the size it states" do
+  test "every picture a docs page shows is there in the page's language and both themes, at its size" do
     uses = uses()
     assert length(uses) >= 20, "the docs pages show their pictures through the include"
 
     for use <- uses do
+      language = if String.starts_with?(use.page, "docs/de/"), do: "de", else: "en"
+      assert use.lang == language, "#{use.page} shows #{use.name} in #{use.lang}"
+
       assert use.name =~ ~r/\A[a-z0-9-]+\z/, "#{use.page}: a picture needs its name"
       # An empty alt marks a decorative picture, one the text beside it says.
       assert use.alt != nil, "#{use.page}: #{use.name} needs its alt text, or alt=\"\""
@@ -138,60 +129,62 @@ defmodule Portfolixir.DocsScreenshotsTest do
     end
   end
 
-  test "a German page shows the German pictures, an English page the English ones" do
-    for use <- uses() do
-      expected = if String.starts_with?(use.page, "docs/de/"), do: "de", else: "en"
-      assert use.lang == expected, "#{use.page} shows #{use.name} in #{use.lang}"
-    end
-
-    for page <- pages(), not String.starts_with?(page, "docs/de/") do
-      refute File.read!(page) =~ ~r/in\s+the\s+German\s+interface/i,
-             "#{page} calls its English pictures German"
-    end
+  test "no English page calls its pictures German" do
+    named = Enum.filter(pages(), &(File.read!(&1) =~ ~r/in\s+the\s+German\s+interface/i))
+    assert Enum.reject(named, &String.starts_with?(&1, "docs/de/")) == []
   end
 
-  test "no docs page and not the README links a single-variant screenshot; the tour GIF stays one file" do
-    linked =
-      for file <- ["README.md" | pages()],
-          [_, shot] <-
-            Regex.scan(
-              ~r{screenshots/([A-Za-z0-9._-]+\.(?:png|gif|jpe?g|webp))},
-              File.read!(file)
-            ) do
-        {file, shot}
-      end
+  test "no docs page and not the README names one variant; the tour GIF stays one file" do
+    for page <- pages() do
+      assert {page, named(File.read!(page), @include_call)} == {page, []}
+    end
 
-    for {file, shot} <- linked do
-      assert shot in @singles or shot =~ @variant, "#{file} links the single picture #{shot}"
+    readme = File.read!("README.md")
+    assert {"README.md", named(readme, @readme_picture)} == {"README.md", []}
+
+    pictures = Regex.scan(@readme_picture, readme, capture: :all_but_first)
+    assert length(pictures) >= 5
+
+    for [name] <- pictures, theme <- @themes do
+      assert File.exists?(Path.join(@shots, "#{name}.en.#{theme}.png")), "README.md shows #{name}"
     end
 
     assert Enum.reject(File.ls!(@shots), &(&1 =~ @variant)) == @singles
   end
 
-  test "the README shows each picture as a picture with its dark source, in English" do
-    readme = File.read!("README.md")
-    # The screenshots' pictures; the logo's picture above the badges is the
-    # README's own.
-    pictures =
-      ~r{<picture>.*?</picture>}s
-      |> Regex.scan(readme)
-      |> List.flatten()
-      |> Enum.filter(&(&1 =~ "docs/screenshots/"))
+  # The check above, attacked (the test review, G-113).
+  test "a picture named past the include or the README's pair is refused" do
+    dark =
+      ~s|<source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/a.en.dark.png">|
 
-    assert length(pictures) >= 5
+    light = ~s(<img src="docs/screenshots/a.en.light.png" alt="A page">)
+    shown = ~s({% include screenshot.html name="a" alt="A page" caption="A page" %})
 
-    for picture <- pictures do
-      assert [_, name] =
-               Regex.run(
-                 ~r{<img src="docs/screenshots/([a-z0-9-]+)\.en\.light\.png" alt="[^"]+">},
-                 picture
-               )
-
-      assert picture =~
-               ~s{<source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/#{name}.en.dark.png">}
-
-      for theme <- @themes, do: assert(File.exists?(Path.join(@shots, "#{name}.en.#{theme}.png")))
+    for {text, allowed, names} <- [
+          {shown, @include_call, []},
+          {"![A page](/screenshots/tour.gif)", @include_call, []},
+          {shown <> "\n![A page](/screenshots/a.en.light.png)", @include_call,
+           ["a.en.light.png"]},
+          {~s(<img src="{{ '/screenshots/a.de.dark.png' | relative_url }}">), @include_call,
+           ["a.de.dark.png"]},
+          {"[the page](https://portfolixir.app/screenshots/a.webp)", @include_call, ["a.webp"]},
+          {"<picture>" <> dark <> light <> "</picture>", @readme_picture, []},
+          {light, @readme_picture, ["a.en.light.png"]},
+          {"<picture>" <> light <> "</picture>", @readme_picture, ["a.en.light.png"]},
+          {"<picture>" <> dark <> String.replace(light, "/a.", "/b.") <> "</picture>",
+           @readme_picture, ["a.en.dark.png", "b.en.light.png"]}
+        ] do
+      assert {text, named(text, allowed)} == {text, names}
     end
+  end
+
+  # The files of `docs/screenshots/` a text names outside the allowed form,
+  # the single ones aside.
+  defp named(text, allowed) do
+    ~r{screenshots/([\w.-]+)}
+    |> Regex.scan(Regex.replace(allowed, text, ""), capture: :all_but_first)
+    |> List.flatten()
+    |> Enum.reject(&(&1 in @singles))
   end
 
   # The closing act of Sprint 36 (the design critic's finding D1): the

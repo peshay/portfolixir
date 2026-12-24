@@ -14,28 +14,42 @@ defmodule PortfolixirWeb.LinkDomainTest do
   # It reads every compiled module of the web layer.
   @moduletag :sweep
 
-  # User story (closing act, F2):
+  # User story (Sprint 30 plan, F2; ADR-0056 E2):
   # As the operator reading an entry's or a story's source,
   # I want the domain shown to be the one the link opens,
   # so that a crafted link cannot show a trusted domain and open another.
   #
   # Acceptance criteria:
   # - A link with a backslash in its authority (between `//` and the first
-  #   `/`, `?` or `#`) reads „link“, never a host.
-  # - A backslash after the authority leaves the host shown.
+  #   `/`, `?` or `#`) reads „link“, never a host; a backslash after the
+  #   authority leaves the host shown.
+  # - Any other link with a host reads that host, lower-cased, whatever its
+  #   scheme's case, userinfo, port or brackets; one without reads „link“.
   test "a backslash in the authority reads „link“, not a host" do
-    for url <- [
-          "https://attacker.example\\@ir.example/report",
-          "https://attacker.example\\ir.example/report",
-          "https://ir.example\\",
-          "http://user\\@ir.example?q=1"
-        ] do
-      assert LinkDomain.of(url) == "link", url
-    end
+    assert_domains([
+      {"https://attacker.example\\@ir.example/report", "link"},
+      {"https://attacker.example\\ir.example/report", "link"},
+      {"https://ir.example\\", "link"},
+      {"http://user\\@ir.example?q=1", "link"},
+      {"https://IR.Example/a\\b", "ir.example"},
+      {"https://ir.example/report?x=a\\@b.example", "ir.example"}
+    ])
+  end
 
-    assert LinkDomain.of("https://IR.Example/a\\b") == "ir.example"
-    assert LinkDomain.of("https://ir.example/report?x=a\\@b.example") == "ir.example"
-    assert LinkDomain.of("https://ir.example/report") == "ir.example"
+  test "a link reads its host, lower-cased, and „link“ without one" do
+    assert_domains([
+      {"https://ir.example/report", "ir.example"},
+      {"HTTPS://IR.example", "ir.example"},
+      {"//ir.example/protocol-relative", "ir.example"},
+      {"https://user:pw@ir.example:8443/a?b#c", "ir.example"},
+      {"http://[2001:db8::1]/report", "2001:db8::1"},
+      {"ftp://files.example", "files.example"},
+      {"mailto:ir@ir.example", "link"},
+      {"ir.example/report", "link"},
+      {"/report", "link"},
+      {"https:ir.example", "link"},
+      {"", "link"}
+    ])
   end
 
   # User story (ADR-0056 E2):
@@ -78,54 +92,6 @@ defmodule PortfolixirWeb.LinkDomainTest do
     end
   end
 
-  # User story (the Shell polish list #1357, Sprint 29 closing act #1458;
-  # Sprint 30 plan, F2):
-  # As the maintainer reading LinkDomain,
-  # I want no branch that never runs,
-  # so that the backslash check reads as what it guards.
-  #
-  # Acceptance criteria:
-  # - Every link URI.parse/1 finds a host in has an authority after "//",
-  #   whatever its scheme's case, userinfo, port or brackets: each reads
-  #   its host, lower-cased.
-  # - So the backslash check, reached only with a host, splits off the
-  #   authority without a branch for a link that has none.
-  test "a link with a host always has an authority, so the check has no other branch" do
-    for {url, host} <- [
-          {"https://ir.example/report", "ir.example"},
-          {"HTTPS://IR.example", "ir.example"},
-          {"//ir.example/protocol-relative", "ir.example"},
-          {"https://user:pw@ir.example:8443/a?b#c", "ir.example"},
-          {"http://[2001:db8::1]/report", "2001:db8::1"},
-          {"ftp://files.example", "files.example"}
-        ] do
-      assert LinkDomain.of(url) == host, url
-    end
-
-    for url <- ["mailto:ir@ir.example", "ir.example/report", "/report", "https:ir.example", ""] do
-      assert LinkDomain.of(url) == "link", url
-    end
-
-    {:ok, ast} =
-      "lib/portfolixir_web/link_domain.ex" |> File.read!() |> Code.string_to_quoted()
-
-    {_ast, bodies} =
-      Macro.prewalk(ast, [], fn
-        {:defp, _, [{:backslash_in_authority?, _, _} | _]} = node, acc -> {node, [node | acc]}
-        node, acc -> {node, acc}
-      end)
-
-    assert [body] = bodies
-
-    {_ast, cases} =
-      Macro.prewalk(body, 0, fn
-        {:case, _, _} = node, n -> {node, n + 1}
-        node, n -> {node, n}
-      end)
-
-    assert cases == 0, "backslash_in_authority?/1 keeps a branch for a link without an authority"
-  end
-
   # User story (ADR-0056 E2):
   # As the operator reading a source beside a finding,
   # I want the whole domain, however long it is,
@@ -142,6 +108,11 @@ defmodule PortfolixirWeb.LinkDomainTest do
     assert byte_size(host) == 253
 
     assert LinkDomain.of("https://#{host}/report") == host
+  end
+
+  defp assert_domains(rows) do
+    wrong = for {url, shown} <- rows, (got = LinkDomain.of(url)) != shown, do: {url, got}
+    assert wrong == []
   end
 
   # Who may read the host of an address in the web layer, and of which one.

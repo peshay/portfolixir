@@ -1,7 +1,7 @@
 defmodule PortfolixirWeb.EventTypeLabelTest do
   # Sprint 28, N8 (EXPERIENCE.md → Voice and Tone): every event type a label
   # or a research entry can carry, and every tone, has its words, in English
-  # and in German, and none reads as its code.
+  # and in German.
   use ExUnit.Case, async: true
 
   alias Portfolixir.Knowledge.SecurityNote
@@ -15,26 +15,36 @@ defmodule PortfolixirWeb.EventTypeLabelTest do
   #
   # Acceptance criteria:
   # - Every event type of the label's set (the entry's set is part of it)
-  #   and every tone has a label in English and German, none its code.
-  test "every event type and tone has its words in both languages" do
+  #   and every tone has the word agreed for it in English and in German.
+  # - An event type reads the same whether it comes as text or as an atom.
+  test "every event type and tone has its word in both languages" do
+    types = [
+      # {event type, English, German}
+      {"earnings", "Earnings", "Zahlen"},
+      {"guidance", "Guidance", "Ausblick"},
+      {"capital_measure", "Capital measure", "Kapitalmaßnahme"},
+      {"legal", "Legal", "Recht"},
+      {"m_and_a", "M&A", "Übernahme oder Fusion"},
+      {"product", "Product", "Produkt"},
+      {"regulatory", "Regulatory", "Regulierung"},
+      {"macro", "Macro", "Makro"},
+      {"noise", "Noise", "Rauschen"}
+    ]
+
+    tones = [{1, "positive", "positiv"}, {0, "neutral", "neutral"}, {-1, "negative", "negativ"}]
+
+    assert Enum.sort(Label.event_types()) == types |> Enum.map(&elem(&1, 0)) |> Enum.sort()
     assert SecurityNote.event_types() -- Label.event_types() == []
 
-    for locale <- ["en", "de"] do
+    for {label, rows} <- [event_type: types, tone: tones],
+        {value, english, german} <- rows,
+        {locale, word} <- [{"en", english}, {"de", german}] do
       Gettext.with_locale(PortfolixirWeb.Gettext, locale, fn ->
-        for type <- Label.event_types() do
-          word = EventTypeLabel.event_type(type)
-          refute word =~ "_", "#{locale}: #{type} reads #{word}"
-          refute word == type, "#{locale}: #{type} reads as its code"
-        end
-
-        for tone <- [-1, 0, 1], do: assert(EventTypeLabel.tone(tone) =~ ~r/^\p{L}+$/u)
+        assert apply(EventTypeLabel, label, [value]) == word, "#{label} #{value} in #{locale}"
       end)
     end
 
-    Gettext.with_locale(PortfolixirWeb.Gettext, "de", fn ->
-      assert EventTypeLabel.event_type(:capital_measure) == "Kapitalmaßnahme"
-      assert EventTypeLabel.tone(-1) == "negativ"
-    end)
+    assert EventTypeLabel.event_type(:capital_measure) == "Capital measure"
   end
 
   # User story (Sprint 29 N3; board ux-design-2026-11-12-sprint29/03, A):

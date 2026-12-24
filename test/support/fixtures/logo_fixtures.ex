@@ -3,6 +3,8 @@ defmodule Portfolixir.LogoFixtures do
 
   import ExUnit.Callbacks, only: [on_exit: 1]
 
+  alias Portfolixir.Catalog.LogoStore
+
   # 1x1 PNG
   @png <<137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82, 0, 0, 0, 1, 0, 0, 0, 1, 8,
          6, 0, 0, 0, 31, 21, 196, 137, 0, 0, 0, 13, 73, 68, 65, 84, 120, 156, 99, 250, 207, 0, 0,
@@ -19,6 +21,21 @@ defmodule Portfolixir.LogoFixtures do
     File.mkdir_p!(dir)
     on_exit(fn -> File.rm_rf!(dir) end)
     dir
+  end
+
+  @doc """
+  Stores a PNG under a name of its own in the folder the application serves
+  logos from; answers the file's name. It goes with the test.
+  """
+  @spec store_logo!() :: String.t()
+  def store_logo! do
+    dir = LogoStore.storage_dir()
+    File.mkdir_p!(dir)
+    file = "#{System.unique_integer([:positive])}.png"
+    path = Path.join(dir, file)
+    File.write!(path, @png)
+    on_exit(fn -> File.rm(path) end)
+    file
   end
 
   @doc """

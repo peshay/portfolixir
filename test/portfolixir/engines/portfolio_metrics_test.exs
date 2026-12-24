@@ -1,6 +1,9 @@
 defmodule Portfolixir.Engines.PortfolioMetricsTest do
   use ExUnit.Case, async: true
 
+  import Portfolixir.Assertions,
+    only: [assert_decimal: 2, assert_decimal_text: 2, assert_decimal_text: 3]
+
   alias Portfolixir.Engines.PortfolioMetrics
   alias Portfolixir.Portfolios.Performance.Benchmark
 
@@ -29,13 +32,8 @@ defmodule Portfolixir.Engines.PortfolioMetricsTest do
     end)
   end
 
-  # `Decimal.equal?/2` ignores the scale, which is how Sprint 13 found I2
-  # passing while unpinned. Where an identity names the scale, the rendered
-  # string is what gets asserted (Sprint 14 plan, Lane A1).
-  defp assert_scale_6(actual, expected) do
-    assert Decimal.to_string(actual, :normal) == expected,
-           "expected #{expected} at scale 6, got #{inspect(actual)}"
-  end
+  defp days_ago(nil), do: nil
+  defp days_ago(days), do: Date.add(@as_of, -days)
 
   # A series whose simple daily returns alternate +1 % / -1 % around a level.
   defp alternating(count) do
@@ -57,9 +55,9 @@ defmodule Portfolixir.Engines.PortfolioMetricsTest do
     metrics = PortfolioMetrics.compute(observations(List.duplicate("1", 400)), @as_of)
 
     for window <- ~w(30d 90d 365d) do
-      assert_scale_6(metrics.volatility[window].value, "0.000000")
+      assert_decimal_text(metrics.volatility[window].value, "0.000000")
       refute metrics.volatility[window].insufficient_data
-      assert_scale_6(metrics.max_drawdown[window].value, "0.000000")
+      assert_decimal_text(metrics.max_drawdown[window].value, "0.000000")
       refute metrics.max_drawdown[window].insufficient_data
       assert metrics.risk_adjusted_return[window].value == nil
       refute metrics.risk_adjusted_return[window].insufficient_data
@@ -80,7 +78,7 @@ defmodule Portfolixir.Engines.PortfolioMetricsTest do
 
     metrics = PortfolioMetrics.compute(observations(alternating(30)), @as_of)
 
-    assert_scale_6(metrics.volatility["30d"].value, "0.191050")
+    assert_decimal_text(metrics.volatility["30d"].value, "0.191050")
     assert metrics.volatility["30d"].observations == 30
   end
 
@@ -95,8 +93,8 @@ defmodule Portfolixir.Engines.PortfolioMetricsTest do
     factors = Enum.map(1..30, fn i -> if rem(i, 2) == 0, do: "0.991", else: "1.011" end)
 
     metrics = PortfolioMetrics.compute(observations(factors), @as_of)
-    assert_scale_6(metrics.risk_adjusted_return["30d"].value, "1.910497")
-    assert Decimal.equal?(metrics.risk_adjusted_return["30d"].risk_free_rate, Decimal.new(0))
+    assert_decimal_text(metrics.risk_adjusted_return["30d"].value, "1.910497")
+    assert_decimal(metrics.risk_adjusted_return["30d"].risk_free_rate, 0)
 
     with_rate =
       PortfolioMetrics.compute(observations(factors), @as_of,
@@ -104,68 +102,49 @@ defmodule Portfolixir.Engines.PortfolioMetricsTest do
         daily_rate_factor: &Benchmark.daily_rate_factor/1
       )
 
-    # The daily risk-free factor (1.05)^(1/365) lowers the excess return.
-    assert Decimal.compare(
-             with_rate.risk_adjusted_return["30d"].value,
-             metrics.risk_adjusted_return["30d"].value
-           ) == :lt
-
-    assert Decimal.equal?(
-             with_rate.risk_adjusted_return["30d"].risk_free_rate,
-             Decimal.new("0.05")
-           )
+    # The daily risk-free return 1.05^(1/365) − 1 = 0.000134 leaves an excess
+    # of 0.000866 a day: 0.0866319 × √365 = 1.655101 at scale 6.
+    assert_decimal_text(with_rate.risk_adjusted_return["30d"].value, "1.655101")
+    assert_decimal(with_rate.risk_adjusted_return["30d"].risk_free_rate, "0.05")
   end
 
-  # Acceptance criteria (ADR-0047 §3, over the chained return index):
-  # - A chain that halves and recovers has a maximum drawdown of exactly -0.5
-  #   at scale 6, with the peak, trough and recovery dates.
-  # - The index starts at 1 on the day before the first observation, so a
-  #   first-day fall is a drawdown rather than the peak.
-  test "max_drawdown runs over the chained return index with its three dates" do
-    factors = List.duplicate("1", 20) ++ ["0.5"] ++ List.duplicate("1", 3) ++ ["2"] ++ ["1"]
-    metrics = PortfolioMetrics.compute(observations(factors), @as_of)
-    drawdown = metrics.max_drawdown["30d"]
-
-    assert_scale_6(drawdown.value, "-0.500000")
-    first = Date.add(@as_of, -(length(factors) - 1))
-    assert drawdown.peak_date == Date.add(first, 19)
-    assert drawdown.trough_date == Date.add(first, 20)
-    assert drawdown.recovery_date == Date.add(first, 24)
-    # Baseline point plus one index point per observation.
-    assert drawdown.observations == length(factors) + 1
-    assert drawdown.window.start_date == Date.add(first, -1)
-
-    first_day_fall = PortfolioMetrics.compute(observations(["0.9", "1"]), @as_of)
-    assert_scale_6(first_day_fall.max_drawdown["30d"].value, "-0.100000")
-    assert first_day_fall.max_drawdown["30d"].recovery_date == nil
-  end
-
-  # User story (#1343, Sprint 22 U4, board 02 ④):
-  # As the operator's agent reading a view whose value never fell,
-  # I want a maximum drawdown of exactly 0 to carry no peak, trough or
-  # recovery date,
-  # so that I am not handed an episode that never happened.
+  # User story (ADR-0047 §3; #1343, Sprint 22 U4, board 02 ④):
+  # As the operator's agent reading how far a view fell,
+  # I want the drawdown over the chained return index with the days it fell
+  # from, fell to and recovered on,
+  # so that I can name the episode, and am handed none that never happened.
   #
   # Acceptance criteria:
-  # - A chain of unit factors has a drawdown of exactly 0 at scale 6 with
-  #   peak_date, trough_date and recovery_date all nil, in every window.
-  # - A real drawdown, however small, keeps its dates.
-  test "a drawdown of exactly 0 names no peak, trough or recovery" do
-    metrics = PortfolioMetrics.compute(observations(List.duplicate("1", 400)), @as_of)
+  # - A chain that halves and recovers has exactly -0.5 at scale 6.
+  # - The index starts at 1 on the day before the first observation, so a
+  #   first-day fall is a drawdown rather than the peak, and the index has one
+  #   point more than the chain has observations.
+  # - A real drawdown, however small, keeps its dates; exactly 0 names none.
+  # - One not recovered from has no recovery day.
+  test "max_drawdown runs over the chained return index with its three dates" do
+    ones = &List.duplicate("1", &1)
 
-    for window <- ~w(30d 90d 365d) do
-      drawdown = metrics.max_drawdown[window]
-      assert_scale_6(drawdown.value, "0.000000")
-      assert drawdown.peak_date == nil
-      assert drawdown.trough_date == nil
-      assert drawdown.recovery_date == nil
+    for {name, factors, value, peak, trough, recovery} <- [
+          # {name, factors, value, days before as_of of peak, trough, recovery}
+          {"halves and recovers", ones.(20) ++ ["0.5"] ++ ones.(3) ++ ["2", "1"], "-0.500000", 6,
+           5, 1},
+          {"falls on its first day", ["0.9", "1"], "-0.100000", 2, 1, nil},
+          {"falls by 0.04 %", ["1", "0.9996", "1"], "-0.000400", 2, 1, nil},
+          {"never falls", ones.(26), "0.000000", nil, nil, nil}
+        ] do
+      drawdown = PortfolioMetrics.compute(observations(factors), @as_of).max_drawdown["30d"]
+
+      assert_decimal_text(drawdown.value, value, name)
+
+      assert {drawdown.peak_date, drawdown.trough_date, drawdown.recovery_date} ==
+               {days_ago(peak), days_ago(trough), days_ago(recovery)},
+             name
+
+      assert drawdown.observations == length(factors) + 1, name
+
+      assert drawdown.window == %{start_date: days_ago(length(factors)), end_date: @as_of},
+             name
     end
-
-    tiny = PortfolioMetrics.compute(observations(["1", "0.9996", "1"]), @as_of)
-    assert_scale_6(tiny.max_drawdown["30d"].value, "-0.000400")
-    assert tiny.max_drawdown["30d"].peak_date == Date.add(@as_of, -2)
-    assert tiny.max_drawdown["30d"].trough_date == Date.add(@as_of, -1)
-    assert tiny.max_drawdown["30d"].recovery_date == nil
   end
 
   # Acceptance criteria (ADR-0047 §5, identity I5, and the #838 amendment):
@@ -190,10 +169,19 @@ defmodule Portfolixir.Engines.PortfolioMetricsTest do
     refute metrics.max_drawdown["30d"].insufficient_data
     assert metrics.max_drawdown["30d"].required == 2
 
+    # Nothing at all still answers every metric in every declared window.
     empty = PortfolioMetrics.compute([], @as_of)
-    assert empty.max_drawdown["365d"].insufficient_data
-    assert empty.max_drawdown["365d"].observations == 0
-    assert empty.max_drawdown["365d"].required == 2
+    labels = PortfolioMetrics.day_windows() |> Enum.map(&elem(&1, 0)) |> Enum.sort()
+
+    for {metric, required} <- [volatility: 20, max_drawdown: 2, risk_adjusted_return: 20] do
+      assert empty[metric] |> Map.keys() |> Enum.sort() == labels, "#{metric}"
+
+      for {window, figure} <- empty[metric] do
+        assert %{value: nil, insufficient_data: true, observations: 0, required: ^required} =
+                 figure,
+               "#{metric} #{window}"
+      end
+    end
   end
 
   # Acceptance criteria (ADR-0047 §5):
@@ -245,47 +233,49 @@ defmodule Portfolixir.Engines.PortfolioMetricsTest do
     [pair_12, pair_13, pair_23] = result.pairs
 
     assert {pair_12.security_id_a, pair_12.security_id_b} == {1, 2}
-    assert_scale_6(pair_12.value, "1.000000")
+    assert_decimal_text(pair_12.value, "1.000000")
     assert pair_12.observations == 70
     assert pair_12.required == 60
     refute pair_12.insufficient_data
 
     assert {pair_13.security_id_a, pair_13.security_id_b} == {1, 3}
-    assert_scale_6(pair_13.value, "-1.000000")
-    assert_scale_6(pair_23.value, "-1.000000")
+    assert_decimal_text(pair_13.value, "-1.000000")
+    assert_decimal_text(pair_23.value, "-1.000000")
 
     assert result.window == %{start_date: Date.add(@as_of, -365), end_date: @as_of}
   end
 
   # Acceptance criteria (ADR-0047 §3, §5):
-  # - A pair is computed over the days on which BOTH securities have a close.
+  # - A pair is computed over the days on which BOTH securities have a close:
+  #   a return runs from one shared day to the next, whatever one side did
+  #   between them.
   # - Below 60 overlapping observations the pair refuses with its count.
   # - A pair where either side never moves has no defined correlation: null,
   #   not a guess.
   test "a pair reads only the days both securities closed on, and refuses below 60" do
-    a = closes(Enum.map(0..80, &"#{100 + rem(&1, 7)}"))
-    # b closes only every other day.
-    b = a |> Enum.take_every(2) |> Enum.map(&%{&1 | close: Decimal.add(&1.close, 5)})
+    # b closes every other day, always at twice a's close; between those days
+    # a alone stands at 500.
+    a = closes(Enum.map(0..160, &if(rem(&1, 2) == 0, do: "#{100 + rem(&1, 7)}", else: "500")))
+    b = a |> Enum.take_every(2) |> Enum.map(&%{&1 | close: Decimal.mult(&1.close, 2)})
 
     [pair] = PortfolioMetrics.correlations([{1, a}, {2, b}], @as_of).pairs
-    assert pair.observations == 40
-    assert pair.insufficient_data
-    assert pair.value == nil
+    assert pair.observations == 80
+    refute pair.insufficient_data
+    assert_decimal_text(pair.value, "1.000000")
+
+    for {shared_days, observations, refused?} <- [{61, 60, false}, {60, 59, true}] do
+      short = Enum.take(b, -shared_days)
+      [pair] = PortfolioMetrics.correlations([{1, a}, {2, short}], @as_of).pairs
+
+      assert {pair.observations, pair.insufficient_data, pair.value == nil} ==
+               {observations, refused?, refused?}
+    end
 
     flat = closes(List.duplicate("50", 81))
     [flat_pair] = PortfolioMetrics.correlations([{1, a}, {2, flat}], @as_of).pairs
     assert flat_pair.observations == 80
     refute flat_pair.insufficient_data
     assert flat_pair.value == nil
-  end
-
-  test "the declared window sets are exactly the keys the payload carries" do
-    metrics = PortfolioMetrics.compute([], @as_of)
-    labels = Enum.map(PortfolioMetrics.day_windows(), &elem(&1, 0))
-
-    for key <- [:volatility, :max_drawdown, :risk_adjusted_return] do
-      assert Enum.sort(Map.keys(metrics[key])) == Enum.sort(labels)
-    end
   end
 
   # Acceptance criteria (closing-act finding F2): the ratio follows the
@@ -299,7 +289,7 @@ defmodule Portfolixir.Engines.PortfolioMetricsTest do
 
     metrics = PortfolioMetrics.compute(observations(factors), @as_of)
 
-    assert_scale_6(metrics.volatility["30d"].value, "0.000000")
+    assert_decimal_text(metrics.volatility["30d"].value, "0.000000")
     assert metrics.risk_adjusted_return["30d"].value == nil
     refute metrics.risk_adjusted_return["30d"].insufficient_data
   end

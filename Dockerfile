@@ -1,7 +1,7 @@
 # The Hex team's image for exactly the Elixir and OTP patch CI runs (the
 # 2026-09-24 runtime hotfix), pinned by tag and digest (ADR-0045 §2). The
 # maintenance lane moves it with CI (Dependabot ignores it, see
-# .github/dependabot.yml), and ci_test pins the parity.
+# .github/dependabot.yml), and toolchain_test pins the parity.
 FROM hexpm/elixir:1.19.7-erlang-27.3.4.21-debian-bookworm-20261123@sha256:38d4420b320e997317ee3857ce46ea445bf2160950983c175b9a34ced73b6e21
 
 ENV DEBIAN_FRONTEND=noninteractive \

@@ -3,8 +3,12 @@ defmodule Portfolixir.ReleaseTest do
   # operator commands the docs name run through `Portfolixir.Release`.
   use Portfolixir.DataCase, async: false
 
+  import Portfolixir.WorldFixtures, only: [base_world: 0, buy!: 2, create_security!: 0]
+
   alias Portfolixir.Derived.Memo
+  alias Portfolixir.Derived.Value
   alias Portfolixir.DerivedConfig
+  alias Portfolixir.Portfolios.Performance
   alias Portfolixir.Release
 
   # User story:
@@ -14,53 +18,81 @@ defmodule Portfolixir.ReleaseTest do
   #
   # Acceptance criteria:
   # - migrate/0 runs to :ok on a migrated database (nothing pending is a no-op).
-  test "migrate/0 runs the pending migrations and is a no-op when there are none" do
+  #   Pending ones run through the same call in `Portfolixir.SeededUpgrade`.
+  test "migrate/0 answers :ok on a database that is already migrated" do
     assert Release.migrate() == :ok
   end
 
-  # User story:
-  # As an operator of the production image,
-  # I want the drop-and-rebuild of the derived layer reachable without Mix,
-  # so that ADR-0039 §6's emergency procedure is one command there too.
-  #
-  # Acceptance criteria:
-  # - rebuild_derived/0 returns the same report the Mix task prints.
-  test "rebuild_derived/0 is the release twin of the Mix task" do
-    Memo.reset()
-    DerivedConfig.enable!(lifetimes: [performance_analysis: :durable])
-
-    assert {:ok, %{dropped: dropped, runtime_ms: runtime_ms}} = Release.rebuild_derived()
-    assert is_integer(dropped) and dropped >= 0
-    assert is_integer(runtime_ms) and runtime_ms >= 0
-  end
-
-  # User story (security review 2026-10-12, K05):
+  # User story (#760; security review 2026-10-12, K05):
   # As an operator running the derived-value rebuild beside a running
   # instance (`docker compose exec app bin/portfolixir eval ...`),
-  # I want the rebuild to start the application without its web listener,
-  # its schedulers' boot work or its boot steps,
-  # so that the emergency procedure ADR-0039 §6 names works while the
-  # instance holds its port, and does nothing but the rebuild.
+  # I want the rebuild without Mix, and without the application's web
+  # listener, its schedulers' boot work or its boot steps,
+  # so that the emergency procedure ADR-0039 §6 names is one command there
+  # too, works while the instance holds its port, and does nothing but the
+  # rebuild.
   #
   # Acceptance criteria:
-  # - With the endpoint configured to serve and every scheduler on,
-  #   rebuild_derived/0 returns its report, and the configuration it started
-  #   under has the endpoint's server off, the quote and FX syncs, the
-  #   warm-up and logo discovery off, and the boot seed, the starter
-  #   dashboards (Sprint 32 S3) and logo reconciliation off. (The derived refresher has no boot work: it acts
-  #   only on a write's notice.)
-  test "rebuild_derived/0 starts without the web listener, the schedulers or the boot steps" do
-    keys = [
-      PortfolixirWeb.Endpoint,
-      Portfolixir.Catalog.QuoteSync,
-      Portfolixir.Fx.RateSync,
-      Portfolixir.Portfolios.Performance.Warmup,
-      :enable_logo_discovery,
-      :seed_builtins_on_boot,
-      :seed_starters_on_boot,
-      :reconcile_logos_on_boot
-    ]
+  # - The stored values are dropped and stored anew, and the report the Mix
+  #   task prints counts them.
+  # - With the endpoint configured to serve and every scheduler on, the
+  #   configuration it started under has the endpoint's server off, the quote
+  #   and FX syncs, the warm-up and logo discovery off, and the boot seed, the
+  #   starter dashboards (Sprint 32 S3) and logo reconciliation off. (The
+  #   derived refresher has no boot work: it acts only on a write's notice.)
+  @schedulers [
+    Portfolixir.Catalog.QuoteSync,
+    Portfolixir.Fx.RateSync,
+    Portfolixir.Portfolios.Performance.Warmup
+  ]
+  @boot_switches [
+    :enable_logo_discovery,
+    :seed_builtins_on_boot,
+    :seed_starters_on_boot,
+    :reconcile_logos_on_boot
+  ]
 
+  test "rebuild_derived/0 stores the values anew, without listener, schedulers or boot steps" do
+    DerivedConfig.enable!(lifetimes: [performance_analysis: :durable])
+    Memo.reset()
+
+    world = base_world()
+    buy!(world, create_security!())
+    Performance.analysis(world.portfolio.id)
+    assert [_ | _] = stored = stored_ids()
+
+    # Set once the world stands: a new security would look for its logo.
+    restore_after_test([PortfolixirWeb.Endpoint | @schedulers ++ @boot_switches])
+    merge_env(PortfolixirWeb.Endpoint, server: true)
+    for key <- @schedulers, do: merge_env(key, enabled?: true)
+    for key <- @boot_switches, do: Application.put_env(:portfolixir, key, true)
+
+    assert {:ok, %{dropped: dropped, runtime_ms: runtime_ms}} = Release.rebuild_derived()
+    assert dropped == length(stored)
+    assert is_integer(runtime_ms) and runtime_ms >= 0
+
+    assert [_ | _] = rebuilt = stored_ids()
+    assert rebuilt -- stored == rebuilt, "a value from before the rebuild is left"
+
+    refute Phoenix.Endpoint.Supervisor.server?(:portfolixir, PortfolixirWeb.Endpoint)
+
+    for key <- @schedulers do
+      assert Application.get_env(:portfolixir, key)[:enabled?] == false, inspect(key)
+    end
+
+    for key <- @boot_switches do
+      assert Application.get_env(:portfolixir, key) == false, inspect(key)
+    end
+  end
+
+  defp stored_ids, do: Repo.all(from(value in Value, select: value.id))
+
+  defp merge_env(key, opts) do
+    merged = :portfolixir |> Application.get_env(key, []) |> Keyword.merge(opts)
+    Application.put_env(:portfolixir, key, merged)
+  end
+
+  defp restore_after_test(keys) do
     previous = Map.new(keys, &{&1, Application.fetch_env(:portfolixir, &1)})
 
     on_exit(fn ->
@@ -71,32 +103,5 @@ defmodule Portfolixir.ReleaseTest do
         end
       end
     end)
-
-    put = fn key, opts ->
-      Application.put_env(
-        :portfolixir,
-        key,
-        Keyword.merge(Application.get_env(:portfolixir, key, []), opts)
-      )
-    end
-
-    put.(PortfolixirWeb.Endpoint, server: true)
-
-    for key <- Enum.slice(keys, 1..3), do: put.(key, enabled?: true)
-
-    for key <- Enum.drop(keys, 4), do: Application.put_env(:portfolixir, key, true)
-
-    Memo.reset()
-    assert {:ok, %{dropped: _, runtime_ms: _}} = Release.rebuild_derived()
-
-    refute Phoenix.Endpoint.Supervisor.server?(:portfolixir, PortfolixirWeb.Endpoint)
-
-    for key <- Enum.slice(keys, 1..3) do
-      assert Application.get_env(:portfolixir, key)[:enabled?] == false, inspect(key)
-    end
-
-    for key <- Enum.drop(keys, 4) do
-      assert Application.get_env(:portfolixir, key) == false, inspect(key)
-    end
   end
 end

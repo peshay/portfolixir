@@ -86,11 +86,6 @@ defmodule Portfolixir.RuntimeConfig do
   defp protective_switch_value("PORTFOLIXIR_BACKGROUND_FETCH"),
     do: System.get_env("PORTFOLIXIR_BACKGROUND_FETCH")
 
-  def database_ssl?(value \\ System.get_env("DATABASE_SSL", "false"))
-
-  def database_ssl?(value) when is_binary(value), do: truthy?(value)
-  def database_ssl?(_value), do: false
-
   @doc """
   The address the HTTP listener binds. Loopback unless `PHX_BIND_ALL` is one of
   the accepted true values — the same switch and default `config/dev.exs` has

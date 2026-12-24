@@ -32,7 +32,9 @@ A test `use`s a case and imports the functions it needs with `only:`.
 | **API** | | |
 | `api_conn/0,1,2`, `api_data/1,2`, `api_errors/1,2`, `api_request/2,3` | `PortfolixirWeb.ConnCase` | A `conn` as an API client sends it, the `data` of a read, the `errors` of a refused one, the answer to a write. |
 | `recorded/1`, `requests/0`, `send_json/2,3`, `send_as/3,4` | `Portfolixir.StubPlug` | An outside host's answers for an adapter's `req:` option, and the requests it got. |
+| `all/0` | `Portfolixir.Net.AdapterCalls` | Every request an outbound adapter makes, as a call that takes request options. |
 | `start!/1` | `PortfolixirWeb.TestListener` | A real HTTP listener that stops with the test. |
+| `open!/2,3`, `frame/1,2,3`, `receive_frame/1` | `PortfolixirWeb.WebSocketClient` | A WebSocket opened on such a listener, a client's frame, the server's next one. |
 | `resolve/1` | `Portfolixir.Net.FakeResolver` | The name resolver of the test configuration: a `.test` name says which address it has. |
 | **World** | | |
 | `base_world/0,1`, `add_depot/2`, `cash!/2,3`, `depot!/3` | `Portfolixir.WorldFixtures` | A portfolio with a cash account and a depot, and further accounts. |
@@ -56,11 +58,12 @@ A test `use`s a case and imports the functions it needs with `only:`.
 | `serve/1`, `block/1`, `hash/1`, `timestamp/1`, `suffix/1` | `Portfolixir.EsploraFixtures` | A synthetic chain behind the chain source's address. |
 | `crash_world!/0`, `manual_window!/3` | `Portfolixir.CrashFixtures` | A crash benchmark with three falls and the securities that fell with it; a window stored by hand. |
 | `synthetic_cycle_coin!/1`, `chain_state!/2`, `recent_shift/1` | `Portfolixir.CycleFixtures` | A coin with halving cycles. |
-| `png/0`, `logo_dir!/0`, `stub_logo_lookup!/1` | `Portfolixir.LogoFixtures` | An image, a folder for logos, the logo lookup answered by a stub. |
+| `png/0`, `logo_dir!/0`, `store_logo!/0`, `stub_logo_lookup!/1` | `Portfolixir.LogoFixtures` | An image, a folder for logos, a logo the app serves, the logo lookup answered by a stub. |
 | `put_response/1,2`, `clear_response/0`, `clear_responses/0` | `Portfolixir.Catalog.QuoteSync.Fake`, `Portfolixir.Fx.RateSync.Fake`, `Portfolixir.Catalog.SecuritySearch.Fake` | What the quote source, the rate source and the security search answer. |
+| `scratch_dir!/1` | `Portfolixir.ScratchDir` | A folder of the test's own, outside the checkout, gone with the test. |
 | `enable!/1`, `with_layer_off/1` | `Portfolixir.DerivedConfig` | The derived layer switched on for a test, or off around a call. |
 | **Assertions** | | |
-| `assert_decimal/2,3` | `Portfolixir.Assertions` | Two decimals are equal, whatever their scale. |
+| `assert_decimal/2,3`, `assert_decimal_text/2,3` | `Portfolixir.Assertions` | Two decimals are equal, whatever their scale; a decimal written as a text, scale included. |
 | `digits/1` | `Portfolixir.Assertions` | A decimal as its digits without trailing zeros, for a row that compares several figures. |
 | `wait_until/1` | `Portfolixir.Assertions` | Waits for a state another process reaches without a message. |
 | `atom?/1` | `Portfolixir.Assertions` | Whether an atom of a name exists, asked without making one. |
@@ -100,13 +103,16 @@ A test `use`s a case and imports the functions it needs with `only:`.
 | `credential?/1`, `secret_variable?/1` | `Portfolixir.CredentialName` | Whether a field, a column or a key is named as a password, a key, a token or a login, and whether an environment variable is. |
 | `read!/1`, `parse!/1`, `paths/0`, `environment/1,2`, `variables/2`, `dotenv/1` | `Portfolixir.ComposeFile` | A Compose file parsed, the environment a service gets from the variables the operator sets, and the variables a `.env` file sets. |
 | `source_run!/0,1,2`, `release!/0,1`, `release_env/0`, `with_env/2` | `Portfolixir.BootConfig` | The configuration a server run from source or a release boots with under given variables, `runtime.exs` merged over `dev.exs` or `prod.exs`; a call under given variables. |
-| `rules/0`, `block!/1`, `tokens/1`, `token!/2`, `css/0` | `Portfolixir.Stylesheet` | The rules of the stylesheet and the design tokens of a theme. |
+| `rules/0,1`, `block!/1`, `tokens/1`, `token!/2`, `css/0` | `Portfolixir.Stylesheet` | The rules of the stylesheet and the design tokens of a theme. |
 | `states!/1` | `Portfolixir.DocsHandbook` | A table of page, section and sentences read against the documentation, every sentence that does not hold named. |
 | `text!/1`, `section!/2,3`, `read!/1,2` | `Portfolixir.DocsHandbook` | A page of the documentation, or one section of it, on one line. |
+| `all/0`, `jobs/1`, `step!/2`, `run/3` | `Portfolixir.Workflows` | The workflows as the runner reads them, one job, one step, and a step's script run. |
+| `repository!/1`, `commit!/2,3`, `git!/2,3`, `env/0` | `Portfolixir.ScratchGit` | A git repository of the test's own, under a synthetic identity, and the environment a script reads it with. |
+| `path!/2`, `answers/1`, `calls/1` | `Portfolixir.StubCommands` | A script's commands replaced by stand-ins, and the calls they got. |
 | `run/2,3` | `Portfolixir.LoweredHeapCap` | A call under a lowered heap cap. |
 | `refused/0`, `cases/0` | `Portfolixir.InvisibleText` | The characters the text rule refuses as invisible, and texts with their count and spelling, shared with the companion's tests. |
 | `unload!/1` | `Portfolixir.LazyLoad` | A module unloaded, for a check that must load it. |
 | `install/0` | `Portfolixir.LogNoise` | Fails a run whose log carries a warning no test captured. |
 | **Browser** | | |
-| `serve!/0`, `hold_sandbox!/2`, `run!/2` | `PortfolixirWeb.BrowserWalk` | The app served to a browser, and the Node script that drives it. |
-| `launch.js`, `settle.js`, `fonts.js` | [`test/browser`](../browser) | The browser started, a page waited for, the page's font checked. |
+| `serve!/0`, `hold_sandbox!/2`, `locales/0`, `run!/2` | `PortfolixirWeb.BrowserWalk` | The app served to a browser, the language cookies it may be given, and the Node script that drives it. |
+| `launch.js`, `settle.js`, `fonts.js`, `walk.js` | [`test/browser`](../browser) | The browser started, a page waited for, the page's font checked; a window with its language, a page opened, findings by case. |

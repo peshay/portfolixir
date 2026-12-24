@@ -11,7 +11,9 @@ defmodule Portfolixir.Lifecycle.ImportHashKindCheckTest do
   # target_plans_migration_test.exs, this test rebuilds the state before the
   # migration inside the sandbox transaction (the constraint dropped, a legacy
   # row seeded the way the old writer made it) and runs the migration's own
-  # step on it. Everything rolls back at the end of the test.
+  # step on it. Everything rolls back at the end of the test. The report of the
+  # migration that later refused retiring a held hash is read here the same
+  # way, over an instance with nothing to report.
   #
   # async: false — the test drops and re-adds a constraint on `transactions`,
   # which takes a lock every concurrent test on the ledger would wait on.
@@ -24,10 +26,13 @@ defmodule Portfolixir.Lifecycle.ImportHashKindCheckTest do
   alias Portfolixir.Journal
   alias Portfolixir.Ledger
   alias Portfolixir.Ledger.Transaction
+  alias Portfolixir.Lifecycle
+  alias Portfolixir.Lifecycle.RetiredImportHash
+  alias Portfolixir.Repo.Migrations.CreateRetiredImportHashes
+  alias Portfolixir.Repo.Migrations.RefuseRetiringAHeldImportHash
+  alias Portfolixir.StoredRows
   alias Portfolixir.WorldFixtures
 
-  @migration "priv/repo/migrations/20260925130000_create_retired_import_hashes.exs"
-  @migration_module Portfolixir.Repo.Migrations.CreateRetiredImportHashes
   @constraint "transactions_import_hash_kind_check"
 
   setup do
@@ -89,20 +94,70 @@ defmodule Portfolixir.Lifecycle.ImportHashKindCheckTest do
     refute log =~ "import hash"
   end
 
+  # User story (#917):
+  # As the operator upgrading an instance whose merges retired import hashes,
+  # I want the migration that refuses retiring a held hash to name rows only
+  # when a hash is both,
+  # so that a warning in the upgrade's log is one I have to act on.
+  #
+  # Acceptance criteria:
+  # - Beside a hash a transaction holds and another a merge retired, the
+  #   migration's report counts none and logs no warning. An instance on which
+  #   one hash is both is seeded_upgrade/held_retired_hash_test.exs's.
+  test "hashes held and hashes retired are not reported while none is both", %{world: world} do
+    {:ok, _deposit} =
+      Ledger.create_transaction(Actor.import_session(), deposit_attrs(world),
+        import_hash: "synthetic-held-only"
+      )
+
+    retire!(world, "synthetic-retired-only")
+
+    migration =
+      migration!(
+        RefuseRetiringAHeldImportHash,
+        "20261006120000_refuse_retiring_a_held_import_hash"
+      )
+
+    log = capture_log(fn -> assert migration.report_held_retired_hashes(Repo) == 0 end)
+
+    refute log =~ "held and retired"
+  end
+
   # --- helpers ---------------------------------------------------------------
 
   # The migration's own step, on the sandbox connection.
-  defp run_kind_check!, do: migration().add_kind_check(Repo)
+  defp run_kind_check! do
+    migration =
+      migration!(CreateRetiredImportHashes, "20260925130000_create_retired_import_hashes")
 
-  defp migration do
-    case Code.ensure_loaded(@migration_module) do
-      {:module, module} ->
-        module
+    migration.add_kind_check(Repo)
+  end
 
-      {:error, _not_loaded} ->
-        [{module, _bytecode}] = Code.require_file(@migration)
-        module
-    end
+  # The module of a migration, loaded from its file unless a migrator's run in
+  # this VM has done so.
+  defp migration!(module, file) do
+    unless Code.ensure_loaded?(module), do: Code.require_file("priv/repo/migrations/#{file}.exs")
+    module
+  end
+
+  defp retire!(world, hash) do
+    {:ok, record} =
+      Lifecycle.record_merge(Actor.owner_ui(), %{
+        kind: "cash_account",
+        source_id: world.cash.id + 1_000_000,
+        target_id: world.cash.id,
+        portfolio_id: world.portfolio.id,
+        plan_digest: "sha256:synthetic-plan",
+        source_snapshot: %{},
+        manifest: %{}
+      })
+
+    StoredRows.store_past_changeset!(%RetiredImportHash{
+      import_hash: hash,
+      former_transaction_id: 9_000_003,
+      merge_record_id: record.id,
+      reason: :internal_transfer
+    })
   end
 
   defp validated? do

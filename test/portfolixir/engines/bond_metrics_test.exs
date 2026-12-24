@@ -4,6 +4,9 @@ defmodule Portfolixir.Engines.BondMetricsTest do
   # bond maturing 2031-06-15, quoted 97.25, read on 2026-10-02.
   use ExUnit.Case, async: true
 
+  import Portfolixir.Assertions,
+    only: [assert_decimal: 3, assert_decimal_text: 2, assert_decimal_text: 3]
+
   alias Portfolixir.Engines.BondMetrics
 
   @as_of ~D[2026-10-02]
@@ -13,15 +16,13 @@ defmodule Portfolixir.Engines.BondMetricsTest do
 
   defp dec(value), do: Decimal.new(value)
 
-  # The string, not Decimal.equal?/2: the identity names the scale.
-  defp assert_scale_6(actual, expected),
-    do: assert(Decimal.to_string(actual, :normal) == expected)
-
-  # User story (#330, ADR-0052 §2 and §3):
+  # User story (#330, ADR-0052 §2 and §3; board A4):
   # As the operator checking a bond against its statement,
   # I want the nominal I hold, the remaining term, the current yield and a
-  # linear yield to maturity computed from the master data and the price,
-  # so that the bond reads as a bond and not as an empty name shell.
+  # linear yield to maturity computed from the master data and the price the
+  # valuation uses, and told which price that was,
+  # so that the bond reads as a bond, and the figures and the value beside
+  # them cannot disagree.
   #
   # Acceptance criteria:
   # - The nominal held is quantity × 100 (one unit is a hundredth of the face
@@ -29,46 +30,52 @@ defmodule Portfolixir.Engines.BondMetricsTest do
   # - The remaining term counts calendar days from the read day to the
   #   maturity (1717), in years of 365 days (4.704110), and in whole years
   #   and months (4 and 8).
-  # - The current yield is coupon ÷ price (0.025707), the linear yield to
-  #   maturity (coupon + (100 − price) ÷ years) ÷ price (0.031718), both
-  #   ratios at scale 6, the years taken at full precision.
+  # - The current yield is coupon ÷ price, the linear yield to maturity
+  #   (coupon + (100 − price) ÷ years) ÷ price, both ratios at scale 6, the
+  #   years taken at full precision.
+  # - Each yield carries the price, its date and its source: a quote, or my
+  #   own last trade when no quote has priced the bond yet.
   test "computes the nominal, the remaining term and both yields from master data and price" do
-    metrics = BondMetrics.compute(@terms, @quote_price, dec("100"), @as_of)
+    trade_price = %{value: dec("98.50"), date: ~D[2026-03-12], source: :trade}
 
-    assert Decimal.equal?(metrics.nominal_held, dec("10000"))
+    for {price, current, to_maturity} <- [
+          {@quote_price, "0.025707", "0.031718"},
+          {trade_price, "0.025381", "0.028618"}
+        ] do
+      metrics = BondMetrics.compute(@terms, price, dec("100"), @as_of)
 
-    term = metrics.remaining_term
-    assert term.days == 1717
-    assert_scale_6(term.years, "4.704110")
-    assert {term.whole_years, term.whole_months} == {4, 8}
-    refute term.matured
-    refute term.insufficient_data
+      assert_decimal(metrics.nominal_held, "10000", price.source)
 
-    assert_scale_6(metrics.current_yield.value, "0.025707")
-    refute metrics.current_yield.insufficient_data
-    assert metrics.current_yield.missing == []
+      assert %{days: 1717, whole_years: 4, whole_months: 8} = metrics.remaining_term
+      assert_decimal_text(metrics.remaining_term.years, "4.704110", price.source)
+      refute metrics.remaining_term.matured
+      refute metrics.remaining_term.insufficient_data
 
-    assert_scale_6(metrics.yield_to_maturity.value, "0.031718")
-    refute metrics.yield_to_maturity.insufficient_data
+      assert_decimal_text(metrics.current_yield.value, current, price.source)
+      assert_decimal_text(metrics.yield_to_maturity.value, to_maturity, price.source)
+
+      for yield <- [metrics.current_yield, metrics.yield_to_maturity] do
+        assert %{price: ^price, missing: [], insufficient_data: false} = yield
+      end
+    end
   end
 
-  # User story (#330, board A4):
-  # As the operator holding a bond no quote has priced yet,
-  # I want the yields computed from the price the valuation uses (my own last
-  # trade), and told which price that was,
-  # so that the figures and the value beside them cannot disagree.
+  # User story (#330, ADR-0052 §3; board A4):
+  # As the operator reading a bond's remaining term in years and months,
+  # I want a month counted from the day its day of the month is reached,
+  # so that the term is not a month too long or too short.
   #
   # Acceptance criteria:
-  # - A trade price of 98.50 gives 0.025381 and 0.028618, and each yield
-  #   carries the price, its date and its source.
-  test "uses the price it is given, and carries that price's source and date" do
-    price = %{value: dec("98.50"), date: ~D[2026-03-12], source: :trade}
-    metrics = BondMetrics.compute(@terms, price, dec("100"), @as_of)
-
-    assert_scale_6(metrics.current_yield.value, "0.025381")
-    assert_scale_6(metrics.yield_to_maturity.value, "0.028618")
-    assert metrics.current_yield.price == price
-    assert metrics.yield_to_maturity.price == price
+  # - Five years before the maturity to the day are 5 years and 0 months; a
+  #   day later they are 4 years and 11 months.
+  test "counts a month of the remaining term once its day is reached, not before" do
+    for {as_of, whole_years, whole_months} <- [
+          {~D[2026-06-15], 5, 0},
+          {~D[2026-06-16], 4, 11}
+        ] do
+      term = BondMetrics.remaining_term(~D[2031-06-15], as_of)
+      assert {as_of, term.whole_years, term.whole_months} == {as_of, whole_years, whole_months}
+    end
   end
 
   # User story (#330, board A2 and A3):
@@ -102,7 +109,7 @@ defmodule Portfolixir.Engines.BondMetricsTest do
     assert no_maturity.remaining_term.insufficient_data
     assert no_maturity.remaining_term.missing == ["maturity_date"]
     assert no_maturity.yield_to_maturity.missing == ["maturity_date"]
-    assert_scale_6(no_maturity.current_yield.value, "0.025707")
+    assert_decimal_text(no_maturity.current_yield.value, "0.025707")
 
     no_price = %{value: nil, date: nil, source: nil}
     unpriced = BondMetrics.compute(@terms, no_price, dec("1"), @as_of)
@@ -161,7 +168,7 @@ defmodule Portfolixir.Engines.BondMetricsTest do
 
     above = %{value: dec("5.01"), date: ~D[2026-03-12], source: :trade}
     computed = BondMetrics.compute(@terms, above, dec("100"), @as_of)
-    assert_scale_6(computed.current_yield.value, "0.499002")
+    assert_decimal_text(computed.current_yield.value, "0.499002")
     refute computed.current_yield.price_on_unit_scale
 
     quoted = %{value: dec("0.984"), date: ~D[2026-09-30], source: :quote}
@@ -203,8 +210,10 @@ defmodule Portfolixir.Engines.BondMetricsTest do
     assert BondMetrics.two_scales(latest, [%{price: dec("98.50"), date: ~D[2026-03-12]}]) == nil
     assert BondMetrics.two_scales(nil, bookings) == nil
     assert BondMetrics.two_scales(latest, []) == nil
-    # A booking with no price per unit has no scale to compare.
+    # A booking with no price per unit, or at 0 (a free allotment, which the
+    # ledger accepts), has no scale to compare.
     assert BondMetrics.two_scales(latest, [%{price: nil, date: ~D[2026-03-12]}]) == nil
+    assert BondMetrics.two_scales(latest, [%{price: dec("0"), date: ~D[2026-03-12]}]) == nil
 
     at = fn close, price ->
       BondMetrics.two_scales(%{close: dec(close), date: @as_of}, [
@@ -231,7 +240,8 @@ defmodule Portfolixir.Engines.BondMetricsTest do
   #   last of them; a forward finding says it is forward.
   # - The reverse band is the forward band inverted: a ratio of quote to
   #   booked price per unit from 1/500 to 1/20, both ends included; 1/501
-  #   and a ratio just over 1/20 are not named.
+  #   and a ratio just over 1/20 are not named. A distressed bond bought at
+  #   10 and quoted 4 fell to two fifths, which is one scale.
   # - The band's ends stay 20 and 500, and nothing is converted: the
   #   finding carries the quote and the booking as given.
   # - Where both directions occur among a bond's bookings, the forward
@@ -268,6 +278,9 @@ defmodule Portfolixir.Engines.BondMetricsTest do
     refute at.("1", "19.99")
     refute at.("98.5", "4925")
     refute at.("5.01", "250")
+    # 2.5 times and 22.2 times: the booked price divided by the quote.
+    refute at.("4", "10")
+    assert %{direction: :reverse} = at.("0.9", "20")
 
     both =
       BondMetrics.two_scales(%{close: dec("10"), date: @as_of}, [

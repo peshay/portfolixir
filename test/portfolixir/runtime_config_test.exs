@@ -1,365 +1,306 @@
 defmodule Portfolixir.RuntimeConfigTest do
-  # The checks are pure functions; that a release boots with what they return
-  # is read from its merged configuration (Portfolixir.BootConfig).
-  #
-  # async: false -- that read sets environment variables the whole VM reads.
-  use ExUnit.Case, async: false
+  # What each variable's value is read as, refused for or warned about. That a
+  # release and development hand their variables to these functions is
+  # release_config_test.exs's and dev_config_test.exs's subject, that the
+  # warnings reach the log application_boot_warnings_test.exs's.
+  use ExUnit.Case, async: true
 
-  alias Ecto.Repo.Supervisor, as: RepoSupervisor
-  alias Portfolixir.BootConfig
+  import Portfolixir.ScratchDir, only: [scratch_dir!: 1]
+
   alias Portfolixir.RuntimeConfig
 
-  # User story:
-  # As an operator running Portfolixir in internal Compose,
-  # I want database SSL to default off while still being configurable,
-  # so that app-to-Postgres traffic inside the Compose network does not require TLS.
+  @any {0, 0, 0, 0}
+  @any6 {0, 0, 0, 0, 0, 0, 0, 0}
+  @loopback {127, 0, 0, 1}
+  @loopback6 {0, 0, 0, 0, 0, 0, 0, 1}
+  @url "postgres://portfolixir:0123abcd@db.example.net:5432/portfolixir_prod"
+
+  # User story (ADR-0045 §2, #758; security review 2026-10-12, H06):
+  # As an operator who writes a switch the way Docker, systemd and many
+  # guides write it,
+  # I want every boolean switch to read one vocabulary, and each to keep its
+  # safe default for any other word,
+  # so that a switch I believe is on is never silently off, and an instance is
+  # reachable only from its own machine until I open it deliberately.
   #
   # Acceptance criteria:
-  # - DATABASE_SSL defaults to false.
-  # - The accepted true values are 1, true, yes and on (H06).
-  # - Other values are parsed as false.
-  test "parses DATABASE_SSL with a false default and explicit true values" do
-    refute RuntimeConfig.database_ssl?(nil)
-    refute RuntimeConfig.database_ssl?("")
-    refute RuntimeConfig.database_ssl?("false")
-    refute RuntimeConfig.database_ssl?("no")
-    refute RuntimeConfig.database_ssl?("off")
-    refute RuntimeConfig.database_ssl?("require")
+  # - 1, true, yes, on are true and 0, false, no, off are false, trimmed and in
+  #   any case; unset or blank is the default; anything else is an error.
+  # - PHX_FORCE_SSL, PHX_BIND_ALL and DATABASE_SSL are off, and the background
+  #   fetch is on, unless the word says otherwise.
+  test "every switch reads one vocabulary and keeps its default for any other word" do
+    for {words, read, off_by_default, on_by_default} <- [
+          {["1", "true", "TRUE", "yes", " on ", "On"], {:ok, true}, true, true},
+          {["0", "false", "No", "OFF "], {:ok, false}, false, false},
+          {[nil, "", "  "], {:ok, :default}, false, true},
+          {["enabled", "disabled", "require"], :error, false, true}
+        ],
+        word <- words do
+      assert RuntimeConfig.switch(word, :default) ==
+               if(read == :error, do: {:error, word}, else: read)
 
-    assert RuntimeConfig.database_ssl?("1")
-    assert RuntimeConfig.database_ssl?("true")
-    assert RuntimeConfig.database_ssl?("TRUE")
-    assert RuntimeConfig.database_ssl?("yes")
-    assert RuntimeConfig.database_ssl?("on")
+      assert %{
+               force_ssl: RuntimeConfig.force_ssl_opts(word, nil) != false,
+               bind_all: RuntimeConfig.bind_ip(word) == @any,
+               database_ssl: RuntimeConfig.database_options!(@url, word, nil)[:ssl],
+               background_fetch: RuntimeConfig.background_fetch?(word)
+             } == %{
+               force_ssl: off_by_default,
+               bind_all: off_by_default,
+               database_ssl: off_by_default,
+               background_fetch: on_by_default
+             },
+             inspect(word)
+    end
+
+    assert RuntimeConfig.bind_ip(nil) == @loopback
   end
 
   # User story (security review 2026-10-12, H06):
-  # As an operator who writes a switch the way Docker, systemd and many
-  # guides write it,
-  # I want every boolean switch to read one vocabulary, and a value outside
-  # it to be named at boot for the switches that protect the instance,
-  # so that a switch I believe is on is never silently off.
-  #
-  # Acceptance criteria:
-  # - switch/2 reads 1, true, yes, on as true and 0, false, no, off as false,
-  #   trimmed and in any case; unset or blank gives the default; anything else
-  #   is {:error, value}.
-  # - PHX_FORCE_SSL, DATABASE_SSL and PHX_BIND_ALL accept on; the background
-  #   fetch switch accepts the same words.
-  # - switch_warning/3 names the variable and the value it could not read,
-  #   and the state it is read as; a recognised or absent value gives :ok.
-  # - protective_switch_warnings/1 names each of PHX_FORCE_SSL, DATABASE_SSL
-  #   and PORTFOLIXIR_BACKGROUND_FETCH with the state it is read as, in the
-  #   function it is given and in the environment.
-  test "reads one switch vocabulary and names an unrecognised protective switch" do
-    for value <- ["1", "true", "YES", " on ", "On"] do
-      assert RuntimeConfig.switch(value, false) == {:ok, true}
-    end
-
-    for value <- ["0", "false", "No", "OFF "] do
-      assert RuntimeConfig.switch(value, true) == {:ok, false}
-    end
-
-    assert RuntimeConfig.switch(nil, true) == {:ok, true}
-    assert RuntimeConfig.switch("  ", false) == {:ok, false}
-    assert RuntimeConfig.switch("enabled", false) == {:error, "enabled"}
-
-    assert [_ | _] = RuntimeConfig.force_ssl_opts("on", nil)
-    assert RuntimeConfig.force_ssl_opts("off", nil) == false
-    assert RuntimeConfig.bind_ip("on") == {0, 0, 0, 0}
-    refute RuntimeConfig.background_fetch?("off")
-    assert RuntimeConfig.background_fetch?("on")
-
-    assert RuntimeConfig.switch_warning("PHX_FORCE_SSL", "on", false) == :ok
-    assert RuntimeConfig.switch_warning("PHX_FORCE_SSL", nil, false) == :ok
-
-    assert {:warn, message} = RuntimeConfig.switch_warning("PHX_FORCE_SSL", "enabled", false)
-    assert message =~ "PHX_FORCE_SSL"
-    assert message =~ ~s("enabled")
-    assert message =~ "read as off"
-
-    assert {:warn, message} =
-             RuntimeConfig.switch_warning("PORTFOLIXIR_BACKGROUND_FETCH", "disabled", true)
-
-    assert message =~ "read as on"
-
-    unreadable = %{
-      "PHX_FORCE_SSL" => "enabled",
-      "DATABASE_SSL" => "require",
-      "PORTFOLIXIR_BACKGROUND_FETCH" => "disabled"
-    }
-
-    named = [
-      ["DATABASE_SSL", "require", "off"],
-      ["PHX_FORCE_SSL", "enabled", "off"],
-      ["PORTFOLIXIR_BACKGROUND_FETCH", "disabled", "on"]
-    ]
-
-    assert named_switches(RuntimeConfig.protective_switch_warnings(&Map.get(unreadable, &1))) ==
-             named
-
-    assert BootConfig.with_env(unreadable, fn ->
-             named_switches(RuntimeConfig.protective_switch_warnings())
-           end) == named
-
-    assert Enum.all?(RuntimeConfig.protective_switch_warnings(fn _ -> nil end), &(&1 == :ok))
-  end
-
-  # Each switch the warnings name, its value and the state it is read as.
-  defp named_switches(warnings) do
-    Enum.sort(
-      for {:warn, message} <- warnings do
-        Regex.run(~r/\A(\w+) is "(\w+)", .* it is read as (on|off)\./, message,
-          capture: :all_but_first
-        )
-      end
-    )
-  end
-
-  # User story:
-  # As an operator deploying Portfolixir (ADR-0045 §2, #758),
-  # I want production to bind loopback unless I say otherwise,
-  # so that an instance is reachable only from its own machine until I open it deliberately.
-  #
-  # Acceptance criteria:
-  # - PHX_BIND_ALL unset or false binds 127.0.0.1; 1/true/yes binds 0.0.0.0.
-  # - The allowed Host list is PHX_HOST plus localhost and 127.0.0.1, extended by
-  #   PORTFOLIXIR_ALLOWED_HOSTS (comma-separated, trimmed, lower-cased, blanks dropped).
-  test "binds loopback unless PHX_BIND_ALL is set" do
-    assert RuntimeConfig.bind_ip(nil) == {127, 0, 0, 1}
-    assert RuntimeConfig.bind_ip("false") == {127, 0, 0, 1}
-    assert RuntimeConfig.bind_ip("true") == {0, 0, 0, 0}
-    assert RuntimeConfig.bind_ip("YES") == {0, 0, 0, 0}
-    assert RuntimeConfig.bind_ip("1") == {0, 0, 0, 0}
-  end
-
-  # - A release's listener has that address, whatever else the configuration
-  #   gives the endpoint, and it is the release's only one.
-  test "a release listens on loopback alone unless PHX_BIND_ALL is on" do
-    for {bind_all, ip} <- [
-          {nil, {127, 0, 0, 1}},
-          {"false", {127, 0, 0, 1}},
-          {"every", {127, 0, 0, 1}},
-          {"true", {0, 0, 0, 0}}
+  # As an operator who relies on a switch that protects the instance,
+  # I want a word it does not read named with the state it is read as,
+  # so that I learn that it is not in force.
+  test "an unreadable protective switch is named with its value and state" do
+    for {name, value, state} <- [
+          {"PHX_FORCE_SSL", "enabled", "read as off"},
+          {"DATABASE_SSL", "require", "read as off"},
+          {"PORTFOLIXIR_BACKGROUND_FETCH", "disabled", "read as on"}
         ] do
-      endpoint = BootConfig.release!(%{"PHX_BIND_ALL" => bind_all})[PortfolixirWeb.Endpoint]
+      warnings = RuntimeConfig.protective_switch_warnings(&if(&1 == name, do: value))
 
-      assert endpoint[:http][:ip] == ip, inspect(bind_all)
-      refute endpoint[:https]
+      assert [{:warn, message}] = Enum.reject(warnings, &(&1 == :ok)), name
+      assert message =~ "#{name} is #{inspect(value)}"
+      assert message =~ state
+    end
+
+    for read <- [nil, "", "on", "OFF"] do
+      assert RuntimeConfig.protective_switch_warnings(fn _name -> read end) == [:ok, :ok, :ok]
     end
   end
 
-  test "builds the allowed Host list from PHX_HOST and the extra hosts variable" do
-    assert RuntimeConfig.allowed_hosts("portfolio.home", nil) ==
-             ["portfolio.home", "localhost", "127.0.0.1"]
-
-    assert RuntimeConfig.allowed_hosts("Portfolio.Home", " nas.lan ,, 192.168.1.20 ") ==
-             ["portfolio.home", "localhost", "127.0.0.1", "nas.lan", "192.168.1.20"]
-
-    assert RuntimeConfig.allowed_hosts(nil, nil) == ["localhost", "127.0.0.1"]
-  end
-
-  # User story:
-  # As an operator who opened the instance to the network without a UI password,
-  # I want a startup warning naming the risk and the variable,
-  # so that "reachable from the network" is never a silent state.
-  #
-  # Acceptance criteria:
-  # - Bound beyond loopback with no UI password: a warning naming ADR-0045 and PORTFOLIXIR_UI_PASSWORD.
-  # - Bound to loopback, or a password set: no warning.
-  test "warns when bound beyond loopback with no UI password" do
-    assert {:warn, message} = RuntimeConfig.exposure_warning({0, 0, 0, 0}, nil)
-    assert message =~ "ADR-0045"
-    assert message =~ "PORTFOLIXIR_UI_PASSWORD"
-
-    assert RuntimeConfig.exposure_warning({0, 0, 0, 0}, "") == {:warn, message}
-    assert RuntimeConfig.exposure_warning({127, 0, 0, 1}, nil) == :ok
-    assert RuntimeConfig.exposure_warning({0, 0, 0, 0}, "a-long-enough-password") == :ok
-  end
-
-  test "the IPv6 loopback is loopback too" do
-    assert RuntimeConfig.exposure_warning({0, 0, 0, 0, 0, 0, 0, 1}, nil) == :ok
-  end
-
-  # The zero-arity forms read the environment; each must agree with the
-  # explicit form fed the same variable, so the wiring cannot drift.
-  test "the environment-reading defaults agree with the explicit forms" do
-    assert RuntimeConfig.database_ssl?() ==
-             RuntimeConfig.database_ssl?(System.get_env("DATABASE_SSL", "false"))
-
-    assert RuntimeConfig.bind_ip() == RuntimeConfig.bind_ip(System.get_env("PHX_BIND_ALL"))
-
-    assert RuntimeConfig.force_ssl_opts() ==
-             RuntimeConfig.force_ssl_opts(
-               System.get_env("PHX_FORCE_SSL"),
-               System.get_env("PORTFOLIXIR_FORCE_SSL_EXCLUDED_HOSTS")
-             )
-
-    assert RuntimeConfig.allowed_hosts() ==
-             RuntimeConfig.allowed_hosts(
-               System.get_env("PHX_HOST"),
-               System.get_env("PORTFOLIXIR_ALLOWED_HOSTS")
-             )
-  end
-
-  # User story:
+  # User story (ADR-0045 §2, #758):
   # As an operator who writes PHX_HOST the way a browser shows it,
-  # I want a port or an IPv6 literal to match the Host the request carries,
+  # I want the Host names to be mine and loopback's, a port or an IPv6 literal
+  # matching what the request carries,
   # so that "example.com:8443" or "::1" does not refuse every request.
-  test "normalises a port and an IPv6 literal in the Host list" do
-    assert RuntimeConfig.allowed_hosts("Example.com:8443", nil) ==
-             ["example.com", "localhost", "127.0.0.1"]
-
-    assert RuntimeConfig.allowed_hosts("::1", "[fd00::1]:4000, [2001:db8::1]") ==
-             ["[::1]", "localhost", "127.0.0.1", "[fd00::1]", "[2001:db8::1]"]
+  test "the allowed hosts are PHX_HOST, loopback and the extra names, as a request carries them" do
+    for {phx_host, extra, hosts} <- [
+          {nil, nil, ["localhost", "127.0.0.1"]},
+          {"portfolio.home", nil, ["portfolio.home", "localhost", "127.0.0.1"]},
+          {"Portfolio.Home", " nas.lan ,, 192.168.1.20 ,NAS.lan",
+           ["portfolio.home", "localhost", "127.0.0.1", "nas.lan", "192.168.1.20"]},
+          {"Example.com:8443", nil, ["example.com", "localhost", "127.0.0.1"]},
+          {"::1", "[fd00::1]:4000, [2001:db8::1]",
+           ["[::1]", "localhost", "127.0.0.1", "[fd00::1]", "[2001:db8::1]"]}
+        ] do
+      assert RuntimeConfig.allowed_hosts(phx_host, extra) == hosts, inspect({phx_host, extra})
+    end
   end
 
-  # User story:
-  # As an operator naming the proxy in front of the instance,
-  # I want addresses and CIDR blocks accepted and anything else dropped,
-  # so that a typo cannot widen the set of proxies whose header is believed.
-  test "parses trusted proxies as addresses and blocks" do
-    blocks =
-      RuntimeConfig.trusted_proxies(
-        "127.0.0.1, 172.16.0.0/12,::1, 2001:db8::/32, nope, 10.0.0.0/33"
-      )
+  # User story (ADR-0045; E25 S1, F67; T-2 of the 2026-09-24 triage):
+  # As an operator who opened the instance to the network,
+  # I want a startup warning when the UI has no password or a short one,
+  # so that "reachable from the network" is never a silent state, and a weak
+  # password is named in the log without an upgrade refusing to boot.
+  test "beyond loopback a missing and a short UI password each have their warning" do
+    floor = RuntimeConfig.min_ui_password_length()
+    short = String.duplicate("p", floor - 1)
+    sound = String.duplicate("p", floor)
 
-    assert blocks == [
-             {{127, 0, 0, 1}, 32},
-             {{172, 16, 0, 0}, 12},
-             {{0, 0, 0, 0, 0, 0, 0, 1}, 128},
-             {{0x2001, 0xDB8, 0, 0, 0, 0, 0, 0}, 32}
-           ]
+    for {ip, password, warned} <- [
+          {@any, nil, :exposed},
+          {@any, "", :exposed},
+          {@any6, nil, :exposed},
+          {@any, short, :short},
+          {@any, sound, nil},
+          {@loopback, nil, nil},
+          {@loopback, short, nil},
+          {@loopback6, nil, nil},
+          {@loopback6, short, nil}
+        ] do
+      warnings = [
+        exposed: RuntimeConfig.exposure_warning(ip, password),
+        short: RuntimeConfig.password_warning(ip, password)
+      ]
 
-    assert RuntimeConfig.trusted_proxies(nil) == []
-    assert RuntimeConfig.trusted_proxy?({172, 31, 255, 254}, blocks)
-    refute RuntimeConfig.trusted_proxy?({172, 32, 0, 1}, blocks)
-    assert RuntimeConfig.trusted_proxy?({0x2001, 0xDB8, 1, 2, 3, 4, 5, 6}, blocks)
-    refute RuntimeConfig.trusted_proxy?({0x2001, 0xDB9, 0, 0, 0, 0, 0, 1}, blocks)
-    refute RuntimeConfig.trusted_proxy?({127, 0, 0, 1}, [])
+      assert for({kind, {:warn, _message}} <- warnings, do: kind) == List.wrap(warned),
+             inspect({ip, password})
 
-    assert RuntimeConfig.trusted_proxies() ==
-             RuntimeConfig.trusted_proxies(System.get_env("PORTFOLIXIR_TRUSTED_PROXIES"))
+      for {_kind, {:warn, message}} <- warnings do
+        assert message =~ "PORTFOLIXIR_UI_PASSWORD"
+        assert message =~ "ADR-0045"
+        refute message =~ short
+      end
+    end
   end
 
-  # User story (security review 2026-10-12, H04):
+  # User story (#771; security review 2026-10-12, H04; #930, review pass 1):
   # As an operator naming the proxy in front of the instance,
-  # I want a block wide enough to cover the clients refused and named,
-  # so that a copied catch-all does not trust every client's forwarding
-  # headers, and two halves cannot stand in for it.
+  # I want addresses and blocks accepted, and an entry that is neither or that
+  # would cover the clients too dropped and named,
+  # so that no typo widens the set of proxies whose headers are believed, a
+  # copied catch-all trusts nobody, and two halves cannot stand in for it.
   #
   # Acceptance criteria:
-  # - An IPv4 block shorter than /8 and an IPv6 block shorter than /32 are
-  #   dropped by trusted_proxies/1 and listed by overbroad_trusted_proxies/1,
-  #   never as unreadable.
-  # - A single address, a /29, a /8 and an IPv6 /32 still parse.
-  # - overbroad_proxies_warning/1 names the variable, quotes each entry and
-  #   says what such a block would do; none, no warning.
-  test "refuses and names a trusted-proxy block wide enough to cover the clients" do
-    raw =
-      "0.0.0.0/0, 0.0.0.0/1, 128.0.0.0/1, 127.0.0.0/7, ::/0, 2001:db8::/31, " <>
-        "172.18.0.1, 192.0.2.0/29, 10.0.0.0/8, 2001:db8::/32, nope"
-
-    assert RuntimeConfig.trusted_proxies(raw) == [
-             {{172, 18, 0, 1}, 32},
-             {{192, 0, 2, 0}, 29},
-             {{10, 0, 0, 0}, 8},
-             {{0x2001, 0xDB8, 0, 0, 0, 0, 0, 0}, 32}
-           ]
-
-    overbroad = [
-      "0.0.0.0/0",
-      "0.0.0.0/1",
-      "128.0.0.0/1",
-      "127.0.0.0/7",
-      "::/0",
-      "2001:db8::/31"
+  # - An IPv4 block shorter than /8 and an IPv6 block shorter than /32 are too
+  #   wide; they are listed as that, never as unreadable.
+  # - Each warning names the variable and quotes its entries.
+  test "an entry of PORTFOLIXIR_TRUSTED_PROXIES is a block, too wide or unreadable" do
+    rows = [
+      {"127.0.0.1", {{127, 0, 0, 1}, 32}},
+      {"172.16.0.0/12", {{172, 16, 0, 0}, 12}},
+      {"192.0.2.0/29", {{192, 0, 2, 0}, 29}},
+      {"10.0.0.0/8", {{10, 0, 0, 0}, 8}},
+      {"::1", {@loopback6, 128}},
+      {"2001:db8::/32", {{0x2001, 0xDB8, 0, 0, 0, 0, 0, 0}, 32}},
+      {"0.0.0.0/0", :too_wide},
+      {"0.0.0.0/1", :too_wide},
+      {"128.0.0.0/1", :too_wide},
+      {"127.0.0.0/7", :too_wide},
+      {"::/0", :too_wide},
+      {"2001:db8::/31", :too_wide},
+      {"nope", :unreadable},
+      {"172.18.0.l", :unreadable},
+      {"10.0.0.0/33", :unreadable},
+      {"10.0.0.0/8x", :unreadable},
+      {"2001:db8::/129", :unreadable}
     ]
 
-    assert RuntimeConfig.overbroad_trusted_proxies(raw) == overbroad
-    assert RuntimeConfig.unreadable_trusted_proxies(raw) == ["nope"]
-    assert RuntimeConfig.overbroad_trusted_proxies("172.18.0.1") == []
-    assert RuntimeConfig.overbroad_trusted_proxies(nil) == []
+    read = fn value ->
+      {RuntimeConfig.trusted_proxies(value), RuntimeConfig.overbroad_trusted_proxies(value),
+       RuntimeConfig.unreadable_trusted_proxies(value)}
+    end
 
-    assert RuntimeConfig.overbroad_trusted_proxies() ==
-             RuntimeConfig.overbroad_trusted_proxies(
-               System.get_env("PORTFOLIXIR_TRUSTED_PROXIES")
-             )
+    for {entry, kind} <- rows do
+      expected =
+        case kind do
+          :too_wide -> {[], [entry], []}
+          :unreadable -> {[], [], [entry]}
+          block -> {[block], [], []}
+        end
+
+      assert read.(entry) == expected, entry
+    end
+
+    # The variable holds them all, in order, whatever the spaces.
+    {blocks, too_wide, unreadable} = read.(Enum.map_join(rows, " ,, ", &elem(&1, 0)))
+    assert blocks == for({_entry, {_ip, _bits} = block} <- rows, do: block)
+    assert length(too_wide) == 6
+    assert length(unreadable) == 5
+    assert read.(nil) == {[], [], []}
+
+    for {warning, entries} <- [
+          {RuntimeConfig.overbroad_proxies_warning(too_wide), too_wide},
+          {RuntimeConfig.unreadable_proxies_warning(unreadable), unreadable}
+        ] do
+      assert {:warn, message} = warning
+      assert message =~ "PORTFOLIXIR_TRUSTED_PROXIES"
+      assert message =~ Enum.map_join(entries, ", ", &inspect/1)
+    end
 
     assert RuntimeConfig.overbroad_proxies_warning([]) == :ok
-    assert {:warn, message} = RuntimeConfig.overbroad_proxies_warning(overbroad)
-    assert message =~ "PORTFOLIXIR_TRUSTED_PROXIES"
-    assert message =~ "X-Forwarded-For"
-
-    for entry <- overbroad do
-      assert message =~ inspect(entry)
-    end
+    assert RuntimeConfig.unreadable_proxies_warning([]) == :ok
   end
 
-  # User story (ADR-0045 §2; #758, #759, #771):
-  # As an operator who opens a release to a network,
-  # I want the hosts it answers under, the proxies it believes and the redirect
-  # to HTTPS to be what my variables name,
-  # so that the release runs behind the perimeter I wrote down.
+  test "an address is a trusted proxy inside a named block of its own family" do
+    blocks = RuntimeConfig.trusted_proxies("172.16.0.0/12, 192.0.2.4, 2001:db8::/32")
+
+    for {ip, trusted?} <- [
+          {{172, 31, 255, 254}, true},
+          {{172, 32, 0, 1}, false},
+          {{192, 0, 2, 4}, true},
+          {{192, 0, 2, 5}, false},
+          {{0x2001, 0xDB8, 1, 2, 3, 4, 5, 6}, true},
+          {{0x2001, 0xDB9, 0, 0, 0, 0, 0, 1}, false},
+          # 172.16.0.1 read as the first half of an IPv6 address.
+          {{0xAC10, 1, 0, 0, 0, 0, 0, 0}, false}
+        ] do
+      assert RuntimeConfig.trusted_proxy?(ip, blocks) == trusted?, inspect(ip)
+    end
+
+    refute RuntimeConfig.trusted_proxy?(@loopback, [])
+  end
+
+  # User story (#930, its review passes 1 to 3):
+  # As an operator who turned on PHX_FORCE_SSL in the Compose deployment,
+  # I want a startup warning when no proxy beyond loopback is named that the
+  # listener can see,
+  # so that the redirect loop a reverse proxy on the Docker bridge then gets
+  # has its cause named in the log instead of being a silent state.
   #
   # Acceptance criteria:
-  # - With none of the variables set, a release answers under PHX_HOST and the
-  #   loopback names, believes no proxy and redirects nothing.
-  # - Set, each variable is what the release boots with.
-  test "a release takes its hosts, its proxies and its redirect from its variables" do
-    perimeter = fn env ->
-      release =
-        %{
-          "PORTFOLIXIR_ALLOWED_HOSTS" => nil,
-          "PORTFOLIXIR_TRUSTED_PROXIES" => nil,
-          "PHX_FORCE_SSL" => nil,
-          "PORTFOLIXIR_FORCE_SSL_EXCLUDED_HOSTS" => nil
-        }
-        |> Map.merge(env)
-        |> BootConfig.release!()
+  # - Only entries of the listener's address family count, since TrustedProxy
+  #   never matches a peer of the other one; the warning says which case it is.
+  # - On loopback, with such a proxy named, or with force SSL off: no warning.
+  test "force SSL beyond loopback without a proxy the listener can see warns of the loop" do
+    unset = "is not set or not readable"
+    loopback_only = "names loopback only"
 
-      {release[PortfolixirWeb.HostGuard], release[:trusted_proxies], release[:force_ssl]}
+    for {proxies, ip, says} <- [
+          {nil, @any, unset},
+          {nil, @any6, unset},
+          {"not-an-address, 10.0.0.0/33", @any, unset},
+          {"127.0.0.1, ::1, 127.0.0.0/8", @any, loopback_only},
+          {"127.0.0.1, ::1, 127.0.0.0/8", @any6, loopback_only},
+          {"::1, 2001:db8::1", @any, "names no IPv4 address, the family"},
+          {"172.18.0.1", @any6, "names no IPv6 address, the family"},
+          {"127.0.0.1, 2001:db8::1", @any, "names no IPv4 address beyond loopback"},
+          {"127.0.0.1, 172.18.0.1", @any, :ok},
+          {"2001:db8::1, 10.0.0.0/8", @any, :ok},
+          {"::1, 2001:db8::1", @any6, :ok},
+          {nil, @loopback, :ok},
+          {nil, @loopback6, :ok}
+        ] do
+      blocks = RuntimeConfig.trusted_proxies(proxies)
+      on = RuntimeConfig.force_ssl_opts("true", nil)
+      row = inspect({proxies, ip})
+
+      case {says, RuntimeConfig.trusted_proxies_warning(on, ip, blocks)} do
+        {:ok, warned} ->
+          assert warned == :ok, row
+
+        {says, warned} ->
+          assert {:warn, message} = warned, row
+          assert message =~ "PORTFOLIXIR_TRUSTED_PROXIES #{says}", row
+          assert message =~ "PHX_FORCE_SSL"
+          assert message =~ ~s(docs/home-deployment.md, "The TLS contract")
+      end
+
+      for off <- [false, nil] do
+        assert RuntimeConfig.trusted_proxies_warning(off, ip, blocks) == :ok, row
+      end
     end
-
-    hosts = ["portfolixir.example", "localhost", "127.0.0.1"]
-    assert perimeter.(%{}) == {[hosts: hosts], [], false}
-
-    assert perimeter.(%{
-             "PORTFOLIXIR_ALLOWED_HOSTS" => "nas.example",
-             "PORTFOLIXIR_TRUSTED_PROXIES" => "172.18.0.1",
-             "PHX_FORCE_SSL" => "true",
-             "PORTFOLIXIR_FORCE_SSL_EXCLUDED_HOSTS" => "app"
-           }) ==
-             {[hosts: hosts ++ ["nas.example"]], [{{172, 18, 0, 1}, 32}],
-              [
-                rewrite_on: [:x_forwarded_proto],
-                hsts: true,
-                exclude: ["localhost", "127.0.0.1", "app"]
-              ]}
   end
 
-  # User story (#777):
+  # User story (#777; security review 2026-10-12, H19):
   # As an operator who does not want to type the password every day,
-  # I want the session lifetime to be a setting with a sensible default,
-  # so that a home instance asks about once a month and a stricter setup can say otherwise.
-  #
-  # Acceptance criteria:
-  # - Unset, blank or nonsense means the 30-day default.
-  # - A positive number of days becomes that many seconds.
-  # - Zero means no lifetime at all: the browser-session cookie of before.
-  test "parses the session lifetime in days, defaulting to 30" do
-    day = 24 * 60 * 60
+  # I want the login's lifetime to be a number of days with a sensible default,
+  # and a value that is not one named,
+  # so that a home instance asks about once a month, and a lifetime I meant to
+  # shorten does not silently become the default.
+  test "a login lasts the set whole days, 30 by default, and an unreadable value is named" do
+    for {values, days, warned?} <- [
+          {[nil, "", "  "], 30, false},
+          {["0.5", "1.5", "12h", "7d", "-1", "nope"], 30, true},
+          {["7"], 7, false},
+          {[" 90 "], 90, false},
+          {[1], 1, false},
+          # No lifetime at all: the login ends when the browser closes.
+          {["0", 0], nil, false}
+        ],
+        value <- values do
+      assert RuntimeConfig.session_max_age(value) == (days && days * 24 * 60 * 60), inspect(value)
 
-    assert RuntimeConfig.session_max_age(nil) == 30 * day
-    assert RuntimeConfig.session_max_age("") == 30 * day
-    assert RuntimeConfig.session_max_age("  ") == 30 * day
-    assert RuntimeConfig.session_max_age("nope") == 30 * day
-    assert RuntimeConfig.session_max_age("-7") == 30 * day
-    assert RuntimeConfig.session_max_age("7") == 7 * day
-    assert RuntimeConfig.session_max_age(" 90 ") == 90 * day
-    assert RuntimeConfig.session_max_age(1) == day
-    assert RuntimeConfig.session_max_age("0") == nil
-    assert RuntimeConfig.session_max_age(0) == nil
+      case RuntimeConfig.session_days_warning(value) do
+        :ok ->
+          refute warned?, inspect(value)
+
+        {:warn, message} ->
+          assert warned?, inspect(value)
+          assert message =~ "PORTFOLIXIR_SESSION_DAYS is #{inspect(value)}"
+          assert message =~ "30 days"
+      end
+    end
   end
 
   # User story (E25 S1, F67):
@@ -367,546 +308,275 @@ defmodule Portfolixir.RuntimeConfigTest do
   # I want a short, placeholder or publicly committed SECRET_KEY_BASE refused at
   # boot with the variable named,
   # so that no instance signs its sessions with a value anyone can read.
-  #
-  # Acceptance criteria:
-  # - A value shorter than 64 bytes (what the cookie store needs) raises, naming SECRET_KEY_BASE.
-  # - A missing value raises the same way.
-  # - The .env.example placeholder and the other placeholder prefixes are
-  #   refused whatever their length.
-  # - The literal committed in config/test.exs, and the one config/dev.exs held
-  #   until N-01, are refused.
-  # - A 64-byte random value is returned unchanged, and is what a release
-  #   signs with; each of the refused values stops its boot, and the message
-  #   carries none of them.
   test "refuses short, placeholder and committed secret key bases" do
     sound = Base.encode64(:crypto.strong_rand_bytes(48))
     assert byte_size(sound) == 64
-
-    refused = fn value, message ->
-      for check <- [&RuntimeConfig.validate_secret_key_base!/1, &release_key/1] do
-        error = assert_raise ArgumentError, message, fn -> check.(value) end
-        if value, do: refute(error.message =~ value)
-      end
-    end
-
     assert RuntimeConfig.validate_secret_key_base!(sound) == sound
-    assert release_key(sound) == sound
-
-    refused.(binary_part(sound, 0, 63), ~r/SECRET_KEY_BASE/)
-    refused.(nil, ~r/SECRET_KEY_BASE/)
-
-    for placeholder <- ["replace-with-openssl-rand-base64-48", "changeme", "secret", "example"] do
-      refused.(String.pad_trailing(placeholder, 64, "x"), ~r/SECRET_KEY_BASE.*placeholder/)
-    end
 
     # What config/test.exs evaluates to is committed, however it is spelled
     # there.
     committed_for_tests =
-      "config/test.exs"
-      |> Config.Reader.read!(env: :test, target: :host)
-      |> Keyword.fetch!(:portfolixir)
-      |> Keyword.fetch!(PortfolixirWeb.Endpoint)
-      |> Keyword.fetch!(:secret_key_base)
+      Config.Reader.read!("config/test.exs", env: :test)[:portfolixir][PortfolixirWeb.Endpoint][
+        :secret_key_base
+      ]
 
-    # config/dev.exs holds no key since N-01; the literal it held until then
-    # is in the repository's history, so a release keeps refusing it.
-    held_by_dev_until_n01 =
-      "dev_secret_key_base_which_should_be_changed_in_production_and_is_long_enough_for_sessions"
+    placeholder = "SECRET_KEY_BASE is a placeholder or a value committed in the repository"
 
-    for committed <- [committed_for_tests, held_by_dev_until_n01],
-        do: refused.(committed, ~r/SECRET_KEY_BASE/)
+    for {what, value, says} <- [
+          {"missing", nil, "SECRET_KEY_BASE is required"},
+          {"one byte short", binary_part(sound, 0, 63),
+           "SECRET_KEY_BASE must be at least 64 bytes (got 63)"},
+          {"what .env.example ships, padded", pad("replace-with-openssl-rand-base64-48"),
+           placeholder},
+          {"changeme", pad("changeme"), placeholder},
+          {"secret", pad("Secret"), placeholder},
+          {"example", pad("example"), placeholder},
+          {"config/test.exs", committed_for_tests, placeholder},
+          # config/dev.exs holds no key since N-01; the literal it held until
+          # then is in the repository's history.
+          {"config/dev.exs until N-01",
+           "dev_secret_key_base_which_should_be_changed_in_production_and_is_long_enough_for_sessions",
+           placeholder}
+        ] do
+      message = refusal(fn -> RuntimeConfig.validate_secret_key_base!(value) end)
+      assert message =~ says, what
+      if value, do: refute(message =~ value, what)
+    end
   end
 
-  # The key a release given `value` signs with.
-  defp release_key(value) do
-    BootConfig.release!(%{"SECRET_KEY_BASE" => value})[PortfolixirWeb.Endpoint][:secret_key_base]
-  end
+  # User story (security review 2026-11, N-01):
+  # As an operator who runs Portfolixir from source without exporting a key,
+  # I want one generated once for this checkout, readable by me alone,
+  # so that no key is in the repository and a restart ends no session.
+  test "without SECRET_KEY_BASE the development key is generated once per checkout" do
+    dir = scratch_dir!("dev-signing-key")
+    path = Path.join([dir, "build", "dev_secret_key_base"])
 
-  # User story (E25 S1, F67; T-2 of the 2026-09-24 triage):
-  # As an operator who opened the instance beyond loopback with a UI password,
-  # I want a startup warning when that password is short,
-  # so that a weak password is named in the log without an upgrade refusing to boot.
-  #
-  # Acceptance criteria:
-  # - Bound beyond loopback with a password shorter than the floor: a warning
-  #   naming PORTFOLIXIR_UI_PASSWORD and ADR-0045; never an exception.
-  # - A password at the floor, or any password on loopback: no warning.
-  # - No password at all is the exposure warning's case, not this one.
-  test "warns about a short UI password beyond loopback" do
-    floor = RuntimeConfig.min_ui_password_length()
-    short = String.duplicate("p", floor - 1)
-
-    assert {:warn, message} = RuntimeConfig.password_warning({0, 0, 0, 0}, short)
-    assert message =~ "PORTFOLIXIR_UI_PASSWORD"
-    assert message =~ "ADR-0045"
-    refute message =~ short
-
-    assert RuntimeConfig.password_warning({0, 0, 0, 0}, String.duplicate("p", floor)) == :ok
-    assert RuntimeConfig.password_warning({127, 0, 0, 1}, short) == :ok
-    assert RuntimeConfig.password_warning({0, 0, 0, 0, 0, 0, 0, 1}, short) == :ok
-    assert RuntimeConfig.password_warning({0, 0, 0, 0}, nil) == :ok
-    assert RuntimeConfig.password_warning({0, 0, 0, 0}, "") == :ok
-  end
-
-  # User story (#930):
-  # As an operator who turned on PHX_FORCE_SSL in the Compose deployment,
-  # I want a startup warning when the listener is bound beyond loopback and no
-  # trusted proxy is named,
-  # so that the redirect loop a reverse proxy on the Docker bridge then gets
-  # has its cause named in the log instead of being a silent state.
-  #
-  # Acceptance criteria:
-  # - Force SSL on, bound beyond loopback, no trusted proxies: a warning naming
-  #   PORTFOLIXIR_TRUSTED_PROXIES and the deployment guide's TLS contract,
-  #   never an exception.
-  # - A value that parsed to nothing counts as none ("set or not readable").
-  # - On loopback (127.0.0.1 or ::1), with a proxy named, or with force SSL
-  #   off: no warning.
-  test "warns when force SSL is on beyond loopback with no trusted proxies" do
-    on = RuntimeConfig.force_ssl_opts("true", nil)
-    any = RuntimeConfig.bind_ip("true")
-
-    assert {:warn, message} = RuntimeConfig.trusted_proxies_warning(on, any, [])
-    assert message =~ "PORTFOLIXIR_TRUSTED_PROXIES"
-    assert message =~ "PHX_FORCE_SSL"
-    assert message =~ "not set or not readable"
-    assert message =~ "docs/home-deployment.md"
-    assert message =~ "The TLS contract"
-
-    garbage = RuntimeConfig.trusted_proxies("not-an-address, 10.0.0.0/33")
-    assert garbage == []
-    assert RuntimeConfig.trusted_proxies_warning(on, any, garbage) == {:warn, message}
-
-    assert RuntimeConfig.trusted_proxies_warning(on, {0, 0, 0, 0, 0, 0, 0, 0}, nil) ==
-             {:warn, message}
-
-    assert RuntimeConfig.trusted_proxies_warning(on, {127, 0, 0, 1}, []) == :ok
-    assert RuntimeConfig.trusted_proxies_warning(on, {0, 0, 0, 0, 0, 0, 0, 1}, []) == :ok
-
-    proxies = RuntimeConfig.trusted_proxies("10.0.0.0/8")
-    assert RuntimeConfig.trusted_proxies_warning(on, any, proxies) == :ok
-
-    off = RuntimeConfig.force_ssl_opts("false", nil)
-    assert off == false
-    assert RuntimeConfig.trusted_proxies_warning(off, any, []) == :ok
-    assert RuntimeConfig.trusted_proxies_warning(nil, any, []) == :ok
-  end
-
-  # User story (#930, review passes 1 and 2):
-  # As an operator who named only loopback in PORTFOLIXIR_TRUSTED_PROXIES,
-  # named only addresses of the other family, or mistyped an entry,
-  # I want the loop warning to cover a list that trusts nothing the listener
-  # can see beyond loopback, and a warning of its own for every entry that
-  # did not parse,
-  # so that the loop's cause is named even when the variable is set, and a
-  # typo is shown to me whatever PHX_FORCE_SSL and the bind say.
-  #
-  # Acceptance criteria:
-  # - Every parsed entry of the listener's family inside loopback
-  #   (127.0.0.0/8, ::1): the loop warning, saying loopback only.
-  # - Entries of the other family only (IPv6 for an IPv4 listener, IPv4 for
-  #   an IPv6 one), or those beside loopback of the listener's family: the
-  #   loop warning, naming the listener's family, since TrustedProxy never
-  #   matches a peer of the other family.
-  # - One entry of the listener's family beyond loopback: no loop warning.
-  # - unreadable_proxies_warning/1 names the entries that did not parse,
-  #   quoted, on its own; none, no warning. unreadable_trusted_proxies/1
-  #   finds them, and its zero-arity form reads the variable.
-  test "warns for a loopback-only or other-family list; unreadable entries warn on their own" do
-    on = RuntimeConfig.force_ssl_opts("true", nil)
-    any = RuntimeConfig.bind_ip("true")
-    any6 = {0, 0, 0, 0, 0, 0, 0, 0}
-
-    loopback = RuntimeConfig.trusted_proxies("127.0.0.1, ::1, 127.0.0.0/8")
-    assert {:warn, message} = RuntimeConfig.trusted_proxies_warning(on, any, loopback)
-    assert message =~ "PORTFOLIXIR_TRUSTED_PROXIES names loopback only"
-    refute message =~ "not set or not readable"
-    assert {:warn, _} = RuntimeConfig.trusted_proxies_warning(on, any6, loopback)
-
-    for beyond <- ["127.0.0.1, 172.18.0.1", "10.0.0.0/8", "2001:db8::1, 172.18.0.1"] do
-      assert RuntimeConfig.trusted_proxies_warning(on, any, RuntimeConfig.trusted_proxies(beyond)) ==
-               :ok,
-             beyond
+    for {what, unset} <- [{"no variable", nil}, {"an empty one", ""}, {"a blank one", "  "}] do
+      key = RuntimeConfig.dev_secret_key_base!(unset, path)
+      assert byte_size(key) >= 64, what
+      assert key == String.trim(File.read!(path)), what
+      # The same key on every start.
+      assert RuntimeConfig.dev_secret_key_base!(unset, path) == key, what
     end
 
-    ipv6_only = RuntimeConfig.trusted_proxies("::1, 2001:db8::1")
-    assert {:warn, other} = RuntimeConfig.trusted_proxies_warning(on, any, ipv6_only)
-    assert other =~ "PORTFOLIXIR_TRUSTED_PROXIES names no IPv4 address"
-    assert RuntimeConfig.trusted_proxies_warning(on, any6, ipv6_only) == :ok
+    assert Bitwise.band(File.stat!(path).mode, 0o777) == 0o600
 
-    # Loopback of the listener's family beside an address of the other one:
-    # the warning names the family, never "loopback only" (review pass 3).
-    mixed = RuntimeConfig.trusted_proxies("127.0.0.1, 2001:db8::1")
-    assert {:warn, mixed_message} = RuntimeConfig.trusted_proxies_warning(on, any, mixed)
-    assert mixed_message =~ "PORTFOLIXIR_TRUSTED_PROXIES names no IPv4 address beyond loopback"
-    refute mixed_message =~ "loopback only"
+    other = Path.join([dir, "another-checkout", "dev_secret_key_base"])
+    refute RuntimeConfig.dev_secret_key_base!(nil, other) == String.trim(File.read!(path))
 
-    ipv4_only = RuntimeConfig.trusted_proxies("172.18.0.1")
-    assert {:warn, other6} = RuntimeConfig.trusted_proxies_warning(on, any6, ipv4_only)
-    assert other6 =~ "PORTFOLIXIR_TRUSTED_PROXIES names no IPv6 address"
-
-    raw = "nope, 10.0.0.0/33 , 127.0.0.1"
-    assert RuntimeConfig.unreadable_trusted_proxies(raw) == ["nope", "10.0.0.0/33"]
-    assert RuntimeConfig.unreadable_trusted_proxies("172.18.0.1") == []
-    assert RuntimeConfig.unreadable_trusted_proxies(nil) == []
-
-    assert RuntimeConfig.unreadable_trusted_proxies() ==
-             RuntimeConfig.unreadable_trusted_proxies(
-               System.get_env("PORTFOLIXIR_TRUSTED_PROXIES")
-             )
-
-    assert RuntimeConfig.unreadable_proxies_warning([]) == :ok
-
-    assert {:warn, named} =
-             RuntimeConfig.unreadable_proxies_warning(
-               RuntimeConfig.unreadable_trusted_proxies(raw)
-             )
-
-    assert named =~ "PORTFOLIXIR_TRUSTED_PROXIES"
-    assert named =~ ~s("nope", "10.0.0.0/33")
-    refute message =~ "nope"
+    # An exported key wins and writes nothing.
+    exported = Path.join(dir, "never-written")
+    sound = String.duplicate("k7Qm", 16)
+    assert RuntimeConfig.dev_secret_key_base!(sound, exported) == sound
+    refute File.exists?(exported)
   end
 
-  # User story (E25 S2, F59):
+  test "a stored development key that is too short is refused, naming the file" do
+    path = Path.join(scratch_dir!("dev-signing-key"), "dev_secret_key_base")
+    File.write!(path, "short\n")
+
+    message = refusal(fn -> RuntimeConfig.dev_secret_key_base!(nil, path) end)
+    assert message =~ path
+    assert message =~ "SECRET_KEY_BASE"
+  end
+
+  # User story (E25 S2, F59; Sprint 27 N3, ADR-0056 §5; ADR-0059 §3):
   # As an operator running the release image,
-  # I want the directory stored logos live in to be configuration,
-  # so that the logos sit on a volume of their own, outside the release tree
-  # the running user cannot write, survive a rebuild and are backed up.
+  # I want the logo directory, the contact my news fetcher sends to the SEC and
+  # my own Esplora instance to be configuration,
+  # so that the logos sit on a volume of their own, and the repository carries
+  # neither my contact nor my node.
   #
   # Acceptance criteria:
-  # - PORTFOLIXIR_LOGO_DIR unset or blank leaves the default (nil here).
-  # - A value is taken trimmed; a relative path is refused, naming the variable,
-  #   because a release resolves it against its own read-only tree.
-  # - A release stores logos in that directory.
-  test "reads the logo directory from PORTFOLIXIR_LOGO_DIR" do
-    assert RuntimeConfig.logo_dir(nil) == nil
-    assert RuntimeConfig.logo_dir("") == nil
-    assert RuntimeConfig.logo_dir("  ") == nil
-    assert RuntimeConfig.logo_dir(" /var/lib/portfolixir/logos ") == "/var/lib/portfolixir/logos"
-
-    assert_raise ArgumentError, ~r/PORTFOLIXIR_LOGO_DIR.*absolute/, fn ->
-      RuntimeConfig.logo_dir("logos")
+  # - Unset or blank is none; a value is taken trimmed.
+  # - A relative directory is refused, since a release resolves it against its
+  #   own read-only tree, and so is a user agent with a control character,
+  #   since it becomes a header; the variable is named, the value is not.
+  # - The Esplora URL is not judged here: the adapter checks it before every
+  #   run, so a refused one is a reason on the health read, not a failed boot.
+  test "the logo directory, the news user agent and the Esplora URL are taken trimmed" do
+    for {read, value} <- [
+          {&RuntimeConfig.logo_dir/1, "/var/lib/portfolixir/logos"},
+          {&RuntimeConfig.news_user_agent/1, "Example Operator ops@example.com"},
+          {&RuntimeConfig.bitcoin_esplora_url/1, "https://node.example.com/api"},
+          {&RuntimeConfig.bitcoin_esplora_url/1, "http://192.168.1.20/api"}
+        ] do
+      assert read.(" #{value} ") == value
+      for none <- [nil, "", "  "], do: assert(read.(none) == nil, inspect({read, none}))
     end
 
-    for {value, dir} <- [{nil, nil}, {" /srv/logos ", "/srv/logos"}] do
-      release = BootConfig.release!(%{"PORTFOLIXIR_LOGO_DIR" => value})
-      assert release[Portfolixir.Catalog.LogoStore][:storage_dir] == dir
+    assert refusal(fn -> RuntimeConfig.logo_dir("logos") end) =~
+             "PORTFOLIXIR_LOGO_DIR must be an absolute path"
+
+    for agent <- ["Example\r\nX-Injected: 1", "Example\x7fX-Injected"] do
+      message = refusal(fn -> RuntimeConfig.news_user_agent(agent) end)
+      assert message =~ "PORTFOLIXIR_NEWS_USER_AGENT must not contain control characters"
+      refute message =~ "Injected"
     end
   end
 
-  # User story (Sprint 27 N3, ADR-0056 §5):
-  # As an operator whose regulatory feeds read the SEC's filings,
-  # I want the news fetcher's user agent to be my configuration,
-  # so that the contact the SEC asks for is mine and the repository carries none.
-  #
-  # Acceptance criteria:
-  # - PORTFOLIXIR_NEWS_USER_AGENT unset or blank is no user agent (nil).
-  # - A value is taken trimmed; one with a control character is refused,
-  #   naming the variable and not the value, since it becomes a header.
-  # - A server run from source and a release send it; the test suite's
-  #   configuration never holds it.
-  test "reads the news fetcher's user agent from PORTFOLIXIR_NEWS_USER_AGENT" do
-    assert RuntimeConfig.news_user_agent(nil) == nil
-    assert RuntimeConfig.news_user_agent("") == nil
-    assert RuntimeConfig.news_user_agent("   ") == nil
-
-    assert RuntimeConfig.news_user_agent(" Example Operator ops@example.com ") ==
-             "Example Operator ops@example.com"
-
-    error =
-      assert_raise ArgumentError, ~r/PORTFOLIXIR_NEWS_USER_AGENT/, fn ->
-        RuntimeConfig.news_user_agent("Example\r\nX-Injected: 1")
-      end
-
-    refute Exception.message(error) =~ "Injected"
-
-    assert booted("PORTFOLIXIR_NEWS_USER_AGENT", "Example Operator ops@example.com", [
-             Portfolixir.News.Fetcher,
-             :user_agent
-           ]) == %{
-             source_run: "Example Operator ops@example.com",
-             release: "Example Operator ops@example.com",
-             test: nil
-           }
-  end
-
-  # What a server run from source, a release and the test suite hold at `path`
-  # of their configuration, with `variable` set to `value`.
-  defp booted(variable, value, path) do
-    env = %{variable => value}
-
-    runtime_for_tests =
-      BootConfig.with_env(env, fn ->
-        Config.Reader.read!("config/runtime.exs", env: :test, target: :host)
-      end)
-
-    %{
-      source_run: env |> BootConfig.source_run!() |> get_in(path),
-      release: env |> BootConfig.release!() |> get_in(path),
-      test: get_in(runtime_for_tests, [:portfolixir | path])
-    }
-  end
-
-  # --- Sprint 29 H2 begin ---
-  # User story (ADR-0059 §3):
-  # As an operator who runs an own mempool or Esplora instance,
-  # I want PORTFOLIXIR_BITCOIN_ESPLORA_URL read at boot as the chain source's
-  # one base URL,
-  # so that my instance replaces both public sources without a UI that
-  # writes the environment.
-  #
-  # Acceptance criteria:
-  # - Unset or blank is no own URL (nil); a value is taken trimmed. Its
-  #   checks (https, public addresses) are the adapter's, before every run,
-  #   so a refused URL is a reason on the health read, not a failed boot.
-  # - A server run from source and a release read it; the test suite's
-  #   configuration never holds it.
-  test "reads the chain source's own URL from PORTFOLIXIR_BITCOIN_ESPLORA_URL" do
-    assert RuntimeConfig.bitcoin_esplora_url(nil) == nil
-    assert RuntimeConfig.bitcoin_esplora_url("") == nil
-    assert RuntimeConfig.bitcoin_esplora_url("  ") == nil
-
-    assert RuntimeConfig.bitcoin_esplora_url(" https://node.example.com/api ") ==
-             "https://node.example.com/api"
-
-    # Refused later, with its reason on the health read; never at boot.
-    assert RuntimeConfig.bitcoin_esplora_url("http://192.168.1.20/api") ==
-             "http://192.168.1.20/api"
-
-    assert booted("PORTFOLIXIR_BITCOIN_ESPLORA_URL", "https://node.example.com/api", [
-             Portfolixir.Chains.Esplora,
-             :own_url
-           ]) == %{
-             source_run: "https://node.example.com/api",
-             release: "https://node.example.com/api",
-             test: nil
-           }
-  end
-
-  # --- Sprint 29 H2 end ---
-
-  # User story (security review 2026-10-12, H72):
+  # User story (security review 2026-10-12, H72 and its review round):
   # As an operator whose database password holds a character a URL reserves,
-  # I want the release to refuse DATABASE_URL at boot naming the variable and
-  # what is wrong with it, never its value,
-  # so that the password never lands in the container log or a bug report.
-  #
-  # Acceptance criteria:
-  # - A URL with a host, a port and one database name is returned as given;
-  #   so is one whose password is percent-encoded.
-  # - A password holding '/', '#', '?' or a malformed percent sequence, a URL
-  #   without a host or without a database name, and an unset variable each
-  #   raise an ArgumentError that names DATABASE_URL and holds no part of the
-  #   password.
-  # - Every URL it returns parses for the Repo without an error.
-  # - A release given such a value stops at boot with the same message.
-  test "refuses a malformed DATABASE_URL naming the variable, never the password" do
-    for url <- [
-          "postgres://portfolixir:0123abcd@db:5432/portfolixir_prod",
-          "postgres://portfolixir:Synthetic%2FPw%23x@db:5432/portfolixir_prod",
-          "postgresql://portfolixir@127.0.0.1/portfolixir_prod"
+  # I want DATABASE_URL read as the Repo reads it, and refused naming what is
+  # wrong with it, never its value,
+  # so that an instance that booted before still boots, and the password never
+  # lands in the container log or a bug report.
+  test "DATABASE_URL is returned as given when the Repo can read it, else refused without its value" do
+    for {userinfo, password} <- [
+          {"portfolixir:0123abcd", "0123abcd"},
+          {"portfolixir", nil},
+          {"portfolixir:Synthetic%2FPw%23x", "Synthetic/Pw#x"},
+          # What the Repo has always read as it stands.
+          {~S(portfolixir:a^b|c{d}e[f]g\h"i<j>k`l m), ~S(a^b|c{d}e[f]g\h"i<j>k`l m)},
+          {"portfolixir:p@ss", "p@ss"},
+          {"portfolixir:p:ss", "p:ss"}
         ] do
+      url = "postgres://#{userinfo}@db:5432/portfolixir_prod"
       assert RuntimeConfig.database_url!(url) == url
-      assert Keyword.fetch!(Ecto.Repo.Supervisor.parse_url(url), :database) == "portfolixir_prod"
+
+      parsed = Ecto.Repo.Supervisor.parse_url(url)
+
+      assert {parsed[:hostname], parsed[:password], parsed[:database]} ==
+               {"db", password, "portfolixir_prod"}
     end
 
-    for password <- [
-          "SyntheticPw/With+Slash=",
-          "SyntheticPw#Hash",
-          "SyntheticPw?Query",
-          "SyntheticPw%zzBad"
+    for {url, says} <- [
+          {nil, "is required"},
+          {"", "is required"},
+          {"postgres://portfolixir:SyntheticPw/With+Slash=@db:5432/portfolixir_prod",
+           "names no single database"},
+          {"postgres://portfolixir:SyntheticPw#Hash@db:5432/portfolixir_prod",
+           "names no single database"},
+          {"postgres://portfolixir:SyntheticPw?Query@db:5432/portfolixir_prod",
+           "names no single database"},
+          {"postgres://portfolixir:SyntheticPw%zzBad@db:5432/portfolixir_prod",
+           "holds a user or password that is not percent-encoded"},
+          {"postgres:///portfolixir_prod", "names no host"},
+          {"postgres://db:5432/", "names no single database"},
+          {"postgres://db:5432/a/b", "names no single database"},
+          {"postgres://db:5432/portfolixir_prod#SyntheticPw", "holds a # that ends it early"}
         ] do
-      url = "postgres://portfolixir:#{password}@db:5432/portfolixir_prod"
-      error = assert_raise ArgumentError, fn -> RuntimeConfig.database_url!(url) end
-      assert error.message =~ "DATABASE_URL"
-      refute error.message =~ "SyntheticPw"
-
-      assert_raise ArgumentError, error.message, fn ->
-        BootConfig.release!(%{"DATABASE_URL" => url})
-      end
+      message = refusal(fn -> RuntimeConfig.database_url!(url) end)
+      assert message =~ "DATABASE_URL #{says}", inspect(url)
+      refute message =~ "SyntheticPw", inspect(url)
     end
+  end
 
-    for url <- ["postgres:///portfolixir_prod", "postgres://db:5432/", "postgres://db:5432/a/b"] do
-      error = assert_raise ArgumentError, fn -> RuntimeConfig.database_url!(url) end
-      assert error.message =~ "DATABASE_URL"
+  # User story (security review 2026-10-12, H18):
+  # As the operator of a release,
+  # I want it to refuse to boot on an empty, placeholder or short database
+  # password, naming the variable and never the value,
+  # so that a forgotten replacement is reported instead of run.
+  test "a database password is generated, never empty, short or a placeholder" do
+    url = &"postgres://portfolixir#{&1}@db:5432/portfolixir_prod"
+    generated = Base.encode16(:crypto.strong_rand_bytes(16), case: :lower)
+    assert RuntimeConfig.validate_database_url!(url.(":" <> generated)) == url.(":" <> generated)
+
+    for {password, says} <- [
+          {nil, "is empty"},
+          {"", "is empty"},
+          {"Short-Pw-1234", "is shorter than 32 bytes (got 13)"},
+          {binary_part(generated, 0, 31), "is shorter than 32 bytes (got 31)"},
+          # Counted as the database reads it, not as the URL writes it.
+          {String.duplicate("%41", 11), "is shorter than 32 bytes (got 11)"},
+          {"replace-with-openssl-rand-hex-32", "is a placeholder"}
+        ] do
+      message =
+        refusal(fn -> RuntimeConfig.validate_database_url!(url.(password && ":" <> password)) end)
+
+      assert message =~ says, inspect(password)
+      assert message =~ "DATABASE_URL (POSTGRES_PASSWORD in the Compose"
+      if password not in [nil, ""], do: refute(message =~ password)
     end
-
-    error = assert_raise ArgumentError, fn -> RuntimeConfig.database_url!(nil) end
-    assert error.message =~ "DATABASE_URL is required"
   end
 
   # User story (security review 2026-10-12, K03):
   # As an operator pointing a release at a PostgreSQL outside the Compose
   # network with a provider's URL,
-  # I want the URL's TLS settings honoured with verification, refused where
-  # they would allow plaintext or contradict DATABASE_SSL, and a private CA
-  # to be named,
+  # I want the URL's TLS settings honoured with verification, and refused where
+  # they would allow plaintext or contradict DATABASE_SSL,
   # so that my financial records never cross the network in plaintext while I
   # believe TLS is on.
   #
   # Acceptance criteria:
-  # - ?sslmode=require, verify-ca or verify-full turns TLS on with
-  #   Postgrex's verifying defaults; ?ssl=true does too; neither key is left
-  #   in the URL the Repo reads, so nothing in it overrides the decision.
-  # - ?sslmode=disable, allow or prefer, a ?ssl= other than true or false,
-  #   and any key outside ssl, sslmode, pool_size, timeout and idle_interval
-  #   are refused naming DATABASE_URL, never a query value.
-  # - A URL TLS setting that contradicts an explicit DATABASE_SSL is refused
-  #   naming both; DATABASE_SSL alone still decides when the URL is silent.
-  # - DATABASE_SSL_CA_FILE names an absolute, readable file used as the CA
-  #   over the verifying defaults; with TLS off, relative or missing, it is
-  #   refused naming the variable.
-  # - The deployment guide names both variables in English and German.
-  test "maps the database URL's TLS settings and refuses permissive or contradicting ones" do
-    url = "postgres://portfolixir:0123abcd@db.example.net:5432/portfolixir_prod"
-
-    assert RuntimeConfig.database_options!(url, nil, nil) == [url: url, ssl: false]
-    assert RuntimeConfig.database_options!(url, "true", nil) == [url: url, ssl: true]
-
-    for mode <- ~w(require verify-ca verify-full) do
-      assert RuntimeConfig.database_options!(url <> "?sslmode=" <> mode, nil, nil) ==
-               [url: url, ssl: true]
-
-      assert RuntimeConfig.database_options!(url <> "?sslmode=" <> mode, "on", nil) ==
-               [url: url, ssl: true]
-    end
-
-    assert RuntimeConfig.database_options!(url <> "?ssl=true", nil, nil) == [url: url, ssl: true]
-    assert RuntimeConfig.database_options!(url <> "?ssl=false", "", nil) == [url: url, ssl: false]
-
-    assert [url: kept, ssl: true] =
-             RuntimeConfig.database_options!(url <> "?sslmode=require&pool_size=5", nil, nil)
-
-    parsed = Ecto.Repo.Supervisor.parse_url(kept)
-    assert parsed[:pool_size] == 5
-    refute Keyword.has_key?(parsed, :ssl)
-    refute Keyword.has_key?(parsed, :sslmode)
-
-    refusals = [
-      {url <> "?sslmode=disable", nil},
-      {url <> "?sslmode=allow", nil},
-      {url <> "?sslmode=prefer", nil},
-      {url <> "?ssl=require", nil},
-      {url <> "?sslrootcert=SyntheticValue", nil},
-      {url <> "?password=SyntheticValue", nil},
-      {url <> "?ssl=false", "true"},
-      {url <> "?sslmode=require", "false"},
-      {url <> "?ssl=false&sslmode=require", nil}
-    ]
-
-    for {bad, ssl} <- refusals do
-      error = assert_raise ArgumentError, fn -> RuntimeConfig.database_options!(bad, ssl, nil) end
-      assert error.message =~ "DATABASE_URL", bad
-      refute error.message =~ "SyntheticValue"
-      refute error.message =~ "0123abcd"
-    end
-
-    error =
-      assert_raise ArgumentError, fn ->
-        RuntimeConfig.database_options!(url <> "?ssl=false", "true", nil)
-      end
-
-    assert error.message =~ "DATABASE_SSL"
-
-    ca =
-      Path.join(System.tmp_dir!(), "runtime-config-ca-#{System.unique_integer([:positive])}.pem")
-
-    File.write!(ca, "synthetic")
-    on_exit(fn -> File.rm(ca) end)
-
-    assert RuntimeConfig.database_options!(url, "true", ca) == [url: url, ssl: [cacertfile: ca]]
-
-    assert RuntimeConfig.database_options!(url <> "?sslmode=verify-full", nil, ca) ==
-             [url: url, ssl: [cacertfile: ca]]
-
-    for {ssl, file} <- [
-          {nil, ca},
-          {"false", ca},
-          {"true", "relative/ca.pem"},
-          {"true", ca <> ".gone"}
+  # - sslmode=require, verify-ca, verify-full and ssl=true turn TLS on with
+  #   Postgrex's verifying defaults; neither key is left in the URL the Repo
+  #   reads, so nothing in it overrides the decision.
+  # - DATABASE_SSL alone decides when the URL is silent.
+  # - Any other value or key is refused naming DATABASE_URL, never its value; a
+  #   contradiction names both variables.
+  test "the URL's TLS settings and DATABASE_SSL decide together, permissive ones are refused" do
+    for {query, ssl, read, kept} <- [
+          {"", nil, false, ""},
+          {"", "true", true, ""},
+          {"?sslmode=require", nil, true, ""},
+          {"?sslmode=require", "on", true, ""},
+          {"?sslmode=verify-ca", nil, true, ""},
+          {"?sslmode=verify-full", "on", true, ""},
+          {"?ssl=true", nil, true, ""},
+          {"?ssl=false", "", false, ""},
+          {"?ssl=false", "off", false, ""},
+          {"?pool_size=5&sslmode=require&timeout=20000&idle_interval=900", nil, true,
+           "?pool_size=5&timeout=20000&idle_interval=900"}
         ] do
-      error =
-        assert_raise ArgumentError, fn -> RuntimeConfig.database_options!(url, ssl, file) end
-
-      assert error.message =~ "DATABASE_SSL_CA_FILE"
+      assert RuntimeConfig.database_options!(@url <> query, ssl, nil) == [
+               url: @url <> kept,
+               ssl: read
+             ],
+             inspect({query, ssl})
     end
 
-    assert RuntimeConfig.database_options!(url, "true", "  ") == [url: url, ssl: true]
-
-    error = assert_raise ArgumentError, fn -> RuntimeConfig.database_options!(nil, nil, nil) end
-    assert error.message =~ "DATABASE_URL is required"
-
-    for guide <- ["docs/home-deployment.md", "docs/de/home-deployment.md"] do
-      text = File.read!(guide)
-      assert text =~ "`DATABASE_SSL`", guide
-      assert text =~ "`DATABASE_SSL_CA_FILE`", guide
-      assert text =~ "sslmode", guide
-    end
-  end
-
-  # - A release's connection has the TLS its variables ask for, and nothing
-  #   beside it: `ssl: true` is Postgrex's verifying default, a CA file
-  #   replaces the trust store alone, and a contradiction stops the boot.
-  test "a release connects to its database with the TLS its variables ask for" do
-    ca =
-      Path.join(System.tmp_dir!(), "runtime-config-ca-#{System.unique_integer([:positive])}.pem")
-
-    File.write!(ca, "synthetic")
-    on_exit(fn -> File.rm(ca) end)
-
-    url = BootConfig.release_env()["DATABASE_URL"]
-
-    for {name, env, ssl} <- [
-          {"nothing asks for TLS", %{}, false},
-          {"off", %{"DATABASE_SSL" => "off"}, false},
-          {"on", %{"DATABASE_SSL" => "true"}, true},
-          {"the URL asks", %{"DATABASE_URL" => url <> "?sslmode=verify-full"}, true},
-          {"a private CA", %{"DATABASE_SSL" => "on", "DATABASE_SSL_CA_FILE" => ca},
-           [cacertfile: ca]}
+    for {query, ssl, says} <- [
+          {"?sslmode=disable", nil, "asks for sslmode=disable"},
+          {"?sslmode=allow", nil, "asks for sslmode=allow"},
+          {"?sslmode=prefer", nil, "asks for sslmode=prefer"},
+          {"?sslmode=SyntheticValue", nil, "holds an sslmode the application does not read"},
+          {"?ssl=require", nil, "holds an ssl= other than true or false"},
+          {"?sslrootcert=SyntheticValue", nil, ~s(holds the query key "sslrootcert")},
+          {"?password=SyntheticValue", nil, ~s(holds the query key "password")},
+          {"?pool_size=SyntheticValue", nil, "holds a pool_size that is not a whole number"},
+          {"?ssl=false&sslmode=require", nil, "turns TLS both on and off in its query"},
+          {"?ssl=false", "true", "turns TLS to the database off while DATABASE_SSL turns it on"},
+          {"?sslmode=require", "false",
+           "turns TLS to the database on while DATABASE_SSL turns it off"}
         ] do
-      assert release_connection(env) == %{hostname: "db.example", ssl: ssl, ssl_opts: nil}, name
+      message = refusal(fn -> RuntimeConfig.database_options!(@url <> query, ssl, nil) end)
+      assert message =~ "DATABASE_URL #{says}", query
+      refute message =~ "SyntheticValue"
+      refute message =~ "0123abcd"
     end
 
-    assert_raise ArgumentError, ~r/DATABASE_SSL/, fn ->
-      release_connection(%{"DATABASE_URL" => url <> "?ssl=false", "DATABASE_SSL" => "true"})
+    # The URL itself is checked on the way.
+    assert refusal(fn -> RuntimeConfig.database_options!(nil, nil, nil) end) =~
+             "DATABASE_URL is required"
+  end
+
+  # User story (security review 2026-10-12, K03):
+  # As an operator whose database certificate a private CA signed,
+  # I want to name that CA's file,
+  # so that the connection is verified against it instead of not at all.
+  test "DATABASE_SSL_CA_FILE names a readable file, with TLS on" do
+    ca = Path.join(scratch_dir!("database-ca"), "ca.pem")
+    File.write!(ca, "synthetic")
+    options = &RuntimeConfig.database_options!(@url <> &1, &2, &3)
+
+    assert options.("", "true", " #{ca} ")[:ssl] == [cacertfile: ca]
+    assert options.("?sslmode=verify-full", nil, ca)[:ssl] == [cacertfile: ca]
+    assert options.("", "true", "  ")[:ssl] == true
+
+    for {ssl, file, says} <- [
+          {nil, ca, "is set but TLS to the database is off"},
+          {"false", ca, "is set but TLS to the database is off"},
+          {"true", "relative/ca.pem", "must be an absolute path"},
+          {"true", ca <> ".gone", "names no readable file"}
+        ] do
+      assert refusal(fn -> options.("", ssl, file) end) =~ "DATABASE_SSL_CA_FILE #{says}"
     end
   end
 
-  # The host and the TLS options Postgrex is given: the Repo's options as Ecto
-  # reads them at its start, the URL's own over them.
-  defp release_connection(env) do
-    options =
-      %{"DATABASE_SSL" => nil, "DATABASE_SSL_CA_FILE" => nil}
-      |> Map.merge(env)
-      |> BootConfig.release!()
-      |> Keyword.fetch!(Portfolixir.Repo)
+  defp refusal(fun), do: Exception.message(assert_raise(ArgumentError, fun))
 
-    {:ok, options} =
-      RepoSupervisor.init_config(:runtime, Portfolixir.Repo, :portfolixir, options)
-
-    %{hostname: options[:hostname], ssl: options[:ssl], ssl_opts: options[:ssl_opts]}
-  end
-
-  # User story (security review 2026-10-12, H72, review round):
-  # As an operator whose database password holds characters the Repo has
-  # always read, such as ^ | { } [ ] \\ " < > ` or a space,
-  # I want the DATABASE_URL check to read the URL as the Repo does,
-  # so that an instance that booted before still boots, and only a URL the
-  # Repo could not read is refused.
-  #
-  # Acceptance criteria:
-  # - A URL whose password holds those characters (and @ or :) is returned as
-  #   given, and the Repo reads the same host, password and database from it.
-  test "a DATABASE_URL password the Repo has always accepted still boots" do
-    for password <- [~s(a^b|c{d}e[f]g\\h"i<j>k`l m), "p@ss", "p:ss"] do
-      url = "postgres://portfolixir:#{password}@db:5432/portfolixir_prod"
-
-      assert RuntimeConfig.database_url!(url) == url
-
-      parsed = Ecto.Repo.Supervisor.parse_url(url)
-      assert parsed[:hostname] == "db"
-      assert parsed[:password] == password
-      assert parsed[:database] == "portfolixir_prod"
-    end
-  end
+  # Long enough that only what the value starts with can refuse it.
+  defp pad(value), do: String.pad_trailing(value, 64, "x")
 end

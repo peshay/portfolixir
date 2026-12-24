@@ -2,12 +2,14 @@ defmodule Portfolixir.SeededUpgrade.Rule do
   @moduledoc """
   The rule the seeded-upgrade harness exists for (Sprint 17, Lane G-1,
   #995): every migration newer than `since/0` that adds a CHECK, a NOT NULL,
-  a backfill, a UNIQUE index, a foreign key or an exclusion constraint has a
-  seeded case -- a test tagged `@tag seeded_upgrade: <its version>` that
-  seeds the rows an older instance holds and migrates over them with
-  `Portfolixir.SeededUpgrade`. The last three joined with #1016 (the Sprint
-  18 plan's D-7): a legacy duplicate or orphan stops an upgrade exactly as a
-  row a CHECK refuses does.
+  a backfill, a UNIQUE index, a foreign key or an exclusion constraint, or
+  that changes a column's type, has a seeded case -- a test tagged
+  `@tag seeded_upgrade: <its version>` that seeds the rows an older instance
+  holds, migrates over them with `Portfolixir.SeededUpgrade` and asserts that
+  the tagged migration ran after the seed. The UNIQUE index, the foreign key
+  and the exclusion constraint joined with #1016 (the Sprint 18 plan's D-7):
+  a legacy duplicate or orphan stops an upgrade exactly as a row a CHECK
+  refuses does, and so does a value the column's new type does not hold.
 
   Such a migration is exactly what a database migrated from empty cannot
   test: it holds no legacy row for the constraint to refuse or the backfill
@@ -30,8 +32,9 @@ defmodule Portfolixir.SeededUpgrade.Rule do
       migration does not create; or SQL text with `SET NOT NULL` or a
       column added `NOT NULL` (`ADD COLUMN ... NOT NULL`, or `ADD` without
       `COLUMN` in an `ALTER TABLE`, as SQL allows).
-    * **backfill** -- SQL text with `UPDATE <table> SET` or
-      `INSERT INTO ... SELECT`; a write through a repo (`repo()`, a `repo`
+    * **backfill** -- SQL text with `UPDATE <table> SET` or `INSERT INTO`,
+      whether its rows come from a `SELECT` or are read first and bound to
+      `VALUES`; a write through a repo (`repo()`, a `repo`
       variable or `Repo`: `update_all`, `insert_all`, `update`, `insert` and
       their bang forms); or any call into application code (a `Portfolixir`
       module other than the repo), which is how the policy-rule author
@@ -50,18 +53,25 @@ defmodule Portfolixir.SeededUpgrade.Rule do
     * **exclusion constraint** -- `constraint(table, name, exclude: ...)` on
       a table the migration does not create; or SQL text with
       `EXCLUDE USING`.
+    * **column type** -- `modify` inside `alter table(...)` of a table the
+      migration does not create, whatever it is for: it always writes the
+      type it names; or SQL text with `ALTER TABLE ... ALTER ... TYPE`. A
+      wider type counts too, since only the stored column says which is
+      wider.
 
   An index built `CONCURRENTLY` or behind a cleanup step (a `DELETE` of the
   duplicates first) is no exception: the cleanup is what the case proves.
 
   SQL keywords are matched in either case wherever the pattern asks for
-  enough SQL that prose cannot read as it. Three are also matched on their
+  enough SQL that prose cannot read as it. Four are also matched on their
   own, and those in upper case only, the way every migration here writes
   them, because their lower-case reading is English: `CHECK (` (a log
   message's "the kind check (ADR-0050)"), `UPDATE <table> SET` ("update the
-  set of rows") and `FOREIGN KEY` ("a foreign key"). In lower case they
-  count with the SQL around them: `ALTER TABLE ... ADD ... CHECK (`,
-  `UPDATE <table> SET <column> =` and `FOREIGN KEY (...) REFERENCES`. A name
+  set of rows"), `INSERT INTO` ("insert into the list") and `FOREIGN KEY`
+  ("a foreign key"). In lower case they count with the SQL around them:
+  `ALTER TABLE ... ADD ... CHECK (`, `UPDATE <table> SET <column> =`,
+  `INSERT INTO ... SELECT` or `... VALUES (` and
+  `FOREIGN KEY (...) REFERENCES`. A name
   may be quoted, spaces and all, and a column type's parenthesised
   arguments (`numeric(20, 8)`) do not end the column it adds.
 
@@ -79,6 +89,7 @@ defmodule Portfolixir.SeededUpgrade.Rule do
   name defeat.
   """
 
+  alias Portfolixir.LibSource
   alias Portfolixir.ScratchDatabase
 
   # The latest migration on the branch the rule landed on. A migration after
@@ -107,7 +118,7 @@ defmodule Portfolixir.SeededUpgrade.Rule do
   # table constraint's keyword follows it (`COLUMN` is optional in SQL).
   @add_column ~S{(?:\bADD\s+COLUMN\b|\bALTER\s+TABLE\b[^;]*?\bADD\s+(?!(?:CONSTRAINT|CHECK|UNIQUE|PRIMARY|FOREIGN|EXCLUDE)\b))}
 
-  # Case-insensitive (`i`) unless marked: three upper-case-only patterns
+  # Case-insensitive (`i`) unless marked: four upper-case-only patterns
   # read English when lower-cased, and each has a case-insensitive twin that
   # asks for the SQL around it.
   @sql [
@@ -121,7 +132,9 @@ defmodule Portfolixir.SeededUpgrade.Rule do
     backfill: ~r/\bUPDATE\s+(?:ONLY\s+)?#{@name}\s+(?:AS\s+)?(?:\w+\s+)?SET\b/,
     backfill:
       ~r/\bUPDATE\s+(?:ONLY\s+)?#{@name}\s+(?:AS\s+)?(?:\w+\s+)?SET\s+(?:#{@name}|\([^)]*\))\s*=/i,
-    backfill: ~r/\bINSERT\s+INTO\b[^;]*\bSELECT\b/i,
+    # upper case only: "insert into the list" is prose.
+    backfill: ~r/\bINSERT\s+INTO\b/,
+    backfill: ~r/\bINSERT\s+INTO\b[^;]*\b(?:SELECT\b|VALUES\s*\()/i,
     unique: ~r/\bCREATE\s+UNIQUE\s+INDEX\b/i,
     unique:
       ~r/\bADD\s+(?:CONSTRAINT\s+#{@name}\s+)?UNIQUE\s*(?:NULLS\s+(?:NOT\s+)?DISTINCT\s*)?(?:\(|USING\s+INDEX\b)/i,
@@ -129,22 +142,26 @@ defmodule Portfolixir.SeededUpgrade.Rule do
     foreign_key: ~r/\bFOREIGN\s+KEY\b/,
     foreign_key: ~r/\bFOREIGN\s+KEY\s*\([^)]*\)\s*REFERENCES\b/i,
     foreign_key: ~r/#{@add_column}#{@action}\bREFERENCES\b/i,
-    exclusion: ~r/\bEXCLUDE\s+USING\b/i
+    exclusion: ~r/\bEXCLUDE\s+USING\b/i,
+    # `ALTER COLUMN type SET DEFAULT` names a column, no type.
+    column_type:
+      ~r/\bALTER\s+TABLE\b[^;]*?\bALTER\s+(?:COLUMN\s+)?(?!COLUMN\b)#{@name}\s+(?:SET\s+DATA\s+)?TYPE\b/i
   ]
 
-  @changes [:check, :not_null, :backfill, :unique, :foreign_key, :exclusion]
+  @changes [:check, :not_null, :backfill, :unique, :foreign_key, :exclusion, :column_type]
 
   # What an interpolated or concatenated expression reads as in SQL text.
   @placeholder "interpolated"
 
-  @type change :: :check | :not_null | :backfill | :unique | :foreign_key | :exclusion
+  @type change ::
+          :check | :not_null | :backfill | :unique | :foreign_key | :exclusion | :column_type
 
   @doc "The last migration older than the rule."
   @spec since() :: pos_integer()
   def since, do: @since
 
   @doc """
-  The migrations newer than `since/0` that add one of the six changes and
+  The migrations newer than `since/0` that make one of the seven changes and
   that no seeded case names, as `{version, file, changes}`.
   Options, for the rule's own tests: `:migrations` (the directory, by default
   `priv/repo/migrations`), `:since` (the cutoff, by default `since/0`) and
@@ -166,26 +183,39 @@ defmodule Portfolixir.SeededUpgrade.Rule do
   end
 
   @doc """
-  The versions the seeded cases cover: every `@tag seeded_upgrade: <version>`
-  (or a list of versions) in the test files `glob` matches. Read from the
-  parsed source, so a tag named in a comment or a string covers nothing
+  The versions the seeded cases cover: the `@tag seeded_upgrade: <version>`
+  (or a list of versions) of every test in the files `glob` matches that runs
+  and holds its upgrade to the tag. It takes the tag from its context and
+  asserts that the harness ran the migration after the seed: `migration in
+  upgrade.migrated`, `upgrade.migrated ==` the tag, or for a list of versions
+  `migrations -- upgrade.migrated == []`. So a case that seeds at the
+  migration's own version, where its rows meet nothing, fails; one that does
+  not ask covers nothing, and neither does a skipped one. Read from the parsed
+  source, so a tag named in a comment or a string covers nothing either
   (#1022).
   """
   @spec covered_versions(String.t()) :: MapSet.t(pos_integer())
   def covered_versions(glob \\ "test/**/*_test.exs") do
     for file <- Path.wildcard(glob),
-        version <- tagged_versions(File.read!(file)),
+        source = File.read!(file),
+        # Parsing every test file costs seconds, and few name a version.
+        source =~ "seeded_upgrade",
+        version <- covering_versions(source),
         into: MapSet.new(),
         do: version
   end
 
-  defp tagged_versions(source) do
+  # Block by block, the module's and each describe's: a skipped one is not
+  # read further.
+  defp covering_versions(source) do
     {_ast, versions} =
       source
       |> Code.string_to_quoted!()
       |> Macro.prewalk([], fn
-        {:@, _meta, [{:tag, _tag_meta, [tags]}]} = node, acc when is_list(tags) ->
-          {node, acc ++ (tags |> Keyword.get_values(:seeded_upgrade) |> List.flatten())}
+        {:__block__, _meta, statements} = block, acc ->
+          if skipped_block?(statements),
+            do: {nil, acc},
+            else: {block, acc ++ covering(statements)}
 
         node, acc ->
           {node, acc}
@@ -193,6 +223,65 @@ defmodule Portfolixir.SeededUpgrade.Rule do
 
     Enum.filter(versions, &is_integer/1)
   end
+
+  defp skipped_block?(statements) do
+    Enum.any?(statements, fn
+      {:@, _meta, [{kind, _, [tags]}]} when kind in [:moduletag, :describetag] ->
+        skipped?(tag_list(tags))
+
+      _statement ->
+        false
+    end)
+  end
+
+  # The tags before a test are the test's.
+  defp covering(statements) do
+    {versions, _tags} =
+      Enum.reduce(statements, {[], []}, fn
+        {:@, _meta, [{:tag, _, [tags]}]}, {versions, pending} ->
+          {versions, tag_list(tags) ++ pending}
+
+        {:test, _meta, [_name, context, [{:do, body} | _]]}, {versions, pending} ->
+          if skipped?(pending) or not held_to_tag?(context, body),
+            do: {versions, []},
+            else: {versions ++ List.wrap(pending[:seeded_upgrade]), []}
+
+        {:test, _meta, _args}, {versions, _pending} ->
+          {versions, []}
+
+        _statement, acc ->
+          acc
+      end)
+
+    versions
+  end
+
+  defp tag_list(tag) when is_atom(tag), do: [{tag, true}]
+  defp tag_list(tags) when is_list(tags), do: tags
+  defp tag_list(_computed), do: []
+
+  defp skipped?(tags), do: Keyword.get(tags, :skip, false) != false
+
+  # Whether the test asserts of the tag, by the name its context gives it,
+  # that the upgrade migrated it.
+  defp held_to_tag?(context, body) do
+    name =
+      Enum.find_value(Macro.prewalker(context), fn
+        {:seeded_upgrade, {name, _meta, context}} when is_atom(context) -> name
+        _node -> nil
+      end)
+
+    LibSource.found?(body, fn
+      {:assert, _, [{:in, _, [{^name, _, _}, migrated]} | _]} -> migrated?(migrated)
+      {:assert, _, [{:==, _, [migrated, {^name, _, _}]} | _]} -> migrated?(migrated)
+      {:assert, _, [{:==, _, [migrated, [{^name, _, _}]]} | _]} -> migrated?(migrated)
+      {:assert, _, [{:==, _, [{:--, _, [{^name, _, _}, ran]}, []]} | _]} -> migrated?(ran)
+      _node -> false
+    end)
+  end
+
+  defp migrated?({{:., _, [_upgrade, :migrated]}, _, []}), do: true
+  defp migrated?(_node), do: false
 
   @doc "What a migration's source adds that legacy rows can break, by the heuristic above."
   @spec changes(String.t()) :: [change()]
@@ -226,8 +315,8 @@ defmodule Portfolixir.SeededUpgrade.Rule do
 
     """
     These migrations are newer than the seeded-upgrade rule (#{@since}) and add a
-    CHECK, a NOT NULL, a backfill, a UNIQUE index, a foreign key or an exclusion
-    constraint, but no seeded-upgrade case covers them:
+    CHECK, a NOT NULL, a backfill, a UNIQUE index, a foreign key, an exclusion
+    constraint or a new type for a column, but no seeded-upgrade case covers them:
 
     #{entries}
 
@@ -238,10 +327,15 @@ defmodule Portfolixir.SeededUpgrade.Rule do
     `@moduletag :seeded_upgrade`:
 
         @tag seeded_upgrade: <the migration's version>
-        test "<the migration> does not stop the upgrade over <the legacy rows>" do
+        test "<the migration> does not stop the upgrade over <the legacy rows>",
+             %{seeded_upgrade: migration} do
           upgrade = Portfolixir.SeededUpgrade.upgrade!(from: <the version before it>, seed: &seed/1)
+          assert migration in upgrade.migrated
           # assert the migrated shape with Portfolixir.SeededUpgrade.query!/3
         end
+
+    A case counts when it runs and asserts of its tag that the migration ran
+    after the seed, as this one does.
 
     test/portfolixir/seeded_upgrade/sprint16_test.exs has two, and
     docs/development/guide.md ("Upgrade migrations over legacy rows") says when
@@ -324,7 +418,11 @@ defmodule Portfolixir.SeededUpgrade.Rule do
     if table_name(table) in created do
       MapSet.new()
     else
-      for {change, true} <- [not_null: not_null_column?(block), foreign_key: reference?(block)],
+      for {change, true} <- [
+            not_null: not_null_column?(block),
+            foreign_key: reference?(block),
+            column_type: LibSource.found?(block, &match?({:modify, _meta, [_, _ | _]}, &1))
+          ],
           into: MapSet.new(),
           do: change
     end
@@ -439,6 +537,7 @@ defmodule Portfolixir.SeededUpgrade.Rule do
   defp describe(:unique), do: "a UNIQUE index"
   defp describe(:foreign_key), do: "a foreign key"
   defp describe(:exclusion), do: "an exclusion constraint"
+  defp describe(:column_type), do: "a new type for a column"
 
   defp seed_at(versions, version) do
     case versions |> Enum.filter(&(&1 < version)) |> List.last() do

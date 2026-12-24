@@ -1,7 +1,11 @@
 defmodule Portfolixir.Auth.ThrottleTest do
   # Issue #771 (and ADR-0045 §1): failed credential checks are counted per
   # source and locked out with an exponential back-off, without a dependency.
-  use ExUnit.Case, async: true
+  #
+  # async: false -- a case fills the one table that every credential check of
+  # the suite writes to: beside it, another test's success would take a row out
+  # of the full table, and another test's failure would not be recorded in it.
+  use ExUnit.Case, async: false
 
   alias Portfolixir.Auth.Throttle
 
@@ -16,31 +20,28 @@ defmodule Portfolixir.Auth.ThrottleTest do
   # - Below ten failures the source is allowed.
   # - At the tenth the source is locked for two seconds; each further failure
   #   doubles the lock, up to five minutes.
-  # - A success clears the count; the lock expires by itself.
-  test "locks after the threshold and doubles the interval" do
-    scope = :api
+  # - The lock expires by itself; a success clears the count.
+  test "locks at the threshold, for twice as long per further failure, up to the longest lock" do
     source = key("lock")
     now = 1_000
 
     for _ <- 1..9 do
-      Throttle.failure(scope, source, now: now)
-      assert Throttle.check(scope, source, now: now) == :ok
+      Throttle.failure(:api, source, now: now)
+      assert Throttle.check(:api, source, now: now) == :ok
     end
 
-    Throttle.failure(scope, source, now: now)
-    assert Throttle.check(scope, source, now: now) == {:locked, 2}
-    assert Throttle.check(scope, source, now: now + 2) == :ok
+    locks =
+      for _ <- 1..10 do
+        Throttle.failure(:api, source, now: now)
+        assert {:locked, seconds} = Throttle.check(:api, source, now: now)
+        assert Throttle.check(:api, source, now: now + seconds) == :ok
+        seconds
+      end
 
-    Throttle.failure(scope, source, now: now + 2)
-    assert Throttle.check(scope, source, now: now + 2) == {:locked, 4}
-  end
+    assert locks == [2, 4, 8, 16, 32, 64, 128, 256, 300, 300]
 
-  test "the lock never exceeds the cap" do
-    source = key("cap")
-
-    Enum.each(1..40, fn i -> Throttle.failure(:api, source, now: i * 100_000) end)
-
-    assert Throttle.check(:api, source, now: 40 * 100_000) == {:locked, 300}
+    assert {hd(locks), List.last(locks)} ==
+             {Throttle.base_lock_seconds(), Throttle.max_lock_seconds()}
   end
 
   test "a success clears the count and scopes are independent" do
@@ -63,11 +64,7 @@ defmodule Portfolixir.Auth.ThrottleTest do
   # Acceptance criteria:
   # - A source whose last failure is older than the retention is dropped by the sweep.
   # - A source that failed recently keeps its count, locked or not.
-  # - A non-address source key is still a string.
   test "the sweep forgets only sources quiet for longer than the retention" do
-    assert Throttle.source_key({127, 0, 0, 1}) == "127.0.0.1"
-    assert Throttle.source_key(:unknown) == ":unknown"
-
     stale = key("stale")
     recent = key("recent")
     now = System.os_time(:second)
@@ -172,7 +169,8 @@ defmodule Portfolixir.Auth.ThrottleTest do
   #   fiftieth of the table's rows; the UI scope, whose failures the scope-wide
   #   ceiling already bounds, has none.
   # - Past it, a source the scope does not remember is told to wait and its
-  #   failure is not recorded; a source it remembers keeps its own count.
+  #   failure is not recorded, so the scope holds no more sources than the
+  #   ceiling; a source it remembers keeps its own count.
   # - The ceiling lasts no longer than its window.
   test "past the first-failure ceiling an unknown source waits and is not recorded" do
     assert {1_000 = ceiling, 3_600 = window} = Throttle.new_source_ceiling(:api)
@@ -184,7 +182,9 @@ defmodule Portfolixir.Auth.ThrottleTest do
     known = key("known")
     Throttle.failure(:api, known, now: now)
 
-    Enum.each(2..ceiling, fn i -> Throttle.failure(:api, key("first-#{i}"), now: now) end)
+    flood = key("flood")
+    fail = fn i -> Throttle.failure(:api, "#{flood}-#{i}", now: now) end
+    Enum.each(2..ceiling, fail)
 
     stranger = key("stranger")
     assert {:locked, seconds} = Throttle.check(:api, stranger, now: now + 30)
@@ -196,6 +196,14 @@ defmodule Portfolixir.Auth.ThrottleTest do
     Throttle.failure(:api, known, now: now + 30)
     assert [{_, 2, _, _}] = :ets.lookup(Throttle, {:api, known})
 
+    # Of twice as many sources the scope remembers the known one and 999 more.
+    Enum.each((ceiling + 1)..(2 * ceiling), fail)
+
+    sources =
+      :ets.select(Throttle, [{{{:api, :"$1"}, :_, :_, :_}, [{:is_binary, :"$1"}], [:"$1"]}])
+
+    assert Enum.count(sources, &String.starts_with?(&1, flood)) == 999
+
     assert Throttle.check(:api, stranger, now: now + window + 60) == :ok
   end
 
@@ -206,7 +214,8 @@ defmodule Portfolixir.Auth.ThrottleTest do
   # so that a full table cannot switch the ceiling off.
   #
   # Acceptance criteria:
-  # - With the table full, an unseen source's failure adds no row, and below
+  # - With the table full, an unseen source's failure adds no row, whether its
+  #   scope has a first-failure ceiling (the API) or none (the login), and below
   #   the ceiling an unseen source is not told to wait.
   # - Unseen sources still reach the ceiling: past it, an unseen source is
   #   told to wait.
@@ -216,9 +225,14 @@ defmodule Portfolixir.Auth.ThrottleTest do
     now = 3_000 * window
 
     try do
+      # On the real clock: the table's own sweep, every ten minutes, keeps them.
       fill = Throttle.max_rows() - :ets.info(Throttle, :size)
-      Enum.each(1..max(fill, 1), fn i -> Throttle.failure(:full_fill, "fill-#{i}", now: now) end)
+      Enum.each(1..max(fill, 1), fn i -> Throttle.failure(:full_fill, "fill-#{i}") end)
       assert :ets.info(Throttle, :size) >= Throttle.max_rows()
+
+      login = key("unseen-login")
+      Throttle.failure(:ui, login, now: now)
+      assert :ets.lookup(Throttle, {:ui, login}) == []
 
       first = key("unseen-first")
       Throttle.failure(:api, first, now: now)
@@ -232,6 +246,24 @@ defmodule Portfolixir.Auth.ThrottleTest do
     after
       :ets.select_delete(Throttle, [{{{:full_fill, :_}, :_, :_, :_}, [], [true]}])
       :ets.delete(Throttle, {:api, {:new_sources, div(now, 60)}})
+      :ets.delete(Throttle, {:ui, {:scope_failures, div(now, 60)}})
+    end
+  end
+
+  # User story (security review 2026-10-12, H03):
+  # As the operator whose clients also arrive over IPv6,
+  # I want every address of one /64 counted as one source,
+  # so that one client's prefix is remembered once, not once per address.
+  test "a source is an IPv4 address or an IPv6 /64" do
+    for {name, address, key} <- [
+          {"IPv4", {198, 51, 100, 7}, "198.51.100.7"},
+          {"IPv4 mapped into IPv6", {0, 0, 0, 0, 0, 0xFFFF, 0xC633, 0x6407}, "198.51.100.7"},
+          {"IPv6", {0x2001, 0xDB8, 1, 2, 0, 0, 0, 0x1F}, "2001:db8:1:2::"},
+          {"IPv6, the same /64", {0x2001, 0xDB8, 1, 2, 0xAB, 0xCD, 0xEF, 0x99}, "2001:db8:1:2::"},
+          {"IPv6, the next /64", {0x2001, 0xDB8, 1, 3, 0, 0, 0, 0x1F}, "2001:db8:1:3::"},
+          {"no address", :unknown, ":unknown"}
+        ] do
+      assert Throttle.source_key(address) == key, "#{name}: #{Throttle.source_key(address)}"
     end
   end
 

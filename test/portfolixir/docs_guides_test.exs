@@ -1,82 +1,97 @@
 defmodule Portfolixir.DocsGuidesTest do
   use ExUnit.Case, async: true
 
-  @guides ~w(install first-import targets connect-agent)
   @po "priv/gettext/de/LC_MESSAGES/default.po"
 
-  # User story (Sprint 36 G1–G4, board 02 A):
+  # The guides without one marked list of steps, and what they are instead.
+  @without_mark %{
+    "buckets-and-views" => "four use cases, each with steps of its own",
+    "own-rules" => "a chapter per question around one list of steps",
+    "widgets" => "the catalogue of the widgets, without steps"
+  }
+
+  # What stands on the screen where a string has a variable, beside the names
+  # a guide makes up: the built-in view, and the unit of a line.
+  @shown ["Everything", "Alles", "%", "pp", "Pp"]
+
+  # User story (Sprint 36 G1–G4, board 02 A; the test review, G-109, G-110):
   # As a newcomer who follows a guide step by step,
-  # I want every button, tab and field a step names to read exactly as it
-  # does on my screen, in my language,
+  # I want every button, tab and field it names to read exactly as it does on
+  # my screen, in my language,
   # so that I find it without guessing.
   #
   # Acceptance criteria:
-  # - Each of the four guides exists in English and German, as a guide
-  #   (`kind: guide`) whose steps are one numbered list marked
-  #   `{: .doc-steps}`.
-  # - Every label a step quotes ("…" in English, „…“ in German) is a string
-  #   of the app's translation catalogue: the English an msgid, the German an
-  #   msgstr (a soft hyphen in the catalogue aside).
-  test "every label a guide's steps quote is the screen's own, in its language" do
-    {msgids, msgstrs} = catalogue()
+  # - Every page of the guides, English and German, is a guide (`kind:
+  #   guide`). Its steps are one numbered list marked `{: .doc-steps}`, or it
+  #   is named with what it is instead.
+  # - Every label a step or a bullet quotes ("…" in English, „…“ in German)
+  #   or names in bold is a string of the app's translation catalogue, over a
+  #   line's end or not: the English an msgid, the German an msgstr. The bold
+  #   that opens a step is its action, the bold sentence that opens a bullet
+  #   its heading.
+  # - A name the guide makes up (in backticks) stands for the string's
+  #   variable ("Buckets for My wealth"), a string that ends in one may be
+  #   named without it ("Show the retired rules"), and the "+" the page draws
+  #   before a word is left aside ("+ View").
+  test "every label a guide names is the screen's own, in its language" do
+    known = catalogue()
 
-    for slug <- @guides, {lang, path, pattern, known} <- variants(slug, msgids, msgstrs) do
-      text = File.read!(path)
-      assert text =~ ~r/^kind: guide$/m, "#{path}: not a guide"
+    for {language, folder} <- [en: "docs/guides", de: "docs/de/guides"] do
+      paths = Path.wildcard("#{folder}/*.md")
+      assert paths != [], folder
 
-      labels = text |> steps(path) |> then(&Regex.scan(pattern, &1, capture: :all_but_first))
-      assert labels != [], "#{path}: the steps quote no label"
+      for path <- paths, slug = Path.basename(path, ".md"), text = File.read!(path) do
+        assert text =~ ~r/^kind: guide$/m, "#{path}: not a guide"
 
-      for [label] <- labels do
-        assert MapSet.member?(known, label),
-               "#{path}: the #{lang} label #{inspect(label)} is not in #{@po}"
+        assert marked?(text) != is_map_key(@without_mark, slug),
+               "#{path}: its steps are one numbered list marked {: .doc-steps}, or " <>
+                 "@without_mark says what the page is instead"
+
+        assert labels(text, slug, language) != [], "#{path}: names no label"
+
+        unknown = unknown(text, slug, language, known)
+        assert unknown == [], "#{path}: labels that are not in #{@po}: #{inspect(unknown)}"
       end
     end
   end
 
-  # User story:
-  # As an operator who follows the buckets-and-views guide click by click,
-  # I want every control it names in bold to read exactly as it does on my
-  # screen, in my language,
-  # so that I find the button, the menu and the dialog it sends me to.
-  #
-  # Acceptance criteria:
-  # - In the guide's numbered steps and bullets, bold names a control and
-  #   nothing else; only the bold sentence that opens a bullet is its heading.
-  # - Every such name is a string of the app's translation catalogue: the
-  #   English an msgid, the German an msgstr.
-  # - A name the guide makes up (in backticks) stands for the string's
-  #   variable ("Buckets for My wealth"), and the "+" the page draws before a
-  #   word is left aside ("+ View").
-  test "every control the buckets-and-views guide names in bold is the screen's own" do
-    {msgids, msgstrs} = catalogue()
-
-    for {lang, path, _pattern, known} <- variants("buckets-and-views", msgids, msgstrs) do
-      text = File.read!(path)
-      assert bold_controls(text) != [], "#{path}: the steps name no control in bold"
-
-      assert unknown_controls(text, known) == [],
-             "#{path}: #{lang} controls that are not in #{@po}: " <>
-               inspect(unknown_controls(text, known))
-    end
-  end
-
   # The check above, attacked: a name the app does not have is refused in a
-  # step and in a bullet, broken over two lines or not, beside names it has.
-  test "a bold control the app does not have is refused" do
-    {msgids, _msgstrs} = catalogue()
+  # step and in a bullet, quoted or in bold, broken over two lines or not,
+  # beside names it has.
+  test "a label the app does not have is refused" do
+    known = catalogue()
 
-    guide = """
+    use_case = """
     Under **No step**, nothing is read.
 
     1. Under **2. Views**, click **+ View** and type `My wealth`. Click **Edit view
-       buckets**; the dialog **Buckets for My wealth** opens.
+       buckets**; the dialog **Buckets for My wealth** opens. Press "Store the
+       view".
 
     - **What a bullet is about.** Rename it on **Views** (**Rename
       view**).
     """
 
-    assert unknown_controls(guide, msgids) == ["2. Views", "Edit view buckets", "Rename view"]
+    assert unknown(use_case, "buckets-and-views", :en, known) ==
+             ["Store the view", "2. Views", "Edit view buckets", "Rename view"]
+
+    steps = """
+    - **An account.** Its "Name of the
+      account" is yours.
+
+    1. **Open the page.** Under "Maintenance", choose "Views".
+
+       - **By hand**, with "Add view" or **Store it**.
+
+       Then press "Save the
+       view" and pick "Wealth → Hazard".
+    {: .doc-steps}
+    """
+
+    assert marked?(steps)
+
+    assert unknown(steps, "new-guide", :en, known) ==
+             ["Name of the account", "Save the view", "Wealth → Hazard", "Store it"]
   end
 
   # Sprint 36's closing act ran the guides against a running app (the
@@ -184,54 +199,79 @@ defmodule Portfolixir.DocsGuidesTest do
     end
   end
 
-  defp variants(slug, msgids, msgstrs) do
-    [
-      {"English", "docs/guides/#{slug}.md", ~r/"([^"\n]+)"/, msgids},
-      {"German", "docs/de/guides/#{slug}.md", ~r/„([^“\n]+)“/, msgstrs}
-    ]
-  end
+  defp marked?(text), do: text =~ ~r/^1\. .+\n\{: \.doc-steps\}\n/ms
 
-  # The numbered steps, up to their `{: .doc-steps}` mark, without the
-  # pictures' include tags (their alt and caption are no labels).
-  defp steps(text, path) do
-    with [before, _after] <- String.split(text, "\n{: .doc-steps}\n", parts: 2),
-         [_intro, steps] <- Regex.split(~r/^1\. /m, before, parts: 2) do
-      String.replace(steps, ~r/\{%.*?%\}/s, "")
-    else
-      _no_steps -> flunk("#{path}: no numbered steps marked {: .doc-steps}")
-    end
-  end
+  defp unknown(text, slug, language, known) do
+    made_up = ~r/`([^`\n]+)`/ |> Regex.scan(text, capture: :all_but_first) |> List.flatten()
 
-  defp unknown_controls(text, known) do
-    known = MapSet.new(known, &String.replace(&1, ~r/%\{\w+\}/, "…"))
-    names = ~r/`([^`\n]+)`/ |> Regex.scan(text, capture: :all_but_first) |> List.flatten()
-
-    Enum.reject(bold_controls(text), fn label ->
-      word = String.replace_prefix(label, "+ ", "")
-
-      MapSet.member?(known, word) or
-        Enum.any?(names, &MapSet.member?(known, String.replace(word, &1, "…")))
+    Enum.reject(labels(text, slug, language), fn label ->
+      label |> String.split(" → ") |> Enum.all?(&on_screen?(&1, known[language], made_up))
     end)
   end
 
-  # What the list items name in bold, without the sentence that opens a
-  # bullet as its heading.
-  defp bold_controls(text) do
-    for [item] <- Regex.scan(~r/^(?:\d+\.|-) .*(?:\n {2,}.*)*/m, text),
-        flat = String.replace(item, ~r/\s+/, " "),
-        body = String.replace(flat, ~r/\A- \*\*[^*]+[.?]\*\*/, ""),
-        [label] <- Regex.scan(~r/\*\*([^*]+)\*\*/, body, capture: :all_but_first),
-        do: label
+  # A label without a letter is a figure ("7,5").
+  defp on_screen?(label, known, made_up) do
+    word = String.replace_prefix(label, "+ ", "")
+
+    MapSet.member?(known, label) or MapSet.member?(known, word) or not (label =~ ~r/\p{L}/u) or
+      Enum.any?(made_up ++ @shown, &MapSet.member?(known, String.replace(word, &1, "…")))
   end
 
+  # What the steps and bullets of a guide quote, then what they name in bold.
+  # The bullets on rules of one's own quote rules in a person's words, and the
+  # catalogue's bold words are sizes and forms of a widget.
+  defp labels(text, slug, language) do
+    items = items(text)
+    quoting = if slug == "own-rules", do: Enum.filter(items, &(&1 =~ ~r/\A\d/)), else: items
+    naming = if slug == "widgets", do: [], else: Enum.map(items, &without_heading(&1, text))
+    quoted = if language == :en, do: ~r/"([^"]+)"/, else: ~r/„([^“]+)“/
+
+    for {items, label} <- [{quoting, quoted}, {naming, ~r/\*\*([^*]+)\*\*/}],
+        item <- items,
+        [name] <- Regex.scan(label, String.replace(item, ~r/\s+/, " "), capture: :all_but_first),
+        do: name
+  end
+
+  # Each list item whole, its paragraphs and inner bullets with it, without
+  # the pictures' include tags (their alt and caption are no labels).
+  defp items(text) do
+    text = String.replace(text, ~r/\{%.*?%\}|<!--.*?-->/s, "")
+
+    ~r/^(?:\d+\.|-) .*(?:\n(?: {2,}.*|(?=\n {2,})))*/m |> Regex.scan(text) |> List.flatten()
+  end
+
+  defp without_heading(item, text) do
+    heading =
+      if marked?(text),
+        do: ~r/^ *(?:\d+\.|-) \*\*[^*]+\*\*/m,
+        else: ~r/^ *- \*\*[^*]+[.?]\*\*/m
+
+    String.replace(item, heading, "")
+  end
+
+  # The app's strings in each language, as a guide may name them.
   defp catalogue do
-    po = Expo.PO.parse_file!(@po)
+    messages = Expo.PO.parse_file!(@po).messages
 
-    Enum.reduce(po.messages, {MapSet.new(), MapSet.new()}, fn message, {ids, strs} ->
-      {MapSet.put(ids, flat(message.msgid)), MapSet.put(strs, flat(message.msgstr))}
-    end)
+    %{
+      en: named(for m <- messages, id <- [m.msgid, Map.get(m, :msgid_plural)], id, do: id),
+      de: named(Enum.flat_map(messages, &forms(&1.msgstr)))
+    }
   end
 
-  defp flat(%{} = plural), do: plural |> Map.values() |> List.first() |> flat()
-  defp flat(parts), do: parts |> IO.iodata_to_binary() |> String.replace("\u00AD", "")
+  defp forms(%{} = plural), do: Map.values(plural)
+  defp forms(text), do: [text]
+
+  defp named(strings) do
+    for string <- strings,
+        text = string |> IO.iodata_to_binary() |> String.replace("\u00AD", ""),
+        name <- [
+          text,
+          String.replace(text, ~r/%\{\w+\}/, "…"),
+          String.replace(text, ~r/\s*[:(]?\s*%\{\w+\}\)?\z/, "")
+        ],
+        name != "",
+        into: MapSet.new(),
+        do: name
+  end
 end

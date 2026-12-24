@@ -35,9 +35,10 @@ defmodule Portfolixir.SeededUpgrade do
   ## Where the cases run
 
   A module of seeded cases carries `@moduletag :seeded_upgrade`, and each
-  case names the migration it covers with `@tag seeded_upgrade: <version>`;
-  `Portfolixir.SeededUpgrade.Rule` reads that tag to require a case for every
-  new migration that adds a CHECK, a NOT NULL or a backfill.
+  case names the migration it covers with `@tag seeded_upgrade: <version>`
+  and asserts of the tag that the upgrade migrated it;
+  `Portfolixir.SeededUpgrade.Rule` reads both to require a case for every new
+  migration that adds a CHECK, a NOT NULL or a backfill.
 
   The cases are part of the default `mix test` run, and the
   `migration-roundtrip` CI job runs them again on their own
@@ -90,7 +91,8 @@ defmodule Portfolixir.SeededUpgrade do
   Answers the database after the upgrade: `:seeded`, `:migrated` (the
   versions the upgrade ran, ascending) and `:log` (what it logged). Fails
   the test, naming the migration, when the upgrade stops. Call it from a
-  test: the database is dropped by the test's `on_exit`.
+  test, whose `on_exit` drops the database, or from a `setup_all` when the
+  cases of a module read what one upgrade left, each its own rows.
   """
   @spec upgrade!(keyword()) :: t()
   def upgrade!(opts) do

@@ -6432,9 +6432,9 @@ It keeps an unattended agent run from deleting or merging through the
 companion; an agent that can reach the API with the token can still call every
 route.
 
-**Scope twins.** Valuation, performance, the benchmark comparison and the
-contribution analysis exist at two scopes, and each tool of a pair names the
-other in its description with
+**Scope twins.** Valuation, performance, the benchmark comparison, the
+contribution analysis and the value bands exist at two scopes, and each tool
+of a pair names the other in its description with
 the difference (Sprint 17, D-6): `portfolixir.portfolios.*` answers one portfolio
 record in its base currency, its `view` narrowing within that portfolio;
 `portfolixir.views.*` answers a view across every portfolio, each account
@@ -6442,10 +6442,10 @@ counted once, in EUR. The total across every portfolio needs no view:
 `portfolixir.views.valuation` without an id reads it (`GET /api/v1/valuation`,
 #1007), always in EUR over every account — the dashboard's total when the first
 portfolio's base currency is EUR and no default view is set — so a sum of
-portfolio valuations is never the route to it. The view performance, benchmark and
-contribution tools need no view either: without an id each reads every
+portfolio valuations is never the route to it. The view performance, benchmark,
+contribution and bands tools need no view either: without an id each reads every
 account in EUR (`GET /api/v1/performance`, `/performance/benchmark`,
-`/performance/contribution`, #1056), so a return or a contribution of
+`/performance/contribution`, #1056, and `/performance/bands`), so a return or a contribution of
 everything is one read, never a sum of portfolios — returns of several
 portfolios never add up. Wealth computes its Everything figures in the first
 portfolio's base currency, so they differ from these when that is not EUR, as

@@ -10,7 +10,8 @@
 # tag and digest (ADR-0045 §2). `mix release` bundles this image's ERTS, so the
 # OTP named here is the OTP every instance runs; the official `elixir` library
 # tag this used to name was frozen and shipped an OTP with published TLS-client
-# advisories (the 2026-09-24 runtime hotfix). ci_test pins the parity with CI.
+# advisories (the 2026-09-24 runtime hotfix). toolchain_test pins the parity
+# with CI.
 FROM hexpm/elixir:1.19.7-erlang-27.3.4.21-debian-bookworm-20261123-slim@sha256:793d9505a337c96cdca8a93b4b2773060989985391c16b8ab7740f3a059d29bc AS build
 
 ENV MIX_ENV=prod \
