@@ -29,6 +29,7 @@ defmodule Portfolixir.Invariants.MetricsCarryNoVerdictTest do
   import Phoenix.LiveViewTest, only: [render_component: 2]
   import Portfolixir.CycleFixtures, only: [synthetic_cycle_coin!: 1]
   import Portfolixir.NewsFixtures, only: [story!: 1]
+  import Portfolixir.StoredRows, only: [under_actor!: 1]
   import Portfolixir.TaxFixtures, only: [allowance_order!: 4, statement!: 4]
   import Portfolixir.WorldFixtures
   import PortfolixirWeb.ConnCase, only: [api_conn: 0]
@@ -42,7 +43,7 @@ defmodule Portfolixir.Invariants.MetricsCarryNoVerdictTest do
   alias Portfolixir.Knowledge
   alias Portfolixir.Knowledge.Events
   alias Portfolixir.News.Item
-  alias Portfolixir.Periods
+  alias Portfolixir.Periods.SavedPeriod
   alias Portfolixir.Portfolios.Snapshots
   alias Portfolixir.Predictions
   alias Portfolixir.Repo
@@ -389,8 +390,10 @@ defmodule Portfolixir.Invariants.MetricsCarryNoVerdictTest do
         })
     end
 
-    {:ok, _period} =
-      Periods.create_saved(owner, %{"name" => unique("Synthetic"), "from" => "2026-01-01"})
+    # The row itself: a create would hold the lock that counts the periods
+    # (`Portfolixir.LockTable` row 31) for the whole walk.
+    period = %SavedPeriod{name: unique("Synthetic"), from: ~D[2026-01-01]}
+    under_actor!(fn -> Repo.insert!(period) end)
 
     {:ok, prediction} =
       Predictions.create_prediction(agent, %{

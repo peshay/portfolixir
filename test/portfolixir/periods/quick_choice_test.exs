@@ -6,9 +6,10 @@ defmodule Portfolixir.Periods.QuickChoiceTest do
   # deleted period drops from it, and the read says which. Every name is
   # synthetic.
   #
-  # group: :periods -- a period's create takes the count lock of
-  # `Portfolixir.LockTable` row 31.
-  use Portfolixir.DataCase, async: true, group: :periods
+  # group: :dashboards -- a period's create takes the count lock of
+  # `Portfolixir.LockTable` row 31; saved_periods_test says why the group is
+  # the dashboards'.
+  use Portfolixir.DataCase, async: true, group: :dashboards
 
   alias Portfolixir.Actor
   alias Portfolixir.Journal

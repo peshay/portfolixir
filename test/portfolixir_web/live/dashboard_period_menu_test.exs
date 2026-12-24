@@ -9,12 +9,11 @@ defmodule PortfolixirWeb.DashboardPeriodMenuTest do
   # keyboard's focus, the sheet at a phone's width) is
   # test/browser/dashboard_period_menu_test.exs. Every name is synthetic.
   #
-  # group: :periods -- a period's create takes the count lock of
+  # group: :dashboards -- a period's create takes the count lock of
   # `Portfolixir.LockTable` row 31, a dashboard's that of row 30: every module
-  # that creates a period joins the group and takes the period's lock first.
-  # So `board!/0` comes after a test's first period, and a test whose first
-  # period is made in the dialog opens the shipped template and stores none.
-  use PortfolixirWeb.ConnCase, async: true, group: :periods
+  # that creates either joins the group, so no test waits for another one's
+  # lock.
+  use PortfolixirWeb.ConnCase, async: true, group: :dashboards
 
   import Phoenix.LiveViewTest
   import Portfolixir.DashboardFixtures, only: [dashboard!: 2, stacked: 1]

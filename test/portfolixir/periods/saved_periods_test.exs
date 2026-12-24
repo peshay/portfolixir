@@ -6,12 +6,13 @@ defmodule Portfolixir.Periods.SavedPeriodsTest do
   # replace carries the lock_version it read. `saved:<id>` resolves to the
   # stored span wherever the vocabulary is read. Every name is synthetic.
   #
-  # group: :periods -- a create takes the transaction advisory lock that
+  # group: :dashboards -- a create takes the transaction advisory lock that
   # counts the stored periods (`Portfolixir.LockTable` row 31), and a
   # sandboxed test never commits: two modules creating at once would wait
-  # on each other's lock until the test ended. Every module that creates a
-  # period joins this group.
-  use Portfolixir.DataCase, async: true, group: :periods
+  # on each other's lock until the test ended. Some modules create a period
+  # and a dashboard, whose create takes the lock of row 30, and a module has
+  # one group: so every module that creates either joins this one.
+  use Portfolixir.DataCase, async: true, group: :dashboards
 
   alias Portfolixir.Actor
   alias Portfolixir.Derived.BlastRadius

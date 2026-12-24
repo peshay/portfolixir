@@ -5,9 +5,9 @@ defmodule PortfolixirWeb.Api.V1.PeriodControllerTest do
   # saved_periods_test and quick_choice_test; `saved:<id>` on the performance
   # reads in api_v1_period_keys_test.
   #
-  # group: :periods -- every module that creates a period joins it (the
-  # create's count lock, `Portfolixir.LockTable` row 31).
-  use PortfolixirWeb.ConnCase, async: true, group: :periods
+  # group: :dashboards -- every module that creates a period or a dashboard
+  # joins it (the creates' count locks, `Portfolixir.LockTable` rows 30, 31).
+  use PortfolixirWeb.ConnCase, async: true, group: :dashboards
 
   import PortfolixirWeb.ConnCase, only: [api_data: 1, api_request: 2, api_request: 3]
 

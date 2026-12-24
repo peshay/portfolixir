@@ -6,12 +6,11 @@ defmodule PortfolixirWeb.DashboardSavedPeriodTest do
   # API's answer for the same key. The menu and the dialog themselves are
   # dashboard_period_menu_test.exs. Every name and figure is synthetic.
   #
-  # group: :periods -- a period's create takes the advisory lock that counts
-  # the stored periods (`Portfolixir.LockTable` row 31), a dashboard's that
-  # of row 30: every module that creates a period joins this group, and here
-  # the first period of a test is made before its dashboard, so the two are
-  # always taken in one order.
-  use PortfolixirWeb.ConnCase, async: true, group: :periods
+  # group: :dashboards -- a period's create takes the advisory lock that
+  # counts the stored periods (`Portfolixir.LockTable` row 31), a dashboard's
+  # that of row 30: every module that creates either joins this group, so no
+  # test waits for another one's lock.
+  use PortfolixirWeb.ConnCase, async: true, group: :dashboards
 
   import Phoenix.LiveViewTest
   import Portfolixir.DashboardFixtures, only: [dashboard!: 2, stacked: 1]
