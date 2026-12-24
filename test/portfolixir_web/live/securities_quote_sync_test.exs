@@ -17,7 +17,9 @@ defmodule PortfolixirWeb.SecuritiesQuoteSyncTest do
   alias Portfolixir.Catalog.QuoteSync
   alias Portfolixir.Catalog.QuoteSync.Yahoo
   alias Portfolixir.Clock
+  alias Portfolixir.LibSource
   alias Portfolixir.SingleFlight
+  alias Portfolixir.SourceValues
 
   # A failed sync is logged; what the log says is catalog/quote_sync_test.exs.
   @moduletag :capture_log
@@ -130,6 +132,10 @@ defmodule PortfolixirWeb.SecuritiesQuoteSyncTest do
   # I want a sync that fetched or stored nothing to say why in my language,
   # so that no reason reaches me as the code's term or as a value the
   # provider sent.
+  #
+  # Acceptance criteria:
+  # - Every reason QuoteSync skips one security for has a row here, with its
+  #   sentence.
   test "a sync of one security that stores nothing says why in words",
        %{conn: conn, security: security} do
     by_hand = security!("Halvorsen Shipping ASA", %{feed: "MANUAL"})
@@ -150,31 +156,66 @@ defmodule PortfolixirWeb.SecuritiesQuoteSyncTest do
 
     assert_receive :sync_runs
 
-    for {security, provider, answer} <- [
-          {security, nil,
-           "Kurssync übersprungen: Für dieses Wertpapier gibt es keinen Kursanbieter."},
-          {by_hand, closes,
-           "Kurssync übersprungen: Für dieses Wertpapier gibt es keinen Kursanbieter."},
-          # The shipped adapter asks for the ticker before it asks its host.
-          {security, Yahoo,
-           "Kurssync übersprungen: Der Kursanbieter braucht den Ticker des Wertpapiers."},
-          {security, fn _security -> {:error, :missing_currency} end,
-           "Kurssync übersprungen: Das Wertpapier hat keine Währung."},
-          {running, closes,
-           "Kurssync übersprungen: Eine Kursaktualisierung dieses Wertpapiers läuft bereits."},
-          {security, fn _security -> {:error, {:currency_mismatch, "GBp"}} end,
-           "Kurssync fehlgeschlagen: Der Kursanbieter meldet Kurse in GBp, nicht in der Währung des Wertpapiers; nichts wurde gespeichert."},
-          {security, fn _security -> {:error, {:invalid_currency, "<b>XX</b>"}} end,
-           "Kurssync fehlgeschlagen: Der Kursanbieter hat keine gültige Währung genannt; nichts wurde gespeichert."}
-        ] do
-      provider!(provider)
-      view = conn |> german() |> open("/securities")
-      sync(view, security)
-      assert answer(view) == answer
-    end
+    rows = [
+      {security, nil,
+       "Kurssync übersprungen: Für dieses Wertpapier gibt es keinen Kursanbieter."},
+      {by_hand, closes,
+       "Kurssync übersprungen: Für dieses Wertpapier gibt es keinen Kursanbieter."},
+      # The shipped adapter asks for the ticker before it asks its host.
+      {security, Yahoo,
+       "Kurssync übersprungen: Der Kursanbieter braucht den Ticker des Wertpapiers."},
+      {security, fn _security -> {:error, :missing_currency} end,
+       "Kurssync übersprungen: Das Wertpapier hat keine Währung."},
+      {running, closes,
+       "Kurssync übersprungen: Eine Kursaktualisierung dieses Wertpapiers läuft bereits."},
+      {security, fn _security -> {:error, {:currency_mismatch, "GBp"}} end,
+       "Kurssync fehlgeschlagen: Der Kursanbieter meldet Kurse in GBp, nicht in der Währung des Wertpapiers; nichts wurde gespeichert."},
+      {security, fn _security -> {:error, {:invalid_currency, "<b>XX</b>"}} end,
+       "Kurssync fehlgeschlagen: Der Kursanbieter hat keine gültige Währung genannt; nichts wurde gespeichert."}
+    ]
+
+    reasons =
+      for {security, provider, answer} <- rows do
+        provider!(provider)
+        view = conn |> german() |> open("/securities")
+        sync(view, security)
+        assert answer(view) == answer
+        QuoteSync.sync_security(security).reason
+      end
+
+    # Only the full run leaves a retired security out.
+    assert skip_reasons() -- reasons == [:retired]
 
     assert Enum.map([security, by_hand, running], &Quotes.latest(&1.id)) == [nil, nil, nil]
   end
+
+  # Every reason the source of QuoteSync skips a security for: what it hands to
+  # `result(security, :skipped, reason)`. A reason a clause takes from a closed
+  # list (`when reason in @list`) stands for each of that list; one the reading
+  # does not follow stands as it is written, and has no row.
+  defp skip_reasons do
+    tree = "lib/portfolixir/catalog/quote_sync.ex" |> File.read!() |> LibSource.parse!()
+
+    for {_name, _head, body} = function <- LibSource.defs(tree),
+        {:result, _, [_security, :skipped, reason | _]} <- LibSource.nodes(body),
+        {value, _function} <- SourceValues.of(reason, function, tree),
+        reason <- listed(value, function, tree),
+        reason != nil,
+        uniq: true,
+        do: reason
+  end
+
+  defp listed({name, _, context} = variable, {_, _, body} = function, tree)
+       when is_atom(context) do
+    lists =
+      for {:in, _, [{^name, _, _}, list]} <- LibSource.nodes(body),
+          {reasons, _function} <- SourceValues.of(list, function, tree),
+          do: reasons
+
+    if lists == [], do: [Macro.to_string(variable)], else: Enum.concat(lists)
+  end
+
+  defp listed(reason, _function, _tree), do: [reason]
 
   # User story (security review 2026-10-12, H39; board 07 of
   # ux-design-2026-10-27):
