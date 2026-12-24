@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 
-import { allTools, callTool, type ToolPolicy } from "../../src/tools.js";
+import { allTools, callTool, type ToolPolicy, type ToolResult } from "../../src/tools.js";
 import { createRecordingClient } from "./recording-client.js";
 
 export type Args = Record<string, unknown>;
@@ -20,17 +20,21 @@ export type Words = Record<string, RegExp | string | ReadonlyArray<RegExp | stri
  */
 export type Says = Record<string, Words>;
 
-/** Each row's call makes its request and no other. */
+/** Each row's call makes its request and no other, and hands the API's answer on as it came. */
 export async function assertSent(rows: readonly SentRow[], policy: ToolPolicy = {}): Promise<void> {
   for (const [what, tool, args, request, body] of rows) {
-    const { client, requests } = createRecordingClient();
+    const data = { answers: what, amount: "1.50", none: null };
+    const { client, requests } = createRecordingClient({ data });
+    let result: ToolResult | undefined;
 
-    await assert.doesNotReject(callTool(client, tool, args, policy), what);
+    await assert.doesNotReject(async () => void (result = await callTool(client, tool, args, policy)), what);
     assert.deepEqual(
       requests.map((sent) => [`${sent.method} ${sent.path}`, sent.body]),
       [[request, body]],
       what
     );
+    assert.deepEqual(result?.structuredContent, { data }, `${what}: the API's answer`);
+    assert.deepEqual(JSON.parse(result?.content[0].text ?? ""), { data }, `${what}: the API's answer as text`);
   }
 }
 
