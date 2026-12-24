@@ -1,7 +1,8 @@
 defmodule PortfolixirWeb.AppShellTest do
   # The parts every page takes from the shell, drawn without a page. The
   # sidebar's version foot is version_foot_test.exs, the data notes are
-  # data_note_clamp_test.exs and data_note_fold_test.exs.
+  # data_note_clamp_test.exs and data_note_fold_test.exs; that every row of
+  # tabs in the source names its icons is test/invariants/area_tab_icons_test.exs.
   use ExUnit.Case, async: true
 
   import Phoenix.Component, only: [sigil_H: 2]
@@ -45,21 +46,6 @@ defmodule PortfolixirWeb.AppShellTest do
                "#{area}: „#{label}“ has no icon"
       end
     end
-  end
-
-  # The same rule in the source, since a page may build its row itself, as the
-  # news page does, and the component draws a tab that names no icon without
-  # one.
-  test "every tab a page of the app builds names an icon" do
-    tabs =
-      for path <- Path.wildcard("lib/portfolixir_web/**/*.ex"),
-          {:%{}, _, fields} <-
-            path |> LibSource.read!() |> LibSource.parse!() |> LibSource.nodes(),
-          Keyword.keyword?(fields) and [:label, :href, :current] -- Keyword.keys(fields) == [],
-          do: {path, Macro.to_string(fields[:label]), fields[:icon]}
-
-    assert Enum.any?(tabs, fn {path, _label, _icon} -> path =~ "news_live" end)
-    assert for({path, label, nil} <- tabs, do: {path, label}) == []
   end
 
   # User story (#789):
