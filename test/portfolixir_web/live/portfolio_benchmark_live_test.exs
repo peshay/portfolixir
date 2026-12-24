@@ -95,14 +95,10 @@ defmodule PortfolixirWeb.PortfolioBenchmarkLiveTest do
     "/portfolio?" <> URI.encode_query(params ++ pairs)
   end
 
-  # The comparison over the page's own default period, for every portfolio or
-  # for a view.
-  defp read(benchmark, scope \\ "", period \\ "1y") do
-    api_data("/api/v1#{scope}/performance/benchmark", %{
-      "benchmark" => benchmark,
-      "period" => period
-    })
-  end
+  # The comparison over the page's own default period or another one, for every
+  # portfolio or for a view.
+  defp read(benchmark, scope \\ "", period \\ [period: "1y"]),
+    do: api_data("/api/v1#{scope}/performance/benchmark", [benchmark: benchmark] ++ period)
 
   defp in_language(conn, locale), do: put_preference_cookie(conn, "portfolixir_locale", locale)
 
@@ -138,8 +134,11 @@ defmodule PortfolixirWeb.PortfolioBenchmarkLiveTest do
   # - The picker shows what is chosen, the rate as a percentage.
   # - While the walk runs the card says so and nothing about costs; then it
   #   speaks of the costs across all portfolios.
-  # - Another period compares again; the next visit has the choice still.
+  # - Another period compares again: over the last five days the fund rose from
+  #   90 and the row says so, as the read of those days does.
+  # - The next visit has the choice still.
   test "two benchmarks are drawn on the chart and compared on the card", %{conn: conn} = world do
+    put_quotes!(world.held, [{days_ago(5), "90"}])
     names = ["Bench ETF", "2.00 % p.a."]
     path = choosing([world.bench, "2"])
 
@@ -148,7 +147,8 @@ defmodule PortfolixirWeb.PortfolioBenchmarkLiveTest do
     assert texts(first, "[data-role='benchmark-costs']") == []
 
     page = open(conn, path)
-    reads = Enum.map(["security:#{world.bench.id}", "rate:0.02"], &read/1)
+    benchmarks = ["security:#{world.bench.id}", "rate:0.02"]
+    reads = Enum.map(benchmarks, &read/1)
 
     # 1,000 at 50 and 500 at 50 are 30 units, 1,650 at 55, against 1,700.
     assert hd(reads)["savings_plan"]["end_value_delta"] == "50"
@@ -156,15 +156,7 @@ defmodule PortfolixirWeb.PortfolioBenchmarkLiveTest do
     assert text(page, @card) =~ "Benchmark comparison (1Y)"
     assert rows(page, ".benchmark-row__name") == names
 
-    assert rows(page, "[data-role='benchmark-delta']") ==
-             Enum.map(reads, &"savings plan: #{delta(&1)} EUR")
-
-    assert rows(page, "[data-role='benchmark-bought-once']") ==
-             Enum.map(reads, &"bought once: #{pair(&1["bought_once"], "ttwror", "return")}")
-
-    assert rows(page, "[data-role='benchmark-irr']") ==
-             Enum.map(reads, &"MWR: #{pair(&1["savings_plan"], "mwr", "mwr")}")
-
+    assert compared(page) == Enum.map(reads, &figures/1)
     assert rows(page, "[data-role='benchmark-coverage']") == []
     assert texts(page, "[data-role='benchmark-late-basis']") == []
     assert text(page, "#tip-benchmark") =~ "booked in the same period across all portfolios"
@@ -185,12 +177,36 @@ defmodule PortfolixirWeb.PortfolioBenchmarkLiveTest do
     assert last_day(page) =~ "· Bench ETF +10.0% ·"
     refute last_day(page) =~ "since"
 
-    render_click(page, "select_period", %{"period" => "ytd"})
-    assert text(page, @card) =~ "Benchmark comparison (YTD)"
+    [from, to] = Enum.map([4, 0], &Date.to_iso8601(days_ago(&1)))
+    page |> form("[data-role='period-range']", from: from, to: to) |> render_submit()
+    reads = Enum.map(benchmarks, &read(&1, "", from: from, to: to))
+
+    # The 1,500 stood at 1,400 the day before: 1,540 with the benchmark.
+    assert hd(reads)["savings_plan"]["end_value_delta"] == "160"
+
+    assert text(page, @card) =~ "Benchmark comparison (#{from} – #{to})"
     assert rows(page, ".benchmark-row__name") == names
+    assert compared(page) == Enum.map(reads, &figures/1)
 
     again = conn |> get(path) |> recycle() |> open("/portfolio")
     assert rows(again, ".benchmark-row__name") == names
+  end
+
+  # What each row says of its benchmark: the savings plan's difference, then the
+  # pairs of returns.
+  defp compared(page) do
+    ["benchmark-delta", "benchmark-bought-once", "benchmark-irr"]
+    |> Enum.map(&rows(page, "[data-role='#{&1}']"))
+    |> Enum.zip_with(& &1)
+  end
+
+  # The same, as the read answers it.
+  defp figures(read) do
+    [
+      "savings plan: #{delta(read)} EUR",
+      "bought once: #{pair(read["bought_once"], "ttwror", "return")}",
+      "MWR: #{pair(read["savings_plan"], "mwr", "mwr")}"
+    ]
   end
 
   defp delta(read),
@@ -298,6 +314,7 @@ defmodule PortfolixirWeb.PortfolioBenchmarkLiveTest do
   #   outside the page's year, the one of another account outside the view.
   # - A fee in USD without a rate on its day is in neither sum and named.
   # - The ⓘ speaks of the accounts in this view.
+  # - From the first booking on, the old fee is in the sum.
   test "the costs line states what the view's accounts paid in the page's period",
        %{conn: conn} = world do
     deposit!(world, "2000", days_ago(12))
@@ -324,7 +341,7 @@ defmodule PortfolixirWeb.PortfolioBenchmarkLiveTest do
     view = view_over!([world.depot], [world.cash, dollar.cash])
     of_view = "/views/#{view.id}"
 
-    assert %{"fees" => "1257.2"} = read("rate:0.02", of_view, "max")["costs_paid"]
+    assert %{"fees" => "1257.2"} = read("rate:0.02", of_view, period: "max")["costs_paid"]
     assert %{"fees" => "1260.2"} = read("rate:0.02")["costs_paid"]
 
     assert %{
@@ -341,6 +358,9 @@ defmodule PortfolixirWeb.PortfolioBenchmarkLiveTest do
 
     assert text(page, "#tip-benchmark") =~
              "paid in the same period from the cash accounts in this view"
+
+    render_click(page, "select_period", %{"period" => "max"})
+    assert text(page, "[data-role='benchmark-costs']", sep: "") =~ "fees\u00a01,257.20 EUR ·"
   end
 
   # User story (#1416, B2; ADR-0046's amendment of 2026-11-07, point 3;
