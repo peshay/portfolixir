@@ -2,7 +2,7 @@ defmodule Portfolixir.PredictionsTest do
   # ADR-0055 §§1-2 (Sprint 25 plan, Lane F, F1; risk tier: a record that
   # must never change). The write path of the predictions table, its bounds
   # and the attacks of D-8.1, each refused. The database half of the
-  # permanence (a raw UPDATE, DELETE and TRUNCATE) is pinned unboxed in
+  # permanence (a raw UPDATE, DELETE and TRUNCATE) is pinned in
   # test/portfolixir/journal/append_only_test.exs.
   use Portfolixir.DataCase, async: true
 

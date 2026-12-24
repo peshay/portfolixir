@@ -1,181 +1,243 @@
 defmodule Portfolixir.JournalTest do
+  # ADR-0017 (FR-28, NFR-2; risk tier: audit, ADR-0036): what a journaled
+  # write records, over the contexts that write a row, a set or many rows at
+  # once. A booking's entries are in `journal/ledger_journal_test.exs`, those
+  # of a delete that takes memberships with it in `lifecycle/delete_test.exs`.
+  # Every name and figure is synthetic.
   use Portfolixir.DataCase, async: true
 
-  # User story:
-  # As an operator who let an agent write financial data,
-  # I want every committed security write recorded in the append-only journal,
-  # so that any create, edit or deletion is attributable and reversible by
-  # inspection (FR-28 / NFR-2, ADR-0017, first slice: Catalog).
+  import Portfolixir.DatabaseProbe, only: [entries_since: 1, fingerprint: 0, journal_mark: 0]
+
+  import Portfolixir.WorldFixtures,
+    only: [base_world: 0, bucket!: 1, create_security!: 1, portfolio!: 1]
 
   alias Portfolixir.Actor
+  alias Portfolixir.Buckets
   alias Portfolixir.Catalog
-  alias Portfolixir.Catalog.Quotes
-  alias Portfolixir.Journal
+  alias Portfolixir.Journal.Serializer
+  alias Portfolixir.Portfolios
 
-  defp valid_attrs(overrides \\ %{}) do
-    Map.merge(%{name: "Acme Corp", currency_code: "EUR", asset_class: "equity"}, overrides)
-  end
+  defp agent, do: Actor.api_token_rw("synthetic-agent")
+  defp stored(%schema{id: id}), do: Serializer.snapshot(Repo.get!(schema, id))
 
-  describe "create_security/2" do
-    test "records exactly one create entry attributed to the actor" do
-      actor = Actor.api_token_rw("token-7")
-      {:ok, security} = Catalog.create_security(actor, valid_attrs(%{name: "Created Co"}))
-
-      assert [entry] = Journal.list_entries(resource_type: "security")
-      assert entry.operation == :create
-      assert entry.actor_type == :api_token_rw
-      assert entry.actor_label == "token-7"
-      assert entry.resource_type == "security"
-      assert entry.resource_id == to_string(security.id)
-      assert entry.before == nil
-      assert entry.after["name"] == "Created Co"
-      assert entry.after["currency_code"] == "EUR"
-      assert entry.scenario_id == nil
-    end
-
-    test "a rejected changeset commits nothing and journals nothing" do
-      actor = Actor.owner_ui()
-      assert {:error, %Ecto.Changeset{}} = Catalog.create_security(actor, %{name: ""})
-      assert Journal.list_entries(resource_type: "security") == []
-    end
-  end
-
-  describe "update_security/3" do
-    test "records an update entry with before and after snapshots" do
-      actor = Actor.owner_ui()
-      {:ok, security} = Catalog.create_security(actor, valid_attrs(%{name: "Before Name"}))
-
-      {:ok, _updated} = Catalog.update_security(actor, security, %{name: "After Name"})
-
-      assert [update] = Journal.list_entries(resource_type: "security", operation: :update)
-      assert update.actor_type == :owner_ui
-      assert update.before["name"] == "Before Name"
-      assert update.after["name"] == "After Name"
-      assert update.resource_id == to_string(security.id)
-    end
-  end
-
-  describe "delete_security/2" do
-    test "journals the deletion so a removed security stays traceable" do
-      actor = Actor.owner_ui()
-      {:ok, security} = Catalog.create_security(actor, valid_attrs(%{name: "Doomed Co"}))
-
-      {:ok, _} = Catalog.delete_security(actor, security)
-
-      assert Catalog.get_security(security.id) == nil
-
-      assert [delete] = Journal.list_entries(resource_type: "security", operation: :delete)
-      assert delete.before["name"] == "Doomed Co"
-      assert delete.resource_id == to_string(security.id)
-    end
-  end
-
-  test "completeness: every committed security write produces exactly one entry" do
-    actor = Actor.owner_ui()
-    {:ok, security} = Catalog.create_security(actor, valid_attrs())
-    {:ok, _} = Catalog.update_security(actor, security, %{name: "Renamed"})
-    {:ok, _} = Catalog.delete_security(actor, security)
-
-    operations =
-      [resource_type: "security"]
-      |> Journal.list_entries()
-      |> Enum.map(& &1.operation)
-      |> Enum.sort()
-
-    assert operations == [:create, :delete, :update]
-  end
-
-  test "set_asset_class/3 journals one aggregate update entry for the bulk write" do
-    actor = Actor.owner_ui()
-    {:ok, a} = Catalog.create_security(actor, valid_attrs(%{name: "A", asset_class: nil}))
-    {:ok, b} = Catalog.create_security(actor, valid_attrs(%{name: "B", asset_class: nil}))
-
-    before = Journal.list_entries(operation: :update)
-    assert Catalog.set_asset_class(actor, [a.id, b.id], "etf") == 2
-
-    after_entries = Journal.list_entries(operation: :update)
-    assert length(after_entries) == length(before) + 1
-
-    [bulk | _] = after_entries
-    assert bulk.resource_type == "security"
-    assert bulk.resource_id == nil
-    assert bulk.after["asset_class"] == "etf"
-    assert Enum.sort(bulk.after["security_ids"]) == Enum.sort([a.id, b.id])
-  end
-
-  test "update_security rejects an invalid changeset and journals nothing" do
-    actor = Actor.owner_ui()
-    {:ok, security} = Catalog.create_security(actor, valid_attrs())
-    before = Journal.list_entries(resource_type: "security")
-
-    assert {:error, %Ecto.Changeset{}} =
-             Catalog.update_security(actor, security, %{asset_class: "not_a_real_class"})
-
-    assert Journal.list_entries(resource_type: "security") == before
-  end
-
-  # --- S35 L2 begin ---
-  # User story (#1494, N-06):
-  # As the operator whose securities carry an asset class,
-  # I want the bulk asset-class setter to check the code before it writes,
-  # so that no caller stores a value the per-row writer refuses: a group's
-  # key or any other code outside the set.
+  # User story:
+  # As the operator who lets an agent write,
+  # I want every committed write of a security, a portfolio or an account
+  # recorded with who made it and the row before and after,
+  # so that any create, edit or deletion is attributable and can be read back.
   #
   # Acceptance criteria:
-  # - A group key or an unknown code answers {:error, :invalid_asset_class},
-  #   for an empty id list too, and changes no row and journals nothing.
-  # - A code of the set and nil (back to automatic) still write.
-  test "set_asset_class/3 refuses a code outside the set before its update_all" do
-    actor = Actor.owner_ui()
-    {:ok, a} = Catalog.create_security(actor, valid_attrs(%{name: "A", asset_class: "equity"}))
-    before = Journal.list_entries()
+  # - A create, an update and a delete leave exactly one entry each, under the
+  #   resource's code and id and the actor of that write.
+  # - A create has no before-image, a delete no after-image (ADR-0017,
+  #   amendment of 2026-11-04); every other image is the row as stored.
+  test "a create, an update and a delete leave one entry each, with the row before and after" do
+    world = base_world()
 
-    for code <- ["leverage_products", "investment_products", "not_a_real_class"],
-        ids <- [[a.id], []] do
-      assert Catalog.set_asset_class(actor, ids, code) == {:error, :invalid_asset_class}
+    for {resource, create, attrs, update, delete} <- [
+          {"security", &Catalog.create_security/2,
+           %{name: "Kestrel ETF", currency_code: "EUR", asset_class: "etf"},
+           &Catalog.update_security/3, &Catalog.delete_security/2},
+          # A portfolio has no delete.
+          {"portfolio", &Portfolios.create_portfolio/2,
+           %{name: "Kestrel Household", base_currency_code: "EUR"},
+           &Portfolios.update_portfolio/3, nil},
+          {"cash_account", &Portfolios.create_cash_account/2,
+           %{name: "Kestrel Cash", currency_code: "EUR", portfolio_id: world.portfolio.id},
+           &Portfolios.update_cash_account/3, &Portfolios.delete_cash_account/2},
+          {"securities_account", &Portfolios.create_securities_account/2,
+           %{
+             name: "Kestrel Depot",
+             portfolio_id: world.portfolio.id,
+             cash_account_id: world.cash.id
+           }, &Portfolios.update_securities_account/3, &Portfolios.delete_securities_account/2}
+        ] do
+      mark = journal_mark()
+
+      {:ok, record} = create.(agent(), attrs)
+      created = stored(record)
+      {:ok, renamed} = update.(Actor.owner_ui(), record, %{name: "Renamed"})
+      updated = stored(record)
+      assert {resource, created["name"], updated["name"]} == {resource, attrs.name, "Renamed"}
+      if delete, do: {:ok, _deleted} = delete.(Actor.system_job("tidy"), renamed)
+
+      expected = [
+        {:create, {:api_token_rw, "synthetic-agent"}, nil, created},
+        {:update, {:owner_ui, nil}, created, updated}
+      ]
+
+      expected =
+        if delete,
+          do: expected ++ [{:delete, {:system_job, "tidy"}, updated, nil}],
+          else: expected
+
+      written = entries_since(mark)
+
+      assert {resource,
+              for(
+                e <- written,
+                do: {e.operation, {e.actor_type, e.actor_label}, e.before, e.after}
+              )} ==
+               {resource, expected}
+
+      assert Enum.uniq(for e <- written, do: {e.resource_type, e.resource_id, e.scenario_id}) ==
+               [{resource, to_string(record.id), nil}]
+    end
+  end
+
+  # Acceptance criteria (the same story):
+  # - A write its changeset refuses changes no row and leaves no entry.
+  test "a refused write leaves neither a row nor an entry" do
+    security = create_security!(name: "Kestrel ETF")
+    portfolio = portfolio!("Kestrel Household")
+    before = fingerprint()
+
+    for {what, write} <- [
+          {"a security without a name", fn -> Catalog.create_security(agent(), %{name: ""}) end},
+          {"an unknown asset class",
+           fn -> Catalog.update_security(agent(), security, %{asset_class: "not_a_class"}) end},
+          {"a portfolio without a name",
+           fn -> Portfolios.create_portfolio(agent(), %{name: ""}) end},
+          {"a portfolio renamed to nothing",
+           fn -> Portfolios.update_portfolio(agent(), portfolio, %{name: ""}) end}
+        ] do
+      assert {^what, {:error, %Ecto.Changeset{}}} = {what, write.()}
+      assert {what, fingerprint()} == {what, before}
+    end
+  end
+
+  describe "the bulk asset class" do
+    # User story:
+    # As the operator moving securities between asset classes in bulk,
+    # I want each security's previous asset class in the journal,
+    # so that a mistaken bulk move can be read back and undone.
+    #
+    # Acceptance criteria:
+    # - The write is one aggregate `update` entry: it names no single row, and
+    #   holds the ids, the class they were given and how many rows changed.
+    # - Its before-image names every affected security with the class it had,
+    #   none included.
+    # - `nil` sends them back to the inferred class; another security keeps
+    #   its own.
+    test "is one entry with the class each security had" do
+      [equity, bond, inferred, other] =
+        for {name, class} <- [
+              {"Kestrel Industrial", "equity"},
+              {"Lockstep Rail 2031", "bond"},
+              {"Unclassed Paper", nil},
+              {"Bystander Fund", "fund"}
+            ],
+            do: create_security!(name: name, ticker: nil, asset_class: class)
+
+      ids = [equity.id, bond.id, inferred.id]
+      mark = journal_mark()
+
+      assert Catalog.set_asset_class(agent(), ids, "warrant") == 3
+      assert Catalog.set_asset_class(agent(), [bond.id], nil) == 1
+
+      had = fn pairs ->
+        for {security, class} <- pairs,
+            do: %{"security_id" => security.id, "asset_class" => class}
+      end
+
+      assert [bulk, cleared] = entries_since(mark)
+
+      for {entry, ids, class, prior} <- [
+            {bulk, ids, "warrant", had.([{equity, "equity"}, {bond, "bond"}, {inferred, nil}])},
+            {cleared, [bond.id], nil, had.([{bond, "warrant"}])}
+          ] do
+        assert {entry.resource_type, entry.operation, entry.resource_id, entry.actor_type} ==
+                 {"security", :update, nil, :api_token_rw}
+
+        assert Map.take(entry.after, ~w(asset_class security_ids updated_count)) ==
+                 %{"asset_class" => class, "security_ids" => ids, "updated_count" => length(ids)}
+
+        assert entry.before["asset_classes"] == prior
+      end
+
+      assert for(s <- [equity, bond, inferred, other], do: Repo.reload!(s).asset_class) ==
+               ["warrant", nil, "warrant", "fund"]
     end
 
-    assert Catalog.get_security(a.id).asset_class == "equity"
-    assert Journal.list_entries() == before
+    # User story (#1494, N-06):
+    # As the operator whose securities carry an asset class,
+    # I want the bulk setter to check the code before it writes,
+    # so that no caller stores a value the per-row writer refuses.
+    #
+    # Acceptance criteria:
+    # - A group's key, an unknown code or a value that is no code answers
+    #   {:error, :invalid_asset_class}, for an empty id list too.
+    # - A code of the set over no ids answers 0.
+    # - None of them changes a row or leaves an entry.
+    test "a code outside the set, or no ids, writes and journals nothing" do
+      security = create_security!(name: "Kestrel Industrial", asset_class: "equity")
+      before = fingerprint()
+      refused = {:error, :invalid_asset_class}
 
-    assert Catalog.set_asset_class(actor, [a.id], "warrant") == 1
-    assert Catalog.set_asset_class(actor, [a.id], nil) == 1
+      for {what, ids, code, answer} <- [
+            {"a group's key", [security.id], "leverage_products", refused},
+            {"another group's key", [security.id], "investment_products", refused},
+            {"an unknown code", [security.id], "not_a_real_class", refused},
+            {"no text", [security.id], :etf, refused},
+            {"an unknown code over no ids", [], "not_a_real_class", refused},
+            {"a code over no ids", [], "etf", 0},
+            {"no class over no ids", [], nil, 0}
+          ] do
+        assert {what, Catalog.set_asset_class(agent(), ids, code)} == {what, answer}
+      end
+
+      assert fingerprint() == before
+    end
   end
 
-  # --- S35 L2 end ---
+  # User story (ADR-0017, amendment of 2026-11-04, #1378):
+  # As the agent reading the audit journal,
+  # I want a set's delete (a position's bucket override cleared, a range of
+  # manual quotes released) to say that nothing stands after it,
+  # so that an emptied set is not mistaken for a set that still stands.
+  #
+  # Acceptance criteria:
+  # - Clearing a position's override stores `after: null`; its `before` is the
+  #   set as stored, naming the position.
+  # - Releasing manual quotes stores `after: null`; its `before` is the rows
+  #   it released.
+  test "a set's delete stores nothing after it and the stored set before it" do
+    world = base_world()
+    family = bucket!("Family")
+    security = create_security!(name: "Kestrel ETF")
 
-  test "set_asset_class/3 on an empty id list is a no-op (returns 0, journals nothing)" do
-    actor = Actor.owner_ui()
-    before = Journal.list_entries()
-    assert Catalog.set_asset_class(actor, [], "etf") == 0
-    assert Journal.list_entries() == before
-  end
+    :ok = Buckets.set_position_override(Actor.owner_ui(), world.depot, security, [family.id])
 
-  test "market-data writes (quotes) are not journaled (allowlist)" do
-    actor = Actor.owner_ui()
-    {:ok, security} = Catalog.create_security(actor, valid_attrs())
-    assert [%{operation: :create}] = Journal.list_entries(resource_type: "security")
+    {:ok, _} =
+      Catalog.upsert_quotes(agent(), security.id, [%{"date" => "2026-03-02", "close" => "42.50"}])
 
-    # Baseline over ALL entries, not just this test's: migration-seeded rows
-    # (e.g. the built-in tax parameters) are journaled outside the sandbox and
-    # are legitimately present here.
-    before = Journal.list_entries()
+    mark = journal_mark()
+    assert :ok = Buckets.clear_position_override(agent(), world.depot, security)
 
-    {:ok, _count} =
-      Quotes.upsert_many(security.id, [%{date: ~D[2026-01-02], close: "12.34", source: "manual"}])
+    assert {:ok, %{released: [~D[2026-03-02]]}} =
+             Catalog.release_manual_quotes(agent(), security.id, ~D[2026-03-01], ~D[2026-03-05])
 
-    # No new journal entries appear for the quote write.
-    assert Journal.list_entries() == before
-  end
+    assert [override, release] = entries_since(mark)
 
-  test "list_entries/1 filters real writes by default and includes scenarios on request" do
-    actor = Actor.owner_ui()
-    {:ok, _security} = Catalog.create_security(actor, valid_attrs())
+    assert {override.resource_type, override.operation, override.after} ==
+             {"position_bucket_override", :delete, nil}
 
-    real_only = Journal.list_entries()
-    assert Enum.all?(real_only, &is_nil(&1.scenario_id))
+    assert override.before == %{
+             "id" => nil,
+             "securities_account_id" => world.depot.id,
+             "security_id" => security.id,
+             "bucket_ids" => [family.id]
+           }
 
-    with_scenarios = Journal.list_entries(include_scenarios: true)
-    assert length(with_scenarios) >= length(real_only)
+    assert {release.resource_type, release.operation, release.after} ==
+             {"security_quotes", :delete, nil}
+
+    assert release.resource_id == to_string(security.id)
+    assert release.before["security_id"] == security.id
+
+    assert [%{"date" => "2026-03-02", "source" => "manual", "close" => close}] =
+             release.before["quotes"]
+
+    assert Decimal.equal?(close, "42.50")
   end
 end

@@ -1,350 +1,197 @@
 defmodule Portfolixir.Journal.AppendOnlyTest do
-  # Runs OUTSIDE the Ecto SQL sandbox (real commits) so the database triggers
-  # behave exactly as in production: the sandbox's outer transaction would
-  # otherwise keep the transaction-local journal-actor GUC alive past a business
-  # transaction and hide a missing-actor bug (ADR-0017, architecture amendment 2).
-  # async: false — these tests own their connection and clean up explicitly.
+  # ADR-0017 (risk tier: audit, ADR-0036): what the database itself refuses,
+  # whichever code asks: a change to a record that is never rewritten, and a
+  # write to a journaled table that names no actor.
+  #
+  # Not async: a refused TRUNCATE still asks for an ACCESS EXCLUSIVE lock
+  # first, which waits for every open transaction on the table (#947), and
+  # the guard's cases run outside the SQL sandbox, on the test's own
+  # connection.
   use ExUnit.Case, async: false
+
+  import Portfolixir.StoredRows, only: [under_actor!: 1]
+  import Portfolixir.WorldFixtures, only: [create_security!: 1]
 
   alias Ecto.Adapters.SQL.Sandbox
   alias Portfolixir.Actor
   alias Portfolixir.Catalog
+  alias Portfolixir.DataCase
   alias Portfolixir.Journal
+  alias Portfolixir.Knowledge
+  alias Portfolixir.Lifecycle
+  alias Portfolixir.Predictions
   alias Portfolixir.Repo
 
-  describe "audit_journal append-only enforcement" do
-    test "UPDATE, DELETE and TRUNCATE of journal rows raise" do
-      Sandbox.unboxed_run(Repo, fn ->
-        marker = "append_only_#{System.unique_integer([:positive])}"
-        id = insert_journal_row!(marker)
-
-        assert_raise Postgrex.Error, ~r/append-only/, fn ->
-          Repo.query!("UPDATE audit_journal SET actor_label = 'tampered' WHERE id = $1", [id])
-        end
-
-        assert_raise Postgrex.Error, ~r/append-only/, fn ->
-          Repo.query!("DELETE FROM audit_journal WHERE id = $1", [id])
-        end
-
-        assert_raise Postgrex.Error, ~r/append-only/, fn ->
-          Repo.query!("TRUNCATE audit_journal")
-        end
-
-        cleanup_journal(marker)
-      end)
-    end
-  end
-
-  describe "journaled-table guard (securities armed)" do
-    test "a raw write without a journal actor is rejected" do
-      Sandbox.unboxed_run(Repo, fn ->
-        assert_raise Postgrex.Error, ~r/requires a journal actor/, fn ->
-          Repo.query!(
-            "INSERT INTO securities (name, currency_code, inserted_at, updated_at) " <>
-              "VALUES ('Guard Probe', 'EUR', now(), now())"
-          )
-        end
-      end)
-    end
-
-    test "an actor-first write commits the business row and its journal entry together" do
-      Sandbox.unboxed_run(Repo, fn ->
-        marker = "guard_ok_#{System.unique_integer([:positive])}"
-        actor = Actor.system_job(marker)
-
-        {:ok, security} =
-          Catalog.create_security(actor, %{name: marker, currency_code: "EUR"})
-
-        assert [entry] =
-                 Journal.list_entries(
-                   resource_type: "security",
-                   resource_id: to_string(security.id)
-                 )
-
-        assert entry.operation == :create
-        assert entry.actor_type == :system_job
-        assert entry.actor_label == marker
-
-        {:ok, _} = Catalog.delete_security(actor, security)
-        cleanup_security(security.id)
-        cleanup_journal_for_resource(to_string(security.id))
-      end)
-    end
-  end
-
-  # ADR-0044 §§1, 3, 5 (issue #748, risk-tier attention label): the research
-  # log is append-only AT THE DATABASE, and journal-armed from its first
-  # migration. Runs unboxed like the journal's own test, so the triggers fire
-  # exactly as in production.
-  describe "security_notes append-only enforcement (ADR-0044)" do
-    test "UPDATE, DELETE and TRUNCATE of research-log rows raise" do
-      Sandbox.unboxed_run(Repo, fn ->
-        marker = "notes_append_only_#{System.unique_integer([:positive])}"
-        actor = Actor.system_job(marker)
-
-        {:ok, security} = Catalog.create_security(actor, %{name: marker, currency_code: "EUR"})
-
-        {:ok, note} =
-          Portfolixir.Knowledge.append_note(actor, %{
-            security_id: security.id,
-            author: "agent",
-            kind: "evidence",
-            body: "a finding that must never vanish",
-            source_quality: "primary",
-            as_of: ~D[2026-08-01]
-          })
-
-        assert_raise Postgrex.Error, ~r/security_notes is append-only/, fn ->
-          Repo.query!("UPDATE security_notes SET body = 'tampered' WHERE id = $1", [note.id])
-        end
-
-        assert_raise Postgrex.Error, ~r/security_notes is append-only/, fn ->
-          Repo.query!("DELETE FROM security_notes WHERE id = $1", [note.id])
-        end
-
-        # A plain TRUNCATE is refused before any trigger since predictions
-        # reference the log (ADR-0055 §1); CASCADE reaches the log's own
-        # trigger, which PostgreSQL fires for the named table first.
-        assert_raise Postgrex.Error, ~r/cannot truncate a table referenced/, fn ->
-          Repo.query!("TRUNCATE security_notes")
-        end
-
-        assert_raise Postgrex.Error, ~r/security_notes is append-only/, fn ->
-          Repo.query!("TRUNCATE security_notes CASCADE")
-        end
-
-        # The row is still there, byte for byte.
-        %{rows: [[body]]} =
-          Repo.query!("SELECT body FROM security_notes WHERE id = $1", [note.id])
-
-        assert body == "a finding that must never vanish"
-
-        # A security carrying log entries cannot be deleted either: the log
-        # would vanish with it (ADR-0044 §3), so the FK restricts and the
-        # hardened delete (ADR-0050 §11) names the reference, counted.
-        assert {:error, {:referenced, %{"security_notes" => 1}}} =
-                 Catalog.delete_security(actor, security)
-
-        # Test hygiene only: the append-only triggers are dropped for THIS
-        # connection's cleanup and re-created — production never does this.
-        cleanup_notes_and_security(note.id, security.id)
-        cleanup_journal_for_resource(to_string(security.id))
-        cleanup_journal_for_resource(to_string(note.id))
-      end)
-    end
-
-    test "a raw insert without a journal actor is rejected (armed at creation)" do
-      Sandbox.unboxed_run(Repo, fn ->
-        assert_raise Postgrex.Error, ~r/requires a journal actor/, fn ->
-          Repo.query!(
-            "INSERT INTO security_notes (security_id, author, kind, body, source_quality, as_of, inserted_at) " <>
-              "VALUES (1, 'agent', 'evidence', 'probe', 'primary', '2026-08-01', now())"
-          )
-        end
-      end)
-    end
-  end
-
-  # User story (ADR-0055 §2; Sprint 25 plan, F1 and D-8.1):
-  # As the operator measuring how much weight the agent's calls deserve,
-  # I want a recorded prediction to be impossible to change or remove, even
-  # with raw SQL,
-  # so that the calibration report scores every call that was made, not only
-  # the ones its author chose to keep.
+  # User story (ADR-0017; ADR-0044 §3; ADR-0050 §3 and §12; ADR-0055 §2):
+  # As the operator who judges the agent by what it wrote,
+  # I want a journal entry, a research note, a prediction, a merge record and
+  # a retired import hash to be impossible to change or remove, even with raw
+  # SQL,
+  # so that a thesis is not rewritten after the fact, every call that was made
+  # is scored, and a row a merge removed can never be booked again.
   #
   # Acceptance criteria:
-  # - A raw UPDATE, DELETE and TRUNCATE of a prediction raise, and the row
-  #   stays as written.
-  # - A raw insert without a journal actor is refused (armed at creation).
-  # - A security a prediction names, as its security or as its benchmark,
-  #   cannot be deleted: the database restricts it.
-  describe "predictions append-only enforcement (ADR-0055)" do
-    test "UPDATE, DELETE and TRUNCATE of a prediction raise" do
-      Sandbox.unboxed_run(Repo, fn ->
-        marker = "predictions_append_only_#{System.unique_integer([:positive])}"
-        actor = Actor.system_job(marker)
+  # - An UPDATE, a DELETE and a TRUNCATE of each table raise, naming the table
+  #   and the operation, for a write that names its actor too.
+  # - The row stays as it was written.
+  describe "a record that is never rewritten" do
+    setup tags do
+      DataCase.setup_sandbox(tags)
+      :ok
+    end
 
+    test "every append-only table refuses an UPDATE, a DELETE and a TRUNCATE" do
+      actor = Actor.api_token_rw("synthetic-agent")
+      security = create_security!(name: "Kestrel ETF", ticker: "KST")
+      id = to_string(security.id)
+      [entry] = Journal.list_entries(resource_type: "security", resource_id: id)
+
+      {:ok, note} =
+        Knowledge.append_note(actor, %{
+          security_id: security.id,
+          author: "agent",
+          kind: "evidence",
+          body: "a finding that must never vanish",
+          source_quality: "primary",
+          as_of: ~D[2026-08-01]
+        })
+
+      {:ok, prediction} =
+        Predictions.create_prediction(actor, %{
+          "security_id" => security.id,
+          "direction" => "outperform",
+          "probability" => "0.70",
+          "benchmark" => "rate:0",
+          "resolves_on" => Date.to_iso8601(Date.add(Date.utc_today(), 30)),
+          "model" => "example-model-1"
+        })
+
+      {:ok, merge} =
+        Lifecycle.record_merge(actor, %{
+          kind: "security",
+          source_id: 4_101,
+          target_id: security.id,
+          source_snapshot: %{"name" => "Kestrel ETF (old)"},
+          manifest: %{},
+          plan_digest: "sha256:synthetic-plan"
+        })
+
+      {:ok, retired} =
+        Lifecycle.retire_import_hash(actor, %{
+          import_hash: "synthetic-hash-kept",
+          former_transaction_id: 4_102,
+          merge_record_id: merge.id,
+          reason: "internal_transfer"
+        })
+
+      # The sandbox never commits, so the deferred check that the retired hash
+      # names a merge record is still pending, and PostgreSQL refuses a
+      # TRUNCATE with a pending check before any trigger runs. Checked now, the
+      # tables stand where a committed merge leaves them.
+      Repo.query!("SET CONSTRAINTS ALL IMMEDIATE")
+
+      # Other tables reference the log and the merge records: only a TRUNCATE
+      # with CASCADE gets as far as their triggers, the named table's first.
+      for {table, row, change, truncated} <- [
+            {"audit_journal", entry, "actor_label = 'tampered'", "audit_journal"},
+            {"security_notes", note, "body = 'tampered'", "security_notes CASCADE"},
+            {"predictions", prediction, "probability = 0.99", "predictions"},
+            {"merge_records", merge, "target_id = 1", "merge_records CASCADE"},
+            {"retired_import_hashes", retired, "import_hash = 'freed'", "retired_import_hashes"}
+          ] do
+        stored = Repo.reload!(row)
+
+        for {operation, sql} <- [
+              {"UPDATE", "UPDATE #{table} SET #{change} WHERE id = #{row.id}"},
+              {"DELETE", "DELETE FROM #{table} WHERE id = #{row.id}"},
+              {"TRUNCATE", "TRUNCATE #{truncated}"}
+            ] do
+          assert refusal(fn -> under_actor!(fn -> Repo.query!(sql) end) end) ==
+                   "#{table} is append-only: #{operation} is not permitted"
+        end
+
+        assert Repo.reload!(row) == stored, table
+      end
+    end
+  end
+
+  # User story (ADR-0017, architecture amendment 2):
+  # As the operator who lets an agent write,
+  # I want the database to refuse a write to a journaled table that names no
+  # actor,
+  # so that no code path can change my records past the journal.
+  #
+  # These run outside the SQL sandbox, on real commits, as a write does in
+  # production: the sandbox's one transaction would keep an actor that a write
+  # left standing, and hide a later write that names none.
+  describe "the journal-actor guard" do
+    # Acceptance criteria:
+    # - A bare insert into a journaled table is refused by the guard, before
+    #   any other rule of the table is read. `write_actor_test.exs` holds which
+    #   tables carry the guard.
+    # - The actor of a journaled write ends with that write: a bare write after
+    #   it, in the same transaction, is refused as well.
+    test "a write that names no actor is refused, also right after one that did" do
+      unboxed(fn ->
+        for table <- ~w(securities portfolios cash_accounts securities_accounts transactions
+                        security_notes predictions merge_records retired_import_hashes) do
+          assert refusal(fn -> Repo.query!("INSERT INTO #{table} DEFAULT VALUES") end) =~
+                   "write to #{table} requires a journal actor"
+        end
+
+        bare_after_journaled = fn ->
+          Repo.transaction(fn ->
+            security = create_security!(name: "Kestrel ETF", ticker: "KST")
+            Repo.query!("UPDATE securities SET name = 'Tampered' WHERE id = $1", [security.id])
+            Repo.rollback(:the_bare_write_passed)
+          end)
+        end
+
+        assert refusal(bare_after_journaled) =~ "write to securities requires a journal actor"
+      end)
+    end
+
+    # Acceptance criteria:
+    # - An actor-first write commits the business row and its one journal entry
+    #   together.
+    test "an actor-first write commits the row and its journal entry together" do
+      unboxed(fn ->
+        marker = "guard_ok_#{System.unique_integer([:positive])}"
+        actor = Actor.system_job(marker)
         {:ok, security} = Catalog.create_security(actor, %{name: marker, currency_code: "EUR"})
 
-        {:ok, benchmark} =
-          Catalog.create_security(actor, %{
-            name: marker <> " index",
-            currency_code: "EUR",
-            is_benchmark: true
-          })
+        try do
+          assert Repo.reload!(security).name == marker
 
-        id = insert_prediction!(marker, security.id, benchmark.id)
-
-        assert_raise Postgrex.Error, ~r/predictions is append-only: UPDATE/, fn ->
-          Repo.query!("UPDATE predictions SET probability = 0.99 WHERE id = $1", [id])
-        end
-
-        assert_raise Postgrex.Error, ~r/predictions is append-only: DELETE/, fn ->
-          Repo.query!("DELETE FROM predictions WHERE id = $1", [id])
-        end
-
-        assert_raise Postgrex.Error, ~r/predictions is append-only: TRUNCATE/, fn ->
-          Repo.query!("TRUNCATE predictions")
-        end
-
-        # The row is still there, as written.
-        %{rows: [[probability, direction]]} =
-          Repo.query!("SELECT probability, direction FROM predictions WHERE id = $1", [id])
-
-        assert Decimal.equal?(probability, Decimal.new("0.70"))
-        assert direction == "outperform"
-
-        # Neither the security nor its benchmark can be deleted beneath it.
-        for referenced <- [security.id, benchmark.id] do
-          assert_raise Postgrex.Error, ~r/predictions_(benchmark_)?security_id_fkey/, fn ->
-            Repo.transaction(fn ->
-              Repo.query!("SELECT set_config('portfolixir.journal_actor', $1, true)", [
-                "system_job:" <> marker
-              ])
-
-              Repo.query!("DELETE FROM securities WHERE id = $1", [referenced])
-            end)
-          end
-        end
-
-        # Test hygiene only: the append-only triggers are disabled for THIS
-        # cleanup and enabled again — production never does this.
-        cleanup_predictions_and_securities(id, [security.id, benchmark.id])
-        cleanup_journal_for_resource(to_string(security.id))
-        cleanup_journal_for_resource(to_string(benchmark.id))
-      end)
-    end
-
-    test "a raw insert without a journal actor is rejected (armed at creation)" do
-      Sandbox.unboxed_run(Repo, fn ->
-        assert_raise Postgrex.Error, ~r/requires a journal actor/, fn ->
-          Repo.query!(
-            "INSERT INTO predictions (security_id, direction, probability, benchmark_kind, " <>
-              "benchmark_rate, resolves_on, made_at, author) " <>
-              "VALUES (1, 'outperform', 0.70, 'rate', 0, current_date + 30, now(), 'operator')"
-          )
+          assert [%{operation: :create, actor_type: :system_job, actor_label: ^marker}] =
+                   Journal.list_entries(
+                     resource_type: "security",
+                     resource_id: to_string(security.id)
+                   )
+        after
+          forget!(security)
         end
       end)
     end
   end
 
-  # ADR-0050 §3 and §12 (risk-tier: audit): the two records a merge leaves
-  # behind are journal-armed in the migrations that create them. Their
-  # append-only half is pinned in test/portfolixir/lifecycle_test.exs.
-  describe "lifecycle records are armed at creation (ADR-0050)" do
-    test "a raw merge record without a journal actor is rejected" do
-      Sandbox.unboxed_run(Repo, fn ->
-        assert_raise Postgrex.Error, ~r/requires a journal actor/, fn ->
-          Repo.query!(
-            "INSERT INTO merge_records (kind, source_id, target_id, source_snapshot, manifest, " <>
-              "plan_digest, actor_type, inserted_at) " <>
-              "VALUES ('security', 1, 2, '{}', '{}', 'probe', 'system_job', now())"
-          )
-        end
-      end)
-    end
+  defp unboxed(fun), do: Sandbox.unboxed_run(Repo, fun)
 
-    test "a raw retired hash without a journal actor is rejected" do
-      Sandbox.unboxed_run(Repo, fn ->
-        assert_raise Postgrex.Error, ~r/requires a journal actor/, fn ->
-          Repo.query!(
-            "INSERT INTO retired_import_hashes (import_hash, former_transaction_id, " <>
-              "merge_record_id, reason, inserted_at) " <>
-              "VALUES ('probe', 1, 1, 'internal_transfer', now())"
-          )
-        end
-      end)
-    end
-  end
+  defp refusal(write), do: assert_raise(Postgrex.Error, write).postgres.message
 
-  defp cleanup_notes_and_security(note_id, security_id) do
-    Repo.transaction(fn ->
-      Repo.query!("ALTER TABLE security_notes DISABLE TRIGGER security_notes_no_delete")
-
-      Repo.query!(
-        "ALTER TABLE security_notes DISABLE TRIGGER security_notes_require_journal_actor"
-      )
-
-      Repo.query!("DELETE FROM security_notes WHERE id = $1", [note_id])
-
-      Repo.query!(
-        "ALTER TABLE security_notes ENABLE TRIGGER security_notes_require_journal_actor"
-      )
-
-      Repo.query!("ALTER TABLE security_notes ENABLE TRIGGER security_notes_no_delete")
-    end)
-
-    cleanup_security(security_id)
-  end
-
-  # A raw insert under a journal actor, set the way Journal.record/3 sets it:
-  # the permanence is the database's, so this test does not need the context.
-  defp insert_prediction!(marker, security_id, benchmark_id) do
-    {:ok, id} =
-      Repo.transaction(fn ->
-        Repo.query!("SELECT set_config('portfolixir.journal_actor', $1, true)", [
-          "system_job:" <> marker
-        ])
-
-        %{rows: [[id]]} =
-          Repo.query!(
-            "INSERT INTO predictions (security_id, direction, probability, benchmark_kind, " <>
-              "benchmark_security_id, resolves_on, made_at, author) " <>
-              "VALUES ($1, 'outperform', 0.70, 'security', $2, " <>
-              "(now() AT TIME ZONE 'UTC')::date + 30, now() AT TIME ZONE 'UTC', 'operator') " <>
-              "RETURNING id",
-            [security_id, benchmark_id]
-          )
-
-        id
-      end)
-
-    id
-  end
-
-  defp cleanup_predictions_and_securities(id, security_ids) do
-    Repo.transaction(fn ->
-      Repo.query!("ALTER TABLE predictions DISABLE TRIGGER predictions_no_delete")
-      Repo.query!("ALTER TABLE predictions DISABLE TRIGGER predictions_require_journal_actor")
-      Repo.query!("DELETE FROM predictions WHERE id = $1", [id])
-      Repo.query!("ALTER TABLE predictions ENABLE TRIGGER predictions_require_journal_actor")
-      Repo.query!("ALTER TABLE predictions ENABLE TRIGGER predictions_no_delete")
-    end)
-
-    Enum.each(security_ids, &cleanup_security/1)
-  end
-
-  # audit_journal is not itself guard-armed (only business tables are), so a raw
-  # insert is allowed; the append-only triggers fire only on UPDATE/DELETE/TRUNCATE.
-  defp insert_journal_row!(marker) do
-    %{rows: [[id]]} =
-      Repo.query!(
-        "INSERT INTO audit_journal (actor_type, operation, resource_type, resource_id, inserted_at) " <>
-          "VALUES ('system_job', 'create', $1, '0', now()) RETURNING id",
-        [marker]
-      )
-
-    id
-  end
-
-  # Cleanup uses the documented escape hatch (session_replication_role = replica,
-  # ADR-0017) — the only sanctioned way to remove rows from the append-only table.
-  defp cleanup_journal(marker),
-    do: delete_unguarded("DELETE FROM audit_journal WHERE resource_type = $1", [marker])
-
-  defp cleanup_journal_for_resource(resource_id),
-    do: delete_unguarded("DELETE FROM audit_journal WHERE resource_id = $1", [resource_id])
-
-  defp cleanup_security(id),
-    do: delete_unguarded("DELETE FROM securities WHERE id = $1", [id])
-
-  defp delete_unguarded(sql, params) do
+  # The documented escape hatch (`session_replication_role = replica`,
+  # ADR-0017) is the only way to take a row out of the journal; the one row a
+  # test commits leaves by it with its entry, also when the test fails.
+  defp forget!(security) do
     {:ok, _} =
       Repo.transaction(fn ->
         Repo.query!("SET LOCAL session_replication_role = replica")
-        Repo.query!(sql, params)
-      end)
+        Repo.query!("DELETE FROM securities WHERE id = $1", [security.id])
 
-    :ok
+        Repo.query!(
+          "DELETE FROM audit_journal WHERE resource_type = 'security' AND resource_id = $1",
+          [to_string(security.id)]
+        )
+      end)
   end
 end
