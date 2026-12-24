@@ -126,6 +126,14 @@ defmodule PortfolixirWeb.Browser.WealthPolishTest do
   #
   # Acceptance criteria:
   # - Under each of the three accents the line is that accent's colour.
+  #
+  # And (Sprint 18 PR β, R1; #1149), in the badge above the chart:
+  # As a maintainer whose return and money result point different ways,
+  # I want a money figure of zero muted,
+  # so that it never reads as the gain or the loss beside it.
+  #
+  # Acceptance criteria:
+  # - It is muted in a badge in the gain's colour and in one in the loss's.
   test "at 1200 px the positions fit and the contributions choose their form by their block", %{
     base_url: base_url
   } do

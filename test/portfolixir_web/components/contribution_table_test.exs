@@ -487,21 +487,22 @@ defmodule PortfolixirWeb.Portfolio.ContributionTableTest do
     end
 
     sums = [
-      {"0.004", "0.00", []},
-      {"-0.004", "0.00", []},
-      {"12.5", "+12.50", ["is-positive"]},
-      {"-12.5", "-12.50", ["is-negative"]}
+      {["0.004"], "0.00", []},
+      {["-0.004"], "0.00", []},
+      {["12.5"], "+12.50", ["is-positive"]},
+      {["70", "-195"], "-125.00", ["is-negative"]}
     ]
 
-    for {sum, figure, colour} <- sums do
-      html = draw(answer([position(1, sum)]))
+    for {contributions, figure, colour} <- sums do
+      positions = for {amount, id} <- Enum.with_index(contributions, 1), do: position(id, amount)
+      html = draw(answer(positions))
       cell = "#contribution-table [data-role='contribution-sum-figure'] > span"
       phone = "[data-role='contribution-phone-sum'] .phone-row__figure"
 
-      assert {sum, text(html, cell), classes(html, cell)} == {sum, figure, colour}
+      assert {text(html, cell), classes(html, cell)} == {figure, colour}
 
-      assert {sum, text(html, phone), classes(html, phone) -- ["phone-row__figure"]} ==
-               {sum, figure <> " EUR", colour}
+      assert {text(html, phone), classes(html, phone) -- ["phone-row__figure"]} ==
+               {figure <> " EUR", colour}
     end
   end
 

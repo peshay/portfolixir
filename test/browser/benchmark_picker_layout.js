@@ -6,7 +6,9 @@
 // label in one column, beside its options; at 390 px each label above its
 // options, and a larger gap before every label after the first than
 // between a label and its own options, so a label starts its group instead
-// of reading as the last line of the group before it.
+// of reading as the last line of the group before it. The comparison card
+// is on the same page: its costs line is squeezed to nothing, and each
+// figure still stands on one line, the amount beside its currency.
 //
 // The picker is opened while the page's loads are still in flight, by a
 // click on its summary that lands the moment the first load arrives, in
@@ -44,7 +46,13 @@ async function measure(page) {
     const groups = document.querySelector("[data-role=benchmark-groups]");
     if (!groups) return null;
     const labels = Array.from(groups.querySelectorAll(".bm-groups__label"));
+    const costs = document.querySelector("[data-role=benchmark-costs]");
+    if (costs) costs.style.width = "0";
+    const figures = costs ? Array.from(costs.querySelectorAll(".benchmark-costs__fig")) : [];
+    const costFigures = figures.map((node) => ({ text: node.textContent, lines: node.getClientRects().length }));
+    if (costs) costs.style.width = "";
     return {
+      costFigures,
       viewport: window.innerWidth,
       scrollWidth: document.documentElement.scrollWidth,
       groups: labels.map((label) => ({
@@ -59,6 +67,10 @@ function check(seen, width) {
   const errors = [];
   if (!seen) return [width + " px: no labelled groups"];
   if (seen.scrollWidth > seen.viewport) errors.push(width + " px: the page scrolls sideways: " + seen.scrollWidth);
+  if (seen.costFigures.length !== 2)
+    errors.push(width + " px: " + seen.costFigures.length + " figures in the costs line, not the fees and the taxes");
+  for (const figure of seen.costFigures)
+    if (figure.lines !== 1) errors.push(width + " px: \"" + figure.text + "\" in the costs line breaks over " + figure.lines + " lines");
   if (seen.groups.length < 2) return errors.concat([width + " px: fewer than two groups, so the case is not measured"]);
 
   const lefts = seen.groups.map((g) => g.label.left);

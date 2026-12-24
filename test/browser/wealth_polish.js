@@ -385,6 +385,28 @@ function lineErrors(seen) {
   return errors;
 }
 
+// The badge's money figure when it reads zero, in a badge of either tone.
+function measureFlatMoney(page) {
+  return page.evaluate(() => {
+    const badge = document.querySelector("[data-role='period-badge']");
+    const money = badge.querySelector("[data-role='period-badge-money']");
+    const before = [badge.className, money.className];
+    money.className = "is-flat";
+    const seen = ["is-positive", "is-negative"].map((tone) => {
+      badge.className = "perf-badge " + tone;
+      return { tone, badge: getComputedStyle(badge).color, money: getComputedStyle(money).color };
+    });
+    [badge.className, money.className] = before;
+    return { seen, muted: window.walk.computed("color", "var(--color-text-muted)") };
+  });
+}
+
+function flatMoneyErrors({ seen, muted }) {
+  return seen
+    .filter((m) => m.money !== muted || m.badge === muted)
+    .map((m) => "a money figure of zero is " + m.money + " in a badge that " + m.tone + " draws " + m.badge + ", not " + muted);
+}
+
 async function holdings(browser) {
   const errors = [];
   for (const locale of ["de", "en"]) {
@@ -454,7 +476,7 @@ async function holdings(browser) {
       const seen = await measureContribution(page, width);
       if (seen !== drawn) errors.push(locale + ": „Beitrag je Position“ draws its " + (seen || "nothing") + " at " + width + " px of its block, not its " + drawn);
     }
-    if (locale === "de") errors.push(...lineErrors(await measureLine(page)));
+    if (locale === "de") errors.push(...lineErrors(await measureLine(page)), ...flatMoneyErrors(await measureFlatMoney(page)));
     await leave(ctx);
   }
   if (errors.length > 0) throw new Error(errors.slice(0, 12).join("; "));
