@@ -1,13 +1,30 @@
 defmodule Portfolixir.Lifecycle.MergeFlowTest do
   # ADR-0050 §7 and §12 (#328; risk-tier: the merge record, ADR-0036): the
-  # two helpers every merge kind writes through. `each/2` runs a merge's
-  # per-row writes and must stop at the first refusal, so nothing is written
-  # after a row the merge could not write; `jsonable/1` is the form a merge
-  # record stores, which must read the same whichever kind of value the
-  # snapshot holds. Every value is synthetic.
+  # helpers every merge kind shares. `buckets_phrase/1` names buckets in a
+  # refusal; `each/2` runs a merge's per-row writes and must stop at the
+  # first refusal, so nothing is written after a row the merge could not
+  # write; `jsonable/1` is the form a merge record stores, which must read
+  # the same whichever kind of value the snapshot holds. Every value is
+  # synthetic.
   use ExUnit.Case, async: true
 
   alias Portfolixir.Lifecycle.MergeFlow
+
+  # User story (#978, #965; ADR-0054 §4):
+  # As the operator, or the agent, reading why a merge was refused over the
+  # view membership of its two sides,
+  # I want each bucket named by its id, lowest first,
+  # so that I can find it, rather than read the charlist (`~c"AB"`) that
+  # `inspect/1` prints for a list of small ids, and so that a stored name
+  # that reads like an instruction never sits inside the app's own sentence.
+  test "buckets_phrase/1 names the buckets by id: none, one, several" do
+    for {ids, phrase} <- [
+          {[], "no bucket"},
+          {[?A], "the bucket #65"},
+          {[?B, ?A], "the buckets #65, #66"}
+        ],
+        do: assert({ids, MergeFlow.buckets_phrase(ids)} == {ids, phrase})
+  end
 
   # User story:
   # As the maintainer of a merge's writes,

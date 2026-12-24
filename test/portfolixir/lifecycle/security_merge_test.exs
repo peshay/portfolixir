@@ -30,6 +30,7 @@ defmodule Portfolixir.Lifecycle.SecurityMergeTest do
       import_dividend!: 5,
       import_row!: 2,
       import_trade!: 6,
+      stored_figures: 2,
       touch!: 1
     ]
 
@@ -190,8 +191,11 @@ defmodule Portfolixir.Lifecycle.SecurityMergeTest do
       # Every figure the outcome promised is what the ledger's own
       # moving-average fold reads from the stored rows.
       for %{securities_account_id: depot_id, after: after_figures} <- keep.positions do
-        assert stored_figures(depot_id, ctx.target.id) ==
-                 {n(after_figures.quantity), n(after_figures.cost_basis)}
+        depot = Portfolios.get_securities_account(depot_id)
+
+        assert stored_figures(depot, ctx.target) ==
+                 {n(after_figures.quantity), n(after_figures.cost_basis),
+                  n(after_figures.avg_cost)}
       end
     end
 
@@ -228,8 +232,11 @@ defmodule Portfolixir.Lifecycle.SecurityMergeTest do
 
       for %{securities_account_id: depot_id, after: after_figures} <-
             preview.outcomes[true].positions do
-        assert stored_figures(depot_id, ctx.target.id) ==
-                 {n(after_figures.quantity), n(after_figures.cost_basis)}
+        depot = Portfolios.get_securities_account(depot_id)
+
+        assert stored_figures(depot, ctx.target) ==
+                 {n(after_figures.quantity), n(after_figures.cost_basis),
+                  n(after_figures.avg_cost)}
       end
     end
 
@@ -1483,17 +1490,6 @@ defmodule Portfolixir.Lifecycle.SecurityMergeTest do
 
   defp at(rows, date),
     do: rows |> Enum.filter(&(Date.compare(&1.date, date) != :gt)) |> Positions.calculate()
-
-  defp stored_figures(depot_id, security_id) do
-    depot = Portfolios.get_securities_account(depot_id)
-
-    row =
-      depot.portfolio_id
-      |> Ledger.holdings_for_portfolio(prices: %{})
-      |> Enum.find(&(&1.securities_account_id == depot_id and &1.security_id == security_id))
-
-    {n(row.quantity), n(row.cost_basis)}
-  end
 
   defp position(outcome, depot),
     do: Enum.find(outcome.positions, &(&1.securities_account_id == depot.id))

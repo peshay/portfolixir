@@ -607,6 +607,8 @@ defmodule Portfolixir.Lifecycle.AccountNamesTest do
     #   live name.
     # - A name held as a former name by a third account is answered as not
     #   kept, as a former name; a free one is appended.
+    # - Two accounts of one name leave nothing to append or to say: the
+    #   survivor's own name is no former name of it.
     test "a name a third account carries is not kept, and says how", %{portfolio: portfolio} do
       source = legacy_cash!(portfolio, "Giro")
       third = legacy_cash!(portfolio, "Giro")
@@ -634,6 +636,9 @@ defmodule Portfolixir.Lifecycle.AccountNamesTest do
                   %{name: "Giro", held_by: third.id, as: :live},
                   %{name: "Tagesgeld", held_by: holder.id, as: :former}
                 ]}
+
+      twin = legacy_cash!(portfolio, target.name)
+      assert AccountNames.merge_names(twin, target) == {[], []}
     end
   end
 

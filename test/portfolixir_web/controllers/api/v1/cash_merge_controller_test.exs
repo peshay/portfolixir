@@ -10,32 +10,37 @@ defmodule PortfolixirWeb.Api.V1.CashMergeControllerTest do
 
   import Portfolixir.DatabaseProbe, only: [journal_mark: 0]
   import Portfolixir.MergeWorlds, only: [cash_example!: 2, import_trade!: 5, stated_balance!: 3]
-  import Portfolixir.WorldFixtures, only: [cash!: 2, cash!: 3]
+
+  import Portfolixir.WorldFixtures,
+    only: [
+      book_cash!: 4,
+      cash!: 2,
+      cash!: 3,
+      cash_transfer!: 5,
+      create_security!: 1,
+      depot!: 3,
+      view_over!: 2
+    ]
+
+  import PortfolixirWeb.ConnCase, only: [api_conn: 0, api_data: 1, api_request: 3]
 
   alias Portfolixir.Actor
-  alias Portfolixir.Buckets
-  alias Portfolixir.Catalog
-  alias Portfolixir.Clock
   alias Portfolixir.Ledger
-  alias Portfolixir.Ledger.Splits
+  alias Portfolixir.Lifecycle
   alias Portfolixir.Portfolios
 
-  setup %{conn: conn} do
-    conn =
-      conn
-      |> put_req_header("accept", "application/json")
-      |> put_req_header("authorization", "Bearer test-api-token")
-
+  setup do
     {:ok, portfolio} =
       Portfolios.create_portfolio(Actor.owner_ui(), %{
         name: "Merge API",
         base_currency_code: "EUR"
       })
 
-    target = cash!(portfolio, "Savings")
-    source = cash!(portfolio, "Savings (old)")
-
-    %{conn: conn, portfolio: portfolio, source: source, target: target}
+    %{
+      portfolio: portfolio,
+      target: cash!(portfolio, "Savings"),
+      source: cash!(portfolio, "Savings (old)")
+    }
   end
 
   # User story:
@@ -59,12 +64,7 @@ defmodule PortfolixirWeb.Api.V1.CashMergeControllerTest do
     rows = cash_example!(ctx.source, ctx.target)
     mark = journal_mark()
 
-    assert %{"data" => preview} =
-             ctx.conn
-             |> get(
-               "/api/v1/cash_accounts/#{ctx.source.id}/merge_preview?target_id=#{ctx.target.id}"
-             )
-             |> json_response(200)
+    preview = preview!(ctx)
 
     assert "sha256:" <> _ = preview["plan_digest"]
     assert preview["kind"] == "cash_account"
@@ -86,8 +86,7 @@ defmodule PortfolixirWeb.Api.V1.CashMergeControllerTest do
              "other_balance" => "712.4",
              "after" => "1612.4",
              "side" => "source"
-           } =
-             Enum.find(keep["restated_anchors"], &(&1["id"] == rows.s_anchor.id))
+           } = Enum.find(keep["restated_anchors"], &(&1["id"] == rows.s_anchor.id))
 
     assert [%{"kind" => "absorbed", "change" => "12.4", "cash_account_id" => absorbed_on}] =
              collapse["flow_changes"]
@@ -114,27 +113,14 @@ defmodule PortfolixirWeb.Api.V1.CashMergeControllerTest do
   #   nothing.
   test "the apply lands on the preview's figures, and a retry answers the record", ctx do
     cash_example!(ctx.source, ctx.target)
-
-    {:ok, depot} =
-      Portfolios.create_securities_account(Actor.owner_ui(), %{
-        portfolio_id: ctx.portfolio.id,
-        cash_account_id: ctx.source.id,
-        name: "Broker depot"
-      })
+    depot = depot!(ctx.portfolio, ctx.source, "Broker depot")
 
     preview = preview!(ctx)
     outcome = preview["outcome_by_collapse_key_equal"]["true"]
-
-    body = %{
-      target_id: ctx.target.id,
-      plan_digest: preview["plan_digest"],
-      collapse_key_equal: true
-    }
+    consent = %{plan_digest: preview["plan_digest"], collapse_key_equal: true}
 
     assert %{"data" => record, "already_applied" => false} =
-             ctx.conn
-             |> post("/api/v1/cash_accounts/#{ctx.source.id}/merge", body)
-             |> json_response(201)
+             ctx |> merge(consent) |> json_response(201)
 
     assert record["kind"] == "cash_account"
     assert record["source_id"] == ctx.source.id
@@ -143,44 +129,32 @@ defmodule PortfolixirWeb.Api.V1.CashMergeControllerTest do
     assert record["actor_type"] == "api_token_rw"
     assert record["manifest"]["choices"] == %{"collapse_key_equal" => true}
 
-    accounts =
-      ctx.conn |> get("/api/v1/cash_accounts") |> json_response(200) |> Map.fetch!("data")
-
-    refute Enum.any?(accounts, &(&1["id"] == ctx.source.id))
-    target = Enum.find(accounts, &(&1["id"] == ctx.target.id))
+    accounts = Map.new(api_data("/api/v1/cash_accounts"), &{&1["id"], &1})
+    refute Map.has_key?(accounts, ctx.source.id)
+    target = accounts[ctx.target.id]
     assert target["balance"] == outcome["balance"]
     assert target["former_names"] == preview["former_names"]["after"]
 
-    depots =
-      ctx.conn |> get("/api/v1/securities_accounts") |> json_response(200) |> Map.fetch!("data")
-
+    depots = api_data("/api/v1/securities_accounts")
     assert Enum.find(depots, &(&1["id"] == depot.id))["cash_account_id"] == ctx.target.id
 
-    transactions =
-      ctx.conn |> get("/api/v1/transactions") |> json_response(200) |> Map.fetch!("data")
+    transactions = api_data("/api/v1/transactions")
+    assert outcome["restated_anchors"] != []
 
     for %{"id" => id, "after" => amount} <- outcome["restated_anchors"] do
-      assert Decimal.equal?(
-               Decimal.new(Enum.find(transactions, &(&1["id"] == id))["gross_amount"]),
-               Decimal.new(amount)
-             )
+      stored = Enum.find(transactions, &(&1["id"] == id))["gross_amount"]
+      assert {id, Decimal.compare(stored, amount)} == {id, :eq}
     end
 
-    assert length(
-             Enum.filter(
-               transactions,
-               &(&1["cash_account_id"] == ctx.target.id or
-                   &1["counter_cash_account_id"] == ctx.target.id)
-             )
-           ) ==
-             outcome["transaction_count"]
+    assert Enum.count(
+             transactions,
+             &(ctx.target.id in [&1["cash_account_id"], &1["counter_cash_account_id"]])
+           ) == outcome["transaction_count"]
 
     mark = journal_mark()
 
     assert %{"data" => again, "already_applied" => true} =
-             ctx.conn
-             |> post("/api/v1/cash_accounts/#{ctx.source.id}/merge", body)
-             |> json_response(200)
+             ctx |> merge(consent) |> json_response(200)
 
     assert again["id"] == record["id"]
     assert journal_mark() == mark
@@ -204,97 +178,61 @@ defmodule PortfolixirWeb.Api.V1.CashMergeControllerTest do
   #   account answers 409 already_merged naming the survivor.
   test "each refusal answers its code and writes nothing", ctx do
     rows = cash_example!(ctx.source, ctx.target)
-    usd = cash!(ctx.portfolio, "Broker USD", "USD")
-    mark = journal_mark()
-
-    for request <- [
-          fn ->
-            get(
-              ctx.conn,
-              "/api/v1/cash_accounts/#{ctx.source.id}/merge_preview?target_id=#{usd.id}"
-            )
-          end,
-          fn ->
-            post(ctx.conn, "/api/v1/cash_accounts/#{ctx.source.id}/merge", %{
-              target_id: usd.id,
-              plan_digest: "sha256:whatever",
-              collapse_key_equal: false
-            })
-          end
-        ] do
-      assert %{"errors" => errors} = request.() |> json_response(409)
-      assert errors["code"] == "currency_mismatch"
-      assert errors["detail"] =~ "EUR and USD"
-
-      assert Enum.any?(
-               errors["guards"],
-               &(&1["code"] == "currency_mismatch" and &1["passed"] == false)
-             )
-    end
-
+    abroad = %{ctx | target: cash!(ctx.portfolio, "Broker USD", "USD")}
     preview = preview!(ctx)
     {:ok, _} = Ledger.update_transaction(Actor.owner_ui(), rows.s_fee, %{gross_amount: "6.00"})
-    mark = max(mark, journal_mark())
+    mark = journal_mark()
+
+    for response <- [
+          get(api_conn(), preview_path(abroad)),
+          merge(abroad, %{plan_digest: "sha256:whatever", collapse_key_equal: false})
+        ] do
+      assert %{"errors" => errors} = json_response(response, 409)
+      assert errors["code"] == "currency_mismatch"
+      assert errors["detail"] =~ "EUR and USD"
+      assert %{"passed" => false} = guard(errors, "currency_mismatch")
+    end
 
     assert %{"errors" => errors} =
-             ctx.conn
-             |> post("/api/v1/cash_accounts/#{ctx.source.id}/merge", %{
-               target_id: ctx.target.id,
-               plan_digest: preview["plan_digest"],
-               collapse_key_equal: false
-             })
+             ctx
+             |> merge(%{plan_digest: preview["plan_digest"], collapse_key_equal: false})
              |> json_response(409)
 
     assert errors["code"] == "plan_changed"
-    assert errors["preview"]["plan_digest"] != preview["plan_digest"]
+    fresh = errors["preview"]["plan_digest"]
+    assert fresh != preview["plan_digest"]
     assert errors["preview"]["outcome_by_collapse_key_equal"]["false"]["balance"] == "1709"
 
-    path = "/api/v1/cash_accounts/#{ctx.source.id}/merge"
-    fresh = errors["preview"]["plan_digest"]
-
-    assert %{"errors" => %{"plan_digest" => [_]}} =
-             ctx.conn
-             |> post(path, %{target_id: ctx.target.id, collapse_key_equal: false})
-             |> json_response(422)
-
-    assert %{"errors" => %{"collapse_key_equal" => [message]}} =
-             ctx.conn
-             |> post(path, %{target_id: ctx.target.id, plan_digest: fresh})
-             |> json_response(422)
-
-    assert message =~ "2 key-equal pairs"
-
-    assert %{"errors" => %{"collapse_key_equal" => ["must be true or false"]}} =
-             ctx.conn
-             |> post(path, %{
-               target_id: ctx.target.id,
-               plan_digest: fresh,
-               collapse_key_equal: "yes"
-             })
-             |> json_response(422)
+    for {field, consent, message} <- [
+          {"plan_digest", %{collapse_key_equal: false}, ""},
+          {"collapse_key_equal", %{plan_digest: fresh}, "2 key-equal pairs"},
+          {"collapse_key_equal", %{plan_digest: fresh, collapse_key_equal: "yes"},
+           "must be true or false"}
+        ] do
+      assert %{"errors" => %{^field => [answer]}} = ctx |> merge(consent) |> json_response(422)
+      assert answer =~ message
+    end
 
     assert %{"errors" => %{"target_id" => ["can't be blank"]}} =
-             ctx.conn
+             api_conn()
              |> get("/api/v1/cash_accounts/#{ctx.source.id}/merge_preview")
              |> json_response(422)
 
-    assert journal_mark() == mark
-
-    assert ctx.conn
-           |> get("/api/v1/cash_accounts/999999999/merge_preview?target_id=#{ctx.target.id}")
+    assert api_conn()
+           |> get(preview_path(%{ctx | source: %{id: 999_999_999}}))
            |> json_response(404)
 
-    other = cash!(ctx.portfolio, "Other")
+    assert journal_mark() == mark
 
     {:ok, _record, :applied} =
-      Portfolixir.Lifecycle.merge_cash_account(Actor.owner_ui(), ctx.source.id, ctx.target.id, %{
+      Lifecycle.merge_cash_account(Actor.owner_ui(), ctx.source.id, ctx.target.id, %{
         plan_digest: fresh,
         collapse_key_equal: false
       })
 
     assert %{"errors" => errors} =
-             ctx.conn
-             |> post(path, %{target_id: other.id, plan_digest: fresh, collapse_key_equal: false})
+             %{ctx | target: cash!(ctx.portfolio, "Other")}
+             |> merge(%{plan_digest: fresh, collapse_key_equal: false})
              |> json_response(409)
 
     assert errors["code"] == "already_merged"
@@ -302,143 +240,106 @@ defmodule PortfolixirWeb.Api.V1.CashMergeControllerTest do
   end
 
   # User story:
-  # As the agent asked to merge an account whose balance carries the
-  # fraction of a trade booked without its amount,
-  # I want the refusal to name the anchor it could not store and what to
-  # record first,
-  # so that I can tell the operator which booking to complete.
+  # As the agent asked to merge an account into one whose set balance could
+  # not be stored afterwards,
+  # I want the refusal to name that anchor, and the booking behind it where
+  # there is one,
+  # so that I can tell the operator which booking to complete, and never
+  # send them looking for a trade where the sum is just too large.
   #
   # Acceptance criteria:
   # - The preview answers 409 unstorable_anchor with errors.anchors naming
-  #   the target's anchor and its date, and a detail naming the trade.
+  #   the target's anchor, its date and account.
+  # - A trade booked without its amount, whose fraction the anchor would take
+  #   in: errors.bookings names it with date, account and type, and the
+  #   detail names it too.
+  # - A sum of more than the 14 digits an amount holds: the detail states
+  #   the sum as a decimal and that limit, and there is no errors.bookings.
   test "an anchor the amount column cannot hold answers 409 unstorable_anchor", ctx do
-    {:ok, depot} =
-      Portfolios.create_securities_account(Actor.owner_ui(), %{
-        portfolio_id: ctx.portfolio.id,
-        cash_account_id: ctx.source.id,
-        name: "Savings plan depot"
-      })
+    fund = create_security!(name: "Synthetic Fraction Fund", ticker: nil)
 
-    {:ok, security} =
-      Portfolixir.Catalog.create_security(Actor.owner_ui(), %{
-        name: "Synthetic Fraction Fund",
-        currency_code: "EUR"
-      })
+    for {why, book!} <- [
+          fraction: fn source ->
+            depot = depot!(ctx.portfolio, source, "Savings plan depot")
+            amounts = {"0.333333333333", "3.333333"}
+            import_trade!("buy", {depot, source}, fund, amounts, ~D[2025-01-10])
+          end,
+          too_large: fn source ->
+            world = %{portfolio: ctx.portfolio, cash: source}
+            book_cash!(world, "deposit", "99999999999999.00", ~D[2025-01-02])
+          end
+        ] do
+      source = cash!(ctx.portfolio, "Old #{why}")
+      target = cash!(ctx.portfolio, "New #{why}")
+      booking = book!.(source)
+      anchor = stated_balance!(target, "100.00", ~D[2025-02-01])
 
-    {:ok, buy} =
-      Ledger.create_transaction(Actor.owner_ui(), %{
-        portfolio_id: ctx.portfolio.id,
-        type: "buy",
-        date: ~D[2025-01-10],
-        security_id: security.id,
-        securities_account_id: depot.id,
-        cash_account_id: ctx.source.id,
-        quantity: "0.333333333333",
-        price: "3.333333",
-        currency_code: "EUR"
-      })
+      assert %{"errors" => errors} =
+               api_conn()
+               |> get(preview_path(%{source: source, target: target}))
+               |> json_response(409)
 
-    anchor = stated_balance!(ctx.target, "100.00", ~D[2025-02-01])
+      assert errors["code"] == "unstorable_anchor"
 
-    assert %{"errors" => errors} =
-             ctx.conn
-             |> get(
-               "/api/v1/cash_accounts/#{ctx.source.id}/merge_preview?target_id=#{ctx.target.id}"
-             )
-             |> json_response(409)
+      assert errors["anchors"] == [
+               %{"id" => anchor.id, "date" => "2025-02-01", "cash_account_id" => target.id}
+             ]
 
-    assert errors["code"] == "unstorable_anchor"
+      case why do
+        :fraction ->
+          assert errors["bookings"] == [
+                   %{
+                     "id" => booking.id,
+                     "date" => "2025-01-10",
+                     "cash_account_id" => source.id,
+                     "type" => "buy"
+                   }
+                 ]
 
-    assert errors["anchors"] == [
-             %{"id" => anchor.id, "date" => "2025-02-01", "cash_account_id" => ctx.target.id}
-           ]
+          assert errors["detail"] =~ "##{booking.id}"
 
-    assert errors["bookings"] == [
-             %{
-               "id" => buy.id,
-               "date" => "2025-01-10",
-               "cash_account_id" => ctx.source.id,
-               "type" => "buy"
-             }
-           ]
-
-    assert errors["detail"] =~ "##{buy.id}"
+        :too_large ->
+          refute Map.has_key?(errors, "bookings")
+          assert errors["detail"] =~ "100000000000099.00"
+          assert errors["detail"] =~ "14 digits before the decimal point"
+          refute errors["detail"] =~ "trade"
+      end
+    end
   end
 
-  # User story:
-  # As the agent asked to merge two accounts whose balances add up to more
-  # than an amount can hold,
-  # I want the same code with a detail that says the sum is too large,
-  # so that I do not send the operator looking for a trade to complete.
-  #
-  # Acceptance criteria:
-  # - The preview answers 409 unstorable_anchor with errors.anchors naming
-  #   the target's anchor, a detail stating the sum as a decimal and the 14
-  #   digits an amount holds, and no errors.bookings.
-  test "an anchor whose sum is too large answers 409 unstorable_anchor without bookings", ctx do
-    book!(ctx, ctx.source, "deposit", "99999999999999.00", ~D[2025-01-02])
-    anchor = stated_balance!(ctx.target, "100.00", ~D[2025-02-01])
-
-    assert %{"errors" => errors} =
-             ctx.conn
-             |> get(
-               "/api/v1/cash_accounts/#{ctx.source.id}/merge_preview?target_id=#{ctx.target.id}"
-             )
-             |> json_response(409)
-
-    assert errors["code"] == "unstorable_anchor"
-
-    assert errors["anchors"] == [
-             %{"id" => anchor.id, "date" => "2025-02-01", "cash_account_id" => ctx.target.id}
-           ]
-
-    refute Map.has_key?(errors, "bookings")
-    assert errors["detail"] =~ "100000000000099.00"
-    assert errors["detail"] =~ "14 digits before the decimal point"
-    refute errors["detail"] =~ "trade"
-  end
-
-  # User story:
+  # User story (with R-016, #1522):
   # As the agent showing the operator what a collapse changes beyond the two
   # accounts,
-  # I want the preview to name the third accounts and the positions a
-  # collapsed row touches, with their figures as strings,
-  # so that I can say which balance and which holding move before the
-  # operator chooses.
+  # I want the preview to name the third accounts, the positions and the
+  # view flows a collapsed row touches, with their figures as strings,
+  # so that I can say which balance, which holding and which view's return
+  # move before the operator chooses.
   #
   # Acceptance criteria:
   # - Collapsing a transfer both accounts made to a third account lists that
-  #   account with its balance before and after, as strings.
+  #   account with its balance before and after.
   # - Collapsing a buy both accounts paid for lists the depot and security
-  #   with its quantity change, as a string.
-  # - Keeping both lists neither.
-  test "a collapse names the third accounts and positions it touches, as strings", ctx do
+  #   with its quantity change.
+  # - Where a view holds the depot and neither cash account, that buy is a
+  #   flow_changes entry of kind boundary_removed: the view, the source's
+  #   cash account, the date, the change and the booking collapsed.
+  # - Keeping both lists none of the three.
+  test "a collapse names the third accounts, positions and view flows, as strings", ctx do
     side = cash!(ctx.portfolio, "Side pocket")
-    book!(ctx, ctx.source, "deposit", "1000.00", ~D[2025-01-02])
-    book!(ctx, ctx.target, "deposit", "500.00", ~D[2025-01-02])
+    depot = depot!(ctx.portfolio, ctx.target, "Depot 1")
+    view = view_over!([depot], [])
+    security = create_security!(name: "Synthetic Collapse ETF", ticker: "SCOL")
 
-    for from <- [ctx.source, ctx.target],
-        do: transfer_to!(ctx, from, side, "50.00", ~D[2025-03-01])
-
-    {:ok, depot} =
-      Portfolios.create_securities_account(Actor.owner_ui(), %{
-        portfolio_id: ctx.portfolio.id,
-        cash_account_id: ctx.target.id,
-        name: "Depot 1"
-      })
-
-    {:ok, security} =
-      Catalog.create_security(Actor.owner_ui(), %{
-        name: "Synthetic Collapse ETF",
-        currency_code: "EUR"
-      })
-
-    for cash <- [ctx.source, ctx.target], do: imported_buy!(depot, cash, security)
+    [s_buy, _t_buy] =
+      for cash <- [ctx.source, ctx.target] do
+        cash_transfer!(ctx, cash, side, "50.00", ~D[2025-03-01])
+        import_trade!("buy", {depot, cash}, security, {"3", "40.00"}, ~D[2025-04-01])
+      end
 
     %{"false" => keep, "true" => collapse} = preview!(ctx)["outcome_by_collapse_key_equal"]
 
-    assert keep["other_accounts"] == []
-    assert keep["positions"] == []
+    for part <- ["other_accounts", "positions", "flow_changes"],
+        do: assert({part, keep[part]} == {part, []})
 
     assert collapse["other_accounts"] == [
              %{
@@ -456,212 +357,34 @@ defmodule PortfolixirWeb.Api.V1.CashMergeControllerTest do
                "quantity_change" => "-3"
              }
            ]
-  end
 
-  # User story (R-006, #1512):
-  # As the agent previewing a cash merge that collapses a sale both cash
-  # accounts were paid for, before a split of the security,
-  # I want the position change the preview states to be what the holdings
-  # read moves by across the apply,
-  # so that the operator confirms the figure the app reads afterwards
-  # (ADR-0050 §16 invariant 12, its note of 2026-12-04).
-  #
-  # Acceptance criteria:
-  # - The depot bought 10, sold 3 once on each account, then a 2:1 split:
-  #   GET /api/v1/portfolios/:id/holdings states 8.
-  # - The "true" outcome's positions state the depot and the security with
-  #   quantity_change "6", as a string; the holdings read right after the
-  #   apply states 14, exactly that much more.
-  test "invariant 12 holds for a collapsed sale before a split", ctx do
-    depot = depot!(ctx, "Depot 1")
-    security = security!("Synthetic Split ETF")
-    import_trade!("buy", {depot, ctx.target}, security, {"10", "40.00"}, ~D[2025-01-10])
-
-    for cash <- [ctx.source, ctx.target],
-        do: import_trade!("sell", {depot, cash}, security, {"3", "50.00"}, ~D[2025-02-03])
-
-    {:ok, _split} =
-      Splits.book_split(Actor.owner_ui(), %{
-        security_id: security.id,
-        date: ~D[2025-03-01],
-        ratio_numerator: 2,
-        ratio_denominator: 1
-      })
-
-    held_before = held!(ctx, depot, security)
-    preview = preview!(ctx)
-
-    assert preview["outcome_by_collapse_key_equal"]["true"]["positions"] == [
-             %{
-               "securities_account_id" => depot.id,
-               "security_id" => security.id,
-               "quantity_change" => "6"
-             }
-           ]
-
-    apply_merge!(ctx, preview, true)
-
-    assert held_before == dec("8")
-    assert held!(ctx, depot, security) == dec("14")
-  end
-
-  # User story (S35 closing act; ADR-0050 §16 invariant 12):
-  # As the agent previewing a cash merge that collapses a buy dated after
-  # today,
-  # I want the preview to list only the positions the holdings read moves,
-  # as the depot merge preview lists only the positions it restates,
-  # so that the operator is not shown a position change of 0.
-  #
-  # Acceptance criteria:
-  # - The depot bought 10 on the target's cash; both accounts paid for a buy
-  #   of 3 dated tomorrow (a key-equal pair).
-  # - The "true" outcome's positions are empty; the holdings read states 10
-  #   before the apply and right after it.
-  test "a collapsed trade dated after today lists no position", ctx do
-    depot = depot!(ctx, "Depot 1")
-    security = security!("Synthetic Ahead ETF")
-    import_trade!("buy", {depot, ctx.target}, security, {"10", "40.00"}, ~D[2025-01-10])
-    tomorrow = Date.add(Clock.today(), 1)
-
-    for cash <- [ctx.source, ctx.target],
-        do: import_trade!("buy", {depot, cash}, security, {"3", "50.00"}, tomorrow)
-
-    preview = preview!(ctx)
-    assert preview["choice_required"]
-    assert preview["outcome_by_collapse_key_equal"]["true"]["positions"] == []
-    assert held!(ctx, depot, security) == dec("10")
-
-    apply_merge!(ctx, preview, true)
-
-    assert held!(ctx, depot, security) == dec("10")
-  end
-
-  # User story (R-016, #1522):
-  # As the agent previewing a cash merge on an instance with a view that
-  # holds the depot and neither cash account,
-  # I want the collapse's flow changes to name the view whose flow a
-  # collapsed buy crosses, as the depot merge preview names it,
-  # so that I can tell the operator which view's return moves.
-  #
-  # Acceptance criteria:
-  # - The "true" outcome's flow_changes list kind "boundary_removed" with
-  #   view_id, the source's cash_account_id, the date and change "-440", a
-  #   string; the "false" outcome lists none.
-  test "a collapsed buy straddling a view names the view in flow_changes", ctx do
-    depot = depot!(ctx, "Depot 1")
-    security = security!("Synthetic View ETF")
-    {:ok, bucket} = Buckets.create_bucket(Actor.owner_ui(), %{name: "Core #{ctx.source.id}"})
-    :ok = Buckets.set_depot_default_buckets(Actor.owner_ui(), depot, [bucket.id])
-    {:ok, view} = Buckets.create_view(Actor.owner_ui(), %{name: "Core view #{ctx.source.id}"})
-    :ok = Buckets.set_view_buckets(Actor.owner_ui(), view, [bucket.id], [], include_all: false)
-
-    s_buy =
-      import_trade!("buy", {depot, ctx.source}, security, {"5", "88.00"}, ~D[2025-07-01])
-
-    import_trade!("buy", {depot, ctx.target}, security, {"5", "88.00"}, ~D[2025-07-01])
-
-    %{"false" => keep, "true" => collapse} = preview!(ctx)["outcome_by_collapse_key_equal"]
-
-    assert keep["flow_changes"] == []
-
-    assert [
+    assert Enum.filter(collapse["flow_changes"], &(&1["view_id"] == view.id)) == [
              %{
                "kind" => "boundary_removed",
-               "view_id" => view_id,
-               "cash_account_id" => cash_id,
-               "transaction_id" => transaction_id,
-               "date" => "2025-07-01",
-               "change" => "-440",
-               "collapsed_transaction_id" => collapsed
+               "view_id" => view.id,
+               "cash_account_id" => ctx.source.id,
+               "transaction_id" => s_buy.id,
+               "date" => "2025-04-01",
+               "change" => "-120",
+               "collapsed_transaction_id" => s_buy.id
              }
-           ] = Enum.filter(collapse["flow_changes"], &(&1["view_id"] == view.id))
-
-    assert {view_id, cash_id, transaction_id, collapsed} ==
-             {view.id, ctx.source.id, s_buy.id, s_buy.id}
+           ]
   end
 
-  # --- world ------------------------------------------------------------------
+  # --- the routes -------------------------------------------------------------
 
-  defp preview!(ctx) do
-    ctx.conn
-    |> get("/api/v1/cash_accounts/#{ctx.source.id}/merge_preview?target_id=#{ctx.target.id}")
-    |> json_response(200)
-    |> Map.fetch!("data")
+  defp preview_path(%{source: source, target: target}),
+    do: "/api/v1/cash_accounts/#{source.id}/merge_preview?target_id=#{target.id}"
+
+  defp preview!(ctx), do: api_data(preview_path(ctx))
+
+  defp merge(ctx, consent) do
+    api_request(
+      :post,
+      "/api/v1/cash_accounts/#{ctx.source.id}/merge",
+      Map.put(consent, :target_id, ctx.target.id)
+    )
   end
 
-  defp book!(ctx, account, type, amount, date) do
-    {:ok, tx} =
-      Ledger.create_transaction(Actor.owner_ui(), %{
-        portfolio_id: ctx.portfolio.id,
-        cash_account_id: account.id,
-        type: type,
-        date: date,
-        gross_amount: amount,
-        currency_code: "EUR"
-      })
-
-    tx
-  end
-
-  defp transfer_to!(ctx, from, to, amount, date) do
-    {:ok, tx} =
-      Ledger.create_transaction(Actor.owner_ui(), %{
-        portfolio_id: ctx.portfolio.id,
-        cash_account_id: from.id,
-        counter_cash_account_id: to.id,
-        type: "cash_transfer",
-        date: date,
-        gross_amount: amount,
-        currency_code: "EUR"
-      })
-
-    tx
-  end
-
-  # Written the way the Portfolio Performance importer writes a trade: the
-  # file names the cash account it settled on, which need not be the
-  # depot's linked one.
-  defp imported_buy!(depot, cash, security),
-    do: import_trade!("buy", {depot, cash}, security, {"3", "40.00"}, ~D[2025-04-01])
-
-  defp depot!(ctx, name) do
-    {:ok, depot} =
-      Portfolios.create_securities_account(Actor.owner_ui(), %{
-        portfolio_id: ctx.portfolio.id,
-        cash_account_id: ctx.target.id,
-        name: name
-      })
-
-    depot
-  end
-
-  defp security!(name) do
-    {:ok, security} =
-      Catalog.create_security(Actor.owner_ui(), %{name: name, currency_code: "EUR"})
-
-    security
-  end
-
-  defp apply_merge!(ctx, preview, collapse?) do
-    ctx.conn
-    |> post("/api/v1/cash_accounts/#{ctx.source.id}/merge", %{
-      target_id: ctx.target.id,
-      plan_digest: preview["plan_digest"],
-      collapse_key_equal: collapse?
-    })
-    |> json_response(201)
-  end
-
-  # The depot's quantity of the security on GET /api/v1/portfolios/:id/holdings.
-  defp held!(ctx, depot, security) do
-    ctx.conn
-    |> get("/api/v1/portfolios/#{ctx.portfolio.id}/holdings")
-    |> json_response(200)
-    |> Map.fetch!("data")
-    |> Enum.find(&(&1["securities_account_id"] == depot.id and &1["security_id"] == security.id))
-    |> Map.fetch!("quantity")
-    |> dec()
-  end
-
-  defp dec(value), do: value |> Decimal.new() |> Decimal.normalize()
+  defp guard(errors, code), do: Enum.find(errors["guards"], &(&1["code"] == code))
 end

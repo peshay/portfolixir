@@ -13,6 +13,7 @@ defmodule Portfolixir.MergeWorlds do
   alias Portfolixir.Ledger
   alias Portfolixir.Ledger.Transaction
   alias Portfolixir.Lifecycle.RetiredImportHash
+  alias Portfolixir.Portfolios.Performance
   alias Portfolixir.Repo
   alias Portfolixir.StoredRows
 
@@ -223,6 +224,43 @@ defmodule Portfolixir.MergeWorlds do
     depot.portfolio_id
     |> Ledger.positions_for_portfolio()
     |> Map.get({depot.id, security.id}, Decimal.new("0"))
+    |> Decimal.normalize()
+  end
+
+  @doc """
+  What the holdings read states of `security` in `depot`: its quantity, cost
+  basis and average cost, without trailing zeros.
+  """
+  @spec stored_figures(struct(), %{id: integer()}) ::
+          {Decimal.t(), Decimal.t(), Decimal.t()}
+  def stored_figures(depot, security) do
+    row =
+      depot.portfolio_id
+      |> Ledger.holdings_for_portfolio(prices: %{})
+      |> Enum.find(&(&1.securities_account_id == depot.id and &1.security_id == security.id))
+
+    {Decimal.normalize(row.quantity), Decimal.normalize(row.cost_basis),
+     Decimal.normalize(row.avg_cost)}
+  end
+
+  @doc "What the performance walk reads of `portfolio`: each day's `{external flow, total value}`."
+  @spec daily(struct()) :: %{Date.t() => {Decimal.t(), Decimal.t()}}
+  def daily(portfolio) do
+    for day <- Performance.analysis(portfolio.id).daily,
+        into: %{},
+        do: {day.date, {Decimal.normalize(day.flow), Decimal.normalize(day.value)}}
+  end
+
+  @doc "The external flow alone of each day `daily/1` answered."
+  @spec flows(%{Date.t() => {Decimal.t(), Decimal.t()}}) :: %{Date.t() => Decimal.t()}
+  def flows(days), do: Map.new(days, fn {date, {flow, _value}} -> {date, flow} end)
+
+  @doc "The flow across the boundary of `view` that the performance walk reads on `date`."
+  @spec view_flow(struct(), Date.t()) :: Decimal.t()
+  def view_flow(view, date) do
+    Performance.view_analysis(view.id).daily
+    |> Enum.find(&(&1.date == date))
+    |> Map.fetch!(:flow)
     |> Decimal.normalize()
   end
 

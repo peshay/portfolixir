@@ -21,12 +21,16 @@ defmodule Portfolixir.Lifecycle.DepotMergeTest do
   import Portfolixir.MergeWorlds,
     only: [
       balance: 1,
+      daily: 1,
       depot_example!: 4,
       failed: 1,
+      flows: 1,
       held: 2,
       held_or_retired: 0,
-      import_row!: 2,
-      touch!: 1
+      import_trade!: 5,
+      stored_figures: 2,
+      touch!: 1,
+      view_flow: 2
     ]
 
   import Portfolixir.WorldFixtures,
@@ -34,67 +38,54 @@ defmodule Portfolixir.Lifecycle.DepotMergeTest do
       bucket!: 1,
       cash!: 2,
       create_security!: 1,
+      delivery!: 6,
       depot!: 3,
       printable_bucket!: 1,
-      unique: 1
+      put_quote!: 3,
+      security_transfer!: 6,
+      split!: 3,
+      unique: 1,
+      view_over!: 2
     ]
 
   alias Portfolixir.Actor
   alias Portfolixir.Buckets
-  alias Portfolixir.Catalog
+  alias Portfolixir.Clock
   alias Portfolixir.Derived.DataVersion
   alias Portfolixir.Ledger
   alias Portfolixir.Ledger.Positions
-  alias Portfolixir.Ledger.Splits
   alias Portfolixir.Ledger.Transaction
   alias Portfolixir.Lifecycle
   alias Portfolixir.Lifecycle.MergeRecord
   alias Portfolixir.Lifecycle.RetiredImportHash
   alias Portfolixir.Portfolios
-  alias Portfolixir.Portfolios.Performance
-  alias Portfolixir.Portfolios.SecuritiesAccount
-
-  defp agent, do: Actor.api_token_rw("synthetic-agent")
-
-  defp refused_detail!(source_id, target_id, code) do
-    assert {:error, {:refused, guards}} = Lifecycle.preview_depot_merge(source_id, target_id)
-    assert %{detail: detail} = Enum.find(guards, &(&1.code == code and not &1.passed))
-    detail
-  end
 
   setup do
-    {:ok, portfolio} =
-      Portfolios.create_portfolio(Actor.owner_ui(), %{
-        name: "Depot World",
-        base_currency_code: "EUR"
-      })
-
+    portfolio = portfolio!("Depot World")
     cash_t = cash!(portfolio, "Broker cash")
     cash_s = cash!(portfolio, "Broker cash 2")
-    target = depot!(portfolio, cash_t, "Depot 1")
-    source = depot!(portfolio, cash_s, "Depot 2")
 
     %{
       portfolio: portfolio,
       cash_t: cash_t,
       cash_s: cash_s,
-      source: source,
-      target: target,
-      meridian: security!("Meridian Global Equity ETF", "MRDN"),
-      kestrel: security!("Kestrel Industrial Group NV", "KSTL"),
-      heron: security!("Heron Bond Fund", "HRNB")
+      target: depot!(portfolio, cash_t, "Depot 1"),
+      source: depot!(portfolio, cash_s, "Depot 2"),
+      meridian: security!("Meridian Global Equity ETF"),
+      kestrel: security!("Kestrel Industrial Group NV"),
+      heron: security!("Heron Bond Fund")
     }
   end
 
   describe "the worked example (§7 depot steps, §8)" do
-    # User story:
+    # User story (with #851, ADR-0039, §13 of ADR-0050):
     # As the operator folding a second depot at one broker into the first,
     # I want the preview to show every affected position's quantity,
     # moving-average cost and realized result before and after, for either
     # answer to the duplicate question, and the merge to land on exactly
     # those figures,
     # so that I see how the combined lots restate my cost basis before I
-    # confirm.
+    # confirm, and no figure computed before the merge is served after it.
     #
     # Acceptance criteria:
     # - The preview names the transfer between the two depots, the key-equal
@@ -109,27 +100,30 @@ defmodule Portfolixir.Lifecycle.DepotMergeTest do
     #   before and after; without collapse no cash account changes.
     # - The apply moves every source row onto the target, deletes the
     #   transfer and the source, and the target keeps its own cash account.
-    test "the preview states both outcomes, and each apply lands on its figures", ctx do
+    # - Without collapse, the performance walk's external flow and total
+    #   value are equal on every day before and after the merge, and the
+    #   portfolio's data version is higher after it.
+    test "the preview states both outcomes, and keeping both rows lands on its figures", ctx do
       rows = worked_example!(ctx)
+      days = daily(ctx.portfolio)
+      basis = DataVersion.portfolio_basis(ctx.portfolio.id)
+      version = DataVersion.current(basis)
 
-      assert {:ok, preview} = Lifecycle.preview_depot_merge(ctx.source.id, ctx.target.id)
+      preview = preview!(ctx)
       assert preview.kind == :securities_account
       assert "sha256:" <> _ = preview.plan_digest
       assert Enum.all?(preview.guards, & &1.passed)
       assert preview.choice_required
       assert preview.source.transaction_count == 5
       assert preview.target.transaction_count == 7
-
-      assert [%{id: transfer_id}] = preview.internal_transfers
-      assert transfer_id == rows.transfer.id
+      assert Enum.map(preview.internal_transfers, & &1.id) == [rows.transfer.id]
 
       assert Enum.map(
                preview.key_equal_pairs,
                &{&1.source_transaction_id, &1.target_transaction_id}
              ) == [{rows.s_div.id, rows.t_div.id}, {rows.s_buy_pair.id, rows.t_buy_pair.id}]
 
-      keep = preview.outcomes[false]
-      collapse = preview.outcomes[true]
+      %{false => keep, true => collapse} = preview.outcomes
 
       assert Enum.map(keep.positions, & &1.security_id) ==
                Enum.sort([ctx.meridian.id, ctx.kestrel.id])
@@ -145,26 +139,18 @@ defmodule Portfolixir.Lifecycle.DepotMergeTest do
       assert keep.rounding_differences == []
 
       assert keep.cash_accounts == []
+      assert [cash_line] = collapse.cash_accounts
 
-      assert [%{id: cash_id, balance_before: before, balance_after: after_collapse}] =
-               collapse.cash_accounts
+      assert {cash_line.id, n(cash_line.balance_before), n(cash_line.balance_after)} ==
+               {ctx.cash_t.id, dec("5970"), dec("6360")}
 
-      assert cash_id == ctx.cash_t.id
-      assert n(before) == dec("5970")
-      assert n(after_collapse) == dec("6360")
+      record = merge!(ctx, false, preview)
 
-      assert {:ok, %MergeRecord{} = record, :applied} =
-               Lifecycle.merge_depot(agent(), ctx.source.id, ctx.target.id, %{
-                 plan_digest: preview.plan_digest,
-                 collapse_key_equal: false
-               })
+      assert %MergeRecord{kind: :securities_account, actor_label: "synthetic-agent"} = record
 
-      assert record.kind == :securities_account
-      assert record.source_id == ctx.source.id
-      assert record.target_id == ctx.target.id
-      assert record.portfolio_id == ctx.portfolio.id
-      assert record.plan_digest == preview.plan_digest
-      assert record.actor_label == "synthetic-agent"
+      assert {record.source_id, record.target_id, record.portfolio_id, record.plan_digest} ==
+               {ctx.source.id, ctx.target.id, ctx.portfolio.id, preview.plan_digest}
+
       assert record.manifest["choices"] == %{"collapse_key_equal" => false}
 
       refute Portfolios.get_securities_account(ctx.source.id)
@@ -181,18 +167,34 @@ defmodule Portfolixir.Lifecycle.DepotMergeTest do
       assert held(ctx.target, ctx.meridian) == dec("90")
       assert held(ctx.target, ctx.kestrel) == dec("25")
       assert held(ctx.target, ctx.heron) == dec("5")
+
+      assert daily(ctx.portfolio) == days
+      assert DataVersion.current(basis) > version
     end
 
-    test "with collapse, the key-equal source rows go and the positions are the collapse outcome",
-         ctx do
-      rows = worked_example!(ctx)
-      {:ok, preview} = Lifecycle.preview_depot_merge(ctx.source.id, ctx.target.id)
+    # User story (§3, §12, §16 invariant 4):
+    # As the operator who removes the bookings both depots carry, whose
+    # history came from an import,
+    # I want the survivor to hold what the preview stated and every hash a
+    # removed row carried retired under the merge record,
+    # so that no writer can book that row again and the set of known hashes
+    # only grows.
+    #
+    # Acceptance criteria:
+    # - The key-equal source rows go and their pairs stay; every figure the
+    #   collapse outcome stated is what the ledger's own moving-average fold
+    #   reads from the stored rows.
+    # - Every hash held or retired before is still held or retired. The
+    #   transfer between the two depots is retired as internal_transfer;
+    #   each collapsed row as collapsed_duplicate, superseded by its paired
+    #   target row.
+    test "removing the pairs lands on the other outcome and retires every removed hash", ctx do
+      rows = worked_example!(ctx, hashes: true)
+      held_before = held_or_retired()
+      preview = preview!(ctx)
 
-      assert {:ok, %MergeRecord{} = record, :applied} =
-               Lifecycle.merge_depot(agent(), ctx.source.id, ctx.target.id, %{
-                 plan_digest: preview.plan_digest,
-                 collapse_key_equal: true
-               })
+      record = merge!(ctx, true, preview)
+      Repo.query!("SET CONSTRAINTS ALL IMMEDIATE")
 
       refute Repo.get(Transaction, rows.s_div.id)
       refute Repo.get(Transaction, rows.s_buy_pair.id)
@@ -202,12 +204,23 @@ defmodule Portfolixir.Lifecycle.DepotMergeTest do
       assert balance(ctx.cash_t) == dec("6360")
       assert record.manifest["choices"] == %{"collapse_key_equal" => true}
 
-      # Every figure the collapse outcome promised is what the ledger's own
-      # moving-average fold reads from the stored rows.
-      for %{security_id: security_id, after: after_figures} <- preview.outcomes[true].positions do
-        stored = stored_figures(ctx.target.id, security_id)
-        assert stored == {n(after_figures.quantity), n(after_figures.cost_basis)}
+      for %{security_id: security_id, after: stated} <- preview.outcomes[true].positions do
+        assert {security_id, stored_figures(ctx.target, %{id: security_id})} ==
+                 {security_id, {n(stated.quantity), n(stated.cost_basis), n(stated.avg_cost)}}
       end
+
+      assert MapSet.subset?(held_before, held_or_retired())
+      retired = Repo.all(from(r in RetiredImportHash, where: r.merge_record_id == ^record.id))
+
+      assert MapSet.new(
+               retired,
+               &{&1.former_transaction_id, &1.reason, &1.superseded_by_transaction_id}
+             ) ==
+               MapSet.new([
+                 {rows.transfer.id, :internal_transfer, nil},
+                 {rows.s_div.id, :collapsed_duplicate, rows.t_div.id},
+                 {rows.s_buy_pair.id, :collapsed_duplicate, rows.t_buy_pair.id}
+               ])
     end
   end
 
@@ -225,12 +238,9 @@ defmodule Portfolixir.Lifecycle.DepotMergeTest do
     # - Before the first split of a security, that is the sum of both
     #   depots' quantities.
     test "at every date the merged quantity is the fold of both depots' kept rows", ctx do
-      rows = worked_example!(ctx)
-
       for collapse? <- [false, true] do
-        ctx = if collapse?, do: fresh_pair!(ctx), else: ctx
-        rows = if collapse?, do: worked_example!(ctx), else: rows
-
+        ctx = fresh_pair!(ctx)
+        rows = worked_example!(ctx)
         collapsed = if collapse?, do: [rows.s_div.id, rows.s_buy_pair.id], else: []
         oracle = daily_sums(ctx, collapsed)
         merge!(ctx, collapse?)
@@ -253,9 +263,9 @@ defmodule Portfolixir.Lifecycle.DepotMergeTest do
     #   source held.
     test "a transfer with a third depot is re-pointed on either leg", ctx do
       third = depot!(ctx.portfolio, ctx.cash_t, "Depot 3")
-      buy!(ctx, third, ctx.cash_t, ctx.heron, "10", "100.00", ~D[2025-01-05])
-      inbound = transfer!(ctx, third, ctx.source, ctx.heron, "4", ~D[2025-02-01], nil)
-      outbound = transfer!(ctx, ctx.source, third, ctx.heron, "1", ~D[2025-03-01], nil)
+      buy!(third, ctx.cash_t, ctx.heron, "10", "100.00", ~D[2025-01-05])
+      inbound = security_transfer!(ctx, third, ctx.source, ctx.heron, "4", ~D[2025-02-01])
+      outbound = security_transfer!(ctx, ctx.source, third, ctx.heron, "1", ~D[2025-03-01])
 
       merge!(ctx, false)
 
@@ -283,11 +293,11 @@ defmodule Portfolixir.Lifecycle.DepotMergeTest do
     #   preview said.
     test "a collapsed transfer with a third depot names that depot and its change", ctx do
       third = depot!(ctx.portfolio, ctx.cash_t, "Depot 3")
-      buy!(ctx, third, ctx.cash_t, ctx.heron, "10", "100.00", ~D[2025-01-05])
-      transfer!(ctx, third, ctx.source, ctx.heron, "4", ~D[2025-02-01], nil)
-      transfer!(ctx, third, ctx.target, ctx.heron, "4", ~D[2025-02-01], nil)
+      buy!(third, ctx.cash_t, ctx.heron, "10", "100.00", ~D[2025-01-05])
+      security_transfer!(ctx, third, ctx.source, ctx.heron, "4", ~D[2025-02-01])
+      security_transfer!(ctx, third, ctx.target, ctx.heron, "4", ~D[2025-02-01])
 
-      {:ok, preview} = Lifecycle.preview_depot_merge(ctx.source.id, ctx.target.id)
+      preview = preview!(ctx)
 
       assert [pair] = preview.key_equal_pairs
       assert pair.securities_account_id == third.id
@@ -330,17 +340,11 @@ defmodule Portfolixir.Lifecycle.DepotMergeTest do
     # - After the apply, the third depot still holds 5 and the target the
     #   source's 3.
     test "a third depot at an unknown cost the merge leaves as it stands is not listed", ctx do
-      {:ok, fund} =
-        Catalog.create_security(Actor.owner_ui(), %{
-          name: "Plover Dollar Fund",
-          ticker_symbol: "PLVR",
-          currency_code: "USD",
-          asset_class: "etf"
-        })
+      fund = create_security!(name: "Plover Dollar Fund", ticker: "PLVR", currency: "USD")
 
       third = depot!(ctx.portfolio, ctx.cash_t, "Depot 3")
-      delivery!(ctx, third, fund, {"5", "40.00"}, ~D[2025-01-05])
-      delivery!(ctx, ctx.source, fund, {"3", "40.00"}, ~D[2025-01-06])
+      deliver!(ctx, third, fund, "5", ~D[2025-01-05], price: "40.00")
+      deliver!(ctx, ctx.source, fund, "3", ~D[2025-01-06], price: "40.00")
 
       assert %{cost_basis: nil, avg_cost: nil} =
                third.portfolio_id
@@ -348,7 +352,7 @@ defmodule Portfolixir.Lifecycle.DepotMergeTest do
                |> Map.fetch!(:figures)
                |> Map.fetch!({third.id, fund.id})
 
-      {:ok, preview} = Lifecycle.preview_depot_merge(ctx.source.id, ctx.target.id)
+      preview = preview!(ctx)
 
       assert preview.outcomes[false].other_depots == []
       assert preview.outcomes[true].other_depots == []
@@ -359,68 +363,122 @@ defmodule Portfolixir.Lifecycle.DepotMergeTest do
       assert held(ctx.target, fund) == dec("3")
     end
 
-    # User story (R-005, #1511):
+    # User story (R-005, #1511; §16 invariant 12, its note of 2026-12-04;
+    # ADR-0004's amendment of 2026-12-03):
     # As the operator whose merged-away depot received shares by a transfer
-    # from a third depot,
-    # I want the preview to state those shares at the cost they carried
-    # there, as the holdings read states them,
+    # from a third depot, sold one, and holds a buy booked ahead,
+    # I want the preview's figures before and after to be the ones the
+    # holdings read states before and right after the apply,
     # so that I never confirm a merge against a cost the app will not read
-    # afterwards (ADR-0050 §16 invariant 12, its note of 2026-12-04).
+    # afterwards.
     #
     # Acceptance criteria:
-    # - The third depot bought 10 at 100.00 and transferred 4 to the source:
-    #   the preview states the source at 4 for 400.00 (average 100.00), the
-    #   holdings read's figures, not 0.
-    # - The after-figure on the target is 4 for 400.00, and the holdings
-    #   read states that after the apply.
+    # - The third depot bought 10 at 100.00 and transferred 4 to the source,
+    #   which sold 1 at 150.00; the target bought 6 at 110.00: the preview
+    #   states the source at 3 for 300, not 0, the target at 6 for 660, and
+    #   the target after at 9 for 954.
+    # - A buy of 2 on the source dated 30 days ahead is in no figure.
     test "shares from a third depot carry their cost into the preview", ctx do
-      third = depot!(ctx.portfolio, ctx.cash_t, "Depot 3")
-      buy!(ctx, third, ctx.cash_t, ctx.heron, "10", "100.00", ~D[2025-01-05])
-      transfer!(ctx, third, ctx.source, ctx.heron, "4", ~D[2025-02-01], nil)
+      %{cash_t: cash_t, source: s, target: t, heron: heron} = ctx
+      third = depot!(ctx.portfolio, cash_t, "Depot 3")
+      buy!(third, cash_t, heron, "10", "100.00", ~D[2025-01-05])
+      buy!(t, cash_t, heron, "6", "110.00", ~D[2025-01-10])
+      security_transfer!(ctx, third, s, heron, "4", ~D[2025-02-01])
+      sell!(s, ctx.cash_s, heron, "1", "150.00", ~D[2025-03-01])
+      buy!(s, ctx.cash_s, heron, "2", "130.00", Date.add(Clock.today(), 30))
 
-      {:ok, preview} = Lifecycle.preview_depot_merge(ctx.source.id, ctx.target.id)
+      preview = preview!(ctx)
       keep = preview.outcomes[false]
-
-      assert stored_figures(ctx.source.id, ctx.heron.id) == {dec("4"), dec("400")}
-      assert figures(keep, ctx.heron, :source) == {dec("4"), dec("400"), dec("0")}
-      assert n(position(keep, ctx.heron).source.avg_cost) == dec("100")
-      assert figures(keep, ctx.heron, :after) == {dec("4"), dec("400"), dec("0")}
+      assert figures(keep, heron, :source) == {dec("3"), dec("300"), dec("50")}
+      assert figures(keep, heron, :target) == {dec("6"), dec("660"), dec("0")}
+      assert figures(keep, heron, :after) == {dec("9"), dec("954"), dec("44")}
+      assert stored_figures(s, heron) == {dec("3"), dec("300"), dec("100")}
+      assert stored_figures(t, heron) == {dec("6"), dec("660"), dec("110")}
 
       merge!(ctx, false, preview)
 
-      assert stored_figures(ctx.target.id, ctx.heron.id) == {dec("4"), dec("400")}
+      assert stored_figures(t, heron) == {dec("9"), dec("954"), dec("106")}
     end
 
-    # User story (R-005, #1511):
-    # As the operator who approved a merge preview while a third depot's
-    # booking was still being corrected,
-    # I want the merge refused when a row the preview's cost fold read
-    # changed since, the third depot's included,
-    # so that my consent covers every row behind the figures I saw
-    # (ADR-0050 §10, its note of 2026-12-04).
+    # User story (S35 closing act; §16 invariant 12):
+    # As the operator merging a depot that traded shares with others,
+    # I want the preview to list every other depot's position whose cost the
+    # merge restates, on the split basis, and no other,
+    # so that I see a third depot's cost move before confirming.
     #
     # Acceptance criteria:
-    # - After the preview, the third depot's buy is corrected from 100.00
-    #   to 90.00: the apply answers plan_changed, writes nothing, and the
-    #   fresh preview states the source at 4 for 360.00.
-    test "an edit to a third depot's row the cost fold reads answers plan_changed", ctx do
-      third = depot!(ctx.portfolio, ctx.cash_t, "Depot 3")
-      third_buy = buy!(ctx, third, ctx.cash_t, ctx.heron, "10", "100.00", ~D[2025-01-05])
-      transfer!(ctx, third, ctx.source, ctx.heron, "4", ~D[2025-02-01], nil)
-      {:ok, preview} = Lifecycle.preview_depot_merge(ctx.source.id, ctx.target.id)
+    # - Heron, a chain: Depot 3 bought 10 at 100.00, the target 10 at
+    #   200.00, the source 10 at 50.00; Depot 3 transferred 4 to the source,
+    #   the source 5 to Depot 4, the target 2 to Depot 3, Depot 4 1 back to
+    #   the source; the source sold 3. The source's transfers now carry the
+    #   target's average: Depot 3's cost goes 1000 → 841.67, Depot 4's
+    #   257.14 → 483.33.
+    # - Kestrel, across a split: Depot 3 bought 10 at 100.00, the target 7 at
+    #   110.00, the source 3 at 130.00 and transferred 2 to Depot 3; a 3:1
+    #   split followed. Depot 3 goes from 36 for 1260 to 36 for 1232.
+    # - Meridian, which Depot 3 holds and no transfer touched, is not listed.
+    # - Each line's figures are the holdings read's before the apply and
+    #   right after it.
+    test "other depots whose cost the merge restates are listed, before and after", ctx do
+      %{cash_t: ct, cash_s: cs, source: s, target: t} = ctx
+      %{heron: heron, kestrel: kestrel, meridian: meridian} = ctx
+      third = depot!(ctx.portfolio, ct, "Depot 3")
+      fourth = depot!(ctx.portfolio, ct, "Depot 4")
 
-      {:ok, _} = Ledger.update_transaction(agent(), third_buy, %{price: "90.00"})
-      before = fingerprint()
+      buy!(third, ct, heron, "10", "100.00", ~D[2025-01-05])
+      buy!(t, ct, heron, "10", "200.00", ~D[2025-01-06])
+      buy!(s, cs, heron, "10", "50.00", ~D[2025-01-07])
+      security_transfer!(ctx, third, s, heron, "4", ~D[2025-02-01])
+      security_transfer!(ctx, s, fourth, heron, "5", ~D[2025-02-10])
+      security_transfer!(ctx, t, third, heron, "2", ~D[2025-02-11])
+      security_transfer!(ctx, fourth, s, heron, "1", ~D[2025-02-12])
+      sell!(s, cs, heron, "3", "150.00", ~D[2025-03-01])
 
-      assert {:error, {:plan_changed, fresh}} =
-               Lifecycle.merge_depot(agent(), ctx.source.id, ctx.target.id, %{
-                 plan_digest: preview.plan_digest
-               })
+      buy!(third, ct, kestrel, "10", "100.00", ~D[2025-01-05])
+      buy!(t, ct, kestrel, "7", "110.00", ~D[2025-01-06])
+      buy!(s, cs, kestrel, "3", "130.00", ~D[2025-01-07])
+      security_transfer!(ctx, s, third, kestrel, "2", ~D[2025-02-01])
+      split!(kestrel, ~D[2025-03-01], {3, 1})
 
-      assert fingerprint() == before
+      for depot <- [third, s], do: buy!(depot, ct, meridian, "1", "80.00", ~D[2025-01-05])
 
-      assert figures(fresh.outcomes[false], ctx.heron, :source) ==
-               {dec("4"), dec("360"), dec("0")}
+      # {which, depot, security, quantity, cost before, cost after}
+      rows = [
+        {"the first depot of the chain", third, heron, "8", "1000.00", "841.67"},
+        {"the second depot of the chain", fourth, heron, "4", "257.14", "483.33"},
+        {"across a split", third, kestrel, "36", "1260.00", "1232.00"}
+      ]
+
+      preview = preview!(ctx)
+      refute preview.choice_required
+
+      lines =
+        Map.new(
+          preview.outcomes[false].other_depots,
+          &{{&1.securities_account_id, &1.security_id}, &1}
+        )
+
+      assert MapSet.new(Map.keys(lines)) ==
+               MapSet.new(rows, fn {_, depot, security, _, _, _} -> {depot.id, security.id} end)
+
+      for {which, depot, security, quantity, before, after_merge} <- rows do
+        line = lines[{depot.id, security.id}]
+
+        assert {which, n(line.quantity_before), n(line.quantity_after)} ==
+                 {which, dec(quantity), dec(quantity)}
+
+        assert {which, cents(line.before.cost_basis), cents(line.after.cost_basis)} ==
+                 {which, before, after_merge}
+
+        assert {which, stated(line.before)} == {which, stored_figures(depot, security)}
+      end
+
+      merge!(ctx, false, preview)
+
+      for {which, depot, security, _, _, _} <- rows do
+        assert {which, stated(lines[{depot.id, security.id}].after)} ==
+                 {which, stored_figures(depot, security)}
+      end
     end
 
     # User story:
@@ -440,21 +498,15 @@ defmodule Portfolixir.Lifecycle.DepotMergeTest do
     #   target holds 0.666667 afterwards.
     # - Before the split, the merged quantity is the sum of both.
     test "a split scales the combined position once; the rounding difference is listed", ctx do
-      buy!(ctx, ctx.target, ctx.cash_t, ctx.heron, "1", "10.00", ~D[2025-01-10])
-      buy!(ctx, ctx.source, ctx.cash_s, ctx.heron, "1", "10.00", ~D[2025-01-12])
+      buy!(ctx.target, ctx.cash_t, ctx.heron, "1", "10.00", ~D[2025-01-10])
+      buy!(ctx.source, ctx.cash_s, ctx.heron, "1", "10.00", ~D[2025-01-12])
 
-      {:ok, [split]} =
-        Splits.book_split(Actor.owner_ui(), %{
-          security_id: ctx.heron.id,
-          date: ~D[2025-03-01],
-          ratio_numerator: 1,
-          ratio_denominator: 3
-        })
+      [split] = split!(ctx.heron, ~D[2025-03-01], {1, 3})
 
       assert held(ctx.target, ctx.heron) == dec("0.333333")
       assert held(ctx.source, ctx.heron) == dec("0.333333")
 
-      {:ok, preview} = Lifecycle.preview_depot_merge(ctx.source.id, ctx.target.id)
+      preview = preview!(ctx)
 
       assert [difference] = preview.outcomes[false].rounding_differences
       assert difference.security_id == ctx.heron.id
@@ -494,50 +546,19 @@ defmodule Portfolixir.Lifecycle.DepotMergeTest do
     #   rounding of the combined position is not a failure) and the target
     #   holds 0.666667 + 0.5 - 0.1 = 1.066667.
     test "after a split, bookings on either side merge and the target holds the fold", ctx do
-      buy!(ctx, ctx.target, ctx.cash_t, ctx.heron, "1", "10.00", ~D[2025-01-10])
-      buy!(ctx, ctx.source, ctx.cash_s, ctx.heron, "1", "10.00", ~D[2025-01-12])
+      buy!(ctx.target, ctx.cash_t, ctx.heron, "1", "10.00", ~D[2025-01-10])
+      buy!(ctx.source, ctx.cash_s, ctx.heron, "1", "10.00", ~D[2025-01-12])
 
-      {:ok, _split} =
-        Splits.book_split(Actor.owner_ui(), %{
-          security_id: ctx.heron.id,
-          date: ~D[2025-03-01],
-          ratio_numerator: 1,
-          ratio_denominator: 3
-        })
+      split!(ctx.heron, ~D[2025-03-01], {1, 3})
 
-      buy!(ctx, ctx.source, ctx.cash_s, ctx.heron, "0.5", "30.00", ~D[2025-04-01])
-
-      trade!(
-        ctx,
-        "sell",
-        {ctx.target, ctx.cash_t},
-        ctx.heron,
-        {"0.1", "31.00"},
-        ~D[2025-05-01],
-        nil
-      )
+      buy!(ctx.source, ctx.cash_s, ctx.heron, "0.5", "30.00", ~D[2025-04-01])
+      sell!(ctx.target, ctx.cash_t, ctx.heron, "0.1", "31.00", ~D[2025-05-01])
 
       oracle = daily_sums(ctx, [])
       merge!(ctx, false)
 
       assert held(ctx.target, ctx.heron) == dec("1.066667")
       assert merged_quantities(ctx, Map.keys(oracle)) == oracle
-    end
-
-    # User story:
-    # As the operator whose history spans both depots,
-    # I want a merge without collapse to leave every day's external flow
-    # and the total value unchanged,
-    # so that a merge never rewrites my returns behind my back.
-    #
-    # Acceptance criteria:
-    # - Without collapse, the performance walk's flow and value are equal on
-    #   every day before and after the merge.
-    test "without collapse, flows per day and total value are unchanged", ctx do
-      worked_example!(ctx)
-      before = walk(ctx)
-      merge!(ctx, false)
-      assert walk(ctx) == before
     end
 
     # User story:
@@ -560,8 +581,8 @@ defmodule Portfolixir.Lifecycle.DepotMergeTest do
       {:ok, anchor} =
         Ledger.set_cash_balance(agent(), ctx.cash_t, %{date: ~D[2025-08-01], amount: "6000.00"})
 
-      before = walk(ctx)
-      {:ok, preview} = Lifecycle.preview_depot_merge(ctx.source.id, ctx.target.id)
+      before = daily(ctx.portfolio)
+      preview = preview!(ctx)
 
       assert preview.outcomes[false].flow_changes == []
       changes = preview.outcomes[true].flow_changes
@@ -587,7 +608,7 @@ defmodule Portfolixir.Lifecycle.DepotMergeTest do
           Map.update!(acc, date, &n(Decimal.add(&1, change)))
         end)
 
-      assert flows(walk(ctx)) == expected
+      assert flows(daily(ctx.portfolio)) == expected
     end
 
     # User story:
@@ -606,13 +627,13 @@ defmodule Portfolixir.Lifecycle.DepotMergeTest do
     #   day differs from before by exactly the listed change.
     test "a collapsed delivery's external flow is listed as removed", ctx do
       %{source: s, target: t} = ctx
-      s_in = delivery!(ctx, s, ctx.meridian, {"10", "80.00"}, ~D[2025-03-03])
-      _t_in = delivery!(ctx, t, ctx.meridian, {"10", "80.00"}, ~D[2025-03-03])
-      s_bare = delivery!(ctx, s, ctx.kestrel, {"4", nil}, ~D[2025-04-01])
-      _t_bare = delivery!(ctx, t, ctx.kestrel, {"4", nil}, ~D[2025-04-01])
+      s_in = deliver!(ctx, s, ctx.meridian, "10", ~D[2025-03-03], price: "80.00")
+      deliver!(ctx, t, ctx.meridian, "10", ~D[2025-03-03], price: "80.00")
+      s_bare = deliver!(ctx, s, ctx.kestrel, "4", ~D[2025-04-01])
+      deliver!(ctx, t, ctx.kestrel, "4", ~D[2025-04-01])
 
-      before = walk(ctx)
-      {:ok, preview} = Lifecycle.preview_depot_merge(s.id, t.id)
+      before = daily(ctx.portfolio)
+      preview = preview!(ctx)
 
       assert preview.outcomes[false].flow_changes == []
 
@@ -625,94 +646,47 @@ defmodule Portfolixir.Lifecycle.DepotMergeTest do
 
       merge!(ctx, true, preview)
 
-      assert flows(walk(ctx))[~D[2025-03-03]] ==
+      assert flows(daily(ctx.portfolio))[~D[2025-03-03]] ==
                n(Decimal.sub(flows(before)[~D[2025-03-03]], dec("800")))
     end
 
     # User story:
-    # As the operator collapsing a transfer to a third depot both depots
-    # recorded, where a view holds the merged depots and not the third,
+    # As the operator collapsing a booking both depots recorded, where a
+    # view holds the merged depots and not its other leg,
     # I want the preview to list the flow across that view's boundary the
     # collapse removes,
     # so that a view's time-weighted return never moves without my seeing it.
     #
     # Acceptance criteria:
     # - The collapse outcome lists kind boundary_removed for the view the
-    #   transfer straddles, with the in-view depot, the security, the date
-    #   and the units the view's flow no longer carries, valued at the day's
-    #   price (valued_at market, no change); a transfer inside the portfolio
-    #   is no flow of the portfolio's own walk, so nothing else is listed.
-    # - After the apply, the view's flow on that day differs from before by
-    #   exactly those units at the day's close.
-    test "a collapsed transfer straddling a view is a listed boundary flow", ctx do
-      %{source: s, target: t} = ctx
-      third = depot!(ctx.portfolio, ctx.cash_t, "Depot 3")
-      core = bucket!("Core")
-      :ok = Buckets.set_depot_default_buckets(Actor.owner_ui(), s, [core.id])
-      :ok = Buckets.set_depot_default_buckets(Actor.owner_ui(), t, [core.id])
-      {:ok, view} = Buckets.create_view(Actor.owner_ui(), %{name: unique("Core view")})
+    #   booking straddles, with the in-view depot, the security and the date:
+    #   a transfer to a third depot with the units the view's flow no longer
+    #   carries, valued at the day's price (valued_at market, no change); a
+    #   buy with its cash account and the booked value (valued_at
+    #   booked_value, no quantity). A transfer inside the portfolio is no
+    #   flow of the portfolio's own walk, so nothing else is listed.
+    # - The view's flow on each day moves by exactly that with the apply:
+    #   -900 to -450 at a close of 90, 880 to 440.
+    test "a collapsed booking that straddles a view is a listed boundary flow", ctx do
+      %{source: s, target: t, cash_t: cash_t, meridian: meridian} = ctx
+      third = depot!(ctx.portfolio, cash_t, "Depot 3")
+      view = view_over!([s, t], [])
+      {moved_on, bought_on} = {~D[2025-05-12], ~D[2025-07-01]}
 
-      :ok =
-        Buckets.set_view_buckets(Actor.owner_ui(), view, [core.id], [], include_all: false)
+      buy!(s, ctx.cash_s, meridian, "10", "80.00", ~D[2025-01-10])
+      buy!(t, cash_t, meridian, "10", "85.00", ~D[2025-01-12])
+      put_quote!(meridian, moved_on, "90.00")
 
-      buy!(ctx, s, ctx.cash_s, ctx.meridian, "10", "80.00", ~D[2025-01-10])
-      buy!(ctx, t, ctx.cash_t, ctx.meridian, "10", "85.00", ~D[2025-01-12])
-      s_out = transfer!(ctx, s, third, ctx.meridian, "5", ~D[2025-05-12], nil)
-      _t_out = transfer!(ctx, t, third, ctx.meridian, "5", ~D[2025-05-12], nil)
+      [{s_out, s_buy}, _target] =
+        for depot <- [s, t] do
+          {security_transfer!(ctx, depot, third, meridian, "5", moved_on),
+           buy!(depot, cash_t, meridian, "5", "88.00", bought_on)}
+        end
 
-      {:ok, _} =
-        Catalog.upsert_quotes(Actor.owner_ui(), ctx.meridian.id, [
-          %{"date" => "2025-05-12", "close" => "90.00"}
-        ])
+      view_flows = fn -> for day <- [moved_on, bought_on], do: view_flow(view, day) end
+      assert view_flows.() == [dec("-900"), dec("880")]
 
-      before = view_flow(view, ~D[2025-05-12])
-      {:ok, preview} = Lifecycle.preview_depot_merge(s.id, t.id)
-
-      lines =
-        for change <- preview.outcomes[true].flow_changes,
-            change.kind != :boundary_removed or change.view_id == view.id,
-            do: flow_line(change)
-
-      assert lines == [
-               {:boundary_removed, s.id, ctx.meridian.id, view.id, ~D[2025-05-12], dec("5"), nil,
-                nil, :market, s_out.id}
-             ]
-
-      merge!(ctx, true, preview)
-
-      assert before == dec("-900")
-      assert view_flow(view, ~D[2025-05-12]) == dec("-450")
-    end
-
-    # User story:
-    # As the operator collapsing a buy both depots recorded, settled on a
-    # cash account outside the view that holds the depots,
-    # I want the preview to list the flow across that view's boundary the
-    # collapse removes, at the trade's booked value,
-    # so that a view's time-weighted return never moves without my seeing it.
-    #
-    # Acceptance criteria:
-    # - The collapse outcome lists kind boundary_removed for the view the
-    #   buy straddles, with its cash account, depot, security and date, and
-    #   change the booked value that view's flow no longer carries, in the
-    #   cash account's currency (valued_at booked_value, no quantity).
-    # - After the apply, the view's flow on that day differs from before by
-    #   exactly that change.
-    test "a collapsed buy straddling a view is a listed boundary flow at its booked value", ctx do
-      %{source: s, target: t} = ctx
-      core = bucket!("Core")
-      :ok = Buckets.set_depot_default_buckets(Actor.owner_ui(), s, [core.id])
-      :ok = Buckets.set_depot_default_buckets(Actor.owner_ui(), t, [core.id])
-      {:ok, view} = Buckets.create_view(Actor.owner_ui(), %{name: unique("Core view")})
-
-      :ok =
-        Buckets.set_view_buckets(Actor.owner_ui(), view, [core.id], [], include_all: false)
-
-      s_buy = buy!(ctx, s, ctx.cash_t, ctx.meridian, "5", "88.00", ~D[2025-07-01])
-      _t_buy = buy!(ctx, t, ctx.cash_t, ctx.meridian, "5", "88.00", ~D[2025-07-01])
-
-      before = view_flow(view, ~D[2025-07-01])
-      {:ok, preview} = Lifecycle.preview_depot_merge(s.id, t.id)
+      preview = preview!(ctx)
 
       changes =
         for change <- preview.outcomes[true].flow_changes,
@@ -720,244 +694,152 @@ defmodule Portfolixir.Lifecycle.DepotMergeTest do
             do: change
 
       assert Enum.map(changes, &flow_line/1) == [
-               {:boundary_removed, s.id, ctx.meridian.id, view.id, ~D[2025-07-01], nil,
-                dec("-440"), "EUR", :booked_value, s_buy.id}
+               {:boundary_removed, s.id, meridian.id, view.id, moved_on, dec("5"), nil, nil,
+                :market, s_out.id},
+               {:boundary_removed, s.id, meridian.id, view.id, bought_on, nil, dec("-440"), "EUR",
+                :booked_value, s_buy.id}
              ]
 
-      assert Enum.map(changes, & &1.cash_account_id) == [ctx.cash_t.id]
+      assert Enum.map(changes, & &1.cash_account_id) == [nil, cash_t.id]
 
       merge!(ctx, true, preview)
 
-      assert before == dec("880")
-      assert view_flow(view, ~D[2025-07-01]) == dec("440")
+      assert view_flows.() == [dec("-450"), dec("440")]
     end
   end
 
   describe "view membership (§7 depot guards, the membership rule)" do
     # User story:
-    # As the operator whose depots sit in the same views,
-    # I want each position's view membership to stay what it was,
+    # As the operator whose depots sit in the same views, some positions
+    # filed apart, one deliberately in no view,
+    # I want each position's view membership to stay what it was, and
+    # nothing written twice,
     # so that a merge never moves history between views behind my back.
     #
     # Acceptance criteria:
     # - The source's override on a security the target does not hold moves
-    #   onto the target: its effective buckets afterwards are the source's.
-    # - The source's override on a security the target holds, equal to the
-    #   target's effective set, is dropped as redundant.
+    #   onto the target, an explicitly empty one as explicitly empty (in no
+    #   bucket, not the default).
+    # - An override of the source that the target's effective set, or its own
+    #   override, already equals is dropped as redundant.
     # - A dead override of the target on a security only the source holds,
     #   while the source's position inherits the default, is cleared so the
     #   moved rows keep the default.
-    # - The preview states each position's plan.
+    # - The preview states each position's plan; the record's source snapshot
+    #   names the empty override as [].
     test "an override is carried, dropped or cleared so every position keeps its set", ctx do
-      worked_example!(ctx)
-      long = bucket!("Long term")
-      spec = bucket!("Speculative")
-      :ok = Buckets.set_depot_default_buckets(Actor.owner_ui(), ctx.source, [long.id])
-      :ok = Buckets.set_depot_default_buckets(Actor.owner_ui(), ctx.target, [long.id])
-
-      # Kestrel: only the source holds it, under an override → carried.
-      :ok = Buckets.set_position_override(Actor.owner_ui(), ctx.source, ctx.kestrel, [spec.id])
-      # Meridian: both hold it; the source's override equals the default → dropped.
-      :ok = Buckets.set_position_override(Actor.owner_ui(), ctx.source, ctx.meridian, [long.id])
-      # A fourth security only the source holds, inheriting, while the target
-      # carries a dead override for it → the target's override is cleared.
-      lark = security!("Lark Small Cap", "LARK")
-      buy!(ctx, ctx.source, ctx.cash_s, lark, "3", "20.00", ~D[2025-02-20])
-      :ok = Buckets.set_position_override(Actor.owner_ui(), ctx.target, lark, [spec.id])
-
-      {:ok, preview} = Lifecycle.preview_depot_merge(ctx.source.id, ctx.target.id)
-
-      assert plan_of(preview, ctx.kestrel) == :carry
-      assert plan_of(preview, ctx.meridian) == :drop_redundant
-      assert plan_of(preview, lark) == :clear_target
-
-      merge!(ctx, false, preview)
-
-      assert Buckets.effective_position_buckets(ctx.target.id, ctx.kestrel.id) == [spec.id]
-      assert Buckets.effective_position_buckets(ctx.target.id, ctx.meridian.id) == [long.id]
-      assert Buckets.effective_position_buckets(ctx.target.id, lark.id) == [long.id]
-      assert Buckets.position_override(ctx.target.id, lark.id) == :inherit
-      assert Buckets.position_override(ctx.target.id, ctx.meridian.id) == :inherit
-    end
-
-    # User story:
-    # As the operator whose source depot keeps a position deliberately out
-    # of every view, or in the same override the target already carries for
-    # a security it holds no rows of,
-    # I want the merge to keep exactly that membership, and write nothing
-    # twice,
-    # so that a position I took out of the views stays out.
-    #
-    # Acceptance criteria:
-    # - The source's explicitly empty override on a security only the source
-    #   holds is carried as explicitly empty (in no bucket, not the default).
-    # - The source's override equal to the target's dead override on a
-    #   security only the source holds is dropped as redundant; the target's
-    #   stays.
-    # - The record's source snapshot names the empty override as [].
-    test "an empty override is carried empty; one the target has already is dropped", ctx do
-      worked_example!(ctx)
       long = bucket!("Long term")
       spec = bucket!("Speculative")
 
       for depot <- [ctx.source, ctx.target],
           do: :ok = Buckets.set_depot_default_buckets(Actor.owner_ui(), depot, [long.id])
 
-      # Kestrel: only the source holds it, deliberately in no bucket.
-      :ok = Buckets.set_position_override(Actor.owner_ui(), ctx.source, ctx.kestrel, [])
-      assert Buckets.position_override(ctx.source.id, ctx.kestrel.id) == :explicit_empty
+      # {position, the target holds it too, override in the source, override
+      #  in the target, the plan, override and effective set afterwards}
+      rows = [
+        {"filed apart", false, [spec.id], nil, :carry, {:explicit, [spec.id]}, [spec.id]},
+        {"in no bucket", false, [], nil, :carry, :explicit_empty, []},
+        {"filed as the default", true, [long.id], nil, :drop_redundant, :inherit, [long.id]},
+        {"filed apart in both", false, [spec.id], [spec.id], :drop_redundant,
+         {:explicit, [spec.id]}, [spec.id]},
+        {"a dead override of the target", false, nil, [spec.id], :clear_target, :inherit,
+         [long.id]}
+      ]
 
-      # Lark: only the source holds it; the target carries the same override.
-      lark = security!("Lark Small Cap", "LARK")
-      buy!(ctx, ctx.source, ctx.cash_s, lark, "3", "20.00", ~D[2025-02-20])
-      :ok = Buckets.set_position_override(Actor.owner_ui(), ctx.source, lark, [spec.id])
-      :ok = Buckets.set_position_override(Actor.owner_ui(), ctx.target, lark, [spec.id])
+      rows =
+        for {label, both?, in_source, in_target, plan, override, buckets} <- rows do
+          security = security!("Synthetic #{label}")
+          buy!(ctx.source, ctx.cash_s, security, "3", "20.00", ~D[2025-02-20])
+          if both?, do: buy!(ctx.target, ctx.cash_t, security, "1", "21.00", ~D[2025-02-21])
 
-      {:ok, preview} = Lifecycle.preview_depot_merge(ctx.source.id, ctx.target.id)
+          for {depot, ids} <- [{ctx.source, in_source}, {ctx.target, in_target}],
+              ids,
+              do: :ok = Buckets.set_position_override(Actor.owner_ui(), depot, security, ids)
 
-      assert plan_of(preview, ctx.kestrel) == :carry
-      assert plan_of(preview, lark) == :drop_redundant
+          {label, security, in_source, in_target, plan, override, buckets}
+        end
 
-      assert %{source_override: [], target_override: nil} =
-               Enum.find(preview.position_buckets, &(&1.security_id == ctx.kestrel.id))
+      preview = preview!(ctx)
+
+      for {label, security, in_source, in_target, plan, _override, _buckets} <- rows do
+        stated = Enum.find(preview.position_buckets, &(&1.security_id == security.id))
+
+        assert {label, stated.action, stated.source_override, stated.target_override} ==
+                 {label, plan, in_source, in_target}
+      end
 
       record = merge!(ctx, false, preview)
 
-      assert Buckets.position_override(ctx.target.id, ctx.kestrel.id) == :explicit_empty
-      assert Buckets.effective_position_buckets(ctx.target.id, ctx.kestrel.id) == []
-      assert Buckets.position_override(ctx.target.id, lark.id) == {:explicit, [spec.id]}
+      for {label, security, _in_source, _in_target, _plan, override, buckets} <- rows do
+        assert {label, Buckets.position_override(ctx.target.id, security.id),
+                Buckets.effective_position_buckets(ctx.target.id, security.id)} ==
+                 {label, override, buckets}
+      end
 
-      assert %{"security_id" => ctx.kestrel.id, "bucket_ids" => []} in record.source_snapshot[
+      {_, in_no_bucket, _, _, _, _, _} = List.keyfind!(rows, "in no bucket", 0)
+
+      assert %{"security_id" => in_no_bucket.id, "bucket_ids" => []} in record.source_snapshot[
                "position_overrides"
              ]
     end
-  end
 
-  describe "an override the target cannot take (§7 depot guards, ADR-0024)" do
-    # User story:
+    # User story (ADR-0024; #965, #978):
     # As the operator whose source depot carries an override stored before
     # a position could hold only one scope bucket,
-    # I want the preview to refuse the merge naming that position,
+    # I want the preview to refuse the merge naming that position and those
+    # buckets by their ids,
     # so that the merge never fails half-way on a write the bucket rules
-    # refuse, and never answers a changed plan it cannot resolve.
+    # refuse, and a stored name never sits inside the app's own sentence.
     #
     # Acceptance criteria:
     # - The source's override on a security the target does not hold, with
     #   two scope-dimension buckets, refuses as position_buckets_mismatch
-    #   naming the position and the rule, and writes nothing.
+    #   naming the position, the buckets and the rule, and writes nothing.
+    # - With bucket ids in the printable range the detail reads #<id>, no
+    #   charlist; the position's name is the guard's data, not its sentence.
     test "a carried override with two scope buckets is refused up front", ctx do
-      worked_example!(ctx)
+      buy!(ctx.source, ctx.cash_s, ctx.kestrel, "3", "20.00", ~D[2025-02-20])
 
-      {:ok, one} =
-        Buckets.create_bucket(Actor.owner_ui(), %{
-          name: unique("Scope A"),
-          dimension: "scope"
-        })
+      [one, two] =
+        for name <- ["Scope A", "Scope B"],
+            do: printable_bucket!(%{name: unique(name), dimension: "scope"})
 
-      {:ok, two} =
-        Buckets.create_bucket(Actor.owner_ui(), %{
-          name: unique("Scope B"),
-          dimension: "scope"
-        })
+      assert one.id in ?A..?Z and two.id in ?A..?Z
 
       # Stored the way an override was written before the one-scope rule.
-      Repo.insert_all("position_bucket_overrides", [
-        %{securities_account_id: ctx.source.id, security_id: ctx.kestrel.id, bucket_id: one.id},
-        %{securities_account_id: ctx.source.id, security_id: ctx.kestrel.id, bucket_id: two.id}
-      ])
+      Repo.insert_all(
+        "position_bucket_overrides",
+        for(
+          bucket <- [one, two],
+          do: %{
+            securities_account_id: ctx.source.id,
+            security_id: ctx.kestrel.id,
+            bucket_id: bucket.id
+          }
+        )
+      )
 
       before = fingerprint()
 
-      assert {:error, {:refused, guards}} =
-               Lifecycle.preview_depot_merge(ctx.source.id, ctx.target.id)
+      assert {:error, {:refused, guards}} = preview(ctx)
 
       assert %{code: :position_buckets_mismatch, detail: detail, positions: [position]} =
                Enum.find(guards, &(not &1.passed))
 
-      # #965: the position by its security's id; the name is the guard's data.
-      assert detail =~ "security ##{ctx.kestrel.id} carries an override"
-      refute detail =~ "Kestrel Industrial Group NV"
+      [first, second] = Enum.sort([one.id, two.id])
+
+      assert detail =~
+               ~s[security ##{ctx.kestrel.id} carries an override in the source with more ] <>
+                 ~s[than one scope bucket, ##{first}, ##{second}, stored before a position ] <>
+                 ~s[could hold only one:]
+
+      for stored <- [one.name, two.name, "Kestrel"], do: refute(detail =~ stored)
       assert position.security_name == "Kestrel Industrial Group NV"
-      assert detail =~ "scope"
       assert fingerprint() == before
     end
   end
 
-  describe "refusal details name the buckets (#978, #965)" do
-    # User story:
-    # As the operator, or the agent, reading why a depot merge was refused,
-    # I want the refusal to name each bucket and the position by its id,
-    # so that I can find them, rather than read the charlist (`~c"AB"`) that
-    # `inspect/1` printed for a list of small ids (#978), and so that a stored
-    # name that reads like an instruction never sits inside the app's own
-    # sentence (#965; ADR-0054 §4).
-    #
-    # Acceptance criteria:
-    # - With bucket ids in the printable range, the default-bucket refusal
-    #   names each depot's buckets as #<id>, and says "no bucket" for a depot
-    #   that defaults to none; no bucket's name is in it.
-    # - The position refusal names the position as security #<id> and its
-    #   buckets in the source and in the target the same way.
-    # - The refusal of a carried override with more than one scope bucket
-    #   names the position and those buckets the same way.
-    # - No detail carries a charlist.
-    test "the default-bucket and position refusals name printable-range buckets", ctx do
-      worked_example!(ctx)
-      tagged = depot!(ctx.portfolio, ctx.cash_t, "Tagged depot")
-      long = printable_bucket!(%{name: unique("Long term")})
-      spec = printable_bucket!(%{name: unique("Speculative")})
-      assert long.id in ?A..?Z and spec.id in ?A..?Z
-      :ok = Buckets.set_depot_default_buckets(Actor.owner_ui(), tagged, [long.id, spec.id])
-
-      detail = refused_detail!(ctx.source.id, tagged.id, :buckets_mismatch)
-
-      assert detail =~
-               ~s[the source depot defaults to no bucket and the target depot to the buckets ] <>
-                 ~s[##{long.id}, ##{spec.id}: view membership]
-
-      refute detail =~ long.name
-      refute detail =~ spec.name
-      refute detail =~ "~c"
-
-      :ok = Buckets.set_position_override(Actor.owner_ui(), ctx.source, ctx.meridian, [spec.id])
-      detail = refused_detail!(ctx.source.id, ctx.target.id, :position_buckets_mismatch)
-
-      assert detail =~
-               ~s[security ##{ctx.meridian.id} sits in the bucket ##{spec.id} in the source ] <>
-                 ~s[and in no bucket in the target:]
-
-      refute detail =~ spec.name
-      refute detail =~ "Meridian"
-      refute detail =~ "~c"
-    end
-
-    test "the carried-override refusal names its printable-range scope buckets", ctx do
-      worked_example!(ctx)
-      one = printable_bucket!(%{name: unique("Scope A"), dimension: "scope"})
-      two = printable_bucket!(%{name: unique("Scope B"), dimension: "scope"})
-      assert one.id in ?A..?Z and two.id in ?A..?Z
-
-      # Stored the way an override was written before the one-scope rule.
-      Repo.insert_all("position_bucket_overrides", [
-        %{securities_account_id: ctx.source.id, security_id: ctx.kestrel.id, bucket_id: one.id},
-        %{securities_account_id: ctx.source.id, security_id: ctx.kestrel.id, bucket_id: two.id}
-      ])
-
-      detail = refused_detail!(ctx.source.id, ctx.target.id, :position_buckets_mismatch)
-
-      assert detail =~
-               ~s[security ##{ctx.kestrel.id} carries an override in the source with more ] <>
-                 ~s[than one scope bucket, ##{one.id}, ##{two.id}, stored before a position ] <>
-                 ~s[could hold only one:]
-
-      refute detail =~ one.name
-      refute detail =~ two.name
-      refute detail =~ "Kestrel"
-      refute detail =~ "~c"
-    end
-  end
-
-  describe "journal, buckets and names (§7, §13, §16 invariant 11)" do
+  describe "journal and names (§7, §13, §16 invariant 11)" do
     # User story:
     # As the maintainer auditing a depot merge,
     # I want every row it moved or deleted journaled exactly once, each
@@ -982,7 +864,7 @@ defmodule Portfolixir.Lifecycle.DepotMergeTest do
       :ok = Buckets.set_depot_default_buckets(Actor.owner_ui(), ctx.target, [long.id])
       :ok = Buckets.set_position_override(Actor.owner_ui(), ctx.source, ctx.kestrel, [spec.id])
       :ok = Buckets.set_position_override(Actor.owner_ui(), ctx.source, ctx.meridian, [long.id])
-      untouched = buy!(ctx, ctx.target, ctx.cash_t, ctx.heron, "1", "100.00", ~D[2025-12-01])
+      untouched = buy!(ctx.target, ctx.cash_t, ctx.heron, "1", "100.00", ~D[2025-12-01])
       count_before = Repo.aggregate(Transaction, :count)
       mark = journal_mark()
 
@@ -1029,24 +911,6 @@ defmodule Portfolixir.Lifecycle.DepotMergeTest do
       assert record.manifest["securities_account_buckets"]["removed"] == [long.id]
     end
 
-    # User story (#851, ADR-0039, §13 of ADR-0050):
-    # As the operator reading a memoised walk right after a merge,
-    # I want the merge's writes to bump the derived basis of what each moved
-    # row affected,
-    # so that no figure computed before the merge is served after it.
-    #
-    # Acceptance criteria:
-    # - The portfolio's data version is higher after the merge.
-    test "the merge bumps the portfolio's derived basis", ctx do
-      worked_example!(ctx)
-      basis = DataVersion.portfolio_basis(ctx.portfolio.id)
-      before = DataVersion.current(basis)
-
-      merge!(ctx, false)
-
-      assert DataVersion.current(basis) > before
-    end
-
     # User story:
     # As the operator whose next Portfolio Performance import still names
     # the merged-away depot,
@@ -1063,54 +927,18 @@ defmodule Portfolixir.Lifecycle.DepotMergeTest do
 
       {:ok, source} = Portfolios.update_securities_account(agent(), source, %{name: "Depot 2"})
       assert source.former_names == ["Depot 2 (older)"]
-      buy!(ctx, source, ctx.cash_s, ctx.kestrel, "1", "40.00", ~D[2025-01-02])
+      buy!(source, ctx.cash_s, ctx.kestrel, "1", "40.00", ~D[2025-01-02])
 
-      {:ok, preview} = Lifecycle.preview_depot_merge(source.id, ctx.target.id)
+      preview = preview!(ctx)
       assert preview.former_names.after == ["Depot 2", "Depot 2 (older)"]
-      merge!(%{ctx | source: source}, false, preview)
+      merge!(ctx, false, preview)
 
       assert Portfolios.get_securities_account(ctx.target.id).former_names ==
                ["Depot 2", "Depot 2 (older)"]
     end
   end
 
-  describe "hashes and the merge record (§3, §12, §16 invariant 4)" do
-    # User story:
-    # As the operator who merged a depot whose history came from an import,
-    # I want every hash a removed row carried retired under the merge record,
-    # so that no writer can book that row again and the set of known hashes
-    # only grows.
-    #
-    # Acceptance criteria:
-    # - After the merge, every hash held or retired before is still held or
-    #   retired.
-    # - The transfer between the two depots is retired as internal_transfer;
-    #   each collapsed row as collapsed_duplicate, superseded by its paired
-    #   target row.
-    test "every removed row's hash is retired", ctx do
-      rows = worked_example!(ctx, hashes: true)
-      held_before = held_or_retired()
-
-      record = merge!(ctx, true)
-      Repo.query!("SET CONSTRAINTS ALL IMMEDIATE")
-
-      assert MapSet.subset?(held_before, held_or_retired())
-
-      retired = Repo.all(from(r in RetiredImportHash, where: r.merge_record_id == ^record.id))
-
-      assert Enum.sort(
-               Enum.map(
-                 retired,
-                 &{&1.former_transaction_id, &1.reason, &1.superseded_by_transaction_id}
-               )
-             ) ==
-               Enum.sort([
-                 {rows.transfer.id, :internal_transfer, nil},
-                 {rows.s_div.id, :collapsed_duplicate, rows.t_div.id},
-                 {rows.s_buy_pair.id, :collapsed_duplicate, rows.t_buy_pair.id}
-               ])
-    end
-
+  describe "the merge record (§12)" do
     # User story:
     # As the agent whose merge call timed out,
     # I want a retry of the same pair to answer the merge that happened, and
@@ -1124,35 +952,21 @@ defmodule Portfolixir.Lifecycle.DepotMergeTest do
     #   answers already_merged with the record and writes nothing.
     test "a retry answers the original record; another target is already_merged", ctx do
       worked_example!(ctx)
-      record = merge!(ctx, false)
-      other = depot!(ctx.portfolio, ctx.cash_t, "Depot 3")
-      mark = journal_mark()
-
-      assert {:ok, %MergeRecord{id: id}, :already_applied} =
-               Lifecycle.merge_depot(agent(), ctx.source.id, ctx.target.id, %{
-                 plan_digest: record.plan_digest,
-                 collapse_key_equal: false
-               })
-
-      assert id == record.id
+      %{id: id} = record = merge!(ctx, false)
+      other = %{ctx | target: depot!(ctx.portfolio, ctx.cash_t, "Depot 3")}
+      consent = %{plan_digest: record.plan_digest, collapse_key_equal: false}
       before = fingerprint()
 
-      assert {:error, {:already_merged, %MergeRecord{id: ^id}}} =
-               Lifecycle.merge_depot(agent(), ctx.source.id, other.id, %{
-                 plan_digest: record.plan_digest,
-                 collapse_key_equal: false
-               })
+      assert {:ok, %MergeRecord{id: ^id}, :already_applied} = try_merge(ctx, consent)
+      assert {:error, {:already_merged, %MergeRecord{id: ^id}}} = try_merge(other, consent)
+      assert {:error, {:already_merged, %MergeRecord{id: ^id}}} = preview(other)
 
-      assert {:error, {:already_merged, %MergeRecord{id: ^id}}} =
-               Lifecycle.preview_depot_merge(ctx.source.id, other.id)
-
-      assert entries_since(mark) == []
       assert fingerprint() == before
     end
   end
 
   describe "refusals and consent (§7 depot guards, §8, §10, §16 invariant 13)" do
-    # User story:
+    # User story (with #965, #978; ADR-0054 §4):
     # As the operator about to merge the wrong pair of depots,
     # I want every merge the guards forbid refused with a named reason before
     # anything is written,
@@ -1163,86 +977,79 @@ defmodule Portfolixir.Lifecycle.DepotMergeTest do
     # Acceptance criteria:
     # - Each guard answers {:refused, guards} naming its code, on the preview
     #   and on the apply, and every table is unchanged.
-    # - The position guard names each position whose effective buckets
-    #   differ where the target holds rows of it.
+    # - The two bucket refusals name each depot's buckets and the position by
+    #   their ids, "no bucket" for none, never by a stored name; the position
+    #   one carries its positions as data too, so a page can say it in the
+    #   operator's language (L5a).
+    # - An unknown source answers not_found.
     test "each guard refuses with its code and writes nothing", ctx do
       worked_example!(ctx)
       long = bucket!("Long term")
       spec = bucket!("Speculative")
+      # Both depots hold Meridian, and the source's sits in another bucket.
+      :ok = Buckets.set_position_override(Actor.owner_ui(), ctx.source, ctx.meridian, [spec.id])
 
       tagged = depot!(ctx.portfolio, ctx.cash_t, "Tagged depot")
       :ok = Buckets.set_depot_default_buckets(Actor.owner_ui(), tagged, [long.id])
 
-      {:ok, elsewhere} =
-        Portfolios.create_portfolio(Actor.owner_ui(), %{
-          name: "Elsewhere",
-          base_currency_code: "EUR"
-        })
-
+      elsewhere = portfolio!("Elsewhere")
       foreign = depot!(elsewhere, cash!(elsewhere, "Abroad cash"), "Depot abroad")
       gone = depot!(ctx.portfolio, ctx.cash_t, "Gone")
       {:ok, _} = Portfolios.delete_securities_account(Actor.owner_ui(), gone)
 
       cases = [
-        {ctx.source.id, :same_account},
-        {tagged.id, :buckets_mismatch},
-        {foreign.id, :portfolio_mismatch},
-        {gone.id, :not_live}
+        {:same_account, ctx.source},
+        {:buckets_mismatch, tagged},
+        {:portfolio_mismatch, foreign},
+        {:not_live, gone},
+        {:position_buckets_mismatch, ctx.target}
       ]
 
       before = fingerprint()
 
-      for {target_id, code} <- cases do
-        assert {:error, {:refused, guards}} =
-                 Lifecycle.preview_depot_merge(ctx.source.id, target_id)
+      refused =
+        for {code, target} <- cases, into: %{} do
+          pair = %{ctx | target: target}
 
-        assert code in failed(guards), "preview #{code}: #{inspect(guards)}"
+          assert {^code, {:error, {:refused, guards}}} = {code, preview(pair)}
+          assert code in failed(guards), "preview #{code}: #{inspect(guards)}"
 
-        assert {:error, {:refused, guards}} =
-                 Lifecycle.merge_depot(agent(), ctx.source.id, target_id, %{
-                   plan_digest: "sha256:whatever",
-                   collapse_key_equal: false
-                 })
+          assert {^code, {:error, {:refused, on_apply}}} =
+                   {code,
+                    try_merge(pair, %{plan_digest: "sha256:whatever", collapse_key_equal: false})}
 
-        assert code in failed(guards), "apply #{code}: #{inspect(guards)}"
-        assert fingerprint() == before
-      end
+          assert code in failed(on_apply), "apply #{code}: #{inspect(on_apply)}"
+          {code, Enum.find(guards, &(&1.code == code))}
+        end
 
-      # Both hold Meridian, and the source's position sits in another bucket.
-      :ok = Buckets.set_position_override(Actor.owner_ui(), ctx.source, ctx.meridian, [spec.id])
-      before = fingerprint()
+      assert refused.buckets_mismatch.detail =~
+               "the source depot defaults to no bucket and the target depot to " <>
+                 "the bucket ##{long.id}: view membership"
 
-      assert {:error, {:refused, guards}} =
-               Lifecycle.preview_depot_merge(ctx.source.id, ctx.target.id)
+      position = refused.position_buckets_mismatch
 
-      assert %{code: :position_buckets_mismatch, detail: detail} =
-               Enum.find(guards, &(not &1.passed))
+      assert position.detail =~
+               "security ##{ctx.meridian.id} sits in the bucket ##{spec.id} in the source " <>
+                 "and in no bucket in the target:"
 
-      # #965: the position by its security's id, never by its stored name.
-      assert detail =~ "security ##{ctx.meridian.id} sits in"
-      refute detail =~ "Meridian Global Equity ETF"
-      refute detail =~ "Kestrel"
+      refute position.detail =~ "##{ctx.kestrel.id}"
 
-      # L5a: the refusal names its positions as data too, so a page can say
-      # it in the operator's language (board 02, "Abgelehnt · Depot").
-      assert %{positions: [position]} = Enum.find(guards, &(not &1.passed))
+      for stored <- [long.name, spec.name, "Meridian"],
+          %{detail: detail} <- [refused.buckets_mismatch, position],
+          do: refute(detail =~ stored)
 
-      assert position == %{
-               security_id: ctx.meridian.id,
-               security_name: "Meridian Global Equity ETF",
-               source_buckets: [spec.id],
-               target_buckets: [],
-               action: :refuse
-             }
+      assert position.positions == [
+               %{
+                 security_id: ctx.meridian.id,
+                 security_name: "Meridian Global Equity ETF",
+                 source_buckets: [spec.id],
+                 target_buckets: [],
+                 action: :refuse
+               }
+             ]
 
-      assert {:error, {:refused, _guards}} =
-               Lifecycle.merge_depot(agent(), ctx.source.id, ctx.target.id, %{
-                 plan_digest: "sha256:whatever",
-                 collapse_key_equal: false
-               })
-
+      assert preview(%{ctx | source: gone}) == {:error, :not_found}
       assert fingerprint() == before
-      assert {:error, :not_found} = Lifecycle.preview_depot_merge(gone.id, ctx.target.id)
     end
 
     # User story:
@@ -1255,22 +1062,18 @@ defmodule Portfolixir.Lifecycle.DepotMergeTest do
     # - The preview and the apply answer not_live, naming the survivor, and
     #   every table is unchanged.
     test "a target merged away names the depot it went into", ctx do
-      buy!(ctx, ctx.source, ctx.cash_s, ctx.kestrel, "2", "40.00", ~D[2025-01-02])
+      buy!(ctx.source, ctx.cash_s, ctx.kestrel, "2", "40.00", ~D[2025-01-02])
       survivor = depot!(ctx.portfolio, ctx.cash_t, "Depot 3")
       merge!(%{ctx | source: ctx.target, target: survivor}, false)
       before = fingerprint()
 
-      assert {:error, {:refused, guards}} =
-               Lifecycle.preview_depot_merge(ctx.source.id, ctx.target.id)
+      assert {:error, {:refused, guards}} = preview(ctx)
 
       assert %{code: :not_live, detail: detail} = Enum.find(guards, &(not &1.passed))
       assert detail =~ "(it was merged into securities account ##{survivor.id})"
 
       assert {:error, {:refused, [_same, %{code: :not_live, detail: ^detail}]}} =
-               Lifecycle.merge_depot(agent(), ctx.source.id, ctx.target.id, %{
-                 plan_digest: "sha256:whatever",
-                 collapse_key_equal: false
-               })
+               try_merge(ctx, %{plan_digest: "sha256:whatever", collapse_key_equal: false})
 
       assert fingerprint() == before
     end
@@ -1289,16 +1092,13 @@ defmodule Portfolixir.Lifecycle.DepotMergeTest do
     #   {:choice_required, :collapse_key_equal, 2}; neither writes anything.
     test "a stale digest answers plan_changed with the fresh preview, and writes nothing", ctx do
       rows = worked_example!(ctx)
-      {:ok, preview} = Lifecycle.preview_depot_merge(ctx.source.id, ctx.target.id)
+      preview = preview!(ctx)
 
       {:ok, _} = Ledger.update_transaction(agent(), rows.s_buy_b, %{price: "42.00"})
       before = fingerprint()
 
       assert {:error, {:plan_changed, fresh}} =
-               Lifecycle.merge_depot(agent(), ctx.source.id, ctx.target.id, %{
-                 plan_digest: preview.plan_digest,
-                 collapse_key_equal: false
-               })
+               try_merge(ctx, %{plan_digest: preview.plan_digest, collapse_key_equal: false})
 
       assert fresh.plan_digest != preview.plan_digest
 
@@ -1307,147 +1107,123 @@ defmodule Portfolixir.Lifecycle.DepotMergeTest do
 
       assert fingerprint() == before
 
-      assert {:error, {:invalid, :plan_digest, _}} =
-               Lifecycle.merge_depot(agent(), ctx.source.id, ctx.target.id, %{
-                 collapse_key_equal: false
-               })
+      assert {:error, {:invalid, :plan_digest, _}} = try_merge(ctx, %{collapse_key_equal: false})
 
       assert {:error, {:choice_required, :collapse_key_equal, 2}} =
-               Lifecycle.merge_depot(agent(), ctx.source.id, ctx.target.id, %{
-                 plan_digest: fresh.plan_digest
-               })
+               try_merge(ctx, %{plan_digest: fresh.plan_digest})
 
       assert fingerprint() == before
 
       assert {:ok, _record, :applied} =
-               Lifecycle.merge_depot(agent(), ctx.source.id, ctx.target.id, %{
-                 plan_digest: fresh.plan_digest,
-                 collapse_key_equal: false
-               })
+               try_merge(ctx, %{plan_digest: fresh.plan_digest, collapse_key_equal: false})
     end
 
-    test "without key-equal pairs, no choice is required", ctx do
-      buy!(ctx, ctx.source, ctx.cash_s, ctx.kestrel, "2", "40.00", ~D[2025-01-02])
-      buy!(ctx, ctx.target, ctx.cash_t, ctx.kestrel, "3", "40.00", ~D[2025-01-02])
+    # User story (§10, its note of 2026-12-04; R-005, #1511; §16
+    # invariant 13):
+    # As the operator who approved a preview while the agent was still
+    # correcting a booking,
+    # I want the merge refused when any row behind the figures I saw changed
+    # since, a third depot's and a split included,
+    # so that my consent never covers a row I did not see in its current
+    # state.
+    #
+    # Acceptance criteria:
+    # - The price of a third depot's buy, which the cost fold reads, and a
+    #   new split of a security either depot holds move a figure: the source
+    #   stands at 4 for 360.00 after the price's edit.
+    # - The day of a source buy and a row's updated_at alone move none; the
+    #   digest changes all the same.
+    # - Each answers plan_changed and journals nothing.
+    test "an edit to a row behind the preview answers plan_changed", ctx do
+      %{heron: heron, kestrel: kestrel, source: s, cash_t: cash_t} = ctx
+      third = depot!(ctx.portfolio, cash_t, "Depot 3")
+      third_buy = buy!(third, cash_t, heron, "10", "100.00", ~D[2025-01-05])
+      security_transfer!(ctx, third, s, heron, "4", ~D[2025-02-01])
+      own_buy = buy!(s, ctx.cash_s, kestrel, "2", "40.00", ~D[2025-01-02])
+      buy!(ctx.target, cash_t, kestrel, "3", "40.00", ~D[2025-01-03])
 
-      {:ok, preview} = Lifecycle.preview_depot_merge(ctx.source.id, ctx.target.id)
-      refute preview.choice_required
-      assert preview.outcomes[false] == preview.outcomes[true]
+      change = fn booking, attrs ->
+        {:ok, _} = Ledger.update_transaction(agent(), booking, attrs)
+      end
 
-      assert {:ok, _record, :applied} =
-               Lifecycle.merge_depot(agent(), ctx.source.id, ctx.target.id, %{
-                 plan_digest: preview.plan_digest
-               })
+      for {edit, run, moves_a_figure?} <- [
+            {"a third depot's price", fn -> change.(third_buy, %{price: "90.00"}) end, true},
+            {"a split", fn -> split!(kestrel, ~D[2025-09-01], {2, 1}) end, true},
+            {"a booking's day", fn -> change.(own_buy, %{date: ~D[2025-01-04]}) end, false},
+            {"updated_at alone", fn -> touch!(Repo.reload!(own_buy)) end, false}
+          ] do
+        preview = preview!(ctx)
+        run.()
+        mark = journal_mark()
 
-      assert held(ctx.target, ctx.kestrel) == dec("5")
+        assert {^edit, {:error, {:plan_changed, fresh}}} =
+                 {edit, try_merge(ctx, %{plan_digest: preview.plan_digest})}
+
+        moved? = Map.delete(fresh, :plan_digest) != Map.delete(preview, :plan_digest)
+        assert {edit, moved?} == {edit, moves_a_figure?}
+        assert {edit, journal_mark()} == {edit, mark}
+      end
+
+      assert figures(preview!(ctx).outcomes[false], heron, :source) ==
+               {dec("4"), dec("360"), dec("0")}
     end
 
-    # User story (#1159's flaw, on the collapse choice):
+    # User story (with #1159's flaw, on the collapse choice):
     # As the operator reading back an agent's merge of two depots that
     # shared no booking,
-    # I want the merge record to hold no collapse choice,
+    # I want the merge to need no choice and its record to hold none,
     # so that the record never claims a decision about equal bookings that
     # there was nothing to make.
     #
     # Acceptance criteria:
-    # - Without key-equal pairs, an apply that sends collapse_key_equal true
-    #   or false anyway records it as null in the manifest's choices.
-    # - With pairs, the choice is recorded as given (pinned by the worked
-    #   example's two applies).
-    test "without key-equal pairs, a choice sent anyway is recorded as none", ctx do
-      for collapse <- [true, false] do
-        source = depot!(ctx.portfolio, ctx.cash_s, "Spare depot #{collapse} (old)")
-        target = depot!(ctx.portfolio, ctx.cash_t, "Spare depot #{collapse}")
-        buy!(ctx, source, ctx.cash_s, ctx.kestrel, "2", "40.00", ~D[2025-01-02])
-        buy!(ctx, target, ctx.cash_t, ctx.kestrel, "3", "40.00", ~D[2025-01-02])
-        {:ok, preview} = Lifecycle.preview_depot_merge(source.id, target.id)
+    # - Without key-equal pairs, choice_required is false and both outcomes
+    #   are equal.
+    # - An apply without collapse_key_equal, and one that sends true or false
+    #   anyway, merges and records null in the manifest's choices. (With
+    #   pairs, the worked example's two applies record the choice as given.)
+    test "without key-equal pairs, no choice is required and none is recorded", ctx do
+      for choice <- [%{}, %{collapse_key_equal: true}, %{collapse_key_equal: false}] do
+        pair = fresh_pair!(ctx)
+        buy!(pair.source, pair.cash_s, ctx.kestrel, "2", "40.00", ~D[2025-01-02])
+        buy!(pair.target, pair.cash_t, ctx.kestrel, "3", "40.00", ~D[2025-01-02])
+
+        preview = preview!(pair)
         refute preview.choice_required
+        assert preview.outcomes[false] == preview.outcomes[true]
 
         assert {:ok, record, :applied} =
-                 Lifecycle.merge_depot(agent(), source.id, target.id, %{
-                   plan_digest: preview.plan_digest,
-                   collapse_key_equal: collapse
-                 })
+                 try_merge(pair, Map.put(choice, :plan_digest, preview.plan_digest))
 
-        assert {collapse, record.manifest["choices"]} ==
-                 {collapse, %{"collapse_key_equal" => nil}}
+        assert {choice, record.manifest["choices"], held(pair.target, ctx.kestrel)} ==
+                 {choice, %{"collapse_key_equal" => nil}, dec("5")}
       end
-    end
-
-    # User story:
-    # As the maintainer of the digest,
-    # I want one pair to have one digest whatever the operator will choose,
-    # and any change of a row or an override to change it,
-    # so that consent covers exactly what the preview showed.
-    #
-    # Acceptance criteria:
-    # - Two previews of an unchanged pair carry the same digest.
-    # - A new booking on either side changes it; so does a new split of a
-    #   security either depot holds.
-    test "the digest is stable for one pair and moves with its rows", ctx do
-      worked_example!(ctx)
-      {:ok, first} = Lifecycle.preview_depot_merge(ctx.source.id, ctx.target.id)
-      {:ok, again} = Lifecycle.preview_depot_merge(ctx.source.id, ctx.target.id)
-      assert first.plan_digest == again.plan_digest
-
-      buy!(ctx, ctx.target, ctx.cash_t, ctx.heron, "1", "100.00", ~D[2026-02-01])
-      {:ok, changed} = Lifecycle.preview_depot_merge(ctx.source.id, ctx.target.id)
-      refute changed.plan_digest == first.plan_digest
-
-      {:ok, _} =
-        Splits.book_split(Actor.owner_ui(), %{
-          security_id: ctx.kestrel.id,
-          date: ~D[2025-09-01],
-          ratio_numerator: 2,
-          ratio_denominator: 1
-        })
-
-      {:ok, split} = Lifecycle.preview_depot_merge(ctx.source.id, ctx.target.id)
-      refute split.plan_digest == changed.plan_digest
-    end
-
-    # User story:
-    # As the operator who approved a preview while the agent was still
-    # correcting a booking,
-    # I want the merge refused when a row changed in a way the preview shows
-    # no figure of,
-    # so that my consent never covers a row I did not see in its current
-    # state (ADR-0050 §10, §16 invariant 13).
-    #
-    # Acceptance criteria:
-    # - Moving a source buy by one day, which changes no position figure,
-    #   answers plan_changed and writes nothing.
-    # - A row whose only change is its updated_at answers plan_changed too.
-    test "an edit that moves no figure the preview shows still answers plan_changed", ctx do
-      buy = buy!(ctx, ctx.source, ctx.cash_s, ctx.kestrel, "2", "40.00", ~D[2025-01-02])
-      buy!(ctx, ctx.target, ctx.cash_t, ctx.kestrel, "3", "40.00", ~D[2025-01-03])
-      {:ok, preview} = Lifecycle.preview_depot_merge(ctx.source.id, ctx.target.id)
-
-      {:ok, moved} = Ledger.update_transaction(agent(), buy, %{date: ~D[2025-01-04]})
-      {:ok, dated} = Lifecycle.preview_depot_merge(ctx.source.id, ctx.target.id)
-      assert Map.delete(dated, :plan_digest) == Map.delete(preview, :plan_digest)
-      before = fingerprint()
-
-      assert {:error, {:plan_changed, _fresh}} =
-               Lifecycle.merge_depot(agent(), ctx.source.id, ctx.target.id, %{
-                 plan_digest: preview.plan_digest
-               })
-
-      assert fingerprint() == before
-
-      touch!(moved)
-      before = fingerprint()
-
-      assert {:error, {:plan_changed, _fresh}} =
-               Lifecycle.merge_depot(agent(), ctx.source.id, ctx.target.id, %{
-                 plan_digest: dated.plan_digest
-               })
-
-      assert fingerprint() == before
     end
   end
 
-  # --- the worked example ------------------------------------------------------
+  # --- the merge ----------------------------------------------------------------
+
+  defp agent, do: Actor.api_token_rw("synthetic-agent")
+
+  defp preview(ctx), do: Lifecycle.preview_depot_merge(ctx.source.id, ctx.target.id)
+
+  defp preview!(ctx) do
+    {:ok, preview} = preview(ctx)
+    preview
+  end
+
+  defp try_merge(ctx, consent),
+    do: Lifecycle.merge_depot(agent(), ctx.source.id, ctx.target.id, consent)
+
+  defp merge!(ctx, collapse?, preview \\ nil) do
+    digest = (preview || preview!(ctx)).plan_digest
+
+    {:ok, record, :applied} =
+      try_merge(ctx, %{plan_digest: digest, collapse_key_equal: collapse?})
+
+    record
+  end
+
+  # --- world ------------------------------------------------------------------
 
   # The shared example, and 5 Heron bought at 100 in the target, which the
   # merge does not touch.
@@ -1460,7 +1236,7 @@ defmodule Portfolixir.Lifecycle.DepotMergeTest do
         opts
       )
 
-    untouched = buy!(ctx, ctx.target, ctx.cash_t, ctx.heron, "5", "100.00", ~D[2025-03-20])
+    untouched = buy!(ctx.target, ctx.cash_t, ctx.heron, "5", "100.00", ~D[2025-03-20])
     Map.put(rows, :t_buy_c, untouched)
   end
 
@@ -1479,75 +1255,31 @@ defmodule Portfolixir.Lifecycle.DepotMergeTest do
     }
   end
 
-  # --- world ------------------------------------------------------------------
+  defp portfolio!(name) do
+    {:ok, portfolio} =
+      Portfolios.create_portfolio(Actor.owner_ui(), %{name: name, base_currency_code: "EUR"})
 
-  defp security!(name, ticker), do: create_security!(name: name, ticker: ticker)
-
-  defp buy!(ctx, depot, cash, security, quantity, price, date, hash \\ nil),
-    do: trade!(ctx, "buy", {depot, cash}, security, {quantity, price}, date, hash)
-
-  defp trade!(ctx, type, {depot, cash}, security, {quantity, price}, date, hash) do
-    attrs = %{
-      portfolio_id: ctx.portfolio.id,
-      securities_account_id: depot.id,
-      cash_account_id: cash.id,
-      security_id: security.id,
-      type: type,
-      date: date,
-      quantity: quantity,
-      price: price,
-      currency_code: "EUR"
-    }
-
-    import_row!(attrs, hash)
+    portfolio
   end
 
-  defp transfer!(ctx, from, to, security, quantity, date, hash) do
-    import_row!(
-      %{
-        portfolio_id: ctx.portfolio.id,
-        securities_account_id: from.id,
-        counter_securities_account_id: to.id,
-        security_id: security.id,
-        type: "security_transfer",
-        date: date,
-        quantity: quantity,
-        currency_code: "EUR"
-      },
-      hash
-    )
-  end
+  defp security!(name), do: create_security!(name: name, ticker: nil)
 
-  defp delivery!(ctx, depot, security, {quantity, price}, date) do
-    import_row!(
-      %{
-        portfolio_id: ctx.portfolio.id,
-        securities_account_id: depot.id,
-        security_id: security.id,
-        type: "inbound_delivery",
-        date: date,
-        quantity: quantity,
-        price: price,
-        currency_code: "EUR"
-      },
-      nil
-    )
-  end
+  defp buy!(depot, cash, security, quantity, price, date),
+    do: import_trade!("buy", {depot, cash}, security, {quantity, price}, date)
 
-  defp merge!(ctx, collapse?, preview \\ nil) do
-    {:ok, preview} =
-      if preview,
-        do: {:ok, preview},
-        else: Lifecycle.preview_depot_merge(ctx.source.id, ctx.target.id)
+  defp deliver!(ctx, depot, security, quantity, date, attrs \\ []),
+    do:
+      delivery!(
+        %{portfolio: ctx.portfolio, depot: depot},
+        "inbound_delivery",
+        security,
+        quantity,
+        date,
+        attrs
+      )
 
-    {:ok, record, :applied} =
-      Lifecycle.merge_depot(agent(), ctx.source.id, ctx.target.id, %{
-        plan_digest: preview.plan_digest,
-        collapse_key_equal: collapse?
-      })
-
-    record
-  end
+  defp sell!(depot, cash, security, quantity, price, date),
+    do: import_trade!("sell", {depot, cash}, security, {quantity, price}, date)
 
   # --- oracles ----------------------------------------------------------------
 
@@ -1625,34 +1357,11 @@ defmodule Portfolixir.Lifecycle.DepotMergeTest do
     end)
   end
 
-  defp stored_figures(depot_id, security_id) do
-    depot = Repo.get!(SecuritiesAccount, depot_id)
+  # The figures of one side of a preview's line, as stored_figures/2 reads
+  # them of the ledger.
+  defp stated(side), do: {n(side.quantity), n(side.cost_basis), n(side.avg_cost)}
 
-    row =
-      depot.portfolio_id
-      |> Ledger.holdings_for_portfolio(prices: %{})
-      |> Enum.find(&(&1.securities_account_id == depot_id and &1.security_id == security_id))
-
-    {n(row.quantity), n(row.cost_basis)}
-  end
-
-  defp walk(ctx) do
-    ctx.portfolio.id
-    |> Performance.analysis()
-    |> Map.fetch!(:daily)
-    |> Map.new(&{&1.date, {Decimal.normalize(&1.flow), Decimal.normalize(&1.value)}})
-  end
-
-  defp flows(walk), do: Map.new(walk, fn {date, {flow, _value}} -> {date, flow} end)
-
-  defp view_flow(view, date) do
-    view.id
-    |> Performance.view_analysis()
-    |> Map.fetch!(:daily)
-    |> Enum.find(&(&1.date == date))
-    |> Map.fetch!(:flow)
-    |> Decimal.normalize()
-  end
+  defp cents(value), do: value |> Decimal.round(2) |> Decimal.to_string()
 
   # One listed flow change, decimals normalized.
   defp flow_line(change) do
@@ -1669,11 +1378,6 @@ defmodule Portfolixir.Lifecycle.DepotMergeTest do
       Map.fetch!(position(outcome, security), side)
 
     {n(quantity), n(cost), n(realized)}
-  end
-
-  defp plan_of(preview, security) do
-    %{action: action} = Enum.find(preview.position_buckets, &(&1.security_id == security.id))
-    action
   end
 
   defp dec(value), do: value |> Decimal.new() |> Decimal.normalize()
