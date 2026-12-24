@@ -4,14 +4,14 @@ defmodule PortfolixirWeb.JournalSinceLiveTest do
   # journal page takes `since` in its URL and in a date field „Seit“, and
   # lists the rows GET /api/v1/journal names for the same cut, newest first.
   # Every entry is synthetic and backdated.
-  use PortfolixirWeb.ConnCase, async: false
+  use PortfolixirWeb.ConnCase, async: true
 
   import Phoenix.LiveViewTest
+  import PortfolixirWeb.ConnCase, only: [api_conn: 0]
+  import PortfolixirWeb.PageHelpers, only: [document: 1, text: 2, text: 3, texts: 2]
 
   alias Portfolixir.Journal.Entry
   alias Portfolixir.Repo
-
-  @auth {"authorization", "Bearer test-api-token"}
 
   # An instant `seconds_ago` before now, whole seconds.
   defp ago(seconds) do
@@ -42,21 +42,19 @@ defmodule PortfolixirWeb.JournalSinceLiveTest do
     %{old: old, recent: recent ++ shared}
   end
 
+  # One page of the API's rows after a cut, oldest first.
+  defp api_page(params),
+    do: api_conn() |> get("/api/v1/journal", params) |> json_response(200)
+
   # The API's rows for a cut, every page of its walk, each answered `as_of`
   # fed back as the next `since` (D-9 rule 4).
-  defp api_walk(conn, params) do
+  defp api_walk(params) do
     Stream.unfold(params["since"], fn
       nil ->
         nil
 
       since ->
-        body =
-          conn
-          |> put_req_header("accept", "application/json")
-          |> put_req_header(elem(@auth, 0), elem(@auth, 1))
-          |> get("/api/v1/journal", Map.put(params, "since", since))
-          |> json_response(200)
-
+        body = api_page(Map.put(params, "since", since))
         {Enum.map(body["data"], & &1["id"]), if(body["has_more"], do: body["as_of"])}
     end)
     |> Enum.concat()
@@ -64,18 +62,22 @@ defmodule PortfolixirWeb.JournalSinceLiveTest do
 
   defp page_ids(view) do
     view
-    |> render()
-    |> Floki.parse_document!()
+    |> document()
     |> Floki.find("table.journal-table tbody tr[data-entry]")
     |> Enum.flat_map(&Floki.attribute(&1, "data-entry"))
     |> Enum.map(&String.to_integer/1)
   end
 
-  defp basis(view),
-    do: view |> element("[data-role='journal-basis']") |> render() |> text()
+  # Which entries of `fixture!/0` the page lists, whatever their order; the
+  # database holds the migrations' own beside them.
+  defp listed(view, %{old: old, recent: recent}) do
+    ids = page_ids(view)
+    Enum.filter(old ++ recent, &(&1 in ids))
+  end
 
-  defp text(html),
-    do: html |> Floki.parse_fragment!() |> Floki.text() |> String.split() |> Enum.join(" ")
+  defp basis(view), do: text(view, "[data-role='journal-basis']")
+
+  defp unread_note(view), do: text(view, "[data-role='journal-since-unread']", sep: "")
 
   defp de_date(%Date{} = date), do: Calendar.strftime(date, "%d.%m.%Y")
 
@@ -92,20 +94,20 @@ defmodule PortfolixirWeb.JournalSinceLiveTest do
   #   for the same cut (its whole walk), newest first.
   # - The basis line names the cut after „Neueste zuerst“: „seit
   #   <date> (UTC)“ for a date, the instant to the second for an instant.
-  # - An unreadable since reads as absent: the whole journal, no cut named.
+  # - The API's own cursor cuts within one time stamp, as the API's next
+  #   page does.
   test "a link with since opens the slice the API names, newest first", %{conn: conn} do
-    %{old: old, recent: recent} = fixture!()
+    %{recent: recent} = fixture = fixture!()
     yesterday = Date.add(Date.utc_today(), -1)
     link = "/journal?since=#{Date.to_iso8601(yesterday)}"
 
     {:ok, view, _html} = live(conn, link <> "&locale=de")
 
-    api = api_walk(conn, %{"since" => Date.to_iso8601(yesterday)})
+    api = api_walk(%{"since" => Date.to_iso8601(yesterday)})
     ids = page_ids(view)
 
     assert ids == Enum.reverse(api)
-    assert Enum.all?(recent, &(&1 in ids))
-    refute Enum.any?(old, &(&1 in ids))
+    assert listed(view, fixture) == recent
 
     assert basis(view) ==
              "Neueste zuerst · seit #{de_date(yesterday)} (UTC) · #{length(ids)} Einträge · " <>
@@ -118,17 +120,20 @@ defmodule PortfolixirWeb.JournalSinceLiveTest do
     {:ok, view, _html} = live(conn, "/journal?since=#{URI.encode_www_form(instant)}&locale=de")
 
     ids = page_ids(view)
-    assert ids == Enum.reverse(api_walk(conn, %{"since" => instant}))
-    refute hd(recent) in ids
-    assert Enum.all?(tl(recent), &(&1 in ids))
+    assert ids == Enum.reverse(api_walk(%{"since" => instant}))
+    assert listed(view, fixture) == tl(recent)
 
     assert basis(view) =~
              "Neueste zuerst · seit #{de_date(DateTime.to_date(cut))} " <>
                "#{Calendar.strftime(cut, "%H:%M:%S")} (UTC) · "
 
-    {:ok, view, _html} = live(conn, "/journal?since=soon&locale=de")
-    assert Enum.all?(old ++ recent, &(&1 in page_ids(view)))
-    refute basis(view) =~ "seit"
+    # The API's cursor after three of the four: the fourth entry shares its
+    # stamp with the third.
+    kind = %{"resource_type" => "security"}
+    page = Map.merge(kind, %{"since" => Date.to_iso8601(yesterday), "limit" => "3"})
+    link = Map.put(kind, "since", api_page(page)["as_of"])
+    {:ok, view, _html} = live(conn, "/journal?" <> URI.encode_query(link))
+    assert page_ids(view) == [List.last(recent)]
   end
 
   # User story (Sprint 24 J3, I16; decision D-4):
@@ -142,7 +147,7 @@ defmodule PortfolixirWeb.JournalSinceLiveTest do
   # - „Ältere Einträge zeigen“ keeps since in the URL and grows the limit.
   # - The cut combines with a filter: the URL keeps both.
   test "„Ältere Einträge zeigen“ pages within the cut", %{conn: conn} do
-    %{old: old, recent: recent} = fixture!()
+    %{recent: recent} = fixture = fixture!()
     since = Date.to_iso8601(Date.add(Date.utc_today(), -1))
 
     {:ok, view, _html} =
@@ -155,8 +160,7 @@ defmodule PortfolixirWeb.JournalSinceLiveTest do
     view |> element("a[data-role='journal-more']", "Ältere Einträge zeigen") |> render_click()
     assert_patch(view, "/journal?resource_type=security&since=#{since}&limit=102")
 
-    assert Enum.sort(page_ids(view)) == Enum.sort(recent)
-    refute Enum.any?(old, &(&1 in page_ids(view)))
+    assert listed(view, fixture) == recent
   end
 
   # User story (Sprint 24 J3, I16; board 01, pick Q1 = A):
@@ -166,14 +170,14 @@ defmodule PortfolixirWeb.JournalSinceLiveTest do
   # itself in the same field.
   #
   # Acceptance criteria:
-  # - The filter form holds, right after the kind, the label „Seit“ with a
-  #   native date input named since, empty without a cut.
+  # - The filter form holds, right after the kind, the label „Seit“ with the
+  #   app's ISO text field named since, empty without a cut.
   # - Picking a date patches /journal?since=<date>, the list starting from
   #   its newest page; clearing it patches the cut away.
   # - A link's date fills the field; a link's instant fills it with its UTC
-  #   date, and another filter change keeps the instant as handed over.
+  #   date.
   test "the date field „Seit“ sets and shows the cut", %{conn: conn} do
-    %{old: old, recent: recent} = fixture!()
+    %{old: old, recent: recent} = fixture = fixture!()
     since = Date.to_iso8601(Date.add(Date.utc_today(), -1))
 
     {:ok, view, html} = live(conn, "/journal?locale=de")
@@ -181,11 +185,7 @@ defmodule PortfolixirWeb.JournalSinceLiveTest do
     # Issue 1435 (Sprint 29 L2; board 06 ①): the field is a group of the
     # journal's one bar of labelled controls, „Seit“ its label, after the
     # kind's group „Art“.
-    labels =
-      html
-      |> Floki.parse_document!()
-      |> Floki.find("#journal-filters .control-bar__label")
-      |> Enum.map(&(&1 |> Floki.text() |> String.trim()))
+    labels = texts(html, "#journal-filters .control-bar__label")
 
     assert labels == ["Akteur", "Vorgang", "Art", "Seit"]
 
@@ -215,20 +215,18 @@ defmodule PortfolixirWeb.JournalSinceLiveTest do
     view |> form("#journal-filters", %{"since" => since}) |> render_change()
     assert_patch(view, "/journal?since=#{since}")
     assert has_element?(view, "#journal-since[value='#{since}']")
-    assert Enum.all?(recent, &(&1 in page_ids(view)))
-    refute Enum.any?(old, &(&1 in page_ids(view)))
+    assert listed(view, fixture) == recent
 
     view |> form("#journal-filters", %{"since" => ""}) |> render_change()
     assert_patch(view, "/journal")
-    assert Enum.all?(old, &(&1 in page_ids(view)))
+    assert listed(view, fixture) == old ++ recent
 
     cut = ago(2000)
-    instant = DateTime.to_iso8601(cut)
-    {:ok, view, _html} = live(conn, "/journal?since=#{URI.encode_www_form(instant)}&locale=de")
-    assert has_element?(view, "#journal-since[value='#{Date.to_iso8601(DateTime.to_date(cut))}']")
 
-    view |> form("#journal-filters", %{"resource_type" => "security"}) |> render_change()
-    assert_patch(view, "/journal?" <> URI.encode_query(resource_type: "security", since: instant))
+    {:ok, view, _html} =
+      live(conn, "/journal?" <> URI.encode_query(since: DateTime.to_iso8601(cut)))
+
+    assert has_element?(view, "#journal-since[value='#{Date.to_iso8601(DateTime.to_date(cut))}']")
   end
 
   # User story (Sprint 24 closing act, J3; board 01 ①):
@@ -243,7 +241,7 @@ defmodule PortfolixirWeb.JournalSinceLiveTest do
   # - With no cut, „2026-10“ patches nothing.
   # - An empty field still clears the cut.
   test "an unreadable „Seit“ keeps the cut and patches nothing", %{conn: conn} do
-    %{old: old, recent: recent} = fixture!()
+    %{recent: recent} = fixture = fixture!()
     since = Date.to_iso8601(Date.add(Date.utc_today(), -1))
 
     {:ok, view, _html} = live(conn, "/journal?since=#{since}&locale=de")
@@ -252,55 +250,71 @@ defmodule PortfolixirWeb.JournalSinceLiveTest do
     refute_patched(view)
     assert has_element?(view, "#journal-since[value='#{since}']")
     assert basis(view) =~ "seit "
-    assert Enum.all?(recent, &(&1 in page_ids(view)))
-    refute Enum.any?(old, &(&1 in page_ids(view)))
+    assert listed(view, fixture) == recent
 
     view |> form("#journal-filters", %{"since" => ""}) |> render_change()
     assert_patch(view, "/journal")
 
-    {:ok, view, _html} = live(conn, "/journal?locale=de")
     view |> form("#journal-filters", %{"since" => "2026-10"}) |> render_change()
     refute_patched(view)
     refute basis(view) =~ "seit"
   end
 
-  # User story (Sprint 24 closing act, J3; board 01 ①):
-  # As the operator who types a date into „Seit“ and presses Enter,
-  # I want Enter to set the cut as leaving the field does,
-  # so that the actor, the operation and the one entry I filtered on stay.
+  # User story (board 03 ②; Sprint 24 closing act, J3):
+  # As the operator narrowing a list an agent's link opened,
+  # I want each control of the filter bar to change its own filter alone,
+  # so that neither the cut nor another filter is lost without a word.
   #
   # Acceptance criteria:
-  # - The form submits to the page itself (`phx-submit`), never as a
+  # - From a link that carries every parameter, each control's URL holds all
+  #   the others as handed over, the cut to the second; the list starts from
+  #   its newest page again.
+  # - Another kind leaves the one entry the link names, which is of its kind.
+  # - Enter in „Seit“ sets the cut as leaving the field does; it is never a
   #   native GET that rebuilds the URL from the form's fields alone.
-  # - Submitting a date patches the cut in and keeps actor_type, operation,
-  #   resource_type and resource_id.
-  test "Enter in „Seit“ sets the cut and keeps the other filters", %{conn: conn} do
-    fixture!()
-    since = Date.to_iso8601(Date.add(Date.utc_today(), -1))
+  test "each control of the filter bar changes its own filter alone", %{conn: conn} do
+    # Never the cut's own day, which would leave the cut as it is.
+    cut = ago(2000)
+    day_before = cut |> DateTime.to_date() |> Date.add(-1) |> Date.to_iso8601()
 
-    {:ok, view, _html} =
-      live(
-        conn,
-        "/journal?resource_type=security&resource_id=r-1&actor_type=owner_ui&operation=update&locale=de"
-      )
+    link = [
+      resource_type: "security",
+      resource_id: "r-1",
+      actor_type: "owner_ui",
+      operation: "update",
+      since: DateTime.to_iso8601(cut),
+      include_scenarios: "true",
+      limit: "2"
+    ]
 
-    assert has_element?(view, "#journal-filters[phx-submit='filter_form']")
+    chip = &(&1 |> element("#journal-chip-#{&2}") |> render_click())
+    filters = &form(&1, "#journal-filters", Map.new(&2))
 
-    view
-    |> form("#journal-filters", %{"since" => since, "resource_type" => "security"})
-    |> render_submit()
+    for {control, use_control, changed} <- [
+          {"another actor", &chip.(&1, "actor-api_token_rw"), actor_type: "api_token_rw"},
+          {"every actor", &chip.(&1, "actor-all"), actor_type: nil},
+          {"another operation", &chip.(&1, "operation-delete"), operation: "delete"},
+          {"the operation pressed again", &chip.(&1, "operation-update"), operation: nil},
+          {"another kind", &(&1 |> filters.(resource_type: "view") |> render_change()),
+           resource_type: "view", resource_id: nil},
+          {"another date", &(&1 |> filters.(since: day_before) |> render_change()),
+           since: day_before},
+          {"another date and Enter", &(&1 |> filters.(since: day_before) |> render_submit()),
+           since: day_before},
+          {"no scenarios", &(&1 |> filters.(include_scenarios: "false") |> render_change()),
+           include_scenarios: nil}
+        ] do
+      {:ok, view, _html} = live(conn, "/journal?" <> URI.encode_query(link))
+      use_control.(view)
 
-    assert_patch(
-      view,
-      "/journal?" <>
-        URI.encode_query(
-          resource_type: "security",
-          resource_id: "r-1",
-          actor_type: "owner_ui",
-          operation: "update",
-          since: since
-        )
-    )
+      kept =
+        for {name, value} <- Keyword.merge(link, [limit: nil] ++ changed),
+            value,
+            do: {name, value}
+
+      assert {control, URI.decode_query(URI.parse(assert_patch(view)).query)} ==
+               {control, Map.new(kept, fn {name, value} -> {to_string(name), value} end)}
+    end
   end
 
   # User story (Sprint 24 closing act, J3; decision D-4):
@@ -318,28 +332,28 @@ defmodule PortfolixirWeb.JournalSinceLiveTest do
   #   characters it is cut with „…“.
   # - A readable since, or none, shows no note.
   test "an unreadable since in a link is named, the whole journal shown", %{conn: conn} do
-    %{old: old, recent: recent} = fixture!()
+    %{old: old, recent: recent} = fixture = fixture!()
 
     for value <- ["garbage", "2026-10-28T09:15:02Z~", "2026-13-01"] do
       {:ok, view, _html} =
         live(conn, "/journal?" <> URI.encode_query(since: value, locale: "de"))
 
-      assert Enum.all?(old ++ recent, &(&1 in page_ids(view)))
+      assert listed(view, fixture) == old ++ recent
       refute basis(view) =~ "seit"
 
-      assert view |> element("[data-role='journal-since-unread']") |> render() |> text() =~
+      assert unread_note(view) =~
                "„Seit“-Wert „#{value}“ ist nicht lesbar — das ganze Journal wird gezeigt."
     end
 
     {:ok, view, _html} = live(conn, "/journal?since=garbage&locale=en")
 
-    assert view |> element("[data-role='journal-since-unread']") |> render() |> text() =~
+    assert unread_note(view) =~
              "The “Since” value “garbage” is not readable — the whole journal is shown."
 
     hostile = "<script>alert(1)</script>" <> String.duplicate("x", 60)
     {:ok, view, html} = live(conn, "/journal?" <> URI.encode_query(since: hostile))
     refute html =~ "<script>alert(1)"
-    note = view |> element("[data-role='journal-since-unread']") |> render() |> text()
+    note = unread_note(view)
     assert note =~ "“" <> String.slice(hostile, 0, 40) <> "…”"
     refute note =~ String.slice(hostile, 0, 41)
 
@@ -347,24 +361,5 @@ defmodule PortfolixirWeb.JournalSinceLiveTest do
       {:ok, view, _html} = live(conn, link)
       refute has_element?(view, "[data-role='journal-since-unread']")
     end
-  end
-
-  # User story (Sprint 24 closing act, J3; board 01 ①; UX-DR19):
-  # As the operator reading the field „Seit“,
-  # I want its placeholder and a date to fit the field whole,
-  # so that neither „YYYY-MM-DD“ nor „2026-10-20“ is cut at its end.
-  #
-  # Acceptance criteria:
-  # - The input is twelve characters wide plus its 9 px paddings and 1 px
-  #   borders (the box is border-box): `width: calc(12ch + 20px)`. Measured
-  #   in Chromium at 13 px, the placeholder's text, the widest of the three,
-  #   fits with Inter, DejaVu Sans, FreeSans and Arial (scrollWidth equals
-  #   clientWidth); `11ch` cut „2026-10-20“ (91 > 88 px) and
-  #   `calc(11ch + 20px)` cut „YYYY-MM-DD“ in Arial (101 > 98 px).
-  test "the field „Seit“ holds its placeholder and a date whole" do
-    css = File.read!("priv/static/app.css")
-
-    assert [_, rule] = Regex.run(~r/\.journal-filters__since input \{([^}]*)\}/, css)
-    assert rule =~ "width: calc(12ch + 20px);"
   end
 end

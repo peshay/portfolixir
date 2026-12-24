@@ -62,6 +62,8 @@ defmodule Portfolixir.Ledger.PositionCostsTest do
   # - A security booked in another currency without a security-currency
   #   amount has no derivable cost or sale price: the cost basis and the
   #   realized result are nil, never guessed.
+  # - So where the sale alone has its price in dollars, 5 of 10 at 120 USD:
+  #   600 of proceeds on an unknown cost are no gain of 600.
   test "no sale realizes zero; without a security-currency leg the result is nil" do
     world = base_world(name: "Costs World 2", depot_name: "Costs Depot 2")
     held = create_security!(name: "Held Fund", ticker: "HLDF")
@@ -72,11 +74,21 @@ defmodule Portfolixir.Ledger.PositionCostsTest do
     buy!(world, foreign, quantity: "4", price: "10", date: ~D[2025-01-02])
     sell!(world, foreign, quantity: "1", price: "11", date: ~D[2025-01-05])
 
+    priced = create_security!(name: "Priced Sale Fund", ticker: "PRSF", currency: "USD")
+    buy!(world, priced, quantity: "10", price: "80", date: ~D[2025-01-02])
+    sale = [type: "sell", quantity: "5", price: "120", settled: "480", gross: "480"]
+    cross_trade!(world, priced, sale ++ [date: ~D[2025-01-05]])
+
     costs = world.portfolio.id |> rows() |> Ledger.position_costs()
 
     assert n(costs[{world.depot.id, held.id}].realized_result) == dec("0")
-    assert costs[{world.depot.id, foreign.id}].cost_basis == nil
-    assert costs[{world.depot.id, foreign.id}].realized_result == nil
+
+    for security <- [foreign, priced] do
+      figures = costs[{world.depot.id, security.id}]
+
+      assert {security.name, figures.cost_basis, figures.realized_result} ==
+               {security.name, nil, nil}
+    end
   end
 
   # User story:

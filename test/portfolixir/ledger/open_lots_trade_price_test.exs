@@ -1,11 +1,18 @@
 defmodule Portfolixir.Ledger.OpenLotsTradePriceTest do
   use Portfolixir.DataCase, async: true
 
-  import Portfolixir.WorldFixtures,
-    only: [base_world: 1, buy!: 3, create_security!: 1, put_quote!: 3]
+  import Portfolixir.Assertions, only: [assert_decimal: 2]
 
-  alias Portfolixir.Actor
-  alias Portfolixir.Fx
+  import Portfolixir.WorldFixtures,
+    only: [
+      account_trade!: 5,
+      base_world: 1,
+      buy!: 3,
+      create_security!: 1,
+      put_quote!: 3,
+      put_rate!: 3
+    ]
+
   alias Portfolixir.Ledger
   alias Portfolixir.Portfolios.Valuation
 
@@ -41,70 +48,79 @@ defmodule Portfolixir.Ledger.OpenLotsTradePriceTest do
     assert [first, second] = trades.open_lots
 
     for lot <- [first, second] do
-      assert Decimal.equal?(lot.latest_price, Decimal.new("19.20"))
+      assert_decimal(lot.latest_price, "19.20")
       assert lot.price_source == :trade
       assert lot.price_date == ~D[2025-03-14]
     end
 
-    assert Decimal.equal?(first.unrealized_pnl_abs, Decimal.new("18.00"))
-    assert Decimal.equal?(second.unrealized_pnl_abs, Decimal.new("0.00"))
+    assert_decimal(first.unrealized_pnl_abs, "18.00")
+    assert_decimal(second.unrealized_pnl_abs, "0.00")
 
     lots_value = sum(Enum.map(trades.open_lots, &Decimal.mult(&1.quantity, &1.latest_price)))
-    assert Decimal.equal?(lots_value, Decimal.new("384.00"))
+    assert_decimal(lots_value, "384.00")
 
     [holding] = Ledger.holdings_for_security(helios.id)
-    assert Decimal.equal?(holding.current_value, lots_value)
+    assert_decimal(holding.current_value, lots_value)
     assert holding.price_source == :trade
 
     [row] = Ledger.holdings_for_portfolio(w.portfolio.id)
-    assert Decimal.equal?(row.market_value, lots_value)
+    assert_decimal(row.market_value, lots_value)
 
     wealth = Map.fetch!(Valuation.holdings_by_security(), helios.id)
-    assert Decimal.equal?(wealth.market_value, lots_value)
+    assert_decimal(wealth.market_value, lots_value)
 
     preview = Ledger.sell_consumption_preview(helios.id, Decimal.new("5"))
-    assert Decimal.equal?(preview.sell_price, Decimal.new("19.20"))
+    assert_decimal(preview.sell_price, "19.20")
     assert preview.price_source == :trade
     assert preview.price_date == ~D[2025-03-14]
     assert [tranche] = preview.lots
-    assert Decimal.equal?(tranche.gross_gain, Decimal.new("6.00"))
-    assert Decimal.equal?(preview.total_gross_gain, Decimal.new("6.00"))
+    assert_decimal(tranche.gross_gain, "6.00")
+    assert_decimal(preview.total_gross_gain, "6.00")
   end
 
-  # User story (#1369, the regression pin):
+  # User story (#1369):
   # As a maintainer whose security is quoted,
-  # I want its open lots and the sell preview to read as before,
-  # so that the trade-price rule changes nothing where a quote exists.
+  # I want its open lots and the sell preview priced at the latest quote, or
+  # at the price I enter,
+  # so that I read what I hold and what a sale would bring at the day's price.
   #
-  # Acceptance criteria:
-  # - The open lot reads the quote 130.00, price_source :quote with the
-  #   quote's date, result 10 x (130.00 - 100.00) = 300.00.
-  # - The sell preview without an entered price reads 130.00 as :quote; an
-  #   entered price stays :entered, with no date.
-  test "a quoted security reads its quote, as before" do
+  # Acceptance criteria (10 bought at 100, quoted at 130 since):
+  # - The open lot reads the quote with its source and day, its result
+  #   10 x (130 - 100) = 300 and 30 %; no closed trade, no orphan sell.
+  # - A sale of 4 is priced at the quote with its day, +120; at an entered 150
+  #   it names no day, +200.
+  # - Read without any price the lot has no result and no percentage, and
+  #   says why.
+  test "a quoted security prices its open lots and the sell preview at its quote" do
     w = base_world(name: "Quoted World", cash_name: "QW Cash", depot_name: "QW Depot")
     quoted = create_security!(name: "Quoted Example AG", ticker: "QEX")
     buy!(w, quoted, quantity: "10", price: "100.00", date: ~D[2025-01-05])
     put_quote!(quoted, ~D[2025-06-30], "130.00")
 
-    assert [lot] = Ledger.list_trades_for_security(quoted.id).open_lots
-    assert Decimal.equal?(lot.latest_price, Decimal.new("130.00"))
-    assert lot.price_source == :quote
-    assert lot.price_date == ~D[2025-06-30]
-    assert Decimal.equal?(lot.unrealized_pnl_abs, Decimal.new("300.00"))
+    assert %{open_lots: [lot], closed_trades: [], orphan_sells: []} =
+             Ledger.list_trades_for_security(quoted.id)
 
-    preview = Ledger.sell_consumption_preview(quoted.id, Decimal.new("4"))
-    assert Decimal.equal?(preview.sell_price, Decimal.new("130.00"))
-    assert preview.price_source == :quote
-    assert preview.price_date == ~D[2025-06-30]
-    assert Decimal.equal?(preview.total_gross_gain, Decimal.new("120.00"))
+    assert_decimal(lot.quantity, "10")
+    assert_decimal(lot.latest_price, "130")
+    assert {lot.price_source, lot.price_date} == {:quote, ~D[2025-06-30]}
+    assert_decimal(lot.unrealized_pnl_abs, "300")
+    assert_decimal(lot.unrealized_pnl_pct, "0.3")
 
-    entered =
-      Ledger.sell_consumption_preview(quoted.id, Decimal.new("4"), price: Decimal.new("150"))
+    for {opts, price, source, date, gain} <- [
+          {[], "130", :quote, ~D[2025-06-30], "120"},
+          {[price: Decimal.new("150")], "150", :entered, nil, "200"}
+        ] do
+      preview = Ledger.sell_consumption_preview(quoted.id, Decimal.new("4"), opts)
+      assert_decimal(preview.sell_price, price)
+      assert {preview.price_source, preview.price_date} == {source, date}
+      assert_decimal(preview.total_gross_gain, gain)
+    end
 
-    assert entered.price_source == :entered
-    assert entered.price_date == nil
-    assert Decimal.equal?(entered.total_gross_gain, Decimal.new("200.00"))
+    assert %{open_lots: [unpriced]} =
+             Ledger.list_trades_for_security(quoted.id, latest_price: nil)
+
+    assert {unpriced.unrealized_pnl_abs, unpriced.unrealized_pnl_pct} == {nil, nil}
+    assert unpriced.undecomposed_reason == :no_price
   end
 
   # User story (#1369, the plan's carry-forward: the identity at a moving
@@ -128,42 +144,49 @@ defmodule Portfolixir.Ledger.OpenLotsTradePriceTest do
     w = base_world(name: "Arbolia World", cash_name: "AW Cash", depot_name: "AW Depot")
     arbolia = create_security!(name: "Arbolia Example Inc", ticker: "ARX", currency: "SGD")
 
-    {:ok, _rates} =
-      Fx.upsert_many(
-        for {date, rate} <- [
-              {~D[2025-02-12], "1.25"},
-              {~D[2025-03-14], "1.60"},
-              {~D[2025-06-30], "1.25"}
-            ] do
-          %{base_currency: "EUR", quote_currency: "SGD", date: date, rate: rate, source: "manual"}
-        end
-      )
+    for {date, rate} <- [
+          {~D[2025-02-12], "1.25"},
+          {~D[2025-03-14], "1.60"},
+          {~D[2025-06-30], "1.25"}
+        ],
+        do: put_rate!("SGD", date, rate)
 
-    book_sgd_buy!(w, arbolia, ~D[2025-02-12], "15", "14.40", "270.00", "216.00", "0.80")
-    book_sgd_buy!(w, arbolia, ~D[2025-03-14], "5", "12.00", "96.00", "60.00", "0.625")
+    # The security's and the settlement leg beside the price in euros.
+    for {date, quantity, price, sgd, eur, rate} <- [
+          {~D[2025-02-12], "15", "14.40", "270.00", "216.00", "0.80"},
+          {~D[2025-03-14], "5", "12.00", "96.00", "60.00", "0.625"}
+        ] do
+      account_trade!(w, "buy", arbolia, date, %{
+        quantity: quantity,
+        price: price,
+        security_amount: sgd,
+        settlement_amount: eur,
+        settlement_fx_rate: rate
+      })
+    end
 
     [holding] = Ledger.holdings_for_security(arbolia.id)
-    assert Decimal.equal?(holding.latest_price, Decimal.new("15.00"))
+    assert_decimal(holding.latest_price, "15.00")
 
     trades = Ledger.list_trades_for_security(arbolia.id)
     assert [first, second] = trades.open_lots
 
     for lot <- [first, second] do
-      assert Decimal.equal?(lot.latest_price, holding.latest_price)
+      assert_decimal(lot.latest_price, holding.latest_price)
       assert lot.price_source == :trade
       assert lot.price_date == ~D[2025-03-14]
     end
 
-    assert Decimal.equal?(first.unrealized_pnl_abs, Decimal.new("-45.00"))
-    assert Decimal.equal?(second.unrealized_pnl_abs, Decimal.new("-21.00"))
+    assert_decimal(first.unrealized_pnl_abs, "-45.00")
+    assert_decimal(second.unrealized_pnl_abs, "-21.00")
 
     lots_eur =
       sum(Enum.map(trades.open_lots, &Decimal.add(&1.base_cost, &1.total_return_base_abs)))
 
-    assert Decimal.equal?(lots_eur, Decimal.new("240.00"))
+    assert_decimal(lots_eur, "240.00")
 
     wealth = Map.fetch!(Valuation.holdings_by_security(), arbolia.id)
-    assert Decimal.equal?(wealth.market_value, lots_eur)
+    assert_decimal(wealth.market_value, lots_eur)
   end
 
   # Acceptance criteria (the sprint PR's closing act, coverage of #1369):
@@ -175,19 +198,11 @@ defmodule Portfolixir.Ledger.OpenLotsTradePriceTest do
     w = base_world(name: "Kauri World", cash_name: "KW Cash", depot_name: "KW Depot")
     kauri = create_security!(name: "Kauri Example Ltd", ticker: "KRX", currency: "NZD")
 
-    {:ok, _buy} =
-      Ledger.create_transaction(Actor.owner_ui(), %{
-        portfolio_id: w.portfolio.id,
-        securities_account_id: w.depot.id,
-        cash_account_id: w.cash.id,
-        security_id: kauri.id,
-        type: "buy",
-        date: ~D[2025-02-12],
-        quantity: "10",
-        price: "80.00",
-        currency_code: "EUR",
-        gross_amount: "800.00"
-      })
+    account_trade!(w, "buy", kauri, ~D[2025-02-12], %{
+      quantity: "10",
+      price: "80.00",
+      gross_amount: "800.00"
+    })
 
     assert [lot] = Ledger.list_trades_for_security(kauri.id).open_lots
     assert {lot.latest_price, lot.price_source, lot.price_date} == {nil, nil, nil}
@@ -195,25 +210,5 @@ defmodule Portfolixir.Ledger.OpenLotsTradePriceTest do
     preview = Ledger.sell_consumption_preview(kauri.id, Decimal.new("4"))
     assert {preview.sell_price, preview.price_source, preview.price_date} == {nil, nil, nil}
     assert preview.total_gross_gain == nil
-  end
-
-  # An SGD security bought from the EUR account: the price recorded in EUR,
-  # the security-currency and the settlement legs stated (ADR-0015).
-  defp book_sgd_buy!(w, security, date, quantity, price_eur, sgd, eur, rate) do
-    {:ok, _buy} =
-      Ledger.create_transaction(Actor.owner_ui(), %{
-        portfolio_id: w.portfolio.id,
-        securities_account_id: w.depot.id,
-        cash_account_id: w.cash.id,
-        security_id: security.id,
-        type: "buy",
-        date: date,
-        quantity: quantity,
-        price: price_eur,
-        currency_code: "EUR",
-        security_amount: sgd,
-        settlement_amount: eur,
-        settlement_fx_rate: rate
-      })
   end
 end

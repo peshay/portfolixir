@@ -166,6 +166,8 @@ defmodule PortfolixirWeb.SecurityNamesTest do
   # - `tags/1` decides by `display_key/1`: names that differ only in Unicode
   #   form (NFC, NFD) or in inner whitespace, a no-break space among it, are
   #   twins and each takes its tag; a label keeps its own stored name.
+  # - The tag is the ISIN where every twin has its own, else the ticker, else
+  #   the security's number.
   # - Names that differ in letter case stay two names, untagged, as a
   #   picker prints the case.
   # - A picker's tag is a value: no stored name and no guard changes.
@@ -177,12 +179,22 @@ defmodule PortfolixirWeb.SecurityNamesTest do
       %{id: 2, name: nfd, isin: "XSNAMES00029", ticker_symbol: nil},
       %{id: 3, name: "Lumen  Werke AG", isin: nil, ticker_symbol: "LWA"},
       %{id: 4, name: "Lumen\u00A0Werke AG", isin: nil, ticker_symbol: "LWB"},
-      %{id: 5, name: "lumen werke ag", isin: nil, ticker_symbol: "LWC"}
+      %{id: 5, name: "lumen werke ag", isin: nil, ticker_symbol: "LWC"},
+      %{id: 6, name: "Twin AG", isin: "XSNAMES00037", ticker_symbol: "TWN"},
+      %{id: 7, name: "Twin AG", isin: nil, ticker_symbol: "TWN"}
     ]
 
     tags = SecurityNames.tags(securities)
 
-    assert tags == %{1 => "XSNAMES00011", 2 => "XSNAMES00029", 3 => "LWA", 4 => "LWB"}
+    assert tags == %{
+             1 => "XSNAMES00011",
+             2 => "XSNAMES00029",
+             3 => "LWA",
+             4 => "LWB",
+             6 => "no. 6",
+             7 => "no. 7"
+           }
+
     assert SecurityNames.label(tags, Enum.at(securities, 1)) == nfd <> " · XSNAMES00029"
     assert SecurityNames.label(tags, Enum.at(securities, 4)) == "lumen werke ag"
   end

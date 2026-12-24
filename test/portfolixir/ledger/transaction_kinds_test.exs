@@ -1,635 +1,384 @@
 defmodule Portfolixir.Ledger.TransactionKindsTest do
+  # What the ledger accepts and refuses of a booking, kind by kind. A split is
+  # booked through its own flow (split_transaction_test.exs); the cash of a
+  # cross-currency trade is settlement_guard_test.exs. Every figure is
+  # synthetic.
   use Portfolixir.DataCase, async: true
 
-  import Portfolixir.WorldFixtures, only: [base_world: 1, add_depot: 2, create_security!: 1]
+  import Portfolixir.WorldFixtures,
+    only: [add_depot: 2, base_world: 1, cash!: 3, create_security!: 1]
 
+  alias Portfolixir.Actor
   alias Portfolixir.Ledger
   alias Portfolixir.Ledger.Transaction
-  alias Portfolixir.Portfolios
+  alias Portfolixir.Repo
+
+  setup do
+    world = base_world(name: "Kinds World", cash_name: "Main Cash", depot_name: "Main Depot")
+
+    %{cash: second_cash, depot: second_depot} =
+      add_depot(world.portfolio, cash_name: "Second Cash", depot_name: "Second Depot")
+
+    %{
+      w:
+        Map.merge(world, %{
+          second_cash: second_cash,
+          second_depot: second_depot,
+          dollars: cash!(world.portfolio, "Dollar Cash", "USD"),
+          security: create_security!(name: "Euro Co", ticker: "EUC"),
+          dollar_security: create_security!(name: "Dollar Co", ticker: "DLC", currency: "USD")
+        })
+    }
+  end
+
+  # The fields each kind needs beside its portfolio, day and currency.
+  defp needed(w) do
+    trade = %{
+      security_id: w.security.id,
+      securities_account_id: w.depot.id,
+      cash_account_id: w.cash.id,
+      quantity: "10",
+      price: "150.25"
+    }
+
+    cash = %{cash_account_id: w.cash.id, gross_amount: "100.00"}
+
+    delivery = %{
+      security_id: w.security.id,
+      securities_account_id: w.depot.id,
+      quantity: "2.123456789012"
+    }
+
+    %{
+      "buy" => trade,
+      "sell" => trade,
+      "dividend" => Map.put(cash, :security_id, w.security.id),
+      "interest" => cash,
+      "deposit" => cash,
+      "removal" => cash,
+      "fee" => cash,
+      "tax" => cash,
+      "tax_refund" => cash,
+      "balance_adjustment" => cash,
+      "cash_transfer" => Map.put(cash, :counter_cash_account_id, w.second_cash.id),
+      "inbound_delivery" => delivery,
+      "outbound_delivery" => delivery,
+      "security_transfer" => Map.put(delivery, :counter_securities_account_id, w.second_depot.id)
+    }
+  end
+
+  defp attrs(w, type, fields) do
+    %{portfolio_id: w.portfolio.id, date: ~D[2026-04-01], currency_code: "EUR", type: type}
+    |> Map.merge(Map.get(needed(w), type, %{}))
+    |> Map.merge(Map.new(fields))
+  end
+
+  defp create(attrs, opts \\ []), do: Ledger.create_transaction(Actor.owner_ui(), attrs, opts)
 
   # User story:
   # As a local portfolio maintainer importing my Portfolio Performance
   # export,
-  # I want the ledger to accept every PP transaction kind (dividend,
-  # interest, deposit, removal, fee, tax, tax refund, cash transfer,
-  # inbound/outbound delivery, security transfer) in addition to the
-  # existing buy/sell trades,
-  # so that the import preserves my full bookkeeping history with the
-  # correct per-row validation.
-  #
-  # Acceptance criteria:
-  # - Each kind is accepted by the changeset when its required fields are
-  #   present.
-  # - The changeset rejects each kind when a required field is missing.
-  # - Decimal precision is preserved for quantity and gross_amount.
-  # - `import_hash` is unique across the table when present.
+  # I want the ledger to book every kind with the fields it needs and no
+  # more,
+  # so that my whole bookkeeping history is kept, to the last decimal.
+  test "every kind is booked with the fields it needs", %{w: w} do
+    assert Enum.sort(["split" | Map.keys(needed(w))]) == Enum.sort(Transaction.kinds())
 
-  defp setup_world do
-    world = base_world(name: "Test Portfolio", cash_name: "Test Cash", depot_name: "Test Depot")
-    security = create_security!(name: "Test Security", ticker: "TST", asset_class: "equity")
+    for {type, _fields} <- needed(w), do: assert_booked(type, attrs(w, type, []))
 
-    %{cash: cash_b, depot: depot_b} =
-      add_depot(world.portfolio, cash_name: "Test Cash 2", depot_name: "Test Depot 2")
+    dollar_buy = [
+      security_id: w.dollar_security.id,
+      currency_code: "USD",
+      gross_amount: "1366.82",
+      settlement_fx_rate: "0.909091"
+    ]
 
-    Map.merge(world, %{security: security, cash_b: cash_b, depot_b: depot_b})
+    for {row, type, fields} <- [
+          {"a buy with its cash", "buy", gross_amount: "1502.50"},
+          {"a worthless sale at price 0", "sell",
+           quantity: "2000", price: "0.00", gross_amount: "2.00"},
+          {"a dollar buy from a euro account with its rate", "buy", dollar_buy},
+          {"a fee for a security", "fee", security_id: w.security.id},
+          {"a tax for a security", "tax", security_id: w.security.id},
+          {"a tax refund for a security", "tax_refund", security_id: w.security.id},
+          {"a delivery written off at price 0", "inbound_delivery", price: "0"},
+          {"a delivery in dollars, which moves no cash", "inbound_delivery",
+           currency_code: "USD"},
+          {"a security transfer with its value", "security_transfer", gross_amount: "1000.00"}
+        ],
+        do: assert_booked(row, attrs(w, type, fields))
   end
 
-  defp base(w) do
-    %{
-      portfolio_id: w.portfolio.id,
-      date: ~D[2026-04-01],
-      currency_code: "EUR"
-    }
-  end
-
-  describe "purchase (buy) kind" do
-    test "accepts a buy with all required fields" do
-      w = setup_world()
-
-      attrs =
-        Map.merge(base(w), %{
-          type: "buy",
-          security_id: w.security.id,
-          securities_account_id: w.depot.id,
-          cash_account_id: w.cash.id,
-          quantity: Decimal.new("10"),
-          price: Decimal.new("150.25"),
-          gross_amount: Decimal.new("1502.50")
-        })
-
-      assert {:ok, %Transaction{type: "buy"}} =
-               Ledger.create_transaction(Portfolixir.Actor.owner_ui(), attrs)
-    end
-  end
-
-  describe "buy/sell with price = 0 (spin-off, write-off)" do
-    test "accepts a sell at price 0 (worthless write-off)" do
-      w = setup_world()
-
-      attrs =
-        Map.merge(base(w), %{
-          type: "sell",
-          security_id: w.security.id,
-          securities_account_id: w.depot.id,
-          cash_account_id: w.cash.id,
-          quantity: Decimal.new("2000"),
-          price: Decimal.new("0.00"),
-          gross_amount: Decimal.new("2.00")
-        })
-
-      assert {:ok, %Transaction{type: "sell"}} =
-               Ledger.create_transaction(Portfolixir.Actor.owner_ui(), attrs)
-    end
-
-    test "still rejects a buy with negative price" do
-      w = setup_world()
-
-      attrs =
-        Map.merge(base(w), %{
-          type: "buy",
-          security_id: w.security.id,
-          securities_account_id: w.depot.id,
-          cash_account_id: w.cash.id,
-          quantity: Decimal.new("10"),
-          price: Decimal.new("-1"),
-          gross_amount: Decimal.new("-10")
-        })
-
-      assert {:error, changeset} = Ledger.create_transaction(Portfolixir.Actor.owner_ui(), attrs)
-      assert %{price: ["must be greater than or equal to 0"]} = errors_on(changeset)
-    end
-  end
-
-  # User story (issue #686, gap D1):
-  # As an agent booking a sale that realised a loss and refunded tax,
-  # I want the negative-taxes rejection to name the remedy — a separate
-  # tax_refund transaction — at changeset level,
-  # so that every surface (API, MCP, any future form) inherits the guidance
-  # at the exact moment my intent is unambiguous, instead of steering me
-  # toward a set_balance anchor.
-  #
-  # Acceptance criteria:
-  # - The taxes >= 0 rule itself is unchanged (the ledger keeps ONE
-  #   representation of a refund).
-  # - The rejection message names the `tax_refund` kind and the shape
-  #   (separate transaction, positive gross_amount).
-  describe "negative taxes rejection names the tax_refund remedy" do
-    test "a sell with negative taxes is rejected with a message naming tax_refund" do
-      w = setup_world()
-
-      attrs =
-        Map.merge(base(w), %{
-          type: "sell",
-          security_id: w.security.id,
-          securities_account_id: w.depot.id,
-          cash_account_id: w.cash.id,
-          quantity: Decimal.new("5"),
-          price: Decimal.new("100.00"),
-          taxes: Decimal.new("-12.34")
-        })
-
-      assert {:error, changeset} = Ledger.create_transaction(Portfolixir.Actor.owner_ui(), attrs)
-      assert %{taxes: [message]} = errors_on(changeset)
-      assert message =~ "must be greater than or equal to 0"
-      assert message =~ "tax_refund"
-      assert message =~ "gross_amount"
-    end
-  end
-
-  describe "sale (sell) kind" do
-    test "accepts a sell with all required fields" do
-      w = setup_world()
-
-      attrs =
-        Map.merge(base(w), %{
-          type: "sell",
-          security_id: w.security.id,
-          securities_account_id: w.depot.id,
-          cash_account_id: w.cash.id,
-          quantity: Decimal.new("5"),
-          price: Decimal.new("160.00")
-        })
-
-      assert {:ok, %Transaction{type: "sell"}} =
-               Ledger.create_transaction(Portfolixir.Actor.owner_ui(), attrs)
-    end
-  end
-
-  describe "dividend kind" do
-    test "accepts a dividend with security, cash account, gross amount" do
-      w = setup_world()
-
-      attrs =
-        Map.merge(base(w), %{
-          type: "dividend",
-          security_id: w.security.id,
-          cash_account_id: w.cash.id,
-          gross_amount: Decimal.new("12.34")
-        })
-
-      assert {:ok, %Transaction{type: "dividend"}} =
-               Ledger.create_transaction(Portfolixir.Actor.owner_ui(), attrs)
-    end
-
-    test "rejects a dividend without a cash account" do
-      w = setup_world()
-
-      attrs =
-        Map.merge(base(w), %{
-          type: "dividend",
-          security_id: w.security.id,
-          gross_amount: Decimal.new("12.34")
-        })
-
-      assert {:error, changeset} = Ledger.create_transaction(Portfolixir.Actor.owner_ui(), attrs)
-      assert %{cash_account_id: ["can't be blank"]} = errors_on(changeset)
-    end
-
-    test "rejects a dividend without a security" do
-      w = setup_world()
-
-      attrs =
-        Map.merge(base(w), %{
-          type: "dividend",
-          cash_account_id: w.cash.id,
-          gross_amount: Decimal.new("12.34")
-        })
-
-      assert {:error, changeset} = Ledger.create_transaction(Portfolixir.Actor.owner_ui(), attrs)
-      assert %{security_id: ["can't be blank"]} = errors_on(changeset)
-    end
-  end
-
-  for kind <- ~w(interest deposit removal) do
-    describe "#{kind} (cash-only) kind" do
-      test "accepts #{kind} with a cash account and a gross amount" do
-        w = setup_world()
-
-        attrs =
-          Map.merge(base(w), %{
-            type: unquote(kind),
-            cash_account_id: w.cash.id,
-            gross_amount: Decimal.new("100.00")
-          })
-
-        assert {:ok, %Transaction{type: unquote(kind)}} =
-                 Ledger.create_transaction(Portfolixir.Actor.owner_ui(), attrs)
-      end
-
-      test "rejects #{kind} without a gross amount" do
-        w = setup_world()
-
-        attrs =
-          Map.merge(base(w), %{
-            type: unquote(kind),
-            cash_account_id: w.cash.id
-          })
-
-        assert {:error, changeset} =
-                 Ledger.create_transaction(Portfolixir.Actor.owner_ui(), attrs)
-
-        assert %{gross_amount: ["can't be blank"]} = errors_on(changeset)
-      end
-    end
-  end
-
-  for kind <- ~w(fee tax tax_refund) do
-    describe "#{kind} kind" do
-      test "accepts #{kind} on a cash account alone" do
-        w = setup_world()
-
-        attrs =
-          Map.merge(base(w), %{
-            type: unquote(kind),
-            cash_account_id: w.cash.id,
-            gross_amount: Decimal.new("3.50")
-          })
-
-        assert {:ok, %Transaction{type: unquote(kind)}} =
-                 Ledger.create_transaction(Portfolixir.Actor.owner_ui(), attrs)
-      end
-
-      test "accepts #{kind} attached to a security" do
-        w = setup_world()
-
-        attrs =
-          Map.merge(base(w), %{
-            type: unquote(kind),
-            cash_account_id: w.cash.id,
-            security_id: w.security.id,
-            gross_amount: Decimal.new("3.50")
-          })
-
-        assert {:ok, %Transaction{type: unquote(kind), security_id: sid}} =
-                 Ledger.create_transaction(Portfolixir.Actor.owner_ui(), attrs)
-
-        assert sid == w.security.id
-      end
-    end
-  end
-
-  describe "cash_transfer kind" do
-    test "accepts a transfer between two distinct cash accounts" do
-      w = setup_world()
-
-      attrs =
-        Map.merge(base(w), %{
-          type: "cash_transfer",
-          cash_account_id: w.cash.id,
-          counter_cash_account_id: w.cash_b.id,
-          gross_amount: Decimal.new("500.00")
-        })
-
-      assert {:ok, %Transaction{type: "cash_transfer"}} =
-               Ledger.create_transaction(Portfolixir.Actor.owner_ui(), attrs)
-    end
-
-    test "rejects a transfer where source and target are the same account" do
-      w = setup_world()
-
-      attrs =
-        Map.merge(base(w), %{
-          type: "cash_transfer",
-          cash_account_id: w.cash.id,
-          counter_cash_account_id: w.cash.id,
-          gross_amount: Decimal.new("500.00")
-        })
-
-      assert {:error, changeset} = Ledger.create_transaction(Portfolixir.Actor.owner_ui(), attrs)
-
-      assert %{counter_cash_account_id: ["must differ from cash_account_id"]} =
-               errors_on(changeset)
-    end
-  end
-
-  for kind <- ~w(inbound_delivery outbound_delivery) do
-    describe "#{kind} kind" do
-      test "accepts a delivery moving quantity without a cash impact" do
-        w = setup_world()
-
-        attrs =
-          Map.merge(base(w), %{
-            type: unquote(kind),
-            security_id: w.security.id,
-            securities_account_id: w.depot.id,
-            quantity: Decimal.new("10")
-          })
-
-        assert {:ok, %Transaction{type: unquote(kind), cash_account_id: nil}} =
-                 Ledger.create_transaction(Portfolixir.Actor.owner_ui(), attrs)
-      end
-
-      test "rejects a delivery with a non-positive quantity" do
-        w = setup_world()
-
-        attrs =
-          Map.merge(base(w), %{
-            type: unquote(kind),
-            security_id: w.security.id,
-            securities_account_id: w.depot.id,
-            quantity: Decimal.new("0")
-          })
-
-        assert {:error, changeset} =
-                 Ledger.create_transaction(Portfolixir.Actor.owner_ui(), attrs)
-
-        assert %{quantity: ["must be greater than 0"]} = errors_on(changeset)
-      end
-    end
-  end
-
-  describe "security_transfer kind" do
-    test "accepts a transfer between two distinct depots" do
-      w = setup_world()
-
-      attrs =
-        Map.merge(base(w), %{
-          type: "security_transfer",
-          security_id: w.security.id,
-          securities_account_id: w.depot.id,
-          counter_securities_account_id: w.depot_b.id,
-          quantity: Decimal.new("5"),
-          gross_amount: Decimal.new("1000.00")
-        })
-
-      assert {:ok, %Transaction{type: "security_transfer"}} =
-               Ledger.create_transaction(Portfolixir.Actor.owner_ui(), attrs)
-    end
-
-    test "rejects a transfer where source and target depots are the same" do
-      w = setup_world()
-
-      attrs =
-        Map.merge(base(w), %{
-          type: "security_transfer",
-          security_id: w.security.id,
-          securities_account_id: w.depot.id,
-          counter_securities_account_id: w.depot.id,
-          quantity: Decimal.new("5")
-        })
-
-      assert {:error, changeset} = Ledger.create_transaction(Portfolixir.Actor.owner_ui(), attrs)
-
-      assert %{counter_securities_account_id: ["must differ from securities_account_id"]} =
-               errors_on(changeset)
-    end
-  end
-
-  describe "import_hash uniqueness" do
-    test "rejects a second transaction with the same import_hash" do
-      w = setup_world()
-
-      base_attrs =
-        Map.merge(base(w), %{
-          type: "dividend",
-          security_id: w.security.id,
-          cash_account_id: w.cash.id,
-          gross_amount: Decimal.new("12.34")
-        })
-
-      # The hash is the importer's to set (#766): it travels as an option the
-      # public surfaces never pass, not as a field of the attrs.
-      import_opts = [import_hash: "sha256-test-fixture"]
-
-      assert {:ok, _} =
-               Ledger.create_transaction(Portfolixir.Actor.owner_ui(), base_attrs, import_opts)
-
-      assert {:error, changeset} =
-               Ledger.create_transaction(Portfolixir.Actor.owner_ui(), base_attrs, import_opts)
-
-      assert %{import_hash: ["has already been taken"]} = errors_on(changeset)
-    end
-
-    test "allows multiple transactions with no import_hash" do
-      w = setup_world()
-
-      attrs =
-        Map.merge(base(w), %{
-          type: "dividend",
-          security_id: w.security.id,
-          cash_account_id: w.cash.id,
-          gross_amount: Decimal.new("12.34")
-        })
-
-      assert {:ok, _} = Ledger.create_transaction(Portfolixir.Actor.owner_ui(), attrs)
-      assert {:ok, _} = Ledger.create_transaction(Portfolixir.Actor.owner_ui(), attrs)
+  # Booked and stored as given; an account the attributes do not name stays
+  # empty.
+  defp assert_booked(row, attrs) do
+    created = create(attrs)
+    assert {:ok, %Transaction{id: id}} = created, "#{row}: #{inspect(created)}"
+    stored = Repo.get!(Transaction, id)
+
+    for {field, value} <- Map.merge(%{cash_account_id: nil, security_id: nil}, attrs) do
+      kept = Map.fetch!(stored, field)
+
+      assert kept == value or (is_struct(kept, Decimal) and Decimal.equal?(kept, value)),
+             "#{row}: #{field} reads #{inspect(kept)}, not #{inspect(value)}"
     end
   end
 
   # User story:
   # As a local portfolio maintainer,
-  # I want the ledger to handle a transaction whose currency differs from
-  # its linked cash account as a cross-currency settlement (issue #388,
-  # ADR-0015) — requiring a stored settlement FX rate — rather than
-  # rejecting it outright as under #343, while a cash transfer still only
-  # moves money between same-currency accounts,
-  # so that a USD security bought through a EUR account is bookable without
-  # ever silently folding a USD amount into a EUR cash projection.
+  # I want a booking without a field its kind needs refused on that field,
+  # so that no half a booking reaches my figures.
   #
   # Acceptance criteria:
-  # - A transaction whose currency_code equals the linked cash account's
-  #   currency is accepted with no FX fields.
-  # - A transaction whose currency_code differs from the linked cash
-  #   account's currency requires a settlement FX rate; without one (and
-  #   with no amounts to derive it) it is rejected on :settlement_fx_rate.
-  # - A cash_transfer is rejected when its currency differs from the
-  #   counter cash account currency.
-  # - The check is pure validation; no FX conversion of stored amounts here.
-  describe "currency consistency with linked cash accounts" do
-    test "accepts a transaction whose currency matches the cash account" do
-      w = setup_world()
-
-      attrs =
-        Map.merge(base(w), %{
-          type: "deposit",
-          cash_account_id: w.cash.id,
-          gross_amount: Decimal.new("100.00"),
-          currency_code: "EUR"
-        })
-
-      assert {:ok, %Transaction{currency_code: "EUR"}} =
-               Ledger.create_transaction(Portfolixir.Actor.owner_ui(), attrs)
+  # - Every needed field left out is refused as blank, and nothing is
+  #   stored. A trade without its cash account is the exception: it takes
+  #   its depot's (the case at the end of this file).
+  test "a booking without a field its kind needs is refused on that field", %{w: w} do
+    for {type, fields} <- needed(w),
+        field <- Map.keys(fields),
+        {type, field} not in [{"buy", :cash_account_id}, {"sell", :cash_account_id}] do
+      assert_refused("#{type} without #{field}", attrs(w, type, [{field, nil}]), %{
+        field => ["can't be blank"]
+      })
     end
 
-    test "rejects a mismatched-currency transaction with no settlement FX rate" do
-      w = setup_world()
+    assert Repo.aggregate(Transaction, :count) == 0
+  end
 
-      attrs =
-        Map.merge(base(w), %{
-          type: "deposit",
-          cash_account_id: w.cash.id,
-          gross_amount: Decimal.new("100.00"),
-          currency_code: "USD"
-        })
+  # User story:
+  # As a local portfolio maintainer,
+  # I want a transfer onto the account it leaves and a kind the ledger does
+  # not know refused,
+  # so that no booking is stored that moves nothing or means nothing.
+  test "a transfer onto itself and an unknown kind are refused", %{w: w} do
+    for {row, type, fields, errors} <- [
+          {"a cash transfer onto its own account", "cash_transfer",
+           [counter_cash_account_id: w.cash.id],
+           %{counter_cash_account_id: ["must differ from cash_account_id"]}},
+          {"a security transfer onto its own depot", "security_transfer",
+           [counter_securities_account_id: w.depot.id],
+           %{counter_securities_account_id: ["must differ from securities_account_id"]}},
+          {"an unknown kind", "made_up_kind", [cash_account_id: w.cash.id, gross_amount: "1.00"],
+           %{type: ["is invalid"]}}
+        ],
+        do: assert_refused(row, attrs(w, type, fields), errors)
 
-      assert {:error, changeset} = Ledger.create_transaction(Portfolixir.Actor.owner_ui(), attrs)
+    assert Repo.aggregate(Transaction, :count) == 0
+  end
 
-      assert %{settlement_fx_rate: ["is required for a cross-currency settlement"]} =
-               errors_on(changeset)
-    end
+  # Refused for exactly these reasons.
+  defp assert_refused(row, attrs, errors) do
+    result = create(attrs)
+    assert {:error, %Ecto.Changeset{} = changeset} = result, "#{row}: #{inspect(result)}"
+    assert errors_on(changeset) == errors, "#{row}: #{inspect(errors_on(changeset))}"
+  end
 
-    test "rejects a mismatched-currency buy with no settlement FX rate" do
-      w = setup_world()
+  # User story:
+  # As a maintainer entering bookings,
+  # I want every amount to be a positive magnitude whose sign the kind gives,
+  # so that a sign error can never corrupt a position, a fee or a balance.
+  #
+  # Acceptance criteria:
+  # - A quantity and a gross amount are above 0; a price, the fees and the
+  #   taxes are 0 or more.
+  # - Negative taxes name the remedy: a refund is its own tax_refund booking
+  #   with a positive gross_amount (issue #686).
+  # - A stated balance is the one exception: it may be below 0, an overdraft
+  #   (ADR-0009).
+  test "every amount is refused below its lowest value", %{w: w} do
+    kinds = Map.keys(needed(w))
+    traded = ~w(buy sell inbound_delivery outbound_delivery)
+    above_zero = "must be greater than 0"
+    zero_or_more = "must be greater than or equal to 0"
 
-      attrs =
-        Map.merge(base(w), %{
-          type: "buy",
-          security_id: w.security.id,
-          securities_account_id: w.depot.id,
-          cash_account_id: w.cash.id,
-          quantity: Decimal.new("10"),
-          price: Decimal.new("150.25"),
-          gross_amount: Decimal.new("1502.50"),
-          currency_code: "USD"
-        })
+    for {field, types, accepted, refused, message} <- [
+          {:quantity, ["security_transfer" | traded], "0.01", ["0", "-0.01"], above_zero},
+          {:gross_amount, kinds -- ["balance_adjustment"], "0.01", ["0", "-0.01"], above_zero},
+          {:gross_amount, ["balance_adjustment"], "-100.00", [], nil},
+          {:price, traded, "0", ["-0.01"], zero_or_more},
+          {:fees, kinds, "0", ["-0.01"], zero_or_more},
+          {:taxes, kinds, "0", ["-0.01"],
+           "must be greater than or equal to 0 — a refunded tax is booked as a separate " <>
+             "tax_refund transaction whose positive gross_amount credits the cash account"}
+        ],
+        type <- types do
+      assert sign_errors(w, type, field, accepted) == nil, "#{type}: #{field} #{accepted}"
 
-      assert {:error, changeset} = Ledger.create_transaction(Portfolixir.Actor.owner_ui(), attrs)
-
-      assert %{settlement_fx_rate: ["is required for a cross-currency settlement"]} =
-               errors_on(changeset)
-    end
-
-    test "accepts a mismatched-currency buy when a settlement FX rate is supplied" do
-      w = setup_world()
-
-      # #1199 (the ADR-0015 amendment of 2026-10-09, point 1): a buy is
-      # priced in its security's currency or its account's, so the dollar
-      # booking buys a dollar security; a EUR one priced in USD is refused.
-      dollar = create_security!(name: "Test Dollar Security", ticker: "TSD", currency: "USD")
-
-      attrs =
-        Map.merge(base(w), %{
-          type: "buy",
-          security_id: dollar.id,
-          securities_account_id: w.depot.id,
-          cash_account_id: w.cash.id,
-          quantity: Decimal.new("10"),
-          price: Decimal.new("150.25"),
-          gross_amount: Decimal.new("1366.82"),
-          currency_code: "USD",
-          settlement_fx_rate: Decimal.new("0.909091")
-        })
-
-      assert {:ok, %Transaction{currency_code: "USD"}} =
-               Ledger.create_transaction(Portfolixir.Actor.owner_ui(), attrs)
-    end
-
-    test "rejects a mismatched-currency buy with a non-positive settlement FX rate" do
-      w = setup_world()
-
-      attrs =
-        Map.merge(base(w), %{
-          type: "buy",
-          security_id: w.security.id,
-          securities_account_id: w.depot.id,
-          cash_account_id: w.cash.id,
-          quantity: Decimal.new("10"),
-          price: Decimal.new("150.25"),
-          gross_amount: Decimal.new("1502.50"),
-          currency_code: "USD",
-          settlement_fx_rate: Decimal.new("0")
-        })
-
-      assert {:error, changeset} = Ledger.create_transaction(Portfolixir.Actor.owner_ui(), attrs)
-
-      assert %{settlement_fx_rate: ["must be greater than 0 for a cross-currency settlement"]} =
-               errors_on(changeset)
-    end
-
-    test "accepts a cash_transfer matching both source and counter accounts" do
-      w = setup_world()
-
-      attrs =
-        Map.merge(base(w), %{
-          type: "cash_transfer",
-          cash_account_id: w.cash.id,
-          counter_cash_account_id: w.cash_b.id,
-          gross_amount: Decimal.new("500.00"),
-          currency_code: "EUR"
-        })
-
-      assert {:ok, %Transaction{type: "cash_transfer"}} =
-               Ledger.create_transaction(Portfolixir.Actor.owner_ui(), attrs)
-    end
-
-    test "rejects a cash_transfer whose counter account has a different currency" do
-      w = setup_world()
-
-      {:ok, cash_usd} =
-        Portfolios.create_cash_account(Portfolixir.Actor.owner_ui(), %{
-          portfolio_id: w.portfolio.id,
-          name: "USD Cash",
-          currency_code: "USD"
-        })
-
-      attrs =
-        Map.merge(base(w), %{
-          type: "cash_transfer",
-          cash_account_id: w.cash.id,
-          counter_cash_account_id: cash_usd.id,
-          gross_amount: Decimal.new("500.00"),
-          currency_code: "EUR"
-        })
-
-      assert {:error, changeset} = Ledger.create_transaction(Portfolixir.Actor.owner_ui(), attrs)
-
-      assert %{counter_cash_account_id: ["must match the transaction currency (EUR)"]} =
-               errors_on(changeset)
-    end
-
-    test "rejects updating to a mismatched currency without a settlement FX rate" do
-      w = setup_world()
-
-      {:ok, transaction} =
-        Ledger.create_transaction(
-          Portfolixir.Actor.owner_ui(),
-          Map.merge(base(w), %{
-            type: "deposit",
-            cash_account_id: w.cash.id,
-            gross_amount: Decimal.new("100.00"),
-            currency_code: "EUR"
-          })
-        )
-
-      assert {:error, changeset} =
-               Ledger.update_transaction(Portfolixir.Actor.owner_ui(), transaction, %{
-                 currency_code: "USD"
-               })
-
-      assert %{settlement_fx_rate: ["is required for a cross-currency settlement"]} =
-               errors_on(changeset)
-    end
-
-    test "allows kinds without a cash leg regardless of currency" do
-      w = setup_world()
-
-      attrs =
-        Map.merge(base(w), %{
-          type: "inbound_delivery",
-          security_id: w.security.id,
-          securities_account_id: w.depot.id,
-          quantity: Decimal.new("10"),
-          currency_code: "USD"
-        })
-
-      assert {:ok, %Transaction{type: "inbound_delivery"}} =
-               Ledger.create_transaction(Portfolixir.Actor.owner_ui(), attrs)
+      for value <- refused do
+        assert sign_errors(w, type, field, value) == [message], "#{type}: #{field} #{value}"
+      end
     end
   end
 
-  describe "type validation" do
-    test "rejects an unknown kind" do
-      w = setup_world()
+  defp sign_errors(w, type, field, value),
+    do: errors_on(Transaction.changeset(%Transaction{}, attrs(w, type, [{field, value}])))[field]
 
-      attrs =
-        Map.merge(base(w), %{
-          type: "totally_made_up_kind",
-          cash_account_id: w.cash.id,
-          gross_amount: Decimal.new("1.00")
-        })
+  # User story (issue #388, ADR-0015):
+  # As a local portfolio maintainer who buys dollar securities through a
+  # euro account,
+  # I want a booking in another currency than its cash account refused until
+  # it carries a settlement rate, and a cash transfer kept to one currency,
+  # so that a dollar amount is never folded into a euro balance unnoticed.
+  #
+  # Acceptance criteria:
+  # - A booking refused for its currency names what is wrong with it: the
+  #   rate it lacks, the currency its security and its account share, the
+  #   two currencies of a transfer.
+  # - An edit is held to the same rule, and a currency cannot be cleared.
+  test "a booking in another currency than its account needs a rate", %{w: w} do
+    missing = %{settlement_fx_rate: ["is required for a cross-currency settlement"]}
 
-      assert {:error, changeset} = Ledger.create_transaction(Portfolixir.Actor.owner_ui(), attrs)
-      assert %{type: ["is invalid"]} = errors_on(changeset)
+    not_positive = %{
+      settlement_fx_rate: ["must be greater than 0 for a cross-currency settlement"]
+    }
+
+    dollar_buy = [security_id: w.dollar_security.id, currency_code: "USD"]
+
+    for {row, type, fields, errors} <- [
+          {"a deposit without a rate", "deposit", [currency_code: "USD"], missing},
+          {"a dollar security bought without a rate", "buy", dollar_buy, missing},
+          {"a dollar security bought at rate 0", "buy", [{:settlement_fx_rate, "0"} | dollar_buy],
+           not_positive},
+          {"a dollar security bought at a negative rate", "buy",
+           [{:settlement_fx_rate, "-1.1"} | dollar_buy], not_positive},
+          {"a euro security bought in dollars without a rate", "buy", [currency_code: "USD"],
+           Map.put(missing, :currency_code, [
+             "must be EUR (the currency of the security and of its cash account)"
+           ])},
+          {"a euro transfer to a dollar account", "cash_transfer",
+           [counter_cash_account_id: w.dollars.id],
+           %{
+             cash_account_id: [
+               "holds EUR and the receiving account USD: a cash transfer moves one amount " <>
+                 "between two accounts of one currency"
+             ],
+             counter_cash_account_id: ["must match the transaction currency (EUR)"]
+           }}
+        ],
+        do: assert_refused(row, attrs(w, type, fields), errors)
+
+    assert {:ok, deposit} = create(attrs(w, "deposit", []))
+
+    for {code, errors} <- [
+          {"USD", missing},
+          {nil, %{currency_code: ["can't be blank"]}},
+          {"", %{currency_code: ["can't be blank"]}}
+        ] do
+      edit = Ledger.update_transaction(Actor.owner_ui(), deposit, %{currency_code: code})
+      assert {:error, changeset} = edit, "an edit to #{inspect(code)}: #{inspect(edit)}"
+      assert errors_on(changeset) == errors
     end
+  end
+
+  # User story:
+  # As an agent booking with an id from an earlier read,
+  # I want an account or a security that does not exist refused as that,
+  # so that I look the id up again instead of hunting for a currency.
+  test "a reference to nothing is no currency conflict", %{w: w} do
+    dollar_buy = [currency_code: "USD", gross_amount: "1352.25", settlement_fx_rate: "0.9"]
+
+    for {type, reference, fields} <- [
+          {"cash_transfer", "cash_account", [cash_account_id: -1]},
+          {"cash_transfer", "counter_cash_account", [counter_cash_account_id: -1]},
+          {"buy", "security", [security_id: -1] ++ dollar_buy}
+        ] do
+      assert {:error, changeset} = create(attrs(w, type, fields))
+
+      # Two keys hold an account, its own and the one with its portfolio; the
+      # database answers with either.
+      assert [{field, ["does not exist"]}] = Map.to_list(errors_on(changeset))
+      assert String.replace_suffix("#{field}", "_id", "") == reference
+    end
+  end
+
+  # User story (issue #766):
+  # As the operator whose ledger is re-imported from a Portfolio Performance
+  # export,
+  # I want one booking per import hash, and no hash on a booking entered by
+  # hand or over the API,
+  # so that no caller can make a later import skip a row or fail.
+  #
+  # Acceptance criteria:
+  # - The importer passes the hash as an option; the booking keeps it, and a
+  #   second one with the same hash is refused.
+  # - Two alike bookings without a hash are both stored.
+  # - The public create and update refuse `import_hash`, and nothing takes it.
+  test "an import hash is the importer's alone and is held once", %{w: w} do
+    dividend = attrs(w, "dividend", [])
+
+    assert {:ok, imported} = create(dividend, import_hash: "sha256-synthetic")
+    assert Repo.reload!(imported).import_hash == "sha256-synthetic"
+    assert {:error, changeset} = create(dividend, import_hash: "sha256-synthetic")
+    assert errors_on(changeset) == %{import_hash: ["has already been taken"]}
+
+    assert {:ok, %{import_hash: nil}} = create(dividend)
+    assert {:ok, booked} = create(dividend)
+
+    refused = %{import_hash: ["is set by the importer"]}
+    agent = Actor.api_token_rw()
+
+    assert {:error, changeset} =
+             Ledger.create_transaction(agent, Map.put(dividend, :import_hash, "sha256-forged"))
+
+    assert errors_on(changeset) == refused
+
+    assert {:error, changeset} =
+             Ledger.update_transaction(agent, booked, %{"import_hash" => "sha256-forged"})
+
+    assert errors_on(changeset) == refused
+    assert Repo.reload!(booked).import_hash == nil
+  end
+
+  # User story:
+  # As a local portfolio maintainer,
+  # I want a trade to use the cash account linked to its depot,
+  # so that I cannot post a buy or a sale against the wrong account.
+  #
+  # Acceptance criteria:
+  # - A trade that names no cash account takes its depot's; another
+  #   portfolio's is refused.
+  # - The depot then holds what was bought less what was sold.
+  test "a trade takes its depot's cash account and refuses another", %{w: w} do
+    trade = &attrs(w, &1, cash_account_id: &2, quantity: &3, fees: "1.50")
+    other = base_world(name: "Other World")
+
+    for {type, quantity} <- [{"buy", "10.5"}, {"sell", "2.25"}] do
+      assert {:ok, booked} = create(trade.(type, nil, quantity))
+      assert booked.cash_account_id == w.cash.id, type
+    end
+
+    assert {:error, changeset} = create(trade.("buy", other.cash.id, "1"))
+    assert errors_on(changeset) == %{cash_account_id: ["must match the selected depot"]}
+
+    held = Ledger.positions_for_portfolio(w.portfolio.id)
+    assert Map.keys(held) == [{w.depot.id, w.security.id}]
+    assert Decimal.equal?(held[{w.depot.id, w.security.id}], "8.25")
+  end
+
+  # User story (E25 S6, F49: an update starts from the row as stored):
+  # As the operator saving an edit opened before another writer changed the
+  # same trade,
+  # I want the depot's change judged against the trade as it is stored now,
+  # so that my older copy never moves its cash.
+  #
+  # Acceptance criteria:
+  # - A trade moved to the depot and paired with another account since the
+  #   caller read it keeps that account when the caller names the depot:
+  #   the depot is the stored one, so nothing moves.
+  test "an edit built from an earlier read judges the depot by the stored trade", %{w: w} do
+    update = &Ledger.update_transaction(Actor.owner_ui(), &1, &2)
+    move = %{securities_account_id: w.second_depot.id}
+
+    {:ok, read} = create(attrs(w, "buy", []))
+
+    assert {:ok, moved} = update.(read, move)
+    assert moved.cash_account_id == w.second_cash.id
+    assert {:ok, paired} = update.(moved, %{cash_account_id: w.cash.id})
+    assert paired.cash_account_id == w.cash.id
+
+    assert {:ok, saved} = update.(read, Map.put(move, :notes, "from the first read"))
+    assert saved.notes == "from the first read"
+    assert saved.securities_account_id == w.second_depot.id
+    assert saved.cash_account_id == w.cash.id
   end
 end

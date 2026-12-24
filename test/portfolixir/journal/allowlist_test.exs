@@ -1,11 +1,5 @@
 defmodule Portfolixir.Journal.AllowlistTest do
-  use Portfolixir.DataCase, async: true
-
-  # User story:
-  # As a maintainer guarding the audit journal's completeness,
-  # I want the set of write paths exempt from journaling to be a closed list
-  # that can only shrink, and to match the tables actually left un-armed,
-  # so that a new write path cannot silently escape the audit trail (ADR-0017).
+  use ExUnit.Case, async: true
 
   alias Portfolixir.Journal.Allowlist
 
@@ -16,12 +10,33 @@ defmodule Portfolixir.Journal.AllowlistTest do
   # the day's record of dropped items (COR4). Sprint 28 N3 the digest's
   # consumers: each reader's confirmed position (ADR-0056 §9). Sprint 29 H3
   # the chain reader's state row per chain (ADR-0059 §9).
-  @expected_non_journaled MapSet.new(~w(security_quotes exchange_rates news_items news_clusters
-                               news_feed_days news_item_tombstones news_feed_drops
-                               news_digest_consumers chain_reads))
+  @non_journaled ~w(security_quotes exchange_rates news_items news_clusters
+                    news_feed_days news_item_tombstones news_feed_drops
+                    news_digest_consumers chain_reads)
 
-  test "the non-journaled allowlist is exactly the closed market-data set" do
-    assert MapSet.new(Allowlist.non_journaled_tables()) == @expected_non_journaled
+  # ADR-0018 §5 scope tables plus the ADR-0027 snapshot markers. Shrinking this
+  # set (arming a table) is fine; growing it is an ADR amendment.
+  @unarmed_scope ~w(views view_include_buckets view_exclude_buckets securities_account_buckets
+                    cash_account_buckets position_bucket_overrides depot_snapshots settings)
+
+  # User story:
+  # As the operator relying on the audit journal,
+  # I want every table the journal or its guard leaves out named in a closed
+  # list with its reason,
+  # so that a write path cannot silently escape the audit trail (ADR-0017,
+  # ADR-0018 §5).
+  #
+  # That each listed table exists, stands in one list only and carries no
+  # guard is read off the database in `test/write_actor_test.exs`.
+  test "each list of exempt tables is exactly its closed set" do
+    lists = [
+      {"non_journaled_tables/0", Allowlist.non_journaled_tables(), @non_journaled},
+      {"unarmed_scope_tables/0", Allowlist.unarmed_scope_tables(), @unarmed_scope}
+    ]
+
+    for {name, listed, closed} <- lists do
+      assert Enum.sort(listed) == Enum.sort(closed), "Allowlist.#{name} is not its closed set"
+    end
   end
 
   test "non_journaled?/1 reflects the list" do
@@ -29,42 +44,5 @@ defmodule Portfolixir.Journal.AllowlistTest do
     assert Allowlist.non_journaled?("exchange_rates")
     refute Allowlist.non_journaled?("securities")
     refute Allowlist.non_journaled?("transactions")
-  end
-
-  test "allowlisted tables exist and are never guard-armed" do
-    for table <- Allowlist.non_journaled_tables() do
-      assert table_exists?(table), "allowlisted table #{table} does not exist"
-
-      refute guard_armed?(table),
-             "allowlisted table #{table} must not carry the journal-actor guard trigger"
-    end
-  end
-
-  defp table_exists?(table) do
-    %{rows: [[exists]]} =
-      Repo.query!(
-        "SELECT EXISTS (SELECT 1 FROM information_schema.tables WHERE table_name = $1)",
-        [table]
-      )
-
-    exists
-  end
-
-  defp guard_armed?(table) do
-    %{rows: [[count]]} =
-      Repo.query!(
-        """
-        SELECT count(*)
-        FROM pg_trigger t
-        JOIN pg_class c ON c.oid = t.tgrelid
-        JOIN pg_proc p ON p.oid = t.tgfoid
-        WHERE c.relname = $1
-          AND p.proname = 'portfolixir_require_journal_actor'
-          AND NOT t.tgisinternal
-        """,
-        [table]
-      )
-
-    count > 0
   end
 end

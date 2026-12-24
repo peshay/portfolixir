@@ -1,324 +1,112 @@
 defmodule PortfolixirWeb.TransactionHistorySignPriceTest do
-  # Sprint 21 γ3 (board 03 `ux-design-2026-10-09/03-history-drawer`, picks
-  # N10 A and N11 A): the transaction history's Betrag carries its direction
-  # as an explicit sign, "+" on every inflow and no colour (#1147), and its
-  # Preis names the price's own currency (#1148) — in the table, the phone
-  # row and the delete dialog's box, which repeats the row.
-  #
-  # Every name, figure and date is synthetic.
-  use PortfolixirWeb.ConnCase
+  # How the history writes a booking's figures: the sign of an amount, the
+  # currency of a price, the separators of the page's language. Which cash an
+  # amount counts is transaction_history_cash_moved_test, the digits of a
+  # price transaction_management_live_test. Every name and figure is
+  # synthetic.
+  use PortfolixirWeb.ConnCase, async: true
 
   import Phoenix.LiveViewTest
+  import Portfolixir.MergeWorlds, only: [stated_balance!: 3]
 
-  alias Portfolixir.Actor
-  alias Portfolixir.Ledger
-  alias Portfolixir.Ledger.Splits
-  alias Portfolixir.WorldFixtures
+  import Portfolixir.WorldFixtures,
+    only: [
+      add_depot: 2,
+      base_world: 0,
+      book_cash!: 4,
+      book_cash!: 5,
+      buy!: 3,
+      cash_transfer!: 5,
+      create_security!: 1,
+      cross_trade!: 3,
+      delivery!: 6,
+      deposit!: 3,
+      sell!: 3,
+      split!: 3
+    ]
 
-  defp text(nodes),
-    do: nodes |> Floki.text(sep: " ") |> String.replace(~r/\s+/u, " ") |> String.trim()
+  import PortfolixirWeb.PageHelpers, only: [classes: 2, document: 1, text: 2, texts: 2]
+  import PortfolixirWeb.PreferenceCookieHelpers, only: [german: 1]
 
-  defp book!(attrs) do
-    {:ok, tx} =
-      Ledger.create_transaction(Actor.owner_ui(), Map.put_new(attrs, :currency_code, "EUR"))
-
-    tx
-  end
-
-  defp cell(view, tx, role) do
-    view
-    |> element("#transaction-list tr[data-transaction='#{tx.id}'] td[data-role='#{role}']")
-    |> render()
-    |> Floki.parse_fragment!()
-  end
-
-  defp phone(view, tx, role) do
-    view
-    |> element("#transaction-phone-rows li[data-transaction='#{tx.id}'] [data-role='#{role}']")
-    |> render()
-    |> Floki.parse_fragment!()
-    |> text()
-  end
-
-  defp delete_box(view, tx) do
-    view |> element("#tx-kebab-#{tx.id}") |> render_click()
-    view |> element("#tx-delete-#{tx.id}") |> render_click()
-
-    figures =
-      view
-      |> element("#booking-delete-subject .phone-row__figures")
-      |> render()
-      |> Floki.parse_fragment!()
-
-    view |> element("[data-role='booking-delete-cancel']") |> render_click()
-
-    {figures |> Floki.find(".phone-row__figure") |> text(),
-     figures |> Floki.find(".phone-row__figure2") |> text()}
-  end
-
-  # The board's N10 October: a tax refund, a buy at 0,00, a dividend, a fee,
-  # a buy, a sale, a transfer to the savings account and a deposit on
-  # Test-Cash, and a set balance on Tagesgeld in September.
-  defp october do
-    world =
-      WorldFixtures.base_world(name: "Muster", cash_name: "Test-Cash", depot_name: "Depot Muster")
-
-    savings =
-      WorldFixtures.add_depot(world.portfolio, cash_name: "Tagesgeld", depot_name: "Depot 2")
-
-    wrenfield = WorldFixtures.create_security!(name: "Wrenfield Gardens AG", ticker: "WGA")
-    larkspur = WorldFixtures.create_security!(name: "Larkspur Rail AG", ticker: "LRA")
-
-    {:ok, level} =
-      Ledger.set_cash_balance(Actor.owner_ui(), savings.cash, %{
-        date: ~D[2026-09-30],
-        amount: "3250"
-      })
-
-    deposit = WorldFixtures.deposit!(world, "1500", ~D[2026-10-01])
-
-    transfer =
-      book!(%{
-        type: "cash_transfer",
-        portfolio_id: world.portfolio.id,
-        cash_account_id: world.cash.id,
-        counter_cash_account_id: savings.cash.id,
-        gross_amount: "200",
-        date: ~D[2026-10-01]
-      })
-
-    WorldFixtures.buy!(world, larkspur, quantity: "20", price: "40", date: ~D[2026-09-01])
-
-    sale =
-      WorldFixtures.sell!(world, larkspur,
-        quantity: "10",
-        price: "41.25",
-        fees: "9.90",
-        date: ~D[2026-10-01]
-      )
-
-    buy =
-      WorldFixtures.buy!(world, wrenfield,
-        quantity: "20",
-        price: "48.20",
-        fees: "0.90",
-        date: ~D[2026-10-02]
-      )
-
-    fee =
-      book!(%{
-        type: "fee",
-        portfolio_id: world.portfolio.id,
-        cash_account_id: world.cash.id,
-        gross_amount: "4.90",
-        date: ~D[2026-10-05]
-      })
-
-    dividend =
-      book!(%{
-        type: "dividend",
-        portfolio_id: world.portfolio.id,
-        cash_account_id: world.cash.id,
-        security_id: larkspur.id,
-        gross_amount: "12.50",
-        date: ~D[2026-10-06]
-      })
-
-    zero_buy =
-      WorldFixtures.buy!(world, larkspur, quantity: "12", price: "0", date: ~D[2026-10-07])
-
-    refund =
-      book!(%{
-        type: "tax_refund",
-        portfolio_id: world.portfolio.id,
-        cash_account_id: world.cash.id,
-        gross_amount: "12.40",
-        date: ~D[2026-10-08]
-      })
-
-    delivery =
-      book!(%{
-        type: "outbound_delivery",
-        portfolio_id: world.portfolio.id,
-        securities_account_id: world.depot.id,
-        security_id: larkspur.id,
-        quantity: "2",
-        price: "41",
-        date: ~D[2026-10-08]
-      })
-
-    %{
-      world: world,
-      savings: savings,
-      delivery: delivery,
-      level: level,
-      deposit: deposit,
-      transfer: transfer,
-      sale: sale,
-      buy: buy,
-      fee: fee,
-      dividend: dividend,
-      zero_buy: zero_buy,
-      refund: refund
-    }
-  end
-
-  # User story (#1147, Sprint 21 γ3; board 03, pick N10 A):
+  # User story (#1147):
   # As the operator reading my transaction history,
   # I want every inflow to carry an explicit "+" beside the outflows' "-",
   # with no colour,
-  # so that a tax refund and a fee do not differ by one hyphen and the
-  # direction reads in text, in forced colours and to a screen reader alike,
-  # without a buy reading as a loss.
+  # so that a tax refund and a fee do not differ by one hyphen, the direction
+  # reads in text and to a screen reader alike, and no buy reads as a loss.
   #
   # Acceptance criteria:
-  # - The Betrag cell reads "+12,40 EUR" (tax refund), "+12,50 EUR"
-  #   (dividend), "+402,60 EUR" (sale net of its fee), "+1.500,00 EUR"
-  #   (deposit), "-4,90 EUR" (fee), "-964,90 EUR" (buy with its fee) and
-  #   "-200,00 EUR" (the transfer, from its sender).
-  # - A buy at 0,00 reads "0,00 EUR", with no sign; the set balance is a
-  #   level and reads "3.250,00 EUR", with no sign; an outbound delivery
-  #   moves no cash, so no account sees a direction, and it keeps its bare
-  #   figure "82,00 EUR".
-  # - No amount cell and no phone amount carries a gain/loss colour class
-  #   (`is-positive`, `is-negative`).
-  # - The phone row's amount and the delete dialog's box read the same
-  #   signed figures.
-  # - With the chips selecting the transfer's receiving account alone, the
-  #   transfer reads "+200,00 EUR".
-  test "the Betrag signs every flow, inflows with a +, and colours none", %{conn: conn} do
-    o = october()
+  # - A flow carries its sign; a zero, a set balance (a level) and a delivery
+  #   (it moves no cash) carry none. A transfer reads from its sender.
+  # - The table and the phone row read the same figure, and neither is
+  #   coloured as a gain or a loss.
+  test "every flow carries its sign, a level and a zero none", %{conn: conn} do
+    world = base_world()
+    savings = add_depot(world.portfolio, cash_name: "Tagesgeld", depot_name: "Depot 2").cash
+    rail = create_security!(name: "Larkspur Rail AG", ticker: "LRA")
 
-    {:ok, view, _html} = live(conn, "/transactions?locale=de")
+    level = stated_balance!(savings, "3250", ~D[2026-09-30])
 
-    expected = [
-      {o.refund, "+12,40 EUR"},
-      {o.dividend, "+12,50 EUR"},
-      {o.sale, "+402,60 EUR"},
-      {o.deposit, "+1.500,00 EUR"},
-      {o.fee, "-4,90 EUR"},
-      {o.buy, "-964,90 EUR"},
-      {o.transfer, "-200,00 EUR"},
-      {o.zero_buy, "0,00 EUR"},
-      {o.level, "3.250,00 EUR"},
-      {o.delivery, "82,00 EUR"}
-    ]
-
-    for {tx, figure} <- expected do
-      amount = cell(view, tx, "amount")
-      assert text(amount) == figure, "#{tx.type}: #{text(amount)}"
-      assert phone(view, tx, "phone-amount") == figure
-
-      # No gain/loss colour: the cell is a plain figure cell.
-      assert Floki.attribute(amount, "class") == ["num"]
-      assert Floki.find(amount, ".is-positive, .is-negative, .is-flat") == []
+    buy = fn quantity, price, fees, date ->
+      buy!(world, rail, quantity: quantity, price: price, fees: fees, date: date)
     end
 
-    refute has_element?(view, "#transaction-phone-rows [data-role='phone-amount'].is-positive")
-    refute has_element?(view, "#transaction-phone-rows [data-role='phone-amount'].is-negative")
+    rows = [
+      {"a deposit", deposit!(world, "1500", ~D[2026-10-01]), "+1.500,00 EUR"},
+      {"a transfer", cash_transfer!(world, world.cash, savings, "200", ~D[2026-10-01]),
+       "-200,00 EUR"},
+      {"a buy with its fee", buy.("20", "48.20", "0.90", ~D[2026-10-02]), "-964,90 EUR"},
+      {"a sale net of its fee",
+       sell!(world, rail, quantity: "10", price: "41.25", fees: "9.90", date: ~D[2026-10-03]),
+       "+402,60 EUR"},
+      {"a fee", book_cash!(world, "fee", "4.90", ~D[2026-10-05]), "-4,90 EUR"},
+      {"a dividend", book_cash!(world, "dividend", "12.50", ~D[2026-10-06], security_id: rail.id),
+       "+12,50 EUR"},
+      {"a tax refund", book_cash!(world, "tax_refund", "12.40", ~D[2026-10-08]), "+12,40 EUR"},
+      {"a buy at zero", buy.("12", "0", "0", ~D[2026-10-07]), "0,00 EUR"},
+      {"a set balance", level, "3.250,00 EUR"},
+      {"a delivery",
+       delivery!(world, "outbound_delivery", rail, "2", ~D[2026-10-08], price: "41"), "82,00 EUR"}
+    ]
 
-    assert {"+1.500,00 EUR", _size} = delete_box(view, o.deposit)
-    assert {"-4,90 EUR", _size} = delete_box(view, o.fee)
-    assert {"0,00 EUR", _size} = delete_box(view, o.zero_buy)
+    {:ok, view, _html} = live(german(conn), "/transactions")
+    page = document(view)
 
-    view
-    |> element(
-      "#transaction-chips [phx-value-family='account'][phx-value-option='#{o.savings.cash.id}']"
-    )
-    |> render_click()
+    for {row, booking, figure} <- rows do
+      amount = cell(booking, "amount")
+      assert text(page, amount) == figure, row
+      assert classes(page, amount) == ["num"], row
+      assert text(page, phone(booking, "phone-amount")) == figure, row
+      assert classes(page, phone(booking, "phone-amount")) == ["phone-row__figure"], row
+    end
 
-    assert text(cell(view, o.transfer, "amount")) == "+200,00 EUR"
-    assert phone(view, o.transfer, "phone-amount") == "+200,00 EUR"
+    for coloured <- ~w(.is-positive .is-negative .is-flat) do
+      assert texts(page, "[data-role='amount'] #{coloured}") == []
+      assert texts(page, "[data-role='phone-amount'] #{coloured}") == []
+    end
   end
 
-  # User story (#1147, Sprint 21 γ3; board 03, pick N10 A):
-  # As the operator reading the history in English,
-  # I want the same explicit sign under the English separators,
-  # so that the direction does not depend on the locale.
-  #
-  # Acceptance criteria:
-  # - The deposit reads "+1,500.00 EUR" and the fee "-4.90 EUR".
-  test "the sign is the same under the English locale", %{conn: conn} do
-    o = october()
-
-    {:ok, view, _html} = live(conn, "/transactions?locale=en")
-
-    assert text(cell(view, o.deposit, "amount")) == "+1,500.00 EUR"
-    assert text(cell(view, o.fee, "amount")) == "-4.90 EUR"
-  end
-
-  # User story (#1148, Sprint 21 γ3; board 03, pick N11 A):
+  # User story (#1148):
   # As the operator reading a USD security bought through a EUR account,
-  # I want the Preis to name its own currency beside the Betrag's,
-  # so that "100,00" beside "-806,00 EUR" does not read as euros, and a
-  # price an import booked in the account's currency says EUR without my
-  # comparing figures.
+  # I want the price to name its own currency beside the amount's,
+  # so that "100,00" beside "-806,00 EUR" does not read as euros, and a price
+  # an import booked in the account's currency says EUR without my comparing
+  # figures.
   #
   # Acceptance criteria:
-  # - The cross-currency buy (8 × 100,00 USD settled 800,00 EUR plus 6,00
-  #   EUR costs) reads Preis "100,00 USD", the currency as the value suffix
-  #   (`small.value-suffix`), beside "-806,00 EUR".
-  # - The same USD security bought at 88,10 in the account's currency reads
-  #   "88,10 EUR"; a EUR security's buy reads "48,20 EUR"; a sale through a
-  #   USD account reads "61,40 USD".
-  # - A dividend has no price: its Preis reads "—" and carries no suffix; a
-  #   split's Preis reads "—" with no suffix and its ratio none.
-  # - The phone row's size reads "8 × 100,00 USD", "5 × 88,10 EUR"; the
-  #   delete dialog's box repeats it.
-  test "the Preis names the price's own currency, a dash none", %{conn: conn} do
-    world =
-      WorldFixtures.base_world(name: "Muster", cash_name: "Test-Cash", depot_name: "Depot Muster")
+  # - The price carries the booking's currency as the value's suffix, in the
+  #   table and in the phone row's size.
+  # - A dividend and a split have no price: the dash carries no currency.
+  test "a price names its own currency, a dash none", %{conn: conn} do
+    world = base_world()
+    names = [cash_name: "USD-Konto", depot_name: "Depot USD"]
+    dollars = add_depot(world.portfolio, [cash_currency: "USD"] ++ names)
+    dollars = Map.put(dollars, :portfolio, world.portfolio)
+    arbolia = create_security!(name: "Arbolia Inc.", ticker: "ARBL", currency: "USD")
+    gardens = create_security!(name: "Wrenfield Gardens AG", ticker: "WGA")
 
-    usd =
-      WorldFixtures.add_depot(world.portfolio,
-        cash_currency: "USD",
-        cash_name: "USD-Konto",
-        depot_name: "Depot USD"
-      )
-
-    us_world = Map.put(usd, :portfolio, world.portfolio)
-
-    arbolia =
-      WorldFixtures.create_security!(name: "Arbolia Inc.", ticker: "ARBL", currency: "USD")
-
-    wrenfield = WorldFixtures.create_security!(name: "Wrenfield Gardens AG", ticker: "WGA")
-
-    WorldFixtures.deposit!(world, "5000", ~D[2026-09-01])
-
-    WorldFixtures.buy!(us_world, arbolia,
-      quantity: "20",
-      price: "55",
-      date: ~D[2026-09-02],
-      currency: "USD"
-    )
-
-    sale =
-      WorldFixtures.sell!(us_world, arbolia,
-        quantity: "10",
-        price: "61.40",
-        fees: "4.90",
-        date: ~D[2026-10-01],
-        currency: "USD"
-      )
-
-    imported =
-      WorldFixtures.buy!(world, arbolia, quantity: "5", price: "88.10", date: ~D[2026-10-03])
-
-    dividend =
-      book!(%{
-        type: "dividend",
-        portfolio_id: world.portfolio.id,
-        cash_account_id: world.cash.id,
-        security_id: arbolia.id,
-        gross_amount: "80.00",
-        date: ~D[2026-10-05]
-      })
-
-    eur_buy =
-      WorldFixtures.buy!(world, wrenfield, quantity: "20", price: "48.20", date: ~D[2026-10-06])
-
-    cross =
-      WorldFixtures.cross_trade!(world, arbolia,
+    across =
+      cross_trade!(world, arbolia,
         quantity: "8",
         price: "100",
         settled: "800.00",
@@ -327,101 +115,80 @@ defmodule PortfolixirWeb.TransactionHistorySignPriceTest do
         date: ~D[2026-10-08]
       )
 
-    {:ok, [split]} =
-      Splits.book_split(Actor.owner_ui(), %{
-        security_id: wrenfield.id,
-        date: ~D[2026-10-09],
-        ratio_numerator: 2,
-        ratio_denominator: 1
-      })
+    in_dollars = [quantity: "10", price: "61.40", date: ~D[2026-10-01], currency: "USD"]
+    sale = sell!(dollars, arbolia, in_dollars)
+    imported = buy!(world, arbolia, quantity: "5", price: "88.10", date: ~D[2026-10-03])
+    in_euros = buy!(world, gardens, quantity: "20", price: "48.20", date: ~D[2026-10-06])
+    dividend = book_cash!(world, "dividend", "80", ~D[2026-10-05], security_id: arbolia.id)
+    [split] = split!(gardens, ~D[2026-10-09], {2, 1})
 
-    {:ok, view, _html} = live(conn, "/transactions?locale=de")
+    {:ok, view, _html} = live(german(conn), "/transactions")
+    page = document(view)
 
-    price = cell(view, cross, "price")
-    assert text(price) == "100,00 USD"
-    assert price |> Floki.find("small.value-suffix") |> text() == "USD"
-    assert text(cell(view, cross, "amount")) == "-806,00 EUR"
-
-    assert text(cell(view, imported, "price")) == "88,10 EUR"
-    assert text(cell(view, eur_buy, "price")) == "48,20 EUR"
-    assert text(cell(view, sale, "price")) == "61,40 USD"
-
-    for priceless <- [dividend, split] do
-      dash = cell(view, priceless, "price")
-      assert text(dash) == "—"
-      assert Floki.find(dash, "small") == []
+    for {row, booking, price, suffix, size} <- [
+          {"a USD price paid in euros", across, "100,00 USD", ["USD"], ["8 × 100,00 USD"]},
+          {"the same security priced in euros", imported, "88,10 EUR", ["EUR"],
+           ["5 × 88,10 EUR"]},
+          {"a EUR security", in_euros, "48,20 EUR", ["EUR"], ["20 × 48,20 EUR"]},
+          {"a USD price paid in dollars", sale, "61,40 USD", ["USD"], ["10 × 61,40 USD"]},
+          {"a dividend", dividend, "—", [], []},
+          {"a split", split, "—", [], ["2:1"]}
+        ] do
+      assert text(page, cell(booking, "price")) == price, row
+      assert texts(page, cell(booking, "price") <> " small.value-suffix") == suffix, row
+      assert texts(page, phone(booking, "phone-size")) == size, row
     end
 
-    assert phone(view, cross, "phone-size") == "8 × 100,00 USD"
-    assert phone(view, imported, "phone-size") == "5 × 88,10 EUR"
-    assert phone(view, split, "phone-size") == "2:1"
-
-    assert {"-806,00 EUR", "8 × 100,00 USD"} = delete_box(view, cross)
+    assert text(page, cell(across, "amount")) == "-806,00 EUR"
   end
 
-  # User story (#1148, Sprint 21 γ3; board 03, pick N11 A, "a dash carries
-  # none"):
-  # As the operator reading a USD security's Transaktionen tab,
-  # I want a booking with no price to read a bare dash in the Preis column,
-  # so that a currency never labels a price that is not there, as the
-  # history's Preis cell does (DESIGN.md: one price rule on both surfaces).
+  # User story (#786, #1147):
+  # As a local portfolio maintainer reading the transactions history,
+  # I want every number in my language's spelling, the direction of a flow
+  # with it,
+  # so that a price, a small quantity and an amount in the thousands read as
+  # I write them.
   #
   # Acceptance criteria:
-  # - A dividend of the USD security (no price) reads Preis "—", with no
-  #   currency beside it.
-  # - The same security's buy still reads "55,00 USD".
-  test "the security's Transaktionen tab gives a priceless row a bare dash", %{conn: conn} do
-    world =
-      WorldFixtures.base_world(name: "Muster", cash_name: "Test-Cash", depot_name: "Depot Muster")
+  # - Quantity, price and amount take the page's separators; the amount's
+  #   currency is its suffix. A figure the booking lacks is a dash, a missing
+  #   quantity an empty cell.
+  test "the figures take the separators of the page's language", %{conn: conn} do
+    world = base_world()
+    share = create_security!(name: "Share Co", ticker: "SHR")
+    coin = create_security!(name: "Coin", ticker: "CN")
+    bought = buy!(world, share, quantity: "30", price: "42.1", date: ~D[2026-02-10])
+    small = buy!(world, coin, quantity: "0.05", price: "60000", date: ~D[2026-02-11])
+    paid = book_cash!(world, "dividend", "1050", ~D[2026-02-20], security_id: share.id)
 
-    arbolia =
-      WorldFixtures.create_security!(name: "Arbolia Inc.", ticker: "ARBL", currency: "USD")
+    for {locale, conn, heads, rows} <- [
+          {"de", german(conn), ["Stückzahl", "Preis", "Betrag"],
+           [
+             {bought, ["30", "42,10 EUR", "-1.263,00 EUR"]},
+             {small, ["0,05", "60.000,00 EUR", "-3.000,00 EUR"]},
+             {paid, ["", "—", "+1.050,00 EUR"]}
+           ]},
+          {"en", conn, ["Quantity", "Price", "Amount"],
+           [
+             {bought, ["30", "42.10 EUR", "-1,263.00 EUR"]},
+             {small, ["0.05", "60,000.00 EUR", "-3,000.00 EUR"]},
+             {paid, ["", "—", "+1,050.00 EUR"]}
+           ]}
+        ] do
+      {:ok, view, _html} = live(conn, "/transactions")
+      page = document(view)
+      assert page |> texts("#transaction-list thead th") |> Enum.slice(4..6) == heads
 
-    usd =
-      world.portfolio
-      |> WorldFixtures.add_depot(
-        cash_currency: "USD",
-        cash_name: "USD-Konto",
-        depot_name: "Depot USD"
-      )
-      |> Map.put(:portfolio, world.portfolio)
-
-    WorldFixtures.deposit!(usd, "5000", ~D[2026-09-01], currency: "USD")
-
-    buy =
-      WorldFixtures.buy!(usd, arbolia,
-        quantity: "2",
-        price: "55",
-        date: ~D[2026-09-02],
-        currency: "USD"
-      )
-
-    dividend =
-      book!(%{
-        type: "dividend",
-        portfolio_id: world.portfolio.id,
-        cash_account_id: usd.cash.id,
-        security_id: arbolia.id,
-        gross_amount: "8.00",
-        currency_code: "USD",
-        date: ~D[2026-10-05]
-      })
-
-    {:ok, view, _html} = live(conn, "/securities/#{arbolia.id}?tab=transactions&locale=de")
-
-    [dividend_row, buy_row] =
-      view
-      |> element("#detail-tab-panel-transactions")
-      |> render()
-      |> Floki.parse_fragment!()
-      |> Floki.find("tbody tr")
-
-    assert buy.price && dividend.price == nil
-
-    dash = Floki.find(dividend_row, "td[data-role='price']")
-    assert text(dash) == "—"
-    assert Floki.find(dash, "small") == []
-
-    assert buy_row |> Floki.find("td[data-role='price']") |> text() == "55,00 USD"
+      for {booking, figures} <- rows do
+        row = "#transaction-list tr[data-transaction='#{booking.id}'] td.num"
+        assert texts(page, row) == figures, "#{locale}, #{booking.type}"
+      end
+    end
   end
+
+  defp cell(booking, role),
+    do: "#transaction-list tr[data-transaction='#{booking.id}'] td[data-role='#{role}']"
+
+  defp phone(booking, role),
+    do: "#transaction-phone-rows li[data-transaction='#{booking.id}'] [data-role='#{role}']"
 end

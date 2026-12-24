@@ -1,179 +1,163 @@
 defmodule PortfolixirWeb.TransactionSettlementFormTest do
-  use PortfolixirWeb.ConnCase
+  # A trade in a security of another currency than its cash account, booked
+  # and corrected in the drawer (ADR-0015; ADR-0036, risk tier). How the
+  # form's figures follow each other and what a save sends is
+  # settlement_form_test. Every figure is synthetic: 1 EUR = 1.10 USD on the
+  # booking day, so one USD is 0.909090… EUR.
+  use PortfolixirWeb.ConnCase, async: true
 
   import Phoenix.LiveViewTest
+  import Portfolixir.Assertions, only: [assert_decimal: 2, digits: 1]
 
   import Portfolixir.WorldFixtures,
-    only: [add_depot: 2, base_world: 1, create_security!: 1, cross_trade!: 3]
+    only: [add_depot: 2, base_world: 1, create_security!: 1, cross_trade!: 3, put_rate!: 3]
 
-  alias Portfolixir.Fx
-  alias Portfolixir.Ledger
+  import PortfolixirWeb.BookingDrawer,
+    only: [
+      change: 3,
+      edit: 2,
+      fields: 1,
+      input: 2,
+      record: 1,
+      said: 1,
+      save: 1,
+      save: 2
+    ]
+
+  import PortfolixirWeb.ConnCase, only: [api_data: 1]
+  import PortfolixirWeb.PageHelpers, only: [open: 2, text: 2, texts: 2]
+  import PortfolixirWeb.PreferenceCookieHelpers, only: [german: 1]
+
+  alias Portfolixir.Actor
+  alias Portfolixir.Ledger.SettlementBackfill
   alias Portfolixir.Ledger.Transaction
+  alias Portfolixir.MergeWorlds
   alias Portfolixir.Repo
 
-  # Synthetic figures only: EUR hub, 1 EUR = 1.10 USD on the booking date, so
-  # one USD is 0.909090… EUR.
+  # A day of this file's own: a rate is one row per currency and day.
+  @day ~D[2024-06-11]
+
+  @currency "[data-role='derived-currency']"
+  @fieldset "#settlement-fieldset"
+  @settlement_error "#tx-error-settlement_amount"
 
   setup do
-    world = base_world(name: "Settle Form", cash_name: "SF EUR Cash", depot_name: "SF Depot")
-    usd = create_security!(name: "Kestrel Test Co", ticker: "KTC", currency: "USD")
-    eur = create_security!(name: "Heron Test AG", ticker: "HTA", currency: "EUR")
+    put_rate!("USD", @day, "1.10")
 
-    {:ok, _} =
-      Fx.upsert_many([
-        %{
-          base_currency: "EUR",
-          quote_currency: "USD",
-          date: ~D[2026-04-01],
-          rate: "1.10",
-          source: "manual"
-        }
-      ])
-
-    %{world: world, usd: usd, eur: eur}
+    %{
+      world: base_world(cash_name: "SF EUR Cash", depot_name: "SF Depot"),
+      usd: create_security!(name: "Kestrel Test Co", ticker: "KTC", currency: "USD"),
+      eur: create_security!(name: "Heron Test AG", ticker: "HTA", currency: "EUR")
+    }
   end
 
-  defp open(conn) do
-    {:ok, view, _html} = live(conn, "/transactions")
-    view |> element("#open-booking") |> render_click()
-    view
+  # The drawer with 10 at 200 of `security`, or the `figures` given; the
+  # security is chosen last.
+  defp fill(view, world, security, figures \\ []) do
+    [date: @day, securities_account_id: world.depot.id, quantity: "10", price: "200"]
+    |> Keyword.merge(figures)
+    |> Enum.each(fn {field, value} -> change(view, field, value) end)
+
+    change(view, :security_id, security.id)
   end
 
-  defp form_params(w, security, overrides) do
-    Map.merge(
-      %{
-        "type" => "buy",
-        "date" => "2026-04-01",
-        "securities_account_id" => to_string(w.depot.id),
-        "security_id" => to_string(security.id),
-        "quantity" => "10",
-        "price" => "200",
-        "fees" => "0",
-        "taxes" => "0",
-        "notes" => ""
-      },
-      overrides
-    )
+  defp settlement(view), do: {input(view, :settlement_amount), input(view, :settlement_fx_rate)}
+
+  # The one booking `act` adds.
+  defp added(act) do
+    before = Repo.all(Transaction)
+    act.()
+    assert [new] = Repo.all(Transaction) -- before
+    new
   end
 
-  defp change(view, params, target) do
-    view
-    |> element("#transaction-form")
-    |> render_change(%{"_target" => ["transaction", target], "transaction" => params})
+  defp stored(%{id: id}), do: Repo.get!(Transaction, id)
+
+  # A buy of 10 at 181.818 EUR of the USD `security`, as the importer books
+  # it: in the account's currency, its settlement beside it.
+  defp import_in_euros!(world, security, attrs \\ []) do
+    %{
+      portfolio_id: world.portfolio.id,
+      securities_account_id: world.depot.id,
+      cash_account_id: world.cash.id,
+      security_id: security.id,
+      type: "buy",
+      date: @day,
+      quantity: "10",
+      price: "181.818",
+      fees: "1",
+      currency_code: "EUR",
+      security_amount: "2000",
+      settlement_amount: "1818.18",
+      gross_amount: "1819.18"
+    }
+    |> Map.merge(Map.new(attrs))
+    |> MergeWorlds.import_row!(String.duplicate("a", 64))
   end
 
-  defp input_value(view, name) do
-    view
-    |> render()
-    |> Floki.parse_document!()
-    |> Floki.find(~s(#transaction-form input[name="transaction[#{name}]"]))
-    |> Floki.attribute("value")
-    |> List.first()
-  end
-
-  # User story (#395 rescoped, pick F3-A of board 03-settlement-inputs):
+  # User story (docs/handbook/transactions.md, "Recording a booking"):
   # As the operator buying a USD security through a EUR depot,
   # I want the booking form to ask for the settlement in EUR,
-  # so that the trade is booked in the security's currency with its cash leg
-  # in the account's — instead of the form booking the USD price as euros.
+  # so that the trade is booked in the security's currency with its cash in
+  # the account's, instead of the USD price booked as euros.
   #
   # Acceptance criteria:
-  # - The fieldset "Settlement in EUR" appears when the security's currency
-  #   differs from the depot's cash account, and only then.
-  # - It is prefilled from the stored exchange rates on or before the booking
-  #   date and says so; amount and rate derive each other as either is typed,
-  #   and a changed quantity or price re-derives the amount from the rate.
-  # - Saved, the booking is in the security's currency with its security
-  #   amount, the settlement amount, the rate the two amounts imply, and a
-  #   cash amount that meets the settlement guard: plus fees and taxes on a
-  #   buy, less them on a sell.
-  # - The fieldset states the guard in one sentence, so a 422 never surprises.
-  test "a cross-currency buy asks for its settlement and books both legs",
-       %{conn: conn, world: w, usd: usd} do
-    view = open(conn)
-    change(view, form_params(w, usd, %{}), "security_id")
+  # - A security in the account's currency shows no settlement and books
+  #   none; one in USD shows "Settlement in EUR", prefilled from the stored
+  #   rate, which it names, and says how the cash is worked out.
+  # - An amount typed stands when the quantity is changed next, and the rate
+  #   follows it; a rate typed after it stands, and the amount follows.
+  # - Saved, the buy is in USD with its security amount, the settlement
+  #   amount, the rate the two give and the cash with the fees; a sale's
+  #   cash is less them.
+  # - The history prints the cash in euros, never as dollars, and adds it to
+  #   the other buy's: 2,000.00 + 1,823.08 = 3,823.08 EUR.
+  test "a cross-currency trade asks for its settlement and books both legs",
+       %{conn: conn, world: world, usd: usd, eur: eur} do
+    view = conn |> open("/transactions") |> record() |> fill(world, eur)
+    refute has_element?(view, @fieldset)
+    assert text(view, @currency) == "Currency: EUR"
 
-    assert has_element?(view, "#settlement-fieldset legend", "Settlement in EUR")
-    assert has_element?(view, "#settlement-fieldset", "USD")
-    assert has_element?(view, "#settlement-fieldset", "stored exchange rates")
-    assert has_element?(view, "#settlement-fieldset", "fees and taxes")
-    assert input_value(view, "settlement_fx_rate") == "0.909091"
-    assert input_value(view, "settlement_amount") == "1818.18"
+    native = added(fn -> save(view) end)
+    assert {native.currency_code, native.settlement_amount} == {"EUR", nil}
 
-    # Either figure derives the other.
-    change(view, form_params(w, usd, %{"settlement_amount" => "1800"}), "settlement_amount")
-    assert input_value(view, "settlement_fx_rate") == "0.9"
+    view |> record() |> fill(world, usd)
 
-    change(
-      view,
-      form_params(w, usd, %{"settlement_amount" => "1800", "settlement_fx_rate" => "0,92"}),
-      "settlement_fx_rate"
-    )
+    assert text(view, "#{@fieldset} legend") ==
+             "Settlement in EUR · security in USD, account in EUR"
 
-    assert input_value(view, "settlement_amount") == "1840.00"
+    assert text(view, @currency) == "Price in USD · cash in EUR"
+    assert text(view, "#settlement-help") =~ "Rate suggested from the stored exchange rates"
+    assert settlement(view) == {"1818.18", "0.909091"}
 
-    change(
-      view,
-      form_params(w, usd, %{
-        "quantity" => "20",
-        "settlement_amount" => "1840.00",
-        "settlement_fx_rate" => "0.92"
-      }),
-      "quantity"
-    )
+    view |> change(:settlement_amount, "1800") |> change(:quantity, "20")
+    assert settlement(view) == {"1800", "0.45"}
 
-    assert input_value(view, "settlement_amount") == "3680.00"
+    view |> change(:settlement_fx_rate, "0,92") |> change(:quantity, "30")
+    assert settlement(view) == {"5520.00", "0,92"}
 
-    view
-    |> element("#transaction-form")
-    |> render_submit(%{
-      "transaction" =>
-        form_params(w, usd, %{
-          "fees" => "4,90",
-          "settlement_amount" => "1818.18",
-          "settlement_fx_rate" => "0.909091"
-        })
-    })
+    buy =
+      added(fn -> save(view, quantity: "10", fees: "4,90", settlement_amount: "1818.18") end)
 
-    [tx] = Repo.all(Transaction)
+    assert buy.currency_code == "USD"
+    assert_decimal(buy.price, "200")
+    assert_decimal(buy.security_amount, "2000")
+    assert_decimal(buy.settlement_amount, "1818.18")
+    assert_decimal(buy.settlement_fx_rate, "0.90909")
+    assert_decimal(buy.gross_amount, "1823.08")
 
-    # The history shows the cash amount in the currency it moved in — the
-    # account's — never labelled with the security's (closing act, UAT).
-    amount = view |> element("#transaction-list [data-role=amount]") |> render()
-    assert amount =~ "EUR"
-    refute amount =~ "USD"
-    assert view |> element(".summary-type[data-type=buy]") |> render() =~ "EUR"
+    amount = text(view, "#transaction-list tr:has(#tx-kebab-#{buy.id}) [data-role=amount]")
+    assert amount == "-1,823.08 EUR"
+    assert text(view, ".summary-type[data-type=buy]") =~ "3,823.08 EUR"
 
-    assert tx.currency_code == "USD"
-    assert Decimal.equal?(tx.price, Decimal.new("200"))
-    assert Decimal.equal?(tx.security_amount, Decimal.new("2000"))
-    assert Decimal.equal?(tx.settlement_amount, Decimal.new("1818.18"))
-    assert Decimal.equal?(tx.gross_amount, Decimal.new("1823.08"))
-    assert Decimal.equal?(tx.settlement_fx_rate, Decimal.new("0.90909"))
+    view |> record() |> fill(world, usd, type: "sell", quantity: "4", price: "210")
+    sale = added(fn -> save(view, fees: "2", taxes: "3.50", settlement_amount: "763.64") end)
 
-    # A sell's cash is the settlement less fees and taxes.
-    view |> element("#open-booking") |> render_click()
-
-    view
-    |> element("#transaction-form")
-    |> render_submit(%{
-      "transaction" =>
-        form_params(w, usd, %{
-          "type" => "sell",
-          "quantity" => "4",
-          "price" => "210",
-          "fees" => "2",
-          "taxes" => "3.50",
-          "settlement_amount" => "763.64"
-        })
-    })
-
-    sell = Repo.get_by!(Transaction, type: "sell")
-    assert Decimal.equal?(sell.security_amount, Decimal.new("840"))
-    assert Decimal.equal?(sell.gross_amount, Decimal.new("758.14"))
+    assert_decimal(sale.security_amount, "840")
+    assert_decimal(sale.gross_amount, "758.14")
   end
 
-  # User story (Sprint 40 P3, #1603; R-048, the parity pin):
+  # User story:
   # As the owner who does not read code,
   # I want the rate the form derives from a typed amount, and the amount it
   # derives from a typed rate, held against the booking the agent reads
@@ -183,7 +167,6 @@ defmodule PortfolixirWeb.TransactionSettlementFormTest do
   #
   # Acceptance criteria (the registry rows `settlement_form.ex ratio/2` and
   # `product/2` in page_figures_have_a_twin_test.exs):
-  # - Period: none; the booking of 2026-04-01 as saved.
   # - 10 × 210.50 USD with 1,913.64 EUR typed: the form's rate, 0.909093,
   #   equals the saved booking's settlement_fx_rate (GET
   #   /api/v1/transactions/:id), which the ledger derives from the two
@@ -191,51 +174,24 @@ defmodule PortfolixirWeb.TransactionSettlementFormTest do
   # - The same trade with 0.9137 typed: the form's amount, 1,923.34, equals
   #   the saved booking's settlement_amount.
   test "the typed amount's rate and the typed rate's amount are the saved booking's",
-       %{conn: conn, world: w, usd: usd} do
-    trade = %{"quantity" => "10", "price" => "210.50"}
+       %{conn: conn, world: world, usd: usd} do
+    view = open(conn, "/transactions")
 
-    saved = fn view, params ->
-      before = Repo.all(Transaction) |> Enum.map(& &1.id)
-
-      view
-      |> element("#transaction-form")
-      |> render_submit(%{"transaction" => form_params(w, usd, Map.merge(trade, params))})
-
-      [tx] = Repo.all(Transaction) |> Enum.reject(&(&1.id in before))
-
-      conn
-      |> recycle()
-      |> put_req_header("accept", "application/json")
-      |> put_req_header("authorization", "Bearer test-api-token")
-      |> get("/api/v1/transactions/#{tx.id}")
-      |> json_response(200)
-      |> Map.fetch!("data")
+    saved = fn ->
+      booking = added(fn -> save(view) end)
+      api_data("/api/v1/transactions/#{booking.id}")
     end
 
-    view = open(conn)
-    change(view, form_params(w, usd, trade), "security_id")
-    typed_amount = %{"settlement_amount" => "1913.64"}
-    change(view, form_params(w, usd, Map.merge(trade, typed_amount)), "settlement_amount")
-    rate = input_value(view, "settlement_fx_rate")
+    view |> record() |> fill(world, usd, price: "210.50") |> change(:settlement_amount, "1913.64")
+    assert settlement(view) == {"1913.64", "0.909093"}
+    assert_decimal(Decimal.new(saved.()["settlement_fx_rate"]), "0.909093")
 
-    booking = saved.(view, Map.put(typed_amount, "settlement_fx_rate", rate))
-
-    assert rate == "0.909093"
-    assert Decimal.equal?(Decimal.new(rate), Decimal.new(booking["settlement_fx_rate"]))
-
-    view |> element("#open-booking") |> render_click()
-    change(view, form_params(w, usd, trade), "security_id")
-    typed_rate = %{"settlement_fx_rate" => "0.9137"}
-    change(view, form_params(w, usd, Map.merge(trade, typed_rate)), "settlement_fx_rate")
-    amount = input_value(view, "settlement_amount")
-
-    booking = saved.(view, Map.put(typed_rate, "settlement_amount", amount))
-
-    assert amount == "1923.34"
-    assert Decimal.equal?(Decimal.new(amount), Decimal.new(booking["settlement_amount"]))
+    view |> record() |> fill(world, usd, price: "210.50") |> change(:settlement_fx_rate, "0.9137")
+    assert settlement(view) == {"1923.34", "0.9137"}
+    assert_decimal(Decimal.new(saved.()["settlement_amount"]), "1923.34")
   end
 
-  # User story (Sprint 40 P3, #1603; R-048, the parity pin):
+  # User story:
   # As the owner who does not read code,
   # I want the rate and the amount the form prefills held against the
   # stored exchange rate the agent reads,
@@ -244,195 +200,111 @@ defmodule PortfolixirWeb.TransactionSettlementFormTest do
   #
   # Acceptance criteria (the registry row `settlement_form.ex prefill/3` in
   # page_figures_have_a_twin_test.exs):
-  # - Period: the stored rate on or before the booking day, 2026-04-01
-  #   (GET /api/v1/exchange_rates: 1 EUR = 1.10 USD, so one USD is
-  #   1 / 1.10 EUR).
-  # - The prefilled rate equals 1 / 1.10 at the form's six places,
-  #   0.909091; the prefilled amount equals the security amount × that
-  #   rate, at the cent: 2,000 USD reads 1,818.18 EUR.
+  # - The stored rate of the booking day (GET /api/v1/exchange_rates) is
+  #   1 EUR = 1.10 USD. The prefilled rate equals 1 / 1.10 at the form's
+  #   six places, 0.909091; the prefilled amount equals the security amount
+  #   × that rate, at the cent: 2,000 USD reads 1,818.18 EUR.
   #
-  # Findings (recorded with P3's report; the row says so):
+  # Findings, stated as they stand:
   # - S2: the amount multiplies the rate already rounded to six places, so
   #   it parts from the stored rate's own conversion once the trade is
   #   large: 100,000 USD prefills 90,909.10 EUR, where 100,000 / 1.10 is
-  #   90,909.09. The assertions state both as they stand.
+  #   90,909.09 (#1608).
   # - S3: saved as prefilled, the booking stores the rate its two amounts
-  #   imply, 1,818.18 / 2,000 = 0.909090, not the 0.909091 the field
-  #   showed; the drawer reopens with 0.90909 (ADR-0015: the rate is not
-  #   sent, the ledger derives it). The help says "suggested", not that the
-  #   saved rate follows from the amounts.
+  #   imply, 1,818.18 / 2,000 = 0.909090, not the 0.909091 the field showed
+  #   (ADR-0015: the rate is not sent, the ledger derives it). The help says
+  #   "suggested", not that the saved rate follows from the amounts.
   test "the prefilled rate and amount are the stored exchange rate's",
-       %{conn: conn, world: w, usd: usd} do
-    [stored] =
+       %{conn: conn, world: world, usd: usd} do
+    [%{"rate" => stored}] =
+      Enum.filter(api_data("/api/v1/exchange_rates"), &(&1["date"] == to_string(@day)))
+
+    eur_per_usd = Decimal.div(Decimal.new(1), Decimal.new(stored))
+    rate = Decimal.round(eur_per_usd, 6)
+
+    in_euros = fn dollars, rate ->
+      dollars |> Decimal.new() |> Decimal.mult(rate) |> Decimal.round(2)
+    end
+
+    view = conn |> open("/transactions") |> record() |> fill(world, usd)
+    assert settlement(view) == {"1818.18", "0.909091"}
+    assert_decimal(rate, "0.909091")
+    assert_decimal(in_euros.("2000", rate), "1818.18")
+
+    # S2: a large trade prefilled, not re-derived from a changed quantity.
+    large =
       conn
-      |> put_req_header("accept", "application/json")
-      |> put_req_header("authorization", "Bearer test-api-token")
-      |> get("/api/v1/exchange_rates")
-      |> json_response(200)
-      |> Map.fetch!("data")
-      |> Enum.filter(&(&1["quote_currency"] == "USD" and &1["date"] <= "2026-04-01"))
+      |> open("/transactions")
+      |> record()
+      |> fill(world, usd, quantity: "1000", price: "100")
 
-    eur_per_usd = Decimal.div(Decimal.new(1), Decimal.new(stored["rate"]))
-    twin_rate = Decimal.round(eur_per_usd, 6)
+    assert settlement(large) == {"90909.10", "0.909091"}
+    assert_decimal(in_euros.("100000", rate), "90909.10")
+    assert_decimal(in_euros.("100000", eur_per_usd), "90909.09")
 
-    view = open(conn)
-    change(view, form_params(w, usd, %{}), "security_id")
-
-    assert Decimal.equal?(Decimal.new(input_value(view, "settlement_fx_rate")), twin_rate)
-
-    assert Decimal.equal?(
-             Decimal.new(input_value(view, "settlement_amount")),
-             Decimal.round(Decimal.mult(Decimal.new("2000"), twin_rate), 2)
-           )
-
-    assert input_value(view, "settlement_amount") == "1818.18"
-
-    # S2, as it stands: the rounded rate times a large trade.
-    # The pair re-chosen prefills afresh (prefill/3, not the quantity's
-    # re-derivation through product/2, which multiplies the same field).
-    large = %{"quantity" => "1000", "price" => "100"}
-    change(view, form_params(w, usd, large), "security_id")
-
-    assert input_value(view, "settlement_amount") == "90909.10"
-
-    assert Decimal.equal?(
-             Decimal.round(Decimal.mult(Decimal.new("100000"), twin_rate), 2),
-             Decimal.new("90909.10")
-           )
-
-    assert Decimal.equal?(
-             Decimal.round(Decimal.mult(Decimal.new("100000"), eur_per_usd), 2),
-             Decimal.new("90909.09")
-           )
-
-    # S3, as it stands: saved as prefilled, the booking keeps the rate its
-    # amounts imply.
-    change(view, form_params(w, usd, %{}), "security_id")
-
-    view
-    |> element("#transaction-form")
-    |> render_submit(%{
-      "transaction" =>
-        form_params(w, usd, %{
-          "settlement_amount" => input_value(view, "settlement_amount"),
-          "settlement_fx_rate" => input_value(view, "settlement_fx_rate")
-        })
-    })
-
-    [tx] = Repo.all(Transaction)
-
-    booking =
-      conn
-      |> recycle()
-      |> put_req_header("accept", "application/json")
-      |> put_req_header("authorization", "Bearer test-api-token")
-      |> get("/api/v1/transactions/#{tx.id}")
-      |> json_response(200)
-      |> Map.fetch!("data")
-
-    assert Decimal.equal?(Decimal.new(booking["settlement_amount"]), Decimal.new("1818.18"))
-    assert Decimal.equal?(Decimal.new(booking["settlement_fx_rate"]), Decimal.new("0.909090"))
-    refute Decimal.equal?(Decimal.new(booking["settlement_fx_rate"]), twin_rate)
+    # S3: saved as prefilled.
+    booking = added(fn -> save(view) end)
+    read = api_data("/api/v1/transactions/#{booking.id}")
+    assert_decimal(Decimal.new(read["settlement_amount"]), "1818.18")
+    assert_decimal(Decimal.new(read["settlement_fx_rate"]), "0.909090")
   end
 
-  # User story (Sprint 19 PR γ U3, the sweep):
-  # As a German-speaking operator booking a cross-currency buy,
-  # I want the sentence that says where the rate came from to name the day
-  # as DD.MM.YYYY,
-  # so that the hint reads its date as the history does, while the date
-  # field above it keeps the ISO I type.
+  # User story:
+  # As the operator booking on a day without a stored rate,
+  # I want the form to say so and ask for the statement's figure,
+  # so that no booking is saved on a rate nobody gave.
+  test "without a stored rate the fieldset asks for the statement's figure",
+       %{conn: conn, world: world, usd: usd} do
+    view = conn |> open("/transactions") |> record() |> fill(world, usd, date: "2024-06-10")
+
+    assert text(view, "#settlement-help") =~ "No stored exchange rate on or before"
+    assert settlement(view) == {nil, nil}
+
+    save(view)
+    assert Repo.all(Transaction) == []
+
+    assert text(view, @settlement_error) ==
+             "is required when the security and the cash account differ in currency"
+
+    assert said(view) == "The settlement amount is missing."
+  end
+
+  # User story:
+  # As the operator who booked a cross-currency buy in the wrong security,
+  # I want it to open with its settlement and to lose it with the pair,
+  # so that a booking in one currency keeps no amount its new figures do
+  # not give.
   #
   # Acceptance criteria:
-  # - The hint reads "… am oder vor dem 01.04.2026 …" for a date field of
-  #   "2026-04-01".
-  # - The date field keeps "2026-04-01".
-  # - English keeps ISO, with non-breaking hyphens, so it never breaks.
-  test "the settlement hint names the booking day in the page's language",
-       %{conn: conn, world: w, usd: usd} do
-    {:ok, view, _html} = live(conn, "/transactions?locale=de")
-    view |> element("#open-booking") |> render_click()
-    change(view, form_params(w, usd, %{}), "security_id")
-
-    hint =
-      view
-      |> element("#settlement-fieldset")
-      |> render()
-      |> Floki.parse_fragment!()
-      |> Floki.text()
-
-    assert hint =~ "01.04.2026"
-    refute hint =~ ~r/2026.04.01/u
-    assert input_value(view, "date") == "2026-04-01"
-
-    # A date field that does not read as a date yet (U3 review, finding 6)
-    # is said as typed, its hyphens kept whole.
-    change(view, form_params(w, usd, %{"date" => "2026-04"}), "date")
-
-    assert has_element?(
-             view,
-             "#settlement-fieldset",
-             "Kein gespeicherter Wechselkurs am oder vor dem 2026‑04 —"
-           )
-
-    view = open(conn)
-    change(view, form_params(w, usd, %{}), "security_id")
-    assert has_element?(view, "#settlement-fieldset", "2026‑04‑01")
-  end
-
-  test "a same-currency booking shows no settlement fieldset", %{conn: conn, world: w, eur: eur} do
-    view = open(conn)
-    change(view, form_params(w, eur, %{}), "security_id")
-
-    refute has_element?(view, "#settlement-fieldset")
-
-    view
-    |> element("#transaction-form")
-    |> render_submit(%{"transaction" => form_params(w, eur, %{})})
-
-    [tx] = Repo.all(Transaction)
-    assert tx.currency_code == "EUR"
-    assert is_nil(tx.settlement_amount)
-  end
-
-  test "without a stored rate the fieldset asks for the statement's figure",
-       %{conn: conn, world: w, usd: usd} do
-    view = open(conn)
-    params = form_params(w, usd, %{"date" => "2026-03-01"})
-    change(view, params, "date")
-
-    assert has_element?(view, "#settlement-fieldset", "No stored exchange rate")
-    assert input_value(view, "settlement_amount") in [nil, ""]
-
-    html = view |> element("#transaction-form") |> render_submit(%{"transaction" => params})
-
-    assert Repo.all(Transaction) == []
-    assert html =~ ~s(id="tx-error-settlement_amount")
-  end
-
-  test "editing a cross-currency booking opens with its settlement",
-       %{conn: conn, world: w, usd: usd} do
-    {:ok, tx} =
-      Ledger.create_transaction(Portfolixir.Actor.owner_ui(), %{
-        portfolio_id: w.portfolio.id,
-        securities_account_id: w.depot.id,
-        cash_account_id: w.cash.id,
-        security_id: usd.id,
-        type: "buy",
-        date: ~D[2026-04-01],
+  # - The drawer opens with the stored settlement amount and rate.
+  # - Moved to a security in the account's currency, the booking has no
+  #   settlement, and its cash is the one the new figures give:
+  #   5 × 10 + 1 = 51.00 EUR.
+  test "a stored booking opens with its settlement and loses it with the pair",
+       %{conn: conn, world: world, usd: usd, eur: eur} do
+    buy =
+      cross_trade!(world, usd,
         quantity: "10",
         price: "200",
-        currency_code: "USD",
-        security_amount: "2000",
-        settlement_amount: "1818.18",
-        gross_amount: "1818.18"
-      })
+        fees: "1",
+        settled: "1818.18",
+        gross: "1819.18",
+        date: @day
+      )
 
-    {:ok, view, _html} = live(conn, "/transactions")
-    render_click(view, "edit_transaction", %{"id" => to_string(tx.id)})
+    view = conn |> open("/transactions") |> edit(buy)
+    assert settlement(view) == {"1818.18", "0.90909"}
 
-    assert has_element?(view, "#settlement-fieldset")
-    assert input_value(view, "settlement_amount") == "1818.18"
-    assert input_value(view, "settlement_fx_rate") == "0.90909"
+    change(view, :security_id, eur.id)
+    refute has_element?(view, @fieldset)
+    view |> change(:quantity, "5") |> change(:price, "10") |> save()
+
+    saved = stored(buy)
+    assert {saved.security_id, saved.currency_code} == {eur.id, "EUR"}
+    assert_decimal(saved.gross_amount, "51")
+
+    assert {saved.settlement_amount, saved.security_amount, saved.settlement_fx_rate} ==
+             {nil, nil, nil}
   end
 
   # User story (docs/handbook/transactions.md, "Correcting a booking"; ADR-0015:
@@ -450,145 +322,79 @@ defmodule PortfolixirWeb.TransactionSettlementFormTest do
   # - The amount typed in GBP is saved and the GBP account pays it.
   # - A second EUR depot keeps the amount as stored.
   test "a depot in another currency asks for the settlement in it",
-       %{conn: conn, world: w, usd: usd} do
-    gbp = add_depot(w.portfolio, cash_name: "SF GBP", depot_name: "SF 2", cash_currency: "GBP")
-    euro = add_depot(w.portfolio, cash_name: "SF EUR 2", depot_name: "SF 3")
+       %{conn: conn, world: world, usd: usd} do
+    gbp = add_depot(world.portfolio, cash_name: "GBP", depot_name: "SF 2", cash_currency: "GBP")
+    euro = add_depot(world.portfolio, cash_name: "EUR 2", depot_name: "SF 3")
 
-    tx =
-      cross_trade!(w, usd,
+    buy =
+      cross_trade!(world, usd,
         quantity: "10",
         price: "200",
         settled: "1818.18",
         gross: "1818.18",
-        date: ~D[2026-04-01]
+        date: @day
       )
 
-    stored = Repo.get!(Transaction, tx.id)
+    before = stored(buy)
+    open_edit = fn -> conn |> open("/transactions") |> edit(buy) end
 
-    to_depot = fn view, depot, fields ->
-      depot = %{"securities_account_id" => to_string(depot.id)}
-      form(view, "#transaction-form", %{"transaction" => Map.merge(depot, fields)})
+    view = change(open_edit.(), :securities_account_id, gbp.depot.id)
+    assert text(view, "#{@fieldset} legend") =~ "Settlement in GBP"
+    assert settlement(view) == {nil, nil}
+
+    for unanswered <- [view, open_edit.()] do
+      save(unanswered, securities_account_id: gbp.depot.id)
+      assert has_element?(unanswered, @settlement_error)
+      assert stored(buy) == before
     end
 
-    choose = fn view, depot ->
-      view
-      |> to_depot.(depot, %{})
-      |> render_change(%{"_target" => ["transaction", "securities_account_id"]})
-    end
+    put_rate!("GBP", @day, "0.85")
 
-    edit = fn ->
-      {:ok, view, _html} = live(conn, "/transactions")
-      render_click(view, "edit_transaction", %{"id" => to_string(tx.id)})
-      view
-    end
+    view = change(open_edit.(), :securities_account_id, gbp.depot.id)
+    assert input(view, :settlement_amount) == "1545.45"
+    assert text(view, "#settlement-help") =~ "Rate suggested from the stored exchange rates"
 
-    view = edit.()
-    choose.(view, gbp.depot)
+    view = change(open_edit.(), :securities_account_id, euro.depot.id)
+    assert input(view, :settlement_amount) == "1818.18"
 
-    assert has_element?(view, "#settlement-fieldset legend", "Settlement in GBP")
-    assert input_value(view, "settlement_amount") in [nil, ""]
-    assert input_value(view, "settlement_fx_rate") in [nil, ""]
-
-    for unanswered <- [view, edit.()] do
-      unanswered |> to_depot.(gbp.depot, %{}) |> render_submit()
-      assert has_element?(unanswered, "#tx-error-settlement_amount")
-      assert Repo.get!(Transaction, tx.id) == stored
-    end
-
-    {:ok, _} =
-      Fx.upsert_many([
-        %{
-          base_currency: "EUR",
-          quote_currency: "GBP",
-          date: ~D[2026-04-01],
-          rate: "0.85",
-          source: "manual"
-        }
-      ])
-
-    view = edit.()
-    choose.(view, gbp.depot)
-    assert input_value(view, "settlement_amount") == "1545.45"
-    assert has_element?(view, "#settlement-help", "Rate suggested from the stored exchange rates")
-
-    view = edit.()
-    choose.(view, euro.depot)
-    assert input_value(view, "settlement_amount") == "1818.18"
-
-    choose.(view, gbp.depot)
-
-    view
-    |> to_depot.(gbp.depot, %{"settlement_amount" => "1540.00"})
-    |> render_submit()
+    view |> change(:securities_account_id, gbp.depot.id) |> save(settlement_amount: "1540.00")
 
     refute has_element?(view, "#booking-drawer")
-    saved = Repo.get!(Transaction, tx.id)
+    saved = stored(buy)
     assert saved.cash_account_id == gbp.cash.id
-    assert Decimal.equal?(saved.settlement_amount, Decimal.new("1540.00"))
-    assert Decimal.equal?(saved.gross_amount, Decimal.new("1540.00"))
-    assert Decimal.equal?(saved.settlement_fx_rate, Decimal.new("0.77"))
+    assert_decimal(saved.settlement_amount, "1540")
+    assert_decimal(saved.gross_amount, "1540")
+    assert_decimal(saved.settlement_fx_rate, "0.77")
   end
 
-  # User story (#395, the importer's account-currency form):
-  # As the operator correcting the note of an imported USD trade,
-  # I want the edit to leave its figures alone,
-  # so that a row the importer booked in the account's currency (price in
-  # EUR, its settlement legs stored) is not re-read as a USD booking.
+  # User story:
+  # As the operator correcting an imported USD trade,
+  # I want the edit to leave its settlement alone,
+  # so that a row the importer booked in the account's currency is not read
+  # as a USD booking.
   #
   # Acceptance criteria:
-  # - Such a row opens without the settlement fieldset, its currency line
-  #   naming the account's currency.
-  # - Saving a note keeps its currency, price and settlement legs.
-  test "an imported account-currency row edits as it was booked",
-       %{conn: conn, world: w, usd: usd} do
-    {:ok, tx} =
-      Ledger.create_transaction(Portfolixir.Actor.owner_ui(), %{
-        portfolio_id: w.portfolio.id,
-        securities_account_id: w.depot.id,
-        cash_account_id: w.cash.id,
-        security_id: usd.id,
-        type: "buy",
-        date: ~D[2026-04-01],
-        quantity: "10",
-        price: "181.818",
-        currency_code: "EUR",
-        security_amount: "2000",
-        settlement_amount: "1818.18",
-        gross_amount: "1818.18"
-      })
+  # - It opens without a settlement, its currency line naming the account's.
+  # - A note changes nothing else; a corrected fee moves the cash with it
+  #   and leaves the settlement, so the two still agree.
+  test "an imported row in the account's currency is corrected as it was booked",
+       %{conn: conn, world: world, usd: usd} do
+    imported = import_in_euros!(world, usd)
+    before = figures(imported)
+    view = open(conn, "/transactions")
 
-    {:ok, view, _html} = live(conn, "/transactions")
-    render_click(view, "edit_transaction", %{"id" => to_string(tx.id)})
+    edit(view, imported)
+    refute has_element?(view, @fieldset)
+    assert text(view, @currency) == "Currency: EUR"
+    assert input(view, :settlement_mode) == "account"
 
-    refute has_element?(view, "#settlement-fieldset")
-    assert has_element?(view, ~s([data-role="derived-currency"]), "EUR")
-
-    form =
-      view
-      |> render()
-      |> Floki.parse_document!()
-      |> Floki.find("#transaction-form input, #transaction-form select option[selected]")
-
-    assert Floki.attribute(form, ~s(input[name="transaction[settlement_mode]"]), "value") ==
-             ["account"]
-
-    view
-    |> element("#transaction-form")
-    |> render_submit(%{
-      "transaction" =>
-        form_params(w, usd, %{
-          "price" => "181.818",
-          "notes" => "re-read",
-          "settlement_mode" => "account"
-        })
-    })
-
-    saved = Repo.get!(Transaction, tx.id)
-    assert saved.notes == "re-read"
-    assert saved.currency_code == "EUR"
-    assert Decimal.equal?(saved.price, Decimal.new("181.818"))
-    assert Decimal.equal?(saved.settlement_amount, Decimal.new("1818.18"))
-    assert Decimal.equal?(saved.security_amount, Decimal.new("2000"))
+    for {typed, moved} <- [
+          {[notes: "checked"], %{notes: "checked"}},
+          {[fees: "2"], %{notes: "checked", fees: "2", gross_amount: "1820.18"}}
+        ] do
+      view |> edit(imported) |> save(typed)
+      assert {typed, figures(imported)} == {typed, Map.merge(before, moved)}
+    end
   end
 
   # User story (docs/handbook/transactions.md, "Correcting a booking"):
@@ -603,244 +409,155 @@ defmodule PortfolixirWeb.TransactionSettlementFormTest do
   #   refused, naming the currencies the trade could be booked in, and
   #   nothing is stored, as the API's PATCH answers.
   # - Another EUR depot takes the trade with every figure as stored.
-  test "an imported account-currency row moves only to a depot in its currency",
-       %{conn: conn, world: w, usd: usd} do
-    {:ok, tx} =
-      Ledger.create_transaction(Portfolixir.Actor.owner_ui(), %{
-        portfolio_id: w.portfolio.id,
-        securities_account_id: w.depot.id,
-        cash_account_id: w.cash.id,
-        security_id: usd.id,
-        type: "buy",
-        date: ~D[2026-04-01],
-        quantity: "10",
-        price: "181.818",
-        currency_code: "EUR",
-        security_amount: "2000",
-        settlement_amount: "1818.18",
-        gross_amount: "1818.18"
-      })
+  test "an imported row in the account's currency moves only to a depot in it",
+       %{conn: conn, world: world, usd: usd} do
+    imported = import_in_euros!(world, usd)
+    before = figures(imported)
 
-    stored = Repo.get!(Transaction, tx.id)
+    move = fn currency ->
+      names = [cash_name: "Cash #{currency} 2", depot_name: "Depot #{currency} 2"]
+      target = add_depot(world.portfolio, [cash_currency: currency] ++ names)
+      view = conn |> open("/transactions") |> edit(imported)
 
-    save_on = fn currency ->
-      depot =
-        add_depot(w.portfolio,
-          cash_name: "SF Move #{currency}",
-          depot_name: "SF Move Depot #{currency}",
-          cash_currency: currency
-        )
-
-      {:ok, view, _html} = live(conn, "/transactions")
-      render_click(view, "edit_transaction", %{"id" => to_string(tx.id)})
-      chosen = %{"transaction" => %{"securities_account_id" => to_string(depot.depot.id)}}
-
-      view
-      |> form("#transaction-form", chosen)
-      |> render_change(%{"_target" => ["transaction", "securities_account_id"]})
-
-      assert has_element?(view, ~s([data-role="derived-currency"]), "Currency: EUR")
-      view |> form("#transaction-form", chosen) |> render_submit()
-      {view, depot}
+      change(view, :securities_account_id, target.depot.id)
+      assert text(view, @currency) == "Currency: EUR"
+      {save(view), target}
     end
 
     for {currency, refusal} <- [
           {"GBP", "must be USD (the security's currency) or GBP (the cash account's)"},
           {"USD", "must be USD (the currency of the security and of its cash account)"}
         ] do
-      {view, _depot} = save_on.(currency)
+      {view, _target} = move.(currency)
       assert has_element?(view, "#booking-drawer")
-      assert view |> render() |> String.replace("&#39;", "'") =~ refusal
-      assert Repo.get!(Transaction, tx.id) == stored
+      assert said(view) =~ refusal
+      assert figures(imported) == before
     end
 
-    {view, euro} = save_on.("EUR")
+    {view, euro} = move.("EUR")
     refute has_element?(view, "#booking-drawer")
 
-    moved = Repo.get!(Transaction, tx.id)
-    assert moved.securities_account_id == euro.depot.id
-    assert moved.cash_account_id == euro.cash.id
-
-    for field <- [
-          :currency_code,
-          :quantity,
-          :price,
-          :gross_amount,
-          :settlement_amount,
-          :security_amount,
-          :settlement_fx_rate
-        ],
-        do: assert(Map.fetch!(moved, field) == Map.fetch!(stored, field))
+    assert figures(imported) ==
+             %{before | securities_account_id: euro.depot.id, cash_account_id: euro.cash.id}
   end
 
-  # Acceptance criteria (closing act, correctness and edge-case hunters —
-  # risk-tier: each of these moved money without a word):
-  # - Typing the settlement amount before quantity and price does not crash
-  #   the page.
-  # - The figure the operator typed last is kept: after the amount, a changed
-  #   quantity or price re-derives the rate, never the amount; a note, fees
-  #   or a date re-derive nothing (the amount used to move by a cent on every
-  #   keystroke).
-  test "the typed settlement amount is kept, and typing it first does not crash",
-       %{conn: conn, world: w, usd: usd} do
-    view = open(conn)
+  # User story (ADR-0015, amendment of 2026-11-01):
+  # As the operator correcting an imported buy of a USD security paid from
+  # my EUR account, stored in EUR because the import had no USD rate,
+  # I want the drawer to open it in EUR and save it in EUR,
+  # so that a note or a corrected typo never books 80.00 EUR again as
+  # 80.00 USD.
+  #
+  # Acceptance criteria:
+  # - The drawer shows "Preis (EUR)" with the stored 80, "Währung: EUR", no
+  #   settlement, and a note that names the rate backfill.
+  # - A save without a change moves nothing, one with a note the note alone,
+  #   on the row and in the API's read of it.
+  # - A price of 81 stores 81.00 EUR and the cash the drawer prefills,
+  #   816.00 EUR, and nothing else (ADR-0053, amendment of 2026-11-02).
+  # - After the rate backfill the row opens with its settlement, read off
+  #   the stated cash: 816.00 − 6.00 = 810.00 EUR, at 1.25 USD per EUR
+  #   1,012.50 USD.
+  test "a row without its settlement is corrected in the currency it is stored in",
+       %{conn: conn, world: world, usd: usd} do
+    legless = import_legless!(world, usd)
+    before = figures(legless)
+    path = "/api/v1/transactions/#{legless.id}"
+    read = fn -> path |> api_data() |> Map.drop(["notes", "updated_at"]) end
+    api_before = read.()
 
-    blank =
-      form_params(w, usd, %{"quantity" => "", "price" => "", "settlement_amount" => "1818.18"})
+    view = conn |> german() |> open("/transactions") |> edit(legless)
+    labels = texts(view, "#transaction-form label > span")
 
-    change(view, blank, "settlement_amount")
-    assert input_value(view, "settlement_amount") == "1818.18"
+    refute has_element?(view, @fieldset)
+    assert "Preis (EUR)" in labels
+    assert "Betrag (EUR)" in labels
+    assert {input(view, :price), input(view, :gross_amount)} == {"80", "806"}
+    assert text(view, @currency) == "Währung: EUR"
 
-    typed = form_params(w, usd, %{"settlement_amount" => "1818.18"})
-    change(view, typed, "price")
-    assert input_value(view, "settlement_amount") == "1818.18"
-    assert input_value(view, "settlement_fx_rate") == "0.90909"
+    note = text(view, "[data-role='legless-booking']")
+    assert note =~ "In EUR gebucht — das Wertpapier notiert in USD"
+    assert note =~ "Cashflow → „Trades“"
 
-    for target <- ["notes", "fees", "date"] do
-      change(
-        view,
-        Map.merge(typed, %{
-          "settlement_fx_rate" => "0.90909",
-          "notes" => "Broker 42",
-          "fees" => "4,90"
-        }),
-        target
-      )
+    save(view)
+    assert figures(legless) == before
 
-      assert input_value(view, "settlement_amount") == "1818.18", "#{target} moved the amount"
-    end
+    view |> edit(legless) |> save(notes: "checked against the statement")
+    assert figures(legless) == %{before | notes: "checked against the statement"}
+    assert read.() == api_before
+
+    view |> edit(legless) |> change(:price, "81")
+    assert input(view, :gross_amount) == "816,00"
+    save(view)
+
+    assert figures(legless) ==
+             %{before | notes: "checked against the statement", price: "81", gross_amount: "816"}
+
+    put_rate!("USD", Date.add(@day, 1), "1.25")
+    {:ok, %{updated: 1}} = SettlementBackfill.run(Actor.system_job("settlement_backfill"))
+
+    backfilled = figures(legless)
+    assert backfilled.currency_code == "EUR"
+    assert {backfilled.settlement_amount, backfilled.security_amount} == {"810", "1012.5"}
+
+    view = conn |> open("/transactions") |> edit(legless)
+    refute has_element?(view, "[data-role='legless-booking']")
+    assert input(view, :settlement_mode) == "account"
   end
 
-  # Acceptance criteria (closing act, edge-case hunter — risk-tier): an edit
-  # that turns a cross-currency booking into a same-currency one leaves no
-  # settlement legs and no stale cash amount behind; the cash follows the new
-  # quantity, price and fees.
-  test "leaving the cross-currency pair clears the settlement legs",
-       %{conn: conn, world: w, usd: usd, eur: eur} do
-    {:ok, tx} =
-      Ledger.create_transaction(Portfolixir.Actor.owner_ui(), %{
-        portfolio_id: w.portfolio.id,
-        securities_account_id: w.depot.id,
-        cash_account_id: w.cash.id,
-        security_id: usd.id,
-        type: "buy",
-        date: ~D[2026-04-01],
-        quantity: "10",
-        price: "200",
-        fees: "1",
-        currency_code: "USD",
-        security_amount: "2000",
-        settlement_amount: "1818.18",
-        gross_amount: "1819.18"
-      })
+  # User story (ADR-0015, amendment of 2026-11-01, point 2):
+  # As the operator of a row stored without its settlement,
+  # I want the server to hold its currency, not a field of the form,
+  # so that no save turns 80.00 EUR into 80.00 USD.
+  test "a row without its settlement keeps its currency whatever a save carries",
+       %{conn: conn, world: world, usd: usd} do
+    legless = import_legless!(world, usd)
+    before = figures(legless)
+    view = conn |> open("/transactions") |> edit(legless)
 
-    {:ok, view, _html} = live(conn, "/transactions")
-    render_click(view, "edit_transaction", %{"id" => to_string(tx.id)})
+    fields = %{
+      "type" => "buy",
+      "date" => "2024-06-12",
+      "securities_account_id" => to_string(world.depot.id),
+      "security_id" => to_string(usd.id),
+      "quantity" => "10",
+      "price" => "80",
+      "fees" => "5",
+      "taxes" => "1",
+      "settlement_amount" => "640",
+      "settlement_fx_rate" => "0.8"
+    }
 
-    view
-    |> element("#transaction-form")
-    |> render_submit(%{
-      "transaction" =>
-        form_params(w, eur, %{
-          "quantity" => "5",
-          "price" => "10",
-          "fees" => "1",
-          "settlement_mode" => "security"
-        })
-    })
+    render_change(view, "form_changed", %{"transaction" => fields})
+    refute has_element?(view, @fieldset)
+    refute "settlement_amount" in fields(view)
 
-    saved = Repo.get!(Transaction, tx.id)
-    assert saved.currency_code == "EUR"
-    assert is_nil(saved.settlement_amount)
-    assert is_nil(saved.security_amount)
-    assert is_nil(saved.settlement_fx_rate)
-    assert is_nil(saved.gross_amount)
+    render_submit(view, "save_transaction", %{"transaction" => fields})
+    assert figures(legless) == before
   end
 
-  # Acceptance criteria (closing act, edge-case hunter): an imported row in
-  # the account-currency form can have its fees corrected in the form — its
-  # cash amount follows its stored settlement, so the guard holds.
-  test "an imported account-currency row's fees can be corrected",
-       %{conn: conn, world: w, usd: usd} do
-    {:ok, tx} =
-      Ledger.create_transaction(Portfolixir.Actor.owner_ui(), %{
-        portfolio_id: w.portfolio.id,
-        securities_account_id: w.depot.id,
-        cash_account_id: w.cash.id,
-        security_id: usd.id,
-        type: "buy",
-        date: ~D[2026-04-01],
-        quantity: "10",
-        price: "181.818",
-        fees: "1",
-        currency_code: "EUR",
-        security_amount: "2000",
-        settlement_amount: "1818.18",
-        gross_amount: "1819.18"
-      })
-
-    {:ok, view, _html} = live(conn, "/transactions")
-    render_click(view, "edit_transaction", %{"id" => to_string(tx.id)})
-
-    view
-    |> element("#transaction-form")
-    |> render_submit(%{
-      "transaction" =>
-        form_params(w, usd, %{
-          "price" => "181.818",
-          "fees" => "2",
-          "settlement_mode" => "account",
-          "settlement_amount" => "1818.18"
-        })
-    })
-
-    saved = Repo.get!(Transaction, tx.id)
-    assert Decimal.equal?(saved.fees, Decimal.new("2"))
-    assert Decimal.equal?(saved.gross_amount, Decimal.new("1820.18"))
-    assert Decimal.equal?(saved.settlement_amount, Decimal.new("1818.18"))
+  # 10 at 80.00 EUR of the USD `security`, fees 5.00, taxes 1.00, cash
+  # 806.00, imported while its day had no stored rate.
+  defp import_legless!(world, security) do
+    import_in_euros!(world, security,
+      date: Date.add(@day, 1),
+      price: "80",
+      fees: "5",
+      taxes: "1",
+      gross_amount: "806.00",
+      security_amount: nil,
+      settlement_amount: nil
+    )
   end
 
-  # Acceptance criteria (closing act, edge-case hunter):
-  # - A cross-currency buy at price 0 (a spin-off, a free allotment) books:
-  #   no cash moves, so there is no cash amount to record.
-  # - A sale whose fees and taxes exceed its settlement is refused on the
-  #   settlement field the form shows, not on a field it does not have.
-  test "a zero-price buy books, and a sale netting below zero is named",
-       %{conn: conn, world: w, usd: usd} do
-    view = open(conn)
-
-    view
-    |> element("#transaction-form")
-    |> render_submit(%{
-      "transaction" =>
-        form_params(w, usd, %{
-          "price" => "0",
-          "settlement_amount" => "0",
-          "settlement_fx_rate" => "0.909091"
-        })
-    })
-
-    assert [free] = Repo.all(Transaction)
-    assert Decimal.equal?(free.price, Decimal.new("0"))
-    assert is_nil(free.gross_amount)
-
-    view |> element("#open-booking") |> render_click()
-
-    html =
-      view
-      |> element("#transaction-form")
-      |> render_submit(%{
-        "transaction" =>
-          form_params(w, usd, %{
-            "type" => "sell",
-            "quantity" => "1",
-            "price" => "5",
-            "fees" => "9,90",
-            "settlement_amount" => "4,55"
-          })
-      })
-
-    assert html =~ ~s(id="tx-error-settlement_amount")
-    assert length(Repo.all(Transaction)) == 1
+  # Every field a correction could move, the figures as plain text.
+  defp figures(row) do
+    row
+    |> stored()
+    |> Map.take(Transaction.__schema__(:fields) -- [:updated_at])
+    |> Map.new(fn
+      {field, %Decimal{} = value} -> {field, digits(value)}
+      field_and_value -> field_and_value
+    end)
   end
 end

@@ -163,6 +163,33 @@ defmodule PortfolixirWeb.SecuritiesTradesTabTest do
                "included"
   end
 
+  # User story (#1369; ADR-0010):
+  # As a local portfolio maintainer reading the Trades tab of a security
+  # without a quote,
+  # I want its open lots priced at the last own trade price, the source and
+  # its date beside the price, and every result column following,
+  # so that the tab reads the figure the holdings and Wealth show instead of
+  # "—".
+  test "the open lots of a security without a quote count at its last trade price",
+       %{conn: conn} do
+    world = base_world(name: "Helios Tab")
+    helios = create_security!(name: "Helios Example SE", ticker: "HLX")
+    buy!(world, helios, quantity: "15", price: "18.00", date: ~D[2025-02-12])
+    buy!(world, helios, quantity: "5", price: "19.20", date: ~D[2025-03-14])
+
+    {:ok, view, _html} = live(de_conn(conn), "/securities/#{helios.id}?tab=trades")
+
+    assert [table] = Floki.find(document(view), "#detail-tab-panel-trades .detail-trades-table")
+
+    assert for(row <- Floki.find(table, "tbody tr"), do: Enum.map(Floki.find(row, "td"), &text/1)) ==
+             [
+               ["12.02.2025", "15,0000", "18,00", "19,20 Handelspreis · 14.03.2025", "+18,00"] ++
+                 ["+6,7%", "+18,00", "0,00", "+18,00 EUR"],
+               ["14.03.2025", "5,0000", "19,20", "19,20 Handelspreis · 14.03.2025", "0,00"] ++
+                 ["0,0%", "0,00", "0,00", "0,00 EUR"]
+             ]
+  end
+
   # Acceptance criteria (board N2, a trade held long enough that no rate
   # solves — a total loss):
   # - The p. a. cell is the same muted dash, with the solver's reason.

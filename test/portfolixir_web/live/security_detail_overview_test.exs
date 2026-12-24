@@ -400,6 +400,27 @@ defmodule PortfolixirWeb.SecurityDetailOverviewTest do
     refute Floki.raw_html(unrealised) =~ " %"
   end
 
+  # User story (#1149, Sprint 21 γ4; board 04 ③): As the operator reading a
+  # security's Overview tab, I want an unrealised result of -0.004 EUR to
+  # read "0.00" in body ink, so that a figure that reads zero is not
+  # coloured as a loss.
+  test "an unrealised result that reads zero is in body ink", %{conn: conn} do
+    world = WorldFixtures.base_world()
+    security = WorldFixtures.create_security!(name: "Level Freight SE", ticker: "LVLF")
+    today = Portfolixir.Clock.today()
+
+    WorldFixtures.deposit!(world, "1000", Date.add(today, -10))
+    bought = [quantity: "1", price: "100.008", date: Date.add(today, -10)]
+    WorldFixtures.buy!(world, security, bought)
+    WorldFixtures.put_quote!(security, today, "100.004")
+
+    {:ok, view, _html} = live(conn, "/securities/#{security.id}")
+
+    unrealised = figure(view, "overview-unrealised")
+    assert unrealised |> Floki.find("dd") |> Floki.text() =~ ~r/^\s*0\.00\s/
+    assert class_of(unrealised, "dd") =~ "is-flat"
+  end
+
   # User story (#1201, Sprint 21 γ2; board 02, ⑦ and found while drawing 4):
   # As the operator scanning the securities list, I want its Tagesänderung %,
   # Performance 1M and Performance 1J columns and the phone row's day change

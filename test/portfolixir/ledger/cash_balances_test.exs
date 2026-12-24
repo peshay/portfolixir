@@ -1,132 +1,95 @@
 defmodule Portfolixir.Ledger.CashBalancesTest do
+  # The cash balances read from stored bookings. What each kind moves, and the
+  # fold over it, is projection_test.
   use Portfolixir.DataCase, async: true
 
-  import Portfolixir.WorldFixtures, only: [base_world: 1, create_security!: 1]
+  import Portfolixir.Assertions, only: [digits: 1]
 
+  import Portfolixir.WorldFixtures,
+    only: [
+      base_world: 1,
+      book_cash!: 4,
+      book_cash!: 5,
+      buy!: 3,
+      cash!: 2,
+      cash_transfer!: 5,
+      create_security!: 1,
+      delivery!: 5,
+      deposit!: 3,
+      sell!: 3
+    ]
+
+  alias Portfolixir.Actor
   alias Portfolixir.Ledger
-  alias Portfolixir.Portfolios
+
+  setup do
+    world = base_world(name: "Balances", cash_name: "Giro", depot_name: "Depot")
+    %{world: world, savings: cash!(world.portfolio, "Savings")}
+  end
+
+  defp balances(opts \\ []) do
+    Map.new(Ledger.cash_balances(opts), fn {id, balance} -> {id, digits(balance)} end)
+  end
 
   # User story:
   # As a local portfolio maintainer (and the LLM working a depot),
   # I want each cash account's balance derived from the ledger,
   # so that I can reason about cash quote and floors without storing balances.
+  #
+  # Acceptance criteria:
+  # - The balance sums every stored booking that moves the account, each kind
+  #   in its own direction, a trade with its fees and taxes; a delivery moves
+  #   shares only.
+  # - A portfolio's read has its own accounts and no others.
+  test "a balance sums an account's stored bookings", %{world: world, savings: savings} do
+    security = create_security!(name: "Synthetic Co", ticker: nil)
+    day = ~D[2026-04-01]
+    deposit!(world, "1000", day)
+    buy!(world, security, quantity: "10", price: "50", fees: "5", taxes: "2", date: day)
+    sell!(world, security, quantity: "4", price: "60", fees: "3", taxes: "1", date: day)
+    book_cash!(world, "dividend", "30", day, security_id: security.id)
 
-  defp setup_world do
-    world = base_world(name: "Test Portfolio", cash_name: "Cash", depot_name: "Depot")
-    security = create_security!(name: "Test Security", ticker: nil, asset_class: "equity")
+    for {kind, amount} <- [interest: 8, fee: 4, tax: 6, tax_refund: 2, removal: 100],
+        do: book_cash!(world, "#{kind}", amount, day)
 
-    {:ok, cash_b} =
-      Portfolios.create_cash_account(Portfolixir.Actor.owner_ui(), %{
-        portfolio_id: world.portfolio.id,
-        name: "Cash 2",
-        currency_code: "EUR"
-      })
-
-    Map.merge(world, %{security: security, cash_b: cash_b})
-  end
-
-  defp create!(w, attrs) do
-    base = %{portfolio_id: w.portfolio.id, date: ~D[2026-04-01], currency_code: "EUR"}
-    {:ok, _} = Ledger.create_transaction(Portfolixir.Actor.owner_ui(), Map.merge(base, attrs))
-  end
-
-  defp dec(value), do: Decimal.new(value)
-
-  test "sums every cash-affecting kind with the direction implied by the type" do
-    w = setup_world()
-
-    create!(w, %{type: "deposit", cash_account_id: w.cash.id, gross_amount: dec("1000")})
-
-    create!(w, %{
-      type: "buy",
-      security_id: w.security.id,
-      securities_account_id: w.depot.id,
-      cash_account_id: w.cash.id,
-      quantity: dec("10"),
-      price: dec("50"),
-      fees: dec("5"),
-      taxes: dec("2"),
-      gross_amount: dec("507")
-    })
-
-    create!(w, %{
-      type: "sell",
-      security_id: w.security.id,
-      securities_account_id: w.depot.id,
-      cash_account_id: w.cash.id,
-      quantity: dec("4"),
-      price: dec("60"),
-      fees: dec("3"),
-      taxes: dec("1"),
-      gross_amount: dec("236")
-    })
-
-    create!(w, %{
-      type: "dividend",
-      security_id: w.security.id,
-      cash_account_id: w.cash.id,
-      gross_amount: dec("30")
-    })
-
-    create!(w, %{type: "interest", cash_account_id: w.cash.id, gross_amount: dec("8")})
-    create!(w, %{type: "fee", cash_account_id: w.cash.id, gross_amount: dec("4")})
-    create!(w, %{type: "tax", cash_account_id: w.cash.id, gross_amount: dec("6")})
-    create!(w, %{type: "tax_refund", cash_account_id: w.cash.id, gross_amount: dec("2")})
-    create!(w, %{type: "removal", cash_account_id: w.cash.id, gross_amount: dec("100")})
-
-    create!(w, %{
-      type: "cash_transfer",
-      cash_account_id: w.cash.id,
-      counter_cash_account_id: w.cash_b.id,
-      gross_amount: dec("50")
-    })
-
-    # A delivery moves shares only and must not touch cash.
-    create!(w, %{
-      type: "inbound_delivery",
-      security_id: w.security.id,
-      securities_account_id: w.depot.id,
-      quantity: dec("3")
-    })
-
-    balances = Ledger.cash_balances(portfolio_id: w.portfolio.id)
+    cash_transfer!(world, world.cash, savings, "50", day)
+    delivery!(world, "inbound_delivery", security, "3", day)
+    other = base_world(name: "Other", cash_name: "Other Giro", depot_name: "Other Depot")
+    deposit!(other, "7", day)
 
     # 1000 - 507 + 236 + 30 + 8 - 4 - 6 + 2 - 100 - 50
-    assert Decimal.equal?(Map.fetch!(balances, w.cash.id), dec("609"))
-    assert Decimal.equal?(Map.fetch!(balances, w.cash_b.id), dec("50"))
+    own = %{world.cash.id => "609", savings.id => "50"}
+    assert balances(portfolio_id: world.portfolio.id) == own
+    assert balances() == Map.put(own, other.cash.id, "7")
   end
 
-  test "reconstructs buy/sell cash from quantity*price when gross_amount is absent" do
-    w = setup_world()
+  # User story (ADR-0009):
+  # As a local portfolio maintainer,
+  # I want to state a cash account's balance as of a day,
+  # so that external cash stays current without mirroring every booking.
+  #
+  # Acceptance criteria:
+  # - The stated balance is stored as a booking of its own and stands for
+  #   everything up to its day; a later booking moves it.
+  # - The next one replaces it and may be an overdraft.
+  test "a stated balance stands from its day on", %{world: world} do
+    state =
+      &Ledger.set_cash_balance(Actor.owner_ui(), world.cash, %{"date" => &1, "amount" => &2})
 
-    create!(w, %{type: "deposit", cash_account_id: w.cash.id, gross_amount: dec("1000")})
+    deposit!(world, "1000", ~D[2026-01-01])
 
-    create!(w, %{
-      type: "buy",
-      security_id: w.security.id,
-      securities_account_id: w.depot.id,
-      cash_account_id: w.cash.id,
-      quantity: dec("2"),
-      price: dec("100"),
-      fees: dec("1"),
-      taxes: dec("1")
-    })
+    assert {:ok, stated} = state.("2026-06-01", "4250")
+    assert %{type: "balance_adjustment", currency_code: "EUR", date: ~D[2026-06-01]} = stated
+    assert {stated.portfolio_id, stated.cash_account_id} == {world.portfolio.id, world.cash.id}
+    assert balances() == %{world.cash.id => "4250"}
 
-    create!(w, %{
-      type: "sell",
-      security_id: w.security.id,
-      securities_account_id: w.depot.id,
-      cash_account_id: w.cash.id,
-      quantity: dec("1"),
-      price: dec("50"),
-      fees: dec("1"),
-      taxes: dec("1")
-    })
+    deposit!(world, "100", ~D[2026-06-01])
+    book_cash!(world, "removal", "250", ~D[2026-06-05])
+    assert balances() == %{world.cash.id => "4000"}
 
-    balances = Ledger.cash_balances(portfolio_id: w.portfolio.id)
-
-    # 1000 - (2*100 + 1 + 1) + (1*50 - 1 - 1) = 1000 - 202 + 48
-    assert Decimal.equal?(Map.fetch!(balances, w.cash.id), dec("846"))
+    assert {:ok, _stated} = state.("2026-07-01", "-50")
+    book_cash!(world, "fee", "5", ~D[2026-07-02])
+    assert balances() == %{world.cash.id => "-55"}
   end
 
   # User story (#670):
@@ -135,29 +98,19 @@ defmodule Portfolixir.Ledger.CashBalancesTest do
   # so that the balance shown per account row states its basis.
   #
   # Acceptance criteria:
-  # - The as-of date is the newest cash-affecting booking date per account,
-  #   using the same projection effects as the balances themselves.
-  # - Accounts with no cash-affecting booking are absent from the map.
-  test "cash_activity_dates returns the newest cash-affecting date per account" do
-    w = setup_world()
+  # - The date is the newest booking's that moves the account, whichever was
+  #   written last; a delivery moves none.
+  # - An account without such a booking has no date.
+  test "a balance's date is its newest booking's", %{world: world, savings: savings} do
+    security = create_security!(name: "Synthetic Co", ticker: nil)
+    book_cash!(world, "removal", "100", ~D[2026-04-02])
+    deposit!(world, "1000", ~D[2026-03-01])
+    delivery!(world, "inbound_delivery", security, "3", ~D[2026-05-02])
 
-    create!(w, %{
-      type: "deposit",
-      cash_account_id: w.cash.id,
-      gross_amount: dec("1000"),
-      date: ~D[2026-03-01]
-    })
-
-    create!(w, %{
-      type: "removal",
-      cash_account_id: w.cash.id,
-      gross_amount: dec("100"),
-      date: ~D[2026-04-02]
-    })
-
-    dates = Ledger.cash_activity_dates(portfolio_id: w.portfolio.id)
-
-    assert dates[w.cash.id] == ~D[2026-04-02]
-    refute Map.has_key?(dates, w.cash_b.id)
+    for opts <- [[], [portfolio_id: world.portfolio.id]] do
+      dates = Ledger.cash_activity_dates(opts)
+      assert dates == %{world.cash.id => ~D[2026-04-02]}
+      refute Map.has_key?(dates, savings.id)
+    end
   end
 end

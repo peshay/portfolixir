@@ -325,6 +325,24 @@ defmodule Portfolixir.WorldFixtures do
   end
 
   @doc """
+  Books a trade of `security` in the currency of `world`'s cash account,
+  whatever the security's own, as an import books it (ADR-0033). `attrs` name
+  its figures and, where the import had a rate, the legs that state its worth
+  in the security's currency.
+  """
+  def account_trade!(%{cash: cash, depot: depot} = world, type, security, date, attrs) do
+    accounts = %{
+      securities_account_id: depot.id,
+      cash_account_id: cash.id,
+      security_id: security.id,
+      date: date,
+      currency_code: cash.currency_code
+    }
+
+    book!(world, type, Map.merge(accounts, Map.new(attrs)))
+  end
+
+  @doc """
   Books `amount` on `world`'s cash account as a cash `type` (`"interest"`,
   `"dividend"`, `"fee"`, `"removal"` and the rest). `attrs` add the booking's
   other fields, such as `:security_id`, `:taxes` or `:currency_code`.

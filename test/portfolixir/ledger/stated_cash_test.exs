@@ -1,6 +1,7 @@
 defmodule Portfolixir.Ledger.StatedCashTest do
-  # ADR-0053, amendment of 2026-11-02 (#1371). Risk tier (how a stored
-  # booking is corrected, ADR-0036): every figure is an exact Decimal.
+  # ADR-0053, amendment of 2026-11-02. Risk tier (how a stored booking is
+  # corrected, ADR-0036): every figure is an exact Decimal, every figure
+  # synthetic.
   use Portfolixir.DataCase, async: true
 
   import Portfolixir.Assertions, only: [digits: 1]
@@ -8,366 +9,273 @@ defmodule Portfolixir.Ledger.StatedCashTest do
   import Portfolixir.PPExport,
     only: [apply!: 2, csv: 1, isin: 2, json: 1, num: 1, parse!: 1, parse!: 2, purchase: 5]
 
-  import Portfolixir.WorldFixtures, only: [base_world: 1, create_security!: 1]
+  import Portfolixir.StoredRows, only: [overwrite!: 2]
+  import Portfolixir.WorldFixtures, only: [base_world: 0, book!: 3, create_security!: 1]
 
   alias Portfolixir.Actor
   alias Portfolixir.Ledger
   alias Portfolixir.Ledger.StatedCash
   alias Portfolixir.Ledger.Transaction
+  alias Portfolixir.MergeWorlds
   alias Portfolixir.Repo
 
   @required "is required when quantity, price, fees, taxes or buy/sell change on a booking that stores its cash"
+  @blank "can't be blank"
 
-  # Synthetic figures only: an imported buy, 10 at 80.00 EUR, fees 5.00,
-  # taxes 1.00, its cash 806.00 as the file stated it.
   setup do
-    world = base_world(name: "Stated Cash", cash_name: "SC Cash", depot_name: "SC Depot")
-    security = create_security!(name: "Stated Cash Co", ticker: "SCC", currency: "EUR")
+    world = base_world()
 
-    {:ok, buy} =
-      Ledger.create_transaction(
-        Actor.owner_ui(),
-        trade_attrs(world, security, %{
-          type: "buy",
-          quantity: "10",
-          price: "80.00",
-          fees: "5.00",
-          taxes: "1.00",
-          gross_amount: "806.00"
-        }),
-        import_hash: String.duplicate("b", 64)
-      )
-
-    %{world: world, security: security, buy: buy}
+    %{
+      world: world,
+      security: create_security!(name: "Stated Cash Co", ticker: "SCC", currency: "EUR"),
+      foreign: create_security!(name: "Larchwood Test Inc.", ticker: "LTI", currency: "USD")
+    }
   end
 
-  defp trade_attrs(world, security, figures) do
-    Map.merge(
-      %{
-        portfolio_id: world.portfolio.id,
-        securities_account_id: world.depot.id,
-        cash_account_id: world.cash.id,
-        security_id: security.id,
-        date: ~D[2026-03-02],
-        currency_code: "EUR"
-      },
-      figures
+  # The five stored trades the tables edit, each with its cash as a file or
+  # a statement gave it.
+  #
+  # - `:buy`: 10 at 80.00, fees 5.00, taxes 1.00: 806.00.
+  # - `:sell`: 4 at 90.00, fees 3.00, taxes 2.50: 354.50.
+  # - `:penny`: 100,000 at 0.11: 11,000.00.
+  # - `:fraction`: 2.9 at 34.15, which is 99.035: 99.04.
+  # - `:legless`: the buy in a USD security, booked in EUR without its
+  #   settlement (ADR-0015, amendment of 2026-11-01): 806.00.
+  defp stored!(:buy, w), do: import_trade!(w, w.security, "buy", ~w(10 80.00 5.00 1.00 806.00))
+  defp stored!(:sell, w), do: import_trade!(w, w.security, "sell", ~w(4 90.00 3.00 2.50 354.50))
+
+  defp stored!(:penny, w),
+    do: import_trade!(w, w.security, "buy", ~w(100000 0.11 0 0 11000.00))
+
+  defp stored!(:fraction, w),
+    do: import_trade!(w, w.security, "buy", ~w(2.9 34.15 0 0 99.04))
+
+  defp stored!(:legless, w),
+    do: import_trade!(w, w.foreign, "buy", ~w(10 80.00 5.00 1.00 806.00))
+
+  defp import_trade!(%{world: world}, security, type, [quantity, price, fees, taxes, cash]) do
+    MergeWorlds.import_row!(
+      Map.merge(trade_attrs(world, security), %{
+        type: type,
+        quantity: quantity,
+        price: price,
+        fees: fees,
+        taxes: taxes,
+        gross_amount: cash
+      }),
+      "#{type}-#{security.id}-#{System.unique_integer([:positive])}"
     )
   end
 
-  defp dividend!(world, security, cash) do
-    {:ok, dividend} =
-      Ledger.create_transaction(
-        Actor.owner_ui(),
-        trade_attrs(world, security, %{type: "dividend", gross_amount: cash})
-      )
-
-    dividend
-  end
-
-  # An imported delivery stores no cash; the API takes one beside its price.
-  defp delivery!(world, security, cash) do
-    {:ok, delivery} =
-      Ledger.create_transaction(
-        Actor.owner_ui(),
-        trade_attrs(world, security, %{
-          type: "inbound_delivery",
-          quantity: "10",
-          price: "80.00",
-          gross_amount: cash
-        })
-      )
-
-    delivery
+  defp trade_attrs(world, security) do
+    %{
+      portfolio_id: world.portfolio.id,
+      securities_account_id: world.depot.id,
+      cash_account_id: world.cash.id,
+      security_id: security.id,
+      date: ~D[2026-03-02],
+      currency_code: "EUR"
+    }
   end
 
   defp edit(row, attrs), do: Ledger.update_transaction(Actor.owner_ui(), row, attrs)
 
-  defp messages(changeset, field) do
-    changeset
-    |> Ecto.Changeset.traverse_errors(fn {message, opts} ->
-      Regex.replace(~r/%{(\w+)}/, message, fn _, key ->
-        opts |> Keyword.get(String.to_existing_atom(key)) |> to_string()
-      end)
-    end)
-    |> Map.get(field, [])
+  # What an edit leaves: the cash stored, or the messages on the cash. An
+  # edit that is stored changes the fields it names and no other, a refused
+  # one none.
+  defp outcome(row, attrs) do
+    before = figures(row)
+
+    case edit(row, attrs) do
+      {:ok, _updated} ->
+        named = Map.keys(attrs)
+        assert Map.drop(figures(row), named) == Map.drop(before, named)
+        {:stored, figures(row)["gross_amount"]}
+
+      {:error, changeset} ->
+        assert figures(row) == before
+        {:refused, errors_on(changeset)[:gross_amount]}
+    end
   end
 
-  # User story (#1493, N-05):
+  # Every field an edit could move, by name, its figures as plain text.
+  defp figures(%{id: id}) do
+    Transaction
+    |> Repo.get!(id)
+    |> Map.take(Transaction.__schema__(:fields) -- [:updated_at])
+    |> Map.new(fn
+      {field, %Decimal{} = value} -> {to_string(field), digits(value)}
+      {field, value} -> {to_string(field), value}
+    end)
+  end
+
+  defp mismatch(expected),
+    do: {:refused, ["does not match quantity × price, fees and taxes — expected #{expected}"]}
+
+  # User story:
   # As the operator whose trade carries a settlement amount,
   # I want the stated-cash rule to call a trade "booked in one currency"
   # only when its currency, its cash account's and its security's are all
   # known and the same,
   # so that a trade the rule cannot place (an update that clears its cash
   # account or its security, a currency not given) keeps the exemption its
-  # settlement amount gave it before #1493, and is left to the required
-  # fields' own refusal.
-  #
-  # Acceptance criteria:
-  # - With the EUR buy's account and security, `one_currency?/3` is true
-  #   for EUR and false for USD.
-  # - It is false without a currency, a cash account or a security.
-  # - A buy with a settlement amount and no cash account or no security
-  #   does not fall under the rule (`applies?/1` false); the same buy with
-  #   both does.
+  # settlement amount gives it, and is left to the required fields' own
+  # refusal.
   test "a trade the rule cannot place keeps the settlement amount's exemption",
-       %{world: world, security: security, buy: buy} do
+       %{world: world, security: security} = context do
     assert StatedCash.one_currency?("EUR", world.cash.id, security.id)
-    refute StatedCash.one_currency?("USD", world.cash.id, security.id)
 
-    refute StatedCash.one_currency?(nil, world.cash.id, security.id)
-    refute StatedCash.one_currency?("EUR", nil, security.id)
-    refute StatedCash.one_currency?("EUR", world.cash.id, nil)
+    for {currency, cash_id, security_id} <- [
+          {"USD", world.cash.id, security.id},
+          {nil, world.cash.id, security.id},
+          {"EUR", nil, security.id},
+          {"EUR", world.cash.id, nil}
+        ] do
+      refute StatedCash.one_currency?(currency, cash_id, security_id)
+    end
 
-    settled = %{buy | settlement_amount: Decimal.new("800.00")}
+    settled = %{stored!(:buy, context) | settlement_amount: Decimal.new("800.00")}
 
     assert StatedCash.applies?(settled)
     refute StatedCash.applies?(%{settled | cash_account_id: nil})
     refute StatedCash.applies?(%{settled | security_id: nil})
   end
 
-  # User story (#1371):
-  # As the operator correcting an imported buy whose cash is the broker's
-  # figure,
-  # I want an edit of its quantity, price, fees or taxes to state the cash
-  # too, checked to the cent against the new figures,
+  # User story:
+  # As the operator correcting a trade whose cash is the broker's figure,
+  # I want an edit of its quantity, price, fees, taxes or side to state the
+  # cash too,
   # so that the cash balance and the lot never read two costs for one
   # booking, and the broker's figure is never overwritten by a guess.
   #
   # Acceptance criteria (ADR-0053, amendment of 2026-11-02, point 1):
-  # - A change of quantity, price, fees or taxes without gross_amount is
-  #   refused on gross_amount, and the row is unchanged.
-  # - Stated gross_amount within a cent of quantity × price + fees + taxes
-  #   (a buy), plus the stored price's own rounding while the edit keeps
-  #   it (quantity × half a unit of its last digit, at two places at
-  #   least), is stored with the new figures;
-  #   beyond that it is refused,
-  #   the message naming the expected figure.
-  # - An update that changes none of the four (a note, a date) keeps the
-  #   stored cash without stating it, even on a row whose cash already
-  #   misses its figures.
-  describe "a buy that stores its cash" do
-    test "a price edit without gross_amount is refused and changes nothing", %{buy: buy} do
-      assert {:error, changeset} = edit(buy, %{"price" => "81.00"})
-      assert messages(changeset, :gross_amount) == [@required]
+  # - Each of the five, changed without a cash, is refused on it; an empty
+  #   cash states none. A trade stored without its settlement follows the
+  #   rule in its stored currency.
+  # - The cash cleared alone is refused as blank: it would be worked out
+  #   anew. A cash that does not read is refused as unreadable, alone.
+  # - The booking is as it was.
+  test "a changed figure without a stated cash is refused", context do
+    rows = [
+      {:buy, %{"quantity" => "11"}, @required},
+      {:buy, %{"price" => "81.00"}, @required},
+      {:buy, %{"fees" => "6.00"}, @required},
+      {:buy, %{"taxes" => "0"}, @required},
+      {:buy, %{"type" => "sell"}, @required},
+      {:sell, %{"price" => "91.00"}, @required},
+      {:legless, %{"price" => "81.00"}, @required},
+      {:buy, %{"price" => "81.00", "gross_amount" => nil}, @required},
+      {:buy, %{"gross_amount" => nil}, @blank},
+      {:buy, %{"gross_amount" => ""}, @blank},
+      {:buy, %{"price" => "81.00", "gross_amount" => "abc"}, "is invalid"}
+    ]
 
-      stored = Repo.get!(Transaction, buy.id)
-      assert Decimal.equal?(stored.price, Decimal.new("80.00"))
-      assert Decimal.equal?(stored.gross_amount, Decimal.new("806.00"))
-    end
+    outcomes =
+      for {stored, attrs, _message} <- rows,
+          do: {stored, attrs, outcome(stored!(stored, context), attrs)}
 
-    test "each of quantity, fees and taxes triggers the rule", %{buy: buy} do
-      for attrs <- [%{"quantity" => "11"}, %{"fees" => "6.00"}, %{"taxes" => "0"}] do
-        assert {:error, changeset} = edit(buy, attrs)
-        assert messages(changeset, :gross_amount) == [@required]
-      end
-    end
+    assert outcomes == for({s, attrs, message} <- rows, do: {s, attrs, {:refused, [message]}})
+  end
 
-    test "a stated blank cash is not a cash", %{buy: buy} do
-      assert {:error, changeset} = edit(buy, %{"price" => "81.00", "gross_amount" => nil})
-      assert messages(changeset, :gross_amount) == [@required]
-    end
+  # User story:
+  # As the operator stating the cash of a corrected trade,
+  # I want it held against the new figures,
+  # so that a typo in either is refused with the cash the figures give,
+  # while the broker's rounding stands.
+  #
+  # Acceptance criteria (ADR-0053, amendment of 2026-11-02, point 1):
+  # - The cash is quantity × price plus fees and taxes on a buy, less them
+  #   on a sell, within a cent. Both are rounded to the cent first: 2.9 at
+  #   34.51 are 100.079, read as 100.08, so 100.09 is a cent off.
+  # - A price the edit leaves as stored carries its own rounding too:
+  #   quantity × half a unit of its last digit, 0.05 for 10 at 80.00. A
+  #   price the edit sets carries none, however many shares it prices:
+  #   100,000 at 0.10 allow a cent, not 500.01.
+  # - A cash stated alone is held against the stored figures.
+  # - A trade stored without its settlement stays in its stored currency.
+  test "a stated cash is stored within its tolerance and refused beyond it", context do
+    rows = [
+      {:buy, %{"price" => "81", "gross_amount" => "816"}, {:stored, "816"}},
+      {:buy, %{"price" => "81", "gross_amount" => "816.01"}, {:stored, "816.01"}},
+      {:buy, %{"price" => "81", "gross_amount" => "816.02"}, mismatch("816.00")},
+      {:buy, %{"price" => "81", "gross_amount" => "806"}, mismatch("816.00")},
+      {:buy, %{"fees" => "6", "gross_amount" => "807.06"}, {:stored, "807.06"}},
+      {:buy, %{"fees" => "6", "gross_amount" => "807.07"}, mismatch("807.00")},
+      {:buy, %{"gross_amount" => "806.06"}, {:stored, "806.06"}},
+      {:buy, %{"gross_amount" => "806.07"}, mismatch("806.00")},
+      {:buy, %{"gross_amount" => "5000"}, mismatch("806.00")},
+      {:buy, %{"type" => "sell", "gross_amount" => "794"}, {:stored, "794"}},
+      {:buy, %{"type" => "sell", "gross_amount" => "806"}, mismatch("794.00")},
+      {:sell, %{"price" => "91", "gross_amount" => "358.5"}, {:stored, "358.5"}},
+      {:sell, %{"price" => "91", "gross_amount" => "369.5"}, mismatch("358.50")},
+      {:penny, %{"price" => "0.1", "gross_amount" => "10000.01"}, {:stored, "10000.01"}},
+      {:penny, %{"price" => "0.1", "gross_amount" => "10000.02"}, mismatch("10000.00")},
+      {:penny, %{"price" => "0.1", "gross_amount" => "10499"}, mismatch("10000.00")},
+      {:fraction, %{"price" => "34.51", "gross_amount" => "100.09"}, {:stored, "100.09"}},
+      {:fraction, %{"price" => "34.51", "gross_amount" => "100.094"}, {:stored, "100.094"}},
+      {:fraction, %{"price" => "34.51", "gross_amount" => "100.1"}, mismatch("100.08")},
+      {:legless, %{"price" => "81", "gross_amount" => "816"}, {:stored, "816"}}
+    ]
 
-    # The amendment keeps the broker's cash ("never re-derived on the
-    # operator's behalf"): clearing it, with no figure changed, would let
-    # the cash projection re-derive it (the sprint PR's closing act).
-    test "a stated null or blank cash alone is refused and keeps the cash", %{buy: buy} do
-      for cleared <- [nil, ""] do
-        assert {:error, changeset} = edit(buy, %{"gross_amount" => cleared})
-        assert messages(changeset, :gross_amount) == ["can't be blank"]
-      end
+    outcomes =
+      for {stored, attrs, _outcome} <- rows do
+        row = stored!(stored, context)
+        outcome = outcome(row, attrs)
 
-      assert Decimal.equal?(Repo.get!(Transaction, buy.id).gross_amount, Decimal.new("806.00"))
-    end
+        if match?({:stored, _}, outcome),
+          do: assert(Map.take(figures(row), Map.keys(attrs)) == attrs)
 
-    test "a price edit stating the cash the new figures give is stored", %{buy: buy} do
-      assert {:ok, updated} = edit(buy, %{"price" => "81.00", "gross_amount" => "816.00"})
-      assert Decimal.equal?(updated.price, Decimal.new("81.00"))
-      assert Decimal.equal?(updated.gross_amount, Decimal.new("816.00"))
-    end
-
-    test "a stated cash within a cent is stored as stated", %{buy: buy} do
-      assert {:ok, updated} = edit(buy, %{"price" => "81.00", "gross_amount" => "816.01"})
-      assert Decimal.equal?(updated.gross_amount, Decimal.new("816.01"))
-    end
-
-    test "a stated cash beyond its tolerance is refused naming the expected figure",
-         %{buy: buy} do
-      assert {:error, changeset} = edit(buy, %{"price" => "81.00", "gross_amount" => "806.00"})
-
-      assert messages(changeset, :gross_amount) == [
-               "does not match quantity × price, fees and taxes — expected 816.00"
-             ]
-
-      # A price the edit sets is exact: the cent alone (the sprint PR's
-      # closing act). The stored price's own rounding, 10 × 0.005, stays
-      # allowed while the price is unchanged.
-      assert {:error, _} = edit(buy, %{"price" => "81.00", "gross_amount" => "816.02"})
-      assert {:ok, _} = edit(buy, %{"price" => "81.00", "gross_amount" => "816.01"})
-      assert {:ok, _} = edit(buy, %{"fees" => "5.00", "gross_amount" => "816.06"})
-      assert {:error, _} = edit(buy, %{"fees" => "5.00", "gross_amount" => "816.07"})
-      assert {:ok, _} = edit(buy, %{"price" => "80.00", "gross_amount" => "806.00"})
-      assert Decimal.equal?(Repo.get!(Transaction, buy.id).gross_amount, Decimal.new("806.00"))
-    end
-
-    test "a note or a date edit keeps the cash without stating it", %{buy: buy} do
-      assert {:ok, noted} = edit(buy, %{"notes" => "checked", "date" => "2026-03-03"})
-      assert Decimal.equal?(noted.gross_amount, Decimal.new("806.00"))
-      assert noted.date == ~D[2026-03-03]
-    end
-
-    # The amendment's point 1, "keeps the §2 relation on every write": a
-    # cash stated alone is checked against the stored figures (the sprint
-    # PR's closing act).
-    test "a cash-only edit is checked against the stored figures", %{buy: buy} do
-      for cash <- ["816.00", "5000.00"] do
-        assert {:error, changeset} = edit(buy, %{"gross_amount" => cash})
-
-        assert messages(changeset, :gross_amount) == [
-                 "does not match quantity × price, fees and taxes — expected 806.00"
-               ]
+        {stored, attrs, outcome}
       end
 
-      assert Decimal.equal?(Repo.get!(Transaction, buy.id).gross_amount, Decimal.new("806.00"))
+    assert outcomes == rows
+  end
 
-      assert {:ok, same} = edit(buy, %{"gross_amount" => "806", "notes" => "same cash"})
-      assert Decimal.equal?(same.gross_amount, Decimal.new("806.00"))
+  # User story:
+  # As the operator noting something on a trade,
+  # I want its stored cash kept without stating it,
+  # so that an edit that changes no figure never asks for one, not even on
+  # an old booking whose cash misses its figures.
+  test "an edit that changes no figure keeps the cash", context do
+    misses = overwrite!(stored!(:buy, context), gross_amount: Decimal.new("500.00"))
 
-      assert {:ok, settled} = edit(buy, %{"gross_amount" => "806.01"})
-      assert Decimal.equal?(settled.gross_amount, Decimal.new("806.01"))
+    rows = [
+      {stored!(:buy, context), %{"notes" => "checked", "date" => ~D[2026-03-03]}, "806"},
+      {stored!(:buy, context), %{"price" => "80", "fees" => "5", "notes" => "same"}, "806"},
+      {stored!(:buy, context), %{"gross_amount" => "806", "notes" => "same cash"}, "806"},
+      {misses, %{"notes" => "checked"}, "500"}
+    ]
+
+    for {row, attrs, cash} <- rows do
+      assert {attrs, outcome(row, attrs)} == {attrs, {:stored, cash}}
+      assert Map.take(figures(row), Map.keys(attrs)) == attrs
     end
+  end
 
-    test "an unchanged figure sent again does not trigger the rule", %{buy: buy} do
-      assert {:ok, same} = edit(buy, %{"price" => "80", "fees" => "5", "notes" => "same"})
-      assert Decimal.equal?(same.gross_amount, Decimal.new("806.00"))
+  # User story:
+  # As the operator correcting a booking that is no trade with a broker's
+  # cash, or stops being one,
+  # I want its figures and its cash taken as I send them,
+  # so that the rule asks only where a broker's figure stands.
+  #
+  # Acceptance criteria:
+  # - A trade that stores no cash takes a price alone, and its cash follows.
+  # - A dividend takes its withheld tax alone and keeps its credit.
+  # - A buy turned into a delivery, which moves no cash, may clear it.
+  test "a booking the rule does not cover is stored as sent", %{world: world, security: security} do
+    no_cash = %{"type" => "inbound_delivery", "gross_amount" => nil, "cash_account_id" => nil}
+
+    rows = [
+      {"buy", %{quantity: "2", price: "50"}, %{"price" => "51"}, nil},
+      {"dividend", %{gross_amount: "100.00"}, %{"taxes" => "5"}, "100"},
+      {"buy", %{quantity: "10", price: "80.00", gross_amount: "800.00"}, no_cash, nil}
+    ]
+
+    for {type, stored, attrs, cash} <- rows do
+      row = book!(world, type, Map.merge(trade_attrs(world, security), stored))
+      assert {attrs, outcome(row, attrs)} == {attrs, {:stored, cash}}
+      assert Map.take(figures(row), Map.keys(attrs)) == attrs
     end
-  end
-
-  # Acceptance criteria (the sprint PR's closing act, #1371):
-  # - A price the edit sets is exact, so its tolerance is the cent alone:
-  #   100,000 shares at 0.11 (cash 11,000.00) re-priced to 0.10 with a cash
-  #   of 10,499.00, 4.99 % off, is refused naming 10000.00, where half a
-  #   unit of the price's last digit read 500.01; 10,000.01 is stored.
-  test "a price the edit sets allows the cent alone, however low it is",
-       %{world: world, security: security} do
-    {:ok, penny} =
-      Ledger.create_transaction(
-        Actor.owner_ui(),
-        trade_attrs(world, security, %{
-          type: "buy",
-          date: ~D[2026-03-05],
-          quantity: "100000",
-          price: "0.11",
-          gross_amount: "11000.00"
-        }),
-        import_hash: String.duplicate("f", 64)
-      )
-
-    assert {:error, changeset} = edit(penny, %{"price" => "0.10", "gross_amount" => "10499.00"})
-
-    assert messages(changeset, :gross_amount) == [
-             "does not match quantity × price, fees and taxes — expected 10000.00"
-           ]
-
-    assert {:error, _} = edit(penny, %{"price" => "0.10", "gross_amount" => "10000.02"})
-    assert Decimal.equal?(Repo.get!(Transaction, penny.id).gross_amount, Decimal.new("11000.00"))
-
-    assert {:ok, repriced} = edit(penny, %{"price" => "0.10", "gross_amount" => "10000.01"})
-    assert Decimal.equal?(repriced.gross_amount, Decimal.new("10000.01"))
-  end
-
-  # Acceptance criteria (Sprint 23's sprint PR closing act, coverage):
-  # - A stated cash that does not read as a decimal keeps its own cast
-  #   error alone, no mismatch beside it.
-  # - derived_cash/5 derives nothing for a kind other than buy or sell.
-  # - An imported buy is "as imported" until an update changes its cash:
-  #   a note edit keeps it, a cash set on a row imported without one ends
-  #   it; a row no import stored never is.
-  test "the rule's edges: an unreadable cash, another kind, the cash as imported",
-       %{world: world, security: security, buy: buy} do
-    assert {:error, changeset} = edit(buy, %{"price" => "81.00", "gross_amount" => "abc"})
-    assert messages(changeset, :gross_amount) == ["is invalid"]
-
-    assert StatedCash.derived_cash("dividend", Decimal.new(1), Decimal.new(1), nil, nil) == nil
-
-    assert {:ok, noted} = edit(buy, %{"notes" => "checked"})
-    assert StatedCash.cash_as_imported?(noted)
-
-    {:ok, bare} =
-      Ledger.create_transaction(
-        Actor.owner_ui(),
-        trade_attrs(world, security, %{type: "buy", quantity: "2", price: "50.00"}),
-        import_hash: String.duplicate("a", 64)
-      )
-
-    assert StatedCash.cash_as_imported?(bare)
-    assert {:ok, stated} = edit(bare, %{"gross_amount" => "100.00"})
-    refute StatedCash.cash_as_imported?(stated)
-
-    {:ok, by_hand} =
-      Ledger.create_transaction(
-        Actor.owner_ui(),
-        trade_attrs(world, security, %{
-          type: "buy",
-          quantity: "1",
-          price: "50.00",
-          gross_amount: "50.00"
-        })
-      )
-
-    refute StatedCash.cash_as_imported?(by_hand)
-  end
-
-  # Acceptance criteria (a sell, whose cash is net of fees and taxes):
-  # - The relation is quantity × price − fees − taxes.
-  test "a sell states the cash net of its fees and taxes", %{world: world, security: security} do
-    {:ok, sell} =
-      Ledger.create_transaction(
-        Actor.owner_ui(),
-        trade_attrs(world, security, %{
-          type: "sell",
-          date: ~D[2026-03-09],
-          quantity: "4",
-          price: "90.00",
-          fees: "3.00",
-          taxes: "2.50",
-          gross_amount: "354.50"
-        })
-      )
-
-    assert {:error, changeset} = edit(sell, %{"price" => "91.00"})
-    assert messages(changeset, :gross_amount) == [@required]
-
-    assert {:error, changeset} = edit(sell, %{"price" => "91.00", "gross_amount" => "369.50"})
-
-    assert messages(changeset, :gross_amount) == [
-             "does not match quantity × price, fees and taxes — expected 358.50"
-           ]
-
-    assert {:ok, updated} = edit(sell, %{"price" => "91.00", "gross_amount" => "358.50"})
-    assert Decimal.equal?(updated.gross_amount, Decimal.new("358.50"))
-  end
-
-  # Acceptance criteria (the amendment's point 1, "on every write"):
-  # - Turning the buy into a sell flips the relation's sign, so it states
-  #   the cash too: alone it is refused on gross_amount; with the buy's
-  #   806.00 it is refused naming 794.00 (10 × 80.00 − 5.00 − 1.00); with
-  #   794.00 it is stored.
-  test "a buy turned into a sell states its cash", %{buy: buy} do
-    assert {:error, changeset} = edit(buy, %{"type" => "sell"})
-    assert messages(changeset, :gross_amount) == [@required]
-
-    assert {:error, changeset} = edit(buy, %{"type" => "sell", "gross_amount" => "806.00"})
-
-    assert messages(changeset, :gross_amount) == [
-             "does not match quantity × price, fees and taxes — expected 794.00"
-           ]
-
-    assert Repo.get!(Transaction, buy.id).type == "buy"
-
-    assert {:ok, sell} = edit(buy, %{"type" => "sell", "gross_amount" => "794.00"})
-    assert sell.type == "sell"
-    assert Decimal.equal?(sell.gross_amount, Decimal.new("794.00"))
   end
 
   # User story:
@@ -378,82 +286,47 @@ defmodule Portfolixir.Ledger.StatedCashTest do
   # that became one by an edit.
   #
   # Acceptance criteria (the amendment's point 1, "on every write"):
-  # - A dividend whose cash is 100.00, turned into a buy of 10 at 81.00, is
-  #   refused on gross_amount naming 810.00, whether it keeps the 100.00 or
-  #   states it, and nothing moves; with 810.00 it is stored.
-  # - The same into a sell with fees 3.00 and taxes 2.50 names 804.50.
-  # - A delivery of 10 at 80.00 with a cash of 500.00 names 800.00; its
-  #   price stays as stored, so a cash within the price's rounding (0.06) is
-  #   stored and one beyond it refused.
-  # - A delivery without a cash, turned into a buy that states 500.00, is
-  #   refused the same way; stating none, it is stored and follows its
-  #   figures.
+  # - A dividend of 100.00 turned into a buy of 10 at 81.00 is refused
+  #   naming 810.00, whether it keeps the 100.00 or states it; into a sell
+  #   with fees 3.00 and taxes 2.50 it is refused naming 804.50.
+  # - A delivery of 10 at 80.00 keeps its price, so a cash within that
+  #   price's rounding is stored and one beyond it refused; one without a
+  #   cash that states none follows its figures.
   # - A kept cash the new figures give needs no statement.
-  describe "another kind turned into a trade" do
-    test "a dividend keeps or states the cash its new figures give",
-         %{world: world, security: security} do
-      dividend = dividend!(world, security, "100.00")
-      as_buy = %{"type" => "buy", "quantity" => "10", "price" => "81.00"}
+  test "another kind turned into a trade states a cash its figures give",
+       %{world: world, security: security} do
+    buy = %{"type" => "buy", "quantity" => "10", "price" => "81"}
+    sell = %{buy | "type" => "sell"} |> Map.merge(%{"fees" => "3", "taxes" => "2.5"})
+    delivered = %{type: "inbound_delivery", quantity: "10", price: "80.00"}
 
-      for attrs <- [as_buy, Map.put(as_buy, "gross_amount", "100.00")] do
-        assert {:error, changeset} = edit(dividend, attrs)
+    rows = [
+      {%{type: "dividend", gross_amount: "100.00"}, buy, mismatch("810.00")},
+      {%{type: "dividend", gross_amount: "100.00"}, Map.put(buy, "gross_amount", "100"),
+       mismatch("810.00")},
+      {%{type: "dividend", gross_amount: "100.00"}, sell, mismatch("804.50")},
+      {%{type: "dividend", gross_amount: "100.00"}, Map.put(buy, "gross_amount", "810"),
+       {:stored, "810"}},
+      {%{type: "dividend", gross_amount: "810.00"}, buy, {:stored, "810"}},
+      {Map.put(delivered, :gross_amount, "500.00"), %{"type" => "buy"}, mismatch("800.00")},
+      {Map.put(delivered, :gross_amount, "500.00"),
+       %{"type" => "buy", "gross_amount" => "800.07"}, mismatch("800.00")},
+      {Map.put(delivered, :gross_amount, "500.00"),
+       %{"type" => "buy", "gross_amount" => "800.06"}, {:stored, "800.06"}},
+      {delivered, %{"type" => "buy", "gross_amount" => "500"}, mismatch("800.00")},
+      {delivered, %{"type" => "buy"}, {:stored, nil}}
+    ]
 
-        assert messages(changeset, :gross_amount) == [
-                 "does not match quantity × price, fees and taxes — expected 810.00"
-               ]
+    outcomes =
+      for {stored, attrs, _outcome} <- rows do
+        row = book!(world, stored.type, Map.merge(trade_attrs(world, security), stored))
+        {stored, attrs, outcome(row, attrs)}
       end
 
-      as_sell = %{as_buy | "type" => "sell"} |> Map.merge(%{"fees" => "3.00", "taxes" => "2.50"})
-      assert {:error, changeset} = edit(dividend, as_sell)
-
-      assert messages(changeset, :gross_amount) == [
-               "does not match quantity × price, fees and taxes — expected 804.50"
-             ]
-
-      stored = Repo.get!(Transaction, dividend.id)
-      assert {stored.type, stored.quantity, stored.price} == {"dividend", nil, nil}
-      assert Decimal.equal?(stored.gross_amount, Decimal.new("100.00"))
-
-      assert {:ok, buy} = edit(dividend, Map.put(as_buy, "gross_amount", "810.00"))
-      assert buy.type == "buy"
-      assert Decimal.equal?(buy.gross_amount, Decimal.new("810.00"))
-    end
-
-    test "a delivery keeps or states the cash its figures give",
-         %{world: world, security: security} do
-      delivery = delivery!(world, security, "500.00")
-
-      assert {:error, changeset} = edit(delivery, %{"type" => "buy"})
-
-      assert messages(changeset, :gross_amount) == [
-               "does not match quantity × price, fees and taxes — expected 800.00"
-             ]
-
-      assert {:error, _} = edit(delivery, %{"type" => "buy", "gross_amount" => "800.07"})
-      assert Repo.get!(Transaction, delivery.id).type == "inbound_delivery"
-      assert {:ok, buy} = edit(delivery, %{"type" => "buy", "gross_amount" => "800.06"})
-      assert Decimal.equal?(buy.gross_amount, Decimal.new("800.06"))
-
-      bare = delivery!(world, security, nil)
-      assert {:error, changeset} = edit(bare, %{"type" => "buy", "gross_amount" => "500.00"})
-
-      assert messages(changeset, :gross_amount) == [
-               "does not match quantity × price, fees and taxes — expected 800.00"
-             ]
-
-      assert {:ok, %{type: "buy", gross_amount: nil}} = edit(bare, %{"type" => "buy"})
-    end
-
-    test "a kept cash that agrees needs no statement", %{world: world, security: security} do
-      as_buy = %{"type" => "buy", "quantity" => "10", "price" => "81.00"}
-
-      assert {:ok, kept} = edit(dividend!(world, security, "810.00"), as_buy)
-      assert Decimal.equal?(kept.gross_amount, Decimal.new("810.00"))
-    end
+    assert outcomes == rows
   end
 
-  # User story (#1371, the follow-up to R2):
-  # As the operator whose imports passed ADR-0053 §2,
+  # User story (ADR-0053 §2):
+  # As the operator whose files were imported,
   # I want an untouched imported trade never listed as a cash mismatch, and
   # never refused for stating the cash it stores,
   # so that the check names only rows whose cash and figures really part.
@@ -462,19 +335,24 @@ defmodule Portfolixir.Ledger.StatedCashTest do
   # to four places; a JSON row's its cash net of fees and taxes ÷ shares, at
   # six. So quantity × price ± fees and taxes misses the cash by up to the
   # quantity × half a unit of the price's last digit.
+  #
+  # Acceptance criteria:
+  # - None of the three rows is listed; each takes the cash it stores beside
+  #   its unchanged price, and one moved by as much as its fee.
+  # - A cash beyond the price's rounding and the cent is refused.
   test "an imported trade within its price's rounding is not listed, and its cash is accepted",
        %{world: world} do
     csv_rows = [
       # 100,00 ÷ 7 = 14,285714…
-      "2026-01-14 10:00:00;Kauf;Rounded Kurs AG;7;14,29;100,00;1,00;;101,00;SC Depot;SC Cash;;",
+      "2026-01-14 10:00:00;Kauf;Rounded Kurs AG;7;14,29;100,00;1,00;;101,00;Main Depot;Local Cash;;",
       # 15.234,56 ÷ 1.234 = 12,345672…
-      "2026-01-15 10:00:00;Kauf;Rounded Kurs AG;1.234;12,3457;15.234,56;4,90;;15.239,46;SC Depot;SC Cash;;"
+      "2026-01-15 10:00:00;Kauf;Rounded Kurs AG;1.234;12,3457;15.234,56;4,90;;15.239,46;Main Depot;Local Cash;;"
     ]
 
     # (1,000,000.00 − 4.90) ÷ 123,456.789 = 8.0999603…
     derived =
       purchase(
-        {"SC Depot", "SC Cash"},
+        {"Main Depot", "Local Cash"},
         %{"name" => "Derived Price AG", "isin" => isin("XG", 1), "currency" => "EUR"},
         {"123456.789", "1000000.00"},
         "2026-01-16",
@@ -487,7 +365,6 @@ defmodule Portfolixir.Ledger.StatedCashTest do
     imported =
       world.portfolio.id
       |> Ledger.list_transactions_for_portfolio()
-      |> Enum.filter(&(&1.date.month == 1))
       |> Enum.sort_by(& &1.date, Date)
 
     # The price stored, the cash, and what the figures miss it by.
@@ -500,21 +377,20 @@ defmodule Portfolixir.Ledger.StatedCashTest do
     assert Enum.filter(imported, &listed?/1) == []
     [seven, large, json] = imported
 
-    # The same cash beside unchanged figures; a fee corrected, the cash moved
-    # by the same 0.50. The stored price keeps its rounding, 7 × 0.005.
-    assert {:ok, _} = edit(large, %{"price" => "12.3457", "gross_amount" => "15239.46"})
-    assert {:ok, moved} = edit(large, %{"fees" => "5.40", "gross_amount" => "15239.96"})
-    assert {:ok, _} = edit(json, %{"fees" => "5.40", "gross_amount" => "1000000.50"})
-    assert {:ok, seven} = edit(seven, %{"fees" => "1.50", "gross_amount" => "101.50"})
-    assert {digits(moved.gross_amount), digits(seven.gross_amount)} == {"15239.96", "101.5"}
+    rows = [
+      {large, %{"price" => "12.3457", "gross_amount" => "15239.46"}, {:stored, "15239.46"}},
+      {large, %{"fees" => "5.4", "gross_amount" => "15239.96"}, {:stored, "15239.96"}},
+      {json, %{"fees" => "5.4", "gross_amount" => "1000000.5"}, {:stored, "1000000.5"}},
+      # The stored price keeps its rounding, 7 × 0.005.
+      {seven, %{"fees" => "1.5", "gross_amount" => "101.5"}, {:stored, "101.5"}},
+      # Beyond the price's rounding (1,234 × 0.00005 = 0.0617) and the cent.
+      {large, %{"fees" => "4.9", "gross_amount" => "15239.36"}, mismatch("15239.49")}
+    ]
+
+    for {%{id: id}, attrs, outcome} <- rows,
+        do: assert({attrs, outcome(Repo.get!(Transaction, id), attrs)} == {attrs, outcome})
+
     refute listed?(seven)
-
-    # Beyond the price's rounding (1,234 × 0.00005 = 0.0617) and the cent.
-    assert {:error, changeset} = edit(moved, %{"fees" => "4.90", "gross_amount" => "15239.36"})
-
-    assert messages(changeset, :gross_amount) == [
-             "does not match quantity × price, fees and taxes — expected 15239.49"
-           ]
   end
 
   # What a trade's figures give above the cash it stores.
@@ -528,17 +404,37 @@ defmodule Portfolixir.Ledger.StatedCashTest do
 
   defp listed?(%Transaction{id: id}), do: id in Enum.map(StatedCash.report().rows, & &1.id)
 
-  # Acceptance criteria (what the rule leaves alone):
-  # - A trade without a stored cash amount still follows its figures.
-  test "a trade without a stored cash amount takes a price edit alone",
-       %{world: world, security: security} do
-    {:ok, plain} =
-      Ledger.create_transaction(
-        Actor.owner_ui(),
-        trade_attrs(world, security, %{type: "buy", quantity: "2", price: "50"})
-      )
+  # User story:
+  # As the operator reading a trade's stored cash in the drawer,
+  # I want it called the import's only while it is,
+  # so that a cash I corrected is not taken for the file's.
+  #
+  # Acceptance criteria:
+  # - An imported trade's cash is as imported until an update changes it,
+  #   also one set where the file gave none; a note leaves it so.
+  # - The cash of a trade no import stored never is.
+  test "a cash is as imported until an update changes it",
+       %{world: world, security: security} = context do
+    imported = stored!(:buy, context)
 
-    assert {:ok, updated} = edit(plain, %{"price" => "51"})
-    assert is_nil(updated.gross_amount)
+    assert {:ok, noted} = edit(imported, %{"notes" => "checked"})
+    assert StatedCash.cash_as_imported?(noted)
+    assert {:ok, repriced} = edit(noted, %{"price" => "81.00", "gross_amount" => "816.00"})
+    refute StatedCash.cash_as_imported?(repriced)
+
+    without = Map.merge(trade_attrs(world, security), %{type: "buy", quantity: "2", price: "50"})
+    bare = MergeWorlds.import_row!(without, String.duplicate("a", 64))
+    assert StatedCash.cash_as_imported?(bare)
+    assert {:ok, stated} = edit(bare, %{"gross_amount" => "100.00"})
+    refute StatedCash.cash_as_imported?(stated)
+
+    refute StatedCash.cash_as_imported?(book!(world, "buy", without))
+  end
+
+  test "the figures of a kind that is no trade give no cash" do
+    one = Decimal.new(1)
+
+    assert digits(StatedCash.derived_cash("buy", one, one, nil, nil)) == "1"
+    assert StatedCash.derived_cash("dividend", one, one, nil, nil) == nil
   end
 end

@@ -4,53 +4,53 @@ defmodule Portfolixir.Journal.SerializerTest do
   alias Portfolixir.Journal.Serializer
   alias Portfolixir.LazyLoad
 
-  # ADR-0017: Decimals encode as strings (Jason's default would emit floats and
-  # lose precision); dates as ISO strings; an unmapped type raises so a new field
-  # cannot be silently dropped from the audit record.
-
-  test "encodes Decimals as lossless strings, not floats" do
-    # The exact stored representation is preserved (an audit record keeps the
-    # value as written, trailing zeros and all) — and it is a string, never a float.
-    assert Serializer.encode_value(Decimal.new("12.340")) == "12.340"
-    assert Serializer.encode_value(Decimal.new("0.1")) == "0.1"
-    assert is_binary(Serializer.encode_value(Decimal.new("0.1")))
-  end
-
-  test "encodes dates, datetimes, naive datetimes and times as ISO-8601 strings" do
-    assert Serializer.encode_value(~D[2026-06-14]) == "2026-06-14"
-    assert Serializer.encode_value(~U[2026-06-14 10:00:00Z]) == "2026-06-14T10:00:00Z"
-    assert Serializer.encode_value(~N[2026-06-14 10:00:00]) == "2026-06-14T10:00:00"
-    assert Serializer.encode_value(~T[10:00:00]) == "10:00:00"
-  end
-
-  test "encodes lists element-wise and recurses into nested structs" do
-    assert Serializer.encode_value([Decimal.new("1.5"), ~D[2026-06-14], :etf]) ==
-             ["1.5", "2026-06-14", "etf"]
-
-    nested = Serializer.encode_value(%Portfolixir.Catalog.Security{name: "X", asset_class: "etf"})
-    assert nested["name"] == "X"
-    assert nested["asset_class"] == "etf"
-  end
-
-  test "encodes an unloaded association as nil" do
-    assert Serializer.encode_value(%Ecto.Association.NotLoaded{
-             __field__: :x,
-             __owner__: nil,
-             __cardinality__: :one
-           }) == nil
-  end
-
   defmodule PlainStruct do
     defstruct [:a, :b]
   end
 
-  test "passes through JSON-native scalars" do
-    assert Serializer.encode_value("x") == "x"
-    assert Serializer.encode_value(7) == 7
-    assert Serializer.encode_value(1.5) == 1.5
-    assert Serializer.encode_value(true) == true
-    assert Serializer.encode_value(nil) == nil
-    assert Serializer.encode_value(:etf) == "etf"
+  # User story:
+  # As the operator reading an old journal entry,
+  # I want each stored value kept as it was written,
+  # so that the entry shows the amount and the day it recorded: a Decimal as
+  # its own digits and never as a float, a date in ISO 8601 (ADR-0017).
+  test "each type of value has one JSON-safe encoding" do
+    not_loaded = %Ecto.Association.NotLoaded{
+      __field__: :x,
+      __owner__: nil,
+      __cardinality__: :one
+    }
+
+    values = [
+      {"a decimal keeps its trailing zeros", Decimal.new("12.340"), "12.340"},
+      {"a decimal below one", Decimal.new("0.1"), "0.1"},
+      {"a decimal with an exponent", Decimal.new("1E+3"), "1000"},
+      {"a date", ~D[2026-06-14], "2026-06-14"},
+      {"a datetime", ~U[2026-06-14 10:00:00Z], "2026-06-14T10:00:00Z"},
+      {"a naive datetime", ~N[2026-06-14 10:00:00], "2026-06-14T10:00:00"},
+      {"a time", ~T[10:00:00], "10:00:00"},
+      {"a list, element by element", [Decimal.new("1.5"), ~D[2026-06-14], :etf],
+       ["1.5", "2026-06-14", "etf"]},
+      {"a map, value by value", %{share: Decimal.new("1.5")}, %{"share" => "1.5"}},
+      {"a nested record as its own snapshot", %LazyLoad.SnapshotRow{id: 7, name: "X"},
+       %{"id" => 7, "name" => "X"}},
+      {"an association that was not loaded", not_loaded, nil},
+      {"a string", "x", "x"},
+      {"an integer", 7, 7},
+      {"a float", 1.5, 1.5},
+      {"a boolean", true, true},
+      {"nil", nil, nil},
+      {"an atom", :etf, "etf"}
+    ]
+
+    for {name, value, encoded} <- values do
+      assert Serializer.encode_value(value) === encoded, "#{name}: #{inspect(value)}"
+    end
+  end
+
+  test "a value without a mapping raises instead of being left out" do
+    assert_raise ArgumentError, ~r/no mapping for/, fn ->
+      Serializer.encode_value(self())
+    end
   end
 
   # Acceptance criteria (#936):
@@ -65,21 +65,18 @@ defmodule Portfolixir.Journal.SerializerTest do
            }
   end
 
-  test "snapshot/1 handles a plain (non-Ecto) struct via its fields" do
-    snap = Serializer.snapshot(%PlainStruct{a: 1, b: Decimal.new("2.5")})
-    assert snap == %{"a" => 1, "b" => "2.5"}
-  end
+  test "snapshot/1 takes what has no schema as well" do
+    inputs = [
+      {"a plain struct, by its fields", %PlainStruct{a: 1, b: Decimal.new("2.5")},
+       %{"a" => 1, "b" => "2.5"}},
+      {"a map, its association that was not loaded as nil",
+       %{id: 1, name: "X", count: %Ecto.Association.NotLoaded{}},
+       %{"id" => 1, "name" => "X", "count" => nil}},
+      {"nothing", nil, nil}
+    ]
 
-  test "snapshot/1 drops association placeholders and stringifies keys" do
-    snap = Serializer.snapshot(%{id: 1, name: "X", count: %Ecto.Association.NotLoaded{}})
-    assert snap["id"] == 1
-    assert snap["name"] == "X"
-    assert snap["count"] == nil
-  end
-
-  test "raises on an unmapped type rather than dropping it" do
-    assert_raise ArgumentError, ~r/no mapping for/, fn ->
-      Serializer.encode_value(self())
+    for {name, input, snapshot} <- inputs do
+      assert Serializer.snapshot(input) == snapshot, name
     end
   end
 end

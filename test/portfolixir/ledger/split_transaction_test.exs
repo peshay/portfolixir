@@ -8,6 +8,7 @@ defmodule Portfolixir.Ledger.SplitTransactionTest do
   alias Portfolixir.Journal
   alias Portfolixir.Ledger
   alias Portfolixir.Ledger.Transaction
+  alias Portfolixir.Portfolios
   alias Portfolixir.Portfolios.Performance
   alias Portfolixir.WorldFixtures
 
@@ -344,6 +345,95 @@ defmodule Portfolixir.Ledger.SplitTransactionTest do
       assert Decimal.equal?(lot_a.buy_price, Decimal.new("50"))
       assert Decimal.equal?(lot_b.quantity, Decimal.new("20"))
       assert Decimal.equal?(lot_b.buy_price, Decimal.new("50"))
+    end
+  end
+
+  # User story (ADR-0028 §1; security review 2026-10-12, K10; E25 S6, #891,
+  # G07):
+  # As the operator whose splits re-base a security's quotes for every
+  # portfolio,
+  # I want a split row to enter the ledger, and to change, through the split
+  # flow alone,
+  # so that no split is stored, moved or re-rated without the checks that book
+  # one, and no other portfolio's position is rescaled behind them.
+  #
+  # Acceptance criteria:
+  # - The generic create and update answer an error on type that names the
+  #   split flow; nothing is stored.
+  # - A stored split's date, ratio, security, portfolio and type are refused,
+  #   each on its field with the way to correct it, deleting and booking
+  #   again; nothing is stored or journaled.
+  # - Its note still changes, with one journal entry.
+  describe "the split flow is the one way in (§1)" do
+    test "the generic create refuses a split" do
+      world = setup_world()
+
+      assert {:error, changeset} =
+               Ledger.create_transaction(
+                 Actor.owner_ui(),
+                 split_attrs(world, world.security, numerator: 3)
+               )
+
+      assert %{type: [message]} = errors_on(changeset)
+      assert message =~ "POST /api/v1/splits"
+      assert Ledger.count_transactions() == 0
+    end
+
+    test "the generic update turns no booking into a split" do
+      world = setup_world()
+      buy = buy!(world, quantity: "10")
+
+      attrs = %{
+        type: "split",
+        quantity: nil,
+        price: nil,
+        securities_account_id: nil,
+        cash_account_id: nil,
+        split_ratio_numerator: 2,
+        split_ratio_denominator: 1
+      }
+
+      assert {:error, changeset} = Ledger.update_transaction(Actor.owner_ui(), buy, attrs)
+      assert %{type: [message]} = errors_on(changeset)
+      assert message =~ "split flow"
+      assert %{type: "buy", split_ratio_numerator: nil} = Ledger.get_transaction(buy.id)
+    end
+
+    test "a stored split changes its note and nothing else" do
+      world = setup_world()
+      split = split!(world, world.security, [])
+      other = create_security!(name: "Other Split Co", ticker: "OSP")
+
+      {:ok, second} =
+        Portfolios.create_portfolio(Actor.owner_ui(), %{name: "Second", base_currency_code: "EUR"})
+
+      refused = [
+        date: %{date: ~D[2026-01-20]},
+        split_ratio_numerator: %{split_ratio_numerator: 3},
+        split_ratio_denominator: %{split_ratio_denominator: 3},
+        security_id: %{security_id: other.id},
+        portfolio_id: %{portfolio_id: second.id},
+        type: %{type: "buy", quantity: "10", price: "1", securities_account_id: world.depot.id}
+      ]
+
+      stored = Ledger.get_transaction(split.id)
+
+      for {field, attrs} <- refused do
+        assert {:error, changeset} = Ledger.update_transaction(Actor.owner_ui(), split, attrs),
+               "#{field} was accepted"
+
+        assert [message] = errors_on(changeset)[field], "no error on #{field}"
+        assert message =~ "delete", "#{field}"
+      end
+
+      assert Ledger.get_transaction(split.id) == stored
+      updates = fn -> Journal.list_entries(resource_type: "transaction", operation: :update) end
+      assert updates.() == []
+
+      assert {:ok, %{notes: "per the statement"}} =
+               Ledger.update_transaction(Actor.owner_ui(), split, %{notes: "per the statement"})
+
+      assert [_entry] = updates.()
     end
   end
 

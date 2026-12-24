@@ -114,6 +114,10 @@ defmodule PortfolixirWeb.Browser.ClosingActLayoutTest do
   #   /securities, /transactions, /portfolios and /journal is not cut
   #   (`#app-topbar-title` scrollWidth ≤ clientWidth), and the page does not
   #   scroll sideways.
+  # - The journal, on the way (ADR-0062; UX-DR27; Sprint 24's closing act,
+  #   J3): from 561 px its entries are the table, up to 560 px rows whose
+  #   parts stand one below the other; and the field „Seit“ shows its
+  #   placeholder and a date whole, in Inter and in the fallback font.
   test "the top bar's longest titles fit at 390 px beside the privacy switch",
        %{base_url: base_url} do
     _world = base_world(name: "Phone Portfolio")
