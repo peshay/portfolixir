@@ -58,6 +58,11 @@ defmodule PortfolixirWeb.Api.V1.Contract do
               "with its cash when a figure of it changes, and the cash-mismatch read lists " <>
               "such rows. No endpoint or tool is added; no stored booking is touched.",
             # --- #1669 end ---
+            # --- #1670 begin ---
+            "#1670 (ADR-0034, amendment of 2026-12-24): the performance and " <>
+              "benchmark reads state no mwr for a window under a year that had days " <>
+              "without money, and name why an mwr is null. No endpoint or tool is added.",
+            # --- #1670 end ---
             # --- test review C-119 begin ---
             "The test review, C-119 (ADR-0031, amendment of 2026-12-24): the tax-free trim " <>
               "budget counts the general loss pot beside the equity loss pot and the " <>
@@ -83,6 +88,24 @@ defmodule PortfolixirWeb.Api.V1.Contract do
           "no field added: it lists such trades too, whose settlement_amount kept them off " <>
           "it; note and remedy say so",
         # --- #1669 end ---
+        # --- #1670 begin ---
+        "GET /api/v1/portfolios/:portfolio_id/performance, GET " <>
+          "/api/v1/views/:view_id/performance and GET /api/v1/performance " <>
+          "(portfolixir.portfolios.performance, portfolixir.views.performance): mwr is null " <>
+          "for a window under a year in which more than one in twenty of the days before its " <>
+          "last ended with a value of 0 or below, where 1000 that came in three days before " <>
+          "the end of a year to date and stood at 1010 read \"2.246105\", 224.6 %; irr, " <>
+          "result and ttwror are the ones they were. The same share of days now decides it " <>
+          "beside an irr above 1000 or at the solver's floor, where one such day did. Added: " <>
+          "mwr_reason, which says why mwr is null (too_few_cashflows, single_date, " <>
+          "no_sign_change, no_root, amount_out_of_range or days_without_money) and is null " <>
+          "beside an mwr; computation_basis.gaps states the rule",
+        "GET /api/v1/portfolios/:portfolio_id/performance/benchmark, GET " <>
+          "/api/v1/views/:view_id/performance/benchmark and GET /api/v1/performance/benchmark " <>
+          "(portfolixir.portfolios.benchmark, portfolixir.views.benchmark): portfolio_mwr and " <>
+          "benchmark_mwr are null in such a window. Added to savings_plan: " <>
+          "portfolio_mwr_reason and benchmark_mwr_reason, read as mwr_reason",
+        # --- #1670 end ---
         # --- test review C-119 begin ---
         "GET /api/v1/tax/trim_budget (portfolixir.tax_snapshots.trim_budget, whose " <>
           "description says the same) and tax_context.trim_budgets of GET " <>

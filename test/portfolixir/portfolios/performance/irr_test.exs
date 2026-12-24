@@ -17,6 +17,9 @@ defmodule Portfolixir.Portfolios.Performance.IRRTest do
     }
   end
 
+  # The two rates of a summary; why there is no mwr has its own cases.
+  defp rates(summary), do: summary |> IRR.for_summary() |> Map.take([:irr, :mwr])
+
   # User story (#568, ADR-0034):
   # As a local portfolio maintainer (and the LLM I connect over MCP),
   # I want the money-weighted return (IRR) of my dated deposits and
@@ -165,9 +168,8 @@ defmodule Portfolixir.Portfolios.Performance.IRRTest do
           {"ten years at -80 %", "1000", "0.0001024", 3650, "-0.800000", "-0.999999"},
           {"nothing at the open", "0", "1050", 90, nil, nil}
         ] do
-      figures = IRR.for_summary(held(start, finish, days))
-
-      assert {name, figures} == {name, %{irr: irr && dec(irr), mwr: mwr && dec(mwr)}}
+      assert {name, rates(held(start, finish, days))} ==
+               {name, %{irr: irr && dec(irr), mwr: mwr && dec(mwr)}}
     end
   end
 
@@ -200,7 +202,7 @@ defmodule Portfolixir.Portfolios.Performance.IRRTest do
         | series: [%{date: ~D[2026-01-05], flow: dec("500")}]
       }
 
-      assert IRR.for_summary(summary) == %{irr: nil, mwr: dec("0.130000")}
+      assert rates(summary) == %{irr: nil, mwr: dec("0.130000")}
     end
 
     # The summary of a window of `days` days from 2026-01-01, whose value at
@@ -223,21 +225,91 @@ defmodule Portfolixir.Portfolios.Performance.IRRTest do
       }
     end
 
+    # User story (#1670, ADR-0034, amendment of 2026-12-24):
+    # As the operator reading a period under a year in which my money was
+    # there for a few days,
+    # I want no money-weighted return for it, and the reason,
+    # so that three days at 1 % never stand as +224.6 %.
+    #
+    # Acceptance criteria:
+    # - Without money on more than one in twenty of its days a window under a
+    #   year has no mwr, for a gain and a loss, wherever those days lie, and
+    #   its reason is days_without_money. Its irr is the one it was.
+    # - Up to one day in twenty takes no figure away.
+    # - A window of a year or more, a calendar year included, keeps its mwr.
+    test "is null where the window held no money on more than one day in twenty" do
+      for {name, days, values, flows, mwr, reason} <- [
+            {"money in three days before the end", 355, %{352 => "1000", 355 => "1010"},
+             %{352 => "1000"}, nil, :days_without_money},
+            {"the same with a loss", 355, %{352 => "1000", 355 => "990"}, %{352 => "1000"}, nil,
+             :days_without_money},
+            {"paid out after three days", 355, %{0 => "1000", 3 => "0"},
+             %{0 => "1000", 3 => "-1010"}, nil, :days_without_money},
+            {"fifty days between a sale and a purchase", 355,
+             %{0 => "1000", 100 => "0", 150 => "1050", 355 => "1155"},
+             %{0 => "1000", 100 => "-1050", 150 => "1050"}, nil, :days_without_money},
+            {"fifty days below zero between them", 355,
+             %{0 => "1000", 100 => "-1", 150 => "1050", 355 => "1155"},
+             %{0 => "1000", 100 => "-1051", 150 => "1051"}, nil, :days_without_money},
+            {"the day before the first deposit", 355, %{1 => "1000", 355 => "1100"},
+             %{1 => "1000"}, "0.100296", nil},
+            {"the day between a sale and a purchase", 355,
+             %{0 => "1000", 100 => "0", 101 => "1050", 355 => "1155"},
+             %{0 => "1000", 100 => "-1050", 101 => "1050"}, "0.155474", nil},
+            {"one day in twenty", 20, %{1 => "1000", 20 => "1100"}, %{1 => "1000"}, "0.105532",
+             nil},
+            {"one day in nineteen", 19, %{1 => "1000", 19 => "1100"}, %{1 => "1000"}, nil,
+             :days_without_money},
+            {"one day in twenty-five, the year's rate above 1000", 25,
+             %{1 => "1000", 25 => "1600"}, %{1 => "1000"}, "0.631642", nil},
+            {"the longest window under a year", 363, %{360 => "1000", 363 => "1010"},
+             %{360 => "1000"}, nil, :days_without_money},
+            {"a calendar year", 364, %{361 => "1000", 364 => "1010"}, %{361 => "1000"},
+             "2.344465", nil}
+          ] do
+        read = IRR.for_summary(walked(days, values, flows))
+
+        assert {name, read.mwr && Decimal.to_string(read.mwr), read.mwr_reason} ==
+                 {name, mwr, reason}
+      end
+    end
+
+    # The irr of such a window is the year's rate, as it always was.
+    test "days without money leave the irr as it was" do
+      late = walked(355, %{352 => "1000", 355 => "1010"}, %{352 => "1000"})
+      assert IRR.for_summary(late).irr == dec("2.355576")
+    end
+
+    test "names why there is no mwr" do
+      for {reason, summary} <- [
+            too_few_cashflows: %{held("0", "0", 90) | end_value: nil},
+            no_sign_change: held("1000", "0", 90),
+            single_date: %{held("1000", "1100", 90) | end_date: ~D[2026-01-01]},
+            amount_out_of_range: held("1e400", "2e400", 90),
+            days_without_money: walked(6, %{0 => "1000", 4 => "0"}, %{0 => "1000", 4 => "-1000"})
+          ] do
+        read = IRR.for_summary(summary)
+        assert {read.mwr, read.mwr_reason} == {nil, reason}
+      end
+
+      assert IRR.for_summary(held("1000", "1050", 90)).mwr_reason == nil
+    end
+
     # Acceptance criterion (ADR-0034 §2: annualizing a short window explodes
     # the figure): a rate the annual solve cannot reach is stated for the
-    # window only where the window held money on every one of its days. The
-    # rate of three days compounded over the 352 without money is a return
-    # nobody made.
+    # window only where the window held money on its days, one in twenty set
+    # aside. The rate of three days compounded over the 352 without money is
+    # a return nobody made.
     test "is null where the window held no money on some of its days" do
       # Bought three days before the end, up 6 %: 1.06^(355/3) - 1 = 986.
       late = walked(355, %{352 => "10000", 355 => "10600"}, %{352 => "10000"})
-      assert IRR.for_summary(late) == %{irr: nil, mwr: nil}
+      assert rates(late) == %{irr: nil, mwr: nil}
 
       # Bought on day 4 and sold, its money gone, on day 7.
       closed =
         walked(355, %{4 => "10000", 7 => "0"}, %{4 => "10000", 7 => "-10600"})
 
-      assert IRR.for_summary(closed) == %{irr: nil, mwr: nil}
+      assert rates(closed) == %{irr: nil, mwr: nil}
 
       # Held to day 3 (+7 %), and again from day 352 (+8 %): the flows reach
       # from the first day to the last, the money does not.
@@ -248,15 +320,15 @@ defmodule Portfolixir.Portfolios.Performance.IRRTest do
           %{0 => "1000", 3 => "-1070", 352 => "10000"}
         )
 
-      assert IRR.for_summary(gap) == %{irr: nil, mwr: nil}
+      assert rates(gap) == %{irr: nil, mwr: nil}
 
       # A loss of 30 % in three days: the year's rate is at the floor.
       lost = walked(355, %{352 => "10000", 355 => "7000"}, %{352 => "10000"})
-      assert IRR.for_summary(lost) == %{irr: dec("-0.999999"), mwr: nil}
+      assert rates(lost) == %{irr: dec("-0.999999"), mwr: nil}
 
       # All the money may leave on the last day: it was in on every day.
       last_day = walked(6, %{0 => "1000", 6 => "0"}, %{0 => "1000", 6 => "-1130"})
-      assert IRR.for_summary(last_day) == %{irr: nil, mwr: dec("0.130000")}
+      assert rates(last_day) == %{irr: nil, mwr: dec("0.130000")}
     end
 
     # Acceptance criterion: where the discounted flows sum to nothing before
@@ -284,7 +356,7 @@ defmodule Portfolixir.Portfolios.Performance.IRRTest do
       # each of these losses is under the floor, so each reads the floor.
       for out <- ["800", "790", "780", "770", "760", "750", "740", "730", "720", "700"] do
         paid_out = walked(6, %{0 => "1000", 4 => "0"}, %{0 => "1000", 4 => "-" <> out})
-        assert {out, IRR.for_summary(paid_out)} == {out, %{irr: dec("-0.999999"), mwr: nil}}
+        assert {out, rates(paid_out)} == {out, %{irr: dec("-0.999999"), mwr: nil}}
       end
     end
   end
@@ -312,7 +384,7 @@ defmodule Portfolixir.Portfolios.Performance.IRRTest do
              {~D[2024-12-31], dec("1100")}
            ]
 
-    assert IRR.for_summary(summary) == %{irr: dec("0.100000"), mwr: dec("0.100000")}
+    assert rates(summary) == %{irr: dec("0.100000"), mwr: dec("0.100000")}
   end
 
   # User story:

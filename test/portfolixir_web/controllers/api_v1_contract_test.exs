@@ -59,6 +59,7 @@ defmodule PortfolixirWeb.ApiV1ContractTest do
 
     for said <- [
           "states its settlement with its cash when a figure of it changes",
+          "state no mwr for a window under a year that had days without money",
           "the tax-free trim budget counts the general loss pot"
         ],
         do: assert(newest["summary"] =~ said, said)
@@ -71,6 +72,10 @@ defmodule PortfolixirWeb.ApiV1ContractTest do
            ]},
           {"GET /api/v1/transactions/cash_mismatch (portfolixir.transactions.cash_mismatch)",
            ["it lists such trades too"]},
+          {"GET /api/v1/portfolios/:portfolio_id/performance, GET ",
+           ["more than one in twenty of the days", "Added: mwr_reason", "days_without_money"]},
+          {"GET /api/v1/portfolios/:portfolio_id/performance/benchmark, GET ",
+           ["Added to savings_plan: portfolio_mwr_reason and benchmark_mwr_reason"]},
           {"GET /api/v1/tax/trim_budget (portfolixir.tax_snapshots.trim_budget, ",
            [
              "loss_pot_equities + loss_pot_other + allowance_remaining",

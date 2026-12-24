@@ -78,11 +78,58 @@ defmodule PortfolixirWeb.ApiV1PerformanceTest do
 
     data = api_data(path(world), from: "2025-01-01", to: "2025-01-02")
     assert {data["ttwror"], data["mwr"], data["irr"]} == {"0.02", "0.02", nil}
+    assert data["mwr_reason"] == nil
 
     gaps = data["computation_basis"]["gaps"]
     refute gaps =~ "no rate solves"
     assert gaps =~ "irr alone is null when the year's rate lies above 1000"
     assert gaps =~ "several rates"
+  end
+
+  # User story (#1670, ADR-0034, amendment of 2026-12-24):
+  # As an API client (and the LLM I connect over MCP),
+  # I want a window whose money was there for three days to say so,
+  # so that I tell the operator why there is no money-weighted return instead
+  # of +10.5 % for a month.
+  #
+  # Acceptance criteria:
+  # - 1000 in on 1 January, 10 of interest and all of it out by the 4th, read
+  #   over January: result "10" and ttwror "0.01" beside mwr null and
+  #   mwr_reason "days_without_money".
+  # - The benchmark read of the window names the reason on both sides.
+  test "a window with days without money says why its mwr is null" do
+    world = base_world()
+    deposit!(world, "1000", ~D[2025-01-01])
+    book_cash!(world, "interest", "10", ~D[2025-01-03])
+    book_cash!(world, "removal", "1010", ~D[2025-01-04])
+
+    january = [from: "2025-01-01", to: "2025-01-31"]
+    data = api_data(path(world), january)
+
+    assert Map.take(data, ~w(result ttwror irr mwr mwr_reason)) == %{
+             "result" => "10",
+             "ttwror" => "0.01",
+             "irr" => "2.355576",
+             "mwr" => nil,
+             "mwr_reason" => "days_without_money"
+           }
+
+    assert data["computation_basis"]["gaps"] =~
+             "mwr alone is null, with mwr_reason days_without_money, in a window under a year"
+
+    plan =
+      api_data("#{path(world)}/benchmark", [benchmark: "rate:0.02"] ++ january)["savings_plan"]
+
+    assert Map.take(
+             plan,
+             ~w(portfolio_mwr portfolio_mwr_reason benchmark_mwr benchmark_mwr_reason)
+           ) ==
+             %{
+               "portfolio_mwr" => nil,
+               "portfolio_mwr_reason" => "days_without_money",
+               "benchmark_mwr" => nil,
+               "benchmark_mwr_reason" => "days_without_money"
+             }
   end
 
   # User story (ADR-0039 C4, FR-1 binding property 3; #568, #1055):

@@ -105,10 +105,55 @@ defmodule PortfolixirWeb.WealthKpiBandTest do
     irr = Floki.find(band, "#kpi-irr")
     assert text(Floki.find(irr, "strong")) == "+8.0%"
     assert text(Floki.find(irr, ".stat__sub")) =~ "not annualized · as of "
+    refute text(Floki.find(irr, "#tip-irr")) =~ "held no money"
 
     multiple = Floki.find(band, "#kpi-multiple")
     assert text(Floki.find(multiple, "strong")) == "×1.08"
     assert [_] = Floki.find(multiple, "details.metric-tooltip")
+  end
+
+  # User story (#1670, ADR-0034, amendment of 2026-12-24):
+  # As a local portfolio maintainer whose money was in the period for three
+  # days,
+  # I want the band to say why it states no money-weighted return,
+  # so that I neither read three days as a year nor take the dash for a fault.
+  #
+  # Acceptance criteria:
+  # - The card reads „—“ and, in words, that the period has days without
+  #   money; its ⓘ says the rule. The result and the TTWROR beside it stay.
+  # - A benchmark's row says the same in place of its MWR pair, and so does
+  #   the comparison's ⓘ.
+  test "the band says why a period with days without money states no MWR", %{conn: conn} do
+    Classifications.ensure_builtins()
+    world = WorldFixtures.base_world(name: "Late", cash_name: "Giro", depot_name: "Depot")
+    security = WorldFixtures.create_security!(name: "World ETF", ticker: "WLD")
+    [first, out, back, today] = for days <- [-200, -190, -3, 0], do: WorldFixtures.day(days)
+
+    WorldFixtures.deposit!(world, "1000", first)
+    WorldFixtures.book_cash!(world, "removal", "1000", out)
+    WorldFixtures.deposit!(world, "1000", back)
+    WorldFixtures.buy!(world, security, quantity: "10", price: "100", date: back)
+    WorldFixtures.put_quotes!(security, [{back, "100"}, {today, "101"}])
+
+    {:ok, view, _html} = live(conn, "/portfolio?benchmark_rate=2")
+    render_async(view)
+    doc = document(view)
+
+    card = Floki.find(doc, "#kpi-irr")
+    assert text(Floki.find(card, ".stat__head > span")) == "MWR (1Y)"
+    assert text(Floki.find(card, "strong")) == "—"
+    assert text(Floki.find(card, ".stat__sub")) == "no figure, days without money"
+
+    rule = "held no money on more than one in twenty of its days"
+    assert text(Floki.find(card, "#tip-irr")) =~ rule
+
+    assert text(Floki.find(doc, "#kpi-ttwror strong")) == "+1.0%"
+    assert text(Floki.find(doc, "#kpi-ttwror .stat__sub")) == "+10.00 EUR in the period"
+
+    assert text(Floki.find(doc, "[data-role='benchmark-irr']")) ==
+             "MWR: no figure, days without money"
+
+    assert text(Floki.find(doc, "#tip-benchmark")) =~ rule
   end
 
   test "the Allocation tab carries one summary line instead of the band", %{conn: conn} do

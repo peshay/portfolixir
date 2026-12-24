@@ -2142,10 +2142,12 @@ defmodule PortfolixirWeb.Api.V1.JSON do
       irr: decimal(result.irr),
       # #568 (ADR-0034): invested capital (opening value + net period flows),
       # the wealth multiple (null when net invested is not positive) and the
-      # non-annualized period MWR — windows under a year should read `mwr`.
+      # non-annualized period MWR — windows under a year should read `mwr`;
+      # `mwr_reason` says why there is none (its amendment of 2026-12-24).
       invested_capital: decimal(result.invested_capital),
       wealth_multiple: decimal(result.wealth_multiple),
       mwr: decimal(result.mwr),
+      mwr_reason: reason(result.mwr_reason),
       suspect_dates: Enum.map(result.suspect_dates, &date/1),
       # ADR-0039 C4 (FR-1 property 3): freshness is structural in every
       # payload — as_of is the walk's compute instant (for a durable value,
@@ -2265,7 +2267,7 @@ defmodule PortfolixirWeb.Api.V1.JSON do
       excluded_flows:
         Enum.map(result.excluded_flows, &%{date: date(&1.date), flow: decimal(&1.flow)}),
       bought_once: bought_once,
-      savings_plan: Map.new(result.savings_plan, fn {key, value} -> {key, decimal(value)} end),
+      savings_plan: Map.new(result.savings_plan, &savings_plan_figure/1),
       as_of: datetime(result.as_of),
       stale: result.stale,
       unvalued_cash_accounts: Enum.map(result.unvalued_cash_accounts, &unvalued_cash_account/1),
@@ -2273,6 +2275,12 @@ defmodule PortfolixirWeb.Api.V1.JSON do
       computation_basis: benchmark_basis(result.computation_basis)
     }
   end
+
+  defp savings_plan_figure({key, value})
+       when key in [:portfolio_mwr_reason, :benchmark_mwr_reason],
+       do: {key, reason(value)}
+
+  defp savings_plan_figure({key, value}), do: {key, decimal(value)}
 
   # ADR-0046, amended 2026-11-04: the fees and taxes booked in the
   # comparison's requested window and scope, the same for every benchmark of

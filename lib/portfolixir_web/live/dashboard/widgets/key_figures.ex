@@ -49,6 +49,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.KeyFigures do
   alias Portfolixir.Dashboards.Widgets
   alias Portfolixir.Portfolios
   alias Portfolixir.Portfolios.Performance
+  alias Portfolixir.Portfolios.Performance.IRR
   alias Portfolixir.Portfolios.Valuation
   alias PortfolixirWeb.Api.V1.PeriodParam
   alias PortfolixirWeb.Dashboard.Widget
@@ -106,20 +107,40 @@ defmodule PortfolixirWeb.Dashboard.Widgets.KeyFigures do
   def result(performance), do: performance.result
 
   @doc """
-  Whether the window is shorter than a year (ADR-0034 §2): the window
-  counts its days inclusively, so a full calendar year still reads as
-  annualized IRR.
+  Whether the window is shorter than a year (ADR-0034 §2), by the function
+  the read decides its `mwr` with: the window counts its days inclusively,
+  so a full calendar year still reads as annualized IRR.
   """
-  @spec short_window?(map()) :: boolean()
-  def short_window?(%{start_date: %Date{} = start_date, end_date: %Date{} = end_date}),
-    do: Date.diff(end_date, start_date) + 1 < 365
-
-  def short_window?(_performance), do: false
+  @spec short_window?(map() | nil) :: boolean()
+  defdelegate short_window?(performance), to: IRR, as: :under_a_year?
 
   @doc "The money-weighted figure: the IRR, or the period MWR under a year."
   @spec money_weighted_value(map()) :: Decimal.t() | nil
   def money_weighted_value(performance) do
     if short_window?(performance), do: performance.mwr, else: performance.irr
+  end
+
+  @doc """
+  Whether the money-weighted figure is missing because the period, under a
+  year, had days without money (ADR-0034, amendment of 2026-12-24): the read's
+  own `mwr_reason`, so the page never decides it a second time.
+  """
+  @spec days_without_money?(map() | nil) :: boolean()
+  def days_without_money?(performance) do
+    short_window?(performance) and
+      Map.get(performance, :mwr_reason) == :days_without_money
+  end
+
+  @doc "What stands with the missing figure of `days_without_money?/1`."
+  @spec days_without_money() :: String.t()
+  def days_without_money, do: gettext("no figure, days without money")
+
+  @doc "The rule of `days_without_money?/1`, a line of the figure's ⓘ."
+  @spec days_without_money_rule() :: String.t()
+  def days_without_money_rule do
+    gettext(
+      "No MWR where the period held no money on more than one in twenty of its days: it is the yearly rate over the whole period, so the rate of the days with money would be stretched over the days without. The result and the TTWROR say what the money made."
+    )
   end
 
   @typedoc "The value bridge's figures, each as it reads at two places, and its gap."
@@ -201,6 +222,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.KeyFigures do
       <:info>
         <%= gettext("Result, TTWROR and IRR: the performance read over the widget's period, GET /api/v1/performance with the period's parameters. Result: end value − start value − net external flows. TTWROR time-weighted, not annualized; IRR money-weighted and annualized, under a year the period MWR, not annualized.") %>
       </:info>
+      <:info :if={@item.size != "S" && days_without_money?(@performance)}><%= days_without_money_rule() %></:info>
       <:info>
         <%= gettext("The bridge: start value + net flows + result = end value of the same read, each figure rounded to the cent; where the rounded figures do not add up, the gap is shown and no figure is changed. Multiple: end value ÷ invested capital (start value + net flows).") %>
       </:info>
@@ -460,9 +482,11 @@ defmodule PortfolixirWeb.Dashboard.Widgets.KeyFigures do
   def money_weighted_label(_none), do: gettext("IRR")
 
   defp money_weighted_sub(%{} = performance) do
-    if short_window?(performance),
-      do: gettext("money-weighted, not annualized"),
-      else: gettext("money-weighted, p. a.")
+    cond do
+      days_without_money?(performance) -> days_without_money()
+      short_window?(performance) -> gettext("money-weighted, not annualized")
+      true -> gettext("money-weighted, p. a.")
+    end
   end
 
   defp money_weighted_sub(_none), do: gettext("money-weighted, p. a.")

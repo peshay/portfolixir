@@ -72,7 +72,9 @@ Transaktionswert), nie eine zusammengelegte Zahl — und der
 null oder darunter zeigt der Multiplikator `n/a` — nie einen negativen
 Multiplikator. Für Zeiträume unter einem Jahr trägt die geldgewichtete
 Kennzahl das Label **MWR** und zeigt die Periodenzahl statt einer
-annualisierten, die ein kurzes Fenster aufblähen würde (ADR-0034).
+annualisierten, die ein kurzes Fenster aufblähen würde (ADR-0034). Hatte der
+Zeitraum Tage ohne Geld, zeigt sie `—` und sagt es; die Regel nennt die
+Auswertung unten.
 
 **Positionen** (Issue #814) listet die Bestandsprojektion, die diese Instanz
 über die API ausliefert — eine Zeile je Depot und Wertpapier, bewertet zum
@@ -506,13 +508,17 @@ Kapital** (Wert zum Periodenbeginn plus externe Nettoflüsse), den
 eingesetztem Kapital von null oder darunter — nie ein negativer
 Multiplikator) und die **Perioden-MWR**, die nicht annualisierte Form des
 IRR, die kurze Fenster anzeigen. Auch ein Fenster von wenigen Tagen hat sie,
-wie groß die Rate eines ganzen Jahres auch wäre, solange an jedem Tag Geld darin
+wie groß die Rate eines ganzen Jahres auch wäre, solange Geld darin
 lag: ein Portfolio ohne Flüsse, das bis zum 2. Januar 2,5 % gewinnt, zeigt für
-das laufende Jahr eine MWR von 2,5 %. Hielt eine Ansicht oder ein Portfolio an
-manchen Tagen nichts und liegt die Rate eines Jahres über 100.000 % oder bei
--100 %, zeigt die MWR `—`, weil die Rate weniger Tage sonst auf den ganzen
-Zeitraum hochgerechnet würde; was sie gebracht haben, sagt das Ergebnis des
-Zeitraums daneben. Genau vier
+das laufende Jahr eine MWR von 2,5 %. In einem Fenster unter einem Jahr zeigt
+die MWR `—` mit den Worten „keine Angabe, Tage ohne Geld", wenn mehr als einer
+von zwanzig seiner Tage, den letzten nicht mitgezählt, ohne Geld endete: vor der
+ersten Einzahlung oder zwischen einem Verkauf und dem nächsten Kauf. Die MWR ist
+die Rate eines Jahres über das ganze Fenster; die Rate der Tage mit Geld würde
+sonst auf die Tage ohne Geld hochgerechnet. Eine Ansicht, deren 1.000,00 am
+19. Dezember eingingen und am 22. bei 1.010,00 stehen, zeigt für das laufende
+Jahr ein Ergebnis von 10,00 und eine TTWROR von 1 %, aber keine MWR: Sie läse
+sich als +224,6 %. Genau vier
 Buchungsarten zählen als externe
 Flüsse — Einzahlung, Entnahme, Ein- und Auslieferung (zum vollen
 Transaktionswert) — plus der Sprung einer Saldo-Anpassung; alles andere

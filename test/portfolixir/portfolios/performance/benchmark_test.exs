@@ -496,6 +496,48 @@ defmodule Portfolixir.Portfolios.Performance.BenchmarkTest do
 
     assert cmp.savings_plan.portfolio_mwr == d("-0.100000")
     assert cmp.savings_plan.benchmark_mwr == d("0.025000")
+    assert is_nil(cmp.savings_plan.portfolio_mwr_reason)
+    assert is_nil(cmp.savings_plan.benchmark_mwr_reason)
+  end
+
+  # User story (#1670, ADR-0034, amendment of 2026-12-24):
+  # As the operator comparing a year to date in which my money was there for
+  # three days,
+  # I want no MWR on either side of the pair, and why,
+  # so that no benchmark reads the return of a year from three days.
+  #
+  # Acceptance criteria:
+  # - Paid out before the year began and back on 19 June, up 1 % on the 22nd
+  #   beside a benchmark at +2.5 %: both MWRs are nil for days_without_money.
+  # - The end values, their delta and both irr are stated as before, and
+  #   computation_basis.gaps names the case.
+  test "the MWR pair of a window with days without money has no figure on either side" do
+    world = base_world(name: "Late Money")
+    held = create_security!(name: "Late", ticker: "LTE")
+    bench = benchmark_security!(name: "Index", ticker: "IDX")
+
+    deposit!(world, "500", ~D[2025-12-01])
+    book_cash!(world, "removal", "500", ~D[2025-12-02])
+    deposit!(world, "1000", ~D[2026-06-19])
+    buy!(world, held, quantity: "10", price: "100", date: ~D[2026-06-19])
+    put_quotes!(held, [{~D[2026-06-19], "100"}, {~D[2026-06-22], "101"}])
+    put_quotes!(bench, [{~D[2025-12-01], "200"}, {~D[2026-06-22], "205"}])
+
+    cmp = compare!(world, {:security, bench}, period: "ytd", today: ~D[2026-06-22])
+
+    plan = cmp.savings_plan
+    assert {plan.portfolio_mwr, plan.benchmark_mwr} == {nil, nil}
+
+    assert {plan.portfolio_mwr_reason, plan.benchmark_mwr_reason} ==
+             {:days_without_money, :days_without_money}
+
+    assert cmp.computation_basis.gaps =~
+             "days_without_money where the window is under a year and held no money on more " <>
+               "than one in twenty of the days before its last"
+
+    assert_decimal(plan.end_value_delta, "-15")
+    assert plan.portfolio_irr == d("2.355576")
+    assert %Decimal{} = plan.benchmark_irr
   end
 
   # User story (#572, ADR-0046):

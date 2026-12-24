@@ -423,6 +423,10 @@ defmodule Portfolixir.Portfolios.Performance.Benchmark do
         # than a year displays instead of the annualized rate.
         portfolio_mwr: summary.mwr,
         benchmark_mwr: benchmark_rates.mwr,
+        # Why a side has none (ADR-0034, amendment of 2026-12-24). Both sides
+        # hold money on the same days, so days_without_money names both.
+        portfolio_mwr_reason: summary.mwr_reason,
+        benchmark_mwr_reason: benchmark_rates.mwr_reason,
         benchmark_units: units
       },
       # #1055: the walk's portfolio figures above hold the jump a first rate
@@ -455,6 +459,8 @@ defmodule Portfolixir.Portfolios.Performance.Benchmark do
         benchmark_irr: nil,
         portfolio_mwr: nil,
         benchmark_mwr: nil,
+        portfolio_mwr_reason: nil,
+        benchmark_mwr_reason: nil,
         benchmark_units: nil
       },
       unvalued_cash_accounts: [],
@@ -509,7 +515,10 @@ defmodule Portfolixir.Portfolios.Performance.Benchmark do
           "(#1055, ADR-0051 §10). The irr and mwr pairs are " <>
           "null as on the performance read, whose computation_basis.gaps names the cases, an " <>
           "irr above 1000 (100,000 % a year) among them, and never " <>
-          "read at or below -1: a rate that rounds there reads -0.999999, the solver's floor",
+          "read at or below -1: a rate that rounds there reads -0.999999, the solver's floor; " <>
+          "portfolio_mwr_reason and benchmark_mwr_reason name why an mwr is null, " <>
+          "days_without_money where the window is under a year and held no money on more than " <>
+          "one in twenty of the days before its last",
       assumptions:
         "the synthetic portfolio is frictionless — no fees, no taxes, every flow invested " <>
           "at that day's close (a fixed rate: at par) — which biases the comparison against " <>

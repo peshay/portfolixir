@@ -416,7 +416,7 @@ describe("the tools of a portfolio's and a view's figures", () => {
       "its two rates": /Time-weighted \(ttwror\) and money-weighted \(irr\) rate of return/,
       "when irr is null": /null \(no sign change, no convergence, above 1000: 100,000 % a year\)/,
       "when mwr is null":
-        /mwr, the same rate not annualized: .*above irr's 1000 it is null only if a day held no money/,
+        /mwr, the same rate not annualized: .*mwr_reason says why it is null: days_without_money if over 1 day in 20 held none/,
       "what was made":
         /result \(end_value - start_value - net_external_flows; contribution's totals\.result\)/,
       "what went in": /invested_capital \(start_value \+ net_external_flows\)/,
@@ -427,7 +427,7 @@ describe("the tools of a portfolio's and a view's figures", () => {
     },
     [VIEW_PERFORMANCE]: {
       "that it reads as the portfolio's": [
-        /result, invested_capital, wealth_multiple, mwr \(read it under a year\)/,
+        /result, invested_capital, wealth_multiple, mwr \(read it under a year\), mwr_reason,/,
         /read as in portfolixir\.portfolios\.performance/
       ],
       ...FRESHNESS,
@@ -437,6 +437,7 @@ describe("the tools of a portfolio's and a view's figures", () => {
     [BENCHMARK]: {
       "that the benchmark is required": /benchmark is required/,
       "what the gap is": /end_value_delta = real minus synthetic/,
+      "when its period rates are null": /portfolio_mwr and benchmark_mwr \(read under a year\), each with its _reason if null/,
       "which close it starts from": /window\.rebase_day the close the benchmark is rebased to/,
       "which flows it left out": /listed in excluded_flows/,
       "that the costs stand beside the gap":

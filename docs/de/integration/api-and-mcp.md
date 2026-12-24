@@ -4385,13 +4385,20 @@ Beispiel-Payloads für Konten:
   Daten erreichen; die Abfrage scheitert an einem solchen Betrag nie, und
   `computation_basis.gaps` nennt diese Fälle (E25 S4). Nur `irr` ist `null`,
   wenn die Rate eines Jahres über 1000 (100.000 % im Jahr) liegt, wie bei einem
-  Gewinn von 2 % an einem Tag, wo `mwr` `"0.02"` liest. Bei einer solchen Rate
-  und bei einem Verlust, dessen Jahresrate unter -0.999999 liegt, ist auch `mwr`
-  `null`, wenn im Fenster an manchen Tagen kein Geld lag (eine
-  Ansicht, deren erste Position vor drei Tagen gekauft wurde, ein Portfolio, das
-  vor dem Ende des Fensters ausgezahlt wurde): Die Rate der Tage mit Geld, über
-  die Tage ohne Geld fortgeschrieben, läse 6 % in drei Tagen als rund 98.600 %
-  für das laufende Jahr. Der Preis eines
+  Gewinn von 2 % an einem Tag, wo `mwr` `"0.02"` liest. Nur `mwr` ist
+  `null` in einem Fenster unter einem Jahr, in dem mehr als einer von zwanzig
+  Tagen vor seinem letzten ohne Geld endete, mit einem Wert von 0 oder darunter
+  (eine Ansicht, deren erste Position vor drei Tagen gekauft wurde, ein
+  Portfolio, das vor dem Ende des Fensters ausgezahlt wurde, die Tage zwischen
+  einem Verkauf und dem nächsten Kauf): Sie ist die Rate eines Jahres, über das
+  ganze Fenster fortgeschrieben; die Rate der Tage mit Geld würde auf die Tage
+  ohne Geld hochgerechnet, und 1 % in drei Tagen läse sich als 224,6 % für das
+  laufende Jahr (ADR-0034, Ergänzung vom 2026-12-24). Derselbe Anteil an Tagen
+  nimmt sie einem Fenster jeder Länge, dessen Jahresrate über 1000 oder unter
+  -0.999999 liegt. `mwr_reason` nennt, warum `mwr` `null` ist:
+  `days_without_money` oder den Fall des Solvers (`too_few_cashflows`,
+  `single_date`, `no_sign_change`, `no_root`, `amount_out_of_range`); neben
+  einer `mwr` ist es `null`. Der Preis eines
   Wertpapiers an jedem Tag ist die eine Regel von ADR-0010, die die
   Bewertung für heute liest (siehe den Bewertungs-Endpunkt), aus den
   eigenen Buchungen des gelaufenen Portfolios; `computation_basis.gaps`
@@ -4476,7 +4483,10 @@ Beispiel-Payloads für Konten:
   Zahl, die die Frage beantwortet), `portfolio_irr` und `benchmark_irr` (der
   XIRR von ADR-0034 auf identischen datierten Flüssen), `portfolio_mwr` und
   `benchmark_mwr` (die nicht annualisierten Periodenraten, die ein Fenster
-  unter einem Jahr stattdessen liest) und `benchmark_units`. Alle Finanzwerte
+  unter einem Jahr stattdessen liest), `portfolio_mwr_reason` und
+  `benchmark_mwr_reason` (warum jede `null` ist, wie `mwr_reason` der
+  Performance-Abfrage; ein Fenster mit Tagen ohne Geld nennt keine der beiden
+  Raten) und `benchmark_units`. Alle Finanzwerte
   sind Decimal-Strings; `as_of`/`stale` tragen die Frische des Walks
   (ADR-0039) und `computation_basis` nennt Eingangsreihe, Fenster, Referenz,
   Lückenbehandlung und die `assumptions` — das synthetische Portfolio ist

@@ -308,37 +308,48 @@ defmodule Portfolixir.Portfolios.PerformanceTest do
   # User story:
   # As the operator reading a view, or a portfolio, that held money on only a
   # few days of the period,
-  # I want no period MWR where the year's rate cannot be read,
-  # so that a position up 6 % after three days never stands as +98,647.8 %.
+  # I want no period MWR, and why there is none,
+  # so that a position up 1 % after three days never stands as +224.6 %, nor
+  # one up 6 % as +98,647.8 %.
   #
-  # Acceptance criteria (ADR-0034 §2: annualizing a short window explodes the
-  # figure, and so does stretching three days over a year to date):
+  # Acceptance criteria (ADR-0034 §2 and its amendment of 2026-12-24:
+  # annualizing a short window explodes the figure, and so does stretching
+  # three days over a year to date):
   # - A view whose first position was bought three days before the window's
-  #   end at 100 and stands at 106 reads a result of 60 and a TTWROR of 6 %
-  #   beside a null irr and a null mwr.
+  #   end at 100 and stands at 101 or 106 reads its result and its TTWROR
+  #   beside a null mwr, for days_without_money; the irr is the year's rate,
+  #   null above 1000.
   # - So does a portfolio paid out before the window's end, whatever the
   #   price it was sold at.
   # - computation_basis.gaps names the case, so the null is no riddle.
-  test "a window with money on a few of its days states no period MWR beyond the solver's range" do
+  test "a window with money on a few of its days states no period MWR, and why" do
     world = invested!(~D[2025-01-02])
     young = create_security!(name: "Young Fund", ticker: "YNG")
     deposit!(world, "1000", ~D[2025-01-02])
     buy!(world, young, quantity: "10", price: "100", date: ~D[2025-12-19])
-    put_quotes!(young, [{~D[2025-12-19], "100"}, {~D[2025-12-22], "106"}])
+    put_quotes!(young, [{~D[2025-12-19], "100"}])
 
     bucket = bucket!("Young")
     :ok = Buckets.set_position_override(Actor.owner_ui(), world.depot, young, [bucket.id])
     view = view!("Young", [bucket])
 
-    {:ok, ytd} = Performance.for_view(view.id, today: ~D[2025-12-22], period: "ytd")
+    for {close, result, ttwror, irr} <- [
+          {"101", "10", "0.01", "2.355576"},
+          {"106", "60", "0.06", nil}
+        ] do
+      put_quotes!(young, [{~D[2025-12-22], close}])
+      {:ok, ytd} = Performance.for_view(view.id, today: ~D[2025-12-22], period: "ytd")
 
-    assert_decimal(ytd.start_value, "0")
-    assert_decimal(ytd.result, "60")
-    assert_decimal(ytd.ttwror, "0.06")
-    assert {ytd.irr, ytd.mwr} == {nil, nil}
+      assert_decimal(ytd.start_value, "0")
+      assert_decimal(ytd.result, result)
+      assert_decimal(ytd.ttwror, ttwror)
 
-    assert ytd.computation_basis.gaps =~
-             "mwr is then still given where the window held a value above zero"
+      assert {close, digits(ytd.irr), ytd.mwr, ytd.mwr_reason} ==
+               {close, irr, nil, :days_without_money}
+
+      assert ytd.computation_basis.gaps =~
+               "mwr alone is null, with mwr_reason days_without_money, in a window under a year"
+    end
 
     # 1000 at the year's end, sold on 3 January and paid out on 5 January.
     for {price, proceeds} <- [
@@ -353,7 +364,7 @@ defmodule Portfolixir.Portfolios.PerformanceTest do
       book_cash!(out, "removal", proceeds, ~D[2026-01-05])
 
       ytd = performance!(out, today: ~D[2026-01-07], period: "ytd")
-      assert {price, ytd.mwr} == {price, nil}
+      assert {price, ytd.mwr, ytd.mwr_reason} == {price, nil, :days_without_money}
     end
   end
 
@@ -416,6 +427,7 @@ defmodule Portfolixir.Portfolios.PerformanceTest do
 
     assert result.series == []
     assert {result.irr, result.mwr, result.wealth_multiple} == {nil, nil, nil}
+    assert result.mwr_reason == :too_few_cashflows
     assert_decimal(result.invested_capital, "0")
   end
 

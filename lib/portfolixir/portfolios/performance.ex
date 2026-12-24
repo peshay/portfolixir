@@ -112,7 +112,8 @@ defmodule Portfolixir.Portfolios.Performance do
 
   Returns `{:ok, result}` or `{:error, :invalid_period}`. The result carries
   `ttwror`, the money-weighted `irr` (`Decimal.t() | nil`) and its
-  non-annualized period companion `mwr`, `start_value`/`end_value`,
+  non-annualized period companion `mwr` with `mwr_reason` (why there is none,
+  `nil` beside one: `Portfolixir.Portfolios.Performance.IRR`), `start_value`/`end_value`,
   `net_external_flows`, `result` (`end_value − start_value −
   net_external_flows`, the period's money result), `invested_capital`
   (opening value + net period flows) with the `wealth_multiple` (`Decimal.t() | nil`, #568/ADR-0034),
@@ -836,12 +837,17 @@ defmodule Portfolixir.Portfolios.Performance do
           "or an amount outside the range its one float step " <>
           "carries (a non-zero magnitude below 1e-300 or above 1e300, which only " <>
           "implausible stored data reaches). irr alone is null when the year's rate lies " <>
-          "above 1000 (100,000 % a year), as it does for a gain of 2 % in one day; mwr " <>
-          "is then still given where the window held a value above zero at the end of " <>
-          "every day before its last. Where it did not (a view whose first position was " <>
-          "bought inside the window, a portfolio paid out before its end), mwr is null for " <>
-          "such a rate, and for a loss whose year's rate lies below -0.999999: the rate of " <>
-          "the days with money would be compounded over the days without. " <>
+          "above 1000 (100,000 % a year), as it does for a gain of 2 % in one day. mwr alone " <>
+          "is null, with mwr_reason days_without_money, in a window under a year (fewer than " <>
+          "365 days, the first and the last one counted) that held no value above zero at the " <>
+          "end of more than one in twenty of the days before its last (a view whose first " <>
+          "position was bought inside the window, a portfolio paid out before its end): the " <>
+          "rate of the days with money would be compounded over the days without, and 1 % in " <>
+          "three days would read 224.6 % for a year to date (ADR-0034, amendment of " <>
+          "2026-12-24). In a window of a year or more the same holds only where the year's " <>
+          "rate lies above 1000 or below -0.999999. Where both are null, mwr_reason names " <>
+          "the solver's case: too_few_cashflows, single_date, no_sign_change, no_root or " <>
+          "amount_out_of_range; it is null beside an mwr. " <>
           "irr and mwr never read at or below -1: " <>
           "a rate that rounds there reads -0.999999, the solver's floor",
       assumptions:
@@ -919,6 +925,7 @@ defmodule Portfolixir.Portfolios.Performance do
       ttwror: @zero,
       irr: nil,
       mwr: nil,
+      mwr_reason: :too_few_cashflows,
       suspect_dates: analysis.suspect_dates,
       as_of: analysis.basis.computed_at,
       stale: Map.get(analysis, :stale, false),

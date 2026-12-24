@@ -150,6 +150,9 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Performance do
           currency: @result.base_currency
         ) %>
       </:info>
+      <:info :if={@item.size == "L" && KeyFiguresWidget.days_without_money?(@result)}>
+        <%= KeyFiguresWidget.days_without_money_rule() %>
+      </:info>
       <:info :if={@result && @item.size != "L"}>
         <%= gettext("The daily value of the scope's accounts from %{from} to %{to}, in %{currency}, as Wealth's chart reads it.",
           from: Format.date(@result.start_date),

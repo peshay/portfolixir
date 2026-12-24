@@ -3715,6 +3715,9 @@ defmodule PortfolixirWeb.DashboardLive do
       <:info>
         <%= gettext("IRR — money-weighted return, annualized. Discounts the timing and size of cashflows over the period. Windows shorter than a year show the period MWR — the same figure, not annualized. Both are the return in the base currency, exchange-rate changes included.") %>
       </:info>
+      <:info :if={@item.size != "S" && is_map(@change) && KeyFiguresWidget.days_without_money?(@change.result)}>
+        <%= KeyFiguresWidget.days_without_money_rule() %>
+      </:info>
       <:info>
         <%= gettext("Cash quote: deployable cash ÷ (securities value + deployable cash). Reserve and credit-line accounts are excluded.") %>
       </:info>

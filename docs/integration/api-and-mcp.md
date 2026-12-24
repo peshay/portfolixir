@@ -3995,12 +3995,18 @@ Example account payloads:
   fails on such an amount, and `computation_basis.gaps` names these cases
   (E25 S4). `irr` alone is `null` when the year's rate lies above 1000
   (100,000 % a year), as it does for a gain of 2 % in one day, where `mwr`
-  reads `"0.02"`. For such a rate, and for a loss whose year's rate lies below
-  -0.999999, `mwr` is `null` as well where the window
-  held no money on some of its days (a view whose first position was bought
-  three days ago, a portfolio paid out before the window's end): the rate of
-  the days with money, compounded over the days without, would read 6 % in
-  three days as about 98,600 % for a year to date. A security's price on each day is ADR-0010's one rule, the one
+  reads `"0.02"`. `mwr` alone is `null` in a window under a year in which more
+  than one in twenty of the days before its last ended without money, a value
+  of 0 or below (a view whose first position was bought three days ago, a
+  portfolio paid out before the window's end, the days between a sale and the
+  next purchase): it is the year's rate compounded over the whole window, so
+  the rate of the days with money would be stretched over the days without,
+  and 1 % in three days would read as 224.6 % for a year to date (ADR-0034,
+  amendment of 2026-12-24). The same share of days takes it from a window of
+  any length whose year's rate lies above 1000 or below -0.999999.
+  `mwr_reason` names why `mwr` is `null`: `days_without_money`, or the
+  solver's case (`too_few_cashflows`, `single_date`, `no_sign_change`,
+  `no_root`, `amount_out_of_range`); it is `null` beside an `mwr`. A security's price on each day is ADR-0010's one rule, the one
   the valuation reads for today (see the valuation endpoint), from the
   walked portfolio's own bookings; `computation_basis.gaps` states it.
   Unknown portfolios return
@@ -4077,7 +4083,10 @@ Example account payloads:
   the figure that answers the question), `portfolio_irr` and
   `benchmark_irr` (ADR-0034's XIRR on identical dated flows),
   `portfolio_mwr` and `benchmark_mwr` (the non-annualized period rates a
-  window shorter than a year reads instead) and `benchmark_units`. All
+  window shorter than a year reads instead), `portfolio_mwr_reason` and
+  `benchmark_mwr_reason` (why each is `null`, as the performance read's
+  `mwr_reason`; a window with days without money states neither rate) and
+  `benchmark_units`. All
   financial values are
   Decimal strings; `as_of`/`stale` carry the walk's freshness (ADR-0039) and
   `computation_basis` states the input series, the window, the reference,
