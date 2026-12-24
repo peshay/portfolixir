@@ -31,7 +31,8 @@ defmodule PortfolixirWeb.Api.V1.SecurityControllerTest do
   # - Each flag answers its securities with true and the others with false;
   #   blank counts as absent, and any other value is a 422 naming it.
   # - holding_status=held lists a security received only by a delivery, and
-  #   not one delivered out in full; not_held is the complement.
+  #   not one delivered out in full; not_held is the complement, sorted by
+  #   name either way too.
   # - The filters compose with each other, the search and the paging.
   # - A data-quality set that leaves retired securities or benchmarks out is
   #   not widened by asking for them: nothing matches.
@@ -64,6 +65,9 @@ defmodule PortfolixirWeb.Api.V1.SecurityControllerTest do
       "is_retired=" => active ++ retired,
       "holding_status=held" => ["Delivered Co"],
       "holding_status=not_held" => ["Emptied Co" | retired],
+      "holding_status=not_held&sort=name&direction=asc" => ["Emptied Co" | retired],
+      "holding_status=not_held&sort=name&direction=desc" =>
+        Enum.reverse(["Emptied Co" | retired]),
       "holding_status=all" => active ++ retired,
       "holding_status=" => active ++ retired,
       "is_retired=true&is_benchmark=false" => ["Retired Alpha AG", "Retired Beta AG"],

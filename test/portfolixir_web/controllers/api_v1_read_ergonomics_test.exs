@@ -383,4 +383,44 @@ defmodule PortfolixirWeb.ApiV1ReadErgonomicsTest do
     assert JSON.security(security_sample) |> Map.keys() |> Enum.sort() ==
              Enum.sort(JSON.security_fields())
   end
+
+  # User story:
+  # As the operating LLM agent listing securities routinely,
+  # I want a slim default projection for the securities list,
+  # so that listings stop paying tokens for notes, feeds, attributes and
+  # timestamps I did not ask for.
+  #
+  # Acceptance criteria:
+  # - The default listing carries exactly the fixed slim whitelist
+  #   (id, name, ticker_symbol, isin, wkn, currency_code, asset_class).
+  # - `?projection=full` returns the full projection (timestamps included).
+  # - An empty value counts as absent (default slim), like every other param.
+  # - An invalid projection value returns a field-specific 422.
+  # - Scope lock: securities list ONLY — no generic field-selection framework.
+  test "securities list defaults to a slim projection with projection=full escape", %{conn: conn} do
+    slim = %{
+      "name" => "Slim Equity",
+      "ticker_symbol" => "SLIM",
+      "isin" => "DEEXMPL30018",
+      "wkn" => "IDENT7",
+      "currency_code" => "EUR",
+      "asset_class" => "equity"
+    }
+
+    note = "verbose note that must not ride along in listings"
+    {:ok, security} = Catalog.create_security(owner(), Map.put(slim, "note", note))
+    slim = Map.put(slim, "id", security.id)
+
+    for query <- ["", "?projection="],
+        do: assert(get_json(conn, "/api/v1/securities#{query}")["data"] == [slim], query)
+
+    assert [full] = get_json(conn, "/api/v1/securities?projection=full")["data"]
+    assert full["note"] == note
+    assert is_binary(full["inserted_at"])
+
+    assert conn
+           |> api_conn()
+           |> get("/api/v1/securities?projection=everything")
+           |> json_response(422) == %{"errors" => %{"projection" => ["is invalid"]}}
+  end
 end

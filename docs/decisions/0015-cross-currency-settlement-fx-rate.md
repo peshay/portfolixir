@@ -554,14 +554,13 @@ in the amendment of 2026-10-07:
    (today: 201). A stored buy priced in CHF, written as it was before the
    check, takes a notes-only edit: 200, journaled, every figure unchanged.
    An import entry priced in CHF into the existing EUR account is refused
-   and named by its row. Pinned in the ledger's, the API's and the
-   importer's tests (`Ledger.CrossCurrencySettlementTest`,
-   `PortfolixirWeb.ApiV1Test`, `Imports.ApplierSettlementTest`). Mutation
-   checks: running the check on every update fails the notes-only edit;
-   skipping it on insert stores the buy. `Ledger.ClosedTradeCurrencyTest`'s
-   third-currency test books its row through `Ledger.create_transaction/3`,
-   which now refuses it: it writes the row as stored before the check, and
-   its expectation stands.
+   and named by its row. Pinned in the ledger's and the importer's tests
+   (`Ledger.CrossCurrencySettlementTest`,
+   `Imports.ApplierSettlementTest`). Mutation checks: running the check on
+   every update fails the notes-only edit; skipping it on insert stores the
+   buy. `Ledger.ClosedTradeCurrencyTest`'s third-currency test books its
+   row through `Ledger.create_transaction/3`, which now refuses it: it
+   writes the row as stored before the check, and its expectation stands.
 6. **The legs after a history backfill.** On a fresh instance, identity 1's
    file is imported with no rate stored, so the buy keeps no legs; a
    booking-form sale with its legs sits beside it. The history backfill

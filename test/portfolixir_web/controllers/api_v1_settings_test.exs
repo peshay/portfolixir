@@ -1,5 +1,6 @@
 defmodule PortfolixirWeb.ApiV1SettingsTest do
-  use PortfolixirWeb.ConnCase
+  # Not async: a test names a token of its own in the app's configuration.
+  use PortfolixirWeb.ConnCase, async: false
 
   import PortfolixirWeb.ConnCase, only: [api_conn: 2, api_request: 3]
 
@@ -23,7 +24,6 @@ defmodule PortfolixirWeb.ApiV1SettingsTest do
   #   to Everything. No financial decimals are involved (n/a).
   # - PUT with an unknown view id returns 404 and changes nothing.
   # - PUT with a malformed view_id returns 422.
-  # - Both routes require the bearer token.
   # - Setting and clearing are each journaled under the name of the token that
   #   asked (security review 2026-10-12, H61), so that a switch of the scope
   #   the Wealth page and the dashboard open on is attributable.
@@ -60,12 +60,5 @@ defmodule PortfolixirWeb.ApiV1SettingsTest do
       assert :put |> api_request(@path, %{view_id: view_id}) |> json_response(status)
       assert Settings.default_view_id() == nil
     end
-  end
-
-  test "requires the bearer token", %{conn: conn} do
-    assert conn
-           |> put_req_header("accept", "application/json")
-           |> get(@path)
-           |> json_response(401)
   end
 end

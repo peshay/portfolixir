@@ -10,13 +10,15 @@ defmodule PortfolixirWeb.ApiV1TradeReturnsTest do
 
   alias Portfolixir.Fx
 
-  defp get_json(conn, path) do
+  defp get_json(conn, path, status \\ 200) do
     conn
     |> put_req_header("accept", "application/json")
     |> put_req_header("authorization", "Bearer test-api-token")
     |> get(path)
-    |> json_response(200)
+    |> json_response(status)
   end
+
+  defp refused(conn, path, status), do: get_json(conn, path, status)["errors"]
 
   # 10 bought at 100 with 5 in fees, sold 545 days later at 150 with 5 in
   # fees: basis 1005, proceeds 1495, (1495 / 1005)^(365 / 545) - 1 =
@@ -205,6 +207,52 @@ defmodule PortfolixirWeb.ApiV1TradeReturnsTest do
     assert [short_closed] = short_data["closed_trades"]
     assert short_closed["annualized_return"] == nil
     assert short_closed["annualized_return_reason"] == "holding_period_under_365_days"
+  end
+
+  # User story:
+  # As a non-browser client (or the MCP companion),
+  # I want to request the FIFO-matched trades for a security, also of a time,
+  # so that I can show realised P&L and open exposure outside the UI.
+  #
+  # Acceptance criteria:
+  # - GET /api/v1/securities/:id/trades returns the open lot, the closed trade
+  #   and the orphan sells, decimal financial values as strings.
+  # - from and to keep an open lot by its open date and a closed trade by its
+  #   close date; a malformed day is refused by its name.
+  # - An unknown and a non-numeric id are the normal 404.
+  test "GET /api/v1/securities/:id/trades narrows the trades to a time", %{conn: conn} do
+    world = base_world(name: "Trades Portfolio", currency: "USD")
+    security = create_security!(name: "Arbolia Inc.", ticker: "ARBL", currency: "USD")
+
+    for {book, quantity, price, date} <- [
+          {&buy!/3, "10", "100", ~D[2026-01-10]},
+          {&sell!/3, "4", "150", ~D[2026-04-10]}
+        ],
+        do: book.(world, security, quantity: quantity, price: price, date: date, currency: "USD")
+
+    path = "/api/v1/securities/#{security.id}/trades"
+
+    assert %{
+             "method" => "fifo",
+             "open_lots" => [%{"quantity" => "6"}],
+             "closed_trades" => [
+               %{"quantity" => "4", "realized_pnl_abs" => "200", "holding_period_days" => 90}
+             ],
+             "orphan_sells" => []
+           } = get_json(conn, path)["data"]
+
+    assert %{"open_lots" => [_], "closed_trades" => [], "orphan_sells" => []} =
+             get_json(conn, path <> "?from=2026-01-01&to=2026-02-01")["data"]
+
+    for {query, field} <- [{"from=not-a-date", "from"}, {"to=2026-13-99", "to"}],
+        do: assert(refused(conn, "#{path}?#{query}", 422) == %{field => ["is invalid"]}, query)
+
+    for id <- ["999999", "not-a-number"],
+        do:
+          assert(
+            refused(conn, "/api/v1/securities/#{id}/trades", 404) == %{"detail" => "not found"},
+            id
+          )
   end
 
   # Acceptance criteria (closing act γ, money lens M2):

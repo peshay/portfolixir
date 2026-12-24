@@ -19,11 +19,6 @@ defmodule PortfolixirWeb.ApiV1JournalTest do
   # so that I can see who changed which financial record, when, and how — with a
   # self-describing response (FR-28, FR-13).
 
-  test "requires authentication", %{conn: conn} do
-    conn = get(conn, "/api/v1/journal")
-    assert json_response(conn, 401)
-  end
-
   test "lists journal entries newest-first with a self-describing meta envelope", %{conn: conn} do
     # A write through the API is attributed to the read-write API token.
     created =

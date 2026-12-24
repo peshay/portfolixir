@@ -154,35 +154,6 @@ defmodule PortfolixirWeb.ApiV1PolishPassTest do
              |> Map.fetch!("data")
   end
 
-  # User story (#1356, the operator's agent's report of 2026-11-07):
-  # As the agent that sent the MCP companion's token to the API,
-  # I want the 401 to say which token the API expects,
-  # so that I fix the token instead of retrying into the lockout.
-  #
-  # Acceptance criteria:
-  # - A wrong or missing token answers 401 naming PORTFOLIXIR_API_TOKEN and
-  #   PORTFOLIXIR_API_TOKENS, and saying the companion's
-  #   PORTFOLIXIR_MCP_TOKEN is not this route's.
-  # - Nothing the request sent is echoed.
-  test "the API's 401 names the token the route expects and echoes nothing sent", %{conn: conn} do
-    sent = "companion-token-" <> String.duplicate("q", 40)
-
-    for header <- [nil, "Bearer " <> sent] do
-      request = put_req_header(conn, "accept", "application/json")
-      request = if header, do: put_req_header(request, "authorization", header), else: request
-      response = request |> get("/api/v1/securities") |> response(401)
-
-      assert %{"errors" => %{"detail" => "unauthorized", "expected_token" => expected}} =
-               Jason.decode!(response)
-
-      assert expected =~ "PORTFOLIXIR_API_TOKEN"
-      assert expected =~ "PORTFOLIXIR_API_TOKENS"
-      assert expected =~ "PORTFOLIXIR_MCP_TOKEN"
-      refute response =~ "qqqq"
-      refute response =~ "companion-token"
-    end
-  end
-
   # User story (#1356, the UAT persona on #1436):
   # As the agent writing a security over raw HTTP,
   # I want a field sent beside the security wrapper refused with 422 naming

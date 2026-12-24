@@ -40,14 +40,17 @@ defmodule PortfolixirWeb.ApiV1SecurityBondTest do
   # so that the master data I enter is the master data the screen shows.
   #
   # Acceptance criteria:
-  # - POST and PATCH /api/v1/securities take the six fields and answer them
-  #   with decimals as strings and dates as ISO dates.
+  # - POST takes a security of the class government_bond, and POST and PATCH
+  #   /api/v1/securities take the six fields and answer them with decimals as
+  #   strings and dates as ISO dates.
   # - A PATCH with null clears a field; an impossible value and a coupon sent
   #   as a JSON number are a 422 naming the field, and nothing is written.
   test "sets, reads, clears and refuses a bond's master data" do
     created = create_bond!("Musterland Anleihe 2031", "XSAPIBND0318")
 
     assert %{
+             "asset_class" => "government_bond",
+             "isin" => "XSAPIBND0318",
              "coupon_rate" => "2.5",
              "coupon_frequency" => "annual",
              "maturity_date" => "2031-06-15",

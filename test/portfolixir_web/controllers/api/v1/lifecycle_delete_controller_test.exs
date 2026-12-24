@@ -8,6 +8,7 @@ defmodule PortfolixirWeb.Api.V1.LifecycleDeleteControllerTest do
   alias Portfolixir.Actor
   alias Portfolixir.Buckets
   alias Portfolixir.Catalog
+  alias Portfolixir.Catalog.Quotes
   alias Portfolixir.Journal
   alias Portfolixir.Knowledge
   alias Portfolixir.Portfolios
@@ -98,6 +99,8 @@ defmodule PortfolixirWeb.Api.V1.LifecycleDeleteControllerTest do
   # Acceptance criteria:
   # - A security with bookings and quotes answers 409 with both counted,
   #   remedy "merge" and GET /api/v1/securities/:id/merge_preview?target_id=.
+  # - One close alone, without a booking, blocks the delete the same way, and
+  #   the close stays.
   # - A security with a research note answers 409 with remedy "retire" and
   #   PATCH /api/v1/securities/:id as its route, because a merge refuses a
   #   source with notes (ADR-0050 §9).
@@ -120,6 +123,17 @@ defmodule PortfolixirWeb.Api.V1.LifecycleDeleteControllerTest do
     assert errors["detail"] =~
              "security is referenced by existing records (1 quote, 1 transaction)"
 
+    quoted = WorldFixtures.create_security!(name: "Quoted ETF", ticker: "QTD")
+    WorldFixtures.put_quote!(quoted, ~D[2026-05-16], "43.75")
+
+    assert %{"errors" => %{"referenced_by" => %{"security_quotes" => 1} = only_quotes} = errors} =
+             conn |> delete("/api/v1/securities/#{quoted.id}") |> json_response(409)
+
+    assert map_size(only_quotes) == 1
+    assert errors["remedy"] == "merge"
+    assert [%{close: close}] = Quotes.range(quoted.id, ~D[2026-05-01], ~D[2026-05-31])
+    assert Decimal.equal?(close, "43.75")
+
     noted = WorldFixtures.create_security!(name: "Noted ETF", ticker: "NTD")
 
     {:ok, _note} =
@@ -139,8 +153,7 @@ defmodule PortfolixirWeb.Api.V1.LifecycleDeleteControllerTest do
     assert errors["remedy"] == "retire"
     assert errors["remedy_route"] == "PATCH /api/v1/securities/#{noted.id}"
     assert errors["detail"] =~ "retire it instead"
-    assert Catalog.get_security(booked.id)
-    assert Catalog.get_security(noted.id)
+    for %{id: id} <- [booked, quoted, noted], do: assert(Catalog.get_security(id))
   end
 
   # User story (ADR-0055 §2; Sprint 25 plan, F1):

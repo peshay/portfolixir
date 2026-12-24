@@ -24,6 +24,8 @@ defmodule PortfolixirWeb.ApiV1HoldingsTest do
   # Acceptance criteria:
   # - A held position serializes quantity, avg_cost, cost_basis, latest_price,
   #   market_value and unrealized P&L (as Decimal strings) in its own currency.
+  # - An unknown portfolio is the normal 404: an empty list is a portfolio
+  #   that holds nothing.
   test "holdings endpoint returns cost basis and unrealized P&L", %{conn: conn} do
     {:ok, portfolio} =
       Portfolios.create_portfolio(Portfolixir.Actor.owner_ui(), %{
@@ -95,6 +97,11 @@ defmodule PortfolixirWeb.ApiV1HoldingsTest do
     assert holding["market_value"] == "1200"
     assert holding["unrealized_pnl_abs"] == "200"
     assert holding["unrealized_pnl_pct"] == "0.2"
+
+    assert conn
+           |> api_conn()
+           |> get("/api/v1/portfolios/999999/holdings")
+           |> json_response(404) == %{"errors" => %{"detail" => "not found"}}
   end
 
   # User story:

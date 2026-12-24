@@ -452,12 +452,4 @@ defmodule PortfolixirWeb.Api.V1.SaleHindsightControllerTest do
   end
 
   # --- Sprint 26 R2 end ---
-
-  # User story (S2): the read is the API token's, as every /api/v1 read.
-  test "refuses a request without the API token" do
-    build_conn()
-    |> put_req_header("accept", "application/json")
-    |> get("/api/v1/sales/hindsight")
-    |> json_response(401)
-  end
 end

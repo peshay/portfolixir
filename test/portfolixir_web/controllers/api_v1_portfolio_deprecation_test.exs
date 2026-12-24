@@ -1,5 +1,9 @@
 defmodule PortfolixirWeb.ApiV1PortfolioDeprecationTest do
-  use PortfolixirWeb.ConnCase
+  # The writes of a portfolio's and an account's master data that the views
+  # replaced and that keep working.
+  use PortfolixirWeb.ConnCase, async: true
+
+  import Portfolixir.WorldFixtures, only: [base_world: 0]
 
   alias Portfolixir.Portfolios
 
@@ -110,5 +114,43 @@ defmodule PortfolixirWeb.ApiV1PortfolioDeprecationTest do
       |> Map.fetch!("data")
 
     assert Portfolios.get_cash_account(bound["id"]).portfolio_id == explicit["id"]
+  end
+
+  # User story:
+  # As a local portfolio maintainer steering a cash quote (issue #335),
+  # I want to set a portfolio's cash target weight through the API,
+  # so that non-browser clients and the MCP companion can manage the SOLL cash
+  # share like the UI.
+  #
+  # Acceptance criteria:
+  # - PATCH /api/v1/portfolios/:portfolio_id with a valid cash_target_weight in
+  #   [0, 1] returns 200 and the stored value as a decimal string.
+  # - An out-of-range or a non-numeric cash_target_weight returns 422 with a
+  #   field error.
+  # - An unknown and a non-numeric portfolio id return the normal 404 JSON.
+  test "patches a portfolio's cash target weight and reports errors", %{conn: conn} do
+    %{portfolio: %{id: id}} = base_world()
+
+    patched = fn id, weight ->
+      patch_json(conn, "/api/v1/portfolios/#{id}", %{
+        "portfolio" => %{"cash_target_weight" => weight}
+      })
+    end
+
+    assert %{"data" => %{"id" => ^id, "cash_target_weight" => "0.05"}} =
+             id |> patched.("0.05") |> json_response(200)
+
+    for weight <- ["2", "not-a-number"] do
+      errors = id |> patched.(weight) |> json_response(422) |> Map.fetch!("errors")
+      assert Map.keys(errors) == ["cash_target_weight"], weight
+    end
+
+    for unknown <- ["999999", "not-an-id"],
+        do:
+          assert(
+            unknown |> patched.("0.05") |> json_response(404) ==
+              %{"errors" => %{"detail" => "not found"}},
+            unknown
+          )
   end
 end

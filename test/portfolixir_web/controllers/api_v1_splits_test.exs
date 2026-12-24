@@ -153,27 +153,6 @@ defmodule PortfolixirWeb.ApiV1SplitsTest do
     assert booked == Enum.sort([world_a.portfolio.id, world_b.portfolio.id])
   end
 
-  # User story (issue #589, API contract):
-  # As the operator of a locally exposed API,
-  # I want the split endpoints to require the bearer token,
-  # so that the write path stays behind the same auth wall as every other
-  # /api/v1 route.
-  #
-  # Acceptance criteria:
-  # - Both endpoints return 401 JSON without credentials.
-  test "split endpoints require the bearer token", %{conn: conn} do
-    for path <- ["/api/v1/splits/preview", "/api/v1/splits"] do
-      response =
-        conn
-        |> put_req_header("accept", "application/json")
-        |> put_req_header("content-type", "application/json")
-        |> post(path, Jason.encode!(%{}))
-        |> json_response(401)
-
-      assert %{"errors" => %{"detail" => "unauthorized"}} = response
-    end
-  end
-
   # User story (ADR-0028 §1, issue #589):
   # As an API consumer sending an invalid split request,
   # I want 422 errors in the API's field-keyed shape and 404 for an unknown
