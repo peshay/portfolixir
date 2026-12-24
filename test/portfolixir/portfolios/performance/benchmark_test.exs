@@ -428,6 +428,10 @@ defmodule Portfolixir.Portfolios.Performance.BenchmarkTest do
   # As the operator comparing against a security that split,
   # I want its closes from before the split read in the units after it,
   # so that a booked split is no loss of the index.
+  #
+  # Acceptance criteria:
+  # - It is none when the close from before it lies in the window, nor when
+  #   the window opens after that close and takes it as its start value.
   test "a split of the benchmark is no move of it" do
     world = funded!("Split")
     bench = benchmark_security!(name: "Split ETF", ticker: "SPLT")
@@ -442,6 +446,13 @@ defmodule Portfolixir.Portfolios.Performance.BenchmarkTest do
     assert_decimal(cmp.bought_once.benchmark_return, "0")
     assert_decimal(cmp.savings_plan.benchmark_units, "10")
     assert_decimal(cmp.savings_plan.benchmark_end_value, "1000")
+    assert_decimal(cmp.savings_plan.end_value_delta, "0")
+
+    later = {:range, ~D[2026-01-05], ~D[2026-01-11]}
+    cmp = compare!(world, {:security, bench}, period: later, today: ~D[2026-01-11])
+
+    assert cmp.window == window(~D[2026-01-05], ~D[2026-01-11], ~D[2026-01-04])
+    assert_decimal(cmp.bought_once.benchmark_return, "0")
     assert_decimal(cmp.savings_plan.end_value_delta, "0")
   end
 
