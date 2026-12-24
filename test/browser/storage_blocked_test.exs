@@ -18,26 +18,15 @@ defmodule PortfolixirWeb.Browser.StorageBlockedTest do
   # instance). No external network: the browser talks to 127.0.0.1.
   use PortfolixirWeb.ConnCase, async: false
 
+  import PortfolixirWeb.BrowserWalk, only: [run!: 2, serve!: 0]
+
   @moduletag :browser
   @moduletag timeout: 120_000
 
   @script Path.expand("storage_blocked.js", __DIR__)
 
   setup do
-    server =
-      PortfolixirWeb.TestListener.start!(
-        {Bandit,
-         plug: PortfolixirWeb.Endpoint,
-         scheme: :http,
-         ip: {127, 0, 0, 1},
-         port: 0,
-         startup_log: false}
-      )
-
-    {:ok, {_ip, port}} = ThousandIsland.listener_info(server)
-    # "localhost", the endpoint's configured host, so the LiveView socket's
-    # origin check passes.
-    %{base_url: "http://localhost:#{port}"}
+    %{base_url: serve!()}
   end
 
   # User story (M4, #1439):
@@ -58,16 +47,6 @@ defmodule PortfolixirWeb.Browser.StorageBlockedTest do
   test "with site storage blocked the page connects in the system theme and keeps working", %{
     base_url: base_url
   } do
-    {output, status} = System.cmd("node", [@script, base_url], stderr_to_stdout: true)
-
-    assert status == 0, "the browser run failed:\n" <> output
-
-    result =
-      output
-      |> String.split("\n", trim: true)
-      |> List.last()
-      |> Jason.decode!()
-
-    assert result == %{"ok" => true}
+    assert run!(@script, [base_url]) == %{"ok" => true}
   end
 end

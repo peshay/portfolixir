@@ -49,6 +49,9 @@ const SCROLLBAR = 16;
 // The least width of the positions' name column, 8rem.
 const NAME_FLOOR = 128;
 
+// The columns with a figure: of the positions, and of „Beitrag je Position“.
+const FIGURE_COLUMNS = 6;
+
 // The width of its block from which „Beitrag je Position“ draws its table.
 const CONTRIBUTION_TABLE_FROM = 820;
 
@@ -158,6 +161,7 @@ function measureHoldings(page) {
         wrapper.style.width = before;
         return seen;
       })(),
+      figures: document.querySelectorAll("#holdings-positions-table tbody .num").length,
       brokenFigures: Array.from(document.querySelectorAll("#holdings-positions-table .num"))
         .filter((cell) => lines(cell, ".cell-note") !== 1)
         .map((cell) => cell.textContent.replace(/\s+/g, " ").trim()),
@@ -259,6 +263,10 @@ function measureContributionTable(page, width) {
     seen.hyphens = look(names[0], "hyphens") + " in " + document.documentElement.lang;
     all("[data-role='contribution-unvalued-mark']").forEach((mark) => mark.remove());
     names.forEach((cell) => (cell.style.hyphens = "manual"));
+    // Each position and each line of the remainder has a name; the sum is one
+    // row more.
+    seen.rows = names.length + 1;
+    seen.figures = all("tbody .num").length;
     seen.brokenFigures = all(".num").filter((cell) => linesOf(cell) !== 1).map((cell) => cell.textContent.replace(/\s+/g, " ").trim());
     seen.brokenWords = names.flatMap(brokenWords);
     all("tr > :first-child").forEach((cell) => (cell.textContent = "a a a"));
@@ -293,6 +301,7 @@ function contributionTableErrors(m, locale, fits) {
   if (m.hyphens !== "auto in " + locale) errors.push("hyphenates " + m.hyphens);
   if (m.nameColumn < m.floor - 0.5) errors.push("squeezed, the name column is " + m.nameColumn + " px, under " + m.floor);
   for (const word of m.brokenWords) errors.push("the word „" + word + "“ breaks");
+  if (m.figures !== m.rows * FIGURE_COLUMNS) errors.push("shows " + m.figures + " figures in " + m.rows + " rows, not " + FIGURE_COLUMNS + " in each");
   for (const figure of m.brokenFigures) errors.push("„" + figure + "“ breaks");
   return errors.map((error) => "„Beitrag je Position“: " + error);
 }
@@ -458,7 +467,10 @@ async function holdings(browser) {
           );
       }
       for (const row of m.rows) {
-        if (!row.depot) continue;
+        if (!row.depot) {
+          errors.push(label + row.name + " shows no depot");
+          continue;
+        }
         if (row.depot.lines !== 1) errors.push(label + "the depot „" + row.depot.text + "“ takes " + row.depot.lines + " lines");
         if (row.depot.title !== row.depot.text) errors.push(label + "the depot „" + row.depot.text + "“ has no whole title");
       }
@@ -476,10 +488,20 @@ async function holdings(browser) {
       if (font === FONTS[0] && m.stretched.scroll > m.stretched.client)
         errors.push(label + "a longer name or note widens the table: " + m.stretched.scroll + " in " + m.stretched.client);
       if (m.nameColumn < NAME_FLOOR) errors.push(label + "squeezed, the name column is " + m.nameColumn + " px, under " + NAME_FLOOR);
+      if (m.figures !== m.rows.length * FIGURE_COLUMNS)
+        errors.push(label + m.figures + " figures in " + m.rows.length + " rows, not " + FIGURE_COLUMNS + " in each");
       for (const figure of m.brokenFigures) errors.push(label + "„" + figure + "“ breaks");
       console.error(
         label +
-          JSON.stringify({ scroll: m.scroll, client: m.client, name: m.nameColumn, floor, noted: noted.map((r) => r.height) })
+          JSON.stringify({
+            scroll: m.scroll,
+            client: m.client,
+            name: m.nameColumn,
+            floor,
+            noted: noted.map((r) => r.height),
+            rows: m.rows.length,
+            figures: m.figures
+          })
       );
       const table = await measureContributionTable(page, CONTRIBUTION_TABLE_FROM);
       errors.push(...contributionTableErrors(table, locale, font === FONTS[0]).map((error) => label + error));
