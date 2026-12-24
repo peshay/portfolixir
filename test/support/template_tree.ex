@@ -9,11 +9,15 @@ defmodule PortfolixirWeb.TemplateTree do
   children}`, the root 0, a child `{:node, id}` or `{:text, text}`; a tag's
   attributes are read past quotes and `{...}` expressions, each value as it is
   written, and an expression's output (`<%= ... %>`) counts as text.
+  `compiled/1` answers a template as code instead, for a gate that asks what an
+  expression does wherever it stands.
 
   Markup built as a string is not read, and a component's own template is
   another tree.
   """
 
+  alias Phoenix.LiveView.HTMLEngine
+  alias Phoenix.LiveView.TagEngine
   alias Portfolixir.LibSource
 
   @typedoc "A tag of a template."
@@ -48,6 +52,23 @@ defmodule PortfolixirWeb.TemplateTree do
       {function, parse(text, if(heredoc?, do: meta[:line] + 1, else: meta[:line]))}
     end
   end
+
+  @doc """
+  A `~H` node as the code it compiles to, each expression at the line it is
+  written on, and any other node as it is; for `Macro.prewalk/2`.
+  """
+  @spec compiled(Macro.t()) :: Macro.t()
+  def compiled({:sigil_H, meta, [{:<<>>, _, [text]}, _modifiers]}) do
+    heredoc? = meta[:delimiter] == ~s(""")
+
+    TagEngine.compile(text,
+      line: if(heredoc?, do: meta[:line] + 1, else: meta[:line]),
+      caller: Code.env_for_eval([]),
+      tag_handler: HTMLEngine
+    )
+  end
+
+  def compiled(node), do: node
 
   @doc "The tags around `tag`, the nearest first."
   @spec ancestors(tag(), template()) :: [tag()]
