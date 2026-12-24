@@ -120,10 +120,10 @@ defmodule Portfolixir.LockRace.NewsRetierOrderTest do
     &(ingest_lock?.(&1) and match?(%{params: [_tier_lock, ^key]}, &1))
   end
 
-  # A story's scope lock (`Stories.lock/2`). A promotion takes its story's
+  # Any story's scope lock (`Stories.lock/2`). A promotion takes its story's
   # security `FOR KEY SHARE` before it (the closing act's order lens,
   # finding 2), which a rating's own `FOR KEY SHARE` does not wait for.
-  defp scope_lock?(metadata), do: LockRace.query?("pg_advisory_xact_lock($1, $2)").(metadata)
+  defp any_scope_lock?(metadata), do: LockRace.query?("pg_advisory_xact_lock($1, $2)").(metadata)
 
   # Counts the rating's tier locks taken from now on, on any connection;
   # answers a function that reads the count and stops counting.
@@ -245,7 +245,7 @@ defmodule Portfolixir.LockRace.NewsRetierOrderTest do
       {promoted, rating} =
         LockRace.race!(
           db,
-          {fn -> promote(security, story) end, &scope_lock?/1},
+          {fn -> promote(security, story) end, &any_scope_lock?/1},
           fn -> Sources.put_source(agent(), rated, :awareness) end
         )
 

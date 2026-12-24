@@ -144,7 +144,8 @@ defmodule Portfolixir.Lifecycle.SecurityMergeIdentityTest do
   #   isin_changed_on anyway records both as null in the manifest's
   #   choices, creates no former ISIN, and the target's ISIN is the one
   #   the preview promised.
-  # - With an ISIN on both, the choice is recorded as given (the case above).
+  # - With an ISIN on both, the choice is recorded as given ("the identity
+  #   choice decides which ISIN stays").
   test "a merge records an ISIN choice and its date only when it made the choice" do
     for {carries, source_isin, target_isin} <- [
           {"neither", nil, nil},

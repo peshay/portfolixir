@@ -98,7 +98,7 @@ defmodule Portfolixir.LockRace.NewsReclusterMergeOrderTest do
 
   # The advisory lock of one scope and language (row 28's second lock): the
   # race pauses on this scope's, not on another's a run reaches first.
-  defp scope_lock?({kind, id}) do
+  defp locks_scope?({kind, id}) do
     key = :erlang.phash2({kind, id, "en"})
 
     fn
@@ -224,7 +224,7 @@ defmodule Portfolixir.LockRace.NewsReclusterMergeOrderTest do
       {retained, merged} =
         LockRace.race!(
           db,
-          {fn -> Retention.run(DateTime.utc_now()) end, scope_lock?({:security, ctx.source.id})},
+          {fn -> Retention.run(DateTime.utc_now()) end, locks_scope?({:security, ctx.source.id})},
           fn -> merge_securities(ctx.source, ctx.target) end
         )
 
@@ -276,7 +276,7 @@ defmodule Portfolixir.LockRace.NewsReclusterMergeOrderTest do
       {reclustered, deleted} =
         LockRace.race!(
           db,
-          {fn -> recluster({:category, parent.id}) end, scope_lock?({:category, parent.id})},
+          {fn -> recluster({:category, parent.id}) end, locks_scope?({:category, parent.id})},
           fn -> delete_category(parent) end
         )
 
