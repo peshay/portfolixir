@@ -3,6 +3,8 @@ defmodule Portfolixir.Catalog.SecurityBondFieldsTest do
   # validated by the security's own changeset. The bond is invented.
   use Portfolixir.DataCase, async: true
 
+  import Portfolixir.Assertions, only: [assert_decimal: 2]
+
   alias Portfolixir.Actor
   alias Portfolixir.Catalog
   alias Portfolixir.Catalog.Security
@@ -52,8 +54,8 @@ defmodule Portfolixir.Catalog.SecurityBondFieldsTest do
              face_value_currency_code: "EUR"
            } = bond
 
-    assert Decimal.equal?(bond.coupon_rate, Decimal.new("2.5"))
-    assert Decimal.equal?(bond.face_value, Decimal.new("1000"))
+    assert_decimal(bond.coupon_rate, "2.5")
+    assert_decimal(bond.face_value, "1000")
 
     {:ok, cleared} =
       Catalog.update_security(Actor.api_token_rw(), bond, %{
@@ -74,7 +76,7 @@ defmodule Portfolixir.Catalog.SecurityBondFieldsTest do
       )
 
     assert entry.operation == :update
-    assert Decimal.equal?(Decimal.new(entry.before["coupon_rate"]), Decimal.new("2.5"))
+    assert_decimal(Decimal.new(entry.before["coupon_rate"]), "2.5")
     assert entry.after["coupon_rate"] == nil
 
     {:ok, bare} =
@@ -90,15 +92,16 @@ defmodule Portfolixir.Catalog.SecurityBondFieldsTest do
   # so that a typo never becomes a figure.
   #
   # Acceptance criteria:
-  # - The coupon is a percent from 0 to 100: -0.5 and 250 are refused; it and
-  #   the denomination are rounded to their columns' six places.
+  # - The coupon is a percent from 0 to 100, both ends allowed (a zero coupon
+  #   bond pays none); it and the denomination are rounded to their columns'
+  #   six places.
   # - The denomination is above 0; the frequency is annual or semi_annual;
   #   the denomination's currency is a supported one.
   # - A maturity on or before the issue date is refused on maturity_date;
   #   a date outside 1900–2999 is refused on its field.
   test "refuses a value no bond carries, on its own field" do
-    assert %{coupon_rate: [_]} = errors_on_create(%{"coupon_rate" => "-0.5"})
-    assert %{coupon_rate: [_]} = errors_on_create(%{"coupon_rate" => "250"})
+    assert %{coupon_rate: [_]} = errors_on_create(%{"coupon_rate" => "-0.000001"})
+    assert %{coupon_rate: [_]} = errors_on_create(%{"coupon_rate" => "100.000001"})
     assert %{face_value: [_]} = errors_on_create(%{"face_value" => "0"})
 
     assert %{coupon_frequency: ["is invalid"]} =
@@ -112,10 +115,20 @@ defmodule Portfolixir.Catalog.SecurityBondFieldsTest do
 
     assert %{issue_date: [_]} = errors_on_create(%{"issue_date" => "1899-12-31"})
 
+    for {isin, end_of_range} <- [{"XSFIELDS0293", "0"}, {"XSFIELDS0319", "100"}] do
+      {:ok, bond} =
+        Catalog.create_security(
+          Actor.owner_ui(),
+          Map.merge(@bond, %{"isin" => isin, "coupon_rate" => end_of_range})
+        )
+
+      assert_decimal(bond.coupon_rate, end_of_range)
+    end
+
     rounded = %{"coupon_rate" => "2.1234567", "face_value" => "1000.0000004"}
     changes = Security.changeset(%Security{}, Map.merge(@bond, rounded)).changes
-    assert Decimal.equal?(changes.coupon_rate, Decimal.new("2.123457"))
-    assert Decimal.equal?(changes.face_value, Decimal.new("1000"))
+    assert_decimal(changes.coupon_rate, "2.123457")
+    assert_decimal(changes.face_value, "1000")
   end
 
   # User story (#330, ADR-0052 §1):
@@ -136,7 +149,7 @@ defmodule Portfolixir.Catalog.SecurityBondFieldsTest do
     {:ok, equity} = Catalog.update_security(Actor.owner_ui(), bond, %{"asset_class" => "equity"})
 
     assert equity.asset_class == "equity"
-    assert Decimal.equal?(equity.coupon_rate, Decimal.new("2.5"))
+    assert_decimal(equity.coupon_rate, "2.5")
     assert equity.maturity_date == ~D[2031-06-15]
   end
 end
