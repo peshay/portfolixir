@@ -48,7 +48,7 @@ defmodule PortfolixirWeb.Browser.CycleChartTest do
   #   and with „Bänder und ihre Teile“ open, the page never scrolls
   #   sideways and the cycle bar stays inside the viewport;
   # - at 390 px each bar label stands over its controls (board 07 ⑧);
-  # - every cycle label shown is at least 7 CSS px tall;
+  # - every cycle label and every value of an axis is at least 7 CSS px tall;
   # - the four halvings and the next low's band are drawn;
   # - in the privacy mode the axis is in percent and no price shows;
   # - at 1200 px the bands table fits its frame, and a figure of it or of the
