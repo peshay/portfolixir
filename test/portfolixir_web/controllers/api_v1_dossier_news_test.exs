@@ -75,8 +75,9 @@ defmodule PortfolixirWeb.ApiV1DossierNewsTest do
   #   their active labels (newest prompt version); newest_primary is its
   #   newest primary story at any age (id, title cut at 50 as the companion
   #   spells it, at), the order of news.list.
-  # - A story older than 7 days is not counted; a security without news
-  #   answers 0, 0 and nulls.
+  # - A story older than 7 days is not counted; a security whose only release
+  #   is older still names it (D7), and one without news answers 0, 0 and
+  #   nulls.
   # - parts.news names news.list.
   # - With a title of 160 tag characters, the block holds 50 tokens on the
   #   companion's text (ids at their widest), and it is the fixture the
@@ -118,5 +119,16 @@ defmodule PortfolixirWeb.ApiV1DossierNewsTest do
              "max_materiality" => nil,
              "newest_primary" => nil
            }
+
+    silent = NewsFixtures.security!("Dossier Silent AG")
+    last = story!(silent, "Dossier Silent AG annual report", :issuer, 24 * 10)
+
+    assert %{
+             "count_7d" => 0,
+             "primary_7d" => 0,
+             "newest_primary" => %{"id" => id, "title" => "Dossier Silent AG annual report"}
+           } = dossier(silent)["data"]["news"]
+
+    assert id == last.id
   end
 end
