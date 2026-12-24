@@ -520,7 +520,9 @@ defmodule PortfolixirWeb.Portfolio.StackedChartTest do
              "category:2"
            ]
 
-    assert attributes(doc, "g.stack-line--bold", "data-band") == ["category:2"]
+    for bold <- ["g.stack-line--bold", "#lines-legend tr.lines-legend__parent"],
+        do: assert(attributes(doc, bold, "data-band") == ["category:2"], bold)
+
     assert attributes(doc, "circle.stack-line-start", "data-band") == ["category:3"]
     assert_no_amount(doc, "without the mode")
 

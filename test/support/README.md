@@ -46,7 +46,7 @@ A test `use`s a case and imports the functions it needs with `only:`.
 | `base_world/0,1`, `add_depot/2`, `further_depot/2,3`, `cash!/2,3`, `depot!/3` | `Portfolixir.WorldFixtures` | A portfolio with a cash account and a depot, and further accounts. |
 | `holding_world!/0` | `Portfolixir.WorldFixtures` | The same with ten shares bought at 100 and quoted at 120 today. |
 | `day/1` | `Portfolixir.WorldFixtures` | Today and some days. |
-| `create_security!/0,1`, `put_quote!/3,4`, `put_quotes!/2`, `put_rate!/3` | `Portfolixir.WorldFixtures` | A security, its closes, an exchange rate. |
+| `create_security!/0,1`, `put_quote!/3,4`, `put_quotes!/2`, `put_rate!/3`, `rate_day/0` | `Portfolixir.WorldFixtures` | A security, its closes, an exchange rate and a day for it that no other test takes. |
 | `portfolio!/1` | `Portfolixir.WorldFixtures` | A portfolio in EUR without an account. |
 | `deposit!/3,4`, `buy!/2,3`, `sell!/2,3`, `delivery!/5,6`, `split!/3`, `cross_trade!/3` | `Portfolixir.WorldFixtures` | The common bookings, through the ledger. |
 | `account_trade!/5` | `Portfolixir.WorldFixtures` | A trade in its cash account's currency, as an import books it. |
