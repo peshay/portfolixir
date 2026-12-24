@@ -126,7 +126,7 @@ defmodule PortfolixirWeb.SecuritiesLogoUploadTest do
   # - A chosen PNG shows its name and a × "Remove the selection"; "Save logo"
   #   is enabled; saving stores it as a locked manual logo, closes the dialog,
   #   says "Logo updated", and no request leaves the server; the journal
-  #   names the operator.
+  #   names the operator, for the removal too.
   # - A file the upload refuses (too large, wrong type) is a field error under
   #   the chooser with the Imports page's words, the input aria-invalid and
   #   described by it; a file whose bytes are not the image its type names is
@@ -213,10 +213,19 @@ defmodule PortfolixirWeb.SecuritiesLogoUploadTest do
     assert File.read!(Path.join(tmp, "#{security.id}.png")) == @png
     assert outbound() == []
 
-    # The write is the operator's, and the journal says so.
-    assert [resource_type: "security", resource_id: to_string(security.id)]
-           |> Journal.list_entries()
-           |> Enum.any?(&(&1.actor_type == :owner_ui and &1.operation == :update))
+    # Set and removed by the operator, and the journal says so.
+    render_hook(view, "remove_logo_override", %{"id" => to_string(security.id)})
+    refute Catalog.logo_status(Catalog.get_security!(security.id)).has_logo
+
+    entries =
+      Journal.list_entries(
+        resource_type: "security",
+        resource_id: to_string(security.id),
+        operation: :update
+      )
+
+    assert for(e <- entries, do: {e.actor_type, e.after["attributes"]["logo_source"]}) ==
+             [{:owner_ui, nil}, {:owner_ui, "manual"}]
   end
 
   test "a file of a type the store does not take is refused under the chooser",
