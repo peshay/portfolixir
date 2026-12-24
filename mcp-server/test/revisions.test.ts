@@ -1,7 +1,4 @@
 import assert from "node:assert/strict";
-import { once } from "node:events";
-import { createServer, request as httpRequest } from "node:http";
-import type { AddressInfo } from "node:net";
 import { join } from "node:path";
 import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -9,27 +6,29 @@ import { fileURLToPath } from "node:url";
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
 
-import { allowedHostsFor, allowedOriginsFor, createHttpApp } from "../src/http.js";
 import { MCP_PROFILES, type McpProfile } from "../src/profiles.js";
-import { serverInstructions } from "../src/server.js";
+import { publishedToolList, serverInstructions } from "../src/server.js";
+import {
+  bearer,
+  currentMeta,
+  currentRevision,
+  handshakeRevision,
+  type HttpApp,
+  jsonHeaders,
+  send,
+  startHttpApp
+} from "./support/http-app.js";
 
-// THE TWO REVISIONS (Sprint 42 R1; ADR-0002's amendment of 2026-12-18,
-// points 1 and 5). The companion speaks the protocol's current revision,
-// 2026-07-28, to a client that negotiates it, and the older handshake to a
-// client that opens with it, from one definition of its tools, prompts and
-// instructions. Each case runs the SDK's own client twice against one
-// companion, once with negotiation on and once without, over stdio (the
-// source entry, started as a process) and over HTTP (the app in this
-// process, behind its gate). Nothing leaves 127.0.0.1, and no case reaches
-// the API: a refusal is answered before any request.
+// The two revisions of the protocol (ADR-0002, amendment of 2026-12-18,
+// points 1, 4 and 5). The companion speaks the current one to a client that
+// negotiates it, and the older handshake to a client that opens with it, from
+// one definition of its tools, prompts and instructions. Each case runs the
+// SDK's own client twice against one companion, once with negotiation on and
+// once without. Nothing leaves 127.0.0.1, and no case reaches the API: a
+// refusal is answered before any request.
 
 const packageRoot = fileURLToPath(new URL("..", import.meta.url));
 const sourceEntry = join(packageRoot, "src", "index.ts");
-const currentRevision = "2026-07-28";
-const handshakeRevision = "2025-11-25";
-const apiToken = "revisions-test-api-bearer-6a1d4f8c3e7b2950";
-const mcpToken = "revisions-test-mcp-bearer-3c8e1a7f5d2b9046";
-const profiles: readonly McpProfile[] = [...MCP_PROFILES, "label"];
 
 type Era = "negotiated" | "handshake";
 
@@ -71,25 +70,23 @@ async function read(client: Client): Promise<Reading> {
 }
 
 // The source entry over stdio, its environment given whole.
-function stdioTransport(profile: McpProfile): StdioClientTransport {
-  return new StdioClientTransport({
-    command: process.execPath,
-    args: ["--import", "tsx", sourceEntry],
-    cwd: packageRoot,
-    env: {
-      PATH: process.env.PATH ?? "",
-      PORTFOLIXIR_API_BASE_URL: "http://127.0.0.1:9",
-      PORTFOLIXIR_API_TOKEN: apiToken,
-      PORTFOLIXIR_MCP_TRANSPORT: "stdio",
-      PORTFOLIXIR_MCP_PROFILE: profile
-    },
-    stderr: "ignore"
-  });
-}
-
 async function overStdio(profile: McpProfile, era: Era): Promise<Reading> {
   const client = newClient(era);
-  await client.connect(stdioTransport(profile));
+  await client.connect(
+    new StdioClientTransport({
+      command: process.execPath,
+      args: ["--import", "tsx", sourceEntry],
+      cwd: packageRoot,
+      env: {
+        PATH: process.env.PATH ?? "",
+        PORTFOLIXIR_API_BASE_URL: "http://127.0.0.1:9",
+        PORTFOLIXIR_API_TOKEN: "revisions-test-api-bearer-6a1d4f8c3e7b2950",
+        PORTFOLIXIR_MCP_TRANSPORT: "stdio",
+        PORTFOLIXIR_MCP_PROFILE: profile
+      },
+      stderr: "ignore"
+    })
+  );
 
   try {
     return await read(client);
@@ -98,43 +95,10 @@ async function overStdio(profile: McpProfile, era: Era): Promise<Reading> {
   }
 }
 
-// The HTTP app on a loopback port the OS picks, behind its own gate.
-async function withHttp<T>(profile: McpProfile, run: (url: URL) => Promise<T>): Promise<T> {
-  const server = createServer();
-  server.listen(0, "127.0.0.1");
-  await once(server, "listening");
-  const port = (server.address() as AddressInfo).port;
-  server.on(
-    "request",
-    createHttpApp({
-      client: {
-        request: async () => {
-          throw new Error("the API is not reached by these requests");
-        }
-      },
-      token: mcpToken,
-      allowedHosts: allowedHostsFor("127.0.0.1", port),
-      allowedOrigins: allowedOriginsFor("127.0.0.1", port),
-      profile
-    })
-  );
-
-  try {
-    return await run(new URL(`http://127.0.0.1:${port}/mcp`));
-  } finally {
-    server.closeAllConnections();
-    server.close();
-    await once(server, "close");
-  }
-}
-
-async function overHttp(url: URL, era: Era): Promise<Reading> {
+// The app in this process, behind its gate.
+async function overHttp(app: HttpApp, era: Era): Promise<Reading> {
   const client = newClient(era);
-  await client.connect(
-    new StreamableHTTPClientTransport(url, {
-      requestInit: { headers: { authorization: `Bearer ${mcpToken}` } }
-    })
-  );
+  await client.connect(new StreamableHTTPClientTransport(app.url, { requestInit: { headers: { authorization: bearer } } }));
 
   try {
     return await read(client);
@@ -150,26 +114,24 @@ function assertBothRevisions(
   transport: string
 ): void {
   const at = `${transport}, ${profile}`;
+  const published = JSON.parse(JSON.stringify(publishedToolList({ profile }))) as unknown[];
+  const names = (tools: unknown[]): string[] => tools.map((tool) => (tool as { name: string }).name);
 
   assert.equal(negotiated.revision, currentRevision, `${at}: a negotiating client reads the current revision`);
   assert.equal(handshake.revision, handshakeRevision, `${at}: a client that opens with the handshake reads it`);
 
-  // The same tools, in one order and to the definition, and the same
+  // The profile's tools, in one order and to the definition, and the same
   // prompts and instructions. Compared as values: the current revision's
   // codec writes a schema's keys in an order of its own (`additionalProperties`
   // before `properties`), which JSON does not fix; the older handshake's
   // answer is held byte for byte by the stdio surface's golden file.
-  const names = (tools: unknown[]): string[] => tools.map((tool) => (tool as { name: string }).name);
-  assert.deepEqual(names(negotiated.tools), names(handshake.tools), `${at}: both revisions list the same tools`);
-  assert.ok(handshake.tools.length > 0 || profile === "label", at);
-
-  negotiated.tools.forEach((tool, index) => {
-    assert.deepEqual(tool, handshake.tools[index], `${at}: ${names([tool])[0]} has one definition in both revisions`);
-  });
+  for (const [era, { tools, instructions }] of Object.entries({ negotiated, handshake })) {
+    assert.deepEqual(names(tools), names(published), `${at}, ${era}: the tools the source publishes for the profile`);
+    tools.forEach((tool, index) => assert.deepEqual(tool, published[index], `${at}, ${era}: ${names([tool])[0]}`));
+    assert.equal(instructions, serverInstructions({ profile }), `${at}, ${era}`);
+  }
   assert.deepEqual(negotiated.prompts, handshake.prompts, `${at}: both revisions list the same prompts`);
-  assert.ok(handshake.prompts.length > 0 || profile === "label", at);
-  assert.equal(negotiated.instructions, serverInstructions({ profile }), at);
-  assert.equal(handshake.instructions, serverInstructions({ profile }), at);
+  assert.equal(handshake.prompts.length > 0, profile !== "label", `${at}: the labeller alone is offered no prompt`);
 
   // A tool its profile leaves out is refused in both, alike.
   if (profile !== "full") {
@@ -199,8 +161,7 @@ function assertBothRevisions(
 }
 
 describe("the companion speaks the protocol's current revision beside the handshake", () => {
-  // User story (Sprint 42 R1; ADR-0002's amendment of 2026-12-18, points 1
-  // and 5):
+  // User story (ADR-0002, amendment of 2026-12-18, points 1 and 5; #992):
   // As the operator whose agent runs in a client that negotiates the
   // protocol's current revision, and as one whose client has not moved,
   // I want the companion to answer each client in the revision it speaks,
@@ -213,82 +174,30 @@ describe("the companion speaks the protocol's current revision beside the handsh
   //   over HTTP; without it, 2025-11-25.
   // - server/discover answers with the revision, the capabilities, the
   //   server's name and the instructions.
-  // - Under each profile both revisions list the same tools, to the
+  // - Under each profile both revisions list the profile's tools, to the
   //   definition, and the same prompts, and carry the same instructions.
   // - A tool its profile leaves out is refused in both, alike.
-  it("answers both revisions alike over stdio, under every profile", { timeout: 180_000 }, async () => {
-    for (const profile of profiles) {
-      const negotiated = await overStdio(profile, "negotiated");
-      const handshake = await overStdio(profile, "handshake");
+  it("answers both revisions alike over HTTP, under every profile", { timeout: 120_000 }, async () => {
+    for (const profile of [...MCP_PROFILES, "label"] as const) {
+      const app = await startHttpApp({ profile });
 
-      assertBothRevisions(negotiated, handshake, profile, "stdio");
+      try {
+        assertBothRevisions(await overHttp(app, "negotiated"), await overHttp(app, "handshake"), profile, "HTTP");
+      } finally {
+        await app.close();
+      }
     }
   });
 
-  it("answers both revisions alike over HTTP, under every profile", { timeout: 120_000 }, async () => {
-    for (const profile of profiles) {
-      await withHttp(profile, async (url) => {
-        const negotiated = await overHttp(url, "negotiated");
-        const handshake = await overHttp(url, "handshake");
-
-        assertBothRevisions(negotiated, handshake, profile, "HTTP");
-      });
-    }
+  // Both transports hand the profile to the same factory, so one that lists
+  // some tools and refuses others stands for the rest over stdio.
+  it("answers both revisions alike over stdio", { timeout: 60_000 }, async () => {
+    assertBothRevisions(await overStdio("book", "negotiated"), await overStdio("book", "handshake"), "book", "stdio");
   });
 });
 
-// One raw POST to the app's /mcp with the token, its JSON answer parsed.
-function rawPost(url: URL, headers: Record<string, string>, body: object): Promise<any> {
-  return new Promise((resolve, reject) => {
-    const request = httpRequest(
-      {
-        host: url.hostname,
-        port: url.port,
-        path: url.pathname,
-        method: "POST",
-        headers: {
-          "content-type": "application/json",
-          accept: "application/json, text/event-stream",
-          authorization: `Bearer ${mcpToken}`,
-          ...headers
-        }
-      },
-      (response) => {
-        let text = "";
-        response.setEncoding("utf8");
-        response.on("data", (chunk: string) => (text += chunk));
-        // A JSON body, or one SSE event carrying it (the handshake's
-        // stateless answer).
-        response.on("end", () => {
-          const data = (response.headers["content-type"] ?? "").startsWith("text/event-stream")
-            ? text
-                .split(/\r?\n/)
-                .filter((line) => line.startsWith("data:"))
-                .map((line) => line.slice("data:".length).trimStart())
-                .join("\n")
-            : text;
-
-          try {
-            resolve(JSON.parse(data));
-          } catch {
-            reject(new Error(`${response.statusCode}: ${text}`));
-          }
-        });
-      }
-    );
-    request.on("error", reject);
-    request.end(JSON.stringify(body));
-  });
-}
-
-const currentMeta = {
-  "io.modelcontextprotocol/protocolVersion": currentRevision,
-  "io.modelcontextprotocol/clientInfo": { name: "portfolixir-revisions-test", version: "0.0.0" },
-  "io.modelcontextprotocol/clientCapabilities": {}
-};
-
 describe("a list answer says how long it holds", () => {
-  // User story (Sprint 42 R3; ADR-0002's amendment of 2026-12-18, point 4):
+  // User story (ADR-0002, amendment of 2026-12-18, point 4):
   // As the agent's client, which reads the companion's tool list of about
   // 245 kB at the start of a conversation,
   // I want the list answers of the current revision to say how long they
@@ -300,33 +209,37 @@ describe("a list answer says how long it holds", () => {
   // - tools/list and prompts/list of the current revision carry ttlMs
   //   300000 (five minutes) and cacheScope "private".
   // - The older handshake's answers carry neither.
-  // - Two reads list the tools in one order.
   it("carries ttlMs of five minutes and cacheScope private on the current revision's lists", async () => {
-    await withHttp("full", async (url) => {
+    const app = await startHttpApp();
+    const headers = { ...jsonHeaders, host: `127.0.0.1:${app.port}`, authorization: bearer };
+    const result = async (own: Record<string, string>, method: string, params: object): Promise<any> => {
+      const { body } = await send(
+        app,
+        { ...headers, ...own },
+        JSON.stringify({ jsonrpc: "2.0", id: 1, method, params })
+      );
+      // JSON, or one SSE event carrying it (the handshake's stateless answer).
+      const answer = JSON.parse(/^data: ?(.*)$/m.exec(body)?.[1] ?? body);
+      assert.ok(answer.result, `${method}: ${body.slice(0, 300)}`);
+      return answer.result;
+    };
+
+    try {
       for (const method of ["tools/list", "prompts/list"]) {
-        const current = await rawPost(
-          url,
+        const current = await result(
           { "mcp-method": method, "mcp-protocol-version": currentRevision },
-          { jsonrpc: "2.0", id: 1, method, params: { _meta: currentMeta } }
+          method,
+          { _meta: currentMeta }
         );
-        assert.equal(current.result?.ttlMs, 300_000, `${method}: ${JSON.stringify(current).slice(0, 300)}`);
-        assert.equal(current.result?.cacheScope, "private", method);
+        assert.equal(current.ttlMs, 300_000, method);
+        assert.equal(current.cacheScope, "private", method);
 
-        const handshake = await rawPost(url, {}, { jsonrpc: "2.0", id: 1, method, params: {} });
-        assert.ok(handshake.result, `${method}: ${JSON.stringify(handshake).slice(0, 300)}`);
-        assert.equal("ttlMs" in handshake.result, false, `${method}: the handshake's answer carries no ttlMs`);
-        assert.equal("cacheScope" in handshake.result, false, `${method}: nor a cacheScope`);
+        const handshake = await result({}, method, {});
+        assert.equal("ttlMs" in handshake, false, `${method}: the handshake's answer carries no ttlMs`);
+        assert.equal("cacheScope" in handshake, false, `${method}: nor a cacheScope`);
       }
-
-      const order = async () =>
-        (
-          await rawPost(
-            url,
-            { "mcp-method": "tools/list", "mcp-protocol-version": currentRevision },
-            { jsonrpc: "2.0", id: 2, method: "tools/list", params: { _meta: currentMeta } }
-          )
-        ).result.tools.map((tool: { name: string }) => tool.name);
-      assert.deepEqual(await order(), await order(), "two reads list the tools in one order");
-    });
+    } finally {
+      await app.close();
+    }
   });
 });

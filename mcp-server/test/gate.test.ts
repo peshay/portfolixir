@@ -1,209 +1,180 @@
 import assert from "node:assert/strict";
-import { once } from "node:events";
-import { createServer, request as httpRequest } from "node:http";
-import type { AddressInfo } from "node:net";
+import { STATUS_CODES } from "node:http";
 import { describe, it } from "node:test";
 
 import express from "express";
 
-import {
-  allowedHostsFor,
-  allowedOriginsFor,
-  createHttpApp,
-  MCP_MAX_LISTEN_STREAMS,
-  mcpGate,
-  type GateStep
-} from "../src/http.js";
+import { createHttpApp, MCP_MAX_LISTEN_STREAMS, type GateStep } from "../src/http.js";
 import { createPortfolixirMcpServer } from "../src/server.js";
+import {
+  bearer,
+  currentMeta,
+  currentRevision,
+  handshakeRevision,
+  type HttpApp,
+  type HttpAppSetup,
+  jsonHeaders,
+  send,
+  startHttpApp,
+  unreachableApi
+} from "./support/http-app.js";
 
-// THE GATE IN FRONT OF THE COMPANION, FOR BOTH REVISIONS (Sprint 42 R2;
-// ADR-0002's amendment of 2026-12-18, points 2 and 3). The Host guard, the
-// Origin guard and the token gate with its throttle answer a request of the
-// older handshake and one of the current revision alike, before its body
-// is read and before a server is made for it; GET and DELETE on /mcp answer
-// 405. Every request here is raw, so the test sets the Host itself, and
-// none reaches the API.
-
-const token = "gate-test-mcp-bearer-5b9e2d7a1c4f8063";
-const unreachableApi = {
-  request: async () => {
-    throw new Error("the API is not reached by these requests");
-  }
-};
-
-interface Answer {
-  status: number;
-  body: string;
-}
-
-function raw(port: number, method: string, headers: Record<string, string>, body?: string): Promise<Answer> {
-  return new Promise((resolve, reject) => {
-    const request = httpRequest({ host: "127.0.0.1", port, path: "/mcp", method, headers }, (response) => {
-      let text = "";
-      response.setEncoding("utf8");
-      response.on("data", (chunk: string) => (text += chunk));
-      response.on("end", () => resolve({ status: response.statusCode ?? 0, body: text }));
-    });
-    request.setTimeout(5_000, () => request.destroy(new Error(`${method} /mcp: nothing within 5 s`)));
-    request.on("error", reject);
-    request.end(body);
-  });
-}
+// The companion's HTTP app on a loopback port: the gate in front of it (the
+// Host guard, the Origin guard, the token with its throttle, the body's
+// limit), what it answers past the gate, and what it logs. Every request is
+// raw, so the test sets the Host itself. The names, the tokens and the locks
+// the gate compares with stand in http.test.ts; what an agent reads through
+// it, in revisions.test.ts and transport.test.ts.
 
 // One request of each revision, as the SDK's clients send them.
 const revisions = {
   handshake: {
-    headers: {} as Record<string, string>,
+    headers: jsonHeaders as Record<string, string>,
     body: JSON.stringify({
       jsonrpc: "2.0",
       id: 1,
       method: "initialize",
       params: {
-        protocolVersion: "2025-11-25",
+        protocolVersion: handshakeRevision,
         capabilities: {},
         clientInfo: { name: "portfolixir-gate-test", version: "0.0.0" }
       }
     })
   },
   current: {
-    headers: { "mcp-method": "tools/list", "mcp-protocol-version": "2026-07-28" } as Record<string, string>,
-    body: JSON.stringify({
-      jsonrpc: "2.0",
-      id: 1,
-      method: "tools/list",
-      params: {
-        _meta: {
-          "io.modelcontextprotocol/protocolVersion": "2026-07-28",
-          "io.modelcontextprotocol/clientInfo": { name: "portfolixir-gate-test", version: "0.0.0" },
-          "io.modelcontextprotocol/clientCapabilities": {}
-        }
-      }
-    })
+    headers: { ...jsonHeaders, "mcp-method": "tools/list", "mcp-protocol-version": currentRevision },
+    body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list", params: { _meta: currentMeta } })
   }
-} as const;
+};
 
-type Revision = keyof typeof revisions;
-
-interface App {
-  port: number;
+interface CountingApp extends HttpApp {
+  /** How many servers were made. */
   servers(): number;
-  close(): Promise<void>;
 }
 
-// The companion's app on a loopback port, counting the servers it makes;
-// `gate` rebuilds the gate's steps for an attack.
-async function startApp(gate?: (steps: GateStep[], makeServer: () => void) => GateStep[]): Promise<App> {
-  const listener = createServer();
-  listener.listen(0, "127.0.0.1");
-  await once(listener, "listening");
-  const port = (listener.address() as AddressInfo).port;
+// The app, counting the servers it makes; `gate` rebuilds the gate's steps
+// for an attack.
+async function startCountingApp(
+  setup: HttpAppSetup = {},
+  gate?: (steps: GateStep[], makeServer: () => void) => GateStep[]
+): Promise<CountingApp> {
   let servers = 0;
   const serverFactory = () => {
     servers += 1;
     return createPortfolixirMcpServer(unreachableApi);
   };
-  const options = {
-    client: unreachableApi,
-    token,
-    allowedHosts: allowedHostsFor("127.0.0.1", port),
-    allowedOrigins: allowedOriginsFor("127.0.0.1", port),
-    serverFactory
-  };
-  const steps = mcpGate(options);
-  listener.on(
-    "request",
-    createHttpApp(options, gate ? gate(steps, () => void serverFactory()) : steps)
-  );
+  const app = await startHttpApp({
+    ...setup,
+    serverFactory,
+    gate: gate && ((steps) => gate(steps, serverFactory))
+  });
+
+  return { ...app, servers: () => servers };
+}
+
+const wrong = `Bearer ${"w".repeat(bearer.length - "Bearer ".length)}`;
+const oversized = JSON.stringify({ padding: "a".repeat(2 * 1024 * 1024) });
+
+/** What is sent, the status and the detail it is answered, what it sets beside its revision's headers, and its body. */
+type Refusal = [what: string, status: number, detail: string, headers: Record<string, string>, body?: string];
+
+// What each step of the gate refuses, in the order the gate asks. A request
+// carries every fault a later step would name, so the answer says which step
+// gave it. Each of the first two steps refuses at least ten wrong tokens over
+// both revisions: were one counted as a failed attempt, the token's rows
+// after them would be answered 429.
+function refusals(port: number): Record<GateStep["name"], Refusal[]> {
+  const host = `127.0.0.1:${port}`;
+  const foreignHosts = [
+    "rebound.example",
+    `rebound.example:${port}`,
+    "127.0.0.1:1",
+    `localhost:${port + 1}`,
+    // A loopback name without the port is port 80, not the listener's.
+    "127.0.0.1",
+    "localhost"
+  ];
+  const foreignOrigins = [
+    "https://rebound.example",
+    `http://rebound.example:${port}`,
+    `http://localhost:${port + 1}`,
+    `http://127.0.0.1:${port + 1}`,
+    "http://localhost"
+  ];
 
   return {
-    port,
-    servers: () => servers,
-    close: async () => {
-      listener.closeAllConnections();
-      listener.close();
-      await once(listener, "close");
-    }
+    host: [
+      ["a foreign Host with the token", 403, "host not allowed", { host: "rebound.example", authorization: bearer }],
+      ...foreignHosts.map(
+        (foreign): Refusal => [
+          `the foreign Host ${foreign}`,
+          403,
+          "host not allowed",
+          { host: foreign, origin: "https://rebound.example", authorization: wrong },
+          "{"
+        ]
+      )
+    ],
+    origin: [
+      ...foreignOrigins.map(
+        (origin): Refusal => [
+          `the foreign Origin ${origin} with the token`,
+          403,
+          "origin not allowed",
+          { host, origin, authorization: bearer }
+        ]
+      ),
+      ...foreignOrigins.map(
+        (origin): Refusal => [
+          `the foreign Origin ${origin}`,
+          403,
+          "origin not allowed",
+          { host, origin, authorization: wrong },
+          "{"
+        ]
+      )
+    ],
+    token: [
+      ["no token", 401, "unauthorized", { host: `localhost:${port}` }],
+      ["a wrong token", 401, "unauthorized", { host, authorization: wrong }],
+      // The body is not read before the token: neither is the parser's refusal.
+      ["a malformed body without a token", 401, "unauthorized", { host }, "{"],
+      ["a body over the limit without a token", 401, "unauthorized", { host }, oversized]
+    ],
+    body: [
+      ["a malformed body", 400, STATUS_CODES[400]!, { host, authorization: bearer }, "{"],
+      ["a body over the limit", 413, STATUS_CODES[413]!, { host, authorization: bearer }, oversized]
+    ]
   };
 }
 
-// What the gate must answer, for each revision; each line names the step
-// that answered otherwise. An empty list is a gate that holds.
-async function gateFindings(app: App): Promise<string[]> {
+// What the named steps answer otherwise than they must, for each revision,
+// each line led by its step. An empty list is a gate that holds.
+async function gateFindings(
+  app: CountingApp,
+  steps: Array<GateStep["name"]> = ["host", "origin", "token", "body"]
+): Promise<string[]> {
   const findings: string[] = [];
-  const host = `127.0.0.1:${app.port}`;
-  const bearer = `Bearer ${token}`;
-  const base = { "content-type": "application/json", accept: "application/json, text/event-stream" };
-  const oversized = JSON.stringify({ padding: "a".repeat(2 * 1024 * 1024) });
 
-  const expect = async (
-    what: string,
-    step: string,
-    status: number,
-    headers: Record<string, string>,
-    body: string
-  ): Promise<void> => {
-    const before = app.servers();
-    const answer = await raw(app.port, "POST", headers, body);
+  for (const step of steps) {
+    for (const [revision, { headers, body }] of Object.entries(revisions)) {
+      for (const [what, status, detail, own, sent = body] of refusals(app.port)[step]) {
+        const before = app.servers();
+        const answer = await send(app, { ...headers, ...own }, sent);
 
-    if (answer.status !== status) {
-      findings.push(`${step}: ${what} was answered ${answer.status}, not ${status}`);
-    }
+        // The whole answer: no message, no stack trace and no path beside it.
+        if (answer.status !== status || answer.body !== JSON.stringify({ errors: { detail } })) {
+          findings.push(`${step}: ${what} (${revision}) was answered ${answer.status} ${answer.body.slice(0, 200)}`);
+        }
 
-    if (app.servers() !== before) {
-      findings.push(`servers: ${what} made ${app.servers() - before} server(s) before it was refused`);
-    }
-  };
+        if (!answer.headers["content-type"]?.startsWith("application/json")) {
+          findings.push(`${step}: ${what} (${revision}) was answered ${answer.headers["content-type"]}`);
+        }
 
-  for (const revision of Object.keys(revisions) as Revision[]) {
-    const { headers, body } = revisions[revision];
-    const sent = { ...base, ...headers };
-
-    await expect(`a foreign Host (${revision})`, "host", 403, { ...sent, host: "rebound.example", authorization: bearer }, body);
-    await expect(
-      `a foreign Origin (${revision})`,
-      "origin",
-      403,
-      { ...sent, host, origin: "http://rebound.example", authorization: bearer },
-      body
-    );
-    await expect(`no token (${revision})`, "token", 401, { ...sent, host }, body);
-    await expect(`a wrong token (${revision})`, "token", 401, { ...sent, host, authorization: `Bearer ${"w".repeat(token.length)}` }, body);
-    // The body is not read before the token: a malformed one without a
-    // token is the token's refusal, not the parser's.
-    await expect(`a malformed body without a token (${revision})`, "token", 401, { ...sent, host }, "{");
-    await expect(`a body over the limit (${revision})`, "body", 413, { ...sent, host, authorization: bearer }, oversized);
-  }
-
-  // A source the throttle has locked: a wrong token is answered 429 in
-  // either revision, before a server is made.
-  for (let attempt = 0; attempt < 10; attempt += 1) {
-    await raw(app.port, "POST", { ...base, host, authorization: "Bearer wrong" }, revisions.handshake.body);
-  }
-
-  for (const revision of Object.keys(revisions) as Revision[]) {
-    const { headers, body } = revisions[revision];
-    await expect(
-      `a wrong token from a locked source (${revision})`,
-      "token",
-      429,
-      { ...base, ...headers, host, authorization: "Bearer wrong" },
-      body
-    );
-  }
-
-  // The right request of each revision passes, and makes its server: the
-  // count above counts.
-  for (const revision of Object.keys(revisions) as Revision[]) {
-    const { headers, body } = revisions[revision];
-    const before = app.servers();
-    const answer = await raw(app.port, "POST", { ...base, ...headers, host, authorization: bearer }, body);
-
-    if (answer.status !== 200) {
-      findings.push(`pass: the right request (${revision}) was answered ${answer.status}: ${answer.body}`);
-    }
-
-    if (app.servers() === before) {
-      findings.push(`pass: the right request (${revision}) made no server`);
+        if (app.servers() !== before) {
+          findings.push(`servers: ${what} (${revision}) made ${app.servers() - before} server(s) before it was refused`);
+        }
+      }
     }
   }
 
@@ -211,48 +182,26 @@ async function gateFindings(app: App): Promise<string[]> {
 }
 
 describe("the gate in front of the companion", () => {
-  // User story (Sprint 42 R2; ADR-0002's amendment of 2026-12-18, point 3):
-  // As an MCP client of either revision,
-  // I want GET and DELETE on /mcp answered 405,
-  // so that no stream is held open that never carries a message, and no
-  // session is ended that never existed.
-  //
-  // Acceptance criteria:
-  // - GET /mcp and DELETE /mcp with the token are answered 405 at once.
-  it("answers GET and DELETE on /mcp with 405", async () => {
-    const app = await startApp();
-
-    try {
-      for (const method of ["GET", "DELETE"]) {
-        const answer = await raw(app.port, method, {
-          host: `127.0.0.1:${app.port}`,
-          accept: "text/event-stream",
-          authorization: `Bearer ${token}`
-        });
-        assert.equal(answer.status, 405, `${method}: ${answer.body}`);
-      }
-    } finally {
-      await app.close();
-    }
-  });
-
-  // User story (Sprint 42 R2; ADR-0002's amendment of 2026-12-18, point 2):
+  // User story (ADR-0002, amendment of 2026-12-18, point 2; #956):
   // As the operator whose companion listens over HTTP,
-  // I want the Host guard, the Origin guard and the token gate with its
-  // throttle to answer a request of the current revision as they answer
-  // one of the older handshake, before its body is read and before a
-  // server is made,
-  // so that the revision a client speaks opens no way around the gate.
+  // I want a request's Host, then its Origin, then its token checked before
+  // its body is read and before a server is made, in either revision of the
+  // protocol, and every refusal answered as a short JSON error,
+  // so that a page that rebinds its own name onto my loopback, a page on
+  // another port of it and a caller without the token cannot drive the
+  // companion, whatever revision they speak, and no answer carries a stack
+  // trace or a local path.
   //
   // Acceptance criteria:
-  // - In each revision: a foreign Host 403, a foreign Origin 403, no token
-  //   and a wrong token 401, a malformed body without a token 401, a body
-  //   over the limit 413, a wrong token from a locked source 429; none of
-  //   them makes a server.
-  // - The right request of each revision is answered 200 and makes its
-  //   server.
+  // - In each revision: a foreign Host and a foreign Origin 403, no token and
+  //   a wrong token 401, a malformed body 400 and one over the limit 413, but
+  //   401 without the token; each as {"errors": {"detail": …}} and nothing
+  //   else, and none of them makes a server.
+  // - A loopback name under another port than the listener's, or under none,
+  //   is foreign, as Host and as Origin.
+  // - A refused Host or Origin counts no failed token attempt.
   it("refuses a request of either revision before a body is read or a server is made", async () => {
-    const app = await startApp();
+    const app = await startCountingApp();
 
     try {
       assert.deepEqual(await gateFindings(app), []);
@@ -261,15 +210,96 @@ describe("the gate in front of the companion", () => {
     }
   });
 
-  // The test's own attack (story workflow, the fifth rule): each guard
-  // removed in turn, the body's limit lifted, and a server made ahead of
-  // the gate; each is named.
-  const attacks: Array<[string, (steps: GateStep[], makeServer: () => void) => GateStep[], RegExp]> = [
-    ["the Host guard removed", (steps) => steps.filter((step) => step.name !== "host"), /^host: a foreign Host/],
-    ["the Origin guard removed", (steps) => steps.filter((step) => step.name !== "origin"), /^origin: a foreign Origin/],
-    ["the token gate removed", (steps) => steps.filter((step) => step.name !== "token"), /^token: no token/],
+  // Acceptance criteria:
+  // - From the tenth wrong token of a source on, a wrong token is answered
+  //   429 with Retry-After in either revision, and no server is made.
+  it("answers a wrong token from a locked source with 429 in either revision", async () => {
+    const app = await startCountingApp();
+    const host = `127.0.0.1:${app.port}`;
+
+    try {
+      for (let attempt = 0; attempt < 10; attempt += 1) {
+        assert.equal((await send(app, { ...jsonHeaders, host, authorization: wrong }, "{}")).status, 401);
+      }
+
+      for (const [revision, { headers, body }] of Object.entries(revisions)) {
+        const answer = await send(app, { ...headers, host, authorization: wrong }, body);
+        assert.equal(answer.status, 429, revision);
+        assert.match(answer.headers["retry-after"] ?? "", /^\d+$/, revision);
+      }
+
+      assert.equal(app.servers(), 0);
+    } finally {
+      await app.close();
+    }
+  });
+
+  // User story (#956, #1137):
+  // As an operator who binds the companion to a name or an IPv6 address, or
+  // reaches it under a name I added,
+  // I want a request under the Host of the URL the companion prints, or under
+  // the name as a browser writes it, to reach the MCP server,
+  // so that the companion's own guard does not refuse it.
+  //
+  // Acceptance criteria:
+  // - The loopback names with the listener's port pass, each as Host and as
+  //   Origin, and a request without an Origin does; each makes a server.
+  // - Under an IPv6 bind `[address]:port` passes, the bare form is refused.
+  // - A name configured with capitals passes in lower case, with the
+  //   listener's port, without one, or under the port it carries itself.
+  it("lets the right request of either revision through, under each name the companion answers to", async () => {
+    const rows: Array<[what: string, setup: HttpAppSetup, passes: (port: number) => string[]]> = [
+      ["on loopback", {}, (port) => [`127.0.0.1:${port}`, `localhost:${port}`, `[::1]:${port}`]],
+      ["bound to an IPv6 address", { boundHost: "fd00::7" }, (port) => [`[fd00::7]:${port}`]],
+      [
+        "with capitals in its names",
+        { boundHost: "MyBox.LAN", extraHosts: ["MCP.Example.LAN", "LocalHost:6274"] },
+        (port) => [`mybox.lan:${port}`, `mcp.example.lan:${port}`, "mcp.example.lan", "localhost:6274"]
+      ]
+    ];
+
+    for (const [what, setup, passes] of rows) {
+      const app = await startCountingApp(setup);
+
+      try {
+        for (const [revision, { headers, body }] of Object.entries(revisions)) {
+          for (const host of passes(app.port)) {
+            for (const origin of [{}, { origin: `http://${host}` }] as Array<Record<string, string>>) {
+              const before = app.servers();
+              const answer = await send(app, { ...headers, ...origin, host, authorization: bearer }, body);
+
+              assert.equal(answer.status, 200, `${what}, ${host} (${revision}): ${answer.body}`);
+              assert.match(answer.body, /"name":"portfolixir[."]/, `${what}, ${host} (${revision})`);
+              assert.equal(app.servers(), before + 1, `${what}, ${host} (${revision}): the servers made`);
+            }
+          }
+        }
+
+        const bare = await send(app, { ...jsonHeaders, host: `fd00::7:${app.port}`, authorization: bearer }, "{}");
+        assert.equal(bare.status, 403, `${what}: ${bare.body}`);
+      } finally {
+        await app.close();
+      }
+    }
+  });
+
+  // The gate's own attack: each guard removed in turn, the body's limit
+  // lifted, and a server made ahead of the gate; the rows of that step name
+  // it.
+  const attacks: Array<
+    [string, GateStep["name"], (steps: GateStep[], makeServer: () => void) => GateStep[], RegExp]
+  > = [
+    ["the Host guard removed", "host", (steps) => steps.filter((step) => step.name !== "host"), /^host: a foreign Host/],
+    [
+      "the Origin guard removed",
+      "origin",
+      (steps) => steps.filter((step) => step.name !== "origin"),
+      /^origin: the foreign Origin/
+    ],
+    ["the token gate removed", "token", (steps) => steps.filter((step) => step.name !== "token"), /^token: no token/],
     [
       "the body's limit lifted",
+      "body",
       (steps) =>
         steps.map((step) =>
           step.name === "body" ? { name: "body", handler: express.json({ limit: "100mb" }) } : step
@@ -278,6 +308,7 @@ describe("the gate in front of the companion", () => {
     ],
     [
       "a server made ahead of the gate",
+      "host",
       (steps, makeServer) => [
         {
           name: "host",
@@ -292,12 +323,12 @@ describe("the gate in front of the companion", () => {
     ]
   ];
 
-  for (const [attack, rebuild, named] of attacks) {
+  for (const [attack, step, rebuild, named] of attacks) {
     it(`names ${attack}`, async () => {
-      const app = await startApp(rebuild);
+      const app = await startCountingApp({}, rebuild);
 
       try {
-        const findings = await gateFindings(app);
+        const findings = await gateFindings(app, [step]);
         assert.ok(
           findings.some((finding) => named.test(finding)),
           `${attack}: ${JSON.stringify(findings)}`
@@ -309,12 +340,49 @@ describe("the gate in front of the companion", () => {
   }
 });
 
-// The security pass of Sprint 42's first PR (D-5), finding 1: a failure
-// inside the SDK's handler reached no log, where the route before R1 let
-// it reach the terminal error handler, which logs a 5xx by its stack (E25
-// S2, F19); and finding 2: a listen stream of the current revision, which
-// never carries a message here, could be held open 1024 times.
-describe("the companion's handler, past the gate", () => {
+describe("the companion's app, past the gate", () => {
+  // User story (ADR-0002, amendment of 2026-12-18, point 3):
+  // As an MCP client of either revision, or one pointed at the wrong path,
+  // I want GET and DELETE on /mcp answered 405, and any other path 404 in the
+  // same short JSON as the companion's other errors,
+  // so that no stream is held open that never carries a message, no session
+  // is ended that never existed, and no answer is Express's HTML page.
+  //
+  // Acceptance criteria:
+  // - GET /mcp and DELETE /mcp with the token are answered 405 at once.
+  // - Any method on another path is answered 404 {"errors": {"detail": "Not
+  //   Found"}} as JSON, and 401 without the token.
+  it("answers GET and DELETE on /mcp with 405 and another path with a JSON 404", async () => {
+    const app = await startHttpApp();
+    const host = `127.0.0.1:${app.port}`;
+
+    try {
+      for (const method of ["GET", "DELETE"]) {
+        const headers = { host, accept: "text/event-stream", authorization: bearer };
+        const answer = await send(app, headers, undefined, { method });
+        assert.equal(answer.status, 405, `${method}: ${answer.body}`);
+      }
+
+      for (const method of ["GET", "POST"]) {
+        const answer = await send(app, { host, authorization: bearer }, undefined, { method, path: "/elsewhere" });
+        assert.equal(answer.status, 404, method);
+        assert.match(answer.headers["content-type"] ?? "", /^application\/json/, method);
+        assert.equal(answer.body, JSON.stringify({ errors: { detail: "Not Found" } }), method);
+      }
+
+      assert.equal((await send(app, { host }, undefined, { method: "GET", path: "/elsewhere" })).status, 401);
+    } finally {
+      await app.close();
+    }
+  });
+
+  // Express's own last-resort handler renders a stack trace in any other mode.
+  it("runs in Express's production mode whatever NODE_ENV says", () => {
+    const app = createHttpApp({ client: unreachableApi, token: "t", allowedHosts: [], allowedOrigins: [] });
+
+    assert.equal(app.get("env"), "production");
+  });
+
   // Every line written to stderr while `run` runs.
   async function stderrOf(run: () => Promise<void>): Promise<string[]> {
     const lines: string[] = [];
@@ -330,7 +398,7 @@ describe("the companion's handler, past the gate", () => {
     return lines;
   }
 
-  // User story (the security pass, finding 1):
+  // User story:
   // As the operator who reads the companion's log,
   // I want a failure while a server is made or a request is served logged
   // by its stack, and a client's refused request not logged,
@@ -343,35 +411,24 @@ describe("the companion's handler, past the gate", () => {
   // - GET /mcp (405) and a revision the companion does not speak (-32022)
   //   write nothing to stderr.
   it("logs a failure inside the handler by its stack, and no refused request", async () => {
-    const listener = createServer();
-    listener.listen(0, "127.0.0.1");
-    await once(listener, "listening");
-    const port = (listener.address() as AddressInfo).port;
-    const host = `127.0.0.1:${port}`;
     let failing = true;
-    const options = {
-      client: unreachableApi,
-      token,
-      allowedHosts: allowedHostsFor("127.0.0.1", port),
-      allowedOrigins: allowedOriginsFor("127.0.0.1", port),
+    const app = await startHttpApp({
       serverFactory: () => {
         if (failing) throw new Error("the factory failed for the test at /nowhere/factory.ts");
         return createPortfolixirMcpServer(unreachableApi);
       }
-    };
-    listener.on("request", createHttpApp(options));
-    const sent = { "content-type": "application/json", accept: "application/json, text/event-stream", host, authorization: `Bearer ${token}` };
+    });
+    const passed = { host: `127.0.0.1:${app.port}`, authorization: bearer };
 
     try {
-      for (const revision of Object.keys(revisions) as Revision[]) {
-        const { headers, body } = revisions[revision];
-        let answer: Answer | undefined;
+      for (const [revision, { headers, body }] of Object.entries(revisions)) {
         const logged = await stderrOf(async () => {
-          answer = await raw(port, "POST", { ...sent, ...headers }, body);
+          const answer = await send(app, { ...headers, ...passed }, body);
+
+          assert.equal(answer.status, 500, `${revision}: ${answer.body}`);
+          assert.doesNotMatch(answer.body, /factory failed|nowhere/, revision);
         });
 
-        assert.equal(answer?.status, 500, `${revision}: ${answer?.body}`);
-        assert.doesNotMatch(answer?.body ?? "", /factory failed|nowhere/, revision);
         assert.ok(
           logged.some((line) => line.includes("the factory failed for the test")),
           `${revision}: nothing logged: ${JSON.stringify(logged)}`
@@ -380,26 +437,24 @@ describe("the companion's handler, past the gate", () => {
 
       failing = false;
       const refusals = await stderrOf(async () => {
-        assert.equal((await raw(port, "GET", { host, authorization: `Bearer ${token}` })).status, 405);
-        const unknown = await raw(
-          port,
-          "POST",
-          { ...sent, "mcp-method": "tools/list", "mcp-protocol-version": "2099-01-01" },
-          revisions.current.body.replaceAll("2026-07-28", "2099-01-01")
+        assert.equal((await send(app, passed, undefined, { method: "GET" })).status, 405);
+
+        const { headers, body } = revisions.current;
+        const unknown = await send(
+          app,
+          { ...headers, ...passed, "mcp-protocol-version": "2099-01-01" },
+          body.replaceAll(currentRevision, "2099-01-01")
         );
         assert.equal(unknown.status, 400, unknown.body);
       });
       assert.deepEqual(refusals, [], "a refused request is not logged");
     } finally {
-      listener.closeAllConnections();
-      listener.close();
-      await once(listener, "close");
+      await app.close();
     }
   });
 
-  // User story (the security pass, finding 2):
-  // As the operator whose companion holds no stream of its own (ADR-0002's
-  // amendment of 2026-12-18, point 3),
+  // User story (ADR-0002, amendment of 2026-12-18, point 3):
+  // As the operator whose companion holds no stream of its own,
   // I want the current revision's listen streams, which never carry a
   // message here, bounded to a few,
   // so that a caller with the token cannot hold a thousand of them open.
@@ -408,43 +463,37 @@ describe("the companion's handler, past the gate", () => {
   // - MCP_MAX_LISTEN_STREAMS streams open; the next is refused with
   //   "Subscription limit reached".
   it("holds at most MCP_MAX_LISTEN_STREAMS listen streams open", async () => {
-    const app = await startApp();
+    const app = await startHttpApp();
     const opened: AbortController[] = [];
-    const listen = (abort: AbortController) =>
-      fetch(`http://127.0.0.1:${app.port}/mcp`, {
+    const listen = () => {
+      const abort = new AbortController();
+      opened.push(abort);
+
+      return fetch(app.url, {
         method: "POST",
         signal: abort.signal,
         headers: {
-          "content-type": "application/json",
-          accept: "application/json, text/event-stream",
-          authorization: `Bearer ${token}`,
-          "mcp-method": "subscriptions/listen",
-          "mcp-protocol-version": "2026-07-28"
+          ...revisions.current.headers,
+          authorization: bearer,
+          "mcp-method": "subscriptions/listen"
         },
         body: JSON.stringify({
           jsonrpc: "2.0",
           id: 1,
           method: "subscriptions/listen",
-          params: {
-            notifications: { toolsListChanged: true },
-            _meta: JSON.parse(revisions.current.body).params._meta
-          }
+          params: { notifications: { toolsListChanged: true }, _meta: currentMeta }
         })
       });
+    };
 
     try {
       for (let n = 0; n < MCP_MAX_LISTEN_STREAMS; n += 1) {
-        const abort = new AbortController();
-        opened.push(abort);
-        const answer = await listen(abort);
+        const answer = await listen();
         assert.equal(answer.status, 200);
         assert.match(answer.headers.get("content-type") ?? "", /^text\/event-stream/);
       }
 
-      const abort = new AbortController();
-      opened.push(abort);
-      const refused = await listen(abort);
-      assert.match(await refused.text(), /Subscription limit reached/);
+      assert.match(await (await listen()).text(), /Subscription limit reached/);
     } finally {
       for (const abort of opened) abort.abort();
       await app.close();
