@@ -1,4 +1,4 @@
-defmodule PortfolixirWeb.ColumnPickerConvergenceTest do
+defmodule PortfolixirWeb.ColumnPickerTest do
   # The one column picker (`PortfolixirWeb.ColumnPicker`) on every table that
   # has one, and that the web layer has no other. What a pick does to a table
   # is that table's own test.

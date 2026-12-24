@@ -1,9 +1,10 @@
 defmodule PortfolixirWeb.WealthPositionsLiveTest do
   # Wealth's section „Positions“ (/portfolio): the table in the columns the
   # operator picked and the rows a phone shows instead. Which columns the
-  # picker offers, and how it opens and closes, is column_picker_convergence_test.exs;
-  # where the boxes land is test/browser/wealth_polish_test.exs; the rule for
-  # two securities of one name is test/portfolixir_web/security_names_test.exs.
+  # picker offers, and how it opens and closes, is
+  # components/column_picker_test.exs; where the boxes land is
+  # test/browser/wealth_polish_test.exs; the rule for two securities of one name is
+  # test/portfolixir_web/security_names_test.exs.
   use PortfolixirWeb.ConnCase, async: true
 
   import Phoenix.LiveViewTest
