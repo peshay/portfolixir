@@ -6,9 +6,7 @@ defmodule PortfolixirWeb.Api.V1.TaxControllerTest do
   import PortfolixirWeb.ConnCase,
     only: [api_conn: 0, api_data: 1, api_errors: 1, api_request: 2, api_request: 3]
 
-  alias Portfolixir.Actor
   alias Portfolixir.Journal
-  alias Portfolixir.Tax
 
   # User story (2026-07-25, ADR-0031, story 19.5):
   # As the operating LLM agent,
@@ -70,22 +68,6 @@ defmodule PortfolixirWeb.Api.V1.TaxControllerTest do
     assert body["data"]["built_in"] == false
   end
 
-  test "an invalid rate is a 422 naming the field" do
-    params = %{
-      "parameters" => %{
-        "jurisdiction" => "DE",
-        "tax_year" => 2027,
-        "capital_gains_tax_rate" => "25",
-        "solidarity_surcharge_rate" => "0.055",
-        "saver_allowance_single" => "1100.00",
-        "saver_allowance_joint" => "2200.00"
-      }
-    }
-
-    body = api_request(:put, "/api/v1/tax/parameters", params) |> json_response(422)
-    assert body["errors"]["capital_gains_tax_rate"]
-  end
-
   # User story:
   # As the operator's agent transcribing a tax statement,
   # I want an amount larger than its column holds refused on each write,
@@ -117,8 +99,9 @@ defmodule PortfolixirWeb.Api.V1.TaxControllerTest do
       assert Map.keys(json_response(answer, 422)["errors"]) == [field]
     end
 
-    assert {Tax.list_snapshots(), Tax.list_allowance_orders()} == {[], []}
-    refute Enum.any?(Tax.list_parameters(), &(&1.tax_year == 2031))
+    assert api_data("/api/v1/tax/statement_snapshots") == []
+    assert api_data("/api/v1/tax/allowance_orders") == []
+    refute 2031 in Enum.map(api_data("/api/v1/tax/parameters"), & &1["tax_year"])
   end
 
   test "profiles reach create, list, update and delete parity" do
@@ -292,103 +275,29 @@ defmodule PortfolixirWeb.Api.V1.TaxControllerTest do
     refute Map.has_key?(finding, "correction")
   end
 
-  test "a magnitude violation is a 422 naming the convention" do
-    body =
-      api_request(:post, "/api/v1/tax/statement_snapshots", %{
-        "statement_snapshot" => snapshot_params(%{"loss_pot_equities" => "-2500.00"})
-      })
-      |> json_response(422)
-
-    assert [message] = body["errors"]["loss_pot_equities"]
-    assert message =~ "magnitude"
-  end
-
-  # User story (S33 L3, #1492, N-04): As the agent recording a statement
-  # that prints a church-tax rate of 0, I want the 0 I send stored, and a
-  # withheld church tax beside it refused, whatever the holder's profile.
+  # User story:
+  # As the agent recording or correcting a statement,
+  # I want a figure that is refused answered on its field, in the words of the
+  # rule,
+  # so that I correct my request instead of meeting a server error.
+  #
   # Acceptance criteria:
-  # - Against a liable profile at 0.09, POST with church_tax_rate "0" answers
-  #   201 with the rate 0, not 0.09.
-  # - The same with church_tax_withheld "72.00" answers 422 on
-  #   church_tax_withheld and stores nothing.
-  test "an explicit church-tax rate of 0 is kept, and church tax withheld beside it is refused" do
-    {:ok, _profile} =
-      Tax.create_profile(Actor.owner_ui(), %{
-        holder: "Owner",
-        valid_from: ~D[2024-01-01],
-        church_tax_liable: true,
-        church_tax_rate: Decimal.new("0.09")
-      })
+  # - POST and PATCH answer 422 with the field's own message and store nothing.
+  test "a refused statement answers 422 naming its field, on POST and on PATCH" do
+    statements = "/api/v1/tax/statement_snapshots"
+    stored = statement!("Owner", "Quayside Bank", ~D[2025-12-31], %{loss_pot_equities: "2500"})
 
-    created =
-      api_request(:post, "/api/v1/tax/statement_snapshots", %{
-        "statement_snapshot" => snapshot_params(%{"church_tax_rate" => "0"})
-      })
-      |> json_response(201)
-
-    assert Decimal.equal?(Decimal.new(created["data"]["church_tax_rate"]), Decimal.new("0"))
-
-    refused =
-      api_request(:post, "/api/v1/tax/statement_snapshots", %{
-        "statement_snapshot" =>
-          snapshot_params(%{
-            "institution" => "Second Bank",
-            "church_tax_rate" => "0",
-            "church_tax_withheld" => "72.00"
-          })
-      })
-      |> json_response(422)
-
-    assert refused["errors"] == %{
-             "church_tax_withheld" => ["must be 0 when the church-tax rate is 0"]
-           }
-
-    assert Enum.map(Tax.list_snapshots(), & &1.institution) == ["Example Bank"]
-  end
-
-  # User story (S33 closing act, #1492): As the agent correcting a
-  # statement over the API, I want a PATCH whose church_tax_rate is empty or
-  # blank to keep the frozen rate, so that a blank field never zeroes it.
-  # Acceptance criteria:
-  # - Over a snapshot frozen at 0.09, PATCH with church_tax_rate "" or " "
-  #   answers 200 with the rate 0.09; PATCH with "0" (and no church tax
-  #   withheld) answers 200 with 0.
-  test "a PATCH with an empty or blank church-tax rate keeps the frozen rate" do
-    {:ok, _profile} =
-      Tax.create_profile(Actor.owner_ui(), %{
-        holder: "Owner",
-        valid_from: ~D[2024-01-01],
-        church_tax_liable: true,
-        church_tax_rate: Decimal.new("0.09")
-      })
-
-    created =
-      api_request(:post, "/api/v1/tax/statement_snapshots", %{
-        "statement_snapshot" => snapshot_params(%{"church_tax_withheld" => "72.00"})
-      })
-      |> json_response(201)
-
-    id = created["data"]["id"]
-    assert Decimal.equal?(Decimal.new(created["data"]["church_tax_rate"]), Decimal.new("0.09"))
-
-    for rate <- ["", " "] do
-      kept =
-        api_request(:patch, "/api/v1/tax/statement_snapshots/#{id}", %{
-          "statement_snapshot" => %{"church_tax_rate" => rate}
-        })
-        |> json_response(200)
-
-      assert Decimal.equal?(Decimal.new(kept["data"]["church_tax_rate"]), Decimal.new("0.09")),
-             inspect(rate)
+    for {verb, path, sent, message} <- [
+          {:post, statements, snapshot_params(%{"loss_pot_equities" => "-2500.00"}),
+           "is recorded as a positive magnitude — enter the amount without its sign"},
+          {:patch, "#{statements}/#{stored.id}", %{"loss_pot_equities" => nil}, "can't be blank"}
+        ] do
+      answer = api_request(verb, path, %{"statement_snapshot" => sent}) |> json_response(422)
+      assert {verb, answer} == {verb, %{"errors" => %{"loss_pot_equities" => [message]}}}
     end
 
-    zeroed =
-      api_request(:patch, "/api/v1/tax/statement_snapshots/#{id}", %{
-        "statement_snapshot" => %{"church_tax_rate" => "0", "church_tax_withheld" => "0"}
-      })
-      |> json_response(200)
-
-    assert Decimal.equal?(Decimal.new(zeroed["data"]["church_tax_rate"]), Decimal.new("0"))
+    assert [%{"institution" => "Quayside Bank", "loss_pot_equities" => "2500"}] =
+             api_data(statements)
   end
 
   # The budget's parts and its reason: both loss pots and the allowance that

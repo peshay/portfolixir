@@ -82,33 +82,46 @@ defmodule Portfolixir.Tax.ParametersTest do
     assert Enum.all?(entries, &(&1.actor_type == :owner_ui))
   end
 
-  test "a rate outside the unit interval is rejected" do
+  # User story:
+  # As the operator or the agent writing a year's law,
+  # I want a value that is no law refused on its field,
+  # so that every statement of that year is not checked against it.
+  #
+  # Acceptance criteria:
+  # - Each refusal names its field alone, and nothing is stored.
+  # - A year or a jurisdiction no column can hold is refused before the year's
+  #   row is looked up.
+  test "refused parameters name their field and store nothing" do
+    stored = Tax.list_parameters()
+    out_of_range = ["must be less than or equal to 2200"]
+
+    refused = [
+      {"a rate as a percentage", %{capital_gains_tax_rate: "25"},
+       %{capital_gains_tax_rate: ["must be a fraction between 0 and 1 (0.25, not 25)"]}},
+      {"a church-tax rate as a percentage", %{church_tax_rates: ["0.08", "9"]},
+       %{church_tax_rates: ["must all be fractions between 0 and 1 (0.09, not 9)"]}},
+      {"the year 3000", %{tax_year: 3000}, %{tax_year: out_of_range}},
+      {"a year past int4", %{tax_year: 99_999_999_999}, %{tax_year: out_of_range}},
+      {"a jurisdiction with a NUL", %{jurisdiction: "\u0000"}, %{jurisdiction: ["is invalid"]}}
+    ]
+
     attrs = %{
       jurisdiction: "DE",
       tax_year: 2027,
-      capital_gains_tax_rate: Decimal.new("25"),
-      solidarity_surcharge_rate: Decimal.new("0.055"),
-      saver_allowance_single: Decimal.new("1000.00"),
-      saver_allowance_joint: Decimal.new("2000.00")
+      capital_gains_tax_rate: "0.25",
+      solidarity_surcharge_rate: "0.055",
+      saver_allowance_single: "1000.00",
+      saver_allowance_joint: "2000.00"
     }
 
-    assert {:error, changeset} = Tax.upsert_parameters(Actor.owner_ui(), attrs)
-    assert %{capital_gains_tax_rate: [_ | _]} = errors_on(changeset)
-  end
+    for {row, sent, errors} <- refused do
+      assert {:error, changeset} = Tax.upsert_parameters(Actor.owner_ui(), Map.merge(attrs, sent)),
+             row
 
-  test "a church-tax rate element outside the unit interval is rejected" do
-    attrs = %{
-      jurisdiction: "DE",
-      tax_year: 2027,
-      capital_gains_tax_rate: Decimal.new("0.25"),
-      solidarity_surcharge_rate: Decimal.new("0.055"),
-      saver_allowance_single: Decimal.new("1000.00"),
-      saver_allowance_joint: Decimal.new("2000.00"),
-      church_tax_rates: [Decimal.new("0.08"), Decimal.new("9")]
-    }
+      assert {row, errors_on(changeset)} == {row, errors}
+    end
 
-    assert {:error, changeset} = Tax.upsert_parameters(Actor.owner_ui(), attrs)
-    assert %{church_tax_rates: [_ | _]} = errors_on(changeset)
+    assert Tax.list_parameters() == stored
   end
 
   # AC-6: arming is what makes the traceability guarantee real.

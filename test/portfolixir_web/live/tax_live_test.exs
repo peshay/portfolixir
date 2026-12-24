@@ -15,6 +15,8 @@ defmodule PortfolixirWeb.TaxLiveTest do
   alias Portfolixir.Actor
   alias Portfolixir.Clock
   alias Portfolixir.Tax
+  alias Portfolixir.Tax.StatementSnapshot
+  alias PortfolixirWeb.TaxLive
 
   @page "/tax?holder=Owner&year=2025"
 
@@ -214,30 +216,69 @@ defmodule PortfolixirWeb.TaxLiveTest do
              "Stale — 1 tax-relevant booking since the statement date consumes pots or allowance."
   end
 
-  test "a hard rule blocks the save and says which figure contradicts which", %{conn: conn} do
-    view = open(conn, @page)
-
-    send_form(view, "statement", %{
+  # User story:
+  # As the operator whose statement was refused,
+  # I want the note to name the field in my words and the form to keep what I
+  # typed,
+  # so that I correct the one field instead of typing the statement again.
+  #
+  # Acceptance criteria:
+  # - The problem note reads "<label>: <message>" in the page's language, the
+  #   label being the field's own on the form; the field carries aria-invalid and
+  #   points at the note.
+  # - The form shows what was posted, not its defaults, and nothing is stored.
+  # - A correction is refused the same way and leaves the statement as it was.
+  test "a refused statement names its field, keeps what was typed and stores nothing", %{
+    conn: conn
+  } do
+    typed = %{
       "institution" => "Harbour Bank",
       "as_of" => "2025-12-31",
-      "allowance_granted" => "1000.00",
-      "allowance_used" => "1200.00"
-    })
+      "taxable_income" => "1234.56",
+      "loss_pot_equities" => "250",
+      "note" => "Synthetic note"
+    }
 
-    assert text(view, "#tax-form-error") =~ "must not exceed the granted allowance"
-    assert Tax.list_snapshots(holder: "Owner", tax_year: 2025) == []
+    input = fn field -> "#tax-statement-form input[name='statement[#{field}]']" end
+
+    for {reader, words} <- [
+          {conn, "Taxpayer: must not contain control characters or line breaks"},
+          {german(conn),
+           "Steuerpflichtige Person: darf keine Steuerzeichen und keine Zeilenumbrüche enthalten"}
+        ] do
+      view = open(reader, @page)
+      send_form(view, "statement", Map.put(typed, "holder", "Guest\u0000"))
+      page = document(view)
+
+      assert text(page, "#tax-form-error .data-note__body") == words
+      assert attribute(page, input.("holder"), "aria-invalid") == "true", words
+      assert attribute(page, input.("holder"), "aria-describedby") == "tax-form-error", words
+      assert attribute(page, input.("holder"), "value") =~ "Guest", words
+
+      assert Map.new(typed, fn {field, _} -> {field, attribute(page, input.(field), "value")} end) ==
+               typed
+    end
+
+    assert Tax.list_snapshots() == []
+
+    {:ok, stored} = Tax.fetch_snapshot(record!().id)
+    view = open(conn, @page)
+    open_menu(view, "statement-#{stored.id}")
+    press_in_menu(view, "edit_statement")
+
+    # The browser's own required check lets a space through.
+    send_form(view, "statement", %{"institution" => " "})
+    assert text(view, "#tax-form-error .data-note__body") == "Institution: can't be blank"
+    assert Tax.fetch_snapshot(stored.id) == {:ok, stored}
   end
 
-  test "a negative input is rejected with the magnitude convention", %{conn: conn} do
-    view = open(conn, @page)
+  test "every field a statement can be refused on is named by its label, not by its raw key" do
+    # Set by the system, never read from the form.
+    set = [:id, :source, :author, :corrected_by, :inserted_at, :updated_at]
+    fields = StatementSnapshot.__schema__(:fields) -- set
 
-    send_form(view, "statement", %{
-      "institution" => "Harbour Bank",
-      "as_of" => "2025-12-31",
-      "loss_pot_equities" => "-2500.00"
-    })
-
-    assert text(view, "#tax-form-error") =~ "without its sign"
+    assert length(fields) > length(StatementSnapshot.money_fields())
+    assert Enum.filter(fields, &(TaxLive.form_error_label(&1) == to_string(&1))) == []
   end
 
   # User story:

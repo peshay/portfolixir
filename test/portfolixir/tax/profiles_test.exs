@@ -69,18 +69,6 @@ defmodule Portfolixir.Tax.ProfilesTest do
     assert %{church_tax_rate: [_ | _]} = errors_on(changeset)
   end
 
-  test "an explicitly blank church-tax rate is rejected, never defaulted" do
-    assert {:error, changeset} =
-             Tax.create_profile(Actor.owner_ui(), %{
-               holder: "Owner",
-               valid_from: ~D[2020-01-01],
-               church_tax_liable: true,
-               church_tax_rate: nil
-             })
-
-    assert %{church_tax_rate: [_ | _]} = errors_on(changeset)
-  end
-
   # User story:
   # As a local portfolio maintainer who pays church tax,
   # I want a profile that says so without the rate refused,
@@ -146,38 +134,89 @@ defmodule Portfolixir.Tax.ProfilesTest do
   end
 
   # User story:
-  # As a local portfolio maintainer (or my agent) sending a profile with an
-  # empty or a mistyped church-tax field,
-  # I want that field refused and nothing else said,
-  # so that I read what to correct and never meet a server error.
+  # As the agent recording or correcting a tax profile,
+  # I want a null, a blank or an unreadable value in a field the profile cannot be
+  # without answered with an error on that field,
+  # so that I correct my request instead of finding a default over the taxpayer's
+  # stored rate.
   #
   # Acceptance criteria:
-  # - Liability null is refused as blank on create and on a correction, with a
-  #   rate or without.
-  # - A rate or a liability that cannot be read is refused as that alone: no
-  #   word on a rate above 0, or on one of 0, beside it.
-  test "a church-tax field that is empty or unreadable is refused as that alone" do
+  # - A null, an empty string or one of spaces in the holder, the jurisdiction,
+  #   the liability, the rate or the assessment type is refused on that field, on
+  #   a new profile and on a correction, of a profile that is liable and of one
+  #   that is not.
+  # - A liability or a rate that could not be read is the only error: the other
+  #   one is not judged against a value nobody sent.
+  # - Nothing is stored, changed or journaled.
+  # - Left out, a field takes its default on a new profile and is kept on a
+  #   correction.
+  test "a null, blank or unreadable field a profile needs is refused on that field alone" do
     owner = Actor.owner_ui()
-    {:ok, stored} = Tax.create_profile(owner, %{holder: "Owner", valid_from: ~D[2020-01-01]})
+    new = %{holder: "Guest", valid_from: ~D[2026-01-01]}
+    {:ok, %{id: plain}} = Tax.create_profile(owner, %{new | valid_from: ~D[2020-01-01]})
 
-    for {attrs, refused} <- [
-          {%{church_tax_liable: nil}, %{church_tax_liable: ["can't be blank"]}},
-          {%{church_tax_liable: nil, church_tax_rate: "0.09"},
-           %{church_tax_liable: ["can't be blank"]}},
-          {%{church_tax_liable: "maybe", church_tax_rate: "0.09"},
-           %{church_tax_liable: ["is invalid"]}},
-          {%{church_tax_liable: true, church_tax_rate: "abc"}, %{church_tax_rate: ["is invalid"]}}
+    {:ok, %{id: liable}} =
+      Tax.create_profile(owner, %{
+        holder: "Guest",
+        valid_from: ~D[2023-01-01],
+        church_tax_liable: true,
+        church_tax_rate: "0.08",
+        assessment_type: "joint"
+      })
+
+    {:ok, plain} = Tax.fetch_profile(plain)
+    {:ok, liable} = Tax.fetch_profile(liable)
+
+    blank = ["can't be blank"]
+    invalid = ["is invalid"]
+
+    refused =
+      for(
+        {field, message} <- [
+          holder: blank,
+          jurisdiction: blank,
+          church_tax_liable: blank,
+          church_tax_rate: ["is required"],
+          assessment_type: blank
+        ],
+        {shape, value} <- [null: nil, empty: "", spaces: "  "],
+        do: {"#{field} #{shape}", %{field => value}, %{field => message}}
+      ) ++
+        [
+          {"liability null beside a rate", %{church_tax_liable: nil, church_tax_rate: "0.09"},
+           %{church_tax_liable: blank}},
+          {"liability empty beside a rate", %{church_tax_liable: "", church_tax_rate: "0.09"},
+           %{church_tax_liable: blank}},
+          {"liability no boolean beside a rate",
+           %{church_tax_liable: "maybe", church_tax_rate: "0.09"}, %{church_tax_liable: invalid}},
+          {"rate null beside a liability", %{church_tax_liable: true, church_tax_rate: nil},
+           %{church_tax_rate: ["is required"]}},
+          {"rate no number beside a liability",
+           %{church_tax_liable: true, church_tax_rate: "abc"}, %{church_tax_rate: invalid}},
+          {"jurisdiction and liability null", %{jurisdiction: nil, church_tax_liable: nil},
+           %{jurisdiction: blank, church_tax_liable: blank}}
+        ]
+
+    for {write, call} <- [
+          {"a new profile", &Tax.create_profile(owner, Map.merge(new, &1))},
+          {"a correction of a profile that is not liable", &Tax.update_profile(owner, plain, &1)},
+          {"a correction of a liable profile", &Tax.update_profile(owner, liable, &1)}
         ] do
-      new = Map.merge(%{holder: "Guest", valid_from: ~D[2020-01-01]}, attrs)
-
-      for result <- [Tax.create_profile(owner, new), Tax.update_profile(owner, stored, attrs)] do
-        assert {:error, changeset} = result, inspect(attrs)
-        assert errors_on(changeset) == refused, inspect(attrs)
-      end
+      assert {write, for({row, sent, _errors} <- refused, do: {row, refusal(call.(sent))})} ==
+               {write, for({row, _sent, errors} <- refused, do: {row, errors})}
     end
 
-    assert Tax.list_profiles("Guest") == []
+    assert Tax.list_profiles("Guest") == [liable, plain]
+    assert length(Journal.list_entries(resource_type: "tax_profile")) == 2
+
+    {:ok, corrected} = Tax.update_profile(owner, liable, %{church_tax_rate: "0.09"})
+    assert corrected.church_tax_liable
+    assert Decimal.equal?(corrected.church_tax_rate, "0.09")
+    assert corrected.assessment_type == "joint"
   end
+
+  defp refusal({:error, changeset}), do: errors_on(changeset)
+  defp refusal(written), do: written
 
   # Identity.normalize/1 passes non-strings through so the cast reports the type
   # error rather than the normaliser masking it.

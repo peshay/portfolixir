@@ -103,16 +103,39 @@ defmodule Portfolixir.Tax.AllowanceOrdersTest do
     assert Tax.delete_allowance_order(Actor.owner_ui(), order.id) == {:error, :not_found}
   end
 
-  test "a negative granted amount is rejected" do
-    assert {:error, changeset} =
-             Tax.put_allowance_order(Actor.owner_ui(), %{
-               holder: "Owner",
-               institution: "Example Bank",
-               tax_year: 2026,
-               amount_granted: Decimal.new("-1.00")
-             })
+  # User story:
+  # As the operator or the agent recording what a bank was told,
+  # I want an order no bank could have been given refused on its field,
+  # so that no statement is compared with it.
+  #
+  # Acceptance criteria:
+  # - Each refusal names its field alone, and nothing is stored.
+  # - A bank or a year no column can hold is refused before the stored order is
+  #   looked up.
+  test "a refused order names its field and stores nothing" do
+    order = %{
+      holder: "Owner",
+      institution: "Example Bank",
+      tax_year: 2026,
+      amount_granted: "100.00"
+    }
 
-    assert %{amount_granted: [_ | _]} = errors_on(changeset)
+    for {row, sent, errors} <- [
+          {"a negative amount", %{amount_granted: "-1.00"},
+           %{amount_granted: ["must not be negative"]}},
+          {"a bank with a NUL", %{institution: "\u0000"},
+           %{institution: ["must not contain control characters or line breaks"]}},
+          {"a year past int4", %{tax_year: 99_999_999_999},
+           %{tax_year: ["must be less than or equal to 2200"]}}
+        ] do
+      assert {:error, changeset} =
+               Tax.put_allowance_order(Actor.owner_ui(), Map.merge(order, sent)),
+             row
+
+      assert {row, errors_on(changeset)} == {row, errors}
+    end
+
+    assert Tax.list_allowance_orders() == []
   end
 
   test "orders for different years and institutions coexist" do

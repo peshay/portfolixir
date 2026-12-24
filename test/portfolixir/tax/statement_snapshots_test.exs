@@ -1,9 +1,14 @@
 defmodule Portfolixir.Tax.StatementSnapshotsTest do
   use Portfolixir.DataCase, async: true
 
+  import Portfolixir.Assertions, only: [digits: 1]
+
   alias Portfolixir.Actor
   alias Portfolixir.Journal
   alias Portfolixir.Tax
+  alias Portfolixir.Tax.StatementSnapshot
+
+  @identity [:institution, :holder, :tax_year, :as_of]
 
   # User story (2026-07-25, ADR-0031, story 19.3):
   # As a local portfolio maintainer,
@@ -45,6 +50,15 @@ defmodule Portfolixir.Tax.StatementSnapshotsTest do
     )
   end
 
+  # A statement recorded, and one corrected, on 15 January 2026.
+  defp record(attrs), do: Tax.create_snapshot(Actor.owner_ui(), attrs, today: ~D[2026-01-15])
+
+  defp correct(snapshot, attrs),
+    do: Tax.update_snapshot(Actor.owner_ui(), snapshot, attrs, today: ~D[2026-01-15])
+
+  defp refusal({:error, changeset}), do: errors_on(changeset)
+  defp refusal(written), do: written
+
   test "records a tax-statement snapshot with exact Decimal magnitudes" do
     {:ok, snapshot} =
       Tax.create_snapshot(Actor.owner_ui(), statement_attrs(), today: ~D[2026-01-15])
@@ -65,58 +79,118 @@ defmodule Portfolixir.Tax.StatementSnapshotsTest do
     assert Tax.list_snapshots(tax_year: 2024) == []
   end
 
-  # The magnitude rule, stated on the error rather than applied silently.
-  test "a negative money field is rejected with a message naming the convention" do
-    assert {:error, changeset} =
-             Tax.create_snapshot(
-               Actor.owner_ui(),
-               statement_attrs(%{loss_pot_equities: Decimal.new("-2500.00")}),
-               today: ~D[2026-01-15]
-             )
+  # User story:
+  # As the operator or the agent transcribing a statement,
+  # I want a figure the paper cannot carry refused with the rule it breaks,
+  # so that no contradiction is stored and no sign is dropped in silence.
+  #
+  # Acceptance criteria:
+  # - Each refusal names its field alone, in the words of the rule; nothing is
+  #   stored.
+  # - A printed church-tax rate of 0 is read as printed, whatever the profile
+  #   says.
+  # - A holder no column can hold is refused before the profile in force is
+  #   looked up for it: the statement names no rate.
+  test "a refused statement names its field and the rule, and stores nothing" do
+    liable_profile("0.09")
+    control = ["must not contain control characters or line breaks"]
 
-    assert %{loss_pot_equities: [message]} = errors_on(changeset)
-    assert message =~ "magnitude"
+    refused = [
+      {"a negative amount", %{loss_pot_equities: "-2500.00"},
+       %{
+         loss_pot_equities: [
+           "is recorded as a positive magnitude — enter the amount without its sign"
+         ]
+       }},
+      {"more allowance used than granted", %{allowance_used: "1000.01"},
+       %{allowance_used: ["must not exceed the granted allowance"]}},
+      {"church tax withheld at a printed rate of 0",
+       %{church_tax_rate: "0", church_tax_withheld: "72.00"},
+       %{church_tax_withheld: ["must be 0 when the church-tax rate is 0"]}},
+      {"a date after today", %{as_of: ~D[2026-01-16]}, %{as_of: ["must not lie in the future"]}},
+      {"a holder with a NUL", %{holder: "Owner\u0000"}, %{holder: control}},
+      {"a holder with a bell", %{holder: "Owner\a"}, %{holder: control}}
+    ]
+
+    assert for({row, sent, _errors} <- refused, do: {row, refusal(record(statement_attrs(sent)))}) ==
+             for({row, _sent, errors} <- refused, do: {row, errors})
+
+    assert Tax.list_snapshots() == []
   end
 
-  # C1 (ADR-0031 §4) — hard, because a save must not persist the contradiction.
-  test "consuming more allowance than was granted is a save-blocking error" do
-    assert {:error, changeset} =
-             Tax.create_snapshot(
-               Actor.owner_ui(),
-               statement_attrs(%{
-                 allowance_granted: Decimal.new("1000.00"),
-                 allowance_used: Decimal.new("1200.00")
-               }),
-               today: ~D[2026-01-15]
-             )
+  # User story:
+  # As the agent transcribing a statement that leaves a figure out,
+  # I want a null or a blank for an amount answered with an error on it,
+  # so that I leave the key out instead of finding a 0 over the recorded figure.
+  #
+  # Acceptance criteria:
+  # - A null, an empty string or one of spaces in the holder, the institution or
+  #   any of the eleven amounts is refused on that field, on a new statement and
+  #   on a correction, alone and all at once.
+  # - An amount or a rate that could not be read is the only error: the figure
+  #   beside it is not judged against a value nobody sent.
+  # - Nothing is stored, changed or journaled.
+  # - Left out, an amount is 0 on a new statement and kept on a correction.
+  test "a null or blank field a statement needs is refused on that field alone" do
+    amounts = StatementSnapshot.money_fields()
+    assert length(amounts) == 11
 
-    assert %{allowance_used: [_ | _]} = errors_on(changeset)
-  end
+    {:ok, %{id: id}} =
+      record(
+        statement_attrs(%{
+          allowance_used: "400.00",
+          church_tax_rate: "0.09",
+          church_tax_withheld: "72.00"
+        })
+      )
 
-  # C2 — church tax withheld at a zero rate contradicts the row's own fields.
-  test "church tax withheld at a zero church-tax rate is a save-blocking error" do
-    assert {:error, changeset} =
-             Tax.create_snapshot(
-               Actor.owner_ui(),
-               statement_attrs(%{
-                 church_tax_rate: Decimal.new("0"),
-                 church_tax_withheld: Decimal.new("72.00")
-               }),
-               today: ~D[2026-01-15]
-             )
+    {:ok, stored} = Tax.fetch_snapshot(id)
+    new = Map.take(statement_attrs(%{institution: "Second Bank"}), @identity)
 
-    assert %{church_tax_withheld: [_ | _]} = errors_on(changeset)
-  end
+    blank = ["can't be blank"]
+    invalid = ["is invalid"]
 
-  test "an as-of date in the future is rejected" do
-    assert {:error, changeset} =
-             Tax.create_snapshot(
-               Actor.owner_ui(),
-               statement_attrs(%{as_of: ~D[2026-06-30]}),
-               today: ~D[2026-01-15]
-             )
+    refused =
+      for(
+        field <- [:holder, :institution | amounts],
+        {shape, value} <- [null: nil, empty: "", spaces: "  "],
+        do: {"#{field} #{shape}", %{field => value}, %{field => blank}}
+      ) ++
+        [
+          {"every amount null", Map.new(amounts, &{&1, nil}), Map.new(amounts, &{&1, blank})},
+          {"every amount empty", Map.new(amounts, &{&1, ""}), Map.new(amounts, &{&1, blank})},
+          {"allowance_granted null beside an allowance used",
+           %{allowance_granted: nil, allowance_used: "400"}, %{allowance_granted: blank}},
+          {"allowance_granted empty beside an allowance used",
+           %{allowance_granted: "", allowance_used: "400"}, %{allowance_granted: blank}},
+          {"allowance_granted no number beside an allowance used",
+           %{allowance_granted: "n/a", allowance_used: "1400"}, %{allowance_granted: invalid}},
+          {"church_tax_withheld null at rate 0",
+           %{church_tax_withheld: nil, church_tax_rate: "0"}, %{church_tax_withheld: blank}},
+          {"church_tax_rate no number beside church tax withheld",
+           %{church_tax_rate: "n/a", church_tax_withheld: "72"}, %{church_tax_rate: invalid}}
+        ]
 
-    assert %{as_of: [_ | _]} = errors_on(changeset)
+    for {write, call} <- [
+          {"a new statement", &record(Map.merge(new, &1))},
+          {"a correction", &correct(stored, &1)}
+        ] do
+      assert {write, for({row, sent, _errors} <- refused, do: {row, refusal(call.(sent))})} ==
+               {write, for({row, _sent, errors} <- refused, do: {row, errors})}
+    end
+
+    assert Tax.list_snapshots() == [stored]
+    assert [%{operation: :create}] = Journal.list_entries(resource_type: "tax_statement_snapshot")
+
+    {:ok, created} = record(new)
+
+    assert for(field <- amounts, do: digits(Map.fetch!(created, field))) ==
+             List.duplicate("0", 11)
+
+    {:ok, corrected} = correct(stored, %{allowance_used: "500"})
+
+    assert {digits(corrected.allowance_granted), digits(corrected.allowance_used)} ==
+             {"1000", "500"}
   end
 
   # E25 S6, F20: provenance is the system's to state. The public changeset
@@ -267,32 +341,6 @@ defmodule Portfolixir.Tax.StatementSnapshotsTest do
 
     {:ok, second} = Tax.create_snapshot(Actor.owner_ui(), string_keyed, today: ~D[2026-01-15])
     assert Decimal.equal?(second.church_tax_rate, Decimal.new("0"))
-  end
-
-  # User story (S33 L3, #1492): As the operator, I want church tax withheld
-  # at a rate of 0 refused even when my profile is liable, so that a
-  # contradiction between the row's own two fields never lands.
-  # Acceptance criteria:
-  # - An explicit rate of 0 with 72 church tax withheld is refused on
-  #   church_tax_withheld (ADR-0031 §4, C2), and nothing is stored.
-  test "church tax withheld at an explicit rate of 0 is refused against a liable profile" do
-    liable_profile("0.09")
-
-    assert {:error, changeset} =
-             Tax.create_snapshot(
-               Actor.owner_ui(),
-               statement_attrs(%{
-                 church_tax_rate: Decimal.new("0"),
-                 church_tax_withheld: Decimal.new("72.00")
-               }),
-               today: ~D[2026-01-15]
-             )
-
-    assert errors_on(changeset) == %{
-             church_tax_withheld: ["must be 0 when the church-tax rate is 0"]
-           }
-
-    assert Tax.list_snapshots() == []
   end
 
   # User story (S33 L3, #1492): As the operator, I want a statement that
