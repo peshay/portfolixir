@@ -13,6 +13,7 @@ defmodule Portfolixir.LockRace.AccountIdentityLockTest do
 
   import Portfolixir.MergeWorlds, only: [merge_securities: 2]
   import Portfolixir.PPExport, only: [deposit: 3, isin: 2, json: 1, parse!: 1, purchase: 4]
+  import Portfolixir.WorldFixtures, only: [base_world: 1, create_security!: 1, portfolio!: 1]
 
   alias Portfolixir.Actor
   alias Portfolixir.Imports
@@ -23,7 +24,6 @@ defmodule Portfolixir.LockRace.AccountIdentityLockTest do
   alias Portfolixir.Portfolios
   alias Portfolixir.Portfolios.CashAccount
   alias Portfolixir.Repo
-  alias Portfolixir.WorldFixtures
 
   @moduletag :lock_race
 
@@ -37,8 +37,6 @@ defmodule Portfolixir.LockRace.AccountIdentityLockTest do
   end
 
   defp agent, do: Actor.api_token_rw("synthetic-agent")
-
-  defp portfolio!(name), do: WorldFixtures.base_world(name: name).portfolio
 
   defp create(portfolio, name) do
     Portfolios.create_cash_account(agent(), %{
@@ -127,7 +125,7 @@ defmodule Portfolixir.LockRace.AccountIdentityLockTest do
       file =
         parse!(json([deposit("Giro", "100.00", day), deposit("Fresh Savings", "50.00", day)]))
 
-      world = WorldFixtures.base_world(name: path, cash_name: "Giro")
+      world = base_world(name: path, cash_name: "Giro")
       rename = %{name: "Giro Renamed"}
 
       {imported, renamed} =
@@ -169,10 +167,10 @@ defmodule Portfolixir.LockRace.AccountIdentityLockTest do
   test "an import holding its portfolio's lock, then a merge of a security it books",
        %{db: db} do
     elsewhere = portfolio!("Synthetic Import Portfolio")
-    source = WorldFixtures.create_security!(name: "Synthetic Lock Fund", ticker: nil)
+    source = create_security!(name: "Synthetic Lock Fund", ticker: nil)
 
     target =
-      WorldFixtures.create_security!(
+      create_security!(
         name: "Synthetic Lock Fund",
         ticker: nil,
         isin: isin("XF", 1)

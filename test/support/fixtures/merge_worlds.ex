@@ -2,20 +2,24 @@ defmodule Portfolixir.MergeWorlds do
   @moduledoc """
   Bookings for the account and security merges: rows as the Portfolio
   Performance importer writes them, and the worked example of each account
-  merge, which its context, its controller and its page read alike; and what
-  a merge test reads back of the ledger and of a refusal.
+  merge, which its context, its controller and its page read alike; the
+  records that keep a security from being merged away; and what a merge test
+  reads back of the ledger and of a refusal.
   """
 
   import Ecto.Query, only: [from: 2]
 
   alias Portfolixir.Actor
   alias Portfolixir.Catalog.Security
+  alias Portfolixir.Clock
   alias Portfolixir.Journal
+  alias Portfolixir.Knowledge
   alias Portfolixir.Ledger
   alias Portfolixir.Ledger.Transaction
   alias Portfolixir.Lifecycle
   alias Portfolixir.Lifecycle.RetiredImportHash
   alias Portfolixir.Portfolios.Performance
+  alias Portfolixir.Predictions
   alias Portfolixir.Repo
   alias Portfolixir.StoredRows
 
@@ -213,6 +217,61 @@ defmodule Portfolixir.MergeWorlds do
   @spec touch!(Transaction.t()) :: Transaction.t()
   def touch!(%Transaction{} = row),
     do: StoredRows.overwrite!(row, updated_at: NaiveDateTime.add(row.updated_at, 3600))
+
+  @doc "A research entry on `security`, dated `as_of`: an entry is never moved, so it stays put."
+  @spec note!(Security.t(), Date.t()) :: struct()
+  def note!(security, as_of \\ ~D[2026-01-15]) do
+    {:ok, note} =
+      Knowledge.append_note(Actor.owner_ui(), %{
+        security_id: security.id,
+        author: "operator",
+        kind: "evidence",
+        body: "a synthetic finding that must never vanish",
+        source_quality: "primary",
+        as_of: as_of
+      })
+
+    note
+  end
+
+  @doc "A prediction that `security` does better than `benchmark`, open for another 30 days."
+  @spec prediction!(Security.t(), String.t()) :: struct()
+  def prediction!(security, benchmark \\ "rate:0") do
+    {:ok, prediction} =
+      Predictions.create_prediction(Actor.api_token_rw("synthetic-agent"), %{
+        "security_id" => security.id,
+        "direction" => "outperform",
+        "probability" => "0.60",
+        "benchmark" => benchmark,
+        "resolves_on" => Date.to_iso8601(Date.add(Clock.today(), 30)),
+        "model" => "example-model-1"
+      })
+
+    prediction
+  end
+
+  @doc """
+  The version of a policy rule that caps the weight of `security` at 12 %, for
+  `Portfolixir.WorldFixtures.policy_rule!/4`.
+  """
+  @spec weight_cap(Security.t()) :: map()
+  def weight_cap(security) do
+    %{
+      subject_type: "security",
+      security_id: security.id,
+      measure: "weight",
+      kind: "cap",
+      threshold: "12",
+      severity: "hard"
+    }
+  end
+
+  @doc """
+  A figure as the reads below answer it, a `Decimal` without trailing zeros:
+  of the text a test expects, or of one the code under test answers.
+  """
+  @spec dec(String.t() | Decimal.t()) :: Decimal.t()
+  def dec(value), do: value |> Decimal.new() |> Decimal.normalize()
 
   @doc "The balance the ledger reads for `account`, without trailing zeros; 0 where it has no row."
   @spec balance(struct()) :: Decimal.t()

@@ -16,23 +16,18 @@ defmodule Portfolixir.Lifecycle.CashMergeLegacyAnchorTest do
   use Portfolixir.DataCase, async: false
 
   import Portfolixir.LegacyHashRows, only: [legacy_anchor!: 4]
-  import Portfolixir.MergeWorlds, only: [legacy_guard: 1]
+  import Portfolixir.MergeWorlds, only: [legacy_guard: 1, stated_balance!: 3]
+  import Portfolixir.WorldFixtures, only: [cash!: 2, deposit!: 3, portfolio!: 1]
 
   alias Portfolixir.Actor
-  alias Portfolixir.Ledger
   alias Portfolixir.Ledger.Transaction
   alias Portfolixir.Lifecycle
   alias Portfolixir.Lifecycle.RetiredImportHash
-  alias Portfolixir.Portfolios
 
   defp agent, do: Actor.api_token_rw("synthetic-agent")
 
   setup do
-    {:ok, portfolio} =
-      Portfolios.create_portfolio(Actor.owner_ui(), %{
-        name: "Legacy World",
-        base_currency_code: "EUR"
-      })
+    portfolio = portfolio!("Legacy World")
 
     %{
       portfolio: portfolio,
@@ -53,9 +48,9 @@ defmodule Portfolixir.Lifecycle.CashMergeLegacyAnchorTest do
   #   collapsed_duplicate superseded by the anchor that absorbs it.
   # - The survivor's anchor holds the sum of both.
   test "a folded legacy anchor is deleted and its hash retired", ctx do
-    deposit!(ctx, ctx.source, "100.00", ~D[2025-01-02])
+    deposit!(%{portfolio: ctx.portfolio, cash: ctx.source}, "100.00", ~D[2025-01-02])
     legacy = legacy_anchor!(ctx.source, "300.00", ~D[2025-06-30], "synthetic-legacy-fold")
-    absorbing = anchor!(ctx.target, "700.00", ~D[2025-06-30])
+    absorbing = stated_balance!(ctx.target, "700.00", ~D[2025-06-30])
 
     {:ok, preview} = Lifecycle.preview_cash_merge(ctx.source.id, ctx.target.id)
     assert Enum.all?(preview.guards, & &1.passed)
@@ -99,7 +94,7 @@ defmodule Portfolixir.Lifecycle.CashMergeLegacyAnchorTest do
   #   detail and, as data, the anchor's id, date and account.
   # - Nothing is written.
   test "a legacy anchor that would have to be restated or moved refuses the merge", ctx do
-    deposit!(ctx, ctx.target, "100.00", ~D[2025-01-02])
+    deposit!(%{portfolio: ctx.portfolio, cash: ctx.target}, "100.00", ~D[2025-01-02])
     legacy = legacy_anchor!(ctx.source, "300.00", ~D[2025-06-30], "synthetic-legacy-move")
 
     assert {:error, {:refused, guards}} =
@@ -125,37 +120,5 @@ defmodule Portfolixir.Lifecycle.CashMergeLegacyAnchorTest do
 
     assert Repo.get!(Transaction, legacy.id).cash_account_id == ctx.source.id
     assert Repo.all(RetiredImportHash) == []
-  end
-
-  # --- world ------------------------------------------------------------------
-
-  defp cash!(portfolio, name) do
-    {:ok, cash} =
-      Portfolios.create_cash_account(Actor.owner_ui(), %{
-        portfolio_id: portfolio.id,
-        name: name,
-        currency_code: "EUR"
-      })
-
-    cash
-  end
-
-  defp deposit!(ctx, account, amount, date) do
-    {:ok, tx} =
-      Ledger.create_transaction(agent(), %{
-        portfolio_id: ctx.portfolio.id,
-        cash_account_id: account.id,
-        type: "deposit",
-        date: date,
-        gross_amount: amount,
-        currency_code: "EUR"
-      })
-
-    tx
-  end
-
-  defp anchor!(account, amount, date) do
-    {:ok, tx} = Ledger.set_cash_balance(agent(), account, %{date: date, amount: amount})
-    tx
   end
 end

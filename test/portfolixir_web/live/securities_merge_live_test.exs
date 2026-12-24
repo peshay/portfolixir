@@ -11,7 +11,7 @@ defmodule PortfolixirWeb.SecuritiesMergeLiveTest do
 
   import Phoenix.LiveViewTest
   import Portfolixir.Assertions, only: [digits: 1]
-  import Portfolixir.MergeWorlds, only: [import_row!: 1]
+  import Portfolixir.MergeWorlds, only: [import_row!: 1, note!: 1, weight_cap: 1]
   import Portfolixir.StoredRows, only: [overwrite!: 2]
 
   import Portfolixir.WorldFixtures,
@@ -36,7 +36,6 @@ defmodule PortfolixirWeb.SecuritiesMergeLiveTest do
   alias Portfolixir.Buckets
   alias Portfolixir.Catalog
   alias Portfolixir.Clock
-  alias Portfolixir.Knowledge
   alias Portfolixir.Ledger
   alias Portfolixir.Lifecycle
   alias PortfolixirWeb.Format
@@ -607,7 +606,7 @@ defmodule PortfolixirWeb.SecuritiesMergeLiveTest do
   test "no direction possible: both reasons, the rule named, no remedy invented", ctx do
     %{source: source, target: target} = ctx
     bought!(ctx, source, "3", "105.00", ~D[2025-02-12])
-    policy_rule!(ctx, "Single name cap", cap(source))
+    policy_rule!(ctx, "Single name cap", weight_cap(source))
     note!(target)
 
     view = open(ctx.conn, "/securities")
@@ -730,7 +729,7 @@ defmodule PortfolixirWeb.SecuritiesMergeLiveTest do
   test "Cannot delete offers Merge into… for bookings, not for a rule", ctx do
     bought!(ctx, ctx.source, "3", "105.00", ~D[2025-02-12])
     ruled = security!("Kestrel Industrial Group NV", isin: "XM0000000047")
-    policy_rule!(ctx, "Kestrel cap", cap(ruled))
+    policy_rule!(ctx, "Kestrel cap", weight_cap(ruled))
 
     view = open(ctx.conn, "/securities")
     delete_row(view, ctx.source)
@@ -930,29 +929,4 @@ defmodule PortfolixirWeb.SecuritiesMergeLiveTest do
 
   defp bought!(world, security, quantity, price, date),
     do: buy!(world, security, quantity: quantity, price: price, date: date)
-
-  defp note!(security) do
-    {:ok, note} =
-      Knowledge.append_note(@owner, %{
-        security_id: security.id,
-        author: "operator",
-        kind: "evidence",
-        body: "a synthetic finding that must never vanish",
-        source_quality: "primary",
-        as_of: ~D[2026-01-15]
-      })
-
-    note
-  end
-
-  defp cap(security) do
-    %{
-      subject_type: "security",
-      security_id: security.id,
-      measure: "weight",
-      kind: "cap",
-      threshold: "12",
-      severity: "hard"
-    }
-  end
 end

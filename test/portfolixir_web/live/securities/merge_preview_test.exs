@@ -8,7 +8,7 @@ defmodule PortfolixirWeb.Securities.MergePreviewTest do
   use Portfolixir.DataCase, async: true
 
   import Phoenix.LiveViewTest, only: [render_component: 2]
-  import Portfolixir.MergeWorlds, only: [legacy_guard: 1]
+  import Portfolixir.MergeWorlds, only: [legacy_guard: 1, note!: 2, prediction!: 1, weight_cap: 1]
   import Portfolixir.StoredRows, only: [overwrite!: 2]
 
   import Portfolixir.WorldFixtures,
@@ -37,7 +37,6 @@ defmodule PortfolixirWeb.Securities.MergePreviewTest do
   alias Portfolixir.Catalog
   alias Portfolixir.Knowledge
   alias Portfolixir.Lifecycle
-  alias Portfolixir.Predictions
   alias PortfolixirWeb.Securities.MergePreview
 
   @owner Actor.owner_ui()
@@ -196,17 +195,17 @@ defmodule PortfolixirWeb.Securities.MergePreviewTest do
     {noted, _} = notes = pair!("Noted")
     for day <- [~D[2025-06-02], ~D[2026-01-15]], do: note!(noted, day)
     {called, _} = prediction = pair!("Called")
-    predict!(called)
+    prediction!(called)
 
     {source, target} = neither = pair!("Neither")
     note!(source, ~D[2026-01-15])
     {:ok, _} = Catalog.update_security(@owner, source, %{is_retired: true})
     note!(target, ~D[2025-06-02])
-    predict!(target)
-    policy_rule!(ctx, "Target cap", cap(target))
+    prediction!(target)
+    policy_rule!(ctx, "Target cap", weight_cap(target))
 
     {ruled, twin} = rules = pair!("Ruled")
-    policy_rule!(ctx, "Single name cap", cap(ruled))
+    policy_rule!(ctx, "Single name cap", weight_cap(ruled))
     overwrite!(twin, isin: "XP0000000031")
 
     assert_said([
@@ -877,45 +876,6 @@ defmodule PortfolixirWeb.Securities.MergePreviewTest do
 
     {:ok, security} = Catalog.update_security(@owner, security, %{ticker_symbol: ticker})
     security
-  end
-
-  defp note!(security, as_of) do
-    {:ok, note} =
-      Knowledge.append_note(@owner, %{
-        security_id: security.id,
-        author: "operator",
-        kind: "evidence",
-        body: "a synthetic finding that must never vanish",
-        source_quality: "primary",
-        as_of: as_of
-      })
-
-    note
-  end
-
-  defp predict!(security) do
-    {:ok, prediction} =
-      Predictions.create_prediction(Actor.api_token_rw("agent"), %{
-        "security_id" => security.id,
-        "direction" => "outperform",
-        "probability" => "0.60",
-        "benchmark" => "rate:0",
-        "resolves_on" => Date.to_iso8601(Date.add(Date.utc_today(), 30)),
-        "model" => "example-model-1"
-      })
-
-    prediction
-  end
-
-  defp cap(security) do
-    %{
-      subject_type: "security",
-      security_id: security.id,
-      measure: "weight",
-      kind: "cap",
-      threshold: "12",
-      severity: "hard"
-    }
   end
 
   # What the dialog hands the step: the pair and the context's answer for it,

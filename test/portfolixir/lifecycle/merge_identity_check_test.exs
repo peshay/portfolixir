@@ -24,24 +24,26 @@ defmodule Portfolixir.Lifecycle.MergeIdentityCheckTest do
 
   import Portfolixir.DatabaseProbe, only: [fingerprint: 0]
 
+  import Portfolixir.MergeWorlds, only: [dec: 1]
+
   import Portfolixir.WorldFixtures,
-    only: [cash!: 2, create_security!: 1, deliver_untraded!: 4, deposit!: 3, depot!: 3]
+    only: [
+      cash!: 2,
+      create_security!: 1,
+      deliver_untraded!: 4,
+      deposit!: 3,
+      depot!: 3,
+      portfolio!: 1
+    ]
 
   alias Portfolixir.Actor
   alias Portfolixir.Lifecycle
   alias Portfolixir.MisplannedWrite
-  alias Portfolixir.Portfolios
 
   defp agent, do: Actor.api_token_rw("synthetic-agent")
 
   setup do
-    {:ok, portfolio} =
-      Portfolios.create_portfolio(Actor.owner_ui(), %{
-        name: "Identity World",
-        base_currency_code: "EUR"
-      })
-
-    %{portfolio: portfolio}
+    %{portfolio: portfolio!("Identity World")}
   end
 
   # User story:
@@ -68,7 +70,7 @@ defmodule Portfolixir.Lifecycle.MergeIdentityCheckTest do
              Lifecycle.merge_cash_account(agent(), source.id, target.id, consent(preview))
 
     assert date == ~D[2025-01-03]
-    assert {n(expected), n(actual)} == {dec("750"), dec("751")}
+    assert {dec(expected), dec(actual)} == {dec("750"), dec("751")}
     assert fingerprint() == before
   end
 
@@ -107,7 +109,7 @@ defmodule Portfolixir.Lifecycle.MergeIdentityCheckTest do
              Lifecycle.merge_depot(agent(), source.id, target.id, consent(preview))
 
     assert {date, security_id} == {~D[2025-01-03], security.id}
-    assert {n(expected), n(actual)} == {dec("14"), dec("15")}
+    assert {dec(expected), dec(actual)} == {dec("14"), dec("15")}
     assert fingerprint() == before
   end
 
@@ -146,7 +148,7 @@ defmodule Portfolixir.Lifecycle.MergeIdentityCheckTest do
     assert Map.take(failure, [:date, :securities_account_id, :security_id]) ==
              %{date: ~D[2025-01-03], securities_account_id: depot.id, security_id: target.id}
 
-    assert {n(failure.expected), n(failure.actual)} == {dec("14"), dec("15")}
+    assert {dec(failure.expected), dec(failure.actual)} == {dec("14"), dec("15")}
     assert fingerprint() == before
   end
 
@@ -155,7 +157,4 @@ defmodule Portfolixir.Lifecycle.MergeIdentityCheckTest do
   defp security!(name), do: create_security!(name: name, ticker: nil)
 
   defp consent(preview), do: %{plan_digest: preview.plan_digest, collapse_key_equal: false}
-
-  defp dec(value), do: value |> Decimal.new() |> Decimal.normalize()
-  defp n(%Decimal{} = value), do: Decimal.normalize(value)
 end

@@ -52,6 +52,8 @@ A test `use`s a case and imports the functions it needs with `only:`.
 | `merge_security!/2,3`, `security_id_for/1`, `unique/1` | `Portfolixir.WorldFixtures` | A security merged away, a security's id, a name nothing else holds. |
 | `import_row!/1,2`, `import_trade!/5,6`, `import_dividend!/4,5`, `stated_balance!/3` | `Portfolixir.MergeWorlds` | Bookings as an import writes them, with their hash; a stated balance. |
 | `cash_example!/2,3`, `depot_example!/3,4` | `Portfolixir.MergeWorlds` | The worked example of a cash account's and of a depot's merge. |
+| `note!/1,2`, `prediction!/1,2`, `weight_cap/1` | `Portfolixir.MergeWorlds` | The records that keep a security from being merged away: a research entry, a prediction, the version of a policy rule for `policy_rule!/3`. |
+| `dec/1` | `Portfolixir.MergeWorlds` | A figure as the reads below answer it, without trailing zeros. |
 | `balance/1`, `held/2`, `stored_figures/2`, `held_or_retired/0`, `failed/1`, `touch!/1` | `Portfolixir.MergeWorlds` | What the ledger reads of an account and of a position, the import hashes a merge must keep, a refusal's codes, an edit after the preview. |
 | `daily/1`, `flows/1`, `view_flow/2` | `Portfolixir.MergeWorlds` | What the performance walk reads before and after a merge: flow and value of each day, a view's flow of one day. |
 | `merge_securities/2` | `Portfolixir.MergeWorlds` | One security merged into another under a preview of its own, for a race. |

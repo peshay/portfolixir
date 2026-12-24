@@ -21,6 +21,7 @@ defmodule Portfolixir.Lifecycle.CashMergeTest do
       cash_example!: 2,
       cash_example!: 3,
       daily: 1,
+      dec: 1,
       failed: 1,
       flows: 1,
       held: 2,
@@ -41,6 +42,7 @@ defmodule Portfolixir.Lifecycle.CashMergeTest do
       cash_transfer!: 5,
       create_security!: 1,
       depot!: 3,
+      portfolio!: 1,
       split!: 3,
       view_over!: 2
     ]
@@ -97,8 +99,8 @@ defmodule Portfolixir.Lifecycle.CashMergeTest do
       preview = preview!(ctx)
       assert "sha256:" <> _ = preview.plan_digest
       assert Enum.all?(preview.guards, & &1.passed)
-      assert n(preview.source.balance) == dec("902.50")
-      assert n(preview.target.balance) == dec("807.50")
+      assert dec(preview.source.balance) == dec("902.50")
+      assert dec(preview.target.balance) == dec("807.50")
       assert {preview.source.transaction_count, preview.target.transaction_count} == {6, 5}
       assert preview.choice_required
       assert Enum.map(preview.internal_transfers, & &1.id) == [rows.transfer.id]
@@ -112,8 +114,8 @@ defmodule Portfolixir.Lifecycle.CashMergeTest do
              ]
 
       %{false => keep, true => collapse} = preview.outcomes
-      assert n(keep.balance) == dec("1710.00")
-      assert n(collapse.balance) == dec("1702.50")
+      assert dec(keep.balance) == dec("1710.00")
+      assert dec(collapse.balance) == dec("1702.50")
 
       assert anchor_line(keep, rows.s_anchor.id) ==
                {~D[2025-04-30], :source, dec("900.00"), dec("712.40"), dec("1612.40")}
@@ -137,8 +139,8 @@ defmodule Portfolixir.Lifecycle.CashMergeTest do
       assert %{gross_amount: restated, cash_account_id: moved_to} =
                Repo.get!(Transaction, rows.s_anchor.id)
 
-      assert {n(restated), moved_to} == {dec("1612.40"), ctx.target.id}
-      assert n(Repo.get!(Transaction, rows.t_anchor.id).gross_amount) == dec("1700.00")
+      assert {dec(restated), moved_to} == {dec("1612.40"), ctx.target.id}
+      assert dec(Repo.get!(Transaction, rows.t_anchor.id).gross_amount) == dec("1700.00")
       assert Repo.get!(Transaction, rows.s_interest.id).cash_account_id == ctx.target.id
 
       assert daily(ctx.portfolio) == days
@@ -304,15 +306,15 @@ defmodule Portfolixir.Lifecycle.CashMergeTest do
 
       # The fold day: the target's last anchor holds 300.00 + 700.00, the
       # other three anchors of the day are gone.
-      assert n(Repo.get!(Transaction, t_fold_last.id).gross_amount) == dec("1000.00")
+      assert dec(Repo.get!(Transaction, t_fold_last.id).gross_amount) == dec("1000.00")
       refute Repo.get(Transaction, s_fold_first.id)
       refute Repo.get(Transaction, s_fold_last.id)
       refute Repo.get(Transaction, t_fold_first.id)
 
       # Two target anchors on one day, none of the source's: each is
       # restated by the source's end-of-day balance (300.00 + 3.00).
-      assert n(Repo.get!(Transaction, t_two_a.id).gross_amount) == dec("703.00")
-      assert n(Repo.get!(Transaction, t_two_b.id).gross_amount) == dec("753.00")
+      assert dec(Repo.get!(Transaction, t_two_a.id).gross_amount) == dec("703.00")
+      assert dec(Repo.get!(Transaction, t_two_b.id).gross_amount) == dec("753.00")
     end
 
     test "a collapse with an anchor of either side after a collapsed source row", ctx do
@@ -385,7 +387,7 @@ defmodule Portfolixir.Lifecycle.CashMergeTest do
       # does. The late interest has no anchor after it.
       assert MapSet.new(
                changes,
-               &{&1.kind, &1.cash_account_id, &1.transaction_id, &1.date, n(&1.change)}
+               &{&1.kind, &1.cash_account_id, &1.transaction_id, &1.date, dec(&1.change)}
              ) ==
                MapSet.new([
                  {:removed, ctx.source.id, s_deposit.id, ~D[2025-02-20], dec("-25.00")},
@@ -412,7 +414,7 @@ defmodule Portfolixir.Lifecycle.CashMergeTest do
           end
 
         {_flow, value_after} = merged[date]
-        assert {date, value_after} == {date, n(Decimal.sub(value, dec(missing)))}
+        assert {date, value_after} == {date, dec(Decimal.sub(value, dec(missing)))}
       end
     end
 
@@ -456,7 +458,7 @@ defmodule Portfolixir.Lifecycle.CashMergeTest do
       assert [absorbed] = changes = preview.outcomes[true].flow_changes
 
       assert {absorbed.kind, absorbed.cash_account_id, absorbed.transaction_id, absorbed.date,
-              absorbed.collapsed_transaction_id, n(absorbed.change)} ==
+              absorbed.collapsed_transaction_id, dec(absorbed.change)} ==
                {:absorbed, side.id, side_anchor.id, ~D[2025-04-01], s_transfer.id, dec("50.00")}
 
       merge!(ctx, true, preview)
@@ -530,7 +532,7 @@ defmodule Portfolixir.Lifecycle.CashMergeTest do
                  position <- preview.outcomes[true].positions,
                  do:
                    {position.securities_account_id, position.security_id,
-                    n(position.quantity_change)}
+                    dec(position.quantity_change)}
                )
              ) ==
                Enum.sort(
@@ -858,7 +860,7 @@ defmodule Portfolixir.Lifecycle.CashMergeTest do
                try_merge(ctx, %{plan_digest: preview.plan_digest, collapse_key_equal: false})
 
       assert fresh.plan_digest != preview.plan_digest
-      assert n(fresh.outcomes[false].balance) == dec("1709.00")
+      assert dec(fresh.outcomes[false].balance) == dec("1709.00")
 
       assert {:error, {:invalid, :plan_digest, _}} = try_merge(ctx, %{collapse_key_equal: false})
 
@@ -967,7 +969,7 @@ defmodule Portfolixir.Lifecycle.CashMergeTest do
       {:ok, _} = Ledger.update_transaction(agent(), buy, %{gross_amount: "1.111111"})
       assert {:ok, preview} = preview(ctx)
       merge!(ctx, false, preview)
-      assert n(Repo.get!(Transaction, anchor.id).gross_amount) == dec("98.888889")
+      assert dec(Repo.get!(Transaction, anchor.id).gross_amount) == dec("98.888889")
       assert balance(ctx.target) == dec("98.888889")
     end
 
@@ -1152,13 +1154,6 @@ defmodule Portfolixir.Lifecycle.CashMergeTest do
 
   # --- world ------------------------------------------------------------------
 
-  defp portfolio!(name) do
-    {:ok, portfolio} =
-      Portfolios.create_portfolio(Actor.owner_ui(), %{name: name, base_currency_code: "EUR"})
-
-    portfolio
-  end
-
   defp book!(ctx, account, type, amount, date),
     do: book_cash!(%{portfolio: ctx.portfolio, cash: account}, type, amount, date)
 
@@ -1178,13 +1173,13 @@ defmodule Portfolixir.Lifecycle.CashMergeTest do
 
     Map.new(dates, fn date ->
       balances = balances_at(rows, date)
-      {date, n(Decimal.add(balances.(ctx.source.id), balances.(ctx.target.id)))}
+      {date, dec(Decimal.add(balances.(ctx.source.id), balances.(ctx.target.id)))}
     end)
   end
 
   defp merged_balances(ctx, dates) do
     rows = rows_of([ctx.target.id])
-    Map.new(dates, fn date -> {date, n(balances_at(rows, date).(ctx.target.id))} end)
+    Map.new(dates, fn date -> {date, dec(balances_at(rows, date).(ctx.target.id))} end)
   end
 
   defp rows_of(ids) do
@@ -1204,15 +1199,12 @@ defmodule Portfolixir.Lifecycle.CashMergeTest do
 
   defp flows_after(days, changes) do
     Enum.reduce(changes, flows(days), fn %{date: date, change: change}, acc ->
-      Map.update!(acc, date, &n(Decimal.add(&1, change)))
+      Map.update!(acc, date, &dec(Decimal.add(&1, change)))
     end)
   end
 
   defp anchor_line(outcome, id) do
     line = Enum.find(outcome.restated_anchors, &(&1.id == id))
-    {line.date, line.side, n(line.stated), n(line.other_balance), n(line.after)}
+    {line.date, line.side, dec(line.stated), dec(line.other_balance), dec(line.after)}
   end
-
-  defp dec(value), do: value |> Decimal.new() |> Decimal.normalize()
-  defp n(%Decimal{} = value), do: Decimal.normalize(value)
 end

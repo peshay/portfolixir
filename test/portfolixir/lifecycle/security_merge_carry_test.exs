@@ -16,6 +16,8 @@ defmodule Portfolixir.Lifecycle.SecurityMergeCarryTest do
   import Portfolixir.NewsFixtures, only: [feed!: 1, stored_item!: 2, story!: 2]
   import Portfolixir.PPExport, only: [isin: 2]
 
+  import Portfolixir.MergeWorlds, only: [dec: 1]
+
   import Portfolixir.WorldFixtures,
     only: [
       assign!: 2,
@@ -83,8 +85,8 @@ defmodule Portfolixir.Lifecycle.SecurityMergeCarryTest do
 
     assert [manual] = preview.quotes.manual_collisions
     assert manual.date == ~D[2025-03-03]
-    assert n(manual.source_close) == dec("49.5")
-    assert n(manual.target_close) == dec("50")
+    assert dec(manual.source_close) == dec("49.5")
+    assert dec(manual.target_close) == dec("50")
     assert manual.target_source == "auto"
 
     t_basis = DataVersion.security_basis(ctx.target.id)
@@ -590,7 +592,7 @@ defmodule Portfolixir.Lifecycle.SecurityMergeCarryTest do
   defp stored_quotes(security) do
     from(q in SecurityQuote, where: q.security_id == ^security.id, order_by: q.date)
     |> Repo.all()
-    |> Enum.map(&{&1.date, n(&1.close), &1.source})
+    |> Enum.map(&{&1.date, dec(&1.close), &1.source})
   end
 
   defp builtin(tree, category) do
@@ -641,7 +643,4 @@ defmodule Portfolixir.Lifecycle.SecurityMergeCarryTest do
 
     event
   end
-
-  defp dec(value), do: value |> Decimal.new() |> Decimal.normalize()
-  defp n(%Decimal{} = value), do: Decimal.normalize(value)
 end

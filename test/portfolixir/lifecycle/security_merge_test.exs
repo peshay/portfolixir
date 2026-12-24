@@ -29,6 +29,7 @@ defmodule Portfolixir.Lifecycle.SecurityMergeTest do
     only: [
       balance: 1,
       daily: 1,
+      dec: 1,
       failed: 1,
       flows: 1,
       held: 2,
@@ -36,8 +37,12 @@ defmodule Portfolixir.Lifecycle.SecurityMergeTest do
       import_dividend!: 5,
       import_row!: 1,
       import_trade!: 6,
+      note!: 1,
+      prediction!: 1,
+      prediction!: 2,
       stored_figures: 2,
-      touch!: 1
+      touch!: 1,
+      weight_cap: 1
     ]
 
   import Portfolixir.StoredRows, only: [overwrite!: 2]
@@ -50,6 +55,8 @@ defmodule Portfolixir.Lifecycle.SecurityMergeTest do
       cash!: 2,
       create_security!: 1,
       depot!: 3,
+      policy_rule!: 3,
+      portfolio!: 1,
       printable_bucket!: 1,
       put_quote!: 3,
       split_row!: 4,
@@ -62,7 +69,6 @@ defmodule Portfolixir.Lifecycle.SecurityMergeTest do
   alias Portfolixir.Catalog.Security
   alias Portfolixir.Clock
   alias Portfolixir.Derived.DataVersion
-  alias Portfolixir.Knowledge
   alias Portfolixir.Knowledge.SecurityNote
   alias Portfolixir.Ledger
   alias Portfolixir.Ledger.Positions
@@ -71,9 +77,7 @@ defmodule Portfolixir.Lifecycle.SecurityMergeTest do
   alias Portfolixir.Lifecycle.MergeRecord
   alias Portfolixir.Lifecycle.RetiredImportHash
   alias Portfolixir.Portfolios
-  alias Portfolixir.Portfolios.PolicyRules
   alias Portfolixir.Portfolios.PolicyRuleVersion
-  alias Portfolixir.Predictions
 
   @split_day ~D[2025-03-01]
 
@@ -218,7 +222,7 @@ defmodule Portfolixir.Lifecycle.SecurityMergeTest do
       preview = preview!(ctx)
 
       assert [cash] = preview.outcomes[true].cash_accounts
-      assert {cash.id, n(cash.balance_before)} == {ctx.c1.id, balance}
+      assert {cash.id, dec(cash.balance_before)} == {ctx.c1.id, balance}
 
       record = merge!(ctx, true, preview)
       Repo.query!("SET CONSTRAINTS ALL IMMEDIATE")
@@ -228,7 +232,7 @@ defmodule Portfolixir.Lifecycle.SecurityMergeTest do
       assert Repo.get(Transaction, rows.t_div.id)
       assert Repo.get(Transaction, rows.t_pair.id)
       assert held(ctx.d1, ctx.target) == dec("26")
-      assert balance(ctx.c1) == n(cash.balance_after)
+      assert balance(ctx.c1) == dec(cash.balance_after)
       assert_stored(preview.outcomes[true], ctx.target)
 
       assert record.manifest["choices"] == %{
@@ -326,7 +330,7 @@ defmodule Portfolixir.Lifecycle.SecurityMergeTest do
              ] = preview.outcomes[true].flow_changes
 
       assert {d1_id, source_id, collapsed_id} == {ctx.d1.id, ctx.source.id, s_in.id}
-      assert {n(quantity), n(change)} == {dec("-3"), dec("-300")}
+      assert {dec(quantity), dec(change)} == {dec("-3"), dec("-300")}
 
       merge!(ctx, true, preview)
 
@@ -500,9 +504,9 @@ defmodule Portfolixir.Lifecycle.SecurityMergeTest do
       assert difference.date == @split_day
       assert difference.split_transaction_id == t_split.id
       assert difference.ratio == %{numerator: 1, denominator: 3}
-      assert n(difference.combined) == dec("0.666667")
-      assert n(difference.separate_sum) == dec("0.666666")
-      assert n(difference.difference) == dec("0.000001")
+      assert dec(difference.combined) == dec("0.666667")
+      assert dec(difference.separate_sum) == dec("0.666666")
+      assert dec(difference.difference) == dec("0.000001")
       assert quantities(preview.outcomes[false], ctx.d1) |> elem(2) == dec("0.666667")
 
       oracle = daily_sums(ctx, [])
@@ -908,7 +912,7 @@ defmodule Portfolixir.Lifecycle.SecurityMergeTest do
       untouched = buy!(ctx.d1, ctx.c1, ctx.target, "1", "100.00", ~D[2025-12-01])
       other = security!("Other Co")
       note!(other)
-      rule!(ctx.main, other)
+      policy_rule!(%{portfolio: ctx.main}, "Another fund's cap", weight_cap(other))
       notes_before = Repo.all(from(n in SecurityNote, order_by: n.id))
       versions_before = Repo.all(from(v in PolicyRuleVersion, order_by: v.id))
       count_before = Repo.aggregate(Transaction, :count)
@@ -1086,9 +1090,9 @@ defmodule Portfolixir.Lifecycle.SecurityMergeTest do
       both = fresh_pair!(ctx, "Twice Noted Fund")
       for security <- [both.source, both.target], do: note!(security)
       ruled = fresh_pair!(ctx, "Ruled Fund")
-      rule = rule!(ctx.main, ruled.source)
+      rule = policy_rule!(%{portfolio: ctx.main}, "Single name cap", weight_cap(ruled.source))
       called = fresh_pair!(ctx, "Called Fund")
-      prediction!(called.source, "rate:0")
+      prediction!(called.source)
 
       # A benchmark security needs a stored quote (#1416).
       scored = fresh_pair!(ctx, "Index Fund")
@@ -1130,9 +1134,10 @@ defmodule Portfolixir.Lifecycle.SecurityMergeTest do
       end
 
       assert guards["a policy rule"].policy_rules ==
-               [%{id: rule.id, name: "Ruled Fund at most 12 %", status: rule.status}]
+               [%{id: rule.id, name: "Single name cap", status: rule.status}]
 
-      refute guards["a policy rule"].detail =~ "Ruled Fund"
+      for name <- ["Single name cap", "Ruled Fund"],
+          do: refute(guards["a policy rule"].detail =~ name)
     end
 
     # User story (ADR-0054 §4; security review 2026-10-12, H11):
@@ -1157,8 +1162,8 @@ defmodule Portfolixir.Lifecycle.SecurityMergeTest do
       :ok = Buckets.set_position_override(Actor.owner_ui(), ctx.d1, source, [bucket.id])
       put_quote!(source, ~D[2025-12-01], "60.00")
       note!(source)
-      prediction!(source, "rate:0")
-      rule!(ctx.main, source)
+      prediction!(source)
+      policy_rule!(%{portfolio: ctx.main}, "#{source.name} cap", weight_cap(source))
 
       overwrite!(target,
         currency_code: "USD",
@@ -1389,13 +1394,6 @@ defmodule Portfolixir.Lifecycle.SecurityMergeTest do
 
   # --- world ------------------------------------------------------------------------
 
-  defp portfolio!(name) do
-    {:ok, portfolio} =
-      Portfolios.create_portfolio(Actor.owner_ui(), %{name: name, base_currency_code: "EUR"})
-
-    portfolio
-  end
-
   defp security!(name, currency \\ "EUR"),
     do: create_security!(name: name, ticker: nil, currency: currency)
 
@@ -1417,52 +1415,6 @@ defmodule Portfolixir.Lifecycle.SecurityMergeTest do
   defp buy!(depot, cash, security, quantity, price, date, hash \\ nil),
     do: import_trade!("buy", {depot, cash}, security, {quantity, price}, date, hash)
 
-  defp note!(security) do
-    {:ok, note} =
-      Knowledge.append_note(agent(), %{
-        security_id: security.id,
-        author: "agent",
-        kind: "evidence",
-        body: "a synthetic finding that must never vanish",
-        source_quality: "primary",
-        as_of: ~D[2026-08-01]
-      })
-
-    note
-  end
-
-  defp rule!(portfolio, security) do
-    {:ok, rule} =
-      PolicyRules.create_rule(Actor.owner_ui(), %{
-        portfolio_id: portfolio.id,
-        name: "#{security.name} at most 12 %",
-        version: %{
-          subject_type: "security",
-          security_id: security.id,
-          measure: "weight",
-          kind: "cap",
-          threshold: "12",
-          severity: "hard"
-        }
-      })
-
-    rule
-  end
-
-  defp prediction!(security, benchmark) do
-    {:ok, prediction} =
-      Predictions.create_prediction(agent(), %{
-        "security_id" => security.id,
-        "direction" => "outperform",
-        "probability" => "0.65",
-        "benchmark" => benchmark,
-        "resolves_on" => Date.to_iso8601(Date.add(Date.utc_today(), 60)),
-        "model" => "example-model-1"
-      })
-
-    prediction
-  end
-
   # --- oracles ------------------------------------------------------------------------
 
   # `{date, depot_id} => quantity`: at the end of every date either security
@@ -1478,7 +1430,7 @@ defmodule Portfolixir.Lifecycle.SecurityMergeTest do
     for date <- dates, depot <- depots, into: %{} do
       target = at(t_rows, date) |> Map.get({depot, ctx.target.id}, dec("0"))
       source = at(s_rows, date) |> Map.get({depot, ctx.source.id}, dec("0"))
-      {{date, depot}, n(Decimal.add(target, source))}
+      {{date, depot}, dec(Decimal.add(target, source))}
     end
   end
 
@@ -1486,7 +1438,7 @@ defmodule Portfolixir.Lifecycle.SecurityMergeTest do
     rows = security_rows(ctx.target)
 
     Map.new(keys, fn {date, depot} = key ->
-      {key, n(Map.get(at(rows, date), {depot, ctx.target.id}, dec("0")))}
+      {key, dec(Map.get(at(rows, date), {depot, ctx.target.id}, dec("0")))}
     end)
   end
 
@@ -1505,7 +1457,7 @@ defmodule Portfolixir.Lifecycle.SecurityMergeTest do
 
   # The figures of one side of a preview's line, as stored_figures/2 reads
   # them of the ledger.
-  defp stated(side), do: {n(side.quantity), n(side.cost_basis), n(side.avg_cost)}
+  defp stated(side), do: {dec(side.quantity), dec(side.cost_basis), dec(side.avg_cost)}
 
   # The ledger's own fold reads every figure the outcome promised.
   defp assert_stored(outcome, security) do
@@ -1520,7 +1472,7 @@ defmodule Portfolixir.Lifecycle.SecurityMergeTest do
 
   defp quantities(outcome, depot) do
     position = position(outcome, depot)
-    quantity = fn figures -> figures && n(figures.quantity) end
+    quantity = fn figures -> figures && dec(figures.quantity) end
     {quantity.(position.source), quantity.(position.target), quantity.(position.after)}
   end
 
@@ -1530,7 +1482,4 @@ defmodule Portfolixir.Lifecycle.SecurityMergeTest do
 
     action
   end
-
-  defp dec(value), do: value |> Decimal.new() |> Decimal.normalize()
-  defp n(%Decimal{} = value), do: Decimal.normalize(value)
 end
