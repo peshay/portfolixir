@@ -105,6 +105,71 @@ defmodule Portfolixir.Portfolios.SnapshotComparisonTest do
     assert basis.gaps =~ "never valued at 0"
   end
 
+  # User story (ADR-0027):
+  # As a local portfolio maintainer who took a snapshot of one view,
+  # I want the positions of that view frozen and no others,
+  # so that a depot outside it does not change what the view would have made.
+  #
+  # Acceptance criteria:
+  # - The view's depot went from 1,000 to 1,100, the one outside it from 1,000
+  #   to 500: the view's snapshot reads the first alone, a snapshot of
+  #   everything both.
+  test "a view's snapshot freezes the positions of the view alone" do
+    world = base_world()
+    other = %{world | depot: depot!(world.portfolio, world.cash, "Other Depot")}
+
+    for {place, name, units, before, now} <- [
+          {world, "Inside AG", "10", "100", "110"},
+          {other, "Outside AG", "5", "200", "100"}
+        ] do
+      security = create_security!(name: name, ticker: nil)
+      buy!(place, security, quantity: units, price: before, date: ~D[2026-01-05])
+      put_quotes!(security, [{~D[2026-02-14], before}, {@today, now}])
+    end
+
+    read =
+      for {name, view_id} <- [view: view_over!([world.depot], []).id, everything: nil] do
+        comparison = compare!(world, snapshot!(@as_of, view_id))
+
+        {name, digits(comparison.as_of_value), digits(comparison.current_value),
+         digits(comparison.snapshot_return)}
+      end
+
+    assert read == [{:view, "1000", "1100", "0.1"}, {:everything, "2000", "1600", "-0.2"}]
+  end
+
+  # User story (ADR-0010, #545):
+  # As a local portfolio maintainer who holds a share no feed quotes,
+  # I want the real side to earn nothing on the day a new purchase re-prices the
+  # shares I had,
+  # so that the comparison does not credit my changes with a gain no market
+  # made.
+  #
+  # Acceptance criteria:
+  # - Ten units at 50 are worth 1,000 once ten more are bought at 100, with the
+  #   money for them paid in that day; a quoted fund stays at 1,000. The real
+  #   return is 0, before the trades' costs too, on that day and since.
+  test "a purchase that re-prices an unquoted share is no return on the real side" do
+    world = base_world()
+    fund = create_security!(name: "Quoted Fund", ticker: nil)
+    unquoted = create_security!(name: "Unquoted AG", ticker: nil)
+
+    deposit!(world, "1500", ~D[2026-01-02])
+    buy!(world, fund, quantity: "10", price: "100", date: ~D[2026-01-05])
+    put_quotes!(fund, [{~D[2026-01-05], "100"}])
+    buy!(world, unquoted, quantity: "10", price: "50", date: ~D[2026-01-05])
+
+    deposit!(world, "1000", ~D[2026-03-01])
+    buy!(world, unquoted, quantity: "10", price: "100", date: ~D[2026-03-01])
+
+    comparison = compare!(world, snapshot!(@as_of))
+
+    assert {digits(comparison.real_ttwror), digits(comparison.real_ttwror_before_costs)} ==
+             {"0", "0"}
+
+    assert Enum.uniq(Enum.map(comparison.series, &digits(&1.real_indexed))) == ["1"]
+  end
+
   # User story (ADR-0027; #1473, ADR-0051's amendment of 2026-11-21, item 1):
   # As a local portfolio maintainer,
   # I want a frozen position that cannot be priced on the snapshot's day left
