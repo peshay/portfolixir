@@ -10,7 +10,9 @@ defmodule PortfolixirWeb.Portfolio.StackedChartTest do
   use ExUnit.Case, async: true
 
   import Phoenix.LiveViewTest
-  import PortfolixirWeb.PageHelpers, only: [attribute: 3, node!: 2, text: 1, text: 2, texts: 2]
+
+  import PortfolixirWeb.PageHelpers,
+    only: [attribute: 3, node!: 2, path_points: 1, text: 1, text: 2, texts: 2]
 
   alias PortfolixirWeb.Portfolio.StackedChart
   alias PortfolixirWeb.PrivacyMode
@@ -128,13 +130,6 @@ defmodule PortfolixirWeb.Portfolio.StackedChartTest do
 
   defp ticks(doc), do: texts(doc, "[data-role='plot-value']")
 
-  # The vertices of a path's `d` as {x, y}.
-  defp vertices(d) do
-    ~r/[ML]\s*(-?[\d.]+),(-?[\d.]+)/
-    |> Regex.scan(d)
-    |> Enum.map(fn [_, x, y] -> {String.to_float(x), String.to_float(y)} end)
-  end
-
   # The value at a height of the plot, read off two of its labelled ticks as
   # a reader does: the axis is linear.
   defp value_at(doc) do
@@ -158,7 +153,7 @@ defmodule PortfolixirWeb.Portfolio.StackedChartTest do
 
     for path <- Floki.find(doc, "path.stack-band") do
       [d] = Floki.attribute(path, "d")
-      ys = for {_x, y} <- vertices(d), do: round(value.(y) / to) * to
+      ys = for {_x, y} <- path_points(d), do: round(value.(y) / to) * to
       {upper, lower} = Enum.split(ys, points)
       part = path |> Floki.attribute("data-part") |> List.first("positive")
       {hd(Floki.attribute(path, "data-band")), part, Enum.zip(Enum.reverse(lower), upper)}
@@ -208,9 +203,9 @@ defmodule PortfolixirWeb.Portfolio.StackedChartTest do
 
       [area] = Floki.attribute(band, "d")
       [drawn] = Floki.attribute(edge, "d")
-      {upper, lower} = area |> vertices() |> Enum.split(points)
+      {upper, lower} = area |> path_points() |> Enum.split(points)
       expected = if part == "negative", do: Enum.reverse(lower), else: upper
-      assert vertices(drawn) == expected
+      assert path_points(drawn) == expected
       refute drawn =~ "Z"
     end
 

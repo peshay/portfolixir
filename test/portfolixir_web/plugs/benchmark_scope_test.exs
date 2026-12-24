@@ -6,7 +6,7 @@ defmodule PortfolixirWeb.BenchmarkScopeTest do
   # (dashboard/widgets/performance_section_test.exs).
   use ExUnit.Case, async: true
 
-  import PortfolixirWeb.PreferenceCookieHelpers, only: [put_preference_cookie: 3, remembered: 2]
+  import PortfolixirWeb.PreferenceCookieHelpers, only: [browser_request: 2, remembered: 2]
 
   alias PortfolixirWeb.BenchmarkScope
 
@@ -117,17 +117,12 @@ defmodule PortfolixirWeb.BenchmarkScopeTest do
   # still holds a choice from before, and in the cookie.
   defp stored(query, cookie) do
     conn =
-      :get
-      |> Plug.Test.conn("/?" <> query)
-      |> Map.put(:secret_key_base, PortfolixirWeb.Endpoint.config(:secret_key_base))
-      |> Plug.Conn.put_req_header("sec-fetch-site", "same-origin")
-
-    conn =
-      if cookie, do: put_preference_cookie(conn, "portfolixir_benchmarks", cookie), else: conn
-
-    conn =
-      conn
-      |> Plug.Test.init_test_session(%{"active_benchmarks" => ["security:99"]})
+      ("/?" <> query)
+      |> browser_request(
+        cookies: %{"portfolixir_benchmarks" => cookie},
+        headers: [{"sec-fetch-site", "same-origin"}],
+        session: %{"active_benchmarks" => ["security:99"]}
+      )
       |> BenchmarkScope.call(BenchmarkScope.init([]))
 
     {Plug.Conn.get_session(conn, "active_benchmarks"), remembered(conn, "portfolixir_benchmarks")}

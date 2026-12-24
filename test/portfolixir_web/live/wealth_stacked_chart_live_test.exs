@@ -20,6 +20,7 @@ defmodule PortfolixirWeb.WealthStackedChartLiveTest do
       category!: 2,
       category!: 3,
       create_security!: 1,
+      day: 1,
       deposit!: 3,
       put_quotes!: 2,
       put_rate!: 3,
@@ -43,7 +44,6 @@ defmodule PortfolixirWeb.WealthStackedChartLiveTest do
 
   alias Portfolixir.Actor
   alias Portfolixir.Classifications
-  alias Portfolixir.Clock
   alias PortfolixirWeb.Format
 
   # The app's category palette and its cash and unclassified colours, as the
@@ -78,7 +78,7 @@ defmodule PortfolixirWeb.WealthStackedChartLiveTest do
   # later (`gamma_since`).
   defp stack_world(opts \\ []) do
     world = base_world(name: "Stack World", cash_name: "Giro", depot_name: "Depot")
-    d0 = days_ago(500)
+    d0 = day(-500)
     deposit!(world, "10000", d0)
 
     [alpha, beta, gamma, delta] =
@@ -90,7 +90,7 @@ defmodule PortfolixirWeb.WealthStackedChartLiveTest do
           ] do
         security = create_security!(name: name)
         buy!(world, security, quantity: quantity, price: price, date: date)
-        put_quotes!(security, [{date, price}, {today(), close}])
+        put_quotes!(security, [{date, price}, {day(0), close}])
         security
       end
 
@@ -117,9 +117,6 @@ defmodule PortfolixirWeb.WealthStackedChartLiveTest do
       dividends_category: dividends
     }
   end
-
-  defp today, do: Clock.today()
-  defp days_ago(days), do: Date.add(today(), -days)
 
   # -- reading the page and the API --------------------------------------------------
 
@@ -254,12 +251,12 @@ defmodule PortfolixirWeb.WealthStackedChartLiveTest do
     world =
       base_world(name: "Dollar World", currency: "USD", cash_currency: "EUR", depot_name: "Depot")
 
-    d0 = days_ago(500)
+    d0 = day(-500)
     put_rate!("USD", rate_day(), "1.0832")
     deposit!(world, "10000", d0)
     security = create_security!(name: "Alpha Synthetic AG")
     buy!(world, security, quantity: "10", price: "100", date: d0)
-    put_quotes!(security, [{d0, "100"}, {today(), "120"}])
+    put_quotes!(security, [{d0, "100"}, {day(0), "120"}])
 
     view = open(conn, "/portfolio?level=category")
 
@@ -293,8 +290,8 @@ defmodule PortfolixirWeb.WealthStackedChartLiveTest do
        %{conn: conn} do
     w = stack_world()
     epsilon = create_security!(name: "Epsilon Synthetic AB")
-    buy!(w.world, epsilon, quantity: "10", price: "100", date: days_ago(500))
-    put_quotes!(epsilon, [{days_ago(500), "100"}, {today(), "150"}])
+    buy!(w.world, epsilon, quantity: "10", price: "100", date: day(-500))
+    put_quotes!(epsilon, [{day(-500), "100"}, {day(0), "150"}])
     assign!(epsilon, w.income_category)
 
     sunburst = open(conn, "/portfolio?tab=allocation&classification=#{w.tree.id}")
@@ -634,7 +631,7 @@ defmodule PortfolixirWeb.WealthStackedChartLiveTest do
     for k <- 1..9 do
       security = create_security!(name: "Position #{k}")
       price = Integer.to_string(100 * k)
-      buy!(w.world, security, quantity: "1", price: price, date: days_ago(30))
+      buy!(w.world, security, quantity: "1", price: price, date: day(-30))
       assign!(security, category!(tree, "Bucket #{k}"))
     end
 
@@ -684,10 +681,10 @@ defmodule PortfolixirWeb.WealthStackedChartLiveTest do
   test "Wealth opens without any classification", %{conn: conn} do
     assert Classifications.list_classifications() == []
     world = base_world(name: "Bare World", cash_name: "Giro", depot_name: "Depot")
-    deposit!(world, "1000", days_ago(30))
+    deposit!(world, "1000", day(-30))
     security = create_security!(name: "Lone Synthetic Fund")
-    buy!(world, security, quantity: "1", price: "100", date: days_ago(30))
-    put_quotes!(security, [{days_ago(30), "100"}])
+    buy!(world, security, quantity: "1", price: "100", date: day(-30))
+    put_quotes!(security, [{day(-30), "100"}])
 
     for address <- ["/portfolio", "/portfolio?tab=allocation"] do
       assert conn |> open(address) |> has_element?("#portfolio-overview"), address
@@ -719,7 +716,7 @@ defmodule PortfolixirWeb.WealthStackedChartLiveTest do
   # - An address opened fresh shows the same lines.
   test "the TTWROR series keeps the level and the filter and draws one line per band, the view's bold",
        %{conn: conn} do
-    w = stack_world(gamma_since: days_ago(100))
+    w = stack_world(gamma_since: day(-100))
     income = w.income_category.id
     filtered = "/portfolio?level=category&category=#{income}&scale=ttwror"
     dots = "circle.stack-line-start"

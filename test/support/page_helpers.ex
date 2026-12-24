@@ -142,6 +142,23 @@ defmodule PortfolixirWeb.PageHelpers do
   # `phx-value-*` says what an event carries, not that there is one.
   defp acting?(name), do: not String.starts_with?(name, "value-")
 
+  @doc """
+  What the pointer reads on the one chart of `source`, or of what `within`
+  selects in it: the JSON of its `script[data-chart-payload]`, decoded.
+  """
+  @spec chart_payload(source(), String.t()) :: map()
+  def chart_payload(source, within \\ "") do
+    {"script", _attributes, json} = node!(source, within <> " script[data-chart-payload]")
+    json |> Enum.join() |> Jason.decode!()
+  end
+
+  @doc "The vertices the `d` of a chart's path names, as `{x, y}`."
+  @spec path_points(String.t()) :: [{float(), float()}]
+  def path_points(d) do
+    for [_vertex, x, y] <- Regex.scan(~r/[ML]\s*(-?[\d.]+),(-?[\d.]+)/, d),
+        do: {String.to_float(x), String.to_float(y)}
+  end
+
   @doc "An amount the API answers (`\"1234.5\"`), as a page writes it, without its currency."
   @spec money(String.t()) :: String.t()
   def money(amount), do: Format.money(Decimal.new(amount))

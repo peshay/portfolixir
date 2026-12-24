@@ -5,7 +5,8 @@ defmodule PortfolixirWeb.PreferenceCookieTest do
   # plugs/preference_persistence_test.exs.
   use ExUnit.Case, async: true
 
-  import PortfolixirWeb.PreferenceCookieHelpers, only: [cookie_pair: 2, remembered: 2]
+  import PortfolixirWeb.PreferenceCookieHelpers,
+    only: [browser_request: 2, cookie_pair: 2, remembered: 2]
 
   alias PortfolixirWeb.PreferenceCookie
 
@@ -78,13 +79,7 @@ defmodule PortfolixirWeb.PreferenceCookieTest do
     end
   end
 
-  defp request(address, cookie_headers) do
-    conn =
-      :get
-      |> Plug.Test.conn(address)
-      |> Map.put(:secret_key_base, PortfolixirWeb.Endpoint.config(:secret_key_base))
-      |> Plug.Test.init_test_session(%{})
-
-    %{conn | req_headers: Enum.map(cookie_headers, &{"cookie", &1}) ++ conn.req_headers}
-  end
+  # A request with these `cookie` headers, as they came over the wire.
+  defp request(address, cookie_headers),
+    do: browser_request(address, headers: Enum.map(cookie_headers, &{"cookie", &1}))
 end

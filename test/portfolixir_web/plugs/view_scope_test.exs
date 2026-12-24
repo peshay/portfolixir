@@ -5,7 +5,7 @@ defmodule PortfolixirWeb.ViewScopeTest do
   # what a page does with it is live/view_scope_test.exs.
   use ExUnit.Case, async: true
 
-  import PortfolixirWeb.PreferenceCookieHelpers, only: [put_preference_cookie: 3, remembered: 2]
+  import PortfolixirWeb.PreferenceCookieHelpers, only: [browser_request: 2, remembered: 2]
 
   alias PortfolixirWeb.ViewScope
 
@@ -52,16 +52,12 @@ defmodule PortfolixirWeb.ViewScopeTest do
   # A request of the instance's own page, whose session still holds a view
   # from before.
   defp request(query, cookie) do
-    conn =
-      :get
-      |> Plug.Test.conn("/?" <> query)
-      |> Map.put(:secret_key_base, PortfolixirWeb.Endpoint.config(:secret_key_base))
-      |> Plug.Conn.put_req_header("sec-fetch-site", "same-origin")
-
-    conn = if cookie, do: put_preference_cookie(conn, "portfolixir_view", cookie), else: conn
-
-    conn
-    |> Plug.Test.init_test_session(%{"active_view_id" => 99})
+    ("/?" <> query)
+    |> browser_request(
+      cookies: %{"portfolixir_view" => cookie},
+      headers: [{"sec-fetch-site", "same-origin"}],
+      session: %{"active_view_id" => 99}
+    )
     |> ViewScope.call(ViewScope.init([]))
   end
 end

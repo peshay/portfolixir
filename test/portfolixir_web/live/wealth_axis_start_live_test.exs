@@ -13,7 +13,16 @@ defmodule PortfolixirWeb.WealthAxisStartLiveTest do
   import PortfolixirWeb.ConnCase, only: [api_data: 2]
 
   import PortfolixirWeb.PageHelpers,
-    only: [attribute: 3, document: 1, node!: 2, open: 2, settle: 1, text: 1, texts: 2]
+    only: [
+      attribute: 3,
+      chart_payload: 2,
+      document: 1,
+      open: 2,
+      path_points: 1,
+      settle: 1,
+      text: 1,
+      texts: 2
+    ]
 
   import PortfolixirWeb.PreferenceCookieHelpers, only: [put_preference_cookie: 3]
 
@@ -25,12 +34,11 @@ defmodule PortfolixirWeb.WealthAxisStartLiveTest do
       buy!: 3,
       category!: 2,
       create_security!: 1,
+      day: 1,
       deposit!: 3,
       put_quotes!: 2,
       tree!: 1
     ]
-
-  alias Portfolixir.Clock
 
   # -- the synthetic world ------------------------------------------------------
   #
@@ -39,12 +47,10 @@ defmodule PortfolixirWeb.WealthAxisStartLiveTest do
   # 1Y window at its own invented price, so the total moves inside the
   # window and its axis does not start at 0. The tree "Strategy" files
   # Alpha under Growth and Beta under Income.
-  defp today, do: Clock.today()
-  defp days_ago(days), do: Date.add(today(), -days)
 
   defp axis_world do
     world = base_world(name: "Axis World", cash_name: "Giro", depot_name: "Depot")
-    d0 = days_ago(400)
+    d0 = day(-400)
     deposit!(world, "10000", d0)
 
     alpha = create_security!(name: "Alpha Synthetic AG")
@@ -53,9 +59,9 @@ defmodule PortfolixirWeb.WealthAxisStartLiveTest do
     buy!(world, beta, quantity: "20", price: "50", date: d0)
 
     alphas =
-      for i <- 0..11, do: {days_ago(360 - 30 * i), Integer.to_string(100 + rem(i * 37, 61))}
+      for i <- 0..11, do: {day(30 * i - 360), Integer.to_string(100 + rem(i * 37, 61))}
 
-    betas = for i <- 0..11, do: {days_ago(355 - 30 * i), Integer.to_string(40 + rem(i * 23, 29))}
+    betas = for i <- 0..11, do: {day(30 * i - 355), Integer.to_string(40 + rem(i * 23, 29))}
     put_quotes!(alpha, [{d0, "100"} | alphas])
     put_quotes!(beta, [{d0, "50"} | betas])
 
@@ -72,8 +78,8 @@ defmodule PortfolixirWeb.WealthAxisStartLiveTest do
   # back puts the cash 1,000 below 0 until 9,000 come back 43 days back, so
   # the stack draws a cash band below 0 on those two days.
   defp overdraw!(world) do
-    book_cash!(world, "removal", "9000", days_ago(45))
-    deposit!(world, "9000", days_ago(43))
+    book_cash!(world, "removal", "9000", day(-45))
+    deposit!(world, "9000", day(-43))
   end
 
   # -- reading the page ----------------------------------------------------------------
@@ -121,9 +127,7 @@ defmodule PortfolixirWeb.WealthAxisStartLiveTest do
   # The line's y per drawn day, from the chart's own payload: `[iso date,
   # display, x, y, date]` per point.
   defp line_ys(view) do
-    {_tag, _attributes, [json]} = node!(view, "#performance-figure script[data-chart-payload]")
-
-    for [date, _display, _x, y | _rest] <- json |> Jason.decode!() |> Map.fetch!("points"),
+    for [date, _display, _x, y | _rest] <- chart_payload(view, "#performance-figure")["points"],
         into: %{},
         do: {date, y}
   end
@@ -132,10 +136,8 @@ defmodule PortfolixirWeb.WealthAxisStartLiveTest do
   # list per area: the first half its upper edge from left to right, the
   # second its lower edge from right to left.
   defp areas(view, selector) do
-    for path <- view |> document() |> Floki.find("#performance-figure-stack " <> selector) do
-      for [_vertex, y] <- Regex.scan(~r/[ML]\s*-?[\d.]+,(-?[\d.]+)/, attribute_of(path, "d")),
-          do: number(y)
-    end
+    for path <- view |> document() |> Floki.find("#performance-figure-stack " <> selector),
+        do: path |> attribute_of("d") |> path_points() |> Enum.map(&elem(&1, 1))
   end
 
   # The stack per drawn day: the y of its top edge, the highest upper edge of
@@ -321,7 +323,7 @@ defmodule PortfolixirWeb.WealthAxisStartLiveTest do
   #   and no axis switch.
   test "a security's price chart carries the mark and no switch", %{conn: conn} do
     security = create_security!(name: "Gamma Synthetic NV")
-    put_quotes!(security, [{days_ago(60), "100"}, {days_ago(30), "160"}, {today(), "130"}])
+    put_quotes!(security, [{day(-60), "100"}, {day(-30), "160"}, {day(0), "130"}])
 
     view = open(conn, "/securities/#{security.id}?tab=chart")
     assert mark?(view)

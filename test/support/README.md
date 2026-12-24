@@ -17,6 +17,7 @@ A test `use`s a case and imports the functions it needs with `only:`.
 | `document/1`, `node!/2`, `attribute/3`, `classes/2` | `PortfolixirWeb.PageHelpers` | The parsed nodes, the one node a selector matches, its attribute and its classes. |
 | `pairs/1` | `PortfolixirWeb.PageHelpers` | The named cells of a table's row, as a narrow tile draws them. |
 | `controls/1` | `PortfolixirWeb.PageHelpers` | What a reader can set off: every button, link, field and event of an element. |
+| `chart_payload/1,2`, `path_points/1` | `PortfolixirWeb.PageHelpers` | What the pointer reads on a chart, and the vertices of a path it draws. |
 | `money/1`, `signed_percent/1` | `PortfolixirWeb.PageHelpers` | A figure the API answers, as a page writes it. |
 | `click/2,3` | `PortfolixirWeb.PageHelpers` | An element clicked, by its selector and, if given, its label. |
 | `form_values/2` | `PortfolixirWeb.PageHelpers` | What the fields of a form hold as the page shows them. |
@@ -25,6 +26,7 @@ A test `use`s a case and imports the functions it needs with `only:`.
 | `open_new/1`, `open_edit/2`, `choose/2`, `find_listing/2`, `pick_market/2`, `save/1,2`, `field_errors/2` | `PortfolixirWeb.SecurityDialog` | The dialog that creates and edits a security, used as the operator uses it, and the refusals it shows. |
 | `german/1` | `PortfolixirWeb.PreferenceCookieHelpers` | A `conn` that reads the pages in German. |
 | `put_preference_cookie/3`, `cookie_pair/2`, `remembered/2` | `PortfolixirWeb.PreferenceCookieHelpers` | A remembered choice (view, period, language) sent, and the one a response stores. |
+| `browser_request/1,2` | `PortfolixirWeb.PreferenceCookieHelpers` | A request as a plug of the browser pipeline gets it, with its cookies, headers and session. |
 | `pick_period/2`, `pin_widget_period/3`, `active_period/1` | `PortfolixirWeb.PeriodMenuHelpers` | The period picked in the page's control bar or for one widget. |
 | `open_period_menu/1`, `open_pin_menu/2`, `open_period_dialog/2`, `save_period/2` | `PortfolixirWeb.PeriodMenuHelpers` | The period menu opened from the bar or for one widget, and an own period made or changed in its dialog. |
 | `open_editing/2`, `press/2`, `stored/1`, `journal_count/0` | `PortfolixirWeb.DashboardEditHelpers` | A stored dashboard in its edit mode, a control of it pressed, and what is stored and journaled after. |

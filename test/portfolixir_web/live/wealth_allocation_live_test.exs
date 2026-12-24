@@ -18,6 +18,7 @@ defmodule PortfolixirWeb.WealthAllocationLiveTest do
       category!: 2,
       category!: 3,
       create_security!: 1,
+      day: 1,
       deposit!: 3,
       put_quote!: 3,
       put_targets!: 2,
@@ -58,7 +59,7 @@ defmodule PortfolixirWeb.WealthAllocationLiveTest do
   #   Cash         100    10 %    21 %  −110 EUR
   defp strategy_world do
     world = base_world(name: "Strategy World", cash_name: "Giro", depot_name: "Depot")
-    deposit!(world, "1000", days_ago(10))
+    deposit!(world, "1000", day(-10))
 
     tree = tree!("Strategy")
     core = category!(tree, "Core", color: "#2563eb")
@@ -74,13 +75,11 @@ defmodule PortfolixirWeb.WealthAllocationLiveTest do
 
   defp hold!(world, category, name, quantity) do
     security = create_security!(name: name, ticker: nil)
-    buy!(world, security, quantity: quantity, price: "100", date: days_ago(9))
+    buy!(world, security, quantity: quantity, price: "100", date: day(-9))
     put_quote!(security, Clock.today(), "100")
     assign!(security, category)
     security
   end
-
-  defp days_ago(days), do: Date.add(Clock.today(), -days)
 
   # -- reading and using the page ---------------------------------------------------
 

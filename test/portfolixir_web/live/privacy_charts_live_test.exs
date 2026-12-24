@@ -9,7 +9,7 @@ defmodule PortfolixirWeb.PrivacyChartsLiveTest do
 
   import Phoenix.LiveViewTest
   import Portfolixir.WorldFixtures
-  import PortfolixirWeb.PageHelpers, only: [open: 2, text: 2, texts: 2]
+  import PortfolixirWeb.PageHelpers, only: [chart_payload: 1, open: 2, text: 2, texts: 2]
   import PortfolixirWeb.PreferenceCookieHelpers
 
   alias Portfolixir.Actor
@@ -50,12 +50,6 @@ defmodule PortfolixirWeb.PrivacyChartsLiveTest do
   end
 
   defp masked_conn, do: build_conn() |> put_preference_cookie("portfolixir_privacy", "on")
-
-  defp payloads(html) do
-    ~r/<script type="application\/json" data-chart-payload[^>]*>(.*?)<\/script>/s
-    |> Regex.scan(html, capture: :all_but_first)
-    |> Enum.map(fn [json] -> Jason.decode!(json) end)
-  end
 
   defp axis_labels(html) do
     html
@@ -106,7 +100,7 @@ defmodule PortfolixirWeb.PrivacyChartsLiveTest do
     assert labels != []
     assert Enum.all?(labels, &String.ends_with?(&1, "%")), inspect(labels)
 
-    [payload | _] = payloads(html)
+    payload = chart_payload(html)
     assert payload["mode"] == "percent"
 
     assert Enum.all?(payload["points"], fn [_, display | _] -> String.ends_with?(display, "%") end)
@@ -142,7 +136,7 @@ defmodule PortfolixirWeb.PrivacyChartsLiveTest do
     assert view |> element("#portfolio-performance button[phx-value-mode='value']") |> render() =~
              "Value (%)"
 
-    [ttwror] = payloads(render(view))
+    ttwror = chart_payload(view)
 
     assert Enum.all?(ttwror["points"], fn [_, display | _] ->
              display =~ "· ••••" and not (display =~ ~r/\d{1,3}(,\d{3})*\.\d{2} EUR/)
@@ -158,7 +152,7 @@ defmodule PortfolixirWeb.PrivacyChartsLiveTest do
     assert labels != [] and Enum.all?(labels, &String.ends_with?(&1, "%")), inspect(labels)
     assert html =~ "deposits and withdrawals included"
 
-    [value] = payloads(html)
+    value = chart_payload(html)
     assert value["mode"] == "percent"
     assert Enum.all?(value["points"], fn [_, display | _] -> display =~ ~r/% · Value [+-]?\d/ end)
     refute html =~ "EUR</text>"

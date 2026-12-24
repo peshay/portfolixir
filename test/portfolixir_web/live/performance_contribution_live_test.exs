@@ -16,6 +16,7 @@ defmodule PortfolixirWeb.PerformanceContributionLiveTest do
       book_cash!: 5,
       buy!: 3,
       create_security!: 1,
+      day: 1,
       deposit!: 3,
       put_quotes!: 2,
       sell!: 3,
@@ -27,16 +28,12 @@ defmodule PortfolixirWeb.PerformanceContributionLiveTest do
   import PortfolixirWeb.PageHelpers,
     only: [document: 1, money: 1, open: 2, settle: 1, text: 1, text: 2, texts: 2]
 
-  alias Portfolixir.Clock
   alias PortfolixirWeb.Format
 
   # -- synthetic worlds -----------------------------------------------------------
   #
   # Invented names and figures only; every date is relative to the page's own
   # today (`Clock.today/0`), so the default 1Y period covers the bookings.
-
-  defp today, do: Clock.today()
-  defp days_ago(days), do: Date.add(today(), -days)
 
   # Three positions and two remainder lines, all inside the default 1Y window
   # (the walk starts in it, so every start value is 0):
@@ -53,7 +50,7 @@ defmodule PortfolixirWeb.PerformanceContributionLiveTest do
     alpha = create_security!(name: "Harbour Industrial AG", ticker: "ALPH", wkn: "CNTRB1")
     beta = create_security!(name: "Harbour Industrial AG", ticker: "BETA", wkn: "CNTRB2")
     gamma = create_security!(name: "Gamma Robotics NV", ticker: "GAMR")
-    d0 = days_ago(40)
+    d0 = day(-40)
 
     deposit!(world, "10000", d0)
     buy!(world, alpha, quantity: "10", price: "100", fees: "5", date: d0)
@@ -64,8 +61,8 @@ defmodule PortfolixirWeb.PerformanceContributionLiveTest do
     book_cash!(world, "fee", "7", Date.add(d0, 16))
     sell!(world, gamma, quantity: "5", price: "220", fees: "3", date: Date.add(d0, 20))
 
-    put_quotes!(alpha, [{d0, "100"}, {today(), "120"}])
-    put_quotes!(beta, [{d0, "50"}, {today(), "45"}])
+    put_quotes!(alpha, [{d0, "100"}, {day(0), "120"}])
+    put_quotes!(beta, [{d0, "50"}, {day(0), "45"}])
     put_quotes!(gamma, [{Date.add(d0, 5), "200"}, {Date.add(d0, 20), "220"}])
   end
 
@@ -74,13 +71,13 @@ defmodule PortfolixirWeb.PerformanceContributionLiveTest do
   # the sum still covers all twelve: 55 − 90 = −35.
   defp twelve_world do
     world = base_world(name: "Twelve World", cash_name: "Giro", depot_name: "Depot")
-    d0 = days_ago(30)
+    d0 = day(-30)
     deposit!(world, "2000", d0)
 
     for gain <- Enum.to_list(1..10) ++ [-40, -50] do
       security = create_security!(name: "Moves #{gain}", ticker: nil)
       buy!(world, security, quantity: "1", price: "100", date: d0)
-      put_quotes!(security, [{d0, "100"}, {today(), Integer.to_string(100 + gain)}])
+      put_quotes!(security, [{d0, "100"}, {day(0), Integer.to_string(100 + gain)}])
     end
   end
 
@@ -90,9 +87,9 @@ defmodule PortfolixirWeb.PerformanceContributionLiveTest do
     world = base_world(name: "Long World", cash_name: "Giro", depot_name: "Depot")
     delta = create_security!(name: "Delta Shipping ASA", ticker: "DLTA")
 
-    deposit!(world, "1000", days_ago(500))
-    buy!(world, delta, quantity: "10", price: "100", date: days_ago(500))
-    put_quotes!(delta, [{days_ago(500), "100"}, {days_ago(400), "150"}, {today(), "150"}])
+    deposit!(world, "1000", day(-500))
+    buy!(world, delta, quantity: "10", price: "100", date: day(-500))
+    put_quotes!(delta, [{day(-500), "100"}, {day(-400), "150"}, {day(0), "150"}])
     world
   end
 
@@ -104,7 +101,7 @@ defmodule PortfolixirWeb.PerformanceContributionLiveTest do
     other =
       Map.merge(world, add_depot(world.portfolio, cash_name: "Giro B", depot_name: "Depot B"))
 
-    d0 = days_ago(30)
+    d0 = day(-30)
 
     [inside, outside] =
       for {held_in, name, close} <- [
@@ -114,7 +111,7 @@ defmodule PortfolixirWeb.PerformanceContributionLiveTest do
         security = create_security!(name: name)
         deposit!(held_in, "1000", d0)
         buy!(held_in, security, quantity: "5", price: "100", date: d0)
-        put_quotes!(security, [{d0, "100"}, {today(), close}])
+        put_quotes!(security, [{d0, "100"}, {day(0), close}])
         security
       end
 
@@ -322,7 +319,7 @@ defmodule PortfolixirWeb.PerformanceContributionLiveTest do
     view = open(conn, "/portfolio")
 
     # Booked behind the open page, as an agent or a second tab would.
-    book_cash!(world, "interest", "50", days_ago(10))
+    book_cash!(world, "interest", "50", day(-10))
 
     pick(view, "max")
     settle(view)
@@ -344,7 +341,7 @@ defmodule PortfolixirWeb.PerformanceContributionLiveTest do
   test "the table follows the page's view", %{conn: conn} do
     %{world: world, outside: outside, view: scoped} = two_depot_world()
     # Credited to Giro A, inside the view, for the position in Depot B.
-    book_cash!(world, "dividend", "6", days_ago(20), security_id: outside.id)
+    book_cash!(world, "dividend", "6", day(-20), security_id: outside.id)
 
     table = [
       {"/portfolio", "View Everything",

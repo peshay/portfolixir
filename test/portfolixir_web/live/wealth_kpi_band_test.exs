@@ -29,15 +29,13 @@ defmodule PortfolixirWeb.WealthKpiBandTest do
   defp world!(days, quantity, close) do
     world = base_world(name: "Home", cash_name: "Giro", depot_name: "Depot")
     fund = create_security!(name: "World ETF")
-    start = days_ago(days)
+    start = day(-days)
 
     deposit!(world, "1000", start)
     buy!(world, fund, quantity: quantity, price: "100", date: start)
     put_quotes!(fund, [{start, "100"}, {Clock.today(), close}])
     Map.put(world, :fund, fund)
   end
-
-  defp days_ago(days), do: Date.add(Clock.today(), -days)
 
   # A card's figure and the class that colours it, if one does.
   defp toned(page, selector) do
@@ -232,7 +230,7 @@ defmodule PortfolixirWeb.WealthKpiBandTest do
   # so that a division by nothing is no figure.
   test "a wealth multiple of nothing invested reads n/a", %{conn: conn} do
     world = world!(10, "8", "110")
-    book_cash!(world, "removal", "1000", days_ago(5))
+    book_cash!(world, "removal", "1000", day(-5))
 
     page = open(conn, "/portfolio")
     assert text(page, "#kpi-multiple strong") == "n/a"

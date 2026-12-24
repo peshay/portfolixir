@@ -19,6 +19,7 @@ defmodule PortfolixirWeb.PortfolioBenchmarkLiveTest do
       buy!: 3,
       cash!: 3,
       create_security!: 1,
+      day: 1,
       deposit!: 3,
       put_quotes!: 2,
       put_rate!: 3,
@@ -32,6 +33,7 @@ defmodule PortfolixirWeb.PortfolioBenchmarkLiveTest do
   import PortfolixirWeb.PageHelpers,
     only: [
       attribute: 3,
+      chart_payload: 2,
       document: 1,
       open: 2,
       signed_percent: 1,
@@ -43,7 +45,6 @@ defmodule PortfolixirWeb.PortfolioBenchmarkLiveTest do
 
   alias Portfolixir.Actor
   alias Portfolixir.Catalog
-  alias Portfolixir.Clock
   alias PortfolixirWeb.Format
 
   @card "#kpi-benchmark"
@@ -61,19 +62,17 @@ defmodule PortfolixirWeb.PortfolioBenchmarkLiveTest do
   setup do
     world = base_world()
     held = fund!("World ETF", [{20, "100"}, {1, "120"}])
-    deposit!(world, "1000", days_ago(20))
-    buy!(world, held, quantity: "10", price: "100", date: days_ago(20))
-    deposit!(world, "500", days_ago(10))
+    deposit!(world, "1000", day(-20))
+    buy!(world, held, quantity: "10", price: "100", date: day(-20))
+    deposit!(world, "500", day(-10))
 
     Map.merge(world, %{held: held, bench: benchmark!("Bench ETF", [{20, "50"}, {1, "55"}])})
   end
 
-  defp days_ago(days), do: Date.add(Clock.today(), -days)
-
   # A security and its closes, each as `{days ago, close}`.
   defp fund!(name, closes, attrs \\ []) do
     security = create_security!([name: name, ticker: nil] ++ attrs)
-    put_quotes!(security, Enum.map(closes, fn {days, close} -> {days_ago(days), close} end))
+    put_quotes!(security, Enum.map(closes, fn {days, close} -> {day(-days), close} end))
     security
   end
 
@@ -109,10 +108,8 @@ defmodule PortfolixirWeb.PortfolioBenchmarkLiveTest do
 
   # What the pointer shows on the chart's last day.
   defp last_day(page) do
-    [{"script", _attributes, payload}] =
-      page |> document() |> Floki.find("#performance-figure script[data-chart-payload]")
-
-    payload |> Enum.join() |> Jason.decode!() |> Map.fetch!("points") |> List.last() |> Enum.at(1)
+    [_day, pointer | _place] = List.last(chart_payload(page, "#performance-figure")["points"])
+    pointer
   end
 
   # User story (#572, ADR-0046 §4):
@@ -138,7 +135,7 @@ defmodule PortfolixirWeb.PortfolioBenchmarkLiveTest do
   #   90 and the row says so, as the read of those days does.
   # - The next visit has the choice still.
   test "two benchmarks are drawn on the chart and compared on the card", %{conn: conn} = world do
-    put_quotes!(world.held, [{days_ago(5), "90"}])
+    put_quotes!(world.held, [{day(-5), "90"}])
     names = ["Bench ETF", "2.00 % p.a."]
     path = choosing([world.bench, "2"])
 
@@ -177,7 +174,7 @@ defmodule PortfolixirWeb.PortfolioBenchmarkLiveTest do
     assert last_day(page) =~ "· Bench ETF +10.0% ·"
     refute last_day(page) =~ "since"
 
-    [from, to] = Enum.map([4, 0], &Date.to_iso8601(days_ago(&1)))
+    [from, to] = Enum.map([4, 0], &Date.to_iso8601(day(-&1)))
     page |> form("[data-role='period-range']", from: from, to: to) |> render_submit()
     reads = Enum.map(benchmarks, &read(&1, "", from: from, to: to))
 
@@ -307,7 +304,7 @@ defmodule PortfolixirWeb.PortfolioBenchmarkLiveTest do
   # - The card's ⓘ names that first close.
   test "a German page says from when a late benchmark is compared, and that one covers nothing",
        %{conn: conn} = world do
-    put_quotes!(world.held, [{days_ago(16), "105"}])
+    put_quotes!(world.held, [{day(-16), "105"}])
     late = benchmark!("Late Bench", [{15, "50"}, {1, "55"}])
     silent = benchmark!("Silent Bench", [{0, "10"}])
 
@@ -333,7 +330,7 @@ defmodule PortfolixirWeb.PortfolioBenchmarkLiveTest do
              "Late Bench wird einmal zu seinem ersten Kurs am #{german_day(15)} gekauft"
   end
 
-  defp german_day(days), do: Format.date(days_ago(days), "de")
+  defp german_day(days), do: Format.date(day(-days), "de")
 
   # User story (I17; ADR-0046, amended 2026-11-04):
   # As a local portfolio maintainer reading "was it worth it" under a view,
@@ -350,8 +347,8 @@ defmodule PortfolixirWeb.PortfolioBenchmarkLiveTest do
   # - From the first booking on, the old fee is in the sum.
   test "the costs line states what the view's accounts paid in the page's period",
        %{conn: conn} = world do
-    deposit!(world, "2000", days_ago(12))
-    trade = [quantity: "1", price: "100", date: days_ago(8), fees: "4.20", taxes: "1.30"]
+    deposit!(world, "2000", day(-12))
+    trade = [quantity: "1", price: "100", date: day(-8), fees: "4.20", taxes: "1.30"]
     buy!(world, world.held, trade)
 
     for {type, amount, days} <- [
@@ -360,16 +357,16 @@ defmodule PortfolixirWeb.PortfolioBenchmarkLiveTest do
           {"tax", "10.00", 4},
           {"tax_refund", "2.00", 3}
         ],
-        do: book_cash!(world, type, amount, days_ago(days))
+        do: book_cash!(world, type, amount, day(-days))
 
     dollar = %{world | cash: cash!(world.portfolio, "Dollar Cash", "USD")}
     put_rate!("USD", rate_day(), "1.25")
-    book_cash!(dollar, "deposit", "500", days_ago(20), currency_code: "USD")
-    book_cash!(dollar, "fee", "7.00", days_ago(5), currency_code: "USD")
+    book_cash!(dollar, "deposit", "500", day(-20), currency_code: "USD")
+    book_cash!(dollar, "fee", "7.00", day(-5), currency_code: "USD")
 
     other = %{world | cash: cash!(world.portfolio, "Other Cash", "EUR")}
-    deposit!(other, "100", days_ago(20))
-    book_cash!(other, "fee", "6.00", days_ago(5))
+    deposit!(other, "100", day(-20))
+    book_cash!(other, "fee", "6.00", day(-5))
 
     view = view_over!([world.depot], [world.cash, dollar.cash])
     of_view = "/views/#{view.id}"
@@ -440,12 +437,12 @@ defmodule PortfolixirWeb.PortfolioBenchmarkLiveTest do
   # - The picker is the disclosure the shell keeps open across a load.
   test "the picker offers each security once and keeps the address's order",
        %{conn: conn} = world do
-    buy!(world, world.bench, quantity: "1", price: "50", date: days_ago(20))
+    buy!(world, world.bench, quantity: "1", price: "50", date: day(-20))
     watched = fund!("Watched Fund", [{20, "10"}, {1, "11"}])
 
     for isin <- ["XSBENCHPK014", "XSBENCHPK022"] do
       twin = fund!("Twin Fund", [{20, "10"}], isin: isin)
-      buy!(world, twin, quantity: "1", price: "10", date: days_ago(20))
+      buy!(world, twin, quantity: "1", price: "10", date: day(-20))
     end
 
     page = open(conn, choosing([watched, world.bench]))

@@ -15,6 +15,7 @@ defmodule PortfolixirWeb.PortfolioDataQualityTest do
       buy!: 3,
       cash!: 3,
       create_security!: 1,
+      day: 1,
       deliver_untraded!: 4,
       delivery!: 5,
       deposit!: 3,
@@ -31,8 +32,6 @@ defmodule PortfolixirWeb.PortfolioDataQualityTest do
   alias Portfolixir.Clock
 
   @notes "#portfolio-data-quality [role='status'][data-role='dq-notes']"
-
-  defp days_ago(days), do: Date.add(Clock.today(), -days)
 
   defp security!(name, opts \\ []), do: create_security!([name: name, ticker: nil] ++ opts)
 
@@ -61,27 +60,27 @@ defmodule PortfolixirWeb.PortfolioDataQualityTest do
   test "every finding is a note at its severity, with what it names and its remedy", %{conn: conn} do
     world = base_world()
     second = %{world | depot: depot!(world.portfolio, world.cash, "Second Depot")}
-    deposit!(world, "5000", days_ago(60))
+    deposit!(world, "5000", day(-60))
 
     fresh = security!("World ETF")
     buy!(world, fresh, quantity: "8", price: "100")
     put_quote!(fresh, Clock.today(), "110")
 
     doomed = security!("Doomed Co.")
-    delivery!(world, "outbound_delivery", doomed, "400", days_ago(2))
-    delivery!(second, "inbound_delivery", doomed, "100", days_ago(5))
+    delivery!(world, "outbound_delivery", doomed, "400", day(-2))
+    delivery!(second, "inbound_delivery", doomed, "100", day(-5))
 
-    deliver_untraded!(world, security!("Delivered Co."), "3", date: days_ago(5))
+    deliver_untraded!(world, security!("Delivered Co."), "3", date: day(-5))
     foreign = security!("Space Exploration Co.", currency: "USD")
-    deliver_untraded!(world, foreign, "5", date: days_ago(5))
-    put_quote!(foreign, days_ago(1), "120")
+    deliver_untraded!(world, foreign, "5", date: day(-5))
+    put_quote!(foreign, day(-1), "120")
     dollars = %{world | cash: cash!(world.portfolio, "USD Cash", "USD")}
-    deposit!(dollars, "500", days_ago(2), currency: "USD")
+    deposit!(dollars, "500", day(-2), currency: "USD")
 
     buy!(world, security!("Traded Co."), quantity: "2", price: "30")
     old = security!("Old Quote Co.")
     buy!(world, old, quantity: "3", price: "20")
-    put_quote!(old, days_ago(40), "21")
+    put_quote!(old, day(-40), "21")
 
     page = open(conn, "/portfolio")
     assert text(page, "#portfolio-data-quality h2") =~ "Data quality"
@@ -110,7 +109,7 @@ defmodule PortfolixirWeb.PortfolioDataQualityTest do
               "One held position is valued at its last trade price, so the total is not current: Traded Co.",
               ["/securities?dq=stale_quote"]},
              {"dq-stale-priced", "attention",
-              "One held position is valued at a quote older than 7 days, so the totals may be stale — mark it retired if its listing ended, or sync its quotes: Old Quote Co. (#{days_ago(40)})",
+              "One held position is valued at a quote older than 7 days, so the totals may be stale — mark it retired if its listing ended, or sync its quotes: Old Quote Co. (#{day(-40)})",
               ["/securities?dq=stale_quote&holding=held"]}
            ]
 
@@ -161,7 +160,7 @@ defmodule PortfolixirWeb.PortfolioDataQualityTest do
 
     for {name, balance} <- [{"USD Cash", "1850"}, {"Cent USD", "0.004"}, {"Leer USD", nil}] do
       account = cash!(world.portfolio, name, "USD")
-      if balance, do: deposit!(%{world | cash: account}, balance, days_ago(2), currency: "USD")
+      if balance, do: deposit!(%{world | cash: account}, balance, day(-2), currency: "USD")
     end
 
     page = open(german(conn), "/portfolio")
@@ -187,7 +186,7 @@ defmodule PortfolixirWeb.PortfolioDataQualityTest do
   #   watch-list security without one.
   test "the no-price note links the held securities without a price", %{conn: conn} do
     world = base_world()
-    deliver_untraded!(world, security!("Held Unpriced AG"), "3", date: days_ago(10))
+    deliver_untraded!(world, security!("Held Unpriced AG"), "3", date: day(-10))
     security!("Watched Unpriced AG")
 
     page = open(conn, "/portfolio")

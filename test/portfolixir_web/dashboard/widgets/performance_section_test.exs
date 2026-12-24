@@ -26,7 +26,16 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PerformanceSectionTest do
     ]
 
   import PortfolixirWeb.PageHelpers,
-    only: [attribute: 3, classes: 2, document: 1, text: 1, text: 2, texts: 2, texts: 3]
+    only: [
+      attribute: 3,
+      chart_payload: 2,
+      classes: 2,
+      document: 1,
+      text: 1,
+      text: 2,
+      texts: 2,
+      texts: 3
+    ]
 
   alias Portfolixir.Clock
   alias PortfolixirWeb.Dashboard.Widget
@@ -482,12 +491,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PerformanceSectionTest do
         action: "/"
       )
 
-    [{"script", _attributes, payload}] =
-      html |> document() |> Floki.find("figure script[data-chart-payload]")
-
-    [_day, pointer | _rest] =
-      payload |> Enum.join() |> Jason.decode!() |> Map.fetch!("points") |> List.last()
-
+    [_day, pointer | _rest] = List.last(chart_payload(html, "figure")["points"])
     assert pointer =~ "Late Bench +10.0% since #{first}"
 
     info = text(html, "[data-role='section-info']")

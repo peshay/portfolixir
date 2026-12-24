@@ -23,6 +23,7 @@ defmodule PortfolixirWeb.Browser.InfoTipsPlacementTest do
       base_world: 0,
       buy!: 3,
       create_security!: 1,
+      day: 1,
       delivery!: 6,
       deposit!: 3,
       put_quotes!: 2
@@ -61,8 +62,6 @@ defmodule PortfolixirWeb.Browser.InfoTipsPlacementTest do
     args = %{base_url: BrowserWalk.serve!(), source_id: source.id, target_id: target.id}
     assert BrowserWalk.run!(@script, args) == %{"ok" => true}
   end
-
-  defp day(offset), do: Date.add(Date.utc_today(), offset)
 
   # A book with enough days of quotes for Risk to show its figures.
   defp risk_world! do

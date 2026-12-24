@@ -5,7 +5,7 @@ defmodule PortfolixirWeb.LocaleTest do
   # the top bar is live/navigation_test.exs and live/locale_switch_address_test.exs.
   use ExUnit.Case, async: true
 
-  import PortfolixirWeb.PreferenceCookieHelpers, only: [put_preference_cookie: 3]
+  import PortfolixirWeb.PreferenceCookieHelpers, only: [browser_request: 2]
 
   alias PortfolixirWeb.Locale
 
@@ -51,21 +51,12 @@ defmodule PortfolixirWeb.LocaleTest do
   end
 
   defp request(query, cookie, browser, site, stale) do
-    headers =
-      for {name, value} <- [{"accept-language", browser}, {"sec-fetch-site", site}],
-          value,
-          do: {name, value}
-
-    conn =
-      :get
-      |> Plug.Test.conn("/?" <> query)
-      |> Map.put(:secret_key_base, PortfolixirWeb.Endpoint.config(:secret_key_base))
-      |> Plug.Conn.merge_req_headers(headers)
-
-    conn = if cookie, do: put_preference_cookie(conn, "portfolixir_locale", cookie), else: conn
-
-    conn
-    |> Plug.Test.init_test_session(%{"locale" => stale})
+    ("/?" <> query)
+    |> browser_request(
+      cookies: %{"portfolixir_locale" => cookie},
+      headers: [{"accept-language", browser}, {"sec-fetch-site", site}],
+      session: %{"locale" => stale}
+    )
     |> Locale.call(Locale.init([]))
   end
 end

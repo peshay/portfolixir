@@ -17,6 +17,7 @@ defmodule PortfolixirWeb.PortfolioLiveTest do
       buy!: 3,
       category!: 3,
       create_security!: 1,
+      day: 1,
       deposit!: 3,
       put_quotes!: 2,
       put_targets!: 2,
@@ -28,6 +29,7 @@ defmodule PortfolixirWeb.PortfolioLiveTest do
   import PortfolixirWeb.PageHelpers,
     only: [
       attribute: 3,
+      chart_payload: 2,
       controls: 1,
       document: 1,
       money: 1,
@@ -49,17 +51,15 @@ defmodule PortfolixirWeb.PortfolioLiveTest do
   defp seed_world do
     world = base_world(name: "Home", cash_name: "Giro", depot_name: "Depot")
     fund = create_security!(name: "World ETF")
-    deposit!(world, "1000", days_ago(10))
-    buy!(world, fund, quantity: "8", price: "100", date: days_ago(10))
-    put_quotes!(fund, [{days_ago(10), "100"}, {Clock.today(), "110"}])
+    deposit!(world, "1000", day(-10))
+    buy!(world, fund, quantity: "8", price: "100", date: day(-10))
+    put_quotes!(fund, [{day(-10), "100"}, {Clock.today(), "110"}])
 
     core = category!(tree!("Strategy"), "Core", color: "#2563eb")
     assign!(fund, core)
     put_targets!(world, [{core, "0.6"}])
     world
   end
-
-  defp days_ago(days), do: Date.add(Clock.today(), -days)
 
   # User story (#577):
   # As a local portfolio maintainer with more than one internal portfolio,
@@ -69,7 +69,7 @@ defmodule PortfolixirWeb.PortfolioLiveTest do
   test "the total and the return cover every portfolio", %{conn: conn} do
     seed_world()
     second = base_world(name: "Second", cash_name: "Second cash", depot_name: "Second depot")
-    deposit!(second, "500", days_ago(5))
+    deposit!(second, "500", day(-5))
 
     page = open(conn, "/portfolio")
 
@@ -104,11 +104,11 @@ defmodule PortfolixirWeb.PortfolioLiveTest do
       account =
         add_depot(world.portfolio, cash_name: name, depot_name: name, liquidity_role: role)
 
-      deposit!(Map.merge(world, account), amount, days_ago(5))
+      deposit!(Map.merge(world, account), amount, day(-5))
     end
 
     overdrawn = add_depot(world.portfolio, cash_name: "Overdrawn", depot_name: "Overdrawn")
-    book_cash!(Map.merge(world, overdrawn), "removal", "50", days_ago(5))
+    book_cash!(Map.merge(world, overdrawn), "removal", "50", day(-5))
 
     page = open(conn, "/portfolio")
     rows = page |> document() |> Floki.find("#portfolio-cash .cash-table tbody tr")
@@ -171,7 +171,7 @@ defmodule PortfolixirWeb.PortfolioLiveTest do
   } do
     seed_world()
     page = open(conn, "/portfolio")
-    [first, last] = days = [days_ago(10), Clock.today()]
+    [first, last] = days = [day(-10), Clock.today()]
     [from, to] = Enum.map(days, &Date.to_iso8601/1)
 
     chart = "#performance-figure svg.security-chart[role='img']"
@@ -184,8 +184,7 @@ defmodule PortfolixirWeb.PortfolioLiveTest do
     assert texts(page, chart <> " .chart-axis-x") == [from, to]
 
     assert has_element?(page, "#performance-figure [phx-hook='ChartCrosshair']")
-    [payload] = page |> document() |> Floki.find("#performance-figure script[data-chart-payload]")
-    points = payload |> Floki.children() |> to_string() |> Jason.decode!() |> Map.fetch!("points")
+    points = chart_payload(page, "#performance-figure")["points"]
     assert length(points) == 11
     assert [^from, "0.0% · 1,000.00 EUR" | _place] = hd(points)
     assert [^to, "+8.0% · 1,080.00 EUR" | _place] = List.last(points)
