@@ -23,6 +23,7 @@ defmodule Portfolixir.ClassificationsJournalTest do
   alias Portfolixir.Classifications.Assignment
   alias Portfolixir.Classifications.Category
   alias Portfolixir.Classifications.Classification
+  alias Portfolixir.Interleave
   alias Portfolixir.Journal
   alias Portfolixir.Repo
   alias Portfolixir.StoredRows
@@ -233,6 +234,63 @@ defmodule Portfolixir.ClassificationsJournalTest do
 
       assert Enum.sort(for(e <- written, do: {e.operation, e.after["security_id"]})) ==
                [create: new.id, update: s2.id]
+    end
+
+    # User story:
+    # As the operator filing a new security while my agent files it too,
+    # I want the journal to read as if one of us had come after the other,
+    # so that no move is recorded as a second creation.
+    #
+    # Acceptance criteria:
+    # - The agent files the security between the operator's read, which finds
+    #   no assignment, and the operator's write. The operator's category
+    #   stands, alone or in a batch.
+    # - One create is journaled, the agent's. For another category the
+    #   operator's entry is an update with the agent's category before; for
+    #   the same category there is none.
+    test "of two first assignments the later one is a move, or nothing",
+         %{cls: cls, core: core, satellite: satellite} do
+      owner = Actor.owner_ui()
+      agent = Actor.api_token_rw("synthetic-agent")
+      read? = &match?(%{source: "security_category_assignments"}, &1)
+      alone = &Classifications.assign_security(owner, &1, cls.id, &2)
+      batch = &Classifications.assign_securities(owner, [&1], cls.id, &2)
+      created = {:create, nil, core.id}
+      moved = {:update, core.id, satellite.id}
+
+      rows = [
+        {"another category", alone, satellite, [created, moved]},
+        {"another category, in a batch", batch, satellite, [created, moved]},
+        {"the same category", alone, core, [created]},
+        {"the same category, in a batch", batch, core, [created]}
+      ]
+
+      read =
+        for {name, file, category, _journaled} <- rows do
+          security = WorldFixtures.create_security!(name: name, ticker: nil)
+
+          {answer, {:ok, first}} =
+            Interleave.run(
+              read?,
+              fn -> Classifications.assign_security(agent, security.id, cls.id, core.id) end,
+              fn -> file.(security.id, category.id) end
+            )
+
+          stored = Classifications.get_assignment(security.id, cls.id)
+
+          entries =
+            for e <- Journal.list_entries(resource_type: "security_category_assignment"),
+                e.after["security_id"] == security.id,
+                do: {e.operation, e.before["category_id"], e.after["category_id"]}
+
+          {name, elem(answer, 0), stored.id == first.id, stored.category_id, Enum.sort(entries)}
+        end
+
+      assert read ==
+               for(
+                 {name, _, category, journaled} <- rows,
+                 do: {name, :ok, true, category.id, journaled}
+               )
     end
 
     test "unassign_security/3 on an unassigned security is a no-op", %{cls: cls, s2: s2} do

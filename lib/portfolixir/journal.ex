@@ -68,7 +68,10 @@ defmodule Portfolixir.Journal do
   records no entry: the step answers `:unchanged` (E25 S6, G02). So does a
   `delete` whose before-image, read by its `:before_step` under the write's
   lock, is none: there was nothing to delete (#953, a position override
-  cleared where the position already inherits).
+  cleared where the position already inherits). So does a `create` whose insert
+  yielded to a row another writer stored first (`on_conflict: :nothing`, which
+  answers a row without an id): it wrote nothing, and its caller goes on with
+  the stored row.
 
   **The before-image is read under a lock** (E25 S6, F49). When `:before` is
   a stored row (a schema struct with an id) of an `update`, a `delete` or an
@@ -307,6 +310,10 @@ defmodule Portfolixir.Journal do
   # (`:before_step`) and found none deleted nothing: no entry, and no derived
   # basis bumped (#953, G02). A delete given no image at all keeps its entry.
   defp unchanged?(:delete, nil, _record, true = _imaged?), do: true
+
+  # An insert that yielded to a stored row (`on_conflict: :nothing`): every row
+  # Ecto inserts comes back with its id.
+  defp unchanged?(:create, _before, %schema{id: nil}, _imaged?), do: ecto_schema?(schema)
 
   defp unchanged?(_operation, _before, _record, _imaged?), do: false
 

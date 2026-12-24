@@ -865,7 +865,9 @@ defmodule Portfolixir.Classifications do
   # one entry per affected security, including in the bulk path). An existing
   # pair is updated from its locked row, so the category it already has is no
   # change: no write, `updated_at` as stored, no entry (ADR-0017, as amended in
-  # Sprint 16).
+  # Sprint 16). A pair another writer files after the read here is one, too: the
+  # insert waits for that writer and yields to its row (no entry), and the
+  # second read finds the row.
   defp upsert_assignment(actor, security_id, classification_id, category_id) do
     attrs = %{
       security_id: security_id,
@@ -885,11 +887,18 @@ defmodule Portfolixir.Classifications do
     )
     |> Repo.transaction()
     |> assignment_result()
+    |> case do
+      {:ok, %Assignment{id: nil}} ->
+        upsert_assignment(actor, security_id, classification_id, category_id)
+
+      result ->
+        result
+    end
   end
 
   defp write_assignment(nil, attrs) do
     Multi.insert(Multi.new(), :assignment, Assignment.changeset(%Assignment{}, attrs),
-      on_conflict: {:replace, [:category_id, :updated_at]},
+      on_conflict: :nothing,
       conflict_target: [:security_id, :classification_id]
     )
   end
