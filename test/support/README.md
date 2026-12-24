@@ -26,7 +26,7 @@ A test `use`s a case and imports the functions it needs with `only:`.
 | `fields/1`, `input/2`, `choices/2`, `said/1` | `PortfolixirWeb.BookingDrawer` | The fields its form has, what one holds, what a select offers; what the page says after a save. |
 | `item/4,5`, `stacked/1`, `every_kind_stacked/0`, `dashboard!/2` | `Portfolixir.DashboardFixtures` | A widget's place in a layout, a layout of widgets one under the other, every kind in every size on such layouts, a stored dashboard. |
 | `overview_at_m!/0`, `overview_until_sprint33!/0` | `Portfolixir.DashboardFixtures` | The Overview as earlier releases stored it. |
-| `load_seed!/0`, `seed_output!/0`, `render_board/1` | `PortfolixirWeb.ReviewSeedBoard` | The review seed in the test's database, what it printed, and the wait for a dashboard drawn over it. |
+| `load_seed!/0,1`, `seed_output!/0,1`, `render_board/1` | `PortfolixirWeb.ReviewSeedBoard` | The review seed in the test's database, what it printed, also as a run on another day, and the wait for a dashboard drawn over it. |
 | `assert_parity/3`, `assert_section/2`, `assert_empty/2` | `PortfolixirWeb.MergeFlowsCase` | The flow section of a merge preview against the API's `flow_changes`. |
 | `answer/3` | `PortfolixirWeb.MergeFlowsCase` | A choice of a merge dialog, answered by the card that says it. |
 | `events/1`, `param_keys/1`, `catch_all_event?/1`, `event_names/1` | `PortfolixirWeb.LiveSource` | The events a LiveView's source handles, and their names however its clauses spell them. |

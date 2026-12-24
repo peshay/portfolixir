@@ -18,6 +18,7 @@ defmodule Portfolixir.ReviewSeedTest do
   alias Portfolixir.Catalog.Quote
   alias Portfolixir.Catalog.Security
   alias Portfolixir.Classifications
+  alias Portfolixir.Clock
   alias Portfolixir.Crashes
   alias Portfolixir.DataCase
   alias Portfolixir.Imports
@@ -46,20 +47,21 @@ defmodule Portfolixir.ReviewSeedTest do
   end
 
   # User story (#1126):
-  # As the reviewer re-running the review seed on a seeded database, after
-  # a migration, as its header advises,
+  # As the reviewer re-running the review seed on a seeded database, days
+  # later and after a migration, as its header advises,
   # I want the second run to leave the database as it is,
-  # so that the screenshots and walkthroughs show the figures a fresh
-  # database shows.
+  # so that the screenshots and walkthroughs show the figures the first run
+  # showed.
   #
   # Acceptance criteria:
-  # - A second run leaves every table saying what it said: every quote, date
-  #   and close, is that of the first run, also for the securities the seed's
-  #   later steps create after its quote step ran; no security, booking,
-  #   account, rule, statement or plan version is added, no choice changed.
+  # - A second run on a later day leaves every table saying what it said:
+  #   every quote and exchange rate, date and figure, is that of the first
+  #   run, though each is dated from the day of the run that wrote it; no
+  #   security, booking, note, event, account, rule, statement or plan
+  #   version is added, no choice changed.
   # - It may write a row again as it is, so ids and times are not compared,
   #   and the journal and the data versions record that it ran.
-  test "a second run of the review seed adds and changes nothing" do
+  test "a second run of the review seed, days later, adds and changes nothing" do
     first = contents()
     # There is something to leave alone.
     assert Repo.exists?(Quote) and Repo.exists?(Transaction)
@@ -70,7 +72,7 @@ defmodule Portfolixir.ReviewSeedTest do
 
     second =
       try do
-        ReviewSeedBoard.load_seed!()
+        Clock.today() |> Date.add(3) |> ReviewSeedBoard.load_seed!()
         contents()
       after
         savepoint!("ROLLBACK TO SAVEPOINT first_run")
