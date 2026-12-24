@@ -269,9 +269,8 @@ defmodule Portfolixir.Derived.BlastRadius do
   a price currency apart from its security's, and the walk converts its lot
   price and its flow in that currency (ADR-0039, amendment of 2026-12-03).
   A portfolio that touches no currency but its base is never converted, so a
-  rate cannot move it.
-  `test/portfolixir/portfolios/performance_blast_radius_test.exs` requires all
-  three sets.
+  rate cannot move it. `test/portfolixir/derived/blast_radius_test.exs`
+  requires all three sets.
   """
   @spec for_exchange_rate() :: radius()
   def for_exchange_rate do

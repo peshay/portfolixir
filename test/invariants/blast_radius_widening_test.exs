@@ -27,10 +27,9 @@ defmodule Portfolixir.Invariants.BlastRadiusWideningTest do
   #   `:all`. This is read from the source, whatever the clause is written like.
   #
   # The exchange-rate resolver takes no argument, so it has no record to fail
-  # on: the three currency sets it reads are held by a portfolio of each in
-  # `test/portfolixir/portfolios/performance_blast_radius_test.exs`, and the
-  # foreign security's by any kind of booking in
-  # `test/portfolixir/derived/blast_radius_test.exs`.
+  # on: `test/portfolixir/derived/blast_radius_test.exs` holds the three currency
+  # sets it reads by a portfolio of each, and the foreign security's by any kind
+  # of booking.
 
   @source "lib/portfolixir/derived/blast_radius.ex"
 
