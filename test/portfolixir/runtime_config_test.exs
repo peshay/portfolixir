@@ -349,12 +349,12 @@ defmodule Portfolixir.RuntimeConfigTest do
     dir = tmp_dir!()
     path = Path.join([dir, "build", "dev_secret_key_base"])
 
-    for unset <- [nil, "", "  "] do
+    for {what, unset} <- [{"no variable", nil}, {"an empty one", ""}, {"a blank one", "  "}] do
       key = RuntimeConfig.dev_secret_key_base!(unset, path)
-      assert byte_size(key) >= 64
-      assert key == String.trim(File.read!(path))
+      assert byte_size(key) >= 64, what
+      assert key == String.trim(File.read!(path)), what
       # The same key on every start.
-      assert RuntimeConfig.dev_secret_key_base!(unset, path) == key
+      assert RuntimeConfig.dev_secret_key_base!(unset, path) == key, what
     end
 
     assert Bitwise.band(File.stat!(path).mode, 0o777) == 0o600

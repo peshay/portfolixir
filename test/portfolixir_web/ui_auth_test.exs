@@ -48,18 +48,22 @@ defmodule PortfolixirWeb.UiAuthTest do
   #   logos are open, and the login page says so instead of offering a form.
   # - No password is right then, not even an empty one.
   test "with no password configured nothing changes", %{conn: conn} do
-    for unset <- [nil, ""] do
+    logo = "/security_logos/#{store_logo!()}"
+
+    for {what, unset} <- [{"no password", nil}, {"an empty password", ""}] do
       Application.put_env(:portfolixir, :ui_password, unset)
 
-      assert conn |> get("/") |> html_response(200)
-      assert {:ok, _view, _html} = live(conn, "/portfolio")
-      assert conn |> get("/security_logos/#{store_logo!()}") |> response(200)
+      for path <- ["/", "/portfolio", logo, "/login"],
+          do: assert({what, path, get(conn, path).status} == {what, path, 200})
+
+      assert match?({:ok, _view, _html}, live(conn, "/portfolio")), what
 
       html = conn |> get("/login") |> html_response(200)
-      refute html =~ ~s(name="session[password]")
-      assert html =~ "PORTFOLIXIR_UI_PASSWORD"
+      refute html =~ ~s(name="session[password]"), what
+      assert html =~ "PORTFOLIXIR_UI_PASSWORD", what
 
-      for candidate <- ["anything", "", nil], do: refute(UiAuth.valid_password?(candidate))
+      for candidate <- ["anything", "", nil],
+          do: refute(UiAuth.valid_password?(candidate), "#{what}: #{inspect(candidate)}")
     end
   end
 
