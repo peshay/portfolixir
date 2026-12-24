@@ -52,7 +52,9 @@ defmodule Portfolixir.Invariants.ImportHashWritersTest do
   #
   # Acceptance criteria:
   # - The functions that cast `:import_hash`, or call
-  #   `Transaction.import_changeset/2`, are exactly the expected set.
+  #   `Transaction.import_changeset/2`, are exactly the expected set, whether
+  #   the cast names the field in place, in a sigil, in an attribute or in a
+  #   function of the module.
   # - No code writes `import_hash` through put_change/force_change/change,
   #   an insert_all/update_all, a `%Transaction{}` struct literal or update
   #   naming it, or a raw SQL INSERT or UPDATE; and no code bulk-writes the
@@ -85,6 +87,32 @@ defmodule Portfolixir.Invariants.ImportHashWritersTest do
   end
 
   # The sweep must not pass vacuously: it finds a writer in a sample source.
+  test "a cast of the hash is found however its fields are listed" do
+    for {what, fields, writer?} <- [
+          {"a list", "[:amount, :import_hash]", true},
+          {"a sigil", "~w(amount import_hash)a", true},
+          {"an attribute's sigil", "@hashed", true},
+          {"an attribute built on another", "@all", true},
+          {"a function of the module", "hashed()", true},
+          {"lists put together", "@plain ++ @hashed", true},
+          {"the fields without it", "@plain", false}
+        ],
+        cast <- ["cast(tx, attrs, FIELDS)", "tx |> Ecto.Changeset.cast(attrs, FIELDS)"] do
+      source = """
+      defmodule Sample do
+        @plain ~w(amount type)a
+        @hashed ~w(amount import_hash)a
+        @all @plain ++ @hashed
+        def changeset(tx, attrs), do: #{String.replace(cast, "FIELDS", fields)}
+        defp hashed, do: [:type | @hashed]
+      end
+      """
+
+      found = writers_in_source("sample.ex", source)
+      assert found == if(writer?, do: [{"sample.ex", :changeset, :casts}], else: []), what
+    end
+  end
+
   test "the source sweep finds a writer and a side write in a sample" do
     sample = """
     defmodule Sample do
@@ -203,6 +231,7 @@ defmodule Portfolixir.Invariants.ImportHashWritersTest do
       def b(actor, attrs), do: Portfolixir.Lifecycle.retire_import_hash(actor, attrs)
       def c(actor, row), do: MergeWriter.retire_hash(actor, row, 1, :internal_transfer, nil)
       def d(attrs), do: Other.changeset(attrs)
+      def e(attrs), do: changeset(attrs)
     end
     """
 
@@ -213,25 +242,56 @@ defmodule Portfolixir.Invariants.ImportHashWritersTest do
            ]
   end
 
+  test "a retiring function called by its name alone is found where that name is known" do
+    for {what, source, found} <- [
+          {"a call in its own module",
+           "defmodule Portfolixir.Lifecycle do\ndef drop(actor, row), do: retire_import_hash(actor, row)\nend",
+           [:retire_import_hash]},
+          {"a capture in its own module",
+           "defmodule Portfolixir.Lifecycle.MergeWriter do\ndef drop(rows), do: Enum.each(rows, &retire_hash/5)\nend",
+           [:retire_hash]},
+          {"a call through __MODULE__",
+           "defmodule Portfolixir.Lifecycle.MergeWriter do\ndef drop(actor, row), do: __MODULE__.retire_hash(actor, row, 1, :gone, nil)\nend",
+           [:retire_hash]},
+          {"an import",
+           "defmodule Portfolixir.Ledger do\nimport Portfolixir.Lifecycle.MergeWriter\ndef drop(actor, row), do: retire_hash(actor, row, 1, :gone, nil)\nend",
+           [:retire_hash]},
+          {"another name for the module",
+           "defmodule Portfolixir.Ledger do\nalias Portfolixir.Lifecycle, as: Life\ndef drop(actor, row), do: Life.retire_import_hash(actor, row)\nend",
+           [:retire_import_hash]},
+          {"a function of that name elsewhere",
+           "defmodule Portfolixir.Other do\ndef drop(actor, row), do: retire_hash(actor, row)\nend",
+           []}
+        ] do
+      assert retire_paths_in_source("sample.ex", source) ==
+               Enum.map(found, &{"sample.ex", :drop, &1}),
+             what
+    end
+  end
+
   # --- the source sweep -------------------------------------------------------
 
   defp writers_in(path), do: writers_in_source(path, LibSource.read!(path))
 
   defp writers_in_source(path, source) do
-    ast = LibSource.parse!(source)
-    attributes = LibSource.attributes(ast)
+    ast = SourceAliases.resolve(source)
+    by_name = by_name(ast)
 
     ast
     |> LibSource.defs()
     |> Enum.flat_map(fn {name, _head, body} ->
-      calls = if calls_import_changeset?(body), do: [{path, name, :import_changeset}], else: []
-      casts = if casts_import_hash?(body, attributes), do: [{path, name, :casts}], else: []
+      calls =
+        if calls?(body, :Transaction, :import_changeset, by_name),
+          do: [{path, name, :import_changeset}],
+          else: []
+
+      casts = if casts_import_hash?(body, ast), do: [{path, name, :casts}], else: []
       calls ++ casts
     end)
     |> Enum.uniq()
   end
 
-  # The calls that retire a hash, by the last segment of the module's alias.
+  # The calls that retire a hash, by the last segment of the module's name.
   @retire_calls [
     {:RetiredImportHash, :changeset},
     {:Lifecycle, :retire_import_hash},
@@ -243,18 +303,35 @@ defmodule Portfolixir.Invariants.ImportHashWritersTest do
   # `{path, function, called}` for every function whose body makes one of
   # the calls above.
   defp retire_paths_in_source(path, source) do
-    source
-    |> LibSource.parse!()
+    ast = SourceAliases.resolve(source)
+    by_name = by_name(ast)
+
+    ast
     |> LibSource.defs()
     |> Enum.flat_map(fn {name, _head, body} ->
-      for {module, fun} <- @retire_calls, remote_call?(body, module, fun), do: {path, name, fun}
+      for {module, fun} <- @retire_calls,
+          calls?(body, module, fun, by_name),
+          do: {path, name, fun}
     end)
     |> Enum.uniq()
   end
 
-  defp remote_call?(body, module, fun) do
+  # The modules whose functions a source calls by the function's name alone: its
+  # own and those it imports, by the last segment of each name.
+  defp by_name(ast) do
+    for {form, _, [{:__aliases__, _, segments} | _]} <- LibSource.nodes(ast),
+        form in [:defmodule, :import],
+        do: List.last(segments)
+  end
+
+  # Whether a body calls or captures `module.fun`, by the module's name or, where
+  # `by_name` holds the module, by the function's alone.
+  defp calls?(body, module, fun, by_name) do
     LibSource.found?(body, fn
       {{:., _, [{:__aliases__, _, segments}, ^fun]}, _, _args} -> List.last(segments) == module
+      {{:., _, [{:__MODULE__, _, _}, ^fun]}, _, _args} -> module in by_name
+      {^fun, _, args} when is_list(args) -> module in by_name
+      {:/, _, [{^fun, _, context}, _arity]} when is_atom(context) -> module in by_name
       _other -> false
     end)
   end
@@ -347,39 +424,39 @@ defmodule Portfolixir.Invariants.ImportHashWritersTest do
       string =~ ~r/\bUPDATE\s+\w+\s+SET\b[^;]*\bimport_hash\b/
   end
 
-  defp calls_import_changeset?(body) do
+  defp casts_import_hash?(body, ast) do
     LibSource.found?(body, fn
-      {{:., _, [{:__aliases__, _, segments}, :import_changeset]}, _, _args} ->
-        List.last(segments) == :Transaction
-
-      _other ->
-        false
-    end)
-  end
-
-  defp casts_import_hash?(body, attributes) do
-    LibSource.found?(body, fn
-      {:cast, _, [_data, _params, fields | _]} -> cast_fields_mention?(fields, attributes)
-      {:cast, _, [_params, fields | _]} -> cast_fields_mention?(fields, attributes)
-      {{:., _, [_changeset, :cast]}, _, args} -> cast_fields_mention?(args, attributes)
+      {:cast, _, [_data, _params, fields | _]} -> lists_import_hash?(fields, ast)
+      {:cast, _, [_params, fields | _]} -> lists_import_hash?(fields, ast)
+      {{:., _, [_changeset, :cast]}, _, args} -> lists_import_hash?(args, ast)
       _other -> false
     end)
   end
 
-  defp cast_fields_mention?(fields, attributes) do
-    LibSource.found?(fields, fn
-      :import_hash -> true
-      {:@, _, [{name, _, context}]} when is_atom(context) -> attribute_mentions?(attributes, name)
-      _other -> false
+  # A cast's fields name the hash themselves, or in an attribute or a function
+  # of the module that they name, or that one names.
+  defp lists_import_hash?(fields, ast) do
+    attributes = LibSource.attributes(ast)
+    functions = Enum.group_by(LibSource.defs(ast), &elem(&1, 0), &elem(&1, 2))
+    fields |> named([], Map.merge(functions, attributes)) |> mentions_import_hash?()
+  end
+
+  # `tree` and every tree of `sources` it names, directly or through another.
+  defp named(tree, seen, sources) do
+    names =
+      for {name, _, args} <- LibSource.nodes(tree),
+          is_atom(args) or args == [],
+          is_map_key(sources, name) and name not in seen,
+          uniq: true,
+          do: name
+
+    [tree | Enum.map(names, &named(sources[&1], names ++ seen, sources))]
+  end
+
+  defp mentions_import_hash?(ast) do
+    LibSource.found?(ast, fn
+      {:sigil_w, _, [{:<<>>, _, [words]}, _modifiers]} -> "import_hash" in String.split(words)
+      node -> node == :import_hash
     end)
   end
-
-  defp attribute_mentions?(attributes, name) do
-    case Map.fetch(attributes, name) do
-      {:ok, value} -> mentions_import_hash?(value)
-      :error -> false
-    end
-  end
-
-  defp mentions_import_hash?(ast), do: LibSource.found?(ast, &(&1 == :import_hash))
 end
