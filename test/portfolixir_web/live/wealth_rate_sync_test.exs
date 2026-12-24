@@ -11,7 +11,7 @@ defmodule PortfolixirWeb.WealthRateSyncTest do
   import Phoenix.LiveViewTest
 
   import Portfolixir.WorldFixtures,
-    only: [base_world: 0, create_security!: 1, delivery!: 6, put_quote!: 3]
+    only: [base_world: 0, cash!: 3, create_security!: 1, delivery!: 6, deposit!: 4, put_quote!: 3]
 
   import PortfolixirWeb.PageHelpers, only: [attribute: 3, open: 2, settle: 1, text: 2]
 
@@ -53,6 +53,9 @@ defmodule PortfolixirWeb.WealthRateSyncTest do
     share = create_security!(name: "Dollar Share", currency: "USD")
     delivery!(world, "inbound_delivery", share, "5", yesterday(), currency_code: "USD")
     put_quote!(share, yesterday(), "120")
+
+    dollars = cash!(world.portfolio, "Dollar Cash", "USD")
+    deposit!(%{world | cash: dollars}, "60", yesterday(), currency: "USD")
     :ok
   end
 
@@ -83,8 +86,8 @@ defmodule PortfolixirWeb.WealthRateSyncTest do
 
   # User story (issues #432, #792; UAT fix rounds; #1366, the lifecycle
   # audit's #32; ADR-0059 §9):
-  # As a local portfolio maintainer with a position no stored rate converts,
-  # whose exchange-rate provider counts my requests,
+  # As a local portfolio maintainer with a position and an account no stored
+  # rate converts, whose exchange-rate provider counts my requests,
   # I want the note about it to fetch the rates, and to say that it runs, that
   # it is done and when,
   # so that the totals are whole without leaving the page or waiting for the
@@ -95,9 +98,11 @@ defmodule PortfolixirWeb.WealthRateSyncTest do
   #   the event pushed past it asks the provider nothing.
   # - Then the button confirms for a moment, still off, beside the number of
   #   rates and the time, and is ready again.
-  # - A sync that brings the missing rate settles the note.
+  # - A sync that brings the missing rate settles the notes: the totals count
+  #   the position and the account, and nothing is said to be left out.
   test "the button says that the sync runs and that it is done, and asks once", %{conn: conn} do
     page = open(conn, "/portfolio")
+    assert has_element?(page, "[data-role='dq-unvalued-cash']", "Dollar Cash (60.00 USD)")
     assert button(page) == {"Sync exchange rates", false}
 
     page |> element(@button) |> render_click()
@@ -118,9 +123,9 @@ defmodule PortfolixirWeb.WealthRateSyncTest do
 
     page |> element(@button) |> render_click()
     answer!(page, {:ok, [rate("USD", "1.2")]})
-    refute has_element?(page, @note)
-    # 5 × 120 USD at 1.2.
-    assert text(page, "#kpi-total strong") == "500.00 EUR"
+    refute has_element?(page, "#portfolio-data-quality")
+    # 5 × 120 USD and 60 USD at 1.2.
+    assert text(page, "#kpi-total strong") == "550.00 EUR"
   end
 
   # User story (issue #432, UAT fix round):
