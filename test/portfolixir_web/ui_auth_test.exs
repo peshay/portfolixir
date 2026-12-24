@@ -14,6 +14,7 @@ defmodule PortfolixirWeb.UiAuthTest do
   alias Plug.Conn
   alias Plug.Crypto.KeyGenerator
   alias Portfolixir.Auth.Throttle
+  alias Portfolixir.BootConfig
   alias PortfolixirWeb.UiAuth
 
   @password "correct-horse-battery-staple"
@@ -65,6 +66,22 @@ defmodule PortfolixirWeb.UiAuthTest do
       for candidate <- ["anything", "", nil],
           do: refute(UiAuth.valid_password?(candidate), "#{what}: #{inspect(candidate)}")
     end
+  end
+
+  # User story (ADR-0045 §1; #777):
+  # As the operator who sets PORTFOLIXIR_UI_PASSWORD in the instance's
+  # environment, and PORTFOLIXIR_SESSION_DAYS beside it,
+  # I want the web UI to take both from there,
+  # so that one variable switches the login on and nothing else has to be
+  # configured. That Compose hands both on is compose_test.exs's subject.
+  test "the password and the login's days come from the environment", %{conn: conn} do
+    Application.put_env(:portfolixir, :ui_password, nil)
+    env = %{"PORTFOLIXIR_UI_PASSWORD" => @password, "PORTFOLIXIR_SESSION_DAYS" => "7"}
+
+    BootConfig.with_env(env, fn ->
+      assert redirected_to(get(conn, "/portfolio")) == "/login?to=%2Fportfolio"
+      assert log_in(conn).resp_cookies["_portfolixir_key"][:max_age] == 7 * @day
+    end)
   end
 
   # User story (#777; E25 S1, F02):
