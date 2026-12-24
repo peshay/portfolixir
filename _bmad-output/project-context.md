@@ -228,8 +228,8 @@ What agents must know beyond "run the gates":
 - **Repository language is English** for ALL artifacts — commits, PRs, issues,
   ADRs, docs, code comments (repo contract, PR #341).
 - **`docs/` is a published Jekyll site** (GitHub Pages): pages need YAML
-  frontmatter, internal links use `.html` (not `.md`), `docs_test.exs` asserts
-  on required files. User-visible changes update `product-documentation.md`.
+  frontmatter, internal links use `.html` (not `.md`), and
+  `docs_site_test.exs` holds both. User-visible changes update `product-documentation.md`.
 - **Coverage runs via Codecov** (`mix coveralls.json` → codecov-action,
   `fail_ci_if_error: true`). There is deliberately **no 100% goal** (decided
   2026-06-11, supersedes the earlier #314 comment): targets ratchet up per

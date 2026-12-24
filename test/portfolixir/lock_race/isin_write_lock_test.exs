@@ -16,15 +16,16 @@ defmodule Portfolixir.LockRace.IsinWriteLockTest do
   # Every name, figure and identifier is synthetic.
   use ExUnit.Case, async: false
 
+  import Portfolixir.PPExport, only: [isin: 2, json: 1, parse!: 1, purchase: 4]
+  import Portfolixir.WorldFixtures, only: [portfolio!: 1]
+
   alias Portfolixir.Actor
   alias Portfolixir.Catalog
   alias Portfolixir.Catalog.IdentifierAliases
-  alias Portfolixir.Catalog.Isin
   alias Portfolixir.Catalog.Security
   alias Portfolixir.Imports
   alias Portfolixir.Imports.Applier.Result
   alias Portfolixir.LockRace
-  alias Portfolixir.Portfolios
   alias Portfolixir.Repo
 
   @moduletag :lock_race
@@ -61,8 +62,8 @@ defmodule Portfolixir.LockRace.IsinWriteLockTest do
     a = %{"name" => "Synthetic Fund A", "isin" => isin("XD", 1), "currency" => "EUR"}
     b = %{"name" => "Synthetic Fund B", "isin" => isin("XD", 2), "currency" => "EUR"}
 
-    one = parse!([buy("One", "2026-02-02", a), buy("One", "2026-02-03", b)])
-    two = parse!([buy("Two", "2026-02-02", b), buy("Two", "2026-02-03", a)])
+    one = export!([buy("One", "2026-02-02", a), buy("One", "2026-02-03", b)])
+    two = export!([buy("Two", "2026-02-02", b), buy("Two", "2026-02-03", a)])
 
     {first_result, second_result} =
       LockRace.race!(
@@ -99,7 +100,7 @@ defmodule Portfolixir.LockRace.IsinWriteLockTest do
     y_isin = isin("XE", 2)
     y = %{"name" => "Synthetic New Y", "isin" => y_isin, "currency" => "EUR"}
 
-    file = parse!([buy("Three", "2026-03-02", ref(x)), buy("Three", "2026-03-03", y)])
+    file = export!([buy("Three", "2026-03-02", ref(x)), buy("Three", "2026-03-03", y)])
 
     {imported, changed} =
       LockRace.race!(
@@ -129,7 +130,7 @@ defmodule Portfolixir.LockRace.IsinWriteLockTest do
     new_isin = isin("XE", 4)
     renamed = %{"name" => "Synthetic Stored Z", "isin" => new_isin, "currency" => "EUR"}
 
-    file = parse!([buy("Four", "2026-03-02", ref(x)), buy("Four", "2026-03-03", renamed)])
+    file = export!([buy("Four", "2026-03-02", ref(x)), buy("Four", "2026-03-03", renamed)])
 
     {changed, imported} =
       LockRace.race!(
@@ -179,6 +180,38 @@ defmodule Portfolixir.LockRace.IsinWriteLockTest do
     assert Repo.get!(Security, security.id).isin == c
   end
 
+  # User story:
+  # As the operator recording an ISIN change of a security while an edit of
+  # its ISIN is being stored,
+  # I want every ISIN writer to take the ISIN write locks before the
+  # security's row,
+  # so that the two queue and neither is aborted by a deadlock.
+  #
+  # Acceptance criteria:
+  # - The security stored under ISIN A; an edit onto B held right after its
+  #   first lock, an ISIN change back onto A run into it: the change waits
+  #   for the edit, and neither deadlocks.
+  # - Both land in order: the change records B, the ISIN the edit stored, as
+  #   the former one, and the security carries A.
+  test "an ISIN change waits for an ISIN edit and records the edited ISIN as the former one",
+       %{db: db} do
+    a = isin("XE", 5)
+    b = isin("XE", 6)
+    security = security!("Synthetic Edited AG", a)
+
+    {edited, changed} =
+      LockRace.race!(
+        db,
+        {fn -> Catalog.update_security(Actor.owner_ui(), security, %{isin: b}) end,
+         &LockRace.lock?/1},
+        fn -> Catalog.record_isin_change(Actor.owner_ui(), security, a) end
+      )
+
+    assert {:ok, %Security{isin: ^b}} = edited
+    assert {:ok, %{security: %{isin: ^a}, alias: %{former_isin: ^b}}} = changed
+    assert Repo.get!(Security, security.id).isin == a
+  end
+
   # --- the world ---------------------------------------------------------------------
 
   # A synthetic ISIN whose write-lock key, in the database-wide scope the
@@ -205,13 +238,6 @@ defmodule Portfolixir.LockRace.IsinWriteLockTest do
     end
   end
 
-  defp portfolio!(name) do
-    {:ok, portfolio} =
-      Portfolios.create_portfolio(Actor.owner_ui(), %{name: name, base_currency_code: "EUR"})
-
-    portfolio
-  end
-
   defp security!(name, isin) do
     {:ok, security} =
       Catalog.create_security(Actor.owner_ui(), %{name: name, isin: isin, currency_code: "EUR"})
@@ -222,31 +248,16 @@ defmodule Portfolixir.LockRace.IsinWriteLockTest do
   defp ref(%Security{} = security),
     do: %{"name" => security.name, "isin" => security.isin, "currency" => "EUR"}
 
-  # A synthetic ISIN with a valid check digit.
-  defp isin(prefix, n) do
-    base = prefix <> String.pad_leading(Integer.to_string(n), 9, "0")
-    Enum.find_value(0..9, fn d -> if Isin.valid?(base <> "#{d}"), do: base <> "#{d}" end)
-  end
+  # A purchase of one share of `security`, the file's own map, in the depot
+  # and on the account named after `prefix`.
+  defp buy(prefix, date, security),
+    do:
+      purchase(
+        {"#{prefix} Synthetic Depot", "#{prefix} Synthetic Cash"},
+        security,
+        {"1", "100.00"},
+        date
+      )
 
-  defp num(digits), do: Jason.Fragment.new(digits)
-
-  defp buy(prefix, date, security) do
-    %{
-      "type" => "PURCHASE",
-      "account" => "#{prefix} Synthetic Cash",
-      "portfolio" => "#{prefix} Synthetic Depot",
-      "date" => date,
-      "time" => "10:00",
-      "currency" => "EUR",
-      "amount" => num("100.00"),
-      "shares" => num("1"),
-      "security" => security
-    }
-  end
-
-  defp parse!(rows) do
-    body = Jason.encode!(%{"version" => 1, "transactions" => rows})
-    {:ok, preview} = Imports.parse_portfolio_performance(body, filename: "synthetic.json")
-    preview
-  end
+  defp export!(rows), do: parse!(json(rows))
 end

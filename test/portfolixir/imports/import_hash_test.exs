@@ -97,72 +97,30 @@ defmodule Portfolixir.Imports.ImportHashTest do
     refute ImportHash.compute(entry, 42) == @deposit_hash_sprint15
   end
 
-  # User story (ADR-0053 §3, K2; risk-tier: idempotency):
-  # As the operator who imported a Portfolio Performance CSV before the
-  # importer booked its Gesamtpreis,
-  # I want the content hash to keep reading the amount it read then, the
-  # file's Betrag, whatever cash the row now books,
+  # User story (ADR-0053 §3, A3, K2 and K10; risk-tier: idempotency):
+  # As the operator who imported a Portfolio Performance export before the
+  # importer changed the cash or the price such a row books,
+  # I want the content hash to keep reading the figure it read then,
+  # whatever the row now books,
   # so that dropping the same file again books nothing twice.
   #
   # Acceptance criteria:
-  # - An entry carrying a hash amount is hashed over it, never over the cash
-  #   it books: a buy booking 1505.00 whose Betrag was 1502.50 keeps the hash
-  #   the Sprint 15 formula gave the row that booked 1502.50.
-  # - An entry without a hash amount (a split-off refund, an entry built by
-  #   hand) is hashed over its booked amount, as before.
-  # - The legacy hash of a separator-bearing row reads the same input.
-  test "the hash reads the entry's hash amount, and its booked amount when it has none" do
-    rebooked = %{
-      buy()
-      | gross_amount: Decimal.new("1505.00"),
-        hash_amount: Decimal.new("1502.50")
-    }
+  # - An entry carrying a hash amount or a hash price is hashed over it, never
+  #   over the cash or the price it books; its legacy hash reads the same.
+  # - An entry without one (a split-off refund, an entry built by hand) is
+  #   hashed over the figure it books.
+  test "the hash reads the figure the file was hashed with, else the one the row books" do
+    for stored <- [buy(), buy_in("Depot|A", "Cash")],
+        {booked, now, hashed, before} <- [
+          {:gross_amount, "1505.00", :hash_amount, "1502.50"},
+          {:price, "150.00", :hash_price, "150.25"}
+        ] do
+      rebooked = %{stored | booked => Decimal.new(now), hashed => Decimal.new(before)}
 
-    assert ImportHash.compute(rebooked, 42) == @buy_hash_sprint15
-    assert ImportHash.compute(%{buy() | hash_amount: nil}, 42) == @buy_hash_sprint15
+      assert ImportHash.compute(rebooked, 42) == ImportHash.compute(stored, 42)
+      assert ImportHash.legacy(rebooked, 42) == ImportHash.legacy(stored, 42)
 
-    refute ImportHash.compute(%{rebooked | hash_amount: nil}, 42) == @buy_hash_sprint15
-
-    deposit = %{
-      deposit("Cash | EUR")
-      | gross_amount: Decimal.new("4990"),
-        hash_amount: Decimal.new("5000")
-    }
-
-    assert ImportHash.legacy(deposit, 42) == @deposit_hash_sprint15
-  end
-
-  # User story (ADR-0053 A3, K10; risk-tier: idempotency):
-  # As the operator who imported a Portfolio Performance JSON export whose
-  # trades carry a negative tax unit,
-  # I want the content hash to keep reading the price it read then, whatever
-  # price the row now books,
-  # so that dropping the same export again books nothing twice.
-  #
-  # Acceptance criteria:
-  # - An entry carrying a hash price is hashed over it, never over the price
-  #   it books: a buy priced 150.00 whose hash price is 150.25 keeps the hash
-  #   the Sprint 15 formula gave the row priced 150.25.
-  # - An entry without a hash price is hashed over its booked price, as
-  #   before.
-  # - The legacy hash of a separator-bearing row reads the same input.
-  test "the hash reads the entry's hash price, and its booked price when it has none" do
-    repriced = %{buy() | price: Decimal.new("150.00"), hash_price: Decimal.new("150.25")}
-
-    assert ImportHash.compute(repriced, 42) == @buy_hash_sprint15
-    assert ImportHash.compute(%{buy() | hash_price: nil}, 42) == @buy_hash_sprint15
-
-    refute ImportHash.compute(%{repriced | hash_price: nil}, 42) == @buy_hash_sprint15
-
-    separated = buy_in("Depot|A", "Cash")
-
-    resplit = %{
-      separated
-      | price: Decimal.new("150.00"),
-        hash_price: Decimal.new("150.25")
-    }
-
-    assert ImportHash.legacy(resplit, 42) == ImportHash.legacy(separated, 42)
-    assert ImportHash.compute(resplit, 42) == ImportHash.compute(separated, 42)
+      refute ImportHash.compute(%{rebooked | hashed => nil}, 42) == ImportHash.compute(stored, 42)
+    end
   end
 end

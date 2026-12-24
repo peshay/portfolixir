@@ -1,1182 +1,632 @@
 defmodule Portfolixir.Imports.ApplierTest do
+  # What an apply books, creates and reports, over whole files. Which security
+  # a row means is applier_security_ladder_test.exs, a refused mapping
+  # applier_mapping_test.exs, currencies applier_settlement_test.exs.
+  #
+  # The exports are synthetic: every name, amount and identifier is invented.
+  #
+  # async: false: the enrichment cases set the application's environment and
+  # read what its workers do, and other import tests use the same ISINs.
   use Portfolixir.DataCase, async: false
 
+  import Portfolixir.Assertions, only: [digits: 1]
+  import Portfolixir.LogoFixtures, only: [png: 0, stub_logo_lookup!: 1]
+  import Portfolixir.PPExport
+  import Portfolixir.StubPlug, only: [recorded: 1, send_as: 3, send_json: 2]
+  import Portfolixir.WorldFixtures, only: [base_world: 0, base_world: 1, bucket!: 1]
+
+  alias Portfolixir.Actor
+  alias Portfolixir.Buckets
   alias Portfolixir.Catalog
+  alias Portfolixir.Catalog.LogoDiscovery
+  alias Portfolixir.Catalog.QuoteSync
   alias Portfolixir.Imports
-  alias Portfolixir.Imports.Applier.Result
-  alias Portfolixir.Imports.PortfolioPerformance
+  alias Portfolixir.Imports.Mapping
+  alias Portfolixir.Imports.Preview
   alias Portfolixir.Ledger
   alias Portfolixir.Portfolios
 
-  defmodule EnrichmentAdapter do
+  # The provider an imported security's quotes come from: it tells the test
+  # which one it is asked for, and whether that one is stored by then.
+  defmodule QuoteSource do
     @moduledoc false
     @behaviour Portfolixir.Catalog.QuoteSync.Provider
 
     @impl true
-    def id, do: :enrichment_test
+    def id, do: :applier_test
 
     @impl true
     def fetch(security, _opts) do
-      test_pid = Application.fetch_env!(:portfolixir, :quote_sync_test_pid)
-      committed? = Portfolixir.Catalog.get_security(security.id) != nil
-      send(test_pid, {:post_commit_quote_sync, security.id, committed?})
+      test = Application.fetch_env!(:portfolixir, QuoteSync)[:reports_to]
+      send(test, {:asked, security.id, Catalog.get_security(security.id) != nil})
       {:ok, []}
     end
   end
 
-  @fixtures Path.expand("../../support/fixtures/portfolio_performance", __DIR__)
-  @png <<137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82, 0, 0, 0, 1, 0, 0, 0, 1, 8,
-         6, 0, 0, 0, 31, 21, 196, 137, 0, 0, 0, 13, 73, 68, 65, 84, 120, 156, 99, 250, 207, 0, 0,
-         0, 3, 0, 1, 5, 12, 60, 192, 0, 0, 0, 0, 73, 69, 78, 68, 174, 66, 96, 130>>
+  @arbolia %{"name" => "Arbolia Inc.", "isin" => "USEXMPL10014", "currency" => "EUR"}
 
-  defp read!(name), do: File.read!(Path.join(@fixtures, name))
+  defp portfolio!, do: base_world().portfolio
 
-  defp logo_stub do
-    [
-      plug: fn conn ->
-        cond do
-          conn.request_path =~ "/api/rest_v1/page/summary/" ->
-            conn
-            |> Plug.Conn.put_resp_content_type("application/json")
-            |> Plug.Conn.send_resp(
-              200,
-              Jason.encode!(%{
-                "originalimage" => %{"source" => "https://example.test/logo.png"}
-              })
-            )
+  # 13 rows, one of each supported kind: two securities, two cash accounts
+  # and two depots.
+  defp sample, do: parse!(fixture!("sample.json"), "sample.json")
 
-          conn.request_path == "/logo.png" ->
-            conn
-            |> Plug.Conn.put_resp_content_type("image/png")
-            |> Plug.Conn.send_resp(200, @png)
+  defp file(rows), do: rows |> json() |> parse!()
 
-          true ->
-            Plug.Conn.send_resp(conn, 404, "not found")
-        end
-      end
-    ]
+  defp fee(account, amount, date), do: deposit(account, amount, date, %{"type" => "FEE"})
+
+  # The sample's accounts mapped as an operator maps them: `cash` and `depot`
+  # answer the choice for a name of the file.
+  defp mapping(cash, depot) do
+    %{
+      cash_accounts: Map.new(["Test-Cash", "Test-Cash-2"], &{&1, cash.(&1)}),
+      depots:
+        Map.new(
+          ["Test-Depot", "Test-Depot-2"],
+          &{&1, %{target: depot.(&1), cash: "Test-Cash"}}
+        )
+    }
   end
 
-  defp wait_until(fun, attempts \\ 40)
+  defp all_created, do: mapping(&{:create, &1}, &{:create, &1})
 
-  defp wait_until(fun, attempts) when attempts > 0 do
-    case fun.() do
-      nil ->
-        Process.sleep(50)
-        wait_until(fun, attempts - 1)
-
-      false ->
-        Process.sleep(50)
-        wait_until(fun, attempts - 1)
-
-      value ->
-        value
-    end
+  # Every account of the file mapped onto the stored one of its name.
+  defp all_stored do
+    cash = Map.new(Portfolios.list_cash_accounts(), &{&1.name, &1.id})
+    depots = Map.new(Portfolios.list_securities_accounts(), &{&1.name, &1.id})
+    mapping(&{:existing, cash[&1]}, &{:existing, depots[&1]})
   end
 
-  defp wait_until(fun, _attempts), do: fun.()
+  defp put_env!(key, value) do
+    prior = Application.get_env(:portfolixir, key)
+    Application.put_env(:portfolixir, key, value)
+
+    on_exit(fn ->
+      if is_nil(prior),
+        do: Application.delete_env(:portfolixir, key),
+        else: Application.put_env(:portfolixir, key, prior)
+    end)
+  end
+
+  defp booked(portfolio) do
+    portfolio.id |> Ledger.list_transactions_for_portfolio() |> Enum.sort_by(& &1.date, Date)
+  end
 
   # User story:
-  # As a local portfolio maintainer who has parsed my PP export and
-  # picked the Portfolixir portfolio to import into,
-  # I want the applier to atomically create the missing securities,
-  # cash accounts and depots, then insert one transaction per entry —
-  # skipping any duplicates I have already imported,
-  # so that re-running the import is safe and the final ledger matches
-  # the source export exactly.
-  #
-  # Acceptance criteria:
-  # - The applier creates the union of securities/accounts/depots
-  #   referenced in the preview.
-  # - The applier inserts one row per supported entry kind.
-  # - A second apply of the same preview produces zero new
-  #   transactions and increments `skipped_duplicates`.
-  # - On a real changeset failure (negative quantity etc.), the entire
-  #   transaction rolls back and no rows leak through.
+  # As a local portfolio maintainer who picked the portfolio to import into,
+  # I want the securities, cash accounts and depots of my export created once
+  # each and every row booked on that portfolio,
+  # so that the ledger holds what the export holds. A created security keeps
+  # the export as its quote source, for the quotes and logos fetched later.
+  test "an import creates what the file names once and books every row on the portfolio" do
+    portfolio = portfolio!()
+    assert {{:ok, result}, wrote} = attempt(sample(), %{portfolio_id: portfolio.id})
 
-  defp setup_portfolio do
-    {:ok, portfolio} =
-      Portfolios.create_portfolio(Portfolixir.Actor.owner_ui(), %{
-        name: "Import target",
-        base_currency_code: "EUR"
-      })
+    assert wrote == %{securities: 2, cash_accounts: 2, depots: 2, bookings: 13}
 
-    portfolio
+    assert {result.created_securities, result.created_cash_accounts,
+            result.created_securities_accounts, result.created_transactions} == {2, 2, 2, 13}
+
+    assert {result.skipped_duplicates, result.skipped_entries} == {0, []}
+
+    created = Enum.map(result.created_security_ids, &Catalog.get_security!/1)
+
+    assert Enum.sort(Enum.map(created, &{&1.isin, &1.provider, &1.feed})) == [
+             {"IEEXMPL20018", "portfolio_performance", "PORTFOLIO_PERFORMANCE"},
+             {"USEXMPL10014", "portfolio_performance", "PORTFOLIO_PERFORMANCE"}
+           ]
+
+    assert length(booked(portfolio)) == 13
   end
 
-  defp sample_preview do
-    {:ok, preview} = PortfolioPerformance.parse(read!("sample.json"), filename: "sample.json")
-    preview
-  end
-
-  describe "apply/2 on the JSON sample" do
-    setup do
-      portfolio = setup_portfolio()
-      preview = sample_preview()
-      {:ok, portfolio: portfolio, preview: preview}
-    end
-
-    test "creates the union of missing securities, accounts and depots", %{
-      portfolio: portfolio,
-      preview: preview
-    } do
-      assert {:ok, %Result{} = result} = Imports.apply(preview, %{portfolio_id: portfolio.id})
-
-      # Sample has 2 distinct ISINs (Arbolia, iShares Examplia World).
-      assert result.created_securities == 2
-
-      # Sample has 3 distinct cash account names (Test-Cash, Test-Cash-2)
-      # plus the depot-only entries which do not touch cash.
-      assert result.created_cash_accounts == 2
-
-      # Sample has 2 distinct depots (Test-Depot, Test-Depot-2).
-      assert result.created_securities_accounts == 2
-
-      # 13 entries in the fixture, all supported kinds.
-      assert result.created_transactions == 13
-      assert result.skipped_duplicates == 0
-      assert result.skipped_entries == []
-    end
-
-    # User story:
-    # As a local portfolio maintainer importing Portfolio Performance history,
-    # I want newly created securities to keep their PP quote attribution,
-    # so that later quote sync and logo enrichment can operate from auditable source data.
-    #
-    # Acceptance criteria:
-    # - Import-created securities have provider `portfolio_performance`.
-    # - Import-created securities have feed `PORTFOLIO_PERFORMANCE`.
-    # - The result includes the created security IDs for post-commit enrichment.
-    test "tags PP-created securities and returns their IDs", %{
-      portfolio: portfolio,
-      preview: preview
-    } do
-      assert {:ok, %Result{} = result} = Imports.apply(preview, %{portfolio_id: portfolio.id})
-
-      assert length(result.created_security_ids) == 2
-
-      securities = Enum.map(result.created_security_ids, &Catalog.get_security!/1)
-
-      assert Enum.all?(securities, &(&1.provider == "portfolio_performance"))
-      assert Enum.all?(securities, &(&1.feed == "PORTFOLIO_PERFORMANCE"))
-    end
-
-    # User story:
-    # As a local portfolio maintainer importing Portfolio Performance history,
-    # I want quote/logo enrichment to start only after the import transaction commits,
-    # so that background work can see the created securities and tests stay network-free.
-    #
-    # Acceptance criteria:
-    # - Import apply starts quote enrichment for created securities after commit.
-    # - Tests use a fake adapter and no external network.
-    # - The adapter can read the committed security row.
-    test "triggers post-commit quote enrichment for import-created securities", %{
-      portfolio: portfolio,
-      preview: preview
-    } do
-      prior_cfg = Application.get_env(:portfolixir, Portfolixir.Catalog.QuoteSync, [])
-      prior_logo = Application.get_env(:portfolixir, :enable_logo_discovery, false)
-      prior_test_pid = Application.get_env(:portfolixir, :quote_sync_test_pid)
-
-      Application.put_env(:portfolixir, :quote_sync_test_pid, self())
-      Application.put_env(:portfolixir, :enable_logo_discovery, false)
-
-      Application.put_env(
-        :portfolixir,
-        Portfolixir.Catalog.QuoteSync,
-        Keyword.merge(prior_cfg,
-          enabled?: true,
-          adapter_for: %{"portfolio_performance" => EnrichmentAdapter}
-        )
-      )
-
-      try do
-        assert {:ok, %Result{} = result} = Imports.apply(preview, %{portfolio_id: portfolio.id})
-
-        for id <- result.created_security_ids do
-          assert_receive {:post_commit_quote_sync, ^id, true}, 500
-        end
-      after
-        Application.put_env(:portfolixir, Portfolixir.Catalog.QuoteSync, prior_cfg)
-        Application.put_env(:portfolixir, :enable_logo_discovery, prior_logo)
-
-        if is_nil(prior_test_pid) do
-          Application.delete_env(:portfolixir, :quote_sync_test_pid)
-        else
-          Application.put_env(:portfolixir, :quote_sync_test_pid, prior_test_pid)
-        end
-      end
-    end
-
-    # User story:
-    # As a local portfolio maintainer importing Portfolio Performance history,
-    # I want import-created securities to start logo enrichment after commit,
-    # so that Arbolia, Novarix, Torvane, and ETF-provider logos appear without
-    # clicking "Update logo" row by row.
-    #
-    # Acceptance criteria:
-    # - Import-created equity and ETF securities infer an asset class during create.
-    # - Logo discovery runs after commit, where the background task can reload the rows.
-    # - Tests use fake Wikipedia/image responses and temporary storage only.
-    test "triggers post-commit logo enrichment for import-created securities", %{
-      portfolio: portfolio,
-      preview: preview
-    } do
-      prior_enabled = Application.get_env(:portfolixir, :enable_logo_discovery, false)
-      prior_opts = Application.get_env(:portfolixir, :logo_discovery_opts, [])
-
-      tmp =
-        Path.join(
-          System.tmp_dir!(),
-          "portfolixir-import-logos-#{System.unique_integer([:positive])}"
-        )
-
-      Application.put_env(:portfolixir, :enable_logo_discovery, true)
-      Application.put_env(:portfolixir, :logo_discovery_opts, req: logo_stub(), storage_dir: tmp)
-
-      try do
-        assert {:ok, %Result{} = result} = Imports.apply(preview, %{portfolio_id: portfolio.id})
-
-        securities = Enum.map(result.created_security_ids, &Catalog.get_security!/1)
-        assert Enum.sort(Enum.map(securities, & &1.asset_class)) == ["equity", "etf"]
-
-        assert wait_until(fn ->
-                 result.created_security_ids
-                 |> Enum.map(&Catalog.get_security!/1)
-                 |> Enum.all?(& &1.attributes["logo_path"])
-               end)
-
-        for id <- result.created_security_ids do
-          security = Catalog.get_security!(id)
-          assert security.attributes["logo_path"] == "/security_logos/#{id}.png"
-          assert security.attributes["logo_source"] == "wikipedia"
-          assert File.exists?(Path.join(tmp, "#{id}.png"))
-        end
-      after
-        Application.put_env(:portfolixir, :enable_logo_discovery, prior_enabled)
-        Application.put_env(:portfolixir, :logo_discovery_opts, prior_opts)
-        File.rm_rf(tmp)
-      end
-    end
-
-    # User story:
-    # As a local portfolio maintainer who imported data before automatic
-    # logos worked,
-    # I want a later idempotent import of the same file to enqueue missing
-    # logos for already-known securities,
-    # so that I am not forced to open each row and click "Update logo".
-    #
-    # Acceptance criteria:
-    # - The second import creates no new securities or transactions.
-    # - Existing securities referenced by the import are still considered for
-    #   missing-logo enrichment.
-    # - Tests use fake Wikipedia/image responses and temporary storage only.
-    test "re-import enriches missing logos for already-known securities", %{
-      portfolio: portfolio,
-      preview: preview
-    } do
-      prior_enabled = Application.get_env(:portfolixir, :enable_logo_discovery, false)
-      prior_opts = Application.get_env(:portfolixir, :logo_discovery_opts, [])
-
-      tmp =
-        Path.join(
-          System.tmp_dir!(),
-          "portfolixir-reimport-logos-#{System.unique_integer([:positive])}"
-        )
-
-      Application.put_env(:portfolixir, :enable_logo_discovery, false)
-      Application.put_env(:portfolixir, :logo_discovery_opts, [])
-
-      try do
-        assert {:ok, %Result{} = first} = Imports.apply(preview, %{portfolio_id: portfolio.id})
-        ids = first.created_security_ids
-
-        assert ids != []
-
-        assert Enum.all?(ids, fn id ->
-                 is_nil(Catalog.get_security!(id).attributes["logo_path"])
-               end)
-
-        Application.put_env(:portfolixir, :enable_logo_discovery, true)
-
-        Application.put_env(:portfolixir, :logo_discovery_opts,
-          req: logo_stub(),
-          storage_dir: tmp
-        )
-
-        assert {:ok, %Result{} = second} = Imports.apply(preview, %{portfolio_id: portfolio.id})
-        assert second.created_securities == 0
-        assert second.created_transactions == 0
-        assert second.skipped_duplicates == 13
-
-        # #769: every skipped duplicate names its source row and the layer that
-        # skipped it, so a silent skip is visible where the operator reads.
-        assert length(second.duplicate_entries) == 13
-
-        assert Enum.all?(second.duplicate_entries, &(&1.layer in [:hash, :economics]))
-
-        assert Enum.all?(second.duplicate_entries, fn %{row: row, reason: reason} ->
-                 not is_nil(row) and is_binary(reason) and reason =~ "already"
-               end)
-
-        assert wait_until(fn ->
-                 ids
-                 |> Enum.map(&Catalog.get_security!/1)
-                 |> Enum.all?(& &1.attributes["logo_path"])
-               end)
-
-        for id <- ids do
-          security = Catalog.get_security!(id)
-          assert security.attributes["logo_path"] == "/security_logos/#{id}.png"
-          assert security.attributes["logo_source"] == "wikipedia"
-          assert File.exists?(Path.join(tmp, "#{id}.png"))
-        end
-      after
-        Application.put_env(:portfolixir, :enable_logo_discovery, prior_enabled)
-        Application.put_env(:portfolixir, :logo_discovery_opts, prior_opts)
-        File.rm_rf(tmp)
-      end
-    end
-
-    test "applies again as a no-op (idempotent on import_hash)", %{
-      portfolio: portfolio,
-      preview: preview
-    } do
-      assert {:ok, %Result{created_transactions: 13}} =
-               Imports.apply(preview, %{portfolio_id: portfolio.id})
-
-      assert {:ok, %Result{} = second} = Imports.apply(preview, %{portfolio_id: portfolio.id})
-      assert second.created_transactions == 0
-      assert second.created_securities == 0
-      assert second.created_cash_accounts == 0
-      assert second.created_securities_accounts == 0
-      assert second.skipped_duplicates == 13
-    end
-
-    test "links each created transaction to the chosen portfolio", %{
-      portfolio: portfolio,
-      preview: preview
-    } do
-      {:ok, _} = Imports.apply(preview, %{portfolio_id: portfolio.id})
-
-      txs = Ledger.list_transactions_for_portfolio(portfolio.id)
-      assert length(txs) == 13
-      assert Enum.all?(txs, &(&1.portfolio_id == portfolio.id))
-    end
-
-    test "reuses an existing security matched by ISIN rather than duplicating it", %{
-      portfolio: portfolio,
-      preview: preview
-    } do
-      {:ok, existing} =
-        Catalog.create_security(Portfolixir.Actor.owner_ui(), %{
-          name: "Arbolia Inc.",
-          isin: "USEXMPL10014",
-          ticker_symbol: "ARBL",
-          currency_code: "EUR"
-        })
-
-      {:ok, result} = Imports.apply(preview, %{portfolio_id: portfolio.id})
-
-      # Only the second ISIN (iShares) needed to be created.
-      assert result.created_securities == 1
-
-      txs = Ledger.list_transactions_for_portfolio(portfolio.id)
-      arbolia_txs = Enum.filter(txs, &(&1.security_id == existing.id))
-      # buy + sell + dividend on Arbolia in the fixture
-      assert length(arbolia_txs) == 3
-    end
-  end
-
-  describe "apply/2 with explicit mapping (Story 6.B)" do
-    test "creates the portfolio inline when chosen as {:create, …}" do
-      preview = sample_preview()
-
-      params = %{
-        portfolio: {:create, %{name: "Mapping-Portfolio", base_currency_code: "EUR"}},
-        cash_accounts: %{
-          "Test-Cash" => {:create, "Test-Cash"},
-          "Test-Cash-2" => {:create, "Test-Cash-2"}
-        },
-        depots: %{
-          "Test-Depot" => %{target: {:create, "Test-Depot"}, cash: "Test-Cash"},
-          "Test-Depot-2" => %{target: {:create, "Test-Depot-2"}, cash: "Test-Cash"}
-        }
-      }
-
-      assert {:ok, %Result{} = result} = Imports.apply(preview, params)
-
-      portfolio = Portfolios.list_portfolios() |> Enum.find(&(&1.name == "Mapping-Portfolio"))
-      assert portfolio
-
-      assert result.created_cash_accounts == 2
-      assert result.created_securities_accounts == 2
-
-      cash_names =
-        Portfolios.list_cash_accounts_for_portfolio(portfolio.id)
-        |> Enum.map(& &1.name)
-        |> Enum.sort()
-
-      assert cash_names == ["Test-Cash", "Test-Cash-2"]
-    end
-
-    test "rolls back when a depot mapping references a cash account that is not in the map" do
-      _portfolio = setup_portfolio()
-      preview = sample_preview()
-
-      params = %{
-        portfolio: {:create, %{name: "Bad-Mapping", base_currency_code: "EUR"}},
-        cash_accounts: %{},
-        depots: %{
-          "Test-Depot" => %{target: {:create, "Test-Depot"}, cash: "Missing-Cash"}
-        }
-      }
-
-      assert {:error, {:unresolved_depot_cash_ref, "Missing-Cash"}} =
-               Imports.apply(preview, params)
-
-      refute Portfolios.list_portfolios() |> Enum.find(&(&1.name == "Bad-Mapping"))
-    end
-  end
-
-  # User story (ADR-0024, epic story 5):
-  # As a local portfolio maintainer importing a Portfolio Performance export,
-  # I want the applier to bind the import to the internal default portfolio
-  # and tag the newly created depots/cash accounts with an editable bucket,
-  # so that a fresh import lands already grouped without me ever picking or
-  # naming a portfolio.
-  #
-  # Acceptance criteria:
-  # - Without a :portfolio choice the applier resolves the internal default
-  #   portfolio (Portfolios.default_portfolio/1, import actor).
-  # - Newly created depots/cash accounts get the :bucket_tag bucket
-  #   (tag dimension, journaled); existing bucket names are reused.
-  # - Accounts mapped to existing records keep their tags untouched.
-  # - No new accounts (or a nil/blank tag) → no bucket is created.
-  # - Re-applying stays a no-op and never duplicates bucket assignments.
-  describe "apply/2 default-portfolio binding + bucket tag (ADR-0024 story 5)" do
-    alias Portfolixir.Buckets
-
-    defp mapped_create_params(bucket_tag) do
-      %{
-        cash_accounts: %{
-          "Test-Cash" => {:create, "Test-Cash"},
-          "Test-Cash-2" => {:create, "Test-Cash-2"}
-        },
-        depots: %{
-          "Test-Depot" => %{target: {:create, "Test-Depot"}, cash: "Test-Cash"},
-          "Test-Depot-2" => %{target: {:create, "Test-Depot-2"}, cash: "Test-Cash"}
-        },
-        bucket_tag: bucket_tag
-      }
-    end
-
-    test "binds to the internal default portfolio and tags all newly created accounts" do
-      preview = sample_preview()
-
-      assert {:ok, %Result{} = result} =
-               Imports.apply(preview, mapped_create_params("PP Import 2026-07-12"))
-
-      assert result.created_cash_accounts == 2
-      assert result.created_securities_accounts == 2
-
-      # No portfolio existed, so the applier created the deterministic
-      # internal default under the import actor (admin list source: Import).
-      assert [%{name: "Default", source: :import}] =
-               Portfolios.portfolio_admin_list()
-               |> Enum.map(&Map.take(&1, [:name, :source]))
-
-      [portfolio] = Portfolios.list_portfolios()
-      assert length(Ledger.list_transactions_for_portfolio(portfolio.id)) == 13
-
-      [bucket] = Buckets.list_buckets()
-      assert bucket.name == "PP Import 2026-07-12"
-      assert bucket.dimension == "tag"
-
-      for depot <- Portfolios.list_securities_accounts() do
-        assert Buckets.depot_default_bucket_ids(depot.id) == [bucket.id]
-      end
-
-      for cash <- Portfolios.list_cash_accounts() do
-        assert Buckets.cash_account_bucket_ids(cash.id) == [bucket.id]
-      end
-    end
-
-    test "reuses an existing bucket with the same name instead of erroring" do
-      {:ok, existing} =
-        Buckets.create_bucket(Portfolixir.Actor.owner_ui(), %{name: "Familie"})
-
-      preview = sample_preview()
-
-      assert {:ok, %Result{}} = Imports.apply(preview, mapped_create_params("Familie"))
-
-      assert [bucket] = Buckets.list_buckets()
-      assert bucket.id == existing.id
-
-      for depot <- Portfolios.list_securities_accounts() do
-        assert Buckets.depot_default_bucket_ids(depot.id) == [existing.id]
-      end
-    end
-
-    test "creates no bucket when the tag is nil and when nothing new was created" do
-      preview = sample_preview()
-
-      # nil tag → accounts created, but no bucket.
-      assert {:ok, %Result{}} = Imports.apply(preview, mapped_create_params(nil))
-      assert Buckets.list_buckets() == []
-
-      # Everything mapped to existing records → no bucket even with a name,
-      # and the existing accounts keep their (empty) tag sets untouched.
-      cash = Portfolios.list_cash_accounts() |> Map.new(&{&1.name, &1.id})
-      depots = Portfolios.list_securities_accounts() |> Map.new(&{&1.name, &1.id})
-
-      existing_params = %{
-        cash_accounts: %{
-          "Test-Cash" => {:existing, cash["Test-Cash"]},
-          "Test-Cash-2" => {:existing, cash["Test-Cash-2"]}
-        },
-        depots: %{
-          "Test-Depot" => %{
-            target: {:existing, depots["Test-Depot"]},
-            cash: {:existing, cash["Test-Cash"]}
-          },
-          "Test-Depot-2" => %{
-            target: {:existing, depots["Test-Depot-2"]},
-            cash: {:existing, cash["Test-Cash"]}
-          }
-        },
-        bucket_tag: "Should Not Exist"
-      }
-
-      assert {:ok, %Result{} = second} = Imports.apply(preview, existing_params)
-      assert second.created_transactions == 0
-      assert second.skipped_duplicates == 13
-      assert Buckets.list_buckets() == []
-    end
-
-    test "re-applying never duplicates bucket assignments and keeps existing tags" do
-      preview = sample_preview()
-
-      assert {:ok, %Result{}} = Imports.apply(preview, mapped_create_params("PP Import"))
-
-      [bucket] = Buckets.list_buckets()
-
-      cash = Portfolios.list_cash_accounts() |> Map.new(&{&1.name, &1.id})
-      depots = Portfolios.list_securities_accounts() |> Map.new(&{&1.name, &1.id})
-
-      existing_params = %{
-        cash_accounts: %{
-          "Test-Cash" => {:existing, cash["Test-Cash"]},
-          "Test-Cash-2" => {:existing, cash["Test-Cash-2"]}
-        },
-        depots: %{
-          "Test-Depot" => %{
-            target: {:existing, depots["Test-Depot"]},
-            cash: {:existing, cash["Test-Cash"]}
-          },
-          "Test-Depot-2" => %{
-            target: {:existing, depots["Test-Depot-2"]},
-            cash: {:existing, cash["Test-Cash"]}
-          }
-        },
-        bucket_tag: "PP Import"
-      }
-
-      assert {:ok, %Result{} = second} = Imports.apply(preview, existing_params)
-      assert second.created_transactions == 0
-      assert second.skipped_duplicates == 13
-
-      # Still exactly one bucket and exactly one assignment per account.
-      assert [%{id: bucket_id}] = Buckets.list_buckets()
-      assert bucket_id == bucket.id
-
-      for depot_id <- Map.values(depots) do
-        assert Buckets.depot_default_bucket_ids(depot_id) == [bucket.id]
-      end
-
-      for cash_id <- Map.values(cash) do
-        assert Buckets.cash_account_bucket_ids(cash_id) == [bucket.id]
-      end
-    end
-  end
-
-  describe "apply/2 import_hash discriminators" do
-    alias Portfolixir.Imports.Entry
-    alias Portfolixir.Imports.Preview
-
-    # Two buys of the same security on the same day with the same
-    # quantity and gross_amount, but distinct intraday times and per-
-    # share prices, must both end up in the ledger — the dedupe hash
-    # should not collapse them.
-    test "two same-day same-quantity buys at different times/prices both insert" do
-      portfolio = setup_portfolio()
-
-      security_ref = %{
+  test "a stored security with the file's ISIN is reused" do
+    portfolio = portfolio!()
+
+    {:ok, stored} =
+      Catalog.create_security(Actor.owner_ui(), %{
         name: "Arbolia Inc.",
         isin: "USEXMPL10014",
-        wkn: "ARBOL1",
-        ticker: "ARBL",
-        currency: "EUR"
+        currency_code: "EUR"
+      })
+
+    assert apply!(sample(), portfolio).created_securities == 1
+
+    # The file's buy, sale and dividend of it.
+    assert Enum.count(booked(portfolio), &(&1.security_id == stored.id)) == 3
+  end
+
+  describe "what follows the commit" do
+    # User story:
+    # As a local portfolio maintainer importing a history,
+    # I want quotes and logos fetched for the securities an import created
+    # once the import is stored,
+    # so that the fetch finds the securities, and the import never waits.
+    test "the quotes of each created security are fetched after the import" do
+      put_env!(QuoteSync,
+        enabled?: true,
+        adapter_for: %{"portfolio_performance" => QuoteSource},
+        reports_to: self()
+      )
+
+      result = apply!(sample(), portfolio!())
+      assert length(result.created_security_ids) == 2
+      for id <- result.created_security_ids, do: assert_receive({:asked, ^id, true}, 500)
+    end
+
+    test "the logos of the created securities are found after the import" do
+      put_env!(:enable_logo_discovery, true)
+      dir = stub_logo_lookup!(recorded(&logo_host/1))
+
+      result = apply!(sample(), portfolio!())
+      created = Enum.map(result.created_security_ids, &Catalog.get_security!/1)
+      assert Enum.sort(Enum.map(created, & &1.asset_class)) == ["equity", "etf"]
+
+      assert_logos(result.created_security_ids, dir)
+    end
+
+    # User story:
+    # As a local portfolio maintainer who imported before logos were fetched,
+    # I want a later import of the same file to fetch the missing ones, and to
+    # name each row it skipped and why (#769),
+    # so that no row needs a click, and no skip is silent.
+    test "a re-import fetches missing logos and names each row it skipped" do
+      portfolio = portfolio!()
+      ids = apply!(sample(), portfolio).created_security_ids
+      assert Enum.all?(ids, &is_nil(Catalog.get_security!(&1).attributes["logo_path"]))
+
+      put_env!(:enable_logo_discovery, true)
+      dir = stub_logo_lookup!(recorded(&logo_host/1))
+
+      assert {{:ok, again}, wrote} = attempt(sample(), %{portfolio_id: portfolio.id})
+      assert wrote == %{}
+
+      assert Enum.map(again.duplicate_entries, &{&1.row, &1.layer}) ==
+               for(n <- 1..13, do: {n, :hash})
+
+      assert Enum.all?(again.duplicate_entries, &(&1.reason =~ "already"))
+
+      assert_logos(ids, dir)
+    end
+  end
+
+  # A page that names an image, and the image.
+  defp logo_host(%{request_path: "/logo.png"} = conn), do: send_as(conn, "image/png", png())
+
+  defp logo_host(conn) do
+    if conn.request_path =~ "/api/rest_v1/page/summary/",
+      do: send_json(conn, %{"originalimage" => %{"source" => "https://example.test/logo.png"}}),
+      else: Plug.Conn.send_resp(conn, 404, "not found")
+  end
+
+  defp assert_logos(ids, dir) do
+    drained!()
+
+    for id <- ids do
+      attributes = Catalog.get_security!(id).attributes
+      assert attributes["logo_path"] == "/security_logos/#{id}.png"
+      assert attributes["logo_source"] == "wikipedia"
+      assert File.exists?(Path.join(dir, "#{id}.png"))
+    end
+  end
+
+  # Waits for the worker's queue: each call is answered after the work before it.
+  defp drained! do
+    unless MapSet.size(:sys.get_state(LogoDiscovery).queued) == 0, do: drained!()
+  end
+
+  describe "accounts mapped by the operator" do
+    # User story:
+    # As a local portfolio maintainer importing into a portfolio I name,
+    # I want the names of depots and cash accounts read from the file and the
+    # portfolio's from me,
+    # so that the export decides none of my own names.
+    test "a mapping creates the portfolio it names and the accounts it lists" do
+      preview = sample()
+      assert Mapping.unique_cash_pp_names(preview) == ["Test-Cash", "Test-Cash-2"]
+      assert Mapping.unique_depot_pp_names(preview) == ["Test-Depot", "Test-Depot-2"]
+
+      new = %{name: "Mapping-Portfolio", base_currency_code: "EUR"}
+      params = Map.put(all_created(), :portfolio, {:create, new})
+      assert {{:ok, _result}, wrote} = attempt(preview, params)
+
+      assert wrote ==
+               %{portfolios: 1, cash_accounts: 2, depots: 2, securities: 2, bookings: 13}
+
+      assert [%{name: "Mapping-Portfolio", id: id}] = Portfolios.list_portfolios()
+
+      assert names(Portfolios.list_cash_accounts_for_portfolio(id)) ==
+               ["Test-Cash", "Test-Cash-2"]
+
+      assert names(Portfolios.list_securities_accounts_for_portfolio(id)) ==
+               ["Test-Depot", "Test-Depot-2"]
+    end
+
+    # User story (#369):
+    # As a maintainer importing an export that holds a foreign-currency cash
+    # account,
+    # I want that account created in its own currency, and one whose rows name
+    # none in EUR,
+    # so that its bookings are not refused by the account's currency check.
+    test "a created cash account takes the currency of the file's bookings on it" do
+      rows = [
+        deposit("Example Savings USD", "19235.74", "2025-06-08", %{"currency" => "USD"}),
+        deposit("Giro EUR", "100.00", "2025-06-08"),
+        deposit("No currency", "50.00", "2025-06-08", %{"currency" => nil})
+      ]
+
+      names = ["Example Savings USD", "Giro EUR", "No currency"]
+
+      params = %{
+        portfolio: {:existing, portfolio!().id},
+        cash_accounts: Map.new(names, &{&1, {:create, &1}}),
+        depots: %{}
       }
 
-      entry_at = fn time, price ->
-        %Entry{
-          source_row: 1,
-          kind: "buy",
-          date: ~D[2024-04-01],
-          time: time,
-          currency_code: "EUR",
-          gross_amount: Decimal.new("1500.00"),
-          fees: Decimal.new("0"),
-          taxes: Decimal.new("0"),
-          quantity: Decimal.new("10"),
-          price: price,
-          security: security_ref,
-          pp_portfolio_name: "Test-Depot",
-          pp_account_name: "Test-Cash"
-        }
+      assert {{:ok, _result}, %{bookings: 3, cash_accounts: 3}} = attempt(file(rows), params)
+
+      currencies = Map.new(Portfolios.list_cash_accounts(), &{&1.name, &1.currency_code})
+      assert Enum.map(names, &currencies[&1]) == ["USD", "EUR", "EUR"]
+    end
+
+    # User story (ADR-0024, epic story 5):
+    # As a local portfolio maintainer importing an export,
+    # I want the import bound to the default portfolio and the accounts it
+    # creates tagged with a bucket I can edit,
+    # so that a fresh import lands grouped without my naming a portfolio.
+    test "without a portfolio choice the default one takes the import, its accounts tagged" do
+      params = Map.put(all_created(), :bucket_tag, "PP Import 2026-07-12")
+      assert {{:ok, _result}, %{portfolios: 1, bookings: 13}} = attempt(sample(), params)
+
+      assert [%{name: "Default", source: :import}] = Portfolios.portfolio_admin_list()
+
+      assert [%{name: "PP Import 2026-07-12", dimension: "tag", id: bucket}] =
+               Buckets.list_buckets()
+
+      tagged = %{
+        depots: %{"Test-Depot" => [bucket], "Test-Depot-2" => [bucket]},
+        cash_accounts: %{"Test-Cash" => [bucket], "Test-Cash-2" => [bucket]}
+      }
+
+      assert tags() == tagged
+
+      # Applied again onto the same accounts: no second bucket, no second tag.
+      again = Map.put(all_stored(), :bucket_tag, "PP Import 2026-07-12")
+      assert {{:ok, %{skipped_duplicates: 13}}, wrote} = attempt(sample(), again)
+      assert wrote == %{}
+      assert Enum.map(Buckets.list_buckets(), & &1.id) == [bucket]
+      assert tags() == tagged
+    end
+
+    # User story (ADR-0024, epic story 5):
+    # As the operator who filed my accounts in buckets of my own,
+    # I want the import's bucket on the accounts it creates alone,
+    # so that an import into an account never changes where I filed it.
+    test "a mapped account keeps its own buckets, a created one gets the import's" do
+      world = base_world(cash_name: "Test-Cash", depot_name: "Test-Depot")
+      [own, imported] = [bucket!("Own"), bucket!("PP Import")]
+      :ok = Buckets.set_cash_account_buckets(Actor.owner_ui(), world.cash, [own.id])
+      :ok = Buckets.set_depot_default_buckets(Actor.owner_ui(), world.depot, [own.id])
+
+      stored = fn name, account ->
+        if name == account.name, do: {:existing, account.id}, else: {:create, name}
       end
 
-      preview = %Preview{
-        format: :json,
-        entries: [
-          entry_at.(~T[10:00:00], Decimal.new("150.00")),
-          entry_at.(~T[15:30:00], Decimal.new("150.10"))
-        ]
-      }
+      params =
+        mapping(&stored.(&1, world.cash), &stored.(&1, world.depot))
+        |> Map.merge(%{portfolio: {:existing, world.portfolio.id}, bucket_tag: imported.name})
 
-      assert {:ok, %Result{created_transactions: 2, skipped_duplicates: 0}} =
-               Imports.apply(preview, %{portfolio_id: portfolio.id})
+      assert {{:ok, _result}, %{cash_accounts: 1, depots: 1, bookings: 13}} =
+               attempt(sample(), params)
+
+      assert tags() == %{
+               depots: %{"Test-Depot" => [own.id], "Test-Depot-2" => [imported.id]},
+               cash_accounts: %{"Test-Cash" => [own.id], "Test-Cash-2" => [imported.id]}
+             }
+
+      # A tag that names a stored bucket is that bucket.
+      assert length(Buckets.list_buckets()) == 2
     end
+
+    test "no bucket is created without a tag, nor when the import creates no account" do
+      assert {{:ok, _result}, %{cash_accounts: 2}} =
+               attempt(sample(), Map.put(all_created(), :bucket_tag, nil))
+
+      assert Buckets.list_buckets() == []
+
+      assert {{:ok, _result}, wrote} =
+               attempt(sample(), Map.put(all_stored(), :bucket_tag, "Should Not Exist"))
+
+      assert {wrote, Buckets.list_buckets()} == {%{}, []}
+    end
+  end
+
+  defp names(records), do: records |> Enum.map(& &1.name) |> Enum.sort()
+
+  # The buckets of every account, by its name.
+  defp tags do
+    %{
+      depots:
+        Map.new(
+          Portfolios.list_securities_accounts(),
+          &{&1.name, Buckets.depot_default_bucket_ids(&1.id)}
+        ),
+      cash_accounts:
+        Map.new(
+          Portfolios.list_cash_accounts(),
+          &{&1.name, Buckets.cash_account_bucket_ids(&1.id)}
+        )
+    }
   end
 
   # User story (#533):
   # As a maintainer who edits and re-exports a Portfolio Performance file,
-  # I want a re-import of the same bookings to be skipped even when PP changed
-  # their formatting (decimal precision, a time field, a renamed but same-ISIN
-  # security), so that minor PP edits do not silently duplicate hundreds of rows.
-  describe "apply/2 stable-key dedup (#533)" do
-    alias Portfolixir.Imports.Entry
-    alias Portfolixir.Imports.Preview
+  # I want the same booking skipped although its decimals, its time or its
+  # security's name are written differently, and another booking imported,
+  # so that small edits of the export double nothing and lose nothing.
+  test "a booking written differently is skipped, a different booking is not" do
+    portfolio = portfolio!()
 
-    test "skips a re-import whose only difference is PP-export formatting drift" do
-      portfolio = setup_portfolio()
-
-      ref = %{
-        name: "Arbolia Inc.",
-        isin: "USEXMPL10014",
-        wkn: "ARBOL1",
-        ticker: "ARBL",
-        currency: "EUR"
-      }
-
-      buy = fn gross, qty, price, time, name ->
-        %Preview{
-          format: :json,
-          entries: [
-            %Entry{
-              source_row: 1,
-              kind: "buy",
-              date: ~D[2024-04-01],
-              time: time,
-              currency_code: "EUR",
-              gross_amount: gross,
-              fees: Decimal.new("0"),
-              taxes: Decimal.new("0"),
-              quantity: qty,
-              price: price,
-              security: %{ref | name: name},
-              pp_portfolio_name: "Test-Depot",
-              pp_account_name: "Test-Cash"
-            }
-          ]
-        }
-      end
-
-      {:ok, r1} =
-        Imports.apply(
-          buy.(
-            Decimal.new("1500.00"),
-            Decimal.new("10"),
-            Decimal.new("150.00"),
-            ~T[10:00:00],
-            "Arbolia Inc."
-          ),
-          %{portfolio_id: portfolio.id}
-        )
-
-      assert r1.created_transactions == 1
-
-      # Same economic booking, re-exported with drifted decimals, a different
-      # time, and a renamed (but same-ISIN) security: the content import_hash
-      # differs, yet the resolved-identity key matches → skipped, not duplicated.
-      {:ok, r2} =
-        Imports.apply(
-          buy.(
-            Decimal.new("1500"),
-            Decimal.new("10.0"),
-            Decimal.new("150.000"),
-            ~T[11:11:11],
-            "Arbolia Inc"
-          ),
-          %{portfolio_id: portfolio.id}
-        )
-
-      assert r2.created_transactions == 0
-      assert r2.skipped_duplicates == 1
-      assert Portfolixir.Ledger.count_transactions() == 1
+    json = fn day, shares, amount, time, name ->
+      security = %{@arbolia | "name" => name}
+      fields = %{"time" => time}
+      file([purchase({"Depot", "Cash"}, security, {shares, amount}, day, fields)])
     end
 
-    test "skips a re-import whose high-precision decimals round to the same stored value" do
-      portfolio = setup_portfolio()
-
-      ref = %{
-        name: "Arbolia Inc.",
-        isin: "USEXMPL10014",
-        wkn: "ARBOL1",
-        ticker: "ARBL",
-        currency: "EUR"
-      }
-
-      buy = fn price ->
-        %Preview{
-          format: :json,
-          entries: [
-            %Entry{
-              source_row: 1,
-              kind: "buy",
-              date: ~D[2024-04-01],
-              currency_code: "EUR",
-              gross_amount: Decimal.new("1500.00"),
-              fees: Decimal.new("0"),
-              taxes: Decimal.new("0"),
-              quantity: Decimal.new("10"),
-              price: price,
-              security: ref,
-              pp_portfolio_name: "Test-Depot",
-              pp_account_name: "Test-Cash"
-            }
-          ]
-        }
-      end
-
-      # The price column holds scale 6; an 8-place price is rounded on insert.
-      {:ok, _} = Imports.apply(buy.(Decimal.new("150.12345678")), %{portfolio_id: portfolio.id})
-
-      # A re-export that differs only beyond the 6th decimal place rounds to the
-      # same stored value → skipped, not duplicated (the real-file failure mode).
-      {:ok, r2} = Imports.apply(buy.(Decimal.new("150.12345699")), %{portfolio_id: portfolio.id})
-
-      assert r2.created_transactions == 0
-      assert r2.skipped_duplicates == 1
+    csv = fn price ->
+      row = "2024-04-02 00:00:00;Kauf;Arbolia Inc.;10;#{price};1.500,00;;;1.500,00;Depot;Cash;;"
+      parse!(csv([row]), "synthetic.csv")
     end
 
-    test "still imports a genuinely different booking (no false dedup)" do
-      portfolio = setup_portfolio()
+    first = json.("2024-04-01", "10", "1500.00", "10:00", "Arbolia Inc.")
+    apply!(first, portfolio)
+    # The price column holds six places.
+    apply!(csv.("150,12345678"), portfolio)
 
-      ref = %{
-        name: "Arbolia Inc.",
-        isin: "USEXMPL10014",
-        wkn: "ARBOL1",
-        ticker: "ARBL",
-        currency: "EUR"
-      }
-
-      buy = fn qty ->
-        %Preview{
-          format: :json,
-          entries: [
-            %Entry{
-              source_row: 1,
-              kind: "buy",
-              date: ~D[2024-04-01],
-              currency_code: "EUR",
-              gross_amount: Decimal.new("1500.00"),
-              fees: Decimal.new("0"),
-              taxes: Decimal.new("0"),
-              quantity: qty,
-              price: Decimal.new("150.00"),
-              security: ref,
-              pp_portfolio_name: "Test-Depot",
-              pp_account_name: "Test-Cash"
-            }
-          ]
-        }
-      end
-
-      {:ok, _} = Imports.apply(buy.(Decimal.new("10")), %{portfolio_id: portfolio.id})
-      # A different quantity is a different booking — not a duplicate.
-      {:ok, r2} = Imports.apply(buy.(Decimal.new("11")), %{portfolio_id: portfolio.id})
-
-      assert r2.created_transactions == 1
-      assert r2.skipped_duplicates == 0
-    end
-
-    test "two same-day, same-amount deposits differing only by time are both kept" do
-      portfolio = setup_portfolio()
-
-      deposit = fn time ->
-        %Entry{
-          source_row: 1,
-          kind: "deposit",
-          date: ~D[2024-04-01],
-          time: time,
-          currency_code: "EUR",
-          gross_amount: Decimal.new("500.00"),
-          fees: Decimal.new("0"),
-          taxes: Decimal.new("0"),
-          pp_account_name: "Giro"
-        }
-      end
-
-      # `time` is not persisted on a transaction, so it cannot be part of the
-      # stable key. These two are legitimately distinct bookings; the key set is
-      # a pre-import snapshot (not extended during the import), so neither is
-      # falsely dropped.
-      preview = %Preview{
-        format: :json,
-        entries: [deposit.(~T[09:00:00]), deposit.(~T[14:00:00])]
-      }
-
-      {:ok, r} = Imports.apply(preview, %{portfolio_id: portfolio.id})
-
-      assert r.created_transactions == 2
-      assert r.skipped_duplicates == 0
-    end
-  end
-
-  describe "apply/2 rollback on real failure" do
-    test "rolls back the entire transaction when one entry's changeset rejects" do
-      portfolio = setup_portfolio()
-      preview = sample_preview()
-
-      # Corrupt one entry so its changeset will fail.
-      [bad | rest] = preview.entries
-      bad = %{bad | quantity: Decimal.new("-1")}
-      preview = %{preview | entries: [bad | rest]}
-
-      assert {:error, _reason} = Imports.apply(preview, %{portfolio_id: portfolio.id})
-
-      # Nothing should have leaked through.
-      assert Ledger.list_transactions_for_portfolio(portfolio.id) == []
-      assert Portfolios.list_cash_accounts_for_portfolio(portfolio.id) == []
-      assert Portfolios.list_securities_accounts_for_portfolio(portfolio.id) == []
-    end
-  end
-
-  # User story:
-  # As a local portfolio maintainer importing Portfolio Performance history,
-  # I want the import to reject a record whose currency does not match the
-  # currency of the existing cash account it resolves to and carries no
-  # settlement FX rate (issue #388, ADR-0015),
-  # so that a USD booking is never silently folded into my EUR cash
-  # account and corrupts the balance.
-  #
-  # Acceptance criteria:
-  # - A mismatched record with no settlement FX rate fails the apply with a
-  #   readable error (cross-currency PP mapping is a tracked follow-up, #388).
-  # - The whole import rolls back; no rows leak through.
-  describe "apply/2 currency consistency" do
-    alias Portfolixir.Imports.Entry
-    alias Portfolixir.Imports.Preview
-
-    test "rejects a mismatched record with no settlement FX rate" do
-      portfolio = setup_portfolio()
-
-      {:ok, _eur_cash} =
-        Portfolios.create_cash_account(Portfolixir.Actor.owner_ui(), %{
-          portfolio_id: portfolio.id,
-          name: "EUR-Cash",
-          currency_code: "EUR"
-        })
-
-      preview = %Preview{
-        format: :json,
-        entries: [
-          %Entry{
-            source_row: 1,
-            kind: "deposit",
-            date: ~D[2024-04-01],
-            currency_code: "USD",
-            gross_amount: Decimal.new("100.00"),
-            fees: Decimal.new("0"),
-            taxes: Decimal.new("0"),
-            pp_account_name: "EUR-Cash"
-          }
-        ]
-      }
-
-      assert {:error, reason} = Imports.apply(preview, %{portfolio_id: portfolio.id})
-      assert {:insert_failed, %Ecto.Changeset{} = changeset} = reason.reason
-
-      assert %{settlement_fx_rate: ["is required for a cross-currency settlement"]} =
-               errors_on(changeset)
-
-      assert Ledger.list_transactions_for_portfolio(portfolio.id) == []
-    end
-  end
-
-  # User story:
-  # As a maintainer importing a PP export that holds a foreign-currency cash
-  # account (e.g. a USD savings account), I want the mapping import to create
-  # that account in its own currency, so its bookings are not rejected by the
-  # cash-account currency-consistency check.
-  describe "apply/2 infers created cash account currency (#369)" do
-    alias Portfolixir.Imports.Entry
-    alias Portfolixir.Imports.Preview
-
-    test "creates a new cash account in the currency of its bookings" do
-      preview = %Preview{
-        format: :json,
-        entries: [
-          %Entry{
-            source_row: 1,
-            kind: "deposit",
-            date: ~D[2025-06-08],
-            currency_code: "USD",
-            gross_amount: Decimal.new("19235.74"),
-            fees: Decimal.new("0"),
-            taxes: Decimal.new("0"),
-            pp_account_name: "Example Savings USD"
-          },
-          %Entry{
-            source_row: 2,
-            kind: "deposit",
-            date: ~D[2025-06-08],
-            currency_code: "EUR",
-            gross_amount: Decimal.new("100.00"),
-            fees: Decimal.new("0"),
-            taxes: Decimal.new("0"),
-            pp_account_name: "Giro EUR"
-          }
-        ]
-      }
-
-      params = %{
-        portfolio: {:create, %{name: "FX-Import", base_currency_code: "EUR"}},
-        cash_accounts: %{
-          "Example Savings USD" => {:create, "Example Savings USD"},
-          "Giro EUR" => {:create, "Giro EUR"}
-        },
-        depots: %{}
-      }
-
-      assert {:ok, %Result{created_cash_accounts: 2}} = Imports.apply(preview, params)
-
-      portfolio = Portfolios.list_portfolios() |> Enum.find(&(&1.name == "FX-Import"))
-
-      currencies =
-        portfolio.id
-        |> Portfolios.list_cash_accounts_for_portfolio()
-        |> Map.new(fn c -> {c.name, c.currency_code} end)
-
-      assert currencies["Example Savings USD"] == "USD"
-      assert currencies["Giro EUR"] == "EUR"
-
-      # Both deposits were accepted (USD matched the created USD account).
-      assert length(Ledger.list_transactions_for_portfolio(portfolio.id)) == 2
-    end
-  end
-
-  # User story:
-  # As a maintainer importing a real Portfolio Performance export that contains
-  # the odd zero-amount cash record (e.g. a 0 EUR tax line) alongside thousands
-  # of good rows, I want that single unimportable record to be skipped and
-  # reported, not to abort the whole atomic import (#482),
-  # so that one degenerate row does not block migrating my entire history.
-  #
-  # Acceptance criteria:
-  # - A zero-amount cash record (tax) is skipped and recorded in
-  #   `result.skipped_entries` with its row and a reason, instead of aborting.
-  # - A cashless outbound delivery (nil gross_amount) imports successfully.
-  # - An amount the ledger's six decimals round to 0 (0.0000004) is a zero
-  #   amount: it is judged as its column keeps it, as the ledger judges it.
-  # - The remaining valid records are created; the import returns {:ok, _}.
-  describe "apply/2 skips unimportable zero-amount records (#482)" do
-    alias Portfolixir.Imports.Entry
-    alias Portfolixir.Imports.Preview
-
-    test "skips a zero-amount tax, imports the rest, and reports the skip" do
-      portfolio = setup_portfolio()
-      security = %{name: "Demo AG", isin: "DE000DEMO001", wkn: nil, ticker: nil, currency: "EUR"}
-
-      preview = %Preview{
-        format: :json,
-        entries: [
-          %Entry{
-            source_row: 1,
-            kind: "buy",
-            date: ~D[2024-01-02],
-            currency_code: "EUR",
-            gross_amount: Decimal.new("1000.00"),
-            fees: Decimal.new("0"),
-            taxes: Decimal.new("0"),
-            quantity: Decimal.new("10"),
-            price: Decimal.new("100.00"),
-            security: security,
-            pp_portfolio_name: "Depot",
-            pp_account_name: "Cash"
-          },
-          %Entry{
-            source_row: 2,
-            kind: "tax",
-            date: ~D[2024-01-03],
-            currency_code: "EUR",
-            gross_amount: Decimal.new("0"),
-            fees: Decimal.new("0"),
-            taxes: Decimal.new("0"),
-            pp_account_name: "Cash"
-          },
-          %Entry{
-            source_row: 3,
-            kind: "outbound_delivery",
-            date: ~D[2024-01-04],
-            currency_code: "EUR",
-            gross_amount: nil,
-            fees: Decimal.new("0"),
-            taxes: Decimal.new("0"),
-            quantity: Decimal.new("5"),
-            security: security,
-            pp_portfolio_name: "Depot"
-          }
-        ]
-      }
-
-      assert {:ok, %Result{} = result} = Imports.apply(preview, %{portfolio_id: portfolio.id})
-
-      # Buy + delivery created; the zero tax skipped.
-      assert result.created_transactions == 2
-      assert [%{row: 2} = skip] = result.skipped_entries
-      assert is_binary(skip.reason)
-      assert skip.reason =~ "amount"
-
-      assert length(Ledger.list_transactions_for_portfolio(portfolio.id)) == 2
-    end
-
-    for {amount, books} <- [
-          {"0", 0},
-          {"0.0000004", 0},
-          {"0.0000005", 1},
-          {"0.000001", 1}
+    # Row 1 of a CSV is its header.
+    for {what, again, row} <- [
+          {"other decimals, time and name",
+           json.("2024-04-01", "10.0", "1500", "11:11", "Arbolia Inc"), 1},
+          {"a price that differs beyond the stored places", csv.("150,12345699"), 2}
         ] do
-      test "a fee of #{amount} beside a deposit books #{books}, and never fails the import" do
-        portfolio = setup_portfolio()
+      assert {what, redrop!(again, portfolio)} == {what, %{row => :economics}}
+    end
 
-        entry = fn row, kind, amount ->
-          %Entry{
-            source_row: row,
-            kind: kind,
-            date: ~D[2024-01-02],
-            currency_code: "EUR",
-            gross_amount: Decimal.new(amount),
-            fees: Decimal.new("0"),
-            taxes: Decimal.new("0"),
-            pp_account_name: "Cash"
-          }
-        end
+    other = json.("2024-04-01", "11", "1500.00", "10:00", "Arbolia Inc.")
 
-        preview = %Preview{
-          format: :json,
-          entries: [entry.(1, "deposit", "500.00"), entry.(2, "fee", unquote(amount))]
-        }
+    assert %{created_transactions: 1, skipped_duplicates: 0} = apply!(other, portfolio)
+  end
 
-        skipped = 1 - unquote(books)
+  # User story:
+  # As a local portfolio maintainer,
+  # I want an import that fails on a row to leave nothing behind,
+  # so that I can correct the file and import it again.
+  test "a row the ledger refuses takes the whole import back" do
+    %Preview{entries: entries} = preview = sample()
+    {before, [last]} = Enum.split(entries, -1)
+    broken = %{preview | entries: before ++ [%{last | quantity: Decimal.new("-1")}]}
 
-        assert %{total: %{unimportable: ^skipped}} =
-                 Imports.reimport_counts(preview, portfolio_id: portfolio.id)
+    {answer, wrote} = attempt(broken, %{portfolio_id: portfolio!().id})
 
-        assert {:ok, %Result{} = result} = Imports.apply(preview, %{portfolio_id: portfolio.id})
+    assert {:error, %{row: 13, reason: {:insert_failed, _changeset}}} = answer
+    assert wrote == %{}
+  end
 
-        assert result.created_transactions == 1 + unquote(books)
+  # User story (#482):
+  # As a maintainer importing an export that holds the odd zero-amount cash
+  # row among thousands of good ones,
+  # I want that row skipped and reported,
+  # so that one degenerate row does not block my whole history. An amount is
+  # judged as its column keeps it, at six places, a trade without one counts
+  # as a cash row, and an outbound delivery needs none.
+  test "a cash row whose amount is nothing is skipped by name, the rows beside it book" do
+    portfolio = portfolio!()
 
-        assert result.skipped_entries ==
-                 List.duplicate(
-                   %{row: 2, reason: "skipped: zero or missing gross_amount for fee"},
-                   skipped
-                 )
+    delivery = %{
+      "type" => "OUTBOUND_DELIVERY",
+      "portfolio" => "Depot",
+      "date" => "2024-01-04",
+      "currency" => "EUR",
+      "shares" => num("5"),
+      "security" => @arbolia
+    }
+
+    preview =
+      file([
+        purchase({"Depot", "Cash"}, @arbolia, {"10", "1000.00"}, "2024-01-02"),
+        deposit("Cash", "0", "2024-01-03", %{"type" => "TAX"}),
+        delivery,
+        fee("Cash", "0.0000004", "2024-01-05"),
+        fee("Cash", "0.0000005", "2024-01-06"),
+        fee("Cash", "0.000001", "2024-01-07"),
+        purchase({"Depot", "Cash"}, @arbolia, {"10", "0"}, "2024-01-08", %{"amount" => nil})
+      ])
+
+    assert %{total: %{unimportable: 3, new: 4}} =
+             Imports.reimport_counts(preview, portfolio_id: portfolio.id)
+
+    result = apply!(preview, portfolio)
+
+    assert result.skipped_entries == [
+             %{row: 2, reason: "skipped: zero or missing gross_amount for tax"},
+             %{row: 4, reason: "skipped: zero or missing gross_amount for fee"},
+             %{row: 7, reason: "skipped: zero or missing gross_amount for buy"}
+           ]
+
+    assert Enum.map(booked(portfolio), &{&1.type, digits(&1.gross_amount)}) == [
+             {"buy", "1000"},
+             {"outbound_delivery", nil},
+             {"fee", "0.000001"},
+             {"fee", "0.000001"}
+           ]
+  end
+
+  # User story (#585, story 6.C-1):
+  # As a local portfolio maintainer importing deliveries,
+  # I want the price a delivery row states stored,
+  # so that a delivery enters the holding at its real cost instead of zero.
+  # An outbound delivery takes out the average cost, whatever its own price.
+  test "a delivery's price is stored and enters the holding's cost; one without costs nothing" do
+    portfolio = portfolio!()
+    fund = "iShares Core Examplia World UCITS ETF"
+
+    deliveries =
+      parse!(
+        csv([
+          # The buy gives the created depot its cash account.
+          "2024-01-15 10:01:00;Kauf;Arbolia Inc.;10;150,00;1.500,00;2,50;;1.502,50;Test-Depot;Test-Cash;;",
+          "2024-09-04 00:00:00;Einlieferung;#{fund};5;100,50;502,50;;;502,50;Test-Depot;;;",
+          "2024-10-01 00:00:00;Auslieferung;#{fund};2;110,00;220,00;;;220,00;Test-Depot;;;",
+          "2024-11-01 00:00:00;Einlieferung;#{fund};1;;0,00;;;0,00;Test-Depot;;;"
+        ]),
+        "deliveries.csv"
+      )
+
+    assert apply!(deliveries, portfolio).skipped_entries == []
+
+    assert Enum.map(booked(portfolio), &{&1.type, digits(&1.price)}) == [
+             {"buy", "150"},
+             {"inbound_delivery", "100.5"},
+             {"outbound_delivery", "110"},
+             {"inbound_delivery", nil}
+           ]
+
+    # 5 × 100.50 = 502.50, less 2 at the average of 100.50, plus 1 at nothing.
+    fund_id = List.last(booked(portfolio)).security_id
+
+    [holding] =
+      Enum.filter(Ledger.holdings_for_portfolio(portfolio.id), &(&1.security_id == fund_id))
+
+    assert {digits(holding.quantity), digits(holding.cost_basis), digits(holding.avg_cost)} ==
+             {"4", "301.5", "75.375"}
+
+    assert redrop!(deliveries, portfolio) == Map.new(2..5, &{&1, :hash})
+  end
+
+  describe "a bond's coupon" do
+    @larkspur %{
+      "name" => "Larkspur Rail AG 4,00 % Anleihe 2031",
+      "isin" => "XSLARKSPUR33",
+      "currency" => "EUR"
+    }
+    @wrenfield %{
+      "name" => "Wrenfield Gardens AG 5,00 % Anleihe 2030",
+      "isin" => "XSWRENFLD206",
+      "currency" => "EUR"
+    }
+
+    # User story (#928; ADR-0051 I10):
+    # As the operator importing a bond's history,
+    # I want its coupon booked with the bond its row names, from either
+    # format, and the account's own interest with none,
+    # so that the coupon counts as that bond's income. Neither books on a
+    # depot, and a depot the row names is not created for it (ADR-0050 §4).
+    test "an interest row keeps the security it names, and no depot, from either format" do
+      coupon =
+        &interest("Coupon-Cash", "400.00", "2026-04-15", Map.put(&1, "security", @larkspur))
+
+      account = interest("Coupon-Cash", "1.10", "2026-03-31")
+
+      bought =
+        purchase({"Coupon-Depot", "Coupon-Cash"}, @larkspur, {"100", "9955.00"}, "2025-03-10")
+
+      files = [
+        {"JSON", file([bought, account, coupon.(%{})])},
+        {"JSON, a depot named",
+         file([bought, account, coupon.(%{"portfolio" => "Coupon-Only-Depot"})])},
+        {"CSV",
+         parse!(
+           csv([
+             "2025-03-10 10:00:00;Kauf;#{@larkspur["name"]};100;99,50;9.950,00;5,00;;9.955,00;Coupon-Depot;Coupon-Cash;;",
+             "2026-03-31 00:00:00;Zinsen;;;;1,10;;;1,10;Coupon-Cash;;;",
+             "2026-04-15 09:30:00;Zinsen;#{@larkspur["name"]};;;400,00;;;400,00;Coupon-Cash;;;"
+           ]),
+           "coupon.csv"
+         )}
+      ]
+
+      for {format, preview} <- files do
+        portfolio = base_world(name: format).portfolio
+        assert {format, apply_beside!(preview, portfolio).created_transactions} == {format, 3}
+        [%{security_id: bond} | interest] = booked(portfolio)
+
+        assert {format,
+                Enum.map(
+                  interest,
+                  &{&1.type, digits(&1.gross_amount), &1.security_id, &1.securities_account_id}
+                )} ==
+                 {format, [{"interest", "1.1", nil, nil}, {"interest", "400", bond, nil}]}
+
+        depots = names(Portfolios.list_securities_accounts_for_portfolio(portfolio.id))
+        assert {format, depots} == {format, ["Coupon-Depot", "Main Depot"]}
       end
+    end
+
+    # User story (#928; ADR-0051 amendment point 4, ADR-0050 §6):
+    # As the operator of two bonds that pay an equal coupon on the same day to
+    # the same account,
+    # I want both booked, each with its bond,
+    # so that a coupon is never lost by being taken for the other bond's.
+    test "two equal coupons of two bonds are two bookings, each with its bond" do
+      portfolio = portfolio!()
+
+      rows =
+        for bond <- [@wrenfield, @larkspur],
+            do:
+              interest("Twin-Cash", "50.00", "2026-05-15", %{
+                "time" => "08:00",
+                "security" => bond
+              })
+
+      result = apply!(file(rows), portfolio)
+      assert {result.created_transactions, result.collapsed_duplicates} == {2, []}
+
+      paid = Enum.map(booked(portfolio), &Catalog.get_security!(&1.security_id).isin)
+      assert Enum.sort(paid) == ["XSLARKSPUR33", "XSWRENFLD206"]
     end
   end
 
-  # User story (#585, Story 6.C-1):
-  # As a local portfolio maintainer importing PP history,
-  # I want the applier to persist the parsed `Kurs` on delivery rows,
-  # so that imported deliveries enter the cost fold with their real cost
-  # instead of zero.
-  #
-  # Acceptance criteria:
-  # - A PP CSV `Einlieferung` row carrying `Kurs`: the created
-  #   `inbound_delivery` stores that price and the holdings cost basis
-  #   reflects it (exact-Decimal expectations).
-  # - An `Auslieferung` row's `Kurs` is persisted too; the cost fold still
-  #   removes cost at the running average (projection semantics unchanged).
-  # - A `Kurs`-less delivery row still imports (price nil, zero cost).
-  # - Import idempotency is unaffected: re-applying the same file is a
-  #   no-op (content-hash regression).
-  describe "apply/2 persists the parsed Kurs on deliveries (#585)" do
-    # Synthetic PP CSV: a priced Einlieferung, a priced Auslieferung and a
-    # Kurs-less Einlieferung of the same security in one depot. The leading
-    # Kauf of an unrelated security gives the freshly created depot its cash
-    # account (delivery rows carry no cash side).
-    @delivery_csv """
-    Datum;Typ;Wertpapier;Stück;Kurs;Betrag;Gebühren;Steuern;Gesamtpreis;Konto;Gegenkonto;Notiz;Quelle
-    2024-01-15 10:01:00;Kauf;Arbolia Inc.;10;150,00;1.500,00;2,50;;1.502,50;Test-Depot;Test-Cash;;
-    2024-09-04 00:00:00;Einlieferung;iShares Core Examplia World UCITS ETF;5;100,50;502,50;;;502,50;Test-Depot;;;
-    2024-10-01 00:00:00;Auslieferung;iShares Core Examplia World UCITS ETF;2;110,00;220,00;;;220,00;Test-Depot;;;
-    2024-11-01 00:00:00;Einlieferung;iShares Core Examplia World UCITS ETF;1;;0,00;;;0,00;Test-Depot;;;
-    """
+  describe "the result's lists" do
+    # User story (E25 S5, F40):
+    # As the operator re-importing a large export,
+    # I want the result's lists in the file's row order, built without copying
+    # every list on every row,
+    # so that a large re-import finishes in time proportional to its size.
+    test "skipped and duplicate rows are listed in the file's order" do
+      portfolio = portfolio!()
 
-    test "stores the delivery prices and folds them into the holdings cost basis" do
-      portfolio = setup_portfolio()
+      preview =
+        file(for amount <- ["0", "10", "0", "20"], do: fee("Cash", amount, "2024-01-10"))
 
-      {:ok, preview} = PortfolioPerformance.parse(@delivery_csv, filename: "deliveries.csv")
+      assert Enum.map(apply!(preview, portfolio).skipped_entries, & &1.row) == [1, 3]
 
-      assert {:ok, %Result{created_transactions: 4, skipped_entries: []}} =
-               Imports.apply(preview, %{portfolio_id: portfolio.id})
-
-      transactions =
-        portfolio.id
-        |> Ledger.list_transactions_for_portfolio()
-        |> Enum.sort_by(&Date.to_erl(&1.date))
-
-      assert [%{type: "buy"}, priced_inbound, priced_outbound, unpriced_inbound] = transactions
-
-      assert priced_inbound.type == "inbound_delivery"
-      assert Decimal.equal?(priced_inbound.price, Decimal.new("100.50"))
-
-      assert priced_outbound.type == "outbound_delivery"
-      assert Decimal.equal?(priced_outbound.price, Decimal.new("110.00"))
-
-      assert unpriced_inbound.type == "inbound_delivery"
-      assert is_nil(unpriced_inbound.price)
-
-      # Cost fold: +5 × 100.50 = 502.50, the outbound removes 2 shares at the
-      # running average (2 × 100.50 = 201.00, its own 110.00 price is data
-      # retention only), the unpriced inbound adds 1 share at zero cost.
-      assert [holding] =
-               portfolio.id
-               |> Ledger.holdings_for_portfolio()
-               |> Enum.filter(&(&1.security_id == priced_inbound.security_id))
-
-      assert Decimal.equal?(holding.quantity, Decimal.new("4"))
-      assert Decimal.equal?(holding.cost_basis, Decimal.new("301.50"))
-      assert Decimal.equal?(holding.avg_cost, Decimal.new("75.375"))
+      again = apply!(preview, portfolio)
+      assert Enum.map(again.skipped_entries, & &1.row) == [1, 3]
+      assert Enum.map(again.duplicate_entries, & &1.row) == [2, 4]
     end
 
-    test "re-applying the same file stays a content-hash no-op" do
-      portfolio = setup_portfolio()
+    # Sixteen times the rows is about sixteen times the work; a list copied on
+    # every row makes it more than thirty times.
+    test "a large import's result is built in linear time" do
+      portfolio = portfolio!()
+      %Preview{entries: [row]} = file([fee("Cash", "0", "2024-01-10")])
 
-      {:ok, preview} = PortfolioPerformance.parse(@delivery_csv, filename: "deliveries.csv")
+      # The work of the apply in reductions, the VM's own count of what this
+      # process did: unlike a duration, it does not grow with the machine's load.
+      work = fn rows ->
+        preview = %Preview{entries: for(n <- 1..rows, do: %{row | source_row: n})}
+        {:reductions, before} = Process.info(self(), :reductions)
+        result = apply!(preview, portfolio)
+        {:reductions, later} = Process.info(self(), :reductions)
 
-      assert {:ok, %Result{created_transactions: 4}} =
-               Imports.apply(preview, %{portfolio_id: portfolio.id})
+        assert length(result.skipped_entries) == rows
+        later - before
+      end
 
-      {:ok, reparsed} = PortfolioPerformance.parse(@delivery_csv, filename: "deliveries.csv")
+      _warm = work.(100)
+      small = work.(1_000)
+      large = work.(16_000)
 
-      assert {:ok, %Result{created_transactions: 0, skipped_duplicates: 4}} =
-               Imports.apply(reparsed, %{portfolio_id: portfolio.id})
-
-      assert Ledger.count_transactions() == 4
+      assert large < small * 22, "16,000 rows took #{large} reductions against #{small} for 1,000"
     end
   end
 end

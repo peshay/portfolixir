@@ -37,6 +37,7 @@ A test `use`s a case and imports the functions it needs with `only:`.
 | `holding_world!/0` | `Portfolixir.WorldFixtures` | The same with ten shares bought at 100 and quoted at 120 today. |
 | `day/1` | `Portfolixir.WorldFixtures` | Today and some days. |
 | `create_security!/0,1`, `put_quote!/3,4`, `put_quotes!/2`, `put_rate!/3` | `Portfolixir.WorldFixtures` | A security, its closes, an exchange rate. |
+| `portfolio!/1` | `Portfolixir.WorldFixtures` | A portfolio in EUR without an account. |
 | `deposit!/3,4`, `buy!/2,3`, `sell!/2,3`, `delivery!/5,6`, `split!/3`, `cross_trade!/3` | `Portfolixir.WorldFixtures` | The common bookings, through the ledger. |
 | `book!/3`, `book_cash!/4,5`, `cash_transfer!/5`, `security_transfer!/6`, `split_row!/4`, `deliver_untraded!/4` | `Portfolixir.WorldFixtures` | Any other booking, a booking on the cash account alone, transfers, a split in one portfolio. |
 | `bucket!/1,2`, `printable_bucket!/1`, `view!/2`, `view_over!/2` | `Portfolixir.WorldFixtures` | Buckets, a view over buckets or everything, a view over given accounts. |
@@ -57,6 +58,7 @@ A test `use`s a case and imports the functions it needs with `only:`.
 | `enable!/1`, `with_layer_off/1` | `Portfolixir.DerivedConfig` | The derived layer switched on for a test, or off around a call. |
 | **Assertions** | | |
 | `assert_decimal/2,3` | `Portfolixir.Assertions` | Two decimals are equal, whatever their scale. |
+| `digits/1` | `Portfolixir.Assertions` | A decimal as its digits without trailing zeros, for a row that compares several figures. |
 | `wait_until/1` | `Portfolixir.Assertions` | Waits for a state another process reaches without a message. |
 | `atom?/1` | `Portfolixir.Assertions` | Whether an atom of a name exists, asked without making one. |
 | `reductions/1` | `Portfolixir.Assertions` | The work a call takes as the VM counts it, for a bound without a clock. |
@@ -70,7 +72,11 @@ A test `use`s a case and imports the functions it needs with `only:`.
 | `changes/1`, `uncovered/0,1`, `covered_versions/0,1`, `explain/1,2` | `Portfolixir.SeededUpgrade.Rule` | Which migrations owe a seeded case. |
 | **Import** | | |
 | `json/1`, `csv/1`, `parse!/1,2` | `Portfolixir.PPExport` | A Portfolio Performance export from its rows, and its preview. |
-| `old_reading/1` | `Portfolixir.PPExport` | A preview as the importer booked it before ADR-0053. |
+| `refused!/3`, `books!/2` | `Portfolixir.PPExport` | A table of export rows, each read against its row error or the entry it becomes; every row that does not hold named. |
+| `preview!/1,2`, `outcome/1`, `facts/2` | `Portfolixir.PPExport` | The preview in a language, the entry or the error of a single row, the fields of an entry as a row writes them. |
+| `fixture!/1`, `old_reading/1` | `Portfolixir.PPExport` | A stored export; a preview as the importer booked it before ADR-0053. |
+| `apply!/2`, `apply_beside!/2`, `attempt/2`, `redrop!/2` | `Portfolixir.PPExport` | A preview applied; applied although another portfolio holds equal rows; its answer, a refusal too, beside what it wrote; applied again, which must book nothing, with the layer that recognised each row. |
+| `prefilled/1` | `Portfolixir.PPExport` | The mapping the import page prefills for a preview. |
 | `deposit/3,4`, `interest/3,4`, `purchase/4,5`, `num/1`, `isin/2` | `Portfolixir.PPExport` | The rows of an export, an exact number, a valid synthetic ISIN. |
 | `upload/3`, `choose_file/3`, `mapping_row/2`, `confirm/1,2` | `PortfolixirWeb.ImportsPage` | The import page used as the operator uses it. |
 | `hold_refine!/0`, `release_refine!/0,1` | `PortfolixirWeb.ImportsPage` | The preview's dry run held and let go. |
@@ -92,7 +98,8 @@ A test `use`s a case and imports the functions it needs with `only:`.
 | `read!/1`, `parse!/1`, `paths/0`, `environment/1,2`, `variables/2`, `dotenv/1` | `Portfolixir.ComposeFile` | A Compose file parsed, the environment a service gets from the variables the operator sets, and the variables a `.env` file sets. |
 | `source_run!/0,1,2`, `release!/0,1`, `release_env/0`, `with_env/2` | `Portfolixir.BootConfig` | The configuration a server run from source or a release boots with under given variables, `runtime.exs` merged over `dev.exs` or `prod.exs`; a call under given variables. |
 | `rules/0`, `block!/1`, `tokens/1`, `token!/2`, `css/0` | `Portfolixir.Stylesheet` | The rules of the stylesheet and the design tokens of a theme. |
-| `text!/1`, `section!/3`, `read!/1,2` | `Portfolixir.DocsHandbook` | A page of the documentation, or one section of it, on one line. |
+| `states!/1` | `Portfolixir.DocsHandbook` | A table of page, section and sentences read against the documentation, every sentence that does not hold named. |
+| `text!/1`, `section!/2,3`, `read!/1,2` | `Portfolixir.DocsHandbook` | A page of the documentation, or one section of it, on one line. |
 | `run/2,3` | `Portfolixir.LoweredHeapCap` | A call under a lowered heap cap. |
 | `refused/0`, `cases/0` | `Portfolixir.InvisibleText` | The characters the text rule refuses as invisible, and texts with their count and spelling, shared with the companion's tests. |
 | `unload!/1` | `Portfolixir.LazyLoad` | A module unloaded, for a check that must load it. |

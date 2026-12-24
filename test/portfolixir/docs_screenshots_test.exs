@@ -18,7 +18,7 @@ defmodule Portfolixir.DocsScreenshotsTest do
   # - Every picture a docs page shows through it exists in both themes in the
   #   page's language, and the size the page states is the picture's.
   # - A German page shows the German pictures, an English page the English
-  #   ones.
+  #   ones, and no English caption says its picture shows the German screen.
   # - No docs page and not the README links a single-variant screenshot,
   #   and none is left in `docs/screenshots/`; the tour GIF is the one file
   #   that stays single.
@@ -142,6 +142,11 @@ defmodule Portfolixir.DocsScreenshotsTest do
     for use <- uses() do
       expected = if String.starts_with?(use.page, "docs/de/"), do: "de", else: "en"
       assert use.lang == expected, "#{use.page} shows #{use.name} in #{use.lang}"
+    end
+
+    for page <- pages(), not String.starts_with?(page, "docs/de/") do
+      refute File.read!(page) =~ ~r/in\s+the\s+German\s+interface/i,
+             "#{page} calls its English pictures German"
     end
   end
 

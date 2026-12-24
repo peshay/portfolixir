@@ -10,7 +10,7 @@ defmodule Portfolixir.Fx.HistoryBackfillTest do
   use Portfolixir.DataCase, async: false
 
   import ExUnit.CaptureLog
-  import Portfolixir.WorldFixtures, only: [base_world: 1, deposit!: 4, put_quote!: 3]
+  import Portfolixir.WorldFixtures, only: [base_world: 1, buy!: 3, deposit!: 4, put_quote!: 3]
 
   alias Portfolixir.Actor
   alias Portfolixir.Catalog
@@ -125,33 +125,22 @@ defmodule Portfolixir.Fx.HistoryBackfillTest do
   # no fetch can close.
   #
   # Acceptance criteria:
-  # - Nothing due: :not_needed, and the provider is not asked.
+  # - Nothing due (which gaps are: history_gaps_test.exs): :not_needed, and
+  #   the provider is not asked.
   # - Something due: the provider's series is stored through the backfill's
-  #   own path, and the run answers what it sought.
+  #   own path, and the run answers, and logs, what it sought.
   # - "Once": a currency the provider does not publish (TWD) and a booking
   #   before the series (USD in 1998) stay open after a completed run, and
   #   the next run asks the provider nothing.
   # - Without a network the run fails quietly (a warning in the log, an
   #   error tuple, no raise), records nothing, and the next run tries again.
   # - A fetch that answers with no rates is such a failed run too: nothing
-  #   is recorded, and the next run fetches again (found by the α closing
-  #   act).
+  #   is recorded, and the next run fetches again.
   # - It shares the manual backfill's single-flight key: while either runs,
   #   the other answers {:error, :backfill_in_progress} and asks nothing.
   # - A provider without a history answers {:error, :history_unsupported}.
   describe "backfill_when_needed/1" do
-    test "asks the provider nothing when no booking predates its currency's rates" do
-      booked!("USD", "500", ~D[2022-03-15], "Dollar")
-
-      {:ok, _} = Fx.upsert_many([row("USD", ~D[2022-03-14], "1.25")])
-
-      assert RateSync.backfill_when_needed(provider: HistoryFeed, test_pid: self()) ==
-               :not_needed
-
-      assert history_fetches() == 0
-    end
-
-    test "fetches the series once, and not again for a gap no fetch can close" do
+    test "a run stores the series, logs what it sought, and fetches it once for a gap no fetch closes" do
       booked!("CHF", "800", ~D[2022-03-15], "Franken")
       booked!("TWD", "9000", ~D[2022-04-01], "Taiwan")
       booked!("USD", "500", ~D[1998-12-28], "Dollar")
@@ -172,14 +161,19 @@ defmodule Portfolixir.Fx.HistoryBackfillTest do
                "USD" => ~D[1998-12-28]
              }
 
-      assert {:ok, %{scope: :history, upserted: 3, sought: ["CHF", "TWD", "USD"]}} =
-               RateSync.backfill_when_needed(
-                 provider: HistoryFeed,
-                 test_pid: self(),
-                 history: series
-               )
+      run = fn ->
+        RateSync.backfill_when_needed(provider: HistoryFeed, test_pid: self(), history: series)
+      end
 
+      level = Logger.level()
+      Logger.configure(level: :info)
+      on_exit(fn -> Logger.configure(level: level) end)
+
+      {result, log} = with_log([level: :info], run)
+      assert {:ok, %{scope: :history, upserted: 3, sought: ["CHF", "TWD", "USD"]}} = result
+      assert log =~ "fx history backfill ran by itself for CHF, TWD, USD: 3 rate(s) stored"
       assert history_fetches() == 1
+
       assert {:ok, rate} = Fx.rate_on("CHF", "EUR", ~D[2022-03-14])
       assert Decimal.equal?(rate, Decimal.new("1"))
 
@@ -187,71 +181,36 @@ defmodule Portfolixir.Fx.HistoryBackfillTest do
       assert HistoryGaps.open() == %{"TWD" => ~D[2022-04-01], "USD" => ~D[1998-12-28]}
       assert HistoryGaps.due() == %{}
 
-      for _boot_or_import <- 1..3 do
-        assert RateSync.backfill_when_needed(
-                 provider: HistoryFeed,
-                 test_pid: self(),
-                 history: series
-               ) == :not_needed
-      end
-
+      assert run.() == :not_needed
       assert history_fetches() == 0
     end
 
-    test "fails quietly without a network, records nothing, and tries again next time" do
+    test "a run that brings no rates is logged, records nothing, and the next one fetches again" do
       booked!("USD", "500", ~D[2022-03-15], "Dollar")
-      unreachable = {:error, %Req.TransportError{reason: :econnrefused}}
+      refused = %Req.TransportError{reason: :econnrefused}
 
-      log =
-        capture_log(fn ->
-          assert {:error, %Req.TransportError{reason: :econnrefused}} =
-                   RateSync.backfill_when_needed(
-                     provider: HistoryFeed,
-                     test_pid: self(),
-                     history: unreachable
-                   )
-        end)
+      run = fn history ->
+        RateSync.backfill_when_needed(provider: HistoryFeed, test_pid: self(), history: history)
+      end
 
-      assert log =~ "fx history fetch failed via #{inspect(HistoryFeed)}"
-      assert HistoryGaps.sought() == []
-      assert HistoryGaps.due() == %{"USD" => ~D[2022-03-15]}
+      for {history, reason, logged} <- [
+            {{:error, refused}, refused, "fx history fetch failed via #{inspect(HistoryFeed)}"},
+            {{:ok, []}, :empty_history,
+             "fx history fetch via #{inspect(HistoryFeed)} returned no rates"}
+          ] do
+        {result, log} = with_log(fn -> run.(history) end)
 
-      assert {:ok, %{sought: ["USD"]}} =
-               RateSync.backfill_when_needed(
-                 provider: HistoryFeed,
-                 test_pid: self(),
-                 history: {:ok, [row("USD", ~D[2022-03-14], "1.25")]}
-               )
-
-      assert history_fetches() == 2
-      assert HistoryGaps.open() == %{}
-    end
-
-    test "an empty series records nothing, and the next run fetches again" do
-      booked!("USD", "500", ~D[2022-03-15], "Dollar")
-
-      log =
-        capture_log(fn ->
-          assert {:error, :empty_history} =
-                   RateSync.backfill_when_needed(
-                     provider: HistoryFeed,
-                     test_pid: self(),
-                     history: {:ok, []}
-                   )
-        end)
-
-      assert log =~ "fx history fetch via #{inspect(HistoryFeed)} returned no rates"
-      assert HistoryGaps.sought() == []
-      assert HistoryGaps.due() == %{"USD" => ~D[2022-03-15]}
+        assert result == {:error, reason}
+        assert log =~ logged
+        assert history_fetches() == 1
+        assert HistoryGaps.sought() == []
+        assert HistoryGaps.due() == %{"USD" => ~D[2022-03-15]}
+      end
 
       assert {:ok, %{sought: ["USD"], upserted: 1}} =
-               RateSync.backfill_when_needed(
-                 provider: HistoryFeed,
-                 test_pid: self(),
-                 history: {:ok, [row("USD", ~D[2022-03-14], "1.25")]}
-               )
+               run.({:ok, [row("USD", ~D[2022-03-14], "1.25")]})
 
-      assert history_fetches() == 2
+      assert history_fetches() == 1
       assert HistoryGaps.open() == %{}
     end
 
@@ -282,26 +241,6 @@ defmodule Portfolixir.Fx.HistoryBackfillTest do
       send(provider, :release)
       assert {:ok, %{sought: ["USD"]}} = Task.await(automatic)
       assert history_fetches() == 0
-    end
-
-    # The α closing act, coverage: the info line a completed run writes.
-    test "a completed run logs the currencies it sought and the rates it stored" do
-      booked!("USD", "500", ~D[2022-03-15], "Dollar")
-      previous = Logger.level()
-      Logger.configure(level: :info)
-      on_exit(fn -> Logger.configure(level: previous) end)
-
-      log =
-        capture_log([level: :info], fn ->
-          assert {:ok, %{sought: ["USD"]}} =
-                   RateSync.backfill_when_needed(
-                     provider: HistoryFeed,
-                     test_pid: self(),
-                     history: {:ok, [row("USD", ~D[2022-03-14], "1.25")]}
-                   )
-        end)
-
-      assert log =~ "fx history backfill ran by itself for USD: 1 rate(s) stored"
     end
 
     test "answers a provider without a history and records nothing" do
@@ -667,7 +606,8 @@ defmodule Portfolixir.Fx.HistoryBackfillTest do
   # - A booking-form sale with its legs, the rows that got their legs when
   #   imported, and a stored third-currency row with a rate and no
   #   security_amount are not touched: no journal entry, no field changed.
-  # - A manual backfill run afterwards derives nothing and answers 0.
+  # - A manual backfill run afterwards derives nothing, and answers that it
+  #   passed over the one booking deleted while it ran.
   describe "the legs after a history backfill (identity 6)" do
     test "the run that stores the rates derives a first import's legs, as an import stores them" do
       fresh_instance!()
@@ -766,81 +706,27 @@ defmodule Portfolixir.Fx.HistoryBackfillTest do
       {_cash, _depot, imported_buys} = import_identity_six!(security, "Giro Zwei", "Depot Zwei")
       assert reload_legs(imported_buys) == reload_legs(fresh_buys)
 
-      # A manual run derives nothing more and journals nothing.
+      # A manual run derives nothing more, journals nothing, and counts the
+      # booking that is deleted after it read it.
       settled = untouched ++ fresh_buys ++ imported_buys
       settled_journal = journal_entries(settled)
+      world = %{portfolio: %{id: cash.portfolio_id}, depot: depot, cash: cash}
+      deleted = buy!(world, security, date: ~D[2024-10-01], price: "80")
 
-      assert {:ok,
-              %{
-                settlement_legs: %{
-                  status: :completed,
-                  derived: 0,
-                  skipped_no_rate: 0,
-                  skipped_changed: 0
-                }
-              }} =
-               RateSync.backfill(provider: HistoryFeed, history: series)
-
-      assert journal_entries(settled) == settled_journal
-    end
-
-    # User story (#1196, review round S1):
-    # As the operator who deletes an imported booking while a history
-    # backfill runs,
-    # I want the run to pass over the booking that is gone and derive the
-    # rest,
-    # so that a manual backfill answers its counts instead of failing, and
-    # the automatic one does not crash.
-    #
-    # Acceptance criteria:
-    # - A legless buy deleted right after the run read its candidates is
-    #   counted in skipped_changed; the other buy gains its legs; the run
-    #   answers {status completed, derived 1, skipped_no_rate 0,
-    #   skipped_changed 1} and raises nothing.
-    test "a booking deleted after the candidate read is passed over, the rest derived" do
-      fresh_instance!()
-
-      {:ok, security} =
-        Catalog.create_security(Actor.owner_ui(), %{
-          name: "Examplia Robotics Corp.",
-          ticker_symbol: "EXRB",
-          currency_code: "USD",
-          asset_class: "equity"
-        })
-
-      {_cash, _depot, [kept, deleted]} = import_identity_six!(security, "Giro", "Depot")
-
-      candidate_read? = fn
-        %{source: "transactions", query: query} ->
-          query =~ "cash_accounts" and not (query =~ "FOR")
-
-        _metadata ->
-          false
+      candidate_read? = fn metadata ->
+        metadata.source == "transactions" and metadata.query =~ "cash_accounts" and
+          not (metadata.query =~ "FOR")
       end
 
-      {result, {:ok, _deleted}} =
+      {{:ok, %{settlement_legs: counts}}, {:ok, _deleted}} =
         Interleave.run(
           candidate_read?,
-          fn ->
-            Ledger.delete_transaction(Actor.owner_ui(), Repo.get!(Transaction, deleted.id))
-          end,
-          fn -> RateSync.backfill(provider: HistoryFeed, history: {:ok, usd_series()}) end
+          fn -> Ledger.delete_transaction(Actor.owner_ui(), deleted) end,
+          fn -> RateSync.backfill(provider: HistoryFeed, history: series) end
         )
 
-      assert {:ok, %{settlement_legs: counts}} = result
-
-      assert counts == %{
-               status: :completed,
-               derived: 1,
-               skipped_no_rate: 0,
-               skipped_changed: 1,
-               skipped_zero_amount: 0
-             }
-
-      assert stored_legs(Repo.get!(Transaction, kept.id)) ==
-               {"800.000000", "1000.000000", "0.800000"}
-
-      refute Repo.get(Transaction, deleted.id)
+      assert %{status: :completed, derived: 0, skipped_no_rate: 0, skipped_changed: 1} = counts
+      assert journal_entries(settled) == settled_journal
     end
   end
 

@@ -26,13 +26,13 @@ defmodule Portfolixir.Imports.PortfolioPerformance do
   alias Portfolixir.Ledger.Transaction
 
   @default_max_rows 100_000
-
   @doc """
   The most rows one export may carry (#768): a bound on how much of one file
-  the preview holds in memory. Configurable as `:import_max_rows`.
+  the preview holds in memory. `opts[:max_rows]`, else the setting `:import_max_rows`.
   """
-  @spec max_rows() :: pos_integer()
-  def max_rows, do: Application.get_env(:portfolixir, :import_max_rows, @default_max_rows)
+  @spec max_rows(keyword()) :: pos_integer()
+  def max_rows(opts \\ []),
+    do: opts[:max_rows] || Application.get_env(:portfolixir, :import_max_rows, @default_max_rows)
 
   # E25 S5 (F38): the most units (fees and taxes) one transaction of a JSON
   # export may carry; each negative tax unit becomes an entry of its own.

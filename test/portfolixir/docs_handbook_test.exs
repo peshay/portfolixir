@@ -96,6 +96,39 @@ defmodule Portfolixir.DocsHandbookTest do
     end
   end
 
+  # User story:
+  # As the author of a table of statements the documentation must make,
+  # I want the table read against the pages and every sentence that fails
+  # named by its page and its section,
+  # so that one run says everything a rewritten page lost.
+  test "a table of statements names every sentence that does not hold" do
+    page = "docs/features.md"
+    section = "### Non-goals today"
+
+    assert DocsHandbook.states!([
+             {page,
+              says: ["no order-placing broker connection"], gone: [~r/a hosted (?!service)/]},
+             {page, under: section, says: ["No automatic trading"]}
+           ]) == :ok
+
+    error =
+      assert_raise ExUnit.AssertionError, fn ->
+        DocsHandbook.states!([
+          {page, says: ["trades by itself", ~r/no \d+ apps/], gone: ["no advice"]},
+          {page, under: section, says: ["`first_setup`"]},
+          {page, under: "### Prices", says: ["free"]}
+        ])
+      end
+
+    assert String.split(error.message, "\n") == [
+             "docs/features.md does not say: trades by itself",
+             "docs/features.md does not say: ~r/no \\d+ apps/",
+             "docs/features.md still says: no advice",
+             "docs/features.md, ### Non-goals today, does not say: `first_setup`",
+             "docs/features.md has no heading ### Prices"
+           ]
+  end
+
   defp write(root, path, content) do
     full = Path.join(root, path)
     File.mkdir_p!(Path.dirname(full))

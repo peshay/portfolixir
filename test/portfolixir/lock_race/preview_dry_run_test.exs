@@ -14,11 +14,21 @@ defmodule Portfolixir.LockRace.PreviewDryRunTest do
   # Every name, figure and identifier is synthetic.
   use ExUnit.Case, async: false
 
-  import Phoenix.ConnTest
-  import Plug.Conn
+  import PortfolixirWeb.ConnCase, only: [api_request: 3]
+
+  import Portfolixir.PPExport,
+    only: [
+      deposit: 3,
+      isin: 2,
+      json: 1,
+      num: 1,
+      old_reading: 1,
+      parse!: 1,
+      purchase: 4,
+      purchase: 5
+    ]
 
   alias Portfolixir.Actor
-  alias Portfolixir.Catalog.Isin
   alias Portfolixir.Imports
   alias Portfolixir.Ledger
   alias Portfolixir.Lifecycle
@@ -28,8 +38,6 @@ defmodule Portfolixir.LockRace.PreviewDryRunTest do
   alias Portfolixir.Portfolios.CashAccount
   alias Portfolixir.Repo
   alias Portfolixir.ScratchDatabase
-
-  @endpoint PortfolixirWeb.Endpoint
 
   @moduletag :lock_race
 
@@ -99,10 +107,12 @@ defmodule Portfolixir.LockRace.PreviewDryRunTest do
   # - The dry run held after a row whose security it would create: an
   #   agent's POST /api/v1/securities with an unrelated ISIN does not wait
   #   for it, and answers 201.
+  # - The dry run still runs to its end: every row of the file counts as new,
+  #   and the amounts of what the confirm would book are stated.
   test "an agent's security create with an unrelated ISIN passes the dry run", %{db: db} do
     preview = preview!(file(3, 2, "XS", 200))
 
-    {_counts, status} =
+    {counts, status} =
       LockRace.race!(
         db,
         {fn -> Imports.reimport_counts(preview) end, after_hash_checks(2)},
@@ -111,6 +121,8 @@ defmodule Portfolixir.LockRace.PreviewDryRunTest do
       )
 
     assert status == 201
+    assert counts.total.new == 5
+    assert {:ok, _booked} = counts.amounts
   end
 
   # User story (security review 2026-10-12, H53):
@@ -165,42 +177,6 @@ defmodule Portfolixir.LockRace.PreviewDryRunTest do
       )
 
     assert {:ok, %RetiredImportHash{}} = retired
-  end
-
-  # User story (security review 2026-10-12, H53):
-  # As the operator whose agent records a security while I look at the
-  # preview of a long file,
-  # I want the agent's write to answer while the preview is still counting,
-  # so that nothing the preview does holds up the agent.
-  #
-  # Acceptance criteria:
-  # - The dry run of a file that creates many securities runs as the Imports
-  #   page runs it, unpaused. An agent's POST /api/v1/securities with an
-  #   unrelated ISIN, sent once the dry run is past a row that creates a
-  #   security, answers 201 before the dry run answers.
-  @tag timeout: 120_000
-  test "an agent's security create answers while a preview is still counted", %{db: db} do
-    preview = preview!(realistic_file(40, 10, 400, "XS"))
-    parent = self()
-
-    {:ok, dry_run} =
-      Task.start(fn ->
-        ScratchDatabase.run(db, fn ->
-          observe_hash_checks(parent, 2)
-          counts = Imports.reimport_counts(preview)
-          send(parent, {:dry_run_answered, System.monotonic_time(), counts.total})
-        end)
-      end)
-
-    assert_receive {:hash_checks_reached, ^dry_run}, 30_000
-
-    status = api_create_security(isin("XF", 702))
-    agent_answered = System.monotonic_time()
-
-    assert status == 201
-    assert_receive {:dry_run_answered, dry_run_answered, %{new: new}}, 90_000
-    assert new > 0
-    assert agent_answered < dry_run_answered
   end
 
   # User story (security review 2026-10-12, H53):
@@ -333,48 +309,16 @@ defmodule Portfolixir.LockRace.PreviewDryRunTest do
 
   defp hash_check?(_metadata), do: false
 
-  # Tells `parent` once the calling process has sent its `n`th per-row hash
-  # check.
-  defp observe_hash_checks(parent, n) do
-    me = self()
-    handler = "preview-dry-run-#{inspect(me)}"
-
-    :ok =
-      :telemetry.attach(
-        handler,
-        [:portfolixir, :repo, :query],
-        &__MODULE__.count_hash_check/4,
-        %{process: me, parent: parent, n: n}
-      )
-  end
-
-  @doc false
-  def count_hash_check(_event, _measurements, metadata, %{process: process} = config) do
-    if self() == process and hash_check?(metadata) do
-      count = Process.get(:preview_hash_checks, 0) + 1
-      Process.put(:preview_hash_checks, count)
-      if count == config.n, do: send(config.parent, {:hash_checks_reached, process})
-    end
-  end
-
   # --- the agent ---------------------------------------------------------------------
 
   defp api_create_security(isin) do
-    build_conn()
-    |> put_req_header("accept", "application/json")
-    |> put_req_header("content-type", "application/json")
-    |> put_req_header("authorization", "Bearer test-api-token")
-    |> post(
-      "/api/v1/securities",
-      Jason.encode!(%{
-        "security" => %{
-          "name" => "Unrelated Agent Fund #{isin}",
-          "isin" => isin,
-          "currency_code" => "EUR"
-        }
-      })
-    )
-    |> Map.fetch!(:status)
+    security = %{
+      "name" => "Unrelated Agent Fund #{isin}",
+      "isin" => isin,
+      "currency_code" => "EUR"
+    }
+
+    api_request(:post, "/api/v1/securities", %{"security" => security}).status
   end
 
   # User story (#1205, Sprint 21 α7; ADR-0053 A12; the H53 review of the
@@ -417,24 +361,10 @@ defmodule Portfolixir.LockRace.PreviewDryRunTest do
     end
 
     history = [
-      %{
-        "type" => "DEPOSIT",
-        "account" => "Race-Cash",
-        "date" => "2026-03-02",
-        "currency" => "EUR",
-        "amount" => num("1100.00")
-      },
-      %{
-        "type" => "PURCHASE",
-        "account" => "Race-Cash",
-        "portfolio" => "Race-Depot",
-        "date" => "2026-03-03",
-        "time" => "10:00",
-        "currency" => "EUR",
-        "amount" => num("100.00"),
-        "shares" => num("10"),
-        "security" => security
-      }
+      deposit("Race-Cash", "1100.00", "2026-03-02"),
+      purchase({"Race-Depot", "Race-Cash"}, security, {"10", "100.00"}, "2026-03-03", %{
+        "time" => "10:00"
+      })
     ]
 
     {portfolio, other, drifted} =
@@ -449,12 +379,7 @@ defmodule Portfolixir.LockRace.PreviewDryRunTest do
         # cash cell whole, priced the old way, the refund beside it.
         stored = preview!(history ++ [sale.("15:30")])
 
-        old_reading =
-          Enum.map(stored.entries, fn entry ->
-            %{entry | gross_amount: entry.hash_amount, price: entry.hash_price || entry.price}
-          end)
-
-        {:ok, _} = Imports.apply(%{stored | entries: old_reading}, %{portfolio_id: portfolio.id})
+        {:ok, _} = Imports.apply(old_reading(stored), %{portfolio_id: portfolio.id})
 
         {:ok, other} =
           Portfolios.create_cash_account(Actor.owner_ui(), %{
@@ -498,86 +423,39 @@ defmodule Portfolixir.LockRace.PreviewDryRunTest do
 
   # --- files -------------------------------------------------------------------------
 
-  # A synthetic ISIN with a valid check digit.
-  defp isin(prefix, n) do
-    base = prefix <> String.pad_leading(Integer.to_string(n), 9, "0")
-    Enum.find_value(0..9, fn d -> if Isin.valid?(base <> "#{d}"), do: base <> "#{d}" end)
-  end
-
-  defp num(digits), do: Jason.Fragment.new(digits)
-
-  defp purchase(security_n, row_n, prefix) do
-    %{
-      "type" => "PURCHASE",
-      "account" => "Synthetic Cash",
-      "portfolio" => "Synthetic Depot",
-      "date" => Date.to_iso8601(Date.add(~D[2015-01-05], row_n)),
-      "currency" => "EUR",
-      "amount" => num("#{100 + row_n}.25"),
-      "shares" => num("1"),
-      "security" => %{
-        "name" => "Synthetic Fund #{security_n}",
-        "isin" => isin(prefix, security_n),
-        "currency" => "EUR"
-      }
-    }
-  end
-
-  defp deposit(row_n) do
-    %{
-      "type" => "DEPOSIT",
-      "account" => "Synthetic Cash",
-      "date" => Date.to_iso8601(Date.add(~D[2000-01-03], rem(row_n, 8_000))),
-      "currency" => "EUR",
-      "amount" => num("#{row_n}.01")
-    }
-  end
+  @accounts {"Synthetic Depot", "Synthetic Cash"}
 
   # `buys` purchases, each of its own new security, then `deposits` deposits.
   defp file(buys, deposits, prefix, offset) do
-    Enum.map(1..buys//1, &purchase(offset + &1, &1, prefix)) ++
-      Enum.map(1..deposits//1, &deposit(offset + &1))
-  end
+    bought =
+      for n <- 1..buys//1 do
+        fund = %{
+          "name" => "Synthetic Fund #{offset + n}",
+          "isin" => isin(prefix, offset + n),
+          "currency" => "EUR"
+        }
 
-  # `securities` new securities bought `per_security` times each (a savings
-  # plan), then `deposits` deposits.
-  defp realistic_file(securities, per_security, deposits, prefix) do
-    purchases =
-      for round <- 0..(per_security - 1), s <- 1..securities do
-        purchase(1_000 + s, round * securities + s, prefix)
+        purchase(@accounts, fund, {"1", "#{100 + n}.25"}, day(~D[2015-01-05], n))
       end
 
-    purchases ++ Enum.map(1..deposits, &deposit(50_000 + &1))
+    paid_in =
+      for n <- 1..deposits//1 do
+        deposit("Synthetic Cash", "#{offset + n}.01", day(~D[2000-01-03], offset + n))
+      end
+
+    bought ++ paid_in
   end
+
+  defp day(from, n), do: from |> Date.add(n) |> Date.to_iso8601()
 
   # A deposit and a purchase of `fund` at `time` (a drifted re-export moves
   # the time).
   defp history(fund, time) do
     [
-      %{
-        "type" => "DEPOSIT",
-        "account" => "Synthetic Cash",
-        "date" => "2026-01-02",
-        "currency" => "EUR",
-        "amount" => num("2000.00")
-      },
-      %{
-        "type" => "PURCHASE",
-        "account" => "Synthetic Cash",
-        "portfolio" => "Synthetic Depot",
-        "date" => "2026-01-15",
-        "time" => time,
-        "currency" => "EUR",
-        "amount" => num("1000.00"),
-        "shares" => num("10"),
-        "security" => fund
-      }
+      deposit("Synthetic Cash", "2000.00", "2026-01-02"),
+      purchase(@accounts, fund, {"10", "1000.00"}, "2026-01-15", %{"time" => time})
     ]
   end
 
-  defp preview!(rows) do
-    body = Jason.encode!(%{"version" => 1, "transactions" => rows})
-    {:ok, preview} = Imports.parse_portfolio_performance(body, filename: "synthetic.json")
-    preview
-  end
+  defp preview!(rows), do: rows |> json() |> parse!()
 end

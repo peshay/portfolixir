@@ -110,7 +110,7 @@ defmodule Portfolixir.Imports.PortfolioPerformance.CsvParser do
     # A UTF-8 byte-order mark ahead of "Datum" is not part of the header.
     body = String.replace_prefix(body, "\uFEFF", "")
 
-    case read_rows(body) do
+    case read_rows(body, opts) do
       {:error, _reason} = error ->
         error
 
@@ -119,7 +119,7 @@ defmodule Portfolixir.Imports.PortfolioPerformance.CsvParser do
 
       [header_row | data_rows] ->
         with :ok <- validate_header(header_row),
-             :ok <- validate_entry_count(header_row, data_rows) do
+             :ok <- validate_entry_count(header_row, data_rows, opts) do
           # #1128: a row is numbered as a spreadsheet shows the file, the
           # header being row 1, so the first booking row is row 2. No content
           # hash reads the number (`ImportHash.parts/2`).
@@ -188,8 +188,8 @@ defmodule Portfolixir.Imports.PortfolioPerformance.CsvParser do
   # one row past the cap. A line holds at most one row (a quoted cell can
   # spread one row over several lines), so the line count is what the
   # refusal names.
-  defp read_rows(body) do
-    max = PortfolioPerformance.max_rows()
+  defp read_rows(body, opts) do
+    max = PortfolioPerformance.max_rows(opts)
 
     case count_lines(body, 0, 0) do
       :too_long ->
@@ -243,8 +243,8 @@ defmodule Portfolixir.Imports.PortfolioPerformance.CsvParser do
   # row plus the tax refund a negative `Steuern` cell splits off — before any
   # is built. A header naming a column twice is read as `to_entry/3` reads it,
   # the last cell winning, so the count and the rows agree.
-  defp validate_entry_count(header_row, rows) do
-    max = PortfolioPerformance.max_rows()
+  defp validate_entry_count(header_row, rows, opts) do
+    max = PortfolioPerformance.max_rows(opts)
 
     taxes_at =
       length(header_row) - 1 - Enum.find_index(Enum.reverse(header_row), &(&1 == "Steuern"))

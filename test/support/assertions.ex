@@ -16,6 +16,14 @@ defmodule Portfolixir.Assertions do
   end
 
   @doc """
+  A decimal as its digits, without trailing zeros: `"12.4"` for 12.40. For a
+  row that compares several figures at once; `nil` stays `nil`.
+  """
+  @spec digits(Decimal.t() | nil) :: String.t() | nil
+  def digits(nil), do: nil
+  def digits(%Decimal{} = number), do: number |> Decimal.normalize() |> Decimal.to_string(:normal)
+
+  @doc """
   Asks `check` until it answers something other than `nil` or `false`, and
   answers that; fails after ten seconds. For a state another process reaches
   without a message to the test; with one, use `assert_receive`.

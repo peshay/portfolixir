@@ -4,13 +4,18 @@ defmodule Portfolixir.Portfolios.BondsTest do
   # in its national part (no real XS number carries them), invented amounts.
   use Portfolixir.DataCase, async: true
 
-  import Portfolixir.WorldFixtures, only: [base_world: 0, buy!: 3, put_quote!: 3]
+  import Portfolixir.Assertions, only: [assert_decimal: 3]
+  import Portfolixir.PPExport, only: [apply_beside!: 2, fixture!: 1, isin: 2, parse!: 1]
+
+  import Portfolixir.WorldFixtures,
+    only: [base_world: 0, base_world: 1, buy!: 3, put_quote!: 3]
 
   alias Portfolixir.Actor
   alias Portfolixir.Catalog
   alias Portfolixir.Catalog.Security
   alias Portfolixir.Ledger
   alias Portfolixir.Portfolios.Bonds
+  alias Portfolixir.Portfolios.Performance
   alias Portfolixir.Portfolios.Valuation
 
   @as_of ~D[2026-10-02]
@@ -515,5 +520,87 @@ defmodule Portfolixir.Portfolios.BondsTest do
     end
 
     assert Bonds.two_scales_findings([logo_equity.id, certificate.id]) == []
+  end
+
+  # User story (#330):
+  # As the operator whose Portfolio Performance export states a bond's
+  # shares either as a hundredth of its face amount or as the face amount
+  # itself (it has no percent quotation),
+  # I want to know what the valuation, the holdings and the performance make
+  # of a percent quote in each reading,
+  # so that a change to how bonds are valued changes these figures on
+  # purpose.
+  #
+  # Acceptance criteria:
+  # - The bond imports as one security, classified government_bond from its
+  #   name, without master data (the export carries none, ADR-0052). Its
+  #   quantity is the file's shares figure, and without a quote it is valued
+  #   at the buy's price, (amount - fees) / shares: right in both readings.
+  # - With a percent quote stored, the quantity is multiplied by it as by a
+  #   price per unit: at a hundredth of the face amount that is the bond's
+  #   market value; at the face amount it is a hundred times that, in the
+  #   valuation, the holdings and the performance's end value alike.
+  # - The TTWROR, the deposit's growth by the coupon less the fee, is the same
+  #   in both, since the first quote's step is a basis step (#545): it cannot
+  #   show the error, so the two-scales guard names the bond (ADR-0052 §4).
+  # - The coupon is income on the cash account, attributed to its bond
+  #   (ADR-0051 I10) and to no depot.
+  test "an imported bond's percent quote is multiplied by the quantity the file states" do
+    for {reading, year, shares, unit_price, value, gain, total, multiple, unit_scale} <- [
+          {"a hundredth of the face amount", 2035, "100.0", "98.5", "9725", "-125", "10095",
+           "1.0095", nil},
+          {"the face amount", 2036, "10000.0", "0.985", "972500", "962650", "972870", "97.287", 1}
+        ] do
+      portfolio = base_world(name: reading, cash_name: "Unused", depot_name: "Unused").portfolio
+      equal = &assert_decimal(&1, &2, "#{reading}, #{&3}")
+
+      "bond_invented.json"
+      |> fixture!()
+      |> String.replace("XSEXMPL20355", isin("XB", year))
+      |> String.replace("2.25% 2035", "2.25% #{year}")
+      |> String.replace(~s("shares": 100.0), ~s("shares": #{shares}))
+      |> parse!()
+      |> apply_beside!(portfolio)
+
+      bond = Repo.get_by!(Security, isin: isin("XB", year))
+      assert Security.effective_asset_class(bond) == "government_bond"
+      assert %{coupon_rate: nil, maturity_date: nil, face_value: nil} = bond
+
+      assert %{positions: [position]} = Valuation.for_portfolio(portfolio.id)
+      assert position.price_source == :trade
+      equal.(position.quantity, shares, "quantity")
+      equal.(position.latest_price, unit_price, "price of the buy")
+      equal.(position.market_value, "9850", "value at the buy's price")
+
+      put_quote!(bond, ~D[2026-03-02], "97.25")
+
+      assert %{positions: [position]} = valuation = Valuation.for_portfolio(portfolio.id)
+      assert position.price_source == :quote
+      equal.(position.market_value, value, "value at the quote")
+      equal.(valuation.total_with_cash, total, "value with cash")
+
+      assert [holding] = Ledger.holdings_for_portfolio(portfolio.id)
+      equal.(holding.avg_cost, unit_price, "average cost")
+      equal.(holding.cost_basis, "9850", "cost basis")
+      equal.(holding.market_value, value, "the holding's value")
+      equal.(holding.unrealized_pnl_abs, gain, "unrealized gain")
+
+      assert [coupon] =
+               Enum.filter(
+                 Ledger.list_transactions_for_portfolio(portfolio.id),
+                 &(&1.type == "interest")
+               )
+
+      assert {coupon.security_id, coupon.securities_account_id} == {bond.id, nil}
+      equal.(coupon.gross_amount, "225", "coupon")
+
+      {:ok, walk} = Performance.for_portfolio(portfolio.id, period: "max", today: ~D[2026-03-31])
+      equal.(walk.end_value, total, "end value")
+      equal.(walk.ttwror, "0.022", "TTWROR")
+      equal.(walk.wealth_multiple, multiple, "wealth multiple")
+
+      two_scales = Bonds.reading(bond, as_of: ~D[2026-03-31]).two_scales
+      assert {reading, two_scales[:unit_scale_bookings]} == {reading, unit_scale}
+    end
   end
 end

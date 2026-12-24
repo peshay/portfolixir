@@ -1,561 +1,550 @@
 defmodule Portfolixir.Imports.ApplierSecurityLadderTest do
-  use Portfolixir.DataCase, async: false
+  # Risk-tier: import idempotency (ADR-0036; ADR-0029 §2, §3 and §5). How an
+  # apply decides which security a row names, when it leaves the row to the
+  # operator, and what makes it abort. The rungs themselves are tables of
+  # security_resolver_test.exs; here a whole file is read and applied.
+  #
+  # The exports are synthetic: every name, amount and identifier is invented.
+  use Portfolixir.DataCase, async: true
+
+  import Portfolixir.PPExport
+  import Portfolixir.WorldFixtures, only: [assign!: 2, base_world: 0, category!: 2, tree!: 1]
 
   alias Portfolixir.Actor
   alias Portfolixir.Catalog
-  alias Portfolixir.Classifications
   alias Portfolixir.Imports
-  alias Portfolixir.Imports.Applier.Result
   alias Portfolixir.Imports.Entry
-  alias Portfolixir.Imports.Preview
-  alias Portfolixir.Imports.SecurityResolver
   alias Portfolixir.Ledger
-  alias Portfolixir.Portfolios
 
-  defp setup_portfolio do
-    {:ok, portfolio} =
-      Portfolios.create_portfolio(Actor.owner_ui(), %{
-        name: "Import target",
-        base_currency_code: "EUR"
-      })
-
-    portfolio
+  setup do
+    %{portfolio: base_world().portfolio}
   end
 
   defp security!(attrs) do
-    {:ok, security} =
-      Catalog.create_security(
-        Actor.owner_ui(),
-        Map.merge(%{name: "Example AG", currency_code: "EUR"}, attrs)
-      )
-
+    attrs = Map.merge(%{name: "Example AG", currency_code: "EUR"}, Map.new(attrs))
+    {:ok, security} = Catalog.create_security(Actor.owner_ui(), attrs)
     security
   end
 
-  defp buy_entry(security_ref, opts \\ []) do
-    %Entry{
-      source_row: Keyword.get(opts, :row, 1),
-      kind: "buy",
-      date: Keyword.get(opts, :date, ~D[2024-04-01]),
-      time: Keyword.get(opts, :time),
-      currency_code: "EUR",
-      gross_amount: Keyword.get(opts, :gross, Decimal.new("1500.00")),
-      fees: Decimal.new("0"),
-      taxes: Decimal.new("0"),
-      quantity: Keyword.get(opts, :quantity, Decimal.new("10")),
-      price: Keyword.get(opts, :price, Decimal.new("150.00")),
-      security: security_ref,
-      pp_portfolio_name: "Test-Depot",
-      pp_account_name: "Test-Cash"
-    }
+  # `security` with strategy configuration: a category of a tree of its own.
+  defp configured!(security) do
+    assign!(security, category!(tree!("Strategy #{security.id}"), "Core"))
+    security
   end
 
-  defp preview(entries), do: %Preview{format: :json, entries: entries}
-
-  defp ref_key(entry), do: SecurityResolver.key(SecurityResolver.effective_ref(entry))
-
-  defp attach_assignment!(security) do
-    {:ok, classification} =
-      Classifications.create_classification(Actor.owner_ui(), %{name: "Strategy"})
-
-    {:ok, category} =
-      Classifications.create_category(Actor.owner_ui(), %{
-        classification_id: classification.id,
-        name: "Core"
-      })
-
-    {:ok, _} =
-      Classifications.assign_security(
-        Actor.owner_ui(),
-        security.id,
-        classification.id,
-        category.id
-      )
-
-    :ok
+  defp isin_changed!(security, isin) do
+    {:ok, %{security: changed}} = Catalog.record_isin_change(Actor.owner_ui(), security, isin)
+    changed
   end
 
-  # User story:
-  # As a local portfolio maintainer re-importing a PP export,
-  # I want the applier to resolve securities through the full §2 ladder
-  # (ISIN, WKN, ticker+currency, name+currency),
-  # so that a renamed security still matches via a weaker identifier instead
-  # of minting a duplicate.
-  #
-  # Acceptance criteria:
-  # - A WKN match books onto the existing security; nothing is created.
-  # - A ticker+currency match does the same below a missing WKN.
-  describe "apply/2 ladder tiers 2-3" do
-    test "resolves a renamed security by unique WKN" do
-      portfolio = setup_portfolio()
-      security = security!(%{wkn: "ABC123"})
+  # A purchase of ten on 2024-04-`day`: `ids` are the security's identifiers
+  # as the file spells them, `fields` the row's own keys.
+  defp buy(day, name, ids \\ [], fields \\ %{}) do
+    security =
+      for {key, value} <- ids, into: %{"name" => name, "currency" => "EUR"} do
+        {to_string(key), value}
+      end
 
-      entry =
-        buy_entry(%{isin: nil, wkn: "abc123", ticker: nil, name: "Renamed AG", currency: "EUR"})
+    purchase({"File Depot", "File Cash"}, security, {"10", "1500.00"}, day(day), fields)
+  end
 
-      assert {:ok, %Result{} = result} =
-               Imports.apply(preview([entry]), %{portfolio_id: portfolio.id})
+  defp day(day), do: Date.to_iso8601(Date.new!(2024, 4, day))
 
-      assert result.created_securities == 0
-      assert result.created_transactions == 1
+  defp file(rows), do: rows |> json() |> parse!()
+
+  defp attempt_on(file, portfolio, params),
+    do: attempt(file, Map.merge(%{portfolio_id: portfolio.id}, Map.new(params)))
+
+  # The preview's resolutions, by the ISIN the file names, else the name.
+  defp plan(file) do
+    %{resolutions: resolutions} = Imports.resolve_securities(file)
+    Map.new(resolutions, &{&1.ref.isin || &1.ref.name, &1})
+  end
+
+  # The key of the only security `file` names.
+  defp key(file) do
+    [resolution] = Map.values(plan(file))
+    resolution.key
+  end
+
+  defp booked, do: Ledger.list_transactions() |> Enum.sort_by(& &1.date, Date)
+
+  describe "a row the ladder decides" do
+    # User story:
+    # As a local portfolio maintainer re-importing an export,
+    # I want a security I renamed matched by its identifiers,
+    # so that a rename never mints a duplicate, and never overwrites my name.
+    test "a renamed security takes the booking by its WKN and keeps its stored name",
+         %{portfolio: portfolio} do
+      security = security!(wkn: "ABC123")
+      result = apply!(file([buy(1, "Renamed AG", wkn: "abc123")]), portfolio)
+
+      assert {result.created_securities, result.created_transactions} == {0, 1}
       assert result.resolved_security_ids == [security.id]
-      assert [transaction] = Ledger.list_transactions()
-      assert transaction.security_id == security.id
-      # Matching never mutates matched master data: the rename stays out.
+      assert Enum.map(booked(), & &1.security_id) == [security.id]
       assert Catalog.get_security!(security.id).name == "Example AG"
     end
 
-    test "resolves by ticker+currency below a missing WKN" do
-      portfolio = setup_portfolio()
-      security = security!(%{ticker_symbol: "EXA"})
+    # User story (security review 2026-10-12, H12):
+    # As the operator importing a file that names my configured security,
+    # I want a row whose name differs from it only by a character I cannot see
+    # booked on that security,
+    # so that an import never books onto a twin I cannot tell apart.
+    test "a CSV row naming the security with an invisible character books on it",
+         %{portfolio: portfolio} do
+      security = configured!(security!(name: "Config AG"))
 
-      entry =
-        buy_entry(%{isin: nil, wkn: nil, ticker: "EXA", name: "Renamed AG", currency: "EUR"})
+      file =
+        parse!(
+          csv([
+            "2024-03-05 10:01:00;Kauf;Config AG\u034F;10;10,00;100,00;;;100,00;Test-Depot;Test-Cash;;"
+          ]),
+          "synthetic.csv"
+        )
 
-      assert {:ok, %Result{} = result} =
-               Imports.apply(preview([entry]), %{portfolio_id: portfolio.id})
+      assert %{"Config AG" => row} = plan(file)
+      assert row.matched == %{security_id: security.id, tier: :name}
 
-      assert result.created_securities == 0
+      result = apply!(file, portfolio)
+      assert {result.created_securities, result.created_transactions} == {0, 1}
       assert result.resolved_security_ids == [security.id]
     end
-  end
 
-  # User story:
-  # As a local portfolio maintainer,
-  # I want the non-interactive apply path to fail closed (ADR-0029 §2):
-  # entries the ladder flags (ambiguity, veto conflict, config-at-risk) are
-  # reported as unresolved, never auto-created or auto-matched,
-  # so that a scripted or future API import can never silently merge or
-  # strand configuration.
-  #
-  # Acceptance criteria:
-  # - Flagged entries appear in `unresolved_entries` with row and reason.
-  # - No transaction and no security is created for them.
-  # - Unflagged entries in the same file still import.
-  describe "apply/2 fails closed on surfaced decisions" do
-    test "an ambiguous WKN entry is reported unresolved, not picked or created" do
-      portfolio = setup_portfolio()
-      _a = security!(%{name: "Share Class A", wkn: "AMB001"})
-      _b = security!(%{name: "Share Class B", wkn: "AMB001"})
+    # User story (ADR-0029 §2 tier 1, §3):
+    # As a local portfolio maintainer who recorded an ISIN change,
+    # I want an export that still carries the retired ISIN booked on the same
+    # security and labelled so,
+    # so that I see which rows came through the former ISIN.
+    test "a row with a recorded former ISIN books on its security, labelled",
+         %{portfolio: portfolio} do
+      security = isin_changed!(security!(isin: isin("XL", 1)), isin("XL", 2))
+      result = apply!(file([buy(1, "Example AG", isin: isin("XL", 1))]), portfolio)
 
-      flagged =
-        buy_entry(%{isin: nil, wkn: "AMB001", ticker: nil, name: "Ambiguous", currency: "EUR"})
+      assert {result.created_securities, result.created_transactions} == {0, 1}
 
-      clean =
-        buy_entry(%{isin: nil, wkn: nil, ticker: nil, name: "Clean New AG", currency: "EUR"},
-          row: 2,
-          date: ~D[2024-04-02]
-        )
+      assert result.alias_matches == [
+               %{row: 1, former_isin: isin("XL", 1), security_id: security.id}
+             ]
 
-      assert {:ok, %Result{} = result} =
-               Imports.apply(preview([flagged, clean]), %{portfolio_id: portfolio.id})
-
-      assert [%{row: 1, reason: reason}] = result.unresolved_entries
-      assert reason =~ "ambiguous"
-      assert result.created_transactions == 1
-      assert result.created_securities == 1
-      assert Catalog.count_securities() == 3
+      assert Enum.map(booked(), & &1.security_id) == [security.id]
     end
 
-    # E25 S5, F37: a refund the parser split off a row is decided with that
-    # row. One whose row's security is left undecided is reported unresolved
-    # beside it, under the same key and reason, and books nothing.
-    test "a refund split off an unresolved row is reported unresolved with it" do
-      portfolio = setup_portfolio()
-      _a = security!(%{name: "Share Class A", wkn: "AMB001"})
-      _b = security!(%{name: "Share Class B", wkn: "AMB001"})
-      ref = %{isin: nil, wkn: "AMB001", ticker: nil, name: "Ambiguous", currency: "EUR"}
-
-      refund = %Entry{
-        source_row: "1.tax_refund.1",
-        kind: "tax_refund",
-        date: ~D[2024-04-01],
-        currency_code: "EUR",
-        gross_amount: Decimal.new("4.20"),
-        fees: Decimal.new("0"),
-        taxes: Decimal.new("0"),
-        security: ref,
-        pp_portfolio_name: "Test-Depot",
-        pp_account_name: "Test-Cash"
-      }
-
-      flagged = %{buy_entry(ref) | companion_entries: [refund]}
-
-      assert {:ok, %Result{} = result} =
-               Imports.apply(preview([flagged]), %{portfolio_id: portfolio.id})
-
-      assert [
-               %{row: 1, key: key, reason: reason},
-               %{row: "1.tax_refund.1", key: key, reason: reason}
-             ] = Enum.sort_by(result.unresolved_entries, &to_string(&1.row))
-
-      assert reason =~ "ambiguous"
-      assert result.created_transactions == 0
-      assert Ledger.count_transactions() == 0
-    end
-
-    # A security choice the preview never offers (a client's malformed
-    # mapping) is refused by its key before anything is written.
-    test "a security mapping of an unknown shape rolls the import back" do
-      portfolio = setup_portfolio()
-      entry = buy_entry(%{isin: nil, wkn: nil, ticker: nil, name: "New AG", currency: "EUR"})
-
-      for mapping <- [{:existing, "42"}, :skip, {:existing, 42, :rename}] do
-        assert {:error, {:invalid_security_mapping, _key}} =
-                 Imports.apply(preview([entry]), %{
-                   portfolio_id: portfolio.id,
-                   security_mappings: %{ref_key(entry) => mapping}
-                 })
+    # User story (#533, ADR-0029 §5):
+    # As a local portfolio maintainer who recorded an ISIN change,
+    # I want a new export with the new ISIN and an old one with the former
+    # ISIN both to book nothing, however either writes its decimals,
+    # so that the change mints no second booking and no second security.
+    test "after an ISIN change an export with either ISIN books nothing",
+         %{portfolio: portfolio} do
+      drifted = fn isin ->
+        security = %{"name" => "Example AG", "currency" => "EUR", "isin" => isin}
+        accounts = {"File Depot", "File Cash"}
+        file([purchase(accounts, security, {"10.0", "1500"}, day(1))])
       end
 
-      assert Ledger.count_transactions() == 0
-      assert Catalog.count_securities() == 0
+      apply!(file([buy(1, "Example AG", isin: isin("XL", 1))]), portfolio)
+      [%{security_id: id}] = booked()
+      isin_changed!(Catalog.get_security!(id), isin("XL", 2))
+
+      former = %{row: 1, former_isin: isin("XL", 1), security_id: id}
+
+      for {export, isin, labelled} <- [
+            {"a new export", isin("XL", 2), []},
+            {"an old export", isin("XL", 1), [former]}
+          ] do
+        assert {{:ok, result}, wrote} = attempt_on(drifted.(isin), portfolio, [])
+        assert {export, wrote} == {export, %{}}
+        assert {export, Enum.map(result.duplicate_entries, & &1.row)} == {export, [1]}
+        assert {export, result.alias_matches} == {export, labelled}
+      end
+
+      assert Catalog.get_security!(id).isin == isin("XL", 2)
     end
 
-    test "a veto conflict (unrecorded ISIN change shape) is reported unresolved" do
-      portfolio = setup_portfolio()
-      _existing = security!(%{isin: "DE000OLD0014", wkn: "WRG111"})
+    # User story (ADR-0029 §2, several references to one security):
+    # As a local portfolio maintainer whose export lists one paper under both
+    # its old and its new ISIN,
+    # I want the two rows of one booking booked once, and the second named,
+    # so that an identity change never doubles a booking.
+    test "one booking under the old and the new ISIN books once, and says so",
+         %{portfolio: portfolio} do
+      security = isin_changed!(security!(isin: isin("XL", 1)), isin("XL", 2))
+      rows = for n <- [1, 2], do: buy(1, "Example AG", isin: isin("XL", n))
+      result = apply!(file(rows), portfolio)
 
-      flagged =
-        buy_entry(%{isin: "DE000NEW0011", wkn: "WRG111", ticker: nil, name: "X", currency: "EUR"})
-
-      assert {:ok, %Result{} = result} =
-               Imports.apply(preview([flagged]), %{portfolio_id: portfolio.id})
-
-      assert [%{row: 1, reason: reason}] = result.unresolved_entries
-      assert reason =~ "stronger identifier"
-      assert result.created_transactions == 0
-      assert result.created_securities == 0
-      assert Ledger.count_transactions() == 0
+      assert {result.created_transactions, result.skipped_duplicates} == {1, 1}
+      assert [%{row: 2}] = result.collapsed_duplicates
+      assert Enum.map(booked(), & &1.security_id) == [security.id]
     end
 
-    test "a config-at-risk creation is reported unresolved without an explicit mapping" do
-      portfolio = setup_portfolio()
-      at_risk = security!(%{name: "Config AG", currency_code: "USD"})
+    # User story:
+    # As a local portfolio maintainer,
+    # I want two bookings of one day that differ only in their time kept as
+    # two, though the ledger stores no time,
+    # so that the rule that skips duplicates drops none of them.
+    test "two bookings of one day that differ only in their time both book, once",
+         %{portfolio: portfolio} do
+      at = &%{"time" => &1}
 
-      {:ok, classification} =
-        Portfolixir.Classifications.create_classification(Actor.owner_ui(), %{name: "Strategy"})
+      kinds = [
+        {"purchases", &buy(1, "Twin AG", [], at.(&1))},
+        {"deposits", &deposit("File Cash", "500.00", day(1), at.(&1))}
+      ]
 
-      {:ok, category} =
-        Portfolixir.Classifications.create_category(Actor.owner_ui(), %{
-          classification_id: classification.id,
-          name: "Core"
-        })
+      for {kind, row} <- kinds do
+        twins = file([row.("10:00"), row.("10:05")])
+        result = apply!(twins, portfolio)
 
-      {:ok, _} =
-        Portfolixir.Classifications.assign_security(
-          Actor.owner_ui(),
-          at_risk.id,
-          classification.id,
-          category.id
-        )
-
-      flagged =
-        buy_entry(%{isin: nil, wkn: nil, ticker: nil, name: "Config AG", currency: "EUR"})
-
-      assert {:ok, %Result{} = result} =
-               Imports.apply(preview([flagged]), %{portfolio_id: portfolio.id})
-
-      assert [%{row: 1, reason: reason}] = result.unresolved_entries
-      assert reason =~ "configuration"
-      assert result.created_securities == 0
+        assert {kind, result.created_transactions, result.skipped_duplicates} == {kind, 2, 0}
+        assert {kind, result.collapsed_duplicates} == {kind, []}
+        assert {kind, redrop!(twins, portfolio)} == {kind, %{1 => :hash, 2 => :hash}}
+      end
     end
   end
 
-  # User story:
-  # As a local portfolio maintainer (or a future API client),
-  # I want explicit per-entry security mappings to resolve flagged entries —
-  # remap to an existing security, acknowledge a creation, or remap AND
-  # record the entry's ISIN as a §3 ISIN change,
-  # so that surfaced decisions are resolvable without weakening the
-  # fail-closed default.
-  #
-  # Acceptance criteria:
-  # - `{:existing, id}` books the flagged entry onto that security.
-  # - `:create` acknowledges a config-at-risk creation.
-  # - `{:existing, id, :record_isin_change}` records the journaled ISIN
-  #   change in the same import transaction.
-  describe "apply/2 explicit security mappings" do
-    test "remaps an ambiguous entry onto a chosen existing security" do
-      portfolio = setup_portfolio()
-      chosen = security!(%{name: "Share Class A", wkn: "AMB001"})
-      _other = security!(%{name: "Share Class B", wkn: "AMB001"})
+  describe "a row the ladder leaves to the operator" do
+    # User story (ADR-0029 §2):
+    # As a local portfolio maintainer,
+    # I want a row whose security is doubtful reported and not booked, while
+    # the rows beside it are,
+    # so that no import merges two securities, creates a second one or
+    # strands my configuration without my word.
+    test "a doubtful row is reported by its cause and the row beside it books",
+         %{portfolio: portfolio} do
+      for name <- ["Share Class A", "Share Class B"], do: security!(name: name, wkn: "AMB001")
+      %{id: other} = security!(isin: isin("XL", 1), wkn: "WRG111")
+      %{id: named} = security!(name: "Named AG")
+      %{id: at_risk} = configured!(security!(name: "Config AG", currency_code: "USD"))
 
-      entry =
-        buy_entry(%{isin: nil, wkn: "AMB001", ticker: nil, name: "Ambiguous", currency: "EUR"})
+      doubtful = [
+        {{"Ambiguous", wkn: "AMB001"}, {:ambiguous, :wkn, 2},
+         "ambiguous match: 2 existing securities share the WKN"},
+        {{"X", wkn: "WRG111", isin: isin("XL", 2)},
+         {:identifier_veto, %{id: other, name: "Example AG"}},
+         ~s[conflicts with "Example AG" (security ##{other}) on a stronger identifier — ] <>
+           "possibly an unrecorded ISIN change (ADR-0029 §3)"},
+        {{"Named AG", wkn: "WRG111"},
+         {:cross_tier, [%{id: other, name: "Example AG"}, %{id: named, name: "Named AG"}]},
+         "identifiers point at different existing securities: " <>
+           ~s["Example AG" (##{other}), "Named AG" (##{named})]},
+        {{"Config AG", []}, {:config_at_risk, [%{id: at_risk, name: "Config AG"}]},
+         "creating it would strand strategy configuration (category assignments or position " <>
+           ~s[targets) on: "Config AG" (##{at_risk}) — requires an explicit decision]}
+      ]
 
-      assert {:ok, %Result{} = result} =
-               Imports.apply(preview([entry]), %{
-                 portfolio_id: portfolio.id,
-                 security_mappings: %{ref_key(entry) => {:existing, chosen.id}}
-               })
+      for {{{name, ids}, cause, reason}, n} <- Enum.with_index(doubtful, 1) do
+        file = file([buy(n, name, ids), buy(n, "Clean AG #{n}")])
+        assert {{:ok, result}, wrote} = attempt_on(file, portfolio, [])
 
-      assert result.unresolved_entries == []
-      assert result.created_securities == 0
-      assert result.resolved_security_ids == [chosen.id]
-      assert [%{security_id: mapped_id}] = result.security_overrides
-      assert mapped_id == chosen.id
+        assert [%{row: 1, cause: ^cause, reason: ^reason}] = result.unresolved_entries
+        # The clean row creates its security; the first file the accounts too.
+        assert {cause, Map.take(wrote, [:bookings, :securities])} ==
+                 {cause, %{bookings: 1, securities: 1}}
+      end
+
+      assert Enum.map(booked(), &Catalog.get_security!(&1.security_id).name) ==
+               ["Clean AG 1", "Clean AG 2", "Clean AG 3", "Clean AG 4"]
     end
 
-    test "an explicit :create mapping acknowledges a config-at-risk creation" do
-      portfolio = setup_portfolio()
-      at_risk = security!(%{name: "Config AG", currency_code: "USD"})
+    # User story (E25 S5, F37):
+    # As the operator importing a sale that carries a tax refund,
+    # I want the refund left with its sale when the sale is left to me,
+    # so that no refund is booked without the trade it belongs to.
+    test "a refund split off a doubtful row is reported with it and books nothing",
+         %{portfolio: portfolio} do
+      for name <- ["Share Class A", "Share Class B"], do: security!(name: name, wkn: "AMB001")
+      row = buy(1, "Ambiguous", wkn: "AMB001")
 
-      {:ok, classification} =
-        Portfolixir.Classifications.create_classification(Actor.owner_ui(), %{name: "Strategy"})
+      refunded = %{
+        "type" => "SALE",
+        "units" => [%{"type" => "TAX", "amount" => num("-4.20")}]
+      }
 
-      {:ok, category} =
-        Portfolixir.Classifications.create_category(Actor.owner_ui(), %{
-          classification_id: classification.id,
-          name: "Core"
-        })
+      file = file([Map.merge(row, refunded)])
+      assert [%Entry{companion_entries: [%Entry{kind: "tax_refund"}]}] = file.entries
+      assert {{:ok, result}, wrote} = attempt_on(file, portfolio, [])
 
-      {:ok, _} =
-        Portfolixir.Classifications.assign_security(
-          Actor.owner_ui(),
-          at_risk.id,
-          classification.id,
-          category.id
-        )
+      assert [%{row: 1} = sale, %{row: "1.tax_refund.1"} = refund] =
+               Enum.sort_by(result.unresolved_entries, &to_string(&1.row))
 
-      entry = buy_entry(%{isin: nil, wkn: nil, ticker: nil, name: "Config AG", currency: "EUR"})
+      assert sale.reason =~ "ambiguous"
+      assert {refund.key, refund.reason} == {sale.key, sale.reason}
+      assert Map.get(wrote, :bookings, 0) == 0
+    end
+  end
 
-      assert {:ok, %Result{} = result} =
-               Imports.apply(preview([entry]), %{
-                 portfolio_id: portfolio.id,
-                 security_mappings: %{ref_key(entry) => :create}
-               })
+  describe "the operator's choice for a row" do
+    # User story:
+    # As a local portfolio maintainer, or an API client,
+    # I want to book a doubtful row onto the security I choose,
+    # so that a decision can be taken without weakening the rule that asks
+    # for it.
+    test "a row mapped onto a chosen security books there, reported as an override",
+         %{portfolio: portfolio} do
+      chosen = security!(name: "Share Class A", wkn: "AMB001")
+      security!(name: "Share Class B", wkn: "AMB001")
+      file = file([buy(1, "Ambiguous", wkn: "AMB001")])
+      mappings = %{key(file) => {:existing, chosen.id}}
 
+      assert {{:ok, result}, %{bookings: 1} = wrote} =
+               attempt_on(file, portfolio, security_mappings: mappings)
+
+      refute Map.has_key?(wrote, :securities)
       assert result.unresolved_entries == []
-      assert result.created_securities == 1
-      assert result.created_transactions == 1
+
+      assert result.security_overrides == [
+               %{key: key(file), security_id: chosen.id, recorded_isin_change: false}
+             ]
+
+      assert Enum.map(booked(), & &1.security_id) == [chosen.id]
     end
 
-    test "remap with :record_isin_change records the journaled §3 change" do
-      portfolio = setup_portfolio()
-      existing = security!(%{isin: "DE000OLD0014", wkn: "WRG111"})
+    test "a chosen creation creates a security beside its configured namesake",
+         %{portfolio: portfolio} do
+      configured!(security!(name: "Config AG", currency_code: "USD"))
+      file = file([buy(1, "Config AG")])
 
-      entry =
-        buy_entry(%{isin: "DE000NEW0011", wkn: "WRG111", ticker: nil, name: "X", currency: "EUR"})
-
-      assert {:ok, %Result{} = result} =
-               Imports.apply(preview([entry]), %{
-                 portfolio_id: portfolio.id,
-                 security_mappings: %{
-                   ref_key(entry) => {:existing, existing.id, :record_isin_change}
-                 }
-               })
+      assert {{:ok, result}, %{bookings: 1, securities: 1}} =
+               attempt_on(file, portfolio, security_mappings: %{key(file) => :create})
 
       assert result.unresolved_entries == []
-      assert result.created_securities == 0
-      assert result.resolved_security_ids == [existing.id]
-      assert [%{security_id: mapped_id, recorded_isin_change: true}] = result.security_overrides
-      assert mapped_id == existing.id
+    end
+
+    # A row after the recorded change still books on its own security, and a
+    # second name of the new ISIN, mapped alike, finds the change made.
+    test "a mapping can record the file's ISIN as an ISIN change and book there",
+         %{portfolio: portfolio} do
+      existing = security!(isin: isin("XL", 1), wkn: "WRG111")
+      other = security!(name: "Other AG", wkn: "OTH222")
+      changed = [wkn: "WRG111", isin: isin("XL", 2)]
+
+      file =
+        file([
+          buy(1, "X", changed),
+          buy(2, "Other AG", wkn: "OTH222"),
+          buy(3, "X Holding", changed)
+        ])
+
+      %{resolutions: resolutions} = Imports.resolve_securities(file)
+      assert [first, second] = for(%{status: :needs_decision} = row <- resolutions, do: row.key)
+      choice = {:existing, existing.id, :record_isin_change}
+      mappings = %{first => choice, second => choice}
+
+      assert {{:ok, result}, %{bookings: 3} = wrote} =
+               attempt_on(file, portfolio, security_mappings: mappings)
+
+      refute Map.has_key?(wrote, :securities)
+      assert result.unresolved_entries == []
+
+      assert result.security_overrides == [
+               %{key: first, security_id: existing.id, recorded_isin_change: true},
+               %{key: second, security_id: existing.id, recorded_isin_change: false}
+             ]
 
       updated = Catalog.get_security!(existing.id)
-      assert updated.isin == "DE000NEW0011"
-      assert [alias_row] = Catalog.list_identifier_aliases(updated)
-      assert alias_row.former_isin == "DE000OLD0014"
+      assert updated.isin == isin("XL", 2)
+      assert [%{former_isin: former}] = Catalog.list_identifier_aliases(updated)
+      assert former == isin("XL", 1)
+      assert Enum.map(booked(), & &1.security_id) == [existing.id, other.id, existing.id]
     end
 
-    test "a mapping onto a missing security id rolls the import back" do
-      portfolio = setup_portfolio()
+    # User story (ADR-0029 §3):
+    # As the operator mapping a row of an old export, which carries the former
+    # ISIN of the security I choose,
+    # I want the ISIN change I ask for left out where it is recorded already,
+    # so that no old export turns the stored ISIN back.
+    test "a mapping by a security's own former ISIN leaves its stored ISIN",
+         %{portfolio: portfolio} do
+      changed = isin_changed!(security!(isin: isin("XL", 1)), isin("XL", 2))
+      security!(name: "Other AG", wkn: "OTH222")
+      file = file([buy(1, "Example AG", wkn: "OTH222", isin: isin("XL", 1))])
+      mappings = %{key(file) => {:existing, changed.id, :record_isin_change}}
 
-      entry = buy_entry(%{isin: nil, wkn: nil, ticker: nil, name: "New AG", currency: "EUR"})
+      assert {{:ok, result}, %{bookings: 1}} =
+               attempt_on(file, portfolio, security_mappings: mappings)
 
-      assert {:error, {:invalid_security_mapping, _key}} =
-               Imports.apply(preview([entry]), %{
-                 portfolio_id: portfolio.id,
-                 security_mappings: %{ref_key(entry) => {:existing, 999_999}}
-               })
+      assert result.security_overrides == [
+               %{key: key(file), security_id: changed.id, recorded_isin_change: false}
+             ]
 
-      assert Ledger.count_transactions() == 0
-    end
-  end
-
-  # User story:
-  # As a local portfolio maintainer whose export lists one paper under both
-  # its old and its new ISIN (ADR-0029 §2 N:1 resolution),
-  # I want rows collapsing to an identical resolved dedup key within one
-  # apply run deduplicated and surfaced, not double-inserted,
-  # so that an identity change never doubles a booking.
-  #
-  # Acceptance criteria:
-  # - Both rows resolve to the one security; a single transaction is created.
-  # - The collapsed row is surfaced in the result.
-  # - Two legitimate same-day bookings distinct only by time still both book.
-  describe "apply/2 N:1 within-run dedup" do
-    test "old+new ISIN of one paper collapse to one booking, surfaced" do
-      portfolio = setup_portfolio()
-      security = security!(%{isin: "DE00000000A3"})
-
-      {:ok, %{security: security}} =
-        Catalog.record_isin_change(Actor.owner_ui(), security, "DE00000000B1")
-
-      old_row =
-        buy_entry(
-          %{isin: "DE00000000A3", wkn: nil, ticker: nil, name: "Example AG", currency: "EUR"},
-          row: 1
-        )
-
-      new_row =
-        buy_entry(
-          %{isin: "DE00000000B1", wkn: nil, ticker: nil, name: "Example AG", currency: "EUR"},
-          row: 2
-        )
-
-      assert {:ok, %Result{} = result} =
-               Imports.apply(preview([old_row, new_row]), %{portfolio_id: portfolio.id})
-
-      assert result.created_transactions == 1
-      assert result.skipped_duplicates == 1
-      assert [%{row: 2}] = result.collapsed_duplicates
-      assert Ledger.count_transactions() == 1
-      assert [transaction] = Ledger.list_transactions()
-      assert transaction.security_id == security.id
+      stored = Catalog.get_security!(changed.id)
+      assert stored.isin == isin("XL", 2)
+      assert [%{former_isin: former}] = Catalog.list_identifier_aliases(stored)
+      assert former == isin("XL", 1)
     end
 
-    test "two same-day bookings distinct only by intraday time both import" do
-      portfolio = setup_portfolio()
-      _security = security!(%{isin: "DE00000000A3"})
+    # User story:
+    # As the operator of an instance an API client writes to,
+    # I want a mapping the preview never offers refused before anything is
+    # written,
+    # so that a malformed choice books nothing anywhere.
+    test "a mapping of an unknown shape or onto no security is refused and writes nothing",
+         %{portfolio: portfolio} do
+      file = file([buy(1, "New AG")])
+      key = key(file)
 
-      first =
-        buy_entry(
-          %{isin: "DE00000000A3", wkn: nil, ticker: nil, name: "Example AG", currency: "EUR"},
-          row: 1,
-          time: ~T[10:00:00]
-        )
+      for mapping <- [
+            {:existing, "42"},
+            :skip,
+            {:existing, 42, :rename},
+            {:existing, 999_999}
+          ] do
+        assert {mapping, attempt_on(file, portfolio, security_mappings: %{key => mapping})} ==
+                 {mapping, {{:error, {:invalid_security_mapping, key}}, %{}}}
+      end
+    end
 
-      second =
-        buy_entry(
-          %{isin: "DE00000000A3", wkn: nil, ticker: nil, name: "Example AG", currency: "EUR"},
-          row: 2,
-          time: ~T[10:05:00]
-        )
+    # User story (E25 S5, F36; #923):
+    # As the operator,
+    # I want an apply refused as a whole when one key would stand for two
+    # securities, also when every row of the file is already imported,
+    # so that no decision lands on a security I did not decide.
+    test "a key that stands for two securities refuses the file, fresh or imported",
+         %{portfolio: portfolio} do
+      file = file([buy(1, "One", ticker: "A"), buy(1, "Two", ticker: "B")])
+      collision = {:error, {:security_key_collision, "0000"}}
+      one_key = [security_key: fn _ref -> "0000" end]
 
-      assert {:ok, %Result{} = result} =
-               Imports.apply(preview([first, second]), %{portfolio_id: portfolio.id})
+      assert {"fresh", attempt_on(file, portfolio, one_key)} == {"fresh", {collision, %{}}}
 
-      assert result.created_transactions == 2
-      assert result.collapsed_duplicates == []
+      apply!(file, portfolio)
+      counts = Imports.reimport_counts(file, portfolio_id: portfolio.id)
+      assert [%{hash: 1, new: 0}, %{hash: 1, new: 0}] = Map.values(counts.securities)
+
+      assert {"imported", attempt_on(file, portfolio, one_key)} == {"imported", {collision, %{}}}
     end
   end
 
-  # User story:
-  # As a local portfolio maintainer whose preview sat open while the data
-  # changed (ADR-0029 §2 preview→apply revalidation),
-  # I want apply to re-run the ladder inside the import transaction and abort
-  # when any entry's resolution differs from what I approved,
-  # so that my consent cannot go stale.
-  #
-  # Acceptance criteria:
-  # - A resolution differing from the approved baseline aborts the whole
-  #   apply; nothing is committed.
-  # - An unchanged baseline applies normally.
-  describe "apply/2 preview→apply revalidation" do
-    test "aborts when an approved match no longer holds" do
-      portfolio = setup_portfolio()
-      security = security!(%{isin: "DE0001234565"})
+  describe "what the preview showed and the apply does" do
+    # User story (ADR-0029 §2):
+    # As a local portfolio maintainer whose preview sat open while the data
+    # changed,
+    # I want the apply to abort when a row no longer resolves as I approved,
+    # so that my consent cannot go stale. The row before it is booked by
+    # then, and the abort takes it back.
+    test "a row that no longer resolves as approved aborts the whole apply",
+         %{portfolio: portfolio} do
+      moved = security!(isin: isin("XL", 1))
 
-      entry =
-        buy_entry(%{
-          isin: "DE0001234565",
-          wkn: nil,
-          ticker: nil,
-          name: "Example AG",
-          currency: "EUR"
-        })
+      rows = [
+        {"its ISIN moved to another security", {"Example AG", isin: isin("XL", 1)},
+         fn ->
+           {:ok, _} = Catalog.update_security(Actor.owner_ui(), moved, %{isin: isin("XL", 2)})
+           security!(name: "Impostor AG", isin: isin("XL", 1))
+         end},
+        {"its creation came to stand beside a configured namesake", {"Emergent AG", []},
+         fn -> configured!(security!(name: "Emergent AG", currency_code: "USD")) end}
+      ]
 
-      approved = %{ref_key(entry) => {:matched, security.id}}
+      for {what, {name, ids}, change} <- rows do
+        file = file([buy(1, "Clean AG"), buy(2, name, ids)])
+        plan = plan(file)
+        approved = for {_label, row} <- plan, into: %{}, do: {row.key, row.approval}
+        change.()
 
-      # The data changes between preview and apply: the ISIN moves to a
-      # different (new) security, so the ladder now selects another id.
-      {:ok, _} =
-        Catalog.update_security(Actor.owner_ui(), security, %{isin: "DE0009999995"})
-
-      other = security!(%{name: "Impostor AG", isin: "DE0001234565"})
-
-      assert {:error, {:resolution_diverged, _key}} =
-               Imports.apply(preview([entry]), %{
-                 portfolio_id: portfolio.id,
-                 approved_resolutions: approved
-               })
-
-      assert Ledger.count_transactions() == 0
-      refute other.id == security.id
+        assert {what, attempt_on(file, portfolio, approved_resolutions: approved)} ==
+                 {what, {{:error, {:resolution_diverged, plan[ids[:isin] || name].key}}, %{}}}
+      end
     end
 
-    test "applies normally when the approved baseline still holds" do
-      portfolio = setup_portfolio()
-      security = security!(%{isin: "DE0001234565"})
+    test "a security the approval never named aborts the whole apply", %{portfolio: portfolio} do
+      security!(isin: isin("XL", 1))
+      file = file([buy(1, "Clean AG"), buy(2, "Example AG", isin: isin("XL", 1))])
+      %{"Clean AG" => clean} = plan = plan(file)
 
-      entry =
-        buy_entry(%{
-          isin: "DE0001234565",
-          wkn: nil,
-          ticker: nil,
-          name: "Example AG",
-          currency: "EUR"
-        })
-
-      assert {:ok, %Result{created_transactions: 1}} =
-               Imports.apply(preview([entry]), %{
-                 portfolio_id: portfolio.id,
-                 approved_resolutions: %{ref_key(entry) => {:matched, security.id}}
-               })
+      assert attempt_on(file, portfolio, approved_resolutions: %{clean.key => clean.approval}) ==
+               {{:error, {:resolution_diverged, plan[isin("XL", 1)].key}}, %{}}
     end
 
-    test "aborts when an approved plain create becomes config-at-risk before apply" do
-      portfolio = setup_portfolio()
+    # User story (#1203, Sprint 21 α9):
+    # As the operator confirming a file that creates a security on one row
+    # and names one alike on a later row,
+    # I want the preview to say what the apply will do with the later row,
+    # so that what I confirm is what is booked.
+    test "a later row resolves in the preview as the apply resolves it",
+         %{portfolio: portfolio} do
+      stored = security!(name: "Baz Holding")
 
-      entry =
-        buy_entry(%{
-          isin: nil,
-          wkn: nil,
-          ticker: nil,
-          name: "Emergent AG",
-          currency: "EUR"
-        })
+      files = [
+        {"another ISIN than the creation of its name",
+         [buy(1, "Foo AG", isin: isin("XL", 1)), buy(2, "Foo AG", isin: isin("XL", 2))],
+         [:create, {:identifier_veto, ["Foo AG"]}]},
+        {"the name of the creation",
+         [buy(3, "Bar Holding", isin: isin("XL", 3)), buy(4, "Bar Holding")],
+         [:create, {:name, "Bar Holding"}]},
+        {"the WKN of the creation and a stored name",
+         [buy(5, "Foo Neu AG", wkn: "FN0001"), buy(6, "Baz Holding", wkn: "FN0001")],
+         [:create, {:cross_tier, ["Baz Holding", "Foo Neu AG"]}]}
+      ]
 
-      # Approved at preview as a plain, unambiguous create (no near-match then).
-      approved = %{ref_key(entry) => :create}
+      for {what, rows, expected} <- files do
+        file = file(rows)
+        shown = file |> plan() |> Map.values() |> Enum.sort_by(& &1.rows)
+        assert {what, Enum.map(shown, & &1.rows)} == {what, [[1], [2]]}
+        assert {what, Enum.map(shown, &shown/1)} == {what, expected}
 
-      # Between preview and apply a config-bearing security with the same name
-      # (in a different currency) appears: the create is now config-at-risk and
-      # must abort back to the preview (ADR-0029 §2), never be silently dropped
-      # into unresolved_entries.
-      near = security!(%{name: "Emergent AG", currency_code: "USD"})
-      attach_assignment!(near)
+        before = booked()
+        result = apply!(file, portfolio)
+        [first | later] = booked() -- before
+        assert {what, result.created_securities} == {what, 1}
 
-      assert {:error, {:resolution_diverged, _key}} =
-               Imports.apply(preview([entry]), %{
-                 portfolio_id: portfolio.id,
-                 approved_resolutions: approved
-               })
+        # The row the preview matched books on the creation; the one it puts
+        # up for decision is left out.
+        case List.last(expected) do
+          {:name, _name} ->
+            assert {what, Enum.map(later, & &1.security_id)} == {what, [first.security_id]}
+            assert {what, result.unresolved_entries} == {what, []}
 
-      assert Ledger.count_transactions() == 0
+          {_conflict, _candidates} ->
+            assert {what, later} == {what, []}
+            assert {what, Enum.map(result.unresolved_entries, & &1.row)} == {what, [2]}
+        end
+      end
+
+      assert Enum.all?(booked(), &(&1.security_id != stored.id))
     end
 
-    test "aborts when an entry key is missing from the approved baseline" do
-      portfolio = setup_portfolio()
-      _security = security!(%{isin: "DE0001234565"})
+    # User story (#1203, Sprint 21 α9):
+    # As the operator confirming a file whose later row matches a security an
+    # earlier row creates,
+    # I want the confirm to pass the apply's check of what I approved,
+    # so that the preview never aborts the import it describes.
+    test "a row matched onto a creation is approved as the catalog alone resolves it",
+         %{portfolio: portfolio} do
+      stored = security!(name: "Qux AG", isin: isin("XL", 9))
 
-      entry =
-        buy_entry(%{
-          isin: "DE0001234565",
-          wkn: nil,
-          ticker: nil,
-          name: "Example AG",
-          currency: "EUR"
-        })
+      file =
+        file([
+          buy(7, "Bar Holding", isin: isin("XL", 7)),
+          buy(8, "Bar Holding"),
+          buy(9, "Qux AG", isin: isin("XL", 9))
+        ])
 
-      assert {:error, {:resolution_diverged, _key}} =
-               Imports.apply(preview([entry]), %{
-                 portfolio_id: portfolio.id,
-                 approved_resolutions: %{}
-               })
+      plan = plan(file)
 
-      assert Ledger.count_transactions() == 0
+      assert Map.new(plan, fn {label, row} -> {label, row.approval} end) == %{
+               isin("XL", 7) => :create,
+               "Bar Holding" => :create,
+               isin("XL", 9) => {:matched, stored.id}
+             }
+
+      approved = for {_label, row} <- plan, into: %{}, do: {row.key, row.approval}
+
+      assert {{:ok, result}, %{bookings: 3, securities: 1}} =
+               attempt_on(file, portfolio, approved_resolutions: approved)
+
+      assert result.unresolved_entries == []
+      assert [creation, creation, qux] = Enum.map(booked(), & &1.security_id)
+      assert qux == stored.id
+      assert creation != stored.id
     end
   end
+
+  # A resolution as the preview shows it: `:create`, the rung and name it is
+  # matched by, or the kind of conflict and the names it lies between.
+  defp shown(%{status: :create}), do: :create
+  defp shown(%{status: :matched} = row), do: {row.matched.tier, row.security.name}
+
+  defp shown(%{status: :needs_decision} = row),
+    do: {row.conflict.type, row.candidates |> Enum.map(& &1.name) |> Enum.sort()}
 end
