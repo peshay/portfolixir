@@ -1,11 +1,17 @@
 defmodule PortfolixirWeb.SecuritiesLogoUploadTest do
-  # The Manage-logo dialog sets a manual logo from a file the operator's
-  # browser uploads; the server never fetches an address typed into the page.
-  # No network: an outbound request would run into a recording Req `plug:`
-  # stub, and names resolve through Portfolixir.Net.FakeResolver.
+  # "Manage logo": the dialog that says where a security's logo comes from,
+  # takes an image from the operator's own machine and removes a logo. What
+  # the store takes and refuses is catalog/logo_store_test.exs. No network:
+  # a request that left would run into the recording stub; every security and
+  # file is synthetic.
   use PortfolixirWeb.ConnCase, async: false
 
   import Phoenix.LiveViewTest
+  import Portfolixir.LogoFixtures, only: [png: 0, stub_logo_lookup!: 1]
+  import Portfolixir.StubPlug, only: [recorded: 1, requests: 0, send_as: 3]
+  import Portfolixir.WorldFixtures, only: [create_security!: 1]
+  import PortfolixirWeb.PageHelpers
+  import PortfolixirWeb.PreferenceCookieHelpers, only: [german: 1]
 
   alias Portfolixir.Actor
   alias Portfolixir.Catalog
@@ -13,214 +19,116 @@ defmodule PortfolixirWeb.SecuritiesLogoUploadTest do
   alias Portfolixir.Journal
   alias PortfolixirWeb.Securities.LogoOverrideDialog
 
-  # A host nobody configured: not a provider, resolves to a public address.
-  @collector "collector.example"
-
-  # 1x1 PNG
-  @png <<137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82, 0, 0, 0, 1, 0, 0, 0, 1, 8,
-         6, 0, 0, 0, 31, 21, 196, 137, 0, 0, 0, 13, 73, 68, 65, 84, 120, 156, 99, 250, 207, 0, 0,
-         0, 3, 0, 1, 5, 12, 60, 192, 0, 0, 0, 0, 73, 69, 78, 68, 174, 66, 96, 130>>
-
-  # The collector: records every request that reaches it, then answers with
-  # an HTML page (a beacon endpoint, not an image).
-  defp collector_stub(test_pid) do
-    [
-      plug: fn conn ->
-        send(test_pid, {:outbound, conn.host, conn.request_path, conn.query_string})
-
-        conn
-        |> Plug.Conn.put_resp_content_type("text/html")
-        |> Plug.Conn.send_resp(200, "<html><body>thanks</body></html>")
-      end
-    ]
-  end
-
-  # The requests the collector saw, as {host, path, query}. The stub sends
-  # from Http.get's task before the request returns; 200 ms covers delivery.
-  defp outbound(acc \\ []) do
-    receive do
-      {:outbound, host, path, query} -> outbound([{host, path, query} | acc])
-    after
-      if(acc == [], do: 200, else: 0) -> Enum.reverse(acc)
-    end
-  end
+  @dialog "#logo-override-dialog"
+  @form "#logo-upload-form"
+  @file_input "#{@form} input[type='file']"
+  @save "#{@form} button[type='submit']"
+  @clear "#{@form} button[data-role='clear-logo-file']"
+  @remove "#{@dialog} button[phx-click='remove_logo_override']"
+  @refusal "#logo-upload-error.field-error"
 
   setup do
-    tmp = Path.join(System.tmp_dir!(), "logo-upload-#{System.unique_integer([:positive])}")
-    File.mkdir_p!(tmp)
-
-    prior = Application.get_env(:portfolixir, :logo_discovery_opts, [])
-
-    Application.put_env(:portfolixir, :logo_discovery_opts,
-      req: collector_stub(self()),
-      storage_dir: tmp
-    )
-
-    on_exit(fn ->
-      Application.put_env(:portfolixir, :logo_discovery_opts, prior)
-      File.rm_rf(tmp)
-    end)
-
-    {:ok, security} =
-      Catalog.create_security(Actor.owner_ui(), %{
-        name: "Synthetic Holding AG",
-        ticker_symbol: "SYNH",
-        currency_code: "EUR",
-        provider: "manual",
-        asset_class: "equity"
-      })
-
-    %{tmp: tmp, security: security}
+    dir = stub_logo_lookup!(recorded(&send_as(&1, "text/html", "<html></html>")))
+    %{dir: dir, security: create_security!(name: "Synthetic Holding AG", asset_class: "equity")}
   end
 
-  defp open_dialog(conn, security) do
-    {:ok, view, _html} = live(conn, "/securities")
-    render_hook(view, "row_action", %{"action" => "manage_logo", "id" => to_string(security.id)})
+  defp manage(view, security) do
+    render_click(view, "row_action", %{"action" => "manage_logo", "id" => "#{security.id}"})
     view
   end
 
   defp choose(view, name, content, type) do
-    file_input(view, "#logo-upload-form", :logo, [
-      %{name: name, content: content, type: type, last_modified: 1_700_000_000_000}
-    ])
+    view
+    |> file_input(@form, :logo, [%{name: name, content: content, type: type}])
+    |> render_upload(name)
   end
 
-  # User story (security review 2026-10-12, H38):
-  # As the operator setting a logo discovery missed,
-  # I want the Manage-logo dialog to take the image from my own machine,
-  # so that nothing typed into the page ever makes the server reach out to an
-  # address of the typist's choosing.
-  #
-  # Acceptance criteria:
-  # - The dialog offers a file upload and no image-URL field.
-  # - An image-URL event pushed at the page sends no request anywhere and
-  #   stores nothing.
-  test "the Manage-logo dialog takes an upload and never fetches an address typed into it",
-       %{conn: conn, security: security} do
-    view = open_dialog(conn, security)
+  defp save(view), do: view |> element(@form) |> render_submit()
 
-    render_hook(view, "save_logo_url", %{
-      "logo" => %{"url" => "https://#{@collector}/ui.png?from=open-ui-click"}
-    })
-
-    assert outbound() == []
-    refute Catalog.logo_status(Catalog.get_security!(security.id)).has_logo
-
-    render_hook(view, "row_action", %{"action" => "manage_logo", "id" => to_string(security.id)})
-    assert has_element?(view, "#logo-upload-form input[type=file]")
-    refute has_element?(view, "#logo-override-dialog input[type=url]")
-    refute has_element?(view, "#logo-override-dialog form[phx-submit='save_logo_url']")
-  end
+  defp status(security), do: security.id |> Catalog.get_security!() |> Catalog.logo_status()
 
   # User story (security review 2026-10-12, H38; board 01 of
   # ux-design-2026-10-27):
-  # As the operator choosing a logo file,
-  # I want to see the file I chose before it is stored, and a refused file
-  # named under the chooser in my language,
-  # so that I store the image I meant and know why another one was refused.
+  # As the operator setting a logo no lookup found,
+  # I want to choose an image, see its name before it is stored, read under
+  # the chooser why a file is refused, and take the logo away again,
+  # so that I store the image I meant and a wrong logo does not stay.
   #
   # Acceptance criteria:
-  # - Nothing chosen: "Image file" (a label of the file input), "Choose
-  #   image…", the basis line naming
-  #   PNG, JPEG or WebP and the store's own size limit, "Save logo" disabled.
-  # - A chosen PNG shows its name and a × "Remove the selection"; "Save logo"
-  #   is enabled; saving stores it as a locked manual logo, closes the dialog,
-  #   says "Logo updated", and no request leaves the server; the journal
-  #   names the operator, for the removal too.
-  # - A file the upload refuses (too large, wrong type) is a field error under
-  #   the chooser with the Imports page's words, the input aria-invalid and
-  #   described by it; a file whose bytes are not the image its type names is
-  #   refused after the upload with "The file is not a readable image." and
-  #   nothing is stored.
-  # - The accept list and the size limit are LogoStore's own.
-  test "the upload's three states: nothing chosen, a file chosen, a file refused",
-       %{conn: conn, security: security, tmp: tmp} do
-    view = open_dialog(conn, security)
-    html = render(view)
+  # - Nothing chosen: the file input is named "Image file", the types and the
+  #   size named are the store's own, "Save logo" is off.
+  # - A refused file is a field error of the input, "Save logo" is off, and
+  #   nothing is stored; "Remove the selection" takes both away.
+  # - A saved image is a manual logo no lookup replaces, and stands in the
+  #   row.
+  # - "Remove logo" leaves the security without one, for good.
+  # - The journal names the operator for both, and nothing beside them.
+  test "an image is chosen, refused with its reason, stored, and removed again",
+       %{conn: conn, security: security, dir: dir} do
+    row = "#security-row-#{security.id} .security-logo--row"
+    view = conn |> open("/securities") |> manage(security)
 
-    assert html =~ "Image file"
+    input = attribute(view, @file_input, "id")
+    assert texts(view, ~s(#{@form} label[for="#{input}"])) == ["Image file", "Choose image…"]
 
-    # The field's name is a label of the file input, so the input is named
-    # "Image file" first, the chooser's words after it.
-    [input_id] =
-      view
-      |> element("#logo-upload-form input[type=file]")
-      |> render()
-      |> Floki.parse_fragment!()
-      |> Floki.attribute("id")
-
-    assert has_element?(view, ~s(#logo-upload-form label[for="#{input_id}"]), "Image file")
-    assert has_element?(view, ~s(#logo-upload-form label[for="#{input_id}"]), "Choose image…")
-    assert html =~ "Choose image…"
-    assert html =~ "PNG, JPEG or WebP, at most 256 KB."
-    assert has_element?(view, "#logo-upload-form button[type=submit][disabled]")
-
-    [accept] =
-      view
-      |> element("#logo-upload-form input[type=file]")
-      |> render()
-      |> Floki.parse_fragment!()
-      |> Floki.attribute("accept")
-
-    assert accept |> String.split(",") |> Enum.sort() ==
-             Enum.sort(LogoStore.upload_accept())
+    assert text(view, "#logo-upload-help") ==
+             "PNG, JPEG or WebP, at most 256 KB. The image is stored on this instance; discovery does not overwrite it."
 
     assert LogoStore.upload_max_bytes() == 256 * 1024
 
-    # Too large: refused before anything is stored.
-    big = choose(view, "arbolia-banner.png", @png <> :binary.copy(<<0>>, 300 * 1024), "image/png")
-    render_upload(big, "arbolia-banner.png")
-    assert has_element?(view, "#logo-upload-error.field-error", "File too large.")
-    assert has_element?(view, "#logo-upload-form input[type=file][aria-invalid=true]")
-    assert has_element?(view, "#logo-upload-form button[type=submit][disabled]")
+    assert view |> attribute(@file_input, "accept") |> String.split(",") |> Enum.sort() ==
+             Enum.sort(LogoStore.upload_accept())
 
-    view |> element("#logo-upload-form button[data-role=clear-logo-file]") |> render_click()
-    refute render(view) =~ "File too large."
+    assert has_element?(view, "#{@save}[disabled]")
+    refute has_element?(view, "#{@form} .logo-override__chosen")
 
-    # Bytes that are not the image their type names.
-    fake = choose(view, "not-an-image.png", "GIF89a not a png at all", "image/png")
-    render_upload(fake, "not-an-image.png")
-    html = view |> element("#logo-upload-form") |> render_submit()
-    assert html =~ "The file is not a readable image."
+    for {file, content, type, refusal} <- [
+          {"arbolia-banner.png", png() <> :binary.copy(<<0>>, 300 * 1024), "image/png",
+           "File too large."},
+          {"arbolia.gif", "GIF89a", "image/gif", "File type not accepted."},
+          # Its type passes; the store reads its bytes once it is saved.
+          {"not-an-image.png", "GIF89a, not a PNG", "image/png",
+           "The file is not a readable image."}
+        ] do
+      choose(view, file, content, type)
+      if has_element?(view, "#{@save}:not([disabled])"), do: save(view)
 
-    assert has_element?(
-             view,
-             "#logo-upload-error.field-error",
-             "The file is not a readable image."
-           )
+      assert text(view, @refusal) == refusal, file
+      assert attribute(view, @file_input, "aria-invalid") == "true", file
 
-    assert has_element?(view, "#logo-upload-form input[type=file][aria-invalid=true]")
-    assert File.ls!(tmp) == []
+      assert attribute(view, @file_input, "aria-describedby") ==
+               "logo-upload-help logo-upload-error",
+             file
 
-    view |> element("#logo-upload-form button[data-role=clear-logo-file]") |> render_click()
+      assert has_element?(view, "#{@save}[disabled]"), file
+      assert File.ls!(dir) == [], file
 
-    # A chosen PNG: its name, the clear button, Save enabled; saving stores it.
-    good = choose(view, "arbolia-logo.png", @png, "image/png")
-    render_upload(good, "arbolia-logo.png")
-    html = render(view)
-    assert html =~ "arbolia-logo.png"
-    assert html =~ "Remove the selection"
-    refute has_element?(view, "#logo-upload-form button[type=submit][disabled]")
+      view |> element(@clear) |> render_click()
+      refute has_element?(view, @refusal), file
+    end
 
-    html = view |> element("#logo-upload-form") |> render_submit()
-    assert html =~ "Logo updated"
-    refute has_element?(view, "#logo-override-dialog")
+    choose(view, "arbolia-logo.png", png(), "image/png")
+    assert text(view, "#{@form} .logo-override__file") == "arbolia-logo.png 1 KB"
+    assert attribute(view, @clear, "aria-label") == "Remove the selection"
 
-    status = Catalog.logo_status(Catalog.get_security!(security.id))
-    assert status.has_logo
-    assert status.locked
-    assert status.source == "manual"
-    assert File.read!(Path.join(tmp, "#{security.id}.png")) == @png
-    assert outbound() == []
+    save(view)
+    refute has_element?(view, @dialog)
+    assert has_element?(view, "#securities-action-result-status", "Logo updated")
+    assert attribute(view, row, "src") == "/security_logos/#{security.id}.png"
+    assert %{has_logo: true, locked: true, source: "manual"} = status(security)
+    assert File.read!(Path.join(dir, "#{security.id}.png")) == png()
 
-    # Set and removed by the operator, and the journal says so.
-    render_hook(view, "remove_logo_override", %{"id" => to_string(security.id)})
-    refute Catalog.logo_status(Catalog.get_security!(security.id)).has_logo
+    view |> manage(security) |> element(@remove) |> render_click()
+    refute has_element?(view, @dialog)
+    assert has_element?(view, "#securities-action-result-status", "Logo removed")
+    assert text(view, row) == "S"
+    assert %{has_logo: false, locked: true} = status(security)
+    assert requests() == []
 
     entries =
       Journal.list_entries(
         resource_type: "security",
-        resource_id: to_string(security.id),
+        resource_id: "#{security.id}",
         operation: :update
       )
 
@@ -228,72 +136,114 @@ defmodule PortfolixirWeb.SecuritiesLogoUploadTest do
              [{:owner_ui, nil}, {:owner_ui, "manual"}]
   end
 
-  test "a file of a type the store does not take is refused under the chooser",
+  # User story (security review 2026-10-12, H38):
+  # As the operator of a server that others can reach,
+  # I want the dialog to take a file and no address,
+  # so that nothing typed into the page makes the server ask a host of the
+  # typist's choosing.
+  test "the dialog has no field for an address, and one sent to the page is not fetched",
        %{conn: conn, security: security} do
-    view = open_dialog(conn, security)
-    gif = choose(view, "arbolia.gif", "GIF89a", "image/gif")
-    render_upload(gif, "arbolia.gif")
-    assert has_element?(view, "#logo-upload-error.field-error", "File type not accepted.")
+    view = conn |> open("/securities") |> manage(security)
+    refute has_element?(view, "#{@dialog} input:not([type='file'])")
+
+    render_click(view, "save_logo_url", %{
+      "logo" => %{"url" => "https://collector.example/ui.png"}
+    })
+
+    assert requests() == []
+    refute status(security).has_logo
   end
 
-  test "the German dialog carries the upload's strings", %{conn: conn, security: security} do
-    conn = put_req_header(conn, "accept-language", "de-DE,de;q=0.9")
-    html = conn |> open_dialog(security) |> render()
+  # User story (#933, board mockups/ux-design-2026-10-04/
+  # 07b-logo-dialog-missing-file; board 01 of ux-design-2026-10-27):
+  # As the operator opening "Manage logo", perhaps after the logo files were
+  # lost,
+  # I want one sentence on the state of this security's logo, "Remove logo"
+  # wherever there is one to remove, and nothing chosen beforehand,
+  # so that the dialog never tells me that a logo is set, or that I chose
+  # none, for a logo I lost, and I can set it again.
+  test "the dialog names the state of the logo and leaves the way back open",
+       %{conn: conn, security: none_found, dir: dir} do
+    logo! = fn name, source ->
+      security = create_security!(name: name, asset_class: "equity")
 
-    assert html =~ "Bilddatei"
-    assert html =~ "Bild wählen…"
-    assert html =~ "PNG, JPEG oder WebP, höchstens 256 KB."
-    assert html =~ "Logo speichern"
+      {:ok, security} =
+        Catalog.put_logo_attributes(security, %{
+          "logo_path" => "/security_logos/#{security.id}.png",
+          "logo_source" => source,
+          "logo_locked" => source == "manual"
+        })
+
+      security
+    end
+
+    lost = logo!.("Lanzhuo", "manual")
+    by_hand = logo!.("Meridian", "manual")
+    found = logo!.("Kestrel", "companieslogo")
+    for security <- [by_hand, found], do: File.write!(Path.join(dir, "#{security.id}.png"), png())
+
+    refused = create_security!(name: "Nordwind", asset_class: "equity")
+    {:ok, _} = LogoStore.remove_logo(Actor.owner_ui(), refused, storage_dir: dir)
+
+    assert {:ok, %{marked: 1}} = LogoStore.reconcile_missing_files(storage_dir: dir)
+    view = open(conn, "/securities")
+
+    for {security, state, removable?} <- [
+          {none_found, "No logo found yet.", true},
+          {found, "Current logo source: found automatically", true},
+          {by_hand, "A manual logo is set (discovery will not overwrite it).", true},
+          {refused, "This security is set to have no logo.", false},
+          {lost, "The stored logo file is missing. Upload the image again, or remove the logo.",
+           true}
+        ] do
+      manage(view, security)
+      assert texts(view, "#{@dialog} .modal-body > p") == [security.name, state]
+      assert has_element?(view, "#{@remove}:not([disabled])") == removable?, state
+      refute has_element?(view, "#{@form} .logo-override__chosen"), state
+    end
+
+    choose(view, "lanzhuo.png", png(), "image/png")
+    save(view)
+    assert %{has_logo: true, file_missing: false} = status(lost)
+  end
+
+  # User story (PRD NFR-7):
+  # As the operator who reads the app in German,
+  # I want the dialog's words in German,
+  # so that I read one language.
+  test "the German dialog", %{conn: conn, security: security} do
+    view = conn |> german() |> open("/securities") |> manage(security)
+
+    assert texts(view, "#{@form} label") == ["Bilddatei", "Bild wählen…"]
+    assert text(view, "#logo-upload-help") =~ "PNG, JPEG oder WebP, höchstens 256 KB."
+    assert text(view, @save) == "Logo speichern"
   end
 
   # User story (board 01 of ux-design-2026-10-27, found while drawing 1;
   # EXPERIENCE.md → Amendment 2026-09-12 → Voice and Tone):
   # As the operator reading where a logo came from,
-  # I want the dialog to name the source in words,
-  # so that no stored adapter name reaches the sentence.
-  #
-  # Acceptance criteria:
-  # - Every source the logo store can write has a label: "manually uploaded"
-  #   for the manual source, "found automatically" for every discovery
-  #   adapter; none is the stored value, none carries an underscore.
-  # - A logo with no recorded source reads "found automatically" too.
-  # - The German catalog carries both labels.
-  # - The rendered dialog never contains the stored source value.
-  test "the logo source is named by a label, never by its stored value",
-       %{conn: conn, security: security} do
+  # I want words for every source the store can write,
+  # so that no adapter's stored name reaches the sentence.
+  test "every source of a logo has words, never its stored name" do
     sources =
       :portfolixir
-      |> Application.get_env(LogoStore, [])
+      |> Application.fetch_env!(LogoStore)
       |> Keyword.fetch!(:allowed_hosts)
       |> Map.keys()
       |> Enum.map(&Atom.to_string/1)
 
     assert "manual" in sources
 
-    for source <- [nil | sources] do
-      label = LogoOverrideDialog.source_label(source)
-      assert is_binary(label) and label != "", inspect(source)
-      refute label == source, inspect(source)
-      refute label =~ "_", inspect(source)
+    for {locale, by_hand, found} <- [
+          {"en", "manually uploaded", "found automatically"},
+          {"de", "manuell hochgeladen", "automatisch gefunden"}
+        ],
+        source <- [nil | sources] do
+      expected = if source == "manual", do: by_hand, else: found
+
+      Gettext.with_locale(PortfolixirWeb.Gettext, locale, fn ->
+        assert LogoOverrideDialog.source_label(source) == expected, "#{source} in #{locale}"
+      end)
     end
-
-    assert LogoOverrideDialog.source_label("manual") == "manually uploaded"
-    assert LogoOverrideDialog.source_label("companieslogo") == "found automatically"
-    assert LogoOverrideDialog.source_label(nil) == "found automatically"
-
-    Gettext.with_locale(PortfolixirWeb.Gettext, "de", fn ->
-      assert LogoOverrideDialog.source_label("manual") == "manuell hochgeladen"
-      assert LogoOverrideDialog.source_label("wikipedia") == "automatisch gefunden"
-    end)
-
-    {:ok, _} =
-      Catalog.put_logo_attributes(security, %{
-        "logo_path" => "/security_logos/#{security.id}.png",
-        "logo_source" => "companieslogo"
-      })
-
-    html = conn |> open_dialog(security) |> render()
-    assert html =~ "Current logo source: found automatically"
-    refute html =~ "companieslogo"
   end
 end

@@ -12,8 +12,6 @@ defmodule PortfolixirWeb.SecurityPageExplanationsLiveTest do
   import PortfolixirWeb.PageHelpers
   import PortfolixirWeb.PreferenceCookieHelpers, only: [german: 1]
 
-  alias Portfolixir.Actor
-  alias Portfolixir.Catalog
   alias Portfolixir.Clock
   alias Portfolixir.WorldFixtures
 
@@ -147,40 +145,5 @@ defmodule PortfolixirWeb.SecurityPageExplanationsLiveTest do
                rules,
              tab
     end
-  end
-
-  # User story (#1334 on the security page, assigned by the board):
-  # As the operator opening an international bond,
-  # I want its avatar to be its initial, not a flag that stands for no
-  # country,
-  # so that "XS" never reads as a country.
-  #
-  # Acceptance criteria:
-  # - A bond whose ISIN starts "XS" shows the initial avatar ("L") in the
-  #   detail pane and no flag; a German bond keeps its flag.
-  test "an international bond's avatar is its initial, not a flag", %{conn: conn} do
-    {:ok, larkspur} =
-      Catalog.create_security(Actor.owner_ui(), %{
-        name: "Larkspur Supranational 2033",
-        isin: "XSLARKSPUR33",
-        currency_code: "EUR",
-        asset_class: "bond"
-      })
-
-    {:ok, view, _html} = live(conn, "/securities/#{larkspur.id}")
-
-    refute has_element?(view, "#security-detail-pane .security-logo--flag")
-    assert text(view, "#security-detail-pane .security-logo--initial") == "L"
-
-    {:ok, gravonia} =
-      Catalog.create_security(Actor.owner_ui(), %{
-        name: "Gravonia Federal Bond",
-        isin: "DEEXMPL20530",
-        currency_code: "EUR",
-        asset_class: "bond"
-      })
-
-    {:ok, view, _html} = live(conn, "/securities/#{gravonia.id}")
-    assert has_element?(view, "#security-detail-pane .security-logo--flag")
   end
 end

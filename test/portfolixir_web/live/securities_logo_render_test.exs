@@ -1,436 +1,290 @@
 defmodule PortfolixirWeb.SecuritiesLogoRenderTest do
-  # User story:
-  # As a local portfolio maintainer,
-  # I want a small logo next to every security so I can scan my list faster.
-  # When a logo has been discovered, it should render inline; otherwise a
-  # tasteful initial-letter circle should stand in.
-  #
-  # This module covers the render side of the contract:
-  # - With `attributes["logo_path"]`, an `<img>` is rendered with that
-  #   src in the row and in the detail-pane header.
-  # - Without it, an initial-letter fallback span is rendered.
-  use PortfolixirWeb.ConnCase
+  # A security's logo in the list and in its pane, what stands in for it, and
+  # the lookup started from a row or for the whole list. The dialog that sets
+  # one by hand is securities_logo_upload_test.exs; which source is asked is
+  # catalog/logo_lookup_test.exs. No network: a stub answers every lookup;
+  # every security is synthetic.
+  use PortfolixirWeb.ConnCase, async: false
 
   import Phoenix.LiveViewTest
+  import Portfolixir.Assertions, only: [wait_until: 1]
+  import Portfolixir.LogoFixtures, only: [logo_dir!: 0, png: 0, stub_logo_lookup!: 1]
+  import Portfolixir.StoredRows, only: [overwrite!: 2]
+  import Portfolixir.StubPlug
+  import Portfolixir.WorldFixtures, only: [create_security!: 1]
+  import PortfolixirWeb.ConnCase, only: [api_request: 2]
+  import PortfolixirWeb.PageHelpers
 
   alias Portfolixir.Catalog
+  alias Portfolixir.Catalog.LogoDiscovery
   alias Portfolixir.Catalog.LogoStore
+  alias Portfolixir.LoweredHeapCap
 
-  # 1x1 PNG
-  @png <<137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82, 0, 0, 0, 1, 0, 0, 0, 1, 8,
-         6, 0, 0, 0, 31, 21, 196, 137, 0, 0, 0, 13, 73, 68, 65, 84, 120, 156, 99, 250, 207, 0, 0,
-         0, 3, 0, 1, 5, 12, 60, 192, 0, 0, 0, 0, 73, 69, 78, 68, 174, 66, 96, 130>>
+  @result "#securities-action-result"
+  @pane "#security-detail-pane .security-logo--lg"
 
-  # The Manage-logo dialog's upload (H38): choose a PNG, then save it.
-  defp upload_png(view) do
-    view
-    |> file_input("#logo-upload-form", :logo, [
-      %{name: "logo.png", content: @png, type: "image/png", last_modified: 1_700_000_000_000}
-    ])
-    |> render_upload("logo.png")
+  # Gives the security a logo from `source`; one the operator set is locked.
+  defp logo!(security, source) do
+    {:ok, security} =
+      Catalog.put_logo_attributes(security, %{
+        "logo_path" => path(security),
+        "logo_source" => source,
+        "logo_locked" => source == "manual"
+      })
 
-    view |> element("#logo-upload-form") |> render_submit()
+    security
   end
 
-  defp png_stub do
-    [
-      plug: fn conn ->
-        conn
-        |> Plug.Conn.put_resp_content_type("image/png")
-        |> Plug.Conn.send_resp(200, @png)
-      end
+  defp path(security), do: "/security_logos/#{security.id}.png"
+
+  # What stands before the name: a stored image, a flag or a letter.
+  defp mark(view, selector) do
+    classes = classes(view, selector)
+
+    cond do
+      "security-logo--flag" in classes -> {:flag, text(view, selector)}
+      "security-logo--initial" in classes -> {:initial, text(view, selector)}
+      true -> {:image, attribute(view, selector, "src")}
+    end
+  end
+
+  defp in_row(security), do: "#security-row-#{security.id} .security-logo--row"
+
+  defp look_up(view, security) do
+    render_click(view, "row_action", %{"action" => "update_logo", "id" => "#{security.id}"})
+  end
+
+  # Where the lookup's answer stands and what it says, once it is there.
+  defp answer(view) do
+    wait_until(fn -> has_element?(view, "#{@result} .data-note") end)
+    refute has_element?(view, "#{@result} .inline-result__busy")
+
+    region = if has_element?(view, "#{@result}-alert .data-note"), do: "alert", else: "status"
+
+    {region,
+     view
+     |> node!("#{@result}-#{region} .data-note__body")
+     |> Floki.filter_out("button")
+     |> text()}
+  end
+
+  # User story (#1334 for a bond of no country):
+  # As the operator scanning the list,
+  # I want a mark beside each name: its logo, for a bond without one the flag
+  # of its country, for anything else its first letter,
+  # so that I find a security at a glance and "XS" never reads as a country.
+  test "each security stands beside its logo, its country's flag or its first letter",
+       %{conn: conn} do
+    stored = logo!(create_security!(name: "Meridian Global Equity ETF"), "wikipedia")
+
+    bond = &create_security!(name: &1, isin: &2, asset_class: &3)
+    german = bond.("Gravonia Federal Bond", "DEEXMPL20530", "bond")
+
+    # Stored before a security's class was read from its name.
+    unclassed =
+      overwrite!(bond.("Anleihe USA 21/47", "USEXMPL21490", "bond"), asset_class: nil)
+
+    shown = [
+      {stored, {:image, path(stored)}},
+      {create_security!(name: "arbolia Inc.", asset_class: "equity"), {:initial, "A"}},
+      {german, {:flag, "🇩🇪"}},
+      {bond.("Union of Examplia Treasury Note", "USEXMPL23215", "government_bond"), {:flag, "🇺🇸"}},
+      {unclassed, {:flag, "🇺🇸"}},
+      {bond.("Larkspur Supranational 2033", "XSLARKSPUR33", "bond"), {:initial, "L"}}
     ]
+
+    list = open(conn, "/securities")
+    for {security, mark} <- shown, do: assert(mark(list, in_row(security)) == mark, security.name)
+
+    for {security, mark} <- [{stored, {:image, path(stored)}}, {german, {:flag, "🇩🇪"}}] do
+      assert conn |> open("/securities/#{security.id}") |> mark(@pane) == mark,
+             "#{security.name} in its pane"
+    end
   end
 
-  test "renders an img tag when the security has a logo_path", %{conn: conn} do
-    {:ok, sec} =
-      Catalog.create_security(Portfolixir.Actor.owner_ui(), %{
-        name: "Arbolia Inc.",
-        currency_code: "USD",
-        provider: "manual",
-        asset_class: "equity"
-      })
-
-    {:ok, _updated} =
-      Catalog.put_logo_attributes(sec, %{
-        "logo_path" => "/security_logos/#{sec.id}.png",
-        "logo_source" => "wikipedia"
-      })
-
-    {:ok, view, _html} = live(conn, "/securities")
-    html = render(view)
-
-    assert html =~ ~s(src="/security_logos/#{sec.id}.png")
-    assert html =~ ~s(class="security-logo security-logo--row")
-  end
-
-  test "renders the initial-letter fallback when no logo_path is set",
-       %{conn: conn} do
-    {:ok, _sec} =
-      Catalog.create_security(Portfolixir.Actor.owner_ui(), %{
-        name: "Arbolia Inc.",
-        currency_code: "USD",
-        provider: "manual",
-        asset_class: "equity"
-      })
-
-    {:ok, view, _html} = live(conn, "/securities")
-    html = render(view)
-
-    assert html =~ ~s(security-logo--initial)
-    # First letter is 'A' uppercase
-    assert html =~ ~r/security-logo--initial[^>]*>[\s]*A[\s]*</
-  end
-
-  test "renders a bond country flag fallback from the ISIN country code",
-       %{conn: conn} do
-    {:ok, _sec} =
-      Catalog.create_security(Portfolixir.Actor.owner_ui(), %{
-        name: "Gravonia Federal Bond",
-        isin: "DEEXMPL20530",
-        currency_code: "EUR",
-        provider: "manual",
-        asset_class: "bond"
-      })
-
-    {:ok, view, _html} = live(conn, "/securities")
-    html = render(view)
-
-    assert html =~ ~s(security-logo--flag)
-    assert html =~ "🇩🇪"
-    refute html =~ ~r/security-logo--initial[^>]*>[\s]*G[\s]*</
-  end
-
-  test "renders a government bond country flag fallback from the ISIN country code",
-       %{conn: conn} do
-    {:ok, _sec} =
-      Catalog.create_security(Portfolixir.Actor.owner_ui(), %{
-        name: "Union of Examplia Treasury Note",
-        isin: "USEXMPL23215",
-        currency_code: "USD",
-        provider: "manual",
-        asset_class: "government_bond"
-      })
-
-    {:ok, view, _html} = live(conn, "/securities")
-    html = render(view)
-
-    assert html =~ ~s(security-logo--flag)
-    assert html =~ "🇺🇸"
-    refute html =~ ~r/security-logo--initial[^>]*>[\s]*U[\s]*</
-  end
-
-  test "renders an inferred imported state-bond flag when asset_class is still blank",
-       %{conn: conn} do
-    {:ok, sec} =
-      Catalog.create_security(Portfolixir.Actor.owner_ui(), %{
-        name: "Placeholder",
-        isin: "USEXMPL21490",
-        currency_code: "USD",
-        provider: "portfolio_performance",
-        asset_class: "other"
-      })
-
-    {:ok, _sec} =
-      Catalog.update_security(Portfolixir.Actor.owner_ui(), sec, %{
-        name: "Anleihe USA 21/47",
-        asset_class: nil
-      })
-
-    {:ok, view, _html} = live(conn, "/securities")
-    html = render(view)
-
-    assert html =~ ~s(security-logo--flag)
-    assert html =~ "🇺🇸"
-    refute html =~ ~r/security-logo--initial[^>]*>[\s]*A[\s]*</
-  end
-
-  test "renders the logo in the detail-pane header when a security is selected",
-       %{conn: conn} do
-    {:ok, sec} =
-      Catalog.create_security(Portfolixir.Actor.owner_ui(), %{
-        name: "Bitcoin",
-        currency_code: "EUR",
-        provider: "coingecko",
-        asset_class: "crypto",
-        online_id: "bitcoin"
-      })
-
-    {:ok, _updated} =
-      Catalog.put_logo_attributes(sec, %{
-        "logo_path" => "/security_logos/#{sec.id}.png",
-        "logo_source" => "coingecko"
-      })
-
-    {:ok, view, _html} = live(conn, "/securities?id=#{sec.id}")
-    html = render(view)
-
-    assert html =~ ~s(security-logo--lg)
-    assert html =~ ~s(src="/security_logos/#{sec.id}.png")
-  end
-
-  # User story:
-  # As a maintainer watching the list during an import, a logo found by the
-  # background discovery queue should replace the initials placeholder live,
-  # without me reloading the page. LogoStore broadcasts on store; the LiveView
-  # patches the affected row in place.
-  test "a logo discovered after mount appears live via PubSub", %{conn: conn} do
-    tmp =
-      Path.join(System.tmp_dir!(), "portfolixir-logo-live-#{System.unique_integer([:positive])}")
-
-    on_exit(fn -> File.rm_rf(tmp) end)
-
-    {:ok, sec} =
-      Catalog.create_security(Portfolixir.Actor.owner_ui(), %{
-        name: "Lanzhuo",
-        currency_code: "USD",
-        provider: "manual",
-        asset_class: "equity"
-      })
-
-    {:ok, view, html} = live(conn, "/securities")
-
-    # Initially only the initials fallback is shown.
-    assert html =~ ~s(security-logo--initial)
-    refute html =~ ~s(src="/security_logos/#{sec.id}.png")
-
-    # Background discovery stores a logo and broadcasts.
-    {:ok, _updated} =
-      LogoStore.download_and_store(
-        sec,
-        "https://example.test/logo.png",
-        :wikipedia,
-        req: png_stub(),
-        storage_dir: tmp
-      )
-
-    # The subscribed LiveView patches the row in place — no reload.
-    assert render(view) =~ ~s(src="/security_logos/#{sec.id}.png")
-  end
-
-  # User story (#933, review pass 1):
-  # As an operator whose logo files were lost with the volume,
-  # I want a row whose logo file is gone to show its monogram or flag,
-  # so that the list never shows a broken image for a logo that is not there.
+  # User story (#933):
+  # As the operator with the list open while logos are found in the
+  # background, and whose logo files can be lost with their volume,
+  # I want a row to change with its logo, without a reload,
+  # so that the list shows a logo once it is there and never a broken image.
   #
   # Acceptance criteria:
-  # - A row rendered with its logo switches live to its fallback once the
-  #   reconciliation marks it (the broadcast patches the row).
-  # - A fresh visit renders the fallback in the row and in the detail pane,
-  #   for a discovered and a manual logo; the path itself is kept.
-  # - dq=missing_logo lists both rows.
-  test "a logo whose file is gone renders its fallback once marked", %{conn: conn} do
-    tmp =
-      Path.join(System.tmp_dir!(), "portfolixir-logo-gone-#{System.unique_integer([:positive])}")
+  # - A logo stored by the background queue replaces the row's letter.
+  # - Once the reconciliation finds the files gone, the letter and the flag
+  #   are back, for a logo that was found and for one set by hand, whose path
+  #   is kept; the pane shows the letter too.
+  # - Both securities are on the list of those without a logo.
+  test "a row changes when its logo is stored and when its file is gone", %{conn: conn} do
+    dir = logo_dir!()
+    found = create_security!(name: "Arbolia Inc.", asset_class: "equity")
 
-    File.mkdir_p!(tmp)
-    on_exit(fn -> File.rm_rf(tmp) end)
-
-    {:ok, discovered} =
-      Catalog.create_security(Portfolixir.Actor.owner_ui(), %{
-        name: "Arbolia Inc.",
-        currency_code: "USD",
-        provider: "manual",
-        asset_class: "equity"
-      })
-
-    {:ok, manual} =
-      Catalog.create_security(Portfolixir.Actor.owner_ui(), %{
-        name: "Gravonia Federal Bond",
-        isin: "DEEXMPL20530",
-        currency_code: "EUR",
-        provider: "manual",
-        asset_class: "bond"
-      })
-
-    {:ok, _} =
-      Catalog.put_logo_attributes(discovered, %{
-        "logo_path" => "/security_logos/#{discovered.id}.png",
-        "logo_source" => "wikipedia"
-      })
-
-    {:ok, _} =
-      Catalog.put_logo_attributes(manual, %{
-        "logo_path" => "/security_logos/#{manual.id}.png",
-        "logo_source" => "manual",
-        "logo_locked" => true
-      })
-
-    {:ok, view, html} = live(conn, "/securities")
-    assert html =~ ~s(src="/security_logos/#{discovered.id}.png")
-    assert html =~ ~s(src="/security_logos/#{manual.id}.png")
-
-    assert {:ok, %{marked: 2}} = LogoStore.reconcile_missing_files(storage_dir: tmp)
-
-    html = render(view)
-    refute html =~ ~s(src="/security_logos/)
-    assert html =~ ~r/security-logo--initial[^>]*>[\s]*A[\s]*</
-    assert html =~ "🇩🇪"
-
-    {:ok, _view, html} = live(conn, "/securities?id=#{discovered.id}")
-    refute html =~ ~s(src="/security_logos/)
-    assert html =~ ~r/security-logo--lg[^"]*security-logo--initial/
-
-    assert Catalog.get_security!(manual.id).attributes["logo_path"] ==
-             "/security_logos/#{manual.id}.png"
-
-    {:ok, list, _html} = live(conn, "/securities?dq=missing_logo")
-    assert has_element?(list, "td", "Gravonia Federal Bond")
-    assert has_element?(list, "td", "Arbolia Inc.")
-  end
-
-  # User story (#933, review passes 1 and 2; board
-  # mockups/ux-design-2026-10-04/07b-logo-dialog-missing-file):
-  # As an operator whose manual logo's file was lost,
-  # I want the Manage-logo dialog to say the file is gone and how to set it
-  # again, and to let me remove it,
-  # so that it never tells me a manual logo is set, nor that I chose "no
-  # logo", for a logo I lost.
-  #
-  # Acceptance criteria:
-  # - The dialog on a marked locked manual row reads "The stored logo file is
-  #   missing. Upload the image again, or remove the logo.", never
-  #   "This security is set to have no logo." nor the manual-logo sentence.
-  # - "Remove logo" is enabled there; it stays disabled on the "no logo"
-  #   choice.
-  # - The upload starts with nothing chosen: never prefilled with a stored
-  #   logo, on a marked row nor on a manual logo whose file is there (H38
-  #   replaced the image URL field with the upload).
-  # - Uploading an image there stores the logo again, clears the mark, and
-  #   the row renders the image.
-  test "the manage-logo dialog names a missing logo file and keeps the way back open",
-       %{conn: conn} do
-    prior = Application.get_env(:portfolixir, :logo_discovery_opts, [])
-
-    tmp =
-      Path.join(System.tmp_dir!(), "portfolixir-logo-redo-#{System.unique_integer([:positive])}")
-
-    File.mkdir_p!(tmp)
-    Application.put_env(:portfolixir, :logo_discovery_opts, req: png_stub(), storage_dir: tmp)
-
-    on_exit(fn ->
-      Application.put_env(:portfolixir, :logo_discovery_opts, prior)
-      File.rm_rf(tmp)
-    end)
-
-    create = fn name ->
-      {:ok, security} =
-        Catalog.create_security(Portfolixir.Actor.owner_ui(), %{
-          name: name,
-          currency_code: "USD",
-          provider: "manual",
-          asset_class: "equity"
-        })
-
-      security
-    end
-
-    sec = create.("Lanzhuo")
-    present = create.("Meridian")
-    chosen = create.("Nordwind")
-
-    for security <- [sec, present] do
-      {:ok, _} =
-        Catalog.put_logo_attributes(security, %{
-          "logo_path" => "/security_logos/#{security.id}.png",
-          "logo_source" => "manual",
-          "logo_locked" => true
-        })
-    end
-
-    File.write!(Path.join(tmp, "#{present.id}.png"), @png)
-    {:ok, _} = LogoStore.remove_logo(Portfolixir.Actor.owner_ui(), chosen, storage_dir: tmp)
-
-    assert {:ok, %{marked: 1}} = LogoStore.reconcile_missing_files(storage_dir: tmp)
-
-    {:ok, view, _html} = live(conn, "/securities")
-    remove = "#logo-override-dialog button[phx-click='remove_logo_override']"
-    nothing_chosen = "#logo-upload-form:not(:has(.logo-override__chosen))"
-
-    html =
-      render_hook(view, "row_action", %{"action" => "manage_logo", "id" => to_string(sec.id)})
-
-    assert html =~
-             "The stored logo file is missing. Upload the image again, or remove the logo."
-
-    refute html =~ "This security is set to have no logo."
-    refute html =~ "A manual logo is set"
-    refute html =~ "No logo found yet."
-    assert has_element?(view, remove <> ":not([disabled])")
-    assert has_element?(view, nothing_chosen)
-    assert has_element?(view, "#logo-override-dialog form[phx-submit='save_logo_upload']")
-
-    # A manual logo whose file is there: nothing is chosen for it either.
-    render_hook(view, "close_logo_dialog", %{})
-    render_hook(view, "row_action", %{"action" => "manage_logo", "id" => to_string(present.id)})
-    assert render(view) =~ "A manual logo is set"
-    assert has_element?(view, nothing_chosen)
-
-    # The "no logo" choice: nothing left to remove.
-    render_hook(view, "close_logo_dialog", %{})
-    render_hook(view, "row_action", %{"action" => "manage_logo", "id" => to_string(chosen.id)})
-    assert render(view) =~ "This security is set to have no logo."
-    assert has_element?(view, remove <> "[disabled]")
-
-    render_hook(view, "close_logo_dialog", %{})
-    render_hook(view, "row_action", %{"action" => "manage_logo", "id" => to_string(sec.id)})
-    upload_png(view)
-
-    status = Catalog.logo_status(Catalog.get_security!(sec.id))
-    assert status.has_logo
-    refute status.file_missing
-    assert render(view) =~ ~s(src="/security_logos/#{sec.id}.png")
-  end
-
-  # User story:
-  # As a maintainer, I want to set a logo from an image file when automatic
-  # discovery missed one, and remove a wrong logo — directly from the
-  # securities list.
-  test "manage-logo dialog sets and removes a manual logo", %{conn: conn} do
-    prior = Application.get_env(:portfolixir, :logo_discovery_opts, [])
-
-    tmp =
-      Path.join(
-        System.tmp_dir!(),
-        "portfolixir-logo-dialog-#{System.unique_integer([:positive])}"
+    by_hand =
+      logo!(
+        create_security!(
+          name: "Gravonia Federal Bond",
+          isin: "DEEXMPL20530",
+          asset_class: "bond"
+        ),
+        "manual"
       )
 
-    Application.put_env(:portfolixir, :logo_discovery_opts, req: png_stub(), storage_dir: tmp)
+    list = open(conn, "/securities")
+    assert mark(list, in_row(found)) == {:initial, "A"}
+    assert mark(list, in_row(by_hand)) == {:image, path(by_hand)}
 
-    on_exit(fn ->
-      Application.put_env(:portfolixir, :logo_discovery_opts, prior)
-      File.rm_rf(tmp)
+    {:ok, _stored} =
+      LogoStore.download_and_store(found, "https://example.test/logo.png", :wikipedia,
+        req: recorded(&send_as(&1, "image/png", png())),
+        storage_dir: dir
+      )
+
+    assert mark(list, in_row(found)) == {:image, path(found)}
+
+    File.rm!(Path.join(dir, "#{found.id}.png"))
+    assert {:ok, %{marked: 2}} = LogoStore.reconcile_missing_files(storage_dir: dir)
+
+    assert mark(list, in_row(found)) == {:initial, "A"}
+    assert mark(list, in_row(by_hand)) == {:flag, "🇩🇪"}
+    assert conn |> open("/securities/#{found.id}") |> mark(@pane) == {:initial, "A"}
+    assert Catalog.get_security!(by_hand.id).attributes["logo_path"] == path(by_hand)
+
+    missing = open(conn, "/securities?dq=missing_logo")
+    for security <- [found, by_hand], do: assert(has_element?(missing, in_row(security)))
+  end
+
+  # User story (#566):
+  # As the operator who chose "Update logo" on a row,
+  # I want the page to say that it is looking, and then what came of it: a
+  # note, or a problem in the region a screen reader reads at once, there
+  # until I dismiss it,
+  # so that I know whether the logo is new without watching the row.
+  @tag :capture_log
+  test "a lookup shows that it runs, then its answer until it is dismissed", %{conn: conn} do
+    stub_logo_lookup!(recorded(&wikipedia/1))
+    view = open(conn, "/securities")
+
+    for {name, asset_class, answer} <- [
+          {"Arbolia Inc.", "equity", {"status", "Logo updated"}},
+          {"Kestrel Point AG", "equity", {"alert", "Logo lookup failed"}},
+          {"Physical Bullion", "commodity", {"status", "No logo source available"}}
+        ] do
+      security = create_security!(name: name, asset_class: asset_class)
+
+      assert view |> look_up(security) |> text("#{@result} .inline-result__busy") ==
+               "Looking up logo…",
+             name
+
+      assert answer(view) == answer, name
+
+      view |> element("#{@result} .inline-result__dismiss") |> render_click()
+      refute has_element?(view, "#{@result} .data-note"), name
+    end
+  end
+
+  # The encyclopedia knows Arbolia and its logo, and refuses to answer for
+  # any other company.
+  defp wikipedia(%{request_path: "/logo.png"} = conn), do: send_as(conn, "image/png", png())
+
+  defp wikipedia(%{request_path: "/api/rest_v1/page/summary/Arbolia" <> _} = conn),
+    do: send_json(conn, %{"originalimage" => %{"source" => "https://example.test/logo.png"}})
+
+  defp wikipedia(conn), do: send_json(conn, %{}, 403)
+
+  # User story (#941):
+  # As the operator who chose "Update logo" on a row,
+  # I want the busy note to end with the failure note when the lookup's task
+  # is killed (the heap cap kills a task past it), and the action to work
+  # again,
+  # so that a killed lookup does not leave the action dead until I reload.
+  test "a lookup whose task is killed ends as a failed one, and the next one runs",
+       %{conn: conn} do
+    # A coin no source knows: a lookup that runs reads its name in lower case
+    # and answers "No logo source available" without a request, so the
+    # failure can only be the kill. At 252 characters that read allocates past
+    # a cap of 2 KiB, which the first lookup's task alone takes.
+    coin =
+      create_security!(
+        name: String.duplicate("Capped Coin ", 21),
+        ticker: nil,
+        asset_class: "crypto"
+      )
+
+    view = open(conn, "/securities")
+
+    # The runtime's report of the kill is captured, not asserted (#1440).
+    ExUnit.CaptureLog.capture_log(fn ->
+      assert LoweredHeapCap.run(2_048, fn ->
+               look_up(view, coin)
+               answer(view)
+             end) == {"alert", "Logo lookup failed"}
     end)
 
-    {:ok, sec} =
-      Catalog.create_security(Portfolixir.Actor.owner_ui(), %{
-        name: "Lanzhuo",
-        currency_code: "USD",
-        provider: "manual",
-        asset_class: "equity"
-      })
+    look_up(view, coin)
+    assert answer(view) == {"status", "No logo source available"}
+  end
 
-    {:ok, view, _html} = live(conn, "/securities")
+  # User story (#1271):
+  # As the operator who locked a security's logo by choosing it by hand,
+  # I want "Update logo" in the row's menu and "Search again" in the dialog to
+  # leave it alone, as the API's rediscovery does,
+  # so that no click replaces a logo the API refuses to replace (ADR-0002).
+  test "a locked logo is looked up neither from the row, nor the dialog, nor the API",
+       %{conn: conn} do
+    stub_logo_lookup!(recorded(&send_as(&1, "image/png", png())))
+    security = logo!(create_security!(name: "Lanzhuo Inc.", asset_class: "equity"), "manual")
+    before = Catalog.logo_status(security)
+    view = open(conn, "/securities")
 
-    # Open the manage-logo dialog for the row.
-    html =
-      render_hook(view, "row_action", %{"action" => "manage_logo", "id" => to_string(sec.id)})
+    look_up(view, security)
+    assert answer(view) == {"status", "No logo source available"}
+    view |> element("#{@result} .inline-result__dismiss") |> render_click()
 
-    assert html =~ "Manage logo"
+    render_click(view, "row_action", %{"action" => "manage_logo", "id" => "#{security.id}"})
+    view |> element("#logo-override-dialog button", "Search again") |> render_click()
+    assert answer(view) == {"status", "No logo source available"}
 
-    # Set a manual logo from an uploaded file.
-    upload_png(view)
+    answer = api_request(:post, "/api/v1/securities/#{security.id}/logo/discover")
+    assert %{"data" => %{"result" => "no_source"}} = json_response(answer, 200)
 
-    updated = Catalog.get_security!(sec.id)
-    assert updated.attributes["logo_source"] == "manual"
-    assert updated.attributes["logo_locked"] == true
-    assert render(view) =~ ~s(src="/security_logos/#{sec.id}.png")
+    assert requests() == []
+    assert security.id |> Catalog.get_security!() |> Catalog.logo_status() == before
+  end
 
-    # Remove it again -> locked "no logo", initials fallback returns.
-    render_hook(view, "remove_logo_override", %{"id" => to_string(sec.id)})
+  # User story (security review 2026-10-12, H39):
+  # As the operator whose logo sources limit how often they are asked,
+  # I want "Retry logo lookup for all" refused by the server while the page
+  # shows it queued, and not only by a button that is off,
+  # so that no event a client sends asks every source again. (That a retry
+  # leaves a running one alone is catalog/logo_discovery_test.exs.)
+  test "the lookup for the whole list is queued once", %{conn: conn} do
+    create_security!(name: "Arbolia Inc.", asset_class: "equity")
+    stub_logo_lookup!(recorded(&send_json(&1, %{}, 404)))
+    prior = Application.fetch_env!(:portfolixir, :enable_logo_discovery)
+    Application.put_env(:portfolixir, :enable_logo_discovery, true)
+    on_exit(fn -> Application.put_env(:portfolixir, :enable_logo_discovery, prior) end)
 
-    removed = Catalog.get_security!(sec.id)
-    refute removed.attributes["logo_path"]
-    assert removed.attributes["logo_locked"] == true
+    view = open(conn, "/securities?dq=missing_logo")
+    view |> element("#retry-missing-logos") |> render_click()
+    assert asked_by_the_queue() != []
+
+    assert has_element?(view, "#retry-missing-logos[disabled]")
+
+    assert answer(view) ==
+             {"status", "Logo lookup queued for all securities without a logo."}
+
+    # The button is off; a client can push its event all the same.
+    render_click(view, "retry_missing_logos")
+    assert asked_by_the_queue() == []
+  end
+
+  # The requests of the background queue, once it has nothing left to do. The
+  # page's word to it is in its mailbox before the click returns.
+  defp asked_by_the_queue do
+    wait_until(fn ->
+      queue = :sys.get_state(LogoDiscovery)
+      :queue.is_empty(queue.queue) and not queue.scheduled?
+    end)
+
+    requests()
   end
 end

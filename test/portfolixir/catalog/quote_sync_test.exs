@@ -34,6 +34,27 @@ defmodule Portfolixir.Catalog.QuoteSyncTest do
     end
   end
 
+  # Tells the test, which it finds in the sync's options, of each fetch and
+  # waits for its word.
+  defmodule Held do
+    @moduledoc false
+    @behaviour Portfolixir.Catalog.QuoteSync.Provider
+
+    @impl true
+    def id, do: :held
+
+    @impl true
+    def fetch(security, opts) do
+      send(opts[:test], {:fetch, security.id, self()})
+
+      receive do
+        :go -> {:ok, []}
+      after
+        5_000 -> {:ok, []}
+      end
+    end
+  end
+
   @day ~D[2026-05-15]
 
   # User story:
@@ -164,6 +185,34 @@ defmodule Portfolixir.Catalog.QuoteSyncTest do
 
     # The test configuration names no adapter at all.
     refute QuoteSync.adapter?(security)
+  end
+
+  # User story (security review 2026-10-12, H39):
+  # As the operator,
+  # I want one sync of every security at a time, whoever starts it (a page, a
+  # second window, the scheduled tick),
+  # so that overlapping runs never ask a provider twice.
+  #
+  # Acceptance criteria:
+  # - While one runs, a second answers {:error, :sync_in_progress} at once and
+  #   asks no provider; once the first has ended, a new one runs.
+  test "one sync of every security runs at a time" do
+    %{id: id} = security!("Alpha")
+    opts = [adapter_for: %{"manual" => Held}, test: self()]
+    first = Task.async(fn -> QuoteSync.sync_all(opts) end)
+    assert_receive {:fetch, ^id, held}
+
+    second = Task.async(fn -> QuoteSync.sync_all(opts) end)
+    assert Task.await(second) == {:error, :sync_in_progress}
+    refute_received {:fetch, _, _}
+
+    send(held, :go)
+    assert {:ok, %{ok: 1}} = Task.await(first)
+
+    third = Task.async(fn -> QuoteSync.sync_all(opts) end)
+    assert_receive {:fetch, ^id, held}
+    send(held, :go)
+    assert {:ok, %{ok: 1}} = Task.await(third)
   end
 
   # User story:
