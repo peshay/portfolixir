@@ -118,7 +118,8 @@ defmodule Portfolixir.Lifecycle.CashMergeReimportTest do
   #
   # Acceptance criteria:
   # - The row is inserted, and reported in behind_restated_anchor with the
-  #   anchor's id, date and account.
+  #   anchor's id, date and account; so is one with an ordinary booking of the
+  #   account between it and the anchor.
   # - A row dated after the anchor is inserted and not reported.
   # - A row on an account no merge restated an anchor on is not reported.
   test "a row behind a restated anchor is booked and reported with that anchor", ctx do
@@ -128,21 +129,23 @@ defmodule Portfolixir.Lifecycle.CashMergeReimportTest do
     merge!(ctx, false)
     assert Repo.reload!(anchor).cash_account_id == ctx.target.id
 
-    # Rows 7 to 10, behind the export's six.
+    # Rows 7 to 11, behind the export's six. The interest of 2025-03-31 lies
+    # between the last one and the anchor.
     newer =
       household(:applied, [
         deposit("Savings", "50.00", "2025-04-15"),
         deposit("Savings (old)", "20.00", "2025-05-31"),
         deposit("Savings", "70.00", "2025-07-01"),
-        deposit("Giro", "90.00", "2025-04-15")
+        deposit("Giro", "90.00", "2025-04-15"),
+        deposit("Savings", "30.00", "2025-03-15")
       ])
 
     {{:ok, result}, written} = attempt(newer, prefilled(newer))
-    assert written == %{bookings: 4, cash_accounts: 1}
+    assert written == %{bookings: 5, cash_accounts: 1}
 
     assert result.behind_restated_anchor ==
              for(
-               row <- [7, 8],
+               row <- [7, 8, 11],
                do: %{
                  row: row,
                  anchor_id: anchor.id,

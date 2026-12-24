@@ -25,6 +25,7 @@ defmodule Portfolixir.Lifecycle.CashMergeTest do
       flows: 1,
       held: 2,
       held_or_retired: 0,
+      import_row!: 2,
       import_trade!: 5,
       stated_balance!: 3,
       touch!: 1,
@@ -203,6 +204,65 @@ defmodule Portfolixir.Lifecycle.CashMergeTest do
                  errors_on(changeset)
       end
     end
+
+    # User story (§3, §12):
+    # As the agent reading a merge preview to the operator,
+    # I want every row the merge would remove to say whether an import hash
+    # is retired with it,
+    # so that I can say which removals the next import still recognises.
+    #
+    # Acceptance criteria:
+    # - Of an imported and a hand-booked transfer between the two accounts,
+    #   and an imported and a hand-booked interest both accounts carry,
+    #   retires_hash is true for the imported one and false for the other:
+    #   among the internal transfers, the key-equal pairs and the rows the
+    #   collapse deletes.
+    test "the preview says which removed rows retire an import hash", ctx do
+      %{source: s, target: t} = ctx
+
+      book = fn account, attrs, hash ->
+        import_row!(
+          Map.merge(
+            %{portfolio_id: ctx.portfolio.id, cash_account_id: account.id, currency_code: "EUR"},
+            attrs
+          ),
+          hash
+        )
+      end
+
+      [imported, typed] =
+        for {hash, day} <- [{"synthetic-import", ~D[2025-02-10]}, {nil, ~D[2025-02-11]}] do
+          transfer = %{
+            type: "cash_transfer",
+            counter_cash_account_id: t.id,
+            gross_amount: "20.00",
+            date: day
+          }
+
+          interest = %{type: "interest", gross_amount: "12.40", date: day}
+          book.(t, interest, nil)
+
+          %{
+            transfer: book.(s, transfer, hash && hash <> "-transfer").id,
+            interest: book.(s, interest, hash).id
+          }
+        end
+
+      preview = preview!(ctx)
+
+      assert Enum.map(preview.internal_transfers, &{&1.id, &1.retires_hash}) ==
+               [{imported.transfer, true}, {typed.transfer, false}]
+
+      assert Enum.map(preview.key_equal_pairs, &{&1.source_transaction_id, &1.retires_hash}) ==
+               [{imported.interest, true}, {typed.interest, false}]
+
+      assert Map.new(preview.outcomes[true].deleted, &{&1.id, &1.retires_hash}) == %{
+               imported.transfer => true,
+               imported.interest => true,
+               typed.transfer => false,
+               typed.interest => false
+             }
+    end
   end
 
   describe "the cash identity (§7 step 6, §16 invariant 9)" do
@@ -265,6 +325,33 @@ defmodule Portfolixir.Lifecycle.CashMergeTest do
       assert merged_balances(ctx, Map.keys(oracle)) == oracle
       assert Repo.get!(Transaction, s_after.id).cash_account_id == ctx.target.id
       assert Repo.get(Transaction, t_after.id)
+    end
+
+    # User story:
+    # As the operator who fills both savings accounts from a third account,
+    # I want the merge to go through and each of those transfers to stay,
+    # now all into the survivor,
+    # so that the survivor's balance is what both accounts showed.
+    #
+    # Acceptance criteria:
+    # - Deposits of 500 on the target, 250 on the source and 300 on the
+    #   giro account, which pays 40 to the target and 25 to the source: the
+    #   merge applies, the survivor stands at 815 and the giro account at 235,
+    #   and every day's balance is the sum of both accounts.
+    test "transfers a third account paid in count on the survivor", ctx do
+      giro = cash!(ctx.portfolio, "Giro")
+
+      for {account, amount} <- [{ctx.target, "500.00"}, {ctx.source, "250.00"}, {giro, "300.00"}],
+          do: book!(ctx, account, "deposit", amount, ~D[2025-01-02])
+
+      cash_transfer!(ctx, giro, ctx.target, "40.00", ~D[2025-02-01])
+      cash_transfer!(ctx, giro, ctx.source, "25.00", ~D[2025-03-01])
+
+      oracle = daily_sums(ctx, [])
+      merge!(ctx, false)
+
+      assert {balance(ctx.target), balance(giro)} == {dec("815"), dec("235")}
+      assert merged_balances(ctx, Map.keys(oracle)) == oracle
     end
 
     # User story:
@@ -333,6 +420,8 @@ defmodule Portfolixir.Lifecycle.CashMergeTest do
     # so that a collapse never moves a flow in my returns I was not shown.
     #
     # Acceptance criteria:
+    # - The key-equal pair of the transfers names the third account; the pair
+    #   of an interest both accounts carry names none.
     # - The collapse outcome lists an absorbed flow change naming the third
     #   account, its first anchor after the collapsed transfer, that anchor's
     #   date and the third account's leg of the transfer.
@@ -345,10 +434,21 @@ defmodule Portfolixir.Lifecycle.CashMergeTest do
       book!(ctx, ctx.target, "deposit", "500.00", ~D[2025-01-02])
       s_transfer = cash_transfer!(ctx, ctx.source, side, "50.00", ~D[2025-03-01])
       cash_transfer!(ctx, ctx.target, side, "50.00", ~D[2025-03-01])
+
+      [s_interest, _t_interest] =
+        for account <- [ctx.source, ctx.target],
+            do: book!(ctx, account, "interest", "12.40", ~D[2025-03-31])
+
       side_anchor = stated_balance!(side, "100.00", ~D[2025-04-01])
       before = daily(ctx.portfolio)
 
       preview = preview!(ctx)
+
+      assert Enum.map(
+               preview.key_equal_pairs,
+               &{&1.source_transaction_id, &1.third_cash_account_id}
+             ) == [{s_transfer.id, side.id}, {s_interest.id, nil}]
+
       assert [absorbed] = changes = preview.outcomes[true].flow_changes
 
       assert {absorbed.kind, absorbed.cash_account_id, absorbed.transaction_id, absorbed.date,
