@@ -19,6 +19,7 @@ defmodule Portfolixir.Portfolios.QuotePlausibilityTest do
       base_world: 1,
       buy!: 3,
       create_security!: 1,
+      delivery!: 6,
       put_quote!: 3,
       put_quote!: 4,
       sell!: 3,
@@ -70,10 +71,17 @@ defmodule Portfolixir.Portfolios.QuotePlausibilityTest do
   #   4.87 / 48.20.
   # - The twentyfold riser is not named, though its latest quote is 21 times
   #   its buy. The findings are sorted by name.
+  # - A delivery booked with a price is read as a buy is (#779): 10 units in at
+  #   62.50, quote that day 6.25.
   test "names a mis-mapped series with the booking it contradicts, never a real rise" do
-    %{arbolia: arbolia, wrenfield: wrenfield, riser: riser} = board!()
+    %{eur: eur, arbolia: arbolia, wrenfield: wrenfield, riser: riser} = board!()
 
-    assert [first, second] = QuotePlausibility.findings([arbolia.id, wrenfield.id, riser.id])
+    delivered = create_security!(name: "Yarrow Bay AG", ticker: "YRB")
+    delivery!(eur, "inbound_delivery", delivered, "10", ~D[2026-05-12], price: "62.50")
+    put_quote!(delivered, ~D[2026-05-12], "6.25")
+
+    ids = Enum.map([arbolia, wrenfield, riser, delivered], & &1.id)
+    assert [first, second | rest] = QuotePlausibility.findings(ids)
 
     assert first.security_id == arbolia.id
     assert first.name == "Arbolia Inc."
@@ -94,6 +102,9 @@ defmodule Portfolixir.Portfolios.QuotePlausibilityTest do
     assert second.quote_date == ~D[2026-05-12]
     assert Decimal.equal?(second.close, d("4.87"))
     assert Decimal.equal?(second.ratio, Decimal.div(d("4.87"), d("48.20")))
+
+    assert Enum.map(rest, &{&1.security_id, &1.kind, digits(&1.price), digits(&1.ratio)}) ==
+             [{delivered.id, "inbound_delivery", "62.5", "0.1"}]
 
     assert QuotePlausibility.findings([riser.id]) == []
   end
