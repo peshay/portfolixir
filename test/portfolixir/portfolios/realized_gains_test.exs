@@ -26,6 +26,7 @@ defmodule Portfolixir.Portfolios.RealizedGainsTest do
       sell!: 3
     ]
 
+  alias Portfolixir.Clock
   alias Portfolixir.Ledger.TradeReturn
   alias Portfolixir.Portfolios.RealizedGains
 
@@ -338,12 +339,38 @@ defmodule Portfolixir.Portfolios.RealizedGainsTest do
     assert digits(report.summary.realized_total) == "500"
   end
 
+  # User story (ADR-0004, amendment of 2026-12-03, point 1):
+  # As a maintainer who has entered a sale with the date it will be booked on,
+  # I want it in neither read before that day,
+  # so that the Overview shows no gain I have not made yet.
+  #
+  # Acceptance criteria:
+  # - 4 of 10 shares are sold already, the other 6 on a day ahead: both reads
+  #   have the first sale alone. (A security whose only sale is ahead is not
+  #   read at all, so the first sale is what makes the second one a question.)
+  test "a sale dated ahead is in neither read" do
+    ahead = &Date.add(Clock.today(), &1)
+
+    traded!(base_world(), "Partly Sold Co", [
+      {ahead.(-60), buy: {"10", "20"}},
+      {ahead.(-30), sell: {"4", "25"}},
+      {ahead.(5), sell: {"6", "30"}}
+    ])
+
+    for {name, read} <- [report: RealizedGains.report(), newest: RealizedGains.newest_trades(5)] do
+      made =
+        Enum.map(read.trades, &{&1.close_date, digits(&1.quantity), digits(&1.realized_base)})
+
+      assert {name, made} == {name, [{ahead.(-30), "4", "20"}]}
+    end
+  end
+
   describe "newest_trades/2" do
     # Closed trades whose order the read keeps exactly as the report has it: a
     # tie of close dates across two securities, two sells of one security on one
-    # day, a sell of two lots, a pound sale converted at its close date's rate
-    # and one without a rate, a sale of delivered shares (no trade), and trades
-    # older than the cut.
+    # day and one of it months before them, a sell of two lots, a pound sale
+    # converted at its close date's rate and one without a rate, a sale of
+    # delivered shares (no trade), and trades older than the cut.
     defp newest_world! do
       euros = base_world()
       pounds = in_currency(euros, "GBP")
@@ -364,7 +391,8 @@ defmodule Portfolixir.Portfolios.RealizedGainsTest do
              [{~D[2015-07-02], buy: {"4", "50"}}, {~D[2015-08-10], sell: {"4", "45"}}]},
             {euros, "Twice Sold Co",
              [
-               {~D[2014-05-06], buy: {"10", "10"}},
+               {~D[2014-05-06], buy: {"12", "10"}},
+               {~D[2015-03-02], sell: {"2", "11"}},
                {~D[2015-09-01], sell: {"4", "12"}, sell: {"6", "9"}}
              ]},
             {pounds, "Unrated Pound plc",
@@ -500,13 +528,13 @@ defmodule Portfolixir.Portfolios.RealizedGainsTest do
     # - Its query count does not grow with the number of sold securities: the
     #   transactions are read once, not per security. (The whole report's
     #   count does grow.)
-    # - Of the eight closed trades it annualizes the five it returns; the report
+    # - Of the nine closed trades it annualizes the five it returns; the report
     #   annualizes them all.
     test "the read computes only the trades it returns, in queries that do not grow" do
       world = newest_world!()
 
       assert annualized(fn -> RealizedGains.newest_trades(5) end) == 5
-      assert annualized(fn -> RealizedGains.report() end) == 8
+      assert annualized(fn -> RealizedGains.report() end) == 9
 
       before_newest = queries(fn -> RealizedGains.newest_trades(5) end)
       before_report = queries(fn -> RealizedGains.report() end)
