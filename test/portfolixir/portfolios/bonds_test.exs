@@ -4,7 +4,9 @@ defmodule Portfolixir.Portfolios.BondsTest do
   # in its national part (no real XS number carries them), invented amounts.
   use Portfolixir.DataCase, async: true
 
-  import Portfolixir.Assertions, only: [assert_decimal: 3, digits: 1]
+  import Portfolixir.Assertions,
+    only: [assert_decimal: 2, assert_decimal: 3, assert_decimal_text: 2, digits: 1]
+
   import Portfolixir.PPExport, only: [apply_beside!: 2, fixture!: 1, isin: 2, parse!: 1]
 
   import Portfolixir.StoredRows, only: [overwrite!: 2]
@@ -46,11 +48,6 @@ defmodule Portfolixir.Portfolios.BondsTest do
     security
   end
 
-  defp dec(value), do: Decimal.new(value)
-
-  defp assert_scale_6(actual, expected),
-    do: assert(Decimal.to_string(actual, :normal) == expected)
-
   # User story (#330, ADR-0052 §2 and §3; board pick H3-A):
   # As the operator reading a bond held at a hundredth of its face amount,
   # I want its reading to carry the nominal I hold, the remaining term and
@@ -75,26 +72,26 @@ defmodule Portfolixir.Portfolios.BondsTest do
 
     trade_priced = Bonds.reading(bond, as_of: @as_of)
     assert trade_priced.current_yield.price.source == :trade
-    assert Decimal.equal?(trade_priced.current_yield.price.value, dec("98.50"))
-    assert_scale_6(trade_priced.current_yield.value, "0.025381")
+    assert_decimal(trade_priced.current_yield.price.value, "98.50")
+    assert_decimal_text(trade_priced.current_yield.value, "0.025381")
 
     put_quote!(bond, ~D[2026-09-30], "97.25")
     reading = Bonds.reading(bond, as_of: @as_of)
 
     assert reading.as_of == @as_of
-    assert Decimal.equal?(reading.quantity, dec("100"))
-    assert Decimal.equal?(reading.nominal_held.amount, dec("10000"))
+    assert_decimal(reading.quantity, "100")
+    assert_decimal(reading.nominal_held.amount, "10000")
     assert reading.nominal_held.currency_code == "EUR"
     assert reading.nominal_held.computation_basis.assumptions =~ "a hundredth of the face amount"
 
     assert reading.remaining_term.days == 1717
-    assert_scale_6(reading.current_yield.value, "0.025707")
-    assert_scale_6(reading.yield_to_maturity.value, "0.031718")
+    assert_decimal_text(reading.current_yield.value, "0.025707")
+    assert_decimal_text(reading.yield_to_maturity.value, "0.031718")
 
     assert %{value: quote_close, date: ~D[2026-09-30], source: :quote} =
              reading.current_yield.price
 
-    assert Decimal.equal?(quote_close, dec("97.25"))
+    assert_decimal(quote_close, "97.25")
 
     for metric <- [:nominal_held, :remaining_term, :current_yield, :yield_to_maturity] do
       basis = Map.fetch!(reading, metric).computation_basis
@@ -172,7 +169,7 @@ defmodule Portfolixir.Portfolios.BondsTest do
     table = [
       {"bought at its face amount", buy, "10000", "0.985", "97.25", "1000000", :forward},
       {"delivered at its face amount", delivery, "10000", "0.985", "97.25", "1000000", :forward},
-      {"bought near 100, quoted near 1", buy, "100", "98.40", "0.981", "10000", :reverse},
+      {"bought near 100, quoted near 1", buy, "100", "98.4", "0.981", "10000", :reverse},
       {"delivered without a price", delivery, "10000", nil, "97.25", "1000000", nil},
       {"bought and quoted near 100", buy, "50", "99.10", "98.40", "5000", nil},
       {"never quoted", buy, "10000", "0.99", nil, "1000000", nil}
@@ -196,7 +193,7 @@ defmodule Portfolixir.Portfolios.BondsTest do
 
         expected =
           if direction,
-            do: {direction, 1, ~D[2026-09-30], digits(dec(close)), day, digits(dec(price))}
+            do: {direction, 1, ~D[2026-09-30], close, day, price}
 
         assert {name, named} == {name, expected}
         {bond, reading.two_scales}
@@ -243,7 +240,7 @@ defmodule Portfolixir.Portfolios.BondsTest do
     buy!(base_world(), bond, quantity: "10000", price: "0.984", date: ~D[2026-03-12])
 
     reading = Bonds.reading(bond, as_of: @as_of)
-    assert Decimal.equal?(reading.nominal_held.amount, dec("1000000"))
+    assert_decimal(reading.nominal_held.amount, "1000000")
 
     for metric <- [:current_yield, :yield_to_maturity] do
       yield = Map.fetch!(reading, metric)
@@ -252,7 +249,7 @@ defmodule Portfolixir.Portfolios.BondsTest do
       assert yield.price_on_unit_scale
       refute yield.insufficient_data
       assert yield.price.source == :trade
-      assert Decimal.equal?(yield.price.value, dec("0.984"))
+      assert_decimal(yield.price.value, "0.984", metric)
       assert yield.computation_basis.gaps =~ "price_on_unit_scale"
       assert yield.computation_basis.gaps =~ "at most 5"
     end
@@ -387,8 +384,8 @@ defmodule Portfolixir.Portfolios.BondsTest do
                last_unit_scale_booking: %{price: named_price, date: ~D[2026-07-01]}
              } = reading.two_scales
 
-      assert Decimal.equal?(named_close, dec(close))
-      assert Decimal.equal?(named_price, dec(second))
+      assert_decimal(named_close, close, direction)
+      assert_decimal(named_price, second, direction)
 
       assert Bonds.two_scales_findings([bond.id]) == [listed(bond, reading.two_scales)]
 

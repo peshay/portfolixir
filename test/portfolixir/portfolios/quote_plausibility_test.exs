@@ -11,7 +11,7 @@ defmodule Portfolixir.Portfolios.QuotePlausibilityTest do
   # with 4,87 that day.
   use Portfolixir.DataCase, async: true
 
-  import Portfolixir.Assertions, only: [digits: 1]
+  import Portfolixir.Assertions, only: [assert_decimal: 2, digits: 1]
 
   import Portfolixir.WorldFixtures,
     only: [
@@ -30,8 +30,6 @@ defmodule Portfolixir.Portfolios.QuotePlausibilityTest do
   alias Portfolixir.Catalog
   alias Portfolixir.Portfolios.Bonds
   alias Portfolixir.Portfolios.QuotePlausibility
-
-  defp d(value), do: Decimal.new(value)
 
   defp board! do
     usd = base_world(name: "USD Depot", currency: "USD")
@@ -88,20 +86,20 @@ defmodule Portfolixir.Portfolios.QuotePlausibilityTest do
     assert first.currency_code == "USD"
     assert first.kind == "sell"
     assert first.date == ~D[2026-04-03]
-    assert Decimal.equal?(first.price, d("61.40"))
+    assert_decimal(first.price, "61.40")
     assert first.quote_date == ~D[2026-04-02]
-    assert Decimal.equal?(first.close, d("618.90"))
-    assert Decimal.equal?(first.ratio, Decimal.div(d("618.90"), d("61.40")))
+    assert_decimal(first.close, "618.90")
+    assert_decimal(first.ratio, Decimal.div("618.90", "61.40"))
     assert first.bookings_outside == 1
 
     assert second.security_id == wrenfield.id
     assert second.currency_code == "EUR"
     assert second.kind == "buy"
     assert second.date == ~D[2026-05-12]
-    assert Decimal.equal?(second.price, d("48.20"))
+    assert_decimal(second.price, "48.20")
     assert second.quote_date == ~D[2026-05-12]
-    assert Decimal.equal?(second.close, d("4.87"))
-    assert Decimal.equal?(second.ratio, Decimal.div(d("4.87"), d("48.20")))
+    assert_decimal(second.close, "4.87")
+    assert_decimal(second.ratio, Decimal.div("4.87", "48.20"))
 
     assert Enum.map(rest, &{&1.security_id, &1.kind, digits(&1.price), digits(&1.ratio)}) ==
              [{delivered.id, "inbound_delivery", "62.5", "0.1"}]
@@ -180,7 +178,7 @@ defmodule Portfolixir.Portfolios.QuotePlausibilityTest do
 
     assert [finding] = QuotePlausibility.findings([recorded.id, unrecorded.id])
     assert finding.security_id == unrecorded.id
-    assert Decimal.equal?(finding.ratio, d("0.1005"))
+    assert_decimal(finding.ratio, "0.1005")
   end
 
   # User story (#1101, D-7 "in the same currency"):
@@ -218,8 +216,8 @@ defmodule Portfolixir.Portfolios.QuotePlausibilityTest do
     assert [finding] = QuotePlausibility.findings([legged.id, legless.id, off.id])
     assert finding.security_id == off.id
     assert finding.currency_code == "USD"
-    assert Decimal.equal?(finding.price, d("10"))
-    assert Decimal.equal?(finding.ratio, d("10.1"))
+    assert_decimal(finding.price, "10")
+    assert_decimal(finding.ratio, "10.1")
   end
 
   # User story (#1101, D-7 basis; the AGENTS.md metric rule):
