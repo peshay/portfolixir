@@ -36,6 +36,7 @@ defmodule PortfolixirWeb.SecuritiesMergeLiveTest do
   alias Portfolixir.Catalog
   alias Portfolixir.Clock
   alias Portfolixir.Knowledge
+  alias Portfolixir.Ledger
   alias Portfolixir.Lifecycle
   alias PortfolixirWeb.Format
   alias PortfolixirWeb.MergeFlowsCase, as: MergeFlows
@@ -302,12 +303,12 @@ defmodule PortfolixirWeb.SecuritiesMergeLiveTest do
     assert said(view, "merge-why") ==
              "Choice for the ISIN missing · Choice for the equal booking missing"
 
-    choose(view, %{identity: "adopt_source_isin"})
+    answer(view, "Adopt XM0000000021")
     changed_on = "#{@dialog} input[name='merge[isin_changed_on]']"
     assert attribute(view, changed_on, "value") == Date.to_iso8601(ctx.today)
     assert has_element?(view, "#{@confirm}[disabled]")
 
-    choose(view, %{identity: "adopt_source_isin", collapse: "true"})
+    answer(view, "remove as duplicates")
 
     assert said(view, "merge-identity") =~
              "Holdings afterwards 22.5 shares 24.5 shares if the equal booking is kept (+2)"
@@ -480,9 +481,10 @@ defmodule PortfolixirWeb.SecuritiesMergeLiveTest do
   # (board 03, "Danach").
   #
   # Acceptance criteria:
-  # - Confirming merges under the preview's digest and both choices: the
-  #   source is gone, the target carries the adopted ISIN, the old one is a
-  #   former ISIN from the date given, the record names the choices.
+  # - Each choice is made on the card that says it. Confirming merges under
+  #   the preview's digest and both choices: the source is gone, the target
+  #   holds the equal booking once and carries the adopted ISIN, the old one
+  #   is a former ISIN from the date given, the record names the choices.
   # - The result is reported inline; the survivor's detail opens and its
   #   basis line names the former ISIN and the merge, the merge's date
   #   linking its record in the merge list (Sprint 17 V1, G2-A ⑤).
@@ -498,7 +500,12 @@ defmodule PortfolixirWeb.SecuritiesMergeLiveTest do
     view = open(ctx.conn, "/securities")
     to_preview(view, source, target)
 
-    choose(view, %{identity: "adopt_source_isin", collapse: "true", isin_changed_on: "2025-09-15"})
+    answer(view, "Adopt XM0000000021")
+    answer(view, "remove as duplicates")
+
+    view
+    |> form("#{@dialog} form[data-role='merge-choice-form']")
+    |> render_change(%{merge: %{isin_changed_on: "2025-09-15"}})
 
     # The merge runs in the background (the closing act, EH-2).
     click(view, "merge-confirm")
@@ -507,6 +514,7 @@ defmodule PortfolixirWeb.SecuritiesMergeLiveTest do
     refute Catalog.get_security(source.id)
     survivor = Catalog.get_security(target.id)
     assert survivor.isin == "XM0000000021"
+    assert booked(target) == ~w(10 3 2)
 
     assert [%{former_isin: "XM0000000013", changed_on: ~D[2025-09-15]}] =
              Catalog.list_identifier_aliases(survivor)
@@ -658,16 +666,24 @@ defmodule PortfolixirWeb.SecuritiesMergeLiveTest do
   # As the operator whose securities changed while I read the preview,
   # I want the confirm to refuse and show me the new plan, with my choices
   # cleared and the dialog scrolled back to the note at its head (the
-  # closing act, DC-2),
+  # closing act, DC-2), and to apply what I then answer to that plan,
   # so that nothing I did not read is ever written (ADR-0050 §10).
-  test "a changed plan re-renders the fresh preview with a notice and clears the choices", ctx do
+  #
+  # Acceptance criteria:
+  # - Nothing is merged; the note says what changed, the cards and the sum
+  #   read the new state, no choice is marked and the confirm waits.
+  # - "Keep XM…13" and "keep both", chosen on their cards and confirmed: the
+  #   target keeps its ISIN and holds the equal booking twice, the source's
+  #   ISIN is a former one, the record names the choices.
+  test "a changed plan clears the choices, and the fresh one is merged as answered then", ctx do
     %{source: source, target: target} = ctx
     bought!(ctx, target, "10", "100.00", ~D[2025-01-10])
     bought!(ctx, source, "3", "105.00", ~D[2025-02-12])
+    for security <- [target, source], do: bought!(ctx, security, "2", "120.00", ~D[2025-07-01])
 
     view = open(ctx.conn, "/securities")
     to_preview(view, source, target)
-    choose(view, %{identity: "keep_target_isin"})
+    for words <- ["Adopt XM0000000021", "remove as duplicates"], do: answer(view, words)
 
     bought!(ctx, target, "1", "101.00", ~D[2025-08-01])
     click(view, "merge-confirm")
@@ -677,11 +693,27 @@ defmodule PortfolixirWeb.SecuritiesMergeLiveTest do
 
     assert said(view, "merge-stale") ==
              "Attention The securities changed while the preview was open. Nothing was merged; the preview now shows the new state. " <>
-               "Changed since opening: bookings of the target 1 → 2"
+               "Changed since opening: bookings of the target 2 → 3"
 
-    refute has_element?(view, "#{@dialog} input[name='merge[identity]'][checked]")
+    assert said(view, "merge-identity") ==
+             "Source 5 shares + + Target 13 shares = = Holdings afterwards 18 shares 16 shares if the equal booking is removed (-2)"
+
+    refute has_element?(view, "#{@dialog} input[type='radio'][checked]")
     assert has_element?(view, "#{@confirm}[disabled]")
     assert_push_event(view, "modal:scroll-top", %{id: "security-merge-dialog"})
+
+    for words <- ["Keep XM0000000013", "keep both"], do: answer(view, words)
+    click(view, "merge-confirm")
+    render_async(view)
+
+    refute Catalog.get_security(source.id)
+    survivor = Catalog.get_security(target.id)
+    assert survivor.isin == "XM0000000013"
+    assert [%{former_isin: "XM0000000021"}] = Catalog.list_identifier_aliases(survivor)
+    assert booked(target) == ~w(10 3 2 2 1)
+
+    assert %{"collapse_key_equal" => false, "identity_choice" => "keep_target_isin"} =
+             Lifecycle.merge_of(:security, source.id).manifest["choices"]
   end
 
   # User story:
@@ -876,10 +908,14 @@ defmodule PortfolixirWeb.SecuritiesMergeLiveTest do
     click(view, "merge-continue")
   end
 
-  defp choose(view, choices) do
-    view
-    |> element("#{@dialog} form[data-role='merge-choice-form']")
-    |> render_change(%{merge: choices})
+  defp answer(view, words), do: MergeFlows.answer(view, @dialog, words)
+
+  # The quantities of a security's bookings, the oldest first.
+  defp booked(security) do
+    security.id
+    |> Ledger.list_transactions_for_security()
+    |> Enum.sort_by(& &1.date, Date)
+    |> Enum.map(&plain(&1.quantity))
   end
 
   defp api_path(source, target),
