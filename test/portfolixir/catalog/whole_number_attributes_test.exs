@@ -33,12 +33,14 @@ defmodule Portfolixir.Catalog.WholeNumberAttributesTest do
     Catalog.create_from_search_result(Actor.owner_ui(), hit, market, %{currency_code: "EUR"})
   end
 
+  # What a write of the rank stores, or its field errors.
   defp written(rank) do
-    Catalog.create_security(Actor.owner_ui(), %{
-      name: "Synthetic Coin",
-      currency_code: "EUR",
-      attributes: %{@rank => rank}
-    })
+    attrs = %{name: "Synthetic Coin", currency_code: "EUR", attributes: %{@rank => rank}}
+
+    case Catalog.create_security(Actor.owner_ui(), attrs) do
+      {:ok, security} -> {:ok, security.attributes[@rank]}
+      {:error, changeset} -> {:error, errors_on(changeset)}
+    end
   end
 
   # User story (H37):
@@ -46,41 +48,33 @@ defmodule Portfolixir.Catalog.WholeNumberAttributesTest do
   # I want that attribute stored as a number or not at all,
   # so that no value a provider or a writer sent disables the sort.
   #
-  # Acceptance criteria:
+  # Acceptance criteria, a row each: the value sent, what a search that found
+  # it stores, and what a write of it answers.
   # - A whole number and its text are stored as the number, whether written
   #   or found by a search.
   # - Anything else is refused where it is written, with a field error, and
   #   dropped where a provider sent it, since nobody can correct that.
   test "a rank is stored as a whole number or not at all" do
     assert SecurityFields.whole_number_attribute_keys() == [@rank]
+    refused = {:error, %{attributes: ["market_cap_rank must be a whole number"]}}
 
-    for {sent, stored} <- [
-          {7, 7},
-          {"12", 12},
-          {"unranked", nil},
-          {true, nil},
-          {1.5, nil},
-          {%{"rank" => 1}, nil}
+    for {sent, found, answer} <- [
+          {7, 7, {:ok, 7}},
+          {"12", 12, {:ok, 12}},
+          {"unranked", nil, refused},
+          {true, nil, refused},
+          {1.5, nil, refused},
+          {%{"rank" => 1}, nil, refused}
         ] do
-      label = inspect(sent)
+      row = inspect(sent)
+      assert written(sent) == answer, row
 
       for {door, raw, properties} <- [
             {"the hit", %{@rank => sent}, %{}},
             {"its market", %{}, %{@rank => sent}}
           ] do
-        assert {:ok, found} = from_hit(raw, properties), "#{label} in #{door}"
-        assert found.attributes[@rank] == stored, "#{label} in #{door}"
-      end
-
-      case written(sent) do
-        {:ok, security} ->
-          assert security.attributes[@rank] == stored, label
-
-        {:error, changeset} ->
-          assert stored == nil, label
-
-          assert errors_on(changeset) == %{attributes: ["market_cap_rank must be a whole number"]},
-                 label
+        assert {:ok, security} = from_hit(raw, properties), "#{row} in #{door}"
+        assert security.attributes[@rank] == found, "#{row} in #{door}"
       end
     end
   end
