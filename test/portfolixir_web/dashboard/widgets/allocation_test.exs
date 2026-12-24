@@ -345,6 +345,8 @@ defmodule PortfolixirWeb.Dashboard.Widgets.AllocationTest do
   # „add a price“, not as a bug.
   #
   # Acceptance criteria, in the tree and in the flat list alike:
+  # - The row shows the position's value, its actual share and its own
+  #   target; the target's cell is empty without one.
   # - A planned position not held reads „not held“, inside a view „not held
   #   in this view“, with its whole underweight and what to buy; its hint
   #   names the day of the quote it is priced at, in the page's language.
@@ -375,19 +377,25 @@ defmodule PortfolixirWeb.Dashboard.Widgets.AllocationTest do
       "The derived holding quantity is negative — likely an unmodeled corporate action from an " <>
         "imported history. Repair the security's transaction history."
 
-    for {name, locale, view, changes, chips, drift, titles} <- [
-          {"held", "en", nil, held, [], "340.00 EUR Sell ≈ 3.09 units", []},
-          {"not held", "en", nil, quoted, ["not held"], "-216.00 EUR Buy ≈ 4.32 units",
-           ["at quote from 2026-07-18"]},
-          {"not held in the view", "en", 3, quoted, ["not held in this view"],
+    # Each row's figures: value, actual share, target. The flat list has no
+    # column for the target.
+    for {name, locale, view, changes, chips, figures, drift, titles} <- [
+          {"held", "en", nil, held, [], ["880.00", "81.5%", "50.0%"],
+           "340.00 EUR Sell ≈ 3.09 units", []},
+          {"not held", "en", nil, quoted, ["not held"], ["0.00", "0.0%", "20.0%"],
            "-216.00 EUR Buy ≈ 4.32 units", ["at quote from 2026-07-18"]},
-          {"not held, in German", "de", nil, quoted, ["ohne Bestand"],
+          {"not held in the view", "en", 3, quoted, ["not held in this view"],
+           ["0.00", "0.0%", "20.0%"], "-216.00 EUR Buy ≈ 4.32 units",
+           ["at quote from 2026-07-18"]},
+          {"not held, in German", "de", nil, quoted, ["ohne Bestand"], ["0,00", "0,0%", "20,0%"],
            "-216,00 EUR Kauf ≈ 4,32 Stück", ["zum Kurs vom 18.07.2026"]},
-          {"no quote", "en", nil, unheld, ["not held", "no quote"], "-216.00 EUR", [add]},
+          {"no quote", "en", nil, unheld, ["not held", "no quote"], ["0.00", "0.0%", "20.0%"],
+           "-216.00 EUR", [add]},
           {"a stale target", "en", nil, held ++ [stale: true], ["stale target"],
-           "340.00 EUR Sell ≈ 3.09 units", [moved]},
-          {"below zero", "en", nil, [quantity: "-400", value: "-4000", share: "-0.4"],
-           ["negative quantity"], "—", [debris]}
+           ["880.00", "81.5%", "50.0%"], "340.00 EUR Sell ≈ 3.09 units", [moved]},
+          {"below zero, without a target", "en", nil,
+           [quantity: "-400", value: "-4000", share: "-0.4"], ["negative quantity"],
+           ["-4,000.00", "-40.0%", ""], "—", [debris]}
         ] do
       Gettext.put_locale(PortfolixirWeb.Gettext, locale)
       position = position("Moon ETF", changes)
@@ -395,15 +403,18 @@ defmodule PortfolixirWeb.Dashboard.Widgets.AllocationTest do
       allocation =
         allocation([category("Core", target: "0.7", drift: "0", positions: [position])])
 
-      for {mode, row} <- [
-            {:tree, node!(tree(allocation, view_id: view), "[data-role='allocation-position']")},
-            {:flat, node!(flat(allocation, view_id: view), "[data-role='flat-position']")}
+      named = Enum.join(["Moon ETF" | chips], " ")
+      [value, share, _target] = figures
+
+      for {mode, row, cells} <- [
+            {:tree, node!(tree(allocation, view_id: view), "[data-role='allocation-position']"),
+             [named] ++ figures ++ [drift]},
+            {:flat, node!(flat(allocation, view_id: view), "[data-role='flat-position']"),
+             [named, "Core", value, share, drift]}
           ] do
         at = {name, mode}
-        assert {at, texts(row, "td:first-child")} == {at, [Enum.join(["Moon ETF" | chips], " ")]}
+        assert {at, texts(row, "td")} == {at, cells}
         assert {at, texts(row, "td:first-child > span + span")} == {at, chips}
-        assert {at, texts(row, "td.col-subject")} == {at, [drift]}
-
         assert {at, row |> Floki.find("[title]") |> Floki.attribute("title")} == {at, titles}
       end
     end

@@ -75,7 +75,8 @@ defmodule PortfolixirWeb.PerformancePeriodControlTest do
   # - The popover offers exactly the years with data, dates typed as
   #   YYYY-MM-DD under a visible label each (issue 641), Cancel and Apply.
   # - A year, or a range clamped to the history, re-chains the analysis,
-  #   stands in the control as its one pressed option, and closes the popover.
+  #   stands in the control as its one pressed option, and closes the popover,
+  #   which then shows it too: the year pressed, the range in its fields.
   # - A backwards range is refused on "To", a date that is none on its own
   #   field; the popover stays open and the shown period keeps.
   test "a year or a custom range is applied, a wrong one refused on its field", %{conn: conn} do
@@ -118,6 +119,7 @@ defmodule PortfolixirWeb.PerformancePeriodControlTest do
     view |> element("#period-custom button[phx-value-year='#{last_year}']") |> render_click()
     assert_push_event(view, "close-popover", %{id: "period-custom"})
     assert texts(view, pressed) == ["#{last_year}"]
+    assert texts(view, "#period-custom button[aria-pressed='true']") == ["#{last_year}"]
     assert text(view, "[data-role='period-badge']") =~ ~r/^\+10\.0% .*\(#{last_year}\)$/
 
     # From last year's close, 1100, to today, 1210, on the 1000 of its start.
@@ -126,6 +128,10 @@ defmodule PortfolixirWeb.PerformancePeriodControlTest do
     range = "#{year_end} – #{today}"
     assert texts(view, pressed) == [range]
     assert text(view, "[data-role='period-badge']") =~ "+21.0%"
+    assert texts(view, "#period-custom button[aria-pressed='true']") == []
+
+    assert Enum.map(~w(from to), &attribute(view, "#period-custom input[name='#{&1}']", "value")) ==
+             ["#{year_end}", "#{today}"]
 
     for {from, to, field} <- [
           {today, year_end, "to"},

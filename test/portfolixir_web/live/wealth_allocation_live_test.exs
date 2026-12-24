@@ -398,7 +398,8 @@ defmodule PortfolixirWeb.WealthAllocationLiveTest do
   #   cash row's too, and Everything's its own.
   # - A view without a plan shows the actual weights alone, no target, no sum
   #   of targets, and links into the tree's page on that view.
-  # - The row of views marks the views that have a plan for this tree.
+  # - The row of views marks the views that have a plan for this tree, on
+  #   every tab of the page.
   test "targets and drifts are the plan of the view, or none", %{conn: conn} do
     world = strategy_world()
     [planned, unplanned] = [view!("Planned", :all), view!("Unplanned", :all)]
@@ -424,11 +425,19 @@ defmodule PortfolixirWeb.WealthAllocationLiveTest do
       hint = page |> document() |> Floki.find("[data-role='no-plan-hint'] a")
       assert Floki.attribute(hint, "href") == way_to_a_plan
 
-      marked = page |> document() |> Floki.find(".view-switcher__options a[data-has-plan]")
-
-      assert Floki.attribute(marked, "id") ==
-               ["view-switch-total", "view-switch-#{planned.id}"]
+      assert marked_views(page) == ["view-switch-total", "view-switch-#{planned.id}"]
     end
+
+    assert conn |> open("/portfolio") |> marked_views() ==
+             ["view-switch-total", "view-switch-#{planned.id}"]
+  end
+
+  # The views the row of views marks as having a plan.
+  defp marked_views(page) do
+    page
+    |> document()
+    |> Floki.find(".view-switcher__options a[data-has-plan]")
+    |> Floki.attribute("id")
   end
 
   # User story (mobile-reconnect fix; ADR-0024):
