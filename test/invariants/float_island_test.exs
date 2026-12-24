@@ -122,6 +122,9 @@ defmodule Portfolixir.Invariants.FloatIslandTest do
           {"def f(x), do: x |> :math.log10()", ["log10/1"]},
           {"def f, do: &:math.tanh/1", ["tanh/1"]},
           {"def f(x), do: Float.pow(x, 2.0)", ["Float.pow/2"]},
+          {"def f(x), do: x |> Decimal.to_float() |> Float.pow(1 / 365)", ["Float.pow/2"]},
+          {"def f(list), do: Enum.map(list, &Float.pow(&1, 2))", ["Float.pow/2"]},
+          {"def f(list), do: Enum.reduce(list, &Float.pow/2)", ["Float.pow/2"]},
           {"alias :math, as: M\n  def f(x), do: M.log(x)", ["the atom :math"]},
           {"import :math, only: [log: 1]\n  def f(x), do: log(x)", ["the atom :math"]},
           {"def f(x), do: apply(:math, :log, [x])", ["the atom :math"]},
@@ -165,41 +168,29 @@ defmodule Portfolixir.Invariants.FloatIslandTest do
     end
   end
 
-  # Every `:math.fun(args)` (arity counted with a pipe's left side),
-  # `&:math.fun/n` and `Float.pow/2`, as "fun/arity"; the power operator,
-  # however written, as "**/2"; and the atom `:math` anywhere else (an
-  # alias, an import, `apply/3`, a variable), as "the atom :math". A counted
-  # call is replaced by its arguments, so its own `:math` is not seen again
-  # and only the arguments are walked; a capture by an atom.
+  # Every `:math.fun(args)`, `&:math.fun/n`, `Float.pow/2` and the power
+  # operator, however written, as "fun/arity"; and the atom `:math` anywhere
+  # else (an alias, an import, `apply/3`, a variable), as "the atom :math". A
+  # pipe is read as the call it stands for. A counted call is replaced by its
+  # arguments, so its own `:math` is not seen again and only the arguments are
+  # walked; a capture by an atom.
   defp float_operations(source) do
     {_ast, found} =
       source
       |> LibSource.parse!()
+      |> Macro.prewalk(&LibSource.unpipe/1)
       |> Macro.prewalk([], fn
-        # The pipe counts its left side in the arity; the call is not
-        # walked again, its left side and its arguments are.
-        {:|>, _meta, [left, {{:., _, [:math, fun]}, _, args}]}, acc ->
-          {[left | args], ["#{fun}/#{length(args) + 1}" | acc]}
+        {:&, _, [{:/, _, [{called, _, _args}, arity]}]} = node, acc when is_integer(arity) ->
+          case operation(called, arity) do
+            nil -> {node, acc}
+            operation -> {:captured, [operation | acc]}
+          end
 
-        {:&, _meta, [{:/, _, [{{:., _, [:math, fun]}, _, []}, arity]}]}, acc ->
-          {:captured, ["#{fun}/#{arity}" | acc]}
-
-        {{:., _, [:math, fun]}, _meta, args}, acc when is_list(args) ->
-          {args, ["#{fun}/#{length(args)}" | acc]}
-
-        {{:., _, [{:__aliases__, _, [:Float]}, :pow]}, _meta, args} = node, acc
-        when length(args) == 2 ->
-          {node, ["Float.pow/2" | acc]}
-
-        # `x ** y`, `Kernel.**(x, y)` and `&**/2`.
-        {:&, _meta, [{:/, _, [{:**, _, context}, 2]}]}, acc when is_atom(context) ->
-          {:captured, ["**/2" | acc]}
-
-        {:**, _meta, args}, acc when is_list(args) ->
-          {args, ["**/2" | acc]}
-
-        {{:., _, [{:__aliases__, _, [:Kernel]}, :**]}, _meta, args}, acc when is_list(args) ->
-          {args, ["**/2" | acc]}
+        {called, _, args} = node, acc when is_list(args) ->
+          case operation(called, length(args)) do
+            nil -> {node, acc}
+            operation -> {args, [operation | acc]}
+          end
 
         :math, acc ->
           {:math, ["the atom :math" | acc]}
@@ -210,6 +201,13 @@ defmodule Portfolixir.Invariants.FloatIslandTest do
 
     found
   end
+
+  # The float operation a call or a capture names, or nil.
+  defp operation({:., _, [:math, fun]}, arity), do: "#{fun}/#{arity}"
+  defp operation({:., _, [{:__aliases__, _, [:Float]}, :pow]}, 2), do: "Float.pow/2"
+  defp operation({:., _, [{:__aliases__, _, [:Kernel]}, :**]}, 2), do: "**/2"
+  defp operation(:**, 2), do: "**/2"
+  defp operation(_called, _arity), do: nil
 
   @float_makers ~w(to_float from_float float binary_to_float list_to_float)a
   @conversions ~w(to_float from_float)a
