@@ -27,8 +27,6 @@ defmodule PortfolixirWeb.PerformanceContributionLiveTest do
   import PortfolixirWeb.PageHelpers,
     only: [document: 1, money: 1, open: 2, settle: 1, text: 1, text: 2, texts: 2]
 
-  alias Portfolixir.Actor
-  alias Portfolixir.Buckets
   alias Portfolixir.Clock
   alias PortfolixirWeb.Format
 
@@ -316,8 +314,8 @@ defmodule PortfolixirWeb.PerformanceContributionLiveTest do
   # Acceptance criteria:
   # - After a booking lands behind the open page, a period switch shows a sum
   #   row equal to the badge's money figure, both reading the new booking.
-  # - After the page's view is deleted in another tab, a period switch shows
-  #   the Everything table under the Everything badge, the sum equal to it.
+  # What the page shows once its view is deleted in another tab is
+  # view_scope_test.exs.
   test "data that changes behind the open page: a period switch keeps the sum on the badge",
        %{conn: conn} do
     world = delta_world()
@@ -330,27 +328,6 @@ defmodule PortfolixirWeb.PerformanceContributionLiveTest do
     settle(view)
 
     assert sum_and_badge(view) == {"+550.00 EUR", "+550.00 EUR"}
-  end
-
-  test "a view deleted behind the open page: the period switch reads Everything on both",
-       %{conn: conn} do
-    %{view: scoped} = two_depot_world()
-
-    path = "/portfolio?view=#{scoped.id}"
-    view = conn |> get(path) |> open(path)
-    assert sum_and_badge(view) == {"+20.00 EUR", "+20.00 EUR"}
-
-    {:ok, _deleted} = Buckets.delete_view(Actor.owner_ui(), scoped)
-
-    pick(view, "max")
-    settle(view)
-
-    assert names(view) == [
-             "Inside Holdings AG not held at the start",
-             "Outside Holdings AG not held at the start"
-           ]
-
-    assert sum_and_badge(view) == {"-30.00 EUR", "-30.00 EUR"}
   end
 
   # User story (FR-41, ADR-0051 §6):

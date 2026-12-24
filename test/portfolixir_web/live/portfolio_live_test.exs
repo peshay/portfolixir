@@ -2300,6 +2300,24 @@ defmodule PortfolixirWeb.PortfolioLiveTest do
     assert %{categories: []} = updated.assigns.allocation
   end
 
+  # User story (S40 closing act, G1's surface; #1530, R-026):
+  # As a local portfolio maintainer on „Allokation & Ziele“ whose view was
+  # deleted in a second session while a tree switch was still reading,
+  # I want the allocation to stay Everything's once the page fell back,
+  # so that a late answer under the deleted view never replaces it.
+  test "an allocation read under a view the page left does not replace Everything's" do
+    socket = %Phoenix.LiveView.Socket{
+      assigns: %{__changed__: %{}, active_view_id: nil, allocation: :everything}
+    }
+
+    late = {:ok, {7, %{categories: []}}}
+
+    assert {:noreply, updated} =
+             PortfolixirWeb.PortfolioLive.handle_async(:allocation, late, socket)
+
+    assert updated.assigns.allocation == :everything
+  end
+
   # User story:
   # As a maintainer who deleted a classification tree in another tab,
   # I want selecting that tree here to degrade to the default tree with a
