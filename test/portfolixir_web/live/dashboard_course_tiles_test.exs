@@ -18,6 +18,7 @@ defmodule PortfolixirWeb.DashboardCourseTilesTest do
     only: [
       assign!: 2,
       base_world: 0,
+      book_cash!: 4,
       buy!: 3,
       cash!: 3,
       category!: 2,
@@ -237,6 +238,39 @@ defmodule PortfolixirWeb.DashboardCourseTilesTest do
     ticks = texts(view, large <> " [data-slot='body'] [data-role='plot-value']")
     assert Enum.all?(ticks, &String.ends_with?(&1, " %"))
     assert Enum.any?(ticks, &(&1 =~ ~r/^0(\.0+)? %$/))
+  end
+
+  # User story (#1670, ADR-0034, amendment of 2026-12-24):
+  # As the operator whose money was in the period for three days,
+  # I want the tiles that show a money-weighted return to say why there is
+  # none,
+  # so that the dash beside a result is no riddle.
+  #
+  # Acceptance criteria:
+  # - „Gesamtwert“ M and L and „Wertentwicklung“ L draw „—“ where GET
+  #   /api/v1/performance answers mwr null with mwr_reason
+  #   days_without_money, and say the rule behind their ⓘ.
+  test "a money-weighted return missing for days without money says so", %{conn: conn} do
+    world = base_world()
+    alpha = create_security!(name: "Alpha Works", ticker: nil)
+    deposit!(world, "1000", day(-200))
+    book_cash!(world, "removal", "1000", day(-190))
+    deposit!(world, "1000", day(-3))
+    buy!(world, alpha, quantity: "10", price: "100", date: day(-3))
+    put_quotes!(alpha, [{day(-3), "100"}, {day(0), "101"}])
+
+    assert %{"mwr" => nil, "mwr_reason" => "days_without_money", "ttwror" => "0.01"} =
+             api_data("/api/v1/performance?period=1y")
+
+    view = open(conn, board!([{"total_value", "M"}, {"total_value", "L"}, {"performance", "L"}]))
+
+    for tile <- ["#dashboard-wealth", "#dashboard-wealth-2", "#dashboard-performance"] do
+      assert {tile, {"MWR · 1Y", "—"} in companions(view, tile)} == {tile, true}
+
+      assert text(view, tile <> " [data-role='section-info']") =~
+               "held no money on more than one in twenty of its days",
+             tile
+    end
   end
 
   # User story (ADR-0062 §1, §12; Sprint 38 K3; Sprint 41 F4):

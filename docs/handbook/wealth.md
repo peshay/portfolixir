@@ -70,7 +70,9 @@ invested capital, the honest "what the money put in has become". When net
 invested capital is zero or negative the multiple reads `n/a` — never a
 negative multiple. For windows shorter than a year the money-weighted KPI
 is labeled **MWR** and shows the period figure instead of an annualized
-one, which would explode a short window (ADR-0034).
+one, which would explode a short window (ADR-0034). Where the period had
+days without money it shows `—` and says so; the summary below names the
+rule.
 
 **Positions** (issue #814) lists the holdings projection this instance
 serves over the API — one row per depot and security, valued at the newer
@@ -459,12 +461,16 @@ multiple** (end value ÷ invested capital; `n/a` at zero or negative net
 invested — never a negative multiple) and the **period MWR**, the
 non-annualized form of the IRR that short windows display. A window of a few
 days has it too, however large the year's rate would be, as long as money was
-in it on every day: a portfolio without flows that gains 2.5 % by 2 January
-reads an MWR of 2.5 % for the year to date. Where a view or a portfolio held
-nothing on some of the days and the year's rate lies above 100,000 %, or at
--100 %, the MWR shows `—`, because the rate of a few days would otherwise be
-stretched over the whole period; the period's result beside it says what they
-made. Exactly four
+in it: a portfolio without flows that gains 2.5 % by 2 January
+reads an MWR of 2.5 % for the year to date. In a window under a year the MWR
+shows `—` with the words "no figure, days without money" where more than one
+in twenty of its days, the last left out, ended without money: before the
+first deposit, or between a sale and the next purchase. The MWR is the yearly
+rate over the whole window, so the rate of the days with money would be
+stretched over the days without. A view whose 1,000.00 came in on
+19 December and stand at 1,010.00 on the 22nd reads a result of 10.00 and a
+TTWROR of 1 % for the year to date, and no MWR: it would read +224.6 %.
+Exactly four
 transaction kinds count as external flows — deposit, removal, inbound and
 outbound delivery (at full transaction value) — plus the balance
 adjustment's jump; everything else (dividends, interest, fees, taxes,
@@ -527,11 +533,15 @@ date. **Savings plan** — the period's opening value
 and every deposit or withdrawal invested into the benchmark on the same day
 at that day's price, without fees or taxes — gives an end value; the
 comparison block next to TTWROR/IRR shows the real end value minus it as the
-figure, beside the bought-once pair and the two IRRs on identical flows. A
-flow dated before the benchmark's first quote is left out and the block
-names the covered window. The synthetic portfolio is frictionless, which
-biases the comparison against the real portfolio — the conservative
-direction. One line under the rows says how large that bias was: "Paid in
+figure, beside the bought-once pair and the two IRRs on identical flows,
+under a year the two MWRs. Each side is asked about its own days without
+money: a portfolio that lost all its money on the tenth day shows `—` beside
+the benchmark's own MWR. Where the portfolio's money was paid out, the row
+says "no figure, days without money" for both. A flow dated before the
+benchmark's first quote is left out and the block names the covered window.
+The synthetic portfolio is frictionless, which biases the comparison against
+the real portfolio — the conservative direction. One line under the rows says
+how large that bias was: "Paid in
 the period: fees … · taxes …; the benchmark pays none." — the fees and taxes
 the portfolio (or the view) booked in the same period, by the cost report's
 rule and in the base currency, the same figures as the payload's

@@ -421,7 +421,9 @@ defmodule PortfolixirWeb.Api.V1.TaxControllerTest do
     assert Decimal.equal?(Decimal.new(zeroed["data"]["church_tax_rate"]), Decimal.new("0"))
   end
 
-  test "the trim budget rolls up per holder and states its coverage", %{conn: conn} do
+  # The budget's parts and its reason: both loss pots and the allowance that
+  # is left (ADR-0031, amendment of 2026-12-24).
+  test "the trim budget rolls up per holder and states its coverage and its basis", %{conn: conn} do
     {:ok, _} =
       Tax.create_snapshot(
         Actor.owner_ui(),
@@ -432,7 +434,8 @@ defmodule PortfolixirWeb.Api.V1.TaxControllerTest do
           as_of: ~D[2025-12-31],
           allowance_granted: Decimal.new("1000.00"),
           allowance_used: Decimal.new("400.00"),
-          loss_pot_equities: Decimal.new("2500.00")
+          loss_pot_equities: Decimal.new("2500.00"),
+          loss_pot_other: Decimal.new("300.00")
         },
         today: ~D[2026-01-15]
       )
@@ -448,7 +451,22 @@ defmodule PortfolixirWeb.Api.V1.TaxControllerTest do
     body =
       get_json(conn, "/api/v1/tax/trim_budget?holder=Owner&tax_year=2025") |> json_response(200)
 
-    assert body["data"]["tax_free_trim_budget"] == "3100"
+    assert body["data"]["tax_free_trim_budget"] == "3400"
+    assert body["data"]["loss_pot_equities"] == "2500"
+    assert body["data"]["loss_pot_other"] == "300"
+    assert body["data"]["allowance_remaining"] == "600"
+
+    basis = body["data"]["computation_basis"]
+
+    assert basis["tax_free_trim_budget"] =~
+             "loss_pot_equities + loss_pot_other + allowance_remaining"
+
+    assert basis["input_series"] =~ "the latest recorded statement of each institution"
+    assert basis["window"] =~ "as_of"
+    assert basis["gaps"] =~ "missing_institutions"
+    assert basis["assumptions"] =~ "section 20(6) EStG"
+    assert basis["assumptions"] =~ "not confirmed by a tax adviser"
+
     # The allowance totals the fill level is read from (issue 795): sums over
     # the latest statement per institution, like the remaining amount.
     assert body["data"]["allowance_granted"] == "1000"

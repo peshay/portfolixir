@@ -28,12 +28,16 @@ defmodule PortfolixirWeb.Transactions.SettlementForm do
   Fees and taxes are in the account currency, the currency of the cash leg
   they are part of.
 
-  **The importer's form is left alone.** The Portfolio Performance importer
+  **The importer's form stays as it is.** The Portfolio Performance importer
   books a cross-currency trade in the *account's* currency (price in EUR, the
   two settlement legs stored beside it). Editing such a row keeps that form:
   it opens with `settlement_mode = "account"`, which suppresses the fieldset,
-  and a save sends none of the settlement fields, so its figures are never
-  re-read as a booking in the security's currency. Nor in another account's:
+  so its figures are never re-read as a booking in the security's currency.
+  The page shows its cash, also where the row stores none, and both legs as
+  fields of their own, and a save states all three (ADR-0053, second
+  amendment of 2026-12-24, #1669). A security in a third currency empties the
+  leg in the security's: the stored one is in the old one's. Nor is
+  the row read in another account's currency:
   the row keeps its currency whatever depot is chosen (`kept_currency/2`),
   and the ledger refuses one whose cash account is in another.
 
@@ -236,20 +240,11 @@ defmodule PortfolixirWeb.Transactions.SettlementForm do
   show.
   """
   @spec prepare(map(), map() | nil) :: {:ok, map()} | {:error, %{String.t() => String.t()}}
-  # The importer's account-currency form (closing act, edge-case hunter): its
-  # cash amount follows its stored settlement, so a corrected fee or type
-  # keeps the guard's relation; the settlement itself is not re-sent.
-  def prepare(%{"settlement_mode" => "account"} = params, nil) do
-    expected =
-      case decimal(params["settlement_amount"]) do
-        %Decimal{} = settlement -> cash_for(params, settlement)
-        nil -> nil
-      end
-
-    params = Map.drop(params, @fields)
-
-    {:ok, if(expected, do: Map.put(params, "gross_amount", plain_string(expected)), else: params)}
-  end
+  # The importer's account-currency form states its cash and both sides of its
+  # settlement in fields of their own (ADR-0053, second amendment of
+  # 2026-12-24, #1669); the ledger reads the rate off the two.
+  def prepare(%{"settlement_mode" => "account"} = params, nil),
+    do: {:ok, Map.drop(params, @fields -- ["settlement_amount"])}
 
   # Leaving the pair (an edit to a security in the account's currency): the
   # legs and the cash amount they implied go, or the booking keeps a cash
@@ -344,7 +339,9 @@ defmodule PortfolixirWeb.Transactions.SettlementForm do
       %{currency_code: currency} when currency != transaction.currency_code ->
         %{
           "settlement_mode" => "account",
-          "settlement_amount" => plain(transaction.settlement_amount)
+          "settlement_amount" => plain(transaction.settlement_amount),
+          "security_amount" =>
+            if(transaction.security_amount, do: plain(transaction.security_amount), else: "")
         }
 
       _booked_in_the_security_currency ->

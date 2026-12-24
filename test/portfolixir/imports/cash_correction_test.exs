@@ -23,7 +23,9 @@ defmodule Portfolixir.Imports.CashCorrectionTest do
   import Portfolixir.DatabaseProbe, only: [capture_queries: 1, entries_since: 1, journal_mark: 0]
   import Portfolixir.PPExport
   import Portfolixir.StoredRows, only: [overwrite!: 2]
-  import Portfolixir.WorldFixtures, only: [portfolio!: 1, put_rate!: 3]
+
+  import Portfolixir.WorldFixtures,
+    only: [add_depot: 2, create_security!: 1, portfolio!: 1, put_rate!: 3]
 
   alias Portfolixir.Actor
   alias Portfolixir.Derived
@@ -35,6 +37,7 @@ defmodule Portfolixir.Imports.CashCorrectionTest do
   alias Portfolixir.Ledger
   alias Portfolixir.Ledger.SettlementGuard
   alias Portfolixir.Ledger.Transaction
+  alias Portfolixir.Lifecycle
   alias Portfolixir.Portfolios
 
   @arbolia %{"name" => "Arbolia Inc.", "isin" => "USEXMPL10014", "currency" => "EUR"}
@@ -353,26 +356,28 @@ defmodule Portfolixir.Imports.CashCorrectionTest do
     end
   end
 
-  # User story (ADR-0053 §6, ADR-0033 requirement 4):
+  # User story (ADR-0053 §6 and A11, ADR-0033 requirement 4):
   # As the operator who gave an imported cross-currency sale a settlement
   # amount by hand, where no hub rate was ever stored,
-  # I want its correction to move that settlement with the cash and guess no
-  # rate,
+  # I want the sale left as I made it, and its line to show the settlement
+  # the file's cash gives without a rate,
   # so that no native leg is invented.
-  test "a hand-set settlement without a rate moves with the cash, and no rate is guessed" do
+  test "a hand-set settlement without a rate stays, and its line guesses no rate" do
     portfolio = portfolio!("Settlement without a rate")
     apply!(old_reading(cross_currency()), portfolio)
     sale = booking(portfolio, "sell")
     assert sale.settlement_amount == nil
     edit!(sale, %{settlement_amount: "125.00"})
 
-    assert [%Item{} = line] = listed(cross_currency(), portfolio)
+    assert [%Item{state: :edited} = line] = listed(cross_currency(), portfolio)
 
     assert changes(line) == [
              gross_amount: {"120", "95"},
              price: {"12.5", "10"},
              settlement_amount: {"125", "100"}
            ]
+
+    assert written(fn -> correct!(cross_currency(), portfolio) end) == %{}
   end
 
   # User story (ADR-0053 A1, A6):
@@ -679,6 +684,141 @@ defmodule Portfolixir.Imports.CashCorrectionTest do
     assert lines([line]) == [{3, "10", "9", "-1", [gross_amount: {"10", "9"}]}]
   end
 
+  # User story (ADR-0053 A11):
+  # As the operator who corrected only the tax or the fee of an imported
+  # dividend, which leaves its cash as it is,
+  # I want the re-drop to name the dividend as edited since its import and
+  # leave it,
+  # so that no confirm rewrites a booking I already put right.
+  #
+  # Acceptance criteria:
+  # - Betrag 11.54 with 2.41 of tax and a Gesamtpreis of 9.13, stored under
+  #   the older reading at 11.54: once its tax is set to 2.40, or a fee of
+  #   0.10 entered, its line reads edited today and the confirm writes nothing.
+  test "A11: a tax or a fee set by hand is an edit" do
+    preview =
+      parse!(
+        csv([
+          "2026-03-02;Einlage;;;;1.100,00;;;1.100,00;Test-Cash;;;",
+          "2026-05-15;Dividende;Arbolia Inc.;10;;11,54;;2,41;9,13;Test-Cash;;;"
+        ]),
+        "dividend.csv"
+      )
+
+    for {name, figures} <- [{"the tax", %{taxes: "2.40"}}, {"the fee", %{fees: "0.10"}}] do
+      portfolio = portfolio!(name)
+      apply_beside!(old_reading(preview), portfolio)
+      assert {name, states(listed(preview, portfolio))} == {name, [{3, :confirm}]}
+
+      portfolio |> booking("dividend") |> edit!(figures)
+      assert [%Item{} = line] = listed(preview, portfolio)
+      assert {name, line.state, line.edited_on} == {name, :edited, Date.utc_today()}
+      assert lines([line]) == [{3, "11.54", "9.13", "-2.41", [gross_amount: {"11.54", "9.13"}]}]
+      assert {name, written(fn -> correct!(preview, portfolio) end)} == {name, %{}}
+    end
+  end
+
+  # User story (ADR-0053 A11, ADR-0050 §7 to §9):
+  # As the operator who, after an import under the older reading, merged the
+  # sale's cash account, its depot and its security into others,
+  # I want the sale still corrected,
+  # so that a merge's re-pointing never counts as an edit of mine.
+  test "A11: a sale that merges moved keeps its confirm" do
+    portfolio = portfolio!("Merged since")
+    apply!(old_reading(one_sale("15:30")), portfolio)
+    sale = booking(portfolio, "sell")
+    kept = add_depot(portfolio, cash_name: "Kept Cash", depot_name: "Kept Depot")
+    security = create_security!(name: "Arbolia Kept", ticker: nil)
+
+    merges = [
+      cash_account_id:
+        {kept.cash.id, &Lifecycle.preview_cash_merge/2, &Lifecycle.merge_cash_account/4},
+      securities_account_id:
+        {kept.depot.id, &Lifecycle.preview_depot_merge/2, &Lifecycle.merge_depot/4},
+      security_id: {security.id, &Lifecycle.preview_security_merge/2, &Lifecycle.merge_security/4}
+    ]
+
+    for {field, {target, preview, merge}} <- merges do
+      source = Map.fetch!(sale, field)
+      {:ok, plan} = preview.(source, target)
+
+      {:ok, _record, :applied} =
+        merge.(Actor.owner_ui(), source, target, %{plan_digest: plan.plan_digest})
+
+      assert Map.fetch!(booking(portfolio, "sell"), field) == target
+      items = listed(one_sale("15:30"), portfolio)
+      assert {field, states(items)} == {field, [{3, :confirm}]}
+      assert {field, lines(items)} == {field, [@one_sale_line]}
+    end
+
+    assert [%Item{row: 3}] = correct!(one_sale("15:30"), portfolio)
+    assert digits(booking(portfolio, "sell").gross_amount) == "95"
+  end
+
+  # User story (ADR-0053 A11 and its amendment of 2026-12-24, ADR-0015):
+  # As the operator who entered the broker's settlement on an imported
+  # cross-currency sale, or whose agent did,
+  # I want the re-drop to name the sale as edited since its import and leave
+  # it,
+  # so that the amounts and the rate of the broker's statement never give way
+  # to a hub rate's.
+  #
+  # Acceptance criteria:
+  # - Stored are 125.00 EUR = 156.25 USD at the hub's 0.8, the broker's
+  #   statement says 150.00 USD. The line shows the booking's settlement and
+  #   the one the file's cash gives, 100.00 EUR = 125.00 USD.
+  # - Each figure counts alone. A note does not, nor does a system job's
+  #   write.
+  # - A confirm writes no such booking, one a list offered before the edit
+  #   included.
+  test "A11: a settlement figure set by hand is an edit" do
+    put_rate!("USD", ~D[2026-01-01], "1.25")
+    broker = %{settlement_amount: "125.00", security_amount: "150.00"}
+
+    for {name, actor, figures, state} <- [
+          {"the broker's amounts", Actor.owner_ui(), broker, :edited},
+          {"the security amount", Actor.api_token_rw(), %{security_amount: "150.00"}, :edited},
+          {"the settlement amount", Actor.owner_ui(), %{settlement_amount: "125.01"}, :edited},
+          {"the rate", Actor.owner_ui(), %{settlement_fx_rate: "0.833333"}, :edited},
+          {"the currency", Actor.owner_ui(), %{currency_code: "USD"}, :edited},
+          {"a note", Actor.owner_ui(), %{notes: "Statement 7"}, :confirm},
+          {"a system job", Actor.system_job("settlement_backfill"), broker, :confirm}
+        ] do
+      portfolio = portfolio!(name)
+      apply_beside!(old_reading(cross_currency()), portfolio)
+      assert [%Item{row: 3, state: :confirm}] = listed(cross_currency(), portfolio)
+
+      %{id: id} = portfolio |> booking("sell") |> edit!(figures, actor)
+      assert [%Item{} = line] = listed(cross_currency(), portfolio)
+      assert {name, line.state} == {name, state}
+
+      if name == "the broker's amounts" do
+        assert line.edited_on == Date.utc_today()
+
+        assert lines([line]) == [
+                 {3, "120", "95", "-25",
+                  [
+                    gross_amount: {"120", "95"},
+                    price: {"12.5", "10"},
+                    security_amount: {"150", "125"},
+                    settlement_amount: {"125", "100"},
+                    settlement_fx_rate: {"0.833333", "0.8"}
+                  ]}
+               ]
+      end
+
+      offered = fn ->
+        Imports.correct_listed_cash(Imports.correction_actor(), cross_currency(), [{3, id}],
+          portfolio_id: portfolio.id
+        )
+      end
+
+      expected = if state == :confirm, do: [id], else: []
+      assert {name, Map.keys(written(offered))} == {name, expected}
+      assert {name, written(fn -> correct!(cross_currency(), portfolio) end)} == {name, %{}}
+    end
+  end
+
   # User story (#1194; ADR-0053 A11, K21's last sentence):
   # As the operator whose cross-currency sale got its settlement legs from
   # the backfill after its import,
@@ -720,6 +860,50 @@ defmodule Portfolixir.Imports.CashCorrectionTest do
              %{id => [price: {"12.5", "10"}]}
 
     assert realized(portfolio) == "-5"
+  end
+
+  # User story (ADR-0053 A11, amendment of 2026-11-02 and second one of
+  # 2026-12-24, ADR-0015):
+  # As the operator whose large JSON purchase holds the file's cash but the
+  # older price,
+  # I want the confirm to write the price alone, whichever currency the
+  # security trades in,
+  # so that a price the file rounds to six places is taken as the import took
+  # it, and neither the cash nor the settlement moves.
+  #
+  # Acceptance criteria:
+  # - 123,456.789 shares for 1,000,000.00 EUR, 4.90 of it a fee: the price
+  #   8.099960 misses the cash by 0.05, its own rounding, and is written.
+  # - Of a USD security the settlement, 999,995.10 EUR = 1,249,993.88 USD,
+  #   and its rate stay as stored.
+  test "a JSON purchase's rounded price is written alone, its settlement kept" do
+    put_rate!("USD", ~D[2026-01-01], "1.25")
+
+    for {currency, legs} <- [
+          {"EUR", [nil, nil, nil]},
+          {"USD", ["999995.1", "1249993.875", "0.8"]}
+        ] do
+      portfolio = portfolio!("Rounded price #{currency}")
+      security = %{"name" => "Rounded Price #{currency} Inc.", "currency" => currency}
+      fee = %{"units" => [%{"type" => "FEE", "amount" => num("4.90")}]}
+      bought = {"123456.789", "1000000.00"}
+      file = parse!(json([purchase(@accounts, security, bought, "2026-01-16", fee)]))
+
+      apply!(file, portfolio)
+      buy = booking(portfolio, "buy")
+
+      assert {currency,
+              Enum.map(
+                [:settlement_amount, :security_amount, :settlement_fx_rate],
+                &digits(Map.fetch!(buy, &1))
+              )} ==
+               {currency, legs}
+
+      overwrite!(buy, price: Decimal.new("8.10"))
+
+      assert {currency, written(fn -> correct!(file, portfolio) end)} ==
+               {currency, %{buy.id => [price: {"8.1", "8.09996"}]}}
+    end
   end
 
   defp realized(portfolio) do

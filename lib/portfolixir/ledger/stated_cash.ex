@@ -1,7 +1,8 @@
 defmodule Portfolixir.Ledger.StatedCash do
   @moduledoc """
   An edit of a trade's figures states its cash (ADR-0053, amendment of
-  2026-11-02, #1371).
+  2026-11-02, #1371), and with it the settlement of a trade booked in its
+  cash account's currency (its second amendment of 2026-12-24, #1669).
 
   A buy or a sell that stores a cash amount (`gross_amount`) and no
   settlement legs is read two ways: the cash projection reads the stored
@@ -57,28 +58,45 @@ defmodule Portfolixir.Ledger.StatedCash do
   as stored, since a price the operator types carries no rounding of its
   own (100,000 shares re-priced to 0.10 would otherwise allow 500.01).
 
-  **The rule's scope is the three currencies** (#1493; the security review
-  of 2026-11-11, N-05). A cross-currency row with a settlement amount is
-  ADR-0015's: the settlement guard already relates its legs and its cash,
-  so it is left to it, and so is an update that gives such a row its legs
-  or keeps it cross-currency. An update that books such a row in one
-  currency (a new security, a new booking currency) brings it under this
-  rule in the same write: its cash, kept or stated, must agree with the new
-  figures even when no figure changed (Sprint 35's closing act).
-  A row whose booking, cash account and security share one currency
-  follows this rule whether or not it carries a settlement amount: there
-  the amount converts nothing, and a caller who sends one beside the cash
-  (an update over the API or the companion, which the drawer never offers)
-  must not pass the rule. A cross-currency row stored without its legs
+  **The rule's scope is a trade booked in its cash account's currency**
+  (`in_account_currency?/3`), whether or not it carries a settlement amount:
+  there the price, the fees, the taxes and the cash are in one currency, so
+  no caller's settlement amount is a way past the rule (#1493, N-05). A
+  trade priced in its security's currency and settled in the account's is
+  ADR-0015's: its quantity × price is in another currency than its cash, so
+  the settlement guard alone relates its legs and its cash. An update that
+  books such a row in its account's currency (a new security, a new booking
+  currency) brings it under this rule in the same write: its cash, kept or
+  stated, must agree with the new figures even when no figure changed
+  (Sprint 35's closing act). A cross-currency row stored without its legs
   (ADR-0015, amendment of 2026-11-01) follows this rule in the currency it
   is stored in; no exchange rate enters the relation.
+
+  **The settlement beside the cash** (ADR-0053, second amendment of
+  2026-12-24; #1669). A trade booked in its account's currency while its
+  security has another one, the form an import stores, holds its trade
+  amount twice more: `settlement_amount` in the account's currency and
+  `security_amount` in the security's. An update that changes a figure, the
+  side or the cash states both too, or it is refused on each one it leaves
+  out: the settlement guard holds the cash against the settlement amount and
+  reads neither the quantity nor the price, so a quantity corrected alone
+  left the whole trade's money behind. The guard still holds the two against
+  each other, and the ledger reads the rate off the two amounts.
+  `settlement_at_own_rate/2` is what the booking drawer fills in.
+
+  The same is asked of such a row that stores no cash (its account pays
+  quantity × price), of one the update books in its security's currency, and
+  of a trade, a dividend or a delivery the update brings into this form: the
+  amounts it keeps are the old size's each time. Neither of the two is
+  emptied alone: without them the position loses its cost.
 
   **A cash account in another currency** (ADR-0015: the settlement amount,
   the cash, the fees and the taxes are in the cash account's currency). An
   update that moves a booking onto one states each of these it stores anew,
   or it is refused on every one it leaves out (`validate_new_currency/2`):
   no rate converts a stored amount, and kept it would be read as that many
-  units of the new account's currency.
+  units of the new account's currency. So is the security amount of a trade
+  that gets a security in a third currency.
 
   **Risk tier (ADR-0036):** how a stored booking is corrected. Nothing here
   rewrites a stored row; `report/0` is read-only.
@@ -97,9 +115,13 @@ defmodule Portfolixir.Ledger.StatedCash do
 
   @trade_types ["buy", "sell"]
   @figure_fields [:quantity, :price, :fees, :taxes]
+  # The trade amount in the account's and in the security's currency (ADR-0015).
+  @legs [:settlement_amount, :security_amount]
 
   @required_message "is required when quantity, price, fees, taxes or buy/sell change on a " <>
                       "booking that stores its cash"
+  @settlement_message "is required when quantity, price, fees, taxes, buy/sell or the cash " <>
+                        "change on a booking that stores its settlement"
   @mismatch_message "does not match quantity × price, fees and taxes — expected %{expected}"
   @restate_message "is stored in %{stored_currency}: state it in %{currency}"
 
@@ -118,44 +140,48 @@ defmodule Portfolixir.Ledger.StatedCash do
 
   @doc """
   Whether a stored booking falls under the rule: a buy or a sell that stores
-  its cash, and either carries no settlement amount or is booked in one
-  currency, its cash account's and its security's (`one_currency?/3`;
-  #1493, N-05). A settlement amount exempts a cross-currency trade only.
+  its cash and no settlement amount, or any of the three amounts and is booked
+  in its cash account's currency (`in_account_currency?/3`). A settlement
+  amount exempts only a trade priced in another currency than its cash.
   """
   @spec applies?(Transaction.t() | map()) :: boolean()
-  def applies?(%{type: type, gross_amount: %Decimal{}, settlement_amount: settlement} = row)
-      when type in @trade_types do
-    is_nil(settlement) or
-      one_currency?(
-        Map.get(row, :currency_code),
-        Map.get(row, :cash_account_id),
-        Map.get(row, :security_id)
-      )
+  def applies?(%{type: type} = row) when type in @trade_types do
+    stored = Enum.filter([:gross_amount | @legs], &Map.get(row, &1))
+
+    (:gross_amount in stored and :settlement_amount not in stored) or
+      (stored != [] and booked_in_account_currency?(row))
   end
 
   def applies?(_row), do: false
 
-  @doc """
-  Whether a trade booked in `currency_code` from the cash account
-  `cash_account_id` in the security `security_id` is booked in one
-  currency: the account and the security as stored are in the booking's
-  currency. `false` where either is missing, so a trade the rule cannot
-  place keeps the exemption a settlement amount gave it before #1493.
-  """
-  @spec one_currency?(String.t() | nil, integer() | nil, integer() | nil) :: boolean()
-  def one_currency?(currency_code, cash_account_id, security_id)
-      when is_binary(currency_code) and is_integer(cash_account_id) and is_integer(security_id) do
-    from(c in CashAccount,
-      join: s in Security,
-      on: s.id == ^security_id,
-      where:
-        c.id == ^cash_account_id and c.currency_code == ^currency_code and
-          s.currency_code == ^currency_code
+  defp booked_in_account_currency?(row) do
+    in_account_currency?(
+      Map.get(row, :currency_code),
+      Map.get(row, :cash_account_id),
+      Map.get(row, :security_id)
     )
-    |> Repo.exists?()
   end
 
-  def one_currency?(_currency_code, _cash_account_id, _security_id), do: false
+  @doc """
+  Whether a trade of the security `security_id` booked in `currency_code` on
+  the cash account `cash_account_id` is in that account's currency. `false`
+  where one of the three is missing, so a trade the rule cannot place keeps
+  the exemption a settlement amount gives it.
+  """
+  @spec in_account_currency?(String.t() | nil, integer() | nil, integer() | nil) :: boolean()
+  def in_account_currency?(currency_code, cash_account_id, security_id)
+      when is_binary(currency_code) and is_integer(cash_account_id) and is_integer(security_id),
+      do: account_in?(cash_account_id, currency_code)
+
+  def in_account_currency?(_currency_code, _cash_account_id, _security_id), do: false
+
+  defp account_in?(cash_account_id, currency_code) do
+    Repo.exists?(
+      from(c in CashAccount,
+        where: c.id == ^cash_account_id and c.currency_code == ^currency_code
+      )
+    )
+  end
 
   @doc """
   Whether a stored booking's cash is the one its import stored: it carries
@@ -197,6 +223,61 @@ defmodule Portfolixir.Ledger.StatedCash do
   def derived_cash(_type, _quantity, _price, _fees, _taxes), do: nil
 
   @doc """
+  The settlement a trade booked in its cash account's currency has at another
+  `cash`, at the rate `stored` settled at, its settlement amount over its
+  security amount: `settlement_amount` is the cash less the fees and taxes on
+  a buy, plus them on a sell (`SettlementGuard.trade_amount/4`, so the two
+  meet the guard), `security_amount` that amount at the rate, to the cent.
+  `security_amount` is `nil` where the stored amounts give no rate.
+  """
+  @spec settlement_at_own_rate(
+          %{
+            required(:type) => String.t(),
+            required(:cash) => Decimal.t(),
+            required(:fees) => Decimal.t() | nil,
+            required(:taxes) => Decimal.t() | nil,
+            optional(atom()) => term()
+          },
+          %{settlement_amount: Decimal.t() | nil, security_amount: Decimal.t() | nil}
+        ) :: %{settlement_amount: Decimal.t(), security_amount: Decimal.t() | nil}
+  def settlement_at_own_rate(%{type: type, cash: cash, fees: fees, taxes: taxes}, stored) do
+    settlement = SettlementGuard.trade_amount(type, cash, fees, taxes)
+
+    %{
+      settlement_amount: settlement,
+      security_amount: in_security_currency(settlement, stored)
+    }
+  end
+
+  @doc """
+  The rate a stored settlement shows, its settlement amount over its
+  security amount at six places, as the ledger derives one; `nil` without
+  the two.
+  """
+  @spec own_rate(%{settlement_amount: Decimal.t() | nil, security_amount: Decimal.t() | nil}) ::
+          Decimal.t() | nil
+  def own_rate(%{
+        settlement_amount: %Decimal{} = settlement,
+        security_amount: %Decimal{} = security
+      }) do
+    if amount?(security), do: settlement |> Decimal.div(security) |> Decimal.round(6)
+  end
+
+  def own_rate(_stored), do: nil
+
+  # Multiplied first: 909.09 × 2,000.00 ÷ 1,818.18 is 1,000.00 exactly, where
+  # the rate in between would be rounded.
+  defp in_security_currency(settlement, %{
+         settlement_amount: %Decimal{} = stored,
+         security_amount: %Decimal{} = security
+       }) do
+    if amount?(stored),
+      do: settlement |> Decimal.mult(security) |> Decimal.div(stored) |> Decimal.round(2)
+  end
+
+  defp in_security_currency(_settlement, _stored), do: nil
+
+  @doc """
   The difference a stated cash may show against the cash `quantity` at
   `price` derives: one cent (ADR-0016 §4) plus |quantity| × half a unit of
   the price's last digit, read at two to six places (the moduledoc's "The
@@ -235,101 +316,106 @@ defmodule Portfolixir.Ledger.StatedCash do
 
   # An edit's tolerance: the stored price keeps its own rounding, a price
   # the edit sets is exact, so the cent alone (the sprint PR's closing act:
-  # 100,000 at 0.10 would otherwise allow 500.01).
-  defp edit_tolerance(changeset) do
-    if changed?(changeset, :price),
+  # 100,000 at 0.10 would otherwise allow 500.01), unless the caller says it
+  # is a rounded one: the import correction's, which its file derives from
+  # the cash as the import does.
+  defp edit_tolerance(changeset, opts) do
+    if changed?(changeset, :price) and not Keyword.get(opts, :rounded_price, false),
       do: SettlementGuard.tolerance(),
       else: tolerance(get_field(changeset, :quantity), get_field(changeset, :price))
   end
 
   @doc """
   The update step: `changeset` is an update of a stored row built from
-  `attrs`, the caller's attributes, which alone tell whether the cash was
+  `attrs`, the caller's attributes, which alone tell whether an amount was
   stated (a stated cash equal to the stored one is no change). Refuses on
   `gross_amount` an update of the four figures, or of the type between buy
   and sell, of a row the rule covers that states no cash, or states one the
   new figures do not agree with (`agrees?/4`, the cent alone when the edit
   sets the price), a cash stated alone the stored figures do not agree
   with, and a cash stated null or blank alone ("can't be blank"); leaves
-  every other write alone. The row the update stores is covered as the
-  stored one is (`applies?/1`): a settlement amount the update sends is no
-  exemption for a trade booked in one currency (#1493, N-05). An update
-  that turns a cross-currency trade with its legs into one booked in one
-  currency is checked in the same write: its kept or stated cash against
-  the new figures, a figure changed or not (Sprint 35's closing act). So is
-  one that turns another kind into a buy or a sell the rule covers, which
-  states its cash where it is booked in another currency than its cash
-  account's.
+  every other write alone. Of a row that stores its settlement and stays in
+  another currency than its security, the same updates, and a cash stated
+  alone, state `settlement_amount` and `security_amount` too, or are refused
+  on each one left out or empty (#1669), also where they book the trade in its
+  security's currency; an update that empties one of the two alone is refused
+  on it as on the cash. The row the update stores is covered as the stored
+  one is (`applies?/1`): a settlement amount the update sends is no exemption
+  for a trade booked in its account's currency (#1493, N-05). An update that
+  turns a trade priced in its security's currency into one booked in its
+  account's is checked in the same write: its kept or stated cash against the
+  new figures, a figure changed or not (Sprint 35's closing act). So is one
+  that turns another kind into a buy or a sell the rule covers, which states
+  its cash where it is booked in another currency than its cash account's.
+  Both state the settlement the row stores as well, the first where more than
+  its price changes.
+
+  `rounded_price: true` says that a price the update sets is a rounded
+  figure and keeps its own rounding (`tolerance/2`): the import correction's.
   """
-  @spec validate(Ecto.Changeset.t(), map()) :: Ecto.Changeset.t()
-  def validate(%Ecto.Changeset{data: %Transaction{} = stored} = changeset, attrs)
+  @spec validate(Ecto.Changeset.t(), map(), keyword()) :: Ecto.Changeset.t()
+  def validate(%Ecto.Changeset{data: %Transaction{} = stored} = changeset, attrs, opts \\ [])
       when is_map(attrs) do
     cond do
       entered?(stored, changeset) ->
-        check_kept(changeset)
+        asked = if resized?(changeset), do: legs(changeset), else: []
+        changeset |> ask(attrs, asked) |> check_kept(opts)
 
       retyped?(stored, changeset) ->
-        if settled_in_account_currency?(changeset),
-          do: check_kept(changeset),
-          else: check_stated(changeset, stated?(attrs, :gross_amount))
+        changeset |> ask(attrs, legs(changeset)) |> check_retyped(attrs, opts)
 
-      not (applies?(stored) and covered?(changeset)) ->
+      not (applies?(stored) and (trade?(changeset) or covered?(changeset))) ->
         changeset
 
-      triggered?(changeset) ->
-        check(changeset, stated?(attrs, :gross_amount))
-
-      cleared?(changeset) ->
-        add_error(changeset, :gross_amount, "can't be blank", validation: :required)
+      resized?(changeset) or changed?(changeset, :price) ->
+        check(changeset, attrs, opts)
 
       true ->
-        changeset
+        refuse_cleared(changeset)
     end
   end
 
-  # The row as the update stores it: no settlement amount, or one currency
-  # (#1493, N-05: a caller's settlement amount is no way past the rule).
-  defp covered?(changeset) do
-    is_nil(get_field(changeset, :settlement_amount)) or
-      one_currency?(
-        get_field(changeset, :currency_code),
-        get_field(changeset, :cash_account_id),
-        get_field(changeset, :security_id)
-      )
+  # The row as the update stores it: no settlement amount, or one booked in
+  # its cash account's currency (#1493, N-05: a caller's settlement amount is
+  # no way past the rule).
+  defp covered?(changeset),
+    do: is_nil(get_field(changeset, :settlement_amount)) or booked_in_account?(changeset)
+
+  defp booked_in_account?(changeset) do
+    in_account_currency?(
+      get_field(changeset, :currency_code),
+      get_field(changeset, :cash_account_id),
+      get_field(changeset, :security_id)
+    )
   end
+
+  defp trade?(changeset), do: get_field(changeset, :type) in @trade_types
 
   # --- S35 closing act begin ---
-  # An update that brings a stored-cash trade into the rule's scope: the
-  # stored row a cross-currency trade with its legs (the settlement guard's),
-  # the row the update stores a buy or a sell booked in one currency with a
-  # cash. Its legs convert nothing there, so the kept or stated cash must
-  # agree with the new figures, a figure changed or not (the L-lane lens of
-  # the closing act: a new security and price, or a new security and
-  # currency alone, stored 806.00 against 906.00). An update that keeps the
-  # row cross-currency is left to the guard, as before.
-  defp entered?(stored, changeset) do
-    stored_cash_trade?(stored) and not applies?(stored) and
-      get_field(changeset, :type) in @trade_types and
-      not is_nil(get_field(changeset, :gross_amount)) and
-      one_currency?(
-        get_field(changeset, :currency_code),
-        get_field(changeset, :cash_account_id),
-        get_field(changeset, :security_id)
-      )
+  # An update that brings a trade into the rule's scope: the stored row a
+  # trade priced in its security's currency with its legs (the settlement
+  # guard's), the row the update stores a buy or a sell booked in its
+  # account's currency. The kept or stated cash must agree with the new
+  # figures, a figure changed or not (the L-lane lens of the closing act: a
+  # new security and price, or a new security and currency alone, stored
+  # 806.00 against 906.00). An update that keeps the row in its security's
+  # currency is left to the guard, as before.
+  defp entered?(%Transaction{type: type} = stored, changeset) when type in @trade_types do
+    not applies?(stored) and not booked_in_account_currency?(stored) and
+      trade?(changeset) and booked_in_account?(changeset)
   end
 
-  defp stored_cash_trade?(%Transaction{type: type, gross_amount: %Decimal{}})
-       when type in @trade_types,
-       do: true
-
-  defp stored_cash_trade?(_stored), do: false
+  defp entered?(_another_kind, _changeset), do: false
 
   # The kept or the stated cash against the new figures, the rule's own
-  # message; an error the cast already put on the cash stands alone.
-  defp check_kept(changeset) do
-    if changeset.errors[:gross_amount],
+  # message; an error already on the cash stands alone, and without a cash
+  # the ledger books the figures.
+  defp check_kept(changeset, opts) do
+    cash = get_field(changeset, :gross_amount)
+
+    if is_nil(cash) or changeset.errors[:gross_amount],
       do: changeset,
-      else: check_agreement(changeset, get_field(changeset, :gross_amount))
+      else: check_agreement(changeset, cash, opts)
   end
 
   # --- S35 closing act end ---
@@ -337,11 +423,18 @@ defmodule Portfolixir.Ledger.StatedCash do
   # Another kind that becomes a buy or a sell: a dividend's credit or a
   # delivery's amount says nothing of what the trade cost, so the cash the
   # row stores after the update, kept or stated, must agree with its figures.
-  # A cross-currency trade with its legs is the settlement guard's, whose
-  # triggers name the type; without a cash the ledger books the figures.
-  defp retyped?(%Transaction{type: type}, changeset) do
-    type not in @trade_types and get_field(changeset, :type) in @trade_types and
-      not is_nil(get_field(changeset, :gross_amount)) and covered?(changeset)
+  # A trade priced in its security's currency with its legs is the settlement
+  # guard's, whose triggers name the type; without a cash the ledger books
+  # the figures.
+  defp retyped?(%Transaction{type: type}, changeset),
+    do: type not in @trade_types and trade?(changeset)
+
+  defp check_retyped(changeset, attrs, opts) do
+    cond do
+      is_nil(get_field(changeset, :gross_amount)) or not covered?(changeset) -> changeset
+      settled_in_account_currency?(changeset) -> check_kept(changeset, opts)
+      true -> ask(changeset, attrs, [:gross_amount])
+    end
   end
 
   # Whether the booking is in its cash account's currency, so its cash and
@@ -350,29 +443,29 @@ defmodule Portfolixir.Ledger.StatedCash do
     account_id = get_field(changeset, :cash_account_id)
     currency = get_field(changeset, :currency_code)
 
-    is_nil(account_id) or is_nil(currency) or
-      Repo.exists?(
-        from(c in CashAccount, where: c.id == ^account_id and c.currency_code == ^currency)
-      )
+    is_nil(account_id) or is_nil(currency) or account_in?(account_id, currency)
   end
 
-  defp check_stated(changeset, true), do: changeset
-  defp check_stated(changeset, false), do: refuse_unstated(changeset)
-
-  # A cash stated null or blank, no figure changed, on a row that stays a
+  # An amount stated null or blank, no figure changed, on a row that stays a
   # buy or a sell: the stored cash is the broker's, so clearing it would let
   # the cash projection re-derive it behind the operator's back (the sprint
-  # PR's closing act). A blank cast is nil, so "" is refused the same way.
-  defp cleared?(changeset) do
-    changed?(changeset, :gross_amount) and is_nil(get_field(changeset, :gross_amount)) and
-      get_field(changeset, :type) in @trade_types
+  # PR's closing act), and without its settlement the position loses its cost
+  # (#1669). A blank cast is nil, so "" is refused the same way.
+  defp refuse_cleared(changeset) do
+    fields = if trade?(changeset), do: [:gross_amount | legs(changeset)], else: []
+
+    fields
+    |> Enum.filter(&(changed?(changeset, &1) and is_nil(get_field(changeset, &1))))
+    |> Enum.reduce(changeset, &add_error(&2, &1, "can't be blank", validation: :required))
   end
 
-  # The four figures, a buy turned into a sell or back (the relation's sign
+  # The figures, a buy turned into a sell or back (the relation's sign
   # flips), and a cash stated alone: the amendment's point 1, the row
-  # "keeps the §2 relation on every write".
-  defp triggered?(changeset) do
-    Enum.any?(@figure_fields, &changed?(changeset, &1)) or
+  # "keeps the §2 relation on every write". Without the price, which a trade
+  # brought into its account's currency has new with it: its kept cash agrees
+  # with the new figures, so its amounts are the same trade's (#1669).
+  defp resized?(changeset) do
+    Enum.any?(@figure_fields -- [:price], &changed?(changeset, &1)) or
       (changed?(changeset, :type) and get_field(changeset, :type) in @trade_types) or
       (changed?(changeset, :gross_amount) and not is_nil(get_field(changeset, :gross_amount)))
   end
@@ -380,25 +473,62 @@ defmodule Portfolixir.Ledger.StatedCash do
   defp stated?(attrs, field),
     do: Map.has_key?(attrs, field) or Map.has_key?(attrs, Atom.to_string(field))
 
-  defp check(changeset, stated?) do
-    cash = get_field(changeset, :gross_amount)
+  # Every reason at once: each amount left out on its own field, and the cash
+  # against the new figures where it was stated. A trade the update books in
+  # its security's currency has its figures in another one than its cash.
+  defp check(changeset, attrs, opts) do
+    changeset = ask(changeset, attrs, [:gross_amount | legs(changeset)])
 
-    cond do
-      not stated? or is_nil(cash) ->
-        refuse_unstated(changeset)
-
-      changeset.errors[:gross_amount] ->
-        changeset
-
-      true ->
-        check_agreement(changeset, cash)
-    end
+    if covered?(changeset), do: check_kept(changeset, opts), else: changeset
   end
 
-  defp refuse_unstated(changeset),
+  # Refuses each of `fields` that the row stores and the update leaves out.
+  defp ask(%{data: stored} = changeset, attrs, fields) do
+    left_out = Enum.filter(fields, &(Map.fetch!(stored, &1) && not given?(changeset, attrs, &1)))
+    Enum.reduce(left_out, without_comparison(changeset, left_out), &refuse_unstated/2)
+  end
+
+  defp given?(changeset, attrs, field),
+    do: stated?(attrs, field) and not is_nil(get_field(changeset, field))
+
+  # The settlement the row stores beside its cash, while the trade the update
+  # stores crosses two currencies (#1669); in one they convert nothing.
+  defp legs(%{data: stored} = changeset) do
+    legs = Enum.filter(@legs, &Map.fetch!(stored, &1))
+    if legs != [] and crosses_currencies?(changeset), do: legs, else: []
+  end
+
+  # Whether the security's currency is another one than the cash account's,
+  # whichever of the two the update books in (the booking's own without one).
+  defp crosses_currencies?(changeset) do
+    currency =
+      account_currency(get_field(changeset, :cash_account_id)) ||
+        get_field(changeset, :currency_code)
+
+    not security_in?(get_field(changeset, :security_id), currency)
+  end
+
+  defp account_currency(id) when is_integer(id),
+    do: Repo.one(from(c in CashAccount, where: c.id == ^id, select: c.currency_code))
+
+  defp account_currency(_none), do: nil
+
+  defp security_in?(security_id, currency_code)
+       when is_integer(security_id) and is_binary(currency_code) do
+    Repo.exists?(
+      from(s in Security, where: s.id == ^security_id and s.currency_code == ^currency_code)
+    )
+  end
+
+  defp security_in?(_security_id, _currency_code), do: true
+
+  defp refuse_unstated(:gross_amount, changeset),
     do: add_error(changeset, :gross_amount, @required_message, validation: :stated_cash)
 
-  defp check_agreement(changeset, cash) do
+  defp refuse_unstated(leg, changeset),
+    do: add_error(changeset, leg, @settlement_message, validation: :stated_cash)
+
+  defp check_agreement(changeset, cash, opts) do
     derived =
       derived_cash(
         get_field(changeset, :type),
@@ -409,7 +539,7 @@ defmodule Portfolixir.Ledger.StatedCash do
       )
 
     if is_nil(derived) or
-         within?(cash, derived, edit_tolerance(changeset)) do
+         within?(cash, derived, edit_tolerance(changeset, opts)) do
       changeset
     else
       add_error(changeset, :gross_amount, @mismatch_message,
@@ -431,10 +561,41 @@ defmodule Portfolixir.Ledger.StatedCash do
   left to its own check (#1490): it moves one amount in the currency the
   update names, between two accounts of that currency. A booking currency
   already refused is said alone, since the price's follows it.
+
+  A buy or a sell that gets a security in a third currency, neither the old
+  security's nor its account's, states its `security_amount` the same way
+  (ADR-0053, second amendment of 2026-12-24): the stored one is money of the
+  old security's currency.
   """
   @spec validate_new_currency(Ecto.Changeset.t(), map()) :: Ecto.Changeset.t()
-  def validate_new_currency(%Ecto.Changeset{data: %Transaction{} = stored} = changeset, attrs)
+  def validate_new_currency(%Ecto.Changeset{data: %Transaction{}} = changeset, attrs)
       when is_map(attrs) do
+    changeset
+    |> validate_new_account_currency(attrs)
+    |> validate_new_security_currency(attrs)
+  end
+
+  defp validate_new_security_currency(%{data: stored} = changeset, attrs) do
+    with true <- changed?(changeset, :security_id) and trade?(changeset),
+         true <- amount?(stored.security_amount) and not stated?(attrs, :security_amount),
+         [from, to] when is_binary(from) and is_binary(to) and from != to <-
+           Enum.map(
+             [stored.security_id, get_field(changeset, :security_id)],
+             &security_currency/1
+           ),
+         true <- crosses_currencies?(changeset) do
+      refuse_kept(changeset, :security_amount, stored_currency: from, currency: to)
+    else
+      _the_same_currency_or_stated -> changeset
+    end
+  end
+
+  defp security_currency(id) when is_integer(id),
+    do: Repo.one(from(s in Security, where: s.id == ^id, select: s.currency_code))
+
+  defp security_currency(_none), do: nil
+
+  defp validate_new_account_currency(%{data: stored} = changeset, attrs) do
     with true <- changed?(changeset, :cash_account_id),
          false <- get_field(changeset, :type) == "cash_transfer",
          nil <- changeset.errors[:currency_code],
@@ -503,9 +664,9 @@ defmodule Portfolixir.Ledger.StatedCash do
   @doc """
   The stored buys and sells whose cash misses their figures (#1371;
   ADR-0053, amendment of 2026-11-02, point 4), read-only: every row the
-  rule covers (a stored cash, and no settlement amount or one currency:
-  `applies?/1`, so a row an update stored past the rule before #1493 is
-  listed too) whose `gross_amount`
+  rule covers (a stored cash, and no settlement amount or a booking in its
+  cash account's currency: `applies?/1`, so a row an update stored past the
+  rule before #1493 or #1669 is listed too) whose `gross_amount`
   does not agree (`agrees?/4`) with `quantity × price` plus fees and taxes
   on a buy, less them on a sale. A row edited before the rule keeps its
   figures here until the operator states the cash; an imported row that
@@ -533,8 +694,7 @@ defmodule Portfolixir.Ledger.StatedCash do
         on: c.id == t.cash_account_id,
         where:
           t.type in ^@trade_types and not is_nil(t.gross_amount) and
-            (is_nil(t.settlement_amount) or
-               (t.currency_code == c.currency_code and t.currency_code == s.currency_code)),
+            (is_nil(t.settlement_amount) or t.currency_code == c.currency_code),
         order_by: [t.date, t.id],
         select: %{
           id: t.id,
@@ -562,13 +722,14 @@ defmodule Portfolixir.Ledger.StatedCash do
           "plus fees and taxes on a buy, less them on a sale, by more than its tolerance: " <>
           "the cash balance reads the stored cash, the FIFO lots, realized gains and the " <>
           "holding's cost read the figures, so they read different amounts. A trade " <>
-          "booked in its cash account's and its security's currency is listed with or " <>
-          "without a settlement amount; a cross-currency trade with one is the settlement " <>
-          "check's.",
+          "booked in its cash account's currency is listed with or without a settlement " <>
+          "amount; one priced in its security's currency with a settlement amount is the " <>
+          "settlement check's.",
       remedy:
         "State the cash in the booking form (Edit) or as gross_amount with PATCH " <>
           "/api/v1/transactions/:id: the amount settled, or the one the figures give. " <>
-          "Nothing is changed automatically.",
+          "A trade that stores its settlement in two currencies states settlement_amount " <>
+          "and security_amount with it. Nothing is changed automatically.",
       tolerance_rule:
         "Both sides rounded to two places, as ADR-0053 §2 compares an imported row; a " <>
           "row is listed when they differ by more than 0.01 plus |quantity| × half a unit " <>

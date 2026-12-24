@@ -29,7 +29,7 @@ defmodule PortfolixirWeb.ApiV1TaxStalenessTest do
         as_of: as_of,
         source: "manual",
         loss_pot_equities: "1000.00",
-        loss_pot_other: "0",
+        loss_pot_other: "300.00",
         allowance_granted: "1000.00",
         allowance_used: "200.00"
       })
@@ -113,6 +113,8 @@ defmodule PortfolixirWeb.ApiV1TaxStalenessTest do
   # Acceptance criteria:
   # - `tax_context=true` on the allocation read attaches the current-year
   #   trim-budget roll-up per recorded holder, each with its staleness.
+  # - Each roll-up is the one GET /tax/trim_budget answers for the holder,
+  #   its computation basis included.
   # - The block states that it is holder-scoped, not portfolio-scoped.
   # - The default read is unchanged (no tax block); invalid values are 422.
   test "allocation ?tax_context=true attaches the trim-budget roll-up", %{conn: conn} do
@@ -145,8 +147,12 @@ defmodule PortfolixirWeb.ApiV1TaxStalenessTest do
     assert tax_context["note"] =~ "holder"
     assert [budget] = tax_context["trim_budgets"]
     assert budget["holder"] == "Owner"
-    assert budget["tax_free_trim_budget"] == "1800"
+    assert budget["tax_free_trim_budget"] == "2100"
     assert budget["staleness"]["warning"] == false
+
+    trim_budget = "/api/v1/tax/trim_budget?holder=Owner&tax_year=#{today.year}"
+    assert %{"data" => ^budget} = conn |> api_conn() |> get(trim_budget) |> json_response(200)
+    assert is_map(budget["computation_basis"])
 
     assert conn
            |> api_conn()

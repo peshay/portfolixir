@@ -1,7 +1,8 @@
 defmodule Portfolixir.FiguresDocsTest do
   # What the documentation says a figure is made of: income, returns and
-  # contributions, quotes, bonds, data quality and asset classes. What a target
-  # plan's figures are made of is in targets_docs_test.exs.
+  # contributions, quotes, bonds, the tax-free trim budget, data quality and
+  # asset classes. What a target plan's figures are made of is in
+  # targets_docs_test.exs.
   use ExUnit.Case, async: true
 
   alias Portfolixir.Catalog.Security
@@ -315,17 +316,31 @@ defmodule Portfolixir.FiguresDocsTest do
          "*1 transfer across two currencies not summed*",
          "the average cost the security's **Holdings** tab states",
          "starts at the *Opening value* card's figure",
-         "booked in one currency — the trade's, its cash account's and its security's"
+         "carries no settlement amount or is booked in its cash account's currency",
+         "the drawer fills in 909.09 EUR, 909.09 EUR and 1,000.00 USD",
+         "third currency, such as GBP, leaves **Settlement amount (GBP)** empty"
        ]},
       {@handbook_de,
        says: [
          "*1 Umbuchung über zwei Währungen nicht summiert*",
          "die Durchschnittskosten, die der Reiter **Bestände** des Wertpapiers nennt",
          "die erste Zeile beginnt also beim Betrag der Karte *Anfangswert*",
-         "in einer Währung gebucht ist — der des Trades, seines Verrechnungskontos und seines Wertpapiers"
+         "keinen Abrechnungsbetrag trägt oder in der Währung seines Verrechnungskontos gebucht ist",
+         "trägt die Buchungsleiste 909,09 EUR, 909,09 EUR und 1.000,00 USD ein",
+         "dritten Währung, etwa GBP, lässt **Abrechnungsbetrag (GBP)** leer"
        ]},
-      {@api, says: ["a `settlement_amount` exempts only a cross-currency trade"]},
-      {@api_de, says: ["nimmt ein `settlement_amount` nur einen Trade über Währungen hinweg aus"]}
+      {@api,
+       says: [
+         "A `settlement_amount` exempts only a trade priced in its security's currency",
+         "states `gross_amount` 909.09, `settlement_amount` 909.09 and `security_amount` 1000.00",
+         "A new `security_id` in a third currency, neither the old security's nor the account's, states `security_amount` anew"
+       ]},
+      {@api_de,
+       says: [
+         "Ein `settlement_amount` nimmt nur einen Trade aus, der den Preis in der Währung seines Wertpapiers führt",
+         "gibt `gross_amount` 909.09, `settlement_amount` 909.09 und `security_amount` 1000.00 an",
+         "Eine neue `security_id` in einer dritten Währung, weder der des alten Wertpapiers noch der des Kontos, gibt `security_amount` neu an"
+       ]}
     ])
   end
 
@@ -488,6 +503,40 @@ defmodule Portfolixir.FiguresDocsTest do
          ~s[`direction: "reverse"` (Issue #1068) — ein letzter Kurs von 1/500 bis 1/20],
          "**keine** Anlageklasse hat, weder gespeichert noch abgeleitet",
          "und selbst höchstens 5"
+       ]}
+    ])
+  end
+
+  # User story (ADR-0031, amendment of 2026-12-24):
+  # As the operator, or the agent, sizing a sale of shares by the trim budget,
+  # I want to read what it adds up, why the general loss pot counts and how
+  # sure that is,
+  # so that I can check the figure against the statement and the law.
+  test "the docs state what the tax-free trim budget adds up and how sure the rule is" do
+    DocsHandbook.states!([
+      {@handbook,
+       says: [
+         "**The trim budget** is the equity loss pot plus the general loss pot plus the remaining allowance",
+         "it is 1,300",
+         "section 20(6) EStG restricts only losses from shares",
+         "has not been confirmed by a tax adviser"
+       ]},
+      {@handbook_de,
+       says: [
+         "**Der Verkaufsspielraum** ist der Verlusttopf Aktien plus der Verlusttopf Sonstige plus der verbleibende Freistellungsauftrag",
+         "sind es 1.300 €",
+         "§ 20 Abs. 6 EStG nur Verluste aus Aktien beschränkt",
+         "nicht von einer Steuerberatung bestätigt"
+       ]},
+      {@api,
+       says: [
+         "`tax_free_trim_budget` is `loss_pot_equities` + `loss_pot_other` + `allowance_remaining`",
+         "read in commentaries and not confirmed by a tax adviser"
+       ]},
+      {@api_de,
+       says: [
+         "`tax_free_trim_budget` ist `loss_pot_equities` + `loss_pot_other` + `allowance_remaining`",
+         "in Kommentaren nachgelesen und nicht von einer Steuerberatung bestätigt"
        ]}
     ])
   end

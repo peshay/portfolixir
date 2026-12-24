@@ -801,8 +801,8 @@ defmodule Portfolixir.Dashboards.Widgets do
         note:
           "The roll-up of the latest recorded statement per institution for the " <>
             "widget's holder= and tax_year=, as the Tax page reads it: the budget is " <>
-            "loss_pot_equities + allowance_remaining, stated with its as_of and its " <>
-            "staleness."
+            "loss_pot_equities + loss_pot_other + allowance_remaining, stated with its " <>
+            "as_of and its staleness."
       },
       period: :none,
       scope: :none,

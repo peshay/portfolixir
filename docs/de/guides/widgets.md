@@ -1149,9 +1149,9 @@ diesem Steuerjahr steuerfrei realisieren ließe, gelesen aus den erfassten
 Abrechnungen einer steuerpflichtigen Person und eines Steuerjahrs — der
 Spielraum als Messbalken mit dem verbrauchten Teil des
 Freistellungsauftrags, dem Stand und den Instituten, die er umfasst, und
-daneben seine Zusammensetzung: der Verlustverrechnungstopf Aktien, der
-verbleibende Freistellungsauftrag, der Spielraum und der gesetzliche
-Höchstbetrag. Er ist aus der Abrechnung einer Bank erfasst, nicht
+daneben seine Zusammensetzung: die Verlustverrechnungstöpfe Aktien und
+Sonstige, der verbleibende Freistellungsauftrag, der Spielraum und der
+gesetzliche Höchstbetrag. Er ist aus der Abrechnung einer Bank erfasst, nicht
 abgeleitet, und er ist eine Zahl mit ihren Bestandteilen, keine
 Empfehlung zu verkaufen. **Die steuerpflichtige Person und das Steuerjahr
 sind die eigenen Schalter des Widgets** in seinem Kopf: es öffnet, wo die

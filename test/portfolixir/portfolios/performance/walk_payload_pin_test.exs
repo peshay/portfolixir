@@ -367,7 +367,7 @@ defmodule Portfolixir.Portfolios.Performance.WalkPayloadPinTest do
              performance_view_contribution: 8,
              performance_bands: 5,
              performance_view_bands: 5,
-             benchmark_comparison: 7,
+             benchmark_comparison: 8,
              portfolio_metrics: 4,
              policy_findings: 7,
              security_metrics: 1,

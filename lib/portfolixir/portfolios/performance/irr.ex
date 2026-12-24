@@ -61,12 +61,16 @@ defmodule Portfolixir.Portfolios.Performance.IRR do
   invented. Both figures come from the one unrounded root, each rounded once.
   The annual rate is `nil` above 1000 (100,000 % a year), Newton's own limit.
 
-  The second solve states the MWR of a window that **held money on every one
-  of its days**, and only there. Where it did not (a view whose first position
-  was bought inside the window, a portfolio paid out before its end), the rate
-  of the days with money would be compounded over the days without: +6 % in
-  three days reads 98,600 % for a year to date, the explosion §2 keeps off the
-  screen. The MWR is then `nil`, as the annual rate above the limit is.
+  **Days without money** (ADR-0034, amendment of 2026-12-24; #1647, #1670).
+  The MWR is the rate compounded over every day of the window. Where the
+  window held no money on some of them (a view whose first position was bought
+  inside the window, a portfolio paid out before its end), the rate of the
+  days with money is compounded over the days without: 1 % in three days
+  reads 224.6 % for a year to date, the explosion §2 keeps off the screen. So
+  the MWR is `nil`, with `:days_without_money` as its reason, where more than
+  one in twenty of the window's days were without money: in every window under
+  a year (`under_a_year?/1`), and in a window of any length where only the
+  second solve found the rate. The irr is not touched.
 
   There is no rate in every degenerate case: fewer than two cashflows, all
   flows the same sign, one shared date, an amount outside the range the one
@@ -79,6 +83,8 @@ defmodule Portfolixir.Portfolios.Performance.IRR do
   @type cashflow :: {Date.t(), Decimal.t()}
   @type reason ::
           :too_few_cashflows | :no_sign_change | :single_date | :amount_out_of_range | :no_root
+  @typedoc "Why a period summary has no `mwr`."
+  @type mwr_reason :: reason() | :days_without_money
 
   @zero Decimal.new("0")
   @days_per_year 365.0
@@ -103,19 +109,22 @@ defmodule Portfolixir.Portfolios.Performance.IRR do
   @scale_threshold Decimal.new("1000000")
   @scaled_places 18
   @floor_rate Decimal.new("-0.999999")
+  # ADR-0034 amendment 2026-12-24: the days of a window among which one
+  # without money takes no figure away.
+  @days_per_idle_day 20
 
   @doc """
   Computes both money-weighted figures of a period summary (a `summarise/2`
   result): `irr`, the rate per year, and `mwr`, the same rate over the days
   from the summary's `start_date` to its `end_date`, not annualized (ADR-0034
-  §2).
+  §2), with `mwr_reason`, why there is no `mwr`, `nil` where there is one.
 
   Builds the cashflow vector from the summary's `start_value`, daily `series`
   flows and `end_value`, then solves `NPV(r) = 0`. Each figure is a
   `Decimal.t()` or `nil`. `irr` alone is `nil` where the year's rate lies
-  above 1000 and the window held money on each of its days, as the `value` of
-  its `series` says; where it did not, `mwr` is `nil` for a year's rate the
-  annual solve cannot reach.
+  above 1000; `mwr` alone is `nil`, for `:days_without_money`, where the
+  `value`s of the `series` say that the window held no money on more than one
+  in twenty of its days.
 
   Options (all injectable for deterministic tests):
 
@@ -125,34 +134,54 @@ defmodule Portfolixir.Portfolios.Performance.IRR do
     * `:bracket` — `{lower, upper}` fallback-bisection rate bounds
       (default `{#{@default_lower}, #{@default_upper}}`).
   """
-  @spec for_summary(map(), keyword()) :: %{irr: Decimal.t() | nil, mwr: Decimal.t() | nil}
+  @spec for_summary(map(), keyword()) :: %{
+          irr: Decimal.t() | nil,
+          mwr: Decimal.t() | nil,
+          mwr_reason: mwr_reason() | nil
+        }
   def for_summary(summary, opts \\ []) when is_map(summary) do
     case root(cashflows(summary), opts) do
-      {:ok, root} ->
-        %{irr: annual(root), mwr: period(root, summary)}
-
-      {:error, _reason} ->
-        %{irr: nil, mwr: nil}
+      {:ok, root} -> root |> period(summary) |> Map.put(:irr, annual(root))
+      {:error, reason} -> %{irr: nil, mwr: nil, mwr_reason: reason}
     end
   end
 
-  # The window's own rate. A root of the annual solve is restated for the
-  # window's days as it always was; one only the second solve found is stated
-  # where money was in on each of them, never stretched over days without.
+  @doc """
+  Whether a window is shorter than a year (ADR-0034 §2), so that its `mwr` is
+  read and not its `irr`: fewer than 365 days, the first and the last one
+  counted, so a calendar year is a year.
+  """
+  @spec under_a_year?(map() | nil) :: boolean()
+  def under_a_year?(%{start_date: %Date{} = start_date, end_date: %Date{} = end_date}),
+    do: Date.diff(end_date, start_date) + 1 < 365
+
+  def under_a_year?(_window), do: false
+
+  # The window's own rate: the root restated for the window's days, unless it
+  # would be stretched over days without money (ADR-0034, amendment of
+  # 2026-12-24).
   defp period({_rate, unit} = root, summary) do
-    if unit == @days_per_year or held_throughout?(summary) do
-      root |> rate_over(Date.diff(summary.end_date, summary.start_date)) |> finalize()
+    days = Date.diff(summary.end_date, summary.start_date)
+
+    if (unit != @days_per_year or under_a_year?(summary)) and idle?(summary, days) do
+      %{mwr: nil, mwr_reason: :days_without_money}
+    else
+      mwr = root |> rate_over(days) |> finalize()
+      %{mwr: mwr, mwr_reason: if(is_nil(mwr), do: :no_root)}
     end
   end
 
-  # A value above zero at the end of every day before the window's last: the
-  # money may leave, or be lost, on the last day itself.
-  defp held_throughout?(%{series: series, end_date: end_date}) do
-    Enum.all?(series, fn
-      %{date: ^end_date} -> true
-      %{value: %Decimal{} = value} -> Decimal.compare(value, @zero) == :gt
-      _without_value -> true
-    end)
+  # Without money at the end of more than one in twenty of the days before the
+  # window's last: the money may leave, or be lost, on the last day itself.
+  defp idle?(%{series: series, end_date: end_date}, days) do
+    idle_days =
+      Enum.count(series, fn
+        %{date: ^end_date} -> false
+        %{value: %Decimal{} = value} -> Decimal.compare(value, @zero) != :gt
+        _without_value -> false
+      end)
+
+    idle_days * @days_per_idle_day > days
   end
 
   @doc """

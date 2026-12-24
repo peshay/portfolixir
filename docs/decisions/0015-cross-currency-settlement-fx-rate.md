@@ -22,6 +22,10 @@ description: Decision to allow booking a security in its own currency while sett
   settlement legs is corrected in the currency it is stored in, never
   re-booked in the security's currency in place (#1335). See "Amendment
   (2026-11-01)" below. Adopted by the merge of the Sprint 22 planning PR.
+- **Amended:** 2026-12-24: a row booked in its cash account's currency has
+  its settlement figures stated anew when its quantity, price, fees, taxes
+  or cash change (#1669). See "Amendment (2026-12-24)" below. Owner,
+  2026-12-24: the recommended option.
 
 ## Context
 
@@ -665,3 +669,34 @@ deciding to (the Sprint 21 γ closing act's design critic; the triage of
 **What does not change:** the API's writes (they already refuse a
 settlement amount without its pair, §1 and the amendment of 2026-10-07),
 the derivation, and every read.
+
+## Amendment (2026-12-24): the settlement of a row booked in its cash account's currency follows its figures
+
+**Status:** adopted. Owner, 2026-12-24: the recommended option, for #1669.
+Risk tier (how a stored booking is corrected, ADR-0036).
+
+**The rule.** An update that changes the quantity, the price, the fees, the
+taxes or the cash of a buy or a sell booked in its cash account's currency,
+while its security has another one, states the settlement amount and the
+security amount with the cash. So does one that books such a trade in its
+security's currency at the same time, or brings one from there with more than
+a new price. An update that gives a trade a security in a third currency
+states the security amount anew. The rule, its refusals and its reason are in
+[ADR-0053](0053-a-pp-csv-books-its-gesamtpreis.html), second amendment of
+2026-12-24.
+
+**The example** (synthetic). 10 at 181.818 EUR, settled 1,818.18 EUR =
+2,000.00 USD. Corrected to 5, the settlement is stated as 909.09 EUR =
+1,000.00 USD, and the rate stays 0.90909 EUR per USD.
+
+**Why here.** The settlement guard holds the cash against the settlement
+amount, not against the quantity and the price. On a row priced in its
+security's currency that is all there is to compare. On a row booked in its
+account's currency the settlement amount is quantity × price, and both kept
+the old size of a corrected trade.
+
+**The rate** stays the ratio of the two amounts, as the decision above has it,
+also where an update changes one of them alone and states no rate.
+
+**What does not change:** a trade that stays priced in its security's
+currency, and the derivation of missing legs.

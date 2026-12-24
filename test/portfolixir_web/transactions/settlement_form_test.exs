@@ -104,8 +104,8 @@ defmodule PortfolixirWeb.Transactions.SettlementFormTest do
   #   states the rate, which no amounts give.
   # - A sale whose costs exceed its settlement, and a trade without one, are
   #   refused on the settlement amount, the field the form shows.
-  # - A booking in the account's currency keeps its settlement and sends
-  #   the cash its fees and taxes give.
+  # - A booking in the account's currency sends the cash and the settlement
+  #   its fields state (ADR-0053, second amendment of 2026-12-24).
   # - A booking that left the pair sends its settlement and its cash empty.
   test "a save sends the cash the settlement gives" do
     fields = ~w(currency_code security_amount settlement_amount settlement_fx_rate gross_amount)
@@ -135,8 +135,18 @@ defmodule PortfolixirWeb.Transactions.SettlementFormTest do
       {"a trade without a settlement", %{"settlement_amount" => ""}, @pair,
        "is required when the security and the cash account differ in currency"},
       {"a booking in the account's currency",
-       %{"settlement_mode" => "account", "fees" => "2", "settlement_amount" => "1818.18"}, nil,
-       %{"gross_amount" => "1820.18"}},
+       %{
+         "settlement_mode" => "account",
+         "fees" => "2",
+         "gross_amount" => "1820.18",
+         "settlement_amount" => "1818.18",
+         "security_amount" => "2000"
+       }, nil,
+       %{
+         "gross_amount" => "1820.18",
+         "settlement_amount" => "1818.18",
+         "security_amount" => "2000"
+       }},
       {"a booking that left the pair",
        %{"settlement_mode" => "security", "settlement_amount" => "1818.18"}, nil,
        %{

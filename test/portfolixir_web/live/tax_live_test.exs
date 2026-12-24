@@ -2,6 +2,7 @@ defmodule PortfolixirWeb.TaxLiveTest do
   use PortfolixirWeb.ConnCase, async: false
 
   import Phoenix.LiveViewTest
+  import PortfolixirWeb.PreferenceCookieHelpers, only: [german: 1]
 
   alias Portfolixir.Actor
   alias Portfolixir.Tax
@@ -476,6 +477,8 @@ defmodule PortfolixirWeb.TaxLiveTest do
   # - Taxpayer and year are segmented controls; the budget renders as a
   #   meter (track, fill, remaining amount, as-of basis line, no threshold
   #   colouring) with the composition beside it and its ⓘ.
+  # - The composition names each part of the budget: both loss pots and the
+  #   allowance that is left (ADR-0031, amendment of 2026-12-24).
   # - The staleness state is a data note with the "Record a new statement"
   #   control inside; the incomplete roll-up is a data note.
   # - Statements are a list; each finding is a data note at attention
@@ -493,7 +496,7 @@ defmodule PortfolixirWeb.TaxLiveTest do
   test "the budget is a meter with its composition beside it and the scope is segmented", %{
     conn: conn
   } do
-    record!(%{allowance_used: Decimal.new("640.00")})
+    record!(%{allowance_used: Decimal.new("640.00"), loss_pot_other: Decimal.new("300.00")})
     record!(%{holder: "Partner", tax_year: 2024, as_of: ~D[2024-12-31]})
 
     {:ok, live, html} = live(conn, "/tax?holder=Owner&year=2025")
@@ -505,11 +508,11 @@ defmodule PortfolixirWeb.TaxLiveTest do
     assert text(Floki.find(doc, ~s([data-role="tax-years"] a[aria-current="true"]))) == "2025"
     refute Floki.find(doc, "#tax-scope-form") != []
 
-    # The meter: 640 of 1.000 used, the remaining 2.860 (2.500 + 360) as the value.
+    # The meter: 640 of 1.000 used, the remaining 3.160 (2.500 + 300 + 360) as the value.
     meter = Floki.find(doc, ~s([data-role="budget-meter"]))
     assert [fill] = Floki.find(meter, ".budget-meter__fill")
     assert Floki.attribute(fill, "style") == ["width: 64%"]
-    assert text(Floki.find(meter, ~s([data-role="budget-value"]))) =~ "2,860.00"
+    assert text(Floki.find(meter, ~s([data-role="budget-value"]))) =~ "3,160.00"
     basis = text(Floki.find(meter, ~s([data-role="budget-basis"])))
     assert basis =~ "640.00"
     assert basis =~ "1,000.00"
@@ -518,9 +521,18 @@ defmodule PortfolixirWeb.TaxLiveTest do
 
     # The composition beside it, with the recorded-not-derived ⓘ.
     composition = Floki.find(doc, ~s([data-role="budget-composition"]))
-    assert text(composition) =~ "Loss pot, equities"
-    assert text(composition) =~ "Remaining allowance"
-    assert text(composition) =~ "360.00"
+
+    parts =
+      for row <- Floki.find(composition, "dl > div"),
+          do: {text(Floki.find(row, "dt")), text(Floki.find(row, "dd"))}
+
+    assert Enum.take(parts, 4) == [
+             {"Loss pot, equities", "2,500.00"},
+             {"Loss pot, other", "300.00"},
+             {"Remaining allowance", "360.00"},
+             {"Trim budget", "3,160.00"}
+           ]
+
     assert [_] = Floki.find(composition, "details")
     assert text(composition) =~ "not tax advice"
 
@@ -531,6 +543,34 @@ defmodule PortfolixirWeb.TaxLiveTest do
     live |> element(~s([data-role="tax-holders"] a), "Partner") |> render_click()
     assert_patch(live, "/tax?holder=Partner&year=2025")
     assert render(live) =~ "No statement recorded for this year."
+  end
+
+  # User story (ADR-0031, amendment of 2026-12-24):
+  # As a local portfolio maintainer sizing a sale by the budget,
+  # I want the page to say why the general loss pot counts and how sure that
+  # rule is,
+  # so that I can check it before I rely on the figure.
+  #
+  # Acceptance criteria:
+  # - The composition's ⓘ names section 20(6) EStG, and that the rule was
+  #   read in commentaries and no tax adviser confirmed it, in both languages.
+  test "the composition's ⓘ says why both loss pots count and how sure that is", %{conn: conn} do
+    record!(%{loss_pot_other: Decimal.new("300.00")})
+
+    for {page, said} <- [
+          {conn,
+           ["section 20(6) EStG", "read in commentaries", "not confirmed by a tax adviser"]},
+          {german(conn),
+           [
+             "§ 20 Abs. 6 EStG",
+             "in Kommentaren nachgelesen",
+             "nicht von einer Steuerberatung bestätigt"
+           ]}
+        ] do
+      {:ok, _live, html} = live(page, "/tax?holder=Owner&year=2025")
+      tip = text(Floki.find(doc(html), ~s([data-role="budget-info"] [role="tooltip"])))
+      assert Enum.reject(said, &(tip =~ &1)) == []
+    end
   end
 
   test "the stale state and the incomplete roll-up are data notes with the remedy inside", %{

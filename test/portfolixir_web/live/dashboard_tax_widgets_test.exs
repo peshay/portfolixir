@@ -125,7 +125,9 @@ defmodule PortfolixirWeb.DashboardTaxWidgetsTest do
         {node |> Floki.attribute("data-figure") |> hd(), text(node, "dd")}
       end
 
-    fields = ~w(loss_pot_equities allowance_remaining allowance_ceiling tax_free_trim_budget)
+    fields =
+      ~w(loss_pot_equities loss_pot_other allowance_remaining tax_free_trim_budget allowance_ceiling)
+
     shown = for field <- fields, value = route[field], into: %{}, do: {field, money(value)}
 
     assert text(body, "[data-role='budget-value']") ==

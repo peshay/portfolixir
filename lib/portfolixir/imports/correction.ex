@@ -197,12 +197,14 @@ defmodule Portfolixir.Imports.Correction do
   # edit since its import. A booking counts as edited when an update by an
   # actor other than the importer (`import_session`) and the correction
   # (`Imports.correction_actor/0`) changed one of its figures: the cash,
-  # the price, the quantity, the fees or the taxes. A merge's re-pointing,
-  # the settlement legs a backfill writes under a system actor, and a note
-  # change none of them. Such a booking is named, with the date of its last
-  # edit, and the confirm leaves it as the operator made it. It wins over a
-  # refusal: a refused booking the operator put right by hand reads as
-  # edited (board 07, found while drawing 4).
+  # the price, the quantity, the fees, the taxes or, since the amendment of
+  # 2026-12-24, what it stores of its settlement (ADR-0015), its currency
+  # included. A merge's re-pointing and a note change none of them, and the
+  # settlement legs a system job writes, the backfill's, are no edit. Such a
+  # booking is named, with the date of its last edit, and the confirm leaves
+  # it as the operator made it. It wins over a refusal: a refused booking the
+  # operator put right by hand reads as edited (board 07, found while
+  # drawing 4).
   #
   # A booking made by hand counts too (the decision noted under A12 on
   # 2026-10-31): a create by any actor other than the importer. A12 finds a
@@ -210,6 +212,7 @@ defmodule Portfolixir.Imports.Correction do
   # old import would have stored is theirs, not the import's; it is named
   # with the date of its entry and left as it is.
   @figure_fields ~w(gross_amount price quantity fees taxes)
+  @settlement_fields ~w(settlement_amount security_amount settlement_fx_rate currency_code)
 
   defp mark_edited([]), do: []
 
@@ -241,10 +244,13 @@ defmodule Portfolixir.Imports.Correction do
     {correction_type, correction_label} = Actor.to_columns(Imports.correction_actor())
 
     not (Atom.to_string(type) == correction_type and label == correction_label) and
-      Enum.any?(@figure_fields, &figure_changed?(entry.before, entry.after, &1))
+      Enum.any?(edit_fields(type), &figure_changed?(entry.before, entry.after, &1))
   end
 
   defp hand_edit?(%JournalEntry{}), do: false
+
+  defp edit_fields(:system_job), do: @figure_fields
+  defp edit_fields(_by_hand), do: @figure_fields ++ @settlement_fields
 
   defp figure_changed?(before, after_, field) when is_map(before) and is_map(after_),
     do: not same_figure?(Map.get(before, field), Map.get(after_, field))
@@ -253,8 +259,14 @@ defmodule Portfolixir.Imports.Correction do
 
   defp same_figure?(same, same), do: true
 
-  defp same_figure?(a, b) when is_binary(a) and is_binary(b),
-    do: Decimal.equal?(Decimal.new(a), Decimal.new(b))
+  # The journal writes a figure as its digits; a currency has none.
+  defp same_figure?(a, b) when is_binary(a) and is_binary(b) do
+    with {a, ""} <- Decimal.parse(a), {b, ""} <- Decimal.parse(b) do
+      Decimal.equal?(a, b)
+    else
+      _currency -> false
+    end
+  end
 
   defp same_figure?(_a, _b), do: false
 
@@ -775,7 +787,9 @@ defmodule Portfolixir.Imports.Correction do
 
         offered
         |> Enum.reduce_while([], fn %Item{} = item, corrected ->
-          case Ledger.update_transaction(actor, item.transaction, stated(item)) do
+          case Ledger.update_transaction(actor, item.transaction, stated(item),
+                 rounded_price: true
+               ) do
             {:ok, _transaction} -> {:cont, [item | corrected]}
             {:error, reason} -> {:halt, {:error, %{row: item.row, reason: reason}}}
           end
@@ -789,17 +803,21 @@ defmodule Portfolixir.Imports.Correction do
     )
   end
 
-  # ADR-0053, amendment of 2026-11-02 (#1371): a write that changes a
-  # stored-cash trade's price states its cash. A JSON price corrected alone
-  # (A11) was derived from the cash the row keeps, so the confirm states
-  # that cash; the changes listed and journaled are the item's own.
-  defp stated(%Item{
-         changes: changes,
-         transaction: %Transaction{gross_amount: %Decimal{} = cash}
-       }),
-       do: Map.put_new(changes, :gross_amount, cash)
+  # ADR-0053, amendment of 2026-11-02 (#1371) and second one of 2026-12-24
+  # (#1669): a write that changes a stored-cash trade's price states its cash
+  # and the settlement stored beside it. A JSON price corrected alone (A11)
+  # was derived from the cash the row keeps, so the confirm states what the
+  # row stores, and the write takes the price as the rounded figure it is
+  # (`rounded_price`, as the import took it); the changes listed and
+  # journaled are the item's own.
+  @stated_fields [:gross_amount, :settlement_amount, :security_amount, :settlement_fx_rate]
 
-  defp stated(%Item{changes: changes}), do: changes
+  defp stated(%Item{changes: changes, transaction: %Transaction{} = stored}) do
+    stored
+    |> Map.take(@stated_fields)
+    |> Map.reject(fn {_field, amount} -> is_nil(amount) end)
+    |> Map.merge(changes)
+  end
 
   defp offered?(%Item{}, :all), do: true
 

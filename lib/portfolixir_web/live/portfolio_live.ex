@@ -1838,6 +1838,8 @@ defmodule PortfolixirWeb.PortfolioLive do
                   <summary aria-label={money_weighted_info_label(@performance)}>ⓘ</summary>
                   <p id="tip-irr" role="tooltip">
                     <%= gettext("IRR — money-weighted return, annualized. Discounts the timing and size of cashflows over the period. Windows shorter than a year show the period MWR — the same figure, not annualized. Both are the return in the base currency, exchange-rate changes included.") %>
+                    <%!-- #1670 (ADR-0034, amendment of 2026-12-24). --%>
+                    <%= if KeyFiguresWidget.days_without_money?(@performance), do: KeyFiguresWidget.days_without_money_rule() %>
                   </p>
                 </details>
               </div>
@@ -1869,6 +1871,13 @@ defmodule PortfolixirWeb.PortfolioLive do
                 data-role="money-weighted-basis"
               >
                 <%= money_weighted_basis(@performance) %>
+              </small>
+              <small
+                :if={KeyFiguresWidget.days_without_money?(@performance)}
+                class="stat__sub"
+                data-role="money-weighted-gap"
+              >
+                <%= KeyFiguresWidget.days_without_money() %>
               </small>
             </article>
           </div>
@@ -2069,6 +2078,10 @@ defmodule PortfolixirWeb.PortfolioLive do
                   "Savings plan: the period's opening value and every deposit or withdrawal invested into the benchmark on the same days at that day's price, without fees or taxes; the figure is the actual end value minus that. Bought once: the period's TTWROR against the benchmark held from the period's start, or from its first close where that is later. Pairs read portfolio vs benchmark; flows before the benchmark's first priced day enter through the opening value."
                 ) %>
                 <span class="benchmark-costs__info"><%= costs_paid_info(@active_view_id) %></span>
+                <span
+                  :if={Enum.any?(@comparisons, &mwr_without_money?(&1, :benchmark_mwr_reason))}
+                  class="benchmark-costs__info"
+                ><%= KeyFiguresWidget.days_without_money_rule() %></span>
                 <%!-- S40 V2 (ADR-0046's amendment of 2026-12-12, point 5):
                      a late benchmark is bought once on its first close. --%>
                 <span
@@ -2771,17 +2784,29 @@ defmodule PortfolixirWeb.PortfolioLive do
   # The money-weighted pair, labelled and chosen like the sibling card's
   # figure (ADR-0034 §2): the non-annualized period MWR for a window shorter
   # than a year, the annualized IRR otherwise — over the comparison's own
-  # window, which can be narrower than the period.
-  defp money_weighted_pair(comparison) do
-    if short_window?(comparison.window) do
-      gettext("MWR") <>
-        ": " <>
-        return_pair(comparison.savings_plan.portfolio_mwr, comparison.savings_plan.benchmark_mwr)
-    else
-      gettext("IRR") <>
-        ": " <>
-        return_pair(comparison.savings_plan.portfolio_irr, comparison.savings_plan.benchmark_irr)
+  # window, which can be narrower than the period. A portfolio with days
+  # without money has no MWR, nor has the plan beside it, and the row says so
+  # in place of two dashes (#1670).
+  defp money_weighted_pair(%{savings_plan: plan} = comparison) do
+    cond do
+      mwr_without_money?(comparison, :portfolio_mwr_reason) ->
+        gettext("MWR") <> ": " <> KeyFiguresWidget.days_without_money()
+
+      short_window?(comparison.window) ->
+        gettext("MWR") <> ": " <> return_pair(plan.portfolio_mwr, plan.benchmark_mwr)
+
+      true ->
+        gettext("IRR") <> ": " <> return_pair(plan.portfolio_irr, plan.benchmark_irr)
     end
+  end
+
+  # Whether the side whose reason `field` names has none for days without
+  # money. The plan's side always has it where the portfolio's does, and can
+  # have it alone, so the ⓘ asks the plan's.
+  defp mwr_without_money?(%{window: window, savings_plan: plan}, field) do
+    window
+    |> Map.put(:mwr_reason, Map.fetch!(plan, field))
+    |> KeyFiguresWidget.days_without_money?()
   end
 
   # The period badge: TTWROR % beside the absolute € gain, defined as the

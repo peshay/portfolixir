@@ -383,13 +383,14 @@ geändert."); in seinen Aktionen stehen **Alle Buchungen zeigen** und, bei
 Splits eines Wertpapiers, **Split erfassen** bei diesem Wertpapier. Der
 Split-Hinweis nennt jedes fehlende Portfolio und die Stücke, die es vor dem
 Datum hielt. `?dq=cash_mismatch` nennt jeden Kauf oder Verkauf, der seinen
-Betrag speichert und entweder keinen Abrechnungsbetrag trägt oder in einer
-Währung gebucht ist — der des Trades, seines Verrechnungskontos und seines
-Wertpapiers —, und dessen Betrag nicht zu Menge × Preis mit seinen Gebühren
-und Steuern passt. Seit Sprint 35 (Issue #1493) nimmt ein Abrechnungsbetrag
-einen solchen Trade in einer Währung weder von der Liste noch an der Regel
-vorbei, wenn er korrigiert wird: Er nimmt nur einen Trade über Währungen
-hinweg aus, den *Geldbetrag und Abrechnung stimmen überein* (unten) prüft.
+Betrag speichert und entweder keinen Abrechnungsbetrag trägt oder in der
+Währung seines Verrechnungskontos gebucht ist, und dessen Betrag nicht zu
+Menge × Preis mit seinen Gebühren und Steuern passt. Ein Trade in der Währung
+seines Kontos steht auch dann darin, wenn sein Wertpapier eine andere hat,
+etwa ein importierter, dessen Stückzahl einmal ohne seinen Betrag korrigiert
+wurde (Issue #1669). Ein Abrechnungsbetrag nimmt nur einen Trade aus, der den
+Preis in der Währung seines Wertpapiers führt; ihn prüft *Geldbetrag und
+Abrechnung stimmen überein* (unten).
 Wird ein Trade über Währungen hinweg so bearbeitet, dass er in einer
 Währung gebucht ist — ein anderes Wertpapier oder Verrechnungskonto —,
 zeigt das Formular das Betragsfeld mit seinem gespeicherten Betrag; das
@@ -548,6 +549,26 @@ EUR-Depot umziehen. Ein Depot mit einem Konto in anderer Währung wird abgelehnt
 und die Meldung nennt die Währungen, in denen der Handel gebucht sein könnte,
 denn Preis und Geldbetrag würden unverändert zu Pfund oder Dollar: die Buchung
 löschen und auf jenem Depot mit den Zahlen der Abrechnung neu erfassen.
+
+Neben dem Geldbetrag, **Betrag (EUR)**, zeigt die Buchungsleiste beide Seiten
+der Abrechnung: **Abrechnungsbetrag (EUR)**, den Handel vor Gebühren und
+Steuern, und **Abrechnungsbetrag (USD)**, denselben Handel in der
+Wertpapierwährung. Eine geänderte Stückzahl, ein geänderter Preis, eine Gebühr,
+eine Steuer oder ein geänderter Typ trägt in alle drei ein, was die neuen
+Zahlen zum Kurs dieser Buchung ergeben, und ein Hinweis nennt diesen Kurs. Ein
+geänderter Betrag trägt die beiden anderen ein. Speichern übernimmt, was in den
+Feldern steht: weicht die Abrechnung des Brokers ab, gelten ihre Zahlen.
+Beispiel: 10 Stück zu 181,818 EUR, 1.818,18 EUR für 2.000,00 USD. Auf 5 Stück
+korrigiert, trägt die Buchungsleiste 909,09 EUR, 909,09 EUR und 1.000,00 USD
+ein. Bleibt eines davon leer, wird das Speichern auf diesem Feld abgelehnt,
+ebenso bei einem Betrag, der nicht zu den Zahlen passt. Eine Buchung, die ein
+älterer Import ohne ihren Geldbetrag gespeichert hat, zeigt neben den beiden
+einen leeren **Betrag (EUR)**; eine geänderte Zahl trägt alle drei ein. Ein
+Wertpapier in einer dritten Währung, etwa GBP, lässt **Abrechnungsbetrag
+(GBP)** leer: Der gespeicherte Betrag ist in USD, also die Zahl der Abrechnung
+eintragen. Vor dieser Regel (Issue #1669, ADR-0053) behielt eine solche
+Korrektur das Geld aller 10 Stück; die Datenqualitätsprüfung *cash mismatch*
+nennt diese Buchungen.
 
 **Eine Buchung ohne Abrechnungsangaben korrigieren** (Issue #1335). Ein
 Import, der vor der Ableitung der Abrechnungsangaben durch das Nachladen der

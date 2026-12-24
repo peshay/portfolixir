@@ -155,7 +155,11 @@ defmodule Portfolixir.Derived.Registry do
     # v7 (ADR-0034 §2): the MWR pair of a window of a few days is solved for
     # its own days; a v6 comparison lacks it where the year's rate lies above
     # 1000 or at -1, or read it off that rate already rounded.
-    benchmark_comparison: %{computation_version: 7, default_lifetime: :request},
+    # v8 (ADR-0034, amendment of 2026-12-24): a window under a year that had
+    # days without money states no MWR, each side judged by the money it held,
+    # and the comparison carries why; a v7 payload stretched the pair and lacks
+    # the two reasons.
+    benchmark_comparison: %{computation_version: 8, default_lifetime: :request},
     # The per-security derived metrics (ADR-0047 §8, Sprint 13 Lane A1).
     # `:none` is the DEFAULT WITH A REASON, not a placeholder. The portfolio
     # radius of a quote write is empty for a security no portfolio has ever

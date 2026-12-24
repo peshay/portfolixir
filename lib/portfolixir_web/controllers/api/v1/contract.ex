@@ -45,6 +45,101 @@ defmodule PortfolixirWeb.Api.V1.Contract do
   # Newest first.
   @entries [
     %{
+      version: 45,
+      # The decisions of 2026-12-24 on what a booking states and a figure counts.
+      # Each item stands between its own markers.
+      date: ~D[2026-12-24],
+      summary:
+        Enum.join(
+          [
+            # --- #1669 begin ---
+            "#1669 (ADR-0053, amendment of 2026-12-24): a trade booked in its cash " <>
+              "account's currency while its security has another one states its settlement " <>
+              "with its cash when a figure of it changes, and the cash-mismatch read lists " <>
+              "such rows. No endpoint or tool is added; no stored booking is touched.",
+            # --- #1669 end ---
+            # --- #1670 begin ---
+            "#1670 (ADR-0034, amendment of 2026-12-24): the performance and " <>
+              "benchmark reads state no mwr for a window under a year that had days " <>
+              "without money, and name why an mwr is null. No endpoint or tool is added.",
+            # --- #1670 end ---
+            # --- test review C-119 begin ---
+            "The test review, C-119 (ADR-0031, amendment of 2026-12-24): the tax-free trim " <>
+              "budget counts the general loss pot beside the equity loss pot and the " <>
+              "allowance that is left. The figure rises by loss_pot_other wherever it is " <>
+              "read; no endpoint or tool is added and no stored statement is touched."
+            # --- test review C-119 end ---
+          ],
+          " "
+        ),
+      endpoints: [],
+      tools: [],
+      parameters: [
+        # --- #1669 begin ---
+        "PATCH /api/v1/transactions/:id on a trade booked in its cash account's currency " <>
+          "while its security has another one (portfolixir.transactions.update, whose " <>
+          "description says so), no parameter added: a change of quantity, price, fees, " <>
+          "taxes, buy/sell or the cash states gross_amount, settlement_amount and " <>
+          "security_amount, those the row stores, or answers 422 on each one left out, " <>
+          "where 10 at 181.818 EUR for 1818.18 EUR = 2000.00 USD, corrected to 5 alone, kept " <>
+          "both amounts of 10; a cash that misses quantity × price with its fees and taxes " <>
+          "answers 422 errors.gross_amount as on a one-currency trade. The same for a trade " <>
+          "that stores no cash, for one the update books in its security's currency, and for a " <>
+          "trade, a dividend or a delivery it brings into its account's, a trade brought there " <>
+          "with a new price alone excepted; a settlement_amount or security_amount set to null " <>
+          "alone answers 422 (\"can't be blank\")",
+        "PATCH /api/v1/transactions/:id with a security_id (portfolixir.transactions.update, " <>
+          "whose description says so), no parameter added: a security in a third currency " <>
+          "states security_amount anew, or answers 422 errors.security_amount (\"is stored in " <>
+          "USD: state it in GBP\"), where 2000.00 USD were read as 2000.00 GBP; and " <>
+          "settlement_fx_rate follows a settlement_amount or a security_amount changed alone, " <>
+          "where it kept the old rate",
+        "GET /api/v1/transactions/cash_mismatch (portfolixir.transactions.cash_mismatch), " <>
+          "no field added: it lists such trades too, whose settlement_amount kept them off " <>
+          "it; note and remedy say so",
+        # --- #1669 end ---
+        # --- #1670 begin ---
+        "GET /api/v1/portfolios/:portfolio_id/performance, GET " <>
+          "/api/v1/views/:view_id/performance and GET /api/v1/performance " <>
+          "(portfolixir.portfolios.performance, portfolixir.views.performance): mwr is null " <>
+          "for a window under a year in which more than one in twenty of the days before its " <>
+          "last ended with a value of 0 or below, where 1000 that came in three days before " <>
+          "the end of a year to date and stood at 1010 read \"2.246105\", 224.6 %; irr, " <>
+          "result and ttwror are the ones they were. The same share of days now decides it " <>
+          "beside an irr above 1000 or at the solver's floor, where one such day did. Added: " <>
+          "mwr_reason, which says why mwr is null (too_few_cashflows, single_date, " <>
+          "no_sign_change, no_root, amount_out_of_range or days_without_money) and is null " <>
+          "beside an mwr; computation_basis.gaps states the rule",
+        "GET /api/v1/portfolios/:portfolio_id/performance/benchmark, GET " <>
+          "/api/v1/views/:view_id/performance/benchmark and GET /api/v1/performance/benchmark " <>
+          "(portfolixir.portfolios.benchmark, portfolixir.views.benchmark): portfolio_mwr and " <>
+          "benchmark_mwr are null in such a window, benchmark_mwr also where its own plan held " <>
+          "nothing on such a share of days; a portfolio that lost everything leaves " <>
+          "benchmark_mwr its figure. Added to savings_plan: portfolio_mwr_reason and " <>
+          "benchmark_mwr_reason, read as mwr_reason; a comparison that covers no day names " <>
+          "too_few_cashflows on both",
+        # --- #1670 end ---
+        # --- test review C-119 begin ---
+        "GET /api/v1/tax/trim_budget (portfolixir.tax_snapshots.trim_budget, whose " <>
+          "description says the same) and tax_context.trim_budgets of GET " <>
+          "/api/v1/portfolios/:portfolio_id/allocation?tax_context=true " <>
+          "(portfolixir.portfolios.allocation): tax_free_trim_budget is loss_pot_equities + " <>
+          "loss_pot_other + allowance_remaining, where it left loss_pot_other out, so 1000 " <>
+          "of allowance left, 0 and 300 in the pots answer 1300, where they answered 1000. " <>
+          "Added: computation_basis, which states that formula, its input, window and gaps, " <>
+          "and the reading of section 20(6) EStG it rests on",
+        "GET, POST, PATCH and DELETE /api/v1/tax/statement_snapshots and GET " <>
+          "/api/v1/tax/statement_snapshots/:id (portfolixir.tax_snapshots.list, .get, " <>
+          ".create, .update and .delete), no field added: each statement's " <>
+          "tax_free_trim_budget counts its loss_pot_other the same way"
+        # --- test review C-119 end ---
+      ],
+      removed_endpoints: [],
+      removed_tools: [],
+      prompts: [],
+      removed_prompts: []
+    },
+    %{
       version: 44,
       date: ~D[2026-12-24],
       summary:

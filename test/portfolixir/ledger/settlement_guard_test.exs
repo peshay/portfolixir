@@ -235,13 +235,15 @@ defmodule Portfolixir.Ledger.SettlementGuardTest do
   end
 
   # Acceptance criteria (#891, F71; D-5): without a cash amount a new price
-  # changes the cash booked, so it is checked, a note is not; with one the
-  # price moves no cash.
+  # changes the cash booked, so it is checked against the settlement stated
+  # with it (ADR-0053, second amendment of 2026-12-24), a note is not; with
+  # one the price of a trade priced in dollars moves no cash.
   test "a price edit is checked where quantity x price is the cash",
        %{world: world, dollar: dollar} do
     cashless = trade!(world, dollar, @in_euros)
     assert {:ok, cashless} = edit(cashless, %{notes: "backfilled"})
-    assert cashless |> edit(%{price: "200"}) |> refusal()
+    kept = %{settlement_amount: "1818.18", security_amount: "2000"}
+    assert cashless |> edit(Map.put(kept, :price, "200")) |> refusal()
     assert {:ok, _} = world |> trade!(dollar, @cash) |> edit(%{price: "201"})
   end
 
@@ -309,7 +311,9 @@ defmodule Portfolixir.Ledger.SettlementGuardTest do
   # - A trade in its account's currency with a rate alone is refused once its
   #   currency, or its account to one of another currency, changes; a stored
   #   cross-currency one once its depot does.
-  # - A trade with its amounts passes a change of all three.
+  # - A trade with its amounts passes a change of its account and its depot,
+  #   and one of its currency with the price in it: 10 at 181.818 EUR for
+  #   200.00 USD (ADR-0053, second amendment of 2026-12-24).
   test "an edit of the currency, the account or the depot is checked",
        %{world: world, dollar: dollar} do
     names = &[cash_name: "#{&1} Cash 2", depot_name: "#{&1} Depot 2"]
@@ -336,6 +340,7 @@ defmodule Portfolixir.Ledger.SettlementGuardTest do
     settled = trade!(world, dollar, @cash)
     assert {:ok, settled} = edit(settled, %{securities_account_id: euros.depot.id})
     assert {:ok, settled} = edit(settled, %{cash_account_id: euros.cash.id})
-    assert {:ok, %{currency_code: "EUR"}} = edit(settled, %{currency_code: "EUR"})
+    assert {:ok, %{currency_code: "EUR", gross_amount: cash}} = edit(settled, @in_euros)
+    assert_decimal(cash, "1823.08")
   end
 end

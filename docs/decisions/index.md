@@ -53,7 +53,7 @@ to its full text as it was signed.
 | [0012](0012-asset-class-inference-at-read-time.html) | Asset class inference at read time | Accepted, corrected 2026-10-03 and 2026-10-08 |
 | [0013](0013-exclude-securities-from-allocation-targets.html) | Exclude flagged securities from the allocation steering basis | Superseded by [0018](0018-buckets-tag-based-wealth-scoping.html) |
 | [0014](0014-bilingual-docs-site.html) | Bilingual docs site (EN baseline, DE alongside) without a custom Pages build | Accepted |
-| [0015](0015-cross-currency-settlement-fx-rate.html) | Cross-currency transaction settlement with a stored FX rate | Accepted, amended 2026-10-07 and 2026-10-09 |
+| [0015](0015-cross-currency-settlement-fx-rate.html) | Cross-currency transaction settlement with a stored FX rate | Accepted, last amended 2026-12-24 |
 | [0016](0016-rounding-policy.html) | Rounding policy — full precision in compute, round only at the human display | Accepted |
 | [0017](0017-append-only-audit-journal.html) | Append-only audit journal for financial writes | Accepted, last amended 2026-11-04 |
 | [0018](0018-buckets-tag-based-wealth-scoping.html) | Buckets — tag-based wealth scoping with view filters | Accepted, amended; supersedes 0013 |
@@ -69,10 +69,10 @@ to its full text as it was signed.
 | [0028](0028-corporate-actions-as-ledger-events.html) | Corporate actions as ledger events — splits as a first-class kind | Accepted, last amended 2026-12-04 |
 | [0029](0029-stable-identities-and-reimport-survival.html) | Stable identities and re-import survival — identity ladder with ISIN-change aliases | Accepted, amended by 0050, noted by 0053 |
 | [0030](0030-position-level-soll-targets.html) | Position-level SOLL targets — positions as source of truth, categories as derived roll-up | Accepted, amended 2026-12-05 |
-| [0031](0031-recorded-tax-statement-snapshots.html) | Recorded tax-statement snapshots — capture the broker's tax pots, never derive them | Accepted |
+| [0031](0031-recorded-tax-statement-snapshots.html) | Recorded tax-statement snapshots — capture the broker's tax pots, never derive them | Accepted, amended 2026-12-24 |
 | [0032](0032-derived-series-memoization.html) | Memoized derived series — cache the daily TTWROR walk in volatile memory | Superseded by 0039 |
 | [0033](0033-per-position-pnl-fx-decomposition.html) | Per-position P&L decomposed — price return and currency return over a security-currency cost basis | Accepted |
-| [0034](0034-money-weighted-metrics.html) | Money-weighted metrics — net invested capital, wealth multiple, hand-rolled XIRR next to TTWROR | Accepted, amended 2026-10-02 |
+| [0034](0034-money-weighted-metrics.html) | Money-weighted metrics — net invested capital, wealth multiple, hand-rolled XIRR next to TTWROR | Accepted, amended 2026-10-02 and 2026-12-24 |
 | [0035](0035-one-pricing-pass-per-read.html) | One pricing pass per read — shared preloaded market data instead of six re-derivations | Accepted |
 | [0036](0036-risk-tier-rides-the-batch.html) | Risk-tier work rides the batch — the dedicated-small-PR exception is withdrawn | Accepted, amends 0026 |
 | [0037](0037-phoenix-18-liveview-1x.html) | Phoenix 1.8 and LiveView 1.x — taken as a security upgrade, verified in a real browser | Accepted |
@@ -91,7 +91,7 @@ to its full text as it was signed.
 | [0050](0050-lifecycle-merges-under-a-reimport-contract.html) | Lifecycle merges — rename, merge and delete for cash accounts and depots, and merge for duplicate securities, under a post-merge re-import contract | Accepted, last amended 2026-11-01; amends 0029 |
 | [0051](0051-contribution-analysis.html) | Contribution analysis — which position made how much of a period's result, summing exactly to the period's money result | Accepted, last amended 2026-12-03 |
 | [0052](0052-bond-master-data-in-dedicated-columns.html) | Bond master data in dedicated columns, read with display-only metrics | Accepted |
-| [0053](0053-a-pp-csv-books-its-gesamtpreis.html) | A Portfolio Performance CSV books its Gesamtpreis — read as PP writes it, hashed as before, corrected by a separate confirm | Accepted, last amended 2026-11-02; notes 0029 |
+| [0053](0053-a-pp-csv-books-its-gesamtpreis.html) | A Portfolio Performance CSV books its Gesamtpreis — read as PP writes it, hashed as before, corrected by a separate confirm | Accepted, last amended 2026-12-24; notes 0029 |
 | [0054](0054-the-agents-surface-one-authority-named-principals-escaped-text.html) | The agent's surface — one authority for every token, the journal names the credential, and the companion spells what the operator cannot see | Accepted, last amended 2026-10-31 |
 | [0055](0055-predictions-scored-for-calibration.html) | Predictions — permanent records of a stated call, resolved against stored quotes and scored for calibration | Accepted, amended 2026-11-05 |
 | [0056](0056-news-layer-fetched-matched-stored-labelled-outside.html) | The news layer — feeds fetched, matched and deduplicated by rule inside the app, labelled by a model outside it | Accepted, last amended 2026-11-24 |

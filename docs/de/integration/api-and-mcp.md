@@ -3536,27 +3536,28 @@ Beispiel-Payloads für Konten:
   Eine importierte Zeile behält ihren Inhalts-Hash, und ein Saldo-Snapshot
   oder ein Split trägt nie einen (ADR-0050 §1): Wird der `type` einer
   importierten Zeile auf `balance_adjustment` oder `split` geändert, antwortet
-  die API mit 422 auf `errors.type`. Eine gespeicherte **Split**-Zeile ändert
-  nur ihre `notes` (E25 S6): Eine Änderung an `date`, `security_id`,
-  `portfolio_id`, `type` oder am Verhältnis antwortet mit 422 und nennt das
-  Feld, denn ein Split wird über `POST /api/v1/splits` gebucht, dessen
+  die API mit 422 auf `errors.type`. Eine Änderung an Betrag, Kurs, Stückzahl,
+  Gebühren, Steuern, Abrechnung oder `currency_code` einer importierten Zeile
+  gilt gegenüber ihrer Datei: Die Import-Korrektur nennt die Zeile als von Hand
+  geändert und überschreibt nichts an ihr (ADR-0053 A11). Eine gespeicherte
+  **Split**-Zeile ändert nur ihre `notes` (E25 S6): Eine Änderung an `date`,
+  `security_id`, `portfolio_id`, `type` oder am Verhältnis antwortet mit 422 und
+  nennt das Feld, denn ein Split wird über `POST /api/v1/splits` gebucht, dessen
   Prüfungen eine allgemeine Änderung umgehen würde. Ein falscher Split wird
   als Ganzes gelöscht (`DELETE /api/v1/splits/:transaction_id`, unten) und
   neu gebucht. Ein Kauf oder Verkauf, der seinen Betrag (`gross_amount`)
-  speichert und entweder keinen `settlement_amount` trägt oder in einer
-  Währung gebucht ist — sein `currency_code` der seines Verrechnungskontos
-  und seines Wertpapiers —, hält seinen Betrag mit seinen Zahlen zusammen
-  (ADR-0053, Ergänzung vom 2026-11-02, #1371). Seit Sprint 35 (#1493)
-  nimmt ein `settlement_amount` nur einen Trade über Währungen hinweg aus,
-  den die Abrechnungsprüfung von ADR-0015 prüft; bei einem Trade in einer
-  Währung war er ein Weg an der Regel vorbei. Eine Änderung, die einen
-  gespeicherten Trade über Währungen hinweg in einer Währung bucht — eine
-  neue `security_id` oder ein neuer `currency_code`, durch die seine
-  Währung die seines Verrechnungskontos und seines Wertpapiers ist —,
+  speichert und entweder keinen `settlement_amount` trägt oder als
+  `currency_code` den seines Verrechnungskontos, hält seinen Betrag mit
+  seinen Zahlen zusammen (ADR-0053, Ergänzung vom 2026-11-02, #1371, und
+  zweite vom 2026-12-24, #1669). Ein `settlement_amount` nimmt nur einen
+  Trade aus, der den Preis in der Währung seines Wertpapiers führt und in
+  der seines Kontos bezahlt ist; ihn prüft die Abrechnungsprüfung von
+  ADR-0015. Eine Änderung, die einen solchen Trade in der Währung seines
+  Kontos bucht — eine neue `security_id` oder ein neuer `currency_code` —,
   fällt ebenfalls unter die Regel: Der Betrag, den sie behält oder angibt,
-  muss zu seinen Zahlen passen, auch wenn sich keine Zahl ändert (der
-  Abschluss von Sprint 35). Dasselbe gilt für eine Änderung, die eine andere
-  Buchungsart zu einem solchen Kauf oder Verkauf macht: Eine Dividende mit
+  muss zu seinen Zahlen passen, auch wenn sich keine Zahl ändert. Dasselbe
+  gilt für eine Änderung, die eine andere Buchungsart zu einem solchen Kauf
+  oder Verkauf macht: Eine Dividende mit
   einem Betrag von 100,00, die zu einem Kauf von 10 zu 81,00 wird, antwortet
   mit 422 auf `errors.gross_amount` und nennt 810,00, bis die Änderung einen
   passenden Betrag angibt. In einer anderen Währung als der des
@@ -3580,9 +3581,33 @@ Beispiel-Payloads für Konten:
   daher auf den Cent geprüft (10 neu zu 81,00: 0,01; eine korrigierte
   Gebühr bei 10 zu gespeicherten 80,00: 0,06). Ein allein angegebener
   `gross_amount`, der vom gespeicherten abweicht, wird ebenso gegen die
-  gespeicherten Zahlen geprüft. Eine Änderung keiner davon
-  (eine Notiz, ein Datum, ein Konto) braucht keinen Betrag. Der gespeicherte
-  Betrag ist die Zahl des Brokers und wird nie neu abgeleitet; eine
+  gespeicherten Zahlen geprüft. Ein Trade, der in der Währung seines
+  Verrechnungskontos gebucht ist, während sein Wertpapier eine andere hat —
+  ein USD-Wertpapier, von einem EUR-Konto bezahlt, wie es ein Import aus
+  Portfolio Performance speichert —, gibt mit dem Betrag auch seine
+  Abrechnung an (#1669): Jede dieser Änderungen, auch ein neuer
+  `gross_amount` allein, gibt `settlement_amount` und `security_amount` an,
+  soweit die Zeile sie speichert, sonst antwortet die API mit 422 auf jedem
+  Feld, das fehlt oder null ist ("is required when quantity, price, fees,
+  taxes, buy/sell or the cash change on a booking that stores its
+  settlement"). Dasselbe gilt für eine Änderung, die den Trade zugleich in der
+  Währung seines Wertpapiers bucht, für einen Trade ohne gespeicherten
+  `gross_amount` und für eine Änderung, die einen Trade, eine Dividende oder
+  eine Lieferung in diese Form bringt: Die Beträge, die eine Zeile behält,
+  sind die ihrer alten Größe. Ein Trade, der nur mit einem neuen Kurs dorthin
+  kommt, behält sie: 10 zu 200,00 USD sind 10 zu 181,818 EUR. Wird einer der
+  beiden allein auf null gesetzt, antwortet die API mit 422 ("can't be
+  blank"). Eine neue `security_id` in einer dritten Währung, weder der des
+  alten Wertpapiers noch der des Kontos, gibt `security_amount` neu an, auch
+  bei einem Trade in der Währung seines Wertpapiers, sonst antwortet die API
+  mit 422 ("is stored in USD: state it in GBP"). Die Abrechnungsprüfung
+  vergleicht den ersten mit dem Betrag, und `settlement_fx_rate` folgt aus den
+  beiden, wenn die Änderung ihn nicht angibt, auch wo sich nur einer von ihnen
+  ändert. Beispiel: 10 zu 181,818 EUR, 1818,18 EUR = 2000,00 USD, auf 5
+  korrigiert, gibt `gross_amount` 909.09, `settlement_amount` 909.09 und
+  `security_amount` 1000.00 an. Eine Änderung keiner davon (eine Notiz, ein
+  Datum, ein Konto) braucht keinen Betrag. Der gespeicherte Betrag ist die
+  Zahl des Brokers und wird nie neu abgeleitet; eine
   Fremdwährungszeile ohne ihre Beine wird in der Währung geprüft, in der sie
   gespeichert ist. Eine Änderung, die mit einem gleichzeitigen Schreibvorgang auf
   denselben Zeilen kollidiert, etwa einer Kontozusammenführung, und dabei
@@ -4113,9 +4138,9 @@ Beispiel-Payloads für Konten:
   Betrag nicht zu ihren Zahlen passt** (#1371; ADR-0053, Ergänzung vom
   2026-11-02): jeden gespeicherten Kauf oder Verkauf mit `gross_amount` und
   entweder ohne `settlement_amount` oder mit einem `currency_code`, der der
-  seines Verrechnungskontos und seines Wertpapiers ist (seit Sprint 35,
-  #1493, steht ein solcher Trade in einer Währung mit gespeichertem
-  `settlement_amount` auch darin, und `note` nennt den Umfang), dessen
+  seines Verrechnungskontos ist (seit #1669 auch, wenn sein Wertpapier eine
+  andere Währung hat, etwa ein importierter Trade, dessen Menge ohne seinen
+  Betrag korrigiert wurde; `note` nennt den Umfang), dessen
   Betrag nicht zu Menge × Kurs plus
   Gebühren und Steuern (Kauf) bzw. abzüglich (Verkauf) passt, wie der PATCH
   oben Passen liest (`tolerance_rule` sagt wie) — eine Zeile, die vor der Regel bearbeitet wurde und deren
@@ -4128,7 +4153,8 @@ Beispiel-Payloads für Konten:
   bestanden hat, erscheint nicht. Selbstbeschreibend mit `as_of`, `note` und `remedy`:
   den Betrag im Buchungsformular (Bearbeiten) oder als `gross_amount` mit
   `PATCH /api/v1/transactions/:id` angeben, den abgerechneten oder den, den
-  die Zahlen ergeben; eine innerhalb ihrer Toleranz angegebene Zeile
+  die Zahlen ergeben, mit `settlement_amount` und `security_amount`, wo die
+  Zeile sie in zwei Währungen speichert; eine innerhalb ihrer Toleranz angegebene Zeile
   verlässt die Liste. Rein lesend und ohne Obergrenze; nichts wird umgeschrieben.
 - `GET /api/v1/transactions/cross_currency_transfer` liefert die
   **Umbuchungen über zwei Währungen** (#1490): jeden gespeicherten
@@ -4370,14 +4396,23 @@ Beispiel-Payloads für Konten:
   Daten erreichen; die Abfrage scheitert an einem solchen Betrag nie, und
   `computation_basis.gaps` nennt diese Fälle (E25 S4). Nur `irr` ist `null`,
   wenn die Rate eines Jahres über 1000 (100.000 % im Jahr) liegt, wie bei einem
-  Gewinn von 2 % an einem Tag, wo `mwr` `"0.02"` liest. Bei einer solchen Rate
-  und bei einem Verlust, dessen Jahresrate unter -0.999999 liegt, ist auch `mwr`
-  `null`, wenn im Fenster an manchen Tagen kein Geld lag (eine
-  Ansicht, deren erste Position vor drei Tagen gekauft wurde, ein Portfolio, das
-  vor dem Ende des Fensters ausgezahlt wurde): Die Rate der Tage mit Geld, über
-  die Tage ohne Geld fortgeschrieben, läse 6 % in drei Tagen als rund 98.600 %
-  für das laufende Jahr. Der Preis eines
-  Wertpapiers an jedem Tag ist die eine Regel von ADR-0010, die die
+  Gewinn von 2 % an einem Tag, wo `mwr` `"0.02"` liest. Nur `mwr` ist
+  `null` in einem Fenster unter einem Jahr, in dem mehr als einer von zwanzig
+  Tagen vor seinem letzten ohne Geld endete, mit einem Wert von 0 oder darunter
+  (eine Ansicht, deren erste Position vor drei Tagen gekauft wurde, ein
+  Portfolio, das vor dem Ende des Fensters ausgezahlt wurde, die Tage zwischen
+  einem Verkauf und dem nächsten Kauf): Sie ist die Rate eines Jahres, über das
+  ganze Fenster fortgeschrieben; die Rate der Tage mit Geld würde auf die Tage
+  ohne Geld hochgerechnet, und 1 % in drei Tagen läse sich als 224,6 % für das
+  laufende Jahr (ADR-0034, Ergänzung vom 2026-12-24). Derselbe Anteil an Tagen
+  nimmt sie einem Fenster jeder Länge, dessen Jahresrate über 1000 oder unter
+  -0.999999 liegt. `mwr_reason` nennt, warum `mwr` `null` ist:
+  `days_without_money` oder den Fall des Solvers (`too_few_cashflows`,
+  `single_date`, `no_sign_change`, `no_root`, `amount_out_of_range`); neben
+  einer `mwr` ist es `null`. Beide Renditen sind `null` in den Fällen des
+  Solvers, und bei `days_without_money`, wo auch die Rate eines Jahres über
+  1000 liegt: 6 % in den letzten drei Tagen des laufenden Jahres. Der Preis
+  eines Wertpapiers an jedem Tag ist die eine Regel von ADR-0010, die die
   Bewertung für heute liest (siehe den Bewertungs-Endpunkt), aus den
   eigenen Buchungen des gelaufenen Portfolios; `computation_basis.gaps`
   nennt sie. Unbekannte
@@ -4461,7 +4496,13 @@ Beispiel-Payloads für Konten:
   Zahl, die die Frage beantwortet), `portfolio_irr` und `benchmark_irr` (der
   XIRR von ADR-0034 auf identischen datierten Flüssen), `portfolio_mwr` und
   `benchmark_mwr` (die nicht annualisierten Periodenraten, die ein Fenster
-  unter einem Jahr stattdessen liest) und `benchmark_units`. Alle Finanzwerte
+  unter einem Jahr stattdessen liest), `portfolio_mwr_reason` und
+  `benchmark_mwr_reason` (warum jede `null` ist, wie `mwr_reason` der
+  Performance-Abfrage; `days_without_money` fragt den Sparplan nach dem Wert
+  seiner eigenen Anteile, ein Portfolio, das alles verloren hat, lässt
+  `benchmark_mwr` also ihre Zahl, aber wo `portfolio_mwr` deshalb `null` ist,
+  ist es `benchmark_mwr` auch; ein Vergleich, der keinen Tag abdeckt, nennt auf
+  beiden Seiten `too_few_cashflows`) und `benchmark_units`. Alle Finanzwerte
   sind Decimal-Strings; `as_of`/`stale` tragen die Frische des Walks
   (ADR-0039) und `computation_basis` nennt Eingangsreihe, Fenster, Referenz,
   Lückenbehandlung und die `assumptions` — das synthetische Portfolio ist
@@ -5158,9 +5199,10 @@ Beispiel-Payloads für Konten:
   zusätzlich die steuerfreien Trim-Budgets des laufenden Jahres an — ein
   Eintrag je Inhaber-Identität mit erfassten Auszügen (Schreibweisen einer
   Person, die sich nur in Groß- und Kleinschreibung unterscheiden, sind ein
-  Eintrag; Institute werden ebenso abgeglichen), jeweils mit seiner
-  aktivitätsbewussten `staleness` — sodass der Steuer-Spielraum dort lesbar
-  ist, wo die Trim-Entscheidung fällt; der Block benennt, dass er je
+  Eintrag; Institute werden ebenso abgeglichen), jeweils die Antwort von
+  `GET /api/v1/tax/trim_budget` für diesen Inhaber, mit seiner
+  `computation_basis` und seiner aktivitätsbewussten `staleness` — sodass der
+  Steuer-Spielraum dort lesbar ist, wo die Trim-Entscheidung fällt; der Block benennt, dass er je
   `(Inhaber, Steuerjahr)` über Institute rollt und nie auf Portfolio oder
   View eingeschränkt ist.
 - `GET /api/v1/portfolios/:portfolio_id/risk` liefert eine
@@ -5514,7 +5556,8 @@ beschrieben.)
 - `GET /api/v1/tax/statement_snapshots` listet erfasste Bescheinigungen
   (optionales `holder`, `institution`, `tax_year`), das neueste `as_of`
   zuerst. Jede Zeile trägt die elf erfassten Zahlen plus
-  `allowance_remaining`, `tax_free_trim_budget`, `expected_capital_gains_tax`,
+  `allowance_remaining`, `tax_free_trim_budget` (`loss_pot_equities` +
+  `loss_pot_other` + `allowance_remaining`), `expected_capital_gains_tax`,
   das `as_of`, auf dem sie beruhen, ein `stale`-Flag und die beratenden
   `findings`. Jede Zeile trägt außerdem die aktivitätsbewusste
   `staleness`-Bewertung (#667): Veraltung als Funktion der Aktivität, nicht
@@ -5557,7 +5600,14 @@ beschrieben.)
   nennen, `null` ohne einen solchen Eintrag.
 - `GET /api/v1/tax/trim_budget` rollt die jeweils neueste Bescheinigung je
   Institut zu einer Person und einem Jahr auf (Pflichtparameter `holder` und
-  `tax_year`); Institute werden nach der Groß-/Kleinschreibungsfaltung der
+  `tax_year`). `tax_free_trim_budget` ist `loss_pot_equities` +
+  `loss_pot_other` + `allowance_remaining`: `"0"`, `"300"` und `"1000"`
+  ergeben `"1300"`. Der Topf Sonstige zählt, weil § 20 Abs. 6 EStG nur
+  Verluste aus Aktien beschränkt (ADR-0031, Änderung vom 2026-12-24);
+  `computation_basis` nennt die Formel, ihre `input_series`, ihr `window` und
+  ihre `gaps` und unter `assumptions`, dass diese Regel in Kommentaren
+  nachgelesen und nicht von einer Steuerberatung bestätigt ist. Institute
+  werden nach der Groß-/Kleinschreibungsfaltung der
   Datenbank gruppiert, sodass eine spätere Bescheinigung unter einer anderen
   Schreibweise derselben Bank die frühere ersetzt. Die Antwort nennt, welche
   `institutions` sie abdeckt, welche davon auf einer Bescheinigung beruhen,

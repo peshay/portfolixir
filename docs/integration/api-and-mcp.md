@@ -3222,23 +3222,24 @@ Example account payloads:
   dividend credited to another account leaves it for the depot's. An imported
   row keeps its content hash, and a balance anchor or a split never carries
   one (ADR-0050 §1), so changing an imported row's `type` to
-  `balance_adjustment` or `split` answers 422 on `errors.type`. A stored
+  `balance_adjustment` or `split` answers 422 on `errors.type`. An update of
+  an imported row's cash, price, quantity, fees, taxes, settlement figures or
+  `currency_code` holds against its file: the import's correction names the
+  row as changed by hand and rewrites nothing on it (ADR-0053 A11). A stored
   **split** row changes only its `notes` (E25 S6): a change of its `date`,
   `security_id`, `portfolio_id`, `type` or ratio answers 422 naming the field,
   because a split is booked through `POST /api/v1/splits`, whose checks a
   generic update would pass by. A wrong split is deleted whole
   (`DELETE /api/v1/splits/:transaction_id`, below) and booked again. A buy
   or a sell that stores its cash (`gross_amount`) and either no
-  `settlement_amount` or is booked in one currency — its `currency_code`
-  its cash account's and its security's — keeps its cash with its figures
-  (ADR-0053, amendment of 2026-11-02, #1371). Since Sprint 35 (#1493) a
-  `settlement_amount` exempts only a cross-currency trade, which ADR-0015's
-  settlement guard checks; on a one-currency trade it was a way past the
-  rule. An update that books a stored cross-currency trade in one
-  currency — a new `security_id` or `currency_code` that makes its
-  currency its cash account's and its security's — falls under the rule
-  too: the cash it keeps or states must agree with its figures, even when
-  no figure changes (Sprint 35's closing act). So does an update that turns
+  `settlement_amount` or a `currency_code` that is its cash account's keeps
+  its cash with its figures (ADR-0053, amendment of 2026-11-02, #1371, and
+  second one of 2026-12-24, #1669). A `settlement_amount` exempts only a
+  trade priced in its security's currency and paid in its account's, which
+  ADR-0015's settlement guard checks. An update that books such a trade in
+  its account's currency — a new `security_id` or `currency_code` — falls
+  under the rule too: the cash it keeps or states must agree with its
+  figures, even when no figure changes. So does an update that turns
   another kind into such a buy or sell: a dividend with a cash of 100.00
   patched to a buy of 10 at 81.00 answers 422 on `errors.gross_amount` naming
   810.00, until the update states a cash that agrees. Booked in another
@@ -3259,6 +3260,28 @@ Example account payloads:
   re-priced to 81.00: 0.01; a fee corrected on 10 at a stored 80.00: 0.06).
   A `gross_amount` stated alone, different from the stored one, is checked
   against the stored figures the same way.
+  A trade booked in its cash account's currency while its security has
+  another one — a USD security paid from a EUR account, as a Portfolio
+  Performance import stores it — states its settlement with its cash
+  (#1669): each of these updates, and a new `gross_amount` alone, states
+  `settlement_amount` and `security_amount` too, those the row stores, or it
+  answers 422 on each one left out or null ("is required when quantity,
+  price, fees, taxes, buy/sell or the cash change on a booking that stores
+  its settlement"). So does an update that books the trade in its security's
+  currency in the same write, one of a trade that stores no `gross_amount`,
+  and one that brings a trade, a dividend or a delivery into this form: the
+  amounts a row keeps are those of its old size. A trade brought into it with
+  a new price alone keeps them: 10 at 200.00 USD are 10 at 181.818 EUR. Either
+  of the two set to null alone answers 422 ("can't be blank"). A new
+  `security_id` in a third currency, neither the old security's nor the
+  account's, states `security_amount` anew, also on a trade priced in its
+  security's currency, or answers 422 ("is stored in USD: state it in GBP").
+  The settlement guard compares the first with the cash, and
+  `settlement_fx_rate` follows from the two unless the update states it, also
+  where one of them changes alone.
+  Example: 10 at 181.818 EUR, 1818.18 EUR = 2000.00 USD, corrected to 5,
+  states `gross_amount` 909.09, `settlement_amount` 909.09 and
+  `security_amount` 1000.00.
   An update of none of these (a note, a date, an account) needs no cash.
   The stored cash is the broker's figure, so it is never re-derived; a
   cross-currency row stored without its legs is checked in the currency it
@@ -3741,9 +3764,9 @@ Example account payloads:
 - `GET /api/v1/transactions/cash_mismatch` returns the **trades whose cash
   misses their figures** (#1371; ADR-0053, amendment of 2026-11-02): every
   stored buy or sell with a `gross_amount` and either no `settlement_amount`
-  or a `currency_code` that is its cash account's and its security's (since
-  Sprint 35, #1493, such a one-currency trade stored with a
-  `settlement_amount` is listed too, and `note` states the scope) whose
+  or a `currency_code` that is its cash account's (since #1669 also where
+  its security has another currency, such as an imported trade whose
+  quantity was corrected without its cash; `note` states the scope) whose
   cash does not agree with quantity × price plus fees and taxes (a buy),
   less them (a sale), as the PATCH above reads agreement (`tolerance_rule`
   says how) — a row edited before the rule, whose cash balance reads the stored cash while its FIFO lots and
@@ -3755,7 +3778,9 @@ Example account payloads:
   not listed. Self-describing with `as_of`, a `note` and a `remedy`:
   state the cash in the booking form (Edit) or as `gross_amount` with
   `PATCH /api/v1/transactions/:id`, the amount settled or the one the
-  figures give; a row stated within its tolerance leaves the list. Read-only and
+  figures give, with `settlement_amount` and `security_amount` where the row
+  stores them in two currencies; a row stated within its tolerance leaves
+  the list. Read-only and
   uncapped; nothing is rewritten.
 - `GET /api/v1/transactions/cross_currency_transfer` returns the **cash
   transfers across two currencies** (#1490): every stored `cash_transfer`
@@ -3980,12 +4005,21 @@ Example account payloads:
   fails on such an amount, and `computation_basis.gaps` names these cases
   (E25 S4). `irr` alone is `null` when the year's rate lies above 1000
   (100,000 % a year), as it does for a gain of 2 % in one day, where `mwr`
-  reads `"0.02"`. For such a rate, and for a loss whose year's rate lies below
-  -0.999999, `mwr` is `null` as well where the window
-  held no money on some of its days (a view whose first position was bought
-  three days ago, a portfolio paid out before the window's end): the rate of
-  the days with money, compounded over the days without, would read 6 % in
-  three days as about 98,600 % for a year to date. A security's price on each day is ADR-0010's one rule, the one
+  reads `"0.02"`. `mwr` alone is `null` in a window under a year in which more
+  than one in twenty of the days before its last ended without money, a value
+  of 0 or below (a view whose first position was bought three days ago, a
+  portfolio paid out before the window's end, the days between a sale and the
+  next purchase): it is the year's rate compounded over the whole window, so
+  the rate of the days with money would be stretched over the days without,
+  and 1 % in three days would read as 224.6 % for a year to date (ADR-0034,
+  amendment of 2026-12-24). The same share of days takes it from a window of
+  any length whose year's rate lies above 1000 or below -0.999999.
+  `mwr_reason` names why `mwr` is `null`: `days_without_money`, or the
+  solver's case (`too_few_cashflows`, `single_date`, `no_sign_change`,
+  `no_root`, `amount_out_of_range`); it is `null` beside an `mwr`. Both
+  returns are `null` in the solver's cases, and for `days_without_money` where
+  the year's rate lies above 1000 too: 6 % in the last three days of a year to
+  date. A security's price on each day is ADR-0010's one rule, the one
   the valuation reads for today (see the valuation endpoint), from the
   walked portfolio's own bookings; `computation_basis.gaps` states it.
   Unknown portfolios return
@@ -4062,7 +4096,13 @@ Example account payloads:
   the figure that answers the question), `portfolio_irr` and
   `benchmark_irr` (ADR-0034's XIRR on identical dated flows),
   `portfolio_mwr` and `benchmark_mwr` (the non-annualized period rates a
-  window shorter than a year reads instead) and `benchmark_units`. All
+  window shorter than a year reads instead), `portfolio_mwr_reason` and
+  `benchmark_mwr_reason` (why each is `null`, as the performance read's
+  `mwr_reason`; `days_without_money` asks the plan about the worth of its own
+  units, so a portfolio that lost everything leaves `benchmark_mwr` its
+  figure, but where `portfolio_mwr` is `null` for it, `benchmark_mwr` is too;
+  a comparison that covers no day names `too_few_cashflows` on both sides) and
+  `benchmark_units`. All
   financial values are
   Decimal strings; `as_of`/`stale` carry the walk's freshness (ADR-0039) and
   `computation_basis` states the input series, the window, the reference,
@@ -4546,7 +4586,8 @@ under "Transactions and Holdings" above.)
 - `GET /api/v1/tax/statement_snapshots` lists recorded statements (optional
   `holder`, `institution`, `tax_year`), newest `as_of` first. Each row carries
   the eleven recorded figures plus `allowance_remaining`,
-  `tax_free_trim_budget`, `expected_capital_gains_tax`, the `as_of` they rest
+  `tax_free_trim_budget` (`loss_pot_equities` + `loss_pot_other` +
+  `allowance_remaining`), `expected_capital_gains_tax`, the `as_of` they rest
   on, a `stale` flag, and the advisory `findings`. Each row also carries the
   activity-aware `staleness` assessment (#667): staleness as a function of
   activity, not only of the calendar. It states its own computation basis —
@@ -4583,9 +4624,15 @@ under "Transactions and Holdings" above.)
   authors existed take what their journaled creation and last correction
   name, `null` without one.
 - `GET /api/v1/tax/trim_budget` rolls the latest statement per institution up
-  to one holder and year (required `holder` and `tax_year`); institutions are
-  grouped by the database's case fold, so a later statement under another
-  case spelling of one bank replaces the earlier one. It reports which
+  to one holder and year (required `holder` and `tax_year`).
+  `tax_free_trim_budget` is `loss_pot_equities` + `loss_pot_other` +
+  `allowance_remaining`: `"0"`, `"300"` and `"1000"` answer `"1300"`. The
+  general pot counts because section 20(6) EStG restricts only losses from
+  shares (ADR-0031, amendment of 2026-12-24); `computation_basis` states the
+  formula, its `input_series`, `window` and `gaps`, and under `assumptions`
+  that this rule was read in commentaries and not confirmed by a tax adviser.
+  Institutions are grouped by the database's case fold, so a later statement
+  under another case spelling of one bank replaces the earlier one. It reports which
   `institutions` it covers, which of them rest on a statement the agent
   recorded or corrected last (`agent_institutions`, K12), the `as_of` of its
   **oldest** component, the
@@ -4880,7 +4927,8 @@ church tax withheld at a zero church-tax rate.
   `≥ 5 pp` on screen is `min_drift=0.05` here. `tax_context=true` (#667) additionally attaches the current-year
   tax-free trim budgets — one entry per holder identity with recorded
   statements (case spellings of one taxpayer are one entry),
-  each with its activity-aware `staleness` — so the tax headroom is
+  each the answer of `GET /api/v1/tax/trim_budget` for that holder, with its
+  `computation_basis` and activity-aware `staleness` — so the tax headroom is
   readable where the trim decision is made; the block states that it rolls
   up per `(holder, tax_year)` across institutions and is never scoped to
   the portfolio or view.

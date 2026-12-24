@@ -197,11 +197,14 @@ describe("the transaction tools", () => {
         /re-checks the cross-currency settlement agreement and the trade's currency/
       ],
       "which changes do not": /notes or date on an older booking/,
-      "when it asks for new amounts": /A patch onto an account in another currency restates its amounts \(else 422\)/,
+      "when it asks for new amounts":
+        /A patch onto an account in another currency, or a security in a third, restates its amounts \(else 422\)/,
       "when a figure's change states the cash": [
-        /On a trade with gross_amount, no cross-currency settlement_amount, a patch/,
-        /must state gross_amount, agreeing with quantity × price ± fees\/taxes within 0\.01 \+ an unchanged price's rounding/
+        /On a trade with gross_amount, without settlement_amount or in its account's currency, a patch/,
+        /must state gross_amount \(.*?\), agreeing with quantity × price ± fees\/taxes within 0\.01 \+ an unchanged price's rounding/
       ],
+      "when it states the settlement too":
+        /\(a foreign security: settlement_amount and security_amount too, also for gross_amount alone\)/,
       "how a wrong split is corrected": /portfolixir\.splits\.delete/,
       "what a lost race answers": /409 with errors\.detail alone and saves nothing: re-read it and retry/
     },

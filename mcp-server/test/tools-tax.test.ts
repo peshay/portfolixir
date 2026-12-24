@@ -167,6 +167,10 @@ describe("the tax tools", () => {
   // later dividend has used up.
   //
   // Acceptance criteria:
+  // - The statements' and the budget's reads say what the trim budget adds
+  //   up: both loss pots and the allowance that is left; the budget's, where
+  //   its reason stands and that no tax adviser confirmed it (ADR-0031,
+  //   amendment of 2026-12-24).
   // - The statements' and the budget's reads name the staleness object and
   //   its activity condition; the budget, that it is an input and no
   //   instruction.
@@ -177,9 +181,12 @@ describe("the tax tools", () => {
       [STATEMENTS]: {
         "that the pots are not derived": /RECORDED, NOT DERIVED/,
         "why a derived one is wrong": /FIFO gives a gross gain, not a tax pot/,
+        "what the trim budget adds up": /allowance_remaining, tax_free_trim_budget \(that plus both loss pots\)/,
         "when a statement is stale": [/a staleness object/, /activity_since_count, tax-relevant bookings/]
       },
       [TRIM_BUDGET]: {
+        "what it adds up": /both its loss pots plus its remaining allowance/,
+        "how sure that is": /computation_basis: why the general pot counts, a reading no tax adviser confirmed/,
         "what to read first": /Always read the as_of and the coverage before acting on it/,
         "when it is stale": [/staleness object sets warning=true/, /activity_since_count tax-relevant bookings/],
         "what it is": /DECISION INPUT, never an instruction/

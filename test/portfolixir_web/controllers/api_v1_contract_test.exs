@@ -49,8 +49,60 @@ defmodule PortfolixirWeb.ApiV1ContractTest do
     assert newest["endpoints"] != [] or newest["tools"] != [] or
              newest["parameters"] != []
 
+    # The decisions of 2026-12-24 on what a booking states and a figure counts
+    # (version 45): the old answer beside the new one. No endpoint, no tool, no
+    # field removed.
+    assert newest["version"] == 45
+    assert newest["date"] == "2026-12-24"
+    assert newest["endpoints"] == [] and newest["tools"] == []
+    assert newest["removed_endpoints"] == [] and newest["removed_tools"] == []
+
+    for said <- [
+          "states its settlement with its cash when a figure of it changes",
+          "state no mwr for a window under a year that had days without money",
+          "the tax-free trim budget counts the general loss pot"
+        ],
+        do: assert(newest["summary"] =~ said, said)
+
+    for {start, parts} <- [
+          {"PATCH /api/v1/transactions/:id on a trade booked in its cash account's currency ",
+           [
+             "states gross_amount, settlement_amount and security_amount",
+             "422 on each one left out",
+             "for one the update books in its security's currency",
+             "set to null alone answers 422"
+           ]},
+          {"PATCH /api/v1/transactions/:id with a security_id ",
+           [
+             "a security in a third currency states security_amount anew",
+             "settlement_fx_rate follows"
+           ]},
+          {"GET /api/v1/transactions/cash_mismatch (portfolixir.transactions.cash_mismatch)",
+           ["it lists such trades too"]},
+          {"GET /api/v1/portfolios/:portfolio_id/performance, GET ",
+           ["more than one in twenty of the days", "Added: mwr_reason", "days_without_money"]},
+          {"GET /api/v1/portfolios/:portfolio_id/performance/benchmark, GET ",
+           [
+             "Added to savings_plan: portfolio_mwr_reason and benchmark_mwr_reason",
+             "a portfolio that lost everything leaves benchmark_mwr its figure",
+             "a comparison that covers no day names too_few_cashflows"
+           ]},
+          {"GET /api/v1/tax/trim_budget (portfolixir.tax_snapshots.trim_budget, ",
+           [
+             "loss_pot_equities + loss_pot_other + allowance_remaining",
+             "Added: computation_basis"
+           ]},
+          {"GET, POST, PATCH and DELETE /api/v1/tax/statement_snapshots ",
+           ["tax_free_trim_budget counts its loss_pot_other the same way"]}
+        ] do
+      assert [said] = Enum.filter(newest["parameters"], &String.starts_with?(&1, start)), start
+      for part <- parts, do: assert(said =~ part, part)
+    end
+
     # The reports over the bookings count each from its date (version 44,
-    # #1689). No endpoint, no tool, no field removed.
+    # #1689), found by version from the decisions after it on. No endpoint, no
+    # tool, no field removed.
+    newest = Enum.find(data["entries"], &(&1["version"] == 44))
     assert newest["version"] == 44
     assert newest["date"] == "2026-12-24"
     assert newest["endpoints"] == [] and newest["tools"] == []

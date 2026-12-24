@@ -124,6 +124,47 @@ defmodule PortfolixirWeb.Dashboard.Widgets.KeyFiguresTest do
     end
   end
 
+  # User story (#1670, ADR-0034, amendment of 2026-12-24):
+  # As the operator who reads „Kennzahlen“ over a period whose money was there
+  # for a few days,
+  # I want the missing MWR explained in words,
+  # so that I neither take the dash for a fault nor for a zero.
+  #
+  # Acceptance criteria:
+  # - The „Zeile“ says it under the dash; both sizes say the rule behind the
+  #   widget's ⓘ, in English and in German.
+  # - A period with a figure says neither, nor does one of a year or more,
+  #   whose figure is the IRR.
+  test "a period with days without money says why it states no MWR" do
+    under_a_year = %{start_date: Date.add(Clock.today(), -200)}
+    none = %{mwr: nil, mwr_reason: :days_without_money}
+    short = "[data-role='kf-irr'] .widget-figure__sub"
+
+    for {language, words, rule} <- [
+          {"en", "no figure, days without money",
+           "held no money on more than one in twenty of its days"},
+          {"de", "keine Angabe, Tage ohne Geld",
+           "an mehr als einem von zwanzig Tagen kein Geld lag"}
+        ] do
+      Gettext.with_locale(PortfolixirWeb.Gettext, language, fn ->
+        row = draw("row", Map.merge(under_a_year, none))
+        assert {language, text(row, "[data-role='kf-irr-value']")} == {language, "—"}
+        assert text(row, short) == words
+        assert text(row, "[data-role='section-info']") =~ rule
+
+        tile = draw("M", Map.merge(under_a_year, none))
+        assert text(tile, "[data-role='kf-irr'] dd") == "—"
+        assert text(tile, "[data-role='section-info']") =~ rule
+
+        for {changes, name} <- [{under_a_year, "a figure"}, {Map.put(none, :irr, nil), "a year"}] do
+          other = draw("row", changes)
+          refute text(other, short) == words, name
+          refute text(other, "[data-role='section-info']") =~ rule, name
+        end
+      end)
+    end
+  end
+
   # User story (Sprint 34 closing act, correctness lens, finding 3; #1149's
   # rule; Sprint 41 N4 for the „Zeile“):
   # As the operator who reads „Kennzahlen“ at M or as a „Zeile“,

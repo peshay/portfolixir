@@ -496,6 +496,100 @@ defmodule Portfolixir.Portfolios.Performance.BenchmarkTest do
 
     assert cmp.savings_plan.portfolio_mwr == d("-0.100000")
     assert cmp.savings_plan.benchmark_mwr == d("0.025000")
+    assert is_nil(cmp.savings_plan.portfolio_mwr_reason)
+    assert is_nil(cmp.savings_plan.benchmark_mwr_reason)
+  end
+
+  # User story (#1670, ADR-0034, amendment of 2026-12-24):
+  # As the operator comparing a year to date in which my money was there for
+  # three days,
+  # I want no MWR on either side of the pair, and why,
+  # so that no benchmark reads the return of a year from three days.
+  #
+  # Acceptance criteria:
+  # - Paid out before the year began and back on 19 June, up 1 % on the 22nd
+  #   beside a benchmark at +2.5 %: both MWRs are nil for days_without_money.
+  # - The end values, their delta and both irr are stated as before, and
+  #   computation_basis.gaps names the case and whose money it asks.
+  test "the MWR pair of a window with days without money has no figure on either side" do
+    world = base_world(name: "Late Money")
+    held = create_security!(name: "Late", ticker: "LTE")
+    bench = benchmark_security!(name: "Index", ticker: "IDX")
+
+    deposit!(world, "500", ~D[2025-12-01])
+    book_cash!(world, "removal", "500", ~D[2025-12-02])
+    deposit!(world, "1000", ~D[2026-06-19])
+    buy!(world, held, quantity: "10", price: "100", date: ~D[2026-06-19])
+    put_quotes!(held, [{~D[2026-06-19], "100"}, {~D[2026-06-22], "101"}])
+    put_quotes!(bench, [{~D[2025-12-01], "200"}, {~D[2026-06-22], "205"}])
+
+    cmp = compare!(world, {:security, bench}, period: "ytd", today: ~D[2026-06-22])
+
+    plan = cmp.savings_plan
+    assert {plan.portfolio_mwr, plan.benchmark_mwr} == {nil, nil}
+
+    assert {plan.portfolio_mwr_reason, plan.benchmark_mwr_reason} ==
+             {:days_without_money, :days_without_money}
+
+    assert cmp.computation_basis.gaps =~
+             "days_without_money where the window is under a year and held no money on more " <>
+               "than one in twenty of the days before its last"
+
+    assert_decimal(plan.end_value_delta, "-15")
+    assert plan.portfolio_irr == d("2.355576")
+    assert %Decimal{} = plan.benchmark_irr
+
+    assert cmp.computation_basis.gaps =~
+             "each side by the money it held at the end of a day, and benchmark_mwr also " <>
+               "where portfolio_mwr is null for days_without_money"
+  end
+
+  # User story (ADR-0034, amendment of 2026-12-24; ADR-0046):
+  # As the operator whose portfolio lost everything beside a savings account
+  # that did not,
+  # I want the account's own MWR,
+  # so that my loss is not read as days on which the account held no money.
+  #
+  # Acceptance criteria:
+  # - 1000 in on 1 January, all of it gone on the 4th in a fee, or in a
+  #   holding sold at 0; 90 days at 2 % a year: the plan reads 0.4895 % and
+  #   no reason, the portfolio its own case, no_sign_change.
+  # - Paid out instead, up from 1000 to 1200: the plan owes the 199 it never
+  #   made, so neither side has an MWR, and both say days_without_money.
+  # - Down from 1000 to 800 and paid out: the plan holds the 200 it is ahead
+  #   by, which is no 90 days' money either; the pair has none.
+  test "the plan's MWR is judged by the money the plan held" do
+    rate = {:rate, d("0.02")}
+
+    rows = [
+      {"a fee", nil, {nil, :no_sign_change}, {d("0.004895"), nil}},
+      {"a sale at 0", "0", {nil, :no_sign_change}, {d("0.004895"), nil}},
+      {"a gain paid out", "120", {nil, :days_without_money}, {nil, :days_without_money}},
+      {"a loss paid out", "80", {nil, :days_without_money}, {nil, :days_without_money}}
+    ]
+
+    outcomes =
+      for {name, sold_at, _portfolio, _plan} <- rows do
+        world = funded!(name)
+        spend!(world, sold_at)
+        plan = compare!(world, rate, today: ~D[2026-04-01]).savings_plan
+
+        {name, sold_at, {plan.portfolio_mwr, plan.portfolio_mwr_reason},
+         {plan.benchmark_mwr, plan.benchmark_mwr_reason}}
+      end
+
+    assert outcomes == rows
+  end
+
+  # The 1000 is gone in a fee, or buys ten shares sold at `price` three days
+  # later and paid out.
+  defp spend!(world, nil), do: book_cash!(world, "fee", "1000", ~D[2026-01-04])
+
+  defp spend!(world, price) do
+    held = create_security!(name: "Held at #{price}", ticker: "H#{price}")
+    buy!(world, held, quantity: "10", price: "100", date: ~D[2026-01-01])
+    sell!(world, held, quantity: "10", price: price, date: ~D[2026-01-04])
+    unless price == "0", do: book_cash!(world, "removal", "#{price}0", ~D[2026-01-04])
   end
 
   # User story (#572, ADR-0046):
@@ -517,7 +611,7 @@ defmodule Portfolixir.Portfolios.Performance.BenchmarkTest do
     assert is_nil(cmp.bought_once.benchmark_return)
     assert is_nil(cmp.savings_plan.benchmark_end_value)
     assert is_nil(cmp.savings_plan.end_value_delta)
-    assert is_nil(cmp.savings_plan.benchmark_mwr)
+    assert no_mwr_pair(cmp)
     assert cmp.excluded_flows == []
   end
 
@@ -534,6 +628,19 @@ defmodule Portfolixir.Portfolios.Performance.BenchmarkTest do
     assert is_nil(cmp.savings_plan.end_value_delta)
     assert is_nil(cmp.bought_once.benchmark_return)
     assert cmp.bought_once.series == []
+    assert no_mwr_pair(cmp)
+  end
+
+  # A comparison that covers no day has no pair and says why (ADR-0034,
+  # amendment of 2026-12-24: a missing MWR never stands without its reason).
+  defp no_mwr_pair(%{savings_plan: plan, computation_basis: basis}) do
+    assert {plan.portfolio_mwr, plan.benchmark_mwr} == {nil, nil}
+
+    assert {plan.portfolio_mwr_reason, plan.benchmark_mwr_reason} ==
+             {:too_few_cashflows, :too_few_cashflows}
+
+    assert basis.gaps =~
+             "A comparison that covers no day (window.start_date null) names too_few_cashflows"
   end
 
   # User story (#1473; ADR-0051's amendment of 2026-11-21, "one rule for every
