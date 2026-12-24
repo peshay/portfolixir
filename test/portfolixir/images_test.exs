@@ -287,6 +287,21 @@ defmodule Portfolixir.ImagesTest do
     end
   end
 
+  # User story (ADR-0045 §2; #761):
+  # As an operator whose application and companion answer on the network,
+  # I want both images to run as a user of their own,
+  # so that neither process is root in its container.
+  #
+  # Acceptance criteria:
+  # - The last USER of the runtime stage, which is the one the container
+  #   starts as, is the image's own user.
+  test "the application's image and the companion's run as a user of their own" do
+    for {path, user} <- [{"Dockerfile.release", "portfolixir"}, {"mcp-server/Dockerfile", "node"}] do
+      [_build, runtime] = stages(path)
+      assert {path, List.last(for "USER " <> name <- runtime, do: name)} == {path, user}
+    end
+  end
+
   # User story (E25 S2, F59 and F62):
   # As an operator running the release image beside a database and a companion
   # container,
@@ -299,8 +314,8 @@ defmodule Portfolixir.ImagesTest do
   #
   # Acceptance criteria:
   # - The runtime stage sets RELEASE_DISTRIBUTION=none.
-  # - No COPY in the runtime stage carries --chown, and it runs as the runtime
-  #   user.
+  # - No COPY in the runtime stage carries --chown, so the user it runs as,
+  #   which the case above holds, owns nothing of the release.
   # - The runtime stage creates the logo directory for the runtime user, names
   #   it in PORTFOLIXIR_LOGO_DIR, and keeps the release's temporary files
   #   outside the release tree (RELEASE_TMP).
@@ -316,7 +331,6 @@ defmodule Portfolixir.ImagesTest do
           do: pair |> String.split("=", parts: 2) |> List.to_tuple()
 
     assert env["RELEASE_DISTRIBUTION"] == "none"
-    assert "USER portfolixir" in runtime
 
     copies = Enum.filter(runtime, &String.starts_with?(&1, "COPY "))
     assert copies != []
