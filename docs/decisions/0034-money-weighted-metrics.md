@@ -11,9 +11,13 @@ description: 'Design decision for issue #568, consolidating the 2026-07-12 desig
   consolidates the design-session memo and that sign-off — decision gate per
   [ADR-0026](0026-epic-batch-workflow.html))
 - **Date:** 2026-08-02
-- **Amended:** 2026-10-02, §2's tolerance: the solver scales large flows
-  before it tests it (see "Amendment (2026-10-02)" below). Adopted by the
-  merge of the Sprint 18 planning PR.
+- **Amended:**
+  - 2026-10-02, §2's tolerance: the solver scales large flows before it
+    tests it (see "Amendment (2026-10-02)" below). Adopted by the merge of
+    the Sprint 18 planning PR.
+  - 2026-12-24, §2's period MWR: a window under a year that had days without
+    money states none, and says why (#1670; see "Amendment (2026-12-24)"
+    below). Owner, 2026-12-24: the recommended option.
 
 ## Context
 
@@ -172,6 +176,62 @@ the solver scales to its largest flow, which works for every caller).
 3. No rate is ever at or below `−1`.
 
 The mutation check for identity 2: removing the scaling turns the test red.
+
+## Amendment (2026-12-24): a window under a year that had days without money states no MWR
+
+**Status:** adopted. Owner, 2026-12-24: the recommended option, (b), for
+#1670. It changes the last point of §2 and leaves the rest of the record.
+
+**The rule.** The money-weighted return (MWR) of a window shorter than a year
+is null where the window held no money on more than one in twenty of its days.
+Its reason, `days_without_money`, stands beside it in the read, and the page
+says it in words.
+
+- A day without money is one at whose end the scope's value is zero or below.
+  The window's last day is neither asked nor counted: money that leaves on it
+  was there on every day the return is worked out over.
+- Up to one day in twenty does not count. The day before the first deposit of
+  a year to date and the day between a sale and the next purchase take no
+  figure from a window in which the money was there. The share is what counts
+  and not the day: one day without money stretches the return of a window of
+  355 days from 10.0 % to 10.03 %, that of a window of two days from 10 % to
+  21 %. At the limit it reads 10.6 % for 10 %.
+- A window is shorter than a year as the pages read it: fewer than 365 days,
+  the first and the last one counted.
+- #1647 withholds the MWR for the same reason where the yearly rate lies
+  beyond the solver's range, in a window of any length. There the same share
+  is allowed now, where a single day without money was enough.
+
+**The example** (synthetic). A view's money comes in three days before the end
+of a year to date: 1,000.00 on 19 December stand at 1,010.00 on the 22nd. The
+result is 10.00 and the TTWROR 1.0 %.
+
+- Before, the MWR beside them read +224.6 %.
+- Now it is null: the window held no money on 352 of the 355 days before its
+  last.
+
+**Why.** §2 shows a short window's own rate because annualizing it explodes
+the figure. The MWR is the yearly rate compounded over every day of the
+window, the days without money among them. Three days at 1 % are 235.6 % a
+year, and over 355 days that is the same explosion under the other name, a
+return nobody made. The result and the TTWROR beside it say what the three
+days made.
+
+**Not taken:** (a), compounding over the days with money alone. The MWR would
+have a second meaning, and two windows of one portfolio would no longer
+compare. (c), keeping the figure and calling it stretched in the basis. It
+would stay on the page where it says nothing.
+
+**What does not change.** Every IRR. The MWR of a window that held money
+throughout. A window of a year or more: the pages show its IRR, and its MWR in
+the read is worked out as before, apart from the share that #1647's case is
+now allowed. The return of a single trade, which has its own rule. Both sides
+of the benchmark comparison hold money on the same days, so they lose the MWR
+together. Nothing is stored, so nothing is rewritten.
+
+**A limit.** The rule asks whether money was there, not how much. A window
+that held 5.00 until 1,000.00 came in three days before its end keeps its
+stretched MWR.
 
 ## References
 
