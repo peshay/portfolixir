@@ -8,7 +8,9 @@ defmodule Portfolixir.Ledger.Projection do
   the booking is an **external flow** for performance purposes (money or
   securities entering/leaving the portfolio, as opposed to internal movement
   or return). Cash balances, positions and the performance daily walk are
-  generic folds over these effects; none of them dispatches on the kind.
+  generic folds over these effects; none of them dispatches on the kind to
+  decide what a booking moves (the daily walk reads it for what an effect does
+  not carry; ADR-0011, as amended).
 
   Adding a booking kind therefore means adding one `effects/1` clause here
   (plus its `Portfolixir.Ledger.Transaction` validation). A kind the
