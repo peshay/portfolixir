@@ -123,7 +123,9 @@ defmodule Portfolixir.Derived.InvalidationTest do
     instance = fn -> DataVersion.current(DataVersion.global_basis()) end
 
     silent =
-      for kind <- Row.kinds(), operation <- Entry.operations(), before = instance.() do
+      for kind <- Row.kinds(), operation <- Entry.operations() do
+        before = instance.()
+
         {:ok, _changes} =
           Multi.new()
           |> Multi.put(:record, %{})

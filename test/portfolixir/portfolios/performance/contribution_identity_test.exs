@@ -560,12 +560,9 @@ defmodule Portfolixir.Portfolios.Performance.ContributionIdentityTest do
 
   # The days on which the walk counts trade costs, and how much.
   defp costs_by_day(%{daily: daily}) do
-    for point <- daily,
-        costs = digits(Performance.trade_costs_of(point)),
-        costs != "0",
-        into: %{} do
-      {point.date, costs}
-    end
+    daily
+    |> Map.new(&{&1.date, digits(Performance.trade_costs_of(&1))})
+    |> Map.reject(fn {_date, costs} -> costs == "0" end)
   end
 
   # 10 P bought at 100 on 2026-03-01 from 1205 of cash, and worth 100 all

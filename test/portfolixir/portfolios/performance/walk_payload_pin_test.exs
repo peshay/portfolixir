@@ -309,10 +309,9 @@ defmodule Portfolixir.Portfolios.Performance.WalkPayloadPinTest do
 
   # The rows a table does not read back, each with what is read now.
   defp moved(rows, read) do
-    for {name, pinned} <- rows,
-        now = read.(name),
-        now != pinned,
-        do: {name, pinned: pinned, read: now}
+    rows
+    |> Enum.map(fn {name, pinned} -> {name, pinned: pinned, read: read.(name)} end)
+    |> Enum.reject(fn {_name, row} -> row[:read] == row[:pinned] end)
   end
 
   # User story (ADR-0051's amendment of 2026-11-21; ADR-0039 §5):
@@ -489,9 +488,9 @@ defmodule Portfolixir.Portfolios.Performance.WalkPayloadPinTest do
   test "the walk that keeps contributions or bands apart answers what the plain walk answers" do
     %{scopes: scopes, kappa: kappa, lambda: lambda} = compared_ledger!()
 
-    for {name, scope} <- scopes,
-        plain = walk(scope),
-        period <- ["max", {:year, 2023}, @june, @before] do
+    walks = for {name, scope} <- scopes, do: {name, scope, walk(scope)}
+
+    for {name, scope, plain} <- walks, period <- ["max", {:year, 2023}, @june, @before] do
       {:ok, summary} = Performance.summarise(plain, period)
       contributions = kept_walk(scope, period, [])
       bands = kept_walk(scope, period, bands: true)
@@ -539,7 +538,10 @@ defmodule Portfolixir.Portfolios.Performance.WalkPayloadPinTest do
     steps = Map.new(daily, &{&1.date, &1.basis})
     assert Enum.sort(Map.keys(kept.days), Date) == Enum.map(summary.series, & &1.date), label
 
-    for %{date: date, value: value} <- summary.series, day = kept.days[date] do
+    for point <- summary.series do
+      %{date: date, value: value} = point
+      day = kept.days[date]
+
       assert adds_up?([day.cash | Map.values(day.securities)], value),
              "#{label}: worth on #{date}"
 
@@ -587,9 +589,9 @@ defmodule Portfolixir.Portfolios.Performance.WalkPayloadPinTest do
   test "a contribution walk from the window's baseline day answers what the full walk answers" do
     %{scopes: scopes} = compared_ledger!()
 
-    for {name, {portfolio, _view} = scope} <- scopes,
-        plain = walk(scope),
-        period <- @seeded_periods do
+    walks = for {name, scope} <- scopes, do: {name, scope, walk(scope)}
+
+    for {name, {portfolio, _view} = scope, plain} <- walks, period <- @seeded_periods do
       label = "#{name} #{inspect(period)}"
       full = kept_walk(scope, period, bands: true)
       seeded = kept_walk(scope, period, bands: true, from_baseline: true)
