@@ -26,9 +26,10 @@ defmodule Portfolixir.Invariants.DerivedNeverAWriteSourceTest do
   #   does.
   # - An allowlist entry names what its source still references, and no
   #   lifecycle merge has one.
-  # - No module that writes a row reaches the layer through another one: not
-  #   through a registered reader, nor through a module that reads one. Only the
-  #   dashboards do, whose widgets name the reads they show, and store no figure.
+  # - No module that writes a row, itself or through a function of another
+  #   module, reads the layer: not directly, not through a registered reader, nor
+  #   through a module that reads one. Only the dashboards do, whose widgets name
+  #   the reads they show, and store no figure.
 
   @sources Path.wildcard("lib/portfolixir/**/*.ex") ++
              Path.wildcard("lib/portfolixir_web/**/*.ex")
@@ -153,12 +154,14 @@ defmodule Portfolixir.Invariants.DerivedNeverAWriteSourceTest do
 
   # The modules that write and reach the layer all the same, by what they store.
   @writes_no_figure %{
+    "lib/portfolixir/application.ex" =>
+      "the boot: it seeds the built-in trees and the starters, and hands on the warm-up",
     "lib/portfolixir/dashboards.ex" =>
       "a dashboard's layout, checked against the widgets there are",
     "lib/portfolixir/dashboards/starters.ex" => "the starter dashboards' layouts, stored once"
   }
 
-  test "no module that writes a row reaches the derived layer through another" do
+  test "no module that writes a row reaches the derived layer" do
     trees =
       for path <- @sources,
           not String.starts_with?(path, "lib/portfolixir_web/"),
@@ -167,7 +170,8 @@ defmodule Portfolixir.Invariants.DerivedNeverAWriteSourceTest do
           do: {path, path |> LibSource.read!() |> SourceAliases.resolve()}
 
     readers = reading_the_layer(trees)
-    writing = for {path, _through} <- readers, writes?(trees[path]), do: path
+    writers = writing_functions(trees)
+    writing = for {path, _through} <- readers, writes?(trees[path], writers), do: path
     routes = for path <- writing -- Map.keys(@writes_no_figure), do: route(path, readers, trees)
 
     assert routes == [],
@@ -200,12 +204,24 @@ defmodule Portfolixir.Invariants.DerivedNeverAWriteSourceTest do
         def compare(id), do: Portfolixir.Derived.fetch(:comparison, id, fn -> id end)
         def exact_rate(rate), do: rate
       """,
-      "Risk" => "alias Portfolixir.Walk\ndef lens(id), do: Walk.figures(id)"
+      "Risk" => "alias Portfolixir.Walk\ndef lens(id), do: Walk.figures(id)",
+      "Tax" => """
+        def book(figure), do: record(figure)
+        defdelegate keep(figure), to: Portfolixir.Tax, as: :book
+        def all(figure), do: Repo.all(figure)
+        defp record(figure), do: Repo.insert(figure)
+      """
     }
 
     for {what, writer, found} <- [
           {"a reader called", "def book(id), do: Repo.insert(Portfolixir.Walk.figures(id))",
            true},
+          {"a figure handed to a writer",
+           "def book(id), do: Portfolixir.Tax.book(Portfolixir.Walk.figures(id))", true},
+          {"a figure handed to a writer's other name",
+           "def book(id), do: Portfolixir.Tax.keep(Portfolixir.Walk.figures(id))", true},
+          {"a figure beside a read of a module that writes elsewhere",
+           "def list(id), do: Portfolixir.Tax.all(Portfolixir.Walk.figures(id))", false},
           {"a reader handed on",
            "def book(id), do: id |> with_figures(Portfolixir.Walk) |> Repo.insert()", true},
           {"a reader's reader",
@@ -220,8 +236,8 @@ defmodule Portfolixir.Invariants.DerivedNeverAWriteSourceTest do
            false}
         ] do
       trees = reads |> Map.put("Ledger", writer) |> modules.()
-      assert writes?(trees["Ledger"])
-      assert is_map_key(reading_the_layer(trees), "Ledger") == found, what
+      reads? = is_map_key(reading_the_layer(trees), "Ledger")
+      assert (reads? and writes?(trees["Ledger"], writing_functions(trees))) == found, what
     end
   end
 
@@ -308,7 +324,53 @@ defmodule Portfolixir.Invariants.DerivedNeverAWriteSourceTest do
   @writes ~w(insert insert! insert_or_update insert_or_update! insert_all update update!
              update_all delete delete! delete_all)a
 
-  defp writes?(tree), do: LibSource.found?(tree, &LibSource.repo_call?(&1, @writes))
+  # Whether a source writes a row, itself or through one of `writers`.
+  defp writes?(tree, writers), do: Enum.any?(calls(tree), &(&1 in writers))
+
+  # The functions of the sources that write a row, `{module, name}` each: by a
+  # write of their own, or through a function of any module that does.
+  defp writing_functions(trees) do
+    functions =
+      for {_path, tree} <- trees,
+          module <- own_modules(tree),
+          {name, calls} <- delegated(tree) ++ defined(tree),
+          do: {{module, name}, calls}
+
+    writers_among(functions, MapSet.new([:write]))
+  end
+
+  defp defined(tree) do
+    calls = Enum.group_by(LibSource.defs(tree), &elem(&1, 0), &calls(elem(&1, 2)))
+
+    for {name, reached} <- LibSource.reaches(tree),
+        do: {name, calls |> Map.take(reached) |> Map.values() |> List.flatten()}
+  end
+
+  defp delegated(tree) do
+    for {:defdelegate, _, [{name, _, _}, options]} <- LibSource.nodes(tree) do
+      {:__aliases__, _, module} = options[:to]
+      {name, [{module, options[:as] || name}]}
+    end
+  end
+
+  defp writers_among(functions, writers) do
+    {new, rest} =
+      Enum.split_with(functions, fn {_function, calls} -> Enum.any?(calls, &(&1 in writers)) end)
+
+    if new == [],
+      do: writers,
+      else: writers_among(rest, for({function, _calls} <- new, into: writers, do: function))
+  end
+
+  # `:write` for each row a tree writes, and the functions of other modules it calls.
+  defp calls(tree) do
+    for node <- LibSource.nodes(tree), called = call(node), uniq: true, do: called
+  end
+
+  defp call({{:., _, [{:__aliases__, _, module}, name]}, _, _args} = node),
+    do: if(LibSource.repo_call?(node, @writes), do: :write, else: {module, name})
+
+  defp call(node), do: if(LibSource.repo_call?(node, @writes), do: :write)
 
   # Every module path under Portfolixir.Derived a source references, resolved
   # through its alias directives in every form they take
