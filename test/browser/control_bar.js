@@ -119,8 +119,8 @@ function layoutOf(m) {
 }
 
 // The options of a segmented control (DESIGN.md, {components.selected-segment};
-// UX-DR6, UX-DR18), on the period's: the ring a focused one draws, what a
-// choice changes on it, and how high the options are.
+// UX-DR6, UX-DR18), on the period's: the ring a focused one draws and what a
+// choice changes on it.
 function readOptions(page) {
   return page.evaluate(() => {
     const computed = (color) => {
@@ -136,13 +136,11 @@ function readOptions(page) {
       ring: accent + " solid 2px 2px",
       fill: computed("var(--color-on-accent)") + " on " + accent,
       options: [...track.querySelectorAll(".segmented-control__option")].map((option) => {
-        const { width, height } = option.getBoundingClientRect();
         const look = getComputedStyle(option);
         return {
           name: option.textContent.trim(),
           chosen: option.getAttribute("aria-pressed") === "true",
-          width,
-          height,
+          width: option.getBoundingClientRect().width,
           fill: look.color + " on " + look.backgroundColor,
           ring: look.outline + " " + look.outlineOffset
         };
@@ -172,6 +170,19 @@ async function optionErrors(page) {
   return errors;
 }
 
+// The options under a finger: every one the page draws, the period's, the
+// chart's unit and the bar's, whatever rule gives it its height.
+async function touchErrors(page) {
+  const options = await page.evaluate(() =>
+    [...document.querySelectorAll(".segmented-control__option")]
+      .filter((option) => option.getClientRects().length > 0)
+      .map((option) => ({ name: option.textContent.trim(), height: option.getBoundingClientRect().height }))
+  );
+  console.error(JSON.stringify({ touch: options }));
+  if (!options.some(({ name }) => name === "Max")) return ["the period's options are not drawn"];
+  return options.filter(({ height }) => height < 44).map(({ name, height }) => name + " is " + height + " px high under a finger");
+}
+
 // Issue 1435 (L1): the stacked chart's bar, now the component's first user,
 // keeps its layout to the pixel. At 1200 px one line; at 1024 px, where the
 // sidebar leaves the bar under its fold, the label column (A); at 900 px,
@@ -183,15 +194,17 @@ async function optionErrors(page) {
 // in German, whose „Klassifizierung“ is the longest label, each in Inter
 // and in DejaVu Sans (fonts.js); every control keeps the width its content
 // asks for, none leaves the bar and the page never scrolls sideways. On the
-// same pages the period's options: at 1200 px one is focused and chosen by
-// keyboard, at 390 px, under a finger, each is 44 px high.
+// same pages the segmented options: at 1200 px one of the period's is focused
+// and chosen by keyboard; under a finger, on a phone (390 px) and on a tablet
+// (1024 px), each on the page is 44 px high.
 async function stackBarLayout(browser) {
   const errors = [];
   const host = new URL(base).hostname;
   const expected = { 1200: "line", 1024: "column", 900: "line", 390: "above", 320: "above" };
+  const touch = [390, 1024];
   for (const locale of ["en", "de"]) {
     for (const width of [1200, 1024, 900, 390, 320]) {
-      const context = await browser.newContext({ viewport: { width, height: 900 }, hasTouch: width === 390 });
+      const context = await browser.newContext({ viewport: { width, height: 900 }, hasTouch: touch.includes(width) });
       await context.addCookies([
         { name: "portfolixir_locale", value: args.locales[locale], domain: host, path: "/" }
       ]);
@@ -221,11 +234,11 @@ async function stackBarLayout(browser) {
           );
         }
       });
-      const where = locale + " at " + width + " px, the period's options: ";
-      if (width === 1200) errors.push(...(await optionErrors(page)).map((error) => where + error));
-      if (width === 390)
-        for (const { name, height } of (await readOptions(page)).options)
-          if (height < 44) errors.push(where + name + " is " + height + " px high under a finger");
+      const found = [
+        ...(width === 1200 ? await optionErrors(page) : []),
+        ...(touch.includes(width) ? await touchErrors(page) : [])
+      ];
+      errors.push(...found.map((error) => locale + " at " + width + " px, the options: " + error));
       await leave(context);
     }
   }
