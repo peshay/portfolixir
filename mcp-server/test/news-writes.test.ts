@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import { BOOK_KEPT_DESTRUCTIVE } from "../src/profiles.js";
 import { listTools } from "../src/tools.js";
 import {
   assertRefused,
@@ -189,36 +188,6 @@ describe("the news layer's writes", () => {
     ];
 
     await assertRefused(rows);
-  });
-
-  // User story (ADR-0054 §1, ADR-0056 §9):
-  // As the operator who gives a read-only agent the read profile and an
-  // agent that books the book profile,
-  // I want a news write its profile leaves out refused when it is called by
-  // name, and each write to stand on its side on purpose,
-  // so that the listing is not the only line of defence.
-  //
-  // Acceptance criteria:
-  // - read refuses each of the four, book the removal of a feed.
-  // - book keeps the three the same write sent back undoes, and says what a
-  //   block does not give back.
-  it("are refused by name under a profile that leaves them out", async () => {
-    for (const [profile, names] of [
-      ["read", [FEEDS_PUT, FEEDS_DELETE, SOURCES_PUT, ASSIGN]],
-      ["book", [FEEDS_DELETE]]
-    ] as const) {
-      const refusal = new RegExp(`runs the ${profile} profile`);
-      await assertRefused(names.map((name) => [`${name} under ${profile}`, name, { id: 3 }, refusal]), { profile });
-    }
-
-    for (const name of [FEEDS_PUT, SOURCES_PUT, ASSIGN]) {
-      assert.ok(BOOK_KEPT_DESTRUCTIVE.has(name), name);
-    }
-
-    assert.match(
-      BOOK_KEPT_DESTRUCTIVE.get(SOURCES_PUT) ?? "",
-      /items a block removed return only when a feed lists them again/
-    );
   });
 
   // User story (ADR-0056 §2, §3, §8, §9):

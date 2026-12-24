@@ -14,6 +14,7 @@ import { LATEST_PROTOCOL_VERSION } from "@modelcontextprotocol/server";
 
 import { MCP_PROFILES, type McpProfile } from "../src/profiles.js";
 import { publishedToolList } from "../src/server.js";
+import { jsonHeaders, send } from "./support/http-app.js";
 
 // The built dist/index.js, started as an operator starts it: what it answers
 // over stdin/stdout and over streamable HTTP, what stops it at start, and
@@ -32,6 +33,9 @@ const tsc = join(packageRoot, "node_modules", "typescript", "bin", "tsc");
 // companion forwarded.
 const apiToken = "spawned-companion-api-bearer-4f1c9a7e2b6d8035";
 const mcpToken = "spawned-companion-mcp-bearer-9d3e7b1a5c2f6084";
+
+// One the floor takes and the start names in a warning: long, but no random token.
+const plainToken = "spawned-".repeat(5);
 
 // The read the tools/call makes, and the synthetic answer the fake API gives.
 const toolName = "portfolixir.contract.get";
@@ -151,9 +155,10 @@ async function startProxyStandIn(): Promise<ProxyStandIn> {
   };
 }
 
-// What Node itself does under one way of writing its proxy switch: whether a request this Node makes, with a proxy variable set and a NO_PROXY
-// that does not name the target, arrives at the proxy stand-in. The judge of
-// the companion's refusal is the runtime, not a list of spellings.
+// What Node itself does under one way of writing its proxy switch: whether a
+// request this Node makes, with a proxy variable set and a NO_PROXY that does
+// not name the target, arrives at the proxy stand-in. The judge of the
+// companion's refusal is the runtime, not a list of spellings.
 async function nodeSendsThroughProxy(nodeOptions: string[], env: Record<string, string>): Promise<boolean> {
   const api = await startFakeApi();
   const proxy = await startProxyStandIn();
@@ -415,9 +420,10 @@ interface Conversation {
 }
 
 // What both transports must answer alike: the handshake, the tool list the
-// source publishes, and the fake API's payload passed through unchanged after
-// one request carrying the API token (never the MCP client's token).
-function assertConversation(conversation: Conversation, api: FakeApi, transport: string): void {
+// source publishes for the profile, and the fake API's payload passed through
+// unchanged after one request carrying the API token (never the MCP client's
+// token).
+function assertConversation(conversation: Conversation, api: FakeApi, transport: string, profile: McpProfile): void {
   const { initialize, list, call } = conversation;
 
   assert.equal(initialize.jsonrpc, "2.0", transport);
@@ -431,8 +437,8 @@ function assertConversation(conversation: Conversation, api: FakeApi, transport:
   assert.ok(names.includes(toolName), transport);
   assert.deepEqual(
     names,
-    publishedToolList().map((tool) => tool.name),
-    `${transport}: the built companion lists what the source publishes`
+    publishedToolList({ profile }).map((tool) => tool.name),
+    `${transport}: the built companion lists what the source publishes for ${profile}`
   );
 
   assert.equal(call.error, undefined, transport);
@@ -656,7 +662,7 @@ describe("the built companion over its real transports", () => {
           const list = await wire.request(2, "tools/list", {});
           const call = await wire.request(3, "tools/call", { name: toolName, arguments: toolArguments });
 
-          assertConversation({ initialize, list, call }, api, "stdio");
+          assertConversation({ initialize, list, call }, api, "stdio", "full");
           assert.equal(proxy.connections(), 0, "the proxy stand-in received a connection");
           assert.deepEqual(wire.stray, [], "stdout carries JSON-RPC only");
           assert.deepEqual(
@@ -678,39 +684,49 @@ describe("the built companion over its real transports", () => {
     );
   }
 
-  // User story (#1021, #1137):
+  // User story (#1021, #1137, #992, #1202):
   // As an operator whose MCP host reaches the companion over HTTP,
   // I want the built companion to complete the protocol over its streamable
-  // HTTP listener, on this machine alone where I left the host blank, and to
-  // refuse a request without its bearer token,
+  // HTTP listener, on this machine alone where I left the host blank, with the
+  // profile and the names I set, and to refuse a request without its bearer
+  // token,
   // so that an update of the MCP SDK or of the listener that breaks either
-  // fails a test instead of my host, and a blank line in my `.env` never opens
-  // the listener on every interface.
+  // fails a test instead of my host, a blank line in my `.env` never opens the
+  // listener on every interface, and a profile I narrowed is narrow here too.
   //
   // Acceptance criteria:
   // - `node dist/index.js` with PORTFOLIXIR_MCP_TRANSPORT=http and a blank
   //   PORTFOLIXIR_MCP_HOST announces `listening on
   //   http://127.0.0.1:<port>/mcp` on stderr and answers there, under its own
-  //   Host.
+  //   Host and under a name PORTFOLIXIR_MCP_ALLOWED_HOSTS adds.
+  // - A token that is plainly not random is named in one line before it, which
+  //   does not carry the token.
   // - It answers initialize, notifications/initialized (202), tools/list and
   //   tools/call of a read tool, each a POST to /mcp.
-  // - tools/list carries the tools the source publishes; tools/call returns
-  //   the fake API's payload, and the fake API saw the API bearer token.
+  // - tools/list carries the tools the source publishes for the profile that
+  //   PORTFOLIXIR_MCP_PROFILE names; tools/call returns the fake API's payload,
+  //   and the fake API saw the API bearer token.
   // - A tools/call without the MCP bearer token is answered 401 and never
   //   reaches the API.
   it(
-    "answers initialize, tools/list and tools/call over HTTP on 127.0.0.1 with the host left blank, and refuses a request without its bearer",
+    "answers initialize, tools/list and tools/call over HTTP on 127.0.0.1 with the host left blank, under its profile and its names, and refuses a request without its bearer",
     { timeout: 60_000 },
     async () => {
       const api = await startFakeApi();
       const port = await freePort();
-      const companion = spawnCompanion({ ...httpEnv(api.baseUrl, port), PORTFOLIXIR_MCP_HOST: "   " });
+      const companion = spawnCompanion({
+        ...httpEnv(api.baseUrl, port),
+        PORTFOLIXIR_MCP_HOST: "   ",
+        PORTFOLIXIR_MCP_PROFILE: "read",
+        PORTFOLIXIR_MCP_ALLOWED_HOSTS: "mcp.example.test",
+        PORTFOLIXIR_MCP_TOKEN: plainToken
+      });
 
       try {
         // The listener announces itself on stderr once it is bound.
         const announced = new Promise<string>((resolve) => {
           const heard = (): void => {
-            if (companion.stderr().includes("\n")) {
+            if (companion.stderr().includes("/mcp\n")) {
               companion.child.stderr.off("data", heard);
               resolve(companion.stderr());
             }
@@ -718,10 +734,12 @@ describe("the built companion over its real transports", () => {
           companion.child.stderr.on("data", heard);
           heard();
         });
-        assert.equal(
-          await within(Promise.race([announced, companion.died]), 15_000, "the HTTP listener"),
-          `Portfolixir MCP server listening on http://127.0.0.1:${port}/mcp\n`
-        );
+        const [warning, ...rest] = (
+          await within(Promise.race([announced, companion.died]), 15_000, "the HTTP listener")
+        ).split("\n");
+        assert.match(warning, /^PORTFOLIXIR_MCP_TOKEN has fewer than \d+ distinct characters/);
+        assert.ok(!warning.includes(plainToken), "the line carries the token");
+        assert.deepEqual(rest, [`Portfolixir MCP server listening on http://127.0.0.1:${port}/mcp`, ""]);
 
         const base = `http://127.0.0.1:${port}`;
         const call = {
@@ -736,7 +754,7 @@ describe("the built companion over its real transports", () => {
         assert.deepEqual(JSON.parse(anonymous.body), { errors: { detail: "unauthorized" } });
         assert.deepEqual(api.hits, [], "a refused request never reaches the API");
 
-        const bearer = { authorization: `Bearer ${mcpToken}` };
+        const bearer = { authorization: `Bearer ${plainToken}` };
         const initialize = await postMcp(
           base,
           { jsonrpc: "2.0", id: 1, method: "initialize", params: initializeParams },
@@ -762,6 +780,13 @@ describe("the built companion over its real transports", () => {
         assert.equal(list.status, 200, list.body);
         assert.equal(list.messages.length, 1, list.body);
 
+        const named = await send(
+          { port },
+          { ...jsonHeaders, ...negotiated, host: "mcp.example.test" },
+          JSON.stringify({ jsonrpc: "2.0", id: 4, method: "tools/list", params: {} })
+        );
+        assert.equal(named.status, 200, `under a name the operator added: ${named.body}`);
+
         const answered = await postMcp(base, call, negotiated);
         assert.equal(answered.status, 200, answered.body);
         assert.equal(answered.messages.length, 1, answered.body);
@@ -769,7 +794,8 @@ describe("the built companion over its real transports", () => {
         assertConversation(
           { initialize: initialize.messages[0], list: list.messages[0], call: answered.messages[0] },
           api,
-          "streamable HTTP"
+          "streamable HTTP",
+          "read"
         );
       } finally {
         await companion.stop();

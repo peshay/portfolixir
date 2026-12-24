@@ -73,7 +73,13 @@ describe("the companion's tool profiles", () => {
     }
 
     for (const readOnly of ["yes", "on", "2", "readonly"]) {
-      assert.throws(() => profileSwitch("book", readOnly), /PORTFOLIXIR_MCP_READ_ONLY/, readOnly);
+      for (const profile of [undefined, "read", "book"]) {
+        assert.throws(
+          () => profileSwitch(profile, readOnly),
+          /PORTFOLIXIR_MCP_READ_ONLY must be true or false/,
+          `${profile} beside READ_ONLY=${readOnly}`
+        );
+      }
     }
   });
 
@@ -91,7 +97,8 @@ describe("the companion's tool profiles", () => {
   // - Every tool that removes, and every merge, is admin, and so are the ISIN
   //   change and a rule's retirement and new version, which both close the
   //   version in force. A write that the previous value sent again undoes is
-  //   kept: a plan's activation, the crash benchmark, a dashboard, a logo.
+  //   kept: a plan's activation, the crash benchmark, a dashboard, a logo, a
+  //   news feed, a news source's rating, an item's assignment.
   it("places every destructive tool in exactly one list, with its reason", () => {
     const tools = listTools();
     const names = (kept: typeof tools) => kept.map((tool) => tool.name).sort();
@@ -121,13 +128,16 @@ describe("the companion's tool profiles", () => {
       "portfolixir.crashes.benchmark_put",
       "portfolixir.dashboards.put",
       "portfolixir.securities.logo_put",
-      "portfolixir.securities.logo_discover"
+      "portfolixir.securities.logo_discover",
+      "portfolixir.news.feeds_put",
+      "portfolixir.news.sources_put",
+      "portfolixir.news.assign"
     ]) {
       assert.ok(BOOK_KEPT_DESTRUCTIVE.has(name), `${name} can be put back: book keeps it`);
     }
   });
 
-  // User story (A1, #992; #1421):
+  // User story (A1, #992; ADR-0056 §9; #1421):
   // As the operator reading why a tool sits where it does,
   // I want each reason to be true of the code, the residues a kept write
   // leaves named where they occur,
@@ -143,6 +153,8 @@ describe("the companion's tool profiles", () => {
   //   until the admin release.
   // - A crash name turned into a manual window says that it cannot be put
   //   back while its window is not detected.
+  // - A source's rating says that what a block removed returns only when a
+  //   feed lists it again.
   it("states the residues of the kept writes truthfully", () => {
     for (const [list, name, words] of [
       [ADMIN_TOOLS, "portfolixir.cash_accounts.remove_former_name", /a rename records/],
@@ -167,6 +179,11 @@ describe("the companion's tool profiles", () => {
         BOOK_KEPT_DESTRUCTIVE,
         "portfolixir.crashes.put",
         /from_name.*cannot be put back while its window is not detected/
+      ],
+      [
+        BOOK_KEPT_DESTRUCTIVE,
+        "portfolixir.news.sources_put",
+        /items a block removed return only when a feed lists them again/
       ]
     ] as const) {
       assert.match(list.get(name) ?? "", words, name);

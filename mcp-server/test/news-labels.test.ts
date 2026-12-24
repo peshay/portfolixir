@@ -111,9 +111,9 @@ describe("the news labeller's tools", () => {
   // Acceptance criteria, each through the server, as a tool error and with no
   // request made:
   // - Under label, an agent's tool is refused naming the label profile.
-  // - Under read, book and full, each of the two is refused naming the label
-  //   profile.
-  // - Under each of the four, a name that is not exactly one of the two (a
+  // - Under read, book and full, and where the caller names no profile, each
+  //   of the two is refused naming the label profile.
+  // - Under each of them, a name that is not exactly one of the two (a
   //   case variant, a padded or invisible-suffixed name, one without its
   //   prefix, a name every JavaScript object has) is no tool.
   it("refuse the agent's profiles, and the label profile every other tool", async () => {
@@ -145,7 +145,7 @@ describe("the news labeller's tools", () => {
       "toString"
     ];
 
-    for (const profile of ["label", ...MCP_PROFILES] as const) {
+    for (const profile of ["label", undefined, ...MCP_PROFILES] as const) {
       const { mcp, close } = await connectCompanion(client, { profile });
       const refusals: Array<[string, RegExp]> = [
         ...lookalikes.map((name): [string, RegExp] => [name, /not found/]),

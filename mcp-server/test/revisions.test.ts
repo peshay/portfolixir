@@ -189,10 +189,11 @@ describe("the companion speaks the protocol's current revision beside the handsh
     }
   });
 
-  // Both transports hand the profile to the same factory, so one that lists
-  // some tools and refuses others stands for the rest over stdio.
-  it("answers both revisions alike over stdio", { timeout: 60_000 }, async () => {
-    assertBothRevisions(await overStdio("book", "negotiated"), await overStdio("book", "handshake"), "book", "stdio");
+  // Over stdio the entry hands the profile on by itself, so a started
+  // companion is asked for each: for the agent's three in transport.test.ts,
+  // against the golden surface, and for the labeller's here.
+  it("answers both revisions alike over stdio, under the labeller's profile", { timeout: 60_000 }, async () => {
+    assertBothRevisions(await overStdio("label", "negotiated"), await overStdio("label", "handshake"), "label", "stdio");
   });
 });
 
