@@ -1,6 +1,11 @@
 defmodule Portfolixir.Invariants.ControlBarLabelledControlsTest do
   use ExUnit.Case, async: true
 
+  import PortfolixirWeb.TemplateTree, only: [ancestors: 2, classes: 1, descendants: 2]
+
+  alias Portfolixir.LibSource
+  alias PortfolixirWeb.TemplateTree
+
   # Issue 1435 (3), Sprint 29 L4 (DESIGN.md, amendment of 2026-11-08,
   # "Labelled controls start on one edge"; board
   # `ux-design-2026-11-12-sprint29/06-control-bar` and its inventory §1): a
@@ -45,8 +50,6 @@ defmodule Portfolixir.Invariants.ControlBarLabelledControlsTest do
   # Runs in the test job: it reads files and needs no browser.
 
   @web_glob "lib/portfolixir_web/**/*.ex"
-
-  @void ~w(area base br col embed hr img input link meta source track wbr)
 
   # Elements that can stand as a label beside a control (a `div` or a `p`
   # only with a class that says so: a paragraph before a control is prose).
@@ -485,7 +488,7 @@ defmodule Portfolixir.Invariants.ControlBarLabelledControlsTest do
     quotes = String.duplicate(~s("), 3)
 
     "  def render(assigns) do\n    ~H" <>
-      quotes <> "\n" <> body <> "    " <> quotes <> "\n  end\n"
+      quotes <> "\n" <> body <> quotes <> "\n  end\n"
   end
 
   # --- the check ---
@@ -557,7 +560,7 @@ defmodule Portfolixir.Invariants.ControlBarLabelledControlsTest do
     @web_glob
     |> Path.wildcard()
     |> Enum.flat_map(fn path ->
-      scan_source(Path.relative_to(path, "lib/portfolixir_web"), File.read!(path))
+      scan_source(Path.relative_to(path, "lib/portfolixir_web"), LibSource.read!(path))
     end)
   end
 
@@ -565,8 +568,7 @@ defmodule Portfolixir.Invariants.ControlBarLabelledControlsTest do
   # kind, its line, whether a visible label belongs to it (and which), and
   # whether it stands inside `ControlBar.bar`.
   defp scan_source(file, source) do
-    for {line, body} <- templates(source),
-        nodes = parse(body, line),
+    for {_function, nodes} <- TemplateTree.templates(source),
         node <- Map.values(nodes),
         kind = kind(node, nodes),
         kind != nil do
@@ -583,28 +585,6 @@ defmodule Portfolixir.Invariants.ControlBarLabelledControlsTest do
       }
     end
     |> Enum.sort_by(& &1.line)
-  end
-
-  # The `~H"""` heredocs and the one-line `~H"..."` sigils, each with the
-  # line its body starts on.
-  defp templates(source) do
-    heredocs =
-      ~r/~H"""\n(.*?)\n[ \t]*"""/s
-      |> Regex.scan(source, return: :index)
-      |> Enum.map(fn [_, {start, length}] -> {start, binary_part(source, start, length)} end)
-
-    inline =
-      ~r/~H"((?:[^"\\\n]|\\.)+)"/
-      |> Regex.scan(source, return: :index)
-      |> Enum.map(fn [_, {start, length}] -> {start, binary_part(source, start, length)} end)
-
-    for {start, body} <- heredocs ++ inline do
-      {line_at(source, start), body}
-    end
-  end
-
-  defp line_at(source, offset) do
-    source |> binary_part(0, offset) |> String.split("\n") |> length()
   end
 
   defp kind(%{tag: "select"}), do: :select
@@ -797,13 +777,6 @@ defmodule Portfolixir.Invariants.ControlBarLabelledControlsTest do
     Enum.any?([node | descendants(node, nodes)], &(&1.tag in @control_tags or kind(&1) != nil))
   end
 
-  defp classes(node) do
-    case node.attrs["class"] do
-      nil -> []
-      value -> ~r/[\w-]+/ |> Regex.scan(value) |> List.flatten()
-    end
-  end
-
   # The text a node shows: its own text and its descendants', those inside
   # a visually hidden element or inside `except` left out. An expression
   # (`<%= ... %>`) counts as text.
@@ -824,17 +797,6 @@ defmodule Portfolixir.Invariants.ControlBarLabelledControlsTest do
     end
   end
 
-  defp ancestors(%{parent: nil}, _nodes), do: []
-  defp ancestors(%{parent: 0}, _nodes), do: []
-  defp ancestors(%{parent: parent}, nodes), do: [nodes[parent] | ancestors(nodes[parent], nodes)]
-
-  defp descendants(node, nodes) do
-    Enum.flat_map(node.children, fn
-      {:node, id} -> [nodes[id] | descendants(nodes[id], nodes)]
-      _text -> []
-    end)
-  end
-
   # The element right before `node` in its parent, if only space (or an
   # EEx control line) stands between them.
   defp previous_sibling(node, nodes) do
@@ -851,181 +813,4 @@ defmodule Portfolixir.Invariants.ControlBarLabelledControlsTest do
       [] -> nil
     end
   end
-
-  # --- a small HEEx reader: tags, their attributes, text and nesting ---
-
-  # Parses a template into %{id => node}; a node is %{id, tag, attrs, raw,
-  # line, parent, children}, children as {:node, id} and {:text, text}.
-  defp parse(body, first_line) do
-    root = %{id: 0, tag: :root, attrs: %{}, raw: "", line: first_line, parent: nil, children: []}
-
-    {nodes, _stack} =
-      body
-      |> tokens(first_line)
-      |> Enum.reduce({%{0 => root}, [0]}, fn token, {nodes, [top | _] = stack} ->
-        case token do
-          {:text, text} ->
-            {update_in(nodes[top].children, &(&1 ++ [{:text, text}])), stack}
-
-          {:close, tag} ->
-            {nodes, close(stack, nodes, tag)}
-
-          {:open, tag, raw, line, self_closing} ->
-            id = map_size(nodes)
-
-            node = %{
-              id: id,
-              tag: tag,
-              attrs: attrs(raw),
-              raw: raw,
-              line: line,
-              parent: top,
-              children: []
-            }
-
-            nodes =
-              nodes |> Map.put(id, node) |> update_in([top, :children], &(&1 ++ [{:node, id}]))
-
-            if self_closing or tag in @void, do: {nodes, stack}, else: {nodes, [id | stack]}
-        end
-      end)
-
-    nodes
-  end
-
-  defp close(stack, nodes, tag) do
-    case Enum.find_index(stack, &(&1 != 0 and nodes[&1].tag == tag)) do
-      nil -> stack
-      index -> Enum.drop(stack, index + 1)
-    end
-  end
-
-  defp tokens(body, line), do: tokens(body, line, [])
-
-  defp tokens("", _line, acc), do: Enum.reverse(acc)
-
-  defp tokens("<%!--" <> rest, line, acc), do: skip_to(rest, "--%>", line, acc)
-  defp tokens("<!--" <> rest, line, acc), do: skip_to(rest, "-->", line, acc)
-
-  defp tokens("<%" <> rest, line, acc) do
-    [code, rest] = String.split(rest, "%>", parts: 2)
-    line = line + count_lines(code)
-    # An expression's output counts as text; a block's `do`/`end` does not.
-    output? = String.starts_with?(code, "=") and not Regex.match?(~r/\b(do|->)\s*$/, code)
-    tokens(rest, line, if(output?, do: [{:text, "<%#{code}%>"} | acc], else: acc))
-  end
-
-  defp tokens("</" <> rest, line, acc) do
-    [tag, rest] = String.split(rest, ">", parts: 2)
-    tokens(rest, line + count_lines(tag), [{:close, String.trim(tag)} | acc])
-  end
-
-  defp tokens("<" <> rest, line, acc) do
-    case Regex.run(~r/^[A-Za-z.:][\w.:-]*/, rest) do
-      [tag] ->
-        {raw, rest} =
-          tag_body(binary_part(rest, byte_size(tag), byte_size(rest) - byte_size(tag)), "")
-
-        self_closing = String.ends_with?(raw, "/")
-        token = {:open, tag, "<" <> tag <> raw <> ">", line, self_closing}
-        tokens(rest, line + count_lines(raw), [token | acc])
-
-      nil ->
-        tokens(rest, line, [{:text, "<"} | acc])
-    end
-  end
-
-  defp tokens(body, line, acc) do
-    [text | _] = String.split(body, "<", parts: 2)
-    rest = binary_part(body, byte_size(text), byte_size(body) - byte_size(text))
-    tokens(rest, line + count_lines(text), [{:text, text} | acc])
-  end
-
-  defp skip_to(rest, marker, line, acc) do
-    [skipped, rest] = String.split(rest, marker, parts: 2)
-    tokens(rest, line + count_lines(skipped), acc)
-  end
-
-  # A tag's attributes up to its `>`, past quotes and `{...}` expressions
-  # (which may hold a `>`).
-  defp tag_body(">" <> rest, raw), do: {raw, rest}
-  defp tag_body("", raw), do: {raw, ""}
-
-  defp tag_body("\"" <> rest, raw) do
-    [quoted, rest] = String.split(rest, "\"", parts: 2)
-    tag_body(rest, raw <> "\"" <> quoted <> "\"")
-  end
-
-  defp tag_body("{" <> rest, raw) do
-    {expression, rest} = braces(rest, 1, "{")
-    tag_body(rest, raw <> expression)
-  end
-
-  defp tag_body(<<char::utf8, rest::binary>>, raw), do: tag_body(rest, raw <> <<char::utf8>>)
-
-  defp braces(rest, 0, acc), do: {acc, rest}
-  defp braces("", _depth, acc), do: {acc, ""}
-  defp braces("{" <> rest, depth, acc), do: braces(rest, depth + 1, acc <> "{")
-  defp braces("}" <> rest, depth, acc), do: braces(rest, depth - 1, acc <> "}")
-
-  defp braces("\"" <> rest, depth, acc) do
-    {string, rest} = string_body(rest, "")
-    braces(rest, depth, acc <> "\"" <> string <> "\"")
-  end
-
-  defp braces(<<char::utf8, rest::binary>>, depth, acc),
-    do: braces(rest, depth, acc <> <<char::utf8>>)
-
-  # An Elixir string inside an expression, past escapes; `#{...}` inside it
-  # holds no quote this reader needs to see.
-  defp string_body("\\" <> <<char::utf8, rest::binary>>, acc),
-    do: string_body(rest, acc <> "\\" <> <<char::utf8>>)
-
-  defp string_body("\"" <> rest, acc), do: {acc, rest}
-  defp string_body("", acc), do: {acc, ""}
-
-  defp string_body(<<char::utf8, rest::binary>>, acc),
-    do: string_body(rest, acc <> <<char::utf8>>)
-
-  # name="value", name={expression} and a bare name, read left to right
-  # past expressions; a value is compared as written.
-  defp attrs(raw) do
-    raw
-    |> String.replace(~r/^<[^\s>\/]+/, "")
-    |> read_attrs(%{})
-  end
-
-  defp read_attrs(rest, acc) do
-    rest = String.trim_leading(rest)
-
-    case Regex.run(~r/^([^\s=\/>{"]+)(=?)/, rest) do
-      [whole, name, "="] ->
-        value_and_rest = binary_part(rest, byte_size(whole), byte_size(rest) - byte_size(whole))
-        {value, rest} = attr_value(value_and_rest)
-        read_attrs(rest, Map.put(acc, name, value))
-
-      [whole, name, ""] ->
-        read_attrs(
-          binary_part(rest, byte_size(whole), byte_size(rest) - byte_size(whole)),
-          Map.put(acc, name, true)
-        )
-
-      nil ->
-        case rest do
-          "{" <> more -> more |> braces(1, "{") |> elem(1) |> read_attrs(acc)
-          "" -> acc
-          <<_::utf8, more::binary>> -> read_attrs(more, acc)
-        end
-    end
-  end
-
-  defp attr_value("\"" <> rest) do
-    [value, rest] = String.split(rest, "\"", parts: 2)
-    {value, rest}
-  end
-
-  defp attr_value("{" <> rest), do: braces(rest, 1, "{")
-  defp attr_value(rest), do: {"", rest}
-
-  defp count_lines(text), do: text |> String.graphemes() |> Enum.count(&(&1 == "\n"))
 end

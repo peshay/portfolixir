@@ -100,6 +100,7 @@ A test `use`s a case and imports the functions it needs with `only:`.
 | `read!/1`, `parse!/1`, `parse/1` | `Portfolixir.LibSource` | The sources of `lib/`, each read and parsed once a run. |
 | `defs/1`, `attributes/1`, `nodes/1`, `found?/2`, `unpipe/1`, `reaches/1`, `repo_call?/2` | `Portfolixir.LibSource` | A syntax tree's functions, attributes and nodes, whether it holds a node, a pipe as the call it stands for, the functions of its module each function runs, whether a node calls the repository. |
 | `references/1`, `resolve/1` | `Portfolixir.SourceAliases` | The modules a source names, its aliases resolved; its syntax tree with every module name written out. |
+| `templates/1`, `ancestors/2`, `descendants/2`, `classes/1` | `PortfolixirWeb.TemplateTree` | The `~H` templates of a source as trees of tags: what stands around a tag, what inside it, and its classes. |
 | `of/3` | `Portfolixir.SourceValues` | What an expression of a source can come to: its branches, variables, attributes and the module's own functions followed. |
 | `entries/1`, `hits/2`, `gates/1`, `tokens/1` | `Portfolixir.ScopeVocabulary` | The words that name a permanent non-goal or a gated capability, and where a name uses one. |
 | `tracked/0`, `known/0`, `texts/0` | `Portfolixir.RepositoryFiles` | The files git tracks; those and the new ones it does not ignore; the text files it tracks with what they hold, read in one go. |
