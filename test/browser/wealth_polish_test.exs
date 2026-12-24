@@ -134,6 +134,14 @@ defmodule PortfolixirWeb.Browser.WealthPolishTest do
   #
   # Acceptance criteria:
   # - It is muted in a badge in the gain's colour and in one in the loss's.
+  #
+  # And (#1055, board J2), in the section "Data quality":
+  # As a maintainer whose total has more than one finding,
+  # I want the notes not to touch,
+  # so that each reads as one finding.
+  #
+  # Acceptance criteria:
+  # - They stand one step of the spacing scale (--space-2) apart.
   test "at 1200 px the positions fit and the contributions choose their form by their block", %{
     base_url: base_url
   } do

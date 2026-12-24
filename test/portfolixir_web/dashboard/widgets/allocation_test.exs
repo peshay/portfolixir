@@ -341,6 +341,8 @@ defmodule PortfolixirWeb.Dashboard.Widgets.AllocationTest do
   #   names the day of the quote it is priced at, in the page's language.
   # - Without a quote the row says so, and how to get a hint.
   # - A target left behind by a move is „stale“ on the row it is about.
+  # - A quantity below zero, which no depot can hold, is named as what it is:
+  #   what an import left behind.
   test "a position's row says what is odd about it and what a trade would be" do
     unheld = [held: false, quantity: "0", target: "0.2", drift: "-216"]
     quoted = unheld ++ [trade: "-4.32", quote_date: ~D[2026-07-18]]
@@ -360,6 +362,10 @@ defmodule PortfolixirWeb.Dashboard.Widgets.AllocationTest do
       "This position target is stale: the security was moved or unassigned. It keeps counting " <>
         "under the category it was filed under until re-filed on the Classifications page."
 
+    debris =
+      "The derived holding quantity is negative — likely an unmodeled corporate action from an " <>
+        "imported history. Repair the security's transaction history."
+
     for {name, locale, view, changes, chips, drift, titles} <- [
           {"held", "en", nil, held, [], "340.00 EUR Sell ≈ 3.09 units", []},
           {"not held", "en", nil, quoted, ["not held"], "-216.00 EUR Buy ≈ 4.32 units",
@@ -370,7 +376,9 @@ defmodule PortfolixirWeb.Dashboard.Widgets.AllocationTest do
            "-216,00 EUR Kauf ≈ 4,32 Stück", ["zum Kurs vom 18.07.2026"]},
           {"no quote", "en", nil, unheld, ["not held", "no quote"], "-216.00 EUR", [add]},
           {"a stale target", "en", nil, held ++ [stale: true], ["stale target"],
-           "340.00 EUR Sell ≈ 3.09 units", [moved]}
+           "340.00 EUR Sell ≈ 3.09 units", [moved]},
+          {"below zero", "en", nil, [quantity: "-400", value: "-4000", share: "-0.4"],
+           ["negative quantity"], "—", [debris]}
         ] do
       Gettext.put_locale(PortfolixirWeb.Gettext, locale)
       position = position("Moon ETF", changes)

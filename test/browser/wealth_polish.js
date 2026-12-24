@@ -407,6 +407,22 @@ function flatMoneyErrors({ seen, muted }) {
     .map((m) => "a money figure of zero is " + m.money + " in a badge that " + m.tone + " draws " + m.badge + ", not " + muted);
 }
 
+// The data-quality notes: the distances from each to the one under it.
+function measureNoteGaps(page) {
+  return page.evaluate(() => {
+    const boxes = Array.from(document.querySelector("[data-role='dq-notes']").children).map((note) => note.getBoundingClientRect());
+    return {
+      gaps: boxes.slice(1).map((box, i) => Math.round((box.top - boxes[i].bottom) * 10) / 10 + "px"),
+      own: window.walk.computed("padding-left", "var(--space-2)")
+    };
+  });
+}
+
+function noteGapErrors({ gaps, own }) {
+  if (gaps.length === 0) return ["fewer than two data-quality notes, so their distance is not measured"];
+  return gaps.filter((gap) => gap !== own).map((gap) => "two data-quality notes stand " + gap + " apart, not " + own);
+}
+
 async function holdings(browser) {
   const errors = [];
   for (const locale of ["de", "en"]) {
@@ -476,7 +492,7 @@ async function holdings(browser) {
       const seen = await measureContribution(page, width);
       if (seen !== drawn) errors.push(locale + ": „Beitrag je Position“ draws its " + (seen || "nothing") + " at " + width + " px of its block, not its " + drawn);
     }
-    if (locale === "de") errors.push(...lineErrors(await measureLine(page)), ...flatMoneyErrors(await measureFlatMoney(page)));
+    if (locale === "de") errors.push(...lineErrors(await measureLine(page)), ...flatMoneyErrors(await measureFlatMoney(page)), ...noteGapErrors(await measureNoteGaps(page)));
     await leave(ctx);
   }
   if (errors.length > 0) throw new Error(errors.slice(0, 12).join("; "));

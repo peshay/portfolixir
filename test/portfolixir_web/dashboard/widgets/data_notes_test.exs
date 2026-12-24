@@ -1,13 +1,22 @@
 defmodule PortfolixirWeb.Dashboard.Widgets.DataNotesTest do
-  # The section „Datenhinweise“, drawn without a page from its findings. That
-  # Wealth finds a bond on two scales, and draws its notes in German, is
+  # The section „Datenhinweise“ and Wealth's "Data quality", without a page:
+  # what they find, and the notes drawn from it. How Wealth draws every finding
+  # is test/portfolixir_web/live/portfolio_data_quality_test.exs; that it finds
+  # a bond on two scales, and draws its notes in German,
   # test/portfolixir_web/live/bond_master_data_live_test.exs.
-  use ExUnit.Case, async: true
+  use Portfolixir.DataCase, async: true
 
   import Phoenix.Component, only: [sigil_H: 2]
   import Phoenix.LiveViewTest, only: [rendered_to_string: 1]
+
+  import Portfolixir.WorldFixtures,
+    only: [base_world: 0, buy!: 2, create_security!: 1, deliver_untraded!: 4, put_quote!: 3]
+
   import PortfolixirWeb.PageHelpers, only: [document: 1, text: 2]
 
+  alias Portfolixir.Actor
+  alias Portfolixir.Catalog
+  alias Portfolixir.Clock
   alias PortfolixirWeb.Dashboard.Widgets.DataNotes
 
   defp finding(id, name, direction, close, price, class \\ "bond") do
@@ -106,5 +115,71 @@ defmodule PortfolixirWeb.Dashboard.Widgets.DataNotesTest do
     %{valuation: nil, analysis: nil, negative: nil}
     |> Map.merge(Map.new(given))
     |> DataNotes.findings()
+  end
+
+  # User story (#779 and #610; PR #1102, review finding 4):
+  # As a maintainer who marks a holding retired because its listing ended,
+  # I want the findings about its price to stop naming it, as the lists they
+  # link to do,
+  # so that the remedy a finding names clears it.
+  #
+  # Acceptance criteria:
+  # - A holding is named where its quote is older than the threshold, with the
+  #   day of the quote, where it is valued at a trade, and where it has no
+  #   price; one quoted today nowhere.
+  # - Retired, it is named by none of the three. A missing exchange rate is
+  #   named still: the totals leave the position out all the same.
+  test "a retired holding leaves the findings about its price" do
+    world = base_world()
+    [today, yesterday, month_ago] = Enum.map([0, 1, 40], &Date.add(Clock.today(), -&1))
+    security = &create_security!([name: &1, ticker: nil] ++ &2)
+
+    fresh = security.("Fresh Co.", [])
+    buy!(world, fresh)
+    put_quote!(fresh, today, "110")
+
+    old = security.("Old Quote Co.", [])
+    buy!(world, old)
+    put_quote!(old, month_ago, "21")
+
+    traded = security.("Traded Co.", [])
+    buy!(world, traded)
+
+    dark = security.("Dark Co.", [])
+    deliver_untraded!(world, dark, "3", date: month_ago)
+
+    foreign = security.("Foreign Co.", currency: "USD")
+    deliver_untraded!(world, foreign, "5", date: month_ago)
+    put_quote!(foreign, yesterday, "120")
+
+    missing_fx = {1, ["Foreign Co. (120.00 USD)"]}
+
+    assert named() == %{
+             stale_priced: {1, ["Old Quote Co. (#{month_ago})"]},
+             trade_priced: {1, ["Traded Co."]},
+             no_price: {1, ["Dark Co."]},
+             missing_fx: missing_fx
+           }
+
+    for security <- [old, traded, dark, foreign],
+        do: {:ok, _} = Catalog.update_security(Actor.owner_ui(), security, %{is_retired: true})
+
+    assert named() ==
+             %{
+               stale_priced: {0, []},
+               trade_priced: {0, []},
+               no_price: {0, []},
+               missing_fx: missing_fx
+             }
+  end
+
+  # How many holdings each finding counts, and the names it prints.
+  defp named do
+    findings = nil |> DataNotes.read() |> DataNotes.findings()
+
+    Map.new(
+      ~w(stale_priced trade_priced no_price missing_fx)a,
+      &{&1, {findings[&1].count, findings[&1].names}}
+    )
   end
 end
