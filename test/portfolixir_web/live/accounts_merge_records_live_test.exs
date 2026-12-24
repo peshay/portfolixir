@@ -2,34 +2,47 @@ defmodule PortfolixirWeb.AccountsMergeRecordsLiveTest do
   # ADR-0050 §12's human view (Sprint 17 V1; board
   # ux-design-2026-10-01/02-merge-records, pick G2-A): the merge records as a
   # collapsed section at the end of Accounts & depots, every kind in one
-  # list, newest first, read-only. The list reads what GET /api/v1/merges
-  # carries (Portfolixir.Lifecycle.list_merges/1 and manifest_summary/1).
-  # Every name, identifier, amount and date is synthetic.
-  use PortfolixirWeb.ConnCase
+  # list, newest first, read-only. The words of each line are
+  # portfolio_accounts/merge_records_test.exs. Every name, identifier, amount
+  # and date is synthetic.
+  use PortfolixirWeb.ConnCase, async: true
 
-  import Phoenix.LiveViewTest
+  import Phoenix.LiveViewTest, only: [has_element?: 3]
+
+  import Portfolixir.WorldFixtures,
+    only: [
+      base_world: 1,
+      buy!: 3,
+      cash!: 2,
+      cash_transfer!: 5,
+      create_security!: 1,
+      deposit!: 3,
+      depot!: 3,
+      put_quote!: 3
+    ]
+
+  import PortfolixirWeb.PageHelpers,
+    only: [attribute: 3, document: 1, node!: 2, open: 2, text: 2, texts: 2]
 
   alias Portfolixir.Actor
-  alias Portfolixir.Catalog
-  alias Portfolixir.Catalog.Quotes
   alias Portfolixir.Clock
-  alias Portfolixir.Ledger
   alias Portfolixir.Lifecycle
-  alias Portfolixir.Lifecycle.Delete
   alias Portfolixir.Portfolios
+  alias PortfolixirWeb.Format
+
+  @agent Actor.api_token_rw("synthetic")
+  @owner Actor.owner_ui()
 
   setup do
-    {:ok, portfolio} =
-      Portfolios.create_portfolio(Actor.owner_ui(), %{name: "Main", base_currency_code: "EUR"})
-
-    %{portfolio: portfolio, today: Clock.today() |> Calendar.strftime("%d.%m.%Y")}
+    world = base_world(name: "Main", cash_name: "Checking", depot_name: "Depot 1")
+    Map.put(world, :today, Format.date(Clock.today(), "de"))
   end
 
   # User story:
   # As the operator who merged accounts, depots and securities over weeks,
   # I want one list of every merge at the end of Accounts & depots, newest
   # first, saying when, what kind, what went into what, what it did and
-  # who ran it,
+  # who ran it, and on a phone each as a two-line row,
   # so that I can read back what the merges did without asking the agent
   # (ADR-0050 §12; pick G2-A).
   #
@@ -38,88 +51,88 @@ defmodule PortfolixirWeb.AccountsMergeRecordsLiveTest do
   #   compatibility records, its list collapsed under "N Einträge · zuletzt
   #   <date>".
   # - One table for all three kinds, newest first: the date, the kind, the
-  #   source (muted, not struck) → the target (a link), the result in the
-  #   confirmation's own words, and "Operator" or "Agent".
+  #   source → the target (a link), the result in the confirmation's own
+  #   words, and "Operator" or "Agent".
+  # - Beside it one phone row per merge in the same order: the pair as the
+  #   name line, "date · kind · by" as the identifier line, and the same
+  #   result (UX-DR27).
   # - Read-only: no button, no form and no undo wording in the section.
   test "lists every merge newest first in one collapsed section", ctx do
-    giro = cash!(ctx.portfolio, "Girokonto")
-    old = cash!(ctx.portfolio, "Tagesgeld")
-    deposit!(ctx.portfolio, old, "100.00", ~D[2026-01-05])
-    deposit!(ctx.portfolio, old, "40.00", ~D[2026-01-06])
-    cash_merge = merge_cash!(Actor.api_token_rw("synthetic"), old, giro)
+    %{portfolio: portfolio, cash: checking, depot: depot} = ctx
+    [old, savings] = for name <- ["Savings (old)", "Savings"], do: cash!(portfolio, name)
 
-    depot_1 = depot!(ctx.portfolio, "Depot 1", giro)
-    depot_2 = depot!(ctx.portfolio, "Depot 2 (alt)", giro)
-    depot_merge = merge_depot!(Actor.owner_ui(), depot_2, depot_1)
+    for {amount, day} <- [{"100.00", 5}, {"40.00", 6}],
+        do: deposit!(%{ctx | cash: old}, amount, Date.new!(2026, 1, day))
 
-    target = security!("Alder Creek Timber Fund", "XS0000000017")
-    source = security!("Alder Creek Timber Fund Class B", "XS0000000025")
-    buy!(ctx.portfolio, depot_1, giro, source, "2", "10.00", ~D[2026-02-02])
+    cash_merge = merged!(@agent, :cash, old, savings)
+    depot_merge = merged!(@owner, :depot, depot!(portfolio, checking, "Depot 2 (old)"), depot)
 
-    {:ok, 1} =
-      Quotes.upsert_many(source.id, [
-        %{date: ~D[2026-02-02], close: "10.00", source: "portfolio_performance"}
-      ])
+    [target, source] =
+      for {name, isin} <- [
+            {"Alder Creek Timber Fund", "XM0000001011"},
+            {"Alder Creek Timber Fund Class B", "XM0000001029"}
+          ],
+          do: create_security!(name: name, ticker: nil, isin: isin)
 
-    security_merge =
-      merge_security!(Actor.api_token_rw("synthetic"), source, target, "keep_target_isin")
+    buy!(ctx, source, quantity: "2", price: "10.00", date: ~D[2026-02-02])
+    put_quote!(source, ~D[2026-02-02], "10.00")
+    security_merge = merged!(@agent, :security, source, target)
 
-    {:ok, view, _html} = live(ctx.conn, "/portfolios?locale=de")
+    view = open(ctx.conn, "/portfolios?locale=de")
 
-    html = render(view)
-    assert html =~ ~r/id="accounts-panel".*id="merge-records".*id="portfolio-admin"/s
+    ids = view |> document() |> Floki.find("[id]") |> Floki.attribute("id")
+    order = ["accounts-panel", "merge-records", "portfolio-admin"]
+    assert Enum.filter(ids, &(&1 in order)) == order
 
-    section = view |> element("#merge-records") |> render() |> Floki.parse_fragment!()
-    assert Floki.text(Floki.find(section, "h2")) =~ "Zusammenführungen"
+    section = section(view)
+    assert text(section, "h2") =~ "Zusammenführungen"
+    assert attribute(section, "details.section-disclosure", "open") == nil
 
-    [disclosure] = Floki.find(section, "details.section-disclosure")
-    assert Floki.attribute(disclosure, "open") == []
-
-    assert squish(Floki.find(disclosure, "[data-role='merge-records-summary']")) ==
+    assert text(section, "[data-role='merge-records-summary']") ==
              "3 Einträge · zuletzt #{ctx.today}"
+
+    result = ".merge-manifest > summary"
+
+    moved = [
+      "1 Buchung verschoben, 1 Kurs ergänzt",
+      "0 Buchungen verschoben",
+      "2 Buchungen verschoben"
+    ]
 
     rows = Floki.find(section, ".merge-records-table tbody tr")
 
-    assert Enum.map(rows, &(Floki.attribute(&1, "data-merge") |> hd())) ==
-             Enum.map([security_merge, depot_merge, cash_merge], &to_string(&1.id))
+    assert Enum.map(rows, fn row ->
+             {Floki.attribute(row, "data-merge"), text(row, ".cell-date"),
+              text(row, ".cell-kind"), text(row, ".merge-record__source"),
+              text(row, "a.merge-record__target"),
+              attribute(row, "a.merge-record__target", "href"), text(row, ".cell-actor")}
+           end) == [
+             {["#{security_merge.id}"], ctx.today, "Wertpapier", source.name, target.name,
+              "/securities/#{target.id}", "Agent"},
+             {["#{depot_merge.id}"], ctx.today, "Depot", "Depot 2 (old)", "Depot 1",
+              "#account-row-depot-#{depot.id}", "Operator"},
+             {["#{cash_merge.id}"], ctx.today, "Verrechnungskonto", "Savings (old)", "Savings",
+              "#account-row-cash-#{savings.id}", "Agent"}
+           ]
 
-    [security_row, depot_row, cash_row] = rows
+    assert Enum.map(rows, &text(&1, result)) == moved
 
-    assert squish(Floki.find(security_row, ".cell-date")) == ctx.today
-    assert squish(Floki.find(security_row, ".cell-kind")) == "Wertpapier"
+    phone_rows = Floki.find(section, "ul.merge-records__rows > li.phone-row")
 
-    assert squish(Floki.find(security_row, ".merge-record__source")) ==
-             "Alder Creek Timber Fund Class B"
+    assert Enum.map(phone_rows, fn row ->
+             {Floki.attribute(row, "data-merge"), text(row, ".phone-row__ids"), text(row, result)}
+           end) == [
+             {["#{security_merge.id}"], "#{ctx.today} · Wertpapier · Agent", Enum.at(moved, 0)},
+             {["#{depot_merge.id}"], "#{ctx.today} · Depot · Operator", Enum.at(moved, 1)},
+             {["#{cash_merge.id}"], "#{ctx.today} · Verrechnungskonto · Agent", Enum.at(moved, 2)}
+           ]
 
-    assert Floki.attribute(Floki.find(security_row, "a.merge-record__target"), "href") ==
-             ["/securities/#{target.id}"]
-
-    assert squish(Floki.find(security_row, ".merge-manifest > summary")) ==
-             "1 Buchung verschoben, 1 Kurs ergänzt"
-
-    assert squish(Floki.find(security_row, ".cell-actor")) == "Agent"
-
-    assert squish(Floki.find(depot_row, ".cell-kind")) == "Depot"
-    assert squish(Floki.find(depot_row, ".cell-actor")) == "Operator"
-
-    # A depot that held nothing had nothing to check, and says so.
-    assert depot_row |> Floki.find(".merge-manifest__counts dd") |> List.last() |> squish() ==
-             "nichts zu prüfen"
-
-    assert Floki.attribute(Floki.find(depot_row, "a.merge-record__target"), "href") ==
-             ["#account-row-depot-#{depot_1.id}"]
-
-    assert squish(Floki.find(cash_row, ".cell-kind")) == "Verrechnungskonto"
-    assert squish(Floki.find(cash_row, ".merge-record__source")) == "Tagesgeld"
-    assert squish(Floki.find(cash_row, "a.merge-record__target")) == "Girokonto"
-
-    assert squish(Floki.find(cash_row, ".merge-manifest > summary")) ==
-             "2 Buchungen verschoben"
+    assert phone_rows |> List.last() |> text(".phone-row__name") =~
+             ~r/^Savings \(old\) →? ?in Savings$/
 
     # Read-only (ADR-0050 §12): nothing in the section writes, and nothing
     # suggests a merge can be taken back.
-    assert Floki.find(section, "button") == []
-    assert Floki.find(section, "form") == []
+    assert Floki.find(section, "button, form") == []
     refute Floki.text(section) =~ ~r/rückgängig|undo/i
   end
 
@@ -127,65 +140,41 @@ defmodule PortfolixirWeb.AccountsMergeRecordsLiveTest do
   # As the operator reading what a merge did,
   # I want its result to open into the count per table, the choice I made
   # and the check the merge passed, in words,
-  # so that "6 removed" says what was removed and why (pick G2-A ③).
+  # so that "2 removed" says what was removed and why (pick G2-A ③).
   #
   # Acceptance criteria:
   # - The result's summary is the confirmation's phrase; the removed
   #   bookings are named per reason in the disclosure.
   # - Each table with a figure other than zero is a line with a fixed
-  #   German label; the choice and the check are lines of their own.
-  # - No manifest key reaches the screen.
+  #   German label; the choice and the check are lines of their own, and no
+  #   other line, so no manifest key, reaches the screen.
   test "a result opens into the counts per table, the choice and the check", ctx do
-    giro = cash!(ctx.portfolio, "Girokonto")
-    old = cash!(ctx.portfolio, "Tagesgeld (alt)")
-    deposit!(ctx.portfolio, old, "50.00", ~D[2026-03-02])
-    deposit!(ctx.portfolio, giro, "50.00", ~D[2026-03-02])
-    deposit!(ctx.portfolio, old, "70.00", ~D[2026-03-03])
-    transfer!(ctx.portfolio, old, giro, "20.00", ~D[2026-03-04])
+    old = cash!(ctx.portfolio, "Savings (old)")
+    for cash <- [old, ctx.cash], do: deposit!(%{ctx | cash: cash}, "50.00", ~D[2026-03-02])
+    deposit!(%{ctx | cash: old}, "70.00", ~D[2026-03-03])
+    cash_transfer!(ctx, old, ctx.cash, "20.00", ~D[2026-03-04])
+    merged!(@owner, :cash, old, ctx.cash)
 
-    {:ok, preview} = Lifecycle.preview_cash_merge(old.id, giro.id)
+    row =
+      ctx.conn
+      |> open("/portfolios?locale=de")
+      |> section()
+      |> node!(".merge-records-table tbody tr")
 
-    {:ok, _record, :applied} =
-      Lifecycle.merge_cash_account(Actor.owner_ui(), old.id, giro.id, %{
-        plan_digest: preview.plan_digest,
-        collapse_key_equal: true
-      })
-
-    {:ok, view, _html} = live(ctx.conn, "/portfolios?locale=de")
-
-    [row] =
-      view
-      |> element("#merge-records")
-      |> render()
-      |> Floki.parse_fragment!()
-      |> Floki.find(".merge-records-table tbody tr")
-
-    assert squish(Floki.find(row, ".merge-manifest > summary")) ==
-             "1 Buchung verschoben, 2 entfernt"
-
-    counts = Floki.find(row, ".merge-manifest__counts")
+    assert text(row, ".merge-manifest > summary") == "1 Buchung verschoben, 2 entfernt"
 
     lines =
-      Map.new(
-        Enum.zip(
-          counts |> Floki.find("dt") |> Enum.map(&squish/1),
-          counts |> Floki.find("dd") |> Enum.map(&squish/1)
-        )
+      Enum.zip(
+        texts(row, ".merge-manifest__counts dt"),
+        texts(row, ".merge-manifest__counts dd")
       )
 
-    assert lines["Buchungen"] ==
-             "1 verschoben · 1 Duplikat entfernt · 1 interne Umbuchung entfallen"
-
-    assert lines["Frühere Namen"] == "1 übernommen"
-    assert lines["Wahl"] == "gleiche Buchungen: als Duplikate entfernt"
-    assert lines["Prüfung"] =~ ~r/^Saldo an \d+ Tagen bestätigt$/
-
-    text = row |> Floki.find(".merge-manifest") |> Floki.text()
-
-    for key <- ~w(collapse_key_equal deleted_by_reason internal_transfer collapsed_duplicate
-                  dates_checked restated_anchors former_names transactions) do
-      refute text =~ key
-    end
+    assert lines == [
+             {"Buchungen", "1 verschoben · 1 Duplikat entfernt · 1 interne Umbuchung entfallen"},
+             {"Frühere Namen", "1 übernommen"},
+             {"Wahl", "gleiche Buchungen: als Duplikate entfernt"},
+             {"Prüfung", "Saldo an 4 Tagen bestätigt"}
+           ]
   end
 
   # User story:
@@ -200,35 +189,31 @@ defmodule PortfolixirWeb.AccountsMergeRecordsLiveTest do
   #   "jetzt in <survivor>" linking the live end of the chain.
   # - A target deleted since: "ein inzwischen gelöschtes Depot", no link.
   test "a later merge reads 'now in', a deleted target names its kind", ctx do
-    giro = cash!(ctx.portfolio, "Girokonto")
-    tagesgeld = cash!(ctx.portfolio, "Tagesgeld")
-    old = cash!(ctx.portfolio, "Tagesgeld (alt)")
-    first = merge_cash!(Actor.owner_ui(), old, tagesgeld)
-    merge_cash!(Actor.owner_ui(), tagesgeld, giro)
+    %{portfolio: portfolio} = ctx
 
-    depot_3 = depot!(ctx.portfolio, "Depot 3", giro)
-    depot_4 = depot!(ctx.portfolio, "Depot 4", giro)
-    gone = merge_depot!(Actor.owner_ui(), depot_3, depot_4)
+    [old, savings, reserve] =
+      for name <- ["Savings (old)", "Savings", "Reserve"], do: cash!(portfolio, name)
 
-    {:ok, _deleted} =
-      Delete.remove(Actor.owner_ui(), Portfolios.get_securities_account(depot_4.id))
+    first = merged!(@owner, :cash, old, savings)
+    merged!(@owner, :cash, savings, reserve)
 
-    {:ok, view, _html} = live(ctx.conn, "/portfolios?locale=de")
-    section = view |> element("#merge-records") |> render() |> Floki.parse_fragment!()
+    [depot_3, depot_4] = for n <- 3..4, do: depot!(portfolio, ctx.cash, "Depot #{n}")
+    gone = merged!(@owner, :depot, depot_3, depot_4)
+    survivor = Portfolios.get_securities_account(depot_4.id)
+    {:ok, _deleted} = Portfolios.delete_securities_account(@owner, survivor)
 
-    chained = Floki.find(section, ".merge-records-table tr[data-merge='#{first.id}']")
-    assert squish(Floki.find(chained, ".merge-record__target")) == "Tagesgeld"
+    section = ctx.conn |> open("/portfolios?locale=de") |> section()
+
+    chained = node!(section, ".merge-records-table tr[data-merge='#{first.id}']")
+    assert text(chained, ".merge-record__target") == "Savings"
     assert Floki.find(chained, "a.merge-record__target") == []
-    assert squish(Floki.find(chained, ".merge-record__later")) == "jetzt in Girokonto"
+    assert text(chained, ".merge-record__later") == "jetzt in Reserve"
 
-    assert Floki.attribute(Floki.find(chained, ".merge-record__later a"), "href") ==
-             ["#account-row-cash-#{giro.id}"]
+    assert attribute(chained, ".merge-record__later a", "href") ==
+             "#account-row-cash-#{reserve.id}"
 
-    deleted = Floki.find(section, ".merge-records-table tr[data-merge='#{gone.id}']")
-
-    assert squish(Floki.find(deleted, ".merge-record__target--deleted")) ==
-             "ein inzwischen gelöschtes Depot"
-
+    deleted = node!(section, ".merge-records-table tr[data-merge='#{gone.id}']")
+    assert text(deleted, ".merge-record__target--deleted") == "ein inzwischen gelöschtes Depot"
     assert Floki.find(deleted, "a") == []
   end
 
@@ -242,192 +227,57 @@ defmodule PortfolixirWeb.AccountsMergeRecordsLiveTest do
   # Acceptance criteria:
   # - The date in "zusammengeführt aus … · <date>" links
   #   /portfolios?merge=<record id>#merge-records.
-  # - That URL renders the section open and that record's result open.
+  # - That URL renders the section open and that record's result open, no
+  #   other, and names the record to the hook that brings it into view
+  #   (measured in test/browser/merge_dialogs_test.exs).
   test "the survivor's date opens its record in the list", ctx do
-    giro = cash!(ctx.portfolio, "Girokonto")
-    old = cash!(ctx.portfolio, "Tagesgeld")
-    other = cash!(ctx.portfolio, "Festgeld")
-    record = merge_cash!(Actor.owner_ui(), old, giro)
-    later = merge_cash!(Actor.owner_ui(), other, cash!(ctx.portfolio, "Sparkonto"))
+    [old, savings, fixed, reserve] =
+      for name <- ["Savings (old)", "Savings", "Fixed deposit", "Reserve"],
+          do: cash!(ctx.portfolio, name)
 
-    {:ok, view, _html} = live(ctx.conn, "/portfolios?locale=de")
+    record = merged!(@owner, :cash, old, savings)
+    merged!(@owner, :cash, fixed, reserve)
 
-    link = element(view, "#account-row-cash-#{giro.id} [data-role='account-merged-link']")
-    assert render(link) =~ ctx.today
-    assert render(link) =~ ~s(href="/portfolios?merge=#{record.id}#merge-records")
+    view = open(ctx.conn, "/portfolios?locale=de")
+    link = "#account-row-cash-#{savings.id} [data-role='account-merged-link']"
+    assert has_element?(view, link, ctx.today)
+    assert attribute(view, link, "href") == "/portfolios?merge=#{record.id}#merge-records"
 
-    {:ok, view, _html} = live(ctx.conn, "/portfolios?locale=de&merge=#{record.id}")
-    section = view |> element("#merge-records") |> render() |> Floki.parse_fragment!()
-
-    # The hook scrolls to the entry and focuses it (test/browser/merge_dialogs_test.exs).
+    section = ctx.conn |> open("/portfolios?locale=de&merge=#{record.id}") |> section()
     assert Floki.attribute(section, "phx-hook") == ["MergeFocus"]
     assert Floki.attribute(section, "data-focus") == ["#{record.id}"]
-    assert [_] = Floki.find(section, "details.section-disclosure[open]")
+    assert attribute(section, "details.section-disclosure", "open") != nil
 
-    assert [_] =
-             Floki.find(
-               section,
-               ".merge-records-table tr[data-merge] details.merge-manifest[open]"
-             )
-
-    assert [_] =
-             Floki.find(
-               section,
-               ".merge-records-table tr[data-merge='#{record.id}'] details.merge-manifest[open]"
-             )
-
-    assert Floki.find(
-             section,
-             ".merge-records-table tr[data-merge='#{later.id}'] details.merge-manifest[open]"
-           ) == []
+    assert section
+           |> Floki.find("[data-merge]")
+           |> Enum.filter(&(Floki.find(&1, "details.merge-manifest[open]") != []))
+           |> Floki.attribute("data-merge")
+           |> Enum.uniq() == ["#{record.id}"]
   end
 
-  # User story:
-  # As the operator on a phone,
-  # I want each merge as a two-line row — what went into what over date,
-  # kind and who — with its result opening full width beneath,
-  # so that nothing scrolls sideways at 390 px (UX-DR27; pick G2-A ④).
-  #
-  # Acceptance criteria:
-  # - Beside the table, one .phone-row per merge in the same order: the
-  #   pair as the name line, "date · kind · by" as the identifier line, and
-  #   the same result disclosure.
-  test "phone rows carry the pair over date, kind and who", ctx do
-    giro = cash!(ctx.portfolio, "Girokonto")
-    old = cash!(ctx.portfolio, "Tagesgeld")
-    record = merge_cash!(Actor.api_token_rw("synthetic"), old, giro)
+  # -- helpers ----------------------------------------------------------------
 
-    {:ok, view, _html} = live(ctx.conn, "/portfolios?locale=de")
+  defp section(view), do: node!(view, "#merge-records")
 
-    [row] =
-      view
-      |> element("#merge-records")
-      |> render()
-      |> Floki.parse_fragment!()
-      |> Floki.find("ul.merge-records__rows > li.phone-row")
+  # The merge as each context call makes it, equal bookings removed and the
+  # target's ISIN kept.
+  defp merged!(actor, kind, source, target) do
+    {preview, merge} =
+      case kind do
+        :cash -> {&Lifecycle.preview_cash_merge/2, &Lifecycle.merge_cash_account/4}
+        :depot -> {&Lifecycle.preview_depot_merge/2, &Lifecycle.merge_depot/4}
+        :security -> {&Lifecycle.preview_security_merge/2, &Lifecycle.merge_security/4}
+      end
 
-    assert Floki.attribute(row, "data-merge") == [to_string(record.id)]
-    assert squish(Floki.find(row, ".phone-row__name")) =~ ~r/^Tagesgeld\s*→?\s*in\s*Girokonto$/
-
-    assert squish(Floki.find(row, ".phone-row__ids")) ==
-             "#{ctx.today} · Verrechnungskonto · Agent"
-
-    assert [_] = Floki.find(row, "details.merge-manifest")
-  end
-
-  # -- helpers ---------------------------------------------------------------------
-
-  defp squish(nodes), do: nodes |> Floki.text() |> String.split() |> Enum.join(" ")
-
-  defp merge_cash!(actor, source, target) do
-    {:ok, preview} = Lifecycle.preview_cash_merge(source.id, target.id)
+    {:ok, plan} = preview.(source.id, target.id)
 
     {:ok, record, :applied} =
-      Lifecycle.merge_cash_account(actor, source.id, target.id, %{
-        plan_digest: preview.plan_digest
+      merge.(actor, source.id, target.id, %{
+        plan_digest: plan.plan_digest,
+        collapse_key_equal: true,
+        identity_choice: "keep_target_isin"
       })
 
     record
-  end
-
-  defp merge_depot!(actor, source, target) do
-    {:ok, preview} = Lifecycle.preview_depot_merge(source.id, target.id)
-
-    {:ok, record, :applied} =
-      Lifecycle.merge_depot(actor, source.id, target.id, %{plan_digest: preview.plan_digest})
-
-    record
-  end
-
-  defp merge_security!(actor, source, target, identity) do
-    {:ok, preview} = Lifecycle.preview_security_merge(source.id, target.id)
-
-    {:ok, record, :applied} =
-      Lifecycle.merge_security(actor, source.id, target.id, %{
-        plan_digest: preview.plan_digest,
-        identity_choice: identity
-      })
-
-    record
-  end
-
-  defp cash!(portfolio, name) do
-    {:ok, cash} =
-      Portfolios.create_cash_account(Actor.owner_ui(), %{
-        portfolio_id: portfolio.id,
-        name: name,
-        currency_code: "EUR"
-      })
-
-    cash
-  end
-
-  defp depot!(portfolio, name, cash) do
-    {:ok, depot} =
-      Portfolios.create_securities_account(Actor.owner_ui(), %{
-        portfolio_id: portfolio.id,
-        name: name,
-        cash_account_id: cash.id
-      })
-
-    depot
-  end
-
-  defp security!(name, isin) do
-    {:ok, security} =
-      Catalog.create_security(Actor.owner_ui(), %{
-        name: name,
-        isin: isin,
-        currency_code: "EUR",
-        asset_class: "etf"
-      })
-
-    security
-  end
-
-  defp deposit!(portfolio, account, amount, date) do
-    {:ok, tx} =
-      Ledger.create_transaction(Actor.owner_ui(), %{
-        portfolio_id: portfolio.id,
-        cash_account_id: account.id,
-        type: "deposit",
-        date: date,
-        gross_amount: amount,
-        currency_code: "EUR"
-      })
-
-    tx
-  end
-
-  defp transfer!(portfolio, from, to, amount, date) do
-    {:ok, tx} =
-      Ledger.create_transaction(Actor.owner_ui(), %{
-        portfolio_id: portfolio.id,
-        cash_account_id: from.id,
-        counter_cash_account_id: to.id,
-        type: "cash_transfer",
-        date: date,
-        gross_amount: amount,
-        currency_code: "EUR"
-      })
-
-    tx
-  end
-
-  defp buy!(portfolio, depot, cash, security, quantity, price, date) do
-    {:ok, tx} =
-      Ledger.create_transaction(Actor.owner_ui(), %{
-        portfolio_id: portfolio.id,
-        securities_account_id: depot.id,
-        cash_account_id: cash.id,
-        security_id: security.id,
-        type: "buy",
-        date: date,
-        quantity: quantity,
-        price: price,
-        currency_code: "EUR"
-      })
-
-    tx
   end
 end

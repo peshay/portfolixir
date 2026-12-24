@@ -4,51 +4,55 @@ defmodule PortfolixirWeb.SecuritiesMergeLiveTest do
   # one consequence line each, never preselected; the flow reuses G2-B's two
   # steps). The merge the page applies is the one the API applies
   # (Portfolixir.Lifecycle); what is pinned here is what the operator sees
-  # and sends. Every name, identifier, price and quantity is synthetic.
-  use PortfolixirWeb.ConnCase
+  # and sends. What the preview says of each refusal, setting and identifier
+  # is securities/merge_preview_test.exs. Every name, identifier, price and
+  # quantity is synthetic.
+  use PortfolixirWeb.ConnCase, async: true
 
   import Phoenix.LiveViewTest
-  import PortfolixirWeb.PageHelpers, only: [document: 1, text: 1]
+  import Portfolixir.MergeWorlds, only: [import_row!: 1]
+  import Portfolixir.StoredRows, only: [overwrite!: 2]
+
+  import Portfolixir.WorldFixtures,
+    only: [
+      base_world: 1,
+      bucket!: 1,
+      buy!: 3,
+      create_security!: 1,
+      delivery!: 6,
+      depot!: 3,
+      policy_rule!: 3,
+      put_quote!: 3,
+      view!: 2
+    ]
+
+  import PortfolixirWeb.ConnCase, only: [api_data: 1]
+
+  import PortfolixirWeb.PageHelpers,
+    only: [attribute: 3, document: 1, node!: 2, open: 2, text: 1, text: 2, texts: 2]
 
   alias Portfolixir.Actor
   alias Portfolixir.Buckets
   alias Portfolixir.Catalog
   alias Portfolixir.Clock
-  alias Portfolixir.Journal
   alias Portfolixir.Knowledge
-  alias Portfolixir.Ledger
-  alias Portfolixir.Ledger.Transaction
   alias Portfolixir.Lifecycle
-  alias Portfolixir.Portfolios
-  alias Portfolixir.Portfolios.PolicyRules
-  alias Portfolixir.Repo
+  alias PortfolixirWeb.Format
   alias PortfolixirWeb.MergeFlowsCase, as: MergeFlows
 
+  @owner Actor.owner_ui()
+  @dialog "#security-merge-dialog"
+  @confirm "#{@dialog} [data-role='merge-confirm']"
+  @fund "Meridian Global Equity ETF"
+
   setup do
-    {:ok, portfolio} =
-      Portfolios.create_portfolio(Actor.owner_ui(), %{name: "Main", base_currency_code: "EUR"})
+    world = base_world(name: "Main", cash_name: "Checking", depot_name: "Depot 1")
 
-    {:ok, cash} =
-      Portfolios.create_cash_account(Actor.owner_ui(), %{
-        portfolio_id: portfolio.id,
-        name: "Girokonto",
-        currency_code: "EUR"
-      })
-
-    {:ok, depot} =
-      Portfolios.create_securities_account(Actor.owner_ui(), %{
-        portfolio_id: portfolio.id,
-        cash_account_id: cash.id,
-        name: "Depot 1"
-      })
-
-    %{
-      portfolio: portfolio,
-      cash: cash,
-      depot: depot,
-      target: security!("Meridian Global Equity ETF", isin: "XS0000000017"),
-      source: security!("Meridian Global Equity ETF", isin: "XS0000000025")
-    }
+    Map.merge(world, %{
+      target: security!(@fund, isin: "XM0000000013"),
+      source: security!(@fund, isin: "XM0000000021"),
+      today: Clock.today()
+    })
   end
 
   # User story:
@@ -69,50 +73,47 @@ defmodule PortfolixirWeb.SecuritiesMergeLiveTest do
   #   disabled and names its reason; the only legal target is chosen.
   # - "Continue to preview" goes on to step 2.
   test "step 1 searches the target and names why a candidate cannot take the history", ctx do
-    buy!(ctx, ctx.source, "5", "110.00", ~D[2025-02-10])
-    buy!(ctx, ctx.target, "10", "100.00", ~D[2025-01-10])
-    buy!(ctx, ctx.target, "2", "120.00", ~D[2025-07-01])
-    usd = security!("Meridian Global Equity ETF USD", isin: "XS0000000033", currency: "USD")
-    bench = security!("Meridian World Index", isin: "XS0000000066", benchmark: true)
+    %{source: source, target: target} = ctx
+    bought!(ctx, source, "5", "110.00", ~D[2025-02-10])
+    bought!(ctx, target, "10", "100.00", ~D[2025-01-10])
+    bought!(ctx, target, "2", "120.00", ~D[2025-07-01])
+    usd = security!("Meridian Global Equity ETF USD", isin: "XM0000000039", currency: "USD")
+    bench = security!("Meridian World Index", isin: "XM0000000062")
+    {:ok, _} = Catalog.update_security(@owner, bench, %{is_benchmark: true})
 
-    {:ok, view, _html} = live(ctx.conn, "/securities")
-    open_menu(view, ctx.source)
+    view = open(ctx.conn, "/securities")
+    open_menu(view, source)
 
-    menu = view |> element("#row-menu-#{ctx.source.id}") |> render()
-    assert menu =~ ~r/Mark as benchmark.*Merge into….*Delete/s
+    assert text(view, "#row-menu-#{source.id}") =~ ~r/Mark as benchmark.*Merge into….*Delete/
     refute has_element?(view, "[data-role='menu-merge'].row-context-menu__item--danger")
+    view |> element("#row-menu-#{source.id} [data-role='menu-merge']") |> render_click()
 
-    view |> element("#row-menu-#{ctx.source.id} [data-role='menu-merge']") |> render_click()
+    assert text(view, "#{@dialog} h2") == "Merge #{@fund} Step 1 of 2 · Target"
 
-    assert has_element?(view, "#security-merge-dialog h2", "Merge Meridian Global Equity ETF")
-    assert has_element?(view, "#security-merge-dialog", "Step 1 of 2 · Target")
+    assert said(view, "merge-route") =~
+             "XM0000000021 · EUR · 1 booking · created #{Date.to_iso8601(ctx.today)}"
 
-    assert view |> element("#security-merge-dialog [data-role='merge-route']") |> render() =~
-             "XS0000000025 · EUR · 1 booking · created #{Date.to_iso8601(Clock.today())}"
-
-    refute has_element?(view, "#security-merge-dialog [data-role='merge-target']")
-
+    assert merge_targets(view) == []
     search(view, "Meridian")
 
-    refute has_element?(view, "#merge-target-#{ctx.source.id}")
-    assert has_element?(view, "#merge-target-#{ctx.target.id}:not([disabled])[checked]")
+    assert Enum.sort(merge_targets(view)) ==
+             Enum.sort(["#{target.id}", "#{usd.id}", "#{bench.id}"])
 
-    assert view |> element("[data-role='merge-target'][data-id='#{ctx.target.id}']") |> render() =~
-             "2 bookings"
+    assert has_element?(view, "#merge-target-#{target.id}:not([disabled])[checked]")
 
-    assert has_element?(view, "#merge-target-#{usd.id}[disabled]")
-    assert has_element?(view, "#merge-target-#{bench.id}[disabled]")
+    for {security, disabled?, words} <- [
+          {target, false, "2 bookings"},
+          {usd, true, "different currency"},
+          {bench, true, "only one of the two is a benchmark"}
+        ] do
+      assert has_element?(view, "#merge-target-#{security.id}[disabled]") == disabled?
+      assert has_element?(view, "[data-role='merge-target'][data-id='#{security.id}']", words)
+    end
 
-    assert view |> element("[data-role='merge-target'][data-id='#{usd.id}']") |> render() =~
-             "different currency"
+    assert has_element?(view, @dialog, "Not selectable (2)")
 
-    assert view |> element("[data-role='merge-target'][data-id='#{bench.id}']") |> render() =~
-             "only one of the two is a benchmark"
-
-    assert has_element?(view, "#security-merge-dialog", "Not selectable (2)")
-
-    view |> element("#security-merge-dialog [data-role='merge-continue']") |> render_click()
-    assert has_element?(view, "#security-merge-dialog", "Step 2 of 2 · Preview")
+    click(view, "merge-continue")
+    assert has_element?(view, @dialog, "Step 2 of 2 · Preview")
   end
 
   # User story (UX-DR26, a cut list says so; the search's cap of 25):
@@ -135,266 +136,185 @@ defmodule PortfolixirWeb.SecuritiesMergeLiveTest do
   # - What the step chose for a narrow search it lets go when the next one is
   #   cut; the operator's own pick stays through both.
   test "step 1 says that a search over the cap is cut, and chooses nothing from it", ctx do
+    %{source: source, target: target} = ctx
     for i <- 11..34, do: security!("Meridian Global Note #{i}", currency: "USD")
 
-    {:ok, view, _html} = live(ctx.conn, "/securities")
-    open_target_search(view, ctx.source)
+    chosen = "#{@dialog} input[type='radio'][checked]"
+    cut = "#{@dialog} [data-role='merge-cut']"
+    waiting = "#{@dialog} [data-role='merge-continue'][disabled]"
+
+    view = open(ctx.conn, "/securities")
+    open_target_search(view, source)
     search(view, "Meridian")
 
     assert length(merge_targets(view)) == 25
-    refute has_element?(view, "#security-merge-dialog [data-role='merge-cut']")
-    assert has_element?(view, "#merge-target-#{ctx.target.id}[checked]")
+    refute has_element?(view, cut)
+    assert has_element?(view, "#merge-target-#{target.id}[checked]")
 
-    last = security!("Meridian Global Zone ETF", isin: "XS0000000041")
-
-    {:ok, view, _html} = live(ctx.conn, "/securities")
-    open_target_search(view, ctx.source)
+    last = security!("Meridian Global Zone ETF", isin: "XM0000000047")
     search(view, "Meridian")
 
     assert length(merge_targets(view)) == 25
     refute "#{last.id}" in merge_targets(view)
 
-    assert has_element?(
-             view,
-             "#security-merge-dialog [data-role='merge-cut']",
+    assert text(view, cut) ==
              "More than 25 securities match; the first 25 by name are shown, " <>
                "and a narrower search finds the rest."
-           )
 
-    refute has_element?(view, "#security-merge-dialog input[type='radio'][checked]")
-    assert has_element?(view, "#security-merge-dialog [data-role='merge-continue'][disabled]")
+    refute has_element?(view, chosen)
+    assert has_element?(view, waiting)
 
     search(view, "Meridian Global Zone")
     assert merge_targets(view) == ["#{last.id}"]
-    refute has_element?(view, "#security-merge-dialog [data-role='merge-cut']")
+    refute has_element?(view, cut)
     assert has_element?(view, "#merge-target-#{last.id}[checked]")
 
-    search(view, "Meridian Global Equity")
-    assert has_element?(view, "#merge-target-#{ctx.target.id}[checked]")
+    search(view, @fund)
+    assert has_element?(view, "#merge-target-#{target.id}[checked]")
     search(view, "Meridian")
-    assert has_element?(view, "#security-merge-dialog [data-role='merge-cut']")
-    refute has_element?(view, "#security-merge-dialog input[type='radio'][checked]")
-    assert has_element?(view, "#security-merge-dialog [data-role='merge-continue'][disabled]")
+    assert has_element?(view, cut)
+    refute has_element?(view, chosen)
+    assert has_element?(view, waiting)
 
-    view
-    |> element("#security-merge-dialog [data-role='merge-target-form']")
-    |> render_change(%{merge: %{target_id: ctx.target.id}})
+    pick(view, target)
 
-    for query <- ["Meridian Global Equity", "Meridian"] do
+    for query <- [@fund, "Meridian"] do
       search(view, query)
-      assert has_element?(view, "#merge-target-#{ctx.target.id}[checked]")
+      assert has_element?(view, "#merge-target-#{target.id}[checked]")
     end
   end
 
-  # User story:
+  # User story (with Sprint 23 V2, #957, board 01 ①b, the empty state; the
+  # closing act's UAT-2; and Sprint 40 P3, #1603; R-048, the parity pin):
   # As the operator repairing a duplicate that carries a second ISIN and a
   # second copy of the history,
   # I want the preview of exactly that pair to ask which ISIN stays, as two
   # cards each saying what becomes of the other, nothing preselected, and
-  # what to do with the equal bookings,
+  # what to do with the equal bookings, over a holdings sum that is the one
+  # the agent reads for the same pair,
   # so that I make both decisions myself and see their consequence where I
   # make them (pick G3 = A, ADR-0050 §8, §9).
   #
-  # Acceptance criteria:
-  # - Source and target stand as two cards, the source's role "Source ·
-  #   deleted", each with its ISIN and bookings.
-  # - "ISIN afterwards" offers "Keep XS…01" and "Adopt XS…02", each with one
-  #   consequence line; neither is checked.
-  # - Holdings read as a sum, with the figure if the equal bookings go.
-  # - The counts name the moved bookings, the equal ones, the quotes that
-  #   fill gaps and the days both have a quote; the colliding manual quote
-  #   is listed with both closes.
-  # - The confirm is disabled with both missing choices named; choosing
-  #   "Adopt" shows the date of the ISIN change prefilled with today.
-  test "step 2 asks for the ISIN and the duplicates, nothing preselected", ctx do
-    buy!(ctx, ctx.target, "10", "100.00", ~D[2025-01-10])
-    buy!(ctx, ctx.target, "2", "120.00", ~D[2025-07-01])
-    buy!(ctx, ctx.source, "2", "120.00", ~D[2025-07-01])
-    buy!(ctx, ctx.source, "3", "105.00", ~D[2025-02-12])
-    quote!(ctx.target, ~D[2025-12-31], "71.40")
-    quote!(ctx.source, ~D[2025-12-31], "71.55")
-    quote!(ctx.source, ~D[2026-01-02], "72.00")
-
-    {:ok, view, _html} = live(ctx.conn, "/securities")
-    to_preview(view, ctx.source, ctx.target)
-
-    pair = view |> element("#security-merge-dialog [data-role='merge-pair']") |> render()
-    assert pair =~ "Source · deleted"
-    assert pair =~ "Target · stays"
-    assert pair =~ "XS0000000025"
-    assert pair =~ "XS0000000017"
-
-    identity = view |> element("#security-merge-dialog [data-role='merge-identity-choice']")
-    html = render(identity)
-    assert html =~ "ISIN afterwards"
-    assert html =~ "Keep XS0000000017"
-    assert html =~ "XS0000000025 becomes a former ISIN of this security."
-    assert html =~ "Adopt XS0000000025"
-
-    assert html =~
-             "XS0000000017 becomes a former ISIN; the target carries XS0000000025 afterwards."
-
-    refute has_element?(view, "#security-merge-dialog input[name='merge[identity]'][checked]")
-    refute has_element?(view, "#security-merge-dialog input[name='merge[isin_changed_on]']")
-
-    # Each figure inside its own term (review finding M-6), not anywhere in
-    # the block.
-    sum = view |> element("#security-merge-dialog [data-role='merge-identity']") |> render()
-
-    assert [source_term, target_term, result_term] =
-             Regex.scan(~r/<b class="num">([^<]*)<small>/, sum, capture: :all_but_first)
-
-    assert {source_term, target_term, result_term} == {["5"], ["12"], ["17"]}
-    assert sum =~ "15 shares if the equal booking is removed"
-
-    # The equal bookings have a two-line form under 720 px beside the table
-    # (the closing act, DC-10), so where each stands never scrolls away.
-    assert has_element?(view, "[data-role='merge-pairs'] .merge-wide table.merge-table")
-
-    pair_line =
-      view |> element("[data-role='merge-pairs'] .merge-lines.merge-narrow li") |> render()
-
-    assert pair_line =~ "2025-07-01"
-    assert pair_line =~ "Depot 1"
-
-    counts = view |> element("#security-merge-dialog [data-role='merge-counts']") |> render()
-    assert counts =~ ~r/<dt>2<\/dt>\s*<dd>\s*bookings move to the target/
-    assert counts =~ ~r/<dt>1<\/dt>\s*<dd>\s*booking is equal in both securities/
-    assert counts =~ ~r/<dt>1<\/dt>\s*<dd>\s*quote of the source fills a gap in the target/
-    assert counts =~ ~r/<dt>1<\/dt>\s*<dd>\s*day with a quote in both — the target&#39;s applies/
-
-    quotes =
-      view |> element("#security-merge-dialog [data-role='merge-quote-collisions']") |> render()
-
-    assert quotes =~ "2025-12-31"
-    assert quotes =~ "71.40"
-    assert quotes =~ "71.55"
-
-    refute has_element?(view, "#security-merge-dialog input[name='merge[collapse]'][checked]")
-    assert has_element?(view, "#security-merge-dialog [data-role='merge-confirm'][disabled]")
-
-    assert view |> element("#security-merge-dialog [data-role='merge-why']") |> render() =~
-             "Choice for the ISIN missing · Choice for the equal booking missing"
-
-    choose(view, %{identity: "adopt_source_isin"})
-
-    assert has_element?(
-             view,
-             "#security-merge-dialog input[name='merge[isin_changed_on]'][value='#{Date.to_iso8601(Clock.today())}']"
-           )
-
-    assert has_element?(view, "#security-merge-dialog [data-role='merge-confirm'][disabled]")
-    choose(view, %{identity: "adopt_source_isin", collapse: "true"})
-    refute has_element?(view, "#security-merge-dialog [data-role='merge-confirm'][disabled]")
-
-    # The result follows the choice (the closing act, UAT-2; DESIGN G2-B),
-    # and the line under it names the other answer's figure.
-    sum = view |> element("#security-merge-dialog [data-role='merge-identity']") |> render()
-
-    assert [_source, _target, ["15"]] =
-             Regex.scan(~r/<b class="num">([^<]*)<small>/, sum, capture: :all_but_first)
-
-    assert sum =~ "17 shares if the equal booking is kept (+2)"
-
-    assert has_element?(
-             view,
-             "#security-merge-dialog [data-role='merge-confirm']",
-             "Merge into Meridian Global Equity ETF"
-           )
-  end
-
-  # User story (Sprint 40 P3, #1603; R-048, the parity pin):
-  # As the owner who does not read code,
-  # I want the holdings sum of the security merge preview held against the
-  # merge preview the agent reads for the same pair,
-  # so that the shares the dialog says the target holds afterwards, either
-  # way, cannot drift from the API's outcomes.
-  #
   # Acceptance criteria (the registry rows `securities/merge_preview.ex`
   # holdings/2, sum/2 and body/1 in page_figures_have_a_twin_test.exs):
-  # - Period: holdings as of today, every booking counted from its date.
-  # - The target is held in Depot 1 and in a second depot the source does
-  #   not hold; the two share one equal buy in Depot 1.
-  # - Source and Target equal each side's quantity over every depot in
-  #   GET /api/v1/holdings/by_security.
-  # - "Holdings afterwards" (keep both) equals the target's holdings outside
-  #   the source's depots plus the "false" outcome's positions[] after
-  #   quantities, summed; the alternative line's figure the same with the
-  #   "true" outcome; its difference equals the two outcomes' after sums
-  #   apart (GET /api/v1/securities/:id/merge_preview).
-  test "the holdings sum and its difference are the merge preview's outcomes", ctx do
-    {:ok, second} =
-      Portfolios.create_securities_account(Actor.owner_ui(), %{
-        portfolio_id: ctx.portfolio.id,
-        cash_account_id: ctx.cash.id,
-        name: "Depot 2"
-      })
+  # - Source and target stand as two cards, the source's role "Source ·
+  #   deleted", each with its ISIN.
+  # - "ISIN afterwards" offers "Keep XS…17" and "Adopt XS…25", each with one
+  #   consequence line; neither is checked.
+  # - Period: holdings as of today, every booking counted from its date. The
+  #   target is held in Depot 1 and in a second depot the source does not
+  #   hold; the two share one equal buy in Depot 1. Source and Target equal
+  #   each side's quantity over every depot in GET
+  #   /api/v1/holdings/by_security. "Holdings afterwards" equals the
+  #   target's holdings outside the source's depots plus the outcome's
+  #   positions[] after quantities, summed (GET
+  #   /api/v1/securities/:id/merge_preview): "keep both" until the
+  #   duplicates are to go, the line under it the other outcome with the
+  #   difference of the two.
+  # - The counts name the moved bookings, the equal one, the quote that
+  #   fills a gap and the day both have a quote; the colliding manual quote
+  #   is listed with both closes. The equal booking has a two-line form
+  #   under 720 px beside the table (DC-10).
+  # - With flow_changes empty, one basis line says that no external flow
+  #   moves, and there is no flow section.
+  # - The confirm is disabled with both missing choices named; choosing
+  #   "Adopt" shows the date of the ISIN change prefilled with today.
+  test "the preview asks for the ISIN and the duplicates, and its sum is the API's", ctx do
+    %{source: source, target: target} = ctx
+    second = depot!(ctx.portfolio, ctx.cash, "Depot 2")
 
-    buy!(ctx, ctx.target, "12.5", "100.00", ~D[2025-01-10])
-    buy!(%{ctx | depot: second}, ctx.target, "3.25", "104.00", ~D[2025-01-20])
-    buy!(ctx, ctx.target, "2", "120.00", ~D[2025-07-01])
-    buy!(ctx, ctx.source, "2", "120.00", ~D[2025-07-01])
-    buy!(ctx, ctx.source, "4.75", "105.00", ~D[2025-02-12])
+    for {world, security, quantity, price, date} <- [
+          {ctx, target, "12.5", "100.00", ~D[2025-01-10]},
+          {%{ctx | depot: second}, target, "3.25", "104.00", ~D[2025-01-20]},
+          {ctx, target, "2", "120.00", ~D[2025-07-01]},
+          {ctx, source, "2", "120.00", ~D[2025-07-01]},
+          {ctx, source, "4.75", "105.00", ~D[2025-02-12]}
+        ],
+        do: bought!(world, security, quantity, price, date)
 
-    {:ok, view, _html} = live(ctx.conn, "/securities")
-    to_preview(view, ctx.source, ctx.target)
+    put_quote!(target, ~D[2025-12-31], "71.40")
+    put_quote!(source, ~D[2025-12-31], "71.55")
+    put_quote!(source, ~D[2026-01-02], "72.00")
 
-    identity = view |> element("#security-merge-dialog [data-role='merge-identity']") |> render()
+    api = api_data(api_path(source, target))["outcome_by_collapse_key_equal"]
 
-    [[source], [target], [keep]] =
-      Regex.scan(~r/<b class="num">([^<]*)<small>/, identity, capture: :all_but_first)
+    held =
+      for row <- api_data("/api/v1/holdings/by_security")["holdings"],
+          into: %{},
+          do: {row["security_id"], Decimal.new(row["quantity"])}
 
-    [_all, collapsed, difference] =
-      Regex.run(~r/([\d.,]+) shares if the equal booking is removed \(([^)]*)\)/, identity)
-
-    api = fn path ->
-      ctx.conn
-      |> recycle()
-      |> put_req_header("accept", "application/json")
-      |> put_req_header("authorization", "Bearer test-api-token")
-      |> get(path)
-      |> json_response(200)
-      |> Map.fetch!("data")
+    sum = fn outcome, side ->
+      for %{^side => %{"quantity" => quantity}} <- api[outcome]["positions"],
+          reduce: Decimal.new(0) do
+        total -> Decimal.add(total, quantity)
+      end
     end
 
-    holdings =
-      api.("/api/v1/holdings/by_security")
-      |> Map.fetch!("holdings")
-      |> Map.new(&{&1["security_id"], Decimal.new(&1["quantity"])})
-
-    outcomes =
-      api.("/api/v1/securities/#{ctx.source.id}/merge_preview?target_id=#{ctx.target.id}")
-      |> Map.fetch!("outcome_by_collapse_key_equal")
-
-    side = fn outcome, key ->
-      outcomes[outcome]["positions"]
-      |> Enum.flat_map(&List.wrap(&1[key] && Decimal.new(&1[key]["quantity"])))
-      |> Enum.reduce(Decimal.new(0), &Decimal.add/2)
-    end
-
-    elsewhere = Decimal.sub(holdings[ctx.target.id], side.("false", "target"))
-    keep_twin = Decimal.add(elsewhere, side.("false", "after"))
-    collapsed_twin = Decimal.add(elsewhere, side.("true", "after"))
-
-    assert Decimal.equal?(dec(source), holdings[ctx.source.id])
-    assert Decimal.equal?(dec(target), holdings[ctx.target.id])
-    assert Decimal.equal?(dec(keep), keep_twin)
-    assert Decimal.equal?(dec(collapsed), collapsed_twin)
-
-    assert Decimal.equal?(
-             dec(difference),
-             Decimal.sub(side.("true", "after"), side.("false", "after"))
-           )
+    elsewhere = Decimal.sub(held[target.id], sum.("false", "target"))
+    [keep, collapsed] = for key <- ~w(false true), do: Decimal.add(elsewhere, sum.(key, "after"))
 
     # The world's own figures: 6.75 + 17.75 = 24.5, and 22.5 without the
     # equal buy; the second depot's 3.25 is in both.
-    assert {source, target, keep, collapsed, difference} ==
-             {"6.75", "17.75", "24.5", "22.5", "-2"}
+    assert Enum.map([held[source.id], held[target.id], elsewhere, keep, collapsed], &plain/1) ==
+             ~w(6.75 17.75 3.25 24.5 22.5)
 
-    assert Decimal.equal?(elsewhere, Decimal.new("3.25"))
+    view = open(ctx.conn, "/securities")
+    to_preview(view, source, target)
+
+    for part <- ["Source · deleted", "XM0000000021", "Target · stays", "XM0000000013"],
+        do: assert(said(view, "merge-pair") =~ part)
+
+    assert said(view, "merge-identity-choice") =~
+             "Keep XM0000000013 the target's ISIN " <>
+               "XM0000000021 becomes a former ISIN of this security. " <>
+               "Adopt XM0000000021 the source's ISIN " <>
+               "XM0000000013 becomes a former ISIN; the target carries XM0000000021 afterwards."
+
+    for name <- ~w(identity collapse),
+        do: refute(has_element?(view, "#{@dialog} input[name='merge[#{name}]'][checked]"))
+
+    refute has_element?(view, "#{@dialog} input[name='merge[isin_changed_on]']")
+
+    assert said(view, "merge-identity") ==
+             "Source 6.75 shares + + Target 17.75 shares = = Holdings afterwards 24.5 shares 22.5 shares if the equal booking is removed (-2)"
+
+    assert has_element?(view, "[data-role='merge-pairs'] .merge-wide table.merge-table")
+
+    assert text(view, "[data-role='merge-pairs'] .merge-lines.merge-narrow li") =~
+             ~r/^2025-07-01 · Buy .*Depot 1/
+
+    counts = "#{@dialog} [data-role='merge-counts']"
+
+    assert Enum.zip(texts(view, "#{counts} dt"), texts(view, "#{counts} dd")) == [
+             {"2", "bookings move to the target"},
+             {"1", "booking is equal in both securities — choice below"},
+             {"1", "quote of the source fills a gap in the target"},
+             {"1", "day with a quote in both — the target's applies — 1 of them manual, table"}
+           ]
+
+    assert said(view, "merge-quote-collisions") =~ ~r/2025-12-31 71\.40 .*71\.55/
+
+    assert MergeFlows.api_flow_changes(api_path(source, target)) == []
+    MergeFlows.assert_empty(view, @dialog)
+
+    assert has_element?(view, "#{@confirm}[disabled]")
+
+    assert said(view, "merge-why") ==
+             "Choice for the ISIN missing · Choice for the equal booking missing"
+
+    choose(view, %{identity: "adopt_source_isin"})
+    changed_on = "#{@dialog} input[name='merge[isin_changed_on]']"
+    assert attribute(view, changed_on, "value") == Date.to_iso8601(ctx.today)
+    assert has_element?(view, "#{@confirm}[disabled]")
+
+    choose(view, %{identity: "adopt_source_isin", collapse: "true"})
+
+    assert said(view, "merge-identity") =~
+             "Holdings afterwards 22.5 shares 24.5 shares if the equal booking is kept (+2)"
+
+    refute has_element?(view, "#{@confirm}[disabled]")
+    assert has_element?(view, @confirm, "Merge into #{@fund}")
   end
-
-  defp dec(text), do: text |> String.replace(",", "") |> Decimal.new()
 
   # User story (Sprint 40 P3, #1603; R-048, the parity pin):
   # As the owner who does not read code,
@@ -422,132 +342,69 @@ defmodule PortfolixirWeb.SecuritiesMergeLiveTest do
   # is the cash moved, 350.97. The assertions below state the difference as
   # it stands.
   test "an equal booking's amount is the stored booking's", ctx do
-    imported = %{date: ~D[2025-03-03], quantity: "10", price: "150.37", fees: "2.50"}
+    %{source: source, target: target} = ctx
 
     [_target, {source_imported, source_api_buy}] =
-      for security <- [ctx.target, ctx.source] do
-        imported_buy = import_booking!(ctx, security, Map.put(imported, :gross_amount, "1506.20"))
-
-        {:ok, api_buy} =
-          Ledger.create_transaction(Actor.owner_ui(), %{
+      for security <- [target, source] do
+        imported =
+          import_row!(%{
             portfolio_id: ctx.portfolio.id,
             securities_account_id: ctx.depot.id,
             cash_account_id: ctx.cash.id,
             security_id: security.id,
             type: "buy",
-            date: ~D[2025-06-02],
-            quantity: "3.5",
-            price: "99.99",
-            fees: "1.00",
-            taxes: "0",
+            date: ~D[2025-03-03],
+            quantity: "10",
+            price: "150.37",
+            fees: "2.50",
+            gross_amount: "1506.20",
             currency_code: "EUR"
           })
 
-        {imported_buy, api_buy}
+        by_api =
+          buy!(ctx, security, quantity: "3.5", price: "99.99", fees: "1.00", date: ~D[2025-06-02])
+
+        {imported, by_api}
       end
 
-    {:ok, view, _html} = live(ctx.conn, "/securities")
-    to_preview(view, ctx.source, ctx.target)
+    view = open(ctx.conn, "/securities")
+    to_preview(view, source, target)
 
     amounts =
-      view
-      |> element("[data-role='merge-pairs'] .merge-wide table.merge-table")
-      |> render()
-      |> Floki.parse_fragment!()
-      |> Floki.find("tbody tr")
-      |> Map.new(fn row ->
-        [date, _kind, _quantity, amount, _place] =
-          row |> Floki.find("td") |> Enum.map(&(&1 |> Floki.text() |> String.trim()))
-
+      for row <-
+            view
+            |> document()
+            |> Floki.find("[data-role='merge-pairs'] .merge-wide table.merge-table tbody tr"),
+          into: %{} do
+        [date, _kind, _quantity, amount, _place] = texts(row, "td")
         {date, amount}
-      end)
+      end
 
-    pairs =
-      ctx.conn
-      |> recycle()
-      |> put_req_header("accept", "application/json")
-      |> put_req_header("authorization", "Bearer test-api-token")
-      |> get("/api/v1/securities/#{ctx.source.id}/merge_preview?target_id=#{ctx.target.id}")
-      |> json_response(200)
-      |> get_in(["data", "key_equal_pairs"])
+    pairs = api_data(api_path(source, target))["key_equal_pairs"]
 
-    assert length(pairs) == 2
+    twins =
+      for pair <- pairs, into: %{} do
+        booking = api_data("/api/v1/transactions/#{pair["source_transaction_id"]}")
 
-    for pair <- pairs do
-      booking =
-        ctx.conn
-        |> recycle()
-        |> put_req_header("accept", "application/json")
-        |> put_req_header("authorization", "Bearer test-api-token")
-        |> get("/api/v1/transactions/#{pair["source_transaction_id"]}")
-        |> json_response(200)
-        |> Map.fetch!("data")
+        amount =
+          booking["gross_amount"] ||
+            Decimal.mult(Decimal.new(booking["quantity"]), Decimal.new(booking["price"]))
 
-      twin =
-        case booking["gross_amount"] do
-          nil -> Decimal.mult(Decimal.new(booking["quantity"]), Decimal.new(booking["price"]))
-          gross -> Decimal.new(gross)
-        end
+        {booking["date"], "#{Format.money(Decimal.new(amount), "en")} EUR"}
+      end
 
-      page = amounts |> Map.fetch!(booking["date"]) |> String.replace(" EUR", "") |> dec()
-      assert Decimal.equal?(page, Decimal.round(twin, 2)), "#{booking["date"]}: #{page} ≠ #{twin}"
-    end
-
+    assert amounts == twins
     assert amounts == %{"2025-03-03" => "1,506.20 EUR", "2025-06-02" => "349.97 EUR"}
 
     # The finding, as it stands: the same two source bookings on the
     # security's Transaktionen tab (Brutto) and in the history (Betrag).
-    {:ok, detail, _html} = live(ctx.conn, "/securities/#{ctx.source.id}?tab=transactions")
+    detail = open(ctx.conn, "/securities/#{source.id}?tab=transactions")
+    gross = ~s(tr[data-tx-id="#{source_imported.id}"] td[data-role="gross"])
+    assert text(detail, gross) == "1,503.70"
 
-    brutto =
-      detail
-      |> element(~s(tr[data-tx-id="#{source_imported.id}"] td[data-role="gross"]))
-      |> render()
-      |> Floki.parse_fragment!()
-      |> Floki.text()
-      |> String.trim()
-
-    assert brutto == "1,503.70"
-
-    {:ok, history, _html} = live(ctx.conn, "/transactions")
-
-    betrag =
-      history
-      |> element(
-        ~s(#transaction-list tr[data-transaction="#{source_api_buy.id}"] td[data-role="amount"])
-      )
-      |> render()
-      |> Floki.parse_fragment!()
-      |> Floki.text()
-      |> String.replace(~r/\s+/u, "")
-
-    assert betrag == "-350.97EUR"
-  end
-
-  # Written the way the Portfolio Performance importer writes a trade,
-  # with its fees and its gross amount.
-  defp import_booking!(ctx, security, fields) do
-    attrs =
-      Map.merge(fields, %{
-        portfolio_id: ctx.portfolio.id,
-        securities_account_id: ctx.depot.id,
-        cash_account_id: ctx.cash.id,
-        security_id: security.id,
-        type: "buy",
-        currency_code: "EUR"
-      })
-
-    {:ok, %{transaction: tx}} =
-      Ecto.Multi.new()
-      |> Ecto.Multi.insert(:transaction, Transaction.import_changeset(%Transaction{}, attrs))
-      |> Journal.record(Actor.import_session(),
-        resource_type: "transaction",
-        operation: :create,
-        source: :transaction
-      )
-      |> Repo.transaction()
-
-    tx
+    history = open(ctx.conn, "/transactions")
+    row = ~s(#transaction-list tr[data-transaction="#{source_api_buy.id}"])
+    assert text(history, ~s(#{row} td[data-role="amount"])) == "-350.97 EUR"
   end
 
   # User story (Sprint 23 V2, #957; board ux-design-2026-11-02-sprint23/01
@@ -571,89 +428,54 @@ defmodule PortfolixirWeb.SecuritiesMergeLiveTest do
   # - Under 720 px the same rows are two-line rows; the ⓘ holds the five
   #   method sentences, the basis line stays visible.
   test "step 2 lists the external flows a collapse removes, as the API does", ctx do
-    {:ok, core} = Buckets.create_bucket(Actor.owner_ui(), %{name: "Core"})
-    :ok = Buckets.set_depot_default_buckets(Actor.owner_ui(), ctx.depot, [core.id])
-    {:ok, core_view} = Buckets.create_view(Actor.owner_ui(), %{name: "Core view"})
-    :ok = Buckets.set_view_buckets(Actor.owner_ui(), core_view, [core.id], [], include_all: false)
+    %{source: source, target: target} = ctx
+    core = bucket!("Core")
+    :ok = Buckets.set_depot_default_buckets(@owner, ctx.depot, [core.id])
+    core_view = view!("Core view", [core])
 
-    s_in = delivery!(ctx, ctx.source, "10", "80.00", ~D[2025-03-03])
-    _t_in = delivery!(ctx, ctx.target, "10", "80.00", ~D[2025-03-03])
-    s_buy = buy!(ctx, ctx.source, "5", "88.00", ~D[2025-07-01])
-    _t_buy = buy!(ctx, ctx.target, "5", "88.00", ~D[2025-07-01])
+    [{s_in, s_buy}, _target] =
+      for security <- [source, target] do
+        delivered =
+          delivery!(ctx, "inbound_delivery", security, "10", ~D[2025-03-03], price: "80.00")
 
-    api =
-      MergeFlows.api_flow_changes(
-        "/api/v1/securities/#{ctx.source.id}/merge_preview?target_id=#{ctx.target.id}"
-      )
+        {delivered, bought!(ctx, security, "5", "88.00", ~D[2025-07-01])}
+      end
 
-    assert Enum.map(api, &{&1["kind"], &1["collapsed_transaction_id"]}) == [
-             {"removed", s_in.id},
-             {"boundary_removed", s_buy.id}
-           ]
+    api = MergeFlows.api_flow_changes(api_path(source, target))
+    kinds = Enum.map(api, &{&1["kind"], &1["collapsed_transaction_id"]})
+    assert kinds == [{"removed", s_in.id}, {"boundary_removed", s_buy.id}]
 
-    {:ok, view, _html} = live(ctx.conn, "/securities")
-    to_preview(view, ctx.source, ctx.target)
+    view = open(ctx.conn, "/securities")
+    to_preview(view, source, target)
+    MergeFlows.assert_parity(view, @dialog, api)
 
-    MergeFlows.assert_parity(view, "#security-merge-dialog", api)
-
-    assert MergeFlows.cells(view, "#security-merge-dialog") == [
+    assert MergeFlows.cells(view, @dialog) == [
              [
                "2025-03-03",
                "removed",
-               "Inbound delivery · Meridian Global Equity ETF Depot 1",
+               "Inbound delivery · #{@fund} Depot 1",
                "-10",
                "-800.00 EUR at the booked price"
              ],
              [
                "2025-07-01",
                "removed at the view boundary",
-               "Buy · Meridian Global Equity ETF View “Core view”",
+               "Buy · #{@fund} View “#{core_view.name}”",
                "—",
                "-440.00 EUR at the booked value"
              ]
            ]
 
-    MergeFlows.assert_section(view, "#security-merge-dialog")
+    MergeFlows.assert_section(view, @dialog)
   end
 
-  # User story (Sprint 23 V2, #957; board 01 ①b, the empty state):
-  # As the operator merging a duplicate security whose merge moves no
-  # external flow,
-  # I want one basis line saying so under the FIFO line,
-  # so that the screen states what the API states: nothing changes.
-  #
-  # Acceptance criteria:
-  # - With flow_changes empty — here with an equal booking that no view
-  #   straddles — the preview shows the single basis line and no section,
-  #   in German „Externe Zu- und Abflüsse: Keiner entfällt oder wandert; die
-  #   Rendite liest dieselben Flüsse.“
-  test "step 2 says in one line that no external flow moves", ctx do
-    buy!(ctx, ctx.target, "2", "120.00", ~D[2025-07-01])
-    buy!(ctx, ctx.source, "2", "120.00", ~D[2025-07-01])
-
-    assert MergeFlows.api_flow_changes(
-             "/api/v1/securities/#{ctx.source.id}/merge_preview?target_id=#{ctx.target.id}"
-           ) == []
-
-    {:ok, view, _html} = live(ctx.conn, "/securities")
-    to_preview(view, ctx.source, ctx.target)
-    MergeFlows.assert_empty(view, "#security-merge-dialog")
-
-    {:ok, view, _html} = live(ctx.conn, "/securities?locale=de")
-    to_preview(view, ctx.source, ctx.target)
-
-    assert has_element?(
-             view,
-             "#security-merge-dialog [data-role='merge-fifo'] + p[data-role='merge-flows-none']",
-             "Externe Zu- und Abflüsse: Keiner entfällt oder wandert; die Rendite liest dieselben Flüsse."
-           )
-  end
-
-  # User story:
+  # User story (with Sprint 19 PR γ U3, issue 1061; board 05, found while
+  # drawing 3 — the detail Overview):
   # As the operator who made both choices,
   # I want the confirm to apply exactly the plan I read, with my choices,
   # then close, report inline and open the survivor, whose detail says it
-  # carries a former ISIN and what it was merged from,
+  # carries a former ISIN and what it was merged from, each day as the
+  # page's language writes it,
   # so that the repair is visible where I read the security afterwards
   # (board 03, "Danach").
   #
@@ -664,65 +486,66 @@ defmodule PortfolixirWeb.SecuritiesMergeLiveTest do
   # - The result is reported inline; the survivor's detail opens and its
   #   basis line names the former ISIN and the merge, the merge's date
   #   linking its record in the merge list (Sprint 17 V1, G2-A ⑤).
+  # - In German the line reads "frühere ISIN … (bis 15.09.2025)" and
+  #   "zusammengeführt am <today, DD.MM.YYYY> …", and the record's ISIN line
+  #   "Änderung vom 15.09.2025".
   test "confirming applies the digest and both choices, and the survivor says so", ctx do
-    buy!(ctx, ctx.target, "10", "100.00", ~D[2025-01-10])
-    buy!(ctx, ctx.target, "2", "120.00", ~D[2025-07-01])
-    buy!(ctx, ctx.source, "2", "120.00", ~D[2025-07-01])
-    buy!(ctx, ctx.source, "3", "105.00", ~D[2025-02-12])
+    %{source: source, target: target} = ctx
+    bought!(ctx, target, "10", "100.00", ~D[2025-01-10])
+    for security <- [target, source], do: bought!(ctx, security, "2", "120.00", ~D[2025-07-01])
+    bought!(ctx, source, "3", "105.00", ~D[2025-02-12])
 
-    {:ok, view, _html} = live(ctx.conn, "/securities")
-    to_preview(view, ctx.source, ctx.target)
+    view = open(ctx.conn, "/securities")
+    to_preview(view, source, target)
 
     choose(view, %{identity: "adopt_source_isin", collapse: "true", isin_changed_on: "2025-09-15"})
 
-    view |> element("#security-merge-dialog [data-role='merge-confirm']") |> render_click()
     # The merge runs in the background (the closing act, EH-2).
+    click(view, "merge-confirm")
     render_async(view)
 
-    refute Catalog.get_security(ctx.source.id)
-    target = Catalog.get_security(ctx.target.id)
-    assert target.isin == "XS0000000025"
+    refute Catalog.get_security(source.id)
+    survivor = Catalog.get_security(target.id)
+    assert survivor.isin == "XM0000000021"
 
-    assert [%{former_isin: "XS0000000017", changed_on: ~D[2025-09-15]}] =
-             Catalog.list_identifier_aliases(target)
+    assert [%{former_isin: "XM0000000013", changed_on: ~D[2025-09-15]}] =
+             Catalog.list_identifier_aliases(survivor)
 
-    record = Lifecycle.merge_of(:security, ctx.source.id)
-    assert record.target_id == ctx.target.id
+    record = Lifecycle.merge_of(:security, source.id)
+    assert record.target_id == target.id
 
     assert %{"collapse_key_equal" => true, "identity_choice" => "adopt_source_isin"} =
              record.manifest["choices"]
 
-    refute has_element?(view, "#security-merge-dialog")
+    refute has_element?(view, @dialog)
+    assert has_element?(view, "#securities-action-result bdi", @fund)
 
-    # The target's name sits in <bdi> since #968 (pick H8.8).
-    assert has_element?(view, "#securities-action-result bdi", "Meridian Global Equity ETF")
+    assert text(view, "#securities-action-result") =~
+             ": 1 booking moved, 1 duplicate removed. ISIN now XM0000000021."
 
-    assert view
-           |> element("#securities-action-result")
-           |> render()
-           |> Floki.parse_fragment!()
-           |> Floki.text() =~
-             "Merged into Meridian Global Equity ETF: 1 booking moved, 1 duplicate removed. ISIN now XS0000000025."
+    path = "/securities/#{target.id}"
+    assert_patch(view, path)
 
-    assert_patch(view, "/securities/#{ctx.target.id}")
+    for {page, locale, former, merged} <- [
+          {view, "en", "former ISIN XM0000000013 (until 2025-09-15)",
+           "merged on #{Format.date(ctx.today, "en")} from “#{@fund}” (then XM0000000021)"},
+          {open(ctx.conn, "#{path}?locale=de"), "de",
+           "frühere ISIN XM0000000013 (bis 15.09.2025)",
+           "zusammengeführt am #{Format.date(ctx.today, "de")} aus „#{@fund}“ (damals XM0000000021)"}
+        ] do
+      basis = node!(page, "[data-role='overview-basis']")
+      assert text(basis) =~ former
+      assert text(basis) =~ merged
 
-    basis = view |> element("[data-role='overview-basis']") |> render() |> Floki.parse_fragment!()
-    words = basis |> Floki.text() |> String.split() |> Enum.join(" ")
-    assert words =~ "former ISIN XS0000000017 (until 2025-09-15)"
+      link = "a[data-role='overview-merge-link']"
+      assert text(basis, link) == Format.date(ctx.today, locale)
+      assert attribute(basis, link, "href") == "/portfolios?merge=#{record.id}#merge-records"
+    end
 
-    assert words =~
-             "merged on #{Date.to_iso8601(Clock.today())} from “Meridian Global Equity ETF” (then XS0000000025)"
-
-    # Sprint 17 V1 (G2-A ⑤): the merge's date is the way into its record on
-    # Accounts & depots.
-    assert Floki.attribute(Floki.find(basis, "a[data-role='overview-merge-link']"), "href") ==
-             ["/portfolios?merge=#{record.id}#merge-records"]
-
-    # The basis line is a flex row: its clauses sit in one inline span, so
-    # the link does not split the sentence into flex items (closing act γ
-    # D5).
-    assert [{"p", _attrs, [{"span", span_attrs, _clauses}]}] = basis
-    assert {"class", "summary-basis__text"} in span_attrs
+    accounts = open(ctx.conn, "/portfolios?locale=de&merge=#{record.id}")
+    entry = text(accounts, "[data-role='merge-records']")
+    assert entry =~ "Änderung vom 15.09.2025"
+    refute entry =~ "2025-09-15"
   end
 
   # User story:
@@ -734,35 +557,31 @@ defmodule PortfolixirWeb.SecuritiesMergeLiveTest do
   # (ADR-0044, ADR-0050 §9's reverse direction).
   #
   # Acceptance criteria:
-  # - A problem note: the source has research entries (count and last
-  #   date), which are never moved or deleted; no confirm.
-  # - The remedy names the other way by the sides' roles, never by a stored
-  #   ISIN or name (H11; the pair cards above name both).
+  # - A problem note names the reason, and there is no confirm; the remedy
+  #   names the other way by the sides' roles, never by a stored ISIN or
+  #   name (H11; the pair cards above name both).
   # - "Merge the other way" swaps the pair and shows its preview.
   test "a refusal names its reason, and offers the merge the other way when it is real", ctx do
-    buy!(ctx, ctx.source, "3", "105.00", ~D[2025-02-12])
-    note!(ctx.source, ~D[2026-01-15])
+    %{source: source, target: target} = ctx
+    bought!(ctx, source, "3", "105.00", ~D[2025-02-12])
+    note!(source)
 
-    {:ok, view, _html} = live(ctx.conn, "/securities")
-    to_preview(view, ctx.source, ctx.target)
+    view = open(ctx.conn, "/securities")
+    to_preview(view, source, target)
 
-    refusal = view |> element("#security-merge-dialog [data-role='merge-refused']") |> render()
-
-    assert refusal =~
-             "Merging is not possible: the source has 1 research entry, the last of 2026-01-15. Research entries are never moved or deleted; a security with entries can only be the target."
-
+    refusal = said(view, "merge-refused")
+    assert refusal =~ "Merging is not possible: the source has 1 research entry"
     assert refusal =~ "Remedy: merge the other way — the target into this security."
-    refute refusal =~ "XS0000000025"
+    refute refusal =~ "XM0000000021"
+    refute has_element?(view, @confirm)
 
-    refute has_element?(view, "#security-merge-dialog [data-role='merge-confirm']")
+    click(view, "merge-other-way")
 
-    view |> element("#security-merge-dialog [data-role='merge-other-way']") |> render_click()
+    refute has_element?(view, "#{@dialog} [data-role='merge-refused']")
+    assert has_element?(view, @confirm)
 
-    refute has_element?(view, "#security-merge-dialog [data-role='merge-refused']")
-    assert has_element?(view, "#security-merge-dialog [data-role='merge-confirm']")
-
-    pair = view |> element("#security-merge-dialog [data-role='merge-pair']") |> render()
-    assert pair =~ ~r/Source · deleted.*XS0000000017.*Target · stays.*XS0000000025/s
+    assert said(view, "merge-pair") =~
+             ~r/Source · deleted.*XM0000000013.*Target · stays.*XM0000000021/
   end
 
   # User story:
@@ -773,19 +592,25 @@ defmodule PortfolixirWeb.SecuritiesMergeLiveTest do
   # so that I know both securities stay as they are (board 03, "keine
   # Richtung möglich").
   test "no direction possible: both reasons, the rule named, no remedy invented", ctx do
-    buy!(ctx, ctx.source, "3", "105.00", ~D[2025-02-12])
-    rule!(ctx.portfolio, ctx.source, "Single name cap")
-    note!(ctx.target, ~D[2026-01-15])
+    %{source: source, target: target} = ctx
+    bought!(ctx, source, "3", "105.00", ~D[2025-02-12])
+    policy_rule!(ctx, "Single name cap", cap(source))
+    note!(target)
 
-    {:ok, view, _html} = live(ctx.conn, "/securities")
-    to_preview(view, ctx.source, ctx.target)
+    view = open(ctx.conn, "/securities")
+    to_preview(view, source, target)
 
-    refusal = view |> element("#security-merge-dialog [data-role='merge-refused']") |> render()
-    assert refusal =~ "Merging is not possible: the source is read by policy rules:"
-    assert refusal =~ "Single name cap"
-    assert refusal =~ "The other way is refused too: the target has 1 research entry"
-    assert refusal =~ "No direction is possible; both securities stay unchanged."
-    refute has_element?(view, "#security-merge-dialog [data-role='merge-other-way']")
+    refusal = said(view, "merge-refused")
+
+    for part <- [
+          "Merging is not possible: the source is read by policy rules:",
+          "Single name cap",
+          "The other way is refused too: the target has 1 research entry",
+          "No direction is possible; both securities stay unchanged."
+        ],
+        do: assert(refusal =~ part)
+
+    refute has_element?(view, "#{@dialog} [data-role='merge-other-way']")
   end
 
   # User story (closing act, CR-2):
@@ -796,85 +621,66 @@ defmodule PortfolixirWeb.SecuritiesMergeLiveTest do
   # so that the merge I confirm is never refused by the catalog afterwards.
   #
   # Acceptance criteria:
-  # - The refusal names the source's ISIN by its kind and its check digit,
-  #   the stored value on a data line of its own (H11), says to correct or
-  #   clear it on the source, offers "Check again", and no confirm.
-  # - Once the ISIN is cleared and the WKN kept, the master data list the
-  #   WKN as not adopted, with the WKN's rule.
+  # - The refusal names the source's ISIN on a data line of its own (H11),
+  #   offers "Check again", and no confirm.
+  # - Once the ISIN is cleared and the WKN kept, "Check again" shows the
+  #   preview, whose master data list the WKN as not adopted, with the WKN's
+  #   rule.
   test "an ISIN failing its check digit is refused by name; a WKN out of shape is not adopted",
        ctx do
-    buy!(ctx, ctx.source, "2", "10.00", ~D[2025-01-10])
-    raw_identifiers!(ctx.source, isin: "XS0000004560", wkn: "A1B2C")
+    %{source: source, target: target} = ctx
+    bought!(ctx, source, "2", "10.00", ~D[2025-01-10])
+    overwrite!(source, isin: "XM0000004560", wkn: "A1B2C")
 
-    {:ok, view, _html} = live(ctx.conn, "/securities")
-    to_preview(view, ctx.source, ctx.target)
+    view = open(ctx.conn, "/securities")
+    to_preview(view, source, target)
 
-    refusal = view |> element("#security-merge-dialog [data-role='merge-refused']") |> render()
+    lead = text(view, "#{@dialog} .merge-refusal__lead")
 
-    assert refusal =~
-             "the source&#39;s ISIN fails its check digit, and the merge would write it onto the target."
+    assert lead =~
+             "the source's ISIN fails its check digit, and the merge would write it onto the target."
 
-    # H11: the value stands as data on its own line, never in the sentence.
-    for stored <- ["XS0000004560", "A1B2C", ctx.source.name],
-        do: refute(sentences(refusal) =~ stored)
+    # H11: a value stands as data on its own line, never in a sentence.
+    for stored <- ["XM0000004560", "A1B2C", source.name],
+        do: refute(sentences(view) =~ stored)
 
-    assert has_element?(
-             view,
-             "#security-merge-dialog .merge-refusal__position bdi.mono",
-             "XS0000004560"
-           )
+    assert text(view, "#{@dialog} .merge-refusal__position") == "ISIN of the source: XM0000004560"
+    refute has_element?(view, @confirm)
 
-    assert has_element?(
-             view,
-             "#security-merge-dialog .merge-refusal__position .merge-refusal__kind",
-             "ISIN of the source:"
-           )
+    overwrite!(source, isin: nil)
+    click(view, "merge-recheck")
 
-    assert refusal =~
-             "Remedy: correct or clear the source&#39;s ISIN in its master data, then check again."
-
-    assert has_element?(view, "#security-merge-dialog [data-role='merge-recheck']")
-    refute has_element?(view, "#security-merge-dialog [data-role='merge-confirm']")
-
-    raw_identifiers!(ctx.source, isin: nil, wkn: "A1B2C")
-    view |> element("#security-merge-dialog [data-role='merge-recheck']") |> render_click()
-
-    master = view |> element("#security-merge-dialog [data-role='merge-master-data']") |> render()
-    assert master =~ "A1B2C"
-    assert master =~ "not adopted: a WKN is six letters or digits."
+    assert said(view, "merge-master-data") =~
+             "WKN A1B2C — — not adopted: a WKN is six letters or digits."
   end
 
   # User story:
   # As the operator whose securities changed while I read the preview,
   # I want the confirm to refuse and show me the new plan, with my choices
-  # cleared,
+  # cleared and the dialog scrolled back to the note at its head (the
+  # closing act, DC-2),
   # so that nothing I did not read is ever written (ADR-0050 §10).
   test "a changed plan re-renders the fresh preview with a notice and clears the choices", ctx do
-    buy!(ctx, ctx.target, "10", "100.00", ~D[2025-01-10])
-    buy!(ctx, ctx.source, "3", "105.00", ~D[2025-02-12])
+    %{source: source, target: target} = ctx
+    bought!(ctx, target, "10", "100.00", ~D[2025-01-10])
+    bought!(ctx, source, "3", "105.00", ~D[2025-02-12])
 
-    {:ok, view, _html} = live(ctx.conn, "/securities")
-    to_preview(view, ctx.source, ctx.target)
+    view = open(ctx.conn, "/securities")
+    to_preview(view, source, target)
     choose(view, %{identity: "keep_target_isin"})
 
-    buy!(ctx, ctx.target, "1", "101.00", ~D[2025-08-01])
-    view |> element("#security-merge-dialog [data-role='merge-confirm']") |> render_click()
-    # The merge runs in the background (the closing act, EH-2).
+    bought!(ctx, target, "1", "101.00", ~D[2025-08-01])
+    click(view, "merge-confirm")
     render_async(view)
 
-    assert Catalog.get_security(ctx.source.id)
+    assert Catalog.get_security(source.id)
 
-    assert has_element?(
-             view,
-             "#security-merge-dialog [data-role='merge-stale']",
-             "The securities changed while the preview was open. Nothing was merged; the preview now shows the new state."
-           )
+    assert said(view, "merge-stale") ==
+             "Attention The securities changed while the preview was open. Nothing was merged; the preview now shows the new state. " <>
+               "Changed since opening: bookings of the target 1 → 2"
 
-    refute has_element?(view, "#security-merge-dialog input[name='merge[identity]'][checked]")
-    assert has_element?(view, "#security-merge-dialog [data-role='merge-confirm'][disabled]")
-
-    # The body is scrolled back to the note at its head (the closing act,
-    # DC-2).
+    refute has_element?(view, "#{@dialog} input[name='merge[identity]'][checked]")
+    assert has_element?(view, "#{@confirm}[disabled]")
     assert_push_event(view, "modal:scroll-top", %{id: "security-merge-dialog"})
   end
 
@@ -885,367 +691,105 @@ defmodule PortfolixirWeb.SecuritiesMergeLiveTest do
   # entry); not where a rule reads the security, since the merge would be
   # refused as well.
   test "Cannot delete offers Merge into… for bookings, not for a rule", ctx do
-    buy!(ctx, ctx.source, "3", "105.00", ~D[2025-02-12])
-    ruled = security!("Kestrel Industrial Group NV", isin: "XS0000000041")
-    rule!(ctx.portfolio, ruled, "Kestrel cap")
+    bought!(ctx, ctx.source, "3", "105.00", ~D[2025-02-12])
+    ruled = security!("Kestrel Industrial Group NV", isin: "XM0000000047")
+    policy_rule!(ctx, "Kestrel cap", cap(ruled))
 
-    {:ok, view, _html} = live(ctx.conn, "/securities")
+    view = open(ctx.conn, "/securities")
     delete_row(view, ctx.source)
 
-    assert has_element?(view, "#delete-blocked-dialog [data-role='delete-blocked-merge']")
+    blocked = "#delete-blocked-dialog"
+    offer = "#{blocked} [data-role='delete-blocked-merge']"
 
     # Since #918 (pick H8.2 = A) the sentence names the events a merge
     # carries too, and what retiring keeps.
-    assert view |> element("#delete-blocked-dialog") |> render() =~
+    assert has_element?(
+             view,
+             blocked,
              "If it is a duplicate, “Merge into…” moves its bookings, quotes and events into the other security."
+           )
 
-    view |> element("#delete-blocked-dialog [data-role='delete-blocked-merge']") |> render_click()
-    refute has_element?(view, "#delete-blocked-dialog")
-    assert has_element?(view, "#security-merge-dialog", "Step 1 of 2 · Target")
+    view |> element(offer) |> render_click()
+    refute has_element?(view, blocked)
+    assert has_element?(view, @dialog, "Step 1 of 2 · Target")
 
-    view |> element("#security-merge-dialog [data-role='merge-dismiss']") |> render_click()
+    click(view, "merge-dismiss")
     delete_row(view, ruled)
-    assert has_element?(view, "#delete-blocked-dialog")
-    refute has_element?(view, "#delete-blocked-dialog [data-role='delete-blocked-merge']")
+    assert has_element?(view, blocked)
+    refute has_element?(view, offer)
   end
 
-  test "speaks German in both steps", ctx do
-    buy!(ctx, ctx.target, "2", "120.00", ~D[2025-07-01])
-    buy!(ctx, ctx.source, "2", "120.00", ~D[2025-07-01])
-
-    {:ok, view, _html} = live(ctx.conn, "/securities?locale=de")
-    open_menu(view, ctx.source)
-
-    assert has_element?(
-             view,
-             "#row-menu-#{ctx.source.id} [data-role='menu-merge']",
-             "Zusammenführen in…"
-           )
-
-    view |> element("#row-menu-#{ctx.source.id} [data-role='menu-merge']") |> render_click()
-
-    assert has_element?(
-             view,
-             "#security-merge-dialog h2",
-             "Meridian Global Equity ETF zusammenführen"
-           )
-
-    assert has_element?(view, "#security-merge-dialog", "Schritt 1 von 2 · Ziel")
-
-    # A retired twin is out for the security's state, in its own word
-    # (the closing act, UAT-6), not the policy rule's "beendet".
-    retired = security!("Meridian Global Equity ETF (alt)", isin: "XS0000000033")
-    {:ok, _} = Catalog.update_security(Actor.owner_ui(), retired, %{is_retired: true})
-    search(view, "Meridian")
-
-    candidate =
-      view
-      |> element("#security-merge-dialog [data-role='merge-target'][data-id='#{retired.id}']")
-      |> render()
-
-    assert candidate =~ "stillgelegt"
-    refute candidate =~ "beendet"
-
-    search(view, "Meridian")
-    view |> element("#security-merge-dialog [data-role='merge-continue']") |> render_click()
-
-    assert has_element?(view, "#security-merge-dialog", "Schritt 2 von 2 · Vorschau")
-    assert has_element?(view, "#security-merge-dialog", "ISIN danach")
-    assert has_element?(view, "#security-merge-dialog", "XS0000000017 behalten")
-
-    # The two sides of the sum are the merge's sides, not the allocation's
-    # "Soll" column that a bare "Target" translates to elsewhere.
-    assert has_element?(view, "[data-role='merge-identity'] i", "Quelle")
-    assert has_element?(view, "[data-role='merge-identity'] i", "Ziel")
-    refute has_element?(view, "[data-role='merge-identity'] i", "Soll")
-
-    assert has_element?(
-             view,
-             "#security-merge-dialog [data-role='merge-confirm']",
-             "In Meridian Global Equity ETF zusammenführen"
-           )
-  end
-
-  # User story (Sprint 19 PR γ U3, issue 1061; board 05, the merge dialogs'
-  # "Heute / Nachher"):
-  # As a German-speaking operator reading a merge's preview,
-  # I want every date in it — when each side was created, the equal
-  # bookings, the colliding quotes — as DD.MM.YYYY,
+  # User story (with Sprint 19 PR γ U3, issue 1061; board 05, the merge
+  # dialogs' "Heute / Nachher"):
+  # As a German-speaking operator merging two securities,
+  # I want both steps in German, the two sides named as the merge's, and
+  # every date in them — when each side was created, the equal bookings, the
+  # colliding quotes — as DD.MM.YYYY,
   # so that the dialog does not mix "angelegt 2026-10-03" with the German
   # date of its own basis line.
   #
   # Acceptance criteria:
-  # - Both sides' cards read "angelegt <DD.MM.YYYY>".
-  # - The equal bookings' table and their two-line phone form read the
-  #   booking's day "01.07.2025".
-  # - The quote collisions read their day "31.12.2025".
-  # - Nothing in the preview prints an ISO date.
-  test "the German preview prints every date as DD.MM.YYYY", ctx do
-    buy!(ctx, ctx.target, "2", "120.00", ~D[2025-07-01])
-    buy!(ctx, ctx.source, "2", "120.00", ~D[2025-07-01])
-    quote!(ctx.target, ~D[2025-12-31], "71.40")
-    quote!(ctx.source, ~D[2025-12-31], "71.55")
+  # - The menu, the title, both steps, the ISIN choice and the confirm read
+  #   German; a retired twin is out as "stillgelegt" (the closing act,
+  #   UAT-6), not the policy rule's "beendet".
+  # - The sum's sides are "Quelle" and "Ziel", not the allocation's "Soll"
+  #   that a bare "Target" translates to elsewhere.
+  # - Both sides' cards read "angelegt <DD.MM.YYYY>"; the equal bookings'
+  #   table and their two-line phone form read "01.07.2025", the quote
+  #   collisions "31.12.2025"; nothing in the preview prints an ISO date.
+  # - The line that no external flow moves follows the FIFO line.
+  test "the dialog speaks German in both steps", ctx do
+    %{source: source, target: target} = ctx
 
-    {:ok, view, _html} = live(ctx.conn, "/securities?locale=de")
-    to_preview(view, ctx.source, ctx.target)
+    for {security, close} <- [{target, "71.40"}, {source, "71.55"}] do
+      bought!(ctx, security, "2", "120.00", ~D[2025-07-01])
+      put_quote!(security, ~D[2025-12-31], close)
+    end
 
-    created = PortfolixirWeb.Format.date(Clock.today(), "de")
-    read = &(&1 |> Floki.parse_fragment!() |> Floki.text() |> String.replace(~r/\s+/, " "))
+    retired = security!("#{@fund} (old)", isin: "XM0000000039")
+    {:ok, _} = Catalog.update_security(@owner, retired, %{is_retired: true})
 
-    pair = view |> element("#security-merge-dialog [data-role='merge-pair']") |> render()
-    assert read.(pair) =~ "angelegt #{created}"
-
-    table = view |> element("[data-role='merge-pairs'] .merge-wide table") |> render()
-    assert read.(table) =~ "01.07.2025"
-
-    line = view |> element("[data-role='merge-pairs'] .merge-lines.merge-narrow li") |> render()
-    assert read.(line) =~ "01.07.2025 · Kauf"
-
-    quotes =
-      view |> element("#security-merge-dialog [data-role='merge-quote-collisions']") |> render()
-
-    assert read.(quotes) =~ "31.12.2025"
-
-    refute view |> element("#security-merge-dialog") |> render() |> read.() =~
-             ~r/\b\d{4}-\d{2}-\d{2}\b/
-  end
-
-  # User story (Sprint 19 PR γ U3, issue 1061; board 05, found while
-  # drawing 3 — the detail Overview):
-  # As a German-speaking operator reading the survivor of a merge, and the
-  # merge's record on Accounts & depots,
-  # I want the former ISIN's last day, the merge's day and the ISIN change's
-  # day as DD.MM.YYYY,
-  # so that the lineage reads its dates as the rest of the page does.
-  #
-  # Acceptance criteria:
-  # - The Overview's basis line reads "frühere ISIN … (bis 15.09.2025)" and
-  #   "zusammengeführt am <today, DD.MM.YYYY> …", the merge's day still the
-  #   link to its record.
-  # - The record's ISIN line reads "Änderung vom 15.09.2025".
-  test "the German lineage and the merge record read their days as DD.MM.YYYY", ctx do
-    buy!(ctx, ctx.target, "10", "100.00", ~D[2025-01-10])
-    buy!(ctx, ctx.source, "3", "105.00", ~D[2025-02-12])
-
-    {:ok, view, _html} = live(ctx.conn, "/securities?locale=de")
-    to_preview(view, ctx.source, ctx.target)
-
-    choose(view, %{identity: "adopt_source_isin", isin_changed_on: "2025-09-15"})
-    view |> element("#security-merge-dialog [data-role='merge-confirm']") |> render_click()
-    render_async(view)
-
-    record = Lifecycle.merge_of(:security, ctx.source.id)
-    today = PortfolixirWeb.Format.date(Clock.today(), "de")
-
-    basis = view |> element("[data-role='overview-basis']") |> render() |> Floki.parse_fragment!()
-    words = basis |> Floki.text() |> String.split() |> Enum.join(" ")
-    assert words =~ "frühere ISIN XS0000000017 (bis 15.09.2025)"
-    assert words =~ "zusammengeführt am #{today}"
-    assert Floki.text(Floki.find(basis, "a[data-role='overview-merge-link']")) == today
-
-    {:ok, accounts, _html} = live(ctx.conn, "/portfolios?locale=de&merge=#{record.id}")
-
-    entry =
-      accounts
-      |> element("[data-role='merge-records']")
-      |> render()
-      |> Floki.parse_fragment!()
-      |> Floki.text()
-      |> String.split()
-      |> Enum.join(" ")
-
-    assert entry =~ "Änderung vom 15.09.2025"
-    refute entry =~ "2025-09-15"
-  end
-
-  # -- helpers ----------------------------------------------------------------
-
-  defp open_menu(view, security) do
-    view
-    |> element(
-      ~s(#securities-table button[phx-click="open_row_menu"][phx-value-id="#{security.id}"])
-    )
-    |> render_click()
-  end
-
-  defp delete_row(view, security) do
-    open_menu(view, security)
-
-    view
-    |> element(~s(#row-menu-#{security.id} button[phx-value-action="delete"]))
-    |> render_click()
-  end
-
-  defp search(view, query) do
-    view
-    |> element("#security-merge-dialog form[data-role='merge-search']")
-    |> render_change(%{merge: %{q: query}})
-  end
-
-  defp open_target_search(view, source) do
+    view = open(ctx.conn, "/securities?locale=de")
     open_menu(view, source)
-    view |> element("#row-menu-#{source.id} [data-role='menu-merge']") |> render_click()
-  end
+    entry = "#row-menu-#{source.id} [data-role='menu-merge']"
+    assert text(view, entry) == "Zusammenführen in…"
+    view |> element(entry) |> render_click()
 
-  # The ids of the securities step 1 lists, in the list's order.
-  defp merge_targets(view) do
-    view
-    |> render()
-    |> Floki.parse_document!()
-    |> Floki.find("#security-merge-dialog [data-role='merge-target']")
-    |> Enum.flat_map(&Floki.attribute(&1, "data-id"))
-  end
+    assert text(view, "#{@dialog} h2") == "#{@fund} zusammenführen Schritt 1 von 2 · Ziel"
+    search(view, "Meridian")
 
-  defp pick(view, target) do
-    view
-    |> element("#security-merge-dialog form[data-role='merge-target-form']")
-    |> render_change(%{merge: %{target_id: "#{target.id}"}})
-  end
+    candidate = text(view, "#{@dialog} [data-role='merge-target'][data-id='#{retired.id}']")
+    assert candidate =~ "stillgelegt"
+    refute candidate =~ "beendet"
 
-  defp to_preview(view, source, target) do
-    open_menu(view, source)
-    view |> element("#row-menu-#{source.id} [data-role='menu-merge']") |> render_click()
-    search(view, target.name)
-    pick(view, target)
-    view |> element("#security-merge-dialog [data-role='merge-continue']") |> render_click()
-  end
+    click(view, "merge-continue")
+    preview = text(view, @dialog)
+    assert preview =~ "Schritt 2 von 2 · Vorschau"
+    assert preview =~ ~r/ISIN danach .*XM0000000013 behalten/
+    refute preview =~ ~r/\b\d{4}-\d{2}-\d{2}\b/
 
-  defp choose(view, choices) do
-    view
-    |> element("#security-merge-dialog form[data-role='merge-choice-form']")
-    |> render_change(%{merge: choices})
-  end
+    assert texts(view, "[data-role='merge-identity'] i") == [
+             "Quelle",
+             "+ Ziel",
+             "= Bestand danach"
+           ]
 
-  defp security!(name, opts) do
-    {:ok, security} =
-      Catalog.create_security(Actor.owner_ui(), %{
-        name: name,
-        isin: Keyword.get(opts, :isin),
-        currency_code: Keyword.get(opts, :currency, "EUR"),
-        asset_class: "etf",
-        is_benchmark: Keyword.get(opts, :benchmark, false)
-      })
+    assert said(view, "merge-confirm") == "In #{@fund} zusammenführen"
 
-    security
-  end
+    created = Format.date(ctx.today, "de")
+    assert length(Regex.scan(~r/angelegt #{created}/, said(view, "merge-pair"))) == 2
+    assert text(view, "[data-role='merge-pairs'] .merge-wide table") =~ "01.07.2025 Kauf"
 
-  # Identifiers stored the way a create stores them, where the catalog's
-  # rules for a changed identifier do not apply (E25 G23).
-  defp raw_identifiers!(security, isin: isin, wkn: wkn) do
-    {:ok, _} =
-      Repo.transaction(fn ->
-        Repo.query!("SELECT set_config('portfolixir.journal_actor', 'owner_ui', true)")
+    assert text(view, "[data-role='merge-pairs'] .merge-lines.merge-narrow li") =~
+             "01.07.2025 · Kauf"
 
-        Repo.query!("UPDATE securities SET isin = $2, wkn = $3 WHERE id = $1", [
-          security.id,
-          isin,
-          wkn
-        ])
-      end)
+    assert said(view, "merge-quote-collisions") =~ "31.12.2025"
 
-    :ok
-  end
-
-  # Written the way the Portfolio Performance importer writes a trade, so
-  # two equal bookings of the two securities pair (ADR-0050 §8).
-  defp buy!(ctx, security, quantity, price, date) do
-    attrs = %{
-      portfolio_id: ctx.portfolio.id,
-      securities_account_id: ctx.depot.id,
-      cash_account_id: ctx.cash.id,
-      security_id: security.id,
-      type: "buy",
-      date: date,
-      quantity: quantity,
-      price: price,
-      currency_code: "EUR"
-    }
-
-    {:ok, %{transaction: tx}} =
-      Ecto.Multi.new()
-      |> Ecto.Multi.insert(:transaction, Transaction.import_changeset(%Transaction{}, attrs))
-      |> Journal.record(Actor.import_session(),
-        resource_type: "transaction",
-        operation: :create,
-        source: :transaction
-      )
-      |> Repo.transaction()
-
-    tx
-  end
-
-  # Written the way the Portfolio Performance importer writes a delivery.
-  defp delivery!(ctx, security, quantity, price, date) do
-    attrs = %{
-      portfolio_id: ctx.portfolio.id,
-      securities_account_id: ctx.depot.id,
-      security_id: security.id,
-      type: "inbound_delivery",
-      date: date,
-      quantity: quantity,
-      price: price,
-      currency_code: "EUR"
-    }
-
-    {:ok, %{transaction: tx}} =
-      Ecto.Multi.new()
-      |> Ecto.Multi.insert(:transaction, Transaction.import_changeset(%Transaction{}, attrs))
-      |> Journal.record(Actor.import_session(),
-        resource_type: "transaction",
-        operation: :create,
-        source: :transaction
-      )
-      |> Repo.transaction()
-
-    tx
-  end
-
-  defp quote!(security, date, close) do
-    {:ok, _} =
-      Catalog.upsert_quotes(Actor.owner_ui(), security.id, [
-        %{"date" => Date.to_iso8601(date), "close" => close}
-      ])
-
-    :ok
-  end
-
-  defp note!(security, as_of) do
-    {:ok, note} =
-      Knowledge.append_note(Actor.owner_ui(), %{
-        security_id: security.id,
-        author: "operator",
-        kind: "evidence",
-        body: "a synthetic finding that must never vanish",
-        source_quality: "primary",
-        as_of: as_of
-      })
-
-    note
-  end
-
-  defp rule!(portfolio, security, name) do
-    {:ok, rule} =
-      PolicyRules.create_rule(Actor.owner_ui(), %{
-        portfolio_id: portfolio.id,
-        name: name,
-        version: %{
-          subject_type: "security",
-          security_id: security.id,
-          measure: "weight",
-          kind: "cap",
-          threshold: "12",
-          severity: "hard"
-        }
-      })
-
-    rule
-  end
-
-  # The refusal's sentences, without the data lines under them (H11).
-  defp sentences(refusal) do
-    sentences = refusal |> document() |> Floki.filter_out(".merge-refusal__position") |> text()
-    assert sentences =~ "Merging is not possible:"
-    sentences
+    assert has_element?(
+             view,
+             "#{@dialog} [data-role='merge-fifo'] + p[data-role='merge-flows-none']",
+             "Externe Zu- und Abflüsse: Keiner entfällt oder wandert; die Rendite liest dieselben Flüsse."
+           )
   end
 
   # User story (Sprint 28 closing act, board 08's finding on QA1):
@@ -1266,5 +810,110 @@ defmodule PortfolixirWeb.SecuritiesMergeLiveTest do
 
     assert body =~ ~r/white-space:\s*normal;/
     assert body =~ ~r/overflow-wrap:\s*anywhere;/
+  end
+
+  # -- helpers ----------------------------------------------------------------
+
+  # What stands in the dialog's one part of `role`.
+  defp said(view, role), do: text(view, "#{@dialog} [data-role='#{role}']")
+
+  # The refusal's sentences, without the data lines under them (H11).
+  defp sentences(view) do
+    refusal = view |> element("#{@dialog} [data-role='merge-refused']") |> render() |> document()
+    sentences = refusal |> Floki.filter_out(".merge-refusal__position") |> text()
+    assert sentences =~ "Merging is not possible:"
+    sentences
+  end
+
+  defp click(view, role),
+    do: view |> element("#{@dialog} [data-role='#{role}']") |> render_click()
+
+  defp open_menu(view, security) do
+    view
+    |> element(
+      ~s(#securities-table button[phx-click="open_row_menu"][phx-value-id="#{security.id}"])
+    )
+    |> render_click()
+  end
+
+  defp delete_row(view, security) do
+    open_menu(view, security)
+
+    view
+    |> element(~s(#row-menu-#{security.id} button[phx-value-action="delete"]))
+    |> render_click()
+  end
+
+  defp search(view, query) do
+    view
+    |> element("#{@dialog} form[data-role='merge-search']")
+    |> render_change(%{merge: %{q: query}})
+  end
+
+  defp open_target_search(view, source) do
+    open_menu(view, source)
+    view |> element("#row-menu-#{source.id} [data-role='menu-merge']") |> render_click()
+  end
+
+  # The ids of the securities step 1 lists, in the list's order.
+  defp merge_targets(view) do
+    view
+    |> document()
+    |> Floki.find("#{@dialog} [data-role='merge-target']")
+    |> Floki.attribute("data-id")
+  end
+
+  defp pick(view, target) do
+    view
+    |> element("#{@dialog} form[data-role='merge-target-form']")
+    |> render_change(%{merge: %{target_id: "#{target.id}"}})
+  end
+
+  defp to_preview(view, source, target) do
+    open_target_search(view, source)
+    search(view, target.name)
+    pick(view, target)
+    click(view, "merge-continue")
+  end
+
+  defp choose(view, choices) do
+    view
+    |> element("#{@dialog} form[data-role='merge-choice-form']")
+    |> render_change(%{merge: choices})
+  end
+
+  defp api_path(source, target),
+    do: "/api/v1/securities/#{source.id}/merge_preview?target_id=#{target.id}"
+
+  defp plain(value), do: value |> Decimal.normalize() |> Decimal.to_string(:normal)
+
+  defp security!(name, opts), do: create_security!([name: name, ticker: nil] ++ opts)
+
+  defp bought!(world, security, quantity, price, date),
+    do: buy!(world, security, quantity: quantity, price: price, date: date)
+
+  defp note!(security) do
+    {:ok, note} =
+      Knowledge.append_note(@owner, %{
+        security_id: security.id,
+        author: "operator",
+        kind: "evidence",
+        body: "a synthetic finding that must never vanish",
+        source_quality: "primary",
+        as_of: ~D[2026-01-15]
+      })
+
+    note
+  end
+
+  defp cap(security) do
+    %{
+      subject_type: "security",
+      security_id: security.id,
+      measure: "weight",
+      kind: "cap",
+      threshold: "12",
+      severity: "hard"
+    }
   end
 end

@@ -214,7 +214,7 @@ defmodule Portfolixir.Invariants.PageFiguresHaveATwinTest do
           "balances as of today",
       pin:
         {"test/portfolixir_web/live/accounts_merge_live_test.exs",
-         "the balances and their difference are the merge preview's outcomes"}
+         "the preview is the API's for that pair, and its sum follows the duplicate choice"}
     ],
     {"lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex",
      "PortfolixirWeb.PortfolioAccounts.MergePreview.depot_collapse_effects/1"} => [
@@ -234,7 +234,7 @@ defmodule Portfolixir.Invariants.PageFiguresHaveATwinTest do
           "summed and taken apart; holdings as of today",
       pin:
         {"test/portfolixir_web/live/securities_merge_live_test.exs",
-         "the holdings sum and its difference are the merge preview's outcomes"}
+         "the preview asks for the ISIN and the duplicates, and its sum is the API's"}
     ],
     {"lib/portfolixir_web/live/securities/merge_preview.ex",
      "PortfolixirWeb.Securities.MergePreview.sum/2"} => [
@@ -243,7 +243,7 @@ defmodule Portfolixir.Invariants.PageFiguresHaveATwinTest do
           "side; holdings as of today",
       pin:
         {"test/portfolixir_web/live/securities_merge_live_test.exs",
-         "the holdings sum and its difference are the merge preview's outcomes"}
+         "the preview asks for the ISIN and the duplicates, and its sum is the API's"}
     ],
     {"lib/portfolixir_web/live/securities/merge_preview.ex",
      "PortfolixirWeb.Securities.MergePreview.holdings/2"} => [
@@ -254,7 +254,7 @@ defmodule Portfolixir.Invariants.PageFiguresHaveATwinTest do
           "summed (Holdings afterwards, either answer); holdings as of today",
       pin:
         {"test/portfolixir_web/live/securities_merge_live_test.exs",
-         "the holdings sum and its difference are the merge preview's outcomes"}
+         "the preview asks for the ISIN and the duplicates, and its sum is the API's"}
     ],
     {"lib/portfolixir_web/live/portfolio/contribution_table.ex",
      "PortfolixirWeb.Portfolio.ContributionTable.sum/1"} => [
