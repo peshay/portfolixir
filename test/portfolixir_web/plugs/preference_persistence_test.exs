@@ -293,6 +293,9 @@ defmodule PortfolixirWeb.PreferencePersistenceTest do
 
       assert UiAuth.safe_return_path("/?locale=de&benchmark_rate=2&view[]=1") == "/"
 
+      assert UiAuth.safe_return_path("/securities?rail=collapsed&tab=quotes") ==
+               "/securities?tab=quotes"
+
       assert UiAuth.safe_return_path("/cashflow?year=2025&views=1") ==
                "/cashflow?year=2025&views=1"
 

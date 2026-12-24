@@ -64,7 +64,7 @@ defmodule Portfolixir.LazyLoad.SnapshotRow do
 end
 
 defmodule Portfolixir.LazyLoad.LockedRow do
-  @moduledoc "A schema for the journal lock's check; never persisted. See `Portfolixir.LazyLoad`."
+  @moduledoc "A schema for the journal lock's check, which makes its table. See `Portfolixir.LazyLoad`."
   use Ecto.Schema
 
   schema "lazy_load_rows" do

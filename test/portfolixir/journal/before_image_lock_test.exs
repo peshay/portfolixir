@@ -173,20 +173,26 @@ defmodule Portfolixir.Journal.BeforeImageLockTest do
 
   # Acceptance criteria (#936):
   # - Whether a stored row's before-image is re-read under the lock does not
-  #   depend on whether anything loaded its schema module first: the lock
-  #   step is planned for a row whose schema nothing has touched yet.
-  test "a stored row is locked even when nothing has loaded its schema module yet" do
+  #   depend on whether anything loaded its schema module first: it is the
+  #   stored row, not the caller's, for a schema nothing has touched yet.
+  test "a stored row is re-read even when nothing has loaded its schema module yet" do
+    Repo.query!("CREATE TEMPORARY TABLE lazy_load_rows (id bigint, name text) ON COMMIT DROP")
+    Repo.query!("INSERT INTO lazy_load_rows VALUES (7, 'As stored')")
+    read = %LazyLoad.LockedRow{id: 7, name: "As read"}
     LazyLoad.unload!(LazyLoad.LockedRow)
 
-    multi =
-      Journal.record(Ecto.Multi.new(), owner(),
+    {:ok, _} =
+      Ecto.Multi.new()
+      |> Ecto.Multi.update(:row, fn _ -> Ecto.Changeset.change(read, name: "As written") end)
+      |> Journal.record(owner(),
         resource_type: "lazy_load_row",
         operation: :update,
         source: :row,
-        before: %LazyLoad.LockedRow{id: 7, name: "Lazy"}
+        before: read
       )
+      |> Repo.transaction()
 
-    steps = multi |> Ecto.Multi.to_list() |> Enum.map(&elem(&1, 0))
-    assert {:journal_lock, :journal_entry} in steps
+    assert [entry] = entries("lazy_load_row", 7, :update)
+    assert {entry.before["name"], entry.after["name"]} == {"As stored", "As written"}
   end
 end

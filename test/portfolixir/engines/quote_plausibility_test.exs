@@ -11,6 +11,8 @@ defmodule Portfolixir.Engines.QuotePlausibilityTest do
   # board's, every other name and figure is synthetic.
   use ExUnit.Case, async: true
 
+  import Portfolixir.Assertions, only: [digits: 1]
+
   alias Portfolixir.Engines.QuotePlausibility
 
   defp d(value), do: Decimal.new(value)
@@ -59,60 +61,29 @@ defmodule Portfolixir.Engines.QuotePlausibilityTest do
     assert finding.bookings_outside == 2
   end
 
-  # User story (#1101): the pence/pound slip, D-7's other named case.
-  #
-  # Acceptance criteria:
-  # - A booking at 12.40 beside a quote of 1240 that day (pence stored as
-  #   pounds) is named, ratio 100; a booking at 1240 beside a quote of 12.40
-  #   is named, ratio 0.01.
-  test "a pence/pound slip is named in either direction" do
-    pence =
-      QuotePlausibility.finding(
-        [booking("buy", ~D[2026-02-11], "12.40", quote_point(~D[2026-02-11], "1240"))],
-        []
-      )
-
-    assert Decimal.equal?(pence.ratio, d("100"))
-
-    pounds =
-      QuotePlausibility.finding(
-        [booking("buy", ~D[2026-02-11], "1240", quote_point(~D[2026-02-11], "12.40"))],
-        []
-      )
-
-    assert Decimal.equal?(pounds.ratio, d("0.01"))
-  end
-
   # User story (#1101, D-7 threshold 2):
   # As the operator,
   # I want the band [1/2, 2] to include its ends,
   # so that only a quote strictly below half or strictly above twice the
-  # booked price is named.
-  #
-  # Acceptance criteria:
-  # - Ratio exactly 2 and exactly 1/2: nothing named.
-  # - 20.02 beside 10.00 and 4.99 beside 10.00: named.
-  test "the band includes its ends" do
+  # booked price is named, a pence/pound slip in either direction among them.
+  test "a quote below half or above twice the booked price is named, the ends are not" do
     on = ~D[2026-05-12]
 
-    assert QuotePlausibility.finding([booking("buy", on, "10.00", quote_point(on, "20.00"))], []) ==
-             nil
+    for {close, price, ratio} <- [
+          {"20.00", "10.00", nil},
+          {"5.00", "10.00", nil},
+          {"20.02", "10.00", "2.002"},
+          {"4.99", "10.00", "0.499"},
+          # Pence stored as pounds, and the reverse.
+          {"1240", "12.40", "100"},
+          {"12.40", "1240", "0.01"}
+        ] do
+      finding =
+        QuotePlausibility.finding([booking("buy", on, price, quote_point(on, close))], [])
 
-    assert QuotePlausibility.finding([booking("buy", on, "10.00", quote_point(on, "5.00"))], []) ==
-             nil
+      assert {close, price, finding && digits(finding.ratio)} == {close, price, ratio}
+    end
 
-    assert %{ratio: high} =
-             QuotePlausibility.finding(
-               [booking("buy", on, "10.00", quote_point(on, "20.02"))],
-               []
-             )
-
-    assert Decimal.equal?(high, d("2.002"))
-
-    assert %{ratio: low} =
-             QuotePlausibility.finding([booking("buy", on, "10.00", quote_point(on, "4.99"))], [])
-
-    assert Decimal.equal?(low, d("0.499"))
     assert QuotePlausibility.threshold() == 2
   end
 

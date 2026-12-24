@@ -6,11 +6,9 @@ defmodule PortfolixirWeb.RailPreferenceTest do
   # full page load opens with the rail as the operator left it. The client
   # half (the toggle that asks for the cookie, a live redirect) runs in
   # test/browser/rail_persists_test.exs.
-  use PortfolixirWeb.ConnCase, async: false
+  use PortfolixirWeb.ConnCase, async: true
 
   import Phoenix.LiveViewTest
-
-  alias PortfolixirWeb.UiAuth
 
   @cookie "portfolixir_rail"
 
@@ -111,10 +109,5 @@ defmodule PortfolixirWeb.RailPreferenceTest do
 
     refute html_tag(html) =~ "data-rail"
     refute html =~ "planted"
-  end
-
-  test "the rail choice does not ride through the login's return path" do
-    assert UiAuth.safe_return_path("/securities?rail=collapsed&tab=quotes") ==
-             "/securities?tab=quotes"
   end
 end
