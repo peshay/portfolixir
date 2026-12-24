@@ -6,6 +6,8 @@ defmodule PortfolixirWeb.ApiV1SecurityDossierTest do
   # (D-1, criterion 1). Every name, identifier and figure here is synthetic.
   use PortfolixirWeb.ConnCase, async: true
 
+  import PortfolixirWeb.ConnCase, only: [api_conn: 0, api_data: 1, api_request: 3]
+
   import Portfolixir.WorldFixtures,
     only: [
       add_depot: 2,
@@ -17,28 +19,24 @@ defmodule PortfolixirWeb.ApiV1SecurityDossierTest do
     ]
 
   alias Portfolixir.Actor
-  alias Portfolixir.Catalog
   alias Portfolixir.Classifications
   alias Portfolixir.Clock
   alias Portfolixir.Knowledge.SecurityEvent
-  alias Portfolixir.Lifecycle
 
-  setup %{conn: conn} do
-    conn =
-      conn
-      |> put_req_header("accept", "application/json")
-      |> put_req_header("authorization", "Bearer test-api-token")
-
-    %{conn: conn}
-  end
-
-  # A security held in two portfolios, with closes for its metrics, seven
-  # research-log entries, two upcoming and six past events, a category two
-  # levels deep in one classification and none in another, and a position
-  # target in the first portfolio.
-  defp seeded_world(conn) do
+  # A security held in two portfolios, in two depots of the first and one of
+  # the second, with closes for its metrics, seven research-log entries, two
+  # upcoming and six past events, a category two levels deep in one
+  # classification and none in another, and a position target in the first
+  # portfolio.
+  defp seeded_world do
     first = base_world(name: "Synthetic Alpha", depot_name: "Alpha Depot")
     second = base_world(name: "Synthetic Beta", depot_name: "Beta Depot")
+
+    alpha_b =
+      Map.merge(
+        first,
+        add_depot(first.portfolio, depot_name: "Alpha Depot B", cash_name: "Alpha Cash B")
+      )
 
     security =
       create_security!(
@@ -52,8 +50,10 @@ defmodule PortfolixirWeb.ApiV1SecurityDossierTest do
     today = Clock.today()
 
     deposit!(first, "5000", Date.add(today, -400))
+    deposit!(alpha_b, "5000", Date.add(today, -400))
     deposit!(second, "5000", Date.add(today, -400))
     buy!(first, security, quantity: "12", price: "80", date: Date.add(today, -380))
+    buy!(alpha_b, security, quantity: "6", price: "85", date: Date.add(today, -350))
     buy!(second, security, quantity: "3", price: "90", date: Date.add(today, -300))
     buy!(first, other, quantity: "5", price: "40", date: Date.add(today, -380))
 
@@ -63,7 +63,7 @@ defmodule PortfolixirWeb.ApiV1SecurityDossierTest do
     )
 
     for n <- 1..7 do
-      post!(conn, "/api/v1/securities/#{security.id}/notes", %{
+      post!("/api/v1/securities/#{security.id}/notes", %{
         "note" => %{
           "kind" => "evidence",
           "body" => "Synthetic finding #{n}",
@@ -74,7 +74,7 @@ defmodule PortfolixirWeb.ApiV1SecurityDossierTest do
     end
 
     for {offset, kind} <- [{5, "earnings"}, {40, "ex_dividend"}] ++ past_events() do
-      post!(conn, "/api/v1/securities/#{security.id}/events", %{
+      post!("/api/v1/securities/#{security.id}/events", %{
         "event" => %{
           "kind" => kind,
           "date" => Date.to_iso8601(Date.add(today, offset)),
@@ -106,7 +106,7 @@ defmodule PortfolixirWeb.ApiV1SecurityDossierTest do
     {:ok, _} =
       Classifications.assign_security(Actor.owner_ui(), security.id, strategy.id, compounders.id)
 
-    put!(conn, "/api/v1/portfolios/#{first.portfolio.id}/targets", %{
+    put!("/api/v1/portfolios/#{first.portfolio.id}/targets", %{
       "classification_id" => strategy.id,
       "targets" => [
         %{"category_id" => compounders.id, "security_id" => security.id, "target_weight" => "0.4"}
@@ -116,6 +116,7 @@ defmodule PortfolixirWeb.ApiV1SecurityDossierTest do
     %{
       security: security,
       portfolios: [first.portfolio, second.portfolio],
+      depots: [first.depot, alpha_b.depot, second.depot],
       strategy: strategy,
       path: [growth, compounders]
     }
@@ -139,8 +140,9 @@ defmodule PortfolixirWeb.ApiV1SecurityDossierTest do
   #   as_of, a parts note naming the read each part mirrors, and the seven
   #   parts of D-2.
   # - security equals GET /api/v1/securities/:id.
-  # - holdings carries one row per depot holding the security (here one
-  #   depot in each of two portfolios), equal to each portfolio's
+  # - holdings carries one row per depot holding the security, across
+  #   portfolios (here two depots of one and one of another), and the parts
+  #   note says so; the rows equal each portfolio's
   #   GET /api/v1/portfolios/:id/holdings?security_id= rows,
   #   with the read's currency_basis, currency_basis_note and
   #   computation_basis; total equals the security's row of
@@ -157,12 +159,14 @@ defmodule PortfolixirWeb.ApiV1SecurityDossierTest do
   #   is not filed.
   # - targets carries every position target row naming the security, equal to
   #   each portfolio's GET .../position_targets rows, and names the read that
-  #   states the drift.
-  test "each part of the dossier equals what its own read answers", %{conn: conn} do
-    world = seeded_world(conn)
+  #   states the drift. The parts note says which plan they come from (each
+  #   portfolio's active plan of the unscoped view) and which read answers a
+  #   view's plan, so that no row there is not read as "no target".
+  test "each part of the dossier equals what its own read answers" do
+    world = seeded_world()
     id = world.security.id
 
-    dossier = get!(conn, "/api/v1/securities/#{id}/dossier")["data"]
+    dossier = api_data("/api/v1/securities/#{id}/dossier")
 
     assert dossier["security_id"] == id
     assert dossier["as_of"] == Date.to_iso8601(Clock.today())
@@ -177,34 +181,46 @@ defmodule PortfolixirWeb.ApiV1SecurityDossierTest do
       assert is_binary(note) and note =~ "/api/v1/", part
     end
 
+    assert dossier["parts"]["holdings"] =~
+             "one per depot (securities account) holding it, across portfolios"
+
+    assert dossier["parts"]["targets"] =~ "active plan of the unscoped view"
+
+    assert dossier["parts"]["targets"] =~
+             "/api/v1/portfolios/:portfolio_id/position_targets?view=:view_id"
+
     # security
-    assert dossier["security"] == get!(conn, "/api/v1/securities/#{id}")["data"]
+    assert dossier["security"] == api_data("/api/v1/securities/#{id}")
 
     # holdings, per depot and in total
     holdings_reads =
       Enum.map(world.portfolios, fn portfolio ->
-        get!(conn, "/api/v1/portfolios/#{portfolio.id}/holdings?security_id=#{id}")
+        api_conn()
+        |> get("/api/v1/portfolios/#{portfolio.id}/holdings?security_id=#{id}")
+        |> json_response(200)
       end)
 
     holdings = dossier["holdings"]
     assert holdings["rows"] == Enum.flat_map(holdings_reads, & &1["data"])
-    assert length(holdings["rows"]) == 2
+
+    assert holdings["rows"] |> Enum.map(& &1["securities_account_id"]) |> Enum.sort() ==
+             Enum.sort(Enum.map(world.depots, & &1.id))
 
     for key <- ~w(currency_basis currency_basis_note computation_basis) do
       assert holdings[key] == hd(holdings_reads)[key], key
     end
 
-    by_security = get!(conn, "/api/v1/holdings/by_security")["data"]
+    by_security = api_data("/api/v1/holdings/by_security")
     assert holdings["total"] == Enum.find(by_security["holdings"], &(&1["security_id"] == id))
-    assert holdings["total"]["quantity"] == "15"
+    assert holdings["total"]["quantity"] == "21"
     assert holdings["total_basis"] == Map.take(by_security, ~w(currency note))
 
     # metrics
-    assert dossier["metrics"] == get!(conn, "/api/v1/securities/#{id}/metrics")["data"]
+    assert dossier["metrics"] == api_data("/api/v1/securities/#{id}/metrics")
     assert is_map(dossier["metrics"]["computation_basis"])
 
     # research
-    notes = get!(conn, "/api/v1/securities/#{id}/notes?limit=5")["data"]
+    notes = api_data("/api/v1/securities/#{id}/notes?limit=5")
     research = dossier["research"]
     assert research["entries"] == notes["entries"]
     assert length(research["entries"]) == 5
@@ -214,7 +230,7 @@ defmodule PortfolixirWeb.ApiV1SecurityDossierTest do
     assert research["rest"] =~ "/api/v1/securities/#{id}/notes"
 
     # events
-    all_events = get!(conn, "/api/v1/securities/#{id}/events")["data"]
+    all_events = api_data("/api/v1/securities/#{id}/events")
     {upcoming, past} = Enum.split_with(all_events["events"], &not_ended?/1)
 
     events = dossier["events"]
@@ -226,7 +242,7 @@ defmodule PortfolixirWeb.ApiV1SecurityDossierTest do
     assert events["rest"] =~ "/api/v1/securities/#{id}/events"
 
     # categories
-    trees = get!(conn, "/api/v1/classifications")["data"]
+    trees = api_data("/api/v1/classifications")
     assert length(dossier["categories"]) == length(trees)
 
     for {row, tree} <- Enum.zip(dossier["categories"], trees) do
@@ -246,9 +262,7 @@ defmodule PortfolixirWeb.ApiV1SecurityDossierTest do
     # targets
     target_rows =
       Enum.flat_map(world.portfolios, fn portfolio ->
-        get!(conn, "/api/v1/portfolios/#{portfolio.id}/position_targets")["data"][
-          "position_targets"
-        ]
+        api_data("/api/v1/portfolios/#{portfolio.id}/position_targets")["position_targets"]
         |> Enum.filter(&(&1["security_id"] == id))
       end)
 
@@ -268,14 +282,14 @@ defmodule PortfolixirWeb.ApiV1SecurityDossierTest do
   #   200: holdings rows [] and total null, research and events empty with
   #   has_more false, a null category in every custom classification, no
   #   target rows, and the metrics read's own refusal markers.
-  test "a security nothing was recorded for answers empty parts", %{conn: conn} do
+  test "a security nothing was recorded for answers empty parts" do
     _portfolio = base_world(name: "Synthetic Gamma")
     security = create_security!(name: "Synthetic Blank Equity", ticker: "SBEQ")
 
     {:ok, _regions} =
       Classifications.create_classification(Actor.owner_ui(), %{name: "Synthetic Regions"})
 
-    dossier = get!(conn, "/api/v1/securities/#{security.id}/dossier")["data"]
+    dossier = api_data("/api/v1/securities/#{security.id}/dossier")
 
     assert dossier["holdings"]["rows"] == []
     assert dossier["holdings"]["total"] == nil
@@ -286,107 +300,8 @@ defmodule PortfolixirWeb.ApiV1SecurityDossierTest do
     assert %{"category" => nil} =
              Enum.find(dossier["categories"], &(&1["classification_name"] == "Synthetic Regions"))
 
-    assert dossier["metrics"] == get!(conn, "/api/v1/securities/#{security.id}/metrics")["data"]
+    assert dossier["metrics"] == api_data("/api/v1/securities/#{security.id}/metrics")
     assert dossier["metrics"]["metrics"]["sma_50"]["insufficient_data"] == true
-  end
-
-  # User story (Sprint 24 closing act, D1; the agent's lens):
-  # As the agent counting the dossier's holdings rows,
-  # I want each row to be one depot (securities account) holding the
-  # security, and the parts note to say so,
-  # so that I do not read two rows as two portfolios.
-  #
-  # Acceptance criteria:
-  # - A portfolio with two depots each holding the security answers two
-  #   holdings rows, one per depot, equal to that portfolio's holdings read.
-  # - parts.holdings says one row per depot (securities account), across
-  #   portfolios.
-  test "holdings rows are one per depot, across portfolios", %{conn: conn} do
-    world = base_world(name: "Synthetic Epsilon", depot_name: "Epsilon Depot")
-
-    second =
-      add_depot(world.portfolio, depot_name: "Epsilon Depot B", cash_name: "Epsilon Cash B")
-
-    second_world = Map.merge(world, second)
-    security = create_security!(name: "Synthetic Depot Equity", ticker: "SDPE")
-    day = Date.add(Clock.today(), -30)
-
-    deposit!(world, "1000", day)
-    deposit!(second_world, "1000", day)
-    buy!(world, security, quantity: "4", price: "50", date: day)
-    buy!(second_world, security, quantity: "6", price: "50", date: day)
-
-    dossier = get!(conn, "/api/v1/securities/#{security.id}/dossier")["data"]
-
-    read =
-      get!(conn, "/api/v1/portfolios/#{world.portfolio.id}/holdings?security_id=#{security.id}")
-
-    rows = dossier["holdings"]["rows"]
-    assert rows == read["data"]
-
-    assert rows |> Enum.map(& &1["securities_account_id"]) |> Enum.sort() ==
-             Enum.sort([world.depot.id, second.depot.id])
-
-    assert dossier["parts"]["holdings"] =~
-             "one per depot (securities account) holding it, across portfolios"
-
-    assert dossier["holdings"]["total"]["quantity"] == "10"
-  end
-
-  # User story (Sprint 24 closing act, D1; the agent's lens):
-  # As the agent reading the dossier's targets part,
-  # I want the parts note to say which plan the rows come from,
-  # so that I never conclude "no target" when the only SOLL row sits in a
-  # view's active plan.
-  #
-  # Acceptance criteria:
-  # - parts.targets names the scope: each portfolio's active plan of the
-  #   unscoped view.
-  # - It names the read that answers a view's plan: position_targets with
-  #   view=.
-  test "the parts note names the plan the targets part reads", %{conn: conn} do
-    _portfolio = base_world(name: "Synthetic Delta")
-    security = create_security!(name: "Synthetic Scope Equity", ticker: "SSEQ")
-
-    note = get!(conn, "/api/v1/securities/#{security.id}/dossier")["data"]["parts"]["targets"]
-
-    assert note =~ "active plan of the unscoped view"
-    assert note =~ "/api/v1/portfolios/:portfolio_id/position_targets?view=:view_id"
-  end
-
-  # User story:
-  # As the agent holding the id of a security the operator merged away,
-  # I want the dossier to name the survivor, as securities.get does,
-  # so that I follow it instead of concluding the history is gone.
-  #
-  # Acceptance criteria:
-  # - The dossier of a merged-away id answers 404 with errors.merged_into
-  #   {"kind": "security", "id": <survivor>}, the body GET
-  #   /api/v1/securities/:id answers.
-  # - An id no security ever had, and an id that is no id, answer the plain
-  #   404.
-  test "a merged-away security answers 404 with merged_into", %{conn: conn} do
-    target = create_security!(name: "Synthetic Harbour Fund", ticker: nil)
-    source = create_security!(name: "Synthetic Harbour Fund", ticker: nil)
-
-    {:ok, preview} = Lifecycle.preview_security_merge(source.id, target.id)
-
-    {:ok, _record, :applied} =
-      Lifecycle.merge_security(Actor.owner_ui(), source.id, target.id, %{
-        plan_digest: preview.plan_digest
-      })
-
-    refute Catalog.get_security(source.id)
-
-    dossier = conn |> get("/api/v1/securities/#{source.id}/dossier") |> json_response(404)
-
-    assert dossier["errors"]["merged_into"] == %{"kind" => "security", "id" => target.id}
-    assert dossier == conn |> get("/api/v1/securities/#{source.id}") |> json_response(404)
-
-    for id <- ["999999999", "not-an-id"] do
-      assert conn |> get("/api/v1/securities/#{id}/dossier") |> json_response(404) ==
-               %{"errors" => %{"detail" => "not found"}}
-    end
   end
 
   defp not_ended?(event) do
@@ -420,9 +335,7 @@ defmodule PortfolixirWeb.ApiV1SecurityDossierTest do
     category_path(by_id, category["parent_id"], [Map.take(category, ~w(id name key)) | acc])
   end
 
-  defp get!(conn, path), do: conn |> get(path) |> json_response(200)
+  defp post!(path, body), do: :post |> api_request(path, body) |> json_response(201)
 
-  defp post!(conn, path, body), do: conn |> post(path, body) |> json_response(201)
-
-  defp put!(conn, path, body), do: conn |> put(path, body) |> json_response(200)
+  defp put!(path, body), do: :put |> api_request(path, body) |> json_response(200)
 end

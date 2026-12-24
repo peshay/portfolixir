@@ -40,29 +40,31 @@ defmodule PortfolixirWeb.Api.V1.MergedAwayReadsTest do
   # so that I follow it instead of concluding the history is gone.
   #
   # Acceptance criteria:
-  # - GET quotes, the manual-quote summary (Sprint 17 V2), trades, metrics,
-  #   notes, events and logo of the merged-away id, and PUT quotes, POST notes and events, POST quotes/release and
-  #   sync_quotes, PUT, DELETE and discover of the logo, POST isin-change and
-  #   DELETE of an identifier alias (closing act, CR-4) answer 404 with
-  #   errors.merged_into {"kind": "security", "id": <survivor>}.
-  # - The same routes for an id no merge names answer the plain 404.
+  # - GET and PATCH of the security, GET of its dossier, quotes, the
+  #   manual-quote summary (Sprint 17 V2), trades, metrics, notes, events and
+  #   logo of the merged-away id, and PUT quotes, POST notes and events, POST
+  #   quotes/release and sync_quotes, PUT, DELETE and discover of the logo,
+  #   POST isin-change and DELETE of an identifier alias (closing act, CR-4)
+  #   answer 404 with errors.merged_into {"kind": "security", "id":
+  #   <survivor>} and one and the same detail, which names both ids.
+  # - The same routes for an id no merge names, and for one that is no id,
+  #   answer the plain 404.
   test "every security-keyed route of a merged-away id names the survivor", ctx do
-    for {method, path, body} <- routes(ctx.source.id) do
-      conn = request(ctx.conn, method, path, body)
+    merged_away = %{
+      "merged_into" => %{"kind" => "security", "id" => ctx.target.id},
+      "detail" =>
+        "security ##{ctx.source.id} was merged into security ##{ctx.target.id} and no longer " <>
+          "exists; its history lives on security ##{ctx.target.id}"
+    }
 
-      assert %{"errors" => %{"merged_into" => merged_into, "detail" => detail}} =
-               json_response(conn, 404),
-             "#{method} #{path}"
-
-      assert merged_into == %{"kind" => "security", "id" => ctx.target.id}, "#{method} #{path}"
-      assert detail =~ "was merged into security ##{ctx.target.id}"
-    end
-
-    for {method, path, body} <- routes(999_999_999) do
-      conn = request(ctx.conn, method, path, body)
-
-      assert %{"errors" => errors} = json_response(conn, 404), "#{method} #{path}"
-      refute Map.has_key?(errors, "merged_into"), "#{method} #{path}"
+    for {id, errors} <- [
+          {ctx.source.id, merged_away},
+          {999_999_999, %{"detail" => "not found"}},
+          {"not-an-id", %{"detail" => "not found"}}
+        ],
+        {method, path, body} <- routes(id) do
+      answer = ctx.conn |> request(method, path, body) |> json_response(404)
+      assert {method, path, answer} == {method, path, %{"errors" => errors}}
     end
   end
 
@@ -212,6 +214,9 @@ defmodule PortfolixirWeb.Api.V1.MergedAwayReadsTest do
 
   defp routes(id) do
     [
+      {:get, "/api/v1/securities/#{id}", nil},
+      {:patch, "/api/v1/securities/#{id}", %{"security" => %{"halving_chain" => "bitcoin"}}},
+      {:get, "/api/v1/securities/#{id}/dossier", nil},
       {:get, "/api/v1/securities/#{id}/quotes", nil},
       {:get, "/api/v1/securities/#{id}/quotes/manual", nil},
       {:get, "/api/v1/securities/#{id}/trades", nil},
@@ -238,6 +243,7 @@ defmodule PortfolixirWeb.Api.V1.MergedAwayReadsTest do
 
   defp request(conn, :get, path, nil), do: get(conn, path)
   defp request(conn, :delete, path, nil), do: delete(conn, path)
+  defp request(conn, :patch, path, body), do: patch(conn, path, body)
   defp request(conn, :put, path, body), do: put(conn, path, body)
   defp request(conn, :post, path, body), do: post(conn, path, body)
 

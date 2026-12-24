@@ -90,8 +90,8 @@ defmodule Portfolixir.Catalog.SecurityBondFieldsTest do
   # so that a typo never becomes a figure.
   #
   # Acceptance criteria:
-  # - The coupon is a percent from 0 to 100: -0.5 and 250 are refused, and
-  #   it is rounded to the column's six places.
+  # - The coupon is a percent from 0 to 100: -0.5 and 250 are refused; it and
+  #   the denomination are rounded to their columns' six places.
   # - The denomination is above 0; the frequency is annual or semi_annual;
   #   the denomination's currency is a supported one.
   # - A maturity on or before the issue date is refused on maturity_date;
@@ -112,8 +112,10 @@ defmodule Portfolixir.Catalog.SecurityBondFieldsTest do
 
     assert %{issue_date: [_]} = errors_on_create(%{"issue_date" => "1899-12-31"})
 
-    changeset = Security.changeset(%Security{}, Map.put(@bond, "coupon_rate", "2.1234567"))
-    assert Decimal.to_string(Ecto.Changeset.get_change(changeset, :coupon_rate)) == "2.123457"
+    rounded = %{"coupon_rate" => "2.1234567", "face_value" => "1000.0000004"}
+    changes = Security.changeset(%Security{}, Map.merge(@bond, rounded)).changes
+    assert Decimal.equal?(changes.coupon_rate, Decimal.new("2.123457"))
+    assert Decimal.equal?(changes.face_value, Decimal.new("1000"))
   end
 
   # User story (#330, ADR-0052 §1):

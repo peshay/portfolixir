@@ -64,6 +64,7 @@ defmodule Portfolixir.Catalog.ProviderCurrencyAttackTest do
   # - `create_security/2` and `update_security/3` with `provider_currency`
   #   and `provider_currency_at` among their attributes leave both null; the
   #   other attributes of the same write land.
+  # - An update that sends both as null clears no currency the sync stored.
   test "create and update never write the provider currency from a caller's attributes" do
     created =
       security!("Typed Line", "EUR", %{
@@ -84,6 +85,18 @@ defmodule Portfolixir.Catalog.ProviderCurrencyAttackTest do
              stored(created)
 
     refute created.id in mismatched_ids()
+
+    stated!(created, "USD")
+
+    {:ok, _updated} =
+      Catalog.update_security(Actor.owner_ui(), stored(created), %{
+        "note" => "cleared?",
+        "provider_currency" => nil,
+        "provider_currency_at" => nil
+      })
+
+    assert %{note: "cleared?", provider_currency: "USD", provider_currency_at: @read_at} =
+             stored(created)
   end
 
   # User story:

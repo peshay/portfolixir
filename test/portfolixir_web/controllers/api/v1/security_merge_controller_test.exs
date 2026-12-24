@@ -153,6 +153,51 @@ defmodule PortfolixirWeb.Api.V1.SecurityMergeControllerTest do
     assert journal_mark() == mark
   end
 
+  # User story (ADR-0048's amendment, item 8):
+  # As the agent previewing a merge of two listings of one coin,
+  # I want the halvings the merge would drop listed with their height and
+  # reason,
+  # so that I see what goes before I apply it.
+  #
+  # Acceptance criteria:
+  # - The preview's events carry dropped, each with id, kind, date,
+  #   chain_height and reason (here the target holds that height).
+  test "the preview lists the halvings the merge drops", ctx do
+    [dropped, _kept] =
+      for security <- [ctx.source, ctx.target] do
+        ctx.conn
+        |> patch("/api/v1/securities/#{security.id}", %{security: %{halving_chain: "litecoin"}})
+        |> json_response(200)
+
+        ctx.conn
+        |> post("/api/v1/securities/#{security.id}/events", %{
+          event: %{
+            kind: "halving",
+            chain_height: 840_000,
+            date: "2019-08-05",
+            timing: "exact",
+            confirmed: true,
+            source_quality: "primary"
+          }
+        })
+        |> json_response(201)
+        |> get_in(["data", "id"])
+      end
+
+    events = preview!(ctx)["events"]
+    assert events["moved"] == []
+
+    assert [
+             %{
+               "id" => ^dropped,
+               "kind" => "halving",
+               "date" => "2019-08-05",
+               "chain_height" => 840_000,
+               "reason" => "height_held"
+             }
+           ] = events["dropped"]
+  end
+
   # User story:
   # As the operator whose agent merged the duplicate I approved,
   # I want the figures and identifiers the API reads right after the merge

@@ -1,135 +1,87 @@
 defmodule PortfolixirWeb.ApiV1HoldingsBySecurityTest do
-  use PortfolixirWeb.ConnCase
+  use PortfolixirWeb.ConnCase, async: true
 
-  alias Portfolixir.Ledger
-  alias Portfolixir.WorldFixtures
+  import Portfolixir.WorldFixtures,
+    only: [
+      base_world: 0,
+      buy!: 3,
+      create_security!: 1,
+      deliver_untraded!: 3,
+      deposit!: 3,
+      put_quote!: 3
+    ]
 
-  defp api_conn(conn) do
-    conn
-    |> put_req_header("accept", "application/json")
-    |> put_req_header("authorization", "Bearer test-api-token")
-  end
+  import PortfolixirWeb.ConnCase, only: [api_data: 1]
+
+  alias Portfolixir.Clock
 
   # User story:
   # As an API client (and the LLM I connect over MCP),
   # I want each held security's global quantity and EUR-hub market value from
-  # one endpoint,
+  # one endpoint, and each unvalued row to say why it is unvalued,
   # so that the cross-portfolio per-security valuation is reachable without a
-  # LiveView.
+  # LiveView, and automation can tell import gaps from missing exchange rates.
   #
   # Acceptance criteria:
-  # - GET /api/v1/holdings/by_security returns one row per held security with
-  #   security_id, quantity, market_value and the valued flag.
-  # - Financial values are Decimal strings; the security_id stays an integer.
+  # - GET /api/v1/holdings/by_security returns one row per held security, its
+  #   financial values as Decimal strings, its security_id an integer.
+  # - A security with no price at all is valued: false with unvalued_reason
+  #   "no_price"; one with a known price in a currency without a stored rate
+  #   keeps its latest_price and price_currency, with "missing_fx".
   # - The response is self-describing: currency "EUR", a read-date as_of and a
   #   hub-conversion note.
-  # - A security with neither quote nor trade price is returned valued: false
-  #   with a null market value.
-  test "returns the global per-security EUR valuation with Decimal strings", %{conn: conn} do
-    world = WorldFixtures.base_world(currency: "EUR")
+  test "returns the global per-security EUR valuation, each unvalued row with its reason" do
+    world = base_world()
+    quoted = create_security!(name: "Arbolia Inc.", ticker: "ARBL", asset_class: "equity")
+    unpriced = create_security!(name: "Delivered Co.", ticker: "DLVR", asset_class: "equity")
 
-    held =
-      WorldFixtures.create_security!(name: "Arbolia Inc.", ticker: "ARBL", asset_class: "equity")
+    rateless =
+      create_security!(name: "US Co.", ticker: "USCO", currency: "USD", asset_class: "equity")
 
-    unvalued =
-      WorldFixtures.create_security!(name: "Delivered Co.", ticker: "DLVR", asset_class: "equity")
+    deposit!(world, "10000", ~D[2026-01-01])
+    buy!(world, quoted, quantity: "10", price: "80")
+    deliver_untraded!(world, unpriced, "7")
+    deliver_untraded!(world, rateless, "5")
+    put_quote!(quoted, ~D[2026-06-01], "100")
+    put_quote!(rateless, ~D[2026-06-01], "120")
 
-    WorldFixtures.deposit!(world, "10000", ~D[2026-01-01])
-    WorldFixtures.buy!(world, held, quantity: "10", price: "80")
-
-    {:ok, _} =
-      Ledger.create_transaction(Portfolixir.Actor.owner_ui(), %{
-        portfolio_id: world.portfolio.id,
-        securities_account_id: world.depot.id,
-        security_id: unvalued.id,
-        type: "inbound_delivery",
-        date: ~D[2026-01-02],
-        quantity: "7",
-        currency_code: "EUR"
-      })
-
-    WorldFixtures.put_quote!(held, ~D[2026-06-01], "100")
-
-    body =
-      conn
-      |> api_conn()
-      |> get("/api/v1/holdings/by_security")
-      |> json_response(200)
-
-    data = body["data"]
+    data = api_data("/api/v1/holdings/by_security")
 
     assert data["currency"] == "EUR"
-    assert data["as_of"] == Date.to_iso8601(Date.utc_today())
+    assert data["as_of"] == Date.to_iso8601(Clock.today())
     assert data["note"] =~ "EUR"
 
-    held_row = Enum.find(data["holdings"], &(&1["security_id"] == held.id))
-    assert held_row["security_id"] == held.id
-    assert held_row["quantity"] == "10"
-    assert held_row["market_value"] == "1000"
-    assert held_row["valued"] == true
-
-    unvalued_row = Enum.find(data["holdings"], &(&1["security_id"] == unvalued.id))
-    assert unvalued_row["quantity"] == "7"
-    assert unvalued_row["market_value"] == nil
-    assert unvalued_row["valued"] == false
-  end
-
-  # User story (#406):
-  # As an API client (and the LLM I connect over MCP),
-  # I want each unvalued row to say WHY it is unvalued — no price at all vs. a
-  # known native price without a stored FX path to EUR,
-  # so that automation can tell import gaps from missing exchange rates the
-  # same way the UI does.
-  #
-  # Acceptance criteria:
-  # - Rows carry latest_price, price_currency, price_source and
-  #   unvalued_reason ("no_price" | "missing_fx" | null).
-  # - Financial values stay Decimal strings.
-  test "rows carry the honest unvalued reason and native price", %{conn: conn} do
-    world = WorldFixtures.base_world(currency: "EUR")
-
-    usd =
-      WorldFixtures.create_security!(
-        name: "US Co.",
-        ticker: "USCO",
-        currency: "USD",
-        asset_class: "equity"
-      )
-
-    dark =
-      WorldFixtures.create_security!(name: "Dark Co.", ticker: "DARK", asset_class: "equity")
-
-    for {security, currency} <- [{usd, "USD"}, {dark, "EUR"}] do
-      {:ok, _} =
-        Ledger.create_transaction(Portfolixir.Actor.owner_ui(), %{
-          portfolio_id: world.portfolio.id,
-          securities_account_id: world.depot.id,
-          security_id: security.id,
-          type: "inbound_delivery",
-          date: ~D[2026-01-02],
-          quantity: "5",
-          currency_code: currency
-        })
-    end
-
-    WorldFixtures.put_quote!(usd, ~D[2026-06-01], "120")
-
-    body =
-      conn
-      |> api_conn()
-      |> get("/api/v1/holdings/by_security")
-      |> json_response(200)
-
-    usd_row = Enum.find(body["data"]["holdings"], &(&1["security_id"] == usd.id))
-    assert usd_row["valued"] == false
-    assert usd_row["unvalued_reason"] == "missing_fx"
-    assert usd_row["latest_price"] == "120"
-    assert usd_row["price_currency"] == "USD"
-    assert usd_row["price_source"] == "quote"
-
-    dark_row = Enum.find(body["data"]["holdings"], &(&1["security_id"] == dark.id))
-    assert dark_row["unvalued_reason"] == "no_price"
-    assert dark_row["latest_price"] == nil
-    assert dark_row["price_source"] == nil
+    assert Map.new(data["holdings"], &{&1["security_id"], Map.delete(&1, "security_id")}) == %{
+             quoted.id => %{
+               "quantity" => "10",
+               "latest_price" => "100",
+               "price_currency" => "EUR",
+               "price_source" => "quote",
+               "price_date" => "2026-06-01",
+               "market_value" => "1000",
+               "valued" => true,
+               "unvalued_reason" => nil
+             },
+             unpriced.id => %{
+               "quantity" => "7",
+               "latest_price" => nil,
+               "price_currency" => "EUR",
+               "price_source" => nil,
+               "price_date" => nil,
+               "market_value" => nil,
+               "valued" => false,
+               "unvalued_reason" => "no_price"
+             },
+             rateless.id => %{
+               "quantity" => "5",
+               "latest_price" => "120",
+               "price_currency" => "USD",
+               "price_source" => "quote",
+               "price_date" => "2026-06-01",
+               "market_value" => nil,
+               "valued" => false,
+               "unvalued_reason" => "missing_fx"
+             }
+           }
   end
 end
