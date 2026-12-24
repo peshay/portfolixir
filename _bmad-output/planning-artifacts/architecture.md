@@ -1658,7 +1658,8 @@ The pattern of what survived two months and what did not is more valuable than a
 gap, because it predicts which future rules will hold.
 
 **Survived and load-bearing:** `write_actor_test.exs` (empty, shrink-only grandfather list),
-`web_repo_boundary_test.exs`, `decimal_persistence_test.exs`, `projection_no_catch_all_test.exs`,
+`web_repo_boundary_test.exs`, `decimal_persistence_test.exs`,
+`projection_no_catch_all_test.exs` (its rule stands in `cost_fold_kind_coverage_test.exs` now),
 `mcp_dependency_allowlist_test.exs`, the journal append-only tests that issue a real
 UPDATE/DELETE and assert the raise, and the closed-taxonomy discipline — the kind set
 absorbed `split` through exactly the extension protocol this document described.
