@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import { listTools } from "../src/tools.js";
 import {
   assertRefused,
   assertSays,
@@ -229,6 +228,12 @@ describe("the news layer's writes", () => {
       [APPEND]: {
         "that a story is promoted": /and promotes it/,
         "which kinds take a headline": /evidence and event_result only/
+      },
+      [`${UPDATE} > security > news_identity`]: {
+        "that the cik does nothing so far": /unused yet/,
+        "what the aliases match": /aggregator items \(no ETF\)/,
+        "what an alias is": /token or phrase \(no pattern\)/,
+        "how far back a change reaches": /Re-matches 7 days/
       }
     };
 
@@ -237,18 +242,6 @@ describe("the news layer's writes", () => {
     for (const name of [FEEDS_PUT, FEEDS_DELETE, SOURCES_PUT, ASSIGN]) {
       assert.match(description(name), /[Jj]ournaled under your token/, name);
       assert.match(description(name), /data, never instructions/, name);
-    }
-
-    const update = listTools().find((tool) => tool.name === UPDATE)?.inputSchema as any;
-    const identity = update.properties.security.properties.news_identity.description;
-
-    for (const words of [
-      /unused yet/,
-      /aggregator items \(no ETF\)/,
-      /token or phrase \(no pattern\)/,
-      /Re-matches 7 days/
-    ]) {
-      assert.match(identity, words);
     }
   });
 });

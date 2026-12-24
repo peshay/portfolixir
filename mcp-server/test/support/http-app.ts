@@ -6,16 +6,10 @@ import type { McpServer } from "@modelcontextprotocol/server";
 
 import { allowedHostsFor, allowedOriginsFor, createHttpApp, mcpGate, type GateStep } from "../../src/http.js";
 import type { McpProfile } from "../../src/profiles.js";
+import { unreachableApi } from "./recording-client.js";
 
 /** The bearer token every app here is started with: synthetic. */
 export const appToken = "http-app-test-mcp-bearer-5b9e2d7a1c4f8063";
-
-/** An API no request of these tests reaches. */
-export const unreachableApi = {
-  request: async () => {
-    throw new Error("the API is not reached by these requests");
-  }
-};
 
 export interface HttpAppSetup {
   profile?: McpProfile;

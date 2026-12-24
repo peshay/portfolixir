@@ -15,9 +15,9 @@ import {
   type HttpAppSetup,
   jsonHeaders,
   send,
-  startHttpApp,
-  unreachableApi
+  startHttpApp
 } from "./support/http-app.js";
+import { unreachableApi } from "./support/recording-client.js";
 
 // The companion's HTTP app on a loopback port: the gate in front of it (the
 // Host guard, the Origin guard, the token with its throttle, the body's

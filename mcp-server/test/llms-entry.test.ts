@@ -7,9 +7,9 @@ import { publishedToolList } from "../src/server.js";
 import { publishedInstructions } from "./support/companion.js";
 import { instructionsBytes, SCHEMA_CEILINGS, schemaBytes, tokenRange } from "./support/schema-budget.js";
 
-// Sprint 17 A5 (#982) with A3 (#994): docs/llms.txt tells an agent what
-// connecting costs per profile. The figures are measured here, so this test
-// keeps the entry from understating them.
+// docs/llms.txt tells an agent what connecting costs per profile (#982,
+// #994). The figures are measured here, so this test keeps the entry from
+// understating them.
 const ENTRY = new URL("../../docs/llms.txt", import.meta.url);
 
 const number = (text: string) => Number.parseInt(text.replaceAll(",", ""), 10);

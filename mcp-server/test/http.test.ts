@@ -23,8 +23,8 @@ import {
 
 // What the companion's HTTP side decides without a request on a socket: the
 // token it takes, the lock on wrong ones, the names it answers to, the
-// address it binds, what an error reads as. The app that asks it stands in gate.test.ts, the started
-// companion in transport.test.ts.
+// address it binds, what an error reads as. The app that asks it stands in
+// gate.test.ts, the started companion in transport.test.ts.
 
 const soundToken = "k".repeat(32);
 

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 
-import { allTools, callTool } from "../src/tools.js";
+import { callTool } from "../src/tools.js";
 import {
   assertRefused,
   assertSays,
@@ -185,22 +185,16 @@ describe("the chain, halving and cycle tools", () => {
       "portfolixir.events.stale": { "that a confirmed halving is settled": /A confirmed halving is never listed/ },
       "portfolixir.securities.merge_preview": {
         "which halvings a merge drops": /dropped, a halving the target holds or of another chain/
+      },
+      [`${UPDATE} > security > halving_chain`]: {
+        "what a new binding deletes": /A change deletes its halving events: halving_events_deleted/,
+        "who writes bitcoin's halvings": /on bitcoin the app writes them every 6 h/,
+        "how to have them now": /now: chains\.refresh/,
+        "who writes the others": /on the others you do \(events\.create\)/
       }
     };
 
     assertSays(says);
-
-    const update = allTools().find((tool) => tool.name === UPDATE)?.inputSchema as any;
-    const field = update.properties.security.properties.halving_chain.description;
-
-    for (const [what, words] of [
-      ["what a new binding deletes", /A change deletes its halving events: halving_events_deleted/],
-      ["who writes bitcoin's halvings", /on bitcoin the app writes them every 6 h/],
-      ["how to have them now", /now: chains\.refresh/],
-      ["who writes the others", /on the others you do \(events\.create\)/]
-    ] as const) {
-      assert.match(field, words, `halving_chain says ${what}`);
-    }
   });
 
   // User story (ADR-0060 §11):

@@ -709,7 +709,7 @@ describe("the built companion over its real transports", () => {
   // - A tools/call without the MCP bearer token is answered 401 and never
   //   reaches the API.
   it(
-    "answers initialize, tools/list and tools/call over HTTP on 127.0.0.1 with the host left blank, under its profile and its names, and refuses a request without its bearer",
+    "speaks the protocol over HTTP on 127.0.0.1 with the host left blank, under its profile and its names, to its bearer alone",
     { timeout: 60_000 },
     async () => {
       const api = await startFakeApi();
