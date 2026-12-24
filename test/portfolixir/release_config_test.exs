@@ -12,7 +12,10 @@ defmodule Portfolixir.ReleaseConfigTest do
 
   alias Ecto.Repo.Supervisor, as: RepoSupervisor
   alias Portfolixir.BootConfig
+  alias Portfolixir.Catalog.QuoteSync
+  alias Portfolixir.Catalog.SecuritySearch
   alias Portfolixir.ComposeFile
+  alias Portfolixir.Fx.RateSync
   alias Portfolixir.RuntimeConfig
 
   @endpoint PortfolixirWeb.Endpoint
@@ -264,6 +267,27 @@ defmodule Portfolixir.ReleaseConfigTest do
     end
   end
 
+  # User story (ADR-0005; ADR-0007):
+  # As an operator who looks a share, a fund or a coin up by its name,
+  # I want a release to ask Portfolio Performance and CoinGecko for it, Yahoo
+  # for the prices of either and the European Central Bank for exchange rates,
+  # so that each is found, has its full daily history and is valued in my
+  # currency without my naming a source.
+  #
+  # config/test.exs puts the suite's own providers in their place, so no other
+  # test meets these.
+  test "a release asks the providers the decisions name" do
+    config = release!(%{})
+
+    assert config[SecuritySearch][:providers] ==
+             [SecuritySearch.PortfolioPerformance, SecuritySearch.CoinGecko]
+
+    assert config[QuoteSync][:adapter_for] ==
+             %{"portfolio_performance" => QuoteSync.Yahoo, "coingecko" => QuoteSync.Yahoo}
+
+    assert config[RateSync][:provider] == RateSync.Ecb
+  end
+
   # User story (E25 S2, F66; #382; #1026):
   # As an operator reading my container's log behind my reverse proxy,
   # I want the release to log at info, to leave the HTTPS redirect to
@@ -327,8 +351,7 @@ defmodule Portfolixir.ReleaseConfigTest do
   end
 
   defp fetches(config) do
-    {config[:enable_logo_discovery], config[Portfolixir.Catalog.QuoteSync][:enabled?],
-     config[Portfolixir.Fx.RateSync][:enabled?]}
+    {config[:enable_logo_discovery], config[QuoteSync][:enabled?], config[RateSync][:enabled?]}
   end
 
   # A release whose environment holds `set` and what no release boots without.
