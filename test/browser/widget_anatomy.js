@@ -33,8 +33,9 @@
 // content 16 px from it above and below and 18 px at its sides; in the wide
 // grid two neighbours 1 px apart (the hairline), never a gap. The headline
 // figures at the three sizes of their class of width, and the bar under
-// comparable figures drawn wherever its row is. The edit mode (at 1200 px): each widget's
-// handle, × and size switch inside its own cell, its dashed outline too.
+// comparable figures drawn wherever its row is. The edit mode (at 1200 px):
+// each widget's handle, × and size switch inside its own cell, its dashed
+// outline too.
 //
 // Mode "attack" checks the check: on the walked page it draws a head's
 // title over several lines in the wide grid and cut in the compact forms,

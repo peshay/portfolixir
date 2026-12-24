@@ -97,7 +97,7 @@ defmodule Portfolixir.Lifecycle.RetiredImportHashTest do
     end
   end
 
-  describe "the import-hash lock is one key per transaction (#917, the closing act)" do
+  describe "the import-hash lock is one key per transaction" do
     # User story:
     # As the operator importing a Portfolio Performance file of many rows,
     # I want the lock that keeps a booking and a retirement of one hash apart

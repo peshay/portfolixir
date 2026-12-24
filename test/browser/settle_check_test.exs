@@ -106,7 +106,7 @@ defmodule PortfolixirWeb.Browser.SettleCheckTest do
            "a page without the LiveView client was waited on: #{inspect(result["withoutClient"])}"
   end
 
-  # User story (Sprint 29 M2; the test review, G-025):
+  # User story (Sprint 29 M2):
   # As the owner whose browser job failed for a page left mid-load,
   # I want a walk to fail when it leaves a live page past the shared wait,
   # however its source writes the click,
