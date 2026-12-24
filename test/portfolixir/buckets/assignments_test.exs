@@ -2,14 +2,13 @@ defmodule Portfolixir.Buckets.AssignmentsTest do
   # The buckets an account or a position carries: a depot's default set, a
   # cash account's set, and the position's own override of its depot's. The
   # algebra over them stands in engines/bucket_resolution_test.exs, a
-  # bucket's delete in buckets_test.exs, the views in buckets/views_test.exs.
+  # bucket's delete in buckets_test.exs, the views in buckets/views_test.exs,
+  # two writers at once in lock_race/portfolio_writes_test.exs.
   use Portfolixir.DataCase, async: true
 
   import ExUnit.CaptureLog
 
-  import Portfolixir.DatabaseProbe,
-    only: [capture_queries: 1, entries_since: 1, journal_mark: 0]
-
+  import Portfolixir.DatabaseProbe, only: [entries_since: 1, journal_mark: 0]
   import Portfolixir.WorldFixtures
 
   alias Portfolixir.Actor
@@ -354,81 +353,5 @@ defmodule Portfolixir.Buckets.AssignmentsTest do
 
     assert log =~ "position_bucket_overrides"
     assert log =~ "explicit-empty marker next to bucket rows"
-  end
-
-  # User story (E25 S6, G10):
-  # As the operator and the agent tagging the same account at the same time,
-  # I want each assignment write to hold the account while it replaces the
-  # set,
-  # so that two writes end with exactly one request's set and never the
-  # union of both.
-  #
-  # Acceptance criteria:
-  # - Each of the four assignment writers (depot default set, cash-account
-  #   set, position override, override clear) locks the owning depot or cash
-  #   account row before it touches the assignment rows, and that lock is
-  #   the transaction's first read.
-  test "each assignment writer locks its owning account before it replaces the set", world do
-    %{depot: depot, cash: cash, security: security} = world
-    bucket = bucket!("Lock")
-
-    writes = [
-      {"securities_accounts", "securities_account_buckets",
-       fn -> set_depot(depot, [bucket.id]) end},
-      {"cash_accounts", "cash_account_buckets", fn -> set_cash(cash, [bucket.id]) end},
-      {"securities_accounts", "position_bucket_overrides",
-       fn -> set_override(depot, security, [bucket.id]) end},
-      {"securities_accounts", "position_bucket_overrides",
-       fn -> clear_override(depot, security) end}
-    ]
-
-    for {owner_table, set_table, write} <- writes do
-      queries = sql(fn -> assert :ok = write.() end)
-
-      lock = Enum.find_index(queries, &(&1 =~ ~r/FROM "#{owner_table}".*FOR (NO KEY )?UPDATE/s))
-      clear = Enum.find_index(queries, &(&1 =~ ~r/^DELETE FROM "#{set_table}"/))
-
-      assert lock, "no lock on #{owner_table} before writing #{set_table}"
-      assert clear, "no delete of #{set_table}"
-      assert lock < clear
-
-      # Between the transaction's begin and the lock only the journal's
-      # actor setting runs: no row is read before the owner is held.
-      preamble =
-        queries
-        |> Enum.take(lock)
-        |> Enum.reverse()
-        |> Enum.take_while(&(&1 != "begin"))
-
-      assert Enum.all?(preamble, &(&1 =~ ~r/^SELECT set_config/)),
-             "the lock on #{owner_table} is not the first read of the #{set_table} write"
-    end
-  end
-
-  # User story (#919):
-  # As the agent writing a position override while the operator deletes the
-  # position's security,
-  # I want the write to hold the depot, then the security: the order the
-  # hardened security delete and the security merge take (ADR-0050 §10,
-  # #954),
-  # so that the race ends in a refusal, never a constraint error.
-  test "an override's writer holds the depot, then the security", world do
-    bucket = bucket!("Held")
-    queries = sql(fn -> assert :ok = set_override(world.depot, world.security, [bucket.id]) end)
-
-    depot_lock =
-      Enum.find_index(queries, &(&1 =~ ~r/FROM "securities_accounts".*FOR NO KEY UPDATE/s))
-
-    security_lock = Enum.find_index(queries, &(&1 =~ ~r/FROM "securities".*FOR KEY SHARE/s))
-    insert = Enum.find_index(queries, &(&1 =~ ~r/^INSERT INTO "position_bucket_overrides"/))
-
-    assert depot_lock, "the override writer does not hold the depot"
-    assert security_lock, "the override writer does not hold the security"
-    assert depot_lock < security_lock and security_lock < insert
-  end
-
-  defp sql(write) do
-    {_answer, queries} = capture_queries(write)
-    Enum.map(queries, & &1.query)
   end
 end

@@ -1,7 +1,8 @@
 defmodule Portfolixir.Portfolios.PlanVersionsTest do
   # A plan as a version among others (ADR-0027): duplicated, activated,
   # renamed, listed, deleted. What a plan holds stands in targets_test.exs,
-  # one save of the plan editor in targets_edit_plan_test.exs.
+  # one save of the plan editor in targets_edit_plan_test.exs, two writers at
+  # once in lock_race/portfolio_writes_test.exs.
   use Portfolixir.DataCase, async: true
 
   import Portfolixir.Assertions, only: [digits: 1]
@@ -10,9 +11,7 @@ defmodule Portfolixir.Portfolios.PlanVersionsTest do
 
   import Portfolixir.WorldFixtures,
     only: [
-      assign!: 2,
       category!: 2,
-      create_security!: 1,
       portfolio!: 1,
       put_targets!: 2,
       put_targets!: 3,
@@ -544,89 +543,5 @@ defmodule Portfolixir.Portfolios.PlanVersionsTest do
 
     assert Map.new(found, fn {view_id, active?} -> {views[view_id], active?} end) ==
              Map.new([{nil, true} | planned])
-  end
-
-  # The queries `fun` sends on this process, in order (telemetry), each with
-  # the transaction depth it ran at: "begin" opens a level, "commit" and
-  # "rollback" close one.
-  defp observe_queries(fun) do
-    handler = "plan-archived-queries-#{System.unique_integer([:positive])}"
-    me = self()
-
-    :ok =
-      :telemetry.attach(
-        handler,
-        [:portfolixir, :repo, :query],
-        fn _event, _measurements, meta, _config ->
-          if self() == me and is_binary(meta[:query]),
-            do: Process.put(:plan_queries, [meta[:query] | Process.get(:plan_queries, [])])
-        end,
-        nil
-      )
-
-    try do
-      fun.()
-    after
-      :telemetry.detach(handler)
-    end
-
-    :plan_queries
-    |> Process.delete()
-    |> Enum.reverse()
-    |> Enum.map_reduce(0, fn query, depth ->
-      depth =
-        case String.downcase(query) do
-          "begin" -> depth + 1
-          closing when closing in ["commit", "rollback"] -> depth - 1
-          _other -> depth
-        end
-
-      {{query, depth}, depth}
-    end)
-    |> elem(0)
-  end
-
-  # Review of the γ6 range (S1, #1187): the archived check is a `FOR SHARE`
-  # read of the plan row, and the share lock lives only as long as its
-  # transaction. Outside one, the lock ends with the statement, and an
-  # activation could archive the plan before the DELETE runs.
-  #
-  # Acceptance criteria:
-  # - `delete_target/4` and `delete_position_target/5` addressed by `plan:`
-  #   read the plan `FOR SHARE` inside a transaction that stays open until
-  #   their DELETE has run.
-  test "a plan-addressed target delete checks and deletes in one transaction", world do
-    %{portfolio: portfolio, core: core} = world
-    security = create_security!(name: "Lock Probe")
-    assign!(security, core)
-    [%{plan_id: plan_id} | _] = put_targets!(world, [{core, "0.8"}, {core, security, "0.8"}])
-
-    for delete <- [
-          fn ->
-            Targets.delete_position_target(Actor.owner_ui(), portfolio.id, core.id, security.id,
-              plan: plan_id
-            )
-          end,
-          fn -> Targets.delete_target(Actor.owner_ui(), portfolio.id, core.id, plan: plan_id) end
-        ] do
-      queries = observe_queries(fn -> assert {:ok, 1} = delete.() end)
-
-      share = Enum.find_index(queries, fn {query, _} -> query =~ "FOR SHARE" end)
-
-      removed =
-        Enum.find_index(queries, fn {query, _} ->
-          query =~ ~r/^DELETE FROM "portfolio_targets"/
-        end)
-
-      assert share && removed && share < removed, inspect(queries)
-
-      # The read and the DELETE sit in one transaction: it is open at the
-      # read and never closes before the DELETE.
-      {_query, at_share} = Enum.at(queries, share)
-      assert at_share >= 1, inspect(queries)
-
-      assert queries |> Enum.slice(share..removed) |> Enum.all?(fn {_, depth} -> depth >= 1 end),
-             inspect(queries)
-    end
   end
 end
