@@ -1,29 +1,13 @@
 defmodule PortfolixirWeb.ColumnPickerConvergenceTest do
-  use PortfolixirWeb.ConnCase
-  @moduletag :sweep
+  use PortfolixirWeb.ConnCase, async: true
 
   import Phoenix.LiveViewTest
+  import Portfolixir.WorldFixtures, only: [base_world: 0, buy!: 2, create_security!: 0]
 
-  import Portfolixir.WorldFixtures,
-    only: [base_world: 1, buy!: 3, create_security!: 1, deposit!: 3, put_quote!: 3]
+  import PortfolixirWeb.PageHelpers,
+    only: [attribute: 3, document: 1, node!: 2, open: 2, texts: 2]
 
-  alias Portfolixir.Classifications
-
-  setup do
-    Classifications.ensure_builtins()
-    world = base_world(name: "Picker World")
-    security = create_security!(name: "Picker Co", ticker: "PKR", isin: "DE000PICKER1")
-    deposit!(world, "10000", ~D[2026-01-01])
-    buy!(world, security, quantity: "10", price: "100", date: ~D[2026-01-05])
-    put_quote!(security, ~D[2026-01-06], "120")
-    :ok
-  end
-
-  @surfaces [
-    {"/transactions", "#tx-column-toggle", "tx-column-picker", "#tx-column-form"},
-    {"/portfolio", "#holdings-column-toggle", "holdings-column-picker", "#holdings-column-form"},
-    {"/securities", "#toggle-column-popover", "column-picker", "#securities-column-form"}
-  ]
+  alias Portfolixir.Catalog.SecurityFields
 
   # User story (#850; DESIGN.md → Inventory → Overlays, pick E3 of board
   # ux-design-2026-09-20/03-column-picker):
@@ -34,91 +18,70 @@ defmodule PortfolixirWeb.ColumnPickerConvergenceTest do
   # picker never pushes the table down when it opens.
   #
   # Acceptance criteria:
-  # - The transaction history's and Wealth Positions' pickers are
-  #   `.popover.column-picker` with role="dialog", an aria-label, a
-  #   `.popover-head` heading and the columns in `<fieldset>`/`<legend>`
-  #   groups — the securities list's treatment, from one shared component.
-  # - A toggle button opens it and reports aria-expanded; the popover closes
-  #   from its close button and on Escape, and hands the focus back to the
+  # - The transaction history, Wealth's positions and the securities list
+  #   each have one toggle, "Columns" or the icon named so, that reports
+  #   whether its picker is open.
+  # - The picker is one dialog over the page (`.popover.column-picker`), no
+  #   `<details>`, with a name, a heading and the columns in named groups.
+  # - It offers every column its table can show, each once.
+  # - Its close button and Escape close it and hand the focus back to the
   #   toggle.
-  # - No column picker in the web layer is a `<details>` any more.
-  # - The picked columns still apply through the form, as before.
-  test "every column picker is the shared grouped popover, opened by its toggle", %{conn: conn} do
-    for {path, toggle, id, form} <- @surfaces do
-      {:ok, view, _html} = live(conn, path)
-      render_async(view)
+  test "every column picker is one grouped dialog over its own columns", %{conn: conn} do
+    buy!(base_world(), create_security!())
 
-      refute has_element?(view, "##{id}"), "#{path}: the picker renders before it is opened"
-      assert view |> element(toggle) |> render() =~ ~s(aria-expanded="false")
+    pickers = [
+      {"/transactions", "tx-column-toggle", "tx-column-picker", "tx-column-form",
+       ["Booking", "Amounts", "Other"],
+       ~w(date type security account quantity price gross_amount fees taxes currency notes)},
+      {"/portfolio", "holdings-column-toggle", "holdings-column-picker", "holdings-column-form",
+       ["Position", "Identifiers", "Valuation"],
+       ~w(depot security quantity isin wkn currency avg_cost latest_price market_value
+          unrealized_pnl_abs unrealized_pnl_pct)},
+      {"/securities", "toggle-column-popover", "column-picker", "securities-column-form",
+       ["Core data", "Prices", "Online source", "Other"],
+       Enum.map(SecurityFields.all(), &Atom.to_string(&1.key))}
+    ]
 
-      view |> element(toggle) |> render_click()
+    for {path, toggle, id, form, groups, columns} <- pickers do
+      view = open(conn, path)
+      expanded = fn -> attribute(view, "##{toggle}", "aria-expanded") end
 
-      assert view |> element(toggle) |> render() =~ ~s(aria-expanded="true")
+      refute has_element?(view, "##{id}"), "#{path}: the picker is open before its toggle is used"
+      assert {path, expanded.()} == {path, "false"}
 
-      assert has_element?(
-               view,
-               ~s(##{id}.popover.column-picker[role="dialog"][aria-label])
-             ),
-             "#{path}: the picker is not the shared popover"
+      view |> element("##{toggle}") |> render_click()
+      assert {path, expanded.()} == {path, "true"}
 
-      assert has_element?(view, "##{id} .popover-head h3")
-      assert has_element?(view, "##{id} #{form}")
-
-      legends = view |> render() |> Floki.parse_document!() |> Floki.find("##{id} legend")
-      assert length(legends) >= 2, "#{path}: the columns are not grouped"
-
-      # Closing hands the focus back to the toggle that opened it, not to the
-      # page body (closing act, UAT persona, F31).
-      doc = view |> render() |> Floki.parse_document!()
-
-      for command <- [
-            Floki.attribute(doc, "##{id}", "phx-window-keydown"),
-            Floki.attribute(doc, "##{id} [data-role=column-picker-close]", "phx-click")
-          ] do
-        assert [js] = command
-        assert js =~ ~s("focus"), "#{path}: closing does not move the focus"
-        assert js =~ ~s("to":"#{toggle}"), "#{path}: closing does not return to the toggle"
-      end
-
-      view |> element("##{id} [data-role=column-picker-close]") |> render_click()
-      refute has_element?(view, "##{id}"), "#{path}: the close button did not close it"
-
-      view |> element(toggle) |> render_click()
-      view |> element("##{id}") |> render_keydown(%{"key" => "Escape"})
-      refute has_element?(view, "##{id}"), "#{path}: Escape did not close it"
-    end
-  end
-
-  test "the grouping offers every column the table can show, once", %{conn: conn} do
-    for {path, toggle, id, keys} <- [
-          {"/transactions", "#tx-column-toggle", "tx-column-picker",
-           ~w(date type security account quantity price gross_amount fees taxes currency notes)},
-          {"/portfolio", "#holdings-column-toggle", "holdings-column-picker",
-           ~w(depot security quantity isin wkn currency avg_cost latest_price market_value
-              unrealized_pnl_abs unrealized_pnl_pct)}
-        ] do
-      {:ok, view, _html} = live(conn, path)
-      render_async(view)
-      view |> element(toggle) |> render_click()
+      {tag, _, _} = node!(view, "##{id}")
+      assert {path, tag} == {path, "div"}
+      assert has_element?(view, "##{id}.popover.column-picker[role='dialog'][aria-label]"), path
+      assert {path, texts(view, "##{id} .popover-head h3")} == {path, ["Columns"]}
+      assert {path, texts(view, "##{id} ##{form} fieldset > legend")} == {path, groups}
 
       offered =
         view
-        |> render()
-        |> Floki.parse_document!()
-        |> Floki.find(~s(##{id} input[type="checkbox"]))
+        |> document()
+        |> Floki.find("##{id} input[type='checkbox']")
         |> Floki.attribute("value")
 
-      assert Enum.sort(offered) == Enum.sort(keys), "#{path} offers #{inspect(offered)}"
-    end
-  end
+      assert {path, Enum.sort(offered)} == {path, Enum.sort(columns)}
 
-  test "the component left the Securities namespace and no picker is a details" do
-    assert Code.ensure_loaded?(PortfolixirWeb.ColumnPicker)
-    refute Code.ensure_loaded?(PortfolixirWeb.Securities.ColumnPicker)
+      close = "##{id} [data-role='column-picker-close']"
 
-    for path <- Path.wildcard("lib/portfolixir_web/**/*.ex") do
-      refute File.read!(path) =~ ~r/<details[^>]*column-picker/,
-             "#{path} still builds a column picker on <details>"
+      for command <- [
+            attribute(view, "##{id}", "phx-window-keydown"),
+            attribute(view, close, "phx-click")
+          ] do
+        assert ["focus", %{"to" => "##{toggle}"}] in Jason.decode!(command),
+               "#{path}: closing does not hand the focus back to the toggle"
+      end
+
+      view |> element(close) |> render_click()
+      refute has_element?(view, "##{id}"), "#{path}: the close button did not close it"
+
+      view |> element("##{toggle}") |> render_click()
+      view |> element("##{id}") |> render_keydown(%{"key" => "Escape"})
+      refute has_element?(view, "##{id}"), "#{path}: Escape did not close it"
     end
   end
 end

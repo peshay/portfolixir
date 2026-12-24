@@ -163,7 +163,7 @@ defmodule Portfolixir.WorldFixtures do
     * `:ticker` (default `"WLD"`; pass `nil` to omit the ticker entirely)
     * `:currency` (default `"EUR"`)
     * `:asset_class` (default `"etf"`)
-    * `:isin` (optional)
+    * `:isin` and `:wkn` (optional)
   """
   def create_security!(opts \\ []) do
     attrs =
@@ -174,6 +174,7 @@ defmodule Portfolixir.WorldFixtures do
       }
       |> maybe_put(:ticker_symbol, Keyword.get(opts, :ticker, "WLD"))
       |> maybe_put(:isin, Keyword.get(opts, :isin))
+      |> maybe_put(:wkn, Keyword.get(opts, :wkn))
 
     {:ok, security} = Catalog.create_security(Actor.owner_ui(), attrs)
     security

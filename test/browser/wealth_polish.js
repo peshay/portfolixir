@@ -8,8 +8,11 @@
 //
 // - `holdings`: the positions table at 1200 px with the eight columns of
 //   #1322 (board 02 ①, answer A): every note and every depot one line, a
-//   noted row at most one note line taller than the plainest, the table in
-//   its scroller in Inter.
+//   noted row at most one note line taller than the plainest, no figure
+//   broken, the table in its scroller in Inter, also with a longer name and
+//   note, and the name column at its floor where the scroller is too narrow
+//   for the columns. On the same page „Beitrag je Position“: its table from
+//   820 px of its block, its rows below, whatever the window.
 // - `stack_gutter`: the stacked chart keeps its values outside the plot,
 //   beside its legend at 1200 px (board 02 ②) and on a phone at 390 px
 //   (since Sprint 38 K3: the chart language's gutter at every width).
@@ -39,6 +42,12 @@ const { context, open } = walk(args);
 // from the page (#1366 line 1).
 const SCROLLBAR = 16;
 
+// The least width of the positions' name column, 8rem.
+const NAME_FLOOR = 128;
+
+// The width of its block from which „Beitrag je Position“ draws its table.
+const CONTRIBUTION_TABLE_FROM = 820;
+
 const COLUMNS = [
   "depot",
   "security",
@@ -56,13 +65,14 @@ function measureHoldings(page) {
   return page.evaluate((scrollbar) => {
     // The lines a node's text takes: its text boxes' tops, those within
     // 4 px of each other one line (an element's own box and its text's
-    // differ by the font's half-leading).
-    const lines = (node) => {
+    // differ by the font's half-leading); `skip` leaves out what it matches.
+    const lines = (node, skip) => {
       if (!node) return 0;
       const tops = [];
       const walker = document.createTreeWalker(node, NodeFilter.SHOW_TEXT);
       for (let text = walker.nextNode(); text; text = walker.nextNode()) {
         if (text.textContent.trim() === "") continue;
+        if (skip && text.parentElement.closest(skip)) continue;
         const range = document.createRange();
         range.selectNodeContents(text);
         for (const r of range.getClientRects()) if (r.width > 0) tops.push(r.top);
@@ -84,6 +94,29 @@ function measureHoldings(page) {
         wrapper.style.width = before;
         return seen;
       })(),
+      // The table with one name a single long word and one note a sentence:
+      // both break inside their cells, so neither widens it.
+      stretched: (() => {
+        const cells = ["td.cell-name", ".cell-note"].map((s) => document.querySelector("#holdings-positions-table " + s));
+        const before = cells.map((cell) => cell.innerHTML);
+        cells[0].textContent = "W".repeat(60);
+        cells[1].append(" and more words".repeat(10));
+        const seen = { scroll: wrapper.scrollWidth, client: wrapper.clientWidth };
+        cells.forEach((cell, i) => (cell.innerHTML = before[i]));
+        return seen;
+      })(),
+      // The name column where the columns no longer fit: it would break its
+      // names letter by letter without its floor.
+      nameColumn: (() => {
+        const before = wrapper.style.width;
+        wrapper.style.width = "600px";
+        const seen = document.querySelector("#holdings-positions-table th.cell-name").getBoundingClientRect().width;
+        wrapper.style.width = before;
+        return seen;
+      })(),
+      brokenFigures: Array.from(document.querySelectorAll("#holdings-positions-table .num"))
+        .filter((cell) => lines(cell, ".cell-note") !== 1)
+        .map((cell) => cell.textContent.replace(/\s+/g, " ").trim()),
       columns: Array.from(document.querySelectorAll("#holdings-positions-table thead th")).length,
       rows: rows.map((row) => {
         const depot = row.querySelector("td[data-column='depot']");
@@ -116,6 +149,21 @@ function measureHoldings(page) {
       })
     };
   }, SCROLLBAR);
+}
+
+// What „Beitrag je Position“ draws with its block `width` px wide in the
+// window as it is: its table, its rows, or both.
+function measureContribution(page, width) {
+  return page.evaluate((width) => {
+    const block = document.getElementById("performance-contribution");
+    const before = block.getAttribute("style") || "";
+    block.style.cssText = before + ";box-sizing:content-box;width:" + width + "px";
+    const drawn = Object.entries({ table: "contribution-table-wrap", rows: "contribution-phone-rows" })
+      .filter(([, id]) => document.getElementById(id).getClientRects().length > 0)
+      .map(([name]) => name);
+    block.style.cssText = before;
+    return drawn.join(" and ");
+  }, width);
 }
 
 async function holdings(browser) {
@@ -167,8 +215,23 @@ async function holdings(browser) {
         errors.push(
           label + "the table leaves no scrollbar's headroom: " + m.narrowed.scroll + " in " + m.narrowed.client
         );
-      console.error(label + JSON.stringify({ scroll: m.scroll, client: m.client, floor, noted: noted.map((r) => r.height) }));
+      if (font === FONTS[0] && m.stretched.scroll > m.stretched.client)
+        errors.push(label + "a longer name or note widens the table: " + m.stretched.scroll + " in " + m.stretched.client);
+      if (m.nameColumn < NAME_FLOOR) errors.push(label + "squeezed, the name column is " + m.nameColumn + " px, under " + NAME_FLOOR);
+      for (const figure of m.brokenFigures) errors.push(label + "„" + figure + "“ breaks");
+      console.error(
+        label +
+          JSON.stringify({ scroll: m.scroll, client: m.client, name: m.nameColumn, floor, noted: noted.map((r) => r.height) })
+      );
     });
+    await page.waitForSelector("#contribution-table-wrap", { state: "attached" });
+    for (const [width, drawn] of [
+      [CONTRIBUTION_TABLE_FROM, "table"],
+      [CONTRIBUTION_TABLE_FROM - 1, "rows"]
+    ]) {
+      const seen = await measureContribution(page, width);
+      if (seen !== drawn) errors.push(locale + ": „Beitrag je Position“ draws its " + (seen || "nothing") + " at " + width + " px of its block, not its " + drawn);
+    }
     await leave(ctx);
   }
   if (errors.length > 0) throw new Error(errors.slice(0, 12).join("; "));

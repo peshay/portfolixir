@@ -16,7 +16,8 @@ defmodule PortfolixirWeb.Browser.WealthPolishTest do
   # browser talks to 127.0.0.1.
   use PortfolixirWeb.ConnCase, async: false
 
-  import PortfolixirWeb.BrowserWalk, only: [locales: 0]
+  import PortfolixirWeb.BrowserWalk, only: [locales: 0, run!: 2, serve!: 0]
+  import PortfolixirWeb.ReviewSeedBoard, only: [load_seed!: 0]
 
   alias Portfolixir.Derived.Memo
   alias Portfolixir.DerivedConfig
@@ -55,55 +56,22 @@ defmodule PortfolixirWeb.Browser.WealthPolishTest do
   @script Path.expand("wealth_polish.js", __DIR__)
 
   setup do
-    server =
-      PortfolixirWeb.TestListener.start!(
-        {Bandit,
-         plug: PortfolixirWeb.Endpoint,
-         scheme: :http,
-         ip: {127, 0, 0, 1},
-         port: 0,
-         startup_log: false}
-      )
-
-    {:ok, {_ip, port}} = ThousandIsland.listener_info(server)
-    # "localhost", the endpoint's configured host, so the LiveView socket's
-    # origin check passes.
-    %{base_url: "http://localhost:#{port}"}
+    %{base_url: serve!()}
   end
 
-  defp seed! do
-    conflicts = Code.get_compiler_option(:ignore_module_conflict)
-    Code.put_compiler_option(:ignore_module_conflict, true)
-
-    try do
-      ExUnit.CaptureIO.capture_io(fn -> Code.eval_file("priv/demo/finding_surfaces_seed.exs") end)
-    after
-      Code.put_compiler_option(:ignore_module_conflict, conflicts)
-    end
-  end
-
-  defp run!(case_name, base_url) do
-    argument = Jason.encode!(%{base_url: base_url, case: case_name, locales: locales()})
-    {output, status} = System.cmd("node", [@script, argument], stderr_to_stdout: true)
-
-    assert status == 0, "the browser run failed:\n" <> output
-
-    result =
-      output
-      |> String.split("\n", trim: true)
-      |> List.last()
-      |> Jason.decode!()
-
-    {result, output}
+  # Walks one case of the script over the review seed.
+  defp walk!(name, base_url) do
+    load_seed!()
+    assert run!(@script, %{base_url: base_url, case: name, locales: locales()}) == %{"ok" => true}
   end
 
   # User story (#1366; board 02 ①, plan D-7 answer A; Sprint 24's design
   # critic on #1388):
   # As the operator reading Wealth's positions at 1200 px with all eight
   # figure columns,
-  # I want a figure's note under it on one line and each depot on one line,
-  # so that a noted row is as tall as the others and the table fits its
-  # scroller.
+  # I want a figure's note under it on one line, each depot on one line and a
+  # long name wrapped in its own column,
+  # so that a noted row is as tall as the others and P&L stays in view.
   #
   # Acceptance criteria (the review seed, /portfolio at 1200 px, the eight
   # columns of #1322, German and English, in Inter and in DejaVu Sans):
@@ -113,12 +81,28 @@ defmodule PortfolixirWeb.Browser.WealthPolishTest do
   #   unless its name alone, wrapping in its column, asks for more.
   # - Every depot cell is one line, a name past 7rem cut with an ellipsis
   #   and whole in its title.
-  # - In Inter the table fits its scroller (no sideways scroll); in DejaVu
-  #   Sans, the fallback, the scroller stays the fallback it always was.
-  test "the holdings' notes and depots are one line each at 1200 px", %{base_url: base_url} do
-    seed!()
-    {result, output} = run!("holdings", base_url)
-    assert result == %{"ok" => true}, output
+  # - No figure breaks, so a quantity keeps every digit in sight; the name
+  #   column keeps 8rem where the columns do not fit (#1322; the floor of
+  #   Sprint 32 W5).
+  # - In Inter the table fits its scroller (no sideways scroll) with a
+  #   scrollbar's width to spare, also where a name is one long word or a
+  #   note a whole sentence; in DejaVu Sans, the fallback, the scroller stays
+  #   the fallback it always was.
+  #
+  # And (#1366 line 2; the owner's report of 2026-11-04; board
+  # ux-design-2026-11-05-sprint24-p1), read on the same page:
+  # As the operator reading „Beitrag je Position“ on a phone held upright or
+  # in a narrow window,
+  # I want its two-line rows wherever the table's columns do not fit,
+  # so that „Beitrag“ is never scrolled out of view with no cue.
+  #
+  # Acceptance criteria:
+  # - From 820 px of its block the section draws its table and no rows, at
+  #   819 px its rows and no table, in a window of 1200 px both times.
+  test "at 1200 px the positions fit and the contributions choose their form by their block", %{
+    base_url: base_url
+  } do
+    walk!("holdings", base_url)
   end
 
   # User story (#1366; board 02 ②; Sprint 27's closing act, UAT
@@ -137,9 +121,7 @@ defmodule PortfolixirWeb.Browser.WealthPolishTest do
   #   phone before; #1358's open line).
   test "the stacked chart's values stand outside the plot beside its legend",
        %{base_url: base_url} do
-    seed!()
-    {result, output} = run!("stack_gutter", base_url)
-    assert result == %{"ok" => true}, output
+    walk!("stack_gutter", base_url)
   end
 
   # User story (#1366; Sprint 24 P1's build on #1388):
@@ -154,9 +136,7 @@ defmodule PortfolixirWeb.Browser.WealthPolishTest do
   #   floating tooltip.
   # - Escape clears the selection and no tooltip shows.
   test "a tapped slice leaves no tooltip behind", %{base_url: base_url} do
-    seed!()
-    {result, output} = run!("touch_tooltip", base_url)
-    assert result == %{"ok" => true}, output
+    walk!("touch_tooltip", base_url)
   end
 
   # User story (I34 step 2, Sprint 31 P2; M6: every warm switch rendered
@@ -175,9 +155,7 @@ defmodule PortfolixirWeb.Browser.WealthPolishTest do
     Memo.reset()
     on_exit(&Memo.reset/0)
     DerivedConfig.enable!(lifetimes: [])
-    seed!()
-    {result, output} = run!("warm_switch", base_url)
-    assert result == %{"ok" => true}, output
+    walk!("warm_switch", base_url)
   end
 
   # User story (I1, #1351; board ux-design-2026-11-01-sprint22/01-i1 ③, pick
@@ -199,10 +177,8 @@ defmodule PortfolixirWeb.Browser.WealthPolishTest do
   # - The folded notes' line wears its severity's ground and reads "Show
   #   details", open "Hide details".
   test "a data note is cut where it is long, and says so", %{base_url: base_url} do
-    seed!()
     move_rates!()
-    {result, output} = run!("note_clamp", base_url)
-    assert result == %{"ok" => true}, output
+    walk!("note_clamp", base_url)
   end
 
   # User story (#1169, Sprint 21 γ1; board 01 ①, pick N1 B):
@@ -221,10 +197,8 @@ defmodule PortfolixirWeb.Browser.WealthPolishTest do
   #   gone.
   # - Under reduced motion the new figure stands there at once.
   test "a total counts only between two received figures", %{base_url: base_url} do
-    seed!()
     move_rates!()
-    {result, output} = run!("count_up", base_url)
-    assert result == %{"ok" => true}, output
+    walk!("count_up", base_url)
   end
 
   defp move_rates! do
