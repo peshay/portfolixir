@@ -256,7 +256,8 @@ defmodule PortfolixirWeb.ApiV1ListLimitsTest do
     assert Enum.map(unlimited["annual"], & &1["year"]) == [2026, 2025, 2024]
 
     assert unlimited["computation_basis"]["window"] ==
-             "full ledger history, grouped by booking date"
+             "full ledger history, grouped by booking date; a booking dated after today " <>
+               "counts from its day"
 
     assert is_nil(unlimited["limit"]) or unlimited["limit"] == 100
   end
@@ -276,7 +277,8 @@ defmodule PortfolixirWeb.ApiV1ListLimitsTest do
 
     for {path, grouping} <- [
           {"/api/v1/realized_gains", "grouped by each trade's close date"},
-          {"/api/v1/external_flows", "grouped by booking date"}
+          {"/api/v1/external_flows",
+           "grouped by booking date; a booking dated after today counts from its day"}
         ] do
       %{"data" => cut} = conn |> get(path <> "?limit=1") |> json_response(200)
       assert Enum.map(cut["annual"], & &1["year"]) == [2026], path

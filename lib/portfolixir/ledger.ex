@@ -2681,15 +2681,17 @@ defmodule Portfolixir.Ledger do
   end
 
   @doc """
-  The "counts as of" cut (ADR-0004, amendment of 2026-12-03; R-002, #1509):
+  The "counts as of" cut (ADR-0004, amendments of 2026-12-03 and 2026-12-24;
+  R-002, #1509, #1689):
   a booking counts from its date. Keeps the bookings dated on or before
   `as_of`, by default today (`Portfolixir.Clock.today/0`, the server's day
   in its configured time zone, UTC with `TZ` empty).
 
   Every current read of the ledger calls it — the cash balances, the
   positions, the holdings, the held set, the FIFO match, the cost lots, the
-  booked prices of the price on a day (`Portfolixir.Ledger.PriceOnDay`) and
-  the tax staleness count — and so does every read
+  booked prices of the price on a day (`Portfolixir.Ledger.PriceOnDay`),
+  the tax staleness count, the income, costs and external-flows reports and
+  the balances a merge preview states — and so does every read
   built on them (the valuation, the allocation, the risk lens, the policy
   findings). The performance walk applies a booking on its day and walks to
   today, so the total and the walk's end value agree by construction. A

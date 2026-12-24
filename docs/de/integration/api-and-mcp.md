@@ -3010,8 +3010,9 @@ Beispiel-Antwort für Kurssynchronisierung:
   `already_merged` mit `errors.merged_into`, eine fehlende `target_id` `422`.
   Die `200`-Antwort trägt:
   - `plan_digest`, den Digest, den die Zusammenführung erwartet;
-  - `source` und `target`, jeweils mit `balance` (die Faltung aller
-    Buchungen, wie `GET /api/v1/cash_accounts` sie meldet),
+  - `source` und `target`, jeweils mit `balance` (die Faltung der
+    Buchungen des Kontos mit Datum bis heute, wie
+    `GET /api/v1/cash_accounts` sie meldet),
     `transaction_count`, `bucket_ids` und `former_names`; `guards`;
     `linked_depots` (die der Quelle, die zum Ziel wechseln);
   - `internal_transfers`: die Umbuchungen zwischen beiden, die die
@@ -3058,8 +3059,10 @@ Beispiel-Antwort für Kurssynchronisierung:
     nicht ändert, etwa weil der entfernte Kauf nach heute datiert ist,
     steht nicht da);
   - `balance_basis`, die Rechengrundlage der Salden und der angepassten
-    gesetzten Salden: Ein Saldo ist die Faltung jeder Buchung des Kontos,
-    wie `GET /api/v1/cash_accounts` ihn meldet; ein angepasster gesetzter
+    gesetzten Salden: Ein Saldo ist die Faltung der Buchungen des Kontos
+    mit Datum bis heute, wie `GET /api/v1/cash_accounts` ihn meldet (seit
+    Issue #1689 steht eine Buchung mit Datum voraus bis zu ihrem Tag in
+    keinem Saldo der Vorschau); ein angepasster gesetzter
     Saldo ist sein genannter Betrag plus der Saldo des anderen Kontos am
     Ende dieses Tages, aus dessen Buchungen vor der Zusammenführung;
   - `reimport_note`, was die Zusammenführung für den nächsten
@@ -3884,8 +3887,9 @@ Beispiel-Payloads für Konten:
   Währung seines Verrechnungskontos gelesen, nie in der der Buchung: eine in
   einer anderen Währung mit gespeichertem Abrechnungskurs (ADR-0015) erfasste
   Einzahlung ist das Geld, das dem Konto gutgeschrieben wurde, und
-  `computation_basis.currency` nennt die Regel (Issue #1107). Die menschliche
-  Sicht ist `/cashflow?tab=flows`.
+  `computation_basis.currency` nennt die Regel (Issue #1107). Ein Fluss mit
+  Datum nach heute steht bis zu seinem Tag in keiner Zahl (Issue #1689). Die
+  menschliche Sicht ist `/cashflow?tab=flows`.
   `limit` begrenzt die Jahresmatrix auf ihre neuesten Jahre (Standard 100,
   max. 1000); `computation_basis.window` nennt den Schnitt, wenn Jahre
   wegfielen, und die Antwort nennt das angewandte `limit`.
@@ -3912,7 +3916,8 @@ Beispiel-Payloads für Konten:
   umgerechnet, nie aus der Wertpapierwährung, und ein unkonvertierbarer
   Betrag wird nach der Währung des Verrechnungskontos benannt; eine Buchung
   ohne Verrechnungskonto wird in ihrer eigenen gelesen.
-  `computation_basis.currency` nennt die Regel. Die
+  `computation_basis.currency` nennt die Regel. Ein Kostenbetrag mit Datum
+  nach heute steht bis zu seinem Tag in keiner Zahl (Issue #1689). Die
   menschliche Sicht ist `/cashflow?tab=costs`.
   `limit` begrenzt die Jahresmatrix auf ihre neuesten Jahre (Standard 100,
   max. 1000); `computation_basis.window` nennt den Schnitt, wenn Jahre
@@ -4146,11 +4151,14 @@ Beispiel-Payloads für Konten:
   der Währung ihres Kontos. Rein lesend und ohne Obergrenze; nichts wird
   umgeschrieben.
 - `GET /api/v1/transactions/dated_ahead` liefert die **Buchungen mit Datum
-  nach heute** (#1509; ADR-0004, Ergänzung vom 2026-12-03). Eine Buchung
+  nach heute** (#1509; ADR-0004, Ergänzungen vom 2026-12-03 und vom
+  2026-12-24). Eine Buchung
   zählt ab ihrem Datum: Jeder aktuelle Read — die Geldkontensalden, die
   Positionen, die Bestände und ihr Einstand, die Menge der gehaltenen
-  Wertpapiere, die FIFO-Lots, der Rückgriff auf den Handelspreis und die
-  darauf gebauten Reads von Bewertung, Allokation, Risiko und Regeln —
+  Wertpapiere, die FIFO-Lots, der Rückgriff auf den Handelspreis, die
+  darauf gebauten Reads von Bewertung, Allokation, Risiko und Regeln und
+  seit Issue #1689 die Berichte über Erträge, Kosten und externe Flüsse und
+  die Salden der Vorschau einer Zusammenführung —
   faltet die Buchungen mit Datum bis heute, so wie die Performance eine
   Buchung an ihrem Tag anwendet; `total_with_cash` und das `end_value` der
   Performance nennen also einen Betrag für heute. Eine Buchung mit Datum
@@ -4657,7 +4665,9 @@ Beispiel-Payloads für Konten:
 - `GET /api/v1/portfolios/:portfolio_id/income` liefert den **retrospektiven
   Ertragsbericht**: die bereits im Ledger gebuchten Dividenden und Zinsen, auf drei
   Arten aggregiert (keine Prognose — der Dividendenkalender ist eine separate
-  Funktion). `annual` ist eine Liste von Jahren (neueste zuerst), jedes mit
+  Funktion). Eine Zahlung mit Datum nach heute steht bis zu ihrem Tag in
+  keiner Zahl und nicht in `transactions` (Issue #1689);
+  `computation_basis.window` nennt es. `annual` ist eine Liste von Jahren (neueste zuerst), jedes mit
   `months` (eine Map mit Monatszahl-Schlüsseln `"1"`–`"12"`, jeweils mit
   `dividends` und `interest`) und je Jahr `dividends_total`, `interest_total`,
   `total` und `excluded_count`, die Zahlungen des Jahres, die mangels

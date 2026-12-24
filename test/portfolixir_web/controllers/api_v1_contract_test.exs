@@ -49,10 +49,19 @@ defmodule PortfolixirWeb.ApiV1ContractTest do
     assert newest["endpoints"] != [] or newest["tools"] != [] or
              newest["parameters"] != []
 
-    # The test review's corrections to bookings and figures (version 43): the
-    # old answer beside the new one, so a client that keeps a figure or reads
-    # an error key learns here what moved. No endpoint, no tool, no field
-    # removed.
+    # The reports over the bookings count each from its date (version 44,
+    # #1689). No endpoint, no tool, no field removed.
+    assert newest["version"] == 44
+    assert newest["date"] == "2026-12-24"
+    assert newest["endpoints"] == [] and newest["tools"] == []
+    assert newest["removed_endpoints"] == [] and newest["removed_tools"] == []
+    assert newest["summary"] =~ "a booking dated after today is in no figure of the income"
+
+    # The test review's corrections to bookings and figures (version 43), found
+    # by version from #1689 on: the old answer beside the new one, so a client
+    # that keeps a figure or reads an error key learns here what moved. No
+    # endpoint, no tool, no field removed.
+    newest = Enum.find(data["entries"], &(&1["version"] == 43))
     assert newest["version"] == 43
     assert newest["date"] == "2026-12-23"
     assert newest["endpoints"] == [] and newest["tools"] == []

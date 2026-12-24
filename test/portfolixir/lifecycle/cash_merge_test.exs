@@ -43,6 +43,7 @@ defmodule Portfolixir.Lifecycle.CashMergeTest do
       cash!: 3,
       cash_transfer!: 5,
       create_security!: 1,
+      day: 1,
       depot!: 3,
       portfolio!: 1,
       split!: 3,
@@ -602,6 +603,51 @@ defmodule Portfolixir.Lifecycle.CashMergeTest do
       merge!(ctx, true, preview)
 
       assert holdings.() == for({label, _, _, _, held} <- rows, do: {label, held})
+    end
+
+    # User story (#1689; ADR-0004, amendment of 2026-12-24):
+    # As the operator folding an account that holds a booking dated ahead,
+    # I want every balance of the preview and of the merge record to count it
+    # from its date,
+    # so that the preview states the balances my accounts show, and the balance
+    # it announces is the one I read after the merge.
+    #
+    # Acceptance criteria:
+    # - The source holds 400 and the target 500 today; 70 arrive on the source
+    #   next month, and both send 50 to a third account then (a key-equal pair).
+    # - The preview reads 400, 500 and 900 after, whichever choice is made, and
+    #   the third account's balance does not move.
+    # - After the merge the target reads 900 today, and on that day the 970 less
+    #   the transfer that is left.
+    test "a booking dated ahead is in no balance of the preview until its day", ctx do
+      side = cash!(ctx.portfolio, "Side pocket")
+      book!(ctx, ctx.source, "deposit", "400.00", ~D[2025-01-02])
+      book!(ctx, ctx.target, "deposit", "500.00", ~D[2025-01-02])
+      book!(ctx, side, "deposit", "30.00", ~D[2025-01-02])
+
+      later = day(30)
+      book!(ctx, ctx.source, "deposit", "70.00", later)
+      for from <- [ctx.source, ctx.target], do: cash_transfer!(ctx, from, side, "50.00", later)
+
+      preview = preview!(ctx)
+      assert [_pair] = preview.key_equal_pairs
+
+      assert {dec(preview.source.balance), dec(preview.target.balance)} ==
+               {dec("400"), dec("500")}
+
+      assert Map.new(preview.outcomes, fn {choice, o} -> {choice, dec(o.balance)} end) ==
+               %{false => dec("900"), true => dec("900")}
+
+      assert [%{balance_before: before, balance_after: after_collapse}] =
+               preview.outcomes[true].other_accounts
+
+      assert {dec(before), dec(after_collapse)} == {dec("30"), dec("30")}
+
+      record = merge!(ctx, true, preview)
+
+      assert dec(record.source_snapshot["balance"]) == dec("400")
+      assert balance(ctx.target) == dec("900")
+      assert dec(Ledger.cash_balances(as_of: later)[ctx.target.id]) == dec("920")
     end
 
     # User story (R-016, #1522; §16 invariant 9, its note of 2026-12-04):

@@ -27,6 +27,12 @@ defmodule Portfolixir.Portfolios.ExternalFlows do
   stored rate at that date is **excluded from the totals and named** by its
   cash account — the same excluded-and-named rule as the Realized-gains
   facet (D-1's shape, applied uniformly across the Cash-flow facets).
+
+  ## Bookings dated ahead
+
+  A flow counts from its date: one dated after today is in no figure until
+  its day (`Portfolixir.Ledger.counts_as_of/2`; ADR-0004, amendment of
+  2026-12-24).
   """
 
   alias Portfolixir.Fx
@@ -41,7 +47,8 @@ defmodule Portfolixir.Portfolios.ExternalFlows do
   Builds the deposits-and-withdrawals report across all portfolios.
 
   Options: `:base_currency`; `:limit` keeps the newest `limit` years of the
-  annual matrix (#776), `computation_basis.window` naming the cut.
+  annual matrix (#776), `computation_basis.window` naming the cut; `:as_of`,
+  the day the bookings count up to, today by default.
   """
   def report(opts \\ []) do
     base = Keyword.get_lazy(opts, :base_currency, &default_base/0)
@@ -50,6 +57,7 @@ defmodule Portfolixir.Portfolios.ExternalFlows do
 
     {converted, excluded} =
       Ledger.list_transactions()
+      |> Ledger.counts_as_of(opts[:as_of])
       |> Enum.filter(&(&1.type in ["deposit", "removal"]))
       |> Enum.map(&convert_flow(&1, base, accounts))
       |> Enum.split_with(&match?({:ok, _}, &1))
@@ -82,7 +90,12 @@ defmodule Portfolixir.Portfolios.ExternalFlows do
             "credited or debited in, and converted from it: a flow booked in another " <>
             "currency with a stored settlement rate (ADR-0015) is never read in the " <>
             "booking's; a flow without a cash account is read in its own currency",
-        window: window(full, annual, "grouped by booking date"),
+        window:
+          window(
+            full,
+            annual,
+            "grouped by booking date; a booking dated after today counts from its day"
+          ),
         reference: "EUR hub rates on each booking date itself",
         gaps: "a flow with no stored booking-date rate is excluded from the totals and named",
         excludes:

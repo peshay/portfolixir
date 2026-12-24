@@ -1013,6 +1013,11 @@ Income, Trades, Deposits & withdrawals and Costs — while the totals stay
 figures, and a figure that rounds to zero carries no sign and no gain or loss
 colour anywhere in the app: "0.00", never "-0.00" (issue #1149).
 
+All four count a booking from its date (issue #1689), as the balances and the
+Wealth total do: a deposit, a payment or a fee dated after today is in no
+year, month, row or total here until its day
+([a booking counts from its date](/handbook/transactions.html)).
+
 Every figure on the area says what it contains: the Income facet states that it
 covers *dividends and interest* and that it **excludes** realized gains,
 deposits and withdrawals, and costs. That is not decoration — those omissions

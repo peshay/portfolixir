@@ -564,6 +564,15 @@ defmodule Portfolixir.Lifecycle.MergeFigures do
     end
   end
 
+  @doc """
+  The balance per cash account a merge states over `rows`: the fold of those
+  dated up to today, as `Ledger.cash_balances/1` reads the account
+  (`Ledger.counts_as_of/2`; ADR-0004, amendment of 2026-12-24). A merge's
+  checks read every date instead (`CashMerge`'s end-of-day balances).
+  """
+  @spec cash_balances([Transaction.t()]) :: %{optional(integer()) => Decimal.t()}
+  def cash_balances(rows), do: rows |> Ledger.counts_as_of() |> Projection.cash_balances()
+
   defp cash_account_lines(ids, collapsed) do
     names = Map.new(Repo.all(from(a in CashAccount, where: a.id in ^ids, select: {a.id, a.name})))
 
@@ -574,10 +583,10 @@ defmodule Portfolixir.Lifecycle.MergeFigures do
         )
       )
 
-    before = Projection.cash_balances(rows)
+    before = cash_balances(rows)
 
     after_collapse =
-      rows |> Enum.reject(&MapSet.member?(collapsed, &1.id)) |> Projection.cash_balances()
+      rows |> Enum.reject(&MapSet.member?(collapsed, &1.id)) |> cash_balances()
 
     for id <- Enum.sort(ids) do
       %{

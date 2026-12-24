@@ -1122,6 +1122,12 @@ bleiben Zahlen; und eine Zahl, die auf null rundet, trägt nirgends in der App
 ein Vorzeichen oder eine Gewinn- oder Verlustfarbe: „0,00“, nie „-0,00“
 (Issue #1149).
 
+Alle vier zählen eine Buchung ab ihrem Datum (Issue #1689), wie die Salden und
+der Gesamtwert auf der Vermögensseite: Eine Einzahlung, eine Zahlung oder eine
+Gebühr mit Datum nach heute steht hier bis zu ihrem Tag in keinem Jahr, keinem
+Monat, keiner Zeile und keiner Summe
+([eine Buchung zählt ab ihrem Datum](/de/handbook/transactions.html)).
+
 Jede Kennzahl des Bereichs nennt, was sie enthält: der Income-Bereich schreibt,
 dass er *Dividenden und Zinsen* abdeckt und realisierte Gewinne, Ein- und
 Auszahlungen sowie Kosten **ausschließt**. Das ist keine Dekoration — genau

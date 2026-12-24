@@ -2750,8 +2750,9 @@ Example quote sync response:
   `already_merged` with `errors.merged_into`, a missing `target_id` `422`.
   The `200` carries:
   - `plan_digest`, the digest the merge takes;
-  - `source` and `target`, each with its `balance` (the fold of every
-    booking, as `GET /api/v1/cash_accounts` reports it), `transaction_count`,
+  - `source` and `target`, each with its `balance` (the fold of the
+    account's bookings dated up to today, as `GET /api/v1/cash_accounts`
+    reports it), `transaction_count`,
     `bucket_ids` and `former_names`; `guards`; `linked_depots` (the source's,
     which move to the target);
   - `internal_transfers`: the transfers between the two, which the merge
@@ -2794,8 +2795,10 @@ Example quote sync response:
     not `"-3"`, and a position the collapse leaves as it is today, such
     as one whose collapsed buy is dated after today, is not listed);
   - `balance_basis`, the computation basis of the balances and the restated
-    anchors: a balance is the fold of every booking of the account, as
-    `GET /api/v1/cash_accounts` reports it; a restated anchor is its stated
+    anchors: a balance is the fold of the account's bookings dated up to
+    today, as `GET /api/v1/cash_accounts` reports it (since issue #1689 a
+    booking dated ahead is in none of the preview's balances until its day);
+    a restated anchor is its stated
     amount plus the other account's balance at the end of that day, from that
     account's bookings before the merge;
   - `reimport_note`, what the merge does to the next Portfolio Performance
@@ -3541,7 +3544,8 @@ Example account payloads:
   account's currency, never the booking's: a deposit booked in another
   currency with a stored settlement rate (ADR-0015) is the cash the account
   was credited, and `computation_basis.currency` states the rule (issue
-  #1107). The human view is `/cashflow?tab=flows`.
+  #1107). A flow dated after today is in no figure until its day (issue
+  #1689). The human view is `/cashflow?tab=flows`.
   `limit` bounds the annual matrix to its newest years (default 100, max
   1000); `computation_basis.window` names the cut when years were dropped, and
   the answer echoes the applied `limit`.
@@ -3564,7 +3568,8 @@ Example account payloads:
   trade's fees and taxes are converted from the account's currency, never
   from the security's, and an unconvertible one is named by the cash
   account's currency; a booking without a cash account is read in its own.
-  `computation_basis.currency` states the rule. The human view is `/cashflow?tab=costs`.
+  `computation_basis.currency` states the rule. A cost dated after today is
+  in no figure until its day (issue #1689). The human view is `/cashflow?tab=costs`.
   `limit` bounds the annual matrix to its newest years (default 100, max
   1000); `computation_basis.window` names the cut when years were dropped, and
   the answer echoes the applied `limit`.
@@ -3772,11 +3777,13 @@ Example account payloads:
   one, each in its account's currency. Read-only and uncapped; nothing is
   rewritten.
 - `GET /api/v1/transactions/dated_ahead` returns the **bookings dated
-  after today** (#1509; ADR-0004, amendment of 2026-12-03). A booking
+  after today** (#1509; ADR-0004, amendments of 2026-12-03 and 2026-12-24).
+  A booking
   counts from its date: every current read — the cash balances, the
   positions, the holdings and their cost basis, the held set, the FIFO
-  lots, the trade-price fallback, and the valuation, allocation, risk and
-  policy reads built on them — folds the bookings dated up to today, as
+  lots, the trade-price fallback, the valuation, allocation, risk and
+  policy reads built on them, and since issue #1689 the income, costs and
+  external-flows reports and the balances of a merge preview — folds the bookings dated up to today, as
   the performance walk applies a booking on its day, so `total_with_cash`
   and the performance's `end_value` state one amount for today. A booking
   dated ahead is stored and imported as before, never refused, and counts
@@ -4247,7 +4254,9 @@ Example account payloads:
 - `GET /api/v1/portfolios/:portfolio_id/income` returns the **retrospective
   income report**: the dividends and interest already booked in the ledger,
   aggregated three ways (no forecast — the dividend calendar is a separate
-  feature). `annual` is a list of years (newest first), each with `months` (a
+  feature). A payment dated after today is in no figure and not in
+  `transactions` until its day (issue #1689); `computation_basis.window`
+  states it. `annual` is a list of years (newest first), each with `months` (a
   map keyed by month number `"1"`–`"12"`, each carrying `dividends` and
   `interest`), and per-year `dividends_total`, `interest_total`, `total` and
   `excluded_count`, the year's payments left out of every total for want of

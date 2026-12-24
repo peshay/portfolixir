@@ -10,8 +10,9 @@ defmodule PortfolixirWeb.Api.V1.MergeJSON do
   alias Portfolixir.Lifecycle.MergeRecord
   alias PortfolixirWeb.Api.V1.JSON
 
-  @balance_basis "balance: the fold of every booking of the account, as GET " <>
-                   "/api/v1/cash_accounts reports it. A restated anchor: its stated amount " <>
+  @balance_basis "balance: the fold of the account's bookings dated up to today, as GET " <>
+                   "/api/v1/cash_accounts reports it; a booking dated ahead counts from its " <>
+                   "day. A restated anchor: its stated amount " <>
                    "plus the other account's balance at the end of that day, from that " <>
                    "account's bookings before the merge; on a day both accounts carry " <>
                    "anchors, the target's last one holds both and the others are deleted."

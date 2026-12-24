@@ -507,6 +507,7 @@ describe("the tools of a portfolio's and a view's figures", () => {
       ...DECIMALS
     },
     [INCOME]: {
+      "from when a payment counts": /booked up to today/,
       "which rate converts": /latest stored rate on or before each booking date/,
       "what becomes of a payment without one": [
         /excluded from every total/,
