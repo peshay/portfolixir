@@ -4,7 +4,8 @@ defmodule PortfolixirWeb.Api.V1.LifecycleFreezeControllerTest do
   # a field error that counts what froze it, and the row is left alone. The
   # MCP tools `portfolixir.cash_accounts.update` and
   # `portfolixir.securities.update` call these routes and say so in their
-  # descriptions (mcp-server/test/tools.test.ts).
+  # descriptions (mcp-server/test/tools-accounts.test.ts and
+  # tools-securities.test.ts).
   use PortfolixirWeb.ConnCase, async: true
 
   alias Portfolixir.Catalog

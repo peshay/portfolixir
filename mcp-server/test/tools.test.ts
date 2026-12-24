@@ -259,18 +259,6 @@ describe("Portfolixir MCP tools", () => {
     // the agent reads the tool.
     assert.match(transactionUpdate?.description ?? "", /409 with errors\.detail alone and saves nothing: re-read it and retry/);
 
-    const cashAccountCreate = tools.find((tool) => tool.name === "portfolixir.cash_accounts.create");
-    assert.deepEqual(
-      cashAccountCreate?.inputSchema.properties.cash_account.properties.liquidity_role.enum,
-      ["free_cash", "credit_line", "reserve"]
-    );
-
-    const cashAccountUpdate = tools.find((tool) => tool.name === "portfolixir.cash_accounts.update");
-    assert.deepEqual(
-      cashAccountUpdate?.inputSchema.properties.cash_account.properties.liquidity_role.enum,
-      ["free_cash", "credit_line", "reserve"]
-    );
-
     const performance = tools.find((tool) => tool.name === "portfolixir.portfolios.performance");
     assert.match(performance?.description ?? "", /irr/i);
 
@@ -423,20 +411,6 @@ describe("Portfolixir MCP tools", () => {
     ]);
     assert.deepEqual(setCashTarget?.inputSchema.required, ["portfolio_id", "cash_target_weight"]);
     assert.equal(setCashTarget?.inputSchema.properties.view.type, "integer");
-  });
-
-  // ADR-0024 modification 1: portfolios are demoted to internal compatibility
-  // records. The portfolio tools stay callable (no breaking change in phase 1)
-  // but their descriptions must steer agents to buckets/views for grouping.
-  it("marks the portfolio list/create tools as deprecated, steering to buckets/views", () => {
-    const tools = listTools();
-
-    for (const name of ["portfolixir.portfolios.list", "portfolixir.portfolios.create"]) {
-      const tool = tools.find((candidate) => candidate.name === name);
-      assert.match(tool?.description ?? "", /deprecated/i, `${name} lacks a deprecation note`);
-      assert.match(tool?.description ?? "", /buckets/i, `${name} does not steer to buckets`);
-      assert.match(tool?.description ?? "", /views/i, `${name} does not steer to views`);
-    }
   });
 
   // User story (#1135):
@@ -1618,21 +1592,12 @@ describe("Portfolixir MCP tools", () => {
   // Acceptance criteria:
   // - Create/update descriptions state that a dividend's gross_amount is the
   //   NET cash credited (withheld taxes ride in taxes).
-  // - set_balance carries the fix-it-hammer warning (book the missing
-  //   transaction of the correct kind; snapshots/unpriced deliveries are
-  //   last resorts).
   it("documents booking semantics in the tool descriptions (FR-32)", () => {
     const byName = new Map(listTools().map((tool) => [tool.name, String(tool.description)]));
 
     for (const name of ["portfolixir.transactions.create", "portfolixir.transactions.update"]) {
       assert.match(byName.get(name) ?? "", /gross_amount is the NET cash credited/i, name);
     }
-
-    assert.match(
-      byName.get("portfolixir.cash_accounts.set_balance") ?? "",
-      /book(ing)? the missing transaction of the correct kind/i
-    );
-    assert.match(byName.get("portfolixir.cash_accounts.set_balance") ?? "", /last resort/i);
   });
 
   it("rejects a delivery create without a price before any API call (FR-31 cost-basis guard)", async () => {
@@ -1851,34 +1816,6 @@ describe("Portfolixir MCP tools", () => {
     assert.match(update?.description ?? "", /portfolixir\.splits\.delete/);
   });
 
-  // ADR-0050 §11 (#831's lesson: agents read descriptions, not docs): the
-  // three lifecycle deletes say what a referenced row answers — the counted
-  // referenced_by, the remedy and its route — and that the memberships an
-  // unreferenced row carries are removed journaled, never by a cascade.
-  it("states the hardened delete answer on the three lifecycle delete tools", async () => {
-    await assertSent([
-      ["a cash account", "portfolixir.cash_accounts.delete", { id: 3 }, "DELETE /api/v1/cash_accounts/3"],
-      ["a depot", "portfolixir.securities_accounts.delete", { id: 3 }, "DELETE /api/v1/securities_accounts/3"]
-    ]);
-
-    const tools = listTools();
-    const describe = (name: string) => tools.find((tool) => tool.name === name)?.description ?? "";
-
-    const cash = describe("portfolixir.cash_accounts.delete");
-    assert.match(cash, /either leg/);
-    assert.match(cash, /referenced_by/);
-    assert.match(cash, /remedy "merge"/);
-    assert.match(cash, /GET \/api\/v1\/cash_accounts\/:id\/merge_preview\?target_id=/);
-    assert.match(cash, /bucket links are removed first, journaled/);
-
-    const depot = describe("portfolixir.securities_accounts.delete");
-    assert.match(depot, /either leg/);
-    assert.match(depot, /referenced_by/);
-    assert.match(depot, /remedy "merge"/);
-    assert.match(depot, /GET \/api\/v1\/securities_accounts\/:id\/merge_preview\?target_id=/);
-    assert.match(depot, /position overrides are removed first, journaled/);
-  });
-
   // #919 (#831's lesson: agents read descriptions, not docs): the two position
   // override writers hold the depot, then the security, and say that either
   // one deleted meanwhile answers 404.
@@ -1894,330 +1831,19 @@ describe("Portfolixir MCP tools", () => {
     }
   });
 
-  // ADR-0050 §11 first bullet, §16 invariant 15 (#831's lesson: agents read
-  // descriptions, not docs): the two update tools that expose a currency say
-  // when it freezes and what a frozen change answers, on the tool and on the
-  // currency_code property itself; the depot update exposes no portfolio_id,
-  // so its binding cannot be moved from here at all.
-  it("states the identity-field freezes on the update tools that expose a currency", () => {
-    const tools = listTools();
-    const find = (name: string) => tools.find((tool) => tool.name === name);
-    const currencyDescription = (name: string, wrapper: string) => {
-      const schema = find(name)?.inputSchema as {
-        properties: Record<string, { properties: Record<string, { description?: string }> }>;
-      };
-      return schema.properties[wrapper].properties.currency_code.description ?? "";
-    };
+  it("routes a transaction's change and removal to PATCH and DELETE", async () => {
+    const transaction = { notes: "corrected" };
 
-    const cash = find("portfolixir.cash_accounts.update")?.description ?? "";
-    assert.match(cash, /currency_code and its portfolio binding freeze/);
-    assert.match(cash, /either leg/);
-    assert.match(cash, /linked depot/);
-    assert.match(cash, /422/);
-    assert.match(
-      currencyDescription("portfolixir.cash_accounts.update", "cash_account"),
-      /Frozen once a transaction \(either leg\) or a linked depot references the account/
-    );
-
-    const depotSchema = find("portfolixir.securities_accounts.update")?.inputSchema as {
-      properties: { securities_account: { properties: Record<string, unknown> } };
-    };
-    assert.equal("portfolio_id" in depotSchema.properties.securities_account.properties, false);
-  });
-
-  // ADR-0050 §3, §4 (L2, #884; #831's lesson: agents read descriptions, not
-  // docs): a rename over these tools is the agent's half of the re-import
-  // hazard, so the two account update tools say what the next import of the
-  // same export does after a rename, and where that stops.
-  it("states what a rename means for the next import on the account update tools", () => {
-    const tools = listTools();
-    const describe = (name: string) => tools.find((tool) => tool.name === name)?.description ?? "";
-
-    for (const name of ["portfolixir.cash_accounts.update", "portfolixir.securities_accounts.update"]) {
-      const description = describe(name);
-      assert.match(description, /checks each row's content hash before it resolves an account/);
-      assert.match(description, /creates an account only with its first new booking/);
-      assert.match(description, /no empty account appears under the old name/);
-    }
-  });
-
-  // ADR-0050 §4 (L2, #884; #831's lesson: agents read descriptions, not
-  // docs): a rename keeps the previous name as a former name, the import
-  // resolves a file's account name by live name, then former name, and the
-  // rename tools say which case applies; the removal tools say what a
-  // removal costs; create and rename name the guard's 422.
-  it("states the former-name cases on the account tools", () => {
-    const tools = listTools();
-    const describe = (name: string) => tools.find((tool) => tool.name === name)?.description ?? "";
-
-    for (const [kind, noun] of [
-      ["cash_accounts", "cash account"],
-      ["securities_accounts", "securities account"]
-    ]) {
-      const update = describe(`portfolixir.${kind}.update`);
-      assert.match(update, /keeps the previous name as a former name of this account/);
-      assert.match(update, /listed in former_names/);
-      assert.match(update, /live name first, then by the former names/);
-      assert.match(update, /re-export that changed inside Portfolio Performance/);
-      assert.match(update, /Renaming back to a former name consumes it/);
-      assert.match(
-        update,
-        new RegExp(`While another ${noun} in the portfolio still carries the previous name as its live name, the previous name is not kept`)
-      );
-      assert.match(update, /an import naming it books to that other account/);
-      assert.match(update, /422/);
-
-      assert.match(describe(`portfolixir.${kind}.create`), /live or former name.*422/);
-      assert.match(describe(`portfolixir.${kind}.list`), /former_names/);
-
-      const remove = describe(`portfolixir.${kind}.remove_former_name`);
-      assert.match(remove, /journaled/);
-      assert.match(remove, /An import that still names '<name>' will then create a new account\./);
-      // E25 S7 review round, S7E-6: a legacy name reaches the agent escaped,
-      // and the API takes it back in that spelling.
-      assert.match(remove, /spelled \[U\+XXXX\].*pass it as listed/);
-    }
-  });
-
-  // User story (ADR-0050 §7, §8, §10, L3a, #328):
-  // As the agent tidying up a household's accounts,
-  // I want the merge preview and the merge as tools that say what the merge
-  // does to the next import and what my choices mean,
-  // so that I show the operator the consequence and send back exactly what
-  // was approved.
-  //
-  // Acceptance criteria:
-  // - merge_preview routes to GET /api/v1/cash_accounts/:id/merge_preview
-  //   with target_id as a query parameter; merge routes to POST
-  //   /api/v1/cash_accounts/:id/merge with target_id, plan_digest and, when
-  //   given, collapse_key_equal in the body.
-  // - The merge tool says that the source is deleted and cannot be restored,
-  //   that its name becomes a former name so a later import books onto the
-  //   target and a re-import of an applied export creates nothing, that
-  //   collapse_key_equal is required when the preview lists key-equal pairs
-  //   and never preselected, that a changed plan answers plan_changed with a
-  //   fresh preview, and that a retry answers the original record.
-  // - The preview tool says it writes nothing and states both outcomes.
-  it("routes the cash-account merge preview and merge, and states the re-import contract", async () => {
-    const { client, requests } = createRecordingClient({ data: { id: 1 } });
-
-    await callTool(client, "portfolixir.cash_accounts.merge_preview", { id: 3, target_id: 5 });
-    await callTool(client, "portfolixir.cash_accounts.merge", {
-      id: 3,
-      target_id: 5,
-      plan_digest: "sha256:abc",
-      collapse_key_equal: true
-    });
-    await callTool(client, "portfolixir.cash_accounts.merge", {
-      id: 3,
-      target_id: 5,
-      plan_digest: "sha256:abc"
-    });
-
-    assert.equal(requests[0].method, "GET");
-    assert.equal(requests[0].path, "/api/v1/cash_accounts/3/merge_preview?target_id=5");
-    assert.equal(requests[1].method, "POST");
-    assert.equal(requests[1].path, "/api/v1/cash_accounts/3/merge");
-    assert.deepEqual(requests[1].body, { target_id: 5, plan_digest: "sha256:abc", collapse_key_equal: true });
-    assert.deepEqual(requests[2].body, { target_id: 5, plan_digest: "sha256:abc" });
-
-    await assert.rejects(
-      callTool(client, "portfolixir.cash_accounts.merge", { id: 3, target_id: 5 }),
-      /plan_digest/
-    );
-    await assert.rejects(
-      callTool(client, "portfolixir.cash_accounts.merge", {
-        id: 3,
-        target_id: 5,
-        plan_digest: "sha256:abc",
-        collapse_key_equal: "yes"
-      }),
-      /collapse_key_equal/
-    );
-
-    const tools = listTools();
-    const describe = (name: string) => tools.find((tool) => tool.name === name)?.description ?? "";
-    const merge = describe("portfolixir.cash_accounts.merge");
-    assert.match(merge, /deleted/);
-    assert.match(merge, /cannot be undone/);
-    assert.match(merge, /former name of the target/);
-    assert.match(merge, /books onto the target/);
-    assert.match(merge, /re-import of an export already applied creates nothing/);
-    // A name another account still carries is not kept (L3–L5 review, F4).
-    assert.match(merge, /not kept/);
-    assert.match(merge, /former_names\.not_kept/);
-    assert.match(merge, /books to that other account/);
-    assert.match(merge, /collapse_key_equal is required when the preview lists key_equal_pairs/);
-    assert.match(merge, /plan_changed/);
-    assert.match(merge, /retry.*original merge record/);
-
-    const preview = describe("portfolixir.cash_accounts.merge_preview");
-    assert.match(preview, /writes nothing/);
-    assert.match(preview, /outcome_by_collapse_key_equal/);
-    assert.match(preview, /plan_digest/);
-    // The two ways a restated anchor does not fit its column, and which
-    // bookings the refusal asks to complete.
-    assert.match(preview, /record the amount of each trade errors\.bookings names first/);
-    assert.match(preview, /with none named, the sum is too large/);
-    assert.match(describe("portfolixir.cash_accounts.delete"), /portfolixir\.cash_accounts\.merge_preview/);
-  });
-
-  // User story:
-  // As an agent merging a depot into another under the operator's approval,
-  // I want the preview and the merge as tools that say what the merge does to
-  // the positions, the view membership and the next import,
-  // so that I show the operator the consequence and send back exactly what
-  // was approved.
-  //
-  // Acceptance criteria:
-  // - merge_preview routes to GET /api/v1/securities_accounts/:id/merge_preview
-  //   with target_id as a query parameter; merge routes to POST
-  //   /api/v1/securities_accounts/:id/merge with target_id, plan_digest and,
-  //   when given, collapse_key_equal in the body.
-  // - The merge tool says that the source depot is deleted and cannot be
-  //   restored, that bookings keep their cash account, that each position
-  //   keeps its view membership, that the source's name becomes a former name
-  //   so a later import books onto the target and a re-import of an applied
-  //   export creates nothing, that collapse_key_equal is required when the
-  //   preview lists key-equal pairs, that a changed plan answers plan_changed,
-  //   and that a retry answers the original record.
-  // - The preview tool says it writes nothing and states positions before and
-  //   after for both outcomes, with their computation basis.
-  it("routes the depot merge preview and merge, and states what the merge does", async () => {
-    const { client, requests } = createRecordingClient({ data: { id: 1 } });
-
-    await callTool(client, "portfolixir.securities_accounts.merge_preview", { id: 4, target_id: 6 });
-    await callTool(client, "portfolixir.securities_accounts.merge", {
-      id: 4,
-      target_id: 6,
-      plan_digest: "sha256:def",
-      collapse_key_equal: false
-    });
-    await callTool(client, "portfolixir.securities_accounts.merge", {
-      id: 4,
-      target_id: 6,
-      plan_digest: "sha256:def"
-    });
-
-    assert.equal(requests[0].method, "GET");
-    assert.equal(requests[0].path, "/api/v1/securities_accounts/4/merge_preview?target_id=6");
-    assert.equal(requests[1].method, "POST");
-    assert.equal(requests[1].path, "/api/v1/securities_accounts/4/merge");
-    assert.deepEqual(requests[1].body, { target_id: 6, plan_digest: "sha256:def", collapse_key_equal: false });
-    assert.deepEqual(requests[2].body, { target_id: 6, plan_digest: "sha256:def" });
-
-    await assert.rejects(
-      callTool(client, "portfolixir.securities_accounts.merge", { id: 4, target_id: 6 }),
-      /plan_digest/
-    );
-    await assert.rejects(
-      callTool(client, "portfolixir.securities_accounts.merge", {
-        id: 4,
-        target_id: 6,
-        plan_digest: "sha256:def",
-        collapse_key_equal: "no"
-      }),
-      /collapse_key_equal/
-    );
-
-    const tools = listTools();
-    const find = (name: string) => tools.find((tool) => tool.name === name);
-    const describe = (name: string) => find(name)?.description ?? "";
-    const merge = describe("portfolixir.securities_accounts.merge");
-    assert.match(merge, /deleted/);
-    assert.match(merge, /cannot be undone/);
-    assert.match(merge, /cash account/);
-    assert.match(merge, /view membership/);
-    assert.match(merge, /former name of the target/);
-    assert.match(merge, /books onto the target/);
-    assert.match(merge, /re-import of an export already applied creates nothing/);
-    assert.match(merge, /collapse_key_equal is required when the preview lists key_equal_pairs/);
-    assert.match(merge, /plan_changed/);
-    assert.match(merge, /retry.*original merge record/);
-    assert.match(merge, /not kept/);
-    assert.match(merge, /books to that other\s+depot/);
-    assert.equal(find("portfolixir.securities_accounts.merge")?.annotations?.destructiveHint, true);
-    assert.equal(find("portfolixir.securities_accounts.merge")?.annotations?.idempotentHint, true);
-
-    const preview = describe("portfolixir.securities_accounts.merge_preview");
-    assert.match(preview, /writes nothing/);
-    assert.match(preview, /outcome_by_collapse_key_equal/);
-    assert.match(preview, /realized_result/);
-    assert.match(preview, /positions_basis/);
-    assert.match(preview, /plan_digest/);
-    // K11: the depot's realized_result is a moving average, and a depot
-    // merge leaves the FIFO realized gains as they are.
-    assert.match(preview, /moving-average/);
-    assert.match(preview, /FIFO realized gains do not change unless equal bookings are removed/);
-    // Issue 957: a collapse's removed and moved external flows, and their basis.
-    assert.match(preview, /flow_changes/);
-    assert.match(preview, /boundary_removed/);
-    assert.match(preview, /transfer or trade straddling/);
-    assert.match(preview, /flow_basis/);
-    assert.equal(find("portfolixir.securities_accounts.merge_preview")?.annotations?.readOnlyHint, true);
-    assert.match(
-      describe("portfolixir.securities_accounts.delete"),
-      /portfolixir\.securities_accounts\.merge_preview/
-    );
-  });
-
-  it("routes the former-name removal to DELETE with the name as a query parameter", async () => {
-    const { client, requests } = createRecordingClient({ data: { id: 3 } });
-
-    await callTool(client, "portfolixir.cash_accounts.remove_former_name", {
-      id: 3,
-      name: "Giro & Savings"
-    });
-    await callTool(client, "portfolixir.securities_accounts.remove_former_name", {
-      id: 4,
-      name: "Depot"
-    });
-
-    assert.equal(requests[0].method, "DELETE");
-    assert.equal(requests[0].path, "/api/v1/cash_accounts/3/former_names?name=Giro+%26+Savings");
-    assert.equal(requests[0].body, undefined);
-    assert.equal(requests[1].method, "DELETE");
-    assert.equal(requests[1].path, "/api/v1/securities_accounts/4/former_names?name=Depot");
-  });
-
-  it("routes update/delete tools to PATCH/DELETE on the right paths", async () => {
-    const { client, requests } = createRecordingClient({ data: { id: 1 } });
-
-    await callTool(client, "portfolixir.transactions.update", {
-      id: 7,
-      transaction: { notes: "corrected" }
-    });
-    await callTool(client, "portfolixir.transactions.delete", { id: 7 });
-    await callTool(client, "portfolixir.cash_accounts.update", {
-      id: 3,
-      cash_account: { name: "Renamed", liquidity_role: "reserve" }
-    });
-    await callTool(client, "portfolixir.securities_accounts.delete", { id: 4 });
-
-    assert.deepEqual(requests[0], {
-      method: "PATCH",
-      path: "/api/v1/transactions/7",
-      body: { transaction: { notes: "corrected" } },
-      token: "Bearer api-token"
-    });
-    assert.deepEqual(requests[1], {
-      method: "DELETE",
-      path: "/api/v1/transactions/7",
-      body: undefined,
-      token: "Bearer api-token"
-    });
-    assert.deepEqual(requests[2], {
-      method: "PATCH",
-      path: "/api/v1/cash_accounts/3",
-      body: { cash_account: { name: "Renamed", liquidity_role: "reserve" } },
-      token: "Bearer api-token"
-    });
-    assert.deepEqual(requests[3], {
-      method: "DELETE",
-      path: "/api/v1/securities_accounts/4",
-      body: undefined,
-      token: "Bearer api-token"
-    });
+    await assertSent([
+      [
+        "a corrected note",
+        "portfolixir.transactions.update",
+        { id: 7, transaction },
+        "PATCH /api/v1/transactions/7",
+        { transaction }
+      ],
+      ["a booking removed", "portfolixir.transactions.delete", { id: 7 }, "DELETE /api/v1/transactions/7"]
+    ]);
   });
 
   // ADR-0028 §2 (issue #590): the split preview compares the quotes with
@@ -2627,26 +2253,6 @@ describe("Portfolixir MCP tools", () => {
         "&asset_class_caps%5Betf%5D=30&hhi_bands%5Blow%5D=1500&hhi_bands%5Bhigh%5D=5000" +
         "&etf_thresholds%5Bwarn%5D=25"
     );
-  });
-
-  it("routes cash_accounts.set_balance to POST /cash_accounts/:id/balance", async () => {
-    const { client, requests } = createRecordingClient({
-      data: { id: 12, type: "balance_adjustment" },
-      status: 201
-    });
-
-    await callTool(client, "portfolixir.cash_accounts.set_balance", {
-      id: 3,
-      date: "2026-06-01",
-      amount: "4250.00"
-    });
-
-    assert.deepEqual(requests[0], {
-      method: "POST",
-      path: "/api/v1/cash_accounts/3/balance",
-      body: { date: "2026-06-01", amount: "4250.00" },
-      token: "Bearer api-token"
-    });
   });
 
   it("issues a GET to /performance for portfolixir.portfolios.performance", async () => {
@@ -4385,38 +3991,8 @@ describe("Portfolixir MCP tools", () => {
     ]);
   });
 
-  it("sends each account, plan, snapshot and tax record's call to its route", async () => {
-    const portfolio = { name: "Synthetic", base_currency_code: "EUR" };
-    const cash_account = { name: "Synthetic cash", currency_code: "EUR", liquidity_role: "reserve" };
-    const securities_account = { cash_account_id: 2, name: "Synthetic depot" };
-
+  it("sends each plan, snapshot and tax record's call to its route", async () => {
     await assertSent([
-      ["the portfolios", "portfolixir.portfolios.list", {}, "GET /api/v1/portfolios"],
-      ["a new portfolio", "portfolixir.portfolios.create", { portfolio }, "POST /api/v1/portfolios", { portfolio }],
-      ["the cash accounts", "portfolixir.cash_accounts.list", {}, "GET /api/v1/cash_accounts"],
-      [
-        "a new cash account",
-        "portfolixir.cash_accounts.create",
-        { cash_account },
-        "POST /api/v1/cash_accounts",
-        { cash_account }
-      ],
-      ["the depots", "portfolixir.securities_accounts.list", {}, "GET /api/v1/securities_accounts"],
-      [
-        "a new depot",
-        "portfolixir.securities_accounts.create",
-        { securities_account },
-        "POST /api/v1/securities_accounts",
-        { securities_account }
-      ],
-      [
-        "a depot's other cash account",
-        "portfolixir.securities_accounts.update",
-        { id: 6, securities_account: { cash_account_id: 3 } },
-        "PATCH /api/v1/securities_accounts/6",
-        { securities_account: { cash_account_id: 3 } }
-      ],
-
       ["a portfolio's plans", "portfolixir.plans.list", { portfolio_id: 1 }, "GET /api/v1/portfolios/1/plans"],
       [
         "a tree's plans",
