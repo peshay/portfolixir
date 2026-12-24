@@ -306,18 +306,20 @@ defmodule Portfolixir.Lifecycle.SecurityMergeCarryTest do
   # so that no event vanishes and I can clean up a double entry myself.
   #
   # Acceptance criteria:
-  # - Both source events move (one journaled update each); the earnings
-  #   date both carry is listed as a possible duplicate, and nothing is
-  #   deleted.
+  # - Every source event moves (one journaled update each) and nothing is
+  #   deleted. The earnings date both carry is listed as a possible
+  #   duplicate; the source's ex-dividend date of that day and its earnings
+  #   date of the next quarter are not.
   test "security events move; a same-kind, same-day pair is listed", ctx do
     t_event = event!(ctx.target, "earnings", ~D[2026-10-30])
     s_twin = event!(ctx.source, "earnings", ~D[2026-10-30])
-    s_other = event!(ctx.source, "ex_dividend", ~D[2026-11-05])
+    s_dividend = event!(ctx.source, "ex_dividend", ~D[2026-10-30])
+    s_next = event!(ctx.source, "earnings", ~D[2027-01-29])
+    moved = [s_twin.id, s_dividend.id, s_next.id]
 
     preview = preview!(ctx)
 
-    assert Enum.sort(Enum.map(preview.events.moved, & &1.id)) ==
-             Enum.sort([s_twin.id, s_other.id])
+    assert Enum.sort(Enum.map(preview.events.moved, & &1.id)) == Enum.sort(moved)
 
     assert preview.events.possible_duplicates == [
              %{
@@ -332,10 +334,9 @@ defmodule Portfolixir.Lifecycle.SecurityMergeCarryTest do
     merge!(ctx, preview)
 
     assert Enum.sort(Enum.map(Events.list_for_security(ctx.target.id), & &1.id)) ==
-             Enum.sort([t_event.id, s_twin.id, s_other.id])
+             Enum.sort([t_event.id | moved])
 
-    assert entries(mark, "security_event") ==
-             Enum.sort([{:update, s_twin.id}, {:update, s_other.id}])
+    assert entries(mark, "security_event") == Enum.sort(for id <- moved, do: {:update, id})
   end
 
   # User story (ADR-0048's amendment of 2026-11-12, item 8):

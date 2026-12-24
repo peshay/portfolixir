@@ -450,7 +450,8 @@ defmodule Portfolixir.Lifecycle.SecurityMergeTest do
     #   portfolio on the same day refuse as split_ratio_mismatch, naming the
     #   date and both ratios, on the preview and the apply; every table is
     #   unchanged.
-    # - The detail names the portfolio by its id, its name as data (#965).
+    # - The detail names the portfolio by its id, its name as data (#965), and
+    #   the guard offers no other direction.
     test "a same-day split of another ratio in the same portfolio refuses", ctx do
       buy!(ctx.d1, ctx.c1, ctx.source, "2", "10.00", ~D[2025-01-10])
       buy!(ctx.d1, ctx.c1, ctx.target, "3", "10.00", ~D[2025-01-12])
@@ -463,6 +464,7 @@ defmodule Portfolixir.Lifecycle.SecurityMergeTest do
                "On 2025-03-01 in portfolio ##{ctx.main.id} the source splits 2:1 and the target 3:1"
 
       refute guard.detail =~ ~s("Main")
+      assert guard[:remedy] == nil
 
       # The refusal names its conflict as data too, for the operator's page
       # to say it in the operator's language (L5b, board 03).
@@ -488,7 +490,9 @@ defmodule Portfolixir.Lifecycle.SecurityMergeTest do
     # - Each row refuses as split_event_mismatch on the preview and the
     #   apply, writes nothing, and says its issues as data and in the detail:
     #   the split's date and ratio, the side that lacks it, the earlier
-    #   record, and the remedy, to book the split on that side first.
+    #   record, and the remedy, to book the split on that side first. Both
+    #   directions fail over that split, so neither keeping both nor merging
+    #   the other way is offered.
     # - One split booked on two dates is one issue per date a side lacks.
     test "a split-event set the other side's history does not fit refuses", ctx do
       %{main: main, second: second} = ctx
@@ -570,8 +574,9 @@ defmodule Portfolixir.Lifecycle.SecurityMergeTest do
         refused!(for {row, pair, _, _} <- rows, do: {row, pair, :split_event_mismatch})
 
       for {row, _pair, issues, phrases} <- rows do
-        assert {row, guards[row].issues} == {row, issues}
+        assert {row, guards[row].issues, guards[row][:remedy]} == {row, issues, nil}
         for phrase <- phrases, do: assert(guards[row].detail =~ phrase, "#{row}: #{phrase}")
+        refute guards[row].detail =~ ~r/keep both|the other way/i, row
       end
     end
 
@@ -591,18 +596,27 @@ defmodule Portfolixir.Lifecycle.SecurityMergeTest do
     #   nothing.
     # - The detail names the date, the quantity the merge would make and the
     #   one it should be, and the depot and the portfolio by their ids, never
-    #   by their stored names, which travel as data (#965).
+    #   by their stored names, which travel as data (#965). It offers no other
+    #   direction.
+    # - The ratio it names is that of the split of that day in that portfolio
+    #   alone, also where Main splits 5:1 on a later day and Second 3:1 on
+    #   that one.
     test "a split that would rescale the other side's bookings refuses", ctx do
       rows =
-        for {row, split_in_main, unsplit, quantity, merged, apart} <- [
-              {"the source's split, the target's bookings", :source, :target, "1", "2", "1"},
-              {"the target's split, the source's bookings", :target, :source, "2", "4", "2"}
+        for {row, split_in_main, unsplit, in_second, later, quantity, merged, apart} <- [
+              {"the source's split, the target's bookings", :source, :target, {2, 1}, nil, "1",
+               "2", "1"},
+              {"the target's split, the source's bookings", :target, :source, {2, 1}, nil, "2",
+               "4", "2"},
+              {"the source's split beside two others", :source, :target, {3, 1}, {5, 1}, "1", "2",
+               "1"}
             ] do
-          pair = fresh_pair!(ctx, "Fund split by the #{split_in_main}")
+          pair = fresh_pair!(ctx, "Synthetic #{row}")
           buy!(ctx.d1, ctx.c1, pair[split_in_main], "4", "10.00", ~D[2025-01-12])
           split_row!(ctx.main, pair[split_in_main], @split_day, {2, 1})
           buy!(ctx.d3, ctx.c2, pair[unsplit], "1", "10.00", ~D[2025-01-05])
-          split_row!(ctx.second, pair[unsplit], @split_day, {2, 1})
+          split_row!(ctx.second, pair[unsplit], @split_day, in_second)
+          if later, do: split_row!(ctx.main, pair[split_in_main], ~D[2025-06-01], later)
           buy!(ctx.d2, ctx.c1, pair[unsplit], quantity, "10.00", ~D[2025-01-10])
           {row, pair, merged, apart}
         end
@@ -622,8 +636,8 @@ defmodule Portfolixir.Lifecycle.SecurityMergeTest do
         refute detail =~ "Broker B", row
         refute detail =~ ~s("Main"), row
 
-        assert {row, failure.date, failure.securities_account_name} ==
-                 {row, @split_day, "Broker B"}
+        assert {row, failure.date, failure.securities_account_name, guards[row][:remedy]} ==
+                 {row, @split_day, "Broker B", nil}
       end
     end
   end
@@ -883,7 +897,9 @@ defmodule Portfolixir.Lifecycle.SecurityMergeTest do
     # - A retired target with a live source and a differing quote basis name
     #   merging the other way as the remedy, and that preview passes; the
     #   others name none.
-    # - A target an earlier merge took away names the security it went into.
+    # - A target an earlier merge took away names the security it went into;
+    #   one deleted without a merge is said not to exist, and nothing of a
+    #   merge is added.
     # - An unknown source answers :not_found.
     test "each target that does not fit refuses with its code and writes nothing", ctx do
       flagged = fn name, flags ->
@@ -927,6 +943,9 @@ defmodule Portfolixir.Lifecycle.SecurityMergeTest do
       for pair <- [retired, raw],
           do:
             assert({:ok, _reverse} = preview(%{pair | source: pair.target, target: pair.source}))
+
+      assert guards["a deleted target"].detail ==
+               "security ##{deleted.target.id} does not exist"
 
       assert guards["a target merged away"].detail =~
                "(it was merged into security ##{survivor.id})"

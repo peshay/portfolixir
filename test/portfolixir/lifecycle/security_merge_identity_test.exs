@@ -20,7 +20,9 @@ defmodule Portfolixir.Lifecycle.SecurityMergeIdentityTest do
   alias Portfolixir.Catalog.Security
   alias Portfolixir.Clock
   alias Portfolixir.Input.BoundedDate
+  alias Portfolixir.Journal
   alias Portfolixir.Lifecycle
+  alias Portfolixir.Portfolios.CashAccount
 
   # User story:
   # As the operator repairing a duplicate that carries an ISIN of its own,
@@ -418,6 +420,33 @@ defmodule Portfolixir.Lifecycle.SecurityMergeIdentityTest do
     {:ok, target} = Catalog.update_security(Actor.owner_ui(), target, %{name: "Solo Fund"})
     {:ok, preview} = Lifecycle.preview_security_merge(named.id, target.id)
     assert Enum.all?(preview.guards, & &1.passed)
+  end
+
+  # User story:
+  # As the operator merging a security I created by hand, where an import
+  # created an account that happens to carry the same number,
+  # I want the account's import to say nothing about the security,
+  # so that a merge is refused only over an identity a file really holds for
+  # it.
+  #
+  # Acceptance criteria:
+  # - With the import's create of a cash account in the journal under the
+  #   source's id, the preview of two hand-made securities of one name passes.
+  test "what an import created under the same number is no identity of the security" do
+    [source, target] = for _side <- 1..2, do: security!(%{name: "Hand Fund"})
+    account = %CashAccount{id: source.id, name: "Import giro", currency_code: "EUR"}
+
+    {:ok, _journaled} =
+      Ecto.Multi.new()
+      |> Ecto.Multi.put(:account, account)
+      |> Journal.record(Actor.import_session(),
+        resource_type: "cash_account",
+        operation: :create,
+        source: :account
+      )
+      |> Repo.transaction()
+
+    assert {:ok, _preview} = Lifecycle.preview_security_merge(source.id, target.id)
   end
 
   # User story:
