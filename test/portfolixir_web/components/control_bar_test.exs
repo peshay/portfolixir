@@ -6,7 +6,7 @@ defmodule PortfolixirWeb.Components.ControlBarTest do
   # The markup is pinned here, with a rule in `app.css` for every width a bar
   # can name; where the boxes land is measured in
   # `test/browser/control_bar_test.exs`. The stacked chart's bar, its first
-  # user, is in `stacked_chart_bar_test.exs`.
+  # user, is in `stacked_chart_test.exs`.
   use ExUnit.Case, async: true
 
   import Phoenix.Component, only: [sigil_H: 2]

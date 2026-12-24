@@ -9786,7 +9786,7 @@ and the MCP tools answer, for the section's period and the page's view.
    board 06 ⑭; fold 780 and floor 380 since its measure in the fallback
    font, board 06 ⑮), the container `control-bar`; it
    renders the same elements and lands every label and control on the same
-   pixel as before (`stacked_chart_bar_test.exs`,
+   pixel as before (`stacked_chart_test.exs`,
    `test/browser/control_bar_test.exs`). *Amended
    2026-11-12 (the owner's report of 2026-11-11):* the breadcrumb stands on
    a line of its own above the controls, and the controls start at the

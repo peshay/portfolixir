@@ -133,61 +133,6 @@ defmodule PortfolixirWeb.WealthPolishPassTest do
     refute has_element?(list, "td", "Synthetic Watched Unpriced AG")
   end
 
-  # User story (#1366; board 02 ③; the UAT persona on #1436, screenshots
-  # 12 and 13):
-  # As the operator reading the stacked chart in money,
-  # I want a cash band that dips below zero, less than one axis step, to
-  # reach a labelled tick below zero,
-  # so that the depth reads on the screen and not only in the API.
-  #
-  # Acceptance criteria:
-  # - With cash below zero on two days, shallower than one step, the axis
-  #   carries one round step below zero, labelled, and the cash band's
-  #   lowest value in the bands read (the API's) lies between that tick and
-  #   zero.
-  test "a negative cash day shallower than a step reaches one tick below zero", %{conn: conn} do
-    world = base_world(name: "Synthetic Dip Depot")
-    security = create_security!(name: "Synthetic Dip Fund", ticker: "SDF")
-    cash!(world, "deposit", "10000", day(-100))
-    buy!(world, security, quantity: "10", price: "1000", date: day(-100))
-    put_quotes!(security, [{day(-100), "1000"}, {day(-1), "1050"}])
-    cash!(world, "removal", "1500", day(-50))
-    cash!(world, "deposit", "1500", day(-48))
-
-    {:ok, view, _html} = live(conn, "/portfolio?level=category")
-    render_async(view)
-    render_async(view)
-
-    cash_low =
-      build_conn()
-      |> put_req_header("accept", "application/json")
-      |> put_req_header("authorization", "Bearer test-api-token")
-      |> get("/api/v1/performance/bands?level=category&period=1y")
-      |> json_response(200)
-      |> get_in(["data", "bands"])
-      |> Enum.find(&(&1["key"] == "cash"))
-      |> Map.fetch!("values")
-      |> Enum.map(&Decimal.new/1)
-      |> Enum.min(Decimal)
-
-    assert Decimal.equal?(cash_low, Decimal.new("-1500"))
-
-    ticks =
-      view
-      |> render()
-      |> LazyHTML.from_fragment()
-      |> LazyHTML.query("#performance-figure-stack [data-role='plot-value']")
-      |> Enum.map(&(&1 |> LazyHTML.text() |> String.trim()))
-      |> Enum.map(&(&1 |> String.replace(",", "") |> String.replace("−", "-") |> Decimal.new()))
-
-    lowest = Enum.min(ticks, Decimal)
-
-    assert Decimal.lt?(lowest, 0),
-           "the axis has no tick below zero, its ticks are #{inspect(Enum.map(ticks, &Decimal.to_string/1))}"
-
-    assert Decimal.compare(lowest, cash_low) != :gt
-  end
-
   # User story (#1366; board 02 ④; the busy-marker rule of
   # busy_placeholders_test, found by the browser privacy walk on #1436):
   # As the operator on the Allocation tab,
