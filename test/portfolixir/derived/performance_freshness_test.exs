@@ -20,8 +20,10 @@ defmodule Portfolixir.Derived.PerformanceFreshnessTest do
   # Acceptance criteria:
   # - Every summary, of a portfolio, of an empty one and across portfolios,
   #   carries `as_of` (the instant its walk was computed at), `stale` and the
-  #   computation basis: input series, window, reference and the treatment of
-  #   gaps (AGENTS.md analytics rule).
+  #   computation basis (AGENTS.md analytics rule): the input series are the
+  #   recorded transactions, the stored quotes and the stored exchange rates;
+  #   the window; no reference; and of the gaps, that what no conversion path
+  #   reaches contributes zero.
   # - A summary made from a superseded walk says `stale: true` and keeps the
   #   instant of that walk.
 
@@ -56,7 +58,11 @@ defmodule Portfolixir.Derived.PerformanceFreshnessTest do
                summary.computation_basis,
              read
 
-      assert is_binary(input) and is_binary(gaps), read
+      for source <- ["recorded transactions", "stored quotes", "exchange rates"] do
+        assert input =~ source, "#{read}: the input series do not name the #{source}"
+      end
+
+      assert gaps =~ "a missing conversion path contributes zero", read
       assert window == %{start_date: start_date, end_date: summary.end_date}, read
     end
   end

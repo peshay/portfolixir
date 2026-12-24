@@ -368,6 +368,8 @@ defmodule Portfolixir.Portfolios.PerformanceTest do
   # Acceptance criteria:
   # - A removal and the jump of a stated balance are external flows; a fee and
   #   a dividend are return.
+  # - The wealth multiple is rounded to four places, half up: 1000 grown by
+  #   0.05 is 1.00005 of itself and reads 1.0001, by 0.04 it reads 1.
   # - There is no wealth multiple where the capital paid in is 0, nor where the
   #   end value is negative.
   test "a cash booking is a flow or a return" do
@@ -384,6 +386,10 @@ defmodule Portfolixir.Portfolios.PerformanceTest do
        end, {"1500", "1500", "0", "1"}},
       {"a dividend", &book_cash!(&1, "dividend", "50", day, security_id: create_security!().id),
        {"1000", "1050", "0.05", "1.05"}},
+      {"an interest of half a step", &book_cash!(&1, "interest", "0.05", day),
+       {"1000", "1000.05", "0.00005", "1.0001"}},
+      {"an interest of less than half a step", &book_cash!(&1, "interest", "0.04", day),
+       {"1000", "1000.04", "0.00004", "1"}},
       # 1000 becomes -500.
       {"a fee above the balance", &book_cash!(&1, "fee", "1500", day),
        {"1000", "-500", "-1.5", nil}}
