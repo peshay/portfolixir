@@ -12,7 +12,7 @@ defmodule PortfolixirWeb.ApiV1NewsRegistryTest do
   # spells them, 100 sources of 253-character domains, every id at the
   # widest a bigint is — holds at most 4,500 tokens. The first two pages
   # (40 feeds; 40 sources) are the fixture registry-worst-case.json, which the
-  # companion's test (news-registry.test.ts) runs through `callTool`
+  # companion's test (news-budget.test.ts) runs through `callTool`
   # (`PortfolixirWeb.CompanionBudget`). Synthetic names and hosts only. A
   # rating locks its domain until the test ends, so every rated domain is this
   # file's own.

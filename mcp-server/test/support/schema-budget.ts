@@ -1,35 +1,33 @@
+import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 
 import type { AgentProfile, McpProfile } from "../../src/profiles.js";
 import { publishedToolList, serverInstructions } from "../../src/server.js";
 
-// THE SCHEMA BUDGET (Sprint 17 A3, #994). The ceilings were set at the
-// figures measured on 2026-10-01, the day the budget landed, each rounded up
-// to the next 1,000 bytes (a margin under 1 %): read 105,541, book 178,654,
-// full 208,406 bytes.
+// THE SCHEMA BUDGET (#994). The ceilings were set at the figures measured on
+// 2026-10-01, each rounded up to the next 1,000 bytes (a margin under 1 %):
+// read 105,541, book 178,654, full 208,406 bytes.
 //
 // A ceiling only ever moves down. When the surface shrinks, lower it to the
 // new figure; never raise it. A tool or a description that needs more room
 // pays for it by trimming another, so connecting never silently costs more.
 // docs/llms.txt states figures no higher than these (test/llms-entry.test.ts).
 //
-// One exception, signed by the Sprint 24 plan's D-2 (D1, the position
-// dossier): a row may raise a profile's ceiling by no more than the own
+// One exception: a row may raise a profile's ceiling by no more than the own
 // published bytes of the new tools it names in `raisedBy`, which records
 // those bytes per profile. While that row is in force, what it records is
 // what the named tools measure (`toolBytes`), so the raise is paid once and
 // openly; a later row lowers as before. A named tool is new on the row's
 // date (the contract entry that adds it, `contractToolDebuts`) and paid for
 // by one row only, and the ceilings in force never exceed the history with
-// each raise credited what its tools measure now (Sprint 24 closing act).
-// `ceilingViolations` is the rule.
+// each raise credited what its tools measure now. `ceilingViolations` is the
+// rule.
 //
 // Lowering a ceiling appends a row below, with its date and why; a row is
-// history and is never edited or deleted. The test refuses a row that sets
-// any profile above the row before it (#1027), and the ceilings in force are
-// the last row's. It also holds a literal copy of every row (#1027 review
-// round), so the same row is appended there too, and a row deleted or edited
-// here alone fails it.
+// history and is never edited or deleted. The ceilings in force are the last
+// row's. The test refuses a row that sets any profile above the row before it
+// (#1027), and holds one line for every row (`ceilingPin`), so a row deleted
+// or edited here fails it, and a new one adds the line the test names.
 export interface CeilingRow {
   since: string;
   why: string;
@@ -40,10 +38,9 @@ export interface CeilingRow {
 }
 
 /**
- * The new tools a row pays for (Sprint 24 plan D-2) and their own published
- * bytes per profile, as measured the day the row lands: each tool's entry in
- * the profile's `tools/list` answer as compact JSON, 0 where the profile does
- * not list it.
+ * The new tools a row pays for and their own published bytes per profile, as
+ * measured the day the row lands: each tool's entry in the profile's
+ * `tools/list` answer as compact JSON, 0 where the profile does not list it.
  */
 export interface NewToolAllowance {
   tools: readonly string[];
@@ -944,9 +941,8 @@ export const SCHEMA_CEILINGS: Record<AgentProfile, number> = {
   full: inForce.full
 };
 
-// --- S28 N1 begin ---
 /**
- * The news labeller's profile (ADR-0056 §7, Sprint 28 N1): it lists
+ * The news labeller's profile (ADR-0056 §7): it lists
  * portfolixir.news.unlabeled and portfolixir.news.label_put and nothing
  * else, so its ceiling is those two tools' own bytes as measured the day
  * the profile landed, 905 + 1,640 and the list's three characters, and
@@ -954,25 +950,32 @@ export const SCHEMA_CEILINGS: Record<AgentProfile, number> = {
  * read, book or full, which do not list them, so their ceilings stay.
  */
 export const LABEL_CEILING = 2_548;
-// --- S28 N1 end ---
 
 /**
- * The context a host pays for the companion's tool list (Sprint 17 A3,
- * #994): the `tools` array a `tools/list` answer carries under a profile,
- * every tool's name, title, description, inputSchema and annotations, as
- * compact JSON, counted in UTF-8 bytes. A client that loads every schema at
- * connect time puts this into the model's context; one that defers schemas
- * pays only for the names.
+ * One row of the history as the test holds it: its date, its three ceilings
+ * and a digest of the whole row, its reason and what it pays for included.
+ */
+export function ceilingPin(row: CeilingRow): string {
+  const digest = createHash("sha256").update(JSON.stringify(row)).digest("hex").slice(0, 12);
+
+  return `${row.since} read ${row.read} book ${row.book} full ${row.full} ${digest}`;
+}
+
+/**
+ * The context a host pays for the companion's tool list (#994): the `tools`
+ * array a `tools/list` answer carries under a profile, every tool's name,
+ * title, description, inputSchema and annotations, as compact JSON, counted
+ * in UTF-8 bytes. A client that loads every schema at connect time puts this
+ * into the model's context; one that defers schemas pays only for the names.
  */
 export function schemaBytes(profile: McpProfile): number {
   return Buffer.byteLength(JSON.stringify(publishedToolList({ profile })), "utf8");
 }
 
 /**
- * One tool's own published bytes under a profile (Sprint 24 plan D-2): its
- * entry in the `tools/list` answer, as compact JSON in UTF-8 bytes, without
- * the comma that separates it from its neighbour; 0 when the profile does not
- * list it.
+ * One tool's own published bytes under a profile: its entry in the
+ * `tools/list` answer, as compact JSON in UTF-8 bytes, without the comma that
+ * separates it from its neighbour; 0 when the profile does not list it.
  */
 export function toolBytes(name: string, profile: McpProfile): number {
   const entry = publishedToolList({ profile }).find((tool) => tool.name === name);
@@ -989,13 +992,13 @@ export function toolBytes(name: string, profile: McpProfile): number {
  * already paid for; and a ceiling in force above what the history allows
  * when each raise is credited no more than its tools measure now.
  *
- * The last rule measures every `raisedBy` row, not only the one in force
- * (Sprint 24 closing act, D1): walking the rows, each ceiling is held to the
- * lower of the row's figure and the one before plus what the row's tools
- * measure today. A bogus figure then cannot hide behind a later row that
- * lowers by a byte. It asks for no equality of an old row, which is history
- * and never edited: a tool trimmed later only asks for the ceilings to come
- * down by its trim, as any shrinking surface does.
+ * The last rule measures every `raisedBy` row, not only the one in force:
+ * walking the rows, each ceiling is held to the lower of the row's figure and
+ * the one before plus what the row's tools measure today. A bogus figure then
+ * cannot hide behind a later row that lowers by a byte. It asks for no
+ * equality of an old row, which is history and never edited: a tool trimmed
+ * later only asks for the ceilings to come down by its trim, as any shrinking
+ * surface does.
  */
 export function ceilingViolations(
   history: readonly CeilingRow[],
@@ -1026,7 +1029,7 @@ export function ceilingViolations(
       } else if (added !== row.since) {
         violations.push(
           `row ${i} (${row.since}) names ${name}, which the contract added on ${added}: a raise ` +
-            "pays only for a tool new on the row's date (D-2)"
+            "pays only for a tool new on the row's date"
         );
       } else {
         credited.push(name);
@@ -1042,7 +1045,7 @@ export function ceilingViolations(
         violations.push(
           `row ${i} (${row.since}) raises ${profile} from ${before[profile]} to ${row[profile]}, ` +
             `beyond the ${allowance} bytes of the new tools it names: a ceiling only ever moves ` +
-            "down, or by a new tool's own bytes (D-2); trim a description instead"
+            "down, or by a new tool's own bytes; trim a description instead"
         );
       }
 
@@ -1089,10 +1092,9 @@ const CONTRACT_SOURCE = new URL("../../../lib/portfolixir_web/controllers/api/v1
 
 /**
  * Each tool the manifest offers today and the date of the entry that added
- * it (Sprint 24 closing act, D1): the entries walked oldest first, an add
- * dating a tool only when it is not already offered and a removal
- * forgetting it, as `Contract.tools/0` takes the union. A `raisedBy` row may
- * name a tool only on that date.
+ * it: the entries walked oldest first, an add dating a tool only when it is
+ * not already offered and a removal forgetting it, as `Contract.tools/0`
+ * takes the union. A `raisedBy` row may name a tool only on that date.
  */
 export function contractToolDebuts(source = readFileSync(CONTRACT_SOURCE, "utf8")): Map<string, string> {
   const names = (list: string | undefined) => [...(list ?? "").matchAll(/"([^"]+)"/g)].map((m) => m[1]);
@@ -1130,11 +1132,10 @@ export function contractToolDebuts(source = readFileSync(CONTRACT_SOURCE, "utf8"
 }
 
 /**
- * The rest of what connecting costs (#1027 review round): the server
- * instructions an `initialize` answer carries under a profile, counted in
- * UTF-8 bytes like the tool list. They hold no budget of their own;
- * docs/llms.txt states their range across the profiles
- * (test/llms-entry.test.ts).
+ * The rest of what connecting costs: the server instructions an `initialize`
+ * answer carries under a profile, counted in UTF-8 bytes like the tool list.
+ * They hold no budget of their own; docs/llms.txt states their range across
+ * the profiles (test/llms-entry.test.ts).
  */
 export function instructionsBytes(profile: McpProfile): number {
   return Buffer.byteLength(serverInstructions({ profile }), "utf8");

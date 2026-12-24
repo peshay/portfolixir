@@ -45,8 +45,9 @@ describe("the MCP boundary's escape of invisible characters", () => {
   });
 
   // Acceptance criteria:
-  // - Between two letters every code point of the shared list `refused` is
-  //   spelled, and no other code point is.
+  // - Between two letters every code point of the shared list `refused`, which
+  //   holds Unicode's default-ignorable characters whole, is spelled, and no
+  //   other code point is.
   it("spells each character the application refuses, and no other", () => {
     const hex = (codePoint: number): string =>
       `U+${codePoint.toString(16).toUpperCase().padStart(4, "0")}`;
@@ -69,7 +70,9 @@ describe("the MCP boundary's escape of invisible characters", () => {
       if (escapeInvisibleText(`a${c(codePoint)}b`) !== `a${shown}b`) wrong.push(hex(codePoint));
     }
 
-    assert.deepEqual(wrong, []);
+    // The first few: a broken escape misses a million, and a comparison of
+    // them all takes gigabytes.
+    assert.deepEqual(wrong.slice(0, 20), [], `${wrong.length} code points are spelled wrong`);
   });
 
   it("walks a whole answer, keys included", () => {

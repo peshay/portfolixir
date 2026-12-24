@@ -4,7 +4,7 @@ defmodule PortfolixirWeb.Api.V1.FormerNamesControllerTest do
   # their payloads, a rename says on its answer which case applied, the name
   # guard answers 422, and a former name is removed journaled with
   # DELETE .../former_names?name=. The MCP tools call these routes and say the
-  # same in their descriptions (mcp-server/test/tools.test.ts).
+  # same in their descriptions (mcp-server/test/tools-accounts.test.ts).
   use PortfolixirWeb.ConnCase, async: true
 
   import Portfolixir.StoredRows, only: [overwrite!: 2, store_cash!: 2]

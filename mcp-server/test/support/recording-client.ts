@@ -25,6 +25,13 @@ export interface RecordingClientOptions {
   status?: number;
 }
 
+/** An API the test does not reach: a request to it fails. */
+export const unreachableApi: ApiClient = {
+  request: async () => {
+    throw new Error("the API is not reached by this test");
+  }
+};
+
 /**
  * Builds an {@link ApiClient} backed by a fake `fetch` that records each
  * request and replies with a fixed JSON body. This consolidates the

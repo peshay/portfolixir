@@ -10,8 +10,9 @@ defmodule Portfolixir.Lifecycle.FreezeTest do
   #
   # The freeze sits in the three schemas' `changeset/2`, so every writer that
   # goes through it is covered: the contexts (below), the API and the MCP
-  # tools over it (lifecycle_freeze_controller_test.exs, tools.test.ts), the
-  # LiveView edit forms and the search dialog's "merge into existing"
+  # tools over it (lifecycle_freeze_controller_test.exs,
+  # tools-accounts.test.ts, tools-securities.test.ts), the LiveView edit forms
+  # and the search dialog's "merge into existing"
   # (lifecycle_freeze_live_test.exs). `test/invariants/identity_freeze_writers_test.exs`
   # sweeps the source for every writer of the three tables.
   #

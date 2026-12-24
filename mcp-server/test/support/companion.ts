@@ -3,6 +3,7 @@ import { Client, InMemoryTransport } from "@modelcontextprotocol/client";
 import type { ApiClient } from "../../src/api-client.js";
 import type { McpProfile } from "../../src/profiles.js";
 import { createPortfolixirMcpServer } from "../../src/server.js";
+import { unreachableApi } from "./recording-client.js";
 
 /**
  * An MCP client connected to the companion's real server over an in-memory
@@ -17,12 +18,6 @@ export interface ConnectedCompanion {
 export interface CompanionOptions {
   profile?: McpProfile;
 }
-
-const unreachableApi: ApiClient = {
-  request: async () => {
-    throw new Error("the API is not reached by this test");
-  }
-};
 
 export async function connectCompanion(
   client: ApiClient = unreachableApi,

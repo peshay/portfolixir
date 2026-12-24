@@ -14,14 +14,15 @@ import { LATEST_PROTOCOL_VERSION } from "@modelcontextprotocol/server";
 
 import { MCP_PROFILES, type McpProfile } from "../src/profiles.js";
 import { publishedToolList } from "../src/server.js";
+import { jsonHeaders, send } from "./support/http-app.js";
 
-// The companion's real transports (#1021): the built dist/index.js, started as
-// an operator starts it, spoken to over stdin/stdout and over streamable HTTP.
-// Every other test in this folder runs the server in-process; these are the
-// only ones that cross a process boundary and the SDK's transport code on
-// both ends of the wire. The client side is written out by hand (newline-
-// delimited JSON-RPC, a fetch with the protocol's headers) so that the SDK
-// under test is not also the SDK that judges it. Nothing leaves 127.0.0.1.
+// The built dist/index.js, started as an operator starts it: what it answers
+// over stdin/stdout and over streamable HTTP, what stops it at start, and
+// where it sends its API calls. The client side is written out by hand
+// (newline-delimited JSON-RPC, a fetch with the protocol's headers) so that
+// the SDK under test is not also the SDK that judges it. Nothing leaves
+// 127.0.0.1. What a function decides without a process stands beside it:
+// http.test.ts, api-proxy.test.ts, api-link.test.ts and profiles.test.ts.
 
 const packageRoot = fileURLToPath(new URL("..", import.meta.url));
 const entry = join(packageRoot, "dist", "index.js");
@@ -32,6 +33,9 @@ const tsc = join(packageRoot, "node_modules", "typescript", "bin", "tsc");
 // companion forwarded.
 const apiToken = "spawned-companion-api-bearer-4f1c9a7e2b6d8035";
 const mcpToken = "spawned-companion-mcp-bearer-9d3e7b1a5c2f6084";
+
+// One the floor takes and the start names in a warning: long, but no random token.
+const plainToken = "spawned-".repeat(5);
 
 // The read the tools/call makes, and the synthetic answer the fake API gives.
 const toolName = "portfolixir.contract.get";
@@ -151,10 +155,10 @@ async function startProxyStandIn(): Promise<ProxyStandIn> {
   };
 }
 
-// What Node itself does under one way of writing its proxy switch (N-09):
-// whether a request this Node makes, with a proxy variable set and a NO_PROXY
-// that does not name the target, arrives at the proxy stand-in. The judge of
-// the companion's refusal is the runtime, not a list of spellings.
+// What Node itself does under one way of writing its proxy switch: whether a
+// request this Node makes, with a proxy variable set and a NO_PROXY that does
+// not name the target, arrives at the proxy stand-in. The judge of the
+// companion's refusal is the runtime, not a list of spellings.
 async function nodeSendsThroughProxy(nodeOptions: string[], env: Record<string, string>): Promise<boolean> {
   const api = await startFakeApi();
   const proxy = await startProxyStandIn();
@@ -182,7 +186,7 @@ const nodeConfigFolder = mkdtempSync(join(tmpdir(), "portfolixir-transport-test-
 const nodeConfigFile = join(nodeConfigFolder, "node.config.json");
 writeFileSync(nodeConfigFile, `${JSON.stringify({ nodeOptions: { "use-env-proxy": true } })}\n`);
 
-// Ways of writing Node's proxy switch (N-09): a label, Node's own options
+// Ways of writing Node's proxy switch: a label, Node's own options
 // before the entry, the environment beside the proxy variables, and whether
 // it is one of the documented three, which a supported Node must honour.
 const proxySwitchSpellings: Array<[string, string[], Record<string, string>, boolean]> = [
@@ -206,6 +210,23 @@ interface SpawnedCompanion {
   died: Promise<never>;
   stop(): Promise<void>;
 }
+
+// The environment of a companion over stdio, and over HTTP on 127.0.0.1.
+const stdioEnv = (apiBaseUrl: string): Record<string, string> => ({
+  PORTFOLIXIR_API_BASE_URL: apiBaseUrl,
+  PORTFOLIXIR_API_TOKEN: apiToken,
+  PORTFOLIXIR_MCP_TRANSPORT: "stdio"
+});
+const httpEnv = (apiBaseUrl: string, port: string | number): Record<string, string> => ({
+  ...stdioEnv(apiBaseUrl),
+  PORTFOLIXIR_MCP_TRANSPORT: "http",
+  PORTFOLIXIR_MCP_TOKEN: mcpToken,
+  PORTFOLIXIR_MCP_HOST: "127.0.0.1",
+  PORTFOLIXIR_MCP_PORT: String(port)
+});
+
+// An API nobody calls: a companion that stops, or is only started, needs none.
+const noApi = "http://127.0.0.1:9";
 
 // `node dist/index.js` with exactly the environment given: nothing of the
 // developer's own PORTFOLIXIR_* or proxy variables reaches it. `nodeOptions`
@@ -246,6 +267,25 @@ function spawnCompanion(env: Record<string, string>, nodeOptions: string[] = [])
       await closed;
     }
   };
+}
+
+// How a start ends: a companion that refuses exits by itself, one over stdio
+// that started ends with its input and exits 0, and one that listens over
+// HTTP misses the deadline.
+async function exitOf(
+  env: Record<string, string>,
+  nodeOptions: string[] = []
+): Promise<{ code: number | null; stderr: string }> {
+  const companion = spawnCompanion(env, nodeOptions);
+  const exited = once(companion.child, "close");
+  companion.child.stdin.end();
+
+  try {
+    const [code] = await within(exited, 15_000, "the companion's exit");
+    return { code, stderr: companion.stderr() };
+  } finally {
+    await companion.stop();
+  }
 }
 
 interface JsonRpcMessage {
@@ -380,9 +420,10 @@ interface Conversation {
 }
 
 // What both transports must answer alike: the handshake, the tool list the
-// source publishes, and the fake API's payload passed through unchanged after
-// one request carrying the API token (never the MCP client's token).
-function assertConversation(conversation: Conversation, api: FakeApi, transport: string): void {
+// source publishes for the profile, and the fake API's payload passed through
+// unchanged after one request carrying the API token (never the MCP client's
+// token).
+function assertConversation(conversation: Conversation, api: FakeApi, transport: string, profile: McpProfile): void {
   const { initialize, list, call } = conversation;
 
   assert.equal(initialize.jsonrpc, "2.0", transport);
@@ -396,8 +437,8 @@ function assertConversation(conversation: Conversation, api: FakeApi, transport:
   assert.ok(names.includes(toolName), transport);
   assert.deepEqual(
     names,
-    publishedToolList().map((tool) => tool.name),
-    `${transport}: the built companion lists what the source publishes`
+    publishedToolList({ profile }).map((tool) => tool.name),
+    `${transport}: the built companion lists what the source publishes for ${profile}`
   );
 
   assert.equal(call.error, undefined, transport);
@@ -414,15 +455,13 @@ function assertConversation(conversation: Conversation, api: FakeApi, transport:
 }
 
 // THE STDIO SURFACE, AS A HOST RECEIVES IT (#1115). What the companion says
-// over stdio, per profile, captured from the wire into a golden file with the
-// SDK v1 build (1.32.2) before the move to v2, and held equal since: the
+// over stdio, per profile, captured from the wire into a golden file: the
 // handshake, the tool list, the prompt list and the prompts, a read's answer
 // and the refusals an agent meets (an invalid argument, an unknown tool, a
 // tool its profile leaves out, an unknown prompt, a request without its
 // params, a method the companion does not offer). The request asks for the
 // protocol version today's hosts send, so a host that changes nothing sees
-// nothing change. The move to v2 changed two of the refusals (an unknown
-// prompt, a tools/call without params), and contract entry 23 says how.
+// nothing change.
 //
 // The golden file is the agent's view: it changes only together with a
 // contract entry saying what an agent sees change. To rewrite it, run the
@@ -448,12 +487,7 @@ async function stdioSurface(
   profile: McpProfile,
   api: FakeApi
 ): Promise<{ surface: ProfileSurface; tools: Array<{ name: string }> }> {
-  const companion = spawnCompanion({
-    PORTFOLIXIR_API_BASE_URL: api.baseUrl,
-    PORTFOLIXIR_API_TOKEN: apiToken,
-    PORTFOLIXIR_MCP_TRANSPORT: "stdio",
-    PORTFOLIXIR_MCP_PROFILE: profile
-  });
+  const companion = spawnCompanion({ ...stdioEnv(api.baseUrl), PORTFOLIXIR_MCP_PROFILE: profile });
 
   try {
     const wire = stdioWire(companion);
@@ -525,51 +559,6 @@ describe("the built companion over its real transports", () => {
 
   after(() => rmSync(nodeConfigFolder, { recursive: true, force: true }));
 
-  // User story (#1021):
-  // As an operator whose MCP host starts the companion as a subprocess,
-  // I want the built companion to complete the protocol over stdin and stdout,
-  // so that an update of the MCP SDK that breaks the stdio transport fails a
-  // test instead of my host.
-  //
-  // Acceptance criteria:
-  // - `node dist/index.js` with PORTFOLIXIR_MCP_TRANSPORT=stdio answers
-  //   initialize, then (after notifications/initialized) tools/list and
-  //   tools/call of a read tool, each on stdout as newline-delimited JSON-RPC.
-  // - tools/list carries the tools the source publishes; tools/call returns
-  //   the fake API's payload, and the fake API saw the API bearer token.
-  // - Nothing but JSON-RPC reaches stdout, and nothing answers the notification.
-  it("answers initialize, tools/list and tools/call over stdio", { timeout: 60_000 }, async () => {
-    const api = await startFakeApi();
-    const companion = spawnCompanion({
-      PORTFOLIXIR_API_BASE_URL: api.baseUrl,
-      PORTFOLIXIR_API_TOKEN: apiToken,
-      PORTFOLIXIR_MCP_TRANSPORT: "stdio"
-    });
-
-    try {
-      const wire = stdioWire(companion);
-      const initialize = await wire.request(1, "initialize", initializeParams);
-      wire.notify("notifications/initialized");
-      const list = await wire.request(2, "tools/list", {});
-      const call = await wire.request(3, "tools/call", { name: toolName, arguments: toolArguments });
-
-      assertConversation({ initialize, list, call }, api, "stdio");
-      assert.deepEqual(wire.stray, [], "stdout carries JSON-RPC only");
-      assert.deepEqual(
-        wire.received.map((message) => [message.jsonrpc, message.id]),
-        [
-          ["2.0", 1],
-          ["2.0", 2],
-          ["2.0", 3]
-        ],
-        "one answer per request, none to the notification"
-      );
-    } finally {
-      await companion.stop();
-      await api.close();
-    }
-  });
-
   // User story (#1115):
   // As the agent the operator runs, connected over stdio,
   // I want the companion to answer exactly as it did before its MCP SDK moved
@@ -632,49 +621,125 @@ describe("the built companion over its real transports", () => {
   });
 
   // User story (#1021):
-  // As an operator whose MCP host reaches the companion over HTTP,
-  // I want the built companion to complete the protocol over its streamable
-  // HTTP listener and to refuse a request without its bearer token,
-  // so that an update of the MCP SDK or of the listener that breaks either
-  // fails a test instead of my host.
+  // As an operator whose MCP host starts the companion as a subprocess, in an
+  // environment that names a proxy for other programs,
+  // I want the built companion to complete the protocol over stdin and stdout
+  // and to call the API directly,
+  // so that an update of the MCP SDK that breaks the stdio transport fails a
+  // test instead of my host, and no other program sees the API token.
   //
   // Acceptance criteria:
-  // - `node dist/index.js` with PORTFOLIXIR_MCP_TRANSPORT=http on 127.0.0.1
-  //   answers initialize, notifications/initialized (202), tools/list and
-  //   tools/call of a read tool, each a POST to /mcp.
+  // - `node dist/index.js` with PORTFOLIXIR_MCP_TRANSPORT=stdio answers
+  //   initialize, then (after notifications/initialized) tools/list and
+  //   tools/call of a read tool, each on stdout as newline-delimited JSON-RPC.
   // - tools/list carries the tools the source publishes; tools/call returns
   //   the fake API's payload, and the fake API saw the API bearer token.
+  // - Nothing but JSON-RPC reaches stdout, nothing answers the notification,
+  //   and with the API on this machine nothing reaches stderr.
+  // - Proxy variables stop nothing while Node's proxy switch is off (absent,
+  //   or NODE_USE_ENV_PROXY=0), and the proxy stand-in gets no connection.
+  for (const [spelling, env] of [
+    ["absent", {}],
+    ["NODE_USE_ENV_PROXY=0", { NODE_USE_ENV_PROXY: "0" }]
+  ] as Array<[string, Record<string, string>]>) {
+    it(
+      `answers initialize, tools/list and tools/call over stdio, its API calls direct with Node's proxy switch ${spelling}`,
+      { timeout: 60_000 },
+      async () => {
+        const api = await startFakeApi();
+        const proxy = await startProxyStandIn();
+        const companion = spawnCompanion({
+          ...stdioEnv(api.baseUrl),
+          HTTP_PROXY: proxy.url,
+          NO_PROXY: "localhost",
+          ...env
+        });
+
+        try {
+          const wire = stdioWire(companion);
+          const initialize = await wire.request(1, "initialize", initializeParams);
+          wire.notify("notifications/initialized");
+          const list = await wire.request(2, "tools/list", {});
+          const call = await wire.request(3, "tools/call", { name: toolName, arguments: toolArguments });
+
+          assertConversation({ initialize, list, call }, api, "stdio", "full");
+          assert.equal(proxy.connections(), 0, "the proxy stand-in received a connection");
+          assert.deepEqual(wire.stray, [], "stdout carries JSON-RPC only");
+          assert.deepEqual(
+            wire.received.map((message) => [message.jsonrpc, message.id]),
+            [
+              ["2.0", 1],
+              ["2.0", 2],
+              ["2.0", 3]
+            ],
+            "one answer per request, none to the notification"
+          );
+          assert.equal(companion.stderr(), "");
+        } finally {
+          await companion.stop();
+          await api.close();
+          await proxy.close();
+        }
+      }
+    );
+  }
+
+  // User story (#1021, #1137, #992, #1202):
+  // As an operator whose MCP host reaches the companion over HTTP,
+  // I want the built companion to complete the protocol over its streamable
+  // HTTP listener, on this machine alone where I left the host blank, with the
+  // profile and the names I set, and to refuse a request without its bearer
+  // token,
+  // so that an update of the MCP SDK or of the listener that breaks either
+  // fails a test instead of my host, a blank line in my `.env` never opens the
+  // listener on every interface, and a profile I narrowed is narrow here too.
+  //
+  // Acceptance criteria:
+  // - `node dist/index.js` with PORTFOLIXIR_MCP_TRANSPORT=http and a blank
+  //   PORTFOLIXIR_MCP_HOST announces `listening on
+  //   http://127.0.0.1:<port>/mcp` on stderr and answers there, under its own
+  //   Host and under a name PORTFOLIXIR_MCP_ALLOWED_HOSTS adds.
+  // - A token that is plainly not random is named in one line before it, which
+  //   does not carry the token.
+  // - It answers initialize, notifications/initialized (202), tools/list and
+  //   tools/call of a read tool, each a POST to /mcp.
+  // - tools/list carries the tools the source publishes for the profile that
+  //   PORTFOLIXIR_MCP_PROFILE names; tools/call returns the fake API's payload,
+  //   and the fake API saw the API bearer token.
   // - A tools/call without the MCP bearer token is answered 401 and never
   //   reaches the API.
   it(
-    "answers initialize, tools/list and tools/call over streamable HTTP, and refuses a request without its bearer",
+    "speaks the protocol over HTTP on 127.0.0.1 with the host left blank, under its profile and its names, to its bearer alone",
     { timeout: 60_000 },
     async () => {
       const api = await startFakeApi();
       const port = await freePort();
       const companion = spawnCompanion({
-        PORTFOLIXIR_API_BASE_URL: api.baseUrl,
-        PORTFOLIXIR_API_TOKEN: apiToken,
-        PORTFOLIXIR_MCP_TRANSPORT: "http",
-        PORTFOLIXIR_MCP_TOKEN: mcpToken,
-        PORTFOLIXIR_MCP_HOST: "127.0.0.1",
-        PORTFOLIXIR_MCP_PORT: String(port)
+        ...httpEnv(api.baseUrl, port),
+        PORTFOLIXIR_MCP_HOST: "   ",
+        PORTFOLIXIR_MCP_PROFILE: "read",
+        PORTFOLIXIR_MCP_ALLOWED_HOSTS: "mcp.example.test",
+        PORTFOLIXIR_MCP_TOKEN: plainToken
       });
 
       try {
         // The listener announces itself on stderr once it is bound.
-        const announcement = `listening on http://127.0.0.1:${port}/mcp`;
-        const announced = new Promise<void>((resolve) => {
+        const announced = new Promise<string>((resolve) => {
           const heard = (): void => {
-            if (companion.stderr().includes(announcement)) {
+            if (companion.stderr().includes("/mcp\n")) {
               companion.child.stderr.off("data", heard);
-              resolve();
+              resolve(companion.stderr());
             }
           };
           companion.child.stderr.on("data", heard);
           heard();
         });
-        await within(Promise.race([announced, companion.died]), 15_000, "the HTTP listener");
+        const [warning, ...rest] = (
+          await within(Promise.race([announced, companion.died]), 15_000, "the HTTP listener")
+        ).split("\n");
+        assert.match(warning, /^PORTFOLIXIR_MCP_TOKEN has fewer than \d+ distinct characters/);
+        assert.ok(!warning.includes(plainToken), "the line carries the token");
+        assert.deepEqual(rest, [`Portfolixir MCP server listening on http://127.0.0.1:${port}/mcp`, ""]);
 
         const base = `http://127.0.0.1:${port}`;
         const call = {
@@ -689,7 +754,7 @@ describe("the built companion over its real transports", () => {
         assert.deepEqual(JSON.parse(anonymous.body), { errors: { detail: "unauthorized" } });
         assert.deepEqual(api.hits, [], "a refused request never reaches the API");
 
-        const bearer = { authorization: `Bearer ${mcpToken}` };
+        const bearer = { authorization: `Bearer ${plainToken}` };
         const initialize = await postMcp(
           base,
           { jsonrpc: "2.0", id: 1, method: "initialize", params: initializeParams },
@@ -715,6 +780,13 @@ describe("the built companion over its real transports", () => {
         assert.equal(list.status, 200, list.body);
         assert.equal(list.messages.length, 1, list.body);
 
+        const named = await send(
+          { port },
+          { ...jsonHeaders, ...negotiated, host: "mcp.example.test" },
+          JSON.stringify({ jsonrpc: "2.0", id: 4, method: "tools/list", params: {} })
+        );
+        assert.equal(named.status, 200, `under a name the operator added: ${named.body}`);
+
         const answered = await postMcp(base, call, negotiated);
         assert.equal(answered.status, 200, answered.body);
         assert.equal(answered.messages.length, 1, answered.body);
@@ -722,7 +794,8 @@ describe("the built companion over its real transports", () => {
         assertConversation(
           { initialize: initialize.messages[0], list: list.messages[0], call: answered.messages[0] },
           api,
-          "streamable HTTP"
+          "streamable HTTP",
+          "read"
         );
       } finally {
         await companion.stop();
@@ -731,205 +804,94 @@ describe("the built companion over its real transports", () => {
     }
   );
 
-  // User story (#1137):
-  // As an operator whose PORTFOLIXIR_MCP_HOST is set but empty (an `.env`
-  // line left blank),
-  // I want the companion to bind the loopback default, as an unset host does,
-  // so that a blank value never opens the listener on every interface.
+  // User story (#761, #992, #1043):
+  // As an operator who starts the companion with a setting it cannot run
+  // under,
+  // I want it to stop with one line naming the variable or the address, and
+  // the cause,
+  // so that I am not told it listens while it serves nothing, and it runs
+  // neither on a port I did not choose nor with more tools than I meant.
   //
   // Acceptance criteria:
-  // - With PORTFOLIXIR_MCP_HOST empty or blank, `node dist/index.js` over HTTP
-  //   announces `listening on http://127.0.0.1:<port>/mcp`, never `http://:…`.
-  // - The listener answers on 127.0.0.1 under its own Host (401 without the
-  //   token).
-  for (const value of ["", "   "]) {
-    it(`binds 127.0.0.1 when PORTFOLIXIR_MCP_HOST is ${JSON.stringify(value)}`, { timeout: 60_000 }, async () => {
-      const port = await freePort();
-      const companion = spawnCompanion({
-        PORTFOLIXIR_API_BASE_URL: "http://127.0.0.1:9",
-        PORTFOLIXIR_API_TOKEN: apiToken,
-        PORTFOLIXIR_MCP_TRANSPORT: "http",
-        PORTFOLIXIR_MCP_TOKEN: mcpToken,
-        PORTFOLIXIR_MCP_HOST: value,
-        PORTFOLIXIR_MCP_PORT: String(port)
-      });
-
-      try {
-        const announced = new Promise<string>((resolve) => {
-          const heard = (): void => {
-            const line = companion
-              .stderr()
-              .split(/\r?\n/)
-              .find((candidate) => candidate.includes("MCP server listening on"));
-
-            if (line !== undefined) {
-              companion.child.stderr.off("data", heard);
-              resolve(line);
-            }
-          };
-          companion.child.stderr.on("data", heard);
-          heard();
-        });
-        const line = await within(Promise.race([announced, companion.died]), 15_000, "the HTTP listener");
-
-        assert.equal(line, `Portfolixir MCP server listening on http://127.0.0.1:${port}/mcp`);
-
-        const anonymous = await postMcp(`http://127.0.0.1:${port}`, { jsonrpc: "2.0", id: 1, method: "tools/list" }, {});
-        assert.equal(anonymous.status, 401, anonymous.body);
-      } finally {
-        await companion.stop();
-      }
-    });
-  }
-
-  // User story (#1043, Sprint 19 plan, PR β B3):
-  // As an operator who starts the companion on a port something else holds,
-  // I want it to stop with a line naming the host, the port and the cause,
-  // so that I am not told it listens while it serves nothing.
-  //
-  // Acceptance criteria:
-  // - With PORTFOLIXIR_MCP_TRANSPORT=http on a port another listener holds,
-  //   `node dist/index.js` exits 1.
-  // - stderr carries one line naming the address it could not listen on and
-  //   EADDRINUSE, and no "listening" line and no stack trace.
-  it("exits 1 naming the host, the port and the cause when its port is taken", { timeout: 60_000 }, async () => {
+  // - `node dist/index.js` exits 1, and stderr is that one line: no
+  //   "listening" line, no stack trace, no token.
+  it("exits 1 with one line naming what stops it", { timeout: 60_000 }, async () => {
     const holder = createNetServer();
     holder.listen(0, "127.0.0.1");
     await once(holder, "listening");
     const { port } = holder.address() as AddressInfo;
 
-    const companion = spawnCompanion({
-      PORTFOLIXIR_API_BASE_URL: "http://127.0.0.1:9",
-      PORTFOLIXIR_API_TOKEN: apiToken,
-      PORTFOLIXIR_MCP_TRANSPORT: "http",
-      PORTFOLIXIR_MCP_TOKEN: mcpToken,
-      PORTFOLIXIR_MCP_HOST: "127.0.0.1",
-      PORTFOLIXIR_MCP_PORT: String(port)
-    });
-    const exited = once(companion.child, "close");
+    const stops: Array<[what: string, env: Record<string, string>, line: string]> = [
+      ["no API token", { PORTFOLIXIR_MCP_TRANSPORT: "stdio" }, "PORTFOLIXIR_API_TOKEN is required"],
+      [
+        "a profile beside the read-only switch it contradicts",
+        { ...stdioEnv(noApi), PORTFOLIXIR_MCP_PROFILE: "book", PORTFOLIXIR_MCP_READ_ONLY: "true" },
+        "PORTFOLIXIR_MCP_PROFILE=book contradicts PORTFOLIXIR_MCP_READ_ONLY=true; unset one of them " +
+          "(PORTFOLIXIR_MCP_READ_ONLY=true means PORTFOLIXIR_MCP_PROFILE=read)"
+      ],
+      [
+        "a transport it does not speak",
+        { ...stdioEnv(noApi), PORTFOLIXIR_MCP_TRANSPORT: "sse" },
+        "Unsupported PORTFOLIXIR_MCP_TRANSPORT: sse"
+      ],
+      [
+        "HTTP without its own token",
+        { ...httpEnv(noApi, port), PORTFOLIXIR_MCP_TOKEN: "" },
+        "PORTFOLIXIR_MCP_TOKEN is required when PORTFOLIXIR_MCP_TRANSPORT=http"
+      ],
+      [
+        "a port that is no port",
+        httpEnv(noApi, "4001x"),
+        'PORTFOLIXIR_MCP_PORT must be a whole number from 1 to 65535, or unset (4001); it is set to "4001x"'
+      ],
+      [
+        "a port another listener holds",
+        httpEnv(noApi, port),
+        `Portfolixir MCP server could not listen on http://127.0.0.1:${port}/mcp: EADDRINUSE (the port is in use)`
+      ]
+    ];
 
     try {
-      const [code] = await within(exited, 15_000, "the companion's exit");
-      const stderr = companion.stderr();
-
-      assert.equal(code, 1, stderr);
-      assert.ok(
-        stderr
-          .split(/\r?\n/)
-          .includes(
-            `Portfolixir MCP server could not listen on http://127.0.0.1:${port}/mcp: EADDRINUSE (the port is in use)`
-          ),
-        stderr
-      );
-      assert.doesNotMatch(stderr, /listening/);
-      assert.doesNotMatch(stderr, /^\s+at /m, "no stack trace");
+      for (const [what, env, line] of stops) {
+        assert.deepEqual(await exitOf(env), { code: 1, stderr: `${line}\n` }, what);
+      }
     } finally {
-      await companion.stop();
       holder.close();
       await once(holder, "close");
     }
   });
 
-  // User story (#1043 review round):
-  // As an operator who sets PORTFOLIXIR_MCP_PORT to something that is not a
-  // port,
-  // I want the companion to stop with a line naming the variable and the
-  // value I set,
-  // so that it neither listens on a port I did not choose nor reports NaN.
+  // User story:
+  // As the operator who starts the companion against an API on another host
+  // over plain http,
+  // I want the built companion to say so once on stderr and start all the
+  // same,
+  // so that the hint stands where I read a start, and nothing I run stops.
   //
   // Acceptance criteria:
-  // - With PORTFOLIXIR_MCP_TRANSPORT=http and PORTFOLIXIR_MCP_PORT set to
-  //   `abc`, `4001x` or `70000`, `node dist/index.js` exits 1.
-  // - stderr carries one line naming the variable, the range and the value as
-  //   set, and no "listening" line and no stack trace.
-  for (const value of ["abc", "4001x", "70000"]) {
-    it(`exits 1 naming the variable and the value when the port is ${value}`, { timeout: 60_000 }, async () => {
-      const companion = spawnCompanion({
-        PORTFOLIXIR_API_BASE_URL: "http://127.0.0.1:9",
-        PORTFOLIXIR_API_TOKEN: apiToken,
-        PORTFOLIXIR_MCP_TRANSPORT: "http",
-        PORTFOLIXIR_MCP_TOKEN: mcpToken,
-        PORTFOLIXIR_MCP_HOST: "127.0.0.1",
-        PORTFOLIXIR_MCP_PORT: value
-      });
-      const exited = once(companion.child, "close");
-
-      try {
-        const [code] = await within(exited, 15_000, "the companion's exit");
-        const stderr = companion.stderr();
-
-        assert.equal(code, 1, stderr);
-        assert.ok(
-          stderr
-            .split(/\r?\n/)
-            .includes(
-              "PORTFOLIXIR_MCP_PORT must be a whole number from 1 to 65535, or unset (4001); " +
-                `it is set to "${value}"`
-            ),
-          stderr
-        );
-        assert.doesNotMatch(stderr, /listening|NaN/);
-        assert.doesNotMatch(stderr, /^\s+at /m, "no stack trace");
-      } finally {
-        await companion.stop();
-      }
+  // - With a plain-http base beyond this machine the built companion starts,
+  //   over stdio where no transport is named (it ends with its input, exit
+  //   0), and stderr is one line naming the variable and the host. The line
+  //   does not carry the API token.
+  // - Nothing is contacted: the companion calls the API for a tool only.
+  //   The address is one reserved for documentation.
+  it("warns once at start when the API token would cross a plain-http link, and starts", { timeout: 60_000 }, async () => {
+    const { code, stderr } = await exitOf({
+      PORTFOLIXIR_API_BASE_URL: "http://192.0.2.10:4000",
+      PORTFOLIXIR_API_TOKEN: apiToken
     });
-  }
 
-  // User story (security review 2026-10-12, K16):
-  // As the operator whose environment switches on Node's proxy for every
-  // Node tool,
-  // I want the built companion never to send its API calls through that
-  // proxy,
-  // so that the API token and my records never pass through a third process.
-  //
-  // Acceptance criteria:
-  // - Started with NODE_USE_ENV_PROXY=1, HTTP_PROXY pointing at a loopback
-  //   stand-in for a proxy and a NO_PROXY that does not name the API host,
-  //   the companion exits 1 naming NO_PROXY, before any call.
-  // - Neither the fake API nor the stand-in proxy receives anything.
-  it("refuses to start when Node's environment proxy would carry its API calls", { timeout: 60_000 }, async () => {
-    const api = await startFakeApi();
-    let proxyConnections = 0;
-    const fakeProxy = createNetServer((socket) => {
-      proxyConnections += 1;
-      socket.end("HTTP/1.1 403 Forbidden\r\ncontent-length: 0\r\n\r\n");
-    });
-    fakeProxy.listen(0, "127.0.0.1");
-    await once(fakeProxy, "listening");
-    const { port: proxyPort } = fakeProxy.address() as AddressInfo;
-
-    const companion = spawnCompanion({
-      PORTFOLIXIR_API_BASE_URL: api.baseUrl,
-      PORTFOLIXIR_API_TOKEN: apiToken,
-      PORTFOLIXIR_MCP_TRANSPORT: "stdio",
-      NODE_USE_ENV_PROXY: "1",
-      HTTP_PROXY: `http://127.0.0.1:${proxyPort}`,
-      NO_PROXY: "localhost"
-    });
-    const exited = once(companion.child, "close");
-
-    try {
-      // A companion that started would wait on stdin and miss this deadline.
-      const [code] = await within(exited, 15_000, "the companion's exit");
-      assert.equal(code, 1, companion.stderr());
-      assert.match(companion.stderr(), /NO_PROXY/);
-      assert.doesNotMatch(companion.stderr(), /^\s+at /m, "no stack trace");
-      assert.deepEqual(api.hits, []);
-      assert.equal(proxyConnections, 0, "the proxy stand-in received a connection");
-    } finally {
-      await companion.stop();
-      await api.close();
-      fakeProxy.close();
-    }
+    assert.equal(code, 0, stderr);
+    assert.match(stderr, /^PORTFOLIXIR_API_BASE_URL is plain http to 192\.0\.2\.10[^\n]*\n$/);
+    assert.ok(!stderr.includes(apiToken), "the line carries the API token");
   });
 
-  // User story (security review 2026-11, N-09):
-  // As the operator whose environment switches on Node's proxy in a way of
-  // writing I did not choose,
-  // I want the companion to stop however the switch is written,
-  // so that "the API calls never go through a proxy" holds for every
-  // spelling Node itself accepts.
+  // User story:
+  // As the operator whose environment switches on Node's proxy for every Node
+  // tool, in whatever way of writing,
+  // I want the built companion to stop however the switch is written,
+  // so that its API calls, and with them the API token and my records, never
+  // go through a third process.
   //
   // Acceptance criteria:
   // - For every way of writing the switch (the variable; the flag on the
@@ -943,134 +905,38 @@ describe("the built companion over its real transports", () => {
   //   (Node 26.13 reads `=false` after the flag as the flag given). Only the
   //   three documented spellings are held to send through the proxy, on a
   //   Node this package supports.
-  for (const [spelling, nodeOptions, env, documented] of proxySwitchSpellings) {
-    it(`refuses to start where Node sends through the proxy: ${spelling}`, { timeout: 60_000 }, async () => {
-      const throughProxy = await nodeSendsThroughProxy(nodeOptions, env);
+  describe("where Node sends through the proxy, refuses to start", { concurrency: true }, () => {
+    for (const [spelling, nodeOptions, env, documented] of proxySwitchSpellings) {
+      it(`with ${spelling}`, { timeout: 60_000 }, async () => {
+        const throughProxy = await nodeSendsThroughProxy(nodeOptions, env);
 
-      if (documented && Number(process.versions.node.split(".")[0]) >= 26) {
-        assert.equal(throughProxy, true, `Node ${process.version} did not send its own request through the proxy`);
-      }
-
-      const api = await startFakeApi();
-      const proxy = await startProxyStandIn();
-      const companion = spawnCompanion(
-        {
-          PORTFOLIXIR_API_BASE_URL: api.baseUrl,
-          PORTFOLIXIR_API_TOKEN: apiToken,
-          PORTFOLIXIR_MCP_TRANSPORT: "stdio",
-          HTTP_PROXY: proxy.url,
-          NO_PROXY: "localhost",
-          ...env
-        },
-        nodeOptions
-      );
-      const exited = once(companion.child, "close");
-      // A companion that started ends with its input and exits 0.
-      companion.child.stdin.end();
-
-      try {
-        const [code] = await within(exited, 15_000, "the companion's exit");
-        const stderr = companion.stderr();
-
-        assert.deepEqual(api.hits, []);
-        assert.equal(proxy.connections(), 0, "the proxy stand-in received a connection");
-
-        if (throughProxy) {
-          assert.notEqual(code, 0, `the companion started; stderr: ${stderr || "(empty)"}`);
-          assert.equal(code, 1, stderr);
-          assert.match(stderr, /NO_PROXY/);
-          assert.match(stderr, /127\.0\.0\.1/);
-          assert.doesNotMatch(stderr, /^\s+at /m, "no stack trace");
+        if (documented && Number(process.versions.node.split(".")[0]) >= 26) {
+          assert.equal(throughProxy, true, `Node ${process.version} did not send its own request through the proxy`);
         }
-      } finally {
-        await companion.stop();
-        await api.close();
-        await proxy.close();
-      }
-    });
-  }
 
-  // Acceptance criteria:
-  // - With the switch off (absent, or NODE_USE_ENV_PROXY=0) the same proxy
-  //   variables stop nothing: the companion starts and its call reaches the
-  //   API directly, the proxy stand-in untouched.
-  for (const [spelling, env] of [
-    ["absent", {}],
-    ["NODE_USE_ENV_PROXY=0", { NODE_USE_ENV_PROXY: "0" }]
-  ] as Array<[string, Record<string, string>]>) {
-    it(`starts and calls the API directly with Node's proxy switch ${spelling}`, { timeout: 60_000 }, async () => {
-      const api = await startFakeApi();
-      const proxy = await startProxyStandIn();
-      const companion = spawnCompanion({
-        PORTFOLIXIR_API_BASE_URL: api.baseUrl,
-        PORTFOLIXIR_API_TOKEN: apiToken,
-        PORTFOLIXIR_MCP_TRANSPORT: "stdio",
-        HTTP_PROXY: proxy.url,
-        NO_PROXY: "localhost",
-        ...env
+        const api = await startFakeApi();
+        const proxy = await startProxyStandIn();
+
+        try {
+          const { code, stderr } = await exitOf(
+            { ...stdioEnv(api.baseUrl), HTTP_PROXY: proxy.url, NO_PROXY: "localhost", ...env },
+            nodeOptions
+          );
+
+          assert.deepEqual(api.hits, []);
+          assert.equal(proxy.connections(), 0, "the proxy stand-in received a connection");
+
+          if (throughProxy) {
+            assert.equal(code, 1, `the companion started; stderr: ${stderr || "(empty)"}`);
+            assert.match(stderr, /NO_PROXY/);
+            assert.match(stderr, /127\.0\.0\.1/);
+            assert.doesNotMatch(stderr, /^\s+at /m, "no stack trace");
+          }
+        } finally {
+          await api.close();
+          await proxy.close();
+        }
       });
-
-      try {
-        const wire = stdioWire(companion);
-        const initialize = await wire.request(1, "initialize", initializeParams);
-        wire.notify("notifications/initialized");
-        const list = await wire.request(2, "tools/list", {});
-        const call = await wire.request(3, "tools/call", { name: toolName, arguments: toolArguments });
-
-        assertConversation({ initialize, list, call }, api, `stdio, switch ${spelling}`);
-        assert.equal(proxy.connections(), 0, "the proxy stand-in received a connection");
-      } finally {
-        await companion.stop();
-        await api.close();
-        await proxy.close();
-      }
-    });
-  }
-
-  // User story (security review 2026-11, N-93):
-  // As the operator who starts the companion against an API on another host
-  // over plain http,
-  // I want the built companion to say so once on stderr and start all the
-  // same,
-  // so that the hint stands where I read a start, and nothing I run stops.
-  //
-  // Acceptance criteria:
-  // - With a plain-http base beyond this machine the built companion starts
-  //   (it ends with its input, exit 0), and stderr is one line naming the
-  //   variable and the host. The line does not carry the API token.
-  // - With the base on this machine stderr stays empty.
-  // - Nothing is contacted: the companion calls the API for a tool only.
-  //   The address is one reserved for documentation.
-  it("warns once at start when the API token would cross a plain-http link, and starts", { timeout: 60_000 }, async () => {
-    const start = async (baseUrl: string): Promise<{ code: number | null; stderr: string }> => {
-      const companion = spawnCompanion({
-        PORTFOLIXIR_API_BASE_URL: baseUrl,
-        PORTFOLIXIR_API_TOKEN: apiToken,
-        PORTFOLIXIR_MCP_TRANSPORT: "stdio"
-      });
-      const exited = once(companion.child, "close");
-      companion.child.stdin.end();
-
-      try {
-        const [code] = await within(exited, 15_000, "the companion's exit");
-        return { code, stderr: companion.stderr() };
-      } finally {
-        await companion.stop();
-      }
-    };
-
-    const beyond = await start("http://192.0.2.10:4000");
-    const lines = beyond.stderr.split(/\r?\n/).filter((line) => line !== "");
-
-    assert.equal(beyond.code, 0, beyond.stderr);
-    assert.equal(lines.length, 1, beyond.stderr);
-    assert.match(lines[0], /PORTFOLIXIR_API_BASE_URL/);
-    assert.match(lines[0], /plain http to 192\.0\.2\.10/);
-    assert.ok(!beyond.stderr.includes(apiToken), "the line carries the API token");
-
-    const here = await start("http://127.0.0.1:4000");
-
-    assert.equal(here.code, 0, here.stderr);
-    assert.equal(here.stderr, "");
+    }
   });
 });

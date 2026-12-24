@@ -5,7 +5,7 @@ import { apiLinkWarning } from "../src/api-link.js";
 
 // Every host and credential here is synthetic; nothing is contacted.
 describe("the link the companion's API token travels on", () => {
-  // User story (security review 2026-11, N-93):
+  // User story:
   // As the operator who points the companion at an API on another host,
   // I want one line at start when the API token will cross that link over
   // plain http,
@@ -51,7 +51,8 @@ describe("the link the companion's API token travels on", () => {
   // - A plain-http base whose host is a name without a dot is not named: it
   //   is how a container network names a neighbour (Compose's `app`), and
   //   the shipped stack must start without a warning.
-  it("says nothing for https, for this machine and for a container network's name", () => {
+  // - A base that does not parse is left to the checks that refuse it.
+  it("says nothing for https, for this machine, for a container network's name and for no URL", () => {
     for (const base of [
       "https://portfolio.example.test",
       "https://192.0.2.10:4000",
@@ -63,14 +64,12 @@ describe("the link the companion's API token travels on", () => {
       "http://api.localhost:4000",
       "http://[::1]:4000",
       "http://app:4000",
-      "http://portfolixir:4000"
+      "http://portfolixir:4000",
+      "",
+      "not a url",
+      "4000",
+      "http://"
     ]) {
-      assert.equal(apiLinkWarning(base), undefined, base);
-    }
-  });
-
-  it("leaves a base that does not parse to the checks that refuse it", () => {
-    for (const base of ["", "not a url", "4000", "http://"]) {
       assert.equal(apiLinkWarning(base), undefined, JSON.stringify(base));
     }
   });

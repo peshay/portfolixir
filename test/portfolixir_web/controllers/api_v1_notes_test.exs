@@ -2,7 +2,7 @@ defmodule PortfolixirWeb.ApiV1NotesTest do
   # ADR-0044 §§4, 7 (issue #750) and §1 (issue #749): the research log over
   # the JSON API — append, the four reads, and the thesis state carried in
   # the security detail. The MCP companion wraps these 1:1
-  # (mcp-server/test/tools.test.ts).
+  # (mcp-server/test/tools-research.test.ts).
   use PortfolixirWeb.ConnCase
 
   alias Portfolixir.Actor
