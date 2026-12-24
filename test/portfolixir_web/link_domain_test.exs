@@ -142,9 +142,11 @@ defmodule PortfolixirWeb.LinkDomainTest do
   # - It is read from the compiled modules, where a template's expression is
   #   code like any other: by its dot, by a match, by its key.
   test "a page names a link's domain through LinkDomain" do
+    ebin = Application.app_dir(:portfolixir, "ebin")
+
     readers =
       for module <- Application.spec(:portfolixir, :modules),
-          beam = to_charlist(Application.app_dir(:portfolixir, "ebin/#{module}.beam")),
+          beam = to_charlist("#{ebin}/#{module}.beam"),
           reader <- host_readers(module, definitions(module, beam)),
           do: reader
 
