@@ -25,6 +25,7 @@ defmodule Portfolixir.ClassificationsJournalTest do
   alias Portfolixir.Classifications.Classification
   alias Portfolixir.Journal
   alias Portfolixir.Repo
+  alias Portfolixir.StoredRows
   alias Portfolixir.WorldFixtures
 
   describe "custom classification + category writes" do
@@ -177,8 +178,8 @@ defmodule Portfolixir.ClassificationsJournalTest do
       assert create.after["category_id"] == core.id
 
       # Reassigning the same (security, classification) to another category is an
-      # update, with the prior assignment as `before` — the on-conflict REPLACE
-      # keeps the same row id, so the journal stays tied to one resource.
+      # update of the stored row, with the prior assignment as `before`: the row
+      # id stays, so the journal stays tied to one resource.
       {:ok, reassigned} =
         Classifications.assign_security(Actor.owner_ui(), s1.id, cls.id, satellite.id)
 
@@ -192,6 +193,46 @@ defmodule Portfolixir.ClassificationsJournalTest do
       assert reassigned.id == assignment.id
       assert update.before["category_id"] == core.id
       assert update.after["category_id"] == satellite.id
+    end
+
+    # User story:
+    # As the operator reading the audit journal,
+    # I want filing a security where it already is to leave it as it stands,
+    # so that the journal shows the moves and nothing else.
+    #
+    # Acceptance criteria:
+    # - The answer is the stored assignment, its `updated_at` as before, and
+    #   no entry is written.
+    # - A batch over a security already in the category, one in another and a
+    #   new one answers the three it was given, and journals the move and the
+    #   new assignment alone.
+    test "a security filed where it already is leaves no entry, alone and in a batch",
+         %{cls: cls, core: core, satellite: satellite, s1: s1, s2: s2} do
+      owner = Actor.owner_ui()
+      new = WorldFixtures.create_security!(name: "Three", ticker: "THREE")
+      {:ok, filed} = Classifications.assign_security(owner, s1.id, cls.id, core.id)
+      {:ok, _elsewhere} = Classifications.assign_security(owner, s2.id, cls.id, satellite.id)
+      # Stored a day earlier, so that a rewritten row shows in `updated_at`.
+      stored = StoredRows.overwrite!(filed, updated_at: ~N[2026-02-01 09:00:00])
+      seen = Journal.list_entries(resource_type: "security_category_assignment")
+
+      assert {:ok, answer} = Classifications.assign_security(owner, s1.id, cls.id, core.id)
+
+      assert Map.take(answer, [:id, :security_id, :classification_id, :category_id]) ==
+               Map.take(stored, [:id, :security_id, :classification_id, :category_id])
+
+      assert Classifications.get_assignment(s1.id, cls.id) == stored
+      assert Journal.list_entries(resource_type: "security_category_assignment") == seen
+
+      assert {:ok, 3} =
+               Classifications.assign_securities(owner, [s1.id, s2.id, new.id], cls.id, core.id)
+
+      assert Classifications.get_assignment(s1.id, cls.id) == stored
+
+      written = Journal.list_entries(resource_type: "security_category_assignment") -- seen
+
+      assert Enum.sort(for(e <- written, do: {e.operation, e.after["security_id"]})) ==
+               [create: new.id, update: s2.id]
     end
 
     test "unassign_security/3 on an unassigned security is a no-op", %{cls: cls, s2: s2} do
