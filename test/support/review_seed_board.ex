@@ -14,6 +14,12 @@ defmodule PortfolixirWeb.ReviewSeedBoard do
   It stays a timeout, not a delay: `render_async/2` returns as soon as the
   reads have landed. `test/invariants/review_seed_render_async_test.exs`
   refuses a test file that loads the seed and calls `render_async` itself.
+
+  The seed dates its quotes and bookings back from the day it is loaded, and a
+  page measures them from the day it is drawn. A run that loaded it at
+  23:59:55 and drew at 00:00:02 read a price return of another week
+  (2026-12-24). So the load waits out a day's last thirty seconds, which is
+  twice what loading the seed and drawing its boards takes.
   """
 
   import ExUnit.CaptureIO
@@ -23,9 +29,15 @@ defmodule PortfolixirWeb.ReviewSeedBoard do
   # Fifteen times the measured worst (0.68 s), rounded up (#1587, #1606).
   @timeout 10_000
 
+  # Loading the seed and drawing three boards took 14 s (2026-12-24).
+  @last_seconds 30
+
   @doc "Loads the review seed into the test's sandbox, silently."
   @spec load_seed!() :: :ok
   def load_seed! do
+    {_day, time} = :calendar.local_time()
+    time |> wait_for_the_day() |> Process.sleep()
+
     conflicts = Code.get_compiler_option(:ignore_module_conflict)
     Code.put_compiler_option(:ignore_module_conflict, true)
 
@@ -36,6 +48,13 @@ defmodule PortfolixirWeb.ReviewSeedBoard do
     end
 
     :ok
+  end
+
+  @doc "The milliseconds `load_seed!/0` waits at `time`, the host's: 0 but in a day's last seconds."
+  @spec wait_for_the_day(:calendar.time()) :: non_neg_integer()
+  def wait_for_the_day(time) do
+    left = 86_400 - :calendar.time_to_seconds(time)
+    if left <= @last_seconds, do: left * 1_000, else: 0
   end
 
   @doc "Waits for every read of the board in `view` and returns its markup."

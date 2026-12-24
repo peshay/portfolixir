@@ -84,7 +84,7 @@ alias Portfolixir.Ledger.Splits
 Code.eval_file("offline.exs", __DIR__)
 
 owner = Actor.owner_ui()
-today = Date.utc_today()
+today = Portfolixir.Clock.today()
 
 find_security = fn name ->
   Enum.find(Catalog.list_securities(), &(&1.name == name))
@@ -1363,7 +1363,7 @@ defmodule ReviewSeed.OfflineQuotes do
 
   @impl true
   def fetch(_security, _opts) do
-    today = Date.utc_today()
+    today = Portfolixir.Clock.today()
 
     {:ok,
      for(back <- 140..1//-1, do: %{date: Date.add(today, -back), close: Decimal.new("18.40")})}
