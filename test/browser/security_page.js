@@ -490,10 +490,21 @@ async function tabs(page) {
     const there = await page.waitForFunction((wanted) => document.activeElement.matches(wanted), wanted, { timeout: 5000 }).catch(() => null);
     return there ? [] : ["it is on " + (await page.evaluate(() => document.activeElement.id || document.activeElement.tagName))];
   });
+  const dismiss = "#quotes-release-result .inline-result__dismiss";
+  await page.clock.install();
   await page.click("[data-role='release-manual-quotes']");
   await page.click("[data-role='quote-release-confirm']");
   await page.waitForSelector("#quote-release-dialog", { state: "detached" });
-  await lands("the focus after a release", "#quotes-release-result .inline-result__dismiss");
+  await lands("the focus after a release", dismiss);
+  // A minute passes on the page's clock: whatever its scripts put off is due.
+  // It waits for the page first, which loads itself anew when a message to
+  // the server has no answer after thirty seconds.
+  await ask("focus", "the answer a minute later", async () => {
+    await settle(page);
+    await page.clock.fastForward(60000);
+    await settle(page);
+    return (await page.isVisible(dismiss)) ? [] : ["it is gone, and nobody dismissed it"];
+  });
   await page.keyboard.press("Enter");
   await lands("the focus after its answer is dismissed", "#detail-tab-quotes");
 }

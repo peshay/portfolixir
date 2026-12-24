@@ -164,9 +164,10 @@ defmodule PortfolixirWeb.Browser.SecurityPageTest do
   #   focus is on the answer's dismiss, and after that on the tab.
   # - The custom range's popover closes on Esc, on Cancel and once a range is
   #   applied, and gives the focus to its trigger.
+  # - An answer nobody dismissed is still there a minute later (#566).
   # - A field the research form refuses has a red edge.
   test "the focus lands where the answer is", %{found: found} do
-    assert found["focus"] == %{"rows" => 7, "wrong" => []}
+    assert found["focus"] == %{"rows" => 8, "wrong" => []}
   end
 
   # One security with everything its tabs draw: closes for a hundred days, two

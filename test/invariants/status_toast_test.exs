@@ -15,6 +15,8 @@ defmodule Portfolixir.Invariants.StatusToastTest do
   #   component, its hook or its rules.
   # - The walk reads the three files that carried it, and would name each of
   #   its parts.
+  # - That an answer outlasts a minute on the page, whatever a script is
+  #   called, is measured in test/browser/security_page_test.exs.
   test "no source of the app carries the retired toast" do
     files = Enum.flat_map(@sources, &Path.wildcard/1)
 
