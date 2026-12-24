@@ -19,7 +19,8 @@ defmodule Portfolixir.Ledger.PnlFxDecompositionTest do
       delivery!: 6,
       put_quote!: 3,
       put_rate!: 3,
-      security_transfer!: 6
+      security_transfer!: 6,
+      split!: 3
     ]
 
   alias Portfolixir.Ledger
@@ -433,6 +434,79 @@ defmodule Portfolixir.Ledger.PnlFxDecompositionTest do
       },
       "after the sale"
     )
+  end
+
+  # User story (ADR-0033, Consequences: a transfer between depots slices both
+  # costs proportionally):
+  # As a maintainer moving part of a dollar share to a second depot,
+  # I want the euros it cost to move with the dollars it cost,
+  # so that neither depot shows dollars as euros, and both together keep the
+  # result.
+  #
+  # Acceptance criteria (4 of 10 moved, quoted at 110, a dollar 0.90 EUR):
+  # - The 4 cost 400 USD and 320 EUR: price (440 - 400) x 0.90 = 36, currency
+  #   400 x 0.90 - 320 = 40, total 76.
+  # - The 6 left cost 600 USD and 480 EUR: 54, 60 and 114.
+  test "a transfer hands on the same part of both costs", %{world: world, dollar: dollar} do
+    names = [cash_name: "Second Cash", depot_name: "Second Depot"]
+    second = add_depot(world.portfolio, names).depot
+    buy_in_dollars!(world, dollar)
+    security_transfer!(world, world.depot, second, dollar, "4", ~D[2026-02-02])
+    put_quote!(dollar, @quoted, "110")
+
+    holdings = Ledger.holdings_for_portfolio(world.portfolio.id, at("0.90"))
+
+    for {name, depot, quantity, cost, base_cost, {price, currency, total}} <- [
+          {"the shares moved", second, "4", "400", "320", {"36", "40", "76"}},
+          {"the shares left", world.depot, "6", "600", "480", {"54", "60", "114"}}
+        ] do
+      assert_figures(
+        Enum.find(holdings, &(&1.securities_account_id == depot.id)),
+        %{
+          quantity: quantity,
+          cost_basis: cost,
+          base_cost: base_cost,
+          base_currency: "EUR",
+          price_return_abs: price,
+          currency_return_abs: currency,
+          total_return_base_abs: total
+        },
+        name
+      )
+    end
+  end
+
+  # User story (ADR-0033, Consequences: a split leaves both costs invariant):
+  # As a maintainer whose dollar share split,
+  # I want the holding and its open lot to have cost the euros I paid, however
+  # many shares they are now,
+  # so that a split invents neither a gain nor a loss.
+  #
+  # Acceptance criteria (10 split 2:1, quoted at 55, a dollar 0.90 EUR): 20
+  # shares for 800 EUR, price (1,100 - 1,000) x 0.90 = 90, currency
+  # 1,000 x 0.90 - 800 = 100, total 190, on the holding and on its lot.
+  test "a split leaves the cost in euros as it was", %{world: world, dollar: dollar} do
+    buy_in_dollars!(world, dollar)
+    split!(dollar, ~D[2026-03-02], {2, 1})
+    put_quote!(dollar, @quoted, "55")
+
+    assert [holding] = Ledger.holdings_for_portfolio(world.portfolio.id, at("0.90"))
+    assert [lot] = Ledger.list_trades_for_security(dollar.id, at("0.90")).open_lots
+
+    for {name, row} <- [{"the holding", holding}, {"its open lot", lot}] do
+      assert_figures(
+        row,
+        %{
+          quantity: "20",
+          base_cost: "800",
+          base_currency: "EUR",
+          price_return_abs: "90",
+          currency_return_abs: "100",
+          total_return_base_abs: "190"
+        },
+        name
+      )
+    end
   end
 
   # User story (ADR-0033: open lots on the same basis; "Holdings
