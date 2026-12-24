@@ -27,7 +27,9 @@ defmodule Portfolixir.Lifecycle.DepotMergeTest do
       flows: 1,
       held: 2,
       held_or_retired: 0,
+      import_row!: 2,
       import_trade!: 5,
+      import_trade!: 6,
       stored_figures: 2,
       touch!: 1,
       view_flow: 2
@@ -45,7 +47,7 @@ defmodule Portfolixir.Lifecycle.DepotMergeTest do
       security_transfer!: 6,
       split!: 3,
       unique: 1,
-      view_over!: 2
+      view!: 2
     ]
 
   alias Portfolixir.Actor
@@ -227,6 +229,61 @@ defmodule Portfolixir.Lifecycle.DepotMergeTest do
                  {rows.s_div.id, :collapsed_duplicate, rows.t_div.id},
                  {rows.s_buy_pair.id, :collapsed_duplicate, rows.t_buy_pair.id}
                ])
+    end
+
+    # User story (§3, §12):
+    # As the agent reading a merge preview to the operator,
+    # I want every row the merge would remove to say whether an import hash
+    # is retired with it,
+    # so that I can say which removals the next import still recognises.
+    #
+    # Acceptance criteria:
+    # - Of an imported and a hand-booked transfer between the two depots, and
+    #   an imported and a hand-booked buy both depots carry, retires_hash is
+    #   true for the imported one and false for the other: among the internal
+    #   transfers, the key-equal pairs and the rows the collapse deletes.
+    test "the preview says which removed rows retire an import hash", ctx do
+      %{source: s, target: t, cash_t: cash_t, meridian: meridian} = ctx
+      buy!(s, cash_t, meridian, "9", "80.00", ~D[2025-01-10])
+
+      [imported, typed] =
+        for {hash, day} <- [{"synthetic-import", ~D[2025-02-10]}, {nil, ~D[2025-02-11]}] do
+          transfer =
+            import_row!(
+              %{
+                portfolio_id: ctx.portfolio.id,
+                type: "security_transfer",
+                securities_account_id: s.id,
+                counter_securities_account_id: t.id,
+                security_id: meridian.id,
+                quantity: "2",
+                currency_code: "EUR",
+                date: day
+              },
+              hash && hash <> "-transfer"
+            )
+
+          [buy, _twin] =
+            for {depot, hash} <- [{s, hash}, {t, nil}],
+                do: import_trade!("buy", {depot, cash_t}, meridian, {"5", "88.00"}, day, hash)
+
+          %{transfer: transfer.id, buy: buy.id}
+        end
+
+      preview = preview!(ctx)
+
+      assert Enum.map(preview.internal_transfers, &{&1.id, &1.retires_hash}) ==
+               [{imported.transfer, true}, {typed.transfer, false}]
+
+      assert Enum.map(preview.key_equal_pairs, &{&1.source_transaction_id, &1.retires_hash}) ==
+               [{imported.buy, true}, {typed.buy, false}]
+
+      assert Map.new(preview.outcomes[true].deleted, &{&1.id, &1.retires_hash}) == %{
+               imported.transfer => true,
+               imported.buy => true,
+               typed.transfer => false,
+               typed.buy => false
+             }
     end
   end
 
@@ -658,25 +715,31 @@ defmodule Portfolixir.Lifecycle.DepotMergeTest do
 
     # User story:
     # As the operator collapsing a booking both depots recorded, where a
-    # view holds the merged depots and not its other leg,
+    # view holds one of its two legs,
     # I want the preview to list the flow across that view's boundary the
-    # collapse removes,
+    # collapse removes, and none for a view that holds both,
     # so that a view's time-weighted return never moves without my seeing it.
     #
     # Acceptance criteria:
-    # - The collapse outcome lists kind boundary_removed for the view the
-    #   booking straddles, with the in-view depot, the security and the date:
+    # - The collapse outcome lists kind boundary_removed for each view the
+    #   booking straddles, with the source's depot, the security and the date:
     #   a transfer to a third depot with the units the view's flow no longer
     #   carries, valued at the day's price (valued_at market, no change); a
     #   buy with its cash account and the booked value (valued_at
-    #   booked_value, no quantity). A transfer inside the portfolio is no
-    #   flow of the portfolio's own walk, so nothing else is listed.
-    # - The view's flow on each day moves by exactly that with the apply:
-    #   -900 to -450 at a close of 90, 880 to 440.
+    #   booked_value, no quantity), -440 where the view holds the depot and
+    #   +440 where it holds the cash account. A transfer inside the portfolio
+    #   is no flow of the portfolio's own walk, so nothing else is listed.
+    # - Each view's flow on each day moves by exactly what is listed with the
+    #   apply, and stays where nothing is.
     test "a collapsed booking that straddles a view is a listed boundary flow", ctx do
       %{source: s, target: t, cash_t: cash_t, meridian: meridian} = ctx
       third = depot!(ctx.portfolio, cash_t, "Depot 3")
-      view = view_over!([s, t], [])
+      [depots, cash] = for name <- ["Merged depots", "Broker cash"], do: bucket!(name)
+
+      for depot <- [s, t],
+          do: :ok = Buckets.set_depot_default_buckets(Actor.owner_ui(), depot, [depots.id])
+
+      :ok = Buckets.set_cash_account_buckets(Actor.owner_ui(), cash_t, [cash.id])
       {moved_on, bought_on} = {~D[2025-05-12], ~D[2025-07-01]}
 
       buy!(s, ctx.cash_s, meridian, "10", "80.00", ~D[2025-01-10])
@@ -689,28 +752,48 @@ defmodule Portfolixir.Lifecycle.DepotMergeTest do
            buy!(depot, cash_t, meridian, "5", "88.00", bought_on)}
         end
 
-      view_flows = fn -> for day <- [moved_on, bought_on], do: view_flow(view, day) end
-      assert view_flows.() == [dec("-900"), dec("880")]
+      transfer = {nil, moved_on, dec("5"), nil, nil, :market, s_out.id}
+      buy = &{cash_t.id, bought_on, nil, dec(&1), "EUR", :booked_value, s_buy.id}
+
+      # {what the view holds, the view, the changes listed for it, its flow on
+      #  the transfer's and on the buy's day before the merge, and after it}
+      rows = [
+        {"the depots", view!("Depots", [depots]), [transfer, buy.("-440")], ["-900", "880"],
+         ["-450", "440"]},
+        {"the cash account", view!("Cash", [cash]), [buy.("440")], ["0", "-880"], ["0", "-440"]},
+        {"the depots and the cash account", view!("Both", [depots, cash]), [transfer],
+         ["-900", "0"], ["-450", "0"]}
+      ]
+
+      view_flows = fn ->
+        for {label, view, _, _, _} <- rows,
+            do: {label, for(day <- [moved_on, bought_on], do: view_flow(view, day))}
+      end
+
+      assert view_flows.() ==
+               for({label, _, _, flows, _} <- rows, do: {label, Enum.map(flows, &dec/1)})
 
       preview = preview!(ctx)
 
-      changes =
-        for change <- preview.outcomes[true].flow_changes,
-            change.kind != :boundary_removed or change.view_id == view.id,
-            do: change
+      for {label, view, listed, _, _} <- rows do
+        changes =
+          for change <- preview.outcomes[true].flow_changes,
+              change.kind != :boundary_removed or change.view_id == view.id,
+              do: {change.cash_account_id, flow_line(change)}
 
-      assert Enum.map(changes, &flow_line/1) == [
-               {:boundary_removed, s.id, meridian.id, view.id, moved_on, dec("5"), nil, nil,
-                :market, s_out.id},
-               {:boundary_removed, s.id, meridian.id, view.id, bought_on, nil, dec("-440"), "EUR",
-                :booked_value, s_buy.id}
-             ]
-
-      assert Enum.map(changes, & &1.cash_account_id) == [nil, cash_t.id]
+        assert {label, changes} ==
+                 {label,
+                  for {cash_id, date, quantity, change, currency, valued_at, row_id} <- listed do
+                    {cash_id,
+                     {:boundary_removed, s.id, meridian.id, view.id, date, quantity, change,
+                      currency, valued_at, row_id}}
+                  end}
+      end
 
       merge!(ctx, true, preview)
 
-      assert view_flows.() == [dec("-450"), dec("440")]
+      assert view_flows.() ==
+               for({label, _, _, _, flows} <- rows, do: {label, Enum.map(flows, &dec/1)})
     end
   end
 
@@ -731,8 +814,11 @@ defmodule Portfolixir.Lifecycle.DepotMergeTest do
     # - A dead override of the target on a security only the source holds,
     #   while the source's position inherits the default, is cleared so the
     #   moved rows keep the default.
-    # - The preview states each position's plan; the record's source snapshot
-    #   names the empty override as [].
+    # - An override of the source on a security it has no booking of goes with
+    #   the source, as one without rows; one of the target on such a security
+    #   stays and is not the merge's to list.
+    # - The preview states each position's plan; the record names each override
+    #   the source had, the empty one as [], and why each dropped one went.
     test "an override is carried, dropped or cleared so every position keeps its set", ctx do
       long = bucket!("Long term")
       spec = bucket!("Speculative")
@@ -740,23 +826,31 @@ defmodule Portfolixir.Lifecycle.DepotMergeTest do
       for depot <- [ctx.source, ctx.target],
           do: :ok = Buckets.set_depot_default_buckets(Actor.owner_ui(), depot, [long.id])
 
-      # {position, the target holds it too, override in the source, override
-      #  in the target, the plan, override and effective set afterwards}
+      {s, t} = {{ctx.source, ctx.cash_s}, {ctx.target, ctx.cash_t}}
+
+      # {position, the depots with a booking of it, override in the source,
+      #  override in the target, the plan (nil: not listed), override and
+      #  effective set afterwards}
       rows = [
-        {"filed apart", false, [spec.id], nil, :carry, {:explicit, [spec.id]}, [spec.id]},
-        {"in no bucket", false, [], nil, :carry, :explicit_empty, []},
-        {"filed as the default", true, [long.id], nil, :drop_redundant, :inherit, [long.id]},
-        {"filed apart in both", false, [spec.id], [spec.id], :drop_redundant,
+        {"filed apart", [s], [spec.id], nil, :carry, {:explicit, [spec.id]}, [spec.id]},
+        {"in no bucket", [s], [], nil, :carry, :explicit_empty, []},
+        {"filed as the default", [s, t], [long.id], nil, :drop_redundant, :inherit, [long.id]},
+        {"filed apart in both", [s], [spec.id], [spec.id], :drop_redundant,
          {:explicit, [spec.id]}, [spec.id]},
-        {"a dead override of the target", false, nil, [spec.id], :clear_target, :inherit,
-         [long.id]}
+        {"a dead override of the target", [s], nil, [spec.id], :clear_target, :inherit,
+         [long.id]},
+        {"the source's, without a booking", [], [spec.id], nil, :drop_unheld, :inherit,
+         [long.id]},
+        {"the target's, without a booking", [], nil, [spec.id], nil, {:explicit, [spec.id]},
+         [spec.id]}
       ]
 
       rows =
-        for {label, both?, in_source, in_target, plan, override, buckets} <- rows do
+        for {label, holders, in_source, in_target, plan, override, buckets} <- rows do
           security = security!("Synthetic #{label}")
-          buy!(ctx.source, ctx.cash_s, security, "3", "20.00", ~D[2025-02-20])
-          if both?, do: buy!(ctx.target, ctx.cash_t, security, "1", "21.00", ~D[2025-02-21])
+
+          for {depot, cash} <- holders,
+              do: buy!(depot, cash, security, "3", "20.00", ~D[2025-02-20])
 
           for {depot, ids} <- [{ctx.source, in_source}, {ctx.target, in_target}],
               ids,
@@ -770,8 +864,8 @@ defmodule Portfolixir.Lifecycle.DepotMergeTest do
       for {label, security, in_source, in_target, plan, _override, _buckets} <- rows do
         stated = Enum.find(preview.position_buckets, &(&1.security_id == security.id))
 
-        assert {label, stated.action, stated.source_override, stated.target_override} ==
-                 {label, plan, in_source, in_target}
+        assert {label, stated && {stated.action, stated.source_override, stated.target_override}} ==
+                 {label, plan && {plan, in_source, in_target}}
       end
 
       record = merge!(ctx, false, preview)
@@ -782,11 +876,21 @@ defmodule Portfolixir.Lifecycle.DepotMergeTest do
                  {label, override, buckets}
       end
 
-      {_, in_no_bucket, _, _, _, _, _} = List.keyfind!(rows, "in no bucket", 0)
+      assert Enum.sort(record.source_snapshot["position_overrides"]) ==
+               Enum.sort(
+                 for {_, security, ids, _, _, _, _} <- rows,
+                     ids,
+                     do: %{"security_id" => security.id, "bucket_ids" => ids}
+               )
 
-      assert %{"security_id" => in_no_bucket.id, "bucket_ids" => []} in record.source_snapshot[
-               "position_overrides"
-             ]
+      reasons = %{drop_redundant: "redundant", drop_unheld: "no_rows"}
+
+      assert Enum.sort(record.manifest["position_bucket_overrides"]["dropped"]) ==
+               Enum.sort(
+                 for {_, security, _, _, plan, _, _} <- rows,
+                     reason = reasons[plan],
+                     do: %{"security_id" => security.id, "reason" => reason}
+               )
     end
 
     # User story (ADR-0024; #965, #978):
@@ -987,6 +1091,8 @@ defmodule Portfolixir.Lifecycle.DepotMergeTest do
     #   their ids, "no bucket" for none, never by a stored name; the position
     #   one carries its positions as data too, so a page can say it in the
     #   operator's language (L5a).
+    # - A target deleted without a merge is said not to exist, and nothing of a
+    #   merge is added.
     # - An unknown source answers not_found.
     test "each guard refuses with its code and writes nothing", ctx do
       worked_example!(ctx)
@@ -1027,6 +1133,8 @@ defmodule Portfolixir.Lifecycle.DepotMergeTest do
           assert code in failed(on_apply), "apply #{code}: #{inspect(on_apply)}"
           {code, Enum.find(guards, &(&1.code == code))}
         end
+
+      assert refused.not_live.detail == "securities account ##{gone.id} does not exist"
 
       assert refused.buckets_mismatch.detail =~
                "the source depot defaults to no bucket and the target depot to " <>
@@ -1172,6 +1280,38 @@ defmodule Portfolixir.Lifecycle.DepotMergeTest do
 
       assert figures(preview!(ctx).outcomes[false], heron, :source) ==
                {dec("4"), dec("360"), dec("0")}
+    end
+
+    # User story (§10; R-005, #1511):
+    # As the agent waiting for the operator's yes to a preview,
+    # I want a booking the merge has nothing to do with to leave the plan as
+    # it was approved,
+    # so that a merge is refused only where something behind it moved.
+    #
+    # Acceptance criteria:
+    # - After the preview a third depot buys a security the source never held,
+    #   and a depot of another portfolio buys the source's own: the digest
+    #   stays the approved one after each, and the merge applies under it.
+    test "a booking outside the merge leaves the approved plan standing", ctx do
+      buy!(ctx.source, ctx.cash_s, ctx.kestrel, "2", "40.00", ~D[2025-01-02])
+      buy!(ctx.target, ctx.cash_t, ctx.kestrel, "3", "40.00", ~D[2025-01-03])
+
+      third = {depot!(ctx.portfolio, ctx.cash_t, "Depot 3"), ctx.cash_t}
+      elsewhere = portfolio!("Elsewhere")
+      abroad = cash!(elsewhere, "Abroad cash")
+      foreign = {depot!(elsewhere, abroad, "Depot abroad"), abroad}
+
+      approved = preview!(ctx).plan_digest
+
+      for {booking, {depot, cash}, security} <- [
+            {"a security the source never held", third, ctx.heron},
+            {"the source's security in another portfolio", foreign, ctx.kestrel}
+          ] do
+        buy!(depot, cash, security, "1", "50.00", ~D[2025-02-01])
+        assert {booking, preview!(ctx).plan_digest} == {booking, approved}
+      end
+
+      assert {:ok, _record, :applied} = try_merge(ctx, %{plan_digest: approved})
     end
 
     # User story (with #1159's flaw, on the collapse choice):
