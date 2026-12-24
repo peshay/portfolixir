@@ -216,6 +216,12 @@ const inputs = allTools().flatMap((tool) =>
   [...inputsOf(tool.inputSchema)].map(([path, schema]) => ({ tool, path, schema, name: inputName(tool, path) }))
 );
 
+/** How often the tool's validator refuses `value` at this input, whatever it says of the rest of the call. */
+const refusals = ({ tool, path }: Pick<(typeof inputs)[number], "tool" | "path">, value: unknown): number =>
+  (tool.zodSchema.safeParse(reaching(path, value)).error?.issues ?? []).filter(
+    (issue) => issue.path.join(".") === path.join(".")
+  ).length;
+
 describe("the companion's published tool surface", () => {
   // User story (E25 S7, F21):
   // As the operator relying on the companion's schema tests,
@@ -274,13 +280,11 @@ describe("the companion's published tool surface", () => {
   //   shorter, is not, each character two UTF-16 units long.
   // - Every free text a write stores publishes its limit.
   it("states the shortest and the longest text its validator takes, in code points", () => {
+    const text = (length: number) => "\u{1F4C8}".repeat(length);
     let limits = 0;
 
-    for (const { tool, path, schema, name } of inputs) {
-      const refusals = (length: number) =>
-        (tool.zodSchema.safeParse(reaching(path, "\u{1F4C8}".repeat(length))).error?.issues ?? []).filter(
-          (issue) => issue.path.join(".") === path.join(".")
-        ).length;
+    for (const input of inputs) {
+      const { schema, name } = input;
 
       for (const [taken, refused] of [
         [schema.minLength, schema.minLength - 1],
@@ -289,7 +293,10 @@ describe("the companion's published tool surface", () => {
         if (taken === undefined) continue;
 
         limits += 1;
-        assert.ok(refusals(refused) > refusals(taken), `${name}: ${taken} characters are not its limit`);
+        assert.ok(
+          refusals(input, text(refused)) > refusals(input, text(taken)),
+          `${name}: ${taken} characters are not its limit`
+        );
       }
     }
 
@@ -305,17 +312,49 @@ describe("the companion's published tool surface", () => {
   it("types every decimal as a string and no property as a JSON number", () => {
     let decimals = 0;
 
-    for (const { path, schema, name } of inputs) {
+    for (const input of inputs) {
+      const { path, schema, name } = input;
       const types = [schema.type ?? []].flat();
       assert.ok(!types.includes("number"), `${name} is published as a JSON number`);
 
       if (DECIMAL_NAMES.has(String(path.at(-1))) && schema.type !== undefined) {
         decimals += 1;
         assert.ok(types.includes("string"), `${name} is a decimal not published as a string`);
+        assert.ok(refusals(input, 1) > 0, `${name} takes a JSON number`);
       }
     }
 
     assert.ok(decimals >= 60, `the walk found too few decimal properties: ${decimals}`);
+  });
+
+  // User story:
+  // As the operator whose agent may answer a yes/no in words,
+  // I want an input published as a yes/no or a whole number to take no text,
+  // so that "no" is refused and never read as yes: a validator that converts
+  // publishes the same schema, and would retire a security for it.
+  //
+  // Acceptance criteria:
+  // - A number written as text is refused at every integer, "true" at every
+  //   boolean, at that input.
+  it("takes no text for a yes/no or a whole number", () => {
+    let typed = 0;
+
+    for (const input of inputs) {
+      const { schema, name } = input;
+      const types = [schema.type ?? []].flat();
+
+      for (const [type, text] of [
+        ["integer", String(schema.minimum ?? 1)],
+        ["boolean", "true"]
+      ]) {
+        if (!types.includes(type) || types.includes("string")) continue;
+
+        typed += 1;
+        assert.ok(refusals(input, text) > 0, `${name} takes the text "${text}" for its ${type}`);
+      }
+    }
+
+    assert.ok(typed > 300, `the walk found too few integers and yes/nos: ${typed}`);
   });
 
   // User story (security review 2026-10-12):
