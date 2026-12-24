@@ -186,6 +186,36 @@ defmodule Portfolixir.Knowledge.EventsTest do
            ]
   end
 
+  # User story (ADR-0048 §5.3, §5.4):
+  # As the operator's agent working through the calendar's two queues,
+  # I want one narrowed to a kind, to what is held or to one security,
+  # so that it lists what I asked about and nothing else.
+  test "the unconfirmed and the stale queue narrow to a kind, to what is held, to a security",
+       %{security: candidate} do
+    held = create_security!(name: "Held Co", ticker: nil)
+    buy!(base_world(), held)
+
+    # Past, unconfirmed and never checked: each stands in both queues.
+    for {note, security, attrs} <- [
+          {"candidate's report", candidate, [date: ~D[2026-09-01]]},
+          {"candidate's review", candidate, [date: ~D[2026-09-02], kind: "index_review"]},
+          {"holding's report", held, [date: ~D[2026-09-03]]}
+        ] do
+      event!(security, [note: note] ++ attrs)
+    end
+
+    for {queue, read} <- [unconfirmed: &Events.unconfirmed_past/1, stale: &Events.stale/1],
+        {options, listed} <- [
+          {[], ["candidate's report", "candidate's review", "holding's report"]},
+          {[kind: "index_review"], ["candidate's review"]},
+          {[held_only: true], ["holding's report"]},
+          {[security_id: candidate.id], ["candidate's report", "candidate's review"]}
+        ] do
+      notes = Enum.map(read.([today: @today] ++ options), & &1.note)
+      assert {queue, options, notes} == {queue, options, listed}
+    end
+  end
+
   # User story (#891, G09):
   # As the operator trusting the stale-calendar read,
   # I want an event's checked_at no later than tomorrow (one day of slack for
