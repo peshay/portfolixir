@@ -2,60 +2,182 @@ defmodule Portfolixir.Invariants.RawJournalWritersTest do
   # #1042, review pass 1. `Portfolixir.Journal` writes `audit_journal`
   # through its schema, and two frozen migration seeds write it as plain SQL
   # naming the journal's columns at their own version (#1015, #1042). This
-  # test reads lib/ for every raw insert into the journal, so a third one
-  # fails here until someone decides it is a frozen migration seed too.
+  # test reads lib/ for every other way to a journal entry, by the table's
+  # name or by its schema, so a third writer fails here until someone decides
+  # it is a frozen migration seed too.
   use ExUnit.Case, async: true
 
-  # `path => reason`.
-  @raw_writers %{
-    "lib/portfolixir/tax/builtin_seed.ex" =>
+  import Portfolixir.RegistryAssertions, only: [assert_registry: 3]
+
+  alias Portfolixir.LibSource
+  alias Portfolixir.SourceAliases
+
+  @table ~r/\baudit_journal\b/i
+  @raw_insert ~r/insert\s+into\s+(?:"?\w+"?\s*\.\s*)?"?audit_journal"?\b/i
+
+  # `{path, what it does with the table} => reason`.
+  @table_users %{
+    {"lib/portfolixir/journal/entry.ex", :schema} =>
+      "the schema Portfolixir.Journal writes and reads its entries through",
+    {"lib/portfolixir/tax/builtin_seed.ex", :raw_insert} =>
       "the statutory tax history, frozen to 20260725140000_seed_tax_parameters (#1015)",
-    "lib/portfolixir/buckets/scope_seed.ex" =>
+    {"lib/portfolixir/buckets/scope_seed.ex", :raw_insert} =>
       "the portfolio scope seed and its rollback, frozen to " <>
-        "20260712130000_seed_portfolio_scope_buckets (#1042)"
+        "20260712130000_seed_portfolio_scope_buckets (#1042)",
+    {"lib/portfolixir/lifecycle/former_names_backfill.ex", :query} =>
+      "reads the renames the journal holds, frozen to its migration's columns"
   }
 
-  @raw_insert ~r/insert\s+into\s+"?audit_journal"?\b/i
+  @builders %{
+    "lib/portfolixir/journal.ex" => "the one module that builds an entry and stores it"
+  }
 
   # User story:
   # As the maintainer of the audit journal,
-  # I want every module that writes journal entries as raw SQL to be listed
-  # by name with its reason,
+  # I want every module that names the journal's table to be listed with what
+  # it does there and why,
   # so that no write bypasses `Portfolixir.Journal` unseen, and the only
   # ones that do are code an immutable migration calls at its own version.
   #
   # Acceptance criteria:
-  # - Exactly the two frozen migration seeds insert into `audit_journal`
-  #   with raw SQL; a new one fails, naming its file, and a listed one that
-  #   no longer does fails as stale.
-  # - The matcher sees the SQL in its usual shapes, so a clean tree cannot
-  #   pass vacuously.
-  test "only the two frozen migration seeds insert into the journal with raw SQL" do
-    found =
-      for path <- Path.wildcard("lib/**/*.ex"),
-          File.read!(path) =~ @raw_insert,
-          into: MapSet.new(),
-          do: path
-
-    assert MapSet.difference(found, MapSet.new(Map.keys(@raw_writers))) |> Enum.sort() == [],
-           "a module inserts into audit_journal with raw SQL; route it through " <>
-             "Portfolixir.Journal, or list it here if it is a frozen migration seed"
-
-    assert MapSet.difference(MapSet.new(Map.keys(@raw_writers)), found) |> Enum.sort() == [],
-           "a listed raw journal writer no longer writes the journal; remove it from the list"
+  # - Exactly the two frozen migration seeds insert into `audit_journal` with
+  #   raw SQL. Any other use of the table's name in code, in a statement or
+  #   handed to the repository, fails, naming its file; so does a listed one
+  #   that is gone.
+  # - Documentation and comments may name it.
+  test "the journal's table is named by its schema, two frozen seeds and one listed reader" do
+    found = for {path, source} <- sources(), use <- table_uses(source), do: {path, use}
+    assert_registry(found, @table_users, "uses of the journal's table")
   end
 
-  test "the matcher sees a raw journal insert in its usual shapes" do
-    for sql <- [
-          "INSERT INTO audit_journal (actor_type) VALUES ($1)",
-          "insert into audit_journal (actor_type) values ($1)",
-          ~s|INSERT INTO "audit_journal" (actor_type) VALUES ($1)|,
-          "INSERT INTO\n  audit_journal\n  (actor_type) VALUES ($1)"
+  # User story:
+  # As the operator reading what changed in my records,
+  # I want an entry built by the journal alone,
+  # so that each one holds the state read under the lock and the actor who wrote.
+  #
+  # Acceptance criteria:
+  # - `Portfolixir.Journal` alone builds an entry of the schema or hands the
+  #   schema to the repository; every other module hands its write to
+  #   `Journal.record/3`.
+  # - Others may match an entry they were given, query the schema with `from`,
+  #   name its type and ask for its operations.
+  test "no module but the journal builds or stores an entry" do
+    found = for {path, source} <- sources(), builds_an_entry?(source), do: path
+    assert_registry(found, @builders, "modules that build a journal entry")
+  end
+
+  test "each way to the journal's table is found, and prose is none" do
+    for {body, expected} <- [
+          {~s|"INSERT INTO audit_journal (actor_type) VALUES ($1)"|, [:raw_insert]},
+          {~s|"insert into audit_journal (actor_type) values ($1)"|, [:raw_insert]},
+          {~S|"INSERT INTO \"audit_journal\" (actor_type) VALUES ($1)"|, [:raw_insert]},
+          {~S|"INSERT INTO\n  audit_journal\n  (actor_type) VALUES ($1)"|, [:raw_insert]},
+          {~s|"INSERT INTO public.audit_journal (actor_type) VALUES ($1)"|, [:raw_insert]},
+          {~S|"INSERT INTO #{prefix}.audit_journal (actor_type) VALUES ($1)"|, [:other]},
+          {~s|Repo.insert_all("audit_journal", rows)|, [:other]},
+          {~S|(table = "audit_journal"; Repo.query!("INSERT INTO #{table} VALUES ($1)"))|,
+           [:other]},
+          {~s|"DELETE FROM audit_journal"|, [:other]},
+          {~s|Repo.all(from(e in "audit_journal", select: e.id))|, [:query]},
+          {~s|Repo.insert_all("audit_journal", from(e in "audit_journal"))|, [:query, :other]},
+          {~s|"INSERT INTO audit_journal_archive (id) VALUES ($1)"|, []},
+          {~s|:ok # INSERT INTO audit_journal|, []}
         ] do
-      assert sql =~ @raw_insert, sql
-    end
+      source = """
+      defmodule Attack do
+        @moduledoc "Writes `audit_journal`."
+        @doc "INSERT INTO audit_journal"
+        def f(rows), do: #{body}
+      end
+      """
 
-    refute "INSERT INTO audit_journal_archive (id) VALUES ($1)" =~ @raw_insert
-    refute "SELECT id FROM audit_journal" =~ @raw_insert
+      assert Enum.sort(table_uses(source)) == Enum.sort(expected), body
+    end
   end
+
+  test "an entry built or stored is found by any name of the schema, one read is not" do
+    alias_entry = "alias Portfolixir.Journal.Entry\n  "
+
+    for {body, expected} <- [
+          {"def f(a), do: Repo.insert(Portfolixir.Journal.Entry.changeset(a, %{}))", true},
+          {alias_entry <> "def f(a), do: %Entry{} |> Entry.changeset(a) |> Repo.insert()", true},
+          {alias_entry <> "def f(a), do: Repo.insert(struct(Entry, a))", true},
+          {alias_entry <> "def f(entry \\\\ %Entry{}), do: Repo.insert(entry)", true},
+          {alias_entry <> "def f(a), do: (entry = %Entry{after: a}; Repo.insert(entry))", true},
+          {"alias Portfolixir.Journal\n  def f, do: %Journal.Entry{}", true},
+          {"alias Portfolixir.Journal.Entry, as: Row\n  def f(r), do: Repo.insert_all(Row, r)",
+           true},
+          {"alias Portfolixir.{Journal, Repo}\n  def f(r), do: Repo.insert_all(Journal.Entry, r)",
+           true},
+          {"alias Portfolixir.Imports.Entry\n  def f(a), do: struct(Entry, a)", false},
+          {alias_entry <> "@spec f(Entry.t()) :: atom()\n  def f(%Entry{} = e), do: e.operation",
+           false},
+          {alias_entry <> "def f(e), do: match?(%Entry{}, e)", false},
+          {alias_entry <> "def f(e), do: (case e do %Entry{after: a} -> a end)", false},
+          {alias_entry <> "def f(list), do: (for %Entry{} = e <- list, do: e.id)", false},
+          {alias_entry <> "def f, do: Repo.all(from(e in Entry, select: e.id))", false},
+          {alias_entry <> "def f(e), do: (all = Entry.operations(); e.operation in all)", false}
+        ] do
+      assert builds_an_entry?("defmodule Attack do\n  #{body}\nend\n") == expected, body
+    end
+  end
+
+  defp sources, do: for(path <- Path.wildcard("lib/**/*.ex"), do: {path, LibSource.read!(path)})
+
+  # What a source does with the journal's table, once for each kind of use.
+  defp table_uses(source) do
+    if source =~ @table do
+      {_tree, uses} = source |> LibSource.parse!() |> Macro.prewalk([], &read/2)
+      Enum.uniq(uses)
+    else
+      []
+    end
+  end
+
+  defp read({:@, _, [{name, _, [_text]}]}, uses) when name in [:moduledoc, :doc, :typedoc],
+    do: {:documentation, uses}
+
+  defp read({:schema, _, ["audit_journal" | rest]}, uses), do: {rest, [:schema | uses]}
+  defp read({:in, _, [_binding, "audit_journal"]}, uses), do: {:query, [:query | uses]}
+
+  defp read(node, uses) when is_binary(node) or is_atom(node) do
+    text = to_string(node)
+
+    cond do
+      text =~ @raw_insert -> {node, [:raw_insert | uses]}
+      text =~ @table -> {node, [:other | uses]}
+      true -> {node, uses}
+    end
+  end
+
+  defp read(node, uses), do: {node, uses}
+
+  @entry [:Portfolixir, :Journal, :Entry]
+
+  # Whether a source names the schema otherwise than to read an entry.
+  defp builds_an_entry?(source) do
+    source =~ "Entry" and
+      source
+      |> SourceAliases.resolve()
+      |> Macro.prewalk(&without_reading/1)
+      |> LibSource.found?(&match?({:__aliases__, _, @entry}, &1))
+  end
+
+  # A node without what only reads an entry: a type; the patterns of a function's
+  # head (its defaults stay), a clause, a match or a generator; a query's source;
+  # the operations. What is left stands in a list, so that the walk goes on in it.
+  defp without_reading({:@, _, [{name, _, _}]}) when name in [:spec, :type, :typep, :callback],
+    do: :type
+
+  defp without_reading({kind, _, [head, body]}) when kind in [:def, :defp],
+    do: [for({:\\, _, [_name, default]} <- LibSource.nodes(head), do: default), body]
+
+  defp without_reading({:defmodule, _, [_name, body]}), do: [body]
+  defp without_reading({:->, _, [_patterns, body]}), do: [body]
+  defp without_reading({:<-, _, [_pattern, value]}), do: [value]
+  defp without_reading({:=, _, [_pattern, value]}), do: [value]
+  defp without_reading({:match?, _, [_pattern, value]}), do: [value]
+  defp without_reading({:in, _, [_binding, {:__aliases__, _, @entry}]}), do: :query
+  defp without_reading({{:., _, [{:__aliases__, _, @entry}, :operations]}, _, []}), do: :read
+  defp without_reading(node), do: node
 end
