@@ -84,7 +84,8 @@ defmodule PortfolixirWeb.Browser.WidgetAnatomyTest do
   #   hairline above and below it, 18 px at its sides.
   # - A headline figure at the size its kind asks for: 28, 34 or 24 px, on
   #   the phone 28, 30 or 22 px. The bar under comparable figures drawn at
-  #   every width, on the phone too (the owner's word of 2026-11-25).
+  #   every width, on the phone too (the owner's word of 2026-11-25), its fill
+  #   as wide as its share.
   # - In the edit mode at 1200 and 834 px every widget's outline dashed and its
   #   handle, × and size switch inside its cell.
   test "every widget in every size keeps the anatomy on one surface", %{
@@ -141,7 +142,7 @@ defmodule PortfolixirWeb.Browser.WidgetAnatomyTest do
   # - A 12 px gap in the wide grid: named as not the hairline.
   # - The handle drawn above its cell in the edit mode: named.
   # - A widget without its hairline, one with 8 px inside, a headline figure
-  #   at 31 px and a hidden bar: each named.
+  #   at 31 px, a hidden bar and a bar whose fill is hidden: each named.
   test "the walk names a wrapped head, a cut figure, a warning box, a card border, a gap and a handle outside its cell",
        %{base_url: base_url, dashboards: [dashboard | _more]} do
     result = run!(base_url, dashboard, "attack")
@@ -173,7 +174,8 @@ defmodule PortfolixirWeb.Browser.WidgetAnatomyTest do
             "draws no hairline",
             "'s content stands 8px 8px 8px 8px from its edge",
             "sets its s figure at 31 px",
-            "hides the bar under a figure"
+            "hides the bar under a figure",
+            "hides the bar under a figure: Balken ohne Füllung"
           ] do
         assert Enum.any?(caught, &(&1 =~ broken)), broken <> ": " <> inspect(caught)
       end

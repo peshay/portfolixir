@@ -43,7 +43,7 @@
 // data note into a widget, a card border on one widget, a kind's headline at
 // 31 px and a 12 px gap in the grid (wide), and the handle above its cell; a
 // widget without its hairline and with less room inside, a headline figure at
-// 31 px and a bar hidden; each must be named.
+// 31 px, a bar and a bar's fill hidden; each must be named.
 //
 // Prints one JSON object on stdout: {"ok": true, ...} or {"ok": false,
 // "error": "..."}; the exit status is 0 either way unless the browser
@@ -288,7 +288,8 @@ function measure(page) {
 
         // The headline figures (`Widget.figure/1`), each with its size's
         // name; and the bars under comparable figures (`Widget.bar/1`) whose
-        // row is drawn, a bar without a figure left out.
+        // row is drawn, a bar without a figure left out: the track with its
+        // height, and in it the fill as wide as its share of it.
         const headlines = Array.from(w.querySelectorAll(".widget-figure__value"))
           .filter(shown)
           .map((f) => ({
@@ -298,8 +299,19 @@ function measure(page) {
           }));
         const bars = Array.from(w.querySelectorAll(".widget-bar:not(.is-none)"))
           .filter((bar) => shown(bar.closest(".widget-row, tr, li") || bar.parentElement))
-          .map((bar) => ({ shown: shown(bar) && rect(bar).width >= 8 && rect(bar).height >= 4, row: bar.closest(".widget-row, tr, li") }))
-          .map(({ shown: seen, row }) => ({ seen, row: row ? row.textContent.replace(/\s+/g, " ").trim().slice(0, 40) : "" }));
+          .map((bar) => {
+            const seen = (el, width) =>
+              el.checkVisibility({ opacityProperty: true, visibilityProperty: true }) &&
+              rect(el).height >= 4 &&
+              rect(el).width >= width &&
+              !/^(transparent|rgba\(.*, 0\))$/.test(getComputedStyle(el).backgroundColor);
+            const fill = bar.querySelector(".widget-bar__fill");
+            const row = bar.closest(".widget-row, tr, li");
+            return {
+              seen: seen(bar, 8) && (!fill || seen(fill, (0.9 * rect(bar).width * parseFloat(fill.style.width)) / 100)),
+              row: row ? row.textContent.replace(/\s+/g, " ").trim().slice(0, 40) : ""
+            };
+          });
 
         // A chart's SVG in a widget (the S32 closing act: the cycle chart's
         // labels stood at 10.4 units, 9 CSS px, in „Krypto Lover“'s XL):
@@ -685,7 +697,7 @@ function breakEach(page, viewport) {
     second.appendChild(chart);
     second.style.border = "1px solid red";
     // The third widget without its hairline and with less room inside, a
-    // headline figure at 31 px and the first bar hidden.
+    // headline figure at 31 px, the first bar hidden and the last one's fill.
     widgets[2].style.boxShadow = "none";
     widgets[2].style.padding = "8px";
     const headline = document.createElement("div");
@@ -693,6 +705,9 @@ function breakEach(page, viewport) {
     headline.innerHTML = "<span class='widget-figure__value num' style='font-size: 31px'>31,00 EUR</span>";
     widgets[2].appendChild(headline);
     document.querySelector("#dashboard-grid .widget-bar:not(.is-none)").style.display = "none";
+    const lastFill = Array.from(document.querySelectorAll("#dashboard-grid .widget-row .widget-bar__fill")).filter((el) => el.checkVisibility()).pop();
+    lastFill.style.opacity = "0";
+    lastFill.closest(".widget-row").prepend("Balken ohne Füllung ");
     if (wide) {
       document.querySelector("#dashboard-grid").style.gap = "12px";
       // A fourth widget's title too long for its tile (it wraps), a
