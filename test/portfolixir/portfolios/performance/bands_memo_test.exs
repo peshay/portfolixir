@@ -109,11 +109,13 @@ defmodule Portfolixir.Portfolios.Performance.BandsMemoTest do
   # - The bands' walk fills no walk analytic and no contribution table.
   test "every request's bands are remembered, each under its own entry" do
     w = world!()
-    view = view_over!([w.world.depot], [w.world.cash])
+    depot_alone = view_over!([w.world.depot], [])
+    cash_alone = view_over!([], [w.world.cash])
 
     requests = [
       [period: "3y"],
-      [period: "3y", view: view.id],
+      [period: "3y", view: depot_alone.id],
+      [period: "3y", view: cash_alone.id],
       [period: "3y", today: ~D[2026-06-29]],
       [period: "1y"],
       [period: "max"],

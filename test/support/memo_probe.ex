@@ -12,14 +12,22 @@ defmodule Portfolixir.MemoProbe do
   @spec entries() :: %{atom() => pos_integer()}
   def entries, do: Enum.frequencies_by(:ets.tab2list(Memo), &elem(elem(&1, 0), 0))
 
-  @doc "Marks every answer the memo holds."
+  @doc """
+  Marks every answer the memo holds; a benchmark comparison stands there
+  beside the instant of its walk, so its mark goes on the comparison.
+  """
   @spec mark!() :: :ok
   def mark! do
     for {key, answer, as_of, _stored} <- :ets.tab2list(Memo),
-        do: Memo.put(key, Map.put(answer, __MODULE__, true), as_of)
+        do: Memo.put(key, marked(answer), as_of)
 
     :ok
   end
+
+  defp marked(%{walk: _instant, comparison: comparison} = kept),
+    do: %{kept | comparison: marked(comparison)}
+
+  defp marked(answer), do: Map.put(answer, __MODULE__, true)
 
   @doc "Whether `answer` is one `mark!/0` marked."
   @spec marked?(map()) :: boolean()

@@ -5,6 +5,8 @@ defmodule Portfolixir.Portfolios.Performance.BenchmarkMemoTest do
   # a comparison built from a superseded walk must never be served as fresh.
   use Portfolixir.DataCase, async: false
 
+  import Portfolixir.Assertions, only: [assert_decimal: 2]
+
   import Portfolixir.WorldFixtures,
     only: [base_world: 1, create_security!: 1, deposit!: 3, put_quotes!: 2]
 
@@ -12,11 +14,13 @@ defmodule Portfolixir.Portfolios.Performance.BenchmarkMemoTest do
   alias Portfolixir.Catalog
   alias Portfolixir.Derived.Memo
   alias Portfolixir.DerivedConfig
+  alias Portfolixir.MemoProbe
   alias Portfolixir.Portfolios.Performance
   alias Portfolixir.Portfolios.Performance.Benchmark
 
   setup do
     Memo.reset()
+    on_exit(&Memo.reset/0)
     DerivedConfig.enable!(lifetimes: [])
     :ok
   end
@@ -83,6 +87,17 @@ defmodule Portfolixir.Portfolios.Performance.BenchmarkMemoTest do
     assert reloaded.stale == false
   end
 
+  # User story (ADR-0046 §5, ADR-0039 §4):
+  # As a local portfolio maintainer comparing with a fund I never held,
+  # I want the comparison remembered until a write that moves it,
+  # so that it opens at once and still shows the fund's newest close.
+  #
+  # Acceptance criteria:
+  # - 1000 paid in on the first day buys the fund at 100, its close on the last
+  #   day too: a savings plan worth 1000. The same read again is the remembered
+  #   answer, unchanged.
+  # - The fund's last close corrected to 120 is in the next read: it is
+  #   computed again and reads 1200.
   test "a quote write for a benchmark the portfolio never held invalidates the memoised comparison" do
     world = base_world(name: "M2", cash_name: "M2 Cash", depot_name: "M2 Depot")
     deposit!(world, "1000", ~D[2026-01-01])
@@ -90,22 +105,26 @@ defmodule Portfolixir.Portfolios.Performance.BenchmarkMemoTest do
     {:ok, bench} = Catalog.update_security(Actor.owner_ui(), bench, %{is_benchmark: true})
     put_quotes!(bench, [{~D[2026-01-01], "100"}, {~D[2026-01-10], "100"}])
 
-    {:ok, first} =
-      Benchmark.for_portfolio(world.portfolio.id, {:security, bench}, today: ~D[2026-01-10])
+    read = fn ->
+      {:ok, comparison} =
+        Benchmark.for_portfolio(world.portfolio.id, {:security, bench}, today: ~D[2026-01-10])
 
-    assert Decimal.equal?(first.savings_plan.benchmark_end_value, d("1000"))
-    # The same read again is served from the memo with the same figures.
-    {:ok, again} =
-      Benchmark.for_portfolio(world.portfolio.id, {:security, bench}, today: ~D[2026-01-10])
+      comparison
+    end
 
-    assert Decimal.equal?(again.savings_plan.benchmark_end_value, d("1000"))
+    first = read.()
+    assert_decimal(first.savings_plan.benchmark_end_value, "1000")
+
+    MemoProbe.mark!()
+    again = read.()
+    assert MemoProbe.marked?(again), "computed again"
+    assert MemoProbe.unmarked(again) == first
 
     put_quotes!(bench, [{~D[2026-01-10], "120"}])
 
-    {:ok, second} =
-      Benchmark.for_portfolio(world.portfolio.id, {:security, bench}, today: ~D[2026-01-10])
-
-    assert Decimal.equal?(second.savings_plan.benchmark_end_value, d("1200"))
+    second = read.()
+    refute MemoProbe.marked?(second), "the remembered comparison outlived the quote"
+    assert_decimal(second.savings_plan.benchmark_end_value, "1200")
   end
 
   # User story (Sprint 24 B1; ADR-0046, amended 2026-11-04; ADR-0039 C4):

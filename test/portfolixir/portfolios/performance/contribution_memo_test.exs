@@ -44,8 +44,8 @@ defmodule Portfolixir.Portfolios.Performance.ContributionMemoTest do
   #   for the request.
   # - A fixed-period read is remembered under its own entry per walk end
   #   date, period and view, and per base currency across portfolios: the
-  #   first read of each is computed, never another's answer, and the
-  #   repeated read is the remembered one.
+  #   first read of each is computed, never another's answer, another view's
+  #   included, and the repeated read is the remembered one.
   # - A ledger write is in the next read: one more share at 105, the newest
   #   price, so 6 x 105 - 605 = 25 after 5 x 110 - 500 = 50.
   # - A custom range is computed on every read and never remembered (the
@@ -59,7 +59,8 @@ defmodule Portfolixir.Portfolios.Performance.ContributionMemoTest do
     put_quotes!(fund, [{~D[2026-01-05], "100"}, {~D[2026-03-02], "110"}])
 
     put_rate!("USD", ~D[2026-01-02], "1.25")
-    view = view_over!([world.depot], [world.cash])
+    depot_alone = view_over!([world.depot], [])
+    cash_alone = view_over!([], [world.cash])
 
     ytd = [period: "ytd", today: @today]
 
@@ -68,7 +69,8 @@ defmodule Portfolixir.Portfolios.Performance.ContributionMemoTest do
       [period: "max", today: @today],
       [period: {:year, 2026}, today: @today],
       [period: "ytd", today: ~D[2026-06-29]],
-      [period: "ytd", today: @today, view: view.id]
+      [period: "ytd", today: @today, view: depot_alone.id],
+      [period: "ytd", today: @today, view: cash_alone.id]
     ]
 
     scopes = [
