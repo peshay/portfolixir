@@ -5,17 +5,22 @@ defmodule Portfolixir.Tax.Budget do
   `today`), no config.
 
       allowance_remaining  = allowance_granted − allowance_used
-      tax_free_trim_budget = loss_pot_equities + allowance_remaining
+      tax_free_trim_budget = loss_pot_equities + loss_pot_other + allowance_remaining
 
   `tax_free_trim_budget` is the number this feature exists for: the volume of
   realised **equity** gain still free of Kapitalertragsteuer at that
-  institution. Two honesty rules bind its presentation, and both are encoded
-  here rather than left to the caller:
+  institution. Both loss pots count (amendment of 2026-12-24): of their losses,
+  section 20(6) EStG restricts only those from shares, so the general pot
+  offsets a gain from shares too. That rule was read in commentaries and not
+  confirmed by a tax adviser; `computation_basis/0` and the Tax page say so.
+
+  Two honesty rules bind the figure's presentation, and both are encoded here
+  rather than left to the caller:
 
   - it is always stated **with its `as_of` date**, and `stale?/2` marks it once
-    a later day exists in which investment income can have landed — the
-    allowance is consumed chronologically by dividends and interest, so the
-    remaining allowance decays with no action by the maintainer;
+    a later day exists in which investment income can have landed — dividends
+    and interest consume the general loss pot and the allowance
+    chronologically, so both decay with no action by the maintainer;
   - it is a **decision input, never an instruction**. The ADR-0023 boundary
     holds unchanged: nothing here creates, stores or transmits an order.
 
@@ -51,13 +56,41 @@ defmodule Portfolixir.Tax.Budget do
   end
 
   @doc """
-  Unused equity-loss volume plus the remaining allowance: the realised equity
-  gain still free of Kapitalertragsteuer at that institution, as of the
-  statement's date.
+  Both unused loss pots plus the remaining allowance: the realised equity gain
+  still free of Kapitalertragsteuer at that institution, as of the statement's
+  date.
   """
   @spec tax_free_trim_budget(StatementSnapshot.t()) :: Decimal.t()
   def tax_free_trim_budget(%StatementSnapshot{} = snapshot) do
-    Decimal.add(snapshot.loss_pot_equities, allowance_remaining(snapshot))
+    snapshot.loss_pot_equities
+    |> Decimal.add(snapshot.loss_pot_other)
+    |> Decimal.add(allowance_remaining(snapshot))
+  end
+
+  @doc """
+  What the roll-up's `tax_free_trim_budget` is computed from, for the payloads
+  that carry it: its formula, its input, its window, what a gap does to it and
+  the reading of the law it rests on (ADR-0031, amendment of 2026-12-24).
+  """
+  @spec computation_basis() :: %{atom() => String.t()}
+  def computation_basis do
+    %{
+      tax_free_trim_budget:
+        "loss_pot_equities + loss_pot_other + allowance_remaining: the realised equity " <>
+          "gain still free of Kapitalertragsteuer",
+      input_series:
+        "the latest recorded statement of each institution for the holder and tax_year, " <>
+          "its recorded amounts summed; nothing is derived from holdings or trades",
+      window: "the tax_year, each statement as of its own date; as_of is the oldest of them",
+      gaps:
+        "an institution in missing_institutions has no statement and adds nothing " <>
+          "(complete is then false); a booking after a statement is not taken off, " <>
+          "staleness counts those after as_of",
+      assumptions:
+        "of the losses in the two pots, section 20(6) EStG restricts only those from " <>
+          "shares, so the general pot (loss_pot_other) offsets a gain from shares too; " <>
+          "read in commentaries, not confirmed by a tax adviser"
+    }
   end
 
   @doc """

@@ -2977,7 +2977,8 @@ defmodule PortfolixirWeb.Api.V1.JSON do
   covers, which of them rest on a statement the agent recorded or corrected
   last (`agent_institutions`, K12), and whether it is complete: a configured allowance order with no
   snapshot for the year makes the sum a partial picture, and it says so rather
-  than presenting a confident total.
+  than presenting a confident total. `computation_basis` states what the budget
+  adds up and the reading of the law it rests on.
   """
   def tax_trim_budget(summary, opts \\ []) do
     %{
@@ -2995,7 +2996,8 @@ defmodule PortfolixirWeb.Api.V1.JSON do
       allowance_ceiling: decimal(summary.allowance_ceiling),
       complete: summary.complete?,
       missing_institutions: summary.missing_institutions,
-      staleness: tax_staleness(Keyword.get(opts, :staleness))
+      staleness: tax_staleness(Keyword.get(opts, :staleness)),
+      computation_basis: TaxBudget.computation_basis()
     }
   end
 

@@ -4561,7 +4561,8 @@ under "Transactions and Holdings" above.)
 - `GET /api/v1/tax/statement_snapshots` lists recorded statements (optional
   `holder`, `institution`, `tax_year`), newest `as_of` first. Each row carries
   the eleven recorded figures plus `allowance_remaining`,
-  `tax_free_trim_budget`, `expected_capital_gains_tax`, the `as_of` they rest
+  `tax_free_trim_budget` (`loss_pot_equities` + `loss_pot_other` +
+  `allowance_remaining`), `expected_capital_gains_tax`, the `as_of` they rest
   on, a `stale` flag, and the advisory `findings`. Each row also carries the
   activity-aware `staleness` assessment (#667): staleness as a function of
   activity, not only of the calendar. It states its own computation basis —
@@ -4598,9 +4599,15 @@ under "Transactions and Holdings" above.)
   authors existed take what their journaled creation and last correction
   name, `null` without one.
 - `GET /api/v1/tax/trim_budget` rolls the latest statement per institution up
-  to one holder and year (required `holder` and `tax_year`); institutions are
-  grouped by the database's case fold, so a later statement under another
-  case spelling of one bank replaces the earlier one. It reports which
+  to one holder and year (required `holder` and `tax_year`).
+  `tax_free_trim_budget` is `loss_pot_equities` + `loss_pot_other` +
+  `allowance_remaining`: `"0"`, `"300"` and `"1000"` answer `"1300"`. The
+  general pot counts because section 20(6) EStG restricts only losses from
+  shares (ADR-0031, amendment of 2026-12-24); `computation_basis` states the
+  formula, its `input_series`, `window` and `gaps`, and under `assumptions`
+  that this rule was read in commentaries and not confirmed by a tax adviser.
+  Institutions are grouped by the database's case fold, so a later statement
+  under another case spelling of one bank replaces the earlier one. It reports which
   `institutions` it covers, which of them rest on a statement the agent
   recorded or corrected last (`agent_institutions`, K12), the `as_of` of its
   **oldest** component, the
@@ -4895,7 +4902,8 @@ church tax withheld at a zero church-tax rate.
   `≥ 5 pp` on screen is `min_drift=0.05` here. `tax_context=true` (#667) additionally attaches the current-year
   tax-free trim budgets — one entry per holder identity with recorded
   statements (case spellings of one taxpayer are one entry),
-  each with its activity-aware `staleness` — so the tax headroom is
+  each the answer of `GET /api/v1/tax/trim_budget` for that holder, with its
+  `computation_basis` and activity-aware `staleness` — so the tax headroom is
   readable where the trim decision is made; the block states that it rolls
   up per `(holder, tax_year)` across institutions and is never scoped to
   the portfolio or view.

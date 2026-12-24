@@ -56,8 +56,14 @@ defmodule PortfolixirWeb.Api.V1.Contract do
             "#1669 (ADR-0053, amendment of 2026-12-24): a trade booked in its cash " <>
               "account's currency while its security has another one states its settlement " <>
               "with its cash when a figure of it changes, and the cash-mismatch read lists " <>
-              "such rows. No endpoint or tool is added; no stored booking is touched."
+              "such rows. No endpoint or tool is added; no stored booking is touched.",
             # --- #1669 end ---
+            # --- test review C-119 begin ---
+            "The test review, C-119 (ADR-0031, amendment of 2026-12-24): the tax-free trim " <>
+              "budget counts the general loss pot beside the equity loss pot and the " <>
+              "allowance that is left. The figure rises by loss_pot_other wherever it is " <>
+              "read; no endpoint or tool is added and no stored statement is touched."
+            # --- test review C-119 end ---
           ],
           " "
         ),
@@ -75,8 +81,22 @@ defmodule PortfolixirWeb.Api.V1.Contract do
           "answers 422 errors.gross_amount as on a one-currency trade",
         "GET /api/v1/transactions/cash_mismatch (portfolixir.transactions.cash_mismatch), " <>
           "no field added: it lists such trades too, whose settlement_amount kept them off " <>
-          "it; note and remedy say so"
+          "it; note and remedy say so",
         # --- #1669 end ---
+        # --- test review C-119 begin ---
+        "GET /api/v1/tax/trim_budget (portfolixir.tax_snapshots.trim_budget, whose " <>
+          "description says the same) and tax_context.trim_budgets of GET " <>
+          "/api/v1/portfolios/:portfolio_id/allocation?tax_context=true " <>
+          "(portfolixir.portfolios.allocation): tax_free_trim_budget is loss_pot_equities + " <>
+          "loss_pot_other + allowance_remaining, where it left loss_pot_other out, so 1000 " <>
+          "of allowance left, 0 and 300 in the pots answer 1300, where they answered 1000. " <>
+          "Added: computation_basis, which states that formula, its input, window and gaps, " <>
+          "and the reading of section 20(6) EStG it rests on",
+        "GET, POST, PATCH and DELETE /api/v1/tax/statement_snapshots and GET " <>
+          "/api/v1/tax/statement_snapshots/:id (portfolixir.tax_snapshots.list, .get, " <>
+          ".create, .update and .delete), no field added: each statement's " <>
+          "tax_free_trim_budget counts its loss_pot_other the same way"
+        # --- test review C-119 end ---
       ],
       removed_endpoints: [],
       removed_tools: [],

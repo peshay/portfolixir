@@ -4523,12 +4523,13 @@ msgstr ""
 msgid "Loss carry-forward"
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard/widgets/tax_budget.ex:200
+#: lib/portfolixir_web/live/dashboard/widgets/tax_budget.ex:202
 #: lib/portfolixir_web/live/dashboard/widgets/tax_statements.ex:204
 #, elixir-autogen, elixir-format
 msgid "Loss pot, equities"
 msgstr ""
 
+#: lib/portfolixir_web/live/dashboard/widgets/tax_budget.ex:206
 #: lib/portfolixir_web/live/dashboard/widgets/tax_statements.ex:205
 #, elixir-autogen, elixir-format
 msgid "Loss pot, other"
@@ -4669,7 +4670,7 @@ msgstr ""
 msgid "file name: %{name}; stored name kept"
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard/widgets/tax_budget.ex:192
+#: lib/portfolixir_web/live/dashboard/widgets/tax_budget.ex:194
 #, elixir-autogen, elixir-format
 msgid "These pots are transcribed from the broker statement, never computed from the ledger. Not for want of FIFO — lots are matched FIFO already, on the trade list — but that yields a gross gain, and a gross gain is not a tax pot. Teilfreistellung, Vorabpauschale, chronological allowance consumption and prior-year carry-forward are absent from transaction data, and the pots are kept per institution. The statement remains the authority. This is not tax advice."
 msgstr ""
@@ -5172,14 +5173,14 @@ msgstr ""
 msgid "Start/end value, return and flows per period — the chart, summarised."
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard/widgets/tax_budget.ex:224
+#: lib/portfolixir_web/live/dashboard/widgets/tax_budget.ex:230
 #, elixir-autogen, elixir-format
 msgid "Stale — %{count} tax-relevant booking since the statement date consumes pots or allowance."
 msgid_plural "Stale — %{count} tax-relevant bookings since the statement date consume pots or allowance."
 msgstr[0] ""
 msgstr[1] ""
 
-#: lib/portfolixir_web/live/dashboard/widgets/tax_budget.ex:233
+#: lib/portfolixir_web/live/dashboard/widgets/tax_budget.ex:239
 #, elixir-autogen, elixir-format
 msgid "Stale — the statement is %{days} days old."
 msgstr ""
@@ -5547,7 +5548,7 @@ msgstr ""
 #: lib/portfolixir_web/live/dashboard/widgets/prediction_calibration.ex:173
 #: lib/portfolixir_web/live/dashboard/widgets/prediction_calibration.ex:484
 #: lib/portfolixir_web/live/dashboard/widgets/prediction_calibration.ex:494
-#: lib/portfolixir_web/live/dashboard/widgets/tax_budget.ex:246
+#: lib/portfolixir_web/live/dashboard/widgets/tax_budget.ex:252
 #: lib/portfolixir_web/live/dashboard/widgets/tax_statements.ex:311
 #: lib/portfolixir_web/live/journal/row.ex:69
 #: lib/portfolixir_web/live/portfolio_accounts/merge_records.ex:394
@@ -6298,7 +6299,7 @@ msgstr ""
 msgid "Record an allowance order"
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard/widgets/tax_budget.ex:204
+#: lib/portfolixir_web/live/dashboard/widgets/tax_budget.ex:210
 #, elixir-autogen, elixir-format
 msgid "Remaining allowance"
 msgstr ""
@@ -6308,7 +6309,7 @@ msgstr ""
 msgid "Statement actions"
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard/widgets/tax_budget.ex:212
+#: lib/portfolixir_web/live/dashboard/widgets/tax_budget.ex:218
 #, elixir-autogen, elixir-format
 msgid "Statutory ceiling %{year}"
 msgstr ""
@@ -6318,7 +6319,7 @@ msgstr ""
 msgid "Tax year %{year}"
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard/widgets/tax_budget.ex:208
+#: lib/portfolixir_web/live/dashboard/widgets/tax_budget.ex:214
 #, elixir-autogen, elixir-format
 msgid "Trim budget"
 msgstr ""
@@ -21066,7 +21067,7 @@ msgctxt "row pair"
 msgid "Start (%{currency})"
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard/widgets/tax_budget.ex:299
+#: lib/portfolixir_web/live/dashboard/widgets/tax_budget.ex:305
 #, elixir-autogen, elixir-format
 msgid "Couldn't load the tax budget."
 msgstr ""
@@ -21076,14 +21077,9 @@ msgstr ""
 msgid "Record a new statement →"
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard/widgets/tax_budget.ex:303
+#: lib/portfolixir_web/live/dashboard/widgets/tax_budget.ex:309
 #, elixir-autogen, elixir-format
 msgid "Tax year %{year} · %{holder} · whatever the view"
-msgstr ""
-
-#: lib/portfolixir_web/live/dashboard/widgets/tax_budget.ex:283
-#, elixir-autogen, elixir-format
-msgid "The roll-up of GET /api/v1/tax/trim_budget for the taxpayer and tax year switched here: the latest recorded statement of each institution, summed. The budget is the equities loss pot plus the remaining allowance, stated with the statement date it rests on; it is transcribed from the statements, never computed from the ledger."
 msgstr ""
 
 #: lib/portfolixir/dashboards/widgets.ex:1176
@@ -21369,4 +21365,14 @@ msgstr ""
 #: lib/portfolixir_web/live/transaction_management_live.ex:3368
 #, elixir-autogen, elixir-format
 msgid "The trade before fees and taxes."
+msgstr ""
+
+#: lib/portfolixir_web/live/dashboard/widgets/tax_budget.ex:192
+#, elixir-autogen, elixir-format
+msgid "The budget is both loss pots plus the remaining allowance: only losses from shares are restricted to gains from shares (section 20(6) EStG). That rule was read in commentaries, not confirmed by a tax adviser."
+msgstr ""
+
+#: lib/portfolixir_web/live/dashboard/widgets/tax_budget.ex:289
+#, elixir-autogen, elixir-format
+msgid "The roll-up of GET /api/v1/tax/trim_budget for the taxpayer and tax year switched here: the latest recorded statement of each institution, summed. The budget is both loss pots plus the remaining allowance, stated with the statement date it rests on; it is transcribed from the statements, never computed from the ledger."
 msgstr ""

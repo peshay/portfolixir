@@ -1110,9 +1110,9 @@ The budget section of the Tax page: how much you could realise in gains
 this tax year without tax, read from the recorded statements of one
 taxpayer and one tax year — the budget as a meter with the allowance used
 of granted, the as-of date and the institutions it covers, and beside it
-its composition: the equities loss pot, the remaining allowance, the
-budget and the statutory ceiling. It is recorded from a bank's statement,
-not derived, and it is a figure with its terms, not a recommendation to
+its composition: the equities loss pot, the general loss pot ("Loss pot,
+other"), the remaining allowance, the budget and the statutory ceiling. It
+is recorded from a bank's statement, not derived, and it is a figure with its terms, not a recommendation to
 sell. **The taxpayer and the tax year are the widget's own switches** in
 its head: it opens where the Tax page opens (the first taxpayer with a
 statement and last year), a switch is kept while the page is open and

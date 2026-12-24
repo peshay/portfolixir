@@ -86,8 +86,8 @@ defmodule PortfolixirWeb.Api.V1.TaxSnapshotController do
 
   @doc """
   The per-holder roll-up for a tax year (ADR-0031 §5): the latest statement per
-  institution, summed, with the institutions it covers and whether the picture
-  is complete.
+  institution, summed, with the institutions it covers, whether the picture is
+  complete and what the budget is computed from.
   """
   def trim_budget(conn, params) do
     with {:ok, %{"holder" => holder}} when is_binary(holder) <-

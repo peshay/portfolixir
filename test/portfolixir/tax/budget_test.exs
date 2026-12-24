@@ -1,6 +1,8 @@
 defmodule Portfolixir.Tax.BudgetTest do
   use Portfolixir.DataCase, async: true
 
+  import Portfolixir.Assertions, only: [assert_decimal: 3]
+
   alias Portfolixir.Actor
   alias Portfolixir.Tax
   alias Portfolixir.Tax.Budget
@@ -12,7 +14,10 @@ defmodule Portfolixir.Tax.BudgetTest do
   #
   # Acceptance criteria:
   # - allowance_remaining = granted - used; trim budget = equity loss pot +
-  #   allowance_remaining.
+  #   general loss pot + allowance_remaining: section 20(6) EStG restricts
+  #   only losses from shares, so the general pot offsets a gain from shares
+  #   too (ADR-0031, amendment of 2026-12-24).
+  # - The general pot counts in full, whatever the other two parts are.
   # - The figure is marked stale once a later day exists in which investment
   #   income can have landed.
   # - The roll-up states which institutions it covers and marks itself
@@ -47,16 +52,30 @@ defmodule Portfolixir.Tax.BudgetTest do
     snapshot
   end
 
-  test "the trim budget is the equity loss pot plus the remaining allowance" do
-    snapshot =
-      record("Budget Bank", %{
-        allowance_granted: Decimal.new("1000.00"),
-        allowance_used: Decimal.new("400.00"),
-        loss_pot_equities: Decimal.new("2500.00")
-      })
+  test "the trim budget is both loss pots plus the remaining allowance" do
+    # row, {granted, used, equity pot, general pot}, remaining, budget
+    rows = [
+      {"the decision's example", {"1000.00", "0", "0", "300.00"}, "1000.00", "1300.00"},
+      {"an equity pot alone", {"1000.00", "400.00", "2500.00", "0"}, "600.00", "3100.00"},
+      {"all three parts", {"1000.00", "400.00", "2500.00", "120.50"}, "600.00", "3220.50"},
+      {"no allowance left", {"1000.00", "1000.00", "0", "300.00"}, "0", "300.00"},
+      {"nothing recorded", {"0", "0", "0", "0"}, "0", "0"}
+    ]
 
-    assert Decimal.equal?(Budget.allowance_remaining(snapshot), Decimal.new("600.00"))
-    assert Decimal.equal?(Budget.tax_free_trim_budget(snapshot), Decimal.new("3100.00"))
+    for {{row, {granted, used, equities, other}, remaining, budget}, index} <-
+          Enum.with_index(rows) do
+      snapshot =
+        record("Budget Bank", %{
+          as_of: Date.add(~D[2025-12-01], index),
+          allowance_granted: Decimal.new(granted),
+          allowance_used: Decimal.new(used),
+          loss_pot_equities: Decimal.new(equities),
+          loss_pot_other: Decimal.new(other)
+        })
+
+      assert_decimal(Budget.allowance_remaining(snapshot), remaining, row)
+      assert_decimal(Budget.tax_free_trim_budget(snapshot), budget, row)
+    end
   end
 
   # The allowance is consumed chronologically by dividends and interest, so it
@@ -72,21 +91,24 @@ defmodule Portfolixir.Tax.BudgetTest do
     record("Bank A", %{
       as_of: ~D[2025-06-30],
       allowance_granted: Decimal.new("500.00"),
-      loss_pot_equities: Decimal.new("100.00")
+      loss_pot_equities: Decimal.new("100.00"),
+      loss_pot_other: Decimal.new("40.00")
     })
 
     record("Bank A", %{
       as_of: ~D[2025-12-31],
       allowance_granted: Decimal.new("500.00"),
       allowance_used: Decimal.new("200.00"),
-      loss_pot_equities: Decimal.new("1000.00")
+      loss_pot_equities: Decimal.new("1000.00"),
+      loss_pot_other: Decimal.new("30.00")
     })
 
     record("Bank B", %{
       as_of: ~D[2025-11-30],
       allowance_granted: Decimal.new("500.00"),
       allowance_used: Decimal.new("500.00"),
-      loss_pot_equities: Decimal.new("250.00")
+      loss_pot_equities: Decimal.new("250.00"),
+      loss_pot_other: Decimal.new("20.00")
     })
 
     summary = Tax.holder_summary("Owner", 2025)
@@ -94,8 +116,9 @@ defmodule Portfolixir.Tax.BudgetTest do
     assert summary.institutions == ["Bank A", "Bank B"]
     # Only the latest per institution: Bank A's June row does not double-count.
     assert Decimal.equal?(summary.loss_pot_equities, Decimal.new("1250.00"))
+    assert Decimal.equal?(summary.loss_pot_other, Decimal.new("50.00"))
     assert Decimal.equal?(summary.allowance_remaining, Decimal.new("300.00"))
-    assert Decimal.equal?(summary.tax_free_trim_budget, Decimal.new("1550.00"))
+    assert Decimal.equal?(summary.tax_free_trim_budget, Decimal.new("1600.00"))
     assert Decimal.equal?(summary.allowance_ceiling, Decimal.new("1000.00"))
 
     # As current as its OLDEST component, not its newest.

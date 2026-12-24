@@ -190,6 +190,8 @@ defmodule PortfolixirWeb.Dashboard.Widgets.TaxBudget do
             <summary aria-label={gettext("About this figure")}>ⓘ</summary>
             <p role="tooltip">
               <%= gettext(
+                "The budget is both loss pots plus the remaining allowance: only losses from shares are restricted to gains from shares (section 20(6) EStG). That rule was read in commentaries, not confirmed by a tax adviser."
+              ) %><br /><br /><%= gettext(
                 "These pots are transcribed from the broker statement, never computed from the ledger. Not for want of FIFO — lots are matched FIFO already, on the trade list — but that yields a gross gain, and a gross gain is not a tax pot. Teilfreistellung, Vorabpauschale, chronological allowance consumption and prior-year carry-forward are absent from transaction data, and the pots are kept per institution. The statement remains the authority. This is not tax advice."
               ) %>
             </p>
@@ -199,6 +201,10 @@ defmodule PortfolixirWeb.Dashboard.Widgets.TaxBudget do
           <div data-figure="loss_pot_equities">
             <dt><%= gettext("Loss pot, equities") %></dt>
             <dd><%= Format.money(@summary.loss_pot_equities) %></dd>
+          </div>
+          <div data-figure="loss_pot_other">
+            <dt><%= gettext("Loss pot, other") %></dt>
+            <dd><%= Format.money(@summary.loss_pot_other) %></dd>
           </div>
           <div data-figure="allowance_remaining">
             <dt><%= gettext("Remaining allowance") %></dt>
@@ -281,7 +287,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.TaxBudget do
     >
       <:info>
         <%= gettext(
-          "The roll-up of GET /api/v1/tax/trim_budget for the taxpayer and tax year switched here: the latest recorded statement of each institution, summed. The budget is the equities loss pot plus the remaining allowance, stated with the statement date it rests on; it is transcribed from the statements, never computed from the ledger."
+          "The roll-up of GET /api/v1/tax/trim_budget for the taxpayer and tax year switched here: the latest recorded statement of each institution, summed. The budget is both loss pots plus the remaining allowance, stated with the statement date it rests on; it is transcribed from the statements, never computed from the ledger."
         ) %>
       </:info>
       <:switch>

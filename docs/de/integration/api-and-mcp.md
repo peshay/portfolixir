@@ -5173,9 +5173,10 @@ Beispiel-Payloads für Konten:
   zusätzlich die steuerfreien Trim-Budgets des laufenden Jahres an — ein
   Eintrag je Inhaber-Identität mit erfassten Auszügen (Schreibweisen einer
   Person, die sich nur in Groß- und Kleinschreibung unterscheiden, sind ein
-  Eintrag; Institute werden ebenso abgeglichen), jeweils mit seiner
-  aktivitätsbewussten `staleness` — sodass der Steuer-Spielraum dort lesbar
-  ist, wo die Trim-Entscheidung fällt; der Block benennt, dass er je
+  Eintrag; Institute werden ebenso abgeglichen), jeweils die Antwort von
+  `GET /api/v1/tax/trim_budget` für diesen Inhaber, mit seiner
+  `computation_basis` und seiner aktivitätsbewussten `staleness` — sodass der
+  Steuer-Spielraum dort lesbar ist, wo die Trim-Entscheidung fällt; der Block benennt, dass er je
   `(Inhaber, Steuerjahr)` über Institute rollt und nie auf Portfolio oder
   View eingeschränkt ist.
 - `GET /api/v1/portfolios/:portfolio_id/risk` liefert eine
@@ -5529,7 +5530,8 @@ beschrieben.)
 - `GET /api/v1/tax/statement_snapshots` listet erfasste Bescheinigungen
   (optionales `holder`, `institution`, `tax_year`), das neueste `as_of`
   zuerst. Jede Zeile trägt die elf erfassten Zahlen plus
-  `allowance_remaining`, `tax_free_trim_budget`, `expected_capital_gains_tax`,
+  `allowance_remaining`, `tax_free_trim_budget` (`loss_pot_equities` +
+  `loss_pot_other` + `allowance_remaining`), `expected_capital_gains_tax`,
   das `as_of`, auf dem sie beruhen, ein `stale`-Flag und die beratenden
   `findings`. Jede Zeile trägt außerdem die aktivitätsbewusste
   `staleness`-Bewertung (#667): Veraltung als Funktion der Aktivität, nicht
@@ -5572,7 +5574,14 @@ beschrieben.)
   nennen, `null` ohne einen solchen Eintrag.
 - `GET /api/v1/tax/trim_budget` rollt die jeweils neueste Bescheinigung je
   Institut zu einer Person und einem Jahr auf (Pflichtparameter `holder` und
-  `tax_year`); Institute werden nach der Groß-/Kleinschreibungsfaltung der
+  `tax_year`). `tax_free_trim_budget` ist `loss_pot_equities` +
+  `loss_pot_other` + `allowance_remaining`: `"0"`, `"300"` und `"1000"`
+  ergeben `"1300"`. Der Topf Sonstige zählt, weil § 20 Abs. 6 EStG nur
+  Verluste aus Aktien beschränkt (ADR-0031, Änderung vom 2026-12-24);
+  `computation_basis` nennt die Formel, ihre `input_series`, ihr `window` und
+  ihre `gaps` und unter `assumptions`, dass diese Regel in Kommentaren
+  nachgelesen und nicht von einer Steuerberatung bestätigt ist. Institute
+  werden nach der Groß-/Kleinschreibungsfaltung der
   Datenbank gruppiert, sodass eine spätere Bescheinigung unter einer anderen
   Schreibweise derselben Bank die frühere ersetzt. Die Antwort nennt, welche
   `institutions` sie abdeckt, welche davon auf einer Bescheinigung beruhen,

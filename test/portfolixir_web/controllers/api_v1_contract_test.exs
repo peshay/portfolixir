@@ -57,7 +57,10 @@ defmodule PortfolixirWeb.ApiV1ContractTest do
     assert newest["endpoints"] == [] and newest["tools"] == []
     assert newest["removed_endpoints"] == [] and newest["removed_tools"] == []
 
-    for said <- ["states its settlement with its cash when a figure of it changes"],
+    for said <- [
+          "states its settlement with its cash when a figure of it changes",
+          "the tax-free trim budget counts the general loss pot"
+        ],
         do: assert(newest["summary"] =~ said, said)
 
     for {start, parts} <- [
@@ -67,7 +70,14 @@ defmodule PortfolixirWeb.ApiV1ContractTest do
              "422 on each one left out"
            ]},
           {"GET /api/v1/transactions/cash_mismatch (portfolixir.transactions.cash_mismatch)",
-           ["it lists such trades too"]}
+           ["it lists such trades too"]},
+          {"GET /api/v1/tax/trim_budget (portfolixir.tax_snapshots.trim_budget, ",
+           [
+             "loss_pot_equities + loss_pot_other + allowance_remaining",
+             "Added: computation_basis"
+           ]},
+          {"GET, POST, PATCH and DELETE /api/v1/tax/statement_snapshots ",
+           ["tax_free_trim_budget counts its loss_pot_other the same way"]}
         ] do
       assert [said] = Enum.filter(newest["parameters"], &String.starts_with?(&1, start)), start
       for part <- parts, do: assert(said =~ part, part)

@@ -99,7 +99,8 @@ key is left as it was and named in the upgrade's log, for you to correct or
 remove one of the two on this page. The budget renders as a meter: the remaining amount as the value, the allowance
 utilisation as a fill level with no threshold colouring, the as-of date and
 the covered institutions on the basis line, and the composition — equity loss
-pot, remaining allowance, the statutory ceiling — beside it with an ⓘ for the
+pot, general loss pot ("Loss pot, other"), remaining allowance, the statutory
+ceiling — beside it with an ⓘ for why both pots count and for the
 recorded-not-derived rule. A stale or incomplete budget is a data note beside
 the meter with its remedy inside ("Record a new statement"). The recorded
 statements are a list; each consistency finding is a data note on its row
@@ -114,18 +115,24 @@ corrected · Agent", an allowance order it put carries "· Agent", and the
 basis line names "(Agent)" after each institution whose counted statement is
 the agent's. Your own entries carry no word.
 
-**The trim budget** is the equity loss pot plus the remaining allowance
-(`granted − used`). It is always shown **with its as-of date** and warns
-**stale** only when the staleness is substantiated: when tax-relevant
-bookings dated after the statement consume pots or allowance, or when the
-statement is more than 90 days old. The badge names its reason — a quiet
-ledger keeps an older statement usable instead of permanently flagged.
-Across institutions it rolls up per taxpayer and year — always naming which
-institutions it covers, quoting the as-of of its **oldest** component, and
-marking itself **incomplete** when an institution has a configured
-Freistellungsauftrag but no recorded statement for the year. It is a **decision
-input, never an instruction**: Portfolixir does not place, store or transmit
-orders.
+**The trim budget** is the equity loss pot plus the general loss pot plus the
+remaining allowance (`granted − used`). With 1,000 of allowance left, 0 in the
+equity pot and 300 in the general pot it is 1,300. The general pot counts
+because section 20(6) EStG restricts only losses from shares: they offset
+nothing but gains from shares, while a loss from a fund or a bond offsets a
+gain from shares too (ADR-0031, amendment of 2026-12-24). This rule was read
+in commentaries and has not been confirmed by a tax adviser.
+
+The trim budget is always shown **with its as-of date** and warns **stale**
+only when the staleness is substantiated: when tax-relevant bookings dated
+after the statement consume pots or allowance, or when the statement is more
+than 90 days old. The badge names its reason — a quiet ledger keeps an older
+statement usable instead of permanently flagged. Across institutions it rolls
+up per taxpayer and year — always naming which institutions it covers, quoting
+the as-of of its **oldest** component, and marking itself **incomplete** when
+an institution has a configured Freistellungsauftrag but no recorded statement
+for the year. It is a **decision input, never an instruction**: Portfolixir
+does not place, store or transmit orders.
 
 **Self-checking transcription.** Withholding follows the closed formula of
 § 32d Abs. 1 EStG, so a recorded statement can check its own arithmetic. Two
