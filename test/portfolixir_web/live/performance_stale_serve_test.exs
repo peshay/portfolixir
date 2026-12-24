@@ -2,6 +2,8 @@ defmodule PortfolixirWeb.PerformanceStaleServeTest do
   use PortfolixirWeb.ConnCase, async: false
 
   import Phoenix.LiveViewTest
+  import Portfolixir.DashboardFixtures, only: [dashboard!: 2, stacked: 1]
+  import PortfolixirWeb.PageHelpers, only: [settle: 1, text: 2, texts: 2]
 
   alias Portfolixir.Actor
   alias Portfolixir.Catalog
@@ -11,6 +13,7 @@ defmodule PortfolixirWeb.PerformanceStaleServeTest do
   alias Portfolixir.Ledger
   alias Portfolixir.Portfolios
   alias Portfolixir.Portfolios.Performance
+  alias Portfolixir.Repo
 
   # User story (2026-07-29, ADR-0032 §6, issue #562):
   # As a local portfolio maintainer,
@@ -266,5 +269,87 @@ defmodule PortfolixirWeb.PerformanceStaleServeTest do
     refute html =~ "data-role=\"overview-stale\""
     render_async(view)
     assert render(view) =~ "dashboard-wealth-card"
+  end
+
+  # User story (ADR-0032 §6 and §7, point 5):
+  # As a local portfolio maintainer whose series is being recomputed,
+  # I want a recomputation that fails to say so where the mark stood,
+  # so that a superseded number is never left standing as if it had been
+  # confirmed, and no figure waits for an answer that will not come.
+  #
+  # Acceptance criteria:
+  # - Wealth keeps the superseded series under an alert that it is superseded
+  #   and which data it holds; the mark "Recomputing" is gone, and so is the
+  #   contribution's table, which would answer a figure the badge does not show.
+  # - Without an earlier series Wealth says that the computation failed, and
+  #   no figure of the performance is busy: each is a dash.
+  # - The dashboard drops the last known figure and says that its figures
+  #   could not be loaded; „Performance“ says it in its own tile.
+  describe "a recomputation that fails" do
+    # The failed walk's own report.
+    @describetag :capture_log
+
+    test "is an alert on Wealth, with an earlier series and without", %{conn: conn} do
+      world = seeded_world!()
+      buy!(world, ~D[2024-01-02], "100")
+      supersede!(world)
+      refuse_fresh_walks!()
+      alert = "[data-role='performance-failed'][role='alert']"
+
+      {:ok, page, marked} = live(conn, "/portfolio")
+      assert [_mark] = texts(marked, "[data-role='performance-stale']")
+      settle(page)
+
+      assert text(page, alert) =~
+               ~r/^Recomputation failed\. The shown series is superseded: One booking through 2024-01-02, computed .+\. Reload retries\.$/
+
+      refute has_element?(page, "[data-role='performance-stale']")
+      assert text(page, "[data-role='period-badge']") =~ "(1Y)"
+      assert has_element?(page, "[data-role='contribution-failed']")
+      assert texts(page, "[aria-busy='true']") == []
+
+      Memo.reset()
+
+      {:ok, page, marked} = live(conn, "/portfolio")
+      assert texts(marked, "[data-role='performance-stale']") == []
+      settle(page)
+
+      assert text(page, alert) == "Computation failed. Reload retries."
+      refute has_element?(page, "[data-role='period-badge']")
+      assert texts(page, "#portfolio-kpis strong.stat-empty") == ["—", "—", "—", "—"]
+      assert texts(page, "[data-waits='performance']") == []
+    end
+
+    test "takes the last known figure off the dashboard", %{conn: conn} do
+      world = seeded_world!()
+      buy!(world, Date.add(Date.utc_today(), -30), "100")
+      supersede!(world)
+      dashboard = dashboard!("Failed", stacked([{"total_value", "M"}, {"performance", "L"}]))
+      # Two reads walk here, and one would find the other's walk in the memo:
+      # without the closes no walk comes to an end.
+      Repo.query!("ALTER TABLE security_quotes RENAME COLUMN close TO close_unreadable")
+
+      {:ok, page, marked} = live(conn, "/dashboards/#{dashboard.id}")
+      assert [_mark] = texts(marked, "#dashboard-wealth [data-role='overview-stale']")
+      settle(page)
+
+      assert text(page, "#dashboard-load-error") ==
+               "Problem Couldn't load the dashboard figures."
+
+      refute has_element?(page, "[data-role='overview-stale']")
+
+      assert text(page, "#dashboard-performance [data-role='performance-failed']") ==
+               "Computation failed. Reload retries."
+
+      assert texts(page, "#dashboard-overview [aria-busy='true']") == []
+    end
+  end
+
+  # The walk is stored in `derived_values`, as the application configures it.
+  # A table that takes no further row ends Wealth's walk, and none of its
+  # other reads, in an error; the sandbox takes the constraint back.
+  defp refuse_fresh_walks! do
+    DerivedConfig.enable!(lifetimes: [performance_view_analysis: :durable])
+    Repo.query!("ALTER TABLE derived_values ADD CONSTRAINT refused CHECK (false) NOT VALID")
   end
 end
