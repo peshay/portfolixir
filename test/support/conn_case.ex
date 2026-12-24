@@ -57,4 +57,9 @@ defmodule PortfolixirWeb.ConnCase do
   @spec api_data(String.t(), map() | keyword()) :: term()
   def api_data(path, params \\ %{}),
     do: api_conn() |> get(path, params) |> json_response(200) |> Map.fetch!("data")
+
+  @doc "Reads `path` with the test's token: the `errors` of an answer that must be 422."
+  @spec api_errors(String.t(), map() | keyword()) :: map()
+  def api_errors(path, params \\ %{}),
+    do: api_conn() |> get(path, params) |> json_response(422) |> Map.fetch!("errors")
 end

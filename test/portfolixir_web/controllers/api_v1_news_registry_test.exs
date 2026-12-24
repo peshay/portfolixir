@@ -11,46 +11,27 @@ defmodule PortfolixirWeb.ApiV1NewsRegistryTest do
   # fixture — 40 feeds whose links are 300 characters wide as the companion
   # spells them, 100 sources of 253-character domains, every id at the
   # widest a bigint is — holds at most 4,500 tokens. The first two pages
-  # (40 feeds; 40 sources) are written, ids and times normalized, to
-  # mcp-server/test/fixtures/news-budget/registry-worst-case.json, which the
-  # companion's test (news-registry.test.ts) runs through `callTool`; this
-  # test fails when the fixture no longer matches what the server answers.
-  # Regenerate it with PORTFOLIXIR_WRITE_NEWS_BUDGET=1. Synthetic names and
-  # hosts only, every domain this module's own.
-  use PortfolixirWeb.ConnCase
+  # (40 feeds; 40 sources) are the fixture registry-worst-case.json, which the
+  # companion's test (news-registry.test.ts) runs through `callTool`
+  # (`PortfolixirWeb.CompanionBudget`). Synthetic names and hosts only. A
+  # rating locks its domain until the test ends, so every rated domain is this
+  # file's own.
+  use PortfolixirWeb.ConnCase, async: true
 
   import Portfolixir.NewsFixtures, only: [category!: 0, feed!: 1, security!: 1]
+  import PortfolixirWeb.CompanionBudget, only: [fixture!: 2, long_host: 2, tokens: 1]
+  import PortfolixirWeb.ConnCase, only: [api_conn: 0, api_data: 1, api_data: 2]
 
   alias Portfolixir.Actor
-  alias Portfolixir.Input.Text
   alias Portfolixir.News
   alias Portfolixir.News.Reads
   alias Portfolixir.News.Sources
 
-  @agent_token String.duplicate("r", 40)
-  @fixture Path.expand(
-             "../../../mcp-server/test/fixtures/news-budget/registry-worst-case.json",
-             __DIR__
-           )
+  @registry "/api/v1/news/registry"
 
   # About 110 tokens a feed at its widest, 75 a source: 40 rows of feeds
   # are the heaviest page.
   @budget 4_500
-
-  setup %{conn: conn} do
-    previous = Application.get_env(:portfolixir, :api_tokens)
-    Application.put_env(:portfolixir, :api_tokens, [{"mcp", @agent_token}])
-    on_exit(fn -> Application.put_env(:portfolixir, :api_tokens, previous) end)
-
-    conn =
-      conn
-      |> put_req_header("accept", "application/json")
-      |> put_req_header("authorization", "Bearer " <> @agent_token)
-
-    %{conn: conn}
-  end
-
-  defp registry(conn, query \\ ""), do: get(conn, "/api/v1/news/registry" <> query)
 
   # User story (ADR-0056 §10; AGENTS.md "Coverage runs both ways"):
   # As the operator's agent,
@@ -66,8 +47,11 @@ defmodule PortfolixirWeb.ApiV1NewsRegistryTest do
   # - Compact: a field without a value is left out, never null.
   # - A feed's link is cut at 300 characters as the companion spells it,
   #   as news.get cuts a story's.
+  # - `Portfolixir.News.registry/1`, which the page reads, holds the same feeds
+  #   and sources in the same order without a limit, so the page cannot list
+  #   one the API does not (plan D-1 criterion 6).
   # - It is a read: it writes nothing and answers the same twice.
-  test "lists every feed, then every rated source, compact", %{conn: conn} do
+  test "lists every feed, then every rated source, compact" do
     security = security!("Registry Holding AG")
     category = category!()
 
@@ -87,7 +71,7 @@ defmodule PortfolixirWeb.ApiV1NewsRegistryTest do
     {:ok, _} =
       Sources.put_source(Actor.owner_ui(), "reg-wire.example.org", "secondary", set_by: :seed)
 
-    data = conn |> registry() |> json_response(200) |> Map.fetch!("data")
+    data = api_data(@registry)
 
     assert data["feeds"] == [
              %{
@@ -132,7 +116,12 @@ defmodule PortfolixirWeb.ApiV1NewsRegistryTest do
     assert data["truncated"] == false
     assert data["limit"] == 40
     refute Map.has_key?(data, "cursor")
-    assert conn |> registry() |> json_response(200) |> Map.fetch!("data") == data
+    assert api_data(@registry) == data
+
+    registry = News.registry()
+    assert Enum.map(registry.feeds, & &1.id) == Enum.map(data["feeds"], & &1["id"])
+    assert Enum.map(registry.sources, & &1.domain) == Enum.map(data["sources"], & &1["domain"])
+    assert registry.truncated == false
   end
 
   # User story (ADR-0056 §9: "a truncated flag with a cursor instead of a
@@ -150,7 +139,7 @@ defmodule PortfolixirWeb.ApiV1NewsRegistryTest do
   # - A limit above 100 reads 100, as every list read caps it; a limit
   #   below 1 or not a number, a cursor this read did not answer and a
   #   parameter it does not take answer 422 naming it.
-  test "pages by limit and cursor, feeds then sources, without loss or repeat", %{conn: conn} do
+  test "pages by limit and cursor, feeds then sources, without loss or repeat" do
     feeds =
       for n <- 1..3, do: feed!(%{class: "aggregator", url: "https://reg-p#{n}.example.org/rss"})
 
@@ -165,11 +154,8 @@ defmodule PortfolixirWeb.ApiV1NewsRegistryTest do
           nil
 
         {cursor, true} ->
-          query =
-            "?limit=#{limit}" <>
-              if(cursor, do: "&cursor=" <> URI.encode_www_form(cursor), else: "")
-
-          data = conn |> registry(query) |> json_response(200) |> Map.fetch!("data")
+          query = [limit: limit] ++ if(cursor, do: [cursor: cursor], else: [])
+          data = api_data(@registry, query)
           assert length(data["feeds"]) + length(data["sources"]) <= limit
           assert data["truncated"] == Map.has_key?(data, "cursor")
           {data, {data["cursor"], data["truncated"]}}
@@ -187,8 +173,7 @@ defmodule PortfolixirWeb.ApiV1NewsRegistryTest do
       assert length(pages) == max(div(6 + limit - 1, limit), 1)
     end
 
-    assert conn |> registry("?limit=101") |> json_response(200) |> get_in(["data", "limit"]) ==
-             100
+    assert api_data(@registry, limit: 101)["limit"] == 100
 
     for {query, field} <- [
           {"?limit=0", "limit"},
@@ -198,41 +183,8 @@ defmodule PortfolixirWeb.ApiV1NewsRegistryTest do
           {"?cursor=source~NOT%20A%20DOMAIN", "cursor"},
           {"?since=2026-11-01", "since"}
         ] do
-      errors = conn |> registry(query) |> json_response(422) |> Map.fetch!("errors")
+      errors = api_conn() |> get(@registry <> query) |> json_response(422) |> Map.fetch!("errors")
       assert Map.has_key?(errors, field), "#{query}: #{inspect(errors)}"
-    end
-  end
-
-  # A host of 253 characters, the most a name holds.
-  defp long_host(n) do
-    label = String.duplicate("r", 63)
-    Enum.join([label, label, label, String.pad_trailing("reg#{n}", 53, "q"), "example"], ".")
-  end
-
-  defp tokens(%Plug.Conn{resp_body: body}),
-    do: (body |> Text.escape_invisible() |> String.length()) / 4
-
-  # Normalized so the fixture does not change with ids, every id the widest
-  # a bigint is, and written in ASCII (every character beyond it a JSON \u
-  # escape).
-  defp normalize(body) do
-    body
-    |> String.replace(~r/"(\w*id)":\d+/, ~s("\\1":9223372036854775807))
-    |> String.replace(~r/"cursor":"[^"]*"/, ~s("cursor":"feed~9223372036854775807"))
-    |> Jason.decode!()
-  end
-
-  defp fixture!(pages) do
-    normalized = Jason.encode!(Enum.map(pages, &normalize/1), pretty: true, escape: :unicode_safe)
-    normalized = normalized <> "\n"
-
-    if System.get_env("PORTFOLIXIR_WRITE_NEWS_BUDGET") == "1" do
-      File.mkdir_p!(Path.dirname(@fixture))
-      File.write!(@fixture, normalized)
-    else
-      assert File.read!(@fixture) == normalized,
-             "#{@fixture} no longer matches the server's answer: regenerate it with " <>
-               "PORTFOLIXIR_WRITE_NEWS_BUDGET=1 and rerun the companion's test"
     end
   end
 
@@ -250,7 +202,7 @@ defmodule PortfolixirWeb.ApiV1NewsRegistryTest do
   #   every page at the default limit of 40 holds at most 4,500 tokens,
   #   and the walk takes four pages (40 feeds; 40, 40 and 20 sources).
   # - The first two pages are the fixture the companion's test measures.
-  test "every page at the default limit holds its budget on the worst case", %{conn: conn} do
+  test "every page at the default limit holds its budget on the worst case" do
     security = security!("Registry Budget Holding AG")
     category = category!()
 
@@ -267,7 +219,7 @@ defmodule PortfolixirWeb.ApiV1NewsRegistryTest do
     end
 
     for n <- 1..100,
-        do: {:ok, _} = Sources.put_source(Actor.owner_ui(), long_host(n), "secondary")
+        do: {:ok, _} = Sources.put_source(Actor.owner_ui(), long_host("r", n), "secondary")
 
     pages =
       Stream.unfold(nil, fn
@@ -275,8 +227,8 @@ defmodule PortfolixirWeb.ApiV1NewsRegistryTest do
           nil
 
         cursor ->
-          query = if cursor, do: "?cursor=" <> URI.encode_www_form(cursor), else: ""
-          answer = registry(conn, query)
+          query = if cursor, do: [cursor: cursor], else: []
+          answer = get(api_conn(), @registry, query)
           data = json_response(answer, 200)["data"]
           {{answer, data}, if(data["truncated"], do: data["cursor"], else: :done)}
       end)
@@ -288,29 +240,10 @@ defmodule PortfolixirWeb.ApiV1NewsRegistryTest do
              [{40, 0}, {0, 40}, {0, 40}, {0, 20}]
 
     for {answer, _data} <- pages do
-      assert tokens(answer) <= @budget, "#{tokens(answer)} tokens"
+      assert tokens(answer.resp_body) <= @budget, "#{tokens(answer.resp_body)} tokens"
     end
 
-    pages |> Enum.take(2) |> Enum.map(fn {answer, _data} -> answer.resp_body end) |> fixture!()
-  end
-
-  # User story (ADR-0056 §10, plan D-1 criterion 6):
-  # As the operator who reads the page while the agent reads the API,
-  # I want both to read one context function,
-  # so that the page cannot list a feed or a source the API does not.
-  #
-  # Acceptance criteria:
-  # - `Portfolixir.News.registry/1` without a limit answers every feed and
-  #   source the API's walk answers, in the same order.
-  test "the API answers what the context's registry holds", %{conn: conn} do
-    feed!(%{class: "aggregator", url: "https://reg-ctx.example.org/rss"})
-    {:ok, _} = Sources.put_source(Actor.owner_ui(), "reg-ctx.example.org", "awareness")
-
-    registry = News.registry()
-    data = conn |> registry() |> json_response(200) |> Map.fetch!("data")
-
-    assert Enum.map(data["feeds"], & &1["id"]) == Enum.map(registry.feeds, & &1.id)
-    assert Enum.map(data["sources"], & &1["domain"]) == Enum.map(registry.sources, & &1.domain)
-    assert registry.truncated == false
+    [{feeds, _}, {sources, _} | _] = pages
+    fixture!("registry-worst-case", "[#{feeds.resp_body}, #{sources.resp_body}]")
   end
 end

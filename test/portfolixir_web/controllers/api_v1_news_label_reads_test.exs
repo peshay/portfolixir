@@ -6,52 +6,29 @@ defmodule PortfolixirWeb.ApiV1NewsLabelReadsTest do
   # or a sort key; with no label every read answers. Items are stored
   # through the ingest at times relative to now, labels through the one
   # write; synthetic names and hosts only, no socket.
-  use PortfolixirWeb.ConnCase
+  use PortfolixirWeb.ConnCase, async: true
 
-  import Portfolixir.NewsFixtures, only: [category!: 0, feed!: 1, label!: 2, story!: 2]
-  import Portfolixir.WorldFixtures, only: [base_world: 1, buy!: 3, create_security!: 1]
+  import Portfolixir.NewsFixtures,
+    only: [
+      category!: 0,
+      feed!: 1,
+      held!: 3,
+      hours_ago: 2,
+      label!: 2,
+      story!: 2,
+      story_of!: 1
+    ]
 
-  alias Portfolixir.Actor
-  alias Portfolixir.Catalog
+  import Portfolixir.WorldFixtures, only: [base_world: 1]
+  import PortfolixirWeb.ConnCase, only: [api_conn: 0, api_data: 1, api_data: 2, api_errors: 2]
+
   alias Portfolixir.News.Ingest
   alias Portfolixir.News.Item
   alias Portfolixir.News.Parser.Item, as: Parsed
   alias Portfolixir.Repo
 
-  @agent_token String.duplicate("a", 40)
-
-  setup %{conn: conn} do
-    previous = Application.get_env(:portfolixir, :api_tokens)
-    Application.put_env(:portfolixir, :api_tokens, [{"mcp", @agent_token}])
-    on_exit(fn -> Application.put_env(:portfolixir, :api_tokens, previous) end)
-
-    conn =
-      conn
-      |> put_req_header("accept", "application/json")
-      |> put_req_header("authorization", "Bearer " <> @agent_token)
-
-    %{conn: conn, now: DateTime.utc_now() |> DateTime.truncate(:second)}
-  end
-
-  defp hours_ago(now, hours), do: DateTime.add(now, -round(hours * 3600), :second)
-
-  defp read(conn, path, query \\ []),
-    do:
-      conn
-      |> get(path <> "?" <> URI.encode_query(query))
-      |> json_response(200)
-      |> Map.fetch!("data")
-
-  defp held!(world, name, alias_token) do
-    security = create_security!(name: name, ticker: nil, asset_class: "equity")
-    buy!(world, security, quantity: "1", price: "10")
-
-    {:ok, security} =
-      Catalog.update_security(Actor.owner_ui(), security, %{
-        news_aliases: [%{token: alias_token, context: [], case: "insensitive"}]
-      })
-
-    security
+  setup do
+    %{now: DateTime.utc_now() |> DateTime.truncate(:second)}
   end
 
   # One aggregator item naming `token`, stored at `at`: its story's id.
@@ -63,7 +40,7 @@ defmodule PortfolixirWeb.ApiV1NewsLabelReadsTest do
         at
       )
 
-    Repo.get_by!(Item, canonical_url: link).cluster_id
+    story_of!(link)
   end
 
   defp thematic_story!(category, title, link, at) do
@@ -74,7 +51,7 @@ defmodule PortfolixirWeb.ApiV1NewsLabelReadsTest do
         at
       )
 
-    Repo.get_by!(Item, canonical_url: link).cluster_id
+    story_of!(link)
   end
 
   # Three securities and a category, each with one new story of one class:
@@ -140,14 +117,14 @@ defmodule PortfolixirWeb.ApiV1NewsLabelReadsTest do
   #   unlabeled counts the new stories without a label of it.
   describe "the digest (§14 item 7)" do
     test "a label sorts aggregator and thematic stories and never hides an issuer's",
-         %{conn: conn, now: now} do
+         %{now: now} do
       w = world!(now)
 
       label!(w.issuer, materiality: 0, event_type: "noise")
       label!(w.report, materiality: 1, event_type: "macro")
       label!(w.theme, materiality: 3, event_type: "regulatory")
 
-      data = read(conn, "/api/v1/news/digest")
+      data = api_data("/api/v1/news/digest")
 
       assert row_ids(data["rows"]) == [w.north.id]
       assert [%{"materiality" => 0, "event_types" => ["noise"]}] = data["rows"]
@@ -158,35 +135,28 @@ defmodule PortfolixirWeb.ApiV1NewsLabelReadsTest do
       assert data["unlabeled"] == 1
       assert data["prompt_version"] == "v1"
 
+      # Eastwind's story has no label; Southwind's, labelled below the
+      # threshold, stays out.
+      data = api_data("/api/v1/news/digest", include_unlabeled: true)
+      assert row_ids(data["rows"]) == [w.north.id, w.east.id]
+      refute Map.has_key?(List.last(data["rows"]), "materiality")
+      assert [%{"id" => ^category_id}] = data["categories"]
+      assert data["hidden"] == 1 and data["unlabeled"] == 1
+
       label!(w.other, materiality: 2, event_type: "product")
-      data = read(conn, "/api/v1/news/digest")
+      data = api_data("/api/v1/news/digest")
 
       # Eastwind's story labelled 2 now shows, before Northwind's labelled 0.
       assert row_ids(data["rows"]) == [w.east.id, w.north.id]
       assert data["hidden"] == 1 and data["unlabeled"] == 0
 
-      every = read(conn, "/api/v1/news/digest", min_materiality: 0)
+      every = api_data("/api/v1/news/digest", min_materiality: 0)
       assert row_ids(every["rows"]) == [w.east.id, w.south.id, w.north.id]
       assert every["hidden"] == 0
 
-      high = read(conn, "/api/v1/news/digest", min_materiality: 3)
+      high = api_data("/api/v1/news/digest", min_materiality: 3)
       assert row_ids(high["rows"]) == [w.north.id]
       assert high["hidden"] == 2
-    end
-
-    test "include_unlabeled adds unlabeled stories, never one labelled below the threshold",
-         %{conn: conn, now: now} do
-      w = world!(now)
-      label!(w.report, materiality: 1, event_type: "macro")
-
-      data = read(conn, "/api/v1/news/digest", include_unlabeled: true)
-
-      # Eastwind's story has no label; Southwind's is labelled 1 < 2.
-      assert row_ids(data["rows"]) == [w.north.id, w.east.id]
-      refute Map.has_key?(hd(data["rows"]), "materiality")
-      assert [%{"id" => _theme_category}] = data["categories"]
-      assert data["hidden"] == 1
-      assert data["unlabeled"] == 3
     end
   end
 
@@ -205,41 +175,35 @@ defmodule PortfolixirWeb.ApiV1NewsLabelReadsTest do
   #   identifier answers 422 naming it.
   describe "the active label" do
     test "the newest label of the newest prompt version, unless one is named",
-         %{conn: conn, now: now} do
+         %{now: now} do
       w = world!(now)
 
       label!(w.report, model: "model-a", materiality: 1, event_type: "macro")
       label!(w.report, model: "model-b", materiality: 3, event_type: "legal")
 
-      list = read(conn, "/api/v1/news/stories", security_id: w.south.id)
+      list = api_data("/api/v1/news/stories", security_id: w.south.id)
       assert [%{"materiality" => 3, "event_type" => "legal"}] = list["rows"]
       assert list["prompt_version"] == "v1"
 
       label!(w.other, prompt_version: "v2", materiality: 2, event_type: "product")
 
-      digest = read(conn, "/api/v1/news/digest")
+      digest = api_data("/api/v1/news/digest")
       assert digest["prompt_version"] == "v2"
       assert row_ids(digest["rows"]) == [w.east.id, w.north.id]
 
-      v2_list = read(conn, "/api/v1/news/stories", security_id: w.south.id)
+      v2_list = api_data("/api/v1/news/stories", security_id: w.south.id)
       assert [row] = v2_list["rows"]
       refute Map.has_key?(row, "materiality")
       assert v2_list["prompt_version"] == "v2"
 
-      v1 = read(conn, "/api/v1/news/digest", prompt_version: "v1")
+      v1 = api_data("/api/v1/news/digest", prompt_version: "v1")
       assert v1["prompt_version"] == "v1"
       assert row_ids(v1["rows"]) == [w.south.id, w.north.id]
 
-      story = read(conn, "/api/v1/news/stories/#{w.report}", prompt_version: "v1")
+      story = api_data("/api/v1/news/stories/#{w.report}", prompt_version: "v1")
       assert story["label"]["materiality"] == 3
 
-      errors =
-        conn
-        |> get("/api/v1/news/digest?prompt_version=" <> URI.encode_www_form("v 1"))
-        |> json_response(422)
-        |> Map.fetch!("errors")
-
-      assert Map.has_key?(errors, "prompt_version")
+      assert %{"prompt_version" => _} = api_errors("/api/v1/news/digest", prompt_version: "v 1")
     end
   end
 
@@ -258,30 +222,25 @@ defmodule PortfolixirWeb.ApiV1NewsLabelReadsTest do
   #   confidence (a string), thesis_note_id, clause_idx, machine_generated
   #   true}; of an item, no label.
   describe "news.list and news.get" do
-    test "rows carry the label, get its whole proposal", %{conn: conn, now: now} do
+    test "rows carry the label, get its whole proposal", %{now: now} do
       w = world!(now)
       story!(w.south, title: "Southwind quarterly release", at: hours_ago(now, 1))
       label!(w.report, materiality: 1, event_type: "macro", tone: -1, confidence: "0.4")
 
-      rows = read(conn, "/api/v1/news/stories", security_id: w.south.id)["rows"]
+      rows = api_data("/api/v1/news/stories", security_id: w.south.id)["rows"]
 
       assert [%{"event_type" => nil}, %{"materiality" => 1, "event_type" => "macro"}] =
                Enum.map(rows, &Map.put_new(&1, "event_type", nil))
 
-      filtered = read(conn, "/api/v1/news/stories", security_id: w.south.id, min_materiality: 2)
+      filtered = api_data("/api/v1/news/stories", security_id: w.south.id, min_materiality: 2)
       assert [%{"title" => "Southwind quarterly release"}] = filtered["rows"]
 
       for query <- [[cluster_id: w.report], [assignment: "unassigned"]] do
-        errors =
-          conn
-          |> get("/api/v1/news/stories?" <> URI.encode_query(query ++ [min_materiality: 1]))
-          |> json_response(422)
-          |> Map.fetch!("errors")
-
+        errors = api_errors("/api/v1/news/stories", query ++ [min_materiality: 1])
         assert Map.has_key?(errors, "min_materiality"), inspect(query)
       end
 
-      story = read(conn, "/api/v1/news/stories/#{w.report}")
+      story = api_data("/api/v1/news/stories/#{w.report}")
 
       assert story["label"] == %{
                "event_type" => "macro",
@@ -292,7 +251,7 @@ defmodule PortfolixirWeb.ApiV1NewsLabelReadsTest do
              }
 
       item = Repo.get_by!(Item, cluster_id: w.report)
-      refute Map.has_key?(read(conn, "/api/v1/news/items/#{item.id}"), "label")
+      refute Map.has_key?(api_data("/api/v1/news/items/#{item.id}"), "label")
     end
   end
 
@@ -306,7 +265,7 @@ defmodule PortfolixirWeb.ApiV1NewsLabelReadsTest do
   # - tone, min_tone, tone_min, sort=tone and order=tone, passed to the
   #   list, a story, an item, the digest, the health and the labeller's
   #   read, each answer 422 naming the parameter.
-  test "tone is refused as a filter or a sort by every news read", %{conn: conn, now: now} do
+  test "tone is refused as a filter or a sort by every news read", %{now: now} do
     w = world!(now)
     label!(w.report, tone: 1)
     item = Repo.get_by!(Item, cluster_id: w.report)
@@ -322,12 +281,7 @@ defmodule PortfolixirWeb.ApiV1NewsLabelReadsTest do
 
     for {path, base} <- paths,
         {key, value} <- [tone: 1, min_tone: 0, tone_min: 0, sort: "tone", order: "tone"] do
-      errors =
-        conn
-        |> get(path <> "?" <> URI.encode_query(base ++ [{key, value}]))
-        |> json_response(422)
-        |> Map.fetch!("errors")
-
+      errors = api_errors(path, base ++ [{key, value}])
       assert Map.has_key?(errors, Atom.to_string(key)), "#{path} #{key}: #{inspect(errors)}"
     end
   end
@@ -340,33 +294,39 @@ defmodule PortfolixirWeb.ApiV1NewsLabelReadsTest do
   # Acceptance criteria:
   # - With no label at all, the digest, the list, a story and an item
   #   answer 200; the digest shows the issuer's story and counts the
-  #   aggregator and thematic ones as hidden, as before labels; no row
-  #   carries a materiality, no story a label, no answer a prompt_version.
+  #   aggregator and thematic ones as hidden, as before labels; no answer
+  #   carries a materiality, a label or a prompt_version.
   # - Only unlabeled grows: a new story adds one to it, and nothing else in
   #   the digest's counts moves but its own row.
   test "fail-open: with no label every read answers and only unlabeled grows",
-       %{conn: conn, now: now} do
+       %{now: now} do
     w = world!(now)
 
-    before = read(conn, "/api/v1/news/digest")
+    before = api_data("/api/v1/news/digest")
     assert row_ids(before["rows"]) == [w.north.id]
     assert before["hidden"] == 3 and before["unlabeled"] == 4
-    refute Map.has_key?(before, "prompt_version")
-    refute Map.has_key?(hd(before["rows"]), "materiality")
 
     story!(w.north, title: "Northwind names a new chief", at: hours_ago(now, 1))
-    later = read(conn, "/api/v1/news/digest")
+    later = api_data("/api/v1/news/digest")
     assert later["unlabeled"] == 5
 
     assert Map.drop(later, ~w(rows unlabeled as_of since)) ==
              Map.drop(before, ~w(rows unlabeled as_of since))
 
-    list = read(conn, "/api/v1/news/stories", security_id: w.south.id)
-    assert [row] = list["rows"]
-    refute Map.has_key?(row, "materiality") or Map.has_key?(list, "prompt_version")
-
-    refute Map.has_key?(read(conn, "/api/v1/news/stories/#{w.report}"), "label")
     item = Repo.get_by!(Item, cluster_id: w.report)
-    assert read(conn, "/api/v1/news/items/#{item.id}")["id"] == item.id
+
+    for {path, id} <- [
+          {"digest", w.north.id},
+          {"stories?security_id=#{w.south.id}", w.report},
+          {"stories/#{w.report}", w.report},
+          {"items/#{item.id}", item.id}
+        ] do
+      answer = get(api_conn(), "/api/v1/news/" <> path)
+      data = json_response(answer, 200)["data"]
+      assert row_ids(data["rows"] || [data]) == [id], path
+
+      for field <- ~w("label" "materiality" "prompt_version"),
+          do: refute(answer.resp_body =~ field, "#{path} carries #{field}")
+    end
   end
 end

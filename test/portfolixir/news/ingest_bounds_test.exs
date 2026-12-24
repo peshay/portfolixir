@@ -8,7 +8,8 @@ defmodule Portfolixir.News.IngestBoundsTest do
   use Portfolixir.DataCase, async: true
 
   import Ecto.Query
-  import Portfolixir.NewsFixtures
+  import Portfolixir.DatabaseProbe, only: [capture_queries: 1]
+  import Portfolixir.NewsFixtures, only: [feed!: 1, security!: 0]
 
   alias Portfolixir.Actor
   alias Portfolixir.News.Ingest
@@ -35,43 +36,12 @@ defmodule Portfolixir.News.IngestBoundsTest do
   # A domain of `labels` labels that shares no parent with another `n`'s.
   defp deep(n, labels), do: String.duplicate("a.", labels - 1) <> "t#{n}"
 
-  # Runs `fun` and answers its value with the statements this process sent
-  # meanwhile, as `{query, params}`.
-  defp counting(fun) do
-    test = self()
-    handler = "ingest-bounds-#{System.unique_integer([:positive])}"
-
-    :ok =
-      :telemetry.attach(
-        handler,
-        [:portfolixir, :repo, :query],
-        fn _event, _measurements, metadata, _config ->
-          if self() == test, do: send(test, {handler, metadata.query, metadata.params})
-        end,
-        nil
-      )
-
-    try do
-      {fun.(), sent(handler, [])}
-    after
-      :telemetry.detach(handler)
-    end
-  end
-
-  defp sent(handler, acc) do
-    receive do
-      {^handler, query, params} -> sent(handler, [{query, params} | acc])
-    after
-      0 -> Enum.reverse(acc)
-    end
-  end
-
   defp tier_locks(statements),
-    do: Enum.count(statements, fn {query, _params} -> query =~ "news tier: ingest" end)
+    do: Enum.count(statements, &(&1.query =~ "news tier: ingest"))
 
   # The entries of every list a read of the tier table was sent.
   defp tier_read_entries(statements) do
-    for {query, params} <- statements,
+    for %{query: query, params: params} <- statements,
         query =~ ~s(FROM "news_sources"),
         list <- params,
         is_list(list),
@@ -99,28 +69,22 @@ defmodule Portfolixir.News.IngestBoundsTest do
   #   answer, and a row still decides a subdomain many labels below it.
   describe "the source domains of one answer" do
     test "a host longer than a domain name is refused before any tier work" do
-      feed = feed!(%{class: "issuer", security_id: security!().id})
-      hosts = for n <- 1..3, do: String.duplicate("a.", 297) <> "h#{n}.example"
-      assert Enum.all?(hosts, &(byte_size(&1) > 253))
+      long = for n <- 1..3, do: {n, String.duplicate("a.", 297) <> "h#{n}.example"}
+      assert Enum.all?(long, fn {_n, host} -> byte_size(host) > 253 end)
+      issuer = feed!(%{class: "issuer", security_id: security!().id})
+      aggregator = feed!(%{class: "aggregator"})
 
-      batch = hosts |> Enum.with_index(1) |> Enum.map(fn {host, n} -> linked(n, host) end)
+      for {name, feed, batch} <- [
+            {"the link's host", issuer, for({n, host} <- long, do: linked(n, host))},
+            {"an aggregator's source", aggregator,
+             for({n, host} <- long, do: aggregated(n, host))}
+          ] do
+        {{:ok, summary}, statements} = capture_queries(fn -> Ingest.ingest(feed, batch, @now) end)
 
-      {{:ok, summary}, statements} = counting(fn -> Ingest.ingest(feed, batch, @now) end)
-
-      assert %{stored: 0, invalid: 3} = summary
-      assert tier_locks(statements) == 0
-      assert tier_read_entries(statements) == 0
-    end
-
-    test "an aggregator's source of that length is refused the same way" do
-      feed = feed!(%{class: "aggregator", url: "https://search.example.com/rss-bounds-long"})
-      long = String.duplicate("a.", 297) <> "example"
-
-      {{:ok, summary}, statements} =
-        counting(fn -> Ingest.ingest(feed, [aggregated(1, long)], @now) end)
-
-      assert %{stored: 0, invalid: 1} = summary
-      assert tier_locks(statements) == 0
+        assert {name, summary.stored, summary.invalid} == {name, 0, 3}
+        assert {name, tier_locks(statements)} == {name, 0}
+        assert {name, tier_read_entries(statements)} == {name, 0}
+      end
     end
 
     test "one answer takes at most 512 tier locks, and the rest waits for a later fetch" do
@@ -129,9 +93,9 @@ defmodule Portfolixir.News.IngestBoundsTest do
       batch = for n <- 1..12, do: aggregated(n, deep(n, 100))
       assert Enum.all?(batch, &(byte_size(&1.source_domain) <= 253))
 
-      {{:ok, summary}, statements} = counting(fn -> Ingest.ingest(feed, batch, @now) end)
+      {{:ok, summary}, statements} = capture_queries(fn -> Ingest.ingest(feed, batch, @now) end)
 
-      assert tier_locks(statements) <= 512
+      assert tier_locks(statements) in 1..512
       # Five domains' locks fit (495); the sixth's would not.
       assert %{stored: 5, dropped_cap: 7, invalid: 0} = summary
       assert Enum.map(items(feed), & &1.domain) == for(n <- 1..5, do: deep(n, 100))
@@ -153,7 +117,7 @@ defmodule Portfolixir.News.IngestBoundsTest do
       batch =
         domains |> Enum.with_index(1) |> Enum.map(fn {domain, n} -> aggregated(n, domain) end)
 
-      {{:ok, summary}, statements} = counting(fn -> Ingest.ingest(feed, batch, @now) end)
+      {{:ok, summary}, statements} = capture_queries(fn -> Ingest.ingest(feed, batch, @now) end)
 
       # The third domain lies 39 labels below the blocked row.
       assert %{stored: 3, dropped_blocked: 1} = summary
@@ -161,7 +125,7 @@ defmodule Portfolixir.News.IngestBoundsTest do
 
       # Read once for the whole answer and once for what it stores, each
       # time with at most one entry per domain.
-      assert tier_read_entries(statements) <= 2 * length(domains)
+      assert tier_read_entries(statements) in 1..(2 * length(domains))
     end
   end
 
@@ -184,12 +148,12 @@ defmodule Portfolixir.News.IngestBoundsTest do
     do: Repo.aggregate(from(d in "news_feed_drops", where: d.feed_id == ^feed.id), :count)
 
   defp day_row(feed) do
-    Repo.one!(
+    Repo.one(
       from(d in "news_feed_days",
         where: d.feed_id == ^feed.id,
         select: %{dropped_old: d.dropped_old, dropped_cap: d.dropped_cap}
       )
-    )
+    ) || %{dropped_old: 0, dropped_cap: 0}
   end
 
   # User story:
@@ -207,39 +171,28 @@ defmodule Portfolixir.News.IngestBoundsTest do
   #   once that day, however often it is fetched (COR4); a drop past the
   #   bound has none and counts at every fetch that lists it.
   describe "the drop record of one feed and day" do
-    test "holds at most drop_rows_max rows, whatever the answers drop" do
+    test "holds at most 1,000 rows, and what has none counts at every fetch" do
       feed = feed!(%{class: "issuer", security_id: security!().id})
       max = 1_000
+      assert Ingest.drop_rows_max() == max
 
       first = for n <- 1..(max + 300), do: old(n, "a")
-      assert {:ok, %{stored: 0, dropped_old: dropped}} = Ingest.ingest(feed, first, @now)
-      assert dropped == max + 300
-      assert drop_rows(feed) == max
-      assert day_row(feed).dropped_old == max + 300
+      other = for n <- 1..(max + 300), do: old(n, "b")
 
-      # Other links, a fetch later: no row is added, and each is counted.
-      second = for n <- 1..(max + 300), do: old(n, "b")
-      later = DateTime.add(@now, 15, :minute)
-      assert {:ok, %{stored: 0, dropped_old: ^dropped}} = Ingest.ingest(feed, second, later)
-      assert drop_rows(feed) == max
-      assert day_row(feed).dropped_old == 2 * (max + 300)
+      # The answer; how many of its drops the day's row counts.
+      for {name, minutes, answer, counted} <- [
+            {"a first answer", 0, first, max + 300},
+            {"the same again", 15, first, 300},
+            {"other links", 30, other, max + 300}
+          ] do
+        before = day_row(feed).dropped_old
+        now = DateTime.add(@now, minutes, :minute)
+        {:ok, summary} = Ingest.ingest(feed, answer, now)
 
-      assert Ingest.drop_rows_max() == max
-    end
-
-    test "a drop with a row counts once a day, one past the bound at each fetch" do
-      feed = feed!(%{class: "issuer", security_id: security!().id})
-      max = 1_000
-      answer = for n <- 1..(max + 50), do: old(n, "c")
-
-      assert {:ok, %{dropped_old: listed}} = Ingest.ingest(feed, answer, @now)
-      assert listed == max + 50
-      assert day_row(feed).dropped_old == max + 50
-
-      later = DateTime.add(@now, 15, :minute)
-      assert {:ok, %{dropped_old: ^listed}} = Ingest.ingest(feed, answer, later)
-      assert drop_rows(feed) == max
-      assert day_row(feed).dropped_old == max + 50 + 50
+        assert {name, summary.stored, summary.dropped_old} == {name, 0, max + 300}
+        assert {name, drop_rows(feed)} == {name, max}
+        assert {name, day_row(feed).dropped_old - before} == {name, counted}
+      end
     end
 
     test "the bound is the feed's and the day's, over every reason together" do

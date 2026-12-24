@@ -24,7 +24,7 @@ A test `use`s a case and imports the functions it needs with `only:`.
 | `assert_parity/3`, `assert_section/2`, `assert_empty/2` | `PortfolixirWeb.MergeFlowsCase` | The flow section of a merge preview against the API's `flow_changes`. |
 | `events/1`, `param_keys/1`, `catch_all_event?/1`, `event_names/1` | `PortfolixirWeb.LiveSource` | The events a LiveView's source handles, and their names however its clauses spell them. |
 | **API** | | |
-| `api_conn/0,1,2`, `api_data/1,2`, `api_request/2,3` | `PortfolixirWeb.ConnCase` | A `conn` as an API client sends it, the `data` of a read, the answer to a write. |
+| `api_conn/0,1,2`, `api_data/1,2`, `api_errors/1,2`, `api_request/2,3` | `PortfolixirWeb.ConnCase` | A `conn` as an API client sends it, the `data` of a read, the `errors` of a refused one, the answer to a write. |
 | `recorded/1`, `requests/0`, `send_json/2,3`, `send_as/3,4` | `Portfolixir.StubPlug` | An outside host's answers for an adapter's `req:` option, and the requests it got. |
 | `start!/1` | `PortfolixirWeb.TestListener` | A real HTTP listener that stops with the test. |
 | `resolve/1` | `Portfolixir.Net.FakeResolver` | The name resolver of the test configuration: a `.test` name says which address it has. |
@@ -39,8 +39,10 @@ A test `use`s a case and imports the functions it needs with `only:`.
 | `import_row!/1,2`, `import_trade!/5,6`, `import_dividend!/4,5`, `stated_balance!/3` | `Portfolixir.MergeWorlds` | Bookings as an import writes them, with their hash; a stated balance. |
 | `cash_example!/2,3`, `depot_example!/3,4` | `Portfolixir.MergeWorlds` | The worked example of a cash account's and of a depot's merge. |
 | `statement!/4`, `allowance_order!/4` | `Portfolixir.TaxFixtures` | A tax statement and an allowance order. |
-| `feed!/1`, `watched!/2`, `aggregator_item!/1,2`, `stored_item!/2`, `story!/1,2`, `label!/1`, `chart_note!/1`, `page_world!/1`, `security!/0,1`, `category!/0` | `Portfolixir.NewsFixtures` | News feeds, items, stories and labels, and the news page's world. |
+| `feed!/1`, `issuer_feed!/0,1,2`, `watched!/2`, `held!/2,3`, `aggregator_item!/1,2`, `stored_item!/2`, `story!/1,2`, `label!/1,2`, `thesis!/2`, `chart_note!/1`, `page_world!/1`, `security!/0,1`, `category!/0` | `Portfolixir.NewsFixtures` | News feeds, items, stories, labels and a thesis with its condition, and the news page's world. |
+| `tokens/1,2`, `fixture!/2,3`, `long_host/2` | `PortfolixirWeb.CompanionBudget` | What a news read costs the agent on the companion's text, the file the companion's tests measure it by, a host as long as a name holds. |
 | `rss/1`, `serve/1` | `Portfolixir.NewsFixtures` | A feed's body, and the answer to the fetcher. |
+| `label_body/1,2`, `story_of!/1`, `hours_ago/2` | `Portfolixir.NewsFixtures` | A label as a labeller sends it, the story that holds a link, a time before another. |
 | `serve/1`, `block/1`, `hash/1`, `timestamp/1`, `suffix/1` | `Portfolixir.EsploraFixtures` | A synthetic chain behind the chain source's address. |
 | `synthetic_cycle_coin!/1`, `chain_state!/2`, `recent_shift/1` | `Portfolixir.CycleFixtures` | A coin with halving cycles. |
 | `png/0`, `logo_dir!/0`, `stub_logo_lookup!/1` | `Portfolixir.LogoFixtures` | An image, a folder for logos, the logo lookup answered by a stub. |
@@ -49,6 +51,8 @@ A test `use`s a case and imports the functions it needs with `only:`.
 | **Assertions** | | |
 | `assert_decimal/2,3` | `Portfolixir.Assertions` | Two decimals are equal, whatever their scale. |
 | `wait_until/1` | `Portfolixir.Assertions` | Waits for a state another process reaches without a message. |
+| `atom?/1` | `Portfolixir.Assertions` | Whether an atom of a name exists, asked without making one. |
+| `reductions/1` | `Portfolixir.Assertions` | The work a call takes as the VM counts it, for a bound without a clock. |
 | `capture_queries/1` | `Portfolixir.DatabaseProbe` | What a call sent to the database. |
 | `journal_mark/0`, `entries_since/1`, `fingerprint/0` | `Portfolixir.DatabaseProbe` | The journal entries a call wrote; the content of every table, to compare. |
 | **Stored past the rules** | | |

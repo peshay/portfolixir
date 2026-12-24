@@ -4,7 +4,13 @@ defmodule Portfolixir.News.TablesTest do
   # error, and refused by the database when a row bypasses the changeset —
   # so a later writer that skips the changeset still cannot store a row the
   # record forbids. Synthetic data only.
+  #
+  # One file although it is long: a describe per table, all of them over the
+  # same raw rows and the same reading of the constraint that refused one.
   use Portfolixir.DataCase, async: true
+
+  import Portfolixir.NewsFixtures,
+    only: [category!: 0, feed!: 1, issuer_feed!: 1, security!: 0, security!: 1]
 
   alias Portfolixir.Actor
   alias Portfolixir.Classifications
@@ -28,40 +34,6 @@ defmodule Portfolixir.News.TablesTest do
 
   @hash String.duplicate("a", 64)
   @other_hash String.duplicate("b", 64)
-
-  defp security!(name \\ "Northwind Harbour Logistics AG"),
-    do: WorldFixtures.create_security!(name: name, ticker: nil, asset_class: "equity")
-
-  defp category! do
-    {:ok, classification} =
-      Classifications.create_classification(Actor.owner_ui(), %{
-        name: "Themes #{System.unique_integer([:positive])}"
-      })
-
-    {:ok, category} =
-      Classifications.create_category(Actor.owner_ui(), %{
-        classification_id: classification.id,
-        name: "Water"
-      })
-
-    category
-  end
-
-  defp feed!(attrs) do
-    actor!()
-
-    %Feed{}
-    |> Feed.changeset(
-      Map.merge(
-        %{url: "https://newsroom.example.com/feed-#{System.unique_integer([:positive])}.xml"},
-        attrs
-      )
-    )
-    |> Repo.insert!()
-  end
-
-  defp issuer_feed!(security),
-    do: feed!(%{class: "issuer", security_id: security.id, language: "en"})
 
   defp item_attrs(feed, attrs) do
     Map.merge(
@@ -250,6 +222,8 @@ defmodule Portfolixir.News.TablesTest do
     # - issuer and regulatory: a security, no category; thematic: a
     #   category, no security; aggregator: neither. Every other combination
     #   is refused by the changeset and by the database.
+    # - A fund's provider publishes a feed of its own, so an issuer feed names
+    #   an ETF as it names any security.
     # - The class is one of the four; anything else is refused by both.
     # - Without an interval, a feed takes its class's default (§5: 10, 15,
     #   60, 180 minutes).
@@ -258,6 +232,9 @@ defmodule Portfolixir.News.TablesTest do
       category = category!()
 
       assert %Feed{class: :issuer, interval_minutes: 15} = issuer_feed!(security)
+
+      etf = WorldFixtures.create_security!(name: "Synthetic World Index ETF", asset_class: "etf")
+      assert issuer_feed!(etf).security_id == etf.id
 
       assert %Feed{interval_minutes: 10} =
                feed!(%{class: "regulatory", security_id: security.id, language: "en"})
@@ -427,6 +404,8 @@ defmodule Portfolixir.News.TablesTest do
     # - The claim is kept as the feed stated it.
     # - A row whose `published_at` is not the clamped claim is refused by the
     #   database, a future one included.
+    # - So is one that enters its scope before its first sight (`scope_at`,
+    #   amendment of 2026-11-08, C3).
     test "published_at is the claim clamped to first_seen_at" do
       feed = issuer_feed!(security!())
 
@@ -453,6 +432,9 @@ defmodule Portfolixir.News.TablesTest do
                "news_items",
                raw_item(feed, %{published_at_claimed: nil, published_at: ~U[2026-11-07 08:00:00Z]})
              ) == "news_items_published_at_check"
+
+      assert raw_insert("news_items", raw_item(feed, %{scope_at: ~U[2026-11-07 09:59:59Z]})) ==
+               "news_items_scope_at_check"
     end
 
     # User story (ADR-0056 §4, §9; plan D-6):
@@ -657,6 +639,8 @@ defmodule Portfolixir.News.TablesTest do
       for {attrs, constraint} <- [
             {%{canonical_url: "ftp://a.example/x"}, "news_items_canonical_url_check"},
             {%{canonical_url: "https://a.example/a b"}, "news_items_canonical_url_check"},
+            {%{canonical_url: "https://a.example/" <> String.duplicate("p", 2031)},
+             "news_items_canonical_url_check"},
             {%{domain: "News.example.com"}, "news_items_domain_check"},
             {%{language: "EN"}, "news_items_language_check"},
             {%{content_hash: String.duplicate("A", 64)}, "news_items_content_hash_check"},
@@ -939,7 +923,10 @@ defmodule Portfolixir.News.TablesTest do
 
       assert %{id: ["is bound to a news feed or story"]} = errors_on(changeset)
 
-      assert_raise Ecto.ConstraintError, ~r/news_items_feed_id_fkey/, fn ->
+      # An item names its feed by its id and by its id and class. Which of the
+      # two keys PostgreSQL reports first follows the order they were created
+      # in, which a restored database does not keep.
+      assert_raise Ecto.ConstraintError, ~r/news_items_feed_(id|class)_fkey/, fn ->
         Repo.delete(feed)
       end
     end

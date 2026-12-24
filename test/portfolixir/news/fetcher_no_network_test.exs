@@ -4,7 +4,7 @@ defmodule Portfolixir.News.FetcherNoNetworkTest do
   # no other test may open one meanwhile.
   use Portfolixir.DataCase, async: false
 
-  import Portfolixir.NewsFixtures
+  import Portfolixir.NewsFixtures, only: [issuer_feed!: 0]
 
   alias Portfolixir.News.Fetcher
 
@@ -20,7 +20,7 @@ defmodule Portfolixir.News.FetcherNoNetworkTest do
   #   test stubbed answers as a refused connection and opens no TCP port.
   describe "no network in the suite" do
     test "an unstubbed fetch opens no socket" do
-      feed = feed!(%{class: "issuer", security_id: security!().id})
+      feed = issuer_feed!()
 
       assert Application.get_env(:portfolixir, Fetcher) == [plug: Portfolixir.News.NoNetwork]
 
