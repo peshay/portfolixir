@@ -1,6 +1,10 @@
 defmodule Portfolixir.Catalog.SecurityMetricsTest do
+  # The read around the engine: which closes it hands over, and what it states
+  # beside the figures. The rules of a figure, too little history among them,
+  # stand in engines/price_metrics_test.exs.
   use Portfolixir.DataCase, async: true
 
+  import Portfolixir.Assertions, only: [assert_decimal: 2]
   import Portfolixir.WorldFixtures, only: [base_world: 1, buy!: 3, create_security!: 1]
 
   alias Portfolixir.Actor
@@ -24,11 +28,6 @@ defmodule Portfolixir.Catalog.SecurityMetricsTest do
     :ok
   end
 
-  defp assert_decimal(actual, expected) do
-    assert Decimal.equal?(actual, Decimal.new(expected)),
-           "expected #{expected}, got #{inspect(actual)}"
-  end
-
   # User story (FR-39, ADR-0047 §1, §6, §9):
   # As the operator's agent researching one security,
   # I want its derived metrics over the API in one read, each naming the span
@@ -41,9 +40,11 @@ defmodule Portfolixir.Catalog.SecurityMetricsTest do
   #   (input series, reference, gaps, assumptions) and a per-metric window.
   # - The figures are in the security's own currency and the basis says so
   #   (identity I7).
+  # - Closes dated after as_of are not read, so a frozen as_of gives a frozen
+  #   answer (§3).
   test "reads the §3 metrics over the security's own close series and names the basis" do
     security = create_security!(name: "Metric Co", ticker: "MTC", currency: "USD")
-    seed_series!(security.id, List.duplicate("100", 400))
+    seed_series!(security.id, List.duplicate("100", 400) ++ ["999"], Date.add(@as_of, 1))
 
     {:ok, payload} = SecurityMetrics.for_security(security.id, as_of: @as_of)
 
@@ -103,37 +104,10 @@ defmodule Portfolixir.Catalog.SecurityMetricsTest do
     assert_decimal(payload.latest_close.close, "50")
   end
 
-  # Acceptance criteria (ADR-0047 §5, identity I5):
-  # - A security with no stored quotes answers every metric as a refusal, with
-  #   its observation count, rather than an error.
-  test "a security with no quote history answers gap markers, not an error" do
-    security = create_security!(name: "Empty Co", ticker: "EMP")
-
-    {:ok, payload} = SecurityMetrics.for_security(security.id, as_of: @as_of)
-
-    assert payload.latest_close == nil
-    assert payload.metrics.sma_200.insufficient_data
-    assert payload.metrics.sma_200.observations == 0
-    assert payload.metrics.volatility["365d"].insufficient_data
-  end
-
   # Acceptance criteria:
   # - An unknown security is `{:error, :not_found}`, never a crash.
   test "an unknown security is not found" do
     assert SecurityMetrics.for_security(-1, as_of: @as_of) == {:error, :not_found}
-  end
-
-  # Acceptance criteria (ADR-0047 §3):
-  # - Closes dated after as_of are not read, so a frozen as_of gives a frozen
-  #   answer.
-  test "as_of bounds the series the metrics read" do
-    security = create_security!(name: "Bound Co", ticker: "BND")
-    seed_series!(security.id, List.duplicate("100", 30) ++ ["999"], @as_of)
-
-    {:ok, payload} = SecurityMetrics.for_security(security.id, as_of: Date.add(@as_of, -1))
-
-    assert payload.latest_close.date == Date.add(@as_of, -1)
-    assert_decimal(payload.latest_close.close, "100")
   end
 
   # User story (S40 S2, #1529, R-025; ADR-0047, amendment of 2026-12-12,

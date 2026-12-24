@@ -4,8 +4,9 @@ defmodule Portfolixir.Net.PathSegmentTest do
   # unreserved, so a value made only of dots would survive encoding as a
   # relative-path segment and move the request to another path on the same
   # host; the helper refuses such values rather than re-encoding them, and
-  # every adapter then makes no request.
-  use Portfolixir.DataCase, async: true
+  # every adapter then makes no request. That a security stores no such ticker
+  # or id stands in security_test.exs.
+  use ExUnit.Case, async: true
 
   import Portfolixir.StubPlug, only: [recorded: 1, requests: 0, send_as: 4, send_json: 2]
 
@@ -112,55 +113,5 @@ defmodule Portfolixir.Net.PathSegmentTest do
     # pass through the helper: a name with no usable token makes no request.
     assert :not_found = CompaniesLogo.fetch_image_url("...", req: refusing())
     refute "companieslogo.com" in Enum.map(requests(), &elem(&1, 0))
-  end
-
-  # User story:
-  # As an operator,
-  # I want a ticker or a provider id made only of dots refused when it is
-  # stored,
-  # so that such a value never waits in my catalog for the next sync.
-  #
-  # Acceptance criteria:
-  # - A dot-only ticker or online id is a field error on the security
-  #   changeset; real shapes with dots (VMR.DE, 0000.HK) still pass.
-  # - An online id carrying whitespace or URL syntax is refused like a ticker.
-  test "the security changeset refuses dot-only tickers and ids" do
-    base = %{name: "Synthetic", currency_code: "EUR"}
-
-    for value <- [".", "..", "..."] do
-      changeset = Security.changeset(%Security{}, Map.put(base, :ticker_symbol, value))
-      refute changeset.valid?, value
-      assert errors_on(changeset)[:ticker_symbol]
-
-      changeset =
-        Security.changeset(
-          %Security{},
-          Map.merge(base, %{provider: "coingecko", online_id: value})
-        )
-
-      refute changeset.valid?, value
-      assert errors_on(changeset)[:online_id]
-    end
-
-    for value <- ["a/b", "a b", "a?b", "a#b", "a%2Fb", String.duplicate("a", 129)] do
-      changeset =
-        Security.changeset(
-          %Security{},
-          Map.merge(base, %{provider: "coingecko", online_id: value})
-        )
-
-      refute changeset.valid?, value
-      assert errors_on(changeset)[:online_id]
-    end
-
-    for {ticker, id} <- [{"VMR.DE", "USEXMPL10014"}, {"0000.HK", "usd-coin"}] do
-      changeset =
-        Security.changeset(
-          %Security{},
-          Map.merge(base, %{ticker_symbol: ticker, online_id: id})
-        )
-
-      assert changeset.valid?, ticker
-    end
   end
 end

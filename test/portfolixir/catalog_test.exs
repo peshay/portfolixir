@@ -1,291 +1,194 @@
 defmodule Portfolixir.CatalogTest do
+  # The catalog's create, list, search-result and backfill calls. What a field
+  # accepts stands in catalog/security_test.exs, which class a name gives in
+  # catalog/security_asset_class_inference_test.exs. ISINs are unique
+  # instance-wide, so these are this file's own.
   use Portfolixir.DataCase, async: true
 
   import ExUnit.CaptureLog
+  import Portfolixir.StoredRows, only: [overwrite!: 2, under_actor!: 1]
   import Portfolixir.WorldFixtures, only: [create_security!: 1, put_quote!: 3]
 
+  alias Portfolixir.Actor
   alias Portfolixir.Catalog
   alias Portfolixir.Catalog.Security
   alias Portfolixir.Catalog.SecuritySearch.{Market, SearchResult}
-  alias Portfolixir.Ledger
-  alias Portfolixir.Portfolios
 
-  describe "create_security/1" do
-    test "creates with required fields and normalises codes" do
-      assert {:ok, security} =
-               Catalog.create_security(Portfolixir.Actor.owner_ui(), %{
-                 name: "Arbolia Inc.",
-                 ticker_symbol: "arbl",
-                 currency_code: "usd",
-                 asset_class: "equity"
-               })
+  defp create!(attrs) do
+    {:ok, security} =
+      Catalog.create_security(Actor.owner_ui(), Map.merge(%{currency_code: "EUR"}, attrs))
 
-      assert security.ticker_symbol == "ARBL"
-      assert security.currency_code == "USD"
-      assert security.asset_class == "equity"
-      assert security.is_retired == false
-      assert security.attributes == %{}
-    end
+    security
+  end
 
-    test "rejects an unknown asset class" do
-      assert {:error, changeset} =
-               Catalog.create_security(Portfolixir.Actor.owner_ui(), %{
-                 name: "Foo",
-                 currency_code: "EUR",
-                 asset_class: "yacht"
-               })
+  defp names(securities), do: Enum.map(securities, & &1.name)
 
-      assert {"is invalid", _} = changeset.errors[:asset_class]
-    end
+  # User story:
+  # As a local portfolio maintainer adding a security by hand,
+  # I want its codes stored in one spelling and its flags off,
+  # so that it is found and listed like every other one.
+  test "a new security stores its codes upcased and starts active, no benchmark" do
+    security =
+      create!(%{
+        name: "Gravonia Federal Bond",
+        ticker_symbol: "gfbd",
+        isin: "decatalog008",
+        currency_code: "usd",
+        asset_class: "government_bond"
+      })
 
-    # User story:
-    # As a local portfolio maintainer adding government bonds,
-    # I want Portfolixir to classify obvious state debt as its own type,
-    # so that the UI can use the ISIN country code for a flag fallback.
-    #
-    # Acceptance criteria:
-    # - `government_bond` is an accepted asset class.
-    # - A clearly named government bond without an explicit type is inferred
-    #   as `government_bond`.
-    # - The ISIN is still normalized independently of the inferred type.
-    test "accepts and infers government bond asset class" do
-      assert {:ok, explicit} =
-               Catalog.create_security(Portfolixir.Actor.owner_ui(), %{
-                 name: "Gravonia Federal Bond",
-                 isin: "deexmpl20530",
-                 currency_code: "EUR",
-                 asset_class: "government_bond"
-               })
+    assert {security.ticker_symbol, security.isin, security.currency_code} ==
+             {"GFBD", "DECATALOG008", "USD"}
 
-      assert explicit.asset_class == "government_bond"
-      assert explicit.isin == "DEEXMPL20530"
+    assert {security.asset_class, security.is_retired, security.is_benchmark} ==
+             {"government_bond", false, false}
 
-      assert {:ok, inferred} =
-               Catalog.create_security(Portfolixir.Actor.owner_ui(), %{
-                 name: "Republic of Examplia 0% 2034",
-                 isin: "DEEXMPL20340",
-                 currency_code: "EUR"
-               })
+    assert security.attributes == %{}
 
-      assert inferred.asset_class == "government_bond"
-    end
+    unknown = %{name: "Foo", currency_code: "EUR", asset_class: "yacht"}
+    assert {:error, changeset} = Catalog.create_security(Actor.owner_ui(), unknown)
+    assert errors_on(changeset) == %{asset_class: ["is invalid"]}
+  end
 
-    test "infers Portfolio Performance style ETF, crypto and state-bond names" do
-      examples = [
-        {"iShares Core Examplia Emerging Markets IMI UCITS ETF", "IEEXMPL20026", "etf"},
-        {"Vanguard Examplia Em.Markets U.ETF Registered Shares USD Acc.oN", "IEEXMPL20034",
-         "etf"},
-        {"AIS-Amundi Index Examplia World Act.Nom.UCITS ETF DR D oN", "LUEXMPL20067", "etf"},
-        {"Amu.Examplia Wld Inds Screened UETF Reg.Shs UCITS ETF Acc o.N.", "IEEXMPL20042", "etf"},
-        {"Bitcoin", nil, "crypto"},
-        {"Anleihe USA 21/47", "USEXMPL21490", "government_bond"},
-        {"Anleihe Norwegen 23/41", "XSEXMPL23417", "government_bond"},
-        {"Anleihe Singapur 17/43", "XSEXMPL17435", "government_bond"}
-      ]
-
-      for {name, isin, expected_class} <- examples do
-        assert {:ok, security} =
-                 Catalog.create_security(Portfolixir.Actor.owner_ui(), %{
-                   name: name,
-                   isin: isin,
-                   currency_code: "EUR",
-                   provider: "portfolio_performance"
-                 })
-
-        assert security.asset_class == expected_class
-      end
+  # User story:
+  # As a local portfolio maintainer importing from Portfolio Performance,
+  # I want a security without a class stored with the one its name says,
+  # so that the list shows a state bond's flag and finds an ETF as an ETF.
+  test "a security created without a class stores the one its name gives" do
+    for {name, class} <- [
+          {"iShares Core Examplia Emerging Markets IMI UCITS ETF", "etf"},
+          {"Vanguard Examplia Em.Markets U.ETF Registered Shares USD Acc.oN", "etf"},
+          {"AIS-Amundi Index Examplia World Act.Nom.UCITS ETF DR D oN", "etf"},
+          {"Amu.Examplia Wld Inds Screened UETF Reg.Shs UCITS ETF Acc o.N.", "etf"},
+          {"Bitcoin", "crypto"},
+          {"Republic of Examplia 0% 2034", "government_bond"},
+          {"Anleihe USA 21/47", "government_bond"},
+          {"Anleihe Norwegen 23/41", "government_bond"},
+          {"Anleihe Singapur 17/43", "government_bond"},
+          {"Mystery Holding", nil}
+        ] do
+      security = create!(%{name: name, provider: "portfolio_performance"})
+      assert {name, security.asset_class} == {name, class}
     end
   end
 
   describe "list_securities/1" do
     setup do
-      {:ok, a} =
-        Catalog.create_security(Portfolixir.Actor.owner_ui(), %{
-          name: "Arbolia Inc.",
-          ticker_symbol: "ARBL",
-          isin: "USEXMPL10014",
-          currency_code: "USD",
-          asset_class: "equity"
+      create!(%{
+        name: "Arbolia Inc.",
+        ticker_symbol: "TREE",
+        isin: "DECATALOG016",
+        wkn: "WOOD42",
+        asset_class: "equity"
+      })
+
+      create!(%{
+        name: "Bitcoin",
+        ticker_symbol: "BTC",
+        asset_class: "crypto",
+        attributes: %{"exchange_name" => "Coinbase"}
+      })
+
+      create!(%{
+        name: "Cragmoor",
+        ticker_symbol: "CRGM",
+        asset_class: "equity",
+        is_retired: true
+      })
+
+      # Text keys, as the API hands them over.
+      {:ok, _benchmark} =
+        Catalog.create_security(Actor.owner_ui(), %{
+          "name" => "Dunmere World Index",
+          "ticker_symbol" => "AXDW",
+          "currency_code" => "EUR",
+          "asset_class" => "etf",
+          "is_benchmark" => true
         })
 
-      {:ok, b} =
-        Catalog.create_security(Portfolixir.Actor.owner_ui(), %{
-          name: "Bitcoin",
-          ticker_symbol: "BTC",
-          currency_code: "EUR",
-          asset_class: "crypto",
-          attributes: %{"exchange_name" => "Coinbase"}
-        })
-
-      {:ok, c} =
-        Catalog.create_security(Portfolixir.Actor.owner_ui(), %{
-          name: "Cragmoor",
-          ticker_symbol: "CRGM",
-          currency_code: "USD",
-          asset_class: "equity",
-          is_retired: true
-        })
-
-      %{a: a, b: b, c: c}
-    end
-
-    test "query filters by name/ticker/isin/wkn (case-insensitive)", %{a: a} do
-      assert [^a] = Catalog.list_securities(query: "arbolia")
-      assert [^a] = Catalog.list_securities(query: "usexmpl")
-    end
-
-    # User story (PR #1102):
-    # As a caller of the securities read, the catalog-hygiene checks among
-    # them,
-    # I want to narrow it by the retired flag in both directions,
-    # so that a retired security can be left out — or found — in the query,
-    # before any limit or offset cuts the page.
-    #
-    # Acceptance criteria:
-    # - is_retired: true lists only the retired security, false only the
-    #   others, and without the option every security is listed.
-    test "is_retired narrows the read in both directions", %{a: a, b: b, c: c} do
-      assert Catalog.list_securities(is_retired: true) == [c]
-      assert Catalog.list_securities(is_retired: false) == [a, b]
-      assert Catalog.list_securities() == [a, b, c]
-    end
-
-    # User story (closing act, EH-3):
-    # As the operator (or a crafted link) searching with text the database
-    # cannot hold,
-    # I want the search to find nothing instead of failing,
-    # so that a NUL byte or broken UTF-8 in a search box, a URL or a filter
-    # never crashes the page (E25 G24's read side).
-    #
-    # Acceptance criteria:
-    # - A query and a text filter value carrying NUL or invalid UTF-8 match
-    #   nothing; the rest of the list is unaffected.
-    test "a query or filter value the database cannot hold matches nothing", %{a: a} do
-      for bad <- ["a\u0000b", "Arbolia" <> <<0>>, <<0xFF, 0xFE>>] do
-        assert Catalog.list_securities(query: bad) == []
-
-        assert Catalog.list_securities(filters: [%{key: :name, op: :contains, value: bad}]) ==
-                 []
-
-        assert Catalog.list_securities(filters: [%{key: :name, op: :eq, value: bad}]) == []
-      end
-
-      assert [^a] = Catalog.list_securities(query: "arbolia")
-    end
-
-    test "enum filter on asset_class returns matching rows", %{b: b} do
-      assert [^b] =
-               Catalog.list_securities(filters: [%{key: :asset_class, op: :eq, value: "crypto"}])
-    end
-
-    test "boolean filter on is_retired", %{c: c} do
-      assert [^c] =
-               Catalog.list_securities(filters: [%{key: :is_retired, op: :is_true, value: true}])
-    end
-
-    test "JSONB attribute filter is rejected by the whitelist (not filterable in v1)", %{
-      a: a,
-      b: b,
-      c: c
-    } do
-      # Filter is dropped with a warning — list returns everything unfiltered.
-      {results, log} =
-        with_log(fn ->
-          Catalog.list_securities(
-            filters: [%{key: :attr_exchange_name, op: :eq, value: "Coinbase"}],
-            sort: {:name, :asc}
-          )
-        end)
-
-      assert [^a, ^b, ^c] = results
-      assert log =~ "dropping invalid security filter"
-      assert log =~ ~s(value: "Coinbase")
-    end
-
-    test "invalid filters are silently dropped", %{a: a, b: b, c: c} do
-      # gt on a string field is not allowed → filter is dropped, all rows returned
-      {results, log} =
-        with_log(fn ->
-          Catalog.list_securities(
-            filters: [%{key: :name, op: :gt, value: "A"}],
-            sort: {:name, :asc}
-          )
-        end)
-
-      assert [^a, ^b, ^c] = results
-      assert log =~ "dropping invalid security filter"
-      assert log =~ "op: :gt"
-    end
-
-    test "unknown sort key falls back to name asc", %{a: a, b: b, c: c} do
-      assert [^a, ^b, ^c] = Catalog.list_securities(sort: {:nope, :asc})
-    end
-
-    test "sort by ticker_symbol descending", %{a: a, b: b, c: c} do
-      assert [^c, ^b, ^a] = Catalog.list_securities(sort: {:ticker_symbol, :desc})
+      %{all: ["Arbolia Inc.", "Bitcoin", "Cragmoor", "Dunmere World Index"]}
     end
 
     # User story:
-    # As a local portfolio maintainer,
-    # I want to filter the securities list by current holding status,
-    # so that I can separate active positions from sold-out or never-held securities.
+    # As the operator looking for a security,
+    # I want a part of its name or of any code it goes by to find it,
+    # so that I need not know which of them I remember.
     #
-    # Acceptance criteria:
-    # - `:held` returns securities with a non-zero derived net quantity (every
-    #   quantity-moving kind, deliveries included — see HeldSecuritiesTest).
-    # - `:not_held` returns securities with zero or no derived quantity.
-    # - `:all` keeps the existing unfiltered list behavior.
-    test "filters by derived holding status", %{a: a, b: b, c: c} do
-      {portfolio, cash_account, depot} = create_trade_accounts()
+    # Acceptance criteria (closing act, EH-3; E25 G24's read side):
+    # - A text the database cannot hold (a NUL byte, broken UTF-8) in a search
+    #   box, a link or a filter finds nothing instead of failing.
+    test "a query finds a part of the name, ISIN, ticker or WKN, in any case" do
+      for {query, found} <- [
+            {"arBOL", ["Arbolia Inc."]},
+            {"decatalog01", ["Arbolia Inc."]},
+            {"tree", ["Arbolia Inc."]},
+            {"ood4", ["Arbolia Inc."]},
+            {"moor", ["Cragmoor"]},
+            {"no such", []},
+            {"a\u0000b", []},
+            {"Arbolia" <> <<0>>, []},
+            {<<0xFF, 0xFE>>, []}
+          ] do
+        assert {query, names(Catalog.list_securities(query: query))} == {query, found}
+      end
 
-      assert {:ok, _} =
-               Ledger.create_transaction(Portfolixir.Actor.owner_ui(), %{
-                 portfolio_id: portfolio.id,
-                 securities_account_id: depot.id,
-                 cash_account_id: cash_account.id,
-                 security_id: a.id,
-                 type: "buy",
-                 date: ~D[2026-01-02],
-                 quantity: Decimal.new("3"),
-                 price: Decimal.new("10"),
-                 fees: Decimal.new("0"),
-                 taxes: Decimal.new("0"),
-                 currency_code: "EUR"
-               })
+      for bad <- ["Arbolia" <> <<0>>, <<0xFF, 0xFE>>], op <- [:contains, :eq] do
+        filter = %{key: :name, op: op, value: bad}
+        assert {filter, Catalog.list_securities(filters: [filter])} == {filter, []}
+      end
+    end
 
-      assert {:ok, _} =
-               Ledger.create_transaction(Portfolixir.Actor.owner_ui(), %{
-                 portfolio_id: portfolio.id,
-                 securities_account_id: depot.id,
-                 cash_account_id: cash_account.id,
-                 security_id: b.id,
-                 type: "buy",
-                 date: ~D[2026-01-03],
-                 quantity: Decimal.new("2"),
-                 price: Decimal.new("20"),
-                 fees: Decimal.new("0"),
-                 taxes: Decimal.new("0"),
-                 currency_code: "EUR"
-               })
+    # User story (#572, ADR-0046 §1; PR #1102):
+    # As a caller of the securities read, the catalog-hygiene checks among
+    # them,
+    # I want to narrow it by the retired and the benchmark flag in both
+    # directions, or by a field's value,
+    # so that a retired security or a benchmark can be left out — or found — in
+    # the query, before any limit or offset cuts the page.
+    test "a flag or a filter narrows the list, both ways", %{all: all} do
+      for {options, listed} <- [
+            {[], all},
+            {[is_retired: true], ["Cragmoor"]},
+            {[is_retired: false], all -- ["Cragmoor"]},
+            {[is_benchmark: true], ["Dunmere World Index"]},
+            {[is_benchmark: false], all -- ["Dunmere World Index"]},
+            {[holding_status: :all], all},
+            {[filters: [%{key: :asset_class, op: :eq, value: "crypto"}]], ["Bitcoin"]},
+            {[filters: [%{key: :is_retired, op: :is_true, value: true}]], ["Cragmoor"]}
+          ] do
+        assert {options, names(Catalog.list_securities(options))} == {options, listed}
+      end
 
-      assert {:ok, _} =
-               Ledger.create_transaction(Portfolixir.Actor.owner_ui(), %{
-                 portfolio_id: portfolio.id,
-                 securities_account_id: depot.id,
-                 cash_account_id: cash_account.id,
-                 security_id: b.id,
-                 type: "sell",
-                 date: ~D[2026-01-04],
-                 quantity: Decimal.new("2"),
-                 price: Decimal.new("21"),
-                 fees: Decimal.new("0"),
-                 taxes: Decimal.new("0"),
-                 currency_code: "EUR"
-               })
+      [benchmark] = Catalog.list_securities(is_benchmark: true)
+      {:ok, _} = Catalog.update_security(Actor.owner_ui(), benchmark, %{is_benchmark: false})
+      assert Catalog.list_securities(is_benchmark: true) == []
+    end
 
-      assert [^a] = Catalog.list_securities(holding_status: :held, sort: {:name, :asc})
-      assert [^b, ^c] = Catalog.list_securities(holding_status: :not_held, sort: {:name, :asc})
-      assert [^a, ^b, ^c] = Catalog.list_securities(holding_status: :all, sort: {:name, :asc})
+    # Which filters a field allows stands in catalog/security_fields_test.exs.
+    test "a filter its field does not allow is dropped with a warning", %{all: all} do
+      for {filter, logged} <- [
+            {%{key: :attr_exchange_name, op: :eq, value: "Coinbase"}, ~s(value: "Coinbase")},
+            {%{key: :name, op: :gt, value: "A"}, "op: :gt"}
+          ] do
+        {listed, log} = with_log(fn -> Catalog.list_securities(filters: [filter]) end)
+
+        assert {filter, names(listed)} == {filter, all}
+        assert log =~ "dropping invalid security filter"
+        assert log =~ logged
+      end
+    end
+
+    test "a sort orders the list, an unknown one by name", %{all: all} do
+      for {sort, listed} <- [
+            {{:name, :desc}, Enum.reverse(all)},
+            {{:nope, :desc}, all},
+            {{:ticker_symbol, :asc},
+             ["Dunmere World Index", "Bitcoin", "Cragmoor", "Arbolia Inc."]},
+            {{:ticker_symbol, :desc},
+             ["Arbolia Inc.", "Cragmoor", "Bitcoin", "Dunmere World Index"]}
+          ] do
+        assert {sort, names(Catalog.list_securities(sort: sort))} == {sort, listed}
+      end
     end
   end
 
@@ -310,7 +213,7 @@ defmodule Portfolixir.CatalogTest do
         security
       end
 
-    {:ok, _} = Catalog.update_security(Portfolixir.Actor.owner_ui(), first, %{note: "edited"})
+    {:ok, _} = Catalog.update_security(Actor.owner_ui(), first, %{note: "edited"})
     ids = securities |> Enum.map(& &1.id) |> Enum.sort()
 
     sorts = [
@@ -341,281 +244,145 @@ defmodule Portfolixir.CatalogTest do
     assert paged == Map.new(sorts, &{&1, page})
   end
 
+  # User story:
+  # As a local portfolio maintainer adding a security from a search hit,
+  # I want it stored with where it came from, and one I already have shown to
+  # me instead,
+  # so that the quote sync knows its feed and no security is stored twice.
   describe "create_from_search_result/3" do
-    test "creates a new security with provider+online_id attribution" do
-      result = %SearchResult{
-        provider: :portfolio_performance,
-        online_id: "uuid-1",
-        name: "Test Inc.",
-        isin: "US0000000001",
-        ticker_symbol: "TST",
-        asset_class: "equity",
-        currency_code: "USD",
-        feed: "PORTFOLIO_PERFORMANCE",
-        markets: []
-      }
-
-      assert {:ok, security} =
-               Catalog.create_from_search_result(Portfolixir.Actor.owner_ui(), result)
-
-      assert security.provider == "portfolio_performance"
-      assert security.online_id == "uuid-1"
-      assert security.feed == "PORTFOLIO_PERFORMANCE"
-    end
-
-    test "returns :conflict when provider+online_id already exists" do
-      result = %SearchResult{
-        provider: :portfolio_performance,
-        online_id: "uuid-dup",
-        name: "Dup Inc.",
-        ticker_symbol: "DUP",
-        asset_class: "equity",
-        currency_code: "USD",
-        feed: "PORTFOLIO_PERFORMANCE",
-        markets: []
-      }
-
-      assert {:ok, _existing} =
-               Catalog.create_from_search_result(Portfolixir.Actor.owner_ui(), result)
-
-      assert {:conflict, conflict} =
-               Catalog.create_from_search_result(Portfolixir.Actor.owner_ui(), result)
-
-      assert conflict.online_id == "uuid-dup"
-    end
-
-    test "returns :conflict on ISIN match without online_id" do
-      {:ok, _existing} =
-        Catalog.create_security(Portfolixir.Actor.owner_ui(), %{
-          name: "Foo SA",
-          ticker_symbol: "FOO",
-          currency_code: "EUR",
+    defp hit(fields) do
+      struct!(
+        %SearchResult{
+          provider: :portfolio_performance,
+          name: "Fennmoor Werke AG",
           asset_class: "equity",
-          isin: "DE0000000001"
+          currency_code: "EUR",
+          feed: "PORTFOLIO_PERFORMANCE"
+        },
+        fields
+      )
+    end
+
+    test "a new security carries its provider, online id and feed" do
+      assert {:ok, security} =
+               Catalog.create_from_search_result(Actor.owner_ui(), hit(online_id: "uuid-1"))
+
+      assert {security.provider, security.online_id, security.feed} ==
+               {"portfolio_performance", "uuid-1", "PORTFOLIO_PERFORMANCE"}
+    end
+
+    test "a hit that shares an online id, an ISIN or a ticker with a security is a conflict" do
+      existing =
+        create!(%{
+          name: "Stored AG",
+          provider: "portfolio_performance",
+          online_id: "uuid-1",
+          isin: "DECATALOG024",
+          ticker_symbol: "STRD"
         })
 
-      result = %SearchResult{
-        provider: :portfolio_performance,
-        online_id: nil,
-        name: "Foo SA",
-        isin: "DE0000000001",
-        ticker_symbol: "FOO",
-        currency_code: "EUR",
-        feed: "PORTFOLIO_PERFORMANCE",
-        markets: []
-      }
+      # Each row shares one key only, and differs in the others.
+      for shared <- [
+            [online_id: "uuid-1", isin: "DECATALOG032", ticker_symbol: "FNW"],
+            [online_id: "uuid-2", isin: "DECATALOG024", ticker_symbol: "FNW"],
+            [online_id: nil, isin: nil, ticker_symbol: "STRD"]
+          ] do
+        answer = Catalog.create_from_search_result(Actor.owner_ui(), hit(shared))
+        assert {shared, answer} == {shared, {:conflict, existing}}
+      end
 
-      assert {:conflict, _} =
-               Catalog.create_from_search_result(Portfolixir.Actor.owner_ui(), result)
+      other_currency = hit(ticker_symbol: "STRD", currency_code: "USD")
+      assert {:ok, _} = Catalog.create_from_search_result(Actor.owner_ui(), other_currency)
     end
   end
 
-  describe "merge_search_result/3" do
-    test "updates online fields and merges attributes without clobbering note" do
-      {:ok, existing} =
-        Catalog.create_security(Portfolixir.Actor.owner_ui(), %{
-          name: "Foo",
-          ticker_symbol: "FOO",
-          currency_code: "EUR",
-          asset_class: "equity",
-          isin: "DE0000000002",
-          note: "user note",
-          attributes: %{"local" => "keep"}
-        })
-
-      result = %SearchResult{
-        provider: :portfolio_performance,
-        online_id: "uuid-merge",
-        name: "Foo NEW",
-        isin: "DE0000000002",
-        currency_code: "EUR",
-        ticker_symbol: "FOO",
-        asset_class: "equity",
-        feed: "PORTFOLIO_PERFORMANCE",
-        markets: [%Market{symbol: "FOO", currency_code: "EUR", exchange_name: "Xetra"}]
-      }
-
-      assert {:ok, updated} =
-               Catalog.merge_search_result(
-                 Portfolixir.Actor.owner_ui(),
-                 existing,
-                 result,
-                 hd(result.markets)
-               )
-
-      assert updated.note == "user note"
-      assert updated.online_id == "uuid-merge"
-      assert updated.attributes["local"] == "keep"
-      assert updated.attributes["exchange_name"] == "Xetra"
-    end
-
-    # User story (#1146):
-    # As the operator who merges a search result's online fields into a
-    # security the new-security dialog found,
-    # I want the merge to keep what another writer stored in the security's
-    # attributes while the dialog was open,
-    # so that a change a second tab, the logo discovery or the logo
-    # reconciliation made is not undone by the map the dialog loaded.
-    #
-    # Acceptance criteria:
-    # - The merge writes only the attribute keys the search result sets, into
-    #   the attributes as stored when the write locks the row.
-    # - A key another writer changed or removed after the dialog loaded the
-    #   security keeps that change; a key it added stays; the logo
-    #   bookkeeping written meanwhile stays.
-    test "keeps attributes written while the dialog was open" do
-      {:ok, loaded} =
-        Catalog.create_security(Portfolixir.Actor.owner_ui(), %{
-          name: "Fennmoor Werke AG",
-          ticker_symbol: "FNW",
-          currency_code: "EUR",
-          asset_class: "equity",
-          attributes: %{"local" => "as loaded", "dropped" => "as loaded"}
-        })
-
-      {:ok, changed} =
-        Catalog.update_security(Portfolixir.Actor.owner_ui(), loaded, %{
-          attributes: %{"local" => "changed meanwhile", "dropped" => nil, "added" => "meanwhile"}
-        })
-
-      {:ok, _logo} =
-        Catalog.put_logo_attributes(changed, %{
-          "logo_path" => "logos/fnw.png",
-          "logo_source" => "test"
-        })
-
-      result = %SearchResult{
-        provider: :portfolio_performance,
-        online_id: "uuid-fennmoor",
-        name: "Fennmoor Werke AG",
-        currency_code: "EUR",
+  # User story (#1146):
+  # As the operator who merges a search result's online fields into a
+  # security the new-security dialog found,
+  # I want the merge to keep my note and what another writer stored in the
+  # security's attributes while the dialog was open,
+  # so that a change a second tab, the logo discovery or the logo
+  # reconciliation made is not undone by the map the dialog loaded.
+  #
+  # Acceptance criteria:
+  # - The merge writes only the attribute keys the search result sets, into
+  #   the attributes as stored when the write locks the row.
+  # - A key another writer changed or removed after the dialog loaded the
+  #   security keeps that change; a key it added stays; the logo
+  #   bookkeeping written meanwhile stays.
+  test "merging a search result keeps the note and what was written meanwhile" do
+    loaded =
+      create!(%{
+        name: "Fennmoor Werke",
         ticker_symbol: "FNW",
         asset_class: "equity",
-        feed: "PORTFOLIO_PERFORMANCE",
-        markets: [%Market{symbol: "FNW", currency_code: "EUR", exchange_name: "Xetra"}]
-      }
+        note: "user note",
+        attributes: %{"local" => "as loaded", "dropped" => "as loaded"}
+      })
 
-      assert {:ok, merged} =
-               Catalog.merge_search_result(
-                 Portfolixir.Actor.owner_ui(),
-                 loaded,
-                 result,
-                 hd(result.markets)
-               )
+    {:ok, changed} =
+      Catalog.update_security(Actor.owner_ui(), loaded, %{
+        attributes: %{"local" => "changed meanwhile", "dropped" => nil, "added" => "meanwhile"}
+      })
 
-      assert merged.online_id == "uuid-fennmoor"
+    {:ok, _logo} =
+      Catalog.put_logo_attributes(changed, %{
+        "logo_path" => "logos/fnw.png",
+        "logo_source" => "test"
+      })
 
-      assert merged.attributes == %{
-               "local" => "changed meanwhile",
-               "added" => "meanwhile",
-               "exchange_name" => "Xetra",
-               "logo_path" => "logos/fnw.png",
-               "logo_source" => "test"
-             }
+    market = %Market{symbol: "FNW", currency_code: "EUR", exchange_name: "Xetra"}
+    result = hit(online_id: "uuid-fennmoor", ticker_symbol: "FNW", markets: [market])
 
-      assert Repo.get!(Security, loaded.id).attributes == merged.attributes
-    end
+    assert {:ok, _merged} =
+             Catalog.merge_search_result(Actor.owner_ui(), loaded, result, market)
+
+    stored = Repo.get!(Security, loaded.id)
+
+    assert {stored.name, stored.online_id, stored.note} ==
+             {"Fennmoor Werke AG", "uuid-fennmoor", "user note"}
+
+    assert stored.attributes == %{
+             "local" => "changed meanwhile",
+             "added" => "meanwhile",
+             "exchange_name" => "Xetra",
+             "logo_path" => "logos/fnw.png",
+             "logo_source" => "test"
+           }
   end
 
-  describe "backfill_inferred_asset_classes/0" do
-    # User story:
-    # As a local portfolio maintainer,
-    # I want imported securities to be filterable by their inferred asset class,
-    # so that a security shown as ETF is also returned when I filter for ETF.
-    #
-    # Acceptance criteria:
-    # - Legacy rows with asset_class = nil get the inferred class persisted.
-    # - After backfill, the column-backed asset_class filter returns the row.
-    # - Rows with an explicit class, or no inferable class, are left unchanged.
-    test "persists inferred classes so display and filters agree" do
-      legacy = legacy_security_without_asset_class("iShares Core Examplia World UCITS ETF")
-      etf_filter = [%{key: :asset_class, op: :eq, value: "etf"}]
+  # User story:
+  # As a local portfolio maintainer,
+  # I want securities stored before their class was inferred to get it once,
+  # so that a security shown as ETF is also returned when I filter for ETF.
+  #
+  # Acceptance criteria:
+  # - A row without a class gets the one its name gives, and the class filter
+  #   returns it.
+  # - A row with a class, whatever its name says, and one whose name gives
+  #   none are left unchanged.
+  test "the backfill stores the inferred class of the securities without one" do
+    [legacy, _classed, _unclear] =
+      for {name, class} <- [
+            {"iShares Core Examplia World UCITS ETF", nil},
+            {"Muster Industrie AG", "fund"},
+            {"Mystery Holding 2030", nil}
+          ],
+          do: %{name: name} |> create!() |> overwrite!(asset_class: class)
 
-      assert Security.effective_asset_class(legacy) == "etf"
-      assert is_nil(legacy.asset_class)
-      assert [] == Catalog.list_securities(filters: etf_filter)
+    etfs = [filters: [%{key: :asset_class, op: :eq, value: "etf"}]]
+    assert Security.effective_asset_class(legacy) == "etf"
+    assert Catalog.list_securities(etfs) == []
 
-      assert 1 == backfill_as_migration()
+    # A migration writes past the journal; the guard asks for an actor.
+    assert under_actor!(&Catalog.backfill_inferred_asset_classes/0) == 1
 
-      assert Repo.get!(Security, legacy.id).asset_class == "etf"
-      assert [%{id: id}] = Catalog.list_securities(filters: etf_filter)
-      assert id == legacy.id
-    end
+    assert names(Catalog.list_securities(etfs)) == [legacy.name]
 
-    test "leaves explicit and non-inferable asset classes unchanged" do
-      {:ok, explicit} =
-        Catalog.create_security(Portfolixir.Actor.owner_ui(), %{
-          name: "Arbolia Inc.",
-          ticker_symbol: "ARBL",
-          currency_code: "USD",
-          asset_class: "equity"
-        })
-
-      mystery = legacy_security_without_asset_class("Mystery Holding 2030")
-      assert is_nil(Security.effective_asset_class(mystery))
-
-      assert 0 == backfill_as_migration()
-
-      assert Repo.get!(Security, explicit.id).asset_class == "equity"
-      assert is_nil(Repo.get!(Security, mystery.id).asset_class)
-    end
-  end
-
-  # Simulates a security imported before asset-class inference: a persisted row
-  # whose name implies a class but whose asset_class column is nil. Created
-  # through the journaled actor-first writes (the `securities` table is
-  # guard-armed, FR-28): `create_security/2` infers and persists a class on
-  # write, then `set_asset_class/3` clears it back to nil — reproducing the
-  # legacy state without a raw, un-journaled `Repo.update`.
-  defp legacy_security_without_asset_class(name) do
-    actor = Portfolixir.Actor.owner_ui()
-
-    {:ok, security} =
-      Catalog.create_security(actor, %{name: name, currency_code: "EUR"})
-
-    Catalog.set_asset_class(actor, [security.id], nil)
-    Catalog.get_security!(security.id)
-  end
-
-  # `backfill_inferred_asset_classes/0` is a migration-only data backfill that
-  # writes `securities` via un-journaled `update_all`. Real migrations run before
-  # the `securities` guard trigger is armed (FR-28); to exercise the backfill's
-  # inference logic against the already-armed test database we replay the
-  # migration environment with the documented escape hatch
-  # (`session_replication_role = replica`, ADR-0017), then restore it.
-  defp backfill_as_migration do
-    {:ok, count} =
-      Repo.transaction(fn ->
-        Repo.query!("SET LOCAL session_replication_role = replica")
-        count = Catalog.backfill_inferred_asset_classes()
-        Repo.query!("SET LOCAL session_replication_role = DEFAULT")
-        count
-      end)
-
-    count
-  end
-
-  defp create_trade_accounts do
-    assert {:ok, portfolio} =
-             Portfolios.create_portfolio(Portfolixir.Actor.owner_ui(), %{
-               name: "Holding Filter Portfolio",
-               base_currency_code: "EUR"
-             })
-
-    assert {:ok, cash_account} =
-             Portfolios.create_cash_account(Portfolixir.Actor.owner_ui(), %{
-               portfolio_id: portfolio.id,
-               name: "Holding Filter Cash",
-               currency_code: "EUR"
-             })
-
-    assert {:ok, depot} =
-             Portfolios.create_securities_account(Portfolixir.Actor.owner_ui(), %{
-               portfolio_id: portfolio.id,
-               cash_account_id: cash_account.id,
-               name: "Holding Filter Depot"
-             })
-
-    {portfolio, cash_account, depot}
+    assert Map.new(Catalog.list_securities(), &{&1.name, &1.asset_class}) == %{
+             "Muster Industrie AG" => "fund",
+             "Mystery Holding 2030" => nil,
+             "iShares Core Examplia World UCITS ETF" => "etf"
+           }
   end
 end
