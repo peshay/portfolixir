@@ -273,14 +273,16 @@ defmodule PortfolixirWeb.JournalSinceLiveTest do
   # - Enter in „Seit“ sets the cut as leaving the field does; it is never a
   #   native GET that rebuilds the URL from the form's fields alone.
   test "each control of the filter bar changes its own filter alone", %{conn: conn} do
-    yesterday = Date.to_iso8601(Date.add(Date.utc_today(), -1))
+    # Never the cut's own day, which would leave the cut as it is.
+    cut = ago(2000)
+    day_before = cut |> DateTime.to_date() |> Date.add(-1) |> Date.to_iso8601()
 
     link = [
       resource_type: "security",
       resource_id: "r-1",
       actor_type: "owner_ui",
       operation: "update",
-      since: DateTime.to_iso8601(ago(2000)),
+      since: DateTime.to_iso8601(cut),
       include_scenarios: "true",
       limit: "2"
     ]
@@ -295,10 +297,10 @@ defmodule PortfolixirWeb.JournalSinceLiveTest do
           {"the operation pressed again", &chip.(&1, "operation-update"), operation: nil},
           {"another kind", &(&1 |> filters.(resource_type: "view") |> render_change()),
            resource_type: "view", resource_id: nil},
-          {"another date", &(&1 |> filters.(since: yesterday) |> render_change()),
-           since: yesterday},
-          {"another date and Enter", &(&1 |> filters.(since: yesterday) |> render_submit()),
-           since: yesterday},
+          {"another date", &(&1 |> filters.(since: day_before) |> render_change()),
+           since: day_before},
+          {"another date and Enter", &(&1 |> filters.(since: day_before) |> render_submit()),
+           since: day_before},
           {"no scenarios", &(&1 |> filters.(include_scenarios: "false") |> render_change()),
            include_scenarios: nil}
         ] do
