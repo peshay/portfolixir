@@ -59,6 +59,8 @@ defmodule Portfolixir.Invariants.ClockTodayTest do
   #   date; the day comes from `Portfolixir.Clock.local_date/1`, whose zone
   #   clock_test.exs holds. A run in UTC, as CI's, reads the same day either
   #   way, so the source is asked and not an entry.
+  # - The day an entry is dated with, promotion.ex's one "as_of", is that
+  #   call: a timestamp cut in any other way is none.
   test "the news layer reads no instant's day in UTC" do
     offenders =
       for path <- ["lib/portfolixir/news.ex" | Path.wildcard("lib/portfolixir/news/**/*.ex")],
@@ -70,6 +72,9 @@ defmodule Portfolixir.Invariants.ClockTodayTest do
            "Read an instant's day through Portfolixir.Clock.local_date/1 (ADR-0056 D6):\n" <>
              Enum.join(offenders, "\n")
 
+    assert entry_days(LibSource.read!("lib/portfolixir/news/promotion.ex")) == [:local_date],
+           "Date an entry with Portfolixir.Clock.local_date/1 (ADR-0056 D6)"
+
     assert utc_day_cuts("""
            defmodule A do
              @doc "DateTime.to_date/1"
@@ -79,6 +84,14 @@ defmodule Portfolixir.Invariants.ClockTodayTest do
              def w(at), do: Clock.local_date(at)
            end
            """) == [3, 4, 5]
+
+    assert entry_days("""
+           defmodule A do
+             def x(at), do: %{"as_of" => Clock.local_date(at)}
+             def y(at), do: %{"as_of" => at |> Clock.local_date()}
+             def z(at), do: %{"as_of" => at |> to_string() |> String.slice(0, 10)}
+           end
+           """) == [:local_date, :local_date, :other]
   end
 
   test "the scan finds the day in UTC in each form, and no other day" do
@@ -144,6 +157,15 @@ defmodule Portfolixir.Invariants.ClockTodayTest do
           source |> SourceAliases.resolve() |> LibSource.nodes(),
         do: meta[:line]
   end
+
+  # For each "as_of" a map of `source` holds, whether the clock names its day.
+  defp entry_days(source) do
+    for {"as_of", value} <- source |> LibSource.parse!() |> LibSource.nodes(),
+        do: day(LibSource.unpipe(value))
+  end
+
+  defp day({{:., _, [{:__aliases__, _, [:Clock]}, :local_date]}, _, [_instant]}), do: :local_date
+  defp day(_other), do: :other
 
   # A HEEx template is a string to the parser; its expressions are scanned as
   # text.
