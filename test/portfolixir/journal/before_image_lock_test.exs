@@ -8,15 +8,19 @@ defmodule Portfolixir.Journal.BeforeImageLockTest do
   # after-image; a row gone in the meantime answers not found.
   use Portfolixir.DataCase, async: true
 
+  import Portfolixir.Assertions, only: [assert_decimal: 2]
+
   alias Portfolixir.Actor
   alias Portfolixir.Buckets
   alias Portfolixir.Catalog
   alias Portfolixir.Classifications
+  alias Portfolixir.Interleave
   alias Portfolixir.Journal
   alias Portfolixir.Knowledge.Events
   alias Portfolixir.LazyLoad
   alias Portfolixir.Ledger
   alias Portfolixir.Portfolios
+  alias Portfolixir.Portfolios.Targets
   alias Portfolixir.Tax
   alias Portfolixir.WorldFixtures
 
@@ -134,6 +138,33 @@ defmodule Portfolixir.Journal.BeforeImageLockTest do
       assert {type, first.(stale), delete.(stale)} == {type, {:error, gone}, {:error, gone}}
       assert Journal.list_entries(resource_type: type) == before
     end
+  end
+
+  # User story (ADR-0017, the amendment on before-images, F49):
+  # As the operator setting a category's target weight while the agent clears
+  # that target,
+  # I want my weight stored as a new row, its entry without a before-image,
+  # so that the write neither fails on the row that is gone nor names it as
+  # what it replaced.
+  test "an upsert whose prior row is deleted in the meantime inserts afresh" do
+    world = WorldFixtures.base_world(name: "Target World")
+    category = "Upsert style" |> WorldFixtures.tree!() |> WorldFixtures.category!("Growth")
+    set = &WorldFixtures.put_targets!(world, [{category, &1}])
+    [read] = set.("0.2")
+
+    # The agent clears the target between the upsert's read of it and its lock.
+    prior_read? = &match?(%{source: "portfolio_targets"}, &1)
+    clear = fn -> Targets.delete_target(owner(), world.portfolio.id, category.id) end
+
+    assert {[written], {:ok, 1}} = Interleave.run(prior_read?, clear, fn -> set.("0.25") end)
+    assert written.id != read.id
+
+    assert [stored] = Targets.list_targets(world.portfolio.id)
+    assert stored.id == written.id
+    assert_decimal(stored.target_weight, "0.25")
+
+    assert [entry] = entries("target", written.id, :upsert)
+    assert {entry.before, entry.after["target_weight"]} == {nil, "0.25"}
   end
 
   # User story (E25 S6 review round, M5):
