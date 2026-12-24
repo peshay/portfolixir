@@ -3,8 +3,9 @@ defmodule Portfolixir.Invariants.RawJournalWritersTest do
   # through its schema, and two frozen migration seeds write it as plain SQL
   # naming the journal's columns at their own version (#1015, #1042). This
   # test reads lib/ for every other way to a journal entry, by the table's
-  # name or by its schema, so a third writer fails here until someone decides
-  # it is a frozen migration seed too.
+  # name or by its schema, and for every other way past the database's check
+  # that a write has an actor, so a third writer fails here until someone
+  # decides it is a frozen migration seed too.
   use ExUnit.Case, async: true
 
   import Portfolixir.RegistryAssertions, only: [assert_registry: 3]
@@ -30,6 +31,14 @@ defmodule Portfolixir.Invariants.RawJournalWritersTest do
 
   @builders %{
     "lib/portfolixir/journal.ex" => "the one module that builds an entry and stores it"
+  }
+
+  @actor_setters %{
+    "lib/portfolixir/journal.ex" => "record/3 names the actor of the write whose entry it stores",
+    "lib/portfolixir/tax/builtin_seed.ex" =>
+      "the frozen tax seed names itself around its rows and their entries (#1015)",
+    "lib/portfolixir/buckets/scope_seed.ex" =>
+      "the frozen scope seed and its rollback name themselves likewise (#1042)"
   }
 
   # User story:
@@ -64,6 +73,21 @@ defmodule Portfolixir.Invariants.RawJournalWritersTest do
   test "no module but the journal builds or stores an entry" do
     found = for {path, source} <- sources(), builds_an_entry?(source), do: path
     assert_registry(found, @builders, "modules that build a journal entry")
+  end
+
+  # User story (ADR-0017):
+  # As the operator whose database refuses a write that names no actor,
+  # I want the journal alone to name one,
+  # so that no write satisfies that check and leaves no entry behind.
+  #
+  # Acceptance criteria:
+  # - `Journal.record/3` and the two frozen seeds set the variable the check
+  #   reads. Any other module that names it, that sets a database variable by a
+  #   name its source does not show, or that switches triggers off, fails.
+  # - Another setting under its own name (a time zone, a lock's timeout) is free.
+  test "no module but the journal and two frozen seeds names the actor of a write" do
+    found = for {path, source} <- sources(), sets_the_actor?(source), do: path
+    assert_registry(found, @actor_setters, "modules that name a write's actor to the database")
   end
 
   test "each way to the journal's table is found, and prose is none" do
@@ -122,20 +146,51 @@ defmodule Portfolixir.Invariants.RawJournalWritersTest do
     end
   end
 
+  test "each way past the check for an actor is found, and another setting is none" do
+    for {statement, expected} <- [
+          {~s|"SELECT set_config('portfolixir.journal_actor', 'x', true)"|, true},
+          {~s|"SET LOCAL portfolixir.journal_actor = 'x'"|, true},
+          {~s|"SET portfolixir.journal_actor TO 'x'"|, true},
+          {~s|"SELECT set_config($1, $2, true)"|, true},
+          {~S|"SELECT set_config('#{name}', $1, true)"|, true},
+          {~S{"SELECT set_config('portfolixir.' || $1, $2, true)"}, true},
+          {~S|"SET LOCAL #{name} = 'x'"|, true},
+          {~s|"SET LOCAL session_replication_role = replica"|, true},
+          {~s|"ALTER TABLE transactions DISABLE TRIGGER USER"|, true},
+          {~s|"SELECT set_config('TimeZone', $1, false)"|, false},
+          {~S|"SET LOCAL lock_timeout = '#{wait}'"|, false},
+          {~s|"SELECT 1" # SET LOCAL portfolixir.journal_actor = 'x'|, false}
+        ] do
+      source = """
+      defmodule Attack do
+        @moduledoc "Sets `portfolixir.journal_actor` as `set_config($1, $2, true)` does."
+        def f(repo, name, values, wait) do
+          statement = #{statement}
+          repo.query!(statement, values)
+        end
+      end
+      """
+
+      assert sets_the_actor?(source) == expected, statement
+    end
+  end
+
   defp sources, do: for(path <- Path.wildcard("lib/**/*.ex"), do: {path, LibSource.read!(path)})
 
   # What a source does with the journal's table, once for each kind of use.
   defp table_uses(source) do
     if source =~ @table do
-      {_tree, uses} = source |> LibSource.parse!() |> Macro.prewalk([], &read/2)
+      {_tree, uses} =
+        source
+        |> LibSource.parse!()
+        |> Macro.prewalk(&without_documentation/1)
+        |> Macro.prewalk([], &read/2)
+
       Enum.uniq(uses)
     else
       []
     end
   end
-
-  defp read({:@, _, [{name, _, [_text]}]}, uses) when name in [:moduledoc, :doc, :typedoc],
-    do: {:documentation, uses}
 
   defp read({:schema, _, ["audit_journal" | rest]}, uses), do: {rest, [:schema | uses]}
   defp read({:in, _, [_binding, "audit_journal"]}, uses), do: {:query, [:query | uses]}
@@ -151,6 +206,29 @@ defmodule Portfolixir.Invariants.RawJournalWritersTest do
   end
 
   defp read(node, uses), do: {node, uses}
+
+  # The variable's name and the two ways to switch triggers off; and a variable
+  # set by a name that is bound, joined or interpolated.
+  @named ~r/journal_actor|session_replication_role|disable\s+trigger/i
+  @unshown ~r/set_config\s*\(\s*(?!'[\w.]+'\s*,)|\bset\s+(?:local|session)\s+[\w.]*$/i
+  @worth_parsing ~r/#{@named.source}|set_config|\bset\s+(?:local|session)\s/i
+
+  defp sets_the_actor?(source) do
+    source =~ @worth_parsing and
+      source
+      |> LibSource.parse!()
+      |> Macro.prewalk(&without_documentation/1)
+      |> LibSource.found?(fn node ->
+        (is_binary(node) or is_atom(node)) and
+          (to_string(node) =~ @named or to_string(node) =~ @unshown)
+      end)
+  end
+
+  defp without_documentation({:@, _, [{name, _, [_text]}]})
+       when name in [:moduledoc, :doc, :typedoc],
+       do: :documentation
+
+  defp without_documentation(node), do: node
 
   @entry [:Portfolixir, :Journal, :Entry]
 
