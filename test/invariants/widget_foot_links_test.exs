@@ -161,8 +161,8 @@ defmodule Portfolixir.Invariants.WidgetFootLinksTest do
   # - Every translated text with an arrow, in any form of gettext the extraction
   #   knows, that stands in the dashboard's page, a widget's module or a part of
   #   another screen a widget draws, is a registered link's or listed as none.
-  # - Every link handed to a frame's foot is named with an arrow, so that it is
-  #   one of these texts.
+  # - Every link handed to a frame's foot is named by such a text in each branch
+  #   of its label, so that a name that shows in one state only is registered too.
   test "each text with an arrow in a widget's source is a registered link's, or no link's" do
     sources = sources()
     assert "live/risk/crash_section.ex" in sources
@@ -254,7 +254,44 @@ defmodule Portfolixir.Invariants.WidgetFootLinksTest do
     {"a frame's link without an arrow, its attributes a map",
      ~S'''
      <Widget.frame id="x" {%{action_href: "/risk", action_label: gettext("Risk")}} />
+     <Widget.frame {%{action_href: "/tax", action_label: gettext("Tax →"), title: gettext("Tax")}} />
      ''', ["Widget.frame"]},
+    {"a frame's label with an arrow in one branch alone, and one with it in both",
+     ~S'''
+     <Widget.frame
+       action_href="/tax"
+       action_label={if length(@holders) > 9, do: gettext("Taxes"), else: gettext("Edit →")}
+     ></Widget.frame>
+     <Widget.frame
+       title={gettext("Taxes")}
+       action_href="/tax"
+       action_label={if @latest, do: gettext("Compare →"), else: gettext("New snapshot →")}
+     />
+     ''', ["Widget.frame"]},
+    {"a frame's label without an arrow, over a body with one",
+     ~S'''
+     <Widget.frame action_href="/risk" action_label={gettext("Risk")}>
+       <a href="/tax?form=statement"><%= gettext("Record a statement →") %></a>
+     </Widget.frame>
+     ''', ["Widget.frame"]},
+    {"a frame's label with an arrow, over a body without one",
+     ~S'''
+     <Widget.frame action_href="/tax" action_label={gettext("Edit statements →")}>
+       <p><%= gettext("No statement yet") %></p>
+     </Widget.frame>
+     ''', []},
+    {"a label no translation holds",
+     ~S'''
+     <Widget.frame action_href="/risk" action_label="Risk →" />
+     <Widget.frame action_href="/risk" action_label={@label} />
+     ''', ["Widget.frame", "Widget.frame"]},
+    {"a text with its context, and one with its count",
+     ~S'''
+     <Widget.frame action_href="/risk" action_label={pgettext("crash", "Windows →")} />
+     <Widget.frame action_href="/risk" action_label={
+       ngettext("One window →", "%{count} windows →", @count)
+     } />
+     ''', []},
     {"an attribute that is only read",
      ~S'''
      <a :if={@action_href} href={@action_href}><%= @action_label %></a>
@@ -270,7 +307,14 @@ defmodule Portfolixir.Invariants.WidgetFootLinksTest do
      <:foot><span><.link navigate="/risk"><%= gettext("Risk") %></.link></span></:foot>
      <:scope :if={@ready}><a href="/snapshots"><%= gettext("To the snapshots →") %></a></:scope>
      <a href={"/securities/#{@id}"}><%= @security.name %></a>
-     ''', [".link"]}
+     ''', [".link"]},
+    {"a foot's link with an arrow in one branch alone, one named by its label",
+     ~S'''
+     <:foot>
+       <a href="/risk"><%= if @open, do: gettext("Risk"), else: gettext("Windows →") %></a>
+       <a href="/tax" aria-label={gettext("Edit statements →")}><i class="icon"></i></a>
+     </:foot>
+     ''', ["a"]}
   ]
 
   test "a link handed to the foot without an arrow is named" do
@@ -410,34 +454,60 @@ defmodule Portfolixir.Invariants.WidgetFootLinksTest do
         do: {String.replace_prefix(file, @web, ""), words}
   end
 
-  # The tags of `source` that hand the foot a link no arrow names: a frame with
-  # an `action_href`, the warning line with an address, and a link in one of the
-  # foot's slots.
+  # The tags of `source` that hand the foot a link not named by an arrow: a
+  # frame with an `action_href`, the warning line with an address, and a link in
+  # one of the foot's slots.
   @passes_link ~r/(?<![\w@.:])action_href\s*[=:]/
 
   defp unnamed(source) do
     for {_function, tags} <- TemplateTree.templates(source),
         {_id, tag} <- Enum.sort_by(tags, &elem(&1, 0)),
-        tag.raw =~ @passes_link or foot_link?(tag, tags),
-        not (written(tag, tags) =~ "→"),
+        name <- names(tag, tags),
+        not arrow?(name),
         do: tag.tag
   end
 
-  defp foot_link?(%{tag: ":warning", attrs: attrs}, _tags), do: is_map_key(attrs, "href")
+  # The name of the link `tag` hands the foot, as the code that writes it; none
+  # for a tag that hands it no link.
+  defp names(tag, tags) do
+    cond do
+      tag.raw =~ @passes_link -> [frame_label(tag)]
+      tag.tag == ":warning" and is_map_key(tag.attrs, "href") -> [tag.attrs["link"] || ""]
+      foot_link?(tag, tags) -> [Enum.join([tag.attrs["aria-label"] | inside(tag, tags)])]
+      true -> []
+    end
+  end
+
+  # The frame's own `action_label`, an attribute or an entry of the map its
+  # attributes are passed as.
+  defp frame_label(%{attrs: %{"action_label" => label}}), do: label
+
+  defp frame_label(%{raw: raw}) do
+    with [map] <- Regex.run(~r/%\{.*\}(?=\})/s, raw), {:ok, tree} <- Code.string_to_quoted(map) do
+      for {:action_label, label} <- LibSource.nodes(tree), into: "", do: Macro.to_string(label)
+    else
+      _none -> ""
+    end
+  end
 
   defp foot_link?(tag, tags) do
     Enum.any?(~w(href navigate patch), &is_map_key(tag.attrs, &1)) and
       Enum.any?(TemplateTree.ancestors(tag, tags), &(&1.tag in ~w(:foot :scope :warning)))
   end
 
-  # A tag as it is written, with what stands inside it.
-  defp written(tag, tags) do
-    inside =
-      for node <- [tag | TemplateTree.descendants(tag, tags)], {:text, text} <- node.children do
-        text
-      end
+  defp inside(tag, tags) do
+    for node <- [tag | TemplateTree.descendants(tag, tags)],
+        {:text, text} <- node.children,
+        do: text
+  end
 
-    Enum.join([tag.raw | inside])
+  # Whether each text a form of gettext translates in `code` holds an arrow, a
+  # text's context and plural read with it, and there is one.
+  @translated ~r/gettext\(\s*((?:"(?:[^"\\]|\\.)*"[\s,]*)+)/
+
+  defp arrow?(code) do
+    texts = Regex.scan(@translated, code, capture: :all_but_first)
+    texts != [] and Enum.all?(texts, fn [text] -> text =~ "→" end)
   end
 
   defp reasons(reasons), do: reasons |> List.wrap() |> Enum.join("; ")
