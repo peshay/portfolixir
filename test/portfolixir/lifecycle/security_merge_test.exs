@@ -247,6 +247,35 @@ defmodule Portfolixir.Lifecycle.SecurityMergeTest do
                ])
     end
 
+    # User story (§3, §12):
+    # As the agent reading a merge preview to the operator,
+    # I want every row the merge would remove to say whether an import hash
+    # is retired with it,
+    # so that I can say which removals the next import still recognises.
+    #
+    # Acceptance criteria:
+    # - Of an imported and a hand-booked buy both securities carry,
+    #   retires_hash is true for the imported one and false for the other:
+    #   among the key-equal pairs and the rows the collapse deletes.
+    test "the preview says which removed rows retire an import hash", ctx do
+      [imported, typed] =
+        for {hash, day} <- [{"synthetic-import", ~D[2025-02-10]}, {nil, ~D[2025-02-11]}] do
+          [buy, _twin] =
+            for {security, hash} <- [{ctx.source, hash}, {ctx.target, nil}],
+                do: buy!(ctx.d1, ctx.c1, security, "5", "88.00", day, hash)
+
+          buy.id
+        end
+
+      preview = preview!(ctx)
+
+      assert Enum.map(preview.key_equal_pairs, &{&1.source_transaction_id, &1.retires_hash}) ==
+               [{imported, true}, {typed, false}]
+
+      assert Map.new(preview.outcomes[true].deleted, &{&1.id, &1.retires_hash}) ==
+               %{imported => true, typed => false}
+    end
+
     # User story:
     # As the operator collapsing a delivery booked on both securities,
     # I want the preview to list the external flow the collapse removes,
