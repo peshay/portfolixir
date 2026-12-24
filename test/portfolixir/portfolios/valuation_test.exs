@@ -1,295 +1,304 @@
 defmodule Portfolixir.Portfolios.ValuationTest do
+  # What a portfolio is worth today and what each position adds to it, and the
+  # same per security over all portfolios. A view across portfolios is in
+  # `view_valuation_test.exs`, market data shared between reads in
+  # `pricing_context_test.exs`. Every name and amount is invented.
   use Portfolixir.DataCase, async: true
+
+  import Portfolixir.Assertions, only: [assert_decimal: 2, assert_decimal: 3, digits: 1]
+  import Portfolixir.StoredRows, only: [store_close!: 3]
 
   import Portfolixir.WorldFixtures,
     only: [
       base_world: 0,
-      create_security!: 1,
+      base_world: 1,
+      bucket!: 1,
       buy!: 3,
+      create_security!: 1,
+      day: 1,
       deliver_untraded!: 3,
-      sell!: 3,
+      deliver_untraded!: 4,
       deposit!: 3,
-      put_quote!: 3
+      further_depot: 3,
+      put_quote!: 3,
+      put_quote!: 4,
+      put_quotes!: 2,
+      put_rate!: 3,
+      sell!: 3,
+      split!: 3,
+      view!: 2
     ]
 
   alias Portfolixir.Actor
   alias Portfolixir.Buckets
   alias Portfolixir.Catalog
+  alias Portfolixir.Catalog.DataQuality
   alias Portfolixir.Clock
   alias Portfolixir.Ledger
   alias Portfolixir.Portfolios
+  alias Portfolixir.Portfolios.Performance
   alias Portfolixir.Portfolios.Valuation
   alias PortfolixirWeb.ValuationNotes
 
   # User story:
-  # As a local portfolio maintainer (and the LLM I connect over MCP),
-  # I want a live valuation of my portfolio that prices each held position
-  # from its latest quote and reports each position's share of the total,
-  # so that I can see current market values and actual weights without doing
-  # the maths by hand.
+  # As a local portfolio maintainer with holdings in several currencies (and
+  # the LLM I connect over MCP),
+  # I want each position I hold priced, converted into my base currency and
+  # weighed against the total, and one that cannot be valued to say why,
+  # so that I see current values and actual weights without doing the maths by
+  # hand, and a missing price or rate never distorts them unnoticed (#406).
   #
   # Acceptance criteria:
-  # - Each held position carries a market value (quantity x latest close).
-  # - The portfolio total equals the sum of the valued positions' market values.
-  # - Actual weights of the valued positions sum to 1.
-  # - A held position without a quote falls back to the latest own trade price
-  #   (price_source :trade), like Portfolio Performance seeds prices from
-  #   bookings, so a freshly imported portfolio is not valued at zero.
-  # - A held position with neither quote nor trade price is reported as
-  #   unvalued (nil market value and weight), for want of a price, and does
-  #   not break the total or the weights; a retired one still held as well.
-
-  defp equity!(name, ticker),
-    do: create_security!(name: name, ticker: ticker, asset_class: "equity")
-
-  defp etf!(name, ticker), do: create_security!(name: name, ticker: ticker, asset_class: "etf")
-
-  defp june_quote!(security, close), do: put_quote!(security, ~D[2026-06-01], close)
-
-  test "prices held positions, totals them, and weights each share of the total" do
+  # - A position is priced by its latest quote; without one by its latest
+  #   trade, as Portfolio Performance seeds prices from bookings. A price a
+  #   caller passes in stands for the quote.
+  # - A price in another currency is converted at the stored rate.
+  # - A position without a rate path keeps its native price and names the
+  #   missing rate; one without any price names that, a retired one as well.
+  #   Neither has a value or a weight, and both are counted.
+  # - The total is the sum of the valued positions, and their weights are
+  #   their shares of it.
+  test "a position is priced by quote, else by trade, else says what is missing" do
     world = base_world()
 
-    equity = equity!("Arbolia Inc.", "ARBL")
-    etf = etf!("World ETF", "XWLD")
-    no_quote = equity!("Quiet Co.", "QUIET")
-    no_price = equity!("Delivered Co.", "DLVR")
-    closed = equity!("Closed Co.", "CLSD")
-    {:ok, _} = Catalog.update_security(Actor.owner_ui(), closed, %{is_retired: true})
+    # Each currency's trades have a depot of their own.
+    worlds =
+      for currency <- ~w(USD JPY),
+          into: %{"EUR" => world},
+          do: {currency, further_depot(world, currency, currency)}
 
-    buy!(world, equity, quantity: "10", price: "80")
-    buy!(world, etf, quantity: "5", price: "150")
-    buy!(world, no_quote, quantity: "10", price: "50")
+    # One euro is 1.25 dollars; no rate for the yen.
+    put_rate!("USD", ~D[2026-05-16], "1.25")
 
-    # Held via delivery only: no quote and no own trade price exists.
-    for security <- [no_price, closed], do: deliver_untraded!(world, security, "7")
+    # What each holding is: its currency, the quantity with the price it was
+    # bought at (none: delivered), its quote. Then its price, the price's
+    # currency and source, its value and why it has none, and its weight.
+    rows = [
+      {"quoted", "EUR", {"10", "80"}, "100", {"100", "EUR", :quote, "1000", nil}, "0.4"},
+      {"never quoted", "EUR", {"10", "50"}, nil, {"50", "EUR", :trade, "500", nil}, "0.2"},
+      {"price passed in", "EUR", {"4", "10"}, "20", {"50", "EUR", :quote, "200", nil}, "0.08"},
+      {"in dollars", "USD", {"10", "90"}, "100", {"100", "USD", :quote, "800", nil}, "0.32"},
+      {"in yen", "JPY", {"3", "1000"}, "1200", {"1200", "JPY", :quote, nil, :missing_fx}, nil},
+      {"delivered", "EUR", {"7", nil}, nil, {nil, "EUR", nil, nil, :no_price}, nil},
+      {"delivered, retired", "EUR", {"7", nil}, nil, {nil, "EUR", nil, nil, :no_price}, nil}
+    ]
 
-    june_quote!(equity, "100")
-    june_quote!(etf, "200")
+    held =
+      for {name, currency, {quantity, price}, close, _priced, _weight} <- rows, into: %{} do
+        security = create_security!(name: name, ticker: nil, currency: currency)
+        world = worlds[currency]
+
+        if price,
+          do: buy!(world, security, quantity: quantity, price: price, currency: currency),
+          else: deliver_untraded!(world, security, quantity)
+
+        if close, do: put_quote!(security, ~D[2026-06-01], close)
+        {name, security}
+      end
+
+    retire!(held["delivered, retired"])
+    prices = %{held["price passed in"].id => Decimal.new("50")}
+    valuation = Valuation.for_portfolio(world.portfolio.id, prices: prices)
+
+    # Each row's own price first, so that a wrong one is named; the total and
+    # the weights, which hang on all of them, after.
+    assert for(p <- valuation.positions, do: {p.security_name, p.security_currency, priced(p)}) ==
+             Enum.map(rows, &{elem(&1, 0), elem(&1, 1), elem(&1, 4)})
+
+    assert {valuation.base_currency, digits(valuation.total_value)} == {"EUR", "2500"}
+
+    assert for(p <- valuation.positions, do: {p.security_name, digits(p.weight)}) ==
+             Enum.map(rows, &{elem(&1, 0), elem(&1, 5)})
+
+    assert {valuation.trade_priced_count, valuation.unvalued_count} == {1, 3}
+  end
+
+  # User story (#1473, ADR-0051's amendment of 2026-11-21):
+  # As the operator reading my holdings' value,
+  # I want a stored close of 0 or below skipped by the live valuation, as the
+  # performance walk skips it,
+  # so that the value I read today and the walk's for today agree, and a
+  # feed's placeholder never reads as a total loss.
+  #
+  # Acceptance criteria:
+  # - With a close of 10 and then a 0, the position is priced by the 10 of its
+  #   day, and the total is the walk's last day.
+  # - A position whose only close is 0 is not quoted: with no trade either it
+  #   has no price, and is never worth 0.
+  test "a stored close of 0 is no price" do
+    world = base_world()
+    today = ~D[2026-11-12]
+
+    [fund, placeholder] =
+      for name <- ["Ten, then nothing", "Nothing yet"] do
+        security = create_security!(name: name, ticker: nil)
+        deliver_untraded!(world, security, "1", date: ~D[2026-10-01])
+        security
+      end
+
+    put_quotes!(fund, [{~D[2026-11-10], "10"}])
+    for security <- [fund, placeholder], do: store_close!(security, ~D[2026-11-11], "0")
 
     valuation = Valuation.for_portfolio(world.portfolio.id)
 
-    # 1000 (quote) + 1000 (quote) + 500 (latest trade price fallback).
-    assert Decimal.equal?(valuation.total_value, Decimal.new("2500"))
+    assert for(p <- valuation.positions, do: {p.security_name, priced(p), p.price_date}) == [
+             {"Ten, then nothing", {"10", "EUR", :quote, "10", nil}, ~D[2026-11-10]},
+             {"Nothing yet", {nil, "EUR", nil, nil, :no_price}, nil}
+           ]
 
-    by_security = Map.new(valuation.positions, &{&1.security_id, &1})
+    assert_decimal(valuation.total_value, "10")
 
-    equity_row = by_security[equity.id]
-    etf_row = by_security[etf.id]
-    trade_row = by_security[no_quote.id]
+    last = List.last(Performance.analysis(world.portfolio.id, today: today).daily)
+    assert {last.date, digits(last.value)} == {today, "10"}
+  end
 
-    assert Decimal.equal?(equity_row.market_value, Decimal.new("1000"))
-    assert Decimal.equal?(equity_row.weight, Decimal.new("0.4"))
-    assert equity_row.price_source == :quote
-    assert Decimal.equal?(etf_row.market_value, Decimal.new("1000"))
-    assert Decimal.equal?(etf_row.weight, Decimal.new("0.4"))
+  # User story (ADR-0028 §2/§5 quote-basis matrix, issue #590):
+  # As a local portfolio maintainer,
+  # I want holdings valuation to use one consistent basis per date,
+  # so that a booked split repairs -- never distorts -- the market value,
+  # whoever stored the price.
+  #
+  # Acceptance criteria:
+  # - A close I stored before the split is divided by the ratio, a provider's
+  #   back-adjusted one is not. Several splits compound, and a reverse split
+  #   multiplies the price up.
+  # - A trade's price stands in the same way where no close is stored.
+  # - The read per security gives the same value.
+  test "a price from before a split prices the quantity after it" do
+    world = base_world()
 
-    assert trade_row.valued
-    assert trade_row.price_source == :trade
-    assert Decimal.equal?(trade_row.market_value, Decimal.new("500"))
-    assert Decimal.equal?(trade_row.weight, Decimal.new("0.2"))
+    rows = [
+      # What was bought on 5 January, the splits since, the close of 31 January
+      # and its source; then the quantity, the price and its source, the value.
+      {"a close of mine, 10 for 1", {"10", "100"}, [{10, 1}], {"110", "manual"},
+       {"100", "11", :quote, "1100"}},
+      {"a provider's close, 10 for 1", {"10", "100"}, [{10, 1}], {"11", "coingecko"},
+       {"100", "11", :quote, "1100"}},
+      {"10 for 1, then 1 for 2", {"10", "100"}, [{10, 1}, {1, 2}], {"99", "manual"},
+       {"50", "19.8", :quote, "990"}},
+      {"1 for 3", {"9", "90"}, [{1, 3}], {"90", "manual"}, {"3", "270", :quote, "810"}},
+      {"no close, 10 for 1", {"10", "100"}, [{10, 1}], nil, {"100", "10", :trade, "1000"}}
+    ]
 
-    for security <- [no_price, closed] do
-      row = by_security[security.id]
+    for {name, {quantity, price}, splits, close, _expected} <- rows do
+      security = create_security!(name: name, ticker: nil)
+      buy!(world, security, quantity: quantity, price: price, date: ~D[2026-01-05])
 
-      assert {security.name, row.valued, row.unvalued_reason} ==
-               {security.name, false, :no_price}
+      for {ratio, day} <- Enum.zip(splits, [~D[2026-02-01], ~D[2026-03-01]]),
+          do: split!(security, day, ratio)
 
-      assert {row.price_source, row.market_value, row.weight} == {nil, nil, nil}
+      with {close, source} <- close, do: put_quote!(security, ~D[2026-01-31], close, source)
     end
 
-    assert valuation.trade_priced_count == 1
-    assert valuation.unvalued_count == 2
+    expected = for {name, _, _, _, expected} <- rows, do: {name, expected}
 
-    valued_weights =
-      valuation.positions
-      |> Enum.filter(& &1.valued)
-      |> Enum.map(& &1.weight)
-      |> Enum.reduce(Decimal.new("0"), &Decimal.add/2)
+    read =
+      &{digits(&1.quantity), digits(&1.latest_price), &1.price_source, digits(&1.market_value)}
 
-    assert Decimal.equal?(valued_weights, Decimal.new("1"))
+    positions = Valuation.for_portfolio(world.portfolio.id).positions
+
+    assert for(p <- positions, do: {p.security_name, read.(p)}) == expected
+
+    by_security = Valuation.holdings_by_security()
+
+    assert for(p <- positions, do: {p.security_name, read.(by_security[p.security_id])}) ==
+             expected
   end
 
-  # User story:
-  # As a local portfolio maintainer,
-  # I want to value a chosen view of my portfolio (e.g. everything except the
-  # long-term Krypto reserve), while the default view stays my whole, single-count
-  # wealth, so that I can analyse a slice without distorting my net worth (#444).
+  # User story (ADR-0028 §5 delete-the-event, issue #590):
+  # As a maintainer who booked a wrong split across several portfolios,
+  # I want deleting the whole fanned-out row group to restore every
+  # portfolio's valuation exactly,
+  # so that a mistaken booking is fully reversible (nothing was mutated).
+  test "deleting a split's rows restores both portfolios' valuations" do
+    security = create_security!(name: "Split by mistake", ticker: nil)
+
+    worlds =
+      for {name, quantity} <- [{"North", "10"}, {"South", "4"}] do
+        world = base_world(name: name, cash_name: "#{name} Cash", depot_name: "#{name} Depot")
+        buy!(world, security, quantity: quantity, price: "100", date: ~D[2026-01-05])
+        world
+      end
+
+    put_quote!(security, ~D[2026-01-31], "110")
+
+    read = fn ->
+      for world <- worlds do
+        valuation = Valuation.for_portfolio(world.portfolio.id)
+        assert [position] = valuation.positions
+
+        {digits(position.quantity), digits(position.latest_price), digits(valuation.total_value)}
+      end
+    end
+
+    before = [{"10", "110", "1100"}, {"4", "110", "440"}]
+    assert read.() == before
+
+    # Ten times the shares at a tenth of the price: the totals stand.
+    assert [_north, _south] = rows = split!(security, ~D[2026-02-01], {10, 1})
+    assert read.() == [{"100", "11", "1100"}, {"40", "11", "440"}]
+
+    for row <- rows, do: assert({:ok, _} = Ledger.delete_transaction(Actor.owner_ui(), row))
+    assert read.() == before
+  end
+
+  # User story (#779 and #610, Sprint 11 Lane X step 3 -- D-3 (c)):
+  # As a local portfolio maintainer whose delisted holding still shows its
+  # last close as if it were today's,
+  # I want the valuation to say when each position's price is from and to
+  # count the held positions whose quote is older than the staleness
+  # threshold,
+  # so that I learn which holdings to mark retired -- the flag the walk's
+  # rule keys on -- instead of reading a stale price as a live one.
   #
   # Acceptance criteria:
-  # - With no view, the result is byte-for-byte identical to the unscoped path
-  #   (an include-everything view equals no view).
-  # - A view restricts positions to those matching it; the total and weights are
-  #   computed over the scoped, single-count universe.
-  # - A view excluding a bucket also drops cash assigned to that bucket.
-  test "scopes positions and cash to a view; the default stays identical" do
+  # - Every position carries price_date: the quote's date for a quoted
+  #   position, the trade's date for a trade-priced one. The rows per security
+  #   carry it too.
+  # - stale_priced_count counts the quoted positions whose quote is more than
+  #   DataQuality.stale_days() days old; a trade-priced position is not
+  #   counted twice (it is in trade_priced_count).
+  # - Marking a holding retired takes it out of the count, and leaves its
+  #   price and date: its listing ended, so an old quote is expected.
+  test "a position states its price's day, and old quotes are counted until retired" do
     world = base_world()
-    core = equity!("Core Co.", "CORE")
-    krypto = equity!("Krypto Co.", "KRYP")
-    buy!(world, core, quantity: "10", price: "10")
-    buy!(world, krypto, quantity: "10", price: "10")
-    deposit!(world, "300", ~D[2026-01-01])
+    limit = DataQuality.stale_days()
+    deposit!(world, "10000", day(-100))
 
-    prices = %{core.id => Decimal.new("10"), krypto.id => Decimal.new("10")}
+    rows = [
+      {"quoted today", 0, {:quote, day(0)}},
+      {"quoted at the limit", limit, {:quote, day(-limit)}},
+      {"quoted before it", limit + 1, {:quote, day(-limit - 1)}},
+      {"delisted", limit + 1, {:quote, day(-limit - 1)}},
+      {"never quoted", nil, {:trade, day(-50)}}
+    ]
 
-    {:ok, krypto_bucket} =
-      Buckets.create_bucket(Actor.owner_ui(), %{
-        name: "Krypto #{System.unique_integer([:positive])}"
-      })
+    expected = for {name, _days, price} <- rows, do: {name, price}
 
-    {:ok, no_krypto} =
-      Buckets.create_view(Actor.owner_ui(), %{name: "NoKrypto", include_all: true})
+    [_today, _limit, _before, delisted, _never] =
+      for {name, days, _expected} <- rows do
+        security = create_security!(name: name, ticker: nil)
+        buy!(world, security, price: "10", date: day(-50))
+        if days, do: put_quote!(security, day(-days), "9")
+        security
+      end
 
-    :ok = Buckets.set_view_buckets(Actor.owner_ui(), no_krypto, [], [krypto_bucket.id])
-    :ok = Buckets.set_position_override(Actor.owner_ui(), world.depot, krypto, [krypto_bucket.id])
-    :ok = Buckets.set_cash_account_buckets(Actor.owner_ui(), world.cash, [krypto_bucket.id])
+    read = fn ->
+      valuation = Valuation.for_portfolio(world.portfolio.id)
 
-    {:ok, everything} =
-      Buckets.create_view(Actor.owner_ui(), %{
-        name: "Everything #{System.unique_integer([:positive])}",
-        include_all: true
-      })
+      {for(p <- valuation.positions, do: {p.security_name, {p.price_source, p.price_date}}),
+       %{stale: valuation.stale_priced_count, traded: valuation.trade_priced_count}}
+    end
 
-    unscoped = Valuation.for_portfolio(world.portfolio.id, prices: prices)
-    permissive = Valuation.for_portfolio(world.portfolio.id, prices: prices, view: everything.id)
+    assert read.() == {expected, %{stale: 2, traded: 1}}
 
-    # An include-everything view is byte-for-byte identical to no view (AC 3).
-    assert permissive == unscoped
-    assert Decimal.equal?(unscoped.total_value, Decimal.new("200"))
-    # 300 deposited minus the two 100-EUR buys.
-    assert Decimal.equal?(unscoped.total_cash, Decimal.new("100"))
+    by_security = Valuation.holdings_by_security()
 
-    scoped = Valuation.for_portfolio(world.portfolio.id, prices: prices, view: no_krypto.id)
+    assert for({_id, row} <- Enum.sort(by_security), do: {row.price_source, row.price_date}) ==
+             Enum.map(expected, &elem(&1, 1))
 
-    # Krypto position and Krypto-tagged cash are both out of the view (AC 2, 5).
-    assert Enum.map(scoped.positions, & &1.security_id) == [core.id]
-    assert Decimal.equal?(scoped.total_value, Decimal.new("100"))
-    assert Decimal.equal?(scoped.total_cash, Decimal.new("0"))
-
-    [row] = scoped.positions
-    assert Decimal.equal?(row.weight, Decimal.new("1"))
-  end
-
-  test "injects prices for tests without touching quote history" do
-    world = base_world()
-    security = equity!("Arbolia Inc.", "ARBL")
-    buy!(world, security, quantity: "4", price: "10")
-
-    valuation =
-      Valuation.for_portfolio(world.portfolio.id, prices: %{security.id => Decimal.new("25")})
-
-    [row] = valuation.positions
-    assert Decimal.equal?(row.market_value, Decimal.new("100"))
-    assert Decimal.equal?(valuation.total_value, Decimal.new("100"))
-  end
-
-  # User story:
-  # As a maintainer reviewing a classification tree (issue #334),
-  # I want one global per-security view of current quantity and EUR market value,
-  # so the tree can show holdings/value per security without an N+1 query per
-  # node and can hide securities I no longer hold.
-  #
-  # Acceptance criteria:
-  # - Held securities map to their summed quantity and EUR market value.
-  # - A held security with no quote and no trade price is reported unvalued
-  #   (nil market value) rather than distorting the result.
-  # - Fully sold securities are absent from the map.
-  test "holdings_by_security reports quantity and EUR value per held security" do
-    world = base_world()
-    held = equity!("Arbolia Inc.", "ARBL")
-    unvalued = equity!("Delivered Co.", "DLVR")
-    sold = equity!("Gone Co.", "GONE")
-
-    deposit!(world, "10000", ~D[2026-01-01])
-    buy!(world, held, quantity: "10", price: "80")
-    buy!(world, sold, quantity: "4", price: "50")
-    sell!(world, sold, quantity: "4", price: "60", date: ~D[2026-01-03])
-
-    # Held with neither quote nor own trade price: an inbound delivery only.
-    {:ok, _} =
-      Ledger.create_transaction(Portfolixir.Actor.owner_ui(), %{
-        portfolio_id: world.portfolio.id,
-        securities_account_id: world.depot.id,
-        security_id: unvalued.id,
-        type: "inbound_delivery",
-        date: ~D[2026-01-02],
-        quantity: "7",
-        currency_code: "EUR"
-      })
-
-    june_quote!(held, "100")
-
-    holdings = Valuation.holdings_by_security()
-
-    assert Decimal.equal?(holdings[held.id].quantity, Decimal.new("10"))
-    assert Decimal.equal?(holdings[held.id].market_value, Decimal.new("1000"))
-    assert holdings[held.id].valued
-
-    assert Decimal.equal?(holdings[unvalued.id].quantity, Decimal.new("7"))
-    refute holdings[unvalued.id].valued
-    assert is_nil(holdings[unvalued.id].market_value)
-
-    refute Map.has_key?(holdings, sold.id)
-  end
-
-  test "holdings_by_security accepts injected prices without touching quotes" do
-    world = base_world()
-    security = equity!("Arbolia Inc.", "ARBL")
-    deposit!(world, "10000", ~D[2026-01-01])
-    buy!(world, security, quantity: "4", price: "10")
-
-    holdings = Valuation.holdings_by_security(prices: %{security.id => Decimal.new("25")})
-
-    assert Decimal.equal?(holdings[security.id].market_value, Decimal.new("100"))
-  end
-
-  # User story:
-  # As an API client (and the LLM I connect over MCP),
-  # I want the global per-security EUR valuation as a self-describing report,
-  # so that I can read every held security's hub value without a LiveView.
-  #
-  # Acceptance criteria:
-  # - The report carries currency "EUR", a read-date as_of, and a note.
-  # - holdings is a list sorted by security_id with quantity, market_value and
-  #   the valued flag, valued positions priced in the EUR hub.
-  # - An unvalued security (no quote, no trade price) is listed valued: false.
-  test "holdings_by_security_report wraps the global view self-describingly" do
-    world = base_world()
-    held = equity!("Arbolia Inc.", "ARBL")
-    unvalued = equity!("Delivered Co.", "DLVR")
-
-    deposit!(world, "10000", ~D[2026-01-01])
-    buy!(world, held, quantity: "10", price: "80")
-
-    {:ok, _} =
-      Ledger.create_transaction(Portfolixir.Actor.owner_ui(), %{
-        portfolio_id: world.portfolio.id,
-        securities_account_id: world.depot.id,
-        security_id: unvalued.id,
-        type: "inbound_delivery",
-        date: ~D[2026-01-02],
-        quantity: "7",
-        currency_code: "EUR"
-      })
-
-    june_quote!(held, "100")
-
-    report = Valuation.holdings_by_security_report()
-
-    assert report.currency == "EUR"
-    assert report.as_of == Date.utc_today()
-    assert report.note =~ "EUR"
-
-    assert report.holdings == Enum.sort_by(report.holdings, & &1.security_id)
-
-    held_row = Enum.find(report.holdings, &(&1.security_id == held.id))
-    assert Decimal.equal?(held_row.quantity, Decimal.new("10"))
-    assert Decimal.equal?(held_row.market_value, Decimal.new("1000"))
-    assert held_row.valued
-
-    unvalued_row = Enum.find(report.holdings, &(&1.security_id == unvalued.id))
-    assert Decimal.equal?(unvalued_row.quantity, Decimal.new("7"))
-    refute unvalued_row.valued
-    assert is_nil(unvalued_row.market_value)
+    retire!(delisted)
+    assert read.() == {expected, %{stale: 1, traded: 1}}
   end
 
   # User story (#798):
@@ -305,19 +314,17 @@ defmodule Portfolixir.Portfolios.ValuationTest do
   # - It is nil when no other position is quoted.
   test "newest_quote_date is the newest quote of the held, quoted, non-retired positions" do
     world = base_world()
-    today = Clock.today()
-    deposit!(world, "10000", Date.add(today, -100))
+    deposit!(world, "10000", day(-100))
 
     quoted = fn name, days_ago ->
-      security = equity!(name, nil)
-      buy!(world, security, price: "10", date: Date.add(today, -50))
-      put_quote!(security, Date.add(today, -days_ago), "9")
+      security = create_security!(name: name, ticker: nil)
+      buy!(world, security, price: "10", date: day(-50))
+      put_quote!(security, day(-days_ago), "9")
       security
     end
 
-    retired = quoted.("Delisted Co.", 1)
-    {:ok, _} = Catalog.update_security(Actor.owner_ui(), retired, %{is_retired: true})
-    buy!(world, equity!("Traded Co.", nil), price: "10", date: today)
+    retire!(quoted.("Delisted", 1))
+    buy!(world, create_security!(name: "Never quoted", ticker: nil), price: "10", date: day(0))
 
     newest = fn ->
       for valuation <- [Valuation.for_portfolio(world.portfolio.id), Valuation.for_view(nil)],
@@ -326,12 +333,111 @@ defmodule Portfolixir.Portfolios.ValuationTest do
 
     assert newest.() == [nil, nil]
 
-    quoted.("Newer Co.", 2)
-    quoted.("Older Co.", 4)
-    assert newest.() == [Date.add(today, -2), Date.add(today, -2)]
+    quoted.("Newer", 2)
+    quoted.("Older", 4)
+    assert newest.() == [day(-2), day(-2)]
   end
 
-  # User story (#1081, D-3 — the agent's half):
+  # User story:
+  # As a local portfolio maintainer,
+  # I want to value a chosen view of my portfolio (e.g. everything except the
+  # long-term Krypto reserve), while the default view stays my whole, single-count
+  # wealth, so that I can analyse a slice without distorting my net worth (#444).
+  #
+  # Acceptance criteria:
+  # - With no view, the result is byte-for-byte identical to the unscoped path
+  #   (an include-everything view equals no view).
+  # - A view restricts positions to those matching it; the total and weights are
+  #   computed over the scoped, single-count universe.
+  # - A view excluding a bucket also drops cash assigned to that bucket.
+  test "a view leaves out its excluded positions and cash" do
+    world = base_world()
+    owner = Actor.owner_ui()
+
+    [core, krypto] =
+      for name <- ["Core Co.", "Krypto Co."] do
+        security = create_security!(name: name, ticker: nil)
+        buy!(world, security, quantity: "10", price: "10")
+        security
+      end
+
+    deposit!(world, "300", ~D[2026-01-01])
+
+    bucket = bucket!("Krypto")
+    :ok = Buckets.set_position_override(owner, world.depot, krypto, [bucket.id])
+    :ok = Buckets.set_cash_account_buckets(owner, world.cash, [bucket.id])
+
+    without = view!("Without Krypto", :all)
+    :ok = Buckets.set_view_buckets(owner, without, [], [bucket.id])
+
+    unscoped = Valuation.for_portfolio(world.portfolio.id)
+
+    # 300 deposited minus the two buys of 100.
+    assert {digits(unscoped.total_value), digits(unscoped.total_cash)} == {"200", "100"}
+
+    everything = view!("Everything", :all)
+    assert Valuation.for_portfolio(world.portfolio.id, view: everything.id) == unscoped
+
+    scoped = Valuation.for_portfolio(world.portfolio.id, view: without.id)
+    assert [%{security_id: id, weight: weight}] = scoped.positions
+    assert {id, digits(weight)} == {core.id, "1"}
+    assert {digits(scoped.total_value), digits(scoped.total_cash)} == {"100", "0"}
+  end
+
+  # User story:
+  # As a local portfolio maintainer (and the LLM I connect over MCP) with
+  # overdraft, Lombard and reserve accounts,
+  # I want the valuation to report how much of my portfolio is cash I can
+  # spend,
+  # so that the quote never reports fake liquidity from a credit line or a
+  # reserve, while liabilities still reduce my net worth (ADR-0009).
+  #
+  # Acceptance criteria:
+  # - The cash quote is deployable cash over the positions plus deployable
+  #   cash: 1 where cash is all there is, 0 where there is nothing to value.
+  # - Deployable is a free_cash account that is not overdrawn. A credit line
+  #   never is, drawn or not, and a reserve is not.
+  # - The total cash spans every account, so what I owe reduces it.
+  test "the cash quote counts free cash that is there, the total every account" do
+    world = base_world(cash_name: "Free")
+    security = create_security!(name: "Core Equity", ticker: nil)
+
+    # The positions, all cash, the cash that counts, both together, the quote.
+    figures = ~w(total_value total_cash counting_cash total_with_cash cash_quote)a
+
+    read = fn ->
+      valuation = Valuation.for_portfolio(world.portfolio.id)
+      Enum.map(figures, &digits(valuation[&1]))
+    end
+
+    assert read.() == ["0", "0", "0", "0", "0"]
+
+    # 1000 paid in, then 800 of it spent on shares.
+    deposit!(world, "1000", ~D[2026-01-01])
+    assert read.() == ["0", "1000", "1000", "1000", "1"]
+    buy!(world, security, quantity: "10", price: "80")
+    assert read.() == ["800", "200", "200", "1000", "0.2"]
+
+    rows = [
+      {"Free, overdrawn", "free_cash", "-50", false},
+      {"Credit line, drawn", "credit_line", "-300", false},
+      {"Credit line, in credit", "credit_line", "100", false},
+      {"Reserve", "reserve", "500", false}
+    ]
+
+    for {name, role, balance, _deployable} <- rows,
+        do: cash_account!(world, name, "EUR", role, balance)
+
+    # 200 - 50 - 300 + 100 + 500 = 450 in all; the quote stands.
+    assert read.() == ["800", "450", "200", "1250", "0.2"]
+
+    assert for(
+             c <- Valuation.for_portfolio(world.portfolio.id).cash_balances,
+             do: {c.name, c.liquidity_role, digits(c.balance), c.deployable}
+           ) == [{"Free", "free_cash", "200", true} | rows]
+  end
+
+  # User story (#1081, D-3 -- the agent's half):
   # As the agent reading a valuation,
   # I want it to count the cash accounts its totals leave out,
   # so that a roll-up read says what total_cash does not hold.
@@ -346,56 +452,153 @@ defmodule Portfolixir.Portfolios.ValuationTest do
   #   (ValuationNotes.unvalued_cash/1) agree.
   test "counts the cash accounts with no rate path and a non-zero balance" do
     world = base_world()
-
-    for {name, balance, role} <- [
-          {"USD Settlement", "1850", "free_cash"},
-          {"USD Overdraft", "-40", "free_cash"},
-          {"USD Reserve", "500", "reserve"},
-          {"USD Kreditlinie", "-250", "credit_line"},
-          {"Leer USD", nil, "free_cash"}
-        ] do
-      {:ok, account} =
-        Portfolios.create_cash_account(Actor.owner_ui(), %{
-          portfolio_id: world.portfolio.id,
-          name: name,
-          currency_code: "USD",
-          liquidity_role: role
-        })
-
-      if balance do
-        {:ok, _} =
-          Ledger.set_cash_balance(Actor.owner_ui(), account, %{
-            date: ~D[2026-01-05],
-            amount: balance
-          })
-      end
-    end
-
     deposit!(world, "300", ~D[2026-01-01])
 
-    # View names are unique instance-wide, and CategoryResultTest, async as
-    # this module, created a view named "Everything" too: one test's insert
-    # waited on the other's uncommitted row until that test ended (#1131,
-    # the class of #1018). The view gets a name of its own.
-    {:ok, everything} =
-      Buckets.create_view(Actor.owner_ui(), %{
-        name: "Everything #{System.unique_integer([:positive])}"
+    for {name, role, balance} <- [
+          {"Empty", "free_cash", nil},
+          {"In credit", "free_cash", "1850"},
+          {"Line drawn", "credit_line", "-250"},
+          {"Overdrawn", "free_cash", "-40"},
+          {"Reserve", "reserve", "500"}
+        ],
+        do: cash_account!(world, name, "USD", role, balance)
+
+    for {form, valuation} <- [
+          {"the portfolio", Valuation.for_portfolio(world.portfolio.id)},
+          {"a view", Valuation.for_view(view!("Everything", :all).id)},
+          {"everything", Valuation.for_view(nil)}
+        ] do
+      assert {form, valuation.unvalued_cash_count} == {form, 4}
+      assert_decimal(valuation.total_cash, "300", form)
+
+      assert Enum.map(ValuationNotes.unvalued_cash(valuation), & &1.name) ==
+               ["In credit", "Line drawn", "Overdrawn", "Reserve"]
+
+      assert for(c <- valuation.cash_balances, not c.valued, do: c.name) ==
+               ["Empty", "In credit", "Line drawn", "Overdrawn", "Reserve"]
+    end
+  end
+
+  # User story (issues #334 and #406):
+  # As a maintainer reviewing a classification tree (and the LLM I connect
+  # over MCP),
+  # I want one read of every security I hold with its quantity and its value
+  # in euros, as a map and as a report that describes itself,
+  # so that the tree shows a value per security without a query per node, and
+  # tree, API and security page explain a missing value as the totals do.
+  #
+  # Acceptance criteria:
+  # - A held security has its quantity, its price with currency and source,
+  #   and its value in euros; without one, the reason. A sold one is absent.
+  # - The report states the currency, the day it was read and a note, and
+  #   lists the same rows in the order of their security.
+  # - A security that lacked only the rate is valued once there is one.
+  test "the read per security values what is held and says why it cannot" do
+    world = base_world()
+    deposit!(world, "10000", ~D[2026-01-01])
+
+    [quoted, delivered, sold] =
+      for name <- ["Quoted", "Delivered", "Sold"], do: create_security!(name: name, ticker: nil)
+
+    dollar = create_security!(name: "In dollars", ticker: nil, currency: "USD")
+
+    buy!(world, quoted, quantity: "10", price: "80")
+    put_quote!(quoted, ~D[2026-06-01], "100")
+    deliver_untraded!(world, dollar, "3")
+    put_quote!(dollar, ~D[2026-06-01], "120")
+    deliver_untraded!(world, delivered, "7")
+    buy!(world, sold, quantity: "4", price: "50")
+    sell!(world, sold, quantity: "4", price: "60", date: ~D[2026-01-03])
+
+    holdings = Valuation.holdings_by_security()
+
+    assert for({id, row} <- holdings, into: %{}, do: {id, {digits(row.quantity), priced(row)}}) ==
+             %{
+               quoted.id => {"10", {"100", "EUR", :quote, "1000", nil}},
+               dollar.id => {"3", {"120", "USD", :quote, nil, :missing_fx}},
+               delivered.id => {"7", {nil, "EUR", nil, nil, :no_price}}
+             }
+
+    report = Valuation.holdings_by_security_report()
+    assert {report.currency, report.as_of} == {"EUR", Clock.today()}
+    assert report.note =~ "converted to the EUR hub"
+
+    assert report.holdings ==
+             for(id <- Enum.sort(Map.keys(holdings)), do: Map.put(holdings[id], :security_id, id))
+
+    given = Valuation.holdings_by_security(prices: %{quoted.id => Decimal.new("25")})
+    assert priced(given[quoted.id]) == {"25", "EUR", :quote, "250", nil}
+
+    # One euro is 1.20 dollars: 360 / 1.2.
+    put_rate!("USD", ~D[2026-05-17], "1.20")
+
+    assert priced(Valuation.holdings_by_security()[dollar.id]) ==
+             {"120", "USD", :quote, "300", nil}
+  end
+
+  # User story (#406, review fix):
+  # As a local portfolio maintainer with a non-EUR-base portfolio,
+  # I want the security detail's "counted in totals?" status resolved against
+  # the base currencies of the portfolios that actually hold the security,
+  # so that the detail line never claims a position is missing from totals
+  # that do count it (or vice versa).
+  #
+  # Acceptance criteria:
+  # - A dollar price needs no rate for a dollar portfolio. Against the euro,
+  #   which is asked where no base is named, it does.
+  # - Of several bases only the ones without a rate are named, and one is
+  #   enough for the status to be unvalued.
+  # - A security without a price lacks that, not a rate.
+  test "a security's status names the base currencies its price does not reach" do
+    dollar = create_security!(name: "US Co.", ticker: nil, currency: "USD")
+    unpriced = create_security!(name: "Dark Co.", ticker: nil, currency: "USD")
+    put_quote!(dollar, ~D[2026-06-01], "120")
+
+    rows = [
+      {dollar, ["USD"], {true, nil, []}},
+      {dollar, ["EUR"], {false, :missing_fx, ["EUR"]}},
+      {dollar, ["EUR", "USD"], {false, :missing_fx, ["EUR"]}},
+      {dollar, [], {false, :missing_fx, ["EUR"]}},
+      {unpriced, ["EUR", "USD"], {false, :no_price, []}}
+    ]
+
+    read = &{&1.valued, &1.unvalued_reason, &1.missing_rate_currencies}
+
+    for {security, bases, expected} <- rows do
+      status = Valuation.security_status(security.id, bases)
+      assert {security.name, bases, read.(status)} == {security.name, bases, expected}
+    end
+
+    status = Valuation.security_status(dollar.id)
+    assert read.(status) == {false, :missing_fx, ["EUR"]}
+    assert {digits(status.latest_price), status.price_currency} == {"120", "USD"}
+    assert {status.price_source, status.price_date} == {:quote, ~D[2026-06-01]}
+  end
+
+  # A position or a row per security: its price and currency, where the price
+  # is from, its value in the base currency, why it has none.
+  defp priced(row) do
+    assert row.valued == is_nil(row.unvalued_reason)
+
+    {digits(row.latest_price), row.price_currency, row.price_source, digits(row.market_value),
+     row.unvalued_reason}
+  end
+
+  defp retire!(security),
+    do: {:ok, _} = Catalog.update_security(Actor.owner_ui(), security, %{is_retired: true})
+
+  defp cash_account!(world, name, currency, role, balance) do
+    {:ok, account} =
+      Portfolios.create_cash_account(Actor.owner_ui(), %{
+        portfolio_id: world.portfolio.id,
+        name: name,
+        currency_code: currency,
+        liquidity_role: role
       })
 
-    for valuation <- [
-          Valuation.for_portfolio(world.portfolio.id),
-          Valuation.for_view(everything.id),
-          Valuation.for_view(nil)
-        ] do
-      assert valuation.unvalued_cash_count == 4
-      assert Decimal.equal?(valuation.total_cash, Decimal.new("300"))
-      assert length(ValuationNotes.unvalued_cash(valuation)) == valuation.unvalued_cash_count
-
-      assert valuation.cash_balances
-             |> Enum.reject(& &1.valued)
-             |> Enum.map(& &1.name)
-             |> Enum.sort() ==
-               ["Leer USD", "USD Kreditlinie", "USD Overdraft", "USD Reserve", "USD Settlement"]
+    if balance do
+      stated = %{date: ~D[2026-01-05], amount: balance}
+      {:ok, _} = Ledger.set_cash_balance(Actor.owner_ui(), account, stated)
     end
   end
 end

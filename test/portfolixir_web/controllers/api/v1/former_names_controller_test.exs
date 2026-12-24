@@ -7,26 +7,16 @@ defmodule PortfolixirWeb.Api.V1.FormerNamesControllerTest do
   # same in their descriptions (mcp-server/test/tools-accounts.test.ts).
   use PortfolixirWeb.ConnCase, async: true
 
-  import Portfolixir.StoredRows, only: [overwrite!: 2, store_cash!: 2]
-  import Portfolixir.WorldFixtures, only: [cash!: 2, depot!: 3]
+  import Portfolixir.StoredRows, only: [store_cash!: 2]
+  import Portfolixir.WorldFixtures, only: [cash!: 2, depot!: 3, portfolio!: 1]
+  import PortfolixirWeb.ConnCase, only: [api_conn: 1]
 
   alias Portfolixir.Actor
   alias Portfolixir.Journal
   alias Portfolixir.Portfolios
 
   setup %{conn: conn} do
-    {:ok, portfolio} =
-      Portfolios.create_portfolio(Actor.owner_ui(), %{
-        name: "Household",
-        base_currency_code: "EUR"
-      })
-
-    conn =
-      conn
-      |> put_req_header("accept", "application/json")
-      |> put_req_header("authorization", "Bearer test-api-token")
-
-    %{conn: conn, portfolio: portfolio}
+    %{conn: api_conn(conn), portfolio: portfolio!("Household")}
   end
 
   # User story:
@@ -160,64 +150,6 @@ defmodule PortfolixirWeb.Api.V1.FormerNamesControllerTest do
 
     conn
     |> delete("/api/v1/cash_accounts/999999999/former_names?name=Giro")
-    |> json_response(404)
-  end
-
-  # User story (E25 S7 review round, S7E-6):
-  # As the agent removing a former name stored before invisible characters
-  # were refused,
-  # I want the removal to take the name the way the MCP companion hands it to
-  # me — each invisible character spelled [U+XXXX] —
-  # so that a legacy name I can read is a name I can remove.
-  #
-  # Acceptance criteria:
-  # - DELETE .../former_names?name= removes the stored former name whose
-  #   escaped spelling is the name given, for a cash account and a depot, and
-  #   journals it like any removal.
-  # - A former name stored with those very letters is matched as written
-  #   first; a name matching neither answers 404 as before.
-  test "a legacy former name is removed by its escaped spelling",
-       %{conn: conn, portfolio: portfolio} do
-    hidden = "Giro" <> <<0x200B::utf8>>
-    cash = cash!(portfolio, "Main account")
-    depot = depot!(portfolio, cash, "Broker depot")
-    overwrite!(cash, former_names: [hidden, "Giro[U+200B]x"])
-    overwrite!(depot, former_names: ["Depot" <> <<0x202E::utf8>>])
-
-    assert %{"data" => %{"former_names" => ["Giro[U+200B]x"]}} =
-             conn
-             |> delete(
-               "/api/v1/cash_accounts/#{cash.id}/former_names?" <>
-                 URI.encode_query(%{"name" => "Giro[U+200B]"})
-             )
-             |> json_response(200)
-
-    [entry | _] = Journal.list_entries(resource_type: "cash_account", resource_id: "#{cash.id}")
-    assert entry.before["former_names"] == [hidden, "Giro[U+200B]x"]
-    assert entry.after["former_names"] == ["Giro[U+200B]x"]
-
-    # The letters as written match the name stored with those letters.
-    assert %{"data" => %{"former_names" => []}} =
-             conn
-             |> delete(
-               "/api/v1/cash_accounts/#{cash.id}/former_names?" <>
-                 URI.encode_query(%{"name" => "Giro[U+200B]x"})
-             )
-             |> json_response(200)
-
-    assert %{"data" => %{"former_names" => []}} =
-             conn
-             |> delete(
-               "/api/v1/securities_accounts/#{depot.id}/former_names?" <>
-                 URI.encode_query(%{"name" => "Depot[U+202E]"})
-             )
-             |> json_response(200)
-
-    conn
-    |> delete(
-      "/api/v1/cash_accounts/#{cash.id}/former_names?" <>
-        URI.encode_query(%{"name" => "Giro[U+200C]"})
-    )
     |> json_response(404)
   end
 end

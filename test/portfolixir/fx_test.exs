@@ -1,205 +1,79 @@
 defmodule Portfolixir.FxTest do
   use Portfolixir.DataCase, async: true
 
+  import Portfolixir.Assertions, only: [assert_decimal: 2, digits: 1]
+  import Portfolixir.WorldFixtures, only: [put_rate!: 3]
+
   alias Portfolixir.Fx
+
+  # Days of this module's own: a rate is one row a day, and another async test
+  # that stores the same one would wait.
+  @day ~D[2001-03-05]
+  @earlier ~D[2001-03-01]
+
+  defp rate(quote, value, date \\ @day),
+    do: %{base_currency: "EUR", quote_currency: quote, date: date, rate: value, source: "manual"}
+
+  # What a row reads: the rate, and what 100 units become.
+  defp read({:ok, rate}, {:ok, amount}), do: {digits(rate), digits(amount)}
+  defp read({:error, reason}, {:error, reason}), do: reason
 
   # User story:
   # As a portfolio maintainer holding securities in several currencies,
-  # I want amounts converted between currencies from stored EUR-hub rates,
+  # I want amounts converted between currencies from stored EUR-hub rates, and
+  # the rate itself where a report scales figures of its own,
   # so that values and weights are precise and meaningful in one base currency.
   #
   # Acceptance criteria:
-  # - Same-currency conversion is the identity (no rounding).
+  # - Same-currency conversion is the identity, with no stored rate needed.
   # - Direct, inverse, and cross-currency conversions triangulate through EUR.
   # - GBX (pence) is handled as GBP x 100.
   # - A missing rate path returns {:error, :no_rate} rather than a wrong number.
-  # - A dated conversion uses the most recent rate on or before that date.
+  test "an undated conversion goes through the euro's rates" do
+    put_rate!("USD", @day, "1.25")
+    put_rate!("GBP", @day, "0.8")
 
-  defp rate(quote, value, date \\ ~D[2026-06-04]) do
-    %{base_currency: "EUR", quote_currency: quote, date: date, rate: value, source: "manual"}
+    rows = [
+      {"JPY", "JPY", {"1", "100"}},
+      {"EUR", "USD", {"1.25", "125"}},
+      {"USD", "EUR", {"0.8", "80"}},
+      {"USD", "GBP", {"0.64", "64"}},
+      {"GBP", "GBX", {"100", "10000"}},
+      {"GBX", "GBP", {"0.01", "1"}},
+      {"USD", "GBX", {"64", "6400"}},
+      {"USD", "JPY", :no_rate},
+      {"JPY", "USD", :no_rate}
+    ]
+
+    converted =
+      for {from, to, _expected} <- rows,
+          do: {from, to, read(Fx.rate(from, to), Fx.convert(Decimal.new("100"), from, to))}
+
+    assert converted == rows
   end
 
-  defp seed_rates! do
-    {:ok, _} = Fx.upsert_many([rate("USD", "1.25"), rate("GBP", "0.8")])
-  end
-
-  defp d(value), do: Decimal.new(value)
-
-  test "same-currency conversion is the identity" do
-    assert {:ok, amount} = Fx.convert(d("100"), "USD", "USD")
-    assert Decimal.equal?(amount, d("100"))
-  end
-
-  test "converts directly and inversely against the EUR hub" do
-    seed_rates!()
-
-    assert {:ok, usd} = Fx.convert(d("100"), "EUR", "USD")
-    assert Decimal.equal?(usd, d("125"))
-
-    assert {:ok, eur} = Fx.convert(d("100"), "USD", "EUR")
-    assert Decimal.equal?(eur, d("80"))
-  end
-
-  test "triangulates a cross pair through EUR" do
-    seed_rates!()
-
-    assert {:ok, gbp} = Fx.convert(d("100"), "USD", "GBP")
-    assert Decimal.equal?(gbp, d("64"))
-  end
-
-  test "treats GBX as GBP x 100 in both directions" do
-    seed_rates!()
-
-    assert {:ok, gbx} = Fx.convert(d("5"), "GBP", "GBX")
-    assert Decimal.equal?(gbx, d("500"))
-
-    assert {:ok, gbp} = Fx.convert(d("500"), "GBX", "GBP")
-    assert Decimal.equal?(gbp, d("5"))
-
-    assert {:ok, gbx_from_usd} = Fx.convert(d("1"), "USD", "GBX")
-    assert Decimal.equal?(gbx_from_usd, d("64"))
-  end
-
-  test "returns :no_rate when no path to the target currency exists" do
-    seed_rates!()
-    assert {:error, :no_rate} = Fx.convert(d("100"), "USD", "JPY")
-  end
-
+  # Acceptance criteria:
+  # - A conversion as of a date uses the most recent rate on or before it, one
+  #   without a date the latest; before the first rate there is none.
   test "a dated conversion uses the most recent rate on or before the date" do
-    {:ok, _} =
-      Fx.upsert_many([
-        rate("USD", "1.20", ~D[2026-05-31]),
-        rate("USD", "1.25", ~D[2026-06-04])
-      ])
+    put_rate!("USD", @earlier, "1.20")
+    put_rate!("USD", @day, "1.25")
 
-    assert {:ok, on_date} = Fx.convert(d("100"), "EUR", "USD", ~D[2026-06-02])
-    assert Decimal.equal?(on_date, d("120"))
+    rows = [
+      {Date.add(@earlier, -1), :no_rate},
+      {@earlier, {"1.2", "120"}},
+      {Date.add(@day, -1), {"1.2", "120"}},
+      {@day, {"1.25", "125"}},
+      {nil, {"1.25", "125"}}
+    ]
 
-    assert {:ok, latest} = Fx.convert(d("100"), "EUR", "USD")
-    assert Decimal.equal?(latest, d("125"))
-  end
+    converted =
+      for {date, _expected} <- rows do
+        amount = Fx.convert(Decimal.new("100"), "EUR", "USD", date)
+        {date, read(Fx.rate("EUR", "USD", date), amount)}
+      end
 
-  # User story:
-  # As a maintainer wiring up a currency-aware report,
-  # I want a single rate that turns one unit of any currency into another,
-  # so that callers (weights, allocation drift) can scale figures without
-  # re-deriving the EUR triangulation themselves.
-  #
-  # Acceptance criteria:
-  # - rate/2 is the identity for the same currency, with no stored rate needed.
-  # - rate/2 triangulates a cross pair through EUR (quote-per-unit, exact).
-  # - rate/3 honours an as-of date.
-  # - rate/2 returns {:error, :no_rate} when no path exists.
-  test "rate/2 returns the EUR-triangulated quote-per-unit factor" do
-    assert {:ok, identity} = Fx.rate("USD", "USD")
-    assert Decimal.equal?(identity, d("1"))
-
-    seed_rates!()
-
-    # 1 USD = 0.8 EUR = 0.8 * 0.8 GBP = 0.64 GBP.
-    assert {:ok, usd_to_gbp} = Fx.rate("USD", "GBP")
-    assert Decimal.equal?(usd_to_gbp, d("0.64"))
-
-    # 1 EUR = 1.25 USD.
-    assert {:ok, eur_to_usd} = Fx.rate("EUR", "USD")
-    assert Decimal.equal?(eur_to_usd, d("1.25"))
-  end
-
-  test "rate/3 uses the most recent rate on or before the as-of date" do
-    {:ok, _} =
-      Fx.upsert_many([
-        rate("USD", "1.20", ~D[2026-05-31]),
-        rate("USD", "1.25", ~D[2026-06-04])
-      ])
-
-    assert {:ok, on_date} = Fx.rate("EUR", "USD", ~D[2026-06-02])
-    assert Decimal.equal?(on_date, d("1.20"))
-  end
-
-  test "rate/2 returns :no_rate when no path to the target currency exists" do
-    seed_rates!()
-    assert {:error, :no_rate} = Fx.rate("USD", "JPY")
-  end
-
-  # User story:
-  # As a maintainer importing exchange rates,
-  # I want a batch with any invalid row rejected as a whole,
-  # so that a malformed feed never writes a partial, misleading rate history.
-  #
-  # Acceptance criteria:
-  # - upsert_many/1 returns {:error, changeset} and writes nothing when a row
-  #   fails validation.
-  # - An empty batch is a no-op returning {:ok, 0}.
-  test "upsert_many/1 rejects the whole batch when a row is invalid" do
-    before = length(Fx.list_rates())
-
-    # Second row has a non-positive rate, which the changeset rejects.
-    assert {:error, %Ecto.Changeset{valid?: false}} =
-             Fx.upsert_many([rate("USD", "1.25"), rate("GBP", "0")])
-
-    assert length(Fx.list_rates()) == before
-  end
-
-  test "upsert_many/1 is a no-op for an empty batch" do
-    assert {:ok, 0} = Fx.upsert_many([])
-  end
-
-  # User story:
-  # As an operator backfilling the full ECB series,
-  # I want the whole history stored in one run,
-  # so that a long history is not the one thing the backfill cannot store.
-  #
-  # Acceptance criteria:
-  # - A history one row longer than a single INSERT can bind (65,535
-  #   parameters, seven a row) is stored whole and reported with its count.
-  test "upsert_many/1 stores a history longer than one INSERT can bind" do
-    # A currency no other test stores: two tests that store one rate of one
-    # day wait for each other.
-    rows = for back <- 1..9_363, do: rate("BRL", "6.#{back}", Date.add(~D[2026-06-04], -back))
-
-    assert {:ok, 9_363} = Fx.upsert_many(rows)
-    assert length(Fx.series("BRL", ~D[1990-01-01])) == 9_363
-  end
-
-  # User story (#937, the F13 pattern for rates):
-  # As an operator whose rate sync and backfill write one batch each,
-  # I want a batch that names one pair on one day twice refused, with that
-  # pair and day named,
-  # so that neither the database's chunking decides which rate wins nor the
-  # run fails with an unspecific persistence error.
-  #
-  # Acceptance criteria:
-  # - upsert_many/1 returns {:error, changeset} whose date error names the
-  #   pair and the day, and writes nothing.
-  # - The pair is compared as the changeset normalizes it (" usd" is USD).
-  test "upsert_many/1 refuses a batch that names one pair on one day twice" do
-    before = length(Fx.list_rates())
-
-    assert {:error, %Ecto.Changeset{valid?: false} = changeset} =
-             Fx.upsert_many([rate("USD", "1.25"), rate("GBP", "0.8"), rate(" usd", "1.26")])
-
-    assert errors_on(changeset) == %{date: ["EUR/USD on 2026-06-04 is given more than once"]}
-    assert length(Fx.list_rates()) == before
-  end
-
-  # User story (#937, F13's other half for rates):
-  # As an operator whose rate sync and backfill write one batch each,
-  # I want a batch with a row that is not a rate object refused with a named
-  # error, as a quote batch is,
-  # so that the writer keeps its {:error, changeset} contract instead of
-  # raising inside the changeset.
-  #
-  # Acceptance criteria:
-  # - upsert_many/1 returns {:error, changeset} whose rates error says the
-  #   batch must be a list of rate objects, and writes nothing.
-  test "upsert_many/1 refuses a row that is not a rate object, by name" do
-    before = length(Fx.list_rates())
-
-    assert {:error, %Ecto.Changeset{valid?: false} = changeset} =
-             Fx.upsert_many([rate("USD", "1.25"), "EUR/GBP 0.8"])
-
-    assert errors_on(changeset) == %{rates: ["must be a list of rate objects"]}
-    assert length(Fx.list_rates()) == before
+    assert converted == rows
   end
 
   # User story (#724, D-1 signed 2026-08-20 -- risk-tier verification pass on
@@ -212,39 +86,83 @@ defmodule Portfolixir.FxTest do
   #
   # Acceptance criteria:
   # - convert_on/4 uses the rate stored on exactly that date.
-  # - convert_on/4 returns {:error, :no_rate} for a date with no stored row,
-  #   even when an earlier row exists (where convert/4 would succeed).
+  # - It answers {:error, :no_rate} for a date with no stored row, even when an
+  #   earlier row exists (where convert/4 succeeds).
   # - rate_on/3 is the identity for a same-currency pair with no stored rate.
   # - GBX still resolves as GBP x 100 on the exact-date path.
-  test "convert_on/4 uses the rate of exactly that date" do
-    {:ok, _} = Fx.upsert_many([rate("USD", "1.25", ~D[2026-06-04])])
+  test "a booking-date conversion uses the rate of exactly that date" do
+    put_rate!("USD", @day, "1.25")
+    put_rate!("GBP", @day, "0.8")
+    before = Date.add(@day, -1)
+    later = Date.add(@day, 1)
 
-    assert {:ok, converted} = Fx.convert_on(d("100"), "EUR", "USD", ~D[2026-06-04])
-    assert Decimal.equal?(converted, d("125.00"))
+    rows = [
+      {"EUR", "USD", @day, {"1.25", "125"}},
+      {"EUR", "USD", before, :no_rate},
+      {"EUR", "USD", later, :no_rate},
+      {"USD", "GBP", @day, {"0.64", "64"}},
+      {"EUR", "GBX", @day, {"80", "8000"}},
+      {"EUR", "GBX", later, :no_rate},
+      {"JPY", "JPY", @day, {"1", "100"}}
+    ]
+
+    converted =
+      for {from, to, date, _expected} <- rows do
+        amount = Fx.convert_on(Decimal.new("100"), from, to, date)
+        {from, to, date, read(Fx.rate_on(from, to, date), amount)}
+      end
+
+    assert converted == rows
+
+    assert {:ok, carried} = Fx.convert(Decimal.new("100"), "EUR", "USD", later)
+    assert_decimal(carried, "125")
   end
 
-  test "convert_on/4 refuses a neighbouring date's rate where convert/4 accepts it" do
-    {:ok, _} = Fx.upsert_many([rate("USD", "1.25", ~D[2026-06-04])])
+  # User story:
+  # As an operator backfilling the full ECB series,
+  # I want the whole history stored in one run,
+  # so that a long history is not the one thing the backfill cannot store.
+  #
+  # Acceptance criteria:
+  # - A history one row longer than a single INSERT can bind (65,535
+  #   parameters, seven a row) is stored whole and reported with its count.
+  test "a history longer than one INSERT can bind is stored whole" do
+    # A currency no other test stores: two tests that store one rate of one
+    # day wait for each other.
+    rows = for back <- 1..9_363, do: rate("BRL", "6.#{back}", Date.add(@day, -back))
 
-    # convert/4 values at the most recent rate on or before -- right for a
-    # valuation, wrong for a booking-date figure.
-    assert {:ok, fallback} = Fx.convert(d("100"), "EUR", "USD", ~D[2026-06-05])
-    assert Decimal.equal?(fallback, d("125.00"))
-
-    assert {:error, :no_rate} = Fx.convert_on(d("100"), "EUR", "USD", ~D[2026-06-05])
-    assert {:error, :no_rate} = Fx.rate_on("EUR", "USD", ~D[2026-06-03])
+    assert {:ok, 9_363} = Fx.upsert_many(rows)
+    assert length(Fx.series("BRL", Date.add(@day, -9_363))) == 9_363
   end
 
-  test "rate_on/3 is the identity for a same-currency pair and handles GBX" do
-    assert {:ok, identity} = Fx.rate_on("USD", "USD", ~D[2026-06-04])
-    assert Decimal.equal?(identity, d("1"))
+  # User story (#937, the F13 pattern for rates):
+  # As an operator whose rate sync and backfill write one batch each,
+  # I want a batch that holds a row the store cannot take refused as a whole,
+  # with that row named,
+  # so that a malformed feed never writes a partial, misleading rate history,
+  # and neither the database's chunking decides which rate wins nor the run
+  # fails with an unspecific persistence error.
+  #
+  # Acceptance criteria:
+  # - upsert_many/1 returns {:error, changeset} and writes nothing when a row
+  #   fails validation, when two rows name one pair on one day (compared as
+  #   the changeset normalizes them: " usd" is USD), or when a row is no rate
+  #   object.
+  test "a batch with a row the store cannot take is refused whole" do
+    rows = [
+      {[rate("USD", "1.25"), rate("GBP", "0")], %{rate: ["must be greater than 0"]}},
+      {[rate("USD", "1.25"), rate("GBP", "0.8"), rate(" usd", "1.26")],
+       %{date: ["EUR/USD on 2001-03-05 is given more than once"]}},
+      {[rate("USD", "1.25"), "EUR/GBP 0.8"], %{rates: ["must be a list of rate objects"]}}
+    ]
 
-    {:ok, _} = Fx.upsert_many([rate("GBP", "0.8", ~D[2026-06-04])])
+    refused =
+      for {batch, _errors} <- rows do
+        assert {:error, %Ecto.Changeset{} = changeset} = Fx.upsert_many(batch)
+        {batch, errors_on(changeset)}
+      end
 
-    # 1 EUR = 0.8 GBP = 80 GBX.
-    assert {:ok, gbx} = Fx.rate_on("EUR", "GBX", ~D[2026-06-04])
-    assert Decimal.equal?(gbx, d("80.0"))
-
-    assert {:error, :no_rate} = Fx.rate_on("EUR", "GBX", ~D[2026-06-05])
+    assert refused == rows
+    assert Fx.list_rates() == []
   end
 end

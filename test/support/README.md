@@ -37,7 +37,7 @@ A test `use`s a case and imports the functions it needs with `only:`.
 | `open!/2,3`, `frame/1,2,3`, `receive_frame/1` | `PortfolixirWeb.WebSocketClient` | A WebSocket opened on such a listener, a client's frame, the server's next one. |
 | `resolve/1` | `Portfolixir.Net.FakeResolver` | The name resolver of the test configuration: a `.test` name says which address it has. |
 | **World** | | |
-| `base_world/0,1`, `add_depot/2`, `cash!/2,3`, `depot!/3` | `Portfolixir.WorldFixtures` | A portfolio with a cash account and a depot, and further accounts. |
+| `base_world/0,1`, `add_depot/2`, `further_depot/2,3`, `cash!/2,3`, `depot!/3` | `Portfolixir.WorldFixtures` | A portfolio with a cash account and a depot, and further accounts. |
 | `holding_world!/0` | `Portfolixir.WorldFixtures` | The same with ten shares bought at 100 and quoted at 120 today. |
 | `day/1` | `Portfolixir.WorldFixtures` | Today and some days. |
 | `create_security!/0,1`, `put_quote!/3,4`, `put_quotes!/2`, `put_rate!/3` | `Portfolixir.WorldFixtures` | A security, its closes, an exchange rate. |

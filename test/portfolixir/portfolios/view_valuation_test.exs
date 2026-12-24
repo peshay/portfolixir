@@ -1,61 +1,55 @@
 defmodule Portfolixir.Portfolios.ViewValuationTest do
-  @moduledoc """
-  Cross-portfolio view valuation (ADR-0024, epic story 1): `Valuation.for_view/2`
-  values the deduplicated union of all accounts matching a view across every
-  portfolio, with the same pricing fallbacks and EUR-hub FX as
-  `Valuation.for_portfolio/2`. All money assertions are exact `Decimal` —
-  never float tolerance.
-  """
+  # What a view, or everything, is worth across the portfolios (ADR-0024):
+  # every account counted once, each position priced and converted as its own
+  # portfolio's valuation does. How a position gets its price is
+  # `valuation_test.exs`.
   use Portfolixir.DataCase, async: true
+
+  import Portfolixir.Assertions, only: [digits: 1]
 
   import Portfolixir.WorldFixtures,
     only: [
       base_world: 1,
-      add_depot: 2,
-      create_security!: 1,
+      bucket!: 1,
       buy!: 3,
-      deposit!: 4
+      create_security!: 1,
+      deliver_untraded!: 4,
+      deposit!: 3,
+      deposit!: 4,
+      further_depot: 2,
+      further_depot: 3,
+      put_quote!: 3,
+      put_rate!: 3,
+      view!: 2
     ]
 
   alias Portfolixir.Actor
   alias Portfolixir.Buckets
-  alias Portfolixir.Fx
-  alias Portfolixir.Ledger
   alias Portfolixir.Portfolios.Valuation
 
-  defp bucket!(name) do
-    {:ok, bucket} = Buckets.create_bucket(Actor.owner_ui(), %{name: name})
-    bucket
+  @no_overlap %{overlapping?: false, securities_account_ids: [], cash_account_ids: []}
+
+  # Files a world's depot and cash account in `buckets`.
+  defp file!(%{depot: depot, cash: cash}, buckets) do
+    ids = Enum.map(buckets, & &1.id)
+    :ok = Buckets.set_depot_default_buckets(Actor.owner_ui(), depot, ids)
+    :ok = Buckets.set_cash_account_buckets(Actor.owner_ui(), cash, ids)
   end
 
-  # View names are unique instance-wide, and async test modules write at
-  # the same time: a name another module also uses makes one test's insert
-  # wait on the other's uncommitted row (#1018, the class of #947). Each
-  # view here gets a name of its own.
-  defp view_including!(name, buckets) do
-    {:ok, view} =
-      Buckets.create_view(Actor.owner_ui(), %{
-        name: "#{name} #{System.unique_integer([:positive])}",
-        include_all: false
-      })
-
-    :ok = Buckets.set_view_buckets(Actor.owner_ui(), view, Enum.map(buckets, & &1.id), [])
-    view
+  # Portfolios partition the accounts, so their valuations under one scope add
+  # up to that scope's worth over all of them, each account once.
+  defp sum_over(worlds, opts) do
+    worlds
+    |> Enum.map(&Valuation.for_portfolio(&1.portfolio.id, opts).total_with_cash)
+    |> Enum.reduce(&Decimal.add/2)
   end
 
-  defp tag_accounts!(bucket_ids, depots, cash_accounts) do
-    Enum.each(depots, &Buckets.set_depot_default_buckets(Actor.owner_ui(), &1, bucket_ids))
-    Enum.each(cash_accounts, &Buckets.set_cash_account_buckets(Actor.owner_ui(), &1, bucket_ids))
-  end
-
-  # Portfolios partition the accounts, so the portfolio-scoped view valuations
-  # summed over every portfolio value the view's accounts instance-wide, each
-  # once. `for_view/2` must be Decimal-exact equal to it.
-  defp sum_over_portfolios(portfolio_ids, view_id, prices) do
-    portfolio_ids
-    |> Enum.map(&Valuation.for_portfolio(&1, prices: prices, view: view_id))
-    |> Enum.reduce(Decimal.new("0"), &Decimal.add(&2, &1.total_with_cash))
-  end
+  defp totals(valuation),
+    do:
+      Enum.map(
+        [valuation.total_value, valuation.total_cash, valuation.total_with_cash],
+        &digits/1
+      )
 
   # User story (ADR-0024 story 1):
   # As a local portfolio maintainer,
@@ -64,258 +58,149 @@ defmodule Portfolixir.Portfolios.ViewValuationTest do
   # so that views become the trustworthy aggregation scope of the app.
   #
   # Acceptance criteria:
-  # - `Valuation.for_view/2` values the deduplicated union of all accounts
-  #   matching the view across portfolios — Decimal-exact equal to the
-  #   sum of portfolio-scoped view valuations.
-  # - The same pricing fallbacks apply: quote/override price, then the latest
-  #   own trade price (`price_source: :trade`).
-  # - Multi-currency positions and cash convert through the EUR hub exactly as
-  #   in `for_portfolio/2`.
-  # - A depot tagged into two included buckets counts once, never twice.
-  # - Overlap is reported as data: which depots/cash accounts carry more than
-  #   one of the view's included buckets.
-  test "values a view across all portfolios with each account counted once" do
-    alpha = base_world(name: "Alpha", cash_name: "Alpha Cash", depot_name: "Alpha Depot")
+  # - A depot and a cash account in two buckets of the view count once, and the
+  #   view names them as its overlap; a bucket outside the view makes none.
+  # - A view is worth what the portfolios are worth under it, added up, dollars
+  #   through the EUR hub and a trade's price included.
+  # - A view that holds every account of a portfolio changes no figure of it.
+  test "a view counts each of its accounts once, over all portfolios" do
+    alpha = base_world(name: "Alpha")
+    dollars = further_depot(alpha, "Dollar", "USD")
+    beta = base_world(name: "Beta")
 
-    alpha_usd =
-      add_depot(alpha.portfolio,
-        currency: "USD",
-        cash_name: "Alpha USD Cash",
-        depot_name: "Alpha USD Depot"
-      )
+    quoted = create_security!(name: "Quoted Co.", ticker: nil)
+    dollar = create_security!(name: "Dollar Co.", ticker: nil, currency: "USD")
+    traded = create_security!(name: "Trade-Priced Co.", ticker: nil)
 
-    alpha_usd_world = %{portfolio: alpha.portfolio, depot: alpha_usd.depot, cash: alpha_usd.cash}
+    # A day of this module's own: another async file that stored the same one
+    # would wait for this test to end (#1018).
+    put_rate!("USD", ~D[2026-05-11], "1.25")
 
-    beta = base_world(name: "Beta", cash_name: "Beta Cash", depot_name: "Beta Depot")
+    deposit!(alpha, "300", ~D[2026-01-01])
+    buy!(alpha, quoted, quantity: "10", price: "10")
+    deposit!(dollars, "1500", ~D[2026-01-01], currency: "USD")
+    buy!(dollars, dollar, quantity: "10", price: "100", currency: "USD")
+    deposit!(beta, "300", ~D[2026-01-01])
+    buy!(beta, traded, quantity: "4", price: "25")
 
-    shared_sec = create_security!(name: "Shared Co.", ticker: "SHRD", asset_class: "equity")
+    mine = bucket!("Mine")
+    household = bucket!("Household")
+    file!(alpha, [mine, household])
+    file!(dollars, [household])
+    file!(beta, [household])
 
-    usd_sec =
-      create_security!(name: "US Co.", ticker: "USCO", currency: "USD", asset_class: "equity")
+    prices = %{quoted.id => Decimal.new("10"), dollar.id => Decimal.new("100")}
 
-    # No quote and no price override: valued via the latest-trade-price fallback.
-    trade_sec = create_security!(name: "Trade-Priced Co.", ticker: "TRDP", asset_class: "equity")
+    # Alpha 100 and 200, its dollars 1000 and 500 at 1.25, Beta 100 and 200;
+    # with Alpha's accounts counted twice the first would be 2100.
+    views = [
+      {"both buckets", view!("Both", [mine, household]), ~w(1000 800 1800),
+       %{
+         overlapping?: true,
+         securities_account_ids: [alpha.depot.id],
+         cash_account_ids: [alpha.cash.id]
+       }},
+      {"the wide bucket", view!("Household", [household]), ~w(1000 800 1800), @no_overlap},
+      {"the narrow bucket", view!("Mine", [mine]), ~w(100 200 300), @no_overlap}
+    ]
 
-    # 1 EUR = 1.25 USD (ECB semantics), the EUR-hub rate used by valuation.
-    # A rate day of this module's own: rates are unique per (base, quote,
-    # date), and another async module storing the same day would wait on
-    # this test's uncommitted row (#1018).
-    {:ok, _} =
-      Fx.upsert_many([
-        %{
-          base_currency: "EUR",
-          quote_currency: "USD",
-          date: ~D[2026-05-11],
-          rate: "1.25",
-          source: "manual"
-        }
-      ])
+    for {name, view, worth, overlap} <- views do
+      valuation = Valuation.for_view(view.id, prices: prices)
 
-    deposit!(alpha, "300", ~D[2026-01-01], [])
-    buy!(alpha, shared_sec, quantity: "10", price: "10")
-    deposit!(alpha_usd_world, "1500", ~D[2026-01-01], currency: "USD")
-    buy!(alpha_usd_world, usd_sec, quantity: "10", price: "100", currency: "USD")
-    deposit!(beta, "300", ~D[2026-01-01], [])
-    buy!(beta, trade_sec, quantity: "4", price: "25")
+      assert {name, totals(valuation), valuation.overlap} == {name, worth, overlap}
+      assert {name, valuation.view_id, valuation.base_currency} == {name, view.id, "EUR"}
 
-    prices = %{shared_sec.id => Decimal.new("10"), usd_sec.id => Decimal.new("100")}
-
-    mine = bucket!("mine")
-    household = bucket!("household")
-
-    # The overlap: the Alpha EUR depot and its cash carry BOTH buckets.
-    tag_accounts!([mine.id, household.id], [alpha.depot], [alpha.cash])
-    tag_accounts!([household.id], [alpha_usd.depot, beta.depot], [alpha_usd.cash, beta.cash])
-
-    both_view = view_including!("Mine+Household", [mine, household])
-    mine_view = view_including!("Mine", [mine])
-    household_view = view_including!("Household", [household])
-
-    portfolio_ids = [alpha.portfolio.id, beta.portfolio.id]
-
-    # The household view spans every account: positions 100 EUR + (1000 USD ->
-    # 800 EUR) + 100 EUR trade-priced; cash 200 EUR + (500 USD -> 400 EUR) +
-    # 200 EUR.
-    household_val = Valuation.for_view(household_view.id, prices: prices)
-    assert household_val.view_id == household_view.id
-    assert household_val.base_currency == "EUR"
-    assert Decimal.equal?(household_val.total_value, Decimal.new("1000"))
-    assert Decimal.equal?(household_val.total_cash, Decimal.new("800"))
-    assert Decimal.equal?(household_val.total_with_cash, Decimal.new("1800"))
-
-    # Trade-price fallback survives the cross-portfolio path.
-    assert household_val.trade_priced_count == 1
-    trade_position = Enum.find(household_val.positions, &(&1.security_id == trade_sec.id))
-    assert trade_position.price_source == :trade
-    assert Decimal.equal?(trade_position.market_value, Decimal.new("100"))
-
-    # Weights are shares of the cross-portfolio securities total.
-    usd_position = Enum.find(household_val.positions, &(&1.security_id == usd_sec.id))
-    assert Decimal.equal?(usd_position.weight, Decimal.new("0.8"))
-
-    # The decisive dedup case: the view spanning both buckets equals the
-    # deduplicated union of its accounts. Bucket-summing resolution would
-    # count the doubly-tagged Alpha EUR depot (100) and cash (200) twice
-    # and report 2100; membership-based resolution reports 1800.
-    both_val = Valuation.for_view(both_view.id, prices: prices)
-    assert Decimal.equal?(both_val.total_with_cash, Decimal.new("1800"))
-    refute Decimal.equal?(both_val.total_with_cash, Decimal.new("2100"))
-
-    # No position row is duplicated for carrying two included buckets.
-    position_keys = Enum.map(both_val.positions, &{&1.securities_account_id, &1.security_id})
-    assert position_keys == Enum.uniq(position_keys)
-
-    # The narrow view sees only the doubly-tagged depot and cash.
-    mine_val = Valuation.for_view(mine_view.id, prices: prices)
-    assert Decimal.equal?(mine_val.total_with_cash, Decimal.new("300"))
-
-    # Within one portfolio the spanning view is the whole of it: scoping by a
-    # view that holds every account changes no figure of its valuation.
-    assert Valuation.for_portfolio(alpha.portfolio.id, prices: prices, view: both_view.id) ==
-             Valuation.for_portfolio(alpha.portfolio.id, prices: prices)
-
-    # Decimal-exact parity with the sum over portfolios.
-    for view <- [both_view, mine_view, household_view] do
-      total = Valuation.for_view(view.id, prices: prices).total_with_cash
-      assert Decimal.equal?(total, sum_over_portfolios(portfolio_ids, view.id, prices))
+      in_portfolios = sum_over([alpha, beta], prices: prices, view: view.id)
+      assert {name, digits(in_portfolios)} == {name, List.last(worth)}
     end
 
-    # Overlap as data: the Alpha EUR depot and cash carry two of the spanning
-    # view's included buckets; single-bucket views report no overlap even for
-    # the doubly-tagged accounts (only *included* buckets count).
-    assert both_val.overlap == %{
-             overlapping?: true,
-             securities_account_ids: [alpha.depot.id],
-             cash_account_ids: [alpha.cash.id]
-           }
+    [{_name, both, _worth, _overlap} | _rest] = views
+    valuation = Valuation.for_view(both.id, prices: prices)
 
-    assert household_val.overlap.overlapping? == false
+    # Each position once, its weight the share of the view's securities.
+    assert Enum.sort(
+             for row <- valuation.positions do
+               {row.securities_account_id, row.security_id, row.price_source,
+                digits(row.market_value), digits(row.weight)}
+             end
+           ) ==
+             Enum.sort([
+               {alpha.depot.id, quoted.id, :quote, "100", "0.1"},
+               {dollars.depot.id, dollar.id, :quote, "800", "0.8"},
+               {beta.depot.id, traded.id, :trade, "100", "0.1"}
+             ])
 
-    assert mine_val.overlap == %{
-             overlapping?: false,
-             securities_account_ids: [],
-             cash_account_ids: []
-           }
+    assert valuation.trade_priced_count == 1
+
+    assert Valuation.for_portfolio(alpha.portfolio.id, prices: prices, view: both.id) ==
+             Valuation.for_portfolio(alpha.portfolio.id, prices: prices)
   end
 
-  # User story (ADR-0024 story 1):
+  # User story (ADR-0024 story 1; #406, owner decision 2026-07-31):
   # As a local portfolio maintainer,
-  # I want a special "everything" scope equal to the unscoped sum over all
-  # portfolios,
-  # so that the instance-wide total needs no artificial catch-all view.
+  # I want everything I hold valued as one scope, each position at the same
+  # price whichever surface reads it,
+  # so that the instance's total needs no catch-all view, and a position
+  # delivered into one portfolio but traded in another is worth the same
+  # everywhere.
   #
   # Acceptance criteria:
-  # - `Valuation.for_view(nil, opts)` equals the Decimal-exact sum of the
-  #   unscoped `for_portfolio/2` totals over all portfolios.
-  # - The everything scope reports no overlap (there is no include set).
-  test "the everything scope (view_id nil) equals the unscoped sum over all portfolios" do
-    alpha = base_world(name: "Alpha", cash_name: "Alpha Cash", depot_name: "Alpha Depot")
-    beta = base_world(name: "Beta", cash_name: "Beta Cash", depot_name: "Beta Depot")
+  # - Without a view the total is the sum of the portfolios' own totals, with
+  #   the cash quote over it and no overlap.
+  # - A security without a quote is priced by its latest trade in any portfolio:
+  #   in every portfolio's rows, in the portfolio that has no trade of it, and
+  #   in the read per security.
+  test "everything is the sum of the portfolios, a trade in one pricing the other" do
+    alpha = base_world(name: "Alpha")
+    beta = base_world(name: "Beta")
+    quoted = create_security!(name: "Quoted Co.", ticker: nil)
+    ghost = create_security!(name: "Ghost Co.", ticker: nil)
 
-    security = create_security!(name: "World Co.", ticker: "WRLD", asset_class: "equity")
+    deposit!(alpha, "300", ~D[2026-01-01])
+    buy!(alpha, quoted, quantity: "10", price: "10")
+    # Held in Alpha without any price of its own there; traded in Beta.
+    deliver_untraded!(alpha, ghost, "7", date: ~D[2026-01-02])
 
-    deposit!(alpha, "300", ~D[2026-01-01], [])
-    buy!(alpha, security, quantity: "10", price: "10")
-    deposit!(beta, "500", ~D[2026-01-01], [])
-    buy!(beta, security, quantity: "5", price: "20")
-
-    prices = %{security.id => Decimal.new("10")}
-
-    everything = Valuation.for_view(nil, prices: prices)
-
-    unscoped_sum =
-      [alpha.portfolio.id, beta.portfolio.id]
-      |> Enum.map(&Valuation.for_portfolio(&1, prices: prices))
-      |> Enum.reduce(Decimal.new("0"), &Decimal.add(&2, &1.total_with_cash))
-
-    assert everything.view_id == nil
-    assert Decimal.equal?(everything.total_with_cash, unscoped_sum)
-    # Positions 100 + 50; cash 200 + 400.
-    assert Decimal.equal?(everything.total_with_cash, Decimal.new("750"))
-
-    assert everything.overlap == %{
-             overlapping?: false,
-             securities_account_ids: [],
-             cash_account_ids: []
-           }
-  end
-
-  # User story (#406, supersedes the per-portfolio fallback fix round):
-  # As a local portfolio maintainer,
-  # I want the cross-portfolio view valuation to price quote-less positions
-  # with the GLOBAL latest trade price — the same resolution the portfolio
-  # totals and the security detail use,
-  # so that a position delivered into one portfolio but priced by a trade in
-  # another is valued the same everywhere, and no surface can claim it has
-  # no price while another shows one (owner decision 2026-07-31).
-  #
-  # Acceptance criteria:
-  # - A quote-less security delivered into portfolio A but traded only in
-  #   portfolio B is trade-priced in BOTH portfolios under `for_view/2`.
-  # - `for_view(nil)` equals the Decimal-exact sum of the unscoped
-  #   `for_portfolio/2` totals.
-  test "quote-less positions use the global latest trade price on every surface" do
-    alpha = base_world(name: "Alpha", cash_name: "Alpha Cash", depot_name: "Alpha Depot")
-    beta = base_world(name: "Beta", cash_name: "Beta Cash", depot_name: "Beta Depot")
-
-    ghost = create_security!(name: "Ghost Co.", ticker: "GHST", asset_class: "equity")
-
-    # Delivered into Alpha: held there without any own price observation.
-    {:ok, _} =
-      Ledger.create_transaction(Actor.owner_ui(), %{
-        portfolio_id: alpha.portfolio.id,
-        securities_account_id: alpha.depot.id,
-        security_id: ghost.id,
-        type: "inbound_delivery",
-        date: ~D[2026-01-02],
-        quantity: "7",
-        currency_code: "EUR"
-      })
-
-    # Traded only in Beta: the price observation lives in Beta, but it is a
-    # price observation for the security, not for one portfolio (#406).
-    deposit!(beta, "500", ~D[2026-01-01], [])
+    deposit!(beta, "500", ~D[2026-01-01])
+    buy!(beta, quoted, quantity: "5", price: "20")
     buy!(beta, ghost, quantity: "2", price: "30")
+    put_quote!(quoted, ~D[2026-01-05], "10")
 
-    everything = Valuation.for_view(nil, [])
+    everything = Valuation.for_view(nil)
 
-    alpha_row = Enum.find(everything.positions, &(&1.securities_account_id == alpha.depot.id))
-    beta_row = Enum.find(everything.positions, &(&1.securities_account_id == beta.depot.id))
+    row = fn position ->
+      {position.securities_account_id, position.security_id, position.price_source,
+       digits(position.market_value)}
+    end
 
-    # Both holdings are valued at the one global trade price.
-    assert alpha_row.valued
-    assert alpha_row.price_source == :trade
-    assert Decimal.equal?(alpha_row.market_value, Decimal.new("210"))
-    assert beta_row.valued
-    assert beta_row.price_source == :trade
-    assert everything.unvalued_count == 0
-    assert everything.trade_priced_count == 2
+    of_alpha = [
+      {alpha.depot.id, quoted.id, :quote, "100"},
+      {alpha.depot.id, ghost.id, :trade, "210"}
+    ]
 
-    # Decimal-exact parity with the sum of the unscoped portfolio totals:
-    # Alpha 210 position; Beta 60 position + 440 cash.
-    unscoped_sum =
-      [alpha.portfolio.id, beta.portfolio.id]
-      |> Enum.map(&Valuation.for_portfolio(&1, []))
-      |> Enum.reduce(Decimal.new("0"), &Decimal.add(&2, &1.total_with_cash))
+    of_beta = [{beta.depot.id, quoted.id, :quote, "50"}, {beta.depot.id, ghost.id, :trade, "60"}]
 
-    assert Decimal.equal?(everything.total_with_cash, unscoped_sum)
-    assert Decimal.equal?(everything.total_with_cash, Decimal.new("710"))
-  end
+    assert Enum.sort(Enum.map(everything.positions, row)) == Enum.sort(of_alpha ++ of_beta)
+    assert {everything.trade_priced_count, everything.unvalued_count} == {2, 0}
 
-  # User story (fix round, deleted-view degradation):
-  # As a local portfolio maintainer,
-  # I want `for_view/2` on a vanished view id to return a not-found error,
-  # so that a stale id from another tab degrades instead of crashing.
-  test "for_view returns a not-found error for a deleted view id" do
-    {:ok, view} =
-      Buckets.create_view(Actor.owner_ui(), %{
-        name: "Gone #{System.unique_integer([:positive])}",
-        include_all: true
-      })
+    for {world, rows} <- [{alpha, of_alpha}, {beta, of_beta}] do
+      alone = Valuation.for_portfolio(world.portfolio.id)
+      assert Enum.sort(Enum.map(alone.positions, row)) == Enum.sort(rows)
+      assert alone.unvalued_count == 0
+    end
 
-    {:ok, _} = Buckets.delete_view(Actor.owner_ui(), view)
+    # Cash 200 in Alpha, 340 in Beta.
+    assert totals(everything) == ~w(420 540 960)
+    assert digits(everything.cash_quote) == "0.5625"
+    assert digits(sum_over([alpha, beta], [])) == "960"
+    assert {everything.view_id, everything.overlap} == {nil, @no_overlap}
 
-    assert Valuation.for_view(view.id, []) == {:error, :view_not_found}
+    held =
+      for {id, held} <- Valuation.holdings_by_security(),
+          into: %{},
+          do: {id, {held.valued, digits(held.market_value)}}
+
+    assert held == %{quoted.id => {true, "150"}, ghost.id => {true, "270"}}
   end
 
   # User story (ADR-0024 story 1):
@@ -324,35 +209,94 @@ defmodule Portfolixir.Portfolios.ViewValuationTest do
   # so that a position deliberately re-tagged out of a view never leaks back in.
   #
   # Acceptance criteria:
-  # - A position override wins over the depot default in `for_view/2`, exactly
-  #   as it does in the portfolio-scoped path.
-  test "honors per-position bucket overrides in the cross-portfolio scope" do
-    world = base_world(name: "Alpha", cash_name: "Alpha Cash", depot_name: "Alpha Depot")
+  # - A position's own bucket wins over its depot's: the position is in the view
+  #   of its bucket, without the cash, and out of the depot's.
+  test "a position filed on its own leaves its depot's view" do
+    world = base_world(name: "Alpha")
+    kept = create_security!(name: "Kept Co.", ticker: nil)
+    moved = create_security!(name: "Moved Co.", ticker: nil)
 
-    kept = create_security!(name: "Kept Co.", ticker: "KEPT", asset_class: "equity")
-    moved = create_security!(name: "Moved Co.", ticker: "MOVD", asset_class: "equity")
-
-    deposit!(world, "500", ~D[2026-01-01], [])
+    deposit!(world, "500", ~D[2026-01-01])
     buy!(world, kept, quantity: "1", price: "100")
     buy!(world, moved, quantity: "1", price: "100")
 
-    prices = %{kept.id => Decimal.new("100"), moved.id => Decimal.new("100")}
-
-    household = bucket!("household")
-    side = bucket!("side")
-    tag_accounts!([household.id], [world.depot], [world.cash])
+    household = bucket!("Household")
+    side = bucket!("Side")
+    file!(world, [household])
     :ok = Buckets.set_position_override(Actor.owner_ui(), world.depot, moved, [side.id])
 
-    household_view = view_including!("Household", [household])
-    side_view = view_including!("Side", [side])
+    for {bucket, security, worth} <- [
+          {household, kept, ~w(100 300 400)},
+          {side, moved, ~w(100 0 100)}
+        ] do
+      valuation = Valuation.for_view(view!("Filed", [bucket]).id)
 
-    household_val = Valuation.for_view(household_view.id, prices: prices)
-    assert Enum.map(household_val.positions, & &1.security_id) == [kept.id]
-    # Position 100 + cash 300; the moved position is out despite the depot tag.
-    assert Decimal.equal?(household_val.total_with_cash, Decimal.new("400"))
+      assert {bucket.name, Enum.map(valuation.positions, & &1.security_id), totals(valuation)} ==
+               {bucket.name, [security.id], worth}
+    end
+  end
 
-    side_val = Valuation.for_view(side_view.id, prices: prices)
-    assert Enum.map(side_val.positions, & &1.security_id) == [moved.id]
-    assert Decimal.equal?(side_val.total_with_cash, Decimal.new("100"))
+  # User story (#1091, the screen half):
+  # As a local portfolio maintainer reading the classification screen under a
+  # view,
+  # I want each security's quantity and value to be what the view holds,
+  # so that "Positions" and "Value" agree with the view's category result beside
+  # them.
+  #
+  # Acceptance criteria:
+  # - Only what the view holds counts; a security it holds none of is absent.
+  # - A security in two depots of the view is one entry: the summed quantity and
+  #   the summed value in EUR.
+  # - A security the view cannot convert keeps its quantity and has no value, so
+  #   that the screen shows a dash instead of a smaller number.
+  # - It says when the view matches no account at all, and an unknown view is an
+  #   error, as for the view's valuation.
+  test "a view's holdings are its positions by security, in EUR" do
+    first = base_world(name: "Holdings")
+    second = further_depot(first, "Second")
+    outside = further_depot(first, "Outside")
+    dollars = base_world(name: "Dollar Holdings", currency: "USD")
+
+    ash = create_security!(name: "Ashgrove Fund", ticker: nil)
+    birch = create_security!(name: "Birchline AG", ticker: nil)
+    cedar = create_security!(name: "Cedarpoint Ltd", ticker: nil)
+    dunmore = create_security!(name: "Dunmore Inc", ticker: nil, currency: "USD")
+
+    buy!(first, ash, quantity: "4", price: "10")
+    buy!(second, ash, quantity: "6", price: "12")
+    buy!(outside, birch, quantity: "3", price: "50")
+    buy!(first, cedar, quantity: "2", price: "30")
+    # No rate for the dollar is stored.
+    buy!(dollars, dunmore, quantity: "5", price: "20", currency: "USD")
+
+    bucket = bucket!("In")
+
+    # Depots alone, none of their cash accounts: the view still matches.
+    for %{depot: depot} <- [first, second, dollars],
+        do: :ok = Buckets.set_depot_default_buckets(Actor.owner_ui(), depot, [bucket.id])
+
+    prices = %{ash.id => Decimal.new("15"), birch.id => Decimal.new("55")}
+
+    assert {:ok, %{holdings: holdings, matches_no_accounts: false}} =
+             Valuation.holdings_by_security_for_view(view!("In", [bucket]).id, prices: prices)
+
+    rows =
+      for {id, held} <- holdings, into: %{} do
+        {id,
+         {digits(held.quantity), held.valued, digits(held.market_value), held.price_source,
+          held.unvalued_reason}}
+      end
+
+    assert rows == %{
+             ash.id => {"10", true, "150", :quote, nil},
+             cedar.id => {"2", true, "60", :trade, nil},
+             dunmore.id => {"5", false, nil, :trade, :missing_fx}
+           }
+
+    assert Valuation.holdings_by_security_for_view(view!("Nothing", [bucket!("Empty")]).id) ==
+             {:ok, %{holdings: %{}, matches_no_accounts: true}}
+
+    assert Valuation.holdings_by_security_for_view(-1) == {:error, :view_not_found}
+    assert Valuation.for_view(-1) == {:error, :view_not_found}
   end
 end

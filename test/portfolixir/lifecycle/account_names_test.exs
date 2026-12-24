@@ -16,6 +16,7 @@ defmodule Portfolixir.Lifecycle.AccountNamesTest do
   alias Portfolixir.Portfolios
   alias Portfolixir.Portfolios.CashAccount
   alias Portfolixir.Portfolios.SecuritiesAccount
+  alias Portfolixir.StoredRows
 
   defp agent, do: Actor.api_token_rw("synthetic-agent")
 
@@ -486,7 +487,8 @@ defmodule Portfolixir.Lifecycle.AccountNamesTest do
     #   another account of the kind in the portfolio carries the name live.
     # - conflict/4 answers nil for a free name, {:live, holder} or
     #   {:former, holder} for a name another account answers to, never the
-    #   account's own names.
+    #   account's own names. A name the text rule refuses is not looked up:
+    #   the write answers it (K13).
     test "answers the rename rule's case and the guard's holder", %{portfolio: portfolio} do
       giro = cash!(portfolio, "Giro")
       assert AccountNames.previous_name_outcome(giro) == :kept
@@ -499,7 +501,8 @@ defmodule Portfolixir.Lifecycle.AccountNamesTest do
       {:ok, main} =
         Portfolios.update_cash_account(agent(), cash!(portfolio, "Old"), %{name: "Main"})
 
-      assert AccountNames.conflict(CashAccount, portfolio.id, "Free", giro.id) == nil
+      for name <- ["Free", "Free\u0000"],
+          do: assert(AccountNames.conflict(CashAccount, portfolio.id, name, giro.id) == nil)
 
       assert AccountNames.conflict(CashAccount, portfolio.id, "Old", giro.id) ==
                {:former, %{id: main.id, name: "Main"}}
@@ -540,6 +543,38 @@ defmodule Portfolixir.Lifecycle.AccountNamesTest do
 
       assert {:ok, %SecuritiesAccount{former_names: []}} =
                Portfolios.remove_securities_account_former_name(agent(), depot, "Depot")
+    end
+
+    # User story (E25 S7 review round, S7E-6):
+    # As the agent removing a former name stored before invisible characters
+    # were refused,
+    # I want the removal to take the name the way the MCP companion hands it to
+    # me — each invisible character spelled [U+XXXX] —
+    # so that a legacy name I can read is a name I can remove.
+    #
+    # Acceptance criteria:
+    # - The stored former name whose escaped spelling is the name given is
+    #   removed, for a cash account and a depot, journaled like any removal.
+    # - A former name stored with those very letters is matched as written
+    #   first; a name matching neither is no former name.
+    test "a legacy former name is removed by its escaped spelling", %{portfolio: portfolio} do
+      cash = cash!(portfolio, "Main account")
+      {:ok, depot} = create_depot(portfolio, "Broker depot", cash)
+      hidden = "Giro\u200B"
+      cash = StoredRows.overwrite!(cash, former_names: [hidden, "Giro[U+200B]"])
+      depot = StoredRows.overwrite!(depot, former_names: ["Depot\u202E"])
+
+      remove = &Portfolios.remove_cash_account_former_name(agent(), cash, &1)
+
+      assert {:error, :not_a_former_name} = remove.("Giro[U+200C]")
+      assert {:ok, %CashAccount{former_names: [^hidden]}} = remove.("Giro[U+200B]")
+      assert {:ok, %CashAccount{former_names: []}} = remove.("Giro[U+200B]")
+
+      [entry | _] = Journal.list_entries(resource_type: "cash_account", resource_id: "#{cash.id}")
+      assert {entry.before["former_names"], entry.after["former_names"]} == {[hidden], []}
+
+      assert {:ok, %SecuritiesAccount{former_names: []}} =
+               Portfolios.remove_securities_account_former_name(agent(), depot, "Depot[U+202E]")
     end
   end
 

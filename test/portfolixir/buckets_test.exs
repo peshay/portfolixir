@@ -342,8 +342,10 @@ defmodule Portfolixir.BucketsTest do
   # Acceptance criteria:
   # - `ensure_tag_bucket/2` refuses a scope bucket's name with
   #   `{:error, :name_taken_by_scope_bucket}` (no write happens).
-  # - `validate_tag_bucket_name/1` pre-flags the same collision and a name
-  #   over the 100-character bucket limit.
+  # - `validate_tag_bucket_name/1` pre-flags the same collision, a name over
+  #   the 100-character bucket limit and one the text rule refuses.
+  # - A name the text rule refuses is answered by the changeset's field error
+  #   before it is looked up, and creates nothing (K13).
   describe "tag-bucket name safety (fix round)" do
     test "ensure_tag_bucket refuses to reuse a scope bucket's name" do
       name = bucket_name("Haushalt")
@@ -359,7 +361,16 @@ defmodule Portfolixir.BucketsTest do
       assert id == scope.id
     end
 
-    test "validate_tag_bucket_name pre-flags scope collisions and over-long names" do
+    test "ensure_tag_bucket answers a control character as the name's error" do
+      assert {:error, changeset} = Buckets.ensure_tag_bucket(Actor.import_session(), "Tag\u0000")
+
+      assert errors_on(changeset) ==
+               %{name: ["must not contain control characters or line breaks"]}
+
+      assert Buckets.list_buckets() == []
+    end
+
+    test "validate_tag_bucket_name pre-flags every name no tag bucket can take" do
       name = bucket_name("Firma")
       {:ok, _} = Buckets.create_bucket(Actor.owner_ui(), %{name: name, dimension: "scope"})
 
@@ -368,6 +379,9 @@ defmodule Portfolixir.BucketsTest do
 
       assert Buckets.validate_tag_bucket_name(String.duplicate("x", 101)) ==
                {:error, :name_too_long}
+
+      assert Buckets.validate_tag_bucket_name("Tag\u0000") ==
+               {:error, {:text, :control_characters}}
 
       assert Buckets.validate_tag_bucket_name(String.duplicate("x", 100)) == :ok
       assert Buckets.validate_tag_bucket_name("PP Import 2026-07-12") == :ok

@@ -1,6 +1,6 @@
 defmodule Portfolixir.Catalog.QuoteTest do
   # What makes a quote storable but for its bounds, which are in
-  # `provider_data_bounds_test.exs`.
+  # `market_data_bounds_test.exs`.
   use Portfolixir.DataCase, async: true
 
   alias Portfolixir.Catalog.Quote

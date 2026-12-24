@@ -12,11 +12,11 @@ defmodule Portfolixir.Ledger.ClosedTradeCurrencyTest do
   import Portfolixir.WorldFixtures,
     only: [
       account_trade!: 5,
-      add_depot: 2,
       base_world: 0,
       buy!: 3,
       create_security!: 1,
       cross_trade!: 3,
+      further_depot: 3,
       put_rate!: 3,
       sell!: 3
     ]
@@ -35,12 +35,6 @@ defmodule Portfolixir.Ledger.ClosedTradeCurrencyTest do
   setup do
     put_rate!("USD", @sold, "1.25")
     %{world: base_world()}
-  end
-
-  # `world` with a depot of its own that settles in `currency`.
-  defp settling_in(world, currency) do
-    names = [cash_name: "#{currency} Cash", depot_name: "#{currency} Depot"]
-    Map.merge(world, add_depot(world.portfolio, [cash_currency: currency] ++ names))
   end
 
   defp dollar_share!(name), do: create_security!(name: name, ticker: nil, currency: "USD")
@@ -136,8 +130,8 @@ defmodule Portfolixir.Ledger.ClosedTradeCurrencyTest do
        Map.merge(native_lot, %{currency_code: "EUR", base_currency: "EUR"}),
        "113.400000000000000000"},
       {"a dollar security, a dollar account, a rate beside it", dollar_share!("Dollar Forge"),
-       settling_in(world, "USD"), ten ++ [price: "100"] ++ rate, part ++ [price: "120"] ++ rate,
-       Map.put(native, :currency_code, "USD"),
+       further_depot(world, "USD", "USD"), ten ++ [price: "100"] ++ rate,
+       part ++ [price: "120"] ++ rate, Map.put(native, :currency_code, "USD"),
        Map.merge(native_lot, %{currency_code: "USD", base_currency: "USD"}),
        "90.7200000000000000000"},
       {"a dollar security imported in euros, sold in part", dollar_share!("Imported Fund"), world,
@@ -546,7 +540,7 @@ defmodule Portfolixir.Ledger.ClosedTradeCurrencyTest do
   # - The sale's own figures stay; the report counts each trade under its
   #   reason and in no total.
   test "a trade without a result names its reason and the lots it lies in", %{world: world} do
-    francs = settling_in(world, "CHF")
+    francs = further_depot(world, "CHF", "CHF")
     form_sale = &cross_trade!(world, &1, [type: "sell", date: @sold, price: "120"] ++ &2)
 
     [paid_in_francs, paid_in_dollars, allotted, priced_in_francs, two_lots] =
@@ -572,7 +566,7 @@ defmodule Portfolixir.Ledger.ClosedTradeCurrencyTest do
     )
 
     ten = [quantity: "10", price: "100", currency: "USD", date: @bought]
-    world |> settling_in("USD") |> buy!(paid_in_dollars, ten)
+    world |> further_depot("USD", "USD") |> buy!(paid_in_dollars, ten)
     sale = [quantity: "10", price: "96", fees: "3", gross_amount: "957"]
     account_trade!(world, "sell", paid_in_dollars, @sold, sale)
 
@@ -687,7 +681,7 @@ defmodule Portfolixir.Ledger.ClosedTradeCurrencyTest do
     put_rate!("USD", tracked, "1.10")
     put_rate!("USD", tracked_until, "1.25")
 
-    dollars = settling_in(world, "USD")
+    dollars = further_depot(world, "USD", "USD")
     tracker = dollar_share!("Dollar Tracker")
     ten = [quantity: "10", currency: "USD"]
     buy!(dollars, tracker, ten ++ [price: "100", date: tracked])
@@ -696,7 +690,7 @@ defmodule Portfolixir.Ledger.ClosedTradeCurrencyTest do
     fund = dollar_share!("Dollar Fund")
 
     world
-    |> settling_in("CHF")
+    |> further_depot("CHF", "CHF")
     |> cross_trade!(fund,
       quantity: "10",
       price: "100",

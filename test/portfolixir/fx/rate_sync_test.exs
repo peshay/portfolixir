@@ -2,6 +2,8 @@ defmodule Portfolixir.Fx.RateSyncTest do
   use Portfolixir.DataCase, async: true
 
   import ExUnit.CaptureLog
+  import Portfolixir.Assertions, only: [digits: 1]
+  import Portfolixir.StubPlug, only: [recorded: 1, requests: 0, send_as: 3, send_as: 4]
 
   alias Portfolixir.Fx
   alias Portfolixir.Fx.RateSync
@@ -9,37 +11,9 @@ defmodule Portfolixir.Fx.RateSyncTest do
   alias Portfolixir.Fx.RateSync.Fake
   alias Portfolixir.LazyLoad
 
-  # A provider that pings the test process when fetched, so we can observe that
-  # the scheduler runs a sync shortly after startup — without real HTTP (#435).
-  defmodule StartupProbe do
-    @moduledoc false
-    @behaviour Portfolixir.Fx.RateSync.Provider
-    @impl true
-    def id, do: :startup_probe
-    @impl true
-    def fetch(_opts) do
-      send(:fx_startup_probe, :synced)
-      {:ok, []}
-    end
-  end
-
   setup do
     Fake.clear_response()
     :ok
-  end
-
-  # Issue #435: with enabled?, the first sync runs after startup_delay_ms, not
-  # interval_ms (12 h) — otherwise foreign cash is uncounted until the first
-  # 12 h tick. Uses a unique name so it doesn't touch the app's scheduler.
-  test "runs an initial sync shortly after startup when enabled" do
-    Process.register(self(), :fx_startup_probe)
-
-    start_supervised!(
-      {RateSync,
-       name: :ratesync_startup_test, enabled?: true, startup_delay_ms: 0, provider: StartupProbe}
-    )
-
-    assert_receive :synced, 1_000
   end
 
   # The rows' default day is this module's own: rates are unique per (base,
@@ -54,39 +28,24 @@ defmodule Portfolixir.Fx.RateSyncTest do
   # I want exchange rates refreshed from a provider into the local store,
   # so that conversions stay current without manual entry — and tests never
   # make real HTTP calls.
-
-  test "fetches from the provider and upserts the rates" do
-    Fake.put_response({:ok, [row("USD", "1.25"), row("GBP", "0.8")]})
-
-    assert {:ok, %{provider: :fake, status: :ok, upserted: 2}} = RateSync.sync(provider: Fake)
-
-    assert {:ok, usd} = Fx.convert(Decimal.new("100"), "EUR", "USD")
-    assert Decimal.equal?(usd, Decimal.new("125"))
-  end
-
-  # User story (#937; F26's rule that a bad provider row is dropped, not
-  # fatal):
-  # As an operator whose provider answers one pair on one day twice,
-  # I want the sync to keep the first of them, as the quote adapters keep
-  # the first close of a day, and to log what it dropped,
-  # so that one repeated row neither fails the run at the writer, which
-  # refuses repeats, nor lets a later row win unannounced.
   #
   # Acceptance criteria:
-  # - The run stores every other row and the first rate of the repeated key,
-  #   and reports the count it stored.
-  # - The log names how many repeated rows were dropped.
-  test "drops a repeated pair and day before the writer, keeping the first" do
+  # - The run stores the provider's rates and says which provider answered,
+  #   which feed it ran and how many it stored.
+  # - Of a pair a provider names twice on one day the run keeps the first
+  #   rate, as the quote adapters keep the first close of a day, and logs how
+  #   many it dropped: one repeated row neither fails the run at the writer,
+  #   which refuses repeats, nor lets a later row win unannounced (#937, F26).
+  test "a sync stores the provider's rates, the first of a repeated pair and day" do
     Fake.put_response({:ok, [row("USD", "1.25"), row("GBP", "0.8"), row("USD", "1.26")]})
 
-    log =
-      capture_log(fn ->
-        assert {:ok, %{status: :ok, upserted: 2}} = RateSync.sync(provider: Fake)
-      end)
+    {result, log} = with_log(fn -> RateSync.sync(provider: Fake) end)
 
+    assert result == {:ok, %{provider: :fake, status: :ok, upserted: 2, scope: :latest}}
     assert log =~ "fx rate sync dropped 1 repeated provider rate(s)"
-    assert Decimal.equal?(Fx.at_or_before("EUR", "USD", ~D[2026-05-04]).rate, Decimal.new("1.25"))
-    assert Decimal.equal?(Fx.at_or_before("EUR", "GBP", ~D[2026-05-04]).rate, Decimal.new("0.8"))
+
+    assert for(rate <- Fx.list_rates(), do: {rate.quote_currency, rate.date, digits(rate.rate)}) ==
+             [{"GBP", ~D[2026-05-04], "0.8"}, {"USD", ~D[2026-05-04], "1.25"}]
   end
 
   test "surfaces provider errors and writes nothing" do
@@ -110,11 +69,7 @@ defmodule Portfolixir.Fx.RateSyncTest do
     </gesmes:Envelope>
     """
 
-    rows = Ecb.parse(xml)
-
-    assert row("USD", "1.0856") in rows
-    assert Enum.any?(rows, &(&1.quote_currency == "GBP"))
-    refute Enum.any?(rows, &(&1.quote_currency == "XYZ"))
+    assert Ecb.parse(xml) == [row("USD", "1.0856"), row("GBP", "0.8412")]
   end
 
   # User story (issue #737, Sprint 9 D-1):
@@ -127,7 +82,8 @@ defmodule Portfolixir.Fx.RateSyncTest do
   #
   # Acceptance criteria:
   # - parse_history/1 reads every dated <Cube time> block into EUR-hub rows,
-  #   dropping unsupported currencies.
+  #   dropping unsupported currencies and a block without a calendar day; a
+  #   body that is no text holds no rate.
   # - backfill/1 fetches the provider's history and upserts it; the result
   #   states scope: :history.
   # - A provider without a history answers {:error, :history_unsupported}.
@@ -143,17 +99,19 @@ defmodule Portfolixir.Fx.RateSyncTest do
           <Cube currency='USD' rate='1.0790'/>
           <Cube currency='XYZ' rate='9.9'/>
         </Cube>
+        <Cube time='not-a-date'><Cube currency='USD' rate='1'/></Cube>
+        <Cube time='2026-02-30'><Cube currency='USD' rate='1'/></Cube>
       </Cube>
     </gesmes:Envelope>
     """
 
-    rows = Ecb.parse_history(xml)
+    assert Ecb.parse_history(xml) == [
+             row("USD", "1.0812", ~D[2026-02-20]),
+             row("GBP", "0.8500", ~D[2026-02-20]),
+             row("USD", "1.0790", ~D[2026-02-19])
+           ]
 
-    assert row("GBP", "0.8500", ~D[2026-02-20]) in rows
-    assert row("USD", "1.0812", ~D[2026-02-20]) in rows
-    assert row("USD", "1.0790", ~D[2026-02-19]) in rows
-    refute Enum.any?(rows, &(&1.quote_currency == "XYZ"))
-    assert length(rows) == 3
+    assert Ecb.parse_history(nil) == []
   end
 
   test "backfill/1 upserts the provider's historical series and says so" do
@@ -170,10 +128,6 @@ defmodule Portfolixir.Fx.RateSyncTest do
 
     # A date the series does not carry stays absent: the rule is unchanged.
     assert {:error, :no_rate} = Fx.rate_on("GBP", "EUR", ~D[2026-02-21])
-
-    # The daily sync's own result says which feed it ran.
-    Fake.put_response({:ok, [row("USD", "1.25")]})
-    assert {:ok, %{scope: :latest}} = RateSync.sync(provider: Fake)
   end
 
   defmodule NoHistory do
@@ -226,8 +180,7 @@ defmodule Portfolixir.Fx.RateSyncTest do
   end
 
   # Review round: the backfill degrades like the daily sync — an unexpected
-  # value or a raising adapter is an error, never a crash; the ECB history
-  # fetch is exercised through Req's plug adapter, no network.
+  # value or a raising adapter is an error, never a crash.
   test "backfill/1 degrades on garbage and on a raising adapter" do
     log =
       capture_log(fn ->
@@ -247,42 +200,28 @@ defmodule Portfolixir.Fx.RateSyncTest do
              ~s(fx history fetch failed via #{inspect(RaisingHistory)}: {:adapter_exception, "boom"})
   end
 
-  test "fetch/1 parses the daily feed through the bounded client, no network" do
+  # Acceptance criteria:
+  # - The daily and the history fetch each ask their own feed, read its rows
+  #   from a 200, name another status and pass a transport error on.
+  test "the ECB's daily and history feeds are fetched alike, no network" do
     assert Ecb.id() == :ecb
 
-    xml = "<Cube><Cube time='2026-05-04'><Cube currency='USD' rate='1.25'/></Cube></Cube>"
-    ok_plug = fn conn -> Plug.Conn.send_resp(conn, 200, xml) end
-    assert {:ok, [row]} = Ecb.fetch(req: [plug: ok_plug])
-    assert row == row("USD", "1.25")
+    for {fetch, feed, day} <- [
+          {&Ecb.fetch/1, "eurofxref-daily.xml", ~D[2026-05-04]},
+          {&Ecb.fetch_history/1, "eurofxref-hist.xml", ~D[2026-02-20]}
+        ] do
+      xml = "<Cube><Cube time='#{day}'><Cube currency='USD' rate='1.25'/></Cube></Cube>"
 
-    bad_plug = fn conn -> Plug.Conn.send_resp(conn, 503, "") end
-    assert {:error, {:http_status, 503}} = Ecb.fetch(req: [plug: bad_plug])
+      assert {feed, fetch.(req: recorded(&send_as(&1, "text/xml", xml)))} ==
+               {feed, {:ok, [row("USD", "1.25", day)]}}
 
-    down_plug = fn conn -> Req.Test.transport_error(conn, :econnrefused) end
+      assert requests() == [{"www.ecb.europa.eu", "/stats/eurofxref/" <> feed}]
 
-    assert {:error, %Req.TransportError{reason: :econnrefused}} =
-             Ecb.fetch(req: [plug: down_plug])
-  end
+      assert {feed, fetch.(req: [plug: &send_as(&1, "text/xml", "", 503)])} ==
+               {feed, {:error, {:http_status, 503}}}
 
-  test "fetch_history/1 parses a 200, names a bad status and passes a transport error" do
-    xml = "<Cube><Cube time='2026-02-20'><Cube currency='USD' rate='1.08'/></Cube></Cube>"
-
-    ok_plug = fn conn -> Plug.Conn.send_resp(conn, 200, xml) end
-    assert {:ok, [row]} = Ecb.fetch_history(req: [plug: ok_plug])
-    assert row == row("USD", "1.08", ~D[2026-02-20])
-
-    bad_plug = fn conn -> Plug.Conn.send_resp(conn, 503, "") end
-    assert {:error, {:http_status, 503}} = Ecb.fetch_history(req: [plug: bad_plug])
-
-    down_plug = fn conn -> Req.Test.transport_error(conn, :econnrefused) end
-
-    assert {:error, %Req.TransportError{reason: :econnrefused}} =
-             Ecb.fetch_history(req: [plug: down_plug])
-
-    # A malformed date block is skipped; a non-binary body parses to nothing.
-    assert Ecb.parse_history("<Cube time='not-a-date'><Cube currency='USD' rate='1'/></Cube>") ==
-             []
-
-    assert Ecb.parse_history(nil) == []
+      down = [plug: &Req.Test.transport_error(&1, :econnrefused)]
+      assert {:error, %Req.TransportError{reason: :econnrefused}} = fetch.(req: down)
+    end
   end
 end

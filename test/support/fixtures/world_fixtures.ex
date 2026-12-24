@@ -120,6 +120,16 @@ defmodule Portfolixir.WorldFixtures do
     %{cash: cash, depot: depot}
   end
 
+  @doc """
+  `world` with a further depot of its portfolio, "`name` Depot", and that
+  depot's cash account, "`name` Cash", in `currency`: the bookings of what it
+  answers go there.
+  """
+  def further_depot(world, name, currency \\ "EUR") do
+    names = [cash_name: "#{name} Cash", depot_name: "#{name} Depot"]
+    Map.merge(world, add_depot(world.portfolio, [currency: currency] ++ names))
+  end
+
   @doc "Creates a cash account of `portfolio`."
   def cash!(portfolio, name, currency \\ "EUR") do
     {:ok, cash} =

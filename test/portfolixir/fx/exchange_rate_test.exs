@@ -1,73 +1,50 @@
 defmodule Portfolixir.Fx.ExchangeRateTest do
   use ExUnit.Case, async: true
 
+  import Portfolixir.DataCase, only: [errors_on: 1]
+
   alias Portfolixir.Fx.ExchangeRate
 
   # User story:
   # As a maintainer storing EUR-hub exchange rates,
   # I want each rate row validated and its currency codes normalised,
-  # so that the rate log holds only supported, positively-rated, well-formed
-  # entries regardless of how the input was cased or typed.
+  # so that the rate log holds only supported, well-formed entries regardless
+  # of how the input was cased or typed.
   #
   # Acceptance criteria:
-  # - sources/0 exposes the closed set of rate provenance tags.
+  # - A rate names its provenance: auto, manual or ecb, and no other.
   # - A valid row normalises currency codes to trimmed upper case.
-  # - A non-positive rate, unsupported currency or unknown source is rejected.
-  # - A non-binary currency code is left untouched and fails currency
-  #   validation rather than crashing.
+  # - An unsupported currency, and a code that is no text, is refused on its
+  #   field. The bounds on the value and the date are the market data
+  #   bounds' own (catalog/market_data_bounds_test).
 
-  defp valid_attrs(overrides \\ %{}) do
-    Map.merge(
-      %{
-        base_currency: "eur",
-        quote_currency: " usd ",
-        date: ~D[2026-06-01],
-        rate: Decimal.new("1.25"),
-        source: "manual"
-      },
-      overrides
-    )
+  defp changeset(overrides \\ %{}) do
+    attrs = %{
+      base_currency: "eur",
+      quote_currency: " usd ",
+      date: ~D[2026-06-01],
+      rate: Decimal.new("1.25"),
+      source: "manual"
+    }
+
+    ExchangeRate.changeset(%ExchangeRate{}, Map.merge(attrs, overrides))
   end
 
-  test "sources/0 lists the known provenance tags" do
-    assert ExchangeRate.sources() == ~w(auto manual ecb)
+  test "a rate may come from the sync, by hand or from the ECB" do
+    for source <- ~w(auto manual ecb), do: assert(changeset(%{source: source}).valid?, source)
   end
 
   test "a valid row normalises currency codes to trimmed upper case" do
-    changeset = ExchangeRate.changeset(%ExchangeRate{}, valid_attrs())
-
-    assert changeset.valid?
-    assert Ecto.Changeset.get_change(changeset, :base_currency) == "EUR"
-    assert Ecto.Changeset.get_change(changeset, :quote_currency) == "USD"
+    assert %{base_currency: "EUR", quote_currency: "USD"} = changeset().changes
   end
 
-  test "rejects a non-positive rate" do
-    changeset = ExchangeRate.changeset(%ExchangeRate{}, valid_attrs(%{rate: Decimal.new("0")}))
+  test "a row that is not well formed is refused on its field" do
+    rows = [
+      {%{quote_currency: "ZZZ"}, %{quote_currency: ["is not a supported currency"]}},
+      {%{base_currency: 978}, %{base_currency: ["is invalid"]}},
+      {%{source: "bogus"}, %{source: ["is invalid"]}}
+    ]
 
-    refute changeset.valid?
-    assert %{rate: _} = errors_on(changeset)
-  end
-
-  test "rejects an unsupported currency and an unknown source" do
-    bad_currency = ExchangeRate.changeset(%ExchangeRate{}, valid_attrs(%{quote_currency: "ZZZ"}))
-    refute bad_currency.valid?
-    assert %{quote_currency: _} = errors_on(bad_currency)
-
-    bad_source = ExchangeRate.changeset(%ExchangeRate{}, valid_attrs(%{source: "bogus"}))
-    refute bad_source.valid?
-    assert %{source: _} = errors_on(bad_source)
-  end
-
-  test "leaves a non-binary currency code untouched and fails validation" do
-    changeset = ExchangeRate.changeset(%ExchangeRate{}, valid_attrs(%{base_currency: 978}))
-
-    refute changeset.valid?
-    # The normalize_code/1 fallback returned the integer unchanged; currency
-    # validation then rejects it without raising.
-    assert %{base_currency: _} = errors_on(changeset)
-  end
-
-  defp errors_on(changeset) do
-    Ecto.Changeset.traverse_errors(changeset, fn {msg, _opts} -> msg end)
+    assert for({row, _errors} <- rows, do: {row, errors_on(changeset(row))}) == rows
   end
 end
