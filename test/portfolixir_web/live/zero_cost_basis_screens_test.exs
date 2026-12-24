@@ -27,7 +27,9 @@ defmodule PortfolixirWeb.ZeroCostBasisScreensTest do
       sell!: 3
     ]
 
-  import PortfolixirWeb.PageHelpers
+  import PortfolixirWeb.PageHelpers,
+    only: [attribute: 3, classes: 2, document: 1, node!: 2, open: 2, text: 1, text: 2]
+
   import PortfolixirWeb.PreferenceCookieHelpers, only: [german: 1]
 
   alias Portfolixir.Classifications

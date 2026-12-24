@@ -8,7 +8,10 @@ defmodule PortfolixirWeb.SecuritiesLiveTest do
   import Phoenix.LiveViewTest
   import Portfolixir.StoredRows, only: [overwrite!: 2]
   import Portfolixir.WorldFixtures, only: [create_security!: 1, put_quotes!: 2]
-  import PortfolixirWeb.PageHelpers
+
+  import PortfolixirWeb.PageHelpers,
+    only: [attribute: 3, document: 1, open: 2, text: 1, text: 2, texts: 2]
+
   import PortfolixirWeb.PreferenceCookieHelpers, only: [german: 1]
 
   import PortfolixirWeb.SecuritiesPage,

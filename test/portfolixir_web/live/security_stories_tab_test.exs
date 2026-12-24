@@ -12,7 +12,10 @@ defmodule PortfolixirWeb.SecurityStoriesTabTest do
   import Portfolixir.NewsFixtures, only: [label!: 2, security!: 1, story!: 2]
   import Portfolixir.StoredRows, only: [overwrite!: 2]
   import PortfolixirWeb.ConnCase, only: [api_data: 2]
-  import PortfolixirWeb.PageHelpers
+
+  import PortfolixirWeb.PageHelpers,
+    only: [attribute: 3, classes: 2, document: 1, node!: 2, open: 2, text: 2]
+
   import PortfolixirWeb.PreferenceCookieHelpers, only: [german: 1]
 
   alias Portfolixir.Clock

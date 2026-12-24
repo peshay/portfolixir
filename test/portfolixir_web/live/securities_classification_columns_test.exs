@@ -9,7 +9,8 @@ defmodule PortfolixirWeb.SecuritiesClassificationColumnsTest do
   import Portfolixir.WorldFixtures,
     only: [assign!: 2, category!: 2, category!: 3, create_security!: 1, tree!: 1]
 
-  import PortfolixirWeb.PageHelpers
+  import PortfolixirWeb.PageHelpers,
+    only: [attribute: 3, document: 1, open: 2, text: 1, text: 2, texts: 2]
 
   import PortfolixirWeb.SecuritiesPage,
     only: [listed: 1, row_cells: 2, show_columns: 2]

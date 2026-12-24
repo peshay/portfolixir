@@ -8,7 +8,7 @@ defmodule PortfolixirWeb.SecuritiesQuoteSyncTest do
   import Phoenix.LiveViewTest
   import Portfolixir.Assertions, only: [wait_until: 1]
   import Portfolixir.WorldFixtures, only: [put_quote!: 3]
-  import PortfolixirWeb.PageHelpers
+  import PortfolixirWeb.PageHelpers, only: [document: 1, node!: 2, open: 2, text: 2]
   import PortfolixirWeb.PreferenceCookieHelpers, only: [german: 1]
 
   alias Portfolixir.Actor

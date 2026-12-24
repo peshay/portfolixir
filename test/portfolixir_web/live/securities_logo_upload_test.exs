@@ -10,7 +10,7 @@ defmodule PortfolixirWeb.SecuritiesLogoUploadTest do
   import Portfolixir.LogoFixtures, only: [png: 0, stub_logo_lookup!: 1]
   import Portfolixir.StubPlug, only: [recorded: 1, requests: 0, send_as: 3]
   import Portfolixir.WorldFixtures, only: [create_security!: 1]
-  import PortfolixirWeb.PageHelpers
+  import PortfolixirWeb.PageHelpers, only: [attribute: 3, open: 2, text: 2, texts: 2]
   import PortfolixirWeb.PreferenceCookieHelpers, only: [german: 1]
 
   alias Portfolixir.Actor

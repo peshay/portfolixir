@@ -13,7 +13,18 @@ defmodule PortfolixirWeb.Securities.SecurityFormDialogTest do
   import Portfolixir.WorldFixtures,
     only: [base_world: 0, base_world: 1, buy!: 2, buy!: 3, create_security!: 1, put_quote!: 3]
 
-  import PortfolixirWeb.PageHelpers, only: [attribute: 3, document: 1, open: 2, text: 2, texts: 2]
+  import PortfolixirWeb.PageHelpers,
+    only: [
+      attribute: 3,
+      click: 2,
+      click: 3,
+      document: 1,
+      form_values: 2,
+      open: 2,
+      text: 2,
+      texts: 2
+    ]
+
   import PortfolixirWeb.PreferenceCookieHelpers, only: [german: 1]
 
   alias Portfolixir.Actor
@@ -22,9 +33,6 @@ defmodule PortfolixirWeb.Securities.SecurityFormDialogTest do
 
   @form "#security-dialog-form"
 
-  defp click(view, selector, text \\ nil),
-    do: view |> element(selector, text) |> render_click()
-
   defp open_new(conn) do
     view = open(conn, "/securities")
     click(view, "#open-new-dialog")
@@ -32,7 +40,7 @@ defmodule PortfolixirWeb.Securities.SecurityFormDialogTest do
   end
 
   defp choose(view, mode),
-    do: click(view, "#security-form-dialog button[phx-value-mode='#{mode}']", nil)
+    do: click(view, "#security-form-dialog button[phx-value-mode='#{mode}']")
 
   defp open_edit(conn, security) do
     view = open(conn, "/securities/#{security.id}")
@@ -46,27 +54,6 @@ defmodule PortfolixirWeb.Securities.SecurityFormDialogTest do
   # The words under the form's field `name`; none when it is accepted.
   defp field_errors(view, name),
     do: texts(view, "#{@form} [name$='[#{name}]'] ~ .field-error")
-
-  # The form's fields as the page shows them, by their name.
-  defp shown(source) do
-    for {_tag, _attributes, _children} = node <-
-          source |> document() |> Floki.find("#{@form} [name^='security[']:not([type='hidden'])"),
-        into: %{} do
-      [name] = Floki.attribute(node, "name")
-      {name |> String.trim_leading("security[") |> String.trim_trailing("]"), value(node)}
-    end
-  end
-
-  defp value({"select", _attributes, _options} = node),
-    do: node |> Floki.attribute("option[selected]", "value") |> List.first("")
-
-  defp value({"textarea", _attributes, text}), do: text |> Floki.text() |> String.trim()
-
-  defp value({"input", _attributes, _children} = node) do
-    if Floki.attribute(node, "type") == ["checkbox"],
-      do: Floki.attribute(node, "checked") != [],
-      else: node |> Floki.attribute("value") |> List.first("")
-  end
 
   # User story (#491 item 7):
   # As a local portfolio maintainer adding a security no search knows,
@@ -97,7 +84,7 @@ defmodule PortfolixirWeb.Securities.SecurityFormDialogTest do
     assert has_element?(view, "#security-form-dialog .choose-card")
     choose(view, "manual")
     assert text(view, "#security-form-dialog-title") == "Enter security details"
-    assert %{"name" => "", "currency_code" => "EUR"} = shown(view)
+    assert %{"name" => "", "currency_code" => "EUR"} = form_values(view, @form)
 
     save(view, %{"name" => ""})
     assert field_errors(view, "name") == ["can't be blank"]
@@ -217,7 +204,7 @@ defmodule PortfolixirWeb.Securities.SecurityFormDialogTest do
              "exchange_code" => "XNAS",
              "asset_class" => "equity",
              "feed" => "PORTFOLIO_PERFORMANCE"
-           } = shown(view)
+           } = form_values(view, @form)
 
     save(view, %{})
     refute has_element?(view, "#security-form-dialog")
@@ -381,7 +368,7 @@ defmodule PortfolixirWeb.Securities.SecurityFormDialogTest do
     view = open_edit(conn, security)
     assert text(view, "#security-form-dialog-title") == "Edit security"
     refute has_element?(view, "#security-form-dialog [phx-click='choose_mode']")
-    assert Map.take(shown(view), Map.keys(stored)) == stored
+    assert Map.take(form_values(view, @form), Map.keys(stored)) == stored
 
     save(view, %{changed | "treat_quotes_as_raw" => "false"})
     refute has_element?(view, "#security-form-dialog")
@@ -394,7 +381,7 @@ defmodule PortfolixirWeb.Securities.SecurityFormDialogTest do
            end) == changed
 
     click(view, "#detail-edit")
-    assert Map.take(shown(view), Map.keys(changed)) == changed
+    assert Map.take(form_values(view, @form), Map.keys(changed)) == changed
   end
 
   # User story:
@@ -406,7 +393,7 @@ defmodule PortfolixirWeb.Securities.SecurityFormDialogTest do
     bond = overwrite!(create_security!(name: "Anleihe USA 21/47"), asset_class: nil)
 
     html = render_component(SecurityFormDialog, id: "security-form-dialog", editing: bond)
-    assert %{"asset_class" => "government_bond"} = shown(html)
+    assert %{"asset_class" => "government_bond"} = form_values(html, @form)
   end
 
   # User story (#965):

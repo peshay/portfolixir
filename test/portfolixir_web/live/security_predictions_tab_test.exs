@@ -10,19 +10,16 @@ defmodule PortfolixirWeb.SecurityPredictionsTabTest do
 
   import Phoenix.LiveViewTest
   import Portfolixir.Assertions, only: [assert_decimal: 3]
-  import Portfolixir.WorldFixtures, only: [create_security!: 1, put_quotes!: 2]
+  import Portfolixir.WorldFixtures, only: [create_security!: 1, day: 1, put_quotes!: 2]
   import PortfolixirWeb.ConnCase, only: [api_data: 1]
   import PortfolixirWeb.PageHelpers, only: [lines: 2, open: 2, text: 1, text: 2]
   import PortfolixirWeb.PreferenceCookieHelpers, only: [put_preference_cookie: 3]
 
   alias Portfolixir.Actor
   alias Portfolixir.Catalog
-  alias Portfolixir.Clock
   alias Portfolixir.Knowledge
   alias Portfolixir.Predictions
   alias PortfolixirWeb.Format
-
-  defp day(offset), do: Date.add(Clock.today(), offset)
 
   defp benchmark!(name) do
     {:ok, security} =

@@ -7,8 +7,10 @@ defmodule PortfolixirWeb.SecuritiesRenderCellTest do
   use PortfolixirWeb.ConnCase, async: true
 
   import Portfolixir.StoredRows, only: [overwrite!: 2]
-  import Portfolixir.WorldFixtures, only: [create_security!: 1, put_quotes!: 2]
-  import PortfolixirWeb.PageHelpers
+  import Portfolixir.WorldFixtures, only: [create_security!: 1, day: 1, put_quotes!: 2]
+
+  import PortfolixirWeb.PageHelpers,
+    only: [attribute: 3, document: 1, node!: 2, open: 2, text: 1, text: 2, text: 3, texts: 2]
 
   import PortfolixirWeb.SecuritiesPage,
     only: [row_cells: 2, show_columns: 2]
@@ -16,7 +18,6 @@ defmodule PortfolixirWeb.SecuritiesRenderCellTest do
   alias Portfolixir.Catalog.AssetClasses
   alias Portfolixir.Catalog.Security
   alias Portfolixir.Catalog.SecurityFields
-  alias Portfolixir.Clock
 
   @source Path.expand("../../../lib/portfolixir_web/live/securities_live.ex", __DIR__)
 
@@ -27,8 +28,6 @@ defmodule PortfolixirWeb.SecuritiesRenderCellTest do
     "decimal-neutral" => :flat,
     "is-flat" => :flat
   }
-
-  defp day(offset), do: Date.add(Clock.today(), offset)
 
   # A figure as read: its text, with its state where it is coloured.
   defp figure(node) do

@@ -17,7 +17,17 @@ defmodule PortfolixirWeb.Browser.SecurityPageTest do
 
   import Portfolixir.DataCase, only: [setup_sandbox: 1]
   import Portfolixir.NewsFixtures, only: [story!: 2]
-  import Portfolixir.WorldFixtures
+
+  import Portfolixir.WorldFixtures,
+    only: [
+      base_world: 0,
+      buy!: 3,
+      create_security!: 1,
+      deliver_untraded!: 4,
+      put_quote!: 3,
+      sell!: 3
+    ]
+
   import PortfolixirWeb.BrowserWalk, only: [hold_sandbox!: 2, run!: 2, serve!: 0]
 
   alias Portfolixir.Actor

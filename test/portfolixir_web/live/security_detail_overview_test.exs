@@ -4,7 +4,19 @@ defmodule PortfolixirWeb.SecurityDetailOverviewTest do
   use PortfolixirWeb.ConnCase, async: true
 
   import Phoenix.LiveViewTest
-  import Portfolixir.WorldFixtures
+
+  import Portfolixir.WorldFixtures,
+    only: [
+      add_depot: 2,
+      base_world: 0,
+      base_world: 1,
+      buy!: 3,
+      create_security!: 1,
+      day: 1,
+      deliver_untraded!: 3,
+      put_quote!: 3,
+      put_quotes!: 2
+    ]
 
   import PortfolixirWeb.PageHelpers,
     only: [classes: 2, document: 1, node!: 2, open: 2, text: 1, text: 2]
@@ -20,8 +32,6 @@ defmodule PortfolixirWeb.SecurityDetailOverviewTest do
   @basis "#{@panel} [data-role='overview-basis']"
   @note "#{@panel} [data-role='overview-note']"
   @thesis "#{@panel} [data-role='overview-thesis']"
-
-  defp day(offset), do: Date.add(Portfolixir.Clock.today(), offset)
 
   # Ten units bought at 100, priced at 110 today.
   defp held_security! do

@@ -21,7 +21,7 @@ defmodule PortfolixirWeb.SecuritiesDqNotesTest do
       sell!: 3
     ]
 
-  import PortfolixirWeb.PageHelpers
+  import PortfolixirWeb.PageHelpers, only: [attribute: 3, document: 1, open: 2, text: 2]
   import PortfolixirWeb.PreferenceCookieHelpers, only: [german: 1]
   import PortfolixirWeb.SecuritiesPage, only: [listed: 1]
 

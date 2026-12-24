@@ -10,20 +10,18 @@ defmodule PortfolixirWeb.SecurityNoteMarkersTest do
 
   import Phoenix.LiveViewTest
   import Portfolixir.NewsFixtures, only: [label!: 2, security!: 1, story!: 2]
-  import Portfolixir.WorldFixtures, only: [put_quotes!: 2]
-  import PortfolixirWeb.PageHelpers
+  import Portfolixir.WorldFixtures, only: [day: 1, put_quotes!: 2]
+  import PortfolixirWeb.PageHelpers, only: [attribute: 3, document: 1, open: 2, text: 2, texts: 2]
 
   import PortfolixirWeb.PreferenceCookieHelpers,
     only: [german: 1, put_preference_cookie: 3]
 
   alias Portfolixir.Actor
-  alias Portfolixir.Clock
   alias Portfolixir.Knowledge
   alias PortfolixirWeb.Format
 
   @chart "#detail-tab-panel-chart"
 
-  defp day(offset), do: Date.add(Clock.today(), offset)
   defp noon(offset), do: DateTime.new!(day(offset), ~T[12:00:00.000000], "Etc/UTC")
 
   defp note!(security, offset, attrs) do

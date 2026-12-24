@@ -5,7 +5,9 @@ defmodule PortfolixirWeb.SecuritiesMovingAveragesTest do
   import PortfolixirWeb.ConnCase, only: [api_data: 1]
 
   import Portfolixir.WorldFixtures, only: [create_security!: 1, put_quotes!: 2]
-  import PortfolixirWeb.PageHelpers, only: [attribute: 3, document: 1, open: 2, text: 2]
+
+  import PortfolixirWeb.PageHelpers,
+    only: [attribute: 3, chart_lines: 2, click: 2, open: 2, text: 2]
 
   alias Portfolixir.Clock
   alias PortfolixirWeb.Format
@@ -28,17 +30,7 @@ defmodule PortfolixirWeb.SecuritiesMovingAveragesTest do
   defp open_chart(conn, security), do: open(conn, "/securities/#{security.id}?tab=chart")
 
   defp pick(view, range),
-    do: view |> element("button.range-button[phx-value-range='#{range}']") |> render_click()
-
-  # The points of each line of `class` the chart draws, as {x, y}.
-  defp lines(view, class) do
-    for points <- view |> document() |> Floki.attribute("polyline.#{class}", "points") do
-      for point <- String.split(points) do
-        [x, y] = String.split(point, ",")
-        {String.to_float(x), String.to_float(y)}
-      end
-    end
-  end
+    do: click(view, "button.range-button[phx-value-range='#{range}']")
 
   # The price a height stands for, read back through the price line's own
   # scale: its lowest and its highest drawn close fix it.
@@ -76,11 +68,11 @@ defmodule PortfolixirWeb.SecuritiesMovingAveragesTest do
           {"MAX", 400, [{50, 351}, {200, 201}]}
         ] do
       pick(view, range)
-      [price] = lines(view, "quote-line")
+      [price] = chart_lines(view, "quote-line")
       assert length(price) == closes, "#{range}: the price line"
 
       for {window, points} <- averages do
-        [average] = lines(view, "chart-ma-#{window}")
+        [average] = chart_lines(view, "chart-ma-#{window}")
         assert length(average) == points, "#{range}: MA#{window}"
 
         # It starts at the x of the close that fills its window.
@@ -91,7 +83,7 @@ defmodule PortfolixirWeb.SecuritiesMovingAveragesTest do
       drawn =
         price |> Enum.with_index(400 - closes) |> Enum.map(fn {p, i} -> {p, close_of(i)} end)
 
-      [average] = lines(view, "chart-ma-200")
+      [average] = chart_lines(view, "chart-ma-200")
       {_, last_y} = List.last(average)
       assert_in_delta price_at(last_y, drawn), String.to_float(stated), 0.01, range
     end
@@ -114,8 +106,8 @@ defmodule PortfolixirWeb.SecuritiesMovingAveragesTest do
     view = open_chart(conn, quoted_security!("Young Average Co", 120))
     first = Date.add(Clock.today(), -119)
 
-    assert [_line] = lines(view, "chart-ma-50")
-    assert lines(view, "chart-ma-200") == []
+    assert [_line] = chart_lines(view, "chart-ma-50")
+    assert chart_lines(view, "chart-ma-200") == []
     assert pill(view, 50) == {"true", nil}
     assert pill(view, 200) == {"false", "Not drawn: 200 closes needed, 120 closes stored."}
     assert text(view, "[data-role='detail-chart-legend']") == "MA50"
@@ -124,14 +116,14 @@ defmodule PortfolixirWeb.SecuritiesMovingAveragesTest do
     |> form("#detail-custom-range", %{"from" => first, "to" => Date.add(first, 30)})
     |> render_submit()
 
-    assert lines(view, "chart-ma-50") == []
+    assert chart_lines(view, "chart-ma-50") == []
 
     assert pill(view, 50) ==
              {"false",
               "Not drawn on this range: the 50th close is #{Format.date(Date.add(first, 49))}."}
 
     pick(view, "MAX")
-    assert [_line] = lines(view, "chart-ma-50")
+    assert [_line] = chart_lines(view, "chart-ma-50")
     assert pill(view, 50) == {"true", nil}
     assert {"false", _why} = pill(view, 200)
   end

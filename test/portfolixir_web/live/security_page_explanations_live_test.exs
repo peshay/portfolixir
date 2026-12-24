@@ -7,7 +7,7 @@ defmodule PortfolixirWeb.SecurityPageExplanationsLiveTest do
   # securities_dq_notes_test.exs. Every name and figure is invented.
   use PortfolixirWeb.ConnCase, async: true
 
-  import PortfolixirWeb.PageHelpers
+  import PortfolixirWeb.PageHelpers, only: [lines: 2, node!: 2, open: 2, text: 1]
   import PortfolixirWeb.PreferenceCookieHelpers, only: [german: 1]
 
   alias Portfolixir.Clock

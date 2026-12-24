@@ -10,10 +10,15 @@ defmodule PortfolixirWeb.SecuritiesLogoRenderTest do
   import Portfolixir.Assertions, only: [wait_until: 1]
   import Portfolixir.LogoFixtures, only: [logo_dir!: 0, png: 0, stub_logo_lookup!: 1]
   import Portfolixir.StoredRows, only: [overwrite!: 2]
-  import Portfolixir.StubPlug
+
+  import Portfolixir.StubPlug,
+    only: [recorded: 1, requests: 0, send_as: 3, send_json: 2, send_json: 3]
+
   import Portfolixir.WorldFixtures, only: [create_security!: 1]
   import PortfolixirWeb.ConnCase, only: [api_request: 2]
-  import PortfolixirWeb.PageHelpers
+
+  import PortfolixirWeb.PageHelpers,
+    only: [attribute: 3, classes: 2, node!: 2, open: 2, text: 1, text: 2]
 
   alias Portfolixir.Catalog
   alias Portfolixir.Catalog.LogoDiscovery

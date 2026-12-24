@@ -9,7 +9,7 @@ defmodule PortfolixirWeb.Components.SecurityChartTest do
   import Phoenix.LiveViewTest, only: [render_component: 2]
 
   import PortfolixirWeb.PageHelpers,
-    only: [attribute: 3, document: 1, node!: 2, text: 2, texts: 2]
+    only: [attribute: 3, chart_lines: 2, document: 1, node!: 2, text: 2, texts: 2]
 
   alias PortfolixirWeb.Components.SecurityChart
   alias PortfolixirWeb.PrivacyMode
@@ -48,12 +48,10 @@ defmodule PortfolixirWeb.Components.SecurityChartTest do
   defp shown(html), do: for(point <- payload(html)["points"], do: Enum.at(point, 1))
   defp trades(html), do: for(trade <- payload(html)["txs"], do: trade["label"])
 
-  # The points of the polyline of `class`, as `{x, y}`.
+  # The points of the one line of `class`.
   defp line(html, class) do
-    for point <- html |> attribute("polyline.#{class}", "points") |> String.split() do
-      [x, y] = String.split(point, ",")
-      {String.to_float(x), String.to_float(y)}
-    end
+    [line] = chart_lines(html, class)
+    line
   end
 
   # The corners of each trade's triangle, its apex first.

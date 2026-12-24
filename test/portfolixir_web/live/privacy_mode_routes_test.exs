@@ -17,8 +17,19 @@ defmodule PortfolixirWeb.PrivacyModeRoutesTest do
   @moduletag :sweep
 
   import Phoenix.LiveViewTest
-  import Portfolixir.WorldFixtures
-  import PortfolixirWeb.PreferenceCookieHelpers
+
+  import Portfolixir.WorldFixtures,
+    only: [
+      base_world: 1,
+      buy!: 3,
+      create_security!: 1,
+      deliver_untraded!: 4,
+      deposit!: 3,
+      put_quotes!: 2,
+      sell!: 3
+    ]
+
+  import PortfolixirWeb.PreferenceCookieHelpers, only: [put_preference_cookie: 3]
 
   alias Portfolixir.Actor
   alias Portfolixir.Catalog

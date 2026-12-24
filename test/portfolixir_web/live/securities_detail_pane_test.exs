@@ -18,7 +18,9 @@ defmodule PortfolixirWeb.SecuritiesDetailPaneTest do
       tree!: 1
     ]
 
-  import PortfolixirWeb.PageHelpers
+  import PortfolixirWeb.PageHelpers,
+    only: [attribute: 3, classes: 2, click: 2, document: 1, open: 2, text: 2, texts: 2, texts: 3]
+
   import PortfolixirWeb.PreferenceCookieHelpers, only: [german: 1]
 
   alias Portfolixir.Classifications
@@ -28,8 +30,6 @@ defmodule PortfolixirWeb.SecuritiesDetailPaneTest do
            predictions events)
 
   defp arbolia!, do: create_security!(name: "Arbolia Inc.", ticker: "ARBL", currency: "USD")
-
-  defp click(view, selector), do: view |> element(selector) |> render_click()
 
   # The panels the pane holds: only the selected tab's is in the document.
   defp panels(view),

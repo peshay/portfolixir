@@ -17,6 +17,9 @@ A test `use`s a case and imports the functions it needs with `only:`.
 | `document/1`, `node!/2`, `attribute/3`, `classes/2` | `PortfolixirWeb.PageHelpers` | The parsed nodes, the one node a selector matches, its attribute and its classes. |
 | `pairs/1` | `PortfolixirWeb.PageHelpers` | The named cells of a table's row, as a narrow tile draws them. |
 | `money/1`, `signed_percent/1` | `PortfolixirWeb.PageHelpers` | A figure the API answers, as a page writes it. |
+| `click/2,3` | `PortfolixirWeb.PageHelpers` | An element clicked, by its selector and, if given, its label. |
+| `form_values/2` | `PortfolixirWeb.PageHelpers` | What the fields of a form hold as the page shows them. |
+| `chart_lines/2` | `PortfolixirWeb.PageHelpers` | The points of the lines a chart draws. |
 | `listed/1`, `show_columns/2`, `row_cells/2`, `open_row_menu/2`, `pick_row_action/3`, `row_action/3`, `result_note/1` | `PortfolixirWeb.SecuritiesPage` | The securities list: the names it shows, its columns, the cells of a row, a row's menu, an action picked in it, and the note it leaves. |
 | `german/1` | `PortfolixirWeb.PreferenceCookieHelpers` | A `conn` that reads the pages in German. |
 | `put_preference_cookie/3`, `cookie_pair/2`, `remembered/2` | `PortfolixirWeb.PreferenceCookieHelpers` | A remembered choice (view, period, language) sent, and the one a response stores. |

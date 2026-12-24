@@ -14,21 +14,19 @@ defmodule PortfolixirWeb.SecuritiesFilterChipsTest do
       buy!: 2,
       buy!: 3,
       create_security!: 1,
+      day: 1,
       put_quote!: 3,
       put_rate!: 3,
       sell!: 3
     ]
 
-  import PortfolixirWeb.PageHelpers
+  import PortfolixirWeb.PageHelpers,
+    only: [attribute: 3, click: 2, document: 1, open: 2, text: 2, texts: 2]
+
   import PortfolixirWeb.PreferenceCookieHelpers, only: [german: 1]
   import PortfolixirWeb.SecuritiesPage, only: [listed: 1, result_note: 1]
 
   alias Portfolixir.Catalog.DataQuality
-  alias Portfolixir.Clock
-
-  defp day(offset), do: Date.add(Clock.today(), offset)
-
-  defp click(view, selector), do: view |> element(selector) |> render_click()
 
   defp pressed?(view, chip), do: attribute(view, chip, "aria-pressed") == "true"
 

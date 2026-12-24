@@ -7,7 +7,8 @@ defmodule PortfolixirWeb.SecurityTotalFromLedgerTest do
   import Portfolixir.Assertions, only: [assert_decimal: 3]
   import PortfolixirWeb.PageHelpers, only: [document: 1, open: 2, text: 1, text: 2, texts: 2]
 
-  import Portfolixir.WorldFixtures
+  import Portfolixir.WorldFixtures,
+    only: [add_depot: 2, base_world: 1, buy!: 3, create_security!: 1, delivery!: 6, put_quote!: 3]
 
   alias Portfolixir.Ledger
 

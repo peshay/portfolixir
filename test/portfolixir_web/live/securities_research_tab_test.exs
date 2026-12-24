@@ -9,7 +9,20 @@ defmodule PortfolixirWeb.SecuritiesResearchTabTest do
   import Phoenix.LiveViewTest
   import Portfolixir.WorldFixtures, only: [create_security!: 1, put_quotes!: 2]
   import PortfolixirWeb.ConnCase, only: [api_data: 1]
-  import PortfolixirWeb.PageHelpers
+
+  import PortfolixirWeb.PageHelpers,
+    only: [
+      attribute: 3,
+      classes: 2,
+      document: 1,
+      form_values: 2,
+      node!: 2,
+      open: 2,
+      squish: 1,
+      text: 1,
+      text: 2,
+      texts: 2
+    ]
 
   import PortfolixirWeb.PreferenceCookieHelpers,
     only: [german: 1, put_preference_cookie: 3]
@@ -50,24 +63,6 @@ defmodule PortfolixirWeb.SecuritiesResearchTabTest do
   defp entry(view, note), do: node!(view, "#research-entry-#{note.id}")
 
   defp api_notes(security), do: api_data("/api/v1/securities/#{security.id}/notes")["entries"]
-
-  # What each control of the form holds, as the operator sees it: a select
-  # without a selected option shows its first.
-  defp controls(view) do
-    for control <- view |> node!(@form) |> Floki.find("[name]"), into: %{} do
-      [name] = Floki.attribute(control, "name")
-      [_whole, field] = Regex.run(~r/^note\[(\w+)\]$/, name)
-      {field, held(control)}
-    end
-  end
-
-  defp held({"select", _attrs, _options} = select) do
-    options = Floki.find(select, "option[selected]") ++ Floki.find(select, "option")
-    options |> hd() |> Floki.attribute("value") |> hd()
-  end
-
-  defp held({"textarea", _attrs, _text} = area), do: area |> Floki.text() |> String.trim()
-  defp held(input), do: input |> Floki.attribute("value") |> List.first("")
 
   defp marked(view) do
     view |> node!(@form) |> Floki.find("[aria-invalid='true']") |> Floki.attribute("name")
@@ -518,7 +513,7 @@ defmodule PortfolixirWeb.SecuritiesResearchTabTest do
        %{conn: conn} do
     security = security!()
     view = research(conn, security)
-    untouched = controls(view)
+    untouched = form_values(view, @form)
     assert untouched["kind"] == "evidence"
 
     names = view |> node!(@form) |> Floki.find("[name]") |> Floki.attribute("name")
@@ -582,7 +577,7 @@ defmodule PortfolixirWeb.SecuritiesResearchTabTest do
     assert [_plus] = Floki.find(entry, ".research-entry__headline .note-glyph--pos")
     assert label(entry) == ["Earnings · positive"]
 
-    assert controls(view) == untouched
+    assert form_values(view, @form) == untouched
   end
 
   # User story (Sprint 29 N4; board 03 ⑧ A, the thesis frame):
@@ -602,7 +597,10 @@ defmodule PortfolixirWeb.SecuritiesResearchTabTest do
 
     for kind <- SecurityNote.kinds() do
       view |> form(@form, note: %{kind: kind}) |> render_change()
-      offered = view |> controls() |> Map.take(@marker_fields) |> Map.keys() |> Enum.sort()
+
+      offered =
+        view |> form_values(@form) |> Map.take(@marker_fields) |> Map.keys() |> Enum.sort()
+
       carries? = kind in ~w(evidence event_result)
 
       assert offered == if(carries?, do: Enum.sort(@marker_fields), else: []), kind
@@ -680,7 +678,7 @@ defmodule PortfolixirWeb.SecuritiesResearchTabTest do
 
         assert texts(view, @errors) == [if(locale == "de", do: de, else: en)], row
         assert render(view) =~ could_not, row
-        assert controls(view) == refused, row
+        assert form_values(view, @form) == refused, row
         assert marked(view) == if(field == "headline", do: ["note[headline]"], else: []), row
         assert Enum.map(Knowledge.list_notes(security.id), & &1.id) == [kept.id], row
         assert thesis(view) == state, row
@@ -721,20 +719,20 @@ defmodule PortfolixirWeb.SecuritiesResearchTabTest do
     shared = Map.drop(typed, @marker_fields)
 
     change.(typed)
-    assert controls(view) == typed
+    assert form_values(view, @form) == typed
 
     change.(%{"kind" => "thesis"})
     change.(thesis)
-    assert controls(view) == shared |> Map.merge(thesis) |> Map.put("kind", "thesis")
+    assert form_values(view, @form) == shared |> Map.merge(thesis) |> Map.put("kind", "thesis")
 
     change.(%{"kind" => "decision"})
-    assert controls(view) == Map.put(shared, "kind", "decision")
+    assert form_values(view, @form) == Map.put(shared, "kind", "decision")
 
     change.(%{"kind" => "evidence"})
-    assert controls(view) == Map.put(typed, "kind", "evidence")
+    assert form_values(view, @form) == Map.put(typed, "kind", "evidence")
 
     change.(%{"kind" => "thesis"})
-    assert controls(view) == shared |> Map.merge(thesis) |> Map.put("kind", "thesis")
+    assert form_values(view, @form) == shared |> Map.merge(thesis) |> Map.put("kind", "thesis")
   end
 
   # User story (Sprint 29 N4, closing act D2; board 03 ⑨):
@@ -761,7 +759,7 @@ defmodule PortfolixirWeb.SecuritiesResearchTabTest do
     for kind <- ["thesis", "evidence"] do
       view |> form(@form, note: %{kind: kind}) |> render_change()
       assert {kind, texts(view, @errors), marked(view)} == {kind, [], []}
-      assert controls(view)["body"] == typed.body, kind
+      assert form_values(view, @form)["body"] == typed.body, kind
     end
   end
 

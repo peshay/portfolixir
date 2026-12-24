@@ -5,8 +5,6 @@ defmodule PortfolixirWeb.SecuritiesCostBasisOverlayTest do
   # and figure is synthetic.
   use PortfolixirWeb.ConnCase, async: true
 
-  import Phoenix.LiveViewTest
-
   import Portfolixir.WorldFixtures,
     only: [
       base_world: 0,
@@ -18,7 +16,9 @@ defmodule PortfolixirWeb.SecuritiesCostBasisOverlayTest do
     ]
 
   import PortfolixirWeb.ConnCase, only: [api_data: 1]
-  import PortfolixirWeb.PageHelpers, only: [document: 1, open: 2, squish: 1]
+
+  import PortfolixirWeb.PageHelpers,
+    only: [chart_lines: 2, click: 2, document: 1, open: 2, squish: 1]
 
   alias PortfolixirWeb.SecuritiesLive
 
@@ -73,9 +73,10 @@ defmodule PortfolixirWeb.SecuritiesCostBasisOverlayTest do
     end
   end
 
-  defp day(number), do: Date.add(~D[2026-01-01], number)
+  # A day by its number: a day of the year, not counted from today.
+  defp on(number), do: Date.add(~D[2026-01-01], number)
 
-  defp quotes(days), do: for(number <- days, do: %{date: day(number)})
+  defp quotes(days), do: for(number <- days, do: %{date: on(number)})
 
   # The Ledger's points: 10 units held at an average, held at an unknown cost,
   # or nothing held.
@@ -91,24 +92,12 @@ defmodule PortfolixirWeb.SecuritiesCostBasisOverlayTest do
 
   defp point(number, quantity, cost_basis, avg_cost) do
     %{
-      date: day(number),
+      date: on(number),
       quantity: Decimal.new(quantity),
       cost_basis: cost_basis,
       avg_cost: avg_cost
     }
   end
-
-  # The points of each polyline of `class`, as `{x, y}`.
-  defp polylines(view, class) do
-    for points <- view |> document() |> Floki.attribute("polyline.#{class}", "points") do
-      for point <- String.split(points) do
-        [x, y] = String.split(point, ",")
-        {String.to_float(x), String.to_float(y)}
-      end
-    end
-  end
-
-  defp click(view, selector), do: view |> element(selector) |> render_click()
 
   # User story (E17 closing-act review, finding 1b; S35 closing act):
   # As the operator inspecting the cost basis after a split,
@@ -131,15 +120,15 @@ defmodule PortfolixirWeb.SecuritiesCostBasisOverlayTest do
     split!(security, Date.add(today, -10), {10, 1})
 
     view = open(conn, "/securities/#{security.id}?tab=chart")
-    assert polylines(view, "chart-cost-basis") == []
+    assert chart_lines(view, "chart-cost-basis") == []
 
     click(view, "#toggle-cost-basis")
 
-    assert [[{_x, level} | _] = line] = polylines(view, "chart-cost-basis")
+    assert [[{_x, level} | _] = line] = chart_lines(view, "chart-cost-basis")
     assert length(line) == 3
     assert Enum.all?(line, fn {_x, y} -> y == level end), "not level: #{inspect(line)}"
 
-    [closes] = polylines(view, "quote-line")
+    [closes] = chart_lines(view, "quote-line")
     lowest_close = closes |> Enum.map(&elem(&1, 1)) |> Enum.max()
     assert level > lowest_close and level <= 332.0, "outside the plot: #{level}"
   end
@@ -183,8 +172,8 @@ defmodule PortfolixirWeb.SecuritiesCostBasisOverlayTest do
     click(view, "#detail-tab-chart")
     click(view, "#toggle-cost-basis")
 
-    [closes] = polylines(view, "quote-line")
-    assert [line] = polylines(view, "chart-cost-basis")
+    [closes] = chart_lines(view, "quote-line")
+    assert [line] = chart_lines(view, "chart-cost-basis")
     assert List.last(line) == List.last(closes)
   end
 end

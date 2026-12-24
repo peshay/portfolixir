@@ -6,7 +6,7 @@ defmodule PortfolixirWeb.SecuritiesDatesTabTest do
 
   import Phoenix.LiveViewTest, only: [has_element?: 2]
   import Portfolixir.WorldFixtures, only: [create_security!: 1]
-  import PortfolixirWeb.PageHelpers
+  import PortfolixirWeb.PageHelpers, only: [document: 1, open: 2, text: 2, texts: 2]
   import PortfolixirWeb.PreferenceCookieHelpers, only: [german: 1]
 
   alias Portfolixir.Actor

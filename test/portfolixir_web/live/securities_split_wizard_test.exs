@@ -12,7 +12,9 @@ defmodule PortfolixirWeb.SecuritiesSplitWizardTest do
   import Portfolixir.WorldFixtures,
     only: [base_world: 1, buy!: 3, create_security!: 1, put_quote!: 3, split!: 3]
 
-  import PortfolixirWeb.PageHelpers
+  import PortfolixirWeb.PageHelpers,
+    only: [attribute: 3, click: 2, click: 3, document: 1, open: 2, text: 2, text: 3, texts: 2]
+
   import PortfolixirWeb.PreferenceCookieHelpers, only: [german: 1]
 
   alias Portfolixir.Clock
@@ -38,7 +40,7 @@ defmodule PortfolixirWeb.SecuritiesSplitWizardTest do
 
   defp open_wizard(conn, security) do
     view = open(conn, "/securities/#{security.id}")
-    view |> element("#detail-record-split") |> render_click()
+    click(view, "#detail-record-split")
     view
   end
 
@@ -50,9 +52,6 @@ defmodule PortfolixirWeb.SecuritiesSplitWizardTest do
 
   defp preview(view, ratio, date), do: view |> fill(ratio, date) |> render_change()
   defp book(view, ratio, date), do: view |> fill(ratio, date) |> render_submit()
-
-  defp click(view, selector, label),
-    do: view |> element(selector, label) |> render_click()
 
   # The preview's rows: portfolio, quantity before, after and today.
   defp previewed(view) do
@@ -93,7 +92,7 @@ defmodule PortfolixirWeb.SecuritiesSplitWizardTest do
 
     assert attribute(view, @book, "phx-disable-with") == "Booking…"
 
-    click(view, "#{@wizard} button[aria-label='Close']", nil)
+    click(view, "#{@wizard} button[aria-label='Close']")
     refute has_element?(view, @wizard)
   end
 
@@ -361,14 +360,14 @@ defmodule PortfolixirWeb.SecuritiesSplitWizardTest do
     dialog = "dialog#booking-delete-dialog[data-focus-fallback='#detail-record-split']"
     assert text(view, "#{dialog} h2") == "Delete split"
 
-    click(view, "#booking-delete-confirm", nil)
+    click(view, "#booking-delete-confirm")
     refute has_element?(view, "#booking-delete-dialog")
     assert Splits.booked_on(security.id, day) == []
 
     assert text(view, "#securities-action-result") =~
              "Split deleted: Kestrel Robotik SE · 2:1 · #{Date.to_iso8601(day)}."
 
-    view |> element("#detail-record-split") |> render_click()
+    click(view, "#detail-record-split")
     book(view, {3, 1}, day)
     assert [%{id: id, split_ratio_numerator: 3}] = Splits.booked_on(security.id, day)
     assert id != wrong.id
@@ -391,7 +390,7 @@ defmodule PortfolixirWeb.SecuritiesSplitWizardTest do
     buy!(world!("Other"), security, quantity: "4", price: "80", date: ago(30))
     assert [_added] = split!(security, day, {2, 1})
 
-    click(view, "#booking-delete-confirm", nil)
+    click(view, "#booking-delete-confirm")
 
     assert has_element?(view, "dialog#booking-delete-dialog [data-role='booking-delete-changed']")
     assert text(view, "#booking-delete-subject") =~ "2 rows"

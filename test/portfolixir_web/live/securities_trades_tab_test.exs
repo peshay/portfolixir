@@ -9,8 +9,33 @@ defmodule PortfolixirWeb.SecuritiesTradesTabTest do
 
   import Phoenix.LiveViewTest, only: [has_element?: 2]
   import Portfolixir.StoredRows, only: [store_booking!: 3]
-  import Portfolixir.WorldFixtures
-  import PortfolixirWeb.PageHelpers
+
+  import Portfolixir.WorldFixtures,
+    only: [
+      add_depot: 2,
+      base_world: 1,
+      book!: 3,
+      buy!: 3,
+      create_security!: 1,
+      deliver_untraded!: 4,
+      put_quote!: 3,
+      put_rate!: 3,
+      sell!: 3
+    ]
+
+  import PortfolixirWeb.PageHelpers,
+    only: [
+      attribute: 3,
+      classes: 2,
+      document: 1,
+      lines: 2,
+      node!: 2,
+      open: 2,
+      text: 2,
+      texts: 2,
+      texts: 3
+    ]
+
   import PortfolixirWeb.PreferenceCookieHelpers, only: [german: 1]
 
   @panel "#detail-tab-panel-trades"

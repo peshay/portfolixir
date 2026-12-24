@@ -11,14 +11,13 @@ defmodule PortfolixirWeb.DisplayedDatesLiveTest do
   import Phoenix.LiveViewTest
 
   import Portfolixir.WorldFixtures,
-    only: [base_world: 1, buy!: 3, create_security!: 1, deposit!: 3, put_quotes!: 2]
+    only: [base_world: 1, buy!: 3, create_security!: 1, day: 1, deposit!: 3, put_quotes!: 2]
 
   import PortfolixirWeb.PageHelpers, only: [document: 1, text: 1, text: 2, texts: 2]
   import PortfolixirWeb.PreferenceCookieHelpers, only: [german: 1]
 
   alias Portfolixir.Actor
   alias Portfolixir.Classifications
-  alias Portfolixir.Clock
   alias Portfolixir.Knowledge.Events
   alias Portfolixir.Ledger
   alias Portfolixir.Portfolios.Snapshots
@@ -28,7 +27,6 @@ defmodule PortfolixirWeb.DisplayedDatesLiveTest do
   @iso ~r/\b\d{4}-\d{2}-\d{2}\b/
 
   defp de(date), do: Format.date(date, "de")
-  defp day(offset), do: Date.add(Clock.today(), offset)
 
   defp nordwind! do
     world = base_world(name: "Datum Depot", cash_name: "Girokonto", depot_name: "Depot 1")

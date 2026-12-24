@@ -14,7 +14,9 @@ defmodule PortfolixirWeb.SecuritiesQuoteReleaseLiveTest do
   import Portfolixir.WorldFixtures,
     only: [create_security!: 1, merge_security!: 3, put_quote!: 3]
 
-  import PortfolixirWeb.PageHelpers
+  import PortfolixirWeb.PageHelpers,
+    only: [attribute: 3, click: 2, click: 3, document: 1, open: 2, text: 1, text: 3]
+
   import PortfolixirWeb.PreferenceCookieHelpers, only: [german: 1]
 
   alias Portfolixir.Actor
@@ -98,9 +100,6 @@ defmodule PortfolixirWeb.SecuritiesQuoteReleaseLiveTest do
   # What a node reads as: its inline parts joined as they stand, so a date
   # and the full stop after it stay together.
   defp said(view, selector), do: text(view, selector, sep: "")
-
-  defp click(view, selector, label \\ nil),
-    do: view |> element(selector, label) |> render_click()
 
   defp manual_dates(security) do
     SecurityQuote

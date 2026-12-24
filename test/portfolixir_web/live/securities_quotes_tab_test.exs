@@ -8,20 +8,25 @@ defmodule PortfolixirWeb.SecuritiesQuotesTabTest do
   use PortfolixirWeb.ConnCase, async: true
 
   import Portfolixir.WorldFixtures,
-    only: [base_world: 1, buy!: 3, create_security!: 1, put_quote!: 3, put_quote!: 4, split!: 3]
+    only: [
+      base_world: 1,
+      buy!: 3,
+      create_security!: 1,
+      day: 1,
+      put_quote!: 3,
+      put_quote!: 4,
+      split!: 3
+    ]
 
   import PortfolixirWeb.PageHelpers, only: [document: 1, open: 2, text: 2, texts: 2]
   import PortfolixirWeb.PreferenceCookieHelpers, only: [german: 1]
 
-  alias Portfolixir.Clock
   alias PortfolixirWeb.Format
 
   @panel "#detail-tab-panel-quotes"
   @phone @panel <> " ul#quote-phone-rows.phone-rows"
 
   defp quotes(conn, security), do: open(conn, "/securities/#{security.id}?tab=quotes")
-
-  defp day(back), do: Date.add(Clock.today(), -back)
 
   # The table's rows, each cell as it reads.
   defp table(view) do
@@ -51,10 +56,10 @@ defmodule PortfolixirWeb.SecuritiesQuotesTabTest do
   #   figure, which would repeat the close.
   test "the closes stand newest first, in the table and in the phone rows", %{conn: conn} do
     nordwind = create_security!(name: "Nordwind Industrie AG", ticker: "NWI")
-    put_quote!(nordwind, day(3), "106.80")
-    put_quote!(nordwind, day(2), "111.85", "portfolio_performance")
-    put_quote!(nordwind, day(1), "112.40", "portfolio_performance")
-    dates = for back <- [1, 2, 3], do: Format.date(day(back), "de")
+    put_quote!(nordwind, day(-3), "106.80")
+    put_quote!(nordwind, day(-2), "111.85", "portfolio_performance")
+    put_quote!(nordwind, day(-1), "112.40", "portfolio_performance")
+    dates = for offset <- [-1, -2, -3], do: Format.date(day(offset), "de")
     [newest, middle, oldest] = dates
 
     view = quotes(german(conn), nordwind)
@@ -104,10 +109,10 @@ defmodule PortfolixirWeb.SecuritiesQuotesTabTest do
            [["11.00 EUR", "11.00"], ["110.00 EUR", "110.00"]], [[], []]}
         ] do
       security = create_security!(name: "Splitted Works, #{row}", asset_class: "equity")
-      buy!(world, security, quantity: "10", price: "100", date: day(40))
-      put_quote!(security, day(20), "110")
-      put_quote!(security, day(5), "11")
-      if ratio, do: split!(security, day(10), ratio)
+      buy!(world, security, quantity: "10", price: "100", date: day(-40))
+      put_quote!(security, day(-20), "110")
+      put_quote!(security, day(-5), "11")
+      if ratio, do: split!(security, day(-10), ratio)
 
       view = quotes(conn, security)
 

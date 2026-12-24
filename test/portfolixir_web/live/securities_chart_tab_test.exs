@@ -9,7 +9,9 @@ defmodule PortfolixirWeb.SecuritiesChartTabTest do
   import Portfolixir.WorldFixtures,
     only: [base_world: 1, buy!: 3, create_security!: 1, put_quotes!: 2, split!: 3]
 
-  import PortfolixirWeb.PageHelpers, only: [classes: 2, document: 1, open: 2, text: 2, texts: 2]
+  import PortfolixirWeb.PageHelpers,
+    only: [chart_lines: 2, classes: 2, click: 2, document: 1, open: 2, text: 2, texts: 2]
+
   import PortfolixirWeb.PreferenceCookieHelpers, only: [german: 1]
 
   alias Portfolixir.Clock
@@ -31,8 +33,6 @@ defmodule PortfolixirWeb.SecuritiesChartTabTest do
 
   defp open_chart(conn, security), do: open(conn, "/securities/#{security.id}?tab=chart")
 
-  defp click(view, selector), do: view |> element(selector) |> render_click()
-
   defp pick(view, range), do: click(view, "button.range-button[phx-value-range='#{range}']")
 
   defp active_ranges(view), do: texts(view, "#detail-tab-panel-chart .range-button.is-active")
@@ -42,8 +42,8 @@ defmodule PortfolixirWeb.SecuritiesChartTabTest do
 
   # The closes the price line draws.
   defp drawn_closes(view) do
-    [points] = view |> document() |> Floki.attribute("polyline.quote-line", "points")
-    points |> String.split() |> length()
+    [line] = chart_lines(view, "quote-line")
+    length(line)
   end
 
   # User story:
