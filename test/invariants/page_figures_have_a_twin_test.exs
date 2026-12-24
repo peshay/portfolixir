@@ -264,7 +264,7 @@ defmodule Portfolixir.Invariants.PageFiguresHaveATwinTest do
           "period 1Y, view Everything",
       pin:
         {"test/portfolixir_web/live/performance_contribution_live_test.exs",
-         "the sum row's columns are the contribution read's positions, summed per column"}
+         "the table is the contribution read, and its sum the badge's figure"}
     ],
     {"lib/portfolixir_web/live/income_live.ex", "PortfolixirWeb.IncomeLive.month_bars/2"} => [
       twin:

@@ -99,6 +99,25 @@ defmodule PortfolixirWeb.Browser.WealthPolishTest do
   # Acceptance criteria:
   # - From 820 px of its block the section draws its table and no rows, at
   #   819 px its rows and no table, in a window of 1200 px both times.
+  #
+  # And (FR-41, board fr41-2026-09-25/01 pick A; its repairs R2 and R4 on
+  # board ux-review-2026-10-03/01; #1055), on the same table:
+  # As the operator reading „Beitrag je Position“ on a desktop,
+  # I want its bars, the band of the remainder and the sum row drawn as
+  # picked, and names that wrap between words,
+  # so that the table reads as one, and „Fremdwährungskonten“ never as
+  # „Fremdwährungsko“ over „nten“.
+  #
+  # Acceptance criteria:
+  # - The bar stands 110 px wide under its figure, right edge on right edge.
+  # - The remainder's head and its three lines stand on one muted band,
+  #   whatever stripe the row above has; the sum row is bold under a strong
+  #   2 px rule.
+  # - The mark of days counted zero is a dashed pill in the warning colour,
+  #   on a position's row and on the currency line alike.
+  # - At 820 px the table fits its scroller in Inter. In one too narrow for
+  #   it no figure and no word of a name breaks, and the name column keeps
+  #   14ch; the page hyphenates in its own language.
   test "at 1200 px the positions fit and the contributions choose their form by their block", %{
     base_url: base_url
   } do
@@ -119,6 +138,21 @@ defmodule PortfolixirWeb.Browser.WealthPolishTest do
   #   ux-design-2026-12-08-sprint38/02 ② and rule 4: the chart language's
   #   gutter at every width, where the values stood inside the plot on a
   #   phone before; #1358's open line).
+  #
+  # And (FR-41, UX-DR27; board ux-review-2026-10-03/01, R3 and R5; UX-DR6),
+  # on the phone's page:
+  # As the operator reading „Beitrag je Position“ on a phone,
+  # I want the figures as one right-aligned column down to the sum and
+  # „Alle … anzeigen“ as a target I can hit and a focus I can see,
+  # so that the remainder does not stand out of line and the hidden positions
+  # are one tap away.
+  #
+  # Acceptance criteria:
+  # - Every row has its figure beside its name; the remainder's name and
+  #   figure keep the other rows' edges while its muted band reaches past
+  #   them; the sum row is bold under a strong 2 px rule.
+  # - „Alle … anzeigen“ is 44 px high, a link button elsewhere is not; on
+  #   focus it draws the 2 px accent ring 2 px off.
   test "the stacked chart's values stand outside the plot beside its legend",
        %{base_url: base_url} do
     walk!("stack_gutter", base_url)
