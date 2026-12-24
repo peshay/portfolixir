@@ -554,21 +554,36 @@ defmodule PortfolixirWeb.Portfolio.ContributionTableTest do
   # - The table and the phone's rows show the same positions, say how many
   #   smaller ones are hidden, and offer "Show all N"; opened, every position
   #   and "Show the ten largest". Up to ten positions there is no control.
-  # - The sum covers every position, shown or not.
+  # - Each column of the sum row covers every position, shown or not.
   test "more than ten positions show the ten largest and a control for the rest" do
     # Nine clear leaders, a tie of +5 and -5, and a smaller one between them.
-    leaders = for id <- 1..9, do: position(id, Integer.to_string(100 - id))
-    twelve = leaders ++ [position(10, "5"), position(12, "1"), position(11, "-5")]
+    leaders = for id <- 1..9, do: {id, 100 - id}
+
+    # 10 flowed in, 1 of income, 2 of costs: worth 111 and its contribution more
+    # at the end.
+    twelve =
+      for {id, contribution} <- leaders ++ [{10, 5}, {12, 1}, {11, -5}] do
+        position(id, "#{contribution}",
+          net_flows: d("10"),
+          income: d("1"),
+          costs: d("2"),
+          end_value: d("#{111 + contribution}")
+        )
+      end
+
     ten = Enum.map(1..10, &Integer.to_string/1)
     all = ten ++ ["12", "11"]
+    of_twelve = ["1,200.00", "+120.00", "+12.00", "24.00", "2,188.00", "+856.00 EUR"]
 
     table = [
-      {"ten positions", Enum.take(twelve, 10), false, ten, nil, [], "1,000.00"},
+      {"ten positions", Enum.take(twelve, 10), false, ten, nil, [],
+       ["1,000.00", "+100.00", "+10.00", "20.00", "1,970.00", "+860.00 EUR"]},
       {"eleven", Enum.take(twelve, 11), false, ten, {"Show all 11", "false"},
-       ["1 smaller position is not shown; the sum includes it."], "1,100.00"},
+       ["1 smaller position is not shown; the sum includes it."],
+       ["1,100.00", "+110.00", "+11.00", "22.00", "2,082.00", "+861.00 EUR"]},
       {"twelve", twelve, false, ten, {"Show all 12", "false"},
-       ["2 smaller positions are not shown; the sum includes them."], "1,200.00"},
-      {"twelve opened", twelve, true, all, {"Show the ten largest", "true"}, [], "1,200.00"}
+       ["2 smaller positions are not shown; the sum includes them."], of_twelve},
+      {"twelve opened", twelve, true, all, {"Show the ten largest", "true"}, [], of_twelve}
     ]
 
     for {row, positions, open?, shown, control, sentence, sum} <- table do
@@ -587,9 +602,10 @@ defmodule PortfolixirWeb.Portfolio.ContributionTableTest do
         assert {row, surface, texts(html, "#{surface} #{hidden}")} == {row, surface, sentence}
       end
 
-      # The start values' sum, 100 for each position.
-      sum_row = cells(html, "#contribution-table tr[data-role='contribution-sum']")
-      assert {row, Enum.at(sum_row, 1)} == {row, sum}
+      assert ["Sum = result in the period" | columns] =
+               cells(html, "#contribution-table tr[data-role='contribution-sum']")
+
+      assert {row, columns} == {row, sum}
     end
   end
 
