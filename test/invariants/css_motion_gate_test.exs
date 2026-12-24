@@ -1,82 +1,87 @@
 defmodule Portfolixir.Invariants.CssMotionGateTest do
   use ExUnit.Case, async: true
 
-  # User story:
-  # As a maintainer holding the motion rules (UX-DR5) against the stylesheet,
-  # I want a meta-test that fails when an animation ships outside the opt-in
-  # `prefers-reduced-motion: no-preference` gate,
-  # so that a forgotten gate degrades to "no motion" instead of shipping an
-  # unguarded animation (issues 638 and 647 — the build had the opt-out form
-  # everywhere and one looping animation with no gate at all).
-  #
-  # Acceptance criteria:
-  # - Every `animation:` declaration in app.css sits inside a
-  #   `prefers-reduced-motion: no-preference` media block.
-  # - Sanctioned exception: an indicator that must survive `reduce` as a
-  #   static shape (the spinner family) animates by default and is cancelled
-  #   under `reduce`, because the opt-in form would remove the shape with the
-  #   motion.
-  # - `animation: none` cancellations are always allowed.
+  alias Portfolixir.Stylesheet
 
-  @css_path "priv/static/app.css"
+  # The indicators that must survive `reduce` as a still shape (DESIGN.md →
+  # Motion, sanctioned exception): the opt-in form would take the shape away
+  # with the motion, so they animate by default and stand still under `reduce`.
+  @must_survive ~w(.spinner .import-spinner)
 
-  # The must-survive indicators (DESIGN.md → Motion, sanctioned exception).
-  @exempt_selectors ~r/\.spinner|\.import-spinner/
+  @opted_in ~r/(?<!not )\(prefers-reduced-motion: no-preference\)/
+  @reduced ["@media (prefers-reduced-motion: reduce)"]
 
-  test "animations are opt-in behind prefers-reduced-motion: no-preference" do
-    {offenders, _stack} =
-      @css_path
-      |> File.read!()
-      |> String.split("\n")
-      |> Enum.with_index(1)
-      |> Enum.reduce({[], []}, fn {line, lineno}, {offenders, stack} ->
-        trimmed = String.trim(line)
+  # User story (UX-DR5; issues 638 and 647):
+  # As the operator who asked the system for less motion,
+  # I want every animation behind `prefers-reduced-motion: no-preference`, and a
+  # spinner held still under `reduce`,
+  # so that a forgotten gate degrades to no motion, and no ring keeps turning.
+  test "an animation waits for no-preference, a spinner stands still under reduce" do
+    turning = turning(Stylesheet.css())
 
-        cond do
-          # One-line blocks (keyframe steps) leave the stack unchanged.
-          String.contains?(trimmed, "{") and String.contains?(trimmed, "}") ->
-            {offenders, stack}
-
-          String.ends_with?(trimmed, "{") ->
-            kind = if String.starts_with?(trimmed, "@media"), do: :media, else: :rule
-            {offenders, [{kind, trimmed} | stack]}
-
-          trimmed == "}" and stack != [] ->
-            {offenders, tl(stack)}
-
-          String.match?(trimmed, ~r/^animation:/) and
-              not String.contains?(trimmed, "animation: none") ->
-            gated? =
-              Enum.any?(stack, fn
-                {:media, condition} -> String.contains?(condition, "no-preference")
-                _ -> false
-              end)
-
-            selector =
-              Enum.find_value(stack, "", fn
-                {:rule, sel} -> sel
-                _ -> nil
-              end)
-
-            if gated? or Regex.match?(@exempt_selectors, selector) do
-              {offenders, stack}
-            else
-              {["#{@css_path}:#{lineno}: #{selector} #{trimmed}" | offenders], stack}
-            end
-
-          true ->
-            {offenders, stack}
-        end
-      end)
-
-    assert offenders == [], """
-    Animations outside the `prefers-reduced-motion: no-preference` gate (and
-    not a sanctioned must-survive indicator):
-    #{offenders |> Enum.reverse() |> Enum.join("\n")}
-    Move the `animation:` declaration into a no-preference block, or — only
-    for an indicator that must survive `reduce` as a static shape — add the
-    selector to the sanctioned list in this test together with a `reduce`
-    cancellation in app.css.
+    assert turning == [], """
+    Animations that run for an operator who asked for no motion:
+    #{Enum.join(turning, "\n")}
+    Move the declaration into `@media (prefers-reduced-motion: no-preference)`. Only an
+    indicator that must survive as a still shape animates by default: it stands in
+    @must_survive, and a later rule for the same selector in
+    `@media (prefers-reduced-motion: reduce)` sets `animation: none`.
     """
   end
+
+  test "the check names an animation that runs under reduce" do
+    spinner = ".spinner { animation: turn 1s infinite; }"
+    still = "@media (prefers-reduced-motion: reduce) { .spinner { animation: none; } }"
+
+    for {what, css, named} <- [
+          {"behind the gate",
+           "@media (prefers-reduced-motion: no-preference) { .a { animation: turn 1s; } }", []},
+          {"no gate, on one line", ".a, .b { animation: turn 1s; }", [".a", ".b"]},
+          {"no gate, in longhands", ".a { animation-name: turn; animation-duration: 1s; }",
+           [".a"]},
+          {"behind another condition", "@media (max-width: 560px) { .a { animation: turn 1s; } }",
+           [".a"]},
+          {"behind the gate or another condition",
+           "@media (prefers-reduced-motion: no-preference), print { .a { animation: turn 1s; } }",
+           [".a"]},
+          {"a spinner held still", spinner <> still, []},
+          {"a spinner never held still", spinner, [".spinner"]},
+          {"held still by a rule without `animation: none`",
+           spinner <> String.replace(still, "animation: none", "opacity: 0.5"), [".spinner"]},
+          {"held still before it starts", still <> spinner, [".spinner"]},
+          {"held still on a phone alone",
+           spinner <> String.replace(still, "reduce)", "reduce) and (max-width: 560px)"),
+           [".spinner"]},
+          {"a second spinner nobody holds still", spinner <> still <> ".x " <> spinner,
+           [".x .spinner"]}
+        ] do
+      assert turning(css) == named, "#{what}: #{inspect(turning(css))}"
+    end
+  end
+
+  # The selectors whose animation runs under `reduce`.
+  defp turning(css) do
+    animations =
+      for {{around, selectors, body}, at} <- css |> Stylesheet.placed_rules() |> Enum.with_index(),
+          {_selector, property, value} <- Stylesheet.declarations("x { #{body} }"),
+          property =~ ~r/^(-webkit-)?animation(-name)?$/,
+          selector <- String.split(selectors, ~r/\s*,\s*/),
+          do: {at, around, selector, value}
+
+    {still, moving} = Enum.split_with(animations, fn {_, _, _, value} -> value =~ ~r/^none\b/ end)
+
+    for {at, around, selector, _value} <- moving,
+        not Enum.any?(around, &opted_in?/1),
+        selector not in @must_survive or
+          not Enum.any?(still, fn {later, where, same, _} ->
+            later > at and where == @reduced and same == selector
+          end),
+        do: selector
+  end
+
+  # Every query of the list asks for it: a comma reads "or".
+  defp opted_in?("@media " <> queries),
+    do: queries |> String.split(",") |> Enum.all?(&(&1 =~ @opted_in))
+
+  defp opted_in?(_at_rule), do: false
 end
