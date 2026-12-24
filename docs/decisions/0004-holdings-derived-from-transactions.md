@@ -8,6 +8,11 @@ description: Decision to derive holdings and trades from immutable transactions.
 
 - **Status:** Accepted
 - **Date:** 2026-05-23
+- **Amended:** 2026-12-03, a booking counts from its date: every current read
+  folds the bookings dated up to today (R-002; see "Amendment: a booking
+  counts from its date" below).
+- **Amended:** 2026-12-24, the reports over the bookings and a merge
+  preview's balances take the same cut (#1689; at the end).
 
 ## Context
 
@@ -80,3 +85,23 @@ staleness count, whose basis already says "up to today", takes the same cut
 the exception (the two figures would still differ, only marked), and (c) the
 writers refuse a date ahead (the one option that changes how data is booked,
 and stored rows and import files would remain to decide).
+
+## Amendment (2026-12-24): a report over the bookings counts them from their date too (#1689)
+
+1. **Every read that states a total over bookings takes the one cut** of the
+   amendment above, by default today: the income, the costs, the deposits
+   and withdrawals, with everything they derive (years, months, rows, the
+   list of payments, what they name as left out for want of a rate), and an
+   account's balance before and after a merge.
+2. **A list of the bookings themselves shows every one**, a booking dated
+   ahead included, so that it is seen and corrected.
+
+*Why.* The Cash flow reports and the merge preview folded every stored
+booking, so a report opened a year that had not begun while no balance held
+its money. The reports explain how the money moved; a payment that has not
+arrived explains no balance.
+
+*Consequences.* The figures move for exactly those bookings, and nothing
+stored is touched. No computation version moves, because none of the reports
+is a registered analytic. A merge still checks its own arithmetic at every
+date a booking has, the ones ahead included.

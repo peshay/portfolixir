@@ -42,7 +42,7 @@ to its full text as it was signed.
 | [0001](0001-modular-phoenix-monolith.html) | Modular Phoenix monolith with bounded contexts | Accepted |
 | [0002](0002-thin-mcp-over-json-api.html) | Thin MCP companion over the JSON API only | Accepted, amended 2026-12-18 |
 | [0003](0003-decimal-for-money.html) | Decimal for all financial values | Accepted, amended 2026-11-01 |
-| [0004](0004-holdings-derived-from-transactions.html) | Holdings and trades derived from transaction history | Accepted |
+| [0004](0004-holdings-derived-from-transactions.html) | Holdings and trades derived from transaction history | Accepted, amended 2026-12-24 |
 | [0005](0005-quote-provider-split.html) | Split quote providers: search vs. history | Accepted |
 | [0006](0006-classifications-with-target-weights.html) | Classifications (taxonomies) with built-in derived trees | Accepted |
 | [0007](0007-currency-conversion-with-exchange-rates.html) | Currency conversion with exchange rates | Accepted |
