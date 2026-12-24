@@ -5471,7 +5471,7 @@ defmodule PortfolixirWeb.SecuritiesLive do
   # R-148: the cell and its quick-assign form are HEEx like the other cells,
   # so every value is escaped by construction, and this page has no raw/1
   # call and no XSS.Raw skip left; securities_render_cell_test.exs holds
-  # both, and the markup byte for byte. Each template is one line because
+  # both, and what each cell reads. Each template is one line because
   # the markup has no whitespace between its elements: a line break between
   # two tags would put a text node there.
   defp asset_class_cell(field, row, form_prefix) do

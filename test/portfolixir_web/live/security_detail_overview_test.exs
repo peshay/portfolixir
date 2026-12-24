@@ -7,9 +7,10 @@ defmodule PortfolixirWeb.SecurityDetailOverviewTest do
   import Portfolixir.WorldFixtures
 
   import PortfolixirWeb.PageHelpers,
-    only: [classes: 2, document: 1, node!: 2, open: 2, text: 1, text: 2, texts: 2]
+    only: [classes: 2, document: 1, node!: 2, open: 2, text: 1, text: 2]
 
   import PortfolixirWeb.PreferenceCookieHelpers, only: [german: 1]
+  import PortfolixirWeb.SecuritiesPage, only: [row_cells: 2, show_columns: 2]
 
   alias Portfolixir.Actor
   alias Portfolixir.Catalog
@@ -318,53 +319,13 @@ defmodule PortfolixirWeb.SecurityDetailOverviewTest do
       end
 
     list = open(conn, "/securities")
-    render_hook(list, "set_columns", %{"columns" => ["name", "performance_1m", "performance_1y"]})
+    show_columns(list, ["name", "performance_1m", "performance_1y"])
 
     for {security, cells} <- rows do
-      [_select, _name, one_month, one_year | _actions] =
-        texts(list, "#security-row-#{security.id} > td")
-
-      assert [one_month, one_year] == cells, "#{security.name}: #{one_month} #{one_year}"
+      assert row_cells(list, security) == cells, security.name
     end
 
     {stale_year, _cells} = List.last(rows)
     assert tile(open_overview(conn, stale_year), "1y") == "— price only"
-  end
-
-  # User story (#1201, Sprint 21 γ2; board 02, ⑦ and found while drawing 4):
-  # As the operator scanning the securities list, I want its Tagesänderung %,
-  # Performance 1M and Performance 1J columns and the phone row's day change
-  # in the same percent form and colour rule as the Overview tab, so that no
-  # list cell keeps the retired "+0,42 %" form.
-  #
-  # Acceptance criteria:
-  # - The three percent columns print one decimal with the sign glued on;
-  #   a percent that rounds to 0,0 is unsigned and `is-flat`.
-  # - The phone row's day change takes the same form and colour.
-  test "the list's percent columns and the phone row's day change take the same form",
-       %{conn: conn} do
-    security = flat_day_security!()
-
-    view = conn |> german() |> open("/securities")
-
-    view
-    |> element("#securities-table")
-    |> render_hook("set_columns", %{
-      "columns" => ["name", "day_change_pct", "performance_1m", "performance_1y"]
-    })
-
-    row = view |> element("#security-row-#{security.id}") |> render() |> Floki.parse_fragment!()
-
-    cells =
-      row
-      |> Floki.find("td.num span")
-      |> Enum.map(&{String.trim(Floki.text(&1)), &1 |> Floki.attribute("class") |> List.first()})
-
-    assert {"0,0%", "is-flat"} in cells
-    assert {"+25,0%", "decimal-positive"} in cells
-    refute Floki.raw_html(row) =~ " %"
-
-    change = node!(view, "[data-role='phone-row'] .phone-row__figure2 span")
-    assert {text(change), Floki.attribute(change, "class")} == {"0,0%", ["is-flat"]}
   end
 end

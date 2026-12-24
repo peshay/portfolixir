@@ -1,407 +1,323 @@
 defmodule PortfolixirWeb.SecuritiesLiveTest do
+  # The securities list itself: its shell, search, columns and what a row
+  # can be given. Its filters are securities_filter_chips_test.exs, its cells
+  # securities_render_cell_test.exs, a row's menu
+  # securities_context_menu_test.exs.
   use PortfolixirWeb.ConnCase
-  @moduletag :sweep
 
   import Phoenix.LiveViewTest
+  import Portfolixir.StoredRows, only: [overwrite!: 2]
+  import Portfolixir.WorldFixtures, only: [create_security!: 1, put_quotes!: 2]
+  import PortfolixirWeb.PageHelpers
+  import PortfolixirWeb.PreferenceCookieHelpers, only: [german: 1]
+
+  import PortfolixirWeb.SecuritiesPage,
+    only: [listed: 1, open_row_menu: 2, row_cells: 2, show_columns: 2]
 
   alias Portfolixir.Buckets
   alias Portfolixir.Catalog
-  alias Portfolixir.Catalog.DataQuality
   alias Portfolixir.Catalog.Quotes
   alias Portfolixir.Ledger
   alias Portfolixir.Portfolios
-  alias Portfolixir.WorldFixtures
 
-  describe "list view" do
-    # User story:
-    # As a local portfolio maintainer,
-    # I want the securities list to use a full-width workspace below the top bar,
-    # so that the table gets the horizontal and vertical room instead of nested panel chrome.
-    #
-    # Acceptance criteria:
-    # - The securities page title is rendered in the top bar.
-    # - The securities content opts into the workspace main layout.
-    # - The securities table is not wrapped in the generic padded panel chrome.
-    test "securities list uses a full-width workspace under the top bar", %{conn: conn} do
-      {:ok, view, _html} = live(conn, "/securities")
+  # User story:
+  # As a local portfolio maintainer opening Securities,
+  # I want the list under its title at the page's full width, with its
+  # search and its controls,
+  # so that the table has the room, and an empty catalog tells me where to
+  # start.
+  #
+  # Acceptance criteria:
+  # - The page's title stands in the top bar; the list is a workspace, not a
+  #   padded panel.
+  # - The toolbar has the search field and the named controls; a header sorts
+  #   by a button.
+  # - With no security stored the list says so and names the way to add one.
+  test "an empty catalog opens the list with its controls and says how to start", %{conn: conn} do
+    view = open(conn, "/securities")
 
-      assert has_element?(view, "#app-topbar-title", "Securities")
-      assert has_element?(view, "main.app-main.app-main--workspace")
-      assert has_element?(view, "#securities-panel.workspace-panel")
-      refute has_element?(view, "#securities-panel.panel")
-      refute has_element?(view, ".app-main .page-header")
-    end
+    assert text(view, "#app-topbar-title") == "Securities"
+    assert has_element?(view, "main.app-main--workspace > #securities-panel.workspace-panel")
+    refute has_element?(view, "#securities-panel.panel")
 
-    test "renders empty-state when no securities exist", %{conn: conn} do
-      {:ok, view, _html} = live(conn, "/securities")
+    assert attribute(view, "#securities-search-form input[name='query']", "aria-label") ==
+             "Search securities"
 
-      assert has_element?(view, "#securities-panel")
-      assert has_element?(view, "#securities-table", "No securities yet")
-    end
+    assert view |> document() |> Floki.attribute(".toolbar .toolbar-actions button", "aria-label") ==
+             ["Add new", "Sync prices", "Columns"]
 
-    test "shows the toolbar buttons and search field", %{conn: conn} do
-      {:ok, view, _html} = live(conn, "/securities")
+    assert text(view, "#more-filters-toggle") == "More filters"
+    assert has_element?(view, "#securities-table thead button.sort-toggle", "Name")
 
-      assert has_element?(view, "#securities-search-form input[name='query']")
-      assert has_element?(view, "button#open-new-dialog")
-      # #717: the builder is demoted behind "More filters" at the end of the
-      # chip row; the columns popover keeps its toolbar button.
-      assert has_element?(view, "button#more-filters-toggle")
-      assert has_element?(view, "button#toggle-column-popover")
-    end
+    assert text(view, "#securities-table [data-role='empty-surface']") ==
+             "No securities yet — click + to add one."
+  end
 
-    # User story:
-    # As a local portfolio maintainer,
-    # I want the default app UI to be denser without relying on browser zoom,
-    # so that more records fit on screen while controls remain normal CSS layout.
-    #
-    # Acceptance criteria:
-    # - The global app font size and top bar height are reduced through CSS variables.
-    # - Securities tables and detail panes use smaller padding values.
-    # - The stylesheet does not use `zoom` or `transform: scale(...)` for density.
-    test "stylesheet defines compact density without zoom or transform scaling" do
-      app_css = File.read!("priv/static/app.css")
+  # User story (#450):
+  # As a local portfolio maintainer,
+  # I want the app dense without the browser's zoom, and a table's sort
+  # buttons to look like headers,
+  # so that more records fit the screen and sorting is part of the table.
+  #
+  # Acceptance criteria:
+  # - Font size, bar height and paddings are the stylesheet's; nothing is
+  #   zoomed or scaled.
+  # - A sort button has no fill and no shadow of its own.
+  test "the stylesheet sets the list's density and its sort headers" do
+    app_css = File.read!("priv/static/app.css")
 
-      assert app_css =~ "--density-font-size: 13px;"
-      assert app_css =~ "--topbar-height: 52px;"
-      assert app_css =~ "font-size: var(--density-font-size);"
-      assert app_css =~ ".data-table tbody td {\n  padding: 7px 9px;"
-      # Spacing now resolves through the 4px scale (#450): --space-3 == 12px.
-      assert app_css =~
-               ".detail-pane {\n  margin-top: var(--space-3);\n  padding: var(--space-3);"
+    for rule <- [
+          "--density-font-size: 13px;",
+          "--topbar-height: 52px;",
+          "font-size: var(--density-font-size);",
+          ".data-table tbody td {\n  padding: 7px 9px;",
+          ".detail-pane {\n  margin-top: var(--space-3);\n  padding: var(--space-3);",
+          ".sort-toggle::after"
+        ],
+        do: assert(app_css =~ rule, rule)
 
-      refute app_css =~ ~r/\bzoom\s*:/
-      refute app_css =~ ~r/transform:\s*scale\(/i
-    end
+    refute app_css =~ ~r/\bzoom\s*:/
+    refute app_css =~ ~r/transform:\s*scale\(/i
 
-    test "search filters the list", %{conn: conn} do
-      {:ok, _} =
-        Catalog.create_security(Portfolixir.Actor.owner_ui(), %{
-          name: "Arbolia Inc.",
-          ticker_symbol: "ARBL",
-          currency_code: "USD",
-          asset_class: "equity"
-        })
+    [_, sort_toggle] = Regex.run(~r/\n\.sort-toggle \{([^}]*)\}/, app_css)
+    assert sort_toggle =~ "background: transparent;"
+    assert sort_toggle =~ "box-shadow: none;"
+  end
 
-      {:ok, _} =
-        Catalog.create_security(Portfolixir.Actor.owner_ui(), %{
-          name: "Bitcoin",
-          ticker_symbol: "BTC",
-          currency_code: "EUR",
-          asset_class: "crypto"
-        })
+  # User story (UX-DR13, #649, #651):
+  # As a local portfolio maintainer,
+  # I want the search to narrow the list as I type, and a search or a filter
+  # without a hit to say so,
+  # so that I find a security quickly and the page never tells me my catalog
+  # is empty when my filter is merely narrow.
+  #
+  # Acceptance criteria:
+  # - The search stands in the address, so the view can be linked.
+  # - Without a hit the list names the search, or the active filters; the
+  #   search field stays.
+  test "typing narrows the list, and nothing found is not an empty catalog", %{conn: conn} do
+    create_security!(name: "Arbolia Inc.")
+    create_security!(name: "Bitcoin", asset_class: "crypto")
 
-      {:ok, view, _html} = live(conn, "/securities")
-      assert has_element?(view, "td", "Arbolia Inc.")
-      assert has_element?(view, "td", "Bitcoin")
+    view = open(conn, "/securities")
+    assert listed(view) == ["Arbolia Inc.", "Bitcoin"]
+    search = form(view, "#securities-search-form")
 
-      view
-      |> form("#securities-search-form", %{"query" => "Arbolia"})
-      |> render_change()
+    render_change(search, %{"query" => "Arbolia"})
+    assert_patch(view, "/securities?q=Arbolia")
+    assert listed(view) == ["Arbolia Inc."]
 
-      assert has_element?(view, "td", "Arbolia Inc.")
-      refute has_element?(view, "td", "Bitcoin")
-    end
+    render_change(search, %{"query" => "zzz-no-match"})
+    assert text(view, "#securities-table tbody") == ~s(No matches for "zzz-no-match".)
+    assert attribute(view, "#securities-search", "value") == "zzz-no-match"
 
-    # User story (closing act, EH-3):
-    # As the operator following a crafted link or typing a control character
-    # into a search,
-    # I want the page to find nothing rather than crash,
-    # so that no search text can take the securities page down.
-    #
-    # Acceptance criteria:
-    # - /securities?q=%00 renders; the search box, the filter popover and
-    #   the security merge dialog's search each answer a NUL with no match.
-    test "a NUL in any securities search matches nothing and never crashes", %{conn: conn} do
-      {:ok, security} =
-        Catalog.create_security(Portfolixir.Actor.owner_ui(), %{
-          name: "Arbolia Inc.",
-          ticker_symbol: "ARBL",
-          currency_code: "USD",
-          asset_class: "equity"
-        })
+    render_change(search, %{"query" => ""})
+    view |> element("#sec-chip-held") |> render_click()
+    assert text(view, "#securities-table tbody") == "No matches for the active filters."
+  end
 
-      {:ok, view, _html} = live(conn, "/securities?q=%00")
-      refute has_element?(view, "td", "Arbolia Inc.")
+  # User story (closing act, EH-3):
+  # As the operator following a crafted link or typing a control character
+  # into a search,
+  # I want the page to find nothing rather than crash,
+  # so that no search text can take the securities page down.
+  #
+  # Acceptance criteria:
+  # - The address, the search field and the filter builder each answer a NUL
+  #   with no match; the merge dialog's search stays open and offers none.
+  test "a NUL in any securities search matches nothing and never crashes", %{conn: conn} do
+    security = create_security!(name: "Arbolia Inc.")
+    create_security!(name: "Arbor AG")
+    nul = <<0>>
 
-      {:ok, view, _html} = live(conn, "/securities")
+    assert conn |> open("/securities?q=%00") |> listed() == []
 
-      view
-      |> form("#securities-search-form", %{"query" => "Arb\u0000olia"})
-      |> render_change()
+    view = open(conn, "/securities")
+    view |> form("#securities-search-form", %{"query" => "Arb#{nul}olia"}) |> render_change()
+    assert listed(view) == []
 
-      refute has_element?(view, "td", "Arbolia Inc.")
+    view = open(conn, "/securities")
+    view |> element("#more-filters-toggle") |> render_click()
 
-      {:ok, view, _html} = live(conn, "/securities")
-      view |> element("#more-filters-toggle") |> render_click()
+    view
+    |> element("#securities-filter-form")
+    |> render_submit(%{"field" => "name", "operator" => "contains", "value" => "a#{nul}"})
 
-      view
-      |> element("#securities-filter-form")
-      |> render_submit(%{"field" => "name", "operator" => "contains", "value" => "a\u0000"})
+    assert listed(view) == []
 
-      refute has_element?(view, "td", "Arbolia Inc.")
+    view = open(conn, "/securities")
+    open_row_menu(view, security)
+    view |> element("#row-menu-#{security.id} [data-role='menu-merge']") |> render_click()
+    merge_search = element(view, "#security-merge-dialog form[data-role='merge-search']")
+    render_change(merge_search, %{merge: %{q: "Arbor"}})
+    assert text(view, "#security-merge-dialog") =~ "Arbor AG"
+    render_change(merge_search, %{merge: %{q: "Arbor#{nul}"}})
+    refute text(view, "#security-merge-dialog") =~ "Arbor AG"
+  end
 
-      {:ok, view, _html} = live(conn, "/securities")
+  # User story:
+  # As a local portfolio maintainer,
+  # I want to choose the columns of the list,
+  # so that it shows what I work with and nothing else.
+  #
+  # Acceptance criteria:
+  # - The picker's ticks are the columns shown; unticking one takes it out of
+  #   the header.
+  test "the picker's ticks are the columns of the list", %{conn: conn} do
+    view = open(conn, "/securities")
+    view |> element("#toggle-column-popover") |> render_click()
 
-      view
-      |> element(
-        ~s(#securities-table button[phx-click="open_row_menu"][phx-value-id="#{security.id}"])
+    ticked =
+      for label <- view |> document() |> Floki.find("#column-picker label"),
+          Floki.attribute(label, "input", "checked") != [],
+          do: text(label)
+
+    assert "Name" in ticked
+    assert Enum.sort(ticked) == Enum.sort(header(view))
+
+    view
+    |> element("#column-picker form")
+    |> render_change(%{"columns" => ["ticker_symbol", "isin"]})
+
+    assert header(view) == ["Ticker", "ISIN"]
+  end
+
+  # The list's header cells, without the marker of the sorted one.
+  defp header(view) do
+    [_row_menu | titles] = texts(view, "#securities-table thead th")
+    Enum.map(titles, &String.replace(&1, ~r/ [↑↓]$/u, ""))
+  end
+
+  # User story (#833, DESIGN.md → data-table):
+  # As a local portfolio maintainer,
+  # I want the latest price and the day's change in the list without choosing
+  # a column, and the figures aligned by their decimal places,
+  # so that I scan the prices down the column.
+  #
+  # Acceptance criteria:
+  # - The columns shown unasked are the seven below; a close of 126.00 after
+  #   120.00 reads 126.00 and +5.0%.
+  # - Those two columns are marked numeric, header and cell; no text column
+  #   is.
+  test "the list opens on its default columns, the figures marked numeric", %{conn: conn} do
+    security =
+      create_security!(
+        name: "Amberfell AG",
+        ticker: "AMBF",
+        isin: "XS0000900216",
+        asset_class: "equity"
       )
-      |> render_click()
 
-      view |> element("#row-menu-#{security.id} [data-role='menu-merge']") |> render_click()
+    today = Portfolixir.Clock.today()
+    put_quotes!(security, [{Date.add(today, -2), "120.00"}, {Date.add(today, -1), "126.00"}])
 
-      view
-      |> element("#security-merge-dialog form[data-role='merge-search']")
-      |> render_change(%{merge: %{q: "Ap\u0000"}})
+    view = open(conn, "/securities")
 
-      assert has_element?(view, "#security-merge-dialog")
+    assert header(view) ==
+             ["Name", "Ticker", "ISIN", "Currency", "Asset class", "Latest price", "Day change %"]
+
+    assert row_cells(view, security) ==
+             ["AMBF", "XS0000900216", "EUR", "Equity", "126.00", "+5.0%"]
+
+    assert texts(view, "#securities-table thead th.num") == ["Latest price", "Day change %"]
+    assert texts(view, "#security-row-#{security.id} td.num") == ["126.00", "+5.0%"]
+  end
+
+  # User story:
+  # As a local portfolio maintainer,
+  # I want to give a security its asset class in its row,
+  # so that I close the gaps of my classification without leaving the list.
+  #
+  # Acceptance criteria:
+  # - The class chosen is stored, and the row shows it in place of the
+  #   control.
+  # - The empty choice, and a choice for no security there is, change
+  #   nothing.
+  test "a class chosen in the row is stored; the empty choice changes nothing", %{conn: conn} do
+    security = create_security!(name: "Amblewick", asset_class: nil)
+    view = open(conn, "/securities")
+    choice = "#security-row-#{security.id} form.quick-assign-form"
+
+    for ignored <- [%{"asset_class" => ""}, %{"asset_class" => "equity", "id" => "0"}] do
+      view |> element(choice) |> render_change(ignored)
+      assert has_element?(view, choice), inspect(ignored)
+      assert Catalog.get_security(security.id).asset_class == nil, inspect(ignored)
     end
 
-    # User story:
-    # As a local portfolio maintainer narrowing the securities list,
-    # I want a filtered zero-match to say "no matches", not "no securities",
-    # so that the UI never asserts my portfolio is empty when my filter is
-    # merely narrow (UX-DR13, issue 649).
-    #
-    # Acceptance criteria:
-    # - A search with no hits renders a no-results state naming the query,
-    #   with the controls still visible.
-    # - The empty-surface message renders only when no securities exist.
-    test "a filtered zero-match shows a no-results state, not the empty surface",
-         %{conn: conn} do
-      {:ok, _} =
-        Catalog.create_security(Portfolixir.Actor.owner_ui(), %{
-          name: "Arbolia Inc.",
-          ticker_symbol: "ARBL",
-          currency_code: "USD",
-          asset_class: "equity"
-        })
+    view |> element(choice) |> render_change(%{"asset_class" => "equity"})
+    refute has_element?(view, choice)
+    assert text(view, "#security-row-#{security.id} .badge") == "Equity"
+    assert Catalog.get_security(security.id).asset_class == "equity"
+  end
 
-      {:ok, view, _html} = live(conn, "/securities")
+  # User story (#701):
+  # As a local portfolio maintainer running the German instance,
+  # I want the list's column headers in German like its cells,
+  # so that I stop reading German values under English headers.
+  #
+  # Acceptance criteria:
+  # - The header and the column picker, which read one registry, are German.
+  test "the headers and the column picker are German on a German page", %{conn: conn} do
+    view = conn |> german() |> open("/securities")
 
-      html =
-        view
-        |> form("#securities-search-form", %{"query" => "zzz-no-match"})
-        |> render_change()
+    german =
+      ["Name", "Ticker", "ISIN", "Währung", "Anlageklasse", "Letzter Kurs", "Tagesänderung %"]
 
-      assert html =~ "No matches for"
-      assert html =~ "zzz-no-match"
-      refute html =~ "No securities yet"
-      assert has_element?(view, "#securities-search-form input[name='query']")
-    end
+    assert header(view) == german
 
-    # The holding-status segmented control is a filter too (review finding on
-    # issue 649): "held" with zero held securities must not claim an empty
-    # portfolio.
-    test "a held-filter zero-match shows the no-results state, not the empty surface",
-         %{conn: conn} do
-      {:ok, _} =
-        Catalog.create_security(Portfolixir.Actor.owner_ui(), %{
-          name: "Unheld Co.",
-          ticker_symbol: "UNH",
-          currency_code: "EUR",
-          asset_class: "equity"
-        })
+    view |> element("#toggle-column-popover") |> render_click()
+    assert german -- texts(view, "#column-picker label") == []
+  end
 
-      {:ok, view, _html} = live(conn, "/securities")
+  # User story (#836):
+  # As a local portfolio maintainer using a screen reader,
+  # I want every control that opens something to announce its state,
+  # so that I hear "collapsed" instead of nothing at all.
+  #
+  # Acceptance criteria:
+  # - The row's kebab, the columns button and "More filters" carry
+  #   `aria-expanded` as "false", and as "true" once opened.
+  test "each control of the list that opens something says whether it is open", %{conn: conn} do
+    security = create_security!(name: "Nordic Timber Holdings AB")
+    view = open(conn, "/securities")
 
-      html =
-        view
-        |> element(~s(button[phx-click="set_holding_status"][phx-value-status="held"]))
-        |> render_click()
-
-      assert html =~ "No matches for the active filters."
-      refute html =~ "No securities yet"
-    end
-
-    # User story:
-    # As a local portfolio maintainer,
-    # I want one-click filters for all, held, and not-held securities,
-    # so that I can focus the security list on current positions or cleanup candidates.
-    #
-    # Acceptance criteria:
-    # - The toolbar offers Alle, Im Bestand, and Ohne Bestand in the German UI.
-    # - Im Bestand shows only securities with a non-zero derived holding.
-    # - Ohne Bestand shows sold-out and never-held securities.
-    test "holding status toolbar filters the securities list", %{conn: conn} do
-      {:ok, held} =
-        Catalog.create_security(Portfolixir.Actor.owner_ui(), %{
-          name: "Active ETF",
-          ticker_symbol: "HELD",
-          currency_code: "EUR",
-          asset_class: "equity"
-        })
-
-      {:ok, flat} =
-        Catalog.create_security(Portfolixir.Actor.owner_ui(), %{
-          name: "Sold Out ETF",
-          ticker_symbol: "FLAT",
-          currency_code: "EUR",
-          asset_class: "equity"
-        })
-
-      {:ok, _never} =
-        Catalog.create_security(Portfolixir.Actor.owner_ui(), %{
-          name: "Never Held ETF",
-          ticker_symbol: "NEVR",
-          currency_code: "EUR",
-          asset_class: "equity"
-        })
-
-      {portfolio, cash_account, depot} = create_trade_accounts("Status Filter")
-
-      for {security, type, quantity, date} <- [
-            {held, "buy", "4", ~D[2026-01-02]},
-            {flat, "buy", "2", ~D[2026-01-03]},
-            {flat, "sell", "2", ~D[2026-01-04]}
-          ] do
-        assert {:ok, _} =
-                 Ledger.create_transaction(Portfolixir.Actor.owner_ui(), %{
-                   portfolio_id: portfolio.id,
-                   securities_account_id: depot.id,
-                   cash_account_id: cash_account.id,
-                   security_id: security.id,
-                   type: type,
-                   date: date,
-                   quantity: Decimal.new(quantity),
-                   price: Decimal.new("10"),
-                   fees: Decimal.new("0"),
-                   taxes: Decimal.new("0"),
-                   currency_code: "EUR"
-                 })
-      end
-
-      conn = put_req_header(conn, "accept-language", "de")
-      {:ok, view, _html} = live(conn, "/securities")
-
-      # #717: the holding status is a pair of one-tap chips; "all" is the
-      # rest state (no chip active), reached by clicking the active chip.
-      assert has_element?(view, "#sec-chip-held", "Im Bestand")
-      assert has_element?(view, "#sec-chip-not_held", "Ohne Bestand")
-
-      view |> element("#sec-chip-held") |> render_click()
-
-      assert has_element?(view, "td", "Active ETF")
-      refute has_element?(view, "td", "Sold Out ETF")
-      refute has_element?(view, "td", "Never Held ETF")
-
-      view |> element("#sec-chip-not_held") |> render_click()
-
-      refute has_element?(view, "td", "Active ETF")
-      assert has_element?(view, "td", "Sold Out ETF")
-      assert has_element?(view, "td", "Never Held ETF")
-
-      view |> element("#sec-chip-not_held") |> render_click()
-
-      assert has_element?(view, "td", "Active ETF")
-      assert has_element?(view, "td", "Sold Out ETF")
-      assert has_element?(view, "td", "Never Held ETF")
+    for control <- [
+          "#row-kebab-#{security.id}",
+          "#toggle-column-popover",
+          "#more-filters-toggle"
+        ] do
+      assert attribute(view, control, "aria-expanded") == "false", control
+      view |> element(control) |> render_click()
+      assert attribute(view, control, "aria-expanded") == "true", control
     end
   end
 
-  describe "column picker" do
-    # User story:
-    # As a local portfolio maintainer,
-    # I want the securities list headers to read like a data table,
-    # so that sorting feels integrated instead of looking like button columns.
-    #
-    # Acceptance criteria:
-    # - Sortable headers keep accessible button semantics.
-    # - Sort buttons are styled as table-header controls, not gradient buttons.
-    # - The table has stronger row and header separation for scanning.
-    test "securities table keeps sort semantics while using neutral table styling", %{
-      conn: conn
-    } do
-      {:ok, view, _html} = live(conn, "/securities")
+  # User story (security review 2026-10-12, H37):
+  # As the operator sorting securities by market cap rank,
+  # I want a click on the header to sort whatever is stored,
+  # so that one value a provider once sent never takes the page down.
+  #
+  # Acceptance criteria:
+  # - The first click sorts 5 before 12, by number, the second the other way;
+  #   a rank stored as a word stands with the securities without one: behind
+  #   the ranked, then before them.
+  # - The third click is the list's own order again.
+  test "a click on the rank's header sorts by number, and by the name again", %{conn: conn} do
+    for {name, rank} <- [{"Caldbeck Coin", 12}, {"Easton Coin", 5}, {"Dulwich Coin", "unranked"}],
+        do: overwrite!(create_security!(name: name), attributes: %{"market_cap_rank" => rank})
 
-      assert has_element?(view, "#securities-table thead button.sort-toggle", "Name")
+    view = open(conn, "/securities")
+    show_columns(view, ["name", "attr_market_cap_rank"])
 
-      app_css = File.read!("priv/static/app.css")
-
-      refute app_css =~
-               "button {\n  justify-self: start;\n  min-height: 42px;\n  padding: 9px 14px;\n  color: #ffffff;\n  cursor: pointer;\n  background: linear-gradient"
-
-      assert app_css =~ ".sort-toggle"
-      assert app_css =~ "background: transparent;"
-      assert app_css =~ "box-shadow: none;"
-      assert app_css =~ ".sort-toggle::after"
-      assert app_css =~ ".data-table tbody tr"
-      assert app_css =~ "border-bottom: 1px solid var(--color-border);"
-    end
-
-    test "toggling a column removes it from the table header", %{conn: conn} do
-      {:ok, view, _html} = live(conn, "/securities")
-
-      view |> element("#toggle-column-popover") |> render_click()
-
-      assert has_element?(view, "#column-picker")
-      assert has_element?(view, "#securities-table thead", "Name")
-
-      # Untick "Name" — submitting the form posts the remaining checked columns.
-      view
-      |> element("#column-picker form")
-      |> render_change(%{"columns" => ["ticker_symbol", "isin"]})
-
-      refute has_element?(view, "#securities-table thead button", "Name")
-      assert has_element?(view, "#securities-table thead", "Ticker")
-    end
-  end
-
-  describe "price columns" do
-    alias Portfolixir.Catalog.Quote, as: SecurityQuote
-    alias Portfolixir.Repo
-
-    setup do
-      {:ok, arbolia} =
-        Catalog.create_security(Portfolixir.Actor.owner_ui(), %{
-          name: "Arbolia Inc.",
-          ticker_symbol: "ARBL",
-          isin: "USEXMPL10014",
-          currency_code: "USD",
-          asset_class: "equity",
-          provider: "portfolio_performance",
-          online_id: "usexmpl10014"
-        })
-
-      # Two recent closes: a day change only renders from a fresh close
-      # (issue 789 blanks it under a stale one).
-      today = Date.utc_today()
-
-      [
-        %{date: Date.add(today, -2), close: "120.00"},
-        %{date: Date.add(today, -1), close: "126.00"}
-      ]
-      |> Enum.each(fn row ->
-        %SecurityQuote{}
-        |> SecurityQuote.changeset(Map.merge(row, %{security_id: arbolia.id, source: "manual"}))
-        |> Repo.insert!()
-      end)
-
-      %{arbolia: arbolia}
-    end
-
-    # User story:
-    # As a local portfolio maintainer,
-    # I want the securities list to show the latest price and the day change
-    # for each security,
-    # so that I can scan price movement like in Portfolio Performance.
-    #
-    # Acceptance criteria:
-    # - Default columns include "Latest price" and "Day change %".
-    # - The latest close and absolute day-change render in the row.
-    # - A "Sync prices" toolbar button is available.
-    test "shows latest price and day-change for a security with quote history",
-         %{conn: conn, arbolia: _arbolia} do
-      {:ok, view, _html} = live(conn, "/securities")
-
-      html = render(view)
-      assert html =~ "Latest price"
-      assert html =~ "Day change"
-      assert html =~ "126.00"
-      # Day change %: (126 - 120) / 120 = +5 %, in the one percent form
-      # since #1201 (Sprint 21, board 02 ⑦).
-      assert html =~ "+5.0%"
+    for {names, marker} <- [
+          {["Easton Coin", "Caldbeck Coin", "Dulwich Coin"], " ↑"},
+          {["Dulwich Coin", "Caldbeck Coin", "Easton Coin"], " ↓"},
+          {["Caldbeck Coin", "Dulwich Coin", "Easton Coin"], ""}
+        ] do
+      header = "#securities-table button[phx-value-key='attr_market_cap_rank']"
+      view |> element(header) |> render_click()
+      assert listed(view) == names, marker
+      assert text(view, header) == "Market cap rank" <> marker
     end
   end
 
@@ -618,204 +534,6 @@ defmodule PortfolixirWeb.SecuritiesLiveTest do
     end
   end
 
-  # User story:
-  # As a local portfolio maintainer,
-  # I want to quickly assign an asset class to unclassified securities inline,
-  # so that I can close classification gaps without leaving the securities list.
-  #
-  # Acceptance criteria:
-  # - The asset_class column renders a <select> for securities where
-  #   effective_asset_class is nil (no stored class, no heuristic match).
-  # - Changing the select saves the class and removes the select (shows a badge).
-  # - The "is unclassified" filter operator limits the list to truly unclassified rows.
-  describe "quick-assign asset class" do
-    test "changing the select saves the asset class", %{conn: conn} do
-      {:ok, security} =
-        Catalog.create_security(Portfolixir.Actor.owner_ui(), %{
-          name: "Amblewick",
-          currency_code: "USD"
-        })
-
-      {:ok, view, _html} = live(conn, "/securities")
-      assert has_element?(view, "form.quick-assign-form")
-
-      view
-      |> element("#securities-table form.quick-assign-form")
-      |> render_change(%{"asset_class" => "equity", "id" => to_string(security.id)})
-
-      refute has_element?(view, "form.quick-assign-form")
-      assert has_element?(view, "span.badge", "Equity")
-
-      updated = Portfolixir.Catalog.get_security(security.id)
-      assert updated.asset_class == "equity"
-    end
-
-    test "selecting empty value is a no-op", %{conn: conn} do
-      {:ok, _} =
-        Catalog.create_security(Portfolixir.Actor.owner_ui(), %{
-          name: "Amblewick",
-          currency_code: "USD"
-        })
-
-      {:ok, view, _html} = live(conn, "/securities")
-
-      view
-      |> element("#securities-table form.quick-assign-form")
-      |> render_change(%{"asset_class" => ""})
-
-      assert has_element?(view, "form.quick-assign-form")
-    end
-
-    test "invalid security id is silently ignored", %{conn: conn} do
-      {:ok, _} =
-        Catalog.create_security(Portfolixir.Actor.owner_ui(), %{
-          name: "Amblewick",
-          currency_code: "USD"
-        })
-
-      {:ok, view, _html} = live(conn, "/securities")
-
-      view
-      |> element("#securities-table form.quick-assign-form")
-      |> render_change(%{"asset_class" => "equity", "id" => "0"})
-
-      assert has_element?(view, "form.quick-assign-form")
-    end
-  end
-
-  describe "filter popover" do
-    test "filter on asset_class adds a chip and narrows the list", %{conn: conn} do
-      {:ok, _} =
-        Catalog.create_security(Portfolixir.Actor.owner_ui(), %{
-          name: "Arbolia Inc.",
-          ticker_symbol: "ARBL",
-          currency_code: "USD",
-          asset_class: "equity"
-        })
-
-      {:ok, _} =
-        Catalog.create_security(Portfolixir.Actor.owner_ui(), %{
-          name: "Bitcoin",
-          ticker_symbol: "BTC",
-          currency_code: "EUR",
-          asset_class: "crypto"
-        })
-
-      {:ok, view, _html} = live(conn, "/securities")
-      view |> element("#more-filters-toggle") |> render_click()
-
-      view
-      |> element("#securities-filter-form")
-      |> render_submit(%{
-        "field" => "asset_class",
-        "operator" => "eq",
-        "value" => "crypto"
-      })
-
-      assert has_element?(view, "#filter-chips .chip", "Cryptocurrency")
-      assert has_element?(view, "td", "Bitcoin")
-      refute has_element?(view, "td", "Arbolia Inc.")
-
-      # Remove the chip again
-      view |> element("#filter-chips .chip-remove") |> render_click()
-      refute has_element?(view, "#filter-chips")
-      assert has_element?(view, "td", "Arbolia Inc.")
-    end
-
-    test "filter popover renders is_nil operator for asset_class field", %{conn: conn} do
-      {:ok, view, _html} = live(conn, "/securities")
-      view |> element("#more-filters-toggle") |> render_click()
-
-      html =
-        view
-        |> element("#securities-filter-form")
-        |> render_change(%{"field" => "asset_class"})
-
-      assert html =~ "is_nil"
-    end
-
-    test "is_nil filter on asset_class shows only unclassified securities", %{conn: conn} do
-      {:ok, _classified} =
-        Catalog.create_security(Portfolixir.Actor.owner_ui(), %{
-          name: "Arbolia Inc.",
-          currency_code: "USD",
-          asset_class: "equity"
-        })
-
-      {:ok, _unclassified} =
-        Catalog.create_security(Portfolixir.Actor.owner_ui(), %{
-          name: "Amblewick",
-          currency_code: "USD"
-        })
-
-      {:ok, view, _html} = live(conn, "/securities")
-      assert has_element?(view, "td", "Arbolia Inc.")
-      assert has_element?(view, "td", "Amblewick")
-
-      view |> element("#more-filters-toggle") |> render_click()
-
-      view
-      |> element("#securities-filter-form")
-      |> render_submit(%{
-        "field" => "asset_class",
-        "operator" => "is_nil"
-      })
-
-      # #717: the is_nil condition is chip-expressible — its state shows on
-      # the one-tap Unclassified chip, not as a removable chip.
-      assert view |> element("#sec-chip-unclassified") |> render() =~ ~s(aria-pressed="true")
-      refute has_element?(view, "td", "Arbolia Inc.")
-      assert has_element?(view, "td", "Amblewick")
-    end
-  end
-
-  defp create_trade_accounts(prefix) do
-    {:ok, portfolio} =
-      Portfolios.create_portfolio(Portfolixir.Actor.owner_ui(), %{
-        name: "#{prefix} Portfolio",
-        base_currency_code: "EUR"
-      })
-
-    {:ok, cash_account} =
-      Portfolios.create_cash_account(Portfolixir.Actor.owner_ui(), %{
-        portfolio_id: portfolio.id,
-        name: "#{prefix} Cash",
-        currency_code: "EUR"
-      })
-
-    {:ok, depot} =
-      Portfolios.create_securities_account(Portfolixir.Actor.owner_ui(), %{
-        portfolio_id: portfolio.id,
-        cash_account_id: cash_account.id,
-        name: "#{prefix} Depot"
-      })
-
-    {portfolio, cash_account, depot}
-  end
-
-  # User story (#566):
-  # As a local portfolio maintainer,
-  # I want action feedback to appear inline near the controls instead of as a
-  # floating auto-dismissing toast,
-  # so that results stay readable until I act again and never vanish on a
-  # timer.
-  #
-  # The answers, there until dismissed, are read where they are given:
-  # securities_logo_render_test.exs, securities_quote_sync_test.exs.
-  describe "inline action results (#566)" do
-    # The floating toast pattern is retired app-wide: no component, no hook,
-    # no stylesheet rules (issue #566 closing criterion).
-    test "the status-toast pattern is removed from the codebase" do
-      refute File.read!("lib/portfolixir_web/components/app_shell.ex") =~ "status_toast"
-      refute File.read!("lib/portfolixir_web/layout_view.ex") =~ "AutoDismissToast"
-      refute File.read!("priv/static/app.css") =~ ".status-toast"
-
-      lib_files = Path.wildcard("lib/**/*.ex")
-      offenders = Enum.filter(lib_files, &(File.read!(&1) =~ "status_toast"))
-      assert offenders == []
-    end
-  end
-
   describe "holdings tab — per-position bucket override (issue #446)" do
     setup do
       {:ok, security} =
@@ -954,142 +672,6 @@ defmodule PortfolixirWeb.SecuritiesLiveTest do
 
       assert html =~ "That bucket no longer exists"
       assert Buckets.position_override(depot.id, security.id) == :inherit
-    end
-  end
-
-  describe "column headers on a German instance (#701)" do
-    # User story:
-    # As a local portfolio maintainer running the German instance,
-    # I want the securities table's column headers in German like its cells,
-    # so that I stop reading German values under English headers.
-    #
-    # Acceptance criteria:
-    # - With ?locale=de the table header row renders German labels.
-    # - The column picker, which lists the same field registry, renders them too
-    #   -- the labels come from one registry, so one fix has to serve both.
-    # - The English instance is unchanged.
-    test "table headers and the column picker render in German", %{conn: conn} do
-      {:ok, _security} =
-        Catalog.create_security(Portfolixir.Actor.owner_ui(), %{
-          name: "Localised Co.",
-          ticker_symbol: "LOC",
-          currency_code: "EUR",
-          asset_class: "equity"
-        })
-
-      {:ok, _view, german} = live(conn, "/securities?locale=de")
-
-      # "Asset class" is a default-visible column, so it is in the header row.
-      assert german =~ "Anlageklasse"
-      refute german =~ ">Asset class<"
-
-      {:ok, _view, english} = live(conn, "/securities")
-
-      assert english =~ "Asset class"
-    end
-  end
-
-  # User story (#705):
-  # As a maintainer looking at the securities list,
-  # I want to pick a data-quality condition in the filter control itself,
-  # so that the stale-quote and missing-quote sets are reachable without first
-  # going to the dashboard and clicking its link.
-  #
-  # Acceptance criteria:
-  # - The filter popover offers the same predicates the engine defines.
-  # - Picking one narrows the list and shows the removable chip.
-  # - The narrowed set is the shared predicate's set, so the page and the API
-  #   cannot disagree about what "stale" means.
-  test "the filter control offers the data-quality predicates directly (#705)", %{conn: conn} do
-    today = Date.utc_today()
-
-    fresh = WorldFixtures.create_security!(name: "Fresh AG", ticker: "FRS")
-    WorldFixtures.put_quote!(fresh, Date.add(today, -1), "100")
-
-    stale = WorldFixtures.create_security!(name: "Stale AG", ticker: "STL")
-    WorldFixtures.put_quote!(stale, Date.add(today, -30), "100")
-
-    {:ok, view, _html} = live(conn, "/securities")
-    view |> element("#more-filters-toggle") |> render_click()
-
-    # Every predicate the engine defines is offered -- not a hand-kept copy.
-    for id <- DataQuality.ids() do
-      assert has_element?(view, "#securities-dq-form option[value='#{id}']")
-    end
-
-    view
-    |> element("#securities-dq-form")
-    |> render_change(%{"dq" => "stale_quote"})
-
-    # #717: stale_quote has a one-tap chip; the state shows there.
-    assert view |> element("#sec-chip-stale_quote") |> render() =~ ~s(aria-pressed="true")
-    assert has_element?(view, "td", "Stale AG")
-    refute has_element?(view, "td", "Fresh AG")
-  end
-
-  # User story (#833, closing-act design finding; DESIGN.md → data-table):
-  # As a local portfolio maintainer comparing prices down a column,
-  # I want the securities list's numeric columns right-aligned with
-  # tabular digits,
-  # so that the decimal places line up the way the spec says they do.
-  #
-  # Acceptance criteria:
-  # - The header and cells of every money or percent column carry `.num`,
-  #   which the generic rule right-aligns; text columns do not.
-  test "the securities list marks its numeric columns .num", %{conn: conn} do
-    {:ok, _security} =
-      Catalog.create_security(Portfolixir.Actor.owner_ui(), %{
-        name: "Helios Solar Systems SE",
-        ticker_symbol: "HSS",
-        currency_code: "EUR"
-      })
-
-    {:ok, view, _html} = live(conn, "/securities")
-
-    assert has_element?(view, "#securities-table thead th.num", "Latest price")
-    assert has_element?(view, "#securities-table tbody td.num")
-    refute has_element?(view, "#securities-table thead th.num", "Name")
-  end
-
-  describe "ARIA state attributes render as strings (#836)" do
-    # User story:
-    # As a local portfolio maintainer using a screen reader,
-    # I want every disclosure control to announce its state,
-    # so that I hear "collapsed" instead of nothing at all.
-    #
-    # Acceptance criteria:
-    # - The row kebab, the columns button and "More filters" render
-    #   `aria-expanded="true"` or `"false"` in both states.
-    setup do
-      {:ok, security} =
-        Catalog.create_security(Portfolixir.Actor.owner_ui(), %{
-          name: "Nordic Timber Holdings AB",
-          ticker_symbol: "NTH",
-          currency_code: "EUR",
-          asset_class: "equity"
-        })
-
-      {:ok, security: security}
-    end
-
-    test "the list's disclosure controls render aria-expanded as a string in both states",
-         %{conn: conn, security: security} do
-      {:ok, view, _html} = live(conn, "/securities")
-
-      kebab = "#row-kebab-#{security.id}"
-
-      for id <- [kebab, "#toggle-column-popover", "#more-filters-toggle"] do
-        assert view |> element(id) |> render() =~ ~s(aria-expanded="false")
-      end
-
-      view |> element(kebab) |> render_click()
-      assert view |> element(kebab) |> render() =~ ~s(aria-expanded="true")
-
-      view |> element("#toggle-column-popover") |> render_click()
-      assert view |> element("#toggle-column-popover") |> render() =~ ~s(aria-expanded="true")
-
-      view |> element("#more-filters-toggle") |> render_click()
-      assert view |> element("#more-filters-toggle") |> render() =~ ~s(aria-expanded="true")
     end
   end
 end

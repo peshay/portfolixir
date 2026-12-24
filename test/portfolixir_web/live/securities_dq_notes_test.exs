@@ -1,60 +1,49 @@
 defmodule PortfolixirWeb.SecuritiesDqNotesTest do
-  # Sprint 21 γ2, board `ux-design-2026-10-09/02-securities`: the problem
-  # notes the securities pages carry for a data-quality finding — the list's
-  # two-scales notes (#1121's list half, pick N3.2 A) and a security's
-  # Overview notes for the reverse two scales and an implausible quote
-  # (#1112, pick N7 A). German pages, as the board draws them. Every name,
-  # identifier, figure and date is invented.
-  use PortfolixirWeb.ConnCase
+  # The notes the securities pages carry for a data-quality finding: the
+  # list's two-scales notes (#1121, pick N3.2 A) and a security's Overview
+  # notes for the reversed two scales and an implausible quote (#1112, pick
+  # N7 A; board `ux-design-2026-10-09/02-securities`). Which security a set
+  # holds is data_quality_test.exs. German pages, as the board draws them.
+  # Every name, identifier, figure and date is invented.
+  use PortfolixirWeb.ConnCase, async: true
 
   import Phoenix.LiveViewTest
 
+  import Portfolixir.StoredRows, only: [overwrite!: 2]
+
   import Portfolixir.WorldFixtures,
-    only: [base_world: 0, base_world: 1, buy!: 3, create_security!: 1, put_quote!: 3, sell!: 3]
+    only: [
+      base_world: 0,
+      base_world: 1,
+      buy!: 3,
+      create_security!: 1,
+      put_quote!: 3,
+      sell!: 3
+    ]
+
+  import PortfolixirWeb.PageHelpers
+  import PortfolixirWeb.PreferenceCookieHelpers, only: [german: 1]
+  import PortfolixirWeb.SecuritiesPage, only: [listed: 1]
 
   alias Portfolixir.Actor
   alias Portfolixir.Catalog
-  alias Portfolixir.Catalog.Quotes
   alias Portfolixir.Clock
 
   @css File.read!("priv/static/app.css")
 
-  defp german(conn),
-    do:
-      PortfolixirWeb.PreferenceCookieHelpers.put_preference_cookie(
-        conn,
-        "portfolixir_locale",
-        "de"
-      )
-
-  defp bond!(attrs) do
+  defp bond!(name) do
     {:ok, security} =
-      Catalog.create_security(
-        Actor.owner_ui(),
-        Map.merge(
-          %{
-            currency_code: "EUR",
-            asset_class: "bond",
-            coupon_rate: "3.0",
-            coupon_frequency: "annual",
-            maturity_date: ~D[2031-06-15],
-            face_value: "1000"
-          },
-          attrs
-        )
-      )
+      Catalog.create_security(Actor.owner_ui(), %{
+        name: name,
+        currency_code: "EUR",
+        asset_class: "bond",
+        coupon_rate: "3.0",
+        coupon_frequency: "annual",
+        maturity_date: ~D[2031-06-15],
+        face_value: "1000"
+      })
 
     security
-  end
-
-  defp text(view, selector) do
-    view
-    |> element(selector)
-    |> render()
-    |> Floki.parse_fragment!()
-    |> Floki.text()
-    |> String.replace(~r/\s+/, " ")
-    |> String.trim()
   end
 
   defp block(selector) do
@@ -71,7 +60,7 @@ defmodule PortfolixirWeb.SecuritiesDqNotesTest do
     world = base_world()
     quoted_on = Clock.today()
 
-    ostsee = bond!(%{name: "Ostsee Hafen 2029 3,00%", isin: "DE000000000O"})
+    ostsee = bond!("Ostsee Hafen 2029 3,00%")
     buy!(world, ostsee, quantity: "10000", price: "0.985", date: ~D[2026-03-12])
     put_quote!(ostsee, quoted_on, "97.25")
 
@@ -85,12 +74,18 @@ defmodule PortfolixirWeb.SecuritiesDqNotesTest do
     buy!(world, kestrel, quantity: "10000", price: "1.014", date: ~D[2026-03-12])
     put_quote!(kestrel, quoted_on, "101.4")
 
-    brackwater = bond!(%{name: "Brackwater Anleihe 2031 2,50%", isin: "DE000000000B"})
+    brackwater = bond!("Brackwater Anleihe 2031 2,50%")
     buy!(world, brackwater, quantity: "100", price: "98.4", date: ~D[2026-03-12])
     put_quote!(brackwater, quoted_on, "0.981")
 
     %{ostsee: ostsee, kestrel: kestrel, brackwater: brackwater}
   end
+
+  @forward "[data-role='securities-dq-two-scales']"
+  @reverse "[data-role='securities-dq-two-scales-reverse']"
+  @implausible "#detail-tab-panel-overview > [data-role='implausible-quote-note']"
+
+  defp links(view, note), do: view |> document() |> Floki.attribute("#{note} a", "href")
 
   # User story (#1121's list half, Sprint 21 γ2; board 02, pick N3.2 A): As
   # the operator who followed the Overview's two-scales count to
@@ -115,20 +110,14 @@ defmodule PortfolixirWeb.SecuritiesDqNotesTest do
        %{conn: conn} do
     %{ostsee: ostsee, kestrel: kestrel, brackwater: brackwater} = two_scales_world()
 
-    {:ok, view, _html} = live(german(conn), "/securities?dq=two_scales")
+    view = conn |> german() |> open("/securities?dq=two_scales")
+    region = "[data-role='securities-dq-notes']"
+    assert attribute(view, region, "role") == "status"
 
-    assert has_element?(view, ~s([data-role="securities-dq-notes"][role="status"]))
+    assert view |> document() |> Floki.attribute("#{region} .data-note--problem", "data-role") ==
+             ["securities-dq-two-scales", "securities-dq-two-scales-reverse"]
 
-    notes =
-      view
-      |> element(~s([data-role="securities-dq-notes"]))
-      |> render()
-      |> Floki.parse_fragment!()
-      |> Floki.attribute(".data-note--problem", "data-role")
-
-    assert notes == ["securities-dq-two-scales", "securities-dq-two-scales-reverse"]
-
-    forward = text(view, ~s([data-role="securities-dq-two-scales"]))
+    forward = text(view, @forward)
 
     assert forward =~
              "2 Anleihen sind auf zwei Skalen bepreist (Kurse um 100, gebuchter Preis je Stück um 1) " <>
@@ -141,7 +130,7 @@ defmodule PortfolixirWeb.SecuritiesDqNotesTest do
     assert forward =~ "Ostsee Hafen 2029 3,00% (Kurs 97,25 · Preis je Stück 0,985)"
     refute forward =~ "Brackwater"
 
-    reverse = text(view, ~s([data-role="securities-dq-two-scales-reverse"]))
+    reverse = text(view, @reverse)
 
     assert reverse =~
              "Eine Anleihe ist auf zwei Skalen bepreist (Kurse um 1, gebuchter Preis je Stück um 100) " <>
@@ -150,43 +139,30 @@ defmodule PortfolixirWeb.SecuritiesDqNotesTest do
 
     assert reverse =~ "Brackwater Anleihe 2031 2,50% (Kurs 0,981 · Preis je Stück 98,4)"
 
-    assert has_element?(
-             view,
-             ~s([data-role="securities-dq-two-scales"] a[href="/securities/#{ostsee.id}?tab=transactions"])
-           )
+    assert links(view, @forward) == [
+             "/securities/#{kestrel.id}?tab=transactions",
+             "/securities/#{ostsee.id}?tab=transactions"
+           ]
 
-    assert has_element?(
-             view,
-             ~s([data-role="securities-dq-two-scales"] a[href="/securities/#{kestrel.id}?tab=transactions"])
-           )
-
-    assert has_element?(
-             view,
-             ~s([data-role="securities-dq-two-scales-reverse"] a[href="/securities/#{brackwater.id}?tab=quotes"])
-           )
+    assert links(view, @reverse) == ["/securities/#{brackwater.id}?tab=quotes"]
 
     # A count of N opens a list of N: three rows, three entries.
-    assert length(
-             Floki.find(
-               Floki.parse_document!(render(view)),
-               "#securities-table tbody tr.security-row"
-             )
-           ) ==
-             3
+    assert listed(view) == [
+             "Brackwater Anleihe 2031 2,50%",
+             "Kestrel Kommunal 2033 1,75%",
+             "Ostsee Hafen 2029 3,00%"
+           ]
 
     # A search narrows the rows and the notes with them.
-    {:ok, narrowed, _html} = live(german(conn), "/securities?dq=two_scales&q=Ostsee")
+    narrowed = conn |> german() |> open("/securities?dq=two_scales&q=Ostsee")
+    refute has_element?(narrowed, @reverse)
 
-    assert has_element?(narrowed, ~s([data-role="securities-dq-two-scales"]))
-    refute has_element?(narrowed, ~s([data-role="securities-dq-two-scales-reverse"]))
-
-    assert text(narrowed, ~s([data-role="securities-dq-two-scales"])) =~
+    assert text(narrowed, @forward) =~
              "Eine Anleihe ist auf zwei Skalen bepreist (Kurse um 100, gebuchter Preis je Stück um 1) " <>
                "und zählt hundertfach zu hoch, wo immer sie bewertet wird; die Rendite zeigt es nicht. " <>
                "Stückzahl ihrer Buchungen gegen das Nominal der Abrechnung prüfen:"
 
-    {:ok, unfiltered, _html} = live(german(conn), "/securities")
-    refute has_element?(unfiltered, ~s([data-role="securities-dq-notes"]))
+    refute conn |> german() |> open("/securities") |> has_element?(region)
   end
 
   # User story (#1121's list half, Sprint 21 γ2; board 02, rule ② and found
@@ -229,40 +205,30 @@ defmodule PortfolixirWeb.SecuritiesDqNotesTest do
     world = base_world()
     quoted_on = Clock.today()
 
-    brackwater = bond!(%{name: "Brackwater Anleihe 2031 2,50%", isin: "DE000000000B"})
+    brackwater = bond!("Brackwater Anleihe 2031 2,50%")
     buy!(world, brackwater, quantity: "100", price: "98.4", date: ~D[2026-03-12])
     # A quote on the booking's day would trip the implausible-quote guard
     # too; the two-scales finding names the cause, so it alone is shown.
     put_quote!(brackwater, ~D[2026-03-12], "0.98")
     put_quote!(brackwater, quoted_on, "0.981")
 
-    {:ok, view, _html} = live(german(conn), "/securities/#{brackwater.id}")
+    view = conn |> german() |> open("/securities/#{brackwater.id}")
+    note = "[data-role='two-scales-reverse-note']"
+    assert has_element?(view, "#detail-tab-panel-overview > #{note}.data-note--problem")
 
-    assert has_element?(
-             view,
-             ~s(#detail-tab-panel-overview > [data-role="two-scales-reverse-note"].data-note--problem)
-           )
-
-    assert text(view, ~s([data-role="two-scales-reverse-note"])) =~
+    assert text(view, note) =~
              "Auf zwei Skalen bepreist: Kurse um 1 (zuletzt 0,981 am #{PortfolixirWeb.Format.date(quoted_on, "de")}), " <>
                "gebuchter Preis je Stück um 100 (1 Buchung: 98,4 am 12.03.2026). " <>
                "Dann zählen Wert, Gewinn und Gewicht hundertfach zu niedrig. " <>
                "Die gespeicherten Kurse prüfen — ein Kurs um 1 ist kein Prozent vom Nennwert: Kurse"
 
-    assert has_element?(
-             view,
-             ~s([data-role="two-scales-reverse-note"] a[href="/securities/#{brackwater.id}?tab=quotes"]),
-             "Kurse"
-           )
+    assert links(view, note) == ["/securities/#{brackwater.id}?tab=quotes"]
 
-    # The note sits above the figures it concerns.
-    panel = view |> element("#detail-tab-panel-overview") |> render()
+    # The note stands above the figures it concerns.
+    assert has_element?(view, "#{note} ~ * .overview-metrics")
 
-    assert :binary.match(panel, "two-scales-reverse-note") <
-             :binary.match(panel, "overview-metrics")
-
-    refute has_element?(view, ~s([data-role="two-scales-note"]))
-    refute has_element?(view, ~s([data-role="implausible-quote-note"]))
+    refute has_element?(view, "[data-role='two-scales-note']")
+    refute has_element?(view, @implausible)
   end
 
   # The board's Arbolia: held, sold 03.04.2026 at 61,40 USD with no quote
@@ -288,6 +254,8 @@ defmodule PortfolixirWeb.SecuritiesDqNotesTest do
   #   the bold lead, Wealth's entry ("Verkauf 03.04.2026 zu 61,4 USD · Kurs
   #   02.04.2026: 618,9 USD, das 10,08-Fache"), the rule, the consequence,
   #   the remedy, then the links Kurse · Transaktionen, Kurse first.
+  # - The note is cut to its first lines (`data-note--clamped`); the links
+  #   stand below the cut, not in the text (I1, ⑤ ③).
   # - With more than one booking outside the band it names the latest and
   #   how many ("2 Buchungen, zuletzt: …").
   # - A security whose quotes agree with its bookings carries no note.
@@ -295,39 +263,31 @@ defmodule PortfolixirWeb.SecuritiesDqNotesTest do
        %{conn: conn} do
     {usd, arbolia} = arbolia!()
 
-    {:ok, view, _html} = live(german(conn), "/securities/#{arbolia.id}")
+    view = conn |> german() |> open("/securities/#{arbolia.id}")
+    assert has_element?(view, @implausible <> ".data-note--problem.data-note--clamped")
 
-    assert has_element?(
-             view,
-             ~s(#detail-tab-panel-overview > [data-role="implausible-quote-note"].data-note--problem)
-           )
-
-    assert text(view, ~s([data-role="implausible-quote-note"])) =~
+    assert text(view, @implausible <> " .data-note__text") ==
              "Kurs passt nicht zu den Buchungen: Verkauf 03.04.2026 zu 61,4 USD · " <>
                "Kurs 02.04.2026: 618,9 USD, das 10,08-Fache " <>
                "(am Buchungstag unter der Hälfte oder über dem Doppelten des Preises je Stück). " <>
                "Wert oder Einstand dieser Position ist daher falsch. " <>
-               "Die Kursquelle prüfen (Ticker, Börse), dann die Buchung: Kurse · Transaktionen"
+               "Die Kursquelle prüfen (Ticker, Börse), dann die Buchung:"
 
-    links =
-      view
-      |> element(~s([data-role="implausible-quote-note"]))
-      |> render()
-      |> Floki.parse_fragment!()
-      |> Floki.attribute("a", "href")
+    actions = @implausible <> " .data-note__actions"
+    assert text(view, actions) == "Kurse · Transaktionen"
 
-    assert links == [
+    assert links(view, actions) == [
              "/securities/#{arbolia.id}?tab=quotes",
              "/securities/#{arbolia.id}?tab=transactions"
            ]
+
+    assert length(links(view, @implausible)) == 2
 
     # A second booking outside the band: the note names the latest and the
     # count.
     buy!(usd, arbolia, quantity: "5", price: "60", currency: "USD", date: ~D[2026-04-02])
 
-    {:ok, view, _html} = live(german(conn), "/securities/#{arbolia.id}")
-
-    assert text(view, ~s([data-role="implausible-quote-note"])) =~
+    assert conn |> german() |> open("/securities/#{arbolia.id}") |> text(@implausible) =~
              "Kurs passt nicht zu den Buchungen: 2 Buchungen, zuletzt: Verkauf 03.04.2026 zu 61,4 USD"
 
     # Quotes that agree with the bookings: no note.
@@ -335,8 +295,7 @@ defmodule PortfolixirWeb.SecuritiesDqNotesTest do
     buy!(base_world(), larkspur, quantity: "29", price: "33.20", date: ~D[2026-03-02])
     put_quote!(larkspur, ~D[2026-03-02], "33.10")
 
-    {:ok, view, _html} = live(german(conn), "/securities/#{larkspur.id}")
-    refute has_element?(view, ~s([data-role="implausible-quote-note"]))
+    refute conn |> german() |> open("/securities/#{larkspur.id}") |> has_element?(@implausible)
   end
 
   # User story (#1414, Sprint 29 D1; the owner's answer to OQ-1):
@@ -362,15 +321,10 @@ defmodule PortfolixirWeb.SecuritiesDqNotesTest do
     buy!(world, linden, quantity: "10", price: "400.00", date: ~D[2023-03-01])
     sell!(world, linden, quantity: "10", price: "420.00", date: ~D[2024-06-03])
 
-    {:ok, _} =
-      Quotes.upsert_many(linden.id, [
-        %{date: ~D[2023-03-01], close: "100.00", source: "auto"},
-        %{date: ~D[2024-06-03], close: "105.00", source: "auto"}
-      ])
+    put_quote!(linden, ~D[2023-03-01], "100.00")
+    put_quote!(linden, ~D[2024-06-03], "105.00")
 
-    {:ok, view, _html} = live(german(conn), "/securities/#{linden.id}")
-
-    note = text(view, ~s([data-role="implausible-quote-note"]))
+    note = conn |> german() |> open("/securities/#{linden.id}") |> text(@implausible)
 
     assert note =~
              "Kurs passt nicht zu den Buchungen: 2 Buchungen, zuletzt: Verkauf 03.06.2024 zu " <>
@@ -382,15 +336,11 @@ defmodule PortfolixirWeb.SecuritiesDqNotesTest do
 
     refute note =~ "dieser Position"
 
-    {:ok, view, _html} = live(conn, "/securities/#{linden.id}")
-
-    assert text(view, ~s([data-role="implausible-quote-note"])) =~
+    assert conn |> open("/securities/#{linden.id}") |> text(@implausible) =~
              "Its comparison after the sale and its returns over the holding period are " <>
                "therefore wrong."
 
-    {:ok, _} = Catalog.update_security(Actor.owner_ui(), linden, %{is_retired: true})
-
-    {:ok, view, _html} = live(german(conn), "/securities/#{linden.id}")
-    refute has_element?(view, ~s([data-role="implausible-quote-note"]))
+    overwrite!(linden, is_retired: true)
+    refute conn |> german() |> open("/securities/#{linden.id}") |> has_element?(@implausible)
   end
 end

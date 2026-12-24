@@ -1,10 +1,27 @@
 defmodule PortfolixirWeb.SecuritiesPage do
-  @moduledoc "The securities list as the operator works it: a row's menu, its actions and their result."
+  @moduledoc "The securities list as the operator works it: its rows and columns, a row's menu, its actions and their result."
 
   import Phoenix.LiveViewTest
 
   alias Phoenix.LiveViewTest.View
   alias PortfolixirWeb.PageHelpers
+
+  @doc "The names of the securities the list shows, in its order, while the name is its first column."
+  @spec listed(View.t()) :: [String.t()]
+  def listed(view), do: PageHelpers.texts(view, "#securities-table .row-target__label")
+
+  @doc "Shows the columns of `keys` in the list, as the browser restores the ones it kept."
+  @spec show_columns(View.t(), [String.t()]) :: String.t()
+  def show_columns(view, keys) do
+    view |> element("#securities-table") |> render_hook("set_columns", %{"columns" => keys})
+  end
+
+  @doc "The texts of `security`'s cells in the list, behind its menu and its name."
+  @spec row_cells(View.t(), %{id: integer()}) :: [String.t()]
+  def row_cells(view, %{id: id}) do
+    [_menu, _name | cells] = PageHelpers.texts(view, "#security-row-#{id} > td")
+    cells
+  end
 
   @doc "Opens the menu of `security`'s row in the table; answers the page."
   @spec open_row_menu(View.t(), %{id: integer()}) :: String.t()

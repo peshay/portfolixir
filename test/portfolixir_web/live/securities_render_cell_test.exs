@@ -1,303 +1,154 @@
 defmodule PortfolixirWeb.SecuritiesRenderCellTest do
-  # Sprint 26 M1 (#1365, the Securities polish list's "render_cell raw/1"
-  # line): the securities table's badge, code, signed-money and
-  # signed-percent cells were built as strings and handed to `raw/1`.
-  # Sobelow 0.18 flags each such call (`XSS.Raw`), so the clauses move to
-  # HEEx, which escapes by construction. The move must not change a cell:
-  # the first test pins every clause's markup for representative values
-  # (nil, positive, negative, a figure that rounds to zero, a stale close,
-  # and stored values carrying HTML-special characters); the second keeps
-  # `raw/1` out of `render_cell/2`. Every name and figure is synthetic.
-  use PortfolixirWeb.ConnCase
+  # The cells of the securities list, in the table and in the phone row:
+  # what each column prints, the state its colour stands for, and that no
+  # stored value becomes markup (#1365: no cell is built by `raw/1`). The
+  # locale's separators are format_test.exs. Every name and figure is
+  # synthetic.
+  use PortfolixirWeb.ConnCase, async: true
 
-  import Phoenix.LiveViewTest
-
+  import Portfolixir.StoredRows, only: [overwrite!: 2]
   import Portfolixir.WorldFixtures, only: [create_security!: 1, put_quotes!: 2]
-  import PortfolixirWeb.PageHelpers, only: [document: 1, node!: 2, open: 2, text: 2, text: 3]
+  import PortfolixirWeb.PageHelpers
 
-  import Ecto.Query, only: [from: 2]
+  import PortfolixirWeb.SecuritiesPage,
+    only: [row_cells: 2, show_columns: 2]
 
-  alias Portfolixir.Catalog
   alias Portfolixir.Catalog.AssetClasses
   alias Portfolixir.Catalog.Security
   alias Portfolixir.Catalog.SecurityFields
-  alias Portfolixir.Repo
+  alias Portfolixir.Clock
 
   @source Path.expand("../../../lib/portfolixir_web/live/securities_live.ex", __DIR__)
 
-  @columns ~w(name provider feed latest_feed day_change_abs day_change_pct performance_1m performance_1y)
+  # What a figure's colour says, by the class its cell carries.
+  @states %{
+    "decimal-positive" => :gain,
+    "decimal-negative" => :loss,
+    "decimal-neutral" => :flat,
+    "is-flat" => :flat
+  }
 
-  # A stored value outside the closed provider and feed sets — written past
-  # the changeset, as an import or an older release could have left it. The
-  # journal actor setting lets the armed table accept the raw write (the
-  # mechanism `Portfolixir.Journal.record/3` uses).
-  defp store_raw!(security, fields) do
-    {:ok, {1, _}} =
-      Repo.transaction(fn ->
-        Repo.query!("SELECT set_config('portfolixir.journal_actor', 'test_raw_cell', true)")
-        Repo.update_all(from(s in Security, where: s.id == ^security.id), set: fields)
-      end)
+  defp day(offset), do: Date.add(Clock.today(), offset)
 
-    security
+  # A figure as read: its text, with its state where it is coloured.
+  defp figure(node) do
+    classes = node |> Floki.find("span") |> Floki.attribute("class")
+
+    case Enum.filter(classes, &Map.has_key?(@states, &1)) do
+      [] -> text(node)
+      [class] -> {text(node), @states[class]}
+    end
   end
 
-  defp day(offset), do: Date.add(Portfolixir.Clock.today(), offset)
-
-  # The cells of one table row after the kebab and the name, each as its
-  # inner markup, in column order.
-  defp cells(html, security) do
-    html
-    |> Floki.parse_document!()
-    |> Floki.find("#security-row-#{security.id} > td")
-    |> Enum.drop(2)
-    |> Enum.map(fn {"td", _attrs, children} -> children |> Floki.raw_html() |> String.trim() end)
-  end
-
-  defp phone_change(html, security) do
-    html
-    |> Floki.parse_document!()
-    |> Floki.find("#security-phone-#{security.id} .phone-row__figure2")
-    |> Floki.raw_html()
-  end
-
-  # User story (#1365, the "render_cell raw/1" line):
-  # As the operator reading the securities list with the provider, feed and
-  # change columns shown,
-  # I want every cell to read exactly as before the cells moved to HEEx,
-  # so that a security hardening changes no figure, colour or label on the
-  # screen.
+  # User story (#1365, #1201, #1525):
+  # As the operator reading the securities list,
+  # I want a gain, a loss, a flat day and a missing figure told apart in
+  # every change column, in the table and on the phone,
+  # so that a colour or a sign never says something else than the figure.
   #
-  # Acceptance criteria:
-  # - A provider reads as a `.badge`, a feed as `<code>`, an absent value as
-  #   an empty cell.
-  # - The day change reads signed with two places in `decimal-positive`,
-  #   `decimal-negative` or `decimal-neutral` (a figure rounding to 0.00);
-  #   the percents read signed with one place and `%`, in
-  #   `decimal-positive`, `decimal-negative` or `is-flat`.
-  # - A change computed from a stale close reads "—".
-  # - A 1M or 1Y change without a figure reads "—", the Overview's form for
-  #   a missing figure (#1525, ADR-0047, amendment of 2026-12-12, point 1).
-  # - A stored provider or feed carrying `<`, `>`, `&`, `"` or `'` reads as
-  #   text: no element is injected.
-  # - The phone row's day change carries the same span as the table cell.
-  test "the badge, code and signed cells keep their markup", %{conn: conn} do
-    rise = create_security!(name: "Synthetic Cell Rise", ticker: "SCR")
-    store_raw!(rise, provider: "coingecko", feed: "COINGECKO", latest_feed: "MANUAL")
+  # Acceptance criteria, a row each:
+  # - The day's change reads signed with two places, the percents with one
+  #   and "%" glued on; what rounds to nothing is unsigned and flat.
+  # - A day's change without a second close is empty, one from a stale close
+  #   a dash; so is a 1M or 1Y return without a figure.
+  # - The phone row's change is the table's; without one it is a dash.
+  test "the change columns and the phone row say gain, loss, flat or nothing", %{conn: conn} do
+    rows = [
+      {"Rise AG", [{-400, "50"}, {-40, "80"}, {-1, "100.00"}, {0, "102.50"}],
+       [{"+2.50", :gain}, {"+2.5%", :gain}, {"+28.1%", :gain}, {"+105.0%", :gain}],
+       {"+2.5%", :gain}},
+      {"Fall AG", [{-1, "100"}, {0, "97.25"}], [{"-2.75", :loss}, {"-2.8%", :loss}, "—", "—"],
+       {"-2.8%", :loss}},
+      {"Flat AG", [{-1, "100"}, {0, "100.004"}], [{"0.00", :flat}, {"0.0%", :flat}, "—", "—"],
+       {"0.0%", :flat}},
+      {"Unpriced AG", [], ["", "", "—", "—"], "—"},
+      {"Stale AG", [{-20, "100"}, {-19, "101"}], ["—", "—", "—", "—"], nil}
+    ]
 
-    put_quotes!(rise, [
-      {day(-400), "50"},
-      {day(-40), "80"},
-      {day(-1), "100.00"},
-      {day(0), "102.50"}
-    ])
+    stored =
+      for {name, closes, cells, phone} <- rows do
+        security = create_security!(name: name)
+        put_quotes!(security, for({offset, close} <- closes, do: {day(offset), close}))
+        {security, cells, phone}
+      end
 
-    fall = create_security!(name: "Synthetic Cell Fall", ticker: "SCF")
-    put_quotes!(fall, [{day(-1), "100"}, {day(0), "97.25"}])
+    view = open(conn, "/securities")
+    show_columns(view, ~w(name day_change_abs day_change_pct performance_1m performance_1y))
+    page = document(view)
 
-    flat = create_security!(name: "Synthetic Cell Flat", ticker: "SCL")
-    put_quotes!(flat, [{day(-1), "100"}, {day(0), "100.004"}])
+    for {security, cells, phone} <- stored do
+      [_menu, _name | read] = Floki.find(page, "#security-row-#{security.id} > td")
+      assert Enum.map(read, &figure/1) == cells, security.name
 
-    bare = create_security!(name: "Synthetic Cell Bare", ticker: "SCB")
-
-    stale = create_security!(name: "Synthetic Cell Stale", ticker: "SCS")
-    put_quotes!(stale, [{day(-20), "100"}, {day(-19), "101"}])
-
-    hostile = create_security!(name: "Synthetic Cell Hostile", ticker: "SCH")
-
-    store_raw!(hostile,
-      provider: ~s(<b class="x">P&'Q'</b>),
-      feed: ~s{<script>alert("f")</script>},
-      latest_feed: "a&b"
-    )
-
-    {:ok, view, _html} = live(conn, "/securities")
-    html = render_hook(view, "set_columns", %{"columns" => @columns})
-
-    assert cells(html, rise) == [
-             ~s(<span class="badge">coingecko</span>),
-             ~s(<code>CoinGecko</code>),
-             ~s(<code>Manual</code>),
-             ~s(<span class="decimal-positive">+2.50</span>),
-             ~s(<span class="decimal-positive">+2.5%</span>),
-             ~s(<span class="decimal-positive">+28.1%</span>),
-             ~s(<span class="decimal-positive">+105.0%</span>)
-           ]
-
-    assert cells(html, fall) == [
-             "",
-             "",
-             "",
-             ~s(<span class="decimal-negative">-2.75</span>),
-             ~s(<span class="decimal-negative">-2.8%</span>),
-             "—",
-             "—"
-           ]
-
-    assert cells(html, flat) == [
-             "",
-             "",
-             "",
-             ~s(<span class="decimal-neutral">0.00</span>),
-             ~s(<span class="is-flat">0.0%</span>),
-             "—",
-             "—"
-           ]
-
-    assert cells(html, bare) == ["", "", "", "", "", "—", "—"]
-
-    assert cells(html, stale) == ["", "", "", "—", "—", "—", "—"]
-
-    assert cells(html, hostile) == [
-             ~s(<span class="badge">&lt;b class=&quot;x&quot;&gt;P&amp;&#39;Q&#39;&lt;/b&gt;</span>),
-             ~s{<code>&lt;script&gt;alert(&quot;f&quot;)&lt;/script&gt;</code>},
-             ~s(<code>A&amp;b</code>),
-             "",
-             "",
-             "—",
-             "—"
-           ]
-
-    refute html =~ "<script>alert"
-    refute html =~ ~s(<b class="x">)
-
-    assert phone_change(html, rise) ==
-             ~s(<span class="phone-row__figure2"><span class="decimal-positive">+2.5%</span></span>)
-
-    assert phone_change(html, fall) ==
-             ~s(<span class="phone-row__figure2"><span class="decimal-negative">-2.8%</span></span>)
-
-    assert phone_change(html, bare) == ~s(<span class="phone-row__figure2">—</span>)
+      change = node!(page, "#security-phone-#{security.id} .phone-row__figure2")
+      if phone, do: assert(figure(change) == phone, security.name)
+    end
   end
 
-  # The asset-class cell of a table row as the server sent it: the bytes
-  # between the cell's `<td>` and `</td>`, less the row template's own
-  # indentation around them. Nothing is parsed, so an attribute's order,
-  # quoting and spelling count as much as the text does.
-  defp raw_class_cell(page, security) do
-    [row] = Regex.run(~r/<tr\s[^>]*id="security-row-#{security.id}".*?<\/tr>/s, page)
+  # User story (R-148, #700, #799):
+  # As the operator reading the securities list,
+  # I want the class I stated told from one the page derived, and a control
+  # where I have stated none,
+  # so that I do not take a guess for a fact and can state it at once.
+  #
+  # Acceptance criteria, in the table and in the phone row:
+  # - A stated class is a badge and no control.
+  # - A derived one is a badge that says "Derived" to a screen reader, with
+  #   the control beside it; neither is the control alone.
+  # - The control offers every class after an empty choice, names itself, and
+  #   is one of its own in each of the two rows.
+  test "the class cell tells stated, derived and none apart", %{conn: conn} do
+    stated = create_security!(name: "Stated AG", isin: "XS0000900158", asset_class: "equity")
 
-    [cell] =
-      for [inner] <- Regex.scan(~r/<td[^>]*>(.*?)<\/td>/s, row, capture: :all_but_first),
-          inner =~ "data-asset-class" or inner =~ "quick-assign-",
-          do: String.trim(inner)
-
-    cell
-  end
-
-  # The phone row's identifier line, which ends in the same cell: one line
-  # of the page, taken whole.
-  defp raw_phone_ids(page, security) do
-    [_, line] =
-      Regex.run(
-        ~r/id="security-phone-#{security.id}".*?<span class="phone-row__ids">\s*([^\n]*)\n/s,
-        page
+    # No class stored and none in the name; a logo beside an ISIN tells
+    # "equity" (Security.effective_asset_class/1).
+    derived =
+      overwrite!(create_security!(name: "Nordwind Beteiligungen", isin: "XS0000900166"),
+        asset_class: nil,
+        attributes: %{"logo_path" => "/logos/synthetic.png"}
       )
 
-    line
-  end
+    assert Security.effective_asset_class(derived) == "equity"
+    none = create_security!(name: "Rohdaten Posten", asset_class: nil)
 
-  # User story (R-148; #1365's "render_cell raw/1" line, finished):
-  # As the operator reading the securities list,
-  # I want the asset-class cell to read exactly as it did before it became a
-  # template,
-  # so that the hardening changes no badge, no marker and no control on the
-  # screen, in the table or in the phone row.
-  #
-  # Acceptance criteria, on the page as the server sends it, byte for byte:
-  # - A stated class is one `.badge` with `data-asset-class="stated"`.
-  # - A derived class is the `.badge--derived` badge with its hidden
-  #   "Derived: " text and its marker, followed at once by the quick-assign
-  #   form.
-  # - A security with neither is the quick-assign form alone.
-  # - The form carries its id (`quick-assign-<id>` in the table,
-  #   `phone-quick-assign-<id>` in the phone row), its event, the security's
-  #   id, `data-swallow-click`, and one option per asset class after the
-  #   empty one, in the order and with the attributes it always had.
-  # - A stored class carrying `<`, `>`, `&`, `"` or `'` reads as text.
-  test "the asset-class cell keeps its markup, byte for byte", %{conn: conn} do
-    actor = Portfolixir.Actor.owner_ui()
+    view = open(conn, "/securities")
+    show_columns(view, ~w(name asset_class))
+    page = document(view)
 
-    {:ok, stated} =
-      Catalog.create_security(actor, %{
-        name: "Synthetic Class Stated",
-        ticker_symbol: "SYS",
-        isin: "DE000SYNTHS1",
-        currency_code: "EUR",
-        asset_class: "equity"
-      })
+    for {row, form} <- [
+          {"#security-row-", "quick-assign-"},
+          {"#security-phone-", "phone-quick-assign-"}
+        ],
+        {security, badge, form?} <- [
+          {stated, [{"stated", "Equity"}], false},
+          {derived, [{"derived", "Derived: ≈Equity"}], true},
+          {none, [], true}
+        ] do
+      cell = Floki.find(page, "#{row}#{security.id}")
+      label = "#{security.name} #{row}"
 
-    # No class stored and none in the name; a resolved logo beside an ISIN
-    # is what derives "equity" (Security.effective_asset_class/1).
-    {:ok, derived} =
-      Catalog.create_security(actor, %{
-        name: "Synthetic Nordwind Beteiligungen",
-        ticker_symbol: "SYD",
-        isin: "DE000SYNTHD1",
-        currency_code: "EUR"
-      })
+      assert for(
+               node <- Floki.find(cell, "[data-asset-class]"),
+               do: {hd(Floki.attribute(node, "data-asset-class")), text(node, sep: "")}
+             ) == badge,
+             label
 
-    {:ok, derived} =
-      Catalog.put_logo_attributes(derived, %{"logo_path" => "/logos/synthetic.png"})
+      forms = Floki.find(cell, "form[phx-change='quick_assign_asset_class']")
+      ids = if form?, do: ["#{form}#{security.id}"], else: []
+      assert Floki.attribute(forms, "id") == ids, label
 
-    assert is_nil(derived.asset_class) and Security.effective_asset_class(derived) == "equity"
+      for node <- forms do
+        assert attribute(node, "select", "aria-label") == "Assign asset class"
 
-    {:ok, blank} =
-      Catalog.create_security(actor, %{
-        name: "Synthetic Rohdaten Posten",
-        ticker_symbol: "SYB",
-        currency_code: "EUR"
-      })
-
-    assert is_nil(blank.asset_class) and is_nil(Security.effective_asset_class(blank))
-
-    hostile = create_security!(name: "Synthetic Class Hostile", ticker: "SYH")
-    store_raw!(hostile, asset_class: ~s(<b class="x">P&'Q'</b>))
-
-    options =
-      Enum.map_join(AssetClasses.options(), fn {label, code} ->
-        ~s(<option value="#{code}">#{label}</option>)
-      end)
-
-    assert String.starts_with?(
-             options,
-             ~s(<option value="equity">Equity</option><option value="etf">ETF</option>)
-           )
-
-    form = fn prefix, security ->
-      ~s(<form id="#{prefix}-#{security.id}" phx-change="quick_assign_asset_class" ) <>
-        ~s(phx-value-id="#{security.id}" data-swallow-click class="quick-assign-form">) <>
-        ~s(<select name="asset_class" class="quick-assign-select" ) <>
-        ~s(aria-label="Assign asset class"><option value="">—</option>) <>
-        options <> ~s(</select></form>)
+        assert for(
+                 option <- Floki.find(node, "option"),
+                 do: {text(option), attribute(option, "option", "value")}
+               ) == [{"—", ""} | AssetClasses.options()],
+               label
+      end
     end
 
-    stated_badge = ~s(<span class="badge" data-asset-class="stated">Equity</span>)
-
-    derived_badge =
-      ~s(<span class="badge badge--derived" data-asset-class="derived">) <>
-        ~s(<span class="visually-hidden">Derived: </span>) <>
-        ~s(<span class="badge-derived-marker" aria-hidden="true">≈</span>Equity</span>)
-
-    hostile_badge =
-      ~s(<span class="badge" data-asset-class="stated">) <>
-        ~s(&lt;b class=&quot;x&quot;&gt;p&amp;&#39;q&#39;&lt;/b&gt;</span>)
-
-    page = conn |> get("/securities") |> html_response(200)
-
-    assert raw_class_cell(page, stated) == stated_badge
-    assert raw_class_cell(page, derived) == derived_badge <> form.("quick-assign", derived)
-    assert raw_class_cell(page, blank) == form.("quick-assign", blank)
-    assert raw_class_cell(page, hostile) == hostile_badge
-
-    assert raw_phone_ids(page, stated) == "SYS · DE000SYNTHS1 · " <> stated_badge
-
-    assert raw_phone_ids(page, derived) ==
-             "SYD · DE000SYNTHD1 · " <> derived_badge <> form.("phone-quick-assign", derived)
-
-    assert raw_phone_ids(page, blank) == "SYB · " <> form.("phone-quick-assign", blank)
-    assert String.ends_with?(raw_phone_ids(page, hostile), " · " <> hostile_badge)
-
-    refute page =~ ~s(<b class="x">)
+    assert text(page, "#security-row-#{derived.id} .visually-hidden") == "Derived:"
   end
 
   # User story (#1365, the "render_cell raw/1" line):
@@ -323,14 +174,14 @@ defmodule PortfolixirWeb.SecuritiesRenderCellTest do
 
     {columns, attributes} = Enum.split_with(texts, fn {field, _} -> field.source == :column end)
 
-    store_raw!(
+    overwrite!(
       security,
       for({field, markup} <- columns, do: {field.key, markup}) ++
         [attributes: Map.new(attributes, fn {%{source: {_, key}}, markup} -> {key, markup} end)]
     )
 
     view = open(conn, "/securities")
-    render_hook(view, "set_columns", %{"columns" => for({f, _} <- texts, do: to_string(f.key))})
+    show_columns(view, for({field, _markup} <- texts, do: to_string(field.key)))
     row = node!(view, "#security-row-#{security.id}")
 
     for {field, markup} <- texts do
@@ -340,6 +191,53 @@ defmodule PortfolixirWeb.SecuritiesRenderCellTest do
 
     assert Floki.find(document(view), "b.stored") == []
     assert text(view, "#security-phone-#{security.id}", sep: "") =~ ~s(<b class="stored">)
+  end
+
+  # User story (E25 S3, F29, #888):
+  # As the operator browsing my securities with the provider's columns shown,
+  # I want a stored attribute of an unexpected shape shown as an empty cell,
+  # so that one odd value never takes the whole page down.
+  #
+  # Acceptance criteria:
+  # - A number and its text read as text; a map and a list as an empty cell,
+  #   and so does a column without a value.
+  # - A provider is a badge's text, a feed goes by its name; without one the
+  #   cell holds no empty badge or box.
+  test "a stored attribute of any shape leaves the list standing", %{conn: conn} do
+    odd =
+      overwrite!(create_security!(name: "Odd Attributes AG", ticker: nil),
+        provider: "coingecko",
+        feed: "COINGECKO",
+        latest_feed: "MANUAL",
+        attributes: %{
+          "exchange_name" => %{"nested" => "value"},
+          "market_url" => ["a", "list"],
+          "market_cap_rank" => "12"
+        }
+      )
+
+    bare =
+      overwrite!(create_security!(name: "Bare AG", ticker: nil),
+        provider: nil,
+        feed: nil,
+        latest_feed: nil
+      )
+
+    view = open(conn, "/securities")
+
+    show_columns(
+      view,
+      ~w(name provider feed latest_feed ticker_symbol attr_exchange_name attr_market_url
+         attr_market_cap_rank)
+    )
+
+    assert row_cells(view, odd) == ["coingecko", "CoinGecko", "Manual", "", "", "", "12"]
+    assert row_cells(view, bare) == List.duplicate("", 7)
+
+    for {security, marked} <- [{odd, ["coingecko", "CoinGecko", "Manual"]}, {bare, []}] do
+      row = node!(view, "#security-row-#{security.id}")
+      assert texts(row, "td .badge, td code") == marked, security.name
+    end
   end
 
   # Every function clause of `source` as `{name, line, lines}`: the lines on

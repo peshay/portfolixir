@@ -3,12 +3,10 @@ defmodule PortfolixirWeb.SecurityPageExplanationsLiveTest do
   # variant R with Sprint 22's Q1 corrections): each tab's method sentences
   # sit in the ⓘ that ends the kept basis line on Chart, Quotes, Research and
   # Dates (reading 1; the Trades tab's is securities_trades_tab_test.exs),
-  # its basis stays on the page, and every note clamps with its remedy in
-  # view. Also the lines of the polish list #1365 the board assigns to the
-  # page. Every name, identifier, figure and date is invented.
+  # and its basis stays on the page. The notes' clamp is
+  # securities_dq_notes_test.exs. Every name and figure is invented.
   use PortfolixirWeb.ConnCase, async: true
 
-  import Phoenix.LiveViewTest
   import PortfolixirWeb.PageHelpers
   import PortfolixirWeb.PreferenceCookieHelpers, only: [german: 1]
 
@@ -18,75 +16,6 @@ defmodule PortfolixirWeb.SecurityPageExplanationsLiveTest do
   # A line's own text, without the ⓘ that ends it.
   defp line(view, selector),
     do: view |> node!(selector) |> Floki.filter_out("details") |> text()
-
-  # The board's Tamarisk: held, sold on a day whose quote is ten times its
-  # price, so the Overview leads with the implausible-quote problem.
-  defp implausible! do
-    usd = WorldFixtures.base_world(name: "USD Depot", currency: "USD")
-
-    tamarisk =
-      WorldFixtures.create_security!(
-        name: "Tamarisk Systems Inc.",
-        ticker: "TMSK",
-        currency: "USD"
-      )
-
-    WorldFixtures.buy!(usd, tamarisk,
-      quantity: "50",
-      price: "4.12",
-      currency: "USD",
-      date: ~D[2025-11-03]
-    )
-
-    WorldFixtures.sell!(usd, tamarisk,
-      quantity: "10",
-      price: "4.12",
-      currency: "USD",
-      date: ~D[2026-04-03]
-    )
-
-    WorldFixtures.put_quote!(tamarisk, ~D[2026-04-02], "41.20")
-    WorldFixtures.put_quote!(tamarisk, Clock.today(), "41.80")
-    tamarisk
-  end
-
-  # User story (I1, board `ux-design-2026-11-03-sprint23-i1` ⑤ ③ on the
-  # security's Overview):
-  # As the operator opening a security whose quotes contradict its bookings,
-  # I want the problem cut to two lines with its two links below the cut,
-  # so that the note leads the tab without hiding where the fix is made.
-  #
-  # Acceptance criteria:
-  # - `implausible-quote-note` clamps (`data-note--clamped`), still the
-  #   first child of the Overview panel; its text keeps the sentence through
-  #   "then the booking:", with no link in it.
-  # - „Quotes · Transactions“ sit in the note's actions, Quotes first.
-  test "Overview: the implausible-quote problem clamps and its links sit in its actions",
-       %{conn: conn} do
-    tamarisk = implausible!()
-
-    {:ok, view, _html} = live(conn, "/securities/#{tamarisk.id}")
-
-    note = ~s(#detail-tab-panel-overview > [data-role="implausible-quote-note"])
-    assert has_element?(view, note <> ".data-note--problem.data-note--clamped")
-
-    assert text(view, note <> " .data-note__text") =~
-             ~r/^Quote does not match the bookings: .* then the booking:$/
-
-    refute has_element?(view, note <> " .data-note__text a")
-
-    links =
-      view
-      |> element(note <> " .data-note__actions")
-      |> render()
-      |> Floki.parse_fragment!()
-      |> Floki.attribute("a", "href")
-
-    assert links == [
-             "/securities/#{tamarisk.id}?tab=quotes",
-             "/securities/#{tamarisk.id}?tab=transactions"
-           ]
-  end
 
   # User story (I1, board ① ② on the Chart, Quotes, Research and Dates
   # tabs, reading 1):
