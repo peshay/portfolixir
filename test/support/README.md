@@ -16,6 +16,7 @@ A test `use`s a case and imports the functions it needs with `only:`.
 | `text/1,2,3`, `texts/2,3`, `lines/2`, `squish/1` | `PortfolixirWeb.PageHelpers` | The words a page, an element or markup shows, on one line; of every match; per `<br>` line. |
 | `document/1`, `node!/2`, `attribute/3`, `classes/2` | `PortfolixirWeb.PageHelpers` | The parsed nodes, the one node a selector matches, its attribute and its classes. |
 | `pairs/1` | `PortfolixirWeb.PageHelpers` | The named cells of a table's row, as a narrow tile draws them. |
+| `controls/1` | `PortfolixirWeb.PageHelpers` | What a reader can set off: every button, link, field and event of an element. |
 | `money/1`, `signed_percent/1` | `PortfolixirWeb.PageHelpers` | A figure the API answers, as a page writes it. |
 | `click/2,3` | `PortfolixirWeb.PageHelpers` | An element clicked, by its selector and, if given, its label. |
 | `form_values/2` | `PortfolixirWeb.PageHelpers` | What the fields of a form hold as the page shows them. |

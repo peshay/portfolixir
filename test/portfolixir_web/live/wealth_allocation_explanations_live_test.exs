@@ -120,8 +120,12 @@ defmodule PortfolixirWeb.WealthAllocationExplanationsLiveTest do
              "stale-target-note"
            ]
 
-    for role <- ["target-conflict-note", "plan-overshoot-note", "stale-target-note"] do
-      note = region <> " > .data-note--clamped[data-role='#{role}'][id]"
+    for {role, severity} <- [
+          {"target-conflict-note", "problem"},
+          {"plan-overshoot-note", "attention"},
+          {"stale-target-note", "attention"}
+        ] do
+      note = region <> " > .data-note--#{severity}.data-note--clamped[data-role='#{role}'][id]"
       assert has_element?(view, note)
       refute has_element?(view, note <> " .data-note__text a")
     end

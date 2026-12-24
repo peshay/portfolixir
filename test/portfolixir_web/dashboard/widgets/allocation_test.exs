@@ -197,7 +197,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.AllocationTest do
     end
   end
 
-  # User story (Sprint 37 L3, #1532, R-028; ADR-0020):
+  # User story (#468, #1532; ADR-0020; #1091, pick J10 A):
   # As the operator reading the allocation on a tree without a plan,
   # I want the hint to say where such a plan is written, by the API and the
   # agent on a built-in tree, whose page has no editor, by a link into the
@@ -208,6 +208,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.AllocationTest do
   # - On a built-in tree the hint names the API and
   #   `portfolixir.targets.set` and carries no link, over a view too.
   # - On an own tree it links into the tree's page, on the view it reads.
+  # - Only a view is called one, in the page's language too.
   test "the hint of a tree without a plan names the way to one" do
     deposit!(base_world(), "100", Clock.today())
     own = tree!("Regions")
@@ -243,7 +244,10 @@ defmodule PortfolixirWeb.Dashboard.Widgets.AllocationTest do
            ["/classifications/#{own.id}?view=total"]},
           {own, view.id, "en",
            "No target plan for this view — showing actual allocation only. " <>
-             "Create a plan for this view", ["/classifications/#{own.id}?view=#{view.id}"]}
+             "Create a plan for this view", ["/classifications/#{own.id}?view=#{view.id}"]},
+          {own, view.id, "de",
+           "Kein Soll-Plan für diese Ansicht — es wird nur die Ist-Aufteilung gezeigt. " <>
+             "Plan für diese Ansicht anlegen", ["/classifications/#{own.id}?view=#{view.id}"]}
         ] do
       Gettext.put_locale(PortfolixirWeb.Gettext, locale)
       read = Allocation.read(view_id, tree.id)
@@ -257,11 +261,30 @@ defmodule PortfolixirWeb.Dashboard.Widgets.AllocationTest do
                parents_with_children min_drift_pp flat_sort view_id view_name)a)
         )
 
-      hint = node!(drawn, "[data-role='no-plan-hint']")
+      hint = node!(drawn, "[data-role='no-plan-hint'][role='status']")
       row = {tree.name, view_id, locale}
       assert {row, text(hint)} == {row, words}
       assert {row, hint |> Floki.find("a") |> Floki.attribute("href")} == {row, links}
     end
+  end
+
+  # User story (#468; ADR-0020):
+  # As the operator on a tree without a plan,
+  # I want the actual weights alone,
+  # so that no column stands empty and no sum of nothing is shown.
+  #
+  # Acceptance criteria:
+  # - Neither the sum of the targets nor the columns of target and drift stand
+  #   there; the hint stands on such a tree alone.
+  test "a tree without a plan shows its actual weights alone" do
+    held = [category("Core", value: "900", share: "0.9")]
+    drawn = tree(allocation(held, has_plan: false))
+
+    assert texts(drawn, "[data-role='target-sum-top-level']") == []
+    assert length(texts(drawn, ".drift-table th")) == 3
+    assert length(cells(drawn, "[data-role='allocation-category']")) == 3
+
+    refute tree(allocation(held)) =~ "no-plan-hint"
   end
 
   # User story (UX-DR7, WCAG 1.4.1; ADR-0023, amendment of 2026-12-05; issue

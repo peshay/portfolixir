@@ -1,7 +1,7 @@
 defmodule PortfolixirWeb.Browser.SunburstCentreReturnTest do
   # The sunburst's centre comes back to its total, in a real browser (Sprint
   # 24 P1, #1366's first line, the owner's report of 2026-11-04). The
-  # LiveView test (PortfolixirWeb.WealthPolishLiveTest) pins the events and
+  # LiveView test (PortfolixirWeb.WealthAllocationLiveTest) pins the events and
   # the attributes; only a browser shows that a tap on the centre, whose
   # text lets the pointer through to the chart, and a tap outside the chart
   # reach them. This test boots the endpoint on a free loopback port and
