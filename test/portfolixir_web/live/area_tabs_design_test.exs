@@ -1,38 +1,21 @@
 defmodule PortfolixirWeb.AreaTabsDesignTest do
-  use PortfolixirWeb.ConnCase
-
-  import Phoenix.LiveViewTest
+  use ExUnit.Case, async: true
 
   # User story (#668, DESIGN.md → Components → Tabs / UX-DR16, UX-DR6):
   # As a local portfolio maintainer navigating the Wealth area on any device,
-  # I want both levels of tabs to meet the coarse-pointer touch-target floor
-  # and the second to say its level structurally,
+  # I want both levels of tabs to meet the coarse-pointer touch-target floor,
   # so that the tab system matches the design language instead of rendering
   # plain text links. The first level's row — icon, label, level and hook —
-  # is components/app_shell_test.exs.
+  # is components/app_shell_test.exs, the second level's
+  # live/securities_detail_pane_test.exs.
   #
   # Acceptance criteria:
   # - Both tab levels take the 44px touch-target floor under pointer: coarse;
   #   the first level carries a desktop min-height instead of being
   #   padding-derived.
-  # - A security's detail tabs carry their level (data-tab-level).
   # - The active-tab weight change is width-reserved (UX-DR18 technique:
   #   invisible bold shadow text), so the row does not shift.
   describe "the two levels of tabs (#668)" do
-    test "the securities detail tabs are marked second-level", %{conn: conn} do
-      {:ok, security} =
-        Portfolixir.Catalog.create_security(Portfolixir.Actor.owner_ui(), %{
-          name: "Tabbed Co.",
-          ticker_symbol: "TAB",
-          currency_code: "EUR",
-          asset_class: "equity"
-        })
-
-      {:ok, view, _html} = live(conn, "/securities/#{security.id}")
-
-      assert has_element?(view, ~s(#detail-pane-tabs[data-tab-level="2"]))
-    end
-
     test "the stylesheet grants both tab levels the coarse-pointer floor" do
       app_css = File.read!("priv/static/app.css")
 
