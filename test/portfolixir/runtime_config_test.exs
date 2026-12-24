@@ -5,6 +5,8 @@ defmodule Portfolixir.RuntimeConfigTest do
   # warnings reach the log application_boot_warnings_test.exs's.
   use ExUnit.Case, async: true
 
+  import Portfolixir.ScratchDir, only: [scratch_dir!: 1]
+
   alias Portfolixir.RuntimeConfig
 
   @any {0, 0, 0, 0}
@@ -346,7 +348,7 @@ defmodule Portfolixir.RuntimeConfigTest do
   # I want one generated once for this checkout, readable by me alone,
   # so that no key is in the repository and a restart ends no session.
   test "without SECRET_KEY_BASE the development key is generated once per checkout" do
-    dir = tmp_dir!()
+    dir = scratch_dir!("dev-signing-key")
     path = Path.join([dir, "build", "dev_secret_key_base"])
 
     for {what, unset} <- [{"no variable", nil}, {"an empty one", ""}, {"a blank one", "  "}] do
@@ -370,7 +372,7 @@ defmodule Portfolixir.RuntimeConfigTest do
   end
 
   test "a stored development key that is too short is refused, naming the file" do
-    path = Path.join(tmp_dir!(), "dev_secret_key_base")
+    path = Path.join(scratch_dir!("dev-signing-key"), "dev_secret_key_base")
     File.write!(path, "short\n")
 
     message = refusal(fn -> RuntimeConfig.dev_secret_key_base!(nil, path) end)
@@ -554,9 +556,8 @@ defmodule Portfolixir.RuntimeConfigTest do
   # I want to name that CA's file,
   # so that the connection is verified against it instead of not at all.
   test "DATABASE_SSL_CA_FILE names a readable file, with TLS on" do
-    ca = Path.join(System.tmp_dir!(), "runtime-config-ca-#{System.unique_integer([:positive])}")
+    ca = Path.join(scratch_dir!("database-ca"), "ca.pem")
     File.write!(ca, "synthetic")
-    on_exit(fn -> File.rm!(ca) end)
     options = &RuntimeConfig.database_options!(@url <> &1, &2, &3)
 
     assert options.("", "true", " #{ca} ")[:ssl] == [cacertfile: ca]
@@ -574,14 +575,6 @@ defmodule Portfolixir.RuntimeConfigTest do
   end
 
   defp refusal(fun), do: Exception.message(assert_raise(ArgumentError, fun))
-
-  # A directory of the test's own outside the checkout, removed afterwards.
-  defp tmp_dir! do
-    dir = Path.join(System.tmp_dir!(), "dev-signing-key-#{System.unique_integer([:positive])}")
-    File.mkdir_p!(dir)
-    on_exit(fn -> File.rm_rf!(dir) end)
-    dir
-  end
 
   # Long enough that only what the value starts with can refuse it.
   defp pad(value), do: String.pad_trailing(value, 64, "x")

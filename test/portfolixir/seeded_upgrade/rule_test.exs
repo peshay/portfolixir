@@ -7,6 +7,8 @@ defmodule Portfolixir.SeededUpgrade.RuleTest do
   # reads source files only.
   use ExUnit.Case, async: true
 
+  import Portfolixir.ScratchDir, only: [scratch_dir!: 1]
+
   alias Portfolixir.ScratchDatabase
   alias Portfolixir.SeededUpgrade.Rule
 
@@ -407,10 +409,7 @@ defmodule Portfolixir.SeededUpgrade.RuleTest do
 
   # A folder with `files`, by their paths in it, removed with the test.
   defp folder!(files) do
-    dir =
-      Path.join(System.tmp_dir!(), "seeded-upgrade-rule-#{System.unique_integer([:positive])}")
-
-    on_exit(fn -> File.rm_rf!(dir) end)
+    dir = scratch_dir!("seeded-upgrade-rule")
 
     for {path, text} <- files do
       File.mkdir_p!(Path.dirname(Path.join(dir, path)))

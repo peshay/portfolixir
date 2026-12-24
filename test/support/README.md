@@ -57,6 +57,7 @@ A test `use`s a case and imports the functions it needs with `only:`.
 | `synthetic_cycle_coin!/1`, `chain_state!/2`, `recent_shift/1` | `Portfolixir.CycleFixtures` | A coin with halving cycles. |
 | `png/0`, `logo_dir!/0`, `store_logo!/0`, `stub_logo_lookup!/1` | `Portfolixir.LogoFixtures` | An image, a folder for logos, a logo the app serves, the logo lookup answered by a stub. |
 | `put_response/1,2`, `clear_response/0`, `clear_responses/0` | `Portfolixir.Catalog.QuoteSync.Fake`, `Portfolixir.Fx.RateSync.Fake`, `Portfolixir.Catalog.SecuritySearch.Fake` | What the quote source, the rate source and the security search answer. |
+| `scratch_dir!/1` | `Portfolixir.ScratchDir` | A folder of the test's own, outside the checkout, gone with the test. |
 | `enable!/1`, `with_layer_off/1` | `Portfolixir.DerivedConfig` | The derived layer switched on for a test, or off around a call. |
 | **Assertions** | | |
 | `assert_decimal/2,3`, `assert_decimal_text/2,3` | `Portfolixir.Assertions` | Two decimals are equal, whatever their scale; a decimal written as a text, scale included. |

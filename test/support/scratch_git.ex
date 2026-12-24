@@ -28,11 +28,7 @@ defmodule Portfolixir.ScratchGit do
   """
   @spec repository!(%{Path.t() => iodata()}) :: Path.t()
   def repository!(files) do
-    name = "scratch-git-#{System.pid()}-#{System.unique_integer([:positive])}"
-    dir = Path.join(System.tmp_dir!(), name)
-    File.mkdir_p!(dir)
-    ExUnit.Callbacks.on_exit(fn -> {_, 0} = System.cmd("rm", ["-rf", dir]) end)
-
+    dir = Portfolixir.ScratchDir.scratch_dir!("scratch-git")
     git!(dir, ["init", "--quiet", "--initial-branch=main"])
 
     stream = Path.join(dir, ".git/synthetic")

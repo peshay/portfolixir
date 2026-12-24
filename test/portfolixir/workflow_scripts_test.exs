@@ -6,9 +6,12 @@ defmodule Portfolixir.WorkflowScriptsTest do
   # declare around the scripts is ci_test.exs's subject.
   use ExUnit.Case, async: true
 
+  import Portfolixir.ScratchDir, only: [scratch_dir!: 1]
+
   alias Portfolixir.ScratchGit
   alias Portfolixir.StubCommands
   alias Portfolixir.Workflows
+  alias PortfolixirWeb.Api.V1.Contract
 
   # Long enough that an edit keeps it above git's 50% rename-similarity
   # threshold, so a renamed-and-edited copy is reported as a rename.
@@ -29,13 +32,7 @@ defmodule Portfolixir.WorkflowScriptsTest do
   end
   """
 
-  setup do
-    name = "workflow-scripts-#{System.pid()}-#{System.unique_integer([:positive])}"
-    dir = Path.join(System.tmp_dir!(), name)
-    File.mkdir_p!(dir)
-    on_exit(fn -> File.rm_rf!(dir) end)
-    %{dir: dir}
-  end
+  setup do: %{dir: scratch_dir!("workflow-scripts")}
 
   # User story (issue 659, ADR-0026 step 5):
   # As the owner, whose fallback is a version tag pushed by hand,
@@ -109,7 +106,7 @@ defmodule Portfolixir.WorkflowScriptsTest do
 
     # Reads the manifest of this checkout: the entry the API serves.
     release_step(calendar_step!("Read the API contract version"), dir, [], cwd: ".")
-    assert outputs(dir) == "version=#{PortfolixirWeb.Api.V1.Contract.version()}\n"
+    assert outputs(dir) == "version=#{Contract.version()}\n"
 
     tag = calendar_step!("Create the annotated tag")
 

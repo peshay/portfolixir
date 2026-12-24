@@ -4,6 +4,8 @@ defmodule Portfolixir.ToolchainTest do
   # the install script's download helper on a local file.
   use ExUnit.Case, async: true
 
+  import Portfolixir.ScratchDir, only: [scratch_dir!: 1]
+
   alias Portfolixir.Workflows
 
   @install_script ".claude/scripts/install-elixir-toolchain.sh"
@@ -205,11 +207,8 @@ defmodule Portfolixir.ToolchainTest do
   # Runs the download helper on a local file:// archive, no network: what it
   # prints, its status, and whether the file it was to write is there.
   defp fetch_verified(helper, archive, sha256) do
-    name = "fetch-verified-#{System.pid()}-#{System.unique_integer([:positive])}"
-    dir = Path.join(System.tmp_dir!(), name)
+    dir = scratch_dir!("fetch-verified")
     [source, dest] = for file <- ["toolchain.tar.gz", "downloaded"], do: Path.join(dir, file)
-    File.mkdir_p!(dir)
-    on_exit(fn -> File.rm_rf!(dir) end)
     File.write!(source, archive)
 
     script = "set -euo pipefail\n#{helper}\nfetch_verified \"$@\""

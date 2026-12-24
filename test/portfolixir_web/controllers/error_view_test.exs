@@ -3,6 +3,7 @@ defmodule PortfolixirWeb.ErrorViewTest do
   use PortfolixirWeb.ConnCase, async: false
 
   import ExUnit.CaptureLog
+  import PortfolixirWeb.PageHelpers, only: [squish: 1]
   import PortfolixirWeb.PreferenceCookieHelpers, only: [german: 1]
 
   alias Phoenix.HTML.Safe
@@ -273,8 +274,6 @@ defmodule PortfolixirWeb.ErrorViewTest do
     |> Floki.find(~s([data-role="error-status"]))
     |> Floki.text()
   end
-
-  defp squish(text), do: text |> String.split() |> Enum.join(" ")
 
   # ConnTest skips CSRF protection by default; these requests keep it on.
   defp with_csrf(conn), do: Plug.Conn.put_private(conn, :plug_skip_csrf_protection, false)

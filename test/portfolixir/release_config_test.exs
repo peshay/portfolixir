@@ -8,6 +8,8 @@ defmodule Portfolixir.ReleaseConfigTest do
   # async: false -- the variables belong to the whole VM.
   use ExUnit.Case, async: false
 
+  import Portfolixir.ScratchDir, only: [scratch_dir!: 1]
+
   alias Ecto.Repo.Supervisor, as: RepoSupervisor
   alias Portfolixir.BootConfig
   alias Portfolixir.ComposeFile
@@ -121,9 +123,8 @@ defmodule Portfolixir.ReleaseConfigTest do
   # - `ssl: true` is Postgrex's verifying default, a CA file replaces the trust
   #   store alone, and a contradiction stops the boot.
   test "a release connects to its database with the TLS its variables ask for" do
-    ca = Path.join(System.tmp_dir!(), "release-config-ca-#{System.unique_integer([:positive])}")
+    ca = Path.join(scratch_dir!("database-ca"), "ca.pem")
     File.write!(ca, "synthetic")
-    on_exit(fn -> File.rm!(ca) end)
 
     for {name, env, ssl} <- [
           {"nothing asks for TLS", %{}, false},

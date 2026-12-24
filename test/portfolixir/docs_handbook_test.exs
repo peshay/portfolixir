@@ -1,15 +1,14 @@
 defmodule Portfolixir.DocsHandbookTest do
   use ExUnit.Case, async: true
 
+  import Portfolixir.ScratchDir, only: [scratch_dir!: 1]
+
   alias Portfolixir.DocsHandbook
 
   # The pages are written outside the repository, so the test never leaves
   # a tracked-looking directory behind.
   setup do
-    root = Path.join(System.tmp_dir!(), "docs-handbook-#{System.unique_integer([:positive])}")
-    File.mkdir_p!(root)
-    on_exit(fn -> File.rm_rf!(root) end)
-    %{tmp_dir: root}
+    %{tmp_dir: scratch_dir!("docs-handbook")}
   end
 
   # User story (Sprint 36 S1):

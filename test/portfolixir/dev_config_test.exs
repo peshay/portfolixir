@@ -8,6 +8,7 @@ defmodule Portfolixir.DevConfigTest do
   use ExUnit.Case, async: false
 
   import Plug.Conn, only: [put_req_header: 3]
+  import Portfolixir.ScratchDir, only: [scratch_dir!: 1]
 
   alias Portfolixir.BootConfig
   alias Portfolixir.DocsHandbook
@@ -121,7 +122,7 @@ defmodule Portfolixir.DevConfigTest do
     # Unset, the key is the one generated in the checkout the server runs in.
     keys =
       for unset <- [nil, "", "  "], _checkout <- 1..2 do
-        checkout = checkout!()
+        checkout = scratch_dir!("dev-signing-key")
         endpoint = BootConfig.source_run!(%{"SECRET_KEY_BASE" => unset}, checkout)[@endpoint]
         stored = File.read!(Path.join(checkout, RuntimeConfig.dev_secret_key_base_path()))
         key = String.trim(stored)
@@ -355,14 +356,6 @@ defmodule Portfolixir.DevConfigTest do
   # What development boots with under `env` (nil: the variable unset).
   defp dev_config(env),
     do: env |> Map.put_new("SECRET_KEY_BASE", @key) |> BootConfig.source_run!()
-
-  # An empty folder a server runs in, removed afterwards.
-  defp checkout! do
-    dir = Path.join(System.tmp_dir!(), "dev-signing-key-#{System.unique_integer([:positive])}")
-    File.mkdir_p!(dir)
-    on_exit(fn -> File.rm_rf!(dir) end)
-    dir
-  end
 
   # The commands of `text` that run a script under priv/demo, a line continued
   # with a backslash read as one, each with whether background fetching is off
