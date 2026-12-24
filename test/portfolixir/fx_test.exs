@@ -76,6 +76,43 @@ defmodule Portfolixir.FxTest do
     assert converted == rows
   end
 
+  # User story (ADR-0035):
+  # As a local portfolio maintainer,
+  # I want the rates loaded in bulk for a page to answer exactly what the
+  # single lookup answers,
+  # so that converting from the loaded rates cannot change a figure.
+  #
+  # Acceptance criteria:
+  # - The newest rate of each currency, the hub itself as 1, the pence from
+  #   the pound; a currency without a rate is absent.
+  # - Every pair gives the same rate, the same converted amount and the same
+  #   refusal both ways.
+  test "hub_rates/1 answers for every pair what the single lookup answers" do
+    put_rate!("USD", @earlier, "1.05")
+    put_rate!("USD", @day, "1.25")
+    put_rate!("GBP", @day, "0.8")
+    currencies = ["EUR", "USD", "GBP", "GBX", "NOK"]
+
+    rates = Fx.hub_rates(currencies)
+
+    assert Map.new(rates, fn {currency, rate} -> {currency, digits(rate)} end) ==
+             %{"EUR" => "1", "USD" => "1.25", "GBP" => "0.8", "GBX" => "80"}
+
+    amount = Decimal.new("1234.5678")
+
+    differing =
+      for from <- currencies,
+          to <- currencies,
+          bulk =
+            {Fx.rate_from_hub_rates(from, to, rates),
+             Fx.convert_with_hub_rates(amount, from, to, rates)},
+          single = {Fx.rate(from, to), Fx.convert(amount, from, to)},
+          bulk != single,
+          do: {from, to, bulk, single}
+
+    assert differing == []
+  end
+
   # User story (#724, D-1 signed 2026-08-20 -- risk-tier verification pass on
   # the invariant at stake, per ADR-0036 step 2):
   # As a local portfolio maintainer reading a realized-gains figure,
