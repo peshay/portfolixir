@@ -140,7 +140,8 @@ defmodule PortfolixirWeb.PortfolioAccounts.AccountFormDialogTest do
   # bucket is as many as an account may have.
   test "a cash account alone is tagged and bound to the earliest portfolio", %{conn: conn} do
     [mine, tag] = [bucket!("Mine", "scope"), bucket!("Household")]
-    first = portfolio!("Alpha")
+    # By name the later one would come first.
+    first = portfolio!("Zeta")
     portfolio!("Beta")
 
     {:ok, view, _html} = live(conn, "/portfolios")
