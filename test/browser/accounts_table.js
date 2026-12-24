@@ -21,6 +21,9 @@ const args = JSON.parse(process.argv[2]);
 const found = { layout: [], picker: [], chips: [] };
 const { context, open, step } = walk(args, found);
 
+// The last account's bucket cell: nothing of the table stands under its picker.
+const LAST = "#accounts-table tbody:last-of-type .bucket-chip-group";
+
 // What the readings below share, put into the page.
 function reading() {
   const box = (el) => el.getBoundingClientRect();
@@ -174,6 +177,18 @@ function readTable({ own }) {
   return findings;
 }
 
+// Every part of the table with its box, told from the table's own corner.
+function places() {
+  const { box } = window.read;
+  const frame = box(document.querySelector("#accounts-table").parentElement);
+  return [...document.querySelectorAll("#accounts-table, #accounts-table *")].map((el) => {
+    const { left, top, width, height } = box(el);
+    // A part that is not drawn has no place.
+    const place = el.getClientRects().length === 0 ? ["nowhere"] : [left - frame.left, top - frame.top, width, height].map((px) => px.toFixed(1));
+    return [el.tagName.toLowerCase(), ...el.classList].join(".") + " " + place.join(" ");
+  });
+}
+
 async function layout(page, report) {
   const muted = await token(page, "--color-text-muted");
   await inEachFont(page, report, "a window of 1200 px", readTable);
@@ -185,17 +200,33 @@ async function layout(page, report) {
   await drawAt(page, 840);
   await inEachFont(page, report, "840 px", readTable);
 
+  // One width of the table is drawn one way in every window that has room for
+  // it, the cards down to 320 px. The one rule that asks for the window's
+  // width is the line under an amount, which breaks in a window under 1200 px,
+  // so two windows on one side of it are held against each other.
+  await page.click(LAST + " .bucket-chip-add");
+  await page.waitForSelector(LAST + " > .bucket-picker");
+  for (const [width, one, other] of [[839, 1116, 320], [840, 1116, 900], [839, 1200, 1920], [840, 1200, 1920]]) {
+    await drawAt(page, width);
+    const drawn = [];
+    for (const window of [one, other]) {
+      await page.setViewportSize({ width: window, height: 900 });
+      drawn.push(await page.evaluate(places));
+    }
+    const moved = drawn[0].flatMap((part, i) => (part === drawn[1][i] ? [] : [part + " becomes " + drawn[1][i]]));
+    if (moved.length > 0) report(width + " px, a window of " + other + " px after one of " + one + ": " + moved.length + " parts move, first " + moved[0]);
+  }
+
   await page.setViewportSize({ width: 620, height: 900 });
   const table = await page.evaluate(() => window.read.shown(document.querySelector("#accounts-table thead")));
   if (!table) report("840 px of table are cards in a narrow window");
   await page.setViewportSize({ width: 1200, height: 900 });
   await drawAt(page, null);
+  await page.click(LAST + " .bucket-chip-add");
+  await page.waitForSelector(LAST + " > .bucket-picker", { state: "detached" });
 }
 
 // --- The bucket picker -----------------------------------------------------
-
-// The last account's picker: nothing of the table stands under it.
-const LAST = "#accounts-table tbody:last-of-type .bucket-chip-group";
 
 function rowTops(page) {
   return page.$$eval("#accounts-table tr", (rows) => rows.map((row) => row.getBoundingClientRect().top));

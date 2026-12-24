@@ -46,7 +46,10 @@ defmodule PortfolixirWeb.Browser.AccountsTableTest do
   #
   # Acceptance criteria (in Inter and in the fallback font):
   # - The table's own width decides, not the window's: 840 px is a table, 839
-  #   px are cards, at one window.
+  #   px are cards, at one window. Each is drawn the same, with its bucket
+  #   picker open, in every window that has room for it, the cards down to 320
+  #   px. Only the date under an amount asks for the window's width: it stands
+  #   on one line from 1200 px on.
   # - A card hides the head and its tips. Each account's menu stands at the
   #   end of the name's own line, the name wraps beside it and runs under
   #   nothing, and the rest stands below. No control lies outside the table;
