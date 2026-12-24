@@ -30,7 +30,7 @@ defmodule PortfolixirWeb.Securities.MergePreviewTest do
       tree!: 1
     ]
 
-  import PortfolixirWeb.PageHelpers, only: [document: 1, texts: 2, texts: 3]
+  import PortfolixirWeb.PageHelpers, only: [document: 1, text: 1, texts: 2, texts: 3]
 
   alias Portfolixir.Actor
   alias Portfolixir.Buckets
@@ -412,6 +412,8 @@ defmodule PortfolixirWeb.Securities.MergePreviewTest do
   # - A ticker the target lacks is adopted, a WKN out of shape is not, the
   #   provider's currency is carried, a name and an asset class follow the
   #   target.
+  # - With every section filled, no line of the German step writes a date as
+  #   ISO.
   # - The result counts what the choice made of it, and names the ISIN only
   #   where one was chosen; the target's name is isolated.
   test "the step and its result name what moves, what is dropped and why", ctx do
@@ -573,6 +575,8 @@ defmodule PortfolixirWeb.Securities.MergePreviewTest do
       assert {section, rows(asked, "en", section)} == {section, english}
       assert {section, rows(asked, "de", section)} == {section, german}
     end
+
+    assert Regex.scan(~r/\S*\d{4}-\d{2}-\d{2}/, asked |> step("de") |> text()) == []
 
     plain = pair!("Plain")
     bought!(ctx, elem(plain, 0), ~D[2025-01-10])
