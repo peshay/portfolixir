@@ -22,8 +22,8 @@ defmodule Portfolixir.LibSource do
   runs tests again after an edit of `lib/` would read the old text.
 
   Beside the trees stand the readings several gates repeat: `defs/1`,
-  `scopes/1`, `attributes/1`, `nodes/1`, `found?/2`, `unpipe/1`, `reaches/1`
-  and `repo_call?/2`.
+  `scopes/1`, `attributes/1`, `nodes/1`, `found?/2`, `names_field?/3`,
+  `unpipe/1`, `reaches/1` and `repo_call?/2`.
   """
 
   @files "lib/**/*.ex"
@@ -123,6 +123,27 @@ defmodule Portfolixir.LibSource do
       end)
 
     found
+  end
+
+  @doc """
+  Whether `tree` names one of `fields` (texts): as an atom, in a word list, or
+  by an attribute that does, looked up in the module's `attributes/1`.
+  """
+  @spec names_field?(Macro.t(), [String.t()], %{atom() => Macro.t()}) :: boolean()
+  def names_field?(tree, fields, attributes) do
+    found?(tree, fn
+      atom when is_atom(atom) ->
+        Atom.to_string(atom) in fields
+
+      {:sigil_w, _, [{:<<>>, _, [words]}, _modifiers]} ->
+        Enum.any?(String.split(words), &(&1 in fields))
+
+      {:@, _, [{name, _, context}]} when is_atom(context) and is_map_key(attributes, name) ->
+        names_field?(attributes[name], fields, %{})
+
+      _other ->
+        false
+    end)
   end
 
   @doc """
