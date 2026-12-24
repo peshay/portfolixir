@@ -313,7 +313,9 @@ defmodule PortfolixirWeb.Components.SecurityChartTest do
     # Acceptance criteria (a row each): a close at two places with the chart's
     # currency, or without one where the chart has none; in the percent view
     # the signed percent against the first close; of a series in percent its
-    # value; a point's own label as it stands, whatever the chart.
+    # value; a point's own label as it stands, whatever the chart. Whatever
+    # the language, a point's first field is its ISO date: a drag over the
+    # chart sends it back as the custom range, which takes no other form.
     test "a point reads as its axis does, or as its own label" do
       labelled = fn label ->
         [%{date: ~D[2026-05-15], close: Decimal.new("83281.47"), label: label}]
@@ -336,7 +338,10 @@ defmodule PortfolixirWeb.Components.SecurityChartTest do
         html = in_locale(locale, fn -> chart([], [quotes: quotes] ++ opts) end)
 
         assert shown(html) == shown, row
-        assert payload(html)["points"] |> hd() |> List.last() == date, row
+
+        [%{date: day} | _] = quotes
+        [iso | _] = first = hd(payload(html)["points"])
+        assert {iso, List.last(first)} == {Date.to_iso8601(day), date}, row
       end
     end
   end

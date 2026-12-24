@@ -508,8 +508,9 @@ defmodule PortfolixirWeb.SecuritiesResearchTabTest do
   # Acceptance criteria:
   # - With the kind Evidence the form offers „Headline“ with its hint,
   #   „Event type“ and „Tone“ (each first „— not stated —“) after
-  #   „Supersedes“ and before „Entry“. The headline has no maxlength: a
-  #   paste cut in silence would be worse than the refusal.
+  #   „Supersedes“ and before „Entry“, their words in the page's language.
+  #   The headline has no maxlength: a paste cut in silence would be worse
+  #   than the refusal.
   # - Submitting them appends an entry by the operator that reads them; the
   #   API answers what was typed, with no news label.
   # - The form is empty again after the save, the kind back to Evidence.
@@ -530,21 +531,32 @@ defmodule PortfolixirWeb.SecuritiesResearchTabTest do
 
     assert attribute(view, "#{@form} input[name='note[headline]']", "maxlength") == nil
 
-    assert text(view, "#{@form} #research-headline-hint") ==
-             "At most 80 characters, one line. Only an entry with a headline is drawn as a pin on the chart."
-
-    options = fn field ->
-      view |> node!("#{@form} select[name='note[#{field}]']") |> Floki.find("option")
+    options = fn page, field ->
+      page |> node!("#{@form} select[name='note[#{field}]']") |> Floki.find("option")
     end
 
-    assert Enum.flat_map(options.("event_type"), &Floki.attribute(&1, "value")) ==
+    for {page, labels, hint, unstated} <- [
+          {view, ["Headline", "Event type", "Tone"],
+           "At most 80 characters, one line. Only an entry with a headline is drawn as a pin on the chart.",
+           "— not stated —"},
+          {research(german(conn), security), ["Überschrift", "Ereignisart", "Tonalität"],
+           "Höchstens 80 Zeichen, eine Zeile. Nur ein Eintrag mit Überschrift steht als Nadel im Diagramm.",
+           "— nicht angegeben —"}
+        ] do
+      [_kind, _quality, _as_of, _supersedes | shown] = texts(page, "#{@form} label > span")
+      assert Enum.take(shown, 3) == labels
+      assert text(page, "#{@form} #research-headline-hint") == hint
+
+      for field <- ~w(event_type tone),
+          do: assert(page |> options.(field) |> hd() |> text() == unstated, field)
+    end
+
+    assert view |> options.("event_type") |> Enum.flat_map(&Floki.attribute(&1, "value")) ==
              ["" | SecurityNote.event_types()]
 
-    words = Enum.map(options.("event_type"), &text/1)
-    assert hd(words) == "— not stated —"
-    assert "M&A" in words
+    assert "M&A" in Enum.map(options.(view, "event_type"), &text/1)
 
-    assert Enum.map(options.("tone"), &{&1 |> Floki.attribute("value") |> hd(), text(&1)}) ==
+    assert Enum.map(options.(view, "tone"), &{&1 |> Floki.attribute("value") |> hd(), text(&1)}) ==
              [{"", "— not stated —"}, {"1", "positive"}, {"0", "neutral"}, {"-1", "negative"}]
 
     typed = %{

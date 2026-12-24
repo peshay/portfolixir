@@ -90,14 +90,17 @@ defmodule PortfolixirWeb.SecuritiesQuotesTabTest do
   #   value stands in the table's column and under the phone row's close.
   # - A close the split did not touch, and every close without a split, has no
   #   second figure on the phone.
+  # - The basis and the stored figure read in the page's language.
   test "a close a split adjusted keeps its stored value beside it, and the basis is named",
        %{conn: conn} do
     world = base_world(name: "Split Books")
 
-    for {row, ratio, basis, table, second_figures} <- [
-          {"after a split", {10, 1}, "Price basis: split-adjusted.",
+    for {row, conn, ratio, basis, table, second_figures} <- [
+          {"after a split", conn, {10, 1}, "Price basis: split-adjusted.",
            [["11.00 EUR", "11.00"], ["11.00 EUR", "110.00"]], [[], ["stored 110.00"]]},
-          {"without a split", nil, "Price basis: as recorded.",
+          {"after a split, in German", german(conn), {10, 1}, "Kursbasis: split-bereinigt.",
+           [["11,00 EUR", "11,00"], ["11,00 EUR", "110,00"]], [[], ["gespeichert 110,00"]]},
+          {"without a split", conn, nil, "Price basis: as recorded.",
            [["11.00 EUR", "11.00"], ["110.00 EUR", "110.00"]], [[], []]}
         ] do
       security = create_security!(name: "Splitted Works, #{row}", asset_class: "equity")
