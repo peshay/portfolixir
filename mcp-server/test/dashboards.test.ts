@@ -320,10 +320,7 @@ describe("the dashboard and period tools", () => {
         "what a bad item answers": /bad item: 422, index, field, reason/,
         "whose write it is": /Journaled under the token/
       },
-      [DELETE]: {
-        "what it leaves": /deletes nothing else/,
-        "how to preview it": /dry_run/
-      },
+      [DELETE]: { "what it leaves": /deletes nothing else/ },
       [PERIOD]: {
         "a period's key": /saved:<id>/,
         "how many there are": /at most 50/,

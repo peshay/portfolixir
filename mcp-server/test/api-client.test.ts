@@ -740,15 +740,15 @@ describe("the companion's API client", () => {
       }
     });
 
+    // The row a refused batch names among them (#1143), so the agent can tell
+    // which one to correct.
     it("keeps a write's JSON error as it was", async () => {
-      const client = answering(422, '{"errors":{"quantity":["must be positive"]}}', "application/json");
+      const refusal = '{"errors":{"target_weight":["must be at most 1"],"row":{"category_id":9,"security_id":12}}}';
+      const client = answering(422, refusal, "application/json");
 
-      await assert.rejects(client.request("POST", "/api/v1/transactions", {}), (raised: unknown) => {
+      await assert.rejects(client.request("PUT", "/api/v1/portfolios/3/targets", {}), (raised: unknown) => {
         assert.ok(!(raised instanceof ApiOutcomeUnknownError), String(raised));
-        assert.equal(
-          (raised as Error).message,
-          'Portfolixir API request failed: 422 {"errors":{"quantity":["must be positive"]}}'
-        );
+        assert.equal((raised as Error).message, `Portfolixir API request failed: 422 ${refusal}`);
         return true;
       });
     });

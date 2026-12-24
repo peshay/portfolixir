@@ -320,7 +320,7 @@ describe("the tools' descriptions", () => {
   });
 
   // User story (E25 S7, G28; the review round, R1, R6; #1378 with ADR-0017's
-  // amendment of 2026-11-04):
+  // amendment of 2026-11-04; #894):
   // As the agent about to delete a tree, a category, a view or a plan, or to
   // store an entry or a policy rule,
   // I want the description to name everything one call removes or makes
@@ -332,6 +332,9 @@ describe("the tools' descriptions", () => {
   //   row the delete removes with them, and say that the journal keeps each
   //   removed row as its own delete; the journal tool says that a delete's
   //   after is null, and up to which release it was not.
+  // - Each delete that takes dry_run says that it then deletes nothing, and
+  //   answers what would go, per kind with the count and the ids, or the
+  //   refusal the delete would answer.
   // - Each append-only write says that what it adds is permanent; a rule's
   //   says since when, and that retiring is the only way to end it.
   // - The security create says that it reaches a provider.
@@ -383,6 +386,15 @@ describe("the tools' descriptions", () => {
 
   it("name what a call removes, replaces or makes permanent", () => {
     assertSays(removesOrKeeps);
+
+    for (const name of taking(allTools(), "dry_run")) {
+      assertSays({
+        [name]: {
+          "how to ask first":
+            /dry_run true deletes nothing: it answers would_remove \(count and ids per kind\) or the refusal/
+        }
+      });
+    }
 
     for (const { name, annotations } of allTools()) {
       if (annotations.readOnlyHint || annotations.destructiveHint) continue;
