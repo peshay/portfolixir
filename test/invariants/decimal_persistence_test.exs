@@ -1,90 +1,89 @@
 defmodule Portfolixir.Invariants.DecimalPersistenceTest do
-  use ExUnit.Case, async: true
+  use Portfolixir.DataCase, async: true
 
-  # User story:
-  # As a maintainer protecting financial integrity,
-  # I want a meta-test that fails when persisted data uses floats,
-  # so that ADR-0003 (Decimal for all financial values) cannot be regressed
-  # by a future schema field or migration column.
+  # User story (ADR-0003):
+  # As the operator whose figures reproduce from the records,
+  # I want no column of the database and no field of a schema to be a binary
+  # float,
+  # so that an amount reads back to the last digit it was recorded with.
   #
   # Acceptance criteria:
-  # - No Ecto schema declares a `:float` (or `:float`-typed array) field.
-  # - No migration declares a `:float` column type.
-  # - The scan is AST-based so display-layer float helpers (Decimal.to_float,
-  #   Float.round, is_float) never count as offenders.
+  # - The migrated database is asked, so a column counts however its migration
+  #   made it: a float of either width, `money`, which keeps cents only, or an
+  #   array of one fails.
+  # - The compiled schemas are asked, so a field counts whatever wrote it, in a
+  #   stored or an embedded schema, virtual ones and types of our own included.
+  # - How a value is computed on the way is `float_island_test.exs`'s.
 
-  @schema_sources Path.wildcard("lib/**/*.ex")
-  @migration_sources Path.wildcard("priv/repo/migrations/*.exs")
+  @binary_columns ~w(float4 float8 money _float4 _float8 _money)
 
-  test "no Ecto schema field is typed :float" do
-    offenders =
-      for path <- @schema_sources,
-          source = File.read!(path),
-          uses_ecto_schema?(source),
-          field <- float_fields(source) do
-        "#{path}: field #{inspect(field)} typed :float"
-      end
+  test "no column of the migrated database is a binary float" do
+    %{rows: columns} =
+      Repo.query!("""
+      SELECT table_name || '.' || column_name, udt_name
+      FROM information_schema.columns
+      WHERE table_schema = current_schema()
+      """)
 
-    assert offenders == [],
-           "Persisted schema fields must use :decimal, not :float (ADR-0003):\n" <>
-             Enum.join(offenders, "\n")
+    assert ["transactions.gross_amount", "numeric"] in columns, "the scan saw no amount"
+
+    floats = Enum.filter(columns, fn [_column, type] -> type in @binary_columns end)
+    assert floats == [], "a persisted figure is `numeric` (ADR-0003): #{inspect(floats)}"
   end
 
-  test "no migration column is typed :float" do
-    offenders =
-      for path <- @migration_sources,
-          source = File.read!(path),
-          column <- float_columns(source) do
-        "#{path}: column #{inspect(column)} typed :float"
-      end
+  test "no field of a schema is a float" do
+    fields = for schema <- schemas(), {name, type} <- fields(schema), do: {schema, name, type}
 
-    assert offenders == [],
-           "Migration columns must use :decimal, not :float (ADR-0003):\n" <>
-             Enum.join(offenders, "\n")
+    assert {Portfolixir.Ledger.Transaction, :gross_amount, :decimal} in fields,
+           "the scan saw no amount"
+
+    floats = Enum.filter(fields, fn {_schema, _name, type} -> float?(type) end)
+    assert floats == [], "a field with a figure is a `:decimal` (ADR-0003): #{inspect(floats)}"
   end
 
-  defp uses_ecto_schema?(source), do: source =~ "use Ecto.Schema"
-
-  # Collect the names of any `field(name, :float, ...)` declarations, including
-  # `{:array, :float}` element types.
-  defp float_fields(source) do
-    source
-    |> Code.string_to_quoted!()
-    |> collect(fn
-      {:field, _meta, [name | type_and_opts]} ->
-        if float_type?(type_and_opts), do: [name], else: []
-
-      _other ->
-        []
-    end)
+  test "a float is known in a list, in a map and behind a type of our own" do
+    for {type, float?} <- [
+          {:float, true},
+          {{:array, :float}, true},
+          {{:array, {:array, :float}}, true},
+          {{:map, :float}, true},
+          {__MODULE__.Rounded, true},
+          {{:array, __MODULE__.Rounded}, true},
+          {:decimal, false},
+          {{:array, :decimal}, false},
+          {:map, false}
+        ] do
+      assert float?(type) == float?, inspect(type)
+    end
   end
 
-  # Collect the names of any `add(name, :float, ...)` or
-  # `modify(name, :float, ...)` migration columns, including arrays of float.
-  defp float_columns(source) do
-    source
-    |> Code.string_to_quoted!()
-    |> collect(fn
-      {op, _meta, [name | type_and_opts]} when op in [:add, :modify] ->
-        if float_type?(type_and_opts), do: [name], else: []
-
-      _other ->
-        []
-    end)
+  defmodule Rounded do
+    @moduledoc false
+    use Ecto.Type
+    def type, do: :float
+    def cast(value), do: {:ok, value}
+    def load(value), do: {:ok, value}
+    def dump(value), do: {:ok, value}
   end
 
-  defp float_type?([:float | _opts]), do: true
-  defp float_type?([{:array, _meta, [:float]} | _opts]), do: true
-  defp float_type?([{:{}, _meta, [:array, :float]} | _opts]), do: true
-  defp float_type?(_type_and_opts), do: false
+  defp schemas do
+    {:ok, modules} = :application.get_key(:portfolixir, :modules)
 
-  # Walk an AST, applying `matcher` to every node and concatenating its lists.
-  defp collect(ast, matcher) do
-    {_ast, acc} =
-      Macro.prewalk(ast, [], fn node, acc ->
-        {node, matcher.(node) ++ acc}
-      end)
-
-    acc
+    Enum.filter(
+      modules,
+      &(Code.ensure_loaded?(&1) and function_exported?(&1, :__schema__, 1))
+    )
   end
+
+  defp fields(schema) do
+    for {names, type} <- [fields: :type, virtual_fields: :virtual_type],
+        name <- schema.__schema__(names),
+        do: {name, schema.__schema__(type, name)}
+  end
+
+  # What Ecto stores a type as, a list's and a map's by what they hold.
+  defp float?(type), do: type |> Ecto.Type.type() |> holds_a_float?()
+
+  defp holds_a_float?({_list_or_map, type}), do: holds_a_float?(type)
+  defp holds_a_float?(type), do: type == :float
 end
