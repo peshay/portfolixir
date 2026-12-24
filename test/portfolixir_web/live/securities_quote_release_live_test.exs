@@ -9,7 +9,9 @@ defmodule PortfolixirWeb.SecuritiesQuoteReleaseLiveTest do
 
   import Ecto.Query
   import Phoenix.LiveViewTest
-  import Portfolixir.WorldFixtures, only: [create_security!: 1]
+
+  import Portfolixir.WorldFixtures,
+    only: [create_security!: 1, merge_security!: 3, put_quote!: 3]
 
   alias Portfolixir.Actor
   alias Portfolixir.Catalog
@@ -20,7 +22,6 @@ defmodule PortfolixirWeb.SecuritiesQuoteReleaseLiveTest do
   alias Portfolixir.Catalog.QuoteSync.Yahoo
   alias Portfolixir.Clock
   alias Portfolixir.Journal.Entry
-  alias Portfolixir.Lifecycle
   alias Portfolixir.Repo
   alias Portfolixir.SingleFlight
 
@@ -488,26 +489,24 @@ defmodule PortfolixirWeb.SecuritiesQuoteReleaseLiveTest do
   #
   # Acceptance criteria:
   # - Clicking "Freigeben…" for a security merged away since the page showed
-  #   it opens no dialog and patches to the survivor with its merged notice.
+  #   it opens no dialog and patches to the survivor with its merged notice,
+  #   with a chip of the list active too (security review 2026-10-12, H16).
   test "Release… on a security merged away meanwhile follows the merge", ctx do
-    # The same name, so the merge resolves the source's stored identity.
-    target = create_security!(name: "Meridian Global Equity ETF", ticker: nil)
-    {:ok, view, _html} = quotes_tab(ctx.conn, ctx.security)
+    for {name, chip} <- [{"Synthetic Fund", ""}, {"Synthetic Merge Fund", "&cur[]=EUR"}] do
+      # The same name, so the merge resolves the source's stored identity.
+      [source, target] = for _twin <- 1..2, do: create_security!(name: name, ticker: nil)
 
-    {:ok, preview} = Lifecycle.preview_security_merge(ctx.security.id, target.id)
+      put_quote!(source, ctx.day.(-3), "100")
+      {:ok, view, _html} = live(ctx.conn, "/securities/#{source.id}?tab=quotes" <> chip)
+      merge_security!(source, target, Actor.api_token_rw("synthetic"))
 
-    {:ok, _record, :applied} =
-      Lifecycle.merge_security(Actor.api_token_rw("synthetic"), ctx.security.id, target.id, %{
-        plan_digest: preview.plan_digest,
-        collapse_key_equal: false
-      })
+      view |> element("[data-role='release-manual-quotes']") |> render_click()
 
-    view |> element("[data-role='release-manual-quotes']") |> render_click()
-
-    assert_patch(view)
-    refute has_element?(view, "#quote-release-dialog")
-    assert has_element?(view, "#security-row-#{target.id}.is-selected")
-    assert has_element?(view, "#security-detail-pane [data-role='merged-notice']")
+      assert_patch(view)
+      refute has_element?(view, "#quote-release-dialog"), "chip: #{chip}"
+      assert has_element?(view, "#security-row-#{target.id}.is-selected"), "chip: #{chip}"
+      assert has_element?(view, "#security-detail-pane [data-role='merged-notice']")
+    end
   end
 
   # User story:

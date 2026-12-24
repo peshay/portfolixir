@@ -4,87 +4,24 @@ defmodule PortfolixirWeb.StoredNamesIsolatedTest do
   # into an action result or a heading is isolated in `<bdi>`, so a direction
   # control a name stored before the refusal still carries — or a
   # right-to-left name — reorders at most the name, never the app's words
-  # after it. An ordinary name reads exactly as before.
+  # after it. An ordinary name reads exactly as before. The markup itself is
+  # StoredText.isolate/2's (stored_text_sentence_test.exs).
   use PortfolixirWeb.ConnCase, async: true
 
-  import Ecto.Query
   import Phoenix.LiveViewTest
 
   import Portfolixir.WorldFixtures,
     only: [base_world: 1, create_security!: 1, put_quote!: 3]
 
+  import PortfolixirWeb.PageHelpers, only: [text: 2]
+  import PortfolixirWeb.PreferenceCookieHelpers, only: [german: 1]
+
   alias Portfolixir.Actor
   alias Portfolixir.Buckets
-  alias Portfolixir.Catalog.Security
   alias Portfolixir.Portfolios
-  alias Portfolixir.Portfolios.SecuritiesAccount
-  alias Portfolixir.Repo
-  alias PortfolixirWeb.StoredText
+  alias Portfolixir.StoredRows
 
   defp rlo, do: <<0x202E::utf8>>
-
-  defp german(conn),
-    do:
-      PortfolixirWeb.PreferenceCookieHelpers.put_preference_cookie(
-        conn,
-        "portfolixir_locale",
-        "de"
-      )
-
-  # A name as the tables held it before the refusal: written straight to the
-  # table, with the journal's actor set so its guard lets it through.
-  defp legacy_name!(schema, id, name) do
-    {:ok, _} =
-      Repo.transaction(fn ->
-        Repo.query!("SELECT set_config('portfolixir.journal_actor', 'system_job', true)")
-        Repo.update_all(from(r in schema, where: r.id == ^id), set: [name: name])
-      end)
-
-    :ok
-  end
-
-  defp html(markup), do: Phoenix.HTML.safe_to_string(markup)
-
-  defp text(view, selector) do
-    view
-    |> element(selector)
-    |> render()
-    |> Floki.parse_fragment!()
-    |> Floki.text()
-    |> String.split()
-    |> Enum.join(" ")
-  end
-
-  describe "StoredText.isolate/2" do
-    test "sets each stored value in its own <bdi> and escapes the rest" do
-      translated =
-        "Merged %{source} into %{target}: <b>2</b> moved."
-        |> String.replace("%{source}", StoredText.slot(:source))
-        |> String.replace("%{target}", StoredText.slot(:target))
-
-      assert html(StoredText.isolate(translated, source: "Depot <2>", target: "Depot & 1")) ==
-               "Merged <bdi>Depot &lt;2&gt;</bdi> into <bdi>Depot &amp; 1</bdi>: &lt;b&gt;2&lt;/b&gt; moved."
-    end
-
-    test "takes safe markup as it is, and a link isolates its label" do
-      link = StoredText.link("/securities/7?x=1&y=2", "Meridian · XS0000000001")
-
-      assert html(StoredText.isolate("in " <> StoredText.slot(:target), target: link)) ==
-               ~s(in <a href="/securities/7?x=1&amp;y=2"><bdi>Meridian · XS0000000001</bdi></a>)
-
-      assert html(StoredText.isolate("no slot", name: "x")) == "no slot"
-      assert html(StoredText.bdi("a" <> rlo() <> "b")) == "<bdi>a" <> rlo() <> "b</bdi>"
-    end
-
-    # The moduledoc's contract: a slot without a stored value is left out,
-    # never printed as its NUL-delimited key and never an empty <bdi>.
-    test "leaves out a slot that has no stored value" do
-      translated = "Merged " <> StoredText.slot(:source) <> " into " <> StoredText.slot(:target)
-
-      assert html(StoredText.isolate(translated, target: "Depot 1")) ==
-               "Merged  into <bdi>Depot 1</bdi>"
-    end
-  end
 
   # User story (#968; pick H8.8, board 08-dialogs-copy):
   # As the operator acting on a security whose name was stored before the
@@ -101,7 +38,7 @@ defmodule PortfolixirWeb.StoredNamesIsolatedTest do
   test "the securities page's results isolate the name", %{conn: conn} do
     legacy = create_security!(name: "Nordwind Industrie AG", ticker: "NWI")
     stored = "Nordwind " <> rlo() <> "Industrie AG"
-    legacy_name!(Security, legacy.id, stored)
+    StoredRows.overwrite!(legacy, name: stored)
     plain = create_security!(name: "Helios Solar Systems SE", ticker: "HSS")
 
     {:ok, view, _html} = live(german(conn), "/securities")
@@ -134,7 +71,7 @@ defmodule PortfolixirWeb.StoredNamesIsolatedTest do
   test "dialog headings isolate the stored name", %{conn: conn} do
     world = base_world(name: "Kopf", depot_name: "Depot 1", cash_name: "Giro")
     stored = "Depot " <> rlo() <> "Nord"
-    legacy_name!(SecuritiesAccount, world.depot.id, stored)
+    StoredRows.overwrite!(world.depot, name: stored)
 
     {:ok, view, _html} = live(german(conn), "/portfolios")
 

@@ -13,6 +13,8 @@ defmodule PortfolixirWeb.SecuritiesContextMenuTest do
   # - Edit dispatches the form dialog directly into the confirm step with the
   #   editing security assigned.
   # - Retire toggles the `is_retired` flag.
+  # - Mark as benchmark toggles the `is_benchmark` flag and says so, and a
+  #   booking is then not offered the security.
   # - Copy emits a `push_event("copy-to-clipboard", %{text: ...})`.
   # - Delete on a security without transactions removes it.
   # - Delete on a security referenced by transactions surfaces a blocked
@@ -156,6 +158,49 @@ defmodule PortfolixirWeb.SecuritiesContextMenuTest do
     |> render_click()
 
     refute Repo.get!(Security, sec.id).is_retired
+  end
+
+  # User story (#572, ADR-0046 §1 — the human half of the flag):
+  # As a local portfolio maintainer,
+  # I want to mark a security as a benchmark from its row menu, and never be
+  # offered it in a booking form,
+  # so that an index ETF I only compare against cannot be booked by accident
+  # and the flag is mine to set without the API.
+  test "Mark as benchmark toggles is_benchmark and takes it off the booking form",
+       %{conn: conn} do
+    Portfolixir.WorldFixtures.base_world(name: "Solo")
+    index = create_security!(%{name: "Index Proxy ETF", ticker_symbol: "IDXP", isin: nil})
+    create_security!(%{name: "Bookable Co", ticker_symbol: "BOOK", isin: nil})
+    {:ok, view, _html} = live(conn, "/securities")
+
+    toggle = fn label ->
+      view
+      |> element(
+        ~s(#securities-table button[phx-click="open_row_menu"][phx-value-id="#{index.id}"])
+      )
+      |> render_click()
+
+      view |> element("#row-menu-#{index.id} button[role='menuitem']", label) |> render_click()
+    end
+
+    toggle.("Mark as benchmark")
+    assert Repo.get!(Security, index.id).is_benchmark
+    assert has_element?(view, "#securities-action-result", "Marked Index Proxy ETF as benchmark")
+
+    {:ok, booking, _html} = live(conn, "/transactions")
+    booking |> element("#open-booking") |> render_click()
+    offered = "#transaction-form select[name='transaction[security_id]'] option"
+    assert has_element?(booking, offered, "Bookable Co")
+    refute has_element?(booking, offered, "Index Proxy ETF")
+
+    toggle.("Unmark benchmark")
+    refute Repo.get!(Security, index.id).is_benchmark
+
+    assert has_element?(
+             view,
+             "#securities-action-result",
+             "Index Proxy ETF is no longer a benchmark"
+           )
   end
 
   test "Copy ISIN emits a copy-to-clipboard event with the ISIN", %{conn: conn} do

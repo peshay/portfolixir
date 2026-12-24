@@ -64,4 +64,25 @@ defmodule PortfolixirWeb.LiveParamTest do
     assert LiveParam.map(["a"]) == %{}
     assert LiveParam.map(~D[2026-01-01]) == %{}
   end
+
+  # User story (security review 2026-10-12, H16):
+  # As the operator following an old link to a security a merge took away,
+  # I want the redirect to keep what the link asked for,
+  # so that a bookmark of a filtered list never ends on an error page,
+  # whatever its query holds.
+  test "carried/1 keeps what a query can write and drops the rest" do
+    for {row, params, pairs} <- [
+          {"a string", %{"tab" => "chart"}, [{"tab", "chart"}]},
+          {"a list, one pair per string", %{"cur" => ["EUR", "USD"]},
+           [{"cur[]", "EUR"}, {"cur[]", "USD"}]},
+          {"a list's strings alone", %{"cur" => [1, "EUR", %{"a" => "1"}]}, [{"cur[]", "EUR"}]},
+          {"a map", %{"f" => %{"a" => "1"}}, []},
+          {"a number", %{"page" => 2}, []},
+          {"several, by key", %{"tab" => "chart", "f" => %{}, "cur" => ["EUR"]},
+           [{"cur[]", "EUR"}, {"tab", "chart"}]},
+          {"no parameters", :not_mounted_at_router, []}
+        ] do
+      assert LiveParam.carried(params) == pairs, row
+    end
+  end
 end

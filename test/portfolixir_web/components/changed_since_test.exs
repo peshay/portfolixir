@@ -30,4 +30,21 @@ defmodule PortfolixirWeb.ChangedSinceTest do
       if since, do: assert(since.raw == params["since"], row)
     end
   end
+
+  # User story (Sprint 19 U3 review, finding 3):
+  # As a German-speaking operator who narrowed a list to what changed since
+  # a day,
+  # I want the note that says so to name the day as DD.MM.YYYY,
+  # so that "Geändert seit 2026-09-30 (UTC)" stops being the one ISO date on
+  # the page; a full instant an agent's link carries is said as given.
+  test "cut_label/1 names a day in the page's language and an instant as given" do
+    for {row, locale, raw, label} <- [
+          {"a day, in German", "de", "2026-09-30", "30.09.2026"},
+          {"a day, in English", "en", "2026-09-30", "2026-09-30"},
+          {"an instant, in German", "de", "2026-09-30T12:00:00Z", "2026-09-30T12:00:00Z"}
+        ] do
+      read = fn -> ChangedSince.cut_label(%{raw: raw}) end
+      assert Gettext.with_locale(PortfolixirWeb.Gettext, locale, read) == label, row
+    end
+  end
 end

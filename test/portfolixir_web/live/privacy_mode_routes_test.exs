@@ -246,6 +246,9 @@ defmodule PortfolixirWeb.PrivacyModeRoutesTest do
   #   a filter, reached from its own bar.
   # - No page's text names an amount or a quantity, and none draws a hidden
   #   figure as its stand-in text instead of the bar.
+  # - The Diagramm tab and the Übersicht draw a kept note's pin and name no
+  #   amount; switched off by „Notizen“, they draw none and still name no
+  #   amount (S28 N9, ADR-0056 A2).
   # - #1474 (Sprint 31 M5): each address is requested over HTTP once, its
   #   connected render joining that response as a browser does, and the
   #   stack's views are patched into the page open for the same view and
@@ -334,6 +337,21 @@ defmodule PortfolixirWeb.PrivacyModeRoutesTest do
     end
 
     # --- Sprint 28 S6 lens end ---
+
+    # The pages above drew the kept note's pin; its toggle is a click, no
+    # address, so the walk does not reach the chart without it.
+    for {path, toggle, scope} <- [
+          {"/securities/#{ctx.next.id}?tab=chart", "#toggle-notes", "#detail-tab-panel-chart"},
+          {"/securities/#{ctx.next.id}", "#toggle-notes-overview", ".overview-chart"}
+        ] do
+      assert path in visited, path
+      {:ok, view, _html} = live(masked_conn(), path)
+      assert has_element?(view, scope <> " g.note-pin"), "#{path} draws no note pin"
+
+      view |> element(toggle) |> render_click()
+      refute has_element?(view, scope <> " g.note-pin"), path
+      refute_amounts(path <> " (notes off)", render(view))
+    end
   end
 
   # --- Sprint 28 S6 lens begin ---
@@ -363,35 +381,6 @@ defmodule PortfolixirWeb.PrivacyModeRoutesTest do
   end
 
   # --- Sprint 28 S6 lens end ---
-
-  # --- S28 N9 begin ---
-  # User story (S28 N9; ADR-0056 A2; plan N9: "its backstop and leak walk
-  # cover the new states"):
-  # As the owner who trusts the privacy mode's gate,
-  # I want the chart's note pins, and the chart with them switched off, read
-  # by the backstop like every page,
-  # so that a pin can never carry an amount past the mode.
-  #
-  # Acceptance criteria:
-  # - With the privacy mode on, the Diagramm tab and the Übersicht draw the
-  #   kept note's pin and name no amount; switched off by „Notizen“, they
-  #   draw none and still name no amount.
-  test "the chart's note pins and their toggle name no amount with the privacy mode on", ctx do
-    for {path, toggle, scope} <- [
-          {"/securities/#{ctx.next.id}?tab=chart", "#toggle-notes", "#detail-tab-panel-chart"},
-          {"/securities/#{ctx.next.id}", "#toggle-notes-overview", ".overview-chart"}
-        ] do
-      {:ok, view, html} = live(masked_conn(), path)
-      assert html =~ "note-pin", "#{path} draws no note pin"
-      refute_amounts(path, render(view))
-
-      view |> element(toggle) |> render_click()
-      refute has_element?(view, scope <> " g.note-pin")
-      refute_amounts(path <> " (notes off)", render(view))
-    end
-  end
-
-  # --- S28 N9 end ---
 
   defp shell_paths(ctx) do
     PortfolixirWeb.Router.__routes__()
