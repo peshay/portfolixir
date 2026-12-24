@@ -20,11 +20,14 @@ defmodule PortfolixirWeb.SocketCrashReport do
   every frame's arguments are cut to their arity; and a failed match (a
   `MatchError`, `CaseClauseError`, `WithClauseError`, `TryClauseError`,
   `KeyError`, `BadMapError`, `BadBooleanError`, `BadStructError` or
-  `BadFunctionError`) prints the value it could not match, so that value is
-  replaced by `#Withheld<not logged>`. The same holds for every GenServer's
-  crash report, a page's or not, and for a task's (a page's `start_async/3`),
-  whose arguments are withheld too. The crash, its exception and its stack
-  stay in the log.
+  `BadFunctionError`), a protocol without an implementation for a value and a
+  function called with the wrong number of arguments print what they failed
+  on, so that is replaced by `#Withheld<not logged>`. The runtime's own form
+  of an error, a tuple, keeps its atoms and nothing else, whichever error it
+  is, and so does a call to another process that ended in an exit. The same
+  holds for every GenServer's crash report, a page's or not, and for a task's
+  (a page's `start_async/3`), whose arguments are withheld too. The crash,
+  its exception and its stack stay in the log.
 
   The release installs it at boot (`:redact_socket_crash_reports` in
   `config/prod.exs`, `Portfolixir.Application.after_start/0`); development
@@ -48,7 +51,6 @@ defmodule PortfolixirWeb.SocketCrashReport do
     CaseClauseError,
     WithClauseError,
     TryClauseError,
-    KeyError,
     BadMapError,
     BadBooleanError,
     BadStructError,
@@ -105,31 +107,50 @@ defmodule PortfolixirWeb.SocketCrashReport do
 
   def filter(_event, _extra), do: :ignore
 
-  # A FunctionClauseError (and an error raised inside a BIF) carries the
-  # call's arguments in its top stack frame instead of the arity: for a page
-  # that is the event's values and the socket's assigns (#1256). The frame
-  # keeps its module, function, arity and location. A failed match carries
-  # the value it failed on.
-  defp without_values({%FunctionClauseError{} = error, stack}) when is_list(stack),
-    do: {%{error | args: nil}, frames_without_args(stack)}
+  # A reason is an error and its stack, or an exit's reason alone. A
+  # FunctionClauseError (and an error raised inside a BIF) carries the call's
+  # arguments in its top stack frame instead of the arity: for a page that is
+  # the event's values and the socket's assigns (#1256). The frame keeps its
+  # module, function, arity and location.
+  defp without_values({reason, stack}) when is_list(stack),
+    do: {without_value(reason), frames_without_args(stack)}
 
-  defp without_values({%module{term: _} = error, stack})
-       when module in @with_term and is_list(stack),
-       do: {%{error | term: %Withheld{}}, frames_without_args(stack)}
+  defp without_values(reason), do: without_value(reason)
+
+  # A call to another process that ended in an exit: why, and the call.
+  defp without_value({why, {module, function, args}})
+       when is_atom(module) and is_atom(function) and is_list(args),
+       do: {without_values(why), {module, function, Enum.map(args, &withheld/1)}}
+
+  defp without_value(%FunctionClauseError{} = error), do: %{error | args: nil}
+
+  defp without_value(%BadArityError{args: args} = error),
+    do: %{error | args: withheld_args(args)}
+
+  defp without_value(%Protocol.UndefinedError{} = error), do: %{error | value: %Withheld{}}
+
+  defp without_value(%KeyError{key: key} = error),
+    do: %{error | key: withheld(key), term: %Withheld{}}
+
+  defp without_value(%module{term: _} = error) when module in @with_term,
+    do: %{error | term: %Withheld{}}
 
   # The same failures as the runtime raises them, before Elixir names them:
-  # the form a process's crash report carries.
-  defp without_values({{tag, _value}, stack})
-       when tag in [:badmatch, :case_clause, :try_clause, :badmap, :badfun] and is_list(stack),
-       do: {{tag, %Withheld{}}, frames_without_args(stack)}
+  # the form a process's crash report carries. Every such tuple names its kind
+  # first and carries values after it, so none has to be listed: what is no
+  # atom is withheld, whichever kind it is.
+  defp without_value({:badarity, {function, args}}) when is_list(args),
+    do: {:badarity, {function, withheld_args(args)}}
 
-  defp without_values({{:badkey, key, _map}, stack}) when is_list(stack),
-    do: {{:badkey, key, %Withheld{}}, frames_without_args(stack)}
+  defp without_value(reason) when is_tuple(reason) and is_atom(elem(reason, 0)) do
+    reason |> Tuple.to_list() |> Enum.map(&withheld/1) |> List.to_tuple()
+  end
 
-  defp without_values({reason, stack}) when is_list(stack),
-    do: {reason, frames_without_args(stack)}
+  defp without_value(reason), do: reason
 
-  defp without_values(reason), do: reason
+  # An atom is a name of the code's own: nothing typed ever becomes one.
+  defp withheld(name) when is_atom(name), do: name
+  defp withheld(_value), do: %Withheld{}
 
   defp frames_without_args(stack) do
     Enum.map(stack, fn
