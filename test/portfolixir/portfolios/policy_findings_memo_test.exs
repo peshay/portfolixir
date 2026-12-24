@@ -1,12 +1,20 @@
 defmodule Portfolixir.Portfolios.PolicyFindingsMemoTest do
   # The derived layer is off in config/test.exs, so every other findings test
   # reads through `compute` and none of them exercises the memo's key. This
-  # file switches it on, as production runs it (the closing act's correctness
-  # and edge-case hunters found the gap).
+  # file switches it on, as production runs it. Not async: the layer's switch
+  # and its memo are the VM's.
   use Portfolixir.DataCase, async: false
 
   import Portfolixir.WorldFixtures,
-    only: [base_world: 1, buy!: 3, create_security!: 1, deposit!: 3, deposit!: 4, put_quote!: 3]
+    only: [
+      base_world: 1,
+      buy!: 3,
+      create_security!: 1,
+      deposit!: 3,
+      deposit!: 4,
+      policy_rule!: 4,
+      put_quote!: 3
+    ]
 
   alias Portfolixir.Actor
   alias Portfolixir.Buckets
@@ -36,7 +44,7 @@ defmodule Portfolixir.Portfolios.PolicyFindingsMemoTest do
     {:ok, only_alpha} = Buckets.create_bucket(Actor.owner_ui(), %{name: "Only Alpha"})
     :ok = Buckets.set_position_override(Actor.owner_ui(), world.depot, alpha, [only_alpha.id])
 
-    %{world: world, only_alpha: only_alpha}
+    %{world: world, alpha: alpha, only_alpha: only_alpha}
   end
 
   # User story (ADR-0049 §5, ADR-0039):
@@ -103,6 +111,43 @@ defmodule Portfolixir.Portfolios.PolicyFindingsMemoTest do
 
     widened = PolicyFindings.for_portfolio(world.portfolio.id, view: view.id)
     assert %{state: :ok} = Enum.find(widened.findings, &(&1.rule_id == context_rule.id))
+  end
+
+  # User story (ADR-0049 §5):
+  # As the operator raising a cap,
+  # I want the next findings read to evaluate the new line,
+  # so that no answer kept from before the edit calls it breached.
+  #
+  # Acceptance criteria:
+  # - With the derived layer on, a cap raised from 10 % to 25 % is evaluated
+  #   on the very next read (Alpha is 20 %).
+  test "an edited rule is evaluated on the next read, never from the memo",
+       %{world: world, alpha: alpha} do
+    cap = fn threshold, from ->
+      %{
+        subject_type: "security",
+        security_id: alpha.id,
+        measure: "weight",
+        kind: "cap",
+        threshold: threshold,
+        severity: "hard",
+        valid_from: from
+      }
+    end
+
+    three_days_ago = Date.add(today(), -3)
+
+    rule =
+      policy_rule!(world, "Single name at most 10 %", cap.("10", three_days_ago),
+        today: three_days_ago
+      )
+
+    assert %{state: :breached} = finding(world.portfolio.id, rule)
+
+    {:ok, _raised} = PolicyRules.add_version(Actor.owner_ui(), rule, cap.("25", today()))
+
+    assert %{state: :ok, threshold: threshold} = finding(world.portfolio.id, rule)
+    assert Decimal.equal?(threshold, Decimal.new("25"))
   end
 
   # A holder portfolio: Gamma, never quoted, bought once at 100, beside Delta,

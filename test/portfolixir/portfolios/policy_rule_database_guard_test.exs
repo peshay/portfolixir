@@ -1,115 +1,123 @@
 defmodule Portfolixir.Portfolios.PolicyRuleDatabaseGuardTest do
-  # E25 S6 (#891), F51, decision T-3: the database's own guard on the policy
-  # tables was narrower than ADR-0049 §4 states. It refused a change to a
-  # version in force, but not a change to a scheduled version's start, rule
-  # or predicate, not a change to a rule's context, and not a TRUNCATE of
-  # either table. A new migration extends the update guard to every
-  # version's identity, predicate and start date, guards the rule's identity
-  # and context, and refuses TRUNCATE on both tables. No insert trigger
-  # (T-3): the bounded date and the context's refusal are the two layers on
-  # the insert side.
+  # ADR-0049 §4 at the database: what no write around the context may change
+  # of a version or of a rule. No trigger guards the insert: the bounded date
+  # and the context's refusal are the two layers there. The refusals of a
+  # version's predicate and of its delete once it is in force, and of two
+  # versions that overlap, are policy_rules_test.exs.
   #
   # async: false — a TRUNCATE takes a lock on the table that every
   # concurrent policy-rule test would wait on until this test ends.
   use Portfolixir.DataCase, async: false
 
-  import Portfolixir.WorldFixtures, only: [base_world: 1, create_security!: 1]
+  import Portfolixir.StoredRows, only: [store_past_changeset!: 1, under_actor!: 1]
 
-  alias Portfolixir.Actor
+  import Portfolixir.WorldFixtures,
+    only: [base_world: 1, create_security!: 1, day: 1, policy_rule!: 3, view!: 2]
+
   alias Portfolixir.Portfolios.PolicyRules
-
-  defp today, do: Portfolixir.Clock.today()
-
-  defp weight_cap(security, attrs) do
-    Map.merge(
-      %{
-        subject_type: "security",
-        security_id: security.id,
-        measure: "weight",
-        kind: "cap",
-        threshold: "10",
-        severity: "hard"
-      },
-      attrs
-    )
-  end
-
-  defp rule!(portfolio, security, attrs \\ %{}) do
-    {:ok, rule} =
-      PolicyRules.create_rule(Actor.owner_ui(), %{
-        portfolio_id: portfolio.id,
-        name: "Single name at most 10 %",
-        version: weight_cap(security, attrs)
-      })
-
-    rule
-  end
-
-  # A raw statement with the journal actor set, so the journal guard is not
-  # what refuses it; the rolled-back savepoint keeps the sandbox usable.
-  defp raw(sql, params) do
-    Repo.transaction(fn ->
-      Repo.query!("SELECT set_config('portfolixir.journal_actor', 'owner_ui', true)")
-      Repo.query!(sql, params)
-    end)
-  end
-
-  defp assert_restricted(sql, params \\ []) do
-    error = assert_raise Postgrex.Error, fn -> raw(sql, params) end
-    assert error.postgres.code == :restrict_violation, "#{sql} failed with #{inspect(error)}"
-  end
+  alias Portfolixir.Portfolios.PolicyRuleVersion
 
   setup do
     world = base_world(name: "Guard Portfolio")
-    other = base_world(name: "Other Guard Portfolio")
     security = create_security!(name: "Fjord Guard Energy ASA", ticker: "FGE")
-    %{world: world, other: other, security: security}
+    %{world: world, security: security}
   end
+
+  defp rule!(world, security, valid_from) do
+    policy_rule!(world, "Single name at most 10 %", %{
+      subject_type: "security",
+      security_id: security.id,
+      measure: "weight",
+      kind: "cap",
+      threshold: "10",
+      severity: "hard",
+      valid_from: valid_from
+    })
+  end
+
+  # A version whose period an earlier write left, days ago.
+  defp past_version!(rule, security, valid_from, valid_until) do
+    store_past_changeset!(%PolicyRuleVersion{
+      policy_rule_id: rule.id,
+      subject_type: :security,
+      security_id: security.id,
+      measure: :weight,
+      kind: :cap,
+      threshold: Decimal.new("10"),
+      severity: :hard,
+      valid_from: valid_from,
+      valid_until: valid_until
+    })
+  end
+
+  # What the database answers to a raw statement whose journal actor is set,
+  # so the journal guard is not what refuses it: `:written`, or the code and
+  # the message of the refusal.
+  defp raw(sql, params \\ []) do
+    under_actor!(fn -> Repo.query!(sql, params) end)
+    :written
+  rescue
+    error in Postgrex.Error -> {error.postgres.code, error.postgres.message}
+  end
+
+  defp set(table, id, column, value) do
+    raw("UPDATE #{table} SET #{column} = $2 WHERE id = $1", [id, value])
+  end
+
+  # `:refused` for the restriction whose message says `said`; anything else as
+  # it was answered.
+  defp refusal({:restrict_violation, message} = answer, said),
+    do: if(message =~ said, do: :refused, else: answer)
+
+  defp refusal(answer, _said), do: answer
 
   # User story:
   # As the operator relying on "what was the standard on date D" being a
   # read,
-  # I want the database itself to refuse a raw write that moves a scheduled
-  # version into the past, onto another rule, or to another predicate,
+  # I want the database itself to refuse a raw write that moves a version
+  # into another period, onto another rule, or to another predicate,
   # so that no path around the context can backdate or re-parent a standard.
   #
   # Acceptance criteria:
   # - A raw UPDATE of a scheduled version's valid_from, policy_rule_id, id or
   #   predicate raises restrict_violation.
-  # - Its valid_until and updated_at stay writable: that is how the context
-  #   closes a version.
-  test "a raw update of a scheduled version's identity, predicate or start is refused",
+  # - So does one that moves the end of a version closed days ago, or that
+  #   closes the version in force on a day long past.
+  # - A scheduled version's valid_until and updated_at stay writable: that is
+  #   how the context closes a version.
+  test "a raw update of a version's identity, predicate or past period is refused",
        %{world: world, security: security} do
-    rule = rule!(world.portfolio, security, %{valid_from: Date.add(today(), 30)})
-    other_rule = rule!(world.portfolio, security, %{valid_from: Date.add(today(), 60)})
-    [version] = PolicyRules.get_rule(rule.id).versions
+    scheduled_rule = rule!(world, security, day(30))
+    other_rule = rule!(world, security, day(60))
+    [scheduled] = PolicyRules.get_rule(scheduled_rule.id).versions
 
-    assert_restricted("UPDATE policy_rule_versions SET valid_from = $1 WHERE id = $2", [
-      Date.add(today(), -400),
-      version.id
-    ])
+    edited = rule!(world, security, day(90))
+    closed = past_version!(edited, security, day(-30), day(-10))
+    open = past_version!(edited, security, day(-9), day(60))
 
-    assert_restricted("UPDATE policy_rule_versions SET policy_rule_id = $1 WHERE id = $2", [
-      other_rule.id,
-      version.id
-    ])
+    fixed = "identity, predicate and start never change"
 
-    assert_restricted("UPDATE policy_rule_versions SET id = id + 1000000 WHERE id = $1", [
-      version.id
-    ])
+    rows = [
+      {"a scheduled version's start", scheduled, "valid_from", day(-400), fixed},
+      {"its rule", scheduled, "policy_rule_id", other_rule.id, fixed},
+      {"its id", scheduled, "id", scheduled.id + 1_000_000, fixed},
+      {"its line", scheduled, "threshold", Decimal.new("12"), fixed},
+      {"a closed version's end", closed, "valid_until", day(-9), "closed period"},
+      {"a closed version opened again", closed, "valid_until", nil, "closed period"},
+      {"the end of the version in force", open, "valid_until", day(-4), "backdated end"}
+    ]
 
-    assert_restricted("UPDATE policy_rule_versions SET threshold = 12 WHERE id = $1", [
-      version.id
-    ])
+    got =
+      for {name, %{id: id}, column, value, said} <- rows do
+        {name, refusal(set("policy_rule_versions", id, column, value), said)}
+      end
 
-    assert {:ok, _} =
-             raw("UPDATE policy_rule_versions SET valid_until = $1 WHERE id = $2", [
-               Date.add(today(), 90),
-               version.id
-             ])
+    assert got == for({name, _version, _column, _value, _said} <- rows, do: {name, :refused})
 
-    assert {:ok, _} =
-             raw("UPDATE policy_rule_versions SET updated_at = now() WHERE id = $1", [version.id])
+    assert set("policy_rule_versions", scheduled.id, "valid_until", day(90)) == :written
+
+    assert set("policy_rule_versions", scheduled.id, "updated_at", ~N[2026-01-02 03:04:05]) ==
+             :written
   end
 
   # User story:
@@ -122,20 +130,22 @@ defmodule Portfolixir.Portfolios.PolicyRuleDatabaseGuardTest do
   # - A raw UPDATE of a rule's portfolio_id, view_id or id raises
   #   restrict_violation; its name stays writable (the rename).
   test "a raw update of a rule's identity or context is refused, its name is not",
-       %{world: world, other: other, security: security} do
-    rule = rule!(world.portfolio, security)
+       %{world: world, security: security} do
+    rule = rule!(world, security, day(0))
 
-    assert_restricted("UPDATE policy_rules SET portfolio_id = $1 WHERE id = $2", [
-      other.portfolio.id,
-      rule.id
-    ])
+    rows = [
+      {"portfolio_id", base_world(name: "Other Guard Portfolio").portfolio.id},
+      {"view_id", view!("Guard view", :all).id},
+      {"id", rule.id + 1_000_000}
+    ]
 
-    {:ok, view} = Portfolixir.Buckets.create_view(Actor.owner_ui(), %{name: "Guard view"})
+    got =
+      for {column, value} <- rows do
+        {column, refusal(set("policy_rules", rule.id, column, value), "context never change")}
+      end
 
-    assert_restricted("UPDATE policy_rules SET view_id = $1 WHERE id = $2", [view.id, rule.id])
-    assert_restricted("UPDATE policy_rules SET id = id + 1000000 WHERE id = $1", [rule.id])
-
-    assert {:ok, _} = raw("UPDATE policy_rules SET name = 'Renamed' WHERE id = $1", [rule.id])
+    assert got == for({column, _value} <- rows, do: {column, :refused})
+    assert set("policy_rules", rule.id, "name", "Renamed") == :written
   end
 
   # User story:
@@ -148,10 +158,14 @@ defmodule Portfolixir.Portfolios.PolicyRuleDatabaseGuardTest do
   # - TRUNCATE policy_rule_versions and TRUNCATE policy_rules CASCADE each
   #   raise restrict_violation, and the rule and its version remain.
   test "TRUNCATE of either policy table is refused", %{world: world, security: security} do
-    rule = rule!(world.portfolio, security)
+    rule = rule!(world, security, day(0))
 
-    assert_restricted("TRUNCATE policy_rule_versions")
-    assert_restricted("TRUNCATE policy_rules CASCADE")
+    for {table, sql} <- [
+          {"policy_rule_versions", "TRUNCATE policy_rule_versions"},
+          {"policy_rules", "TRUNCATE policy_rules CASCADE"}
+        ] do
+      assert {table, refusal(raw(sql), "TRUNCATE is not permitted")} == {table, :refused}
+    end
 
     assert %{versions: [_version]} = PolicyRules.get_rule(rule.id)
   end

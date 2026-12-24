@@ -2,6 +2,8 @@ defmodule Portfolixir.Engines.PolicyEvaluationTest do
   use ExUnit.Case, async: true
   use ExUnitProperties
 
+  import Portfolixir.Assertions, only: [digits: 1]
+
   alias Portfolixir.Engines.PolicyEvaluation
   alias Portfolixir.Portfolios.PolicyRule
   alias Portfolixir.Portfolios.PolicyRuleVersion
@@ -53,22 +55,11 @@ defmodule Portfolixir.Engines.PolicyEvaluationTest do
   # Acceptance criteria:
   # - A cap is breached strictly above its threshold, a floor strictly below,
   #   a band strictly outside [lower, upper]; on the line is ok (CM3).
-  # - The finding carries the measured value and the signed distance to the
-  #   nearest line on the measure's scale (value − line).
-  test "reads a cap, a floor and a band strictly, with the signed distance" do
-    assert %{state: :ok, distance: distance} = evaluate_one(%{}, reading("10"))
-    assert Decimal.equal?(distance, d("0"))
-
-    assert %{state: :breached, value: value, distance: over} =
-             evaluate_one(%{}, reading("12.4"))
-
-    assert Decimal.equal?(value, d("12.4"))
-    assert Decimal.equal?(over, d("2.4"))
-
+  # - The finding carries the measured value, the signed distance to the
+  #   nearest line on the measure's scale (value − line), and the computation
+  #   basis of the reading it used (AGENTS.md, metric-basis rule).
+  test "reads a cap, a floor and a band strictly, with the signed distance and the basis" do
     floor = %{kind: :floor, threshold: d("5")}
-    assert %{state: :ok} = evaluate_one(floor, reading("5"))
-    assert %{state: :breached, distance: under} = evaluate_one(floor, reading("4.5"))
-    assert Decimal.equal?(under, d("-0.5"))
 
     band = %{
       subject_type: :category,
@@ -81,13 +72,27 @@ defmodule Portfolixir.Engines.PolicyEvaluationTest do
       upper: d("3")
     }
 
-    assert %{state: :ok, distance: inside} = evaluate_one(band, reading("-1.2"))
-    # Inside a band the nearest line is the lower one here: -1.2 − (−3).
-    assert Decimal.equal?(inside, d("1.8"))
-    assert %{state: :breached, distance: past} = evaluate_one(band, reading("3.5"))
-    assert Decimal.equal?(past, d("0.5"))
-    assert %{state: :breached} = evaluate_one(band, reading("-3.01"))
-    assert %{state: :ok} = evaluate_one(band, reading("3"))
+    rows = [
+      {"on a cap of 10", %{}, "10", :ok, "0"},
+      {"over a cap of 10", %{}, "12.4", :breached, "2.4"},
+      {"on a floor of 5", floor, "5", :ok, "0"},
+      {"under a floor of 5", floor, "4.5", :breached, "-0.5"},
+      {"in a band of ±3, below its middle", band, "-1.2", :ok, "1.8"},
+      {"in a band of ±3, above its middle", band, "2", :ok, "-1"},
+      {"on the lower line of a band", band, "-3", :ok, "0"},
+      {"on the upper line of a band", band, "3", :ok, "0"},
+      {"under a band", band, "-3.01", :breached, "-0.01"},
+      {"over a band", band, "3.5", :breached, "0.5"}
+    ]
+
+    got =
+      for {name, line, value, _state, _distance} <- rows do
+        finding = evaluate_one(line, reading(value))
+        assert finding.computation_basis == @basis, name
+        {name, line, digits(finding.value), finding.state, digits(finding.distance)}
+      end
+
+    assert got == rows
   end
 
   # Acceptance criteria (ADR-0049 §3 — the invariant this record exists for):
@@ -167,11 +172,5 @@ defmodule Portfolixir.Engines.PolicyEvaluationTest do
     }
 
     assert [4, 1, 2, 3] = pairs |> PolicyEvaluation.evaluate(measures) |> Enum.map(& &1.rule_id)
-  end
-
-  # Acceptance criteria (ADR-0049 §5, AGENTS.md metric-basis rule):
-  # - Every finding carries the computation basis of the reading it used.
-  test "every finding carries its computation basis" do
-    assert %{computation_basis: @basis} = evaluate_one(%{}, reading("3"))
   end
 end

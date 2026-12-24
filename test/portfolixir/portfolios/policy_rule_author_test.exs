@@ -1,10 +1,12 @@
 defmodule Portfolixir.Portfolios.PolicyRuleAuthorTest do
-  # E25 S7, G30 and decision T-8 of the 2026-09-24 triage: every policy-rule
-  # version stores who wrote it, derived from the actor of the write — never
-  # taken from input — so a rule an API token wrote reads as the agent's.
+  # ADR-0049 and its amendments on authors: every policy-rule version stores
+  # who wrote it, and every rule who last named it, derived from the actor of
+  # the write — never taken from input — so what an API token wrote reads as
+  # the agent's.
   use Portfolixir.DataCase, async: true
 
-  import Portfolixir.WorldFixtures, only: [base_world: 1, create_security!: 1]
+  import Portfolixir.StoredRows, only: [under_actor!: 1]
+  import Portfolixir.WorldFixtures, only: [base_world: 1, create_security!: 1, day: 1]
 
   alias Ecto.Multi
   alias Portfolixir.Actor
@@ -14,8 +16,6 @@ defmodule Portfolixir.Portfolios.PolicyRuleAuthorTest do
   alias Portfolixir.Portfolios.PolicyRuleNameAuthorBackfill
   alias Portfolixir.Portfolios.PolicyRules
   alias Portfolixir.Portfolios.PolicyRuleVersion
-
-  defp today, do: Portfolixir.Clock.today()
 
   defp weight_cap(security, attrs \\ %{}) do
     Map.merge(
@@ -46,7 +46,7 @@ defmodule Portfolixir.Portfolios.PolicyRuleAuthorTest do
   # created under `actor`'s journal entry — or, with `nil`, under none.
   # `opts` name the rule it belongs to (a new one by default) and its period:
   # a version closed days before the upgrade is what every rule edited or
-  # retired on the previous release holds (CR-1).
+  # retired on the previous release holds.
   defp legacy_version!(world, security, actor, opts \\ []) do
     rule = Keyword.get_lazy(opts, :rule, fn -> legacy_rule!(world) end)
 
@@ -55,7 +55,7 @@ defmodule Portfolixir.Portfolios.PolicyRuleAuthorTest do
       |> PolicyRuleVersion.changeset(
         weight_cap(security, %{
           policy_rule_id: rule.id,
-          valid_from: Keyword.get(opts, :valid_from, Date.add(today(), 10))
+          valid_from: Keyword.get(opts, :valid_from, day(10))
         })
       )
       |> Ecto.Changeset.put_change(:valid_until, Keyword.get(opts, :valid_until))
@@ -73,7 +73,7 @@ defmodule Portfolixir.Portfolios.PolicyRuleAuthorTest do
 
       version
     else
-      raw!(fn -> Repo.insert!(changeset) end)
+      under_actor!(fn -> Repo.insert!(changeset) end)
     end
   end
 
@@ -94,20 +94,10 @@ defmodule Portfolixir.Portfolios.PolicyRuleAuthorTest do
     rule
   end
 
-  # A write with the journal actor set, so the journal guard is not what
-  # refuses it.
-  defp raw!(fun) do
-    {:ok, result} =
-      Repo.transaction(fn ->
-        Repo.query!("SELECT set_config('portfolixir.journal_actor', 'system_job', true)")
-        fun.()
-      end)
-
-    result
-  end
-
+  # What the database says to a raw statement whose journal actor is set, so
+  # the journal guard is not what refuses it.
   defp raw_error(sql, params) do
-    assert_raise Postgrex.Error, fn -> raw!(fn -> Repo.query!(sql, params) end) end
+    assert_raise Postgrex.Error, fn -> under_actor!(fn -> Repo.query!(sql, params) end) end
   end
 
   setup do
@@ -116,7 +106,7 @@ defmodule Portfolixir.Portfolios.PolicyRuleAuthorTest do
     %{world: world, security: security}
   end
 
-  # User story (E25 S7, G30, T-8):
+  # User story:
   # As the operator whose agent writes policy rules with its API token,
   # I want every version to carry its author — operator for what I save on
   # the Risk page, agent for what an API or MCP token writes —
@@ -139,7 +129,7 @@ defmodule Portfolixir.Portfolios.PolicyRuleAuthorTest do
         rule,
         weight_cap(security, %{
           threshold: "12",
-          valid_from: Date.add(today(), 3),
+          valid_from: day(3),
           author: "operator"
         })
       )
@@ -151,7 +141,7 @@ defmodule Portfolixir.Portfolios.PolicyRuleAuthorTest do
     assert [%{author: :operator, valid_until: until}, %{author: :agent}] =
              PolicyRules.get_rule(rule.id).versions
 
-    assert until == Date.add(today(), 2)
+    assert until == day(2)
 
     unnamed = create!(Actor.api_token_rw(), world, weight_cap(security))
     assert [%{author: :agent}] = unnamed.versions
@@ -163,7 +153,7 @@ defmodule Portfolixir.Portfolios.PolicyRuleAuthorTest do
     assert PolicyRuleVersion.author_for(Actor.api_token_rw("scripts")) == :agent
   end
 
-  # User story (E25 S7, G30):
+  # User story:
   # As the operator relying on the author to tell the agent's lines apart,
   # I want the database to refuse a raw change of a version's author once it
   # is recorded, and any value outside operator and agent,
@@ -180,7 +170,7 @@ defmodule Portfolixir.Portfolios.PolicyRuleAuthorTest do
     security: security
   } do
     rule =
-      create!(Actor.owner_ui(), world, weight_cap(security, %{valid_from: Date.add(today(), 5)}))
+      create!(Actor.owner_ui(), world, weight_cap(security, %{valid_from: day(5)}))
 
     [version] = rule.versions
 
@@ -199,15 +189,16 @@ defmodule Portfolixir.Portfolios.PolicyRuleAuthorTest do
 
     assert error.postgres.code == :check_violation
 
-    raw!(fn ->
+    under_actor!(fn ->
       Repo.query!("UPDATE policy_rule_versions SET author = 'agent' WHERE id = $1", [legacy.id])
     end)
 
     assert Repo.get!(PolicyRuleVersion, legacy.id).author == :agent
   end
 
-  # User story (E25 S7, G30):
-  # As the operator upgrading an instance whose agent already wrote rules,
+  # User story:
+  # As the operator upgrading an instance whose agent already wrote rules, and
+  # on which I edited and retired some,
   # I want the versions written before authors were stored to get the author
   # the journal recorded for their creation,
   # so that the agent's existing lines are marked from the first day.
@@ -216,6 +207,9 @@ defmodule Portfolixir.Portfolios.PolicyRuleAuthorTest do
   # - A version with no author whose create entry names an API token gets
   #   agent; one the UI created gets operator; each backfilled row is
   #   journaled under the system_job actor it runs as.
+  # - A version closed well before the upgrade (an edit's predecessor, or a
+  #   retired rule's last line) gets its author like any other, and its
+  #   period is unchanged.
   # - A version with no create entry keeps no author, and the report counts
   #   it as untraced.
   # - A second run writes and journals nothing.
@@ -223,11 +217,20 @@ defmodule Portfolixir.Portfolios.PolicyRuleAuthorTest do
     world: world,
     security: security
   } do
-    by_agent = legacy_version!(world, security, Actor.api_token_rw("mcp"))
-    by_operator = legacy_version!(world, security, Actor.owner_ui())
-    untraced = legacy_version!(world, security, nil)
+    edited = legacy_rule!(world)
+    agent = Actor.api_token_rw("mcp")
+    by = fn actor, opts -> legacy_version!(world, security, actor, opts) end
 
-    assert Enum.all?([by_agent, by_operator, untraced], &is_nil(&1.author))
+    rows = [
+      {"an edit's predecessor",
+       by.(agent, rule: edited, valid_from: day(-30), valid_until: day(-10)), :agent},
+      {"its open successor", by.(agent, rule: edited, valid_from: day(-9)), :agent},
+      {"a retired rule's last line",
+       by.(Actor.owner_ui(), valid_from: day(-20), valid_until: day(-5)), :operator},
+      {"a version the journal holds no creation of", by.(nil, []), nil}
+    ]
+
+    assert Enum.all?(rows, fn {_name, version, _author} -> version.author == nil end)
 
     backfill_entries = fn ->
       [resource_type: "policy_rule_version", actor_type: :system_job, limit: 1000]
@@ -237,81 +240,25 @@ defmodule Portfolixir.Portfolios.PolicyRuleAuthorTest do
 
     assert backfill_entries.() == 0
 
-    assert {:ok, %{agent: 1, operator: 1, untraced: 1}} =
-             PolicyRuleAuthorBackfill.run(Actor.system_job("policy_author_backfill"))
+    actor = Actor.system_job("policy_author_backfill")
+    assert {:ok, %{agent: 2, operator: 1, untraced: 1}} = PolicyRuleAuthorBackfill.run(actor)
 
-    assert Repo.get!(PolicyRuleVersion, by_agent.id).author == :agent
-    assert Repo.get!(PolicyRuleVersion, by_operator.id).author == :operator
-    assert Repo.get!(PolicyRuleVersion, untraced.id).author == nil
-    assert backfill_entries.() == 2
+    stored =
+      for {name, %{id: id}, _author} <- rows do
+        version = Repo.get!(PolicyRuleVersion, id)
+        {name, version.author, version.valid_from, version.valid_until}
+      end
 
-    assert {:ok, %{agent: 0, operator: 0, untraced: 1}} =
-             PolicyRuleAuthorBackfill.run(Actor.system_job("policy_author_backfill"))
+    assert stored ==
+             for({name, was, author} <- rows, do: {name, author, was.valid_from, was.valid_until})
 
-    assert backfill_entries.() == 2
+    assert backfill_entries.() == 3
+
+    assert {:ok, %{agent: 0, operator: 0, untraced: 1}} = PolicyRuleAuthorBackfill.run(actor)
+    assert backfill_entries.() == 3
   end
 
-  # User story (E25 S7, G30; closing-act finding CR-1):
-  # As the operator upgrading an instance on which I edited and retired rules
-  # on the previous release,
-  # I want the author backfill to reach the versions those writes closed,
-  # so that the upgrade finishes and the instance starts.
-  #
-  # Acceptance criteria:
-  # - A version closed well before the upgrade (an edit's predecessor, or a
-  #   retired rule's last line) gets its author like any other, and its
-  #   period is unchanged.
-  # - The database still refuses a raw write that moves such a version's
-  #   end, or backdates an open one: only an unchanged end is let through.
-  test "the backfill reaches versions an edit or a retirement closed days ago", %{
-    world: world,
-    security: security
-  } do
-    edited = legacy_rule!(world)
-    agent = Actor.api_token_rw("mcp")
-
-    predecessor =
-      legacy_version!(world, security, agent,
-        rule: edited,
-        valid_from: Date.add(today(), -30),
-        valid_until: Date.add(today(), -10)
-      )
-
-    successor =
-      legacy_version!(world, security, agent, rule: edited, valid_from: Date.add(today(), -9))
-
-    retired =
-      legacy_version!(world, security, Actor.owner_ui(),
-        valid_from: Date.add(today(), -20),
-        valid_until: Date.add(today(), -5)
-      )
-
-    assert {:ok, %{agent: 2, operator: 1, untraced: 0}} =
-             PolicyRuleAuthorBackfill.run(Actor.system_job("policy_author_backfill"))
-
-    for {version, author} <- [{predecessor, :agent}, {successor, :agent}, {retired, :operator}] do
-      stored = Repo.get!(PolicyRuleVersion, version.id)
-      assert stored.author == author
-      assert {stored.valid_from, stored.valid_until} == {version.valid_from, version.valid_until}
-    end
-
-    moved =
-      raw_error("UPDATE policy_rule_versions SET valid_until = valid_until + 1 WHERE id = $1", [
-        predecessor.id
-      ])
-
-    assert moved.postgres.code == :restrict_violation
-
-    backdated =
-      raw_error("UPDATE policy_rule_versions SET valid_until = $1 WHERE id = $2", [
-        Date.add(today(), -3),
-        successor.id
-      ])
-
-    assert backdated.postgres.code == :restrict_violation
-  end
-
-  # User story (security review 2026-10-12, H14, T-16):
+  # User story:
   # As the operator whose agent can rename my rules with its token,
   # I want the rule to store who last named it, derived from the actor of
   # the write,
@@ -365,7 +312,7 @@ defmodule Portfolixir.Portfolios.PolicyRuleAuthorTest do
     assert error.postgres.code == :check_violation
   end
 
-  # User story (security review 2026-10-12, H14, T-16):
+  # User story:
   # As the operator upgrading an instance whose agent already renamed rules,
   # I want the rules stored before name authors existed to get the author of
   # their last journaled rename, or of the version written with their name,
@@ -391,7 +338,10 @@ defmodule Portfolixir.Portfolios.PolicyRuleAuthorTest do
     rename_entry!(renamed_by_operator, Actor.owner_ui())
 
     never_renamed = legacy_rule!(world)
-    legacy_version!(world, security, Actor.api_token_rw("mcp"), rule: never_renamed)
+    first = [rule: never_renamed, valid_until: day(19)]
+    legacy_version!(world, security, Actor.api_token_rw("mcp"), first)
+    second = [rule: never_renamed, valid_from: day(20)]
+    legacy_version!(world, security, Actor.owner_ui(), second)
     {:ok, _report} = PolicyRuleAuthorBackfill.run(Actor.system_job("policy_author_backfill"))
 
     untraced = legacy_rule!(world)
@@ -443,7 +393,7 @@ defmodule Portfolixir.Portfolios.PolicyRuleAuthorTest do
 
   # A rule as the tables held it before name authors were stored.
   defp clear_name_author!(rule) do
-    raw!(fn ->
+    under_actor!(fn ->
       Repo.query!("UPDATE policy_rules SET name_author = NULL WHERE id = $1", [rule.id])
     end)
   end
