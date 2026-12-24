@@ -9,7 +9,7 @@ import {
   profileSwitch
 } from "../src/profiles.js";
 import { listTools } from "../src/tools.js";
-import { assertSent } from "./support/calls.js";
+import { assertRefused, assertSent } from "./support/calls.js";
 import { connectCompanion, publishedInstructions } from "./support/companion.js";
 import { createRecordingClient } from "./support/recording-client.js";
 
@@ -241,7 +241,7 @@ describe("the companion's tool profiles", () => {
     }
   });
 
-  it("sends what its profile lists", async () => {
+  it("sends what its profile lists, and nothing for a name no tool has", async () => {
     const split = { security_id: 7, date: "2026-08-01", ratio_numerator: 2, ratio_denominator: 1 };
 
     await assertSent(
@@ -268,6 +268,10 @@ describe("the companion's tool profiles", () => {
       ],
       { profile: "book" }
     );
+
+    await assertRefused([
+      ["a name no tool has", "portfolixir.unknown", {}, /Unknown Portfolixir MCP tool: portfolixir\.unknown/]
+    ]);
   });
 
   // User story (A1, #992):

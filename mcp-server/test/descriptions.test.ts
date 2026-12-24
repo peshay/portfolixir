@@ -9,9 +9,9 @@ import { inputName, inputsOf, taking } from "./support/input-schema.js";
 // in the same words, or against each other: which of two scopes a figure has,
 // what a figure leaves out, how a delta read pages, what a capped answer
 // looks like, which dates and amounts a write takes, what a call removes or
-// makes permanent, what a retry does. The words of one tool alone stand with
-// its calls; that a host receives a description as it is defined, in
-// published.test.ts.
+// makes permanent, what a merge leaves behind, what a retry does. The words of
+// one tool alone stand with its calls; that a host receives a description as
+// it is defined, in published.test.ts.
 
 // The reads that exist at two scopes, steered to each other and not merged:
 // what the view tool reads when it is given no id, and where the portfolio
@@ -392,6 +392,51 @@ describe("the tools' descriptions", () => {
         /\b(is archived|are dropped|is dropped|written onto|is closed|is replaced)\b/,
         `${name} says it changes stored rows but is hinted as only adding`
       );
+    }
+  });
+
+  // User story (ADR-0050 §7, §8, §10 and §11, #328, #954):
+  // As the agent tidying up the operator's accounts, depots and securities,
+  // I want each merge and each delete to say what is gone afterwards, what
+  // the next import does and which answer is the operator's to give,
+  // so that I show the operator the consequence and send back exactly what
+  // was approved, and never lose a history to a delete.
+  //
+  // Acceptance criteria:
+  // - Each preview says that it writes nothing, and states both outcomes and
+  //   the digest its merge takes.
+  // - Each merge says that the source is deleted for good, that a later
+  //   import books onto the target and a repeated one creates nothing, that
+  //   the choice between the outcomes is asked for and never preselected, and
+  //   what a changed plan and a retry answer.
+  // - Each delete counts what refers to the row, names the merge as the way
+  //   out by route and by tool, and says that a lost race deletes nothing.
+  it("say what a merge leaves behind, and what a delete answers where a merge is due", () => {
+    for (const kind of ["cash_accounts", "securities_accounts", "securities"]) {
+      assertSays({
+        [`portfolixir.${kind}.merge_preview`]: {
+          "that it only reads": /writes nothing/,
+          "both outcomes": /outcome_by_collapse_key_equal/,
+          "what its merge takes": new RegExp(`plan_digest portfolixir\\.${kind}\\.merge takes`)
+        },
+        [`portfolixir.${kind}.merge`]: {
+          "that the source is gone": /source is deleted, which cannot be undone/,
+          "where a later import books": /books onto the target/,
+          "what a repeated import does": /re-import of an export already applied creates nothing/,
+          "whose choice the equal bookings are":
+            /collapse_key_equal is required when the preview lists key_equal_pairs and is never preselected/,
+          "what a changed plan answers": /409 plan_changed with the fresh preview/,
+          "what a retry answers": /retry of a completed merge of the same pair answers 200 with the original merge record/
+        },
+        [`portfolixir.${kind}.delete`]: {
+          "what refers to the row": /errors\.referenced_by \(the referencing tables, counted/,
+          "the way out": /remedy "merge"/,
+          "the way out's route": new RegExp(`GET /api/v1/${kind}/:id/merge_preview\\?target_id=`),
+          "the way out's tool": new RegExp(`portfolixir\\.${kind}\\.merge_preview`),
+          "what a lost race answers":
+            /loses a race to a concurrent write answers 409 with errors\.detail alone and deletes nothing/
+        }
+      });
     }
   });
 

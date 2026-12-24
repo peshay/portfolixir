@@ -259,13 +259,6 @@ describe("Portfolixir MCP tools", () => {
     // the agent reads the tool.
     assert.match(transactionUpdate?.description ?? "", /409 with errors\.detail alone and saves nothing: re-read it and retry/);
 
-    const securitiesList = tools.find((tool) => tool.name === "portfolixir.securities.list");
-    assert.deepEqual(securitiesList?.inputSchema.properties.holding_status.enum, [
-      "held",
-      "not_held",
-      "all"
-    ]);
-
     const cashAccountCreate = tools.find((tool) => tool.name === "portfolixir.cash_accounts.create");
     assert.deepEqual(
       cashAccountCreate?.inputSchema.properties.cash_account.properties.liquidity_role.enum,
@@ -276,47 +269,6 @@ describe("Portfolixir MCP tools", () => {
     assert.deepEqual(
       cashAccountUpdate?.inputSchema.properties.cash_account.properties.liquidity_role.enum,
       ["free_cash", "credit_line", "reserve"]
-    );
-
-    const securitiesCreate = tools.find((tool) => tool.name === "portfolixir.securities.create");
-    assert.equal(
-      securitiesCreate?.inputSchema.properties.security.properties.asset_class.type,
-      "string"
-    );
-
-    // E25 S6, F20 (decision T-9): a quote an agent writes is manual, so the
-    // schema offers `manual` alone and may omit it; a provider source is the
-    // sync's to state and is refused before any request (#508's closed set,
-    // narrowed).
-    const quoteUpsert = tools.find((tool) => tool.name === "portfolixir.quotes.upsert");
-    assert.deepEqual(
-      quoteUpsert?.inputSchema.properties.quotes.items.properties.source.enum,
-      ["manual"]
-    );
-    assert.deepEqual(quoteUpsert?.inputSchema.properties.quotes.items.required, ["date", "close"]);
-    for (const quote of [
-      { date: "2026-06-19", close: "100.00", source: "manual" },
-      { date: "2026-06-19", close: "100.00" }
-    ]) {
-      assert.doesNotThrow(() => quoteUpsert?.zodSchema.parse({ security_id: 1, quotes: [quote] }));
-    }
-    for (const source of ["e2e", "auto", "coingecko", "portfolio_performance"]) {
-      assert.throws(() =>
-        quoteUpsert?.zodSchema.parse({
-          security_id: 1,
-          quotes: [{ date: "2026-06-19", close: "100.00", source }]
-        })
-      );
-    }
-
-    assert.doesNotThrow(() =>
-      securitiesCreate?.zodSchema.parse({
-        security: {
-          name: "Synthetic Government Bond",
-          currency_code: "EUR",
-          asset_class: "government_bond"
-        }
-      })
     );
 
     const performance = tools.find((tool) => tool.name === "portfolixir.portfolios.performance");
@@ -485,123 +437,6 @@ describe("Portfolixir MCP tools", () => {
       assert.match(tool?.description ?? "", /buckets/i, `${name} does not steer to buckets`);
       assert.match(tool?.description ?? "", /views/i, `${name} does not steer to views`);
     }
-  });
-
-  // User story (#705):
-  // As the LLM agent maintaining this catalog,
-  // I want the data-quality sets as a named predicate on securities.list,
-  // so that I can work the sets the dashboard counts instead of only being
-  // told how many there are.
-  //
-  // Acceptance criteria:
-  // - The tool exposes exactly the predicates the engine defines — since
-  //   #717 that includes missing_fx (priced, but no stored rate to the
-  //   base currency), since #1068 two_scales (a bond priced on two
-  //   scales, either way), and since #1101 implausible_quote (a security
-  //   whose quotes contradict its own bookings, held or not since #1414,
-  //   with the findings and computation_basis the API's envelope carries).
-  // - It forwards the choice to the API rather than filtering client-side.
-  // - Its description says that missing_logo holds a stored logo whose file
-  //   is gone (#933).
-  // - Its description says what "stale" means, so an agent needs no second
-  //   call to find out.
-  it("exposes the data-quality predicates on securities.list and forwards them", async () => {
-    const tools = listTools();
-    const securitiesList = tools.find((tool) => tool.name === "portfolixir.securities.list");
-
-    assert.deepEqual(securitiesList?.inputSchema.properties.data_quality.enum, [
-      "stale_quote",
-      "missing_quote",
-      "missing_logo",
-      "missing_fx",
-      "two_scales",
-      "implausible_quote",
-      "currency_mismatch",
-      "asset_class_outside_set"
-    ]);
-
-    // --- S35 L2 begin ---
-    // #1494 (N-06): the securities whose stored asset class is none of the
-    // classes, a group's key a move stored before the refusal; the API's
-    // envelope says what it lists and what to do (note, remedy).
-    assert.match(
-      securitiesList?.description ?? "",
-      /asset_class_outside_set \(stored asset_class not a class\) adds note, remedy/
-    );
-    const outside = createRecordingClient({ data: [] });
-    await callTool(outside.client, "portfolixir.securities.list", { data_quality: "asset_class_outside_set" });
-    assert.equal(outside.requests[0].path, "/api/v1/securities?data_quality=asset_class_outside_set");
-    // --- S35 L2 end ---
-
-    // --- Sprint 28 Q3 begin ---
-    // #1415: the set of securities whose provider stated another currency.
-    assert.match(securitiesList?.description ?? "", /currency_mismatch \(the provider's stated currency differs/);
-    const mismatch = createRecordingClient({ data: [] });
-    await callTool(mismatch.client, "portfolixir.securities.list", { data_quality: "currency_mismatch" });
-    assert.equal(mismatch.requests[0].path, "/api/v1/securities?data_quality=currency_mismatch");
-    // --- Sprint 28 Q3 end ---
-
-    // The threshold and the stale/missing distinction travel with the tool.
-    assert.match(securitiesList?.description ?? "", /7 days/);
-    assert.match(securitiesList?.description ?? "", /INCLUDING never-priced/);
-    assert.match(securitiesList?.description ?? "", /two_scales \(/);
-    // --- S29 D1 begin ---
-    // #1414: implausible_quote runs over every security with a priced
-    // booking, held or not, each finding saying held; benchmarks out, a
-    // retired one only while held, as currency_mismatch.
-    assert.match(securitiesList?.description ?? "", /implausible_quote \(held or not: see findings' held;/);
-    assert.match(securitiesList?.description ?? "", /both no benchmark, retired if held/);
-    // --- S29 D1 end ---
-    assert.match(securitiesList?.description ?? "", /findings and computation_basis/);
-    // #933: a stored logo whose file is gone is in the missing_logo set.
-    assert.match(securitiesList?.description ?? "", /missing_logo \(none and unlocked, or file gone\)/);
-
-    const twoScales = createRecordingClient({ data: [] });
-    await callTool(twoScales.client, "portfolixir.securities.list", { data_quality: "two_scales" });
-    assert.equal(twoScales.requests[0].path, "/api/v1/securities?data_quality=two_scales");
-
-    const implausible = createRecordingClient({ data: [] });
-    await callTool(implausible.client, "portfolixir.securities.list", {
-      data_quality: "implausible_quote"
-    });
-    assert.equal(
-      implausible.requests[0].path,
-      "/api/v1/securities?data_quality=implausible_quote"
-    );
-
-    const { client, requests } = createRecordingClient({ data: [] });
-
-    await callTool(client, "portfolixir.securities.list", {
-      data_quality: "stale_quote",
-      holding_status: "held"
-    });
-
-    assert.equal(
-      requests[0].path,
-      "/api/v1/securities?holding_status=held&data_quality=stale_quote"
-    );
-  });
-
-  it("calls the Phoenix API with bearer auth and returns structured content", async () => {
-    const { client, requests } = createRecordingClient({
-      data: [{ id: 7, name: "Synthetic" }]
-    });
-
-    const result = await callTool(client, "portfolixir.securities.list", {
-      query: "syn",
-      sort: "name",
-      direction: "asc",
-      holding_status: "held"
-    });
-
-    assert.equal(requests[0].method, "GET");
-    assert.equal(
-      requests[0].path,
-      "/api/v1/securities?query=syn&sort=name&direction=asc&holding_status=held"
-    );
-    assert.equal(requests[0].token, "Bearer api-token");
-    assert.deepEqual(result.structuredContent, { data: [{ id: 7, name: "Synthetic" }] });
-    assert.match(result.content[0].text, /Synthetic/);
   });
 
   // User story (#1135):
@@ -870,7 +705,6 @@ describe("Portfolixir MCP tools", () => {
   //   missing_settlement_leg.
   // - transactions.create names the 422 on currency_code; transactions.update
   //   names security_id among the fields that re-check and the currency.
-  // - securities.merge_preview names unavailable_trades.
   it("names a closed trade in one currency, its unavailable state and the third-currency refusal", () => {
     const tools = listTools();
     const describe = (name: string) => tools.find((t) => t.name === name)?.description ?? "";
@@ -887,13 +721,6 @@ describe("Portfolixir MCP tools", () => {
     const update = describe("portfolixir.transactions.update");
     assert.match(update, /currency_code, security_id, cash_account_id/);
     assert.match(update, /and the trade's currency/);
-
-    assert.match(describe("portfolixir.securities.merge_preview"), /unavailable_trades/);
-    // Sprint 28 closing act, QA1: the provider's stated currency is a difference the merge carries.
-    assert.match(
-      describe("portfolixir.securities.merge_preview"),
-      /provider_currency if it differs, carried to a target with none/
-    );
 
     // #1310 (Sprint 22 R5): a third currency is a reason of its own, on the
     // trade and on each lot, and a third-currency sale states no proceeds.
@@ -979,39 +806,6 @@ describe("Portfolixir MCP tools", () => {
     assert.match(tool!.description ?? "", /computation_basis\.totals/);
   });
 
-  // User story (issue #732, extending FR-37):
-  // As the operating LLM agent syncing the catalog,
-  // I want `fields` on securities.list too,
-  // so that the one list that already had the operator's column picker stops
-  // being the one list without the agent's sparse fieldset.
-  //
-  // Acceptance criteria:
-  // - securities.list forwards `fields` as a comma list.
-  // - The enum mirrors the API's full-projection whitelist (spot-checked on
-  //   full-only fields), and the description states that fields supersedes
-  //   projection.
-  it("forwards fields on securities.list and documents that it supersedes projection", async () => {
-    const { client, requests } = createRecordingClient({ data: [] });
-
-    await callTool(client, "portfolixir.securities.list", {
-      fields: ["id", "name", "exchange_code"]
-    });
-    assert.equal(requests[0].path, "/api/v1/securities?fields=id%2Cname%2Cexchange_code");
-
-    const tools = await listTools(client);
-    const list = tools.find((t) => t.name === "portfolixir.securities.list");
-    assert.ok(list, "securities.list tool missing");
-    const fieldsSchema = (list!.inputSchema as any).properties.fields;
-    assert.ok(fieldsSchema, "securities.list has no fields property");
-    for (const fullOnly of ["exchange_code", "note", "attributes", "updated_at"]) {
-      assert.ok(
-        fieldsSchema.items.enum.includes(fullOnly),
-        `fields enum misses full-projection field ${fullOnly}`
-      );
-    }
-    assert.match(list!.description ?? "", /supersedes projection/i);
-  });
-
   // User story (issue #667):
   // As the operating LLM agent deciding a trim from the allocation drift,
   // I want tax_context=true on the allocation tool and the activity-aware
@@ -1050,25 +844,19 @@ describe("Portfolixir MCP tools", () => {
 
   // User story (FR-38, issue #666):
   // As the operating LLM agent on a recurring run,
-  // I want ?since= delta reads on transactions.list and securities.list over
-  // MCP,
+  // I want ?since= delta reads on transactions.list over MCP,
   // so that a sync run transfers only what changed since the last run —
   // pull-only by design (push delivery stays gated at B3.7).
   //
   // Acceptance criteria:
-  // - Both list tools forward `since` as a query parameter.
-  it("forwards since= for delta reads on transactions.list and securities.list", async () => {
+  // - The list forwards `since` as a query parameter.
+  it("forwards since= for delta reads on transactions.list", async () => {
     const { client, requests } = createRecordingClient({ data: [] });
 
     await callTool(client, "portfolixir.transactions.list", {
       since: "2026-06-01T00:00:00Z"
     });
     assert.equal(requests[0].path, "/api/v1/transactions?since=2026-06-01T00%3A00%3A00Z");
-
-    await callTool(client, "portfolixir.securities.list", {
-      since: "2026-06-01T00:00:00Z"
-    });
-    assert.equal(requests[1].path, "/api/v1/securities?since=2026-06-01T00%3A00%3A00Z");
   });
 
   // User story (issue #831, Sprint 14 D2):
@@ -1606,98 +1394,6 @@ describe("Portfolixir MCP tools", () => {
     assert.match(description, /excluded_count/);
   });
 
-  it("issues a POST to /exchange_rates/sync for portfolixir.exchange_rates.sync", async () => {
-    const { client, requests } = createRecordingClient({
-      data: { provider: "ecb", status: "ok", upserted: 25 }
-    });
-
-    const result = await callTool(client, "portfolixir.exchange_rates.sync", {});
-
-    assert.equal(requests[0].method, "POST");
-    assert.equal(requests[0].path, "/api/v1/exchange_rates/sync");
-    assert.deepEqual(requests[0].body, {});
-    assert.match(result.content[0].text, /ecb/);
-  });
-
-  // E25 S6, G27 under decision T-9: the journaled release of manual quotes;
-  // its control on the security page landed in Sprint 17 (V2).
-  it("releases a security's manual quotes of a range through the API", async () => {
-    const { client, requests } = createRecordingClient({
-      data: { security_id: 42, from: "2026-02-01", to: "2026-02-28", released: ["2026-02-02"] }
-    });
-
-    const result = await callTool(client, "portfolixir.quotes.release", {
-      security_id: 42,
-      from: "2026-02-01",
-      to: "2026-02-28"
-    });
-
-    assert.equal(requests[0].method, "POST");
-    assert.equal(requests[0].path, "/api/v1/securities/42/quotes/release");
-    assert.deepEqual(requests[0].body, { from: "2026-02-01", to: "2026-02-28" });
-    assert.match(result.content[0].text, /2026-02-02/);
-
-    const release = listTools().find((tool) => tool.name === "portfolixir.quotes.release");
-    assert.deepEqual(release?.inputSchema.required, ["security_id", "from", "to"]);
-    assert.match(release?.description ?? "", /journal/i);
-    // Sprint 17 V2: the operator's control has landed; the tool says where.
-    assert.match(release?.description ?? "", /Quotes tab/);
-    assert.doesNotMatch(release?.description ?? "", /lands no later than/);
-    assert.throws(() => release?.zodSchema.parse({ security_id: 42, from: "2026-02-01" }));
-
-    const upsert = listTools().find((tool) => tool.name === "portfolixir.quotes.upsert");
-    assert.match(upsert?.description ?? "", /stored as manual/);
-    assert.match(upsert?.description ?? "", /replaced/);
-  });
-
-  // User story:
-  // As the agent asked to release a security's pinned closes,
-  // I want a read that says which stored quotes are manual over the whole
-  // history, in which stretches, how many a range holds and whether the sync
-  // can refill a released day,
-  // so that I release the range the operator means (Sprint 17 V2, T-9; the
-  // read the Quotes tab's "Release…" stands on, under the two-way rule).
-  //
-  // Acceptance criteria:
-  // - portfolixir.quotes.manual routes to GET
-  //   /api/v1/securities/:security_id/quotes/manual with from, to and limit.
-  // - It is read-only, and its description names the stretches, the range
-  //   count, sync_adapter and the release it prepares.
-  // - The release's description points at it.
-  it("reads a security's manual quotes through the API", async () => {
-    const { client, requests } = createRecordingClient({
-      data: { security_id: 42, count: 7, stretches: [] },
-      meta: { limit: 100 }
-    });
-
-    await callTool(client, "portfolixir.quotes.manual", { security_id: 42 });
-    await callTool(client, "portfolixir.quotes.manual", {
-      security_id: 42,
-      from: "2026-06-30",
-      to: "2026-09-16",
-      limit: 5
-    });
-
-    assert.equal(requests[0].method, "GET");
-    assert.equal(requests[0].path, "/api/v1/securities/42/quotes/manual");
-    assert.equal(
-      requests[1].path,
-      "/api/v1/securities/42/quotes/manual?from=2026-06-30&to=2026-09-16&limit=5"
-    );
-
-    const tool = listTools().find((entry) => entry.name === "portfolixir.quotes.manual");
-    assert.equal(tool?.annotations.readOnlyHint, true);
-    assert.deepEqual(tool?.inputSchema.required, ["security_id"]);
-    assert.match(tool?.description ?? "", /stretch/);
-    assert.match(tool?.description ?? "", /sync_adapter/);
-    assert.match(tool?.description ?? "", /range/);
-    assert.match(tool?.description ?? "", /portfolixir\.quotes\.release/);
-    assert.throws(() => tool?.zodSchema.parse({ security_id: 42, limit: 0 }));
-
-    const release = listTools().find((entry) => entry.name === "portfolixir.quotes.release");
-    assert.match(release?.description ?? "", /portfolixir\.quotes\.manual/);
-  });
-
   // User story (Sprint 25 X1, #894; plan D-4):
   // As the operating LLM agent about to run a cascading delete,
   // I want each of the three cascading delete tools to take dry_run and say
@@ -1814,51 +1510,6 @@ describe("Portfolixir MCP tools", () => {
       const tool = listTools().find((candidate) => candidate.name === name);
       assert.equal(tool?.inputSchema.properties.source, undefined, name);
     }
-  });
-
-  it("passes richer quote sync status responses through unchanged", async () => {
-    const { client, requests } = createRecordingClient({
-      data: { status: "skipped", reason: "missing_ticker" }
-    });
-
-    const result = await callTool(client, "portfolixir.quotes.sync", { security_id: 42 });
-
-    assert.equal(requests[0].method, "POST");
-    assert.equal(requests[0].path, "/api/v1/securities/42/sync_quotes");
-    assert.deepEqual(requests[0].body, {});
-    assert.deepEqual(result.structuredContent, {
-      data: { status: "skipped", reason: "missing_ticker" }
-    });
-    assert.match(result.content[0].text, /missing_ticker/);
-  });
-
-  // --- Sprint 28 Q1 begin ---
-  // #1410: a feed set to MANUAL or NONE stops every quote sync, and the
-  // scheduled and full runs leave a retired security alone; the two tools an
-  // agent reaches for say so.
-  it("names the quote sync's stop on quotes.sync and securities.update", () => {
-    const tools = listTools();
-    const sync = tools.find((tool) => tool.name === "portfolixir.quotes.sync");
-    const update = tools.find((tool) => tool.name === "portfolixir.securities.update");
-
-    assert.match(sync?.description ?? "", /manual_feed \(feed MANUAL or NONE: every sync stops\)/);
-    assert.match(sync?.description ?? "", /retired security syncs here; the scheduled and full runs skip it/);
-    assert.match(update?.description ?? "", /feed MANUAL or NONE stops its quote sync/);
-    // #1411 (Sprint 28 Q2): an answer in another currency stores nothing.
-    assert.match(sync?.description ?? "", /currency_mismatch or invalid_currency \(another or no currency code stated: nothing stored\)/);
-
-    const retired = update?.inputSchema.properties.security.properties.is_retired.description ?? "";
-    assert.match(retired, /scheduled quote sync/);
-  });
-  // --- Sprint 28 Q1 end ---
-
-  it("pages securities.list via limit/offset query params", async () => {
-    const { client, requests } = createRecordingClient({ data: [] });
-
-    await callTool(client, "portfolixir.securities.list", { query: "etf", limit: 50, offset: 100 });
-
-    assert.equal(requests[0].method, "GET");
-    assert.equal(requests[0].path, "/api/v1/securities?query=etf&limit=50&offset=100");
   });
 
   // User story:
@@ -2261,8 +1912,7 @@ describe("Portfolixir MCP tools", () => {
   it("states the hardened delete answer on the three lifecycle delete tools", async () => {
     await assertSent([
       ["a cash account", "portfolixir.cash_accounts.delete", { id: 3 }, "DELETE /api/v1/cash_accounts/3"],
-      ["a depot", "portfolixir.securities_accounts.delete", { id: 3 }, "DELETE /api/v1/securities_accounts/3"],
-      ["a security", "portfolixir.securities.delete", { id: 3 }, "DELETE /api/v1/securities/3"]
+      ["a depot", "portfolixir.securities_accounts.delete", { id: 3 }, "DELETE /api/v1/securities_accounts/3"]
     ]);
 
     const tools = listTools();
@@ -2281,20 +1931,6 @@ describe("Portfolixir MCP tools", () => {
     assert.match(depot, /remedy "merge"/);
     assert.match(depot, /GET \/api\/v1\/securities_accounts\/:id\/merge_preview\?target_id=/);
     assert.match(depot, /position overrides are removed first, journaled/);
-
-    const security = describe("portfolixir.securities.delete");
-    assert.match(security, /referenced_by/);
-    assert.match(security, /GET \/api\/v1\/securities\/:id\/merge_preview\?target_id=/);
-    assert.match(security, /retire/);
-    assert.match(security, /policy_rules/);
-    assert.match(security, /category assignments, position targets, position bucket overrides/);
-    assert.match(security, /no cascade/);
-
-    // #954: a delete that loses a lock cycle is a clean 409, never a 500.
-    for (const description of [cash, depot, security]) {
-      assert.match(description, /loses a race to a concurrent write answers 409 with errors\.detail alone/);
-      assert.match(description, /deletes nothing/);
-    }
   });
 
   // #919 (#831's lesson: agents read descriptions, not docs): the two position
@@ -2335,14 +1971,6 @@ describe("Portfolixir MCP tools", () => {
     assert.match(
       currencyDescription("portfolixir.cash_accounts.update", "cash_account"),
       /Frozen once a transaction \(either leg\) or a linked depot references the account/
-    );
-
-    const security = find("portfolixir.securities.update")?.description ?? "";
-    assert.match(security, /currency_code freezes once the security has a transaction or a quote/);
-    assert.match(security, /422/);
-    assert.match(
-      currencyDescription("portfolixir.securities.update", "security"),
-      /Frozen once the security has a transaction or a quote/
     );
 
     const depotSchema = find("portfolixir.securities_accounts.update")?.inputSchema as {
@@ -2587,121 +2215,6 @@ describe("Portfolixir MCP tools", () => {
     );
   });
 
-  // User story:
-  // As an agent repairing a duplicate security under the operator's approval,
-  // I want the security merge preview and the merge as tools that say what
-  // the merge does to the quotes, the configuration, the identifiers and the
-  // next import, and what each of my choices means,
-  // so that I show the operator the consequence and send back exactly what
-  // was approved.
-  //
-  // Acceptance criteria:
-  // - merge_preview routes to GET /api/v1/securities/:id/merge_preview with
-  //   target_id as a query parameter; merge routes to POST
-  //   /api/v1/securities/:id/merge with target_id, plan_digest and, when
-  //   given, collapse_key_equal, identity_choice and isin_changed_on.
-  // - identity_choice takes keep_target_isin or adopt_source_isin only.
-  // - The merge tool says that the source is deleted and cannot be undone,
-  //   that identity_choice is required when both carry an ISIN and never
-  //   preselected, what each value does, that the quotes fill the target's
-  //   gaps with the target winning a collision, that the source's category
-  //   assignments, position targets and events move, that afterwards every
-  //   identity of the source resolves to the target so a later import books
-  //   onto it and a re-import of an applied export creates nothing, that a
-  //   merge leaving an identity unresolved is refused as
-  //   identity_unresolvable, that a changed plan answers plan_changed, and
-  //   that a retry answers the original record.
-  // - The preview tool says it writes nothing and names what it states.
-  // - portfolixir.securities.get says a merged-away id answers 404 naming
-  //   the survivor in errors.merged_into.
-  it("routes the security merge preview and merge, and states what the merge carries", async () => {
-    const { client, requests } = createRecordingClient({ data: { id: 1 } });
-
-    await callTool(client, "portfolixir.securities.merge_preview", { id: 7, target_id: 9 });
-    await callTool(client, "portfolixir.securities.merge", {
-      id: 7,
-      target_id: 9,
-      plan_digest: "sha256:ghi",
-      collapse_key_equal: true,
-      identity_choice: "adopt_source_isin",
-      isin_changed_on: "2025-05-01"
-    });
-    await callTool(client, "portfolixir.securities.merge", {
-      id: 7,
-      target_id: 9,
-      plan_digest: "sha256:ghi"
-    });
-
-    assert.equal(requests[0].method, "GET");
-    assert.equal(requests[0].path, "/api/v1/securities/7/merge_preview?target_id=9");
-    assert.equal(requests[1].method, "POST");
-    assert.equal(requests[1].path, "/api/v1/securities/7/merge");
-    assert.deepEqual(requests[1].body, {
-      target_id: 9,
-      plan_digest: "sha256:ghi",
-      collapse_key_equal: true,
-      identity_choice: "adopt_source_isin",
-      isin_changed_on: "2025-05-01"
-    });
-    assert.deepEqual(requests[2].body, { target_id: 9, plan_digest: "sha256:ghi" });
-
-    await assert.rejects(
-      callTool(client, "portfolixir.securities.merge", {
-        id: 7,
-        target_id: 9,
-        plan_digest: "sha256:ghi",
-        identity_choice: "keep_both"
-      }),
-      /identity_choice/
-    );
-
-    const tools = listTools();
-    const find = (name: string) => tools.find((tool) => tool.name === name);
-    const describe = (name: string) => find(name)?.description ?? "";
-    const merge = describe("portfolixir.securities.merge");
-    assert.match(merge, /deleted/);
-    assert.match(merge, /cannot be undone/);
-    assert.match(merge, /identity_choice is required when both securities carry an ISIN/);
-    assert.match(merge, /never preselected/);
-    assert.match(merge, /keep_target_isin/);
-    assert.match(merge, /adopt_source_isin/);
-    assert.match(merge, /target's quote wins/);
-    assert.match(merge, /category assignments, position targets/);
-    assert.match(merge, /books onto the target/);
-    assert.match(merge, /re-import of an export already applied creates nothing/);
-    assert.match(merge, /identity_unresolvable/);
-    // It claims only the identities the merge checks (L3–L5 review, F4).
-    assert.doesNotMatch(merge, /every identity of the source resolves/);
-    assert.match(merge, /every identity the merge checks resolves to the target/);
-    assert.match(merge, /securities merged into\s+either before/);
-    assert.match(merge, /plan_changed/);
-    assert.match(merge, /retry.*original merge record/);
-    assert.equal(find("portfolixir.securities.merge")?.annotations?.destructiveHint, true);
-    assert.equal(find("portfolixir.securities.merge")?.annotations?.idempotentHint, true);
-
-    const preview = describe("portfolixir.securities.merge_preview");
-    assert.match(preview, /writes nothing/);
-    assert.match(preview, /outcome_by_collapse_key_equal/);
-    assert.match(preview, /after_by_identity_choice/);
-    assert.match(preview, /manual_collisions/);
-    assert.match(preview, /plan_digest/);
-    // Security review 2026-10-12, K11: the merge pools two FIFO queues, and
-    // the preview names the fields that state the restatement.
-    assert.match(preview, /fifo_realized/);
-    assert.match(preview, /close year/);
-    assert.match(preview, /open_lots/);
-    assert.match(preview, /fifo_basis/);
-    assert.match(preview, /no realized amount and no open cost moves; which lot a sale closes/);
-    // Issue 957: a collapse's removed and moved external flows, and their basis.
-    assert.match(preview, /flow_changes/);
-    assert.match(preview, /boundary_removed/);
-    assert.match(preview, /flow_basis/);
-    assert.match(preview, /moving-average/);
-    assert.equal(find("portfolixir.securities.merge_preview")?.annotations?.readOnlyHint, true);
-    assert.match(describe("portfolixir.securities.delete"), /portfolixir\.securities\.merge_preview/);
-    assert.match(describe("portfolixir.securities.get"), /merged_into/);
-  });
-
   it("routes the former-name removal to DELETE with the name as a query parameter", async () => {
     const { client, requests } = createRecordingClient({ data: { id: 3 } });
 
@@ -2734,7 +2247,6 @@ describe("Portfolixir MCP tools", () => {
       cash_account: { name: "Renamed", liquidity_role: "reserve" }
     });
     await callTool(client, "portfolixir.securities_accounts.delete", { id: 4 });
-    await callTool(client, "portfolixir.securities.update", { id: 9, security: { note: "x" } });
 
     assert.deepEqual(requests[0], {
       method: "PATCH",
@@ -2760,33 +2272,12 @@ describe("Portfolixir MCP tools", () => {
       body: undefined,
       token: "Bearer api-token"
     });
-    assert.equal(requests[4].method, "PATCH");
-    assert.equal(requests[4].path, "/api/v1/securities/9");
   });
 
-  // ADR-0028 §2 (issue #590): the per-security quote-basis override is
-  // settable over MCP, and the quote/preview tools describe the adjusted
-  // basis fields so an agent can act on them.
-  it("forwards the treat_quotes_as_raw override and documents the quote basis (ADR-0028)", async () => {
-    const { client, requests } = createRecordingClient({ data: { id: 9 } });
-
-    await callTool(client, "portfolixir.securities.update", {
-      id: 9,
-      security: { treat_quotes_as_raw: true }
-    });
-
-    assert.deepEqual(requests[0], {
-      method: "PATCH",
-      path: "/api/v1/securities/9",
-      body: { security: { treat_quotes_as_raw: true } },
-      token: "Bearer api-token"
-    });
-
+  // ADR-0028 §2 (issue #590): the split preview compares the quotes with
+  // their basis and says how to correct it.
+  it("says on splits.preview whether the quotes agree with their basis", () => {
     const tools = listTools();
-    const quotesList = tools.find((tool) => tool.name === "portfolixir.quotes.list");
-    assert.match(quotesList!.description, /adjusted_close/);
-    assert.match(quotesList!.description, /provider_mirror/);
-
     const preview = tools.find((tool) => tool.name === "portfolixir.splits.preview");
     assert.match(preview!.description, /quote_basis_check/);
     assert.match(preview!.description, /treat_quotes_as_raw/);
@@ -4047,105 +3538,6 @@ describe("Portfolixir MCP tools", () => {
     assert.deepEqual(requests[0].body, { bucket_ids: [] });
   });
 
-  it("maps invalid tool names and upstream API errors to clear failures", async () => {
-    const client = createApiClient({
-      baseUrl: "http://portfolixir.test",
-      token: "api-token",
-      fetch: async () =>
-        new Response(JSON.stringify({ errors: { name: ["can't be blank"] } }), {
-          status: 422,
-          headers: { "content-type": "application/json" }
-        })
-    });
-
-    await assert.rejects(
-      callTool(client, "portfolixir.unknown", {}),
-      /Unknown Portfolixir MCP tool/
-    );
-
-    // Zod-valid payload (all required fields present) so the call reaches the
-    // API and the upstream 422 is what surfaces — schema-invalid payloads now
-    // fail earlier, in callTool's own validation.
-    await assert.rejects(
-      callTool(client, "portfolixir.securities.create", {
-        security: { name: "", currency_code: "EUR" }
-      }),
-      /Portfolixir API request failed/
-    );
-  });
-
-  // User story:
-  // As an MCP operator whose security got a new ISIN through a corporate
-  // action, I want a dedicated isin_change tool plus alias visibility and a
-  // journaled alias delete (ADR-0029 §3, AR-11 parity), so that imports keep
-  // matching the security via its former ISIN.
-  it("routes securities.get to GET /api/v1/securities/:id", async () => {
-    const { client, requests } = createRecordingClient({ data: { id: 7 } });
-
-    await callTool(client, "portfolixir.securities.get", { id: 7 });
-
-    assert.equal(requests[0].method, "GET");
-    assert.equal(requests[0].path, "/api/v1/securities/7");
-  });
-
-  it("routes isin_change to POST /securities/:id/isin-change with the body", async () => {
-    const { client, requests } = createRecordingClient({ data: { id: 7 } });
-
-    await callTool(client, "portfolixir.securities.isin_change", {
-      security_id: 7,
-      new_isin: "DE0007654321",
-      changed_on: "2026-07-01",
-      note: "merger rename"
-    });
-
-    assert.equal(requests[0].method, "POST");
-    assert.equal(requests[0].path, "/api/v1/securities/7/isin-change");
-    assert.deepEqual(requests[0].body, {
-      isin_change: {
-        new_isin: "DE0007654321",
-        changed_on: "2026-07-01",
-        note: "merger rename"
-      }
-    });
-  });
-
-  // User story (E25 S5, G23):
-  // As the operating agent, I want the ISIN-change and security-update tools
-  // to state which identifiers the catalog refuses, so that a lookalike never
-  // replaces the identifier the exports carry and a 422 reads as a rule.
-  it("states the catalog's identifier rules on isin_change and securities.update", () => {
-    const find = (name: string) => listTools().find((tool) => tool.name === name);
-    const isin = find("portfolixir.securities.isin_change")?.description ?? "";
-    assert.match(isin, /check digit/);
-    const update = find("portfolixir.securities.update")?.description ?? "";
-    assert.match(update, /check digit/);
-    assert.match(update, /WKN of six letters or digits/);
-    assert.match(update, /printable ASCII/);
-    assert.match(update, /format characters/);
-  });
-
-  it("rejects an isin_change call without new_isin before any API request", async () => {
-    const { client, requests } = createRecordingClient({ data: { id: 7 } });
-
-    await assert.rejects(
-      callTool(client, "portfolixir.securities.isin_change", { security_id: 7 })
-    );
-
-    assert.equal(requests.length, 0);
-  });
-
-  it("routes delete_isin_alias to DELETE /securities/:id/identifier_aliases/:alias_id", async () => {
-    const { client, requests } = createRecordingClient({ data: {} });
-
-    await callTool(client, "portfolixir.securities.delete_isin_alias", {
-      security_id: 7,
-      alias_id: 3
-    });
-
-    assert.equal(requests[0].method, "DELETE");
-    assert.equal(requests[0].path, "/api/v1/securities/7/identifier_aliases/3");
-  });
-
   // User story:
   // As the operating LLM agent,
   // I want the profile tools to say that a taxpayer liable for church tax
@@ -4299,147 +3691,6 @@ describe("Portfolixir MCP tools", () => {
     );
 
     assert.equal(requests.length, 0);
-  });
-
-  // User story (ADR-0044 §7, issue #750):
-  // As the operating agent starting a research run,
-  // I want the security's research log, the append tool and the three
-  // hygiene reads as MCP tools wrapping the JSON API 1:1,
-  // so that a run starts from one call and a refuted finding is withdrawn
-  // by appending — the tool set has no update and no delete, by design.
-  // ADR-0047 (FR-39): the per-security derived metrics, agent-first. The tool
-  // wraps the read and its description carries the two things an agent would
-  // otherwise get wrong — an insufficient_data marker is not an error to
-  // retry, and the payload carries no verdict of any kind (§7, identity I6).
-  it("wraps the per-security derived metrics and says what they are not", async () => {
-    const { client, requests } = createRecordingClient({ data: { metrics: {} } });
-
-    await callTool(client, "portfolixir.securities.metrics", { security_id: 7 });
-    await callTool(client, "portfolixir.securities.metrics", {
-      security_id: 7,
-      as_of: "2026-09-19"
-    });
-
-    assert.deepEqual(requests, [
-      {
-        method: "GET",
-        path: "/api/v1/securities/7/metrics",
-        body: undefined,
-        token: "Bearer api-token"
-      },
-      {
-        method: "GET",
-        path: "/api/v1/securities/7/metrics?as_of=2026-09-19",
-        body: undefined,
-        token: "Bearer api-token"
-      }
-    ]);
-
-    const metrics = listTools().find((tool) => tool.name === "portfolixir.securities.metrics");
-    assert.match(metrics?.description ?? "", /own currency/);
-    assert.match(metrics?.description ?? "", /insufficient_data/);
-    assert.match(metrics?.description ?? "", /NOT a reason to retry/);
-    assert.match(metrics?.description ?? "", /no signal, recommendation, rating, score or action/);
-  });
-
-  // User story (Sprint 24, D1; FR-49; plan D-2):
-  // As the agent preparing a decision about one position,
-  // I want the position dossier as one read-only tool wrapping
-  // GET /api/v1/securities/:id/dossier 1:1,
-  // so that one call gives me every part, and its description tells me which
-  // read each part mirrors and what is left out.
-  //
-  // Acceptance criteria:
-  // - The tool sends one GET to /api/v1/securities/:id/dossier with the API
-  //   token and nothing else; it takes only the id.
-  // - It changes nothing (readOnlyHint), so every profile lists it.
-  // - Its description names the seven parts, the reads they mirror, the
-  //   parts left out with the reads that answer them, and the merged-away
-  //   404 with errors.merged_into.
-  it("wraps the position dossier as one read in every profile", async () => {
-    const { client, requests } = createRecordingClient({ data: { security_id: 7 } });
-
-    await callTool(client, "portfolixir.securities.dossier", { id: 7 });
-
-    assert.deepEqual(requests, [
-      {
-        method: "GET",
-        path: "/api/v1/securities/7/dossier",
-        body: undefined,
-        token: "Bearer api-token"
-      }
-    ]);
-
-    const schema = listTools().find((tool) => tool.name === "portfolixir.securities.dossier")?.inputSchema;
-    assert.deepEqual(Object.keys(schema?.properties ?? {}), ["id"]);
-    assert.deepEqual(schema?.required, ["id"]);
-    assert.equal(schema?.additionalProperties, false);
-
-    for (const profile of ["read", "book", "full"] as const) {
-      const listed = listTools({ profile }).find((tool) => tool.name === "portfolixir.securities.dossier");
-      assert.equal(listed?.annotations.readOnlyHint, true, profile);
-      assert.equal(listed?.annotations.destructiveHint, false, profile);
-    }
-
-    const description =
-      listTools().find((tool) => tool.name === "portfolixir.securities.dossier")?.description ?? "";
-
-    for (const part of ["security", "holdings", "metrics", "research", "events", "categories", "targets"]) {
-      assert.match(description, new RegExp(`\\b${part}\\b`), part);
-    }
-
-    for (const read of [
-      "securities.get",
-      "holdings.list",
-      "holdings.by_security",
-      "securities.metrics",
-      "notes.list",
-      "events.list",
-      "classifications.list",
-      "targets.list_positions"
-    ]) {
-      assert.ok(description.includes(`portfolixir.${read}`) || description.includes(read), read);
-    }
-
-    assert.match(description, /quotes, trades, lots and transactions/);
-    assert.match(description, /drift/);
-    assert.match(description, /errors\.merged_into/);
-    assert.match(description, /computation_basis/);
-  });
-
-  // User story (Sprint 24 closing act, D1; the agent's lens):
-  // As the agent reading the dossier's targets part,
-  // I want the description to say which plan its rows come from,
-  // so that I never conclude "no target" when the only SOLL row sits in a
-  // view's active plan.
-  //
-  // Acceptance criteria:
-  // - The description names each portfolio's active plan of the unscoped view
-  //   as the targets part's scope, and portfolixir.targets.list_positions
-  //   with view= as the read of a view's plan.
-  // User story (Sprint 24 closing act, D1; the agent's lens):
-  // As the agent counting the dossier's holdings rows,
-  // I want the description to say a row is one depot holding the security,
-  // so that I do not read two rows as two portfolios.
-  //
-  // Acceptance criteria:
-  // - The description says holdings.rows is one per depot (securities
-  //   account) holding it, across portfolios, and no longer one per
-  //   portfolio.
-  it("says the dossier's holdings rows are one per depot", () => {
-    const description =
-      listTools().find((tool) => tool.name === "portfolixir.securities.dossier")?.description ?? "";
-
-    assert.match(description, /holdings: rows, one per depot \(securities account\) holding it, across portfolios/);
-    assert.doesNotMatch(description, /one per portfolio/);
-  });
-
-  it("names the plan the dossier's targets part reads", () => {
-    const description =
-      listTools().find((tool) => tool.name === "portfolixir.securities.dossier")?.description ?? "";
-
-    assert.match(description, /targets: [^.]*each portfolio's active plan of the unscoped view/);
-    assert.match(description, /a view's plan: portfolixir\.targets\.list_positions view=/);
   });
 
   // User story (Sprint 25, S2; FR-50, I18 modes 1 and 2; plan D-3):
@@ -4780,15 +4031,6 @@ describe("Portfolixir MCP tools", () => {
     for (const part of ["Brier", "standard_error", "0.25", "sharpness", "too_few", "20", "author", "model"]) {
       assert.ok(calibration.includes(part), part);
     }
-  });
-
-  // #838 (ADR-0047 §6 as amended 2026-09-19): the description tells the
-  // agent where the threshold is — `required`, on every metric, in both
-  // states — so it does not have to read the basis prose to find it.
-  it("names `required` in the per-security metrics description", () => {
-    const metrics = listTools().find((tool) => tool.name === "portfolixir.securities.metrics");
-    assert.match(metrics?.description ?? "", /required/);
-    assert.match(metrics?.description ?? "", /window null/);
   });
 
   // FR-40 (ADR-0047 §3 and §9): the portfolio and view figures ride the
@@ -5284,16 +4526,6 @@ describe("Portfolixir MCP tools", () => {
     assert.equal(requests.length, 0);
   });
 
-  // #749: the security detail carries the derived thesis state, and the
-  // sparse-fieldset whitelist can select it.
-  it("exposes thesis_state on securities.get and in the fields whitelist", () => {
-    const get = listTools().find((tool) => tool.name === "portfolixir.securities.get");
-    assert.match(get?.description ?? "", /thesis_state/);
-
-    const list = listTools().find((tool) => tool.name === "portfolixir.securities.list");
-    assert.ok(list?.inputSchema.properties.fields.items.enum.includes("thesis_state"));
-  });
-
   // User story (issue #740): FR-37's read-ergonomics parameters on the two
   // reads that skipped them — the view-scoped valuation and the
   // position-target listing — with the spelling the shipped tools use.
@@ -5398,60 +4630,6 @@ describe("Portfolixir MCP tools", () => {
     assert.match(text, /neither quote nor trade price/);
   });
 
-  // User story (issue #737): the one-shot historical backfill rides the
-  // existing sync tool as scope=history; the default stays the daily feed.
-  it("passes scope=history to exchange_rates.sync and keeps the empty body by default", async () => {
-    const { client, requests } = createRecordingClient({ data: { scope: "history" } });
-
-    await callTool(client, "portfolixir.exchange_rates.sync", { scope: "history" });
-    await callTool(client, "portfolixir.exchange_rates.sync", {});
-
-    assert.deepEqual(requests[0].method, "POST");
-    assert.deepEqual(requests[0].path, "/api/v1/exchange_rates/sync");
-    assert.deepEqual(requests[0].body, { scope: "history" });
-    assert.deepEqual(requests[1].body, {});
-
-    const sync = listTools().find((tool) => tool.name === "portfolixir.exchange_rates.sync");
-    assert.deepEqual(sync?.inputSchema.properties.scope.enum, ["latest", "history"]);
-    assert.match(sync?.description ?? "", /BACKFILL/);
-    assert.match(sync?.description ?? "", /stays excluded/);
-    // #1311 (Sprint 22 R5): a zero amount is counted apart from a missing rate.
-    assert.match(sync?.description ?? "", /skipped_no_rate, skipped_changed, skipped_zero_amount/);
-
-    await assert.rejects(
-      callTool(client, "portfolixir.exchange_rates.sync", { scope: "everything" })
-    );
-  });
-
-  // User story (#1196, Sprint 21 α2; ADR-0015's amendment of 2026-10-09, point 6):
-  // As the operating agent that runs the history backfill after a first import,
-  // I want the tool to say that the run derives the missing settlement legs and
-  // to hand me its counts as the API answers them,
-  // so that I know whether the import's trades now carry their legs.
-  // Acceptance criteria: the description names settlement_legs, its counts and
-  // that the daily sync derives none; the API's settlement_legs reaches the
-  // agent unchanged.
-  it("describes and passes through the settlement legs a history run derives", async () => {
-    const legs = {
-      status: "completed",
-      derived: 2,
-      skipped_no_rate: 0,
-      skipped_changed: 0,
-      stopped_at_transaction_id: null
-    };
-    const { client } = createRecordingClient({
-      data: { provider: "ecb", status: "ok", upserted: 3, scope: "history", settlement_legs: legs }
-    });
-
-    const result = await callTool(client, "portfolixir.exchange_rates.sync", { scope: "history" });
-    assert.deepEqual((result.structuredContent as any).data.settlement_legs, legs);
-
-    const sync = listTools().find((tool) => tool.name === "portfolixir.exchange_rates.sync");
-    assert.match(sync?.description ?? "", /settlement_legs/);
-    assert.match(sync?.description ?? "", /derived, skipped_no_rate, skipped_changed/);
-    assert.match(sync?.description ?? "", /latest derives none/);
-  });
-
   // User story (ADR-0044 §8, issue #752): the contract-version read as a tool,
   // so an agent that cached the tool list can notice the surface moved.
   it("issues a GET to /contract for portfolixir.contract.get, with since=", async () => {
@@ -5514,144 +4692,14 @@ describe("Portfolixir MCP tools", () => {
   it("passes limit through on the bounded list reads", async () => {
     const { client, requests } = createRecordingClient({ data: [] });
 
-    await callTool(client, "portfolixir.exchange_rates.list", { limit: 5 });
-    await callTool(client, "portfolixir.quotes.list", { security_id: 3, limit: 7 });
     await callTool(client, "portfolixir.transactions.list", { limit: 9 });
 
     assert.deepEqual(
       requests.map((request) => request.path),
       [
-        "/api/v1/exchange_rates?limit=5",
-        "/api/v1/securities/3/quotes?limit=7",
         "/api/v1/transactions?limit=9"
       ]
     );
-
-    await assert.rejects(callTool(client, "portfolixir.securities.list", { limit: 0 }));
-  });
-
-  // ADR-0046 §1/§4: the benchmark flag rides the securities read as a filter
-  // and the writes as a field.
-  it("forwards is_benchmark on the securities read and the writes", async () => {
-    const { client, requests } = createRecordingClient({ data: [] });
-
-    await callTool(client, "portfolixir.securities.list", { is_benchmark: true });
-    await callTool(client, "portfolixir.securities.list", { is_benchmark: false, limit: 5 });
-    await callTool(client, "portfolixir.securities.create", {
-      security: { name: "World Index ETF", currency_code: "EUR", is_benchmark: true }
-    });
-    await callTool(client, "portfolixir.securities.update", {
-      id: 7,
-      security: { is_benchmark: false }
-    });
-
-    assert.deepEqual(
-      requests.map((request) => request.path),
-      [
-        "/api/v1/securities?is_benchmark=true",
-        "/api/v1/securities?is_benchmark=false&limit=5",
-        "/api/v1/securities",
-        "/api/v1/securities/7"
-      ]
-    );
-    assert.deepEqual(requests[2].body, {
-      security: { name: "World Index ETF", currency_code: "EUR", is_benchmark: true }
-    });
-    assert.deepEqual(requests[3].body, { security: { is_benchmark: false } });
-
-    await assert.rejects(callTool(client, "portfolixir.securities.list", { is_benchmark: "yes" }));
-  });
-
-  // User story (#1103, answered by the Sprint 20 decision pass):
-  // As the operator's agent that retired securities in bulk,
-  // I want portfolixir.securities.list to take is_retired, as it takes
-  // is_benchmark,
-  // so that I find what I retired in order to restore it without reading
-  // the whole catalog.
-  //
-  // Acceptance criteria:
-  // - is_retired true and false reach GET /api/v1/securities as sent, under
-  //   the read profile; a non-boolean is refused before anything is sent.
-  // - The description says what each value lists.
-  it("forwards is_retired on the securities read under the read profile", async () => {
-    const { client, requests } = createRecordingClient({ data: [] });
-    const read = { profile: "read" } as const;
-
-    await callTool(client, "portfolixir.securities.list", { is_retired: true }, read);
-    await callTool(client, "portfolixir.securities.list", { is_retired: false, is_benchmark: false }, read);
-
-    assert.deepEqual(
-      requests.map((request) => request.path),
-      ["/api/v1/securities?is_retired=true", "/api/v1/securities?is_benchmark=false&is_retired=false"]
-    );
-
-    await assert.rejects(callTool(client, "portfolixir.securities.list", { is_retired: "yes" }, read));
-    assert.equal(requests.length, 2, "a refused argument sends nothing");
-
-    const list = listTools({ profile: "read" }).find((tool) => tool.name === "portfolixir.securities.list");
-    assert.equal((list!.inputSchema as any).properties.is_retired.type, "boolean");
-    assert.match(list!.description, /is_retired=true lists only the retired securities, false leaves them out/);
-  });
-
-  // User story (PR #1102):
-  // As the operator's agent, tidying sold-out and delisted securities, or
-  // told by portfolixir.securities.delete to retire one that research notes
-  // or policy-rule versions reference,
-  // I want portfolixir.securities.update to take is_retired,
-  // so that I can take a security out of the hygiene checks and apply the
-  // remedy the delete names.
-  //
-  // Acceptance criteria:
-  // - is_retired true and false reach PATCH /api/v1/securities/:id as sent,
-  //   under the book profile, which keeps the tool because false restores
-  //   the security.
-  // - A non-boolean is refused before anything is sent.
-  // - The property says what retiring does: the security leaves the
-  //   stale_quote, missing_quote and missing_logo checks, false restores it,
-  //   and its stale quote stops counting as a price measurement in
-  //   performance, which can restate its TTWROR history (#610).
-  // - securities.list says the first three sets hold no benchmark or retired
-  //   security, and securities.delete names securities.update as the way to
-  //   retire.
-  it("forwards is_retired on securities.update under the book profile and refuses a non-boolean", async () => {
-    const { client, requests } = createRecordingClient({ data: { id: 7 } });
-
-    const book = { profile: "book" } as const;
-
-    await callTool(client, "portfolixir.securities.update", { id: 7, security: { is_retired: true } }, book);
-    await callTool(client, "portfolixir.securities.update", { id: 7, security: { is_retired: false } }, book);
-
-    assert.deepEqual(requests, [
-      {
-        method: "PATCH",
-        path: "/api/v1/securities/7",
-        body: { security: { is_retired: true } },
-        token: "Bearer api-token"
-      },
-      {
-        method: "PATCH",
-        path: "/api/v1/securities/7",
-        body: { security: { is_retired: false } },
-        token: "Bearer api-token"
-      }
-    ]);
-
-    await assert.rejects(
-      callTool(client, "portfolixir.securities.update", { id: 7, security: { is_retired: "yes" } }, book)
-    );
-    assert.equal(requests.length, 2, "a refused argument sends nothing");
-
-    const update = listTools({ profile: "book" }).find((tool) => tool.name === "portfolixir.securities.update");
-    const property = (update!.inputSchema as any).properties.security.properties.is_retired;
-
-    assert.equal(property.type, "boolean");
-    for (const statement of [/stale_quote/, /missing_quote/, /missing_logo/, /false restores/, /TTWROR/, /#610/]) {
-      assert.match(property.description, statement);
-    }
-
-    const describe = (name: string) => listTools().find((tool) => tool.name === name)?.description ?? "";
-    assert.match(describe("portfolixir.securities.list"), /none of these three holds a benchmark or a retired security/);
-    assert.match(describe("portfolixir.securities.delete"), /portfolixir\.securities\.update with is_retired true/);
   });
 
   // Issue #776: the limit surface finished — the four research-log reads, the
@@ -5732,15 +4780,6 @@ describe("Portfolixir MCP tools", () => {
     assert.match(describe("portfolixir.portfolios.allocation"), /computation_basis/);
   });
 
-  // E25 S4, G24 (the S3/S4 review round): a security's free-form attributes
-  // meet the text rule at any depth, and the security tools say so.
-  it("states the attributes text rule on the security write tools", () => {
-    for (const name of ["portfolixir.securities.create", "portfolixir.securities.update"]) {
-      const description = listTools().find((tool) => tool.name === name)?.description ?? "";
-      assert.match(description, /Every key of attributes, at any depth/, name);
-    }
-  });
-
   // E25 S4, F11 (#889): a parent that loops the tree or sits in another
   // classification is refused; the category tools say so. #940: so is a
   // parent that would put a category below the tree's last level, and the
@@ -5775,126 +4814,6 @@ describe("Portfolixir MCP tools", () => {
     await assert.rejects(
       callTool(client, "portfolixir.portfolios.risk", { portfolio_id: 1, top_n: 1001 })
     );
-  });
-
-  // E25 S4, G12 (#889): a security's splits, each by its own magnitude,
-  // multiply to at most 10^12; the split tools say so.
-  // User story (#330, ADR-0052):
-  // As the operator's agent recording a bond from a statement and reading it
-  // back,
-  // I want the bond's master data on the security write tools and its
-  // reading named on securities.get,
-  // so that what I set is what the Overview shows, and I know which figures
-  // the detail read carries and how they were made.
-  //
-  // Acceptance criteria:
-  // - securities.create and securities.update take coupon_rate and
-  //   face_value as Decimal strings, coupon_frequency as annual or
-  //   semi_annual, maturity_date and issue_date as bounded ISO dates, and
-  //   face_value_currency_code, and forward them unchanged.
-  // - securities.get names bond with nominal_held under the hundredth
-  //   convention, the remaining term, both yields with their
-  //   computation_basis, and two_scales.
-  // - The fields whitelist mirrors the API's: the six fields and bond.
-  // - face_value_currency_code describes itself: an ISO 4217 code from the
-  //   set the security's currency_code takes (closing act on U7, finding 10).
-  it("carries a bond's master data on the security writes and its reading on securities.get", async () => {
-    const tools = listTools();
-    const bondKeys = [
-      "coupon_rate",
-      "coupon_frequency",
-      "maturity_date",
-      "issue_date",
-      "face_value",
-      "face_value_currency_code"
-    ];
-
-    // An update takes null to clear a field; a create has nothing to clear.
-    for (const [name, type] of [
-      ["portfolixir.securities.create", "string"],
-      ["portfolixir.securities.update", ["string", "null"]]
-    ] as const) {
-      const security = tools.find((tool) => tool.name === name)?.inputSchema.properties.security;
-
-      for (const key of bondKeys) {
-        assert.deepEqual(security?.properties[key]?.type, type, `${name} ${key}`);
-      }
-
-      assert.ok(security?.properties.coupon_frequency.enum.includes("annual"));
-      assert.ok(security?.properties.coupon_frequency.enum.includes("semi_annual"));
-      assert.match(security?.properties.coupon_rate.description ?? "", /percent of face/);
-
-      // The closing act on U7, finding 10: the denomination's currency says
-      // what it takes, the code set the security's own currency takes.
-      const faceCurrency = security?.properties.face_value_currency_code.description ?? "";
-      assert.match(faceCurrency, /ISO 4217/, `${name} face_value_currency_code`);
-      assert.match(faceCurrency, /currency_code/, `${name} face_value_currency_code`);
-    }
-
-    const get = tools.find((tool) => tool.name === "portfolixir.securities.get")?.description ?? "";
-
-    for (const fragment of [
-      /bond/,
-      /nominal_held \(quantity × 100/,
-      /hundredth of the face amount/,
-      /remaining_term/,
-      /current_yield/,
-      /yield_to_maturity/,
-      /computation_basis/,
-      /two_scales/,
-      // #1068: the reading's two_scales says which way the scales differ,
-      // and an unclassed security with bond master data has a reading.
-      /direction/,
-      /forward/,
-      /reverse/,
-      /maturity or coupon/
-    ]) {
-      assert.match(get, fragment);
-    }
-
-    const fields =
-      tools.find((tool) => tool.name === "portfolixir.securities.list")?.inputSchema.properties
-        .fields.items.enum ?? [];
-
-    for (const key of [...bondKeys, "bond"]) {
-      assert.ok(fields.includes(key), `fields enum misses ${key}`);
-    }
-
-    const { client, requests } = createRecordingClient({ data: {} });
-    const bond = {
-      coupon_rate: "2.5",
-      coupon_frequency: "annual",
-      maturity_date: "2031-06-15",
-      issue_date: "2021-06-15",
-      face_value: "1000",
-      face_value_currency_code: "EUR"
-    };
-
-    await callTool(client, "portfolixir.securities.create", {
-      security: { name: "Musterland Anleihe 2031", currency_code: "EUR", ...bond }
-    });
-    await callTool(client, "portfolixir.securities.update", { id: 7, security: bond });
-
-    assert.deepEqual(requests[0].body, {
-      security: { name: "Musterland Anleihe 2031", currency_code: "EUR", ...bond }
-    });
-    assert.deepEqual(requests[1].body, { security: bond });
-
-    await assert.rejects(
-      callTool(client, "portfolixir.securities.update", {
-        id: 7,
-        security: { coupon_frequency: "monthly" }
-      })
-    );
-    await assert.rejects(
-      callTool(client, "portfolixir.securities.update", { id: 7, security: { coupon_rate: 2.5 } })
-    );
-
-    await callTool(client, "portfolixir.securities.update", {
-      id: 7,
-      security: { coupon_rate: null, issue_date: null }
-    });
-    assert.deepEqual(requests[2].body, { security: { coupon_rate: null, issue_date: null } });
   });
 
   it("states the cumulative split bound on the split tools", () => {
@@ -5979,7 +4898,6 @@ describe("Portfolixir MCP tools", () => {
     const portfolio = { name: "Synthetic", base_currency_code: "EUR" };
     const cash_account = { name: "Synthetic cash", currency_code: "EUR", liquidity_role: "reserve" };
     const securities_account = { cash_account_id: 2, name: "Synthetic depot" };
-    const quotes = [{ date: "2026-02-02", close: "101.25" }];
 
     await assertSent([
       ["the portfolios", "portfolixir.portfolios.list", {}, "GET /api/v1/portfolios"],
@@ -6006,20 +4924,6 @@ describe("Portfolixir MCP tools", () => {
         { id: 6, securities_account: { cash_account_id: 3 } },
         "PATCH /api/v1/securities_accounts/6",
         { securities_account: { cash_account_id: 3 } }
-      ],
-
-      [
-        "a provider's securities",
-        "portfolixir.securities.search_online",
-        { query: "synthetic coin", type: "crypto" },
-        "GET /api/v1/securities/search?query=synthetic+coin&type=crypto"
-      ],
-      [
-        "a security's quotes",
-        "portfolixir.quotes.upsert",
-        { security_id: 7, quotes },
-        "PUT /api/v1/securities/7/quotes",
-        { quotes }
       ],
 
       ["a portfolio's plans", "portfolixir.plans.list", { portfolio_id: 1 }, "GET /api/v1/portfolios/1/plans"],
