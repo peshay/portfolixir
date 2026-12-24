@@ -3,8 +3,8 @@ defmodule PortfolixirWeb.FloorSecondPassLiveTest do
   # design pass; picks J7 = A and J7.2 = A): what the floor's second pass
   # changes in the rendered markup — the page result slots, the balance's
   # words, the role label on the phone card, and the merge record's ISIN
-  # line. The CSS half is pinned in
-  # test/invariants/css_floor_second_pass_test.exs.
+  # line. The CSS half is measured in test/browser/touch_and_focus_test.exs
+  # and test/browser/page_layout_test.exs.
   #
   # Every name, figure, identifier and date is synthetic.
   use PortfolixirWeb.ConnCase

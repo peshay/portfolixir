@@ -49,7 +49,7 @@ async function measure(page) {
       const control = rect(group.querySelector("button"));
       return { labelBottom: label && label.bottom, labelRight: label && label.right, controlTop: control && control.top, controlLeft: control && control.left };
     });
-    const labels = Array.from(root.querySelectorAll("text.cycle-label"))
+    const labels = Array.from(root.querySelectorAll("text.cycle-label, .chart-axis-labels text"))
       .filter((node) => getComputedStyle(node).display !== "none")
       .map((node) => ({ text: node.textContent.replace(/\s+/g, " ").trim(), height: rect(node).height }));
     const band = rect(root.querySelector("rect.cycle-band"));

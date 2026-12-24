@@ -570,7 +570,7 @@ defmodule PortfolixirWeb.WealthPhoneTwinsTest do
   # Acceptance criteria:
   # - Wealth's KPI band is `section#portfolio-kpis.kpi-band`, and its four
   #   compact cards sit inside it: the 560 px rule is scoped to that id
-  #   (the CSS pin is in `css_layout_sweep_test.exs`).
+  #   (its size is measured in `test/browser/page_layout_test.exs`).
   test "the KPI band carries the id its phone rule is scoped to", %{conn: conn} do
     world = base_world(name: "Band World", cash_name: "Giro", depot_name: "Depot")
     deposit!(world, "1000", days_ago(10))

@@ -75,11 +75,13 @@ defmodule PortfolixirWeb.PrivacyValueBaseLiveTest do
     |> Map.new(fn [date, display | _] -> {date, display} end)
   end
 
-  # A figure of the world standing as a number of its own, outside a row id.
+  # A figure of the world standing as a number of its own, outside a row id:
+  # in a link's query, in an attribute that names an id (a row's, or the
+  # chart's own, which is a hash) and in a benchmark's `security:<id>`.
   defp leaked(html, figures) do
     html =
       Regex.replace(
-        ~r/([?&;](?:amp;)?[a-z_]*(?:tree|category|id|view|portfolio)=)\d+/,
+        ~r/([?&;](?:amp;)?[a-z_]*(?:tree|category|id|view|portfolio)=|[ -]id="[a-z-]*|value="security:)[0-9a-f]+/,
         html,
         "\\1ID"
       )

@@ -110,6 +110,9 @@ defmodule PortfolixirWeb.Browser.ChartLanguageTest do
   #   centres stand one and a half lines apart, and the rule measured both
   #   sections' values at 360 and 393 px (the closing act's design critic:
   #   at 360 px they overlapped by 0.7 px, at 393 px 2 px apart).
+  # - The day's mark, which the cycle's legend names, stands at 3:1 or more
+  #   against its ground, and so does its swatch; a box's name is set in
+  #   proportional figures.
   # - `@pending` is the build's own and empty at the sprint's end.
   test "every plot on the starter dashboards and the gallery speaks the chart language", %{
     base_url: base_url,
@@ -137,6 +140,13 @@ defmodule PortfolixirWeb.Browser.ChartLanguageTest do
       assert at_width > 0,
              "the height rule off the grid measured no plot at #{width} px " <>
                "(#{plots} plots in all, #{off_grid} off the grid)"
+    end
+
+    # The day's mark and the boxes' names, in both themes: the cycle's plot
+    # draws them.
+    for theme <- ~w(light dark), what <- ~w(today notes) do
+      found = for {key, m} <- measured, key =~ " #{theme} ", do: m[what]
+      assert Enum.sum(found) > 0, "the walk measured no #{what} in the #{theme} theme"
     end
 
     # Both page sections' charts at every window (Sprint 39 A1): a walk
@@ -219,6 +229,8 @@ defmodule PortfolixirWeb.Browser.ChartLanguageTest do
           "plot fills 50 % of its slot",
           "an opaque block: attack-block",
           "a course drawn at 3.0 px beside another weight",
+          ~r/the day's mark at 1\.\d+:1, under 3:1/,
+          "a box's name in tabular-nums: Top - Band",
           "the last value's dot leaves its plot",
           "its legend leaves its body: attack-legend",
           "row: an opaque block: attack-row-block",

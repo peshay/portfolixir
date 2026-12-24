@@ -28,6 +28,8 @@ defmodule Portfolixir.DashboardsDocsTest do
   @design "_bmad-output/planning-artifacts/design-language/DESIGN.md"
   @i63_readme "_bmad-output/planning-artifacts/design-language/mockups/ux-design-2026-12-03-sprint33-i63/README.md"
 
+  @catalogues [{"docs/guides/widgets.md", "en"}, {"docs/de/guides/widgets.md", "de"}]
+
   defp normalized(path), do: path |> DocsHandbook.read!() |> String.replace(~r/\s+/, " ")
 
   defp section(path, from, to) do
@@ -241,32 +243,70 @@ defmodule Portfolixir.DashboardsDocsTest do
   #   layout and the language switcher's front matter, and the navigation
   #   lists the page.
   # - For every kind the registry holds (`Portfolixir.Dashboards.Widgets`),
-  #   each page names its key, every source route, and, for every grid size
-  #   it takes, its light and its dark picture, each a file under
-  #   docs/assets/widgets/ (written by test/browser/widget_gallery_test.exs).
-  # - The check's own attack: a page with one kind's section left out is
-  #   named.
-  test "the widget catalogue names every registered kind with its sizes, pictures and routes" do
+  #   each page names its key, the sizes it takes and every source route,
+  #   and it holds no section of a kind the registry does not.
+  # - The pictures a page links, the files under docs/assets/widgets/
+  #   (written by test/browser/widget_gallery_test.exs) and the registry's
+  #   grid sizes in light and dark are the same list: a kind or a size that
+  #   goes takes its pictures and its links with it.
+  # - The check's own attack: a page with one kind's section left out, one
+  #   with a kind or a size too many, and a picture too many are named.
+  test "the widget catalogue holds the registered kinds, sizes and routes, and no other" do
     navigation = DocsHandbook.read!("docs/_data/navigation.yml")
     assert navigation =~ "url: /guides/widgets.html"
 
-    for {path, lang} <- [{"docs/guides/widgets.md", "en"}, {"docs/de/guides/widgets.md", "de"}] do
+    for {path, lang} <- @catalogues do
       page = DocsHandbook.read!(path)
       assert page =~ ~r/\A---\nlayout: docs\n/
       assert page =~ "lang: #{lang}"
       assert page =~ "lang_en: /guides/widgets.html"
       assert page =~ "lang_de: /de/guides/widgets.html"
       assert catalogue_gaps(page) == [], "#{path}: #{inspect(catalogue_gaps(page))}"
-
-      for [_, file] <- Regex.scan(~r{/assets/widgets/([\w-]+\.png)}, page) do
-        assert File.exists?(Path.join("docs/assets/widgets", file)), "#{path}: #{file} is missing"
-      end
     end
 
     page = DocsHandbook.read!("docs/guides/widgets.md")
     [first | _] = Widgets.kinds()
-    attack = String.replace(page, "`#{first.key}`", "`gone`")
-    assert {first.key, :key} in catalogue_gaps(attack)
+    line = "`#{first.key}` · sizes "
+
+    attacks = [
+      {String.replace(page, "`#{first.key}`", "`gone`"), {first.key, :missing}},
+      {String.replace(page, line, "`retired` · sizes S\n\n" <> line), {"retired", ["S"]}},
+      {String.replace(page, line, line <> "XL, "), {first.key, ["XL" | sizes(first)]}}
+    ]
+
+    for {attack, gap} <- attacks do
+      assert attack != page
+      assert gap in catalogue_gaps(attack), "not named: #{inspect(gap)}"
+    end
+  end
+
+  test "both catalogue pages and the pictures' folder hold one picture per grid size and theme" do
+    pictures =
+      for kind <- Widgets.kinds(),
+          size <- kind.sizes,
+          match?({:ok, _}, Widgets.dimensions(size)),
+          theme <- ~w(light dark),
+          do: "#{kind.key}-#{String.downcase(size)}-#{theme}.png"
+
+    linked =
+      for {path, _lang} <- @catalogues, do: {path, linked_pictures(DocsHandbook.read!(path))}
+
+    files = "docs/assets/widgets/*" |> Path.wildcard() |> Enum.map(&Path.basename/1)
+
+    wrong =
+      for {where, held} <- [{"docs/assets/widgets", files} | linked],
+          gap = picture_gap(held, pictures),
+          gap != [],
+          do: {where, gap}
+
+    assert wrong == [],
+           "not the registry's sizes, light and dark: #{inspect(wrong, pretty: true)}"
+
+    # The check's own attack: one picture too many, one too few.
+    attack = ~s(<img src="/assets/widgets/retired-s-light.png">)
+    assert ["retired-s-light.png"] = too_many = linked_pictures(attack)
+    [lost | kept] = pictures
+    assert picture_gap(too_many ++ kept, pictures) == [left_over: too_many, missing: [lost]]
   end
 
   # User story (Sprint 34 D1; ADR-0062's amendment of 2026-12-03, points
@@ -1031,22 +1071,42 @@ defmodule Portfolixir.DashboardsDocsTest do
         do: {kind.key, sizes}
   end
 
-  # What a page leaves out of the registry: a kind's key, a route, a
-  # picture of a grid size in a theme.
+  # Where a catalogue page and the registry differ: a kind the page has no
+  # section of, one the registry does not hold or whose sizes are others,
+  # and a source route the page does not name.
   defp catalogue_gaps(page) do
-    for kind <- Widgets.kinds(),
-        gap <-
-          [{kind.key, :key} | Enum.map(kind.source.routes, &{kind.key, &1})] ++
-            for(
-              size <- kind.sizes,
-              match?({:ok, _}, Widgets.dimensions(size)),
-              theme <- ~w(light dark),
-              do: {kind.key, "/assets/widgets/#{kind.key}-#{String.downcase(size)}-#{theme}.png"}
-            ),
-        missing?(page, gap),
-        do: gap
+    sections = sections(page)
+    registered = Map.new(Widgets.kinds(), &{&1.key, sizes(&1)})
+
+    for({key, _sizes} <- registered, not is_map_key(sections, key), do: {key, :missing}) ++
+      for({key, sizes} <- sections, registered[key] != sizes, do: {key, sizes}) ++
+      for(
+        kind <- Widgets.kinds(),
+        route <- kind.source.routes,
+        not String.contains?(page, route),
+        do: {kind.key, route}
+      )
   end
 
-  defp missing?(page, {key, :key}), do: not String.contains?(page, "`#{key}`")
-  defp missing?(page, {_key, text}), do: not String.contains?(page, text)
+  # Each section's kind and the sizes it says the kind takes, from the line
+  # under its heading: "`total_value` · sizes S, M, L".
+  defp sections(page) do
+    for [_, key, sizes] <- Regex.scan(~r/^`(\w+)` · (?:sizes|Größen) (.+)$/mu, page), into: %{} do
+      {key,
+       sizes |> String.split(", ") |> Enum.map(&if(&1 in ~w(Row Zeile), do: "row", else: &1))}
+    end
+  end
+
+  # The full size opens in place and stands in no layout.
+  defp sizes(kind), do: Enum.reject(kind.sizes, &(&1 == "full"))
+
+  defp linked_pictures(page) do
+    ~r{/assets/widgets/([^\s"')]+)} |> Regex.scan(page, capture: :all_but_first) |> List.flatten()
+  end
+
+  defp picture_gap(held, pictures) do
+    held = Enum.uniq(held)
+    gap = [left_over: Enum.sort(held -- pictures), missing: pictures -- held]
+    for {what, [_ | _] = names} <- gap, do: {what, names}
+  end
 end

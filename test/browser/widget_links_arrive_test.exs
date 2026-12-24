@@ -13,11 +13,12 @@ defmodule PortfolixirWeb.Browser.WidgetLinksArriveTest do
   #
   # The links are followed from the starters, stored as the boot stores them
   # (`Portfolixir.Dashboards.Starters.seed/1`), on the review seed
-  # (priv/demo/finding_surfaces_seed.exs), synthetic all the way down. Two
+  # (priv/demo/finding_surfaces_seed.exs), synthetic all the way down. Three
   # need a state: „Neue Abrechnung erfassen →“ shows on a stale statement,
   # which the seed's is; „Neuer Snapshot →“ of „Snapshots“ only while no
-  # snapshot exists, so the test deletes the seed's one snapshot and
-  # follows it in a second run.
+  # snapshot exists, and „Ziele bearbeiten →“ leads to a second place while
+  # the operator has no tree of their own, so both are followed in a world
+  # that holds one purchase and nothing else.
   #
   # Excluded from the test job (test/test_helper.exs): run it with
   #
@@ -28,36 +29,34 @@ defmodule PortfolixirWeb.Browser.WidgetLinksArriveTest do
   # group: :dashboards -- a create takes the count lock (LockTable row 30).
   use PortfolixirWeb.ConnCase, async: false, group: :dashboards
 
-  import ExUnit.CaptureIO
+  import Portfolixir.WorldFixtures,
+    only: [base_world: 0, buy!: 2, create_security!: 0, put_quotes!: 2]
 
-  alias Ecto.Adapters.SQL.Sandbox
-  alias Portfolixir.Actor
+  import PortfolixirWeb.BrowserWalk, only: [hold_sandbox!: 2, run!: 2, serve!: 0]
+
+  alias Portfolixir.Classifications
   alias Portfolixir.Dashboards
   alias Portfolixir.Dashboards.Starters
-  alias Portfolixir.Portfolios.Snapshots
-  alias Portfolixir.Repo
+  alias Portfolixir.LibSource
+  alias PortfolixirWeb.ReviewSeedBoard
 
   @moduletag :browser
   @moduletag timeout: 900_000
 
   @script Path.expand("widget_links_arrive.js", __DIR__)
-  @seed "priv/demo/finding_surfaces_seed.exs"
   @register "test/invariants/widget_foot_links_test.exs"
 
-  @overview "lib/portfolixir_web/live/dashboard_live.ex"
-  @widgets "lib/portfolixir_web/live/dashboard/widgets/"
-
   # Each link the register excuses: the German label the operator clicks,
-  # the register's file and msgids, the starter and the kind that hold it,
+  # the register's kind and label, the starter that holds the kind,
   # and what it arrives at: a form's first field (`form: true`), with the
   # line the form names its scope by (`beside`), or the heading or first
   # element of the editor or list its reason names.
-  # `state: :no_snapshot` follows it once the seed's snapshot is deleted.
+  # `new: true` follows it where the operator has made one purchase and
+  # nothing else. A link the register gives two reasons has an entry for each.
   @links [
     %{
       name: "Ziele bearbeiten →",
-      file: @widgets <> "allocation_drift.ex",
-      msgids: ["Edit targets →"],
+      label: "Edit targets →",
       starter: "overview",
       kind: "allocation_drift",
       # The plan editor „Soll-Plan“, which the page focuses (S42 L2).
@@ -65,9 +64,19 @@ defmodule PortfolixirWeb.Browser.WidgetLinksArriveTest do
       focus: true
     },
     %{
+      name: "Ziele bearbeiten →",
+      label: "Edit targets →",
+      starter: "overview",
+      kind: "allocation_drift",
+      # On a built-in tree the note in the editor's place, which the page
+      # focuses.
+      target: "#builtin-plan-note",
+      focus: true,
+      new: true
+    },
+    %{
       name: "Regeln bearbeiten →",
-      file: @widgets <> "own_rules.ex",
-      msgids: ["Edit rules →"],
+      label: "Edit rules →",
       starter: "risk",
       kind: "own_rules",
       # Risk's section „Eigene Regeln“, where a rule is added and changed.
@@ -75,8 +84,7 @@ defmodule PortfolixirWeb.Browser.WidgetLinksArriveTest do
     },
     %{
       name: "Neuer Snapshot →",
-      file: @widgets <> "snapshot_list.ex",
-      msgids: ["New snapshot →"],
+      label: "New snapshot →",
       starter: "snapshots",
       kind: "snapshot_list",
       target: "#snapshot-create-name",
@@ -84,8 +92,7 @@ defmodule PortfolixirWeb.Browser.WidgetLinksArriveTest do
     },
     %{
       name: "Vergleichen →",
-      file: @widgets <> "snapshots.ex",
-      msgids: ["Compare →"],
+      label: "Compare →",
       starter: "overview",
       kind: "snapshots",
       # The comparison with the latest snapshot picked.
@@ -93,18 +100,16 @@ defmodule PortfolixirWeb.Browser.WidgetLinksArriveTest do
     },
     %{
       name: "Neuer Snapshot →",
-      file: @widgets <> "snapshots.ex",
-      msgids: ["New snapshot →"],
+      label: "New snapshot →",
       starter: "overview",
       kind: "snapshots",
       target: "#snapshot-create-name",
       form: true,
-      state: :no_snapshot
+      new: true
     },
     %{
       name: "Wertpapiere prüfen →",
-      file: @overview,
-      msgids: ["Check securities →"],
+      label: "Check securities →",
       starter: "overview",
       kind: "data_quality",
       # The securities list's toolbar, the worklist's first element (its
@@ -113,9 +118,7 @@ defmodule PortfolixirWeb.Browser.WidgetLinksArriveTest do
     },
     %{
       name: "Wechselkurse auf Vermögen abrufen →",
-      file: @widgets <> "data_notes.ex",
-      msgids: ["Sync exchange rates on Wealth →"],
-      place: "body",
+      label: "Sync exchange rates on Wealth →",
       starter: "holdings",
       kind: "data_notes",
       # Wealth, where the remedy „Wechselkurse synchronisieren“ stands: its
@@ -127,9 +130,7 @@ defmodule PortfolixirWeb.Browser.WidgetLinksArriveTest do
     },
     %{
       name: "Neue Abrechnung erfassen →",
-      file: @widgets <> "tax_budget.ex",
-      msgids: ["Record a new statement →"],
-      place: "body",
+      label: "Record a new statement →",
       starter: "taxes",
       kind: "tax_budget",
       target: "#tax-statement-holder",
@@ -137,9 +138,7 @@ defmodule PortfolixirWeb.Browser.WidgetLinksArriveTest do
     },
     %{
       name: "Abrechnung erfassen →",
-      file: @widgets <> "tax_statements.ex",
-      msgids: ["Record a statement →"],
-      place: "body",
+      label: "Record a statement →",
       starter: "taxes",
       kind: "tax_statements",
       target: "#tax-statement-holder",
@@ -147,9 +146,7 @@ defmodule PortfolixirWeb.Browser.WidgetLinksArriveTest do
     },
     %{
       name: "Freistellungsauftrag hinterlegen →",
-      file: @widgets <> "tax_statements.ex",
-      msgids: ["Record an allowance order →"],
-      place: "body",
+      label: "Record an allowance order →",
       starter: "taxes",
       kind: "tax_statements",
       target: "#tax-order-institution",
@@ -161,35 +158,52 @@ defmodule PortfolixirWeb.Browser.WidgetLinksArriveTest do
     },
     %{
       name: "Abrechnungen bearbeiten →",
-      file: @widgets <> "tax_statements.ex",
-      msgids: ["Edit statements →"],
+      label: "Edit statements →",
       starter: "taxes",
       kind: "tax_statements",
       # The page's list „Erfasste Abrechnungen“, where a statement is
       # corrected and deleted.
       target: "#tax-statements h2"
+    },
+    %{
+      name: "Fenster bearbeiten →",
+      label: "Edit windows →",
+      starter: "risk",
+      kind: "crash_section",
+      # Risk, whose section „Crashes“ holds the windows' forms and stands
+      # further down: the link lands at the page's head, on its first section.
+      target: "#policy-rules-title"
+    },
+    %{
+      name: "Im Depot ansehen →",
+      label: "View in holdings →",
+      starter: "risk",
+      kind: "crash_section",
+      # Holdings over the window's days, its first figure.
+      target: "#kpi-total"
+    },
+    %{
+      name: "Alle Kennzahlen → Bestände",
+      label: "All key figures → Holdings",
+      starter: "allocation_targets",
+      kind: "summary_line",
+      target: "#kpi-total"
     }
   ]
 
-  setup %{sandbox_owner: owner} do
-    # The seed and the walk hold the shared connection for longer than the
-    # sandbox's two-minute ownership timeout.
-    Portfolixir.DataCase.stop_sandbox(owner)
-    long_owner = Sandbox.start_owner!(Repo, shared: true, ownership_timeout: 900_000)
-    on_exit(fn -> Portfolixir.DataCase.stop_sandbox(long_owner) end)
+  setup %{sandbox_owner: owner} = context do
+    hold_sandbox!(owner, 900_000)
+    base_url = serve!()
 
-    server =
-      PortfolixirWeb.TestListener.start!(
-        {Bandit,
-         plug: PortfolixirWeb.Endpoint,
-         scheme: :http,
-         ip: {127, 0, 0, 1},
-         port: 0,
-         startup_log: false}
-      )
+    if context[:new] do
+      security = create_security!()
+      put_quotes!(security, [{Date.utc_today(), "100"}])
+      buy!(base_world(), security)
+      Classifications.ensure_builtins()
+    else
+      ReviewSeedBoard.load_seed!()
+    end
 
-    {:ok, {_ip, port}} = ThousandIsland.listener_info(server)
-    seed!()
     # The starters as the boot stores them (Application.after_start/0).
     {:ok, %{stored: stored}} = Starters.seed()
     assert "taxes" in stored and "overview" in stored
@@ -197,11 +211,12 @@ defmodule PortfolixirWeb.Browser.WidgetLinksArriveTest do
     paths =
       Map.new(Dashboards.list_dashboards(), &{&1.template_key, "/dashboards/#{&1.id}"})
 
-    links = Enum.map(@links, &Map.put(&1, :dashboard, Map.fetch!(paths, &1.starter)))
+    links =
+      for link <- @links,
+          Map.get(link, :new, false) == Map.get(context, :new, false),
+          do: Map.put(link, :dashboard, Map.fetch!(paths, link.starter))
 
-    # "localhost", the endpoint's configured host, so the LiveView socket's
-    # origin check passes.
-    %{base_url: "http://localhost:#{port}", links: links}
+    %{base_url: base_url, links: links}
   end
 
   # User story (plan L3; D-1, point 4):
@@ -214,8 +229,9 @@ defmodule PortfolixirWeb.Browser.WidgetLinksArriveTest do
   #
   # Acceptance criteria:
   # - Every link the register excuses is followed from a dashboard that
-  #   holds its widget, at 393 and 1200 px, in Inter and in DejaVu Sans,
-  #   and each arrives; a link that does not is named with what it found.
+  #   holds its widget, to each place its reasons name, at 393 and 1200 px,
+  #   in Inter and in DejaVu Sans, and each arrives; a link that does not is
+  #   named with what it found.
   # - A link not found on its dashboard fails, named.
   # - The walk says how many links it followed per width and font, and its
   #   time.
@@ -223,36 +239,15 @@ defmodule PortfolixirWeb.Browser.WidgetLinksArriveTest do
     base_url: base_url,
     links: links
   } do
-    {with_snapshot, no_snapshot} = Enum.split_with(links, &(Map.get(&1, :state) != :no_snapshot))
+    assert_arrive(base_url, links)
+  end
 
-    first = run!(base_url, "walk", with_snapshot)
-
-    for snapshot <- Snapshots.list_snapshots() do
-      {:ok, _deleted} = Snapshots.delete_snapshot(Actor.owner_ui(), snapshot)
-    end
-
-    second = run!(base_url, "walk", no_snapshot)
-
-    failures = first["failures"] ++ second["failures"]
-
-    followed =
-      Map.new(first["followed"], fn {key, count} -> {key, count + second["followed"][key]} end)
-
-    IO.puts(
-      "widget links: followed #{inspect(followed)} of #{length(links)} each, " <>
-        "in #{first["ms"] + second["ms"]} ms; the faintest ink seen: " <>
-        inspect([first["faintest"], second["faintest"]])
-    )
-
-    assert failures == [],
-           "Links that do not arrive where the register says:\n" <>
-             Enum.map_join(failures, "\n", fn f ->
-               "„#{f["link"]}“ (#{f["kind"]}) at #{f["width"]} px in #{f["font"]}" <>
-                 " → #{f["arrived"]}: " <> Enum.join(f["problems"], "; ")
-             end)
-
-    assert map_size(followed) == 4
-    assert Enum.all?(followed, fn {_key, count} -> count == length(links) end)
+  @tag :new
+  test "a link that leads elsewhere while there is nothing yet arrives there", %{
+    base_url: base_url,
+    links: links
+  } do
+    assert_arrive(base_url, links)
   end
 
   # User story (the story workflow's rules 5 and 13):
@@ -302,7 +297,7 @@ defmodule PortfolixirWeb.Browser.WidgetLinksArriveTest do
       |> Map.put(:attacks, ["label under the top bar"])
     ]
 
-    result = run!(base_url, "attack", victims)
+    result = follow!(base_url, "attack", victims)
     read = Map.new(result["attacks"], &{{&1["attack"], &1["link"], &1["width"]}, &1["problems"]})
 
     IO.puts("widget links attack: #{length(result["attacks"])} cases in #{result["ms"]} ms")
@@ -389,119 +384,61 @@ defmodule PortfolixirWeb.Browser.WidgetLinksArriveTest do
     assert length(cases) == 22 + 1 + 14 + 1 + 1 + (2 + 1 + 1) + 2
   end
 
-  # The walk follows every link the register excuses, and only those: a
-  # registered link no walk entry follows, or an entry for a link the
-  # register no longer holds, fails. A link is its file, its place (the
-  # foot, or the body since Sprint 42 T2) and its msgid, each counted
-  # (Sprint 42 closing act, lens 3 F4: merged, a foot and a body entry
-  # with one label passed for one walk entry); and an entry's kind is the
-  # widget its file defines (the overview's card `data_quality` stands in
-  # the overview's own LiveView).
+  # The walk follows every link the register excuses, to each place its
+  # reasons name, and only those: a registered link or a reason no walk entry
+  # follows, or an entry for one the register no longer holds, fails.
   test "the walk's links are the register's" do
-    register = registered_links()
-
-    walked =
-      for link <- @links,
-          msgid <- link.msgids,
-          do: {link.file, Map.get(link, :place, "foot"), msgid}
-
-    assert Enum.sort(walked) == Enum.sort(register)
-
-    for link <- @links do
-      module = Module.concat(PortfolixirWeb.Dashboard.Widgets, Macro.camelize(link.kind))
-
-      if Code.ensure_loaded?(module) do
-        source = module.__info__(:compile)[:source] |> to_string()
-
-        assert String.ends_with?(source, link.file),
-               "#{link.kind} is defined in #{source}, not #{link.file}"
-      else
-        assert link.file == @overview,
-               "#{link.kind} has no widget module, and #{link.file} is not the overview"
-      end
-    end
+    assert Enum.sort(Enum.map(@links, &{&1.kind, &1.label})) == Enum.sort(registered_links())
   end
 
-  # The register's reader (Sprint 42 closing act, lens 3 F4): a msgid that
-  # holds „]“ is read, and a file's foot and body entries with one label
-  # are two links.
-  test "the register's reader keeps every key" do
-    source = ~S"""
-    @registered %{
-      {"lib/a.ex", ["Edit [beta] →"]} => "why",
-      {"lib/a.ex", "body", ["Edit [beta] →"]} => "why " <> "too",
-      {"lib/b.ex", ["One →", "Two →"]} => "why"
-    }
-    """
+  # `{kind, label}` of each link `@registered` holds, once for each of its
+  # reasons, read from the register's code (the walk runs apart from
+  # test/invariants).
+  defp registered_links do
+    {:%{}, _meta, entries} =
+      @register
+      |> LibSource.read!()
+      |> LibSource.parse!()
+      |> LibSource.attributes()
+      |> Map.get(:registered)
 
-    assert Enum.sort(registered_links(source)) ==
-             Enum.sort([
-               {"lib/a.ex", "foot", "Edit [beta] →"},
-               {"lib/a.ex", "body", "Edit [beta] →"},
-               {"lib/b.ex", "foot", "One →"},
-               {"lib/b.ex", "foot", "Two →"}
-             ])
+    Enum.flat_map(entries, fn {{kind, label}, {_file, reasons}} ->
+      List.duplicate({kind, label}, reasons |> List.wrap() |> length())
+    end)
   end
 
-  # {file, place, msgid} for each link `@registered` holds, read from the
-  # register's code (the walk runs apart from test/invariants): each key
-  # of its map, `{file, msgids}` for the foot or `{file, "body", msgids}`;
-  # a key of another shape fails here.
-  defp registered_links(source \\ File.read!(@register)) do
-    {_ast, keys} =
-      source
-      |> Code.string_to_quoted!()
-      |> Macro.prewalk([], fn
-        {:@, _, [{:registered, _, [{:%{}, _, pairs}]}]} = node, acc ->
-          {node, acc ++ Enum.map(pairs, &elem(&1, 0))}
+  defp assert_arrive(base_url, links) do
+    result = follow!(base_url, "walk", links)
+    followed = result["followed"]
 
-        node, acc ->
-          {node, acc}
-      end)
+    IO.puts(
+      "widget links: followed #{inspect(followed)} of #{length(links)} each, " <>
+        "in #{result["ms"]} ms; the faintest ink seen: " <> inspect(result["faintest"])
+    )
 
-    for key <- keys, {file, place, msgids} <- [register_key(key)], msgid <- msgids do
-      {file, place, msgid}
-    end
+    assert result["failures"] == [],
+           "Links that do not arrive where the register says:\n" <>
+             Enum.map_join(result["failures"], "\n", fn f ->
+               "„#{f["link"]}“ (#{f["kind"]}) at #{f["width"]} px in #{f["font"]}" <>
+                 " → #{f["arrived"]}: " <> Enum.join(f["problems"], "; ")
+             end)
+
+    assert map_size(followed) == 4
+    assert Enum.all?(followed, fn {_key, count} -> count == length(links) end)
   end
-
-  defp register_key({file, msgids}) when is_binary(file) and is_list(msgids),
-    do: {file, "foot", msgids}
-
-  defp register_key({:{}, _meta, [file, place, msgids]})
-       when is_binary(file) and is_binary(place) and is_list(msgids),
-       do: {file, place, msgids}
 
   defp link(links, name, kind \\ nil) do
     Enum.find(links, &(&1.name == name and (kind == nil or &1.kind == kind)))
   end
 
-  defp run!(base_url, mode, links) do
+  defp follow!(base_url, mode, links) do
     payload =
       Enum.map(links, fn link ->
         Map.take(link, [:name, :kind, :dashboard, :target, :form, :focus, :beside, :attacks])
       end)
 
-    {output, status} =
-      System.cmd(
-        "node",
-        [@script, Jason.encode!(%{base_url: base_url, mode: mode, links: payload})],
-        stderr_to_stdout: true
-      )
-
-    assert status == 0, "the browser run failed:\n" <> output
-    result = output |> String.split("\n", trim: true) |> List.last() |> Jason.decode!()
+    result = run!(@script, %{base_url: base_url, mode: mode, links: payload})
     assert result["ok"] == true, result["error"] || inspect(result)
     result
-  end
-
-  defp seed! do
-    conflicts = Code.get_compiler_option(:ignore_module_conflict)
-    Code.put_compiler_option(:ignore_module_conflict, true)
-
-    try do
-      capture_io(fn -> Code.eval_file(@seed) end)
-    after
-      Code.put_compiler_option(:ignore_module_conflict, conflicts)
-    end
   end
 end

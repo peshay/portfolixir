@@ -3,11 +3,13 @@ defmodule Portfolixir.Invariants.InlineResultDismissTest do
   # result note sends its dismiss event to the page that draws it
   # (`AppShell.inline_result/1`, `dismiss_event`, „dismiss_result“ by
   # default). A page without a clause for it lets the event fall to its
-  # catch-all, and the × does nothing — as it did on Snapshots, the one of
-  # nine hosts without one.
+  # catch-all, and a clause that clears another page's assigns changes
+  # nothing either: the × does nothing.
   use ExUnit.Case, async: true
 
-  @root "lib/portfolixir_web"
+  alias Phoenix.LiveView.Socket
+  alias Portfolixir.LibSource
+  alias PortfolixirWeb.TemplateTree
 
   # User story (#1366, R-157):
   # As the operator closing a problem note,
@@ -15,66 +17,105 @@ defmodule Portfolixir.Invariants.InlineResultDismissTest do
   # so that no page keeps a note I dismissed.
   #
   # Acceptance criteria:
-  # - Every file under lib/portfolixir_web/ that draws
-  #   `<AppShell.inline_result` has a `handle_event` clause for each
-  #   dismiss event its notes send (`dismiss_event`, else „dismiss_result“).
-  # - The walk reaches all nine hosts (Buckets, Classifications, Imports,
-  #   News, Accounts, Risk, Securities, Snapshots, Transactions).
-  # - The check's own attack: a host drawing a note without the clause is
-  #   named.
-  test "every page that draws a result note answers its dismiss event" do
-    hosts =
-      for file <- Path.wildcard(Path.join(@root, "**/*.ex")),
-          source = File.read!(file),
-          events = dismiss_events(source),
-          events != [],
-          do: {Path.relative_to(file, @root), source, events}
+  # - On every page that draws `<AppShell.inline_result` the event its notes
+  #   send (`dismiss_event`, else „dismiss_result“) empties each assign the
+  #   note is drawn from; the page's own clause is run.
+  # - The scan reaches the nine pages that draw one (Buckets, Classifications,
+  #   Imports, News, Accounts, Risk, Securities, Snapshots, Transactions).
+  test "every page that draws a result note clears it on its dismiss event" do
+    pages =
+      for path <- Path.wildcard("lib/portfolixir_web/**/*.ex"),
+          source = LibSource.read!(path),
+          notes = notes(source),
+          notes != [],
+          do: {module(source), notes}
 
-    names = Enum.map(hosts, &elem(&1, 0))
-
-    for host <-
-          ~w(buckets_live classifications_live imports_live news_live portfolio_accounts_live
-             risk_live securities_live snapshots_live transaction_management_live) do
-      assert "live/#{host}.ex" in names, "the walk misses #{host}"
-    end
-
-    assert length(hosts) == 9, inspect(names)
-    assert unanswered(hosts) == []
+    assert length(pages) == 9, inspect(Keyword.keys(pages))
+    assert Enum.flat_map(pages, fn {page, notes} -> kept(page, notes) end) == []
   end
 
-  test "a host drawing a note without its clause is named" do
-    source = """
-    def render(assigns) do
-      ~H\"\"\"
-      <AppShell.inline_result id="x" result={@r} />
-      <AppShell.inline_result id="y" result={@r} dismiss_event="dismiss_other" />
-      \"\"\"
-    end
+  defmodule Page do
+    def handle_event("dismiss_result", _params, socket),
+      do: {:noreply, Phoenix.Component.assign(socket, error: nil, success: nil)}
 
-    def handle_event("dismiss_other", _params, socket), do: {:noreply, socket}
-    """
-
-    assert unanswered([{"live/fake_live.ex", source, dismiss_events(source)}]) ==
-             [{"live/fake_live.ex", "dismiss_result"}]
+    def handle_event(_event, _params, socket), do: {:noreply, socket}
   end
 
-  # The dismiss events a source's result notes send.
-  defp dismiss_events(source) do
-    ~r/<AppShell\.inline_result\b[^>]*?\/?>/s
-    |> Regex.scan(source)
-    |> Enum.map(fn [tag] ->
-      case Regex.run(~r/dismiss_event="([^"]+)"/, tag) do
-        [_, event] -> event
-        nil -> "dismiss_result"
+  test "a note the page's clause does not clear is named" do
+    for {what, note, kept} <- [
+          {"the assigns the clause clears", "result={page_result(@error, @success)}", []},
+          {"an assign of another name", "result={@result}", [:result]},
+          {"one of two", "result={@error || @notice}", [:notice]},
+          {"an event without a clause", ~S|result={@error} dismiss_event="dismiss_other"|,
+           [:error]},
+          {"an assign handed to a component", "result={@inner}", [:handed]}
+        ] do
+      source = """
+      defmodule Sample do
+        def render(assigns), do: ~H"<.panel inner={@handed} />"
+        def panel(assigns) do
+          ~H'''
+          <AppShell.inline_result id="x" #{note} />
+          '''
+        end
       end
-    end)
-    |> Enum.uniq()
+      """
+
+      assert for({_page, _event, assign} <- kept(Page, notes(source)), do: assign) == kept, what
+    end
   end
 
-  defp unanswered(hosts) do
-    for {file, source, events} <- hosts,
-        event <- events,
-        not String.contains?(source, ~s|def handle_event("#{event}"|),
-        do: {file, event}
+  # The result notes of a source: the event each sends, and the page's assigns
+  # it is drawn from.
+  defp notes(source) do
+    templates = TemplateTree.templates(source)
+
+    for {function, tags} <- templates,
+        {_id, %{tag: "AppShell.inline_result"} = note} <- tags do
+      {note.attrs["dismiss_event"] || "dismiss_result",
+       page_assigns(note.attrs["result"], function, templates)}
+    end
+  end
+
+  # The assigns an expression reads; in a component of the source, those its
+  # calls hand in.
+  defp page_assigns(expression, function, templates) do
+    for [name] <- Regex.scan(~r/@(\w+)/, expression, capture: :all_but_first),
+        assign <- handed(name, function, templates),
+        uniq: true,
+        do: assign
+  end
+
+  defp handed(name, function, templates) do
+    calls =
+      for {caller, tags} <- templates,
+          {_id, tag} <- tags,
+          tag.tag == ".#{function}",
+          is_binary(tag.attrs[name]),
+          do: {tag.attrs[name], caller}
+
+    case calls do
+      [] ->
+        [String.to_existing_atom(name)]
+
+      calls ->
+        Enum.flat_map(calls, fn {value, caller} -> page_assigns(value, caller, templates) end)
+    end
+  end
+
+  # `{page, event, assign}` for each assign of a note that is still there after
+  # the page has answered the note's event.
+  defp kept(page, notes) do
+    for {event, assigns} <- notes,
+        shown = Map.new([{:__changed__, %{}} | Enum.map(assigns, &{&1, :shown})]),
+        {:noreply, socket} = page.handle_event(event, %{}, %Socket{assigns: shown}),
+        assign <- assigns,
+        socket.assigns[assign] != nil,
+        do: {page, event, assign}
+  end
+
+  defp module(source) do
+    {:defmodule, _, [{:__aliases__, _, path} | _]} = LibSource.parse!(source)
+    Module.concat(path)
   end
 end

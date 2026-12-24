@@ -126,10 +126,7 @@ defmodule Portfolixir.Catalog.ProviderCurrencyAttackTest do
   end
 
   # The writer's callers and every write naming either column are held by
-  # the gate itself since the closing act (QA2):
-  # test/invariants/identity_freeze_writers_test.exs, "the provider
-  # currency's callers and writers are exactly the classified set", with its
-  # self-test; this lens's scan was folded into it.
+  # test/invariants/provider_currency_writers_test.exs.
 
   # --- hostile provider values -------------------------------------------------
 

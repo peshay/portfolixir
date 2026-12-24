@@ -1,204 +1,357 @@
 defmodule Portfolixir.Invariants.CssThemeTokenParityTest do
   use ExUnit.Case, async: true
 
-  # User story:
-  # As a maintainer holding the design-language spec (DESIGN.md) against the
-  # stylesheet,
-  # I want a meta-test that fails when a theme-dependent token is declared in
-  # one theme block but not the others, when a rule references a token that is
-  # never defined, or when a decided token value drifts,
-  # so that the defect class behind issues 643 (light-only warning tint),
-  # 650 (light-only small shadow), 642 (white-on-dark-accent contrast) and
-  # 644 (selected colour stuck on violet) cannot silently reappear.
-  #
-  # Acceptance criteria:
-  # - The three theme override blocks (`prefers-color-scheme: dark`,
-  #   `[data-theme="dark"]`, `[data-theme="light"]`) declare the same token
-  #   set, so a forced theme always overrides the system default.
-  # - Every `var(--x)` reference in app.css resolves to a token defined in
-  #   app.css or set inline by a template under `lib/portfolixir_web/`.
-  # - The designer-decided values of 2026-08-05 are pinned: danger (light;
-  #   `#b91c1c` until Sprint 23 C2 made it the brand coral alias), `--color-warning-soft` and `--shadow-sm` dark values,
-  #   theme-dependent `--color-on-accent`, and `--color-selected` as an alias
-  #   of the active accent's soft variant.
-  # - Accent-variant tokens are referenced only at their sanctioned call
-  #   sites (accent-picker swatches, the ma-50/ma-200 series strokes).
+  import Portfolixir.RegistryAssertions, only: [assert_registry: 3]
+
+  alias Portfolixir.Stylesheet
+
+  # The design tokens of app.css against DESIGN.md: where each is set, what it
+  # holds, and who may use it. The contrast of the colours is computed in
+  # css_accent_contrast_test.exs, the chart language's tokens are held in
+  # chart_language_css_test.exs.
 
   @css_path "priv/static/app.css"
 
-  @token_decl ~r/--([\w-]+)\s*:\s*([^;]+);/
+  # The theme's block and the selector it stands under.
+  @blocks [
+    root: ":root",
+    system_dark: ":root",
+    light: ~s([data-theme="light"]),
+    dark: ~s([data-theme="dark"])
+  ]
+  @modes [root: :light, light: :light, system_dark: :dark, dark: :dark]
 
-  defp css, do: File.read!(@css_path)
+  # Colours that are one value in every theme, set in `:root` alone.
+  @one_for_every_theme ~w(brand-violet-1 brand-violet-2 brand-teal-1 brand-teal-2
+                          brand-coral-1 brand-coral-2 color-logo-plate)
 
-  defp block(regex) do
-    case Regex.run(regex, css(), capture: :all_but_first) do
-      [body] -> body
-      nil -> flunk("theme block not found for #{inspect(regex.source)}")
+  # User story (issues 643, 650):
+  # As the operator who forces a theme against the system's,
+  # I want every token a theme changes set in each theme's block,
+  # so that no tint and no shadow of the other theme is left on the page.
+  test "every theme block sets the same tokens, and no colour stands in :root alone" do
+    root = Stylesheet.tokens(:root)
+    dark = names(:dark)
+
+    for theme <- [:system_dark, :light] do
+      assert names(theme) == dark,
+             "#{theme} and dark set different tokens: " <>
+               "only #{theme}: #{inspect(names(theme) -- dark)}, only dark: #{inspect(dark -- names(theme))}"
     end
+
+    assert dark -- Map.keys(root) == [],
+           "set by the themes and not by :root, so undefined under a light system"
+
+    one_value =
+      for {name, value} <- root,
+          Stylesheet.literal_colours(value) != [],
+          name not in dark,
+          do: name
+
+    assert Enum.sort(one_value) == Enum.sort(@one_for_every_theme),
+           "a colour of :root the dark theme does not change, or a listed one that is gone"
   end
 
-  defp tokens(body) do
-    @token_decl
-    |> Regex.scan(body, capture: :all_but_first)
-    |> Map.new(fn [name, value] -> {name, String.trim(value)} end)
+  # What a system's scheme repaints beside the tokens and a chosen theme does
+  # not: known defects of 2026-12-24, one that is repaired leaves the list.
+  @follows_the_system "a known defect: under a chosen theme the ground follows the system's"
+  @never_dark "a known defect: the light ground written later wins, on a dark system too"
+  @system_alone %{
+    {".search-field", "background"} => @follows_the_system,
+    {".alert-warning", "background"} => @follows_the_system,
+    {"dialog.filter-sheet::backdrop", "background"} => @never_dark,
+    {"dialog.booking-drawer::backdrop", "background"} => @never_dark
+  }
+
+  # User story (issue 643):
+  # As the operator who forces a theme against the system's,
+  # I want what a dark system repaints by itself set for each chosen theme too,
+  # so that no part of the page stays dark on a light one.
+  test "what a rule for the system's scheme sets, both chosen themes set" do
+    rules = Stylesheet.placed_rules()
+
+    for_the_system =
+      for {around, selectors, body} <- rules,
+          Enum.any?(around, &(&1 =~ "prefers-color-scheme")),
+          selector <- String.split(selectors, ", "),
+          property <- properties(body),
+          do: {selector, property}
+
+    assert {".brand-mark-dark", "display"} in for_the_system, "the scan reads no such rule"
+
+    missing =
+      for {selector, property} <- for_the_system,
+          Enum.any?(~w(light dark), fn theme ->
+            # The page itself is `:root` for the system and the theme's own element.
+            chosen =
+              String.trim(
+                ~s([data-theme="#{theme}"] #{String.replace(selector, ~r"^:root ?", "")})
+              )
+
+            not Enum.any?(rules, fn {around, selectors, body} ->
+              around == [] and chosen in String.split(selectors, ", ") and
+                property in properties(body)
+            end)
+          end),
+          do: {selector, property}
+
+    assert_registry(
+      missing,
+      @system_alone,
+      "rules for the system's scheme that no chosen theme has"
+    )
   end
 
-  defp dark_media,
-    do: tokens(block(~r/@media \(prefers-color-scheme: dark\) \{\s*:root \{(.*?)\n  \}/s))
+  # Where a token stands beside the theme blocks, each with its reason.
+  @accent_block "the accent the operator chose takes the place of the default one"
+  @narrow_figure "a widget's figure is smaller in a narrower dashboard, by its container"
+  @scoped (for accent <- ~w(violet teal coral),
+               token <- ~w(color-accent color-accent-soft),
+               into: %{} do
+             {{~s([data-accent="#{accent}"]), token}, @accent_block}
+           end)
+          |> Map.merge(
+            Map.new(~w(widget-figure-s widget-figure-m widget-figure-secondary), fn token ->
+              {{".dashboard-grid > .dashboard-widget:not(.widget--row, .widget--full)", token},
+               @narrow_figure}
+            end)
+          )
+          |> Map.put({".dashboard-grid > .widget--s", "widget-figure-s"}, @narrow_figure)
 
-  defp data_dark, do: tokens(block(~r/\n\[data-theme="dark"\] \{(.*?)\n\}/s))
-  defp data_light, do: tokens(block(~r/\n\[data-theme="light"\] \{(.*?)\n\}/s))
-  defp root_block, do: tokens(block(~r/\A:root \{(.*?)\n\}/s))
+  # User story:
+  # As a maintainer holding the stylesheet against DESIGN.md,
+  # I want a design token set in its theme blocks and nowhere else,
+  # so that no later rule, media block or accent gives a colour, a step of the
+  # spacing scale or the gain and the loss a second value.
+  test "a design token is set in its theme blocks only" do
+    root = Stylesheet.tokens(:root)
 
-  test "the three theme override blocks re-key the same token set" do
-    media = dark_media() |> Map.keys() |> MapSet.new()
-    dark = data_dark() |> Map.keys() |> MapSet.new()
-    light = data_light() |> Map.keys() |> MapSet.new()
+    own = for {theme, selector} <- @blocks, name <- names(theme), do: {selector, name}
 
-    assert MapSet.equal?(media, dark), """
-    `@media (prefers-color-scheme: dark)` and `[data-theme="dark"]` declare
-    different token sets.
-    Only in media block: #{inspect(MapSet.difference(media, dark) |> Enum.sort())}
-    Only in [data-theme="dark"]: #{inspect(MapSet.difference(dark, media) |> Enum.sort())}
-    """
+    set =
+      for {selector, "--" <> name, _value} <- Stylesheet.declarations(),
+          Map.has_key?(root, name),
+          do: {selector, name}
 
-    assert MapSet.equal?(media, light), """
-    A token re-keyed for dark mode must also be declared in
-    `[data-theme="light"]`, or forcing light under a dark system preference
-    keeps the dark value (the issue-643/650 defect class).
-    Only in dark media block: #{inspect(MapSet.difference(media, light) |> Enum.sort())}
-    Only in [data-theme="light"]: #{inspect(MapSet.difference(light, media) |> Enum.sort())}
-    """
+    assert_registry(set -- own, @scoped, "token set outside its theme blocks")
   end
 
+  # {token, light, dark}: the values decided with the owner or stated in
+  # DESIGN.md (issues 449, 450, 642, 643, 644, 650, 908; board
+  # 04-number-colours of ux-design-2026-11-02-sprint23, pick Q7 C).
+  @decided [
+             # One green and one red, whatever the accent.
+             {"color-positive", "var(--color-accent-teal)", "var(--color-accent-teal)"},
+             {"color-danger", "var(--color-accent-coral)", "var(--color-accent-coral)"},
+             {"color-accent-teal", "#0f766e", "#2dd4bf"},
+             {"color-accent-coral", "#ce1b42", "#fb7185"},
+             # The logo keeps the brand's coral.
+             {"brand-coral-2", "#e11d48", "#e11d48"},
+             # Ink on the bright accent fills of the dark theme.
+             {"color-on-accent", "#ffffff", "#0b0f14"},
+             {"color-warning-soft", "#fffbeb", "rgb(251 191 36 / 0.16)"},
+             {"shadow-sm", "0 1px 2px rgb(15 23 42 / 0.05)", "0 1px 3px rgb(0 0 0 / 0.5)"},
+             # A selection follows the accent and the theme.
+             {"color-selected", "var(--color-accent-soft)", "var(--color-accent-soft)"}
+           ] ++
+             for(
+               {px, n} <- Enum.with_index(~w(4px 8px 12px 16px 20px 24px 32px 48px), 1),
+               do: {"space-#{n}", px, px}
+             )
+
+  # User story:
+  # As the operator who compares two screens in the theme and accent I chose,
+  # I want the decided colours, the small shadow and the 4 px spacing scale to
+  # hold their value in every theme,
+  # so that a drifted token does not change the look unseen.
+  test "each decided token holds its value in every theme" do
+    drifted =
+      for {token, light, dark} <- @decided,
+          {theme, mode} <- @modes,
+          expected = if(mode == :light, do: light, else: dark),
+          set = Map.get(Stylesheet.tokens(theme), token, Stylesheet.tokens(:root)[token]),
+          set != expected,
+          do: "#{token} in #{theme} is #{inspect(set)}, decided #{expected}"
+
+    assert drifted == [], Enum.join(drifted, "\n")
+  end
+
+  # User story (issue 644):
+  # As a maintainer renaming a token,
+  # I want every reference in app.css to name a token app.css defines or a
+  # template sets inline,
+  # so that no fallback value hides behind a name that is gone.
   test "every var(--x) reference in app.css resolves to a defined token" do
+    css = Stylesheet.css()
+
     defined =
-      @token_decl
-      |> Regex.scan(css(), capture: :all_but_first)
-      |> MapSet.new(fn [name, _] -> name end)
-
-    template_defined =
-      "lib/portfolixir_web/**/*.ex"
-      |> Path.wildcard()
-      |> Enum.flat_map(fn path ->
-        Regex.scan(~r/--([\w-]+)\s*:/, File.read!(path), capture: :all_but_first)
-      end)
-      |> MapSet.new(fn [name] -> name end)
-
-    known = MapSet.union(defined, template_defined)
+      for source <- [
+            css | "lib/portfolixir_web/**/*.ex" |> Path.wildcard() |> Enum.map(&File.read!/1)
+          ],
+          [name] <- Regex.scan(~r/--([\w-]+)\s*:/, source, capture: :all_but_first),
+          into: MapSet.new(),
+          do: name
 
     undefined =
-      css()
-      |> String.split("\n")
-      |> Enum.with_index(1)
-      |> Enum.flat_map(fn {line, lineno} ->
-        ~r/var\(\s*--([\w-]+)/
-        |> Regex.scan(line, capture: :all_but_first)
-        |> Enum.reject(fn [name] -> MapSet.member?(known, name) end)
-        |> Enum.map(fn [name] -> "#{@css_path}:#{lineno}: --#{name}" end)
-      end)
+      for {line, number} <- css |> String.split("\n") |> Enum.with_index(1),
+          [name] <- Regex.scan(~r/var\(\s*--([\w-]+)/, line, capture: :all_but_first),
+          name not in defined,
+          do: "#{@css_path}:#{number}: --#{name}"
 
-    assert undefined == [], """
-    app.css references tokens that are never defined (a fallback value hiding
-    behind them is the issue-644 drift pattern):
-    #{Enum.join(undefined, "\n")}
+    assert undefined == [], "references to undefined tokens:\n" <> Enum.join(undefined, "\n")
+  end
+
+  # The rules that name one fixed accent, each with its reason.
+  @swatch "a swatch of the accent picker shows its own colour"
+  @series "a moving average, told from its neighbour by its dash as well"
+  @fixed_accents %{
+    {".accent-dot-violet, .accent-current-dot-violet", "color-accent-violet"} => @swatch,
+    {".accent-dot-teal, .accent-current-dot-teal", "color-accent-teal"} => @swatch,
+    {".accent-dot-coral, .accent-current-dot-coral", "color-accent-coral"} => @swatch,
+    {".chart-ma-50", "color-accent-teal"} => @series,
+    {".chart-ma-200", "color-accent-coral"} => @series,
+    {".alert-error", "color-accent-coral-soft"} =>
+      "the problem tint, written before --color-danger-soft named the role"
+  }
+
+  # User story (issue 644):
+  # As the operator who picked another accent than violet,
+  # I want only the picker's swatches and the moving averages to name a fixed
+  # accent,
+  # so that every other surface follows my choice.
+  test "a rule names a fixed accent only where it is registered" do
+    names = Enum.join(Stylesheet.accents(), "|")
+    fixed_accent = ~r/--(color-accent-(?:#{names})[\w-]*)/
+
+    fixed =
+      for {selector, _property, value} <- Stylesheet.declarations(),
+          not (selector =~ ~r/^(:root|\[data-(theme|accent)=\S+\])$/),
+          [name] <- Regex.scan(fixed_accent, value, capture: :all_but_first),
+          do: {selector, name}
+
+    assert_registry(fixed, @fixed_accents, "rules that name a fixed accent")
+  end
+
+  # User story (board 04-number-colours of ux-design-2026-11-02-sprint23):
+  # As the operator reading Wealth's cards under any accent,
+  # I want an unsigned figure in the text colour, a gain and a loss in their
+  # own, and the accent kept for controls,
+  # so that a total never reads as a gain or a loss, or as a link.
+  test "a figure is never painted in the accent, a signed one in the gain or the loss colour" do
+    declarations = Stylesheet.declarations()
+
+    for {selector, colour} <- [
+          {".stat strong", "var(--color-text)"},
+          {".stat .is-positive", "var(--color-positive)"},
+          {".stat .is-negative", "var(--color-danger)"}
+        ] do
+      assert for({^selector, "color", set} <- declarations, do: set) == [colour], selector
+    end
+
+    accented =
+      for {selector, property, value} <- declarations,
+          property in ~w(color fill),
+          selector =~ ~r/\bstrong\b|\bdd\b|value|\.num\b|figure|amount/,
+          value =~ ~r/var\(--color-accent\s*[,)]/,
+          do: selector
+
+    assert accented == [], "figures painted in the accent: #{inspect(accented)}"
+
+    signed =
+      for {selector, property, value} <- declarations,
+          property in ~w(color fill),
+          {sign, token} <- [{"is-positive", "positive"}, {"is-negative", "danger"}],
+          selector =~ sign,
+          value != "var(--color-#{token})",
+          do: {selector, value}
+
+    assert signed == [], "signed figures in a colour of their own: #{inspect(signed)}"
+  end
+
+  # Spacings written in px off the 4 px scale, as counted on 2026-12-23. Only
+  # ever lowered: DESIGN.md → Layout & Spacing calls them drift.
+  @off_scale 359
+
+  # User story (issue 450, UX-DR14):
+  # As a maintainer keeping spacing on one 4 px scale,
+  # I want the margins, paddings and gaps off the scale counted,
+  # so that a new rule takes a step of the scale and the old drift only shrinks.
+  test "no margin, padding or gap off the spacing scale is added" do
+    steps = for n <- 1..8, do: Stylesheet.token!(:root, "space-#{n}")
+
+    off =
+      for {selector, property, value} <- Stylesheet.declarations(),
+          property =~ ~r/^(margin|padding|(row-|column-)?gap)/,
+          [px] <- Regex.scan(~r/(?<![\w.-])-?([\d.]+px)/, value, capture: :all_but_first),
+          px not in ["0px" | steps],
+          do: "#{selector} { #{property}: #{value} }"
+
+    assert length(off) <= @off_scale, """
+    #{length(off)} spacings off the scale, #{@off_scale} allowed. Use var(--space-1) to
+    var(--space-8); the newest are among:
+    #{Enum.join(off, "\n")}
     """
+
+    assert length(off) == @off_scale, "the drift shrank: lower @off_scale to #{length(off)}"
   end
 
-  test "designer-decided token values of 2026-08-05 are pinned" do
-    root = root_block()
-    light = data_light()
-    dark = data_dark()
-    media = dark_media()
+  # User story (issue 450, UX-DR14):
+  # As the operator moving between pages,
+  # I want a page's, a panel's and a section's headings to take their size and
+  # weight from one ramp,
+  # so that a heading of one level looks the same on every page.
+  test "page, panel and section headings take the heading ramp" do
+    for {heading, level} <- [
+          {".page-header h1", "h1"},
+          {".panel h2", "h2"},
+          {".workspace-section h2", "h2"},
+          {".login-card h1", "h2"},
+          {".panel h3", "h3"},
+          {".workspace-section h3", "h3"}
+        ],
+        part <- ~w(size weight) do
+      set =
+        for {selector, property, value} <- Stylesheet.declarations(),
+            property in ["font", "font-#{part}"],
+            heading in String.split(selector, ", "),
+            do: value
 
-    # Issue 648 darkened danger to #b91c1c to clear 4.5:1 on the danger tint;
-    # Sprint 23 C2 (D-11, board 04 pick Q7 C) made it the brand coral, the
-    # light accent-coral, which clears the tint at 4.53:1
-    # (CssAccentContrastTest). CssNumberColoursTest holds the aliases.
-    assert root["color-danger"] == "var(--color-accent-coral)"
-    assert light["color-danger"] == "var(--color-accent-coral)"
-
-    # Issue 643: warning tint exists in dark, in the -soft-dark idiom.
-    assert media["color-warning-soft"] == "rgb(251 191 36 / 0.16)"
-    assert dark["color-warning-soft"] == "rgb(251 191 36 / 0.16)"
-
-    # Issue 650: the small shadow deepens in dark like the other three levels.
-    assert media["shadow-sm"] == "0 1px 3px rgb(0 0 0 / 0.5)"
-    assert dark["shadow-sm"] == "0 1px 3px rgb(0 0 0 / 0.5)"
-
-    # Issue 642: labels on an accent fill are ink in dark mode (7.06-10.32:1),
-    # white only in light.
-    assert root["color-on-accent"] == "#ffffff"
-    assert light["color-on-accent"] == "#ffffff"
-    assert media["color-on-accent"] == "#0b0f14"
-    assert dark["color-on-accent"] == "#0b0f14"
-  end
-
-  # User story (#908; Sprint 18 pick H5, board
-  # ux-design-2026-10-02/05-light-contrast, "after"):
-  # As the operator reading coral links in light mode,
-  # I want the coral accent one step darker in the same hue,
-  # so that it clears 4.5:1 on every light surface (the ratios themselves are
-  # computed in CssAccentContrastTest).
-  #
-  # Acceptance criteria:
-  # - `--color-accent-coral` is `#ce1b42` in both places light mode sets it:
-  #   `:root` and `[data-theme="light"]`.
-  # - The dark value stays `#fb7185` in both dark blocks, and the logo
-  #   gradient's `--brand-coral-2` stays `#e11d48`.
-  test "the coral accent's light value is the decided one (issue 908)" do
-    assert root_block()["color-accent-coral"] == "#ce1b42"
-    assert data_light()["color-accent-coral"] == "#ce1b42"
-    assert dark_media()["color-accent-coral"] == "#fb7185"
-    assert data_dark()["color-accent-coral"] == "#fb7185"
-    assert root_block()["brand-coral-2"] == "#e11d48"
-  end
-
-  test "--color-selected aliases the active accent's soft variant (issue 644)" do
-    assert root_block()["color-selected"] == "var(--color-accent-soft)"
-
-    literal_redefinitions =
-      css()
-      |> String.split("\n")
-      |> Enum.with_index(1)
-      |> Enum.filter(fn {line, _} ->
-        String.match?(line, ~r/--color-selected\s*:/) and
-          not String.contains?(line, "var(--color-accent-soft)")
-      end)
-      |> Enum.map(fn {line, lineno} -> "#{@css_path}:#{lineno}: #{String.trim(line)}" end)
-
-    assert literal_redefinitions == [], """
-    --color-selected must stay an alias of --color-accent-soft everywhere it
-    is declared; a literal value stops it re-keying with the accent:
-    #{Enum.join(literal_redefinitions, "\n")}
-    """
-  end
-
-  test "accent-variant tokens appear only at sanctioned call sites" do
-    # Outside token-definition lines the named variants are allowed only in
-    # the accent-picker swatches (one each) and the deliberately
-    # variant-coloured ma-50/ma-200 series strokes (dash-distinguished, so
-    # not hue-only). Everything else must resolve var(--color-accent).
-    allowed = %{"violet" => 1, "teal" => 2, "coral" => 2}
-
-    counts =
-      css()
-      |> String.split("\n")
-      |> Enum.reject(&String.match?(&1, ~r/^\s*--[\w-]+\s*:/))
-      |> Enum.flat_map(fn line ->
-        Regex.scan(~r/var\(--color-accent-(violet|teal|coral)\)/, line, capture: :all_but_first)
-      end)
-      |> Enum.frequencies_by(fn [variant] -> variant end)
-
-    for {variant, max} <- allowed do
-      count = Map.get(counts, variant, 0)
-
-      assert count <= max, """
-      var(--color-accent-#{variant}) is referenced #{count}x outside token
-      definitions (sanctioned: #{max}). A rule that is not the accent picker's
-      own swatch or a dash-coded ma series must use var(--color-accent), or
-      the surface stops re-keying with the accent.
-      """
+      assert set == ["var(--text-#{level}-#{part})"],
+             "#{heading} takes font-#{part} #{inspect(set)}"
     end
   end
+
+  # Sizes and weights a heading's rule writes out, as counted on 2026-12-24: the
+  # top bar's title, the heads of dialogs, sheets and cards. Only ever lowered.
+  @off_ramp 27
+
+  # As above: DESIGN.md knows no fourth step and no heading of its own, so a rule
+  # nobody listed, a more specific one of a panel too, is one too many.
+  test "no heading off the heading ramp is added" do
+    off =
+      for {selector, property, value} <- Stylesheet.declarations(),
+          property in ["font", "font-size", "font-weight"],
+          selector =~ ~r/\bh[1-6](,|$)/,
+          value not in for(
+            level <- 1..3,
+            part <- ~w(size weight),
+            do: "var(--text-h#{level}-#{part})"
+          ),
+          do: "#{selector} { #{property}: #{value} }"
+
+    assert length(off) <= @off_ramp, """
+    #{length(off)} sizes and weights of a heading off the ramp, #{@off_ramp} allowed. Use
+    var(--text-h1-size) to var(--text-h3-weight); the new one is among:
+    #{Enum.join(off, "\n")}
+    """
+
+    assert length(off) == @off_ramp, "the drift shrank: lower @off_ramp to #{length(off)}"
+  end
+
+  # The properties a rule sets, its tokens aside.
+  defp properties(body) do
+    for [_, property] <- Regex.scan(~r/(?:^|;)\s*([a-z][a-z-]*)\s*:/, body), do: property
+  end
+
+  defp names(theme), do: theme |> Stylesheet.tokens() |> Map.keys() |> Enum.sort()
 end

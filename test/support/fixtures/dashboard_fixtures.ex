@@ -19,6 +19,7 @@ defmodule Portfolixir.DashboardFixtures do
 
   alias Portfolixir.Actor
   alias Portfolixir.Dashboards
+  alias Portfolixir.Dashboards.Layout
   alias Portfolixir.Dashboards.Widgets
 
   @doc """
@@ -32,11 +33,45 @@ defmodule Portfolixir.DashboardFixtures do
   def stacked(widgets) when is_list(widgets) do
     {layout, _row} =
       Enum.map_reduce(widgets, 1, fn {kind, size}, row ->
-        {:ok, {_width, height}} = Widgets.dimensions(size)
-        {item(kind, size, 1, row), row + height}
+        {item(kind, size, 1, row), row + height(size)}
       end)
 
     layout
+  end
+
+  @doc """
+  Every registered kind in every size it takes in the grid, in the registry's
+  order, as `stacked/1` layouts: as many as a layout's caps on items and rows
+  need. A kind registered later is in them.
+  """
+  def every_kind_stacked do
+    widgets =
+      for kind <- Widgets.kinds(),
+          size <- kind.sizes,
+          match?({:ok, _dimensions}, Widgets.dimensions(size)),
+          do: {kind.key, size}
+
+    widgets
+    |> Enum.chunk_while(
+      [],
+      fn widget, chunk ->
+        if fits?([widget | chunk]),
+          do: {:cont, [widget | chunk]},
+          else: {:cont, Enum.reverse(chunk), [widget]}
+      end,
+      &{:cont, Enum.reverse(&1), []}
+    )
+    |> Enum.map(&stacked/1)
+  end
+
+  defp fits?(widgets) do
+    rows = widgets |> Enum.map(fn {_kind, size} -> height(size) end) |> Enum.sum()
+    length(widgets) <= Layout.max_items() and rows <= Layout.max_row()
+  end
+
+  defp height(size) do
+    {:ok, {_width, height}} = Widgets.dimensions(size)
+    height
   end
 
   @doc "Stores a dashboard called `name` with `layout`, a list of `item/5`."

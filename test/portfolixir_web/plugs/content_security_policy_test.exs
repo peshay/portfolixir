@@ -1,6 +1,9 @@
 defmodule PortfolixirWeb.ContentSecurityPolicyTest do
   use PortfolixirWeb.ConnCase, async: true
 
+  import PortfolixirWeb.PageHelpers, only: [document: 1]
+
+  alias Portfolixir.LibSource
   alias PortfolixirWeb.ContentSecurityPolicy
 
   # User story (#382 — Sprint 11 Lane C):
@@ -14,7 +17,8 @@ defmodule PortfolixirWeb.ContentSecurityPolicyTest do
   # Acceptance criteria:
   # - A browser response carries a CSP whose script-src names 'self' and a
   #   nonce, with no 'unsafe-inline' and no 'unsafe-eval' among the sources.
-  # - The three inline scripts of the root layout carry that request's nonce.
+  # - Every inline script the page answers with carries that request's nonce,
+  #   the root layout's three among them, so a fourth cannot be left blocked.
   # - Two requests never share a nonce.
   # - The socket origin of the request's own host is allowed for connect-src.
   # - Phoenix's other secure headers stay.
@@ -33,12 +37,11 @@ defmodule PortfolixirWeb.ContentSecurityPolicyTest do
     assert policy =~ "form-action 'self'"
     assert policy =~ "connect-src 'self' ws://www.example.com wss://www.example.com"
 
-    html = html_response(response, 200)
+    inline = inline_scripts(response)
+    assert Enum.reject(inline, fn {_id, own} -> own == nonce end) == []
 
-    for id <- ~w(theme-boot live-view-client-script theme-control-script) do
-      assert html =~ ~s(<script id="#{id}" nonce="#{nonce}">),
-             "#{id} does not carry the request's nonce"
-    end
+    for id <- ~w(theme-boot live-view-client-script theme-control-script),
+        do: assert(List.keymember?(inline, id, 0), "#{id} is no inline script of the page")
 
     [other] = conn |> get("/") |> get_resp_header("content-security-policy")
     refute other == policy
@@ -53,8 +56,11 @@ defmodule PortfolixirWeb.ContentSecurityPolicyTest do
   # so that the open half of the browser surface is not the unprotected half.
   test "the open browser pipeline carries the policy too", %{conn: conn} do
     for path <- ["/login", "/logout"] do
-      [policy] = conn |> get(path) |> get_resp_header("content-security-policy")
-      assert policy =~ "'nonce-", path
+      response = get(conn, path)
+      [policy] = get_resp_header(response, "content-security-policy")
+      assert [_, nonce] = Regex.run(~r{'nonce-([A-Za-z0-9+/=]+)'}, policy), path
+
+      for {id, own} <- inline_scripts(response), do: assert(own == nonce, "#{path}: #{id}")
     end
   end
 
@@ -81,6 +87,37 @@ defmodule PortfolixirWeb.ContentSecurityPolicyTest do
 
     assert static =~ "script-src 'self';"
     refute static =~ "nonce"
+  end
+
+  # User story:
+  # As the operator,
+  # I want both browser pipelines to set the static policy ahead of the plug
+  # that replaces it,
+  # so that a page which ever loses the plug still admits no foreign script.
+  # Read from the router's source: an answered page shows the plug's policy.
+  test "both browser pipelines set the static policy first" do
+    router = "lib/portfolixir_web/router.ex" |> LibSource.read!() |> LibSource.parse!()
+
+    {:%{}, _meta, headers} = LibSource.attributes(router).secure_headers
+    policy = headers |> Map.new() |> Map.fetch!("content-security-policy")
+    assert Macro.to_string(policy) == "PortfolixirWeb.ContentSecurityPolicy.static_policy()"
+
+    plugs =
+      for {:pipeline, _meta, [name, [do: {:__block__, _, plugs}]]} <- LibSource.nodes(router),
+          name in [:browser, :browser_open],
+          into: %{},
+          do:
+            {name,
+             plugs
+             |> Enum.map(&Macro.to_string/1)
+             |> Enum.filter(&(&1 =~ ~r/secure_browser_headers|ContentSecurityPolicy/))}
+
+    both = [
+      "plug(:put_secure_browser_headers, @secure_headers)",
+      "plug(PortfolixirWeb.ContentSecurityPolicy)"
+    ]
+
+    assert plugs == %{browser: both, browser_open: both}
   end
 
   test "a nonce is fresh, base64 and long enough per request" do
@@ -138,6 +175,18 @@ defmodule PortfolixirWeb.ContentSecurityPolicyTest do
       assert String.split(sources) == ["'self'", "data:", "blob:"]
     end
   end
+
+  # The scripts a page runs from its own text, each with its nonce. One with a
+  # `src` is the policy's 'self', and a JSON payload runs nothing.
+  defp inline_scripts(response) do
+    for {"script", attributes, _text} <- scripts(response),
+        attributes = Map.new(attributes),
+        not is_map_key(attributes, "src") and attributes["type"] != "application/json",
+        do: {attributes["id"], attributes["nonce"]}
+  end
+
+  defp scripts(response),
+    do: response |> html_response(200) |> document() |> Floki.find("script")
 
   # The raw header as a browser sends it; Plug.Conn.put_req_header/3 refuses
   # the host header in tests, and the plug reads the header, not the field.

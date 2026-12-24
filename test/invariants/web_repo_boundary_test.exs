@@ -46,66 +46,37 @@ defmodule Portfolixir.Invariants.WebRepoBoundaryTest do
              Enum.join(offenders, "\n")
   end
 
-  # User story (security review 2026-11, N-82):
-  # As the maintainer who trusts this gate instead of reading every diff,
-  # I want the scan to find the Repo however a web module names it,
-  # so that the way a file spells an alias cannot decide whether the web
-  # layer stays off the database.
-  #
-  # Acceptance criteria:
-  # - The scan reports the Repo as a call's target under its own name, under
-  #   an `as:` name, from a brace alias, through a `require`, by its full
-  #   name, and as a value handed on.
-  # - It reads synthetic sources here, so a tree with no offender does not
-  #   pass for want of a scan.
-  describe "the scan finds the Repo in every form a module can name it" do
-    @forms [
-      {"an alias and a call", ["alias Portfolixir.Repo", "def rows(q), do: Repo.all(q)"]},
-      {"the full name", ["def rows(q), do: Portfolixir.Repo.all(q)"]},
-      {"an alias under another name",
-       ["alias Portfolixir.Repo, as: Store", "def rows(q), do: Store.all(q)"]},
-      {"an alias in braces",
-       ["alias Portfolixir.{Catalog, Repo}", "def rows(q), do: {Catalog, Repo.all(q)}"]},
-      {"a require under another name",
-       ["require Portfolixir.Repo, as: Store", "def rows(q), do: Store.all(q)"]},
-      {"an alias built on an alias",
-       [
-         "alias Portfolixir, as: App",
-         "alias App.Repo, as: Store",
-         "def rows(q), do: Store.all(q)"
-       ]},
-      {"an alias inside a function",
-       ["def rows(q) do", "  alias Portfolixir.Repo, as: Store", "  Store.all(q)", "end"]},
-      {"a value handed on",
-       [~s|def raw, do: Ecto.Adapters.SQL.query!(Portfolixir.Repo, "select 1", [])|]},
-      {"a value handed on under another name",
-       ["alias Portfolixir.Repo, as: Store", "def raw, do: Ecto.Multi.to_list(Store)"]},
-      {"a captured function", ["def reader, do: &Portfolixir.Repo.all/1"]},
-      {"a quoted atom", [~s|def rows(q), do: :"Elixir.Portfolixir.Repo".all(q)|]},
-      {"another module that ends in Repo", ["def rows(q), do: Reporting.Repo.all(q)"]}
-    ]
+  # The scan reads synthetic sources here, so that a tree with no offender does
+  # not pass for want of a scan. The forms an alias takes are
+  # source_aliases_test.exs's.
+  test "the scan finds a call on a Repo and the Repo as a value, and no other of the name" do
+    misread =
+      for {what, body, expected} <- [
+            {"a call under its own name",
+             ["alias Portfolixir.Repo", "def rows(q), do: Repo.all(q)"],
+             ["direct Repo.all call", "names Portfolixir.Repo"]},
+            {"a call under another name",
+             ["alias Portfolixir.Repo, as: Store", "def rows(q), do: Store.all(q)"],
+             ["names Portfolixir.Repo"]},
+            {"a value handed on",
+             [~s|def raw, do: Ecto.Adapters.SQL.query!(Portfolixir.Repo, "select 1", [])|],
+             ["names Portfolixir.Repo"]},
+            {"another module that ends in Repo", ["def rows(q), do: Reporting.Repo.all(q)"],
+             ["direct Repo.all call"]},
+            {"a context, another module named Repo, a comment and a string",
+             [
+               "alias Portfolixir.{Catalog, Portfolios}",
+               "alias Portfolixir.Portfolios.Report, as: Repo",
+               "# Portfolixir.Repo.all/1 in a comment, and Repo. in a string below.",
+               ~s|def rows(id), do: {Catalog.get(id), Portfolios, "Repo.all", Repo}|
+             ], []}
+          ],
+          source = "defmodule PortfolixirWeb.Synthetic do\n  #{Enum.join(body, "\n  ")}\nend\n",
+          read = repo_references(source),
+          read != expected,
+          do: "#{what}: #{inspect(read)}"
 
-    for {form, body} <- @forms do
-      test form do
-        assert unquote(body) |> synthetic() |> repo_references() != []
-      end
-    end
-
-    test "a module that goes through a context names no Repo" do
-      source =
-        synthetic([
-          "alias Portfolixir.{Catalog, Portfolios}",
-          "alias Portfolixir.Portfolios.Report, as: Repo",
-          "# Portfolixir.Repo.all/1 in a comment, and Repo. in a string below.",
-          ~s|def rows(id), do: {Catalog.get(id), Portfolios, "Repo.all", Repo}|
-        ])
-
-      assert repo_references(source) == []
-    end
-  end
-
-  defp synthetic(body) do
-    "defmodule PortfolixirWeb.Synthetic do\n  " <> Enum.join(body, "\n  ") <> "\nend\n"
+    assert misread == [], Enum.join(misread, "\n")
   end
 
   # What in a source reaches the Repo: every remote call whose target is

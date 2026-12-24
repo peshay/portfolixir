@@ -188,7 +188,7 @@ rounded:
   full: 9999px
 spacing:
   # 4px scale, as built (app.css:51-58). Pinned by
-  # test/invariants/css_spacing_scale_test.exs — tokens AND adoption.
+  # test/invariants/css_theme_token_parity_test.exs — tokens AND adoption.
   # Every margin, padding and gap uses a step; no ad-hoc px, no rem drift.
   '1': 4px
   '2': 8px
@@ -526,7 +526,7 @@ The accent system is the identity anchor (owner-loved, binding): the operator pi
 - **The three accent variants** — {colors.accent-violet} / {colors.accent-teal} / {colors.accent-coral} (light), {colors.accent-violet-dark} / {colors.accent-teal-dark} / {colors.accent-coral-dark} (dark) — are mutually exclusive. `--color-accent` resolves to exactly one of them via `[data-accent]`; violet is the default. Each has a `-soft` companion used for selected rows, active-nav washes, and notes. The accent means "interactive / current / yours" — it colors the chart line, the active nav marker, links, tabs, chips, the primary button and focus outlines. **It marks controls only, never a figure** (rule C below, 2026-11-03); until then it also coloured unsigned stat numbers.
 - **The brand gradient stops** ({colors.brand-violet-1} → {colors.brand-teal-1} → {colors.brand-coral-1}) appear *together* in exactly one place: the 3px top bar of `.stat` cards. They are the only moment all three logo colors coexist; keep it that rare.
 - **Semantic colors** are accent-independent: {colors.positive} for gains, {colors.danger} for losses and destructive actions, {colors.warning} for caution states, {colors.tx-buy} / {colors.tx-sell} for transaction markers on charts. **Gain/loss color never re-keys with the accent — money semantics outrank brand.**
-- **The number colours — rule C** *(2026-11-03, Sprint 23 C2, plan D-11; board `mockups/ux-design-2026-11-02-sprint23/04-number-colours`, pick Q7 C, adopted on the planning PR)*. **One green and one red:** {colors.positive} and {colors.danger} are aliases of the brand teal and coral — `var(--color-accent-teal)` / `var(--color-accent-coral)` in all four theme blocks of `app.css`, light `#0f766e` / `#ce1b42`, dark `#2dd4bf` / `#fb7185` — so a gain, a buy marker and a success mark share one green, and a loss, a problem note and a destructive control share one red, whatever accent is set; {colors.danger-soft} stays. **An unsigned figure takes {colors.text}**, never the accent (the stat card's `value-color`, the Overview's KPI strip, the summary line); **a signed figure** takes the teal or the coral, and its sign stays a glyph ("+9,0%", "-975,15"), so colour is never the only carrier. *Why:* the owner's report of 2026-11-02 — under the teal accent Wealth's unsigned KPI value was teal (`#0f766e`) beside emerald gains (`#047857`), two greens, and under coral a coral total sat beside a red loss. The clash came from figures taking the accent, not from the gain colour, so neither recolouring the gains (board 04's A) nor painting every figure in the accent (B, which drops the one colour that tells a gain from a loss at a glance and makes every figure look like a control) fixed it. *The cost:* under the teal accent a teal control (the active tab, a link, the primary button) can sit beside a teal gain, and under coral a coral control beside a loss; the collision moves from figure against figure to control against figure, and a control is told apart by its shape. Every pair clears 4.5:1 (the computed table, the 2026-11-03 recomputation). `CssNumberColoursTest` holds the aliases and the rule that no figure selector takes the accent.
+- **The number colours — rule C** *(2026-11-03, Sprint 23 C2, plan D-11; board `mockups/ux-design-2026-11-02-sprint23/04-number-colours`, pick Q7 C, adopted on the planning PR)*. **One green and one red:** {colors.positive} and {colors.danger} are aliases of the brand teal and coral — `var(--color-accent-teal)` / `var(--color-accent-coral)` in all four theme blocks of `app.css`, light `#0f766e` / `#ce1b42`, dark `#2dd4bf` / `#fb7185` — so a gain, a buy marker and a success mark share one green, and a loss, a problem note and a destructive control share one red, whatever accent is set; {colors.danger-soft} stays. **An unsigned figure takes {colors.text}**, never the accent (the stat card's `value-color`, the Overview's KPI strip, the summary line); **a signed figure** takes the teal or the coral, and its sign stays a glyph ("+9,0%", "-975,15"), so colour is never the only carrier. *Why:* the owner's report of 2026-11-02 — under the teal accent Wealth's unsigned KPI value was teal (`#0f766e`) beside emerald gains (`#047857`), two greens, and under coral a coral total sat beside a red loss. The clash came from figures taking the accent, not from the gain colour, so neither recolouring the gains (board 04's A) nor painting every figure in the accent (B, which drops the one colour that tells a gain from a loss at a glance and makes every figure look like a control) fixed it. *The cost:* under the teal accent a teal control (the active tab, a link, the primary button) can sit beside a teal gain, and under coral a coral control beside a loss; the collision moves from figure against figure to control against figure, and a control is told apart by its shape. Every pair clears 4.5:1 (the computed table, the 2026-11-03 recomputation). `CssThemeTokenParityTest` holds the aliases and the rule that no figure selector takes the accent.
 - **Semantic color applies wherever a sign exists**, at every level of a table — data rows, subtotals and totals alike. A negative row and a negative total are the same fact at different granularity and must look like it. *Amended 2026-10-31 (Sprint 21 γ3, issue 1147, pick N10 A):* the sign meant is a gain or a loss; a flow's sign is a direction and stays uncoloured (the contribution table, the transaction history).
 - **A figure that reads zero carries no sign and no gain/loss colour, wherever it is printed** *(amended 2026-10-31, Sprint 21 γ4, issue 1149; board `mockups/ux-design-2026-10-09/04-wealth-income` ③, before/after)*. The Trades amendment's rule (2026-10-07, "a figure's sign and its colour are decided on the figure as displayed") is general: `Format.money/2` and `Format.percent/2` print a value that rounds to zero without a sign from either side ("0,00", "0,0", never "-0,00" or "-0,0"), as the signed forms already did, and every sign class takes the displayed sign (`Format.displayed_sign/2`, `Format.displayed_percent_sign/1`) — Wealth's badge and KPI cards, the contribution table, the Overview's card, strip and trades card, and a security's Overview and Holdings tabs; and, since the review of the γ4 build, the snapshot comparison, the sell preview, the securities list's signed cells, the Risk tab's maximum drawdown and the allocation's drift cells. Inside a stat card a figure that reads zero takes `is-flat` (body ink), as Wealth's cards do, never no class: the card's `.stat strong` gave it the accent (the snapshot comparison's returns, Risk's maximum drawdown; the γ closing act, DB1) — since rule C (2026-11-03) it is body ink either way, and the class still states that the figure is directionless. The contribution table's drift bar is drawn only where its figure does not read zero. A day change of +0,004 % reads "0,0%" (the one-decimal form issue 1201 gave the security pages) and an unrealised −0,004 EUR "0,00", both in body ink.
 - **{colors.logo-plate} is constant white in every theme** by design (issue 449): the plate behind real image logos does not follow the theme. **{colors.on-accent} no longer is** — amended 2026-08-05 (designer): white on the three dark accent fills measures 1.86–2.72:1, so the token is light `#ffffff` / dark {colors.on-accent-dark}. See the computed table below.
@@ -768,7 +768,7 @@ The ramp is density-first:
 
 Inter is used at variable-font weights (500, 540, 600, 650, 680, 700, 740, 760, 780) — fine-grained weight is the primary hierarchy device, not size. **Weight changes on state must be width-reserved** ({components.width-reserve}).
 
-**Closed since 2026-06-13:** the heading ramp gap. `--text-h1/h2/h3` size and weight tokens exist (app.css:60-65) and are pinned by `test/invariants/css_spacing_scale_test.exs`.
+**Closed since 2026-06-13:** the heading ramp gap. `--text-h1/h2/h3` size and weight tokens exist (app.css:60-65) and are pinned by `test/invariants/css_theme_token_parity_test.exs`.
 
 **Residual gaps:**
 
@@ -779,7 +779,7 @@ Inter is used at variable-font weights (500, 540, 600, 650, 680, 700, 740, 760, 
 
 The shell is a fixed left sidebar ({spacing.sidebar-width}) plus a sticky, blur-backed top bar ({spacing.topbar-height}). On desktop the sidebar collapses to an icon rail ({spacing.sidebar-rail}) via the toggle; content reflows. Workspace pages are full-bleed vertical stacks of `.workspace-section` bands separated by 1px borders, padded {spacing.section-pad-block} block / {spacing.section-pad-inline} inline; card grids use `repeat(auto-fit, minmax(220px, 1fr))` with {spacing.4} gaps. **A page whose blocks are not all bands gives the others the band's gutter** — {spacing.section-pad-inline} inline, the heading {spacing.section-pad-block} above and the last block as much below — so nothing starts at the screen's or the sidebar's edge (issue 873: the classification detail, whose only band is the plan editor; the floor is the 16 px issue 790 built).
 
-**The spacing scale exists and is binding.** Eight steps on a 4px base ({spacing.1} … {spacing.8}, app.css:51-58), covering every margin, padding and gap. `test/invariants/css_spacing_scale_test.exs` enforces both that the tokens are defined and that they are actually adopted — the scale cannot be defined and then ignored. Values off the scale are permitted only for the structural constants listed in the frontmatter and for `clamp()` expressions that interpolate between two of them; anything else is drift.
+**The spacing scale exists and is binding.** Eight steps on a 4px base ({spacing.1} … {spacing.8}, app.css:51-58), covering every margin, padding and gap. `test/invariants/css_theme_token_parity_test.exs` enforces both that the tokens hold their values and that no margin, padding or gap off the scale is added — the scale cannot be defined and then ignored. Values off the scale are permitted only for the structural constants listed in the frontmatter and for `clamp()` expressions that interpolate between two of them; anything else is drift.
 
 Breakpoints (as built, and tokenised in the frontmatter so both spines reference one source): {spacing.bp-sidebar} — sidebar leaves the flow and becomes an off-canvas overlay (app.css:1200); {spacing.bp-dialog} — dialogs/menus go single-column, row context menus become bottom sheets (app.css:2005, 2175, 2344); {spacing.bp-density} — base font bumps to 14px, page subtitles hide, tables scroll horizontally (app.css:1271). Touch sizing is a pointer query, not a breakpoint: {spacing.touch-target} under `@media (pointer: coarse)` (app.css:4589, 4887, 4998, 5330, 5521), against {spacing.density-control} on desktop.
 
@@ -1008,7 +1008,7 @@ If per-segment streaming is ever built, this entry is revisited: at that point t
 
 Precisely: app.css already styles the *container* — `input, select, textarea` share {components.input} — but not the *internals*. The select keeps the native chevron and native option list; `<details>` keeps the native triangle wherever the summary has no class; the checkbox has an accent colour but no defined mark. And `<input type="date">` renders `MM/DD/YYYY` ~~in an otherwise fully ISO product. **Dates render ISO in inputs as well as in displays.**~~ beside ISO date fields. *Amended 2026-10-07 (Sprint 19 PR γ U3; UX-DR19 as amended 2026-10-03):* **dates render ISO in inputs; a date the page only shows follows its language** (`Format.date`: DD.MM.YYYY in German, ISO in English) — Amendment 2026-10-07 → Displayed dates and the chart axes.
 
-**Resolved 2026-08-10 (issue 641, Sprint 5):** no browser renders ISO in `type="date"`, so the date input is the one native control that is *replaced* rather than styled — an ISO text input (`YYYY-MM-DD` placeholder, pattern, maxlength 10; no `inputmode="numeric"`, whose iOS keypad has no dash) with live `:invalid` marking. The wire format is unchanged. The native calendar picker is given up for format consistency — a deliberate trade, pinned by `test/invariants/iso_date_input_test.exs`. Selects, `<details>` and checkboxes stay native-styled work.
+**Resolved 2026-08-10 (issue 641, Sprint 5):** no browser renders ISO in `type="date"`, so the date input is the one native control that is *replaced* rather than styled — an ISO text input (`YYYY-MM-DD` placeholder, pattern, maxlength 10; no `inputmode="numeric"`, whose iOS keypad has no dash) with live `:invalid` marking. The wire format is unchanged. The native calendar picker is given up for format consistency — a deliberate trade, pinned by `test/invariants/displayed_dates_test.exs`. Selects, `<details>` and checkboxes stay native-styled work.
 
 The checkbox is one control: box and label sit on one line, the label is the hit target, and the pair is spaced on the scale. The classification form's broken checkbox stack — a bare box alone on a line with its label underneath, running into the next field's label — is the failure this rule prevents.
 
@@ -1422,7 +1422,7 @@ the app's two tab rows disagree about what a tab row is.
 **The rule: a new tab row is added to the sweep in the same commit that adds
 it.** The five declarations above are what a reader has to be told; what a
 diff has to be held to is that no tab row exists outside
-`css_layout_sweep_test.exs`, which today enumerates `.area-tabs` and
+`test/browser/page_layout_test.exs`, which today measures `.area-tabs` and
 `.detail-pane-tabs` by name and will enumerate the next one only if someone
 puts it there. `.detail-pane-tabs` is why the rule is written this way: it
 carried `overflow-x: auto` and the forbidden `border-bottom` and none of the
@@ -5004,8 +5004,8 @@ was body-size text the spec itself barred.
 
 Board `mockups/ux-design-2026-10-02/06-touch-focus`, "after" and pick
 H6.1 = A (plan D-8, silence adopts the recommendations). Each rule is in
-`app.css` beside the class it repairs; `test/invariants/css_touch_and_focus_test.exs`
-pins them.
+`app.css` beside the class it repairs; `test/browser/touch_and_focus_test.exs`
+measures them.
 
 ### The icon button *(H6.2 and H6.2b, rule ②, on the class)*
 
@@ -5089,7 +5089,7 @@ tall and grown only vertically, so they do not overlap. Front matter:
 Board `mockups/ux-design-2026-10-02/07-phone-390`, "after" and picks
 H7.1 = A and H7.5 = A (plan D-8, silence adopts the recommendations); the
 security Overview's figures are board `03-bond-master-data`'s rule ④. The
-CSS rules are pinned in `test/invariants/css_layout_sweep_test.exs`.
+CSS rules are measured in `test/browser/page_layout_test.exs`.
 
 ### The quote phone row *(H7.1, pick A, rule ①; issue 1012)*
 
@@ -6761,7 +6761,8 @@ prescribed ISO for a date the page only shows (found while drawing 2).
   the light frame, a lighter one on the dark — where it should only
   have cut the line and the fill away. The buy/sell markers' halo (issue
   645, `.tx-marker`) had the same mismatch and takes the same token.
-  `css_chart_axis_test.exs` holds both halos to the frame's background.
+  `test/browser/chart_axis_test.exs` holds both halos to the colour under
+  them.
 - **The export keeps them** *(added 2026-10-07, the closing act's edge-case
   finding 1)*. The SVG and PNG export bakes the computed styles into the
   file, and its list (`_CHART_EXPORT_PROPS`) had none of rule ③'s
@@ -6809,7 +6810,7 @@ Board `mockups/ux-design-2026-10-04/07-floor` (the design pass's Part 7):
 before/after with two picks, both taken as recommended (A). Built under the
 real `@media (pointer: coarse)`, which the board's `.as-coarse` frames could
 only simulate, and measured in Chromium with touch emulation at 390, 768 and
-1200 px. `test/invariants/css_floor_second_pass_test.exs` pins the rules;
+1200 px. `test/browser/touch_and_focus_test.exs` measures the rules;
 `test/portfolixir_web/live/floor_second_pass_live_test.exs` the markup.
 Issue 933, on the same board, shipped with PR β (Amendment 2026-10-06 — The
 logo dialog for a logo whose file is gone; the last part below).
@@ -13519,9 +13520,10 @@ Tax widgets add four links. The whole list is that amendment's.*
   „Allokation“'s switch starting under its title at 393 px; its attack
   takes the underline and sets the switch at the right, and sees both
   named.
-- **`test/invariants/widget_one_form_own_ids_test.exs`**: no registered kind, in
-  any size a layout takes, draws a compact form; no file of the web layer
-  hands the frame a `<:compact` slot; no rule of `app.css` names one.
+- **`test/invariants/widget_one_form_own_ids_test.exs`**: no registered
+  kind, in any size a layout takes, draws a compact form.
+- **`test/invariants/css_unused_rules_test.exs`**: no file of the web
+  layer and no rule of `app.css` names one.
 - **`test/invariants/widget_foot_links_test.exs`**: every foot link the
   web layer passes is registered with its reason, and every registered
   one is still passed.

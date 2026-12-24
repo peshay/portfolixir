@@ -24,7 +24,7 @@ defmodule PortfolixirWeb.SecuritiesFilterSheetTest do
   #   and the control counts the active chips; Reset clears every family;
   #   Done closes the sheet.
   # - Above 560 px the sheet control is hidden and the D2 chip row is
-  #   unchanged (pinned in css_layout_sweep_test.exs).
+  #   unchanged (measured in test/browser/page_layout_test.exs).
 
   setup do
     {:ok, _} =

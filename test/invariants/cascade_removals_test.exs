@@ -2,163 +2,433 @@ defmodule Portfolixir.Invariants.CascadeRemovalsTest do
   # E25 S6 (#891), F43 (risk-tier: audit, ADR-0036). A database cascade
   # removes rows the journal never sees: the entry records the parent only.
   # This test reads the real foreign keys from pg_constraint, so a cascading
-  # key added later cannot slip past `Portfolixir.Journal.Cascades` — it
-  # fails the build until someone names the journaled delete that removes its
-  # rows per row first.
+  # key added later cannot slip past `Portfolixir.Journal.Cascades`; it runs
+  # every delete the list names over a world with a row under each key; and it
+  # reads the source for a delete the list does not know.
   use Portfolixir.DataCase, async: true
 
-  alias Portfolixir.Journal.Cascades
+  import Portfolixir.DatabaseProbe, only: [entries_since: 1, journal_mark: 0]
+  import Portfolixir.RegistryAssertions, only: [assert_registry: 3]
+  import Portfolixir.StoredRows, only: [under_actor!: 1]
 
-  # The lib sources and those naming `delete_portfolio`, read once when this
-  # file is compiled (every `mix test` run compiles it anew), not inside a
-  # test: under load the scan waited on the file server, one call per
-  # directory and per file, past the test's 60 s (#1467).
-  @lib_sources Path.wildcard("lib/**/*.ex")
-  @delete_portfolio_sources for path <- @lib_sources,
-                                File.read!(path) =~ "delete_portfolio",
-                                do: path
+  import Portfolixir.WorldFixtures,
+    only: [
+      assign!: 2,
+      base_world: 1,
+      bucket!: 1,
+      category!: 2,
+      category!: 3,
+      create_security!: 1,
+      put_targets!: 3,
+      tree!: 1,
+      unique: 1,
+      view!: 2
+    ]
+
+  alias Portfolixir.Actor
+  alias Portfolixir.Buckets
+  alias Portfolixir.ForeignKeyCatalog
+  alias Portfolixir.Journal.Cascades
+  alias Portfolixir.LibSource
+  alias Portfolixir.Portfolios.Snapshots
+  alias Portfolixir.Portfolios.Targets
+  alias Portfolixir.SourceAliases
+  alias Portfolixir.SourceValues
+
+  # Each table a cascading key references: the journal's type of its rows, and
+  # the functions that write the entry of a deleted one. A second function
+  # would be a delete the list does not name; no function deletes a portfolio.
+  @parents %{
+    "buckets" => {"bucket", [{"lib/portfolixir/buckets.ex", :delete_bucket_row}]},
+    "views" => {"view", [{"lib/portfolixir/buckets.ex", :delete_view_row}]},
+    "portfolio_target_plans" =>
+      {"target_plan", [{"lib/portfolixir/portfolios/targets.ex", :journaled_delete}]},
+    "classification_categories" =>
+      {"category", [{"lib/portfolixir/classifications.ex", :delete_category_row}]},
+    "classifications" =>
+      {"classification", [{"lib/portfolixir/classifications.ex", :delete_classification_row}]},
+    "portfolios" => {"portfolio", []}
+  }
+
+  # Every function that deletes more than it writes delete entries for, and
+  # what it deletes. A row other rows go with has no place here, but at the
+  # rollback of the migration that made it.
+  @without_entry %{
+    {"lib/portfolixir/buckets.ex", :write_depot_default_buckets} =>
+      "a depot's bucket set, rewritten: the set's update entry holds both sets",
+    {"lib/portfolixir/buckets.ex", :write_cash_account_buckets} =>
+      "a cash account's bucket set, rewritten: the set's update entry holds both sets",
+    {"lib/portfolixir/buckets.ex", :write_position_override} =>
+      "a position's bucket set, rewritten: the set's update entry holds both sets",
+    {"lib/portfolixir/buckets.ex", :set_view_buckets} =>
+      "a view's two bucket sets, rewritten: the view's update entry holds them",
+    {"lib/portfolixir/buckets/scope_seed.ex", :rollback} =>
+      "at a rollback, the buckets the seed made, each entered in SQL, and its views",
+    {"lib/portfolixir/buckets/scope_seed.ex", :forget_notice} =>
+      "at a rollback, the setting that the seed's notice was dismissed",
+    {"lib/portfolixir/tax/builtin_seed.ex", :rollback} =>
+      "at a rollback, the parameters the seed made, each entered in SQL",
+    {"lib/portfolixir/catalog/quotes.ex", :drop_quote} =>
+      "a close of a merged security, market data (Journal.Allowlist)",
+    {"lib/portfolixir/derived.ex", :rebuild} => "derived values, computed again from the ledger",
+    {"lib/portfolixir/derived.ex", :prune} =>
+      "derived values of days gone by, which nobody asks for again",
+    {"lib/portfolixir/derived/data_version.ex", :compact} =>
+      "versions of the derived layer a newer one replaced",
+    {"lib/portfolixir/derived/data_version.ex", :compact_settled} =>
+      "versions of the derived layer a newer one replaced",
+    {"lib/portfolixir/news.ex", :delete_feed} =>
+      "a feed's day counters, tombstones and dropped items, beside the feed's own entry",
+    {"lib/portfolixir/news/retention.ex", :run} => "expired news items (Journal.Allowlist)",
+    {"lib/portfolixir/news/retention.ex", :prune_tombstones} =>
+      "the marks of removed news items (Journal.Allowlist)",
+    {"lib/portfolixir/news/retention.ex", :prune_consumers} =>
+      "digest readers gone for ninety days (Journal.Allowlist)",
+    {"lib/portfolixir/news/retention.ex", :prune_days} =>
+      "a feed's counters of old days (Journal.Allowlist)",
+    {"lib/portfolixir/news/retier.ex", :remove} => "blocked news items (Journal.Allowlist)",
+    {"lib/portfolixir/news/stories.ex", :remove_locked} => "news items (Journal.Allowlist)",
+    {"lib/portfolixir/news/stories.ex", :detach_locked} =>
+      "news stories left without an item (Journal.Allowlist)",
+    {"lib/portfolixir/news/stories.ex", :write} =>
+      "news stories merged into another (Journal.Allowlist)",
+    {"lib/portfolixir/settings.ex", :delete} =>
+      "the setting that a notice was dismissed, so that the notice shows again"
+  }
 
   # User story:
   # As the maintainer of the audit journal,
-  # I want every foreign key that deletes or rewrites rows of a journal-armed
-  # table on its own to be listed with the context delete that removes those
-  # rows per row, journaled, before the parent goes,
+  # I want every foreign key that deletes or rewrites rows on its own to be
+  # listed with the context delete that removes those rows per row, journaled,
+  # before the parent goes,
   # so that no delete path records only the parent while the database removes
   # the children silently.
   #
   # Acceptance criteria:
   # - The cascading foreign keys (ON DELETE CASCADE, SET NULL or SET
   #   DEFAULT) are enumerated from pg_constraint, never from a hand-kept list.
-  # - Each one into an armed table is listed exactly once in
-  #   Portfolixir.Journal.Cascades; a missing one fails, naming it.
-  test "every cascading foreign key into an armed table is listed as removed per-row by its context" do
-    armed = armed_tables()
+  # - Each one, into a journal-armed table or into a scope table (ADR-0018 §5)
+  #   whose writers journal, is listed exactly once in
+  #   Portfolixir.Journal.Cascades with its table, columns and parent; a
+  #   missing, a stale or a reshaped one fails, naming it.
+  # - The delete a key is listed with leaves an entry for each row under the
+  #   key: it is called, and an entry of its call holds the row.
+  # - No code deletes a portfolio, the parent listed as never deleted, and no
+  #   other delete of a parent stands beside the listed ones.
+  test "every cascading foreign key is listed once, with its shape, and none is stale" do
+    keys = Map.filter(ForeignKeyCatalog.all(), fn {_name, key} -> key.on_delete in ~w(c n d) end)
 
-    missing =
-      for {name, %{table: table}} <- cascading_foreign_keys(),
-          MapSet.member?(armed, table),
-          name not in declared_names(),
-          do: name
+    ForeignKeyCatalog.assert_declared(
+      keys,
+      Cascades.cascades(),
+      "cascading foreign keys without a per-row journaled removal in " <>
+        "Portfolixir.Journal.Cascades (E25 S6, F43)"
+    )
 
-    assert Enum.sort(missing) == [],
-           "cascading foreign keys into journal-armed tables without a per-row journaled " <>
-             "removal in Portfolixir.Journal.Cascades (E25 S6, F43):\n" <>
-             Enum.join(Enum.sort(missing), "\n")
+    parents = for {_name, key} <- keys, uniq: true, do: key.references
+    assert Enum.sort(parents) == @parents |> Map.keys() |> Enum.sort()
+
+    never = for %{removed_by: :no_delete_path} = key <- Cascades.cascades(), do: key.references
+    assert Enum.uniq(never) == for({table, {_type, []}} <- @parents, do: table)
+
+    # The two actions the list is about are read as what they are.
+    assert keys["portfolio_targets_plan_id_fkey"].on_delete == "c"
+    assert keys["buckets_source_portfolio_id_fkey"].on_delete == "n"
   end
 
-  # The scope tables (ADR-0018 §5) are unarmed, but their writers journal:
-  # a cascade into them is held to the same list.
-  test "every other cascading foreign key is listed too, and nothing is listed twice or stale" do
-    database = cascading_foreign_keys()
-    names = declared_names()
+  test "each listed delete leaves an entry for every row its keys reach" do
+    silent =
+      for {{references, removed_by}, cascades} <- listed_deletes(),
+          line <- without_entry(cascades, world(), references, &delete(removed_by, &1)),
+          do: line
 
-    missing = database |> Map.keys() |> Enum.reject(&(&1 in names)) |> Enum.sort()
-    assert missing == [], "cascading foreign keys not listed:\n" <> Enum.join(missing, "\n")
+    assert silent == [],
+           "rows a listed delete takes without a journal entry:\n" <> Enum.join(silent, "\n")
 
-    twice = for {name, count} <- Enum.frequencies(names), count > 1, do: name
-    assert twice == [], "listed more than once:\n" <> Enum.join(twice, "\n")
-
-    stale = names |> Enum.reject(&Map.has_key?(database, &1)) |> Enum.sort()
-
-    assert stale == [],
-           "listed cascading foreign keys the database no longer has (or that no longer " <>
-             "cascade):\n" <> Enum.join(stale, "\n")
-
-    reshaped =
-      for entry <- Cascades.cascades(),
-          %{} = actual <- [Map.get(database, entry.constraint)],
-          {entry.table, entry.columns, entry.references} !=
-            {actual.table, actual.columns, actual.references},
-          do: entry.constraint
-
-    assert reshaped == [], "listed with another shape:\n" <> Enum.join(reshaped, "\n")
+    unbased = for cascade <- Cascades.cascades(), cascade.basis in [nil, ""], do: cascade
+    assert unbased == []
   end
 
-  test "every listed removal names a delete that exists, or a parent no path deletes" do
-    offenders =
-      for %{removed_by: removed_by, constraint: name, basis: basis} <- Cascades.cascades(),
-          not valid_removal?(removed_by) or not (is_binary(basis) and basis != ""),
-          do: "#{name}: #{inspect(removed_by)}"
+  # What the case above sees when a delete was never taught the rows below it:
+  # the view goes, the database takes its sets, plans and snapshots.
+  test "a delete that leaves its rows to the cascade is found, and a key without a row" do
+    delete_view = {Buckets, :delete_view, 2}
+    cascades = Map.fetch!(listed_deletes(), {"views", delete_view})
 
-    assert offenders == [], "invalid removals:\n" <> Enum.join(offenders, "\n")
+    alone = fn view -> {:ok, under_actor!(fn -> Repo.delete!(view) end)} end
+    silent = without_entry(cascades, world(), "views", alone)
+    assert length(silent) == length(cascades)
+    assert Enum.all?(silent, &(&1 =~ "has no entry"))
 
-    # The one parent listed as never deleted must stay so: a delete path for
-    # it would have to remove its children per row first, and be listed.
-    for %{removed_by: :no_delete_path, references: "portfolios"} <- Cascades.cascades() do
-      Code.ensure_loaded!(Portfolixir.Portfolios)
+    bare = %{"views" => view!("Bare", :all)}
+    unseen = without_entry(cascades, bare, "views", &delete(delete_view, &1))
+    assert length(unseen) == length(cascades)
+    assert Enum.all?(unseen, &(&1 =~ "holds no row under it"))
+  end
 
-      for arity <- 0..4,
-          do: refute(function_exported?(Portfolixir.Portfolios, :delete_portfolio, arity))
+  # A row a journaled write removes needs an actor in the database
+  # (test/portfolixir/journal/), so a delete either writes its own entry or
+  # borrows the actor of another; the two registers above hold the one and the
+  # other.
+  test "no code deletes a portfolio, and no second delete of a parent stands beside the list" do
+    deletes =
+      for path <- Path.wildcard("lib/**/*.ex"),
+          source = LibSource.read!(path),
+          source =~ ~r/delete|truncate/i,
+          delete <- deletes(path, source),
+          do: delete
 
-      assert @lib_sources != [], "no lib source found: the scan would pass vacuously"
-
-      assert @delete_portfolio_sources == [],
-             "a portfolio delete path exists — list what it removes per row first:\n" <>
-               Enum.join(@delete_portfolio_sources, "\n")
+    for {table, {type, listed}} <- @parents do
+      assert parent_deletes(deletes, type) == listed,
+             "a delete of a row of #{table} takes other rows with it: list what it removes " <>
+               "per row first in Portfolixir.Journal.Cascades"
     end
+
+    unread = for {:entry, path, name, nil} <- deletes, do: {path, name}
+    assert unread == [], "deletes whose entry's type the source does not show: #{inspect(unread)}"
+
+    assert_registry(
+      for({:without_entry, path, name} <- deletes, do: {path, name}),
+      @without_entry,
+      "deletes without a journal entry of their own"
+    )
   end
 
-  # The enumeration must not pass vacuously.
-  test "the pg_constraint enumeration sees cascading and set-null keys" do
-    database = cascading_foreign_keys()
+  test "a portfolio's delete is found under any name" do
+    sample = """
+    defmodule Sample do
+      alias Ecto.Multi
+      alias Portfolixir.{Journal, Repo}
+      alias Portfolixir.Journal, as: Log
+      @types %{Portfolio => "portfolio", View => "view"}
 
-    assert %{on_delete: "c", table: "portfolio_targets"} =
-             Map.fetch!(database, "portfolio_targets_plan_id_fkey")
+      def remove_portfolio(actor, portfolio),
+        do: Multi.new() |> Multi.delete(:row, portfolio) |> Log.record(actor, resource_type: "portfolio", operation: :delete, source: :row)
 
-    assert %{on_delete: "n"} = Map.fetch!(database, "buckets_source_portfolio_id_fkey")
-    refute Map.has_key?(database, "transactions_security_id_fkey")
+      def merge(actor, source, target) do
+        Multi.new()
+        |> Multi.delete(:source, source)
+        |> Journal.record(actor, resource_type: "merge_record", operation: :create, source: :target)
+      end
+
+      def generic(actor, %schema{} = row),
+        do: Multi.new() |> Multi.delete(:row, row) |> Journal.record(actor, resource_type: Map.fetch!(@types, schema), operation: :delete, source: :row)
+
+      def by_helper(actor, row), do: Multi.new() |> Multi.delete(:row, row) |> log(actor, :delete, "portfolio")
+      def kept(actor, row), do: Multi.new() |> Multi.update(:row, row) |> log(actor, :update, "portfolio")
+      defp log(multi, actor, operation, type),
+        do: Journal.record(multi, actor, resource_type: type, operation: operation, source: :row)
+
+      def two(actor, view, portfolio) do
+        Multi.new()
+        |> Multi.delete(:portfolio, portfolio)
+        |> Multi.delete(:view, view)
+        |> Journal.record(actor, resource_type: "view", operation: :delete, source: :view)
+      end
+
+      def handed_in(actor, row, type),
+        do: Multi.new() |> Multi.delete(:row, row) |> Journal.record(actor, resource_type: type, operation: :delete, source: :row)
+
+      def by_map(actor, row, types),
+        do: Multi.new() |> Multi.delete(:row, row) |> Journal.record(actor, resource_type: Map.fetch!(types, row.kind), operation: :delete, source: :row)
+
+      def direct(portfolio), do: portfolio |> Repo.delete!()
+      def all, do: Repo.delete_all("portfolios")
+      def in_transaction(repo, row), do: repo.delete(row)
+      def sql(repo), do: repo.query!("DELETE\\nFROM portfolios")
+      def emptied(repo), do: repo.query!("truncate portfolios cascade")
+      def read(map), do: Map.delete(map, :portfolio)
+    end
+    """
+
+    found = deletes("sample.ex", sample)
+
+    assert for({_path, name} <- parent_deletes(found, "portfolio"), do: name) ==
+             ~w(remove_portfolio generic log)a
+
+    assert for({_path, name} <- parent_deletes(found, "view"), do: name) == ~w(generic two)a
+
+    assert for({:entry, _path, name, nil} <- found, do: name) == [:handed_in, :by_map]
+
+    assert for({:without_entry, _path, name} <- found, do: name) ==
+             ~w(merge two direct all in_transaction sql emptied)a
   end
 
-  defp valid_removal?(:no_delete_path), do: true
-
-  defp valid_removal?({module, function, arity}) do
-    Code.ensure_loaded?(module) and function_exported?(module, function, arity)
+  # The listed deletes with the keys each answers for, by the table it deletes from.
+  defp listed_deletes do
+    Cascades.cascades()
+    |> Enum.reject(&(&1.removed_by == :no_delete_path))
+    |> Enum.group_by(&{&1.references, &1.removed_by})
   end
 
-  defp valid_removal?(_other), do: false
+  defp delete({module, function, 2}, parent),
+    do: apply(module, function, [Actor.owner_ui(), parent])
 
-  defp declared_names, do: Enum.map(Cascades.cascades(), & &1.constraint)
+  # A row of each listed delete's own, and under it a row for every key.
+  defp world do
+    %{depot: depot, cash: cash} = world = base_world(name: "Cascade Portfolio")
+    security = create_security!(name: "Harbor Light Utilities SE")
+    owner = Actor.owner_ui()
 
-  # 'c' CASCADE, 'n' SET NULL, 'd' SET DEFAULT: the actions that change or
-  # remove a referencing row on their own.
-  defp cascading_foreign_keys do
-    %{rows: rows} =
-      Repo.query!("""
-      SELECT c.conname,
-             cl.relname,
-             ref.relname,
-             ARRAY(
-               SELECT a.attname::text
-               FROM unnest(c.conkey) WITH ORDINALITY AS k(attnum, ord)
-               JOIN pg_attribute a ON a.attrelid = c.conrelid AND a.attnum = k.attnum
-               ORDER BY k.ord
-             ),
-             c.confdeltype::text
-      FROM pg_constraint c
-      JOIN pg_class cl ON cl.oid = c.conrelid
-      JOIN pg_class ref ON ref.oid = c.confrelid
-      JOIN pg_namespace n ON n.oid = cl.relnamespace
-      WHERE c.contype = 'f'
-        AND n.nspname = 'public'
-        AND c.confdeltype IN ('c', 'n', 'd')
-      """)
+    tree = tree!(unique("Strategy"))
+    root = category!(tree, "Growth")
+    _child = category!(tree, "Growth income", parent_id: root.id)
+    assign!(security, root)
+    put_targets!(world, [{root, "0.4"}], [])
+    [plan] = Targets.list_plans(world.portfolio.id, classification_id: tree.id)
 
-    Map.new(rows, fn [name, table, references, columns, on_delete] ->
-      {name, %{table: table, references: references, columns: columns, on_delete: on_delete}}
+    [bucket, other] = [bucket!("Core"), bucket!("Satellite")]
+    view = view!("Strategy", [bucket])
+    :ok = Buckets.set_view_buckets(owner, view, [bucket.id], [other.id])
+    :ok = Buckets.set_view_buckets(owner, view!("Rest", :all), [], [bucket.id])
+    :ok = Buckets.set_depot_default_buckets(owner, depot, [bucket.id, other.id])
+    :ok = Buckets.set_cash_account_buckets(owner, cash, [bucket.id])
+    :ok = Buckets.set_position_override(owner, depot, security, [bucket.id])
+    put_targets!(world, [{root, "0.5"}], view: view)
+
+    {:ok, _snapshot} =
+      Snapshots.create_snapshot(owner, %{name: "Before", view_id: view.id, as_of: ~D[2026-07-01]})
+
+    %{
+      "buckets" => bucket,
+      "views" => view,
+      "portfolio_target_plans" => plan,
+      "classification_categories" => root,
+      "classifications" => tree
+    }
+  end
+
+  # What `delete`, called with the row of `references` in `world`, takes from
+  # under it without an entry that holds it, and the keys the world has no row
+  # under.
+  defp without_entry(cascades, world, references, delete) do
+    parent = Map.fetch!(world, references)
+    rows = Map.new(cascades, &{&1.constraint, rows_under(&1, parent.id)})
+    mark = journal_mark()
+    assert {:ok, _deleted} = delete.(parent)
+    entries = entries_since(mark)
+
+    Enum.flat_map(cascades, fn %{constraint: name, table: table} ->
+      silent = Enum.reject(rows[name], fn row -> Enum.any?(entries, &holds?(&1, table, row)) end)
+
+      cond do
+        rows[name] == [] -> ["#{name}: the world holds no row under it; add one to world/0"]
+        silent != [] -> ["#{name}: #{inspect(silent)} has no entry"]
+        true -> []
+      end
     end)
   end
 
-  defp armed_tables do
+  defp rows_under(%{table: table, columns: [column]}, parent_id) do
     %{rows: rows} =
-      Repo.query!("""
-      SELECT c.relname
-      FROM pg_trigger t
-      JOIN pg_class c ON c.oid = t.tgrelid
-      JOIN pg_proc p ON p.oid = t.tgfoid
-      WHERE p.proname = 'portfolixir_require_journal_actor'
-        AND NOT t.tgisinternal
-      """)
+      Repo.query!(~s|SELECT to_jsonb(t) FROM "#{table}" t WHERE "#{column}" = $1|, [parent_id])
 
-    MapSet.new(rows, fn [name] -> name end)
+    List.flatten(rows)
   end
+
+  # A bucket set is one entry: its owner's, with the buckets the set had.
+  defp holds?(entry, "view_include_buckets", row), do: holds_member?(entry, row, "include")
+  defp holds?(entry, "view_exclude_buckets", row), do: holds_member?(entry, row, "exclude")
+
+  defp holds?(entry, table, row)
+       when table in ~w(securities_account_buckets cash_account_buckets position_bucket_overrides) do
+    owner = Map.drop(row, ["id", "bucket_id"])
+    before = entry.before || %{}
+
+    Map.take(before, Map.keys(owner)) == owner and
+      row["bucket_id"] in List.wrap(before["bucket_ids"])
+  end
+
+  defp holds?(entry, _table, row) do
+    named = Map.filter(row, fn {column, _value} -> column == "id" or column =~ ~r/_id$/ end)
+    entry.operation == :delete and Map.take(entry.before, Map.keys(named)) == named
+  end
+
+  defp holds_member?(%{resource_type: "view", before: %{"id" => id} = before}, row, set),
+    do: id == row["view_id"] and row["bucket_id"] in before["#{set}_bucket_ids"]
+
+  defp holds_member?(_entry, _row, _set), do: false
+
+  defp parent_deletes(deletes, type),
+    do: for({:entry, path, name, ^type} <- deletes, do: {path, name})
+
+  # What a source deletes: `{:entry, path, function, type}` for each delete
+  # entry a function writes, `type` nil where the source does not show it, and
+  # `{:without_entry, path, function}` where a function deletes more often than
+  # it writes such an entry, itself or through a function of its module.
+  defp deletes(path, source) do
+    tree = source |> SourceAliases.resolve() |> Macro.prewalk(&LibSource.unpipe/1)
+    functions = LibSource.defs(tree)
+
+    entries =
+      for {name, _head, body} = function <- functions,
+          node <- LibSource.nodes(body),
+          type <- entry_types(node, function, tree),
+          uniq: true,
+          do: {:entry, path, name, type}
+
+    writers = for {:entry, _path, name, _type} <- entries, do: name
+
+    silent =
+      for {name, _head, body} = function <- functions,
+          nodes = LibSource.nodes(body),
+          deletes = Enum.count(nodes, &delete?/1),
+          deletes >
+            Enum.count(nodes, &(entry_types(&1, function, tree) != [] or calls?(&1, writers))),
+          uniq: true,
+          do: {:without_entry, path, name}
+
+    entries ++ silent
+  end
+
+  defp delete?(text) when is_binary(text), do: text =~ ~r/\b(delete\s+from|truncate)\b/i
+  defp delete?(node), do: LibSource.repo_call?(node, ~w(delete delete! delete_all)a)
+
+  defp calls?({name, _meta, arguments}, names) when is_list(arguments), do: name in names
+  defp calls?(_node, _names), do: false
+
+  # The types of the entries a call of `Journal.record/3` can write of a delete.
+  defp entry_types(
+         {{:., _, [{:__aliases__, _, [:Portfolixir, :Journal]}, :record]}, _, arguments},
+         function,
+         tree
+       ) do
+    for {options, function} <- SourceValues.of(List.last(arguments), function, tree),
+        deletes?(options, function, tree),
+        type <- types(options, function, tree),
+        do: type
+  end
+
+  defp entry_types(_node, _function, _tree), do: []
+
+  defp deletes?(options, function, tree) do
+    not Keyword.keyword?(options) or
+      Enum.any?(SourceValues.of(options[:operation], function, tree), fn {operation, _function} ->
+        operation == :delete or not is_atom(operation)
+      end)
+  end
+
+  defp types(options, function, tree) do
+    if Keyword.keyword?(options) do
+      for {value, function} <- SourceValues.of(options[:resource_type], function, tree),
+          type <- type(value, function, tree),
+          do: type
+    else
+      [nil]
+    end
+  end
+
+  defp type(type, _function, _tree) when is_binary(type), do: [type]
+
+  defp type({{:., _, [{:__aliases__, _, [:Map]}, :fetch!]}, _, [map, _key]}, function, tree) do
+    Enum.flat_map(SourceValues.of(map, function, tree), fn
+      {{:%{}, _, pairs}, _function} -> Enum.map(pairs, &map_value/1)
+      _unread -> [nil]
+    end)
+  end
+
+  defp type(_unread, _function, _tree), do: [nil]
+
+  defp map_value({_key, type}) when is_binary(type), do: type
+  defp map_value(_pair), do: nil
 end

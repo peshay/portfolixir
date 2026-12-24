@@ -24,7 +24,7 @@ A test `use`s a case and imports the functions it needs with `only:`.
 | `open_editing/2`, `press/2`, `stored/1`, `journal_count/0` | `PortfolixirWeb.DashboardEditHelpers` | A stored dashboard in its edit mode, a control of it pressed, and what is stored and journaled after. |
 | `record/1`, `edit/2`, `cancel/1`, `change/2,3`, `save/1,2` | `PortfolixirWeb.BookingDrawer` | The booking drawer used as the operator uses it: opened, filled in, saved. |
 | `fields/1`, `input/2`, `choices/2`, `said/1` | `PortfolixirWeb.BookingDrawer` | The fields its form has, what one holds, what a select offers; what the page says after a save. |
-| `item/4,5`, `stacked/1`, `dashboard!/2` | `Portfolixir.DashboardFixtures` | A widget's place in a layout, a layout of widgets one under the other, a stored dashboard. |
+| `item/4,5`, `stacked/1`, `every_kind_stacked/0`, `dashboard!/2` | `Portfolixir.DashboardFixtures` | A widget's place in a layout, a layout of widgets one under the other, every kind in every size on such layouts, a stored dashboard. |
 | `overview_at_m!/0`, `overview_until_sprint33!/0` | `Portfolixir.DashboardFixtures` | The Overview as earlier releases stored it. |
 | `load_seed!/0`, `render_board/1` | `PortfolixirWeb.ReviewSeedBoard` | The review seed in the test's database, and the wait for a dashboard drawn over it. |
 | `assert_parity/3`, `assert_section/2`, `assert_empty/2` | `PortfolixirWeb.MergeFlowsCase` | The flow section of a merge preview against the API's `flow_changes`. |
@@ -98,24 +98,27 @@ A test `use`s a case and imports the functions it needs with `only:`.
 | `start!/0,1`, `migrate!/2,3`, `rollback!/3`, `query!/2,3`, `run/2` | `Portfolixir.ScratchDatabase` | A database of its own, outside the sandbox. |
 | **Gates** | | |
 | `read!/1`, `parse!/1`, `parse/1` | `Portfolixir.LibSource` | The sources of `lib/`, each read and parsed once a run. |
-| `defs/1`, `attributes/1`, `nodes/1`, `found?/2`, `unpipe/1` | `Portfolixir.LibSource` | A syntax tree's functions, attributes and nodes, whether it holds a node, a pipe as the call it stands for. |
+| `defs/1`, `scopes/1`, `attributes/1`, `nodes/1`, `found?/2`, `names_field?/3`, `unpipe/1`, `reaches/1`, `repo_call?/2` | `Portfolixir.LibSource` | A syntax tree's functions, all of it by function with the rest as one, its attributes and nodes, whether it holds a node or names a field, a pipe as the call it stands for, the functions of its module each function runs, whether a node calls the repository. |
 | `references/1`, `resolve/1` | `Portfolixir.SourceAliases` | The modules a source names, its aliases resolved; its syntax tree with every module name written out. |
+| `templates/1`, `ancestors/2`, `descendants/2`, `classes/1`, `compiled/1` | `PortfolixirWeb.TemplateTree` | The `~H` templates of a source as trees of tags: what stands around a tag, what inside it, and its classes; a template as the code it compiles to. |
 | `of/3` | `Portfolixir.SourceValues` | What an expression of a source can come to: its branches, variables, attributes and the module's own functions followed. |
 | `entries/1`, `hits/2`, `gates/1`, `tokens/1` | `Portfolixir.ScopeVocabulary` | The words that name a permanent non-goal or a gated capability, and where a name uses one. |
 | `tracked/0`, `known/0`, `texts/0` | `Portfolixir.RepositoryFiles` | The files git tracks; those and the new ones it does not ignore; the text files it tracks with what they hold, read in one go. |
 | `credential?/1`, `secret_variable?/1` | `Portfolixir.CredentialName` | Whether a field, a column or a key is named as a password, a key, a token or a login, and whether an environment variable is. |
 | `read!/1`, `parse!/1`, `paths/0`, `environment/1,2`, `variables/2`, `dotenv/1` | `Portfolixir.ComposeFile` | A Compose file parsed, the environment a service gets from the variables the operator sets, and the variables a `.env` file sets. |
 | `source_run!/0,1,2`, `release!/0,1`, `release_env/0`, `with_env/2` | `Portfolixir.BootConfig` | The configuration a server run from source or a release boots with under given variables, `runtime.exs` merged over `dev.exs` or `prod.exs`; a call under given variables. |
-| `rules/0,1`, `block!/1`, `tokens/1`, `token!/2`, `css/0` | `Portfolixir.Stylesheet` | The rules of the stylesheet and the design tokens of a theme. |
+| `rules/0,1`, `placed_rules/0,1`, `declarations/0,1`, `literal_colours/1`, `block!/1`, `tokens/1`, `token!/2,3`, `accents/0`, `css/0` | `Portfolixir.Stylesheet` | The rules of the stylesheet, the at-rules around each, their declarations and the colours these write out, and the design tokens of a theme and an accent; read once a run. |
 | `states!/1` | `Portfolixir.DocsHandbook` | A table of page, section and sentences read against the documentation, every sentence that does not hold named. |
 | `text!/1`, `section!/2,3`, `read!/1,2` | `Portfolixir.DocsHandbook` | A page of the documentation, or one section of it, on one line. |
 | `all/0`, `jobs/1`, `step!/2`, `run/3` | `Portfolixir.Workflows` | The workflows as the runner reads them, one job, one step, and a step's script run. |
 | `repository!/1`, `commit!/2,3`, `git!/2,3`, `env/0` | `Portfolixir.ScratchGit` | A git repository of the test's own, under a synthetic identity, and the environment a script reads it with. |
 | `path!/2`, `answers/1`, `calls/1` | `Portfolixir.StubCommands` | A script's commands replaced by stand-ins, and the calls they got. |
 | `run/2,3` | `Portfolixir.LoweredHeapCap` | A call under a lowered heap cap. |
+| `assert_registry/3` | `Portfolixir.RegistryAssertions` | A gate's register against what its scan found: nothing unregistered, no entry gone, a reason for each. |
+| `all/0`, `assert_declared/3` | `Portfolixir.ForeignKeyCatalog` | The foreign keys the database holds, and a declared list of them compared with it. |
 | `refused/0`, `cases/0` | `Portfolixir.InvisibleText` | The characters the text rule refuses as invisible, and texts with their count and spelling, shared with the companion's tests. |
 | `unload!/1` | `Portfolixir.LazyLoad` | A module unloaded, for a check that must load it. |
 | `install/0` | `Portfolixir.LogNoise` | Fails a run whose log carries a warning no test captured. |
 | **Browser** | | |
-| `serve!/0`, `hold_sandbox!/2`, `locales/0`, `run!/2` | `PortfolixirWeb.BrowserWalk` | The app served to a browser, the language cookies it may be given, and the Node script that drives it. |
-| `launch.js`, `settle.js`, `fonts.js`, `walk.js` | [`test/browser`](../browser) | The browser started, a page waited for, the page's font checked; a window with its language, a page opened, findings by case. |
+| `serve!/0`, `hold_sandbox!/2`, `locales/0`, `run!/2`, `assert_answers/2` | `PortfolixirWeb.BrowserWalk` | The app served to a browser, the language cookies it may be given, the Node script that drives it, and what a walk found for one of its questions. |
+| `launch.js`, `settle.js`, `fonts.js`, `walk.js`, `measure.js` | [`test/browser`](../browser) | The browser started, a page waited for, the page's font checked; a window with its language, a page opened, findings by case; and for a walk that measures how the app is drawn, its pages opened and its rows filed by question. |

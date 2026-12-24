@@ -600,7 +600,8 @@ defmodule Portfolixir.CITest do
     for step <- job["steps"], do: refute(to_string(step["run"]) =~ "fonts-inter", step["name"])
 
     # launch.js alone starts Chromium; settle.js, fonts.js and walk.js help the
-    # walks and start none.
+    # walks and start none. A walk that measures how the app is drawn launches
+    # through measure.js, which requires launch.js itself.
     scripts = Path.wildcard("test/browser/*.js") -- ["test/browser/launch.js"]
     helpers = for name <- ~w(settle fonts walk), do: "test/browser/#{name}.js"
     assert scripts -- helpers != []
@@ -609,7 +610,7 @@ defmodule Portfolixir.CITest do
       source = File.read!(script)
       refute source =~ "chromium.launch(", "#{script} launches Chromium on its own"
 
-      assert script in helpers or source =~ ~s{require("./launch")},
+      assert script in helpers or source =~ ~r{require\("\./(?:launch|measure)"\)},
              "#{script} launches Chromium on its own"
     end
 

@@ -22,7 +22,8 @@ defmodule Portfolixir.LibSource do
   runs tests again after an edit of `lib/` would read the old text.
 
   Beside the trees stand the readings several gates repeat: `defs/1`,
-  `attributes/1`, `nodes/1`, `found?/2` and `unpipe/1`.
+  `scopes/1`, `attributes/1`, `nodes/1`, `found?/2`, `names_field?/3`,
+  `unpipe/1`, `reaches/1` and `repo_call?/2`.
   """
 
   @files "lib/**/*.ex"
@@ -47,15 +48,17 @@ defmodule Portfolixir.LibSource do
     end
   end
 
+  @defs [:def, :defp, :defmacro, :defmacrop]
+
   @doc """
-  Every `def` and `defp` with a body, as `{name, head, body}` in source order,
-  whatever module of the file it stands in.
+  Every function and macro with a body, as `{name, head, body}` in source
+  order, whatever module of the file it stands in.
   """
   @spec defs(Macro.t()) :: [{atom(), Macro.t(), Macro.t()}]
   def defs(tree) do
     {_tree, defs} =
       Macro.prewalk(tree, [], fn
-        {kind, _meta, [head, body]} = node, acc when kind in [:def, :defp] ->
+        {kind, _meta, [head, body]} = node, acc when kind in @defs ->
           {node, [{def_name(head), head, body} | acc]}
 
         node, acc ->
@@ -67,6 +70,23 @@ defmodule Portfolixir.LibSource do
 
   defp def_name({:when, _meta, [head | _guards]}), do: def_name(head)
   defp def_name({name, _meta, _args}) when is_atom(name), do: name
+
+  @doc """
+  All of `tree` in the shape of `defs/1`: first, as `:module`, what stands
+  outside every entry of it (an attribute, a schema's field, a component's
+  `attr`, a head without a body), then `defs/1`. A gate that asks what a
+  function does and refuses it wherever it stands reads these.
+  """
+  @spec scopes(Macro.t()) :: [{atom(), Macro.t(), Macro.t()}]
+  def scopes(tree) do
+    outside =
+      Macro.prewalk(tree, fn
+        {kind, _meta, [_head, _body]} when kind in @defs -> :def
+        node -> node
+      end)
+
+    [{:module, {:module, [], []}, outside} | defs(tree)]
+  end
 
   @doc """
   The module attributes a tree sets, each name with its value's tree, so that
@@ -106,6 +126,27 @@ defmodule Portfolixir.LibSource do
   end
 
   @doc """
+  Whether `tree` names one of `fields` (texts): as an atom, in a word list, or
+  by an attribute that does, looked up in the module's `attributes/1`.
+  """
+  @spec names_field?(Macro.t(), [String.t()], %{atom() => Macro.t()}) :: boolean()
+  def names_field?(tree, fields, attributes) do
+    found?(tree, fn
+      atom when is_atom(atom) ->
+        Atom.to_string(atom) in fields
+
+      {:sigil_w, _, [{:<<>>, _, [words]}, _modifiers]} ->
+        Enum.any?(String.split(words), &(&1 in fields))
+
+      {:@, _, [{name, _, context}]} when is_atom(context) and is_map_key(attributes, name) ->
+        names_field?(attributes[name], fields, %{})
+
+      _other ->
+        false
+    end)
+  end
+
+  @doc """
   A pipe's node as the call it stands for (`a |> f(b)` as `f(a, b)`), any
   other node as it is; for `Macro.prewalk/2`.
   """
@@ -117,6 +158,53 @@ defmodule Portfolixir.LibSource do
   end
 
   def unpipe(node), do: node
+
+  @doc """
+  What each function of `tree` runs in its module, by name: itself and every
+  function it calls or captures, directly or through another, so that a gate
+  finds what a function does in a helper of its. Two functions of one name are
+  one.
+  """
+  @spec reaches(Macro.t()) :: %{atom() => [atom()]}
+  def reaches(tree) do
+    functions = tree |> defs() |> Enum.group_by(&elem(&1, 0), &Tuple.delete_at(&1, 0))
+
+    calls =
+      for {name, clauses} <- functions, into: %{} do
+        named = for {head, body} <- clauses, node <- nodes([head, body]), do: called(node)
+        {name, for(called <- named, is_map_key(functions, called), uniq: true, do: called)}
+      end
+
+    Map.new(calls, fn {name, _called} -> {name, follow([name], calls, [])} end)
+  end
+
+  defp called({:/, _, [{name, _, context}, arity]}) when is_atom(context) and is_integer(arity),
+    do: name
+
+  defp called({name, _, args}) when is_list(args), do: name
+  defp called(_node), do: nil
+
+  defp follow([], _calls, reached), do: Enum.reverse(reached)
+
+  defp follow([name | rest], calls, reached) do
+    if name in reached,
+      do: follow(rest, calls, reached),
+      else: follow(calls[name] ++ rest, calls, [name | reached])
+  end
+
+  @doc """
+  Whether `node` calls one of `names` on `Repo`, on `Multi` or on a variable,
+  which is how the repo a transaction hands on is called.
+  """
+  @spec repo_call?(Macro.t(), [atom()]) :: boolean()
+  def repo_call?({{:., _, [{:__aliases__, _, path}, name]}, _, _args}, names),
+    do: name in names and List.last(path) in [:Repo, :Multi]
+
+  def repo_call?({{:., _, [{variable, _, context}, name]}, _, _args}, names)
+      when is_atom(variable) and is_atom(context),
+      do: name in names
+
+  def repo_call?(_node, _names), do: false
 
   # Never loads: an attack source parses alone, so one attack case run by its
   # line does not wait for the whole tree. `nil` is no held tree: that of a

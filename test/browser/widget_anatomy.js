@@ -29,17 +29,22 @@
 //
 // And the one surface (board 10 D, D-14), in every class: the grid one
 // frame (1 px border, radius 16 px), each widget without a card border, a
-// corner radius or a shadow; in the wide grid two neighbours 1 px apart
-// (the hairline), never a gap. The edit mode (at 1200 px): each widget's
-// handle, × and size switch inside its own cell, its dashed outline too.
+// corner radius or a shadow but the hairline it draws round itself, its
+// content 16 px from it above and below and 18 px at its sides; in the wide
+// grid two neighbours 1 px apart (the hairline), never a gap. The headline
+// figures at the three sizes of their class of width, and the bar under
+// comparable figures drawn wherever its row is. The edit mode (at 1200 px):
+// each widget's handle, × and size switch inside its own cell, its dashed
+// outline too.
 //
 // Mode "attack" checks the check: on the walked page it draws a head's
 // title over several lines in the wide grid and cut in the compact forms,
 // another head's period mark on a line of its own (wide), a fourth
 // title too long for its tile and a list's body cut through a row (wide), a row's figure 400 px wide inside a 40 px box, a framed and filled
-// data note into a widget, a card border on one widget, a headline at 31 px
-// and a 12 px gap in the grid (wide), and the handle above its cell; each must
-// be named.
+// data note into a widget, a card border on one widget, a kind's headline at
+// 31 px and a 12 px gap in the grid (wide), and the handle above its cell; a
+// widget without its hairline and with less room inside, a headline figure at
+// 31 px, a bar and a bar's fill hidden; each must be named.
 //
 // Prints one JSON object on stdout: {"ok": true, ...} or {"ok": false,
 // "error": "..."}; the exit status is 0 either way unless the browser
@@ -123,6 +128,8 @@ function measure(page) {
       grid: {
         radius: gs.borderTopLeftRadius,
         border: gs.borderTopWidth + " " + gs.borderTopStyle,
+        color: gs.borderTopColor,
+        gap: gs.columnGap,
         width: grid.getBoundingClientRect().width,
         editing: grid.dataset.editing === "true"
       },
@@ -279,6 +286,33 @@ function measure(page) {
             offSizes.push(f.textContent.replace(/\s+/g, " ").trim() + " at " + px + " px/" + fs.fontWeight);
           }
         }
+
+        // The headline figures (`Widget.figure/1`), each with its size's
+        // name; and the bars under comparable figures (`Widget.bar/1`) whose
+        // row is drawn, a bar without a figure left out: the track with its
+        // height, and in it the fill as wide as its share of it.
+        const headlines = Array.from(w.querySelectorAll(".widget-figure__value"))
+          .filter(shown)
+          .map((f) => ({
+            text: f.textContent.replace(/\s+/g, " ").trim(),
+            size: (/widget-figure--(\w+)/.exec(f.closest(".widget-figure").className) || [])[1],
+            px: parseFloat(getComputedStyle(f).fontSize)
+          }));
+        const bars = Array.from(w.querySelectorAll(".widget-bar:not(.is-none)"))
+          .filter((bar) => shown(bar.closest(".widget-row, tr, li") || bar.parentElement))
+          .map((bar) => {
+            const seen = (el, width) =>
+              el.checkVisibility({ opacityProperty: true, visibilityProperty: true }) &&
+              rect(el).height >= 4 &&
+              rect(el).width >= width &&
+              !/^(transparent|rgba\(.*, 0\))$/.test(getComputedStyle(el).backgroundColor);
+            const fill = bar.querySelector(".widget-bar__fill");
+            const row = bar.closest(".widget-row, tr, li");
+            return {
+              seen: seen(bar, 8) && (!fill || seen(fill, (0.9 * rect(bar).width * parseFloat(fill.style.width)) / 100)),
+              row: row ? row.textContent.replace(/\s+/g, " ").trim().slice(0, 40) : ""
+            };
+          });
 
         // A chart's SVG in a widget (the S32 closing act: the cycle chart's
         // labels stood at 10.4 units, 9 CSS px, in „Krypto Lover“'s XL):
@@ -468,6 +502,9 @@ function measure(page) {
           cards,
           offSizes,
           headlineSize,
+          headlines,
+          bars,
+          padding: [ws.paddingTop, ws.paddingRight, ws.paddingBottom, ws.paddingLeft].join(" "),
           footCut,
           splitCounts,
           smallText,
@@ -491,10 +528,20 @@ function measure(page) {
 const inside = (part, f) =>
   part.left >= f.left - 0.5 && part.right <= f.right + 0.5 && part.top >= f.top - 0.5 && part.bottom <= f.bottom + 0.5;
 
+// A headline figure's size in each class of width: the wide grid, the grid
+// between 720 and 900 px, where an S takes the secondary size, and the
+// narrow form, whose „Zeile“ keeps the wide one's.
+function figureSize(size, w) {
+  const wide = { s: 28, m: 34, secondary: 24 };
+  if (w.wideGrid) return !w.roomy && size === "s" && w.size === "S" ? wide.secondary : wide[size];
+  return w.size === "row" ? wide[size] : { s: 28, m: 30, secondary: 22 }[size];
+}
+
 function check(tag, viewport, m, errors) {
   if (m.widgets.length === 0) return errors.push(tag + ": no widget on the grid");
   if (m.grid.radius !== "16px") errors.push(tag + ": the surface's corner is " + m.grid.radius + ", not 16px");
   if (m.grid.border !== "1px solid") errors.push(tag + ": the surface's frame is " + m.grid.border + ", not 1px solid");
+  if (m.grid.gap !== "1px") errors.push(tag + ": the widgets stand " + m.grid.gap + " apart, not 1px");
 
   for (const w of m.widgets) {
     if (w.roomy && w.titleLines !== 1) errors.push(tag + ": " + w.name + "'s title wraps over " + w.titleLines + " lines");
@@ -516,11 +563,16 @@ function check(tag, viewport, m, errors) {
     for (const c of w.tableOver) errors.push(tag + ": " + w.name + "'s table runs past the widget: " + c);
     for (const h of w.headCut) errors.push(tag + ": " + w.name + " cuts a table head: " + h);
     for (const t of w.smallText) errors.push(tag + ": " + w.name + " draws chart text under 12 px: " + t);
+    for (const f of w.headlines) {
+      const wanted = figureSize(f.size, w);
+      if (f.px !== wanted) errors.push(tag + ": " + w.name + " sets its " + f.size + " figure at " + f.px + " px, not " + wanted + ": " + f.text);
+    }
+    for (const bar of w.bars) if (!bar.seen) errors.push(tag + ": " + w.name + " hides the bar under a figure: " + bar.row);
+    if (w.padding !== "16px 18px 16px 18px") errors.push(tag + ": " + w.name + "'s content stands " + w.padding + " from its edge");
     if (w.border !== "0px") errors.push(tag + ": " + w.name + " draws a card border of " + w.border);
     if (w.radius !== "0px") errors.push(tag + ": " + w.name + " rounds its own corner, " + w.radius);
-    if (w.shadow !== "none" && !/^rgb[a]?\([^)]*\) 0px 0px 0px 1px$/.test(w.shadow)) {
-      errors.push(tag + ": " + w.name + " casts a shadow, " + w.shadow);
-    }
+    if (w.shadow === "none") errors.push(tag + ": " + w.name + " draws no hairline");
+    else if (w.shadow !== m.grid.color + " 0px 0px 0px 1px") errors.push(tag + ": " + w.name + " casts a shadow, " + w.shadow);
     if (m.grid.editing) {
       if (w.outline !== "dashed") errors.push(tag + ": " + w.name + " has no dashed outline in the edit mode");
       for (const [part, box] of [["handle", w.handle], ["×", w.remove], ["size switch", w.sizes]]) {
@@ -645,6 +697,18 @@ function breakEach(page, viewport) {
       "<svg viewBox='0 0 960 320' style='display: block; width: 480px; height: 160px'><text x='10' y='40' style='font-size: 18px'>Top-Band 4.500 USD</text></svg>";
     second.appendChild(chart);
     second.style.border = "1px solid red";
+    // The third widget without its hairline and with less room inside, a
+    // headline figure at 31 px, the first bar hidden and the last one's fill.
+    widgets[2].style.boxShadow = "none";
+    widgets[2].style.padding = "8px";
+    const headline = document.createElement("div");
+    headline.className = "widget-figure widget-figure--s";
+    headline.innerHTML = "<span class='widget-figure__value num' style='font-size: 31px'>31,00 EUR</span>";
+    widgets[2].appendChild(headline);
+    document.querySelector("#dashboard-grid .widget-bar:not(.is-none)").style.display = "none";
+    const lastFill = Array.from(document.querySelectorAll("#dashboard-grid .widget-row .widget-bar__fill")).filter((el) => el.checkVisibility()).pop();
+    lastFill.style.opacity = "0";
+    lastFill.closest(".widget-row").prepend("Balken ohne Füllung ");
     if (wide) {
       document.querySelector("#dashboard-grid").style.gap = "12px";
       // A fourth widget's title too long for its tile (it wraps), a
@@ -676,7 +740,7 @@ async function walk(browser, viewport, errors, attack) {
   const measured = await eachFont(page, async (font) => {
     const m = await measure(page);
     check(tag + " " + font.name, viewport, m, errors);
-    return m.widgets.length;
+    return { widgets: m.widgets.length, bars: m.widgets.flatMap((w) => w.bars).length, headlines: m.widgets.flatMap((w) => w.headlines).length };
   });
 
   if (shots && !attack) {
@@ -724,7 +788,7 @@ async function walk(browser, viewport, errors, attack) {
     for (const viewport of WIDTHS) {
       const caught = [];
       const count = await walk(browser, viewport, mode === "attack" ? caught : errors, mode === "attack");
-      measured[viewport.width] = mode === "attack" ? { caught } : { widgets: count };
+      measured[viewport.width] = mode === "attack" ? { caught } : count;
     }
     process.stdout.write(
       JSON.stringify(errors.length === 0 ? { ok: true, measured } : { ok: false, error: errors.join("; ") }) + "\n"

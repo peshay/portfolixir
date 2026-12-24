@@ -1,90 +1,123 @@
 defmodule Portfolixir.Invariants.MicrocopyVoiceTest do
   use ExUnit.Case, async: true
 
-  @de "priv/gettext/de/LC_MESSAGES/default.po"
+  import Portfolixir.RegistryAssertions, only: [assert_registry: 3]
 
-  # User story (#791, the review's D11; EXPERIENCE.md → Voice and Tone,
-  # UX-DR11; the impersonal-voice rule of 2026-07-23, review-blocking):
+  @de "priv/gettext/de/LC_MESSAGES/default.po"
+  @catalogs %{
+    de: [@de, "priv/gettext/de/LC_MESSAGES/errors.po"],
+    en: ["priv/gettext/default.pot", "priv/gettext/errors.pot"]
+  }
+
+  # {what no text says, the language it is said in, what a text must not hold}
+  @unsaid [
+    {"du", :de, ~r/\b(du|dich|dir|dein\w*|euch|eure\w*)\b/iu},
+    # A capital where no sentence begins, so "Sie bleibt in der Summe" stays;
+    # a modal verb after one that begins a sentence asks somebody.
+    {"the formal Sie", :de,
+     ~r/(?<=[\p{L}\p{N},)“%] )(Sie|Ihnen|Ihr|Ihre\w?)\b|\bSie (können|müssen|sollten|dürfen|möchten|wollen)\b/u},
+    {"journalisiert", :de, ~r/journalisiert/i},
+    {"you", :en, ~r/\byou(r|rs|rself|rselves)?\b/i},
+    {"journaled", :en, ~r/\bjournal(l)?ed\b/i}
+  ]
+  @imperative "a du imperative"
+
+  # Each catalog's messages, parsed once.
+  setup_all do
+    paths = @catalogs |> Map.values() |> List.flatten()
+    %{messages: Map.new(paths, &{&1, Expo.PO.parse_file!(&1).messages})}
+  end
+
+  # The texts that say one of these today, {what, words only this text holds}.
+  @open %{
+    {@imperative, "leere dort sein Positionsziel"} =>
+      "the delete preview's remedy; to be said in the infinitive",
+    {"you", "Enter the details yourself"} =>
+      "the new security without a search; to be said without “yourself”",
+    {"you", "Correct each one yourself"} =>
+      "the remedy of a transfer between currencies; to be said without “yourself”",
+    {"you", "correct a mistyped date yourself"} =>
+      "the remedy of a booking dated ahead; to be said without “yourself”",
+    {"you", "Set each one's class yourself"} =>
+      "the filter of securities without a class; to be said without “yourself”"
+  }
+
+  # User story (#791, the review's D11; Sprint 19 U6 and R10d; EXPERIENCE.md →
+  # Voice and Tone, UX-DR11; the impersonal-voice rule of 2026-07-23,
+  # review-blocking):
   # As the operator reading any surface,
-  # I want no string to address me or coach me,
+  # I want no string to address me or coach me, a remedy said in the
+  # infinitive wherever it stands, and the journal named in plain words,
   # so that the interface states conditions and offers controls instead of
   # giving instructions.
   #
   # Acceptance criteria:
-  # - The German catalog carries no translation that starts an instruction
-  #   ("Tippe", "Wähle", "Lege", "Passe", "Klicke") or addresses the reader
-  #   ("du", "dein"), outside quoted legal terms.
-  # - The English source strings carry no "you" / "your".
-  @second_person_de ~r/(Tippe |Wähle |Lege |Passe |Klicke |\bdu\b|\bdein)/
-  @second_person_en ~r/\b([Yy]ou|[Yy]our)\b/
+  # - No German text addresses the reader as "du" or as "Sie", in any case, or
+  #   carries a du imperative ("Lade die Datei …", "— wähle einen") of a verb the
+  #   interface names an action or a remedy with, written out below.
+  # - No English source text says "you", "your", "yours" or "yourself".
+  # - Neither language says "journaled" / "journalisiert"; the journal records
+  #   it ("hält … fest").
+  # - Singular and plural forms are read, of the app's texts and of its errors.
+  test "no text addresses or coaches the reader, or says journaled", %{messages: messages} do
+    texts =
+      Map.new(@catalogs, fn {language, paths} ->
+        {language, Enum.flat_map(paths, &texts(language, messages[&1]))}
+      end)
 
-  test "no German translation addresses or coaches the reader" do
+    assert length(texts.de) > 4000 and length(texts.en) > 3000
+
     offending =
-      @de
-      |> File.read!()
-      |> String.split("\n")
-      |> Enum.filter(&String.starts_with?(&1, "msgstr"))
-      |> Enum.filter(&Regex.match?(@second_person_de, &1))
+      for {language, texts} <- texts,
+          text <- texts,
+          what <- unsaid(language, text),
+          do: {what, text}
 
-    assert offending == [], "second-person strings in #{@de}:\n" <> Enum.join(offending, "\n")
+    assert_registry(
+      for({what, text} <- offending, do: {what, open(what, text) || text}),
+      @open,
+      "texts that address the reader"
+    )
   end
 
-  test "no English source string addresses the reader" do
-    offending =
-      @de
-      |> File.read!()
-      |> String.split("\n")
-      |> Enum.filter(&String.starts_with?(&1, "msgid"))
-      |> Enum.filter(&Regex.match?(@second_person_en, &1))
+  # {a text, the language, what it says that no text may}
+  @said [
+    {"Hier siehst du alles", :de, ["du"]},
+    {"Du kannst es erneut versuchen.", :de, ["du"]},
+    {"Deine Datei bleibt liegen.", :de, ["du"]},
+    {"Das bleibt dir. Für dich und deinen Plan.", :de, ["du"]},
+    {"Laden Sie Ihre Datei erneut hoch.", :de, ["the formal Sie"]},
+    {"Die Summe zeigt Ihnen den Plan", :de, ["the formal Sie"]},
+    {"Sie können es erneut versuchen.", :de, ["the formal Sie"]},
+    {"Sie bleibt in der Summe. Ihre Kurse prüfen: Sie sind veraltet.", :de, []},
+    {"Die Änderung wird journalisiert", :de, ["journalisiert"]},
+    {"Lade die Datei neu hoch.", :de, [@imperative]},
+    {"Den Import prüfen und starte ihn erneut", :de, [@imperative]},
+    {"Lösche die Datei.", :de, [@imperative]},
+    {"Kein Kurs. Aktualisiere die Seite", :de, [@imperative]},
+    {"Kein Typ — wähle einen", :de, [@imperative]},
+    {"Speichere „Plan“", :de, [@imperative]},
+    {"Den Text prüfen; gib ihn ein", :de, [@imperative]},
+    {"Tippe auf eine Zeile", :de, [@imperative]},
+    {"Hänge die Datei an", :de, [@imperative]},
+    {"Suche", :de, []},
+    {"Neue Kategorie, eine gleiche Rolle", :de, []},
+    {"Ein Kauf zählt wie die anderen. Andere Währung, letzte Zahlung", :de, []},
+    {"Your file stays", :en, ["you"]},
+    {"Check the file yourself and try again.", :en, ["you"]},
+    {"The choice is yours", :en, ["you"]},
+    {"%{count} deletions are journaled", :en, ["journaled"]},
+    {"The youngest entry of the journal", :en, []}
+  ]
 
-    assert offending == [], "second-person source strings:\n" <> Enum.join(offending, "\n")
-  end
+  test "a text that addresses the reader is found in each form" do
+    misread =
+      for {text, language, expected} <- @said,
+          found = unsaid(language, text),
+          found != expected,
+          do: "#{text}: #{inspect(found)}"
 
-  # User story (Sprint 19 U6, board 08 "found while drawing"; EXPERIENCE.md
-  # → Voice and Tone, the house infinitive; R10d):
-  # As the operator reading the German interface,
-  # I want a remedy said in the infinitive wherever it stands in a sentence,
-  # and the journal named in plain words,
-  # so that no message switches to "du" halfway through, and none says
-  # "journalisiert".
-  #
-  # Acceptance criteria:
-  # - No German translation in either catalog carries a "du" imperative,
-  #   whether it opens the sentence or follows a dash or a semicolon
-  #   ("— wähle einen", "Aktualisiere die Seite", "gib den Text … ein").
-  # - No German translation says "journalisiert"; the journal "hält … fest".
-  @du_imperative_de ~r/\b(erfasse|korrigiere|wähle|entferne|aktualisiere|versuche|importiere|synchronisiere|bearbeite|weise|gib|tippe|lege|passe|klicke|prüfe|öffne|aktiviere)\b|(^msgstr(\[\d\])? "|[.!?—:;] )(Erfasse|Korrigiere|Wähle|Entferne|Aktualisiere|Versuche|Importiere|Synchronisiere|Bearbeite|Gib|Tippe|Lege|Passe|Klicke|Prüfe|Öffne|Aktiviere) /u
-
-  test "no German translation gives a du imperative mid-sentence or says journalisiert" do
-    offending =
-      ["priv/gettext/de/LC_MESSAGES/default.po", "priv/gettext/de/LC_MESSAGES/errors.po"]
-      |> Enum.flat_map(fn path -> path |> File.read!() |> String.split("\n") end)
-      |> Enum.filter(&String.starts_with?(&1, "msgstr"))
-      |> Enum.filter(&(Regex.match?(@du_imperative_de, &1) or &1 =~ "journalisiert"))
-
-    assert offending == [], "du imperatives or \"journalisiert\":\n" <> Enum.join(offending, "\n")
-  end
-
-  # User story (the review of Sprint 19 U6; R10d, board 08 "found while
-  # drawing" item 3):
-  # As the operator reading the English interface,
-  # I want the journal named in plain words there too,
-  # so that the security delete confirmation does not say "journaled" where
-  # every other surface says the journal records the change.
-  #
-  # Acceptance criteria:
-  # - No English source string in either template says "journaled"
-  #   (singular or plural form); the journal "records" it.
-  @journaled_en ~r/\bjournal(l)?ed\b/i
-
-  test "no English source string says journaled" do
-    offending =
-      ["priv/gettext/default.pot", "priv/gettext/errors.pot"]
-      |> Enum.flat_map(fn path -> path |> File.read!() |> String.split("\n") end)
-      |> Enum.filter(&String.starts_with?(&1, "msgid"))
-      |> Enum.filter(&Regex.match?(@journaled_en, &1))
-
-    assert offending == [], "\"journaled\" in source strings:\n" <> Enum.join(offending, "\n")
+    assert misread == [], Enum.join(misread, "\n")
   end
 
   # User story (#1157, Sprint 21 γ8; board ux-design-2026-10-09/08-shared-copy,
@@ -108,17 +141,8 @@ defmodule Portfolixir.Invariants.MicrocopyVoiceTest do
     "Backfilling…" => "Wird nachgeladen…"
   }
 
-  test "a running action's German label is the impersonal passive" do
-    entries =
-      @de
-      |> File.read!()
-      |> String.split(~r/\n\n+/)
-      |> Enum.flat_map(fn entry ->
-        case Regex.run(~r/^msgid "(.*)"\nmsgstr "(.*)"$/m, entry) do
-          [_, msgid, msgstr] -> [{msgid, msgstr}]
-          nil -> []
-        end
-      end)
+  test "a running action's German label is the impersonal passive", %{messages: messages} do
+    entries = entries(messages[@de])
 
     offending =
       for {msgid, msgstr} <- entries,
@@ -133,5 +157,84 @@ defmodule Portfolixir.Invariants.MicrocopyVoiceTest do
     for {msgid, msgstr} <- @progress_labels do
       assert found[msgid] == msgstr
     end
+  end
+
+  # User story (board 08, found while drawing):
+  # As the operator opening a row menu in German,
+  # I want an entry that ends in „…“ in English to end in it in German too
+  # ("Logo verwalten…"),
+  # so that the item says, as every other one does, that it opens a dialog.
+  #
+  # Acceptance criteria:
+  # - A source string and its German text end in „…“ both or neither.
+  test "a text ends in an ellipsis in both languages or in neither", %{messages: messages} do
+    entries = entries(messages[@de])
+    assert {"Manage logo…", "Logo verwalten…"} in entries
+
+    differing =
+      for {msgid, msgstr} <- entries,
+          String.ends_with?(msgid, "…") != String.ends_with?(msgstr, "…"),
+          do: "#{msgid} → #{msgstr}"
+
+    assert differing == [], Enum.join(differing, "\n")
+  end
+
+  # `{msgid, msgstr}` of every message without a plural.
+  defp entries(messages) do
+    for %Expo.Message.Singular{} = message <- messages,
+        do: {IO.iodata_to_binary(message.msgid), IO.iodata_to_binary(message.msgstr)}
+  end
+
+  # The texts of a language in `messages`, each form of a plural one of them.
+  defp texts(language, messages) do
+    for message <- messages,
+        text <- forms(language, message),
+        do: IO.iodata_to_binary(text)
+  end
+
+  defp forms(:de, %Expo.Message.Plural{msgstr: forms}), do: Map.values(forms)
+  defp forms(:de, message), do: [message.msgstr]
+  defp forms(:en, %Expo.Message.Plural{} = message), do: [message.msgid, message.msgid_plural]
+  defp forms(:en, message), do: [message.msgid]
+
+  # What `text` says that no text of its language may.
+  defp unsaid(language, text) do
+    said = for {what, ^language, pattern} <- @unsaid, text =~ pattern, do: what
+    if language == :de and imperative?(text), do: said ++ [@imperative], else: said
+  end
+
+  # The words that register `text` as open for `what`.
+  defp open(what, text) do
+    Enum.find_value(@open, fn {{open, words}, _why} ->
+      open == what and String.contains?(text, words) and words
+    end)
+  end
+
+  # The du imperatives of the verbs the German interface names its actions and
+  # remedies with; a verb with a prefix stands without it ("lade … hoch",
+  # "lege … an"). A verb new to the interface is added here.
+  @imperatives MapSet.new(~w(
+    aktiviere aktualisiere ändere beachte bearbeite beende behalte belasse benenne bestätige
+    bewege blende buche dupliziere entferne entscheide erfasse ergänze erstelle erzeuge
+    exportiere filtere friere füge gehe gib hänge hilf hinterlege hole importiere klappe klicke
+    kopiere korrigiere kürze lade lasse leere lege lies lösche löse mache markiere merke miss
+    nimm öffne ordne passe pinne prüfe reaktiviere rechne reduziere repariere schalte schließe
+    schreibe setze sieh skaliere sortiere speichere sprich starte stocke suche synchronisiere
+    tagge tippe trage triff übernimm überschreibe übertrage vergib vergiss vergleiche
+    vergrößere verkleinere verknüpfe verlasse verschiebe versuche verteile verwalte verwende
+    wähle warte wechsle weise wende wiederhole wirf zähle zeige
+  ))
+
+  # An imperative in lower case wherever it stands, since a noun has a capital;
+  # with a capital where a sentence begins and goes on.
+  @word ~r/(?<![\p{L}-])\p{Ll}+(?![\p{L}-])/u
+  @opening ~r/(?:^|[.!?:;—–] |[„(])(\p{Lu}\p{Ll}+)(?= [\p{L}„%])/u
+
+  defp imperative?(text) do
+    words =
+      List.flatten(Regex.scan(@word, text)) ++
+        List.flatten(Regex.scan(@opening, text, capture: :all_but_first))
+
+    Enum.any?(words, &(String.downcase(&1) in @imperatives))
   end
 end

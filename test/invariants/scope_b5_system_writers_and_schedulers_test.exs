@@ -1,6 +1,8 @@
 defmodule Portfolixir.Invariants.ScopeB5SystemWritersAndSchedulersTest do
   use Portfolixir.DataCase, async: true
 
+  import Portfolixir.RegistryAssertions, only: [assert_registry: 3]
+
   alias Portfolixir.Actor
   alias Portfolixir.LibSource
   alias Portfolixir.SourceAliases
@@ -19,7 +21,7 @@ defmodule Portfolixir.Invariants.ScopeB5SystemWritersAndSchedulersTest do
   # I want every module that writes the books as the system itself, and every
   # process that wakes itself up, to be listed by name with its reason, the
   # dormant what-if marker of the audit journal to stay unwritten, and the
-  # date line of a policy rule to be out of the web layer's reach,
+  # date line of a policy rule to be out of every caller's reach,
   # so that automation (a sync, a push, a trading loop), a persisted what-if
   # scenario, or a rule backdated into the history it is judged against
   # cannot arrive without a reviewer reading its registry entry first.
@@ -34,15 +36,18 @@ defmodule Portfolixir.Invariants.ScopeB5SystemWritersAndSchedulersTest do
   #   its public functions are these and no more, no module imports it, and none
   #   hands a system actor out to another.
   # - Every module in lib/ that schedules its own wake-up (a timer message, an
-  #   interval, a sleep loop, a GenServer timeout, a `receive ... after`, a
-  #   cron library) is registered with a reason, under the same two-way rule.
+  #   interval, a stream of ticks, a sleep loop, a GenServer timeout wherever it
+  #   comes from, a `receive ... after`, a cron library) is registered with a
+  #   reason, under the same two-way rule.
   # - The audit journal's `scenario_id` (ADR-0017's marker for persisted
   #   what-if writes, FR-27, level (d)) stays dormant: only the registered
   #   modules name it, no call passes it, no table is named for a scenario and
   #   nothing references the column.
-  # - No web module moves a policy rule's as-of line: none passes options to a
-  #   rules function that reads "today" from them, none passes `today:` at all,
-  #   and none builds a rule version outside `Portfolixir.Portfolios.PolicyRules`.
+  # - No module moves a policy rule's as-of line: the functions of
+  #   `Portfolixir.Portfolios.PolicyRules` that the rest of lib/ calls are
+  #   registered with their number of arguments and the day they go by, so
+  #   neither an option that carries `today` nor a day of the caller's reaches
+  #   one; no call passes `today:` and no other module builds a rule version.
   # - Each matcher catches a synthetic violation, so a clean tree cannot pass
   #   vacuously.
 
@@ -205,14 +210,36 @@ defmodule Portfolixir.Invariants.ScopeB5SystemWritersAndSchedulersTest do
         "(ADR-0050 §4) never replays a what-if rename; it writes no scenario_id"
   }
 
+  # `{function, arguments} => the day it goes by`, as the rest of lib/ calls
+  # Portfolixir.Portfolios.PolicyRules. One more argument is a caller's day.
+  @rule_calls %{
+    {:create_rule, 2} => "writes; the first version starts on the host's day or later",
+    {:add_version, 3} => "writes; the version starts on the host's day or later",
+    {:rename_rule, 3} => "writes the name, which has no day",
+    {:rename_and_add_version, 4} => "writes both; the version starts on the host's day or later",
+    {:retire_rule, 3} => "writes; the rule ends on the host's yesterday or later",
+    {:delete_rule, 2} => "deletes a rule that has not started by the host's day",
+    {:get_rule, 1} => "reads a rule with its status on the host's day",
+    {:list_rules, 2} => "reads the rules; `as_of:` is the day read, it moves no rule",
+    {:in_force, 3} => "reads the versions in force on the day of the findings asked for",
+    {:referencing, 2} => "reads the rules that name an object, whatever their day",
+    {:changed_at, 1} => "reads when a rule was last written",
+    {:started?, 2} => "compares a version's start with a day, writes nothing"
+  }
+
   @scheduler_calls %{
     Process: ~w(send_after sleep)a,
+    Stream: ~w(interval timer)a,
     erlang: ~w(send_after start_timer)a,
     timer: ~w(send_after send_interval apply_after apply_interval apply_repeatedly sleep)a
   }
 
+  @rules [:Portfolixir, :Portfolios, :PolicyRules]
+  @rule_version [:Portfolixir, :Portfolios, :PolicyRuleVersion]
+
   @lib Path.wildcard("lib/**/*.ex")
-  @web Path.wildcard("lib/portfolixir_web/**/*.ex")
+  @rules_context ~w(policy_rules policy_rule_version)
+                 |> Enum.map(&"lib/portfolixir/portfolios/#{&1}.ex")
 
   describe "the registries" do
     test "every system_job writer is registered with a reason" do
@@ -296,17 +323,20 @@ defmodule Portfolixir.Invariants.ScopeB5SystemWritersAndSchedulersTest do
   end
 
   describe "the policy rules' as-of line" do
-    test "no web module moves it" do
-      line_movers = line_movers(LibSource.read!("lib/portfolixir/portfolios/policy_rules.ex"))
+    test "no module moves it" do
+      sources = (@lib -- @rules_context) |> naming("PolicyRule")
 
-      assert Map.has_key?(line_movers, :add_version),
-             "the versioning edit no longer reads today from its options; the scan is broken"
+      assert_registry(
+        Enum.flat_map(sources, &rule_calls/1),
+        @rule_calls,
+        "calls of PolicyRules, as {function, arguments}"
+      )
 
-      offenders = Enum.flat_map(@web, &as_of_violations(LibSource.read!(&1), &1, line_movers))
+      offenders = Enum.flat_map(sources, &as_of_violations/1)
 
       assert offenders == [],
-             "The web layer must not move a policy rule's as-of line (NFR-9 B5, " <>
-               "level (d)):\n" <> Enum.join(offenders, "\n")
+             "No caller moves a policy rule's as-of line (NFR-9 B5, level (d)):\n" <>
+               Enum.join(offenders, "\n")
     end
   end
 
@@ -332,7 +362,7 @@ defmodule Portfolixir.Invariants.ScopeB5SystemWritersAndSchedulersTest do
                  {"Portfolixir.SyntheticSync", nil}
                ])
 
-      assert unregistered(found, @system_writers) == found
+      assert MapSet.disjoint?(found, MapSet.new(Map.keys(@system_writers)))
     end
 
     test "a system actor is found under any name, and read where it is only matched" do
@@ -405,108 +435,50 @@ defmodule Portfolixir.Invariants.ScopeB5SystemWritersAndSchedulersTest do
                )
     end
 
-    test "a synthetic self-scheduling process is found, a duration helper is not" do
-      source = """
-      defmodule Portfolixir.SyntheticPoller do
-        use GenServer
+    test "a process that wakes itself is found in each form, a pure helper is not" do
+      for {body, wakes?} <- [
+            {"def init(state), do: :timer.send_interval(@interval, :poll)", true},
+            {"def poll, do: Process.send_after(self(), :poll, @interval)", true},
+            {"def run, do: Process.sleep(1_000)", true},
+            {"alias Process, as: P\n  def poll, do: P.send_after(self(), :poll, 1_000)", true},
+            {"import Process, only: [send_after: 3]\n  def poll, do: send_after(self(), :poll, 1)",
+             true},
+            {"def init(state), do: {:ok, state, 3_600_000}", true},
+            {"def handle_info(:timeout, state), do: {:noreply, state, @interval}", true},
+            {"def handle_call(:x, _from, s), do: {:reply, :ok, s, :timer.hours(1)}", true},
+            {"def loop do\n receive do\n :stop -> :ok\n after\n 60_000 -> loop()\n end\n end",
+             true},
+            {"def init(opts), do: {:ok, opts, opts[:interval]}", true},
+            {"def handle_info(:tick, state), do: {:noreply, state, state.interval}", true},
+            {"def handle_cast(:x, s), do: answer(s)\n  defp answer(s), do: {:noreply, s, s.wait}",
+             true},
+            {"def handle_info(:timeout, state), do: work(state)", true},
+            {"def run, do: 1_000 |> Stream.interval() |> Enum.each(&poll/1)", true},
+            {"def update(assigns, socket), do: send_update_after(Tile, [id: 1], 1_000)", true},
+            {"use Quantum, otp_app: :portfolixir", true},
+            {~s|def plugins, do: [{Oban.Plugins.Cron, crontab: [{"@daily", Worker}]}]|, true},
+            {"def window, do: :timer.minutes(5)", false},
+            {"def drain do\n receive do\n _message -> drain()\n after\n 0 -> :ok\n end\n end",
+             false},
+            {"def init(state), do: {:ok, state, :hibernate}", false},
+            {"def handle_info(:x, state), do: {:noreply, state, {:continue, :more}}", false},
+            {"def handle_info(:x, state), do: {:noreply, state, :infinity}", false},
+            {~s|def fetch(id), do: {:ok, id, "label"}|, false}
+          ] do
+        source = "defmodule Synthetic do\n  @interval 3_600_000\n  #{body}\nend"
+        assert self_scheduling(source) == if(wakes?, do: ["Synthetic"], else: []), body
+      end
 
-        @interval :timer.hours(6)
-
-        def init(state) do
-          :timer.send_interval(@interval, :poll)
-          {:ok, state}
-        end
-
-        def handle_info(:poll, state) do
-          Process.send_after(self(), :poll, @interval)
-          {:noreply, state}
-        end
-
+      # Each module of a file answers for itself, a nested one by its full name.
+      nested = """
+      defmodule Synthetic do
         defmodule Loop do
           def run, do: Process.sleep(1_000)
         end
       end
-
-      defmodule Portfolixir.SyntheticPure do
-        def window, do: :timer.minutes(5)
-      end
-
-      defmodule Portfolixir.SyntheticShort do
-        alias Process, as: P
-        def poll, do: P.send_after(self(), :poll, 1_000)
-      end
-
-      defmodule Portfolixir.SyntheticImport do
-        import Process, only: [send_after: 3]
-        def poll, do: send_after(self(), :poll, 1_000)
-      end
       """
 
-      assert MapSet.new(self_scheduling(source)) ==
-               MapSet.new([
-                 "Portfolixir.SyntheticPoller",
-                 "Portfolixir.SyntheticPoller.Loop",
-                 "Portfolixir.SyntheticShort",
-                 "Portfolixir.SyntheticImport"
-               ])
-    end
-
-    test "a process that wakes itself by timeout, receive-after or a cron library is found" do
-      source = """
-      defmodule Portfolixir.SyntheticTimeout do
-        use GenServer
-        @interval 3_600_000
-        def init(state), do: {:ok, state, 3_600_000}
-        def handle_info(:timeout, state), do: {:noreply, state, @interval}
-      end
-
-      defmodule Portfolixir.SyntheticReplyTimeout do
-        def handle_call(:x, _from, state), do: {:reply, :ok, state, :timer.hours(1)}
-      end
-
-      defmodule Portfolixir.SyntheticLoop do
-        def loop do
-          receive do
-            :stop -> :ok
-          after
-            60_000 -> loop()
-          end
-        end
-      end
-
-      defmodule Portfolixir.SyntheticCron do
-        use Quantum, otp_app: :portfolixir
-      end
-
-      defmodule Portfolixir.SyntheticObanCron do
-        def plugins, do: [{Oban.Plugins.Cron, crontab: [{"@daily", Worker}]}]
-      end
-
-      defmodule Portfolixir.SyntheticDrain do
-        def drain do
-          receive do
-            _message -> drain()
-          after
-            0 -> :ok
-          end
-        end
-      end
-
-      defmodule Portfolixir.SyntheticHibernate do
-        def init(state), do: {:ok, state, :hibernate}
-        def handle_info(:x, state), do: {:noreply, state, {:continue, :more}}
-        def fetch(id), do: {:ok, id, "label"}
-      end
-      """
-
-      assert MapSet.new(self_scheduling(source)) ==
-               MapSet.new([
-                 "Portfolixir.SyntheticTimeout",
-                 "Portfolixir.SyntheticReplyTimeout",
-                 "Portfolixir.SyntheticLoop",
-                 "Portfolixir.SyntheticCron",
-                 "Portfolixir.SyntheticObanCron"
-               ])
+      assert self_scheduling(nested) == ["Synthetic.Loop"]
     end
 
     test "a synthetic scenario write is caught" do
@@ -524,73 +496,52 @@ defmodule Portfolixir.Invariants.ScopeB5SystemWritersAndSchedulersTest do
       assert hit =~ "Journal.record"
     end
 
-    test "synthetic as-of moves from the web layer are caught, a plain call is not" do
-      context = """
-      defmodule Portfolixir.Portfolios.PolicyRules do
-        def add_version(actor, rule, attrs, opts \\\\ []) do
-          today = today(opts)
-          {actor, rule, attrs, today}
+    test "a day handed to a rules function is found, a plain call is registered" do
+      web = fn body ->
+        """
+        defmodule PortfolixirWeb.SyntheticRuleLive do
+          alias Portfolixir.Portfolios.PolicyRules
+          alias Portfolixir.Portfolios.PolicyRules, as: Rules
+          alias Portfolixir.Portfolios.PolicyRuleVersion
+
+          def ok(actor, rule, attrs), do: PolicyRules.add_version(actor, rule, attrs)
+          def read(id), do: id |> PolicyRules.list_rules(as_of: ~D[2020-01-01])
+          #{body}
         end
-
-        def list_rules(portfolio_id, opts \\\\ []), do: {portfolio_id, opts}
-
-        defp today(opts), do: Keyword.get(opts, :today)
+        """
       end
-      """
 
-      movers = line_movers(context)
-
-      assert movers == %{add_version: 3}
-
-      web = """
-      defmodule PortfolixirWeb.SyntheticRuleLive do
-        alias Portfolixir.Portfolios.PolicyRules
-        alias Portfolixir.Portfolios.PolicyRules, as: Rules
-        alias Portfolixir.Portfolios.PolicyRuleVersion
-
-        def a(actor, rule, attrs), do: PolicyRules.add_version(actor, rule, attrs, today: ~D[2020-01-01])
-        def b(actor, rule, attrs, opts), do: Rules.add_version(actor, rule, attrs, opts)
-        def c(id), do: PolicyRules.list_rules(id, today: ~D[2020-01-01])
-        def d(attrs), do: PolicyRuleVersion.changeset(%PolicyRuleVersion{}, attrs)
-        import PolicyRules, only: [add_version: 4]
-        def ok(actor, rule, attrs), do: PolicyRules.add_version(actor, rule, attrs)
-        def read(id), do: PolicyRules.list_rules(id, as_of: ~D[2020-01-01])
+      for {body, called} <- [
+            {"def a(a, r, v), do: PolicyRules.add_version(a, r, v, today: ~D[2020-01-01])",
+             {:add_version, 4}},
+            {"def b(actor, rule, attrs, opts), do: Rules.add_version(actor, rule, attrs, opts)",
+             {:add_version, 4}},
+            {"def c(a, r, n, v), do: Rules.rename_and_add_version(a, r, n, v, today: v.day)",
+             {:rename_and_add_version, 5}},
+            {"def d(a, r, v, day), do: PolicyRules.add_version_on(a, r, v, day)",
+             {:add_version_on, 4}},
+            {"import PolicyRules, only: [add_version: 4]", :module},
+            {"def e(args), do: apply(PolicyRules, :add_version, args)", :module},
+            {"defdelegate add_version(actor, rule, attrs, opts), to: Rules", :module}
+          ] do
+        assert rule_calls(web.(body)) == [{:add_version, 3}, {:list_rules, 2}, called], body
+        refute Map.has_key?(@rule_calls, called), body
       end
-      """
 
-      offenders = as_of_violations(web, "synthetic.ex", movers)
+      for body <- [
+            "def f(id), do: PolicyRules.list_rules(id, today: ~D[2020-01-01])",
+            "def g(attrs), do: PolicyRuleVersion.changeset(%PolicyRuleVersion{}, attrs)"
+          ] do
+        assert [_violation] = as_of_violations(web.(body)), body
+      end
 
-      assert length(offenders) == 5, Enum.join(offenders, "\n")
-      assert Enum.any?(offenders, &(&1 =~ "PolicyRuleVersion.changeset"))
+      assert as_of_violations(web.("")) == []
     end
   end
 
   # The sources that name one of `words` at all: the others need no reading.
   defp naming(paths, words),
     do: paths |> Enum.map(&LibSource.read!/1) |> Enum.filter(&String.contains?(&1, words))
-
-  # --- registry assertion --------------------------------------------------
-
-  defp assert_registry(found, registry, label) do
-    for {entry, reason} <- registry do
-      assert is_binary(reason) and String.length(reason) > 20,
-             "#{label}: #{inspect(entry)} needs a written reason"
-    end
-
-    missing = unregistered(found, registry)
-    stale = registry |> Map.keys() |> MapSet.new() |> MapSet.difference(found)
-
-    assert MapSet.size(missing) == 0,
-           "Unregistered #{label} (NFR-9 B5) — register each with its reason:\n" <>
-             Enum.map_join(missing, "\n", &inspect/1)
-
-    assert MapSet.size(stale) == 0,
-           "Stale #{label} registry entries — remove them:\n" <>
-             Enum.map_join(stale, "\n", &inspect/1)
-  end
-
-  defp unregistered(found, registry),
-    do: MapSet.reject(found, &Map.has_key?(registry, &1))
 
   # --- matchers ------------------------------------------------------------
 
@@ -687,13 +638,21 @@ defmodule Portfolixir.Invariants.ScopeB5SystemWritersAndSchedulersTest do
   defp label(_computed), do: :computed
 
   # Every module that schedules its own wake-up: a timer call, a GenServer
-  # callback returning a timeout (`{:ok, state, 3_600_000}`), a `receive` with
-  # a non-zero `after`, or a cron library (`use Quantum`, Oban's cron plugin).
+  # that answers with a timeout (`{:ok, state, interval}`) or hears one, a
+  # `receive` with a non-zero `after`, or a cron library (`use Quantum`, Oban's
+  # cron plugin).
   defp self_scheduling(source) do
     source
     |> module_hits(fn
-      {{:., _, [{:__aliases__, _, [:Process]}, fun]}, _, _} ->
-        if fun in @scheduler_calls[:Process], do: [:scheduler], else: []
+      {{:., _, [{:__aliases__, _, [module]}, fun]}, _, _} when module in [:Process, :Stream] ->
+        if fun in @scheduler_calls[module], do: [:scheduler], else: []
+
+      # LiveView's own, which a page imports.
+      {:send_update_after, _, _} ->
+        [:scheduler]
+
+      {{:., _, [_module, :send_update_after]}, _, _} ->
+        [:scheduler]
 
       {{:., _, [module, fun]}, _, _} when module in [:erlang, :timer] ->
         if fun in @scheduler_calls[module], do: [:scheduler], else: []
@@ -702,11 +661,22 @@ defmodule Portfolixir.Invariants.ScopeB5SystemWritersAndSchedulersTest do
       {:import, _, [module | _]} when module in [:erlang, :timer] ->
         [:scheduler]
 
-      {:import, _, [{:__aliases__, _, [:Process]} | _]} ->
+      {:import, _, [{:__aliases__, _, [module]} | _]} when module in [:Process, :Stream] ->
         [:scheduler]
 
-      {kind, _, [head, body]} when kind in [:def, :defp] ->
-        if callback?(head) and returns_timeout?(body), do: [:timeout], else: []
+      {:handle_info, _, [:timeout, _state]} ->
+        [:timeout]
+
+      {:def, _, [head, body]} ->
+        if name(head) == :init and Enum.any?(LibSource.nodes(body), &starts_with_timeout?/1),
+          do: [:timeout],
+          else: []
+
+      {:{}, _, [:noreply, _state, timeout]} ->
+        if timeout?(timeout), do: [:timeout], else: []
+
+      {:{}, _, [:reply, _reply, _state, timeout]} ->
+        if timeout?(timeout), do: [:timeout], else: []
 
       {:receive, _, [clauses]} when is_list(clauses) ->
         if wakes_after?(Keyword.get(clauses, :after)), do: [:receive_after], else: []
@@ -724,37 +694,18 @@ defmodule Portfolixir.Invariants.ScopeB5SystemWritersAndSchedulersTest do
     |> Enum.uniq()
   end
 
-  # A GenServer callback's name — `{:ok, 0, 0}` elsewhere is a count, not a
-  # timeout.
-  defp callback?({:when, _, [head | _guards]}), do: callback?(head)
+  defp name({:when, _, [head | _guards]}), do: name(head)
+  defp name({name, _, _args}), do: name
 
-  defp callback?({name, _, _args}),
-    do: name in [:init, :handle_call, :handle_cast, :handle_info, :handle_continue]
+  # Only from `init` a timeout: `{:ok, 0, 0}` elsewhere is a count.
+  defp starts_with_timeout?({:{}, _, [:ok, _state, timeout]}), do: timeout?(timeout)
+  defp starts_with_timeout?(_node), do: false
 
-  defp callback?(_head), do: false
-
-  defp returns_timeout?(body) do
-    {_ast, found} =
-      Macro.prewalk(body, false, fn
-        {:{}, _, [tag, _state, timeout]} = node, acc when tag in [:ok, :noreply] ->
-          {node, acc or timeout?(timeout)}
-
-        {:{}, _, [:reply, _reply, _state, timeout]} = node, acc ->
-          {node, acc or timeout?(timeout)}
-
-        node, acc ->
-          {node, acc}
-      end)
-
-    found
-  end
-
-  # A GenServer timeout: an integer, a module attribute or a `:timer` duration
-  # — never `:hibernate` or `{:continue, _}`.
-  defp timeout?(timeout) when is_integer(timeout), do: true
-  defp timeout?({:@, _, [{name, _, _}]}) when is_atom(name), do: true
-  defp timeout?({{:., _, [:timer, _fun]}, _, _args}), do: true
-  defp timeout?(_other), do: false
+  # The last place of a callback's answer: a wait, wherever it is read from,
+  # unless it says that there is none.
+  defp timeout?(none) when none in [:hibernate, :infinity], do: false
+  defp timeout?({:continue, _more}), do: false
+  defp timeout?(_wait), do: true
 
   # `after 0` drains a mailbox without waiting; any other `after` wakes the
   # process when nothing arrived.
@@ -787,80 +738,43 @@ defmodule Portfolixir.Invariants.ScopeB5SystemWritersAndSchedulersTest do
     |> Enum.map(&elem(&1, 1))
   end
 
-  # `%{function => arity without options}` for every public rules function
-  # that takes defaulted options and reads "today" from them — the seam a
-  # caller could use to move the no-backdating line.
-  defp line_movers(source) do
-    {_ast, movers} =
-      source
-      |> LibSource.parse!()
-      |> Macro.prewalk(%{}, fn
-        {:def, _, [head, body]} = node, acc ->
-          {name, params} = head_parts(head)
-
-          if (name && Enum.any?(params, &default?/1)) and reads_today?(body),
-            do: {node, Map.put_new(acc, name, Enum.count(params, &(not default?(&1))))},
-            else: {node, acc}
-
-        node, acc ->
-          {node, acc}
-      end)
-
-    movers
+  # `{function, number of arguments}` for each call of a PolicyRules function,
+  # and `:module` where a source names the module and calls nothing on it: an
+  # import, a delegate, `apply/3`.
+  defp rule_calls(source) do
+    source
+    |> tree()
+    |> Macro.prewalk(fn
+      {{:., _, [{:__aliases__, _, @rules}, fun]}, _, args} -> {:rule_call, fun, args}
+      node -> node
+    end)
+    |> LibSource.nodes()
+    |> Enum.flat_map(fn
+      {:rule_call, fun, args} -> [{fun, length(args)}]
+      {:__aliases__, _, @rules} -> [:module]
+      _node -> []
+    end)
   end
 
-  defp head_parts({:when, _, [head | _]}), do: head_parts(head)
-  defp head_parts({name, _, params}) when is_atom(name) and is_list(params), do: {name, params}
-  defp head_parts(_head), do: {nil, []}
-
-  defp default?({:\\, _, _}), do: true
-  defp default?(_param), do: false
-
-  # A local `today(opts)` helper, or `Keyword.get(opts, :today)` /
-  # `opts[:today]` read directly. `Clock.today()` alone is the host's date and
-  # moves nothing; a read-side `as_of:` is a reading date, not the line.
-  defp reads_today?(body) do
-    {_ast, found} =
-      Macro.prewalk(body, false, fn
-        {:today, _, [_opts]} = node, _acc -> {node, true}
-        {{:., _, [_module, :get]}, _, [_opts, :today | _]} = node, _acc -> {node, true}
-        node, acc -> {node, acc}
-      end)
-
-    found
-  end
-
-  defp as_of_violations(source, path, line_movers) do
+  defp as_of_violations(source) do
     source
     |> module_hits(fn
-      {{:., _, [{:__aliases__, _, segments}, fun]}, _, args} ->
-        name = List.last(segments)
-        arity = length(args)
-
-        cond do
-          name == :PolicyRules and Map.has_key?(line_movers, fun) and arity > line_movers[fun] ->
-            ["#{path}: PolicyRules.#{fun}/#{arity} hands over options, which carry today"]
-
-          name == :PolicyRules and Enum.any?(args, &keyword_with?(&1, :today)) ->
-            ["#{path}: PolicyRules.#{fun}/#{arity} passes today:"]
-
-          name == :PolicyRuleVersion and fun in [:changeset, :close_changeset] ->
-            ["#{path}: PolicyRuleVersion.#{fun}/#{arity} builds a version outside PolicyRules"]
-
-          true ->
-            []
-        end
-
-      # Imported, their calls stand without the module's name.
-      {:import, _, [{:__aliases__, _, segments} | _]} ->
-        if List.last(segments) in [:PolicyRules, :PolicyRuleVersion],
-          do: ["#{path}: imports #{List.last(segments)}"],
+      {{:., _, [{:__aliases__, _, @rules}, fun]}, _, args} ->
+        if Enum.any?(args, &keyword_with?(&1, :today)),
+          do: ["PolicyRules.#{fun} is passed today:"],
           else: []
+
+      {{:., _, [{:__aliases__, _, @rule_version}, fun]}, _, _}
+      when fun in [:changeset, :close_changeset] ->
+        ["PolicyRuleVersion.#{fun} builds a version outside PolicyRules"]
+
+      {:import, _, [{:__aliases__, _, @rule_version} | _]} ->
+        ["imports PolicyRuleVersion"]
 
       _node ->
         []
     end)
-    |> Enum.map(&elem(&1, 1))
+    |> Enum.map(fn {module, violation} -> "#{module}: #{violation}" end)
   end
 
   defp keyword_with?(list, key) when is_list(list),

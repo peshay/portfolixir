@@ -65,8 +65,10 @@ defmodule PortfolixirWeb.Browser.StackedPartsTest do
   # at 1200, 834, 760 and 390 px, in Inter and in DejaVu Sans):
   # - At least two values; no value's box reaches into the plot's area or
   #   leaves the chart; each value at 12 px or more in the page's type.
-  # - Every band's fill is a wash (an opacity of 0.5 at most) and it has an
-  #   edge in its own colour.
+  # - Every band is a wash of 45 % without a rim, its edge 1.5 px in the
+  #   band's own colour at full strength, its swatch in the legend in that
+  #   same colour: in the light, in the dark and with the amounts hidden.
+  # - Under the pointer, a band that opens its level is a wash of 62 %.
   test "Wealth's stack stands its values beside the plot and draws its bands as washes with edges",
        %{base_url: base_url, dashboard_id: id} do
     {result, output} = run!("wealth", base_url, id)

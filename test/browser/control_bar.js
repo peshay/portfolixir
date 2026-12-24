@@ -971,9 +971,11 @@ async function walkBars(page, where, swept = new Set(), onWidth = null, strays =
 // control (`CONTROL` of the measure) or a chip family (an element with
 // role="group", or the parent, holding a `.filter-chip`) with a visible
 // label of its own: an element its aria-labelledby names, a `<label for>`
-// its id names, or a `<label>` around it with text of its own. One outside
-// every tagged bar, a dialog, a filter sheet and an ⓘ breaks the rule
-// unless an exception below names it with its reason.
+// its id names, a `<label>` around it with text of its own, or the text or
+// label element right before it or before a wrapper that holds no other
+// control. One outside every tagged bar, a dialog, a filter sheet and an ⓘ
+// breaks the rule unless an exception below names it with its reason; one
+// whose reason is SINGLE excuses one control and no second beside it.
 // The reasons, as L4's static check gives them for the same markup
 // (test/invariants/control_bar_labelled_controls_test.exs).
 const FORM_FIELDS =
@@ -985,14 +987,19 @@ const STRAY_EXCEPTIONS = [
   { selector: ".category-form", reason: FORM_FIELDS + " (a classification's new category: name, parent, colour, description)" },
   { selector: "#classification-form", reason: SINGLE + " (a new classification's name, then „Klassifizierung anlegen“)" },
   { selector: "#soll-plan-picker-form", reason: SINGLE + " (a classification's target plan version)" },
-  { selector: "[id^='liquidity-role-form-']", reason: SINGLE + " (a cash account's liquidity role, one per account row)" }
+  { selector: "[id^='liquidity-role-form-']", reason: SINGLE + " (a cash account's liquidity role, one per account row)" },
+  {
+    selector: ".quick-assign-form",
+    reason:
+      "a security row's own control in the row's second line: what stands before it is the row's identifier and a separator, a fact and no label"
+  }
 ];
 
 // The labelled controls outside every tagged bar on the page as it stands,
 // each with the exceptions it falls under (by index).
 function strayControls(page, exceptions) {
   return page.evaluate(
-    ({ selectors }) => {
+    ({ selectors, singles }) => {
       const visible = (e) => {
         const r = e.getBoundingClientRect();
         const s = getComputedStyle(e);
@@ -1029,9 +1036,42 @@ function strayControls(page, exceptions) {
         }
         const around = c.parentElement && c.parentElement.closest("label");
         if (around && visible(around) && letters(shown(around, c))) return { el: around, text: shown(around, c) };
+        return labelBefore(c);
+      };
+      // An element that can stand as a label beside a control: an inline one,
+      // a block whose class says so, or a block that holds nothing but such
+      // elements (a bar's label cell).
+      const isLabel = (e) =>
+        e.matches("span, label, strong, b, em, small, i, dt, legend") ||
+        (e.matches("div, p") &&
+          (/label/.test(e.className) ||
+            (e.children.length > 0 &&
+              [...e.childNodes].every((n) => (n.nodeType === Node.TEXT_NODE ? !n.data.trim() : n.nodeType !== Node.ELEMENT_NODE || isLabel(n))))));
+      const blank = (n) => n.nodeType === Node.COMMENT_NODE || (n.nodeType === Node.TEXT_NODE && !n.data.trim());
+      // The label linked to nothing, by its place: what stands right before the
+      // control, or before a wrapper that holds no control beside it.
+      const labelBefore = (c) => {
+        for (let e = c; e && e !== document.body; e = e.parentElement) {
+          let before = e.previousSibling;
+          while (before && blank(before)) before = before.previousSibling;
+          if (before && before.nodeType === Node.TEXT_NODE)
+            return letters(before.data) ? { el: e.parentElement, text: before.data.trim() } : null;
+          if (before) {
+            const labels = isLabel(before) && visible(before) && !before.querySelector(CONTROL + ", button, a, textarea");
+            return labels && letters(shown(before, c)) ? { el: before, text: shown(before, c) } : null;
+          }
+          const beside = [...e.parentElement.querySelectorAll(CONTROL)].some((o) => !c.contains(o) && !o.contains(c));
+          if (beside) return null;
+        }
         return null;
       };
       const out = [];
+      const excused = selectors.map(() => new Set());
+      // Whether the exception `i` has excused another control in its element.
+      const isSecond = (i, c) => {
+        const root = c.closest(selectors[i]);
+        return singles[i] && (excused[i].has(root) || !excused[i].add(root));
+      };
       for (const c of document.querySelectorAll(CONTROL)) {
         if (c.closest("dialog, .modal, .filter-sheet, details.metric-tooltip")) continue;
         // A family's own chips, or a control inside a family, are the family's.
@@ -1045,15 +1085,12 @@ function strayControls(page, exceptions) {
         const bar = c.closest("[data-walk-bar]");
         if (bar && bar.contains(label.el)) continue;
         const html = c.outerHTML.slice(0, c.outerHTML.indexOf(">") + 1).slice(0, 160);
-        out.push({
-          label: label.text.slice(0, 40),
-          html,
-          matches: selectors.map((s, i) => (c.closest(s) ? i : -1)).filter((i) => i >= 0)
-        });
+        const matches = selectors.map((s, i) => (c.closest(s) ? i : -1)).filter((i) => i >= 0);
+        out.push({ label: label.text.slice(0, 40), html, matches, second: matches.filter((i) => isSecond(i, c)) });
       }
       return out;
     },
-    { selectors: exceptions.map((x) => x.selector) }
+    { selectors: exceptions.map((x) => x.selector), singles: exceptions.map((x) => (x.reason || "").startsWith(SINGLE)) }
   );
 }
 
@@ -1073,15 +1110,14 @@ class Strays {
   }
 
   add(s, where) {
-    if (s.matches.length > 0) {
-      s.matches.forEach((i) => this.used.add(i));
-      return;
-    }
+    s.matches.forEach((i) => this.used.add(i));
+    if (s.matches.length > s.second.length) return;
     const key = s.html + "\n" + s.label;
     if (this.seen.has(key)) return;
     this.seen.add(key);
+    const beside = s.second.map((i) => ", the second one under the exception " + this.exceptions[i].selector + " for a single one,").join("");
     this.breaches.push(
-      where + ": a control labelled „" + s.label + "“ stands outside every bar of labelled controls (" + s.html +
+      where + ": a control labelled „" + s.label + "“" + beside + " stands outside every bar of labelled controls (" + s.html +
         "): build it as a group of PortfolixirWeb.ControlBar.bar/1, or register an exception with its reason in STRAY_EXCEPTIONS"
     );
   }
@@ -1269,6 +1305,12 @@ const viewportBand = (media) => `
   </div></div>`;
 // --- PR 2 closing act end ---
 
+// A control on a line of its own, twice, and one with a second beside it.
+const SINGLES = `
+  <form class="single"><label for="s1">Version</label><select id="s1"><option>1</option></select></form>
+  <form class="single"><label for="s2">Version</label><select id="s2"><option>1</option></select>
+    <label for="s3">Vergleich</label><select id="s3"><option>2</option></select></form>`;
+
 const FIXTURES = {
   // The label column (A) at every width: every control from one edge.
   sound: `
@@ -1315,6 +1357,18 @@ const FIXTURES = {
   // as a bar nor read as labelled, so it was never measured (S1).
   unlisted_class: brokenPairs("period-bar", (id, text) => `<span id="${id}">${text}</span>`),
   unlisted_class_label: brokenPairs("period-bar", (id, text) => `<label id="${id}">${text}</label>`),
+  // The same pairs, each label in a cell of its own and linked to nothing,
+  // its control in the cell beside it.
+  label_cells: `
+    <style>.cells .cell { display: block; } .cells .cell + .cell { margin-left: 24px; }</style>
+    <div class="bar cells">
+      <div><div class="cell"><span>Konto</span></div>
+        <div class="cell"><form><select><option>Alle</option></select><button>Zeigen</button></form></div></div>
+      <div><div class="cell"><strong>Typ</strong></div>
+        <div class="cell"><div><span class="chip-row"><button class="filter-chip">Kauf</button></span></div></div></div>
+      <p>Ein Absatz vor einem Feld.</p>
+      <div><select><option>Ohne Namen</option></select></div>
+    </div>`,
   // The same pairs in a bar the walk knows (`.toolbar`), their labels
   // named only by aria-labelledby: found, but read as unlabelled (S1).
   unnamed_labels: brokenPairs("toolbar", (id, text) => `<span id="${id}">${text}</span>`, "filter-chips"),
@@ -1392,13 +1446,15 @@ async function attack(browser) {
     for (const r of report) console.error(r.error);
   }
   // PR 2 closing act: the strays' own exception list, one that excuses the
-  // unlisted bar, one without a reason and one that excuses nothing.
+  // unlisted bar, one for a single control that two stand under, one without
+  // a reason and one that excuses nothing.
   const strays = new Strays([
+    { selector: ".single", reason: SINGLE },
     { selector: ".excused", reason: "a probe that excuses the bar it wraps" },
     { selector: ".no-reason" },
     { selector: ".nowhere", reason: "an entry that matches no control" }
   ]);
-  await draw(page, "<!doctype html><html><head><style>" + FIXTURE_CSS + "</style></head><body><div class='excused'>" + FIXTURES.unlisted_class + "</div></body></html>", { origin: base });
+  await draw(page, "<!doctype html><html><head><style>" + FIXTURE_CSS + "</style></head><body><div class='excused'>" + FIXTURES.unlisted_class + "</div>" + SINGLES + "</body></html>", { origin: base });
   await walkBars(page, "excused", new Set(), null, strays);
   // The fonts' own check (fonts.js): both fonts the walk measures in are
   // found, and a family no machine has is not.

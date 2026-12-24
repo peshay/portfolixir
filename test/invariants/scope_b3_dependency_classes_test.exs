@@ -17,13 +17,14 @@ defmodule Portfolixir.Invariants.ScopeB3DependencyClassesTest do
   #   gate:gated.b3_7_push_delivery
   #   gate:gated.b3_8_local_model
   #   gate:gated.phase3_readonly_sync
+  #   gate:gated.document_intake
   #
   # User story:
   # As the operator who never reads the code,
   # I want a meta-test that fails when the Hex tree or the MCP companion's npm
   # tree — direct AND transitive — gains a package of a non-goal or gated
   # class (order routing and trading, payment, an LLM client, a news feed, a
-  # scraper, a push channel, a local model, a banking protocol),
+  # scraper, a push channel, a local model, a banking protocol, an XML reader),
   # so that a capability the scope line forbids cannot arrive as a dependency
   # before anyone has written the code that uses it.
   #
@@ -49,22 +50,6 @@ defmodule Portfolixir.Invariants.ScopeB3DependencyClassesTest do
   # companion's direct dependencies are listed the same way in
   # mcp_dependency_allowlist_test.exs (ADR-0002).
   #
-  # Outside B3 (#926, the Sprint 20 plan's D-4): the Python manifests the
-  # repository carries for its agent and CI tooling — the PEP 723
-  # `dependencies` blocks of the vendored BMAD skills' scripts under
-  # `.claude/skills/` (and `.claude/skills/bmad-story-automator/pyproject.toml`,
-  # which declares a build backend and no runtime dependency), of the BMAD
-  # runtime's scripts under `_bmad/` and of the repository's own agent
-  # skills under `skills/`, and CI's hash-pinned
-  # requirements under `.github/pre-commit/`. They are deliberately not read:
-  # none reaches the release image (Dockerfile.release copies mix.exs,
-  # mix.lock, config, lib and priv), none locks a transitive tree, and the
-  # scope line binds the app ("no external LLM calls from the app"), while
-  # the agent tooling is LLM tooling by design, so B3's vocabulary would not
-  # apply to it unchanged. A Python dependency the tooling gains is reviewed
-  # where its re-pin is, in the maintenance lane's version report; a Python
-  # manifest anywhere else fails the last test below until it is named here.
-
   # Every dependency of mix.exs, `name => what it is taken for`. A new one is
   # read against the scope line first (AGENTS.md, Hard Rules): the entry says
   # which part of the app needs it.
@@ -94,6 +79,26 @@ defmodule Portfolixir.Invariants.ScopeB3DependencyClassesTest do
     "mix_audit" => "the advisory check of mix.lock; never in a release"
   }
 
+  # Outside B3 (#926, the Sprint 20 plan's D-4): the Python manifests the
+  # repository carries for its agent and CI tooling, by path. They are
+  # deliberately not read: none reaches the release image (Dockerfile.release
+  # copies mix.exs, mix.lock, config, lib and priv), none locks a transitive
+  # tree, and the scope line binds the app ("no external LLM calls from the
+  # app"), while the agent tooling is LLM tooling by design, so B3's vocabulary
+  # would not apply to it unchanged. A Python dependency the tooling gains is
+  # reviewed where its re-pin is, in the maintenance lane's version report.
+  @python_outside [
+    # the vendored BMAD skills' scripts, and the story automator's
+    # pyproject.toml, a build backend with no runtime dependency
+    ".claude/skills/",
+    # the BMAD runtime's scripts
+    "_bmad/",
+    # the repository's own agent skills
+    "skills/",
+    # CI's hash-pinned requirements
+    ".github/pre-commit/"
+  ]
+
   # The classes a package can belong to, each with the gate it backs and
   # whether that is a permanent non-goal or a gated capability.
   @classes ScopeVocabulary.entries(:package)
@@ -103,12 +108,11 @@ defmodule Portfolixir.Invariants.ScopeB3DependencyClassesTest do
   # locked package belongs to any class today.
   @allowlist %{}
 
-  # Packages taken for a capability an accepted ADR opened behind a gate,
-  # that no class's vocabulary names (the vocabulary names categories, and a
-  # general XML reader is none): each names the gate it serves, the ADR that
-  # opened it, its reason, and is pinned to one exact version in mix.exs, so
-  # the dependencies that carry an opened gate stay listed and move only
-  # through the maintenance lane's audit (Sprint 27 plan D-7, N1).
+  # Packages taken for a capability an accepted ADR opened behind a gate: each
+  # names the gate it serves, the ADR that opened it, its reason, and is pinned
+  # to one exact version in mix.exs, so the dependencies that carry an opened
+  # gate stay listed and move only through the maintenance lane's audit
+  # (Sprint 27 plan D-7, N1).
   @capability_packages %{
     "saxy" => %{
       gate: "gated.b3_3_data_acquisition",
@@ -186,39 +190,29 @@ defmodule Portfolixir.Invariants.ScopeB3DependencyClassesTest do
     end
   end
 
-  describe "the locked dependency trees" do
-    test "no Hex package, direct or transitive, belongs to a non-goal or gated class" do
-      hex = hex_packages(File.read!("mix.lock"))
-      direct = Mix.Project.config() |> Keyword.fetch!(:deps) |> length()
+  test "no locked package, direct or transitive, belongs to a non-goal or gated class" do
+    companion = "mcp-server/package.json" |> File.read!() |> Jason.decode!()
 
-      assert "phoenix" in hex, "the mix.lock scan did not see phoenix"
-      assert length(hex) > direct, "the mix.lock scan saw no transitive packages"
+    # {tree, its packages, one it holds, how many the manifest declares}: the
+    # last two say that the lock was read, transitive packages included.
+    for {tree, packages, held, direct} <- [
+          {"Hex", hex_packages(File.read!("mix.lock")), "phoenix",
+           length(Mix.Project.config()[:deps])},
+          {"npm", npm_packages(File.read!("mcp-server/package-lock.json")),
+           "@modelcontextprotocol/server",
+           map_size(companion["dependencies"]) + map_size(companion["devDependencies"])}
+        ] do
+      assert held in packages, "the #{tree} lock scan did not see #{held}"
+      assert length(packages) > direct, "the #{tree} lock scan saw no transitive packages"
 
-      offenders = hex |> classify() |> reject_allowlisted()
-
-      assert offenders == [],
-             "Hex packages of a non-goal or gated class (NFR-9 B3):\n" <> describe(offenders)
-    end
-
-    test "no npm package of the MCP companion, direct or transitive, belongs to one" do
-      npm = npm_packages(File.read!("mcp-server/package-lock.json"))
-      manifest = "mcp-server/package.json" |> File.read!() |> Jason.decode!()
-
-      direct =
-        manifest
-        |> Map.take(["dependencies", "devDependencies"])
-        |> Map.values()
-        |> Enum.flat_map(&Map.keys/1)
-
-      assert "@modelcontextprotocol/server" in npm,
-             "the package-lock scan did not see the MCP SDK's server package (SDK v2, #1115)"
-
-      assert length(npm) > length(direct), "the package-lock scan saw no transitive packages"
-
-      offenders = npm |> classify() |> reject_allowlisted()
+      offenders =
+        for {package, class} <- classify(packages), not is_map_key(@allowlist, package) do
+          "#{package}: #{class.category} (#{class.class}, #{class.gate})"
+        end
 
       assert offenders == [],
-             "npm packages of a non-goal or gated class (NFR-9 B3):\n" <> describe(offenders)
+             "#{tree} packages of a non-goal or gated class (NFR-9 B3):\n" <>
+               Enum.join(offenders, "\n")
     end
   end
 
@@ -290,9 +284,11 @@ defmodule Portfolixir.Invariants.ScopeB3DependencyClassesTest do
     end
 
     test "every gate the file declares is carried by a class that catches a sample" do
+      assert Enum.all?(@classes, &(&1.class in [:permanent, :gated]))
+
       samples =
         ~w(openai_ex stripity_stripe crawly fints_client bumblebee order_router newsapi_client
-           nodemailer telegex robo_advisor backtester)
+           nodemailer telegex robo_advisor backtester sweet_xml)
 
       caught_gates =
         for {_package, class} <- classify(samples),
@@ -326,31 +322,32 @@ defmodule Portfolixir.Invariants.ScopeB3DependencyClassesTest do
       for package <- ~w(ordered_map fetch-sync payload mailbox trade_matcher),
           do: assert(classify([package]) == [], package)
     end
-
-    test "every class names its gate" do
-      for class <- @classes do
-        assert class.class in [:permanent, :gated]
-        assert Enum.all?(ScopeVocabulary.gates(class), &(&1 =~ ~r/^(nongoal|gated)\./))
-      end
-    end
   end
 
-  test "every allowlist entry is justified by its class and still names a locked package" do
+  test "an allowlist entry names a locked package of a class and says why it may stay" do
     locked =
       hex_packages(File.read!("mix.lock")) ++
         npm_packages(File.read!("mcp-server/package-lock.json"))
 
-    matched = locked |> classify() |> Map.new()
+    assert allowlist_problems(@allowlist, locked) == []
 
-    for {package, entry} <- @allowlist do
-      assert package in locked, "stale allowlist entry #{package}: remove it"
-      assert %{class: class} = Map.fetch!(matched, package)
-      assert is_binary(entry[:reason]) and String.length(entry[:reason]) > 20
+    # The list is empty today, so each way to fail stands on a sample:
+    # openai_ex is of a permanent class, crawly of a gated one.
+    reason = String.duplicate("r", 30)
+    locked = ~w(jason openai_ex crawly)
 
-      if class == :gated do
-        assert accepted_adr?(entry[:adr]),
-               "#{package} is gated: its entry must name an accepted ADR, got #{inspect(entry[:adr])}"
-      end
+    for {package, entry, problem} <- [
+          {"openai_ex", %{reason: reason}, nil},
+          {"openai_ex", %{reason: "short"}, "has no reason"},
+          {"crawly", %{adr: "ADR-0056", reason: reason}, nil},
+          {"crawly", %{reason: reason}, "names no accepted ADR"},
+          {"crawly", %{adr: "ADR-9999", reason: reason}, "names no accepted ADR"},
+          {"crawly", %{adr: "ADR-0056"}, "has no reason"},
+          {"jason", %{reason: reason}, "belongs to no class"},
+          {"ollama", %{adr: "ADR-0056", reason: reason}, "names no locked package"}
+        ] do
+      expected = for text <- List.wrap(problem), do: "#{package}: #{text}"
+      assert allowlist_problems(%{package => entry}, locked) == expected
     end
   end
 
@@ -482,43 +479,22 @@ defmodule Portfolixir.Invariants.ScopeB3DependencyClassesTest do
   # decision, not one nobody noticed.
   #
   # Acceptance criteria:
-  # - The header names the Python manifests as outside B3, with the reason:
-  #   none reaches the release image, none locks a transitive tree, and the
-  #   scope line binds the app, which the agent tooling is not. No scan is
-  #   added.
   # - Every Python manifest the repository tracks — a requirements or
   #   constraints file, a pyproject.toml, a Pipfile, a setup script, a lock or
-  #   environment file, a script's PEP 723 block — sits under a path the header
-  #   names, so a manifest anywhere else is not outside B3 unsaid. Only paths
-  #   and the PEP 723 marker are read, never a dependency.
-  test "the header names the Python manifests outside B3, and every one sits there" do
-    header =
-      __ENV__.file
-      |> File.read!()
-      |> String.split("\n")
-      |> Enum.take_while(&(not String.starts_with?(&1, "  @classes")))
-      |> Enum.join("\n")
-      |> String.replace(~r/\n\s*#\s*/, " ")
-
-    assert header =~ "Outside B3 (#926"
-
-    outside = ~w(.claude/skills/ _bmad/ skills/ .github/pre-commit/)
-
-    for path <- outside, do: assert(header =~ "`#{path}`", path)
-
-    assert header =~ "none reaches the release image"
-    assert header =~ "binds the app"
-
+  #   environment file, a script's PEP 723 block — sits under a path of
+  #   @python_outside, so a manifest anywhere else is not outside B3 unsaid.
+  #   Only paths and the PEP 723 marker are read, never a dependency.
+  # - No entry is stale, and Dockerfile.release names none of them.
+  test "every Python manifest sits under a path listed as outside B3" do
     manifests = Enum.filter(RepositoryFiles.tracked(), &python_manifest?/1)
 
-    assert ".github/pre-commit/requirements.in" in manifests
-    assert ".github/pre-commit/requirements.txt" in manifests
-    assert ".claude/skills/bmad-story-automator/pyproject.toml" in manifests
+    unnamed = Enum.reject(manifests, &String.starts_with?(&1, @python_outside))
+    assert unnamed == [], "Python manifests @python_outside does not name: #{inspect(unnamed)}"
 
-    unnamed =
-      Enum.reject(manifests, fn path -> Enum.any?(outside, &String.starts_with?(path, &1)) end)
-
-    assert unnamed == [], "Python manifests the header does not name: #{inspect(unnamed)}"
+    for path <- @python_outside do
+      assert Enum.any?(manifests, &String.starts_with?(&1, path)), "stale entry: #{path}"
+      refute File.read!("Dockerfile.release") =~ path, path
+    end
   end
 
   test "a Python manifest is known by each name the package managers read" do
@@ -652,6 +628,21 @@ defmodule Portfolixir.Invariants.ScopeB3DependencyClassesTest do
     end)
   end
 
+  # `["package: problem"]` for every allowlist entry that is stale or does not
+  # say what its package's class asks for.
+  defp allowlist_problems(allowlist, locked) do
+    for {package, entry} <- allowlist,
+        classes = for({_package, class} <- classify([package]), do: class.class),
+        {problem, failed?} <- [
+          {"names no locked package", package not in locked},
+          {"belongs to no class", classes == []},
+          {"has no reason", String.length(entry[:reason] || "") <= 20},
+          {"names no accepted ADR", :gated in classes and not accepted_adr?(entry[:adr])}
+        ],
+        failed?,
+        do: "#{package}: #{problem}"
+  end
+
   # The packages `names` lead to in the lock, themselves included.
   defp brought_in(names, requires) do
     case names |> Enum.flat_map(&Map.get(requires, &1, [])) |> Kernel.++(names) |> Enum.uniq() do
@@ -698,15 +689,6 @@ defmodule Portfolixir.Invariants.ScopeB3DependencyClassesTest do
 
   defp requirement({name, _opts}), do: {name, nil}
   defp requirement({name, _requirement, _opts}), do: {name, nil}
-
-  defp reject_allowlisted(offenders),
-    do: Enum.reject(offenders, fn {package, _} -> Map.has_key?(@allowlist, package) end)
-
-  defp describe(offenders) do
-    Enum.map_join(offenders, "\n", fn {package, class} ->
-      "#{package}: #{class.category} (#{class.class}, #{class.gate})"
-    end)
-  end
 
   defp accepted_adr?("ADR-" <> number) do
     case Path.wildcard("docs/decisions/#{number}-*.md") do

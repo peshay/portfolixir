@@ -153,6 +153,8 @@ async function findLink(page, link, strip, twin = false) {
       if (most > 1) return { href: null, problem: `„${name}“ matches ${most} links in its widget` };
       document.querySelectorAll("[data-walk-link]").forEach((a) => a.removeAttribute("data-walk-link"));
       found[0].setAttribute("data-walk-link", "");
+      // A link inside a disclosure is reached by opening it.
+      for (let d = found[0].closest("details"); d; d = d.parentElement.closest("details")) d.open = true;
       return { href: found[0].getAttribute("href") };
     },
     { kind: link.kind, name: link.name, strip: !!strip, twin }

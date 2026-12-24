@@ -16,9 +16,9 @@ defmodule PortfolixirWeb.Browser.DashboardPeriodMenuTest do
   # browser's requests start read the world this test seeds. Synthetic data
   # only, no external network: the browser talks to 127.0.0.1.
   #
-  # group: :periods -- the walk stores an own period, whose create takes
+  # group: :dashboards -- the walk stores an own period, whose create takes
   # the count lock of `Portfolixir.LockTable` row 31.
-  use PortfolixirWeb.ConnCase, async: false, group: :periods
+  use PortfolixirWeb.ConnCase, async: false, group: :dashboards
 
   import Portfolixir.WorldFixtures,
     only: [base_world: 1, buy!: 3, create_security!: 1, deposit!: 3, put_quotes!: 2]

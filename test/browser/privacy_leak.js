@@ -434,7 +434,9 @@ async function main() {
             const link = await page.$(`main a[href="${href.replace(/"/g, '\\"')}"]`);
             if (!link || !(await link.isVisible())) continue;
             clicked.add(target);
-            await link.click();
+            // A patch leaves no page; another view of Wealth is another document.
+            const patch = (await link.getAttribute("data-phx-link")) === "patch";
+            await (patch ? link.click() : follow(page, () => link.click()));
             await page.waitForURL((u) => u.pathname + u.search === target, { timeout: 5000 }).catch(() => {});
             const loaded = await settle(page);
             const at = address(page.url(), page.url());

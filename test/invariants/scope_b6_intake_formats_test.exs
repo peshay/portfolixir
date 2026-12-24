@@ -1,13 +1,11 @@
 defmodule Portfolixir.Invariants.ScopeB6IntakeFormatsTest do
-  use PortfolixirWeb.ConnCase
+  use PortfolixirWeb.ConnCase, async: true
 
   import Phoenix.LiveViewTest
 
   alias Portfolixir.Imports
   alias Portfolixir.LibSource
-  alias Portfolixir.ScopeVocabulary
   alias Portfolixir.SourceAliases
-  alias PortfolixirWeb.LiveSource
 
   # NFR-9 backstop B6 (Sprint 16 Lane N, #885). The gate it backs, as
   # registered in scope_b7_gate_registry_test.exs:
@@ -42,7 +40,8 @@ defmodule Portfolixir.Invariants.ScopeB6IntakeFormatsTest do
   #   (ADR-0056 A1, Sprint 27 N1), which may use Saxy's SAX mode and nothing
   #   else, in its one file: a feed is fetched from a registered URL, never
   #   uploaded, and the parser is not reachable from the import.
-  # - No route, MCP tool, LiveView event or module is named for XML.
+  # - No route, MCP tool, LiveView event, table, module or package is named for
+  #   XML: `xml` is a word of Portfolixir.ScopeVocabulary (scope_b4, scope_b3).
   # - Each static matcher catches a synthetic violation.
 
   @fixtures "test/support/fixtures/portfolio_performance"
@@ -120,33 +119,26 @@ defmodule Portfolixir.Invariants.ScopeB6IntakeFormatsTest do
     }
   }
 
-  describe "the importer" do
-    test "rejects PP XML and binary workspaces by content, whatever the filename" do
-      bodies =
-        Map.merge(@workspaces, %{
-          xml: @pp_xml,
-          xml_without_prolog: "<client><version>66</version></client>",
-          xml_with_bom: <<0xEF, 0xBB, 0xBF>> <> @pp_xml
-        })
+  test "the importer refuses PP XML and a workspace by content under every name, and parses CSV and JSON" do
+    refused = [
+      @pp_xml,
+      "<client><version>66</version></client>",
+      <<0xEF, 0xBB, 0xBF>> <> @pp_xml,
+      @workspaces.zip,
+      @workspaces.protobuf,
+      @workspaces.encrypted
+    ]
 
-      accepted =
-        for {kind, body} <- bodies,
-            filename <- @filenames,
-            match?({:ok, _}, Imports.parse_portfolio_performance(body, filename: filename)),
-            do: {kind, filename}
+    read =
+      for file <- ["sample.csv", "sample.json"], do: {file, File.read!("#{@fixtures}/#{file}")}
 
-      assert accepted == [],
-             "PP XML or a binary workspace was accepted (FR-5 is gated, NFR-9 B6): " <>
-               inspect(accepted)
-    end
+    for {body, filename, parses?} <-
+          for(body <- refused, name <- @filenames, do: {body, name, false}) ++
+            for({file, body} <- read, name <- [file, nil], do: {body, name, true}) do
+      parsed = Imports.parse_portfolio_performance(body, filename: filename)
 
-    test "still parses the CSV and JSON exports it is for (positive control)" do
-      for file <- ["sample.csv", "sample.json"], filename <- [file, nil] do
-        body = File.read!(Path.join(@fixtures, file))
-
-        assert {:ok, _preview} = Imports.parse_portfolio_performance(body, filename: filename),
-               "#{file} (filename #{inspect(filename)}) no longer parses"
-      end
+      assert match?({:ok, _preview}, parsed) == parses?,
+             "#{inspect(filename)}, #{inspect(String.slice(body, 0, 24))} (FR-5 is gated, NFR-9 B6)"
     end
   end
 
@@ -169,23 +161,24 @@ defmodule Portfolixir.Invariants.ScopeB6IntakeFormatsTest do
       refute has_element?(view, "form#pp-import-apply")
     end
 
-    test "a workspace smuggled in under an accepted name reaches no preview", %{conn: conn} do
-      for {name, content, type} <- [
-            {"export.xml", @pp_xml, "text/plain"},
-            {"export.csv", @workspaces.zip, "text/csv"},
-            {"export.json", @pp_xml, "application/json"}
-          ] do
-        {:ok, view, _html} = live(conn, "/imports")
+    # What the page accepts by its stated type, the importer above refuses by
+    # its content, and the page says so.
+    test "a workspace smuggled in under an accepted type reaches no preview", %{conn: conn} do
+      {:ok, view, _html} = live(conn, "/imports")
 
-        view
-        |> file_input("#pp-import-form", :pp_file, [
-          %{name: name, content: content, type: type, last_modified: 1_700_000_000_000}
-        ])
-        |> render_upload(name)
+      view
+      |> file_input("#pp-import-form", :pp_file, [
+        %{
+          name: "export.xml",
+          content: @pp_xml,
+          type: "text/plain",
+          last_modified: 1_700_000_000_000
+        }
+      ])
+      |> render_upload("export.xml")
 
-        assert has_element?(view, "p.alert-error[role=alert]"), "#{name} showed no refusal"
-        refute has_element?(view, "form#pp-import-apply"), "#{name} reached a preview"
-      end
+      assert has_element?(view, "p.alert-error[role=alert]")
+      refute has_element?(view, "form#pp-import-apply")
     end
   end
 
@@ -217,25 +210,6 @@ defmodule Portfolixir.Invariants.ScopeB6IntakeFormatsTest do
 
       assert refused_parsers(parsers) == [],
              "A body parser past a form and JSON (NFR-9 B6): #{inspect(refused_parsers(parsers))}"
-    end
-
-    test "no route, MCP tool, LiveView event or module is named for XML" do
-      routes = for r <- PortfolixirWeb.Router.__routes__(), do: "#{r.verb} #{r.path}"
-
-      tools =
-        ~r/tool\(\s*"(portfolixir\.[a-z0-9_.]+)"/
-        |> Regex.scan(File.read!("mcp-server/src/tools.ts"))
-        |> Enum.map(fn [_, name] -> name end)
-
-      events =
-        Enum.flat_map(web_sources(), &LiveSource.event_names(LibSource.read!(&1)).names)
-
-      {:ok, modules} = :application.get_key(:portfolixir, :modules)
-
-      names = routes ++ tools ++ events ++ Enum.map(modules, &inspect/1)
-
-      assert length(names) > 100, "the name scan found too few names"
-      assert Enum.filter(names, &xml_name?/1) == []
     end
   end
 
@@ -416,17 +390,6 @@ defmodule Portfolixir.Invariants.ScopeB6IntakeFormatsTest do
                plugged
       end
     end
-
-    test "names for XML are caught, innocent neighbours are not" do
-      assert xml_name?("POST /api/v1/imports/xml")
-      assert xml_name?("Portfolixir.Imports.PortfolioPerformance.XmlParser")
-      assert xml_name?("Portfolixir.Imports.PortfolioPerformance.XMLParser")
-      assert xml_name?("Portfolixir.Imports.PPXMLImport")
-      assert xml_name?("portfolixir.imports.parse_xml")
-      refute xml_name?("Portfolixir.Fx.RateSync.Ecb")
-      refute xml_name?("PortfolixirWeb.SessionHTML")
-      refute xml_name?("portfolixir.imports.preview")
-    end
   end
 
   # --- matchers ------------------------------------------------------------
@@ -599,14 +562,7 @@ defmodule Portfolixir.Invariants.ScopeB6IntakeFormatsTest do
   defp refused_parsers(parsers),
     do: Enum.reject(parsers, fn {_path, parser} -> parser in @allowed_parsers end)
 
-  # `xml` is distinctive enough to match inside a token too (`PPXMLImport` reads
-  # as ["ppxml", "import"], two acronyms no tokenizer can part).
-  defp xml_name?(name) do
-    name |> ScopeVocabulary.tokens() |> Enum.any?(&String.contains?(&1, "xml"))
-  end
-
   # --- sources -------------------------------------------------------------
 
   defp lib_sources, do: Path.wildcard("lib/**/*.ex")
-  defp web_sources, do: Path.wildcard("lib/portfolixir_web/**/*.ex")
 end

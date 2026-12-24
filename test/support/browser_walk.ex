@@ -81,4 +81,17 @@ defmodule PortfolixirWeb.BrowserWalk do
       {:error, _reason} -> flunk("the browser run printed no result:\n" <> output)
     end
   end
+
+  @doc """
+  Asserts that nothing measured for `question` is wrong, and that something was
+  measured: `found` is what a walk prints, its findings by question and under
+  `"rows"` how many rows each question asked. How many is no rule, as a new tab
+  or page adds one; a row that must not go is asked for by its name in the walk.
+  """
+  @spec assert_answers(map(), String.t()) :: :ok
+  def assert_answers(found, question) do
+    assert found[question] == []
+    assert found["rows"][question] > 0, "the walk measured nothing for „#{question}“"
+    :ok
+  end
 end

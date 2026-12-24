@@ -18,6 +18,7 @@ defmodule Portfolixir.Invariants.ScopeB4NonGoalNamesTest do
   #   gate:gated.b3_7_push_delivery
   #   gate:gated.b3_8_local_model
   #   gate:gated.phase3_readonly_sync
+  #   gate:gated.document_intake
   #
   # User story:
   # As the operator who reads decisions rather than code,
@@ -260,7 +261,7 @@ defmodule Portfolixir.Invariants.ScopeB4NonGoalNamesTest do
     }
   ]
 
-  test "no route, MCP tool, LiveView event, table or module is named for a non-goal or an unopened gate" do
+  test "no live name is one of a non-goal or an unopened gate, and each excuse is justified and needed" do
     names = live_names()
 
     for kind <- [:route, :tool, :event, :table, :module] do
@@ -275,6 +276,24 @@ defmodule Portfolixir.Invariants.ScopeB4NonGoalNamesTest do
              Enum.map_join(offenders, "\n", fn {{kind, name}, %{entry: entry} = hit} ->
                "#{kind} #{name}: '#{Enum.join(hit.words, " ")}' (#{entry.class}, #{entry.gate})"
              end)
+
+    for excuse <- @excuses do
+      assert is_binary(excuse[:reason]) and String.length(excuse.reason) > 20,
+             "an excuse without a written reason: #{inspect(excuse)}"
+
+      if excuse.class == :gated do
+        assert accepted_adr?(excuse[:adr]),
+               "a gated-class excuse must name an accepted ADR: #{inspect(excuse)}"
+      end
+    end
+
+    stale =
+      for excuse <- @excuses,
+          phrase <- excuse.phrases,
+          not Enum.any?(names, &excuses_a_term?(excuse, phrase, &1)),
+          do: inspect(phrase)
+
+    assert stale == [], "Excuses no current name needs:\n" <> Enum.join(stale, "\n")
   end
 
   test "every event a page answers is spelled out, and every tool's name is read" do
@@ -341,14 +360,52 @@ defmodule Portfolixir.Invariants.ScopeB4NonGoalNamesTest do
     {:module, "Portfolixir.Catalog.NewsArchive"},
     {:module, "PortfolixirWeb.NewsArchiveLive"},
     {:table, "portfolixir_news"},
-    {:module, "PortfolixirWeb.Api.V1.PaymentController"}
+    {:module, "PortfolixirWeb.Api.V1.PaymentController"},
+    {:route, "POST /api/v1/imports/xml"},
+    {:tool, "portfolixir.imports.parse_xml"},
+    {:module, "Portfolixir.Imports.PortfolioPerformance.XmlParser"},
+    {:module, "Portfolixir.Imports.PortfolioPerformance.XMLParser"},
+    {:module, "Portfolixir.Imports.PPXMLImport"}
+  ]
+
+  # Excused phrases, and the innocent neighbours of the vocabulary's words.
+  @passed_samples [
+    {:tool, "portfolixir.allowance_orders.list"},
+    {:route, "DELETE /api/v1/tax/allowance_orders/:id"},
+    {:tool, "portfolixir.quotes.sync"},
+    {:route, "POST /api/v1/exchange_rates/sync"},
+    {:module, "Portfolixir.Catalog.QuoteSync.Yahoo"},
+    {:event, "sync_now"},
+    {:module, "Portfolixir.Ledger.TradeMatcher"},
+    {:route, "GET /api/v1/securities/:security_id/trades"},
+    {:event, "record_trade"},
+    {:event, "close_buy_dialog"},
+    {:route, "GET /api/v1/portfolios/:portfolio_id/allocation"},
+    {:table, "security_notes"},
+    {:module, "PortfolixirWeb.Api.V1.PolicyJSON"},
+    {:module, "PortfolixirWeb.SessionHTML"},
+    {:module, "Portfolixir.Portfolios.Performance.IRR"},
+    {:module, "Portfolixir.News.Parser"},
+    {:table, "status_checks"},
+    {:table, "news_items"},
+    {:module, "Portfolixir.News.FeedDay"},
+    {:table, "news_item_tombstones"},
+    {:table, "news_feed_drops"},
+    {:route, "GET /news"},
+    {:module, "PortfolixirWeb.NewsLive"},
+    {:route, "GET /api/v1/news/registry"},
+    {:tool, "portfolixir.news.registry"},
+    {:module, "Portfolixir.Fx.RateSync.Ecb"},
+    {:tool, "portfolixir.imports.preview"}
   ]
 
   describe "the matcher (self-test: a clean tree cannot pass vacuously)" do
-    test "synthetic names of every kind are caught" do
-      for name <- @caught_samples do
-        assert violations(name) != [], "#{inspect(name)} should be caught"
-      end
+    test "a name of a forbidden feature is caught, an excused or innocent one passes" do
+      missed = for name <- @caught_samples, violations(name) == [], do: name
+      assert missed == [], "not caught: #{inspect(missed)}"
+
+      caught = for name <- @passed_samples, violations(name) != [], do: name
+      assert caught == [], "caught: #{inspect(caught)}"
     end
 
     test "every gate of the vocabulary catches a sample, and the gate lines match it" do
@@ -374,40 +431,6 @@ defmodule Portfolixir.Invariants.ScopeB4NonGoalNamesTest do
              "the gate: lines and the vocabulary's gates differ (NFR-9 B7): declared " <>
                inspect(Enum.sort(declared)) <>
                ", vocabulary " <> inspect(Enum.sort(vocabulary_gates))
-    end
-
-    test "excused phrases and innocent neighbours are not caught" do
-      for name <- [
-            {:tool, "portfolixir.allowance_orders.list"},
-            {:route, "DELETE /api/v1/tax/allowance_orders/:id"},
-            {:tool, "portfolixir.quotes.sync"},
-            {:route, "POST /api/v1/exchange_rates/sync"},
-            {:module, "Portfolixir.Catalog.QuoteSync.Yahoo"},
-            {:event, "sync_now"},
-            {:module, "Portfolixir.Ledger.TradeMatcher"},
-            {:route, "GET /api/v1/securities/:security_id/trades"},
-            {:event, "record_trade"},
-            {:event, "close_buy_dialog"},
-            {:route, "GET /api/v1/portfolios/:portfolio_id/allocation"},
-            {:table, "security_notes"},
-            {:module, "PortfolixirWeb.Api.V1.PolicyJSON"},
-            {:module, "PortfolixirWeb.SessionHTML"},
-            {:module, "Portfolixir.Portfolios.Performance.IRR"},
-            {:module, "Portfolixir.News.Parser"},
-            {:table, "status_checks"},
-            {:table, "news_items"},
-            {:module, "Portfolixir.News.FeedDay"},
-            {:table, "news_item_tombstones"},
-            {:table, "news_feed_drops"},
-            # --- S28 N7 begin ---
-            {:route, "GET /news"},
-            {:module, "PortfolixirWeb.NewsLive"},
-            {:route, "GET /api/v1/news/registry"},
-            {:tool, "portfolixir.news.registry"}
-            # --- S28 N7 end ---
-          ] do
-        assert violations(name) == [], "#{inspect(name)} should not be caught"
-      end
     end
 
     test "an event's name is read from its clause, a guard or a hook" do
@@ -467,24 +490,6 @@ defmodule Portfolixir.Invariants.ScopeB4NonGoalNamesTest do
           ] do
         source = "defmodule PortfolixirWeb.SyntheticLive do\n  #{clause}\nend\n"
         assert LiveSource.event_names(source) == %{names: [], unread: [2]}, clause
-      end
-    end
-  end
-
-  test "every excuse is justified by its class and still excuses a real name" do
-    names = live_names()
-
-    for excuse <- @excuses do
-      assert is_binary(excuse[:reason]) and String.length(excuse.reason) > 20
-
-      if excuse.class == :gated do
-        assert accepted_adr?(excuse[:adr]),
-               "a gated-class excuse must name an accepted ADR: #{inspect(excuse)}"
-      end
-
-      for phrase <- excuse.phrases do
-        assert Enum.any?(names, &excuses_a_term?(excuse, phrase, &1)),
-               "stale excuse #{inspect(phrase)}: no current name needs it"
       end
     end
   end

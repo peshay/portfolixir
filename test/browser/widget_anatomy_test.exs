@@ -79,8 +79,13 @@ defmodule PortfolixirWeb.Browser.WidgetAnatomyTest do
   # - „Datenqualität“'s catalogue count, "(im Katalog 27)", on one line at
   #   every width.
   # - The grid one frame of 1 px with a 16 px corner; no widget with a card
-  #   border, a corner of its own or a shadow; at 1200 px neighbours 1 px
-  #   apart.
+  #   border, a corner of its own or a shadow but the hairline round it; at
+  #   1200 px neighbours 1 px apart; a widget's content 16 px from the
+  #   hairline above and below it, 18 px at its sides.
+  # - A headline figure at the size its kind asks for: 28, 34 or 24 px, on
+  #   the phone 28, 30 or 22 px. The bar under comparable figures drawn at
+  #   every width, on the phone too (the owner's word of 2026-11-25), its fill
+  #   as wide as its share.
   # - In the edit mode at 1200 and 834 px every widget's outline dashed and its
   #   handle, × and size switch inside its cell.
   test "every widget in every size keeps the anatomy on one surface", %{
@@ -99,7 +104,10 @@ defmodule PortfolixirWeb.Browser.WidgetAnatomyTest do
     count = length(grid_items()) + 1
 
     for width <- ~w(1200 393) do
-      assert results |> Enum.map(& &1["measured"][width]["widgets"]) |> Enum.sum() == count
+      drawn = fn what -> results |> Enum.map(& &1["measured"][width][what]) |> Enum.sum() end
+
+      assert drawn.("widgets") == count
+      assert drawn.("bars") > 20 and drawn.("headlines") > 20
     end
   end
 
@@ -133,6 +141,8 @@ defmodule PortfolixirWeb.Browser.WidgetAnatomyTest do
   # - A catalogue count free to break, at 1200 px in both fonts: named.
   # - A 12 px gap in the wide grid: named as not the hairline.
   # - The handle drawn above its cell in the edit mode: named.
+  # - A widget without its hairline, one with 8 px inside, a headline figure
+  #   at 31 px, a hidden bar and a bar whose fill is hidden: each named.
   test "the walk names a wrapped head, a cut figure, a warning box, a card border, a gap and a handle outside its cell",
        %{base_url: base_url, dashboards: [dashboard | _more]} do
     result = run!(base_url, dashboard, "attack")
@@ -159,6 +169,16 @@ defmodule PortfolixirWeb.Browser.WidgetAnatomyTest do
 
       assert Enum.any?(caught, &(&1 =~ "cuts a table head: Benchmark und noch mehr")),
              inspect(caught)
+
+      for broken <- [
+            "draws no hairline",
+            "'s content stands 8px 8px 8px 8px from its edge",
+            "sets its s figure at 31 px",
+            "hides the bar under a figure",
+            "hides the bar under a figure: Balken ohne Füllung"
+          ] do
+        assert Enum.any?(caught, &(&1 =~ broken)), broken <> ": " <> inspect(caught)
+      end
 
       for font <- ["Inter", "DejaVu Sans"] do
         assert Enum.any?(caught, &(&1 =~ font <> ": " and &1 =~ "clips a figure: Zelle")),

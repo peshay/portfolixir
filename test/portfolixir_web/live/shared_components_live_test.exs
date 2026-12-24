@@ -1,8 +1,7 @@
 defmodule PortfolixirWeb.SharedComponentsLiveTest do
   # Sprint 21 γ8, board ux-design-2026-10-09/08-shared-copy: the shared
-  # components and copy, as the pages render them. The stylesheet rules these
-  # structures carry are pinned in
-  # `test/invariants/css_shared_components_test.exs`.
+  # components and copy, as the pages render them. How they are drawn is
+  # measured in `test/browser/shared_components_test.exs`.
   use PortfolixirWeb.ConnCase, async: true
 
   import Phoenix.LiveViewTest

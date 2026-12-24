@@ -30,8 +30,9 @@ defmodule Portfolixir.Invariants.ScopeB2ScriptsTest do
   # - Each registry entry names exactly what its scripts use, with its reason; a
   #   folder's entry stands for the scripts below it.
   # - Out of scope: `lib/` and every Elixir file outside `test/`
-  #   (`scope_b2_outbound_chokepoint_test.exs` reads them, and the MCP companion
-  #   in `mcp-server/src`), and the Elixir tests, whose providers are fakes.
+  #   (`scope_b2_outbound_chokepoint_test.exs` reads them), the MCP companion in
+  #   `mcp-server/src` (`scope_b2_companion_egress_test.exs`), and the Elixir
+  #   tests, whose providers are fakes.
 
   # `script or folder/ => {what it reaches out with, reason}`; the longest
   # path that covers a script is its entry.

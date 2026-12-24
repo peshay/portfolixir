@@ -46,11 +46,12 @@ defmodule Portfolixir.Invariants.ScopeB7GateRegistryTest do
   # redirect handling. It backs every gate whose capability needs a new
   # outbound connection: a write to an external endpoint (an order, a push),
   # a new host (an LLM API, a data source beyond quotes and FX, a bank), or a
-  # new credential in the environment. Its half for the scripts outside the app
-  # (ADR-0025) stands in a file of its own.
+  # new credential in the environment. Its halves for the MCP companion and for
+  # the scripts outside the app (ADR-0025) each stand in a file of their own.
 
   @b1 "test/invariants/scope_b1_no_stored_credentials_test.exs"
   @b2 "test/invariants/scope_b2_outbound_chokepoint_test.exs"
+  @b2_companion "test/invariants/scope_b2_companion_egress_test.exs"
   @b2_scripts "test/invariants/scope_b2_scripts_test.exs"
   @b3 "test/invariants/scope_b3_dependency_classes_test.exs"
   @b4 "test/invariants/scope_b4_non_goal_names_test.exs"
@@ -91,7 +92,7 @@ defmodule Portfolixir.Invariants.ScopeB7GateRegistryTest do
     %{
       id: "nongoal.order_placing_connection",
       sentence: {:non_goal, "no order-placing broker connection"},
-      backstops: [@b1, @b2, @b2_scripts, @b3, @b4]
+      backstops: [@b1, @b2, @b2_companion, @b2_scripts, @b3, @b4]
     },
     %{
       id: "nongoal.order_creation",
@@ -131,7 +132,7 @@ defmodule Portfolixir.Invariants.ScopeB7GateRegistryTest do
       id: "nongoal.external_llm_calls",
       sentence: {:non_goal, "no external LLM calls from the app"},
       hard_rule: ["LLM behavior"],
-      backstops: [@b2, @b3, @b4]
+      backstops: [@b2, @b2_companion, @b3, @b4]
     },
     %{
       id: "gated.level_d_backtesting",
@@ -166,12 +167,12 @@ defmodule Portfolixir.Invariants.ScopeB7GateRegistryTest do
         {:gated,
          "data acquisition beyond quotes, FX, ADR-0056's news feeds and ADR-0059's chain " <>
            "source (B3.3)"},
-      backstops: [@b2, @b3, @b4, @b5]
+      backstops: [@b2, @b2_companion, @b3, @b4, @b5]
     },
     %{
       id: "gated.b3_7_push_delivery",
       sentence: {:gated, "push delivery to external endpoints (B3.7)"},
-      backstops: [@b2, @b3, @b4, @b5]
+      backstops: [@b2, @b2_companion, @b3, @b4, @b5]
     },
     %{
       id: "gated.b3_8_local_model",
@@ -193,7 +194,7 @@ defmodule Portfolixir.Invariants.ScopeB7GateRegistryTest do
           "ADR-0023's display-only rebalancing hints, which are arithmetic beside a drift figure."
       ],
       hard_rule: ["broker sync", "bank sync"],
-      backstops: [@b1, @b2, @b2_scripts, @b3, @b4, @b5]
+      backstops: [@b1, @b2, @b2_companion, @b2_scripts, @b3, @b4, @b5]
     },
     %{
       id: "gated.document_intake",
@@ -206,7 +207,7 @@ defmodule Portfolixir.Invariants.ScopeB7GateRegistryTest do
         "Why the binary `.portfolio` format stays out is not recorded."
       ],
       hard_rule: ["document intake (binary `.portfolio`, PP XML)"],
-      backstops: [@b6]
+      backstops: [@b3, @b4, @b6]
     },
     %{
       id: "gated.partial_weight_classifications",
@@ -230,37 +231,25 @@ defmodule Portfolixir.Invariants.ScopeB7GateRegistryTest do
   end
 
   describe "AGENTS.md against the registry" do
-    test "every permanent non-goal has exactly one entry, and none is stale", %{agents: agents} do
-      items = list_items(agents, :non_goal)
-
-      assert length(items) >= 6, "the non-goals sentence yielded too few items: #{inspect(items)}"
-
-      assert_same_items(items, :non_goal, @registry)
-    end
-
-    test "every gated capability has exactly one entry, and none is stale", %{agents: agents} do
-      items = list_items(agents, :gated)
-
-      assert length(items) >= 4, "the gated list yielded too few items: #{inspect(items)}"
-
-      assert_same_items(items, :gated, @registry)
-    end
-
-    test "every item of the hard rule is claimed by an entry, and no claim is stale", %{
+    test "every item of the three sentences that list gates has its entry, and none is stale", %{
       agents: agents
     } do
-      items = list_items(agents, :hard_rule)
+      for {kind, least} <- [non_goal: 6, gated: 4, hard_rule: 6] do
+        items = list_items(agents, kind)
+        registered = registered(kind, @registry)
 
-      assert length(items) >= 6, "the hard rule yielded too few items: #{inspect(items)}"
+        assert length(items) >= least, "#{kind} yielded too few items: #{inspect(items)}"
 
-      {unclaimed, stale} = compare_hard_rule(items, @registry)
+        # One entry per item; what "Do not implement" names, two gates may share.
+        if kind != :hard_rule, do: assert(registered == Enum.uniq(registered), "#{kind} twice")
 
-      assert unclaimed == [],
-             "AGENTS.md's \"Do not implement\" rule names items no registry entry claims " <>
-               "(NFR-9 B7): #{inspect(unclaimed)}"
+        {unregistered, stale} = compare_items(items, kind, @registry)
 
-      assert stale == [],
-             "Registry entries claim hard-rule items AGENTS.md no longer names: #{inspect(stale)}"
+        assert {unregistered, stale} == {[], []},
+               "#{kind}, NFR-9 B7: AGENTS.md states #{inspect(unregistered)} without a registry " <>
+                 "entry and backstop, and no longer states #{inspect(stale)} — amend the " <>
+                 "registry with its backstops in the same change"
+      end
     end
 
     test "every bullet of the Hard Rules states a registered gate or a rule that is none", %{
@@ -419,68 +408,56 @@ defmodule Portfolixir.Invariants.ScopeB7GateRegistryTest do
   end
 
   describe "the coupling (self-test: a clean tree cannot pass vacuously)" do
-    @synthetic """
-    - Gated, and none of them openable by citing the ladder: rule backtesting
-      (level (d)); push delivery to external endpoints (B3.7); scraping
-      marketplaces (B3.9).
-    - **Permanent non-goals — identity, not backlog**, and no capacity argument
-      reopens them: no **order-placing** broker connection, no advice, no
-      crypto lending. The system prepares decisions; the operator executes them.
-    """
-
-    test "a synthetic amendment reads out item by item" do
-      text = normalize(@synthetic)
-
-      assert list_items(text, :non_goal) ==
-               ["no order-placing broker connection", "no advice", "no crypto lending"]
-
-      assert list_items(text, :gated) == [
-               "rule backtesting (level (d))",
-               "push delivery to external endpoints (B3.7)",
-               "scraping marketplaces (B3.9)"
-             ]
-    end
-
-    test "an added sentence item is unregistered and a removed one is stale" do
-      text = normalize(@synthetic)
-
-      {unregistered, stale} = compare_items(list_items(text, :non_goal), :non_goal, @registry)
-
-      assert unregistered == ["no crypto lending"]
-
-      assert stale == [
+    # Each sentence reads out item by item, a comma inside parentheses kept
+    # with its item; an added item is unregistered, a removed one stale.
+    test "an amended sentence reads out item by item, against what the registry holds" do
+      for {kind, sentence, items, unregistered, stale} <- [
+            {:non_goal,
+             """
+             - **Permanent non-goals — identity, not backlog**, and no capacity argument
+               reopens them: no **order-placing** broker connection, no advice, no
+               crypto lending. The system prepares decisions; the operator executes them.
+             """, ["no order-placing broker connection", "no advice", "no crypto lending"],
+             ["no crypto lending"],
+             [
                "no order creation or transmission",
                "no automated trading or payment",
                "no raw news archive",
                "no external LLM calls from the app"
-             ]
-
-      {unregistered, _stale} = compare_items(list_items(text, :gated), :gated, @registry)
-
-      assert unregistered == ["scraping marketplaces (B3.9)"]
-    end
-
-    test "the hard rule reads out item by item, parentheses kept whole" do
-      text =
-        normalize("""
-        - Do not implement document intake (binary `.portfolio`, PP XML),
-          broker sync, crypto staking, or LLM behavior unless a reviewed story
-          explicitly changes scope. The import flow is an in-scope exception.
-        """)
-
-      items = list_items(text, :hard_rule)
-
-      assert items == [
+             ]},
+            {:gated,
+             """
+             - Gated, and none of them openable by citing the ladder: rule backtesting
+               (level (d)); data acquisition beyond quotes, FX, ADR-0056's news feeds
+               and ADR-0059's chain source (B3.3); push delivery to external endpoints
+               (B3.7); scraping marketplaces (B3.9).
+             """,
+             [
+               "rule backtesting (level (d))",
+               "data acquisition beyond quotes, FX, ADR-0056's news feeds and ADR-0059's " <>
+                 "chain source (B3.3)",
+               "push delivery to external endpoints (B3.7)",
+               "scraping marketplaces (B3.9)"
+             ], ["scraping marketplaces (B3.9)"],
+             ["a local model beyond ADR-0021's PDF-intake path (B3.8)"]},
+            {:hard_rule,
+             """
+             - Do not implement document intake (binary `.portfolio`, PP XML),
+               broker sync, crypto staking, or LLM behavior unless a reviewed story
+               explicitly changes scope. The import flow is an in-scope exception.
+             """,
+             [
                "document intake (binary `.portfolio`, PP XML)",
                "broker sync",
                "crypto staking",
                "LLM behavior"
-             ]
+             ], ["crypto staking"], ["order", "rebalance", "trading", "payment", "bank sync"]}
+          ] do
+        read = sentence |> normalize() |> list_items(kind)
 
-      {unclaimed, stale} = compare_hard_rule(items, @registry)
-
-      assert unclaimed == ["crypto staking"]
-      assert stale == ["bank sync", "order", "payment", "rebalance", "trading"]
+        assert read == items
+        assert compare_items(read, kind, @registry) == {unregistered, stale}
+      end
     end
 
     test "what is added to the hard rule's one opening is an item no entry claims" do
@@ -492,7 +469,7 @@ defmodule Portfolixir.Invariants.ScopeB7GateRegistryTest do
         text =
           "Do not implement bank sync unless a reviewed story explicitly changes scope#{added}."
 
-        {found, _stale} = text |> list_items(:hard_rule) |> compare_hard_rule(@registry)
+        {found, _stale} = text |> list_items(:hard_rule) |> compare_items(:hard_rule, @registry)
         assert found == unclaimed
       end
     end
@@ -654,14 +631,6 @@ defmodule Portfolixir.Invariants.ScopeB7GateRegistryTest do
     Enum.map(items ++ [current], &String.trim/1)
   end
 
-  # `{unclaimed, stale}`: hard-rule items no entry claims, and claims whose
-  # item the rule no longer names.
-  defp compare_hard_rule(items, registry) do
-    claimed = registry |> Enum.flat_map(&Map.get(&1, :hard_rule, [])) |> Enum.uniq()
-
-    {items -- claimed, Enum.sort(claimed -- items)}
-  end
-
   defp section(raw) do
     [_before, rest] = String.split(raw, "## Hard Rules\n", parts: 2)
     rest |> String.split("\n## ", parts: 2) |> hd()
@@ -721,26 +690,14 @@ defmodule Portfolixir.Invariants.ScopeB7GateRegistryTest do
   # `{unregistered, stale}`: items the sentence states without an entry, and
   # entries whose item the sentence no longer states.
   defp compare_items(items, kind, registry) do
-    registered = for %{sentence: {^kind, item}} <- registry, do: item
+    registered = registered(kind, registry)
 
-    {items -- registered, registered -- items}
+    {items -- registered, Enum.uniq(registered) -- items}
   end
 
-  defp assert_same_items(items, kind, registry) do
-    registered = for %{sentence: {^kind, item}} <- registry, do: item
-
-    assert registered == Enum.uniq(registered), "a #{kind} item is registered twice"
-
-    {unregistered, stale} = compare_items(items, kind, registry)
-
-    assert unregistered == [],
-           "AGENTS.md states #{kind} gates without a registry entry and backstop " <>
-             "(NFR-9 B7): #{inspect(unregistered)}"
-
-    assert stale == [],
-           "Registry entries whose #{kind} item AGENTS.md no longer states — amend them " <>
-             "with their backstops in the same change: #{inspect(stale)}"
-  end
+  # The items of a sentence the registry's entries hold.
+  defp registered(:hard_rule, registry), do: Enum.flat_map(registry, &Map.get(&1, :hard_rule, []))
+  defp registered(kind, registry), do: for(%{sentence: {^kind, item}} <- registry, do: item)
 
   # --- backstops -------------------------------------------------------------
 
