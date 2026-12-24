@@ -2,6 +2,7 @@ defmodule Portfolixir.Classifications.CategoryTest do
   use ExUnit.Case, async: true
 
   alias Portfolixir.Classifications.Category
+  alias Portfolixir.Classifications.Classification
 
   # What a changeset stores of the fields a row names, or the fields it refuses.
   defp stored(%{valid?: true} = changeset, fields),
@@ -40,6 +41,29 @@ defmodule Portfolixir.Classifications.CategoryTest do
         ] do
       changeset = Category.color_changeset(%Category{color: "#123abc"}, written)
       assert {written, stored(changeset, [:color])} == {written, expected}
+    end
+  end
+
+  # User story (security review 2026-10-12, H31):
+  # As the operator or the agent ordering classifications and categories,
+  # I want a position the int4 column cannot hold refused as a field error,
+  # so that no route and no page meets a failed write.
+  test "a position is refused past either end of its column, and both ends are taken" do
+    classification =
+      &Classification.changeset(%Classification{}, %{name: "Strategy", position: &1})
+
+    category =
+      &Category.changeset(%Category{}, %{name: "Core", classification_id: 1, position: &1})
+
+    for {what, changeset} <- [{"a classification", classification}, {"a category", category}],
+        {position, expected} <- [
+          {2_147_483_647, %{position: 2_147_483_647}},
+          {2_147_483_648, {:refused, [:position]}},
+          {-2_147_483_648, %{position: -2_147_483_648}},
+          {-2_147_483_649, {:refused, [:position]}}
+        ] do
+      assert {what, position, stored(changeset.(position), [:position])} ==
+               {what, position, expected}
     end
   end
 end

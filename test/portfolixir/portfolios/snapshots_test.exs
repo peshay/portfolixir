@@ -1,10 +1,22 @@
 defmodule Portfolixir.Portfolios.SnapshotsTest do
   use Portfolixir.DataCase, async: true
 
+  import Portfolixir.DatabaseProbe, only: [deletes_since: 1, entries_since: 1, journal_mark: 0]
+  import Portfolixir.WorldFixtures, only: [view!: 2]
+
   alias Portfolixir.Actor
   alias Portfolixir.Buckets
-  alias Portfolixir.Journal
   alias Portfolixir.Portfolios.Snapshots
+
+  defp create(attrs, opts \\ []),
+    do: Snapshots.create_snapshot(Actor.owner_ui(), attrs, opts)
+
+  defp snapshot!(name, view, as_of) do
+    {:ok, snapshot} = create(%{name: name, view_id: view && view.id, as_of: as_of})
+    snapshot
+  end
+
+  defp names(opts \\ []), do: opts |> Snapshots.list_snapshots() |> Enum.map(& &1.name)
 
   # User story (Andi, 2026-07-16, ADR-0027):
   # As a local portfolio maintainer about to restructure my strategy,
@@ -15,117 +27,71 @@ defmodule Portfolixir.Portfolios.SnapshotsTest do
   #
   # Acceptance criteria:
   # - A snapshot is (name, view scope, as-of date); view NULL = everything.
-  # - No transaction/quantity/price data is copied anywhere.
-  # - The as-of date must not lie in the future.
-  # - Names are unique per view scope.
-  # - Create and delete are journaled (actor-first).
-  # - Deleting a view removes its snapshots; "everything" snapshots survive.
+  # - The list is the newest as-of first, of all scopes or of one, and a
+  #   scope and a snapshot are named by the row or its id.
+  test "a snapshot is a name, a scope and a day, listed by scope and deleted" do
+    view = view!("Stocks", :all)
+    before = snapshot!("Before restructuring", view, ~D[2026-07-01])
+    after_it = snapshot!("After restructuring", view, ~D[2026-07-02])
+    everything = snapshot!("All-in marker", nil, ~D[2026-06-30])
 
-  test "creates, lists and deletes a snapshot marker" do
-    {:ok, view} =
-      Buckets.create_view(Actor.owner_ui(), %{
-        name: "Stocks #{System.unique_integer([:positive])}"
-      })
-
-    {:ok, snapshot} =
-      Snapshots.create_snapshot(Actor.owner_ui(), %{
-        name: "Before restructuring",
-        view_id: view.id,
-        as_of: ~D[2026-07-01]
-      })
-
-    assert snapshot.name == "Before restructuring"
-    assert snapshot.view_id == view.id
-    assert snapshot.as_of == ~D[2026-07-01]
-
-    {:ok, everything} =
-      Snapshots.create_snapshot(Actor.owner_ui(), %{name: "All-in marker", as_of: ~D[2026-06-30]})
+    assert {before.name, before.view_id, before.as_of} ==
+             {"Before restructuring", view.id, ~D[2026-07-01]}
 
     assert everything.view_id == nil
 
-    assert Enum.map(Snapshots.list_snapshots(), & &1.id) |> Enum.sort() ==
-             Enum.sort([snapshot.id, everything.id])
+    of_view = ["After restructuring", "Before restructuring"]
+    assert names() == of_view ++ ["All-in marker"]
+    assert names(view: view) == of_view
+    assert names(view: view.id) == of_view
+    assert names(view: nil) == ["All-in marker"]
 
-    assert [_] = Snapshots.list_snapshots(view: view.id)
+    for {addressed_by, snapshot} <- [{before.id, before}, {after_it, after_it}] do
+      assert {:ok, deleted} = Snapshots.delete_snapshot(Actor.owner_ui(), addressed_by)
+      assert deleted.id == snapshot.id
+    end
 
-    {:ok, _} = Snapshots.delete_snapshot(Actor.owner_ui(), snapshot.id)
-    assert Snapshots.list_snapshots(view: view.id) == []
+    assert names() == ["All-in marker"]
   end
 
-  test "rejects a future as-of date and duplicate names per scope" do
-    tomorrow = Date.add(Date.utc_today(), 1)
+  # Acceptance criteria:
+  # - The as-of date must not lie in the future.
+  # - Names are unique per view scope.
+  test "a day ahead and a second one of the name in its scope are refused" do
+    today = ~D[2026-07-02]
+    view = view!("Stocks", :all)
+    snapshot!("Twice", nil, ~D[2026-07-01])
 
-    assert {:error, changeset} =
-             Snapshots.create_snapshot(Actor.owner_ui(), %{name: "Future", as_of: tomorrow})
+    for {what, attrs, field, message} <- [
+          {"tomorrow", %{name: "Ahead", as_of: ~D[2026-07-03]}, :as_of,
+           "must not lie in the future"},
+          {"the name again", %{name: "Twice", as_of: today}, :name, "has already been taken"}
+        ] do
+      assert {:error, changeset} = create(attrs, today: today)
+      assert {what, errors_on(changeset)} == {what, %{field => [message]}}
+    end
 
-    assert %{as_of: [message]} = errors_on(changeset)
-    assert message =~ "future"
-
-    {:ok, _} =
-      Snapshots.create_snapshot(Actor.owner_ui(), %{name: "Twice", as_of: ~D[2026-07-01]})
-
-    assert {:error, changeset} =
-             Snapshots.create_snapshot(Actor.owner_ui(), %{name: "Twice", as_of: ~D[2026-07-02]})
-
-    assert %{name: _} = errors_on(changeset)
+    assert {:ok, _} = create(%{name: "Ahead", as_of: today}, today: today)
+    assert {:ok, _} = create(%{name: "Twice", as_of: today, view_id: view.id}, today: today)
   end
 
-  test "snapshot writes are journaled; deleting a view deletes its snapshots, journaled" do
-    {:ok, view} =
-      Buckets.create_view(Actor.owner_ui(), %{
-        name: "Crypto #{System.unique_integer([:positive])}"
-      })
+  # Acceptance criteria:
+  # - Create and delete are journaled (actor-first).
+  # - Deleting a view removes its snapshots, through the journaled writer
+  #   before the view (E25 S6, F43); "everything" snapshots survive.
+  test "snapshot writes are journaled, a view's snapshots deleted with it too" do
+    view = view!("Crypto", :all)
+    mark = journal_mark()
+    scoped = snapshot!("Scoped", view, ~D[2026-07-01])
+    unscoped = snapshot!("Everything", nil, ~D[2026-07-01])
 
-    {:ok, scoped} =
-      Snapshots.create_snapshot(Actor.owner_ui(), %{
-        name: "Scoped",
-        view_id: view.id,
-        as_of: ~D[2026-07-01]
-      })
-
-    {:ok, unscoped} =
-      Snapshots.create_snapshot(Actor.owner_ui(), %{name: "Everything", as_of: ~D[2026-07-01]})
-
-    assert [%{operation: :create}, %{operation: :create}] =
-             Journal.list_entries(resource_type: "snapshot")
+    created = for entry <- entries_since(mark), do: {entry.operation, entry.resource_id}
+    assert created == [create: "#{scoped.id}", create: "#{unscoped.id}"]
 
     {:ok, _} = Buckets.delete_view(Actor.owner_ui(), view)
+    assert names() == ["Everything"]
+    {:ok, _} = Snapshots.delete_snapshot(Actor.owner_ui(), unscoped)
 
-    remaining = Snapshots.list_snapshots()
-    assert Enum.map(remaining, & &1.id) == [unscoped.id]
-    refute Enum.any?(remaining, &(&1.id == scoped.id))
-
-    {:ok, _} = Snapshots.delete_snapshot(Actor.owner_ui(), unscoped.id)
-
-    # The view's snapshot is deleted through the journaled writer before the
-    # view (E25 S6, F43), then the unscoped one directly: two entries.
-    deletes =
-      [resource_type: "snapshot", operation: :delete]
-      |> Journal.list_entries()
-      |> Enum.map(&String.to_integer(&1.resource_id))
-      |> Enum.sort()
-
-    assert deletes == Enum.sort([scoped.id, unscoped.id])
-  end
-
-  test "struct-addressed listing and deletion work like id addressing" do
-    {:ok, view} =
-      Buckets.create_view(Actor.owner_ui(), %{
-        name: "Stocks #{System.unique_integer([:positive])}"
-      })
-
-    {:ok, scoped} =
-      Snapshots.create_snapshot(Actor.owner_ui(), %{
-        name: "Scoped",
-        view_id: view.id,
-        as_of: ~D[2026-07-01]
-      })
-
-    assert [%{id: id}] = Snapshots.list_snapshots(view: view)
-    assert id == scoped.id
-
-    {:ok, deleted} = Snapshots.delete_snapshot(Actor.owner_ui(), scoped)
-    assert deleted.id == scoped.id
-    assert Snapshots.list_snapshots(view: view) == []
+    assert deletes_since(mark)["snapshot"] == [scoped.id, unscoped.id]
   end
 end

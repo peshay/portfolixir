@@ -3,6 +3,8 @@ defmodule Portfolixir.Portfolios.DriftThresholdTest do
 
   alias Portfolixir.Portfolios.Allocation
 
+  defp row(drift), do: %{drift_weight: drift && Decimal.new(drift)}
+
   # User story (Sprint 7 closing act, two-way coverage rule for FR-37 #665):
   # As a local portfolio maintainer,
   # I want the drift threshold the agent already has as `min_drift=` to select
@@ -20,32 +22,24 @@ defmodule Portfolixir.Portfolios.DriftThresholdTest do
   #   the boundary, as the API has always been).
   # - A category without a target carries no drift and is never selected — it
   #   has nothing to deviate from.
+  test "a threshold keeps the rows whose drift meets it, in either direction" do
+    for {drift, threshold, kept?} <- [
+          {"0.0001", nil, true},
+          {nil, nil, true},
+          {"0.09", "0.05", true},
+          {"-0.09", "0.05", true},
+          {"0.05", "0.05", true},
+          {"-0.050", "0.05", true},
+          {"0.0499", "0.05", false},
+          {"-0.0499", "0.05", false},
+          {"0", "0", true},
+          {nil, "0", false}
+        ] do
+      threshold = threshold && Decimal.new(threshold)
 
-  defp row(drift), do: %{drift_weight: drift}
-
-  test "no threshold keeps every row, including targetless ones" do
-    assert Allocation.drift_at_least?(row(Decimal.new("0.0001")), nil)
-    assert Allocation.drift_at_least?(row(nil), nil)
-  end
-
-  test "selects on absolute drift, in both directions" do
-    threshold = Decimal.new("0.05")
-
-    assert Allocation.drift_at_least?(row(Decimal.new("0.09")), threshold)
-    assert Allocation.drift_at_least?(row(Decimal.new("-0.09")), threshold)
-    refute Allocation.drift_at_least?(row(Decimal.new("0.01")), threshold)
-    refute Allocation.drift_at_least?(row(Decimal.new("-0.01")), threshold)
-  end
-
-  test "the boundary is inclusive, on either side of zero" do
-    threshold = Decimal.new("0.05")
-
-    assert Allocation.drift_at_least?(row(Decimal.new("0.05")), threshold)
-    assert Allocation.drift_at_least?(row(Decimal.new("-0.050")), threshold)
-  end
-
-  test "a targetless category is never selected by a threshold" do
-    refute Allocation.drift_at_least?(row(nil), Decimal.new("0"))
+      assert {drift, threshold, Allocation.drift_at_least?(row(drift), threshold)} ==
+               {drift, threshold, kept?}
+    end
   end
 
   # Sprint 37 A3 (ADR-0023, amendment of 2026-12-05, point 4): the drift that
@@ -59,9 +53,8 @@ defmodule Portfolixir.Portfolios.DriftThresholdTest do
   test "off target is the predicate at 5 pp, inclusive, and never a row without a drift" do
     assert Allocation.off_target_threshold() == Decimal.new("0.05")
 
-    assert Allocation.off_target?(row(Decimal.new("0.05")))
-    assert Allocation.off_target?(row(Decimal.new("-0.08")))
-    refute Allocation.off_target?(row(Decimal.new("0.0499")))
-    refute Allocation.off_target?(row(nil))
+    for {drift, off?} <- [{"0.05", true}, {"-0.08", true}, {"0.0499", false}, {nil, false}] do
+      assert {drift, Allocation.off_target?(row(drift))} == {drift, off?}
+    end
   end
 end
