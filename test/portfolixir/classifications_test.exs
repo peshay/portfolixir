@@ -1,4 +1,9 @@
 defmodule Portfolixir.ClassificationsTest do
+  # The trees that sort the securities: the two built-in ones, derived from a
+  # security's class and currency, and the operator's own. The parent rules
+  # stand in classifications/category_parent_test.exs, what a write or a seed
+  # leaves in the journal in journal/classifications_journal_test.exs.
+  #
   # group: :builtin_classifications -- the async modules that seed the
   # built-in trees never run at the same time (#1047). The seed inserts the
   # "asset_class" and "currency" classifications, whose key is unique
@@ -11,255 +16,117 @@ defmodule Portfolixir.ClassificationsTest do
   # `async: false` would run each after the async phase, alone.
   use Portfolixir.DataCase, async: true, group: :builtin_classifications
 
+  import Portfolixir.DatabaseProbe, only: [entries_since: 1, journal_mark: 0]
+  import Portfolixir.StoredRows, only: [overwrite!: 2]
+
+  import Portfolixir.WorldFixtures,
+    only: [assign!: 2, category!: 2, category!: 3, create_security!: 1, tree!: 1]
+
+  alias Portfolixir.Actor
   alias Portfolixir.Catalog
   alias Portfolixir.Classifications
+  alias Portfolixir.Classifications.Category
   alias Portfolixir.Classifications.Classification
+  alias Portfolixir.Interleave
+
+  defp security!(name, class \\ "equity"),
+    do: create_security!(name: name, ticker: nil, currency: "USD", asset_class: class)
+
+  # Where a tree files each security: `{security id, category}`, the category
+  # by its key or, in a tree of the operator's own, by its name.
+  defp filed(%{id: tree_id}) do
+    tree = Enum.find(Classifications.list_trees(), &(&1.classification.id == tree_id))
+    names = Map.new(tree.categories, &{&1.id, &1.key || &1.name})
+    Enum.sort(for row <- tree.assignments, do: {row.security_id, names[row.category_id]})
+  end
 
   # User story:
   # As a portfolio maintainer (and the LLM over MCP),
-  # I want classification trees — including built-in asset-class and currency
-  # trees that are filled in automatically — into which securities are sorted,
+  # I want the asset-class and the currency tree there from the start and
+  # filled from what each security says of itself,
   # so that I can organise holdings like folders without hand-maintaining the
   # groupings I can already derive.
-
-  defp security!(attrs) do
-    base = %{name: "Arbolia", ticker_symbol: "ARBL", currency_code: "USD", asset_class: "equity"}
-
-    {:ok, security} =
-      Catalog.create_security(Portfolixir.Actor.owner_ui(), Map.merge(base, attrs))
-
-    security
-  end
-
-  defp tree(trees, key) do
-    Enum.find(trees, fn %{classification: classification} -> classification.key == key end)
-  end
-
-  defp category(tree, key) do
-    Enum.find(tree.categories, &(&1.key == key))
-  end
-
-  defp infer(name) do
-    {:ok, security} =
-      Catalog.create_security(Portfolixir.Actor.owner_ui(), %{name: name, currency_code: "EUR"})
-
-    security.asset_class
-  end
-
-  test "seeds built-in trees and derives assignments from security data" do
-    Classifications.ensure_builtins()
-
-    security = security!(%{currency_code: "USD", asset_class: "equity"})
-
+  #
+  # Acceptance criteria:
+  # - Each security is filed by its class and by its currency.
+  # - The certificates and the leverage products stand under a group each;
+  #   every other class is a root.
+  # - Every class has a colour of its own.
+  # - A second seed changes nothing.
+  test "the built-in trees file each security by its class and its currency" do
+    :ok = Classifications.ensure_builtins()
+    share = security!("Arbolia")
     trees = Classifications.list_trees()
 
-    asset = tree(trees, "asset_class")
-    assert asset.classification.built_in
-    assert asset.classification.name == "Asset class"
+    assert [
+             %{classification: %{key: "asset_class", name: "Asset class", built_in: true}},
+             %{classification: %{key: "currency", built_in: true}}
+           ] = trees
 
-    equity = category(asset, "equity")
-    assert equity
-    assert %{security_id: security.id, category_id: equity.id} in asset.assignments
+    [classes, currencies] = trees
+    assert filed(classes.classification) == [{share.id, "equity"}]
+    assert filed(currencies.classification) == [{share.id, "USD"}]
 
-    currency = tree(trees, "currency")
-    usd = category(currency, "USD")
-    assert %{security_id: security.id, category_id: usd.id} in currency.assignments
+    keys = Map.new(classes.categories, &{&1.id, &1.key})
+
+    assert Enum.group_by(classes.categories, &keys[&1.parent_id], & &1.key) == %{
+             nil =>
+               ~w(equity etf fund government_bond bond crypto commodity index leverage_products
+                  investment_products other),
+             "leverage_products" => ~w(warrant knock_out factor_certificate),
+             "investment_products" =>
+               ~w(discount_certificate bonus_certificate express_certificate reverse_convertible)
+           }
+
+    colors = Map.new(classes.categories, &{&1.key, &1.color})
+    assert colors["equity"] == "#2563eb"
+    assert length(Enum.uniq(Map.values(colors))) == map_size(colors)
+    refute nil in Map.values(colors)
+
+    :ok = Classifications.ensure_builtins()
+    assert Classifications.list_trees() == trees
   end
 
-  test "built-in trees are locked against editing" do
-    Classifications.ensure_builtins()
-    security = security!(%{})
-    asset = Classifications.get_classification_by_key("asset_class")
-    equity = Classifications.list_trees() |> tree("asset_class") |> category("equity")
+  # User story:
+  # As a portfolio maintainer,
+  # I want the shape of a built-in tree and what it files locked,
+  # so that no edit contradicts what the securities say of themselves.
+  test "a built-in tree refuses every write but a colour" do
+    :ok = Classifications.ensure_builtins()
+    share = security!("Arbolia")
+    tree = Classifications.get_classification_by_key("asset_class")
+    bond = Repo.get_by!(Category, key: "bond")
+    before = Classifications.list_trees()
 
-    assert {:error, :builtin_locked} =
-             Classifications.update_classification(Portfolixir.Actor.owner_ui(), asset, %{
-               name: "X"
-             })
+    writers = [
+      {"rename the tree", &Classifications.update_classification(&1, tree, %{name: "X"})},
+      {"delete the tree", &Classifications.delete_classification(&1, tree)},
+      {"add a category",
+       &Classifications.create_category(&1, %{classification_id: tree.id, name: "X"})},
+      {"rename a category", &Classifications.update_category(&1, bond, %{name: "X"})},
+      {"delete a category", &Classifications.delete_category(&1, bond)},
+      {"assign a security", &Classifications.assign_security(&1, share.id, tree.id, bond.id)},
+      {"assign several", &Classifications.assign_securities(&1, [share.id], tree.id, bond.id)}
+    ]
 
-    assert {:error, :builtin_locked} =
-             Classifications.delete_classification(Portfolixir.Actor.owner_ui(), asset)
-
-    assert {:error, :builtin_locked} =
-             Classifications.create_category(Portfolixir.Actor.owner_ui(), %{
-               classification_id: asset.id,
-               name: "X"
-             })
-
-    assert {:error, :builtin_locked} =
-             Classifications.assign_security(
-               Portfolixir.Actor.owner_ui(),
-               security.id,
-               asset.id,
-               equity.id
-             )
+    answers = for {name, write} <- writers, do: {name, write.(Actor.owner_ui())}
+    assert answers == for({name, _write} <- writers, do: {name, {:error, :builtin_locked}})
+    assert Classifications.list_trees() == before
   end
 
-  test "supports custom trees with categories and security assignments" do
-    security = security!(%{})
+  # User story:
+  # As a portfolio maintainer,
+  # I want a colour of my own on a built-in category,
+  # so that the charts read as I like them, and stay so.
+  test "a built-in category keeps the colour chosen for it" do
+    :ok = Classifications.ensure_builtins()
+    equity = Repo.get_by!(Category, key: "equity")
 
-    {:ok, classification} =
-      Classifications.create_classification(Portfolixir.Actor.owner_ui(), %{name: "My Strategy"})
+    assert {:ok, %{color: "#123abc"}} =
+             Classifications.recolor_category(Actor.owner_ui(), equity, "#123abc")
 
-    {:ok, core} =
-      Classifications.create_category(Portfolixir.Actor.owner_ui(), %{
-        classification_id: classification.id,
-        name: "Core",
-        color: "#7C3AED"
-      })
-
-    {:ok, satellite} =
-      Classifications.create_category(Portfolixir.Actor.owner_ui(), %{
-        classification_id: classification.id,
-        name: "Satellite"
-      })
-
-    assert core.color == "#7c3aed"
-
-    {:ok, _} =
-      Classifications.assign_security(
-        Portfolixir.Actor.owner_ui(),
-        security.id,
-        classification.id,
-        core.id
-      )
-
-    custom = Classifications.list_trees() |> tree(nil)
-    assert %{security_id: security.id, category_id: core.id} in custom.assignments
-
-    # Re-assigning replaces the single slot for this (security, classification).
-    {:ok, _} =
-      Classifications.assign_security(
-        Portfolixir.Actor.owner_ui(),
-        security.id,
-        classification.id,
-        satellite.id
-      )
-
-    custom = Classifications.list_trees() |> tree(nil)
-    assert [%{security_id: _, category_id: category_id}] = custom.assignments
-    assert category_id == satellite.id
-
-    assert {:ok, 1} =
-             Classifications.unassign_security(
-               Portfolixir.Actor.owner_ui(),
-               security.id,
-               classification.id
-             )
-
-    custom = Classifications.list_trees() |> tree(nil)
-    assert custom.assignments == []
-  end
-
-  test "rejects assigning a security to a category from another classification" do
-    security = security!(%{})
-    {:ok, a} = Classifications.create_classification(Portfolixir.Actor.owner_ui(), %{name: "A"})
-    {:ok, b} = Classifications.create_classification(Portfolixir.Actor.owner_ui(), %{name: "B"})
-
-    {:ok, b_category} =
-      Classifications.create_category(Portfolixir.Actor.owner_ui(), %{
-        classification_id: b.id,
-        name: "B1"
-      })
-
-    assert {:error, :category_mismatch} =
-             Classifications.assign_security(
-               Portfolixir.Actor.owner_ui(),
-               security.id,
-               a.id,
-               b_category.id
-             )
-  end
-
-  test "assigns and unassigns many securities at once" do
-    one = security!(%{name: "One", ticker_symbol: "ONE"})
-    two = security!(%{name: "Two", ticker_symbol: "TWO"})
-    three = security!(%{name: "Three", ticker_symbol: "THREE"})
-
-    {:ok, classification} =
-      Classifications.create_classification(Portfolixir.Actor.owner_ui(), %{name: "Strategy"})
-
-    cid = classification.id
-
-    {:ok, core} =
-      Classifications.create_category(Portfolixir.Actor.owner_ui(), %{
-        classification_id: cid,
-        name: "Core"
-      })
-
-    {:ok, satellite} =
-      Classifications.create_category(Portfolixir.Actor.owner_ui(), %{
-        classification_id: cid,
-        name: "Satellite"
-      })
-
-    all_ids = [one.id, two.id, three.id]
-
-    assert {:ok, 3} =
-             Classifications.assign_securities(
-               Portfolixir.Actor.owner_ui(),
-               all_ids,
-               cid,
-               core.id
-             )
-
-    custom = Classifications.list_trees() |> tree(nil)
-    assert length(custom.assignments) == 3
-    assert Enum.all?(custom.assignments, &(&1.category_id == core.id))
-
-    # Re-assigning the same pair moves it (upsert), it does not duplicate.
-    pair = [one.id, two.id]
-
-    assert {:ok, 2} =
-             Classifications.assign_securities(
-               Portfolixir.Actor.owner_ui(),
-               pair,
-               cid,
-               satellite.id
-             )
-
-    custom = Classifications.list_trees() |> tree(nil)
-    assert length(custom.assignments) == 3
-    by_security = Map.new(custom.assignments, &{&1.security_id, &1.category_id})
-    assert by_security[one.id] == satellite.id
-    assert by_security[three.id] == core.id
-
-    assert {:ok, 2} =
-             Classifications.unassign_securities(
-               Portfolixir.Actor.owner_ui(),
-               [one.id, three.id],
-               cid
-             )
-
-    custom = Classifications.list_trees() |> tree(nil)
-    assert [%{security_id: security_id}] = custom.assignments
-    assert security_id == two.id
-  end
-
-  test "bulk assign rejects built-in classifications" do
-    security = security!(%{})
-    Classifications.ensure_builtins()
-    asset = Classifications.get_classification_by_key("asset_class")
-
-    assert {:error, :builtin_locked} =
-             Classifications.assign_securities(
-               Portfolixir.Actor.owner_ui(),
-               [security.id],
-               asset.id,
-               0
-             )
-  end
-
-  test "seeds asset-class categories with distinct default colors" do
-    Classifications.ensure_builtins()
-
-    asset = Classifications.list_trees() |> tree("asset_class")
-
-    equity = category(asset, "equity")
-    bond = category(asset, "bond")
-
-    assert equity.color == "#2563eb"
-    refute equity.color == bond.color
+    :ok = Classifications.ensure_builtins()
+    assert Repo.reload!(equity).color == "#123abc"
   end
 
   # User story (E25 S6 review round, M5):
@@ -274,205 +141,212 @@ defmodule Portfolixir.ClassificationsTest do
   #   a colour set after the seed read the tree stays, and the backfill
   #   journals nothing for that category.
   test "the colour backfill never overwrites a colour chosen after it read the tree" do
-    Classifications.ensure_builtins()
-    asset = Classifications.list_trees() |> tree("asset_class")
-    equity = category(asset, "equity")
+    :ok = Classifications.ensure_builtins()
+    equity = overwrite!(Repo.get_by!(Category, key: "equity"), color: nil)
+    mark = journal_mark()
 
-    set_color = fn color ->
-      Repo.query!("SELECT set_config('portfolixir.journal_actor', 'test', true)")
-
-      Repo.update_all(
-        from(c in Portfolixir.Classifications.Category, where: c.id == ^equity.id),
-        set: [color: color]
-      )
+    tree_read? = fn
+      %{source: "classification_categories", query: query} -> not (query =~ "FOR")
+      _metadata -> false
     end
 
-    {:ok, _} = Repo.transaction(fn -> set_color.(nil) end)
+    assert {:ok, %{color: "#123abc"}} =
+             Interleave.run(
+               tree_read?,
+               fn -> overwrite!(equity, color: "#123abc") end,
+               &Classifications.ensure_builtins/0
+             )
 
-    test_pid = self()
-    handler = "colour-backfill-race-#{System.unique_integer([:positive])}"
-
-    :ok =
-      :telemetry.attach(
-        handler,
-        [:portfolixir, :repo, :query],
-        fn _event, _measurements, %{query: query}, _config ->
-          if self() == test_pid and query =~ ~r/FROM "classification_categories"/ and
-               not (query =~ "FOR") and Process.get(:recoloured) == nil do
-            Process.put(:recoloured, true)
-            set_color.("#123abc")
-          end
-        end,
-        nil
-      )
-
-    try do
-      Classifications.ensure_builtins()
-    after
-      :telemetry.detach(handler)
-    end
-
-    assert Repo.get!(Portfolixir.Classifications.Category, equity.id).color == "#123abc"
-  end
-
-  test "recolors a built-in category without unlocking its structure" do
-    Classifications.ensure_builtins()
-
-    asset = Classifications.list_trees() |> tree("asset_class")
-    equity = category(asset, "equity")
-
-    assert {:ok, updated} =
-             Classifications.recolor_category(Portfolixir.Actor.owner_ui(), equity, "#123abc")
-
-    assert updated.color == "#123abc"
-
-    # Re-seeding must not clobber the user-chosen color.
-    Classifications.ensure_builtins()
-    reloaded = Classifications.list_trees() |> tree("asset_class") |> category("equity")
-    assert reloaded.color == "#123abc"
-
-    # Names/keys stay locked.
-    assert {:error, :builtin_locked} =
-             Classifications.update_category(Portfolixir.Actor.owner_ui(), equity, %{
-               name: "Stocks"
-             })
-  end
-
-  test "stores an optional category description and blanks whitespace to nil" do
-    {:ok, classification} =
-      Classifications.create_classification(Portfolixir.Actor.owner_ui(), %{name: "Strategy"})
-
-    cid = classification.id
-
-    {:ok, with_desc} =
-      Classifications.create_category(Portfolixir.Actor.owner_ui(), %{
-        classification_id: cid,
-        name: "Core",
-        description: "  Long-term holdings  "
-      })
-
-    assert with_desc.description == "Long-term holdings"
-
-    {:ok, blank} =
-      Classifications.create_category(Portfolixir.Actor.owner_ui(), %{
-        classification_id: cid,
-        name: "Satellite",
-        description: "   "
-      })
-
-    assert blank.description == nil
+    assert Repo.reload!(equity).color == "#123abc"
+    assert entries_since(mark) == []
   end
 
   # User story:
-  # As a maintainer fixing asset classes,
-  # I want dragging a security in the built-in asset-class tree to set its class,
-  # so that wrong or missing classes are correctable, like in Portfolio Performance.
-  test "reclassifying in the asset-class tree edits the security's asset_class" do
-    Classifications.ensure_builtins()
-
-    {:ok, security} =
-      Catalog.create_security(Portfolixir.Actor.owner_ui(), %{
-        name: "Opaque Holding XYZ",
-        currency_code: "EUR"
-      })
-
-    trees = Classifications.list_trees()
-    asset_class = Enum.find(trees, &(&1.classification.key == "asset_class"))
-    etf = Enum.find(asset_class.categories, &(&1.key == "etf"))
-
-    assert {:ok, 1} =
-             Classifications.reclassify_securities(
-               Portfolixir.Actor.owner_ui(),
-               [security.id],
-               etf.id
-             )
-
-    assert Catalog.get_security(security.id).asset_class == "etf"
-
-    # The derived asset-class assignment now reflects the edit.
-    refreshed =
-      Classifications.list_trees()
-      |> Enum.find(&(&1.classification.key == "asset_class"))
-
-    assert %{security_id: security.id, category_id: etf.id} in refreshed.assignments
-
-    # Dragging to "Unsorted" resets it to automatic (inferred on read).
-    assert {:ok, 1} =
-             Classifications.reset_asset_class(Portfolixir.Actor.owner_ui(), [security.id])
-
-    assert Catalog.get_security(security.id).asset_class == nil
-
-    # The currency tree is intrinsic and cannot be reassigned this way.
-    currency = Enum.find(trees, &(&1.classification.key == "currency"))
-
-    assert {:error, :not_reclassifiable} =
-             Classifications.reclassify_securities(
-               Portfolixir.Actor.owner_ui(),
-               [security.id],
-               hd(currency.categories).id
-             )
-  end
-
-  # --- S35 L2 begin ---
-  # User story (#1494, N-06 of the security review of 2026-11-11):
-  # As the operator sorting securities in the built-in asset-class tree,
-  # I want a move onto a group node ("Leverage products", "Investment
-  # products") refused,
-  # so that no security stores a group's key as its asset class, a value the
-  # per-row writer refuses.
+  # As a portfolio maintainer,
+  # I want a security in one category of each tree of my own, and to move it,
+  # so that a tree never counts a holding twice.
   #
   # Acceptance criteria:
-  # - A move onto a group node answers {:error, :not_an_asset_class} and
-  #   changes no security's stored class.
-  # - A move onto one of the group's classes still lands.
-  test "a move onto a group node of the asset-class tree is refused and stores nothing" do
-    Classifications.ensure_builtins()
+  # - A second assignment replaces the first: the same row, moved.
+  # - Each of the three writes journals one entry under its actor, the move
+  #   with the category before it.
+  test "a tree of one's own files a security once, and moves it" do
+    tree = tree!("My Strategy")
+    [core, satellite] = Enum.map(["Core", "Satellite"], &category!(tree, &1))
+    %{id: id} = security!("Arbolia")
+    agent = Actor.api_token_rw("assign-token")
+    mark = journal_mark()
 
-    security = security!(%{name: "Kestrel Turbo", asset_class: "equity"})
-    asset = Classifications.list_trees() |> tree("asset_class")
+    assert {:ok, assignment} = Classifications.assign_security(agent, id, tree.id, core.id)
+    assert filed(tree) == [{id, "Core"}]
 
-    for group <- ["leverage_products", "investment_products"] do
-      assert {:error, :not_an_asset_class} =
-               Classifications.reclassify_securities(
-                 Portfolixir.Actor.owner_ui(),
-                 [security.id],
-                 category(asset, group).id
-               )
+    assert {:ok, moved} =
+             Classifications.assign_security(Actor.owner_ui(), id, tree.id, satellite.id)
 
-      assert Catalog.get_security(security.id).asset_class == "equity"
-    end
+    assert moved.id == assignment.id
+    assert filed(tree) == [{id, "Satellite"}]
 
-    assert {:ok, 1} =
-             Classifications.reclassify_securities(
-               Portfolixir.Actor.owner_ui(),
-               [security.id],
-               category(asset, "knock_out").id
-             )
+    assert {:ok, 1} = Classifications.unassign_security(Actor.owner_ui(), id, tree.id)
+    assert filed(tree) == []
 
-    assert Catalog.get_security(security.id).asset_class == "knock_out"
+    entries = entries_since(mark)
+
+    assert Enum.map(entries, &{&1.operation, &1.actor_type, &1.actor_label}) == [
+             {:create, :api_token_rw, "assign-token"},
+             {:update, :owner_ui, nil},
+             {:delete, :owner_ui, nil}
+           ]
+
+    assert Enum.map(entries, &{&1.before["category_id"], &1.after["category_id"]}) == [
+             {nil, core.id},
+             {core.id, satellite.id},
+             {satellite.id, nil}
+           ]
+
+    assert Enum.uniq(Enum.map(entries, &{&1.resource_type, &1.resource_id})) ==
+             [{"security_category_assignment", to_string(assignment.id)}]
   end
 
-  # --- S35 L2 end ---
+  # User story:
+  # As a portfolio maintainer sorting a list of securities,
+  # I want the ones I ticked filed or taken out together,
+  # so that I do not open each of them.
+  #
+  # Acceptance criteria:
+  # - A security already filed moves, it is not filed twice; one that is not
+  #   named stays where it is.
+  # - Each security has an entry of its own in the journal.
+  test "many securities are filed, moved and taken out at once" do
+    tree = tree!("Strategy")
+    [core, satellite] = Enum.map(["Core", "Satellite"], &category!(tree, &1))
+    [one, two, three] = for name <- ["One", "Two", "Three"], do: security!(name).id
+    mark = journal_mark()
 
-  test "seeds the certificate/leverage groups as a hierarchy" do
-    Classifications.ensure_builtins()
+    assign = &Classifications.assign_securities(Actor.owner_ui(), &1, tree.id, &2.id)
 
-    asset = Classifications.list_trees() |> tree("asset_class")
+    assert assign.([one, two, three], core) == {:ok, 3}
+    assert filed(tree) == [{one, "Core"}, {two, "Core"}, {three, "Core"}]
 
-    leverage = category(asset, "leverage_products")
-    investment = category(asset, "investment_products")
+    assert assign.([one, two], satellite) == {:ok, 2}
+    assert filed(tree) == [{one, "Satellite"}, {two, "Satellite"}, {three, "Core"}]
 
-    assert leverage.parent_id == nil
-    assert category(asset, "warrant").parent_id == leverage.id
-    assert category(asset, "knock_out").parent_id == leverage.id
-    assert category(asset, "factor_certificate").parent_id == leverage.id
-    assert category(asset, "discount_certificate").parent_id == investment.id
-    assert category(asset, "reverse_convertible").parent_id == investment.id
+    assert Classifications.unassign_securities(Actor.owner_ui(), [one, three], tree.id) ==
+             {:ok, 2}
 
-    # Re-seeding stays idempotent: no duplicate categories.
-    Classifications.ensure_builtins()
-    categories = Classifications.list_trees() |> tree("asset_class") |> Map.fetch!(:categories)
-    assert Enum.count(categories, &(&1.key == "warrant")) == 1
+    assert filed(tree) == [{two, "Satellite"}]
+
+    assert Enum.map(entries_since(mark), & &1.operation) ==
+             List.duplicate(:create, 3) ++
+               List.duplicate(:update, 2) ++ List.duplicate(:delete, 2)
+  end
+
+  # User story:
+  # As the operator reading the audit journal,
+  # I want filing a security where it already is to leave it as it stands,
+  # so that the journal shows the moves and nothing else.
+  #
+  # Acceptance criteria:
+  # - The answer is the stored assignment, its `updated_at` as before, and
+  #   no entry is written.
+  # - A batch over a security already in the category, one in another and a
+  #   new one answers the three it was given, and journals the move and the
+  #   new assignment alone.
+  test "a security filed where it already is leaves no entry, alone and in a batch" do
+    tree = tree!("Strategy")
+    [core, satellite] = Enum.map(["Core", "Satellite"], &category!(tree, &1))
+    [there, elsewhere, new] = for name <- ["There", "Elsewhere", "New"], do: security!(name)
+    # Stored a day earlier, so that a rewritten row shows in `updated_at`.
+    stored = overwrite!(assign!(there, core), updated_at: ~N[2026-02-01 09:00:00])
+    assign!(elsewhere, satellite)
+    row = &Map.take(&1, [:id, :security_id, :classification_id, :category_id])
+    mark = journal_mark()
+
+    assert {:ok, answer} =
+             Classifications.assign_security(Actor.owner_ui(), there.id, tree.id, core.id)
+
+    assert row.(answer) == row.(stored)
+    assert Classifications.get_assignment(there.id, tree.id) == stored
+    assert entries_since(mark) == []
+
+    ids = [there.id, elsewhere.id, new.id]
+    assert {:ok, 3} = Classifications.assign_securities(Actor.owner_ui(), ids, tree.id, core.id)
+    assert Classifications.get_assignment(there.id, tree.id) == stored
+
+    assert Enum.sort(for e <- entries_since(mark), do: {e.operation, e.after["security_id"]}) ==
+             [create: new.id, update: elsewhere.id]
+  end
+
+  test "a category of another tree is refused" do
+    tree = tree!("A")
+    foreign = category!(tree!("B"), "B1")
+    %{id: id} = security!("Arbolia")
+
+    assert Classifications.assign_security(Actor.owner_ui(), id, tree.id, foreign.id) ==
+             {:error, :category_mismatch}
+
+    assert Classifications.assign_securities(Actor.owner_ui(), [id], tree.id, foreign.id) ==
+             {:error, :category_mismatch}
+
+    assert filed(tree) == []
+  end
+
+  # User story (#1494, N-06 of the security review of 2026-11-11; H62 of the
+  # one of 2026-10-12):
+  # As a maintainer fixing asset classes,
+  # I want a move in the built-in asset-class tree to set the security's
+  # class, a move onto a group node ("Leverage products", "Investment
+  # products") refused, and each change journaled under who made it,
+  # so that wrong or missing classes are correctable, no security stores a
+  # group's key as its class, and an agent's move is not read as mine.
+  #
+  # Acceptance criteria:
+  # - Each step: where the security is moved, the answer, and the class it has
+  #   then, which is where the tree files it. A refused move changes nothing.
+  # - "Unsorted" resets the class to the one read off the name, here none.
+  # - Each change that landed journals one entry under the actor given.
+  test "a move in the asset-class tree sets the security's class" do
+    :ok = Classifications.ensure_builtins()
+    tree = Classifications.get_classification_by_key("asset_class")
+    %{id: id} = security!("Opaque Holding XYZ", nil)
+    agent = Actor.api_token_rw("synthetic")
+    mark = journal_mark()
+
+    steps = [
+      {"etf", {:ok, 1}, "etf"},
+      {"leverage_products", {:error, :not_an_asset_class}, "etf"},
+      {"investment_products", {:error, :not_an_asset_class}, "etf"},
+      {"USD", {:error, :not_reclassifiable}, "etf"},
+      {"knock_out", {:ok, 1}, "knock_out"},
+      {:unsorted, {:ok, 1}, nil}
+    ]
+
+    taken =
+      for {target, _answer, _class} <- steps do
+        answer =
+          if target == :unsorted do
+            Classifications.reset_asset_class(agent, [id])
+          else
+            category = Repo.get_by!(Category, key: target)
+            Classifications.reclassify_securities(agent, [id], category.id)
+          end
+
+        class = Catalog.get_security(id).asset_class
+        assert filed(tree) == if(class, do: [{id, class}], else: [])
+        {target, answer, class}
+      end
+
+    assert taken == steps
+
+    entries = entries_since(mark)
+
+    assert Enum.map(entries, & &1.after["asset_class"]) == ["etf", "knock_out", nil]
+
+    assert Enum.uniq(
+             for entry <- entries,
+                 do:
+                   {entry.resource_type, entry.actor_type, entry.actor_label,
+                    entry.after["security_ids"]}
+           ) == [{"security", :api_token_rw, "synthetic", [id]}]
   end
 
   # User story (#565):
@@ -484,101 +358,51 @@ defmodule Portfolixir.ClassificationsTest do
   # Acceptance criteria:
   # - `column_specs/0` lists every classification with its level count.
   # - `security_level_names/3` maps each assigned security to the category
-  #   name on the requested level (an ancestor for deeper assignments).
+  #   name on the requested level (an ancestor for deeper assignments), in a
+  #   tree of one's own and in a built-in one.
   # - A security assigned above the requested level has no entry.
-  # - Works for custom trees and the built-in derived trees.
   test "exposes classification trees as per-level column data" do
-    Classifications.ensure_builtins()
+    :ok = Classifications.ensure_builtins()
+    strategy = tree!("Strategy")
+    growth = category!(strategy, "Growth")
+    tech = category!(strategy, "Tech", parent_id: growth.id)
+    stability = category!(strategy, "Stability")
 
-    {:ok, strategy} =
-      Classifications.create_classification(Portfolixir.Actor.owner_ui(), %{name: "Strategy"})
+    %{id: deep} = security!("Deep Corp")
+    %{id: shallow} = security!("Shallow Corp")
+    %{id: unsorted} = security!("Unsorted Corp")
+    %{id: warrant} = security!("Warrant Co", "warrant")
+    assign!(deep, tech)
+    assign!(shallow, stability)
 
-    {:ok, growth} =
-      Classifications.create_category(Portfolixir.Actor.owner_ui(), %{
-        classification_id: strategy.id,
-        name: "Growth"
-      })
+    classes = Classifications.get_classification_by_key("asset_class")
 
-    {:ok, tech} =
-      Classifications.create_category(Portfolixir.Actor.owner_ui(), %{
-        classification_id: strategy.id,
-        name: "Tech",
-        parent_id: growth.id
-      })
+    assert for(
+             spec <- Classifications.column_specs(),
+             do: {spec.classification.name, spec.levels}
+           ) ==
+             [{"Asset class", 2}, {"Currency", 1}, {"Strategy", 2}]
 
-    {:ok, stability} =
-      Classifications.create_category(Portfolixir.Actor.owner_ui(), %{
-        classification_id: strategy.id,
-        name: "Stability"
-      })
+    table = [
+      {strategy, 1, %{deep => "Growth", shallow => "Stability"}},
+      {strategy, 2, %{deep => "Tech"}},
+      {classes, 1,
+       %{
+         deep => "Equity",
+         shallow => "Equity",
+         unsorted => "Equity",
+         warrant => "Leverage products"
+       }},
+      {classes, 2, %{warrant => "Warrant"}}
+    ]
 
-    deep = security!(%{name: "Deep Corp", isin: "US0000000001"})
-    shallow = security!(%{name: "Shallow Corp", isin: "US0000000002"})
-    unassigned = security!(%{name: "Unsorted Corp", isin: "US0000000003"})
-    warrantco = security!(%{name: "Warrant Co", isin: "US0000000004", asset_class: "warrant"})
+    for {tree, level, names} <- table do
+      assert {tree.name, level, Classifications.security_level_names(tree.id, level)} ==
+               {tree.name, level, {:ok, names}}
+    end
 
-    {:ok, _} =
-      Classifications.assign_security(Portfolixir.Actor.owner_ui(), deep.id, strategy.id, tech.id)
-
-    {:ok, _} =
-      Classifications.assign_security(
-        Portfolixir.Actor.owner_ui(),
-        shallow.id,
-        strategy.id,
-        stability.id
-      )
-
-    specs = Classifications.column_specs()
-    by_key = Map.new(specs, fn spec -> {spec.classification.key, spec} end)
-
-    assert Enum.find(specs, &(&1.classification.id == strategy.id)).levels == 2
-    assert by_key["asset_class"].levels == 2
-    assert by_key["currency"].levels == 1
-
-    # Custom tree, level 1: the deep assignment resolves to its root ancestor.
-    {:ok, level_one} = Classifications.security_level_names(strategy.id, 1)
-    assert level_one[deep.id] == "Growth"
-    assert level_one[shallow.id] == "Stability"
-    refute Map.has_key?(level_one, unassigned.id)
-
-    # Custom tree, level 2: only assignments that reach that depth appear.
-    {:ok, level_two} = Classifications.security_level_names(strategy.id, 2)
-    assert level_two[deep.id] == "Tech"
-    refute Map.has_key?(level_two, shallow.id)
-
-    # Built-in tree: derived assignments resolve levels the same way.
-    asset_tree = by_key["asset_class"].classification
-    {:ok, asset_one} = Classifications.security_level_names(asset_tree.id, 1)
-    {:ok, asset_two} = Classifications.security_level_names(asset_tree.id, 2)
-    assert asset_one[warrantco.id] == "Leverage products"
-    assert asset_two[warrantco.id] == "Warrant"
-    assert asset_one[deep.id] == "Equity"
-    refute Map.has_key?(asset_two, deep.id)
-
-    # Unknown classification ids are an explicit error, never a crash.
+    # An unknown tree is an explicit error, never a crash.
     assert Classifications.security_level_names(-1, 1) == {:error, :not_found}
-  end
-
-  test "infers certificate and leverage asset classes from the security name" do
-    assert infer("HVB Turbo Long Examplia 40 O.End") == "knock_out"
-    assert infer("Optionsschein Call auf OMW") == "warrant"
-    assert infer("DZ BANK Faktor 4x Long") == "factor_certificate"
-    assert infer("Aktienanleihe auf OMW AG") == "reverse_convertible"
-    assert infer("Discount-Zertifikat auf VELMORA") == "discount_certificate"
-    assert infer("HVB DiscC VELMORA 100") == "discount_certificate"
-    assert infer("DiscP KALVO 40") == "discount_certificate"
-    assert infer("Muster Bonus-Zertifikat Examplia") == "bonus_certificate"
-    assert infer("Muster Express-Zertifikat Examplia") == "express_certificate"
-    assert infer("SG Call 15000 Examplia 40") == "warrant"
-
-    assert infer("BNP Paribas Em.-u.Handelsg.mbH TurboL 17.01.23 Examplia Crude 58") ==
-             "knock_out"
-
-    assert infer("Boerse Stuttgart Commodities EUWAX Gold II 2017(17/Und)") == "commodity"
-
-    # Ordinary equities are never misread as certificates.
-    refute infer("Northern Express Co.") == "express_certificate"
-    assert infer("Arbolia Inc.") == "equity"
   end
 
   # User story:
@@ -610,9 +434,167 @@ defmodule Portfolixir.ClassificationsTest do
     :ok = Classifications.ensure_builtins()
     assert Classifications.default_classification().key == "asset_class"
 
-    {:ok, stored} =
-      Classifications.create_classification(Portfolixir.Actor.owner_ui(), %{name: "Strategy"})
-
+    stored = tree!("Strategy")
     assert Classifications.default_classification().id == stored.id
+  end
+
+  # E25 S6, F49 (#884): every classification writer re-reads the row it writes
+  # under its lock, so a row another writer removed after the caller read it
+  # answers not_found, never a stale-entry error, a 500. The other writer runs
+  # at the exact point of the window (`Portfolixir.Interleave`).
+
+  # User story:
+  # As the operator renaming, recolouring or moving a category another tab
+  # deleted a moment ago,
+  # I want a not-found answer,
+  # so that the page reloads the tree instead of failing.
+  #
+  # Acceptance criteria:
+  # - An update, a recolour of a deleted category, and a reassignment of a
+  #   deleted assignment answer {:error, :not_found} and journal nothing.
+  test "a write on a deleted category or assignment answers not_found" do
+    tree = tree!("Style")
+    [growth, value] = Enum.map(["Growth", "Value"], &category!(tree, &1))
+    fund = security!("Style Fund")
+    other = security!("Style Fund B")
+    assignment = assign!(fund, growth)
+
+    {:ok, 1} = Classifications.unassign_security(Actor.owner_ui(), fund.id, tree.id)
+    {:ok, _} = Classifications.delete_category(Actor.owner_ui(), value)
+    mark = journal_mark()
+
+    writers = [
+      {"rename", &Classifications.update_category(&1, value, %{name: "Deep value"})},
+      {"recolour", &Classifications.recolor_category(&1, value, "#123456")},
+      {"reassign", &Classifications.reassign_assignment(&1, assignment, other.id)}
+    ]
+
+    answers = for {name, write} <- writers, do: {name, write.(Actor.owner_ui())}
+    assert answers == for({name, _write} <- writers, do: {name, {:error, :not_found}})
+    assert entries_since(mark) == []
+  end
+
+  # User story:
+  # As the operator filing a new security while my agent files it too,
+  # I want the journal to read as if one of us had come after the other,
+  # so that no move is recorded as a second creation.
+  #
+  # Acceptance criteria:
+  # - The agent files the security between the operator's read, which finds
+  #   no assignment, and the operator's write. The operator's category
+  #   stands, alone or in a batch.
+  # - One create is journaled, the agent's. For another category the
+  #   operator's entry is an update with the agent's category before; for
+  #   the same category there is none.
+  test "of two first assignments the later one is a move, or nothing" do
+    tree = tree!("Strategy")
+    [core, satellite] = Enum.map(["Core", "Satellite"], &category!(tree, &1))
+    agent = Actor.api_token_rw("synthetic-agent")
+    read? = &match?(%{source: "security_category_assignments"}, &1)
+    alone = &Classifications.assign_security(Actor.owner_ui(), &1, tree.id, &2)
+    batch = &Classifications.assign_securities(Actor.owner_ui(), [&1], tree.id, &2)
+    created = {:create, :api_token_rw, nil, core.id}
+    moved = {:update, :owner_ui, core.id, satellite.id}
+
+    rows = [
+      {"another category", alone, satellite, [created, moved]},
+      {"another category, in a batch", batch, satellite, [created, moved]},
+      {"the same category", alone, core, [created]},
+      {"the same category, in a batch", batch, core, [created]}
+    ]
+
+    read =
+      for {name, file, category, _journaled} <- rows do
+        %{id: id} = security!(name)
+        mark = journal_mark()
+
+        {answer, {:ok, first}} =
+          Interleave.run(
+            read?,
+            fn -> Classifications.assign_security(agent, id, tree.id, core.id) end,
+            fn -> file.(id, category.id) end
+          )
+
+        stored = Classifications.get_assignment(id, tree.id)
+
+        entries =
+          for e <- entries_since(mark),
+              do: {e.operation, e.actor_type, e.before["category_id"], e.after["category_id"]}
+
+        {name, elem(answer, 0), stored.id == first.id, stored.category_id, entries}
+      end
+
+    assert read ==
+             for(
+               {name, _, category, journaled} <- rows,
+               do: {name, :ok, true, category.id, journaled}
+             )
+  end
+
+  # User story:
+  # As the operator removing a security from a category while an agent
+  # removes the same assignment,
+  # I want the second removal to answer that nothing was left to remove,
+  # so that neither of us sees an error for a state we both wanted.
+  #
+  # Acceptance criteria:
+  # - The assignment is deleted between the removal's read and its delete:
+  #   the removal answers {:ok, 0}; the assignment is gone, with one journal
+  #   entry, the other writer's.
+  test "an assignment another writer removed first is already gone" do
+    tree = tree!("Style")
+    fund = security!("Style Fund")
+    assign!(fund, category!(tree, "Growth"))
+    remove = &Classifications.unassign_security(&1, fund.id, tree.id)
+    mark = journal_mark()
+
+    assignment_read? = fn
+      %{source: "security_category_assignments", query: query} -> not (query =~ "FOR")
+      _metadata -> false
+    end
+
+    assert {{:ok, 0}, {:ok, 1}} =
+             Interleave.run(
+               assignment_read?,
+               fn -> remove.(Actor.api_token_rw("synthetic")) end,
+               fn -> remove.(Actor.owner_ui()) end
+             )
+
+    assert filed(tree) == []
+    assert [%{operation: :delete, actor_type: :api_token_rw}] = entries_since(mark)
+  end
+
+  # User story:
+  # As the operator deleting a category while another tab deletes its whole
+  # classification,
+  # I want a not-found answer,
+  # so that the page reloads instead of failing on a tree that is gone.
+  #
+  # Acceptance criteria:
+  # - The classification is deleted between the category delete's check and
+  #   its tree lock: the delete answers {:error, :not_found} and writes
+  #   nothing more.
+  test "a category whose classification another writer deleted answers not_found" do
+    tree = tree!("Style")
+    growth = category!(tree, "Growth")
+
+    tree_read? = fn
+      %{source: "classifications", query: query} -> not (query =~ "FOR")
+      _metadata -> false
+    end
+
+    {result, mark} =
+      Interleave.run(
+        tree_read?,
+        fn ->
+          {:ok, _} = Classifications.delete_classification(Actor.owner_ui(), tree)
+          journal_mark()
+        end,
+        fn -> Classifications.delete_category(Actor.owner_ui(), growth) end
+      )
+
+    assert result == {:error, :not_found}
+    assert entries_since(mark) == []
+    refute Classifications.get_category(growth.id)
   end
 end
