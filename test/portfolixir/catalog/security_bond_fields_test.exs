@@ -17,8 +17,10 @@ defmodule Portfolixir.Catalog.SecurityBondFieldsTest do
   }
 
   defp errors_on_create(attrs) do
-    {:error, changeset} = Catalog.create_security(Actor.owner_ui(), Map.merge(@bond, attrs))
-    errors_on(changeset)
+    case Catalog.create_security(Actor.owner_ui(), Map.merge(@bond, attrs)) do
+      {:error, changeset} -> errors_on(changeset)
+      {:ok, _bond} -> :stored
+    end
   end
 
   # User story (#330, ADR-0052 §1):
@@ -92,37 +94,41 @@ defmodule Portfolixir.Catalog.SecurityBondFieldsTest do
   # so that a typo never becomes a figure.
   #
   # Acceptance criteria:
-  # - The coupon is a percent from 0 to 100, both ends allowed (a zero coupon
-  #   bond pays none); it and the denomination are rounded to their columns'
-  #   six places.
+  # - The coupon is a percent from 0 to 100.
   # - The denomination is above 0; the frequency is annual or semi_annual;
   #   the denomination's currency is a supported one.
   # - A maturity on or before the issue date is refused on maturity_date;
   #   a date outside 1900–2999 is refused on its field.
   test "refuses a value no bond carries, on its own field" do
-    assert %{coupon_rate: [_]} = errors_on_create(%{"coupon_rate" => "-0.000001"})
-    assert %{coupon_rate: [_]} = errors_on_create(%{"coupon_rate" => "100.000001"})
-    assert %{face_value: [_]} = errors_on_create(%{"face_value" => "0"})
+    refused = [
+      {"a coupon below 0", %{"coupon_rate" => "-0.000001"},
+       %{coupon_rate: ["must be greater than or equal to 0"]}},
+      {"a coupon above 100", %{"coupon_rate" => "100.000001"},
+       %{coupon_rate: ["must be less than or equal to 100"]}},
+      {"a denomination of 0", %{"face_value" => "0"}, %{face_value: ["must be greater than 0"]}},
+      {"a frequency not in the list", %{"coupon_frequency" => "monthly"},
+       %{coupon_frequency: ["is invalid"]}},
+      {"a denomination in no currency", %{"face_value_currency_code" => "XXQ"},
+       %{face_value_currency_code: ["is invalid"]}},
+      {"a maturity on the issue date",
+       %{"maturity_date" => "2021-06-15", "issue_date" => "2021-06-15"},
+       %{maturity_date: ["must be after the issue date"]}},
+      {"an issue date before 1900", %{"issue_date" => "1899-12-31"},
+       %{issue_date: ["must be a date between 1900-01-01 and 2999-12-31"]}}
+    ]
 
-    assert %{coupon_frequency: ["is invalid"]} =
-             errors_on_create(%{"coupon_frequency" => "monthly"})
+    answers = for {name, attrs, _errors} <- refused, do: {name, attrs, errors_on_create(attrs)}
+    assert answers == refused
+  end
 
-    assert %{face_value_currency_code: ["is invalid"]} =
-             errors_on_create(%{"face_value_currency_code" => "XXQ"})
-
-    assert %{maturity_date: ["must be after the issue date"]} =
-             errors_on_create(%{"maturity_date" => "2021-06-15", "issue_date" => "2021-06-15"})
-
-    assert %{issue_date: [_]} = errors_on_create(%{"issue_date" => "1899-12-31"})
-
-    for {isin, end_of_range} <- [{"XSFIELDS0293", "0"}, {"XSFIELDS0319", "100"}] do
-      {:ok, bond} =
-        Catalog.create_security(
-          Actor.owner_ui(),
-          Map.merge(@bond, %{"isin" => isin, "coupon_rate" => end_of_range})
-        )
-
-      assert_decimal(bond.coupon_rate, end_of_range)
+  # Acceptance criteria (#330, ADR-0052 §1):
+  # - Both ends of the coupon's range are taken: a zero-coupon bond pays none.
+  # - The coupon and the denomination are rounded to their columns' six places.
+  test "a coupon from 0 to 100 is stored, and both figures keep six places" do
+    for {isin, coupon} <- [{"XSFIELDS0293", "0"}, {"XSFIELDS0319", "100"}] do
+      attrs = Map.merge(@bond, %{"isin" => isin, "coupon_rate" => coupon})
+      {:ok, bond} = Catalog.create_security(Actor.owner_ui(), attrs)
+      assert_decimal(bond.coupon_rate, coupon)
     end
 
     rounded = %{"coupon_rate" => "2.1234567", "face_value" => "1000.0000004"}
