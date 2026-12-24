@@ -1837,7 +1837,7 @@ defmodule PortfolixirWeb.PortfolioLive do
                 <details class="metric-tooltip metric-tooltip--inline">
                   <summary aria-label={money_weighted_info_label(@performance)}>ⓘ</summary>
                   <p id="tip-irr" role="tooltip">
-                    <%= gettext("IRR — money-weighted return, annualized. Discounts the timing and size of cashflows over the period. Windows shorter than a year show the period MWR — the same figure, not annualized.") %>
+                    <%= gettext("IRR — money-weighted return, annualized. Discounts the timing and size of cashflows over the period. Windows shorter than a year show the period MWR — the same figure, not annualized. Both are the return in the base currency, exchange-rate changes included.") %>
                   </p>
                 </details>
               </div>

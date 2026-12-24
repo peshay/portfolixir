@@ -1603,6 +1603,8 @@ defmodule PortfolixirWeb.PortfolioLiveTest do
   #   basis (time-weighted / annualized / target vs actual / cash ratio).
   # - The details element carries role="group" so screen readers announce the
   #   association, and aria-describedby links the KPI label to the tooltip body.
+  # - The IRR's tooltip says whose return it is: the base currency's, exchange
+  #   rates included (ADR-0034 §3).
   # - All copy is delivered through gettext so it switches locale with the page.
   test "renders focusable info tooltips for TTWROR, IRR, SOLL-IST and cash quote",
        %{conn: conn} do
@@ -1627,6 +1629,15 @@ defmodule PortfolixirWeb.PortfolioLiveTest do
     assert irr_kpi =~ "annualized"
     assert irr_kpi =~ ~s(role="group")
     assert irr_kpi =~ "aria-describedby"
+
+    assert text(node!(view, "#tip-irr")) =~
+             "Both are the return in the base currency, exchange-rate changes included."
+
+    {:ok, german, _html} = live(conn, "/portfolio?locale=de")
+    render_async(german)
+
+    assert text(node!(german, "#tip-irr")) =~
+             "Beide sind die Rendite in der Basiswährung, Wechselkursänderungen eingeschlossen."
 
     # Cash-quote tooltip: formula must mention deployable cash.
     cash_kpi = view |> element(~s(#kpi-cash)) |> render()
