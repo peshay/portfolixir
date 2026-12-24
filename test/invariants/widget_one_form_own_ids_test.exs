@@ -20,7 +20,7 @@ defmodule Portfolixir.Invariants.WidgetOneFormOwnIdsTest do
   # group: :dashboards -- a create takes the count lock (LockTable row 30).
   use PortfolixirWeb.ConnCase, async: true, group: :dashboards
 
-  import Portfolixir.DashboardFixtures, only: [dashboard!: 2, item: 4]
+  import Portfolixir.DashboardFixtures, only: [dashboard!: 2, every_kind_stacked: 0]
 
   import Portfolixir.WorldFixtures,
     only: [
@@ -36,8 +36,6 @@ defmodule Portfolixir.Invariants.WidgetOneFormOwnIdsTest do
   import PortfolixirWeb.PageHelpers, only: [document: 1, open: 2]
 
   alias Portfolixir.Clock
-  alias Portfolixir.Dashboards.Layout
-  alias Portfolixir.Dashboards.Widgets
 
   # A portfolio with cash, a security bought and a dollar account without
   # a rate, so the kinds draw their figures and their notes, not only
@@ -59,35 +57,6 @@ defmodule Portfolixir.Invariants.WidgetOneFormOwnIdsTest do
 
     deposit!(%{portfolio: home.portfolio, cash: dollars.cash}, "250", Date.add(today, -10),
       currency: "USD"
-    )
-  end
-
-  # Every kind in every size a layout may take (`full` is none), in the
-  # registry's order: the grid sizes and the section („Zeile“).
-  defp sized_items do
-    for kind <- Widgets.kinds(),
-        size <- kind.sizes,
-        match?({:ok, _}, Widgets.dimensions(size)),
-        do: {kind.key, size}
-  end
-
-  # The items one under the other, on as many dashboards as the layout's
-  # item and row caps need.
-  defp layouts(items) do
-    Enum.chunk_while(
-      items,
-      {[], 1},
-      fn {kind, size}, {acc, row} ->
-        {:ok, {_w, h}} = Widgets.dimensions(size)
-        item = item(kind, size, 1, row)
-
-        if length(acc) < Layout.max_items() and row + h - 1 <= Layout.max_row() do
-          {:cont, {[item | acc], row + h}}
-        else
-          {:cont, Enum.reverse(acc), {[%{item | "row" => 1}], 1 + h}}
-        end
-      end,
-      fn {acc, _row} -> {:cont, Enum.reverse(acc), {[], 1}} end
     )
   end
 
@@ -148,14 +117,11 @@ defmodule Portfolixir.Invariants.WidgetOneFormOwnIdsTest do
   test "every kind in every size draws one form, under ids of its own", %{conn: conn} do
     seed()
 
-    docs =
-      sized_items()
-      |> layouts()
-      |> Enum.with_index(1)
-      |> Enum.map(fn {layout, n} -> page(conn, n, layout) end)
+    layouts = every_kind_stacked()
+    docs = for {layout, n} <- Enum.with_index(layouts, 1), do: page(conn, n, layout)
 
     tiles = Enum.flat_map(docs, &sized_tiles/1)
-    assert length(tiles) == length(sized_items()), "read #{length(tiles)} tiles"
+    assert length(tiles) == length(Enum.concat(layouts)), "read #{length(tiles)} tiles"
     assert length(tiles) > 30
     assert Enum.count(tiles, &(Floki.attribute(&1, "data-size") == ["row"])) > 15
 

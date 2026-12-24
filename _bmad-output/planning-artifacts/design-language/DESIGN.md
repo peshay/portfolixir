@@ -13520,8 +13520,8 @@ Tax widgets add four links. The whole list is that amendment's.*
   „Allokation“'s switch starting under its title at 393 px; its attack
   takes the underline and sets the switch at the right, and sees both
   named.
-- **`test/invariants/widget_one_form_own_ids_test.exs`**: no registered kind, in
-  any size a layout takes, draws a compact form.
+- **`test/invariants/widget_one_form_own_ids_test.exs`**: no registered
+  kind, in any size a layout takes, draws a compact form.
 - **`test/invariants/css_unused_rules_test.exs`**: no file of the web
   layer and no rule of `app.css` names one.
 - **`test/invariants/widget_foot_links_test.exs`**: every foot link the

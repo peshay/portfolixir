@@ -9,7 +9,7 @@ defmodule Portfolixir.Invariants.WidgetFootLinksTest do
   # group: :dashboards -- a create takes the count lock (LockTable row 30).
   use PortfolixirWeb.ConnCase, async: true, group: :dashboards
 
-  import Portfolixir.DashboardFixtures, only: [dashboard!: 2, item: 4]
+  import Portfolixir.DashboardFixtures, only: [dashboard!: 2, every_kind_stacked: 0]
   import Portfolixir.RegistryAssertions, only: [assert_registry: 3]
   import Portfolixir.TaxFixtures, only: [statement!: 4]
 
@@ -30,8 +30,6 @@ defmodule Portfolixir.Invariants.WidgetFootLinksTest do
   alias Portfolixir.Actor
   alias Portfolixir.Clock
   alias Portfolixir.Crashes
-  alias Portfolixir.Dashboards.Layout
-  alias Portfolixir.Dashboards.Widgets
   alias Portfolixir.LibSource
   alias Portfolixir.Portfolios.Snapshots
   alias Portfolixir.SourceAliases
@@ -367,37 +365,8 @@ defmodule Portfolixir.Invariants.WidgetFootLinksTest do
   # Every kind in every size a layout takes (`full` is none), on as few
   # dashboards as its caps allow, each once its reads have landed.
   defp pages(conn, name) do
-    for {layout, n} <- Enum.with_index(layouts(), 1),
+    for {layout, n} <- Enum.with_index(every_kind_stacked(), 1),
         do: conn |> open("/dashboards/#{dashboard!("#{name} #{n}", layout).id}") |> document()
-  end
-
-  defp layouts do
-    items =
-      for kind <- Widgets.kinds(),
-          size <- kind.sizes,
-          {:ok, {_width, height}} <- [Widgets.dimensions(size)],
-          do: {kind.key, size, height}
-
-    Enum.chunk_while(
-      items,
-      [],
-      fn {kind, size, height}, layout ->
-        row = next_row(layout)
-
-        if length(layout) < Layout.max_items() and row + height - 1 <= Layout.max_row(),
-          do: {:cont, layout ++ [item(kind, size, 1, row)]},
-          else: {:cont, layout, [item(kind, size, 1, 1)]}
-      end,
-      &{:cont, &1, []}
-    )
-  end
-
-  defp next_row([]), do: 1
-
-  defp next_row(layout) do
-    last = List.last(layout)
-    {:ok, {_width, height}} = Widgets.dimensions(last["size"])
-    last["row"] + height
   end
 
   # Each link of the tiles in `docs` that leads to another screen, as

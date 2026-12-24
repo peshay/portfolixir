@@ -27,12 +27,9 @@ defmodule PortfolixirWeb.Browser.WidgetGalleryTest do
   use PortfolixirWeb.ConnCase, async: false, group: :dashboards
 
   import ExUnit.CaptureIO
+  import Portfolixir.DashboardFixtures, only: [dashboard!: 2, every_kind_stacked: 0]
 
   alias Ecto.Adapters.SQL.Sandbox
-  alias Portfolixir.Actor
-  alias Portfolixir.Dashboards
-  alias Portfolixir.Dashboards.Layout
-  alias Portfolixir.Dashboards.Widgets
   alias Portfolixir.Repo
 
   @moduletag :gallery
@@ -85,15 +82,18 @@ defmodule PortfolixirWeb.Browser.WidgetGalleryTest do
   #   its day at 00:00 UTC.
   test "every registered kind in every grid size, light and dark, into docs/assets/widgets",
        %{base_url: base_url} do
+    layouts = every_kind_stacked()
+
     expected =
-      for {kind, size} <- grid_items(), theme <- @themes do
+      for %{"kind" => kind, "size" => size} <- Enum.concat(layouts), theme <- @themes do
         "#{kind}-#{String.downcase(size)}-#{theme}.png"
       end
 
     File.mkdir_p!(@out)
     for stale <- Path.wildcard(Path.join(@out, "*.png")), do: File.rm!(stale)
 
-    ids = Enum.map(dashboards!(), & &1.id)
+    ids =
+      for {layout, n} <- Enum.with_index(layouts, 1), do: dashboard!("Gallery #{n}", layout).id
 
     {output, status} =
       System.cmd(
@@ -121,44 +121,6 @@ defmodule PortfolixirWeb.Browser.WidgetGalleryTest do
     for file <- written do
       assert <<0x89, "PNG", _rest::binary>> = File.read!(Path.join(@out, file)), file
     end
-  end
-
-  # Every kind in every grid size it takes, in the registry's order.
-  defp grid_items do
-    for kind <- Widgets.kinds(),
-        size <- kind.sizes,
-        match?({:ok, _}, Widgets.dimensions(size)),
-        do: {kind.key, size}
-  end
-
-  # The items one under the other, on as many dashboards as the layout's
-  # item and row caps need.
-  defp dashboards! do
-    grid_items()
-    |> Enum.chunk_while(
-      {[], 1},
-      fn {kind, size}, {items, row} ->
-        {:ok, {_w, h}} = Widgets.dimensions(size)
-        item = %{"kind" => kind, "size" => size, "col" => 1, "row" => row}
-
-        if length(items) < Layout.max_items() and row + h - 1 <= Layout.max_row() do
-          {:cont, {[item | items], row + h}}
-        else
-          {:cont, Enum.reverse(items), {[%{item | "row" => 1}], 1 + h}}
-        end
-      end,
-      fn {items, _row} -> {:cont, Enum.reverse(items), {[], 1}} end
-    )
-    |> Enum.with_index(1)
-    |> Enum.map(fn {layout, n} ->
-      {:ok, dashboard} =
-        Dashboards.create_dashboard(Actor.owner_ui(), %{
-          "name" => "Gallery #{n}",
-          "layout" => layout
-        })
-
-      dashboard
-    end)
   end
 
   defp seed! do
