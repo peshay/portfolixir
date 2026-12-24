@@ -12,7 +12,7 @@ defmodule PortfolixirWeb.SecurityPredictionsTabTest do
   import Portfolixir.Assertions, only: [assert_decimal: 3]
   import Portfolixir.WorldFixtures, only: [create_security!: 1, put_quotes!: 2]
   import PortfolixirWeb.ConnCase, only: [api_data: 1]
-  import PortfolixirWeb.PageHelpers, only: [open: 2, text: 1, text: 2]
+  import PortfolixirWeb.PageHelpers, only: [lines: 2, open: 2, text: 1, text: 2]
   import PortfolixirWeb.PreferenceCookieHelpers, only: [put_preference_cookie: 3]
 
   alias Portfolixir.Actor
@@ -274,9 +274,10 @@ defmodule PortfolixirWeb.SecurityPredictionsTabTest do
   #   recorded over the API or MCP." and no timeline.
   # - The line says the calls are newest first, in one sentence (#1435 (4),
   #   L5, board ux-design-2026-11-12-sprint29/06 ⑧), and ends in the ⓘ.
-  # - The ⓘ states permanence, the reading at read in EUR, the staleness
-  #   bound from the read's computation_basis (7 days), price only, and
-  #   that calls are recorded over the API or MCP.
+  # - The ⓘ states permanence, the reading at read in EUR, which close
+  #   counts at either end, the staleness bound from the read's
+  #   computation_basis (7 days), what an excess of exactly 0 is, price only,
+  #   and that calls are recorded over the API or MCP; and nothing else.
   test "the empty tab says how a prediction is recorded and scored", %{conn: conn} do
     security = create_security!(name: "Synthetic Freight Inc", ticker: nil, currency: "USD")
     view = open(conn, "/securities/#{security.id}?tab=predictions")
@@ -290,17 +291,15 @@ defmodule PortfolixirWeb.SecurityPredictionsTabTest do
     assert basis =~ "Recorded predictions on this security, newest first."
     refute basis =~ "None is ever changed or deleted."
 
-    tip = text(view, "[data-role='predictions-basis'] [role='tooltip']")
-
-    for sentence <- [
-          "A prediction stays as it was made: it is never changed, withdrawn or deleted. A corrected prediction is a new one, and both count.",
-          "It is scored at read from stored closes, both sides in EUR at the stored exchange rate of their day; no result is ever stored.",
-          "A close more than 7 days before its date does not count; the prediction then stays unresolved, with its reason, and is never estimated.",
-          "Price return only: distributions count on neither side.",
-          "Predictions are recorded over the API or MCP."
-        ] do
-      assert tip =~ sentence
-    end
+    assert lines(view, "[data-role='predictions-basis'] [role='tooltip']") == [
+             "A prediction stays as it was made: it is never changed, withdrawn or deleted. A corrected prediction is a new one, and both count.",
+             "It is scored at read from stored closes, both sides in EUR at the stored exchange rate of their day; no result is ever stored.",
+             "Start: the last close on or before the day it was made. End: the last on or before the resolution day. It is scored once a close from the resolution day on is in, at the latest 7 days after it.",
+             "A close more than 7 days before its date does not count; the prediction then stays unresolved, with its reason, and is never estimated.",
+             "Excess = return − the benchmark's return. “Outperforms” hits above 0, “underperforms” below 0; exactly 0 misses both. A fixed rate compounds daily; 0 % is the absolute call (rises, falls).",
+             "Price return only: distributions count on neither side.",
+             "Predictions are recorded over the API or MCP."
+           ]
   end
 
   # --- Sprint 26 fix P begin ---
