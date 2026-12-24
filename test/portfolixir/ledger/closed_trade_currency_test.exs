@@ -393,6 +393,8 @@ defmodule Portfolixir.Ledger.ClosedTradeCurrencyTest do
   # - Bought for 1,004.00 EUR at 0.94 CHF a euro and sold for 1,154.90 EUR at
   #   0.95: the trade stays in francs (153.39 to the cent), and the report,
   #   its total and the newest trades read 150.90 EUR, path settlement_legs.
+  # - Read in francs it is the trade's own 153.39, path close_date_rate, not
+  #   the euros it moved at the sale's 0.95.
   # - A round trip booked by hand on both sides converts its 100 CHF at the
   #   sale's day, 100 / 0.95 EUR, path close_date_rate.
   test "a trade that moved cash at two rates reads the cash it moved", %{world: world} do
@@ -447,6 +449,10 @@ defmodule Portfolixir.Ledger.ClosedTradeCurrencyTest do
     assert_decimal(row.realized_base, converted)
     assert row.realized_base_source == :close_date_rate
     assert_decimal(report.summary.realized_total, Decimal.add(converted, "150.90"))
+
+    row = row_of(RealizedGains.report(base_currency: "CHF").trades, imported)
+    assert_decimal(Decimal.round(row.realized_base, 2), "153.39")
+    assert row.realized_base_source == :close_date_rate
   end
 
   # User story (#1198; the ADR-0015 amendment of 2026-10-09, point 3):
