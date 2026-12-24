@@ -75,7 +75,7 @@ A test `use`s a case and imports the functions it needs with `only:`.
 | `tokens/1,2`, `fixture!/2,3`, `long_host/2` | `PortfolixirWeb.CompanionBudget` | What a news read costs the agent on the companion's text, the file the companion's tests measure it by, a host as long as a name holds. |
 | `rss/1`, `serve/1` | `Portfolixir.NewsFixtures` | A feed's body, and the answer to the fetcher. |
 | `label_body/1,2`, `story_of!/1`, `hours_ago/2` | `Portfolixir.NewsFixtures` | A label as a labeller sends it, the story that holds a link, a time before another. |
-| `serve/1`, `block/1`, `hash/1`, `timestamp/1`, `suffix/1` | `Portfolixir.EsploraFixtures` | A synthetic chain behind the chain source's address. |
+| `serve/1`, `requested/0`, `block/1`, `hash/1`, `timestamp/1`, `suffix/1` | `Portfolixir.EsploraFixtures` | A synthetic chain behind the chain source's address, and the requests it got. |
 | `crash_world!/0`, `bear_market_world!/0`, `manual_window!/3` | `Portfolixir.CrashFixtures` | A crash benchmark with three falls and the securities that fell with it; one with four falls since 2020, two holdings in a view and a security never held; a window stored by hand. |
 | `synthetic_cycle_coin!/1`, `chain_state!/2`, `recent_shift/1` | `Portfolixir.CycleFixtures` | A coin with halving cycles. |
 | `png/0`, `jpeg/0`, `webp/0`, `logo_dir!/0`, `store_logo!/0`, `stub_logo_lookup!/1` | `Portfolixir.LogoFixtures` | An image, the first bytes of the two other types, a folder for logos, a logo the app serves, the logo lookup answered by a stub. |

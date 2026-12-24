@@ -58,14 +58,6 @@ defmodule Portfolixir.Chains.ReaderTest do
   defp entries_since(mark),
     do: Repo.all(from(e in JournalEntry, where: e.id > ^mark, order_by: e.id))
 
-  defp requested do
-    receive do
-      {:esplora, host, path} -> [{host, suffix(path)} | requested()]
-    after
-      0 -> []
-    end
-  end
-
   defp date_of(unix), do: unix |> DateTime.from_unix!() |> DateTime.to_date()
 
   # A block answer of the synthetic chain with another timestamp.

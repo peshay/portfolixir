@@ -17,7 +17,7 @@ defmodule PortfolixirWeb.SecurityHalvingChainFormTest do
 
   import Phoenix.LiveViewTest
   import Portfolixir.CycleFixtures
-  import Portfolixir.EsploraFixtures, only: [serve: 1]
+  import Portfolixir.EsploraFixtures, only: [requested: 0, serve: 1]
   import Portfolixir.WorldFixtures, only: [create_security!: 1]
   import PortfolixirWeb.ConnCase, only: [api_data: 1]
   import PortfolixirWeb.PageHelpers, only: [text: 2, texts: 2]
@@ -336,7 +336,7 @@ defmodule PortfolixirWeb.SecurityHalvingChainFormTest do
     render_async(view)
 
     assert_received {:esplora, "mempool.space", _path}
-    flush()
+    _ = requested()
 
     assert has_element?(
              view,
@@ -422,13 +422,5 @@ defmodule PortfolixirWeb.SecurityHalvingChainFormTest do
            )
 
     assert has_element?(chart, "button[phx-value-range='CYCLE'].is-active")
-  end
-
-  defp flush do
-    receive do
-      {:esplora, _host, _path} -> flush()
-    after
-      0 -> :ok
-    end
   end
 end

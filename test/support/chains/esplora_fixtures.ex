@@ -57,6 +57,18 @@ defmodule Portfolixir.EsploraFixtures do
     end)
   end
 
+  @doc """
+  The requests asked since the last call, oldest first: each a host and the
+  path after its base, as `suffix/1` gives it.
+  """
+  def requested do
+    receive do
+      {:esplora, host, path} -> [{host, suffix(path)} | requested()]
+    after
+      0 -> []
+    end
+  end
+
   defp answer(conn, fun) when is_function(fun, 1), do: fun.(conn)
   defp answer(conn, {:status, status}), do: Plug.Conn.send_resp(conn, status, "")
   defp answer(conn, {:chain, tip}), do: answer(conn, {:chain, tip, %{}})

@@ -153,7 +153,7 @@ defmodule Portfolixir.ChainsTest do
     assert entry.run == %{status: :ok, host: "mempool.space", tip: @tip, securities: 1}
     assert entry.health.last_ok_at == @now
     assert_received {:esplora, "mempool.space", _path}
-    flush()
+    _ = requested()
 
     soon = DateTime.add(@now, 260)
     assert Chains.refresh("bitcoin", now: soon) == {:error, {:too_soon, 340}}
@@ -254,13 +254,5 @@ defmodule Portfolixir.ChainsTest do
        genesis_checked: true,
        attempts: []
      }}
-  end
-
-  defp flush do
-    receive do
-      {:esplora, _host, _path} -> flush()
-    after
-      0 -> :ok
-    end
   end
 end

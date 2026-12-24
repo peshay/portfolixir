@@ -24,14 +24,6 @@ defmodule Portfolixir.Chains.EsploraOwnUrlTest do
 
   defp read, do: Esplora.read(&[&1, &1 - 2016], now: @now)
 
-  defp requested do
-    receive do
-      {:esplora, host, path} -> [{host, suffix(path)} | requested()]
-    after
-      0 -> []
-    end
-  end
-
   # User story:
   # As the operator who runs an own mempool or Esplora instance,
   # I want PORTFOLIXIR_BITCOIN_ESPLORA_URL to replace both public sources,
@@ -40,22 +32,36 @@ defmodule Portfolixir.Chains.EsploraOwnUrlTest do
   # Acceptance criteria:
   # - With the own URL set, only its host is asked; neither mempool.space
   #   nor blockstream.info is, not even when the own host fails.
-  # - A trailing slash on the URL changes nothing.
-  # - A plain-http URL, one with userinfo, or one whose host resolves to a
-  #   private or loopback address is refused with `url_not_allowed:<reason>`
-  #   and makes no request at all.
+  # - A trailing slash on the URL changes nothing. No dot segment, encoded
+  #   slash, `@` in the path, port or upper case leads to another host.
+  # - A URL the policy refuses fails the run with `url_not_allowed:<reason>`
+  #   and makes no request at all. Which URLs those are is esplora_test.exs
+  #   and test/portfolixir/net/url_policy_test.exs.
   describe "the operator's own URL replaces both sources" do
     test "only the own host is asked", %{saved: saved} do
-      configure(saved, own_url: "https://node.example.com/esplora/")
-      serve(%{"node.example.com" => {:chain, @tip}, "mempool.space" => {:chain, @tip}})
+      as_given = [
+        "https://node.example.com:8443/api",
+        "https://node.example.com/api/../../x",
+        "https://node.example.com/%2e%2e/%2fapi",
+        "https://node.example.com/api/@elsewhere.example.com",
+        "https://NODE.Example.COM/api"
+      ]
 
-      assert {:ok, reading} = read()
-      assert reading.source == :own
-      assert reading.host == "node.example.com"
-      assert reading.base == "https://node.example.com/esplora"
-      assert reading.tip == @tip
+      for {url, base} <- [
+            {"https://node.example.com/esplora/", "https://node.example.com/esplora"}
+            | Enum.map(as_given, &{&1, &1})
+          ] do
+        configure(saved, own_url: url)
+        serve(%{"node.example.com" => {:chain, @tip}, "NODE.Example.COM" => {:chain, @tip}})
 
-      assert Enum.all?(requested(), &match?({"node.example.com", _}, &1))
+        assert {:ok, %{source: :own, base: ^base, tip: @tip, attempts: []} = reading} = read(),
+               url
+
+        assert {url, String.downcase(reading.host)} == {url, "node.example.com"}
+
+        hosts = for {host, _path} <- requested(), uniq: true, do: String.downcase(host)
+        assert {url, hosts} == {url, ["node.example.com"]}
+      end
     end
 
     test "a failing own host has no fallback", %{saved: saved} do
@@ -71,29 +77,26 @@ defmodule Portfolixir.Chains.EsploraOwnUrlTest do
       assert requested() == [{"node.example.com", "blocks/tip/height"}]
     end
 
-    for {url, code} <- [
-          {"http://node.example.com/api", "url_not_allowed:scheme"},
-          {"https://internal.test/api", "url_not_allowed:private_address"},
-          {"https://loopback.test/api", "url_not_allowed:private_address"},
-          {"https://192.168.1.20/api", "url_not_allowed:private_address"},
-          {"https://v6loopback.test/api", "url_not_allowed:private_address"},
-          {"https://user:secret@node.example.com/api", "url_not_allowed:userinfo"}
-        ] do
-      test "#{url} is refused before any request", %{saved: saved} do
-        configure(saved, own_url: unquote(url))
+    test "a refused own URL makes no request", %{saved: saved} do
+      for {url, host, code} <- [
+            {"http://node.example.com/api", "node.example.com", "url_not_allowed:scheme"},
+            {"https://user:secret@node.example.com/api", "node.example.com",
+             "url_not_allowed:userinfo"},
+            {"https://internal.test/api", "internal.test", "url_not_allowed:private_address"},
+            {"https://192.168.1.20/api", "192.168.1.20", "url_not_allowed:private_address"},
+            {"https://node.example.com/api?x=1", "node.example.com", "url_not_allowed:query"}
+          ] do
+        configure(saved, own_url: url)
 
-        serve(%{
-          "internal.test" => {:chain, @tip},
-          "loopback.test" => {:chain, @tip},
-          "node.example.com" => {:chain, @tip},
-          "mempool.space" => {:chain, @tip},
-          "blockstream.info" => {:chain, @tip}
-        })
+        serve(
+          Map.new(
+            [host, "mempool.space", "blockstream.info"],
+            &{&1, {:chain, @tip}}
+          )
+        )
 
-        host = URI.parse(unquote(url)).host
-
-        assert read() == {:error, [%{source: :own, host: host, error: unquote(code)}]}
-        assert requested() == []
+        assert read() == {:error, [%{source: :own, host: host, error: code}]}
+        assert {url, requested()} == {url, []}
       end
     end
   end
@@ -109,6 +112,10 @@ defmodule Portfolixir.Chains.EsploraOwnUrlTest do
   # - A default source configured with a host its allow-list does not name
   #   is refused as `url_not_allowed:host_not_allowed`, with no request, and
   #   the fallback is asked.
+  # - Only the own source may carry `:any`, narrowed to the own URL's host;
+  #   another configured source with it reaches nothing.
+  # - The own source comes from the environment's URL alone: a configured
+  #   source of that name raises before any request.
   describe "each source reaches only its registered host" do
     test "a base on a host the allow-list does not name makes no request", %{saved: saved} do
       configure(saved,
@@ -132,6 +139,27 @@ defmodule Portfolixir.Chains.EsploraOwnUrlTest do
              ]
 
       refute Enum.any?(requested(), &match?({"api.llm-vendor.example", _}, &1))
+    end
+
+    test "only the own URL may carry :any; another source with :any reaches nothing",
+         %{saved: saved} do
+      configure(saved,
+        sources: [extra: "https://api.llm-vendor.example/v1"],
+        allowed_hosts: Map.put(saved[:allowed_hosts], :extra, :any)
+      )
+
+      serve(%{"api.llm-vendor.example" => {:chain, @tip}})
+
+      assert {:error, [%{source: :extra, error: "url_not_allowed:host_not_allowed"}]} = read()
+      assert requested() == []
+    end
+
+    test "a configured source named :own raises before any request", %{saved: saved} do
+      configure(saved, sources: [own: "https://api.llm-vendor.example/v1"])
+      serve(%{"api.llm-vendor.example" => {:chain, @tip}})
+
+      assert_raise ArgumentError, ~r/PORTFOLIXIR_BITCOIN_ESPLORA_URL only/, fn -> read() end
+      assert requested() == []
     end
   end
 
