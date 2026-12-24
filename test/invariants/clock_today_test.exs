@@ -48,6 +48,39 @@ defmodule Portfolixir.Invariants.ClockTodayTest do
     end
   end
 
+  # User story (ADR-0056 §8 and D6: an entry's `as_of` is the story's
+  # publication day "on the instance's calendar"):
+  # As the operator who keeps a story published late in the evening,
+  # I want the news layer to read an instant's day where my instance runs,
+  # so that the entry is not dated a day before I could read it.
+  #
+  # Acceptance criteria:
+  # - No module of the news layer cuts a timestamp, stored in UTC, to its
+  #   date; the day comes from `Portfolixir.Clock.local_date/1`, whose zone
+  #   clock_test.exs holds. A run in UTC, as CI's, reads the same day either
+  #   way, so the source is asked and not an entry.
+  test "the news layer reads no instant's day in UTC" do
+    offenders =
+      for path <- ["lib/portfolixir/news.ex" | Path.wildcard("lib/portfolixir/news/**/*.ex")],
+          line <- utc_day_cuts(LibSource.read!(path)) do
+        "#{path}:#{line}"
+      end
+
+    assert offenders == [],
+           "Read an instant's day through Portfolixir.Clock.local_date/1 (ADR-0056 D6):\n" <>
+             Enum.join(offenders, "\n")
+
+    assert utc_day_cuts("""
+           defmodule A do
+             @doc "DateTime.to_date/1"
+             def x(at), do: DateTime.to_date(at)
+             def y(at), do: at |> DateTime.to_naive() |> NaiveDateTime.to_date()
+             def z(times), do: Enum.map(times, &DateTime.to_date/1)
+             def w(at), do: Clock.local_date(at)
+           end
+           """) == [3, 4, 5]
+  end
+
   test "the scan finds the day in UTC in each form, and no other day" do
     forms = [
       {"the call", "def x, do: Date.utc_today()"},
@@ -102,6 +135,14 @@ defmodule Portfolixir.Invariants.ClockTodayTest do
 
     found = for {form, code} <- others, utc_days("defmodule A do\n  #{code}\nend") != [], do: form
     assert found == []
+  end
+
+  # The lines on which `source` cuts any instant to its day in UTC.
+  defp utc_day_cuts(source) do
+    for {{:., _, [{:__aliases__, _, [module]}, :to_date]}, meta, _args}
+        when module in [:DateTime, :NaiveDateTime] <-
+          source |> SourceAliases.resolve() |> LibSource.nodes(),
+        do: meta[:line]
   end
 
   # A HEEx template is a string to the parser; its expressions are scanned as
