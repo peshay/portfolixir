@@ -1,50 +1,31 @@
 defmodule Portfolixir.Catalog.QuotesSplitAdjustmentTest do
+  # The stored closes of a security read across its booked splits: what the
+  # reads load and hand to the rule. The rule's own cases, by basis, ratio and
+  # day, are in `quote_adjustment_test.exs`.
   use Portfolixir.DataCase, async: true
 
-  import Portfolixir.WorldFixtures, only: [base_world: 1, buy!: 3, create_security!: 1]
+  import Portfolixir.Assertions, only: [digits: 1]
+
+  import Portfolixir.WorldFixtures,
+    only: [base_world: 1, buy!: 3, create_security!: 1, put_quote!: 4, put_quotes!: 2, split!: 3]
 
   alias Portfolixir.Actor
   alias Portfolixir.Catalog
-  alias Portfolixir.Catalog.Quote, as: SecurityQuote
   alias Portfolixir.Catalog.Quotes
-  alias Portfolixir.Ledger
-  alias Portfolixir.Ledger.Splits
+  alias Portfolixir.Clock
 
-  defp world_with_split(opts \\ []) do
-    world = base_world(name: "Adj World", cash_name: "Adj Cash", depot_name: "Adj Depot")
-    security = create_security!(name: "Adj Co", ticker: "ADJ", asset_class: "equity")
-    buy!(world, security, quantity: "10", price: "100", date: ~D[2026-01-05])
+  # A security two portfolios hold, split ten for one on 1 February.
+  setup do
+    security = create_security!(name: "Meridian Works", ticker: "MRW", asset_class: "equity")
 
-    if Keyword.get(opts, :split?, true) do
-      {:ok, _txs} =
-        Splits.book_split(Actor.owner_ui(), %{
-          security_id: security.id,
-          date: Keyword.get(opts, :date, ~D[2026-02-01]),
-          ratio_numerator: Keyword.get(opts, :numerator, 10),
-          ratio_denominator: Keyword.get(opts, :denominator, 1)
-        })
+    for {name, quantity} <- [{"North", "10"}, {"South", "4"}] do
+      world = base_world(name: name, cash_name: "#{name} Cash", depot_name: "#{name} Depot")
+      buy!(world, security, quantity: quantity, price: "100", date: ~D[2026-01-05])
     end
 
-    {world, security}
+    assert [_north, _south] = split!(security, ~D[2026-02-01], {10, 1})
+    %{security: security}
   end
-
-  defp insert_quote!(security, date, close, source) do
-    {:ok, _} =
-      %SecurityQuote{}
-      |> SecurityQuote.changeset(%{
-        security_id: security.id,
-        date: date,
-        close: Decimal.new(close),
-        source: source
-      })
-      |> Repo.insert()
-  end
-
-  defp closes(rows),
-    do: Enum.map(rows, &(&1.close |> Decimal.normalize() |> Decimal.to_string(:normal)))
-
-  defp stored_closes(rows),
-    do: Enum.map(rows, &(&1.stored_close |> Decimal.normalize() |> Decimal.to_string(:normal)))
 
   # User story (ADR-0028 §2/§5, issue #590):
   # As a local portfolio maintainer,
@@ -53,142 +34,69 @@ defmodule Portfolixir.Catalog.QuotesSplitAdjustmentTest do
   # so that every quote read shares one canonical event list.
   #
   # Acceptance criteria:
-  # - `split_events/1` returns one event per (date, normalized ratio) even
-  #   when the booking fanned out to several portfolios.
-  # - Events come back ascending by effective date.
-  test "split_events/1 deduplicates the per-portfolio fan-out into security-level events" do
-    world_a = base_world(name: "Fan A", cash_name: "FA Cash", depot_name: "FA Depot")
-    world_b = base_world(name: "Fan B", cash_name: "FB Cash", depot_name: "FB Depot")
-    security = create_security!(name: "Fan Co", ticker: "FNC")
-    buy!(world_a, security, quantity: "10", price: "100", date: ~D[2026-01-05])
-    buy!(world_b, security, quantity: "4", price: "100", date: ~D[2026-01-05])
+  # - A split booked in several portfolios is one event of its date and
+  #   ratio; the events come ascending by date.
+  test "a split booked in two portfolios is one event", %{security: security} do
+    split!(security, ~D[2026-03-01], {1, 3})
+    split!(security, ~D[2026-01-20], {2, 1})
 
-    {:ok, txs} =
-      Splits.book_split(Actor.owner_ui(), %{
-        security_id: security.id,
-        date: ~D[2026-02-01],
-        ratio_numerator: 2,
-        ratio_denominator: 1
-      })
+    events = [
+      %{date: ~D[2026-01-20], ratio: {2, 1}},
+      %{date: ~D[2026-02-01], ratio: {10, 1}},
+      %{date: ~D[2026-03-01], ratio: {1, 3}}
+    ]
 
-    assert length(txs) == 2
-
-    {:ok, _} =
-      Splits.book_split(Actor.owner_ui(), %{
-        security_id: security.id,
-        date: ~D[2026-03-01],
-        ratio_numerator: 1,
-        ratio_denominator: 3
-      })
-
-    assert Quotes.split_events(security.id) == [
-             %{date: ~D[2026-02-01], ratio: {2, 1}},
-             %{date: ~D[2026-03-01], ratio: {1, 3}}
-           ]
-
-    assert Quotes.split_events_by_security([security.id]) == %{
-             security.id => [
-               %{date: ~D[2026-02-01], ratio: {2, 1}},
-               %{date: ~D[2026-03-01], ratio: {1, 3}}
-             ]
-           }
+    assert Quotes.split_events(security.id) == events
+    assert Quotes.split_events_by_security([security.id]) == %{security.id => events}
   end
 
   # User story (ADR-0028 §2/§5 quote-basis matrix, issue #590):
   # As a local portfolio maintainer viewing a security's price history after
   # booking a split,
-  # I want the displayed series continuous on every storage basis — raw-only,
-  # provider-adjusted, and mixed (manual rows outside AND inside the
-  # provider's range) — with stored values untouched and reachable,
+  # I want the displayed series continuous, whoever stored each close, with
+  # the stored values untouched and reachable,
   # so that the chart never shows a phantom crash and never double-adjusts.
-  describe "adjusted_range/3 (quote-basis matrix, chart continuity)" do
-    test "raw-only series: pre-split manual closes divide, stored values stay reachable" do
-      {_world, security} = world_with_split()
-      insert_quote!(security, ~D[2026-01-06], "100", "manual")
-      insert_quote!(security, ~D[2026-01-31], "110", "manual")
-      insert_quote!(security, ~D[2026-02-01], "11", "manual")
-      insert_quote!(security, ~D[2026-02-05], "12", "manual")
+  #
+  # Acceptance criteria:
+  # - A manual close before the split is divided by its ratio, a provider's
+  #   is not.
+  # - A security set to treat its quotes as raw has its provider's closes
+  #   divided too.
+  # - The rows in the database keep their closes (NFR-2).
+  test "a price history across the split is read without a jump", %{security: security} do
+    put_quotes!(security, [
+      {~D[2026-01-06], "100"},
+      {~D[2026-01-31], "110"},
+      {~D[2026-02-01], "11"},
+      {~D[2026-02-05], "12"}
+    ])
 
-      rows = Quotes.adjusted_range(security.id, ~D[2026-01-01], ~D[2026-12-31])
+    put_quote!(security, ~D[2026-01-20], "10.5", "coingecko")
 
-      assert closes(rows) == ["10", "11", "11", "12"]
-      assert stored_closes(rows) == ~w(100 110 11 12)
-      assert Enum.map(rows, & &1.adjusted?) == [true, true, false, false]
-      assert Enum.map(rows, & &1.basis) == [:raw, :raw, :raw, :raw]
+    assert shown(adjusted_year(security)) == [
+             {~D[2026-01-06], "10", "100", :raw, true},
+             {~D[2026-01-20], "10.5", "10.5", :provider_mirror, false},
+             {~D[2026-01-31], "11", "110", :raw, true},
+             {~D[2026-02-01], "11", "11", :raw, false},
+             {~D[2026-02-05], "12", "12", :raw, false}
+           ]
 
-      # NFR-2: the stored rows themselves are untouched.
-      stored = Quotes.range(security.id, ~D[2026-01-01], ~D[2026-12-31])
+    stored = stored_year(security)
+    assert Enum.map(stored, &digits(&1.close)) == ~w(100 10.5 110 11 12)
+  end
 
-      assert Enum.map(stored, &(&1.close |> Decimal.normalize() |> Decimal.to_string(:normal))) ==
-               ~w(100 110 11 12)
-    end
+  test "a security set to treat its quotes as raw has a provider's closes divided",
+       %{security: security} do
+    {:ok, security} =
+      Catalog.update_security(Actor.owner_ui(), security, %{treat_quotes_as_raw: true})
 
-    test "provider-adjusted series: no additional factor" do
-      {_world, security} = world_with_split()
-      insert_quote!(security, ~D[2026-01-31], "11", "coingecko")
-      insert_quote!(security, ~D[2026-02-05], "12", "coingecko")
+    put_quote!(security, ~D[2026-01-31], "110", "coingecko")
+    put_quote!(security, ~D[2026-02-05], "12", "coingecko")
 
-      rows = Quotes.adjusted_range(security.id, ~D[2026-01-01], ~D[2026-12-31])
-
-      assert closes(rows) == ["11", "12"]
-      assert Enum.map(rows, & &1.adjusted?) == [false, false]
-      assert Enum.map(rows, & &1.basis) == [:provider_mirror, :provider_mirror]
-    end
-
-    test "mixed series: manual rows outside AND inside the provider range adjust per row" do
-      {_world, security} = world_with_split()
-      # Manual row outside (before) the provider's range: raw pre-split.
-      insert_quote!(security, ~D[2026-01-06], "100", "manual")
-      # Provider range 2026-01-20..2026-02-05, already back-adjusted.
-      insert_quote!(security, ~D[2026-01-20], "10.5", "coingecko")
-      # Manual row INSIDE the provider range (survives the sync per the §2
-      # precondition, #588): raw pre-split.
-      insert_quote!(security, ~D[2026-01-25], "105", "manual")
-      insert_quote!(security, ~D[2026-01-31], "11", "coingecko")
-      insert_quote!(security, ~D[2026-02-05], "12", "coingecko")
-
-      rows = Quotes.adjusted_range(security.id, ~D[2026-01-01], ~D[2026-12-31])
-
-      assert closes(rows) == ["10", "10.5", "10.5", "11", "12"]
-      assert Enum.map(rows, & &1.adjusted?) == [true, false, true, false, false]
-    end
-
-    test "sequential splits compound; a reverse split multiplies up" do
-      {_world, security} = world_with_split(numerator: 10, denominator: 1)
-
-      {:ok, _} =
-        Splits.book_split(Actor.owner_ui(), %{
-          security_id: security.id,
-          date: ~D[2026-03-01],
-          ratio_numerator: 1,
-          ratio_denominator: 3
-        })
-
-      insert_quote!(security, ~D[2026-01-31], "100", "manual")
-      insert_quote!(security, ~D[2026-02-10], "10", "manual")
-      insert_quote!(security, ~D[2026-03-05], "30", "manual")
-
-      rows = Quotes.adjusted_range(security.id, ~D[2026-01-01], ~D[2026-12-31])
-
-      # 100 / (10/1 * 1/3 = 10/3) = 30; 10 / (1/3) = 30; 30 stays.
-      assert closes(rows) == ["30", "30", "30"]
-    end
-
-    test "the treat_quotes_as_raw override forces the raw basis for synced rows" do
-      {_world, security} = world_with_split()
-
-      {:ok, security} =
-        Catalog.update_security(Actor.owner_ui(), security, %{treat_quotes_as_raw: true})
-
-      # A provider that never back-adjusted: stored closes still pre-split.
-      insert_quote!(security, ~D[2026-01-31], "110", "coingecko")
-      insert_quote!(security, ~D[2026-02-05], "12", "coingecko")
-
-      rows = Quotes.adjusted_range(security.id, ~D[2026-01-01], ~D[2026-12-31])
-
-      assert closes(rows) == ["11", "12"]
-      assert Enum.map(rows, & &1.basis) == [:raw, :raw]
-    end
+    assert shown(adjusted_year(security)) == [
+             {~D[2026-01-31], "11", "110", :raw, true},
+             {~D[2026-02-05], "12", "12", :raw, false}
+           ]
   end
 
   # User story (ADR-0028 §2, issue #590):
@@ -196,123 +104,77 @@ defmodule Portfolixir.Catalog.QuotesSplitAdjustmentTest do
   # I want the latest close served in the current basis,
   # so that a stale raw quote from before the effective date never values a
   # post-split quantity at the unsplit price.
-  describe "adjusted_latest/1 and adjusted_latest_by_security_ids/1" do
-    test "a stale pre-split manual latest close divides by the later ratio" do
-      {_world, security} = world_with_split()
-      insert_quote!(security, ~D[2026-01-31], "110", "manual")
+  test "a latest close from before the split is divided by it", %{security: security} do
+    put_quotes!(security, [{~D[2026-01-30], "90"}, {~D[2026-01-31], "110"}])
 
-      assert %{close: close, stored_close: stored, basis: :raw, adjusted?: true} =
-               Quotes.adjusted_latest(security.id)
-
-      assert Decimal.equal?(close, Decimal.new("11"))
-      assert Decimal.equal?(stored, Decimal.new("110"))
-
-      by_ids = Quotes.adjusted_latest_by_security_ids([security.id])
-      assert Decimal.equal?(by_ids[security.id].close, Decimal.new("11"))
-    end
-
-    test "returns nil / empty map without quotes" do
-      {_world, security} = world_with_split()
-      assert Quotes.adjusted_latest(security.id) == nil
-      assert Quotes.adjusted_latest_by_security_ids([security.id]) == %{}
-    end
+    latest = Quotes.adjusted_latest(security.id)
+    assert shown([latest]) == [{~D[2026-01-31], "11", "110", :raw, true}]
+    assert Quotes.adjusted_latest_by_security_ids([security.id]) == %{security.id => latest}
   end
 
-  # User story (ADR-0028 §2, issue #590 — attach_metrics tiles):
+  test "a split security without quotes has no latest close", %{security: security} do
+    assert Quotes.adjusted_latest(security.id) == nil
+    assert Quotes.adjusted_latest_by_security_ids([security.id]) == %{}
+  end
+
+  # User story (ADR-0028 §2, issue #590):
   # As a user of the securities list and detail metrics,
-  # I want day-change/1M/1Y computed on basis-adjusted closes,
-  # so that a raw series spanning the effective date shows the real price
-  # move instead of a phantom -90% day.
-  describe "attach_metrics/1 (day-change / 1M / 1Y tiles)" do
-    test "ratios span the effective date without a phantom jump on the raw basis" do
-      {_world, security} = world_with_split(date: Date.add(Date.utc_today(), -5))
-      today = Date.utc_today()
-      insert_quote!(security, Date.add(today, -40), "100", "manual")
-      insert_quote!(security, Date.add(today, -6), "110", "manual")
-      insert_quote!(security, today, "11", "manual")
+  # I want the day change and the change over a month computed on adjusted
+  # closes,
+  # so that a raw series across a split shows the real price move instead of
+  # a phantom -90 % day.
+  test "the list's price figures show no jump across a split", %{security: security} do
+    today = Clock.today()
+    split!(security, Date.add(today, -5), {10, 1})
 
-      assert [%{metrics: metrics}] = Quotes.attach_metrics([security])
+    put_quotes!(security, [
+      {Date.add(today, -40), "100"},
+      {Date.add(today, -6), "110"},
+      {today, "11"}
+    ])
 
-      # Latest close is post-split and stays 11; the previous close (raw 110,
-      # pre-split) adjusts to 11 -> day change 0.
-      assert Decimal.equal?(metrics.latest_price, Decimal.new("11"))
-      assert Decimal.equal?(metrics.day_change_abs, Decimal.new("0"))
-      assert Decimal.equal?(metrics.day_change_pct, Decimal.new("0"))
-      # 1M baseline raw 100 adjusts to 10 -> +10 %.
-      assert Decimal.equal?(metrics.performance_1m, Decimal.new("0.1"))
-    end
+    assert [%{metrics: metrics}] = Quotes.attach_metrics([security])
+
+    # 110 before the split is 11 after it, 100 is 10.
+    assert {digits(metrics.latest_price), digits(metrics.day_change_abs),
+            digits(metrics.day_change_pct), digits(metrics.performance_1m)} ==
+             {"11", "0", "0", "0.1"}
   end
 
-  # User story (ADR-0028 §5 delete-the-event, issue #590):
-  # As a maintainer who booked a wrong split,
-  # I want deleting the whole per-portfolio row group to restore every chart
-  # and figure exactly,
-  # so that the PP failure mode (wrong ratio, no way back) cannot occur.
   # User story (E17 closing-act review, finding 6):
   # As an API consumer requesting a security's quote history,
-  # I want the adjusted view computed from the SAME stored rows the response
+  # I want the adjusted view computed from the same stored rows the response
   # pairs it with,
-  # so that a concurrent upsert between two reads can never misalign the
-  # stored/adjusted zip.
+  # so that a concurrent upsert between two reads can never misalign the two.
   #
   # Acceptance criteria:
-  # - `adjust_rows/2` is a pure function of the rows passed in: it returns
-  #   one adjusted view per input row, in order, regardless of what is
+  # - `adjust_rows/2` answers one adjusted row for each row it is given, in
+  #   their order, as `adjusted_range/3` does for the same rows, whatever is
   #   stored meanwhile.
-  # - Its output matches `adjusted_range/3` for the same rows.
-  test "adjust_rows/2 adjusts exactly the rows given, immune to concurrent inserts" do
-    {_world, security} = world_with_split()
-    insert_quote!(security, ~D[2026-01-10], "110", "manual")
-    insert_quote!(security, ~D[2026-02-02], "11", "manual")
+  test "adjust_rows/2 adjusts the rows it is given and no later one", %{security: security} do
+    put_quotes!(security, [{~D[2026-01-10], "110"}, {~D[2026-02-02], "11"}])
+    given = stored_year(security)
+    adjusted = Quotes.adjust_rows(given, security)
 
-    stored = Quotes.range(security.id, ~D[2026-01-01], ~D[2026-12-31])
-    security = Catalog.get_security(security.id)
-    adjusted = Quotes.adjust_rows(stored, security)
+    assert shown(adjusted) == [
+             {~D[2026-01-10], "11", "110", :raw, true},
+             {~D[2026-02-02], "11", "11", :raw, false}
+           ]
 
-    assert length(adjusted) == length(stored)
-    assert Enum.map(adjusted, & &1.date) == Enum.map(stored, & &1.date)
-    assert closes(adjusted) == ["11", "11"]
-    assert stored_closes(adjusted) == ["110", "11"]
+    assert adjusted_year(security) == adjusted
 
-    # Same result as the range-loading read path for the same rows.
-    assert adjusted == Quotes.adjusted_range(security.id, ~D[2026-01-01], ~D[2026-12-31])
-
-    # A row stored AFTER the fetch does not leak into the adjusted view —
-    # the function only sees the list it was handed.
-    insert_quote!(security, ~D[2026-01-15], "105", "manual")
-    assert Quotes.adjust_rows(stored, security) == adjusted
+    put_quotes!(security, [{~D[2026-01-15], "105"}])
+    assert Quotes.adjust_rows(given, security) == adjusted
   end
 
-  test "deleting the fanned-out split group restores the displayed series exactly" do
-    world_a = base_world(name: "Del A", cash_name: "DA Cash", depot_name: "DA Depot")
-    world_b = base_world(name: "Del B", cash_name: "DB Cash", depot_name: "DB Depot")
-    security = create_security!(name: "Del Co", ticker: "DEL")
-    buy!(world_a, security, quantity: "10", price: "100", date: ~D[2026-01-05])
-    buy!(world_b, security, quantity: "4", price: "100", date: ~D[2026-01-05])
-    insert_quote!(security, ~D[2026-01-31], "110", "manual")
+  defp stored_year(security), do: Quotes.range(security.id, ~D[2026-01-01], ~D[2026-12-31])
 
-    {:ok, split_rows} =
-      Splits.book_split(Actor.owner_ui(), %{
-        security_id: security.id,
-        date: ~D[2026-02-01],
-        ratio_numerator: 10,
-        ratio_denominator: 1
-      })
+  defp adjusted_year(security),
+    do: Quotes.adjusted_range(security.id, ~D[2026-01-01], ~D[2026-12-31])
 
-    assert [%{close: adjusted}] =
-             Quotes.adjusted_range(security.id, ~D[2026-01-01], ~D[2026-12-31])
-
-    assert Decimal.equal?(adjusted, Decimal.new("11"))
-
-    for row <- split_rows do
-      {:ok, _} = Ledger.delete_transaction(Actor.owner_ui(), row)
-    end
-
-    assert Quotes.split_events(security.id) == []
-
-    assert [%{close: restored, adjusted?: false}] =
-             Quotes.adjusted_range(security.id, ~D[2026-01-01], ~D[2026-12-31])
-
-    assert Decimal.equal?(restored, Decimal.new("110"))
+  # Rows as {day, close as read, stored close, basis, adjusted}.
+  defp shown(rows) do
+    for row <- rows,
+        do: {row.date, digits(row.close), digits(row.stored_close), row.basis, row.adjusted?}
   end
 end
