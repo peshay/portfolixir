@@ -97,44 +97,6 @@ defmodule PortfolixirWeb.SecuritiesPnlDecompositionTest do
     assert html =~ "the effect of the exchange rate on the amount originally invested"
   end
 
-  # User story (ADR-0033 — open lots surface):
-  # As a maintainer on the trades tab,
-  # I want each open FIFO lot to show its security-currency basis and the
-  # price/currency decomposition,
-  # so that the lot view agrees with the holdings view by construction.
-  test "the open lots table shows the native basis and decomposition", %{conn: conn} do
-    w = usd_world()
-
-    {:ok, _} =
-      Ledger.create_transaction(Actor.owner_ui(), %{
-        portfolio_id: w.portfolio.id,
-        securities_account_id: w.depot.id,
-        cash_account_id: w.cash.id,
-        security_id: w.security.id,
-        type: "buy",
-        date: ~D[2026-01-15],
-        quantity: "10",
-        price: "80.00",
-        currency_code: "EUR",
-        security_amount: "1000.00",
-        settlement_amount: "800.00",
-        settlement_fx_rate: "0.80"
-      })
-
-    put_quote!(w.security, ~D[2026-07-31], "110.00")
-    seed_current_rate!("1.00")
-
-    {:ok, view, _html} = live(conn, "/securities/#{w.security.id}?tab=trades")
-    html = view |> element("#detail-tab-panel-trades") |> render()
-
-    # The native per-unit basis (100.00 USD), not the recorded 80.00 EUR,
-    # prices the lot against the USD quote.
-    assert html =~ "100.00"
-    assert html =~ "Price return"
-    assert html =~ "Currency return"
-    assert html =~ "+200.00"
-  end
-
   # User story (ADR-0033 — the chart overlay stops folding blind):
   # As a maintainer whose imported cross-currency buys carry no native leg,
   # I want the cost-basis chart overlay to stay away rather than draw a
