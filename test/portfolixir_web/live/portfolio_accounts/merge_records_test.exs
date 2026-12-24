@@ -27,6 +27,132 @@ defmodule PortfolixirWeb.PortfolioAccounts.MergeRecordsTest do
 
   @owner Actor.owner_ui()
 
+  # This file's own: an ISIN is unique over the whole instance, and a test
+  # that runs beside this one would wait for its row.
+  @target_isin "XR0000000018"
+  @source_isin "XR0000000026"
+
+  @isins %{
+    "identifiers.source_isin" => @source_isin,
+    "identifiers.target_isin" => @target_isin
+  }
+
+  @adopted %{
+    "choices.identity_choice" => "adopt_source_isin",
+    "identifier_aliases.created.changed_on" => "2025-09-15"
+  }
+
+  # What a merge's figures say on one line of the list, `nil` for a line left
+  # out: {label, German label, kind, figures, words, German words}.
+  @rows [
+    {"Bookings", "Buchungen", :security, %{"transactions.moved" => 2}, "2 moved", "2 verschoben"},
+    {"Bookings", "Buchungen", :cash_account,
+     %{
+       "transactions.moved" => 1,
+       "transactions.deleted" => 6,
+       "transactions.deleted_by_reason.collapsed_duplicate" => 1,
+       "transactions.deleted_by_reason.internal_transfer" => 2,
+       "transactions.deleted_by_reason.folded_anchor" => 1,
+       "transactions.deleted_by_reason.collapsed_split" => 1
+     },
+     "1 moved · 1 duplicate removed · 2 internal transfers dropped · " <>
+       "1 same-day set balance dropped · 1 split collapsed · 1 removed",
+     "1 verschoben · 1 Duplikat entfernt · 2 interne Umbuchungen entfallen · " <>
+       "1 gesetzter Saldo desselben Tages entfallen · 1 Split zusammengelegt · 1 entfernt"},
+    {"Set balances", "Gesetzte Salden", :cash_account,
+     %{"transactions.restated" => 2, "restated_anchors" => 1},
+     "2 adjusted · 1 now covers both accounts", "2 angepasst · 1 gilt jetzt für beide Konten"},
+    {"Linked depots", "Verknüpfte Depots", :cash_account, %{"securities_accounts.repointed" => 1},
+     "1 moved to the target", "1 zum Ziel verschoben"},
+    {"Quotes", "Kurse", :security, %{"quotes.moved" => 3, "quotes.dropped" => 2},
+     "3 added · 2 dropped, the target had one on those days",
+     "3 ergänzt · 2 verworfen, das Ziel hatte an diesen Tagen einen"},
+    {"Classifications", "Klassifizierungen", :security,
+     %{"category_assignments.moved" => 1, "category_assignments.dropped" => 2},
+     "1 assignment moved · 2 dropped", "1 Zuordnung verschoben · 2 entfallen"},
+    {"Position targets", "Positionsziele", :security,
+     %{"position_targets.moved" => 2, "position_targets.deleted" => 1}, "2 moved · 1 dropped",
+     "2 verschoben · 1 entfallen"},
+    {"Events", "Termine", :security,
+     %{
+       "security_events.moved" => 2,
+       "security_events.dropped" => 1,
+       "security_events.possible_duplicates" => 1
+     }, "2 moved · 1 dropped · 1 possibly twice now",
+     "2 verschoben · 1 entfallen · 1 jetzt möglicherweise doppelt"},
+    {"Split events", "Splits", :security,
+     %{"split_events.source" => 1, "split_events.target" => 2},
+     "1 of the source · 2 of the target", "1 der Quelle · 2 des Ziels"},
+    {"Position buckets", "Buckets der Position", :securities_account,
+     %{
+       "position_bucket_overrides.carried" => 1,
+       "position_bucket_overrides.dropped" => 2,
+       "position_bucket_overrides.cleared" => 3
+     }, "1 carried over · 2 dropped · 3 cleared on the target",
+     "1 übernommen · 2 entfallen · 3 beim Ziel geleert"},
+    {"Bucket assignments", "Bucket-Zuordnungen", :cash_account,
+     %{"cash_account_buckets.removed" => 1}, "1 removed", "1 entfernt"},
+    {"Bucket assignments", "Bucket-Zuordnungen", :securities_account,
+     %{"securities_account_buckets.removed" => 2}, "2 removed", "2 entfernt"},
+    {"Former names", "Frühere Namen", :cash_account,
+     %{"former_names.appended" => 2, "former_names.not_kept" => 1}, "2 carried over · 1 not kept",
+     "2 übernommen · 1 nicht übernommen"},
+    {"Former ISINs", "Frühere ISINs", :security, %{"identifier_aliases.reassigned" => 1},
+     "1 carried over", "1 übernommen"},
+    {"Master data", "Stammdaten", :security,
+     %{"identifiers.adopted" => 2, "identifiers.differences" => 1},
+     "2 fields adopted, the target had none · 1 differs, the target's stands",
+     "2 Felder übernommen, das Ziel hatte keine · 1 abweichend, das des Ziels gilt"},
+    {"Master data", "Stammdaten", :security,
+     %{"identifiers.adopted" => 2, "identifiers.source_isin" => "XR0000000026"},
+     "1 field adopted, the target had none", "1 Feld übernommen, das Ziel hatte keins"},
+    {"Rounding at a split", "Rundung beim Split", :securities_account,
+     %{"rounding_differences" => 1}, "1 difference", "1 Abweichung"},
+    {"ISIN", "ISIN", :security, %{"identifiers.source_isin" => "XR0000000026"},
+     "XR0000000026 adopted from the source", "XR0000000026 von der Quelle übernommen"},
+    {"ISIN", "ISIN", :security, %{"identifiers.target_isin" => "XR0000000018"}, nil, nil},
+    {"ISIN", "ISIN", :security, Map.put(@isins, "choices.identity_choice", "keep_target_isin"),
+     "XR0000000018 stays; XR0000000026 is now a former ISIN",
+     "XR0000000018 bleibt; XR0000000026 ist jetzt frühere ISIN"},
+    {"ISIN", "ISIN", :security, Map.merge(@isins, @adopted),
+     "XR0000000026 adopted; XR0000000018 is now a former ISIN · change dated 2025-09-15",
+     "XR0000000026 übernommen; XR0000000018 ist jetzt frühere ISIN · Änderung vom 15.09.2025"},
+    {"Choice", "Wahl", :cash_account, %{"choices.collapse_key_equal" => true},
+     "equal bookings: removed as duplicates", "gleiche Buchungen: als Duplikate entfernt"},
+    {"Choice", "Wahl", :cash_account, %{"choices.collapse_key_equal" => false},
+     "equal bookings: both kept", "gleiche Buchungen: beide behalten"},
+    {"Choice", "Wahl", :cash_account, %{"choices.collapse_key_equal" => nil}, nil, nil},
+    {"Check", "Prüfung", :cash_account,
+     %{"transactions.moved" => 1, "linearity.dates_checked" => 3}, "Balance confirmed on 3 days",
+     "Saldo an 3 Tagen bestätigt"},
+    {"Check", "Prüfung", :cash_account,
+     %{"transactions.deleted" => 1, "linearity.dates_checked" => 1}, "Balance confirmed on 1 day",
+     "Saldo an 1 Tag bestätigt"},
+    {"Check", "Prüfung", :cash_account,
+     %{"transactions.moved" => 0, "linearity.dates_checked" => 3}, "nothing to check",
+     "nichts zu prüfen"},
+    {"Check", "Prüfung", :cash_account, %{"transactions.moved" => 1}, "nothing to check",
+     "nichts zu prüfen"},
+    {"Check", "Prüfung", :securities_account,
+     %{
+       "transactions.moved" => 1,
+       "linearity.dates_checked" => 2,
+       "linearity.securities_checked" => 1
+     }, "Quantity confirmed on 2 days for 1 security",
+     "Stückzahl an 2 Tagen für 1 Wertpapier bestätigt"},
+    {"Check", "Prüfung", :securities_account,
+     %{"transactions.moved" => 1, "linearity.dates_checked" => 2}, "nothing to check",
+     "nichts zu prüfen"},
+    {"Check", "Prüfung", :security,
+     %{
+       "transactions.moved" => 1,
+       "linearity.dates_checked" => 2,
+       "linearity.depots_checked" => 3
+     }, "Quantity confirmed on 2 days in 3 depots", "Stückzahl an 2 Tagen in 3 Depots bestätigt"},
+    {"Check", "Prüfung", :security, %{"transactions.moved" => 1, "linearity.dates_checked" => 2},
+     "nothing to check", "nichts zu prüfen"}
+  ]
+
   # User story:
   # As the operator reading what a merge did,
   # I want each table it changed on a line of its own, in words, with the
@@ -34,178 +160,122 @@ defmodule PortfolixirWeb.PortfolioAccounts.MergeRecordsTest do
   # so that "6 removed" says what was removed and why (pick G2-A ③).
   #
   # Acceptance criteria:
-  # - The lines keep one order, each with a fixed label in both languages.
-  # - A line names every figure of its table that is not zero, and a line
-  #   without one is left out; a removed booking no reason explains is said
-  #   as removed.
+  # - Each line has a fixed label in both languages, names every figure of
+  #   its table that is not zero, and is left out without one; a removed
+  #   booking no reason explains is said as removed.
   # - An ISIN only the source had is named on the ISIN line and not counted
   #   among the adopted fields.
   # - No choice line where the merge had nothing to choose. A merge that
   #   neither moved nor removed a booking had nothing to check, whatever its
   #   kind and however many days it read (#1032).
-  # - Every figure the list has a label for stands in a row here and is heard
-  #   there: without it the line reads otherwise, so a removal reason never
-  #   hides in the bare "removed", nor a table in no line at all.
   test "each figure of a merge is said on its line, in both languages" do
-    isins = %{
-      "identifiers.source_isin" => "XS0000000025",
-      "identifiers.target_isin" => "XS0000000017"
-    }
-
-    adopted = %{
-      "choices.identity_choice" => "adopt_source_isin",
-      "identifier_aliases.created.changed_on" => "2025-09-15"
-    }
-
-    rows = [
-      {"Bookings", "Buchungen", :security, %{"transactions.moved" => 2}, "2 moved",
-       "2 verschoben"},
-      {"Bookings", "Buchungen", :cash_account,
-       %{
-         "transactions.moved" => 1,
-         "transactions.deleted" => 6,
-         "transactions.deleted_by_reason.collapsed_duplicate" => 1,
-         "transactions.deleted_by_reason.internal_transfer" => 2,
-         "transactions.deleted_by_reason.folded_anchor" => 1,
-         "transactions.deleted_by_reason.collapsed_split" => 1
-       },
-       "1 moved · 1 duplicate removed · 2 internal transfers dropped · " <>
-         "1 same-day set balance dropped · 1 split collapsed · 1 removed",
-       "1 verschoben · 1 Duplikat entfernt · 2 interne Umbuchungen entfallen · " <>
-         "1 gesetzter Saldo desselben Tages entfallen · 1 Split zusammengelegt · 1 entfernt"},
-      {"Set balances", "Gesetzte Salden", :cash_account,
-       %{"transactions.restated" => 2, "restated_anchors" => 1},
-       "2 adjusted · 1 now covers both accounts", "2 angepasst · 1 gilt jetzt für beide Konten"},
-      {"Linked depots", "Verknüpfte Depots", :cash_account,
-       %{"securities_accounts.repointed" => 1}, "1 moved to the target", "1 zum Ziel verschoben"},
-      {"Quotes", "Kurse", :security, %{"quotes.moved" => 3, "quotes.dropped" => 2},
-       "3 added · 2 dropped, the target had one on those days",
-       "3 ergänzt · 2 verworfen, das Ziel hatte an diesen Tagen einen"},
-      {"Classifications", "Klassifizierungen", :security,
-       %{"category_assignments.moved" => 1, "category_assignments.dropped" => 2},
-       "1 assignment moved · 2 dropped", "1 Zuordnung verschoben · 2 entfallen"},
-      {"Position targets", "Positionsziele", :security,
-       %{"position_targets.moved" => 2, "position_targets.deleted" => 1}, "2 moved · 1 dropped",
-       "2 verschoben · 1 entfallen"},
-      {"Events", "Termine", :security,
-       %{
-         "security_events.moved" => 2,
-         "security_events.dropped" => 1,
-         "security_events.possible_duplicates" => 1
-       }, "2 moved · 1 dropped · 1 possibly twice now",
-       "2 verschoben · 1 entfallen · 1 jetzt möglicherweise doppelt"},
-      {"Split events", "Splits", :security,
-       %{"split_events.source" => 1, "split_events.target" => 2},
-       "1 of the source · 2 of the target", "1 der Quelle · 2 des Ziels"},
-      {"Position buckets", "Buckets der Position", :depot,
-       %{
-         "position_bucket_overrides.carried" => 1,
-         "position_bucket_overrides.dropped" => 2,
-         "position_bucket_overrides.cleared" => 3
-       }, "1 carried over · 2 dropped · 3 cleared on the target",
-       "1 übernommen · 2 entfallen · 3 beim Ziel geleert"},
-      {"Bucket assignments", "Bucket-Zuordnungen", :cash_account,
-       %{"cash_account_buckets.removed" => 1}, "1 removed", "1 entfernt"},
-      {"Bucket assignments", "Bucket-Zuordnungen", :securities_account,
-       %{"securities_account_buckets.removed" => 2}, "2 removed", "2 entfernt"},
-      {"Former names", "Frühere Namen", :cash_account,
-       %{"former_names.appended" => 2, "former_names.not_kept" => 1},
-       "2 carried over · 1 not kept", "2 übernommen · 1 nicht übernommen"},
-      {"Former ISINs", "Frühere ISINs", :security, %{"identifier_aliases.reassigned" => 1},
-       "1 carried over", "1 übernommen"},
-      {"Master data", "Stammdaten", :security,
-       %{"identifiers.adopted" => 2, "identifiers.differences" => 1},
-       "2 fields adopted, the target had none · 1 differs, the target's stands",
-       "2 Felder übernommen, das Ziel hatte keine · 1 abweichend, das des Ziels gilt"},
-      {"Master data", "Stammdaten", :security,
-       %{"identifiers.adopted" => 2, "identifiers.source_isin" => "XS0000000025"},
-       "1 field adopted, the target had none", "1 Feld übernommen, das Ziel hatte keins"},
-      {"Rounding at a split", "Rundung beim Split", :securities_account,
-       %{"rounding_differences" => 1}, "1 difference", "1 Abweichung"},
-      {"ISIN", "ISIN", :security, Map.take(isins, ["identifiers.source_isin"]),
-       "XS0000000025 adopted from the source", "XS0000000025 von der Quelle übernommen"},
-      {"ISIN", "ISIN", :security, Map.take(isins, ["identifiers.target_isin"]), nil, nil},
-      {"ISIN", "ISIN", :security, Map.put(isins, "choices.identity_choice", "keep_target_isin"),
-       "XS0000000017 stays; XS0000000025 is now a former ISIN",
-       "XS0000000017 bleibt; XS0000000025 ist jetzt frühere ISIN"},
-      {"ISIN", "ISIN", :security, Map.merge(isins, adopted),
-       "XS0000000025 adopted; XS0000000017 is now a former ISIN · change dated 2025-09-15",
-       "XS0000000025 übernommen; XS0000000017 ist jetzt frühere ISIN · Änderung vom 15.09.2025"},
-      {"Choice", "Wahl", :cash_account, %{"choices.collapse_key_equal" => true},
-       "equal bookings: removed as duplicates", "gleiche Buchungen: als Duplikate entfernt"},
-      {"Choice", "Wahl", :cash_account, %{"choices.collapse_key_equal" => false},
-       "equal bookings: both kept", "gleiche Buchungen: beide behalten"},
-      {"Choice", "Wahl", :cash_account, %{"choices.collapse_key_equal" => nil}, nil, nil},
-      {"Check", "Prüfung", :cash_account,
-       %{"transactions.moved" => 1, "linearity.dates_checked" => 3},
-       "Balance confirmed on 3 days", "Saldo an 3 Tagen bestätigt"},
-      {"Check", "Prüfung", :cash_account,
-       %{"transactions.deleted" => 1, "linearity.dates_checked" => 1},
-       "Balance confirmed on 1 day", "Saldo an 1 Tag bestätigt"},
-      {"Check", "Prüfung", :cash_account,
-       %{"transactions.moved" => 0, "linearity.dates_checked" => 3}, "nothing to check",
-       "nichts zu prüfen"},
-      {"Check", "Prüfung", :cash_account, %{"transactions.moved" => 1}, "nothing to check",
-       "nichts zu prüfen"},
-      {"Check", "Prüfung", :securities_account,
-       %{
-         "transactions.moved" => 1,
-         "linearity.dates_checked" => 2,
-         "linearity.securities_checked" => 1
-       }, "Quantity confirmed on 2 days for 1 security",
-       "Stückzahl an 2 Tagen für 1 Wertpapier bestätigt"},
-      {"Check", "Prüfung", :securities_account,
-       %{"transactions.moved" => 1, "linearity.dates_checked" => 2}, "nothing to check",
-       "nichts zu prüfen"},
-      {"Check", "Prüfung", :security,
-       %{
-         "transactions.moved" => 1,
-         "linearity.dates_checked" => 2,
-         "linearity.depots_checked" => 3
-       }, "Quantity confirmed on 2 days in 3 depots",
-       "Stückzahl an 2 Tagen in 3 Depots bestätigt"},
-      {"Check", "Prüfung", :security,
-       %{"transactions.moved" => 1, "linearity.dates_checked" => 2}, "nothing to check",
-       "nichts zu prüfen"}
-    ]
-
     wrong =
-      for {label, german_label, kind, figures, english, german} <- rows,
+      for {label, german_label, kind, figures, english, german} <- @rows,
           {locale, label, expected} <- [{"en", label, english}, {"de", german_label, german}],
-          said = in_locale(locale, fn -> MergeRecords.lines(kind, summary(figures)) end),
-          Map.get(Map.new(said), label) != expected,
+          said <- [in_locale(locale, fn -> line(kind, figures, label) end)],
+          said != expected,
           do: {label, figures, said, expected}
 
     assert wrong == []
+  end
 
-    everything =
-      for {_label, _german, kind, figures, english, _} <- rows,
-          kind != :cash_account or not is_map_key(figures, "choices.collapse_key_equal"),
-          english not in [nil, "nothing to check"],
-          reduce: %{"choices.collapse_key_equal" => true},
-          do: (all -> Map.merge(all, figures))
+  # User story:
+  # As the operator comparing two merges,
+  # I want the lines in one order,
+  # so that I find the same table at the same place.
+  #
+  # Acceptance criteria:
+  # - A merge that changed every table reads the bookings first and the
+  #   choice and the check last, in both languages.
+  test "the lines keep one order" do
+    figures = %{
+      "transactions.moved" => 1,
+      "transactions.restated" => 1,
+      "securities_accounts.repointed" => 1,
+      "quotes.moved" => 1,
+      "category_assignments.moved" => 1,
+      "position_targets.moved" => 1,
+      "security_events.moved" => 1,
+      "split_events.source" => 1,
+      "position_bucket_overrides.carried" => 1,
+      "cash_account_buckets.removed" => 1,
+      "former_names.appended" => 1,
+      "identifier_aliases.reassigned" => 1,
+      "identifiers.differences" => 1,
+      "rounding_differences" => 1,
+      "identifiers.source_isin" => @source_isin,
+      "choices.collapse_key_equal" => true,
+      "linearity.dates_checked" => 1
+    }
 
-    in_order = fn locale ->
-      in_locale(locale, fn -> MergeRecords.lines(:security, summary(everything)) end)
-      |> Enum.map(&elem(&1, 0))
+    labels = fn ->
+      for {label, _words} <- MergeRecords.lines(:security, summary(figures)), do: label
     end
 
-    assert in_order.("en") == rows |> Enum.map(&elem(&1, 0)) |> Enum.dedup()
-    assert in_order.("de") == rows |> Enum.map(&elem(&1, 1)) |> Enum.dedup()
+    assert in_locale("en", labels) == [
+             "Bookings",
+             "Set balances",
+             "Linked depots",
+             "Quotes",
+             "Classifications",
+             "Position targets",
+             "Events",
+             "Split events",
+             "Position buckets",
+             "Bucket assignments",
+             "Former names",
+             "Former ISINs",
+             "Master data",
+             "Rounding at a split",
+             "ISIN",
+             "Choice",
+             "Check"
+           ]
 
+    assert in_locale("de", labels) == [
+             "Buchungen",
+             "Gesetzte Salden",
+             "Verknüpfte Depots",
+             "Kurse",
+             "Klassifizierungen",
+             "Positionsziele",
+             "Termine",
+             "Splits",
+             "Buckets der Position",
+             "Bucket-Zuordnungen",
+             "Frühere Namen",
+             "Frühere ISINs",
+             "Stammdaten",
+             "Rundung beim Split",
+             "ISIN",
+             "Wahl",
+             "Prüfung"
+           ]
+  end
+
+  # User story:
+  # As the maintainer adding a figure to the list,
+  # I want a test that fails when a figure with a label changes no line,
+  # so that a removal reason never hides in the bare "removed", nor a table
+  # in no line at all.
+  #
+  # Acceptance criteria:
+  # - Every figure the list has a label for stands in a row of the table
+  #   above whose line reads otherwise without it.
+  # - But for the figures without a word of their own: two maps, whose
+  #   figures the list says one by one, and the two halves of an ISIN change
+  #   that its line takes from the target's ISIN and from the former ISIN's
+  #   date.
+  test "a figure with a label is heard on its line" do
     heard =
-      for {label, _german, kind, figures, english, _} <- rows,
+      for {label, _german, kind, figures, english, _} <- @rows,
           english not in [nil, "nothing to check"],
           {path, _figure} <- figures,
-          rest = summary(Map.delete(figures, path)),
-          said = in_locale("en", fn -> MergeRecords.lines(kind, rest) end),
-          Map.get(Map.new(said), label) != english,
+          rest = Map.delete(figures, path),
+          in_locale("en", fn -> line(kind, rest, label) end) != english,
           uniq: true,
           do: path
 
-    # The figures without a word of their own: two maps, whose figures the
-    # list says one by one, and the two halves of an ISIN change that its line
-    # takes from the target's ISIN and from the former ISIN's date.
     assert Enum.sort(Enum.map(MergeRecords.labelled_paths(), &Enum.join(&1, ".")) -- heard) ==
              ~w(choices.isin_changed_on identifier_aliases.created
                 identifier_aliases.created.former_isin transactions.deleted_by_reason)
@@ -340,7 +410,7 @@ defmodule PortfolixirWeb.PortfolioAccounts.MergeRecordsTest do
     depot_example!({second.depot, second.cash}, {depot, cash}, {heron, kestrel})
 
     [target, source] =
-      for isin <- ~w(XS0000000017 XS0000000025),
+      for isin <- [@target_isin, @source_isin],
           do: create_security!(name: "Osprey", ticker: nil, isin: isin)
 
     for security <- [target, source] do
@@ -377,6 +447,10 @@ defmodule PortfolixirWeb.PortfolioAccounts.MergeRecordsTest do
   # -- helpers ----------------------------------------------------------------
 
   defp in_locale(locale, fun), do: Gettext.with_locale(PortfolixirWeb.Gettext, locale, fun)
+
+  # The words `figures` leave on the line of `label`, `nil` without such a line.
+  defp line(kind, figures, label),
+    do: kind |> MergeRecords.lines(summary(figures)) |> Map.new() |> Map.get(label)
 
   # A record's figures by their dotted path, each one the list has words for.
   defp summary(figures) do
