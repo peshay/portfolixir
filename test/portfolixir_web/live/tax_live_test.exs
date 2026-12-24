@@ -1,122 +1,193 @@
 defmodule PortfolixirWeb.TaxLiveTest do
-  use PortfolixirWeb.ConnCase, async: false
+  # The Tax page: the budget and its notes, the recorded statements and the two
+  # forms. A form an address opens stands in tax_form_address_test.exs, the rule
+  # behind a finding in consistency_test.exs. Names and figures are invented; the
+  # banks are this file's own, so that no other test waits for its rows.
+  use PortfolixirWeb.ConnCase, async: true
 
   import Phoenix.LiveViewTest
+  import Portfolixir.Assertions, only: [digits: 1]
+  import Portfolixir.TaxFixtures, only: [allowance_order!: 4, statement!: 4]
+  import Portfolixir.WorldFixtures, only: [base_world: 0, book_cash!: 4, day: 1]
+  import PortfolixirWeb.PageHelpers
   import PortfolixirWeb.PreferenceCookieHelpers, only: [german: 1]
 
   alias Portfolixir.Actor
+  alias Portfolixir.Clock
   alias Portfolixir.Tax
-  alias PortfolixirWeb.PageHelpers
 
-  # User story (2026-07-25, ADR-0031, story 19.6):
-  # As a local portfolio maintainer,
-  # I want to enter and review the snapshots in the app,
-  # so that recording a new statement is a two-minute job once a year.
+  @page "/tax?holder=Owner&year=2025"
+
+  # A statement whose withheld taxes agree with its other figures: a quarter of
+  # the 11,000.00 above the allowance less the 200.00 credited is 2,550.00.
+  @statement %{
+    taxable_income: "12000.00",
+    allowance_granted: "1000.00",
+    allowance_used: "1000.00",
+    loss_pot_equities: "2500.00",
+    withholding_tax_credited: "200.00",
+    capital_gains_tax_withheld: "2550.00",
+    solidarity_surcharge_withheld: "140.25"
+  }
+
+  defp record!(changes \\ %{}, holder \\ "Owner", as_of \\ ~D[2025-12-31]),
+    do: statement!(holder, "Harbour Bank", as_of, Map.merge(@statement, changes))
+
+  # What a form posts, sent as its button sends it.
+  defp send_form(view, form, fields) do
+    view |> form("#tax-#{form}-form", %{form => fields}) |> render_submit()
+  end
+
+  # A row's menu opened, and one of its actions pressed.
+  defp open_menu(view, row), do: view |> element("#tax-row-kebab-#{row}") |> render_click()
+
+  defp press_in_menu(view, action),
+    do: view |> element("[role='menu'] button[phx-click='#{action}']") |> render_click()
+
+  # User story:
+  # As the operator with a broker's statement in hand,
+  # I want to type in its figures as printed and read the tax-free budget off
+  # them,
+  # so that recording a statement is a two-minute job once a year.
   #
   # Acceptance criteria:
-  # - The pots render with the statement's printed sign so the row is visually
-  #   comparable to the paper, while storage stays magnitudes.
-  # - The trim budget is stated with its as-of date and marked stale once newer
-  #   investment income can have landed.
-  # - Consistency advisories are shown as fact plus remedy, terse and
-  #   impersonal, with domain terms behind an ⓘ tooltip.
+  # - A figure is stored as a magnitude; one left empty is not on the statement
+  #   and counts as zero.
+  # - The list prints it with the paper's sign: a loss pot, the allowance used
+  #   and the taxes withheld read negative, the income does not.
+  # - The budget is both loss pots and what is left of the allowance, with the
+  #   date and the bank it rests on.
+  test "a recorded statement is listed and carries the budget", %{conn: conn} do
+    view = open(conn, @page)
 
-  defp record!(overrides) do
-    attrs =
-      Map.merge(
-        %{
-          institution: "Example Bank",
-          holder: "Owner",
-          tax_year: 2025,
-          as_of: ~D[2025-12-31],
-          taxable_income: Decimal.new("12000.00"),
-          allowance_granted: Decimal.new("1000.00"),
-          allowance_used: Decimal.new("1000.00"),
-          loss_pot_equities: Decimal.new("2500.00"),
-          withholding_tax_credited: Decimal.new("200.00"),
-          capital_gains_tax_withheld: Decimal.new("2550.00"),
-          solidarity_surcharge_withheld: Decimal.new("140.25")
-        },
-        overrides
-      )
-
-    {:ok, snapshot} = Tax.create_snapshot(Actor.owner_ui(), attrs, today: ~D[2026-01-15])
-    snapshot
-  end
-
-  test "records a statement and reads the trim budget off it", %{conn: conn} do
-    {:ok, live, html} = live(conn, "/tax?holder=Owner&year=2025")
-
-    assert html =~ "No statement recorded for this year."
-
-    html =
-      live
-      |> form("#tax-statement-form", %{
-        "statement" => %{
-          "institution" => "Example Bank",
-          "as_of" => "2025-12-31",
-          "taxable_income" => "12000.00",
-          "allowance_granted" => "1000.00",
-          "allowance_used" => "1000.00",
-          "loss_pot_equities" => "2500.00",
-          "withholding_tax_credited" => "200.00",
-          "capital_gains_tax_withheld" => "2550.00",
-          "solidarity_surcharge_withheld" => "140.25"
-        }
-      })
-      |> render_submit()
-
-    assert html =~ "Example Bank"
-    assert html =~ "as of"
-
-    [stored] = Tax.list_snapshots(holder: "Owner", tax_year: 2025)
-    # Storage stays magnitudes even though the surface prints the sign.
-    assert Decimal.equal?(stored.loss_pot_equities, Decimal.new("2500.00"))
-    assert Decimal.equal?(stored.taxable_income, Decimal.new("12000.00"))
-  end
-
-  test "an empty money field is recorded as zero, not as a cast error", %{conn: conn} do
-    {:ok, live, _html} = live(conn, "/tax?holder=Owner&year=2025")
-
-    live
-    |> form("#tax-statement-form", %{
-      "statement" => %{
-        "institution" => "Example Bank",
-        "as_of" => "2025-12-31",
-        "loss_pot_equities" => "1000.00",
-        "taxable_income" => ""
-      }
+    send_form(view, "statement", %{
+      "institution" => "Harbour Bank",
+      "as_of" => "2025-12-31",
+      "taxable_income" => "12000.00",
+      "allowance_granted" => "1000.00",
+      "allowance_used" => "1000.00",
+      "loss_pot_equities" => "2500.00",
+      "loss_pot_other" => "",
+      "withholding_tax_credited" => "200.00",
+      "capital_gains_tax_withheld" => "2550.00",
+      "solidarity_surcharge_withheld" => "140.25"
     })
-    |> render_submit()
 
-    [stored] = Tax.list_snapshots(holder: "Owner", tax_year: 2025)
-    assert Decimal.equal?(stored.taxable_income, Decimal.new("0"))
+    assert [stored] = Tax.list_snapshots(holder: "Owner", tax_year: 2025)
+    assert digits(stored.taxable_income) == "12000"
+    assert digits(stored.loss_pot_equities) == "2500"
+    assert digits(stored.loss_pot_other) == "0"
+
+    page = document(view)
+    assert text(page, "#tax-statement-#{stored.id} h3") == "Harbour Bank"
+
+    assert texts(page, ".tax-statement__figures dd") == [
+             "12,000.00",
+             "1,000.00 / -1,000.00",
+             "-2,500.00 / 0.00 / 0.00",
+             "0.00 / 200.00",
+             "-2,550.00 / -140.25 / 0.00"
+           ]
+
+    assert text(page, "[data-role='budget-value']") == "2,500.00 EUR"
+
+    assert text(page, "[data-role='budget-basis']") ==
+             "Allowance 1,000.00 of 1,000.00 used · as of 2025-12-31 · Harbour Bank"
   end
 
-  test "the pots render with the statement's printed sign", %{conn: conn} do
-    record!(%{})
+  # User story:
+  # As the operator before the first statement,
+  # I want the page to say that none is recorded and why it asks for one,
+  # so that an empty budget is not read as a budget of zero.
+  #
+  # Acceptance criteria:
+  # - The budget and the list each say that no statement is recorded.
+  # - That the pots are typed in, not computed from the bookings, and that this
+  #   is no tax advice stands behind the composition's ⓘ, not on the page.
+  test "without a statement the budget and the list say that none is recorded", %{conn: conn} do
+    page = conn |> open("/tax") |> document()
 
-    {:ok, _live, html} = live(conn, "/tax?holder=Owner&year=2025")
+    assert text(page, "[data-role='budget-basis']") == "No statement recorded for this year."
 
-    # Loss pots print negative on the paper; the taxable income does not.
-    assert html =~ "-2.500,00" or html =~ "-2,500.00"
-    refute html =~ "-12.000,00"
-    refute html =~ "-12,000.00"
+    assert text(page, "[data-role='statements-empty']") ==
+             "No statement recorded for this taxpayer and year."
+
+    info = node!(page, "[data-role='budget-composition'] details[data-role='budget-info']")
+    assert text(info, "summary") == "ⓘ"
+
+    assert text(info, "[role='tooltip']") =~
+             "never computed from the ledger. Not for want of FIFO"
+
+    assert text(info, "[role='tooltip']") =~ "This is not tax advice."
   end
 
-  test "the trim budget carries its as-of date and a stale marker", %{conn: conn} do
-    record!(%{})
+  # User story:
+  # As the operator whose budget rests on incomplete or doubtful statements,
+  # I want each doubt named where the figure stands, with the press that settles
+  # it,
+  # so that I trust no budget a missing statement or a mistyped figure has bent.
+  #
+  # Acceptance criteria:
+  # - The budget's attention notes say that its statement is old and which bank
+  #   of an allowance order has no statement.
+  # - A statement whose taxes do not match its other figures is stored, and an
+  #   attention note per figure says the fact and the remedy.
+  # - Every note clamps under an id of its own; its button stands in its
+  #   actions, below the cut: a new statement opens the closed statement form, a
+  #   check opens the statement for correction.
+  # - The page states facts and does not address the reader.
+  test "the notes say what is wrong with the budget and hold its remedy", %{conn: conn} do
+    record!(%{capital_gains_tax_withheld: "2000.00"})
+    allowance_order!("Owner", "Harbour Savings", 2025, "500.00")
+    age = Date.diff(Clock.today(), ~D[2025-12-31])
 
-    {:ok, _live, html} = live(conn, "/tax?holder=Owner&year=2025")
+    view = open(conn, @page)
+    page = document(view)
+    notes = Floki.find(page, "#tax-budget .data-note, #tax-statements .data-note")
 
-    assert html =~ "as of"
-    assert html =~ "31.12.2025" or html =~ "2025-12-31"
-    # The as-of lies far in the past (over the age threshold) for any real
-    # "today", so the figure is stale.
-    assert html =~ "Stale"
+    assert for(
+             note <- notes,
+             do:
+               {attribute(note, ".data-note", "data-role"), text(note, ".data-note__text"),
+                texts(note, ".data-note__actions button")}
+           ) == [
+             {"budget-stale", "Stale — the statement is #{age} days old.",
+              ["Record a new statement"]},
+             {"budget-incomplete",
+              "Incomplete: no statement recorded for Harbour Savings. The total covers the " <>
+                "listed institutions only.", []},
+             {"statement-finding",
+              "Withheld capital-gains tax 2,000.00 against 2,550.00 reconstructed from the " <>
+                "statement — gap 550.00. Re-check the figure against the statement.",
+              ["Check against the statement"]},
+             {"statement-finding",
+              "Solidarity surcharge 140.25 against 110.00 expected — gap 30.25. Re-check the " <>
+                "figure against the statement.", ["Check against the statement"]}
+           ]
+
+    for note <- notes do
+      assert ["data-note--attention", "data-note--clamped"] -- classes(note, ".data-note") == []
+    end
+
+    ids = Enum.map(notes, &attribute(&1, ".data-note", "id"))
+    assert Enum.uniq(ids) == ids and nil not in ids
+
+    refute text(page) =~ ~r/\byou\b/i
+
+    for {note, opened, bank} <- [
+          {"tax-budget-stale", "Record a statement", nil},
+          {List.last(ids), "Correct statement", "Harbour Bank"}
+        ] do
+      assert has_element?(view, "#tax-statement-panel[hidden]"), note
+      view |> element("##{note} .data-note__actions button") |> render_click()
+      refute has_element?(view, "#tax-statement-panel[hidden]"), note
+      assert text(view, "button[aria-controls='tax-statement-panel']") == opened, note
+      assert attribute(view, "input[name='statement[institution]']", "value") == bank, note
+      view |> element("#tax-statement-form button", "Cancel") |> render_click()
+    end
   end
 
-  # User story (issue #667):
+  # User story:
   # As a local portfolio maintainer reading the tax page,
   # I want the staleness warning to be a function of activity, not only of
   # the calendar,
@@ -124,173 +195,90 @@ defmodule PortfolixirWeb.TaxLiveTest do
   # statement invalidated by yesterday's dividend is flagged immediately.
   #
   # Acceptance criteria:
-  # - A recent statement (within the age threshold) with no tax-relevant
-  #   bookings since its as_of shows no staleness warning.
-  # - The same statement with a tax-relevant booking after its as_of shows
-  #   the warning naming the bookings.
+  # - A recent statement with no tax-relevant booking since its date shows no
+  #   warning; with one after its date the warning names the booking.
   test "the staleness warning reacts to activity, not the mere passage of a day", %{conn: conn} do
-    today = Date.utc_today()
-    as_of = Date.add(today, -5)
+    statement = record!(%{}, "Owner", day(-5))
+    scope = "/tax?holder=Owner&year=#{statement.tax_year}"
 
-    {:ok, _} =
-      Tax.create_snapshot(
-        Actor.owner_ui(),
-        %{
-          institution: "Example Bank",
-          holder: "Owner",
-          tax_year: today.year,
-          as_of: as_of,
-          allowance_granted: Decimal.new("1000.00"),
-          allowance_used: Decimal.new("200.00"),
-          loss_pot_equities: Decimal.new("2500.00")
-        },
-        today: today
-      )
+    view = open(conn, scope)
+    refute has_element?(view, "[data-role='budget-stale']")
 
-    scope = "/tax?holder=Owner&year=#{today.year}"
-    {:ok, live, html} = live(conn, scope)
+    book_cash!(base_world(), "interest", "10.00", day(-2))
 
-    refute html =~ "Stale"
+    # The switch's option of the present scope patches to it, which reads anew.
+    render_patch(view, scope)
 
-    # A tax-relevant booking lands after the statement's as_of.
-    {:ok, portfolio} =
-      Portfolixir.Portfolios.create_portfolio(Actor.owner_ui(), %{
-        name: "Tax LV",
-        base_currency_code: "EUR"
-      })
-
-    {:ok, cash} =
-      Portfolixir.Portfolios.create_cash_account(Actor.owner_ui(), %{
-        portfolio_id: portfolio.id,
-        name: "Tax LV Cash",
-        currency_code: "EUR"
-      })
-
-    {:ok, _} =
-      Portfolixir.Ledger.create_transaction(Actor.owner_ui(), %{
-        portfolio_id: portfolio.id,
-        cash_account_id: cash.id,
-        type: "interest",
-        date: Date.add(today, -2),
-        gross_amount: "10.00",
-        currency_code: "EUR"
-      })
-
-    # The same scope re-read after the booking (the segmented control
-    # patches the URL; a patch to the current scope reloads it).
-    html = render_patch(live, scope)
-
-    assert html =~ "Stale"
-    assert html =~ "tax-relevant booking"
-  end
-
-  test "a mis-transcribed figure surfaces as fact plus remedy, not a rejection", %{conn: conn} do
-    record!(%{
-      capital_gains_tax_withheld: Decimal.new("5250.00"),
-      solidarity_surcharge_withheld: Decimal.new("288.75")
-    })
-
-    {:ok, _live, html} = live(conn, "/tax?holder=Owner&year=2025")
-
-    assert html =~ "reconstructed from the statement"
-    assert html =~ "Re-check the figure against the statement."
-    # Impersonal: the advisory states the fact, it does not address the reader.
-    refute html =~ "you "
-  end
-
-  test "an incomplete roll-up says which institution it is missing", %{conn: conn} do
-    record!(%{})
-
-    {:ok, _order} =
-      Tax.put_allowance_order(Actor.owner_ui(), %{
-        holder: "Owner",
-        institution: "Other Bank",
-        tax_year: 2025,
-        amount_granted: Decimal.new("500.00")
-      })
-
-    {:ok, _live, html} = live(conn, "/tax?holder=Owner&year=2025")
-
-    assert html =~ "Incomplete"
-    assert html =~ "Other Bank"
-  end
-
-  test "the recorded-not-derived explanation sits behind a disclosure, not in the sightline", %{
-    conn: conn
-  } do
-    {:ok, _live, html} = live(conn, "/tax")
-
-    assert html =~ "ⓘ"
-    assert html =~ "<details"
-    assert html =~ "FIFO"
-    assert html =~ "not tax advice"
+    assert text(view, "[data-role='budget-stale'] .data-note__text") ==
+             "Stale — 1 tax-relevant booking since the statement date consumes pots or allowance."
   end
 
   test "a hard rule blocks the save and says which figure contradicts which", %{conn: conn} do
-    {:ok, live, _html} = live(conn, "/tax?holder=Owner&year=2025")
+    view = open(conn, @page)
 
-    html =
-      live
-      |> form("#tax-statement-form", %{
-        "statement" => %{
-          "institution" => "Example Bank",
-          "as_of" => "2025-12-31",
-          "allowance_granted" => "1000.00",
-          "allowance_used" => "1200.00"
-        }
-      })
-      |> render_submit()
+    send_form(view, "statement", %{
+      "institution" => "Harbour Bank",
+      "as_of" => "2025-12-31",
+      "allowance_granted" => "1000.00",
+      "allowance_used" => "1200.00"
+    })
 
-    assert html =~ "must not exceed the granted allowance"
+    assert text(view, "#tax-form-error") =~ "must not exceed the granted allowance"
     assert Tax.list_snapshots(holder: "Owner", tax_year: 2025) == []
   end
 
   test "a negative input is rejected with the magnitude convention", %{conn: conn} do
-    {:ok, live, _html} = live(conn, "/tax?holder=Owner&year=2025")
+    view = open(conn, @page)
 
-    html =
-      live
-      |> form("#tax-statement-form", %{
-        "statement" => %{
-          "institution" => "Example Bank",
-          "as_of" => "2025-12-31",
-          "loss_pot_equities" => "-2500.00"
-        }
-      })
-      |> render_submit()
+    send_form(view, "statement", %{
+      "institution" => "Harbour Bank",
+      "as_of" => "2025-12-31",
+      "loss_pot_equities" => "-2500.00"
+    })
 
-    assert html =~ "without its sign"
+    assert text(view, "#tax-form-error") =~ "without its sign"
   end
 
-  test "a recorded statement can be corrected and deleted", %{conn: conn} do
-    snapshot = record!(%{})
+  # User story:
+  # As the operator who mistyped a statement,
+  # I want to correct or delete it from its row's menu,
+  # so that no button that deletes stands on the page for a press by mistake.
+  #
+  # Acceptance criteria:
+  # - The row has one button, which opens the menu with "Correct" and "Delete";
+  #   deleting asks first.
+  # - The correction opens with the stored figures and stores what was changed.
+  test "a recorded statement is corrected and deleted from its row's menu", %{conn: conn} do
+    statement = record!()
+    row = "statement-#{statement.id}"
+    view = open(conn, @page)
 
-    {:ok, live, _html} = live(conn, "/tax?holder=Owner&year=2025")
+    buttons = view |> document() |> Floki.find(".tax-statement button")
+    assert Enum.map(buttons, &attribute(&1, "button", "id")) == ["tax-row-kebab-#{row}"]
 
-    live |> element("button.row-actions__kebab") |> render_click()
-    live |> element(~s([role="menu"] button[phx-click=edit_statement])) |> render_click()
+    refute has_element?(view, "[role='menu']")
+    open_menu(view, row)
+    assert texts(view, "[role='menu'] button") == ["Correct", "Delete"]
 
-    live
-    |> form("#tax-statement-form", %{
-      "statement" => %{
-        "institution" => "Example Bank",
-        "as_of" => "2025-12-31",
-        "loss_pot_equities" => "3000.00",
-        "note" => "page 4"
-      }
-    })
-    |> render_submit()
+    assert attribute(view, "[role='menu'] button[phx-click='delete_statement']", "data-confirm") ==
+             "Delete this recorded statement?"
 
-    {:ok, corrected} = Tax.fetch_snapshot(snapshot.id)
-    assert Decimal.equal?(corrected.loss_pot_equities, Decimal.new("3000.00"))
+    press_in_menu(view, "edit_statement")
+    assert attribute(view, "input[name='statement[loss_pot_equities]']", "value") == "2500"
+    send_form(view, "statement", %{"loss_pot_equities" => "3000.00", "note" => "page 4"})
+
+    {:ok, corrected} = Tax.fetch_snapshot(statement.id)
+    assert digits(corrected.loss_pot_equities) == "3000"
+    assert digits(corrected.taxable_income) == "12000"
     assert corrected.note == "page 4"
 
-    live |> element("button.row-actions__kebab") |> render_click()
-    live |> element(~s([role="menu"] button[phx-click=delete_statement])) |> render_click()
+    open_menu(view, row)
+    press_in_menu(view, "delete_statement")
     assert Tax.list_snapshots(holder: "Owner", tax_year: 2025) == []
+    assert has_element?(view, "[data-role='statements-empty']")
   end
 
-  # User story (E25 S6 review round, R5):
+  # User story:
   # As the operator correcting a statement that another tab, the API or the
   # agent deleted meanwhile,
   # I want to be told the statement is gone,
@@ -302,47 +290,24 @@ defmodule PortfolixirWeb.TaxLiveTest do
   # - Recording an allowance order whose stored order is deleted while it is
   #   replaced shows a problem note naming the gone order.
   test "a statement or an order deleted meanwhile is named as gone", %{conn: conn} do
-    snapshot = record!(%{})
+    statement = record!()
+    view = open(conn, @page)
 
-    {:ok, live, _html} = live(conn, "/tax?holder=Owner&year=2025")
+    open_menu(view, "statement-#{statement.id}")
+    press_in_menu(view, "edit_statement")
+    {:ok, _} = Tax.delete_snapshot(Actor.owner_ui(), statement.id)
+    send_form(view, "statement", %{"loss_pot_equities" => "3000.00"})
 
-    live |> element("button.row-actions__kebab") |> render_click()
-    live |> element(~s([role="menu"] button[phx-click=edit_statement])) |> render_click()
+    assert text(view, "#tax-form-error") =~ "This statement no longer exists"
+    refute has_element?(view, "#tax-statement-panel[hidden]")
 
-    {:ok, _} = Tax.delete_snapshot(Actor.owner_ui(), snapshot.id)
+    order = allowance_order!("Owner", "Harbour Bank", 2025, "800.00")
 
-    html =
-      live
-      |> form("#tax-statement-form", %{
-        "statement" => %{
-          "institution" => "Example Bank",
-          "as_of" => "2025-12-31",
-          "loss_pot_equities" => "3000.00"
-        }
-      })
-      |> render_submit()
+    with_order_deleted_after_its_read(view.pid, order, fn ->
+      send_form(view, "order", %{"institution" => "Harbour Bank", "amount_granted" => "1000.00"})
+    end)
 
-    assert html =~ "This statement no longer exists"
-    assert has_element?(live, "#tax-form-error")
-
-    {:ok, order} =
-      Tax.put_allowance_order(Actor.owner_ui(), %{
-        holder: "Owner",
-        institution: "Example Bank",
-        tax_year: 2025,
-        amount_granted: "800.00"
-      })
-
-    html =
-      with_order_deleted_after_its_read(live.pid, order, fn ->
-        live
-        |> form("#tax-order-form", %{
-          "order" => %{"institution" => "Example Bank", "amount_granted" => "1000.00"}
-        })
-        |> render_submit()
-      end)
-
-    assert html =~ "This allowance order no longer exists"
+    assert text(view, "#tax-order-panel .data-note") =~ "This allowance order no longer exists"
   end
 
   # Another writer deletes the order right after the page's write read it,
@@ -372,72 +337,60 @@ defmodule PortfolixirWeb.TaxLiveTest do
     end
   end
 
-  test "a configured Freistellungsauftrag can be recorded and removed", %{conn: conn} do
-    {:ok, live, _html} = live(conn, "/tax?holder=Owner&year=2025")
+  # User story:
+  # As the operator who told a bank how much of the allowance to apply,
+  # I want to record that order and to take it back from its row's menu,
+  # so that the page compares what I ordered with what the bank applied.
+  test "a configured allowance order can be recorded and removed", %{conn: conn} do
+    view = open(conn, @page)
+    send_form(view, "order", %{"institution" => "Harbour Bank", "amount_granted" => "1000.00"})
 
-    html =
-      live
-      |> form("#tax-order-form", %{
-        "order" => %{"institution" => "Example Bank", "amount_granted" => "1000.00"}
-      })
-      |> render_submit()
-
-    assert html =~ "Example Bank"
     assert [order] = Tax.list_allowance_orders(holder: "Owner", tax_year: 2025)
-    assert Decimal.equal?(order.amount_granted, Decimal.new("1000.00"))
+    assert digits(order.amount_granted) == "1000"
+    assert text(view, "#tax-order-#{order.id}") == "Harbour Bank 1,000.00"
 
-    live |> element(~s(button.row-actions__kebab[phx-value-kind="order"])) |> render_click()
-    live |> element(~s([role="menu"] button[phx-click=delete_allowance_order])) |> render_click()
+    open_menu(view, "order-#{order.id}")
+    press_in_menu(view, "delete_allowance_order")
     assert Tax.list_allowance_orders(holder: "Owner", tax_year: 2025) == []
+    refute has_element?(view, "#tax-order-#{order.id}")
   end
 
   test "the remaining advisories render with their own fact and remedy", %{conn: conn} do
+    # A date no other test's profile of this taxpayer starts on.
     {:ok, _profile} =
       Tax.create_profile(Actor.owner_ui(), %{
         holder: "Owner",
-        valid_from: ~D[2024-01-01],
+        valid_from: ~D[2024-01-17],
         church_tax_liable: true,
         church_tax_rate: Decimal.new("0.09")
       })
 
     # An earlier statement of the same year, so the later one can fall below it.
-    record!(%{
-      as_of: ~D[2025-06-30],
-      capital_gains_tax_withheld: Decimal.new("2493.89"),
-      solidarity_surcharge_withheld: Decimal.new("137.16"),
-      church_tax_withheld: Decimal.new("224.45")
-    })
+    record!(
+      %{
+        capital_gains_tax_withheld: "2493.89",
+        solidarity_surcharge_withheld: "137.16",
+        church_tax_withheld: "224.45"
+      },
+      "Owner",
+      ~D[2025-06-30]
+    )
 
     record!(%{
-      as_of: ~D[2025-12-31],
-      capital_gains_tax_withheld: Decimal.new("1000.00"),
-      solidarity_surcharge_withheld: Decimal.new("55.00"),
-      church_tax_withheld: Decimal.new("500.00")
+      capital_gains_tax_withheld: "1000.00",
+      solidarity_surcharge_withheld: "55.00",
+      church_tax_withheld: "500.00"
     })
 
-    for institution <- ["Bank X", "Bank Y"] do
-      {:ok, _} =
-        Tax.put_allowance_order(Actor.owner_ui(), %{
-          holder: "Owner",
-          institution: institution,
-          tax_year: 2025,
-          amount_granted: Decimal.new("800.00")
-        })
-    end
+    for bank <- ["Harbour Savings", "Harbour Trust"],
+        do: allowance_order!("Owner", bank, 2025, "800.00")
 
-    {:ok, _live, html} = live(conn, "/tax?holder=Owner&year=2025")
+    findings = conn |> open(@page) |> texts("[data-role='statement-finding']") |> Enum.join(" ")
 
     # C5 church tax, C6 monotonicity, C8 allowance budget across institutions.
-    assert html =~ "church-tax rate of the profile in force"
-    assert html =~ "Year-to-date figures do not fall"
-    assert html =~ "Redistribute the orders with the banks."
-  end
-
-  test "an instance with no recorded statement still renders its empty state", %{conn: conn} do
-    {:ok, _live, html} = live(conn, "/tax")
-
-    assert html =~ "No statement recorded for this year."
-    assert html =~ "No statement recorded for this taxpayer and year."
+    assert findings =~ "church-tax rate of the profile in force"
+    assert findings =~ "Year-to-date figures do not fall"
+    assert findings =~ "Redistribute the orders with the banks."
   end
 
   # User story:
@@ -450,99 +403,75 @@ defmodule PortfolixirWeb.TaxLiveTest do
   #   than 255 characters) reads as absent: the page opens for the default
   #   taxpayer, over HTTP and in the same page after a patch to that address.
   test "a taxpayer no statement can carry opens the page's default", %{conn: conn} do
-    record!(%{holder: "Guest"})
-    {:ok, view, _html} = live(conn, "/tax?holder=Family&year=2025")
+    record!(%{}, "Guest")
+    family = "/tax?holder=Family&year=2025"
+    view = open(conn, family)
 
     for holder <- ["a%00b", "a%01b", String.duplicate("a", 256)] do
       address = "/tax?holder=#{holder}&year=2025"
       assert conn |> get(address) |> html_response(200) |> active_holder() == "Guest"
 
-      assert view |> render_patch("/tax?holder=Family&year=2025") |> active_holder() == "Family"
+      assert view |> render_patch(family) |> active_holder() == "Family"
       assert view |> render_patch(address) |> active_holder() == "Guest"
     end
   end
 
-  defp active_holder(html),
-    do: PageHelpers.text(html, "[data-role='tax-holders'] [aria-current='true']", sep: "")
+  defp active_holder(html), do: text(html, "[data-role='tax-holders'] [aria-current='true']")
 
-  # User story (#795):
+  # User story:
   # As a local portfolio maintainer reading the Tax page,
-  # I want the budget as a fill level with its composition beside it, the
-  # recorded statements as a list whose findings are data notes with the
-  # check control inside, and the entry forms behind a disclosure,
+  # I want the budget as a fill level with its composition beside it and the
+  # entry forms behind a disclosure,
   # so that the page answers "how much can be sold tax-free" first and asks
   # for input only on demand.
   #
   # Acceptance criteria:
   # - Taxpayer and year are segmented controls; the budget renders as a
-  #   meter (track, fill, remaining amount, as-of basis line, no threshold
-  #   colouring) with the composition beside it and its ⓘ.
-  # - The composition names each part of the budget: both loss pots and the
-  #   allowance that is left (ADR-0031, amendment of 2026-12-24).
-  # - The staleness state is a data note with the "Record a new statement"
-  #   control inside; the incomplete roll-up is a data note.
-  # - Statements are a list; each finding is a data note at attention
-  #   severity with the check control inside; "Correct" and "Delete" live in
-  #   the row menu, never as standing buttons.
+  #   meter (track, fill, remaining amount, basis line, no threshold
+  #   colouring) with the composition beside it, which names each part of the
+  #   budget: both loss pots and the allowance that is left (ADR-0031,
+  #   amendment of 2026-12-24).
   # - Both forms are closed disclosures; the orders list sits behind a
   #   disclosure carrying its purpose line; no free-standing paragraph
   #   remains.
-
-  defp doc(html), do: Floki.parse_document!(html)
-
-  defp text(nodes),
-    do: nodes |> Floki.text(sep: " ") |> String.replace(~r/\s+/, " ") |> String.trim()
-
   test "the budget is a meter with its composition beside it and the scope is segmented", %{
     conn: conn
   } do
-    record!(%{allowance_used: Decimal.new("640.00"), loss_pot_other: Decimal.new("300.00")})
-    record!(%{holder: "Partner", tax_year: 2024, as_of: ~D[2024-12-31]})
+    record!(%{allowance_used: "640.00", loss_pot_other: "300.00"})
+    record!(%{}, "Partner", ~D[2024-12-31])
 
-    {:ok, live, html} = live(conn, "/tax?holder=Owner&year=2025")
-    doc = doc(html)
+    view = open(conn, @page)
+    page = document(view)
 
-    # Segmented scope: the holders and the years, the selected one current.
-    assert text(Floki.find(doc, ~s([data-role="tax-holders"] a[aria-current="true"]))) == "Owner"
-    assert "Partner" in Enum.map(Floki.find(doc, ~s([data-role="tax-holders"] a)), &text([&1]))
-    assert text(Floki.find(doc, ~s([data-role="tax-years"] a[aria-current="true"]))) == "2025"
-    refute Floki.find(doc, "#tax-scope-form") != []
+    # The selected option of each switch is the current one.
+    assert texts(page, "[data-role='tax-holders'] a") == ["Owner", "Partner"]
+    assert text(page, "[data-role='tax-holders'] a[aria-current='true']") == "Owner"
+    assert text(page, "[data-role='tax-years'] a[aria-current='true']") == "2025"
 
-    # The meter: 640 of 1.000 used, the remaining 3.160 (2.500 + 300 + 360) as the value.
-    meter = Floki.find(doc, ~s([data-role="budget-meter"]))
-    assert [fill] = Floki.find(meter, ".budget-meter__fill")
-    assert Floki.attribute(fill, "style") == ["width: 64%"]
-    assert text(Floki.find(meter, ~s([data-role="budget-value"]))) =~ "3,160.00"
-    basis = text(Floki.find(meter, ~s([data-role="budget-basis"])))
-    assert basis =~ "640.00"
-    assert basis =~ "1,000.00"
-    assert basis =~ "2025-12-31"
-    assert basis =~ "Example Bank"
+    # 640 of 1,000 used; what is left, 2,500 + 300 + 360, is the value.
+    meter = node!(page, "[data-role='budget-meter']")
+    assert attribute(meter, ".budget-meter__fill", "style") == "width: 64%"
+    assert text(meter, "[data-role='budget-value']") == "3,160.00 EUR"
 
-    # The composition beside it, with the recorded-not-derived ⓘ.
-    composition = Floki.find(doc, ~s([data-role="budget-composition"]))
+    assert text(meter, "[data-role='budget-basis']") ==
+             "Allowance 640.00 of 1,000.00 used · as of 2025-12-31 · Harbour Bank"
 
-    parts =
-      for row <- Floki.find(composition, "dl > div"),
-          do: {text(Floki.find(row, "dt")), text(Floki.find(row, "dd"))}
+    composition = texts(page, "[data-role='budget-composition'] dl > div")
 
-    assert Enum.take(parts, 4) == [
-             {"Loss pot, equities", "2,500.00"},
-             {"Loss pot, other", "300.00"},
-             {"Remaining allowance", "360.00"},
-             {"Trim budget", "3,160.00"}
+    assert Enum.take(composition, 4) == [
+             "Loss pot, equities 2,500.00",
+             "Loss pot, other 300.00",
+             "Remaining allowance 360.00",
+             "Trim budget 3,160.00"
            ]
 
-    assert [_] = Floki.find(composition, "details")
-    assert text(composition) =~ "not tax advice"
-
     # No free-standing paragraph remains.
-    assert Floki.find(doc, ".workspace-page p.muted") == []
+    assert texts(page, ".workspace-page p.muted") == []
 
     # Switching the taxpayer patches the scope.
-    live |> element(~s([data-role="tax-holders"] a), "Partner") |> render_click()
-    assert_patch(live, "/tax?holder=Partner&year=2025")
-    assert render(live) =~ "No statement recorded for this year."
+    view |> element("[data-role='tax-holders'] a", "Partner") |> render_click()
+    assert_patch(view, "/tax?holder=Partner&year=2025")
+    assert text(view, "[data-role='budget-basis']") == "No statement recorded for this year."
   end
 
   # User story (ADR-0031, amendment of 2026-12-24):
@@ -555,9 +484,9 @@ defmodule PortfolixirWeb.TaxLiveTest do
   # - The composition's ⓘ names section 20(6) EStG, and that the rule was
   #   read in commentaries and no tax adviser confirmed it, in both languages.
   test "the composition's ⓘ says why both loss pots count and how sure that is", %{conn: conn} do
-    record!(%{loss_pot_other: Decimal.new("300.00")})
+    record!(%{loss_pot_other: "300.00"})
 
-    for {page, said} <- [
+    for {reader, said} <- [
           {conn,
            ["section 20(6) EStG", "read in commentaries", "not confirmed by a tax adviser"]},
           {german(conn),
@@ -567,118 +496,46 @@ defmodule PortfolixirWeb.TaxLiveTest do
              "nicht von einer Steuerberatung bestätigt"
            ]}
         ] do
-      {:ok, _live, html} = live(page, "/tax?holder=Owner&year=2025")
-      tip = text(Floki.find(doc(html), ~s([data-role="budget-info"] [role="tooltip"])))
+      tip = reader |> open(@page) |> text("[data-role='budget-info'] [role='tooltip']")
       assert Enum.reject(said, &(tip =~ &1)) == []
     end
-  end
-
-  test "the stale state and the incomplete roll-up are data notes with the remedy inside", %{
-    conn: conn
-  } do
-    record!(%{})
-
-    {:ok, _} =
-      Tax.put_allowance_order(Actor.owner_ui(), %{
-        holder: "Owner",
-        institution: "Other Bank",
-        tax_year: 2025,
-        amount_granted: "500.00"
-      })
-
-    {:ok, live, html} = live(conn, "/tax?holder=Owner&year=2025")
-    doc = doc(html)
-
-    stale = Floki.find(doc, ~s([data-role="budget-stale"]))
-    assert [_] = Floki.find(doc, ~s([data-role="budget-stale"].data-note--attention))
-    assert text(stale) =~ "Stale"
-    assert [_] = Floki.find(stale, "button[phx-click=open_statement_form]")
-    assert [_] = Floki.find(doc, ~s([data-role="budget-incomplete"].data-note--attention))
-    assert text(Floki.find(doc, ~s([data-role="budget-incomplete"]))) =~ "Other Bank"
-    refute Floki.find(doc, ".alert-warning") != []
-    refute Floki.find(doc, ".badge-warning") != []
-
-    # The control inside the note opens the closed statement form.
-    assert [_] = Floki.find(doc, "#tax-statement-panel[hidden]")
-
-    live
-    |> element(~s([data-role="budget-stale"] button[phx-click=open_statement_form]))
-    |> render_click()
-
-    assert Floki.find(doc(render(live)), "#tax-statement-panel[hidden]") == []
-  end
-
-  test "a finding is a data note with the check control inside; correct and delete sit in the row menu",
-       %{
-         conn: conn
-       } do
-    record!(%{capital_gains_tax_withheld: Decimal.new("2000.00")})
-
-    {:ok, live, html} = live(conn, "/tax?holder=Owner&year=2025")
-    doc = doc(html)
-
-    findings = Floki.find(doc, ~s([data-role="statement-finding"]))
-    assert findings != []
-
-    assert length(Floki.find(doc, ~s([data-role="statement-finding"].data-note--attention))) ==
-             length(findings)
-
-    assert text(findings) =~ "reconstructed from the statement"
-    assert Enum.all?(findings, &(Floki.find(&1, "button[phx-click]") != []))
-    assert Floki.find(doc, ".tax-findings") == []
-
-    # No standing Correct / Delete buttons on the row; the kebab opens the menu.
-    assert Floki.find(doc, ~s(.tax-statement > * > button[phx-click=delete_statement])) == []
-    assert Floki.find(doc, ~s([role="menu"])) == []
-    live |> element("button.row-actions__kebab") |> render_click()
-    menu = Floki.find(doc(render(live)), ~s([role="menu"]))
-    assert text(menu) =~ "Correct"
-    assert text(menu) =~ "Delete"
-    assert [_] = Floki.find(menu, "button[phx-click=delete_statement][data-confirm]")
   end
 
   test "both forms are closed disclosures and the orders sit behind one with their purpose", %{
     conn: conn
   } do
-    record!(%{})
+    record!()
+    allowance_order!("Owner", "Harbour Bank", 2025, "1000.00")
 
-    {:ok, _} =
-      Tax.put_allowance_order(Actor.owner_ui(), %{
-        holder: "Owner",
-        institution: "Example Bank",
-        tax_year: 2025,
-        amount_granted: "1000.00"
-      })
+    view = open(conn, @page)
 
-    {:ok, live, html} = live(conn, "/tax?holder=Owner&year=2025")
-    doc = doc(html)
+    for form <- ["statement", "order"] do
+      button = "button[aria-controls='tax-#{form}-panel']"
 
-    assert [_] = Floki.find(doc, "#tax-statement-panel[hidden]")
-    assert [_] = Floki.find(doc, "#tax-order-panel[hidden]")
-    assert [toggle] = Floki.find(doc, ~s(button[aria-controls="tax-statement-panel"]))
-    assert Floki.attribute(toggle, "aria-expanded") == ["false"]
+      assert has_element?(view, "#tax-#{form}-panel[hidden]"), form
+      assert attribute(view, button, "aria-expanded") == "false", form
+      view |> element(button) |> render_click()
+      refute has_element?(view, "#tax-#{form}-panel[hidden]"), form
+      assert attribute(view, button, "aria-expanded") == "true", form
+    end
 
-    live |> element(~s(button[aria-controls="tax-statement-panel"])) |> render_click()
-    opened = doc(render(live))
-    assert Floki.find(opened, "#tax-statement-panel[hidden]") == []
-
-    assert [_] =
-             Floki.find(
-               opened,
-               ~s(button[aria-controls="tax-statement-panel"][aria-expanded="true"])
-             )
+    page = document(view)
 
     # The sign convention is field help on the amounts, not a paragraph.
-    assert [_] = Floki.find(opened, "#tax-amount-help")
-    assert [_ | _] = Floki.find(opened, ~s(input[aria-describedby~="tax-amount-help"]))
-    refute html =~ "Enter every amount without its sign."
+    assert text(page, "#tax-statement-form #tax-amount-help") =~ "Amounts without their sign"
 
-    orders = Floki.find(doc, ~s(details[data-role="orders"]))
-    assert text(orders) =~ "Example Bank"
-    assert text(orders) =~ "What was instructed per institution"
+    amounts = Floki.find(page, ".tax-form__amounts input")
+    assert amounts != []
+
+    assert Enum.uniq(for amount <- amounts, do: attribute(amount, "input", "aria-describedby")) ==
+             ["tax-amount-help"]
+
+    orders = node!(page, "details[data-role='orders']")
+    assert text(orders, "summary") == "Configured allowance orders · Harbour Bank 1,000.00"
+    assert text(orders, "p") =~ "What was instructed per institution"
   end
 
-  # User story (#836):
+  # User story:
   # As a local portfolio maintainer using a screen reader,
   # I want a statement's or an allowance order's actions button to announce
   # whether its menu is open,
@@ -689,30 +546,18 @@ defmodule PortfolixirWeb.TaxLiveTest do
   #   never a valueless attribute and never no attribute at all.
   test "the statement and order row kebabs render aria-expanded as a string in both states",
        %{conn: conn} do
-    snapshot = record!(%{})
+    statement = record!()
+    order = allowance_order!("Owner", "Harbour Bank", 2025, "1000.00")
+    view = open(conn, @page)
 
-    {:ok, order} =
-      Tax.put_allowance_order(Actor.owner_ui(), %{
-        holder: "Owner",
-        institution: "Example Bank",
-        tax_year: 2025,
-        amount_granted: Decimal.new("1000.00")
-      })
-
-    {:ok, live, _html} = live(conn, "/tax?holder=Owner&year=2025")
-
-    for kebab <- [
-          "#tax-row-kebab-statement-#{snapshot.id}",
-          "#tax-row-kebab-order-#{order.id}"
-        ] do
-      assert live |> element(kebab) |> render() =~ ~s(aria-expanded="false")
-
-      live |> element(kebab) |> render_click()
-      assert live |> element(kebab) |> render() =~ ~s(aria-expanded="true")
+    for row <- ["statement-#{statement.id}", "order-#{order.id}"] do
+      assert attribute(view, "#tax-row-kebab-#{row}", "aria-expanded") == "false"
+      open_menu(view, row)
+      assert attribute(view, "#tax-row-kebab-#{row}", "aria-expanded") == "true"
     end
   end
 
-  # User story (security review 2026-10-12, K12; board 03 ②, design review):
+  # User story:
   # As the operator reading the closed allowance-order disclosure,
   # I want "Bank B 400.00 (Agent)" to read as one line of text,
   # so that the mark stays joined to the order it covers at every width.
@@ -725,36 +570,30 @@ defmodule PortfolixirWeb.TaxLiveTest do
   test "an agent's allowance-order mark stays inside the summary's text and reads muted", %{
     conn: conn
   } do
-    record!(%{})
+    record!()
 
     {:ok, _order} =
       Tax.put_allowance_order(Actor.api_token_rw("mcp"), %{
         holder: "Owner",
-        institution: "Bank B",
+        institution: "Harbour Savings",
         tax_year: 2025,
         amount_granted: "400"
       })
 
-    {:ok, _live, html} = live(conn, "/tax?holder=Owner&year=2025")
-    doc = Floki.parse_document!(html)
+    view = open(conn, @page)
+    {"summary", _attrs, children} = node!(view, "[data-role=orders] > summary")
 
-    [summary] = Floki.find(doc, "[data-role=orders] > summary")
-    {"summary", _attrs, children} = summary
+    # The chevron and one text element, and no bare text beside them.
+    assert [{"svg", _, _}, {"span", _, _} = summary] =
+             Enum.reject(children, &(is_binary(&1) and String.trim(&1) == ""))
 
-    elements = Enum.filter(children, &match?({_tag, _attrs, _children}, &1))
+    assert attribute(summary, "span[data-role='orders-summary']", "data-role") == "orders-summary"
+    assert length(Floki.find(summary, "[data-role=tax-author]")) == 1
 
-    assert [{"svg", _, _}, {"span", text_attrs, _}] = elements,
-           "the summary must hold the chevron and one text element: " <> Floki.raw_html(summary)
+    assert text(summary, sep: "") =~
+             ~r/Harbour Savings 400\.00\x{00A0}\(Allowance order by: Agent\)/u
 
-    assert {"data-role", "orders-summary"} in text_attrs
-
-    assert children |> Enum.reject(&match?({_, _, _}, &1)) |> Enum.all?(&(String.trim(&1) == ""))
-
-    [text] = Floki.find(summary, "[data-role=orders-summary]")
-    assert [_mark] = Floki.find(text, "[data-role=tax-author]")
-    assert Floki.text(text) =~ ~r/Bank B 400\.00\x{00A0}\(Allowance order by: Agent\)/u
-
-    assert [_mark] = Floki.find(doc, ".tax-orders li [data-role=tax-author]")
+    assert has_element?(view, ".tax-orders li [data-role=tax-author]")
 
     css = File.read!("priv/static/app.css")
 
