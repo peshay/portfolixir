@@ -121,6 +121,28 @@ defmodule Portfolixir.Catalog.QuotesTest do
       assert length(Quotes.range(sec.id, ~D[2020-01-01], ~D[2030-01-01])) == 2
     end
 
+    # User story:
+    # As an operator whose provider serves decades of daily closes for one
+    # security,
+    # I want the whole history stored in one sync,
+    # so that a long history is not the one thing the sync cannot store.
+    #
+    # Acceptance criteria:
+    # - A history one row longer than a single INSERT can bind (65,535
+    #   parameters, six a row) is stored whole and reported with its count.
+    test "stores a history longer than one INSERT can bind" do
+      sec = security_fixture()
+
+      rows =
+        for back <- 1..10_923 do
+          %{date: Date.add(~D[2026-05-15], -back), close: "#{back}.5", source: "coingecko"}
+        end
+
+      assert {:ok, 10_923, 0} = Quotes.upsert_many(sec.id, rows, protect_manual: true)
+
+      assert Repo.aggregate(where(SecurityQuote, security_id: ^sec.id), :count) == 10_923
+    end
+
     test "overwrites the close and source on conflict" do
       sec = security_fixture()
       insert_quote(sec, ~D[2026-05-15], "100", "manual")

@@ -5,6 +5,7 @@ defmodule Portfolixir.Catalog.QuoteSyncTest do
   alias Portfolixir.Catalog.Quotes
   alias Portfolixir.Catalog.QuoteSync
   alias Portfolixir.Catalog.QuoteSync.Fake
+  alias Portfolixir.RefusedWrite
 
   defmodule MissingTickerAdapter do
     @moduledoc false
@@ -121,6 +122,44 @@ defmodule Portfolixir.Catalog.QuoteSyncTest do
     assert log =~ "quote fetch failed for security ##{sec_a.id} via #{inspect(Fake)}: :timeout"
     assert Quotes.latest(sec_b.id).date == ~D[2026-05-15]
     assert Quotes.latest(sec_a.id) == nil
+  end
+
+  # User story:
+  # As an operator syncing every security on a schedule,
+  # I want one security whose quotes cannot be stored reported as that
+  # security's error,
+  # so that the rest of the catalog is still synced in the same run.
+  #
+  # Acceptance criteria:
+  # - When persisting one security's quotes fails in the database, that
+  #   security's result is an error with a fixed reason, logged with the
+  #   database's own, and every other security's quotes are stored.
+  test "isolates a failing write: other securities still succeed" do
+    failing = security_fixture(name: "Refused")
+    healthy = security_fixture(name: "Healthy")
+    RefusedWrite.install!("security_quotes", "NEW.security_id = #{failing.id}")
+
+    for security <- [failing, healthy] do
+      Fake.put_response(
+        security.id,
+        {:ok, [%{date: ~D[2026-05-15], close: Decimal.new("42")}]}
+      )
+    end
+
+    {result, log} =
+      ExUnit.CaptureLog.with_log(fn -> QuoteSync.sync_all(adapter_for: %{"manual" => Fake}) end)
+
+    assert {:ok, %{ok: 1, error: 1, skipped: 0, results: results}} = result
+    by_id = Map.new(results, &{&1.security_id, &1})
+    assert %{status: :error, reason: :persist_failed} = by_id[failing.id]
+    assert %{status: :ok, upserted: 1} = by_id[healthy.id]
+
+    assert log =~
+             "quote persistence failed for security ##{failing.id}: " <>
+               "ERROR P0001 (raise_exception) synthetic persistence failure"
+
+    assert Quotes.latest(failing.id) == nil
+    assert Quotes.latest(healthy.id).date == ~D[2026-05-15]
   end
 
   # User story:

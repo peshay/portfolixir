@@ -93,7 +93,7 @@ A test `use`s a case and imports the functions it needs with `only:`.
 | **Locks and races** | | |
 | `database!/0`, `race!/3,4`, `lock?/1`, `locks?/1`, `updates?/1`, `query?/1` | `Portfolixir.LockRace` | Two writers on two real connections, the first held after a query. |
 | `run/3` | `Portfolixir.Interleave` | Another writer run at an exact point of a call. |
-| `install!/1,2` | `Portfolixir.LostLockCycle`, `Portfolixir.MisplannedWrite` | A write the database aborts as a lost lock cycle; a write that lands other than planned. |
+| `install!/1,2` | `Portfolixir.LostLockCycle`, `Portfolixir.MisplannedWrite`, `Portfolixir.RefusedWrite` | A write the database aborts as a lost lock cycle; a write that lands other than planned; an insert the database refuses. |
 | its documentation | `Portfolixir.LockTable` | The order in which the writers take their locks. |
 | `start!/0,1`, `migrate!/2,3`, `rollback!/3`, `query!/2,3`, `run/2` | `Portfolixir.ScratchDatabase` | A database of its own, outside the sandbox. |
 | **Gates** | | |

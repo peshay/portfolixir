@@ -144,6 +144,23 @@ defmodule Portfolixir.FxTest do
     assert {:ok, 0} = Fx.upsert_many([])
   end
 
+  # User story:
+  # As an operator backfilling the full ECB series,
+  # I want the whole history stored in one run,
+  # so that a long history is not the one thing the backfill cannot store.
+  #
+  # Acceptance criteria:
+  # - A history one row longer than a single INSERT can bind (65,535
+  #   parameters, seven a row) is stored whole and reported with its count.
+  test "upsert_many/1 stores a history longer than one INSERT can bind" do
+    # A currency no other test stores: two tests that store one rate of one
+    # day wait for each other.
+    rows = for back <- 1..9_363, do: rate("BRL", "6.#{back}", Date.add(~D[2026-06-04], -back))
+
+    assert {:ok, 9_363} = Fx.upsert_many(rows)
+    assert length(Fx.series("BRL", ~D[1990-01-01])) == 9_363
+  end
+
   # User story (#937, the F13 pattern for rates):
   # As an operator whose rate sync and backfill write one batch each,
   # I want a batch that names one pair on one day twice refused, with that
