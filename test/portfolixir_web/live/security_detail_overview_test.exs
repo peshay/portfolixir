@@ -141,7 +141,7 @@ defmodule PortfolixirWeb.SecurityDetailOverviewTest do
       Catalog.create_security(Actor.owner_ui(), %{
         name: "Arbolia Inc.",
         ticker_symbol: "ARBL",
-        isin: "USEXMPL10014",
+        isin: "USEXMPL91005",
         wkn: "ARBOL1",
         currency_code: "USD",
         exchange_code: "XNAS",
@@ -149,7 +149,7 @@ defmodule PortfolixirWeb.SecurityDetailOverviewTest do
       })
 
     view = open_overview(conn, security)
-    assert text(view, ".detail-pane-sub") == "USEXMPL10014 · ARBL · USD"
+    assert text(view, ".detail-pane-sub") == "USEXMPL91005 · ARBL · USD"
     assert text(view, @basis) == "Asset class Equity · WKN ARBOL1 · Exchange XNAS"
 
     {:ok, _} = Catalog.update_security(Actor.owner_ui(), security, %{is_retired: true})

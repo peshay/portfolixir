@@ -98,12 +98,12 @@ defmodule PortfolixirWeb.SecuritiesRenderCellTest do
   # - The control offers every class after an empty choice, names itself, and
   #   is one of its own in each of the two rows.
   test "the class cell tells stated, derived and none apart", %{conn: conn} do
-    stated = create_security!(name: "Stated AG", isin: "XS0000900158", asset_class: "equity")
+    stated = create_security!(name: "Stated AG", asset_class: "equity")
 
     # No class stored and none in the name; a logo beside an ISIN tells
     # "equity" (Security.effective_asset_class/1).
     derived =
-      overwrite!(create_security!(name: "Nordwind Beteiligungen", isin: "XS0000900166"),
+      overwrite!(create_security!(name: "Nordwind Beteiligungen", isin: "XS0000910017"),
         asset_class: nil,
         attributes: %{"logo_path" => "/logos/synthetic.png"}
       )
