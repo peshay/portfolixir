@@ -19,6 +19,8 @@ defmodule Portfolixir.Invariants.NativeDialogTest do
   # - No `aria-modal` attribute ships in the web layer: a native dialog
   #   opened modally is implicitly modal, and a non-dialog must not claim
   #   modality.
+  # - Nothing but a `<dialog>` has a dialog's role or a modal's classes; a
+  #   popover that leaves the page in reach is registered with its reason.
   # - Every `<dialog` carries the ModalDialog hook, so it actually opens
   #   with showModal() instead of staying hidden. That it stays open over a
   #   server patch, which strips the attribute the client set, is walked in
@@ -44,6 +46,41 @@ defmodule Portfolixir.Invariants.NativeDialogTest do
     native <dialog> with the ModalDialog hook (UX-DR9):
     #{Enum.join(offenders, "\n")}
     """
+  end
+
+  @popovers %{
+    "lib/portfolixir_web/components/column_picker.ex" =>
+      "the column choice beside its button: the page stays in reach, Escape closes it",
+    "lib/portfolixir_web/live/securities/filter_popover.ex" =>
+      "the filter builder under the list's bar: the page stays in reach"
+  }
+
+  test "only a <dialog> is drawn as one" do
+    drawn =
+      for path <- Path.wildcard(@web_glob),
+          _tag <- hand_made(LibSource.read!(path)),
+          do: path
+
+    assert_registry(drawn, @popovers, "dialogs that are no <dialog>")
+    assert drawn -- Map.keys(@popovers) == [], "a reason excuses one element"
+  end
+
+  test "a hand-made dialog is known by its role or by a modal's class" do
+    for {markup, found} <- [
+          {~s(<div class="modal-backdrop"><div class="modal" role="dialog"><form></form></div></div>),
+           2},
+          {~s(<section role="dialog" aria-label="Sheet"></section>), 1},
+          {~s(<div role="alertdialog"></div>), 1},
+          {~s(<div role={if @wide, do: "dialog"}></div>), 1},
+          {~s(<aside class={["modal", @wide && "modal--wide"]}></aside>), 1},
+          {~s(<.panel role="dialog" />), 1},
+          {~s(<dialog class="modal" role="dialog"><header class="modal-head"></header></dialog>),
+           0},
+          {~s(<div class="popover" role="menu"></div>), 0}
+        ] do
+      source = "def view(assigns) do\n  ~H\"\"\"\n  #{markup}\n  \"\"\"\nend\n"
+      assert length(hand_made(source)) == found, markup
+    end
   end
 
   test "every <dialog> is opened by the ModalDialog hook" do
@@ -105,6 +142,15 @@ defmodule Portfolixir.Invariants.NativeDialogTest do
 
       assert length(flush_footers(dialog <> drawn)) == flush, where
     end
+  end
+
+  # The tags of a source that are drawn as a dialog without being one.
+  defp hand_made(source) do
+    for {_function, tags} <- TemplateTree.templates(source),
+        {_id, %{tag: name} = tag} when name != "dialog" <- tags,
+        to_string(tag.attrs["role"]) =~ ~r/\b(?:alert)?dialog\b/ or
+          Enum.any?(classes(tag), &(&1 in ~w(modal modal-backdrop))),
+        do: tag
   end
 
   # The footers of a source no padding reaches.
