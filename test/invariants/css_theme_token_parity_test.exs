@@ -271,5 +271,32 @@ defmodule Portfolixir.Invariants.CssThemeTokenParityTest do
     end
   end
 
+  # Sizes and weights a heading's rule writes out, as counted on 2026-12-24: the
+  # top bar's title, the heads of dialogs, sheets and cards. Only ever lowered.
+  @off_ramp 27
+
+  # As above: DESIGN.md knows no fourth step and no heading of its own, so a rule
+  # nobody listed, a more specific one of a panel too, is one too many.
+  test "no heading off the heading ramp is added" do
+    off =
+      for {selector, property, value} <- Stylesheet.declarations(),
+          property in ["font", "font-size", "font-weight"],
+          selector =~ ~r/\bh[1-6](,|$)/,
+          value not in for(
+            level <- 1..3,
+            part <- ~w(size weight),
+            do: "var(--text-h#{level}-#{part})"
+          ),
+          do: "#{selector} { #{property}: #{value} }"
+
+    assert length(off) <= @off_ramp, """
+    #{length(off)} sizes and weights of a heading off the ramp, #{@off_ramp} allowed. Use
+    var(--text-h1-size) to var(--text-h3-weight); the new one is among:
+    #{Enum.join(off, "\n")}
+    """
+
+    assert length(off) == @off_ramp, "the drift shrank: lower @off_ramp to #{length(off)}"
+  end
+
   defp names(theme), do: theme |> Stylesheet.tokens() |> Map.keys() |> Enum.sort()
 end
