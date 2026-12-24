@@ -43,6 +43,28 @@ defmodule PortfolixirWeb.ApiV1ListLimitsTest do
     assert ListLimit.parse(%{"limit" => [1]}, 100, 1_000) == {:error, :limit}
   end
 
+  # User story (security review 2026-10-12, K17; #1254):
+  # As the operator whose agent reads lists over the API,
+  # I want an answer called truncated only when a row was left out,
+  # so that a whole list as long as its limit is not taken for a part.
+  #
+  # Acceptance criteria:
+  # - One row past the limit is fetched to know, and never answered.
+  # - The page keeps the first rows; the quote history keeps the last.
+  test "an answer is truncated only when a row past its limit is left out" do
+    assert ListLimit.fetch(2) == 3
+
+    for {rows, first, last, truncated} <- [
+          {[], [], [], false},
+          {[1], [1], [1], false},
+          {[1, 2], [1, 2], [1, 2], false},
+          {[1, 2, 3], [1, 2], [2, 3], true}
+        ] do
+      assert ListLimit.page(rows, 2) == {first, truncated}
+      assert ListLimit.page_newest(rows, 2) == {last, truncated}
+    end
+  end
+
   test "the four list reads refuse a malformed limit", %{conn: conn} do
     security = create_security!(name: "Limit Co", ticker: "LIM")
 

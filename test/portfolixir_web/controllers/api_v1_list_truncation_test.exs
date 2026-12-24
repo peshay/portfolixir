@@ -47,29 +47,32 @@ defmodule PortfolixirWeb.ApiV1ListTruncationTest do
   #   `data` when `data` is an object.
   # - A read whose cap cut rows answers truncated: true; one whose answer is
   #   whole answers truncated: false.
+  # - The answer holds as many rows as its limit when it was cut; one that
+  #   holds exactly its limit, with none left out, is whole.
+  # - Without a limit it echoes the read's default. No plain read carries
+  #   `has_more`, the delta reads' word for a page.
   # - A roll-up's cap is on the years of its annual matrix, and its
   #   `truncated` says whether years were left out.
   test "every capped list read echoes its limit and says when the cap cut rows", ctx do
-    failures =
-      for {path, place} <- ctx.reads,
-          failure <- [
-            check(ctx.conn, path, place, %{"limit" => "1"}, 1, true),
-            check(ctx.conn, path, place, %{"limit" => "1000"}, 1000, false)
+    wrong =
+      for {path, key, default} <- ctx.reads,
+          {_limit, _truncated, count} = whole = answer(ctx.conn, path, key, %{"limit" => "1000"}),
+          answers = [
+            answer(ctx.conn, path, key, %{"limit" => "1"}),
+            answer(ctx.conn, path, key, %{"limit" => "#{count}"}),
+            whole,
+            answer(ctx.conn, path, key, %{})
           ],
-          failure != :ok,
-          do: failure
+          count < 2 or
+            answers != [
+              {1, true, 1},
+              {count, false, count},
+              {1000, false, count},
+              {default, false, count}
+            ],
+          do: {path, answers}
 
-    assert failures == []
-  end
-
-  test "a capped read without a limit echoes its default and says the answer is whole", ctx do
-    failures =
-      for {path, place} <- ctx.reads,
-          failure = check(ctx.conn, path, place, %{}, :default, false),
-          failure != :ok,
-          do: failure
-
-    assert failures == []
+    assert wrong == []
   end
 
   # The quote read's limit keeps the newest rows, ascending: the row a cut
@@ -84,25 +87,21 @@ defmodule PortfolixirWeb.ApiV1ListTruncationTest do
     assert row["date"] == "2026-01-06"
   end
 
-  defp check(conn, path, place, params, expected_limit, expected_truncated) do
+  # The limit a read echoes, whether it was cut and how many rows it holds: at
+  # the top level where `data` is the list, beside the rows under `key` where
+  # `data` is an object.
+  defp answer(conn, path, key, params) do
     body = conn |> get(path, params) |> json_response(200)
-    holder = if place == :top, do: body, else: body["data"]
-    limit = holder["limit"]
-    truncated = Map.get(holder, "truncated", :missing)
+    holder = if key, do: body["data"], else: body
 
-    limit_ok =
-      if expected_limit == :default, do: is_integer(limit), else: limit == expected_limit
-
-    if limit_ok and truncated == expected_truncated do
-      :ok
-    else
-      {path, params, place, %{"limit" => limit, "truncated" => truncated}}
-    end
+    if is_map_key(body, "has_more"),
+      do: :has_more,
+      else: {holder["limit"], holder["truncated"], length(holder[key || "data"])}
   end
 
   # At least two rows behind every capped read and far fewer than 1000, so
-  # limit=1 cuts one and limit=1000 cuts none. Returns each read's path and
-  # where its fields sit, and the security whose quotes are stored.
+  # limit=1 cuts one and limit=1000 cuts none. Returns each read's path, the key
+  # of its rows and its default limit, and the security whose quotes are stored.
   defp seed! do
     world = base_world()
     today = Clock.today()
@@ -208,26 +207,26 @@ defmodule PortfolixirWeb.ApiV1ListTruncationTest do
     two_merges!()
 
     reads = [
-      {"/api/v1/transactions", :top},
-      {"/api/v1/securities", :top},
-      {"/api/v1/securities/#{noted.id}/notes", :data},
-      {"/api/v1/securities/#{held.id}/events", :data},
-      {"/api/v1/portfolios/#{world.portfolio.id}/policy_rules", :data},
-      {"/api/v1/journal", :top},
-      {"/api/v1/merges", :top},
-      {"/api/v1/exchange_rates", :top},
-      {"/api/v1/securities/#{held.id}/quotes", :top},
-      {"/api/v1/securities/#{held.id}/quotes/manual", :data},
-      {"/api/v1/snapshots", :data},
-      {"/api/v1/realized_gains", :data},
-      {"/api/v1/external_flows", :data},
-      {"/api/v1/costs", :data},
-      {"/api/v1/notes/unreviewed", :data},
-      {"/api/v1/notes/uncorroborated", :data},
-      {"/api/v1/notes/expiring", :data},
-      {"/api/v1/events/upcoming", :data},
-      {"/api/v1/events/unconfirmed", :data},
-      {"/api/v1/events/stale", :data}
+      {"/api/v1/transactions", nil, 10_000},
+      {"/api/v1/securities", nil, 5_000},
+      {"/api/v1/securities/#{noted.id}/notes", "entries", 1_000},
+      {"/api/v1/securities/#{held.id}/events", "events", 1_000},
+      {"/api/v1/portfolios/#{world.portfolio.id}/policy_rules", "rules", 1_000},
+      {"/api/v1/journal", nil, 100},
+      {"/api/v1/merges", nil, 100},
+      {"/api/v1/exchange_rates", nil, 50_000},
+      {"/api/v1/securities/#{held.id}/quotes", nil, 20_000},
+      {"/api/v1/securities/#{held.id}/quotes/manual", "stretches", 100},
+      {"/api/v1/snapshots", "snapshots", 1_000},
+      {"/api/v1/realized_gains", "annual", 100},
+      {"/api/v1/external_flows", "annual", 100},
+      {"/api/v1/costs", "annual", 100},
+      {"/api/v1/notes/unreviewed", "positions", 1_000},
+      {"/api/v1/notes/uncorroborated", "entries", 1_000},
+      {"/api/v1/notes/expiring", "entries", 1_000},
+      {"/api/v1/events/upcoming", "events", 1_000},
+      {"/api/v1/events/unconfirmed", "events", 1_000},
+      {"/api/v1/events/stale", "events", 1_000}
     ]
 
     %{reads: reads, held: held}

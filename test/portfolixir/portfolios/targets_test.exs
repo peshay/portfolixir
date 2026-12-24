@@ -86,6 +86,48 @@ defmodule Portfolixir.Portfolios.TargetsTest do
     assert stored_targets(portfolio!("Another")) == []
   end
 
+  # User story (FR-38, issue #830, D-5):
+  # As the operating LLM agent on a scheduled drift check,
+  # I want a target counted as changed when it or its plan changed,
+  # so that activating another plan version, which swaps the steering rows
+  # without touching one of them, does not hide from my delta read.
+  #
+  # Acceptance criteria:
+  # - A cut before the activation answers every row of the plan now in force,
+  #   its position rows too, although none of them changed since.
+  # - The cut is strict: one on the activation's own second answers none.
+  # - A row written later is in the delta alone.
+  test "changed_since: reads a row as changed when its plan is", world do
+    %{portfolio: portfolio, core: core, satellite: satellite} = world
+    alpha = security!(core, "Alpha")
+
+    assert {:ok, [_, _]} = set(world, [entry(core, "0.6"), entry(core, alpha, "0.6")])
+    [active] = Targets.list_plans(portfolio.id)
+    {:ok, draft} = Targets.duplicate_plan(owner(), active, %{name: "Draft"})
+    more = [entry(core, "0.9"), entry(core, alpha, "0.9")]
+    assert {:ok, [_, _]} = set(world, more, plan: draft.id)
+
+    # Both plans and all their rows last changed long before the cut.
+    january = ~N[2026-01-02 08:00:00]
+    cut = ~N[2026-06-01 00:00:00]
+
+    for schema <- [Target, TargetPlan],
+        row <- Repo.all(schema),
+        do: overwrite!(row, updated_at: january)
+
+    changed = &stored_targets(portfolio, changed_since: &1)
+    assert changed.(cut) == []
+
+    # The activation touches the plans, never a target row.
+    {:ok, activated} = Targets.activate_plan(owner(), draft.id)
+    assert changed.(cut) == [{core.id, nil, "0.9"}, {core.id, alpha.id, "0.9"}]
+    assert changed.(activated.updated_at) == []
+
+    overwrite!(activated, updated_at: january)
+    assert {:ok, _} = set(world, [entry(satellite, "0.1")])
+    assert changed.(cut) == [{satellite.id, nil, "0.1"}]
+  end
+
   # User story:
   # As a maintainer (or the MCP client) writing a batch of targets,
   # I want a batch with one bad entry refused as a whole and with its reason,
