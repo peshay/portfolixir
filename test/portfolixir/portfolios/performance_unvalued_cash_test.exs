@@ -300,7 +300,7 @@ defmodule Portfolixir.Portfolios.PerformanceUnvaluedCashTest do
 
     broker = %{portfolio: world.portfolio, cash: cash!(world.portfolio, "Broker USD", "USD")}
 
-    put_rate!("USD", ~D[2026-06-01], "1.25")
+    put_rate!("USD", ~D[2026-06-10], "1.25")
     deposit!(world, "1000", ~D[2026-07-14])
     deposit!(broker, "500", ~D[2026-07-14], currency: "USD")
     put_rate!("CHF", ~D[2026-08-01], "0.8")

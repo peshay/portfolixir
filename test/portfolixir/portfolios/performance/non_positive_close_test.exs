@@ -222,9 +222,9 @@ defmodule Portfolixir.Portfolios.Performance.NonPositiveCloseTest do
        closes: [{~D[2026-11-09], "10"}],
        placeholder: ~D[2026-11-11],
        row: {"0", "0", "0", 3, :no_rate, 0}},
-      # 10 SEK / 2 = 5 EUR on the 12th.
+      # 10 HKD / 2 = 5 EUR on the 12th.
       {"a close and then a 0, before the currency's first rate",
-       currency: "SEK",
+       currency: "HKD",
        closes: [{~D[2026-11-09], "10"}],
        placeholder: ~D[2026-11-11],
        row: {"5", "0", "5", 2, :no_rate, 1}},
@@ -249,7 +249,7 @@ defmodule Portfolixir.Portfolios.Performance.NonPositiveCloseTest do
         do: sell!(world, fund, quantity: row[:written_off], price: "0", date: ~D[2026-11-02])
     end
 
-    put_rate!("SEK", ~D[2026-11-12], "2")
+    put_rate!("HKD", ~D[2026-11-12], "2")
 
     {:ok, in_view} =
       Contribution.for_view(view!("All", :all).id, period: @two_days, today: @today)

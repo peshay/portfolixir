@@ -180,7 +180,7 @@ defmodule Portfolixir.Portfolios.Performance.ContributionTest do
     %{world: world, usd: usd, euro: euro, dollar: dollar} = steady_world()
     put_quotes!(euro, [{~D[2026-03-02], "110"}])
     put_quotes!(dollar, [{~D[2026-03-02], "90"}])
-    put_rate!("USD", ~D[2026-04-01], "1.6")
+    put_rate!("USD", ~D[2026-04-02], "1.6")
     euros = cash!(world.portfolio, "Second EUR", "EUR")
     dollars = cash!(world.portfolio, "Second USD", "USD")
     in_dollars = [currency_code: "USD"]
