@@ -1867,79 +1867,6 @@ defmodule PortfolixirWeb.ApiV1Test do
   end
 
   # User story:
-  # As an API/MCP client inspecting a large portfolio,
-  # I want to filter holdings by security,
-  # so that I do not fetch every position to read one.
-  test "filters holdings by security", %{conn: conn} do
-    {:ok, s1} =
-      Catalog.create_security(Portfolixir.Actor.owner_ui(), %{
-        name: "A",
-        currency_code: "EUR",
-        asset_class: "etf"
-      })
-
-    {:ok, s2} =
-      Catalog.create_security(Portfolixir.Actor.owner_ui(), %{
-        name: "B",
-        currency_code: "EUR",
-        asset_class: "etf"
-      })
-
-    {:ok, portfolio} =
-      Portfolios.create_portfolio(Portfolixir.Actor.owner_ui(), %{
-        name: "P",
-        base_currency_code: "EUR"
-      })
-
-    {:ok, cash} =
-      Portfolios.create_cash_account(Portfolixir.Actor.owner_ui(), %{
-        portfolio_id: portfolio.id,
-        name: "Cash",
-        currency_code: "EUR"
-      })
-
-    {:ok, depot} =
-      Portfolios.create_securities_account(Portfolixir.Actor.owner_ui(), %{
-        portfolio_id: portfolio.id,
-        cash_account_id: cash.id,
-        name: "Depot"
-      })
-
-    for security <- [s1, s2] do
-      {:ok, _} =
-        Ledger.create_transaction(Portfolixir.Actor.owner_ui(), %{
-          portfolio_id: portfolio.id,
-          securities_account_id: depot.id,
-          cash_account_id: cash.id,
-          security_id: security.id,
-          type: "buy",
-          date: ~D[2026-01-02],
-          quantity: "1",
-          price: "10",
-          currency_code: "EUR"
-        })
-    end
-
-    all =
-      conn
-      |> api_conn()
-      |> get("/api/v1/portfolios/#{portfolio.id}/holdings")
-      |> json_response(200)
-      |> Map.fetch!("data")
-
-    assert length(all) == 2
-
-    filtered =
-      conn
-      |> api_conn()
-      |> get("/api/v1/portfolios/#{portfolio.id}/holdings?security_id=#{s1.id}")
-      |> json_response(200)
-      |> Map.fetch!("data")
-
-    assert Enum.map(filtered, & &1["security_id"]) == [s1.id]
-  end
-
-  # User story:
   # As an API client (and the LLM behind it),
   # I want to refresh and read exchange rates,
   # so that multi-currency valuations convert into the portfolio base currency.
@@ -2215,40 +2142,6 @@ defmodule PortfolixirWeb.ApiV1Test do
       |> json_response(422)
 
     assert invalid["errors"]["limit"] == ["is invalid"]
-  end
-
-  # User story:
-  # As an API client filtering quote history by date,
-  # I want invalid date parameters to return field-specific validation errors,
-  # so that clients can distinguish malformed filters from missing securities.
-  #
-  # Acceptance criteria:
-  # - Invalid `from` returns 422 with a `from` error.
-  # - Invalid `to` returns 422 with a `to` error.
-  # - The existing security is not treated as missing when only date params are invalid.
-  test "quote list returns field errors for invalid date filters", %{conn: conn} do
-    {:ok, security} =
-      Catalog.create_security(Portfolixir.Actor.owner_ui(), %{
-        name: "Date Filter Security",
-        currency_code: "EUR",
-        provider: "manual"
-      })
-
-    invalid_from =
-      conn
-      |> api_conn()
-      |> get("/api/v1/securities/#{security.id}/quotes?from=not-a-date")
-      |> json_response(422)
-
-    assert invalid_from == %{"errors" => %{"from" => ["is invalid"]}}
-
-    invalid_to =
-      build_conn()
-      |> api_conn()
-      |> get("/api/v1/securities/#{security.id}/quotes?to=2026-99-99")
-      |> json_response(422)
-
-    assert invalid_to == %{"errors" => %{"to" => ["is invalid"]}}
   end
 
   # User story:

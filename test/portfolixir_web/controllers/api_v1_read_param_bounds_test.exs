@@ -1,179 +1,430 @@
 defmodule PortfolixirWeb.ApiV1ReadParamBoundsTest do
-  # E25 S4, F70 and G24 (#889), from the S3/S4 review round: the writers got
-  # one bounded date and one text rule, but the reads' date and text filters
-  # still reached the database unbounded. A date the database cannot hold, or
-  # a filter carrying a character it refuses, failed in the query with a 500.
-  # Every read now parses a date filter through the bounded date
-  # (PortfolixirWeb.Api.V1.DateParam) and a text filter through the text rule
-  # (PortfolixirWeb.Api.V1.TextParam).
+  # A filter a read takes is applied or refused by name, never dropped (R-019),
+  # and none reaches the database in a form it cannot hold, which failed in the
+  # query with a 500 (E25 S4, F70 and G24; #856). The parsers hold the values;
+  # each read proves with one bad value per parameter that it asks them. An id
+  # past the bigint range is api_v1_id_range_test's.
   use PortfolixirWeb.ConnCase, async: true
   @moduletag :sweep
 
-  import Portfolixir.WorldFixtures, only: [base_world: 1, create_security!: 1, buy!: 3]
+  import Portfolixir.TaxFixtures, only: [allowance_order!: 4, statement!: 4]
 
-  alias Portfolixir.Actor
-  alias Portfolixir.Buckets
+  import Portfolixir.WorldFixtures,
+    only: [
+      base_world: 0,
+      bucket!: 1,
+      buy!: 3,
+      category!: 2,
+      create_security!: 1,
+      put_targets!: 2,
+      tree!: 1,
+      view!: 2
+    ]
+
+  import PortfolixirWeb.ConnCase, only: [api_conn: 0, api_data: 1, api_errors: 1, api_errors: 2]
+
   alias Portfolixir.Clock
+  alias PortfolixirWeb.Api.V1.DateParam
+  alias PortfolixirWeb.Api.V1.IdParam
+  alias PortfolixirWeb.Api.V1.IntegerParam
+  alias PortfolixirWeb.Api.V1.TextParam
 
-  @outside ["-5000-01-01", "1899-12-31", "3000-01-01", "20260102", "2026-1-2"]
   @nul "a\u0000b"
+  @huge "99999999999999999999"
 
-  # Every GET route under /api/v1, read from the router when this file
-  # compiles, so the walk below is one test per route: each has its own
-  # timeout, and a slow or failing route names itself. A path routed twice
-  # answers from its first route, so it is walked once.
-  @api_reads PortfolixirWeb.Router
-             |> Phoenix.Router.routes()
-             |> Enum.filter(&(&1.verb == :get and String.starts_with?(&1.path, "/api/v1")))
-             |> Enum.map(& &1.path)
-             |> Enum.uniq()
-
-  @text_keys ~w(query holder institution resource_type resource_id name type kind status
-                jurisdiction direction scope series projection period fields view)
-
-  @date_keys ~w(from to as_of since date)
-
-  @malformed_filters Enum.map(@text_keys, &{&1, @nul}) ++
-                       for(
-                         key <- @date_keys,
-                         value <- ["-5000-01-01", "5874898-01-01"],
-                         do: {key, value}
-                       )
-
-  setup %{conn: conn} do
-    conn =
-      conn
-      |> put_req_header("accept", "application/json")
-      |> put_req_header("authorization", "Bearer test-api-token")
-
-    world = base_world(name: "Read filters")
-    security = create_security!(name: "Sable Ridge Minerals", ticker: "SRM")
-    # Dated a week before today rather than on a fixed day: the reads that
-    # walk the ledger day by day walk from the first booking to today, so a
-    # fixed date made the route walk below slower every day it aged.
+  # Bought a week before today rather than on a fixed day: the reads that walk
+  # the ledger day by day walk from the first booking to today, so a fixed date
+  # made the walk below slower every day it aged.
+  defp world do
     booked_on = Date.add(Clock.today(), -7)
-    buy!(world, security, date: booked_on)
-    {:ok, view} = Buckets.create_view(Actor.owner_ui(), %{name: "Core"})
-
-    %{conn: conn, world: world, security: security, view: view, booked_on: booked_on}
+    security = create_security!(name: "Sable Ridge Minerals", ticker: "SRM")
+    world = base_world()
+    booking = buy!(world, security, date: booked_on)
+    Map.merge(world, %{security: security, booking: booking, booked_on: booked_on})
   end
 
-  defp status_and_errors(conn, path) do
-    conn = get(conn, path)
-    errors = if conn.status == 422, do: Jason.decode!(conn.resp_body)["errors"], else: nil
-    {conn.status, errors}
-  end
-
-  # User story:
-  # As the operator's agent reading a dated history,
-  # I want a date filter outside the ledger's range, or not written YYYY-MM-DD,
-  # refused with a 422 naming the parameter,
-  # so that a malformed filter costs me one round trip and never a server
-  # error.
+  # User story (#856, R-019):
+  # As the operator's agent filtering a read,
+  # I want a value of the wrong form refused, and an empty one read as absent,
+  # so that a typo never reads as "no filter".
   #
   # Acceptance criteria:
-  # - The transactions and quotes reads' from and to, and the metrics and
-  #   policy-rule reads' as_of, answer a date outside 1900-01-01 to
-  #   2999-12-31, or in another form, with 422 naming the parameter.
-  # - A date inside the range still filters.
-  test "a dated read refuses a date outside the bounded range",
-       %{conn: conn, world: world, security: security, booked_on: booked_on} do
-    reads = [
-      {"/api/v1/transactions", "from"},
-      {"/api/v1/transactions", "to"},
-      {"/api/v1/securities/#{security.id}/quotes", "from"},
-      {"/api/v1/securities/#{security.id}/quotes", "to"},
-      {"/api/v1/securities/#{security.id}/metrics", "as_of"},
-      {"/api/v1/portfolios/#{world.portfolio.id}/policy_rules", "as_of"},
-      {"/api/v1/securities/#{security.id}/trades", "from"}
-    ]
+  # - A date is YYYY-MM-DD from 1900-01-01 to 2999-12-31.
+  # - A text is one line of at most 255 characters the database can compare.
+  # - A number is whole, not negative and within the read's bound; a year is
+  #   1 to 9999; an id is a positive whole number.
+  test "each parser takes its own form, an empty value as absent, and refuses the rest" do
+    days = &IntegerParam.parse(&1, &2, 30, IntegerParam.max_days())
+    long = String.duplicate("a", 256)
 
-    for {path, key} <- reads, value <- @outside do
-      assert {422, errors} =
-               status_and_errors(conn, path <> "?" <> URI.encode_query(%{key => value})),
-             "#{path}?#{key}=#{value}"
-
-      assert Map.has_key?(errors, key), "#{path}?#{key}=#{value}: #{inspect(errors)}"
-    end
-
-    before_the_buy = Date.add(booked_on, -4)
-    after_the_buy = Date.add(booked_on, 1)
-
-    assert %{"data" => [_booked]} =
-             conn |> get("/api/v1/transactions?from=#{before_the_buy}") |> json_response(200)
-
-    assert %{"data" => []} =
-             conn |> get("/api/v1/transactions?from=#{after_the_buy}") |> json_response(200)
-  end
-
-  # User story:
-  # As the operator's agent filtering a read by text,
-  # I want a filter carrying a character the database refuses, longer than a
-  # name can be, or not a string, refused with a 422 naming the parameter,
-  # so that a garbled filter never answers a server error.
-  #
-  # Acceptance criteria:
-  # - The securities query, the journal's resource_type and resource_id, and
-  #   the tax reads' holder, institution and jurisdiction answer such a
-  #   filter with 422 naming it.
-  # - A plain filter still applies.
-  test "a text-filtered read refuses text the database cannot compare", %{conn: conn} do
-    reads = [
-      {"/api/v1/securities", "query", ""},
-      {"/api/v1/journal", "resource_type", ""},
-      {"/api/v1/journal", "resource_id", ""},
-      {"/api/v1/tax/parameters", "jurisdiction", ""},
-      {"/api/v1/tax/profiles", "holder", ""},
-      {"/api/v1/tax/allowance_orders", "holder", ""},
-      {"/api/v1/tax/allowance_orders", "institution", ""},
-      {"/api/v1/tax/statement_snapshots", "holder", ""},
-      {"/api/v1/tax/statement_snapshots", "institution", ""},
-      {"/api/v1/tax/trim_budget", "holder", "&tax_year=2025"}
-    ]
-
-    for {path, key, rest} <- reads,
-        query <- [
-          URI.encode_query(%{key => @nul}),
-          URI.encode_query(%{key => String.duplicate("a", 256)}),
-          "#{key}[]=a"
+    for {name, parse, absent, taken, refused, refusal} <- [
+          {"a date", &DateParam.parse/2, nil,
+           [{"1900-01-01", ~D[1900-01-01]}, {"2999-12-31", ~D[2999-12-31]}],
+           ["1899-12-31", "3000-01-01", "-5000-01-01", "5874898-01-01"] ++
+             ["20260102", "2026-1-2", "2026-99-99", "not-a-date", ["2026-01-02"]], :error},
+          {"a text", &TextParam.parse/2, nil,
+           [{"Sable", "Sable"}, {String.duplicate("a", 255), String.duplicate("a", 255)}],
+           [@nul, long, ["a"]], :error},
+          {"a number", days, 30, [{"0", 0}, {"3650", 3650}, {7, 7}],
+           ["3651", @huge, "-1", "1.5", "1abc", ["1"]], {:error, "key"}},
+          {"a year", &IntegerParam.year/2, nil, [{"1", 1}, {"9999", 9999}],
+           ["0", "10000", "20255", @huge, "-2025", "2025.0", "FY2025", "abc"], {:error, "key"}},
+          {"an id", &IdParam.optional/2, nil, [{"7", 7}],
+           ["abc", "0", "-1", "1.5", "IE00B4L5Y983", "25107x", ["1"]], {:error, "key"}}
         ] do
-      assert {422, errors} = status_and_errors(conn, path <> "?" <> query <> rest),
-             "#{path}?#{query}"
+      for empty <- [%{}, %{"key" => nil}, %{"key" => ""}],
+          do: assert(parse.(empty, "key") == {:ok, absent}, "#{name}: #{inspect(empty)}")
 
-      assert Map.has_key?(errors, key), "#{path}?#{query}: #{inspect(errors)}"
+      for {raw, value} <- taken,
+          do: assert(parse.(%{"key" => raw}, "key") == {:ok, value}, "#{name}: #{inspect(raw)}")
+
+      for raw <- refused,
+          do: assert(parse.(%{"key" => raw}, "key") == refusal, "#{name}: #{inspect(raw)}")
     end
-
-    assert %{"data" => [%{"name" => "Sable Ridge Minerals"}]} =
-             conn |> get("/api/v1/securities?query=Sable") |> json_response(200)
   end
 
+  # Every parameter a read takes, by what a malformed one looks like.
+  @texts ~w(query holder institution resource_type resource_id type kind status jurisdiction
+    direction series projection period fields view sort level scale author model list universe
+    include tier_min min_materiality prompt_version cursor window base_currency benchmark
+    holding_status logo_status data_quality is_retired is_benchmark held_only
+    include_positions include_superseded include_retired include_unanswered include_unlabeled
+    min_drift tax_context risk_free_rate hhi_bands stock_thresholds etf_thresholds
+    asset_class_caps consumer ack_cursor page assignment security_id portfolio_id
+    securities_account_id classification_id category_id cluster_id plan_id view_id target_id
+    running_balance_for)
+  @numbers ~w(limit offset days year top_n tax_year)
+  @dates ~w(from to as_of since due_before)
+
+  @portfolio "/api/v1/portfolios/:portfolio_id"
+  @security "/api/v1/securities/:security_id"
+  @bands ~w(category_id classification_id level scale sort)
+
+  # What each read refuses by name when it is malformed; a read that is not
+  # listed refuses nothing. The performance reads cut a day long past to their
+  # history and answer a malformed range or year under `period`
+  # (api_v1_performance_test); the contract takes any day as `since`. `limit`
+  # and `days` are cut to the read's most where they are not listed.
+  @refuses %{
+    "/api/v1/journal" => ~w(resource_id resource_type since),
+    "/api/v1/securities/search" => ~w(type),
+    "/api/v1/securities" => ~w(data_quality fields holding_status is_benchmark is_retired
+      logo_status offset projection query since sort),
+    "/api/v1/securities/:id/merge_preview" => ~w(target_id),
+    "/api/v1/cash_accounts/:id/merge_preview" => ~w(target_id),
+    "/api/v1/securities_accounts/:id/merge_preview" => ~w(target_id),
+    (@security <> "/quotes") => ~w(from to),
+    (@security <> "/quotes/manual") => ~w(from to),
+    (@security <> "/trades") => ~w(from to),
+    (@security <> "/metrics") => ~w(as_of),
+    (@security <> "/cycles") => ~w(include),
+    (@security <> "/notes") => ~w(since),
+    (@security <> "/events") => ~w(since),
+    "/api/v1/notes/unreviewed" => ~w(days),
+    "/api/v1/notes/uncorroborated" => ~w(include_superseded security_id),
+    "/api/v1/notes/expiring" => ~w(days security_id),
+    "/api/v1/predictions" => ~w(author due_before model security_id status),
+    "/api/v1/predictions/calibration" => ~w(author from model to),
+    "/api/v1/events/upcoming" => ~w(held_only kind),
+    "/api/v1/events/unconfirmed" => ~w(held_only kind security_id),
+    "/api/v1/events/stale" => ~w(held_only kind security_id),
+    "/api/v1/sales/hindsight" => ~w(benchmark from include portfolio_id security_id to),
+    (@portfolio <> "/holdings") => ~w(fields securities_account_id security_id),
+    (@portfolio <> "/valuation") => ~w(include_positions view),
+    (@portfolio <> "/performance") => ~w(view),
+    (@portfolio <> "/performance/benchmark") => ~w(benchmark view),
+    (@portfolio <> "/performance/contribution") => ~w(view),
+    (@portfolio <> "/performance/bands") => ["view" | @bands],
+    (@portfolio <> "/allocation") => ~w(include_positions min_drift tax_context view),
+    (@portfolio <> "/category-results") => ~w(view),
+    (@portfolio <> "/risk") => ~w(asset_class_caps etf_thresholds hhi_bands risk_free_rate
+      stock_thresholds view),
+    (@portfolio <> "/policy_rules") => ~w(as_of include_retired since view),
+    (@portfolio <> "/policy_findings") => ~w(status view),
+    (@portfolio <> "/targets") => ~w(classification_id plan_id since view),
+    (@portfolio <> "/position_targets") => ~w(classification_id min_drift plan_id since view),
+    (@portfolio <> "/cash_target") => ~w(view),
+    (@portfolio <> "/plans") => ~w(classification_id),
+    "/api/v1/views/:view_id/valuation" => ~w(include_positions),
+    "/api/v1/valuation" => ~w(include_positions),
+    "/api/v1/views/:view_id/performance/benchmark" => ~w(benchmark),
+    "/api/v1/performance/benchmark" => ~w(benchmark),
+    "/api/v1/views/:view_id/performance/bands" => ["base_currency" | @bands],
+    "/api/v1/performance/bands" => ["base_currency" | @bands],
+    "/api/v1/views/:view_id/movers" => ~w(include_unanswered window),
+    "/api/v1/movers" => ~w(include_unanswered window),
+    "/api/v1/tax/parameters" => ~w(jurisdiction),
+    "/api/v1/tax/profiles" => ~w(holder),
+    "/api/v1/tax/allowance_orders" => ~w(holder institution tax_year),
+    "/api/v1/tax/statement_snapshots" => ~w(holder institution tax_year),
+    "/api/v1/tax/trim_budget" => ~w(holder tax_year),
+    "/api/v1/news/stories" => ~w(assignment category_id cluster_id cursor fields
+      min_materiality prompt_version security_id since tier_min),
+    "/api/v1/news/stories/:id" => ~w(prompt_version),
+    "/api/v1/news/digest" => ~w(ack_cursor consumer include_unlabeled min_materiality page
+      prompt_version since view_id),
+    "/api/v1/news/registry" => ~w(cursor),
+    "/api/v1/news/unlabeled" => ~w(prompt_version),
+    "/api/v1/crashes/:key/rankings" => ~w(include_unanswered list projection universe),
+    "/api/v1/transactions" => ~w(fields from portfolio_id running_balance_for
+      securities_account_id security_id since to)
+  }
+
+  # The reads that end on another status than 200: this world holds no such
+  # record, and an account or a security is not merged into itself.
+  @ends %{
+    "/api/v1/crashes/:key/rankings" => 404,
+    "/api/v1/dashboards/:id" => 404,
+    "/api/v1/news/items/:id" => 404,
+    "/api/v1/news/stories/:id" => 404,
+    "/api/v1/policy_rules/:id" => 404,
+    "/api/v1/portfolios/:portfolio_id/snapshots/:id/comparison" => 404,
+    "/api/v1/predictions/:id" => 404,
+    "/api/v1/tax/statement_snapshots/:id" => 404,
+    "/api/v1/cash_accounts/:id/merge_preview" => 409,
+    "/api/v1/securities/:id/merge_preview" => 409,
+    "/api/v1/securities_accounts/:id/merge_preview" => 409
+  }
+
+  # User story (E25 S4, F70 and G24; #856; R-019):
+  # As the operator's agent filtering any read,
+  # I want each filter it takes refused by name when it is malformed,
+  # so that a garbled call costs me one round trip, and neither fails nor
+  # answers as if I had not filtered.
+  #
   # Acceptance criteria:
-  # - Across every API read, a malformed date or text value in any of the
-  #   filter names the reads take answers something other than a 500.
-  # - The walk covers every GET route under /api/v1, more than 50 of them,
-  #   one test per route.
-  test "the route walk covers every API read" do
-    assert length(@api_reads) > 50
+  # - Every GET route under /api/v1, read from the router, is asked with every
+  #   parameter malformed at once. What it refuses by name is left out the next
+  #   time, so that the parameters behind it are read too, until it answers.
+  # - It refuses the parameters listed for it, no more and no fewer, and then
+  #   ends in its answer. None fails or hangs on the way.
+  # - A date is malformed before what the database holds and after it.
+  test "every read refuses its malformed parameters by name until it answers" do
+    ids = ids(world())
+
+    paths = reads()
+    assert length(paths) > 90
+    assert Map.keys(@refuses) -- paths == []
+
+    asked = &walk(filled(&1, ids), needed(&1, ids), malformed(&1, &2), [])
+
+    wrong =
+      for path <- paths,
+          status = Map.get(@ends, path, 200),
+          early = asked.(path, "-5000-01-01"),
+          late = asked.(path, "5874898-01-01"),
+          early != {status, Enum.sort(Map.get(@refuses, path, []))} or elem(late, 0) != status,
+          do: {path, early, late}
+
+    assert wrong == []
   end
 
-  for route_path <- @api_reads do
-    test "GET #{route_path} answers a malformed date or text filter without a server error",
-         %{conn: conn, world: world, security: security, view: view} do
-      route_path = unquote(route_path)
+  # User story (#856, R-019):
+  # As the operator's agent passing a count, a horizon or a year,
+  # I want one past the read's bound refused by name, and one the read needs
+  # named when I leave it out,
+  # so that a typo costs me one round trip, not a request that never answers.
+  #
+  # Acceptance criteria:
+  # - The securities list's `offset` and the research log's `days` are refused
+  #   one past their bound, a performance read's `year` before any calendar.
+  # - Every read that cannot answer without a parameter names it when it is
+  #   absent; an empty year "is required" by the trim budget as well.
+  # - A wrong filter beside a right one is refused, an unknown portfolio stays a
+  #   404 whatever the filter.
+  test "a read refuses a number past its bound and names a parameter it misses" do
+    %{portfolio: portfolio, security: security} = world = world()
+    of_portfolio = "/api/v1/portfolios/#{portfolio.id}"
+    ids = ids(world)
+    days = IntegerParam.max_days() + 1
 
-      path =
-        route_path
-        |> String.replace(":portfolio_id", "#{world.portfolio.id}")
-        |> String.replace(":security_id", "#{security.id}")
-        |> String.replace(":view_id", "#{view.id}")
-        |> String.replace(":id", "#{security.id}")
-        |> String.replace(":file", "missing.png")
+    for {path, errors} <- [
+          {"/api/v1/securities?offset=#{IntegerParam.max_offset() + 1}",
+           %{"offset" => ["is invalid"]}},
+          {"/api/v1/notes/unreviewed?days=#{days}", %{"days" => ["is invalid"]}},
+          {"/api/v1/notes/expiring?days=#{days}", %{"days" => ["is invalid"]}},
+          {of_portfolio <> "/performance?year=-#{@huge}", %{"period" => ["is invalid"]}},
+          {"/api/v1/tax/trim_budget?holder=Owner&tax_year=", %{"tax_year" => ["is required"]}},
+          {of_portfolio <> "/holdings?security_id=#{security.id}&securities_account_id=abc",
+           %{"securities_account_id" => ["is invalid"]}}
+        ],
+        do: assert(api_errors(path) == errors, path)
 
-      for {key, value} <- @malformed_filters do
-        query = URI.encode_query(%{key => value, "tax_year" => "2025"})
-        conn = get(conn, path <> "?" <> query)
-        assert conn.status != 500, "#{route_path}?#{key}: #{conn.status}"
+    for path <- reads(), needed = needed(path, ids), key <- Map.keys(needed) do
+      assert [^key] = filled(path, ids) |> api_errors(Map.delete(needed, key)) |> Map.keys(),
+             "#{path} without #{key}"
+    end
+
+    unknown = "/api/v1/portfolios/#{portfolio.id + 1_000_000}/plans?classification_id=abc"
+    assert api_conn() |> get(unknown) |> json_response(404)
+  end
+
+  # User story (R-019, #1301's rule; E25 S4, F70 and G24):
+  # As the operator's agent narrowing a read,
+  # I want the filter applied, and an empty one read as none,
+  # so that the rows I read are the ones I asked for.
+  #
+  # Acceptance criteria:
+  # - A date narrows the transactions, a text the securities.
+  # - A security or a depot narrows a portfolio's holdings, a classification
+  #   its plans, a `tax_year` the tax statements and the allowance orders.
+  # - One that no row has answers an empty list, an empty value every row.
+  test "a filter narrows a read to its rows, an empty one leaves them all" do
+    %{portfolio: portfolio, depot: depot, security: sable} = world = world()
+    birch = create_security!(name: "Birch Hollow Works", ticker: "BHW")
+    buy!(world, birch, date: world.booked_on)
+
+    [core, regions] =
+      for name <- ["Core tree", "Regions tree"] do
+        tree = tree!(name)
+        put_targets!(world, [{category!(tree, "Equity"), "0.5"}])
+        tree
       end
+
+    for year <- [2024, 2025] do
+      statement!("Owner", "Example Bank", Date.new!(year, 12, 31), %{
+        taxable_income: "100.00",
+        allowance_granted: "1000.00",
+        allowance_used: "100.00"
+      })
+
+      allowance_order!("Owner", "Example Bank", year, "500.00")
+    end
+
+    of_portfolio = "/api/v1/portfolios/#{portfolio.id}"
+    from = &Date.add(world.booked_on, &1)
+    both = Enum.sort([sable.id, birch.id])
+    trees = Enum.sort([core.id, regions.id])
+
+    for {path, field, rows} <- [
+          {"/api/v1/transactions", "security_id",
+           [{"?from=#{from.(-4)}", both}, {"?from=#{from.(1)}", []}, {"?from=", both}]},
+          {"/api/v1/securities", "id",
+           [{"?query=Sable", [sable.id]}, {"?query=Maple", []}, {"?query=", both}]},
+          {of_portfolio <> "/holdings", "security_id",
+           [
+             {"", both},
+             {"?security_id=#{sable.id}", [sable.id]},
+             {"?security_id=#{birch.id + 1_000_000}", []},
+             {"?securities_account_id=#{depot.id}", both},
+             {"?securities_account_id=#{depot.id + 1_000_000}", []},
+             {"?security_id=&securities_account_id=", both}
+           ]},
+          {of_portfolio <> "/plans", "classification_id",
+           [
+             {"", trees},
+             {"?classification_id=#{core.id}", [core.id]},
+             {"?classification_id=#{regions.id + 1_000_000}", []},
+             {"?classification_id=", trees}
+           ]},
+          {"/api/v1/tax/statement_snapshots", "tax_year",
+           [
+             {"", [2024, 2025]},
+             {"?tax_year=2025", [2025]},
+             {"?tax_year=2031", []},
+             {"?tax_year=", [2024, 2025]}
+           ]},
+          {"/api/v1/tax/allowance_orders", "tax_year",
+           [
+             {"", [2024, 2025]},
+             {"?tax_year=2025", [2025]},
+             {"?tax_year=2031", []},
+             {"?tax_year=", [2024, 2025]}
+           ]}
+        ],
+        {query, expected} <- rows do
+      data = api_data(path <> query)
+      listed = if is_map(data), do: data["plans"], else: data
+      assert listed |> Enum.map(& &1[field]) |> Enum.sort() == expected, path <> query
+    end
+
+    assert %{"tax_year" => 2025, "allowance_granted" => "1000"} =
+             api_data("/api/v1/tax/trim_budget?holder=Owner&tax_year=2025")
+  end
+
+  defp reads do
+    PortfolixirWeb.Router
+    |> Phoenix.Router.routes()
+    |> Enum.filter(&(&1.verb == :get and String.starts_with?(&1.path, "/api/v1/")))
+    |> Enum.map(& &1.path)
+    |> Enum.uniq()
+  end
+
+  # Asks with what is still malformed, leaving out what the read refuses by
+  # name. Answers the status the read ends on and what it refused, or what
+  # stopped it.
+  defp walk(path, needed, malformed, refused) do
+    conn = get(api_conn(), path, Map.merge(needed, malformed))
+
+    if conn.status == 422 do
+      errors = json_response(conn, 422)["errors"]
+
+      case named(errors, malformed) do
+        [] -> {errors, Enum.sort(refused)}
+        names -> walk(path, needed, Map.drop(malformed, names), refused ++ taken(errors, names))
+      end
+    else
+      {conn.status, Enum.sort(refused)}
+    end
+  rescue
+    exception -> {exception.__struct__, Map.keys(malformed)}
+  end
+
+  defp named(%{"period" => _}, %{"from" => _}), do: ["from", "to"]
+  defp named(errors, malformed), do: Enum.filter(Map.keys(errors), &is_map_key(malformed, &1))
+
+  # A read with a closed list of parameters names the ones it does not take.
+  defp taken(errors, names),
+    do: Enum.reject(names, &(errors[&1] == nil or hd(errors[&1]) =~ "is unknown"))
+
+  # Every parameter malformed. The allocation reads answer a malformed
+  # classification as an unknown one, 404, so theirs stays well-formed.
+  defp malformed(path, far) do
+    texts =
+      if path =~ ~r/allocation$|category-results$/,
+        do: @texts -- ["classification_id"],
+        else: @texts
+
+    for {keys, value} <- [{texts, @nul}, {@numbers, @huge}, {@dates, far}],
+        key <- keys,
+        into: %{},
+        do: {key, value}
+  end
+
+  # What a read cannot answer without, well-formed.
+  defp needed(path, ids) do
+    case path |> String.split("/") |> List.last() do
+      "merge_preview" -> %{"target_id" => id_before(path, ids)}
+      "benchmark" -> %{"benchmark" => "rate:0.02"}
+      "allocation" -> %{"classification_id" => ids["classifications"]}
+      "category-results" -> %{"classification_id" => ids["classifications"]}
+      "profiles" -> %{"holder" => "Owner"}
+      "stories" -> %{"security_id" => ids["securities"]}
+      "trim_budget" -> %{"holder" => "Owner", "tax_year" => "2025"}
+      "unlabeled" -> %{"prompt_version" => "v1"}
+      _other -> %{}
     end
   end
+
+  # The world's records by the path segment that holds their id.
+  defp ids(world) do
+    %{
+      "portfolios" => world.portfolio.id,
+      "securities" => world.security.id,
+      "cash_accounts" => world.cash.id,
+      "securities_accounts" => world.depot.id,
+      "transactions" => world.booking.id,
+      "classifications" => tree!("Core tree").id,
+      "buckets" => bucket!("Core").id,
+      "views" => view!("Core", :all).id
+    }
+  end
+
+  defp filled(path, ids) do
+    Regex.replace(~r/([a-z_]+)\/:[a-z_]+/, path, fn _whole, segment ->
+      "#{segment}/#{Map.get(ids, segment, 1)}"
+    end)
+  end
+
+  defp id_before(path, ids), do: Map.fetch!(ids, path |> String.split("/") |> Enum.at(3))
 end
