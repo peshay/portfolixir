@@ -1,6 +1,11 @@
 defmodule Portfolixir.Invariants.CssStatusRegionTest do
   use ExUnit.Case, async: true
 
+  import Portfolixir.RegistryAssertions, only: [assert_registry: 3]
+
+  alias Portfolixir.Stylesheet
+  alias PortfolixirWeb.TemplateTree
+
   # #1119 (the Sprint 20 plan's D-4): an empty status region waiting for its
   # note leaves the flow with `position: absolute`, the idiom app.css already
   # uses for the page result slot in a section's grid, instead of
@@ -9,18 +14,20 @@ defmodule Portfolixir.Invariants.CssStatusRegionTest do
   # pages it opens; this gate reads the stylesheet and every template, so a
   # region no walk opens is held as well.
 
-  @css File.read!("priv/static/app.css")
-
   # Live regions the scan must find: a plain class, one a template sets with a
   # `data-role` or an id beside it, one on a page title.
   @known ~w(merge-region booking-delete__region wealth-card-status category-result-excluded-region
             dashboard-period-menu__say tax-budget__notes topbar-page)
 
-  # A tag with its attributes, whose values may hold `>` and nested braces.
-  @tag_pattern ~r/<[a-z][\w-]*((?>[^"{}>]+|"[^"]*"|(\{(?>[^{}"]+|"(?:\\.|[^"\\])*"|(?2))*\}))*)>/
-
-  # The attribute that makes an element a live region; `data-role` is none.
-  @live ~r/(?<![\w-])(?:role=(?:"(?:status|alert)"|\{[^}]*"(?:status|alert)")|aria-live=(?!"off"))/
+  # Rules that hide a part by its tag, where the part around it holds no live
+  # region of that tag.
+  @no_region_there %{
+    ".topbar-page p" => "the line under a page's title, itself inside the region",
+    ".metric-tooltip:not([open]) p" => "the sentence of a tip that is closed",
+    ".widget__foot > span:empty" => "a foot's basis line, which a widget may leave out",
+    ".dashboard-widget.widget--s.is-editing > .widget__foot > span" =>
+      "a foot's basis line, in whose place the editor's buttons stand"
+  }
 
   # User story (the dashboard's period menu, #1119's rule for every region):
   # As an operator using a screen reader,
@@ -31,40 +38,48 @@ defmodule Portfolixir.Invariants.CssStatusRegionTest do
   # accessibility tree together with its sentence does not promise.
   #
   # Acceptance criteria:
-  # - No class that a template puts on a `role="status"`, `role="alert"` or
-  #   `aria-live` element is hidden (`display: none`, `visibility: hidden`)
-  #   while the element is empty, or by a rule of its class alone, which only
-  #   a second rule for the filled region would undo.
-  test "no live region is hidden while it is empty" do
-    classes =
-      "lib/portfolixir_web/**/*.ex"
-      |> Path.wildcard()
-      |> Enum.flat_map(&live_classes(File.read!(&1)))
-      |> Enum.uniq()
+  # - No rule hides (`display: none`, `visibility: hidden`) an element that a
+  #   template gives `role="status"`, `role="alert"` or `aria-live`, whether it
+  #   names it by a class, an id, an attribute or its tag, and on whatever
+  #   condition: one that holds while the region is empty is the defect.
+  # - No template puts `hidden` on one.
+  test "no live region is hidden while it waits for its first sentence" do
+    regions =
+      "lib/portfolixir_web/**/*.ex" |> Path.wildcard() |> Enum.flat_map(&regions(File.read!(&1)))
 
     # The scan sees what it polices.
     for class <- @known do
-      assert class in classes, "the scan misses the live region .#{class}"
+      assert Enum.any?(regions, &(class in TemplateTree.classes(&1))),
+             "the scan misses the live region .#{class}"
     end
 
-    hidden = hidden_live_regions(@css, classes)
+    assert for(%{attrs: %{"hidden" => _}} = region <- regions, do: region.raw) == []
 
-    assert hidden == [],
-           "hidden while empty, so the first sentence enters the accessibility tree " <>
-             "with its region, unannounced; take it out of the flow with " <>
-             "`position: absolute`: " <> Enum.join(hidden, ", ")
+    # Take an empty region out of the flow with `position: absolute` instead.
+    assert_registry(
+      hiding(Stylesheet.css(), regions),
+      @no_region_there,
+      "rules that hide a live region, so its first sentence comes unannounced"
+    )
   end
 
-  test "the scan refuses each way to hide an empty live region (attack cases)" do
-    template = ~S"""
-    <p :if={@a > 1} class="say" role="status"><%= @say %></p>
-    <div id={"x-#{@id}"} class={["note", @note && "is-shown"]} aria-live="polite"></div>
-    <p class="late" role={if @result == :error, do: "alert"}></p>
-    <p class="quiet" aria-live="off" data-role="status"></p>
-    """
+  test "the scan refuses each way to hide a live region (attack cases)" do
+    regions =
+      regions(~S'''
+      defmodule Page do
+        def page(assigns) do
+          ~H"""
+          <p :if={@a > 1} class="say" role="status"><%= @say %></p>
+          <div id={"x-#{@id}-say"} class={["note", @note && "is-shown"]} aria-live="polite"></div>
+          <section class="late" data-role="late-say" role={if @result == :error, do: "alert"}></section>
+          <p class="quiet" aria-live="off" data-role="status"></p>
+          """
+        end
+      end
+      ''')
 
-    classes = live_classes(template)
-    assert Enum.sort(classes) == ["is-shown", "late", "note", "say"]
+    assert regions |> Enum.flat_map(&TemplateTree.classes/1) |> Enum.uniq() |> Enum.sort() ==
+             ~w(is-shown late note say)
 
     for selector <- [
           ".say:empty",
@@ -73,56 +88,98 @@ defmodule Portfolixir.Invariants.CssStatusRegionTest do
           ".other, .note:empty",
           ":is(.say, .other):empty",
           ".late:not(:has(> *))",
-          ".say"
+          ".note:not(.is-shown)",
+          ".say",
+          "#x-page-say:empty",
+          "[role=status]:empty",
+          ~s(.page [role="alert"]:empty),
+          "div[aria-live]:empty",
+          ~s([data-role="late-say"]:empty),
+          ".menu > p:empty",
+          ".menu > :empty"
         ] do
-      assert [_ | _] = hidden_live_regions("#{selector} { display: none; }", classes), selector
-      assert [_ | _] = hidden_live_regions("#{selector} {visibility:hidden}", classes), selector
-      assert hidden_live_regions("#{selector} { position: absolute; }", classes) == [], selector
+      assert [_ | _] = hiding("#{selector} { display: none; }", regions), selector
+      assert [_ | _] = hiding("#{selector} {visibility:hidden}", regions), selector
+      assert hiding("#{selector} { position: absolute; }", regions) == [], selector
     end
 
-    assert [_] = hidden_live_regions("@media (x) { .say:empty { display: none; } }", classes)
+    assert [_] = hiding("@media (x) { .say:empty { display: none; } }", regions)
 
-    # A rule for the filled region, for its neighbour or for another class.
+    # A rule for its neighbour, for a part of it or for another element.
     for selector <- [
-          ".say:not(:empty)",
           ".say:empty + .hint",
           ".say-more:empty",
+          "span.say:empty",
           ".row:not(:has(> .say))",
-          ".quiet:empty"
+          ".quiet:empty",
+          ".say::before",
+          "#x-page-title:empty",
+          ~s([data-role="status"]:empty)
         ] do
-      assert hidden_live_regions("#{selector} { display: none; }", classes) == [], selector
+      assert hiding("#{selector} { display: none; }", regions) == [], selector
     end
   end
 
-  # The classes a template puts on its live regions, a conditional one too.
-  defp live_classes(source) do
-    for [_tag, attributes | _] <- Regex.scan(@tag_pattern, source),
-        attributes =~ @live,
-        [_, value] <-
-          Regex.scan(~r/(?<![\w-])class=("[^"]*"|\{.*?\}(?=\s|$))/s, attributes),
-        [_, literal] <- Regex.scan(~r/"([^"]*)"/, value),
-        class <- String.split(literal),
-        do: class
+  # The live regions of a source's templates.
+  defp regions(source) do
+    for {_function, tags} <- TemplateTree.templates(source),
+        {_id, %{attrs: attrs} = tag} <- tags,
+        "#{attrs["role"]}" =~ ~r/\b(status|alert)\b/ or attrs["aria-live"] not in [nil, "off"],
+        do: tag
   end
 
-  # The selectors of `css` that hide an element of one of `classes` while it
-  # is empty: by an emptiness condition on it, or by its class alone.
-  defp hidden_live_regions(css, classes) do
-    css = String.replace(css, ~r{/\*.*?\*/}s, "")
-
-    for [_, selectors, body] <- Regex.scan(~r/([^{}@;]+)\{([^{}]*)\}/, css),
+  # The selectors of `css` that hide an element one of `regions` may be.
+  defp hiding(css, regions) do
+    for {selectors, body} <- Stylesheet.rules(css),
         body =~ ~r/display:\s*none|visibility:\s*hidden/,
-        selector <- String.split(selectors, ~r/,(?![^()]*\))/),
-        selector = String.trim(selector),
+        selector <- String.split(selectors, ~r/\s*,\s*(?![^()]*\))/),
         # What the rule styles: the last part, its `:has()` and `:not()`
         # arguments naming other elements.
-        styled = selector |> String.split(~r/[\s>+~]+(?![^()]*\))/) |> List.last(),
-        named = String.replace(styled, ~r/:(?:has|not)(\((?>[^()]+|(?1))*\))/, ""),
-        class <- classes,
-        named =~ ~r/\.#{Regex.escape(class)}(?![\w-])/,
-        selector == ".#{class}" or
-          String.replace(styled, ":not(:empty)", "") =~ ~r/:empty|:not\(:has\(/,
+        styled = selector |> String.split(~r/[\s>+~]+(?![^()\[\]]*[)\]])/) |> List.last(),
+        not (styled =~ "::"),
+        named <- spelled_out(String.replace(styled, ~r/:(?:has|not)(\((?>[^()]+|(?1))*\))/, "")),
+        Enum.any?(regions, &named_by?(&1, named)),
         uniq: true,
         do: selector
+  end
+
+  # `:is(.a, .b):empty` as `.a:empty` and `.b:empty`.
+  defp spelled_out(part) do
+    case Regex.run(~r/:(?:is|where)\(([^()]*)\)/, part) do
+      [list, parts] -> for one <- String.split(parts, ","), do: String.replace(part, list, one)
+      nil -> [part]
+    end
+  end
+
+  # Whether each tag, class, id and attribute `part` names is the region's.
+  defp named_by?(%{attrs: attrs} = region, part) do
+    ~r/(?<![\w:-])[a-z][\w-]*|[.#][\w-]+|\[[^\]]+\]/
+    |> Regex.scan(part)
+    |> Enum.all?(fn
+      ["." <> class] ->
+        class in TemplateTree.classes(region)
+
+      ["#" <> id] ->
+        id =~ written(attrs["id"])
+
+      ["[" <> attribute] ->
+        [name | value] = String.split(attribute, ~r/[~|^$*]?="?|"?\]/, trim: true)
+        attrs[name] != nil and Enum.all?(value, &("#{attrs[name]}" =~ &1))
+
+      [tag] ->
+        tag == region.tag
+    end)
+  end
+
+  # What an id may read, a `#{...}` in it standing for anything.
+  defp written(nil), do: ~r/\A(?!)/
+
+  defp written(id) do
+    id
+    |> String.replace(~r/\A\{"|"\}\z/, "")
+    |> String.replace(~r/#\{.*?\}/, "*")
+    |> Regex.escape()
+    |> String.replace("\\*", ".*")
+    |> then(&~r/\A#{&1}\z/)
   end
 end

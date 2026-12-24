@@ -31,9 +31,17 @@ defmodule PortfolixirWeb.TemplateTree do
 
   @void ~w(area base br col embed hr img input link meta source track wbr)
 
-  @doc "The templates of `source`, each with the name of its function."
+  @doc """
+  The templates of `source`, each with the name of its function; read once a
+  run and held in `:persistent_term`, as several gates ask for every source's.
+  """
   @spec templates(String.t()) :: [{atom(), template()}]
   def templates(source) do
+    key = {__MODULE__, :erlang.md5(source)}
+    :persistent_term.get(key, nil) || tap(read(source), &:persistent_term.put(key, &1))
+  end
+
+  defp read(source) do
     for {function, _head, body} <- source |> LibSource.parse!() |> LibSource.defs(),
         {:sigil_H, meta, [{:<<>>, _, [text]}, _modifiers]} <- LibSource.nodes(body) do
       heredoc? = meta[:delimiter] == ~s(""")
