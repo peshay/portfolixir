@@ -55,7 +55,7 @@ defmodule PortfolixirWeb.ApiV1BandsTest do
     {:ok, bucket} = Buckets.create_bucket(Actor.owner_ui(), %{name: "Bands bucket"})
     :ok = Buckets.set_depot_default_buckets(Actor.owner_ui(), world.depot, [bucket.id])
     :ok = Buckets.set_cash_account_buckets(Actor.owner_ui(), world.cash, [bucket.id])
-    {:ok, view} = Buckets.create_view(Actor.owner_ui(), %{name: "Bands", include_all: false})
+    {:ok, view} = Buckets.create_view(Actor.owner_ui(), %{name: "Pension", include_all: false})
     :ok = Buckets.set_view_buckets(Actor.owner_ui(), view, [bucket.id], [])
 
     Map.merge(world, %{
@@ -90,6 +90,9 @@ defmodule PortfolixirWeb.ApiV1BandsTest do
   # - On every date the bands sum exactly to the performance read's series.
   # - The view form and the view-less form answer the same bands for a
   #   scope that holds the same accounts.
+  # - No form's computation_basis carries the stored name of the view, the
+  #   tree or the category: a stored name is data, never part of a sentence
+  #   the app writes (ADR-0054 §4).
   test "answers the bands, each day summing to the series", %{conn: conn} do
     w = world()
     path = "/api/v1/portfolios/#{w.portfolio.id}/performance/bands?year=#{w.year}"
@@ -172,9 +175,14 @@ defmodule PortfolixirWeb.ApiV1BandsTest do
 
     assert view_data["view_id"] == w.view.id
     assert view_data["portfolio_id"] == nil
-    assert view_data["view"] == %{"id" => w.view.id, "name" => "Bands"}
+    assert view_data["view"] == %{"id" => w.view.id, "name" => "Pension"}
     assert {total_data["view_id"], total_data["portfolio_id"]} == {nil, nil}
     assert total_data["computation_basis"]["input_series"] =~ "every account in every portfolio"
+    assert view_data["computation_basis"]["input_series"] =~ "the view's accounts across all"
+
+    for form <- [data, view_data, total_data] do
+      refute Jason.encode!(form["computation_basis"]) =~ ~r/Pension|Strategy|Growth/
+    end
 
     for other <- [view_data, total_data] do
       assert Enum.map(other["bands"], &Map.take(&1, ["key", "values"])) ==

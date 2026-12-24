@@ -30,12 +30,15 @@ defmodule Portfolixir.Portfolios.Performance.BandsFilterTest do
 
   @today ~D[2026-06-30]
 
+  # The names `filter_world/0` stores, none of them a word of the basis.
+  @stored_names ~r/Sectors|Equity|Tech|Chips|Value|Bonds/
+
   # Invented figures only. One EUR-base portfolio with a EUR and a USD cash
   # account. EUR/USD 1.25, then 1.6 from 2026-04-28 (reciprocals 0.8 and
   # 0.625: every figure exact and computable by hand). The window is ytd,
   # 2026-01-01 to 2026-06-30, its baseline day 2025-12-31.
   #
-  # The tree "Filter": Equity with the sub-categories Tech (with its own
+  # The tree "Sectors": Equity with the sub-categories Tech (with its own
   # sub-category Chips) and Value; Bonds without one; Dormant, which holds
   # nothing. Direct Co is filed in Equity itself, Soft AG in Tech itself,
   # Chip Inc (USD) in Chips, Bank SE, Ghost and Short Ltd in Value, Bund in
@@ -102,7 +105,7 @@ defmodule Portfolixir.Portfolios.Performance.BandsFilterTest do
     put_quotes!(bund, [{~D[2026-02-02], "100"}])
     put_quotes!(loose, [{start, "10"}, {~D[2026-06-01], "12"}])
 
-    tree = tree!("Filter")
+    tree = tree!("Sectors")
     equity = category!(tree, "Equity", color: "#445566")
     tech = category!(tree, "Tech", parent_id: equity.id)
     chips = category!(tree, "Chips", parent_id: tech.id)
@@ -132,9 +135,15 @@ defmodule Portfolixir.Portfolios.Performance.BandsFilterTest do
     }
   end
 
-  # A filter's id, how the read chose its tree, and how the basis calls it.
-  defp named(:unclassified), do: {:unclassified, :requested, "unclassified"}
-  defp named(category), do: {category.id, :category, "category #{category.id}"}
+  # A filter's id, how the read chose its tree, how the basis calls the filter
+  # and the line it is compared with.
+  defp named(:unclassified),
+    do: {:unclassified, :requested, "unclassified", "the unclassified band's line, the filter's"}
+
+  defp named(%{id: id}),
+    do:
+      {id, :category, "category #{id}",
+       "the line of category #{id}, the filter's band one level up"}
 
   defp sum(result, field) do
     result.bands |> Enum.map(&Map.fetch!(&1, field)) |> Enum.reduce(&Decimal.add/2)
@@ -164,8 +173,9 @@ defmodule Portfolixir.Portfolios.Performance.BandsFilterTest do
   # - On every day the filtered bands sum exactly to the filter's band of the
   #   read one level up; so do their start values and net flows.
   # - The read names its filter, stacks in the category's own tree, and its
-  #   basis names the category by its kind and id (N-10: never by its stored
-  #   name, which travels as data) and says what a band is at that level.
+  #   basis says what a band is at that level. In both scales the basis names
+  #   the category and the tree by their kind and id, never by their stored
+  #   names, which travel as data (ADR-0054 §4).
   # - Pinned by hand, with a buy, a sale, a re-filed security, an unpriced
   #   day, a negative cash day, a USD security and a band negative for nine
   #   days.
@@ -182,21 +192,23 @@ defmodule Portfolixir.Portfolios.Performance.BandsFilterTest do
     security = &{"security:#{&1.id}", &1.name}
     unclassified = {"unclassified", "Unclassified"}
 
+    undivided = &"category #{&1.id} has no sub-categories, so one band"
+    line = &"the filtered category's line, keyed category:#{&1.id}"
+
     # Level, filter, the bands it answers, its band one level up, what the
     # basis says a band is.
     for {level, filter, bands, parent, meaning} <- [
           {:category, f.equity, [category.(f.tech), category.(f.value), direct.(f.equity)],
-           band(unfiltered, "Equity"), "one band per direct sub-category"},
+           band(unfiltered, "Equity"),
+           "one band per direct sub-category of category #{f.equity.id} "},
           {:category, f.tech, [category.(f.chips), direct.(f.tech)], band(equity, "Tech"),
-           "plus one band of kind direct"},
-          {:category, f.value, [category.(f.value)], band(equity, "Value"), "no sub-categories"},
-          {:category, f.chips, [category.(f.chips)], band(tech, "Chips"), "no sub-categories"},
+           "plus one band of kind direct (key direct:#{f.tech.id}"},
+          {:category, f.value, [category.(f.value)], band(equity, "Value"), undivided.(f.value)},
+          {:category, f.chips, [category.(f.chips)], band(tech, "Chips"), undivided.(f.chips)},
           {:category, f.bonds, [category.(f.bonds)], band(unfiltered, "Bonds"),
-           "no sub-categories"},
-          {:total, f.equity, [category.(f.equity)], band(unfiltered, "Equity"),
-           "the filtered category's line"},
-          {:total, f.tech, [category.(f.tech)], band(equity, "Tech"),
-           "the filtered category's line"},
+           undivided.(f.bonds)},
+          {:total, f.equity, [category.(f.equity)], band(unfiltered, "Equity"), line.(f.equity)},
+          {:total, f.tech, [category.(f.tech)], band(equity, "Tech"), line.(f.tech)},
           {:security, f.equity, Enum.map(f.in_equity, security), band(unfiltered, "Equity"),
            "one band per security filed under category #{f.equity.id} or any of its descendants"},
           {:security, :unclassified, [security.(f.loose)], band(unfiltered, "Unclassified"),
@@ -206,9 +218,10 @@ defmodule Portfolixir.Portfolios.Performance.BandsFilterTest do
           {:total, :unclassified, [unclassified], band(unfiltered, "Unclassified"),
            "one band, unclassified"}
         ] do
-      {id, chosen_by, named} = named(filter)
+      {id, chosen_by, named, parent_line} = named(filter)
       label = "#{level} level, filter #{inspect(id)}"
       result = bands!(f.world, [level: level, category_id: id] ++ in_tree)
+      lines = bands!(f.world, [level: level, category_id: id, scale: :ttwror] ++ in_tree)
 
       assert Enum.sort(Enum.map(result.bands, &{&1.key, &1.name})) == Enum.sort(bands), label
       assert result.dates == unfiltered.dates, label
@@ -218,9 +231,15 @@ defmodule Portfolixir.Portfolios.Performance.BandsFilterTest do
 
       assert {result.category_id, is_nil(result.category)} == {id, filter == :unclassified}, label
       assert {result.classification.id, result.classification.chosen_by} == {f.tree.id, chosen_by}
-      assert result.computation_basis.filter =~ "#{named}: the securities", label
-      assert result.computation_basis.level =~ meaning, label
-      refute inspect(result.computation_basis) =~ ~r/Equity|Tech|Chips|Value|Bonds/, label
+
+      for basis <- [result.computation_basis, lines.computation_basis] do
+        assert basis.filter =~ "#{named}: the securities", label
+        assert basis.level =~ meaning, label
+        assert basis.classification =~ "classification #{f.tree.id} (", label
+        refute inspect(basis) =~ @stored_names, label
+      end
+
+      assert lines.computation_basis.reference == "parent: " <> parent_line, label
 
       assert result.computation_basis.input_series =~
                "with category_id, the bands sum to the filter's band one level up",
@@ -228,11 +247,15 @@ defmodule Portfolixir.Portfolios.Performance.BandsFilterTest do
     end
 
     assert equity.category == %{id: f.equity.id, name: "Equity", color: "#445566"}
+    assert equity.classification == %{id: f.tree.id, name: "Sectors", chosen_by: :category}
+    refute inspect(equity.computation_basis) =~ @stored_names
 
     # The read without a filter: the roots, the cash and what is filed
     # nowhere, Loose plc's 3 at 12; its cash is negative in April.
     assert {unfiltered.category_id, unfiltered.category} == {nil, nil}
     assert unfiltered.computation_basis.filter =~ "none"
+    assert unfiltered.computation_basis.classification =~ "classification #{f.tree.id} ("
+    refute inspect(unfiltered.computation_basis) =~ @stored_names
 
     assert %{"Bonds" => "1000", "Equity" => "1740", "Unclassified" => "36", "Cash" => _} =
              worth_on(unfiltered, @today)
