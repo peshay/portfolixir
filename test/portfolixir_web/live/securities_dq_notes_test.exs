@@ -69,7 +69,7 @@ defmodule PortfolixirWeb.SecuritiesDqNotesTest do
     buy!(world, brackwater, quantity: "100", price: "98.4", date: ~D[2026-03-12])
     put_quote!(brackwater, quoted_on, "0.981")
 
-    %{ostsee: ostsee, kestrel: kestrel, brackwater: brackwater}
+    %{world: world, ostsee: ostsee, kestrel: kestrel, brackwater: brackwater}
   end
 
   @forward "[data-role='securities-dq-two-scales']"
@@ -95,11 +95,11 @@ defmodule PortfolixirWeb.SecuritiesDqNotesTest do
   #   Kurse (reverse), the neutral "ohne Anlageklasse" badge where the bond
   #   shows none, and "(Kurs 97,25 · Preis je Stück 0,985)".
   # - A count of N opens a list of N: the notes name exactly the rows below,
-  #   also when a search narrows them, and no note renders without the
-  #   two-scales filter.
+  #   also when a search, a class chip or a holding chip narrows them, and no
+  #   note renders without the two-scales filter.
   test "the two-scales list opens on a note per direction naming exactly the rows below",
        %{conn: conn} do
-    %{ostsee: ostsee, kestrel: kestrel, brackwater: brackwater} = two_scales_world()
+    %{ostsee: ostsee, kestrel: kestrel, brackwater: brackwater} = stored = two_scales_world()
 
     view = conn |> german() |> open("/securities?dq=two_scales")
     region = "[data-role='securities-dq-notes']"
@@ -137,14 +137,12 @@ defmodule PortfolixirWeb.SecuritiesDqNotesTest do
 
     assert links(view, @reverse) == ["/securities/#{brackwater.id}?tab=quotes"]
 
-    # A count of N opens a list of N: three rows, three entries.
     assert listed(view) == [
              "Brackwater Anleihe 2031 2,50%",
              "Kestrel Kommunal 2033 1,75%",
              "Ostsee Hafen 2029 3,00%"
            ]
 
-    # A search narrows the rows and the notes with them.
     narrowed = conn |> german() |> open("/securities?dq=two_scales&q=Ostsee")
     refute has_element?(narrowed, @reverse)
 
@@ -154,6 +152,23 @@ defmodule PortfolixirWeb.SecuritiesDqNotesTest do
                "Stückzahl ihrer Buchungen gegen das Nominal der Abrechnung prüfen:"
 
     refute conn |> german() |> open("/securities") |> has_element?(region)
+
+    # A count of N opens a list of N, by whichever filter N rows are left. The
+    # class of Kestrel is not known, and Brackwater is sold here.
+    sell!(stored.world, brackwater, quantity: "100", price: "98.4", date: ~D[2026-03-13])
+
+    for {narrowing, rows} <- [
+          {"", [brackwater, kestrel, ostsee]},
+          {"&q=Ostsee", [ostsee]},
+          {"&class[]=bond", [brackwater, ostsee]},
+          {"&holding=held", [kestrel, ostsee]}
+        ] do
+      view = open(conn, "/securities?dq=two_scales" <> narrowing)
+      assert listed(view) == Enum.map(rows, & &1.name), narrowing
+
+      named = for link <- links(view, region), do: Path.basename(URI.parse(link).path)
+      assert Enum.sort(named) == Enum.sort(Enum.map(rows, &"#{&1.id}")), narrowing
+    end
   end
 
   # User story (#1112, Sprint 21 γ2; board 02, pick N7 A): As the operator

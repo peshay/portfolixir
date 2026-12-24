@@ -15,9 +15,11 @@
 const { launchChromium } = require("./launch");
 const { settle, visit, follow, leave } = require("./settle");
 
-const { base_url: base, ...ids } = JSON.parse(process.argv[2]);
+const { base_url: base, filters, ...ids } = JSON.parse(process.argv[2]);
 const DESKTOP = { width: 1200, height: 800 };
 const PHONE = { width: 390, height: 844 };
+// The data-quality filters whose list has a word or a button of its own.
+const SPEAKS = ["two_scales", "missing_logo", "asset_class_outside_set"];
 const found = {};
 
 // One row: `run` answers its findings, a string each. A row that breaks off
@@ -36,6 +38,18 @@ async function open(page, path) {
   await visit(page, base + path);
   await page.waitForSelector("[data-phx-main].phx-connected");
   await settle(page);
+}
+
+// Goes to `path` as a link of the page itself does, without another load.
+async function patch(page, path) {
+  await page.evaluate((path) => {
+    const link = document.createElement("a");
+    link.href = path;
+    Object.assign(link.dataset, { phxLink: "patch", phxLinkState: "push" });
+    document.querySelector("[data-phx-main]").append(link);
+    link.click();
+  }, path);
+  await page.waitForFunction((path) => location.pathname + location.search === path, path);
 }
 
 // In every page: what a row asks of an element, and where a row of tabs was
@@ -387,26 +401,42 @@ async function list(page) {
     ...(await drawnAs(page, "#securities-table .sort-toggle", { backgroundColor: "transparent", boxShadow: "none", borderTopWidth: "0px" })),
     ...(await page.evaluate(() => (getComputedStyle(look.all("#securities-table .sort-toggle")[0], "::after").borderBottomWidth === "1px" ? [] : ["it shows no arrow"])))
   ]);
-  const gutter = (label, selector, side) => ask("list", label, () => page.evaluate(({ selector, side }) => {
-    const [el] = look.all(selector);
-    if (!el) return ["it is not shown"];
-    const [own, panel] = [look.box(el), look.box(el.closest(".workspace-panel"))];
-    const gaps = [own.left - panel.left, panel.right - own.right];
-    const notes = Array.from(el.querySelectorAll(":scope > .data-note"), look.box);
-    const apart = notes.slice(1).map((note, i) => note.top - notes[i].bottom);
-    return [
-      ...(gaps.every((gap) => Math.abs(gap - side) <= 1.5) ? [] : ["it stands " + gaps.map(Math.round).join(" and ") + " px from the panel's edges, not " + side]),
-      ...(apart.every((gap) => gap === 8) ? [] : ["its notes stand " + apart.join(", ") + " px apart"])
-    ];
-  }, { selector, side }));
-  const NOTES = ".securities-dq-notes";
-  await gutter("the notes at 1200 px", NOTES, 24);
-  await resize(page, PHONE);
-  await gutter("the notes at 390 px", NOTES, 14);
+
+  // Whatever a data-quality filter says stands between the chips and the
+  // list, `side` px from the panel's edges. The bars run from edge to edge.
+  const says = (side) => page.evaluate((side) => {
+    const panel = document.querySelector("#securities-panel");
+    const own = Array.from(panel.children).filter((el) => look.box(el).height > 0);
+    const bars = own.filter((el) => el.matches(".toolbar, .control-bar, .filter-chips"));
+    const [above, below] = [Math.max(...bars.map((el) => look.box(el).bottom)), look.box(document.querySelector("#securities-workspace")).top];
+    return own.filter((el) => !bars.includes(el) && el.id !== "securities-workspace").map((el) => {
+      const [edge, block] = [look.box(panel), look.box(el)];
+      const gaps = [block.left - edge.left, edge.right - block.right];
+      const notes = Array.from(el.querySelectorAll(".data-note"), look.box);
+      const apart = notes.slice(1).map((note, i) => note.top - notes[i].bottom);
+      return [
+        ...(gaps.every((gap) => Math.abs(gap - side) <= 1.5) ? [] : ["it stands " + gaps.map(Math.round).join(" and ") + " px from the panel's edges, not " + side]),
+        ...(block.top >= above && block.bottom <= below ? [] : ["it does not stand between the chips and the list"]),
+        ...(apart.every((gap) => gap === 8) ? [] : ["its notes stand " + apart.join(", ") + " px apart"])
+      ];
+    });
+  }, side);
+  for (const filter of filters) {
+    await patch(page, "/securities?dq=" + filter);
+    await ask("says", filter, async () => {
+      const wide = await says(24);
+      await resize(page, PHONE);
+      const narrow = await says(14);
+      await resize(page, DESKTOP);
+      if (wide.length !== narrow.length) return ["it says " + wide.length + " things on a desktop, " + narrow.length + " on a phone"];
+      return wide.length === 0 && SPEAKS.includes(filter) ? ["it says nothing"] : [...wide, ...narrow].flat();
+    });
+  }
 
   // The row it was asked for is gone: the page scrolls to its answer, below
   // the bar that stays, and gives it the focus. In a low window two rows are
   // a page long enough to scroll.
+  await patch(page, "/securities?dq=two_scales");
   await resize(page, { ...PHONE, height: 200 });
   await ask("focus", "a note that comes into view", async () => {
     await page.evaluate(() => {
@@ -419,10 +449,7 @@ async function list(page) {
       return [...(Math.abs(top - 64) <= 1 ? [] : ["it stands " + top + " px from the window's top"]), ...look.differs(document.activeElement, { outline: "2px solid var(--color-accent)" })];
     });
   });
-
   await resize(page, DESKTOP);
-  await open(page, "/securities?dq=missing_logo");
-  await gutter("the logos' button at 1200 px", ".dq-bulk-action", 24);
 }
 
 async function tabs(page) {

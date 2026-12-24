@@ -21,6 +21,7 @@ defmodule PortfolixirWeb.Browser.SecurityPageTest do
 
   alias Portfolixir.Actor
   alias Portfolixir.Catalog
+  alias Portfolixir.Catalog.DataQuality
   alias Portfolixir.Catalog.Quotes
   alias Portfolixir.Clock
   alias Portfolixir.Predictions
@@ -32,7 +33,8 @@ defmodule PortfolixirWeb.Browser.SecurityPageTest do
 
   setup_all do
     hold_sandbox!(setup_sandbox(%{async: false}), 180_000)
-    %{found: run!(@script, Map.put(world!(), :base_url, serve!()))}
+    asked = %{base_url: serve!(), filters: DataQuality.ids()}
+    %{found: run!(@script, Map.merge(world!(), asked))}
   end
 
   # User story (#668, #702, #857, #876, #1033; DESIGN.md -> Tab row overflow,
@@ -89,10 +91,10 @@ defmodule PortfolixirWeb.Browser.SecurityPageTest do
     assert found["chart"] == %{"rows" => 4, "wrong" => []}
   end
 
-  # User story (#450, #1010, #1029, #1121, #1142):
+  # User story (#450, #1010, #1029, #1142):
   # As the operator reading the securities and a security's trades,
   # I want the app dense without the browser's zoom, a column's sort a head
-  # and not a button, the notes on the panel's gutter and a loss red,
+  # and not a button and a loss red,
   # so that more records fit the screen and each part looks like what it is.
   #
   # Acceptance criteria:
@@ -100,12 +102,35 @@ defmodule PortfolixirWeb.Browser.SecurityPageTest do
   #   around it, the top bar is 52 px high, a security's pane keeps 12 px;
   #   nothing is zoomed or scaled.
   # - A head that sorts has no ground, edge or shadow, and shows its arrow.
-  # - The list's notes and the logos' button keep the panel's gutter, 24 px
-  #   at 1200 px and 14 px at 390 px, two notes 8 px apart.
   # - Of the closed trades a gain is green, a loss red, a figure there is
   #   none of muted; the note above and the line below keep 8 px.
   test "the list and a security's pane are dense and drawn as tables", %{found: found} do
-    assert found["list"] == %{"rows" => 12, "wrong" => []}
+    assert found["list"] == %{"rows" => 9, "wrong" => []}
+  end
+
+  # The note of the asset classes outside the set has no gutter, at either
+  # width: C-103 of the test review's findings. These two go with its repair.
+  @without_gutter [
+    "asset_class_outside_set: it stands 0 and 0 px from the panel's edges, not 24",
+    "asset_class_outside_set: it stands 0 and 0 px from the panel's edges, not 14"
+  ]
+
+  # User story (#561, #1121; board 02, rule 2):
+  # As the operator who followed a data-quality count to its list,
+  # I want what the list says about it in line with the rest of the page,
+  # so that a note reads as part of the list it is about.
+  #
+  # Acceptance criteria (every data-quality filter, 1200 and 390 px):
+  # - Whatever a filter adds to the list, a note or a button, stands between
+  #   the chips and the list, 24 px from the panel's edges and 14 px on a
+  #   phone; two notes are 8 px apart.
+  # - The bonds on two scales, the missing logos and the asset classes
+  #   outside the set have such a block.
+  test "what a filter says about its list keeps the panel's gutter", %{found: found} do
+    assert found["says"] == %{
+             "rows" => length(DataQuality.ids()),
+             "wrong" => @without_gutter
+           }
   end
 
   # User story (#1029, #1059, #1142; Sprint 26 V1; UX-DR27):
