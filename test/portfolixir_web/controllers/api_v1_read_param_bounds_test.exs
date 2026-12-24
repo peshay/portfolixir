@@ -93,7 +93,7 @@ defmodule PortfolixirWeb.ApiV1ReadParamBoundsTest do
     asset_class_caps consumer ack_cursor page assignment security_id portfolio_id
     securities_account_id classification_id category_id cluster_id plan_id view_id target_id
     running_balance_for)
-  @numbers ~w(limit offset days year top_n tax_year)
+  @numbers ~w(offset days year top_n tax_year)
   @dates ~w(from to as_of since due_before)
 
   @portfolio "/api/v1/portfolios/:portfolio_id"
@@ -103,32 +103,32 @@ defmodule PortfolixirWeb.ApiV1ReadParamBoundsTest do
   # What each read refuses by name when it is malformed; a read that is not
   # listed refuses nothing. The performance reads cut a day long past to their
   # history and answer a malformed range or year under `period`
-  # (api_v1_performance_test); the contract takes any day as `since`. `limit`
-  # and `days` are cut to the read's most where they are not listed.
+  # (api_v1_performance_test); the contract takes any day as `since`. `days` is
+  # cut to the read's most where it is not listed, and so is every `limit`.
   @refuses %{
-    "/api/v1/journal" => ~w(resource_id resource_type since),
+    "/api/v1/journal" => ~w(limit resource_id resource_type since),
     "/api/v1/securities/search" => ~w(type),
     "/api/v1/securities" => ~w(data_quality fields holding_status is_benchmark is_retired
-      logo_status offset projection query since sort),
+      limit logo_status offset projection query since sort),
     "/api/v1/securities/:id/merge_preview" => ~w(target_id),
     "/api/v1/cash_accounts/:id/merge_preview" => ~w(target_id),
     "/api/v1/securities_accounts/:id/merge_preview" => ~w(target_id),
-    (@security <> "/quotes") => ~w(from to),
-    (@security <> "/quotes/manual") => ~w(from to),
+    (@security <> "/quotes") => ~w(from limit to),
+    (@security <> "/quotes/manual") => ~w(from limit to),
     (@security <> "/trades") => ~w(from to),
     (@security <> "/metrics") => ~w(as_of),
     (@security <> "/cycles") => ~w(include),
-    (@security <> "/notes") => ~w(since),
-    (@security <> "/events") => ~w(since),
-    "/api/v1/notes/unreviewed" => ~w(days),
-    "/api/v1/notes/uncorroborated" => ~w(include_superseded security_id),
-    "/api/v1/notes/expiring" => ~w(days security_id),
-    "/api/v1/predictions" => ~w(author due_before model security_id status),
+    (@security <> "/notes") => ~w(limit since),
+    (@security <> "/events") => ~w(limit since),
+    "/api/v1/notes/unreviewed" => ~w(days limit),
+    "/api/v1/notes/uncorroborated" => ~w(include_superseded limit security_id),
+    "/api/v1/notes/expiring" => ~w(days limit security_id),
+    "/api/v1/predictions" => ~w(author due_before limit model security_id status),
     "/api/v1/predictions/calibration" => ~w(author from model to),
-    "/api/v1/events/upcoming" => ~w(held_only kind),
-    "/api/v1/events/unconfirmed" => ~w(held_only kind security_id),
-    "/api/v1/events/stale" => ~w(held_only kind security_id),
-    "/api/v1/sales/hindsight" => ~w(benchmark from include portfolio_id security_id to),
+    "/api/v1/events/upcoming" => ~w(held_only kind limit),
+    "/api/v1/events/unconfirmed" => ~w(held_only kind limit security_id),
+    "/api/v1/events/stale" => ~w(held_only kind limit security_id),
+    "/api/v1/sales/hindsight" => ~w(benchmark from include limit portfolio_id security_id to),
     (@portfolio <> "/holdings") => ~w(fields securities_account_id security_id),
     (@portfolio <> "/valuation") => ~w(include_positions view),
     (@portfolio <> "/performance") => ~w(view),
@@ -139,7 +139,7 @@ defmodule PortfolixirWeb.ApiV1ReadParamBoundsTest do
     (@portfolio <> "/category-results") => ~w(view),
     (@portfolio <> "/risk") => ~w(asset_class_caps etf_thresholds hhi_bands risk_free_rate
       stock_thresholds view),
-    (@portfolio <> "/policy_rules") => ~w(as_of include_retired since view),
+    (@portfolio <> "/policy_rules") => ~w(as_of include_retired limit since view),
     (@portfolio <> "/policy_findings") => ~w(status view),
     (@portfolio <> "/targets") => ~w(classification_id plan_id since view),
     (@portfolio <> "/position_targets") => ~w(classification_id min_drift plan_id since view),
@@ -151,23 +151,29 @@ defmodule PortfolixirWeb.ApiV1ReadParamBoundsTest do
     "/api/v1/performance/benchmark" => ~w(benchmark),
     "/api/v1/views/:view_id/performance/bands" => ["base_currency" | @bands],
     "/api/v1/performance/bands" => ["base_currency" | @bands],
-    "/api/v1/views/:view_id/movers" => ~w(include_unanswered window),
-    "/api/v1/movers" => ~w(include_unanswered window),
+    "/api/v1/views/:view_id/movers" => ~w(include_unanswered limit window),
+    "/api/v1/movers" => ~w(include_unanswered limit window),
     "/api/v1/tax/parameters" => ~w(jurisdiction),
     "/api/v1/tax/profiles" => ~w(holder),
     "/api/v1/tax/allowance_orders" => ~w(holder institution tax_year),
     "/api/v1/tax/statement_snapshots" => ~w(holder institution tax_year),
     "/api/v1/tax/trim_budget" => ~w(holder tax_year),
-    "/api/v1/news/stories" => ~w(assignment category_id cluster_id cursor fields
+    "/api/v1/news/stories" => ~w(assignment category_id cluster_id cursor fields limit
       min_materiality prompt_version security_id since tier_min),
     "/api/v1/news/stories/:id" => ~w(prompt_version),
     "/api/v1/news/digest" => ~w(ack_cursor consumer include_unlabeled min_materiality page
       prompt_version since view_id),
-    "/api/v1/news/registry" => ~w(cursor),
-    "/api/v1/news/unlabeled" => ~w(prompt_version),
-    "/api/v1/crashes/:key/rankings" => ~w(include_unanswered list projection universe),
-    "/api/v1/transactions" => ~w(fields from portfolio_id running_balance_for
-      securities_account_id security_id since to)
+    "/api/v1/news/registry" => ~w(cursor limit),
+    "/api/v1/news/unlabeled" => ~w(limit prompt_version),
+    "/api/v1/crashes/:key/rankings" => ~w(include_unanswered limit list projection universe),
+    "/api/v1/transactions" => ~w(fields from limit portfolio_id running_balance_for
+      securities_account_id security_id since to),
+    "/api/v1/merges" => ~w(limit),
+    "/api/v1/exchange_rates" => ~w(limit),
+    "/api/v1/snapshots" => ~w(limit),
+    "/api/v1/realized_gains" => ~w(limit),
+    "/api/v1/external_flows" => ~w(limit),
+    "/api/v1/costs" => ~w(limit)
   }
 
   # The reads that end on another status than 200: this world holds no such
@@ -198,7 +204,9 @@ defmodule PortfolixirWeb.ApiV1ReadParamBoundsTest do
   #   time, so that the parameters behind it are read too, until it answers.
   # - It refuses the parameters listed for it, no more and no fewer, and then
   #   ends in its answer. None fails or hangs on the way.
-  # - A date is malformed before what the database holds and after it.
+  # - A date is malformed before what the database holds and after it. A
+  #   `limit` that is no number is refused by every read that takes one, and one
+  #   past what the database counts is cut to the read's most.
   test "every read refuses its malformed parameters by name until it answers" do
     ids = ids(world())
 
@@ -206,13 +214,13 @@ defmodule PortfolixirWeb.ApiV1ReadParamBoundsTest do
     assert length(paths) > 90
     assert Map.keys(@refuses) -- paths == []
 
-    asked = &walk(filled(&1, ids), needed(&1, ids), malformed(&1, &2), [])
+    asked = &walk(filled(&1, ids), needed(&1, ids), malformed(&1, &2, &3), [])
 
     wrong =
       for path <- paths,
           status = Map.get(@ends, path, 200),
-          early = asked.(path, "-5000-01-01"),
-          late = asked.(path, "5874898-01-01"),
+          early = asked.(path, "-5000-01-01", "many"),
+          late = asked.(path, "5874898-01-01", @huge),
           early != {status, Enum.sort(Map.get(@refuses, path, []))} or elem(late, 0) != status,
           do: {path, early, late}
 
@@ -379,13 +387,13 @@ defmodule PortfolixirWeb.ApiV1ReadParamBoundsTest do
 
   # Every parameter malformed. The allocation reads answer a malformed
   # classification as an unknown one, 404, so theirs stays well-formed.
-  defp malformed(path, far) do
+  defp malformed(path, far, limit) do
     texts =
       if path =~ ~r/allocation$|category-results$/,
         do: @texts -- ["classification_id"],
         else: @texts
 
-    for {keys, value} <- [{texts, @nul}, {@numbers, @huge}, {@dates, far}],
+    for {keys, value} <- [{texts, @nul}, {@numbers, @huge}, {@dates, far}, {["limit"], limit}],
         key <- keys,
         into: %{},
         do: {key, value}
