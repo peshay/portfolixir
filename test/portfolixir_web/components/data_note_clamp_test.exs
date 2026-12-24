@@ -3,7 +3,7 @@ defmodule PortfolixirWeb.Components.DataNoteClampTest do
   # (I1, #1351, pick Q1): a note's text clamps to two lines (three under
   # 560 px) with „mehr“ only where the text is cut, and its remedy control
   # stays visible under the clamp. Here is the markup; the lines, the button
-  # and its hook are measured in `test/browser/wealth_polish_test.exs`.
+  # and its hook are measured in `test/browser/wealth_test.exs`.
   use ExUnit.Case, async: true
 
   import Phoenix.Component, only: [sigil_H: 2]

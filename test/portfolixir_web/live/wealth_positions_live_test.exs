@@ -3,7 +3,7 @@ defmodule PortfolixirWeb.WealthPositionsLiveTest do
   # operator picked and the rows a phone shows instead. Which columns the
   # picker offers, and how it opens and closes, is
   # components/column_picker_test.exs; where the boxes land is
-  # test/browser/wealth_polish_test.exs; the rule for two securities of one name is
+  # test/browser/wealth_test.exs; the rule for two securities of one name is
   # test/portfolixir_web/security_names_test.exs.
   use PortfolixirWeb.ConnCase, async: true
 

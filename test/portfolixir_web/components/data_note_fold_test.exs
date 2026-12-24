@@ -5,7 +5,7 @@ defmodule PortfolixirWeb.Components.DataNoteFoldTest do
   # notes that name rows left out of a total are never passed to it (Q1,
   # correction 1); its one caller, the data notes of Wealth and of a
   # dashboard, decides which notes fold. Here is the markup; what the open
-  # line reads is measured in `test/browser/wealth_polish_test.exs`.
+  # line reads is measured in `test/browser/wealth_test.exs`.
   use ExUnit.Case, async: true
 
   import Phoenix.Component, only: [sigil_H: 2]

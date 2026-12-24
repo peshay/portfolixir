@@ -1,11 +1,15 @@
-defmodule PortfolixirWeb.Browser.WealthPolishTest do
-  # Sprint 30 W2, the Wealth polish pass (#1366; board
-  # `mockups/ux-design-2026-11-15-sprint30/02-wealth-polish`, plan D-7):
-  # the lines whose fix is a box on the screen, measured in a real browser.
-  # LiveViewTest renders the server's markup and applies no CSS and runs no
-  # client script, so this test boots the endpoint on a free loopback port
-  # and drives Chromium through `wealth_polish.js` with Playwright, on the
-  # review seed (priv/demo/finding_surfaces_seed.exs) the board measured.
+defmodule PortfolixirWeb.Browser.WealthTest do
+  # Wealth (/portfolio) in a real browser: where its boxes land, how its
+  # tables, notes and marks are drawn, and what a tap or a period switch
+  # leaves on the screen (#1366; board
+  # `mockups/ux-design-2026-11-15-sprint30/02-wealth-polish`). LiveViewTest
+  # renders the server's markup and applies no CSS and runs no client script,
+  # so this test boots the endpoint on a free loopback port and drives
+  # Chromium through `wealth.js` with Playwright, on the review seed
+  # (priv/demo/finding_surfaces_seed.exs) the board measured.
+  #
+  # No other walk measures the contributions' rows on a phone or the heads the
+  # flat list is sorted by: a case that goes takes neither along.
   #
   # Excluded from the test job (test/test_helper.exs); run it with
   #
@@ -53,7 +57,7 @@ defmodule PortfolixirWeb.Browser.WealthPolishTest do
   @moduletag :browser
   @moduletag timeout: 180_000
 
-  @script Path.expand("wealth_polish.js", __DIR__)
+  @script Path.expand("wealth.js", __DIR__)
 
   setup do
     %{base_url: serve!()}
@@ -142,7 +146,7 @@ defmodule PortfolixirWeb.Browser.WealthPolishTest do
   #
   # Acceptance criteria:
   # - They stand one step of the spacing scale (--space-2) apart.
-  test "at 1200 px the positions fit and the contributions choose their form by their block", %{
+  test "at 1200 px positions, contributions, chart line, badge and notes are drawn as picked", %{
     base_url: base_url
   } do
     walk!("holdings", base_url)
@@ -177,7 +181,7 @@ defmodule PortfolixirWeb.Browser.WealthPolishTest do
   #   them; the sum row is bold under a strong 2 px rule.
   # - „Alle … anzeigen“ is 44 px high, a link button elsewhere is not; on
   #   focus it draws the 2 px accent ring 2 px off.
-  test "the stacked chart's values stand outside the plot beside its legend",
+  test "the stack's values stand outside its plot; a phone's contribution rows keep their edges",
        %{base_url: base_url} do
     walk!("stack_gutter", base_url)
   end
@@ -202,7 +206,8 @@ defmodule PortfolixirWeb.Browser.WealthPolishTest do
   # Acceptance criteria:
   # - A sort control has no ground, border or shadow of its own and its
   #   head's type.
-  test "a tapped slice leaves no tooltip behind", %{base_url: base_url} do
+  test "a tapped slice leaves no tooltip, and the flat list's sort controls read as heads",
+       %{base_url: base_url} do
     walk!("touch_tooltip", base_url)
   end
 

@@ -1,10 +1,10 @@
-// Sprint 30 W2, the Wealth polish pass (#1366; board
-// ux-design-2026-11-15-sprint30/02-wealth-polish), driven in a real
-// Chromium by test/browser/wealth_polish_test.exs, which boots the endpoint
-// on the review seed and passes the base URL, the case to run and the
-// signed locale cookies as JSON in the only argument. LiveViewTest applies
-// no CSS and runs no client script, so where a box lands and what a tap
-// leaves on the screen is measured here.
+// Wealth (/portfolio) driven in a real Chromium by
+// test/browser/wealth_test.exs, which boots the endpoint on the review seed
+// and passes the base URL, the case to run and the signed locale cookies as
+// JSON in the only argument (#1366; board
+// ux-design-2026-11-15-sprint30/02-wealth-polish). LiveViewTest applies no
+// CSS and runs no client script, so where a box lands and what a tap leaves
+// on the screen is measured here.
 //
 // - `holdings`: the positions table at 1200 px with the eight columns of
 //   #1322 (board 02 ①, answer A): every note and every depot one line, a
@@ -14,7 +14,8 @@
 //   for the columns. On the same page „Beitrag je Position“: its table from
 //   820 px of its block, its rows below, whatever the window; and the
 //   table's bars, band, sum row, marks and names. And the performance line
-//   in each accent.
+//   in each accent, the badge's money figure of zero muted, and the distance
+//   between the data-quality notes.
 // - `stack_gutter`: the stacked chart keeps its values outside the plot,
 //   beside its legend at 1200 px (board 02 ②) and on a phone at 390 px
 //   (since Sprint 38 K3: the chart language's gutter at every width). On
