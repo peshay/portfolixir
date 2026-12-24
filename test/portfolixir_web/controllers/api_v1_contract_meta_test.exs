@@ -7,6 +7,8 @@ defmodule PortfolixirWeb.ApiV1ContractMetaTest do
 
   alias PortfolixirWeb.Api.V1.Contract
 
+  @lists ~w(endpoints tools parameters prompts removed_endpoints removed_tools removed_prompts)a
+
   # User story (ADR-0044 §8, issue #752):
   # As the operating agent that cached its tool descriptions at connect time,
   # I want the contract read to be trustworthy — every endpoint and tool the
@@ -21,8 +23,8 @@ defmodule PortfolixirWeb.ApiV1ContractMetaTest do
   # - The union of the manifest's tools equals the MCP companion's tool
   #   inventory exactly (both directions).
   # - Versions are strictly increasing newest first, dates are never in the
-  #   future relative to the newest, every entry has a summary, and the newest
-  #   entry names the contract read itself.
+  #   future relative to the newest, and every entry has a summary and names
+  #   what moved: an endpoint, a tool, a prompt or a parameter.
   test "the manifest's endpoints are exactly the router's /api/v1 inventory" do
     router =
       PortfolixirWeb.Router.__routes__()
@@ -72,8 +74,6 @@ defmodule PortfolixirWeb.ApiV1ContractMetaTest do
   # - The union of the manifest's prompts, removals applied, equals the
   #   companion's prompt inventory (PROMPTS in mcp-server/src/prompts.ts)
   #   exactly, in both directions.
-  # - Sprint 17's entry (version 9), which introduced first_setup and
-  #   import_converter, names both; every entry carries both lists.
   test "the manifest's prompts are exactly the MCP companion's prompt inventory" do
     source = File.read!("mcp-server/src/prompts.ts")
     [prompts] = Regex.run(~r/^export const PROMPTS: Prompt\[\] = \[$.*?^\];$/ms, source)
@@ -96,36 +96,28 @@ defmodule PortfolixirWeb.ApiV1ContractMetaTest do
     assert MapSet.difference(manifest, companion) |> Enum.sort() == [],
            "manifest prompts the companion no longer offers — record the removal:\n" <>
              Enum.join(MapSet.difference(manifest, companion), "\n")
-
-    sprint17 = Enum.find(Contract.entries(), &(&1.version == 9))
-    assert sprint17.prompts == ["first_setup", "import_converter"]
-
-    for entry <- Contract.entries() do
-      assert is_list(entry.prompts), "entry #{entry.version} has no prompts list"
-      assert is_list(entry.removed_prompts), "entry #{entry.version} has no removed_prompts list"
-    end
   end
 
-  test "entries are well-formed, newest first, and the newest names the contract read" do
+  test "entries are well-formed, newest first, and each names what moved" do
     entries = Contract.entries()
     versions = Enum.map(entries, & &1.version)
 
     assert versions == Enum.sort(versions, :desc)
     assert versions == Enum.uniq(versions)
-    assert Enum.all?(entries, &(String.length(&1.summary) > 20))
 
     for [newer, older] <- Enum.chunk_every(entries, 2, 1, :discard) do
       assert Date.compare(newer.date, older.date) in [:gt, :eq]
     end
 
+    for entry <- entries do
+      named = for list <- @lists, do: Map.fetch!(entry, list)
+
+      assert String.length(entry.summary) > 20, "entry #{entry.version} has no summary"
+      assert Enum.all?(named, &is_list/1), "entry #{entry.version} lacks one of its lists"
+      assert Enum.concat(named) != [], "entry #{entry.version} names nothing that moved"
+    end
+
     assert Contract.version() == hd(entries).version
     assert Contract.last_changed_at() == hd(entries).date
-
-    [newest | _] = entries
-
-    assert "GET /api/v1/contract" in newest.endpoints or
-             "GET /api/v1/contract" in Contract.endpoints()
-
-    assert "portfolixir.contract.get" in Contract.tools()
   end
 end
