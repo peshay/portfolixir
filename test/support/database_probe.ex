@@ -74,6 +74,19 @@ defmodule Portfolixir.DatabaseProbe do
   def written(mark), do: Enum.map(entries_since(mark), &{&1.resource_type, &1.operation})
 
   @doc """
+  The ids of the rows the journal names as deleted after `mark`, ascending,
+  by the entries' resource type; a type without one is not in the answer.
+  """
+  @spec deletes_since(non_neg_integer()) :: %{String.t() => [integer()]}
+  def deletes_since(mark) do
+    mark
+    |> entries_since()
+    |> Enum.filter(&(&1.operation == :delete))
+    |> Enum.group_by(& &1.resource_type, &String.to_integer(&1.resource_id))
+    |> Map.new(fn {type, ids} -> {type, Enum.sort(ids)} end)
+  end
+
+  @doc """
   A digest of the rows of every table, by table name: equal before and after
   a call that wrote nothing.
   """

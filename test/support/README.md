@@ -57,6 +57,7 @@ A test `use`s a case and imports the functions it needs with `only:`.
 | `book_days!/3` | `Portfolixir.WorldFixtures` | A table's row of days: each day's deposits, trades, deliveries, splits and closes of one security. |
 | `bucket!/1,2`, `printable_bucket!/1`, `view!/2`, `view_over!/2` | `Portfolixir.WorldFixtures` | Buckets, a view over buckets or everything, a view over given accounts. |
 | `tree!/1`, `category!/2,3`, `assign!/2`, `put_targets!/2,3`, `policy_rule!/3,4` | `Portfolixir.WorldFixtures` | A classification tree, its members, a target plan, a policy rule. |
+| `cascade_world!/0` | `Portfolixir.CascadeWorld` | A tree, a category and a view whose deletes take plans, targets, assignments and a snapshot with them. |
 | `merge_security!/2,3`, `security_id_for/1`, `unique/1` | `Portfolixir.WorldFixtures` | A security merged away, a security's id, a name nothing else holds. |
 | `import_row!/1,2`, `import_trade!/5,6`, `import_dividend!/4,5`, `stated_balance!/3` | `Portfolixir.MergeWorlds` | Bookings as an import writes them, with their hash; a stated balance. |
 | `cash_example!/2,3`, `depot_example!/3,4` | `Portfolixir.MergeWorlds` | The worked example of a cash account's and of a depot's merge. |
@@ -89,7 +90,7 @@ A test `use`s a case and imports the functions it needs with `only:`.
 | `atom?/1` | `Portfolixir.Assertions` | Whether an atom of a name exists, asked without making one. |
 | `reductions/1` | `Portfolixir.Assertions` | The work a call takes as the VM counts it, for a bound without a clock. |
 | `capture_queries/1` | `Portfolixir.DatabaseProbe` | What a call sent to the database. |
-| `journal_mark/0`, `entries_since/1`, `written/1`, `fingerprint/0` | `Portfolixir.DatabaseProbe` | The journal entries a call wrote, whole or as type and operation; the content of every table, to compare. |
+| `journal_mark/0`, `entries_since/1`, `written/1`, `deletes_since/1`, `fingerprint/0` | `Portfolixir.DatabaseProbe` | The journal entries a call wrote, whole or as type and operation, and the ids of the rows it deleted by them; the content of every table, to compare. |
 | `capture_all_queries/1` | `Portfolixir.DatabaseProbe` | The same as `capture_queries/1`, with what the tasks and pages it starts sent. |
 | **Stored past the rules** | | |
 | `store_booking!/3`, `store_close!/3,4`, `store_cash!/2`, `store_depot!/3` | `Portfolixir.StoredRows` | A row an earlier release stored and today's rules refuse. |

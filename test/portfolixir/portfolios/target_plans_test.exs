@@ -21,8 +21,6 @@ defmodule Portfolixir.Portfolios.TargetPlansTest do
   # - list/set/delete/get default to the Gesamt plan (view: nil) and load ONLY
   #   that plan — Gesamt and a named view are independent.
   # - The same classification can carry a different plan per view.
-  # - Deleting a view removes that view's plan (FK cascade), leaving Gesamt and
-  #   other views untouched.
   # - "no plan" (no row at all) is distinct from an "empty plan" (a plan row that
   #   exists but carries no category targets).
 
@@ -123,35 +121,6 @@ defmodule Portfolixir.Portfolios.TargetPlansTest do
 
     # Gesamt has no plan and therefore no targets.
     assert Targets.list_targets(p.id) == []
-  end
-
-  test "deleting a view removes its plan but leaves Gesamt and other views intact" do
-    %{portfolio: p, classification: c, core: core, view: view} = setup_world()
-
-    {:ok, _} =
-      Targets.set_targets(Actor.owner_ui(), p.id, c.id, [
-        %{"category_id" => core.id, "target_weight" => "0.6"}
-      ])
-
-    {:ok, _} =
-      Targets.set_targets(
-        Actor.owner_ui(),
-        p.id,
-        c.id,
-        [%{"category_id" => core.id, "target_weight" => "0.3"}],
-        view: view
-      )
-
-    assert [_] = Targets.list_targets(p.id, view: view)
-
-    {:ok, _} = Buckets.delete_view(Actor.owner_ui(), view)
-
-    # The view's plan (and its targets) are gone with the view (FK cascade).
-    assert Targets.list_targets(p.id, view: view) == []
-
-    # The Gesamt plan is untouched.
-    assert [gesamt] = Targets.list_targets(p.id)
-    assert Decimal.equal?(gesamt.target_weight, Decimal.new("0.6"))
   end
 
   test "an explicit empty plan is distinct from no plan at all" do

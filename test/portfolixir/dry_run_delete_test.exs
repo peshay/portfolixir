@@ -3,14 +3,17 @@ defmodule Portfolixir.DryRunDeleteTest do
   # a classification, a category, a view — answer a dry run by running the
   # real delete in a transaction that always rolls back, so the answer is
   # what the delete does, refusals included, never a count computed beside
-  # it. D-8.2: the rollback is checked by counting every table and the
-  # journal before and after.
+  # it.
   #
   # Not async: the refresher and the post-commit process are stood in for by
   # this test's own process under their registered names, which are global.
   use Portfolixir.DataCase, async: false
 
-  import Portfolixir.WorldFixtures, only: [base_world: 1, create_security!: 1]
+  import Portfolixir.CascadeWorld, only: [cascade_world!: 0]
+  import Portfolixir.DatabaseProbe, only: [deletes_since: 1, fingerprint: 0, journal_mark: 0]
+
+  import Portfolixir.WorldFixtures,
+    only: [category!: 2, policy_rule!: 3, policy_rule!: 4, tree!: 1, view!: 2]
 
   alias Portfolixir.Actor
   alias Portfolixir.Buckets
@@ -22,9 +25,7 @@ defmodule Portfolixir.DryRunDeleteTest do
   alias Portfolixir.Classifications.Category
   alias Portfolixir.Classifications.Classification
   alias Portfolixir.Journal.Cascades
-  alias Portfolixir.Portfolios.PolicyRules
   alias Portfolixir.Portfolios.Snapshot
-  alias Portfolixir.Portfolios.Snapshots
   alias Portfolixir.Portfolios.Target
   alias Portfolixir.Portfolios.TargetPlan
   alias Portfolixir.Portfolios.Targets
@@ -44,100 +45,41 @@ defmodule Portfolixir.DryRunDeleteTest do
     views: View
   }
 
-  # A custom tree with a root, a child holding one security, an active
-  # plan with a category and a position target on the child, and a view
-  # including one bucket and excluding another, with a plan of its own on
-  # the tree and a depot snapshot in its scope.
-  defp world do
-    world = base_world(name: "Dry Run Portfolio")
-    security = create_security!(name: "Northwind Harbour Logistics AG", ticker: "NHL")
-    {:ok, classification} = Classifications.create_classification(owner(), %{name: "Strategy"})
+  # The kinds whose rows the journal names one by one, and its name for each.
+  # The bucket sets of a view stand in the view's own entry
+  # (view_definition_journal_test.exs).
+  @journaled %{
+    classifications: "classification",
+    categories: "category",
+    assignments: "security_category_assignment",
+    target_plans: "target_plan",
+    targets: "target",
+    depot_snapshots: "snapshot",
+    views: "view"
+  }
 
-    {:ok, root} =
-      Classifications.create_category(owner(), %{
-        classification_id: classification.id,
-        name: "Growth"
-      })
+  # The rows of every kind a delete removed, whatever its dry run lists: the
+  # ids before it ran and not after, read by the test itself.
+  defp removed_by(delete) do
+    ids = fn ->
+      Map.new(@kinds, fn {kind, schema} ->
+        {kind, schema |> select([r], r.id) |> Repo.all() |> MapSet.new()}
+      end)
+    end
 
-    {:ok, child} =
-      Classifications.create_category(owner(), %{
-        classification_id: classification.id,
-        name: "Growth income",
-        parent_id: root.id
-      })
-
-    {:ok, _assignment} =
-      Classifications.assign_security(owner(), security.id, classification.id, child.id)
-
-    {:ok, _targets} =
-      Targets.set_targets(owner(), world.portfolio.id, classification.id, [
-        %{category_id: child.id, target_weight: Decimal.new("0.4")},
-        %{category_id: child.id, security_id: security.id, target_weight: Decimal.new("0.2")}
-      ])
-
-    suffix = System.unique_integer([:positive])
-    {:ok, view} = Buckets.create_view(owner(), %{name: "Strategy scope #{suffix}"})
-    {:ok, kept} = Buckets.create_bucket(owner(), %{name: "Kept #{suffix}", dimension: "tag"})
-    {:ok, left} = Buckets.create_bucket(owner(), %{name: "Left out #{suffix}", dimension: "tag"})
-    :ok = Buckets.set_view_buckets(owner(), view, [kept.id], [left.id])
-
-    {:ok, _view_targets} =
-      Targets.set_targets(
-        owner(),
-        world.portfolio.id,
-        classification.id,
-        [%{category_id: root.id, target_weight: Decimal.new("0.5")}],
-        view: view
-      )
-
-    {:ok, _snapshot} =
-      Snapshots.create_snapshot(owner(), %{
-        name: "Before the change",
-        view_id: view.id,
-        as_of: ~D[2026-07-01]
-      })
-
-    %{
-      world: world,
-      security: security,
-      classification: classification,
-      root: root,
-      child: child,
-      view: view
-    }
-  end
-
-  # Every table of the database with its row count: a dry run that wrote
-  # anything anywhere, the journal and the derived layer's version log
-  # included, changes one of them.
-  defp table_counts do
-    %{rows: tables} =
-      Repo.query!("SELECT tablename FROM pg_tables WHERE schemaname = 'public' ORDER BY 1")
-
-    Map.new(tables, fn [table] ->
-      %{rows: [[count]]} = Repo.query!(~s[SELECT count(*) FROM "#{table}"])
-      {table, count}
-    end)
-  end
-
-  defp ids_by_kind(kinds) do
-    Map.new(kinds, fn kind ->
-      {kind, @kinds |> Map.fetch!(kind) |> select([r], r.id) |> Repo.all() |> MapSet.new()}
-    end)
-  end
-
-  # What the real delete removed, per kind: the ids before it ran and not
-  # after, read by the test itself.
-  defp removed_by(kinds, delete) do
-    before = ids_by_kind(kinds)
+    before = ids.()
     assert {:ok, _} = delete.()
-    after_delete = ids_by_kind(kinds)
+    after_delete = ids.()
 
-    Map.new(kinds, fn kind ->
-      ids = MapSet.difference(before[kind], after_delete[kind]) |> Enum.sort()
-      {kind, %{count: length(ids), ids: ids}}
-    end)
+    for {kind, held} <- before,
+        gone = MapSet.difference(held, after_delete[kind]),
+        gone != MapSet.new(),
+        into: %{} do
+      {kind, listed(gone)}
+    end
   end
+
+  defp listed(ids), do: %{count: Enum.count(ids), ids: Enum.sort(ids)}
 
   # Stands in for the refresher and the post-commit process, which a write
   # tells, outside its transaction, that the derived layer moved.
@@ -179,131 +121,110 @@ defmodule Portfolixir.DryRunDeleteTest do
     end
   end
 
-  defp refute_derived_notified do
+  # What the forwarders heard since the last call, by the name it was sent to.
+  defp told do
     flush_forwarders()
-    refute_received {:told, _name, _message}
+    heard([])
   end
 
-  defp assert_derived_notified do
-    flush_forwarders()
-    assert_received {:told, Portfolixir.Derived.Refresher, {:"$gen_cast", {:notify, _bases}}}
-    assert_received {:told, Portfolixir.Derived.PostCommit, :notified}
+  defp heard(messages) do
+    receive do
+      {:told, name, message} -> heard([{name, message} | messages])
+    after
+      0 -> Enum.reverse(messages)
+    end
   end
 
-  # User story (X1, #894):
-  # As the operator's agent about to delete a classification,
+  # User story (X1, #894; E25 S6, #891):
+  # As the operator's agent about to delete a classification, a category or a
+  # view,
   # I want to ask what the delete would remove before it runs,
-  # so that I can name to the operator every category, assignment, plan and
-  # target the tree takes with it, and only then delete.
+  # so that I can name to the operator every category, assignment, plan,
+  # target and snapshot it takes with it, and only then delete; and as the
+  # operator reading the journal afterwards,
+  # I want an entry of its own for every row the delete removed,
+  # so that what went is traceable after it is gone, not only its parent.
   #
   # Acceptance criteria:
   # - The dry run answers, per kind, the count and the ids of the rows the
   #   delete would remove, and the real delete that follows removes exactly
-  #   those rows (ids per kind equal).
-  # - Every table, the journal included, counts the same after the dry run
-  #   as before it (D-8.2).
+  #   those rows. A category takes no plan, and a view leaves the plan that
+  #   is not its own.
+  # - The journal has one delete entry for each of them, the record itself
+  #   included, and for nothing else.
+  # - A dry run writes nothing: the content of every table, the journal
+  #   included, is the same after it (D-8.2).
   # - Nothing outside the transaction is told: neither the derived layer's
   #   refresher nor its post-commit process hears of the dry run; the real
   #   delete does tell them (the control).
-  test "a classification's dry run names the rows its delete removes, and writes nothing" do
-    t = world()
+  test "a dry run names the rows its delete removes and journals, and writes nothing" do
     listen_for_derived_notifications()
-    counts = table_counts()
 
-    assert {:ok, answer} =
-             Classifications.dry_run_delete_classification(owner(), t.classification)
+    # Each row deletes in a world of its own: what one takes, the next would
+    # not find.
+    for {name, record, dry_run, delete, taken} <- [
+          {"a classification", :tree, &Classifications.dry_run_delete_classification/2,
+           &Classifications.delete_classification/2,
+           fn t ->
+             %{
+               classifications: [t.tree],
+               categories: [t.root, t.child],
+               assignments: [t.assignment],
+               target_plans: [t.plan, t.view_plan],
+               targets: [t.view_target | t.targets]
+             }
+           end},
+          {"a category", :root, &Classifications.dry_run_delete_category/2,
+           &Classifications.delete_category/2,
+           fn t ->
+             %{
+               categories: [t.root, t.child],
+               assignments: [t.assignment],
+               targets: [t.view_target | t.targets]
+             }
+           end},
+          {"a view", :view, &Buckets.dry_run_delete_view/2, &Buckets.delete_view/2,
+           fn t ->
+             %{
+               views: [t.view],
+               view_include_buckets: [t.included],
+               view_exclude_buckets: [t.excluded],
+               target_plans: [t.view_plan],
+               targets: [t.view_target],
+               depot_snapshots: [t.snapshot]
+             }
+           end}
+        ] do
+      t = cascade_world!()
+      record = Map.fetch!(t, record)
 
-    assert table_counts() == counts
-    refute_derived_notified()
+      expected =
+        Map.new(taken.(t), fn {kind, rows} -> {kind, rows |> Enum.map(& &1.id) |> listed()} end)
 
-    kinds = [:classifications, :categories, :assignments, :target_plans, :targets]
-    assert Map.keys(answer) |> Enum.sort() == Enum.sort(kinds)
-    assert answer.classifications == %{count: 1, ids: [t.classification.id]}
-    assert answer.categories.ids == Enum.sort([t.root.id, t.child.id])
-    assert answer.target_plans.count == 2
-    assert answer.targets.count == 3
+      told()
+      before = fingerprint()
+      assert {name, dry_run.(owner(), record)} == {name, {:ok, expected}}
+      assert {name, "writes", fingerprint()} == {name, "writes", before}
+      assert {name, "tells", told()} == {name, "tells", []}
 
-    real =
-      removed_by(kinds, fn ->
-        Classifications.delete_classification(owner(), t.classification)
-      end)
+      mark = journal_mark()
+      removed = removed_by(fn -> delete.(owner(), record) end)
+      assert {name, "removes", removed} == {name, "removes", expected}
 
-    assert answer == real
-    assert_derived_notified()
-  end
+      journaled =
+        for {kind, type} <- @journaled, rows = expected[kind], into: %{}, do: {type, rows.ids}
 
-  # User story (X1, #894):
-  # As the operator's agent about to delete one branch of a tree,
-  # I want the dry run to name the sub-categories, assignments and targets
-  # the branch takes with it,
-  # so that the operator sees what goes before it goes.
-  #
-  # Acceptance criteria:
-  # - The dry run's ids per kind are the rows the real delete then removes.
-  # - Nothing is written and nothing outside the transaction is told.
-  test "a category's dry run names the rows its delete removes, and writes nothing" do
-    t = world()
-    listen_for_derived_notifications()
-    counts = table_counts()
+      assert {name, "journals", deletes_since(mark)} == {name, "journals", journaled}
 
-    assert {:ok, answer} = Classifications.dry_run_delete_category(owner(), t.root)
+      messages = told()
+      assert {Portfolixir.Derived.PostCommit, :notified} in messages, name
 
-    assert table_counts() == counts
-    refute_derived_notified()
-
-    kinds = [:categories, :assignments, :targets]
-    assert Map.keys(answer) |> Enum.sort() == Enum.sort(kinds)
-    assert answer.categories.ids == Enum.sort([t.root.id, t.child.id])
-    assert answer.assignments.count == 1
-    assert answer.targets.count == 3
-
-    real = removed_by(kinds, fn -> Classifications.delete_category(owner(), t.root) end)
-
-    assert answer == real
-    assert_derived_notified()
-  end
-
-  # User story (X1, #894):
-  # As the operator's agent about to delete a view,
-  # I want the dry run to name its bucket sets, the plans scoped to it with
-  # their targets and its depot snapshots,
-  # so that deleting a scope never silently takes the steering set on it.
-  #
-  # Acceptance criteria:
-  # - The dry run's ids per kind, the bucket-set rows included, are the rows
-  #   the real delete then removes.
-  # - Nothing is written and nothing outside the transaction is told.
-  test "a view's dry run names the rows its delete removes, and writes nothing" do
-    t = world()
-    listen_for_derived_notifications()
-    counts = table_counts()
-
-    assert {:ok, answer} = Buckets.dry_run_delete_view(owner(), t.view)
-
-    assert table_counts() == counts
-    refute_derived_notified()
-
-    kinds = [
-      :views,
-      :view_include_buckets,
-      :view_exclude_buckets,
-      :target_plans,
-      :targets,
-      :depot_snapshots
-    ]
-
-    assert Map.keys(answer) |> Enum.sort() == Enum.sort(kinds)
-    assert answer.views == %{count: 1, ids: [t.view.id]}
-    assert answer.view_include_buckets.count == 1
-    assert answer.view_exclude_buckets.count == 1
-    assert answer.target_plans.count == 1
-    assert answer.targets.count == 1
-    assert answer.depot_snapshots.count == 1
-
-    real = removed_by(kinds, fn -> Buckets.delete_view(owner(), t.view) end)
-
-    assert answer == real
-    assert_derived_notified()
+      assert Enum.any?(
+               messages,
+               &match?({Portfolixir.Derived.Refresher, {:"$gen_cast", {:notify, _bases}}}, &1)
+             ),
+             name
+    end
   end
 
   # User story (X1, #894):
@@ -320,67 +241,64 @@ defmodule Portfolixir.DryRunDeleteTest do
   #   delete does.
   # - Every refusal writes nothing.
   test "a refused delete's dry run answers the same refusal and writes nothing" do
-    t = world()
+    t = cascade_world!()
     Classifications.ensure_builtins()
     asset = Classifications.get_classification_by_key("asset_class")
 
-    {:ok, _category_rule} =
-      PolicyRules.create_rule(owner(), %{
-        portfolio_id: t.world.portfolio.id,
-        name: "Growth income in band",
-        version: %{
-          "subject_type" => "category",
-          "classification_id" => t.classification.id,
-          "category_id" => t.child.id,
-          "measure" => "drift",
-          "kind" => "band",
-          "lower" => "-3",
-          "upper" => "3",
-          "severity" => "warn"
-        }
+    category_rule =
+      policy_rule!(t, "Growth income in band", %{
+        "subject_type" => "category",
+        "classification_id" => t.tree.id,
+        "category_id" => t.child.id,
+        "measure" => "drift",
+        "kind" => "band",
+        "lower" => "-3",
+        "upper" => "3",
+        "severity" => "warn"
       })
 
-    {:ok, _view_rule} =
-      PolicyRules.create_rule(owner(), %{
-        portfolio_id: t.world.portfolio.id,
-        view_id: t.view.id,
-        name: "Cash floor in the view",
-        version: %{
+    view_rule =
+      policy_rule!(
+        t,
+        "Cash floor in the view",
+        %{
           "subject_type" => "cash",
           "measure" => "weight",
           "kind" => "floor",
           "threshold" => "5",
           "severity" => "warn"
-        }
-      })
+        },
+        view_id: t.view.id
+      )
 
-    {:ok, gone} = Buckets.create_view(owner(), %{name: "Gone #{System.unique_integer()}"})
+    gone = view!("Gone", [])
     {:ok, _} = Buckets.delete_view(owner(), gone)
 
-    pairs = [
-      {&Classifications.dry_run_delete_classification/2, &Classifications.delete_classification/2,
-       asset},
-      {&Classifications.dry_run_delete_classification/2, &Classifications.delete_classification/2,
-       t.classification},
-      {&Classifications.dry_run_delete_category/2, &Classifications.delete_category/2, t.root},
-      {&Buckets.dry_run_delete_view/2, &Buckets.delete_view/2, t.view},
-      {&Buckets.dry_run_delete_view/2, &Buckets.delete_view/2, gone}
-    ]
+    classification =
+      {&Classifications.dry_run_delete_classification/2, &Classifications.delete_classification/2}
 
-    for {dry_run, delete, record} <- pairs do
-      counts = table_counts()
-      assert {:error, refusal} = dry_run.(owner(), record)
-      assert table_counts() == counts
-      assert delete.(owner(), record) == {:error, refusal}
-      assert table_counts() == counts
+    category = {&Classifications.dry_run_delete_category/2, &Classifications.delete_category/2}
+    view = {&Buckets.dry_run_delete_view/2, &Buckets.delete_view/2}
+    before = fingerprint()
+
+    for {name, {dry_run, delete}, record, refusal} <- [
+          {"a built-in tree", classification, asset, :builtin_locked},
+          {"a tree a rule reads", classification, t.tree, {:policy_rules, [category_rule.id]}},
+          {"a category a rule reads below it", category, t.root,
+           {:policy_rules, [category_rule.id]}},
+          {"a view a rule reads", view, t.view, {:policy_rules, [view_rule.id]}},
+          {"a view deleted meanwhile", view, gone, :not_found}
+        ] do
+      assert {:error, answered} = dry_run.(owner(), record)
+      assert {name, rule_ids(answered)} == {name, refusal}
+      assert {name, delete.(owner(), record)} == {name, {:error, answered}}
     end
 
-    assert Classifications.dry_run_delete_classification(owner(), asset) ==
-             {:error, :builtin_locked}
-
-    assert {:error, {:policy_rules, [_rule]}} = Buckets.dry_run_delete_view(owner(), t.view)
-    assert Buckets.dry_run_delete_view(owner(), gone) == {:error, :not_found}
+    assert fingerprint() == before
   end
+
+  defp rule_ids({:policy_rules, rules}), do: {:policy_rules, Enum.map(rules, & &1.id)}
+  defp rule_ids(refusal), do: refusal
 
   # User story (X1, #894):
   # As the operator's agent reading a dry run,
@@ -393,15 +311,9 @@ defmodule Portfolixir.DryRunDeleteTest do
   #   table a cascading foreign key of `Journal.Cascades` removes for that
   #   delete and for the deletes it calls (a category's, a plan version's).
   test "a dry run names every table its delete's cascades reach" do
-    {:ok, classification} = Classifications.create_classification(owner(), %{name: "Empty"})
-
-    {:ok, category} =
-      Classifications.create_category(owner(), %{
-        classification_id: classification.id,
-        name: "Alone"
-      })
-
-    {:ok, view} = Buckets.create_view(owner(), %{name: "Empty #{System.unique_integer()}"})
+    classification = tree!("Empty")
+    category = category!(tree!("One category"), "Alone")
+    view = view!("Empty", [])
 
     plan = {Targets, :delete_plan_version, 2}
     category_delete = {Classifications, :delete_category, 2}
@@ -414,10 +326,14 @@ defmodule Portfolixir.DryRunDeleteTest do
         ] do
       assert {:ok, answer} = dry_run.(owner(), record)
 
-      tables =
-        MapSet.new(answer, fn {kind, %{count: _, ids: _}} ->
-          @kinds |> Map.fetch!(kind) |> then(& &1.__schema__(:source))
-        end)
+      # The record alone goes; every other kind is answered with none.
+      removed =
+        for {kind, %{count: count, ids: ids}} <- answer, count > 0 or ids != [], do: {kind, ids}
+
+      assert [{own_kind, [own_id]}] = removed
+      assert {@kinds[own_kind], own_id} == {record.__struct__, record.id}
+
+      tables = MapSet.new(answer, fn {kind, _none} -> @kinds[kind].__schema__(:source) end)
 
       cascaded =
         Cascades.cascades()
@@ -426,8 +342,6 @@ defmodule Portfolixir.DryRunDeleteTest do
 
       assert MapSet.subset?(cascaded, tables),
              "#{inspect(record.__struct__)}: #{inspect(MapSet.difference(cascaded, tables))} unnamed"
-
-      assert MapSet.member?(tables, record.__struct__.__schema__(:source))
     end
   end
 end
