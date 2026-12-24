@@ -13,7 +13,7 @@ defmodule Portfolixir.Lifecycle.FreezeTest do
   # tools over it (lifecycle_freeze_controller_test.exs,
   # tools-accounts.test.ts, tools-securities.test.ts), the LiveView edit forms
   # and the search dialog's "merge into existing"
-  # (lifecycle_freeze_live_test.exs). `test/invariants/identity_freeze_writers_test.exs`
+  # (securities/security_form_dialog_test.exs). `test/invariants/identity_freeze_writers_test.exs`
   # sweeps the source for every writer of the three tables.
   #
   # Two writers have no freeze case to show red, stated here rather than

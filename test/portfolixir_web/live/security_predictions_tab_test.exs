@@ -13,7 +13,7 @@ defmodule PortfolixirWeb.SecurityPredictionsTabTest do
   import Portfolixir.WorldFixtures, only: [create_security!: 1, put_quotes!: 2]
   import PortfolixirWeb.ConnCase, only: [api_data: 1]
   import PortfolixirWeb.PageHelpers, only: [attribute: 3, open: 2, text: 1, text: 2]
-  import PortfolixirWeb.PreferenceCookieHelpers, only: [german: 1, put_preference_cookie: 3]
+  import PortfolixirWeb.PreferenceCookieHelpers, only: [put_preference_cookie: 3]
 
   alias Portfolixir.Actor
   alias Portfolixir.Catalog
@@ -325,64 +325,6 @@ defmodule PortfolixirWeb.SecurityPredictionsTabTest do
 
     assert css =~
              ~r/\.research-entry\.prediction-entry--hit \{\s*border-left-color: var\(--color-positive\);/s
-  end
-
-  defp unflag(view, security) do
-    render_click(view, "row_action", %{"action" => "benchmark", "id" => "#{security.id}"})
-    view |> element("#securities-action-result-status") |> render() |> text()
-  end
-
-  # User story (V1, #1365 line 2; board 02 part 3 ②, judgment call 8):
-  # As the operator removing a security's benchmark flag,
-  # I want the note to say how many recorded predictions keep measuring
-  # against it,
-  # so that I do not believe the flag rewrites recorded calls.
-  #
-  # Acceptance criteria:
-  # - With predictions measuring against it: "… is no longer a benchmark.
-  #   3 recorded predictions keep measuring against it." (1: "1 recorded
-  #   prediction keeps …"); in German as the board writes it.
-  # - Since Sprint 29 B1 (#1416, ADR-0046's amendment of 2026-11-07) the
-  #   flag gates no new prediction, so the note no longer says a new one
-  #   cannot name it.
-  # - Without: the shipped sentence alone.
-  test "unflagging a benchmark counts the predictions that keep measuring against it",
-       %{conn: conn} do
-    w = world()
-    quiet = benchmark!("Synthetic Quiet Index")
-
-    {:ok, view, _html} = live(conn, "/securities")
-
-    unflag_note = unflag(view, w.index)
-
-    assert unflag_note =~
-             "Synthetic Industrial Index is no longer a benchmark. 3 recorded predictions keep measuring against it."
-
-    refute unflag_note =~ "can no longer name it"
-
-    refute Catalog.get_security(w.index.id).is_benchmark
-
-    note = unflag(view, quiet)
-    assert note =~ "Synthetic Quiet Index is no longer a benchmark"
-    refute note =~ "prediction"
-
-    # German, and the singular: one more benchmark with one call against it.
-    single = benchmark!("Synthetic Single Index")
-
-    predict!(Actor.api_token_rw("research-agent"), w.security, -2, %{
-      "benchmark" => "security:#{single.id}",
-      "resolves_on" => Date.to_iso8601(day(30)),
-      "model" => "model-alpha-3"
-    })
-
-    {:ok, view, _html} = live(german(conn), "/securities")
-
-    german_note = unflag(view, single)
-
-    assert german_note =~
-             "Synthetic Single Index ist keine Benchmark mehr. 1 festgehaltene Prognose misst weiter an ihr."
-
-    refute german_note =~ "nicht mehr als Benchmark nennen"
   end
 
   # --- Sprint 26 fix P begin ---
