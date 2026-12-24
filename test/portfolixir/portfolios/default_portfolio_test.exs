@@ -46,7 +46,8 @@ defmodule Portfolixir.Portfolios.DefaultPortfolioTest do
   end
 
   test "an existing installation keeps binding to its earliest portfolio" do
-    first = portfolio!("Alpha")
+    # By name the later one would come first.
+    first = portfolio!("Zeta")
     portfolio!("Beta")
 
     assert Portfolios.default_portfolio(Actor.owner_ui()).id == first.id
