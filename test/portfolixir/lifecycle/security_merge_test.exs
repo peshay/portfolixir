@@ -284,6 +284,40 @@ defmodule Portfolixir.Lifecycle.SecurityMergeTest do
                %{imported => true, typed => false}
     end
 
+    # User story (§8):
+    # As the operator asked which bookings both securities carry,
+    # I want every booking paired with at most one twin,
+    # so that a collapse never removes a booking that has no twin of its own.
+    #
+    # Acceptance criteria:
+    # - Two buys of 2 at 10 on the source and one on the target, all on one day,
+    #   are one pair: the lower id of the two and the target's. With the
+    #   collapse that one is gone and the target holds 4; without it all
+    #   three stay and it holds 6.
+    test "equal bookings pair one to one, lowest id first", ctx do
+      for {collapse?, gone, quantity} <- [{true, 1, "4"}, {false, 0, "6"}] do
+        pair = fresh_pair!(ctx, "Equal Fund, collapsed: #{collapse?}")
+
+        [first, _second, twin] =
+          booked =
+          for security <- [pair.source, pair.source, pair.target],
+              do: buy!(ctx.d1, ctx.c1, security, "2", "10.00", ~D[2025-03-03]).id
+
+        preview = preview!(pair)
+
+        assert Enum.map(
+                 preview.key_equal_pairs,
+                 &{&1.source_transaction_id, &1.target_transaction_id}
+               ) == [{first, twin}]
+
+        merge!(pair, collapse?, preview)
+        kept = pair.target |> security_rows() |> Enum.map(& &1.id) |> Enum.sort()
+
+        assert {collapse?, kept, held(ctx.d1, pair.target)} ==
+                 {collapse?, Enum.drop(booked, gone), dec(quantity)}
+      end
+    end
+
     # User story:
     # As the operator collapsing a delivery booked on both securities,
     # I want the preview to list the external flow the collapse removes,

@@ -269,6 +269,43 @@ defmodule Portfolixir.Lifecycle.CashMergeTest do
                typed.interest => false
              }
     end
+
+    # User story (§8):
+    # As the operator asked which bookings both accounts carry,
+    # I want every booking paired with at most one twin,
+    # so that a collapse never removes a booking that has no twin of its own.
+    #
+    # Acceptance criteria:
+    # - Two deposits of 10.00 on the source and one on the target, all on one
+    #   day, are one pair: the lower id of the two and the target's. With the
+    #   collapse that one is gone and the target holds 20.00; without it all
+    #   three stay and it holds 30.00.
+    test "equal bookings pair one to one, lowest id first", ctx do
+      for {collapse?, gone, held} <- [{true, 1, "20.00"}, {false, 0, "30.00"}] do
+        [source, target] =
+          for side <- ["source", "target"],
+              do: cash!(ctx.portfolio, "Collapsed: #{collapse?}, #{side}")
+
+        [first, _second, twin] =
+          booked =
+          for account <- [source, source, target],
+              do: book!(ctx, account, "deposit", "10.00", ~D[2025-03-03]).id
+
+        pair = %{ctx | source: source, target: target}
+        preview = preview!(pair)
+
+        assert Enum.map(
+                 preview.key_equal_pairs,
+                 &{&1.source_transaction_id, &1.target_transaction_id}
+               ) == [{first, twin}]
+
+        merge!(pair, collapse?, preview)
+        kept = [target.id] |> rows_of() |> Enum.map(& &1.id) |> Enum.sort()
+
+        assert {collapse?, kept, balance(target)} ==
+                 {collapse?, Enum.drop(booked, gone), dec(held)}
+      end
+    end
   end
 
   describe "the cash identity (§7 step 6, §16 invariant 9)" do
@@ -288,6 +325,9 @@ defmodule Portfolixir.Lifecycle.CashMergeTest do
     # - On a day where both accounts carry anchors, the target's last anchor
     #   holds the sum of both last anchors, and the others of that day are
     #   deleted.
+    # - Equal anchors of one day are summed like any others: 500.00 on each
+    #   side, with no booking shared, is no key-equal pair (§8), asks for no
+    #   choice and leaves 1000.00.
     test "anchors on either side, on both sides on one day, and two on one day", ctx do
       cash_example!(ctx.source, ctx.target)
       book!(ctx, ctx.source, "deposit", "40.00", ~D[2025-09-01])
@@ -331,6 +371,20 @@ defmodule Portfolixir.Lifecycle.CashMergeTest do
       assert merged_balances(ctx, Map.keys(oracle)) == oracle
       assert Repo.get!(Transaction, s_after.id).cash_account_id == ctx.target.id
       assert Repo.get(Transaction, t_after.id)
+    end
+
+    test "one balance both accounts state on one day is summed, never a pair", ctx do
+      [folded, stated] =
+        for account <- [ctx.source, ctx.target],
+            do: stated_balance!(account, "500.00", ~D[2025-09-30])
+
+      preview = preview!(ctx)
+      assert {preview.key_equal_pairs, preview.choice_required} == {[], false}
+
+      assert {:ok, _record, :applied} = try_merge(ctx, %{plan_digest: preview.plan_digest})
+
+      assert dec(Repo.get!(Transaction, stated.id).gross_amount) == dec("1000.00")
+      refute Repo.get(Transaction, folded.id)
     end
 
     # User story:

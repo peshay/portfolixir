@@ -20,6 +20,7 @@ defmodule Portfolixir.Lifecycle.DepotMergeTest do
     only: [
       buy!: 6,
       figures: 3,
+      fresh_pair!: 1,
       merge!: 2,
       merge!: 3,
       position: 2,
@@ -264,6 +265,48 @@ defmodule Portfolixir.Lifecycle.DepotMergeTest do
                typed.transfer => false,
                typed.buy => false
              }
+    end
+
+    # User story (§8):
+    # As the operator asked which bookings both depots carry,
+    # I want every booking paired with at most one twin,
+    # so that a collapse never removes a booking that has no twin of its own.
+    #
+    # Acceptance criteria:
+    # - Two buys of 2 Meridian at 80 in the source and one in the target, all on
+    #   one day, are one pair: the lower id of the two and the target's. With
+    #   the collapse that one is gone and the target holds 4; without it all
+    #   three stay and it holds 6.
+    test "equal bookings pair one to one, lowest id first", ctx do
+      for {collapse?, gone, quantity} <- [{true, 1, "4"}, {false, 0, "6"}] do
+        pair = fresh_pair!(ctx)
+
+        [first, _second, twin] =
+          booked =
+          for depot <- [pair.source, pair.source, pair.target],
+              do: buy!(depot, ctx.cash_t, ctx.meridian, "2", "80.00", ~D[2025-03-03]).id
+
+        preview = preview!(pair)
+
+        assert Enum.map(
+                 preview.key_equal_pairs,
+                 &{&1.source_transaction_id, &1.target_transaction_id}
+               ) == [{first, twin}]
+
+        merge!(pair, collapse?, preview)
+
+        kept =
+          Repo.all(
+            from(t in Transaction,
+              where: t.securities_account_id == ^pair.target.id,
+              order_by: t.id,
+              select: t.id
+            )
+          )
+
+        assert {collapse?, kept, held(pair.target, ctx.meridian)} ==
+                 {collapse?, Enum.drop(booked, gone), dec(quantity)}
+      end
     end
   end
 
