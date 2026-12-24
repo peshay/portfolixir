@@ -97,6 +97,29 @@ defmodule Portfolixir.Portfolios.PortfolioCashTargetWriteTest do
     assert Decimal.equal?(Targets.get_cash_target(portfolio.id), Decimal.new("0.3"))
   end
 
+  # User story (E25 S4, G14, #889):
+  # As the operator's agent creating or steering a portfolio over the
+  # deprecated field,
+  # I want a cash target finer than the plan keeps refused,
+  # so that a weight is never carried into the drift figures at a precision
+  # the allocation cannot hold.
+  test "a cash target finer than six decimal places is refused, a new portfolio's too",
+       %{portfolio: portfolio} do
+    attrs = %{name: "Scaled", base_currency_code: "EUR", cash_target_weight: "0.0500001"}
+    errors = %{cash_target_weight: ["must have at most 6 decimal places"]}
+
+    for {what, answer} <- [
+          {"created", Portfolios.create_portfolio(owner(), attrs)},
+          {"updated", Portfolios.update_portfolio(owner(), portfolio, attrs)}
+        ] do
+      assert {:error, %Ecto.Changeset{} = changeset} = answer
+      assert {what, errors_on(changeset)} == {what, errors}
+    end
+
+    assert Enum.map(Portfolios.list_portfolios(), & &1.name) == ["Cash Target World"]
+    assert Targets.get_cash_target(portfolio.id) == Decimal.new("0.1")
+  end
+
   # User story (E25 S6 review round, G18):
   # As the agent setting a portfolio's first cash target over the deprecated
   # update while the operator saves the portfolio's first plan,
