@@ -1,7 +1,12 @@
 defmodule Portfolixir.Invariants.CostFoldKindCoverageTest do
   use ExUnit.Case, async: true
 
+  import Portfolixir.RegistryAssertions, only: [assert_registry: 3]
+
+  alias Portfolixir.Catalog.Security
+  alias Portfolixir.Ledger
   alias Portfolixir.Ledger.Transaction
+  alias Portfolixir.LibSource
 
   # User story (ADR-0028 §3):
   # As a maintainer extending the ledger with a new booking kind,
@@ -22,9 +27,15 @@ defmodule Portfolixir.Invariants.CostFoldKindCoverageTest do
   @ledger_source "lib/portfolixir/ledger.ex"
 
   test "apply_cost_effect names every transaction kind explicitly, with no catch-all" do
-    ast = @ledger_source |> File.read!() |> Code.string_to_quoted!()
-    attributes = list_attributes(ast)
-    clauses = cost_effect_clauses(ast)
+    tree = @ledger_source |> LibSource.read!() |> LibSource.parse!()
+
+    attributes =
+      for {name, value} <- LibSource.attributes(tree),
+          strings?(value),
+          into: %{},
+          do: {name, value}
+
+    clauses = for {:apply_cost_effect, head, _body} <- LibSource.defs(tree), do: first_arg(head)
 
     assert clauses != [],
            "Could not find any apply_cost_effect clause in #{@ledger_source}"
@@ -48,43 +59,72 @@ defmodule Portfolixir.Invariants.CostFoldKindCoverageTest do
              "unknown: #{inspect(Enum.uniq(covered) -- Transaction.kinds())}"
   end
 
-  # Return `{first_arg_ast, guard_ast | nil}` for every apply_cost_effect
-  # def/defp clause in the source.
-  defp cost_effect_clauses(ast) do
-    collect(ast, fn
-      {def_kind, _meta, [head | _body]} when def_kind in [:def, :defp] ->
-        case clause_head(head) do
-          {[first_arg | _rest], guard} -> [{first_arg, guard}]
-          _other -> []
-        end
+  # The kinds that take shares out of a depot and earn nothing, each with its
+  # reason. `position_costs/1` answers 0 for a kind it does not know as a sale,
+  # so one that sells and is not known there fails here.
+  @no_sale %{
+    "outbound_delivery" => "the shares leave without a price anybody paid for them",
+    "security_transfer" => "the shares go to another depot and take their cost along"
+  }
 
-      _other ->
-        []
-    end)
+  # User story (R-005, #1511; ADR-0028 §3):
+  # As the operator reading what a position's sales have earned,
+  # I want every kind of booking that takes shares out of a depot to realize
+  # its price less their cost, or to be named as one that sells nothing,
+  # so that a new kind of sale cannot stand in the figure as a zero.
+  test "a kind that takes shares out realizes their result, or is named as no sale" do
+    taken_out =
+      for kind <- Transaction.kinds(),
+          %{quantity: held, realized_result: realized} = figures_after(kind),
+          Decimal.lt?(held, 10),
+          do: {kind, realized && Decimal.to_string(realized)}
+
+    assert {"sell", "300"} in taken_out
+
+    assert_registry(
+      for({kind, realized} <- taken_out, realized != "300", do: kind),
+      @no_sale,
+      "kinds that take shares out and realize nothing"
+    )
   end
 
-  defp clause_head({:when, _meta, [call, guard]}) do
-    case clause_head(call) do
-      {args, nil} -> {args, guard}
-      other -> other
-    end
+  # The figures of ten shares bought at 100, after a booking of `kind` over ten
+  # shares at 130.
+  defp figures_after(kind) do
+    bought = booking("buy", ~D[2024-01-10], "100")
+
+    [bought, booking(kind, ~D[2024-02-10], "130")]
+    |> Ledger.position_costs()
+    |> Map.fetch!({bought.securities_account_id, bought.security_id})
   end
 
-  defp clause_head({:apply_cost_effect, _meta, args}) when is_list(args), do: {args, nil}
-  defp clause_head(_other), do: :not_cost_effect
-
-  # `%{name => [strings]}` for every module attribute holding a string list.
-  defp list_attributes(ast) do
-    ast
-    |> collect(fn
-      {:@, _meta, [{name, _name_meta, [value]}]} when is_list(value) ->
-        if Enum.all?(value, &is_binary/1), do: [{name, value}], else: []
-
-      _other ->
-        []
-    end)
-    |> Map.new()
+  # A booking with every field a kind can ask for.
+  defp booking(kind, date, price) do
+    %Transaction{
+      id: Date.to_gregorian_days(date),
+      type: kind,
+      date: date,
+      portfolio_id: 1,
+      securities_account_id: 1,
+      counter_securities_account_id: 2,
+      cash_account_id: 1,
+      counter_cash_account_id: 2,
+      security_id: 1,
+      security: %Security{currency_code: "EUR"},
+      currency_code: "EUR",
+      quantity: Decimal.new(10),
+      price: Decimal.new(price),
+      gross_amount: Decimal.mult(10, price),
+      split_ratio_numerator: 2,
+      split_ratio_denominator: 1
+    }
   end
+
+  # `{first argument, guard or nil}` of a clause's head.
+  defp first_arg({:when, _meta, [head, guard]}), do: {head |> first_arg() |> elem(0), guard}
+  defp first_arg({_name, _meta, [argument | _rest]}), do: {argument, nil}
+
+  defp strings?(value), do: is_list(value) and Enum.all?(value, &is_binary/1)
 
   # The kinds a clause narrows to: a literal `%{type: "..."}` pattern, or a
   # `%{type: var}` pattern whose guard constrains `var in <literal list or
@@ -119,14 +159,14 @@ defmodule Portfolixir.Invariants.CostFoldKindCoverageTest do
   defp guard_kinds(_var, nil, _attributes), do: :catch_all
 
   defp guard_kinds(var, guard, attributes) do
-    guard
-    |> collect(fn
-      {:in, _meta, [{^var, _var_meta, context}, list]} when is_atom(context) -> [list]
-      _other -> []
-    end)
-    |> Enum.find_value(:catch_all, fn
+    lists =
+      for {:in, _meta, [{^var, _var_meta, context}, list]} when is_atom(context) <-
+            LibSource.nodes(guard),
+          do: list
+
+    Enum.find_value(lists, :catch_all, fn
       list when is_list(list) ->
-        if Enum.all?(list, &is_binary/1), do: {:ok, list}, else: nil
+        if strings?(list), do: {:ok, list}, else: nil
 
       {:@, _meta, [{name, _name_meta, nil}]} ->
         case Map.fetch(attributes, name) do
@@ -137,15 +177,5 @@ defmodule Portfolixir.Invariants.CostFoldKindCoverageTest do
       _other ->
         nil
     end)
-  end
-
-  # Walk an AST, applying `matcher` to every node and concatenating its lists.
-  defp collect(ast, matcher) do
-    {_ast, acc} =
-      Macro.prewalk(ast, [], fn node, acc ->
-        {node, matcher.(node) ++ acc}
-      end)
-
-    acc
   end
 end
