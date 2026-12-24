@@ -1,10 +1,12 @@
 defmodule Portfolixir.PredictionsTest do
-  # ADR-0055 §§1-2 (Sprint 25 plan, Lane F, F1; risk tier: a record that
-  # must never change). The write path of the predictions table, its bounds
-  # and the attacks of D-8.1, each refused. The database half of the
-  # permanence (a raw UPDATE, DELETE and TRUNCATE) is pinned in
+  # ADR-0055 §§1-2 (risk tier: a record that must never change). The write
+  # path of the predictions table, its bounds and every way of bending a
+  # prediction, each refused. The database half of the permanence (a raw
+  # UPDATE, DELETE and TRUNCATE) is pinned in
   # test/portfolixir/journal/append_only_test.exs.
   use Portfolixir.DataCase, async: true
+
+  import Portfolixir.WorldFixtures, only: [create_security!: 1, put_quote!: 3]
 
   alias Portfolixir.Actor
   alias Portfolixir.Catalog
@@ -16,7 +18,6 @@ defmodule Portfolixir.PredictionsTest do
   alias Portfolixir.Predictions
   alias Portfolixir.Predictions.Prediction
   alias Portfolixir.Repo
-  alias Portfolixir.WorldFixtures
 
   # 2026-11-05 14:30 UTC: the made day is 2026-11-05.
   @now ~U[2026-11-05 14:30:00.123456Z]
@@ -25,7 +26,7 @@ defmodule Portfolixir.PredictionsTest do
   defp operator, do: Actor.owner_ui()
 
   defp security!(name \\ "Forecast Co.") do
-    WorldFixtures.create_security!(name: name, ticker: nil, asset_class: "equity")
+    create_security!(name: name, ticker: nil, asset_class: "equity")
   end
 
   defp benchmark!(name \\ "World Index") do
@@ -37,9 +38,9 @@ defmodule Portfolixir.PredictionsTest do
         is_benchmark: true
       })
 
-    # Since Sprint 29 B1 (#1416) a benchmark security needs a stored quote;
-    # one old close, far from every date a call here reads.
-    WorldFixtures.put_quote!(security, ~D[2020-01-02], "100")
+    # A benchmark security needs a stored quote: one old close, far from every
+    # date a call here reads.
+    put_quote!(security, ~D[2020-01-02], "100")
     security
   end
 
@@ -74,6 +75,22 @@ defmodule Portfolixir.PredictionsTest do
   defp create(actor, attrs), do: Predictions.create_prediction(actor, attrs, now: @now)
 
   defp count, do: Repo.aggregate(Prediction, :count, :id)
+
+  # What a table's row answers: the stored field, or the message that refuses
+  # it, with nothing stored.
+  defp answer(field, attrs, now) do
+    before = count()
+
+    case Predictions.create_prediction(agent(), attrs, now: now) do
+      {:ok, prediction} ->
+        Map.fetch!(prediction, field)
+
+      {:error, changeset} ->
+        assert count() == before
+        assert [message] = errors_on(changeset)[field]
+        message
+    end
+  end
 
   # User story (ADR-0055 §1):
   # As the operator's agent stating a view on a security,
@@ -177,22 +194,167 @@ defmodule Portfolixir.PredictionsTest do
       assert DateTime.compare(prediction.made_at, DateTime.utc_now()) != :gt
     end
 
-    test "the bounds themselves are accepted: 0.50, 0.99, 7 and 1,830 days" do
+    test "a clock without a sub-second part is stored at microsecond precision" do
+      now = ~U[2026-11-05 15:00:00Z]
+
+      assert {:ok, prediction} =
+               Predictions.create_prediction(agent(), attrs(security!()), now: now)
+
+      assert prediction.made_at == ~U[2026-11-05 15:00:00.000000Z]
+      assert Prediction.made_on(prediction) == ~D[2026-11-05]
+    end
+
+    # A test or a script may pass the values themselves under atom keys, the API
+    # and the companion their strings.
+    test "a direction given as its atom is stored; another shape or none is refused" do
       security = security!()
 
-      for {probability, resolves_on} <- [{"0.50", "2026-11-12"}, {"0.99", "2031-11-09"}] do
-        assert {:ok, prediction} =
-                 create(
-                   agent(),
-                   attrs(security, %{"probability" => probability, "resolves_on" => resolves_on})
-                 )
+      rows = [
+        {:underperform, :underperform},
+        {1, "is invalid"},
+        {"sideways_zz", "must be outperform or underperform"},
+        {"", "can't be blank"}
+      ]
 
-        assert prediction.probability == Decimal.new(probability)
+      got =
+        for {given, _answer} <- rows do
+          {given, answer(:direction, attrs(security, %{"direction" => given}), @now)}
+        end
+
+      assert got == rows
+      assert_raise ArgumentError, fn -> String.to_existing_atom("sideways_zz") end
+
+      values = %{
+        security_id: security.id,
+        direction: :underperform,
+        probability: Decimal.new("0.65"),
+        benchmark: "rate:0",
+        resolves_on: ~D[2027-05-05],
+        model: "example-model-1"
+      }
+
+      assert answer(:direction, values, @now) == :underperform
+    end
+  end
+
+  # User story (ADR-0055 §1):
+  # As the operator who reads the calibration report,
+  # I want a call stated between 50 and 99 % and due within 7 to 1,830 days,
+  # so that each one can be scored, and none only after everyone forgot it.
+  #
+  # Acceptance criteria:
+  # - A probability is a decimal string, or a Decimal, from 0.50 to 0.99 in
+  #   steps of 0.01, never a float; below 0.50 the refusal names the opposite
+  #   call: the other direction and its probability.
+  # - resolves_on lies 7 to 1,830 days after the UTC day made, whatever the
+  #   hour.
+  # - A refused call stores nothing.
+  describe "the bounds of a call" do
+    test "a probability is a decimal string from 0.50 to 0.99 in steps of 0.01" do
+      security = security!()
+      shape = ~s(must be a decimal string from "0.50" to "0.99", such as "0.70")
+
+      opposite =
+        "must be at least 0.50: a call below 50 % is the opposite call, so record it as "
+
+      certain = "must be at most 0.99: a call stated as certain cannot be scored for calibration"
+
+      rows = [
+        {"0.50", "outperform", Decimal.new("0.50")},
+        {"0.99", "outperform", Decimal.new("0.99")},
+        {Decimal.new("0.65"), "outperform", Decimal.new("0.65")},
+        {"0.49", "outperform", opposite <> "underperform with probability 0.51"},
+        {"0.49", "underperform", opposite <> "outperform with probability 0.51"},
+        {"0.49", nil, opposite <> "the other direction with probability 0.51"},
+        {"1.00", "outperform", certain},
+        {"0.555", "outperform", "must be in steps of 0.01, such as 0.55 or 0.56"},
+        {0.7, "outperform", shape},
+        {1, "outperform", shape},
+        {"NaN", "outperform", shape},
+        {Decimal.new("NaN"), "outperform", shape},
+        {"seventy", "outperform", shape}
+      ]
+
+      got =
+        for {probability, direction, _answer} <- rows do
+          given = %{"probability" => probability, "direction" => direction}
+          {probability, direction, answer(:probability, attrs(security, given), @now)}
+        end
+
+      assert got == rows
+    end
+
+    test "resolves_on lies 7 to 1,830 days after the UTC day made" do
+      security = security!()
+      day_end = ~U[2026-11-05 23:59:59.999999Z]
+      made = "after the day the prediction is made (2026-11-05, UTC): "
+      too_soon = "must be at least 7 days " <> made <> "2026-11-12 or later"
+      too_late = "must be at most 1830 days " <> made <> "2031-11-09 or earlier"
+
+      rows = [
+        {@now, ~D[2026-11-11], too_soon},
+        {@now, ~D[2026-11-12], ~D[2026-11-12]},
+        {@now, ~D[2031-11-09], ~D[2031-11-09]},
+        {@now, ~D[2031-11-10], too_late},
+        {day_end, ~D[2026-11-11], too_soon},
+        {day_end, ~D[2026-11-12], ~D[2026-11-12]}
+      ]
+
+      got =
+        for {now, resolves_on, _answer} <- rows do
+          given = %{"resolves_on" => Date.to_iso8601(resolves_on)}
+          {now, resolves_on, answer(:resolves_on, attrs(security, given), now)}
+        end
+
+      assert got == rows
+    end
+
+    # User story (ADR-0055 amendment of 2026-11-05, §3):
+    # As the operator's agent naming a fixed-rate benchmark,
+    # I want a rate above 1 refused with the fraction form named,
+    # so that rate:5 meant as 5 % is never stored as 500 % a year on a record
+    # nobody can correct.
+    #
+    # Acceptance criteria:
+    # - rate:1 (100 % a year) and rate:-0.999999 (the engine's floor) are
+    #   accepted; a higher rate is refused on benchmark, the message naming
+    #   the fraction form (rate:0.02 is 2 % a year).
+    # - The database refuses a raw row above 1 by its own CHECK.
+    test "a fixed rate is a fraction from -0.999999 to 1" do
+      security = security!()
+
+      for rate <- ["1", "-0.999999", "0.02"] do
+        given = attrs(security, %{"benchmark" => "rate:" <> rate})
+        assert answer(:benchmark_rate, given, @now) == Decimal.new(rate)
+      end
+
+      for rate <- ["1.000001", "5", "10"] do
+        given = attrs(security, %{"benchmark" => "rate:" <> rate})
+        assert {:error, changeset} = create(agent(), given)
+        assert [message] = errors_on(changeset).benchmark
+        assert message =~ "a fraction from -0.999999 to 1"
+        assert message =~ "rate:0.02 is 2 % a year"
+      end
+
+      assert_raise Postgrex.Error, ~r/predictions_benchmark_rate_cap_check/, fn ->
+        Repo.transaction(fn ->
+          Repo.query!(
+            "SELECT set_config('portfolixir.journal_actor', 'system_job:rate-cap', true)"
+          )
+
+          Repo.query!(
+            "INSERT INTO predictions (security_id, direction, probability, benchmark_kind, " <>
+              "benchmark_rate, resolves_on, made_at, author) " <>
+              "VALUES ($1, 'outperform', 0.70, 'rate', 5, " <>
+              "(now() AT TIME ZONE 'UTC')::date + 30, now() AT TIME ZONE 'UTC', 'operator')",
+            [security.id]
+          )
+        end)
       end
     end
   end
 
-  # User story (ADR-0055 §§1-2; Sprint 25 plan, D-8.1):
+  # User story (ADR-0055 §§1-2):
   # As the operator who reads the calibration report,
   # I want every way of bending a prediction refused at the write,
   # so that the report scores only calls stated plainly, ahead of their
@@ -200,13 +362,10 @@ defmodule Portfolixir.PredictionsTest do
   #
   # Acceptance criteria (each refused, nothing stored):
   # - a caller-supplied made_at, author or actor;
-  # - a probability of 0.49 (the message names the other direction), 1.00,
-  #   0.555, or a float;
   # - an agent's write without a model, an operator's write with one;
-  # - resolves_on 6 days and 1,831 days after the UTC day made;
   # - a note_id of another security;
-  # - a benchmark security not flagged is_benchmark, the security itself as
-  #   its benchmark, and a malformed benchmark.
+  # - a benchmark security without a stored quote, the security itself as
+  #   its benchmark, a malformed benchmark or none.
   describe "create_prediction/3 refuses" do
     setup do
       %{security: security!()}
@@ -222,42 +381,6 @@ defmodule Portfolixir.PredictionsTest do
         field = if is_atom(key), do: key, else: String.to_existing_atom(key)
         assert [message] = errors_on(changeset)[field]
         assert message =~ "cannot be given"
-      end
-
-      assert count() == 0
-    end
-
-    test "a probability of 0.49, naming the other direction", %{security: security} do
-      assert {:error, changeset} = create(agent(), attrs(security, %{"probability" => "0.49"}))
-
-      assert errors_on(changeset).probability == [
-               "must be at least 0.50: a call below 50 % is the opposite call, so record it " <>
-                 "as underperform with probability 0.51"
-             ]
-
-      assert {:error, changeset} =
-               create(
-                 agent(),
-                 attrs(security, %{"probability" => "0.49", "direction" => "underperform"})
-               )
-
-      assert [message] = errors_on(changeset).probability
-      assert message =~ "as outperform with probability 0.51"
-      assert count() == 0
-    end
-
-    test "a probability of 1.00, of 0.555 and a float", %{security: security} do
-      assert {:error, changeset} = create(agent(), attrs(security, %{"probability" => "1.00"}))
-      assert [message] = errors_on(changeset).probability
-      assert message =~ "must be at most 0.99"
-
-      assert {:error, changeset} = create(agent(), attrs(security, %{"probability" => "0.555"}))
-      assert ["must be in steps of 0.01, such as 0.55 or 0.56"] = errors_on(changeset).probability
-
-      for value <- [0.7, 1, "NaN", "seventy"] do
-        assert {:error, changeset} = create(agent(), attrs(security, %{"probability" => value}))
-        assert [message] = errors_on(changeset).probability
-        assert message =~ "must be a decimal string"
       end
 
       assert count() == 0
@@ -289,47 +412,6 @@ defmodule Portfolixir.PredictionsTest do
       assert count() == 0
     end
 
-    test "resolves_on 6 days and 1,831 days after the day made", %{security: security} do
-      assert {:error, changeset} =
-               create(agent(), attrs(security, %{"resolves_on" => "2026-11-11"}))
-
-      assert [
-               "must be at least 7 days after the day the prediction is made " <>
-                 "(2026-11-05, UTC): 2026-11-12 or later"
-             ] = errors_on(changeset).resolves_on
-
-      assert {:error, changeset} =
-               create(agent(), attrs(security, %{"resolves_on" => "2031-11-10"}))
-
-      assert [
-               "must be at most 1830 days after the day the prediction is made " <>
-                 "(2026-11-05, UTC): 2031-11-09 or earlier"
-             ] = errors_on(changeset).resolves_on
-
-      assert count() == 0
-    end
-
-    test "the made day is the UTC day, whatever the hour" do
-      security = security!("Late Call Co.")
-      late = ~U[2026-11-05 23:59:59.999999Z]
-
-      assert {:error, changeset} =
-               Predictions.create_prediction(
-                 agent(),
-                 attrs(security, %{"resolves_on" => "2026-11-11"}),
-                 now: late
-               )
-
-      assert [_six_days] = errors_on(changeset).resolves_on
-
-      assert {:ok, _seven_days} =
-               Predictions.create_prediction(
-                 agent(),
-                 attrs(security, %{"resolves_on" => "2026-11-12"}),
-                 now: late
-               )
-    end
-
     test "a note_id of another security, and one that does not exist", %{security: security} do
       other_note = note!(security!("Other Co."))
 
@@ -347,77 +429,59 @@ defmodule Portfolixir.PredictionsTest do
       assert count() == 0
     end
 
-    # Since Sprint 29 B1 (#1416; ADR-0046's amendment of 2026-11-07) the flag
-    # gates nothing: a security with no stored quote is refused saying so,
-    # and a quoted one that is not flagged is a benchmark.
+    # ADR-0046's amendment of 2026-11-07: the flag `is_benchmark` gates
+    # nothing; any other security with a stored quote is a benchmark
+    # (catalog/benchmark_security_test.exs).
     test "a benchmark security with no stored quote, the security itself, or none",
          %{security: security} do
       plain = security!("Plain Co.")
+      shape = "must be security:<id> of a benchmark security or rate:<decimal>, such as rate:0"
 
-      for benchmark <- [
-            "security:#{plain.id}",
-            "security:999999999",
-            "security:#{security.id}"
-          ] do
-        assert {:error, changeset} =
-                 create(agent(), attrs(security, %{"benchmark" => benchmark}))
+      rate =
+        "rate must be an annual rate as a fraction from -0.999999 to 1: rate:0.02 is 2 % a " <>
+          "year, rate:1 is 100 %, rate:0 the absolute call"
 
-        assert [_refused] = errors_on(changeset).benchmark
-      end
+      rows = [
+        {"security:#{plain.id}", "has no stored quote"},
+        {"security:999999999", "is not a benchmark security"},
+        {"security:#{security.id}", "must differ from the security the call is about"},
+        {nil, "can't be blank"},
+        {"", "can't be blank"},
+        {"index", shape},
+        {"security:abc", shape},
+        {"security:-1", shape},
+        {"security:0", shape},
+        # One above the largest id the column holds.
+        {"security:9223372036854775808", shape},
+        {7, shape},
+        {"rate:abc", rate},
+        {"rate:11", rate},
+        {"rate:NaN", rate}
+      ]
 
-      assert {:error, changeset} =
-               create(agent(), attrs(security, %{"benchmark" => "security:#{plain.id}"}))
+      got =
+        for {benchmark, _message} <- rows do
+          {benchmark, answer(:benchmark, attrs(security, %{"benchmark" => benchmark}), @now)}
+        end
 
-      assert ["has no stored quote"] = errors_on(changeset).benchmark
+      assert got == rows
 
-      assert {:error, changeset} =
-               create(agent(), attrs(security, %{"benchmark" => "security:999999999"}))
+      without = Map.delete(attrs(security), "benchmark")
+      assert answer(:benchmark, without, @now) == "can't be blank"
 
-      assert ["is not a benchmark security"] = errors_on(changeset).benchmark
-
-      WorldFixtures.put_quote!(plain, ~D[2026-11-02], "10")
-
-      assert {:ok, %Prediction{benchmark_security_id: plain_id}} =
-               create(agent(), attrs(security, %{"benchmark" => "security:#{plain.id}"}))
-
-      assert plain_id == plain.id
-
-      for benchmark <- [
-            nil,
-            "",
-            "index",
-            "security:abc",
-            "security:-1",
-            "rate:abc",
-            "rate:11",
-            "rate:NaN",
-            7
-          ] do
-        assert {:error, changeset} =
-                 create(agent(), attrs(security, %{"benchmark" => benchmark}))
-
-        assert [_refused] = errors_on(changeset).benchmark
-      end
-
-      # The one call the quoted fund took.
-      assert count() == 1
+      put_quote!(plain, ~D[2026-11-02], "10")
+      refute plain.is_benchmark
+      quoted = attrs(security, %{"benchmark" => "security:#{plain.id}"})
+      assert answer(:benchmark_security_id, quoted, @now) == plain.id
     end
 
-    test "a security that does not exist, and a direction outside the set" do
-      assert {:error, changeset} =
-               create(agent(), %{
-                 "security_id" => 999_999_999,
-                 "direction" => "sideways_zz",
-                 "probability" => "0.60",
-                 "benchmark" => "rate:0",
-                 "resolves_on" => "2027-01-01",
-                 "model" => "example-model-1"
-               })
+    test "a security that does not exist, beside every other field's refusal" do
+      gone = %{"security_id" => 999_999_999, "direction" => "sideways"}
+      assert {:error, changeset} = create(agent(), Map.merge(attrs(security!()), gone))
 
       errors = errors_on(changeset)
       assert errors.security_id == ["does not exist"]
       assert errors.direction == ["must be outperform or underperform"]
-      assert_raise ArgumentError, fn -> String.to_existing_atom("sideways_zz") end
       assert count() == 0
     end
 
@@ -436,7 +500,8 @@ defmodule Portfolixir.PredictionsTest do
     end
   end
 
-  # User story (ADR-0055 §5, the storage half; F2 adds the status):
+  # User story (ADR-0055 §5, the storage half; the status is
+  # predictions/resolution_test.exs):
   # As the agent coming back to its calls,
   # I want to read one prediction and list them by security, author, model
   # and the date they resolve on,
@@ -482,7 +547,7 @@ defmodule Portfolixir.PredictionsTest do
     end
   end
 
-  # User story (Sprint 26 V1, #1365 line 2; board 02 part 3 ②):
+  # User story (#1365):
   # As the operator removing a security's benchmark flag,
   # I want to know how many recorded predictions keep measuring against it,
   # so that I read that the flag only gates new calls, not the recorded ones.
@@ -515,7 +580,7 @@ defmodule Portfolixir.PredictionsTest do
     end
   end
 
-  # User story (Sprint 26 V2; board 02 part 2 ②, the model chips):
+  # User story (the model chips of the calibration report):
   # As the operator filtering the calibration report by model,
   # I want every model an agent has named offered as a chip,
   # so that a model's calls are one click away, whichever filter is on.
@@ -536,56 +601,36 @@ defmodule Portfolixir.PredictionsTest do
     end
   end
 
-  # User story (ADR-0055 §3; E25 S6, F53's rule):
+  # User story (ADR-0055 §3):
   # As the operator whose pages are served from derived values,
   # I want a prediction — a record no walk, quote, rate or rule reads — to
-  # leave every portfolio's derived values current,
+  # leave every portfolio's and every security's derived values current,
   # so that an agent recording calls does not keep the refresher
-  # recomputing every portfolio's walk.
+  # recomputing them.
   #
   # Acceptance criteria:
-  # - A prediction write leaves a portfolio's basis version unchanged.
+  # - A prediction write leaves a portfolio's basis version and every
+  #   security's unchanged, the called one's and the benchmark's included.
   # - Resolved per struct: a record of another shape still widens.
-  describe "the blast radius of a prediction" do
-    test "a prediction moves no portfolio's derived values, and widens otherwise" do
-      {:ok, portfolio} =
-        Portfolios.create_portfolio(operator(), %{
-          name: "Radius Folio",
-          base_currency_code: "EUR"
-        })
+  test "a prediction moves no portfolio's and no security's derived values" do
+    {:ok, portfolio} =
+      Portfolios.create_portfolio(operator(), %{name: "Radius Folio", base_currency_code: "EUR"})
 
-      security = security!()
-      basis = DataVersion.portfolio_basis(portfolio.id)
-      before = DataVersion.current(basis)
+    [called | _] = securities = for name <- ~w(Alpha Beta), do: security!(name <> " Radius Co.")
+    index = benchmark!("Radius Index")
 
-      {:ok, _prediction} = create(agent(), attrs(security))
+    bases = [
+      DataVersion.portfolio_basis(portfolio.id)
+      | Enum.map([index | securities], &DataVersion.security_basis(&1.id))
+    ]
 
-      assert DataVersion.current(basis) == before
-      assert BlastRadius.for_write("prediction", %Prediction{}) == []
-      assert BlastRadius.for_write("prediction", %{security_id: 1}) == :all
-    end
+    before = Enum.map(bases, &DataVersion.current/1)
+    call = attrs(called, %{"benchmark" => "security:#{index.id}"})
+    assert {:ok, _prediction} = create(agent(), call)
+    assert Enum.map(bases, &DataVersion.current/1) == before
 
-    # User story (the Sprint 25 closing act's correctness lens, reproduced:
-    # six securities, one prediction, six security: version events):
-    # As the operator whose security pages are served from derived values,
-    # I want a prediction write to bump no security's derived basis,
-    # so that recording a call does not recompute every security's metrics.
-    #
-    # Acceptance criteria:
-    # - After a prediction write every security's basis version is
-    #   unchanged, the called security's and the benchmark's included.
-    # - BlastRadius.securities_for_write("prediction", _) is [].
-    test "a prediction moves no security's derived basis" do
-      securities = for name <- ~w(Alpha Beta Gamma), do: security!(name <> " Radius Co.")
-      index = benchmark!("Radius Index")
-      bases = Enum.map([index | securities], &DataVersion.security_basis(&1.id))
-      before = Enum.map(bases, &DataVersion.current/1)
-
-      {:ok, _prediction} =
-        create(agent(), attrs(hd(securities), %{"benchmark" => "security:#{index.id}"}))
-
-      assert Enum.map(bases, &DataVersion.current/1) == before
-      assert BlastRadius.securities_for_write("prediction", %Prediction{}) == []
-    end
+    assert BlastRadius.for_write("prediction", %Prediction{}) == []
+    assert BlastRadius.for_write("prediction", %{security_id: 1}) == :all
+    assert BlastRadius.securities_for_write("prediction", %Prediction{}) == []
   end
 end

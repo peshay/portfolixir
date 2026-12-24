@@ -1,5 +1,5 @@
 defmodule PortfolixirWeb.Api.V1.PredictionControllerTest do
-  # Sprint 25 Lane F, F4 (ADR-0055 §5): the predictions over the JSON API.
+  # ADR-0055 §5: the predictions over the JSON API.
   # The write path's bounds and the resolution's figures are the context's
   # (pinned in test/portfolixir/predictions_test.exs and
   # test/portfolixir/predictions/); this test pins the wire: the author and
@@ -28,9 +28,8 @@ defmodule PortfolixirWeb.Api.V1.PredictionControllerTest do
 
   defp security!(name), do: create_security!(name: name, ticker: nil, currency: "EUR")
 
-  # A flagged index with one old close, since Sprint 29 B1 (#1416) what any
-  # benchmark security needs; `quoted: false` leaves it without one.
-  defp benchmark!(name, opts \\ []) do
+  # A flagged index with one old close, what any benchmark security needs.
+  defp benchmark!(name) do
     {:ok, security} =
       Catalog.create_security(Actor.owner_ui(), %{
         name: name,
@@ -39,7 +38,7 @@ defmodule PortfolixirWeb.Api.V1.PredictionControllerTest do
         is_benchmark: true
       })
 
-    if Keyword.get(opts, :quoted, true), do: put_quotes!(security, [{~D[2020-01-02], "100"}])
+    put_quotes!(security, [{~D[2020-01-02], "100"}])
     security
   end
 
@@ -100,7 +99,7 @@ defmodule PortfolixirWeb.Api.V1.PredictionControllerTest do
     do: post(conn, "/api/v1/predictions", %{"prediction" => attrs})
 
   describe "POST /api/v1/predictions" do
-    # User story (F4, ADR-0055 §§1, 5):
+    # User story (ADR-0055 §§1, 5):
     # As the operator's agent with a view on a position,
     # I want to record one call in one request,
     # so that it is scored later against stored closes, under my model's
@@ -173,7 +172,7 @@ defmodule PortfolixirWeb.Api.V1.PredictionControllerTest do
       assert entry.resource_id == to_string(data["id"])
     end
 
-    # User story (F4; ADR-0055 §1 and the plan's D-8.1, attacked over the
+    # User story (ADR-0055 §1 and the plan's D-8.1, attacked over the
     # wire): a call outside the bounds is refused with a field error, and a
     # field the server states is refused by name rather than dropped.
     #
@@ -219,45 +218,7 @@ defmodule PortfolixirWeb.Api.V1.PredictionControllerTest do
       assert Journal.list_entries(resource_type: "prediction") == []
     end
 
-    # User story (Sprint 29 B1, #1416; ADR-0046's amendment of 2026-11-07):
-    # As the operator's agent with a view against a fund the operator holds,
-    # I want security:<id> to take that fund without the flag,
-    # so that the call is scored against the reference I mean.
-    #
-    # Acceptance criteria:
-    # - A held fund that is not flagged, with a stored quote, is a
-    #   prediction's benchmark: 201.
-    # - A security with no stored quote answers 422 on benchmark saying so,
-    #   flagged or not, and nothing is stored.
-    test "a quoted fund that is not flagged is a prediction's benchmark", %{conn: conn} do
-      security = security!("Synthetic Call Co.")
-      fund = security!("Synthetic Held Fund")
-      put_quotes!(fund, [{Date.add(Clock.today(), -3), "50"}])
-      refute fund.is_benchmark
-
-      data =
-        conn
-        |> post_prediction(body(security, %{"benchmark" => "security:#{fund.id}"}))
-        |> json_response(201)
-        |> Map.fetch!("data")
-
-      assert data["benchmark"] == "security:#{fund.id}"
-
-      unquoted = security!("Synthetic Unquoted Fund")
-      unquoted_index = benchmark!("Synthetic Unquoted Index", quoted: false)
-
-      for benchmark <- [unquoted, unquoted_index] do
-        assert %{"errors" => %{"benchmark" => ["has no stored quote"]}} =
-                 conn
-                 |> post_prediction(body(security, %{"benchmark" => "security:#{benchmark.id}"}))
-                 |> json_response(422)
-      end
-
-      assert [%{id: id}] = Predictions.list_predictions()
-      assert id == data["id"]
-    end
-
-    # User story (F4; #853's input-shape rule): a wrapper that is not an
+    # User story (#853's input-shape rule): a wrapper that is not an
     # object answers 422 naming it, and an absent wrapper answers the
     # required fields.
     test "the prediction wrapper must be an object", %{conn: conn} do
@@ -279,7 +240,7 @@ defmodule PortfolixirWeb.Api.V1.PredictionControllerTest do
   end
 
   describe "GET /api/v1/predictions/:id" do
-    # User story (F4, ADR-0055 §§3, 5):
+    # User story (ADR-0055 §§3, 5):
     # As the operator's agent coming back to a call,
     # I want one read naming its status, its outcome and the closes used,
     # so that I can check the figure rather than trust it.
@@ -470,7 +431,7 @@ defmodule PortfolixirWeb.Api.V1.PredictionControllerTest do
   defp ids(data), do: Enum.map(data["predictions"], & &1["id"])
 
   describe "GET /api/v1/predictions" do
-    # User story (F4, ADR-0055 §5):
+    # User story (ADR-0055 §5):
     # As the operator's agent starting a review run,
     # I want the predictions with their status at read, filtered by the
     # security, the status, the author, the model and the due date,
@@ -552,7 +513,7 @@ defmodule PortfolixirWeb.Api.V1.PredictionControllerTest do
   end
 
   describe "GET /api/v1/predictions/calibration" do
-    # User story (F4, ADR-0055 §4):
+    # User story (ADR-0055 §4):
     # As the operator who wants to know how much weight my agent's calls
     # deserve,
     # I want the calibration report over the resolved calls, split by
