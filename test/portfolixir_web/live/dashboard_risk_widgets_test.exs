@@ -7,8 +7,11 @@ defmodule PortfolixirWeb.DashboardRiskWidgetsTest do
   # the same scope. The rule dialog, the crash benchmark and the crash
   # windows are set on the tab, linked. The kinds and the starter „Risiko“
   # are rows of test/portfolixir/dashboards/widgets_test.exs and
-  # starters_test.exs. No verdict (ADR-0047 §7;
-  # metrics_carry_no_verdict_test.exs walks the kinds). Synthetic data only.
+  # starters_test.exs; what a lens widget says of a figure that is missing,
+  # a band or a threshold is
+  # test/portfolixir_web/dashboard/widgets/risk_lens_test.exs. No verdict
+  # (ADR-0047 §7; metrics_carry_no_verdict_test.exs walks the kinds).
+  # Synthetic data only.
   #
   # group: :dashboards -- a create takes the count lock (LockTable row 30).
   use PortfolixirWeb.ConnCase, async: true, group: :dashboards
@@ -113,6 +116,9 @@ defmodule PortfolixirWeb.DashboardRiskWidgetsTest do
   end
 
   describe "the lens' sections" do
+    defp coefficient(nil), do: "not computable"
+    defp coefficient(value), do: value |> Decimal.new() |> Format.plain_decimal(2)
+
     # User story:
     # As the operator who keeps „Risiko“ as a dashboard,
     # I want the largest single names, the HHI, the caps and the portfolio
@@ -130,12 +136,21 @@ defmodule PortfolixirWeb.DashboardRiskWidgetsTest do
     #   scale line.
     # - „Kennzahlen des Portfolios“ shows the volatility, the drawdown, the
     #   risk-adjusted return and the correlations' card as the tab does; at
-    #   M the first three as headline figures (the volatility the read's),
-    #   no correlations and no basis line.
+    #   M the first three as headline figures, each the read's, no
+    #   correlations and no basis line.
     # - „Anlageklassen-Obergrenzen“ says no cap is configured and holds the
-    #   correlations as the tab does.
+    #   correlations as the tab does: the read's pairs in its order, by name.
+    #   Of two names closed daily for ten weeks, the one up when the other is
+    #   down, the coefficient is below zero; a pair with four closes has none.
     test "draw the lens' figures as the API and the tab do", %{conn: conn} do
       w = world()
+
+      for {security, even, odd} <- [{w.nordic, "120", "80"}, {w.helios, "55", "60"}] do
+        put_quotes!(
+          security,
+          for(back <- 0..69, do: {day(-back), if(rem(back, 2) == 0, do: even, else: odd)})
+        )
+      end
 
       dashboard!(
         "Risiko",
@@ -207,70 +222,27 @@ defmodule PortfolixirWeb.DashboardRiskWidgetsTest do
 
       assert Floki.find(page, "#dashboard-key-figures-2 [data-role='risk-basis']") == []
 
-      volatility = risk["metrics"]["volatility"]["365d"]
+      m = Floki.find(page, "#dashboard-key-figures-2")
+      figure = &Decimal.new(risk["metrics"][&1]["365d"]["value"])
 
-      m_volatility =
-        if volatility["insufficient_data"],
-          do: "not computable",
-          else: Format.percent(Decimal.new(volatility["value"])) <> " %"
+      assert text(m, "[data-slot='figure']") == Format.percent(figure.("volatility")) <> " %"
 
-      assert text(Floki.find(page, "#dashboard-key-figures-2 [data-role='risk-m-volatility']")) =~
-               m_volatility
+      assert text(m, "[data-role='risk-m-max-drawdown'] dd") ==
+               Format.plain_signed_decimal(Decimal.mult(figure.("max_drawdown"), 100), 1) <> " %"
 
-      for role <- ~w(max-drawdown risk-adjusted-return),
-          do:
-            assert(
-              [_] = Floki.find(page, "#dashboard-key-figures-2 [data-role='risk-m-#{role}']")
-            )
+      assert text(m, "[data-role='risk-m-risk-adjusted-return'] dd") ==
+               Format.plain_decimal(figure.("risk_adjusted_return"), 2)
 
       caps = Floki.find(page, "#dashboard-asset-class-limits")
       assert text(caps) =~ "No cap configured"
 
-      assert text(Floki.find(tab, "#risk-correlations")) ==
-               text(Floki.find(caps, "details.perf-table-disclosure"))
-    end
-  end
-
-  describe "the correlations of „Anlageklassen-Obergrenzen“" do
-    defp coefficient(nil), do: "not computable"
-    defp coefficient(value), do: value |> Decimal.new() |> Format.plain_decimal(2)
-
-    # User story:
-    # As the operator who asks whether my largest names fall together,
-    # I want each pair of them led by its coefficient, its sign included, or
-    # by the words that it has none, beside the closes it had and needed,
-    # so that I read a spread that is there and not one a short history
-    # suggests.
-    #
-    # Acceptance criteria:
-    # - The rows are the pairs of GET /api/v1/portfolios/:id/risk in its
-    #   order, each named by its two securities and led by its coefficient to
-    #   two places, or by „not computable“; „Observations“ reads those the
-    #   pair had of those it needs.
-    # - Of two names closed daily for ten weeks, the one up when the other is
-    #   down, the coefficient is below zero; a pair with four closes has none.
-    test "each pair leads with its coefficient or says it has none", %{conn: conn} do
-      w = world()
-
-      for {security, even, odd} <- [{w.nordic, "90", "80"}, {w.helios, "46", "52"}] do
-        put_quotes!(
-          security,
-          for(back <- 0..69, do: {day(-back), if(rem(back, 2) == 0, do: even, else: odd)})
-        )
-      end
-
-      dashboard!("Risiko", stacked([{"asset_class_limits", "row"}]))
-      risk = api_data("/api/v1/portfolios/#{w.portfolio.id}/risk")
-      names = Map.new(risk["top_holdings"], &{&1["security_id"], &1["security_name"]})
       correlations = risk["metrics"]["correlations"]["pairs"]
+      names = Map.new(risk["top_holdings"], &{&1["security_id"], &1["security_name"]})
 
-      rows =
-        conn
-        |> open("/")
-        |> document()
-        |> Floki.find("#dashboard-asset-class-limits table[data-rows] tbody tr")
-
-      assert Enum.map(rows, &{text(&1, "td:first-child"), text(&1, "[data-lead]"), pairs(&1)}) ==
+      assert for(
+               row <- Floki.find(caps, "table[data-rows] tbody tr"),
+               do: {text(row, "td:first-child"), text(row, "[data-lead]"), pairs(row)}
+             ) ==
                for(
                  pair <- correlations,
                  do:
@@ -281,239 +253,35 @@ defmodule PortfolixirWeb.DashboardRiskWidgetsTest do
 
       assert {["-" <> _], [_ | _]} =
                correlations |> Enum.map(& &1["value"]) |> Enum.split_with(& &1)
-    end
-  end
 
-  describe "the lens' sections on a spread, young book (Sprint 32 closing act, coverage)" do
-    # Seven names bought five days ago at 100, quoted flat: two ETFs at 35
-    # and 25 units, five equities at 9, 9, 8, 8 and 6. The HHI lands
-    # between the bands' lines and the history is too short for any
-    # metric.
-    defp spread_world do
-      today = Clock.today()
-      world = base_world(name: "Streuung")
-      deposit!(world, "20000", Date.add(today, -6))
-
-      names = [
-        {"Alder Index ETF", "35", "etf"},
-        {"Birch Index ETF", "25", "etf"},
-        {"Cedar Mills AG", "9", "equity"},
-        {"Dogwood Rail SA", "9", "equity"},
-        {"Elm Shipping NV", "8", "equity"},
-        {"Fir Optics AB", "8", "equity"},
-        {"Ginkgo Labs Ltd", "6", "equity"}
-      ]
-
-      for {{name, quantity, asset_class}, index} <- Enum.with_index(names) do
-        security =
-          create_security!(name: name, ticker: "SP#{index}", asset_class: asset_class)
-
-        buy!(world, security, quantity: quantity, price: "100", date: Date.add(today, -5))
-        put_quotes!(security, [{Date.add(today, -5), "100"}, {today, "100"}])
-      end
-
-      world
-    end
-
-    # User story:
-    # As the operator whose book is spread and young,
-    # I want the lens' widgets to name the band, the threshold each name
-    # is above or below, and every metric the history cannot carry yet,
-    # so that a figure is never shown where the read refuses one.
-    #
-    # Acceptance criteria:
-    # - „Klumpenrisiko“ names GET /api/v1/portfolios/:id/risk's band
-    #   „moderate“ and its HHI.
-    # - „Größte Einzelpositionen“ marks each name with the read's severity:
-    #   an equity at 9 % is „above 7 %“ (the warn line).
-    # - „Kennzahlen des Portfolios“ at M says „not computable“ for the
-    #   volatility and the risk-adjusted return, with the observations the
-    #   read had and needed, and shows the drawdown the read computes
-    #   (Sprint 39 R3: the volatility in the figure's slot, its basis and
-    #   the observations on the line, the two others as companions).
-    test "name the moderate band, the warn line and the refused metrics",
-         %{conn: conn} do
-      w = spread_world()
-
-      dashboard!(
-        "Risiko",
-        stacked([
-          {"concentration", "row"},
-          {"top_holdings", "row"},
-          {"key_figures", "M"}
-        ])
-      )
-
-      risk = api_data("/api/v1/portfolios/#{w.portfolio.id}/risk")
-      assert risk["hhi"]["band"] == "moderate"
-      page = conn |> open("/") |> document()
-
-      hhi = Floki.find(page, "#dashboard-concentration [data-role='risk-hhi'] strong")
-      assert Floki.attribute(hhi, "data-band") == ["moderate"]
-      assert text(hhi) =~ Format.plain_decimal(Decimal.new(risk["hhi"]["value"]), 0)
-      assert text(hhi) =~ "moderate"
-
-      rows = Floki.find(page, "#dashboard-top-holdings table tbody tr")
-
-      for {row, holding} <- Enum.zip(rows, risk["top_holdings"]) do
-        badge = Floki.find(row, "[data-severity]")
-        assert Floki.attribute(badge, "data-severity") == [holding["severity"]]
-      end
-
-      cedar = Enum.find(rows, &(text(&1) =~ "Cedar Mills AG"))
-      cedar_holding = Enum.find(risk["top_holdings"], &(&1["security_name"] == "Cedar Mills AG"))
-      assert cedar_holding["severity"] == "warn"
-      assert text(Floki.find(cedar, "[data-severity]")) == "above 7 %"
-
-      metrics = risk["metrics"]
-
-      tile = Floki.find(page, "#dashboard-key-figures")
-      slot = fn name -> text(Floki.find(tile, "[data-slot='#{name}']")) end
-
-      companion = fn role ->
-        text(Floki.find(tile, "[data-slot='companions'] [data-role='risk-m-#{role}'] dd"))
-      end
-
-      volatility = metrics["volatility"]["365d"]
-      risk_adjusted = metrics["risk_adjusted_return"]["365d"]
-
-      for metric <- [volatility, risk_adjusted], do: assert(metric["insufficient_data"])
-
-      # The existing empty state: „not computable“ in the figure's place,
-      # what the read had and needed on the line beside its basis.
-      assert slot.("figure") == "not computable"
-
-      assert slot.("line") ==
-               "Volatility p. a. · daily returns · 1Y · " <>
-                 "#{volatility["observations"]} of #{volatility["required"]} observations"
-
-      assert companion.("risk-adjusted-return") == "not computable"
-
-      # The drawdown needs two observations, which five flat days give: no
-      # fall, read as the read's 0, unsigned.
-      drawdown = metrics["max_drawdown"]["365d"]
-      refute drawdown["insufficient_data"]
-
-      assert companion.("max-drawdown") ==
-               Format.plain_signed_decimal(Decimal.mult(Decimal.new(drawdown["value"]), 100), 1) <>
-                 " %"
-    end
-  end
-
-  describe "the lens' M on a book that never moved (Sprint 39 closing act, coverage)" do
-    # One name bought thirty days ago at 100 and quoted flat every day:
-    # enough return observations for the volatility, which is exactly 0,
-    # so the risk-adjusted return over it is undefined, not short of data.
-    defp flat_world do
-      today = Clock.today()
-      world = base_world(name: "Flach")
-      deposit!(world, "5000", Date.add(today, -31))
-      security = create_security!(name: "Juniper Flat AG", ticker: "FLAT1", asset_class: "equity")
-      buy!(world, security, quantity: "10", price: "100", date: Date.add(today, -30))
-      put_quotes!(security, for(days <- 30..0//-1, do: {Date.add(today, -days), "100"}))
-      world
-    end
-
-    # User story:
-    # As the operator whose book has not moved,
-    # I want „Kennzahlen des Portfolios“ M to say why its risk-adjusted
-    # return has no figure,
-    # so that an undefined ratio never reads as a missing history.
-    #
-    # Acceptance criteria:
-    # - GET /api/v1/portfolios/:id/risk answers a volatility of 0 and a
-    #   risk-adjusted return of null without insufficient_data.
-    # - The M's figure is that 0 %, and its companion says „undefined —
-    #   volatility is 0“, as the tab does, not „not computable“.
-    test "names the undefined ratio beside a volatility of 0", %{conn: conn} do
-      w = flat_world()
-      dashboard!("Risiko", stacked([{"key_figures", "M"}]))
-
-      metrics = api_data("/api/v1/portfolios/#{w.portfolio.id}/risk")["metrics"]
-      volatility = metrics["volatility"]["365d"]
-      risk_adjusted = metrics["risk_adjusted_return"]["365d"]
-      refute volatility["insufficient_data"]
-      assert Decimal.equal?(Decimal.new(volatility["value"]), 0)
-      refute risk_adjusted["insufficient_data"]
-      assert risk_adjusted["value"] == nil
-
-      tile = conn |> open("/") |> document() |> Floki.find("#dashboard-key-figures")
-
-      assert text(Floki.find(tile, "[data-slot='figure']")) ==
-               Format.percent(Decimal.new(volatility["value"])) <> " %"
-
-      assert text(
-               Floki.find(
-                 tile,
-                 "[data-slot='companions'] [data-role='risk-m-risk-adjusted-return'] dd"
-               )
-             ) == "undefined — volatility is 0"
-    end
-  end
-
-  describe "the lens' M on a view that holds nothing (Sprint 39 closing act)" do
-    # User story:
-    # As the operator whose dashboard reads a view that holds nothing yet,
-    # I want „Kennzahlen des Portfolios“ M to say what each refused figure
-    # had and needed, the drawdown's as well as the volatility's,
-    # so that „not computable“ never stands without its reason.
-    #
-    # Acceptance criteria:
-    # - GET /api/v1/portfolios/:id/risk?view=<id> refuses the volatility
-    #   and the drawdown, each with its observations and required.
-    # - The M's line names the volatility's, then the drawdown's, as the
-    #   tab names each under its card; the drawdown's companion says
-    #   „not computable“.
-    test "names what a refused drawdown had and needed", %{conn: conn} do
-      w = world()
-      {:ok, scope} = Buckets.create_view(Actor.owner_ui(), %{name: "Leer", include_all: false})
-
-      {:ok, _} =
-        Dashboards.create_dashboard(Actor.owner_ui(), %{
-          "name" => "Leer",
-          "view_id" => scope.id,
-          "layout" => [%{"kind" => "key_figures", "size" => "M", "col" => 1, "row" => 1}]
-        })
-
-      metrics = api_data("/api/v1/portfolios/#{w.portfolio.id}/risk?view=#{scope.id}")["metrics"]
-      volatility = metrics["volatility"]["365d"]
-      drawdown = metrics["max_drawdown"]["365d"]
-      assert volatility["insufficient_data"]
-      assert drawdown["insufficient_data"]
-
-      tile = conn |> open("/") |> document() |> Floki.find("#dashboard-key-figures")
-
-      assert text(Floki.find(tile, "[data-slot='line']")) ==
-               "Volatility p. a. · daily returns · 1Y · " <>
-                 "#{volatility["observations"]} of #{volatility["required"]} observations · " <>
-                 "Max. drawdown #{drawdown["observations"]} of #{drawdown["required"]} observations"
-
-      assert text(
-               Floki.find(tile, "[data-slot='companions'] [data-role='risk-m-max-drawdown'] dd")
-             ) == "not computable"
+      assert text(Floki.find(tab, "#risk-correlations")) ==
+               text(Floki.find(caps, "details.perf-table-disclosure"))
     end
   end
 
   describe "the lens on a view and on a vanished view (Sprint 32 closing act, coverage)" do
     # User story:
     # As the operator whose dashboard reads one view,
-    # I want the risk widgets' way to the tab to keep that view, and a
-    # view deleted meanwhile to read Everything,
+    # I want the risk widgets' figures and their way to the tab to keep that
+    # view, and a view deleted meanwhile to read Everything,
     # so that the tab opens on what the widget showed and a deleted view
     # never leaves a widget without figures.
     #
     # Acceptance criteria:
+    # - On a dashboard scoped to a view the lens is GET
+    #   /api/v1/portfolios/:id/risk?view=<id>'s: a view that holds nothing
+    #   has an HHI of 0 beside the concentrated one of Everything.
     # - On a dashboard scoped to a view, „Regeln bearbeiten →“ of „Eigene
     #   Regeln“ opens /risk?view=<id>; a lens widget's foot leads nowhere
     #   since Sprint 41 F4 (its „Ganze Ansicht“ opened the same).
     # - The lens' and the rules' read for a view that no longer exists
     #   answer what they answer for Everything.
-    test "the way to the tab keeps the view, and a deleted view reads Everything",
+    test "the figures and the way to the tab keep the view, and a deleted view reads Everything",
          %{conn: conn} do
       w = world()
 
       {:ok, scope} =
-        Buckets.create_view(Actor.owner_ui(), %{name: "Alles drin", include_all: true})
+        Buckets.create_view(Actor.owner_ui(), %{name: "Leer", include_all: false})
 
       {:ok, _} =
         Dashboards.create_dashboard(Actor.owner_ui(), %{
@@ -526,6 +294,13 @@ defmodule PortfolixirWeb.DashboardRiskWidgetsTest do
         })
 
       page = conn |> open("/") |> document()
+
+      lens = "/api/v1/portfolios/#{w.portfolio.id}/risk"
+      assert api_data(lens)["hhi"]["band"] == "concentrated"
+      assert %{"band" => "low", "value" => value} = api_data(lens <> "?view=#{scope.id}")["hhi"]
+      assert Decimal.equal?(value, 0)
+      assert text(page, "#dashboard-concentration [data-role='risk-hhi'] strong") == "0 low"
+
       href = "/risk?view=#{scope.id}"
       assert Floki.find(page, "#dashboard-concentration .widget__foot a") == []
       assert [_] = Floki.find(page, "#dashboard-own-rules a[href='#{href}']")
