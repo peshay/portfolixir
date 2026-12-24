@@ -113,8 +113,11 @@ defmodule PortfolixirWeb.Api.V1.Contract do
         "GET /api/v1/portfolios/:portfolio_id/performance/benchmark, GET " <>
           "/api/v1/views/:view_id/performance/benchmark and GET /api/v1/performance/benchmark " <>
           "(portfolixir.portfolios.benchmark, portfolixir.views.benchmark): portfolio_mwr and " <>
-          "benchmark_mwr are null in such a window. Added to savings_plan: " <>
-          "portfolio_mwr_reason and benchmark_mwr_reason, read as mwr_reason",
+          "benchmark_mwr are null in such a window, benchmark_mwr also where its own plan held " <>
+          "nothing on such a share of days; a portfolio that lost everything leaves " <>
+          "benchmark_mwr its figure. Added to savings_plan: portfolio_mwr_reason and " <>
+          "benchmark_mwr_reason, read as mwr_reason; a comparison that covers no day names " <>
+          "too_few_cashflows on both",
         # --- #1670 end ---
         # --- test review C-119 begin ---
         "GET /api/v1/tax/trim_budget (portfolixir.tax_snapshots.trim_budget, whose " <>

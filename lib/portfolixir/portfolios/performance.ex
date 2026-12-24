@@ -846,8 +846,9 @@ defmodule Portfolixir.Portfolios.Performance do
           "three days would read 224.6 % for a year to date (ADR-0034, amendment of " <>
           "2026-12-24). In a window of a year or more the same holds only where the year's " <>
           "rate lies above 1000 or below -0.999999. Where both are null, mwr_reason names " <>
-          "the solver's case: too_few_cashflows, single_date, no_sign_change, no_root or " <>
-          "amount_out_of_range; it is null beside an mwr. " <>
+          "the solver's case (too_few_cashflows, single_date, no_sign_change, no_root or " <>
+          "amount_out_of_range), or days_without_money where the year's rate lies above " <>
+          "1000 and the window had such days; it is null beside an mwr. " <>
           "irr and mwr never read at or below -1: " <>
           "a rate that rounds there reads -0.999999, the solver's floor",
       assumptions:

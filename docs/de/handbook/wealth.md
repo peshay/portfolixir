@@ -585,7 +585,12 @@ abdeckt, nennt kein Datum.
 am selben Tag zum Kurs jenes Tages in die Benchmark investiert, ohne Gebühren
 und Steuern — ergibt einen Endwert; der Vergleichsblock neben TTWROR/IRR
 zeigt den realen Endwert minus diesem Wert als Kennzahl, daneben das
-Einmal-gekauft-Paar und die beiden IRRs auf identischen Flüssen. Ein Fluss
+Einmal-gekauft-Paar und die beiden IRRs auf identischen Flüssen, unter einem
+Jahr die beiden MWRs. Jede Seite wird nach ihren eigenen Tagen ohne Geld
+gefragt: Ein Portfolio, das am zehnten Tag all sein Geld verloren hat, zeigt
+`—` neben der eigenen MWR der Benchmark. Wurde das Geld des Portfolios
+ausgezahlt, sagt die Zeile für beide „keine Angabe, Tage ohne Geld“. Ein
+Fluss
 vor dem ersten Kurs der Benchmark bleibt außen vor, und der Block nennt das
 abgedeckte Fenster. Das synthetische Portfolio ist reibungsfrei, was den
 Vergleich gegen das reale Portfolio verzerrt — die konservative Richtung.

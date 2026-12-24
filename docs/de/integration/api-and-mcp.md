@@ -4409,8 +4409,10 @@ Beispiel-Payloads für Konten:
   -0.999999 liegt. `mwr_reason` nennt, warum `mwr` `null` ist:
   `days_without_money` oder den Fall des Solvers (`too_few_cashflows`,
   `single_date`, `no_sign_change`, `no_root`, `amount_out_of_range`); neben
-  einer `mwr` ist es `null`. Der Preis eines
-  Wertpapiers an jedem Tag ist die eine Regel von ADR-0010, die die
+  einer `mwr` ist es `null`. Beide Renditen sind `null` in den Fällen des
+  Solvers, und bei `days_without_money`, wo auch die Rate eines Jahres über
+  1000 liegt: 6 % in den letzten drei Tagen des laufenden Jahres. Der Preis
+  eines Wertpapiers an jedem Tag ist die eine Regel von ADR-0010, die die
   Bewertung für heute liest (siehe den Bewertungs-Endpunkt), aus den
   eigenen Buchungen des gelaufenen Portfolios; `computation_basis.gaps`
   nennt sie. Unbekannte
@@ -4496,8 +4498,11 @@ Beispiel-Payloads für Konten:
   `benchmark_mwr` (die nicht annualisierten Periodenraten, die ein Fenster
   unter einem Jahr stattdessen liest), `portfolio_mwr_reason` und
   `benchmark_mwr_reason` (warum jede `null` ist, wie `mwr_reason` der
-  Performance-Abfrage; ein Fenster mit Tagen ohne Geld nennt keine der beiden
-  Raten) und `benchmark_units`. Alle Finanzwerte
+  Performance-Abfrage; `days_without_money` fragt den Sparplan nach dem Wert
+  seiner eigenen Anteile, ein Portfolio, das alles verloren hat, lässt
+  `benchmark_mwr` also ihre Zahl, aber wo `portfolio_mwr` deshalb `null` ist,
+  ist es `benchmark_mwr` auch; ein Vergleich, der keinen Tag abdeckt, nennt auf
+  beiden Seiten `too_few_cashflows`) und `benchmark_units`. Alle Finanzwerte
   sind Decimal-Strings; `as_of`/`stale` tragen die Frische des Walks
   (ADR-0039) und `computation_basis` nennt Eingangsreihe, Fenster, Referenz,
   Lückenbehandlung und die `assumptions` — das synthetische Portfolio ist

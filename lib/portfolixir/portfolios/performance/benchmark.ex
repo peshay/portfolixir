@@ -384,19 +384,23 @@ defmodule Portfolixir.Portfolios.Performance.Benchmark do
 
     opening_units = Decimal.div(summary.start_value, rebase_price)
 
-    units =
-      Enum.reduce(summary.series, opening_units, fn point, acc ->
-        if Decimal.equal?(point.flow, @zero),
-          do: acc,
-          else: Decimal.add(acc, Decimal.div(point.flow, Map.fetch!(prices, point.date)))
+    # The plan's series: the walk's days and flows, each day's value the units
+    # bought so far at that day's price.
+    {plan_series, units} =
+      Enum.map_reduce(summary.series, opening_units, fn point, held ->
+        price = Map.fetch!(prices, point.date)
+
+        units =
+          if Decimal.equal?(point.flow, @zero),
+            do: held,
+            else: Decimal.add(held, Decimal.div(point.flow, price))
+
+        {%{point | value: Decimal.mult(units, price)}, units}
       end)
 
     benchmark_end_value = Decimal.mult(units, Map.fetch!(prices, summary.end_date))
     window = Map.put(window(summary), :rebase_day, rebase_day)
-    # The same dated flows and opening value, the synthetic end value in place
-    # of the real one: identical vectors, so an identical benchmark solves to
-    # an identical rate.
-    benchmark_rates = IRR.for_summary(%{summary | end_value: benchmark_end_value})
+    benchmark_rates = plan_rates(summary, plan_series, benchmark_end_value)
 
     %{
       portfolio_id: analysis.portfolio_id,
@@ -423,8 +427,7 @@ defmodule Portfolixir.Portfolios.Performance.Benchmark do
         # than a year displays instead of the annualized rate.
         portfolio_mwr: summary.mwr,
         benchmark_mwr: benchmark_rates.mwr,
-        # Why a side has none (ADR-0034, amendment of 2026-12-24). Both sides
-        # hold money on the same days, so days_without_money names both.
+        # Why a side has none (ADR-0034, amendment of 2026-12-24).
         portfolio_mwr_reason: summary.mwr_reason,
         benchmark_mwr_reason: benchmark_rates.mwr_reason,
         benchmark_units: units
@@ -437,6 +440,22 @@ defmodule Portfolixir.Portfolios.Performance.Benchmark do
     }
   end
 
+  # The same dated flows and opening value, the plan's own values in place of
+  # the real ones: identical vectors, so an identical benchmark solves to an
+  # identical rate, and the plan's MWR is judged by the money the plan held
+  # (ADR-0034, amendment of 2026-12-24). Where the portfolio has none for days
+  # without money, the flows took the plan's out on the same days, and what it
+  # still holds is its lead over the portfolio: it has none either.
+  defp plan_rates(summary, plan_series, end_value) do
+    rates = IRR.for_summary(%{summary | series: plan_series, end_value: end_value})
+
+    if summary.mwr_reason == :days_without_money,
+      do: %{rates | mwr: nil, mwr_reason: :days_without_money},
+      else: rates
+  end
+
+  # Nothing to replay on any day: no cash flow on either side, the first of
+  # the solver's reasons (`IRR.solve/2`).
   defp empty(analysis, period, requested, benchmark, excluded) do
     window = %{start_date: nil, end_date: requested.end_date, rebase_day: nil}
 
@@ -459,8 +478,8 @@ defmodule Portfolixir.Portfolios.Performance.Benchmark do
         benchmark_irr: nil,
         portfolio_mwr: nil,
         benchmark_mwr: nil,
-        portfolio_mwr_reason: nil,
-        benchmark_mwr_reason: nil,
+        portfolio_mwr_reason: :too_few_cashflows,
+        benchmark_mwr_reason: :too_few_cashflows,
         benchmark_units: nil
       },
       unvalued_cash_accounts: [],
@@ -518,7 +537,10 @@ defmodule Portfolixir.Portfolios.Performance.Benchmark do
           "read at or below -1: a rate that rounds there reads -0.999999, the solver's floor; " <>
           "portfolio_mwr_reason and benchmark_mwr_reason name why an mwr is null, " <>
           "days_without_money where the window is under a year and held no money on more than " <>
-          "one in twenty of the days before its last",
+          "one in twenty of the days before its last, each side by the money it held at the " <>
+          "end of a day, and benchmark_mwr also where portfolio_mwr is null for " <>
+          "days_without_money: the same payments took the plan's money out. A comparison " <>
+          "that covers no day (window.start_date null) names too_few_cashflows for both",
       assumptions:
         "the synthetic portfolio is frictionless — no fees, no taxes, every flow invested " <>
           "at that day's close (a fixed rate: at par) — which biases the comparison against " <>

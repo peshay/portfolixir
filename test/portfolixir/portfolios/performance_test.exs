@@ -347,8 +347,15 @@ defmodule Portfolixir.Portfolios.PerformanceTest do
       assert {close, digits(ytd.irr), ytd.mwr, ytd.mwr_reason} ==
                {close, irr, nil, :days_without_money}
 
-      assert ytd.computation_basis.gaps =~
+      gaps = ytd.computation_basis.gaps
+
+      assert gaps =~
                "mwr alone is null, with mwr_reason days_without_money, in a window under a year"
+
+      # The row at 106: both are null, and the reason is not the solver's.
+      assert gaps =~
+               "or days_without_money where the year's rate lies above 1000 and the window had " <>
+                 "such days"
     end
 
     # 1000 at the year's end, sold on 3 January and paid out on 5 January.

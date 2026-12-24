@@ -4016,7 +4016,10 @@ Example account payloads:
   any length whose year's rate lies above 1000 or below -0.999999.
   `mwr_reason` names why `mwr` is `null`: `days_without_money`, or the
   solver's case (`too_few_cashflows`, `single_date`, `no_sign_change`,
-  `no_root`, `amount_out_of_range`); it is `null` beside an `mwr`. A security's price on each day is ADR-0010's one rule, the one
+  `no_root`, `amount_out_of_range`); it is `null` beside an `mwr`. Both
+  returns are `null` in the solver's cases, and for `days_without_money` where
+  the year's rate lies above 1000 too: 6 % in the last three days of a year to
+  date. A security's price on each day is ADR-0010's one rule, the one
   the valuation reads for today (see the valuation endpoint), from the
   walked portfolio's own bookings; `computation_basis.gaps` states it.
   Unknown portfolios return
@@ -4095,7 +4098,10 @@ Example account payloads:
   `portfolio_mwr` and `benchmark_mwr` (the non-annualized period rates a
   window shorter than a year reads instead), `portfolio_mwr_reason` and
   `benchmark_mwr_reason` (why each is `null`, as the performance read's
-  `mwr_reason`; a window with days without money states neither rate) and
+  `mwr_reason`; `days_without_money` asks the plan about the worth of its own
+  units, so a portfolio that lost everything leaves `benchmark_mwr` its
+  figure, but where `portfolio_mwr` is `null` for it, `benchmark_mwr` is too;
+  a comparison that covers no day names `too_few_cashflows` on both sides) and
   `benchmark_units`. All
   financial values are
   Decimal strings; `as_of`/`stale` carry the walk's freshness (ADR-0039) and

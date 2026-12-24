@@ -156,6 +156,43 @@ defmodule PortfolixirWeb.WealthKpiBandTest do
     assert text(Floki.find(doc, "#tip-benchmark")) =~ rule
   end
 
+  # User story (ADR-0034, amendment of 2026-12-24; ADR-0046):
+  # As a local portfolio maintainer beside a savings account at 2 %,
+  # I want the row to state the MWR of the side that has one,
+  # so that my loss is not told as days on which the account held no money.
+  #
+  # Acceptance criteria (200 days):
+  # - 1000 paid in and all of it lost on the tenth day: the account's
+  #   +1.1 % beside a dash, and the ⓘ says nothing of days without money.
+  # - 1000 doubled half-way and 1500 paid out: +217.1 % beside the dash of an
+  #   account that would owe 495 from then on; the ⓘ says the rule.
+  test "a loss of everything leaves the benchmark its MWR", %{conn: conn} do
+    assert benchmark_row(conn, [{"fee", "1000", -190}]) == {"MWR: — vs +1.1%", false}
+  end
+
+  test "a payout beyond what the benchmark holds leaves the portfolio its MWR", %{conn: conn} do
+    booked = [{"interest", "1000", -100}, {"removal", "1500", -100}]
+    assert benchmark_row(conn, booked) == {"MWR: +217.1% vs —", true}
+  end
+
+  # The money-weighted pair beside 2 % a year, and whether the ⓘ says the rule
+  # of the days without money, after 1000 paid in 200 days ago and `booked`.
+  defp benchmark_row(conn, booked) do
+    Classifications.ensure_builtins()
+    world = WorldFixtures.base_world(name: "Beside", cash_name: "Giro", depot_name: "Depot")
+    WorldFixtures.deposit!(world, "1000", WorldFixtures.day(-200))
+
+    for {type, sum, day} <- booked,
+        do: WorldFixtures.book_cash!(world, type, sum, WorldFixtures.day(day))
+
+    {:ok, view, _html} = live(conn, "/portfolio?benchmark_rate=2")
+    render_async(view)
+    doc = document(view)
+
+    {text(Floki.find(doc, "[data-role='benchmark-irr']")),
+     text(Floki.find(doc, "#tip-benchmark")) =~ "held no money on more than one in twenty"}
+  end
+
   test "the Allocation tab carries one summary line instead of the band", %{conn: conn} do
     world()
 

@@ -82,7 +82,11 @@ defmodule PortfolixirWeb.ApiV1ContractTest do
           {"GET /api/v1/portfolios/:portfolio_id/performance, GET ",
            ["more than one in twenty of the days", "Added: mwr_reason", "days_without_money"]},
           {"GET /api/v1/portfolios/:portfolio_id/performance/benchmark, GET ",
-           ["Added to savings_plan: portfolio_mwr_reason and benchmark_mwr_reason"]},
+           [
+             "Added to savings_plan: portfolio_mwr_reason and benchmark_mwr_reason",
+             "a portfolio that lost everything leaves benchmark_mwr its figure",
+             "a comparison that covers no day names too_few_cashflows"
+           ]},
           {"GET /api/v1/tax/trim_budget (portfolixir.tax_snapshots.trim_budget, ",
            [
              "loss_pot_equities + loss_pot_other + allowance_remaining",

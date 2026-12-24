@@ -2079,7 +2079,7 @@ defmodule PortfolixirWeb.PortfolioLive do
                 ) %>
                 <span class="benchmark-costs__info"><%= costs_paid_info(@active_view_id) %></span>
                 <span
-                  :if={Enum.any?(@comparisons, &mwr_pair_without_money?/1)}
+                  :if={Enum.any?(@comparisons, &mwr_without_money?(&1, :benchmark_mwr_reason))}
                   class="benchmark-costs__info"
                 ><%= KeyFiguresWidget.days_without_money_rule() %></span>
                 <%!-- S40 V2 (ADR-0046's amendment of 2026-12-12, point 5):
@@ -2784,11 +2784,12 @@ defmodule PortfolixirWeb.PortfolioLive do
   # The money-weighted pair, labelled and chosen like the sibling card's
   # figure (ADR-0034 §2): the non-annualized period MWR for a window shorter
   # than a year, the annualized IRR otherwise — over the comparison's own
-  # window, which can be narrower than the period. A window with days without
-  # money has neither MWR, and says so in place of two dashes (#1670).
+  # window, which can be narrower than the period. A portfolio with days
+  # without money has no MWR, nor has the plan beside it, and the row says so
+  # in place of two dashes (#1670).
   defp money_weighted_pair(%{savings_plan: plan} = comparison) do
     cond do
-      mwr_pair_without_money?(comparison) ->
+      mwr_without_money?(comparison, :portfolio_mwr_reason) ->
         gettext("MWR") <> ": " <> KeyFiguresWidget.days_without_money()
 
       short_window?(comparison.window) ->
@@ -2799,11 +2800,12 @@ defmodule PortfolixirWeb.PortfolioLive do
     end
   end
 
-  # Both sides hold their money on the same days, so the portfolio's reason is
-  # the pair's.
-  defp mwr_pair_without_money?(%{window: window, savings_plan: plan}) do
+  # Whether the side whose reason `field` names has none for days without
+  # money. The plan's side always has it where the portfolio's does, and can
+  # have it alone, so the ⓘ asks the plan's.
+  defp mwr_without_money?(%{window: window, savings_plan: plan}, field) do
     window
-    |> Map.put(:mwr_reason, plan.portfolio_mwr_reason)
+    |> Map.put(:mwr_reason, Map.fetch!(plan, field))
     |> KeyFiguresWidget.days_without_money?()
   end
 

@@ -533,11 +533,15 @@ date. **Savings plan** — the period's opening value
 and every deposit or withdrawal invested into the benchmark on the same day
 at that day's price, without fees or taxes — gives an end value; the
 comparison block next to TTWROR/IRR shows the real end value minus it as the
-figure, beside the bought-once pair and the two IRRs on identical flows. A
-flow dated before the benchmark's first quote is left out and the block
-names the covered window. The synthetic portfolio is frictionless, which
-biases the comparison against the real portfolio — the conservative
-direction. One line under the rows says how large that bias was: "Paid in
+figure, beside the bought-once pair and the two IRRs on identical flows,
+under a year the two MWRs. Each side is asked about its own days without
+money: a portfolio that lost all its money on the tenth day shows `—` beside
+the benchmark's own MWR. Where the portfolio's money was paid out, the row
+says "no figure, days without money" for both. A flow dated before the
+benchmark's first quote is left out and the block names the covered window.
+The synthetic portfolio is frictionless, which biases the comparison against
+the real portfolio — the conservative direction. One line under the rows says
+how large that bias was: "Paid in
 the period: fees … · taxes …; the benchmark pays none." — the fees and taxes
 the portfolio (or the view) booked in the same period, by the cost report's
 rule and in the base currency, the same figures as the payload's
