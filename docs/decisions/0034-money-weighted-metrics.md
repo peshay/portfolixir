@@ -210,6 +210,21 @@ result is 10.00 and the TTWROR 1.0 %.
 - Now it is null: the window held no money on 352 of the 355 days before its
   last.
 
+**The benchmark comparison** (ADR-0046) asks each side about its own money:
+the portfolio about its value, the replayed plan about what its units are
+worth at the end of the day.
+
+- A portfolio that lost everything leaves the plan its MWR. 1,000.00 paid in
+  on 1 January are gone in a fee on the 4th: the plan at 2 % a year still
+  holds them and reads 0.49 % on 1 April. The portfolio has no MWR because
+  nothing came back, the solver's own case.
+- Where the portfolio has none for days without money, the plan has none
+  either. The same payment took the plan's money out, and what is left is the
+  difference between the two: 200.00 where 1,000.00 fell to 800.00 and were
+  paid out. Its rate would be stretched over the empty days as well.
+- A comparison that covers no day has no MWR on either side, and says
+  `too_few_cashflows`.
+
 **Why.** §2 shows a short window's own rate because annualizing it explodes
 the figure. The MWR is the yearly rate compounded over every day of the
 window, the days without money among them. Three days at 1 % are 235.6 % a
@@ -225,9 +240,8 @@ would stay on the page where it says nothing.
 **What does not change.** Every IRR. The MWR of a window that held money
 throughout. A window of a year or more: the pages show its IRR, and its MWR in
 the read is worked out as before, apart from the share that #1647's case is
-now allowed. The return of a single trade, which has its own rule. Both sides
-of the benchmark comparison hold money on the same days, so they lose the MWR
-together. Nothing is stored, so nothing is rewritten.
+now allowed. The return of a single trade, which has its own rule. Nothing is
+stored, so nothing is rewritten.
 
 **A limit.** The rule asks whether money was there, not how much. A window
 that held 5.00 until 1,000.00 came in three days before its end keeps its
