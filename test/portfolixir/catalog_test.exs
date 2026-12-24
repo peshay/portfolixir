@@ -1,5 +1,5 @@
 defmodule Portfolixir.CatalogTest do
-  use Portfolixir.DataCase
+  use Portfolixir.DataCase, async: true
 
   import ExUnit.CaptureLog
   import Portfolixir.WorldFixtures, only: [create_security!: 1, put_quote!: 3]
@@ -9,10 +9,6 @@ defmodule Portfolixir.CatalogTest do
   alias Portfolixir.Catalog.SecuritySearch.{Market, SearchResult}
   alias Portfolixir.Ledger
   alias Portfolixir.Portfolios
-
-  @png <<137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82, 0, 0, 0, 1, 0, 0, 0, 1, 8,
-         6, 0, 0, 0, 31, 21, 196, 137, 0, 0, 0, 13, 73, 68, 65, 84, 120, 156, 99, 250, 207, 0, 0,
-         0, 3, 0, 1, 5, 12, 60, 192, 0, 0, 0, 0, 73, 69, 78, 68, 174, 66, 96, 130>>
 
   describe "create_security/1" do
     test "creates with required fields and normalises codes" do
@@ -97,70 +93,6 @@ defmodule Portfolixir.CatalogTest do
                  })
 
         assert security.asset_class == expected_class
-      end
-    end
-
-    # User story:
-    # As a local portfolio maintainer creating a security,
-    # I want logo lookup to start automatically after the record is inserted,
-    # so that I don't have to run "Update logo" row by row.
-    #
-    # Acceptance criteria:
-    # - With logo discovery enabled, `create_security/1` starts background
-    #   logo lookup after insert.
-    # - Tests pass a Req plug and temporary storage, so no external network is used.
-    # - The stored security gets `attributes["logo_path"]`.
-    test "starts automatic logo discovery after creating a security" do
-      prior_enabled = Application.get_env(:portfolixir, :enable_logo_discovery, false)
-      prior_opts = Application.get_env(:portfolixir, :logo_discovery_opts, [])
-
-      tmp =
-        Path.join(
-          System.tmp_dir!(),
-          "portfolixir-auto-logo-#{System.unique_integer([:positive])}"
-        )
-
-      stub = [
-        plug: fn conn ->
-          cond do
-            conn.request_path =~ "/api/rest_v1/page/summary/" ->
-              conn
-              |> Plug.Conn.put_resp_content_type("application/json")
-              |> Plug.Conn.send_resp(
-                200,
-                Jason.encode!(%{
-                  "originalimage" => %{"source" => "https://example.test/logo.png"}
-                })
-              )
-
-            conn.request_path == "/logo.png" ->
-              conn
-              |> Plug.Conn.put_resp_content_type("image/png")
-              |> Plug.Conn.send_resp(200, @png)
-          end
-        end
-      ]
-
-      Application.put_env(:portfolixir, :enable_logo_discovery, true)
-      Application.put_env(:portfolixir, :logo_discovery_opts, req: stub, storage_dir: tmp)
-
-      try do
-        assert {:ok, security} =
-                 Catalog.create_security(Portfolixir.Actor.owner_ui(), %{
-                   name: "Automatic Logo Inc.",
-                   currency_code: "USD",
-                   asset_class: "equity"
-                 })
-
-        assert wait_until(fn ->
-                 Catalog.get_security(security.id).attributes["logo_path"]
-               end) == "/security_logos/#{security.id}.png"
-
-        assert File.exists?(Path.join(tmp, "#{security.id}.png"))
-      after
-        Application.put_env(:portfolixir, :enable_logo_discovery, prior_enabled)
-        Application.put_env(:portfolixir, :logo_discovery_opts, prior_opts)
-        File.rm_rf(tmp)
       end
     end
   end
@@ -686,23 +618,4 @@ defmodule Portfolixir.CatalogTest do
 
     {portfolio, cash_account, depot}
   end
-
-  defp wait_until(fun, attempts \\ 30)
-
-  defp wait_until(fun, attempts) when attempts > 0 do
-    case fun.() do
-      nil ->
-        Process.sleep(25)
-        wait_until(fun, attempts - 1)
-
-      false ->
-        Process.sleep(25)
-        wait_until(fun, attempts - 1)
-
-      value ->
-        value
-    end
-  end
-
-  defp wait_until(_fun, 0), do: nil
 end

@@ -5,7 +5,6 @@ defmodule PortfolixirWeb.ApiV1LogoAndDefaultViewJournalTest do
 
   alias Portfolixir.Actor
   alias Portfolixir.Catalog
-  alias Portfolixir.Catalog.LogoLookup
   alias Portfolixir.Journal
 
   @agent_token String.duplicate("a", 40)
@@ -63,8 +62,6 @@ defmodule PortfolixirWeb.ApiV1LogoAndDefaultViewJournalTest do
       Application.put_env(:portfolixir, :logo_discovery_opts, prior_opts)
       File.rm_rf(tmp)
     end)
-
-    %{tmp: tmp}
   end
 
   defp api_conn(conn, token) do
@@ -106,15 +103,15 @@ defmodule PortfolixirWeb.ApiV1LogoAndDefaultViewJournalTest do
   # I want a manual logo override, a logo removal and a logo rediscovery
   # journaled under the token that asked for them, with the host the override
   # was fetched from,
-  # so that the journal says which credential sent the instance to which host,
-  # and only the background discovery stays attributed to the logo system job.
+  # so that the journal says which credential sent the instance to which host.
+  # The background discovery's own write is in
+  # `Portfolixir.Catalog.LogoDiscoveryTest`.
   #
   # Acceptance criteria:
   # - PUT .../logo under a named token journals api_token_rw with the token's
   #   name, and the entry's after-image names the override's host.
   # - DELETE .../logo and POST .../logo/discover under a named token journal
   #   that token.
-  # - The background discovery's write still journals system_job "logo".
   # - A control: a security create under the named token journals that token.
   test "control: a security create under the named token journals that token", %{conn: conn} do
     id = create_security!(conn, @agent_token, "Logo Journal Control")
@@ -196,16 +193,6 @@ defmodule PortfolixirWeb.ApiV1LogoAndDefaultViewJournalTest do
 
     assert who(newest) == {:api_token_rw, "mcp"},
            "logo rediscovery journaled as #{inspect(who(newest))}, not the token"
-  end
-
-  test "the background discovery's write still journals the logo system job", %{tmp: tmp} do
-    coin = create_coin!()
-
-    assert {:ok, _updated} = LogoLookup.run(coin, req: stub(), storage_dir: tmp)
-
-    [newest | _] = security_entries(coin.id)
-    assert newest.after["attributes"]["logo_source"] == "coingecko"
-    assert who(newest) == {:system_job, "logo"}
   end
 
   # User story (security review 2026-10-12, H61):
