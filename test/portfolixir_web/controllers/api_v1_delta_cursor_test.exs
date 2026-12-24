@@ -8,16 +8,12 @@ defmodule PortfolixirWeb.ApiV1DeltaCursorTest do
   # the bound that closes the loss today.
   use PortfolixirWeb.ConnCase, async: false
 
+  import PortfolixirWeb.ConnCase, only: [api_conn: 0]
+
   alias Ecto.Adapters.SQL.Sandbox
   alias Portfolixir.Repo
   alias Portfolixir.WorldFixtures
   alias PortfolixirWeb.Api.V1.SinceParam
-
-  defp api_conn(conn) do
-    conn
-    |> put_req_header("accept", "application/json")
-    |> put_req_header("authorization", "Bearer test-api-token")
-  end
 
   # A writer on a connection of its own, outside the sandbox: it opens a
   # transaction, writes (so it holds a transaction id, as every writer
@@ -56,8 +52,7 @@ defmodule PortfolixirWeb.ApiV1DeltaCursorTest do
   #   than one second before that transaction's first write.
   # - The row the writer stamped then — committed after the poll — is
   #   delivered by the next poll from that `as_of`.
-  test "a row stamped before a poll but committed after it is delivered by the next poll from the returned as_of",
-       %{conn: conn} do
+  test "a row stamped before a poll but committed after it is delivered by the next poll from the returned as_of" do
     writer = open_writer()
     assert_receive {:stamped, stamp}, 5_000
 
@@ -65,8 +60,7 @@ defmodule PortfolixirWeb.ApiV1DeltaCursorTest do
     Process.sleep(1_200)
 
     first =
-      conn
-      |> api_conn()
+      api_conn()
       |> get("/api/v1/securities?since=2026-01-01T00:00:00Z")
       |> json_response(200)
 
@@ -79,8 +73,7 @@ defmodule PortfolixirWeb.ApiV1DeltaCursorTest do
     backdate!(security, stamp)
 
     next =
-      build_conn()
-      |> api_conn()
+      api_conn()
       |> get("/api/v1/securities?since=#{first["as_of"]}")
       |> json_response(200)
 
@@ -88,9 +81,19 @@ defmodule PortfolixirWeb.ApiV1DeltaCursorTest do
            "a row stamped #{stamp} was lost by a poll from #{first["as_of"]}"
   end
 
-  test "as_of never passes the read instant less the margin" do
+  # User story (FR-38, issue #666, review findings):
+  # As an agent polling with `?since=`,
+  # I want `as_of` taken before the query runs and backdated one second,
+  # so that a row committed between the query and the stamp, or inside the
+  # stamp's own second, falls into the next poll's window instead of being
+  # skipped for good by the strictly-after cut.
+  test "as_of is the parse-time instant less the margin, and the envelope carries it" do
     {:ok, parsed} = SinceParam.parse(%{"since" => "2026-06-01"})
     now = DateTime.truncate(DateTime.utc_now(), :second)
     assert DateTime.compare(parsed.as_of, DateTime.add(now, -1, :second)) in [:lt, :eq]
+
+    # A stamp of its own, so that one taken at render time would show.
+    parsed = %{parsed | as_of: ~U[2026-06-02 08:00:00Z]}
+    assert SinceParam.put_envelope(%{data: []}, parsed).as_of == "2026-06-02T08:00:00Z"
   end
 end

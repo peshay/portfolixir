@@ -129,13 +129,9 @@ defmodule Portfolixir.Journal.BeforeImageLockTest do
     for {type, stale, first, _second, delete} <- cases(), delete do
       assert {:ok, _} = delete.(stale), "delete of #{type}"
       before = Journal.list_entries(resource_type: type)
+      gone = if type == "security_event", do: :stale, else: :not_found
 
-      assert {:error, reason} = first.(stale)
-      assert reason in [:not_found, :stale], "#{type} update answered #{inspect(reason)}"
-
-      assert {:error, reason} = delete.(stale)
-      assert reason in [:not_found, :stale], "#{type} delete answered #{inspect(reason)}"
-
+      assert {type, first.(stale), delete.(stale)} == {type, {:error, gone}, {:error, gone}}
       assert Journal.list_entries(resource_type: type) == before
     end
   end
