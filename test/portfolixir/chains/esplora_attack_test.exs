@@ -9,6 +9,7 @@ defmodule Portfolixir.Chains.EsploraAttackTest do
   import Portfolixir.EsploraFixtures
 
   alias Portfolixir.Chains.Esplora
+  alias Portfolixir.Net.Http
 
   @now ~U[2026-11-12 12:00:00Z]
   @tip 870_000
@@ -495,21 +496,55 @@ defmodule Portfolixir.Chains.EsploraAttackTest do
   # fallback still reads.
   #
   # Acceptance criteria:
-  # - A tip that answers after more than 10 seconds is `timeout`, and the
-  #   fallback's reading is the whole answer.
+  # - A tip that answers after the deadline is `timeout`, and the fallback's
+  #   reading is the whole answer.
+  # - Where the caller sets no deadline it is ten seconds, for the whole
+  #   request and for the wait for its next bytes.
   describe "a slow source" do
-    @tag timeout: 30_000
     test "a tip slower than the deadline is a timeout and the fallback reads" do
       serve(%{
         "mempool.space" => fn conn ->
-          Process.sleep(10_500)
+          Process.sleep(1_500)
           Plug.Conn.send_resp(conn, 200, Integer.to_string(@tip))
         end,
         "blockstream.info" => {:chain, @tip + 3}
       })
 
-      assert {:ok, reading} = read()
+      assert {:ok, reading} = read(deadline_ms: 1_000)
       assert_fallback_only(reading, "timeout")
     end
+
+    test "a request has ten seconds unless the caller says otherwise" do
+      serve(%{"mempool.space" => {:chain, @tip}})
+
+      for {opts, deadline_ms} <- [{[], 10_000}, {[deadline_ms: 1_000], 1_000}] do
+        client = client_options(fn -> assert {:ok, _reading} = read(opts) end)
+
+        assert Enum.sort(Keyword.take(client, [:deadline_ms, :receive_timeout])) ==
+                 [deadline_ms: deadline_ms, receive_timeout: deadline_ms]
+      end
+    end
+  end
+
+  # The options the adapter builds its client with while `read` runs, traced
+  # in a process of its own: a process cannot trace itself.
+  defp client_options(read) do
+    # A module that is not loaded yet has no function to trace.
+    Code.ensure_loaded!(Http)
+    session = :trace.session_create(:esplora_client, self(), [])
+    assert :trace.function(session, {Http, :new, 1}, true, [:local]) == 1
+
+    reader =
+      Task.async(fn ->
+        receive do: (:read -> read.())
+      end)
+
+    :trace.process(session, reader.pid, true, [:call])
+    send(reader.pid, :read)
+    Task.await(reader)
+
+    assert_receive {:trace, _pid, :call, {Http, :new, [options]}}
+    :trace.session_destroy(session)
+    options
   end
 end

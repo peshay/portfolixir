@@ -99,7 +99,7 @@ defmodule Portfolixir.Chains.Esplora do
   @deadline_ms 10_000
   @user_agent "portfolixir/0.1 (+https://github.com/portfolixir)"
   @accept "text/plain, application/json"
-  @read_options [:last_tip, :last_tip_at, :genesis_due?, :now]
+  @read_options [:last_tip, :last_tip_at, :genesis_due?, :now, :deadline_ms]
 
   @type source :: :mempool | :blockstream | :own
   @type block :: %{height: non_neg_integer(), hash: String.t(), timestamp: integer()}
@@ -132,9 +132,10 @@ defmodule Portfolixir.Chains.Esplora do
   `:last_tip_at` (the stored tip's block time, a `DateTime` or `nil`; with
   `:last_tip`, it bounds the tip from above, `tip_ahead`), `:genesis_due?` (a function of the source's host, true when the
   day's genesis check is due; always due by default), `:now` (the server's
-  clock for the timestamp bound; `DateTime.utc_now/0` by default). Any
-  other option raises: no caller hands this module a URL, a host or a
-  request option.
+  clock for the timestamp bound; `DateTime.utc_now/0` by default),
+  `:deadline_ms` (how long one request may take; ten seconds by default,
+  which is what a run uses). Any other option raises: no caller hands this
+  module a URL, a host or a request option.
   """
   @spec read((non_neg_integer() -> [non_neg_integer()]), keyword()) ::
           {:ok, reading()} | {:error, [failure()]}
@@ -242,7 +243,7 @@ defmodule Portfolixir.Chains.Esplora do
   # -- one source's reads ------------------------------------------------------
 
   defp read_source({source, base}, heights_for, opts) do
-    req = client(source, base)
+    req = client(source, base, Keyword.get(opts, :deadline_ms, @deadline_ms))
     host = host(base)
     genesis? = genesis_due?(opts, host)
 
@@ -439,12 +440,12 @@ defmodule Portfolixir.Chains.Esplora do
 
   # -- the request -------------------------------------------------------------
 
-  defp client(source, base) do
+  defp client(source, base, deadline_ms) do
     Http.new(
       max_bytes: @max_bytes,
       allowed_hosts: allowed_hosts(source, base),
-      deadline_ms: @deadline_ms,
-      receive_timeout: @deadline_ms,
+      deadline_ms: deadline_ms,
+      receive_timeout: deadline_ms,
       max_redirects: 0,
       decode_body: false,
       headers: [{"user-agent", @user_agent}, {"accept", @accept}]
