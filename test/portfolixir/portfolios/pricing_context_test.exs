@@ -1,18 +1,28 @@
 defmodule Portfolixir.Portfolios.PricingContextTest do
   use Portfolixir.DataCase, async: true
 
+  # Market data loaded once for a read (`PricingContext`) against the lookups it
+  # replaces: whatever context a read is handed, its answer is the same.
+  import Portfolixir.Assertions, only: [digits: 1]
+
   import Portfolixir.WorldFixtures,
     only: [
       base_world: 1,
       add_depot: 2,
       create_security!: 1,
       buy!: 3,
+      cross_trade!: 3,
+      deliver_untraded!: 4,
       deposit!: 3,
       deposit!: 4,
-      put_quote!: 3
+      portfolio!: 1,
+      put_quote!: 3,
+      put_rate!: 3,
+      split!: 3
     ]
 
   alias Portfolixir.Actor
+  alias Portfolixir.Catalog.Quotes
   alias Portfolixir.Classifications
   alias Portfolixir.Fx
   alias Portfolixir.Ledger
@@ -21,46 +31,32 @@ defmodule Portfolixir.Portfolios.PricingContextTest do
   alias Portfolixir.Portfolios.Targets
   alias Portfolixir.Portfolios.Valuation
 
-  # User story:
-  # As a local portfolio maintainer,
-  # I want the market data a page needs (securities, quotes, own trade prices
-  # and exchange rates) loaded once per read and reused by every valuation and
-  # allocation in that read,
-  # so that opening the dashboard stops asking the database the same handful of
-  # questions hundreds of times — without any number on the page changing.
-  #
-  # Acceptance criteria (ADR-0035 hard requirements 1 and 4):
-  # - Every affected read returns exactly what it returns today, with and
-  #   without a supplied pricing context: positions, weights, totals, cash
-  #   balances and the ADR-0033 decomposition fields are Decimal-identical.
-  # - The honesty paths are untouched: `valued`, `unvalued_reason`
-  #   (`:no_price` vs `:missing_fx`) and `price_source` behave identically, so
-  #   an absent key in a preloaded map is never mistaken for "no price".
-  # - The context is plain data with the lifetime of one read: nothing is
-  #   stored, cached or invalidated.
-
-  # ---------------------------------------------------------------------------
   # A multi-portfolio, multi-currency, quote/trade-price-mixed fixture.
   #
-  #   * 3 portfolios: two EUR-based, one USD-based.
-  #   * cash accounts in EUR, USD and NOK (NOK has no stored rate on purpose).
-  #   * securities quoted in EUR, USD and GBX (the pence pseudo-currency that
-  #     triangulates through GBP), one priced only by an own trade, one with no
-  #     price at all, and one whose currency has no rate path.
-  # ---------------------------------------------------------------------------
+  #   * 5 portfolios: two EUR-based, one USD-based, one kept in pence (GBX,
+  #     which triangulates through GBP and the hub) and one without an account.
+  #   * cash accounts in EUR, USD, GBX and NOK (NOK has no stored rate on
+  #     purpose).
+  #   * securities quoted in EUR, USD and GBX, one priced only by an own trade,
+  #     one with no price at all, one whose currency has no rate path, and two
+  #     whose newest close is older than their splits.
+  #   * a security no portfolio holds.
   defp world do
     put_rates()
 
     eur_a = base_world(name: "Synthetic Portfolio A", currency: "EUR")
-    usd_b = base_world(name: "Synthetic Portfolio B", currency: "USD", cash_currency: "USD")
+    usd_b = base_world(name: "Synthetic Portfolio B", currency: "USD")
     eur_c = base_world(name: "Synthetic Portfolio C", currency: "EUR")
+    pence = base_world(name: "Synthetic Pence Portfolio", currency: "GBX")
 
     nok_pair =
-      add_depot(eur_c.portfolio,
-        currency: "NOK",
-        cash_currency: "NOK",
-        cash_name: "Synthetic NOK Cash",
-        depot_name: "Synthetic NOK Depot"
+      Map.merge(
+        eur_c,
+        add_depot(eur_c.portfolio,
+          currency: "NOK",
+          cash_name: "Synthetic NOK Cash",
+          depot_name: "Synthetic NOK Depot"
+        )
       )
 
     securities = securities()
@@ -68,87 +64,57 @@ defmodule Portfolixir.Portfolios.PricingContextTest do
     seed_eur_a(eur_a, securities)
     seed_usd_b(usd_b, securities)
     seed_eur_c(eur_c, nok_pair, securities)
+    seed_pence(pence, securities)
 
     put_quotes(securities)
 
-    %{eur_a: eur_a, usd_b: usd_b, eur_c: eur_c, nok_pair: nok_pair, securities: securities}
-  end
-
-  defp put_rates do
-    {:ok, _} =
-      Fx.upsert_many([
-        %{
-          base_currency: "EUR",
-          quote_currency: "USD",
-          date: ~D[2026-01-05],
-          rate: "1.05",
-          source: "manual"
-        },
-        %{
-          base_currency: "EUR",
-          quote_currency: "USD",
-          date: ~D[2026-06-05],
-          rate: "1.25",
-          source: "manual"
-        },
-        %{
-          base_currency: "EUR",
-          quote_currency: "GBP",
-          date: ~D[2026-06-05],
-          rate: "0.80",
-          source: "manual"
-        }
-      ])
-  end
-
-  defp securities do
     %{
-      eur: create_security!(name: "Synthetic EUR ETF", ticker: "SYNEUR", currency: "EUR"),
-      usd:
-        create_security!(
-          name: "Synthetic USD Equity",
-          ticker: "SYNUSD",
-          currency: "USD",
-          asset_class: "equity"
-        ),
-      gbx:
-        create_security!(
-          name: "Synthetic GBX Equity",
-          ticker: "SYNGBX",
-          currency: "GBX",
-          asset_class: "equity"
-        ),
-      traded:
-        create_security!(
-          name: "Synthetic Trade-Priced Equity",
-          ticker: "SYNTRD",
-          currency: "USD",
-          asset_class: "equity"
-        ),
-      unpriced:
-        create_security!(
-          name: "Synthetic Unpriced Equity",
-          ticker: "SYNNIL",
-          currency: "EUR",
-          asset_class: "equity"
-        ),
-      norate:
-        create_security!(
-          name: "Synthetic NOK Equity",
-          ticker: "SYNNOK",
-          currency: "NOK",
-          asset_class: "equity"
-        )
+      eur_a: eur_a,
+      usd_b: usd_b,
+      eur_c: eur_c,
+      pence: pence,
+      empty: portfolio!("Synthetic Empty Portfolio"),
+      securities: securities,
+      unheld: create_security!(name: "Synthetic Unheld", ticker: nil, currency: "NOK")
     }
   end
 
+  defp put_rates do
+    put_rate!("USD", ~D[2026-01-05], "1.05")
+
+    for {currency, rate} <- [{"USD", "1.25"}, {"GBP", "0.80"}, {"CHF", "0.95"}],
+        do: put_rate!(currency, ~D[2026-06-05], rate)
+  end
+
+  defp securities do
+    for {key, name, currency} <- [
+          {:eur, "Synthetic EUR ETF", "EUR"},
+          {:usd, "Synthetic USD Equity", "USD"},
+          {:gbx, "Synthetic GBX Equity", "GBX"},
+          {:traded, "Synthetic Trade-Priced Equity", "USD"},
+          {:unpriced, "Synthetic Unpriced Equity", "EUR"},
+          {:norate, "Synthetic NOK Equity", "NOK"},
+          {:split, "Synthetic Split Equity", "EUR"},
+          {:split_twice, "Synthetic Twice Split Equity", "USD"}
+        ],
+        into: %{},
+        do: {key, create_security!(name: name, ticker: nil, currency: currency)}
+  end
+
   # Portfolio A: EUR base, a EUR holding, a cross-currency USD holding booked
-  # per ADR-0015 (native price + settlement leg) and a GBX holding.
+  # per ADR-0015 (native price + settlement leg), a GBX holding, and the two
+  # that split since they were quoted.
   defp seed_eur_a(world, securities) do
     deposit!(world, "50000", ~D[2026-01-02])
     buy!(world, securities.eur, quantity: "40", price: "125.50", date: ~D[2026-01-06])
-    cross_currency_buy!(world, securities.usd, "30", "88.25", "0.80", ~D[2026-01-07])
-    cross_currency_buy!(world, securities.gbx, "12", "1234.5", "0.0125", ~D[2026-02-10])
+    buy!(world, securities.split, quantity: "10", price: "100", date: ~D[2026-01-06])
+    bought_across!(world, securities.split_twice, "10", "100", "800", ~D[2026-01-06])
+    bought_across!(world, securities.usd, "30", "88.25", "2118", ~D[2026-01-07])
+    bought_across!(world, securities.gbx, "12", "1234.5", "185.175", ~D[2026-02-10])
+
+    split!(securities.split, ~D[2026-03-01], {2, 1})
+    split!(securities.split_twice, ~D[2026-02-01], {3, 1})
+    split!(securities.split_twice, ~D[2026-04-01], {5, 2})
   end
 
   # Portfolio B: USD base, one USD holding plus a security that has no quote at
@@ -177,30 +143,23 @@ defmodule Portfolixir.Portfolios.PricingContextTest do
   defp seed_eur_c(world, nok_pair, securities) do
     deposit!(world, "10000", ~D[2026-01-02])
     buy!(world, securities.eur, quantity: "10", price: "120", date: ~D[2026-01-09])
-    inbound_delivery!(world, securities.unpriced, "7", ~D[2026-01-10])
+    deliver_untraded!(world, securities.unpriced, "7", date: ~D[2026-01-10])
 
-    {:ok, _} =
-      Ledger.create_transaction(Actor.owner_ui(), %{
-        portfolio_id: world.portfolio.id,
-        cash_account_id: nok_pair.cash.id,
-        type: "deposit",
-        date: ~D[2026-01-02],
-        gross_amount: "5000",
-        currency_code: "NOK"
-      })
+    deposit!(nok_pair, "5000", ~D[2026-01-02], currency: "NOK")
 
-    {:ok, _} =
-      Ledger.create_transaction(Actor.owner_ui(), %{
-        portfolio_id: world.portfolio.id,
-        securities_account_id: nok_pair.depot.id,
-        cash_account_id: nok_pair.cash.id,
-        security_id: securities.norate.id,
-        type: "buy",
-        date: ~D[2026-01-11],
-        quantity: "15",
-        price: "210",
-        currency_code: "NOK"
-      })
+    buy!(nok_pair, securities.norate,
+      quantity: "15",
+      price: "210",
+      date: ~D[2026-01-11],
+      currency: "NOK"
+    )
+  end
+
+  # The pence portfolio: a EUR and a USD holding, paid in pence.
+  defp seed_pence(world, securities) do
+    deposit!(world, "100000", ~D[2026-01-02], currency: "GBX")
+    bought_across!(world, securities.eur, "5", "100", "40000", ~D[2026-01-06])
+    bought_across!(world, securities.usd, "3", "50", "9600", ~D[2026-01-07])
   end
 
   defp put_quotes(securities) do
@@ -208,46 +167,21 @@ defmodule Portfolixir.Portfolios.PricingContextTest do
     put_quote!(securities.usd, ~D[2026-06-30], "94.60")
     put_quote!(securities.gbx, ~D[2026-06-30], "1310.5")
     put_quote!(securities.norate, ~D[2026-06-30], "225.75")
+    # Both before the splits: 100 and 40 of today's units.
+    put_quote!(securities.split, ~D[2026-02-15], "200")
+    put_quote!(securities.split_twice, ~D[2026-01-15], "300")
     # `securities.traded` and `securities.unpriced` deliberately have no quote.
   end
 
-  defp cross_currency_buy!(world, security, quantity, price, rate, date) do
-    security_amount = Decimal.mult(Decimal.new(quantity), Decimal.new(price))
-
-    {:ok, tx} =
-      Ledger.create_transaction(Actor.owner_ui(), %{
-        portfolio_id: world.portfolio.id,
-        securities_account_id: world.depot.id,
-        cash_account_id: world.cash.id,
-        security_id: security.id,
-        type: "buy",
-        date: date,
-        quantity: quantity,
-        price: price,
-        currency_code: security.currency_code,
-        security_amount: Decimal.to_string(security_amount),
-        settlement_amount: security_amount |> Decimal.mult(Decimal.new(rate)) |> to_string(),
-        settlement_fx_rate: rate,
-        # The cash settled in the account's currency (E25 S6, F71).
-        gross_amount: security_amount |> Decimal.mult(Decimal.new(rate)) |> to_string()
-      })
-
-    tx
-  end
-
-  defp inbound_delivery!(world, security, quantity, date) do
-    {:ok, tx} =
-      Ledger.create_transaction(Actor.owner_ui(), %{
-        portfolio_id: world.portfolio.id,
-        securities_account_id: world.depot.id,
-        security_id: security.id,
-        type: "inbound_delivery",
-        date: date,
-        quantity: quantity,
-        currency_code: security.currency_code
-      })
-
-    tx
+  # Bought in the security's currency, `settled` in the account's.
+  defp bought_across!(world, security, quantity, price, settled, date) do
+    cross_trade!(world, security,
+      quantity: quantity,
+      price: price,
+      settled: settled,
+      gross: settled,
+      date: date
+    )
   end
 
   # A recursive Decimal-aware comparison: every Decimal is compared with
@@ -291,58 +225,63 @@ defmodule Portfolixir.Portfolios.PricingContextTest do
     Enum.find(valuation.positions, &(&1.security_id == security_id))
   end
 
-  # ---------------------------------------------------------------------------
-
-  test "for_portfolio/2 returns Decimal-identical results with and without a context" do
+  # User story (ADR-0035, issue #619):
+  # As a local portfolio maintainer,
+  # I want the market data a page needs (securities, quotes, own trade prices
+  # and exchange rates) loaded once per read and reused by every valuation in
+  # that read,
+  # so that opening the dashboard stops asking the database the same handful of
+  # questions hundreds of times, without any number on the page changing.
+  #
+  # Acceptance criteria (ADR-0035 hard requirements 1 and 4):
+  # - Every read answers exactly what it answers without a context, scales
+  #   included, whichever context it is handed: one of every portfolio, of one,
+  #   of one security and of nothing. What a context lacks is looked up, never
+  #   read as absent.
+  # - So do a portfolio kept in pence, whose base itself triangulates, one
+  #   without an account, base currencies no context covers, holdings split
+  #   since their last close, and a security no portfolio holds.
+  test "a read answers the same through any context" do
     w = world()
-    context = PricingContext.for_all_portfolios("EUR")
 
-    for portfolio <- [w.eur_a.portfolio, w.usd_b.portfolio, w.eur_c.portfolio] do
-      without = Valuation.for_portfolio(portfolio.id)
-      with_context = Valuation.for_portfolio(portfolio.id, pricing_context: context)
+    contexts = [
+      {"every portfolio", PricingContext.for_all_portfolios("EUR")},
+      {"portfolio A", PricingContext.for_portfolio(w.eur_a.portfolio.id, "EUR")},
+      {"one security", PricingContext.for_securities([w.securities.eur.id])},
+      {"nothing", PricingContext.for_securities([])}
+    ]
 
-      assert_identical(without, with_context)
-      assert without == with_context
-    end
-  end
+    portfolios = for key <- [:eur_a, :usd_b, :eur_c, :pence], do: w[key].portfolio
 
-  test "for_view/2 returns Decimal-identical results with and without a context" do
-    _w = world()
-    context = PricingContext.for_all_portfolios("EUR")
+    reads =
+      for portfolio <- [w.empty | portfolios] do
+        {portfolio.name, &Valuation.for_portfolio(portfolio.id, &1)}
+      end ++
+        for base <- ~w(GBX NOK) do
+          {"portfolio A in #{base}",
+           &Valuation.for_portfolio(w.eur_a.portfolio.id, [base_currency: base] ++ &1)}
+        end ++
+        for base <- ~w(EUR CHF) do
+          {"all portfolios in #{base}", &Valuation.for_view(nil, [base_currency: base] ++ &1)}
+        end ++
+        for security <- [w.unheld | Map.values(w.securities)] do
+          {"#{security.name}'s status",
+           &Valuation.security_status(security.id, ~w(EUR USD GBX CHF NOK), &1)}
+        end ++ [{"the holdings by security", &Valuation.holdings_by_security/1}]
 
-    without = Valuation.for_view(nil, base_currency: "EUR")
-    with_context = Valuation.for_view(nil, base_currency: "EUR", pricing_context: context)
+    answers = for {read, answer} <- reads, do: {read, answer, answer.([])}
 
-    assert_identical(without, with_context)
-    assert without == with_context
+    differing =
+      for {read, answer, alone} <- answers,
+          {covers, context} <- contexts,
+          answer.(pricing_context: context) != alone,
+          do: {read, "handed the context of " <> covers}
 
-    # The totals stay the sum of the per-portfolio valuations, both ways.
-    assert Decimal.equal?(without.total_value, with_context.total_value)
-    refute Decimal.equal?(without.total_value, Decimal.new(0))
-  end
+    assert differing == []
 
-  test "holdings_by_security/1 returns Decimal-identical results with and without a context" do
-    _w = world()
-    context = PricingContext.for_all_portfolios("EUR")
-
-    without = Valuation.holdings_by_security()
-    with_context = Valuation.holdings_by_security(pricing_context: context)
-
-    assert_identical(without, with_context)
-    assert without == with_context
-  end
-
-  test "security_status/2 returns Decimal-identical results with and without a context" do
-    w = world()
-    context = PricingContext.for_all_portfolios("EUR")
-
-    for {_key, security} <- w.securities, bases <- [["EUR"], ["EUR", "USD"], ["NOK"]] do
-      without = Valuation.security_status(security.id, bases)
-      with_context = Valuation.security_status(security.id, bases, pricing_context: context)
-
-      assert_identical(without, with_context)
-      assert without == with_context
-    end
+    # 5 x 131.25 EUR and 3 x 94.60 USD at 1.25, a euro being 80 pence.
+    assert digits(Valuation.for_portfolio(w.pence.portfolio.id).total_value) == "70663.2"
+    assert Valuation.security_status(w.unheld.id, ["EUR"]).price_currency == "NOK"
   end
 
   test "Allocation.for_portfolio/3 returns Decimal-identical results with and without a context" do
@@ -549,8 +488,17 @@ defmodule Portfolixir.Portfolios.PricingContextTest do
           assert {:ok, nil} = PricingContext.quote_row(context, security.id)
 
         _quoted ->
-          assert {:ok, %{close: %Decimal{}}} = PricingContext.quote_row(context, security.id)
+          assert {:ok, %{close: %Decimal{}} = loaded} =
+                   PricingContext.quote_row(context, security.id)
+
+          assert {key, loaded} == {key, Quotes.adjusted_latest(security.id)}
       end
+    end
+
+    # 200 before a split of 2:1, 300 before one of 3:1 and one of 5:2.
+    for {key, close} <- [split: "100", split_twice: "40"] do
+      {:ok, loaded} = PricingContext.quote_row(context, w.securities[key].id)
+      assert {key, digits(loaded.close)} == {key, close}
     end
 
     assert {:ok, _} = PricingContext.positions(context, w.eur_a.portfolio.id)
