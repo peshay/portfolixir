@@ -1,291 +1,181 @@
 ---
 layout: docs
 title: "ADR-0027: named plan versions and ledger-marker depot snapshots"
-description: Decision that target plans become named, versioned entities (active/draft/archived, duplicate-to-edit) and that a depot snapshot is a pure ledger marker (scope + as-of date, no copied data) whose buy-and-hold valuation over real quote history answers "would I have done better if I had kept my old holdings?".
+description: "A target plan is a named version, and only the active one steers. A depot snapshot marks a past day and copies nothing. Its holdings, kept unchanged, are compared with the real return, and the costs of the trades since then stand beside it."
 ---
 
 # ADR-0027: named plan versions and ledger-marker depot snapshots
 
-- **Status:** Accepted (owner sign-off 2026-07-16, decision gate per [ADR-0026](0026-epic-batch-workflow.html))
+- **Status:** Accepted (epic E16)
 - **Date:** 2026-07-16
+- **Amended:** 2026-08-15, 2026-10-06, 2026-10-08, 2026-10-31, 2026-12-03 and
+  2026-12-05. The sections below state the rules as amended.
+- **Full text as signed:** [the record before it was shortened](https://github.com/peshay/portfolixir/blob/134fee47a/docs/decisions/0027-plan-versions-and-depot-snapshots.md)
 
 ## Context
 
-The owner's workflow (design conversation 2026-07-16): an allocation plan with
-target weights exists; the owner wants to **restructure** it. That means (a)
-editing a copy of the plan while the old one stays visible for reference, (b)
-freezing the depot state at the moment the strategy changes, and (c) later
-answering the founding question of the PRD's Phase 5: *"would I have performed
-better if I had stayed with the old plan?"* — comparing the real (new-plan)
-performance against the counterfactual of having kept the old holdings.
-
-Two constraints shape the design:
-
-1. **Plans are single per scope today.** Since [ADR-0020](0020-view-bound-soll-plans.html)
-   a target plan belongs to `(portfolio, view, classification)` and a
-   partial-NULL-aware unique index allows **at most one** plan per scope. Plans
-   have no name and no status, so "old plan and new plan side by side in the
-   same view" is not representable.
-2. **Holdings are never stored.** Everything is a projection of the transaction
-   ledger ([ADR-0004](0004-holdings-derived-from-transactions.html)); any
-   historical depot state (quantities, cost basis) is exactly reproducible by
-   projecting transactions up to a date. Copying trade history into a snapshot
-   would duplicate the source of truth the architecture deliberately keeps
-   single.
-
-The full what-if simulator (FR-27, #332 — fictitious trades layered over real
-quote history) is explicitly **not** the goal of this decision. The owner needs
-the snapshot comparison first; the simulator remains a later phase and must be
-able to build on the primitives introduced here.
+The operator wants to rework an allocation plan while the old one stays
+visible, and to learn later whether keeping the old holdings would have done
+better. Two facts stood in the way. A portfolio could have only one target
+plan for each view and classification (ADR-0020), without a name or a status.
+And holdings are never stored but derived from the transactions (ADR-0004), so
+a saved copy of past holdings would be a second source of truth.
 
 ## Decision
 
 ### 1. A depot snapshot is a ledger marker, not a copy
 
-A **snapshot** is a named reference point: `(name, view scope, as-of date)` —
-filesystem-snapshot semantics. It copies **no** transactions, quantities, or
-prices. The snapshot's holdings and cost basis are derived on demand by
-projecting the ledger up to the as-of date within the view's scope, exactly as
-the existing holdings projection does for "today". Snapshots are cheap to
-create, cheap to delete, and can never drift from the ledger.
+A snapshot is a name, a view and a date, the as-of date. It copies no
+transaction, quantity or price. Its holdings are derived from the ledger up to
+that date whenever they are read. *Why:* the ledger can reproduce any past
+day, so a snapshot costs almost nothing and can never disagree with it.
 
-### 2. The v1 counterfactual is buy-and-hold, compared via TTWROR
+A snapshot bound to a view freezes only the positions inside that view, and
+one without a view freezes all of them. The as-of date is never in the future,
+and a name is used once per view. Snapshots are journaled, and deleting a view
+deletes its snapshots.
 
-The comparison answers *"would I have done better if I had changed nothing?"*:
+### 2. The comparison: the frozen holdings against the real return
 
-- **Snapshot side:** the positions held at the as-of date, frozen (no trades,
-  no flows), valued over the **real stored quote history** from the as-of date
-  forward.
-- **Real side:** the view's actual TTWROR since the as-of date.
+The comparison answers whether changing nothing would have done better.
 
-TTWROR neutralises deposits and withdrawals by construction, so the "how do we
-recognise fresh money vs. reinvestment?" problem does not arise in v1 — no flow
-classification is needed. The v1 comparison is **gross and price-return only**;
-dividends the frozen positions would have paid are a documented follow-up
-(requires per-security distribution history, which the app only has as the
-owner's own booked transactions today). Every comparison surface labels this
-basis explicitly (as-of date, gross, price-return — UX-DR11).
+- **Frozen side:** the positions held on the as-of date, kept without any
+  trade, deposit or withdrawal and valued at the stored quotes up to today.
+- **Real side:** the time-weighted return (TTWROR, ADR-0010) of the same view
+  since then, after all fees and taxes. *Why:* deposits and withdrawals do not
+  move it, so nobody has to tell fresh money from reinvested money.
 
-Simulating "rebalancing as the old plan would have prescribed" is **out of
-scope** here; it is the what-if simulator's job (FR-27) and layers fictitious
-scenario trades on top of a snapshot base later (scenario isolation per AR-8;
-the `audit_journal.scenario_id` forward-index from
-[ADR-0017](0017-append-only-audit-journal.html) anticipates exactly this).
+A security without a stored quote or exchange rate on or before the as-of date
+is left out and named as a gap. It is never valued at 0. On a later day
+without a quote the last stored one goes on counting, and nothing is
+interpolated.
 
-### 3. Target plans become named, versioned entities
+**The frozen side counts price changes only,** without dividends or costs, and
+every place that shows the comparison says so. Two things are put off:
 
-- A plan gains a **name** and a **status**: `active` / `draft` / `archived`.
-- The ADR-0020 uniqueness tightens to: at most one **active** plan per
-  `(portfolio, view, classification)`. Drafts and archived plans coexist freely
-  in the same scope.
-- **Duplicate-to-edit:** duplicating a plan copies its target weights and cash
-  target into a new `draft`; activating a draft archives the previously active
-  plan. The allocation/drift engine keeps consuming exactly one plan — the
-  active one — so ADR-0020's coherence guarantees are untouched.
-- Migration is loss-free: every existing plan becomes `active` with a default
-  name.
+- **The dividends the frozen positions would have paid.** They wait until the
+  app has a history of distributions for each security, and not only the
+  operator's own bookings.
+- **Rebalancing as the old plan would have asked for.** This is the work of a
+  what-if simulator, which would add invented trades on top of a snapshot. It
+  replays a rule over past prices and needs a decision gate of its own.
 
-*Note (2026-10-08, #1133):* the target writes over the API and MCP
-(`PUT …/targets`, the category and position-target deletes, and
-`portfolixir.targets.set`, `.delete` and `.delete_position`) take an optional
-`plan_id`, defaulting to the view's active plan, so an agent edits a draft
-between duplicating and activating it, as the SOLL editor does. An `archived`
-plan is refused there: it steers nothing, and is reused by activating it or
-duplicating it into a draft. The reads keep following the active plan, and
-the SOLL editor's own saves are unchanged.
+**The transaction costs stand beside the two returns.** *Why:* the frozen side
+never pays anything. The real side therefore looks worse until its trades have
+paid for themselves, and the two returns alone do not show that.
 
-*Note (2026-10-31, #1185):* the two target reads (`GET …/targets`,
-`GET …/position_targets`, `portfolixir.targets.list` and
-`.list_positions`) take the same optional `plan_id` with the writes' refusals,
-so an agent reads a draft back before activating it; without it they still
-follow the view's active plan. A draft's position drift is measured as the
-allocation would measure it with the draft active, in the draft's view, and
-the drift basis says so. The allocation read and the screens still steer by
-the active plan only.
+Transaction costs are the fees and taxes on the buys and sells after the as-of
+date. They are converted into the base currency from the currency of the
+trade's cash account, because a trade records them in that currency
+(ADR-0015).
 
-*Note (2026-12-05, the Sprint 37 planning PR; the architecture review of
-2026-11-24, R-136, R-027 and R-029):* **the cash target is the view's, not
-a version's.** It is stored once per `(portfolio, view)`
-([ADR-0020](0020-view-bound-soll-plans.html)), every computing reader and
-every door reads it there, and it applies to every tree and every plan
-version of the view. "Duplicate-to-edit" above therefore copies the
-target weights only: a version carries no cash target, the plans read
-serves none on a version, and activating a version leaves the view's
-cash target as it is. This is the rule as built and documented since
-#1185; the sentence above and the API reference still spoke of a cash
-target per version. Two consequences for "Delete plan": it removes the
-version the screen or the caller names, by its id, and never another one
-that became active in the meantime; and it leaves the view's cash
-target, which keeps steering and is cleared in its own field
-([ADR-0040](0040-unallocated-remainder-in-target-plans.html), amendment
-of 2026-12-05, point 4). The confirm text, the handbook and the tool
-description say what stays.
+- A fee or tax booked on its own is no transaction cost, because the holder of
+  the frozen positions would have paid it too.
+- Neither is the tax on dividends and interest. It belongs with the missing
+  dividends, and removing it alone would correct half of that gap.
+- In a view, a trade's costs count when the shares it bought or sold are in
+  the view, wherever its cash account is. *Why:* exactly then they lowered the
+  view's return.
+- They are not called restructuring costs, because the calculation cannot know
+  why a trade was made.
 
-### 4. Sequencing: journal-arming rides along
+**The real return before transaction costs** comes from the same daily
+calculation as the real return, with these costs treated like a withdrawal.
+There is no second engine, and no figure is stored for it.
 
-Plan writes are not yet journaled (open slice of the leaf-first
-[ADR-0017](0017-append-only-audit-journal.html) rollout, noted in
-`Portfolios.TargetPlan`). Introducing duplicate/activate/archive — new write
-paths — without journaling would widen the auditability gap, so arming the
-Targets/Plans context is part of the same epic, before or with the versioning
-stories.
+**Whether the costs are earned back** has three answers:
+
+- **Recovered:** the real return is at least as high as the frozen one.
+- **Partly recovered:** only the return before costs is as high. The gap that
+  remains is stated.
+- **Not recovered:** the return before costs is lower too, so the costs are
+  not the reason.
+
+*Why:* whether the changes were right and whether they have paid for
+themselves are two questions, and one number cannot answer both.
+
+If nothing the view held on the as-of date can be valued, there is no frozen
+return and none of these answers, and the comparison says so.
+
+**The return before costs never stands alone.** Wherever the screen, the API
+or an MCP tool gives it, it gives the costs and whether they are earned back
+with it. *Why:* on its own it flatters.
+
+### 3. Target plans are named versions
+
+A version of a plan has a name and is active, draft or archived. A portfolio
+has at most one active version for each view and classification, and any
+number of the others. Only the active one steers: the drift, which is the
+distance between holdings and targets, is measured against it. *Why:* the old
+and the new plan can then stand side by side, and it is always clear which one
+counts.
+
+A version is copied with its targets into a draft, which can be changed while
+the active one goes on steering. Activating a version archives the one that
+was active. The targets of an archived version cannot be changed. It is used
+again by activating it or by copying it into a draft.
+
+Over the API and MCP, targets are read and written in the active version
+unless the request names a draft, so an agent can check a draft before
+activating it. An archived version is refused there. A draft's drift is
+measured as if the draft were active in its view, and the answer says so.
+
+**The cash target belongs to the view and not to a version.** It is stored
+once for each portfolio and view (ADR-0020) and applies to every
+classification and version. A copy therefore carries none. *Why:* every
+calculation reads it from the view, so one kept on a version would steer
+nothing.
+
+**A delete removes the version that the screen or the caller names,** and
+never another one that became active in the meantime. The screen's delete is
+refused when the version's status has changed since it was shown. The view's
+cash target stays and goes on steering, and the confirmation says so.
+
+### 4. Every write to a plan is journaled
+
+A write to a plan or its targets goes through the audit journal (ADR-0017),
+and a write that goes around the journal is refused. *Why:* copying,
+activating and archiving are further ways to change what steers, and without
+the journal they would leave no trace.
 
 ## Consequences
 
-- Positive: snapshots are near-free and always consistent with the ledger; the
-  counterfactual needs no new stored financial data (NFR-2 holds trivially);
-  the primitives (snapshot base, scenario column) are the foundation FR-27
-  builds on instead of throwaway work; plan history becomes explicit instead of
-  living only in the audit journal's before/after images.
-- Negative / accepted: v1's buy-and-hold counterfactual understates a
-  disciplined old-plan strategy (no rebalancing simulation) and omits
-  distributions — both are labeled on-surface and deferred deliberately.
-- The quote history becomes load-bearing for past dates: valuing a snapshot
-  needs quotes from the as-of date forward; gaps are surfaced with the existing
-  gap-marker contract (AR-4), never silently interpolated.
+- A transaction that is added or corrected later, with a date up to the as-of
+  date, also changes the holdings of the snapshot.
+- The frozen side understates an old plan that would have been rebalanced with
+  discipline, or whose holdings paid dividends. This is accepted.
 
-## References
+## Amendment (2026-08-15): the comparison states its transaction costs
 
-- [ADR-0004](0004-holdings-derived-from-transactions.html) — holdings derived, never stored
-- [ADR-0017](0017-append-only-audit-journal.html) — audit journal, `scenario_id` forward-index
-- [ADR-0020](0020-view-bound-soll-plans.html) — view-bound target plans (uniqueness refined here)
-- [ADR-0026](0026-epic-batch-workflow.html) — decision-gate workflow this ADR follows
-- FR-27 / #332 — what-if simulator (later phase, builds on these primitives)
-- Epic tracking: E16 in the Tracker Index of `_bmad-output/planning-artifacts/epics.md` (the Epic Detail sections it formerly pointed at were removed by ADR-0042; this ADR is the spec)
+1. What counts as transaction costs, and their name (§2).
+2. The four figures: both returns, the real return before costs, and the costs
+   (§2).
+3. Whether the costs are earned back (§2).
+4. The return before costs never stands alone (§2).
+5. The comparison states its computation basis: the dates, the base currency,
+   which costs were taken out and which were not, and that the frozen side
+   counts price changes only.
+6. The frozen side did not change (§2).
 
-## Amendment: the comparison states its transaction costs (2026-08-15, owner decision)
+## Notes (2026-10-08 and 2026-10-31): a request may name a plan version
 
-§2 above labels the v1 counterfactual as *gross and price-return only* and names
-the dividend asymmetry as the follow-up. It is silent on a second asymmetry that
-is larger in the months right after a restructuring — which is exactly the window
-in which the comparison is read.
+A write of targets may name a version since the first date, and a read since
+the second. Both refuse an archived one (§3).
 
-**The two sides are not measured on one basis.** The snapshot side takes *no
-trades and no flows*: it pays nothing, ever. The real side is TTWROR, where
-`Portfolixir.Portfolios.Performance` treats dividends, interest, **fees and
-taxes** as internal — they are return, so every fee and tax actually booked
-depresses it. The frozen side therefore wins by default for as long as the
-trading costs of the change are unrecovered, and a reader cannot tell that from
-the number.
+## Amendment (2026-12-03): in a view, a trade's costs count when its shares are in the view
 
-The owner's question that opened this (feedback triage 2026-08-15, Round 2)
-separates two things the single figure conflates: *were the changes right?* and
-*have they paid for themselves yet?* Those call for opposite responses, so one
-number cannot serve both.
+1. The shares decide, not the cash account (§2). Without a view, every trade
+   counts.
+2. The costs in the contribution analysis (ADR-0051 §1) follow the same rule,
+   so those of the positions add up to the transaction costs.
+3. The benchmark comparison goes by the cash account instead (ADR-0046). For a
+   trade with only its shares or only its cash account in the view, the two
+   comparisons therefore name different costs. One rule for both would amend
+   ADR-0046 too, and is the owner's to ask for.
+4. A result that was calculated and kept under the older rule is not served
+   again but calculated anew.
 
-### 1. What is subtracted, and what it is called
+## Note (2026-12-05): the cash target is the view's, not a version's
 
-**Transaction costs** = the `fees` and `taxes` recorded **on `buy` and `sell`
-transactions** falling inside the comparison window (as-of date → today), in the
-comparison's base currency.
-
-*Note (2026-10-06, #1051):* a trade's fees and taxes are converted to the base
-currency from its cash account's currency, the currency a cross-currency trade
-records them in ([ADR-0015](0015-cross-currency-settlement-fx-rate.html)), not
-from its price currency.
-
-Two boundaries make this definition honest rather than convenient:
-
-- **Standalone `fee` and `tax` bookings stay internal.** A custody fee or an
-  account charge is not caused by a trade; the frozen holder would have paid it
-  too. Only costs carried by a trade leave the return.
-- **Dividend and interest taxation stays internal**, with the dividend
-  asymmetry it belongs to. Removing it here would half-fix the wrong gap.
-
-**The name matters and the working name was wrong.** "Restructuring costs"
-claims the costs were *caused by the restructuring* — an attribution the
-arithmetic cannot establish, because the engine subtracts by rule and never
-knows why a trade happened. "Transaction costs" claims only what is true: a fee
-on a trade is caused by that trade. The narrower name also keeps the figure
-meaningful when nothing was restructured at all, which is the common case for a
-snapshot taken as a plain checkpoint.
-
-### 2. The figure set
-
-| Slot | Definition |
-|---|---|
-| Frozen return | Unchanged: buy-and-hold of the frozen holdings over real quote history |
-| Real return | Unchanged: the scope's TTWROR since the as-of date, net of everything |
-| Real return before transaction costs | The **same daily walk** with window trade fees and taxes reclassified as **external** flows, so they neither reduce the return nor count as performance |
-| Transaction costs | The sum itself, in base currency and in percentage points of the return |
-
-The third slot reuses the existing walk with one changed flow classification —
-it introduces no second performance engine and no stored figure.
-
-### 3. The recovery state
-
-Three values, and the third is why the split is worth building:
-
-- **recovered** — the real net return is ahead of the frozen one;
-- **partly recovered** — the pre-cost return is ahead, the net one is not yet;
-  the remaining gap is stated;
-- **not recovered** — the pre-cost return is behind as well, so the costs are
-  not the reason and the changes have not paid off on their own merits.
-
-### 4. Rendering rule (review-blocking)
-
-**The pre-cost return is never rendered alone.** It always carries the
-transaction-cost figure and the recovery state beside it, in the UI and in the
-API/MCP payload alike. On its own it is a number that flatters, and the value of
-this system rests on figures that can embarrass their author.
-
-### 5. Computation basis in the payload
-
-Per the identity gate's requirement for level (a)–(c) analytics, the payload
-states: the window (as-of → today), which cost kinds were removed and which were
-kept, the base currency, and that the frozen side remains price-return only. The
-existing on-surface note carries the same statement **without its ADR
-identifier** — an internal decision number has no place in product copy (#704).
-
-### 6. What this does not change
-
-The buy-and-hold shape of the counterfactual, the ledger-marker snapshot, the
-dividend follow-up, and the out-of-scope status of rebalancing simulation
-(FR-27, #332) are all unchanged. This amendment adds a decomposition of the real
-side; it does not touch the frozen one.
-
-## Amendment: in a view, a trade's fee is a transaction cost when its shares are in the view (2026-12-03, Sprint 33 planning; the audit of 2026-11, R-004)
-
-Adopted by the merge of the Sprint 33 planning PR; decided in the
-architecture review triage of 2026-11-24 as AD-6, adopted with the triage by
-the merge of #1487.
-
-The amendment of 2026-08-15 §1 defines the transaction costs as the fees and
-taxes on the window's buys and sells, and §2 takes them out of the "real
-return before transaction costs" as external flows. For a comparison bound
-to a view (ADR-0019), the walk counted a trade's fee as a cost of the view
-when **the cash account that paid it** was in the view. That is the wrong
-test: when only the cash account is in the view, the fee leaves the view
-inside the boundary outflow and lowers no return, and the comparison took it
-out a second time; when only the shares are in the view, the units arrive at
-the cash they cost, fee included, the fee lowers the view's return, and the
-comparison stated no cost at all.
-
-1. **A trade's fees and taxes are a transaction cost of a view when the
-   shares it bought or sold are in the view**, which is exactly when they
-   lowered the view's return. A trade wholly outside the view has none;
-   without a view every trade's costs count, as before.
-2. The contribution's "costs" ([ADR-0051](0051-contribution-analysis.html)
-   §1) are the same figure and follow the same rule, so the positions' costs
-   again sum to the walk's trade costs.
-3. **The benchmark's `costs_paid` keeps its own rule** (ADR-0046's amendment
-   of 2026-11-04: a fee counts where its cash account counts). For a trade
-   that straddles a view, the Snapshots comparison and the benchmark card can
-   therefore name different costs; one rule for both would amend ADR-0046
-   too and is the owner's to ask for.
-4. The fix moves the computation versions of the view-bound comparison and
-   the view contribution (`performance_view_analysis`,
-   `performance_view_contribution`), so no stored figure computed by the old
-   rule is served again, and the release note names the move. Unscoped
-   comparisons do not change.
-
-*Note on the record (2026-12-03, Sprint 33's build of point 4).* The fix
-moved six computation versions, not the two point 4 names, because three
-reads bound to a view are stored under the portfolio analytics with the
-view in their key: `performance_analysis` and `performance_view_analysis`
-5 to 6 (the snapshot comparison bound to a view reads the portfolio's walk
-narrowed by it), `performance_contribution` and
-`performance_view_contribution` 7 to 8 (a portfolio's contribution
-narrowed by a view), and `performance_bands` and `performance_view_bands` 3
-to 4 (a band reads its contribution's daily flows). Unscoped figures do not
-move.
+No version carries a cash target, and deleting a version leaves the view's
+cash target in place (§3).

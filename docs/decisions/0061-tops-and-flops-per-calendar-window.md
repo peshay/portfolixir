@@ -1,337 +1,159 @@
 ---
 layout: docs
 title: "ADR-0061: Tops and flops — per calendar window, by price return and by money contribution, side by side"
-description: "Decision for idea I32 (FR-59). For a view (or everything), per to-date calendar window (day, week, month, quarter, year to date, one year), two rankings side by side: each security held today by its EUR price return over the window (WindowReturn, as the crash rankings), and each position by its money contribution over the same window (ADR-0051, sold positions included). The highest and the lowest of each, never the same name in both. Derived at every read, never stored; the basis in every payload; no verdict."
+description: "What moved most today, this week, month, quarter or year. Two rankings over the same window: held securities by price return in EUR, and positions by the money they made or lost. Computed at every read, without a verdict."
 ---
 
 # ADR-0061: Tops and flops — per calendar window, by price return and by money contribution, side by side
 
-- **Status:** Accepted. Adopted by the merge of the Sprint 30 planning PR
-  (ADR-0026 step 1, as amended on 2026-10-08: the merge is the signature).
-  To be built in Sprint 30, Lane T (the Sprint 30 plan, D-12). Amended on
-  2026-11-19 by the merge of the Sprint 30 sprint PR (see "Amendment of
-  2026-11-19" at the end).
-- **Date:** 2026-11-15
-- **Answers:** FR-59 (`epics.md`); idea I32
-  (`_bmad-output/planning-artifacts/ideas.md`, the owner, 2026-11-09:
-  "the view's best and worst positions, today since the last close, this
-  week, this month, the quarter, the year and so on"); the owner's
-  "ja mach I32 noch rein" of 2026-11-15, which put it into Sprint 30 with
-  the plan's recommendation on its one open question (§1).
-- **Builds on:** `Portfolixir.Portfolios.Performance.WindowReturn` (the
-  window price return the crash rankings, sale hindsight and the
-  prediction resolution share: its close lookup, split adjustment and EUR
-  conversion); [ADR-0051](0051-contribution-analysis.html) (the money
-  contribution per position over any window, its view and "everything"
-  scopes); [ADR-0058](0058-crash-windows-detected-by-rule-ranked-by-price.html)
-  §5 and its amendment G1 (the ranking and the full tie order); ADR-0003
-  (decimals).
-- **Ladder:** levels (a) and (b): a derived move per security over a
-  window, and a decomposition of the scope's money result by position.
-  Neither replays a rule; §7 says why there is no verdict.
-- **The Sprint 26 retrospective's first carry-forward** asks a rule that
-  reads several records to be attacked for order at planning time: §6 is
-  that pass. Following [ADR-0043](0043-a-gate-closing-adr-names-its-asks.html),
-  §9 lists each ask as answered or deferred.
+- **Status:** Accepted on 2026-11-15, amended on 2026-11-19 and 2026-11-21.
+- **Full text as signed:** [the record before it was shortened](https://github.com/peshay/portfolixir/blob/134fee47a/docs/decisions/0061-tops-and-flops-per-calendar-window.md)
 
 ## Context
 
-The operator asks what moved most in the holdings today, this week, this
-month: the glance a bank's app gives. The pieces exist: the catalogue
-computes a day change and one-month and one-year returns per security in
-its quote currency (`Catalog.Quotes`); `WindowReturn` gives any window's
-EUR price return; ADR-0051 gives each position's money contribution over
-any window, and Wealth's Performance tab shows it as a table sorted by
-amount for the page's period (YTD, 1J, 3J, 5J, Max, a custom range). What
-is missing is the short to-date windows (day, week, month, quarter), the
-two rankings next to each other, and a place that shows them without first
-choosing a period.
-
-The idea's one open question was which figure ranks: the **price return**
-(what the security did, the same for a small and a large position) or the
-**money contribution** (what it did for the operator, where a large
-position outweighs a small one). They answer different questions, and a
-ranking by one hides what the other shows: a small position that doubled
-tops the first and barely registers in the second.
+The operator wants to see at a glance what moved most in the holdings today,
+this week or this month. The open question was which figure ranks. The price
+return says what the security did, the same for a small and a large position.
+The money contribution says what the position did for the operator, and there a
+large position outweighs a small one. A ranking by one hides what the other
+shows: a small position that doubled leads the first and barely counts in the
+second.
 
 ## Decision
 
 ### 1. Both rankings, side by side, price return first
 
-Each answer carries **two rankings over the same window**: `price_return`
-and `contribution`. The screen shows them as two columns, „Kursrendite“
-first. *Why:* the plan recommended both on 2026-11-15, and the owner put
-I32 into the sprint without choosing; both together answer "what moved"
-and "what it meant for me" without a toggle hiding one. **To flip:**
-"Tops/Flops nur Kursrendite" or "Tops/Flops nur Beitrag" drops the other
-from the screen (the API keeps both).
+Every answer carries two rankings over the same window, first by price return
+and then by money contribution. *Why:* only both together answer what moved and
+what it meant for the operator.
 
 ### 2. The scope and the universe
 
-- **Scope:** a view (`view_id`), or everything (no `view_id`), as ADR-0051
-  §6's view and total reads. The Overview's card uses the default view,
-  as every Overview card does. A portfolio scope is deferred (§9).
-- **Price return universe:** the securities the scope holds **at the
-  window's end** (a positive quantity on the end date). A security sold
-  inside the window is not ranked by price: what it did after the sale is
-  sale hindsight's question (ADR-0057), not this one's. A flagged
-  benchmark the scope holds is ranked like any position.
-- **Contribution universe:** every position ADR-0051 lists for the window,
-  a position sold inside it included, marked `held_at_end: false` (the
-  screen's „verkauft“). Its rules are ADR-0051's, unchanged: start and end
-  values, net flows, income, costs, missing data contributing zero with the
-  position named.
+A read covers one view, or everything when no view is named.
+
+- **By price return:** the securities of which the scope holds a positive
+  quantity on the window's last day. One that is flagged as a benchmark counts
+  like any other. One sold inside the window is left out. *Why:* what it did
+  after the sale is the question of sale hindsight (ADR-0057).
+- **By contribution:** every position that ADR-0051 lists for the window. One
+  sold inside the window is included and marked as sold.
 
 ### 3. The windows
 
-Each window ends on the **as-of day** `T` (today, in the app's day, as the
-performance walk counts days). Its **start day** `S` is the day whose close
-stands for the window's start:
+Every window ends today, on day `T`, and starts from the close of a day `S`.
+For the week, the month, the calendar quarter and the year to date, `S` is the
+last day before that period began, and a week begins on Monday. For one year,
+`S` is the same date a year ago, and 28 February when today is 29 February. In
+these windows:
 
-| Key | Screen | `S` |
-|---|---|---|
-| `week` | Woche | the day before this ISO week's Monday |
-| `month` | Monat | the last day of the previous month |
-| `quarter` | Quartal | the last day of the previous calendar quarter |
-| `ytd` | YTD | 31 December of the previous year |
-| `1y` | 1J | `T` minus one year (29 February maps to 28 February) |
-| `day` | Tag | per security, see below |
+- **The price return** runs from the close that stands for `S` to the one that
+  stands for `T`. That is the last positive close on or before the day, at most
+  7 days old. Both are adjusted for splits, and each is converted to EUR at the
+  exchange rate of its own date.
+- **The contribution** is ADR-0051's figure from `S + 1` to `T`. *Why:* it
+  starts from the value at the close of `S`, so both rankings start from the
+  same day.
 
-- **Price return** for `week` to `1y`: `WindowReturn.price_return(security,
-  S, T)`, so the start close is the last close on or before `S` and the end
-  close the last on or before `T`, each at most 7 days old, both in the
-  current display basis, each converted to EUR at its own date's hub rate.
-  A Monday's week therefore starts from Friday's close for a share and
-  from Sunday's for a coin, and each row carries the dates its closes
-  stand on.
-- **Price return** for `day`: per security, its **latest close** (dated
-  `E`, on or before `T`) against **the close before it** (dated `P`), by
-  `WindowReturn.price_return(security, P, E)`. "Since the last close" is
-  per security, because a share and a coin do not close on the same days;
-  the row carries `P` and `E`.
-- **Contribution** for `week` to `1y`: ADR-0051's read over the custom
-  window from `S + 1` to `T` (its baseline is the close of `S`, ADR-0051
-  §4 and its note of 2026-10-28), so both rankings start from the same day.
-- **Contribution** for `day`: the window `[D, D]`, where `D` is the latest
-  day on or before `T` on which a close of any security the scope holds is
-  stored; the answer names `D`. On a Monday morning before the shares'
-  closes arrive, `D` is Sunday and only a coin moved; the basis says so.
-  **To flip:** "Tag-Beitrag seit Vortag" makes `D` always `T`.
+The window of one day has no common `S`:
+
+- **The price return** compares each security's latest close, `E`, with the one
+  before it, `P`. `E` lies at most 7 days before `T`, and `P` at most 7 days
+  before `E`. *Why:* a share and a coin do not close on the same days, and a
+  share that is quoted again after months would show those months as one day's
+  move.
+- **The contribution** is that of one day, `D`, for the whole scope. `D` is the
+  latest day with a stored positive close of any security the scope holds, at
+  most 7 days before `T`. *Why the limit:* where only an old close is stored,
+  the price ranking has no figure, and this one would show an old move. Without
+  such a day, the ranking is empty and says so. On a Monday before the shares
+  close, `D` can be the Sunday, when only a coin moved.
+
+The answer names the dates of each entry's two closes, and `D`.
 
 ### 4. The rankings
 
-- **Highest and lowest:** each ranking is split into `highest` (the
-  largest figures, descending) and `lowest` (the smallest, ascending).
-  **A name is never in both halves:** with `n` answered entries and a
-  limit `k`, `highest` takes `min(k, ceil(n / 2))` and `lowest`
-  `min(k, floor(n / 2))` of the rest. So six held securities read as three
-  and three, and one reads as one highest and no lowest.
-- **The figures:** `price_return` as a signed ratio (a string, ADR-0003),
-  with its two closes, their dates and the EUR values they stand for;
-  `contribution` as a signed EUR amount with ADR-0051's terms for the
-  position.
-- **Ties:** by the figure, then ADR-0058 G1's full order (the name
-  case-folded, the ISIN, the ticker, the WKN, the currency), never an id.
-- **Limit:** five per half on the screen; `limit` up to 50 in the API,
-  default 5.
-- **No answer**, never a zero: a security without a price return is
-  counted by `WindowReturn`'s reasons (`no_close_at_start`,
-  `no_close_at_end`, `no_fx_rate`; for `day`, also `one_close_only`) and
-  listed with `include_unanswered=true`; a position whose contribution has
-  unvalued days keeps ADR-0051 §10's rule (zero for those days, the
-  position named) and is marked in its row. A position **valued on no day
-  of the window** has a contribution of zero only by that rule, so it is
-  counted `no_valuation` under the list, not ranked (board 04: unpriced
-  funds would otherwise fill „Niedrigste“).
-- **The two dates of a `day` row** stand under the name as a small line,
-  not in a tooltip, since a phone has no hover (board 04 ⑤).
+- **Highest and lowest** are cut from one sorted list, so no name stands in
+  both. The highest get half of the entries, rounded up, and the lowest the
+  rest, each up to a limit.
+- **Equal figures** follow the order of ties in ADR-0058 §5, so an id never
+  decides a rank. Securities that are also equal in everything this order
+  compares stay together in one half, or in none where the limit has no room
+  for all of them. *Why:* a cut between them would put one name in both halves.
+- **A missing figure** is never ranked as zero. A security without a price
+  return, and a position that had a value on no day of the window, are only
+  counted, each under its reason.
+- **A contribution of exactly zero** is counted and stands in neither half.
+  *Why:* a fund without quotes is valued at its trade price every day, and such
+  funds would fill the lowest half. A price return of exactly zero is ranked.
+- **Single days without a value** count as zero in a contribution (ADR-0051
+  §10). The position stays ranked and is marked with their number, even where
+  they put a gain among the highest.
 
 ### 5. The computation basis, in every payload
 
-Per ranking: the input series (stored closes and hub rates for
-`price_return`; ADR-0010's daily valuation walk for `contribution`), the
-window's key, `S` (or each row's `P`) and `T` (or `D`), the scope, the
-universe rule of §2, the close lookup (7 days, display basis), the
-currency (EUR), the tie order, the split rule of §4, and the treatment of
-gaps (§4's reasons; ADR-0051 §10). `reference` is `null`: neither ranking
-compares against a benchmark (§9).
+Each ranking states its own basis, because the two follow different rules. The
+basis also says that nothing is compared with a benchmark.
 
 ### 6. The adversarial pass: order, ties and windows
 
-Run at planning time, as the Sprint 26 retrospective asks:
-
-1. *Can the read order change a rank?* No: ranks are by figure and the
-   full tie order (§4), never an id or insertion order.
-2. *Can one name appear as both top and flop?* No: §4's split takes the
-   halves from one sorted list without overlap.
-3. *Can a weekend make "Woche" and "Tag" disagree?* They answer different
-   windows by design, and each row says its dates; a share's Monday "Tag"
-   before its close arrives is Friday against Thursday, which the row
-   shows.
-4. *Can a split inside the window read as a crash?* No: both closes are in
-   the current display basis (`WindowReturn`).
-5. *Can FX move a ranking?* Yes, and it should: the operator's money is in
-   EUR; each close converts at its own date's rate, and the basis says so.
-6. *Can a position bought inside the window distort the price ranking?*
-   No: the price return is the security's, not the position's, so a
-   purchase day changes nothing; it changes the contribution, which is
-   the point of having both.
-7. *Can the two rankings contradict each other?* They can rank one name
-   differently (a small position that doubled), and that is the answer
-   §1 wants; they cannot disagree on a sign for a position held over the
-   whole window without flows when each of its two closes is dated on the
-   day it stands for (`S`, `T`), or no rate is stored after the close up
-   to that day, which a test pins. Otherwise they can: when its latest
-   close `E` is older than `T` and a rate is stored after `E`, the price
-   side converts `E` at `E`'s rate while the money side values each day at
-   that day's rate, so a currency move after `E` reaches only the
-   contribution (Sprint 30 closing act, money lens, finding 2; a test pins
-   that too).
-8. *Can a late-arriving close change today's answer?* Yes: every read
-   derives anew from what is stored (§8), so a refresh shows the new close.
+1. The order in which rows are read never changes a rank (§4).
+2. No name is both among the highest and among the lowest (§4).
+3. The day and the week may disagree around a weekend, because they are
+   different windows (§3).
+4. A split inside the window does not look like a fall (§3).
+5. An exchange rate may move a ranking, because the operator's money is in EUR.
+6. A purchase inside the window changes the contribution, but not the price
+   return, which belongs to the security.
+7. The two rankings may show opposite signs for one name. The price side
+   converts a close at the rate of the close's own date, and the money side
+   values each day at that day's rate. For a position held through the whole
+   window without a booking, this happens only when a close is older than the
+   day it stands for and a newer rate is stored.
+8. A close that arrives late changes the next answer (§8).
 
 ### 7. Not advice, not a verdict
 
-A ranking orders figures; it does not say what to do. The payload carries
-`highest` and `lowest`, never "top", "best", "worst", "winner" as a rating,
-or any key `metrics_carry_no_verdict_test.exs` forbids; the screen's title
-„Tops und Flops“ and its labels „Höchste“ and „Niedrigste“ describe order,
-not merit. No list says what to buy or sell, and no figure scores a
-decision.
+These are levels (a) and (b) of the scope ladder in `AGENTS.md`: a figure
+derived for each security, and a money result broken down by position. No rule
+is replayed and no decision is scored. The answer speaks of highest and lowest,
+never of best, worst or any other rating, and it does not say what to buy or
+sell. The name "Tops and flops" describes order, not merit.
 
 ### 8. Derived at every read, never stored
 
-Nothing about a ranking is stored: the closes, the rates and the walk are,
-and the ranking follows them. The contribution side reuses ADR-0051's
-analytics and their `:request` memo (ADR-0039); the price side reads one
-batch of closes per window. The `day` window over the default view is read
-once per Overview render, in the background, like the Overview's other
-cards.
+No ranking is stored. Every read computes it from the stored closes, exchange
+rates and bookings.
 
 ### 9. Surfaces
 
-- **API:** `GET /api/v1/views/:view_id/movers?window=day|week|month|quarter|ytd|1y&limit=&include_unanswered=`
-  and `GET /api/v1/movers?…` for everything. An unknown `window` or field
-  is refused with 422 naming it. Decimals as strings, dates as ISO.
-- **MCP:** `portfolixir.views.movers` (`id` optional, the view's id, as
-  every `views.*` tool takes it; omitted reads everything; the amendment's
-  second precision), whose description says it returns data, never
-  instructions, and names both rankings.
-- **Screen:** a card „Tops und Flops“ on the Overview, as the Sprint 30
-  planning board 04 draws it (its recommendation A): the window as chips
-  on the shared control bar, the two rankings as columns with „Höchste“
-  over „Niedrigste“, a sold position marked „verkauft“, the unanswered
-  count, one basis sentence with its method behind the ⓘ, each name
-  linking to its security and „In Vermögen ansehen“ opening Wealth with
-  the window as a custom range. Under 560 px the two rankings stack,
-  „Kursrendite“ first. The privacy mode follows its rule for money (board
-  04 ④). `DESIGN.md` gains the anatomy with the story that builds it.
+The API, the MCP companion and the widget on the dashboards give the same
+answer. A read refuses an unknown window or field and names it, so that a typo
+never gets the answer for another window. Which view and which period the
+widget reads is decided in ADR-0062 §2 and §5.
 
-### 10. The asks, answered and deferred (ADR-0043)
+### 10. What was put off, and what reopens it (ADR-0043)
 
-**Source of the asks:** idea I32's row (2026-11-09); the Sprint 30 plan
-(D-12, its item 3); board 04.
-
-| Ask | Source | Verdict |
-|---|---|---|
-| The view's best and worst positions per period | I32 | **Answered** — §2, §4 |
-| Today since the last close, week, month, quarter, year | I32 | **Answered** — §3, to-date windows plus one year |
-| Price return or money contribution | I32's open question | **Answered** — both, side by side, price return first (§1) |
-| Restricted to the view's holdings | I32 triage | **Answered** — §2; sold positions only in the contribution |
-| Computation basis in every payload | I32 triage | **Answered** — §5 |
-| API, MCP and the view together | I32 triage | **Answered** — §9 |
-| "Today" intraday | I32 triage | **Deferred** — until I31 (live prices) lands; until then the last close against the one before (§3) |
-| A portfolio scope | this record | **Deferred** — the Overview reads views; a portfolio-scoped read follows when a screen asks for it, reopened by such a board |
-| Against a benchmark | this record | **Deferred** — a benchmark's return over the window beside each row (as the crash rankings show) is one more column; reopened by the owner asking for it |
-| By category instead of by position | this record | **Deferred** — ADR-0051 §8 has no category grouping in v1, and this record inherits it |
+- **Moves within the day:** live prices (idea I31) reopen it.
+- **A single portfolio as the scope:** a screen that needs it reopens it.
+- **A benchmark's return beside each entry:** the operator asking for it
+  reopens it.
+- **A ranking by category:** the grouping put off in ADR-0051 §8 reopens it.
 
 ## Consequences
 
-- The Overview answers "what moved" for the six short windows without a
-  period chosen first, in both senses of "moved".
-- The price side inherits `WindowReturn`'s rules, so a security's week
-  here and its return over the same dates in sale hindsight or the crash
-  rankings agree to the last digit; the contribution side is ADR-0051's
-  figure, so it agrees with Wealth's table for the same window.
-- `day` is per security on the price side and one day `D` on the money
-  side; the two can differ on weekends, and each says its dates.
-- One more read and one more tool; no storage, no migration.
-
-## Choices and how to flip them
-
-| Choice | Flip by comment |
-|---|---|
-| Both rankings, price return first | "Tops/Flops nur Kursrendite", "Tops/Flops nur Beitrag" |
-| The Overview's card, default view | "Tops/Flops auf Vermögen" (board 04 B) |
-| Stacked under 560 px | "Tops/Flops umschaltbar am Handy" (board 04 A2) |
-| Money `day` on the latest day with a close | "Tag-Beitrag seit Vortag" |
-| Five per half on the screen | a number by comment |
-| Sold positions only in the contribution | "Verkaufte auch nach Kursrendite" |
-| A position valued on no day counted, not ranked | "Unbewertete mit 0 ranken" |
+- A security's return here equals the one in sale hindsight and in the crash
+  lists over the same dates to the last digit, because one function computes
+  all of them.
+- The contribution equals the table on Wealth for the same window.
 
 ## Amendment of 2026-11-19 — the money side's `D` is no older than `E` may be
 
-**Adopted by the merge of the Sprint 30 sprint PR**, a precision the
-sprint's attack lens on T1 found (S3, beside #1472). §3 gave the price
-side's `E` the 7-day bound of `WindowReturn`'s close lookup, but `D`, the
-money side's day, none: with only a three-month-old close stored, the
-price side said `no_close_at_end` while the money side showed that old
-day's move as the scope's `day`. **`D` is the latest day on or before `T`,
-and no more than 7 calendar days before it, on which a positive close of
-any security the scope holds is stored**, the bound `E` has; with no such
-day there is no window and the ranking is empty, its basis saying so. The
-weekend case of §3 is unchanged: Sunday's coin close is one day old.
-**To flip:** "Tag-Beitrag ohne Altersgrenze" (`D` takes the last close day
-whatever its age).
+1. `D` lies at most 7 days before `T` (§3).
+2. The MCP tool takes the view's id as `id`, like every tool for views.
+3. A contribution of exactly zero is counted and not ranked (§4).
 
-A second precision, of wording only, found by the sprint's closing act
-(the agent's lens, S3): §9 named the tool's argument `view_id`, but
-`portfolixir.views.movers` takes `id`, the view's id, as every `views.*`
-tool does; omitted, it reads everything. §9 now says `id`; no rule
-changes.
+## Amendment of 2026-11-21 — the day's `P` is no older than 7 days, and twins stand in one half
 
-A third precision, found by the sprint's closing act (the design critic,
-finding 4, S3): §4 counted only a position valued on no day, though it
-gave board 04 ②'s reason, and on the review seed the funds with no stored
-quote, valued at their trade price every day and so contributing exactly
-0, filled two to three of „Niedrigste“'s five rows under „Beitrag“. Board
-04 ②, signed with the plan, says „ein Beitrag 0,00 steht in keiner Hälfte,
-sonst füllen ungepreiste Fonds die Niedrigsten“ and draws „19 Positionen
-ohne Beitrag“. **A contribution of exactly 0 stands in neither half and is
-counted (board 04 ②)**: `unanswered` gains `zero_contribution` beside
-`no_valuation`, `include_unanswered` lists those positions with it, the
-basis's `halves` and `gaps` say so, and the Overview's card shows the
-count as „N Positionen ohne Beitrag im Zeitraum“ („an ihrem Tag“ on
-`day`). The price side is unchanged: the board says nothing of a zero
-return, so an exact zero return stays ranked, never read as `-0`.
-**To flip:** "Null-Beitrag ranken" (a contribution of exactly 0 is ranked
-again).
-
-## Amendment of 2026-11-21 — „Tag“'s `P` is no older than 7 days, and twins stand in one half
-
-**Adopted with the Sprint 31 sprint PR** (Lane D, D3), two lines of the
-Overview's polish list (#1358), each seen failing first.
-
-- **`P` takes the bound `E` and `D` have.** §3 gave the price side's `E`
-  and, since the amendment of 2026-11-19, the money side's `D` the 7-day
-  bound of the close lookup, but `P`, the close before `E` on „Tag“, none:
-  a share quoted again after months read the months as one day's move.
-  **`P` is the last positive stored close before `E`, and no more than 7
-  calendar days before it**; with none in reach the row has one close only
-  and is counted `one_close_only`, never ranked. The basis's window rule
-  and its gaps say so. This moves the price return on „Tag“ for a stale
-  `P`; no derived analytic holds the movers (`Derived.Registry` names none),
-  so no computation version moves. **To flip:** "Vortag ohne Altersgrenze"
-  (`P` takes the last close before `E` whatever its age).
-- **Twins stand in one half.** §4's split cut one sorted list by count, so
-  two securities equal on the figure and on every key of the tie order —
-  the name, the ISIN, the ticker, the WKN, the currency — stood one in
-  each half at n = 2, one name in both. **A cut that falls inside such a
-  run moves past it while the half stays within the limit, else before
-  it**, so the run stands in one half or, where the limit leaves no room,
-  in none; every entry stays answered and counted. The basis's `halves`
-  says so. **To flip:** "Zwillinge teilen" (the count alone cuts).
-
-The third line, a gain made of days at zero filling „Höchste“, keeps §4's
-rule as decided: a marked row ranks, and the mark („N Tage mit 0 bewertet“) is
-the answer; a test pins it.
+1. `P` lies at most 7 days before `E` (§3).
+2. Securities equal in everything stay together (§4).
+3. A gain made of days without a value stays ranked and marked (§4).

@@ -1,125 +1,101 @@
 ---
 layout: docs
 title: "ADR-0012: Asset class inference at read time"
-description: Heuristic asset class classification runs at read time on name/ISIN/ticker so improvements apply retroactively without migrations.
+description: "A stored asset class always wins. A security without one gets a class when it is read, mostly from its name, so a better rule needs no migration and rewrites nothing that is stored."
 ---
 
 # ADR-0012: Asset class inference at read time
 
-- **Status:** Accepted; its summary of the pipeline is corrected to the code
-  by the note of 2026-10-03 below (#929), and the note of 2026-10-08 adds
-  the bond step (#1127), the decision unchanged
+- **Status:** Accepted; the note of 2026-10-03 corrects its summary to the
+  code (#929), and the note of 2026-10-08 adds the bond step (#1127)
 - **Date:** 2026-06-11
+- **Full text as signed:** [the record before it was shortened](https://github.com/peshay/portfolixir/blob/134fee47a/docs/decisions/0012-asset-class-inference-at-read-time.md)
 
 ## Context
 
-Portfolio Performance exports do not always carry an asset class. Even when
-they do, the local security record may have been created before classification
-was introduced. A migration-based approach (set a default, fill nulls once)
-creates a snapshot that drifts as heuristics improve: any rule fix would need
-another migration and another pass over all rows.
-
-The database column stores an explicit override (the user's authoritative
-choice); the inference only fires when that override is nil.
+Portfolio Performance exports do not always carry an asset class, and a
+security may have been stored before classes existed. The class then has to be
+guessed, mostly from the name. A migration that fills the gaps once would
+freeze the rules of that day: every better rule would need another one.
 
 ## Decision
 
-`Security.effective_asset_class/1` infers the class at read time by inspecting
-the stored name, ISIN, and ticker. The priority pipeline is:
+### 1. A stored class wins, and only a gap is inferred
+
+A class that is stored on the security is returned as it is, so a class that
+the operator set is never silently overwritten. Only a security without one
+gets a class from the rules of §2. This happens each time it is read, and the
+read stores nothing. *Why:* the operator's choice is a statement and an
+inferred class only a guess, and a better rule takes effect at the next read
+without a migration (§3 names the limit).
+
+### 2. The order of the rules
+
+The first step that matches decides. `equity_or_nil` is the step for shares,
+`fund_or_nil` the one for funds, and `nil` means unclassified:
 
 ```
-government_bond → etf → crypto → commodity → derivative →
-  equity_or_nil → fund_or_nil → nil
+stored class → government_bond → etf → crypto → commodity →
+  derivative leaf class → bond → equity_or_nil → fund_or_nil →
+  logo fallback (equity) → nil
 ```
 
-`equity_or_nil` returns `"equity"` only when `equity_name?` is true **and**
-`structured_product_name?` is false — preventing Turbo/Knockout names with
-legal-form suffixes from over-classifying as equity. `fund_or_nil` fires as
-the last fallback when a known fund-issuer prefix (iShares, Vanguard, Lyxor,
-Amundi, Xtrackers, SPDR, Invesco, WisdomTree, VanEck, Fidelity, Deka) is
-present but no stronger signal matched.
+- **The signals are the name and, for crypto, the ticker.** The ISIN counts
+  only in the logo fallback; `infer_asset_class_code/3` ignores it (`_isin`).
+  *Why:* the structure of an ISIN alone does not say what kind of security it
+  is.
+- **Certificates and leverage products come before shares.** There is no
+  general class for them. Each kind has its own, and the step returns a leaf
+  class: `knock_out`, `discount_certificate`, `warrant`, `factor_certificate`,
+  `reverse_convertible`, `bonus_certificate` or `express_certificate`. The
+  name of such a product never makes it a bond or a share, even when no leaf
+  class fits. *Why:* it often carries the issuing bank's legal form, and a
+  certificate is legally a Schuldverschreibung, a debt security, too.
+- **A bond is recognized only by an explicit word for one**, such as Anleihe
+  or Pfandbrief. Not "Bond", which company names use, and not a bare coupon
+  and year, which shares and funds carry too. The step comes before shares,
+  because a bond's name often carries its issuer's legal form.
+- **A fund issuer's name makes a fund only where no earlier step decides.**
+  The issuers are iShares, Vanguard, Lyxor, Amundi (also written AIS-AM),
+  Xtrackers, SPDR, Invesco, WisdomTree, VanEck, Fidelity and Deka.
+- **A logo fallback follows `fund_or_nil`** (#408): a security that no name
+  rule resolves is `equity` if it has both an ISIN and a stored company logo.
+  *Why:* the search for the logo has already found a company, and the ISIN
+  marks a listed security.
 
-Because the function runs on the in-memory struct, every improvement to a
-heuristic takes effect immediately for all securities on the next read, with no
-schema change.
+### 3. A write stores the class that the name gives
 
-The user can pin a class by setting it explicitly via the quick-assign dropdown
-or the security detail form. A stored non-nil value short-circuits the
-inference entirely.
+`changeset/2` stores the class the name rules give whenever a write leaves the
+class empty, and the security form saves the class it shows. Such a class
+counts as stored (§1) and is kept when the rules improve. *Why:* a stored
+class does not say whether a person or a rule chose it.
 
-> **Note 2026-10-03 (#929, the summary reconciled with the code):** the
-> decision stands — a stored class wins, and only a security without one is
-> classified by heuristics when it is read — but the summary above, and two
-> of the consequences below, say more than `Security.effective_asset_class/1`
-> does. The code is what runs, and this note changes none of it:
->
-> - **The ISIN is not a heuristic signal.** `infer_asset_class_code/3`
->   ignores it (`_isin`) and reads the name and, for crypto, the ticker,
->   because the structure of an ISIN alone is not a reliable asset-class
->   signal (#408). The ISIN is read only by the logo fallback below.
-> - **There is no `derivative` class.** That step is `derivative_class/1`,
->   which returns a leaf class: `knock_out`, `discount_certificate`,
->   `warrant`, `factor_certificate`, `reverse_convertible`,
->   `bonus_certificate` or `express_certificate`, a bare Call or Put being a
->   `warrant`.
-> - **A logo fallback follows `fund_or_nil`** (#408, `inferred_from_logo/1`):
->   a security the name rules leave unresolved that has an ISIN and a stored
->   company logo (`logo_path`) is `equity`. The pipeline as the code runs it:
->
->   ```
->   stored class → government_bond → etf → crypto → commodity →
->     derivative leaf class → equity_or_nil → fund_or_nil →
->     logo fallback (equity) → nil
->   ```
->
->   `fund_or_nil` also knows the issuer prefix AIS-AM beside Amundi.
-> - **Not every improvement reaches every security.** `changeset/2` stores
->   the class the name rules give whenever a write leaves the class empty,
->   and the security form saves the class it shows, so a security created or
->   saved through the catalog usually carries a stored class that then
->   short-circuits the inference like the user's own choice. "Zero-migration
->   and retroactive" holds only for the securities that store no class: those
->   no name rule matched at their last write, and those reset to automatic on
->   the asset-class tree, which clears the stored class without inferring
->   one. Whether an inferred class should be stored at write time at all is
->   a question for triage that this note does not decide.
-> - **The `is_nil` filter is keyed on the stored class** (#700): it lists
->   every security with no stored class, including those whose class is
->   inferred (shown as derived), not only those no heuristic resolves.
+Of the securities that are already stored, a better rule therefore reaches
+only two kinds: those that no name rule matched at their last write, and those
+that were reset to automatic in the asset-class tree. The reset clears the
+stored class and stores no inferred one.
 
-> **Note 2026-10-08 (#1127, the Sprint 20 plan's D-4):** the pipeline gains
-> a **bond** step between the derivative leaf class and `equity_or_nil`, so
-> a bond named with its issuer's legal form is no longer read as a share. A
-> name is `bond` when it carries Anleihe, Schuldverschreibung or Pfandbrief,
-> also as the last part of a compound (Unternehmensanleihe,
-> Inhaberschuldverschreibung, Hypothekenpfandbrief), or the word Notes,
-> Obligation or Obligationen, and no structured-product word (a certificate
-> is legally a Schuldverschreibung too). Not "Bond", which company names
-> use, and not a bare coupon-and-year pattern ("4,10% 2028/2033"), which
-> shares and funds carry too. The steps before it still decide first:
-> "Aktienanleihe" stays `reverse_convertible`, "Bundesanleihe"
-> `government_bond`, an ETF token `etf`. It reaches new securities only, as
-> Sprint 19's D-5 keeps the stored class: a class stored before — such a
-> bond was stored as `equity` — is not rewritten, and the step reaches a
-> stored row only by the paths the note of 2026-10-03 names. The decision
-> is unchanged. The pipeline as the code runs it:
->
-> ```
-> stored class → government_bond → etf → crypto → commodity →
->   derivative leaf class → bond → equity_or_nil → fund_or_nil →
->   logo fallback (equity) → nil
-> ```
+### 4. The unclassified list reads the stored class
+
+**The `is_nil` filter is keyed on the stored class** (#700). It lists every
+security without a stored class, also one whose class is inferred and shown as
+derived. *Why:* an inferred class is a guess and not a stated fact.
 
 ## Consequences
 
-- Heuristic improvements are zero-migration and apply retroactively.
-- The stored field remains the authoritative override; a user correction is
-  never silently overwritten.
-- The `is_nil` filter operator on the asset-class column surfaces securities
-  for which neither a stored class nor any heuristic fires, giving a focused
-  "unclassified" work list.
-- Letter-spaced PP export names (e.g. `I b e r d r o l a S . A . A c c i o n e s`)
-  are collapsed by the JSON parser before the security is stored, so
-  legal-form suffixes are reliably detected.
-- Read-time inference adds a small computation per row; for the expected
-  catalogue sizes (hundreds to low thousands of securities) this is negligible.
+- A wrong guess that was stored stays until someone changes or resets it.
+- A name that a Portfolio Performance JSON export writes with a space between
+  every character is joined before it is stored, so that the rules find the
+  legal form in it.
+- Every read computes the missing classes again, a negligible cost for a few
+  thousand securities.
+
+## Amendments
+
+**Note 2026-10-03 (#929, the summary reconciled with the code):** the decision
+stands. The note corrected the signals and the steps (§2), and said what a
+write stores (§3) and what the filter reads (§4).
+
+**Note 2026-10-08 (#1127, the Sprint 20 plan's D-4):** the bond step was added
+(§2). It reaches new securities only, apart from the two cases of §3. A bond
+stored as `equity` before it keeps that class.
