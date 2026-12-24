@@ -1,568 +1,606 @@
 defmodule PortfolixirWeb.Components.SecurityChartTest do
+  # The shared line chart (ADR-0022): where it places a series and its trades,
+  # what its axes print and where they start, and the payload it hands to the
+  # crosshair hook. What the hook does with it is
+  # test/browser/security_page_test.exs, the gutter's layout
+  # test/browser/chart_language_test.exs. Every date and figure is invented.
   use ExUnit.Case, async: true
 
-  import Phoenix.LiveViewTest
+  import Phoenix.LiveViewTest, only: [render_component: 2]
+
+  import PortfolixirWeb.PageHelpers,
+    only: [attribute: 3, document: 1, node!: 2, text: 2, texts: 2]
 
   alias PortfolixirWeb.Components.SecurityChart
+  alias PortfolixirWeb.PrivacyMode
 
-  defp render_chart(assigns) do
-    render_component(&SecurityChart.chart/1, assigns)
-  end
+  # The plot of the axis in the SVG, in units of its viewBox.
+  @left 56.0
+  @right 936.0
+  @top 16.0
+  @foot 292.0
 
-  defp quote_fixture(date, close) do
-    %{date: date, close: Decimal.new(close)}
-  end
-
-  defp default_assigns(overrides) do
-    Map.merge(
-      %{
-        quotes: [],
-        transactions: [],
-        log_scale?: false,
-        show_transactions?: true,
-        currency_code: "USD"
-      },
-      Map.new(overrides)
-    )
-  end
-
-  test "renders an empty-state SVG when no quotes are present" do
-    cost = %{
-      class: "chart-cost-basis",
-      label: "Cost basis",
-      points: [%{date: ~D[2026-05-13], value: 100.0}]
-    }
-
-    html = render_chart(default_assigns(quotes: [], overlays: [cost]))
-    assert html =~ "no-quotes"
-    refute html =~ "polyline"
-  end
-
-  # User story (S35 closing act, on F1's surface):
-  # As the operator whose average cost lies below every quote of the range,
-  # I want the value axis to reach down to it,
-  # so that the line I switched on is inside the chart.
-  #
-  # Acceptance criteria:
-  # - A line at 40 under closes from 60 to 70 lies inside the plot, below the
-  #   lowest close, when it may widen the range.
-  test "a line below every quote widens the value axis and stays inside the plot" do
-    quotes =
-      for {date, close} <- [
-            {~D[2026-05-13], "60"},
-            {~D[2026-05-14], "65"},
-            {~D[2026-05-15], "70"}
-          ],
-          do: quote_fixture(date, close)
-
-    line = %{
-      class: "chart-cost-basis",
-      label: "Cost basis",
-      points: [%{date: ~D[2026-05-13], value: 40.0}, %{date: ~D[2026-05-15], value: 40.0}]
-    }
-
-    html =
-      render_chart(
-        default_assigns(quotes: quotes, overlays: [line], overlays_extend_range?: true)
-      )
-
-    ys = fn class ->
-      [points] = html |> Floki.parse_fragment!() |> Floki.attribute("polyline.#{class}", "points")
-      for point <- String.split(points), do: point |> String.split(",") |> List.last()
+  # `closes` on consecutive days, or `{date, close}` pairs.
+  defp series(closes) do
+    for {close, number} <- Enum.with_index(closes) do
+      case close do
+        {%Date{} = date, close} -> %{date: date, close: Decimal.new(close)}
+        close -> %{date: Date.add(~D[2026-03-02], number), close: Decimal.new(close)}
+      end
     end
-
-    [lowest_close | _] = ys.("quote-line")
-    assert [level, level] = ys.("chart-cost-basis")
-    assert String.to_float(level) > String.to_float(lowest_close)
-    assert String.to_float(level) <= 332.0
   end
 
-  test "renders an area-fill path under the line" do
-    quotes = [
-      quote_fixture(~D[2026-05-13], "100"),
-      quote_fixture(~D[2026-05-14], "110"),
-      quote_fixture(~D[2026-05-15], "120")
-    ]
-
-    html = render_chart(default_assigns(quotes: quotes))
-
-    # quote-area path renders as <path class="quote-area" d="M..."> and the
-    # area closes back to the X axis with `Z`.
-    assert html =~ ~s(class="quote-area")
-    assert html =~ "Z\""
+  defp chart(closes, opts \\ []) do
+    assigns = %{quotes: series(closes), transactions: [], currency_code: "EUR"}
+    render_component(&SecurityChart.chart/1, Map.merge(assigns, Map.new(opts)))
   end
 
-  test "applies an is-log class when log_scale? is true" do
-    quotes = [
-      quote_fixture(~D[2026-05-13], "100"),
-      quote_fixture(~D[2026-05-15], "110")
-    ]
+  defp trade(type, date, quantity, price),
+    do: %{type: type, date: date, quantity: Decimal.new(quantity), price: Decimal.new(price)}
 
-    html = render_chart(default_assigns(quotes: quotes, log_scale?: true))
-    assert html =~ "is-log"
+  defp in_locale(locale, fun), do: Gettext.with_locale(PortfolixirWeb.Gettext, locale, fun)
+
+  defp payload(html) do
+    html |> node!("script[data-chart-payload]") |> Floki.text(js: true) |> Jason.decode!()
   end
 
-  test "draws a buy marker at the close on the transaction date" do
-    quotes = [quote_fixture(~D[2026-05-15], "100")]
+  # What the tooltip reads for each point, and what for each trade.
+  defp shown(html), do: for(point <- payload(html)["points"], do: Enum.at(point, 1))
+  defp trades(html), do: for(trade <- payload(html)["txs"], do: trade["label"])
 
-    transactions = [
-      %{date: ~D[2026-05-15], type: "buy", quantity: Decimal.new("1"), price: Decimal.new("100")}
-    ]
-
-    html = render_chart(default_assigns(quotes: quotes, transactions: transactions))
-
-    assert html =~ ~s(class="tx-marker tx-buy")
+  # The points of the polyline of `class`, as `{x, y}`.
+  defp line(html, class) do
+    for point <- html |> attribute("polyline.#{class}", "points") |> String.split() do
+      [x, y] = String.split(point, ",")
+      {String.to_float(x), String.to_float(y)}
+    end
   end
 
-  # User story:
-  # As a local portfolio maintainer opening a security detail chart,
-  # I want the chart renderer to tolerate legacy numeric values,
-  # so that a stale or imported row cannot crash the page with
-  # `Decimal.to_string/2`.
-  #
-  # Acceptance criteria:
-  # - Numeric quote closes render without raising.
-  # - Numeric transaction quantity and price render in the payload.
-  # - No persisted financial value is converted to float by this test; this
-  #   only guards the view boundary.
-  test "renders legacy numeric quote and transaction values without crashing" do
-    quotes = [
-      %{date: ~D[2026-05-14], close: 99.5},
-      %{date: ~D[2026-05-15], close: 100.25}
-    ]
-
-    transactions = [
-      %{date: ~D[2026-05-15], type: "buy", quantity: 1, price: 100.25}
-    ]
-
-    html = render_chart(default_assigns(quotes: quotes, transactions: transactions))
-
-    assert html =~ ~s(class="tx-marker tx-buy")
-    assert html =~ "100.25"
+  # The corners of each trade's triangle, its apex first.
+  defp markers(html) do
+    for path <- html |> document() |> Floki.attribute("path.tx-marker", "d") do
+      for [_, x, y] <- Regex.scan(~r/([\d.]+),([\d.]+)/, path),
+          do: {String.to_float(x), String.to_float(y)}
+    end
   end
 
-  # User story:
-  # As a local portfolio maintainer with dividend history,
-  # I want the price chart to ignore non-trade ledger entries,
-  # so that opening the chart tab cannot crash on a transaction without a
-  # unit price.
-  #
-  # Acceptance criteria:
-  # - A dividend row with nil quantity and nil price does not raise.
-  # - The chart still renders the price line.
-  # - No dividend marker is emitted because only buy/sell markers belong in
-  #   the price chart.
-  test "ignores non-trade transactions without unit prices" do
-    quotes = [quote_fixture(~D[2026-05-15], "100")]
+  defp values(html), do: texts(html, "g.chart-axis-labels text.chart-axis-y")
+  defp dates(html), do: texts(html, "g.chart-axis-labels text.chart-axis-x")
 
-    transactions = [
-      %{date: ~D[2026-05-15], type: "dividend", quantity: nil, price: nil}
-    ]
+  # Two renders differ in the chart's random id alone.
+  defp without_id(html), do: String.replace(html, ~r/chart-[0-9a-f]{12}/, "chart-ID")
 
-    html = render_chart(default_assigns(quotes: quotes, transactions: transactions))
-
-    assert html =~ ~s(class="quote-line")
-    refute html =~ "tx-dividend"
-  end
-
-  test "positions quote points by calendar date so markers stay aligned" do
+  describe "the series" do
     # User story:
     # As a local portfolio maintainer,
-    # I want a transaction marker on day N to land on the price line on day N,
-    # so weekends/holidays in the quote history don't make the chart lie.
+    # I want a day to stand at one place of the chart, for the price line, the
+    # crosshair and a trade's marker alike,
+    # so that weekends and holidays in the quote history do not make the chart
+    # lie.
     #
-    # The chart used to space points by index, so Fri/Mon/Tue (span 4 days)
-    # rendered Mon at 50% width while a Mon transaction marker landed at
-    # 75%. Both should land at 75% now.
-    quotes = [
-      quote_fixture(~D[2026-05-08], "100"),
-      quote_fixture(~D[2026-05-11], "104"),
-      quote_fixture(~D[2026-05-12], "108")
-    ]
+    # Acceptance criteria (a row each):
+    # - Friday, Monday and Tuesday span four days: Monday stands at three
+    #   quarters of the plot.
+    # - A single day stands at the plot's left end.
+    # - The area under the line closes at the plot's foot.
+    test "a day stands at one place, on the line, for the crosshair and under a trade" do
+      monday = ~D[2026-05-11]
+      three_quarters = @left + 0.75 * (@right - @left)
 
-    transactions = [
-      %{date: ~D[2026-05-11], type: "buy", quantity: Decimal.new("1"), price: Decimal.new("104")}
-    ]
+      for {row, closes, xs, trade_x} <- [
+            {"over a weekend",
+             [{~D[2026-05-08], "100"}, {monday, "104"}, {~D[2026-05-12], "108"}],
+             [@left, three_quarters, @right], three_quarters},
+            {"a single day", [{monday, "104"}], [@left], @left}
+          ] do
+        html = chart(closes, transactions: [trade("buy", monday, "1", "104")])
+        line = line(html, "quote-line")
 
-    html = render_chart(default_assigns(quotes: quotes, transactions: transactions))
+        assert for({x, _y} <- line, do: x) == xs, row
 
-    # The marker path is apex-first, so the apex x is the anchor x.
-    marker_cx = Regex.run(~r/tx-marker tx-buy"\s+d="M([0-9.]+),/, html) |> Enum.at(1)
+        assert for([_iso, _shown, x, y, _date] <- payload(html)["points"], do: {x, y}) == line,
+               row
 
-    # Polyline points are space-separated "x,y" pairs. The Monday point is
-    # the second one; its x must match the marker's cx.
-    points_attr = Regex.run(~r/<polyline[^>]*points="([^"]+)"/, html) |> Enum.at(1)
-    [_first, monday, _last] = String.split(points_attr, " ", trim: true)
-    [monday_x, _y] = String.split(monday, ",")
+        assert [[{^trade_x, _apex}, _, _]] = markers(html)
+        assert [%{"x" => ^trade_x}] = payload(html)["txs"]
 
-    assert marker_cx == monday_x
-  end
-
-  test "draws a sell marker for sell transactions" do
-    quotes = [quote_fixture(~D[2026-05-15], "100")]
-
-    transactions = [
-      %{date: ~D[2026-05-15], type: "sell", quantity: Decimal.new("1"), price: Decimal.new("100")}
-    ]
-
-    html = render_chart(default_assigns(quotes: quotes, transactions: transactions))
-    assert html =~ ~s(class="tx-marker tx-sell")
-  end
-
-  # User story:
-  # As a portfolio maintainer who cannot rely on hue,
-  # I want buy and sell markers shape-coded as up and down triangles,
-  # so that the transaction direction stays readable without the colour
-  # channel (UX-DR7, issue 645 — the SVG carries role="img", so the <title>
-  # fallback inside a marker is unreachable and shape is the only channel).
-  #
-  # Acceptance criteria:
-  # - Markers render as <path> triangles, not circles.
-  # - The buy triangle points up (apex above its base), the sell triangle
-  #   points down.
-  test "shape-codes buy and sell markers as up/down triangles" do
-    quotes = [
-      quote_fixture(~D[2026-05-14], "100"),
-      quote_fixture(~D[2026-05-15], "100")
-    ]
-
-    transactions = [
-      %{date: ~D[2026-05-14], type: "buy", quantity: Decimal.new("1"), price: Decimal.new("100")},
-      %{date: ~D[2026-05-15], type: "sell", quantity: Decimal.new("1"), price: Decimal.new("100")}
-    ]
-
-    html = render_chart(default_assigns(quotes: quotes, transactions: transactions))
-
-    refute html =~ ~s(<circle class="tx-marker)
-
-    assert [_, buy_d] = Regex.run(~r/class="tx-marker tx-buy"\s+d="([^"]+)"/, html)
-    assert [_, sell_d] = Regex.run(~r/class="tx-marker tx-sell"\s+d="([^"]+)"/, html)
-
-    {buy_apex_y, buy_base_y} = triangle_ys(buy_d)
-    assert buy_apex_y < buy_base_y, "buy triangle must point up: #{buy_d}"
-
-    {sell_apex_y, sell_base_y} = triangle_ys(sell_d)
-    assert sell_apex_y > sell_base_y, "sell triangle must point down: #{sell_d}"
-  end
-
-  # The marker path is apex-first: "M apex L base-corner L base-corner Z".
-  defp triangle_ys(d) do
-    [[_, _, apex_y], [_, _, base_y] | _] = Regex.scan(~r/([0-9.]+)[ ,]([0-9.]+)/, d)
-    {elem(Float.parse(apex_y), 0), elem(Float.parse(base_y), 0)}
-  end
-
-  # User story:
-  # As a German-locale maintainer opening a security without quotes,
-  # I want the chart's empty state localized,
-  # so that the German UI never shows the raw English string (issue 640 —
-  # the literal bypassed gettext, so localization_test could not see it).
-  #
-  # Acceptance criteria:
-  # - The empty state and the default aria-label go through gettext.
-  test "localizes the empty state" do
-    Gettext.put_locale(PortfolixirWeb.Gettext, "de")
-
-    html = render_chart(default_assigns(quotes: []))
-
-    assert html =~ "Noch keine Kurshistorie."
-    refute html =~ "No price history yet."
-  after
-    Gettext.put_locale(PortfolixirWeb.Gettext, "en")
-  end
-
-  test "omits transaction markers when show_transactions? is false" do
-    quotes = [quote_fixture(~D[2026-05-15], "100")]
-
-    transactions = [
-      %{date: ~D[2026-05-15], type: "buy", quantity: Decimal.new("1"), price: Decimal.new("100")}
-    ]
-
-    html =
-      render_chart(
-        default_assigns(quotes: quotes, transactions: transactions, show_transactions?: false)
-      )
-
-    refute html =~ "tx-marker"
-  end
-
-  describe "the axes (Sprint 19 PR γ U3, issue 1088; board 05, pick J5 A)" do
-    defp in_locale(locale, fun) do
-      previous = Gettext.get_locale(PortfolixirWeb.Gettext)
-      Gettext.put_locale(PortfolixirWeb.Gettext, locale)
-
-      try do
-        fun.()
-      after
-        Gettext.put_locale(PortfolixirWeb.Gettext, previous)
+        area = attribute(html, "path.quote-area", "d")
+        assert String.ends_with?(area, " L#{List.last(xs)},#{@foot} L#{@left},#{@foot} Z"), row
       end
     end
 
-    defp axis_labels(html, class) do
-      html
-      |> Floki.parse_fragment!()
-      |> Floki.find("g.chart-axis-labels text.#{class}")
-      |> Enum.map(&(&1 |> Floki.text() |> String.trim()))
+    # User story:
+    # As the operator reading a price over years,
+    # I want the logarithmic scale to draw equal factors as equal steps,
+    # so that a doubling looks the same at 10 and at 1,000.
+    test "on the logarithmic scale ten times the price is one step" do
+      assert [{_, ten}, {_, hundred}, {_, thousand}] =
+               ["10", "100", "1000"] |> chart(log_scale?: true) |> line("quote-line")
+
+      assert_in_delta ten - hundred, hundred - thousand, 0.02
+      assert ten - hundred > 80
     end
 
-    # 10 000 → 20 000, padded by 5 %: the five ticks are 9 500, 12 250,
-    # 15 000, 17 750 and 20 500.
-    defp value_chart do
-      render_chart(
-        default_assigns(
-          quotes: [
-            quote_fixture(~D[2025-10-04], "10000"),
-            quote_fixture(~D[2026-10-04], "20000")
-          ]
-        )
-      )
-    end
+    # User story (S35 closing act, on F1's surface):
+    # As the operator whose average cost lies below every quote of the range,
+    # I want the value axis to reach down to it,
+    # so that the line I switched on is inside the chart.
+    test "a line below every quote widens the value axis and stays inside the plot" do
+      cost = %{
+        class: "chart-cost-basis",
+        label: "Cost basis",
+        points: [%{date: ~D[2026-03-02], value: 40.0}, %{date: ~D[2026-03-04], value: 40.0}]
+      }
 
-    # A series that already is a percentage: 0 → 8, padded to -0,4 … 8,4.
-    defp percent_chart(closes) do
-      quotes =
-        closes
-        |> Enum.with_index()
-        |> Enum.map(fn {close, i} -> quote_fixture(Date.add(~D[2025-10-04], i), close) end)
+      html = chart(["60", "65", "70"], overlays: [cost], overlays_extend_range?: true)
 
-      render_chart(default_assigns(quotes: quotes, value_mode: :percent_values))
+      [{_, lowest_close} | _] = line(html, "quote-line")
+      assert [{@left, level}, {@right, level}] = line(html, "chart-cost-basis")
+      assert level > lowest_close and level <= @foot
     end
 
     # User story:
-    # As a German-speaking portfolio maintainer reading a chart,
-    # I want its axis to print dates and figures the way the KPI band above
-    # it does,
-    # so that "2025-10-04", "12500" and "+10.4 %" stop standing under
-    # "+8,9%" and "14.218,40 EUR".
+    # As a local portfolio maintainer,
+    # I want the chart to draw a close or a trade that reaches it as a plain
+    # number,
+    # so that a stale or imported row cannot crash the page.
     #
     # Acceptance criteria:
-    # - The two dates read DD.MM.YYYY.
-    # - A value axis groups its thousands ("12.250"), keeps two places from 1
-    #   and none from 1 000, with the decimal comma.
-    # - A percent axis reads the house signed percent, the sign glued on and
-    #   no space before "%": "+8,4%", "-0,4%", and a tick that reads zero
-    #   carries no sign ("0,0%").
-    test "German axes print dates, values and percents in the page's language" do
-      in_locale("de", fn ->
-        html = value_chart()
+    # - The chart of plain numbers is the chart of the same decimals.
+    test "plain numbers are drawn as decimals are" do
+      day = ~D[2026-03-03]
+      quotes = [%{date: ~D[2026-03-02], close: 99.5}, %{date: day, close: 100}]
+      numbers = %{date: day, type: "buy", quantity: 1, price: 100.25}
 
-        assert axis_labels(html, "chart-axis-x") == ["04.10.2025", "04.10.2026"]
-
-        assert axis_labels(html, "chart-axis-y") ==
-                 ["9.500", "12.250", "15.000", "17.750", "20.500"]
-
-        cents =
-          render_chart(
-            default_assigns(
-              quotes: [
-                quote_fixture(~D[2026-09-01], "100"),
-                quote_fixture(~D[2026-09-30], "120")
-              ]
-            )
-          )
-
-        assert axis_labels(cents, "chart-axis-y") ==
-                 ["99,00", "104,50", "110,00", "115,50", "121,00"]
-
-        assert axis_labels(percent_chart(["0", "8"]), "chart-axis-y") ==
-                 ["-0,4%", "+1,8%", "+4,0%", "+6,2%", "+8,4%"]
-
-        assert axis_labels(percent_chart(["-1", "1"]), "chart-axis-y") ==
-                 ["-1,1%", "-0,6%", "0,0%", "+0,6%", "+1,1%"]
-      end)
+      assert without_id(chart([], quotes: quotes, transactions: [numbers])) ==
+               without_id(
+                 chart(["99.5", "100"], transactions: [trade("buy", day, "1", "100.25")])
+               )
     end
 
-    # Acceptance criteria (U3 review, finding 4):
-    # - A value tick takes its places by its size, not its sign: a negative
-    #   tick of thousands reads none ("-20.500"), not four.
-    # - Below 1 a tick keeps four places ("0,5000").
-    test "a tick's places follow its size, whatever its sign" do
-      in_locale("de", fn ->
-        negative =
-          render_chart(
-            default_assigns(
-              quotes: [
-                quote_fixture(~D[2025-10-04], "-20000"),
-                quote_fixture(~D[2026-10-04], "-10000")
-              ]
-            )
-          )
-
-        assert axis_labels(negative, "chart-axis-y") ==
-                 ["-20.500", "-17.750", "-15.000", "-12.250", "-9.500"]
-
-        small =
-          render_chart(
-            default_assigns(
-              quotes: [
-                quote_fixture(~D[2025-10-04], "0.4"),
-                quote_fixture(~D[2026-10-04], "0.6")
-              ]
-            )
-          )
-
-        assert axis_labels(small, "chart-axis-y") ==
-                 ["0,3900", "0,4450", "0,5000", "0,5550", "0,6100"]
-      end)
-    end
-
+    # User story (#640):
+    # As a maintainer opening a security without quotes, also in German,
+    # I want the chart to say so in the page's language,
+    # so that no raw English string stands on a German page.
+    #
     # Acceptance criteria:
-    # - English keeps ISO dates and the decimal point, groups thousands with
-    #   a comma, and glues the percent sign on too.
-    test "English axes keep ISO dates and the decimal point" do
-      in_locale("en", fn ->
-        html = value_chart()
+    # - The empty state and the chart's name read in the page's language; no
+    #   line is drawn, also not the cost basis.
+    # - The crosshair's frame stands with an empty payload, so the hook has
+    #   nothing to do.
+    test "a chart without quotes says so and gives the crosshair nothing" do
+      cost = %{
+        class: "chart-cost-basis",
+        label: "",
+        points: [%{date: ~D[2026-03-02], value: 1.0}]
+      }
 
-        assert axis_labels(html, "chart-axis-x") == ["2025-10-04", "2026-10-04"]
+      for {locale, words, name} <- [
+            {"en", "No price history yet.", "Price chart"},
+            {"de", "Noch keine Kurshistorie.", "Kurschart"}
+          ] do
+        html = in_locale(locale, fn -> chart([], overlays: [cost]) end)
 
-        assert axis_labels(html, "chart-axis-y") ==
-                 ["9,500", "12,250", "15,000", "17,750", "20,500"]
+        assert text(html, "svg .no-quotes") == words
+        assert attribute(html, "svg.security-chart", "aria-label") == name
+        assert html |> document() |> Floki.find("polyline") == []
+        assert attribute(html, ".chart-frame", "phx-hook") == "ChartCrosshair"
+        assert %{"points" => [], "txs" => []} = payload(html)
+      end
+    end
+  end
 
-        assert axis_labels(percent_chart(["0", "8"]), "chart-axis-y") ==
-                 ["-0.4%", "+1.8%", "+4.0%", "+6.2%", "+8.4%"]
-      end)
+  describe "a trade" do
+    # User story (UX-DR7, #645):
+    # As a portfolio maintainer who cannot rely on hue,
+    # I want a buy and a sale marked as an upward and a downward triangle,
+    # so that a trade's direction stays readable without the colour.
+    #
+    # Acceptance criteria (a row each):
+    # - The triangle stands over and under the day's close, a buy's apex above
+    #   its base, a sale's below.
+    # - A dividend, which has no quantity and no price, has no marker and does
+    #   not stop the chart.
+    test "a buy's marker points up, a sale's down, a dividend has none" do
+      for {type, figures, classes, points} <- [
+            {"buy", {Decimal.new(1), Decimal.new(100)}, ["tx-marker tx-buy"], :up},
+            {"sell", {Decimal.new(1), Decimal.new(100)}, ["tx-marker tx-sell"], :down},
+            {"dividend", {nil, nil}, [], nil}
+          ] do
+        {quantity, price} = figures
+        booking = %{type: type, date: ~D[2026-03-02], quantity: quantity, price: price}
+        html = chart(["100", "100"], transactions: [booking])
+        [{_, close} | _] = line(html, "quote-line")
+
+        assert html |> document() |> Floki.attribute(".tx-marker", "class") == classes, type
+
+        direction =
+          for [{_, apex}, {_, base}, {_, base}] <- markers(html) do
+            assert min(apex, base) < close and close < max(apex, base), type
+            if apex < base, do: :up, else: :down
+          end
+
+        assert direction == List.wrap(points), type
+      end
+    end
+
+    # User story (#1163, Sprint 21 γ2; board 02, ⑥):
+    # As the operator reading a security's chart in German,
+    # I want a trade to read "Kauf 12 zu 41,12 USD" in the tooltip and "Kauf
+    # am 15.05.2026 zu 41,12 USD" on its marker,
+    # so that the last chart strings in ISO, raw decimals and English read in
+    # the page's language like every other date and figure.
+    #
+    # Acceptance criteria (a row each):
+    # - Kind, date and price in the page's language, the booking's currency; a
+    #   trade that names none takes the chart's.
+    # - The raw date, quantity and price stay in the payload beside them.
+    test "a trade reads in the page's language, in its own or the chart's currency" do
+      for {locale, trade_currency, tooltip, title} <- [
+            {"en", %{currency_code: "USD"}, "Buy 12 at 41.12 USD",
+             "Buy on 2026-05-15 at 41.12 USD"},
+            {"de", %{currency_code: "USD"}, "Kauf 12 zu 41,12 USD",
+             "Kauf am 15.05.2026 zu 41,12 USD"},
+            {"de", %{}, "Kauf 12 zu 41,12 EUR", "Kauf am 15.05.2026 zu 41,12 EUR"}
+          ] do
+        buy = Map.merge(trade("buy", ~D[2026-05-15], "12", "41.12"), trade_currency)
+        closes = [{~D[2026-05-14], "40.9"}, {~D[2026-05-15], "41.4"}]
+        html = in_locale(locale, fn -> chart(closes, transactions: [buy]) end)
+
+        assert trades(html) == [tooltip]
+        assert text(html, "path.tx-marker title") == title
+
+        assert [
+                 %{
+                   "date" => "2026-05-15",
+                   "type" => "buy",
+                   "quantity" => "12",
+                   "price" => "41.12"
+                 }
+               ] =
+                 payload(html)["txs"]
+      end
+    end
+
+    # User story:
+    # As the operator who switched the transactions off,
+    # I want no trade drawn and none named by the tooltip,
+    # so that the switch means what it says.
+    test "with the transactions hidden no trade is drawn or named" do
+      buy = trade("buy", ~D[2026-03-02], "1", "100")
+      html = chart(["100", "101"], transactions: [buy], show_transactions?: false)
+
+      assert markers(html) == []
+      assert trades(html) == []
+    end
+  end
+
+  describe "the crosshair's payload" do
+    # User story:
+    # As a local portfolio maintainer,
+    # I want to hover or touch the price chart and see the exact date and
+    # close under my cursor,
+    # so I can read individual data points without an external chart library.
+    #
+    # Acceptance criteria:
+    # - The frame carries the crosshair's hook, and it and its data one id.
+    # - The data hold every point (its ISO date, the shown close, its place in
+    #   the view box, the shown date) and the view box.
+    test "the frame hands the hook every point and the view box" do
+      html = chart(["100", "110", "120"], currency_code: "USD")
+      id = attribute(html, ".chart-frame", "id")
+
+      assert id =~ ~r/^chart-[0-9a-f]{12}$/
+      assert attribute(html, ".chart-frame[phx-hook='ChartCrosshair']", "data-chart-id") == id
+      assert attribute(html, "script[data-chart-payload]", "data-chart-id") == id
+
+      assert %{
+               "points" => [
+                 ["2026-03-02", "100.00 USD", @left, _, "2026-03-02"],
+                 ["2026-03-03", "110.00 USD", _, _, "2026-03-03"],
+                 ["2026-03-04", "120.00 USD", @right, _, "2026-03-04"]
+               ],
+               "view" => %{"width" => 960, "height" => 320}
+             } = payload(html)
+    end
+
+    # User story (#1163, Sprint 21 γ2; board 02, ⑥; the review of γ2, S2):
+    # As the operator hovering a chart,
+    # I want a point to read as the axis does, in the page's language, and a
+    # chart's own label once,
+    # so that the hovered point reads "+10,0%" and never "… EUR EUR".
+    #
+    # Acceptance criteria (a row each): a close at two places with the chart's
+    # currency, or without one where the chart has none; in the percent view
+    # the signed percent against the first close; of a series in percent its
+    # value; a point's own label as it stands, whatever the chart.
+    test "a point reads as its axis does, or as its own label" do
+      labelled = fn label ->
+        [%{date: ~D[2026-05-15], close: Decimal.new("83281.47"), label: label}]
+      end
+
+      for {row, locale, quotes, opts, shown, date} <- [
+            {"a price", "en", series(["41.4"]), [currency_code: "USD"], ["41.40 USD"],
+             "2026-03-02"},
+            {"a price in German", "de", series(["1041.4"]), [], ["1.041,40 EUR"], "02.03.2026"},
+            {"no currency", "en", series(["7"]), [currency_code: ""], ["7.00"], "2026-03-02"},
+            {"the percent view", "de", series(["100", "110", "95"]), [percent_mode?: true],
+             ["0,0%", "+10,0%", "-5,0%"], "02.03.2026"},
+            {"a series in percent", "en", series(["8"]), [value_mode: :percent_values], ["+8.0%"],
+             "2026-03-02"},
+            {"a label on amounts", "en", labelled.("+8.0% · 83,281.47 EUR"), [],
+             ["+8.0% · 83,281.47 EUR"], "2026-05-15"},
+            {"a label on percents", "de", labelled.("+8,0% · 1.080,00 EUR"),
+             [value_mode: :percent_values], ["+8,0% · 1.080,00 EUR"], "15.05.2026"}
+          ] do
+        html = in_locale(locale, fn -> chart([], [quotes: quotes] ++ opts) end)
+
+        assert shown(html) == shown, row
+        assert payload(html)["points"] |> hd() |> List.last() == date, row
+      end
+    end
+  end
+
+  describe "the axes' labels" do
+    # User story (Sprint 19 PR γ U3, #1088; board 05, pick J5 A):
+    # As a portfolio maintainer reading a chart in English or in German,
+    # I want its axis to print dates and figures the way the KPI band above
+    # it does,
+    # so that "2025-10-04" and "+10.4 %" stop standing under "+8,9%".
+    #
+    # Acceptance criteria (a row each): the five values and the two dates in
+    # the page's language.
+    # - A value's places follow its size, whatever its sign: none from 1,000,
+    #   two from 1, four below; thousands are grouped.
+    # - A percent has one decimal, its sign and "%" glued on; one that reads
+    #   zero has no sign.
+    # - A price's axis does not go below 0, where the pad would take it.
+    test "values, percents and dates read in the page's language" do
+      percent = [value_mode: :percent_values]
+
+      for {locale, closes, opts, values} <- [
+            {"de", ["10000", "20000"], [], ~w(9.500 12.250 15.000 17.750 20.500)},
+            {"en", ["10000", "20000"], [], ~w(9,500 12,250 15,000 17,750 20,500)},
+            {"de", ["-20000", "-10000"], [], ~w(-20.500 -17.750 -15.000 -12.250 -9.500)},
+            {"de", ["100", "120"], [], ~w(99,00 104,50 110,00 115,50 121,00)},
+            {"de", ["0.4", "0.6"], [], ~w(0,3900 0,4450 0,5000 0,5550 0,6100)},
+            {"en", ["0", "10"], [price_axis?: true], ~w(0.0000 2.63 5.25 7.88 10.50)},
+            {"de", ["0", "8"], percent, ~w(-0,4% +1,8% +4,0% +6,2% +8,4%)},
+            {"en", ["0", "8"], percent, ~w(-0.4% +1.8% +4.0% +6.2% +8.4%)},
+            {"de", ["-1", "1"], percent, ~w(-1,1% -0,6% 0,0% +0,6% +1,1%)}
+          ] do
+        html = in_locale(locale, fn -> chart(closes, opts) end)
+        row = "#{locale} #{inspect(closes)}"
+
+        assert values(html) == values, row
+
+        assert dates(html) ==
+                 if(locale == "de",
+                   do: ["02.03.2026", "03.03.2026"],
+                   else: ["2026-03-02", "2026-03-03"]
+                 ),
+               row
+      end
     end
 
     # User story (J5 A, rule ③):
     # As a portfolio maintainer reading a chart on a phone,
     # I want the axis values inside the plot where the gutter is too narrow,
-    # each on its own grid line, legible over the line and the fill,
+    # each legible over the line and the fill,
     # so that the axis keeps its five values at a size I can read.
     #
     # Acceptance criteria:
-    # - The five values carry `chart-axis-y`, the top one also `is-top`; the
-    #   two dates carry `chart-axis-x`.
-    # - The label group comes after the area and the line in the markup, so
-    #   a label's halo paints over the series.
-    test "the labels carry their classes and follow the series" do
-      html = value_chart()
-      doc = Floki.parse_fragment!(html)
+    # - The labels come after the area and the line, so a label's halo paints
+    #   over the series; the top value alone is marked as such.
+    test "the labels are painted over the series, the top value marked as such" do
+      html = chart(["10000", "20000"])
 
-      assert length(Floki.find(doc, "g.chart-axis-labels text.chart-axis-y")) == 5
-      assert [top] = Floki.find(doc, "g.chart-axis-labels text.chart-axis-y.is-top")
-      assert Floki.text(top) |> String.trim() == "20,500"
-      assert length(Floki.find(doc, "g.chart-axis-labels text.chart-axis-x")) == 2
+      painted =
+        for class <- html |> node!("svg") |> Floki.children() |> Floki.attribute("class"),
+            class in ["quote-area", "quote-line", "chart-axis-labels"],
+            do: class
 
-      line = :binary.match(html, ~s(class="quote-line")) |> elem(0)
-      area = :binary.match(html, ~s(class="quote-area")) |> elem(0)
-      labels = :binary.match(html, ~s(class="chart-axis-labels")) |> elem(0)
-
-      assert labels > line
-      assert labels > area
+      assert painted == ["quote-area", "quote-line", "chart-axis-labels"]
+      assert texts(html, "g.chart-axis-labels text.chart-axis-y.is-top") == ["20,500"]
     end
 
-    # Acceptance criteria:
-    # - A marker's title names its date in the page's language; only the
-    #   date changes on that line.
-    test "a marker's title carries the date in the page's language" do
-      in_locale("de", fn ->
-        html =
-          render_chart(
-            default_assigns(
-              quotes: [quote_fixture(~D[2026-05-14], "100"), quote_fixture(~D[2026-05-15], "101")],
-              transactions: [
-                %{
-                  date: ~D[2026-05-15],
-                  type: "buy",
-                  quantity: Decimal.new("1"),
-                  price: Decimal.new("101")
-                }
-              ]
-            )
-          )
-
-        # #1163 (Sprint 21 γ2, board 02 ⑥): the whole title reads German
-        # now, not only its date.
-        assert html =~ "Kauf am 15.05.2026 zu 101,00 USD"
-        refute html =~ "buy on"
-      end)
-    end
-  end
-
-  # --- Sprint 28 S6 lens begin ---
-  describe "the privacy mode's base, a window that starts at or below zero (S6 lens)" do
-    setup do
-      PortfolixirWeb.PrivacyMode.put(true)
-      on_exit(fn -> PortfolixirWeb.PrivacyMode.put(false) end)
-    end
-
-    defp series(closes) do
-      closes
-      |> Enum.with_index()
-      |> Enum.map(fn {close, i} -> quote_fixture(Date.add(~D[2026-03-02], i), close) end)
-    end
-
-    defp y_labels(html) do
-      html
-      |> Floki.parse_fragment!()
-      |> Floki.find("g.chart-axis-labels text.chart-axis-y")
-      |> Enum.map(&(&1 |> Floki.text() |> String.trim()))
-    end
-
-    defp displays(html) do
-      [json] =
-        Regex.run(~r/data-chart-payload[^>]*>(.*?)<\/script>/s, html, capture: :all_but_first)
-
-      json |> Jason.decode!() |> Map.fetch!("points") |> Enum.map(&Enum.at(&1, 1))
-    end
-
-    # User story (S6 lens, the closing act's privacy lens):
+    # User story (Sprint 28 S6 lens, the closing act's privacy lens):
     # As the operator showing a value chart in the privacy mode,
-    # I want its percent axis based on the first day the value is above
-    # zero,
+    # I want its percent axis based on the first day the value is above zero,
     # so that a window that opens at zero or below prints no amount as a
     # percentage and draws no inverted axis.
     #
-    # Acceptance criteria:
-    # - A series in a currency whose first value is 0 reads in percent of
-    #   its first value above zero: 0, 5 000, 5 500, 6 000 give the ticks
-    #   -106 % to +26 %, never the amounts 6 300 or -300.
-    # - A first value below zero is no base either: -200, 5 000, 6 000 read
-    #   from 5 000, the top tick above the bottom one.
-    # - The tooltip's figure is the same percentage.
-    # - With no value above zero, the ticks carry no label and the tooltip
-    #   names no figure.
-    test "a window that opens at zero reads in percent of its first value above zero" do
-      html =
-        render_chart(
-          default_assigns(quotes: series(["0", "5000", "5500", "6000"]), currency_code: "EUR")
-        )
+    # Acceptance criteria (a row each):
+    # - A window that opens at 0 or below reads in percent of its first value
+    #   above zero, on the axis and in the tooltip.
+    # - A security's price axis stops at -100 %, a price of 0 (Sprint 29's
+    #   closing act, board 07 ⑨ item 2); a value line keeps its pad.
+    # - With no value above zero the line is drawn, no value stands beside it
+    #   and the tooltip names none.
+    test "in the privacy mode a window that starts at or below zero has a base above it" do
+      PrivacyMode.put(true)
 
-      assert y_labels(html) == ["-106.0%", "-73.0%", "-40.0%", "-7.0%", "+26.0%"]
+      for {closes, opts, values, shown} <- [
+            {["0", "5000", "5500", "6000"], [], ~w(-106.0% -73.0% -40.0% -7.0% +26.0%),
+             ~w(-100.0% 0.0% +10.0% +20.0%)},
+            {["0", "5000", "5500", "6000"], [price_axis?: true],
+             ~w(-100.0% -68.5% -37.0% -5.5% +26.0%), ~w(-100.0% 0.0% +10.0% +20.0%)},
+            {["-200", "5000", "6000"], [], ~w(-110.2% -76.1% -42.0% -7.9% +26.2%),
+             ~w(-104.0% 0.0% +20.0%)},
+            {["0", "-25", "-10"], [], [], ~w(— — —)}
+          ] do
+        html = chart(closes, opts)
+        row = inspect({closes, opts})
 
-      # Sprint 29's closing act (board 07 ⑨ item 2): on a security's price
-      # chart the pad under a price of 0 stops at −100 %, a price axis never
-      # reads below 0; a value line keeps its pad.
-      priced =
-        render_chart(
-          default_assigns(quotes: series(["0", "5000", "5500", "6000"]), currency_code: "EUR")
-          |> Map.put(:price_axis?, true)
-        )
-
-      assert y_labels(priced) == ["-100.0%", "-68.5%", "-37.0%", "-5.5%", "+26.0%"]
-      assert displays(html) == ["-100.0%", "0.0%", "+10.0%", "+20.0%"]
-      refute html =~ ~r/(?<![\d.,])6,300(?![\d])/
-    end
-
-    test "a first value below zero is no base and does not turn the axis over" do
-      html =
-        render_chart(
-          default_assigns(quotes: series(["-200", "5000", "6000"]), currency_code: "EUR")
-        )
-
-      assert y_labels(html) == ["-110.2%", "-76.1%", "-42.0%", "-7.9%", "+26.2%"]
-      assert displays(html) == ["-104.0%", "0.0%", "+20.0%"]
-    end
-
-    test "a window with no value above zero draws its line without tick labels" do
-      html =
-        render_chart(default_assigns(quotes: series(["0", "-25", "-10"]), currency_code: "EUR"))
-
-      assert html =~ ~s(class="quote-line")
-      assert y_labels(html) == []
-      assert length(Floki.find(Floki.parse_fragment!(html), "text.chart-axis-x")) == 2
-      assert displays(html) == ["—", "—", "—"]
+        assert values(html) == values, row
+        assert shown(html) == shown, row
+        assert length(line(html, "quote-line")) == length(closes), row
+        assert length(dates(html)) == 2, row
+      end
     end
   end
 
-  # --- Sprint 28 S6 lens end ---
+  # I43 (Sprint 30 W1; board `ux-design-2026-11-15-sprint30/01-axis-start`,
+  # answer C; plan D-6).
+  describe "where the axis starts" do
+    # The mark beside the chart's name, which says the same in words.
+    defp break(html) do
+      {html |> document() |> Floki.find("svg g.chart-axis-break") |> length(),
+       attribute(html, "svg.security-chart", "aria-label")}
+    end
+
+    # User story (I43; board 01 ② ④ ⑥, answer C):
+    # As the operator reading a price or a value line whose axis is cut, also
+    # with my amounts hidden,
+    # I want a mark at the axis' foot wherever it does not start at 0,
+    # so that a dent does not read as a crash.
+    #
+    # Acceptance criteria (a row each):
+    # - An axis of amounts above 0 has the mark and says so in the chart's
+    #   name; one that reaches 0, the logarithmic scale, which has no 0, and a
+    #   series in percent do not.
+    # - In the percent view of an amount, the privacy mode's included, 0 is
+    #   -100 %: a floor above it has the mark and is named in percent.
+    test "the mark stands exactly where an axis of amounts does not start at 0" do
+      price = [price_axis?: true]
+      wealth = [aria_label: "Value over time"]
+
+      for {row, privacy?, closes, opts, break} <- [
+            {"a price above 0", false, ["100", "110", "120"], price,
+             {1, "Price chart · axis from 99.00, not from 0"}},
+            {"a value above 0", false, ["76618", "80000", "88307"], wealth,
+             {1, "Value over time · axis from 76,034, not from 0"}},
+            {"a price that reaches 0", false, ["0", "5", "10"], price, {0, "Price chart"}},
+            {"a value below 0", false, ["-50", "100"], [], {0, "Price chart"}},
+            {"the logarithmic scale", false, ["100", "110", "120"], [log_scale?: true],
+             {0, "Price chart"}},
+            {"a series in percent", false, ["5", "8", "10"],
+             [value_mode: :percent_values, zero_line?: true], {0, "Price chart"}},
+            {"the percent view", false, ["100", "110", "120"], [percent_mode?: true],
+             {1, "Price chart · axis from -1.0%, not from 0"}},
+            {"the privacy mode", true, ["100", "110", "120"], [],
+             {1, "Price chart · axis from -1.0%, not from 0"}},
+            {"the privacy mode from a price of 0", true, ["0", "5000", "6000"], price,
+             {0, "Price chart"}}
+          ] do
+        PrivacyMode.put(privacy?)
+        assert break(chart(closes, opts)) == break, row
+      end
+    end
+
+    # Acceptance criteria:
+    # - The mark stands at the plot's lower left corner; it is decoration, so
+    #   a screen reader passes over it, and the lowest value's label stays.
+    test "the mark stands at the plot's lower left corner, beside the lowest value" do
+      html = chart(["100", "110", "120"], price_axis?: true)
+
+      assert attribute(html, "g.chart-axis-break", "transform") == "translate(56 292)"
+      assert attribute(html, "g.chart-axis-break", "aria-hidden") == "true"
+      assert ["99.00" | _] = values(html)
+    end
+
+    # User story (I43; board 01 ③ and ④, „ab 0“):
+    # As the operator comparing Total with the stack at Kategorien,
+    # I want the line drawn from 0 on the stack's axis,
+    # so that it reads like the stack's top edge.
+    #
+    # Acceptance criteria:
+    # - `axis_start: :zero` spans the axis from 0 to the highest value plus
+    #   5 % and labels the stack's round steps, each on its grid line; the
+    #   chart keeps its own name and has no mark.
+    # - A series in percent, the logarithmic scale and the privacy mode's
+    #   chart are drawn as they are without it.
+    test "axis_start :zero draws the line on the stack's axis" do
+      closes = ["76618", "80000", "88307"]
+      zero = chart(closes, axis_start: :zero, aria_label: "Value over time")
+      height = fn value -> @foot - (@foot - @top) * value / (88_307 * 1.05) end
+
+      assert values(zero) == ["0", "20,000", "40,000", "60,000", "80,000"]
+      assert break(zero) == {0, "Value over time"}
+
+      grid = zero |> document() |> Floki.attribute("g.chart-axes line", "y1")
+      assert length(grid) == 5
+
+      for {y, value} <- Enum.zip(grid, [0, 20_000, 40_000, 60_000, 80_000]),
+          do: assert_in_delta(String.to_float(y), height.(value), 0.01)
+
+      assert {_x, y} = zero |> line("quote-line") |> List.last()
+      assert_in_delta y, height.(88_307), 0.01
+
+      for {row, privacy?, opts} <- [
+            {"a series in percent", false, [value_mode: :percent_values]},
+            {"the logarithmic scale", false, [log_scale?: true]},
+            {"the privacy mode", true, []}
+          ] do
+        PrivacyMode.put(privacy?)
+
+        assert without_id(chart(closes, opts ++ [axis_start: :zero])) ==
+                 without_id(chart(closes, opts)),
+               row
+      end
+    end
+  end
+
+  # Sprint 39 A1, #1594; ADR-0062's amendment of 2026-12-08, point 1, rules 4
+  # and 5.
+  describe "the axis in the gutter" do
+    # A course on a percent scale with a zero line, or one of amounts.
+    defp course(axis),
+      do: chart(~w(-0.4 1.2 2.5 4.1 9.2), axis: axis, value_mode: :percent_values)
+
+    # User story:
+    # As the operator reading a page section on a phone,
+    # I want its axis in the interface's type beside the plot,
+    # so that no value lies on the course or over a date.
+    #
+    # Acceptance criteria:
+    # - The gutter prints the values and dates the SVG axis prints; the SVG,
+    #   stretched to its area, then draws no text.
+    # - The axis in the SVG stays the default, the security page's.
+    test "the gutter prints the SVG axis' values and dates as HTML beside the plot" do
+      svg = course(:svg)
+      gutter = course(:gutter)
+
+      assert texts(gutter, "[data-role='plot-value']") == values(svg)
+      assert length(values(svg)) == 5
+      assert texts(gutter, "[data-role='plot-date']") == dates(svg)
+
+      stretched = ".chart-frame.is-gutter svg.security-chart[preserveaspectratio='none']"
+      assert text(gutter, stretched) == ""
+
+      assert attribute(chart(["1", "2"]), ".chart-frame", "class") == "chart-frame"
+    end
+
+    test "each value stands at its hairline's height, the dates at the plot's ends" do
+      gutter = course(:gutter)
+
+      place = fn selector, side ->
+        for style <- gutter |> document() |> Floki.attribute(selector, "style") do
+          [_, at] = Regex.run(~r/^#{side}: ([\d.]+)%$/, style)
+          String.to_float(at)
+        end
+      end
+
+      hairlines =
+        for y <- gutter |> document() |> Floki.attribute("g.chart-axes line", "y1"),
+            do: String.to_float(y) / 320 * 100
+
+      heights = place.("[data-role='plot-value']", "top")
+      assert length(heights) == length(hairlines)
+
+      for {height, hairline} <- Enum.zip(heights, hairlines),
+          do: assert_in_delta(height, hairline, 0.01)
+
+      assert [first] = place.(".chart-plot__date.is-start", "left")
+      assert [last] = place.(".chart-plot__date.is-end", "left")
+      assert first < 1 and last > 99
+    end
+
+    test "the axis-break mark is HTML at the plot's foot, never in the stretched SVG" do
+      gutter = chart(~w(76033 78000 81000 79500 84000), axis: :gutter)
+
+      assert length(document(gutter) |> Floki.find(".chart-frame__break.chart-axis-break")) == 1
+      assert document(gutter) |> Floki.find("svg.security-chart .chart-axis-break") == []
+    end
+  end
 end
