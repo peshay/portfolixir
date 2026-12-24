@@ -21,6 +21,9 @@ description: "Design gate for #1076, risk-tier (money and import idempotency), s
   - 2026-11-02: an edit of a trade's figures keeps its stored cash only when
     the edit states it (#1371; see "Amendment (2026-11-02)" below). Adopted
     by the merge of the Sprint 23 planning PR.
+  - 2026-12-24: a settlement figure changed by hand is an edit since the
+    import, so the correction leaves the booking (A11; see "Amendment
+    (2026-12-24)" below). Owner, 2026-12-24: the recommended option.
 - **Answers:** #1076, filed by Sprint 18's PR δ while it checked the
   synthetic CSV sample against Portfolio Performance's source (#1024).
 - **Risk tier** ([ADR-0036](0036-risk-tier-rides-the-batch.html)): money
@@ -1235,6 +1238,68 @@ its cash is 100.00 too high.
   so are two rows whose coupons an earlier import collapsed into one booking.
 - **The confirm** writes the coupon's cash and never its bond, as ADR-0051's
   amendment states.
+
+## Amendment (2026-12-24): a settlement figure changed by hand is an edit since the import
+
+**Status:** adopted. Owner, 2026-12-24: the recommended option (decision D-8
+of the test review, for its finding C-120). Risk tier (how a stored booking
+is corrected, ADR-0036). It extends A11 and changes nothing else in it.
+
+**The rule.** A repeated import does not offer to replace settlement figures
+that were corrected by hand. A11's list of what counts as an edit since the
+import (the cash, the price, the quantity, the fees, the taxes) gains what
+the row stores of its settlement under
+[ADR-0015](0015-cross-currency-settlement-fx-rate.html):
+
+- the settlement amount (`settlement_amount`), the security amount
+  (`security_amount`) and the exchange rate (`settlement_fx_rate`);
+- the settlement's currency. The row has no field of its own for it: an
+  imported trade's cash and settlement are in the currency it is booked in,
+  so a change of `currency_code` counts.
+
+One of them changed is enough, on the page, over the API or over MCP. The
+booking is then listed as A11 lists every other: "edited since its import",
+its stored figures beside the file's, and no confirm. The confirm judges each
+booking again under its locks, so it also leaves one that was edited after
+the list was shown.
+
+**What stays no edit.** The settlement figures that a system job writes, as
+the settlement backfill does (`Ledger.SettlementBackfill`), and a merge,
+which writes none of them. An imported sale whose only update is the
+backfill's keeps its confirm (K21).
+
+**The example** (synthetic). A file's sale of 10 shares of a USD security on
+a EUR account has a cash of 120.00 EUR, with a fee of 5.00 and a tax refund of
+25.00 inside it. It was imported under the old reading: cash 120.00 EUR,
+settlement 125.00 EUR = 156.25 USD at the hub's rate of 0.8. The broker's
+statement says 150.00 USD, and the operator enters it: 125.00 EUR = 150.00
+USD, rate 0.833333. The same file is dropped again; read as today, its row
+books a cash of 95.00 EUR.
+
+- Before, the line carried a confirm, which wrote 95.00 EUR and, for the
+  settlement, 100.00 EUR = 125.00 USD at 0.8. The broker's rate was gone.
+- Now the line names the sale as edited since its import and shows both
+  states, 125.00 EUR = 150.00 USD and 100.00 EUR = 125.00 USD. Nothing is
+  written.
+
+**Why.** A correction never rewrites a figure the operator made; that is
+A11's purpose, and its list left these figures out. The rate of a broker's
+statement is the trade's rate (ADR-0015), and a hub rate is only its
+substitute where no statement is at hand. A confirm that replaces the one
+with the other makes the booking worse, and only the journal keeps what was
+there.
+
+**What it costs.** The cash of such a booking stays as stored too, 120.00 EUR
+where the row books 95.00 today, until the operator or the agent sets it with
+its settlement. The line says so by showing both.
+
+**Not taken:** writing the row's cash and converting it at the operator's
+rate, 100.00 EUR = 120.00 USD. It would store a security amount that neither
+the operator nor the file stated.
+
+**What does not change.** No stored booking, no content hash, and no line of a
+booking whose settlement nobody changed. The correction keeps no `/api/v1`
+route and no MCP tool.
 
 ## References
 
