@@ -15,8 +15,8 @@ defmodule PortfolixirWeb.Browser.PageLayoutTest do
   use ExUnit.Case, async: false
 
   import Portfolixir.DataCase, only: [setup_sandbox: 1]
-  import Portfolixir.NewsFixtures, only: [aggregator_item!: 1]
-  import Portfolixir.PPExport, only: [deposit: 3, json: 1]
+  import Portfolixir.NewsFixtures, only: [page_world!: 1]
+  import Portfolixir.PPExport, only: [csv: 1, old_reading: 1, parse!: 2]
 
   import Portfolixir.WorldFixtures,
     only: [
@@ -33,8 +33,11 @@ defmodule PortfolixirWeb.Browser.PageLayoutTest do
 
   import PortfolixirWeb.BrowserWalk, only: [hold_sandbox!: 2, run!: 2, serve!: 0]
 
+  alias Portfolixir.Imports
+  alias Portfolixir.Portfolios
   alias PortfolixirWeb.PreferenceCookieHelpers
   alias PortfolixirWeb.ReviewSeedBoard
+  alias PortfolixirWeb.TemplateTree
 
   @moduletag :browser
   @moduletag timeout: 300_000
@@ -45,7 +48,15 @@ defmodule PortfolixirWeb.Browser.PageLayoutTest do
     hold_sandbox!(setup_sandbox(%{async: false}), 300_000)
     base_url = serve!()
     ReviewSeedBoard.load_seed!()
-    args = %{base_url: base_url, locale: locale(), ids: world!(), export: statement()}
+    ids = world!()
+
+    args = %{
+      base_url: base_url,
+      locale: locale(),
+      ids: ids,
+      lists: phone_lists(),
+      export: statement()
+    }
 
     %{found: run!(@script, args)}
   end
@@ -57,14 +68,16 @@ defmodule PortfolixirWeb.Browser.PageLayoutTest do
   # so that nothing starts at the window's edge.
   #
   # Acceptance criteria:
-  # - A section, a classification's own blocks and a page's result keep 16 px
-  #   at 390 px and 28 px at 1200 px, and nothing between; a security's row
-  #   on the phone keeps 16 px of its own.
+  # - At 390 px each block that stands directly in a page keeps 16 px on both
+  #   sides, on every page walked: a section, a row of controls and a form
+  #   alike. A classification's own parts and a page's result keep 28 px at
+  #   1200 px, and nothing between; a security's row on the phone keeps 16 px
+  #   of its own.
   # - A classification's first and last block keep the band's space above
   #   and below; a row of controls takes none; a result stands 12 px under
   #   what is above it.
   test "every page keeps its gutter", %{found: found} do
-    assert_answers(found, "gutters", 11)
+    assert_answers(found, "gutters", 28)
   end
 
   # User story (#796, #1063, #1084; EXPERIENCE.md → UX-DR15):
@@ -76,11 +89,12 @@ defmodule PortfolixirWeb.Browser.PageLayoutTest do
   # - At 390 px every page walked is as wide as the window, and at 768, 1024
   #   and 1200 px a security with a name of one long word, on its overview
   #   and on its chart, with its buttons in view.
-  # - The history fits its box at 1200 px, and the dialog that deletes a
-  #   booking of that security its own at 390 px; the hidden words of a
-  #   table's head stay inside the table's scroller.
+  # - The history's table takes its box and no more than its words need at
+  #   561, 768, 1024, 1100 and 1200 px, and the dialog that deletes a booking
+  #   of that security its own at 390 px; the hidden words of a table's head
+  #   stay inside the table's scroller.
   test "no page is wider than its window", %{found: found} do
-    assert_answers(found, "width", 21)
+    assert_answers(found, "width", 29)
   end
 
   # User story (UX-DR27; #799, #800, #816, #984, #1012, #1029, #1065, #1145,
@@ -91,16 +105,16 @@ defmodule PortfolixirWeb.Browser.PageLayoutTest do
   # so that no control offers what the layout before me does not have.
   #
   # Acceptance criteria:
-  # - At 390 px the securities, the history, the positions and what they
-  #   contributed, the trades and what followed a sale, a security's trades
-  #   and quotes, the crash windows, the merges, the news, the journal and
-  #   the predictions are rows; their tables, chips and column pickers, one
-  #   left open included, are gone. At 1200 px it is the other way round;
-  #   the securities change between 560 and 561 px.
+  # - At 390 px every list a template draws for a phone is rows and the table
+  #   beside it is gone; at 1200 px it is the other way round. A list no page
+  #   of the walk shows is named.
+  # - The securities', the history's and the positions' chips and column
+  #   pickers, one left open included, go with their tables; the securities
+  #   change between 560 and 561 px.
   # - An account's role is named once at every width: by the table's head or
   #   by the field's own label.
   test "each width shows one form of a list", %{found: found} do
-    assert_answers(found, "shown", 31)
+    assert_answers(found, "shown", 44)
   end
 
   # User story (H7.1, H7.6 and J6 of the phone boards):
@@ -122,12 +136,14 @@ defmodule PortfolixirWeb.Browser.PageLayoutTest do
   # so that it neither runs over the figures beside it nor off the screen.
   #
   # Acceptance criteria:
-  # - A name of one long word wraps in a security's head, a booking's row, the
-  #   dialog that deletes it and an import's summary card.
+  # - A name of one long word wraps in a security's head, a booking's row on
+  #   the phone, the dialog that deletes it and an import's summary card.
+  # - In the history's table a name wraps between its words, never inside
+  #   one, at every width from 561 to 1200 px.
   # - At 390 px a position's name takes at most half of the window, in the
   #   allocation's tree and in its list.
   test "a long name wraps in its place", %{found: found} do
-    assert_answers(found, "names", 8)
+    assert_answers(found, "names", 16)
   end
 
   # User story (#790, #875, #912, #1084, #1085, #1086):
@@ -247,7 +263,8 @@ defmodule PortfolixirWeb.Browser.PageLayoutTest do
   # What the seed does not hold: a name of one long word on a security that
   # was bought, sold and quoted, and on its account; two accounts of one name
   # in two portfolios, two securities of one name; a category with a long
-  # name that holds one security held and one not; and a news item to file.
+  # name that holds one security held and one not; that security's news and a
+  # news item to file; and a booking an earlier release imported.
   @word "Donaudampfschifffahrtselektrizitaetenhauptbetriebswerkbauunterbeamtengesellschaft"
 
   defp world! do
@@ -283,12 +300,45 @@ defmodule PortfolixirWeb.Browser.PageLayoutTest do
     category!(tree, "Beteiligungsgesellschaften mit einem sehr langen Namen, zweite Gruppe")
     assign!(security, category)
     assign!(create_security!(name: "Suedwind Energie AG"), category)
-    aggregator_item!("Harbour works leave the rates unchanged")
+    page_world!(security)
+
+    # The same file as the import booked it before ADR-0053: dropped again, it
+    # shows what it would correct.
+    {:ok, _booked} =
+      statement()
+      |> parse!("export.csv")
+      |> old_reading()
+      |> Imports.apply(%{portfolio_id: Portfolios.first_portfolio().id})
 
     %{long_security: security.id, booking: booking.id, tree: tree.id, category: category.id}
   end
 
-  defp statement, do: json([deposit("Verrechnungskonto", "100.00", "2026-01-05")])
+  defp statement, do: csv(["2026-01-05;Zinsen;;;;5,75;;1,20;4,55;Tagesgeld;;;"])
+
+  # The lists a template draws for a phone, each by its id or, where it has
+  # none, by the class it does not share.
+  defp phone_lists do
+    for file <- Path.wildcard("lib/portfolixir_web/**/*.ex"),
+        {_function, tags} <- TemplateTree.templates(File.read!(file)),
+        {_id, tag} <- tags,
+        classes = TemplateTree.classes(tag),
+        "phone-rows" in classes,
+        uniq: true do
+      own = classes -- ~w(phone-rows news-rows)
+
+      case {tag.attrs["id"], own} do
+        {"{" <> _expression = id, []} ->
+          [_, ending] = Regex.run(~r/"([\w-]+)"\}$/, id)
+          "[id$='#{ending}']"
+
+        {id, []} ->
+          "#" <> id
+
+        {_id, [class | _]} ->
+          "." <> class
+      end
+    end
+  end
 
   defp locale do
     "portfolixir_locale"

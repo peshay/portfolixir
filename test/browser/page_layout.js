@@ -16,7 +16,7 @@
 const { settle } = require("./settle");
 const { PHONE, DESKTOP, measuring } = require("./measure");
 
-const { ids, export: statement, open, resize, row, style, survey } = measuring([
+const { ids, lists, export: statement, open, resize, row, style, survey } = measuring([
   "gutters",
   "width",
   "shown",
@@ -39,6 +39,33 @@ function shows(page, label, shown, hidden) {
     ...hidden.filter((s) => layout.one(s)).map((s) => s + " is shown"),
     ...hidden.filter((s) => !document.querySelector(s)).map((s) => s + " is not on the page")
   ], { shown, hidden });
+}
+
+// The lists the page has for a phone, each beside the table it stands for:
+// at 390 px the list is drawn and the table is not, at 1200 px the other way
+// round. `met` keeps the page's lists for the row that asks after all of them.
+const met = { [PHONE]: new Set(), [DESKTOP]: new Set() };
+async function forms(page, label) {
+  await row(page, "shown", label + ", list or table", (phone) => {
+    const seen = Array.from(document.querySelectorAll(".phone-rows")).filter((el) => layout.drawn(el.parentElement));
+    if (seen.length === 0) return ["there is no list for a phone"];
+    return seen.flatMap((list) => {
+      const named = list.id ? "#" + list.id : "." + Array.from(list.classList).pop();
+      let table = list.previousElementSibling;
+      while (table && !table.matches("table, :has(table)")) table = table.previousElementSibling;
+      if (!table) return [named + " stands beside no table"];
+      const drawn = [layout.drawn(list), layout.drawn(table)];
+      return drawn[0] === phone && drawn[1] === !phone ? [] : [named + (drawn[0] ? " is" : " is not") + " drawn, its table" + (drawn[1] ? " is" : " is not")];
+    });
+  }, page.viewportSize().width === PHONE);
+  const here = await page.evaluate((lists) => lists.filter((s) => Array.from(document.querySelectorAll(s)).some((el) => layout.drawn(el.parentElement))), lists);
+  for (const list of here) met[page.viewportSize().width].add(list);
+}
+
+// Every list a template draws for a phone was measured, at both widths.
+function everyList(page) {
+  const left = lists.length === 0 ? ["the templates draw none"] : Object.keys(met).flatMap((width) => lists.filter((list) => !met[width].has(list)).map((list) => "no page of this walk shows " + list + " at " + width + " px"));
+  return row(page, "shown", "the templates' lists", (left) => left, left);
 }
 
 // The page is as wide as the window, and `inside` stand in it.
@@ -130,6 +157,34 @@ function gutter(page, label, selector, least) {
   }, { selector, least });
 }
 
+// What stands directly in the page keeps a phone's 16 px from its edges: a
+// band that spans the page as its padding, anything else by its place. A
+// wrapper without a padding is no band, and what stands in it is asked. Two
+// keep a measure of their own: the securities' toolbar, the narrow end of its
+// clamp, and the import's drop zone, whose frame is dashed and centred. A row
+// of tabs scrolls under the edge; an answer not yet given has no height.
+const KEPT = { ".workspace-panel > .toolbar": 10, ".import-drop-zone": 24 };
+function blocks(page, label) {
+  return row(page, "gutters", label + "'s blocks", (kept) => {
+    const main = layout.box(layout.one(".workspace-page, .workspace-panel"));
+    const asked = (el) => {
+      if (el.matches(".area-tabs, .detail-pane-tabs, dialog") || layout.box(el).height === 0) return [];
+      const s = getComputedStyle(el);
+      const outer = [layout.box(el).left - main.left, main.right - layout.box(el).right];
+      const padding = [s.paddingLeft, s.paddingRight].map(parseFloat);
+      const parts = layout.all(":scope > *", el);
+      if ([...outer, ...padding].every((gap) => gap < 1) && parts.length > 0) return parts.flatMap(asked);
+      const [left, right] = outer.map((gap, side) => (gap < 1 ? padding[side] : gap));
+      const named = el.id ? "#" + el.id : el.tagName.toLowerCase() + "." + Array.from(el.classList).join(".");
+      const own = Object.keys(kept).find((selector) => el.matches(selector));
+      const side = own ? kept[own] : 16;
+      return Math.abs(left - side) > 1 || right < side - 1 ? [named + " keeps " + left.toFixed(1) + " and " + right.toFixed(1) + " px from the edges"] : [];
+    };
+    const seen = layout.all(".workspace-page > *, .workspace-panel > *");
+    return seen.length === 0 ? ["none is shown"] : seen.flatMap(asked);
+  }, KEPT);
+}
+
 // A row of tabs: as much of it as fits, the rest behind a fade at each side
 // tabs lie beyond, coming to rest on a tab's start, with one line under it.
 async function tabRow(page, label, selector, overflows) {
@@ -175,6 +230,7 @@ async function securities(page) {
   const [table, rows] = [["#securities-table", "#securities-filter-chips", "#toggle-column-popover"], ["#securities-phone-rows", "#filter-sheet-toggle"]];
   await open(page, "/securities");
   await shows(page, "the securities", table, rows);
+  await forms(page, "the securities");
   await page.click("#toggle-column-popover");
   await page.waitForSelector("#column-picker");
   await resize(page, 561);
@@ -183,6 +239,8 @@ async function securities(page) {
     await resize(page, width);
     await shows(page, "the securities", rows, [...table, "#column-picker"]);
   }
+  await forms(page, "the securities");
+  await blocks(page, "the securities");
   await fits(page, "the securities");
   await row(page, "gutters", "a security's row", () => layout.all("#securities-phone-rows .phone-row").slice(0, 20).flatMap((el) => {
     const parts = layout.all(":scope > *", el).map(layout.box);
@@ -221,14 +279,19 @@ async function security(page) {
 
   await open(page, path + "?tab=trades");
   await oneLine(page, "a labelled tip", ".metric-tooltip--labelled summary");
-  await shows(page, "a security's trades", ["#detail-closed-trades-table-wrap"], ["#detail-closed-trades-phone-rows"]);
+  await forms(page, "a security's trades");
   await resize(page, PHONE);
-  await shows(page, "a security's trades", ["#detail-closed-trades-phone-rows"], ["#detail-closed-trades-table-wrap"]);
+  await forms(page, "a security's trades");
+
+  await open(page, path + "?tab=news");
+  await forms(page, "a security's stories");
+  await resize(page, PHONE);
+  await forms(page, "a security's stories");
 
   await open(page, path + "?tab=quotes");
-  await shows(page, "a security's quotes", ["#quotes-table-wrapper"], ["#quote-phone-rows"]);
+  await forms(page, "a security's quotes");
   await resize(page, PHONE);
-  await shows(page, "a security's quotes", ["#quote-phone-rows"], ["#quotes-table-wrapper"]);
+  await forms(page, "a security's quotes");
   await tracks(page, "a quote's row", "#quote-phone-rows .phone-row", 2);
 }
 
@@ -253,7 +316,7 @@ async function popover(page, label, details, below) {
 async function wealth(page) {
   await open(page, "/portfolio");
   await style(page, "small", "a key figure", "#portfolio-kpis .stat--compact strong", { fontSize: "22px" });
-  await shows(page, "the contributions", ["#contribution-table-wrap"], ["#contribution-phone-rows"]);
+  await forms(page, "Wealth");
   await popover(page, "Wealth's own range", "#period-custom", "#performance-figure, .performance-chart, #performance-figure-stack");
   await shows(page, "the positions", ["#holdings-positions-wrapper", "#holdings-column-toggle"], ["#holdings-phone-rows"]);
   await style(page, "small", "a twin's identifier", ".twin-id:not(.twin-id--portfolio)", {
@@ -268,10 +331,10 @@ async function wealth(page) {
   await page.waitForSelector("#holdings-column-picker");
   await resize(page, PHONE);
   await shows(page, "the positions", ["#holdings-phone-rows"], ["#holdings-positions-wrapper", "#holdings-column-toggle", "#holdings-column-picker"]);
-  await shows(page, "the contributions", ["#contribution-phone-rows"], ["#contribution-table-wrap"]);
+  await forms(page, "Wealth");
   await tracks(page, "a position's row", "#holdings-phone-rows .phone-row", 2);
   await fits(page, "Wealth");
-  await gutter(page, "Wealth's sections", ".workspace-page > .workspace-section", 16);
+  await blocks(page, "Wealth");
   await style(page, "gutters", "a row of controls", ".workspace-section--controls", { paddingTop: "0px", paddingBottom: "0px" });
   await style(page, "small", "a key figure", "#portfolio-kpis .stat--compact strong", { fontSize: "16px" });
   await oneLine(page, "a key figure", "#portfolio-kpis .stat--compact strong");
@@ -303,12 +366,13 @@ async function wealth(page) {
   });
   await resize(page, PHONE);
   await wraps(page, "a position in the list", ".drift-table[data-role='flat-positions'] td:first-child", { most: PHONE / 2, least: 1 });
+  await blocks(page, "the allocation");
 }
 
 async function accounts(page) {
   await open(page, "/portfolios");
   await page.click("#merge-records-disclosure > summary");
-  await shows(page, "the merges", [".merge-records__table"], [".merge-records__rows"]);
+  await forms(page, "the merges");
   await oneLine(page, "a balance's date", ".cash-balance__asof");
   await style(page, "small", "a twin's portfolio", ".twin-id--portfolio", { fontSize: "12px", whiteSpace: "nowrap" });
   await row(page, "small", "a twin's portfolio", () => {
@@ -327,7 +391,8 @@ async function accounts(page) {
       return seen.every((label) => label !== Boolean(head && layout.box(head).width > 2)) ? [] : ["the label is " + (seen[0] ? "shown beside" : "missing without") + " the table's head"];
     });
   }
-  await shows(page, "the merges", [".merge-records__rows"], [".merge-records__table"]);
+  await forms(page, "the merges");
+  await blocks(page, "the accounts");
   await fits(page, "the accounts");
   // Up to 420 px the title takes a second line instead of an ellipsis.
   for (const [width, lines] of [[480, 1], [PHONE, 2]]) {
@@ -355,19 +420,34 @@ async function bookings(page) {
   const hidden = ["#transaction-phone-rows", "#transaction-filter-sheet-toggle"];
   const shown = ["#transaction-table-wrapper", "#transaction-chips", "#transaction-more-filters", ".column-picker-bar"];
   await shows(page, "the history", shown, hidden);
-  // A name of one long word widens the table, whose cells break between words.
-  await row(page, "width", "the history's table", () => {
-    for (const cell of layout.all("#transaction-list .cell-name")) if (/\S{30}/.test(cell.textContent)) cell.textContent = "Nordmeer Schifffahrt und Logistik Beteiligungsgesellschaft mbH";
-    const el = document.querySelector("#transaction-table-wrapper");
-    return el.scrollWidth > el.clientWidth ? ["it scrolls " + (el.scrollWidth - el.clientWidth) + " px"] : [];
-  });
+  await forms(page, "the history");
   await oneLine(page, "a booking's day, kind and figures", "#transaction-list td:is(.cell-date, .cell-kind, .num)");
-  await style(page, "names", "a booking's security", "#transaction-list .cell-name", { overflowWrap: "break-word", hyphens: "auto" });
-  await wraps(page, "a booking's security", "#transaction-list tr[data-transaction='" + ids.booking + "'] .cell-name");
+  // The table is no wider than its words need, on every width it is drawn
+  // on, and its names break between words. One of a single long word would
+  // widen it.
+  await page.evaluate(() => {
+    for (const cell of layout.all("#transaction-list .cell-name")) if (/\S{30}/.test(cell.textContent)) cell.textContent = "Nordmeer Schifffahrt und Logistik Beteiligungsgesellschaft mbH";
+  });
+  for (const width of [561, 768, 1024, 1100, DESKTOP]) {
+    await resize(page, width);
+    await row(page, "width", "the history's table", () => {
+      const [table, box] = [layout.one("#transaction-list"), layout.one("#transaction-table-wrapper").clientWidth];
+      const taken = layout.box(table).width;
+      const kept = table.style.cssText;
+      table.style.cssText = "width: min-content !important; min-width: 0 !important";
+      const needed = Math.max(box, layout.box(table).width);
+      table.style.cssText = kept;
+      return taken > needed + 1 ? ["it takes " + taken.toFixed(0) + " px, where " + needed.toFixed(0) + " hold it"] : [];
+    });
+    await style(page, "names", "a booking's security", "#transaction-list .cell-name", { overflowWrap: "break-word", wordBreak: "normal", hyphens: "auto" });
+    await wraps(page, "a booking's security", "#transaction-list tr[data-transaction='" + ids.booking + "'] .cell-name");
+  }
   await drawer(page);
 
   await resize(page, PHONE);
   await shows(page, "the history", hidden, shown);
+  await forms(page, "the history");
+  await blocks(page, "the history");
   await tracks(page, "a booking's row", "#transaction-phone-rows .phone-row", 3);
   await wraps(page, "a booking's account", "#transaction-phone-rows .phone-row:has(#tx-phone-kebab-" + ids.booking + ") .phone-row__ids");
   await fits(page, "the history", ["#transaction-phone-rows .phone-row"]);
@@ -469,10 +549,10 @@ async function classification(page) {
   await page.click("[phx-click='edit_category'][phx-value-id='" + ids.category + "']");
   await page.waitForSelector(".cat-edit-form select");
   await settle(page);
-  const blocks = ".classifications-detail > :not(.workspace-section):not(dialog)";
+  const inside = ".classifications-detail > :not(.workspace-section):not(dialog)";
   for (const [width, side, above] of [[DESKTOP, 28, 28], [PHONE, 16, 18]]) {
     await resize(page, width);
-    await gutter(page, "a classification's blocks", blocks, side);
+    await gutter(page, "a classification's parts", inside, side);
     await row(page, "gutters", "a classification's first and last block", (above) => {
       const last = Array.from(document.querySelectorAll(".classifications-detail > :not(dialog)")).pop();
       const gaps = [getComputedStyle(document.querySelector(".classifications-detail > .detail-head")).marginTop, getComputedStyle(last).marginBottom].map(parseFloat);
@@ -512,31 +592,39 @@ async function classification(page) {
       });
     });
   }
+  await blocks(page, "a classification");
   await fits(page, "a classification");
 }
 
 async function risk(page) {
   await open(page, "/risk");
   await page.click("details:has(#crash-windows-table-wrapper) > summary");
-  await shows(page, "the crash windows", ["#crash-windows-table-wrapper"], ["#crash-windows-phone-rows"]);
+  await forms(page, "the crash windows");
   await resize(page, PHONE);
-  await shows(page, "the crash windows", ["#crash-windows-phone-rows"], ["#crash-windows-table-wrapper"]);
+  await forms(page, "the crash windows");
+  await blocks(page, "the risk page");
   await style(page, "small", "a risk card's figure", ".stat--compact strong", { fontSize: "22px" });
   await fits(page, "the risk page");
 }
 
-// The pages of this walk that are measured for their lists alone.
-async function lists(page) {
-  for (const [path, label, tables, rows] of [
-    ["/cashflow?tab=realized", "the trades", ["#realized-trades-table-wrapper", ".hs-table-wrapper"], ["#realized-trades-phone-rows", ".hs-phone-rows"]],
-    ["/news", "the news", ["#news-queue-table-wrap"], ["#news-queue-phone-rows"]],
-    ["/journal", "the journal", [".journal-table-wrap"], [".journal-rows"]],
-    ["/predictions", "the predictions", ["#prediction-list-table-wrap", "#prediction-groups-table-wrap"], ["#prediction-list-phone-rows", "#prediction-groups-phone-rows"]]
+// The pages of this walk that are measured for their lists and their edges
+// alone, the last two without a list.
+async function others(page) {
+  for (const [path, label, listed = true] of [
+    ["/cashflow?tab=realized", "the trades"],
+    ["/news", "the news"],
+    ["/news?tab=feeds", "the feeds"],
+    ["/news?tab=sources", "the sources"],
+    ["/journal", "the journal"],
+    ["/predictions", "the predictions"],
+    ["/tax", "the taxes", false],
+    ["/", "the overview", false]
   ]) {
     await open(page, path);
-    await shows(page, label, tables, rows);
+    if (listed) await forms(page, label);
     await resize(page, PHONE);
-    await shows(page, label, rows, tables);
+    if (listed) await forms(page, label);
+    await blocks(page, label);
     await fits(page, label);
   }
 }
@@ -551,6 +639,7 @@ async function snapshots(page) {
     if (words.length === 0) return ["there are none"];
     return words.filter((el) => !el.closest(".data-table-wrapper").contains(el.offsetParent) && el.offsetParent !== el.closest(".data-table-wrapper")).map((el) => "„" + el.textContent.trim() + "“ hangs on the page");
   });
+  await blocks(page, "the snapshots");
   await fits(page, "the snapshots");
 }
 
@@ -564,12 +653,17 @@ async function imports(page) {
       return Math.abs(off) > 1 ? ["it stands " + off.toFixed(1) + " px off the middle"] : [];
     });
   }
-  await page.setInputFiles("#pp-import-form input[type=file]", { name: "export.json", mimeType: "application/json", buffer: Buffer.from(statement) });
-  await page.waitForSelector(".import-stat-card");
+  await blocks(page, "the import");
+  await page.setInputFiles("#pp-import-form input[type=file]", { name: "export.csv", mimeType: "text/csv", buffer: Buffer.from(statement) });
+  await page.waitForSelector("#import-correction");
   await settle(page);
+  await forms(page, "a correction");
+  await blocks(page, "a preview");
   // A label no soft hyphen helps, as any language may bring one.
   await page.$$eval(".import-stat-card .label", (els) => els.forEach((el) => (el.textContent = "Verrechnungskontenzusammenfassung")));
   await wraps(page, "a summary card's label", ".import-stat-card .label", { holder: ".import-stat-card" });
+  await resize(page, DESKTOP);
+  await forms(page, "a correction");
 }
 
 // The language's two links, on the desktop and on the phone.
@@ -583,4 +677,4 @@ async function language(page) {
   }
 }
 
-survey([securities, security, wealth, accounts, classification, risk, lists, snapshots, imports, language, bookings]);
+survey([securities, security, wealth, accounts, classification, risk, others, snapshots, imports, language, bookings, everyList]);
