@@ -249,7 +249,7 @@ defmodule Portfolixir.WriteActorTest do
 
     wrong =
       for {writer, {actors, _reason}} <- exempt(),
-          found = if(writer in unattributed, do: context |> reached(writer) |> named_actors()),
+          found <- [if(writer in unattributed, do: context |> reached(writer) |> named_actors())],
           found != actors,
           do: {writer, found}
 
