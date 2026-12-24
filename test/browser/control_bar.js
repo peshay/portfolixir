@@ -1131,6 +1131,20 @@ class Strays {
 }
 // --- PR 2 closing act end ---
 
+// The tagged bars that start at the window's left edge. At 390 px a row of
+// controls keeps the page's gutter, 16 px, the securities' toolbar the
+// narrow end of its own, 10.
+function flushBars(page) {
+  return page.$$eval("[data-walk-bar]", (bars) =>
+    bars.flatMap((bar) => {
+      const drawn = [...bar.querySelectorAll("*")].map((e) => e.getBoundingClientRect()).filter((r) => r.width > 1 && r.height > 1);
+      const left = Math.min(...drawn.map((r) => r.left));
+      const name = bar.getAttribute("data-role") || bar.id || bar.className;
+      return drawn.length > 0 && left < 9.5 ? [name + " starts " + left.toFixed(1) + " px from the window's edge at 390 px"] : [];
+    })
+  );
+}
+
 // The area tabs and comparisons a page links in place (a `tab` or a
 // `hindsight` in the address), as the privacy walk follows them.
 function inPageLinks(page) {
@@ -1175,8 +1189,12 @@ async function everyBar(browser) {
         await prose.read(page, where + " at " + width + " px");
         proseMs += Date.now() - t;
       };
+      const readPage = async (width) => {
+        await readProse(width);
+        if (width === 390) for (const bar of await flushBars(page)) errors.push(where + ": the bar " + bar);
+      };
       // --- L5 end ---
-      const { bars, report } = await walkBars(page, where, swept, readProse, strays);
+      const { bars, report } = await walkBars(page, where, swept, readPage, strays);
       bars.forEach((b) => found.add(b));
       console.error(where + ": " + JSON.stringify(bars));
       for (const r of report) errors.push(r.error);

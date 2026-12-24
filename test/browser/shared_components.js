@@ -11,7 +11,7 @@
 "use strict";
 
 const { settle } = require("./settle");
-const { PHONE, measuring } = require("./measure");
+const { DESKTOP, PHONE, measuring } = require("./measure");
 
 const { ids, open, resize, row, style, survey } = measuring(["footers", "empty", "links", "asks"]);
 
@@ -53,6 +53,14 @@ function footer(page, label, dialog, right, bottom) {
   }, { dialog, right, bottom });
 }
 
+// A dialog whose footer is its own, at both widths.
+async function ownFooter(page, label, dialog) {
+  for (const width of [PHONE, DESKTOP]) {
+    await resize(page, width);
+    await footer(page, label, dialog, 18, 18);
+  }
+}
+
 // A region waiting for its first sentence: a screen reader has it (`role`),
 // and nothing on the page stands elsewhere when it, with the slot around it,
 // is taken out.
@@ -92,7 +100,7 @@ async function accounts(page) {
   page.once("dialog", (question) => question.accept());
   await choose(page, "#cash-kebab-" + ids.cash, "[data-role='menu-delete']");
   await until(page, "#delete-blocked-dialog[open]");
-  await footer(page, "an account that cannot go", "#delete-blocked-dialog", 18, 18);
+  await ownFooter(page, "an account that cannot go", "#delete-blocked-dialog");
   await dismiss(page, "#delete-blocked-dialog");
 
   await choose(page, "#account-kebab-" + ids.depot, "[data-role='menu-merge']");
@@ -123,13 +131,13 @@ async function securities(page) {
   page.once("dialog", (question) => question.accept());
   await choose(page, "#row-kebab-" + ids.ruled, "[phx-value-action='delete']");
   await until(page, "#delete-blocked-dialog[open]");
-  await footer(page, "a security that cannot go", "#delete-blocked-dialog", 18, 18);
+  await ownFooter(page, "a security that cannot go", "#delete-blocked-dialog");
   await refused(page, "a rule that keeps a security", "#delete-blocked-dialog .modal-body a");
   await dismiss(page, "#delete-blocked-dialog");
 
   await choose(page, "#row-kebab-" + ids.ruled, "[phx-value-action='manage_logo']");
   await until(page, "#logo-override-dialog[open]");
-  await footer(page, "a logo's dialog", "#logo-override-dialog", 18, 18);
+  await ownFooter(page, "a logo's dialog", "#logo-override-dialog");
   await dismiss(page, "#logo-override-dialog");
 
   await choose(page, "#row-kebab-" + ids.held, "[phx-value-action='merge']");
@@ -186,7 +194,7 @@ async function risk(page) {
 
   await page.click(".policy-rule__name");
   await until(page, "#policy-rule-dialog[open]");
-  await footer(page, "a rule's dialog", "#policy-rule-dialog", 18, 18);
+  await ownFooter(page, "a rule's dialog", "#policy-rule-dialog");
   for (const [width, rows] of [[481, 1], [480, 2], [PHONE, 2]]) {
     await resize(page, width);
     await row(page, "footers", "a rule's dialog", (rows) => {

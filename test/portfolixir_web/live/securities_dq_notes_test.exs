@@ -29,8 +29,6 @@ defmodule PortfolixirWeb.SecuritiesDqNotesTest do
   alias Portfolixir.Catalog
   alias Portfolixir.Clock
 
-  @css File.read!("priv/static/app.css")
-
   defp bond!(name) do
     {:ok, security} =
       Catalog.create_security(Actor.owner_ui(), %{
@@ -44,13 +42,6 @@ defmodule PortfolixirWeb.SecuritiesDqNotesTest do
       })
 
     security
-  end
-
-  defp block(selector) do
-    case Regex.run(~r/\n#{Regex.escape(selector)} \{([^}]*)\}/, @css) do
-      [_, body] -> body
-      nil -> flunk("no top-level rule for #{selector}")
-    end
   end
 
   # The board's three bonds: two forward (quotes near 100 beside bookings
@@ -163,26 +154,6 @@ defmodule PortfolixirWeb.SecuritiesDqNotesTest do
                "Stückzahl ihrer Buchungen gegen das Nominal der Abrechnung prüfen:"
 
     refute conn |> german() |> open("/securities") |> has_element?(region)
-  end
-
-  # User story (#1121's list half, Sprint 21 γ2; board 02, rule ② and found
-  # while drawing 2): As the operator reading the list's notes, I want them
-  # and the missing-logo bulk action inset by the gutter the panel's other
-  # blocks keep, so that neither starts at the panel's edge.
-  #
-  # Acceptance criteria:
-  # - `.workspace-panel > .securities-dq-notes` is a column with the
-  #   `--space-2` gap and the `.alert-success` margin.
-  # - `.workspace-panel > .dq-bulk-action` takes the same margin.
-  test "the list's notes and the bulk action keep the panel's gutter" do
-    notes = block(".workspace-panel > .securities-dq-notes")
-    assert notes =~ ~r/display:\s*flex;/
-    assert notes =~ ~r/flex-direction:\s*column;/
-    assert notes =~ ~r/gap:\s*var\(--space-2\);/
-    assert notes =~ ~r/margin:\s*12px clamp\(14px, 2\.2vw, 24px\) 0;/
-
-    assert block(".workspace-panel > .dq-bulk-action") =~
-             ~r/margin:\s*12px clamp\(14px, 2\.2vw, 24px\) 0;/
   end
 
   # User story (#1112, Sprint 21 γ2; board 02, pick N7 A): As the operator

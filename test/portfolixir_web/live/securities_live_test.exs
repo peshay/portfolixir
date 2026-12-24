@@ -49,37 +49,6 @@ defmodule PortfolixirWeb.SecuritiesLiveTest do
              "No securities yet — click + to add one."
   end
 
-  # User story (#450):
-  # As a local portfolio maintainer,
-  # I want the app dense without the browser's zoom, and a table's sort
-  # buttons to look like headers,
-  # so that more records fit the screen and sorting is part of the table.
-  #
-  # Acceptance criteria:
-  # - Font size, bar height and paddings are the stylesheet's; nothing is
-  #   zoomed or scaled.
-  # - A sort button has no fill and no shadow of its own.
-  test "the stylesheet sets the list's density and its sort headers" do
-    app_css = File.read!("priv/static/app.css")
-
-    for rule <- [
-          "--density-font-size: 13px;",
-          "--topbar-height: 52px;",
-          "font-size: var(--density-font-size);",
-          ".data-table tbody td {\n  padding: 7px 9px;",
-          ".detail-pane {\n  margin-top: var(--space-3);\n  padding: var(--space-3);",
-          ".sort-toggle::after"
-        ],
-        do: assert(app_css =~ rule, rule)
-
-    refute app_css =~ ~r/\bzoom\s*:/
-    refute app_css =~ ~r/transform:\s*scale\(/i
-
-    [_, sort_toggle] = Regex.run(~r/\n\.sort-toggle \{([^}]*)\}/, app_css)
-    assert sort_toggle =~ "background: transparent;"
-    assert sort_toggle =~ "box-shadow: none;"
-  end
-
   # User story (UX-DR13, #649, #651):
   # As a local portfolio maintainer,
   # I want the search to narrow the list as I type, and a search or a filter

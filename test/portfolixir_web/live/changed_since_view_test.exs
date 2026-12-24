@@ -87,13 +87,18 @@ defmodule PortfolixirWeb.ChangedSinceViewTest do
   # Acceptance criteria:
   # - A chip puts its day into the address, so the view stays shareable, and
   #   reads as pressed; pressed again it takes the day out.
-  for {path, chip, days} <- [{"/transactions", "7d", 7}, {"/securities", "30d", 30}] do
+  # - The chips stand labelled among the list's other filters (#790).
+  for {path, bar, chip, days} <- [
+        {"/transactions", "#transaction-chips", "7d", 7},
+        {"/securities", "#securities-filter-chips", "30d", 30}
+      ] do
     test "a chip on #{path} puts its day into the address and takes it out", %{conn: conn} do
       chip = "#changed-since-chips-#{unquote(chip)}"
       day = Date.utc_today() |> Date.add(-unquote(days)) |> Date.to_iso8601()
       if unquote(path) == "/transactions", do: deposit!(base_world(), "100", ~D[2026-01-02])
 
       {:ok, view, _html} = live(conn, unquote(path))
+      assert has_element?(view, unquote(bar) <> " .control-bar__label", "Changed since")
 
       view |> element(chip) |> render_click()
       assert assert_patch(view) =~ "since=#{day}"

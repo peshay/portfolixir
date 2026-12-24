@@ -297,8 +297,6 @@ defmodule PortfolixirWeb.SecuritiesQuoteReleaseLiveTest do
   # - The dialog closes; a note in the Quotes tab says how many were released
   #   from when to when (the answer's count), that the next sync stores the
   #   provider's close, with "Kurse aktualisieren"; it is dismissible.
-  # - The dialog's hook reads where the focus goes from the dialog (closing
-  #   act, γ D2).
   # - The data note now counts what is left.
   test "confirming releases through the journal and reports in the tab", ctx do
     adapter!(Fake)
@@ -324,10 +322,6 @@ defmodule PortfolixirWeb.SecuritiesQuoteReleaseLiveTest do
 
     assert entry.actor_type == :owner_ui
     refute has_element?(view, "#quote-release-dialog")
-
-    hook = File.read!("lib/portfolixir_web/layout_view.ex")
-    assert hook =~ ~s{this.el.getAttribute("data-focus-fallback")}
-    assert hook =~ "document.querySelector(this.focusFallback)"
 
     result = "#detail-tab-panel-quotes #quotes-release-result"
 

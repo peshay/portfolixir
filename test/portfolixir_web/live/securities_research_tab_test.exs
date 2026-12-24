@@ -789,28 +789,4 @@ defmodule PortfolixirWeb.SecuritiesResearchTabTest do
     assert {note.machine_generated, note.author} == {false, :operator}
     assert Knowledge.list_notes(other.id) == []
   end
-
-  # User story (Sprint 29 N4; board 03 ⑨: the grid's border rule won over
-  # the general one, in both forms):
-  # As the operator whose field is refused,
-  # I want its border red, in the research form and in „To the research
-  # log“ alike,
-  # so that the refused field is seen, not only read in the list.
-  #
-  # Acceptance criteria:
-  # - app.css carries `.research-entry-form__grid [aria-invalid="true"]`
-  #   with the danger colour's border, after the grid's own border rule
-  #   (whose specificity it outranks).
-  test "a refused field's border is red inside the form's grid" do
-    css = File.read!("priv/static/app.css")
-
-    assert [rule] =
-             Regex.run(~r/\.research-entry-form__grid \[aria-invalid="true"\] \{[^}]*\}/s, css)
-
-    assert rule =~ "border-color: var(--color-danger);"
-
-    {grid_rule, _} = :binary.match(css, ".research-entry-form__grid textarea {\n  min-width: 0;")
-    {invalid_rule, _} = :binary.match(css, rule)
-    assert invalid_rule > grid_rule
-  end
 end

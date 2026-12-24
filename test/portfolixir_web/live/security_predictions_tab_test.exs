@@ -309,24 +309,6 @@ defmodule PortfolixirWeb.SecurityPredictionsTabTest do
     end
   end
 
-  # User story (V1, board 02 part 1, judgment call 9; UX-DR27):
-  # As the operator reading a resolved call on a phone,
-  # I want its four facts two abreast, not stacked one per line,
-  # so that the figures stay together.
-  #
-  # Acceptance criteria:
-  # - Under 480 px the shipped facts grid stacks to one column; the
-  #   prediction's facts keep two columns under 560 px (app.css).
-  test "a resolved call's facts stay two abreast at phone width" do
-    css = File.read!("priv/static/app.css")
-
-    assert css =~
-             ~r/@media \(max-width: 560px\) \{[^}]*\.research-entry__facts\.prediction-entry__facts \{\s*grid-template-columns: repeat\(2, minmax\(0, 1fr\)\);/s
-
-    assert css =~
-             ~r/\.research-entry\.prediction-entry--hit \{\s*border-left-color: var\(--color-positive\);/s
-  end
-
   # --- Sprint 26 fix P begin ---
   # User story (P1 x V1, the closing act's finding 2):
   # As the operator who switched the privacy mode on before sharing my

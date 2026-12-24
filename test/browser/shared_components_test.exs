@@ -52,7 +52,8 @@ defmodule PortfolixirWeb.Browser.SharedComponentsTest do
   #
   # Acceptance criteria:
   # - A footer of the dialog's own (what cannot be deleted, a logo, a rule)
-  #   stands 18 px inside its right and lower edge, a band 18 and 12 px.
+  #   stands 18 px inside its right and lower edge, at 1200 and at 390 px; a
+  #   band 18 and 12 px.
   # - Up to 480 px "Retire rule" takes a row of its own at the start, the
   #   other two share the next; a new rule, which has nothing to retire,
   #   keeps one row.

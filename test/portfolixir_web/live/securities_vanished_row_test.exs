@@ -273,9 +273,9 @@ defmodule PortfolixirWeb.SecuritiesVanishedRowTest do
   #
   # Acceptance criteria:
   # - The result can take the focus without joining the tab order.
-  # - The page's listener scrolls it to the top of the window, below the
-  #   sticky top bar (`scroll-margin-top`), and focuses it without scrolling
-  #   again; an ordinary result asks for neither.
+  # - An ordinary result asks for neither the focus nor to be brought into
+  #   view. Where a note that does comes to rest is
+  #   test/browser/security_page_test.exs.
   test "only the note of a row that is gone takes the focus", %{conn: conn} do
     kept = security!("Amblewick")
     view = open(conn, "/securities")
@@ -286,19 +286,5 @@ defmodule PortfolixirWeb.SecuritiesVanishedRowTest do
     assert result_note(view) == "Asset class saved."
     refute_push_event(view, "focus-into-view", %{id: "securities-action-result"})
     assert Catalog.get_security(kept.id).asset_class == "equity"
-
-    layout = File.read!("lib/portfolixir_web/layout_view.ex")
-    [_, listener] = String.split(layout, ~s{"phx:focus-into-view"}, parts: 2)
-    listener = listener |> String.split("\n            });\n", parts: 2) |> hd()
-    assert listener =~ ~s[scrollIntoView({ block: "start" })]
-    assert listener =~ "focus({ preventScroll: true })"
-
-    css = File.read!("priv/static/app.css")
-
-    assert css =~
-             ~r/\n#securities-action-result \{\s*scroll-margin-top: calc\(var\(--topbar-height\) \+ var\(--space-3\)\);/
-
-    assert css =~
-             ~r/\n#securities-action-result:focus-visible \{\s*outline: 2px solid var\(--color-accent\);/
   end
 end

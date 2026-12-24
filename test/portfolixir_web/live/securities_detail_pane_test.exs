@@ -161,14 +161,16 @@ defmodule PortfolixirWeb.SecuritiesDetailPaneTest do
   #   moves with the selection. `aria-selected` is the string "true"/"false".
   # - `aria-controls` sits only on the selected tab and names a panel that
   #   exists; the other panels are not in the document.
-  # - The row carries the `DetailTabs` hook, which handles Arrow Left/Right
-  #   (wrapping) and Home/End.
+  # - The row carries the `DetailTabs` hook; what a key does with it is
+  #   test/browser/security_page_test.exs.
+  # - The server draws the row at its start, so the first paint fades its
+  #   right edge alone (#1033).
   test "the tab row is one tab stop that follows the selection", %{conn: conn} do
     arbolia = arbolia!()
     view = open(conn, "/securities/#{arbolia.id}?tab=chart")
 
     row = "nav#detail-pane-tabs[role='tablist'][phx-hook='DetailTabs'][data-tab-level='2']"
-    assert has_element?(view, row)
+    assert has_element?(view, row <> "[data-scroll-start]:not([data-scroll-end])")
 
     stops = fn ->
       for tab <- view |> document() |> Floki.find("#detail-pane-tabs [role='tab']") do
@@ -193,48 +195,6 @@ defmodule PortfolixirWeb.SecuritiesDetailPaneTest do
     click(view, "#detail-tab-quotes")
     assert stops.() == one_stop_at.("quotes")
     assert panels(view) == ["detail-tab-panel-quotes"]
-  end
-
-  test "the DetailTabs hook walks the row with the arrow keys, Home and End" do
-    hook =
-      "lib/portfolixir_web/layout_view.ex"
-      |> File.read!()
-      |> String.split("Hooks.DetailTabs")
-      |> Enum.at(1)
-      |> String.split("Hooks.")
-      |> hd()
-
-    for key <- ~w(ArrowRight ArrowLeft Home End) do
-      assert hook =~ ~s("#{key}"), "the DetailTabs hook does not handle #{key}"
-    end
-
-    # Automatic activation: the focused tab is selected, so the stop and
-    # the selection never disagree after the server patch.
-    assert hook =~ "focus()"
-    assert hook =~ "click()"
-    assert hook =~ "preventDefault()"
-  end
-
-  # User story:
-  # As a local portfolio maintainer,
-  # I want detail tab clicks to show immediate loading feedback,
-  # so that chart or transaction loading never feels like a dead click.
-  #
-  # Acceptance criteria:
-  # - Tab controls dispatch a LiveView click event so the client receives
-  #   the built-in `phx-click-loading` state immediately.
-  # - The compact app stylesheet defines a visible loading state for tabs.
-  test "a tab shows that it is loading while its panel is on the way", %{conn: conn} do
-    view = open(conn, "/securities/#{arbolia!().id}")
-
-    assert has_element?(
-             view,
-             "#detail-tab-chart[phx-click='select_detail_tab'][phx-value-tab='chart']"
-           )
-
-    css = File.read!("priv/static/app.css")
-    assert css =~ ".detail-pane-tab.phx-click-loading"
-    assert css =~ "cursor: progress"
   end
 
   # User story:
