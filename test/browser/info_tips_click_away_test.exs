@@ -16,31 +16,14 @@ defmodule PortfolixirWeb.Browser.InfoTipsClickAwayTest do
   # only, no external network: the browser talks to 127.0.0.1.
   use PortfolixirWeb.ConnCase, async: false
 
-  alias Portfolixir.Actor
-  alias Portfolixir.Classifications
-  alias Portfolixir.WorldFixtures
+  import Portfolixir.WorldFixtures, only: [base_world: 0]
+
+  alias PortfolixirWeb.BrowserWalk
 
   @moduletag :browser
   @moduletag timeout: 120_000
 
   @script Path.expand("info_tips_click_away.js", __DIR__)
-
-  setup do
-    server =
-      PortfolixirWeb.TestListener.start!(
-        {Bandit,
-         plug: PortfolixirWeb.Endpoint,
-         scheme: :http,
-         ip: {127, 0, 0, 1},
-         port: 0,
-         startup_log: false}
-      )
-
-    {:ok, {_ip, port}} = ThousandIsland.listener_info(server)
-    # "localhost", the endpoint's configured host, so the LiveView socket's
-    # origin check passes.
-    %{base_url: "http://localhost:#{port}"}
-  end
 
   # User story (C1):
   # As the operator reading a page full of ⓘ,
@@ -55,22 +38,11 @@ defmodule PortfolixirWeb.Browser.InfoTipsClickAwayTest do
   #   it was aimed and the focus goes where the click put it, never back to
   #   the ⓘ.
   # - Escape still closes the ⓘ and returns the focus to its summary (#1342).
-  test "opening one ⓘ closes the other, and a click elsewhere closes it", %{base_url: base_url} do
-    # Wealth's world, as PortfolixirWeb.InfoTipsTest seeds it.
-    WorldFixtures.base_world(name: "Demo Portfolio")
-    {:ok, _} = Classifications.create_classification(Actor.owner_ui(), %{name: "Strategy"})
-
-    {output, status} =
-      System.cmd("node", [@script, base_url <> "/portfolio"], stderr_to_stdout: true)
-
-    assert status == 0, "the browser run failed:\n" <> output
-
-    result =
-      output
-      |> String.split("\n", trim: true)
-      |> List.last()
-      |> Jason.decode!()
-
-    assert result == %{"ok" => true}
+  # - An ⓘ's panel floats: opening the view switcher's moves none of the
+  #   key-figure cards under it (#1350).
+  test "opening one ⓘ closes the other, and a click elsewhere closes it" do
+    base_world()
+    url = BrowserWalk.serve!() <> "/portfolio"
+    assert BrowserWalk.run!(@script, [url]) == %{"ok" => true}
   end
 end

@@ -170,6 +170,15 @@ async function rail(page) {
     check((await rail(page)).widest < RAIL + 1, "a live redirect showed the sidebar expanded on a frame");
     check(await checked(page), "after a live redirect the checkbox is not checked");
 
+    // A click the server answers with an update of the same page (#1330).
+    await page.tap("#add-account-button");
+    await page.waitForSelector("dialog[open]");
+    await expectRail(page, true, "an update of the page opened the rail");
+    check((await rail(page)).widest < RAIL + 1, "an update of the page showed the sidebar expanded on a frame");
+    check(await checked(page), "after an update of the page the checkbox is not checked");
+    await page.keyboard.press("Escape");
+    await page.waitForSelector("dialog[open]", { state: "detached" });
+
     // A sidebar link: a full page load.
     await follow(page, () => page.tap("#nav-securities"));
     await connected(page, "/securities");

@@ -18,35 +18,22 @@ defmodule PortfolixirWeb.Browser.InfoTipsPlacementTest do
   use PortfolixirWeb.ConnCase, async: false
 
   import Portfolixir.WorldFixtures,
-    only: [base_world: 0, buy!: 3, create_security!: 1, deposit!: 3, put_quotes!: 2]
+    only: [
+      add_depot: 2,
+      base_world: 0,
+      buy!: 3,
+      create_security!: 1,
+      delivery!: 6,
+      deposit!: 3,
+      put_quotes!: 2
+    ]
 
-  alias Portfolixir.Actor
-  alias Portfolixir.Journal
-  alias Portfolixir.Ledger.Transaction
-  alias Portfolixir.Portfolios
-  alias Portfolixir.Repo
+  alias PortfolixirWeb.BrowserWalk
 
   @moduletag :browser
   @moduletag timeout: 120_000
 
   @script Path.expand("info_tips_placement.js", __DIR__)
-
-  setup do
-    server =
-      PortfolixirWeb.TestListener.start!(
-        {Bandit,
-         plug: PortfolixirWeb.Endpoint,
-         scheme: :http,
-         ip: {127, 0, 0, 1},
-         port: 0,
-         startup_log: false}
-      )
-
-    {:ok, {_ip, port}} = ThousandIsland.listener_info(server)
-    # "localhost", the endpoint's configured host, so the LiveView socket's
-    # origin check passes.
-    %{base_url: "http://localhost:#{port}"}
-  end
 
   # User story (stacked PR closing act; V2 and Lane I):
   # As the operator opening an ⓘ,
@@ -63,30 +50,21 @@ defmodule PortfolixirWeb.Browser.InfoTipsPlacementTest do
   # - PR 2's closing act (board 06 ⑬): a section's ⓘ on its basis line
   #   (Wealth's positions at 390 px) opens under its line; with no room
   #   under the line it opens above.
-  test "an ⓘ panel opens inside the box that clips it and below the top bar",
-       %{base_url: base_url} do
+  # - Escape in the merge preview's ⓘ closes that ⓘ, and the dialog stays
+  #   open (#1342).
+  # - On a phone the ⓘ of every Cash flow facet opens below the top bar and
+  #   at least 1 rem off both edges of the screen (#1336).
+  test "an ⓘ panel opens inside the box that clips it and below the top bar" do
     world = risk_world!()
-    {source, target} = merge_pair!(world.portfolio)
+    {source, target} = merge_pair!(world)
 
-    argument =
-      Jason.encode!(%{base_url: base_url, source_id: source.id, target_id: target.id})
-
-    {output, status} = System.cmd("node", [@script, argument], stderr_to_stdout: true)
-
-    assert status == 0, "the browser run failed:\n" <> output
-
-    result =
-      output
-      |> String.split("\n", trim: true)
-      |> List.last()
-      |> Jason.decode!()
-
-    assert result == %{"ok" => true}
+    args = %{base_url: BrowserWalk.serve!(), source_id: source.id, target_id: target.id}
+    assert BrowserWalk.run!(@script, args) == %{"ok" => true}
   end
 
   defp day(offset), do: Date.add(Date.utc_today(), offset)
 
-  # Risk's world, as PortfolixirWeb.RiskExplanationsLiveTest seeds it.
+  # A book with enough days of quotes for Risk to show its figures.
   defp risk_world! do
     world = base_world()
     deposit!(world, "10000", day(-400))
@@ -104,61 +82,17 @@ defmodule PortfolixirWeb.Browser.InfoTipsPlacementTest do
   end
 
   # Two depots with one equal inbound delivery each, so the merge preview
-  # lists the external flow a collapse removes (as
-  # PortfolixirWeb.AccountsMergeLiveTest seeds it).
-  defp merge_pair!(portfolio) do
+  # lists the external flow a collapse removes.
+  defp merge_pair!(world) do
     security = create_security!(name: "Meridian Global Equity ETF", ticker: "MRDN")
-    target = depot!(portfolio, cash!(portfolio, "Broker cash"), "Depot 1")
-    source = depot!(portfolio, cash!(portfolio, "Broker cash 2"), "Depot 2")
 
-    for depot <- [source, target], do: delivery!(portfolio, depot, security)
+    [target, source] =
+      for {cash, depot} <- [{"Broker cash", "Depot 1"}, {"Broker cash 2", "Depot 2"}] do
+        pair = Map.merge(world, add_depot(world.portfolio, cash_name: cash, depot_name: depot))
+        delivery!(pair, "inbound_delivery", security, "10", ~D[2025-03-03], price: "80.00")
+        pair.depot
+      end
 
     {source, target}
-  end
-
-  defp cash!(portfolio, name) do
-    {:ok, cash} =
-      Portfolios.create_cash_account(Actor.owner_ui(), %{
-        portfolio_id: portfolio.id,
-        name: name,
-        currency_code: "EUR"
-      })
-
-    cash
-  end
-
-  defp depot!(portfolio, cash, name) do
-    {:ok, depot} =
-      Portfolios.create_securities_account(Actor.owner_ui(), %{
-        portfolio_id: portfolio.id,
-        cash_account_id: cash.id,
-        name: name
-      })
-
-    depot
-  end
-
-  # Written the way the Portfolio Performance importer writes a delivery.
-  defp delivery!(portfolio, depot, security) do
-    attrs = %{
-      portfolio_id: portfolio.id,
-      securities_account_id: depot.id,
-      security_id: security.id,
-      type: "inbound_delivery",
-      date: ~D[2025-03-03],
-      quantity: "10",
-      price: "80.00",
-      currency_code: "EUR"
-    }
-
-    {:ok, _changes} =
-      Ecto.Multi.new()
-      |> Ecto.Multi.insert(:transaction, Transaction.import_changeset(%Transaction{}, attrs))
-      |> Journal.record(Actor.import_session(),
-        resource_type: "transaction",
-        operation: :create,
-        source: :transaction
-      )
-      |> Repo.transaction()
   end
 end

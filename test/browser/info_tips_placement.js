@@ -95,6 +95,19 @@ async function mergeDialog(browser) {
 
   const tip = "#merge-dialog [data-role='merge-flows'] details.metric-tooltip";
   assertInside("the merge dialog's external flows ⓘ at 1280", await openAndMeasure(page, tip));
+
+  // Escape closes the ⓘ alone (#1342): the dialog around it answers its next
+  // click, which the server reads after a close the key would have asked for.
+  await page.keyboard.press("Escape");
+  await page.waitForFunction((s) => !document.querySelector(s).open, tip, { timeout: 5000 }).catch(() => {
+    throw new Error("Escape left the merge dialog's ⓘ open");
+  });
+  await page
+    .click("#merge-dialog [data-role='merge-back']", { timeout: 5000 })
+    .then(() => page.waitForSelector("#merge-target-" + args.target_id, { timeout: 5000 }))
+    .catch(() => {
+      throw new Error("Escape on the merge dialog's ⓘ closed the dialog");
+    });
   await leave(page);
 }
 
@@ -174,6 +187,30 @@ async function basisLine(browser) {
   await leave(page);
 }
 
+// Cash flow's ⓘ on a phone, on each of its facets: below the top bar, and at
+// least 1 rem off both edges of the screen (#1336).
+async function cashFlowFacets(browser) {
+  const tip = "details.metric-tooltip[data-role='facet-info']";
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  await ready(page, "/cashflow");
+  const facets = await page.$$eval("[data-role='cashflow-facets'] a", (els) => els.map((el) => el.getAttribute("href")));
+  check(facets.length === 4, "Cash flow has the facets " + JSON.stringify(facets));
+  for (const facet of facets) {
+    const link = "[data-role='cashflow-facets'] a[href='" + facet + "']";
+    await page.click(link);
+    await page.waitForSelector(link + "[aria-current='true']");
+    await settle(page);
+    const open = await openAndMeasure(page, tip);
+    assertInside("the ⓘ of " + facet + " at 390", open);
+    check(
+      open.panel.left >= 15.5 && open.panel.right <= open.box.right - 15.5,
+      "the ⓘ of " + facet + " at 390 touches an edge " + JSON.stringify(open)
+    );
+    await page.click(tip + " > summary");
+  }
+  await leave(page);
+}
+
 // Every case runs, so a failure names each box an ⓘ leaves.
 (async () => {
   const browser = await launchChromium();
@@ -188,7 +225,8 @@ async function basisLine(browser) {
         "Snapshots' heading ⓘ at 1280"
       ),
     () => sectionHeading(browser),
-    () => basisLine(browser)
+    () => basisLine(browser),
+    () => cashFlowFacets(browser)
   ];
   const errors = [];
   try {

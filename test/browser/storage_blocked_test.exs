@@ -52,8 +52,9 @@ defmodule PortfolixirWeb.Browser.StorageBlockedTest do
   # - It comes up in the system theme and the default accent, with the
   #   controls marking both, and follows the system's colour scheme (dark,
   #   then light).
-  # - The theme and accent controls still change the page; a LiveView update
-  #   keeps the controls marking what the page shows.
+  # - The theme and accent controls still change the page, the accent also
+  #   the menu's marked entry; a LiveView update keeps the controls marking
+  #   what the page shows.
   test "with site storage blocked the page connects in the system theme and keeps working", %{
     base_url: base_url
   } do

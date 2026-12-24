@@ -9,7 +9,7 @@
 "use strict";
 
 const { launchChromium } = require("./launch");
-const { visit, leave } = require("./settle");
+const { settle, visit, leave } = require("./settle");
 
 const url = process.argv[2];
 // Two ⓘ on Wealth whose open panels cover neither the other's summary nor
@@ -51,6 +51,16 @@ async function activeIs(page, selector) {
   return page.evaluate((s) => document.activeElement === document.querySelector(s), selector);
 }
 
+// Where Wealth's key-figure cards lie.
+async function cards(page) {
+  return page.$$eval("#portfolio-kpis article", (els) =>
+    els.map((el) => {
+      const r = el.getBoundingClientRect();
+      return [el.id, r.left, r.top, r.width, r.height];
+    })
+  );
+}
+
 async function ready(page) {
   await visit(page, url);
   await page.waitForSelector("[data-phx-main].phx-connected");
@@ -62,9 +72,17 @@ async function pointer(browser) {
   const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
   await ready(page);
 
-  // Opening one closes any other.
+  // Opening one closes any other. Its panel floats: no card moves (#1350).
+  await settle(page);
+  const before = await cards(page);
+  check(before.length === 7, "Wealth shows " + before.length + " key-figure cards");
   await page.click(A + " > summary");
   await expectOpen(page, ["A"], "A did not open alone");
+  const after = await cards(page);
+  check(
+    JSON.stringify(after) === JSON.stringify(before),
+    "the view switcher's ⓘ moved the key figures: " + JSON.stringify({ before, after })
+  );
   await page.click(B + " > summary");
   await expectOpen(page, ["B"], "opening B left");
 
