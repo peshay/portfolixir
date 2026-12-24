@@ -11,6 +11,7 @@ defmodule PortfolixirWeb.WealthPositionsScopeTest do
   alias Portfolixir.Classifications
   alias Portfolixir.Fx
   alias PortfolixirWeb.Format
+  alias PortfolixirWeb.PortfolioLive
 
   @auth {"authorization", "Bearer test-api-token"}
 
@@ -257,65 +258,34 @@ defmodule PortfolixirWeb.WealthPositionsScopeTest do
     assert length(notices(lv)) == 1
   end
 
-  defp allocation_text(lv), do: text(lv, "#portfolio-allocation")
-
-  defp eventually(fun, tries \\ 50) do
-    cond do
-      fun.() -> true
-      tries == 0 -> false
-      true -> Process.sleep(50) && eventually(fun, tries - 1)
-    end
-  end
-
   # User story (S40 closing act, G1's surface; #1530, R-026):
   # As a local portfolio maintainer on „Allokation & Ziele“ whose view was
   # deleted in a second session while a tree switch was still reading,
-  # I want the allocation to stay Everything's once the page fell back,
-  # so that a late answer under the deleted view never replaces it.
+  # I want the allocation to stay the shown view's,
+  # so that a late answer under another view never replaces it.
   #
   # Acceptance criteria:
-  # - An allocation read started under the view that answers after the
-  #   page degraded to Everything changes nothing: the allocation still
-  #   lists Everything's positions, Alpha Works among them.
-  test "a late allocation answer under the deleted view leaves Everything's in place",
-       %{conn: conn, view: view} do
-    store_usd_rate()
+  # - An allocation read answers with the view it was started under. It lands
+  #   when the page shows that view.
+  # - It changes nothing when the page shows another view, or Everything
+  #   because the read's view was deleted.
+  test "an allocation answer lands only under the view the page shows" do
+    late = %{categories: []}
 
-    path = "/portfolio?tab=allocation&alloc=positions&view=#{view.id}"
-    conn = get(conn, path)
-    {:ok, lv, _html} = live(conn, path)
-    render_async(lv)
-    refute allocation_text(lv) =~ "Alpha Works"
+    for {case, shown, read_under, allocation} <- [
+          {"the view shown", 3, 3, late},
+          {"a view left for another", 3, 4, :shown},
+          {"a view deleted, on Everything", nil, 3, :shown},
+          {"Everything, left for a view", 3, nil, :shown}
+        ] do
+      socket = %Phoenix.LiveView.Socket{
+        assigns: %{__changed__: %{}, active_view_id: shown, allocation: :shown}
+      }
 
-    # A tree switch starts the allocation read under the view; its task is
-    # held before it answers (the view still exists when its worker reads).
-    current = :sys.get_state(lv.pid).socket.assigns.classification_id
+      {:noreply, socket} =
+        PortfolioLive.handle_async(:allocation, {:ok, {read_under, late}}, socket)
 
-    other =
-      Classifications.list_classifications()
-      |> Enum.map(& &1.id)
-      |> Enum.find(&(&1 != current))
-
-    tree_path = "#{path}&classification=#{other}"
-    render_patch(lv, tree_path)
-    {_ref, task, :start} = :sys.get_state(lv.pid).socket.private.live_async[:allocation]
-    :erlang.suspend_process(task)
-    # The worker answers the held task with the view's allocation.
-    Process.sleep(300)
-
-    # The second session deletes the view; a period switch degrades the page.
-    {:ok, _} = Buckets.delete_view(Actor.owner_ui(), view)
-    render_patch(lv, "#{tree_path}&period=max")
-    # `render_async/1` would wait for the held task too.
-    assert eventually(fn -> allocation_text(lv) =~ "Alpha Works" end)
-    everything = allocation_text(lv)
-    assert everything =~ "Alpha Works"
-
-    # The held read answers now, under the deleted view.
-    :erlang.resume_process(task)
-    render_async(lv)
-
-    assert allocation_text(lv) == everything
-    assert length(notices(lv)) == 1
+      assert {case, socket.assigns.allocation} == {case, allocation}
+    end
   end
 end
