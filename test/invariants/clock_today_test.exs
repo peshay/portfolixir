@@ -53,7 +53,14 @@ defmodule Portfolixir.Invariants.ClockTodayTest do
       {"the call", "def x, do: Date.utc_today()"},
       {"a capture", "def x, do: &Date.utc_today/0"},
       {"a default", "def x(day \\\\ Date.utc_today()), do: day"},
+      {"a default of a head without a body",
+       "def x(day \\\\ Date.utc_today())\n  def x(day), do: day"},
+      {"a private one's", "defp x(day \\\\ Date.utc_today())\n  defp x(day), do: day"},
       {"an attribute", "@since Date.utc_today()"},
+      {"a schema field's default",
+       ~s|schema "a" do\n    field :day, :date, default: Date.utc_today()\n  end|},
+      {"a component attribute's default", "attr :day, Date, default: Date.utc_today()"},
+      {"a macro", "defmacro x, do: quote(do: Date.utc_today())"},
       {"the instant's day", "def x, do: DateTime.to_date(DateTime.utc_now())"},
       {"piped", "def x, do: NaiveDateTime.utc_now() |> NaiveDateTime.to_date()"},
       {"shifted",
@@ -61,8 +68,14 @@ defmodule Portfolixir.Invariants.ClockTodayTest do
       {"through a variable",
        "def x do\n    now = DateTime.utc_now()\n    if y(), do: DateTime.to_date(now)\n  end"},
       {"through a default", "def x(now \\\\ DateTime.utc_now()), do: DateTime.to_date(now)"},
+      {"through a default of a head without a body",
+       "def x(now \\\\ DateTime.utc_now())\n  def x(now), do: DateTime.to_date(now)"},
       {"through a helper",
        "def x, do: now() |> DateTime.to_date()\n  defp now, do: DateTime.utc_now()"},
+      {"through a helper with such a default",
+       "def x, do: DateTime.to_date(now())\n  defp now(at \\\\ DateTime.utc_now())\n  defp now(at), do: at"},
+      {"the instant's day outside a function",
+       "attr :day, Date, default: DateTime.to_date(DateTime.utc_now())"},
       {"its fields", "def x, do: DateTime.utc_now().year"},
       {"as text", ~s|def x, do: Calendar.strftime(DateTime.utc_now(), "%Y-%m-%d")|},
       {"Erlang's clock", "def x, do: :calendar.universal_time()"},
@@ -100,10 +113,7 @@ defmodule Portfolixir.Invariants.ClockTodayTest do
     if source =~ ~r/utc_|universal|now!?\(/ do
       tree = source |> SourceAliases.resolve() |> Macro.prewalk(&LibSource.unpipe/1)
 
-      attributes =
-        for {name, value} <- LibSource.attributes(tree), do: {name, {name, [], []}, value}
-
-      for {_name, head, body} = function <- LibSource.defs(tree) ++ attributes,
+      for {_name, head, body} = function <- LibSource.scopes(tree),
           node <- LibSource.nodes([head, body]),
           line <- utc_day(node, function, tree),
           uniq: true,

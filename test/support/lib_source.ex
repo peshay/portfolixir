@@ -22,8 +22,8 @@ defmodule Portfolixir.LibSource do
   runs tests again after an edit of `lib/` would read the old text.
 
   Beside the trees stand the readings several gates repeat: `defs/1`,
-  `attributes/1`, `nodes/1`, `found?/2`, `unpipe/1`, `reaches/1` and
-  `repo_call?/2`.
+  `scopes/1`, `attributes/1`, `nodes/1`, `found?/2`, `unpipe/1`, `reaches/1`
+  and `repo_call?/2`.
   """
 
   @files "lib/**/*.ex"
@@ -48,15 +48,17 @@ defmodule Portfolixir.LibSource do
     end
   end
 
+  @defs [:def, :defp, :defmacro, :defmacrop]
+
   @doc """
-  Every `def` and `defp` with a body, as `{name, head, body}` in source order,
-  whatever module of the file it stands in.
+  Every function and macro with a body, as `{name, head, body}` in source
+  order, whatever module of the file it stands in.
   """
   @spec defs(Macro.t()) :: [{atom(), Macro.t(), Macro.t()}]
   def defs(tree) do
     {_tree, defs} =
       Macro.prewalk(tree, [], fn
-        {kind, _meta, [head, body]} = node, acc when kind in [:def, :defp] ->
+        {kind, _meta, [head, body]} = node, acc when kind in @defs ->
           {node, [{def_name(head), head, body} | acc]}
 
         node, acc ->
@@ -68,6 +70,23 @@ defmodule Portfolixir.LibSource do
 
   defp def_name({:when, _meta, [head | _guards]}), do: def_name(head)
   defp def_name({name, _meta, _args}) when is_atom(name), do: name
+
+  @doc """
+  All of `tree` in the shape of `defs/1`: first, as `:module`, what stands
+  outside every entry of it (an attribute, a schema's field, a component's
+  `attr`, a head without a body), then `defs/1`. A gate that asks what a
+  function does and refuses it wherever it stands reads these.
+  """
+  @spec scopes(Macro.t()) :: [{atom(), Macro.t(), Macro.t()}]
+  def scopes(tree) do
+    outside =
+      Macro.prewalk(tree, fn
+        {kind, _meta, [_head, _body]} when kind in @defs -> :def
+        node -> node
+      end)
+
+    [{:module, {:module, [], []}, outside} | defs(tree)]
+  end
 
   @doc """
   The module attributes a tree sets, each name with its value's tree, so that

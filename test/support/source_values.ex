@@ -7,8 +7,8 @@ defmodule Portfolixir.SourceValues do
 
     * the branches of a `case`, `cond`, `if`, `with` or `try`, a block's last
       line, and both sides of `++` and `||`;
-    * a variable to all it is bound to in its function, and a private function's
-      parameter to what the module's calls hand in;
+    * a variable to all it is bound to in its function, a parameter to its
+      default, and a private function's to what the module's calls hand in;
     * a call of the module's own function to the body of each of its clauses;
     * a module attribute to its value.
 
@@ -33,6 +33,7 @@ defmodule Portfolixir.SourceValues do
     module = %{
       functions: LibSource.defs(tree),
       public: public_heads(tree),
+      declared: declared_heads(tree),
       attributes: LibSource.attributes(tree)
     }
 
@@ -42,11 +43,21 @@ defmodule Portfolixir.SourceValues do
   defp public_heads(tree) do
     {_tree, heads} =
       Macro.prewalk(tree, [], fn
-        {:def, _, [head, _body]} = node, heads -> {node, [head | heads]}
-        node, heads -> {node, heads}
+        {kind, _, [head, _body]} = node, heads when kind in [:def, :defmacro] ->
+          {node, [head | heads]}
+
+        node, heads ->
+          {node, heads}
       end)
 
     heads
+  end
+
+  # The heads without a body, which hold the defaults of the clauses below them.
+  defp declared_heads(tree) do
+    for {kind, _, [head]} <- LibSource.nodes(tree),
+        kind in [:def, :defp, :defmacro, :defmacrop],
+        do: signature(head)
   end
 
   defp results({:__block__, _, [_ | _] = lines}, function, module, seen),
@@ -171,8 +182,13 @@ defmodule Portfolixir.SourceValues do
         others = if head in module.public, do: [{:unread, function}], else: []
         called = calls(function_name, length(parameters), position, module)
 
+        declared =
+          for declared <- declared(function_name, length(parameters), module),
+              {:\\, _, [_parameter, default]} <- [Enum.at(declared, position)],
+              do: {default, function}
+
         case Enum.at(parameters, position) do
-          {^name, _, _} -> others ++ called
+          {^name, _, _} -> declared ++ others ++ called
           {:\\, _, [{^name, _, _}, default]} -> [{default, function} | others ++ called]
           _pattern -> [{:unread, function}]
         end
@@ -208,10 +224,18 @@ defmodule Portfolixir.SourceValues do
   defp own_clauses(module, name, arity) do
     Enum.filter(module.functions, fn {_, head, _} ->
       {own, parameters} = signature(head)
-      optional = Enum.count(parameters, &match?({:\\, _, _}, &1))
-      own == name and arity in (length(parameters) - optional)..length(parameters)
+
+      optional =
+        for parameters <- [parameters | declared(own, length(parameters), module)],
+            {:\\, _, _} = default <- parameters,
+            do: default
+
+      own == name and arity in (length(parameters) - length(optional))..length(parameters)
     end)
   end
+
+  defp declared(name, arity, module),
+    do: for({^name, parameters} <- module.declared, length(parameters) == arity, do: parameters)
 
   defp signature({:when, _, [head | _guards]}), do: signature(head)
   defp signature({name, _, parameters}) when is_list(parameters), do: {name, parameters}

@@ -215,15 +215,7 @@ defmodule Portfolixir.Invariants.FloatIslandTest do
   # The functions of a source a float comes into being in, `:module` for a value
   # outside them.
   defp float_functions(source) do
-    tree = LibSource.parse!(source)
-
-    outside =
-      Macro.prewalk(tree, fn
-        {kind, _, [_head, _body]} when kind in [:def, :defp] -> :function
-        node -> node
-      end)
-
-    for {name, _head, body} <- [{:module, nil, outside} | LibSource.defs(tree)],
+    for {name, _head, body} <- source |> LibSource.parse!() |> LibSource.scopes(),
         body |> Macro.prewalk(&without_arity/1) |> LibSource.found?(&makes_a_float?/1),
         uniq: true,
         do: name
