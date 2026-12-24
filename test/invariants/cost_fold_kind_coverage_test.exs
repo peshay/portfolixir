@@ -5,6 +5,7 @@ defmodule Portfolixir.Invariants.CostFoldKindCoverageTest do
 
   alias Portfolixir.Catalog.Security
   alias Portfolixir.Ledger
+  alias Portfolixir.Ledger.Projection
   alias Portfolixir.Ledger.Transaction
   alias Portfolixir.LibSource
 
@@ -86,6 +87,20 @@ defmodule Portfolixir.Invariants.CostFoldKindCoverageTest do
       @no_sale,
       "kinds that take shares out and realize nothing"
     )
+  end
+
+  # User story (ADR-0011):
+  # As the operator whose balances and positions fold every booking's effect,
+  # I want a kind of booking the projection was not taught to stop it, whatever
+  # the booking holds,
+  # so that a kind added later is never booked with a sign somebody guessed.
+  test "the projection takes no kind it was not taught, whatever the booking holds" do
+    untaught = "share_split"
+    refute untaught in Transaction.kinds()
+
+    for booking <- [%Transaction{type: untaught}, booking(untaught, ~D[2024-02-10], "130")] do
+      assert_raise FunctionClauseError, fn -> Projection.effects(booking) end
+    end
   end
 
   # The figures of ten shares bought at 100, after a booking of `kind` over ten
