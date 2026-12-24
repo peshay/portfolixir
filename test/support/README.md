@@ -45,6 +45,7 @@ A test `use`s a case and imports the functions it needs with `only:`.
 | `deposit!/3,4`, `buy!/2,3`, `sell!/2,3`, `delivery!/5,6`, `split!/3`, `cross_trade!/3` | `Portfolixir.WorldFixtures` | The common bookings, through the ledger. |
 | `account_trade!/5` | `Portfolixir.WorldFixtures` | A trade in its cash account's currency, as an import books it. |
 | `book!/3`, `book_cash!/4,5`, `cash_transfer!/5`, `security_transfer!/6`, `split_row!/4`, `deliver_untraded!/4` | `Portfolixir.WorldFixtures` | Any other booking, a booking on the cash account alone, transfers, a split in one portfolio. |
+| `book_days!/3` | `Portfolixir.WorldFixtures` | A table's row of days: each day's deposits, trades, deliveries, splits and closes of one security. |
 | `bucket!/1,2`, `printable_bucket!/1`, `view!/2`, `view_over!/2` | `Portfolixir.WorldFixtures` | Buckets, a view over buckets or everything, a view over given accounts. |
 | `tree!/1`, `category!/2,3`, `assign!/2`, `put_targets!/2,3`, `policy_rule!/3,4` | `Portfolixir.WorldFixtures` | A classification tree, its members, a target plan, a policy rule. |
 | `merge_security!/2,3`, `security_id_for/1`, `unique/1` | `Portfolixir.WorldFixtures` | A security merged away, a security's id, a name nothing else holds. |
@@ -62,9 +63,11 @@ A test `use`s a case and imports the functions it needs with `only:`.
 | `put_response/1,2`, `clear_response/0`, `clear_responses/0` | `Portfolixir.Catalog.QuoteSync.Fake`, `Portfolixir.Fx.RateSync.Fake`, `Portfolixir.Catalog.SecuritySearch.Fake` | What the quote source, the rate source and the security search answer. |
 | `scratch_dir!/1` | `Portfolixir.ScratchDir` | A folder of the test's own, outside the checkout, gone with the test. |
 | `enable!/1`, `with_layer_off/1` | `Portfolixir.DerivedConfig` | The derived layer switched on for a test, or off around a call. |
+| `mark!/0`, `marked?/1`, `unmarked/1`, `figures/1`, `entries/0` | `Portfolixir.MemoProbe` | Whether an answer came from the derived layer's memo, what two answers have in common, and what the memo holds. |
 | **Assertions** | | |
 | `assert_decimal/2,3`, `assert_decimal_text/2,3` | `Portfolixir.Assertions` | Two decimals are equal, whatever their scale; a decimal written as a text, scale included. |
-| `digits/1` | `Portfolixir.Assertions` | A decimal as its digits without trailing zeros, for a row that compares several figures. |
+| `digits/1,2` | `Portfolixir.Assertions` | A decimal as its digits without trailing zeros, rounded half up to some places if asked, for a row that compares several figures. |
+| `bands!/2`, `band/2`, `worth_on/2`, `gaps/2` | `Portfolixir.BandReads` | The bands of the stacked value chart, one of them, what the bands are worth on a day, the days they do not add up. |
 | `wait_until/1` | `Portfolixir.Assertions` | Waits for a state another process reaches without a message. |
 | `atom?/1` | `Portfolixir.Assertions` | Whether an atom of a name exists, asked without making one. |
 | `reductions/1` | `Portfolixir.Assertions` | The work a call takes as the VM counts it, for a bound without a clock. |

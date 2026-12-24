@@ -20,20 +20,20 @@ defmodule PortfolixirWeb.ApiV1PeriodKeysTest do
   use PortfolixirWeb.ConnCase
 
   import Portfolixir.WorldFixtures,
-    only: [base_world: 1, buy!: 3, create_security!: 1, deposit!: 3, put_quotes!: 2]
+    only: [
+      base_world: 1,
+      buy!: 3,
+      create_security!: 1,
+      deposit!: 3,
+      put_quotes!: 2,
+      view_over!: 2
+    ]
+
+  import PortfolixirWeb.ConnCase, only: [api_conn: 0, api_data: 1]
 
   alias Portfolixir.Actor
-  alias Portfolixir.Buckets
   alias Portfolixir.Clock
   alias Portfolixir.Periods
-
-  defp get_json(conn, path, status) do
-    conn
-    |> put_req_header("accept", "application/json")
-    |> put_req_header("authorization", "Bearer test-api-token")
-    |> get(path)
-    |> json_response(status)
-  end
 
   # Two years of a fund, priced at every month's end, so every key's span
   # holds walked days. Today's close is its own row: on a month's last day
@@ -56,14 +56,7 @@ defmodule PortfolixirWeb.ApiV1PeriodKeysTest do
       |> Enum.map(fn {date, n} -> {date, Integer.to_string(100 + rem(n * 7, 23))} end)
 
     put_quotes!(fund, closes ++ [{today, "111"}])
-
-    {:ok, bucket} = Buckets.create_bucket(Actor.owner_ui(), %{name: "Period bucket"})
-    :ok = Buckets.set_depot_default_buckets(Actor.owner_ui(), world.depot, [bucket.id])
-    :ok = Buckets.set_cash_account_buckets(Actor.owner_ui(), world.cash, [bucket.id])
-    {:ok, view} = Buckets.create_view(Actor.owner_ui(), %{name: "Periods", include_all: false})
-    :ok = Buckets.set_view_buckets(Actor.owner_ui(), view, [bucket.id], [])
-
-    Map.put(world, :view, view)
+    Map.put(world, :view, view_over!([world.depot], [world.cash]))
   end
 
   # The twelve routes, each with what it needs besides a period.
@@ -120,37 +113,55 @@ defmodule PortfolixirWeb.ApiV1PeriodKeysTest do
   #   span spelled out answers (`from`/`to`, or `year=`), for a rolling key
   #   new to the routes (6m, 1m), the calendar keys (mtd, prev_month, qtd,
   #   prev_quarter, the current quarter, prev_year) and year:YYYY.
+  # - `period=saved:<id>` answers a stored period's span, an open one's ending
+  #   today; one route stands for the twelve, since they share the parser.
   # - `from`/`to` keep their precedence over `period=`.
-  # - A key that has not begun (next year, a quarter to come) and one that
-  #   is no key answer 422 on `period`, as an unknown period did.
-  test "every route takes every key, from/to first, a key not begun refused", %{conn: conn} do
+  # - A key that has not begun (next year, a quarter to come), one that is no
+  #   key and one of a deleted period answer 422 on `period`, as an unknown
+  #   period did.
+  test "every route takes every key, from/to first, a key not begun refused" do
     w = world()
     today = Clock.today()
     current_quarter = "q#{div(today.month - 1, 3) + 1}"
+
+    [stored, deleted] =
+      for name <- ["Seit Juli", "Gelöscht"] do
+        attrs = %{"name" => name, "from" => Date.new!(today.year - 1, 7, 1)}
+        {:ok, period} = Periods.create_saved(Actor.owner_ui(), attrs)
+        period
+      end
+
+    {:ok, _} = Periods.delete_saved(Actor.owner_ui(), deleted.id)
 
     keys =
       ~w(6m 1m mtd prev_month qtd prev_quarter prev_year) ++
         [current_quarter, "year:#{today.year - 1}"]
 
-    for {route, extra} <- routes(w), key <- keys do
+    reads =
+      [{{"/api/v1/performance", ""}, "saved:#{stored.id}"}] ++
+        for route <- routes(w), key <- keys, do: {route, key}
+
+    for {{route, extra}, key} <- reads do
       {:ok, term} = Periods.resolve(key, today)
 
-      by_key = get_json(conn, path(route, extra, "period=#{key}"), 200)["data"]
-      spelled = get_json(conn, path(route, extra, spelled_out(term)), 200)["data"]
+      by_key = api_data(path(route, extra, "period=#{key}"))
+      spelled = api_data(path(route, extra, spelled_out(term)))
 
       assert without_times(by_key) == without_times(spelled), "#{route} period=#{key}"
     end
 
     {:ok, {:range, from, to}} = Periods.resolve("prev_month", today)
+    next_year = "year:#{today.year + 1}"
 
     for {route, extra} <- routes(w) do
-      both = get_json(conn, path(route, extra, "period=6m&from=#{from}&to=#{to}"), 200)["data"]
-      range = get_json(conn, path(route, extra, "from=#{from}&to=#{to}"), 200)["data"]
+      both = api_data(path(route, extra, "period=6m&from=#{from}&to=#{to}"))
+      range = api_data(path(route, extra, "from=#{from}&to=#{to}"))
       assert without_times(both) == without_times(range), "#{route}: from/to first"
 
-      for refused <- ["year:#{today.year + 1}", "q5", "quarter", "prev_week"] do
-        assert get_json(conn, path(route, extra, "period=#{refused}"), 422) ==
-                 %{"errors" => %{"period" => ["is invalid"]}},
+      for refused <- [next_year, "q5", "quarter", "prev_week", "saved:#{deleted.id}"] do
+        answer = get(api_conn(), path(route, extra, "period=#{refused}"))
+
+        assert json_response(answer, 422) == %{"errors" => %{"period" => ["is invalid"]}},
                "#{route} period=#{refused}"
       end
     end

@@ -31,6 +31,11 @@ defmodule Portfolixir.Assertions do
   def digits(nil), do: nil
   def digits(%Decimal{} = number), do: number |> Decimal.normalize() |> Decimal.to_string(:normal)
 
+  @doc "`decimal` rounded half up to `places`, as its digits: for a figure that does not end."
+  @spec digits(Decimal.t() | nil, non_neg_integer()) :: String.t() | nil
+  def digits(nil, _places), do: nil
+  def digits(decimal, places), do: decimal |> Decimal.round(places) |> digits()
+
   @doc """
   Asks `check` until it answers something other than `nil` or `false`, and
   answers that; fails after ten seconds. For a state another process reaches

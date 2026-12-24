@@ -1,201 +1,116 @@
 defmodule Portfolixir.Fx.NonPositiveRateTest do
-  # A release before 2026.10.1 judged a rate before the column rounded it,
-  # so a positive rate finer than the column's 15 decimal places could be
-  # stored as 0. Such a row, planted here past today's changeset (the
-  # legacy-row idiom of test/portfolixir/catalog/provider_data_bounds_test.exs),
-  # is no rate to any read: the excluded-and-named and missing-rate paths
-  # apply, the row itself is left as it is, and the boot reports it.
-  # Synthetic data only.
+  # A stored exchange rate of zero. A release before 2026.10.1 judged a rate
+  # before the column rounded it to 15 decimal places, so a finer one could be
+  # stored as 0. Such a row is no rate to any read: the excluded-and-named and
+  # missing-rate paths apply, the row itself stays, and the boot reports it.
+  # Not async: the boot's switch and the rate source's answer are global.
   use PortfolixirWeb.ConnCase, async: false
 
   import ExUnit.CaptureLog
+  import Portfolixir.Assertions, only: [digits: 1]
+  import Portfolixir.StoredRows, only: [store_past_changeset!: 1]
+  import PortfolixirWeb.ConnCase, only: [api_data: 1]
 
-  alias Portfolixir.Actor
+  import Portfolixir.WorldFixtures,
+    only: [base_world: 1, book_cash!: 5, put_rate!: 3]
+
   alias Portfolixir.Clock
   alias Portfolixir.Fx
   alias Portfolixir.Fx.ExchangeRate
   alias Portfolixir.Fx.HistoryGaps
   alias Portfolixir.Fx.RateSync
-  alias Portfolixir.Ledger
   alias Portfolixir.Portfolios.ExternalFlows
   alias Portfolixir.Portfolios.Income
   alias Portfolixir.Repo
-  alias Portfolixir.WorldFixtures
 
-  # A positive rate finer than the column's 15 decimal places.
-  @sub_scale "0.0000000000000001"
+  @switch :report_non_positive_rates_on_boot
 
+  # Ten days ago: the day of the bookings and of the zero rate.
   setup do
-    on_exit(fn -> RateSync.Fake.clear_response() end)
-    :ok
+    world = base_world(cash_currency: "USD")
+    day = Date.add(Clock.today(), -10)
+    %{world: world, day: day}
   end
 
-  # The rule every pre-2026.10.1 release applied to a rate: the cast value,
-  # judged before the column rounds it.
-  defp pre_2026_10_1_rule_accepts?(rate) do
-    {%{}, %{rate: :decimal}}
-    |> Ecto.Changeset.cast(%{rate: rate}, [:rate])
-    |> Ecto.Changeset.validate_number(:rate, greater_than: 0)
-    |> Map.fetch!(:valid?)
+  defp book!(world, type, amount, day),
+    do: book_cash!(world, type, amount, day, currency_code: "USD")
+
+  # The rate finer than the column, past today's changeset, as the older rule
+  # let it through; the column keeps it as 0.
+  defp plant_zero_rate!(day) do
+    attrs = rate(day, "0.0000000000000001")
+    refute ExchangeRate.changeset(%ExchangeRate{}, attrs).valid?
+
+    store_past_changeset!(struct!(ExchangeRate, %{attrs | rate: Decimal.new(attrs.rate)}))
+    row = stored_rate(day)
+    assert digits(row.rate) == "0"
+    row
   end
 
-  # Writes the sub-scale rate as that rule let it through, past today's
-  # changeset, and proves the column keeps it as 0.
-  defp plant_legacy_rate!(date) do
-    assert pre_2026_10_1_rule_accepts?(@sub_scale)
-    refute ExchangeRate.changeset(%ExchangeRate{}, rate_attrs(date, @sub_scale)).valid?
+  defp rate(day, rate),
+    do: %{base_currency: "EUR", quote_currency: "USD", date: day, rate: rate, source: "ecb"}
 
-    now = NaiveDateTime.utc_now() |> NaiveDateTime.truncate(:second)
+  defp stored_rate(day),
+    do: Repo.get_by!(ExchangeRate, base_currency: "EUR", quote_currency: "USD", date: day)
 
-    row =
-      date
-      |> rate_attrs(Decimal.new(@sub_scale))
-      |> Map.merge(%{inserted_at: now, updated_at: now})
-
-    {1, _} = Repo.insert_all(ExchangeRate, [row])
-
-    stored = stored_rate!(date)
-    assert Decimal.equal?(stored.rate, 0), "numeric(30,15) stores #{@sub_scale} as 0"
-    stored
-  end
-
-  defp stored_rate!(date),
-    do: Repo.get_by!(ExchangeRate, base_currency: "EUR", quote_currency: "USD", date: date)
-
-  defp rate_attrs(date, rate),
-    do: %{base_currency: "EUR", quote_currency: "USD", date: date, rate: rate, source: "ecb"}
-
-  defp usd_world!, do: WorldFixtures.base_world(currency: "EUR", cash_currency: "USD")
-
-  defp book!(world, type, amount, date) do
-    {:ok, _tx} =
-      Ledger.create_transaction(Actor.owner_ui(), %{
-        portfolio_id: world.portfolio.id,
-        cash_account_id: world.cash.id,
-        type: type,
-        date: date,
-        gross_amount: amount,
-        currency_code: "USD"
-      })
-
-    :ok
-  end
-
-  defp api(conn) do
-    conn
-    |> put_req_header("accept", "application/json")
-    |> put_req_header("content-type", "application/json")
-    |> put_req_header("authorization", "Bearer test-api-token")
-  end
-
-  # The status a read answers, or the exception it raised (Phoenix.ConnTest
-  # re-raises a controller's or a mount's exception in the test process).
-  defp outcome(path, api? \\ true) do
-    {result, _log} =
-      with_log(fn ->
-        try do
-          conn = if api?, do: api(build_conn()), else: build_conn()
-          get(conn, path).status
-        rescue
-          error in Plug.Conn.WrapperError -> {:raised, error.reason.__struct__}
-          error -> {:raised, error.__struct__}
-        end
-      end)
-
-    result
-  end
-
-  # The weekend day (a Saturday) at least two weeks back: a date the ECB
-  # never publishes, so no history backfill ever rewrites a row on it.
-  defp saturday_before(date) do
-    Date.add(date, -rem(Date.day_of_week(date) - 6 + 7, 7))
-  end
+  defp warnings(step), do: capture_log([level: :warning], fn -> assert step.() == :ok end)
 
   # User story (security review 2026-10-12, K06):
   # As the operator of an instance upgraded from a release before 2026.10.1,
   # I want a stored rate of zero to count as no rate wherever a rate is
   # looked up,
-  # so that the valuation reads answer instead of failing.
+  # so that one bad day never takes the valuation, the Cash-flow page or the
+  # performance family down.
   #
   # Acceptance criteria:
-  # - With the zero row as the latest rate, the portfolio valuation and the
-  #   total valuation answer 200.
-  test "a legacy zero rate as the latest rate: the valuation reads answer instead of raising" do
-    world = usd_world!()
-    day = Date.add(Clock.today(), -10)
-    :ok = book!(world, "deposit", "100", day)
-    plant_legacy_rate!(day)
+  # - With the zero as the newest rate, both valuation reads answer.
+  # - With a plausible rate the next day, every read whose history crosses the
+  #   day answers.
+  test "every read answers over a zero rate, as the newest one and inside the history",
+       %{world: world, day: day} do
+    book!(world, "deposit", "100", day)
+    book!(world, "interest", "1", day)
+    plant_zero_rate!(day)
+    portfolio = "/api/v1/portfolios/#{world.portfolio.id}"
 
-    outcomes = %{
-      portfolio_valuation: outcome("/api/v1/portfolios/#{world.portfolio.id}/valuation"),
-      total_valuation: outcome("/api/v1/valuation")
-    }
+    for path <- [portfolio <> "/valuation", "/api/v1/valuation"], do: api_data(path)
 
-    assert outcomes == %{portfolio_valuation: 200, total_valuation: 200}
-  end
+    put_rate!("USD", Date.add(day, 1), "1.1")
 
-  # User story (security review 2026-10-12, K06):
-  # As the operator whose rate history holds such a row,
-  # I want every read whose history crosses its date to answer,
-  # so that one bad day never takes the Cash-flow page or the performance
-  # family down for good.
-  #
-  # Acceptance criteria:
-  # - After a plausible rate the next day, the external flows, the income,
-  #   the performance and the /cashflow page answer 200.
-  test "a newer plausible rate heals the latest read, and the history reads crossing the zero row answer" do
-    world = usd_world!()
-    pid = world.portfolio.id
-    day = Date.add(Clock.today(), -10)
-    :ok = book!(world, "deposit", "100", day)
-    :ok = book!(world, "interest", "1", day)
-    plant_legacy_rate!(day)
+    for path <- [
+          portfolio <> "/valuation",
+          "/api/v1/external_flows",
+          portfolio <> "/income",
+          portfolio <> "/performance"
+        ],
+        do: api_data(path)
 
-    assert {:ok, 1} = Fx.upsert_many([rate_attrs(Date.add(day, 1), "1.1")])
-
-    assert outcome("/api/v1/portfolios/#{pid}/valuation") == 200
-
-    outcomes = %{
-      external_flows: outcome("/api/v1/external_flows"),
-      income: outcome("/api/v1/portfolios/#{pid}/income"),
-      performance: outcome("/api/v1/portfolios/#{pid}/performance"),
-      cashflow_page: outcome("/cashflow", false)
-    }
-
-    assert outcomes == %{external_flows: 200, income: 200, performance: 200, cashflow_page: 200}
+    assert build_conn() |> get("/cashflow") |> html_response(200)
   end
 
   # User story (security review 2026-10-12, K06):
   # As the operator whose zero row sits on a day the provider never
   # publishes,
-  # I want the reads to answer although no backfill can overwrite it,
+  # I want conversions of that day to take the rate before it,
   # so that the repair does not depend on a hand edit of the database.
   #
   # Acceptance criteria:
-  # - After a backfill of the business days around it, the zero row is
-  #   still stored, and the valuation and the performance answer 200.
-  test "a zero row on a date the provider does not publish stays, and the reads answer" do
-    world = usd_world!()
-    pid = world.portfolio.id
-    saturday = Clock.today() |> Date.add(-14) |> saturday_before()
+  # - A backfill of the business days around it leaves the row as it is.
+  test "a zero row on a day the provider does not publish stays, and the day before is used" do
+    # A Saturday at least two weeks back: the source publishes no rate on it.
+    two_weeks_ago = Date.add(Clock.today(), -14)
+    saturday = Date.add(Date.beginning_of_week(two_weeks_ago), -2)
     friday = Date.add(saturday, -1)
     monday = Date.add(saturday, 2)
-    :ok = book!(world, "deposit", "100", friday)
-    plant_legacy_rate!(saturday)
+    plant_zero_rate!(saturday)
 
-    RateSync.Fake.put_history_response(
-      {:ok, [rate_attrs(friday, "1.1"), rate_attrs(monday, "1.1")]}
-    )
+    on_exit(&RateSync.Fake.clear_response/0)
+    RateSync.Fake.put_history_response({:ok, [rate(friday, "1.1"), rate(monday, "1.25")]})
 
     assert {:ok, %{status: :ok, upserted: 2}} = RateSync.backfill()
-    assert Decimal.equal?(stored_rate!(saturday).rate, 0)
-
-    outcomes = %{
-      portfolio_valuation: outcome("/api/v1/portfolios/#{pid}/valuation"),
-      performance: outcome("/api/v1/portfolios/#{pid}/performance")
-    }
-
-    assert outcomes == %{portfolio_valuation: 200, performance: 200}
+    assert digits(stored_rate(saturday).rate) == "0"
+    assert {:ok, euros} = Fx.convert(Decimal.new("110"), "USD", "EUR", saturday)
+    assert euros |> Decimal.round(10) |> digits() == "100"
   end
 
   # User story (security review 2026-10-12, K06):
@@ -204,19 +119,11 @@ defmodule Portfolixir.Fx.NonPositiveRateTest do
   # lookup,
   # so that the excluded-and-named and missing-rate paths apply, and no
   # stored row is deleted or changed by a read.
-  #
-  # Acceptance criteria:
-  # - convert/4 (on or before a date and latest), convert_on/4, hub_rates/1,
-  #   latest/2, at_or_before/3 and series/2 treat the zero row as no rate.
-  # - The income report excludes and names a payment on that day; the
-  #   external flows exclude and name a deposit on it.
-  # - The row is unchanged afterwards.
-  test "every rate lookup treats a stored zero rate as no rate, and changes nothing" do
-    world = usd_world!()
-    day = Date.add(Clock.today(), -10)
-    :ok = book!(world, "deposit", "100", day)
-    :ok = book!(world, "interest", "1", day)
-    planted = plant_legacy_rate!(day)
+  test "every rate lookup treats a stored zero rate as no rate, and changes nothing",
+       %{world: world, day: day} do
+    book!(world, "deposit", "100", day)
+    book!(world, "interest", "1", day)
+    planted = plant_zero_rate!(day)
     one = Decimal.new("1")
 
     assert Fx.convert(one, "USD", "EUR", day) == {:error, :no_rate}
@@ -230,17 +137,13 @@ defmodule Portfolixir.Fx.NonPositiveRateTest do
     assert Fx.hub_rate_before("USD", day) == nil
     assert Fx.series("USD", Date.add(day, -1)) == []
 
+    # The interest and the deposit are left out and named.
     income = Income.for_portfolio(world.portfolio.id)
     assert income.excluded.count == 1
     assert [%{currency_code: "USD"}] = income.excluded.currencies
+    assert ExternalFlows.report().excluded.count == 1
 
-    flows = ExternalFlows.report()
-    assert flows.excluded.count == 1
-
-    after_reads = stored_rate!(day)
-    assert after_reads.id == planted.id
-    assert Decimal.equal?(after_reads.rate, 0)
-    assert after_reads.updated_at == planted.updated_at
+    assert stored_rate(day) == planted
   end
 
   # User story (security review 2026-10-12, K06):
@@ -249,50 +152,31 @@ defmodule Portfolixir.Fx.NonPositiveRateTest do
   # so that I know such a row exists, which no read uses, and can repair it.
   #
   # Acceptance criteria:
-  # - report_non_positive_rates/0 logs one warning naming the count and
-  #   each pair and date; it deletes and changes nothing and answers :ok.
-  # - With no such row it logs nothing.
-  test "the boot reports a stored non-positive rate and leaves it" do
-    assert capture_log([level: :warning], fn -> assert Fx.report_non_positive_rates() == :ok end) ==
-             ""
+  # - One warning names the count and each pair and date; nothing is changed.
+  # - Without such a row, or with the step switched off, there is none.
+  test "the boot reports a stored non-positive rate and leaves it", %{day: day} do
+    assert warnings(&Fx.report_non_positive_rates/0) == ""
 
-    day = Date.add(Clock.today(), -10)
-    planted = plant_legacy_rate!(day)
+    planted = plant_zero_rate!(day)
+    warning = warnings(&Fx.report_non_positive_rates/0)
+    assert warning =~ "1 stored exchange rate is not positive"
+    assert warning =~ "EUR/USD on #{day}"
+    assert stored_rate(day) == planted
 
-    log =
-      capture_log([level: :warning], fn -> assert Fx.report_non_positive_rates() == :ok end)
-
-    assert log =~ "1 stored exchange rate is not positive"
-    assert log =~ "EUR/USD on #{Date.to_iso8601(day)}"
-
-    after_report = stored_rate!(day)
-    assert after_report.id == planted.id
-    assert Decimal.equal?(after_report.rate, 0)
-
-    # The boot step runs the same report unless its config turns it off.
-    previous = Application.fetch_env(:portfolixir, :report_non_positive_rates_on_boot)
+    previous = Application.fetch_env(:portfolixir, @switch)
 
     on_exit(fn ->
       case previous do
-        {:ok, value} ->
-          Application.put_env(:portfolixir, :report_non_positive_rates_on_boot, value)
-
-        :error ->
-          Application.delete_env(:portfolixir, :report_non_positive_rates_on_boot)
+        {:ok, value} -> Application.put_env(:portfolixir, @switch, value)
+        :error -> Application.delete_env(:portfolixir, @switch)
       end
     end)
 
-    Application.put_env(:portfolixir, :report_non_positive_rates_on_boot, true)
+    Application.put_env(:portfolixir, @switch, true)
+    assert warnings(&Fx.report_non_positive_rates_on_boot/0) =~ "EUR/USD on #{day}"
 
-    assert capture_log([level: :warning], fn ->
-             assert Fx.report_non_positive_rates_on_boot() == :ok
-           end) =~ "EUR/USD on #{Date.to_iso8601(day)}"
-
-    Application.put_env(:portfolixir, :report_non_positive_rates_on_boot, false)
-
-    assert capture_log([level: :warning], fn ->
-             assert Fx.report_non_positive_rates_on_boot() == :ok
-           end) == ""
+    Application.put_env(:portfolixir, @switch, false)
+    assert warnings(&Fx.report_non_positive_rates_on_boot/0) == ""
   end
 
   # User story (security review 2026-10-12, K06):
@@ -300,15 +184,10 @@ defmodule Portfolixir.Fx.NonPositiveRateTest do
   # I want the history-gap read not to count it as coverage,
   # so that the automatic backfill fetches that currency's history while
   # every conversion treats the day as missing.
-  #
-  # Acceptance criteria:
-  # - A currency whose only stored rate is 0 is open from its earliest
-  #   booking date, and due for the backfill.
-  test "a non-positive earliest rate does not count as history coverage" do
-    world = usd_world!()
-    day = Date.add(Clock.today(), -10)
-    :ok = book!(world, "deposit", "100", day)
-    plant_legacy_rate!(day)
+  test "a non-positive earliest rate does not count as history coverage",
+       %{world: world, day: day} do
+    book!(world, "deposit", "100", day)
+    plant_zero_rate!(day)
 
     assert HistoryGaps.open() == %{"USD" => day}
     assert Map.has_key?(HistoryGaps.due(), "USD")

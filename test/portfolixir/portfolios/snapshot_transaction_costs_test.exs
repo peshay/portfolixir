@@ -1,6 +1,7 @@
 defmodule Portfolixir.Portfolios.SnapshotTransactionCostsTest do
   use Portfolixir.DataCase, async: true
 
+  import Portfolixir.Assertions, only: [digits: 1]
   import Portfolixir.WorldFixtures, only: [base_world: 1, create_security!: 1, put_quote!: 3]
 
   alias Portfolixir.Actor
@@ -289,5 +290,91 @@ defmodule Portfolixir.Portfolios.SnapshotTransactionCostsTest do
     put_quote!(fund, @today, "100")
 
     assert Decimal.equal?(compare(w, snapshot).transaction_costs, Decimal.new("6.00"))
+  end
+
+  # User story (#1510, ADR-0027's amendment of 2026-12-03 §1, ADR-0019):
+  # As a maintainer who compares a view against a snapshot of it,
+  # I want a trade's fee taken out of the view's return only when the fee
+  # lowered that return,
+  # so that "before transaction costs" shows no gain on a day nothing was
+  # earned, and "ahead before costs" only where the fee is the gap.
+  #
+  # Acceptance criteria:
+  # - A fee counts where the trade's shares are in the view, wherever its cash
+  #   account is: with the cash account alone in it, the fee leaves inside the
+  #   boundary outflow and lowers nothing. The whole portfolio counts every
+  #   trade's.
+  # - The recovery is read off the return before those costs, so a view behind
+  #   its frozen holdings through idle cash is not recovered.
+  # - The basis states the rule.
+  #
+  # Each world holds 10 A at 100 in Depot and the rest of its deposit in Cash
+  # on the snapshot's day, 14 March 2026. A closes again on the 15th; on the
+  # 16th, the day of the comparison, Cash pays for one trade with a fee of 5.
+  # Every return is pinned to its last digit.
+  test "a view bears a trade's costs where it holds the trade's shares" do
+    trade = [date: ~D[2026-03-16], fees: "5"]
+    buy_outside = fn price -> &WorldFixtures.buy!(&1.other, &1.b, [price: price] ++ trade) end
+    top_up = &WorldFixtures.buy!(&1, &1.a, [quantity: "2", price: "100"] ++ trade)
+
+    # 1 - 1,200 / 1,205.
+    fee = "0.0041493775933609958506224066390041"
+    # 1,510 / 1,500 - 1, against the frozen 1 %.
+    idle = "0.006666666666666666666666666666667"
+
+    # What the view holds, the deposit, A's close on the 15th, the trade, and:
+    # net return, return before costs, costs, frozen return, state, gap.
+    table = [
+      {"its cash pays for shares outside it", [:depot, :cash], "1205", "100", buy_outside.("200"),
+       {"0", "0", "0", "0", :recovered, "0"}},
+      {"the same bookings, the whole portfolio", :whole, "1205", "100", buy_outside.("200"),
+       {"-" <> fee, "0", "5", "0", :partly_recovered, fee}},
+      {"its idle cash pays for shares outside it", [:depot, :cash], "1500", "101",
+       buy_outside.("400"),
+       {idle, idle, "0", "0.01", :not_recovered, "0.003333333333333333333333333333333"}},
+      {"cash outside it pays for its shares", [:depot], "1205", "100", top_up,
+       {"-" <> fee, "0", "5", "0", :partly_recovered, fee}}
+    ]
+
+    read =
+      for {name, scope, deposit, close, book!, _expected} <- table do
+        w = base_world(name: name, cash_name: "Cash", depot_name: "Depot")
+        other = WorldFixtures.depot!(w.portfolio, w.cash, "Other Depot")
+        a = create_security!(name: "A", ticker: nil)
+        b = create_security!(name: "B", ticker: nil)
+
+        WorldFixtures.deposit!(w, deposit, ~D[2026-03-01])
+        WorldFixtures.buy!(w, a, quantity: "10", price: "100", date: ~D[2026-03-01])
+        put_quote!(a, ~D[2026-03-01], "100")
+        put_quote!(a, ~D[2026-03-15], close)
+
+        view_id =
+          case scope do
+            :whole -> nil
+            [:depot] -> WorldFixtures.view_over!([w.depot], []).id
+            [:depot, :cash] -> WorldFixtures.view_over!([w.depot], [w.cash]).id
+          end
+
+        {:ok, snapshot} =
+          Snapshots.create_snapshot(Actor.owner_ui(), %{
+            name: name,
+            as_of: ~D[2026-03-14],
+            view_id: view_id
+          })
+
+        book!.(Map.merge(w, %{a: a, b: b, other: %{w | depot: other}}))
+
+        {:ok, result} =
+          SnapshotComparison.for_snapshot(snapshot, w.portfolio.id, today: ~D[2026-03-16])
+
+        assert result.basis.costs_scope =~ "its shares are in the view, wherever its cash account"
+
+        {name,
+         {digits(result.real_ttwror), digits(result.real_ttwror_before_costs),
+          digits(result.transaction_costs), digits(result.snapshot_return),
+          result.cost_recovery.state, digits(result.cost_recovery.outstanding)}}
+      end
+
+    assert read == for({name, _, _, _, _, expected} <- table, do: {name, expected})
   end
 end

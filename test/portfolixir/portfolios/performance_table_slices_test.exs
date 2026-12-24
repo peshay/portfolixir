@@ -1,213 +1,184 @@
 defmodule Portfolixir.Portfolios.PerformanceTableSlicesTest do
-  # S35 F2 (#1516, R-010; ADR-0051's baseline): the chart's data table is
-  # cut by the context, and its first slice opens at the period's start
-  # value. Synthetic points only.
+  # The rows of the chart's data table: the period's series cut in months or
+  # years, and a benchmark's return over the same rows.
   use ExUnit.Case, async: true
+
+  import Portfolixir.Assertions, only: [digits: 1, digits: 2]
 
   alias Portfolixir.Portfolios.Performance
 
-  defp point(date, value, flow, cumulative) do
-    %{
-      date: date,
-      value: Decimal.new(value),
-      flow: Decimal.new(flow),
-      cumulative_ttwror: Decimal.new(cumulative)
-    }
+  # `{day, value, flow, cumulative return}` as `summarise/2` answers a day.
+  defp series(days) do
+    for {date, value, flow, cumulative} <- days do
+      %{
+        date: date,
+        value: Decimal.new(value),
+        flow: Decimal.new(flow),
+        cumulative_ttwror: Decimal.new(cumulative)
+      }
+    end
   end
 
-  # User story (S35 F2):
-  # As the operator reading the performance table as a bridge,
-  # I want each slice to open at the close before it, the first at the
-  # period's start value,
-  # so that start plus net flows plus the result is the slice's end.
-  #
-  # Acceptance criteria:
-  # - The first slice opens at `start_value` (10,000), not at its first
-  #   day's close (15,000, after a deposit of 5,000 that day); its flows
-  #   are that deposit, once.
-  # - A later slice opens at the previous slice's last close; its TTWROR
-  #   chains out of the cumulative series.
-  test "the first slice opens at the period's start value" do
-    series = [
-      point(~D[2026-02-02], "15000", "5000", "0"),
-      point(~D[2026-02-27], "15300", "0", "0.02"),
-      point(~D[2026-03-02], "15606", "0", "0.0404")
-    ]
-
-    assert %{unit: :month, slices: [february, march]} =
-             Performance.table_slices(series, Decimal.new("10000"))
-
-    assert february.first_date == ~D[2026-02-02]
-    assert Decimal.equal?(february.start_value, Decimal.new("10000"))
-    assert Decimal.equal?(february.net_flows, Decimal.new("5000"))
-    assert Decimal.equal?(february.end_value, Decimal.new("15300"))
-    assert Decimal.equal?(february.ttwror, Decimal.new("0.02"))
-
-    assert Decimal.equal?(march.start_value, Decimal.new("15300"))
-    assert Decimal.equal?(march.ttwror, Decimal.new("0.02"))
-    assert Decimal.equal?(march.net_flows, Decimal.new("0"))
-  end
-
-  test "a series beyond a year is cut in years, and an empty one has no slices" do
-    series = [
-      point(~D[2025-01-02], "100", "100", "0"),
-      point(~D[2026-03-02], "110", "0", "0.1")
-    ]
-
-    assert %{unit: :year, slices: [first, second]} =
-             Performance.table_slices(series, Decimal.new("0"))
-
-    assert Decimal.equal?(first.start_value, Decimal.new("0"))
-    assert Decimal.equal?(second.start_value, Decimal.new("100"))
-    assert Performance.table_slices([], Decimal.new("0")) == %{unit: :month, slices: []}
-  end
-
-  # -- S40 V1 (#1527, R-023; #1526, R-022 the table) ---------------------------
-
-  # The comparison's shape as `Benchmark.compare/3` answers it, reduced to
-  # what the table reads: the requested window's first day, the covered
-  # window's first day and its rebase day, and the bought-once series of
-  # `cumulative_return` against the rebase day's close.
+  # What the table reads of a `Benchmark.compare/3` answer: the first day asked
+  # for, the first day covered, the day whose close is the base, and the
+  # cumulative returns against that close.
   defp comparison(requested_start, covered_start, rebase_day, returns) do
     %{
       requested_window: %{start_date: requested_start},
       window: %{start_date: covered_start, rebase_day: rebase_day},
       bought_once: %{
         series:
-          Enum.map(returns, fn {date, cumulative} ->
+          for {date, cumulative} <- returns do
             %{date: date, cumulative_return: Decimal.new(cumulative)}
-          end)
+          end
       }
     }
   end
 
-  defp returns_of(cells), do: Enum.map(cells, &(&1 && &1.return))
-  defp since_of(cells), do: Enum.map(cells, &(&1 && &1.since))
+  # User story (#1516, ADR-0051's baseline):
+  # As the operator reading the performance table as a bridge,
+  # I want each slice to open at the close before it, the first at the
+  # period's start value,
+  # so that start plus net flows plus the result is the slice's end.
+  #
+  # Acceptance criteria:
+  # - The first slice opens at the start value, not at its first day's close,
+  #   and holds that day's deposit once in its flows.
+  # - A later slice opens at the last close of the one before it; its return
+  #   chains out of the cumulative series.
+  # - A series beyond a year is cut in years; an empty one has no slices.
+  test "a slice opens at the close before it" do
+    table = [
+      {"months", "10000",
+       [
+         {~D[2026-02-02], "15000", "5000", "0"},
+         {~D[2026-02-27], "15300", "0", "0.02"},
+         {~D[2026-03-02], "15606", "0", "0.0404"}
+       ], :month,
+       [
+         {~D[2026-02-02], ~D[2026-02-27], "10000", "5000", "15300", "0.02"},
+         {~D[2026-03-02], ~D[2026-03-02], "15300", "0", "15606", "0.02"}
+       ]},
+      {"years", "0", [{~D[2025-01-02], "100", "100", "0"}, {~D[2026-03-02], "110", "0", "0.1"}],
+       :year,
+       [
+         {~D[2025-01-02], ~D[2025-01-02], "0", "100", "100", "0"},
+         {~D[2026-03-02], ~D[2026-03-02], "100", "0", "110", "0.1"}
+       ]},
+      {"an empty series", "0", [], :month, []}
+    ]
 
-  # User story (S40 V1; ADR-0046's amendment of 2026-12-12, point 3):
+    read =
+      for {name, start_value, days, _unit, _slices} <- table do
+        cut = Performance.table_slices(series(days), Decimal.new(start_value))
+
+        {name, cut.unit,
+         for s <- cut.slices do
+           {s.first_date, s.end_date, digits(s.start_value), digits(s.net_flows),
+            digits(s.end_value), digits(s.ttwror, 6)}
+         end}
+      end
+
+    assert read == for({name, _, _, unit, slices} <- table, do: {name, unit, slices})
+
+    # After a total loss nothing is left to grow.
+    assert Performance.slice_return(Decimal.new("-1"), Decimal.new("0.21")) == nil
+  end
+
+  # User story (#1527; ADR-0046's amendment of 2026-12-12, point 3):
   # As the operator reading the performance table beside a benchmark,
   # I want the benchmark's column to print its return over the row's own
   # slice, chained by the rule the row's TTWROR uses,
   # so that both columns of one row measure the same days.
   #
   # Acceptance criteria:
-  # - With the benchmark as the portfolio's only holding (board 01 ①: a
-  #   deposit of 1,000 in October, +10 % in November and in December) every
-  #   row prints the same figure in both columns: 0, 0.1 and 0.1, where the
-  #   December cell read the cumulative 0.21.
-  # - Both columns call one rule, `Performance.slice_return/2`.
-  test "the benchmark as the only holding reads the row's TTWROR in every row" do
-    series = [
-      point(~D[2025-10-01], "1000", "1000", "0"),
-      point(~D[2025-10-31], "1000", "0", "0"),
-      point(~D[2025-11-30], "1100", "0", "0.1"),
-      point(~D[2025-12-31], "1210", "0", "0.21")
+  # - A benchmark that is the portfolio's only holding reads the row's own
+  #   return in every row, not the cumulative one.
+  # - A late benchmark has no figure before its first close; the row that holds
+  #   that close counts from it and names its day.
+  # - A benchmark that covers the period names no day; one without a covered
+  #   window has no figure.
+  # - In a window that opens with a value the first row holds the first day's
+  #   move on both sides: it opens at the close before the window.
+  test "a benchmark's return is read over the row's own slice" do
+    three_years = [
+      {~D[2023-06-01], "1000", "1000", "0"},
+      {~D[2023-12-31], "1100", "0", "0.1"},
+      {~D[2024-05-15], "1150", "0", "0.15"},
+      {~D[2024-12-31], "1300", "0", "0.3"},
+      {~D[2025-03-31], "1400", "0", "0.4"}
     ]
 
-    %{unit: :month, slices: slices} = Performance.table_slices(series, Decimal.new("0"))
-
-    bench =
-      comparison(~D[2025-10-01], ~D[2025-10-01], ~D[2025-10-01], [
-        {~D[2025-10-01], "0"},
-        {~D[2025-10-31], "0"},
-        {~D[2025-11-30], "0.1"},
-        {~D[2025-12-31], "0.21"}
-      ])
-
-    cells = Performance.benchmark_slices(slices, bench)
-
-    assert returns_of(cells) == Enum.map(slices, & &1.ttwror)
-    assert returns_of(cells) == [Decimal.new("0"), Decimal.new("0.1"), Decimal.new("0.1")]
-    assert since_of(cells) == [nil, nil, nil]
-
-    assert Performance.slice_return(Decimal.new("0.1"), Decimal.new("0.21")) ==
-             Decimal.new("0.1")
-
-    assert Performance.slice_return(Decimal.new("-1"), Decimal.new("0.21")) == nil
-  end
-
-  # Acceptance criteria (S40 V1, board 01 ②'s world):
-  # - A benchmark first closing on 28 November: October, which ends before
-  #   that close, has no figure; November counts from the close, 0.0, and
-  #   names its day; December is its own slice, (1.1 / 1) - 1 = 0.1, not
-  #   the drawn level 0.155.
-  test "a late benchmark: no figure before its first close, its day named in the first row" do
-    series = [
-      point(~D[2025-10-01], "1000", "1000", "0"),
-      point(~D[2025-10-31], "1000", "0", "0"),
-      point(~D[2025-11-28], "1050", "0", "0.05"),
-      point(~D[2025-11-30], "1050", "0", "0.05"),
-      point(~D[2025-12-31], "1155", "0", "0.155")
+    # The portfolio's series, the benchmark; then for each row the portfolio's
+    # return, the benchmark's and the day the benchmark is counted from.
+    table = [
+      {"the only holding",
+       [
+         {~D[2025-10-01], "1000", "1000", "0"},
+         {~D[2025-10-31], "1000", "0", "0"},
+         {~D[2025-11-30], "1100", "0", "0.1"},
+         {~D[2025-12-31], "1210", "0", "0.21"}
+       ],
+       comparison(~D[2025-10-01], ~D[2025-10-01], ~D[2025-10-01], [
+         {~D[2025-10-01], "0"},
+         {~D[2025-10-31], "0"},
+         {~D[2025-11-30], "0.1"},
+         {~D[2025-12-31], "0.21"}
+       ]), [{"0", "0", nil}, {"0.1", "0.1", nil}, {"0.1", "0.1", nil}]},
+      {"the only holding, a window that opens with a value",
+       [
+         {~D[2026-03-02], "1100", "0", "0.1"},
+         {~D[2026-03-31], "1100", "0", "0.1"},
+         {~D[2026-04-30], "1210", "0", "0.21"}
+       ],
+       comparison(~D[2026-03-02], ~D[2026-03-02], ~D[2026-03-01], [
+         {~D[2026-03-02], "0.1"},
+         {~D[2026-03-31], "0.1"},
+         {~D[2026-04-30], "0.21"}
+       ]), [{"0.1", "0.1", nil}, {"0.1", "0.1", nil}]},
+      # December is 1.1 / 1, not the 0.155 the chart draws.
+      {"a first close in November",
+       [
+         {~D[2025-10-01], "1000", "1000", "0"},
+         {~D[2025-10-31], "1000", "0", "0"},
+         {~D[2025-11-28], "1050", "0", "0.05"},
+         {~D[2025-11-30], "1050", "0", "0.05"},
+         {~D[2025-12-31], "1155", "0", "0.155"}
+       ],
+       comparison(~D[2025-10-01], ~D[2025-11-29], ~D[2025-11-28], [
+         {~D[2025-11-30], "0"},
+         {~D[2025-12-31], "0.1"}
+       ]), [{"0", nil}, {"0.05", "0", ~D[2025-11-28]}, {"0.1", "0.1", nil}]},
+      # 1.32 / 1.2 in the last year.
+      {"a first close in the second year", three_years,
+       comparison(~D[2023-06-01], ~D[2024-05-16], ~D[2024-05-15], [
+         {~D[2024-12-31], "0.2"},
+         {~D[2025-03-31], "0.32"}
+       ]), [{"0.1", nil}, {"0.181818", "0.2", ~D[2024-05-15]}, {"0.076923", "0.1", nil}]},
+      {"three covered years", three_years,
+       comparison(~D[2023-06-01], ~D[2023-06-01], ~D[2023-06-01], [
+         {~D[2023-06-01], "0"},
+         {~D[2023-12-31], "0.1"},
+         {~D[2024-12-31], "0.3"},
+         {~D[2025-03-31], "0.43"}
+       ]), [{"0.1", "0.1", nil}, {"0.181818", "0.181818", nil}, {"0.076923", "0.1", nil}]},
+      {"no covered window", three_years, comparison(~D[2023-06-01], nil, nil, []),
+       [{"0.1", nil}, {"0.181818", nil}, {"0.076923", nil}]}
     ]
 
-    %{slices: slices} = Performance.table_slices(series, Decimal.new("0"))
+    read =
+      for {name, days, benchmark, _rows} <- table do
+        %{slices: slices} = Performance.table_slices(series(days), Decimal.new("0"))
 
-    bench =
-      comparison(~D[2025-10-01], ~D[2025-11-29], ~D[2025-11-28], [
-        {~D[2025-11-30], "0"},
-        {~D[2025-12-31], "0.1"}
-      ])
+        {name,
+         for {slice, cell} <- Enum.zip(slices, Performance.benchmark_slices(slices, benchmark)) do
+           case cell do
+             nil -> {digits(slice.ttwror, 6), nil}
+             cell -> {digits(slice.ttwror, 6), digits(cell.return, 6), cell.since}
+           end
+         end}
+      end
 
-    cells = Performance.benchmark_slices(slices, bench)
-
-    assert [nil, %{}, %{}] = cells
-    assert returns_of(cells) == [nil, Decimal.new("0"), Decimal.new("0.1")]
-    assert since_of(cells) == [nil, ~D[2025-11-28], nil]
-  end
-
-  # Acceptance criteria (S40 V1): above 366 days the rows are years, by the
-  # same rule: a benchmark first closing on 15 May 2024 has no 2023 figure,
-  # counts 2024 from that close and names it, and chains 2025 out of the
-  # year-end returns, (1.32 / 1.2) - 1 = 0.1.
-  test "yearly rows chain the benchmark's return by the same rule" do
-    series = [
-      point(~D[2023-06-01], "1000", "1000", "0"),
-      point(~D[2023-12-31], "1100", "0", "0.1"),
-      point(~D[2024-05-15], "1150", "0", "0.15"),
-      point(~D[2024-12-31], "1300", "0", "0.3"),
-      point(~D[2025-03-31], "1400", "0", "0.4")
-    ]
-
-    %{unit: :year, slices: slices} = Performance.table_slices(series, Decimal.new("0"))
-
-    bench =
-      comparison(~D[2023-06-01], ~D[2024-05-16], ~D[2024-05-15], [
-        {~D[2024-12-31], "0.2"},
-        {~D[2025-03-31], "0.32"}
-      ])
-
-    cells = Performance.benchmark_slices(slices, bench)
-
-    assert returns_of(cells) == [nil, Decimal.new("0.2"), Decimal.new("0.1")]
-    assert since_of(cells) == [nil, ~D[2024-05-15], nil]
-
-    # A benchmark that covers the period names no day, even where the
-    # window opened with no value and is rebased to its own first day.
-    covering =
-      comparison(~D[2023-06-01], ~D[2023-06-01], ~D[2023-06-01], [
-        {~D[2023-06-01], "0"},
-        {~D[2023-12-31], "0.1"},
-        {~D[2024-12-31], "0.3"},
-        {~D[2025-03-31], "0.43"}
-      ])
-
-    cells = Performance.benchmark_slices(slices, covering)
-
-    assert returns_of(cells) == [
-             Decimal.new("0.1"),
-             Performance.slice_return(Decimal.new("0.1"), Decimal.new("0.3")),
-             Decimal.new("0.1")
-           ]
-
-    assert since_of(cells) == [nil, nil, nil]
-
-    # A comparison without a covered window has no figure in any row.
-    empty = %{
-      requested_window: %{start_date: ~D[2023-06-01]},
-      window: %{start_date: nil, rebase_day: nil},
-      bought_once: %{series: []}
-    }
-
-    assert Performance.benchmark_slices(slices, empty) == [nil, nil, nil]
+    assert read == for({name, _days, _benchmark, rows} <- table, do: {name, rows})
   end
 end

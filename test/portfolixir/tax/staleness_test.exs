@@ -9,6 +9,7 @@ defmodule Portfolixir.Tax.StalenessTest do
 
   alias Portfolixir.Actor
   alias Portfolixir.Catalog
+  alias Portfolixir.Clock
   alias Portfolixir.Ledger
   alias Portfolixir.Portfolios
   alias Portfolixir.Tax
@@ -108,6 +109,24 @@ defmodule Portfolixir.Tax.StalenessTest do
     assert staleness.activity_warning == true
     assert staleness.warning == true
     assert staleness.age_warning == false
+  end
+
+  # User story (#1509, R-093):
+  # As the operator reading the tax page (and the agent reading the tax
+  # snapshot),
+  # I want the staleness assessment's activity count to stop at the day it
+  # assesses, by default today,
+  # so that a dividend dated ahead does not flag a statement before it is
+  # paid.
+  test "a booking dated after the assessed day counts only from its day" do
+    world = seed_world()
+    as_of = Date.add(Clock.today(), -10)
+    paid_on = Date.add(Clock.today(), 30)
+    book!(world, "dividend", paid_on, %{security_id: world.security.id})
+
+    staleness = Tax.staleness(as_of)
+    assert {staleness.activity_since_count, staleness.activity_warning} == {0, false}
+    assert Tax.staleness(as_of, paid_on).activity_since_count == 1
   end
 
   test "an old statement warns by age alone" do

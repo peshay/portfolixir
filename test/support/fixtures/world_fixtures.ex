@@ -439,6 +439,44 @@ defmodule Portfolixir.WorldFixtures do
     row
   end
 
+  @doc """
+  Books the days of a table's row for `security` in `world`, in the order given:
+
+      [
+        {~D[2026-01-01], deposit: "1000", buy: {"10", "100"}},
+        {~D[2026-01-10], sell: {"4", "120"}, close: "125"}
+      ]
+
+  `:buy`, `:sell`, `:deliver_in` and `:deliver_out` take `{quantity, price}`, a
+  delivery's price being `nil` where it carries none; `:split` takes `{new, old}`
+  units, `:close` the day's quote. A deposit is in the cash account's currency, a
+  price in the security's.
+  """
+  def book_days!(world, security, days) do
+    for {date, bookings} <- days, {kind, value} <- bookings do
+      book_on!(kind, value, date, world, security)
+    end
+
+    :ok
+  end
+
+  defp book_on!(:deposit, amount, date, world, _security),
+    do: deposit!(world, amount, date, currency: world.cash.currency_code)
+
+  defp book_on!(:close, close, date, _world, security), do: put_quote!(security, date, close)
+  defp book_on!(:split, ratio, date, _world, security), do: split!(security, date, ratio)
+
+  defp book_on!(kind, {quantity, price}, date, world, security) when kind in [:buy, :sell] do
+    opts = [quantity: quantity, price: price, date: date, currency: security.currency_code]
+    if kind == :buy, do: buy!(world, security, opts), else: sell!(world, security, opts)
+  end
+
+  defp book_on!(kind, {quantity, price}, date, world, security) do
+    type = %{deliver_in: "inbound_delivery", deliver_out: "outbound_delivery"}[kind]
+    attrs = [price: price, currency_code: security.currency_code]
+    delivery!(world, type, security, quantity, date, attrs)
+  end
+
   @doc "Merges the security `source` into `target` as previewed; answers the merge record."
   def merge_security!(source, target, actor \\ Actor.owner_ui()) do
     {:ok, preview} = Lifecycle.preview_security_merge(source.id, target.id)

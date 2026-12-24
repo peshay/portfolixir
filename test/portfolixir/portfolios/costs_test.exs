@@ -8,6 +8,8 @@ defmodule Portfolixir.Portfolios.CostsTest do
   # honest series.
   use Portfolixir.DataCase
 
+  import Portfolixir.Assertions, only: [digits: 1]
+
   alias Portfolixir.Fx
   alias Portfolixir.Ledger
   alias Portfolixir.Portfolios.Costs
@@ -479,5 +481,80 @@ defmodule Portfolixir.Portfolios.CostsTest do
              reference: "EUR hub rates on each booking date itself",
              gaps: "a cost with no stored booking-date rate is excluded from the totals and named"
            }
+  end
+
+  # User story (I17; ADR-0046, amended 2026-11-04, identities 1 to 4, each at
+  # a moving rate where it has one: the Sprint 24 plan's D-9):
+  # As the owner reading "was it worth it" beside a frictionless benchmark,
+  # I want what my portfolio paid in fees and taxes in a window,
+  # so that the figure reads the window's own bookings, no others, and a
+  # window without a cost reads 0 instead of leaving me to guess.
+  #
+  # Acceptance criteria (exact Decimal expectations):
+  # - Both ends of the window count; the day before it does not.
+  # - A USD cost converts at the rate stored on its own booking day, not at a
+  #   later one of the window: 5.00 at 1.25 is 4.00 EUR, never 3.125.
+  # - A tax_refund is netted against the taxes, each at its own day's rate.
+  # - A cost without a stored rate on its day is left out and named, never
+  #   read as a cost of zero.
+  test "paid/4 sums the fees and taxes booked in a window" do
+    # No USD rate on 10 February itself.
+    for {date, rate} <- [
+          {~D[2026-02-02], "1.25"},
+          {~D[2026-02-05], "1.25"},
+          {~D[2026-02-11], "1.25"},
+          {~D[2026-02-15], "1.60"},
+          {~D[2026-02-20], "1.60"}
+        ],
+        do: rate!("USD", date, rate)
+
+    window = %{start_date: ~D[2026-02-01], end_date: ~D[2026-02-28]}
+    security = WorldFixtures.create_security!(name: "Charged Fund", ticker: "CHG")
+
+    for {name, bookings, fees, taxes, excluded} <- [
+          {"no cost", [{:buy, "0", ~D[2026-02-10]}], "0", "0", []},
+          {"a fee on the first day", [{:buy, "5.00", ~D[2026-02-01]}], "5", "0", []},
+          {"a fee on the last day", [{:buy, "5.00", ~D[2026-02-28]}], "5", "0", []},
+          {"a fee the day before", [{:buy, "5.00", ~D[2026-01-31]}], "0", "0", []},
+          {"a USD fee", [{"fee", "USD", "5.00", ~D[2026-02-02]}], "4", "0", []},
+          {"a tax and a refund",
+           [
+             {"tax", "EUR", "10.00", ~D[2026-02-05]},
+             {"tax_refund", "EUR", "2.00", ~D[2026-02-15]}
+           ], "0", "8", []},
+          # 10.00 at 1.25 = 8.00, 2.00 at 1.60 = 1.25.
+          {"a USD tax and refund",
+           [
+             {"tax", "USD", "10.00", ~D[2026-02-05]},
+             {"tax_refund", "USD", "2.00", ~D[2026-02-15]}
+           ], "0", "6.75", []},
+          {"a USD fee without a rate",
+           [{"fee", "EUR", "5.00", ~D[2026-02-10]}, {"fee", "USD", "7.00", ~D[2026-02-10]}], "5",
+           "0", ["USD"]}
+        ] do
+      world = WorldFixtures.base_world(name: "Paid #{name}")
+      dollars = %{world | cash: WorldFixtures.cash!(world.portfolio, "Dollars", "USD")}
+
+      for booking <- bookings do
+        case booking do
+          {:buy, fees, date} -> WorldFixtures.buy!(world, security, fees: fees, date: date)
+          {type, "EUR", amount, date} -> standalone!(world, type, amount, date)
+          {type, "USD", amount, date} -> standalone!(dollars, type, amount, date)
+        end
+      end
+
+      paid =
+        Costs.paid(
+          {:portfolio, world.portfolio.id, :unscoped},
+          window.start_date,
+          window.end_date,
+          "EUR"
+        )
+
+      assert {name, digits(paid.fees), digits(paid.taxes)} == {name, fees, taxes}
+      assert {name, paid.excluded} == {name, %{count: length(excluded), currencies: excluded}}
+      assert {paid.window, paid.computation_basis.window} == {window, window}
+      assert paid.computation_basis.gaps =~ "excluded"
+    end
   end
 end

@@ -68,7 +68,7 @@ defmodule Portfolixir.FxTest do
   test "a dated conversion uses the most recent rate on or before the date" do
     {:ok, _} =
       Fx.upsert_many([
-        rate("USD", "1.20", ~D[2026-06-01]),
+        rate("USD", "1.20", ~D[2026-05-31]),
         rate("USD", "1.25", ~D[2026-06-04])
       ])
 
@@ -108,7 +108,7 @@ defmodule Portfolixir.FxTest do
   test "rate/3 uses the most recent rate on or before the as-of date" do
     {:ok, _} =
       Fx.upsert_many([
-        rate("USD", "1.20", ~D[2026-06-01]),
+        rate("USD", "1.20", ~D[2026-05-31]),
         rate("USD", "1.25", ~D[2026-06-04])
       ])
 

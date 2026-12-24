@@ -5,6 +5,7 @@ defmodule Portfolixir.DerivedTest do
   alias Portfolixir.Derived
   alias Portfolixir.Derived.DataVersion
   alias Portfolixir.Derived.Memo
+  alias Portfolixir.Derived.Registry
   alias Portfolixir.DerivedConfig
   alias Portfolixir.Portfolios
 
@@ -225,20 +226,30 @@ defmodule Portfolixir.DerivedTest do
     assert Derived.peek(:performance_analysis, basis(portfolio), "k=1") == {:fresh, :v2}
   end
 
-  test "a stored value of an older computation version is never served" do
-    portfolio = portfolio!()
+  # A formula change: what is stored predates the registry's computation
+  # version. The data-version counter alone would not catch this (ADR-0039 §5,
+  # "computation version in the key").
+  test "a value of an older computation version is never served, from either tier" do
+    own = basis(portfolio!())
 
+    # The durable tier: the row an earlier release left.
     {:fresh, :old_formula} =
-      Derived.fetch(:performance_analysis, basis(portfolio), "k=1", fn -> :old_formula end)
+      Derived.fetch(:performance_analysis, own, "k=1", fn -> :old_formula end)
 
-    # Simulate a formula change: the stored row predates the registry's
-    # computation version. The data-version counter alone would not catch this
-    # (ADR-0039 §5, "computation version in the key").
     Repo.update_all(Portfolixir.Derived.Value, set: [computation_version: 0])
     Memo.reset()
 
     assert {:fresh, :new_formula} =
-             Derived.fetch(:performance_analysis, basis(portfolio), "k=1", fn -> :new_formula end)
+             Derived.fetch(:performance_analysis, own, "k=1", fn -> :new_formula end)
+
+    # The memo: the entry of the version before, for the very key and data
+    # version the read asks for.
+    older = Registry.computation_version!(:performance_view_analysis) - 1
+    key = {:performance_view_analysis, own, "k=1", DataVersion.current(own), older}
+    Memo.put(key, :old_formula, DateTime.utc_now())
+
+    assert {:fresh, :new_formula} =
+             Derived.fetch(:performance_view_analysis, own, "k=1", fn -> :new_formula end)
   end
 
   test "disabled configuration degrades every lifetime to :none and stores nothing" do

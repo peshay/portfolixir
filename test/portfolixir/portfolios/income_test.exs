@@ -1,6 +1,8 @@
 defmodule Portfolixir.Portfolios.IncomeTest do
   use Portfolixir.DataCase, async: true
 
+  import Portfolixir.Assertions, only: [digits: 1]
+
   alias Portfolixir.Fx
   alias Portfolixir.Ledger
   alias Portfolixir.Portfolios.Income
@@ -18,6 +20,9 @@ defmodule Portfolixir.Portfolios.IncomeTest do
   #   total, all as Decimal amounts in the portfolio base currency.
   # - The per-position table reports security, gross, withheld tax, net, number
   #   of payments and the last payment date; gross = net + withheld tax.
+  # - Interest that names a security, a bond's coupon, stands on that
+  #   security's row, other interest on a row without one; the matrix counts
+  #   both as interest (#928, ADR-0051's amendment of 2026-10-09).
   # - Foreign-currency income is converted via the EUR hub at the booking date's
   #   stored rate while the original currency stays visible.
 
@@ -83,19 +88,29 @@ defmodule Portfolixir.Portfolios.IncomeTest do
   test "per-position table reports gross, withheld tax, net, count and last payment" do
     world = WorldFixtures.base_world(currency: "EUR")
     security = WorldFixtures.create_security!(name: "Payer Inc", ticker: "PAY")
+    bond = WorldFixtures.create_security!(name: "Rail Bond 2031", ticker: nil)
 
     dividend!(world, security, date: ~D[2025-03-15], net: "80", tax: "20")
     dividend!(world, security, date: ~D[2025-09-15], net: "90", tax: "10")
+    WorldFixtures.book_cash!(world, "interest", "150", ~D[2026-04-15], security_id: bond.id)
+    interest!(world, date: ~D[2026-03-31], amount: "1.10")
 
     income = Income.for_portfolio(world.portfolio.id)
 
-    row = Enum.find(income.positions, &(&1.security_id == security.id))
-    assert row.security_name == "Payer Inc"
-    assert Decimal.equal?(row.gross, Decimal.new("200"))
-    assert Decimal.equal?(row.tax, Decimal.new("30"))
-    assert Decimal.equal?(row.net, Decimal.new("170"))
-    assert row.payment_count == 2
-    assert row.last_payment == ~D[2025-09-15]
+    assert for(p <- income.positions, do: {p.security_name, digits(p.gross), digits(p.tax)}) == [
+             {"Payer Inc", "200", "30"},
+             {"Rail Bond 2031", "150", "0"},
+             {nil, "1.1", "0"}
+           ]
+
+    assert for(p <- income.positions, do: {p.security_id, digits(p.net)}) ==
+             [{security.id, "170"}, {bond.id, "150"}, {nil, "1.1"}]
+
+    assert for(p <- income.positions, do: {p.payment_count, p.last_payment}) ==
+             [{2, ~D[2025-09-15]}, {1, ~D[2026-04-15]}, {1, ~D[2026-03-31]}]
+
+    assert [year] = Enum.filter(income.annual, &(&1.year == 2026))
+    assert {digits(year.interest_total), digits(year.dividends_total)} == {"151.1", "0"}
   end
 
   test "converts a foreign-currency dividend via the EUR hub at the booking date" do
@@ -105,7 +120,7 @@ defmodule Portfolixir.Portfolios.IncomeTest do
         %{
           base_currency: "EUR",
           quote_currency: "USD",
-          date: ~D[2025-04-01],
+          date: ~D[2025-04-03],
           rate: "1.25",
           source: "manual"
         }
@@ -115,7 +130,7 @@ defmodule Portfolixir.Portfolios.IncomeTest do
     security = WorldFixtures.create_security!(name: "US Payer", ticker: "USP", currency: "USD")
 
     # 100 USD net + 25 USD tax => 125 USD gross => /1.25 = 100 EUR gross.
-    dividend!(world, security, date: ~D[2025-04-01], net: "100", tax: "25", currency: "USD")
+    dividend!(world, security, date: ~D[2025-04-03], net: "100", tax: "25", currency: "USD")
 
     income = Income.for_portfolio(world.portfolio.id)
 

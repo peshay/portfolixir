@@ -4,15 +4,24 @@ defmodule Portfolixir.Portfolios.Performance.ContributionMemoTest do
   # The memo table is global, hence async: false.
   use Portfolixir.DataCase, async: false
 
-  import Portfolixir.WorldFixtures, only: [base_world: 1, create_security!: 1, deposit!: 3]
+  import Portfolixir.Assertions, only: [assert_decimal: 3]
 
-  alias Portfolixir.Derived
-  alias Portfolixir.Derived.DataVersion
+  import Portfolixir.WorldFixtures,
+    only: [
+      base_world: 1,
+      buy!: 3,
+      create_security!: 1,
+      deposit!: 3,
+      put_quotes!: 2,
+      put_rate!: 3,
+      view_over!: 2
+    ]
+
   alias Portfolixir.Derived.Memo
   alias Portfolixir.Derived.Registry
   alias Portfolixir.DerivedConfig
+  alias Portfolixir.MemoProbe
   alias Portfolixir.Portfolios.Performance.Contribution
-  alias Portfolixir.WorldFixtures
 
   @today ~D[2026-06-30]
 
@@ -23,15 +32,6 @@ defmodule Portfolixir.Portfolios.Performance.ContributionMemoTest do
     :ok
   end
 
-  defp entry_keys(analytic) do
-    :ets.select(Memo, [{{{analytic, :_, :"$1", :_, :_}, :_, :_, :_}, [], [:"$1"]}])
-    |> Enum.uniq()
-    |> Enum.sort()
-  end
-
-  defp contribution_of(result, security),
-    do: Enum.find(result.positions, &(&1.security_id == security.id)).contribution
-
   # User story (FR-41, ADR-0051 §12, ADR-0039):
   # As a local portfolio maintainer switching periods on the Wealth page,
   # I want the contribution served as its own derived value per scope and
@@ -39,125 +39,76 @@ defmodule Portfolixir.Portfolios.Performance.ContributionMemoTest do
   # so that switching back to a period is cheap and the table is never older
   # than my ledger.
   #
-  # Acceptance criteria:
-  # - `performance_contribution` (portfolio basis) and
-  #   `performance_view_contribution` (global basis) are registered with the
-  #   default lifetime `:request`, at computation version 8 since a trade
-  #   whose shares are in a view carries its fees and taxes as its
-  #   position's costs, its cash account in the view or not (#1510,
-  #   ADR-0051 §1's sentence of 2026-12-03; 7 since the walk
-  #   reads a close of 0 or below as no price, #1473, ADR-0051's amendment
-  #   of 2026-11-21; 6 since a row's
-  #   `unvalued_days` counts an unvalued baseline day, #1472, ADR-0051's
-  #   amendment of 2026-11-19; 5 since every row carries `valued_days`,
-  #   ADR-0061 §4, Sprint 30 T1; 4 since a coupon
-  #   naming its bond became that position's income (#928, ADR-0051's
-  #   amendment of 2026-10-09; 3 since #1154 added each row's `wkn` to their
-  #   payload, 2 since #1055 added the unvalued cash accounts)); the walk
-  #   analytics are at version 6, #1510's.
-  # - A fixed-period read is memoised under its analytic, one entry per
-  #   scope, walk end date and period; repeating it returns the same figures.
-  # - A ledger write is in the next read.
+  # Acceptance criteria, for a portfolio and across portfolios:
+  # - `performance_contribution` and `performance_view_contribution` live
+  #   for the request.
+  # - A fixed-period read is remembered under its own entry per walk end
+  #   date, period and view, and per base currency across portfolios: the
+  #   first read of each is computed, never another's answer, another view's
+  #   included, and the repeated read is the remembered one.
+  # - A ledger write is in the next read: one more share at 105, the newest
+  #   price, so 6 x 105 - 605 = 25 after 5 x 110 - 500 = 50.
   # - A custom range is computed on every read and never remembered (the
   #   memo budget's rule, E25 S4 G03).
   # - The contribution's walk is never stored as a walk analytic.
-  test "the contribution is its own request-lifetime analytic per scope and period" do
-    assert Registry.computation_version!(:performance_contribution) == 8
-    assert Registry.computation_version!(:performance_view_contribution) == 8
-    assert Registry.lifetime(:performance_contribution) == :request
-    assert Registry.lifetime(:performance_view_contribution) == :request
-    assert Registry.computation_version!(:performance_analysis) == 6
-
+  test "a period read again is remembered per scope and period, until the next write" do
     world = base_world(name: "Memo", cash_name: "Cash", depot_name: "Depot")
-    fund = create_security!(name: "Memo Fund", ticker: "MMF")
+    fund = create_security!(name: "Memo Fund")
     deposit!(world, "1000", ~D[2026-01-05])
-    WorldFixtures.buy!(world, fund, quantity: "5", price: "100", date: ~D[2026-01-05])
-    WorldFixtures.put_quotes!(fund, [{~D[2026-01-05], "100"}, {~D[2026-03-02], "110"}])
-    pid = world.portfolio.id
+    buy!(world, fund, quantity: "5", price: "100", date: ~D[2026-01-05])
+    put_quotes!(fund, [{~D[2026-01-05], "100"}, {~D[2026-03-02], "110"}])
 
-    {:ok, first} = Contribution.for_portfolio(pid, period: "ytd", today: @today)
-    {:ok, again} = Contribution.for_portfolio(pid, period: "ytd", today: @today)
-    {:ok, _year} = Contribution.for_portfolio(pid, period: {:year, 2026}, today: @today)
-    {:ok, _view} = Contribution.for_view(nil, period: "ytd", today: @today)
+    put_rate!("USD", ~D[2026-01-02], "1.25")
+    depot_alone = view_over!([world.depot], [])
+    cash_alone = view_over!([], [world.cash])
 
-    assert again == first
-    assert first.stale == false
-    assert Decimal.equal?(contribution_of(first, fund), Decimal.new("50"))
+    ytd = [period: "ytd", today: @today]
 
-    assert entry_keys(:performance_contribution) == [
-             "view=unscoped|today=2026-06-30|period=year:2026",
-             "view=unscoped|today=2026-06-30|period=ytd"
-           ]
+    requests = [
+      ytd,
+      [period: "max", today: @today],
+      [period: {:year, 2026}, today: @today],
+      [period: "ytd", today: ~D[2026-06-29]],
+      [period: "ytd", today: @today, view: depot_alone.id],
+      [period: "ytd", today: @today, view: cash_alone.id]
+    ]
 
-    assert entry_keys(:performance_view_contribution) == [
-             "view=unscoped|base=EUR|today=2026-06-30|period=ytd"
-           ]
+    scopes = [
+      {:performance_contribution, &Contribution.for_portfolio(world.portfolio.id, &1), requests},
+      {:performance_view_contribution, &Contribution.for_view(&1[:view], &1),
+       requests ++ [ytd ++ [base_currency: "USD"]]}
+    ]
 
-    assert entry_keys(:performance_analysis) == []
+    for {analytic, read, requests} <- scopes do
+      for request <- requests do
+        label = "#{analytic} #{inspect(request)}"
+        {:ok, computed} = read.(request)
+        refute MemoProbe.marked?(computed), "#{label}: another request's answer"
+        MemoProbe.mark!()
+        {:ok, again} = read.(request)
+        assert MemoProbe.marked?(again), "#{label}: computed again"
+        assert MemoProbe.unmarked(again) == computed, label
+      end
 
-    # A write supersedes the memoised table: one more bought at 105, the
-    # newest price observation, so 6 x 105 - 605.
-    WorldFixtures.buy!(world, fund, quantity: "1", price: "105", date: ~D[2026-04-01])
-    {:ok, later} = Contribution.for_portfolio(pid, period: "ytd", today: @today)
-    assert Decimal.equal?(contribution_of(later, fund), Decimal.new("25"))
+      {:ok, computed} = read.(ytd)
+      assert_decimal(contribution(computed), "50", analytic)
 
-    # A custom range is computed, never remembered.
-    range = {:range, ~D[2026-02-01], ~D[2026-05-31]}
-    {:ok, ranged} = Contribution.for_portfolio(pid, period: range, today: @today)
-    assert ranged.start_date == ~D[2026-02-01]
-    refute Enum.any?(entry_keys(:performance_contribution), &String.contains?(&1, "range"))
-  end
-
-  # User story (#928, Sprint 21 α4; ADR-0051 I13, ADR-0039 §5):
-  # As the operator reading Wealth's contribution table after the coupon
-  # became its bond's income,
-  # I want no table computed under the old interest clause served to me,
-  # so that a bond's row never reads its price move alone from a memo.
-  #
-  # Acceptance criteria:
-  # - Both contribution analytics are registered at computation version 8;
-  #   the walk analytics at 6 (#1510).
-  # - A value stored under version 3, or under 6 (the walk valuing a close
-  #   of 0 or below, #1473), for the very scope, period and data version a
-  #   read asks for, is not served: the read computes afresh.
-  test "a contribution stored under an earlier computation version is never served" do
-    world = base_world(name: "Memo v3", cash_name: "Cash", depot_name: "Depot")
-    fund = create_security!(name: "Memo v3 Fund", ticker: "MV3")
-    deposit!(world, "1000", ~D[2026-01-05])
-    WorldFixtures.buy!(world, fund, quantity: "5", price: "100", date: ~D[2026-01-05])
-    WorldFixtures.put_quotes!(fund, [{~D[2026-01-05], "100"}, {~D[2026-03-02], "110"}])
-    pid = world.portfolio.id
-
-    assert Registry.computation_version!(:performance_contribution) == 8
-    assert Registry.computation_version!(:performance_view_contribution) == 8
-    assert Registry.computation_version!(:performance_analysis) == 6
-    assert Registry.computation_version!(:performance_view_analysis) == 6
-
-    stored_earlier = %{stored: :under_an_earlier_version}
-
-    portfolio_basis = Derived.portfolio_basis(pid)
-    global_basis = Derived.global_basis()
-
-    for {analytic, basis, key} <- [
-          {:performance_contribution, portfolio_basis,
-           "view=unscoped|today=2026-06-30|period=ytd"},
-          {:performance_view_contribution, global_basis,
-           "view=unscoped|base=EUR|today=2026-06-30|period=ytd"}
-        ],
-        version <- [3, 6] do
-      Memo.put(
-        {analytic, basis, key, DataVersion.current(basis), version},
-        stored_earlier,
-        DateTime.utc_now()
-      )
+      range = [period: {:range, ~D[2026-02-01], ~D[2026-05-31]}, today: @today]
+      {:ok, %{start_date: ~D[2026-02-01]}} = read.(range)
+      assert MemoProbe.entries()[analytic] == length(requests), "#{analytic}: a range is kept"
+      assert Registry.lifetime(analytic) == :request
     end
 
-    {:ok, portfolio_read} = Contribution.for_portfolio(pid, period: "ytd", today: @today)
-    {:ok, view_read} = Contribution.for_view(nil, period: "ytd", today: @today)
+    assert Enum.sort(Map.keys(MemoProbe.entries())) == Enum.map(scopes, &elem(&1, 0))
 
-    for read <- [portfolio_read, view_read] do
-      refute Map.has_key?(read, :stored)
-      assert Decimal.equal?(contribution_of(read, fund), Decimal.new("50"))
+    buy!(world, fund, quantity: "1", price: "105", date: ~D[2026-04-01])
+
+    for {analytic, read, _requests} <- scopes do
+      {:ok, later} = read.(ytd)
+      refute MemoProbe.marked?(later), "#{analytic}: a remembered answer outlived the write"
+      assert_decimal(contribution(later), "25", analytic)
     end
   end
+
+  defp contribution(%{positions: [position]}), do: position.contribution
 end

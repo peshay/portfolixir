@@ -136,7 +136,7 @@ defmodule Portfolixir.Portfolios.RiskMetricsTest do
   # of rounding noise, and no "-0" drawdown left unrecovered: the drawdown is
   # exactly 0, so it names no peak, trough or recovery at all (#1343).
   test "I1 survives currency conversion: division residue is not a return" do
-    for {ccy, rate} <- [{"USD", "3"}, {"CHF", "7"}], do: rate!(ccy, day(-200), rate)
+    for {ccy, rate} <- [{"USD", "3"}, {"CHF", "7"}], do: rate!(ccy, day(-150), rate)
 
     world = base_world()
     usd = create_security!(name: "Flat USD", ticker: "FUS", currency: "USD")
