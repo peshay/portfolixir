@@ -8,7 +8,9 @@ description: Decision to record German capital-gains tax pot balances (Verlustve
 
 - **Status:** Accepted (decision gate per
   [ADR-0026](0026-epic-batch-workflow.html); owner sign-off 2026-07-25, issue
-  #612)
+  #612; amended 2026-12-24: the tax-free trim budget counts the general loss
+  pot too, see "Amendment (2026-12-24)" below; owner, 2026-12-24: the
+  recommended option)
 - **Date:** 2026-07-25
 
 ## Context
@@ -455,6 +457,57 @@ This feature records numbers and checks their internal arithmetic. It does not:
   import-idempotency change, so it is not a risk-tier exception — but every
   write is journaled and every money column is Decimal, exactly as the money
   domain requires.
+
+## Amendment (2026-12-24): the tax-free trim budget counts both loss pots
+
+**Status:** adopted. Owner, 2026-12-24: the recommended option (decision D-9
+of the test review, for its finding C-119). It replaces the formula of the
+trim budget in the Context and in §5 and leaves the rest of both.
+
+**The rule.** The budget is the unused equity loss pot, plus the general loss
+pot, plus the allowance that is left:
+
+```text
+tax_free_trim_budget = loss_pot_equities + loss_pot_other + allowance_remaining
+```
+
+The general loss pot is what the statement calls "Sonstige": losses from
+funds, bonds and the rest. Across institutions it is summed as §5 sums the
+equity pot. Wherever the budget is shown with its parts, the general pot is
+one of them, and the trim-budget read states the formula and its reason as
+its `computation_basis`.
+
+**The example** (synthetic). A statement with 1,000.00 of allowance and none
+of it used, 0.00 in the equity pot and 300.00 in the general pot.
+
+- Before, the budget was 1,000.00.
+- Now it is 1,300.00.
+
+**Why.** §5 defines the budget as the volume of realised equity gain still
+free of Kapitalertragsteuer. Of the losses in the two pots, section 20(6)
+EStG restricts only those from shares: a loss from the sale of shares offsets
+gains from shares and nothing else. A loss in the general pot offsets any
+investment income, a gain from shares included. So the general pot frees as
+much equity gain as it holds, and the formula, which left it out,
+contradicted its own definition.
+
+**How sure it is.** The rule was read in commentaries and not confirmed by a
+tax adviser. The Tax page and the read say so beside the figure.
+
+**What it costs.** The old figure erred low; this one would be too high by
+the general pot if the reading were wrong. Dividends, interest and gains on
+funds use up the general pot as they use up the allowance, so this part of
+the figure too shrinks without a sale of shares. The staleness §5 asks for
+counts these bookings already.
+
+**Not taken:** keeping the formula and naming on the page what it leaves out.
+The page would then state a figure that its own definition contradicts.
+
+**What does not change.** No recorded figure and no stored row. The
+consistency checks (§4), none of which reads the budget. The certified loss
+carry-forward, which stays outside the budget. The meter's fill, which is the
+allowance used of the allowance granted. The budget stays a decision input,
+never an instruction.
 
 ## References
 
