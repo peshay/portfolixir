@@ -469,18 +469,29 @@ defmodule Portfolixir.Imports.PortfolioPerformance.JsonParserTest do
   # apply that skips the row as having no amount.
   #
   # Acceptance criteria:
+  # - Every kind that moves cash says it in its own word.
   # - It is named for its sign, never as a credit that nets to nothing, so
-  #   the preview keeps no booking to match it with.
+  #   the preview keeps no booking to match it with; so is a row that also
+  #   holds a fee refund, or a tax refund it cannot carry (ADR-0053's note of
+  #   2026-11-01).
   # - A kind that moves no cash ignores its amount, a negative one too.
   test "a negative amount is the row's error" do
     rows =
-      for {type, english, german} <- [
-            {"REMOVAL", "removal", "Entnahme"},
-            {"DEPOSIT", "deposit", "Einlage"},
-            {"SALE", "sale", "Verkauf"},
-            {"CASH_TRANSFER", "transfer", "Umbuchung"}
+      for {type, units, english, german} <- [
+            {"PURCHASE", [], "purchase", "Kauf"},
+            {"SALE", [], "sale", "Verkauf"},
+            {"DIVIDEND", [], "dividend", "Dividende"},
+            {"INTEREST", [], "interest", "Zinsen"},
+            {"DEPOSIT", [], "deposit", "Einlage"},
+            {"REMOVAL", [], "removal", "Entnahme"},
+            {"FEE", [], "fee", "Gebühren"},
+            {"TAX", [], "tax", "Steuern"},
+            {"TAX_REFUND", [], "tax refund", "Steuererstattung"},
+            {"CASH_TRANSFER", [], "transfer", "Umbuchung"},
+            {"SALE", [FEE: "-2.00"], "sale", "Verkauf"},
+            {"CASH_TRANSFER", [TAX: "-5.00"], "transfer", "Umbuchung"}
           ] do
-        {type, [amount: num("-1234.5")],
+        {type, [amount: num("-1234.5"), units: units(units)],
          "#{english} with a negative amount (-1,234.50): give the magnitude; the kind carries " <>
            "the sign — row not imported",
          "#{german} mit negativem Betrag (-1.234,50): den Betrag ohne Vorzeichen angeben, die " <>
@@ -612,8 +623,10 @@ defmodule Portfolixir.Imports.PortfolioPerformance.JsonParserTest do
   #   Gesamtpreis, one across currencies with the settlement amount, any other
   #   booking at its cash; a row that moves no cash just without a fee.
   # - A row without a currency books in EUR, and is compared there.
-  # - It is named before a refund the row cannot carry, and before a credit
-  #   that nets to nothing.
+  # - It is named before a refund the row cannot carry, before a credit that
+  #   nets to nothing, and before a purchase of less than its own fees (the
+  #   note of 2026-12-22): only this message can say that the row is already
+  #   imported.
   # - The preview keeps the would-be entry with the fees its hash reads, the
   #   magnitudes summed.
   test "a negative fee is the row's error, naming what to enter instead" do
@@ -678,7 +691,11 @@ defmodule Portfolixir.Imports.PortfolioPerformance.JsonParserTest do
              "Die Buchung ohne Gebühr von Hand erfassen."},
             {"SALE", [amount: num("20.1"), units: units(FEE: "4.90", FEE: "-1.90", TAX: "-25.0")],
              "1.90", "Book the sale by hand, with its fees less the refund (3.00).",
-             "Den Verkauf von Hand buchen, mit den Gebühren abzüglich der Erstattung (3,00)."}
+             "Den Verkauf von Hand buchen, mit den Gebühren abzüglich der Erstattung (3,00)."},
+            # And before the purchase's price below 0.
+            {"PURCHASE", [amount: num("5.00"), units: units(FEE: "9.90", FEE: "-2.00")], "2.00",
+             "Enter the booking by hand, with its fees less the refund (7.90).",
+             "Die Buchung von Hand erfassen, mit den Gebühren abzüglich der Erstattung (7,90)."}
           ] do
         {called, genannt} =
           if type == "SALE", do: {"sell", "Verkauf"}, else: {"booking", "Buchung"}
