@@ -1,7 +1,7 @@
 defmodule Portfolixir.Portfolios.PlanSumTest do
   use ExUnit.Case, async: true
 
-  import Portfolixir.Assertions, only: [assert_decimal: 2]
+  import Portfolixir.Assertions, only: [digits: 1]
 
   alias Portfolixir.Portfolios.PlanSum
 
@@ -27,171 +27,163 @@ defmodule Portfolixir.Portfolios.PlanSumTest do
   # - A parent whose own weight and whose children's sum disagree counts with
   #   its own weight, and its children's sum is answered beside it.
 
-  defp d(value), do: Decimal.new(value)
+  # The weights are fractions of the whole: "0.6" is 60 %. A tree names each
+  # category with its parent, `nil` for a root; `targets` and `child_sums` name
+  # the categories that have one.
+  @targets [
+    %{
+      plan: "a blank parent counts with its children (R-003)",
+      tree: [core: nil, satellite: nil, growth: :satellite, value: :satellite],
+      own: [core: "0.6", growth: "0.25", value: "0.15"],
+      targets: %{
+        core: {"0.6", :own},
+        satellite: {"0.4", :children},
+        growth: {"0.25", :own},
+        value: {"0.15", :own}
+      },
+      child_sums: %{satellite: "0.4"},
+      sum: "1",
+      remainder: "0"
+    },
+    %{
+      plan: "positions win over the own weight, the own weight over the children",
+      tree: [core: nil, world: :core, bonds: nil, state: :bonds, bare: nil],
+      own: [core: "0.5", world: "0.2", bonds: "0.3", state: "0.1"],
+      positions: [core: "0.35"],
+      targets: %{
+        core: {"0.35", :positions},
+        world: {"0.2", :own},
+        bonds: {"0.3", :own},
+        state: {"0.1", :own}
+      },
+      child_sums: %{core: "0.2", bonds: "0.1"},
+      sum: "0.65",
+      remainder: "0.35"
+    },
+    %{
+      plan: "an explicit 0 is a weight of its own and stops the children",
+      tree: [core: nil, world: :core],
+      own: [core: "0", world: "0.7"],
+      targets: %{core: {"0", :own}, world: {"0.7", :own}},
+      child_sums: %{core: "0.7"},
+      sum: "0",
+      remainder: "1"
+    },
+    %{
+      plan: "blank levels are reached through, up to each stored weight",
+      tree: [
+        core: nil,
+        shares: :core,
+        world: :shares,
+        sector: :shares,
+        chips: :sector,
+        gold: :core
+      ],
+      own: [world: "0.1", sector: "0.2", chips: "0.9", gold: "0.3"],
+      targets: %{
+        core: {"0.6", :children},
+        shares: {"0.3", :children},
+        world: {"0.1", :own},
+        sector: {"0.2", :own},
+        chips: {"0.9", :own},
+        gold: {"0.3", :own}
+      },
+      child_sums: %{core: "0.6", shares: "0.3", sector: "0.9"},
+      sum: "0.6",
+      remainder: "0.4"
+    },
+    %{
+      plan: "a child steered by its positions counts into its blank parent",
+      tree: [core: nil, world: :core],
+      own: [],
+      positions: [world: "0.8"],
+      targets: %{core: {"0.8", :children}, world: {"0.8", :positions}},
+      child_sums: %{core: "0.8"},
+      sum: "0.8",
+      remainder: "0.2"
+    },
+    %{
+      plan: "without a weight anywhere no category has a target",
+      tree: [core: nil, world: :core],
+      own: [],
+      targets: %{},
+      child_sums: %{},
+      sum: "0",
+      remainder: "1"
+    },
+    # `lost` hangs under a parent that is not in the tree; the last two name
+    # each other.
+    %{
+      plan: "a category no root reaches keeps its target and never counts",
+      tree: [core: nil, lost: :gone, hen: :egg, egg: :hen],
+      own: [core: "0.4", lost: "0.3"],
+      targets: %{core: {"0.4", :own}, lost: {"0.3", :own}},
+      child_sums: %{},
+      sum: "0.4",
+      remainder: "0.6"
+    }
+  ]
 
-  defp category(id, parent_id \\ nil), do: %{id: id, parent_id: parent_id}
+  test "each category's target comes from its positions, its own weight or its children" do
+    read =
+      for row <- @targets do
+        plan = PlanSum.compute(tree(row.tree), weights(row.own), weights(row[:positions]), nil)
 
-  defp assert_decimals(actual, expected) do
-    assert Map.keys(actual) |> Enum.sort() == Map.keys(expected) |> Enum.sort()
-    for {key, value} <- expected, do: assert_decimal(Map.fetch!(actual, key), value)
+        targets =
+          for {id, _parent} <- row.tree,
+              PlanSum.has_target?(plan, id),
+              into: %{},
+              do: {id, {digits(PlanSum.target(plan, id)), PlanSum.source(plan, id)}}
+
+        child_sums =
+          for {id, _parent} <- row.tree,
+              sum = plan.child_sums[id],
+              into: %{},
+              do: {id, digits(sum)}
+
+        row
+        |> Map.take([:plan, :tree, :own, :positions])
+        |> Map.merge(%{
+          targets: targets,
+          child_sums: child_sums,
+          sum: digits(plan.sum),
+          remainder: digits(plan.remainder)
+        })
+      end
+
+    assert read == @targets
+
+    bare = PlanSum.compute(tree(bare: nil), %{}, %{}, nil)
+    assert {PlanSum.target(bare, :bare), PlanSum.source(bare, :bare)} == {nil, nil}
   end
 
-  describe "compute/5" do
-    test "R-003: a blank parent counts with its children, so Core 60 over Satellite 25 + 15 sums to 100 %" do
-      categories = [category(1), category(2), category(3, 2), category(4, 2)]
-      own = %{1 => d("0.6"), 3 => d("0.25"), 4 => d("0.15")}
+  # The plan, its tree, the own weights, the cash target, what is said about
+  # cash, then the categories' sum, the plan's sum and the remainder.
+  @sums [
+    {"cash beside a blank parent of 50 and 10 (#1484)",
+     [core: nil, world: :core, satellite: :core], [world: "0.5", satellite: "0.1"], "0.4", [],
+     {"0.6", "1", "0"}},
+    {"cash is added", [core: nil], [core: "0.9"], "0.05", [], {"0.9", "0.95", "0.05"}},
+    {"cash inside the categories is not added", [core: nil], [core: "0.9"], "0.05",
+     [cash_distributed: true], {"0.9", "0.9", "0.1"}},
+    {"a cash target alone", [core: nil, world: :core], [], "0.05", [], {"0", "0.05", "0.95"}},
+    {"above 100 % nothing remains", [core: nil, satellite: nil], [core: "0.7", satellite: "0.5"],
+     nil, [], {"1.2", "1.2", "0"}},
+    {"no category at all", [], [], nil, [], {"0", "0", "1"}}
+  ]
 
-      plan = PlanSum.compute(categories, own, %{}, nil)
+  test "the plan sums its roots and the cash target, and names what remains" do
+    read =
+      for {label, tree, own, cash, opts, _expected} <- @sums do
+        plan = PlanSum.compute(tree(tree), weights(own), %{}, cash && Decimal.new(cash), opts)
+        {label, {digits(plan.category_sum), digits(plan.sum), digits(plan.remainder)}}
+      end
 
-      assert_decimal(plan.sum, "1.00")
-      assert_decimal(plan.category_sum, "1.00")
-      assert_decimal(plan.remainder, "0.00")
-
-      assert_decimal(PlanSum.target(plan, 2), "0.40")
-      assert PlanSum.source(plan, 2) == :children
-      assert PlanSum.source(plan, 1) == :own
-      assert PlanSum.source(plan, 3) == :own
-      assert_decimals(plan.child_sums, %{2 => d("0.40")})
-    end
-
-    test "#1484: a blank parent over Core 50 and Satellite 10 with cash 40 sums to 100 %" do
-      categories = [category(1), category(2, 1), category(3, 1)]
-      own = %{2 => d("0.5"), 3 => d("0.1")}
-
-      plan = PlanSum.compute(categories, own, %{}, d("0.4"))
-
-      assert_decimal(plan.category_sum, "0.6")
-      assert_decimal(plan.sum, "1.0")
-      assert_decimal(plan.remainder, "0.0")
-      assert_decimal(PlanSum.target(plan, 1), "0.6")
-      assert PlanSum.source(plan, 1) == :children
-    end
-
-    test "the sources take precedence in the order positions, own, children" do
-      categories = [category(1), category(2, 1), category(3), category(4, 3), category(5)]
-      own = %{1 => d("0.5"), 2 => d("0.2"), 3 => d("0.3"), 4 => d("0.1")}
-      positions = %{1 => d("0.35")}
-
-      plan = PlanSum.compute(categories, own, positions, nil)
-
-      # Positions win over the stored weight (ADR-0030 §2) and over children.
-      assert_decimal(PlanSum.target(plan, 1), "0.35")
-      assert PlanSum.source(plan, 1) == :positions
-      # A stored weight wins over the children's sum, which stays beside it.
-      assert_decimal(PlanSum.target(plan, 3), "0.3")
-      assert PlanSum.source(plan, 3) == :own
-      assert_decimals(plan.child_sums, %{1 => d("0.2"), 3 => d("0.1")})
-      # A category with none of the three has no target.
-      assert PlanSum.target(plan, 5) == nil
-      assert PlanSum.source(plan, 5) == nil
-      refute PlanSum.has_target?(plan, 5)
-      assert PlanSum.has_target?(plan, 3)
-
-      assert_decimal(plan.sum, "0.65")
-      assert_decimal(plan.remainder, "0.35")
-    end
-
-    test "an explicit 0 is a target of its own and stops the roll-up" do
-      categories = [category(1), category(2, 1)]
-      own = %{1 => d("0"), 2 => d("0.7")}
-
-      plan = PlanSum.compute(categories, own, %{}, nil)
-
-      assert_decimal(PlanSum.target(plan, 1), "0")
-      assert PlanSum.source(plan, 1) == :own
-      assert PlanSum.has_target?(plan, 1)
-      assert_decimals(plan.child_sums, %{1 => d("0.7")})
-      assert_decimal(plan.sum, "0")
-      assert_decimal(plan.remainder, "1")
-    end
-
-    test "the roll-up reaches through several blank levels and stops at each stored weight" do
-      categories = [
-        category(1),
-        category(2, 1),
-        category(3, 2),
-        category(4, 2),
-        category(5, 4),
-        category(6, 1)
-      ]
-
-      # 4 carries its own 0.2 over a child of 0.9: the 0.9 is not counted.
-      own = %{3 => d("0.1"), 4 => d("0.2"), 5 => d("0.9"), 6 => d("0.3")}
-
-      plan = PlanSum.compute(categories, own, %{}, nil)
-
-      assert_decimal(PlanSum.target(plan, 2), "0.3")
-      assert PlanSum.source(plan, 2) == :children
-      assert_decimal(PlanSum.target(plan, 1), "0.6")
-      assert PlanSum.source(plan, 1) == :children
-      assert_decimals(plan.child_sums, %{1 => d("0.6"), 2 => d("0.3"), 4 => d("0.9")})
-      assert_decimal(plan.sum, "0.6")
-      assert_decimal(plan.remainder, "0.4")
-    end
-
-    test "a child steered by its positions counts into its blank parent" do
-      categories = [category(1), category(2, 1)]
-
-      plan = PlanSum.compute(categories, %{}, %{2 => d("0.8")}, nil)
-
-      assert PlanSum.source(plan, 2) == :positions
-      assert_decimal(PlanSum.target(plan, 1), "0.8")
-      assert PlanSum.source(plan, 1) == :children
-      assert_decimal(plan.sum, "0.8")
-    end
-
-    test "the cash target is added, except where cash is distributed into the categories" do
-      categories = [category(1)]
-      own = %{1 => d("0.9")}
-
-      added = PlanSum.compute(categories, own, %{}, d("0.05"))
-      assert_decimal(added.category_sum, "0.9")
-      assert_decimal(added.sum, "0.95")
-      assert_decimal(added.remainder, "0.05")
-
-      distributed = PlanSum.compute(categories, own, %{}, d("0.05"), cash_distributed: true)
-      assert_decimal(distributed.category_sum, "0.9")
-      assert_decimal(distributed.sum, "0.9")
-      assert_decimal(distributed.remainder, "0.1")
-    end
-
-    test "a cash target alone is the plan's sum, and no category has a target" do
-      plan = PlanSum.compute([category(1), category(2, 1)], %{}, %{}, d("0.05"))
-
-      assert plan.targets == %{}
-      assert_decimals(plan.child_sums, %{})
-      assert_decimal(plan.category_sum, "0")
-      assert_decimal(plan.sum, "0.05")
-      assert_decimal(plan.remainder, "0.95")
-    end
-
-    test "a sum above 100 % leaves no remainder" do
-      plan =
-        PlanSum.compute([category(1), category(2)], %{1 => d("0.7"), 2 => d("0.5")}, %{}, nil)
-
-      assert_decimal(plan.sum, "1.2")
-      assert_decimal(plan.remainder, "0")
-    end
-
-    test "an empty plan sums to 0 with the whole as its remainder" do
-      plan = PlanSum.compute([], %{}, %{}, nil)
-
-      assert_decimal(plan.sum, "0")
-      assert_decimal(plan.remainder, "1")
-      assert plan.targets == %{}
-    end
-
-    test "a category outside the tree's roots never loops and never counts into the sum" do
-      # 7 hangs under a parent that is not in the list; 8 and 9 name each other.
-      categories = [category(1), category(7, 99), category(8, 9), category(9, 8)]
-      own = %{1 => d("0.4"), 7 => d("0.3")}
-
-      plan = PlanSum.compute(categories, own, %{}, nil)
-
-      assert_decimal(plan.sum, "0.4")
-      assert_decimal(PlanSum.target(plan, 7), "0.3")
-      assert PlanSum.target(plan, 8) == nil
-      assert PlanSum.target(plan, 9) == nil
-    end
+    assert read == for({label, _, _, _, _, expected} <- @sums, do: {label, expected})
   end
+
+  defp tree(categories), do: for({id, parent} <- categories, do: %{id: id, parent_id: parent})
+
+  defp weights(nil), do: %{}
+  defp weights(rows), do: Map.new(rows, fn {id, weight} -> {id, Decimal.new(weight)} end)
 end
