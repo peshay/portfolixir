@@ -123,10 +123,12 @@ defmodule Portfolixir.Portfolios.AllocationPositionsTest do
   #   price the caller gave, else at the latest stored quote, whose date
   #   (`quote_date`) the entry then names, converted at the stored rate.
   # - Without a price, without a rate to convert it, or at a price of 0 no
-  #   quantity is invented; the drift still shows.
+  #   quantity is invented, for a held position as for any other; the drift
+  #   still shows.
   test "a targeted position that is not held shows its whole target as the drift to buy" do
-    {world, tree, [core]} = world!("1000", ["Core"])
+    {world, tree, [core]} = world!("1100", ["Core"])
     held = hold!(world, core, "Held", "1000")
+    held_at_zero = hold!(world, core, "Held at a price of 0", "100")
 
     [given, quoted, dollars, no_rate, no_price, worthless] =
       for {name, currency} <- [
@@ -145,7 +147,8 @@ defmodule Portfolixir.Portfolios.AllocationPositionsTest do
     put_quote!(no_rate, ~D[2026-07-16], "50")
 
     put_targets!(world, [
-      {core, held, "0.3"},
+      {core, held, "0.25"},
+      {core, held_at_zero, "0.05"},
       {core, given, "0.2"},
       {core, quoted, "0.15"},
       {core, dollars, "0.12"},
@@ -154,15 +157,26 @@ defmodule Portfolixir.Portfolios.AllocationPositionsTest do
       {core, worthless, "0.05"}
     ])
 
-    assert [row] = read!(world, tree, %{given => "50", worthless => "0"}).categories
+    prices = %{given => "50", worthless => "0", held_at_zero => "0"}
+    assert [row] = read!(world, tree, prices).categories
     assert {row.target_source, digits(row.target_weight)} == {:positions, "1"}
     assert {row.conflict, row.has_stale} == {false, false}
 
-    assert [held | not_held] = row.positions
-    assert {held.held, held.quote_date, digits(held.weight)} == {true, nil, "1"}
+    {held, not_held} = Enum.split(row.positions, 2)
 
-    assert {digits(held.target_weight), digits(held.drift_weight), digits(held.drift_value),
-            digits(held.rebalance_quantity)} == {"0.3", "0.7", "700", "7"}
+    assert for(
+             position <- held,
+             do:
+               {position.security_name, position.held, digits(position.weight),
+                digits(position.target_weight), digits(position.drift_weight),
+                digits(position.drift_value), digits(position.rebalance_quantity),
+                position.quote_date}
+           ) == [
+             # position, held, weight, target, drift, drift in EUR, units to
+             # sell, no date of its own
+             {"Held", true, "1", "0.25", "0.75", "750", "7.5", nil},
+             {"Held at a price of 0", true, "0", "0.05", "-0.05", "-50", nil, nil}
+           ]
 
     for position <- not_held do
       assert {position.security_name, position.held, digits(position.quantity),
@@ -278,48 +292,54 @@ defmodule Portfolixir.Portfolios.AllocationPositionsTest do
   #   never dropped silently, and counts in no sum.
   # - The security filed elsewhere, or nowhere, leaves the target counting
   #   under the category it was set in, whose row reads `has_stale`; the
-  #   security's own entry carries the target and `stale`.
+  #   security's own entry carries the target and `stale`. Held it stands
+  #   where the security is filed now, not held in the category of its target.
   # - An unassigned position belongs to no portion of the plan, so its target
   #   is compared as typed, where a filed one's is scaled.
   test "a position's target counts where it was set, wherever the security goes" do
     {world, tree, [core, satellite]} = world!("1000", ["Core", "Satellite"])
     held = hold!(world, core, "Held", "1000")
-    put_targets!(world, [{core, "0.5"}, {core, held, "0.3"}])
+    wish = assign_to!(core, fund!("Wish"))
+    put_targets!(world, [{core, "0.6"}, {core, held, "0.3"}, {core, wish, "0.2"}])
 
-    unassign = fn ->
-      Classifications.unassign_security(Actor.owner_ui(), held.id, tree.id)
-    end
+    unassign = &Classifications.unassign_security(Actor.owner_ui(), &1.id, tree.id)
 
-    for {name, file, expected} <- [
-          # Core's target, conflict and stale flag; the row the position
-          # stands in; its target, what that is compared with, its drift and
-          # the units to sell; its own stale flag
-          {"in Core", fn -> :as_it_is end,
-           {{"0.3", true, false}, "Core", {"0.3", "1", "0", "0"}, false}},
-          {"moved", fn -> assign!(held, satellite) end,
-           {{"0.3", true, true}, "Satellite", {"0.3", "1", "0", "0"}, true}},
-          {"unassigned", unassign,
-           {{"0.3", true, true}, :unassigned, {"0.3", "0.3", "0.7", "7"}, true}},
-          {"back in Core", fn -> assign!(held, core) end,
-           {{"0.3", true, false}, "Core", {"0.3", "1", "0", "0"}, false}}
+    # The row an entry stands in; its target, what that is compared with, its
+    # drift and the units to sell; its own stale flag.
+    in_core = {"Core", {"0.3", "0.6", "0.4", "4"}, false}
+    wished = &{"Core", {"0.2", "0.4", "-0.4", nil}, &1}
+
+    for {name, file, has_stale, held_entry, wish_entry} <- [
+          {"in Core", fn _security -> :as_it_is end, false, in_core, wished.(false)},
+          {"moved", &assign!(&1, satellite), true,
+           {"Satellite", {"0.3", "0.6", "0.4", "4"}, true}, wished.(true)},
+          {"unassigned", unassign, true, {:unassigned, {"0.3", "0.3", "0.7", "7"}, true},
+           wished.(true)},
+          {"back in Core", &assign!(&1, core), false, in_core, wished.(false)}
         ] do
-      file.()
+      for security <- [held, wish], do: file.(security)
       allocation = read!(world, tree)
       [core_row | _rest] = allocation.categories
+
+      assert {name, core_row.name, digits(core_row.target_weight), core_row.conflict,
+              core_row.has_stale, digits(allocation.top_level_target_sum)} ==
+               {name, "Core", "0.5", true, has_stale, "0.5"}
+
       unassigned = (allocation.unassigned || %{positions: []}).positions
-      rows = Enum.map(allocation.categories, &{&1.name, &1.positions})
 
-      assert {name, core_row.name, digits(allocation.top_level_target_sum)} ==
-               {name, "Core", "0.3"}
+      rows = [
+        {:unassigned, unassigned} | Enum.map(allocation.categories, &{&1.name, &1.positions})
+      ]
 
-      assert [{place, [entry]}] =
-               Enum.reject([{:unassigned, unassigned} | rows], fn {_row, held} -> held == [] end)
+      entries =
+        for {place, positions} <- rows, entry <- positions do
+          {entry.security_name,
+           {place,
+            {digits(entry.target_weight), digits(entry.drift_target_weight),
+             digits(entry.drift_weight), digits(entry.rebalance_quantity)}, entry.stale}}
+        end
 
-      assert {name,
-              {{digits(core_row.target_weight), core_row.conflict, core_row.has_stale}, place,
-               {digits(entry.target_weight), digits(entry.drift_target_weight),
-                digits(entry.drift_weight), digits(entry.rebalance_quantity)}, entry.stale}} ==
-               {name, expected}
+      assert {name, Enum.sort(entries)} == {name, [{"Held", held_entry}, {"Wish", wish_entry}]}
     end
   end
 
@@ -387,7 +407,7 @@ defmodule Portfolixir.Portfolios.AllocationPositionsTest do
   #
   # Acceptance criteria:
   # - A category without a target whose value is negative, or exactly zero,
-  #   is listed with all its positions, and so are the categories above it.
+  #   is listed with all its positions, and so is every category above it.
   # - Without a target it carries no drift, with a plan of the tree or without.
   # - A category that holds nothing stays out, a security whose depots net to
   #   no shares included.
@@ -422,14 +442,22 @@ defmodule Portfolixir.Portfolios.AllocationPositionsTest do
 
     for {name, book, held, total} <- rows do
       {world, tree, [core, satellites, _bonds]} = world!("2500", ["Core", "Satellites", "Bonds"])
-      single_names = category!(tree, "Single names", parent_id: satellites.id)
+      themes = category!(tree, "Themes", parent_id: satellites.id)
+      single_names = category!(tree, "Single names", parent_id: themes.id)
       hold!(world, core, "World fund", "2000")
       prices = book.(world, single_names)
 
       kept =
         case held do
-          nil -> []
-          {value, positions} -> [{"Satellites", value, []}, {"Single names", value, positions}]
+          nil ->
+            []
+
+          {value, positions} ->
+            [
+              {"Satellites", value, []},
+              {"Themes", value, []},
+              {"Single names", value, positions}
+            ]
         end
 
       for plan <- ["no plan", "a plan"] do
