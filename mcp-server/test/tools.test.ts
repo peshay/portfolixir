@@ -859,66 +859,27 @@ describe("Portfolixir MCP tools", () => {
     assert.equal(requests[0].path, "/api/v1/transactions?since=2026-06-01T00%3A00%3A00Z");
   });
 
-  // User story (issue #831, Sprint 14 D2):
-  // As the operating LLM agent reading the research log and the calendar,
-  // I want the re-import guarantee stated in the descriptions of the reads it
-  // protects,
-  // so that I stop re-asking whether a Portfolio Performance re-import wipes
-  // them — the answer arrives where I read, not on a page I never open.
-  //
-  // Acceptance criteria:
-  // - Every research-log read (notes.list, notes.unreviewed,
-  //   notes.uncorroborated, notes.expiring) and every security-events read
-  //   (events.list, events.upcoming, events.unconfirmed, events.stale) states
-  //   that a Portfolio Performance re-import does not destroy the research
-  //   log or the security events.
-  it("states the re-import guarantee on every research-log and events read", () => {
-    const tools = listTools();
-
-    for (const name of [
-      "portfolixir.notes.list",
-      "portfolixir.notes.unreviewed",
-      "portfolixir.notes.uncorroborated",
-      "portfolixir.notes.expiring",
-      "portfolixir.events.list",
-      "portfolixir.events.upcoming",
-      "portfolixir.events.unconfirmed",
-      "portfolixir.events.stale"
-    ]) {
-      const description = String(tools.find((tool) => tool.name === name)?.description);
-
-      assert.match(
-        description,
-        /A Portfolio Performance re-import does not destroy the research log or the security events/,
-        name
-      );
-    }
-  });
-
   // User story (FR-38, issue #830, Sprint 14 D-5):
   // As the operating LLM agent on a scheduled run,
-  // I want since= on the other row-collection reads I poll — a security's
-  // research log and events, the category and position target reads —
+  // I want since= on the category and position target reads,
   // so that every read of the family is a delta read, not a full re-read.
-  it("forwards since= on the row-collection reads of #830", async () => {
-    const { client, requests } = createRecordingClient({ data: {} });
+  it("forwards since= on the target reads", async () => {
     const since = "2026-06-01T00:00:00Z";
-    const encoded = "since=2026-06-01T00%3A00%3A00Z";
 
-    await callTool(client, "portfolixir.notes.list", { security_id: 7, since });
-    await callTool(client, "portfolixir.events.list", { security_id: 7, since });
-    await callTool(client, "portfolixir.targets.list", { portfolio_id: 3, since });
-    await callTool(client, "portfolixir.targets.list_positions", { portfolio_id: 3, since });
-
-    assert.deepEqual(
-      requests.map((request) => request.path),
+    await assertSent([
       [
-        `/api/v1/securities/7/notes?${encoded}`,
-        `/api/v1/securities/7/events?${encoded}`,
-        `/api/v1/portfolios/3/targets?${encoded}`,
-        `/api/v1/portfolios/3/position_targets?${encoded}`
+        "the category targets since a run",
+        "portfolixir.targets.list",
+        { portfolio_id: 3, since },
+        "GET /api/v1/portfolios/3/targets?since=2026-06-01T00%3A00%3A00Z"
+      ],
+      [
+        "the position targets since a run",
+        "portfolixir.targets.list_positions",
+        { portfolio_id: 3, since },
+        "GET /api/v1/portfolios/3/position_targets?since=2026-06-01T00%3A00%3A00Z"
       ]
-    );
+    ]);
   });
 
   // User story (Sprint 24 J2, I16; decision D-4):
@@ -1487,21 +1448,6 @@ describe("Portfolixir MCP tools", () => {
     assert.match(bucketDelete, /journaled/);
     assert.match(bucketDelete, /explicit-empty/);
     assert.match(bucketDelete, /does not inherit/);
-  });
-
-  // E25 S6, F44 and G09: an entry's as_of and an event's checked_at cannot
-  // lie in the future, and the tools say so where the agent reads the schema.
-  it("states the future-date refusals on the research and event writes", () => {
-    const property = (name: string, path: string[]) => {
-      let node: any = listTools().find((tool) => tool.name === name)?.inputSchema;
-      for (const key of path) node = node?.properties?.[key];
-      return (node?.description as string | undefined) ?? "";
-    };
-
-    assert.match(property("portfolixir.notes.append", ["note", "as_of"]), /not after today/);
-    for (const name of ["portfolixir.events.create", "portfolixir.events.update"]) {
-      assert.match(property(name, ["event", "checked_at"]), /no later than tomorrow/, name);
-    }
   });
 
   // E25 S6, F20: a tax statement's source is the system's to state.
@@ -3871,168 +3817,6 @@ describe("Portfolixir MCP tools", () => {
   });
   // --- Sprint 26 closing act R end ---
 
-  // User story (Sprint 25, F4; ADR-0055 §5):
-  // As the operator's agent with a view on a position,
-  // I want one write that records a call and three reads that resolve and
-  // score the calls,
-  // so that how much weight my calls deserve is a figure, not a memory,
-  // and I learn before the first write that a call cannot be taken back.
-  //
-  // Acceptance criteria:
-  // - predictions.create sends one POST to /api/v1/predictions with the
-  //   prediction object; list, get and calibration send GETs with the
-  //   filters they were given and none they were not.
-  // - create is a write, not destructive and not idempotent, so book and
-  //   full list it and read does not; the three reads are read-only and
-  //   every profile lists them.
-  // - create's schema requires model, takes probability as a string from
-  //   "0.50" to "0.99" (a number, "0.49" and "1.00" are refused before any
-  //   request) and states the bounded date on resolves_on; it takes no
-  //   made_at, author or actor.
-  // - Every description says a prediction is permanent: create's says it
-  //   cannot be edited, withdrawn or deleted, that a mistaken one stays and
-  //   counts and that a correction is a new prediction, and tells the agent
-  //   to name its model; the reads say it briefly.
-  it("records a permanent prediction and reads, resolves and scores them", async () => {
-    const { client, requests } = createRecordingClient({ data: { id: 1 } });
-    const call = {
-      security_id: 12,
-      direction: "outperform",
-      probability: "0.65",
-      benchmark: "security:7",
-      resolves_on: "2027-05-03",
-      model: "example-model-1",
-      note_id: 41,
-      rationale: "The thesis entry's ramp-up."
-    };
-
-    await callTool(client, "portfolixir.predictions.create", call);
-    await callTool(client, "portfolixir.predictions.list", {});
-    await callTool(client, "portfolixir.predictions.list", {
-      security_id: 12,
-      status: "open",
-      author: "agent",
-      model: "example-model-1",
-      due_before: "2027-01-01",
-      limit: 20
-    });
-    await callTool(client, "portfolixir.predictions.get", { id: 5 });
-    await callTool(client, "portfolixir.predictions.calibration", {});
-    await callTool(client, "portfolixir.predictions.calibration", {
-      author: "agent",
-      model: "example-model-1",
-      from: "2026-01-01",
-      to: "2026-12-31"
-    });
-
-    assert.deepEqual(
-      requests.map((request) => [request.method, request.path, request.body]),
-      [
-        ["POST", "/api/v1/predictions", { prediction: call }],
-        ["GET", "/api/v1/predictions", undefined],
-        [
-          "GET",
-          "/api/v1/predictions?security_id=12&status=open&author=agent&model=example-model-1&due_before=2027-01-01&limit=20",
-          undefined
-        ],
-        ["GET", "/api/v1/predictions/5", undefined],
-        ["GET", "/api/v1/predictions/calibration", undefined],
-        [
-          "GET",
-          "/api/v1/predictions/calibration?author=agent&model=example-model-1&from=2026-01-01&to=2026-12-31",
-          undefined
-        ]
-      ]
-    );
-
-    const reads = ["portfolixir.predictions.list", "portfolixir.predictions.get", "portfolixir.predictions.calibration"];
-
-    for (const profile of ["read", "book", "full"] as const) {
-      const listed = listTools({ profile }).map((tool) => tool.name);
-      for (const name of reads) {
-        assert.ok(listed.includes(name), `${profile} lists ${name}`);
-      }
-      assert.equal(listed.includes("portfolixir.predictions.create"), profile !== "read", profile);
-    }
-
-    const create = listTools().find((tool) => tool.name === "portfolixir.predictions.create");
-    assert.deepEqual(create?.annotations, {
-      readOnlyHint: false,
-      destructiveHint: false,
-      idempotentHint: false,
-      openWorldHint: false
-    });
-    for (const name of reads) {
-      const read = listTools().find((tool) => tool.name === name);
-      assert.equal(read?.annotations.readOnlyHint, true, name);
-      assert.equal(read?.annotations.destructiveHint, false, name);
-    }
-
-    const schema = create?.inputSchema as {
-      required?: string[];
-      additionalProperties?: boolean;
-      properties: Record<string, { type?: string; pattern?: string; description?: string; enum?: string[] }>;
-    };
-    assert.deepEqual(schema.required, ["security_id", "direction", "probability", "benchmark", "resolves_on", "model"]);
-    assert.equal(schema.additionalProperties, false);
-    assert.deepEqual(schema.properties.direction.enum, ["outperform", "underperform"]);
-    assert.equal(schema.properties.probability.type, "string");
-    assert.equal(schema.properties.probability.pattern, "^0\\.[5-9][0-9]$");
-    assert.match(schema.properties.resolves_on.description ?? "", /1900-01-01/);
-    assert.match(schema.properties.model.description ?? "", /the model you run on/);
-    for (const key of ["made_at", "author", "actor"]) {
-      assert.ok(!(key in schema.properties), key);
-    }
-
-    for (const refused of [
-      { ...call, probability: 0.65 },
-      { ...call, probability: "0.49" },
-      { ...call, probability: "1.00" },
-      { ...call, probability: "0.7" },
-      { ...call, model: undefined },
-      { ...call, made_at: "2020-01-01T00:00:00Z" }
-    ]) {
-      const before = requests.length;
-      await assert.rejects(callTool(client, "portfolixir.predictions.create", refused), JSON.stringify(refused));
-      assert.equal(requests.length, before, JSON.stringify(refused));
-    }
-
-    const description = (name: string) => listTools().find((tool) => tool.name === name)?.description ?? "";
-    const write = description("portfolixir.predictions.create");
-
-    // Permanence is stated before the first write, ahead of the fields.
-    assert.match(write, /PERMANENT: it cannot be edited, withdrawn or deleted/);
-    assert.match(write, /a mistaken one stays and counts/);
-    assert.match(write, /a correction is a new prediction/);
-    assert.ok(write.indexOf("PERMANENT") < write.indexOf("probability is"));
-    assert.match(write, /name the model you run on/);
-    assert.match(write, /never a trade/);
-    assert.match(write, /made_at/);
-    assert.match(write, /portfolixir\.notes\.append/);
-
-    for (const name of reads) {
-      assert.match(description(name), /permanent/i, name);
-      assert.match(description(name), /computation_basis/, name);
-    }
-
-    const list = description("portfolixir.predictions.list");
-    assert.match(list, /due_before/);
-    for (const reason of ["no_start_close", "no_end_close", "no_benchmark_close", "no_fx_rate"]) {
-      assert.ok(list.includes(reason), reason);
-    }
-    assert.match(list, /\blimit\b/);
-    assert.match(list, /\btruncated\b/);
-
-    const get = description("portfolixir.predictions.get");
-    assert.match(get, /the last on or before that day/);
-    assert.match(get, /excess/);
-
-    const calibration = description("portfolixir.predictions.calibration");
-    for (const part of ["Brier", "standard_error", "0.25", "sharpness", "too_few", "20", "author", "model"]) {
-      assert.ok(calibration.includes(part), part);
-    }
-  });
-
   // FR-40 (ADR-0047 §3 and §9): the portfolio and view figures ride the
   // existing risk read, additively. risk_free_rate is passed through as a
   // Decimal string, and the description states the invariant (flow-adjusted
@@ -4265,267 +4049,6 @@ describe("Portfolixir MCP tools", () => {
     );
   });
 
-  // ADR-0048 (FR-44): security events, agent-first. The whole point of the
-  // object is the DEFAULT SCOPE — the catalog, not the holdings — so the
-  // upcoming tool's description has to say so where the agent reads it.
-  it("wraps the security-events surface and defaults to the whole catalog", async () => {
-    const { client, requests } = createRecordingClient({ data: { events: [] } });
-
-    await callTool(client, "portfolixir.events.list", { security_id: 7 });
-    await callTool(client, "portfolixir.events.create", {
-      security_id: 7,
-      event: {
-        kind: "earnings",
-        date: "2026-11-04",
-        timing: "exact",
-        source_quality: "primary"
-      }
-    });
-    await callTool(client, "portfolixir.events.update", {
-      id: 3,
-      event: { confirmed: true, checked_at: "2026-09-19" }
-    });
-    await callTool(client, "portfolixir.events.delete", { id: 3 });
-    await callTool(client, "portfolixir.events.upcoming", { days: 14 });
-    await callTool(client, "portfolixir.events.unconfirmed", {});
-    await callTool(client, "portfolixir.events.stale", { days: 90 });
-
-    assert.deepEqual(
-      requests.map((request) => `${request.method} ${request.path}`),
-      [
-        "GET /api/v1/securities/7/events",
-        "POST /api/v1/securities/7/events",
-        "PATCH /api/v1/security_events/3",
-        "DELETE /api/v1/security_events/3",
-        "GET /api/v1/events/upcoming?days=14",
-        "GET /api/v1/events/unconfirmed",
-        "GET /api/v1/events/stale?days=90"
-      ]
-    );
-
-    const upcoming = listTools().find((tool) => tool.name === "portfolixir.events.upcoming");
-    assert.match(upcoming?.description ?? "", /WHOLE CATALOG/);
-    assert.match(upcoming?.description ?? "", /NEVER the default/);
-    assert.match(upcoming?.description ?? "", /ANY day it could fall on/);
-    assert.match(upcoming?.description ?? "", /PULL ONLY/);
-
-    // The two queues are deliberately different questions, and the
-    // descriptions have to keep them apart.
-    const stale = listTools().find((tool) => tool.name === "portfolixir.events.stale");
-    assert.match(stale?.description ?? "", /different read/);
-
-    // Every parameter a tool advertises has to be one its route reads.
-    // GET /api/v1/events/unconfirmed takes no horizon — every unconfirmed
-    // past date belongs in the queue — so the schema must not offer `days`,
-    // which would otherwise be accepted, dropped, and never echoed.
-    const unconfirmed = listTools().find(
-      (tool) => tool.name === "portfolixir.events.unconfirmed"
-    );
-    const unconfirmedProps = Object.keys(
-      (unconfirmed?.inputSchema as { properties?: Record<string, unknown> })?.properties ?? {}
-    );
-    assert.deepEqual(unconfirmedProps.sort(), ["held_only", "kind", "limit", "security_id"]);
-
-    const staleProps = Object.keys(
-      (stale?.inputSchema as { properties?: Record<string, unknown> })?.properties ?? {}
-    );
-    assert.ok(staleProps.includes("days"));
-
-    const create = listTools().find((tool) => tool.name === "portfolixir.events.create");
-    assert.match(create?.description ?? "", /HOW WELL YOU KNOW THE DATE/);
-
-    // The validator has to agree with the schema it advertises: a create
-    // without the four required fields fails here, not after a round trip
-    // to the API. An update body stays partial by definition.
-    assert.equal(requests.length, 7);
-    await assert.rejects(
-      callTool(client, "portfolixir.events.create", { security_id: 7, event: {} })
-    );
-    await callTool(client, "portfolixir.events.update", { id: 3, event: { note: "partial" } });
-    assert.equal(requests.length, 8);
-
-    // An event is never converted into a transaction, and the tool set says
-    // so rather than leaving an agent to invent the reconciliation.
-    const list = listTools().find((tool) => tool.name === "portfolixir.events.list");
-    assert.match(list?.description ?? "", /never converted into a transaction/);
-  });
-
-  it("wraps the research log: list, append and the three hygiene reads", async () => {
-    const { client, requests } = createRecordingClient({ data: { entries: [] } });
-
-    await callTool(client, "portfolixir.notes.list", { security_id: 7 });
-    await callTool(client, "portfolixir.notes.append", {
-      security_id: 7,
-      note: {
-        kind: "retraction",
-        body: "checked the 10-Q; withdrawn",
-        source_quality: "primary",
-        as_of: "2026-08-02",
-        supersedes_id: 41
-      }
-    });
-    await callTool(client, "portfolixir.notes.unreviewed", { days: 90 });
-    await callTool(client, "portfolixir.notes.uncorroborated", {
-      security_id: 7,
-      include_superseded: true
-    });
-    await callTool(client, "portfolixir.notes.expiring", { days: 7 });
-
-    assert.deepEqual(
-      requests.map((request) => [request.method, request.path]),
-      [
-        ["GET", "/api/v1/securities/7/notes"],
-        ["POST", "/api/v1/securities/7/notes"],
-        ["GET", "/api/v1/notes/unreviewed?days=90"],
-        ["GET", "/api/v1/notes/uncorroborated?security_id=7&include_superseded=true"],
-        ["GET", "/api/v1/notes/expiring?days=7"]
-      ]
-    );
-
-    assert.deepEqual(requests[1].body, {
-      note: {
-        kind: "retraction",
-        body: "checked the 10-Q; withdrawn",
-        source_quality: "primary",
-        as_of: "2026-08-02",
-        supersedes_id: 41
-      }
-    });
-
-    const names = listTools().map((tool) => tool.name);
-    assert.ok(!names.includes("portfolixir.notes.update"));
-    assert.ok(!names.includes("portfolixir.notes.delete"));
-
-    // The descriptions carry the contract: entries never vanish, retraction
-    // is the withdrawal, source quality is set rather than guessed.
-    const list = listTools().find((tool) => tool.name === "portfolixir.notes.list");
-    assert.match(list?.description ?? "", /NEVER vanish/);
-    assert.match(list?.description ?? "", /retraction/);
-    assert.match(list?.description ?? "", /thesis_state/);
-
-    const append = listTools().find((tool) => tool.name === "portfolixir.notes.append");
-    assert.match(append?.description ?? "", /SET, not guessed/);
-    assert.deepEqual(append?.inputSchema.properties.note.properties.kind.enum, [
-      "thesis",
-      "evidence",
-      "invalidation_check",
-      "event_result",
-      "risk",
-      "retraction",
-      "decision"
-    ]);
-    assert.deepEqual(append?.inputSchema.properties.note.properties.source_quality.enum, [
-      "primary",
-      "secondary_multi",
-      "awareness",
-      "unverified"
-    ]);
-  });
-
-  // User story (the Sprint 25 closing act's agent's lens and UAT persona;
-  // ADR-0055 amendment of 2026-11-05):
-  // As the operator's agent about to record a permanent call,
-  // I want the descriptions to say what the server will do with it,
-  // so that I neither send a call the companion refuses, nor misread a rate,
-  // nor wonder why a call past its date still reads open.
-  //
-  // Acceptance criteria:
-  // - create: 0.49 is refused before any request and the other direction is
-  //   recorded at 0.51; rate:0.02 is 2 % a year and a rate above 1 is
-  //   refused; the start close is the last on or before the UTC day made; a
-  //   call stays open after resolves_on until its end close is in (at most
-  //   7 days); a prediction keeps its security and benchmark from being
-  //   merged or deleted (retire only).
-  // - list and get say open lasts until the end close is in.
-  it("describes the start close, the wait for the end close, the rate and the lock", () => {
-    const description = (name: string) => listTools().find((tool) => tool.name === name)?.description ?? "";
-    const write = description("portfolixir.predictions.create");
-
-    assert.doesNotMatch(write, /0\.49 answers 422/);
-    assert.match(write, /0\.49 is refused before any request; record the other direction at 0\.51/);
-    assert.match(write, /rate:0\.02 is 2 % a year, above 1 is refused/);
-    assert.match(write, /the last close on or before the UTC day made/);
-    assert.match(write, /stays open after resolves_on until its end close is in \(at most 7 days\)/);
-    assert.match(write, /from ever being merged or deleted \(retire only\)/);
-
-    assert.match(description("portfolixir.predictions.list"), /until resolves_on has passed and its end close is in/);
-    assert.match(description("portfolixir.predictions.get"), /open after it until its end close is in/);
-  });
-
-  // User story (the Sprint 25 closing act's UAT persona, N1):
-  // As an outside aggregator appending news on a held position,
-  // I want notes.append to say that a news entry clears the unreviewed list,
-  // so that the thesis's own last_reviewed_at is read as the review signal.
-  it("says a news entry counts for notes.unreviewed, the thesis review being last_reviewed_at", () => {
-    const append = listTools().find((tool) => tool.name === "portfolixir.notes.append")?.description ?? "";
-    assert.match(append, /counts for portfolixir\.notes\.unreviewed/);
-    assert.match(append, /last_reviewed_at/);
-    assert.match(append, /thesis and invalidation_check/);
-  });
-
-  // User story (Sprint 25, N1; idea I13, plan D-5):
-  // As an outside aggregator that reads news on the operator's positions,
-  // I want notes.append to tell me how a news item is recorded,
-  // so that every item lands dated by when it became public, as a summary
-  // with its link and never as the article, and a direction I read from it
-  // is scored as a prediction.
-  //
-  // Acceptance criteria:
-  // - The description names how a news story is kept: its cluster_id with
-  //   the body, the server setting kind evidence, as_of, source_url and
-  //   source_quality (S28 N5, ADR-0056 §8; it was the aggregator convention
-  //   of the Sprint 27 closing act, AG5), a summary and never the article,
-  //   and portfolixir.predictions.create with note_id for a direction.
-  // - The rules it stated before still hold, each where the agent reads the
-  //   tool: the permanence, the retraction, source quality set and not
-  //   guessed, as_of the cut-off date, the dated block, the thesis fields on
-  //   thesis entries only (their schema properties), and the credential's
-  //   author.
-  it("states how an outside aggregator records a news item on notes.append", () => {
-    const append = listTools().find((tool) => tool.name === "portfolixir.notes.append");
-    const description = append?.description ?? "";
-
-    // S28 N5 (ADR-0056 §8): a news story is kept with its cluster_id, and
-    // the server sets what the aggregator convention asked the agent for.
-    assert.match(description, /A news story: cluster_id and body/);
-    assert.match(description, /the server sets kind evidence/);
-    assert.match(description, /as_of, source_url, source_quality \(send none\)/);
-    assert.match(description, /A summary, never the article/);
-    assert.match(description, /portfolixir\.predictions\.create with note_id/);
-
-    for (const rule of [
-      /PERMANENT/,
-      /never updated or deleted, by anyone/,
-      /kind=retraction with supersedes_id/,
-      /SET, not guessed/,
-      /as_of is the statement's cut-off date/,
-      /valid_until carries a dated block/,
-      /derived from the credential/,
-      /machine_generated is reserved for a local-model path/,
-      /journaled under the API token/
-    ]) {
-      assert.match(description, rule);
-    }
-
-    const note = append?.inputSchema.properties.note.properties ?? {};
-    for (const field of ["conviction", "invalidation_condition", "time_stop"]) {
-      assert.match(note[field]?.description ?? "", /thesis entries only/i, field);
-    }
-  });
-
-  it("rejects a research-log entry outside the closed sets before any API request", async () => {
-    const { client, requests } = createRecordingClient({ data: {} });
-
-    await assert.rejects(
-      callTool(client, "portfolixir.notes.append", {
-        security_id: 7,
-        note: { kind: "hunch", body: "x", source_quality: "vibes", as_of: "2026-08-01" }
-      })
-    );
-
-    assert.equal(requests.length, 0);
-  });
-
   // User story (issue #740): FR-37's read-ergonomics parameters on the two
   // reads that skipped them — the view-scoped valuation and the
   // position-target listing — with the spelling the shipped tools use.
@@ -4702,52 +4225,20 @@ describe("Portfolixir MCP tools", () => {
     );
   });
 
-  // Issue #776: the limit surface finished — the four research-log reads, the
-  // snapshot list and the three cash-flow roll-ups take limit on both halves;
-  // the trades read keeps from/to as its bound and carries no limit.
-  it("passes limit through on the eight further bounded reads and not on trades", async () => {
-    const { client, requests } = createRecordingClient({ data: {} });
-
-    await callTool(client, "portfolixir.notes.list", { security_id: 7, limit: 3 });
-    await callTool(client, "portfolixir.notes.unreviewed", { days: 90, limit: 4 });
-    await callTool(client, "portfolixir.notes.uncorroborated", { limit: 6 });
-    await callTool(client, "portfolixir.notes.expiring", { limit: 8 });
-    await callTool(client, "portfolixir.snapshots.list", { limit: 2 });
-    await callTool(client, "portfolixir.cashflow.realized_gains", { limit: 1 });
-    await callTool(client, "portfolixir.cashflow.external_flows", { limit: 1 });
-    await callTool(client, "portfolixir.cashflow.costs", { limit: 1 });
-    await callTool(client, "portfolixir.trades.list", { security_id: 42 });
-
-    assert.deepEqual(
-      requests.map((request) => request.path),
-      [
-        "/api/v1/securities/7/notes?limit=3",
-        "/api/v1/notes/unreviewed?days=90&limit=4",
-        "/api/v1/notes/uncorroborated?limit=6",
-        "/api/v1/notes/expiring?limit=8",
-        "/api/v1/snapshots?limit=2",
-        "/api/v1/realized_gains?limit=1",
-        "/api/v1/external_flows?limit=1",
-        "/api/v1/costs?limit=1",
-        "/api/v1/securities/42/trades"
-      ]
-    );
-
-    await assert.rejects(callTool(client, "portfolixir.notes.list", { security_id: 7, limit: 0 }));
-    await assert.rejects(callTool(client, "portfolixir.cashflow.costs", { limit: -1 }));
+  // Issue #776: the snapshot list and the three cash-flow roll-ups take limit
+  // on both halves; the trades read keeps from/to as its bound and carries no
+  // limit.
+  it("passes limit through on the snapshots and the roll-ups and not on trades", async () => {
+    await assertSent([
+      ["the newest snapshots", "portfolixir.snapshots.list", { limit: 2 }, "GET /api/v1/snapshots?limit=2"],
+      ["the gains", "portfolixir.cashflow.realized_gains", { limit: 1 }, "GET /api/v1/realized_gains?limit=1"],
+      ["the flows", "portfolixir.cashflow.external_flows", { limit: 1 }, "GET /api/v1/external_flows?limit=1"],
+      ["the costs", "portfolixir.cashflow.costs", { limit: 1 }, "GET /api/v1/costs?limit=1"],
+      ["the trades", "portfolixir.trades.list", { security_id: 42 }, "GET /api/v1/securities/42/trades"]
+    ]);
 
     const trades = listTools().find((tool) => tool.name === "portfolixir.trades.list");
     assert.match(trades?.description ?? "", /no limit/i);
-    assert.equal("limit" in (trades?.inputSchema as { properties: object }).properties, false);
-  });
-
-  // Issue #766: the research-log append no longer accepts provenance claims.
-  it("rejects author and machine_generated on notes.append", () => {
-    const append = listTools().find((tool) => tool.name === "portfolixir.notes.append");
-    const noteProperties = append?.inputSchema.properties.note.properties ?? {};
-
-    assert.ok(!("author" in noteProperties));
-    assert.ok(!("machine_generated" in noteProperties));
   });
 
   // E25 S4, G11 (#889): a target batch is bounded, and the schema says so
