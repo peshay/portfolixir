@@ -1,8 +1,8 @@
 defmodule Portfolixir.Ledger.DatedAheadTest do
-  # What is dated after today counts from its date (ADR-0004, amendment of
-  # 2026-12-03): every current read of the ledger folds the bookings, splits and
-  # rates up to today, so the valuation and the walk state one amount. Every
-  # figure is derived by hand.
+  # What is dated after today counts from its date (ADR-0004, amendments of
+  # 2026-12-03 and 2026-12-24): every current read of the ledger folds the
+  # bookings, splits and rates up to today, so the valuation and the walk state
+  # one amount and the reports explain it. Every figure is derived by hand.
   use Portfolixir.DataCase, async: true
 
   import Portfolixir.Assertions, only: [assert_decimal: 2, digits: 1]
@@ -12,8 +12,11 @@ defmodule Portfolixir.Ledger.DatedAheadTest do
     only: [
       base_world: 0,
       base_world: 1,
+      book_cash!: 4,
+      book_cash!: 5,
       book_days!: 3,
       buy!: 3,
+      cash!: 3,
       create_security!: 1,
       cross_trade!: 3,
       deposit!: 3,
@@ -31,6 +34,9 @@ defmodule Portfolixir.Ledger.DatedAheadTest do
   alias Portfolixir.Ledger.HeldSecurities
   alias Portfolixir.Ledger.PriceOnDay
   alias Portfolixir.Ledger.Transaction
+  alias Portfolixir.Portfolios.Costs
+  alias Portfolixir.Portfolios.ExternalFlows
+  alias Portfolixir.Portfolios.Income
   alias Portfolixir.Portfolios.Performance
   alias Portfolixir.Portfolios.Valuation
 
@@ -194,6 +200,76 @@ defmodule Portfolixir.Ledger.DatedAheadTest do
           do: {name, {"2000", "2000"}, {"10", "100"}, [newest, newest]}
 
     assert read == expected
+  end
+
+  # User story (#1689; ADR-0004, amendment of 2026-12-24):
+  # As the operator reading Cash flow (and the agent reading the same reports
+  # over the API and MCP),
+  # I want the income, the costs and the deposits to count a booking from its
+  # date,
+  # so that no report opens a year that has not begun, and each explains the
+  # balance the account shows today.
+  #
+  # Acceptance criteria:
+  # - Bookings of today and of next January: each report states this year alone,
+  #   and the income lists this year's payment alone.
+  # - Dollars booked for next January without a rate are named as left out only
+  #   from that day.
+  # - Read as of that day, next year stands beside this one.
+  # - The computation basis of each states the rule.
+  test "the income, the costs and the deposits count a booking from its date" do
+    world = base_world()
+    dollars = %{world | cash: cash!(world.portfolio, "Dollars", "USD")}
+    today = Clock.today()
+    later = Date.new!(today.year + 1, 1, 15)
+
+    for {date, deposit, removal, interest, fee} <- [
+          {today, "1000", "100", "2", "1"},
+          {later, "70", "10", "5", "3"}
+        ] do
+      deposit!(world, deposit, date)
+      book_cash!(world, "removal", removal, date)
+      book_cash!(world, "interest", interest, date)
+      book_cash!(world, "fee", fee, date)
+    end
+
+    for type <- ["deposit", "interest", "fee"],
+        do: book_cash!(dollars, type, "9", later, currency_code: "USD")
+
+    years = fn report, total -> for row <- report.annual, do: {row.year, digits(row[total])} end
+
+    read = fn opts ->
+      income = Income.for_portfolio(world.portfolio.id, opts)
+      costs = Costs.report(opts)
+      flows = ExternalFlows.report(opts)
+
+      %{
+        "income" => {years.(income, :total), length(income.transactions), income.excluded.count},
+        "costs" => {years.(costs, :total), costs.excluded.count},
+        "deposits less withdrawals" => {years.(flows, :net_total), flows.excluded.count}
+      }
+    end
+
+    {this, next} = {today.year, later.year}
+
+    assert read.([]) == %{
+             "income" => {[{this, "2"}], 1, 0},
+             "costs" => {[{this, "1"}], 0},
+             "deposits less withdrawals" => {[{this, "900"}], 0}
+           }
+
+    assert read.(as_of: later) == %{
+             "income" => {[{next, "5"}, {this, "2"}], 3, 1},
+             "costs" => {[{next, "3"}, {this, "1"}], 1},
+             "deposits less withdrawals" => {[{next, "60"}, {this, "900"}], 1}
+           }
+
+    for report <- [
+          Income.for_portfolio(world.portfolio.id),
+          Costs.report(),
+          ExternalFlows.report()
+        ],
+        do: assert(report.computation_basis.window =~ "dated after today counts from its day")
   end
 
   # User story (ADR-0004's amendment of 2026-12-03 with ADR-0010's of the same

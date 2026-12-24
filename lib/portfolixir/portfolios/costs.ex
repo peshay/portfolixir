@@ -24,6 +24,10 @@ defmodule Portfolixir.Portfolios.Costs do
   the rate stored on its own booking date; a cost with no
   stored rate for that day is **excluded from the totals and named** by that
   currency — the same excluded-and-named rule as the sibling facets.
+
+  A cost counts from its date: one dated after today is in no figure until
+  its day (`Portfolixir.Ledger.counts_as_of/2`; ADR-0004, amendment of
+  2026-12-24).
   """
 
   alias Portfolixir.Buckets
@@ -40,13 +44,17 @@ defmodule Portfolixir.Portfolios.Costs do
   Builds the costs report across all portfolios.
 
   Options: `:base_currency`; `:limit` keeps the newest `limit` years of the
-  annual matrix (#776), `computation_basis.window` naming the cut.
+  annual matrix (#776), `computation_basis.window` naming the cut; `:as_of`,
+  the day the bookings count up to, today by default.
   """
   def report(opts \\ []) do
     base = Keyword.get_lazy(opts, :base_currency, &default_base/0)
     limit = Keyword.get(opts, :limit)
 
-    {converted, excluded} = series(Ledger.list_transactions(), base)
+    {converted, excluded} =
+      Ledger.list_transactions()
+      |> Ledger.counts_as_of(opts[:as_of])
+      |> series(base)
 
     full = annual_matrix(converted)
     annual = newest_years(full, limit)
@@ -82,7 +90,12 @@ defmodule Portfolixir.Portfolios.Costs do
           "each month's total is that month's fees plus its taxes, both after the " <>
             "conversion above; a year's fees_total, taxes_total and total sum its " <>
             "twelve months; an excluded cost is in no total",
-        window: window(full, annual, "grouped by booking date"),
+        window:
+          window(
+            full,
+            annual,
+            "grouped by booking date; a booking dated after today counts from its day"
+          ),
         reference: "EUR hub rates on each booking date itself",
         gaps: "a cost with no stored booking-date rate is excluded from the totals and named"
       }

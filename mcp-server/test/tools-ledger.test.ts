@@ -482,11 +482,13 @@ describe("the trade and cash-flow tools", () => {
       "that it is not capped": /no limit/
     },
     [FLOWS]: {
+      "from when a booking counts": /booking date up to today/,
       "what it is not": /invested_capital/,
       "when a flow converts": /EUR hub/,
       "that one without a rate is left out": /excluded/
     },
     [COSTS]: {
+      "from when a booking counts": /booking date up to today/,
       "what it adds up": [/LEGS/, /gross amounts are never summed/],
       "why it adds no gross": /a buy's gross includes its legs while a sell's is net of them/,
       "when a cost converts": /EUR hub/,

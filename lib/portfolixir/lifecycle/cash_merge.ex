@@ -711,7 +711,7 @@ defmodule Portfolixir.Lifecycle.CashMerge do
       restatements: restatements,
       moved: moved,
       deleted: Enum.sort_by(deleted, & &1.row.id),
-      balance: Map.get(Projection.cash_balances(after_rows), t, @zero),
+      balance: Map.get(MergeFigures.cash_balances(after_rows), t, @zero),
       transaction_count: length(after_rows),
       flow_changes: flow_changes(pairs, folded),
       other_accounts: other_accounts(base, pairs),
@@ -827,12 +827,12 @@ defmodule Portfolixir.Lifecycle.CashMerge do
         names =
           Map.new(Repo.all(from(a in CashAccount, where: a.id in ^third, select: {a.id, a.name})))
 
-        before = Projection.cash_balances(base.third_rows)
+        before = MergeFigures.cash_balances(base.third_rows)
 
         after_collapse =
           base.third_rows
           |> Enum.reject(&MapSet.member?(collapsed, &1.id))
-          |> Projection.cash_balances()
+          |> MergeFigures.cash_balances()
 
         for id <- Enum.sort(third) do
           %{
@@ -926,7 +926,7 @@ defmodule Portfolixir.Lifecycle.CashMerge do
       liquidity_role: account.liquidity_role,
       bucket_ids: bucket_ids,
       former_names: account.former_names,
-      balance: Map.get(Projection.cash_balances(rows), account.id, @zero),
+      balance: Map.get(MergeFigures.cash_balances(rows), account.id, @zero),
       transaction_count: length(rows)
     }
   end
@@ -1200,7 +1200,7 @@ defmodule Portfolixir.Lifecycle.CashMerge do
       notes: source.notes,
       former_names: source.former_names,
       bucket_ids: plan.source_buckets,
-      balance: Map.get(Projection.cash_balances(plan.s_all), source.id, @zero),
+      balance: Map.get(MergeFigures.cash_balances(plan.s_all), source.id, @zero),
       transaction_count: length(plan.s_all),
       linked_depot_ids: Enum.map(plan.depots, & &1.id),
       inserted_at: source.inserted_at,

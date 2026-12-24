@@ -196,7 +196,9 @@ einem Dialog:
    Verrechnungskonto an seinen verknüpften Depots („· bei Depot 1“), ein
    Depot an seinem Verrechnungskonto („· mit Giro“).
 2. **Vorschau.** Noch ist nichts geschrieben. Für Geldkonten zeigt die
-   Vorschau beide Salden und ihre Summe, die Buchungen, die umziehen, die
+   Vorschau beide Salden und ihre Summe, jeden so, wie die Seite ihn zeigt
+   (eine Buchung mit Datum nach heute steht bis zu ihrem Datum in keinem,
+   Issue #1689), die Buchungen, die umziehen, die
    Umbuchungen zwischen den beiden, die entfallen (sie heben sich auf,
    sobald die beiden eines sind), die verknüpften Depots, die umziehen, und
    die gesetzten Salden, die angepasst werden — jeder mit seinem Datum und

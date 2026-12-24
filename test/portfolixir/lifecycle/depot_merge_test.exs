@@ -45,7 +45,15 @@ defmodule Portfolixir.Lifecycle.DepotMergeTest do
     ]
 
   import Portfolixir.WorldFixtures,
-    only: [bucket!: 1, create_security!: 1, depot!: 3, printable_bucket!: 1, unique: 1]
+    only: [
+      bucket!: 1,
+      create_security!: 1,
+      day: 1,
+      deposit!: 3,
+      depot!: 3,
+      printable_bucket!: 1,
+      unique: 1
+    ]
 
   alias Portfolixir.Actor
   alias Portfolixir.Buckets
@@ -309,6 +317,34 @@ defmodule Portfolixir.Lifecycle.DepotMergeTest do
         assert {collapse?, kept, held(pair.target, ctx.meridian)} ==
                  {collapse?, Enum.drop(booked, gone), dec(quantity)}
       end
+    end
+
+    # User story (#1689; ADR-0004, amendment of 2026-12-24):
+    # As the operator collapsing a buy both depots carry, dated ahead,
+    # I want the cash balances beside the choice to count it from its date,
+    # so that the preview states the balance my account shows, before and after.
+    #
+    # Acceptance criteria:
+    # - The account holds 1,000; both depots buy 3 at 50 through it next month.
+    # - The collapse outcome reads 1,000 before and after, as the account's own
+    #   balance does after the merge.
+    test "a collapsed buy dated ahead moves no cash balance before its day", ctx do
+      deposit!(%{portfolio: ctx.portfolio, cash: ctx.cash_t}, "1000", ~D[2025-01-02])
+
+      for depot <- [ctx.source, ctx.target],
+          do: buy!(depot, ctx.cash_t, ctx.meridian, "3", "50.00", day(30))
+
+      preview = preview!(ctx)
+      assert [_pair] = preview.key_equal_pairs
+
+      assert [%{balance_before: before, balance_after: after_collapse}] =
+               preview.outcomes[true].cash_accounts
+
+      assert {dec(before), dec(after_collapse)} == {dec("1000"), dec("1000")}
+
+      merge!(ctx, true, preview)
+
+      assert balance(ctx.cash_t) == dec("1000")
     end
   end
 

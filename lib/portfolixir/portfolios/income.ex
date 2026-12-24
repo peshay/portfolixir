@@ -16,6 +16,10 @@ defmodule Portfolixir.Portfolios.Income do
       security (ADR-0051's amendment of 2026-10-09, #928);
     * the **per-transaction** detail, so a year can be drilled into.
 
+  A payment counts from its date: one dated after today is in none of the
+  three until its day (`Portfolixir.Ledger.counts_as_of/2`; ADR-0004,
+  amendment of 2026-12-24).
+
   ## Gross / withheld tax / net
 
   Portfolio Performance books a `dividend` with the **net** cash credited to the
@@ -73,6 +77,7 @@ defmodule Portfolixir.Portfolios.Income do
   Options (for tests):
 
     * `:base_currency` — overrides the portfolio's base currency.
+    * `:as_of` — the day the payments count up to, today by default.
   """
   def for_portfolio(portfolio_id, opts \\ []) when is_integer(portfolio_id) do
     base_currency =
@@ -81,6 +86,7 @@ defmodule Portfolixir.Portfolios.Income do
     entries =
       [portfolio_id: portfolio_id]
       |> Ledger.list_transactions()
+      |> Ledger.counts_as_of(opts[:as_of])
       |> Enum.filter(&(&1.type in ["dividend", "interest"]))
       |> Enum.map(&entry(&1, base_currency))
 
@@ -136,7 +142,9 @@ defmodule Portfolixir.Portfolios.Income do
       currency:
         "each booking is read in its cash account's currency, the currency it was " <>
           "credited in, and converted from it",
-      window: "full ledger history of the portfolio, grouped by booking date",
+      window:
+        "full ledger history of the portfolio, grouped by booking date; a booking " <>
+          "dated after today counts from its day",
       reference: "EUR hub rates, the most recent stored on or before each booking date",
       gaps:
         "a payment with no stored rate on or before its booking date is excluded from " <>

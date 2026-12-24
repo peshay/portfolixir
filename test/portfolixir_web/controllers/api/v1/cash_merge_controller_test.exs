@@ -58,6 +58,8 @@ defmodule PortfolixirWeb.Api.V1.CashMergeControllerTest do
   #   outcome_by_collapse_key_equal for "false" and "true" (balance, rows
   #   moved and deleted, restated anchors as stated + other = after, flow
   #   changes).
+  # - balance_basis says that a balance holds the bookings dated up to today
+  #   (#1689).
   # - Every financial decimal is a string.
   # - It writes nothing.
   test "the preview answers every figure, decimals as strings, and writes nothing", ctx do
@@ -70,6 +72,7 @@ defmodule PortfolixirWeb.Api.V1.CashMergeControllerTest do
     assert preview["kind"] == "cash_account"
     assert preview["source"]["balance"] == "902.5"
     assert preview["target"]["balance"] == "807.5"
+    assert preview["balance_basis"] =~ "the account's bookings dated up to today"
     assert preview["choice_required"] == true
     assert Enum.all?(preview["guards"], & &1["passed"])
     assert [%{"id" => transfer_id, "gross_amount" => "200"}] = preview["internal_transfers"]

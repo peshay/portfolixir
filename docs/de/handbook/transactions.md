@@ -480,12 +480,14 @@ Eine ohne Preis erfasste Lieferung bewegt die Menge zum Einstand null, gleich in
 welcher Währung sie gebucht ist, da für sie kein eigener Anschaffungswert bekannt
 ist.
 
-**Eine Buchung zählt ab ihrem Datum** (#1509; ADR-0004, Ergänzung vom
-2026-12-03). Eine Buchung mit Datum nach heute — eine valutierte Einlage,
+**Eine Buchung zählt ab ihrem Datum** (#1509; ADR-0004, Ergänzungen vom
+2026-12-03 und vom 2026-12-24). Eine Buchung mit Datum nach heute — eine valutierte Einlage,
 ein Kauf, der nächste Woche abgerechnet wird, oder ein vertipptes Jahr —
 wird wie bisher gespeichert und importiert, aber kein Saldo, kein Bestand,
 kein Einstand und keine Summe zeigt sie vor ihrem Tag, genau wie die
-Performance-Grafik sie erst an ihrem Tag anwendet. So nennen der Gesamtwert
+Performance-Grafik sie erst an ihrem Tag anwendet; seit Issue #1689 auch
+keiner der Cashflow-Berichte und keiner der Salden, die die Vorschau einer
+Kontozusammenführung nennt. So nennen der Gesamtwert
 mit Cash auf der Vermögensseite und der letzte Wert der Grafik einen Betrag
 für heute. „Heute“ ist der Tag des Servers in seiner Zeitzone (`TZ`); mit
 leerem `TZ` ist das UTC, östlich von UTC zählt eine kurz nach lokaler

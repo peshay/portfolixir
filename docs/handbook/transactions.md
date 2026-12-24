@@ -432,11 +432,13 @@ moved shares into the receiving depot. A delivery recorded without a price
 moves quantity at zero cost, in whatever currency it is booked, since no own
 purchase cost is known for it.
 
-**A booking counts from its date** (#1509; ADR-0004, amendment of
-2026-12-03). A booking dated after today — a value-dated deposit, a buy
+**A booking counts from its date** (#1509; ADR-0004, amendments of
+2026-12-03 and 2026-12-24). A booking dated after today — a value-dated deposit, a buy
 that settles next week, or a mistyped year — is stored and imported as
 before, but no balance, holding, cost basis or total shows it until its
-day, exactly as the performance chart applies it only on its day. So the
+day, exactly as the performance chart applies it only on its day, and since
+issue #1689 neither do the Cash flow reports, nor the balances the preview of
+an account merge states. So the
 Wealth page's total with cash and the chart's last value state one amount
 for today. "Today" is the server's day in its time zone (`TZ`); with `TZ`
 left empty that is UTC, so east of UTC a booking typed with the local date

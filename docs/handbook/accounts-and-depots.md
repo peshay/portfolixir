@@ -177,7 +177,9 @@ everything. It takes two steps in one dialog:
    by its linked depots ("· at Depot 1"), a depot by its cash account
    ("· with Giro").
 2. **Preview.** Nothing is written yet. For cash accounts the preview shows
-   both balances and their sum, the bookings that move, the transfers
+   both balances and their sum, each as the page shows it (a booking dated
+   after today is in none of them until its date, issue #1689), the bookings
+   that move, the transfers
    between the two that are dropped (they cancel out once the two are one),
    the linked depots that move, and the set balances that are adjusted —
    each with its date and its value afterwards — or dropped. For depots it

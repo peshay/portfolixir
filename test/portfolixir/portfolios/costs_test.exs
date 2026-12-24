@@ -165,7 +165,9 @@ defmodule Portfolixir.Portfolios.CostsTest do
                  "each month's total is that month's fees plus its taxes, both after the " <>
                    "conversion above; a year's fees_total, taxes_total and total sum its " <>
                    "twelve months; an excluded cost is in no total",
-               window: "full ledger history, grouped by booking date",
+               window:
+                 "full ledger history, grouped by booking date; a booking dated after today " <>
+                   "counts from its day",
                reference: "EUR hub rates on each booking date itself",
                gaps:
                  "a cost with no stored booking-date rate is excluded from the totals and named"

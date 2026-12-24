@@ -45,6 +45,37 @@ defmodule PortfolixirWeb.Api.V1.Contract do
   # Newest first.
   @entries [
     %{
+      version: 44,
+      date: ~D[2026-12-24],
+      summary:
+        "A report over the bookings counts each from its date (#1689; ADR-0004, amendment " <>
+          "of 2026-12-24): a booking dated after today is in no figure of the income, " <>
+          "external-flows and costs reports until its day, and in no balance a merge " <>
+          "preview or a merge record states. Figures move for such bookings alone; no " <>
+          "endpoint, tool or field is added and nothing stored is touched.",
+      endpoints: [],
+      tools: [],
+      parameters: [
+        "GET /api/v1/portfolios/:portfolio_id/income (portfolixir.portfolios.income), " <>
+          "GET /api/v1/external_flows (portfolixir.cashflow.external_flows) and GET " <>
+          "/api/v1/costs (portfolixir.cashflow.costs), whose descriptions say the same: " <>
+          "annual and excluded, and the income's positions and transactions, hold the " <>
+          "bookings dated up to today; computation_basis.window states the rule",
+        "GET /api/v1/cash_accounts/:id/merge_preview (portfolixir.cash_accounts.merge_preview): " <>
+          "the balance of source, target and each outcome, and other_accounts' " <>
+          "balance_before and balance_after, are the balances GET /api/v1/cash_accounts " <>
+          "states today; balance_basis says so. The merge record's source_snapshot.balance " <>
+          "is that balance on the day of the merge",
+        "The previews of a depot and a security merge (portfolixir.securities_accounts." <>
+          "merge_preview, portfolixir.securities.merge_preview): cash_accounts' " <>
+          "balance_before and balance_after, the same way"
+      ],
+      removed_endpoints: [],
+      removed_tools: [],
+      prompts: [],
+      removed_prompts: []
+    },
+    %{
       version: 43,
       # The test review's corrections to bookings and figures. Each item
       # stands between its own markers.
