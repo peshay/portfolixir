@@ -1,4 +1,4 @@
-defmodule Portfolixir.Portfolios.PerformanceWarmupTest do
+defmodule Portfolixir.Portfolios.Performance.WarmupTest do
   # The warm-up with the derived layer ON: the test config keeps the layer,
   # the warm-up and the refresher off (ADR-0032 §7.3), so only this file's
   # tests start them, each under its own supervisor. The memo table and the

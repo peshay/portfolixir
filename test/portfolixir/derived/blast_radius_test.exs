@@ -1,4 +1,4 @@
-defmodule Portfolixir.Portfolios.PerformanceBlastRadiusTest do
+defmodule Portfolixir.Derived.BlastRadiusTest do
   use Portfolixir.DataCase, async: true
 
   import Portfolixir.WorldFixtures,
