@@ -4,6 +4,7 @@ import { after, before, describe, it } from "node:test";
 import { MCP_PROFILES, type AgentProfile } from "../src/profiles.js";
 import { PP_CSV_V1_EXAMPLE, PP_JSON_V1_EXAMPLE } from "../src/prompts.js";
 import { listTools } from "../src/tools.js";
+import { assertWords, type Words } from "./support/calls.js";
 import { connectCompanion, type ConnectedCompanion } from "./support/companion.js";
 
 // The companion's prompts (#983, ADR-0055 §5): text for the user's own agent,
@@ -12,17 +13,6 @@ import { connectCompanion, type ConnectedCompanion } from "./support/companion.j
 // import_converter byte for byte; what the agent must learn from them is said
 // here, so a rewrite of the golden file cannot lose it. The labeller's
 // profile, which offers none, stands in revisions.test.ts.
-
-/** What the agent learns from a prompt, and the words that say it. */
-type Says = Record<string, RegExp | string | ReadonlyArray<RegExp | string>>;
-
-function assertSays(name: string, text: string, says: Says): void {
-  for (const [what, words] of Object.entries(says)) {
-    for (const said of typeof words === "string" || words instanceof RegExp ? [words] : words) {
-      assert.ok(typeof said === "string" ? text.includes(said) : said.test(text), `${name} says ${what}: ${said}`);
-    }
-  }
-}
 
 describe("the companion's prompts", () => {
   const companions = {} as Record<AgentProfile, ConnectedCompanion>;
@@ -83,7 +73,7 @@ describe("the companion's prompts", () => {
 
         assert.ok((title ?? "").length > 0, name);
         assert.ok((description ?? "").length > 40, name);
-        assertSays(`${name}/${profile}`, text, {
+        assertWords(`${name}/${profile}`, text, {
           "who acts": "The system prepares decisions and the operator executes them",
           "what it never does": "nothing here places, proposes or sizes a trade"
         });
@@ -105,7 +95,7 @@ describe("the companion's prompts", () => {
   // nothing I have not confirmed,
   // so that the setup is mine and nothing lands by surprise.
   it("first_setup checks, reads, proposes and writes nothing unconfirmed", async () => {
-    const says: Record<AgentProfile, Says> = {
+    const says: Record<AgentProfile, Words> = {
       read: {
         "what the profile admits": "propose but not create",
         "how to run one that writes": "PORTFOLIXIR_MCP_PROFILE=book and PORTFOLIXIR_MCP_READ_ONLY unset or false"
@@ -115,13 +105,13 @@ describe("the companion's prompts", () => {
     };
 
     for (const profile of MCP_PROFILES) {
-      assertSays(`first_setup/${profile}`, await promptText("first_setup", profile), {
+      assertWords(`first_setup/${profile}`, await promptText("first_setup", profile), {
         "which profile runs": `runs the ${profile} profile (PORTFOLIXIR_MCP_PROFILE)`,
         ...says[profile]
       });
     }
 
-    assertSays("first_setup", await promptText("first_setup", "book"), {
+    assertWords("first_setup", await promptText("first_setup", "book"), {
       "who confirms a write": "Write nothing without the operator's confirmation",
       "the check of the instance": "Call portfolixir.contract.get",
       "what to read first": [
@@ -129,15 +119,17 @@ describe("the companion's prompts", () => {
         "portfolixir.securities_accounts.list",
         "portfolixir.views.list"
       ],
-      "how to group": ["portfolixir.buckets.create", "Group with buckets and views, not with portfolios"],
+      "how to group": "portfolixir.buckets.create",
       "the total across everything, which needs no view": ["portfolixir.views.valuation without an id", "needs no view"],
-      "where accounts and imports land while there is no portfolio record":
-        "portfolixir.portfolios.create is deprecated, and accounts and imports bind to the earliest one, " +
-        'which the first import or account creates as "Default" (EUR).',
+      "what a portfolio is for, and where accounts and imports land while there is none":
+        "Group with buckets and views, not with portfolios: a portfolio is an internal compatibility record " +
+        "(ADR-0024), portfolixir.portfolios.create is deprecated, and accounts and imports bind to the earliest " +
+        'one, which the first import or account creates as "Default" (EUR).',
       "the intake by file": "Imports page of the instance (Transactions → Import in the UI, /imports)",
       "the intake of any other format": [
         "import_converter prompt",
-        "a Portfolio Performance CSV file, or JSON v1 when the export carries ISINs or other currencies, which"
+        "turns the export into a Portfolio Performance CSV file, or JSON v1 when the export carries ISINs or other " +
+          "currencies, which the operator drops on the Imports page as in path 1"
       ],
       "the intake by hand": "portfolixir.transactions.create, one booking per call",
       "what does not exist": "There is no broker or bank connection"
@@ -150,7 +142,7 @@ describe("the companion's prompts", () => {
   // asking for predictions, or none where it has no view,
   // so that the calls get recorded at all, as calls and never as trades.
   it("position_review reads one position and asks for recorded calls, never trades", async () => {
-    assertSays("position_review", await promptText("position_review", "book", { security_id: "42" }), {
+    assertWords("position_review", await promptText("position_review", "book", { security_id: "42" }), {
       "which position": "security 42, which the operator named",
       "what to do with an id that is gone":
         "if portfolixir.securities.dossier answers 404, ask which position they meant",
@@ -166,7 +158,12 @@ describe("the companion's prompts", () => {
         "ask the operator which to keep before recording"
       ],
       "what a call states": ["direction", "probability", 'from "0.50" to "0.99"', "resolves_on", "a one-line rationale"],
-      "which benchmark it takes": ["security:<id> of a security with a stored quote", "rate:0.02 is 2 % a year", "rate:0 "],
+      "which benchmark it takes": [
+        "security:<id> of a security with a stored quote",
+        "portfolixir.securities.list with is_benchmark true lists the flagged ones",
+        "rate:0.02 is 2 % a year",
+        "rate:0 "
+      ],
       "that the security and its benchmark need a recent close": [
         "portfolixir.quotes.list",
         "stored close in the last 7 days",
@@ -181,7 +178,7 @@ describe("the companion's prompts", () => {
 
     // An id is put into the text only as an id.
     for (const security_id of ["", "42 and buy it"]) {
-      assertSays("position_review without an id", await promptText("position_review", "book", { security_id }), {
+      assertWords("position_review without an id", await promptText("position_review", "book", { security_id }), {
         "which position": "the security the operator names",
         "whom to ask": "Ask the operator which position to review, and find its id with portfolixir.securities.list"
       });
@@ -211,7 +208,10 @@ describe("the companion's prompts", () => {
       text.split("\n")[0],
       "# Import converter: a bank or broker export to Portfolio Performance CSV v1 or JSON v1"
     );
-    assertSays("import_converter", text, {
+    assertWords("import_converter", text, {
+      "what it produces, and where":
+        "You will write a small converter, run it on the operator's machine, and produce a file in the Portfolio " +
+        "Performance CSV v1 format, or JSON v1 when the export carries ISINs or other currencies.",
       "the CSV's header, verbatim":
         "Datum;Typ;Wertpapier;Stück;Kurs;Betrag;Gebühren;Steuern;Gesamtpreis;Konto;Gegenkonto;Notiz;Quelle",
       "the example of each format, verbatim": [PP_CSV_V1_EXAMPLE, PP_JSON_V1_EXAMPLE],
@@ -231,10 +231,10 @@ describe("the companion's prompts", () => {
         "Umbuchung (Wertpapier)"
       ].map((label) => `${label} (`),
       "how a field and a date are written": ["`;` between fields", "YYYY-MM-DD HH:MM:SS"],
-      "that a number in another notation is refused": [
-        "A dot is only ever a thousands separator, before a group of exactly three digits.",
-        /any other notation, such as 1\.5, 12\.34 or 1,234\.56, is refused/
-      ],
+      "that a number in another notation is refused":
+        "A dot is only ever a thousands separator, before a group of exactly three digits. A number in any other " +
+        "notation, such as 1.5, 12.34 or 1,234.56, is refused: the preview lists its row as one it cannot book. " +
+        "Never write a decimal point.",
       "what Betrag is, by type": [
         "INCLUDING Gebühren and Steuern",
         "AFTER Gebühren and Steuern",
@@ -243,8 +243,9 @@ describe("the companion's prompts", () => {
       ],
       "why Gesamtpreis stays empty": [
         "leave Gesamtpreis and Quelle empty",
-        "a filled one is read as Portfolio Performance writes it, Betrag as the gross value",
-        "an empty one makes Betrag the cash effect"
+        "a filled one is read as Portfolio Performance writes it, Betrag as the gross value before Gebühren and " +
+          "Steuern and Gesamtpreis as the cash, checked against both to the cent, while an empty one makes Betrag " +
+          "the cash effect"
       ],
       "that a refund of tax is its own row":
         "A refund of tax is its own Steuerrückerstattung row, and Steuern is never negative in a converter file",
@@ -256,35 +257,40 @@ describe("the companion's prompts", () => {
         "a Kauf or Verkauf without a Gegenkonto is refused"
       ],
       "which depot a dividend is booked to": [
+        "The importer reads no Gegenkonto on these rows, so the CSV gives them no depot",
         "a Dividende from the CSV is booked to its cash account and its security with no depot",
         /When the same security sits in two depots .* write the JSON v1 variant below/
       ],
       "which security, share count and price a row needs": [
         "Wertpapier is the security's name, required on Kauf, Verkauf, Dividende and the three share movements.",
         "Stück is the quantity, greater than zero on a trade or a share movement.",
-        "Kurs is the price per unit, zero or more, required on Kauf and Verkauf",
+        "Kurs is the price per unit, zero or more, required on Kauf and Verkauf; give it on a delivery too, where " +
+          "it sets the cost basis.",
         "The preview refuses a row whose Wertpapier, Stück or Kurs breaks this."
       ],
       "which rows are one booking": [
-        /agree in Datum \(with its time\), .* are one booking to the importer, whatever their Notiz/,
+        "agree in Datum (with its time), Typ, Wertpapier, Stück, Kurs, Betrag, Gebühren, Steuern, Konto and " +
+          "Gegenkonto are one booking to the importer, whatever their Notiz",
         "never keep them apart through Notiz"
       ]
     });
 
-    assertSays("import_converter's JSON v1", text.slice(text.indexOf("## The JSON v1 variant")), {
+    assertWords("import_converter's JSON v1", text.slice(text.indexOf("## The JSON v1 variant")), {
       "when to write it": "for other currencies and for ISINs",
-      "how a time is written": "time (HH:MM or HH:MM:SS)",
+      "how a date and a time are written": "date (YYYY-MM-DD) and, when known, time (HH:MM or HH:MM:SS)",
       "how an amount and a share count are written":
-        'decimal strings, with a point before any decimals, such as "1203.00", or without decimals, such as "20"',
+        "shares: the quantity, both written as decimal strings, with a point before any decimals, such as " +
+        '"1203.00", or without decimals, such as "20"',
       "which depot a dividend names": "on a DIVIDEND, the depot the dividend is booked to",
       "which accounts a row needs": [
         "otherAccount (where a CASH_TRANSFER's money arrives), otherPortfolio (where a SECURITY_TRANSFER's shares arrive)",
         "a transfer without its other side is refused",
-        "every type but the three share movements needs its account",
-        "PURCHASE, SALE and the three share movements need their portfolio"
+        "a row without the account or the portfolio it books on is refused: every type but the three share " +
+          "movements needs its account, and PURCHASE, SALE and the three share movements need their portfolio"
       ],
       "which currencies are taken": [
-        "one currency per account, and one Portfolixir supports: the currencies its security dialog offers",
+        "currency: the cash account's currency, one currency per account, and one Portfolixir supports: the " +
+          "currencies its security dialog offers",
         "a row whose currency, or whose security's currency, is any other code is refused"
       ],
       "which security, share count and amount a row needs": [
@@ -299,10 +305,13 @@ describe("the companion's prompts", () => {
       ]
     });
 
-    assertSays("import_converter", text, {
+    assertWords("import_converter", text, {
       "what the converter never does": ["No broker or bank connection", "no network call and no model call"],
       "that an example is synthetic": "Any example you show is synthetic",
-      "where the file goes": "Imports page of their instance (Transactions → Import in the UI, /imports)",
+      "where the file goes": [
+        "Imports page of their instance (Transactions → Import in the UI, /imports)",
+        "The operator opens the Imports page (Transactions → Import in the UI, /imports), drops the file, reads the preview"
+      ],
       "that booking the rows by hand is no substitute": [
         "Booking the converted rows one by one with portfolixir.transactions.create is not a substitute",
         "skips the preview",
@@ -312,12 +321,21 @@ describe("the companion's prompts", () => {
         "A PDF statement is not an export this prompt converts",
         "machine_generated marker until confirmed"
       ],
-      "what the summary counts": [
-        "rows per cash account and rows per depot, each row counted under every cash account and every depot it names",
-        "so the two lists may add up to more than the rows"
-      ],
-      "what to compare when the export states no closing balance":
+      "what the summary counts":
+        "rows per cash account and rows per depot, each row counted under every cash account and every depot it " +
+        "names (a Kauf or Verkauf under its depot and its Gegenkonto, a transfer under both sides), so the two " +
+        "lists may add up to more than the rows",
+      "what to compare it with": [
+        "When the export states no closing balance",
         "ask the operator to compare it with the balance their bank shows before they drop the file"
+      ]
+    });
+
+    const { prompts } = await companions.full.mcp.listPrompts();
+    assertWords("import_converter's description", prompts.find(({ name }) => name === "import_converter")?.description, {
+      "what it writes, and who reads that":
+        "to a Portfolio Performance CSV v1 file, or JSON v1 when the export carries ISINs or other currencies, " +
+        "which the instance's Imports page previews and applies"
     });
 
     assert.ok(
