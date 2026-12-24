@@ -170,12 +170,12 @@ defmodule PortfolixirWeb.SecuritiesQuoteReleaseLiveTest do
   # - A note above the table: "N manuelle Kurse in der gespeicherten
   #   Historie, vom <first> bis <last>." counting every stored manual quote,
   #   the dates as <time datetime>.
-  # - It says a manual quote has precedence until released, and carries
-  #   "Freigeben…" as its remedy.
+  # - It says a manual quote has precedence until released, clamps, and
+  #   carries "Freigeben…" as its remedy below the cut.
   test "the Quotes tab names the manual quotes of the whole history", ctx do
     {:ok, view, _html} = quotes_tab(ctx.conn, ctx.security)
 
-    note = "#detail-tab-panel-quotes [data-role='manual-quotes-note']"
+    note = "#detail-tab-panel-quotes [data-role='manual-quotes-note'].data-note--clamped"
 
     assert text(view, note) =~
              "4 manuelle Kurse in der gespeicherten Historie, vom #{ctx.de.(-1100)} bis #{ctx.de.(-4)}."
@@ -184,7 +184,9 @@ defmodule PortfolixirWeb.SecuritiesQuoteReleaseLiveTest do
              "Ein manueller Kurs hat Vorrang: Die Kursaktualisierung lässt ihn stehen, bis er freigegeben wird."
 
     assert has_element?(view, "#{note} time[datetime='#{ctx.iso.(-1100)}']")
-    assert text(view, "#{note} [data-role='release-manual-quotes']") == "Freigeben…"
+
+    assert text(view, "#{note} .data-note__actions [data-role='release-manual-quotes']") ==
+             "Freigeben…"
   end
 
   # User story:

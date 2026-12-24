@@ -1,6 +1,6 @@
 defmodule PortfolixirWeb.SecurityPageExplanationsLiveTest do
-  # Sprint 23 Lane I, board `ux-design-2026-11-03-sprint23-i1` on the
-  # security page (I1, variant R with Sprint 22's Q1 corrections): each
+  # Board `ux-design-2026-11-03-sprint23-i1` on the security page (I1,
+  # variant R with Sprint 22's Q1 corrections): each
   # tab's method sentences sit in an ⓘ — beside „Closed trades (FIFO)“ on
   # Trades, ending the kept basis line on Chart, Quotes, Research and Dates
   # (reading 1) — its basis stays on the page, and every note clamps with
@@ -10,6 +10,8 @@ defmodule PortfolixirWeb.SecurityPageExplanationsLiveTest do
   use PortfolixirWeb.ConnCase
 
   import Phoenix.LiveViewTest
+  import PortfolixirWeb.PageHelpers
+  import PortfolixirWeb.PreferenceCookieHelpers, only: [german: 1]
 
   alias Portfolixir.Actor
   alias Portfolixir.Catalog
@@ -20,36 +22,9 @@ defmodule PortfolixirWeb.SecurityPageExplanationsLiveTest do
   alias Portfolixir.Repo
   alias Portfolixir.WorldFixtures
 
-  defp squish(text), do: text |> String.replace(~r/\s+/u, " ") |> String.trim()
-
-  defp text(view, selector) do
-    view
-    |> element(selector)
-    |> render()
-    |> Floki.parse_fragment!()
-    |> Floki.text(sep: " ")
-    |> squish()
-  end
-
   # A line's own text, without the ⓘ that ends it.
-  defp line_text(view, selector) do
-    view
-    |> element(selector)
-    |> render()
-    |> Floki.parse_fragment!()
-    |> Floki.filter_out("details")
-    |> Floki.text(sep: " ")
-    |> squish()
-  end
-
-  # An ⓘ panel's lines, one per `<br>`.
-  defp lines(view, selector) do
-    view
-    |> element(selector)
-    |> render()
-    |> String.split(~r/<br\s*\/?>/)
-    |> Enum.map(&(&1 |> Floki.parse_fragment!() |> Floki.text() |> squish()))
-  end
+  defp line(view, selector),
+    do: view |> node!(selector) |> Floki.filter_out("details") |> text()
 
   # The board's Tamarisk: held, sold on a day whose quote is ten times its
   # price, so the Overview leads with the implausible-quote problem.
@@ -429,117 +404,63 @@ defmodule PortfolixirWeb.SecurityPageExplanationsLiveTest do
              ~r/^\+[\d.,]+ EUR$/
   end
 
-  # User story (I1, board ① ② on the Chart tab, reading 1):
-  # As the operator reading a security's derived metrics,
-  # I want the series they are computed over on the page and how they are
-  # computed behind the ⓘ that ends that line,
-  # so that the grid reads as its figures.
+  # User story (I1, board ① ② on the Chart, Quotes, Research and Dates
+  # tabs, reading 1):
+  # As the operator reading one of a security's tabs,
+  # I want what it lists on the page, once, and the rule behind the ⓘ that
+  # ends that line,
+  # so that the tab starts with its figures and entries.
   #
   # Acceptance criteria:
-  # - `[data-role=metrics-basis]` is a `div` (a `<details>` is not phrasing
-  #   content) that keeps "Over this security's own split-adjusted closes in
-  #   USD, never converted." and ends in a section ⓘ holding the gap rule,
-  #   the volatility's formula and "Reported, not evaluated: …", one per
-  #   line.
-  test "Chart: the metrics' basis keeps its series and ends in its ⓘ", %{conn: conn} do
-    arbolia = unavailable!()
+  # - Each tab's basis line, a `div` (a `<details>` is not phrasing
+  #   content), reads its set or series alone and ends in a section ⓘ that
+  #   holds its rules, one per line.
+  test "each tab keeps its basis on the line and the rule in the line's ⓘ", %{conn: conn} do
+    security =
+      WorldFixtures.create_security!(
+        name: "Harborline Freight Inc",
+        ticker: "HBLF",
+        currency: "USD"
+      )
 
-    {:ok, view, _html} = live(conn, "/securities/#{arbolia.id}?tab=chart")
+    WorldFixtures.put_quote!(security, Clock.today(), "33.00")
 
-    basis = ~s(div.detail-tab-hint[data-role="metrics-basis"])
-
-    assert line_text(view, basis) ==
-             "Over this security's own split-adjusted closes in USD, never converted."
-
-    assert lines(view, basis <> ~s( > details[data-role="section-info"] p[role="tooltip"])) == [
+    for {tab, role, conn, line, rules} <- [
+          {"chart", "metrics-basis", conn,
+           "Over this security's own split-adjusted closes in USD, never converted.",
+           [
              "A day without a stored close produces no return observation, so nothing is carried forward and differenced.",
              "Volatility is the population standard deviation of the window's daily returns, annualized by the square root of 252.",
              "Reported, not evaluated: no signal, rating or recommendation is derived here."
-           ]
-  end
-
-  # User story (I1, board ① ② ③ on the Quotes tab; found while drawing 1):
-  # As the operator reading a security's stored quotes,
-  # I want the price basis said once, what the Stored column shows behind
-  # the ⓘ that ends that line, and the manual-quote note cut to two lines
-  # with „Release…“ below it,
-  # so that the table starts right under its basis.
-  #
-  # Acceptance criteria:
-  # - `[data-role=quotes-basis]` is a `div` reading "Price basis: as
-  #   recorded." once; its ⓘ holds "The stored column keeps the unmodified
-  #   values." and "Where a split adjusted a close, “stored” under it shows
-  #   the unmodified value.", one per line. In German „Kursbasis: wie
-  #   erfasst.“ once.
-  # - The manual-quote note clamps; its text keeps both sentences, the
-  #   precedence one ("A manual quote has precedence: …") among them, and
-  #   „Release…“ sits in its actions.
-  test "Quotes: the price basis once, the Stored column in its ⓘ, the note clamps",
-       %{conn: conn} do
-    world = WorldFixtures.base_world(name: "Muster")
-
-    harborline =
-      WorldFixtures.create_security!(name: "Harborline Freight Inc", ticker: "HBLF")
-
-    WorldFixtures.buy!(world, harborline, quantity: "2", price: "33", date: Clock.today())
-    WorldFixtures.put_quote!(harborline, Clock.today(), "33.00")
-
-    {:ok, view, _html} = live(conn, "/securities/#{harborline.id}?tab=quotes")
-
-    basis = ~s(div.detail-tab-hint[data-role="quotes-basis"])
-    assert line_text(view, basis) == "Price basis: as recorded."
-
-    assert lines(view, basis <> ~s( > details[data-role="section-info"] p[role="tooltip"])) == [
+           ]},
+          {"quotes", "quotes-basis", conn, "Price basis: as recorded.",
+           [
              "The stored column keeps the unmodified values.",
              "Where a split adjusted a close, “stored” under it shows the unmodified value."
-           ]
-
-    note = ~s([data-role="manual-quotes-note"].data-note--clamped)
-
-    assert text(view, note <> " .data-note__text") =~
-             "A manual quote has precedence: the quote sync leaves it standing until it is released."
-
-    assert has_element?(
-             view,
-             note <> ~s( .data-note__actions [data-role="release-manual-quotes"])
-           )
-
-    {:ok, de_view, _html} = live(conn, "/securities/#{harborline.id}?tab=quotes&locale=de")
-    assert line_text(de_view, basis) == "Kursbasis: wie erfasst."
-  end
-
-  # User story (I1, board ① ② on the Research and Dates tabs, reading 1):
-  # As the operator opening a security's research log or its dates,
-  # I want the set on the page and the rule behind the ⓘ that ends it,
-  # so that the tab starts with its entries.
-  #
-  # Acceptance criteria:
-  # - Research: the line keeps "Dated, sourced entries about this
-  #   security."; its ⓘ holds "Entries are never edited or removed; …".
-  # - Dates: `[data-role=events-basis]` keeps "Dated calendar facts about
-  #   this security."; its ⓘ holds "An event books nothing: …".
-  test "Research and Dates: the set stays, the rule sits in the line's ⓘ", %{conn: conn} do
-    harborline =
-      WorldFixtures.create_security!(name: "Harborline Freight Inc", ticker: "HBLF")
-
-    {:ok, view, _html} = live(conn, "/securities/#{harborline.id}?tab=research")
-
-    research = "#detail-tab-panel-research > div.detail-tab-hint"
-    assert line_text(view, research) == "Dated, sourced entries about this security."
-
-    assert lines(view, research <> ~s( > details[data-role="section-info"] p[role="tooltip"])) ==
-             [
-               "Entries are never edited or removed; a wrong finding is withdrawn by a retraction that supersedes it, and both stay visible."
-             ]
-
-    {:ok, view, _html} = live(conn, "/securities/#{harborline.id}?tab=events")
-
-    events = ~s(div.detail-tab-hint[data-role="events-basis"])
-    assert line_text(view, events) == "Dated calendar facts about this security."
-
-    assert lines(view, events <> ~s( > details[data-role="section-info"] p[role="tooltip"])) == [
+           ]},
+          {"quotes", "quotes-basis", german(conn), "Kursbasis: wie erfasst.",
+           [
+             "Die Spalte Gespeichert zeigt die unveränderten Werte.",
+             "Wo ein Split einen Kurs angepasst hat, zeigt „gespeichert“ darunter den unveränderten Wert."
+           ]},
+          {"research", "research-basis", conn, "Dated, sourced entries about this security.",
+           [
+             "Entries are never edited or removed; a wrong finding is withdrawn by a retraction that supersedes it, and both stay visible."
+           ]},
+          {"events", "events-basis", conn, "Dated calendar facts about this security.",
+           [
              "An event books nothing: when a dividend is actually paid it is booked through the ledger as always and the event is marked confirmed."
-           ]
+           ]}
+        ] do
+      view = open(conn, "/securities/#{security.id}?tab=#{tab}")
+      basis = "#detail-tab-panel-#{tab} div.detail-tab-hint[data-role='#{role}']"
+
+      assert line(view, basis) == line, tab
+
+      assert lines(view, basis <> " > details[data-role='section-info'] p[role='tooltip']") ==
+               rules,
+             tab
+    end
   end
 
   # User story (#1334 on the security page, assigned by the board):
