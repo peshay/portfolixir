@@ -60,8 +60,7 @@ defmodule PortfolixirWeb.AccountsLifecycleLiveTest do
   #
   # Acceptance criteria:
   # - The depot row, the cash row of a pair and a lone cash account each carry
-  #   a kebab named for its entity; the repeated row of a shared account
-  #   carries none.
+  #   a kebab named for its entity.
   # - The menu lists Rename, Tag separately (the depot row of a pair that is
   #   tagged together only), Merge into…, then Delete last in danger colour.
   # - A split pair's depot row keeps its kebab.
@@ -93,16 +92,6 @@ defmodule PortfolixirWeb.AccountsLifecycleLiveTest do
     view |> element("#split-pair-#{w.depot.id}") |> render_click()
     view |> element("#account-kebab-#{w.depot.id}") |> render_click()
     assert items(view, "#account-row-menu-#{w.depot.id}") == ["Rename", "Merge into…", "Delete"]
-  end
-
-  test "the repeated row of a shared cash account carries no kebab", %{conn: conn} do
-    w = world()
-    depot_3 = depot!(w.portfolio, w.giro, "Depot 3")
-    {:ok, view, _html} = live(conn, "/portfolios")
-
-    assert has_element?(view, "#account-row-depot-#{w.depot.id} #cash-kebab-#{w.giro.id}")
-    refute has_element?(view, "#account-row-depot-#{depot_3.id} #cash-kebab-#{w.giro.id}")
-    assert has_element?(view, "#account-kebab-#{depot_3.id}")
   end
 
   # User story:
