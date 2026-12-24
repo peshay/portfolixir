@@ -3,9 +3,9 @@ defmodule Portfolixir.Catalog.ProviderCurrencyTest do
   # writer (#1415): what `Catalog.put_provider_currency/4` stores, and that no
   # other write of the catalog does. Which code calls it is held by
   # test/invariants/provider_currency_writers_test.exs, what the set of
-  # mismatches makes of it by data_quality_currency_mismatch_test.exs, and
-  # what a merge does with it by security_merge_identity_test.exs. Every name
-  # and value is synthetic.
+  # mismatches makes of it by data_quality_test.exs, and what a merge does
+  # with it by security_merge_identity_test.exs. Every name and value is
+  # synthetic.
   use Portfolixir.DataCase, async: true
 
   import Portfolixir.DatabaseProbe, only: [entries_since: 1, journal_mark: 0]
