@@ -692,6 +692,11 @@ defmodule PortfolixirWeb.Portfolio.StackedChartTest do
     for {name, read, english, german} <- [
           {"the sort by change", fn -> text(bar([]), "[data-sort='change']") end, "Change",
            "Veränderung"},
+          {"the axis' label", fn -> text(bar([level: :total], axis()), "#stack-axis-label") end,
+           "Axis", "Achse"},
+          {"the axis' choices",
+           fn -> text(bar([level: :total], axis()), "[data-role='stack-axis']") end,
+           "Window From 0", "Ausschnitt ab 0"},
           {"the legend's change", fn -> text(stack(overdrawn()), "th:last-child") end, "Change",
            "Veränd."},
           {"the basis on the change", fn -> method(stack(overdrawn())) end,
@@ -741,6 +746,9 @@ defmodule PortfolixirWeb.Portfolio.StackedChartTest do
     )
     |> Floki.parse_fragment!()
   end
+
+  # The axis as the page offers it, at the total only.
+  defp axis, do: [axis: :window, paths: Map.merge(@paths, %{window: "/w", zero: "/z"})]
 
   # A segmented control's options: `{text, address, chosen?}`.
   defp options(doc, role) do
@@ -828,11 +836,10 @@ defmodule PortfolixirWeb.Portfolio.StackedChartTest do
   #   breadcrumb only where there is a path.
   test "each level has the controls that do something there" do
     growth = %{id: 1, name: "Growth"}
-    axis = [axis: :window, paths: Map.merge(@paths, %{window: "/w", zero: "/z"})]
 
     for {name, stack, assigns, groups} <- [
           {"the total", [level: :total], [], ["Level"]},
-          {"the total with its axis", [level: :total], axis, ["Level", "Axis"]},
+          {"the total with its axis", [level: :total], axis(), ["Level", "Axis"]},
           {"the categories", [level: :category], [], ["Level", "Classification", "Sort"]},
           {"the securities", [level: :security], [], ["Level", "Sort"]},
           {"a category's securities", [level: :security, category: growth], [],

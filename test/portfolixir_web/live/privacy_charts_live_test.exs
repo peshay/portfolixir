@@ -5,14 +5,17 @@ defmodule PortfolixirWeb.PrivacyChartsLiveTest do
   # chart is held in its percent view, and no tooltip, title or payload
   # names an amount or a quantity. The walk over every page is
   # test/browser/privacy_leak_test.exs.
-  use PortfolixirWeb.ConnCase, async: false
+  use PortfolixirWeb.ConnCase, async: true
 
   import Phoenix.LiveViewTest
   import Portfolixir.WorldFixtures
+  import PortfolixirWeb.PageHelpers, only: [open: 2, text: 2, texts: 2]
   import PortfolixirWeb.PreferenceCookieHelpers
 
   alias Portfolixir.Actor
+  alias Portfolixir.Clock
   alias Portfolixir.Ledger
+  alias PortfolixirWeb.Format
 
   # A position bought at 42.10 with quotes over a window, a dividend of
   # 123.45, all in EUR.
@@ -59,6 +62,20 @@ defmodule PortfolixirWeb.PrivacyChartsLiveTest do
     |> LazyHTML.from_fragment()
     |> LazyHTML.query(".chart-axis-y")
     |> Enum.map(&String.trim(LazyHTML.text(&1)))
+  end
+
+  # A figure of the world standing as a number of its own, outside a row id:
+  # in a link's query, in an attribute that names an id (a row's, or the
+  # chart's own, which is a hash) and in a benchmark's `security:<id>`.
+  defp leaked(html, figures) do
+    html =
+      Regex.replace(
+        ~r/([?&;](?:amp;)?[a-z_]*(?:tree|category|id|view|portfolio)=|[ -]id="[a-z-]*|value="security:)[0-9a-f]+/,
+        html,
+        "\\1ID"
+      )
+
+    Enum.filter(figures, &Regex.match?(~r/(?<![\d.,])#{Regex.escape(&1)}(?!\d)/, html))
   end
 
   # User story (P2):
@@ -145,6 +162,53 @@ defmodule PortfolixirWeb.PrivacyChartsLiveTest do
     assert value["mode"] == "percent"
     assert Enum.all?(value["points"], fn [_, display | _] -> display =~ ~r/% · Value [+-]?\d/ end)
     refute html =~ "EUR</text>"
+  end
+
+  # User story (S6 lens, closing act of Sprint 28):
+  # As the operator showing Wealth's value line in the privacy mode,
+  # I want the line under it to say which day its percent axis starts from,
+  # also where the value opens at zero or never leaves it,
+  # so that no amount stands there as a percentage and I know what 100 % is.
+  #
+  # Acceptance criteria:
+  # - A window that opens at 0 (a buy booked before its money) names the
+  #   first day the value is above zero; one above zero on no day says the
+  #   axis has no labels. The ticks themselves are
+  #   components/security_chart_test.exs.
+  # - Neither the page nor the tooltips name an amount of the world.
+  test "the line under the value names the day its percent axis starts from" do
+    start = Date.add(Clock.today(), -100)
+    paid = Date.add(start, 2)
+
+    table = [
+      {"opens at zero", [{start, "100"}, {Date.add(start, 30), "110"}], "0", "5000",
+       "shows the value in percent of the value on #{Format.date(paid)}, the first day it is above zero",
+       ["-105.5%", "-75.3%", "-45.0%", "-14.8%", "+15.5%"], ~w(5,000 5000 5,500 5500)},
+      {"above zero on no day", [{start, "100"}], "200", nil,
+       "has no labels: the value is above zero on no day of the window", [], ~w(200.00 5200)}
+    ]
+
+    for {row, closes, fees, paid_in, basis, ticks, amounts} <- table do
+      world = base_world(name: "Synthetic Base Portfolio")
+      security = create_security!(name: "Synthetic Base Fund")
+      put_quotes!(security, closes)
+      buy!(world, security, quantity: "50", price: "100", fees: fees, date: start)
+      if paid_in, do: deposit!(world, paid_in, paid)
+
+      view =
+        open(
+          masked_conn(),
+          "/portfolio?level=total&view=#{view_over!([world.depot], [world.cash]).id}"
+        )
+
+      figure = view |> element("#portfolio-performance") |> render()
+
+      assert {row, text(view, "#portfolio-performance") =~ "In privacy mode the axis " <> basis} ==
+               {row, true}
+
+      assert {row, texts(view, "#performance-figure .chart-axis-y")} == {row, ticks}
+      assert {row, leaked(figure, amounts)} == {row, []}
+    end
   end
 
   # User story (P2):

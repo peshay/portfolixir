@@ -93,6 +93,18 @@ defmodule PortfolixirWeb.Browser.ControlBarTest do
   # - Every control, a select with short options too, is as wide as its
   #   content, never as wide as its column.
   # - No control leaves the bar, and the page never scrolls sideways.
+  #
+  # And (#669, DESIGN.md → Components → segmented control; UX-DR6, UX-DR18):
+  # As the operator choosing an option by keyboard or by finger,
+  # I want the one I am on and the one that holds to be seen, and none to
+  # move or to be missed,
+  # so that I pick a period without aiming twice.
+  #
+  # Acceptance criteria, on the period's options:
+  # - A focused option draws the 2 px accent ring 2 px off; the chosen one,
+  #   and only it, is filled in the accent colour; no choice changes the
+  #   width of an option.
+  # - Under a finger, at 390 px, each option is at least 44 px high.
   test "the stacked chart's bar keeps its line, its label column and its labels above",
        %{base_url: base_url} do
     world = base_world(name: "Bar Stack", cash_name: "Giro", depot_name: "Depot")
