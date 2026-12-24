@@ -16,6 +16,7 @@ defmodule Portfolixir.Portfolios.RealizedGainsTest do
     only: [
       add_depot: 2,
       base_world: 0,
+      base_world: 1,
       book_days!: 3,
       buy!: 3,
       create_security!: 1,
@@ -208,7 +209,8 @@ defmodule Portfolixir.Portfolios.RealizedGainsTest do
     #
     # Acceptance criteria:
     # - The report names each such sale, newest first: its security, its date
-    #   and the quantity no lot covered. Delivered shares open no lot.
+    #   and the quantity no lot covered. Delivered shares open no lot, and a
+    #   history that starts with the sale has none.
     # - 20 sold at 110 with fees 8 and taxes 32: the trade of 5 bought at 100 has
     #   540 of proceeds, a result of 40 and 8 %, here and in the newest trades.
     # - The unmatched part is in none of the figures, and the basis says why.
@@ -222,6 +224,9 @@ defmodule Portfolixir.Portfolios.RealizedGainsTest do
 
       sell!(world, delivered, quantity: "10", price: "120", date: ~D[2015-05-13])
 
+      only_sold = create_security!(name: "Only Sold Co", ticker: nil)
+      sell!(world, only_sold, quantity: "7", price: "90", date: ~D[2015-05-11])
+
       buy!(world, partly, quantity: "5", price: "100", date: ~D[2015-02-11])
 
       sell!(world, partly,
@@ -234,12 +239,13 @@ defmodule Portfolixir.Portfolios.RealizedGainsTest do
 
       report = RealizedGains.report()
 
-      assert %{count: 2, sells: sells} = report.unmatched_sells
+      assert %{count: 3, sells: sells} = report.unmatched_sells
 
       assert Enum.map(sells, &{&1.security_id, &1.security_name, &1.date, digits(&1.quantity)}) ==
                [
                  {delivered.id, "Delivered Co", ~D[2015-05-13], "10"},
-                 {partly.id, "Partly Co", ~D[2015-05-12], "15"}
+                 {partly.id, "Partly Co", ~D[2015-05-12], "15"},
+                 {only_sold.id, "Only Sold Co", ~D[2015-05-11], "7"}
                ]
 
       assert [trade] = report.trades
@@ -302,6 +308,34 @@ defmodule Portfolixir.Portfolios.RealizedGainsTest do
              excluded: none,
              excluded_securities: Map.new(none.by_reason, fn {reason, _} -> {reason, []} end)
            }
+  end
+
+  # User story (#724, #1030):
+  # As a maintainer who keeps the first portfolio in dollars,
+  # I want both reads in dollars when I name no currency,
+  # so that a dollar profit is not shown as euros, or left out for want of a
+  # rate it does not need.
+  #
+  # Acceptance criteria:
+  # - The first portfolio's base currency counts, not the euro and not a later
+  #   portfolio's; no rate is stored here and none is needed.
+  test "without a currency given both reads are in the first portfolio's" do
+    dollars = base_world(name: "First Portfolio", currency: "USD")
+    base_world(name: "Second Portfolio", currency: "EUR")
+
+    traded!(dollars, "Dollar Co", [
+      {~D[2015-06-01], buy: {"10", "100"}},
+      {~D[2015-06-30], sell: {"10", "150"}}
+    ])
+
+    report = RealizedGains.report()
+
+    for {name, read} <- [report: report, newest: RealizedGains.newest_trades(5)] do
+      made = Enum.map(read.trades, &digits(&1.realized_base))
+      assert {name, read.base_currency, made, read.excluded.count} == {name, "USD", ["500"], 0}
+    end
+
+    assert digits(report.summary.realized_total) == "500"
   end
 
   describe "newest_trades/2" do
