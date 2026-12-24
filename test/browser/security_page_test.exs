@@ -55,11 +55,12 @@ defmodule PortfolixirWeb.Browser.SecurityPageTest do
   #   wider or narrower; a tab or a period chosen there leaves the row where
   #   it is.
   # - A row let go between two tabs comes to rest on one.
+  # - A row that goes with its page no longer listens to the window's size.
   # - Every tab is 44 px high under a thumb, Wealth's 34 px under a mouse,
   #   where its row is whole and marks no end as open.
   #   Being the current one makes Wealth's tab bold and no wider.
   test "the current tab is in view, and a row of tabs rests on a tab", %{found: found} do
-    assert found["tabs"] == %{"rows" => 19, "wrong" => []}
+    assert found["tabs"] == %{"rows" => 21, "wrong" => []}
   end
 
   # User story (#450, UX-DR17):

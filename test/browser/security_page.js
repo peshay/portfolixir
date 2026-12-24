@@ -40,22 +40,33 @@ async function open(page, path) {
   await settle(page);
 }
 
-// Goes to `path` as a link of the page itself does, without another load.
-async function patch(page, path) {
-  await page.evaluate((path) => {
+// Goes to `path` as a link of the page itself does, without another load: a
+// `patch` within the page, a `redirect` to another one.
+async function patch(page, path, kind = "patch") {
+  await page.evaluate(({ path, kind }) => {
     const link = document.createElement("a");
     link.href = path;
-    Object.assign(link.dataset, { phxLink: "patch", phxLinkState: "push" });
+    Object.assign(link.dataset, { phxLink: kind, phxLinkState: "push" });
     document.querySelector("[data-phx-main]").append(link);
     link.click();
-  }, path);
+  }, { path, kind });
   await page.waitForFunction((path) => location.pathname + location.search === path, path);
 }
 
-// In every page: what a row asks of an element, and where a row of tabs was
-// scrolled to, in order.
+// In every page: what a row asks of an element, where a row of tabs was
+// scrolled to, in order, and who listens to the window's size.
 function helpers() {
   window.restedAt = [];
+  window.sizeListeners = new Set();
+  const [listen, stop] = [window.addEventListener.bind(window), window.removeEventListener.bind(window)];
+  window.addEventListener = (type, run, options) => {
+    if (type === "resize") window.sizeListeners.add(run);
+    listen(type, run, options);
+  };
+  window.removeEventListener = (type, run, options) => {
+    if (type === "resize") window.sizeListeners.delete(run);
+    stop(type, run, options);
+  };
   document.addEventListener("scroll", (event) => {
     if (event.target.matches && event.target.matches(".area-tabs, .detail-pane-tabs")) window.restedAt.push(event.target.scrollLeft);
   }, true);
@@ -162,6 +173,23 @@ const AREAS = "#area-tabs";
 const SELECTED = "[aria-selected='true']";
 const CURRENT = "[aria-current='page']";
 
+// Leaves a row's page for the list by a link: the row takes its listener to
+// the window's size along.
+async function gone(page, label, row, kind) {
+  await ask("tabs", label + ", gone", async () => {
+    const listeners = () => page.evaluate(() => window.sizeListeners.size);
+    const there = await listeners();
+    if (there === 0) return ["nothing listens to the window's size, so nothing is measured"];
+    await page.evaluate(() => (window.stayed = true));
+    await follow(page, () => patch(page, "/securities", kind));
+    await page.waitForSelector(row, { state: "detached" });
+    await settle(page);
+    if (!(await page.evaluate(() => window.stayed))) return ["the page was loaded anew, so nothing is measured"];
+    const left = await listeners();
+    return left === there - 1 ? [] : ["of " + there + " listeners to the window's size " + left + " are left"];
+  });
+}
+
 // The rows of tabs on a phone that asked for no motion.
 async function rows(page) {
   for (const [label, path, row, current] of [
@@ -204,6 +232,7 @@ async function rows(page) {
     if (bold === plain) return ["it is not bold, so nothing is measured"];
     return Math.abs(wide - narrow) > 0.5 ? ["being current makes it " + (wide - narrow).toFixed(1) + " px wider"] : [];
   }, AREAS + " " + CURRENT));
+  await gone(page, "Wealth's row", AREAS, "redirect");
   await open(page, "/portfolio");
   await ask("tabs", "Wealth's row after another period, which its links name", () => restsAtEnd(page, AREAS, async () => {
     const link = AREAS + " a";
@@ -261,7 +290,7 @@ async function keys(page) {
     await page.waitForSelector("#detail-tab-chart" + SELECTED);
     return waits;
   });
-
+  await gone(page, "a security's row", TABS, "patch");
 }
 
 // A security's tabs on the phone.
