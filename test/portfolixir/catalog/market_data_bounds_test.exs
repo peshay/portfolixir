@@ -1,11 +1,11 @@
-defmodule Portfolixir.Catalog.ProviderDataBoundsTest do
-  # E25 S3, F26 (#888): provider quote and FX rows are bounded before they are
-  # stored — a date no later than today (with one day of zone slack, see
-  # Portfolixir.Catalog.MarketDataBounds) and a positive value its column
-  # holds — so one implausible row can neither become the valuation price nor
-  # hide a stale one. Adapters drop such points instead of failing the batch,
-  # and the latest-quote and latest-rate reads never serve a row dated past the
-  # bound.
+defmodule Portfolixir.Catalog.MarketDataBoundsTest do
+  # What `Portfolixir.Catalog.MarketDataBounds` holds a stored close and a
+  # stored exchange rate to, at each place that applies it (#888): a date no
+  # later than today, with one day of zone slack, and a positive value its
+  # column holds, so that one implausible row can neither become the valuation
+  # price nor hide a stale one. The changesets refuse such a point, adapters
+  # and syncs drop it instead of failing the batch, and the latest reads never
+  # serve a row dated past the bound.
   # Not async: the FX backfill is single-flight across the node (G04), and
   # this module runs one.
   use Portfolixir.DataCase, async: false

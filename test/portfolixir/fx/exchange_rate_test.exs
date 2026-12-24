@@ -15,8 +15,8 @@ defmodule Portfolixir.Fx.ExchangeRateTest do
   # - A rate names its provenance: auto, manual or ecb, and no other.
   # - A valid row normalises currency codes to trimmed upper case.
   # - An unsupported currency, and a code that is no text, is refused on its
-  #   field. The bounds on the value and the date are the provider data
-  #   bounds' own (catalog/provider_data_bounds_test).
+  #   field. The bounds on the value and the date are the market data
+  #   bounds' own (catalog/market_data_bounds_test).
 
   defp changeset(overrides \\ %{}) do
     attrs = %{
