@@ -59,6 +59,7 @@ defmodule Portfolixir.Lifecycle.DepotMergeTest do
   alias Portfolixir.Lifecycle.MergeRecord
   alias Portfolixir.Lifecycle.RetiredImportHash
   alias Portfolixir.Portfolios
+  alias Portfolixir.Portfolios.RealizedGains
 
   setup do
     portfolio = portfolio!("Depot World")
@@ -103,9 +104,13 @@ defmodule Portfolixir.Lifecycle.DepotMergeTest do
     # - Without collapse, the performance walk's external flow and total
     #   value are equal on every day before and after the merge, and the
     #   portfolio's data version is higher after it.
+    # - Without collapse, the FIFO realized gains the app reads stay (K11):
+    #   the queue belongs to the security, not the depot.
     test "the preview states both outcomes, and keeping both rows lands on its figures", ctx do
       rows = worked_example!(ctx)
       days = daily(ctx.portfolio)
+      realized = RealizedGains.report().annual
+      assert realized != []
       basis = DataVersion.portfolio_basis(ctx.portfolio.id)
       version = DataVersion.current(basis)
 
@@ -169,6 +174,7 @@ defmodule Portfolixir.Lifecycle.DepotMergeTest do
       assert held(ctx.target, ctx.heron) == dec("5")
 
       assert daily(ctx.portfolio) == days
+      assert RealizedGains.report().annual == realized
       assert DataVersion.current(basis) > version
     end
 

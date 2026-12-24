@@ -467,6 +467,9 @@ defmodule PortfolixirWeb.AccountsMergeLiveTest do
     #   a table that scrolls sideways (the closing act, UAT-11 / DC-10).
     # - A split whose combined rounding differs from the two rounded apart
     #   is listed with its date, ratio and both figures.
+    # - The result is named for the moving average it is, in the column and
+    #   the two-line form, and the basis line says that the FIFO realized
+    #   gains do not change unless equal bookings are removed (K11).
     # - With the API's flow_changes empty, one basis line says that no
     #   external flow moves, and there is no flow section.
     # - Without equal bookings there is no choice and the confirm is enabled;
@@ -505,6 +508,18 @@ defmodule PortfolixirWeb.AccountsMergeLiveTest do
       assert phone =~ "40 + 60 → 100"
       assert phone =~ "90.00 · 80.00 → 84.00"
       refute has_element?(view, "#{@dialog} .merge-basis", "A dash under")
+
+      assert "Realized (moving avg.)" in texts(view, "#{@dialog} .merge-positions th")
+      assert phone =~ "Realized (moving avg.): "
+      refute text(view, @dialog) =~ "Realized gain/loss"
+
+      assert has_element?(
+               view,
+               "#{@dialog} .merge-basis",
+               "Realized gains by FIFO (Cash flow → Trades, a security's Trades tab) do not " <>
+                 "change unless equal bookings are removed as duplicates, which takes them " <>
+                 "out of the queue"
+             )
 
       rounding = said(view, "merge-rounding")
 

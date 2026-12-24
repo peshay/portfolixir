@@ -12,6 +12,8 @@ defmodule PortfolixirWeb.Api.V1.SecurityMergeControllerTest do
   use PortfolixirWeb.ConnCase, async: true
 
   import Portfolixir.DatabaseProbe, only: [journal_mark: 0]
+  import Portfolixir.WorldFixtures, only: [sell!: 3]
+  import PortfolixirWeb.ConnCase, only: [api_data: 1]
 
   alias Portfolixir.Actor
   alias Portfolixir.Catalog
@@ -335,6 +337,90 @@ defmodule PortfolixirWeb.Api.V1.SecurityMergeControllerTest do
 
     assert again["id"] == record["id"]
     assert journal_mark() == mark
+  end
+
+  # User story (security review of 2026-10-12, K11; #1523, R-017; ADR-0050
+  # §16 invariant 12):
+  # As the operator or the agent about to merge a duplicate security,
+  # I want the preview to state the FIFO realized gains per close year and
+  # the open lots' cost before and after, and how it counts them,
+  # so that a merge that cannot be undone never moves the realized gains I
+  # read without my having been shown it.
+  #
+  # Acceptance criteria:
+  # - The March sale of the target closed its February lot (-500); over the
+  #   pooled queue it closes the source's January lot (500). Either answer
+  #   to the duplicates carries the same fifo_realized, every amount a
+  #   decimal string.
+  # - fifo_basis names the one queue per security, both paths of the
+  #   realized-gains read with the field that says which, that a booking
+  #   dated ahead is in no figure, and what unchanged compares.
+  # - Right after the apply, GET /api/v1/realized_gains reads the preview's
+  #   after-figure, in total and for the year, and the holdings the
+  #   position's.
+  test "the preview states the realized gains the merge restates, and the read agrees after it",
+       ctx do
+    buy!(ctx, ctx.source, "10", "100", ~D[2025-01-02])
+    buy!(ctx, ctx.target, "10", "200", ~D[2025-02-03])
+    sell!(ctx, ctx.target, quantity: "10", price: "150", date: ~D[2025-03-03])
+    assert realized_gains() == {"-500", [{2025, "-500"}]}
+
+    preview = preview!(ctx)
+    %{"false" => keep, "true" => collapse} = preview["outcome_by_collapse_key_equal"]
+    assert collapse["fifo_realized"] == keep["fifo_realized"]
+
+    assert %{
+             "years" => [
+               %{
+                 "year" => 2025,
+                 "currency_code" => "EUR",
+                 "source" => nil,
+                 "target" => "-500",
+                 "after" => "500",
+                 "change" => "1000"
+               }
+             ],
+             "open_lots" => [
+               %{
+                 "currency_code" => "EUR",
+                 "source" => "1000",
+                 "target" => "0",
+                 "after" => "2000",
+                 "change" => "1000"
+               }
+             ],
+             "unmatched_sells" => %{"source" => 0, "target" => 0, "after" => 0},
+             "unavailable_trades" => %{"source" => 0, "target" => 0, "after" => 0},
+             "unchanged" => false
+           } = keep["fifo_realized"]
+
+    for phrase <- [
+          "are FIFO over one queue per security across every depot",
+          "names it in realized_base_source",
+          "settlement_legs",
+          "close_date_rate",
+          "one dated after today is in no figure",
+          "unchanged: no realized amount and no open cost moves; which lot a sale closes, " <>
+            "and with it holding periods and annualized returns, may"
+        ],
+        do: assert(preview["fifo_basis"] =~ phrase)
+
+    assert %{"already_applied" => false} =
+             ctx.conn
+             |> post("/api/v1/securities/#{ctx.source.id}/merge", %{
+               target_id: ctx.target.id,
+               plan_digest: preview["plan_digest"],
+               identity_choice: "keep_target_isin"
+             })
+             |> json_response(201)
+
+    assert realized_gains() == {"500", [{2025, "500"}]}
+
+    assert [%{"after" => promised}] = keep["positions"]
+    [holding] = api_data("/api/v1/portfolios/#{ctx.portfolio.id}/holdings")
+
+    for field <- ["quantity", "cost_basis", "avg_cost"],
+        do: assert({field, plain(holding[field])} == {field, plain(promised[field])})
   end
 
   # User story:
@@ -730,6 +816,16 @@ defmodule PortfolixirWeb.Api.V1.SecurityMergeControllerTest do
     |> json_response(200)
     |> Map.fetch!("data")
   end
+
+  # The realized gains the app reads: the total and each close year's.
+  defp realized_gains do
+    read = api_data("/api/v1/realized_gains")
+    years = for year <- read["annual"], do: {year["year"], plain(year["total"])}
+    {plain(read["summary"]["realized_total"]), years}
+  end
+
+  defp plain(amount),
+    do: amount |> Decimal.new() |> Decimal.normalize() |> Decimal.to_string(:normal)
 
   defp merge_security!(source, target) do
     {:ok, preview} = Lifecycle.preview_security_merge(source.id, target.id)

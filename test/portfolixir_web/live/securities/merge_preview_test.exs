@@ -1,8 +1,8 @@
 defmodule PortfolixirWeb.Securities.MergePreviewTest do
   # What step 2 of a security merge says about the answer the context gives
   # for a pair (ADR-0050 §8, §9, §10; board 03-security-merge): the refusal,
-  # the counts, the source's settings, the master data that differ, and the
-  # result of the merge. The dialog around it is walked in
+  # the counts, the source's settings, the master data that differ, the
+  # realized gains it restates, and the result of the merge. The dialog around it is walked in
   # securities_merge_live_test.exs. Every name, identifier, price and
   # quantity is synthetic.
   use Portfolixir.DataCase, async: true
@@ -15,6 +15,7 @@ defmodule PortfolixirWeb.Securities.MergePreviewTest do
     only: [
       assign!: 2,
       base_world: 1,
+      book!: 3,
       bucket!: 1,
       buy!: 3,
       category!: 2,
@@ -24,6 +25,7 @@ defmodule PortfolixirWeb.Securities.MergePreviewTest do
       put_quote!: 3,
       put_quote!: 4,
       put_targets!: 2,
+      sell!: 3,
       split_row!: 4,
       tree!: 1
     ]
@@ -593,6 +595,111 @@ defmodule PortfolixirWeb.Securities.MergePreviewTest do
     end
   end
 
+  # User story (#1198 and the amendment's D-5; security review of 2026-10-12,
+  # K11):
+  # As the operator confirming a security merge on the page,
+  # I want the step to state the FIFO realized gains per close year and the
+  # open lots' cost, before and after, or one line where neither moves, and
+  # to name a sale that leaves every sum,
+  # so that I confirm from the figures the merge restates, and never from a
+  # table of zeros or a change nothing explains.
+  #
+  # Acceptance criteria, in English and in German:
+  # - A restated pair shows the close year and the open positions as source
+  #   and target before, the figure afterwards and the change, in the table
+  #   and in its two-line form, with the sentence that names the currency
+  #   and the two queues.
+  # - A pair whose realized amounts and open cost stay has one line and no
+  #   table.
+  # - A sale whose lot has no figure in its currency is counted under the
+  #   table, on each side; a row in another currency than the security's
+  #   names it.
+  test "the step states the realized gains the merge restates", ctx do
+    sold! = fn security ->
+      buy!(ctx, security, quantity: "10", price: "200", date: ~D[2025-02-03])
+      sell!(ctx, security, quantity: "10", price: "150", date: ~D[2025-03-03])
+    end
+
+    {source, target} = restated = pair!("Restated")
+    buy!(ctx, source, quantity: "10", price: "100", date: ~D[2025-01-02])
+    sold!.(target)
+
+    {source, target} = settled = pair!("Settled")
+    buy!(ctx, source, quantity: "10", price: "100", date: ~D[2025-04-01])
+    sold!.(target)
+
+    {source, target} =
+      dollars = {listing!("Dollar", currency: "USD"), listing!("Dollar", currency: "USD")}
+
+    buy!(ctx, source, quantity: "10", price: "80", date: ~D[2025-01-02])
+
+    book!(ctx, "sell",
+      securities_account_id: ctx.depot.id,
+      cash_account_id: ctx.cash.id,
+      security_id: target.id,
+      date: ~D[2025-03-03],
+      quantity: "10",
+      price: "120",
+      currency_code: "USD",
+      security_amount: "1200",
+      settlement_amount: "960",
+      settlement_fx_rate: "0.8",
+      gross_amount: "960"
+    )
+
+    rows = [
+      {"restated", restated,
+       [
+         "Realized gains (FIFO)",
+         "Close year Source · Target → afterwards Change",
+         "2025 — · -500.00 → 500.00 +1,000.00",
+         "Open positions (cost) 1,000.00 + 0.00 → 2,000.00 +1,000.00",
+         "Realized 2025 — · -500.00 → 500.00 Change +1,000.00",
+         "Open positions (cost) 1,000.00 + 0.00 → 2,000.00 Change +1,000.00",
+         "In EUR, the security's currency. Before, each security over its own FIFO queue; afterwards over the merged one, so a sale closes the oldest lots of both. Realized and open cost change by the same amount, unless a sale no lot covered before is covered afterwards; the proceeds stay."
+       ],
+       [
+         "Realisierte Gewinne (FIFO)",
+         "Abschlussjahr Quelle · Ziel → danach Änderung",
+         "2025 — · -500,00 → 500,00 +1.000,00",
+         "Offene Positionen (Einstand) 1.000,00 + 0,00 → 2.000,00 +1.000,00",
+         "Realisiert 2025 — · -500,00 → 500,00 Änderung +1.000,00",
+         "Offene Positionen (Einstand) 1.000,00 + 0,00 → 2.000,00 Änderung +1.000,00",
+         "In EUR, der Währung des Wertpapiers. Vorher je Wertpapier über seine eigene FIFO-Reihe, danach über die zusammengeführte: Ein Verkauf schließt dann die ältesten Posten beider. Realisiert und offener Einstand ändern sich um denselben Betrag, außer ein Verkauf, den vorher kein Posten deckte, wird danach gedeckt; die Erlöse bleiben."
+       ]},
+      {"settled", settled,
+       [
+         "Realized gains (FIFO): no realized amount and no open cost moves; which lot a sale closes, and with it holding periods and annualized returns, may."
+       ],
+       [
+         "Realisierte Gewinne (FIFO): Kein realisierter Betrag und kein offener Einstand ändert sich; welchen Posten ein Verkauf schließt, und mit ihm Haltedauern und annualisierte Renditen, kann sich ändern."
+       ]},
+      {"dollars", dollars,
+       [
+         "Realized gains (FIFO)",
+         "Close year Source · Target → afterwards Change",
+         "Open positions (cost) · EUR 800.00 + 0.00 → 0.00 -800.00",
+         "Open positions (cost) · EUR 800.00 + 0.00 → 0.00 Change -800.00",
+         "In USD, the security's currency. Before, each security over its own FIFO queue; afterwards over the merged one, so a sale closes the oldest lots of both. Realized and open cost change by the same amount, unless a sale no lot covered before is covered afterwards; the proceeds stay.",
+         "Afterwards 1 sale is not convertible — a buy it closes has no figure in the sale's currency — and is in no sum above; before, source 0 · target 0."
+       ],
+       [
+         "Realisierte Gewinne (FIFO)",
+         "Abschlussjahr Quelle · Ziel → danach Änderung",
+         "Offene Positionen (Einstand) · EUR 800,00 + 0,00 → 0,00 -800,00",
+         "Offene Positionen (Einstand) · EUR 800,00 + 0,00 → 0,00 Änderung -800,00",
+         "In USD, der Währung des Wertpapiers. Vorher je Wertpapier über seine eigene FIFO-Reihe, danach über die zusammengeführte: Ein Verkauf schließt dann die ältesten Posten beider. Realisiert und offener Einstand ändern sich um denselben Betrag, außer ein Verkauf, den vorher kein Posten deckte, wird danach gedeckt; die Erlöse bleiben.",
+         "Danach ist 1 Verkauf ohne Umrechnung — ein Kauf, den er schließt, hat keinen Gegenwert in der Währung des Verkaufs — und in keiner Summe oben; vorher Quelle 0 · Ziel 0."
+       ]}
+    ]
+
+    for {name, pair, english, german} <- rows do
+      asked = answered(pair)
+      assert {name, realized(asked, "en")} == {name, english}
+      assert {name, realized(asked, "de")} == {name, german}
+    end
+  end
+
   # -- helpers ----------------------------------------------------------------
 
   # Two listings of a coin that differ in everything a merge carries or drops:
@@ -790,6 +897,12 @@ defmodule PortfolixirWeb.Securities.MergePreviewTest do
   defp said(asked, locale) do
     refused = "[data-role='merge-refused']"
     texts(step(asked, locale), "#{refused} p, #{refused} li", sep: "")
+  end
+
+  # The lines of the realized-gains block, in the page's order.
+  defp realized(asked, locale) do
+    block = "[data-role='merge-fifo']"
+    asked |> step(locale) |> texts("#{block} h3, #{block} tr, #{block} li, #{block} p")
   end
 
   # The cells of each row of a section, or of each line of the counts. A

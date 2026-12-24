@@ -451,9 +451,11 @@ preview reads this rule too. Its `fifo_realized` amounts stay in each
 trade's currency, and its `fifo_basis` said the realized-gains read
 converts them at each close date, which sent a reader of the franc share
 above to 161.46 EUR. It now names both paths and `realized_base_source`;
-no figure changed. Pinned in `PortfolixirWeb.Api.V1.MergeFifoRestatementTest`
-(the franc world on a duplicate security: 153.39 CHF in the preview and
-the trades read after the apply, 150.90 EUR on `settlement_legs`).
+no figure changed. Pinned in `Portfolixir.Lifecycle.MergeFifoTest` (the
+franc world on a duplicate security, 153.39 CHF),
+`Portfolixir.Ledger.ClosedTradeCurrencyTest` (its 150.90 EUR on
+`settlement_legs`) and `PortfolixirWeb.Api.V1.SecurityMergeControllerTest`
+(the words of `fifo_basis`).
 
 **Not taken.**
 
