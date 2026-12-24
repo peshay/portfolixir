@@ -27,8 +27,54 @@ defmodule PortfolixirWeb.Components.SecurityChartTest do
   end
 
   test "renders an empty-state SVG when no quotes are present" do
-    html = render_chart(default_assigns(quotes: []))
+    cost = %{
+      class: "chart-cost-basis",
+      label: "Cost basis",
+      points: [%{date: ~D[2026-05-13], value: 100.0}]
+    }
+
+    html = render_chart(default_assigns(quotes: [], overlays: [cost]))
     assert html =~ "no-quotes"
+    refute html =~ "polyline"
+  end
+
+  # User story (S35 closing act, on F1's surface):
+  # As the operator whose average cost lies below every quote of the range,
+  # I want the value axis to reach down to it,
+  # so that the line I switched on is inside the chart.
+  #
+  # Acceptance criteria:
+  # - A line at 40 under closes from 60 to 70 lies inside the plot, below the
+  #   lowest close, when it may widen the range.
+  test "a line below every quote widens the value axis and stays inside the plot" do
+    quotes =
+      for {date, close} <- [
+            {~D[2026-05-13], "60"},
+            {~D[2026-05-14], "65"},
+            {~D[2026-05-15], "70"}
+          ],
+          do: quote_fixture(date, close)
+
+    line = %{
+      class: "chart-cost-basis",
+      label: "Cost basis",
+      points: [%{date: ~D[2026-05-13], value: 40.0}, %{date: ~D[2026-05-15], value: 40.0}]
+    }
+
+    html =
+      render_chart(
+        default_assigns(quotes: quotes, overlays: [line], overlays_extend_range?: true)
+      )
+
+    ys = fn class ->
+      [points] = html |> Floki.parse_fragment!() |> Floki.attribute("polyline.#{class}", "points")
+      for point <- String.split(points), do: point |> String.split(",") |> List.last()
+    end
+
+    [lowest_close | _] = ys.("quote-line")
+    assert [level, level] = ys.("chart-cost-basis")
+    assert String.to_float(level) > String.to_float(lowest_close)
+    assert String.to_float(level) <= 332.0
   end
 
   test "renders an area-fill path under the line" do

@@ -38,21 +38,6 @@ defmodule PortfolixirWeb.SecuritiesPnlDecompositionTest do
       })
   end
 
-  defp legacy_buy!(w) do
-    {:ok, _} =
-      Ledger.create_transaction(Actor.owner_ui(), %{
-        portfolio_id: w.portfolio.id,
-        securities_account_id: w.depot.id,
-        cash_account_id: w.cash.id,
-        security_id: w.security.id,
-        type: "buy",
-        date: ~D[2026-01-15],
-        quantity: "10",
-        price: "80.00",
-        currency_code: "EUR"
-      })
-  end
-
   defp seed_current_rate!(rate) do
     {:ok, _} =
       Fx.upsert_many([
@@ -95,62 +80,5 @@ defmodule PortfolixirWeb.SecuritiesPnlDecompositionTest do
 
     assert html =~ "the change of the security&#39;s own price, converted at today&#39;s rate"
     assert html =~ "the effect of the exchange rate on the amount originally invested"
-  end
-
-  # User story (ADR-0033 — the chart overlay stops folding blind):
-  # As a maintainer whose imported cross-currency buys carry no native leg,
-  # I want the cost-basis chart overlay to stay away rather than draw a
-  # EUR figure onto a USD price chart,
-  # so that the chart never resurrects the blind comparison.
-  test "the cost-basis overlay is honestly unavailable without a native leg", %{conn: conn} do
-    w = usd_world()
-    legacy_buy!(w)
-    today = Date.utc_today()
-    put_quote!(w.security, Date.add(today, -30), "100.00")
-    put_quote!(w.security, Date.add(today, -5), "110.00")
-
-    {:ok, view, _html} = live(conn, "/securities/#{w.security.id}?tab=chart")
-
-    html =
-      view
-      |> element("button[phx-click='toggle_detail_cost_basis']")
-      |> render_click()
-
-    refute html =~ "chart-cost-basis"
-  end
-
-  # Counter-metric: a backfilled cross-currency buy folds its NATIVE price
-  # into the overlay, so the line sits on the security-currency price scale.
-  test "the cost-basis overlay uses the native leg when derivable", %{conn: conn} do
-    w = usd_world()
-
-    {:ok, _} =
-      Ledger.create_transaction(Actor.owner_ui(), %{
-        portfolio_id: w.portfolio.id,
-        securities_account_id: w.depot.id,
-        cash_account_id: w.cash.id,
-        security_id: w.security.id,
-        type: "buy",
-        date: Date.add(Date.utc_today(), -20),
-        quantity: "10",
-        price: "80.00",
-        currency_code: "EUR",
-        security_amount: "1000.00",
-        settlement_amount: "800.00",
-        settlement_fx_rate: "0.80"
-      })
-
-    today = Date.utc_today()
-    put_quote!(w.security, Date.add(today, -30), "100.00")
-    put_quote!(w.security, Date.add(today, -5), "110.00")
-
-    {:ok, view, _html} = live(conn, "/securities/#{w.security.id}?tab=chart")
-
-    html =
-      view
-      |> element("button[phx-click='toggle_detail_cost_basis']")
-      |> render_click()
-
-    assert html =~ "chart-cost-basis"
   end
 end

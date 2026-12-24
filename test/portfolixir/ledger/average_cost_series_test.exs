@@ -5,46 +5,26 @@ defmodule Portfolixir.Ledger.AverageCostSeriesTest do
   # every kind, cut at today. The data is synthetic.
   use Portfolixir.DataCase, async: true
 
-  import Portfolixir.WorldFixtures,
-    only: [add_depot: 2, base_world: 1, buy!: 3, create_security!: 1, sell!: 3]
+  import Portfolixir.Assertions, only: [assert_decimal: 2]
 
-  alias Portfolixir.Actor
+  import Portfolixir.WorldFixtures,
+    only: [
+      add_depot: 2,
+      base_world: 1,
+      book!: 3,
+      book_cash!: 5,
+      buy!: 3,
+      create_security!: 1,
+      delivery!: 5,
+      delivery!: 6,
+      security_transfer!: 6,
+      sell!: 3,
+      split!: 3
+    ]
+
   alias Portfolixir.Ledger
-  alias Portfolixir.Ledger.Splits
 
   defp dec(value), do: Decimal.new(value)
-
-  defp delivery!(world, security, type, date, quantity, price) do
-    {:ok, tx} =
-      Ledger.create_transaction(Actor.owner_ui(), %{
-        portfolio_id: world.portfolio.id,
-        securities_account_id: world.depot.id,
-        security_id: security.id,
-        type: type,
-        date: date,
-        quantity: quantity,
-        price: price,
-        currency_code: "EUR"
-      })
-
-    tx
-  end
-
-  defp transfer!(world, from, to, security, quantity, date) do
-    {:ok, tx} =
-      Ledger.create_transaction(Actor.owner_ui(), %{
-        portfolio_id: world.portfolio.id,
-        securities_account_id: from.id,
-        counter_securities_account_id: to.id,
-        security_id: security.id,
-        type: "security_transfer",
-        date: date,
-        quantity: quantity,
-        currency_code: "EUR"
-      })
-
-    tx
-  end
 
   # The holdings read's own average of what is held: the rows' summed cost
   # over their summed quantity (one row: its `avg_cost`).
@@ -76,9 +56,9 @@ defmodule Portfolixir.Ledger.AverageCostSeriesTest do
     today = Date.utc_today()
 
     buy!(world, security, quantity: "10", price: "100", date: Date.add(today, -50))
-    delivery!(world, security, "inbound_delivery", Date.add(today, -45), "10", "50")
-    delivery!(world, security, "outbound_delivery", Date.add(today, -40), "4", nil)
-    transfer!(world, world.depot, second.depot, security, "6", Date.add(today, -35))
+    delivery!(world, "inbound_delivery", security, "10", Date.add(today, -45), price: "50")
+    delivery!(world, "outbound_delivery", security, "4", Date.add(today, -40))
+    security_transfer!(world, world.depot, second.depot, security, "6", Date.add(today, -35))
     buy!(other, security, quantity: "3", price: "40", date: Date.add(today, -30))
     sell!(world, security, quantity: "2", price: "90", date: Date.add(today, -25))
     buy!(world, security, quantity: "1", price: "1", date: Date.add(today, 3))
@@ -102,7 +82,8 @@ defmodule Portfolixir.Ledger.AverageCostSeriesTest do
 
   # Acceptance criteria:
   # - A position sold out has no average cost: the day it closes answers
-  #   `nil`, and a later buy starts again at its own price.
+  #   `nil`, a dividend paid afterwards does too, and a later buy starts again
+  #   at its own price.
   # - A split scales the lot and keeps its cost: the average divides.
   test "a closed position answers no average, and a split divides it" do
     world = base_world(name: "ACS Close", cash_name: "ACS C Cash", depot_name: "ACS C Depot")
@@ -111,28 +92,104 @@ defmodule Portfolixir.Ledger.AverageCostSeriesTest do
 
     buy!(world, security, quantity: "10", price: "100", date: Date.add(today, -40))
     sell!(world, security, quantity: "10", price: "90", date: Date.add(today, -30))
-    buy!(world, security, quantity: "10", price: "70", date: Date.add(today, -20))
 
-    {:ok, _} =
-      Splits.book_split(Actor.owner_ui(), %{
-        security_id: security.id,
-        date: Date.add(today, -10),
-        ratio_numerator: 2,
-        ratio_denominator: 1
-      })
+    book_cash!(world, "dividend", "5.00", Date.add(today, -25),
+      security_id: security.id,
+      securities_account_id: world.depot.id
+    )
+
+    buy!(world, security, quantity: "10", price: "70", date: Date.add(today, -20))
+    split!(security, Date.add(today, -10), {2, 1})
 
     assert [
              %{avg_cost: first},
              %{avg_cost: nil, quantity: closed},
+             %{avg_cost: nil, quantity: paid},
              %{avg_cost: reopened},
              %{avg_cost: split, quantity: twenty}
            ] = Ledger.average_cost_series(security.id)
 
     assert Decimal.equal?(first, dec("100"))
     assert Decimal.equal?(closed, 0)
+    assert Decimal.equal?(paid, 0)
     assert Decimal.equal?(reopened, dec("70"))
     assert Decimal.equal?(split, dec("35"))
     assert Decimal.equal?(twenty, dec("20"))
     assert Decimal.equal?(split, holdings_average(security))
+  end
+
+  # User story:
+  # As the operator whose security is held in two portfolios,
+  # I want its split counted once, though each portfolio books a row of it,
+  # so that the average after a 10:1 split is a tenth and not a hundredth.
+  #
+  # Acceptance criteria:
+  # - 10 at 100 in each of two portfolios, split 10:1: 200 units at 10.
+  test "a split booked in two portfolios divides the average once" do
+    first = base_world(name: "ACS Split A", cash_name: "ACS A Cash", depot_name: "ACS A Depot")
+    second = base_world(name: "ACS Split B", cash_name: "ACS B Cash", depot_name: "ACS B Depot")
+    security = create_security!(name: "ACS Split Co", ticker: "ACP", asset_class: "equity")
+    today = Date.utc_today()
+
+    for world <- [first, second],
+        do: buy!(world, security, quantity: "10", price: "100", date: Date.add(today, -40))
+
+    assert [_row, _other_portfolios_row] = split!(security, Date.add(today, -10), {10, 1})
+
+    assert [bought, split] = Ledger.average_cost_series(security.id)
+    assert_decimal(bought.avg_cost, "100")
+    assert_decimal(split.avg_cost, "10")
+    assert_decimal(split.quantity, "200")
+  end
+
+  # User story (ADR-0033):
+  # As the operator who bought a security in US dollars from a euro account,
+  # I want its average cost stated in dollars, or not at all,
+  # so that a euro figure never stands beside dollar prices.
+  #
+  # Acceptance criteria:
+  # - Booked at 80.00 EUR with 1,000.00 USD for the 10 units: 100 USD each.
+  # - Booked at 80.00 EUR and nothing that says the dollars: held, and no
+  #   cost.
+  test "a buy booked in another currency counts at its price in the security's, or not at all" do
+    world = base_world(name: "ACS Dollar", cash_name: "ACS D Cash", depot_name: "ACS D Depot")
+    date = Date.add(Date.utc_today(), -20)
+
+    booked = fn name, legs ->
+      security = create_security!(name: name, ticker: nil, currency: "USD")
+
+      book!(
+        world,
+        "buy",
+        Map.merge(
+          %{
+            securities_account_id: world.depot.id,
+            cash_account_id: world.cash.id,
+            security_id: security.id,
+            date: date,
+            quantity: "10",
+            price: "80.00"
+          },
+          legs
+        )
+      )
+
+      assert [%{date: ^date} = point] = Ledger.average_cost_series(security.id)
+      point
+    end
+
+    known =
+      booked.("ACS Known Co", %{
+        security_amount: "1000.00",
+        settlement_amount: "800.00",
+        settlement_fx_rate: "0.80"
+      })
+
+    assert_decimal(known.avg_cost, "100")
+    assert_decimal(known.cost_basis, "1000")
+
+    unknown = booked.("ACS Unknown Co", %{})
+    assert_decimal(unknown.quantity, "10")
+    assert {unknown.cost_basis, unknown.avg_cost} == {nil, nil}
   end
 end
