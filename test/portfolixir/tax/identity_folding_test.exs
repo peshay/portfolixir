@@ -131,13 +131,9 @@ defmodule Portfolixir.Tax.IdentityFoldingTest do
   #   of its name, from its latest statement: a later statement under
   #   another case spelling of the same bank replaces the earlier one.
   test "spellings of one holder and one institution roll up once" do
-    # tax_statement_snapshots_identity_index is unique on (lower(institution),
-    # lower(holder), tax_year, as_of), and IdentityBackfillTest, async as this
-    # module, folds a stored spelling onto Anna Muster / Bank Eins / 2025 /
-    # 2025-06-30: with that identity here, one test's write waited on the
-    # other's uncommitted row until that test ended (#1131, the class of
-    # #1047). Which taxpayer the spellings name is incidental, so this test
-    # names one of its own.
+    # A taxpayer of its own: tax_statement_snapshots_identity_index is unique
+    # on (lower(institution), lower(holder), tax_year, as_of), so two async
+    # tests that store one identity wait for each other's transaction.
     snapshot!("Clara Beispiel", "Bank Eins", ~D[2025-06-30])
 
     snapshot!("CLARA\u{00A0}BEISPIEL", "BANK EINS", ~D[2025-09-30], %{
