@@ -46,14 +46,17 @@ defmodule Portfolixir.Invariants.WidgetFootLinksTest do
   # A link in the footer's slots or passed as a keyword is registered as
   # {file, "<:warning" | "<:foot" | "<:scope" | "action_href:", msgids};
   # none is today (the closing act's finding 4 found none in the code). A
-  # link in a widget's body as {file, "body", msgids} (Sprint 42 T2).
+  # link in a widget's body as {file, "body", msgids} (Sprint 42 T2). A link
+  # that leads to more than one place has a reason for each, as a list;
+  # test/browser/widget_links_arrive_test.exs follows it to each of them.
   @registered %{
-    {"lib/portfolixir_web/live/dashboard/widgets/allocation_drift.ex", ["Edit targets →"]} =>
+    {"lib/portfolixir_web/live/dashboard/widgets/allocation_drift.ex", ["Edit targets →"]} => [
       "the plan editor „Soll-Plan“ on the classification's page, for the tree and the view " <>
         "the widget measures (/classifications/:id?view=…&form=plan): the form that changes " <>
-        "the targets the drift is measured against, and makes the first plan; on a built-in " <>
-        "tree, which has no editor, the note in the editor's place that names the API and " <>
-        "the agent as the doors that write its plan (S42 closing act, lens 2 F5)",
+        "the targets the drift is measured against, and makes the first plan",
+      "on a built-in tree, which has no editor, the note in the editor's place that names the " <>
+        "API and the agent as the doors that write its plan (S42 closing act, lens 2 F5)"
+    ],
     {"lib/portfolixir_web/live/dashboard/widgets/own_rules.ex", ["Edit rules →"]} =>
       "Risk's rule editor: a form that adds, changes and deletes the own rules the widget measures",
     {"lib/portfolixir_web/live/dashboard/widgets/snapshot_list.ex", ["New snapshot →"]} =>
