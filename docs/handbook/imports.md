@@ -761,12 +761,15 @@ its *Corrected* column and says why under its booking:
   book, and the correction never deletes a booking. A refused booking on
   whose every account the stored figure agrees with the file is not listed.
 - **Changed by hand since its import** (with the date) — a booking whose
-  cash, price, quantity, fees or taxes you or an agent changed after the
+  cash, price, quantity, fees, taxes or settlement (its settlement amount,
+  security amount, rate or currency) you or an agent changed after the
   import, as the audit journal records it: it stays as you made it, and the
-  line names what the file states. A settlement leg a backfill wrote, a
-  merge's re-pointing and a note are not such a change. A booking you or an
-  agent entered by hand, which a row's figures match, counts as made by hand
-  too, with the date of its entry.
+  line names what the file states and, for a cross-currency trade, both
+  settlements. A rate from your broker's statement thus never gives way to a
+  stored exchange rate. A settlement leg a backfill wrote, a merge's
+  re-pointing and a note are not such a change. A booking you or an agent
+  entered by hand, which a row's figures match, counts as made by hand too,
+  with the date of its entry.
 - **N stored bookings match** — a row found by its figures that two stored
   bookings match (two equal sales on one day, or two bonds' equal coupons
   stored without their bonds): correct the right one by hand.

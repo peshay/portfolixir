@@ -3536,10 +3536,13 @@ Beispiel-Payloads für Konten:
   Eine importierte Zeile behält ihren Inhalts-Hash, und ein Saldo-Snapshot
   oder ein Split trägt nie einen (ADR-0050 §1): Wird der `type` einer
   importierten Zeile auf `balance_adjustment` oder `split` geändert, antwortet
-  die API mit 422 auf `errors.type`. Eine gespeicherte **Split**-Zeile ändert
-  nur ihre `notes` (E25 S6): Eine Änderung an `date`, `security_id`,
-  `portfolio_id`, `type` oder am Verhältnis antwortet mit 422 und nennt das
-  Feld, denn ein Split wird über `POST /api/v1/splits` gebucht, dessen
+  die API mit 422 auf `errors.type`. Eine Änderung an Betrag, Kurs, Stückzahl,
+  Gebühren, Steuern, Abrechnung oder `currency_code` einer importierten Zeile
+  gilt gegenüber ihrer Datei: Die Import-Korrektur nennt die Zeile als von Hand
+  geändert und überschreibt nichts an ihr (ADR-0053 A11). Eine gespeicherte
+  **Split**-Zeile ändert nur ihre `notes` (E25 S6): Eine Änderung an `date`,
+  `security_id`, `portfolio_id`, `type` oder am Verhältnis antwortet mit 422 und
+  nennt das Feld, denn ein Split wird über `POST /api/v1/splits` gebucht, dessen
   Prüfungen eine allgemeine Änderung umgehen würde. Ein falscher Split wird
   als Ganzes gelöscht (`DELETE /api/v1/splits/:transaction_id`, unten) und
   neu gebucht. Ein Kauf oder Verkauf, der seinen Betrag (`gross_amount`)

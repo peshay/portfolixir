@@ -3222,7 +3222,10 @@ Example account payloads:
   dividend credited to another account leaves it for the depot's. An imported
   row keeps its content hash, and a balance anchor or a split never carries
   one (ADR-0050 §1), so changing an imported row's `type` to
-  `balance_adjustment` or `split` answers 422 on `errors.type`. A stored
+  `balance_adjustment` or `split` answers 422 on `errors.type`. An update of
+  an imported row's cash, price, quantity, fees, taxes, settlement figures or
+  `currency_code` holds against its file: the import's correction names the
+  row as changed by hand and rewrites nothing on it (ADR-0053 A11). A stored
   **split** row changes only its `notes` (E25 S6): a change of its `date`,
   `security_id`, `portfolio_id`, `type` or ratio answers 422 naming the field,
   because a split is booked through `POST /api/v1/splits`, whose checks a

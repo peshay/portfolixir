@@ -855,13 +855,17 @@ Buchung, warum:
   eine Buchung. Eine abgelehnte Buchung, deren gespeicherter Betrag auf jedem
   Konto mit der Datei übereinstimmt, steht nicht in der Liste.
 - **Seit dem Import von Hand geändert** (mit dem Datum) — eine Buchung, deren
-  Betrag, Kurs, Stückzahl, Gebühren oder Steuern du oder ein Agent nach dem
-  Import geändert habt, wie das Audit-Journal es festhält: Sie bleibt, wie du
-  sie gemacht hast, und die Zeile nennt, was die Datei sagt. Die
-  Abrechnungsbeine aus dem Backfill, die Umhängung bei einer Zusammenführung
-  und eine Notiz sind keine solche Änderung. Eine Buchung, die du oder ein
-  Agent von Hand erfasst habt und zu der die Beträge einer Zeile passen, gilt
-  ebenso als von Hand gemacht, mit dem Datum ihrer Erfassung.
+  Betrag, Kurs, Stückzahl, Gebühren, Steuern oder Abrechnung
+  (Abrechnungsbetrag, Betrag in Wertpapierwährung, Kurs der Abrechnung oder
+  Währung) du oder ein Agent nach dem Import geändert habt, wie das
+  Audit-Journal es festhält: Sie bleibt, wie du sie gemacht hast, und die
+  Zeile nennt, was die Datei sagt, und bei einem Handel über Währungen hinweg
+  beide Abrechnungen. Ein Kurs aus der Abrechnung deines Brokers weicht also
+  nie einem gespeicherten Wechselkurs. Die Abrechnungsbeine aus dem Backfill,
+  die Umhängung bei einer Zusammenführung und eine Notiz sind keine solche
+  Änderung. Eine Buchung, die du oder ein Agent von Hand erfasst habt und zu
+  der die Beträge einer Zeile passen, gilt ebenso als von Hand gemacht, mit
+  dem Datum ihrer Erfassung.
 - **N gespeicherte Buchungen passen** — eine über ihre Zahlen gefundene Zeile,
   zu der zwei gespeicherte Buchungen passen (zwei gleiche Verkäufe an einem
   Tag oder gleiche Kupons zweier Anleihen, ohne ihre Anleihen gespeichert):
