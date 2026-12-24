@@ -6,7 +6,8 @@ defmodule Portfolixir.Invariants.DisplayedDatesTest do
   # issues listed the screens a reader found; the board found as many again
   # that no issue named. This meta-test keeps the sweep swept: it scans the
   # web layer's source, AST-based, so a mention in a comment or a doc string
-  # never counts.
+  # never counts. A date a template prints with no call at all is read where it
+  # shows, on every page in German: `test/browser/page_layout_test.exs`.
   use ExUnit.Case, async: true
 
   alias Portfolixir.LibSource

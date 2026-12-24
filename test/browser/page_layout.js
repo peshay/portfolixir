@@ -16,7 +16,7 @@
 const { settle } = require("./settle");
 const { PHONE, DESKTOP, measuring } = require("./measure");
 
-const { ids, lists, export: statement, open, resize, row, style, survey } = measuring([
+const { ids, lists, routes, export: statement, open: arrive, resize, row, style, survey } = measuring([
   "gutters",
   "width",
   "shown",
@@ -28,8 +28,66 @@ const { ids, lists, export: statement, open, resize, row, style, survey } = meas
   "drawer",
   "placed",
   "small",
-  "title"
+  "title",
+  "dates"
 ]);
+
+// Opens a page and reads its dates; `reached` keeps the pages for the row that
+// asks after all of them.
+const reached = new Set();
+async function open(page, path) {
+  await arrive(page, path);
+  reached.add(path.split("?")[0]);
+  await dates(page, path);
+}
+
+// A German page writes a date as 24.12.2026: in its text, drawn or in a part
+// that is closed, and in what a pointer or a screen reader is told. The
+// journal alone shows a changed field's value as it is stored.
+function dates(page, label) {
+  return row(page, "dates", label, () => {
+    const iso = /(?<!\d)\d{4}-(?:0[1-9]|1[0-2])-\d{2}(?!\d)/;
+    const told = (el) => ["title", "aria-label", "alt"].map((name) => el.getAttribute(name) || "");
+    const read = (el) => [...Array.from(el.childNodes, (node) => (node.nodeType === Node.TEXT_NODE ? node.data : "")), ...told(el)];
+    const seen = Array.from(document.body.querySelectorAll(":not(script, style, .journal-change *)")).flatMap((el) => read(el).filter((words) => iso.test(words)).map((words) => [el, words]));
+    return seen.map(([el, words]) => {
+      const holder = el.closest("[id]");
+      return "„" + words.trim().replace(/\s+/g, " ").slice(0, 80) + "“ in " + el.tagName.toLowerCase() + (holder ? " of #" + holder.id : "");
+    });
+  });
+}
+
+// What this walk reads for its dates alone: the pages it measures nothing
+// else of, a bond, a security with a forecast, each tab of a security with
+// notes and dates to come and of the cash flow, and a rule with its versions.
+async function read(page) {
+  const own = ["/dashboards", "/dashboards/new", "/dashboards/" + ids.dashboard, "/widgets", "/buckets", "/classifications", "/classifications/new"];
+  for (const path of [...own, "/securities/" + ids.bond, "/securities/" + ids.predicted + "?tab=predictions"]) await open(page, path);
+  const tabbed = [
+    ["/securities/" + ids.noted, ".detail-pane-tabs [role='tab']"],
+    ["/cashflow", "[data-role='cashflow-facets'] a"]
+  ];
+  for (const [path, tabs] of tabbed) {
+    await open(page, path);
+    for (let tab = 1; tab < (await page.locator(tabs).count()); tab += 1) {
+      await page.locator(tabs).nth(tab).click();
+      await page.waitForFunction(([tabs, tab]) => document.querySelectorAll(tabs)[tab].classList.contains("is-active"), [tabs, tab]);
+      await settle(page);
+      await dates(page, path + ", tab " + (tab + 1));
+    }
+  }
+  await open(page, "/risk");
+  await page.locator("#policy-rules [phx-click='edit_rule']").first().click();
+  await page.waitForSelector("#policy-rule-versions");
+  await settle(page);
+  await dates(page, "a rule's versions");
+}
+
+// Every page the router has was opened.
+function everyPage(page) {
+  const left = routes.filter((route) => !Array.from(reached).some((path) => new RegExp("^" + route.replace(/:\w+/g, "\\d+") + "$").test(path)));
+  return row(page, "dates", "the router's pages", (left) => left.map((route) => "no page of this walk is " + route), left);
+}
 
 // Which of two forms shows: every selector of `shown` is drawn, none of
 // `hidden` is.
@@ -469,6 +527,7 @@ async function bookings(page) {
   await page.waitForSelector("#booking-delete-dialog[open]");
   await settle(page);
   await wraps(page, "a deleted booking's names", ".booking-delete-dialog .hint, .booking-delete__subject .phone-row__ids > span", { holder: ".modal-body", least: 1 });
+  await dates(page, "the dialog that deletes");
   await row(page, "width", "the dialog that deletes", () => {
     const el = document.querySelector("#booking-delete-dialog");
     const body = el.querySelector(".modal-body");
@@ -677,4 +736,4 @@ async function language(page) {
   }
 }
 
-survey([securities, security, wealth, accounts, classification, risk, others, snapshots, imports, language, bookings, everyList]);
+survey([securities, security, wealth, accounts, classification, risk, others, snapshots, imports, language, bookings, read, everyList, everyPage]);

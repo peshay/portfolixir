@@ -33,8 +33,12 @@ defmodule PortfolixirWeb.Browser.PageLayoutTest do
 
   import PortfolixirWeb.BrowserWalk, only: [hold_sandbox!: 2, run!: 2, serve!: 0]
 
+  alias Portfolixir.Actor
+  alias Portfolixir.Catalog
+  alias Portfolixir.Dashboards
   alias Portfolixir.Imports
   alias Portfolixir.Portfolios
+  alias Portfolixir.Predictions
   alias PortfolixirWeb.PreferenceCookieHelpers
   alias PortfolixirWeb.ReviewSeedBoard
   alias PortfolixirWeb.TemplateTree
@@ -55,6 +59,7 @@ defmodule PortfolixirWeb.Browser.PageLayoutTest do
       locale: locale(),
       ids: ids,
       lists: phone_lists(),
+      routes: routes(),
       export: statement()
     }
 
@@ -254,6 +259,21 @@ defmodule PortfolixirWeb.Browser.PageLayoutTest do
     assert_answers(found, "title", 2)
   end
 
+  # User story (UX-DR19; #641, #1061):
+  # As the operator reading a page in German,
+  # I want each date it shows as 24.12.2026,
+  # so that a page nobody looked at does not write 2026-12-24 beside the others.
+  #
+  # Acceptance criteria:
+  # - Every page of the router is opened, one that is not is a finding, a
+  #   security and the cash flow on each of their tabs, the dialogs of a rule
+  #   and of a booking to delete; no text, tooltip or spoken name there holds a
+  #   date as YYYY-MM-DD, drawn or in a part that is still closed. A field's
+  #   value in the journal is shown as it is stored.
+  test "a German page writes no date as ISO", %{found: found} do
+    assert_answers(found, "dates", 50)
+  end
+
   # A question that measured nothing would find nothing.
   defp assert_answers(found, question, rows) do
     assert found[question] == []
@@ -310,10 +330,38 @@ defmodule PortfolixirWeb.Browser.PageLayoutTest do
       |> old_reading()
       |> Imports.apply(%{portfolio_id: Portfolios.first_portfolio().id})
 
-    %{long_security: security.id, booking: booking.id, tree: tree.id, category: category.id}
+    # What the walk reads for its dates: the seed's bond with the day it was
+    # issued, its security with notes and dates to come, and one with a forecast.
+    held = &Enum.find(Catalog.list_securities(), fn security -> security.name =~ &1 end)
+
+    {:ok, bond} =
+      Catalog.update_security(Actor.owner_ui(), held.("Placeholder Anleihe"), %{
+        issue_date: ~D[2021-06-15],
+        maturity_date: ~D[2031-06-15]
+      })
+
+    {:ok, dashboard} = Dashboards.copy_template(Actor.owner_ui(), "overview", %{})
+
+    %{
+      long_security: security.id,
+      booking: booking.id,
+      tree: tree.id,
+      category: category.id,
+      dashboard: dashboard.id,
+      bond: bond.id,
+      noted: held.("Apple").id,
+      predicted: hd(Predictions.list_predictions()).security_id
+    }
   end
 
   defp statement, do: csv(["2026-01-05;Zinsen;;;;5,75;;1,20;4,55;Tagesgeld;;;"])
+
+  # The pages of the router.
+  defp routes do
+    for %{plug: Phoenix.LiveView.Plug, path: path} <- PortfolixirWeb.Router.__routes__(),
+        uniq: true,
+        do: path
+  end
 
   # The lists a template draws for a phone, each by its id or, where it has
   # none, by the class it does not share.
