@@ -106,7 +106,9 @@ async function read(page) {
   ];
   for (const [path, tabs] of tabbed) {
     await open(page, path);
-    for (let tab = 1; tab < (await page.locator(tabs).count()); tab += 1) {
+    const count = await page.locator(tabs).count();
+    await row(page, "dates", path + "'s tabs", (count) => (count > 1 ? [] : ["none is found to press"]), count);
+    for (let tab = 1; tab < count; tab += 1) {
       await page.locator(tabs).nth(tab).click();
       await page.waitForFunction(([tabs, tab]) => document.querySelectorAll(tabs)[tab].classList.contains("is-active"), [tabs, tab]);
       await settle(page);
@@ -339,11 +341,15 @@ async function securities(page) {
   await forms(page, "the securities");
   await blocks(page, "the securities");
   await fits(page, "the securities");
-  await row(page, "gutters", "a security's row", () => layout.all("#securities-phone-rows .phone-row").slice(0, 20).flatMap((el) => {
-    const parts = layout.all(":scope > *", el).map(layout.box);
-    const gaps = [parts[0].left - layout.box(el).left, layout.box(el).right - parts[parts.length - 1].right];
-    return gaps.every((gap) => Math.abs(gap - 16) <= 1) ? [] : ["it keeps " + gaps.map((g) => g.toFixed(1)).join(" and ") + " px from its edges"];
-  }));
+  await row(page, "gutters", "a security's row", () => {
+    const rows = layout.all("#securities-phone-rows .phone-row").slice(0, 20);
+    if (rows.length === 0) return ["none is shown"];
+    return rows.flatMap((el) => {
+      const parts = layout.all(":scope > *", el).map(layout.box);
+      const gaps = [parts[0].left - layout.box(el).left, layout.box(el).right - parts[parts.length - 1].right];
+      return gaps.every((gap) => Math.abs(gap - 16) <= 1) ? [] : ["it keeps " + gaps.map((g) => g.toFixed(1)).join(" and ") + " px from its edges"];
+    });
+  });
 }
 
 // A security whose name is one word of 80 letters.

@@ -31,7 +31,8 @@ defmodule PortfolixirWeb.Browser.PageLayoutTest do
       tree!: 1
     ]
 
-  import PortfolixirWeb.BrowserWalk, only: [hold_sandbox!: 2, run!: 2, serve!: 0]
+  import PortfolixirWeb.BrowserWalk,
+    only: [assert_answers: 2, hold_sandbox!: 2, locales: 0, run!: 2, serve!: 0]
 
   alias Portfolixir.Actor
   alias Portfolixir.Catalog
@@ -39,7 +40,6 @@ defmodule PortfolixirWeb.Browser.PageLayoutTest do
   alias Portfolixir.Imports
   alias Portfolixir.Portfolios
   alias Portfolixir.Predictions
-  alias PortfolixirWeb.PreferenceCookieHelpers
   alias PortfolixirWeb.ReviewSeedBoard
   alias PortfolixirWeb.TemplateTree
 
@@ -56,7 +56,7 @@ defmodule PortfolixirWeb.Browser.PageLayoutTest do
 
     args = %{
       base_url: base_url,
-      locale: locale(),
+      locale: locales()["de"],
       ids: ids,
       lists: phone_lists(),
       routes: routes(),
@@ -82,7 +82,7 @@ defmodule PortfolixirWeb.Browser.PageLayoutTest do
   #   and below; a row of controls takes none; a result stands 12 px under
   #   what is above it.
   test "every page keeps its gutter", %{found: found} do
-    assert_answers(found, "gutters", 28)
+    assert_answers(found, "gutters")
   end
 
   # User story (#796, #1063, #1084; EXPERIENCE.md → UX-DR15):
@@ -99,7 +99,7 @@ defmodule PortfolixirWeb.Browser.PageLayoutTest do
   #   of that security its own at 390 px; the hidden words of a table's head
   #   stay inside the table's scroller.
   test "no page is wider than its window", %{found: found} do
-    assert_answers(found, "width", 29)
+    assert_answers(found, "width")
   end
 
   # User story (UX-DR27; #799, #800, #816, #984, #1012, #1029, #1065, #1145,
@@ -119,7 +119,7 @@ defmodule PortfolixirWeb.Browser.PageLayoutTest do
   # - An account's role is named once at every width: by the table's head or
   #   by the field's own label.
   test "each width shows one form of a list", %{found: found} do
-    assert_answers(found, "shown", 44)
+    assert_answers(found, "shown")
   end
 
   # User story (H7.1, H7.6 and J6 of the phone boards):
@@ -131,7 +131,7 @@ defmodule PortfolixirWeb.Browser.PageLayoutTest do
   # - A booking's row has three parts on one line, a position's and a
   #   quote's two; the last ends at the row's edge.
   test "a phone row keeps its parts on one line", %{found: found} do
-    assert_answers(found, "phone_rows", 3)
+    assert_answers(found, "phone_rows")
   end
 
   # User story (#909, #912, #1063, #1073, #1155; the closing act of Sprint
@@ -148,7 +148,7 @@ defmodule PortfolixirWeb.Browser.PageLayoutTest do
   # - At 390 px a position's name takes at most half of the window, in the
   #   allocation's tree and in its list.
   test "a long name wraps in its place", %{found: found} do
-    assert_answers(found, "names", 16)
+    assert_answers(found, "names")
   end
 
   # User story (#790, #875, #912, #1084, #1085, #1086):
@@ -163,7 +163,7 @@ defmodule PortfolixirWeb.Browser.PageLayoutTest do
   # - A hint's „Verkauf“ ends before its ≈; a menu's caption keeps the
   #   separator with the kind.
   test "a figure and a label stand on one line", %{found: found} do
-    assert_answers(found, "one_line", 6)
+    assert_answers(found, "one_line")
   end
 
   # User story (#790, #817, #857, #876, #1033; DESIGN.md → D6):
@@ -178,7 +178,7 @@ defmodule PortfolixirWeb.Browser.PageLayoutTest do
   #   on both sides between.
   # - Wide enough, it fades nowhere. The line under it is drawn inside it.
   test "a row of tabs fades where more tabs are", %{found: found} do
-    assert_answers(found, "tabs", 4)
+    assert_answers(found, "tabs")
   end
 
   # User story (#873, #1165; board 08, pick G8 = A):
@@ -194,7 +194,7 @@ defmodule PortfolixirWeb.Browser.PageLayoutTest do
   # - The name is never cut, the colour never squeezed, and a name that wraps
   #   leaves no room beside it for the count of what is not held.
   test "a category keeps its name at every width", %{found: found} do
-    assert_answers(found, "category", 8)
+    assert_answers(found, "category")
   end
 
   # User story (#803, #1052, #1206; DESIGN.md → Booking drawer):
@@ -211,7 +211,7 @@ defmodule PortfolixirWeb.Browser.PageLayoutTest do
   #   its buttons, which stand on the sheet's edge and ground. A lone amount
   #   takes the whole row.
   test "the booking drawer stands beside the history or is a sheet", %{found: found} do
-    assert_answers(found, "drawer", 3)
+    assert_answers(found, "drawer")
   end
 
   # User story (#790, #801, #1050, #1211):
@@ -226,7 +226,7 @@ defmodule PortfolixirWeb.Browser.PageLayoutTest do
   #   figures in three columns, in two on the phone; a category's parent
   #   takes 16 rem at most and never leaves its form.
   test "a box stands where it was placed", %{found: found} do
-    assert_answers(found, "placed", 8)
+    assert_answers(found, "placed")
   end
 
   # User story (UX-DR14; #1057, #1086, #1333):
@@ -242,7 +242,7 @@ defmodule PortfolixirWeb.Browser.PageLayoutTest do
   #   the name's space and unbroken; a twin account's portfolio is a word in
   #   the text's font.
   test "small type has its size", %{found: found} do
-    assert_answers(found, "small", 8)
+    assert_answers(found, "small")
   end
 
   # User story (#784, #1086; DESIGN.md → Top bar title):
@@ -256,7 +256,7 @@ defmodule PortfolixirWeb.Browser.PageLayoutTest do
   # - Up to 420 px it takes a second line, and neither line is cut.
   # - Nothing cuts a line above or below.
   test "a long title ends in an ellipsis", %{found: found} do
-    assert_answers(found, "title", 2)
+    assert_answers(found, "title")
   end
 
   # User story (UX-DR19; #641, #1061):
@@ -271,7 +271,7 @@ defmodule PortfolixirWeb.Browser.PageLayoutTest do
   #   date as YYYY-MM-DD, drawn or in a part that is still closed. A field's
   #   value in the journal is shown as it is stored.
   test "a German page writes no date as ISO", %{found: found} do
-    assert_answers(found, "dates", 50)
+    assert_answers(found, "dates")
   end
 
   # User story (#1009, #1010, #1011; board 04-tables-conformance; DESIGN.md →
@@ -289,13 +289,7 @@ defmodule PortfolixirWeb.Browser.PageLayoutTest do
   #   for sticks to the frame's right edge.
   # - A summary is 12 px at 500, spaced 0.04 em and muted.
   test "a table and a summary look alike on every page", %{found: found} do
-    assert_answers(found, "alike", 78)
-  end
-
-  # A question that measured nothing would find nothing.
-  defp assert_answers(found, question, rows) do
-    assert found[question] == []
-    assert found["rows"][question] == rows
+    assert_answers(found, "alike")
   end
 
   # What the seed does not hold: a name of one long word on a security that
@@ -404,12 +398,5 @@ defmodule PortfolixirWeb.Browser.PageLayoutTest do
           "." <> class
       end
     end
-  end
-
-  defp locale do
-    "portfolixir_locale"
-    |> PreferenceCookieHelpers.cookie_pair("de")
-    |> String.split("=", parts: 2)
-    |> List.last()
   end
 end

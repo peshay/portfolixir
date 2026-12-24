@@ -30,9 +30,8 @@ defmodule PortfolixirWeb.Browser.SharedComponentsTest do
       tree!: 1
     ]
 
-  import PortfolixirWeb.BrowserWalk, only: [hold_sandbox!: 2, run!: 2, serve!: 0]
-
-  alias PortfolixirWeb.PreferenceCookieHelpers
+  import PortfolixirWeb.BrowserWalk,
+    only: [assert_answers: 2, hold_sandbox!: 2, locales: 0, run!: 2, serve!: 0]
 
   @moduletag :browser
   @moduletag timeout: 180_000
@@ -41,7 +40,7 @@ defmodule PortfolixirWeb.Browser.SharedComponentsTest do
 
   setup_all do
     hold_sandbox!(setup_sandbox(%{async: false}), 180_000)
-    %{found: run!(@script, %{base_url: serve!(), locale: locale(), ids: world!()})}
+    %{found: run!(@script, %{base_url: serve!(), locale: locales()["de"], ids: world!()})}
   end
 
   # User story (#1138; the closing act of Sprint 15, F27 and F29; boards
@@ -58,8 +57,7 @@ defmodule PortfolixirWeb.Browser.SharedComponentsTest do
   #   other two share the next; a new rule, which has nothing to retire,
   #   keeps one row.
   test "a dialog's buttons stand inside its padding", %{found: found} do
-    assert found["footers"] == []
-    assert found["rows"]["footers"] == 12
+    assert_answers(found, "footers")
   end
 
   # User story (#1119, #1160; boards 08-shared-copy and 07-floor):
@@ -78,8 +76,7 @@ defmodule PortfolixirWeb.Browser.SharedComponentsTest do
   #   the period menu's answer.
   # - A result that came keeps 8 px above and below.
   test "an empty region takes no room and is announced", %{found: found} do
-    assert found["empty"] == []
-    assert found["rows"]["empty"] == 16
+    assert_answers(found, "empty")
   end
 
   # User story (#871, #872; the closing act of Sprint 15, F26; boards
@@ -96,8 +93,7 @@ defmodule PortfolixirWeb.Browser.SharedComponentsTest do
   # - An open column picker's button has an accent border and bold accent
   #   words.
   test "a control in a text reads as a link", %{found: found} do
-    assert found["links"] == []
-    assert found["rows"]["links"] == 5
+    assert_answers(found, "links")
   end
 
   # User story (#765):
@@ -110,8 +106,7 @@ defmodule PortfolixirWeb.Browser.SharedComponentsTest do
   # - It asks once. Answered no, the security stays in its category; answered
   #   yes, it leaves.
   test "a question answered no changes nothing", %{found: found} do
-    assert found["asks"] == []
-    assert found["rows"]["asks"] == 2
+    assert_answers(found, "asks")
   end
 
   # An account with bookings and one to merge it with; two securities that can
@@ -164,12 +159,5 @@ defmodule PortfolixirWeb.Browser.SharedComponentsTest do
       category: category.id,
       board: dashboard!("Total", [item("total_value", "L", 1, 1)]).id
     }
-  end
-
-  defp locale do
-    "portfolixir_locale"
-    |> PreferenceCookieHelpers.cookie_pair("de")
-    |> String.split("=", parts: 2)
-    |> List.last()
   end
 end

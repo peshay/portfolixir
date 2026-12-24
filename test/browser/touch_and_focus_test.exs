@@ -28,13 +28,13 @@ defmodule PortfolixirWeb.Browser.TouchAndFocusTest do
       split!: 3
     ]
 
-  import PortfolixirWeb.BrowserWalk, only: [hold_sandbox!: 2, run!: 2, serve!: 0]
+  import PortfolixirWeb.BrowserWalk,
+    only: [assert_answers: 2, hold_sandbox!: 2, locales: 0, run!: 2, serve!: 0]
 
   alias Portfolixir.Actor
   alias Portfolixir.Buckets
   alias Portfolixir.Catalog
   alias Portfolixir.Classifications
-  alias PortfolixirWeb.PreferenceCookieHelpers
   alias PortfolixirWeb.ReviewSeedBoard
   alias PortfolixirWeb.TemplateTree
 
@@ -48,10 +48,14 @@ defmodule PortfolixirWeb.Browser.TouchAndFocusTest do
     base_url = serve!()
     ReviewSeedBoard.load_seed!()
 
-    results = focusable_results()
-    args = %{base_url: base_url, locale: locale(), ids: world!(), results: results}
+    args = %{
+      base_url: base_url,
+      locale: locales()["en"],
+      ids: world!(),
+      results: focusable_results()
+    }
 
-    %{found: run!(@script, args), results: length(results)}
+    %{found: run!(@script, args)}
   end
 
   # User story (UX-DR6; #1013, #1033, #1062, #1085, #1164, FR-55; boards
@@ -75,8 +79,7 @@ defmodule PortfolixirWeb.Browser.TouchAndFocusTest do
   #   result's cross 22.4 x 16. Beside a title of several lines a dialog's
   #   close button keeps its size and 8 px.
   test "a thumb hits every control, and a mouse sees it at its size", %{found: found} do
-    assert found["touch"] == []
-    assert found["rows"]["touch"] == 58
+    assert_answers(found, "touch")
   end
 
   # User story (UX-DR6, DESIGN.md → Buttons and inputs):
@@ -91,8 +94,7 @@ defmodule PortfolixirWeb.Browser.TouchAndFocusTest do
   # - The ones that are smaller today are listed in the walk; one that has its
   #   44 px again is refused there.
   test "no control of a touch screen is smaller than a thumb", %{found: found} do
-    assert found["sized"] == []
-    assert found["rows"]["sized"] == 15
+    assert_answers(found, "sized")
   end
 
   # User story (#1062; the review of Sprint 19 U5):
@@ -106,8 +108,7 @@ defmodule PortfolixirWeb.Browser.TouchAndFocusTest do
   # - The menu leaves its kebab free and keeps 8 px from the window's edges.
   # - Its items are 44 px tall, and the last one can be scrolled into it.
   test "a row's menu never covers its kebab and stays within reach", %{found: found} do
-    assert found["menu"] == []
-    assert found["rows"]["menu"] == 4
+    assert_answers(found, "menu")
   end
 
   # User story (DESIGN.md → Colors; #912, #1033, #1062, #1085, #1166, I23,
@@ -126,9 +127,8 @@ defmodule PortfolixirWeb.Browser.TouchAndFocusTest do
   # - A result's corners are the medium radius, a heading's and a finding's
   #   row the small one.
   # - Each result a template makes `focusable` draws it, on whatever page.
-  test "every control reached by keyboard draws the accent ring", ctx do
-    assert ctx.found["rings"] == []
-    assert ctx.found["rows"]["rings"] == 37 + ctx.results
+  test "every control reached by keyboard draws the accent ring", %{found: found} do
+    assert_answers(found, "rings")
   end
 
   # User story (WCAG 2.4.7):
@@ -143,8 +143,7 @@ defmodule PortfolixirWeb.Browser.TouchAndFocusTest do
   # - The three that draw nothing today are listed in the walk; one that shows
   #   the focus again is refused there.
   test "no control hides that it has the focus", %{found: found} do
-    assert found["shown"] == []
-    assert found["rows"]["shown"] == 22
+    assert_answers(found, "shown")
   end
 
   # User story (#912, #920, #1064, #1166; WCAG 2.4.11):
@@ -157,9 +156,8 @@ defmodule PortfolixirWeb.Browser.TouchAndFocusTest do
   #   classification's in its place as well, the history's heading and result, a
   #   section's heading and a booking's kebab, at 1200 and at 390 px, stop 8 to
   #   24 px below the bar; those the page focuses have the focus.
-  test "what an action brings into view stops below the top bar", ctx do
-    assert ctx.found["stops"] == []
-    assert ctx.found["rows"]["stops"] == 7 + ctx.results
+  test "what an action brings into view stops below the top bar", %{found: found} do
+    assert_answers(found, "stops")
   end
 
   # The result slots a page can give the focus to, each with the classes it is
@@ -211,12 +209,5 @@ defmodule PortfolixirWeb.Browser.TouchAndFocusTest do
       split_booking: split.id,
       split_date: Date.to_iso8601(today)
     }
-  end
-
-  defp locale do
-    "portfolixir_locale"
-    |> PreferenceCookieHelpers.cookie_pair("en")
-    |> String.split("=", parts: 2)
-    |> List.last()
   end
 end

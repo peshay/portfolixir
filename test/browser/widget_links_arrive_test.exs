@@ -29,23 +29,21 @@ defmodule PortfolixirWeb.Browser.WidgetLinksArriveTest do
   # group: :dashboards -- a create takes the count lock (LockTable row 30).
   use PortfolixirWeb.ConnCase, async: false, group: :dashboards
 
-  import ExUnit.CaptureIO
-
   import Portfolixir.WorldFixtures,
     only: [base_world: 0, buy!: 2, create_security!: 0, put_quotes!: 2]
 
-  alias Ecto.Adapters.SQL.Sandbox
+  import PortfolixirWeb.BrowserWalk, only: [hold_sandbox!: 2, run!: 2, serve!: 0]
+
   alias Portfolixir.Classifications
   alias Portfolixir.Dashboards
   alias Portfolixir.Dashboards.Starters
   alias Portfolixir.LibSource
-  alias Portfolixir.Repo
+  alias PortfolixirWeb.ReviewSeedBoard
 
   @moduletag :browser
   @moduletag timeout: 900_000
 
   @script Path.expand("widget_links_arrive.js", __DIR__)
-  @seed "priv/demo/finding_surfaces_seed.exs"
   @register "test/invariants/widget_foot_links_test.exs"
 
   # Each link the register excuses: the German label the operator clicks,
@@ -194,23 +192,8 @@ defmodule PortfolixirWeb.Browser.WidgetLinksArriveTest do
   ]
 
   setup %{sandbox_owner: owner} = context do
-    # The seed and the walk hold the shared connection for longer than the
-    # sandbox's two-minute ownership timeout.
-    Portfolixir.DataCase.stop_sandbox(owner)
-    long_owner = Sandbox.start_owner!(Repo, shared: true, ownership_timeout: 900_000)
-    on_exit(fn -> Portfolixir.DataCase.stop_sandbox(long_owner) end)
-
-    server =
-      PortfolixirWeb.TestListener.start!(
-        {Bandit,
-         plug: PortfolixirWeb.Endpoint,
-         scheme: :http,
-         ip: {127, 0, 0, 1},
-         port: 0,
-         startup_log: false}
-      )
-
-    {:ok, {_ip, port}} = ThousandIsland.listener_info(server)
+    hold_sandbox!(owner, 900_000)
+    base_url = serve!()
 
     if context[:new] do
       security = create_security!()
@@ -218,7 +201,7 @@ defmodule PortfolixirWeb.Browser.WidgetLinksArriveTest do
       buy!(base_world(), security)
       Classifications.ensure_builtins()
     else
-      seed!()
+      ReviewSeedBoard.load_seed!()
     end
 
     # The starters as the boot stores them (Application.after_start/0).
@@ -233,9 +216,7 @@ defmodule PortfolixirWeb.Browser.WidgetLinksArriveTest do
           Map.get(link, :new, false) == Map.get(context, :new, false),
           do: Map.put(link, :dashboard, Map.fetch!(paths, link.starter))
 
-    # "localhost", the endpoint's configured host, so the LiveView socket's
-    # origin check passes.
-    %{base_url: "http://localhost:#{port}", links: links}
+    %{base_url: base_url, links: links}
   end
 
   # User story (plan L3; D-1, point 4):
@@ -316,7 +297,7 @@ defmodule PortfolixirWeb.Browser.WidgetLinksArriveTest do
       |> Map.put(:attacks, ["label under the top bar"])
     ]
 
-    result = run!(base_url, "attack", victims)
+    result = follow!(base_url, "attack", victims)
     read = Map.new(result["attacks"], &{{&1["attack"], &1["link"], &1["width"]}, &1["problems"]})
 
     IO.puts("widget links attack: #{length(result["attacks"])} cases in #{result["ms"]} ms")
@@ -427,7 +408,7 @@ defmodule PortfolixirWeb.Browser.WidgetLinksArriveTest do
   end
 
   defp assert_arrive(base_url, links) do
-    result = run!(base_url, "walk", links)
+    result = follow!(base_url, "walk", links)
     followed = result["followed"]
 
     IO.puts(
@@ -450,33 +431,14 @@ defmodule PortfolixirWeb.Browser.WidgetLinksArriveTest do
     Enum.find(links, &(&1.name == name and (kind == nil or &1.kind == kind)))
   end
 
-  defp run!(base_url, mode, links) do
+  defp follow!(base_url, mode, links) do
     payload =
       Enum.map(links, fn link ->
         Map.take(link, [:name, :kind, :dashboard, :target, :form, :focus, :beside, :attacks])
       end)
 
-    {output, status} =
-      System.cmd(
-        "node",
-        [@script, Jason.encode!(%{base_url: base_url, mode: mode, links: payload})],
-        stderr_to_stdout: true
-      )
-
-    assert status == 0, "the browser run failed:\n" <> output
-    result = output |> String.split("\n", trim: true) |> List.last() |> Jason.decode!()
+    result = run!(@script, %{base_url: base_url, mode: mode, links: payload})
     assert result["ok"] == true, result["error"] || inspect(result)
     result
-  end
-
-  defp seed! do
-    conflicts = Code.get_compiler_option(:ignore_module_conflict)
-    Code.put_compiler_option(:ignore_module_conflict, true)
-
-    try do
-      capture_io(fn -> Code.eval_file(@seed) end)
-    after
-      Code.put_compiler_option(:ignore_module_conflict, conflicts)
-    end
   end
 end

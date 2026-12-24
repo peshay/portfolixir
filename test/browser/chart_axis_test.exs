@@ -30,13 +30,13 @@ defmodule PortfolixirWeb.Browser.ChartAxisTest do
       tree!: 1
     ]
 
-  import PortfolixirWeb.BrowserWalk, only: [hold_sandbox!: 2, run!: 2, serve!: 0]
+  import PortfolixirWeb.BrowserWalk,
+    only: [assert_answers: 2, hold_sandbox!: 2, locales: 0, run!: 2, serve!: 0]
 
   alias Portfolixir.Actor
   alias Portfolixir.Derived.Memo
   alias Portfolixir.DerivedConfig
   alias Portfolixir.Knowledge
-  alias PortfolixirWeb.PreferenceCookieHelpers
 
   @moduletag :browser
   @moduletag timeout: 180_000
@@ -51,7 +51,7 @@ defmodule PortfolixirWeb.Browser.ChartAxisTest do
     on_exit(&Memo.reset/0)
     DerivedConfig.enable!(lifetimes: [])
 
-    %{found: run!(@script, %{base_url: serve!(), locale: locale(), ids: world!()})}
+    %{found: run!(@script, %{base_url: serve!(), locale: locales()["de"], ids: world!()})}
   end
 
   # User story (#1088, I23; the closing acts of Sprint 19, 27 and 28; board
@@ -67,7 +67,7 @@ defmodule PortfolixirWeb.Browser.ChartAxisTest do
   # - A note's pin is 12 px across in a rim of 1.5 px, its glyph 5 px in its
   #   middle, its count 9 px beside it.
   test "a chart's words keep their size at every width", %{found: found} do
-    assert_answers(found, "sizes", 8)
+    assert_answers(found, "sizes")
   end
 
   # User story (#1088, #1366; board 05-dates-charts ③):
@@ -83,7 +83,7 @@ defmodule PortfolixirWeb.Browser.ChartAxisTest do
   #   they start 4 px into the plot and 3 px above their lines, the top one
   #   level with its own. None is cut off.
   test "a chart's values stand at their lines, none cut off", %{found: found} do
-    assert_answers(found, "places", 6)
+    assert_answers(found, "places")
   end
 
   # User story (the closing act of Sprint 19, judgement (b)):
@@ -95,7 +95,7 @@ defmodule PortfolixirWeb.Browser.ChartAxisTest do
   # - A value's halo is 3 px of the chart's ground, under its glyphs; a
   #   booking's marker has the ground's colour as well.
   test "a halo has the colour it stands on", %{found: found} do
-    assert_answers(found, "halos", 5)
+    assert_answers(found, "halos")
   end
 
   # User story (the closing acts of Sprint 19, finding 1, and 28, ND3; board
@@ -112,13 +112,7 @@ defmodule PortfolixirWeb.Browser.ChartAxisTest do
   #   dark as well, in the drawing and in the picture.
   # - The chart on the page keeps its words' size afterwards.
   test "the exported file shows what the page shows", %{found: found} do
-    assert_answers(found, "file", 7)
-  end
-
-  # A question that measured nothing would find nothing.
-  defp assert_answers(found, question, rows) do
-    assert found[question] == []
-    assert found["rows"][question] == rows
+    assert_answers(found, "file")
   end
 
   # A security with a year and more of quotes, bookings and two notes of
@@ -161,12 +155,5 @@ defmodule PortfolixirWeb.Browser.ChartAxisTest do
     assign!(noted, category!(tree!("Regions"), "Harbour towns"))
 
     %{noted: noted.id, dear: dear.id, quiet: quiet.id}
-  end
-
-  defp locale do
-    "portfolixir_locale"
-    |> PreferenceCookieHelpers.cookie_pair("de")
-    |> String.split("=", parts: 2)
-    |> List.last()
   end
 end
