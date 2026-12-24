@@ -6,7 +6,7 @@ defmodule PortfolixirWeb.Browser.DashboardCrashChartTest do
   # names' size, their room and their overprint are measured here: the test boots the endpoint on a free loopback port,
   # seeds a synthetic crash world and a copy of „Rücksetzer“, and drives
   # Chromium through `dashboard_crash_chart.js`. The names' words against
-  # the crash route: test/portfolixir_web/live/dashboard_crash_chart_widget_test.exs.
+  # the crash route: test/portfolixir_web/dashboard/widgets/crash_chart_test.exs.
   #
   # Excluded from the test job (test/test_helper.exs): run it with
   #

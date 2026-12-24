@@ -15,9 +15,13 @@ A test `use`s a case and imports the functions it needs with `only:`.
 | `open/2`, `settle/1` | `PortfolixirWeb.PageHelpers` | Open a page and wait for its reads; wait again after a click. |
 | `text/1,2,3`, `texts/2,3`, `lines/2`, `squish/1` | `PortfolixirWeb.PageHelpers` | The words a page, an element or markup shows, on one line; of every match; per `<br>` line. |
 | `document/1`, `node!/2`, `attribute/3`, `classes/2` | `PortfolixirWeb.PageHelpers` | The parsed nodes, the one node a selector matches, its attribute and its classes. |
+| `pairs/1` | `PortfolixirWeb.PageHelpers` | The named cells of a table's row, as a narrow tile draws them. |
+| `money/1`, `signed_percent/1` | `PortfolixirWeb.PageHelpers` | A figure the API answers, as a page writes it. |
 | `german/1` | `PortfolixirWeb.PreferenceCookieHelpers` | A `conn` that reads the pages in German. |
 | `put_preference_cookie/3`, `cookie_pair/2`, `remembered/2` | `PortfolixirWeb.PreferenceCookieHelpers` | A remembered choice (view, period, language) sent, and the one a response stores. |
 | `pick_period/2`, `pin_widget_period/3`, `active_period/1` | `PortfolixirWeb.PeriodMenuHelpers` | The period picked in the page's control bar or for one widget. |
+| `open_period_menu/1`, `open_pin_menu/2`, `open_period_dialog/2`, `save_period/2` | `PortfolixirWeb.PeriodMenuHelpers` | The period menu opened from the bar or for one widget, and an own period made or changed in its dialog. |
+| `open_editing/2`, `press/2`, `stored/1`, `journal_count/0` | `PortfolixirWeb.DashboardEditHelpers` | A stored dashboard in its edit mode, a control of it pressed, and what is stored and journaled after. |
 | `item/4,5`, `stacked/1`, `dashboard!/2` | `Portfolixir.DashboardFixtures` | A widget's place in a layout, a layout of widgets one under the other, a stored dashboard. |
 | `overview_at_m!/0`, `overview_until_sprint33!/0` | `Portfolixir.DashboardFixtures` | The Overview as earlier releases stored it. |
 | `load_seed!/0`, `render_board/1` | `PortfolixirWeb.ReviewSeedBoard` | The review seed in the test's database, and the wait for a dashboard drawn over it. |
@@ -30,6 +34,8 @@ A test `use`s a case and imports the functions it needs with `only:`.
 | `resolve/1` | `Portfolixir.Net.FakeResolver` | The name resolver of the test configuration: a `.test` name says which address it has. |
 | **World** | | |
 | `base_world/0,1`, `add_depot/2`, `cash!/2,3`, `depot!/3` | `Portfolixir.WorldFixtures` | A portfolio with a cash account and a depot, and further accounts. |
+| `holding_world!/0` | `Portfolixir.WorldFixtures` | The same with ten shares bought at 100 and quoted at 120 today. |
+| `day/1` | `Portfolixir.WorldFixtures` | Today and some days. |
 | `create_security!/0,1`, `put_quote!/3,4`, `put_quotes!/2`, `put_rate!/3` | `Portfolixir.WorldFixtures` | A security, its closes, an exchange rate. |
 | `deposit!/3,4`, `buy!/2,3`, `sell!/2,3`, `delivery!/5,6`, `split!/3`, `cross_trade!/3` | `Portfolixir.WorldFixtures` | The common bookings, through the ledger. |
 | `book!/3`, `book_cash!/4,5`, `cash_transfer!/5`, `security_transfer!/6`, `split_row!/4`, `deliver_untraded!/4` | `Portfolixir.WorldFixtures` | Any other booking, a booking on the cash account alone, transfers, a split in one portfolio. |
@@ -44,6 +50,7 @@ A test `use`s a case and imports the functions it needs with `only:`.
 | `rss/1`, `serve/1` | `Portfolixir.NewsFixtures` | A feed's body, and the answer to the fetcher. |
 | `label_body/1,2`, `story_of!/1`, `hours_ago/2` | `Portfolixir.NewsFixtures` | A label as a labeller sends it, the story that holds a link, a time before another. |
 | `serve/1`, `block/1`, `hash/1`, `timestamp/1`, `suffix/1` | `Portfolixir.EsploraFixtures` | A synthetic chain behind the chain source's address. |
+| `crash_world!/0`, `manual_window!/3` | `Portfolixir.CrashFixtures` | A crash benchmark with three falls and the securities that fell with it; a window stored by hand. |
 | `synthetic_cycle_coin!/1`, `chain_state!/2`, `recent_shift/1` | `Portfolixir.CycleFixtures` | A coin with halving cycles. |
 | `png/0`, `logo_dir!/0`, `stub_logo_lookup!/1` | `Portfolixir.LogoFixtures` | An image, a folder for logos, the logo lookup answered by a stub. |
 | `put_response/1,2`, `clear_response/0`, `clear_responses/0` | `Portfolixir.Catalog.QuoteSync.Fake`, `Portfolixir.Fx.RateSync.Fake`, `Portfolixir.Catalog.SecuritySearch.Fake` | What the quote source, the rate source and the security search answer. |
@@ -55,6 +62,7 @@ A test `use`s a case and imports the functions it needs with `only:`.
 | `reductions/1` | `Portfolixir.Assertions` | The work a call takes as the VM counts it, for a bound without a clock. |
 | `capture_queries/1` | `Portfolixir.DatabaseProbe` | What a call sent to the database. |
 | `journal_mark/0`, `entries_since/1`, `fingerprint/0` | `Portfolixir.DatabaseProbe` | The journal entries a call wrote; the content of every table, to compare. |
+| `capture_all_queries/1` | `Portfolixir.DatabaseProbe` | The same as `capture_queries/1`, with what the tasks and pages it starts sent. |
 | **Stored past the rules** | | |
 | `store_booking!/3`, `store_close!/3,4`, `store_cash!/2`, `store_depot!/3` | `Portfolixir.StoredRows` | A row an earlier release stored and today's rules refuse. |
 | `overwrite!/2`, `store_past_changeset!/1`, `under_actor!/1` | `Portfolixir.StoredRows` | Any row or field past its changeset, under the actor the journal's guard asks for. |

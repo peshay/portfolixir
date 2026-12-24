@@ -19,6 +19,24 @@ defmodule Portfolixir.DatabaseProbe do
   @spec capture_queries((-> result)) :: {result, [query()]} when result: term()
   def capture_queries(fun) when is_function(fun, 0) do
     test_pid = self()
+    capture(fun, fn -> self() == test_pid end)
+  end
+
+  @doc """
+  As `capture_queries/1`, with the queries of the processes `fun` starts too:
+  a task, a LiveView and its reads. What two of them send at the same time
+  has no order. A page has sent all of its own once it is settled
+  (`PortfolixirWeb.PageHelpers.open/2`).
+  """
+  @spec capture_all_queries((-> result)) :: {result, [query()]} when result: term()
+  def capture_all_queries(fun) when is_function(fun, 0) do
+    test_pid = self()
+    capture(fun, fn -> self() == test_pid or test_pid in Process.get(:"$callers", []) end)
+  end
+
+  # `mine?` is asked in the process that sent the query.
+  defp capture(fun, mine?) do
+    test_pid = self()
     ref = make_ref()
     handler = {__MODULE__, ref}
 
@@ -27,7 +45,7 @@ defmodule Portfolixir.DatabaseProbe do
         handler,
         [:portfolixir, :repo, :query],
         fn _event, _measurements, metadata, _config ->
-          if self() == test_pid, do: send(test_pid, {ref, query(metadata)})
+          if mine?.(), do: send(test_pid, {ref, query(metadata)})
         end,
         nil
       )

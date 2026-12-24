@@ -13,6 +13,7 @@ defmodule Portfolixir.ClassificationsTest do
 
   alias Portfolixir.Catalog
   alias Portfolixir.Classifications
+  alias Portfolixir.Classifications.Classification
 
   # User story:
   # As a portfolio maintainer (and the LLM over MCP),
@@ -576,5 +577,40 @@ defmodule Portfolixir.ClassificationsTest do
     # Ordinary equities are never misread as certificates.
     refute infer("Northern Express Co.") == "express_certificate"
     assert infer("Arbolia Inc.") == "equity"
+  end
+
+  # User story:
+  # As the operator steering by a tree of my own beside the built-in ones,
+  # I want every screen that opens on one tree to open on mine,
+  # so that a plan on it is never missed because the built-ins were there
+  # first.
+  #
+  # Acceptance criteria:
+  # - Each row: the trees in their order, and the default: the first of the
+  #   operator's own, else the asset classes, else the first there is.
+  # - Without a list, the stored trees are asked.
+  test "the default tree is the first of the operator's own, else the asset classes" do
+    built_in = &%Classification{built_in: true, key: &1, name: &1}
+    own = &%Classification{built_in: false, name: &1}
+
+    for {trees, default} <- [
+          {[], nil},
+          {[built_in.("currency"), built_in.("asset_class")], "asset_class"},
+          {[built_in.("currency")], "currency"},
+          {[built_in.("asset_class"), built_in.("currency"), own.("Strategy")], "Strategy"},
+          {[built_in.("asset_class"), own.("Strategy"), own.("Regions")], "Strategy"}
+        ] do
+      chosen = Classifications.default_classification(trees)
+      assert (chosen && chosen.name) == default
+    end
+
+    assert Classifications.default_classification() == nil
+    :ok = Classifications.ensure_builtins()
+    assert Classifications.default_classification().key == "asset_class"
+
+    {:ok, stored} =
+      Classifications.create_classification(Portfolixir.Actor.owner_ui(), %{name: "Strategy"})
+
+    assert Classifications.default_classification().id == stored.id
   end
 end

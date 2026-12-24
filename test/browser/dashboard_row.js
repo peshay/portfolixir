@@ -12,13 +12,14 @@
 // nothing cut inside it (its scroll height is its client height) and no
 // blank band in it (its height is its visible parts' heights, the gaps
 // between them, its padding and its border, within a pixel) — and that the
-// widget after it starts below it. At 1200 px it also checks the S above
-// it keeps its fixed tile (two 7rem rows; since Sprint 34 G1 the grid's
-// row gap is 0).
+// widget after it starts below it, and that it is as wide as the grid. At
+// 1200 px it also checks the S above it keeps its fixed tile (two 7rem
+// rows; since Sprint 34 G1 the grid's row gap is 0).
 //
 // Mode "attack" checks the check: at 1200 px the „Zeile“'s row in the
-// grid's row template set to a fixed 7rem (the „Zeile“ then cut to it), and at 393 px
-// the widget drawn 400 px tall (a blank band); each must be named.
+// grid's row template set to a fixed 7rem (the „Zeile“ then cut to it) and the
+// „Zeile“ over six columns, and at 393 px the widget drawn 400 px tall (a
+// blank band); each must be named.
 //
 // Prints one JSON object on stdout: {"ok": true, ...} or {"ok": false,
 // "error": "..."}; the exit status is 0 either way unless the browser
@@ -63,6 +64,7 @@ async function measure(page) {
     return {
       missing: false,
       height: box.height,
+      narrower: document.querySelector("#dashboard-grid").clientWidth - box.width,
       bottom: box.bottom,
       blank: box.bottom - expected,
       cut: node.scrollHeight - node.clientHeight,
@@ -84,6 +86,7 @@ function check(tag, viewport, m, errors) {
   if (Math.abs(m.blank) > 1) {
     errors.push(tag + ": the „Zeile“ widget is " + m.blank.toFixed(1) + " px taller than its content");
   }
+  if (Math.abs(m.narrower) > 1) errors.push(tag + ": the „Zeile“ widget is " + m.narrower.toFixed(1) + " px narrower than the grid");
   if (!m.after) errors.push(tag + ": the widget after the „Zeile“ is missing");
   else if (m.after.top < m.bottom - 1) errors.push(tag + ": the widget after the „Zeile“ starts above its bottom");
   if (viewport.width >= 1000 && m.before) {
@@ -109,6 +112,7 @@ async function walk(browser, viewport, errors, attack) {
         document
           .querySelector("#dashboard-grid")
           .style.setProperty("--dashboard-rows", "repeat(2, var(--grid-unit)) [unit] 7rem repeat(2, var(--grid-unit)) [unit]");
+        document.querySelector(row).style.setProperty("--widget-w", "6");
       }
       else document.querySelector(row).style.height = "400px";
     }, [ROW, viewport.width >= 1000]);

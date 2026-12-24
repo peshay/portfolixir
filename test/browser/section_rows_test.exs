@@ -24,50 +24,33 @@ defmodule PortfolixirWeb.Browser.SectionRowsTest do
   # counts the dashboards (`Portfolixir.LockTable`).
   use PortfolixirWeb.ConnCase, async: false, group: :dashboards
 
-  import ExUnit.CaptureIO
   import Ecto.Query
 
-  alias Ecto.Adapters.SQL.Sandbox
   alias Portfolixir.Actor
   alias Portfolixir.Dashboards
   alias Portfolixir.Dashboards.Templates
   alias Portfolixir.Repo
+  alias PortfolixirWeb.BrowserWalk
+  alias PortfolixirWeb.ReviewSeedBoard
 
   @moduletag :browser
   @moduletag timeout: 600_000
 
   @script Path.expand("section_rows.js", __DIR__)
-  @seed "priv/demo/finding_surfaces_seed.exs"
 
   setup %{sandbox_owner: owner} do
     # The seed and the walk hold the shared connection for longer than the
-    # sandbox's two-minute ownership timeout: a fresh owner with room for
-    # both replaces the case's.
-    Portfolixir.DataCase.stop_sandbox(owner)
-    long_owner = Sandbox.start_owner!(Repo, shared: true, ownership_timeout: 900_000)
-    on_exit(fn -> Portfolixir.DataCase.stop_sandbox(long_owner) end)
-
-    server =
-      PortfolixirWeb.TestListener.start!(
-        {Bandit,
-         plug: PortfolixirWeb.Endpoint,
-         scheme: :http,
-         ip: {127, 0, 0, 1},
-         port: 0,
-         startup_log: false}
-      )
-
-    {:ok, {_ip, port}} = ThousandIsland.listener_info(server)
-    seed!()
+    # sandbox's two-minute ownership timeout.
+    BrowserWalk.hold_sandbox!(owner, 900_000)
+    base_url = BrowserWalk.serve!()
+    ReviewSeedBoard.load_seed!()
     # „Überblick“ stored first, so `/` opens it, as „Anpassen“ stores it;
     # the other four starters after it, as the boot stores them.
     {:ok, _overview} = Dashboards.copy_template(Actor.owner_ui(), "overview", %{})
     sections = section_starters!()
 
-    # "localhost", the endpoint's configured host, so the LiveView socket's
-    # origin check passes.
     %{
-      base_url: "http://localhost:#{port}",
+      base_url: base_url,
       # Each starter's address by its key: an attack walks only the
       # starter that holds its victim (the walks walk every one), so the
       # browser job keeps inside its time limit (Sprint 41 closing act).
@@ -141,28 +124,43 @@ defmodule PortfolixirWeb.Browser.SectionRowsTest do
 
   # User story (Sprint 41 closing act, design critic, finding 3):
   # As the operator reading „Allokation“'s rows on a phone,
-  # I want no line left of a row's drift or of the strip's „Drift“,
-  # so that a row shows no seam of a pinned column it does not have.
+  # I want no line left of a row's drift or of the strip's „Drift“, and the
+  # table's head still there for its sort controls and its ⓘ,
+  # so that a row shows no seam of a pinned column it does not have and the
+  # phone offers what the desk offers.
   #
   # Acceptance criteria:
   # - At 393 px, on the four section starters, „Wertentwicklung“ at both
   #   levels and the flat worklist: no visible cell of a row-form table,
   #   and no cell of its strip of controls, draws a box shadow or is
   #   sticky.
-  # - The walk names how many cells it read; an inset line drawn left of
-  #   every lead is named (the walk's own check).
-  test "a row draws no pinned column's seam", %{
+  # - On the same pages every column head of a row-form table stays in the
+  #   page for a screen reader (hidden from sight only, never dropped), and
+  #   one that holds a control (a sort control, the drift's ⓘ) is seen with
+  #   it.
+  # - The walk names how many cells and heads it read, and how many of the
+  #   heads hold a control; it read a table of each value of `data-rows`,
+  #   „Positionen“ in eleven columns included. An inset line drawn left of
+  #   every lead, a head dropped and a strip hidden from sight are named (the
+  #   walk's own check).
+  test "a row draws no pinned column's seam and keeps its table's head", %{
     base_url: base_url,
     sections: sections,
     starter: starter
   } do
-    result = run!(base_url, "seams", sections)
+    result = run!(base_url, "seams", sections ++ [all_columns(starter["holdings"])])
     assert result["ok"] == true, result["error"] || inspect(result)
     assert result["measured"]["cells"] > 0
+    assert result["measured"]["heads"] > result["measured"]["controls"]
+    # The drift's ⓘ and the flat worklist's three sort controls.
+    assert result["measured"]["controls"] >= 4, inspect(result)
+    assert Enum.sort(result["measured"]["rows"]) == ["", "wide", "wider"]
 
     attack = run!(base_url, "seams_attack", [starter["allocation_targets"]])
     assert attack["ok"] == false, inspect(attack)
     assert Enum.any?(attack["errors"], &(&1 =~ "draws a seam")), attack["error"]
+    assert Enum.any?(attack["errors"], &(&1 =~ "is gone for a screen reader")), attack["error"]
+    assert Enum.any?(attack["errors"], &(&1 =~ "holds a control nobody sees")), attack["error"]
   end
 
   # User story (Sprint 41 closing act, design critic, finding 4):
@@ -251,12 +249,13 @@ defmodule PortfolixirWeb.Browser.SectionRowsTest do
   end
 
   # User story (Sprint 41 closing act, design critic, smaller findings c
-  # and d):
-  # As the operator reading „Bitcoin-Zyklus“ and „Allokation“,
-  # I want the cycle's security drawn as a link and the allocation's
-  # switch under its title on a phone,
-  # so that the one way to the security reads as one, and the section's
-  # switch stands where every section's does (board 02, rule 4).
+  # and d; Sprint 42 closing act, lens 4 F5):
+  # As the operator reading „Bitcoin-Zyklus“, „Allokation“ and „Steuern“,
+  # I want the cycle's security drawn as a link, the allocation's switch
+  # under its title on a phone and a lone taxpayer pale,
+  # so that the one way to the security reads as one, the section's
+  # switch stands where every section's does (board 02, rule 4), and the
+  # accent marks the one choice there is, the tax year.
   #
   # Acceptance criteria:
   # - At 1200 and 393 px, on „Überblick“ and its full size of
@@ -264,40 +263,32 @@ defmodule PortfolixirWeb.Browser.SectionRowsTest do
   #   underline, as `.link-button`.
   # - At 393 px, on the allocation starter, the switch's first part starts
   #   within 1 px of the title's left edge.
-  # - The walk names how many it read; a link without its underline and a
-  #   switch set at the right are named (the walk's own check).
-  test "the cycle's security reads as a link, the allocation's switch starts under its title", %{
-    base_url: base_url,
-    sections: sections,
-    starter: starter
-  } do
+  # - At both, on the taxes' starter, the only taxpayer of both sections
+  #   has not the pressed year's ground.
+  # - The walk names how many it read; a link without its underline, a
+  #   switch set at the right and a lone taxpayer in the accent are named
+  #   (the walk's own check).
+  test "the cycle's link, the allocation's switch and a lone taxpayer are drawn as what they are",
+       %{base_url: base_url, sections: sections, starter: starter} do
     entries = ["/", "/?full=bitcoin_cycle" | sections]
     result = run!(base_url, "lines", entries)
     assert result["ok"] == true, result["error"] || inspect(result)
 
     attack =
-      run!(base_url, "lines_attack", ["/?full=bitcoin_cycle", starter["allocation_targets"]])
+      run!(base_url, "lines_attack", [
+        "/?full=bitcoin_cycle",
+        starter["allocation_targets"],
+        starter["taxes"]
+      ])
 
     assert attack["ok"] == false, inspect(attack)
     assert Enum.any?(attack["errors"], &(&1 =~ "not drawn as an inline link")), attack["error"]
     assert Enum.any?(attack["errors"], &(&1 =~ "px right of its title")), attack["error"]
+    assert Enum.any?(attack["errors"], &(&1 =~ "drawn as the pressed year is")), attack["error"]
   end
 
-  defp run!(base_url, mode, entries) do
-    {output, status} =
-      System.cmd(
-        "node",
-        [@script, Jason.encode!(%{base_url: base_url, mode: mode, entries: entries})],
-        stderr_to_stdout: true
-      )
-
-    assert status == 0, "the browser run failed:\n" <> output
-
-    output
-    |> String.split("\n", trim: true)
-    |> List.last()
-    |> Jason.decode!()
-  end
+  defp run!(base_url, mode, entries),
+    do: BrowserWalk.run!(@script, %{base_url: base_url, mode: mode, entries: entries})
 
   # A starter's address; „Bestände“ with a benchmark chosen, as the
   # sections' walk reads it.
@@ -347,6 +338,22 @@ defmodule PortfolixirWeb.Browser.SectionRowsTest do
     end
   end
 
+  # „Positionen“ on „Bestände“ with every column picked. The browser keeps
+  # the pick, so this entry comes last.
+  defp all_columns(path) do
+    %{
+      path: path,
+      label: path <> "#columns",
+      clicks:
+        ["#dashboard-positions-column-toggle"] ++
+          for(
+            column <- ~w(isin wkn currency avg_cost latest_price market_value
+                         unrealized_pnl_abs unrealized_pnl_pct),
+            do: "#dashboard-positions-column-form input[value='#{column}']"
+          ) ++ ["#dashboard-positions-column-picker [data-role='column-picker-close']"]
+    }
+  end
+
   # „Allokation & Ziele“ with its flat worklist.
   defp allocation_flat(sections) do
     {_key, allocation} = List.keyfind(sections, "allocation_targets", 0)
@@ -365,17 +372,6 @@ defmodule PortfolixirWeb.Browser.SectionRowsTest do
     for template <- Templates.starters(), template.key != "overview" do
       {:ok, dashboard} = Dashboards.copy_template(Actor.owner_ui(), template.key, %{})
       {template.key, dashboard}
-    end
-  end
-
-  defp seed! do
-    conflicts = Code.get_compiler_option(:ignore_module_conflict)
-    Code.put_compiler_option(:ignore_module_conflict, true)
-
-    try do
-      capture_io(fn -> Code.eval_file(@seed) end)
-    after
-      Code.put_compiler_option(:ignore_module_conflict, conflicts)
     end
   end
 end

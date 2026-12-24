@@ -1,318 +1,270 @@
 defmodule PortfolixirWeb.DashboardTradesCardTest do
-  use PortfolixirWeb.ConnCase
+  # „Verkaufsrückblick“, alone on the dashboard `/` opens: what it draws of
+  # the newest closed trades, what it says of a sale it leaves out, and what
+  # it reads. Which trades those are, in which order and at which rate, is
+  # test/portfolixir/portfolios/realized_gains_newest_test.exs; the sales no
+  # rate can convert are unconvertible_trade_live_test.exs, a trade on no cost
+  # zero_cost_basis_screens_test.exs, the widget's footer at each size
+  # dashboard_anatomy_kinds_test.exs.
+  # group: :dashboards -- every test stores a dashboard, and a create takes
+  # the count lock (`Portfolixir.LockTable` row 30).
+  use PortfolixirWeb.ConnCase, async: true, group: :dashboards
 
   import Phoenix.LiveViewTest
+  import Portfolixir.DashboardFixtures, only: [dashboard!: 2, stacked: 1]
+  import Portfolixir.DatabaseProbe, only: [capture_all_queries: 1]
 
-  alias Portfolixir.Fx
-  alias Portfolixir.WorldFixtures
+  import Portfolixir.WorldFixtures,
+    only: [
+      add_depot: 2,
+      base_world: 0,
+      buy!: 3,
+      create_security!: 1,
+      deliver_untraded!: 4,
+      deposit!: 3,
+      put_rate!: 3,
+      sell!: 3
+    ]
 
-  # User story (#984 rescoped, Sprint 17 T2; board G1, variant A picked;
-  # UX-DR2 amended 2026-10-01 with a fifth block):
-  # As a local portfolio maintainer landing on the Overview,
-  # I want the last five closed trades there, each with its result and its
-  # return — per year from 365 days of holding, over the whole holding
-  # period below — and a way to all of them,
-  # so that "was the trade worth it" is answered where I look, without two
-  # levels of navigation.
+  import PortfolixirWeb.ConnCase, only: [api_data: 1]
+
+  import PortfolixirWeb.PageHelpers,
+    only: [attribute: 3, document: 1, lines: 2, open: 2, settle: 1, text: 2, text: 3, texts: 2]
+
+  import PortfolixirWeb.PreferenceCookieHelpers, only: [german: 1]
+
+  alias PortfolixirWeb.Format
+
+  @card "#dashboard-trades"
+  @head "#dashboard-trades .widget__head h2"
+  @trade "#dashboard-trades [data-role='closed-trade']"
+  @basis "#dashboard-trades [data-role='trades-card-basis']"
+
+  setup do
+    dashboard!("Sales", stacked([{"sale_review", "L"}]))
+    :ok
+  end
+
+  # A security bought and sold again, ten of it.
+  defp trade!(world, name, {bought, buy_price}, {sold, sell_price}) do
+    security = create_security!(name: name, ticker: nil)
+    buy!(world, security, quantity: "10", price: buy_price, date: bought)
+    sell!(world, security, quantity: "10", price: sell_price, date: sold)
+  end
+
+  # Six closed trades: two held for two years, four short ones, of which the
+  # oldest close is the one the widget leaves out.
+  defp six_trades! do
+    world = base_world()
+    deposit!(world, "100000", ~D[2023-01-02])
+    trade!(world, "Oldest Close Co", {~D[2023-02-01], "10"}, {~D[2023-03-01], "11"})
+    trade!(world, "Slowfade Materials", {~D[2023-06-01], "100"}, {~D[2025-05-31], "64"})
+    trade!(world, "Longhold Industries", {~D[2024-01-02], "100"}, {~D[2026-01-01], "144"})
+    trade!(world, "Quickturn Retail", {~D[2026-02-01], "50"}, {~D[2026-03-03], "45"})
+    trade!(world, "Second Short Co", {~D[2026-03-01], "10"}, {~D[2026-04-01], "12"})
+    trade!(world, "Flatline Co", {~D[2026-04-01], "10"}, {~D[2026-05-01], "10"})
+    world
+  end
+
+  # User story (#984, board G1 pick A; #1171; #1351 I1; #1030):
+  # As the operator landing on the Overview,
+  # I want the five trades closed last, each with its result and its return,
+  # in my language,
+  # so that „was the trade worth it“ is answered where I look, with the
+  # figures the agent reads.
   #
   # Acceptance criteria:
-  # - A "Closed trades" card (since Sprint 31 the widget "Sale review")
-  #   sits under the KPI strip, after "Off target" in the template's order;
-  #   since Sprint 41 F4 its footer links nowhere else (its "All trades →"
-  #   to /cashflow?tab=realized went: "Vergrößern" opens the full size).
-  # - Its basis line says it shows the most recently closed (counted), the result
-  #   currency, and that it covers every depot whatever the view.
-  # - At most five rows, newest close first, each linking to its security's
-  #   Trades tab: the name over "sold <date> · <days>", the signed result in
-  #   the base currency over "+x% p. a." from 365 days, else "+y% total".
-  # - The card lists results, not activity: no booking kind, no buy.
+  # - Newest close first, each linked to its security's trades: the name, the
+  #   day it was sold and the days held, the signed result in the base
+  #   currency, and the return, per year from 365 days on and over the whole
+  #   holding period below. Result and return each wear their sign's colour.
+  # - The rows and their figures are those of GET /api/v1/realized_gains.
+  # - The ⓘ names both limits of „p. a.“, then what the list is.
+  test "the five newest closed trades, as the route answers them", %{conn: conn} do
+    six_trades!()
 
-  # Six closed trades: two held 730 days (+20 % and -20 % a year), four short
-  # ones closing later, the oldest close of all (Oldest Close Co) is the one
-  # the card leaves out.
-  defp seed! do
-    world = WorldFixtures.base_world(name: "Card", cash_name: "Giro", depot_name: "Depot")
-    WorldFixtures.deposit!(world, "100000", ~D[2023-01-02])
+    rows = [
+      {"is-flat", "Flatline Co sold 2026-05-01 · 30 days 0.00 EUR 0.0% total",
+       "Flatline Co verkauft 01.05.2026 · 30 Tage 0,00 EUR 0,0% gesamt"},
+      {"is-positive", "Second Short Co sold 2026-04-01 · 31 days +20.00 EUR +20.0% total",
+       "Second Short Co verkauft 01.04.2026 · 31 Tage +20,00 EUR +20,0% gesamt"},
+      {"is-negative", "Quickturn Retail sold 2026-03-03 · 30 days -50.00 EUR -10.0% total",
+       "Quickturn Retail verkauft 03.03.2026 · 30 Tage -50,00 EUR -10,0% gesamt"},
+      {"is-positive", "Longhold Industries sold 2026-01-01 · 730 days +440.00 EUR +20.0% p. a.",
+       "Longhold Industries verkauft 01.01.2026 · 730 Tage +440,00 EUR +20,0% p. a."},
+      {"is-negative", "Slowfade Materials sold 2025-05-31 · 730 days -360.00 EUR -20.0% p. a.",
+       "Slowfade Materials verkauft 31.05.2025 · 730 Tage -360,00 EUR -20,0% p. a."}
+    ]
 
-    trade = fn name, buy_date, sell_date, buy_price, sell_price ->
-      security = WorldFixtures.create_security!(name: name, ticker: nil)
-      WorldFixtures.buy!(world, security, quantity: "10", price: buy_price, date: buy_date)
-      WorldFixtures.sell!(world, security, quantity: "10", price: sell_price, date: sell_date)
-      security
-    end
+    english = open(conn, "/")
+    assert text(english, @head) == "Sale review"
+    assert texts(english, @trade) == for({_sign, row, _de} <- rows, do: row)
 
-    %{
-      oldest: trade.("Oldest Close Co", ~D[2023-02-01], ~D[2023-03-01], "10", "11"),
-      fade: trade.("Slowfade Materials", ~D[2023-06-01], ~D[2025-05-31], "100", "64"),
-      long: trade.("Longhold Industries", ~D[2024-01-02], ~D[2026-01-01], "100", "144"),
-      quick: trade.("Quickturn Retail", ~D[2026-02-01], ~D[2026-03-03], "50", "45"),
-      second: trade.("Second Short Co", ~D[2026-03-01], ~D[2026-04-01], "10", "12"),
-      third: trade.("Third Short Co", ~D[2026-04-01], ~D[2026-05-01], "10", "10.5")
-    }
-  end
+    signs =
+      for row <- english |> document() |> Floki.find(@trade),
+          do: row |> Floki.find("[class^='is-']") |> Floki.attribute("class")
 
-  defp text(nodes),
-    do: nodes |> Floki.text(sep: " ") |> String.replace(~r/\s+/, " ") |> String.trim()
+    assert signs == for({sign, _row, _de} <- rows, do: [sign, sign])
 
-  defp document(view), do: view |> render() |> Floki.parse_document!()
+    report = api_data("/api/v1/realized_gains")
 
-  # The security's name: the name slot's own text, before its sub-line.
-  defp row_name(row) do
-    [{_tag, _attrs, [name | _sub]}] = Floki.find(row, ".attention-name")
-    String.trim(name)
-  end
+    assert drawn(english) ==
+             for(
+               trade <- Enum.take(report["trades"], 5),
+               return = trade["annualized_return"] || trade["realized_pnl_pct"],
+               do:
+                 {"/securities/#{trade["security_id"]}?tab=trades",
+                  Format.signed_decimal(Decimal.new(trade["realized_base"]), 2),
+                  report["base_currency"], Format.signed_percent(Decimal.new(return)) <> "%"}
+             )
 
-  defp card_row(doc, name),
-    do:
-      doc
-      |> Floki.find("#dashboard-trades [data-role='closed-trade']")
-      |> Enum.find(&(text(&1) =~ name))
+    tip = @card <> " .widget__head [data-role='section-info'] p[role='tooltip']"
 
-  # Sprint 31 D3 (ADR-0062 §4, §12): the card is the widget
-  # „Verkaufsrückblick“; the template „Überblick“ places it after the
-  # value (row 1) and „Abseits des Ziels“ (row 1), and its link to every
-  # trade stands in the widget's footer.
-  test "the Overview lists the last five closed trades under the KPI strip", %{conn: conn} do
-    %{long: long, quick: quick} = seed!()
-
-    {:ok, view, _html} = live(conn, "/")
-    render_async(view)
-    html = render(view)
-    doc = Floki.parse_document!(html)
-
-    {strip_at, _} = :binary.match(html, ~s(id="dashboard-wealth"))
-    {card_at, _} = :binary.match(html, ~s(id="dashboard-trades"))
-    {attention_at, _} = :binary.match(html, ~s(id="dashboard-attention"))
-    assert strip_at < attention_at and attention_at < card_at
-
-    assert text(Floki.find(doc, "#dashboard-trades h2")) == "Sale review"
-
-    assert Floki.find(doc, "#dashboard-trades .widget__foot a") == []
-
-    basis = text(Floki.find(doc, "#dashboard-trades [data-role='trades-card-basis']"))
-    assert basis =~ "The 5 most recently closed"
-    assert basis =~ "result in EUR"
-    assert basis =~ "every depot, whatever the view"
-
-    # I1 (#1351, board ux-design-2026-11-01-sprint22/01-i1 ①): the p. a.
-    # rule is a method clause, in the ⓘ beside the heading.
-    assert text(Floki.find(doc, "#dashboard-trades .section-title [data-role='section-info'] p")) =~
-             "p. a. only from 365 days of holding"
-
-    rows = Floki.find(doc, "#dashboard-trades [data-role='closed-trade']")
-    assert length(rows) == 5
-
-    assert Enum.map(rows, &row_name/1) == [
-             "Third Short Co",
-             "Second Short Co",
-             "Quickturn Retail",
-             "Longhold Industries",
-             "Slowfade Materials"
-           ]
-
-    refute Floki.text(Floki.find(doc, "#dashboard-trades")) =~ "Oldest Close Co"
-
-    long_row = card_row(doc, "Longhold Industries")
-    assert Floki.attribute(long_row, "href") == ["/securities/#{long.id}?tab=trades"]
-
-    assert text(Floki.find(long_row, ".attention-name .attention-item__sub")) ==
-             "sold 2026-01-01 · 730 days"
-
-    assert text(Floki.find(long_row, ".num .is-positive") |> Enum.take(1)) == "+440.00"
-    assert text(Floki.find(long_row, ".num .attention-item__sub")) == "+20.0% p. a."
-
-    quick_row = card_row(doc, "Quickturn Retail")
-    assert Floki.attribute(quick_row, "href") == ["/securities/#{quick.id}?tab=trades"]
-    assert text(Floki.find(quick_row, ".num .is-negative") |> Enum.take(1)) == "-50.00"
-    assert text(Floki.find(quick_row, ".num .attention-item__sub")) == "-10.0% total"
-
-    fade_row = card_row(doc, "Slowfade Materials")
-    assert text(Floki.find(fade_row, ".num .attention-item__sub")) == "-20.0% p. a."
-  end
-
-  # Acceptance criteria (UX-DR20; board G1, the card while it computes):
-  # - While the trades compute, the card keeps its head and shows the block
-  #   skeleton, aria-busy, with no cue word.
-  # - With no sell booked the card is absent from the first paint on: no
-  #   placeholder for a card that cannot appear.
-  test "the card pends with the block skeleton, and is absent without a sell", %{conn: conn} do
-    seed!()
-    {:ok, view, html} = live(conn, "/")
-    doc = Floki.parse_document!(html)
-
-    assert text(Floki.find(doc, "#dashboard-trades h2")) == "Sale review"
-    assert [skeleton] = Floki.find(doc, "#dashboard-trades p.section-skeleton")
-    assert Floki.attribute(skeleton, "aria-busy") == ["true"]
-    assert Floki.find(doc, "#dashboard-trades [data-role='closed-trade']") == []
-
-    # The reads settle before the test ends, so no task outlives its owner.
-    render_async(view)
-    assert has_element?(view, "#dashboard-trades [data-role='closed-trade']")
-  end
-
-  # Sprint 31 D4 (a widget is always drawn): without a closed trade the
-  # widget keeps its place and says so in one quiet line.
-  test "without a closed trade the widget says so instead of a list", %{conn: conn} do
-    world = WorldFixtures.base_world(name: "No Sells", cash_name: "Giro", depot_name: "Depot")
-    held = WorldFixtures.create_security!(name: "Held Co", ticker: "HLD")
-    WorldFixtures.deposit!(world, "1000", ~D[2026-01-02])
-    WorldFixtures.buy!(world, held, quantity: "1", price: "100", date: ~D[2026-01-05])
-
-    {:ok, view, html} = live(conn, "/")
-    assert html =~ ~s(data-role="trades-card-empty")
-    render_async(view)
-
-    assert has_element?(
-             view,
-             "#dashboard-trades [data-role='trades-card-empty']",
-             "No closed sales booked yet."
-           )
-
-    refute has_element?(view, "#dashboard-trades [data-role='closed-trade']")
-  end
-
-  # Acceptance criteria (UX-DR25 on the card; board G1, the exclusion state):
-  # - A sale whose close-date rate is not stored is named on the card in an
-  #   attention note, which points to the backfill under "Trades" in Cash flow.
-  test "a sale the rates cannot convert is named on the card", %{conn: conn} do
-    world = WorldFixtures.base_world(name: "Fx Card", cash_name: "Giro", depot_name: "Depot")
-    euro = WorldFixtures.create_security!(name: "Euro Co", ticker: "EUC")
-    WorldFixtures.buy!(world, euro, quantity: "1", price: "100", date: ~D[2026-01-05])
-    WorldFixtures.sell!(world, euro, quantity: "1", price: "110", date: ~D[2026-02-05])
-
-    pound = WorldFixtures.create_security!(name: "Pound Co", ticker: "PDC", currency: "GBP")
-
-    gbp =
-      Map.merge(
-        world,
-        WorldFixtures.add_depot(world.portfolio,
-          currency: "GBP",
-          cash_name: "GBP Cash",
-          depot_name: "GBP Depot"
-        )
-      )
-
-    WorldFixtures.buy!(gbp, pound,
-      quantity: "2",
-      price: "10",
-      date: ~D[2026-01-09],
-      currency: "GBP"
-    )
-
-    WorldFixtures.sell!(gbp, pound,
-      quantity: "2",
-      price: "30",
-      date: ~D[2026-02-20],
-      currency: "GBP"
-    )
-
-    {:ok, _} =
-      Fx.upsert_many([
-        %{
-          base_currency: "EUR",
-          quote_currency: "GBP",
-          date: ~D[2026-03-01],
-          rate: "0.85",
-          source: "manual"
-        }
-      ])
-
-    {:ok, view, _html} = live(conn, "/")
-    render_async(view)
-
-    note = view |> element("#dashboard-trades [data-role='trades-card-excluded']") |> render()
-    assert note =~ "Attention"
-
-    assert note =~
-             "1 sale with no stored rate on its close date is left out of the trades: Pound Co."
-
-    assert note =~ "under “Trades” in Cash flow"
-    assert has_element?(view, "#dashboard-trades [data-role='closed-trade']", "Euro Co")
-
-    # One trade: the basis line counts what the card shows (closing act γ
-    # n3), and in German the missing rate is an exchange rate (γ n4).
-    assert view |> element("#dashboard-trades [data-role='trades-card-basis']") |> render() =~
-             "The most recently closed ·"
-
-    {:ok, de_view, _html} = live(conn, "/?locale=de")
-    render_async(de_view)
-
-    assert de_view |> element("#dashboard-trades [data-role='trades-card-basis']") |> render() =~
-             "Der zuletzt abgeschlossene ·"
-
-    assert de_view |> element("#dashboard-trades [data-role='trades-card-excluded']") |> render() =~
-             "1 Verkauf ohne gespeicherten Wechselkurs an seinem Schlussdatum fehlt bei den Trades: Pound Co. Das Nachladen der Wechselkurse steht unter „Trades“ im Cashflow."
-  end
-
-  test "the card is German where the page is", %{conn: conn} do
-    seed!()
-
-    {:ok, view, _html} = live(conn, "/?locale=de")
-    render_async(view)
-    doc = document(view)
-
-    assert text(Floki.find(doc, "#dashboard-trades h2")) == "Verkaufsrückblick"
-    assert Floki.find(doc, "#dashboard-trades .widget__foot a") == []
-
-    basis = text(Floki.find(doc, "#dashboard-trades [data-role='trades-card-basis']"))
-    assert basis =~ "Die 5 zuletzt abgeschlossenen"
-    assert basis =~ "unabhängig von der Ansicht"
-
-    long_row = card_row(doc, "Longhold Industries")
-
-    assert text(Floki.find(long_row, ".attention-name .attention-item__sub")) ==
-             "verkauft 01.01.2026 · 730 Tage"
-
-    assert text(Floki.find(long_row, ".num .attention-item__sub")) == "+20,0% p. a."
-
-    assert text(Floki.find(card_row(doc, "Quickturn Retail"), ".num .attention-item__sub")) ==
-             "-10,0% gesamt"
-  end
-
-  # User story (#1171, Sprint 21 γ1; board 01 ⑤, before/after): As the
-  # operator reading the Overview's closed-trades card, I want its basis line
-  # to name both limits of "p. a." — 365 days of holding and a rate that
-  # solves the flows — as the Trades facet and the security's Trades tab do,
-  # so that a trade held 604 days that reads "-100,0% gesamt" is the card
-  # keeping its rule, not breaking it.
-  #
-  # Acceptance criteria (amended by I1, #1351, board
-  # ux-design-2026-11-01-sprint22/01-i1 ①: the p. a. rule is a method
-  # clause and sits in the ⓘ beside the card's heading):
-  # - The basis line reads, word for word, "Die 5 zuletzt abgeschlossenen ·
-  #   Ergebnis in EUR · FIFO über alle Depots, unabhängig von der Ansicht".
-  # - The heading's ⓘ reads "p. a. erst ab 365 Tagen Haltedauer und nur, wo
-  #   ein Zinssatz die Zahlungen löst" — the facet's clause, word for word
-  #   (since Sprint 32 L2 the basis line follows it there);
-  #   in English "p. a. only from 365 days of holding and only where a rate
-  #   solves the flows".
-  test "the card names both limits of p. a., as the facet does", %{conn: conn} do
-    seed!()
-
-    {:ok, view, _html} = live(conn, "/")
-    render_async(view)
-
-    tip = "#dashboard-trades .section-title [data-role='section-info'] p[role='tooltip']"
-
-    assert text(Floki.find(document(view), "#dashboard-trades [data-role='trades-card-basis']")) ==
+    assert lines(english, tip) == [
+             "p. a. only from 365 days of holding and only where a rate solves the flows",
              "The 5 most recently closed · result in EUR · FIFO across every depot, " <>
                "whatever the view"
+           ]
 
-    # Since Sprint 32 L2 (board 07 ① 2) the basis line stands in the ⓘ
-    # too, after the p. a. clause.
-    assert text(Floki.find(document(view), tip)) =~
-             "p. a. only from 365 days of holding and only where a rate solves the flows"
+    de_view = conn |> german() |> open("/")
+    assert text(de_view, @head) == "Verkaufsrückblick"
+    assert texts(de_view, @trade) == for({_sign, _row, de} <- rows, do: de)
 
-    {:ok, de_view, _html} = live(conn, "/?locale=de")
-    render_async(de_view)
-
-    assert text(
-             Floki.find(document(de_view), "#dashboard-trades [data-role='trades-card-basis']")
-           ) ==
+    assert lines(de_view, tip) == [
+             "p. a. erst ab 365 Tagen Haltedauer und nur, wo ein Zinssatz die Zahlungen löst",
              "Die 5 zuletzt abgeschlossenen · Ergebnis in EUR · FIFO über alle Depots, " <>
                "unabhängig von der Ansicht"
+           ]
+  end
 
-    assert text(Floki.find(document(de_view), tip)) =~
-             "p. a. erst ab 365 Tagen Haltedauer und nur, wo ein Zinssatz die Zahlungen löst"
+  # Each row's link, result, currency and return.
+  defp drawn(view) do
+    for row <- view |> document() |> Floki.find(@trade) do
+      [amount, return] = texts(row, "[class^='is-']")
+      {attribute(row, "a", "href"), amount, text(row, ".value-suffix"), return}
+    end
+  end
+
+  # User story (UX-DR20; Sprint 31 D4, a widget is always drawn):
+  # As the operator who has closed no trade yet,
+  # I want the widget to say so, from the first paint on where nothing was
+  # sold,
+  # so that no placeholder stands for a list that cannot come.
+  #
+  # Acceptance criteria:
+  # - With no sale booked the quiet line stands before the read lands and
+  #   after it.
+  # - A sale of shares that were delivered in closes no trade: under its
+  #   title the widget waits on a busy placeholder, then says the same.
+  test "without a closed trade a quiet line stands in the list's place", %{conn: conn} do
+    world = base_world()
+    held = create_security!(name: "Held Co", ticker: nil)
+    deposit!(world, "1000", ~D[2026-01-02])
+    buy!(world, held, quantity: "1", price: "100", date: ~D[2026-01-05])
+
+    empty = @card <> " [data-role='trades-card-empty']"
+    {:ok, view, first_paint} = live(conn, "/")
+    assert text(first_paint, empty) == "No closed sales booked yet."
+    assert text(settle(view), empty) == "No closed sales booked yet."
+    refute has_element?(view, @trade)
+
+    delivered = create_security!(name: "Delivered Co", ticker: nil)
+    deliver_untraded!(world, delivered, "5", date: ~D[2026-01-10])
+    sell!(world, delivered, quantity: "5", price: "20", date: ~D[2026-02-02])
+
+    {:ok, view, first_paint} = live(conn, "/")
+    assert texts(first_paint, empty) == []
+    assert text(first_paint, @head) == "Sale review"
+    assert attribute(first_paint, @card <> " .section-skeleton", "aria-busy") == "true"
+    assert text(settle(view), empty) == "No closed sales booked yet."
+    refute has_element?(view, @trade)
+  end
+
+  # User story (#984, UX-DR25; #1320):
+  # As the operator whose sale in another currency has no rate on its day,
+  # I want the widget to name it and say where the rate is loaded, two of one
+  # name told apart,
+  # so that no sale is missing without a word, or named for another.
+  #
+  # Acceptance criteria:
+  # - One sale left out and one trade listed: note and ⓘ speak of one; a rate
+  #   of a later day does not convert it.
+  # - Two more sales, of securities with one name: the note counts three and
+  #   names each once, the two each with its ISIN, by id.
+  test "a sale without a rate is left out and named, twins apart", %{conn: conn} do
+    world = base_world()
+
+    pounds =
+      Map.merge(
+        world,
+        add_depot(world.portfolio, currency: "GBP", cash_name: "GBP Cash", depot_name: "GBP")
+      )
+
+    in_pounds! = fn attrs ->
+      security = create_security!([ticker: nil, currency: "GBP"] ++ attrs)
+      buy!(pounds, security, quantity: "2", price: "10", date: ~D[2026-01-09], currency: "GBP")
+      sell!(pounds, security, quantity: "2", price: "30", date: ~D[2026-02-20], currency: "GBP")
+    end
+
+    trade!(world, "Euro Co", {~D[2026-01-05], "100"}, {~D[2026-02-05], "110"})
+    in_pounds!.(name: "Pound Co")
+    put_rate!("GBP", ~D[2026-02-24], "0.85")
+
+    note = @card <> " [data-role='trades-card-excluded'] .data-note__text"
+    view = open(conn, "/")
+
+    assert text(view, note, sep: "") ==
+             "1 sale with no stored rate on its close date is left out of the trades: " <>
+               "Pound Co. The rate backfill is under “Trades” in Cash flow."
+
+    assert text(view, @basis) ==
+             "The most recently closed · result in EUR · FIFO across every depot, " <>
+               "whatever the view"
+
+    assert ["Euro Co sold " <> _rest] = texts(view, @trade)
+
+    de_view = conn |> german() |> open("/")
+
+    assert text(de_view, note, sep: "") ==
+             "1 Verkauf ohne gespeicherten Wechselkurs an seinem Schlussdatum fehlt bei den " <>
+               "Trades: Pound Co. Das Nachladen der Wechselkurse steht unter „Trades“ im Cashflow."
+
+    assert text(de_view, @basis) ==
+             "Der zuletzt abgeschlossene · Ergebnis in EUR · FIFO über alle Depots, " <>
+               "unabhängig von der Ansicht"
+
+    for isin <- ~w(GB0000000102 GB0000000101),
+        do: in_pounds!.(name: "Twin Pound plc", isin: isin)
+
+    assert conn |> open("/") |> text(note, sep: "") ==
+             "3 sales with no stored rate on their close dates are left out of the trades: " <>
+               "Pound Co, Twin Pound plc · ISIN GB0000000102, Twin Pound plc · ISIN " <>
+               "GB0000000101. The rate backfill is under “Trades” in Cash flow."
+  end
+
+  # User story (#1030):
+  # As the operator whose Overview is the landing page,
+  # I want the widget to read only what it shows,
+  # so that it does not cost more with every security I ever sold.
+  #
+  # Acceptance criteria:
+  # - With six more securities sold the page asks for bookings as often as
+  #   before. (Its closes are not counted: the page's total reads those of
+  #   every security ever held, whatever the dashboard shows.)
+  test "the bookings are read as often however many securities were sold", %{conn: conn} do
+    world = six_trades!()
+
+    reads = fn ->
+      {_view, queries} = capture_all_queries(fn -> open(conn, "/") end)
+      Enum.count(queries, &(&1.query =~ ~s(FROM "transactions")))
+    end
+
+    before = reads.()
+    assert before > 0
+
+    for n <- 1..6,
+        do: trade!(world, "Extra Co #{n}", {~D[2024-06-03], "100"}, {~D[2025-12-01], "105"})
+
+    assert reads.() == before
   end
 end

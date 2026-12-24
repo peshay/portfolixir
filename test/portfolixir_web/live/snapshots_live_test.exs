@@ -300,6 +300,14 @@ defmodule PortfolixirWeb.SnapshotsLiveTest do
              "#snapshots-action-result-alert[role=alert]",
              "Could not load the comparison"
            )
+
+    # An address that names no snapshot says the same; the note's × (#1366,
+    # R-157) closes it and the page stays.
+    {:ok, view, _html} = live(conn, "/snapshots?snapshot=#{snapshot.id}")
+    dismiss = "#snapshots-action-result-alert [data-role='result-dismiss']"
+    view |> element(dismiss) |> render_click()
+    refute has_element?(view, dismiss)
+    assert has_element?(view, "#snapshot-create-form")
   end
 
   test "a view-scoped snapshot lists its view name; deleting another snapshot keeps the comparison",

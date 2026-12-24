@@ -15,7 +15,7 @@ defmodule PortfolixirWeb.DashboardCycleWidgetTest do
   use PortfolixirWeb.ConnCase, async: true
 
   import Phoenix.LiveViewTest
-  import Portfolixir.CycleFixtures
+  import Portfolixir.CycleFixtures, only: [recent_shift: 1, synthetic_cycle_coin!: 1]
 
   alias Portfolixir.Catalog.Quote
   alias Portfolixir.Catalog.SecurityCycles

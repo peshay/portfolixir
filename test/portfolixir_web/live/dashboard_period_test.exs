@@ -1,14 +1,14 @@
 defmodule PortfolixirWeb.DashboardPeriodTest do
-  # Sprint 31 D5 (FR-60; ADR-0062 §5, §6; idea board
-  # ux-design-2026-11-21-idea-i56 05, A; planning board
-  # ux-design-2026-11-21-sprint31/01 ①): one period above every dashboard.
-  # The selector in the top bar, `period=` in the address when it is not
-  # 1J, kept when the operator switches dashboards; every widget says
-  # whether it follows, has pinned its own, translates the period or has
-  # none; the pin is stored in the item's settings through the journaled
-  # replace. The per-browser memory is read in a real browser by
-  # test/browser/dashboard_period_test.exs; here the server's half (the
-  # hook's element, the event it sends and the one it receives).
+  # One period above every dashboard (FR-60; ADR-0062 §5, §6): `period=` in
+  # the address when it is not 1J, kept when the operator switches
+  # dashboards; every widget says whether it follows, has pinned its own,
+  # translates the period or has none; a pin is stored in the item's settings
+  # through the journaled replace. The bar and its menu are
+  # dashboard_period_menu_test.exs, a period of the operator's own
+  # dashboard_saved_period_test.exs, the rule a kind reads a period by
+  # test/portfolixir/dashboards/widgets_test.exs. The per-browser memory is
+  # read in a real browser by test/browser/dashboard_period_test.exs; here
+  # the server's half.
   #
   # group: :dashboards -- a create takes the advisory lock that counts the
   # dashboards (`Portfolixir.LockTable` row 30); every module that creates
@@ -16,118 +16,58 @@ defmodule PortfolixirWeb.DashboardPeriodTest do
   use PortfolixirWeb.ConnCase, async: true, group: :dashboards
 
   import Phoenix.LiveViewTest
-  import PortfolixirWeb.PeriodMenuHelpers
-  import PortfolixirWeb.PreferenceCookieHelpers
-  import Portfolixir.WorldFixtures, only: [base_world: 0, buy!: 3, put_quote!: 3]
+  import Portfolixir.DashboardFixtures, only: [dashboard!: 2, stacked: 1]
+
+  import Portfolixir.WorldFixtures,
+    only: [base_world: 0, buy!: 3, create_security!: 1, deposit!: 3, put_quotes!: 2]
+
+  import PortfolixirWeb.ConnCase, only: [api_data: 1]
+
+  import PortfolixirWeb.PageHelpers,
+    only: [attribute: 3, document: 1, open: 2, settle: 1, text: 2]
+
+  import PortfolixirWeb.PeriodMenuHelpers,
+    only: [active_period: 1, open_pin_menu: 2, pick_period: 2, pin_widget_period: 3]
+
+  import PortfolixirWeb.PreferenceCookieHelpers, only: [german: 1]
 
   alias Portfolixir.Actor
+  alias Portfolixir.Clock
   alias Portfolixir.Dashboards
   alias Portfolixir.Dashboards.Widgets
   alias Portfolixir.Journal
-  alias Portfolixir.Repo
+  alias PortfolixirWeb.Format
 
-  @layout [
-    %{"kind" => "performance", "size" => "XL", "col" => 1, "row" => 1},
-    %{"kind" => "movers", "size" => "L", "col" => 1, "row" => 5},
-    %{"kind" => "crashes", "size" => "L", "col" => 7, "row" => 5}
-  ]
-
-  defp seed do
+  # Ten shares bought 400 days ago at 100, the price up by half since and
+  # down again: over 3M the return is a loss, over 1J and Max a gain.
+  setup do
+    bought = Date.add(Clock.today(), -400)
     world = base_world()
+    deposit!(world, "1000", bought)
+    gamma = create_security!(name: "Gamma Rise")
+    buy!(world, gamma, quantity: "10", price: "100", date: bought)
 
-    {:ok, security} =
-      Portfolixir.Catalog.create_security(Actor.owner_ui(), %{name: "ACME", currency_code: "EUR"})
+    put_quotes!(
+      gamma,
+      for(
+        {days, close} <- [{-400, "100"}, {-120, "150"}, {-20, "130"}, {0, "120"}],
+        do: {Date.add(Clock.today(), days), close}
+      )
+    )
 
-    buy!(world, security, quantity: "10", price: "100", date: ~D[2026-01-10])
-    put_quote!(security, Portfolixir.Clock.today(), "120")
-    world
+    :ok
   end
 
-  defp dashboard!(name, layout \\ @layout) do
-    {:ok, dashboard} =
-      Dashboards.create_dashboard(Actor.owner_ui(), %{"name" => name, "layout" => layout})
+  defp kind(kind), do: "[data-widget-kind='#{kind}']"
+  defp tag(view, kind), do: text(view, "#{kind(kind)} [data-role='widget-period']")
 
-    dashboard
-  end
+  defp state(view, kind),
+    do: attribute(view, "#{kind(kind)} [data-role='widget-period']", "data-period-state")
 
-  defp text(nodes),
-    do: nodes |> Floki.text(sep: " ") |> String.replace(~r/\s+/, " ") |> String.trim()
+  defp pin(view, kind, period), do: pin_widget_period(view, kind(kind), period)
 
-  defp document(view), do: view |> render() |> Floki.parse_document!()
-
-  # Sprint 32 T4: the active period, as the bar names it (a chip of the
-  # quick choice is pressed only for a period the quick choice holds).
-  defp selected(view), do: List.wrap(active_period(view))
-
-  defp period_tag(view, kind) do
-    view
-    |> document()
-    |> Floki.find("[data-widget-kind='#{kind}'] [data-role='widget-period']")
-  end
-
-  defp tag_text(view, kind), do: view |> period_tag(kind) |> text()
-
-  defp tag_state(view, kind),
-    do: view |> period_tag(kind) |> Floki.attribute("data-period-state") |> List.first()
-
-  defp pick(view, period), do: pick_period(view, period)
-
-  defp pin(view, kind, period),
-    do: pin_widget_period(view, "[data-widget-kind='#{kind}']", period)
-
-  defp stored_settings(id, kind) do
-    id
-    |> Dashboards.get_dashboard()
-    |> Map.fetch!(:layout)
-    |> Enum.find(&(&1["kind"] == kind))
-    |> Map.fetch!("settings")
-  end
-
-  # User story:
-  # As the operator reading a dashboard,
-  # I want one period in the top bar that every widget follows,
-  # so that one click moves every figure to the same span.
-  #
-  # Acceptance criteria:
-  # - The top bar holds the quick choice, 1W, lfd. Monat, YTD, 1J, Max by
-  #   default, and the menu every other period (Sprint 32 T4, board 04;
-  #   test/portfolixir_web/live/dashboard_period_menu_test.exs), 1J
-  #   pressed on an address that names none.
-  # - A pick moves the address (`?period=3m`; 1J names none) and tells the
-  #   browser's memory (`period-memory`, the pick's key).
-  # - The page keeps the hook that remembers it per browser.
-  test "the top bar's selector offers the periods, 1J pressed, and a pick moves the address",
-       %{conn: conn} do
-    seed()
-    {:ok, view, _html} = conn |> german() |> live("/")
-
-    assert view
-           |> document()
-           |> Floki.find("[data-role='dashboard-period'] button")
-           |> Enum.map(&text/1) ==
-             ["1W", "lfd. Monat", "YTD", "1J", "Max"]
-
-    assert selected(view) == ["1y"]
-
-    assert view
-           |> document()
-           |> Floki.find("[data-role='dashboard-period'] [aria-pressed='true']")
-           |> Floki.attribute("data-period") == ["1y"]
-
-    assert has_element?(
-             view,
-             "#dashboard-period-memory[phx-hook='PeriodMemory'][data-storage-key='dashboard.period'][data-addressed='false']"
-           )
-
-    pick(view, "3m")
-    assert_patch(view, "/?period=3m")
-    assert_push_event(view, "period-memory", %{period: %{"period" => "3m"}})
-    assert selected(view) == ["3m"]
-
-    pick(view, "1y")
-    assert_patch(view, "/")
-    assert_push_event(view, "period-memory", %{period: %{"period" => "1y"}})
-    assert selected(view) == ["1y"]
+  defp settings(id, kind) do
+    Enum.find(Dashboards.get_dashboard(id).layout, &(&1["kind"] == kind))["settings"]
   end
 
   # User story:
@@ -136,82 +76,27 @@ defmodule PortfolixirWeb.DashboardPeriodTest do
   # so that the reader sees the span I saw.
   #
   # Acceptance criteria:
-  # - `/?period=3m` opens on 3M; the scope's choices keep it.
-  # - A value that is no period opens 1J and nothing breaks.
+  # - Each row: the address's `period=`, and the period the dashboard opens
+  #   on. A value that is no period, and a year not yet begun, open 1J.
+  # - The scope's choices keep the period.
   test "a link opens the dashboard on its period; an invalid one opens 1J", %{conn: conn} do
-    seed()
-    {:ok, view, _html} = conn |> german() |> live("/?period=3m")
-    assert selected(view) == ["3m"]
-    assert tag_text(view, "performance") == "folgt · 3M"
+    dashboard!("Alpha", stacked([{"performance", "S"}]))
 
-    [href] =
-      view
-      |> document()
-      |> Floki.find("[data-role='dashboard-scope'] a[data-scope='total']")
-      |> Floki.attribute("href")
+    for {addressed, opened, name} <- [
+          {"3m", "3m", "3M"},
+          {"prev_quarter", "prev_quarter", "Vorquartal"},
+          {"decade", "1y", "1J"},
+          {"year:#{Clock.today().year + 1}", "1y", "1J"}
+        ] do
+      view = conn |> german() |> open("/?period=#{addressed}")
+      assert active_period(view) == opened, addressed
+      assert tag(view, "performance") == "folgt · " <> name, addressed
 
-    assert URI.decode_query(URI.parse(href).query) == %{"scope" => "total", "period" => "3m"}
+      scope =
+        attribute(view, "[data-role='dashboard-scope'] a[data-scope='total']", "href")
 
-    {:ok, view, _html} = conn |> german() |> live("/?period=decade")
-    assert selected(view) == ["1y"]
-    assert tag_text(view, "performance") == "folgt · 1J"
-  end
-
-  # User story (Sprint 32 T1; ADR-0062's amendment of 2026-11-25, point 6):
-  # As the operator handing over a link on a calendar period,
-  # I want the dashboard to open on any key of the vocabulary, each widget
-  # reading it by its kind's rule and Tops und Flops saying what it reads
-  # instead,
-  # so that „Vorquartal“ on the dashboard is the API's „Vorquartal“.
-  #
-  # Acceptance criteria:
-  # - `/?period=prev_quarter` opens on it: Wertentwicklung says „folgt ·
-  #   Vorquartal“ and its TTWROR is the one GET /api/v1/performance answers
-  #   for `period=prev_quarter`, the same request and period.
-  # - Tops und Flops says „folgt · Vorquartal → Quartal“ and reads the
-  #   quarter; on „lfd. Monat“ the month, on last year's key the year.
-  # - A key not yet begun (next year) opens 1J.
-  test "a calendar key opens the dashboard, its figure the API's, tops and flops translated",
-       %{conn: conn} do
-    seed()
-    {:ok, view, _html} = conn |> german() |> live("/?period=prev_quarter")
-    render_async(view)
-
-    assert tag_text(view, "performance") == "folgt · Vorquartal"
-    assert tag_text(view, "movers") == "folgt · Vorquartal → Quartal"
-    assert has_element?(view, "#dashboard-movers[data-window='quarter']")
-
-    api =
-      build_conn()
-      |> put_req_header("accept", "application/json")
-      |> put_req_header("authorization", "Bearer test-api-token")
-      |> get("/api/v1/performance?period=prev_quarter")
-      |> json_response(200)
-      |> Map.fetch!("data")
-
-    assert view
-           |> document()
-           |> Floki.find("[data-widget-kind='performance'] [data-role='performance-ttwror']")
-           |> text() ==
-             PortfolixirWeb.Format.signed_percent(Decimal.new(api["ttwror"])) <> "%"
-
-    {:ok, view, _html} = conn |> german() |> live("/?period=mtd")
-    render_async(view)
-    assert tag_text(view, "movers") == "folgt · lfd. Monat → Monat"
-    assert has_element?(view, "#dashboard-movers[data-window='month']")
-
-    last_year = Portfolixir.Clock.today().year - 1
-    {:ok, view, _html} = conn |> german() |> live("/?period=year:#{last_year}")
-    render_async(view)
-    assert tag_text(view, "performance") == "folgt · #{last_year}"
-    assert tag_text(view, "movers") == "folgt · #{last_year} → 1J"
-    assert has_element?(view, "#dashboard-movers[data-window='1y']")
-
-    {:ok, view, _html} =
-      conn |> german() |> live("/?period=year:#{Portfolixir.Clock.today().year + 1}")
-
-    assert selected(view) == ["1y"]
-    assert tag_text(view, "performance") == "folgt · 1J"
+      assert Map.get(URI.decode_query(URI.parse(scope).query), "period", "1y") == opened
+    end
   end
 
   # User story:
@@ -220,73 +105,60 @@ defmodule PortfolixirWeb.DashboardPeriodTest do
   # so that no figure is read for another span than its own.
   #
   # Acceptance criteria:
-  # - A widget that takes the period says „folgt · 3M“.
-  # - Tops und Flops, which knows Tag, Woche, Monat, Quartal, YTD and 1J,
-  #   says what it reads instead („folgt · 3M → Quartal“, „folgt · 1W →
-  #   Woche“: its calendar windows to date; 3J and Max read 1J) and reads
-  #   that window; YTD and 1J, its own, say no arrow.
-  # - A widget without a period draws no tag on the grid (its ⋯ menu says
-  #   it has none).
-  # - The widget's own period chips are gone: the dashboard's drives it.
+  # - Each row: the period picked above, the name a widget that follows it
+  #   says („folgt · 3M“), and the window Tops und Flops reads for it. It
+  #   knows Tag, Woche, Monat, Quartal, YTD and 1J, and says which it reads
+  #   where that is another span („folgt · 3M → Quartal“), in its tooltip
+  #   too; at YTD and 1J it says no arrow.
+  # - A widget without a period draws no tag; its ⋯ menu says it has none.
   test "a widget follows, translates, or has no period, and says so", %{conn: conn} do
-    seed()
-    {:ok, view, _html} = conn |> german() |> live("/?period=3m")
-    render_async(view)
+    dashboard!(
+      "Alpha",
+      stacked([
+        {"performance", "S"},
+        {"total_value", "S"},
+        {"movers", "L"},
+        {"crashes", "L"},
+        {"snapshots", "S"}
+      ])
+    )
 
-    assert tag_text(view, "performance") == "folgt · 3M"
-    assert tag_state(view, "performance") == "follows"
-    assert tag_text(view, "movers") == "folgt · 3M → Quartal"
-    assert has_element?(view, "#dashboard-movers[data-window='quarter']")
-    refute has_element?(view, "[data-role='movers-period']")
+    view = conn |> german() |> open("/")
+    last_year = Clock.today().year - 1
 
-    # „Gesamtwert“ at S draws the period's change, so it follows too.
-    assert tag_text(view, "total_value") == "folgt · 3M"
-    assert tag_state(view, "total_value") == "follows"
+    for {period, name, window, reads} <- [
+          {"1d", "1T", "day", " → Tag"},
+          {"1w", "1W", "week", " → Woche"},
+          {"3m", "3M", "quarter", " → Quartal"},
+          {"max", "Max", "1y", " → 1J"},
+          {"mtd", "lfd. Monat", "month", " → Monat"},
+          {"prev_quarter", "Vorquartal", "quarter", " → Quartal"},
+          {"year:#{last_year}", "#{last_year}", "1y", " → 1J"},
+          {"ytd", "YTD", "ytd", ""},
+          {"1y", "1J", "1y", ""}
+        ] do
+      pick_period(view, period)
+      settle(view)
 
-    for kind <- ~w(crashes snapshots) do
-      assert tag_state(view, kind) == nil, kind
+      for follower <- ~w(performance total_value) do
+        assert tag(view, follower) == "folgt · " <> name
+        assert state(view, follower) == "follows"
+      end
 
-      assert has_element?(
-               view,
-               "[data-widget-kind='#{kind}'] [data-role='widget-menu']",
-               "Dieses Widget hat keinen Zeitraum."
-             )
+      assert tag(view, "movers") == "folgt · " <> name <> reads
+
+      assert attribute(view, "#{kind("movers")} [data-role='widget-period']", "title") ==
+               tag(view, "movers")
+
+      assert attribute(view, "#dashboard-movers", "data-window") == window, period
     end
 
-    pick(view, "1w")
-    render_async(view)
-    # Tops und Flops reads the calendar week to date, not performance's
-    # seven trailing days, and says so (Sprint 31 closing act, C1).
-    assert tag_text(view, "movers") == "folgt · 1W → Woche"
-    assert has_element?(view, "#dashboard-movers[data-window='week']")
+    for without <- ~w(crashes snapshots) do
+      refute has_element?(view, "#{kind(without)} [data-role='widget-period']")
 
-    pick(view, "max")
-    render_async(view)
-    assert tag_text(view, "movers") == "folgt · Max → 1J"
-    assert has_element?(view, "#dashboard-movers[data-window='1y']")
-  end
-
-  # User story (Sprint 32 L1; board ux-design-2026-11-25-sprint32/07 ②, 1:
-  # „‚ohne Zeitraum‘ entfällt“, which replaces the Sprint 31 closing act's
-  # DS3, where the edit mode said it):
-  # As the operator arranging a dashboard,
-  # I want each head on one line in the edit mode too,
-  # so that an S widget's title is not cut to „D…“ for a tag saying what
-  # the widget does not take.
-  #
-  # Acceptance criteria:
-  # - In the edit mode, as on the grid, a widget without a period draws no
-  #   period mark.
-  test "the edit mode draws no mark for a widget without a period", %{conn: conn} do
-    seed()
-    dashboard = dashboard!("Alpha")
-    {:ok, view, _html} = conn |> german() |> live("/dashboards/#{dashboard.id}")
-    render_async(view)
-    assert tag_state(view, "crashes") == nil
-    view |> element("[data-role='edit-start']") |> render_click()
-    assert has_element?(view, "[data-widget-kind='crashes'] [data-role='edit-handle']")
-    assert tag_state(view, "crashes") == nil
-    assert tag_text(view, "crashes") == ""
+      assert text(view, "#{kind(without)} [data-role='widget-menu']") =~
+               "Dieses Widget hat keinen Zeitraum."
+    end
   end
 
   # User story:
@@ -295,140 +167,65 @@ defmodule PortfolixirWeb.DashboardPeriodTest do
   # so that it keeps that span whatever the top bar says, marked so.
   #
   # Acceptance criteria:
-  # - The ⋯ menu offers „Zeitraum festpinnen …“, which opens the period
-  #   menu for the widget with the vocabulary's keys (Sprint 32 T5), and
-  #   „Folgt dem Dashboard (3M)“.
-  # - A pin is stored in the item's `settings.period` by one journaled
-  #   replace under the UI's actor; the widget says „eigener: Max“ in
-  #   the accent and keeps it when the top bar changes.
-  # - A pinned Tops und Flops reads its own window.
+  # - The ⋯ menu says „Folgt dem Dashboard (3M)“ and offers „Zeitraum
+  #   festpinnen …“, which opens the period menu for the widget, the
+  #   vocabulary's keys in it.
+  # - For Wertentwicklung and for Gesamtwert, whose line names the period of
+  #   its change: a pin is stored in the item's `settings.period` by one
+  #   journaled replace under the UI's actor; the widget says „eigener: Max“
+  #   in the accent and keeps it when the top bar changes.
   # - Unpinning stores the item without the pin and the widget follows.
   test "a pin is stored in the item's settings, drawn in the accent, and undone", %{conn: conn} do
-    seed()
-    dashboard = dashboard!("Alpha")
-    {:ok, view, _html} = conn |> german() |> live("/dashboards/#{dashboard.id}?period=3m")
-    render_async(view)
+    dashboard = dashboard!("Alpha", stacked([{"performance", "S"}, {"total_value", "S"}]))
+    view = conn |> german() |> open("/dashboards/#{dashboard.id}?period=3m")
+    change = &text(&1, "[data-role='card-period-change']")
 
-    menu =
-      view
-      |> document()
-      |> Floki.find("[data-widget-kind='performance'] [data-role='widget-menu']")
+    menu = text(view, "#{kind("performance")} [data-role='widget-menu']")
+    assert menu =~ "Folgt dem Dashboard (3M)"
+    assert menu =~ "Zeitraum festpinnen …"
+    assert change.(view) =~ "TTWROR · 3M"
 
-    assert text(menu) =~ "Folgt dem Dashboard (3M)"
-    assert text(menu) =~ "Zeitraum festpinnen …"
-
-    # Sprint 32 T5: the same menu as the top bar's, for this widget, the
-    # vocabulary's keys the rolling ones first.
-    view |> element("[data-widget-kind='performance'] [data-role='pin-menu']") |> render_click()
-
-    assert has_element?(
-             view,
-             "#dashboard-period-menu[data-pin-kind='performance']",
-             "Zeitraum für „Wertentwicklung“ festpinnen"
-           )
+    open_pin_menu(view, kind("performance"))
+    menu = "#dashboard-period-menu[data-pin-kind='performance']"
+    assert has_element?(view, menu, "Zeitraum für „Wertentwicklung“ festpinnen")
 
     options =
       view
       |> document()
-      |> Floki.find("#dashboard-period-menu [data-role='period-option']")
+      |> Floki.find("#{menu} [data-role='period-option']")
       |> Floki.attribute("data-period")
 
     assert Enum.take(options, length(Widgets.periods())) == Widgets.periods()
     view |> element("#dashboard-period-menu") |> render_keydown(%{"key" => "Escape"})
 
-    pin(view, "performance", "max")
-
-    assert stored_settings(dashboard.id, "performance") == %{"period" => "max"}
-    assert Dashboards.get_dashboard(dashboard.id).lock_version == dashboard.lock_version + 1
-
-    assert [%{operation: :create}, %{operation: :update, actor_type: :owner_ui}] =
-             Journal.list_entries(resource_type: "dashboard") |> Enum.sort_by(& &1.id)
-
-    assert tag_text(view, "performance") == "eigener: Max"
-    assert tag_state(view, "performance") == "pinned"
-    assert has_element?(view, "[data-widget-kind='performance'] .widget__period--pinned")
-
-    pick(view, "1w")
-    assert tag_text(view, "performance") == "eigener: Max"
-    assert tag_text(view, "movers") == "folgt · 1W → Woche"
-
-    pin(view, "movers", "1m")
-    render_async(view)
-    assert stored_settings(dashboard.id, "movers") == %{"period" => "1m"}
-    assert tag_text(view, "movers") == "eigener: 1M → Monat"
-    assert has_element?(view, "#dashboard-movers[data-window='month']")
-
-    view
-    |> element("[data-widget-kind='performance'] [data-role='unpin-period']")
-    |> render_click()
-
-    assert stored_settings(dashboard.id, "performance") == %{}
-    assert tag_text(view, "performance") == "folgt · 1W"
-    assert tag_state(view, "performance") == "follows"
-  end
-
-  # User story (Sprint 31 D8, the width walk's finding 3):
-  # As the operator reading „Gesamtwert“ at S,
-  # I want its head to name the period its change line is for, and its ⋯
-  # menu to pin one,
-  # so that the head never says „ohne Zeitraum“ above a figure for a span.
-  #
-  # Acceptance criteria:
-  # - It follows the top bar: „folgt · 3M“ over „TTWROR · 3M“.
-  # - Its ⋯ menu offers the eight periods; a pin is stored in its settings,
-  #   the head says „eigener: Max“ and the line „TTWROR · Max“, and a
-  #   change of the top bar leaves both.
-  test "„Gesamtwert“ at S follows the period, and a pin moves its change line", %{conn: conn} do
-    seed()
-    layout = [%{"kind" => "total_value", "size" => "S", "col" => 1, "row" => 1}]
-    dashboard = dashboard!("Total", layout)
-    {:ok, view, _html} = conn |> german() |> live("/dashboards/#{dashboard.id}?period=3m")
-    render_async(view)
-
-    line = fn ->
-      view |> document() |> Floki.find("[data-role='card-period-change']") |> text()
+    for {kind, version} <- [{"performance", 2}, {"total_value", 3}] do
+      pin(view, kind, "max")
+      refute has_element?(view, "#dashboard-period-menu")
+      assert settings(dashboard.id, kind) == %{"period" => "max"}
+      assert Dashboards.get_dashboard(dashboard.id).lock_version == version
     end
 
-    assert tag_text(view, "total_value") == "folgt · 3M"
-    assert line.() =~ "TTWROR · 3M"
+    assert [%{operation: :create} | pins] =
+             Journal.list_entries(resource_type: "dashboard") |> Enum.sort_by(& &1.id)
 
-    assert has_element?(view, "[data-widget-kind='total_value'] [data-role='pin-menu']")
+    assert Enum.map(pins, &{&1.operation, &1.actor_type}) ==
+             [{:update, :owner_ui}, {:update, :owner_ui}]
 
-    pin(view, "total_value", "max")
-    render_async(view)
-    assert stored_settings(dashboard.id, "total_value") == %{"period" => "max"}
-    assert tag_text(view, "total_value") == "eigener: Max"
-    assert line.() =~ "TTWROR · Max"
+    pick_period(view, "1w")
+    settle(view)
 
-    pick(view, "1w")
-    render_async(view)
-    assert tag_text(view, "total_value") == "eigener: Max"
-    assert line.() =~ "TTWROR · Max"
-  end
+    for kind <- ~w(performance total_value) do
+      assert tag(view, kind) == "eigener: Max"
+      assert state(view, kind) == "pinned"
+      assert has_element?(view, "#{kind(kind)} .widget__period--pinned")
+    end
 
-  # User story:
-  # As the operator on the shipped template,
-  # I want its ⋯ menu to offer „Anpassen“ rather than a pin,
-  # so that the read-only template stays as shipped.
-  #
-  # Acceptance criteria:
-  # - The template's menus hold no pin, and „Anpassen“.
-  # - A pin sent to the template stores nothing.
-  test "on the template the pin is not offered; the menu offers „Anpassen“", %{conn: conn} do
-    seed()
-    {:ok, view, _html} = conn |> german() |> live("/")
+    assert change.(view) =~ "TTWROR · Max"
 
-    refute has_element?(view, "[data-role='pin-menu']")
-
-    assert has_element?(
-             view,
-             "[data-widget-kind='performance'] [data-role='widget-menu'] [data-role='menu-customize']",
-             "Anpassen"
-           )
-
-    render_click(view, "pin_period", %{"index" => "4", "period" => "max"})
-    assert Repo.aggregate(Dashboards.Dashboard, :count) == 0
-    assert Journal.list_entries(resource_type: "dashboard") == []
+    view |> element("#{kind("performance")} [data-role='unpin-period']") |> render_click()
+    assert settings(dashboard.id, "performance") == %{}
+    assert tag(view, "performance") == "folgt · 1W"
+    assert state(view, "performance") == "follows"
   end
 
   # User story:
@@ -442,36 +239,28 @@ defmodule PortfolixirWeb.DashboardPeriodTest do
   #   elsewhere, without crashing.
   # - A pin that names no item, or a period the kind lacks, stores nothing.
   test "a stale lock_version on the pin's save shows the stored state", %{conn: conn} do
-    seed()
-    dashboard = dashboard!("Alpha")
-    {:ok, view, _html} = conn |> german() |> live("/dashboards/#{dashboard.id}")
+    layout = stacked([{"performance", "S"}, {"movers", "L"}, {"crashes", "L"}])
+    dashboard = dashboard!("Alpha", layout)
+    view = conn |> german() |> open("/dashboards/#{dashboard.id}")
 
-    layout =
-      Enum.map(dashboard.layout, fn
-        %{"kind" => "movers"} = item -> Map.put(item, "settings", %{"period" => "1w"})
-        item -> item
-      end)
-
-    {:ok, _elsewhere} =
+    {:ok, elsewhere} =
       Dashboards.replace_dashboard(Actor.api_token_rw("test-agent"), dashboard.id, %{
         "name" => dashboard.name,
-        "layout" => layout,
+        "layout" => put_in(layout, [Access.at(1), "settings"], %{"period" => "1w"}),
         "lock_version" => dashboard.lock_version
       })
 
     pin(view, "performance", "max")
 
-    assert stored_settings(dashboard.id, "performance") == %{}
-    assert stored_settings(dashboard.id, "movers") == %{"period" => "1w"}
-    assert tag_text(view, "movers") == "eigener: 1W → Woche"
-    assert tag_text(view, "performance") == "folgt · 1J"
+    assert Dashboards.get_dashboard(dashboard.id).layout == elsewhere.layout
+    assert tag(view, "movers") == "eigener: 1W → Woche"
+    assert tag(view, "performance") == "folgt · 1J"
     assert has_element?(view, "[data-role='period-pin-status']", "anderswo geändert")
 
-    before = Dashboards.get_dashboard(dashboard.id).lock_version
-    render_click(view, "pin_period", %{"index" => "99", "period" => "max"})
-    render_click(view, "pin_period", %{"index" => "2", "period" => "max"})
-    render_click(view, "pin_period", %{"index" => "0", "period" => "6y"})
-    assert Dashboards.get_dashboard(dashboard.id).lock_version == before
+    for {index, period} <- [{"99", "max"}, {"2", "max"}, {"0", "6y"}] do
+      render_click(view, "pin_period", %{"index" => index, "period" => period})
+      assert Dashboards.get_dashboard(dashboard.id).lock_version == elsewhere.lock_version
+    end
   end
 
   # User story:
@@ -487,52 +276,76 @@ defmodule PortfolixirWeb.DashboardPeriodTest do
   #   (`restore_period`) and the page opens on it; an address that names a
   #   period wins, and a kept value that is no period changes nothing.
   test "the period stays when switching dashboards", %{conn: conn} do
-    seed()
-    a = dashboard!("Alpha")
-    b = dashboard!("Beta")
+    layout = stacked([{"performance", "S"}])
+    a = dashboard!("Alpha", layout)
+    b = dashboard!("Beta", layout)
 
-    {:ok, view, _html} = conn |> german() |> live("/dashboards/#{a.id}")
-    pick(view, "3m")
+    view = conn |> german() |> open("/dashboards/#{a.id}")
+    pick_period(view, "3m")
     assert_patch(view, "/dashboards/#{a.id}?period=3m")
 
     render_patch(view, "/dashboards/#{b.id}")
     assert_patch(view, "/dashboards/#{b.id}?period=3m")
-    assert has_element?(view, "#app-topbar-title", "Beta")
-    assert selected(view) == ["3m"]
-    assert tag_text(view, "performance") == "folgt · 3M"
+    assert text(view, "#app-topbar-title") =~ "Beta"
+    assert active_period(view) == "3m"
+    assert tag(view, "performance") == "folgt · 3M"
 
-    # Back to the same dashboard's address without a period (the
-    # browser's history, a patch on this page) opens 1J, as the address
-    # says: only a switch to another dashboard keeps the period (Sprint 31
-    # closing act, correctness lens C5).
     render_patch(view, "/dashboards/#{b.id}")
-    assert selected(view) == ["1y"]
-    assert tag_text(view, "performance") == "folgt · 1J"
+    assert active_period(view) == "1y"
+    assert tag(view, "performance") == "folgt · 1J"
 
-    {:ok, fresh, _html} = conn |> german() |> live("/dashboards/#{b.id}")
+    for {query, addressed, kept, opened} <- [
+          {"", "false", "3m", "3m"},
+          {"?period=1w", "true", "3m", "1w"},
+          {"", "false", "decade", "1y"}
+        ] do
+      fresh = conn |> german() |> open("/dashboards/#{b.id}#{query}")
+      assert attribute(fresh, "#dashboard-period-memory", "data-addressed") == addressed
 
-    fresh
-    |> element("#dashboard-period-memory")
-    |> render_hook("restore_period", %{"period" => "3m"})
+      fresh
+      |> element("#dashboard-period-memory")
+      |> render_hook("restore_period", %{"period" => kept})
 
-    assert_patch(fresh, "/dashboards/#{b.id}?period=3m")
-    assert selected(fresh) == ["3m"]
+      address = "/dashboards/#{b.id}?period=#{kept}"
+      if opened == kept, do: assert_patch(fresh, address), else: refute_patched(fresh, address)
+      assert active_period(fresh) == opened
+    end
+  end
 
-    {:ok, linked, _html} = conn |> german() |> live("/dashboards/#{b.id}?period=1w")
-    assert has_element?(linked, "#dashboard-period-memory[data-addressed='true']")
+  # User story:
+  # As the operator with one widget pinned beside the others,
+  # I want a period picked above to change the figures of the widgets that
+  # follow it and of no other,
+  # so that the pinned figure stays the one I compare with.
+  #
+  # Acceptance criteria:
+  # - On 3M, Wertentwicklung and the change line of Gesamtwert show
+  #   the TTWROR GET /api/v1/performance answers for 3m, a Wertentwicklung
+  #   pinned to Max the one for max.
+  # - Pinned to Max from its menu, the first shows that one too.
+  test "a pick reads the widgets that follow it again; a pin keeps its own", %{conn: conn} do
+    [first, second, third] =
+      stacked([{"performance", "S"}, {"performance", "L"}, {"total_value", "S"}])
 
-    linked
-    |> element("#dashboard-period-memory")
-    |> render_hook("restore_period", %{"period" => "3m"})
+    dashboard!("Periods", [first, %{second | "settings" => %{"period" => "max"}}, third])
+    view = open(conn, "/")
+    pick_period(view, "3m")
+    settle(view)
 
-    assert selected(linked) == ["1w"]
+    ttwror = fn period ->
+      answer = api_data("/api/v1/performance?period=#{period}")["ttwror"]
+      Format.signed_percent(Decimal.new(answer)) <> "%"
+    end
 
-    {:ok, odd, _html} = conn |> german() |> live("/dashboards/#{b.id}")
+    shown = fn id -> text(view, "##{id} [data-role='performance-ttwror']") end
+    refute ttwror.("3m") in [ttwror.("max"), ttwror.("1y")]
 
-    odd
-    |> element("#dashboard-period-memory")
-    |> render_hook("restore_period", %{"period" => "decade"})
+    assert shown.("dashboard-performance") == ttwror.("3m")
+    assert shown.("dashboard-performance-2") == ttwror.("max")
+    assert text(view, "[data-role='card-period-change']") == ttwror.("3m") <> " TTWROR · 3M"
 
-    assert selected(odd) == ["1y"]
+    pin_widget_period(view, "#dashboard-performance", "max")
+    settle(view)
+    assert shown.("dashboard-performance") == ttwror.("max")
   end
 end

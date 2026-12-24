@@ -4,18 +4,28 @@ defmodule Portfolixir.Portfolios.RealizedGainsNewestTest do
   # of the report.
   use Portfolixir.DataCase, async: true
 
-  import Portfolixir.WorldFixtures,
-    only: [add_depot: 2, base_world: 1, buy!: 3, create_security!: 1, deposit!: 3, sell!: 3]
+  import Portfolixir.DatabaseProbe, only: [capture_all_queries: 1]
 
-  alias Portfolixir.Actor
-  alias Portfolixir.Ledger
+  import Portfolixir.WorldFixtures,
+    only: [
+      add_depot: 2,
+      base_world: 1,
+      buy!: 3,
+      create_security!: 1,
+      deliver_untraded!: 4,
+      deposit!: 3,
+      put_rate!: 3,
+      sell!: 3
+    ]
+
+  alias Portfolixir.Ledger.TradeReturn
   alias Portfolixir.Portfolios.RealizedGains
 
   # Closed trades whose order the read must keep exactly as the report has
   # it: a close-date tie across two securities, two sells of one security on
-  # one day, a sell consuming two lots, a pound sale with no stored rate
-  # (excluded and named), a sale of delivered-in shares (no trade) and
-  # trades older than the cut.
+  # one day, a sell consuming two lots, a pound sale converted at its close
+  # date's rate and one with no stored rate (excluded and named), a sale of
+  # delivered-in shares (no trade) and trades older than the cut.
   defp seed! do
     world = base_world(name: "Newest World", cash_name: "Girokonto", depot_name: "Depot 1")
     deposit!(world, "100000", ~D[2023-01-02])
@@ -56,19 +66,13 @@ defmodule Portfolixir.Portfolios.RealizedGainsNewestTest do
     buy!(gbp, pound, quantity: "2", price: "10", date: ~D[2026-01-09], currency: "GBP")
     sell!(gbp, pound, quantity: "2", price: "30", date: ~D[2026-04-20], currency: "GBP")
 
+    rated = create_security!(name: "Rated Pound plc", ticker: nil, currency: "GBP")
+    buy!(gbp, rated, quantity: "2", price: "10", date: ~D[2025-01-09], currency: "GBP")
+    sell!(gbp, rated, quantity: "2", price: "20", date: ~D[2026-04-16], currency: "GBP")
+    put_rate!("GBP", ~D[2026-04-16], "0.80")
+
     delivered = create_security!(name: "Delivered Only AG", ticker: nil)
-
-    {:ok, _delivery} =
-      Ledger.create_transaction(Actor.owner_ui(), %{
-        portfolio_id: world.portfolio.id,
-        securities_account_id: world.depot.id,
-        security_id: delivered.id,
-        type: "inbound_delivery",
-        date: ~D[2026-01-10],
-        quantity: "5",
-        currency_code: "EUR"
-      })
-
+    deliver_untraded!(world, delivered, "5", date: ~D[2026-01-10])
     sell!(world, delivered, quantity: "5", price: "20", date: ~D[2026-05-01])
 
     world
@@ -81,38 +85,11 @@ defmodule Portfolixir.Portfolios.RealizedGainsNewestTest do
     sell!(world, security, quantity: "10", price: "105", date: ~D[2025-12-01])
   end
 
-  # The repository queries `fun` runs, its own and those of the processes it
-  # starts (an Ecto preload of several associations runs in tasks).
+  # How many queries `fun` sends, those of its tasks too (an Ecto preload of
+  # several associations runs in tasks).
   defp queries(fun) do
-    handler = "newest-trades-queries-#{System.unique_integer([:positive])}"
-    test_pid = self()
-
-    :ok =
-      :telemetry.attach(
-        handler,
-        [:portfolixir, :repo, :query],
-        fn _event, _measurements, _metadata, _config ->
-          if self() == test_pid or test_pid in Process.get(:"$callers", []),
-            do: send(test_pid, :query)
-        end,
-        nil
-      )
-
-    try do
-      fun.()
-    after
-      :telemetry.detach(handler)
-    end
-
-    drain(0)
-  end
-
-  defp drain(count) do
-    receive do
-      :query -> drain(count + 1)
-    after
-      0 -> count
-    end
+    {_result, queries} = capture_all_queries(fun)
+    length(queries)
   end
 
   # User story (#1030):
@@ -124,7 +101,7 @@ defmodule Portfolixir.Portfolios.RealizedGainsNewestTest do
   # Acceptance criteria:
   # - The newest `limit` converted trades, in the report's order (ties
   #   included), with the same fields and figures, the annualized return
-  #   among them.
+  #   among them; a pound trade's result at its close date's rate.
   # - The same exclusions: count and named securities, over every trade.
   # - The same base currency.
   test "the newest trades are the report's own, cut to the limit" do
@@ -142,12 +119,17 @@ defmodule Portfolixir.Portfolios.RealizedGainsNewestTest do
 
     newest = RealizedGains.newest_trades(5)
 
-    assert Enum.map(newest.trades, &{&1.security_name, &1.close_date}) == [
-             {"Twice Sold Co", ~D[2026-04-01]},
-             {"Twice Sold Co", ~D[2026-04-01]},
-             {"Tie Bravo", ~D[2026-03-10]},
-             {"Tie Alpha", ~D[2026-03-10]},
-             {"Longacre Rail", ~D[2026-01-01]}
+    # (40 - 20) GBP at 0.80 GBP a euro are 25 EUR.
+    assert Enum.map(
+             newest.trades,
+             &{&1.security_name, &1.close_date,
+              Decimal.to_string(Decimal.round(&1.realized_base, 2))}
+           ) == [
+             {"Rated Pound plc", ~D[2026-04-16], "25.00"},
+             {"Twice Sold Co", ~D[2026-04-01], "8.00"},
+             {"Twice Sold Co", ~D[2026-04-01], "-6.00"},
+             {"Tie Bravo", ~D[2026-03-10], "-20.00"},
+             {"Tie Alpha", ~D[2026-03-10], "150.00"}
            ]
 
     # #1198: excluded.by_reason tells a missing rate from a missing leg.
@@ -190,13 +172,15 @@ defmodule Portfolixir.Portfolios.RealizedGainsNewestTest do
       for isin <- ~w(GB0000000102 GB0000000101) do
         twin = create_security!(name: "Twin Pound plc", ticker: nil, currency: "GBP", isin: isin)
         buy!(gbp, twin, quantity: "2", price: "10", date: ~D[2026-01-09], currency: "GBP")
-        sell!(gbp, twin, quantity: "2", price: "30", date: ~D[2026-04-20], currency: "GBP")
+        # Sold in two parts: two sales left out, the security named once.
+        sell!(gbp, twin, quantity: "1", price: "30", date: ~D[2026-04-20], currency: "GBP")
+        sell!(gbp, twin, quantity: "1", price: "31", date: ~D[2026-04-21], currency: "GBP")
         twin
       end
 
     newest = RealizedGains.newest_trades(5)
 
-    assert newest.excluded.by_reason.no_rate == %{count: 2, securities: ["Twin Pound plc"]}
+    assert newest.excluded.by_reason.no_rate == %{count: 4, securities: ["Twin Pound plc"]}
 
     assert newest.excluded_securities.no_rate ==
              twins
@@ -234,13 +218,54 @@ defmodule Portfolixir.Portfolios.RealizedGainsNewestTest do
            }
   end
 
-  # Acceptance criteria (the cost, #1030):
-  # - The read's query count does not grow with the number of sold
-  #   securities: the transactions are read once, not per security, and no
-  #   latest close or open-lot rate is looked up. (The whole report's count
-  #   does grow — about eight queries per sold security in the issue's probe.)
-  test "the read's queries do not grow with the sold securities" do
+  # How many trades `fun` annualizes, traced in a process of its own, so that
+  # no other test's calls are counted.
+  defp annualized(fun) do
+    # A module that is not loaded yet has no function to trace.
+    Code.ensure_loaded!(TradeReturn)
+    session = :trace.session_create(:annualized_trades, self(), [])
+
+    reader =
+      Task.async(fn ->
+        receive do: (:read -> fun.())
+      end)
+
+    assert :trace.function(session, {TradeReturn, :annualized, 2}, true, [:local]) == 1
+    :trace.process(session, reader.pid, true, [:call])
+    send(reader.pid, :read)
+    Task.await(reader)
+    delivered = :trace.delivered(session, reader.pid)
+    assert_receive {:trace_delivered, _pid, ^delivered}
+    :trace.session_destroy(session)
+    calls(0)
+  end
+
+  defp calls(count) do
+    receive do
+      {:trace, _pid, :call, {TradeReturn, :annualized, _args}} -> calls(count + 1)
+    after
+      0 -> count
+    end
+  end
+
+  # User story (#1030):
+  # As the operator whose Overview is the landing page,
+  # I want the read of the newest trades to compute only the trades it
+  # returns,
+  # so that it does not cost more with every trade I ever closed.
+  #
+  # Acceptance criteria:
+  # - Its query count does not grow with the number of sold securities: the
+  #   transactions are read once, not per security, and no latest close or
+  #   open-lot rate is looked up. (The whole report's count does grow — about
+  #   eight queries per sold security in the issue's probe.)
+  # - Of the eight closed trades it annualizes the five it returns; the report
+  #   annualizes them all.
+  test "the read computes only the trades it returns, in queries that do not grow" do
     world = seed!()
+
+    assert annualized(fn -> RealizedGains.newest_trades(5) end) == 5
+    assert annualized(fn -> RealizedGains.report() end) == 8
 
     before_newest = queries(fn -> RealizedGains.newest_trades(5) end)
     before_report = queries(fn -> RealizedGains.report() end)

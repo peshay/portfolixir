@@ -2301,6 +2301,12 @@ function measureSections(page, { off = true, full = false } = {}) {
             const w = r.width;
             return { height: Math.round(q.getBoundingClientRect().height * 10) / 10, want: Math.round(Math.max(Math.min(Math.max(160, 0.56 * w), 280), Math.min(0.35 * w, 480)) * 10) / 10 };
           });
+          // What the tile is higher than its content: its height here
+          // against the one it takes out of the grid, its width kept.
+          const kept = el.style.cssText;
+          Object.assign(el.style, { position: "absolute", width: r.width + "px", height: "auto", alignSelf: "start" });
+          tile.blank = Math.round(r.height - el.getBoundingClientRect().height);
+          el.style.cssText = kept;
         }
         tile.seen = [...seen].filter((n) => el.contains(n)).length;
         tiles.push(tile);
@@ -3017,10 +3023,11 @@ async function fullSizes(page, starters) {
 
 const fullName = (t) => "#" + t.id + " (" + t.kind + " " + t.size + ", full)";
 
-// What is cut, the plot's height of a sized full form, and (Sprint 41 F5)
-// the section's rules in the class `cls` ("one column", "two units" or
-// "grid"): nothing outside the tile, nothing scrolling sideways, no
-// broken head word, the text floor, the targets.
+// What is cut, a tile higher than its content, the plot's height of a
+// sized full form, and (Sprint 41 F5) the section's rules in the class
+// `cls` ("one column", "two units" or "grid"): nothing outside the tile,
+// nothing scrolling sideways, no broken head word, the text floor, the
+// targets.
 function fullRules(m, at, cls) {
   const errors = [];
   if (m.tiles.length !== 1) errors.push(at + ": the full size draws " + m.tiles.length + " widgets, not one");
@@ -3029,6 +3036,7 @@ function fullRules(m, at, cls) {
     const mine = (message) => errors.push(at + ": " + fullName(t) + " " + message);
     if (t.cutCount > 0) mine("cuts " + t.cutCount + " part(s): " + t.cut.join("; "));
     if (t.scrollHeight > t.clientHeight + 1) mine("holds " + t.scrollHeight + " px in " + t.clientHeight + " px");
+    if (t.blank > 1) mine("is " + t.blank + " px higher than its content");
     if (SIZED.includes(t.size)) {
       for (const q of t.plots) {
         if (Math.abs(q.height - q.want) > 2) mine("draws its plot " + q.height + " px high, the full size's rule " + q.want);
@@ -3111,10 +3119,11 @@ async function fullWalk(browser, starters, { hook = null } = {}) {
 }
 
 // The walk's own check for the full size: at 1200 px one sized full form
-// drawn no higher than 200 px, its overflow hidden, and „Gesamtwert“'s
-// plot drawn 100 px high; (Sprint 41 F5) at 1200 px a stacked plot's
-// table set beside it, and at 700 px a figure dropped from the first full
-// size that prints one; each must be named.
+// drawn no higher than 200 px, its overflow hidden, „Gesamtwert“'s plot
+// drawn 100 px high, and „Tops und Flops“ on a row 60rem high; (Sprint 41
+// F5) at 1200 px a stacked plot's table set beside it, and at 700 px a
+// figure dropped from the first full size that prints one; each must be
+// named.
 async function fullAttack(browser, starters) {
   const victims = {};
   const hook = async (page, width, where) => {
@@ -3255,7 +3264,7 @@ async function fullAttack(browser, starters) {
     if (beside) (victims.beside = victims.beside || []).push(where + " #" + beside);
     const v = await attackStyle(
       page,
-      "[data-walk-attack='cut'] { max-height: 200px !important; overflow: hidden !important; } [data-walk-attack='plot'] { height: 100px !important; }",
+      "[data-walk-attack='cut'] { max-height: 200px !important; overflow: hidden !important; } [data-walk-attack='plot'] { height: 100px !important; } [data-walk-attack='blank'] { --dashboard-rows: [unit] 60rem [unit] !important; }",
       () => {
         const tile = document.querySelector("[data-role='dashboard-grid'] > .dashboard-widget[data-full='true']");
         if (!tile) return {};
@@ -3267,6 +3276,10 @@ async function fullAttack(browser, starters) {
         if (tile.dataset.widgetKind === "allocation_drift") {
           tile.setAttribute("data-walk-attack", "cut");
           return { cut: tile.id };
+        }
+        if (tile.dataset.widgetKind === "movers") {
+          tile.parentElement.setAttribute("data-walk-attack", "blank");
+          return { blank: tile.id };
         }
         return {};
       }

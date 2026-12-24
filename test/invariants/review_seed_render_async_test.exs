@@ -16,7 +16,7 @@ defmodule Portfolixir.Invariants.ReviewSeedRenderAsyncTest do
   #   default and never with a time of its own.
   # - The browser walks (`test/browser/`) are out of scope: they wait in
   #   the browser, not on `render_async`.
-  # - The scan sees what it polices: the four files that load the seed and
+  # - The scan sees what it polices: the two files that load the seed and
   #   render a board are found, and an attack case (a call with the
   #   default, piped or not) is refused.
 
@@ -39,12 +39,10 @@ defmodule Portfolixir.Invariants.ReviewSeedRenderAsyncTest do
              "use PortfolixirWeb.ReviewSeedBoard.render_board/1, sized to the fixture " <>
              "(#1606):\n" <> Enum.join(offenders, "\n")
 
-    # The scan sees the four files that load the seed and render a board.
+    # The scan sees the two files that load the seed and render a board.
     for path <- [
           "test/portfolixir_web/live/dashboard_anatomy_kinds_test.exs",
-          "test/portfolixir_web/live/dashboard_m_companions_test.exs",
-          "test/portfolixir_web/live/dashboard_new_m_sizes_test.exs",
-          "test/portfolixir_web/live/dashboard_s_slots_test.exs"
+          "test/portfolixir_web/live/dashboard_section_one_form_test.exs"
         ] do
       assert path in rendering, "the scan no longer sees #{path} rendering a board"
     end

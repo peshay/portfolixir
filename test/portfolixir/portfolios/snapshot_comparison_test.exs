@@ -50,10 +50,18 @@ defmodule Portfolixir.Portfolios.SnapshotComparisonTest do
     deposit!(world, "10000", ~D[2026-01-02], [])
 
     # Position build-up before the snapshot: 10 EURS bought, 5 sold again;
-    # 5 USDS bought. At the 2026-02-15 snapshot: 5 EURS + 5 USDS.
+    # 5 USDS bought, 3 of them in a second depot. At the 2026-02-15 snapshot:
+    # 5 EURS + 5 USDS.
+    second = WorldFixtures.depot!(world.portfolio, world.cash, "Second depot")
     WorldFixtures.buy!(world, eur_sec, quantity: "10", price: "100", date: ~D[2026-01-05])
     WorldFixtures.sell!(world, eur_sec, quantity: "5", price: "105", date: ~D[2026-02-01])
-    WorldFixtures.buy!(world, usd_sec, quantity: "5", price: "50", date: ~D[2026-01-10])
+    WorldFixtures.buy!(world, usd_sec, quantity: "2", price: "50", date: ~D[2026-01-10])
+
+    WorldFixtures.buy!(%{world | depot: second}, usd_sec,
+      quantity: "3",
+      price: "50",
+      date: ~D[2026-01-10]
+    )
 
     # Quotes: EURS 110 just before the as-of date, 120 at "today";
     # USDS 60 at the as-of date, 66 at "today".
@@ -142,23 +150,30 @@ defmodule Portfolixir.Portfolios.SnapshotComparisonTest do
     assert comparison.gaps.unvalued_securities == []
   end
 
-  test "a security without any usable quote is excluded and surfaced as a gap" do
+  # Forty, more than a small map keeps in order: they come by security id, the
+  # rule Wealth's valuation lists its positions by, so the note that names
+  # them reads the same on every visit.
+  test "securities without any usable quote are excluded and surfaced as gaps, by security id" do
     world = setup_world()
 
-    ghost = create_security!(name: "Unquoted", ticker: "GHST", currency: "EUR")
-    WorldFixtures.buy!(world, ghost, quantity: "3", price: "10", date: ~D[2026-01-20])
+    unquoted =
+      for n <- 40..1//-1 do
+        security = create_security!(name: "Unquoted #{n}")
+        WorldFixtures.buy!(world, security, quantity: "3", price: "10", date: ~D[2026-01-20])
+        security
+      end
 
     {:ok, comparison} =
       SnapshotComparison.for_snapshot(world.snapshot.id, world.portfolio.id,
         today: ~D[2026-03-10]
       )
 
-    # Totals unchanged: the unquoted security never leaks a zero into them.
+    # Totals unchanged: an unquoted security never leaks a zero into them.
     assert Decimal.equal?(comparison.as_of_value, Decimal.new("800"))
     assert Decimal.equal?(comparison.current_value, Decimal.new("900"))
 
-    assert [gap] = comparison.gaps.unvalued_securities
-    assert gap.security_name == "Unquoted"
+    assert Enum.map(comparison.gaps.unvalued_securities, &{&1.security_id, &1.security_name}) ==
+             Enum.map(unquoted, &{&1.id, &1.name})
   end
 
   test "a snapshot with no holdings in scope reports empty, not an error" do

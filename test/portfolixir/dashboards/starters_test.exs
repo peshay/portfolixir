@@ -377,29 +377,13 @@ defmodule Portfolixir.Dashboards.StartersTest do
   # what I chose.
   #
   # Acceptance criteria:
-  # - „Steuern“ (`taxes`) is a starter after „Risiko“: its template holds
-  #   `tax_budget` and then `tax_statements`, each a „Zeile“, one under
-  #   the other, in the tab's order; its title is „Steuern“ in German.
+  # - „Steuern“ (`taxes`) is a starter after „Risiko“; what it lists is the
+  #   table of the tabs' starters below.
   # - On a fresh instance the run stores it after „Risiko“ under the
   #   system actor, journaled, and records it; a second run stores
   #   nothing.
   # - Deleted by the operator, the next run does not store it again.
   test "„Steuern“ is stored once after „Risiko“, and a deleted one never again" do
-    assert {:ok, template} = Templates.fetch("taxes")
-    assert template.starter
-    refute template.asks_scope
-    assert template.title == "Taxes"
-
-    assert Enum.map(template.layout, &{&1["kind"], &1["size"], &1["col"], &1["row"]}) == [
-             {"tax_budget", "row", 1, 1},
-             {"tax_statements", "row", 1, 2}
-           ]
-
-    assert Templates.offered([template]) == [template]
-
-    assert Gettext.with_locale(PortfolixirWeb.Gettext, "de", fn -> Templates.title("taxes") end) ==
-             "Steuern"
-
     assert {:ok, %{stored: @starters, counted: []}} = Starters.seed()
 
     keys = Enum.map(Dashboards.list_dashboards(), & &1.template_key)
@@ -466,32 +450,13 @@ defmodule Portfolixir.Dashboards.StartersTest do
   # 2026-12-17, point 5; Sprint 42 P2).
   #
   # Acceptance criteria:
-  # - „Prognosen“ (`predictions`) is the last starter, after „Steuern“:
-  #   its template holds `prediction_calibration` and then
-  #   `prediction_list`, each a „Zeile“, one under the other, in the
-  #   tab's order; its title is „Prognosen“ in German.
+  # - „Prognosen“ (`predictions`) is the last starter, after „Steuern“; what
+  #   it lists is the table of the tabs' starters below.
   # - On a fresh instance the run stores it after „Steuern“ under the
   #   system actor, journaled, and records it; a second run stores
   #   nothing.
   # - Deleted by the operator, the next run does not store it again.
   test "„Prognosen“ is stored once after „Steuern“, and a deleted one never again" do
-    assert {:ok, template} = Templates.fetch("predictions")
-    assert template.starter
-    refute template.asks_scope
-    assert template.title == "Predictions"
-
-    assert Enum.map(template.layout, &{&1["kind"], &1["size"], &1["col"], &1["row"]}) == [
-             {"prediction_calibration", "row", 1, 1},
-             {"prediction_list", "row", 1, 2}
-           ]
-
-    assert Templates.offered([template]) == [template]
-    assert List.last(Templates.starters()) == template
-
-    assert Gettext.with_locale(PortfolixirWeb.Gettext, "de", fn ->
-             Templates.title("predictions")
-           end) == "Prognosen"
-
     assert {:ok, %{stored: @starters, counted: []}} = Starters.seed()
 
     keys = Enum.map(Dashboards.list_dashboards(), & &1.template_key)
@@ -555,4 +520,73 @@ defmodule Portfolixir.Dashboards.StartersTest do
   end
 
   # --- S42 P2 end ---
+
+  # User story (ADR-0062's amendment of 2026-11-25, point 5):
+  # As the operator after the update,
+  # I want each tab of Wealth among my dashboards, listing the tab's
+  # sections,
+  # so that the tab is there as a dashboard I can change piece by piece.
+  #
+  # Acceptance criteria:
+  # - Each is a starter that asks for no scope and is offered, its sections
+  #   in the tab's order, each a „Zeile“, one under the other.
+  # - Its title is the tab's, in German too.
+  # („Bestände“ is test/portfolixir/dashboards/holdings_starter_test.exs.)
+  test "a tab's starter lists the tab's sections in order, each a row" do
+    for {key, title, german, kinds} <- [
+          {"allocation_targets", "Allocation & targets", "Allokation & Ziele",
+           ~w(summary_line allocation)},
+          {"snapshots", "Snapshots", "Snapshots", ~w(snapshot_comparison snapshot_list)},
+          {"risk", "Risk", "Risiko",
+           ~w(own_rules key_figures crash_section top_holdings concentration asset_class_limits)},
+          {"taxes", "Taxes", "Steuern", ~w(tax_budget tax_statements)},
+          {"predictions", "Predictions", "Prognosen", ~w(prediction_calibration prediction_list)}
+        ] do
+      {:ok, template} = Templates.fetch(key)
+      assert {key, template.starter, template.asks_scope} == {key, true, false}
+
+      assert {key, template.title, in_german(fn -> Templates.title(key) end)} ==
+               {key, title, german}
+
+      assert Templates.offered([template]) == [template]
+
+      assert {key, Enum.map(template.layout, &{&1["kind"], &1["size"], &1["col"], &1["row"]})} ==
+               {key, for({kind, row} <- Enum.with_index(kinds, 1), do: {kind, "row", 1, row})}
+    end
+  end
+
+  # User story (the S32 closing act):
+  # As the operator whose page speaks German,
+  # I want a starter named in the page's language until I rename it, and my
+  # own name shown as I wrote it in every language,
+  # so that the screens speak one language and a rename is never translated
+  # away.
+  #
+  # Acceptance criteria:
+  # - Stored as „Overview“ it is shown as „Überblick“ on a German page.
+  # - Renamed, it shows the name it was given, and so does a dashboard of the
+  #   operator's own that is called „Overview“.
+  # - The name the gallery suggests is free of both the stored and the shown
+  #   one.
+  test "a starter is shown in the page's language until it is renamed" do
+    {:ok, _seeded} = Starters.seed()
+    [overview | _others] = Dashboards.list_dashboards()
+
+    shown = fn dashboard ->
+      {Dashboards.display_name(dashboard),
+       in_german(fn -> Dashboards.display_name(dashboard) end)}
+    end
+
+    assert {overview.name, shown.(overview)} == {"Overview", {"Overview", "Überblick"}}
+    assert in_german(fn -> Dashboards.suggested_name("Überblick") end) == "Überblick (2)"
+    assert in_german(fn -> Dashboards.suggested_name("Overview") end) == "Overview (2)"
+
+    {:ok, renamed} = Dashboards.rename_dashboard(Actor.owner_ui(), overview.id, "Mein Blick")
+    assert shown.(renamed) == {"Mein Blick", "Mein Blick"}
+
+    {:ok, own} = Dashboards.create_dashboard(Actor.owner_ui(), %{"name" => "Overview"})
+    assert shown.(own) == {"Overview", "Overview"}
+  end
+
+  defp in_german(fun), do: Gettext.with_locale(PortfolixirWeb.Gettext, "de", fun)
 end

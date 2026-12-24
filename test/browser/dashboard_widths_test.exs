@@ -691,7 +691,8 @@ defmodule PortfolixirWeb.Browser.DashboardWidthsTest do
   #   DejaVu Sans.
   # - At the three widths nothing of it is cut: no part's box leaves a box that
   #   clips it, the tile included (a line cut with an ellipsis on purpose
-  #   aside), and the tile holds no more than its height.
+  #   aside), and the tile holds no more than its height; nor is it higher
+  #   than its content (a pixel aside).
   # - Its plot (a course) is 35 % of the tile's width high, at least the
   #   narrow rule's height (56 %, 160 to 280 px) and at most 480 px.
   #
@@ -708,8 +709,9 @@ defmodule PortfolixirWeb.Browser.DashboardWidthsTest do
   #   at 393, 700, 834 and 1200 px in both fonts, every disclosure of its
   #   body opened: the same slots, figures, rows and cells per table column
   #   at every width as at 393 px.
-  # - Nothing leaves its tile, is cut or scrolls sideways inside it, and
-  #   the page does not scroll sideways.
+  # - Nothing leaves its tile, is cut or scrolls sideways inside it, no
+  #   tile is higher than its content, and the page does not scroll
+  #   sideways.
   # - A stacked plot's table stands under it, both across its figure.
   # - In the narrow classes every text is 12 px or more; at 393 px every
   #   target a thumb presses is 44 px each way, at 700 px the tile's own
@@ -754,7 +756,8 @@ defmodule PortfolixirWeb.Browser.DashboardWidthsTest do
   # Acceptance criteria:
   # - At 1200 px „Allokation und Drift“'s full size drawn no higher than
   #   200 px, its overflow hidden: named as cutting its parts and as
-  #   holding more than its height, in both fonts.
+  #   holding more than its height, in both fonts. „Tops und Flops“ on
+  #   a row of the grid 60rem high: named as higher than its content.
   # - At 1200 px „Gesamtwert“'s plot drawn 100 px high: named against the
   #   full size's rule, in both fonts.
   # - Sprint 41 F5: at 1200 px the stacked plot's table set beside it in
@@ -774,6 +777,7 @@ defmodule PortfolixirWeb.Browser.DashboardWidthsTest do
     for {key, at, says} <- [
           {"cut", "1200 x 900", "cuts "},
           {"cut", "1200 x 900", "px in "},
+          {"blank", "1200 x 900", "px higher than its content"},
           {"plot", "1200 x 900", "draws its plot "},
           {"beside", "1200 x 900", "sets its table beside its plot"},
           {"figure", "700 px", "shows the figures"},

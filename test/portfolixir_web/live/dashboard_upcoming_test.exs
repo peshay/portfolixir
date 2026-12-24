@@ -1,110 +1,126 @@
 defmodule PortfolixirWeb.DashboardUpcomingTest do
-  use PortfolixirWeb.ConnCase
+  # „Fällig“ at S and at M. What is due, and that a month or a window is due
+  # when any of its days is, is test/portfolixir/knowledge/events_test.exs;
+  # its ⓘ overview_explanations_live_test.exs; its line with nothing due
+  # dashboard_test.exs.
+  # group: :dashboards -- every test stores a dashboard, and a create takes
+  # the count lock (`Portfolixir.LockTable` row 30).
+  use PortfolixirWeb.ConnCase, async: true, group: :dashboards
 
-  import Phoenix.LiveViewTest
-  import Portfolixir.WorldFixtures, only: [base_world: 1, buy!: 3, create_security!: 1]
+  import Portfolixir.DashboardFixtures, only: [dashboard!: 2, stacked: 1]
+  import Portfolixir.WorldFixtures, only: [base_world: 0, buy!: 3, create_security!: 1]
+  import PortfolixirWeb.ConnCase, only: [api_data: 1]
+  import PortfolixirWeb.PageHelpers, only: [attribute: 3, document: 1, open: 2, text: 2, texts: 2]
+  import PortfolixirWeb.PreferenceCookieHelpers, only: [german: 1]
 
   alias Portfolixir.Actor
-  alias Portfolixir.Dashboards
+  alias Portfolixir.Clock
   alias Portfolixir.Knowledge.Events
 
-  # User story (#828, ADR-0048 §2; design pick D3-A of 2026-09-19):
+  @small "#dashboard-upcoming"
+  @medium "#dashboard-upcoming-2"
+
+  # A security held and one that is not, and both sizes on the dashboard `/`
+  # opens.
+  setup do
+    dashboard!("Due", stacked([{"due", "S"}, {"due", "M"}]))
+    held = create_security!(name: "Held Co", ticker: nil)
+    buy!(base_world(), held, quantity: "1", price: "100", date: ~D[2026-01-05])
+    %{held: held, candidate: create_security!(name: "Candidate Co", ticker: nil)}
+  end
+
+  defp event!(security, days, kind \\ "earnings") do
+    {:ok, _event} =
+      Events.create_event(Actor.owner_ui(), %{
+        security_id: security.id,
+        kind: kind,
+        timing: "exact",
+        source_quality: "primary",
+        date: Date.add(Clock.today(), days)
+      })
+  end
+
+  # User story (#828, ADR-0048 §2; ADR-0062's amendment of 2026-12-03, points
+  # 1 and 6; #1087):
   # As the operator planning a purchase,
-  # I want what is due across the WHOLE CATALOG on the surface that answers
-  # "does anything need me today?",
-  # so that a candidate I do not own yet cannot have an invisible date.
+  # I want the next dates of the whole catalogue, a security I do not hold
+  # marked and never left out,
+  # so that a candidate cannot have a date I do not see.
   #
   # Acceptance criteria:
-  # - The "Due" card joins the Overview's attention column beside "Off
-  #   target"; each row links to that security's Termine tab.
-  # - A security with no position is MARKED, never filtered away — that mark
-  #   is the difference between this card and a holdings-derived calendar.
-  # - A date given as a range or a month is due when any day it could fall on
-  #   is inside the horizon.
-  # - Since Sprint 34 the template's „Fällig“, an S, names the next date
-  #   alone (C2) and the list is its M's (C1); until then the S listed
-  #   them, so the list is read on a stored dashboard with „Fällig“ at M.
+  # - The dates are those of GET /api/v1/events/upcoming for 30 days, in its
+  #   order and the language's form, each linked to its security's events.
+  # - S names the next one with its security; M its kind of event too, and
+  #   the dates after it, each named whole for a screen reader.
+  test "the dates are the route's, a security without a position marked", context do
+    event!(context.candidate, 3)
+    event!(context.held, 5, "ex_dividend")
+    event!(context.candidate, 12)
 
-  setup do
-    world = base_world(name: "Due World", cash_name: "DW Cash", depot_name: "DW Depot")
-    held = create_security!(name: "Held Co", ticker: "HLD")
-    candidate = create_security!(name: "Candidate Co", ticker: "CND")
-    buy!(world, held, quantity: "1", price: "100", date: ~D[2026-01-05])
+    dates =
+      for event <- api_data("/api/v1/events/upcoming?days=30")["events"] do
+        {"/securities/#{event["security_id"]}?tab=events",
+         event["date"] |> Date.from_iso8601!() |> Calendar.strftime("%d.%m.%Y")}
+      end
 
-    %{world: world, held: held, candidate: candidate}
+    assert [next | [{_, second}, {_, third}] = later] = dates
+    view = context.conn |> german() |> open("/")
+
+    for {tile, line} <- [
+          {@small, "Candidate Co · ohne Bestand"},
+          {@medium, "Candidate Co · ohne Bestand · Geschäftszahlen"}
+        ] do
+      link = tile <> " [data-slot='figure'] a"
+
+      assert {tile, attribute(view, link, "href"), text(view, link)} ==
+               Tuple.insert_at(next, 0, tile)
+
+      assert {tile, text(view, tile <> " [data-slot='line']")} == {tile, line}
+    end
+
+    rows = @medium <> " [data-slot='body'] [data-role='upcoming-event']"
+
+    assert for(
+             row <- view |> document() |> Floki.find(rows),
+             do: {attribute(row, "a", "href"), text(row, ".num")}
+           ) == later
+
+    assert texts(view, rows) == ["#{second} Held Co", "#{third} Candidate Co ○"]
+
+    named = ["Held Co · Ex-Dividenden-Tag", "Candidate Co · Geschäftszahlen · ohne Bestand"]
+    nodes = view |> document() |> Floki.find(rows)
+    assert Floki.attribute(nodes, "title") == named
+
+    assert Floki.attribute(nodes, "aria-label") ==
+             Enum.zip_with([second, third], named, &"#{&1} · #{&2}")
   end
 
-  defp event!(security, attrs) do
-    {:ok, event} =
-      Events.create_event(
-        Actor.owner_ui(),
-        Enum.into(attrs, %{
-          security_id: security.id,
-          kind: "earnings",
-          timing: "exact",
-          source_quality: "primary"
-        })
-      )
+  # User story (Sprint 34 C2, C3 and its closing act):
+  # As the operator reading „Fällig“,
+  # I want its footer to count every date due in the 30 days after the ones
+  # it names, and to say what it reads where there is none,
+  # so that a busy month is not told as a quiet one.
+  #
+  # Acceptance criteria:
+  # - S names one date, M four; each counts the rest.
+  test "the footer counts what is due after the dates the tile names", %{conn: conn, held: held} do
+    basis = "Whole catalogue · next 30 days"
 
-    event
-  end
+    for {due, small, medium} <- [
+          {1, {1, basis}, {1, basis}},
+          {2, {1, "+1 more"}, {2, basis}},
+          {20, {1, "+19 more"}, {4, "+16 more"}}
+        ] do
+      for day <- (Events.count_events() + 1)..due, do: event!(held, day)
+      view = open(conn, "/")
 
-  test "the Due card lists the catalog, marking what is not held", %{
-    conn: conn,
-    held: held,
-    candidate: candidate
-  } do
-    today = Portfolixir.Clock.today()
-    event!(held, date: Date.add(today, 3))
-    event!(candidate, date: Date.add(today, 5))
+      [drawn_small, drawn_medium] =
+        for tile <- [@small, @medium] do
+          {length(texts(view, tile <> " a[href$='?tab=events']")),
+           text(view, tile <> " .widget__foot")}
+        end
 
-    {:ok, _} =
-      Dashboards.create_dashboard(Actor.owner_ui(), %{
-        "name" => "Due",
-        "layout" => [%{"kind" => "due", "size" => "M", "col" => 1, "row" => 1}]
-      })
-
-    {:ok, view, _html} = live(conn, "/")
-
-    assert has_element?(view, "#dashboard-upcoming")
-    card = view |> element("#dashboard-upcoming") |> render()
-
-    assert card =~ "Held Co"
-    assert card =~ "Candidate Co"
-    assert card =~ "Earnings report"
-
-    # The candidate is marked, not hidden.
-    assert has_element?(view, "#dashboard-upcoming [data-role='upcoming-unheld']")
-
-    assert has_element?(
-             view,
-             "#dashboard-upcoming a[href='/securities/#{candidate.id}?tab=events']"
-           )
-  end
-
-  test "a month event is due when its month reaches into the horizon", %{
-    conn: conn,
-    candidate: candidate
-  } do
-    today = Portfolixir.Clock.today()
-    event!(candidate, date: Date.end_of_month(today), timing: "month", kind: "guidance_update")
-
-    {:ok, view, _html} = live(conn, "/")
-
-    assert view |> element("#dashboard-upcoming") |> render() =~ "Candidate Co"
-  end
-
-  # Sprint 31 D4 (a widget is always drawn): with nothing due the widget
-  # keeps its place in the grid and says so in one quiet line, no list.
-  test "with nothing due the widget says so instead of a list", %{conn: conn} do
-    {:ok, view, _html} = live(conn, "/")
-
-    assert has_element?(
-             view,
-             "#dashboard-upcoming [data-role='upcoming-empty']",
-             "Nothing due in the next 30 days."
-           )
-
-    refute has_element?(view, "#dashboard-upcoming [data-role='upcoming-event']")
+      assert {due, drawn_small, drawn_medium} == {due, small, medium}
+    end
   end
 end

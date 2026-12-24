@@ -779,7 +779,7 @@ defmodule Portfolixir.DashboardsDocsTest do
     "„Vergleichen →“",
     "„Wertpapiere prüfen →“",
     "`test/invariants/widget_foot_links_test.exs`",
-    "`test/invariants/no_compact_form_test.exs`",
+    "`test/invariants/widget_one_form_own_ids_test.exs`",
     "`test/browser/dashboard_widths.js`",
     "`test/portfolixir_web/live/dashboard_full_size_test.exs`"
   ]

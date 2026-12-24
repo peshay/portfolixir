@@ -21,6 +21,8 @@
 // - no figure clipped: a headline figure or a list row's figure is never
 //   cut sideways — it is as wide as its text, and inside the widget's
 //   frame and every box between them;
+// - its headline figure at its kind's size (HEADLINES), in the wide grid at
+//   the desk's width: three sizes, never a size of a kind's own;
 // - no warning box: a widget carries a warning as one line (the anatomy's
 //   warning line, or a data note drawn as a line: its glyph, word and
 //   colour), never a data note framed or filled as a box.
@@ -35,8 +37,9 @@
 // title over several lines in the wide grid and cut in the compact forms,
 // another head's period mark on a line of its own (wide), a fourth
 // title too long for its tile and a list's body cut through a row (wide), a row's figure 400 px wide inside a 40 px box, a framed and filled
-// data note into a widget, a card border on one widget and a 12 px gap in
-// the grid, and the handle above its cell; each must be named.
+// data note into a widget, a card border on one widget, a headline at 31 px
+// and a 12 px gap in the grid (wide), and the handle above its cell; each must
+// be named.
 //
 // Prints one JSON object on stdout: {"ok": true, ...} or {"ok": false,
 // "error": "..."}; the exit status is 0 either way unless the browser
@@ -57,6 +60,38 @@ const WIDTHS = [
   { width: 834, height: 1112 },
   { width: 393, height: 852 }
 ];
+
+// The size in px of the headline figure each kind draws at each size: at S
+// 28, or 24 where a total or a date needs the room; from M up 34 where the
+// figure stands over a picture or companions. A tile that draws a headline
+// and has no row here is named, and a row whose tile draws none.
+const HEADLINES = {
+  "data_quality S": 28,
+  "off_target S": 28,
+  "performance S": 28,
+  "movers S": 28,
+  "snapshots S": 28,
+  "concentration S": 28,
+  "total_value S": 24,
+  "due S": 24,
+  "wealth_key_figures S": 24,
+  "cash_accounts S": 24,
+  "data_quality M": 28,
+  "off_target M": 28,
+  "total_value M": 24,
+  "due M": 24,
+  "wealth_key_figures M": 24,
+  "snapshots M": 34,
+  "key_figures M": 34,
+  "total_value L": 34,
+  "performance L": 34,
+  "crashes L": 34,
+  "bitcoin_cycle L": 34,
+  "crash_chart L": 34,
+  "contribution L": 34,
+  "bitcoin_cycle XL": 34,
+  "crash_chart XL": 34
+};
 
 // Every widget's anatomy, measured on the page as it stands.
 function measure(page) {
@@ -228,6 +263,10 @@ function measure(page) {
           if (why) cards.push((el.className || el.tagName) + " with " + why);
         }
 
+        // The headline figure's size (`HEADLINES`), 0 where the tile draws none.
+        const headline = Array.from(w.querySelectorAll("[data-slot='figure'] .widget-figure__value")).find(shown);
+        const headlineSize = headline ? parseFloat(getComputedStyle(headline).fontSize) : 0;
+
         // The figures of a card the tabs share (`.stat`) are set in the
         // anatomy's sizes inside a widget: 34, 28 or 24 px, 30 or 22 in a
         // compact form, at the figure's weight.
@@ -348,6 +387,19 @@ function measure(page) {
           }
         }
 
+        // „Datenqualität“'s catalogue count, "(im Katalog 27)", wraps with
+        // its finding and never inside itself (board
+        // ux-design-2026-11-12-sprint29/04 ④): at 1200 px it stands at a
+        // line's end in both fonts.
+        const splitCounts = [];
+        for (const count of w.querySelectorAll(".dq-catalog")) {
+          if (!shown(count)) continue;
+          const range = document.createRange();
+          range.selectNodeContents(count);
+          const middles = [...range.getClientRects()].filter((r) => r.width > 0.5).map((r) => (r.top + r.bottom) / 2);
+          if (Math.max(...middles) - Math.min(...middles) > 8) splitCounts.push(count.textContent.trim());
+        }
+
         // The footer whole or wrapped, never cut, in the compact forms
         // (the S32 closing act: „Ans…“ and „Nicht i…“ at 393 px).
         const footCut = [];
@@ -415,7 +467,9 @@ function measure(page) {
           boxes,
           cards,
           offSizes,
+          headlineSize,
           footCut,
+          splitCounts,
           smallText,
           headCut,
           narrowWarning,
@@ -451,8 +505,12 @@ function check(tag, viewport, m, errors) {
     for (const c of w.cut) errors.push(tag + ": " + w.name + " clips a figure: " + c);
     if (w.boxes.length > 0) errors.push(tag + ": " + w.name + " carries a warning box (" + w.boxes[0] + ")");
     for (const c of w.cards) errors.push(tag + ": " + w.name + " carries a card: " + c);
+    if (w.roomy && w.headlineSize !== (HEADLINES[w.name] || 0)) {
+      errors.push(tag + ": " + w.name + " sets its headline at " + w.headlineSize + " px, not " + (HEADLINES[w.name] || 0));
+    }
     for (const s of w.offSizes) errors.push(tag + ": " + w.name + " sets a figure off the anatomy's sizes: " + s);
     for (const f of w.footCut) errors.push(tag + ": " + w.name + "'s footer is cut: " + f);
+    for (const c of w.splitCounts) errors.push(tag + ": " + w.name + " breaks a count across two lines: " + c);
     for (const n of w.narrowWarning) errors.push(tag + ": " + w.name + " wraps its warning in a narrow column: " + n);
     for (const t of w.tinyText) errors.push(tag + ": " + w.name + " draws text under 12 px: " + t);
     for (const c of w.tableOver) errors.push(tag + ": " + w.name + "'s table runs past the widget: " + c);
@@ -598,6 +656,10 @@ function breakEach(page, viewport) {
       const row = body.querySelector("li").getBoundingClientRect();
       body.style.flex = "none";
       body.style.height = row.top - body.getBoundingClientRect().top + row.height / 2 + "px";
+      // The catalogue's counts free to break.
+      for (const count of document.querySelectorAll(".dq-catalog")) count.style.whiteSpace = "normal";
+      // A headline off its kind's size.
+      document.querySelector("[data-slot='figure'] .widget-figure__value").style.fontSize = "31px";
     }
   }, viewport.width >= 1000);
 }

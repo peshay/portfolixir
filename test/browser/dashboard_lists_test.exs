@@ -18,7 +18,7 @@ defmodule PortfolixirWeb.Browser.DashboardListsTest do
   # `dashboard_lists.js`. The figures against the API:
   # test/portfolixir_web/live/dashboard_lists_l_test.exs,
   # test/portfolixir_web/live/dashboard_distance_widget_test.exs and
-  # test/portfolixir_web/live/dashboard_rebounders_widget_test.exs.
+  # test/portfolixir_web/live/dashboard_rebounders_and_crash_chart_test.exs.
   #
   # Excluded from the test job (test/test_helper.exs): run it with
   #

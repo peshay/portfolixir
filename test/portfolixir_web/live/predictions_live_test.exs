@@ -368,6 +368,25 @@ defmodule PortfolixirWeb.PredictionsLiveTest do
     {:ok, view, _html} = live(conn, "/predictions?author=operator&status=resolved")
     assert ids.(view) == ["#{w.hit_op.id}"]
 
+    # An address with all three opens filtered by them, each chip pressed.
+    {:ok, filtered, _html} =
+      live(conn, "/predictions?author=agent&model=model-alpha-3&status=resolved")
+
+    three = %{"author" => "agent", "model" => "model-alpha-3", "status" => "resolved"}
+
+    assert ids.(filtered) ==
+             Enum.map(api("/api/v1/predictions", three)["predictions"], &"#{&1["id"]}")
+
+    assert ids.(filtered) == Enum.map([w.miss_index, w.miss_a3], &"#{&1.id}")
+    counts = api("/api/v1/predictions/calibration", Map.delete(three, "status"))["counts"]
+    assert counts["resolved"] == 2
+
+    assert text_of(filtered, "#prediction-calibration-title") ==
+             "Calibration · 2 resolved · #{counts["open"]} open · 1 not resolved"
+
+    for chip <- ~w(author-agent model-model-alpha-3 status-resolved),
+        do: assert(has_element?(filtered, "#prediction-chip-#{chip}[aria-pressed='true']"), chip)
+
     # The phone rows carry the same calls.
     assert has_element?(
              view,

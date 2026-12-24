@@ -265,6 +265,9 @@ defmodule Portfolixir.Dashboards.LayoutTest do
 
     assert refusal([pin.("movers", "L", nil)]) ==
              %{index: 0, field: "settings.period", reason: :unsupported_period}
+
+    assert refusal([pin.("movers", "L", "saved:9223372036854775807")]) ==
+             %{index: 0, field: "settings.period", reason: :unknown_period}
   end
 
   test "41 items are refused, 40 are not, and a layout must be a list" do

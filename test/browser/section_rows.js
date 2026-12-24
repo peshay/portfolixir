@@ -30,8 +30,12 @@
 // cell of its strip of controls, draws a shadow or sticks (the desk's
 // pinned column, `.col-subject`, draws its seam as an inset shadow and
 // pins to the scroller's right edge; a row has no scroller and no seam).
-// Mode "seams_attack" draws an inset line left of every lead; it must be
-// named.
+// On the same pages every head cell of a row-form table is still in the
+// page's accessibility tree (no `display: none`, no `visibility: hidden`),
+// and one that holds a control is seen; each of the three values of
+// `data-rows` has a rule of its own, and the walk says which it read. Mode
+// "seams_attack" draws an inset line left of every lead, drops the plain
+// heads and hides the strips from sight; each must be named.
 //
 // Mode "category" (finding 4): the flat worklist of „Allokation & Ziele“
 // where its table is a table, at 700 and 834 px, in the page's Inter and
@@ -280,9 +284,34 @@ function seamCells(page) {
   });
 }
 
+// Every head cell of a row-form table: whether assistive technology still
+// reads it, whether it holds a control, and whether that is seen.
+function headCells(page) {
+  return page.evaluate(() => {
+    const heads = [];
+    for (const table of document.querySelectorAll("[data-role='dashboard-grid'] > .dashboard-widget table[data-rows]")) {
+      if (table.getClientRects().length === 0 || getComputedStyle(table).display !== "block") continue;
+      for (const th of table.querySelectorAll(":scope > thead > tr > th")) {
+        const control = th.querySelector("button, a[href], summary, input, select");
+        const box = control ? control.getBoundingClientRect() : null;
+        const clipped = [th, th.closest("thead")].some((el) => getComputedStyle(el).clip !== "auto");
+        heads.push({
+          tile: table.closest(".dashboard-widget").id,
+          rows: table.dataset.rows,
+          text: th.textContent.trim().split("\n")[0],
+          read: th.checkVisibility({ visibilityProperty: true }),
+          control: control !== null,
+          seen: control !== null && !clipped && box.width > 1 && box.height > 1
+        });
+      }
+    }
+    return heads;
+  });
+}
+
 async function seams(browser, { attack = false } = {}) {
   const errors = [];
-  const measured = { cells: 0 };
+  const measured = { cells: 0, heads: 0, controls: 0, rows: [] };
   const ctx = await browser.newContext({ viewport: PHONE, locale: "de-DE", hasTouch: true, isMobile: true });
   const page = await ctx.newPage();
   for (const entry of entries) {
@@ -291,8 +320,18 @@ async function seams(browser, { attack = false } = {}) {
     await openDetails(page);
     if (attack) {
       await page.addStyleTag({
-        content: "[data-role='dashboard-grid'] table[data-rows] > tbody > tr > [data-lead] { box-shadow: inset 1px 0 0 red !important; }"
+        content:
+          "[data-role='dashboard-grid'] table[data-rows] > tbody > tr > [data-lead] { box-shadow: inset 1px 0 0 red !important; } " +
+          "[data-role='dashboard-grid'] table[data-rows] > thead > tr > th:first-child { display: none !important; } " +
+          "[data-role='dashboard-grid'] table[data-rows] > thead[data-controls] { position: absolute !important; clip: rect(0, 0, 0, 0) !important; }"
       });
+    }
+    for (const h of await headCells(page)) {
+      measured.heads += 1;
+      if (h.control) measured.controls += 1;
+      if (!measured.rows.includes(h.rows)) measured.rows.push(h.rows);
+      if (!h.read) errors.push(label + " 393 px: #" + h.tile + "'s head „" + h.text + "“ (data-rows=\"" + h.rows + "\") is gone for a screen reader");
+      else if (h.control && !h.seen) errors.push(label + " 393 px: #" + h.tile + "'s head „" + h.text + "“ holds a control nobody sees");
     }
     const { found, cells } = await seamCells(page);
     measured.cells += cells;
@@ -502,7 +541,8 @@ async function agentMark(browser, { attack = false } = {}) {
 }
 
 // „Bitcoin-Zyklus“' security links and „Allokation“'s switch, against
-// the app's inline link and the title the switch stands under.
+// the app's inline link and the title the switch stands under; and the
+// lone taxpayer of „Steuern“'s sections, against the pressed year.
 function lineParts(page) {
   return page.evaluate(() => {
     const probe = document.createElement("span");
@@ -523,13 +563,20 @@ function lineParts(page) {
         const title = s.closest(".widget__head").querySelector("h2");
         return { tile: s.closest(".dashboard-widget").id, off: Math.round(first.getBoundingClientRect().left - title.getBoundingClientRect().left) };
       });
-    return { links, switches };
+    const pressed = (group) => getComputedStyle(group.querySelector(".is-active")).backgroundColor;
+    const lone = [...document.querySelectorAll("[data-role='dashboard-grid'] .segmented-control--single")]
+      .filter((group) => group.getClientRects().length > 0)
+      .map((group) => ({
+        tile: group.closest(".dashboard-widget").id,
+        muted: pressed(group) !== pressed(group.parentElement.querySelector("[data-role='tax-years']"))
+      }));
+    return { links, switches, lone };
   });
 }
 
 async function lines(browser, { attack = false } = {}) {
   const errors = [];
-  const measured = { links: 0, switches: 0 };
+  const measured = { links: 0, switches: 0, lone: 0 };
   const ctx = await browser.newContext({ viewport: DESK, locale: "de-DE" });
   const page = await ctx.newPage();
   for (const entry of entries) {
@@ -542,14 +589,19 @@ async function lines(browser, { attack = false } = {}) {
         await page.addStyleTag({
           content:
             "a[data-role='cycle-security'] { text-decoration: none !important; } " +
-            ".widget-allocation-switch { justify-content: flex-end !important; }"
+            ".widget-allocation-switch { justify-content: flex-end !important; } " +
+            ".tax-scope-switch .segmented-control .is-active { background: var(--color-accent) !important; }"
         });
       }
-      const { links, switches } = await lineParts(page);
+      const { links, switches, lone } = await lineParts(page);
       const at = label + " " + size.width + " px";
       for (const l of links) {
         measured.links += 1;
         if (!l.underline || !l.accent) errors.push(at + ": „" + l.text + "“ (the cycle's security) is not drawn as an inline link (" + l.colour + ", underline " + l.underline + ")");
+      }
+      for (const l of lone) {
+        measured.lone += 1;
+        if (!l.muted) errors.push(at + ": #" + l.tile + "'s lone taxpayer is drawn as the pressed year is");
       }
       if (size === PHONE) {
         for (const sw of switches) {
@@ -562,6 +614,7 @@ async function lines(browser, { attack = false } = {}) {
   await leave(ctx);
   if (measured.links === 0) errors.push("lines: the walk read no cycle link");
   if (measured.switches === 0) errors.push("lines: the walk read no allocation switch");
+  if (measured.lone === 0) errors.push("lines: the walk read no lone taxpayer");
   return { errors, measured };
 }
 
