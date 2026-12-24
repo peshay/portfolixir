@@ -1,295 +1,281 @@
 defmodule Portfolixir.Lifecycle.SecurityMergeReimportTest do
-  # ADR-0050 §2's post-merge re-import contract for the security merge (L4b,
-  # #608; risk-tier: import idempotency, ADR-0036), its §16 invariants
-  # written before the security merge carried identifiers:
-  #
-  #   * 1 — re-applying an applied export creates zero transactions, cash
-  #     accounts, depots and securities after a security merge under both
-  #     identity choices, with and without collapse; every row is reported
-  #     with its layer;
-  #   * 5 — a drifted re-import after the merge creates nothing, in both of
-  #     ADR-0029 §5's directions: the export carrying the newer ISIN and the
-  #     one carrying the older;
-  #   * 6 — a newer file naming the merged-away security's ISIN inserts its
-  #     new rows once, on the target;
-  #   * 14 — after the merge both pre-merge identities, stored and as
-  #     imported (the importer's journaled create), resolve to the target.
-  #
-  # The world is ADR-0050's third example, the wrong-order ISIN duplicate
-  # (ADR-0029 §3): "Example Fund" was imported under its older ISIN, and an
-  # export carrying the newer ISIN was imported before the change was
-  # recorded, which created a second "Example Fund" with a second copy of
-  # the history. The exports are synthetic Portfolio Performance JSON; every
-  # name, amount and identifier is invented.
-  #
-  # async: false — the applier's after-commit enrichment runs in a task that
-  # needs the shared sandbox connection.
-  use Portfolixir.DataCase, async: false
+  # What importing an export again does after a security merge, and after a
+  # chain of them: ADR-0050 §2 with its obligation O2, §9's precondition that
+  # every identity stays resolvable, and the §16 invariants 1, 5, 6 and 14
+  # (risk-tier: import idempotency, ADR-0036). The exports are synthetic;
+  # every name, amount and identifier is invented.
+  use Portfolixir.DataCase, async: true
+
+  import Portfolixir.DatabaseProbe, only: [fingerprint: 0]
+  import Portfolixir.PPExport
+  import Portfolixir.WorldFixtures, only: [create_security!: 1, portfolio!: 1]
 
   alias Portfolixir.Actor
-  alias Portfolixir.Catalog
   alias Portfolixir.Catalog.Security
   alias Portfolixir.Imports
-  alias Portfolixir.Imports.Applier.Result
   alias Portfolixir.Imports.SecurityResolver
   alias Portfolixir.Journal
-  alias Portfolixir.Ledger
   alias Portfolixir.Ledger.Transaction
   alias Portfolixir.Lifecycle
-  alias Portfolixir.Portfolios
 
-  # Synthetic ISINs whose check digits agree (ISO 6166).
-  @isin_old "XS00EXOLDA04"
-  @isin_new "XS00EXNEWB00"
+  # ADR-0050's third example, the wrong-order ISIN duplicate (ADR-0029 §3):
+  # "Example Fund" was imported under its older ISIN, then from an export that
+  # carries the newer one. The name matches and the ISIN vetoes, and the
+  # operator chose to create it: a second "Example Fund" with a second copy of
+  # the history.
+  describe "after the duplicate of an ISIN change was merged" do
+    setup do
+      portfolio = portfolio!("Security import target")
+      apply!(export(:old, :applied), portfolio)
 
-  defp agent, do: Actor.api_token_rw("synthetic-agent")
+      newer = export(:new, :applied)
+      [%{key: key}] = Imports.resolve_securities(newer).resolutions
 
-  setup do
-    {:ok, portfolio} =
-      Portfolios.create_portfolio(Actor.owner_ui(), %{
-        name: "Security import target",
-        base_currency_code: "EUR"
-      })
+      {{:ok, _result}, %{securities: 1, bookings: 3}} =
+        attempt(newer, %{portfolio_id: portfolio.id, security_mappings: %{key => :create}})
 
-    assert {:ok, %Result{created_securities: 1, created_transactions: 4}} =
-             Imports.apply(parse!(export(:old)), %{portfolio_id: portfolio.id})
+      %{
+        portfolio: portfolio,
+        target: Repo.get_by!(Security, isin: isin(:old)),
+        source: Repo.get_by!(Security, isin: isin(:new))
+      }
+    end
 
-    # The wrong-order import: the newer export's reference is a surfaced
-    # decision (the name matches, the ISIN vetoes), and the operator chose
-    # to create it — the duplicate.
-    newer = parse!(export(:new))
-    [key] = Enum.map(Imports.resolve_securities(newer).resolutions, & &1.key)
-
-    assert {:ok, %Result{created_securities: 1, created_transactions: 3}} =
-             Imports.apply(newer, %{
-               portfolio_id: portfolio.id,
-               security_mappings: %{key => :create}
-             })
-
-    %{
-      portfolio: portfolio,
-      target: Repo.one!(from(s in Security, where: s.isin == ^@isin_old)),
-      source: Repo.one!(from(s in Security, where: s.isin == ^@isin_new))
-    }
-  end
-
-  for choice <- [:keep_target_isin, :adopt_source_isin], collapse? <- [false, true] do
-    describe "after a security merge with #{choice} and collapse_key_equal #{collapse?}" do
-      # User story:
-      # As the operator who merged the duplicate "Example Fund" into the
-      # original,
-      # I want the next import of either export, byte-identical or drifted,
-      # to create nothing,
-      # so that the merge never books the history a second time, whichever
-      # ISIN the export carries.
-      #
-      # Acceptance criteria:
-      # - A byte-identical re-import of either export creates zero
-      #   transactions, cash accounts, depots and securities; each row is
-      #   reported with its layer: `hash` for a row that stayed or moved,
-      #   `retired` for a collapsed row.
-      # - A drifted re-import of either export (other decimal precision, so
-      #   no content hash matches) creates nothing either: its security
-      #   resolves to the target, by its current ISIN or by the former one,
-      #   and its rows are caught by the economic layer.
+    # User story:
+    # As the operator who merged the duplicate "Example Fund" into the
+    # original,
+    # I want the next import of either export, byte-identical or drifted, to
+    # create nothing, and a later export of either to book its new rows once,
+    # on the security I kept,
+    # so that the merge never books the history a second time, whichever ISIN
+    # the export carries, and the history stays on one security.
+    #
+    # Acceptance criteria, under both identity choices, every booking kept or
+    # the pairs of equal key collapsed:
+    # - The identities through which either security was found before the
+    #   merge, as stored and as the importer's create recorded them, find the
+    #   target after it.
+    # - Either export as it was applied creates nothing; each row is reported
+    #   with its layer: `hash` for a row that stayed or moved, `retired` for a
+    #   collapsed one.
+    # - Either export drifted (another decimal precision, so no content hash
+    #   matches) creates nothing: its security is the target, by its current
+    #   or its former ISIN, and its rows are caught by their figures.
+    # - Either export with one new purchase books that purchase on the target,
+    #   and nothing else; the file imported again creates nothing.
+    for choice <- [:keep_target_isin, :adopt_source_isin], collapse? <- [false, true] do
       @tag choice: choice, collapse: collapse?
-      test "both exports, byte-identical and drifted, create nothing", ctx do
-        merge!(ctx)
-        before = counts()
-
-        for {file, security_layer} <- [{:old, :hash}, {:new, moved_layer(ctx.collapse)}] do
-          assert {:ok, %Result{} = result} =
-                   Imports.apply(parse!(export(file)), %{portfolio_id: ctx.portfolio.id})
-
-          assert_created_nothing(result)
-          assert counts() == before
-
-          assert Enum.map(result.duplicate_entries, &{&1.row, &1.layer}) ==
-                   [{1, :hash}, {2, security_layer}, {3, security_layer}, {4, security_layer}]
-
-          drifted = parse!(export(file, :drifted))
-
-          assert [%{status: :matched, matched: %{security_id: id}}] =
-                   Imports.resolve_securities(drifted).resolutions
-
-          assert id == ctx.target.id
-
-          assert {:ok, %Result{} = result} =
-                   Imports.apply(drifted, %{portfolio_id: ctx.portfolio.id})
-
-          assert_created_nothing(result)
-          assert counts() == before
-
-          assert Enum.map(result.duplicate_entries, &{&1.row, &1.layer}) ==
-                   [{1, :economics}, {2, :economics}, {3, :economics}, {4, :economics}]
-        end
-      end
-
-      # User story:
-      # As the operator importing a later export that still carries the
-      # merged-away duplicate's ISIN (or the original's),
-      # I want its new rows booked once, on the security I kept,
-      # so that the history stays on one security.
-      #
-      # Acceptance criteria:
-      # - A newer export of either ISIN with one new purchase inserts that
-      #   purchase on the target and creates no security; applying it again
-      #   creates nothing.
-      @tag choice: choice, collapse: collapse?
-      test "a newer export of either ISIN lands once on the target", ctx do
-        merge!(ctx)
-
-        for {file, date} <- [{:new, "2025-06-01"}, {:old, "2025-07-01"}] do
-          newer = parse!(export(file) ++ [purchase(fund(file), "1", "110.00", date)])
-
-          assert {:ok, %Result{} = result} =
-                   Imports.apply(newer, %{portfolio_id: ctx.portfolio.id})
-
-          assert result.created_transactions == 1
-          assert result.created_securities == 0
-
-          assert [%Transaction{security_id: security_id}] =
-                   Repo.all(from(t in Transaction, where: t.date == ^Date.from_iso8601!(date)))
-
-          assert security_id == ctx.target.id
-
-          before = counts()
-
-          assert {:ok, %Result{created_transactions: 0, created_securities: 0}} =
-                   Imports.apply(newer, %{portfolio_id: ctx.portfolio.id})
-
-          assert counts() == before
-        end
-      end
-
-      # User story:
-      # As the maintainer of the re-import contract,
-      # I want every identity through which either security resolved before
-      # the merge — as stored, and as the importer's create recorded it — to
-      # resolve to the target after it,
-      # so that obligation O2 holds for the security merge.
-      #
-      # Acceptance criteria:
-      # - The source's and the target's stored identities and their
-      #   as-imported identities resolve to the target on the ladder over
-      #   the catalog after the merge.
-      @tag choice: choice, collapse: collapse?
-      test "both identities, stored and as imported, resolve to the target", ctx do
+      test "either export books only what is new (#{choice}, collapse_key_equal #{collapse?})",
+           %{portfolio: portfolio, source: source, target: target} = ctx do
         identities = [
-          stored(ctx.source),
-          stored(ctx.target),
-          as_imported(ctx.source),
-          as_imported(ctx.target)
+          {"the source as stored", stored(source)},
+          {"the target as stored", stored(target)},
+          {"the source as imported", as_imported(source)},
+          {"the target as imported", as_imported(target)}
         ]
 
-        merge!(ctx)
+        merge_duplicate!(ctx)
+
         index = SecurityResolver.load_index()
 
-        for ref <- identities do
-          assert {:match, %Security{id: id}, _tier} = SecurityResolver.resolve(ref, index),
-                 "#{inspect(ref)} no longer resolves to the target"
+        found =
+          for {whose, identity} <- identities do
+            {answer, security, _tier} = SecurityResolver.resolve(identity, index)
+            {whose, answer, security.id}
+          end
 
-          assert id == ctx.target.id
+        assert found == for({whose, _identity} <- identities, do: {whose, :match, target.id})
+
+        # Rows: 1 the deposit, 2 and 3 the purchases, 4 the sale.
+        moved = if ctx.collapse, do: :retired, else: :hash
+
+        for {file, trades} <- [old: :hash, new: moved] do
+          assert {file, redrop!(export(file, :applied), portfolio)} ==
+                   {file, %{1 => :hash, 2 => trades, 3 => trades, 4 => trades}}
+
+          drifted = export(file, :drifted)
+
+          assert {file, [%{status: :matched, matched: %{security_id: matched}}]} =
+                   {file, Imports.resolve_securities(drifted).resolutions}
+
+          assert {file, matched} == {file, target.id}
+
+          assert {file, redrop!(drifted, portfolio)} ==
+                   {file, Map.new(1..4, &{&1, :economics})}
+        end
+
+        for {file, date} <- [new: "2025-06-01", old: "2025-07-01"] do
+          newer = export(file, :applied, [buy(fund(file), {"1", "110.00"}, date)])
+
+          {{:ok, _result}, written} = attempt(newer, %{portfolio_id: portfolio.id})
+          booked = Repo.get_by!(Transaction, date: Date.from_iso8601!(date))
+
+          assert {file, written, booked.security_id} == {file, %{bookings: 1}, target.id}
+
+          {{:ok, _result}, written} = attempt(newer, %{portfolio_id: portfolio.id})
+          assert {file, "once more", written} == {file, "once more", %{}}
         end
       end
     end
   end
 
-  defp moved_layer(true), do: :retired
-  defp moved_layer(false), do: :hash
+  # A security that a name-only import created is merged into a survivor that
+  # answers to its name; the survivor is then merged into a third security.
+  describe "a chain of merges" do
+    setup do
+      portfolio = portfolio!("Chain import target")
+      apply!(named_export(:applied), portfolio)
+      imported = Repo.one!(Security)
 
-  # --- the synthetic exports -------------------------------------------------
+      survivor = create_security!(name: "Fund A", isin: isin("XT", 5), ticker: nil)
+      assert {:ok, _record, :applied} = merge(imported, survivor, %{})
 
-  defp fund(:old), do: %{"name" => "Example Fund", "isin" => @isin_old, "currency" => "EUR"}
-  defp fund(:new), do: %{"name" => "Example Fund", "isin" => @isin_new, "currency" => "EUR"}
+      %{portfolio: portfolio, imported: imported, survivor: survivor}
+    end
+
+    # User story:
+    # As the operator merging a survivor of an earlier merge away in turn,
+    # I want the merge refused when a Portfolio Performance export that
+    # created the first security would no longer find the history,
+    # so that a later import never books that history a second time.
+    #
+    # Acceptance criteria:
+    # - Merging the survivor ("Fund A", resolved by name) into a security
+    #   named "Fund B" is refused with identity_unresolvable, on the preview
+    #   and the apply, under either identity choice, naming the first
+    #   security's identity as its import recorded it (merged_imported, name
+    #   "Fund A").
+    # - Nothing is written, and a drifted re-import of the first export still
+    #   creates nothing.
+    test "that would strand an earlier import's identity is refused", ctx do
+      other = create_security!(name: "Fund B", isin: isin("XT", 6), ticker: nil)
+
+      assert {:error, {:refused, guards}} =
+               Lifecycle.preview_security_merge(ctx.survivor.id, other.id)
+
+      assert %{passed: false, unresolvable: failures} =
+               Enum.find(guards, &(&1.code == :identity_unresolvable))
+
+      assert %{identity: :merged_imported, ref: %{name: "Fund A"}, identity_choices: choices} =
+               Enum.find(failures, &(&1.security_id == ctx.imported.id))
+
+      assert Enum.sort(choices) == [:adopt_source_isin, :keep_target_isin]
+
+      before = fingerprint()
+
+      for choice <- choices do
+        assert {:error, {:refused, _guards}} =
+                 merge(ctx.survivor, other, %{
+                   plan_digest: "sha256:whatever",
+                   identity_choice: choice
+                 })
+      end
+
+      assert fingerprint() == before
+
+      assert redrop!(named_export(:drifted), ctx.portfolio) == %{1 => :economics, 2 => :economics}
+    end
+
+    # User story:
+    # As the operator merging a survivor into a security that still answers
+    # to the name the first import carried,
+    # I want the merge to go through and every later import of the first
+    # export, byte-identical or drifted, to create nothing,
+    # so that a chain of merges keeps the re-import contract.
+    test "that keeps every earlier identity resolvable leaves nothing to import again", ctx do
+      last = create_security!(name: "Fund A", isin: isin("XT", 6), ticker: nil)
+
+      assert {:ok, _record, :applied} =
+               merge(ctx.survivor, last, %{identity_choice: :keep_target_isin})
+
+      for {variant, layer} <- [applied: :hash, drifted: :economics] do
+        assert {variant, redrop!(named_export(variant), ctx.portfolio)} ==
+                 {variant, %{1 => layer, 2 => layer}}
+      end
+    end
+  end
+
+  # --- the exports ----------------------------------------------------------------
 
   # One deposit and the fund's history: two purchases and a sale. The two
   # exports differ only in the ISIN the fund carries; the drifted variant
-  # writes every number with another precision, as a re-export after an edit
+  # writes every number with another precision, as an export after an edit
   # inside Portfolio Performance would.
-  defp export(file, variant \\ :exact) do
-    d =
+  defp export(file, variant, more \\ []) do
+    {paid_in, first, second, sold} =
       case variant do
-        :exact ->
-          %{
-            deposit: "10000.00",
-            first: {"5", "500.00"},
-            second: {"2", "220.00"},
-            sold: {"1", "120.00"}
-          }
-
-        :drifted ->
-          %{
-            deposit: "10000.0",
-            first: {"5.0", "500.0"},
-            second: {"2.00", "220.0"},
-            sold: {"1.0", "120.000"}
-          }
+        :applied -> {"10000.00", {"5", "500.00"}, {"2", "220.00"}, {"1", "120.00"}}
+        :drifted -> {"10000.0", {"5.0", "500.0"}, {"2.00", "220.0"}, {"1.0", "120.000"}}
       end
 
-    [
-      %{
-        "type" => "DEPOSIT",
-        "account" => "Giro",
-        "date" => "2025-01-02",
-        "currency" => "EUR",
-        "amount" => num(d.deposit)
-      },
-      purchase(fund(file), elem(d.first, 0), elem(d.first, 1), "2025-01-10"),
-      purchase(fund(file), elem(d.second, 0), elem(d.second, 1), "2025-03-01"),
-      %{
-        "type" => "SALE",
-        "account" => "Giro",
-        "portfolio" => "Depot 1",
-        "date" => "2025-04-01",
-        "time" => "10:00",
-        "currency" => "EUR",
-        "amount" => num(elem(d.sold, 1)),
-        "shares" => num(elem(d.sold, 0)),
-        "security" => fund(file)
-      }
+    rows = [
+      deposit("Giro", paid_in, "2025-01-02"),
+      buy(fund(file), first, "2025-01-10"),
+      buy(fund(file), second, "2025-03-01"),
+      Map.put(buy(fund(file), sold, "2025-04-01"), "type", "SALE")
     ]
+
+    parse!(json(rows ++ more), "the #{file} ISIN's export, #{variant}.json")
   end
 
-  defp purchase(security, shares, amount, date) do
-    %{
-      "type" => "PURCHASE",
-      "account" => "Giro",
-      "portfolio" => "Depot 1",
-      "date" => date,
-      "time" => "10:00",
-      "currency" => "EUR",
-      "amount" => num(amount),
-      "shares" => num(shares),
-      "security" => security
-    }
+  # A deposit and one purchase of a fund the file knows only by its name and
+  # currency.
+  defp named_export(variant) do
+    {paid_in, bought} =
+      case variant do
+        :applied -> {"1000.00", {"5", "500.00"}}
+        :drifted -> {"1000.0", {"5.0", "500.0"}}
+      end
+
+    fund = %{"name" => "Fund A", "currency" => "EUR"}
+
+    parse!(
+      json([deposit("Giro", paid_in, "2025-01-02"), buy(fund, bought, "2025-01-10")]),
+      "the first export, #{variant}.json"
+    )
   end
 
-  # A JSON number written as its literal digits, never through a float.
-  defp num(digits), do: Jason.Fragment.new(digits)
+  defp buy(fund, amounts, date), do: purchase({"Depot 1", "Giro"}, fund, amounts, date)
 
-  defp parse!(rows) do
-    body = Jason.encode!(%{"version" => 1, "transactions" => rows})
-    {:ok, preview} = Imports.parse_portfolio_performance(body, filename: "synthetic.json")
-    preview
-  end
+  defp fund(file), do: %{"name" => "Example Fund", "isin" => isin(file), "currency" => "EUR"}
 
-  # --- world ------------------------------------------------------------------
+  defp isin(:old), do: isin("XT", 3)
+  defp isin(:new), do: isin("XT", 4)
 
-  defp merge!(ctx) do
-    {:ok, preview} = Lifecycle.preview_security_merge(ctx.source.id, ctx.target.id)
+  # --- the merges -----------------------------------------------------------------
+
+  defp merge_duplicate!(%{source: source, target: target} = ctx) do
+    {:ok, preview} = Lifecycle.preview_security_merge(source.id, target.id)
     assert preview.identifiers.choice_required
     assert length(preview.key_equal_pairs) == 3
 
-    {:ok, _record, :applied} =
-      Lifecycle.merge_security(agent(), ctx.source.id, ctx.target.id, %{
-        plan_digest: preview.plan_digest,
-        collapse_key_equal: ctx.collapse,
-        identity_choice: ctx.choice
-      })
-
-    :ok
+    assert {:ok, _record, :applied} =
+             merge(source, target, %{
+               plan_digest: preview.plan_digest,
+               collapse_key_equal: ctx.collapse,
+               identity_choice: ctx.choice
+             })
   end
+
+  # Under the digest of a preview of its own unless `params` name one.
+  defp merge(source, target, params) do
+    params =
+      %{collapse_key_equal: false}
+      |> Map.merge(params)
+      |> Map.put_new_lazy(:plan_digest, fn ->
+        {:ok, preview} = Lifecycle.preview_security_merge(source.id, target.id)
+        preview.plan_digest
+      end)
+
+    Lifecycle.merge_security(
+      Actor.api_token_rw("synthetic-agent"),
+      source.id,
+      target.id,
+      params
+    )
+  end
+
+  # --- an identity as the importer reads it ---------------------------------------
 
   defp stored(%Security{} = security) do
     SecurityResolver.normalize_ref(%{
@@ -301,39 +287,22 @@ defmodule Portfolixir.Lifecycle.SecurityMergeReimportTest do
     })
   end
 
-  # The identity the importer's journaled create recorded.
+  # As the importer's journaled create recorded it.
   defp as_imported(%Security{id: id}) do
-    %Journal.Entry{after: after_image} =
-      Repo.one!(
-        from(e in Journal.Entry,
-          where:
-            e.resource_type == "security" and e.operation == :create and
-              e.resource_id == ^to_string(id) and e.actor_type == :import_session
-        )
+    %{after: recorded} =
+      Repo.get_by!(Journal.Entry,
+        resource_type: "security",
+        resource_id: to_string(id),
+        operation: :create,
+        actor_type: :import_session
       )
 
     SecurityResolver.normalize_ref(%{
-      isin: after_image["isin"],
-      wkn: after_image["wkn"],
-      ticker: after_image["ticker_symbol"],
-      name: after_image["name"],
-      currency: after_image["currency_code"]
+      isin: recorded["isin"],
+      wkn: recorded["wkn"],
+      ticker: recorded["ticker_symbol"],
+      name: recorded["name"],
+      currency: recorded["currency_code"]
     })
-  end
-
-  defp assert_created_nothing(%Result{} = result) do
-    assert result.created_transactions == 0
-    assert result.created_cash_accounts == 0
-    assert result.created_securities_accounts == 0
-    assert result.created_securities == 0
-  end
-
-  defp counts do
-    %{
-      cash: Portfolios.count_cash_accounts(),
-      depots: length(Portfolios.list_securities_accounts()),
-      securities: Catalog.count_securities(),
-      transactions: Ledger.count_transactions()
-    }
   end
 end
