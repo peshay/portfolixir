@@ -568,6 +568,7 @@ defmodule Portfolixir.Portfolios.Performance.SaleReinvestmentTest do
     table = [
       {"its security, its date", refunded, ~D[2025-01-15], "1030"},
       {"another security, its date", other, ~D[2025-01-15], "1000"},
+      {"its security, two days before", refunded, ~D[2025-01-13], "1000"},
       {"its security, two days later", refunded, ~D[2025-01-17], "1000"}
     ]
 
