@@ -10,6 +10,7 @@ defmodule Portfolixir.Imports.ApplierTest do
   use Portfolixir.DataCase, async: false
 
   import Portfolixir.Assertions, only: [digits: 1]
+  import Portfolixir.DatabaseProbe, only: [entries_since: 1, journal_mark: 0]
   import Portfolixir.LogoFixtures, only: [png: 0, stub_logo_lookup!: 1]
   import Portfolixir.PPExport
   import Portfolixir.StubPlug, only: [recorded: 1, send_as: 3, send_json: 2]
@@ -133,6 +134,42 @@ defmodule Portfolixir.Imports.ApplierTest do
 
     # The file's buy, sale and dividend of it.
     assert Enum.count(booked(portfolio), &(&1.security_id == stored.id)) == 3
+  end
+
+  # User story (ADR-0017, Scope: bulk imports journal per-record entries):
+  # As a local portfolio maintainer who reads the journal to see where a
+  # booking came from,
+  # I want each booking of an import to have an entry of its own that says the
+  # import created it,
+  # so that an imported history can be audited like one entered by hand.
+  test "each imported booking leaves its own create entry" do
+    portfolio = portfolio!()
+    mark = journal_mark()
+
+    apply!(
+      file([
+        deposit("Giro", "1000.00", "2026-01-02"),
+        purchase({"Depot", "Giro"}, @arbolia, {"5", "500.00"}, "2026-01-05"),
+        fee("Giro", "4.90", "2026-01-31")
+      ]),
+      portfolio
+    )
+
+    bookings = booked(portfolio)
+    assert Enum.map(bookings, & &1.type) == ~w(deposit buy fee)
+
+    created =
+      for {%{id: id}, cash} <- Enum.zip(bookings, ~w(1000.00 500.00 4.90)) do
+        {:import_session, :create, "#{id}", nil, %{"id" => id, "gross_amount" => cash}}
+      end
+
+    written =
+      for %{resource_type: "transaction"} = entry <- entries_since(mark) do
+        {entry.actor_type, entry.operation, entry.resource_id, entry.before,
+         Map.take(entry.after, ["id", "gross_amount"])}
+      end
+
+    assert written == created
   end
 
   describe "what follows the commit" do
