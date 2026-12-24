@@ -14,7 +14,7 @@ defmodule Portfolixir.Ledger.SplitDeleteTest do
   # before-image, and booking a corrected ratio on that day is accepted.
   #
   # The atomicity half (a failure deletes nothing) is
-  # split_delete_atomicity_test.exs, which installs a trigger and runs alone.
+  # split_atomicity_test.exs, which installs a trigger and runs alone.
   #
   # Every name, figure and date is synthetic.
   use Portfolixir.DataCase, async: true
