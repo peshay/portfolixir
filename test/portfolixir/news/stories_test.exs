@@ -375,6 +375,50 @@ defmodule Portfolixir.News.StoriesTest do
 
       assert id == category.id
     end
+
+    # User story (ADR-0056 §4: the 72 hours and the 0.8 are "starting
+    # values, set by a setting and reviewed against a sample"):
+    # As the operator who reviews the two values after some weeks of use,
+    # I want the stored stories to follow the values I set,
+    # so that what I change is what I and my agent then read.
+    #
+    # Acceptance criteria:
+    # - Two items of one title 60 hours apart are two stories with a window
+    #   of 48 hours and one with 72.
+    # - Two titles that share nine of eleven words are two stories with a
+    #   similarity of 0.95 and one with 0.8.
+    test "the stored stories follow the window and the similarity that are set", world do
+      rows = for row <- @fixture, elem(row, 0) in ~w(cfo_x cfo_y chain_a chain_b)a, do: row
+      keys = Map.new(rows, &{url(&1), elem(&1, 0)})
+      Enum.each(rows, &insert!(&1, world))
+
+      # {row, hours, similarity, the stories}, set one after the other.
+      settings = [
+        {"48 hours", 48, "0.8", [~w(cfo_x)a, ~w(cfo_y)a, ~w(chain_a chain_b)a]},
+        {"back to 72 hours", 72, "0.8", [~w(cfo_x cfo_y)a, ~w(chain_a chain_b)a]},
+        {"a similarity of 0.95", 72, "0.95", [~w(cfo_x cfo_y)a, ~w(chain_a)a, ~w(chain_b)a]},
+        {"back to 0.8", 72, "0.8", [~w(cfo_x cfo_y)a, ~w(chain_a chain_b)a]}
+      ]
+
+      stored =
+        for {row, hours, similarity, _stories} <- settings do
+          :ok = Settings.set_news_cluster_window_hours(@agent, hours)
+          :ok = Settings.set_news_cluster_similarity(@agent, Decimal.new(similarity))
+
+          assert {:ok, _summary} =
+                   Stories.recluster({:security, world.security.id}, "en", at(200), full: true)
+
+          stories =
+            Item
+            |> Repo.all()
+            |> Enum.group_by(& &1.cluster_id, &keys[&1.canonical_url])
+            |> Map.values()
+
+          {row, stories |> Enum.map(&Enum.sort/1) |> Enum.sort()}
+        end
+
+      assert stored == for({row, _hours, _similarity, stories} <- settings, do: {row, stories})
+    end
   end
 
   # --- primary stories (ADR-0056 amendment of 2026-11-08, C1 and C2) ----------
