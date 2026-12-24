@@ -134,7 +134,8 @@ defmodule Portfolixir.Portfolios.RiskMetricsTest do
   # division residue in a factor (0.999…9 at 34 places) still reads as flat —
   # volatility and drawdown "0.000000", no risk-adjusted-return number made
   # of rounding noise, and no "-0" drawdown left unrecovered: the drawdown is
-  # exactly 0, so it names no peak, trough or recovery at all (#1343).
+  # exactly 0, so it names no peak, trough or recovery at all, and the basis
+  # says so (#1343).
   test "I1 survives currency conversion: division residue is not a return" do
     for {ccy, rate} <- [{"USD", "3"}, {"CHF", "7"}], do: rate!(ccy, day(-150), rate)
 
@@ -173,6 +174,9 @@ defmodule Portfolixir.Portfolios.RiskMetricsTest do
 
       assert metrics.risk_adjusted_return[window].value == nil
     end
+
+    assert metrics.computation_basis.gaps =~
+             "A max_drawdown of exactly 0 carries null peak_date, trough_date and recovery_date"
   end
 
   # User story (FR-40, ADR-0047 §3 and §11, identity I7):
