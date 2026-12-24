@@ -8,9 +8,18 @@ defmodule Portfolixir.Portfolios.Performance.BenchmarkMemoTest do
   import Portfolixir.Assertions, only: [assert_decimal: 2]
 
   import Portfolixir.WorldFixtures,
-    only: [base_world: 1, create_security!: 1, deposit!: 3, put_quotes!: 2]
+    only: [
+      base_world: 1,
+      book_cash!: 4,
+      cash!: 2,
+      create_security!: 1,
+      deposit!: 3,
+      put_quotes!: 2,
+      view_over!: 2
+    ]
 
   alias Portfolixir.Actor
+  alias Portfolixir.Buckets
   alias Portfolixir.Catalog
   alias Portfolixir.Derived.Memo
   alias Portfolixir.DerivedConfig
@@ -18,14 +27,14 @@ defmodule Portfolixir.Portfolios.Performance.BenchmarkMemoTest do
   alias Portfolixir.Portfolios.Performance
   alias Portfolixir.Portfolios.Performance.Benchmark
 
+  @zero_percent {:rate, Decimal.new("0")}
+
   setup do
     Memo.reset()
     on_exit(&Memo.reset/0)
     DerivedConfig.enable!(lifetimes: [])
     :ok
   end
-
-  defp d(value), do: Decimal.new(value)
 
   # User story (closing-act finding, ADR-0039 C4):
   # As a local portfolio maintainer whose Wealth page renders the superseded
@@ -42,21 +51,21 @@ defmodule Portfolixir.Portfolios.Performance.BenchmarkMemoTest do
     world = base_world(name: "M1", cash_name: "M1 Cash", depot_name: "M1 Depot")
     deposit!(world, "1000", ~D[2026-01-01])
 
-    {:ok, first} = Benchmark.for_view(nil, {:rate, d("0")}, today: ~D[2026-01-21])
-    assert Decimal.equal?(first.savings_plan.invested_capital, d("1000"))
+    {:ok, first} = Benchmark.for_view(nil, @zero_percent, today: ~D[2026-01-21])
+    assert_decimal(first.savings_plan.invested_capital, "1000")
 
     # A write supersedes the walk; the page serves the previous one meanwhile.
     deposit!(world, "500", ~D[2026-01-10])
     stale = Performance.previous_view_analysis(nil, today: ~D[2026-01-21])
     assert %{stale: true} = stale
-    {:ok, from_stale} = Benchmark.compare(stale, "max", {:rate, d("0")})
+    {:ok, from_stale} = Benchmark.compare(stale, "max", @zero_percent)
     assert from_stale.stale == true
-    assert Decimal.equal?(from_stale.savings_plan.invested_capital, d("1000"))
+    assert_decimal(from_stale.savings_plan.invested_capital, "1000")
 
     # The fresh read reflects the deposit — nothing stale wearing "fresh".
-    {:ok, fresh} = Benchmark.for_view(nil, {:rate, d("0")}, today: ~D[2026-01-21])
+    {:ok, fresh} = Benchmark.for_view(nil, @zero_percent, today: ~D[2026-01-21])
     assert fresh.stale == false
-    assert Decimal.equal?(fresh.savings_plan.invested_capital, d("1500"))
+    assert_decimal(fresh.savings_plan.invested_capital, "1500")
   end
 
   # User story (E25 S4, ADR-0039 C4):
@@ -72,18 +81,17 @@ defmodule Portfolixir.Portfolios.Performance.BenchmarkMemoTest do
     world = base_world(name: "M4", cash_name: "M4 Cash", depot_name: "M4 Depot")
     deposit!(world, "1000", ~D[2026-01-01])
     today = [today: ~D[2026-01-21]]
-    rate = {:rate, d("0")}
 
     # A walk names the second it was computed in: the page's is a minute old.
     walk = Performance.view_analysis(nil, today)
     held = update_in(walk.basis.computed_at, &DateTime.add(&1, -60))
     deposit!(world, "500", ~D[2026-01-10])
 
-    {:ok, on_the_page} = Benchmark.compare(held, "max", rate)
-    {:ok, reloaded} = Benchmark.for_view(nil, rate, today)
+    {:ok, on_the_page} = Benchmark.compare(held, "max", @zero_percent)
+    {:ok, reloaded} = Benchmark.for_view(nil, @zero_percent, today)
 
-    assert Decimal.equal?(on_the_page.savings_plan.invested_capital, d("1000"))
-    assert Decimal.equal?(reloaded.savings_plan.invested_capital, d("1500"))
+    assert_decimal(on_the_page.savings_plan.invested_capital, "1000")
+    assert_decimal(reloaded.savings_plan.invested_capital, "1500")
     assert reloaded.stale == false
   end
 
@@ -143,53 +151,24 @@ defmodule Portfolixir.Portfolios.Performance.BenchmarkMemoTest do
     world = base_world(name: "M3", cash_name: "M3 Cash", depot_name: "M3 Depot")
     deposit!(world, "1000", ~D[2026-01-01])
 
-    {:ok, bucket} =
-      Portfolixir.Buckets.create_bucket(Actor.owner_ui(), %{
-        name: "M3 Bucket #{System.unique_integer([:positive])}"
-      })
-
-    :ok = Portfolixir.Buckets.set_cash_account_buckets(Actor.owner_ui(), world.cash, [bucket.id])
-
     # A second account keeps the view walking once the first one leaves it.
-    other =
-      Portfolixir.WorldFixtures.add_depot(world.portfolio,
-        cash_name: "M3 Other",
-        depot_name: "M3 Other Depot"
-      )
-
-    deposit!(%{world | cash: other.cash}, "200", ~D[2026-01-01])
-    :ok = Portfolixir.Buckets.set_cash_account_buckets(Actor.owner_ui(), other.cash, [bucket.id])
-
-    {:ok, view} =
-      Portfolixir.Buckets.create_view(Actor.owner_ui(), %{
-        name: "M3 View #{System.unique_integer([:positive])}",
-        include_all: false
-      })
-
-    :ok = Portfolixir.Buckets.set_view_buckets(Actor.owner_ui(), view, [bucket.id], [])
+    other = cash!(world.portfolio, "M3 Other")
+    deposit!(%{world | cash: other}, "200", ~D[2026-01-01])
+    view = view_over!([], [world.cash, other])
 
     read = fn ->
-      {:ok, cmp} = Benchmark.for_view(view.id, {:rate, d("0")}, today: ~D[2026-01-21])
+      {:ok, cmp} = Benchmark.for_view(view.id, @zero_percent, today: ~D[2026-01-21])
       cmp.costs_paid.fees
     end
 
-    assert Decimal.equal?(read.(), d("0"))
+    assert_decimal(read.(), "0")
 
-    {:ok, _fee} =
-      Portfolixir.Ledger.create_transaction(Actor.owner_ui(), %{
-        portfolio_id: world.portfolio.id,
-        cash_account_id: world.cash.id,
-        type: "fee",
-        date: ~D[2026-01-10],
-        gross_amount: "4.00",
-        currency_code: "EUR"
-      })
+    book_cash!(world, "fee", "4.00", ~D[2026-01-10])
+    assert_decimal(read.(), "4.00")
 
-    assert Decimal.equal?(read.(), d("4.00"))
-
-    :ok = Portfolixir.Buckets.set_cash_account_buckets(Actor.owner_ui(), world.cash, [])
-    {:ok, still} = Benchmark.for_view(view.id, {:rate, d("0")}, today: ~D[2026-01-21])
+    :ok = Buckets.set_cash_account_buckets(Actor.owner_ui(), world.cash, [])
+    {:ok, still} = Benchmark.for_view(view.id, @zero_percent, today: ~D[2026-01-21])
     assert still.requested_window.start_date == ~D[2026-01-01]
-    assert Decimal.equal?(still.costs_paid.fees, d("0"))
+    assert_decimal(still.costs_paid.fees, "0")
   end
 end

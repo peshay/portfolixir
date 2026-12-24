@@ -4,7 +4,7 @@ defmodule Portfolixir.Portfolios.Performance.BandsReturnsTest do
   use Portfolixir.DataCase, async: true
 
   import Portfolixir.Assertions, only: [assert_decimal: 3, digits: 1]
-  import Portfolixir.BandReads, only: [band: 2]
+  import Portfolixir.BandReads, only: [band: 2, bands!: 2]
 
   import Portfolixir.WorldFixtures,
     only: [
@@ -152,15 +152,8 @@ defmodule Portfolixir.Portfolios.Performance.BandsReturnsTest do
 
   # The lines of `world`'s portfolio over the window, unless `opts` say
   # otherwise.
-  defp lines!(world, opts) do
-    {:ok, result} =
-      Bands.for_portfolio(
-        world.portfolio.id,
-        Keyword.merge([period: @window, today: @today, scale: :ttwror], opts)
-      )
-
-    result
-  end
+  defp lines!(world, opts),
+    do: bands!(world, Keyword.merge([period: @window, scale: :ttwror], opts))
 
   # A line's points, exact; `nil` where it has none.
   defp returns(line), do: Enum.map(line.returns, &digits/1)

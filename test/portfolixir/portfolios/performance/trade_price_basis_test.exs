@@ -4,7 +4,7 @@ defmodule Portfolixir.Portfolios.Performance.TradePriceBasisTest do
   # by hand.
   use Portfolixir.DataCase, async: true
 
-  import Portfolixir.Assertions, only: [assert_decimal: 2, digits: 1]
+  import Portfolixir.Assertions, only: [assert_decimal: 2, digits: 1, digits: 2]
 
   import Portfolixir.WorldFixtures,
     only: [base_world: 0, base_world: 1, book_days!: 3, create_security!: 1, put_rate!: 3]
@@ -21,8 +21,6 @@ defmodule Portfolixir.Portfolios.Performance.TradePriceBasisTest do
     result
   end
 
-  defp six(decimal), do: decimal |> Decimal.round(6) |> digits()
-
   # Rows of `{name, days, figures}`, each booked in a portfolio of its own: the
   # return, the basis step of 10 January, the end value and the net flows.
   defp assert_figures(table, opts \\ []) do
@@ -36,7 +34,7 @@ defmodule Portfolixir.Portfolios.Performance.TradePriceBasisTest do
         step = Enum.find(result.series, &(&1.date == @day))
 
         {name,
-         {six(result.ttwror), digits(step.basis), digits(result.end_value),
+         {digits(result.ttwror, 6), digits(step.basis), digits(result.end_value),
           digits(result.net_external_flows)}}
       end
 

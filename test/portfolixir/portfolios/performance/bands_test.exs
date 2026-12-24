@@ -5,7 +5,7 @@ defmodule Portfolixir.Portfolios.Performance.BandsTest do
   use Portfolixir.DataCase, async: true
 
   import Portfolixir.Assertions, only: [assert_decimal: 3, digits: 1]
-  import Portfolixir.BandReads, only: [band: 2, gaps: 2, worth_on: 2]
+  import Portfolixir.BandReads, only: [band: 2, bands!: 2, gaps: 2, worth_on: 2]
 
   import Portfolixir.WorldFixtures,
     only: [
@@ -114,14 +114,6 @@ defmodule Portfolixir.Portfolios.Performance.BandsTest do
     assign!(w.beta, income)
     assign!(w.ucorp, category!(tree, "Dividends", parent_id: income.id))
     %{tree: tree, growth: growth}
-  end
-
-  # The bands of `world`'s portfolio, ytd unless `opts` say otherwise.
-  defp bands!(world, opts) do
-    {:ok, result} =
-      Bands.for_portfolio(world.portfolio.id, Keyword.merge([period: "ytd", today: @today], opts))
-
-    result
   end
 
   # -- the bands ------------------------------------------------------------------

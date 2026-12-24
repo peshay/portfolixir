@@ -2,7 +2,7 @@ defmodule Portfolixir.Portfolios.PerformanceViewTest do
   # The performance of a view across all portfolios (#577).
   use Portfolixir.DataCase, async: true
 
-  import Portfolixir.Assertions, only: [assert_decimal: 2, digits: 1]
+  import Portfolixir.Assertions, only: [assert_decimal: 2, digits: 1, digits: 2]
 
   import Portfolixir.WorldFixtures,
     only: [
@@ -18,6 +18,7 @@ defmodule Portfolixir.Portfolios.PerformanceViewTest do
 
   alias Portfolixir.Actor
   alias Portfolixir.Buckets
+  alias Portfolixir.MemoProbe
   alias Portfolixir.Portfolios.Performance
 
   @today ~D[2026-01-10]
@@ -42,10 +43,7 @@ defmodule Portfolixir.Portfolios.PerformanceViewTest do
     result
   end
 
-  # Two walks carry two instants of computation: `as_of` is no figure (#722).
-  defp figures(%{as_of: %DateTime{}} = result), do: Map.drop(result, [:as_of, :view_id])
-
-  defp six(decimal), do: decimal |> Decimal.round(6) |> digits()
+  defp figures(result), do: result |> MemoProbe.figures() |> Map.delete(:view_id)
 
   # User story (#577):
   # As a local portfolio maintainer with more than one internal portfolio,
@@ -71,7 +69,7 @@ defmodule Portfolixir.Portfolios.PerformanceViewTest do
 
     # 2000 in, 1200 and 1100 at the end.
     assert {result.view_id, result.portfolio_id, result.base_currency} == {both.id, nil, "EUR"}
-    assert six(result.ttwror) == "0.15"
+    assert digits(result.ttwror, 6) == "0.15"
     assert_decimal(result.net_external_flows, "2000")
     assert_decimal(result.end_value, "2300")
 
@@ -126,7 +124,7 @@ defmodule Portfolixir.Portfolios.PerformanceViewTest do
 
     for walk <- [across, own] do
       {:ok, result} = Performance.summarise(walk, "max")
-      assert six(result.ttwror) == "0.1"
+      assert digits(result.ttwror, 6) == "0.1"
       assert_decimal(result.end_value, "1100")
       assert_decimal(result.net_external_flows, "1000")
     end
@@ -156,7 +154,7 @@ defmodule Portfolixir.Portfolios.PerformanceViewTest do
       for {name, worlds, _figures} <- table do
         result = performance!(view!("Moved", Enum.map(worlds, & &1.bucket)).id)
         moved = Enum.find(result.series, &(&1.date == ~D[2026-01-05]))
-        {name, {digits(moved.flow), digits(result.net_external_flows), six(result.ttwror)}}
+        {name, {digits(moved.flow), digits(result.net_external_flows), digits(result.ttwror, 6)}}
       end
 
     assert read == for({name, _worlds, figures} <- table, do: {name, figures})

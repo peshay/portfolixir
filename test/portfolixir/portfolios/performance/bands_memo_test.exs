@@ -258,15 +258,11 @@ defmodule Portfolixir.Portfolios.Performance.BandsMemoTest do
         fresh = DerivedConfig.with_layer_off(fn -> read(w, scope, opts) end)
 
         refute MemoProbe.marked?(now), "#{label}: a remembered #{scope} outlived the write"
-        assert figures(now) == figures(fresh), "#{label}, #{scope}"
+        assert MemoProbe.figures(now) == MemoProbe.figures(fresh), "#{label}, #{scope}"
 
-        changed? = figures(now) != figures(before[scope])
+        changed? = MemoProbe.figures(now) != MemoProbe.figures(before[scope])
         assert changed? == scope in moved, "#{label}, #{scope}: moved or not"
       end
     end
   end
-
-  # The answer without the instant its walk was computed, which a
-  # recomputation moves.
-  defp figures(answer), do: answer |> MemoProbe.unmarked() |> Map.delete(:as_of)
 end

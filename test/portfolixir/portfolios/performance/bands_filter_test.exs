@@ -4,7 +4,7 @@ defmodule Portfolixir.Portfolios.Performance.BandsFilterTest do
   use Portfolixir.DataCase, async: true
 
   import Portfolixir.Assertions, only: [assert_decimal: 3, digits: 1]
-  import Portfolixir.BandReads, only: [band: 2, gaps: 2, worth_on: 2]
+  import Portfolixir.BandReads, only: [band: 2, bands!: 2, gaps: 2, worth_on: 2]
 
   import Portfolixir.WorldFixtures,
     only: [
@@ -27,7 +27,6 @@ defmodule Portfolixir.Portfolios.Performance.BandsFilterTest do
     ]
 
   alias Portfolixir.Portfolios.Performance
-  alias Portfolixir.Portfolios.Performance.Bands
 
   @today ~D[2026-06-30]
 
@@ -131,14 +130,6 @@ defmodule Portfolixir.Portfolios.Performance.BandsFilterTest do
       in_equity: [bank, chip, direct, ghost, short, soft],
       loose: loose
     }
-  end
-
-  # The bands of `world`'s portfolio, ytd unless `opts` say otherwise.
-  defp bands!(world, opts) do
-    {:ok, result} =
-      Bands.for_portfolio(world.portfolio.id, Keyword.merge([period: "ytd", today: @today], opts))
-
-    result
   end
 
   # A filter's id, how the read chose its tree, and how the basis calls it.

@@ -4,6 +4,7 @@ defmodule Portfolixir.Portfolios.Performance.WalkPayloadPinTest do
   # more apart against the plain one.
   use Portfolixir.DataCase, async: true
 
+  import Portfolixir.Assertions, only: [digits: 2]
   import Portfolixir.MergeWorlds, only: [stated_balance!: 3]
   import Portfolixir.StoredRows, only: [store_close!: 3]
 
@@ -35,6 +36,7 @@ defmodule Portfolixir.Portfolios.Performance.WalkPayloadPinTest do
   alias Portfolixir.Catalog
   alias Portfolixir.Derived.Registry
   alias Portfolixir.Fx
+  alias Portfolixir.MemoProbe
   alias Portfolixir.Portfolios.Performance
   alias Portfolixir.Portfolios.Performance.Contribution
 
@@ -305,12 +307,6 @@ defmodule Portfolixir.Portfolios.Performance.WalkPayloadPinTest do
     {"Beta", ~D[2024-03-05], "0", "later portfolio", "3030"}
   ]
 
-  # A figure as the tables write it: rounded, without trailing zeros.
-  defp figure(nil, _places), do: nil
-
-  defp figure(decimal, places),
-    do: decimal |> Decimal.round(places) |> Decimal.normalize() |> Decimal.to_string(:normal)
-
   # The rows a table does not read back, each with what is read now.
   defp moved(rows, read) do
     for {name, pinned} <- rows,
@@ -346,20 +342,20 @@ defmodule Portfolixir.Portfolios.Performance.WalkPayloadPinTest do
       moved(@period_figures, fn {scope, period} ->
         {:ok, read} = Performance.summarise(walks[scope], period)
 
-        {figure(read.ttwror, 8), figure(read.irr, 6), figure(read.start_value, 4),
-         figure(read.end_value, 4), figure(read.net_external_flows, 4)}
+        {digits(read.ttwror, 8), digits(read.irr, 6), digits(read.start_value, 4),
+         digits(read.end_value, 4), digits(read.net_external_flows, 4)}
       end)
 
     contributions =
       moved(@contributions, fn {scope, period} ->
         {:ok, read} = contribution(scopes[scope], period)
-        {figure(read.totals.result, 4), remainder(read), positions(read)}
+        {digits(read.totals.result, 4), remainder(read), positions(read)}
       end)
 
     days =
       for({name, date, _, scope, worth} <- @placeholder_closes, do: {{name, date, scope}, worth})
       |> moved(fn {_name, date, scope} ->
-        figure(Enum.find(walks[scope].daily, &(&1.date == date)).value, 4)
+        digits(Enum.find(walks[scope].daily, &(&1.date == date)).value, 4)
       end)
 
     changed = periods ++ contributions ++ days
@@ -382,14 +378,14 @@ defmodule Portfolixir.Portfolios.Performance.WalkPayloadPinTest do
 
   defp remainder(read) do
     for line <- [:interest, :standalone_fees_and_taxes, :cash_currency_effect],
-        do: figure(read.remainder[line], 4)
+        do: digits(read.remainder[line], 4)
   end
 
   # "Alpha 47.25 Beta 72.4": the contributions in the order of the names.
   defp positions(read) do
     read.positions
     |> Enum.sort_by(& &1.name)
-    |> Enum.map_join(" ", &"#{&1.name} #{figure(&1.contribution, 4)}")
+    |> Enum.map_join(" ", &"#{&1.name} #{digits(&1.contribution, 4)}")
   end
 
   # -- every variant of the walk against the plain one --------------------------
@@ -506,7 +502,7 @@ defmodule Portfolixir.Portfolios.Performance.WalkPayloadPinTest do
         assert unkept(kept) == unkept(plain), label
 
         {:ok, kept_summary} = Performance.summarise(kept, period)
-        assert figures(kept_summary) == figures(summary), label
+        assert MemoProbe.figures(kept_summary) == MemoProbe.figures(summary), label
 
         if summary.start_date,
           do: assert(kept.contribution.positions != %{}, label),
@@ -521,19 +517,12 @@ defmodule Portfolixir.Portfolios.Performance.WalkPayloadPinTest do
     bands = kept_walk(scopes["portfolio"], @june, bands: true)
 
     for {security, date, step} <- [{kappa, ~D[2024-06-05], "40"}, {lambda, ~D[2024-06-13], "100"}] do
-      assert figure(bands.contribution.days[date].basis[security.id], 4) == step, security.name
+      assert digits(bands.contribution.days[date].basis[security.id], 4) == step, security.name
     end
   end
 
-  # What a walk answers beside the figures it keeps apart, without the
-  # instant it was computed at.
-  defp unkept(walk) do
-    walk
-    |> Map.drop([:contribution, :stale])
-    |> Map.update!(:basis, &Map.delete(&1, :computed_at))
-  end
-
-  defp figures(summary), do: Map.drop(summary, [:as_of, :stale])
+  # What a walk answers beside the figures it keeps apart.
+  defp unkept(walk), do: walk |> Map.delete(:contribution) |> MemoProbe.figures()
 
   # The kept figures without what the bands add.
   defp without_days(nil), do: nil
@@ -635,7 +624,7 @@ defmodule Portfolixir.Portfolios.Performance.WalkPayloadPinTest do
         assert seeded.daily == plain.daily, label
       end
 
-      assert figures(seeded_summary) == figures(plain_summary), label
+      assert MemoProbe.figures(seeded_summary) == MemoProbe.figures(plain_summary), label
       assert window_only(seeded.contribution) == window_only(full.contribution), label
     end
   end

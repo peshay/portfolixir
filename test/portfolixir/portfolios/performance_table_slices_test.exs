@@ -3,7 +3,7 @@ defmodule Portfolixir.Portfolios.PerformanceTableSlicesTest do
   # years, and a benchmark's return over the same rows.
   use ExUnit.Case, async: true
 
-  import Portfolixir.Assertions, only: [digits: 1]
+  import Portfolixir.Assertions, only: [digits: 1, digits: 2]
 
   alias Portfolixir.Portfolios.Performance
 
@@ -34,9 +34,6 @@ defmodule Portfolixir.Portfolios.PerformanceTableSlicesTest do
       }
     }
   end
-
-  defp six(nil), do: nil
-  defp six(decimal), do: decimal |> Decimal.round(6) |> digits()
 
   # User story (#1516, ADR-0051's baseline):
   # As the operator reading the performance table as a bridge,
@@ -78,7 +75,7 @@ defmodule Portfolixir.Portfolios.PerformanceTableSlicesTest do
         {name, cut.unit,
          for s <- cut.slices do
            {s.first_date, s.end_date, digits(s.start_value), digits(s.net_flows),
-            digits(s.end_value), six(s.ttwror)}
+            digits(s.end_value), digits(s.ttwror, 6)}
          end}
       end
 
@@ -176,8 +173,8 @@ defmodule Portfolixir.Portfolios.PerformanceTableSlicesTest do
         {name,
          for {slice, cell} <- Enum.zip(slices, Performance.benchmark_slices(slices, benchmark)) do
            case cell do
-             nil -> {six(slice.ttwror), nil}
-             cell -> {six(slice.ttwror), six(cell.return), cell.since}
+             nil -> {digits(slice.ttwror, 6), nil}
+             cell -> {digits(slice.ttwror, 6), digits(cell.return, 6), cell.since}
            end
          end}
       end

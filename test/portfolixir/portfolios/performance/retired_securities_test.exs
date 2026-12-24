@@ -4,13 +4,14 @@ defmodule Portfolixir.Portfolios.Performance.RetiredSecuritiesTest do
   # Every figure is derived by hand.
   use Portfolixir.DataCase, async: true
 
-  import Portfolixir.Assertions, only: [assert_decimal: 2, digits: 1]
+  import Portfolixir.Assertions, only: [assert_decimal: 2, digits: 1, digits: 2]
 
   import Portfolixir.WorldFixtures,
     only: [base_world: 0, book_days!: 3, create_security!: 1]
 
   alias Portfolixir.Actor
   alias Portfolixir.Catalog
+  alias Portfolixir.MemoProbe
   alias Portfolixir.Portfolios.Performance
   alias Portfolixir.Portfolios.Performance.Contribution
 
@@ -40,8 +41,6 @@ defmodule Portfolixir.Portfolios.Performance.RetiredSecuritiesTest do
   end
 
   defp on_the_day(result), do: Enum.find(result.series, &(&1.date == @day))
-
-  defp six(decimal), do: decimal |> Decimal.round(6) |> digits()
 
   # User story (#779):
   # As a local portfolio maintainer whose failed holding was booked out of the
@@ -80,8 +79,8 @@ defmodule Portfolixir.Portfolios.Performance.RetiredSecuritiesTest do
           )
 
         {name,
-         {digits(on_the_day(result).flow), six(result.ttwror), digits(result.net_external_flows),
-          digits(result.end_value)},
+         {digits(on_the_day(result).flow), digits(result.ttwror, 6),
+          digits(result.net_external_flows), digits(result.end_value)},
          Enum.map([row.start_value, row.end_value, row.net_flows, row.contribution], &digits/1)}
       end
 
@@ -126,7 +125,7 @@ defmodule Portfolixir.Portfolios.Performance.RetiredSecuritiesTest do
         day = on_the_day(result)
 
         {name,
-         {digits(day.flow), digits(day.basis), six(result.ttwror), digits(result.end_value)}}
+         {digits(day.flow), digits(day.basis), digits(result.ttwror, 6), digits(result.end_value)}}
       end
 
     assert read == for({name, _bookings, figures} <- table, do: {name, figures})
@@ -181,7 +180,7 @@ defmodule Portfolixir.Portfolios.Performance.RetiredSecuritiesTest do
         day = on_the_day(result)
 
         {name,
-         {digits(day.value), digits(day.flow), digits(day.basis), six(result.ttwror),
+         {digits(day.value), digits(day.flow), digits(day.basis), digits(result.ttwror, 6),
           digits(result.end_value)}}
       end
 
@@ -206,8 +205,7 @@ defmodule Portfolixir.Portfolios.Performance.RetiredSecuritiesTest do
     before = performance!(world)
     retire!(world)
 
-    # `as_of` is the second each read was computed in, no figure (#722).
-    assert Map.delete(performance!(world), :as_of) == Map.delete(before, :as_of)
+    assert MemoProbe.figures(performance!(world)) == MemoProbe.figures(before)
     # The sale's gain is in it: no empty walk compared with itself.
     assert_decimal(before.end_value, "1200")
   end

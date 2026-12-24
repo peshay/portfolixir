@@ -6,7 +6,16 @@ defmodule Portfolixir.BandReads do
 
   import Portfolixir.Assertions, only: [digits: 1]
 
+  alias Portfolixir.Portfolios.Performance.Bands
+
   @zero Decimal.new("0")
+
+  @doc "The bands of `world`'s portfolio: the year to 2026-06-30 unless `opts` say otherwise."
+  def bands!(world, opts) do
+    year_to_date = [period: "ytd", today: ~D[2026-06-30]]
+    {:ok, result} = Bands.for_portfolio(world.portfolio.id, Keyword.merge(year_to_date, opts))
+    result
+  end
 
   @doc "The band called `name`, or `nil`."
   def band(result, name), do: Enum.find(result.bands, &(&1.name == name))

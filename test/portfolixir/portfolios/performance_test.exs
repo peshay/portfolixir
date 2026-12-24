@@ -3,7 +3,7 @@ defmodule Portfolixir.Portfolios.PerformanceTest do
   # external flow, the currencies and the money figures beside it.
   use Portfolixir.DataCase, async: true
 
-  import Portfolixir.Assertions, only: [assert_decimal: 2, digits: 1]
+  import Portfolixir.Assertions, only: [assert_decimal: 2, digits: 1, digits: 2]
   import Portfolixir.StoredRows, only: [overwrite!: 2]
 
   import Portfolixir.WorldFixtures,
@@ -30,6 +30,7 @@ defmodule Portfolixir.Portfolios.PerformanceTest do
   alias Portfolixir.Actor
   alias Portfolixir.Buckets
   alias Portfolixir.Ledger
+  alias Portfolixir.MemoProbe
   alias Portfolixir.Portfolios.Performance
 
   # 1000 paid in and put into 10 units at 100 on `date`.
@@ -45,12 +46,6 @@ defmodule Portfolixir.Portfolios.PerformanceTest do
     {:ok, result} = Performance.for_portfolio(world.portfolio.id, opts)
     result
   end
-
-  # Two walks carry two instants of computation: `as_of` is no figure (#722).
-  defp figures(%{as_of: %DateTime{}} = result), do: Map.delete(result, :as_of)
-
-  defp six(nil), do: nil
-  defp six(decimal), do: decimal |> Decimal.round(6) |> digits()
 
   # User story:
   # As a local portfolio maintainer (and the LLM I connect over MCP),
@@ -79,7 +74,7 @@ defmodule Portfolixir.Portfolios.PerformanceTest do
     result = performance!(world, today: ~D[2026-01-20])
 
     # 1.2 * (130/120) - 1; weighted by the money it would differ.
-    assert six(result.ttwror) == "0.3"
+    assert digits(result.ttwror, 6) == "0.3"
     assert_decimal(result.net_external_flows, "1600")
     assert_decimal(result.start_value, "0")
     assert_decimal(result.end_value, "1950")
@@ -135,7 +130,7 @@ defmodule Portfolixir.Portfolios.PerformanceTest do
         result = performance!(world, today: day.(25))
 
         {name, result.base_currency,
-         {digits(result.net_external_flows), digits(result.end_value), six(result.ttwror)}}
+         {digits(result.net_external_flows), digits(result.end_value), digits(result.ttwror, 6)}}
       end
 
     assert read ==
@@ -170,14 +165,14 @@ defmodule Portfolixir.Portfolios.PerformanceTest do
     everything = performance!(world, today: ~D[2026-01-10], view: view!("Everything", :all).id)
     scoped = performance!(world, today: ~D[2026-01-10], view: without_other.id)
 
-    assert figures(everything) == figures(whole)
+    assert MemoProbe.figures(everything) == MemoProbe.figures(whole)
 
     # 2000 in, 1200 and 1000 at the end.
-    assert six(whole.ttwror) == "0.1"
+    assert digits(whole.ttwror, 6) == "0.1"
     assert_decimal(whole.net_external_flows, "2000")
 
     # 2000 in and 1000 out for the other fund; 1000 became 1200.
-    assert six(scoped.ttwror) == "0.2"
+    assert digits(scoped.ttwror, 6) == "0.2"
     assert_decimal(scoped.net_external_flows, "1000")
     assert_decimal(scoped.end_value, "1200")
   end
@@ -229,7 +224,9 @@ defmodule Portfolixir.Portfolios.PerformanceTest do
         arrive!.(world, fund)
 
         result = performance!(world, today: ~D[2026-01-10], view: view!("Inside", [inside]).id)
-        {name, {digits(result.net_external_flows), six(result.ttwror), digits(result.end_value)}}
+
+        {name,
+         {digits(result.net_external_flows), digits(result.ttwror, 6), digits(result.end_value)}}
       end
 
     assert read == for({name, _arrive!, figures} <- table, do: {name, figures})
@@ -256,7 +253,7 @@ defmodule Portfolixir.Portfolios.PerformanceTest do
 
     assert_decimal(result.invested_capital, "1000")
     assert_decimal(result.wealth_multiple, "1.1")
-    assert {six(result.irr), six(result.mwr)} == {"0.1", "0.1"}
+    assert {digits(result.irr, 6), digits(result.mwr, 6)} == {"0.1", "0.1"}
   end
 
   test "a short window's MWR is the return of the window, not of a year" do
@@ -272,7 +269,7 @@ defmodule Portfolixir.Portfolios.PerformanceTest do
     assert_decimal(ytd.wealth_multiple, "1.05")
 
     # 5 % in 90 days; over a year it would read about 21.9 %.
-    assert six(ytd.mwr) == "0.05"
+    assert digits(ytd.mwr, 6) == "0.05"
     assert Decimal.compare(ytd.irr, ytd.mwr) == :gt
   end
 
@@ -302,7 +299,7 @@ defmodule Portfolixir.Portfolios.PerformanceTest do
       put_quotes!(world.fund, [{~D[2025-12-31], "100"}, {today, close}])
       ytd = performance!(world, today: today, period: "ytd")
 
-      assert {today, close, digits(ytd.mwr), six(ytd.ttwror), digits(ytd.irr)} ==
+      assert {today, close, digits(ytd.mwr), digits(ytd.ttwror, 6), digits(ytd.irr)} ==
                {today, close, move, move, irr}
     end
   end
@@ -542,7 +539,7 @@ defmodule Portfolixir.Portfolios.PerformanceTest do
 
             {period,
              {result.start_date, result.end_date, length(result.series),
-              digits(result.start_value), digits(result.end_value), six(result.ttwror),
+              digits(result.start_value), digits(result.end_value), digits(result.ttwror, 6),
               digits(result.net_external_flows)}}
 
           {:error, reason} ->
@@ -555,7 +552,9 @@ defmodule Portfolixir.Portfolios.PerformanceTest do
 
     for period <- ["ytd", {:year, 2025}, {:range, ~D[2025-01-01], ~D[2025-12-31]}] do
       {:ok, summary} = Performance.summarise(analysis, period)
-      assert figures(performance!(world, period: period, today: today)) == figures(summary)
+
+      assert MemoProbe.figures(performance!(world, period: period, today: today)) ==
+               MemoProbe.figures(summary)
     end
 
     for period <- ["2w", {:range, ~D[2025-06-01], ~D[2025-01-01]}] do
@@ -583,7 +582,7 @@ defmodule Portfolixir.Portfolios.PerformanceTest do
     read =
       for {period, _expected} <- table do
         result = performance!(world, period: period, today: today)
-        {period, {result.start_date, digits(result.start_value), six(result.ttwror)}}
+        {period, {result.start_date, digits(result.start_value), digits(result.ttwror, 6)}}
       end
 
     assert read == table
