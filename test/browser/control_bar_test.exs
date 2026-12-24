@@ -87,8 +87,11 @@ defmodule PortfolixirWeb.Browser.ControlBarTest do
   #   bar is the label column (A): every label at the bar's left edge, every
   #   control 10 px after the widest label (±1 px).
   # - At 390 and 320 px every label stands above its control, both at the
-  #   bar's left edge (B): its floor of 380 px since PR 2's closing act
+  #   bar's left edge (B), 4 px between the two and 10 px down to the next
+  #   label (±1 px): its floor of 380 px since PR 2's closing act
   #   (board 06 ⑮), where the label column needs 357 px in DejaVu Sans.
+  # - Every control, a select with short options too, is as wide as its
+  #   content, never as wide as its column.
   # - No control leaves the bar, and the page never scrolls sideways.
   test "the stacked chart's bar keeps its line, its label column and its labels above",
        %{base_url: base_url} do

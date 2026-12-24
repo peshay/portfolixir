@@ -120,6 +120,15 @@ async function changeRole(page, id) {
   await settle(page);
 }
 
+function answer(page, slot) {
+  return page.$eval(slot, (el) => el.textContent);
+}
+
+async function deleteAccount(page, id) {
+  await pickFromMenu(page, "#cash-kebab-" + id, "[data-role='menu-delete']");
+  await page.waitForSelector("#cash-kebab-" + id, { state: "detached" });
+}
+
 async function pickFromMenu(page, kebab, item) {
   await page.click(kebab);
   await page.click("[role='menu'] " + item);
@@ -150,9 +159,26 @@ async function accounts(browser) {
     expectFocus(report, await dismiss(page, "#accounts-result"), "#liquidity-role-" + ids.right);
   });
   await step("dismissed", "the answer of a row that is gone", async (report) => {
-    await pickFromMenu(page, "#cash-kebab-" + ids.free, "[data-role='menu-delete']");
-    await page.waitForSelector("#cash-kebab-" + ids.free, { state: "detached" });
+    await deleteAccount(page, ids.free);
     expectFocus(report, await dismiss(page, "#accounts-result"), "#accounts-heading");
+  });
+  await step("dismissed", "an answer in other words, the focus moved on before it", async (report) => {
+    await deleteAccount(page, ids.spare);
+    const shown = await answer(page, "#accounts-result");
+    const [asked, moved] = [ids.left, ids.right].map((id) => "#liquidity-role-" + id);
+    await page.focus(asked);
+    // One task, so the answer cannot come before the focus has left.
+    await page.evaluate(
+      ([asked, moved]) => {
+        const select = document.querySelector(asked);
+        select.selectedIndex = Array.from(select.options).findIndex((o) => !o.selected);
+        select.dispatchEvent(new Event("change", { bubbles: true }));
+        document.querySelector(moved).focus();
+      },
+      [asked, moved]
+    );
+    await page.waitForFunction(([slot, shown]) => document.querySelector(slot).textContent !== shown, ["#accounts-result", shown]);
+    expectFocus(report, await dismiss(page, "#accounts-result"), moved);
   });
   await leave(ctx);
 }
@@ -171,6 +197,35 @@ async function securities(browser) {
     await pickFromMenu(page, first, "[phx-value-action='copy_isin']");
     await pickFromMenu(page, second, "[phx-value-action='copy_isin']");
     expectFocus(report, await dismiss(page, "#securities-action-result"), second);
+  });
+  await leave(ctx);
+}
+
+// A plan's editor, whose refusal names the field to return to: the target of
+// one position, in a row its category folds away.
+async function plan(browser) {
+  const ctx = await context(browser, 1200);
+  const page = await ctx.newPage();
+  await open(page, "/classifications/" + ids.plan.classification);
+  const slot = "#classifications-result";
+  const field = "#soll-position-" + ids.plan.category + "-" + ids.plan.security;
+  const fold = "#soll-positions-toggle-" + ids.plan.category;
+  const refuse = async () => {
+    await page.fill(field, "150");
+    await page.click("#soll-plan-form button[type='submit']");
+    await page.waitForSelector(slot + " [data-role='result-dismiss']");
+    await settle(page);
+  };
+
+  await step("dismissed", "a refused field", async (report) => {
+    await refuse();
+    expectFocus(report, await dismiss(page, slot), field);
+  });
+  await step("dismissed", "a refused field in a row folded away since", async (report) => {
+    await refuse();
+    await page.click(fold);
+    await page.waitForSelector(field, { state: "hidden" });
+    expectFocus(report, await dismiss(page, slot), fold);
   });
   await leave(ctx);
 }
@@ -237,6 +292,17 @@ async function booking(page, report) {
   await page.waitForSelector("#booking-drawer", { state: "detached" });
 }
 
+// Saves a row's note through the drawer its menu opens.
+async function edit(page, kebab) {
+  await pickFromMenu(page, kebab, "[id^='tx-edit-']");
+  await page.waitForSelector("#booking-drawer [name='transaction[notes]']");
+  await page.fill("#booking-drawer [name='transaction[notes]']", "checked at " + kebab);
+  await page.click("#booking-drawer button[type='submit']");
+  await page.waitForSelector("#booking-drawer", { state: "detached" });
+  await page.waitForSelector("#transactions-result [data-role='result-dismiss']");
+  await settle(page);
+}
+
 async function transactions(browser) {
   const ctx = await context(browser, 1200);
   const page = await ctx.newPage();
@@ -253,6 +319,11 @@ async function transactions(browser) {
     if (seen.line !== "underline") report("it is not underlined");
   });
   await step("forms", "the booking form", (report) => booking(page, report));
+  await step("dismissed", "the answers of two rows edited in the drawer", async (report) => {
+    const [first, second] = ids.booked.map((id) => "#tx-kebab-" + id);
+    for (const kebab of [first, second]) await edit(page, kebab);
+    expectFocus(report, await dismiss(page, "#transactions-result"), second);
+  });
   await leave(ctx);
 }
 
@@ -330,7 +401,7 @@ async function phone(browser) {
   const browser = await launchChromium();
   try {
     // The phone comes first: the accounts' own walk changes and deletes some.
-    for (const [name, run] of [["controls", phone], ["controls", accounts], ["controls", securities], ["looks", transactions], ["forms", buckets]]) {
+    for (const [name, run] of [["controls", phone], ["controls", accounts], ["controls", securities], ["dismissed", plan], ["looks", transactions], ["forms", buckets]]) {
       await step(name, run.name, () => run(browser));
     }
     process.stdout.write(JSON.stringify(found) + "\n");

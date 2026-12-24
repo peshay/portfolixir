@@ -190,7 +190,8 @@ defmodule PortfolixirWeb.Browser.WealthPolishTest do
   #
   # Acceptance criteria (the review seed, /portfolio):
   # - A note shows at most two lines at 1200 px and three at 390 px; one that
-  #   holds more says "more" in its own ink, one that does not says nothing.
+  #   holds more says "more" in its own ink, one that does not says nothing;
+  #   the lines beyond are not drawn over what stands below.
   #   What fixes it stands below the text.
   # - "more" shows the text whole and becomes "less", which cuts it again.
   # - A note is measured anew when the fold around it opens and when its box
@@ -215,6 +216,9 @@ defmodule PortfolixirWeb.Browser.WealthPolishTest do
   # - The first total is drawn once, as the figure received.
   # - After the sync it counts from the old figure to the new one, through
   #   nothing outside the two, and ends on the figure received.
+  # - While it counts, its digits are muted over a bar that grows, so no
+  #   passing figure looks final; the last one stands in full colour, the bar
+  #   gone.
   # - Under reduced motion the new figure stands there at once.
   test "a total counts only between two received figures", %{base_url: base_url} do
     seed!()

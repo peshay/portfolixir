@@ -30,7 +30,7 @@
 const { launchChromium } = require("./launch");
 const { settle, leave } = require("./settle");
 const { FONTS, eachFont } = require("./fonts");
-const { walk } = require("./walk");
+const { walk, token } = require("./walk");
 
 const args = JSON.parse(process.argv[2]);
 const { context, open } = walk(args);
@@ -314,8 +314,9 @@ async function warmSwitch(browser) {
 const QUALITY = "#portfolio-data-quality";
 const SYNC = QUALITY + " button[phx-click='sync_rates']";
 
-// The clamped notes in view: the lines each shows and holds, its "more"
-// button, and whether what fixes it stands in view under the text.
+// The clamped notes in view: the lines each shows and holds, whether what it
+// holds beyond them is drawn below its box, its "more" button, and whether
+// what fixes it stands in view under the text.
 function measureNotes(page) {
   return page.evaluate(() =>
     Array.from(document.querySelectorAll(".data-note--clamped"))
@@ -330,6 +331,7 @@ function measureNotes(page) {
           id: note.id,
           lines: Math.round(text.clientHeight / line),
           whole: Math.round(text.scrollHeight / line),
+          spills: text.scrollHeight > text.clientHeight && getComputedStyle(text).overflowY === "visible",
           more: shown && more.textContent.trim(),
           expanded: more.getAttribute("aria-expanded"),
           inks: [getComputedStyle(note).color, getComputedStyle(more).color],
@@ -372,6 +374,7 @@ function expectNotes(errors, label, notes, limit) {
     const at = label + note.id + " ";
     const cut = note.whole > limit;
     if (note.lines !== Math.min(note.whole, limit)) errors.push(at + "shows " + note.lines + " of " + note.whole + " lines");
+    if (note.spills) errors.push(at + "draws its other lines over what stands below");
     if (note.more !== (cut && "more")) errors.push(at + (cut ? "is cut and says " + note.more : "is whole and says " + note.more));
     if (cut && note.inks[0] !== note.inks[1]) errors.push(at + "says more in " + note.inks[1] + ", not in its ink " + note.inks[0]);
     if (!note.remedy) errors.push(at + "hides what fixes it");
@@ -469,28 +472,37 @@ async function countUp(browser) {
   for (const motion of ["no-preference", "reduce"]) {
     const ctx = await context(browser, 1200, "en", { reducedMotion: motion });
     const page = await ctx.newPage();
-    // Every text the total's digits ever hold, from its first frame on.
+    // Every figure the total ever shows, from its first frame on: whether the
+    // slot then says it is counting, the ink the figure stands in, and the
+    // width of the bar beneath it, null without one.
     await page.addInitScript((total) => {
-      window.__digits = [];
+      window.__shown = [];
       window.__counted = 0;
       const note = () => {
         const digits = document.querySelector(total + " [data-count-digits]");
         const text = digits && digits.textContent;
-        if (!text || text === window.__digits[window.__digits.length - 1]) return;
-        window.__digits.push(text);
+        const last = window.__shown[window.__shown.length - 1];
+        if (!text || (last && last.text === text)) return;
+        const bar = document.querySelector(total + " .count-up__bar:not(.is-done)");
+        window.__shown.push({
+          text,
+          busy: digits.parentElement.getAttribute("aria-busy") === "true",
+          ink: getComputedStyle(digits).color,
+          bar: bar && bar.getBoundingClientRect().width
+        });
         window.__counted = performance.now();
       };
       new MutationObserver(note).observe(document, { subtree: true, childList: true, characterData: true });
     }, TOTAL);
     await open(page, "/portfolio");
     await page.waitForSelector(TOTAL);
-    const digits = () => page.evaluate(() => window.__digits);
+    const shown = () => page.evaluate(() => window.__shown);
     const received = () => page.$eval(TOTAL, (el) => parseFloat(el.getAttribute("data-count-to")));
 
     const label = "motion " + motion + ": ";
-    const first = await digits();
+    const first = await shown();
     const from = await received();
-    if (first.length !== 1 || Math.abs(amount(first[0]) - from) > 0.005) errors.push(label + "the first total was drawn as " + first.slice(0, 4).join(", "));
+    if (first.length !== 1 || Math.abs(amount(first[0].text) - from) > 0.005) errors.push(label + "the first total was drawn as " + first.slice(0, 4).map((at) => at.text).join(", "));
 
     await syncRates(page);
     // The count is over once the digits have stood still for a second.
@@ -499,15 +511,30 @@ async function countUp(browser) {
       [TOTAL, from]
     );
     const to = await received();
-    const counted = (await digits()).slice(1).map(amount);
+    const counted = (await shown()).slice(1).map((at) => ({ ...at, value: amount(at.text) }));
     console.error(label + JSON.stringify({ from, to, frames: counted.length }));
-    if (Math.abs(counted[counted.length - 1] - to) > 0.005) errors.push(label + "the count ended at " + counted[counted.length - 1] + ", not at " + to);
+    const end = counted[counted.length - 1];
+    if (Math.abs(end.value - to) > 0.005) errors.push(label + "the count ended at " + end.value + ", not at " + to);
     // The server's digits stand for the frame before the first counted one.
-    const between = counted.filter((value) => Math.abs(value - to) > 0.005);
+    const between = counted.filter(({ value }) => Math.abs(value - to) > 0.005);
     if (motion === "reduce" && between.length > 0) errors.push(label + "the total counted through " + between.length + " figures");
     if (motion !== "reduce" && between.length < 3) errors.push(label + "the total did not count");
     const [low, high] = [Math.min(from, to) - 0.005, Math.max(from, to) + 0.005];
-    for (const value of between) if (value < low || value > high) errors.push(label + value + " is no figure between " + from + " and " + to);
+    for (const { value } of between) if (value < low || value > high) errors.push(label + value + " is no figure between " + from + " and " + to);
+
+    // A passing figure looks it: muted, over a bar that grows. A page drawn
+    // anew while it counts takes the hook's marks off the slot, `aria-busy`
+    // among them, so the figures judged are those of the slot's own count.
+    const [full, muted] = [first[0].ink, await token(page, "--color-text-muted")];
+    if (full === muted) errors.push(label + "the first total is muted");
+    const settling = between.filter(({ busy }) => busy);
+    if (motion !== "reduce" && settling.length === 0) errors.push(label + "no passing figure says that it is one");
+    settling.forEach(({ text, ink, bar }, i) => {
+      if (ink !== muted) errors.push(label + text + " stands in " + ink + " while it counts, not muted");
+      if (!(bar >= 8) || (i > 0 && bar < settling[i - 1].bar)) errors.push(label + text + " stands over a bar of " + bar + " px");
+    });
+    const left = await page.$eval(TOTAL, (el) => ({ ink: getComputedStyle(el.querySelector("[data-count-digits]")).color, bars: el.querySelectorAll(".count-up__bar").length }));
+    if (left.ink !== full || left.bars !== 0) errors.push(label + "the final figure is left as " + JSON.stringify(left));
     await leave(ctx);
   }
   if (errors.length > 0) throw new Error(errors.slice(0, 12).join("; "));

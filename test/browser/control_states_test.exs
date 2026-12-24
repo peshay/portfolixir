@@ -22,6 +22,7 @@ defmodule PortfolixirWeb.Browser.ControlStatesTest do
   alias Portfolixir.Actor
   alias Portfolixir.Buckets
   alias Portfolixir.Catalog
+  alias Portfolixir.Classifications
   alias Portfolixir.Ledger
   alias Portfolixir.Ledger.Transaction
   alias Portfolixir.Portfolios
@@ -101,22 +102,27 @@ defmodule PortfolixirWeb.Browser.ControlStatesTest do
   #   the second control takes it, not the first; a click on the answer's
   #   words moves it to neither.
   # - Two answers from row menus: the second row's kebab takes it, since the
-  #   menu's item left with its menu.
+  #   menu's item left with its menu. So it does after two rows edited in the
+  #   drawer, whose own button left with it.
+  # - A refusal that names a field: the field takes it, not the button that
+  #   sent it; the control last used does where the field is hidden since.
+  # - An answer in other words than the one before it: what had the focus when
+  #   it arrived takes it.
   # - The answer of a deleted row: the section's heading takes it.
   test "a dismissed answer gives the focus back", %{found: found} do
     assert found["dismissed"] == []
   end
 
   # What the seed does not hold: more buckets than a cell shows, two accounts
-  # a merge asks a choice for, an account nothing refers to, and a transfer
-  # across two currencies.
+  # a merge asks a choice for, each with a booking, two accounts nothing refers
+  # to, and a transfer across two currencies.
   defp accounts! do
     owner = Actor.owner_ui()
     seeded = Enum.find(Portfolios.list_cash_accounts(), &(&1.name == "Tagesgeld"))
     francs = Enum.find(Portfolios.list_cash_accounts(), &(&1.currency_code == "CHF"))
 
-    [left, right, free] =
-      for name <- ["Reserve links", "Reserve rechts", "Leeres Konto"] do
+    [left, right, free, spare] =
+      for name <- ["Reserve links", "Reserve rechts", "Leeres Konto", "Zweites leeres Konto"] do
         {:ok, account} =
           Portfolios.create_cash_account(owner, %{
             portfolio_id: seeded.portfolio_id,
@@ -127,17 +133,20 @@ defmodule PortfolixirWeb.Browser.ControlStatesTest do
         account
       end
 
-    for account <- [left, right] do
-      {:ok, _interest} =
-        Ledger.create_transaction(owner, %{
-          portfolio_id: seeded.portfolio_id,
-          cash_account_id: account.id,
-          type: "interest",
-          date: ~D[2025-03-31],
-          gross_amount: "12.40",
-          currency_code: "EUR"
-        })
-    end
+    booked =
+      for account <- [left, right] do
+        {:ok, interest} =
+          Ledger.create_transaction(owner, %{
+            portfolio_id: seeded.portfolio_id,
+            cash_account_id: account.id,
+            type: "interest",
+            date: ~D[2025-03-31],
+            gross_amount: "12.40",
+            currency_code: "EUR"
+          })
+
+        interest.id
+      end
 
     buckets =
       for n <- 1..6 do
@@ -157,9 +166,24 @@ defmodule PortfolixirWeb.Browser.ControlStatesTest do
       left: left.id,
       right: right.id,
       free: free.id,
+      spare: spare.id,
+      booked: booked,
+      plan: plan!(),
       security: security!().id,
       with_isin: [first.id, second.id]
     }
+  end
+
+  # A position the seed's plan gives a target of its own, so its row is open.
+  defp plan! do
+    strategies =
+      Enum.find(Classifications.list_classifications(), &(&1.name == "Strategies"))
+
+    platforms =
+      Enum.find(Classifications.list_categories(strategies.id), &(&1.name == "Platforms"))
+
+    apple = Enum.find(Catalog.list_securities(), &(&1.name =~ "Apple"))
+    %{classification: strategies.id, category: platforms.id, security: apple.id}
   end
 
   # Such a transfer is refused since #1490, so it is stored as one was before.

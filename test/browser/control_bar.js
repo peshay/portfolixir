@@ -63,6 +63,23 @@ function measure(page, groups, barSelector) {
   );
 }
 
+// Each group's control: its width, and the width its content asks for.
+function ownWidths(page, groups) {
+  return page.evaluate(
+    (selectors) =>
+      selectors.map((selector) => {
+        const el = document.querySelector(selector);
+        const width = el.getBoundingClientRect().width;
+        const styled = el.style.width;
+        el.style.width = "max-content";
+        const own = el.getBoundingClientRect().width;
+        el.style.width = styled;
+        return { selector, width, own };
+      }),
+    groups.map(([, control]) => control)
+  );
+}
+
 // Which of the three layouts the boxes show, and whether they show it to
 // the pixel (±1 px), from the labels' own widths, so the check holds in any
 // font:
@@ -70,7 +87,8 @@ function measure(page, groups, barSelector) {
 //   its label (the group's 6 px gap and the label's 2 px margin);
 // - "column" (A): every label at the bar's left edge, every control from
 //   one edge 10 px after the widest label;
-// - "above" (B): every label above its control, both at the bar's left edge.
+// - "above" (B): every label above its control, both at the bar's left edge,
+//   4 px between the two and 10 px down to the next label.
 function layoutOf(m) {
   const near = (a, b) => Math.abs(a - b) <= 1;
   const g = m.groups;
@@ -90,7 +108,13 @@ function layoutOf(m) {
   const above = g.every(
     ({ label, control }) => near(label.left, 0) && near(control.left, 0) && label.bottom <= control.top + 0.5
   );
-  if (above) return { layout: "above", exact: true };
+  if (above) {
+    const exact = g.every(
+      ({ label, control }, i) =>
+        near(control.top - label.bottom, 4) && (i === 0 || near(label.top - g[i - 1].control.bottom, 10))
+    );
+    return { layout: "above", exact };
+  }
   return { layout: "none", exact: false };
 }
 
@@ -103,8 +127,8 @@ function layoutOf(m) {
 // column at 390 px until then), every label above its control (B): the
 // container query on the bar decides, never the viewport. In English and
 // in German, whose „Klassifizierung“ is the longest label, each in Inter
-// and in DejaVu Sans (fonts.js); no control leaves the bar and the page
-// never scrolls sideways.
+// and in DejaVu Sans (fonts.js); every control keeps the width its content
+// asks for, none leaves the bar and the page never scrolls sideways.
 async function stackBarLayout(browser) {
   const errors = [];
   const host = new URL(base).hostname;
@@ -127,6 +151,9 @@ async function stackBarLayout(browser) {
         const { layout, exact } = layoutOf(m);
         const label = locale + " at " + width + " px in " + font.name + ": ";
         console.error(label + JSON.stringify({ layout, exact, ...m }));
+        for (const { selector, width, own } of await ownWidths(page, STACK_GROUPS)) {
+          if (width > own + 1) errors.push(label + selector + " is " + width + " px wide, its content " + own + " px");
+        }
         if (m.page > 0) errors.push(label + "the page scrolls sideways by " + m.page);
         if (m.groups.some(({ control }) => control.right > m.bar.width + 0.5)) {
           errors.push(label + "a control leaves the bar " + JSON.stringify(m.groups));
