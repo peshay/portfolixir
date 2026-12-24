@@ -25,8 +25,6 @@ defmodule Portfolixir.Invariants.CssThemeTokenParityTest do
   @one_for_every_theme ~w(brand-violet-1 brand-violet-2 brand-teal-1 brand-teal-2
                           brand-coral-1 brand-coral-2 color-logo-plate)
 
-  @colour ~r/#[0-9a-f]{3,8}\b|\b(?:rgba?|hsla?|oklab|oklch|lab|lch|color)\(/i
-
   # User story (issues 643, 650):
   # As the operator who forces a theme against the system's,
   # I want every token a theme changes set in each theme's block,
@@ -44,7 +42,11 @@ defmodule Portfolixir.Invariants.CssThemeTokenParityTest do
     assert dark -- Map.keys(root) == [],
            "set by the themes and not by :root, so undefined under a light system"
 
-    one_value = for {name, value} <- root, value =~ @colour, name not in dark, do: name
+    one_value =
+      for {name, value} <- root,
+          Stylesheet.literal_colours(value) != [],
+          name not in dark,
+          do: name
 
     assert Enum.sort(one_value) == Enum.sort(@one_for_every_theme),
            "a colour of :root the dark theme does not change, or a listed one that is gone"
