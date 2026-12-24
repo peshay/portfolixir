@@ -486,7 +486,8 @@ defmodule Portfolixir.Lifecycle.AccountNamesTest do
     #   another account of the kind in the portfolio carries the name live.
     # - conflict/4 answers nil for a free name, {:live, holder} or
     #   {:former, holder} for a name another account answers to, never the
-    #   account's own names.
+    #   account's own names. A name the text rule refuses is not looked up:
+    #   the write answers it (K13).
     test "answers the rename rule's case and the guard's holder", %{portfolio: portfolio} do
       giro = cash!(portfolio, "Giro")
       assert AccountNames.previous_name_outcome(giro) == :kept
@@ -499,7 +500,8 @@ defmodule Portfolixir.Lifecycle.AccountNamesTest do
       {:ok, main} =
         Portfolios.update_cash_account(agent(), cash!(portfolio, "Old"), %{name: "Main"})
 
-      assert AccountNames.conflict(CashAccount, portfolio.id, "Free", giro.id) == nil
+      for name <- ["Free", "Free\u0000"],
+          do: assert(AccountNames.conflict(CashAccount, portfolio.id, name, giro.id) == nil)
 
       assert AccountNames.conflict(CashAccount, portfolio.id, "Old", giro.id) ==
                {:former, %{id: main.id, name: "Main"}}
