@@ -120,7 +120,7 @@ defmodule Portfolixir.Portfolios.IncomeTest do
         %{
           base_currency: "EUR",
           quote_currency: "USD",
-          date: ~D[2025-04-01],
+          date: ~D[2025-04-03],
           rate: "1.25",
           source: "manual"
         }
@@ -130,7 +130,7 @@ defmodule Portfolixir.Portfolios.IncomeTest do
     security = WorldFixtures.create_security!(name: "US Payer", ticker: "USP", currency: "USD")
 
     # 100 USD net + 25 USD tax => 125 USD gross => /1.25 = 100 EUR gross.
-    dividend!(world, security, date: ~D[2025-04-01], net: "100", tax: "25", currency: "USD")
+    dividend!(world, security, date: ~D[2025-04-03], net: "100", tax: "25", currency: "USD")
 
     income = Income.for_portfolio(world.portfolio.id)
 

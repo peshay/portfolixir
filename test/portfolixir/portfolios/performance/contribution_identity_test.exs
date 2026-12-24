@@ -96,7 +96,7 @@ defmodule Portfolixir.Portfolios.Performance.ContributionIdentityTest do
     flip = create_security!(name: "Flip Share", ticker: "FLP")
     yen = create_security!(name: "Yen Co", ticker: "YEN", currency: "JPY")
 
-    put_rate!("USD", ~D[2025-01-01], "1.25")
+    put_rate!("USD", ~D[2024-12-31], "1.25")
     put_rate!("USD", ~D[2025-09-30], "1.6")
     put_rate!("USD", ~D[2026-03-31], "1.28")
 
