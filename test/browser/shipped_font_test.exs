@@ -59,6 +59,9 @@ defmodule PortfolixirWeb.Browser.ShippedFontTest do
   # - The check refuses a page whose Inter comes from `local()`, one that
   #   declares no Inter face, and one whose face names a file the app does
   #   not serve; it passes the app's own faces drawn on a walk's page.
+  # - Each of the four faces draws in every weight from 100 to 900 and never
+  #   hides text while its file loads (`swap`), and a letter fetches the one
+  #   file that covers it, in its style.
   test "the page draws in its own Inter, and in the fallback, connected, when the font is blocked",
        %{base_url: base_url} do
     {output, status} = System.cmd("node", [@script, base_url], stderr_to_stdout: true)
@@ -87,6 +90,20 @@ defmodule PortfolixirWeb.Browser.ShippedFontTest do
     assert "error" in blocked["font"]["faces"], output
     assert blocked["widths"]["own"] == blocked["widths"]["rest"], output
     assert blocked["check"] =~ "did not load it: no Inter face loaded", output
+
+    assert Enum.map(result["faces"], &{&1["style"], &1["letter"], &1["faces"], &1["fetched"]}) ==
+             for(
+               {style, letter, subset} <- [
+                 {"normal", "a", "latin"},
+                 {"normal", "ő", "latin-ext"},
+                 {"italic", "a", "latin"},
+                 {"italic", "ő", "latin-ext"}
+               ],
+               do:
+                 {style, letter, ["#{style}; 100 900; swap; loaded"],
+                  ["/fonts/inter-#{subset}-wght-#{style}.woff2"]}
+             ),
+           output
 
     attacks = result["attacks"]
     assert attacks["own"] == nil, output

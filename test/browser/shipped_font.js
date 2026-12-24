@@ -12,6 +12,9 @@
 // - attacks on the check itself: a page that declares Inter from
 //   `local()`, a page that declares none, and a page whose face names a
 //   file the app does not serve are each refused.
+// - faces: a letter only one face covers, asked for in its style, is drawn
+//   by that face alone: what the browser read of its `font-display` and its
+//   weights, and the file it fetched for it.
 //
 // Prints one JSON object on stdout: {"ok": true, ...} with what each case
 // found, or {"ok": false, "error": "..."}; the exit status is 0 either way
@@ -97,6 +100,45 @@ async function blockedCase(browser) {
   return result;
 }
 
+// A plain letter and one outside latin, upright and italic: one for each of
+// the four faces app.css declares.
+const LETTERS = [
+  ["normal", "a"],
+  ["normal", "ő"],
+  ["italic", "a"],
+  ["italic", "ő"]
+];
+
+async function facesCase(browser) {
+  const context = await browser.newContext({ viewport: { width: 1200, height: 900 } });
+  const page = await context.newPage();
+  const html = "<!doctype html><html><head><style>" + FONT_FACES + "</style></head><body></body></html>";
+  await draw(page, html, { origin: base });
+  const result = await page.evaluate(async (letters) => {
+    const fetched = () =>
+      performance
+        .getEntriesByType("resource")
+        .map((entry) => new URL(entry.name).pathname)
+        .filter((path) => path.startsWith("/fonts/"));
+    const rows = [];
+    let before = fetched();
+    for (const [style, letter] of letters) {
+      const faces = await document.fonts.load(style + " 16px Inter", letter);
+      const after = fetched();
+      rows.push({
+        style,
+        letter,
+        faces: faces.map((face) => [face.style, face.weight, face.display, face.status].join("; ")),
+        fetched: after.filter((path) => !before.includes(path))
+      });
+      before = after;
+    }
+    return rows;
+  }, LETTERS);
+  await leave(context);
+  return result;
+}
+
 async function attackCases(browser) {
   const context = await browser.newContext({ viewport: { width: 1200, height: 900 } });
   const page = await context.newPage();
@@ -126,9 +168,10 @@ async function attackCases(browser) {
   try {
     const own = await ownCase(browser);
     const blocked = await blockedCase(browser);
+    const faces = await facesCase(browser);
     const attacks = await attackCases(browser);
-    console.error(JSON.stringify({ own, blocked, attacks }, null, 2));
-    console.log(JSON.stringify({ ok: true, own, blocked, attacks }));
+    console.error(JSON.stringify({ own, blocked, faces, attacks }, null, 2));
+    console.log(JSON.stringify({ ok: true, own, blocked, faces, attacks }));
   } catch (error) {
     console.log(JSON.stringify({ ok: false, error: String((error && error.stack) || error) }));
   } finally {
