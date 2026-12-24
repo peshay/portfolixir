@@ -336,6 +336,33 @@ async function chart(page) {
   await page.waitForSelector("[phx-click='toggle_detail_percent_mode'][aria-pressed='true']");
   await settle(page);
   await read("in percent", (payload) => ({ point: payload.points[payload.points.length - 1] }), 2);
+
+  // Each way out of the custom range, from within its popover.
+  const range = "#detail-period-custom";
+  const within = (days) => new Date(Date.now() - days * 86400000).toISOString().slice(0, 10);
+  for (const [way, act] of [
+    ["Esc", () => page.keyboard.press("Escape")],
+    ["Cancel", () => page.click(range + " button[phx-click]")],
+    ["a range applied", async () => {
+      await page.fill("#detail-range-from", within(40));
+      await page.fill("#detail-range-to", within(20));
+      await page.click(range + " [type='submit']");
+      await page.waitForSelector("[data-role='custom-range-chip']");
+    }]
+  ]) await ask("focus", "the custom range after " + way, async () => {
+    if (!(await page.evaluate((range) => document.querySelector(range).open, range))) await page.click(range + " > summary");
+    await page.focus("#detail-range-from");
+    await act();
+    await page.waitForFunction((range) => !document.querySelector(range).open, range, { timeout: 5000 }).catch(() => null);
+    return page.evaluate((range) => {
+      const [popover, active] = [document.querySelector(range), document.activeElement];
+      return [
+        ...(popover.open ? ["its popover is still open"] : []),
+        ...(active === popover.querySelector("summary") ? [] : ["the focus is on " + (active.id || active.tagName) + ", not on its trigger"])
+      ];
+    }, range);
+  });
+  await settle(page);
 }
 
 async function list(page) {

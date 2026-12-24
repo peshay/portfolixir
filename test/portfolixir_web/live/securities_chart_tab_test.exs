@@ -229,10 +229,12 @@ defmodule PortfolixirWeb.SecuritiesChartTabTest do
     {from, to} = {Date.add(Clock.today(), -45), Date.add(Clock.today(), -10)}
 
     form =
-      "details#detail-period-custom.period-disclosure[phx-hook='PopoverDisclosure'] #detail-custom-range"
+      "details#detail-period-custom.period-disclosure[phx-hook='PopoverDisclosure'] > " <>
+        ".period-popover > #detail-custom-range"
 
     assert text(view, "#{form} label[for='detail-range-from']") == "From"
     assert text(view, "#{form} label[for='detail-range-to']") == "To"
+    assert texts(view, "#{form} button") == ["Cancel", "Apply"]
     assert {active_ranges(view), drawn_closes(view)} == {["1Y"], 90}
 
     submit_range(view, to, from)

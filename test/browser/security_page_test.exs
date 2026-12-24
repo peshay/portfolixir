@@ -126,8 +126,8 @@ defmodule PortfolixirWeb.Browser.SecurityPageTest do
     assert found["phone"] == %{"rows" => 7, "wrong" => []}
   end
 
-  # User story (WCAG 2.4.3 and 2.4.11; #920, #1166; Sprint 29 N4; the closing
-  # act of Sprint 17, D2):
+  # User story (WCAG 2.4.3 and 2.4.11; #801, #920, #1166; Sprint 29 N4; the
+  # closing act of Sprint 17, D2):
   # As the operator using the keyboard,
   # I want the focus where the answer is, and a refused field marked,
   # so that I go on from there and not from the page's start.
@@ -137,9 +137,11 @@ defmodule PortfolixirWeb.Browser.SecurityPageTest do
   #   takes the focus, with its ring.
   # - After the last manual quote is released, whose button went with it, the
   #   focus is on the answer's dismiss, and after that on the tab.
+  # - The custom range's popover closes on Esc, on Cancel and once a range is
+  #   applied, and gives the focus to its trigger.
   # - A field the research form refuses has a red edge.
   test "the focus lands where the answer is", %{found: found} do
-    assert found["focus"] == %{"rows" => 4, "wrong" => []}
+    assert found["focus"] == %{"rows" => 7, "wrong" => []}
   end
 
   # One security with everything its tabs draw: closes for a hundred days, two
