@@ -730,6 +730,77 @@ defmodule Portfolixir.Portfolios.Performance.BenchmarkTest do
     end
   end
 
+  # User story (E25 S4, F06; #1356):
+  # As the agent comparing against a fixed rate,
+  # I want a rate the engine cannot hold exactly refused, and any other known by
+  # one short spelling,
+  # so that no read prints a rate of thousands of characters, or one it did not
+  # compute with.
+  #
+  # Acceptance criteria:
+  # - A rate has at most 15 decimal places, trailing zeros not counted.
+  # - 0.05000000000000 is 0.05, and a zero of any sign or exponent is 0.
+  # - What the engine's bound refuses is refused here too.
+  test "a rate is exact at the engine's scale, in one spelling" do
+    for {rate, exact} <- [
+          {"0.05000000000000", "0.05"},
+          {"0.000000000000001", "0.000000000000001"},
+          {"0.0500000000000000000000", "0.05"},
+          {"1E+1", "10"},
+          {"-0.00", "0"},
+          {"0.0000000000000001", nil},
+          {"1E-6144", nil},
+          {"11", nil}
+        ] do
+      read =
+        case Benchmark.exact_rate(d(rate)) do
+          {:ok, exact} -> digits(exact)
+          :error -> nil
+        end
+
+      assert {rate, read} == {rate, exact}
+    end
+
+    assert {:ok, %Decimal{coef: 5, exp: -2}} = Benchmark.exact_rate(d("0.05000000000000"))
+    assert Benchmark.exact_rate("0.05") == :error
+  end
+
+  # User story (#1416; ADR-0046, amended 2026-11-07):
+  # As the operator whose comparison's reference is the fund I hold,
+  # I want it taken without the benchmark flag, and the basis to say what kind
+  # of security the benchmark is,
+  # so that the fund stays bookable and a reader knows what stands behind it.
+  #
+  # Acceptance criteria:
+  # - A flagged security, a held one without the flag and one nobody holds each
+  #   compare; the basis calls them flagged, held and unheld, and a rate none.
+  # - The held fund compares as any other: 1000 at 100 are 10 units, worth 1200
+  #   at 120.
+  test "the basis says what kind of security the benchmark is" do
+    world = funded!("Standing")
+    held = create_security!(name: "Held Fund", ticker: "HLD")
+    unheld = create_security!(name: "Watched Fund", ticker: "WTC")
+    flagged = benchmark_security!(name: "Index", ticker: "IDX")
+    buy!(world, held, quantity: "1", price: "100", date: ~D[2026-01-01])
+
+    for security <- [held, unheld, flagged],
+        do: put_quotes!(security, [{~D[2026-01-01], "100"}, {~D[2026-01-20], "120"}])
+
+    for {benchmark, kind} <- [
+          {{:security, flagged}, :flagged},
+          {{:security, held}, :held},
+          {{:security, unheld}, :unheld},
+          {{:rate, d("0.02")}, nil}
+        ] do
+      cmp = compare!(world, benchmark, today: ~D[2026-01-21])
+      assert Map.fetch!(cmp.computation_basis, :benchmark_security) == kind
+    end
+
+    cmp = compare!(world, {:security, held}, today: ~D[2026-01-21])
+    assert_decimal(cmp.savings_plan.benchmark_units, "10")
+    assert_decimal(cmp.savings_plan.benchmark_end_value, "1200")
+  end
+
   # What the real portfolio paid beside the comparison, `Costs.paid/4`'s answer
   # over the requested window (Sprint 24 Lane B, B1; ADR-0046, amended
   # 2026-11-04; idea I17). What counts as a cost, and at which rate, is

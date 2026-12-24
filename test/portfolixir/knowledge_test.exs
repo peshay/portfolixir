@@ -7,7 +7,8 @@ defmodule Portfolixir.KnowledgeTest do
 
   import Portfolixir.Assertions, only: [atom?: 1]
 
-  import Portfolixir.StoredRows, only: [store_past_changeset!: 1, under_actor!: 1]
+  import Portfolixir.StoredRows,
+    only: [overwrite!: 2, store_past_changeset!: 1, under_actor!: 1]
 
   import Portfolixir.WorldFixtures, only: [base_world: 0, buy!: 2, create_security!: 1]
 
@@ -406,6 +407,21 @@ defmodule Portfolixir.KnowledgeTest do
 
       assert %{last_reviewed_at: ~D[2026-03-11], as_of: ~D[2099-01-01]} =
                Knowledge.thesis_state(ahead.id)
+    end
+
+    # #1356: rewritten from the last to the first, the rows lie in descending
+    # id, so only an order that names the id answers them ascending.
+    test "held positions of one name come in the order of their ids, under any limit" do
+      world = base_world()
+      tied = for _n <- 1..4, do: create_security!(name: "Tied Co.", ticker: nil)
+      for security <- tied, do: buy!(world, security)
+      for security <- Enum.reverse(tied), do: overwrite!(security, note: "rewritten")
+      ids = Enum.map(tied, & &1.id)
+
+      for limit <- [nil, 1, 2, 3, 4] do
+        rows = Knowledge.unreviewed_positions(limit: limit)
+        assert {limit, Enum.map(rows, & &1.security.id)} == {limit, Enum.take(ids, limit || 4)}
+      end
     end
 
     test "entries not from a primary source are listed, superseded ones on request",

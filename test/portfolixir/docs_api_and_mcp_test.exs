@@ -18,6 +18,7 @@ defmodule Portfolixir.DocsApiAndMcpTest do
   @security "SECURITY.md"
 
   @movers_controller "lib/portfolixir_web/controllers/api/v1/movers_controller.ex"
+  @reconcile_controller "lib/portfolixir_web/controllers/api/v1/holdings_reconcile_controller.ex"
 
   # What the companion publishes; its own test holds the file to the running
   # companion (mcp-server/test/transport.test.ts).
@@ -192,6 +193,8 @@ defmodule Portfolixir.DocsApiAndMcpTest do
   # - A change reaches the agent by a delta read alone (FR-38, #666): push
   #   delivery is stated as gated until a decision opens it.
   test "the MCP pages state each topic, in English and German", %{pages: pages} do
+    max_rows = LibSource.attributes(LibSource.parse!(File.read!(@reconcile_controller))).max_rows
+
     topics = [
       {"what a host receives from tools/list (E25 S7, F21)",
        %{
@@ -479,6 +482,15 @@ defmodule Portfolixir.DocsApiAndMcpTest do
          ],
          @api_de => [
            "Delta-Reads sind **pull-only**: Push-Zustellung (Webhooks an einen konfigurierten Endpunkt) ist eine separate, weiterhin gegatete Entscheidung (B3.7)"
+         ]
+       }},
+      {"how many rows a reconcile takes, the controller's own cap (#1258, #1356)",
+       %{
+         @api => [
+           "At most #{max_rows} rows per request; a longer `rows` list answers `422` on `rows`"
+         ],
+         @api_de => [
+           "Höchstens #{max_rows} Zeilen je Anfrage; eine längere `rows`-Liste ergibt `422` auf `rows`"
          ]
        }},
       {"a write that times out (E25 S7, G31)",

@@ -2,9 +2,11 @@ defmodule PortfolixirWeb.ApiV1BodyShapeTest do
   use PortfolixirWeb.ConnCase, async: true
 
   import Portfolixir.WorldFixtures, only: [base_world: 1, buy!: 3, create_security!: 1]
+  import PortfolixirWeb.ConnCase, only: [api_request: 3]
 
   alias Portfolixir.Actor
   alias Portfolixir.Buckets
+  alias Portfolixir.Catalog
   alias Portfolixir.Classifications
   alias Portfolixir.Portfolios.PolicyRules
   alias Portfolixir.Tax
@@ -124,5 +126,30 @@ defmodule PortfolixirWeb.ApiV1BodyShapeTest do
 
       assert errors == %{"version" => ["must be an object"]}
     end
+  end
+
+  # User story (#1356):
+  # As the agent writing a security over raw HTTP,
+  # I want a field sent beside the security wrapper refused by name, as the news
+  # writes refuse one,
+  # so that I never believe a write landed that changed nothing.
+  #
+  # Acceptance criteria:
+  # - A field outside the wrapper is a 422 on that field, saying where the write
+  #   takes its fields, alone and beside a valid wrapper; nothing is stored.
+  # - The wrapper alone is written.
+  test "a security's update refuses a field outside its wrapper" do
+    security = create_security!(name: "Wrapped Holding", ticker: "WRH")
+    path = "/api/v1/securities/#{security.id}"
+    refusal = %{"feed" => ["is unknown: this write takes its fields under security"]}
+    renamed = %{"security" => %{"name" => "Renamed Holding"}}
+
+    for body <- [%{"feed" => "MANUAL"}, Map.put(renamed, "feed", "MANUAL")] do
+      assert json_response(api_request(:patch, path, body), 422) == %{"errors" => refusal}
+      assert Catalog.get_security(security.id) == security
+    end
+
+    assert %{"data" => %{"name" => "Renamed Holding"}} =
+             json_response(api_request(:patch, path, renamed), 200)
   end
 end

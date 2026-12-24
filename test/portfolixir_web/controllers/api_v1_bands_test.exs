@@ -1,38 +1,29 @@
 defmodule PortfolixirWeb.ApiV1BandsTest do
-  # I23, FR-53 (Sprint 27 S2): the stacked chart's bands over the API, in the
-  # performance family's three forms.
-  use PortfolixirWeb.ConnCase
+  # The stacked chart's bands over the API, in the performance family's three
+  # forms (I23, FR-53; the category filter FR-56, the lines FR-57). How a band
+  # is computed is `Portfolixir.Portfolios.Performance.BandsTest`'s, with
+  # `BandsFilterTest` and `BandsReturnsTest` beside it.
+  use PortfolixirWeb.ConnCase, async: true
 
-  import Portfolixir.WorldFixtures,
-    only: [base_world: 1, buy!: 3, create_security!: 1, deposit!: 3, put_quotes!: 2]
+  import Portfolixir.WorldFixtures
+  import PortfolixirWeb.ConnCase, only: [api_conn: 0, api_data: 1, api_errors: 1]
 
-  alias Portfolixir.Actor
-  alias Portfolixir.Buckets
-  alias Portfolixir.Classifications
   alias Portfolixir.Clock
   alias PortfolixirWeb.Api.V1.JSON
 
-  defp get_json(conn, path, status \\ 200) do
-    conn
-    |> put_req_header("accept", "application/json")
-    |> put_req_header("authorization", "Bearer test-api-token")
-    |> get(path)
-    |> json_response(status)
-  end
-
-  # Invented figures only, all in EUR. The year before this one:
+  # All in EUR, the year before this one:
   #
   #   01-02  deposit 10000; buy Alpha Fund 10 @ 100 (closes 100, then 130 on
   #          12-31)
   #   03-02  buy Beta Share 5 @ 40 (never quoted: priced by its trade)
   #
-  # The tree "Strategy" files Alpha under Growth (the operator's colour);
-  # Beta is filed nowhere.
-  defp world do
+  # The tree "Strategy" files Alpha under Growth; Beta is filed nowhere. The
+  # view holds the portfolio's two accounts, so the three forms read one scope.
+  defp world! do
     year = Clock.today().year - 1
-    on = fn month, day -> Date.new!(year, month, day) end
+    on = &Date.new!(year, &1, &2)
 
-    world = base_world(name: "Bands", cash_name: "Cash", depot_name: "Depot")
+    world = base_world()
     alpha = create_security!(name: "Alpha Fund", ticker: "ALF")
     beta = create_security!(name: "Beta Share", ticker: "BTS")
 
@@ -41,22 +32,12 @@ defmodule PortfolixirWeb.ApiV1BandsTest do
     put_quotes!(alpha, [{on.(1, 2), "100"}, {on.(12, 31), "130"}])
     buy!(world, beta, quantity: "5", price: "40", date: on.(3, 2))
 
-    {:ok, tree} = Classifications.create_classification(Actor.owner_ui(), %{name: "Strategy"})
+    tree = tree!("Strategy")
+    growth = category!(tree, "Growth", color: "#112233")
+    assign!(alpha, growth)
+    view = view_over!([world.depot], [world.cash])
 
-    {:ok, growth} =
-      Classifications.create_category(Actor.owner_ui(), %{
-        classification_id: tree.id,
-        name: "Growth",
-        color: "#112233"
-      })
-
-    {:ok, _} = Classifications.assign_security(Actor.owner_ui(), alpha.id, tree.id, growth.id)
-
-    {:ok, bucket} = Buckets.create_bucket(Actor.owner_ui(), %{name: "Bands bucket"})
-    :ok = Buckets.set_depot_default_buckets(Actor.owner_ui(), world.depot, [bucket.id])
-    :ok = Buckets.set_cash_account_buckets(Actor.owner_ui(), world.cash, [bucket.id])
-    {:ok, view} = Buckets.create_view(Actor.owner_ui(), %{name: "Pension", include_all: false})
-    :ok = Buckets.set_view_buckets(Actor.owner_ui(), view, [bucket.id], [])
+    query = "/performance/bands?year=#{year}&classification_id=#{tree.id}"
 
     Map.merge(world, %{
       year: year,
@@ -64,67 +45,65 @@ defmodule PortfolixirWeb.ApiV1BandsTest do
       beta: beta,
       tree: tree,
       growth: growth,
-      view: view
+      view: view,
+      of_portfolio: "/api/v1/portfolios/#{world.portfolio.id}" <> query,
+      of_view: "/api/v1/views/#{view.id}" <> query,
+      of_all: "/api/v1" <> query
     })
   end
 
-  defp decimal_sum(values),
-    do: Enum.reduce(values, Decimal.new("0"), &Decimal.add(Decimal.new(&1), &2))
-
-  # User story (I23, FR-53; coverage rule):
+  # User story (I23, FR-53; the metric rule of AGENTS.md):
   # As the operator's agent reading what a scope's wealth is made of,
-  # I want one read per scope that answers the value series split into
-  # bands, each with its daily values, its share and its change,
-  # so that I can tell the operator what the stacked chart shows, from the
-  # same figures.
+  # I want one read that answers the value series split into bands, and how
+  # they were computed,
+  # so that I can tell the operator what the stacked chart shows, from the same
+  # figures.
   #
   # Acceptance criteria:
-  # - GET /api/v1/portfolios/:portfolio_id/performance/bands answers
-  #   portfolio_id, view_id, period, base_currency, start_date, end_date,
-  #   level, sort, classification {id, name, chosen_by}, category, dates,
-  #   bands, as_of, stale and computation_basis; year=, period= and
-  #   from=/to= are the performance read's.
-  # - Each band carries key, kind, id, name, color (the category's own, else
-  #   null), tree_index, values (decimal strings aligned with dates),
-  #   start_value, end_value, net_flows, share, change and members.
-  # - On every date the bands sum exactly to the performance read's series.
-  # - The view form and the view-less form answer the same bands for a
-  #   scope that holds the same accounts.
-  # - No form's computation_basis carries the stored name of the view, the
-  #   tree or the category: a stored name is data, never part of a sentence
-  #   the app writes (ADR-0054 §4).
-  test "answers the bands, each day summing to the series", %{conn: conn} do
-    w = world()
-    path = "/api/v1/portfolios/#{w.portfolio.id}/performance/bands?year=#{w.year}"
-    data = get_json(conn, path <> "&classification_id=#{w.tree.id}")["data"]
+  # - The answer names its scope, period, window, level, sort, scale and tree
+  #   with how that tree was chosen.
+  # - Each band carries its colour, its values (decimal strings aligned with
+  #   dates), its flows, its share and its change; the largest is first.
+  # - level=total is one band, the performance read's own series.
+  # - computation_basis states the input series, the window, that there is no
+  #   reference, how the tree is chosen, what merges into other, and what a
+  #   day without a price or a changed category does.
+  test "answers the value series split into bands, with its computation basis" do
+    w = world!()
+    data = api_data(w.of_portfolio)
+    window = %{"start_date" => "#{w.year}-01-02", "end_date" => "#{w.year}-12-31"}
 
-    assert data["portfolio_id"] == w.portfolio.id
-    assert data["view_id"] == nil
-    assert data["period"] == Integer.to_string(w.year)
-    assert data["base_currency"] == "EUR"
-    assert data["start_date"] == "#{w.year}-01-02"
-    assert data["end_date"] == "#{w.year}-12-31"
-    assert data["level"] == "category"
-    assert data["sort"] == "size"
+    assert Map.drop(data, ["dates", "bands", "as_of", "computation_basis"]) ==
+             Map.merge(window, %{
+               "portfolio_id" => w.portfolio.id,
+               "view_id" => nil,
+               "period" => "#{w.year}",
+               "base_currency" => "EUR",
+               "level" => "category",
+               "sort" => "size",
+               "scale" => "value",
+               "parent" => nil,
+               "classification" => %{
+                 "id" => w.tree.id,
+                 "name" => "Strategy",
+                 "chosen_by" => "requested"
+               },
+               "category" => nil,
+               "category_id" => nil,
+               "stale" => false
+             })
 
-    assert data["classification"] == %{
-             "id" => w.tree.id,
-             "name" => "Strategy",
-             "chosen_by" => "requested"
-           }
+    # On the last day: cash 8800, Alpha 10 at 130, Beta 5 at 40.
+    assert [cash, growth, unclassified] = data["bands"]
+    assert %{"key" => "cash", "end_value" => "8800", "color" => nil} = cash
+    assert %{"key" => "unclassified", "end_value" => "200"} = unclassified
 
-    assert data["category"] == nil
-    assert data["stale"] == false
-    assert hd(data["dates"]) == "#{w.year}-01-02"
+    assert {values, line} = Map.pop!(growth, "values")
 
-    # Cash 8800, Growth 1300 (Alpha 10 at 130), Unclassified 200 (Beta 5 at
-    # 40) on the last day: largest first.
-    assert Enum.map(data["bands"], & &1["key"]) ==
-             ["cash", "category:#{w.growth.id}", "unclassified"]
+    assert {length(values), hd(values), List.last(values)} ==
+             {length(data["dates"]), "1000", "1300"}
 
-    [cash, growth, unclassified] = data["bands"]
-
-    assert Map.delete(growth, "values") == %{
+    assert line == %{
              "key" => "category:#{w.growth.id}",
              "kind" => "category",
              "id" => w.growth.id,
@@ -139,398 +118,211 @@ defmodule PortfolixirWeb.ApiV1BandsTest do
              "members" => []
            }
 
-    assert cash["end_value"] == "8800"
-    assert cash["color"] == nil
-    assert unclassified["end_value"] == "200"
-    assert length(growth["values"]) == length(data["dates"])
-    assert Enum.all?(growth["values"], &is_binary/1)
-
-    performance =
-      get_json(
-        conn,
-        "/api/v1/portfolios/#{w.portfolio.id}/performance?year=#{w.year}&series=true"
-      )[
-        "data"
+    series =
+      api_data("/api/v1/portfolios/#{w.portfolio.id}/performance?year=#{w.year}&series=true")[
+        "series"
       ]
 
-    assert data["dates"] == Enum.map(performance["series"], & &1["date"])
+    total = api_data(w.of_portfolio <> "&level=total&sort=change")
+    assert {total["level"], total["sort"]} == {"total", "change"}
+    assert [%{"values" => values}] = total["bands"]
+    assert Enum.zip(total["dates"], values) == Enum.map(series, &{&1["date"], &1["value"]})
 
-    for {point, index} <- Enum.with_index(performance["series"]) do
-      day = decimal_sum(Enum.map(data["bands"], &Enum.at(&1["values"], index)))
-      assert Decimal.equal?(day, Decimal.new(point["value"])), point["date"]
+    basis = data["computation_basis"]
+    assert basis["window"] == window
+    assert Map.fetch!(basis, "reference") == nil
+
+    for {key, says} <- [
+          {"input_series", "value series"},
+          {"level", "category"},
+          {"classification", "allocation targets"},
+          {"classification", "default"},
+          {"merge_rule", "never by id"},
+          {"gaps", "counts zero"},
+          {"category_change", "category of today"},
+          {"assumptions", "change = (end_value − start_value − net_flows) / start_value"}
+        ] do
+      assert basis[key] =~ says, key
     end
-
-    # The three forms: the view and the view-less read see the same accounts.
-    view_data =
-      get_json(
-        conn,
-        "/api/v1/views/#{w.view.id}/performance/bands?year=#{w.year}&classification_id=#{w.tree.id}"
-      )["data"]
-
-    total_data =
-      get_json(
-        conn,
-        "/api/v1/performance/bands?year=#{w.year}&classification_id=#{w.tree.id}"
-      )["data"]
-
-    assert view_data["view_id"] == w.view.id
-    assert view_data["portfolio_id"] == nil
-    assert view_data["view"] == %{"id" => w.view.id, "name" => "Pension"}
-    assert {total_data["view_id"], total_data["portfolio_id"]} == {nil, nil}
-    assert total_data["computation_basis"]["input_series"] =~ "every account in every portfolio"
-    assert view_data["computation_basis"]["input_series"] =~ "the view's accounts across all"
-
-    for form <- [data, view_data, total_data] do
-      refute Jason.encode!(form["computation_basis"]) =~ ~r/Pension|Strategy|Growth/
-    end
-
-    for other <- [view_data, total_data] do
-      assert Enum.map(other["bands"], &Map.take(&1, ["key", "values"])) ==
-               Enum.map(data["bands"], &Map.take(&1, ["key", "values"]))
-    end
-
-    # level=total is one band, the series; level=security&category_id= drills.
-    [total] = get_json(conn, path <> "&level=total")["data"]["bands"]
-    assert total["values"] == Enum.map(performance["series"], & &1["value"])
-
-    drilled =
-      get_json(conn, path <> "&level=security&category_id=#{w.growth.id}&sort=change")["data"]
-
-    assert drilled["category"] == %{"id" => w.growth.id, "name" => "Growth", "color" => "#112233"}
-    assert drilled["classification"]["chosen_by"] == "category"
-    assert drilled["sort"] == "change"
-    assert [%{"key" => key, "share" => "1"}] = drilled["bands"]
-    assert key == "security:#{w.alpha.id}"
   end
 
-  # User story (I23, FR-53; AGENTS.md metric rule):
-  # As the operator's agent reading the bands,
-  # I want the payload to state how they were computed,
-  # so that I know which series they split, how the tree was chosen, what
-  # merges into other and what a gap or a category change does.
+  # User story (I23, FR-53; ADR-0054 §4):
+  # As the operator's agent reading a portfolio, a view or everything,
+  # I want the three forms to answer one scope alike,
+  # so that the figures I hand on do not depend on the path I asked.
   #
   # Acceptance criteria:
-  # - computation_basis carries input_series (the walk's value series),
-  #   window, reference null, level, classification (with how it was
-  #   chosen), merge_rule, gaps (unpriced days count zero), category_change
-  #   (the category of today) and assumptions (the change and share).
-  test "the payload states its computation basis", %{conn: conn} do
-    w = world()
+  # - A form names the scope it read, and its basis says which accounts that
+  #   is; the bands of one scope are equal.
+  # - No basis carries the stored name of the view, the tree or the category: a
+  #   stored name is data, never part of a sentence the app writes.
+  # - A call that names no level, sort or scale answers what one that names
+  #   category, size and value does: the screen's own default moves nothing.
+  test "a portfolio, a view and everything answer one scope alike" do
+    w = world!()
+    read = Map.new([:of_portfolio, :of_view, :of_all], &{&1, api_data(w[&1])})
 
-    basis =
-      get_json(conn, "/api/v1/portfolios/#{w.portfolio.id}/performance/bands?year=#{w.year}")[
-        "data"
-      ]["computation_basis"]
+    for {form, scope, accounts} <- [
+          {:of_portfolio, {w.portfolio.id, nil}, ""},
+          {:of_view, {nil, w.view.id}, "the view's accounts across all"},
+          {:of_all, {nil, nil}, "every account in every portfolio"}
+        ] do
+      data = read[form]
+      assert {form, {data["portfolio_id"], data["view_id"]}} == {form, scope}
+      assert {form, data["bands"]} == {form, read.of_portfolio["bands"]}
+      assert data["computation_basis"]["input_series"] =~ accounts, "#{form}"
 
-    assert basis["input_series"] =~ "value series"
+      basis = Jason.encode!(data["computation_basis"])
 
-    assert basis["window"] == %{
-             "start_date" => "#{w.year}-01-02",
-             "end_date" => "#{w.year}-12-31"
-           }
+      for name <- [w.view.name, "Strategy", "Growth"],
+          do: refute(basis =~ name, "#{form} #{name}")
 
-    assert basis["reference"] == nil
-    assert basis["level"] =~ "category"
-    assert basis["classification"] =~ "allocation targets"
-    assert basis["classification"] =~ "default"
-    assert basis["merge_rule"] =~ "never by id"
-    assert basis["gaps"] =~ "counts zero"
-    assert basis["category_change"] =~ "category of today"
-    assert basis["assumptions"] =~ "change = (end_value − start_value − net_flows) / start_value"
+      named = api_data(w[form] <> "&level=category&sort=size&scale=value")
+      assert {form, Map.delete(named, "as_of")} == {form, Map.delete(data, "as_of")}
+    end
+
+    assert read.of_view["view"] == %{"id" => w.view.id, "name" => w.view.name}
   end
 
-  # User story (I23, FR-53; the closing act's money lens, M1):
+  # User story (I23, FR-53):
   # As the operator's agent reading the bands of a view whose screen is
   # computed in a base currency other than EUR,
-  # I want to ask the view and the view-less bands read for that currency,
+  # I want to ask the view and the view-less read for that currency,
   # so that I read the figures the stacked chart shows for the same request.
   #
   # Acceptance criteria:
-  # - `base_currency=` on the view and the view-less form takes a code the
-  #   app supports, echoes it as `base_currency`, and converts every band's
-  #   values through the stored EUR-hub rate: at EUR/USD 1.25 each value is
-  #   exactly 1.25 times the EUR one.
-  # - Without it both forms answer in EUR, as before; the basis names the
-  #   currency answered and the parameter.
-  # - A code outside the supported list (lower case included) answers 422
-  #   on base_currency and creates no atom.
-  test "the view forms answer in a requested base currency", %{conn: conn} do
-    w = world()
+  # - base_currency= takes a code the app supports, echoes it, and converts
+  #   every value through the stored rate: at 1.25 each is 1.25 times the EUR
+  #   one. Without it both forms answer in EUR.
+  # - The basis names the currency answered and the parameter.
+  # - A code outside the supported list, lower case included, is a 422 on
+  #   base_currency.
+  test "the view forms answer in a requested base currency" do
+    w = world!()
+    put_rate!("MXN", Date.new!(w.year, 1, 1), "1.25")
 
-    {:ok, _} =
-      Portfolixir.Fx.upsert_many([
-        %{
-          base_currency: "EUR",
-          quote_currency: "USD",
-          date: Date.new!(w.year, 1, 1),
-          rate: "1.25",
-          source: "manual"
-        }
-      ])
+    for path <- [w.of_view, w.of_all] do
+      eur = api_data(path)
+      mxn = api_data(path <> "&base_currency=MXN")
 
-    for path <- [
-          "/api/v1/views/#{w.view.id}/performance/bands",
-          "/api/v1/performance/bands"
-        ] do
-      query = "?year=#{w.year}&classification_id=#{w.tree.id}"
-      eur = get_json(conn, path <> query)["data"]
-      usd = get_json(conn, path <> query <> "&base_currency=USD")["data"]
-
-      assert eur["base_currency"] == "EUR"
-      assert usd["base_currency"] == "USD"
-      assert usd["computation_basis"]["input_series"] =~ "in USD"
+      assert {eur["base_currency"], mxn["base_currency"]} == {"EUR", "MXN"}
       assert eur["computation_basis"]["input_series"] =~ "base_currency"
-      assert Enum.map(usd["bands"], & &1["key"]) == Enum.map(eur["bands"], & &1["key"])
+      assert mxn["computation_basis"]["input_series"] =~ "in MXN"
 
-      for {e, u} <- Enum.zip(eur["bands"], usd["bands"]),
-          {ev, uv} <- Enum.zip(e["values"], u["values"]) do
-        assert Decimal.equal?(
-                 Decimal.mult(Decimal.new(ev), Decimal.new("1.25")),
-                 Decimal.new(uv)
-               ),
-               "#{path} #{e["key"]}"
-      end
+      converted =
+        for band <- eur["bands"] do
+          {band["key"], Enum.map(band["values"], &(&1 |> Decimal.mult("1.25") |> JSON.decimal()))}
+        end
 
-      for bad <- ["usd", "XYZ", "EURO", ""] do
-        errors = get_json(conn, path <> query <> "&base_currency=#{bad}", 422)["errors"]
-        assert Map.keys(errors) == ["base_currency"], "#{path} #{inspect(bad)}"
+      assert Enum.map(mxn["bands"], &{&1["key"], &1["values"]}) == converted
+
+      for bad <- ["mxn", "XYZ", "EURO", ""] do
+        errors = api_errors(path <> "&base_currency=#{bad}")
+        assert {path, bad, Map.keys(errors)} == {path, bad, ["base_currency"]}
       end
     end
   end
 
-  # User story (FR-56, Sprint 28 S1; plan D-6):
-  # As the operator's agent reading a category the way the chart filters it,
-  # I want category_id to be a filter at every level, the unclassified
-  # remainder included, in all three forms,
-  # so that I read the same parts of a category the operator sees, and they
-  # add up to its band.
+  # User story (FR-56):
+  # As the operator's agent reading one category the way the chart filters it,
+  # I want category_id to filter every level, and to name what the tree files
+  # nowhere,
+  # so that I read the same parts of a category the operator sees.
   #
   # Acceptance criteria:
-  # - `level=category&category_id=` of a category with a sub-category and
-  #   securities of its own answers one band per direct sub-category and one
-  #   band of kind `direct` (key `direct:<id>`, the category's own name, no
-  #   colour), no cash, no unclassified; on every date they sum to the
-  #   category's band of the read without category_id, exactly.
-  # - `level=total&category_id=` is one band, the category's, equal to that
-  #   band; `category_id=unclassified` at every level answers the remainder,
-  #   one band `unclassified` above the securities level.
-  # - The answer echoes `category_id` (the id, `unclassified` or null) and
-  #   `computation_basis.filter`; the view and view-less forms answer the
-  #   same bands.
-  test "category_id filters every level, the unclassified remainder included", %{conn: conn} do
-    w = world()
-    year = w.year
-
-    {:ok, large} =
-      Classifications.create_category(Actor.owner_ui(), %{
-        classification_id: w.tree.id,
-        name: "Large Caps",
-        parent_id: w.growth.id
-      })
-
+  # - The answer echoes category_id, the id as a number or `unclassified`, and
+  #   the category beside it; the basis says what the filter holds.
+  # - At level=category a category with a sub-category answers one band for that,
+  #   and one of kind `direct` for its own securities, with its name and no
+  #   colour.
+  # - category_id=unclassified answers the remainder at every level.
+  test "category_id answers the parts of one category, or what is filed nowhere" do
+    w = world!()
+    large = category!(w.tree, "Large Caps", parent_id: w.growth.id)
     gamma = create_security!(name: "Gamma Corp", ticker: "GMC")
-    buy!(w, gamma, quantity: "2", price: "50", date: Date.new!(year, 6, 1))
-    put_quotes!(gamma, [{Date.new!(year, 6, 1), "50"}, {Date.new!(year, 12, 31), "60"}])
-    {:ok, _} = Classifications.assign_security(Actor.owner_ui(), gamma.id, w.tree.id, large.id)
+    buy!(w, gamma, quantity: "2", price: "50", date: Date.new!(w.year, 6, 1))
+    assign!(gamma, large)
 
-    for path <- [
-          "/api/v1/portfolios/#{w.portfolio.id}/performance/bands",
-          "/api/v1/views/#{w.view.id}/performance/bands",
-          "/api/v1/performance/bands"
+    growth = {w.growth.id, %{"id" => w.growth.id, "name" => "Growth", "color" => "#112233"}}
+    [rest, direct] = [{"unclassified", nil}, "direct:#{w.growth.id}"]
+
+    for {level, {id, category}, bands} <- [
+          {"total", growth, [{"category:#{w.growth.id}", "1400"}]},
+          {"category", growth, [{direct, "1300"}, {"category:#{large.id}", "100"}]},
+          {"security", growth,
+           [{"security:#{w.alpha.id}", "1300"}, {"security:#{gamma.id}", "100"}]},
+          {"total", rest, [{"unclassified", "200"}]},
+          {"category", rest, [{"unclassified", "200"}]},
+          {"security", rest, [{"security:#{w.beta.id}", "200"}]}
         ] do
-      query = "?year=#{year}&classification_id=#{w.tree.id}"
-      top = get_json(conn, path <> query)["data"]
-      assert top["category_id"] == nil
-      growth = Enum.find(top["bands"], &(&1["key"] == "category:#{w.growth.id}"))
-      unclassified = Enum.find(top["bands"], &(&1["key"] == "unclassified"))
+      data = api_data(w.of_portfolio <> "&level=#{level}&category_id=#{id}")
+      assert {level, data["category_id"], data["category"]} == {level, id, category}
 
-      filtered =
-        get_json(conn, path <> query <> "&level=category&category_id=#{w.growth.id}")["data"]
+      assert {level, id, Enum.map(data["bands"], &{&1["key"], &1["end_value"]})} ==
+               {level, id, bands}
 
-      assert filtered["category_id"] == w.growth.id
-      assert filtered["level"] == "category"
-      assert filtered["computation_basis"]["filter"] =~ "category #{w.growth.id}: the securities"
-      assert filtered["computation_basis"]["level"] =~ "kind direct"
-
-      assert Enum.map(filtered["bands"], &Map.take(&1, ["key", "kind", "id", "name", "color"])) ==
-               [
-                 %{
-                   "key" => "direct:#{w.growth.id}",
-                   "kind" => "direct",
-                   "id" => w.growth.id,
-                   "name" => "Growth",
-                   "color" => nil
-                 },
-                 %{
-                   "key" => "category:#{large.id}",
-                   "kind" => "category",
-                   "id" => large.id,
-                   "name" => "Large Caps",
-                   "color" => nil
-                 }
-               ]
-
-      for {value, index} <- Enum.with_index(growth["values"]) do
-        day = decimal_sum(Enum.map(filtered["bands"], &Enum.at(&1["values"], index)))
-        assert Decimal.equal?(day, Decimal.new(value)), "#{path} day #{index}"
-      end
-
-      # Alpha 10 at 130 and Gamma 2 at 60 on the last day.
-      assert Enum.map(filtered["bands"], & &1["end_value"]) == ["1300", "120"]
-
-      [line] =
-        get_json(conn, path <> query <> "&level=total&category_id=#{w.growth.id}")["data"][
-          "bands"
-        ]
-
-      assert Map.take(line, ["key", "values"]) == Map.take(growth, ["key", "values"])
-
-      for level <- ["total", "category"] do
-        [rest] =
-          get_json(conn, path <> query <> "&level=#{level}&category_id=unclassified")["data"][
-            "bands"
-          ]
-
-        assert Map.take(rest, ["key", "values"]) == Map.take(unclassified, ["key", "values"])
-      end
-
-      loose = get_json(conn, path <> query <> "&level=security&category_id=unclassified")["data"]
-      assert loose["category_id"] == "unclassified"
-      assert loose["category"] == nil
-      assert Enum.map(loose["bands"], & &1["key"]) == ["security:#{w.beta.id}"]
-      assert loose["computation_basis"]["filter"] =~ "unclassified"
+      assert data["computation_basis"]["filter"] =~ "#{id}", "#{level} #{id}"
     end
+
+    data = api_data(w.of_portfolio <> "&category_id=#{w.growth.id}")
+    assert data["classification"]["chosen_by"] == "category"
+    assert data["computation_basis"]["filter"] =~ "category #{w.growth.id}: the securities"
+    assert data["computation_basis"]["level"] =~ "kind direct"
+
+    assert %{"key" => ^direct, "kind" => "direct", "name" => "Growth", "color" => nil} =
+             hd(data["bands"])
   end
 
-  # User story (FR-56; Sprint 28 plan D-6: "an agent's call without `level`
-  # answers as before"):
-  # As the operator's agent that reads the bands without naming a level,
-  # I want the answer unchanged by the screen's new default,
-  # so that the contract does not move under me.
-  #
-  # Acceptance criteria:
-  # - A call without `level` answers `level: "category"`, the root
-  #   categories with cash and unclassified, exactly as `level=category`
-  #   answers, in all three forms; only the screen's default changes.
-  test "a call without level answers as before", %{conn: conn} do
-    w = world()
-
-    for path <- [
-          "/api/v1/portfolios/#{w.portfolio.id}/performance/bands",
-          "/api/v1/views/#{w.view.id}/performance/bands",
-          "/api/v1/performance/bands"
-        ] do
-      query = "?year=#{w.year}&classification_id=#{w.tree.id}"
-      plain = get_json(conn, path <> query)["data"]
-      named = get_json(conn, path <> query <> "&level=category")["data"]
-
-      assert plain["level"] == "category"
-      assert Map.delete(plain, "as_of") == Map.delete(named, "as_of")
-
-      assert Enum.map(plain["bands"], & &1["key"]) ==
-               ["cash", "category:#{w.growth.id}", "unclassified"]
-    end
-  end
-
-  # --- Sprint 28 S3 begin ---
-  # User story (FR-57, I28; coverage rule):
+  # User story (FR-57, I28):
   # As the operator's agent comparing how the parts of a view did,
-  # I want the bands read to answer each band's own TTWROR as a line, with
-  # the line one level up and its basis,
-  # so that I tell the operator what the TTWROR mode shows, from the same
-  # figures.
+  # I want each band's own TTWROR as a line, the line one level up beside them
+  # and how both count a flow,
+  # so that I tell the operator what the chart's TTWROR mode shows, and never
+  # report a difference on a day with a sale as an error.
   #
   # Acceptance criteria:
-  # - `scale=ttwror` in all three forms answers `scale: "ttwror"`, one line
-  #   per band with `returns` aligned with `dates` (Decimal strings, null
-  #   before a band's first point) and `ttwror`, its last point: Alpha Fund
-  #   starts at 0 % on 01-02, the window's first day (the walk starts
-  #   there, so there is no baseline value; V 1000) and ends at 1300 / 1000 − 1 = 0.3; Beta Share,
-  #   bought on 03-02 and priced by its trade, is null before and 0 from
-  #   03-02 on.
-  # - No line for cash; at the category level none for unclassified.
-  # - `parent` is the view's own line: its returns are the performance
-  #   read's `cumulative_ttwror` series, exactly.
-  # - The basis names the flows, the start rule, the selection rule and
-  #   the gaps; `scale=value` answers what a call without scale answers.
-  test "scale=ttwror answers each band's own TTWROR as a line", %{conn: conn} do
-    w = world()
-    year = w.year
-    # The window starts on the first walked day, 01-02.
-    first = Date.new!(year, 1, 2)
+  # - A line carries `returns` aligned with `dates`, null before its first
+  #   point, and `ttwror`, its last one. Alpha starts at 0 on the window's
+  #   first day and ends at 1300 / 1000 - 1; Beta, priced by its trade alone,
+  #   is null before 03-02 and 0 from then on.
+  # - `parent` is the scope's own line, the performance read's series.
+  # - At the category level cash and unclassified have no line.
+  # - The basis names the flows, the start, the selection and the gaps, and
+  #   where the parent's flows differ from the bands'.
+  test "scale=ttwror answers each band's own TTWROR as a line" do
+    w = world!()
+    path = w.of_portfolio <> "&scale=ttwror"
+    data = api_data(path <> "&level=security")
+    assert {data["scale"], hd(data["dates"])} == {"ttwror", "#{w.year}-01-02"}
 
-    for path <- [
-          "/api/v1/portfolios/#{w.portfolio.id}/performance/bands",
-          "/api/v1/views/#{w.view.id}/performance/bands",
-          "/api/v1/performance/bands"
-        ] do
-      query = "?year=#{year}&classification_id=#{w.tree.id}"
-      data = get_json(conn, path <> query <> "&level=security&scale=ttwror")["data"]
-      assert data["scale"] == "ttwror", path
-      assert data["dates"] |> hd() == Date.to_iso8601(first), path
+    [alpha, beta] = data["bands"]
 
-      [alpha, beta] = data["bands"]
-      assert alpha["key"] == "security:#{w.alpha.id}"
-      assert alpha["end_value"] == "1300"
-      assert alpha["ttwror"] == "0.3"
-      assert hd(alpha["returns"]) == "0"
-      assert List.last(alpha["returns"]) == "0.3"
+    assert %{"end_value" => "1300", "ttwror" => "0.3", "returns" => ["0" | _] = returns} = alpha
+    assert List.last(returns) == "0.3"
+    refute Map.has_key?(alpha, "values")
 
-      march = Enum.find_index(data["dates"], &(&1 == Date.to_iso8601(Date.new!(year, 3, 2))))
-      assert beta["key"] == "security:#{w.beta.id}"
-      assert Enum.all?(Enum.take(beta["returns"], march), &is_nil/1)
-      assert Enum.all?(Enum.drop(beta["returns"], march), &(&1 == "0"))
-      refute Map.has_key?(alpha, "values")
+    {before, from} = Enum.split_while(data["dates"], &(&1 < "#{w.year}-03-02"))
 
-      performance_path = String.replace(path, "/bands", "")
+    assert beta["returns"] ==
+             Enum.map(before, fn _day -> nil end) ++ Enum.map(from, fn _ -> "0" end)
 
-      series =
-        get_json(conn, performance_path <> "?year=#{year}&series=true")["data"]["series"]
+    assert {alpha["key"], beta["key"]} == {"security:#{w.alpha.id}", "security:#{w.beta.id}"}
 
-      assert data["parent"]["returns"] == Enum.map(series, & &1["cumulative_ttwror"]), path
+    series =
+      api_data("/api/v1/portfolios/#{w.portfolio.id}/performance?year=#{w.year}&series=true")[
+        "series"
+      ]
 
-      categories = get_json(conn, path <> query <> "&level=category&scale=ttwror")["data"]
-      assert Enum.map(categories["bands"], & &1["key"]) == ["category:#{w.growth.id}"], path
+    assert data["parent"]["returns"] == Enum.map(series, & &1["cumulative_ttwror"])
 
-      basis = data["computation_basis"]
+    assert Enum.map(api_data(path)["bands"], & &1["key"]) == ["category:#{w.growth.id}"]
 
-      for key <- ["flows", "start_rule", "selection_rule", "gaps", "reference"] do
-        assert is_binary(basis[key]), "#{path} #{key}"
-      end
+    basis = data["computation_basis"]
 
-      refute Map.has_key?(basis, "merge_rule")
+    for key <- ["flows", "start_rule", "selection_rule", "gaps"],
+        do: assert(is_binary(basis[key]), key)
 
-      plain = get_json(conn, path <> query)["data"]
-      assert plain["scale"] == "value"
-      assert plain["parent"] == nil
-
-      assert Map.delete(plain, "as_of") ==
-               Map.delete(get_json(conn, path <> query <> "&scale=value")["data"], "as_of")
-    end
-  end
-
-  # The closing act's money lens (ML2): the view's own line and a band
-  # holding the whole view count a sale's outflow differently.
-  #
-  # User story: as the operator's agent comparing a band's line with the
-  # view's bold one, I want the basis to say that the view's line counts
-  # every flow at the day's start and the bands an outflow at its end, so
-  # that I do not report a difference between them on a sale day as an
-  # error.
-  #
-  # Acceptance criteria:
-  # - Without category_id, `computation_basis.reference` names the parent
-  #   and says how its flows differ from the bands'.
-  test "scale=ttwror's reference says the view's line counts every flow at the day's start",
-       %{conn: conn} do
-    w = world()
-
-    basis =
-      get_json(
-        conn,
-        "/api/v1/portfolios/#{w.portfolio.id}/performance/bands?year=#{w.year}&level=security&scale=ttwror"
-      )["data"]["computation_basis"]
-
+    refute Map.has_key?(basis, "merge_rule")
     assert basis["reference"] =~ "the view's line counts every flow at the day's start"
 
     assert basis["reference"] =~
@@ -538,65 +330,47 @@ defmodule PortfolixirWeb.ApiV1BandsTest do
                "view can differ from it on a day with a sale"
   end
 
-  # --- Sprint 28 S3 end ---
-
   # User story (I23, FR-53):
   # As the operator's agent,
   # I want a wrong parameter refused by name,
   # so that I never read a stack I did not ask for.
   #
   # Acceptance criteria:
-  # - An unknown level, sort or scale, a malformed or unknown classification_id or
-  #   category_id (anything but an id or `unclassified`, exactly), and a
-  #   category of another tree at any level each answer 422 naming the
-  #   parameter; a bad period answers the family's 422; an unknown portfolio
-  #   or view a 404.
-  test "refuses a wrong parameter by name", %{conn: conn} do
-    w = world()
-    {:ok, other} = Classifications.create_classification(Actor.owner_ui(), %{name: "Other"})
-    base = "/api/v1/portfolios/#{w.portfolio.id}/performance/bands"
+  # - A level, sort or scale outside its set, a tree or a category that is
+  #   malformed, unknown or of another tree, and an unknown period are each a
+  #   422 naming the parameter, on all three forms.
+  # - An unknown portfolio or view is a 404, a malformed view= a 422.
+  test "refuses a wrong parameter by name" do
+    w = world!()
+    other = tree!("Other")
+    strategy = "classification_id=#{w.tree.id}"
 
-    for {query, field} <- [
-          {"level=sector", "level"},
-          {"sort=name", "sort"},
-          {"classification_id=abc", "classification_id"},
-          {"classification_id=999999999", "classification_id"},
-          {"level=security&category_id=abc", "category_id"},
-          {"level=security&category_id=999999999", "category_id"},
-          {"level=security&category_id=#{w.growth.id}&classification_id=#{other.id}",
-           "category_id"},
-          {"level=total&category_id=#{w.growth.id}&classification_id=#{other.id}", "category_id"},
-          {"category_id=none", "category_id"},
-          {"category_id=Unclassified", "category_id"},
-          # --- Sprint 28 S3 begin ---
-          {"scale=percent", "scale"},
-          {"scale=TTWROR", "scale"},
-          # --- Sprint 28 S3 end ---
-          {"period=2y", "period"}
+    for {query, field, message} <- [
+          {"level=sector", "level", "is invalid: must be one of total, category, security"},
+          {"sort=name", "sort", "is invalid: must be one of size, change"},
+          {"scale=percent", "scale", "is invalid: must be one of value, ttwror"},
+          {"scale=TTWROR", "scale", "is invalid: must be one of value, ttwror"},
+          {"classification_id=abc", "classification_id", "is invalid"},
+          {"classification_id=999999999", "classification_id", "does not exist"},
+          {"category_id=none", "category_id",
+           "is invalid: must be a category id or unclassified"},
+          {"category_id=Unclassified", "category_id",
+           "is invalid: must be a category id or unclassified"},
+          {"level=security&category_id=999999999", "category_id", "does not exist"},
+          {"level=total&category_id=#{w.growth.id}&classification_id=#{other.id}", "category_id",
+           "is not a category of classification_id"},
+          {"period=2y", "period", "is invalid"}
         ],
-        path <- [
-          base,
-          "/api/v1/views/#{w.view.id}/performance/bands",
-          "/api/v1/performance/bands"
-        ] do
-      errors = get_json(conn, "#{path}?#{query}", 422)["errors"]
-      assert Map.keys(errors) == [field], "#{path}?#{query}"
+        form <- [:of_portfolio, :of_view, :of_all] do
+      [path, _query] = String.split(w[form], "?")
+      assert {form, query, api_errors("#{path}?#{query}")} == {form, query, %{field => [message]}}
     end
 
-    assert get_json(conn, "#{base}?level=sector", 422)["errors"]["level"] == [
-             "is invalid: must be one of total, category, security"
-           ]
+    assert api_errors(w.of_portfolio <> "&view=abc") == %{"view" => ["is invalid"]}
 
-    assert get_json(conn, "#{base}?scale=percent", 422)["errors"]["scale"] == [
-             "is invalid: must be one of value, ttwror"
-           ]
-
-    assert get_json(conn, "#{base}?category_id=none", 422)["errors"]["category_id"] == [
-             "is invalid: must be a category id or unclassified"
-           ]
-
-    get_json(conn, "/api/v1/portfolios/999999999/performance/bands", 404)
-    get_json(conn, "/api/v1/views/999999999/performance/bands", 404)
-    get_json(conn, "#{base}?view=abc", 422)
+    for path <- ["/api/v1/portfolios/999999999", "/api/v1/views/999999999"] do
+      conn = get(api_conn(), path <> "/performance/bands?" <> strategy)
+      assert {path, conn.status} == {path, 404}
+    end
   end
 end
