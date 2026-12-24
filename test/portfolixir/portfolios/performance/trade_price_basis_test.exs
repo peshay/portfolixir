@@ -157,6 +157,25 @@ defmodule Portfolixir.Portfolios.Performance.TradePriceBasisTest do
     )
   end
 
+  # User story (ADR-0010, amendment of 2026-07-24, "Currency"):
+  # As a local portfolio maintainer whose first booking in dollars falls on the
+  # day of the first dollar rate stored,
+  # I want that day's basis step converted at that rate, as there is none of the
+  # day before,
+  # so that the step does not collapse to zero and read as return.
+  test "a basis step on the day of a currency's first rate is converted at it" do
+    put_rate!("USD", @day, "1.25")
+
+    # Bought at 1000 dollars, worth 1200 at the close: 800 and 960 euros.
+    assert_figures(
+      [
+        {"bought and first quoted that day",
+         [{@day, deposit: "1000", buy: {"10", "100"}, close: "120"}], {"0", "160", "960", "800"}}
+      ],
+      cash_currency: "USD"
+    )
+  end
+
   # User story (issue #545):
   # As a local portfolio maintainer who follows the documented remedy and loads
   # quote history for an unquoted holding,
