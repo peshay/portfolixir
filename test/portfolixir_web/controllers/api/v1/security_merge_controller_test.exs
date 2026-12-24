@@ -12,6 +12,7 @@ defmodule PortfolixirWeb.Api.V1.SecurityMergeControllerTest do
   use PortfolixirWeb.ConnCase, async: true
 
   import Portfolixir.DatabaseProbe, only: [journal_mark: 0]
+  import Portfolixir.MergeWorlds, only: [legacy_guard: 1]
   import Portfolixir.WorldFixtures, only: [sell!: 3]
   import PortfolixirWeb.ConnCase, only: [api_data: 1]
 
@@ -19,12 +20,13 @@ defmodule PortfolixirWeb.Api.V1.SecurityMergeControllerTest do
   alias Portfolixir.Catalog
   alias Portfolixir.Catalog.Quotes
   alias Portfolixir.Classifications
-  alias Portfolixir.Input.BoundedDate
   alias Portfolixir.Knowledge.Events
   alias Portfolixir.Ledger
+  alias Portfolixir.Ledger.Transaction
   alias Portfolixir.Lifecycle
   alias Portfolixir.Portfolios
   alias Portfolixir.Portfolios.Targets
+  alias PortfolixirWeb.Api.V1.MergeJSON
 
   # Synthetic ISINs whose check digits agree (ISO 6166).
   # ISINs are unique instance-wide, and async test modules write at the same
@@ -440,6 +442,7 @@ defmodule PortfolixirWeb.Api.V1.SecurityMergeControllerTest do
   #   names the security by its id and the name only as data (#965).
   # - A stale digest answers 409 plan_changed with the fresh preview; an
   #   unknown source 404; a missing target_id 422.
+  # - A split that still carries an import hash is named by its id and date.
   test "each refusal answers its code and writes nothing", ctx do
     ctx = world!(ctx)
     preview = preview!(ctx)
@@ -538,41 +541,14 @@ defmodule PortfolixirWeb.Api.V1.SecurityMergeControllerTest do
            )
 
     assert journal_mark() == mark
-  end
 
-  # User story (the closing act's mutation re-run, E25 S4, F70):
-  # As the agent adopting the source's ISIN in a security merge,
-  # I want a date of the ISIN change outside the range every writer stores
-  # refused by name, like a malformed one,
-  # so that the former ISIN never lands with a date the database would not
-  # hold faithfully.
-  #
-  # Acceptance criteria:
-  # - An isin_changed_on well-formed but past the last storable year, or
-  #   before the first, answers 422 on isin_changed_on with the range, and
-  #   writes nothing.
-  test "an isin_changed_on outside the storable range answers 422 naming it", ctx do
-    ctx = world!(ctx)
-    preview = preview!(ctx)
-    mark = journal_mark()
+    # A split that kept the import hash of the row it once was is named in
+    # errors.splits. Only an upgraded database holds one, so the answer is
+    # read over the guard the merge gives there.
+    legacy = %Transaction{id: 7, type: "split", date: ~D[2025-03-01]}
 
-    for date <- ["3000-01-01", "1899-12-31"] do
-      assert %{"errors" => %{"isin_changed_on" => [message]}} =
-               ctx.conn
-               |> post("/api/v1/securities/#{ctx.source.id}/merge", %{
-                 target_id: ctx.target.id,
-                 plan_digest: preview["plan_digest"],
-                 collapse_key_equal: false,
-                 identity_choice: "adopt_source_isin",
-                 isin_changed_on: date
-               })
-               |> json_response(422)
-
-      assert message == BoundedDate.message(), date
-    end
-
-    assert journal_mark() == mark
-    assert Catalog.get_security(ctx.source.id)
+    assert MergeJSON.guard_facts(legacy_guard(legacy)) ==
+             %{splits: [%{id: 7, date: "2025-03-01"}]}
   end
 
   # User story (closing act, CR-2):

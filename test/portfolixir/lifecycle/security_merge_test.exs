@@ -17,8 +17,9 @@ defmodule Portfolixir.Lifecycle.SecurityMergeTest do
   #     a stale digest answers plan_changed and writes nothing.
   #
   # What the source carries besides its bookings is
-  # security_merge_carry_test.exs. Every name, amount and quantity is
-  # synthetic.
+  # security_merge_carry_test.exs, what the merge decides about identifiers
+  # and master data security_merge_identity_test.exs. Every name, amount and
+  # quantity is synthetic.
   use Portfolixir.DataCase, async: true
 
   import Portfolixir.DatabaseProbe, only: [entries_since: 1, fingerprint: 0, journal_mark: 0]

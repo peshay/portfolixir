@@ -11,11 +11,11 @@ defmodule Portfolixir.Lifecycle.CashMergeLegacyAnchorTest do
   # reason and the remedy the upgrade logged, instead of failing at the
   # database.
   #
-  # async: false — the test drops and re-adds a constraint on `transactions`,
-  # which takes a lock every concurrent test on the ledger would wait on.
+  # async: false -- a legacy row takes a constraint off `transactions` and
+  # adds it back, a lock every concurrent test on the ledger would wait on.
   use Portfolixir.DataCase, async: false
 
-  import ExUnit.CaptureLog
+  import Portfolixir.LegacyHashRows, only: [legacy_anchor!: 4]
   import Portfolixir.MergeWorlds, only: [legacy_guard: 1]
 
   alias Portfolixir.Actor
@@ -24,10 +24,6 @@ defmodule Portfolixir.Lifecycle.CashMergeLegacyAnchorTest do
   alias Portfolixir.Lifecycle
   alias Portfolixir.Lifecycle.RetiredImportHash
   alias Portfolixir.Portfolios
-
-  @migration "priv/repo/migrations/20260925130000_create_retired_import_hashes.exs"
-  @migration_module Portfolixir.Repo.Migrations.CreateRetiredImportHashes
-  @constraint "transactions_import_hash_kind_check"
 
   defp agent, do: Actor.api_token_rw("synthetic-agent")
 
@@ -58,7 +54,7 @@ defmodule Portfolixir.Lifecycle.CashMergeLegacyAnchorTest do
   # - The survivor's anchor holds the sum of both.
   test "a folded legacy anchor is deleted and its hash retired", ctx do
     deposit!(ctx, ctx.source, "100.00", ~D[2025-01-02])
-    legacy = legacy_anchor!(ctx, ctx.source, "300.00", ~D[2025-06-30], "synthetic-legacy-fold")
+    legacy = legacy_anchor!(ctx.source, "300.00", ~D[2025-06-30], "synthetic-legacy-fold")
     absorbing = anchor!(ctx.target, "700.00", ~D[2025-06-30])
 
     {:ok, preview} = Lifecycle.preview_cash_merge(ctx.source.id, ctx.target.id)
@@ -104,7 +100,7 @@ defmodule Portfolixir.Lifecycle.CashMergeLegacyAnchorTest do
   # - Nothing is written.
   test "a legacy anchor that would have to be restated or moved refuses the merge", ctx do
     deposit!(ctx, ctx.target, "100.00", ~D[2025-01-02])
-    legacy = legacy_anchor!(ctx, ctx.source, "300.00", ~D[2025-06-30], "synthetic-legacy-move")
+    legacy = legacy_anchor!(ctx.source, "300.00", ~D[2025-06-30], "synthetic-legacy-move")
 
     assert {:error, {:refused, guards}} =
              Lifecycle.preview_cash_merge(ctx.source.id, ctx.target.id)
@@ -161,49 +157,5 @@ defmodule Portfolixir.Lifecycle.CashMergeLegacyAnchorTest do
   defp anchor!(account, amount, date) do
     {:ok, tx} = Ledger.set_cash_balance(agent(), account, %{date: date, amount: amount})
     tx
-  end
-
-  # The state the old writer could leave: an imported deposit, hashed, whose
-  # type a later edit changed to an anchor (the absolute balance now), with
-  # the check re-added NOT VALID by the migration's own step, as on an
-  # upgraded instance.
-  defp legacy_anchor!(ctx, account, amount, date, hash) do
-    {:ok, deposit} =
-      Ledger.create_transaction(
-        Actor.import_session(),
-        %{
-          portfolio_id: ctx.portfolio.id,
-          cash_account_id: account.id,
-          type: "deposit",
-          date: date,
-          gross_amount: amount,
-          currency_code: "EUR"
-        },
-        import_hash: hash
-      )
-
-    Repo.query!("ALTER TABLE transactions DROP CONSTRAINT #{@constraint}")
-
-    Repo.transaction(fn ->
-      Repo.query!("SELECT set_config('portfolixir.journal_actor', 'owner_ui', true)")
-
-      Repo.query!("UPDATE transactions SET type = 'balance_adjustment' WHERE id = $1", [
-        deposit.id
-      ])
-    end)
-
-    capture_log(fn -> migration().add_kind_check(Repo) end)
-    Repo.get!(Transaction, deposit.id)
-  end
-
-  defp migration do
-    case Code.ensure_loaded(@migration_module) do
-      {:module, module} ->
-        module
-
-      {:error, _not_loaded} ->
-        [{module, _bytecode}] = Code.require_file(@migration)
-        module
-    end
   end
 end

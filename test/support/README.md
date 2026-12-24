@@ -82,6 +82,7 @@ A test `use`s a case and imports the functions it needs with `only:`.
 | **Stored past the rules** | | |
 | `store_booking!/3`, `store_close!/3,4`, `store_cash!/2`, `store_depot!/3` | `Portfolixir.StoredRows` | A row an earlier release stored and today's rules refuse. |
 | `overwrite!/2`, `store_past_changeset!/1`, `under_actor!/1` | `Portfolixir.StoredRows` | Any row or field past its changeset, under the actor the journal's guard asks for. |
+| `legacy_anchor!/4`, `legacy_split!/4` | `Portfolixir.LegacyHashRows` | A stated balance and a split that still carry an import hash, as only an upgraded database holds them. |
 | `upgrade!/1`, `insert!/3`, `journaled!/2`, `query!/2,3`, `down!/2`, `head/0` | `Portfolixir.SeededUpgrade` | The migrations run over rows an earlier release left. |
 | `changes/1`, `uncovered/0,1`, `covered_versions/0,1`, `explain/1,2` | `Portfolixir.SeededUpgrade.Rule` | Which migrations owe a seeded case. |
 | **Import** | | |
