@@ -1321,16 +1321,32 @@ its fees, its taxes and its cash are in one currency, so its cash is quantity
   turns a buy into a sell or back, states `gross_amount`, `settlement_amount`
   and `security_amount` too, each of them the row stores. One left out, or
   sent as null, is refused on its own field, and nothing is written. An
-  update that changes the cash alone states the other two: they follow it.
+  update that changes the cash alone states the other two: they follow it. A
+  row that stores no cash states the two it stores.
+- The same holds where the update books the trade in its security's currency
+  in the same write. The amounts keep their currencies, so left as they are
+  they still tell of the old size.
 - The stated cash agrees with the new figures as point 1 reads agreement,
   its tolerance included. ADR-0015's settlement guard holds the settlement
-  amount against that cash, and the rate is what the two amounts give.
+  amount against that cash, and the rate is what the two amounts give, also
+  where the update changes one of them alone and states no rate.
 - An update that brings a row into this form, by its booking currency or its
-  kind, is held to the same relation in the same write.
-- The drawer shows the amounts the row stores. A changed figure fills them in
-  with what the new figures give at the row's own rate, its settlement amount
-  over its security amount; a changed cash fills in the other two. The
-  operator may overwrite each.
+  kind, is held to the same relation in the same write, and states both
+  settlement amounts the row stores. A trade that changes only its currency
+  and its price keeps them: 10 at 200.00 USD booked as 10 at 181.818 EUR are
+  the 1,818.18 EUR and the 2,000.00 USD they were, and the cash says so.
+- An update that gives a trade a security in a third currency, neither the
+  old security's nor the account's, states the security amount anew. The
+  stored one is money of the old security's currency. This holds for a trade
+  priced in its security's currency too.
+- An update that empties the settlement amount or the security amount alone
+  is refused on it: without them the position loses its cost.
+- The drawer shows the amounts the row stores, and the cash field also where
+  the row stores none. A changed figure fills them in with what the new
+  figures give at the row's own rate, its settlement amount over its security
+  amount; a changed cash fills in the other two. The operator may overwrite
+  each. With a security in a third currency the drawer leaves the security
+  amount empty and names no rate: the row's own rate is the old currency's.
 - The cash-mismatch read (point 4) lists the stored rows of this form whose
   cash misses their figures. Nothing stored is rewritten.
 
@@ -1354,16 +1370,17 @@ position's return then read a trade that never took place.
 asking. It would replace the broker's figures by the app's, which is why the
 amendment of 2026-11-02 refused it for the cash.
 
-**What does not change.** A trade priced in its security's currency: its
-quantity × price is in another currency than its cash, so only its settlement
-amount relates to it (ADR-0015). The import's correction, which states every
-amount it keeps; the price it writes is one the file rounded, so point 1
-allows its rounding there too. The settlement backfill, which changes no
-figure and no cash. An update of a note, a date or an account.
+**What does not change.** An update of a trade that is and stays priced in
+its security's currency, of the same currency: its quantity × price is in
+another currency than its cash, so only its settlement amount relates to it
+(ADR-0015). The import's correction, which states every amount it keeps; the
+price it writes is one the file rounded, so point 1 allows its rounding there
+too. The settlement backfill, which changes no figure and no cash. An update
+of a note, a date or an account.
 
 **A limit.** The read compares the cash. A row whose cash and settlement
-amount were stated over the API while its security amount was left behind is
-not on it.
+amount were stated over the API while its security amount was left behind, as
+an update before this rule could store it, is not on it.
 
 ## References
 

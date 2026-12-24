@@ -678,7 +678,10 @@ Risk tier (how a stored booking is corrected, ADR-0036).
 **The rule.** An update that changes the quantity, the price, the fees, the
 taxes or the cash of a buy or a sell booked in its cash account's currency,
 while its security has another one, states the settlement amount and the
-security amount with the cash. The rule, its refusals and its reason are in
+security amount with the cash. So does one that books such a trade in its
+security's currency at the same time, or brings one from there with more than
+a new price. An update that gives a trade a security in a third currency
+states the security amount anew. The rule, its refusals and its reason are in
 [ADR-0053](0053-a-pp-csv-books-its-gesamtpreis.html), second amendment of
 2026-12-24.
 
@@ -692,5 +695,8 @@ security's currency that is all there is to compare. On a row booked in its
 account's currency the settlement amount is quantity × price, and both kept
 the old size of a corrected trade.
 
-**What does not change:** a trade priced in its security's currency, and the
-derivation of missing legs.
+**The rate** stays the ratio of the two amounts, as the decision above has it,
+also where an update changes one of them alone and states no rate.
+
+**What does not change:** a trade that stays priced in its security's
+currency, and the derivation of missing legs.
