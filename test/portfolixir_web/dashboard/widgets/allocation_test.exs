@@ -293,8 +293,8 @@ defmodule PortfolixirWeb.Dashboard.Widgets.AllocationTest do
   # I want an underweight coloured beside its minus sign, and nothing else,
   # so that it stands out, and no colour says what the figure does not.
   #
-  # Acceptance criteria, on a category, a position and the cash, in the tree
-  # and in the flat list:
+  # Acceptance criteria, on a category, a position, one no category names and
+  # the cash, in the tree and in the flat list:
   # - Every figure is right-aligned; the drift is the table's subject, the
   #   column that stays in sight, and its head's tip says what it is.
   # - A drift that reads 0.00 is no underweight; one the plan sets no target
@@ -309,15 +309,18 @@ defmodule PortfolixirWeb.Dashboard.Widgets.AllocationTest do
       row = [value: "100", share: "0.1", target: drift && "0.2", drift: drift]
       category = category("Core", row ++ [positions: [position("World ETF", row)]])
       allocation = allocation([category], cash: cash(row))
+      loose = allocation([], unassigned: unassigned([position("Loose ETF", row)]))
 
-      for {mode, drawn, selector, count} <- [
-            {:tree, tree(allocation), "[data-role='allocation-category']", 4},
-            {:tree, tree(allocation), "[data-role='allocation-position']", 4},
-            {:tree, tree(allocation), "[data-role='allocation-cash']", 4},
-            {:flat, flat(allocation), "[data-role='flat-position']", 3},
-            {:flat, flat(allocation), "[data-role='flat-cash']", 3}
+      for {line, drawn, selector, count} <- [
+            {"a category", tree(allocation), "[data-role='allocation-category']", 4},
+            {"its position", tree(allocation), "[data-role='allocation-position']", 4},
+            {"a position of none", tree(loose), "[data-role='allocation-position']", 4},
+            {"the cash", tree(allocation), "[data-role='allocation-cash']", 4},
+            {"a position in the list", flat(allocation), "[data-role='flat-position']", 3},
+            {"one of no category in the list", flat(loose), "[data-role='flat-position']", 3},
+            {"the cash in the list", flat(allocation), "[data-role='flat-cash']", 3}
           ] do
-        at = {name, mode, selector}
+        at = {name, line}
         figures = drawn |> node!(selector) |> Floki.find("td.num")
         looks = List.duplicate(["num"], count - 1) ++ [["num", "col-subject" | tone]]
         assert {at, Enum.map(figures, &classes(&1, "td"))} == {at, looks}
@@ -579,7 +582,8 @@ defmodule PortfolixirWeb.Dashboard.Widgets.AllocationTest do
   #
   # Acceptance criteria:
   # - The row opens onto its positions, each with its value and share, and a
-  #   dash for the target and the drift it does not have.
+  #   dash for the target and the drift it does not have; its figures stand at
+  #   the right, as every row's.
   # - The line under the table says how much it is and links to the tree's
   #   page; without such holdings there is neither the row nor the line.
   test "what no category names is Unassigned, opens onto its positions and links on" do
@@ -593,6 +597,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.AllocationTest do
     assert List.last(texts(closed, ".donut-legend li")) == "Unassigned 10.0% · 100.00"
     assert attribute(closed, "path[data-label='Unassigned']", "fill") == "#9ca3af"
     assert texts(closed, "tr:has(#{toggle}) td") == ["▸ Unassigned", "100.00", "10.0%", "—", "—"]
+    assert length(texts(closed, "tr:has(#{toggle}) td.num")) == 4
     assert attribute(closed, toggle, "aria-expanded") == "false"
     assert texts(closed, "[data-role='allocation-position']") == []
 
