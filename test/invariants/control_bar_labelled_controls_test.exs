@@ -22,9 +22,9 @@ defmodule Portfolixir.Invariants.ControlBarLabelledControlsTest do
   # or a family's name, `filter-chips__family`, whose chips a function
   # component draws; under any other class, a chip family by its chips, the
   # nearest `role="group"` around a `filter-chip` or, with none, the chip's
-  # parent: PR 2 closing act). A family is **labelled** when a visible label belongs
-  # to it (visible: neither it nor an ancestor `visually-hidden` or
-  # `sr-only`), by any of
+  # parent). A family is **labelled** when a visible label belongs to it
+  # (visible: neither it nor an ancestor `visually-hidden` or `sr-only`), by
+  # any of
   #
   #   1. `aria-labelledby` naming the id of a visible element;
   #   2. a visible `<label for>` naming the select's id;
@@ -272,226 +272,149 @@ defmodule Portfolixir.Invariants.ControlBarLabelledControlsTest do
     assert problems(families, @exceptions) == []
   end
 
-  # The check's own attack (Sprint 29 plan, the attack lens of Lane L).
-  #
+  # The check's own attack: each markup is one template, and beside it stand the
+  # control families the reader finds there, by kind, each with the visible label
+  # that belongs to it, or `nil`.
+  @markups [
+    {"a label for the select's id", ~S|<label for="k">Kind</label> <select id="k"></select>|,
+     select: "<label for> Kind"},
+    {"a label around the select", ~S|<label><span>Kind</span> <select></select></label>|,
+     select: "<label> around it Kind"},
+    {"a label whose text is an expression",
+     ~S|<label><%= gettext("Kind") %> <select></select></label>|,
+     select: ~S|<label> around it <%= gettext("Kind") %>|},
+    {"a label whose text is hidden",
+     ~S|<label><span class="visually-hidden">Kind</span> <select></select></label>|, select: nil},
+    {"text right before the select", ~S|Sort by <select></select>|,
+     select: "the text before it Sort by"},
+    {"a label split across two elements", ~S|<strong>Sort</strong> <em>by</em> <select></select>|,
+     select: "the element before it by"},
+    {"the same before chips",
+     ~S|<span>Off</span><span>by</span> <span class="filter-chips"><button>1 pp</button></span>|,
+     chips: "the element before it by"},
+    {"a label cell beside a form's cell",
+     ~S|<div><span>Kind</span></div> <div><form><select></select><button>Go</button></form></div>|,
+     select: "the element before it Kind"},
+    {"a label cell beside chips in two wrappers",
+     ~S|<div><b>Sort</b></div> <div><div><span class="filter-chips"></span></div></div>|,
+     chips: "the element before it Sort"},
+    {"a paragraph before a form", ~S|<p>Prose.</p> <form><select></select></form>|, select: nil},
+    {"a button in what stands before",
+     ~S|<div><span>Two</span><button>Go</button></div> <form><select></select></form>|,
+     select: nil},
+    {"one label before two selects",
+     ~S|<span>Pair</span> <div><select></select><select></select></div>|,
+     select: nil, select: nil},
+    {"a family's name inside it",
+     ~S|<span class="filter-chips__group"><b class="filter-chips__family">Account</b></span>|,
+     chips: "family name Account"},
+    {"two names in one row of chips",
+     ~S|<div class="filter-chips"><span><b class="filter-chips__family">Actor</b></span>| <>
+       ~S|<span><b class="filter-chips__family">Operation</b></span></div>|,
+     chips: "family name Actor"},
+    {"a name whose chips a component draws",
+     ~S|<div><b class="filter-chips__family">Kind</b> <.chips /></div>|,
+     chips: "family name Kind"},
+    {"a component that names itself", ~S|<ChangedSince.chips since={@since} />|,
+     chips: "its own name „Changed since“"},
+    {"the same under a bar's label", ~S|<ChangedSince.chips label_id="since" />|, []},
+    {"the id of a visible label",
+     ~S|<b id="t">Type</b> <span class="filter-chips" aria-labelledby="t"></span>|,
+     chips: "aria-labelledby Type"},
+    {"the id of a hidden one",
+     ~S|<b id="t" class="sr-only">Year</b> <nav class="segmented-control" aria-labelledby="t" />|,
+     segmented: nil},
+    {"a name for the screen reader alone",
+     ~S|<nav class="segmented-control" aria-label="Taxpayer"><a>Family</a></nav>|,
+     segmented: nil},
+    {"a group of chips under a class of its own",
+     ~S|<b id="t">Type</b> <span class="row" role="group" aria-labelledby="t">| <>
+       ~S|<button :for={kind <- @kinds} class="filter-chip"><%= kind %></button></span>|,
+     chips: "aria-labelledby Type"},
+    {"chips in a parent without a role",
+     ~S|<b>Span</b> <span class="row"><button class="filter-chip">1M</button></span>|,
+     chips: "the element before it Span"},
+    {"a row of chips inside a family",
+     ~S|<span class="filter-chips"><i class="row"><button class="filter-chip">1M</button></i></span>|,
+     chips: nil},
+    {"a select in the component's group",
+     ~S|<ControlBar.bar><:group label="Kind"><select></select></:group></ControlBar.bar>|,
+     select: "the bar's group Kind"}
+  ]
+
   # Acceptance criteria:
-  # - A labelled select outside the component is caught, by `for` and by a
-  #   label around it; the same select inside `ControlBar.bar` is not.
-  # - A label split across two elements before a chip family or a select,
-  #   linked to nothing, is caught.
-  # - A chip family named by `filter-chips__family`, and one named through
-  #   `aria-labelledby`, are caught; one with only an `aria-label` is not.
-  # - An exception without a reason is caught, and so is one that matches
-  #   nothing; one registered as without a visible label is caught once
-  #   its family gains one.
-  # - The journal as it was before L2 (6177b94, its chips and its form) is
-  #   caught.
-  # - A label cell beside a control cell is caught, whatever wraps the control;
-  #   a paragraph or a control before the wrapper is no label.
-  # - A second labelled select under an exception for one is caught.
-  # - Chip families under a class no rule names (a `role="group"` holding
-  #   chips, or chips' parent), labelled through aria-labelledby or by the
-  #   text before them, are caught (PR 2 closing act).
-  test "the check catches a labelled select, a split label and an exception without a reason" do
-    outside = ~S"""
-    <div class="toolbar">
-      <label for="k">Kind</label>
-      <select id="k" name="kind"><option>All</option></select>
-    </div>
-    """
+  # - A family with a visible label is found, whichever way the label belongs to
+  #   it, and refused by its line, its kind and its label; one in the component
+  #   is not.
+  # - One whose label only a screen reader hears, or whose neighbour is prose or
+  #   a control, has none and is let through.
+  test "a labelled family is refused, whichever way its label belongs to it" do
+    for {what, markup, expected} <- @markups do
+      families = families(markup)
+      assert Enum.map(families, &{&1.kind, &1.label}) == expected, what
 
-    assert [%{kind: :select, labelled: true}] = scan_source("probe.ex", heex(outside))
+      refused =
+        for {kind, label} <- expected,
+            label,
+            not String.starts_with?(label, "the bar's"),
+            do: "probe.ex:3: a labelled #{kind} outside ControlBar.bar (#{label})"
 
-    wrapped = ~S"""
-    <label class="filter">
-      <span><%= gettext("Kind") %></span>
-      <select name="kind"><option>All</option></select>
-    </label>
-    """
-
-    assert [%{labelled: true}] = scan_source("probe.ex", heex(wrapped))
-
-    inside = ~S"""
-    <ControlBar.bar>
-      <:group label="Kind" for="k"><select id="k" name="kind"></select></:group>
-    </ControlBar.bar>
-    """
-
-    assert [%{labelled: true, in_bar: true}] = families = scan_source("probe.ex", heex(inside))
-    assert problems(families, []) == []
-
-    split = ~S"""
-    <div class="toolbar">
-      <span class="muted">Deviating</span><span class="muted">by</span>
-      <span class="filter-chips" role="group"><button class="filter-chip">1 pp</button></span>
-      <strong>Sort</strong> <em>by</em>
-      <select name="sort"><option>Name</option></select>
-    </div>
-    """
-
-    assert [%{kind: :chips, labelled: true}, %{kind: :select, labelled: true}] =
-             scan_source("probe.ex", heex(split))
-
-    cells = ~S"""
-    <div class="row">
-      <div class="cell"><span class="muted">Kind</span></div>
-      <div class="cell"><form><select name="kind"><option>All</option></select><button>Show</button></form></div>
-      <div class="cell"><strong>Sort</strong></div>
-      <div class="cell"><div><span class="filter-chips"><button class="filter-chip">Name</button></span></div></div>
-    </div>
-    <p>Prose before a form.</p>
-    <form><select name="alone"><option>1</option></select></form>
-    <div><span>Two</span><button>No label</button></div>
-    <form><select name="after_a_button"><option>1</option></select></form>
-    <span>Pair</span>
-    <div><select name="first"></select><select name="second"></select></div>
-    """
-
-    assert [
-             %{kind: :select, labelled: true, label: "the element before it Kind"},
-             %{kind: :chips, labelled: true, label: "the element before it Sort"},
-             %{labelled: false},
-             %{labelled: false},
-             %{labelled: false},
-             %{labelled: false}
-           ] = scan_source("probe.ex", heex(cells))
-
-    named = ~S"""
-    <span class="filter-chips__group" role="group">
-      <span class="filter-chips__family">Account</span>
-      <button class="filter-chip">Giro</button>
-    </span>
-    <span id="type-label">Type</span>
-    <span class="filter-chips" aria-labelledby="type-label"><button class="filter-chip">Buy</button></span>
-    <span class="visually-hidden" id="hidden-label">Year</span>
-    <nav class="segmented-control" aria-labelledby="hidden-label"><a>2026</a></nav>
-    <nav class="segmented-control" aria-label="Taxpayer"><a>Family</a></nav>
-    """
-
-    assert [
-             %{kind: :chips, labelled: true},
-             %{kind: :chips, labelled: true},
-             %{kind: :segmented, labelled: false},
-             %{kind: :segmented, labelled: false}
-           ] = scan_source("probe.ex", heex(named))
-
-    families = scan_source("probe.ex", heex(outside))
-    assert [problem] = problems(families, [])
-    assert problem =~ "probe.ex:5: a labelled select outside ControlBar.bar"
-
-    excused = [%{file: "probe.ex", match: ~s(class="toolbar"), reason: "a probe"}]
-    assert problems(families, excused) == []
-
-    assert [no_reason] =
-             problems(families, [%{file: "probe.ex", match: ~s(class="toolbar"), reason: " "}])
-
-    assert no_reason =~ "has no reason"
-
-    assert [stale | _] =
-             problems(families, excused ++ [%{file: "probe.ex", match: "nowhere", reason: "x"}])
-
-    assert stale =~ "is stale"
-
-    pair =
-      scan_source("probe.ex", heex(outside <> String.replace(outside, "toolbar", "toolbar two")))
-
-    assert [_, _] = pair
-    single = %{file: "probe.ex", match: ~s(class="toolbar), reason: @single <> " (a probe)"}
-    assert problems(families, [single]) == []
-    assert ["probe.ex:9: a second labelled select" <> _] = problems(pair, [single])
-    assert problems(pair, [%{single | reason: @form_field}]) == []
-
-    unlabelled = [%{file: "probe.ex", match: ~s(class="toolbar"), labelled: false, reason: "x"}]
-    assert [gained, still_outside] = problems(families, unlabelled)
-
-    assert gained =~
-             "probe.ex:5: the select registered as without a visible label has a visible label now"
-
-    assert still_outside =~ "probe.ex:5: a labelled select outside ControlBar.bar"
-
-    # The journal's chips and its form before L2 (6177b94), trimmed to
-    # their markup: the chips named their families in the row; the kind's
-    # label was hidden, so its select is no labelled control.
-    journal = ~S"""
-    <div id="journal-chips" class="filter-chips" role="group" aria-label={gettext("Filter the journal")}>
-      <span>
-        <span class="filter-chips__family"><%= gettext("Actor") %></span>
-        <button type="button" id="journal-chip-actor-all" class="filter-chip"><%= gettext("All") %></button>
-      </span>
-      <span>
-        <span class="filter-chips__family"><%= gettext("Operation") %></span>
-        <button :for={operation <- Entry.operations()} type="button" class="filter-chip">
-          <%= Row.operation_label(operation) %>
-        </button>
-      </span>
-    </div>
-    <form id="journal-filters" class="journal-filters" phx-change="filter_form" phx-submit="filter_form">
-      <label class="journal-filters__kind">
-        <span class="visually-hidden"><%= gettext("Kind") %></span>
-        <select id="journal-kind" name="resource_type">
-          <option value=""><%= gettext("All kinds") %></option>
-        </select>
-      </label>
-      <label class="journal-filters__since">
-        <%= gettext("Since") %>
-        <input type="text" id="journal-since" name="since" />
-      </label>
-    </form>
-    """
-
-    assert [%{kind: :chips, labelled: true, line: 3}, %{kind: :select, labelled: false}] =
-             scan_source("journal_live.ex", heex(journal))
-
-    assert [journal_problem] = problems(scan_source("journal_live.ex", heex(journal)), [])
-    assert journal_problem =~ "journal_live.ex:3: a labelled chips outside ControlBar.bar"
-
-    # --- PR 2 closing act begin (the attack lens of Lane L, S1) ---
-    # Chip families under a class no rule names, each a `role="group"`
-    # holding its chips, labelled through aria-labelledby: recognised by
-    # their chips, and caught.
-    unlisted = ~S"""
-    <div class="bar period-bar">
-      <span class="grp"><span id="a1">Konto</span>
-        <span class="ctl chip-row" role="group" aria-labelledby="a1"><button class="filter-chip">Giro</button></span></span>
-      <span class="grp"><label id="b1">Typ</label>
-        <span class="ctl chip-row" role="group" aria-labelledby="b1">
-          <button :for={kind <- @kinds} class="filter-chip"><%= kind %></button>
-        </span></span>
-    </div>
-    """
-
-    assert [%{kind: :chips, labelled: true}, %{kind: :chips, labelled: true}] =
-             families = scan_source("probe.ex", heex(unlisted))
-
-    assert [_, _] = problems(families, [])
-
-    # The parent of chips without a role, labelled by the text before it,
-    # is a family too; one inside a family the classes name is that family.
-    parent = ~S"""
-    <div class="period-row">
-      <strong>Zeitraum</strong>
-      <span class="chips"><button class="filter-chip">1M</button><button class="filter-chip">1J</button></span>
-    </div>
-    <span class="filter-chips" role="group" aria-label="Konto">
-      <span class="row"><button class="filter-chip">Giro</button></span>
-    </span>
-    """
-
-    assert [%{kind: :chips, labelled: true}, %{kind: :chips, labelled: false}] =
-             scan_source("probe.ex", heex(parent))
-
-    # --- PR 2 closing act end ---
+      assert families |> problems([]) |> Enum.map(&hd(String.split(&1, "; "))) == refused, what
+    end
   end
 
-  # `body` as the one template of a source file.
-  defp heex(body) do
+  # What the exceptions excuse: a labelled select on one line or on two, or one
+  # without a label, under exceptions for `match`, and the problems left.
+  @labelled ~S|<p class="row">Kind <select></select></p>|
+  @pair @labelled <> "\n" <> @labelled
+  @silent ~S|<p class="row"><select aria-label="Kind"></select></p>|
+  @excused %{file: "probe.ex", match: ~s(class="row"), reason: "a probe"}
+  @without_label Map.put(@excused, :labelled, false)
+  @exceptions_held [
+    {"one with its reason", @labelled, [@excused], []},
+    {"one whose reason is blank", @labelled, [%{@excused | reason: " "}], ["has no reason"]},
+    {"one that matches nothing", @labelled, [@excused, %{@excused | match: "gone"}],
+     ["is stale: it matches no labelled family"]},
+    {"one of another file", @labelled, [%{@excused | file: "other.ex"}],
+     ["is stale", "probe.ex:3: a labelled select outside"]},
+    {"one for a single select, over one", @labelled, [%{@excused | reason: @single <> " (a)"}],
+     []},
+    {"one for a single select, over two", @pair, [%{@excused | reason: @single <> " (a)"}],
+     ["probe.ex:4: a second labelled select"]},
+    {"one for a form's fields, over two", @pair, [%{@excused | reason: @form_field}], []},
+    {"one for a family without a label", @silent, [@without_label], []},
+    {"the same over a labelled one", @labelled, [@without_label],
+     [
+       "probe.ex:3: the select registered as without a visible label has a visible label now",
+       "probe.ex:3: a labelled select outside"
+     ]},
+    {"the same over none", "<p>Kind</p>", [@without_label], ["is stale: it matches no family"]}
+  ]
+
+  # Acceptance criteria:
+  # - An exception without a reason fails, and so does one that matches nothing;
+  #   one for a family without a visible label fails once it gains one.
+  # - One for a single labelled select excuses no second.
+  test "an exception excuses what it names, and no more" do
+    for {what, markup, exceptions, expected} <- @exceptions_held do
+      left = markup |> families() |> problems(exceptions)
+
+      assert length(left) == length(expected) and
+               Enum.all?(Enum.zip(left, expected), fn {problem, words} -> problem =~ words end),
+             "#{what}: #{inspect(left)}"
+    end
+  end
+
+  # The control families of `markup`, as the one template of a source file; its
+  # first line is the file's third.
+  defp families(markup) do
     quotes = String.duplicate(~s("), 3)
 
-    "  def render(assigns) do\n    ~H" <>
-      quotes <> "\n" <> body <> quotes <> "\n  end\n"
-  end
+    source =
+      "  def render(assigns) do\n    ~H#{quotes}\n#{markup}\n#{quotes}\n  end\n"
 
-  # --- the check ---
+    scan_source("probe.ex", source)
+  end
 
   defp problems(families, exceptions) do
     exception_problems =
@@ -605,8 +528,7 @@ defmodule Portfolixir.Invariants.ControlBarLabelledControlsTest do
 
   # A family's name (`filter-chips__family`) outside any family the reader
   # found: its chips come from a function component, so the name stands for
-  # the family. A family is also recognised by its chips, under any class
-  # (PR 2 closing act).
+  # the family. A family is also recognised by its chips, under any class.
   defp kind(node, nodes) do
     case kind(node) do
       nil ->
@@ -627,9 +549,8 @@ defmodule Portfolixir.Invariants.ControlBarLabelledControlsTest do
     end
   end
 
-  # PR 2 closing act (the attack lens of Lane L, S1): a chip family under a
-  # class no rule above names, recognised by its chips (`filter-chip`): the
-  # nearest `role="group"` around a chip, or, with none around it, the
+  # A chip family under a class no rule above names, recognised by its chips
+  # (`filter-chip`): the nearest `role="group"` around a chip, or, with none around it, the
   # chip's parent. Not one inside or around a family the classes name,
   # which is that family.
   defp by_chips?(node, nodes) do
