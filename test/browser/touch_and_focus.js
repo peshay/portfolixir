@@ -10,6 +10,7 @@
 // case it breaks:
 //
 // - `touch`: what answers a tap at a control, and the size it is drawn at;
+// - `sized`: every control of a page, and whether a thumb hits it;
 // - `menu`: a row's menu beside the control that opened it;
 // - `rings`: the focus ring a control reached by keyboard draws;
 // - `shown`: every control of a page, with the focus and without;
@@ -24,7 +25,7 @@ const { settle, visit, leave } = require("./settle");
 
 const args = JSON.parse(process.argv[2]);
 const { base_url: base, ids, results } = args;
-const found = { touch: [], menu: [], rings: [], shown: [], stops: [], rows: { touch: 0, menu: 0, rings: 0, shown: 0, stops: 0 } };
+const found = { touch: [], sized: [], menu: [], rings: [], shown: [], stops: [], rows: { touch: 0, sized: 0, menu: 0, rings: 0, shown: 0, stops: 0 } };
 
 const TOUCH = 44;
 
@@ -43,6 +44,7 @@ async function at(page, path, run) {
     await page.waitForSelector("[data-phx-main].phx-connected");
     await settle(page);
     await focusSeen(page, path);
+    if (await page.evaluate(() => matchMedia("(pointer: coarse)").matches)) await thumbSized(page, path);
     await run();
   });
 }
@@ -109,6 +111,66 @@ async function target(page, label, selector, { least = TOUCH, wide = true, drawn
     if (m.hit.width < m.width - 0.5 || m.hit.height < m.height - 0.5) report("something covers it: " + said + ", it is drawn " + m.width.toFixed(1) + " x " + m.height.toFixed(1));
     if (drawn && !(near(m.width, drawn[0]) && near(m.height, drawn[1]))) report("it is drawn " + m.width.toFixed(1) + " x " + m.height.toFixed(1) + " px, not " + drawn.join(" x "));
     if (within && !(m.takes <= m[within] + 0.5)) report("it takes " + m.takes.toFixed(1) + " px of its " + within + "'s " + m[within].toFixed(1));
+  });
+}
+
+// Controls a thumb has less than 44 px of today, each a defect that is known:
+// a repair takes its entry off.
+const SMALL = [
+  ".topbar-controls :is(.privacy-toggle, .theme-menu-trigger, .accent-menu-trigger)",
+  ".filter-sheet-toggle",
+  ".more-filters-link",
+  ".sort-toggle",
+  ".icon-mini",
+  ".soll-positions-toggle",
+  ".quick-assign-select",
+  ".section-head > .button-secondary",
+  ".section-head-controls select",
+  ".control-bar__group > select",
+  ".current-only-label > input",
+  ".category-form > button",
+  ".fx-sync button",
+  ".crash-unanswered .link-button",
+  ".data-note__more",
+  ".data-note-group > summary"
+];
+
+// Every button, disclosure, choice and tick of the page, or of the dialog
+// `within`: 44 px of height answer a tap at it, and of width where it shows no
+// word. Of controls with the same classes all the way up, one stands for the
+// others.
+async function thumbSized(page, label, within = "body") {
+  await row("sized", label, async (report) => {
+    const seen = await page.evaluate(({ within, small, least }) => {
+      const place = (el) => el.tagName.toLowerCase() + Array.from(el.classList, (name) => "." + name).join("");
+      const path = (el) => (el === document.body ? "" : path(el.parentElement) + " > " + place(el));
+      const named = (el) => path(el).split(" > ").slice(-3).join(" > ");
+      // A word only a screen reader gets stands in a box of 1 px.
+      const word = (el) => [el, ...el.querySelectorAll("*")].some((part) => part.getBoundingClientRect().width > 2 && Array.from(part.childNodes).some((node) => node.nodeType === Node.TEXT_NODE && /\p{L}{2}/u.test(node.data)));
+      const [asked, findings] = [new Set(), []];
+      for (const el of document.querySelector(within).querySelectorAll("button, summary, select, [role='button'], input[type='checkbox'], input[type='radio']")) {
+        if (el.disabled || el.getClientRects().length === 0 || !el.checkVisibility({ visibilityProperty: true, opacityProperty: true }) || asked.has(path(el))) continue;
+        asked.add(path(el));
+        el.scrollIntoView({ block: "center", inline: "center", behavior: "instant" });
+        const box = el.getBoundingClientRect();
+        const answers = (dx, dy) => {
+          const hit = document.elementFromPoint(box.left + box.width / 2 + dx, box.top + box.height / 2 + dy);
+          return hit !== null && (el.contains(hit) || (hit.closest("label") || {}).control === el);
+        };
+        const reach = (dx, dy) => {
+          let d = 0;
+          while (d < least && answers(dx * d, dy * d)) d += 0.5;
+          return d;
+        };
+        const height = reach(0, -1) + reach(0, 1);
+        const width = word(el) ? least : reach(-1, 0) + reach(1, 0);
+        const hit = Math.min(height, width) >= least - 0.5;
+        if (hit === small.some((selector) => el.matches(selector))) findings.push(named(el) + (hit ? " is 44 px now: it is no longer small" : " answers a tap on " + height + " px of height" + (width < least ? " and " + width + " of width" : "")));
+      }
+      window.scrollTo(0, 0);
+      return asked.size === 0 ? ["no control is on it"] : findings;
+    }, { within, small: SMALL, least: TOUCH });
+    seen.forEach(report);
   });
 }
 
@@ -294,6 +356,7 @@ async function thumb(browser) {
     await ring(page, "the search", ".search-field input", { drawer: ".search-field:has(input:focus)", bare: true });
     await page.click(".filter-sheet-toggle");
     await page.waitForSelector(".filter-sheet__head .icon-button", { state: "visible" });
+    await thumbSized(page, "the filters' sheet", ".filter-sheet");
     await target(page, "a sheet's close", ".filter-sheet__head .icon-button", { drawn: [44, 44] });
     await head(page, "a sheet's head", ".filter-sheet__head", TOUCH);
   });
@@ -327,6 +390,7 @@ async function thumb(browser) {
     await ring(page, "a chart's switch", ".chart-toggle");
 
     await openSplit(page);
+    await thumbSized(page, "the split's dialog", "#split-wizard-dialog");
     await target(page, "a dialog's close", "#split-wizard-dialog .modal-head .icon-button", { drawn: [44, 44] });
     await ring(page, "a dialog's button", "#split-wizard-dialog .button-ghost");
     for (const [name, value] of [["ratio_numerator", "3"], ["ratio_denominator", "1"], ["date", ids.split_date]]) {

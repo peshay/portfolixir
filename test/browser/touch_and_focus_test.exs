@@ -79,6 +79,22 @@ defmodule PortfolixirWeb.Browser.TouchAndFocusTest do
     assert found["rows"]["touch"] == 58
   end
 
+  # User story (UX-DR6, DESIGN.md → Buttons and inputs):
+  # As the operator on a phone or a tablet,
+  # I want no control smaller than the thumb that taps it,
+  # so that a rule written for one place takes nothing from its target there.
+  #
+  # Acceptance criteria:
+  # - On every page this walk opens on a touch screen, in the filters' sheet and
+  #   in the split's dialog 44 px of height answer a tap at each button,
+  #   disclosure, choice and tick, and 44 px of width where it shows no word.
+  # - The ones that are smaller today are listed in the walk; one that has its
+  #   44 px again is refused there.
+  test "no control of a touch screen is smaller than a thumb", %{found: found} do
+    assert found["sized"] == []
+    assert found["rows"]["sized"] == 15
+  end
+
   # User story (#1062; the review of Sprint 19 U5):
   # As the operator on a phone held sideways,
   # I want a row's menu beside the control that opened it and all of it
