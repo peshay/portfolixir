@@ -368,8 +368,8 @@ defmodule PortfolixirWeb.Dashboard.Widgets.SnapshotComparison do
   # group above renders -- while the frozen side has no value at the as-of
   # date, so there is no return to be behind or ahead of. An earlier revision
   # omitted this clause on the claim that the render guard made it dead code,
-  # and the page crashed on exactly that snapshot; the regression test in
-  # snapshots_live_test.exs pins the flow.
+  # and the page crashed on exactly that snapshot; the widget's own test draws
+  # it, snapshot_comparison_test.exs pins the state.
   defp recovery_label(%{state: :not_comparable}),
     do: gettext("No comparable frozen value at the snapshot date")
 

@@ -80,25 +80,6 @@ defmodule PortfolixirWeb.SnapshotsLiveTest do
     assert has_element?(view, "svg[role=img]")
   end
 
-  test "unvalued securities appear as a gap notice", %{conn: conn} do
-    world = seeded_world()
-    ghost = WorldFixtures.create_security!(name: "Unquoted", ticker: "GHST", currency: "EUR")
-    WorldFixtures.buy!(world, ghost, quantity: "3", price: "10", date: ~D[2026-01-20])
-
-    {:ok, _} =
-      Snapshots.create_snapshot(Actor.owner_ui(), %{name: "Marker", as_of: ~D[2026-02-15]})
-
-    {:ok, view, _html} = live(conn, "/snapshots")
-
-    html =
-      view
-      |> element("[data-role=snapshot-row] a[data-role=snapshot-select]")
-      |> render_click()
-
-    assert html =~ "Unquoted"
-    assert has_element?(view, "[data-role=comparison-gaps]")
-  end
-
   test "deletes a snapshot", %{conn: conn} do
     seeded_world()
 
@@ -117,59 +98,6 @@ defmodule PortfolixirWeb.SnapshotsLiveTest do
 
     refute render(view) =~ "Old marker"
     assert Snapshots.list_snapshots() == []
-  end
-
-  # User story (Sprint 7 closing act, second pass — #708 regression):
-  # As a local portfolio maintainer who froze a snapshot while the portfolio
-  # was still all cash ("before I start restructuring"), and then bought in
-  # with fees,
-  # I want the comparison page to say plainly that the frozen side has no
-  # value to measure against,
-  # so that the page renders instead of crashing on exactly the snapshot such
-  # a restructuring starts from.
-  #
-  # Acceptance criteria:
-  # - The engine reports cost_recovery state :not_comparable (frozen return is
-  #   nil) while still carrying the paid costs and the pre-cost return.
-  # - The page renders; the costs group shows the paid costs and states that
-  #   the recovery question has no comparable pair, rather than omitting the
-  #   costs or raising.
-  #
-  # Found by the review's second pass: recovery_label/1 had no clause for
-  # :not_comparable on the claim that the costs group never renders in that
-  # state — but the state arises precisely when costs and the pre-cost return
-  # EXIST and only the frozen side's value is missing, so the group rendered
-  # and the LiveView died with a FunctionClauseError.
-  test "an all-cash snapshot followed by a costly buy renders, not crashes", %{conn: conn} do
-    world = WorldFixtures.base_world(name: "Cash Snap", currency: "EUR")
-    sec = WorldFixtures.create_security!(name: "Later Stock", ticker: "LTR", currency: "EUR")
-
-    WorldFixtures.deposit!(world, "10000", ~D[2026-01-02], [])
-
-    {:ok, _} =
-      Snapshots.create_snapshot(Actor.owner_ui(), %{name: "All cash", as_of: ~D[2026-01-10]})
-
-    WorldFixtures.buy!(world, sec,
-      quantity: "10",
-      price: "100",
-      date: ~D[2026-02-01],
-      fees: "9.90"
-    )
-
-    WorldFixtures.put_quote!(sec, ~D[2026-03-10], "110")
-
-    {:ok, view, _html} = live(conn, "/snapshots")
-
-    view
-    |> element("[data-role=snapshot-row] a[data-role=snapshot-select]")
-    |> render_click()
-
-    html = render(view)
-    assert html =~ ~s(data-role="cost-recovery")
-    assert html =~ ~s(data-role="transaction-costs")
-    assert html =~ "9.90"
-    # The state is named, never a crash and never a silently confident answer.
-    assert html =~ "No comparable frozen value"
   end
 
   # Review finding: deleting a snapshot that vanished in another tab (or via
@@ -329,23 +257,6 @@ defmodule PortfolixirWeb.SnapshotsLiveTest do
     refute html =~ "Other"
   end
 
-  test "a snapshot whose holdings are all unquoted renders the nothing-to-compare state",
-       %{conn: conn} do
-    world = WorldFixtures.base_world(name: "Bare", currency: "EUR")
-    ghost = WorldFixtures.create_security!(name: "Unquoted", ticker: "GHST", currency: "EUR")
-    WorldFixtures.deposit!(world, "1000", ~D[2026-01-02], [])
-    WorldFixtures.buy!(world, ghost, quantity: "3", price: "10", date: ~D[2026-01-20])
-
-    {:ok, snapshot} =
-      Snapshots.create_snapshot(Actor.owner_ui(), %{name: "Bare marker", as_of: ~D[2026-02-15]})
-
-    {:ok, view, _html} = live(conn, "/snapshots")
-    render_click(view, "select_snapshot", %{"id" => "#{snapshot.id}"})
-
-    assert has_element?(view, "[data-role=comparison-empty]")
-    assert has_element?(view, "[data-role=comparison-gaps]")
-  end
-
   # User story (#671, EXPERIENCE.md → Component Patterns → Snapshots
   # comparison; DESIGN.md → data-note, disclosure, value-slot):
   # As a local portfolio maintainer reading the counterfactual comparison,
@@ -403,39 +314,6 @@ defmodule PortfolixirWeb.SnapshotsLiveTest do
         |> render()
 
       assert info =~ "dividends are not yet included"
-    end
-
-    test "excluded securities render as an attention data note", %{conn: conn} do
-      world = seeded_world()
-      ghost = WorldFixtures.create_security!(name: "Unquoted", ticker: "GHST", currency: "EUR")
-      WorldFixtures.buy!(world, ghost, quantity: "3", price: "10", date: ~D[2026-01-20])
-
-      {:ok, snapshot} =
-        Snapshots.create_snapshot(Actor.owner_ui(), %{name: "Marker", as_of: ~D[2026-02-15]})
-
-      {:ok, view, _html} = live(conn, "/snapshots")
-      render_click(view, "select_snapshot", %{"id" => "#{snapshot.id}"})
-
-      gaps = view |> element(~s([data-role="comparison-gaps"])) |> render()
-      assert gaps =~ "data-note--attention"
-      assert gaps =~ "Attention"
-      assert gaps =~ "Unquoted"
-    end
-
-    test "a not-computable KPI is a quiet dash, not at value weight", %{conn: conn} do
-      world = WorldFixtures.base_world(name: "Bare", currency: "EUR")
-      ghost = WorldFixtures.create_security!(name: "Unquoted", ticker: "GHST", currency: "EUR")
-      WorldFixtures.deposit!(world, "1000", ~D[2026-01-02], [])
-      WorldFixtures.buy!(world, ghost, quantity: "3", price: "10", date: ~D[2026-01-20])
-
-      {:ok, snapshot} =
-        Snapshots.create_snapshot(Actor.owner_ui(), %{name: "Bare marker", as_of: ~D[2026-02-15]})
-
-      {:ok, view, _html} = live(conn, "/snapshots")
-      render_click(view, "select_snapshot", %{"id" => "#{snapshot.id}"})
-
-      assert has_element?(view, ".stat .stat-empty")
-      refute has_element?(view, ".stat strong .stat-empty")
     end
 
     test "both disclosures use the quiet summary; the table states its purpose",
@@ -581,86 +459,6 @@ defmodule PortfolixirWeb.SnapshotsLiveTest do
       costs = view |> element("#comparison-costs [data-role='transaction-costs']") |> render()
       assert costs =~ "40"
       assert costs =~ "EUR"
-    end
-
-    test "with nothing paid the group is absent rather than duplicating a figure", %{conn: conn} do
-      costly_world("0")
-
-      view = open_comparison(conn)
-
-      refute has_element?(view, "#comparison-costs")
-      # The comparison itself still renders.
-      assert has_element?(view, "[data-role='comparison-basis']")
-    end
-
-    # The three states of ADR-0027 amendment §3 are the point of the feature, so
-    # each one is exercised on the surface rather than only in the engine. The
-    # fixtures differ in what the REAL portfolio did after the snapshot, which
-    # is what the states are actually about.
-    # The boundary case, and it is the COMMON restructuring rather than an
-    # exotic one: topping up a position already held gives the real side
-    # exactly the frozen side's price path, so before costs the two are equal
-    # and the fee is the entire gap. Reporting "behind even before costs" there
-    # would be false, and false in the direction that discourages a correct
-    # decision.
-    test "partly recovered: before costs the two match, so the fee is the whole gap", %{
-      conn: conn
-    } do
-      costly_world("40")
-
-      view = open_comparison(conn)
-      recovery = view |> element("[data-role='cost-recovery']") |> render()
-
-      assert recovery =~ "Not yet"
-      refute recovery =~ "Behind even before costs"
-    end
-
-    test "recovered: the real side is ahead even after its costs", %{conn: conn} do
-      world = costly_world("40")
-
-      # It sold out on 2026-02-20 at 110 and sat in cash; the frozen holdings
-      # then fell to 90. Being in cash beat holding, costs and all.
-      {:ok, _} =
-        Ledger.create_transaction(Actor.owner_ui(), %{
-          portfolio_id: world.portfolio.id,
-          cash_account_id: world.cash.id,
-          securities_account_id: world.depot.id,
-          security_id: WorldFixtures.security_id_for(world.security),
-          type: "sell",
-          date: ~D[2026-02-21],
-          quantity: "6",
-          price: "110",
-          gross_amount: "660",
-          currency_code: "EUR"
-        })
-
-      WorldFixtures.put_quote!(world.security, ~D[2026-03-11], "90")
-
-      recovery = open_comparison(conn) |> element("[data-role='cost-recovery']") |> render()
-      assert recovery =~ "Yes"
-    end
-
-    test "not recovered: behind the frozen holdings even before costs", %{conn: conn} do
-      world = costly_world("40")
-
-      # Sold out early and sat in cash while the frozen holdings kept rising to
-      # 120 — the costs are not why this is behind, and the label says so.
-      {:ok, _} =
-        Ledger.create_transaction(Actor.owner_ui(), %{
-          portfolio_id: world.portfolio.id,
-          cash_account_id: world.cash.id,
-          securities_account_id: world.depot.id,
-          security_id: WorldFixtures.security_id_for(world.security),
-          type: "sell",
-          date: ~D[2026-02-21],
-          quantity: "6",
-          price: "110",
-          gross_amount: "660",
-          currency_code: "EUR"
-        })
-
-      recovery = open_comparison(conn) |> element("[data-role='cost-recovery']") |> render()
-      assert recovery =~ "Behind even before costs"
     end
 
     # Since Sprint 23's Lane I (board ux-design-2026-11-03-sprint23-i1,

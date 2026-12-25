@@ -270,21 +270,23 @@ defmodule Portfolixir.Portfolios.SnapshotComparisonTest do
   # Acceptance criteria:
   # - Its value is 0 and it has no return and no series. The real side has a
   #   return where the scope had money on that day, and none before.
-  # - Without two returns to compare the costs are neither recovered nor not.
+  # - Without two returns to compare the costs are neither recovered nor not:
+  #   they and the return before them stand by themselves.
   test "with nothing held on the snapshot's day the comparison is empty" do
-    # What was booked, then the real return since the day and the costs.
+    # What was booked, then the real return since the day, the one before the
+    # costs, and the costs.
     table = [
-      {"nothing at all", fn _world, _security -> :ok end, {nil, "0"}},
+      {"nothing at all", fn _world, _security -> :ok end, {nil, nil, "0"}},
       {"the first booking after the day",
        fn world, security ->
          deposit!(world, "1000", ~D[2026-03-01])
          buy!(world, security, quantity: "5", price: "100", date: ~D[2026-03-02])
-       end, {nil, "0"}},
+       end, {nil, nil, "0"}},
       {"money on the day, a purchase after it",
        fn world, security ->
          deposit!(world, "1000", ~D[2026-02-01])
          buy!(world, security, quantity: "5", price: "100", fees: "10", date: ~D[2026-03-02])
-       end, {"-0.01", "10"}}
+       end, {"-0.01", "0", "10"}}
     ]
 
     read =
@@ -300,7 +302,9 @@ defmodule Portfolixir.Portfolios.SnapshotComparisonTest do
         assert {name, comparison.gaps.unvalued_securities} == {name, []}
         assert %{state: :not_comparable, outstanding: nil} = comparison.cost_recovery, name
 
-        {name, {digits(comparison.real_ttwror), digits(comparison.transaction_costs)}}
+        {name,
+         {digits(comparison.real_ttwror), digits(comparison.real_ttwror_before_costs),
+          digits(comparison.transaction_costs)}}
       end
 
     assert read == for({name, _book!, expected} <- table, do: {name, expected})
@@ -464,30 +468,41 @@ defmodule Portfolixir.Portfolios.SnapshotComparisonTest do
   #   sunk when it was taken.
   # - Behind the frozen side by nothing but the fee is partly recovered, not
   #   "behind even before costs".
+  # - Ahead of the frozen side after its costs, the depot has them back and
+  #   nothing is outstanding.
+  # - Behind it even before its costs, it is not recovered, and what is
+  #   outstanding is the whole gap, not the fee's part of it.
   #
   # Each world holds ten shares at 100 on 1 March and no cash; on the 15th two
   # more are bought at 100 with money paid in for exactly that; today the share
   # is at 110. So the frozen side made 10 %, and so did the real one but for
-  # the fee: 1,320 / (1,200 + fee) - 1.
+  # the fee: 1,320 / (1,200 + fee) - 1. In the last two worlds all twelve are
+  # sold at 100 the day after: 1,200 of 1,210 is left, whatever the share does.
   test "a trade's costs inside the window separate the real return from the one before them" do
-    # The fee of the first purchase and of the second, then: costs, real
-    # return, return before costs, state and gap.
+    # The fee of the first purchase and of the second, whether all is sold, and
+    # today's close, then: costs, real return, return before costs, frozen
+    # return, state and gap.
     table = [
-      {"a fee inside the window", "0", "10",
-       {"10", "0.0909090909", "0.1", :partly_recovered, "0.0090909091"}},
-      {"no fee", "0", "0", {"0", "0.1", "0.1", :recovered, "0"}},
-      {"a fee before the snapshot's day", "500", "0", {"0", "0.1", "0.1", :recovered, "0"}}
+      {"a fee inside the window", "0", "10", :kept, "110",
+       {"10", "0.0909090909", "0.1", "0.1", :partly_recovered, "0.0090909091"}},
+      {"no fee", "0", "0", :kept, "110", {"0", "0.1", "0.1", "0.1", :recovered, "0"}},
+      {"a fee before the snapshot's day", "500", "0", :kept, "110",
+       {"0", "0.1", "0.1", "0.1", :recovered, "0"}},
+      {"sold before the share fell", "0", "10", :sold, "90",
+       {"10", "-0.0082644628", "0", "-0.1", :recovered, "0"}},
+      {"sold before the share rose", "0", "10", :sold, "110",
+       {"10", "-0.0082644628", "0", "0.1", :not_recovered, "0.1082644628"}}
     ]
 
     read =
-      for {name, first_fee, second_fee, _expected} <- table do
+      for {name, first_fee, second_fee, shares, close, _expected} <- table do
         world = base_world(name: name)
         security = create_security!(name: name, ticker: nil)
 
         put_quotes!(security, [
           {~D[2026-01-02], "100"},
           {~D[2026-03-01], "100"},
-          {~D[2026-06-30], "110"}
+          {~D[2026-06-30], close}
         ])
 
         for {units, amount, fee, date} <- [
@@ -498,17 +513,19 @@ defmodule Portfolixir.Portfolios.SnapshotComparisonTest do
           buy!(world, security, quantity: units, price: "100", fees: fee, date: date)
         end
 
+        if shares == :sold,
+          do: sell!(world, security, quantity: "12", price: "100", date: ~D[2026-03-16])
+
         result = compare!(world, snapshot!(~D[2026-03-01]), ~D[2026-06-30])
-        assert {name, digits(result.snapshot_return)} == {name, "0.1"}
 
         # The return before costs to its last digit.
         {name,
          {digits(result.transaction_costs), digits(result.real_ttwror, 10),
-          digits(result.real_ttwror_before_costs), result.cost_recovery.state,
-          digits(result.cost_recovery.outstanding, 10)}}
+          digits(result.real_ttwror_before_costs), digits(result.snapshot_return),
+          result.cost_recovery.state, digits(result.cost_recovery.outstanding, 10)}}
       end
 
-    assert read == for({name, _first, _second, expected} <- table, do: {name, expected})
+    assert read == for({name, _, _, _, _, expected} <- table, do: {name, expected})
   end
 
   # User story (#1510, ADR-0027's amendment of 2026-12-03 §1, ADR-0019):
