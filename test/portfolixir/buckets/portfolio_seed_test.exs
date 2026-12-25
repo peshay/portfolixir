@@ -38,6 +38,7 @@ defmodule Portfolixir.Buckets.PortfolioSeedTest do
   alias Portfolixir.Buckets
   alias Portfolixir.Buckets.Bucket
   alias Portfolixir.Buckets.ScopeSeed
+  alias Portfolixir.Derived.DataVersion
   alias Portfolixir.Journal.Serializer
   alias Portfolixir.LibSource
   alias Portfolixir.Portfolios.Valuation
@@ -222,6 +223,44 @@ defmodule Portfolixir.Buckets.PortfolioSeedTest do
              Enum.sort([tag.id, again.id])
   end
 
+  # User story (#953, #1042; ADR-0039 §5):
+  # As the operator who restored data into a migrated instance and seeds it
+  # on demand,
+  # I want the head seed to write as every write of today does, not as the
+  # migration's frozen seed did at its version,
+  # so that the journal says what each account carried before, and no stored
+  # figure outlives the seed.
+  #
+  # Acceptance criteria:
+  # - An account's assignment carries its set before and after: the
+  #   operator's tag of a tagged depot, the empty set of an untagged cash
+  #   account. (The frozen seed's entries, above, carry no before-image.)
+  # - The portfolio's data version rises, so its stored figures are stale.
+  test "the head seed journals the set each account had before, and marks stored figures stale" do
+    world = base_world(name: unique("Alpha"))
+    tag = bucket!("Krypto")
+    :ok = Buckets.set_depot_default_buckets(Actor.owner_ui(), world.depot, [tag.id])
+    version = fn -> DataVersion.current(DataVersion.portfolio_basis(world.portfolio.id)) end
+    {mark, version_before} = {journal_mark(), version.()}
+
+    assert {:ok, _summary} = run(:seed_scope_buckets_at_head)
+
+    %{buckets: [seeded]} = Buckets.migration_summary()
+    depot_set = &%{"id" => nil, "securities_account_id" => world.depot.id, "bucket_ids" => &1}
+    cash_set = &%{"id" => nil, "cash_account_id" => world.cash.id, "bucket_ids" => &1}
+
+    assert images(entries_since(mark)) == [
+             {"bucket", :create, Integer.to_string(seeded.id), nil,
+              Serializer.snapshot(Repo.get!(Bucket, seeded.id))},
+             {"depot_bucket_assignment", :update, nil, depot_set.([tag.id]),
+              depot_set.([tag.id, seeded.id])},
+             {"cash_account_bucket_assignment", :update, nil, cash_set.([]),
+              cash_set.([seeded.id])}
+           ]
+
+    assert version.() > version_before
+  end
+
   defp images(entries) do
     Enum.map(entries, &{&1.resource_type, &1.operation, &1.resource_id, &1.before, &1.after})
   end
@@ -354,8 +393,8 @@ defmodule Portfolixir.Buckets.PortfolioSeedTest do
   # - The code the immutable migration calls names no schema and no
   #   application module but `Portfolixir.Actor`: its columns, its naming
   #   rule and its journal write are frozen into `Portfolixir.Buckets.ScopeSeed`.
-  # - The context's two functions the migration names delegate to it, the
-  #   head seed does not, and the migration names the two.
+  # - The context's two functions the migration names delegate to it, and the
+  #   migration names the two.
   test "the seed the migration calls names no schema and no application module but Actor" do
     migration =
       resolved("priv/repo/migrations/20260712130000_seed_portfolio_scope_buckets.exs")
@@ -374,7 +413,6 @@ defmodule Portfolixir.Buckets.PortfolioSeedTest do
     scope_seed = [:Portfolixir, :Buckets, :ScopeSeed]
     assert calls?(body(buckets, :seed_portfolio_scope_buckets), scope_seed, :seed)
     assert calls?(body(buckets, :rollback_portfolio_scope_seed), scope_seed, :rollback)
-    refute calls?(body(buckets, :seed_scope_buckets_at_head), scope_seed, :seed)
   end
 
   # The syntax tree with every module name written out.
