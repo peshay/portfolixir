@@ -38,6 +38,7 @@ defmodule PortfolixirWeb.DashboardCourseTilesTest do
       attribute: 3,
       classes: 2,
       document: 1,
+      lines: 2,
       node!: 2,
       open: 2,
       signed_percent: 1,
@@ -135,7 +136,9 @@ defmodule PortfolixirWeb.DashboardCourseTilesTest do
   # Acceptance criteria:
   # - Every size: the total and its currency of GET /api/v1/valuation, a link
   #   to Wealth on the same period named with the scope, and the TTWROR of GET
-  #   /api/v1/performance under it; no card in the tile.
+  #   /api/v1/performance under it; no card in the tile. The ⓘ says of the
+  #   money-weighted return what Wealth's does: it is the base currency's,
+  #   exchange rates included (ADR-0034 §3).
   # - S: the value's course in miniature. M: the period's result without what
   #   was paid in, its money-weighted return, under a year the period's MWR,
   #   and the cash quote; no chart. L: M's companions and the value's course on
@@ -167,6 +170,12 @@ defmodule PortfolixirWeb.DashboardCourseTilesTest do
                  {label, tile, "/portfolio" <> wealth}
 
         refute has_element?(view, tile <> " .stat"), tile
+
+        assert Enum.any?(
+                 lines(view, tile <> " .section-title p[role='tooltip']"),
+                 &(&1 =~ ~r/^IRR — .* return in the base currency, exchange-rate changes included/)
+               ),
+               tile
       end
 
       assert spark(view, small) == spark_of(read, "value"), label

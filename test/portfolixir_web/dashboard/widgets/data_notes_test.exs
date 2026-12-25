@@ -3,7 +3,8 @@ defmodule PortfolixirWeb.Dashboard.Widgets.DataNotesTest do
   # what they find, and the notes drawn from it. How Wealth draws every finding
   # is test/portfolixir_web/live/portfolio_data_quality_test.exs; that it finds
   # a bond on two scales, and draws its notes in German,
-  # test/portfolixir_web/live/bond_master_data_live_test.exs.
+  # test/portfolixir_web/live/bond_master_data_live_test.exs. Which bookings a
+  # quote contradicts is test/portfolixir/portfolios/quote_plausibility_test.exs.
   use Portfolixir.DataCase, async: true
 
   import Phoenix.Component, only: [sigil_H: 2]
@@ -12,7 +13,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.DataNotesTest do
   import Portfolixir.WorldFixtures,
     only: [base_world: 0, buy!: 2, create_security!: 1, deliver_untraded!: 4, put_quote!: 3]
 
-  import PortfolixirWeb.PageHelpers, only: [document: 1, text: 2]
+  import PortfolixirWeb.PageHelpers, only: [document: 1, text: 2, texts: 2]
 
   alias Portfolixir.Actor
   alias Portfolixir.Catalog
@@ -115,6 +116,101 @@ defmodule PortfolixirWeb.Dashboard.Widgets.DataNotesTest do
     %{valuation: nil, analysis: nil, negative: nil}
     |> Map.merge(Map.new(given))
     |> DataNotes.findings()
+  end
+
+  @against_bookings "[data-role='dq-implausible-quote']"
+
+  # The note over positions whose quotes contradict these bookings, each a
+  # `{name, kind, day, price, quoted on, close, ratio}`, in EUR.
+  defp drawn(positions, locale) do
+    findings =
+      for {name, kind, date, price, quote_date, close, ratio} <- positions do
+        %{
+          security_id: 1,
+          name: name,
+          kind: kind,
+          date: date,
+          price: Decimal.new(price),
+          currency_code: "EUR",
+          quote_date: quote_date,
+          close: Decimal.new(close),
+          ratio: Decimal.new(ratio)
+        }
+      end
+
+    Gettext.with_locale(PortfolixirWeb.Gettext, locale, fn ->
+      assigns = %{f: findings(implausible_quotes: findings)}
+      rendered_to_string(~H"<DataNotes.notes f={@f} />")
+    end)
+  end
+
+  # User story (#1101; board 02, L2 A):
+  # As the operator reading the totals,
+  # I want the note on quotes that contradict their bookings to say what is
+  # wrong and what to check, for one position and for several, and each
+  # position with its booking and the quote of that day,
+  # so that I can see the contradiction before I open anything.
+  test "the note on quotes against their bookings, for one position and for several" do
+    bought =
+      {"Wrenfield Gardens", "buy", ~D[2026-05-12], "48.20", ~D[2026-05-12], "4.87", "0.10104"}
+
+    sold =
+      {"Arbolia Pumpen", "sell", ~D[2026-04-03], "61.40", ~D[2026-04-02], "618.90", "10.0798"}
+
+    delivered =
+      {"Linden Optik", "inbound_delivery", ~D[2026-02-02], "400", ~D[2026-02-02], "100", "0.25"}
+
+    for {name, positions, locale, sentence, entries} <- [
+          {"one", [bought], "en",
+           "One held position is valued at quotes that do not match its own bookings (on a " <>
+             "booking's day, below half or above twice the price per unit), so its value or " <>
+             "its cost is wrong. Check its quote source (ticker, exchange), then the booking:",
+           [
+             "Wrenfield Gardens (buy 2026-05-12 at 48.2 EUR · quote 2026-05-12: 4.87 EUR, " <>
+               "0.10 times that)"
+           ]},
+          {"several", [bought, sold, delivered], "en",
+           "3 held positions are valued at quotes that do not match their own bookings (on a " <>
+             "booking's day, below half or above twice the price per unit), so their value or " <>
+             "their cost is wrong. Check their quote sources (ticker, exchange), then the " <>
+             "bookings:",
+           [
+             "Wrenfield Gardens (buy 2026-05-12 at 48.2 EUR · quote 2026-05-12: 4.87 EUR, " <>
+               "0.10 times that)",
+             "Arbolia Pumpen (sell 2026-04-03 at 61.4 EUR · quote 2026-04-02: 618.9 EUR, " <>
+               "10.08 times that)",
+             "Linden Optik (inbound delivery 2026-02-02 at 400 EUR · quote 2026-02-02: 100 " <>
+               "EUR, 0.25 times that)"
+           ]},
+          {"one, in German", [bought], "de",
+           "Eine gehaltene Position wird mit Kursen bewertet, die nicht zu ihren eigenen " <>
+             "Buchungen passen (am Buchungstag unter der Hälfte oder über dem Doppelten des " <>
+             "Preises je Stück); ihr Wert oder ihr Einstand ist daher falsch. Ihre " <>
+             "Kursquelle prüfen (Ticker, Börse), dann die Buchung:",
+           [
+             "Wrenfield Gardens (Kauf 12.05.2026 zu 48,2 EUR · Kurs 12.05.2026: 4,87 EUR, " <>
+               "das 0,10-Fache)"
+           ]},
+          {"several, in German", [bought, sold, delivered], "de",
+           "3 gehaltene Positionen werden mit Kursen bewertet, die nicht zu ihren eigenen " <>
+             "Buchungen passen (am Buchungstag unter der Hälfte oder über dem Doppelten des " <>
+             "Preises je Stück); ihr Wert oder ihr Einstand ist daher falsch. Ihre " <>
+             "Kursquellen prüfen (Ticker, Börse), dann die Buchungen:",
+           [
+             "Wrenfield Gardens (Kauf 12.05.2026 zu 48,2 EUR · Kurs 12.05.2026: 4,87 EUR, " <>
+               "das 0,10-Fache)",
+             "Arbolia Pumpen (Verkauf 03.04.2026 zu 61,4 EUR · Kurs 02.04.2026: 618,9 EUR, " <>
+               "das 10,08-Fache)",
+             "Linden Optik (Einlieferung 02.02.2026 zu 400 EUR · Kurs 02.02.2026: 100 EUR, " <>
+               "das 0,25-Fache)"
+           ]}
+        ] do
+      html = drawn(positions, locale)
+
+      assert {name, text(html, @against_bookings <> " .data-note__text a"),
+              texts(html, @against_bookings <> " .data-note__actions .dq-negative-entry")} ==
+               {name, sentence, entries}
+    end
   end
 
   # User story (#779 and #610; PR #1102, review finding 4):
