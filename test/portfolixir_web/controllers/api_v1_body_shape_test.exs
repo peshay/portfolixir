@@ -1,25 +1,12 @@
 defmodule PortfolixirWeb.ApiV1BodyShapeTest do
   use PortfolixirWeb.ConnCase, async: true
 
-  import Portfolixir.WorldFixtures, only: [base_world: 1, buy!: 3, create_security!: 1]
+  import Portfolixir.WorldFixtures, only: [create_security!: 1, portfolio!: 1]
   import PortfolixirWeb.ConnCase, only: [api_request: 3]
 
-  alias Portfolixir.Actor
-  alias Portfolixir.Buckets
   alias Portfolixir.Catalog
-  alias Portfolixir.Classifications
-  alias Portfolixir.Portfolios.PolicyRules
-  alias Portfolixir.Tax
 
-  setup %{conn: conn} do
-    conn =
-      conn
-      |> put_req_header("accept", "application/json")
-      |> put_req_header("content-type", "application/json")
-      |> put_req_header("authorization", "Bearer test-api-token")
-
-    %{conn: conn}
-  end
+  @not_an_object ["must be an object"]
 
   # User story (#853, the error contract of docs/integration/api-and-mcp.md):
   # As the operator's agent sending a malformed write,
@@ -28,104 +15,83 @@ defmodule PortfolixirWeb.ApiV1BodyShapeTest do
   # neither.
   #
   # Acceptance criteria:
-  # - PUT /tax/parameters with an empty body answers 422 naming the missing
-  #   fields, never an ArgumentError.
   # - Every write whose body carries its attributes under one wrapper key
-  #   answers 422 naming that key when the wrapper is not an object (a string,
-  #   a number, a list), never a FunctionClauseError.
-  test "a body whose wrapper is not an object is a 422 naming it, on every wrapped write",
-       %{conn: conn} do
-    world = base_world(name: "Shapes")
-    security = create_security!(name: "Shape Co", ticker: "SHP")
-    tx = buy!(world, security, quantity: "1", price: "10")
+  #   answers 422 naming that key when the wrapper is not an object, whether
+  #   or not the record it names exists; the news, dashboard, prediction and
+  #   crash routes are held by their own files.
+  # - A text, a number, a list, a boolean and a null are no object.
+  # - An event reads a wrapper that is none as an empty one, and names what it
+  #   misses; an ISIN change says "is invalid".
+  # - A rule's first version is a wrapper within the rule's, and a body
+  #   without its wrapper names the fields it misses.
+  test "a body whose wrapper is not an object is a 422 naming it, on every wrapped write" do
+    security = create_security!(name: "Shape Co")
+    portfolio = portfolio!("Shapes")
+    rules = "/api/v1/portfolios/#{portfolio.id}/policy_rules"
 
-    {:ok, bucket} =
-      Buckets.create_bucket(Actor.owner_ui(), %{
-        name: "Shape bucket #{System.unique_integer([:positive])}"
-      })
-
-    {:ok, view} = Buckets.create_view(Actor.owner_ui(), %{name: "Shape view"})
-    {:ok, tree} = Classifications.create_classification(Actor.owner_ui(), %{name: "Shape tree"})
-
-    {:ok, profile} =
-      Tax.create_profile(Actor.owner_ui(), %{holder: "Shape", valid_from: ~D[2025-01-01]})
-
-    {:ok, rule} =
-      PolicyRules.create_rule(Actor.owner_ui(), %{
-        portfolio_id: world.portfolio.id,
-        name: "Shape rule",
-        version: %{
-          subject_type: "cash",
-          measure: "weight",
-          kind: "floor",
-          threshold: "1",
-          severity: "warn"
-        }
-      })
-
-    routes = [
-      {:post, "/api/v1/views", "view"},
-      {:patch, "/api/v1/views/#{view.id}", "view"},
-      {:post, "/api/v1/securities/#{security.id}/isin-change", "isin_change"},
-      {:put, "/api/v1/tax/parameters", "parameters"},
-      {:post, "/api/v1/tax/profiles", "profile"},
-      {:patch, "/api/v1/tax/profiles/#{profile.id}", "profile"},
-      {:put, "/api/v1/tax/allowance_orders", "allowance_order"},
-      {:post, "/api/v1/transactions", "transaction"},
-      {:patch, "/api/v1/transactions/#{tx.id}", "transaction"},
-      {:post, "/api/v1/classifications", "classification"},
-      {:patch, "/api/v1/classifications/#{tree.id}", "classification"},
-      {:post, "/api/v1/classifications/#{tree.id}/categories", "category"},
-      {:post, "/api/v1/buckets", "bucket"},
-      {:patch, "/api/v1/buckets/#{bucket.id}", "bucket"},
-      {:post, "/api/v1/tax/statement_snapshots", "statement_snapshot"},
-      {:post, "/api/v1/portfolios", "portfolio"},
-      {:patch, "/api/v1/portfolios/#{world.portfolio.id}", "portfolio"},
-      {:post, "/api/v1/securities/#{security.id}/events", "event"},
-      {:post, "/api/v1/predictions", "prediction"},
-      {:post, "/api/v1/securities", "security"},
-      {:patch, "/api/v1/securities/#{security.id}", "security"},
-      {:post, "/api/v1/portfolios/#{world.portfolio.id}/policy_rules", "rule"},
-      {:post, "/api/v1/policy_rules/#{rule.id}/versions", "version"},
-      # The accounts' creates and renames (closing-act finding SR-2).
-      {:post, "/api/v1/cash_accounts", "cash_account"},
-      {:patch, "/api/v1/cash_accounts/#{world.cash.id}", "cash_account"},
-      {:post, "/api/v1/securities_accounts", "securities_account"},
-      {:patch, "/api/v1/securities_accounts/#{world.depot.id}", "securities_account"}
-    ]
-
-    for {method, path, key} <- routes, bad <- ["x", 42, ["x"], true] do
-      conn = dispatch(conn, @endpoint, method, path, %{key => bad})
-
-      assert conn.status == 422,
-             "#{method} #{path} with #{key}: #{inspect(bad)} answered #{conn.status}, expected 422"
-
-      assert %{"errors" => errors} = Jason.decode!(conn.resp_body)
-
-      # Two routes answered this before #853 and keep their own contract: the
-      # events treat a non-object as an empty one (422 naming the missing
-      # fields), the ISIN change names its wrapper "is invalid".
-      unless key == "event" do
-        assert Map.has_key?(errors, key),
-               "#{method} #{path}: 422 does not name #{key}: #{inspect(errors)}"
-      end
+    for {method, path, key} <- [
+          {:post, "/api/v1/views", "view"},
+          {:patch, "/api/v1/views/1", "view"},
+          {:put, "/api/v1/tax/parameters", "parameters"},
+          {:post, "/api/v1/tax/profiles", "profile"},
+          {:patch, "/api/v1/tax/profiles/1", "profile"},
+          {:put, "/api/v1/tax/allowance_orders", "allowance_order"},
+          {:post, "/api/v1/tax/statement_snapshots", "statement_snapshot"},
+          {:patch, "/api/v1/tax/statement_snapshots/1", "statement_snapshot"},
+          {:post, "/api/v1/transactions", "transaction"},
+          {:patch, "/api/v1/transactions/1", "transaction"},
+          {:post, "/api/v1/classifications", "classification"},
+          {:patch, "/api/v1/classifications/1", "classification"},
+          {:post, "/api/v1/classifications/1/categories", "category"},
+          {:patch, "/api/v1/classifications/1/categories/1", "category"},
+          {:post, "/api/v1/buckets", "bucket"},
+          {:patch, "/api/v1/buckets/1", "bucket"},
+          {:post, "/api/v1/portfolios", "portfolio"},
+          {:patch, "/api/v1/portfolios/1", "portfolio"},
+          {:post, "/api/v1/predictions", "prediction"},
+          {:post, "/api/v1/securities", "security"},
+          {:patch, "/api/v1/securities/1", "security"},
+          {:post, "/api/v1/portfolios/1/policy_rules", "rule"},
+          {:post, "/api/v1/policy_rules/1/versions", "version"},
+          {:post, "/api/v1/cash_accounts", "cash_account"},
+          {:patch, "/api/v1/cash_accounts/1", "cash_account"},
+          {:post, "/api/v1/securities_accounts", "securities_account"},
+          {:patch, "/api/v1/securities_accounts/1", "securities_account"},
+          {:post, "/api/v1/periods", "period"},
+          {:put, "/api/v1/periods/1", "period"},
+          {:put, "/api/v1/periods/quick", "quick"}
+        ] do
+      errors = errors!(method, path, %{key => "x"})
+      assert {method, path, errors} == {method, path, %{key => @not_an_object}}
     end
 
-    %{"errors" => errors} = conn |> put("/api/v1/tax/parameters", %{}) |> json_response(422)
-    assert Map.has_key?(errors, "tax_year")
+    for value <- ["x", 42, ["x"], true, nil] do
+      assert {value, errors!(:post, "/api/v1/views", %{"view" => value})} ==
+               {value, %{"view" => @not_an_object}}
 
-    # The rule's nested version is a wrapper too (closing act, edge-case
-    # hunter): a string there is not four missing fields.
-    for bad <- ["cap", 42, ["x"]] do
-      %{"errors" => errors} =
-        conn
-        |> post("/api/v1/portfolios/#{world.portfolio.id}/policy_rules", %{
-          "rule" => %{"name" => "Nested", "version" => bad}
-        })
-        |> json_response(422)
-
-      assert errors == %{"version" => ["must be an object"]}
+      assert {value, errors!(:post, rules, %{"rule" => %{"name" => "Cap", "version" => value}})} ==
+               {value, %{"version" => @not_an_object}}
     end
+
+    assert errors!(:post, "/api/v1/securities/#{security.id}/isin-change", %{"isin_change" => "x"}) ==
+             %{"isin_change" => ["is invalid"]}
+
+    for {method, path, body, missing} <- [
+          {:post, "/api/v1/securities/#{security.id}/events", %{"event" => "x"},
+           ~w(date kind source_quality timing)},
+          {:put, "/api/v1/tax/parameters", %{},
+           ~w(capital_gains_tax_rate saver_allowance_joint saver_allowance_single
+              solidarity_surcharge_rate tax_year)}
+        ] do
+      errors = errors!(method, path, body)
+      assert {path, errors} == {path, Map.new(missing, &{&1, ["can't be blank"]})}
+    end
+  end
+
+  defp errors!(method, path, body) do
+    conn = api_request(method, path, body)
+    assert conn.status == 422, "#{method} #{path} #{inspect(body)}: #{conn.status}"
+    Jason.decode!(conn.resp_body)["errors"]
   end
 
   # User story (#1356):
