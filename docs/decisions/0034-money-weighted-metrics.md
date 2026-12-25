@@ -18,6 +18,9 @@ description: 'Design decision for issue #568, consolidating the 2026-07-12 desig
   - 2026-12-24, §2's period MWR: a window under a year that had days without
     money states none, and says why (#1670; see "Amendment (2026-12-24)"
     below). Owner, 2026-12-24: the recommended option.
+  - 2026-12-24, §1's flows and §3's invested capital: value that enters or
+    leaves the total for want of an exchange rate counts as money put in or
+    taken out (#1690; see the last amendment).
 
 ## Context
 
@@ -246,6 +249,48 @@ stored, so nothing is rewritten.
 **A limit.** The rule asks whether money was there, not how much. A window
 that held 5.00 until 1,000.00 came in three days before its end keeps its
 stretched MWR.
+
+## Amendment (2026-12-24): value that enters without an exchange rate is money put in (#1690)
+
+[ADR-0010](0010-ttwror-performance-series.html)'s amendment of the same day
+says which value enters or leaves the total because a currency has no exchange
+rate yet, and on which day.
+
+1. **IRR and MWR** read what enters as money put in on that day and what leaves
+   as money taken out. The external flows of §1 stay the four kinds, and the
+   net external flows stay as booked.
+2. **The invested capital** is the opening value plus the net external flows
+   plus what entered less what left (`unrated_value`). The wealth multiple is
+   the end value divided by it. The page names the third number beside the two
+   of §3 where it is not zero.
+
+**Why.** Each of these figures says what became of the money that was there.
+1,000.00 EUR and 2,000.00 CHF paid in, the franc first rated two weeks later at
+1.25 EUR, end at 3,500.00 EUR with nothing earned. Without the rule they read a
+multiple of ×3.5 beside a TTWROR of 0 %.
+
+## Amendment (2026-12-25): a period that opens below zero opens with money received (#1710)
+
+Decided on 2026-12-25 under the owner's standing word to take the recommended
+option, here the repair #1710 recommends. The paragraph on days without money
+was added while building it.
+
+**What was wrong.** An opening value above zero is the first money put in. One
+below zero was left out of the cash flows. A period that opened with an overdraft
+of 900.00, was paid 1,792.20 on its first day, 538.70 two days later and 810.00
+the day after, its last, and ended at 2,661.92 made 421.02. Its MWR read -24.1 %.
+
+**The rule.** An opening value below zero is money received on the first day, as
+one above zero is money put in. The period reads +40.0 %.
+
+**Days without money.** A period that opens below zero has no IRR either where
+more than one in twenty of its days before the last ended without money, and no
+MWR, whatever its length. *Why:* the rate of those days is the rate of the debt.
+An overdraft of 900.00 that interest takes to 950.00 in a year lost 50.00 and
+would read +5.6 %.
+
+The benchmark's plan opens with the same value and is asked about its own days.
+The invested capital counted such an opening value before, and stays.
 
 ## References
 

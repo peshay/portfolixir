@@ -1,15 +1,15 @@
 ---
 layout: docs
 title: "ADR-0051: contribution analysis — which position made how much of a period's result"
-description: "A money contribution per position over any period of the performance walk, for a portfolio, a view or every account. With three itemized remainder lines, the positions sum exactly to the period's money result. No share, no currency split and no grouping by category."
+description: "A money contribution per position over any period of the performance walk, for a portfolio, a view or every account. With four itemized remainder lines, the positions sum exactly to the period's money result. No share, no currency split and no grouping by category."
 ---
 
 # ADR-0051: contribution analysis — which position made how much of a period's result
 
 - **Status:** Accepted
 - **Date:** 2026-09-25
-- **Amended:** 2026-10-03, 2026-10-09, 2026-10-28, 2026-11-19, 2026-11-21 and
-  2026-12-03. The sections below state the rules as amended.
+- **Amended:** 2026-10-03, 2026-10-09, 2026-10-28, 2026-11-19, 2026-11-21,
+  2026-12-03 and 2026-12-24. The sections below state the rules as amended.
 - **Full text as signed:** [the record before it was shortened](https://github.com/peshay/portfolixir/blob/134fee47a/docs/decisions/0051-contribution-analysis.md)
 
 ## Context
@@ -68,7 +68,7 @@ reopens this has to state how it differs from both.
 
 ### 3. The sum and the remainder
 
-The positions plus three remainder lines sum exactly to the money result,
+The positions plus four remainder lines sum exactly to the money result,
 which is end value minus start value minus net external flows. They do not sum
 to the TTWROR. The lines are:
 
@@ -79,6 +79,10 @@ to the TTWROR. The lines are:
   a transfer between own accounts in two currencies leaves, and the difference
   between a trade's cash and its price times quantity plus costs, which can
   also arise in a single currency.
+- **Value without an exchange rate:** what entered the total less what left it
+  because a currency had no rate to the base currency yet (ADR-0010, amendment
+  of 2026-12-24). *Why:* the money result contains it, no position earned it,
+  and it is no currency gain.
 
 Deposits, removals, deliveries and the jump of a balance snapshot are external
 flows. The money result never contains them, so no line holds them.
@@ -105,11 +109,15 @@ same walk.
 - A security without quotes is valued at its last trade price. The jump when a
   new price replaces it (the basis step of ADR-0010) belongs to the
   contribution, because the money result contains it.
-- A trade in a currency without an exchange rate on its day enters the net
-  flows at the cash it moved before fees and taxes, which stay its costs.
-  *Why:* at a flow of zero, the position would be credited with its whole
-  value once a rate arrives, and the currency effect on cash would show the
-  purchase as a loss.
+- A position whose currency has no exchange rate yet has no flows. It starts
+  with the first rate: its value on that day is a flow into it, so its
+  contribution is what it made from then on. What a trade paid for it before
+  is in the line of §3, and the trade's fees and taxes are its costs. *Why:*
+  the position counts zero until then, so a flow at the cash paid would show
+  the purchase as its loss, and none at the first rate would credit it with
+  its whole value.
+- A trade priced in a currency without a rate, of a position that has a value,
+  enters the net flows at the cash it moved before fees and taxes.
 - A read of the contribution starts its walk at the baseline day (§4), not at
   the first booking, and gives the same figures as the full walk. *Why:* a
   short period over a long history would otherwise load all of it and run out
@@ -170,8 +178,8 @@ because no second figure has to agree with it.
   never a quote.
 - A cash account that held money before its currency's first rate counts zero
   and is named in the same way, also in the performance and benchmark reads.
-  The first rate then brings its whole balance into the currency effect on
-  cash.
+  The first rate then brings its whole balance into the line "Value without an
+  exchange rate". The currency effect on cash starts the day after.
 
 ### 11. The payload
 
@@ -255,6 +263,16 @@ See the first rule of §10.
 
 1. One rule for every price read in the app, stated in §10. It changes only
    what is read: it deletes and rewrites no stored close.
+
+## Amendment (2026-12-24): value without an exchange rate has its own line (#1690)
+
+1. The value that enters or leaves the total for want of an exchange rate is
+   the fourth remainder line (§3). It was part of the currency effect on cash,
+   of a position's contribution or of its flows before.
+2. A position starts with its currency's first rate (§5), and so does the
+   currency effect on a balance (§10).
+3. A position in a currency that never gets a rate contributes its fees and
+   taxes only. What its trades moved is in the line, a realized gain included.
 
 ## Consequences
 
