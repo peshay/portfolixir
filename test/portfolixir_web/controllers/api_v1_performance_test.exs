@@ -146,6 +146,8 @@ defmodule PortfolixirWeb.ApiV1PerformanceTest do
   #   multiple is null, never negative.
   # - as_of, stale, computation_basis and unvalued_cash_accounts are there for an
   #   empty portfolio too.
+  # - The basis says when a day's flows count (#1706; ADR-0010, amendment of
+  #   2026-12-25).
   test "an empty portfolio's answer has no rates and still states its basis" do
     data = api_data(path(base_world()))
 
@@ -161,11 +163,18 @@ defmodule PortfolixirWeb.ApiV1PerformanceTest do
              "input_series" => input_series,
              "window" => %{"start_date" => _, "end_date" => _},
              "reference" => nil,
-             "gaps" => gaps
+             "gaps" => gaps,
+             "assumptions" => assumptions
            } = data["computation_basis"]
 
     assert is_binary(input_series)
     assert gaps =~ "unvalued_cash_accounts"
+    assert assumptions =~ "1 + r = (V + out + L) / (V_prev + in + B + E)"
+
+    assert assumptions =~
+             "netted first; in, what comes in less what goes out and never below zero"
+
+    assert assumptions =~ "units that came in and went out on one day"
   end
 
   # User story (#563):

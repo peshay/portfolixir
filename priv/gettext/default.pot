@@ -366,7 +366,7 @@ msgstr ""
 #: lib/portfolixir_web/live/news_live.ex:429
 #: lib/portfolixir_web/live/news_live.ex:492
 #: lib/portfolixir_web/live/portfolio/contribution_table.ex:229
-#: lib/portfolixir_web/live/portfolio/stacked_chart.ex:859
+#: lib/portfolixir_web/live/portfolio/stacked_chart.ex:858
 #: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:363
 #: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:563
 #: lib/portfolixir_web/live/portfolio_accounts/merge_records.ex:392
@@ -1510,7 +1510,7 @@ msgstr ""
 #: lib/portfolixir_web/live/income_live.ex:1028
 #: lib/portfolixir_web/live/income_live.ex:1263
 #: lib/portfolixir_web/live/portfolio/stacked_chart.ex:209
-#: lib/portfolixir_web/live/portfolio/stacked_chart.ex:874
+#: lib/portfolixir_web/live/portfolio/stacked_chart.ex:873
 #: lib/portfolixir_web/live/securities_live.ex:3352
 #: lib/portfolixir_web/live/transaction_management_live.ex:3657
 #, elixir-autogen, elixir-format
@@ -1929,7 +1929,7 @@ msgstr ""
 #: lib/portfolixir_web/live/dashboard/widgets/key_figures.ex:286
 #: lib/portfolixir_web/live/dashboard/widgets/key_figures.ex:346
 #: lib/portfolixir_web/live/dashboard_live.ex:5401
-#: lib/portfolixir_web/live/portfolio/stacked_chart.ex:871
+#: lib/portfolixir_web/live/portfolio/stacked_chart.ex:870
 #: lib/portfolixir_web/live/portfolio_live.ex:1783
 #: lib/portfolixir_web/policy_rule_label.ex:30
 #, elixir-autogen
@@ -1986,8 +1986,8 @@ msgstr ""
 #: lib/portfolixir_web/live/dashboard/widgets/allocation.ex:975
 #: lib/portfolixir_web/live/dashboard/widgets/allocation_drift.ex:411
 #: lib/portfolixir_web/live/journal/row.ex:105
-#: lib/portfolixir_web/live/portfolio/stacked_chart.ex:864
-#: lib/portfolixir_web/live/portfolio/stacked_chart.ex:868
+#: lib/portfolixir_web/live/portfolio/stacked_chart.ex:863
+#: lib/portfolixir_web/live/portfolio/stacked_chart.ex:867
 #: lib/portfolixir_web/live/securities/merge_preview.ex:828
 #: lib/portfolixir_web/policy_rule_label.ex:28
 #, elixir-autogen
@@ -2027,7 +2027,7 @@ msgstr ""
 #: lib/portfolixir_web/live/dashboard/widgets/allocation.ex:1043
 #: lib/portfolixir_web/live/dashboard/widgets/allocation.ex:1827
 #: lib/portfolixir_web/live/dashboard/widgets/allocation.ex:2017
-#: lib/portfolixir_web/live/portfolio/stacked_chart.ex:872
+#: lib/portfolixir_web/live/portfolio/stacked_chart.ex:871
 #: lib/portfolixir_web/live/portfolio_live.ex:719
 #, elixir-autogen
 msgid "Unassigned"
@@ -2843,7 +2843,7 @@ msgstr ""
 msgid "no buckets (excluded)"
 msgstr ""
 
-#: lib/portfolixir_web/live/portfolio/stacked_chart.ex:1030
+#: lib/portfolixir_web/live/portfolio/stacked_chart.ex:1029
 #: lib/portfolixir_web/live/securities_live.ex:7839
 #: lib/portfolixir_web/live/securities_live.ex:7847
 #, elixir-autogen, elixir-format
@@ -15730,7 +15730,7 @@ msgstr ""
 msgid "Categories"
 msgstr ""
 
-#: lib/portfolixir_web/live/portfolio/stacked_chart.ex:954
+#: lib/portfolixir_web/live/portfolio/stacked_chart.ex:953
 #, elixir-autogen, elixir-format
 msgid "Change without deposits and withdrawals."
 msgstr ""
@@ -15778,7 +15778,7 @@ msgstr ""
 msgid "Stack"
 msgstr ""
 
-#: lib/portfolixir_web/live/portfolio/stacked_chart.ex:1034
+#: lib/portfolixir_web/live/portfolio/stacked_chart.ex:1033
 #, elixir-autogen, elixir-format
 msgid "The band with the largest change at the bottom; the legend reads like the stack, top band first."
 msgstr ""
@@ -15788,22 +15788,22 @@ msgstr ""
 msgid "The bands on %{date}, the top band first"
 msgstr ""
 
-#: lib/portfolixir_web/live/portfolio/stacked_chart.ex:1040
+#: lib/portfolixir_web/live/portfolio/stacked_chart.ex:1039
 #, elixir-autogen, elixir-format
 msgid "The largest band at the bottom; the legend reads like the stack, top band first."
 msgstr ""
 
-#: lib/portfolixir_web/live/portfolio/stacked_chart.ex:918
+#: lib/portfolixir_web/live/portfolio/stacked_chart.ex:917
 #, elixir-autogen, elixir-format
 msgid "Value by category over time"
 msgstr ""
 
-#: lib/portfolixir_web/live/portfolio/stacked_chart.ex:917
+#: lib/portfolixir_web/live/portfolio/stacked_chart.ex:916
 #, elixir-autogen, elixir-format
 msgid "Value by security over time"
 msgstr ""
 
-#: lib/portfolixir_web/live/portfolio/stacked_chart.ex:873
+#: lib/portfolixir_web/live/portfolio/stacked_chart.ex:872
 #, elixir-autogen, elixir-format
 msgctxt "stack band"
 msgid "Other"
@@ -15821,7 +15821,7 @@ msgctxt "stack column"
 msgid "Change"
 msgstr ""
 
-#: lib/portfolixir_web/live/portfolio/stacked_chart.ex:957
+#: lib/portfolixir_web/live/portfolio/stacked_chart.ex:956
 #, elixir-autogen, elixir-format
 msgid "Above eight bands the smallest merge into “Other”, which always sits on top."
 msgstr ""
@@ -15862,12 +15862,12 @@ msgstr ""
 msgid "unknown"
 msgstr ""
 
-#: lib/portfolixir_web/live/portfolio/stacked_chart.ex:877
+#: lib/portfolixir_web/live/portfolio/stacked_chart.ex:876
 #, elixir-autogen, elixir-format
 msgid "%{name} (direct)"
 msgstr ""
 
-#: lib/portfolixir_web/live/portfolio/stacked_chart.ex:963
+#: lib/portfolixir_web/live/portfolio/stacked_chart.ex:962
 #, elixir-autogen, elixir-format
 msgid "A click on a category filters the stack to it and keeps the level; the path above leads back."
 msgstr ""
@@ -15877,63 +15877,63 @@ msgstr ""
 msgid "Benchmarks are drawn in the % (TTWROR) view only — they have no value in %{currency}."
 msgstr ""
 
-#: lib/portfolixir_web/live/portfolio/stacked_chart.ex:993
+#: lib/portfolixir_web/live/portfolio/stacked_chart.ex:992
 #, elixir-autogen, elixir-format
 msgid "Cash and the unassigned rest are bands of their own."
 msgstr ""
 
-#: lib/portfolixir_web/live/portfolio/stacked_chart.ex:995
+#: lib/portfolixir_web/live/portfolio/stacked_chart.ex:994
 #, elixir-autogen, elixir-format
 msgid "Cash is a band of its own."
 msgstr ""
 
-#: lib/portfolixir_web/live/portfolio/stacked_chart.ex:1001
+#: lib/portfolixir_web/live/portfolio/stacked_chart.ex:1000
 #, elixir-autogen, elixir-format
 msgid "Each sub-category over its whole subtree, “%{name} (direct)” the securities filed in “%{name}” itself; no cash, no unassigned rest."
 msgstr ""
 
-#: lib/portfolixir_web/live/portfolio/stacked_chart.ex:1007
+#: lib/portfolixir_web/live/portfolio/stacked_chart.ex:1006
 #, elixir-autogen, elixir-format
 msgid "Each sub-category over its whole subtree; no cash, no unassigned rest."
 msgstr ""
 
-#: lib/portfolixir_web/live/portfolio/stacked_chart.ex:950
+#: lib/portfolixir_web/live/portfolio/stacked_chart.ex:949
 #, elixir-autogen, elixir-format
 msgid "Market value at each day's close, in %{currency}."
 msgstr ""
 
-#: lib/portfolixir_web/live/portfolio/stacked_chart.ex:924
+#: lib/portfolixir_web/live/portfolio/stacked_chart.ex:923
 #, elixir-autogen, elixir-format
 msgid "Market value of what “%{tree}” files nowhere"
 msgstr ""
 
-#: lib/portfolixir_web/live/portfolio/stacked_chart.ex:934
-#: lib/portfolixir_web/live/portfolio/stacked_chart.ex:938
+#: lib/portfolixir_web/live/portfolio/stacked_chart.ex:933
+#: lib/portfolixir_web/live/portfolio/stacked_chart.ex:937
 #, elixir-autogen, elixir-format
 msgid "Market value of “%{category}”"
 msgstr ""
 
-#: lib/portfolixir_web/live/portfolio/stacked_chart.ex:933
+#: lib/portfolixir_web/live/portfolio/stacked_chart.ex:932
 #, elixir-autogen, elixir-format
 msgid "Market value of “%{category}” by sub-category"
 msgstr ""
 
-#: lib/portfolixir_web/live/portfolio/stacked_chart.ex:941
+#: lib/portfolixir_web/live/portfolio/stacked_chart.ex:940
 #, elixir-autogen, elixir-format
 msgid "Market value per category of “%{tree}”"
 msgstr ""
 
-#: lib/portfolixir_web/live/portfolio/stacked_chart.ex:943
+#: lib/portfolixir_web/live/portfolio/stacked_chart.ex:942
 #, elixir-autogen, elixir-format
 msgid "Market value per security and the cash"
 msgstr ""
 
-#: lib/portfolixir_web/live/portfolio/stacked_chart.ex:929
+#: lib/portfolixir_web/live/portfolio/stacked_chart.ex:928
 #, elixir-autogen, elixir-format
 msgid "Market value per security of “%{category}”"
 msgstr ""
 
-#: lib/portfolixir_web/live/portfolio/stacked_chart.ex:1015
+#: lib/portfolixir_web/live/portfolio/stacked_chart.ex:1014
 #, elixir-autogen, elixir-format
 msgid "Without cash and the unassigned rest; the bands add up to the filter's band."
 msgstr ""
@@ -15943,17 +15943,17 @@ msgstr ""
 msgid "The period asked for does not fit the data, so 1 year is shown."
 msgstr ""
 
-#: lib/portfolixir_web/live/portfolio/stacked_chart.ex:988
+#: lib/portfolixir_web/live/portfolio/stacked_chart.ex:987
 #, elixir-autogen, elixir-format
 msgid "In the privacy mode the axis has no labels: the bands’ total is above zero on no day of the window."
 msgstr ""
 
-#: lib/portfolixir_web/live/portfolio/stacked_chart.ex:981
+#: lib/portfolixir_web/live/portfolio/stacked_chart.ex:980
 #, elixir-autogen, elixir-format
 msgid "In the privacy mode the axis reads in percent of the bands’ total on %{date}, the first day it is above zero (100 %); the picture is the same."
 msgstr ""
 
-#: lib/portfolixir_web/live/portfolio/stacked_chart.ex:975
+#: lib/portfolixir_web/live/portfolio/stacked_chart.ex:974
 #, elixir-autogen, elixir-format
 msgid "In the privacy mode the axis reads in percent of the bands’ total on the window’s first day (100 %); the picture is the same."
 msgstr ""
@@ -16050,12 +16050,12 @@ msgstr ""
 msgid "TTWROR per security over time"
 msgstr ""
 
-#: lib/portfolixir_web/live/portfolio/stacked_chart.ex:717
+#: lib/portfolixir_web/live/portfolio/stacked_chart.ex:716
 #, elixir-autogen, elixir-format
 msgid "The bold line is the view's own TTWROR."
 msgstr ""
 
-#: lib/portfolixir_web/live/portfolio/stacked_chart.ex:720
+#: lib/portfolixir_web/live/portfolio/stacked_chart.ex:719
 #, elixir-autogen, elixir-format
 msgid "The bold line is “%{name}”, the filter's."
 msgstr ""
@@ -16085,12 +16085,7 @@ msgstr ""
 msgid "A day on which a band opens at or below zero, a short, adds no return: its line waits until the band is above zero again."
 msgstr ""
 
-#: lib/portfolixir_web/live/portfolio/stacked_chart.ex:708
-#, elixir-autogen, elixir-format
-msgid "The view's line counts every flow at the day's start; the bands count an outflow at the day's end, so a band that holds the whole view can differ from it on a day with a sale."
-msgstr ""
-
-#: lib/portfolixir_web/live/portfolio/stacked_chart.ex:865
+#: lib/portfolixir_web/live/portfolio/stacked_chart.ex:864
 #, elixir-autogen, elixir-format
 msgid "Subcategory"
 msgstr ""
@@ -20767,7 +20762,7 @@ msgstr ""
 msgid "The course is the cumulative TTWROR from %{from} to %{to}, day by day from zero, as Wealth's chart reads it in %; the end value and the net inflows in %{currency}."
 msgstr ""
 
-#: lib/portfolixir_web/live/portfolio/stacked_chart.ex:959
+#: lib/portfolixir_web/live/portfolio/stacked_chart.ex:958
 #, elixir-autogen, elixir-format
 msgid "Below zero a band is drawn under the zero line, its edge at its foot; a band that changes sign sits next to it."
 msgstr ""
@@ -21421,4 +21416,9 @@ msgstr ""
 #: lib/portfolixir_web/live/portfolio_live.ex:1975
 #, elixir-autogen, elixir-format
 msgid "without an exchange rate"
+msgstr ""
+
+#: lib/portfolixir_web/live/portfolio/stacked_chart.ex:707
+#, elixir-autogen, elixir-format
+msgid "The view's line counts its flows the same way. It also contains the fees and taxes of trades, which no band's line does."
 msgstr ""

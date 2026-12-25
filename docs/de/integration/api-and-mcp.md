@@ -4361,7 +4361,17 @@ Beispiel-Payloads für Konten:
   jedem Tag, zu den Kursen jenes Tages umgerechnet, plus Cash), externe Flüsse —
   Einzahlungen, Entnahmen, Lieferungen und Saldo-Snapshot-Sprünge — werden
   neutralisiert, und tägliche Renditen werden geometrisch verkettet (siehe
-  ADR-0010). Optionale Query-Parameter: `period` (ein Schlüssel des
+  ADR-0010). Geld, das hereinkommt, zählt zu Beginn des Tages, Geld, das
+  hinausgeht, an seinem Ende, die Flüsse des Tages zuerst verrechnet:
+  `1 + r = (V + out) / (V_vor + in)` (#1706, Ergänzung zu ADR-0010 vom
+  2026-12-25). Am selben Tag gekaufte und verkaufte Stücke haben keinen Kauf
+  des Tages bezahlt und zählen darum als Geld, das hereinkommt, und als Geld,
+  das hinausgeht; die vor dem Tag gehaltenen Stücke gelten als zuerst verkauft.
+  Zwei Depots des Umfangs, zwischen denen ein Wertpapier an diesem Tag
+  übertragen wurde, zählen dafür als eines.
+  Eine Ansicht mit einem Depot ohne sein Verrechnungskonto liest
+  einen Verkauf darum nach dem, was die Aktien verdient haben: Zehn Aktien,
+  gehalten zu 100 und alle zu 90 verkauft, ergeben `ttwror` `"-0.1"`. Optionale Query-Parameter: `period` (ein Schlüssel des
   Zeitraum-Vokabulars oben — Standard `max`; ein unbekannter Schlüssel oder
   ein Quartal oder Jahr, das noch nicht begonnen hat, liefert
   `422 Unprocessable Entity`),
@@ -4439,7 +4449,8 @@ Beispiel-Payloads für Konten:
   bedeutet also aktuell gegenüber dem Ledger. Die Antwort nennt außerdem die
   **Berechnungsbasis** der Metrik (`computation_basis`): Eingangsreihe,
   wirksames Fenster, Referenzreihe (`null` — TTWROR/IRR haben keine), den
-  Umgang mit Lücken und in `assumptions`, was `result` ist. Ein
+  Umgang mit Lücken und in `assumptions`, wie die Rendite eines Tages seine
+  Flüsse zählt und was `result` ist. Ein
   Verrechnungskonto in einer Fremdwährung zählt an
   jedem Tag null, an dem es Geld hält, während seine Währung keinen Kurspfad
   zur Basiswährung hat, und am Tag des ersten Kurses kommt sein ganzer Saldo
@@ -4695,10 +4706,9 @@ Beispiel-Payloads für Konten:
   eigene zeitgewichtete Rendite im Fenster, nicht gestapelt, denn Renditen
   addieren sich nicht. Seine Flüsse sind die Nettoflüsse seiner Wertpapiere
   aus ADR-0051 je Tag (Käufe, Verkäufe, Ein- und Auslieferungen,
-  Grenzflüsse; die einer Gruppe die Summe ihrer Mitglieder); der
-  Nettofluss des Tages zählt zu Tagesbeginn, wenn er ein Zufluss ist,
-  `1 + r = V / (V_vor + F + B)`, und zu Tagesende, wenn ein Abfluss,
-  `1 + r = (V − F) / (V_vor + B)`, `B` der Basissprung des Tages aus
+  Grenzflüsse; die einer Gruppe die Summe ihrer Mitglieder); die Flüsse des
+  Tages werden wie in der Performance-Abfrage verrechnet und gezählt,
+  `1 + r = (V + out) / (V_vor + in + B)`, `B` der Basissprung des Tages aus
   Handelspreisen wie im Walk, und ein Tag ohne positive Basis trägt keine
   Rendite bei. Ein Band mit Wert zum Schluss des Tages vor dem Fenster
   verkettet ab dort, wie die Linie der Ansicht; sonst beginnt seine Linie
@@ -4716,8 +4726,12 @@ Beispiel-Payloads für Konten:
   `ttwror` (ihr letzter Punkt); `sort=change` ordnet die Linien nach
   `ttwror`. `parent` ist die Linie eine Ebene darüber: ohne `category_id`
   die TTWROR der Ansicht selbst (genau die Reihe `cumulative_ttwror` der
-  Performance-Abfrage), mit ihr das Band des Filters; `null` bei
-  `scale=value`. `computation_basis` nennt `flows`, `start_rule` und
+  Performance-Abfrage), mit ihr das Band des Filters. Die Linie der Ansicht
+  zählt die Flüsse eines Tages wie die Bänder. Ein Band, das die ganze
+  Ansicht hält, kann von ihr um die Gebühren und Steuern von Trades abweichen,
+  die in der Linie der Ansicht stehen und in keiner eines Bandes, und um den
+  ersten Tag des Bandes mit Wert, seine 0 %; `computation_basis.reference`
+  sagt es. `null` bei `scale=value`. `computation_basis` nennt `flows`, `start_rule` und
   `selection_rule` statt `merge_rule`. Ein unbekanntes `level`, `sort`
   oder `scale`, eine fehlerhafte oder unbekannte `classification_id` oder `category_id`
   (alles außer einer ID oder genau `unclassified`) oder eine Kategorie eines
@@ -5482,7 +5496,7 @@ Beispiel-Payloads für Konten:
   Steuern gerechnet ist. Die Antwort trägt deshalb zusätzlich
   `real_ttwror_before_costs` (derselbe Lauf, in dem die Gebühren und Steuern
   der **Handelsgeschäfte** des Zeitfensters als externe Flüsse gewertet
-  werden — eigenständige Gebühren- und Steuerbuchungen und die Quellensteuer
+  werden, die am Tagesende abgehen — eigenständige Gebühren- und Steuerbuchungen und die Quellensteuer
   auf Dividenden bleiben bewusst in der Rendite, weil der eingefrorene Halter
   sie ebenso gezahlt hätte), `transaction_costs` (deren Summe in der
   Basiswährung) und `cost_recovery` mit `state`: `recovered`,

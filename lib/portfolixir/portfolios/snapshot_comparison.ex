@@ -409,10 +409,9 @@ defmodule Portfolixir.Portfolios.SnapshotComparison do
 
   # Two chains over ONE walk (ADR-0027 amendment §2, issue #708). The net chain
   # is unchanged. The pre-cost chain is the same series with the day's trade
-  # fees and taxes reclassified as an external OUTFLOW: subtracting them from
-  # the day's performance base is what "this money left for a non-performance
-  # reason" means in a time-weighted return, and it is why the pre-cost figure
-  # is the higher one whenever costs were paid.
+  # fees and taxes reclassified as an external OUTFLOW: money that left for a
+  # non-performance reason, which is why the pre-cost figure is the higher one
+  # whenever costs were paid.
   #
   # There is deliberately no second engine and no stored figure: both chains
   # read the same `daily` points, so the two can never disagree about anything
@@ -438,16 +437,16 @@ defmodule Portfolixir.Portfolios.SnapshotComparison do
     }
   end
 
-  # `Performance.day_factor/2` divides by `prev`, the day's flow and what else
-  # the day starts from. An external outflow of `cost` shrinks the base the day's return is measured against,
-  # exactly as a withdrawal does — the value already fell by the fee, and this
-  # says the fall was money leaving rather than a loss.
+  # The value already fell by the cost. Taking the cost out of the day's flow,
+  # exactly as a withdrawal, says the fall was money leaving rather than a loss:
+  # it is netted with the day's other flows and counts at the day's end where
+  # more leaves than comes in (ADR-0010, amendment of 2026-12-25, #1706). A sale
+  # of units that came in the same day brought its own costs less, so they are
+  # added to what it brought.
   defp pre_cost_day_factor(point, prev, cost) do
-    if Decimal.equal?(cost, @zero) do
-      Performance.day_factor(point, prev)
-    else
-      Performance.day_factor(point, Decimal.sub(prev, cost))
-    end
+    flow = Decimal.sub(point.flow, cost)
+    round_trip = Decimal.add(point.round_trip, point.round_trip_costs)
+    Performance.day_factor(%{point | flow: flow, round_trip: round_trip}, prev)
   end
 
   # -- assembling the result ---------------------------------------------------

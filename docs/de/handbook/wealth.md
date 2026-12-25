@@ -468,6 +468,20 @@ verkettet. Das Ergebnis misst, wie gut die **Investitionen** abgeschnitten haben
 unabhängig davon, wann Geld bewegt wurde — Dividenden, Zinsen, Gebühren und
 Steuern zählen als Teil der Rendite.
 
+**Geld, das hereinkommt, zählt zu Beginn des Tages, Geld, das hinausgeht, an
+seinem Ende** (Issue #1706). Was hinausgeht, war da, während sich die Kurse
+bewegten. In einer Ansicht mit einem Depot ohne sein Verrechnungskonto ist ein
+Verkauf Geld, das hinausgeht, und ein Kauf Geld, das hereinkommt. Zehn Aktien,
+gehalten zu 100,00 und alle zu 90,00 verkauft, zeigen dort -10 %, wie in einem
+Portfolio, das sonst nichts hält. Die Flüsse eines Tages werden zuerst
+verrechnet: Kauft die Ansicht von diesem Erlös am selben Tag andere Aktien, kam
+kein Geld herein und keines ging hinaus. Aktien, die am selben Tag gekauft und
+wieder verkauft werden, können keinen Kauf dieses Tages bezahlt haben. Sie
+zählen als Geld, das hereinkam und hinausging: Für 1.000,00 gekaufte und für
+900,00 verkaufte Aktien zeigen -10 % in einer Ansicht, die sonst nichts hält,
+auch wenn sie dazwischen in ein anderes Depot der Ansicht übertragen wurden.
+Hielt das Depot schon vorher welche, gelten diese als zuerst verkauft.
+
 **Positionen ohne Kurshistorie** werden mit ihrem eigenen letzten Handelspreis
 bewertet (derselbe Rückfall, den die Datenqualitäts-Karte auflistet). Eine
 solche Position liegt zwischen zwei Trades flach, und an dem Tag, an dem ein
@@ -731,10 +745,10 @@ zählt zu Tagesbeginn, ein Abfluss am Tagesende), und Dividenden und Zinsen
 sind kein Fluss und in keiner Linie, eine Linie ist also die Rendite des
 Marktwerts ihres Bandes. Die **fette** Linie ist die TTWROR der Ansicht
 selbst, die Zahl über dem Diagramm, oder mit Filter die Linie der
-gefilterten Kategorie. Die Linie der Ansicht zählt jeden Fluss zu
-Tagesbeginn, die Bänder einen Verkauf am Tagesende, sodass ein Band, das
-die ganze Ansicht hält, an einem Tag mit einem Verkauf von der fetten Linie
-abweichen kann. Ein Band, das erst im Zeitraum Wert bekommt, etwa
+gefilterten Kategorie. Die Linie der Ansicht zählt ihre Flüsse ebenso. In
+ihr stehen auch die Gebühren und Steuern von Trades, die in keiner Linie
+eines Bandes stehen, sodass ein Band, das die ganze Ansicht hält, um sie von
+der fetten Linie abweichen kann. Ein Band, das erst im Zeitraum Wert bekommt, etwa
 durch den ersten Kauf in einer neuen Kategorie, beginnt an diesem Tag bei
 0 %, markiert durch einen Punkt, und seine Legendenzeile sagt, ab wann. Ein
 Tag, an dem ein Band bei null oder darunter beginnt, etwa ein im Zeitraum
@@ -1282,8 +1296,8 @@ Wenn Handelsgeschäfte tatsächlich etwas gekostet haben, erscheinen daher drei
 weitere Kennzahlen gemeinsam:
 
 - **Echte TTWROR vor Transaktionskosten** — derselbe Tageslauf, bei dem die
-  Handelsgebühren und -steuern des Zeitfensters als abfließendes Geld statt
-  als Verlust gewertet werden;
+  Handelsgebühren und -steuern des Zeitfensters als Geld, das am Ende des
+  Tages hinausgeht, statt als Verlust gewertet werden;
 - **Transaktionskosten** — deren Summe in der Basiswährung;
 - **Wieder eingespielt?** — *Ja*, wenn die echte Rendite bereits vor der
   eingefrorenen liegt; *Noch nicht*, mit dem verbleibenden Abstand, wenn sie

@@ -170,6 +170,8 @@ defmodule Portfolixir.Portfolios.Performance.UnratedValueTest do
   # - A split on or before the day of the first rate changes nothing.
   # - A dividend credited in euros is return, one credited in the currency
   #   without a rate enters with the balance.
+  # - Money paid in on the day it leaves for such a currency is not netted with
+  #   it (#1706): the day reads as it would with a rate.
   test "value enters and leaves the total for want of a rate without being a return" do
     rates!()
 
@@ -210,6 +212,16 @@ defmodule Portfolixir.Portfolios.Performance.UnratedValueTest do
          world = base_world()
          deposit!(world, "400", @first)
          buy_for_euros!(world, share)
+         put_quote!(share, @rated, "125")
+         world
+       end},
+      # 1,010 held and 400 left, of 1,000 and 400.
+      {"400 EUR paid in and spent so on a day that earns 10", {"0.007143", "10", "0"},
+       fn ->
+         share = share!()
+         world = euros_into_shares!(share)
+         deposit!(world, "400", @bought)
+         book_cash!(world, "interest", "10", @bought)
          put_quote!(share, @rated, "125")
          world
        end},
@@ -464,7 +476,8 @@ defmodule Portfolixir.Portfolios.Performance.UnratedValueTest do
   # Acceptance criteria, each a row with the TTWROR, the money result and
   # `unrated_value`:
   # - Interest and a dividend credited on the day are return, on what entered;
-  #   a deposit and a removal of the day are flows.
+  #   a deposit and a removal of the day are flows, and no flow is netted with
+  #   what entered (#1706): the day reads as with a rate all along.
   # - Shares sold on the day at its close enter first and make nothing.
   # - Shares bought with crowns that have a rate leave with the crowns, and
   #   enter with their own currency's first rate.
@@ -498,6 +511,14 @@ defmodule Portfolixir.Portfolios.Performance.UnratedValueTest do
        fn -> beside_euros.("USD", dollars.("deposit", "500")) end},
       {"a removal of 500 USD", {"0", "800", "800"},
        fn -> beside_euros.("USD", dollars.("removal", "500")) end},
+      # 1,010 held and 800 out, of 1,000 and the 800 that entered.
+      {"a removal of all 1,000 USD, beside 10 EUR of interest", {"0.005556", "810", "800"},
+       fn ->
+         beside_euros.("USD", fn world, account ->
+           book_cash!(world, "interest", "10", @rated)
+           book_cash!(account, "removal", "1000", @rated, currency_code: "USD")
+         end)
+       end},
       # 8 on 600 and 480.
       {"a dividend of 10 USD on shares worth 480", {"0.007407", "88", "80"},
        fn ->

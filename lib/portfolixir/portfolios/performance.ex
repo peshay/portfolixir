@@ -11,9 +11,16 @@ defmodule Portfolixir.Portfolios.Performance do
   result measures the investments themselves, independent of when money was
   added or taken out. Daily returns chain geometrically:
 
-      TTWROR = ∏(1 + r_d) − 1   with   r_d = V_d / (V_{d−1} + F_d) − 1
+      TTWROR = ∏(1 + r_d) − 1   with   r_d = (V_d + out_d) / (V_{d−1} + in_d) − 1
 
-  where `F_d` is the day's net external flow, assumed at the start of the day.
+  Money that comes in counts at the start of the day, money that goes out at
+  its end (ADR-0010, amendment of 2026-12-25, #1706). The day's external flows
+  are netted first, because what a sale brings and a purchase spends on the
+  same day was at work once; but units that came in and go out on one day paid
+  for no purchase of it, so what they brought stays on both sides:
+  `in_d = max(0, F_d + R_d)` and `out_d = in_d − F_d`, with the net flow `F_d`
+  and `R_d`, a point's `round_trip`, what went out for such units (its
+  `round_trip_costs` are the trade fees and taxes that lowered it).
   Dividends, interest, fees and taxes are internal (they are return); buys,
   sells and transfers between own accounts only move money around inside the
   portfolio. What each booking kind does — and whether it is external — comes
@@ -26,7 +33,7 @@ defmodule Portfolixir.Portfolios.Performance do
   counts zero in the day's value until the first rate comes. What crosses the
   edge between the two is neither a gain nor a loss:
 
-      r_d = (V_d + L_d) / (V_{d−1} + F_d + B_d + E_d) − 1
+      r_d = (V_d + out_d + L_d) / (V_{d−1} + in_d + B_d + E_d) − 1
 
   `E_d` is what entered on the day, at its start: a balance and a position
   carried into the day in a currency that has its first rate path today, at
@@ -52,7 +59,7 @@ defmodule Portfolixir.Portfolios.Performance do
       errors (e.g. a `0219-03-07` typo in an import); their effects are
       applied on the first plausible day instead of walking centuries of
       empty days, and the dates are reported as `suspect_dates`.
-    * A day whose return base (`V_{d−1} + F_d`) is zero or negative
+    * A day whose return base (`V_{d−1} + in_d`) is zero or negative
       contributes no return.
     * A **trade-price basis step** is neutralised like a flow (issue #545).
       A position held at its own last trade price sits flat between trades;
@@ -62,7 +69,7 @@ defmodule Portfolixir.Portfolios.Performance do
       so the day carries a `basis` component that enters the return base next
       to the flow:
 
-          r_d = V_d / (V_{d−1} + F_d + B_d) − 1
+          r_d = (V_d + out_d) / (V_{d−1} + in_d + B_d) − 1
 
       `B_d` applies to a security that is **unmeasured** coming into the day
       (no quote has ever landed on an earlier day) and covers every unit that
@@ -104,6 +111,7 @@ defmodule Portfolixir.Portfolios.Performance do
   alias Portfolixir.Derived
   alias Portfolixir.Fx
   alias Portfolixir.Ledger
+  alias Portfolixir.Ledger.Positions
   alias Portfolixir.Ledger.PriceOnDay
   alias Portfolixir.Ledger.Projection
   alias Portfolixir.Portfolios
@@ -153,8 +161,9 @@ defmodule Portfolixir.Portfolios.Performance do
   @doc """
   The expensive, period-independent part: one full daily walk.
 
-  Returns a map with the raw `daily` series (`%{date, value, flow, basis}`,
-  and `unrated` on a day on which value entered or left for want of a rate),
+  Returns a map with the raw `daily` series (`%{date, value, flow, round_trip,
+  round_trip_costs, basis, trade_costs}`, and `unrated` on a day on which value
+  entered or left for want of a rate),
   `first_date`/`today`, the base currency, and `suspect_dates` (dates of
   bookings older than #{inspect(@earliest_plausible)}, applied on the first
   plausible day). Feed it to `summarise/2` once per period.
@@ -588,6 +597,7 @@ defmodule Portfolixir.Portfolios.Performance do
     zero = %{
       value: @zero,
       flow: @zero,
+      round_trip: @zero,
       basis: @zero,
       trade_costs: @zero,
       unvalued_cash: %{},
@@ -601,6 +611,7 @@ defmodule Portfolixir.Portfolios.Performance do
         date: date,
         value: slice.value,
         flow: slice.flow,
+        round_trip: slice.round_trip,
         basis: slice.basis,
         trade_costs: slice.trade_costs
       }
@@ -617,6 +628,7 @@ defmodule Portfolixir.Portfolios.Performance do
     %{
       value: point.value,
       flow: point.flow,
+      round_trip: point.round_trip,
       basis: basis_of(point),
       trade_costs: trade_costs_of(point),
       unvalued_cash: unvalued_cash_of(point),
@@ -628,6 +640,7 @@ defmodule Portfolixir.Portfolios.Performance do
     %{
       value: Decimal.add(slice.value, point.value),
       flow: Decimal.add(slice.flow, point.flow),
+      round_trip: Decimal.add(slice.round_trip, point.round_trip),
       basis: Decimal.add(slice.basis, basis_of(point)),
       trade_costs: Decimal.add(slice.trade_costs, trade_costs_of(point)),
       unvalued_cash: Map.merge(slice.unvalued_cash, unvalued_cash_of(point)),
@@ -890,7 +903,18 @@ defmodule Portfolixir.Portfolios.Performance do
           "irr and mwr never read at or below -1: " <>
           "a rate that rounds there reads -0.999999, the solver's floor",
       assumptions:
-        "result = end_value − start_value − net_external_flows over the window, in the " <>
+        "ttwror chains the window's days, 1 + r = (V + out + L) / (V_prev + in + B + E): " <>
+          "the day's external flows are netted first; in, what comes in less what goes " <>
+          "out and never below zero, counts at the start of the day, and out, the rest of " <>
+          "what goes out, at its end, so a sale whose money leaves a view is measured " <>
+          "against what the shares were worth before it; units that came in and went out " <>
+          "on one day, per depot those beyond what it held at the open, paid for no " <>
+          "purchase of it, so what they brought is not taken off in (depots between " <>
+          "which the security was transferred that day count as one); B is " <>
+          "the day's trade-price basis step, E and L what entered and what left for want " <>
+          "of an exchange rate; a day whose base is zero or below adds no return " <>
+          "(ADR-0010, amendment of 2026-12-25). " <>
+          "result = end_value − start_value − net_external_flows over the window, in the " <>
           "base currency: the money result beside the TTWROR, in which a deposit or a " <>
           "removal never reads as performance; it contains unrated_value, and " <>
           "invested_capital = start_value + net_external_flows + unrated_value; " <>
@@ -1033,6 +1057,7 @@ defmodule Portfolixir.Portfolios.Performance do
       base: base,
       currencies: currencies,
       scope: scope,
+      round_trips: round_trips(by_day, scope),
       pricing: init_pricing(transactions, walk_start, from, held_until(by_day, scope)),
       fx: init_fx(transactions, currencies, base, from)
     }
@@ -1096,6 +1121,61 @@ defmodule Portfolixir.Portfolios.Performance do
     end)
   end
 
+  # Of the units that go out of a depot on a day, the share that came in the same
+  # day: those beyond what the depot held at the day's open, at most as many as
+  # came in (ADR-0010, amendment of 2026-12-25). The ledger keeps no time of day,
+  # so the day's sales share them alike. A split is no such move, and neither is
+  # a transfer with both depots in the scope: these two count as one that day.
+  defp round_trips(by_day, scope) do
+    for {day, txs} <- by_day,
+        legs = Enum.map(txs, &quantity_legs(&1, scope)),
+        joined = joined_depots(legs),
+        moves = for([{{depot, id, delta}, _}] <- legs, do: {{depot, id}, delta}),
+        {keys, deltas} <- Enum.group_by(moves, &as_one(joined, elem(&1, 0)), &elem(&1, 1)),
+        {[_ | _] = out, [_ | _] = came} <- [Enum.split_with(deltas, &Decimal.negative?/1)],
+        gone = Decimal.negate(sum(out)),
+        beyond = Decimal.sub(gone, Decimal.min(gone, held_at_open(by_day, day, keys))),
+        key <- keys,
+        into: %{},
+        do: {{day, key}, beyond |> Decimal.min(sum(came)) |> Decimal.div(gone)}
+  end
+
+  # `{depot, security}` of the day's transfers inside the scope, each with all
+  # those the transfers join it to.
+  defp joined_depots(legs) do
+    for [{{from, id, _}, _}, {{to, id, _}, _}] <- legs, reduce: %{} do
+      joined ->
+        keys = Enum.uniq(as_one(joined, {from, id}) ++ as_one(joined, {to, id}))
+        for key <- keys, into: joined, do: {key, keys}
+    end
+  end
+
+  defp as_one(joined, key), do: Map.get(joined, key, [key])
+
+  defp held_at_open(by_day, day, [{_depot, security_id} | _] = keys) do
+    held =
+      for {on, txs} <- by_day,
+          tx <- txs,
+          tx.security_id == security_id,
+          Date.before?(on, day) or (on == day and tx.type == "split"),
+          do: tx
+
+    held |> Positions.calculate() |> Map.take(keys) |> Map.values() |> sum() |> Decimal.max(@zero)
+  end
+
+  # What a booking's outflow brought for units that came in the same day, and the
+  # fees and taxes of a trade that lowered it.
+  defp round_trip(tx, flow, context) do
+    key = {context.day, {tx.securities_account_id, tx.security_id}}
+    share = if Decimal.negative?(flow), do: Map.get(context.round_trips, key)
+
+    if share,
+      do:
+        {flow |> Decimal.negate() |> Decimal.mult(share),
+         Decimal.mult(trade_cost(tx, context) || @zero, share)},
+      else: {@zero, @zero}
+  end
+
   # One booking's effect on the walk's quantities and cash, exactly as
   # `apply_transaction/3` applies it in its scope, without the flow.
   defp apply_legs(tx, state, scope) do
@@ -1134,7 +1214,10 @@ defmodule Portfolixir.Portfolios.Performance do
     # The quantities held *before* the day's bookings: the sleeve a basis step
     # restates. Captured here because `apply_transactions/3` mutates them.
     opening = state.qty
-    {closing, flow, booked, legs} = apply_transactions(day_txs, state, context)
+
+    {closing, {flow, {trip, trip_costs}}, booked, legs} =
+      apply_transactions(day_txs, state, context)
+
     value = portfolio_value(closing, context)
     carried = carried_crossings(state, legs, context, yesterday)
     steps = rated_steps(steps, carried, context)
@@ -1145,6 +1228,8 @@ defmodule Portfolixir.Portfolios.Performance do
         date: day,
         value: value,
         flow: flow,
+        round_trip: trip,
+        round_trip_costs: trip_costs,
         basis: basis,
         trade_costs: trade_costs(day_txs, context)
       }
@@ -1429,22 +1514,27 @@ defmodule Portfolixir.Portfolios.Performance do
     Enum.sort_by(transactions, &{Projection.intra_day_order(&1), &1.id})
   end
 
-  # Returns the day's state, its net external flow, what its bookings moved to
-  # or from a currency without a rate (`crossing/4`) and the day's quantity legs
-  # per security, **in replay order**. The trade-price basis step (issue #545)
-  # needs the individual legs, not their net: a day can carry several trades at
-  # different prices, and what a leg did with the quantity it moved — paid cash
-  # for it, delivered it out, netted it against the same day's own purchase —
-  # decides whether its re-pricing is return or basis.
+  # Returns the day's state, its net external flow with the part of what went
+  # out that is for units that came in the same day (`round_trip/3`), what its
+  # bookings moved to or from a currency without a rate (`crossing/4`) and the
+  # day's quantity legs per security, **in replay order**. The trade-price basis
+  # step (issue #545) needs the individual legs, not their net: a day can carry
+  # several trades at different prices, and what a leg did with the quantity it
+  # moved — paid cash for it, delivered it out, netted it against the same day's
+  # own purchase — decides whether its re-pricing is return or basis.
   defp apply_transactions(transactions, state, context) do
-    {state, flow, crossed, legs} =
-      Enum.reduce(transactions, {state, @zero, Unrated.none(), %{}}, fn
-        tx, {state, flow, crossed, legs} ->
+    {state, flows, crossed, legs} =
+      Enum.reduce(transactions, {state, {@zero, {@zero, @zero}}, Unrated.none(), %{}}, fn
+        tx, {state, {flow, {trip, trip_costs}}, crossed, legs} ->
           {state, tx_flow, crossing, tx_legs} = apply_transaction(tx, state, context)
-          {state, Decimal.add(flow, tx_flow), cross(crossed, crossing), merge_legs(legs, tx_legs)}
+          {brought, costs} = round_trip(tx, tx_flow, context)
+          trips = {Decimal.add(trip, brought), Decimal.add(trip_costs, costs)}
+
+          {state, {Decimal.add(flow, tx_flow), trips}, cross(crossed, crossing),
+           merge_legs(legs, tx_legs)}
       end)
 
-    {state, flow, crossed,
+    {state, flows, crossed,
      Map.new(legs, fn {security_id, booked} -> {security_id, Enum.reverse(booked)} end)}
   end
 
@@ -2507,15 +2597,17 @@ defmodule Portfolixir.Portfolios.Performance do
   @doc """
   One day's return factor `1 + r_d` against the previous day's value.
 
-  `r_d = (V_d + L_d) / (V_{d−1} + F_d + B_d + E_d) − 1`, with the day's
-  external flow `F_d`, its trade-price basis step `B_d` (issue #545) and what
-  entered with an exchange rate `E_d` assumed at the start of the day, and
-  what left for want of one `L_d` at its end (#1690). A day whose base is zero
-  or negative (nothing meaningfully invested) contributes no return — a
-  near-zero base would otherwise explode the chain.
+  `r_d = (V_d + out_d + L_d) / (V_{d−1} + in_d + B_d + E_d) − 1`. At the
+  start of the day stand what came in after the day's flows are netted (`in_d`),
+  the trade-price basis step `B_d` (issue #545) and what entered with an
+  exchange rate `E_d`; at its end what went out after they are (`out_d`, #1706)
+  and what left for want of a rate `L_d` (#1690). A day whose
+  base is zero or negative (nothing meaningfully invested) contributes no
+  return — a near-zero base would otherwise explode the chain.
 
-  Public so every chaining caller shares one definition; `SnapshotComparison`
-  chains the same daily points from the as-of date.
+  Public so every chaining caller shares one definition: `SnapshotComparison`
+  chains the same daily points from the as-of date, `Performance.Bands` the
+  points of each band.
   """
   def day_factor(point, prev) do
     case return_factor(point, prev) do
@@ -2535,8 +2627,13 @@ defmodule Portfolixir.Portfolios.Performance do
   """
   @spec return_factor(map(), Decimal.t()) :: {:ok, Decimal.t()} | :no_return
   def return_factor(point, prev) do
-    base = prev |> Decimal.add(point.flow) |> Decimal.add(basis_of(point))
-    {base, worth} = with_unrated(point, base)
+    {came_in, went_out} = netted(point)
+    {entered, left} = unrated_of(point)
+
+    base =
+      prev |> Decimal.add(came_in) |> Decimal.add(basis_of(point)) |> Decimal.add(entered)
+
+    worth = point.value |> Decimal.add(went_out) |> Decimal.add(left)
 
     if Decimal.compare(base, @zero) == :gt do
       {:ok, Decimal.div(worth, base)}
@@ -2545,10 +2642,17 @@ defmodule Portfolixir.Portfolios.Performance do
     end
   end
 
-  defp with_unrated(%{unrated: %{entered: entered, left: left}} = point, base),
-    do: {Decimal.add(base, entered), Decimal.add(point.value, left)}
+  # What came in and what went out, netted: units that came in and went out on
+  # the day paid for no purchase, so what they brought stays on both sides.
+  defp netted(%{flow: flow} = point) do
+    came_in = flow |> Decimal.add(round_trip_of(point)) |> Decimal.max(@zero)
+    {came_in, Decimal.sub(came_in, flow)}
+  end
 
-  defp with_unrated(point, base), do: {base, point.value}
+  defp round_trip_of(point), do: Map.get(point, :round_trip, @zero)
+
+  defp unrated_of(%{unrated: %{entered: entered, left: left}}), do: {entered, left}
+  defp unrated_of(_point), do: {@zero, @zero}
 
   defp basis_of(point), do: Map.get(point, :basis, @zero)
 
@@ -2649,14 +2753,16 @@ defmodule Portfolixir.Portfolios.Performance do
   end
 
   # The stacked chart's days (I23): `date => %{securities: %{id => value},
-  # cash: value, flows: %{id => flow}, basis: %{id => step}}` for each window
-  # day, and the cash at the baseline day's close, the cash band's start
-  # value (0 when the walk starts inside the window, as a position's is).
+  # cash: value, flows: %{id => flow}, round_trips: %{id => value}, basis: %{id
+  # => step}}` for each window day, `round_trips` what went out for units that
+  # came in the same day, and the cash at the baseline day's close, the cash
+  # band's start value (0 when the walk starts inside the window, as a
+  # position's is).
   # `day_flows` gathers the day's flows per position while its bookings are
   # applied (FR-57, the per-band return); `observe_bands/3` moves them into
   # the day.
   defp open_bands(kept, %{bands: true}),
-    do: Map.merge(kept, %{days: %{}, cash_start: @zero, day_flows: %{}})
+    do: Map.merge(kept, %{days: %{}, cash_start: @zero, day_flows: %{}, day_trips: %{}})
 
   defp open_bands(kept, _window), do: kept
 
@@ -2756,10 +2862,11 @@ defmodule Portfolixir.Portfolios.Performance do
           securities: securities,
           cash: cash_value(closing.cash, context),
           flows: kept.day_flows,
+          round_trips: kept.day_trips,
           basis: basis_by_security(basis_terms, context)
         }
 
-        %{kept | days: Map.put(days, context.day, day), day_flows: %{}}
+        %{kept | days: Map.put(days, context.day, day), day_flows: %{}, day_trips: %{}}
 
       true ->
         kept
@@ -2895,11 +3002,24 @@ defmodule Portfolixir.Portfolios.Performance do
   # window, nothing happens.
   defp keep_booking(%{kept: kept} = state, tx, legs, context) do
     if in_window?(kept.window, context.day),
-      do: %{state | kept: keep_legs(kept, tx, legs, context)},
+      do: %{state | kept: kept |> keep_legs(tx, legs, context) |> keep_trip(kept, tx, context)},
       else: state
   end
 
   defp keep_booking(state, _tx, _legs, _context), do: state
+
+  # With bands, the part of the booking's flow for units that came in the same day.
+  defp keep_trip(%{day_flows: flows, day_trips: trips} = kept, before, tx, context) do
+    id = tx.security_id
+    flow = Decimal.sub(Map.get(flows, id, @zero), Map.get(before.day_flows, id, @zero))
+    {trip, _costs} = round_trip(tx, flow, context)
+
+    if Decimal.equal?(trip, @zero),
+      do: kept,
+      else: %{kept | day_trips: Map.update(trips, id, trip, &Decimal.add(&1, trip))}
+  end
+
+  defp keep_trip(kept, _before, _tx, _context), do: kept
 
   defp in_window?(%{start: start_date, end: end_date}, day),
     do: Date.compare(day, start_date) != :lt and Date.compare(day, end_date) != :gt
@@ -3090,6 +3210,7 @@ defmodule Portfolixir.Portfolios.Performance do
           securities: add_terms(a.securities, b.securities),
           cash: Decimal.add(a.cash, b.cash),
           flows: add_terms(a.flows, b.flows),
+          round_trips: add_terms(a.round_trips, b.round_trips),
           basis: add_terms(a.basis, b.basis)
         }
       end)

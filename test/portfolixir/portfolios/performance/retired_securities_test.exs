@@ -112,9 +112,9 @@ defmodule Portfolixir.Portfolios.Performance.RetiredSecuritiesTest do
        {"0", "2400", "-0.117647", "3000"}},
       {"4 out without a price, 1 bought at 500", [deliver_out: {"4", nil}, buy: {"1", "500"}],
        {"-2000", "4000", "0", "3000"}},
-      # 1400 against 1000, -600 and 800.
+      # 1400 and 600 out against 1000 and 800.
       {"2 sold at 200, 3 out without a price", [sell: {"2", "200"}, deliver_out: {"3", nil}],
-       {"-600", "800", "0.166667", "1400"}},
+       {"-600", "800", "0.111111", "1400"}},
       {"5 in without a price, 2 sold at 500", [deliver_in: {"5", nil}, sell: {"2", "500"}],
        {"2500", "4000", "0", "7500"}}
     ]

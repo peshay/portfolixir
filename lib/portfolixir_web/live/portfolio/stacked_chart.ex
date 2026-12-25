@@ -700,13 +700,12 @@ defmodule PortfolixirWeb.Portfolio.StackedChart do
         "The legend lists the bold line first, then the lines by value at the window's end."
       )
 
-  # The view's line is the walk's, which counts every flow at the day's
-  # start; a band's counts an outflow at its end (the closing act's money
-  # lens, ML2: the walk stays as it is, ADR-0010/0051).
+  # The view's line is the walk's, which counts a day's flow as a band does
+  # (ADR-0010, amendment of 2026-12-25); what a trade cost is in it alone.
   defp lines_view_flows(%{parent: %{kind: :total}}),
     do:
       gettext(
-        "The view's line counts every flow at the day's start; the bands count an outflow at the day's end, so a band that holds the whole view can differ from it on a day with a sale."
+        "The view's line counts its flows the same way. It also contains the fees and taxes of trades, which no band's line does."
       )
 
   defp lines_view_flows(_result), do: nil

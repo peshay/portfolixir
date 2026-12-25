@@ -322,7 +322,7 @@ defmodule Portfolixir.Portfolios.RiskMetrics do
           "required (ADR-0047 §6); the correlation matrix carries one window for all pairs",
       reference: reference(rate),
       gaps:
-        "a walked day whose return base (previous value + flow + basis step + what " <>
+        "a walked day whose return base (previous value + net inflow + basis step + what " <>
           "entered with a currency's first exchange rate, ADR-0010) is zero or " <>
           "negative produces no return observation rather than a zero return; the walk's " <>
           "own carry-forward of prices and rates (a stored close of 0 or below is not a " <>

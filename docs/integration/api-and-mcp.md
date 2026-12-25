@@ -3973,7 +3973,16 @@ Example account payloads:
   Performance way: the portfolio is valued daily (quotes on or before each day,
   converted at that day's rates, plus cash), external flows — deposits,
   removals, deliveries, and balance-snapshot jumps — are neutralised, and daily
-  returns chain geometrically (see ADR-0010). Optional query params: `period`
+  returns chain geometrically (see ADR-0010). Money that comes in counts at the
+  start of the day, money that goes out at its end, the day's flows netted
+  first: `1 + r = (V + out) / (V_prev + in)` (#1706, ADR-0010's amendment of
+  2026-12-25). Units bought and sold on one day paid for no purchase of it, so
+  they count as money in and money out, the units held before the day being
+  sold first; two depots of the scope between which a security was transferred
+  that day count as one for it.
+  A view of a depot without its cash account therefore reads a sale
+  by what the shares earned: ten shares held at 100 and all sold at 90 read
+  `ttwror` `"-0.1"`. Optional query params: `period`
   (a key of the period vocabulary below — default `max`; an unknown key, or
   a quarter or year that has not begun, returns
   `422 Unprocessable Entity`), `year=YYYY` for one calendar year, `from=`/`to=`
@@ -4044,8 +4053,8 @@ Example account payloads:
   so `stale: false` means current against the ledger. The response also
   states the metric's **computation basis** (`computation_basis`): the input
   series, the effective window, the reference series (`null` — TTWROR/IRR
-  have none), the treatment of gaps and, in `assumptions`, what `result`
-  is. A cash account in a foreign currency
+  have none), the treatment of gaps and, in `assumptions`, how a day's return
+  counts its flows and what `result` is. A cash account in a foreign currency
   counts zero on every day it holds money while its currency has no rate
   path to the base currency, and the day the first rate arrives its whole
   balance enters the end value without being a flow, as `unrated_value`:
@@ -4276,10 +4285,9 @@ Example account payloads:
   return over the window, not stacked, since returns do not add up. Its
   flows are ADR-0051's net flows of its securities per day (buys, sells,
   deliveries, boundary flows; a group's the sum of its members'); the
-  day's net flow counts at the day's start when it is an inflow,
-  `1 + r = V / (V_prev + F + B)`, and at its end when an outflow,
-  `1 + r = (V − F) / (V_prev + B)`, `B` the day's trade-price basis step as
-  in the walk, and a day without a positive base contributes no return,
+  day's flows are netted and counted as in the performance read,
+  `1 + r = (V + out) / (V_prev + in + B)`, `B` the day's trade-price basis
+  step as in the walk, and a day without a positive base contributes no return,
   nor does a day whose opening value `V_prev + B` is not positive (a
   short covered inside the window adds no return; the line waits until
   the band opens above zero again). A
@@ -4298,9 +4306,10 @@ Example account payloads:
   last point); `sort=change` orders the lines by `ttwror`. `parent` is the
   line one level up: the view's own TTWROR (the performance read's
   `cumulative_ttwror` series, exactly) without `category_id`, the filter's
-  band with it. The view's line counts every flow at the day's start, the
-  bands an outflow at its end, so a band that holds the whole view can
-  differ from it on a day with a sale; `computation_basis.reference` says
+  band with it. The view's line counts a day's flows as the bands do. A
+  band that holds the whole view can differ from it by the fees and taxes of
+  trades, which are in the view's line and in no band's, and by the band's
+  first day with a value, its 0 %; `computation_basis.reference` says
   so; `null` with `scale=value`. `computation_basis` names
   `flows`, `start_rule` and `selection_rule` in place of `merge_rule`. An
   unknown `level`, `sort` or `scale`, a
@@ -4695,7 +4704,8 @@ church tax withheld at a zero church-tax rate.
   ADR-0027 amendment): the frozen side pays nothing ever, while the real
   TTWROR is net of the fees and taxes actually booked. The response therefore
   also carries `real_ttwror_before_costs` (the same walk with the window's
-  **trade** fees and taxes reclassified as external flows — standalone
+  **trade** fees and taxes reclassified as external flows that leave at the
+  day's end — standalone
   fee/tax bookings and dividend withholding deliberately stay inside the
   return, because the frozen holder would have paid those too),
   `transaction_costs` (their total in the base currency) and `cost_recovery`

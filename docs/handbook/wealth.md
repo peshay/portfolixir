@@ -426,6 +426,18 @@ balance-snapshot jumps) is neutralised, and the daily returns are chained. The
 result measures how well the **investments** performed, regardless of when cash
 moved — dividends, interest, fees and taxes count as part of the return.
 
+**Money that comes in counts at the start of the day, money that goes out at
+its end** (issue #1706). What leaves was there while the prices moved. In a view
+of a depot without its cash account a sale is money that goes out, a purchase
+money that comes in. Ten shares held at 100.00 and all sold at 90.00 read
+-10 % there, as in a portfolio that holds nothing else. The flows of one day are
+netted first: if the view buys other shares with those proceeds on the same day,
+no money came in and none went out. Shares bought and sold again on the same day
+cannot have paid for a purchase of that day. They count as money that came in and
+went out, so shares bought for 1,000.00 and sold for 900.00 read -10 % in a view
+that holds nothing else, also when they were moved to another depot of the view
+in between. If the depot held some before, those count as sold first.
+
 **Holdings without quote history** are valued at their own last trade price
 (the same fallback the data-quality panel lists). Such a position sits flat
 between trades, and the day a new trade sets a different price the whole
@@ -663,9 +675,9 @@ deliveries (an inflow counts at the day's start, an outflow at its end), and
 dividends and interest are no flow and in no line, so a line is the return
 of the band's market value. The **bold** line is the view's own TTWROR, the
 figure above the chart, or under a filter the filtered category's line.
-The view's line counts every flow at the day's start, the bands count a
-sale at the day's end, so a band that holds the whole view can differ from
-the bold line on a day with a sale. A
+The view's line counts its flows the same way. It also contains the fees and
+taxes of trades, which no band's line does, so a band that holds the whole view
+can differ from the bold line by them. A
 band that gains its first value inside the period, a first buy into a new
 category, starts at 0 % on that day, marked by a dot, and its legend row
 says from when. A day on which a band opens at or below zero, a short sold
@@ -1159,8 +1171,8 @@ this comparison is usually read.
 So when trades actually cost something, three more figures appear together:
 
 - **Real TTWROR before transaction costs** — the same daily walk with the
-  window's trade fees and taxes reclassified as money leaving rather than as a
-  loss;
+  window's trade fees and taxes reclassified as money leaving at the end of the
+  day rather than as a loss;
 - **Transaction costs** — their total, in the base currency;
 - **Earned back?** — *yes* when the real return is already ahead of the frozen
   one; *not yet*, with the remaining gap, when it is ahead before costs but not

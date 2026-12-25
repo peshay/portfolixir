@@ -9988,8 +9988,8 @@ last day.
   late band starts at 0 % at a dot; a day opening at or below zero (a
   short) adds no return (closing act, ML1); at most eight lines by value, none for
   the cash or the unassigned rest; the legend's order; which line is bold,
-  and that the view's line counts every flow at the day's start while the
-  bands count an outflow at its end (closing act, ML2);
+  that it counts its flows the same way and also contains the fees and taxes
+  of trades, which no band's line does (#1706);
   what a click does; and with a benchmark chosen, that benchmarks stand
   over the view's own line at *Total* without a filter.
 - **The privacy mode** changes nothing here: every figure is a percentage

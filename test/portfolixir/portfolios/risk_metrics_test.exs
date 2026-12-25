@@ -13,7 +13,9 @@ defmodule Portfolixir.Portfolios.RiskMetricsTest do
       deposit!: 3,
       put_quotes!: 2,
       put_rate!: 3,
-      split!: 3
+      sell!: 3,
+      split!: 3,
+      view_over!: 2
     ]
 
   alias Portfolixir.Portfolios.Risk
@@ -101,11 +103,13 @@ defmodule Portfolixir.Portfolios.RiskMetricsTest do
 
   # Acceptance criteria (ADR-0047 §2, the contrast that makes I1 mean
   # something):
-  # - Two fully invested portfolios on the same price path report the SAME
+  # - Three fully invested portfolios on the same price path report the SAME
   #   volatility to the last digit, although one of them saved five times its
-  #   starting value along the way: a saver and a holder read the same risk.
+  #   starting value along the way and one sold half of its shares on the day
+  #   the price moved and took the money out (#1706): a saver, a spender and a
+  #   holder read the same risk.
   # - The figure is non-zero: the price path does move.
-  test "deposits invested along the way do not change the volatility of a price path" do
+  test "money put in or taken out along the way does not change the volatility of a price path" do
     closes = fn offset -> if offset >= -10, do: "110", else: "100" end
 
     saver = base_world()
@@ -118,25 +122,63 @@ defmodule Portfolixir.Portfolios.RiskMetricsTest do
     buy!(saver, saver_security, quantity: "20", price: "110", date: day(-5))
     daily_closes(saver_security, -60, closes)
 
-    holder = base_world()
-    holder_security = create_security!(name: "Holder Co", ticker: "HLD")
-    deposit!(holder, "1000", day(-60))
-    buy!(holder, holder_security, quantity: "10", price: "100", date: day(-60))
-    daily_closes(holder_security, -60, closes)
+    [spender, holder] =
+      for name <- ["Spender Co", "Holder Co"] do
+        world = base_world()
+        security = create_security!(name: name, ticker: nil)
+        deposit!(world, "1000", day(-60))
+        buy!(world, security, quantity: "10", price: "100", date: day(-60))
+        daily_closes(security, -60, closes)
+        Map.put(world, :security, security)
+      end
 
-    saver_metrics =
-      RiskMetrics.for_portfolio(saver.portfolio.id, [saver_security.id], as_of: @as_of)
+    sell!(spender, spender.security, quantity: "5", price: "110", date: day(-10))
+    book_cash!(spender, "removal", "550", day(-10))
 
-    holder_metrics =
-      RiskMetrics.for_portfolio(holder.portfolio.id, [holder_security.id], as_of: @as_of)
+    [saver_figures, spender_figures, holder_figures] =
+      for {world, security} <- [
+            {saver, saver_security},
+            {spender, spender.security},
+            {holder, holder.security}
+          ] do
+        metrics = RiskMetrics.for_portfolio(world.portfolio.id, [security.id], as_of: @as_of)
 
-    assert Decimal.compare(holder_metrics.volatility["90d"].value, Decimal.new(0)) == :gt
+        for metric <- [:volatility, :risk_adjusted_return],
+            do: {metric, Decimal.to_string(metrics[metric]["90d"].value)}
+      end
 
-    assert Decimal.to_string(saver_metrics.volatility["90d"].value) ==
-             Decimal.to_string(holder_metrics.volatility["90d"].value)
+    refute holder_figures[:volatility] == "0.000000"
+    assert saver_figures == holder_figures
+    assert spender_figures == holder_figures
+  end
 
-    assert Decimal.to_string(saver_metrics.risk_adjusted_return["90d"].value) ==
-             Decimal.to_string(holder_metrics.risk_adjusted_return["90d"].value)
+  # Acceptance criteria (#1706; ADR-0010, amendment of 2026-12-25):
+  # - A view of a depot without its cash account draws down by what its shares
+  #   lost on the day they were all sold: 10 %, not everything. The day is an
+  #   observation, whether they were sold at a loss or at a gain.
+  test "a view sold out draws down by the loss of its shares" do
+    # What the ten shares bought at 100 are sold at, the drawdown and the
+    # observations: the day of the purchase, five days held, the day of the sale.
+    table = [{"at a loss", "90", {"-0.100000", 7}}, {"at a gain", "110", {"0.000000", 7}}]
+
+    read =
+      for {name, price, _figures} <- table do
+        world = base_world()
+        security = create_security!(name: "Sold Co", ticker: nil)
+        deposit!(world, "1000", day(-10))
+        buy!(world, security, quantity: "10", price: "100", date: day(-10))
+        put_quotes!(security, [{day(-10), "100"}])
+        sell!(world, security, quantity: "10", price: price, date: day(-4))
+
+        view = view_over!([world.depot], [])
+        metrics = RiskMetrics.for_portfolio(world.portfolio.id, [], as_of: @as_of, view: view.id)
+
+        {name,
+         {Decimal.to_string(metrics.max_drawdown["30d"].value, :normal),
+          metrics.volatility["30d"].observations}}
+      end
+
+    assert read == for({name, _price, figures} <- table, do: {name, figures})
   end
 
   # Acceptance criteria (closing-act finding F2/F3, I1 under currency

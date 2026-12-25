@@ -215,9 +215,9 @@ defmodule Portfolixir.Portfolios.Performance.WalkPayloadPinTest do
   # {scope, period}, then its TTWROR, IRR, start value, end value and net
   # external flows.
   @period_figures [
-    {{"portfolio", "max"}, {"0.00031694", "0.00021", "0", "104628.6689", "104573.6972"}},
-    {{"portfolio", "1y"}, {"-0.00100987", "-0.000993", "105165.7731", "104628.6689", "-432.95"}},
-    {{"portfolio", "ytd"}, {"-0.00203211", "-0.004116", "104875.1893", "104628.6689", "-33.5"}},
+    {{"portfolio", "max"}, {"0.00031606", "0.00021", "0", "104628.6689", "104573.6972"}},
+    {{"portfolio", "1y"}, {"-0.00101074", "-0.000993", "105165.7731", "104628.6689", "-432.95"}},
+    {{"portfolio", "ytd"}, {"-0.00203299", "-0.004116", "104875.1893", "104628.6689", "-33.5"}},
     {{"portfolio", {:year, 2023}}, {"0.00606077", "0.006287", "0", "105662.8223", "105006.6472"}},
     {{"portfolio", {:year, 2024}},
      {"-0.0036846", "-0.003677", "105662.8223", "104875.1893", "-399.45"}},
@@ -229,7 +229,7 @@ defmodule Portfolixir.Portfolios.Performance.WalkPayloadPinTest do
     {{"later portfolio", {:year, 2023}}, {"0", nil, "0", "0", "0"}},
     {{"later portfolio", {:year, 2024}}, {"0.01166667", "0.011731", "0", "3035", "3000"}},
     {{"later portfolio", @june}, {"0.00415282", "0.053544", "3010", "3022.5", "0"}},
-    {{"portfolio in the view", "max"}, {"0.00227542", "0.001004", "0", "97846.7171", "97600.25"}},
+    {{"portfolio in the view", "max"}, {"0.00227404", "0.001004", "0", "97846.7171", "97600.25"}},
     {{"portfolio in the view", {:year, 2023}},
      {"0.00600319", "0.006206", "0", "98945.8411", "98333.75"}},
     {{"portfolio in the view", {:year, 2024}},
@@ -238,11 +238,11 @@ defmodule Portfolixir.Portfolios.Performance.WalkPayloadPinTest do
      {"-0.00026657", "-0.000123", "98868.1933", "98945.8411", "83.75"}},
     {{"portfolio in the view", @june},
      {"-0.00927062", "-0.110616", "99198.3374", "98278.7077", "0"}},
-    {{"view", "max"}, {"0.00260174", "0.001123", "0", "98326.7171", "98050.25"}},
+    {{"view", "max"}, {"0.00260031", "0.001123", "0", "98326.7171", "98050.25"}},
     {{"view", {:year, 2024}}, {"-0.001599", "-0.001613", "98945.8411", "98536.0086", "-250"}},
     {{"view", @june}, {"-0.0091024", "-0.108713", "99658.3374", "98751.2077", "0"}},
-    {{"everything", "max"}, {"0.00077496", "0.000319", "0", "107658.6689", "107573.6972"}},
-    {{"everything", "1y"}, {"-0.0009122", "-0.000896", "108188.2731", "107658.6689", "-432.95"}},
+    {{"everything", "max"}, {"0.00077409", "0.000319", "0", "107658.6689", "107573.6972"}},
+    {{"everything", "1y"}, {"-0.00091307", "-0.000896", "108188.2731", "107658.6689", "-432.95"}},
     {{"everything", {:year, 2024}},
      {"-0.00323935", "-0.003253", "105662.8223", "107910.1893", "2600.55"}},
     {{"everything", @june}, {"-0.00865955", "-0.103687", "109133.3185", "108188.2731", "0"}}
@@ -544,7 +544,9 @@ defmodule Portfolixir.Portfolios.Performance.WalkPayloadPinTest do
 
   # The kept figures without what the bands add.
   defp without_days(nil), do: nil
-  defp without_days(kept), do: kept |> Map.drop([:days, :cash_start, :day_flows]) |> window_only()
+
+  defp without_days(kept),
+    do: kept |> Map.drop([:days, :cash_start, :day_flows, :day_trips]) |> window_only()
 
   # The kept figures and their window, without the flags that chose the walk.
   defp window_only(nil), do: nil

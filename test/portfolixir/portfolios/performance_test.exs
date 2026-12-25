@@ -14,6 +14,7 @@ defmodule Portfolixir.Portfolios.PerformanceTest do
       book!: 3,
       book_cash!: 4,
       book_cash!: 5,
+      book_days!: 3,
       bucket!: 1,
       buy!: 3,
       create_security!: 0,
@@ -21,10 +22,13 @@ defmodule Portfolixir.Portfolios.PerformanceTest do
       deposit!: 3,
       deposit!: 4,
       deliver_untraded!: 4,
+      further_depot: 2,
       put_quotes!: 2,
       put_rate!: 3,
+      security_transfer!: 6,
       sell!: 3,
-      view!: 2
+      view!: 2,
+      view_over!: 2
     ]
 
   alias Portfolixir.Actor
@@ -32,6 +36,7 @@ defmodule Portfolixir.Portfolios.PerformanceTest do
   alias Portfolixir.Ledger
   alias Portfolixir.MemoProbe
   alias Portfolixir.Portfolios.Performance
+  alias Portfolixir.Portfolios.Performance.Benchmark
 
   # 1000 paid in and put into 10 units at 100 on `date`.
   defp invested!(date) do
@@ -230,6 +235,223 @@ defmodule Portfolixir.Portfolios.PerformanceTest do
       end
 
     assert read == for({name, _arrive!, figures} <- table, do: {name, figures})
+  end
+
+  # User story (#1706; ADR-0010, amendment of 2026-12-25):
+  # As a local portfolio maintainer reading a view of a depot without its cash
+  # account, or a portfolio I take money out of,
+  # I want what goes out to count at the end of its day and what comes in at
+  # its start,
+  # so that a sale reads what the shares earned until then, and never as a
+  # total loss.
+  #
+  # Acceptance criteria:
+  # - The view reads a sale as the whole portfolio does: sold whole at a loss
+  #   or at a gain, in part, and beside a purchase paid from its proceeds.
+  # - The flows of one day are netted first: 1,100 from a sale that buys shares
+  #   for 1,100 the same day is no money in and none out.
+  # - A removal of half the portfolio is judged against what was there while the
+  #   prices moved.
+  # - A total loss booked out at 0 still reads -100 %.
+  # - The money result is the same on either rule. The read over all portfolios
+  #   and the portfolio's side of the benchmark comparison say the same return.
+  #
+  # Each world holds ten shares bought at 100, the cash left over, and on the
+  # 10th the row's bookings; the view holds the depot alone.
+  test "what comes in counts at the day's start, what goes out at its end" do
+    last = ~D[2026-01-10]
+    buy_other = fn units -> &buy!(&1, &1.other, quantity: units, price: "110", date: last) end
+
+    # The deposit, the day's bookings in the fund, what else is booked, and the
+    # return of the portfolio, the return of the view and the view's result.
+    table = [
+      {"all sold at a loss", "1000", [sell: {"10", "90"}], nil, {"-0.1", "-0.1", "-100"}},
+      {"all sold at a gain", "1000", [sell: {"10", "110"}], nil, {"0.1", "0.1", "100"}},
+      # 660 held and 440 out, of 1,000.
+      {"a part sold", "1000", [close: "110", sell: {"4", "110"}], nil, {"0.1", "0.1", "100"}},
+      # 550 held and 550 out, of 1,000.
+      {"all sold, half of it spent", "1000", [sell: {"10", "110"}], buy_other.("5"),
+       {"0.1", "0.1", "100"}},
+      # 1,100 held, of 1,000: not 2,200 of 2,100.
+      {"all sold, all of it spent", "1000", [sell: {"10", "110"}], buy_other.("10"),
+       {"0.1", "0.1", "100"}},
+      # 1,100 held and 1,000 out, of 2,000.
+      {"half the portfolio removed", "2000", [close: "110"],
+       &book_cash!(&1, "removal", "1000", last), {"0.05", "0.1", "100"}},
+      {"all booked out at 0", "1000", [deliver_out: {"10", "0"}], nil, {"-1", "-1", "-1000"}}
+    ]
+
+    read =
+      for {name, deposit, days, book_more!, _figures} <- table do
+        world = base_world(name: name)
+        fund = create_security!()
+        world = Map.put(world, :other, create_security!(name: "Other ETF", ticker: "OTH"))
+
+        first = {~D[2026-01-01], deposit: deposit, buy: {"10", "100"}, close: "100"}
+        book_days!(world, fund, [first, {last, days}])
+        book_more! && book_more!.(world)
+
+        view = view_over!([world.depot], [])
+        whole = performance!(world, today: last)
+        scoped = performance!(world, today: last, view: view.id)
+
+        {:ok, across} = Performance.for_view(view.id, today: last)
+
+        {:ok, compared} =
+          Benchmark.for_view(view.id, {:rate, Decimal.new(0)}, today: last, period: "max")
+
+        assert {name, across.ttwror} == {name, scoped.ttwror}
+        assert {name, compared.bought_once.portfolio_ttwror} == {name, scoped.ttwror}
+
+        {name, {digits(whole.ttwror, 6), digits(scoped.ttwror, 6), digits(scoped.result)}}
+      end
+
+    assert read == for({name, _, _, _, figures} <- table, do: {name, figures})
+  end
+
+  # User story (#1706; ADR-0010, amendment of 2026-12-25):
+  # As a local portfolio maintainer who buys and sells the same shares on one
+  # day, in a view of the depot without its cash account,
+  # I want the purchase to count as money that came in,
+  # so that the day reads what it earned on that money, and never as a total
+  # loss that stays in the chained return for good.
+  #
+  # Acceptance criteria:
+  # - A sale of units that came in the same day pays for no purchase of the day:
+  #   both count in full, whatever else the view holds.
+  # - Units held at the open go first, per depot, after a split of the day; only
+  #   what is sold beyond them came in that day, and never more than came in.
+  # - Units delivered in and out are read as units bought and sold.
+  # - Units bought in one depot of the view, moved to another and sold there came
+  #   in that day. The depots of a move count as one depot, and no others do.
+  # - The whole portfolio, whose trades are no flows, reads what the day earned on
+  #   all its money.
+  #
+  # Each world pays in 5,000 and buys at 100 on the 1st. Still stays at 100,
+  # Moving closes at the last day's price; the view holds the world's depots.
+  test "units that come in and go out on one day pay for no purchase of the day" do
+    {first, last} = {~D[2026-01-01], ~D[2026-01-10]}
+
+    trip = fn units, price -> [buy: {units, "100"}, sell: {units, price}] end
+
+    # Units of Still and of Moving held at the open, the day's bookings in
+    # Moving, and the return of the view, its result, the portfolio's return.
+    table = [
+      {"nothing else, at a loss", {"0", "0"}, trip.("10", "90"), {"-0.1", "-100", "-0.02"}},
+      {"nothing else, at a gain", {"0", "0"}, trip.("10", "110"), {"0.1", "100", "0.02"}},
+      # 100 held and 900 out, of 1,100.
+      {"beside 100, at a loss", {"1", "0"}, trip.("10", "90"), {"-0.090909", "-100", "-0.02"}},
+      {"beside 100, at a gain", {"1", "0"}, trip.("10", "110"), {"0.090909", "100", "0.02"}},
+      {"beside 1,000, at a loss", {"10", "0"}, trip.("10", "90"), {"-0.05", "-100", "-0.02"}},
+      {"beside 1,000, at a gain", {"10", "0"}, trip.("10", "110"), {"0.05", "100", "0.02"}},
+      # Seven of the twelve came in that day: 330 held and 770 out, of 500 and 450.
+      {"twelve sold of five and ten", {"0", "5"},
+       [close: "110", buy: {"10", "100"}, sell: {"12", "110"}], {"0.157895", "150", "0.03"}},
+      # Twelve held after the split: none of the ten sold came in that day.
+      # 1,210 held, of 600 and 450.
+      {"a split two for one before the trades", {"0", "6"},
+       [close: "55", split: {2, 1}, buy: {"20", "50"}, sell: {"10", "55"}],
+       {"0.152381", "160", "0.032"}},
+      # 220 of the 1,320 is a sale of what is not there: 780 held and 1,100 out,
+      # of 1,000 and 780.
+      {"two more sold than there were", {"10", "0"},
+       [close: "110", buy: {"10", "100"}, sell: {"12", "110"}], {"0.05618", "100", "0.02"}},
+      {"delivered in, then sold", {"1", "0"}, [deliver_in: {"10", "100"}, sell: {"10", "110"}],
+       {"0.090909", "100", "0.016667"}},
+      {"bought, then delivered out", {"1", "0"}, [buy: {"10", "100"}, deliver_out: {"10", "90"}],
+       {"-0.090909", "-100", "-0.02"}},
+      # The one row in which the units are a flow of the whole portfolio, both ways.
+      {"delivered in, then out", {"1", "0"},
+       [deliver_in: {"10", "100"}, deliver_out: {"10", "90"}], {"-0.090909", "-100", "-0.016667"}}
+    ]
+
+    read =
+      for {name, held, days, _figures} <- table do
+        world = same_day_world!(name, held, first)
+        book_days!(world, world.moving, [{last, days}])
+        same_day_figures(name, world, [world.depot], last)
+      end
+
+    assert read == for({name, _, _, figures} <- table, do: {name, figures})
+
+    # Ten bought in the first depot, moved along `path` and sold from its end.
+    moved = fn path, units, price ->
+      fn world ->
+        buy!(world, world.moving, quantity: "10", price: "100", date: last)
+
+        seller =
+          for next <- path, reduce: world do
+            from ->
+              security_transfer!(world, from.depot, world[next].depot, world.moving, "10", last)
+              world[next]
+          end
+
+        sell!(seller, world.moving, quantity: units, price: price, date: last)
+      end
+    end
+
+    # The view's further depots, the Moving held in the second, which close at 110.
+    more_depots = [
+      # They are none of the ten bought and sold in the first: 1,100 held and
+      # 1,100 out, of 1,000 and 1,000.
+      {"a depot that sells none", "10", &book_days!(&1, &1.moving, [{last, trip.("10", "110")}]),
+       {"0.1", "200", "0.04"}},
+      # Moved to the first and sold there, they came into the view on no such day
+      # and pay for five Still: 500 held and 600 out, of 1,000.
+      {"units moved between them, then sold", "10",
+       fn world ->
+         security_transfer!(world, world.second.depot, world.depot, world.moving, "10", last)
+         sell!(world, world.moving, quantity: "10", price: "110", date: last)
+         buy!(world, world.still, quantity: "5", price: "100", date: last)
+       end, {"0.1", "100", "0.02"}},
+      {"bought, moved, sold at a loss", "0", moved.([:second], "10", "90"),
+       {"-0.1", "-100", "-0.02"}},
+      {"bought, moved, sold at a gain", "0", moved.([:second], "10", "110"),
+       {"0.1", "100", "0.02"}},
+      {"moved on through a third", "0", moved.([:third, :second], "10", "90"),
+       {"-0.1", "-100", "-0.02"}},
+      # As in one depot: seven of the twelve came in that day.
+      {"twelve sold where five were held", "5", moved.([:second], "12", "110"),
+       {"0.157895", "150", "0.03"}},
+      # The ten held in the second are not among them: 1,100 held and 1,100 out,
+      # of 1,000 and 1,000.
+      {"moved past a depot that sells none", "10", moved.([:third], "10", "110"),
+       {"0.1", "200", "0.04"}}
+    ]
+
+    read =
+      for {name, held, book!, _figures} <- more_depots do
+        world = same_day_world!(name, {"0", "0"}, first)
+        [second, third] = for title <- ~w(Second Third), do: further_depot(world, title)
+        in_second = [quantity: held, price: "100", date: first]
+        if held != "0", do: buy!(second, world.moving, in_second)
+        put_quotes!(world.moving, [{last, "110"}])
+        book!.(Map.merge(world, %{second: second, third: third}))
+        same_day_figures(name, world, [world.depot, second.depot, third.depot], last)
+      end
+
+    assert read == for({name, _, _, figures} <- more_depots, do: {name, figures})
+  end
+
+  defp same_day_world!(name, {still, moving}, date) do
+    world = base_world(name: name)
+    deposit!(world, "5000", date)
+
+    for {key, units} <- [still: still, moving: moving], into: world do
+      security = create_security!(name: "Share #{key}", ticker: nil)
+      put_quotes!(security, [{date, "100"}])
+      if units != "0", do: buy!(world, security, quantity: units, price: "100", date: date)
+      {key, security}
+    end
+  end
+
+  defp same_day_figures(name, world, depots, last) do
+    whole = performance!(world, today: last)
+    view = view_over!(depots, [])
+    scoped = performance!(world, today: last, view: view.id)
+    {:ok, across} = Performance.for_view(view.id, today: last)
+    assert {name, across.ttwror} == {name, scoped.ttwror}
+    {name, {digits(scoped.ttwror, 6), digits(scoped.result), digits(whole.ttwror, 6)}}
   end
 
   # User story (#568, ADR-0034):

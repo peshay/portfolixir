@@ -46,14 +46,24 @@ defmodule PortfolixirWeb.Api.V1.Contract do
   @entries [
     %{
       version: 46,
-      # What the returns count as return (#1690).
+      # What the daily return counts as return (#1690, #1706).
       date: ~D[2026-12-25],
       summary:
-        "#1690 (ADR-0010, ADR-0034, ADR-0046 and ADR-0051, amendments of 2026-12-24): " <>
-          "value that moves into a currency without an exchange rate, and what is held in " <>
-          "it when its first rate comes, stands outside the return. Figures move only for " <>
-          "windows that hold such a day. No endpoint or tool is added and nothing stored is " <>
-          "touched.",
+        Enum.join(
+          [
+            "#1690 (ADR-0010, ADR-0034, ADR-0046 and ADR-0051, amendments of 2026-12-24): " <>
+              "value that moves into a currency without an exchange rate, and what is held in " <>
+              "it when its first rate comes, stands outside the return. Figures move only for " <>
+              "windows that hold such a day.",
+            "#1706 (ADR-0010, amendment of 2026-12-25): in the daily return, money that " <>
+              "comes in counts at the start of the day, and money that goes out at its end, " <>
+              "where both counted at the start. Units bought and sold on one day count on " <>
+              "both sides. Figures move only for windows that hold a day on which more left " <>
+              "than came in, or units came in and went out.",
+            "No endpoint or tool is added and nothing stored is touched."
+          ],
+          " "
+        ),
       endpoints: [],
       tools: [],
       parameters: [
@@ -66,8 +76,15 @@ defmodule PortfolixirWeb.Api.V1.Contract do
           "shares nine days before the first rate read \"5\", 500 %. irr and mwr read both " <>
           "as money put in and taken out. Added: unrated_value, what entered less what left " <>
           "in the window, a part of result; invested_capital is start_value + " <>
-          "net_external_flows + unrated_value, and wealth_multiple follows. start_value, " <>
-          "end_value, net_external_flows and result are the ones they were",
+          "net_external_flows + unrated_value, and wealth_multiple follows. " <>
+          "ttwror counts what goes out at the end of the day: a view of a depot without " <>
+          "its cash account whose ten shares, held at 100, are all sold at 90 reads " <>
+          ~s("-0.1" where it read "-1", and at 110 "0.1" where it read "0". The flows ) <>
+          "of one day are netted first, except that units bought and sold on that day " <>
+          "count as money in and out: ten bought at 100 and sold at 90 in an empty view " <>
+          ~s(read "-0.1" where they read "-1"; computation_basis.assumptions states the ) <>
+          "rule. " <>
+          "start_value, end_value, net_external_flows and result are the ones they were",
         "GET /api/v1/portfolios/:portfolio_id/performance/contribution, GET " <>
           "/api/v1/views/:view_id/performance/contribution and GET " <>
           "/api/v1/performance/contribution (portfolixir.portfolios.contribution, " <>
@@ -79,17 +96,21 @@ defmodule PortfolixirWeb.Api.V1.Contract do
           "/api/v1/views/:view_id/performance/benchmark and GET /api/v1/performance/benchmark " <>
           "(portfolixir.portfolios.benchmark, portfolixir.views.benchmark), no field added: " <>
           "the savings plan invests what entered and takes out what left on its day, and " <>
-          "savings_plan.invested_capital contains it",
+          "savings_plan.invested_capital contains it. bought_once.portfolio_ttwror and its " <>
+          "series are the performance read's",
         "GET /api/v1/portfolios/:portfolio_id/performance/bands, GET " <>
           "/api/v1/views/:view_id/performance/bands and GET /api/v1/performance/bands " <>
           "(portfolixir.portfolios.bands, portfolixir.views.bands), no field added: what " <>
           "entered or left is among net_flows, so change and the lines of scale=ttwror hold " <>
-          "none of it",
+          "none of it. parent, the view's own line, counts a sale at the end of the day, as " <>
+          "the bands did before, and units bought and sold on one day count in both as " <>
+          "money in and out",
         "volatility, max_drawdown and risk_adjusted_return of GET " <>
           "/api/v1/portfolios/:portfolio_id/risk (portfolixir.portfolios.risk), the policy " <>
-          "findings read from them, and real_ttwror of GET " <>
+          "findings read from them, and real_ttwror and real_ttwror_before_costs of GET " <>
           "/api/v1/portfolios/:portfolio_id/snapshots/:id/comparison " <>
-          "(portfolixir.snapshots.comparison) follow that return, no field added. The " <>
+          "(portfolixir.snapshots.comparison) follow that return, no field added. A day on " <>
+          "which everything was sold and its money left is an observation. The " <>
           "computation versions of the analytics that read the walk moved, so no stored value " <>
           "of the old rule is served"
       ],

@@ -65,7 +65,10 @@ defmodule Portfolixir.Derived.Registry do
   # v7 (#1690, ADR-0010's amendment of 2026-12-24): a point on which value
   # entered or left the total for want of an exchange rate carries `unrated`,
   # which the return chain reads, and its `basis` no longer holds a step of
-  # what enters that day. A v6 point reads the first rate as a gain.
+  # what enters that day. A v6 point reads the first rate as a gain. Every point
+  # carries `round_trip` (#1706, the amendment of 2026-12-25), what went out for
+  # units that came in the same day, and one of a single portfolio's walk
+  # `round_trip_costs`, the trade costs in it. A v6 point has neither.
   @analytics %{
     performance_analysis: %{computation_version: 7, default_lifetime: :request},
     performance_view_analysis: %{computation_version: 7, default_lifetime: :request},
@@ -141,6 +144,7 @@ defmodule Portfolixir.Derived.Registry do
     # stopped the day before, without the loss.
     # v6 (#1690): what enters with a currency's first rate, or leaves for want
     # of one, is among a band's net flows; a v5 band read it as its change.
+    # And `parent` counts a sale at the day's end (#1706).
     performance_bands: %{computation_version: 6, default_lifetime: :request},
     performance_view_bands: %{computation_version: 6, default_lifetime: :request},
     # The benchmark comparison (ADR-0046 §5, Sprint 11 Lane B): a read model
@@ -171,7 +175,8 @@ defmodule Portfolixir.Derived.Registry do
     # the two reasons.
     # v9 (#1690, ADR-0046's amendment of 2026-12-24): the plan invests what
     # entered the total with a currency's first rate and takes out what left
-    # it; a v8 gap held it, and its TTWROR and MWR read it as a gain.
+    # it; a v8 gap held it, and its TTWROR and MWR read it as a gain. And the
+    # TTWROR counts what goes out at the day's end (#1706).
     benchmark_comparison: %{computation_version: 9, default_lifetime: :request},
     # The per-security derived metrics (ADR-0047 §8, Sprint 13 Lane A1).
     # `:none` is the DEFAULT WITH A REASON, not a placeholder. The portfolio
@@ -208,7 +213,8 @@ defmodule Portfolixir.Derived.Registry do
     # as-traded basis; a v3 volatility or drawdown read the series that did.
     # --- S33 D5 end ---
     # v5 (#1690): the daily returns read the walk's `unrated`; a v4 volatility
-    # or drawdown holds the day of a currency's first rate as a move.
+    # or drawdown holds the day of a currency's first rate as a move, and
+    # judges a day on which money went out by what was left (#1706).
     portfolio_metrics: %{computation_version: 5, default_lifetime: :request},
     # The policy findings (ADR-0049 §5, Sprint 15 Lane A2): the operator's
     # rules evaluated over the reads above. `:request`, keyed under the
@@ -258,7 +264,7 @@ defmodule Portfolixir.Derived.Registry do
     # allocation row's when an oversold holding takes it below zero; a v6
     # finding read 0 %, as for a category that holds nothing.
     # v8 (#1690): the volatility and drawdown measures read the portfolio
-    # metrics of v5; a v7 finding evaluated the first rate as a move.
+    # metrics of v5 (#1706 too); a v7 finding evaluated the first rate as a move.
     policy_findings: %{computation_version: 8, default_lifetime: :request}
   }
 

@@ -13,7 +13,9 @@ defmodule Portfolixir.Portfolios.PerformanceViewTest do
       create_security!: 1,
       deposit!: 3,
       put_quotes!: 2,
-      view!: 2
+      sell!: 3,
+      view!: 2,
+      view_over!: 2
     ]
 
   alias Portfolixir.Actor
@@ -35,7 +37,7 @@ defmodule Portfolixir.Portfolios.PerformanceViewTest do
     bucket = bucket!(name)
     :ok = Buckets.set_depot_default_buckets(Actor.owner_ui(), world.depot, [bucket.id])
     :ok = Buckets.set_cash_account_buckets(Actor.owner_ui(), world.cash, [bucket.id])
-    Map.put(world, :bucket, bucket)
+    Map.merge(world, %{bucket: bucket, fund: fund})
   end
 
   defp performance!(view_id, opts \\ []) do
@@ -158,6 +160,44 @@ defmodule Portfolixir.Portfolios.PerformanceViewTest do
       end
 
     assert read == for({name, _worlds, figures} <- table, do: {name, figures})
+  end
+
+  # User story (#1706; ADR-0010, amendment of 2026-12-25):
+  # As a maintainer whose view holds the depots of two portfolios and no cash,
+  # I want a day's flows netted over both,
+  # so that shares sold in one and bought in the other read what they earned.
+  #
+  # Each depot holds ten shares at 100. On the last day all of Alpha's are sold
+  # at 120; Beta's stay at 100.
+  test "a day's flows are netted over every portfolio of the view" do
+    # The units Beta buys and sells again at 110, then the day's flow, value and
+    # return.
+    table = [
+      # 1,000 held and 1,200 out, of 2,000.
+      {"a sale", nil, nil, {"-1200", "1000", "0.1"}},
+      # 1,600 held and 600 out, of 2,000: not 1,600 and 1,200 of 2,600.
+      {"a sale beside a purchase in the other", "6", nil, {"-600", "1600", "0.1"}},
+      # Of 4,000 the 1,200 pay for a part and the 1,100 for Beta's ten of the open
+      # for another, the 4,400 for the forty for none: 4,400 out, of 2,000 and 1,700.
+      {"beside units bought and sold in the other", "40", "50", {"-2700", "0", "0.189189"}}
+    ]
+
+    read =
+      for {name, bought, sold, _figures} <- table do
+        alpha = portfolio!("Alpha", ~D[2026-01-01], "120")
+        beta = portfolio!("Beta", ~D[2026-01-01], "100")
+        view = view_over!([alpha.depot, beta.depot], [])
+
+        sell!(alpha, alpha.fund, quantity: "10", price: "120", date: @today)
+        bought && buy!(beta, beta.fund, quantity: bought, price: "100", date: @today)
+        sold && sell!(beta, beta.fund, quantity: sold, price: "110", date: @today)
+
+        result = performance!(view.id)
+        last = List.last(result.series)
+        {name, {digits(last.flow), digits(last.value), digits(result.ttwror, 6)}}
+      end
+
+    assert read == for({name, _bought, _sold, figures} <- table, do: {name, figures})
   end
 
   # User story (#577):
