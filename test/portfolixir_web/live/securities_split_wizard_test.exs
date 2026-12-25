@@ -1,508 +1,418 @@
 defmodule PortfolixirWeb.SecuritiesSplitWizardTest do
-  use PortfolixirWeb.ConnCase
+  # "Record split" on a security's page: the wizard over
+  # `Portfolixir.Ledger.Splits`, and from it the delete of a split booked
+  # wrongly (ADR-0028; #912, board ux-design-2026-10-02/02-booking-delete).
+  # Which warnings a split earns is ledger/splits_test.exs; the dash of a
+  # quantity a conflict leaves open is copy_dialog_states_live_test.exs. Every
+  # name, figure and date is synthetic; dates are relative to today.
+  use PortfolixirWeb.ConnCase, async: true
 
   import Phoenix.LiveViewTest
 
   import Portfolixir.WorldFixtures,
-    only: [base_world: 1, buy!: 3, create_security!: 1, put_quote!: 3]
+    only: [base_world: 1, buy!: 3, create_security!: 1, put_quote!: 3, split!: 3]
 
-  alias Portfolixir.Actor
+  import PortfolixirWeb.PageHelpers,
+    only: [attribute: 3, click: 2, click: 3, document: 1, open: 2, text: 2, text: 3, texts: 2]
+
+  import PortfolixirWeb.PreferenceCookieHelpers, only: [german: 1]
+
+  alias Portfolixir.Clock
   alias Portfolixir.Ledger
   alias Portfolixir.Ledger.Splits
 
-  defp world_with_position do
-    world = base_world(name: "Wizard World", cash_name: "Wizard Cash", depot_name: "Wizard Depot")
-    security = create_security!(name: "Wizard Co", ticker: "WIZ", asset_class: "equity")
-    buy!(world, security, quantity: "10", price: "100", date: Date.add(Date.utc_today(), -40))
-    {world, security}
+  @wizard "#split-wizard-dialog"
+  @book "#split-wizard-form button[type='submit']"
+
+  # A security ten shares of which were bought 40 days ago, and the day its
+  # split is recorded for.
+  setup do
+    world = world!("Wizard")
+    security = create_security!(name: "Kestrel Robotik SE", ticker: "KRS", asset_class: "equity")
+    buy!(world, security, quantity: "10", price: "100", date: ago(40))
+    %{world: world, security: security, day: ago(10)}
   end
+
+  defp world!(name),
+    do: base_world(name: "#{name} World", cash_name: "#{name} Cash", depot_name: "#{name} Depot")
+
+  defp ago(days), do: Date.add(Clock.today(), -days)
 
   defp open_wizard(conn, security) do
-    {:ok, view, _html} = live(conn, "/securities/#{security.id}")
-    view |> element("#detail-record-split") |> render_click()
+    view = open(conn, "/securities/#{security.id}")
+    click(view, "#detail-record-split")
     view
   end
 
-  defp wizard_change(view, numerator, denominator, date) do
-    view
-    |> form("#split-wizard-form", %{
-      "split" => %{
-        "ratio_numerator" => numerator,
-        "ratio_denominator" => denominator,
-        "date" => Date.to_iso8601(date)
-      }
-    })
-    |> render_change()
+  defp fill(view, {new, old}, date) do
+    form(view, "#split-wizard-form",
+      split: %{ratio_numerator: new, ratio_denominator: old, date: Date.to_iso8601(date)}
+    )
   end
 
-  defp wizard_submit(view, numerator, denominator, date) do
-    view
-    |> form("#split-wizard-form", %{
-      "split" => %{
-        "ratio_numerator" => numerator,
-        "ratio_denominator" => denominator,
-        "date" => Date.to_iso8601(date)
-      }
-    })
-    |> render_submit()
+  defp preview(view, ratio, date), do: view |> fill(ratio, date) |> render_change()
+  defp book(view, ratio, date), do: view |> fill(ratio, date) |> render_submit()
+
+  # The preview's rows: portfolio, quantity before, after and today.
+  defp previewed(view) do
+    for row <- view |> document() |> Floki.find("#split-wizard-preview tbody tr"),
+        do: texts(row, "td")
   end
 
-  defp split_transactions(security) do
-    security.id
-    |> Ledger.list_transactions_for_security()
-    |> Enum.filter(&(&1.type == "split"))
-  end
+  defp warnings(view),
+    do:
+      view
+      |> document()
+      |> Floki.attribute("#split-wizard-warnings [role='alert']", "data-warning")
 
-  # User story (ADR-0028 §1, UX-DR9, issue #591):
+  # User story (ADR-0028 §1, UX-DR9, issue #591; #646):
   # As a local portfolio maintainer working in the UI,
-  # I want a "Record split" affordance on the security detail page that opens
-  # an accessible guided dialog,
-  # so that I can book a split without knowing the ledger representation.
+  # I want a "Record split" control on the security's page that opens an
+  # accessible guided dialog,
+  # so that I can book a split without knowing how the ledger stores it.
   #
   # Acceptance criteria:
-  # - The detail pane offers a "Record split" trigger.
-  # - The dialog satisfies UX-DR9 as a native <dialog> opened by the
-  #   ModalDialog hook (issue 646): showModal() supplies the focus trap,
-  #   the implicit dialog role and Esc handling; the hook's data-close-event
-  #   routes cancel back to the component.
-  # - The close button removes the dialog.
-  test "the security detail offers a Record split trigger opening an accessible dialog", %{
-    conn: conn
-  } do
-    {_world, security} = world_with_position()
+  # - The dialog is a native <dialog> named by its title and opened by the
+  #   ModalDialog hook, which routes Esc to the same event as Close.
+  # - Focus lands on the first field; the date field takes an ISO date.
+  # - Book says that it is busy while the split is booked.
+  # - Close removes the dialog.
+  test "Record split opens a guided dialog that Close removes", %{conn: conn} = ctx do
+    view = open_wizard(conn, ctx.security)
 
-    view = open_wizard(conn, security)
+    dialog = "dialog#{@wizard}[phx-hook='ModalDialog'][data-close-event='close']"
+    assert text(view, "##{attribute(view, dialog, "aria-labelledby")}") == "Record split"
 
-    assert has_element?(
-             view,
-             ~s(dialog#split-wizard-dialog[phx-hook="ModalDialog"][data-close-event][aria-labelledby])
-           )
-
-    assert has_element?(view, "#split-wizard-form input[name='split[ratio_numerator]']")
-    assert has_element?(view, "#split-wizard-form input[name='split[ratio_denominator]']")
-    assert has_element?(view, "#split-wizard-form input[name='split[date]'][pattern]")
-
-    # Focus lands on the first field when the dialog mounts (UX-DR9).
+    fields = ~w(ratio_numerator ratio_denominator date)
     assert has_element?(view, "input[name='split[ratio_numerator]'][phx-mounted]")
+    assert has_element?(view, "input[name='split[date]'][pattern]")
 
-    # The close event removes the dialog (Esc routes through the hook's
-    # cancel listener, which pushes the same event).
-    view |> element("#split-wizard-dialog button[aria-label='Close']") |> render_click()
-    refute has_element?(view, "#split-wizard-dialog")
+    assert view |> document() |> Floki.attribute("#split-wizard-form input", "name") ==
+             Enum.map(fields, &"split[#{&1}]")
+
+    assert attribute(view, @book, "phx-disable-with") == "Booking…"
+
+    click(view, "#{@wizard} button[aria-label='Close']")
+    refute has_element?(view, @wizard)
   end
 
-  # User story (the closing act's finding; board
+  # User story (E17 closing-act review, findings 8 and 10; the name: board
   # ux-review-2026-10-03/03-gamma-surface-repairs, G7):
-  # As the operator recording a split for a security whose name ends in an
-  # abbreviation ("… Namens-Aktien o.N."),
-  # I want the dialog's first sentence to read cleanly,
-  # so that the name's own full stop and the sentence's do not stand side
-  # by side as "o.N..".
+  # As a German-locale user recording a split for a security whose name ends
+  # in an abbreviation ("… Namens-Aktien o.N."),
+  # I want the wizard's sentences, labels and dates to read as German,
+  # so that nothing reads "o.N..", a column of closes is not named after the
+  # close button, and a date reads as on the page behind it.
   #
   # Acceptance criteria:
-  # - The name is quoted and set in <bdi>, as stored names inside a
-  #   translated sentence are elsewhere, and the sentence goes on after it
-  #   with a comma: "Aktiensplit für „<name>“, das Verhältnis als neue:alte
-  #   Aktien — 2:1 verdoppelt die Anzahl, 1:10 ist ein Reverse-Split."
-  test "the intro sentence does not put a full stop after a name ending in one", %{conn: conn} do
-    world = base_world(name: "Wizard World", cash_name: "Wizard Cash", depot_name: "Wizard Depot")
+  # - The name is quoted, in <bdi>, and the first sentence goes on after it.
+  # - The closes' column says "Schlusskurs", the close button "Schließen".
+  # - The refusal of a booked split writes its date as DD.MM.YYYY.
+  test "the German wizard reads as German", %{conn: conn, world: world, day: day} do
+    name = "Nordwind Industrie AG Namens-Aktien o.N."
+    security = create_security!(name: name, ticker: "NWI", asset_class: "equity")
+    buy!(world, security, quantity: "10", price: "100", date: ago(40))
+    put_quote!(security, Date.add(day, -2), "100")
+    put_quote!(security, Date.add(day, 1), "50")
 
-    security =
-      create_security!(
-        name: "Nordwind Industrie AG Namens-Aktien o.N.",
-        ticker: "NWI",
-        asset_class: "equity"
-      )
+    view = conn |> german() |> open_wizard(security)
 
-    buy!(world, security, quantity: "10", price: "100", date: Date.add(Date.utc_today(), -40))
+    assert text(view, "#{@wizard} .dialog-help", sep: "") ==
+             "Aktiensplit für „#{name}“, das Verhältnis als neue:alte Aktien — 2:1 verdoppelt " <>
+               "die Anzahl, 1:10 ist ein Reverse-Split."
 
-    {:ok, view, _html} = live(conn, "/securities/#{security.id}?locale=de")
-    view |> element("#detail-record-split") |> render_click()
+    assert text(view, "#{@wizard} .dialog-help bdi") == name
 
-    help = view |> element("#split-wizard-dialog .dialog-help") |> render()
-    refute help =~ "o.N.."
+    preview(view, {2, 1}, day)
+    assert texts(view, "#split-wizard-quotes th") == ["Datum", "Schlusskurs", "Quelle"]
+    assert has_element?(view, "#{@wizard} .modal-head button[aria-label='Schließen']")
 
-    text = help |> Floki.parse_fragment!() |> Floki.text() |> String.split() |> Enum.join(" ")
-
-    assert text ==
-             "Aktiensplit für „Nordwind Industrie AG Namens-Aktien o.N.“, das Verhältnis als neue:alte Aktien — 2:1 verdoppelt die Anzahl, 1:10 ist ein Reverse-Split."
-
-    assert help =~ "<bdi>Nordwind Industrie AG Namens-Aktien o.N.</bdi>"
+    split!(security, day, {2, 1})
+    book(view, {2, 1}, day)
+    refusal = text(view, "#split-wizard-error")
+    assert refusal =~ "am #{Calendar.strftime(day, "%d.%m.%Y")} "
+    refute refusal =~ Date.to_iso8601(day)
   end
 
-  # User story (ADR-0028 §1 + §2, issue #591):
+  # User story (ADR-0028 §1 to §3, issue #591; docs/handbook/interface.md):
   # As a local portfolio maintainer entering a split,
-  # I want a live preview of the per-portfolio fan-out with every warning,
-  # so that I see the effect — and any basis doubt — before confirming.
+  # I want a live preview of what it does in each portfolio, in the page's
+  # number format and with every doubt about the price basis,
+  # so that I see the effect before I confirm, and it reads as the same
+  # holding does on the page behind the dialog.
   #
   # Acceptance criteria:
-  # - Entering a 2:1 ratio and an effective date previews quantity before/after
-  #   and the resulting current position per portfolio.
-  # - With no quotes around the effective date, the preview shows the
-  #   insufficient-quotes basis warning (#590 guard).
-  test "entering a 2:1 ratio and date previews per-portfolio quantities and warnings", %{
-    conn: conn
-  } do
-    {_world, security} = world_with_position()
+  # - A row per portfolio: the quantity before and after the day, and the
+  #   position of today, which holds what was bought since.
+  # - 1,234.5 shares under a 1:8 reverse split read "154.3125" after: the
+  #   preview is never rounded to a display scale.
+  # - With no quotes around the day the preview says that they are missing.
+  test "the preview shows each portfolio's quantities, unrounded, in both languages",
+       %{conn: conn, world: world, security: security, day: day} do
+    second = world!("Second")
+    buy!(world, security, quantity: "1224.5", price: "10", date: ago(30))
+    buy!(world, security, quantity: "2", price: "10", date: ago(5))
+    buy!(second, security, quantity: "4", price: "10", date: ago(30))
 
-    view = open_wizard(conn, security)
-    wizard_change(view, "2", "1", Date.add(Date.utc_today(), -10))
+    english = open_wizard(conn, security)
+    preview(english, {1, 8}, day)
 
-    assert has_element?(view, "#split-wizard-preview td[data-role='qty-before']", "10")
-    assert has_element?(view, "#split-wizard-preview td[data-role='qty-after']", "20")
-    assert has_element?(view, "#split-wizard-preview td[data-role='qty-current']", "20")
-    assert has_element?(view, "#split-wizard-preview td[data-role='portfolio']", "Wizard World")
+    assert previewed(english) == [
+             ["Wizard World", "1,234.5", "154.3125", "156.3125"],
+             ["Second World", "4", "0.5", "0.5"]
+           ]
 
-    assert has_element?(
-             view,
-             "#split-wizard-warnings [data-warning='insufficient_quotes_to_verify_basis']"
-           )
-  end
+    assert warnings(english) == ["insufficient_quotes_to_verify_basis"]
 
-  # User story (ADR-0028 §3, docs/handbook/interface.md):
-  # As a maintainer previewing a split on a German page,
-  # I want the preview's quantities in the page's number format, every digit
-  # kept,
-  # so that they read as the same holding does on the page behind the dialog.
-  #
-  # Acceptance criteria:
-  # - 1,234.5 shares under a 1:8 reverse split read "1.234,5" before and
-  #   "154,3125" after on a German page, "1,234.5" and "154.3125" on an
-  #   English one: the preview is never rounded to a display scale.
-  test "the preview's quantities read in the page's number format, unrounded", %{conn: conn} do
-    world = base_world(name: "Wizard World", cash_name: "Wizard Cash", depot_name: "Wizard Depot")
-    security = create_security!(name: "Wizard Co", ticker: "WIZ", asset_class: "equity")
-    buy!(world, security, quantity: "1234.5", price: "10", date: Date.add(Date.utc_today(), -40))
+    german = conn |> german() |> open_wizard(security)
+    preview(german, {1, 8}, day)
 
-    for {locale, before_split, after_split} <- [
-          {"de", "1.234,5", "154,3125"},
-          {"en", "1,234.5", "154.3125"}
-        ] do
-      view =
-        conn
-        |> PortfolixirWeb.PreferenceCookieHelpers.put_preference_cookie(
-          "portfolixir_locale",
-          locale
-        )
-        |> open_wizard(security)
-
-      wizard_change(view, "1", "8", Date.add(Date.utc_today(), -10))
-
-      figures =
-        for role <- ~w(qty-before qty-after qty-current) do
-          view
-          |> element("#split-wizard-preview td[data-role='#{role}']")
-          |> render()
-          |> Floki.parse_fragment!()
-          |> Floki.text()
-          |> String.trim()
-        end
-
-      assert figures == [before_split, after_split, after_split]
-    end
-  end
-
-  # User story (ADR-0028 §1 PP-rewritten-history guard, issue #591):
-  # As a maintainer whose imported history may already be post-split,
-  # I want the preview to warn when the effective date predates the earliest
-  # transaction,
-  # so that I do not double-apply a split PP already rewrote.
-  test "an effective date before the imported history renders the history warning", %{conn: conn} do
-    {_world, security} = world_with_position()
-
-    view = open_wizard(conn, security)
-    wizard_change(view, "2", "1", Date.add(Date.utc_today(), -60))
-
-    assert has_element?(
-             view,
-             "#split-wizard-warnings [data-warning='effective_date_before_history']"
-           )
+    assert previewed(german) == [
+             ["Wizard World", "1.234,5", "154,3125", "156,3125"],
+             ["Second World", "4", "0,5", "0,5"]
+           ]
   end
 
   # User story (ADR-0028 §2 misclassification guard, issues #590/#591):
   # As a maintainer booking a split against stored manual quotes,
-  # I want the preview to render the stored closes around the effective date
-  # and warn when they contradict their basis classification,
-  # so that no PP-style silent double adjustment can happen.
+  # I want the preview to show the stored closes around the day and to warn
+  # when they contradict their price basis,
+  # so that no silent double adjustment can happen.
   #
   # Acceptance criteria:
-  # - Continuous manual (raw-classified) closes across the effective date
-  #   trigger the contradiction warning, and the warning names the
-  #   treat-quotes-as-raw override flag.
-  # - The stored closes around the effective date are visible in the dialog.
-  test "contradicting quotes around the effective date warn before confirming", %{conn: conn} do
-    {_world, security} = world_with_position()
-    effective_date = Date.add(Date.utc_today(), -10)
-    put_quote!(security, Date.add(effective_date, -1), "100")
-    put_quote!(security, Date.add(effective_date, 1), "100")
+  # - Closes that do not move across the day of a 2:1 split, entered by hand
+  #   and so taken as raw, contradict it; the warning names the setting that
+  #   treats quotes as raw.
+  # - The closes stand in the dialog.
+  test "closes that contradict the split are shown and warned about",
+       %{conn: conn, security: security, day: day} do
+    put_quote!(security, Date.add(day, -1), "100")
+    put_quote!(security, Date.add(day, 1), "100")
 
     view = open_wizard(conn, security)
-    wizard_change(view, "2", "1", effective_date)
+    preview(view, {2, 1}, day)
 
-    assert has_element?(view, "#split-wizard-warnings [data-warning='quote_basis_contradiction']")
+    assert warnings(view) == ["quote_basis_contradiction"]
+    assert text(view, "#split-wizard-warnings") =~ ~s("Treat synced quotes as raw")
 
-    warning =
-      view
-      |> element("#split-wizard-warnings [data-warning='quote_basis_contradiction']")
-      |> render()
+    for back <- [-1, 1] do
+      date = day |> Date.add(back) |> Date.to_iso8601()
+      assert [date, "100.00 EUR", "Manual"] in closes(view), date
+    end
+  end
 
-    assert warning =~ "Treat synced quotes as raw"
-
-    quotes_html = view |> element("#split-wizard-quotes") |> render()
-    assert quotes_html =~ Date.to_iso8601(Date.add(effective_date, -1))
-    assert quotes_html =~ "100"
+  defp closes(view) do
+    for row <- view |> document() |> Floki.find("#split-wizard-quotes tbody tr"),
+        do: texts(row, "td")
   end
 
   # User story (ADR-0028 §1, issue #591):
   # As a local portfolio maintainer confirming the previewed split,
-  # I want the confirmation to create exactly the Story-17.2 ledger event,
-  # so that the wizard stays a UI layer over `book_split/2`, never a second
-  # write path.
+  # I want the confirmation to book exactly one ledger event,
+  # so that the wizard stays a view over `Splits.book_split/2`, never a
+  # second write path.
   #
   # Acceptance criteria:
-  # - Confirming books one `split` row for the positioned portfolio with the
-  #   ratio normalized to lowest terms (4:2 → 2:1), like `book_split/2`.
-  # - Holdings reflect the scaled quantity.
-  # - The dialog closes on success.
-  test "confirming books the split ledger event and refreshes holdings", %{conn: conn} do
-    {world, security} = world_with_position()
-    effective_date = Date.add(Date.utc_today(), -10)
-
+  # - One `split` row for the portfolio, its ratio in lowest terms (4:2 is
+  #   2:1); the holding is scaled.
+  # - The dialog closes and the page says what was booked.
+  test "Book writes one split in lowest terms and scales the holding",
+       %{conn: conn, world: world, security: security, day: day} do
     view = open_wizard(conn, security)
-    wizard_change(view, "4", "2", effective_date)
-    wizard_submit(view, "4", "2", effective_date)
+    preview(view, {4, 2}, day)
+    book(view, {4, 2}, day)
 
-    assert [split] = split_transactions(security)
+    assert [split] = Splits.booked_on(security.id, day)
     assert split.portfolio_id == world.portfolio.id
-    assert split.date == effective_date
-    assert split.split_ratio_numerator == 2
-    assert split.split_ratio_denominator == 1
+    assert {split.split_ratio_numerator, split.split_ratio_denominator} == {2, 1}
 
     assert [holding] = Ledger.holdings_for_security(security.id)
     assert Decimal.equal?(holding.quantity, Decimal.new("20"))
 
-    refute has_element?(view, "#split-wizard-dialog")
+    refute has_element?(view, @wizard)
+    assert text(view, "#securities-action-result-status") =~ "Split booked for one portfolio."
   end
 
-  # User story (ADR-0028 §1, issue #591):
+  # User story (ADR-0028 §1, issue #591; the bound: E25 S4, G12):
   # As a maintainer who mistyped the ratio,
-  # I want an identity ratio rejected inline,
-  # so that a meaningless 1:1 split can never be booked.
-  test "an identity ratio renders an inline error and books nothing", %{conn: conn} do
-    {_world, security} = world_with_position()
+  # I want a ratio that means nothing, or that with the splits already booked
+  # scales the security past its bound, refused in the dialog,
+  # so that it stays usable and nothing is booked.
+  test "a ratio that cannot be booked is refused in the dialog", %{conn: conn, day: day} = ctx do
+    split!(ctx.security, ago(20), {1_000_000_000, 1})
+    view = open_wizard(conn, ctx.security)
 
-    view = open_wizard(conn, security)
-    wizard_change(view, "3", "3", Date.add(Date.utc_today(), -10))
+    for {name, ratio, refusal} <- [
+          {"one to one", {3, 3},
+           "The ratio must change the share count — a 1:1 split does nothing."},
+          {"past the bound with the booked one", {10_000, 1},
+           "This ratio, together with the splits already booked for this security, would scale it " <>
+             "by more than 10^12."}
+        ] do
+      preview(view, ratio, day)
+      assert text(view, "#split-wizard-error") == refusal, "#{name}, on the preview"
 
-    assert has_element?(view, "#split-wizard-error")
-    assert view |> element("#split-wizard-error") |> render() =~ "1:1"
-
-    wizard_submit(view, "3", "3", Date.add(Date.utc_today(), -10))
-    assert split_transactions(security) == []
-    assert has_element?(view, "#split-wizard-dialog")
+      book(view, ratio, day)
+      assert text(view, "#split-wizard-error") == refusal, "#{name}, on Book"
+      assert Splits.booked_on(ctx.security.id, day) == [], name
+    end
   end
 
-  # User story (E25 S4, G12):
-  # As a maintainer entering a ratio that, with the splits already booked,
-  # would scale the security past its bound,
-  # I want the wizard to say so inline,
-  # so that the dialog stays usable and nothing is booked.
-  test "a ratio past the cumulative split bound renders an inline error and books nothing", %{
-    conn: conn
-  } do
-    {_world, security} = world_with_position()
+  # User story (ADR-0028 §1 write idempotency, issue #591; #912, H2-A, A8):
+  # As a maintainer retrying a booking that already exists, or one whose day
+  # took another ratio meanwhile,
+  # I want the refusal to name the booked event and to lead to deleting it,
+  # so that a retried timeout never compounds a split and "delete that event
+  # first" is never a dead end.
+  test "a second split on a booked day is refused, naming the first and the way to delete it",
+       %{conn: conn, security: security, day: day} do
+    [booked] = split!(security, day, {2, 1})
 
-    {:ok, _} =
-      Splits.book_split(Actor.owner_ui(), %{
-        security_id: security.id,
-        date: Date.add(Date.utc_today(), -20),
-        ratio_numerator: 1_000_000_000,
-        ratio_denominator: 1
-      })
+    recorded =
+      "on #{Date.to_iso8601(day)}: transaction ##{booked.id} records ratio 2:1 for portfolio " <>
+        ~s("Wizard World". Delete that event first if it is wrong.)
 
-    view = open_wizard(conn, security)
-    wizard_change(view, "10000", "1", Date.add(Date.utc_today(), -10))
+    for {name, ratio, refusal} <- [
+          {"the same ratio", {2, 1}, "A split for this security is already booked "},
+          {"another ratio", {3, 1}, "A split with a different ratio is already booked "}
+        ] do
+      view = open_wizard(conn, security)
+      book(view, ratio, day)
+      assert text(view, "#split-wizard-error > span:first-child") == refusal <> recorded, name
 
-    assert view |> element("#split-wizard-error") |> render() =~ "10^12"
+      click(view, "#split-wizard-error button.link-button", "Delete the booked split…")
+      refute has_element?(view, @wizard), name
+      assert text(view, "dialog#booking-delete-dialog h2") == "Delete split", name
+    end
 
-    wizard_submit(view, "10000", "1", Date.add(Date.utc_today(), -10))
-    assert length(split_transactions(security)) == 1
-    assert has_element?(view, "#split-wizard-dialog")
-  end
-
-  # User story (ADR-0028 §1 write idempotency, issue #591):
-  # As a maintainer retrying a booking that already exists,
-  # I want the same-day duplicate rejected with a message naming the existing
-  # event,
-  # so that a retried timeout can never compound a multiplicative event.
-  test "a same-day duplicate is rejected naming the existing event", %{conn: conn} do
-    {_world, security} = world_with_position()
-    effective_date = Date.add(Date.utc_today(), -10)
-
-    {:ok, _transactions} =
-      Splits.book_split(Actor.owner_ui(), %{
-        security_id: security.id,
-        date: effective_date,
-        ratio_numerator: 2,
-        ratio_denominator: 1
-      })
-
-    view = open_wizard(conn, security)
-    wizard_submit(view, "3", "1", effective_date)
-
-    error = view |> element("#split-wizard-error") |> render()
-    assert error =~ "already booked"
-    assert error =~ "2:1"
-    assert error =~ "Wizard World"
-
-    assert length(split_transactions(security)) == 1
-    assert has_element?(view, "#split-wizard-dialog")
-  end
-
-  # User story (E17 closing-act review, findings 8 and 10):
-  # As a German-locale user working through the split wizard,
-  # I want the quotes column labelled "Schlusskurs" (not the close-button's
-  # "Schließen"), dates in error copy formatted for my locale, and the Book
-  # button visibly busy while submitting,
-  # so that the dialog copy reads correctly and double-submits are
-  # discouraged.
-  #
-  # Acceptance criteria:
-  # - The DE quotes table header says "Schlusskurs"; the close button keeps
-  #   "Schließen".
-  # - The Book button carries phx-disable-with.
-  # - The existing-split error renders the date as DD.MM.YYYY under de.
-  test "DE copy uses Schlusskurs, a localized error date and a busy Book button", %{conn: conn} do
-    {_world, security} = world_with_position()
-    effective_date = Date.add(Date.utc_today(), -10)
-    put_quote!(security, Date.add(effective_date, -2), "100")
-    put_quote!(security, Date.add(effective_date, 1), "50")
-
-    conn =
-      PortfolixirWeb.PreferenceCookieHelpers.put_preference_cookie(
-        conn,
-        "portfolixir_locale",
-        "de"
-      )
-
-    view = open_wizard(conn, security)
-
-    assert has_element?(view, "#split-wizard-form button[type='submit'][phx-disable-with]")
-
-    wizard_change(view, "2", "1", effective_date)
-    quotes_table = view |> element("#split-wizard-quotes") |> render()
-    assert quotes_table =~ "Schlusskurs"
-    refute quotes_table =~ "Schließen"
-    assert has_element?(view, "button[aria-label='Schließen']")
-
-    {:ok, _transactions} =
-      Splits.book_split(Actor.owner_ui(), %{
-        security_id: security.id,
-        date: effective_date,
-        ratio_numerator: 2,
-        ratio_denominator: 1
-      })
-
-    wizard_submit(view, "2", "1", effective_date)
-    error = view |> element("#split-wizard-error") |> render()
-    assert error =~ Calendar.strftime(effective_date, "%d.%m.%Y")
-    refute error =~ Date.to_iso8601(effective_date)
-  end
-
-  # User story (E17 UX review, finding 1):
-  # As a local portfolio maintainer previewing a split the ledger is
-  # guaranteed to reject,
-  # I want the Book button disabled with a title naming the blocker,
-  # so that I never submit a booking that can only fail.
-  #
-  # Acceptance criteria:
-  # - A same-day preview with a conflicting ratio disables Book and the
-  #   button's title names the conflicting-ratio blocker.
-  # - A clean preview keeps Book enabled without a blocker title.
-  test "a conflicting-ratio preview disables Book with a blocker title", %{conn: conn} do
-    {_world, security} = world_with_position()
-    effective_date = Date.add(Date.utc_today(), -10)
-
-    {:ok, _transactions} =
-      Splits.book_split(Actor.owner_ui(), %{
-        security_id: security.id,
-        date: effective_date,
-        ratio_numerator: 2,
-        ratio_denominator: 1
-      })
-
-    view = open_wizard(conn, security)
-    wizard_change(view, "3", "1", effective_date)
-
-    assert has_element?(view, "#split-wizard-warnings [data-warning='conflicting_split_ratio']")
-    assert has_element?(view, "#split-wizard-form button[type='submit'][disabled][title]")
-
-    button = view |> element("#split-wizard-form button[type='submit']") |> render()
-    assert button =~ "different ratio"
-
-    # A clean preview on another date re-enables the button without a title.
-    wizard_change(view, "3", "1", Date.add(Date.utc_today(), -5))
-    refute has_element?(view, "#split-wizard-form button[type='submit'][disabled]")
-    refute has_element?(view, "#split-wizard-form button[type='submit'][title]")
-  end
-
-  # User story (E17 UX review, finding 2):
-  # As a maintainer re-opening the wizard on an already-booked split,
-  # I want the preview rows that booking would skip visibly marked,
-  # so that I can tell which portfolios would actually get a new row.
-  #
-  # Acceptance criteria:
-  # - The already-booked portfolio row is muted and labelled "already booked".
-  # - With every row skipped the Book button is disabled with a blocker title.
-  test "an already-booked preview row is muted and labelled", %{conn: conn} do
-    {_world, security} = world_with_position()
-    effective_date = Date.add(Date.utc_today(), -10)
-
-    {:ok, _transactions} =
-      Splits.book_split(Actor.owner_ui(), %{
-        security_id: security.id,
-        date: effective_date,
-        ratio_numerator: 2,
-        ratio_denominator: 1
-      })
-
-    view = open_wizard(conn, security)
-    wizard_change(view, "2", "1", effective_date)
-
-    assert has_element?(view, "#split-wizard-preview [data-role='row-flag']", "already booked")
-    assert has_element?(view, "#split-wizard-preview tr.is-retired")
-    assert has_element?(view, "#split-wizard-form button[type='submit'][disabled][title]")
+    assert [%{id: id}] = Splits.booked_on(security.id, day)
+    assert id == booked.id
   end
 
   # User story (E17 UX review, findings 1 and 2):
-  # As a maintainer whose only position was opened after the effective date,
-  # I want the unbookable row marked and the doomed booking blocked,
-  # so that the preview and the booking outcome never diverge silently.
+  # As a local portfolio maintainer previewing a split that the ledger would
+  # refuse, or that would skip a portfolio,
+  # I want Book disabled with a title naming what is in the way, and the row
+  # that would be skipped marked,
+  # so that I never submit a booking that can only fail and can tell which
+  # portfolios would get a new row.
   #
   # Acceptance criteria:
-  # - The row of a portfolio positioned only after the effective date is
-  #   muted and labelled "no position at date".
-  # - The Book button is disabled with a title naming the blocker.
-  test "a portfolio positioned only after the date is marked and Book disabled", %{conn: conn} do
-    world = base_world(name: "Late World", cash_name: "Late Cash", depot_name: "Late Depot")
-    security = create_security!(name: "Late Co", ticker: "LATE", asset_class: "equity")
-    buy!(world, security, quantity: "10", price: "100", date: Date.add(Date.utc_today(), -5))
+  # - A skipped row is muted and says why; Book's title names the blocker.
+  # - A day before the first booking also warns that an imported history may
+  #   already hold the split (ADR-0028 §1).
+  # - A split that can be booked enables Book again, without a title.
+  test "a preview that cannot be booked marks the row and says why Book is off",
+       %{conn: conn, security: security, day: day} do
+    split!(security, day, {2, 1})
+    late = create_security!(name: "Late Co", ticker: "LATE", asset_class: "equity")
+    buy!(world!("Late"), late, quantity: "10", price: "100", date: ago(5))
 
+    booked_day = open_wizard(conn, security)
+    before_the_buy = open_wizard(conn, late)
+    unverified = "insufficient_quotes_to_verify_basis"
+
+    for {name, view, ratio, date, warned, flags, blocker} <- [
+          {"another ratio on a booked day", booked_day, {3, 1}, day,
+           ["conflicting_split_ratio", unverified], [],
+           "a split with a different ratio is already booked on this date."},
+          {"the same ratio on a booked day", booked_day, {2, 1}, day,
+           ["already_booked", unverified], ["already booked"],
+           "this split is already booked for every positioned portfolio."},
+          {"a day before the position", before_the_buy, {2, 1}, day,
+           ["effective_date_before_history", "no_position_at_effective_date", unverified],
+           ["no position at date"], "no portfolio holds a position at the effective date."}
+        ] do
+      preview(view, ratio, date)
+      assert Enum.sort(warnings(view)) == Enum.sort(warned), name
+
+      assert texts(view, "#split-wizard-preview tr.is-retired [data-role='row-flag']") == flags,
+             name
+
+      assert has_element?(view, "#{@book}[disabled]"), name
+      assert attribute(view, @book, "title") == "Booking is blocked: " <> blocker, name
+    end
+
+    preview(booked_day, {3, 1}, ago(5))
+    refute has_element?(booked_day, "#split-wizard-preview .is-retired")
+    refute has_element?(booked_day, "#{@book}[disabled]")
+    assert attribute(booked_day, @book, "title") == nil
+  end
+
+  # User story (U1, #912; H2-A, A8):
+  # As the operator whose corrected split ratio "Record split" refuses
+  # because the wrong one is booked on that day,
+  # I want the warning to name the booked ratio and lead to deleting it,
+  # so that I correct the split where I noticed it, without the agent.
+  #
+  # Acceptance criteria:
+  # - The warning names the booked ratio, says that booking is refused while
+  #   it stands, and carries "Delete the booked split…".
+  # - That link closes the wizard and opens the split's delete dialog on the
+  #   security's page; its confirm deletes the split and says so in the
+  #   page's result, and "Record split" then books the corrected ratio.
+  test "a wrong split is deleted from the wizard and booked anew",
+       %{conn: conn, security: security, day: day} do
+    [wrong] = split!(security, day, {2, 1})
+    view = open_delete(conn, security, day)
+
+    refute has_element?(view, @wizard)
+    dialog = "dialog#booking-delete-dialog[data-focus-fallback='#detail-record-split']"
+    assert text(view, "#{dialog} h2") == "Delete split"
+
+    click(view, "#booking-delete-confirm")
+    refute has_element?(view, "#booking-delete-dialog")
+    assert Splits.booked_on(security.id, day) == []
+
+    assert text(view, "#securities-action-result") =~
+             "Split deleted: Kestrel Robotik SE · 2:1 · #{Date.to_iso8601(day)}."
+
+    click(view, "#detail-record-split")
+    book(view, {3, 1}, day)
+    assert [%{id: id, split_ratio_numerator: 3}] = Splits.booked_on(security.id, day)
+    assert id != wrong.id
+  end
+
+  # User story (U1, #912; H2-A, A4 and A8; the closing act, R5):
+  # As the operator deleting the booked split from "Record split" while the
+  # agent extends it to another portfolio,
+  # I want the confirm to delete nothing and show the split as it now is,
+  # so that I never delete more than the dialog listed.
+  #
+  # Acceptance criteria:
+  # - A row added meanwhile keeps the dialog open on the security's page
+  #   with the changed-split note and the new row count; nothing is deleted.
+  test "a split extended while its delete dialog was open is shown anew",
+       %{conn: conn, security: security, day: day} do
+    split!(security, day, {2, 1})
+    view = open_delete(conn, security, day)
+
+    buy!(world!("Other"), security, quantity: "4", price: "80", date: ago(30))
+    assert [_added] = split!(security, day, {2, 1})
+
+    click(view, "#booking-delete-confirm")
+
+    assert has_element?(view, "dialog#booking-delete-dialog [data-role='booking-delete-changed']")
+    assert text(view, "#booking-delete-subject") =~ "2 rows"
+    assert length(Splits.booked_on(security.id, day)) == 2
+  end
+
+  # The delete dialog of the 2:1 split booked on `day`, opened from the
+  # warning a preview of 3:1 shows; it is open, its rows read, when this returns.
+  defp open_delete(conn, security, day) do
     view = open_wizard(conn, security)
-    wizard_change(view, "2", "1", Date.add(Date.utc_today(), -10))
+    preview(view, {3, 1}, day)
 
-    assert has_element?(
-             view,
-             "#split-wizard-warnings [data-warning='no_position_at_effective_date']"
-           )
+    warning = "#split-wizard-warnings [data-warning='conflicting_split_ratio']"
 
-    assert has_element?(
-             view,
-             "#split-wizard-preview [data-role='row-flag']",
-             "no position at date"
-           )
+    assert text(view, "#{warning} > span:first-child") =~
+             "already booked for this security on this date (2:1). Booking is refused while it stands"
 
-    assert has_element?(view, "#split-wizard-preview tr.is-retired")
-    assert has_element?(view, "#split-wizard-form button[type='submit'][disabled][title]")
+    click(view, "#{warning} button.link-button", "Delete the booked split…")
+
+    # The wizard asks the page to open the dialog, which reads the split's rows
+    # then: an answer of the page after the click has them read.
+    assert has_element?(view, "#booking-delete-dialog")
+    view
   end
 end

@@ -359,6 +359,42 @@ defmodule Portfolixir.News.PromotionTest do
     end
   end
 
+  # User story (NFR-10: the save is the confirmation of what was shown;
+  # ADR-0044's amendment: the entry keeps the label's id as provenance):
+  # As the operator saving a story's entry while the outside model labels
+  # the story again,
+  # I want the entry to store what the form showed me, and to name a label
+  # only while that label says what the entry says,
+  # so that nothing I did not see lands in the research log.
+  #
+  # Acceptance criteria:
+  # - With the proposal a form showed (`shown:`), a label written since is
+  #   not stored: the entry keeps the shown event type and tone.
+  # - It names the shown label, unless that label was rewritten in place.
+  describe "against the proposal a form showed" do
+    test "the label shown is stored, and named while it still says the same" do
+      for {what, relabelled, named?} <- [
+            {"a second model's label", [model: "synthetic-model-2"], true},
+            {"the shown label rewritten", [], false}
+          ] do
+        security = NewsFixtures.security!()
+        story = story!(security, "Northwind: #{what}", [domain!(:primary)])
+        label = NewsFixtures.label!(story.id, event_type: "product", tone: 1)
+        {:ok, shown} = News.story_proposal(story.id, security.id)
+        NewsFixtures.label!(story.id, relabelled ++ [event_type: "earnings", tone: -1])
+
+        attrs = %{"security_id" => security.id, "author" => "operator", "body" => "As shown."}
+
+        assert {:ok, note} =
+                 News.append_note_from_story(Actor.owner_ui(), attrs, story.id, shown: shown)
+
+        assert {note.event_type, note.tone, note.news_label_id} ==
+                 {:product, 1, if(named?, do: label.id)},
+               what
+      end
+    end
+  end
+
   # User story (ADR-0056 E1 rule 5, precision of the closing act, Sprint
   # 29, #1444):
   # As the operator who re-rated a domain after one of its stories was

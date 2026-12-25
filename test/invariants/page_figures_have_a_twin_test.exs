@@ -202,8 +202,8 @@ defmodule Portfolixir.Invariants.PageFiguresHaveATwinTest do
           "a booking's gross: GET /api/v1/transactions/:id quantity × price, or its " <>
             "gross_amount where no price is stored; one booking's own fields, no period",
         pin:
-          {"test/portfolixir_web/live/securities_transactions_gross_test.exs",
-           "a trade's Brutto is the booking's quantity × price"}
+          {"test/portfolixir_web/live/securities_transactions_tab_test.exs",
+           "a booking's gross is Income's, or the API's quantity × price"}
       ],
     {"lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex",
      "PortfolixirWeb.PortfolioAccounts.MergePreview.cash_preview/1"} => [

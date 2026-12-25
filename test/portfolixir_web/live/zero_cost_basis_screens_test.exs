@@ -17,11 +17,22 @@ defmodule PortfolixirWeb.ZeroCostBasisScreensTest do
   import Phoenix.LiveViewTest
 
   import Portfolixir.WorldFixtures,
-    only: [base_world: 1, buy!: 3, create_security!: 1, deposit!: 3, put_quote!: 3, sell!: 3]
+    only: [
+      base_world: 1,
+      buy!: 3,
+      create_security!: 1,
+      deliver_untraded!: 4,
+      deposit!: 3,
+      put_quote!: 3,
+      sell!: 3
+    ]
 
-  alias Portfolixir.Actor
+  import PortfolixirWeb.PageHelpers,
+    only: [attribute: 3, classes: 2, document: 1, node!: 2, open: 2, text: 1, text: 2]
+
+  import PortfolixirWeb.PreferenceCookieHelpers, only: [german: 1]
+
   alias Portfolixir.Classifications
-  alias Portfolixir.Ledger
 
   @no_return {"No return: no cost basis", "no return, no cost basis"}
   @no_pa {"No annualized return: no cost basis", "no annualized return, no cost basis"}
@@ -38,58 +49,34 @@ defmodule PortfolixirWeb.ZeroCostBasisScreensTest do
     put_quote!(larkspur, ~D[2026-10-06], "41.80")
 
     fennwick = create_security!(name: "Fennwick Labs AG", ticker: "FWL")
-
-    {:ok, _delivery} =
-      Ledger.create_transaction(Actor.owner_ui(), %{
-        portfolio_id: world.portfolio.id,
-        securities_account_id: world.depot.id,
-        security_id: fennwick.id,
-        type: "inbound_delivery",
-        date: ~D[2026-02-02],
-        quantity: "15",
-        currency_code: "EUR"
-      })
-
+    deliver_untraded!(world, fennwick, "15", date: ~D[2026-02-02])
     put_quote!(fennwick, ~D[2026-10-06], "22.40")
 
     kestrel = create_security!(name: "Kestrel Robotik SE", ticker: "KRS")
-
-    {:ok, _delivery} =
-      Ledger.create_transaction(Actor.owner_ui(), %{
-        portfolio_id: world.portfolio.id,
-        securities_account_id: world.depot.id,
-        security_id: kestrel.id,
-        type: "inbound_delivery",
-        date: ~D[2025-03-14],
-        quantity: "40",
-        currency_code: "EUR"
-      })
+    deliver_untraded!(world, kestrel, "40", date: ~D[2025-03-14])
 
     %{world: world, larkspur: larkspur, fennwick: fennwick, kestrel: kestrel}
   end
 
-  defp text(nodes),
-    do: nodes |> Floki.text(sep: " ") |> String.replace(~r/\s+/, " ") |> String.trim()
-
-  defp class_of(node), do: node |> Floki.attribute("class") |> List.first("")
-  defp document(html) when is_binary(html), do: Floki.parse_document!(html)
-
-  defp de(conn),
-    do:
-      PortfolixirWeb.PreferenceCookieHelpers.put_preference_cookie(
-        conn,
-        "portfolixir_locale",
-        "de"
-      )
-
   # The reason anatomy of #1089: a muted dash, aria-hidden, the reason in the
-  # node's title and in a visually hidden sentence.
-  defp assert_reason_dash(node, {title, sentence}, label) do
-    assert class_of(node) =~ "trade-pa--na", label
-    refute class_of(node) =~ ~r/is-positive|is-negative|is-flat/, label
-    assert Floki.attribute(node, "title") == [title], label
-    assert text(Floki.find(node, "[aria-hidden='true']")) == "—", label
-    assert text(Floki.find(node, ".visually-hidden")) == sentence, label
+  # node's title and in a visually hidden sentence, and nothing beside it.
+  defp assert_reason_dash(source, selector, {title, sentence}) do
+    node = node!(source, selector)
+    classes = classes(source, selector)
+
+    assert "trade-pa--na" in classes, selector
+    refute Enum.any?(classes, &(&1 in ~w(is-positive is-negative is-flat))), selector
+    assert attribute(source, selector, "title") == title, selector
+    assert text(node) == "— " <> sentence, selector
+    assert text(node, "[aria-hidden='true']") == "—", selector
+    assert text(node, ".visually-hidden") == sentence, selector
+  end
+
+  # What is missing for want of a price is the bare dash: it names no reason.
+  defp assert_plain_dash(source, selector) do
+    assert text(source, selector) == "—", selector
+    assert attribute(source, selector, "title") == nil, selector
+    refute "trade-pa--na" in classes(source, selector), selector
   end
 
   # User story (#1142, the Trades facet; board 02 "Nachher"):
@@ -107,37 +94,35 @@ defmodule PortfolixirWeb.ZeroCostBasisScreensTest do
   # - German: "Keine Rendite: keine Kostenbasis", "Keine annualisierte
   #   Rendite: keine Kostenbasis", "— keine Kostenbasis".
   test "the Trades facet shows the reason dash for a trade on no cost", %{conn: conn} do
-    {:ok, view, _html} = live(conn, "/cashflow?tab=realized")
-    doc = view |> render_async() |> document()
+    view = open(conn, "/cashflow?tab=realized")
+    row = node!(view, "#realized-trades-table tr[data-role='realized-trade']")
+    result = "td[data-role='trade-result']"
 
-    assert [row] = Floki.find(doc, "#realized-trades-table tr[data-role='realized-trade']")
-    assert [result] = Floki.find(row, "td[data-role='trade-result']")
-    assert text(result) =~ ~r/^\+330\.00 EUR/
-    refute text(result) =~ "%"
-    assert [sub] = Floki.find(result, "span.stat__sub")
-    assert_reason_dash(sub, @no_return, "result sub-line")
+    assert text(row, result) =~ ~r/^\+330\.00 EUR/
+    refute text(row, result) =~ "%"
+    assert_reason_dash(row, result <> " span.stat__sub", @no_return)
+    assert_reason_dash(row, "td.trade-pa", @no_pa)
 
-    assert [pa] = Floki.find(row, "td.trade-pa")
-    assert_reason_dash(pa, @no_pa, "p. a.")
+    phone = node!(view, "#realized-trades-phone-rows li.phone-row")
+    assert_words(phone, ".phone-row__figure2")
+    assert text(phone, "[data-role='pa-absent']") == "no return, no cost basis"
 
-    assert [phone] = Floki.find(doc, "#realized-trades-phone-rows li.phone-row")
-    assert [figure2] = Floki.find(phone, ".phone-row__figure2")
-    assert text(figure2) == "— no cost basis"
-    assert [absent] = Floki.find(figure2, "[data-role='return-absent']")
-    assert text(Floki.find(absent, "[aria-hidden='true']")) == "—"
-    assert text(Floki.find(phone, "[data-role='pa-absent']")) == "no return, no cost basis"
+    view = open(german(conn), "/cashflow?tab=realized")
 
-    {:ok, de_view, _html} = live(de(conn), "/cashflow?tab=realized")
-    de_doc = de_view |> render_async() |> document()
+    assert attribute(view, "#realized-trades-table #{result} .stat__sub", "title") ==
+             "Keine Rendite: keine Kostenbasis"
 
-    assert Floki.attribute(Floki.find(de_doc, "td[data-role='trade-result'] .stat__sub"), "title") ==
-             ["Keine Rendite: keine Kostenbasis"]
+    assert attribute(view, "#realized-trades-table td.trade-pa", "title") ==
+             "Keine annualisierte Rendite: keine Kostenbasis"
 
-    assert Floki.attribute(Floki.find(de_doc, "#realized-trades-table td.trade-pa"), "title") ==
-             ["Keine annualisierte Rendite: keine Kostenbasis"]
-
-    assert text(Floki.find(de_doc, "#realized-trades-phone-rows .phone-row__figure2")) ==
+    assert text(view, "#realized-trades-phone-rows .phone-row__figure2") ==
              "— keine Kostenbasis"
+  end
+
+  # Where a row has no cell for the reason, it says it in words.
+  defp assert_words(source, selector) do
+    assert text(source, selector) == "— no cost basis", selector
+    assert text(source, selector <> " [data-role='return-absent'] [aria-hidden='true']") == "—"
   end
 
   # User story (#1142, the security's Trades tab; board 02 "Nachher"):
@@ -155,117 +140,72 @@ defmodule PortfolixirWeb.ZeroCostBasisScreensTest do
     conn: conn,
     larkspur: larkspur
   } do
-    {:ok, view, _html} = live(conn, "/securities/#{larkspur.id}?tab=trades")
-    doc = view |> render() |> document()
+    view = open(conn, "/securities/#{larkspur.id}?tab=trades")
 
-    [lots_table | _closed] = Floki.find(doc, "#detail-tab-panel-trades table.detail-trades-table")
+    [lots_table | _closed] =
+      view |> document() |> Floki.find("#detail-tab-panel-trades table.detail-trades-table")
+
     assert [free, bought] = Floki.find(lots_table, "tbody tr")
-    assert text(Floki.find(free, "td:nth-child(1)")) == "2025-03-03"
-    assert [free_pct] = Floki.find(free, "td:nth-child(6)")
-    assert_reason_dash(free_pct, @no_return, "open lot %")
-    assert text(Floki.find(bought, "td:nth-child(6)")) == "+8.6%"
+    assert text(free, "td:nth-child(1)") == "2025-03-03"
+    assert_reason_dash(free, "td:nth-child(6)", @no_return)
+    assert text(bought, "td:nth-child(6)") == "+8.6%"
 
-    assert [closed] = Floki.find(doc, "#detail-closed-trades-table tbody tr")
-    assert [pct] = Floki.find(closed, "td:nth-child(9)")
-    assert_reason_dash(pct, @no_return, "closed %")
-    assert [pa] = Floki.find(closed, "td:nth-child(7)")
-    assert_reason_dash(pa, @no_pa, "closed p. a.")
+    closed = node!(view, "#detail-closed-trades-table tbody tr")
+    assert_reason_dash(closed, "td:nth-child(9)", @no_return)
+    assert_reason_dash(closed, "td:nth-child(7)", @no_pa)
 
-    assert [phone] = Floki.find(doc, "#detail-closed-trades-phone-rows li.phone-row")
-    assert text(Floki.find(phone, ".phone-row__figure2")) == "— no cost basis"
-    assert [_absent] = Floki.find(phone, ".phone-row__figure2 [data-role='return-absent']")
-    assert text(Floki.find(phone, "[data-role='pa-absent']")) == "no return, no cost basis"
+    phone = node!(view, "#detail-closed-trades-phone-rows li.phone-row")
+    assert_words(phone, ".phone-row__figure2")
+    assert text(phone, "[data-role='pa-absent']") == "no return, no cost basis"
   end
 
   # User story (#1142, the unrealized side, the issue's own example; board 02
   # "Nachher"):
   # As a local portfolio maintainer holding shares delivered in at no cost,
-  # I want the Holdings tab's "%" and Wealth's "P&L %" to show the dash with
-  # its reason, in the dash's colour,
+  # I want the Holdings tab's "%", in the row and in the total, and Wealth's
+  # "P&L %" to show the dash with its reason, in the dash's colour,
   # so that 336.00 on no cost is not printed as "0.00 %" in the gain colour.
   #
   # Acceptance criteria:
   # - Fennwick's Holdings tab "%" cell is the reason dash, not the gain
-  #   colour of the amount beside it.
-  # - A holding with no price keeps the plain dash, with no reason: its
-  #   percentage is missing for want of a price, not of a cost.
+  #   colour of the amount beside it, and so is the total's; the Overview's
+  #   tile prints the amount and no percent.
   # - Wealth's "P&L %" cell for Fennwick is the reason dash.
+  # - A holding with no price keeps the plain dash on both pages, with no
+  #   reason: its percentage is missing for want of a price, not of a cost.
   test "the Holdings tab and Wealth's P&L % show the reason dash on no cost", %{
     conn: conn,
     fennwick: fennwick,
     kestrel: kestrel
   } do
-    {:ok, view, _html} = live(conn, "/securities/#{fennwick.id}?tab=holdings")
-    doc = view |> render() |> document()
+    row = "table.detail-holdings-table > tbody > tr:not([id])"
 
-    assert [row | _bucket_row] = Floki.find(doc, "table.detail-holdings-table tbody tr")
-    assert text(Floki.find(row, "td:nth-child(5)")) == "+336.00"
-    assert [pct] = Floki.find(row, "td:nth-child(6)")
-    assert_reason_dash(pct, @no_return, "holdings %")
+    view = open(conn, "/securities/#{fennwick.id}?tab=holdings")
+    assert text(view, row <> " > td:nth-child(5)") == "+336.00"
+    assert_reason_dash(view, row <> " > td:nth-child(6)", @no_return)
+    assert text(view, "[data-role='holdings-total-pnl']") == "+336.00"
+    assert_reason_dash(view, "[data-role='holdings-total-pct']", @no_return)
 
-    {:ok, unpriced, _html} = live(conn, "/securities/#{kestrel.id}?tab=holdings")
-    unpriced_doc = unpriced |> render() |> document()
+    tile = conn |> open("/securities/#{fennwick.id}") |> text("[data-role='overview-unrealised']")
+    assert tile =~ "+336.00"
+    refute tile =~ "%"
 
-    assert [unpriced_row | _bucket_row] =
-             Floki.find(unpriced_doc, "table.detail-holdings-table tbody tr")
+    unpriced = open(conn, "/securities/#{kestrel.id}?tab=holdings")
+    assert_plain_dash(unpriced, row <> " > td:nth-child(6)")
 
-    assert [plain] = Floki.find(unpriced_row, "td:nth-child(6)")
-    assert text(plain) == "—"
-    assert Floki.attribute(plain, "title") == []
-    refute class_of(plain) =~ "trade-pa--na"
-
-    {:ok, wealth, _html} = live(conn, "/portfolio")
-    render_async(wealth)
+    wealth = open(conn, "/portfolio")
 
     render_change(wealth, "set_holdings_columns", %{
       "columns" => ["security", "unrealized_pnl_pct"]
     })
 
-    [fennwick_row] =
-      wealth
-      |> render()
-      |> document()
-      |> Floki.find("#holdings-positions-table tbody tr")
-      |> Enum.filter(&(text(&1) =~ "Fennwick"))
+    held =
+      for row <- wealth |> document() |> Floki.find("#holdings-positions-table tbody tr"),
+          into: %{},
+          do: {text(row, "td:nth-child(1)"), row}
 
-    assert [wealth_pct] = Floki.find(fennwick_row, "td:nth-child(2)")
-    assert_reason_dash(wealth_pct, @no_return, "Wealth P&L %")
-  end
-
-  # User story (#1142, Sprint 20 β closing act, design critic BDC-1):
-  # As a local portfolio maintainer on a phone, reading a security with a
-  # lot or a position on no cost,
-  # I want the page to stay as wide as the screen,
-  # so that the reason dash's hidden sentence does not make it scroll
-  # sideways (181 px on the Trades tab, 169 px on the Holdings tab, at
-  # 390 px).
-  #
-  # Acceptance criteria:
-  # - The Trades tab's lots and closed-trades tables and the Holdings tab's
-  #   table sit in `.data-table-wrap`, the security page's scroller.
-  # - The scroller is the containing block of the absolutely positioned
-  #   `.visually-hidden` sentence (`position: relative`), as
-  #   `.data-table-wrapper` is since #796, so the sentence stays clipped by
-  #   it instead of widening the page.
-  test "the security page's scroller holds the reason dash's hidden sentence", %{
-    conn: conn,
-    larkspur: larkspur,
-    fennwick: fennwick
-  } do
-    {:ok, trades, _html} = live(conn, "/securities/#{larkspur.id}?tab=trades")
-    assert has_element?(trades, ".data-table-wrap > table.detail-trades-table td.trade-pa--na")
-    assert has_element?(trades, "#detail-closed-trades-table-wrap.data-table-wrap > table")
-
-    {:ok, holdings, _html} = live(conn, "/securities/#{fennwick.id}?tab=holdings")
-
-    assert has_element?(
-             holdings,
-             ".data-table-wrap > table.detail-holdings-table td.trade-pa--na"
-           )
-
-    css = File.read!("priv/static/app.css")
-    assert css =~ ~r/\.visually-hidden\s*\{[^}]*position:\s*absolute/
-    assert css =~ ~r/\n\.data-table-wrap\s*\{[^}]*position:\s*relative[^}]*overflow-x:\s*auto/
+    assert_reason_dash(held[fennwick.name], "td:nth-child(2)", @no_return)
+    assert_plain_dash(held[kestrel.name], "td:nth-child(2)")
   end
 
   # User story (#1142; board 02, found while drawing 9):
@@ -278,21 +218,9 @@ defmodule PortfolixirWeb.ZeroCostBasisScreensTest do
   # - The card's second line is "— no cost basis", the dash aria-hidden, no
   #   "total" and no percent; German "— keine Kostenbasis".
   test "the Overview card names a trade on no cost in words", %{conn: conn} do
-    {:ok, view, _html} = live(conn, "/")
-    doc = view |> render_async() |> document()
+    second_line = "a[data-role='closed-trade'] .num .attention-item__sub"
 
-    assert [item] = Floki.find(doc, "a[data-role='closed-trade']")
-    assert [_name_sub, figure_sub] = Floki.find(item, ".attention-item__sub")
-    assert text(figure_sub) == "— no cost basis"
-    assert [absent] = Floki.find(figure_sub, "[data-role='return-absent']")
-    assert text(Floki.find(absent, "[aria-hidden='true']")) == "—"
-
-    {:ok, de_view, _html} = live(de(conn), "/")
-    de_doc = de_view |> render_async() |> document()
-
-    assert [_name_sub, de_sub] =
-             Floki.find(de_doc, "a[data-role='closed-trade'] .attention-item__sub")
-
-    assert text(de_sub) == "— keine Kostenbasis"
+    conn |> open("/") |> assert_words(second_line)
+    assert conn |> german() |> open("/") |> text(second_line) == "— keine Kostenbasis"
   end
 end

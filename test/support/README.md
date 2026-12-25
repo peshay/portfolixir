@@ -17,6 +17,11 @@ A test `use`s a case and imports the functions it needs with `only:`.
 | `document/1`, `node!/2`, `attribute/3`, `classes/2` | `PortfolixirWeb.PageHelpers` | The parsed nodes, the one node a selector matches, its attribute and its classes. |
 | `pairs/1` | `PortfolixirWeb.PageHelpers` | The named cells of a table's row, as a narrow tile draws them. |
 | `money/1`, `signed_percent/1` | `PortfolixirWeb.PageHelpers` | A figure the API answers, as a page writes it. |
+| `click/2,3` | `PortfolixirWeb.PageHelpers` | An element clicked, by its selector and, if given, its label. |
+| `form_values/2` | `PortfolixirWeb.PageHelpers` | What the fields of a form hold as the page shows them. |
+| `chart_lines/2` | `PortfolixirWeb.PageHelpers` | The points of the lines a chart draws. |
+| `listed/1`, `show_columns/2`, `row_cells/2`, `open_row_menu/2`, `pick_row_action/3`, `row_action/3`, `result_note/1` | `PortfolixirWeb.SecuritiesPage` | The securities list: the names it shows, its columns, the cells of a row, a row's menu, an action picked in it, and the note it leaves. |
+| `open_new/1`, `open_edit/2`, `choose/2`, `find_listing/2`, `pick_market/2`, `save/1,2`, `field_errors/2` | `PortfolixirWeb.SecurityDialog` | The dialog that creates and edits a security, used as the operator uses it, and the refusals it shows. |
 | `german/1` | `PortfolixirWeb.PreferenceCookieHelpers` | A `conn` that reads the pages in German. |
 | `put_preference_cookie/3`, `cookie_pair/2`, `remembered/2` | `PortfolixirWeb.PreferenceCookieHelpers` | A remembered choice (view, period, language) sent, and the one a response stores. |
 | `pick_period/2`, `pin_widget_period/3`, `active_period/1` | `PortfolixirWeb.PeriodMenuHelpers` | The period picked in the page's control bar or for one widget. |

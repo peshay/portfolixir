@@ -264,6 +264,8 @@ defmodule PortfolixirWeb.Browser.ControlBarTest do
   #   after its label on its line or under it on its edge; a bar on the
   #   component names every chip family; no control leaves the bar or the
   #   screen.
+  # - At 390 px no bar starts at the window's edge (#790): a row of controls
+  #   keeps the page's gutter.
   # - A `.control-bar` the walk never sees at any width fails it: a gate
   #   that measured nothing checks nothing.
   # - PR 2's closing act: the sweep also measures at 1680 and 1920 px, on

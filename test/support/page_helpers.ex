@@ -44,6 +44,11 @@ defmodule PortfolixirWeb.PageHelpers do
     end
   end
 
+  @doc "Clicks the element of `view` that matches `selector`, and `label` where one is given; answers the page."
+  @spec click(View.t(), String.t(), String.t() | Regex.t() | nil) :: String.t()
+  def click(view, selector, label \\ nil),
+    do: view |> element(selector, label) |> render_click()
+
   @doc "The parsed nodes of `source`."
   @spec document(source()) :: Floki.html_tree()
   def document(%View{} = view), do: view |> render() |> Floki.parse_document!()
@@ -126,4 +131,44 @@ defmodule PortfolixirWeb.PageHelpers do
   @doc "A return the API answers (`\"0.084\"`), as a page writes it: with its sign and „%“."
   @spec signed_percent(String.t()) :: String.t()
   def signed_percent(fraction), do: Format.signed_percent(Decimal.new(fraction)) <> "%"
+
+  @doc """
+  What the fields of `form` hold, by the last part of their name (`"kind"` for
+  `note[kind]`), as a browser shows and sends them: a select without a chosen
+  option holds its first, a check box is `true` or `false`. Hidden fields are
+  left out.
+  """
+  @spec form_values(source(), String.t()) :: %{String.t() => String.t() | boolean()}
+  def form_values(source, form) do
+    fields = "input[name]:not([type='hidden']), select[name], textarea[name]"
+
+    for field <- source |> node!(form) |> Floki.find(fields), into: %{} do
+      [name] = Floki.attribute(field, "name")
+      {name |> String.split("[") |> List.last() |> String.trim_trailing("]"), held(field)}
+    end
+  end
+
+  defp held({"select", _attributes, _options} = select) do
+    options = Floki.find(select, "option[selected]") ++ Floki.find(select, "option")
+    options |> Floki.attribute("value") |> List.first("")
+  end
+
+  defp held({"textarea", _attributes, text}), do: text |> Floki.text() |> String.trim()
+
+  defp held({"input", _attributes, _children} = input) do
+    if Floki.attribute(input, "type") == ["checkbox"],
+      do: Floki.attribute(input, "checked") != [],
+      else: input |> Floki.attribute("value") |> List.first("")
+  end
+
+  @doc "The points of each line of `class` a chart in `source` draws, as `{x, y}`."
+  @spec chart_lines(source(), String.t()) :: [[{float(), float()}]]
+  def chart_lines(source, class) do
+    for points <- source |> document() |> Floki.attribute("polyline.#{class}", "points") do
+      for point <- String.split(points) do
+        [x, y] = String.split(point, ",")
+        {String.to_float(x), String.to_float(y)}
+      end
+    end
+  end
 end

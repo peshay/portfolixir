@@ -3,10 +3,10 @@ defmodule PortfolixirWeb.LiveIdRangeTest do
 
   import Phoenix.LiveViewTest
 
-  @past_bigint "99999999999999999999999"
+  # It opens every live route.
+  @moduletag :sweep
 
-  @live_routes ~w(/ /portfolio /securities /portfolios /transactions /cashflow /snapshots /tax
-                  /risk /predictions /imports /buckets /classifications)
+  @past_bigint "99999999999999999999999"
 
   @id_keys ~w(id security_id classification_id category_id transaction_id view_id view
               security_ids)
@@ -20,11 +20,12 @@ defmodule PortfolixirWeb.LiveIdRangeTest do
   # - On every live route, an id-shaped query parameter past the bigint range
   #   is dropped by a redirect to the same page without it — never an HTTP
   #   500 on the static render or a crash on the connected one.
-  # - A path id past the range (`/securities/:id`, `/classifications/:id`)
-  #   redirects to the route's index.
   # - An in-range id and a malformed one keep the answer they had.
   test "an id past the bigint range never reaches the database from a page", %{conn: conn} do
-    for path <- @live_routes, key <- @id_keys do
+    pages = Enum.reject(live_routes(), &String.contains?(&1, ":"))
+    assert "/securities" in pages
+
+    for path <- pages, key <- @id_keys do
       url = "#{path}?#{key}=#{@past_bigint}"
 
       case live(conn, url) do
@@ -35,12 +36,6 @@ defmodule PortfolixirWeb.LiveIdRangeTest do
           refute to =~ @past_bigint, "#{url} redirected with the id still in it: #{to}"
           assert URI.parse(to).path == path
       end
-    end
-
-    for path <- ["/securities/#{@past_bigint}", "/classifications/#{@past_bigint}"] do
-      assert {:error, {kind, %{to: to}}} = live(conn, path)
-      assert kind in [:redirect, :live_redirect]
-      assert to in ["/securities", "/classifications"]
     end
 
     # The static render too: an HTTP 302, never a 500.
@@ -62,11 +57,13 @@ defmodule PortfolixirWeb.LiveIdRangeTest do
   # - The guard reads which params are path params from the router's match,
   #   so every path param of every live route is checked.
   test "an out-of-range path id redirects to the index regardless of query keys", %{conn: conn} do
-    for {path, index} <- [
-          {"/securities/#{@past_bigint}", "/securities"},
-          {"/classifications/#{@past_bigint}", "/classifications"}
-        ],
+    with_id = Enum.filter(live_routes(), &String.contains?(&1, ":"))
+    assert "/securities/:id" in with_id and "/classifications/:id" in with_id
+
+    for route <- with_id,
         query <- ["", "?id=1", "?id=#{@past_bigint}", "?id=abc", "?id[]=1"] do
+      path = String.replace(route, ~r/:\w+/, @past_bigint)
+      index = Path.dirname(path)
       assert {:error, {kind, %{to: to}}} = live(conn, path <> query)
       assert kind in [:redirect, :live_redirect]
       assert URI.parse(to).path == index, "#{path}#{query} went to #{to}"
@@ -74,5 +71,13 @@ defmodule PortfolixirWeb.LiveIdRangeTest do
       conn = get(build_conn(), path <> query)
       assert redirected_to(conn, 302) =~ index
     end
+  end
+
+  # Every live route of the router, so a page added later is asked too.
+  defp live_routes do
+    PortfolixirWeb.Router.__routes__()
+    |> Enum.filter(&(&1.plug == Phoenix.LiveView.Plug))
+    |> Enum.map(& &1.path)
+    |> Enum.uniq()
   end
 end

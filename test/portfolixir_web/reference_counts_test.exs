@@ -46,4 +46,25 @@ defmodule PortfolixirWeb.ReferenceCountsTest do
              "3 weitere Einträge"
            ]
   end
+
+  # User story (#921, pick H8.3; ADR-0050 §11):
+  # As the operator editing a security's currency,
+  # I want the refusal to say what the security is booked or priced with,
+  # so that I see why the field is fixed.
+  #
+  # Acceptance criteria:
+  # - One sentence in the page's language, each table's count in it.
+  test "a frozen field's sentence counts what refers to the record" do
+    for {locale, counts, sentence} <- [
+          {"en", %{"transactions" => 2, "security_quotes" => 1},
+           "is frozen once referenced (2 bookings, 1 quote)"},
+          {"en", %{"transactions" => 1}, "is frozen once referenced (1 booking)"},
+          {"de", %{"transactions" => 1, "security_quotes" => 2},
+           "steht fest, sobald etwas darauf verweist (1 Buchung, 2 Kurse)"}
+        ] do
+      assert Gettext.with_locale(PortfolixirWeb.Gettext, locale, fn ->
+               ReferenceCounts.frozen(counts)
+             end) == sentence
+    end
+  end
 end

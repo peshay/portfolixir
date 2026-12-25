@@ -1,49 +1,59 @@
 defmodule PortfolixirWeb.SecuritiesVanishedRowTest do
-  # Sprint 18 pick H8.6 = A (#920; board ux-design-2026-10-02/08-dialogs-copy):
-  # a row action that finds its security gone — deleted or merged away over
-  # the API, MCP or another tab — reloads the list, drops a detail pane on the
-  # vanished security, and says in one note why the row went. A merge names
-  # and links the survivor. The API and MCP are unchanged.
+  # A row action that finds its security gone — deleted or merged away over
+  # the API, MCP or another tab — reloads the list and says in one note why
+  # the row went (#920, pick H8.6 = A, board 08-dialogs-copy). Every name is
+  # synthetic.
   use PortfolixirWeb.ConnCase, async: true
 
   import Phoenix.LiveViewTest
+  import Portfolixir.PPExport, only: [isin: 2]
   import Portfolixir.StoredRows, only: [overwrite!: 2]
-  import Portfolixir.WorldFixtures, only: [put_quotes!: 2]
-  import PortfolixirWeb.PageHelpers, only: [node!: 2, open: 2, text: 2, texts: 3]
+  import Portfolixir.WorldFixtures, only: [create_security!: 1, put_quote!: 3]
+
+  import PortfolixirWeb.PageHelpers,
+    only: [attribute: 3, document: 1, node!: 2, open: 2, text: 2, texts: 3]
+
+  import PortfolixirWeb.PreferenceCookieHelpers, only: [german: 1]
+
+  import PortfolixirWeb.SecuritiesPage,
+    only: [open_row_menu: 2, pick_row_action: 3, result_note: 1, row_action: 3]
 
   alias Portfolixir.Actor
   alias Portfolixir.Catalog
   alias Portfolixir.Lifecycle
 
+  @result "#securities-action-result"
+  @dialogs "#security-form-dialog, #delete-blocked-dialog, #security-merge-dialog"
+  # Where the page draws a row: the table, the phone's list, the open menu.
+  @places ~w(security-row security-phone row-menu)
+
   defp agent, do: Actor.api_token_rw("synthetic-agent")
 
-  defp german(conn),
-    do:
-      PortfolixirWeb.PreferenceCookieHelpers.put_preference_cookie(
-        conn,
-        "portfolixir_locale",
-        "de"
-      )
-
-  defp security!(name, isin) do
+  # Without a stored class and with none to infer from the name, a row
+  # offers the asset-class select.
+  defp security!(name, isin \\ nil, asset_class \\ nil) do
     {:ok, security} =
       Catalog.create_security(Actor.owner_ui(), %{
         name: name,
         isin: isin,
         currency_code: "EUR",
-        asset_class: "etf"
+        asset_class: asset_class
       })
 
     security
   end
 
-  # No stored class and none to infer from the name, so its row offers the
-  # asset-class select.
-  defp unclassified!(name, isin \\ nil) do
-    {:ok, security} =
-      Catalog.create_security(Actor.owner_ui(), %{name: name, isin: isin, currency_code: "EUR"})
+  defp delete!(security), do: {:ok, _} = Catalog.delete_security(agent(), security)
 
-    security
+  defp merge!(source, target) do
+    {:ok, preview} = Lifecycle.preview_security_merge(source.id, target.id)
+
+    {:ok, _record, :applied} =
+      Lifecycle.merge_security(agent(), source.id, target.id, %{
+        plan_digest: preview.plan_digest,
+        collapse_key_equal: false,
+        identity_choice: "keep_target_isin"
+      })
   end
 
   # Another writer deletes `security` right after the page's next read of a
@@ -60,7 +70,7 @@ defmodule PortfolixirWeb.SecuritiesVanishedRowTest do
         fn _event, _measurements, %{source: source}, _config ->
           if self() == page and source == "securities" do
             :telemetry.detach(handler)
-            {:ok, _} = Catalog.delete_security(agent(), security)
+            delete!(security)
           end
         end,
         nil
@@ -69,317 +79,220 @@ defmodule PortfolixirWeb.SecuritiesVanishedRowTest do
     on_exit(fn -> :telemetry.detach(handler) end)
   end
 
-  defp merge!(source, target) do
-    {:ok, preview} = Lifecycle.preview_security_merge(source.id, target.id)
+  defp row?(view, security), do: has_element?(view, "#security-row-#{security.id}")
 
-    {:ok, _record, :applied} =
-      Lifecycle.merge_security(agent(), source.id, target.id, %{
-        plan_digest: preview.plan_digest,
-        collapse_key_equal: false,
-        identity_choice: "keep_target_isin"
-      })
+  # What the operator has open before the security goes, and the click after.
+  defp prepare(view, security, {:menu, _action}), do: open_row_menu(view, security)
+  defp prepare(_view, _security, {:select, _row}), do: :ok
+
+  defp prepare(view, security, {:refusal, _button}) do
+    put_quote!(security, ~D[2026-01-05], "100")
+    row_action(view, security, "delete")
+    assert has_element?(view, "#delete-blocked-dialog")
   end
 
-  defp open_menu(view, security) do
-    view
-    |> element(
-      ~s(#securities-table button[phx-click="open_row_menu"][phx-value-id="#{security.id}"])
-    )
-    |> render_click()
-  end
+  defp act(view, security, {:menu, action}), do: pick_row_action(view, security, action)
 
-  defp click(view, security, action) do
-    view
-    |> element(~s(#row-menu-#{security.id} button[phx-value-action="#{action}"]))
-    |> render_click()
-  end
+  defp act(view, _security, {:refusal, button}),
+    do: view |> element("#delete-blocked-dialog .modal-footer button", button) |> render_click()
 
-  defp note_text(view) do
-    view
-    |> element("#securities-action-result [role=status]")
-    |> render()
-    |> Floki.parse_fragment!()
-    |> Floki.text()
-    |> String.split()
-    |> Enum.join(" ")
-  end
+  defp act(view, security, {:select, row}),
+    do: view |> form("##{row}-#{security.id}", asset_class: "equity") |> render_change()
 
-  defp row?(view, security),
-    do: has_element?(view, ~s(#securities-table tr[phx-value-id="#{security.id}"]))
-
-  # User story (#920; pick H8.6 = A, board 08-dialogs-copy):
+  # User story (#920; pick H8.6 = A, board 08-dialogs-copy; the closing act's
+  # finding, board 03-gamma-surface-repairs, G1, WCAG 2.4.3):
   # As the operator acting on a row whose security another writer merged
   # away or deleted since the list loaded,
-  # I want the list reloaded with one note saying why the row went,
-  # so that a click on Edit, Retire or Merge into… does not silently do
-  # nothing, and a vanished row does not read as a lost click.
+  # I want the list reloaded with one note saying why the row went, brought
+  # to me,
+  # so that a click does not silently do nothing, a vanished row does not
+  # read as a lost click, and no asset class reads as stored that nothing
+  # holds.
   #
-  # Acceptance criteria:
-  # - Edit on a merged-away row reloads the list without the row and shows
-  #   a note: "“Meridian Global Equity ETF · XS0000300029” was merged into
-  #   Meridian Global Equity ETF · XS0000300011 meanwhile; the list is
-  #   reloaded." — the names as the stale list told the twins apart, the
-  #   survivor a link to its detail, each name in <bdi>.
-  # - Retire on a deleted row reloads the list without it: "“Helios Solar
-  #   Systems SE” was deleted meanwhile; the list is reloaded."
-  # - No dialog opens for the vanished security.
-  test "a row action on a vanished security reloads the list and says why", %{conn: conn} do
-    target = security!("Meridian Global Equity ETF", "XS0000300011")
-    source = security!("Meridian Global Equity ETF", "XS0000300029")
-    helios = security!("Helios Solar Systems SE", nil)
+  # Acceptance criteria (a row each): the security, how it went, the action,
+  # and the note.
+  # - The row is gone, and no dialog is open.
+  # - The note calls the security what the stale list called it, twins by
+  #   name and ISIN, and links a merged one's survivor, also one the list
+  #   did not show yet. The survivor stands in the list and keeps its class.
+  # - The page is asked to bring the note into view and to focus it.
+  test "an action on a security that is gone reloads the list and says why", %{conn: conn} do
+    twin = {"Meridian Global Equity ETF", "XS0000900125"}
+    listed = {"Ferrumfield Holdings", "XS0000900133"}
 
-    {:ok, view, _html} = live(conn, "/securities")
+    stored =
+      for {name, isin} = key <- [twin, listed], into: %{}, do: {key, security!(name, isin, "etf")}
 
-    open_menu(view, source)
-    merge!(source, target)
-    click(view, source, "edit")
+    rows = [
+      {{"Meridian Global Equity ETF", "XS0000900141"}, {:merged, twin}, {:menu, "edit"},
+       "“Meridian Global Equity ETF · XS0000900141” was merged into " <>
+         "Meridian Global Equity ETF · XS0000900125 meanwhile; the list is reloaded."},
+      {{"Halvorsen Bond 2031", "XS0000900158"},
+       {:merged, {"Halvorsen Bond 2031 (EUR)", "XS0000900166"}}, {:menu, "edit"},
+       "“Halvorsen Bond 2031” was merged into Halvorsen Bond 2031 (EUR) meanwhile; the list is reloaded."},
+      {{"Kestrelmoor", "XS0000900174"}, {:merged, listed}, {:refusal, "Merge into…"},
+       "“Kestrelmoor” was merged into Ferrumfield Holdings meanwhile; the list is reloaded."},
+      {{"Ferrumfield", "XS0000900182"}, {:merged, listed}, {:select, "phone-quick-assign"},
+       "“Ferrumfield” was merged into Ferrumfield Holdings meanwhile; the list is reloaded."},
+      {{"Tarnowbrook", nil}, :deleted, {:select, "quick-assign"},
+       "“Tarnowbrook” was deleted meanwhile; the list is reloaded."},
+      {{"Helios Solar Systems SE", nil}, :deleted, {:menu, "retire"},
+       "“Helios Solar Systems SE” was deleted meanwhile; the list is reloaded."}
+    ]
 
-    refute row?(view, source)
-    assert row?(view, target)
-    refute has_element?(view, "#security-form-dialog")
+    for {{name, isin}, went, action, note} <- rows do
+      gone = security!(name, isin)
+      view = open(conn, "/securities")
+      prepare(view, gone, action)
 
-    assert note_text(view) =~
-             "“Meridian Global Equity ETF · XS0000300029” was merged into Meridian Global Equity ETF · XS0000300011 meanwhile; the list is reloaded."
+      survivor =
+        case went do
+          :deleted ->
+            delete!(gone)
+            nil
 
-    assert has_element?(
-             view,
-             ~s(#securities-action-result a[href^="/securities/#{target.id}"] bdi),
-             "Meridian Global Equity ETF · XS0000300011"
-           )
+          {:merged, {name, isin} = key} ->
+            survivor = stored[key] || security!(name, isin, "etf")
+            merge!(gone, survivor)
+            survivor
+        end
 
-    open_menu(view, helios)
-    {:ok, _} = Catalog.delete_security(agent(), helios)
-    click(view, helios, "retire")
+      act(view, gone, action)
 
-    refute row?(view, helios)
+      assert result_note(view) == note
+      assert_push_event(view, "focus-into-view", %{id: "securities-action-result"})
+      refute row?(view, gone), note
+      refute has_element?(view, @dialogs), note
 
-    assert note_text(view) =~
-             "“Helios Solar Systems SE” was deleted meanwhile; the list is reloaded."
+      if survivor do
+        assert attribute(view, "#{@result} a", "href") =~ ~r"^/securities/#{survivor.id}(\?|$)",
+               note
+
+        assert row?(view, survivor), note
+        assert Catalog.get_security(survivor.id).asset_class == "etf", note
+      else
+        refute has_element?(view, "#{@result} a"), note
+      end
+    end
   end
 
-  # User story (#920, the closing act's H8.6 finding; board
-  # ux-review-2026-10-03/03-gamma-surface-repairs, G1):
-  # As the operator using the keyboard or a screen reader on a row whose
-  # security vanished,
-  # I want the note brought into view and the focus put on it,
-  # so that I read why the row went instead of losing the focus to the page
-  # with the note 1142 px above the window (WCAG 2.4.3).
+  # User story (the same):
+  # As the operator using whatever a row or its menu offers, on a security
+  # another writer deleted since the list loaded,
+  # I want the same answer from every one of them,
+  # so that no control of a row does nothing without a word.
   #
   # Acceptance criteria:
-  # - The result slot can take the focus without joining the tab order:
-  #   `#securities-action-result[tabindex="-1"]`.
-  # - The vanished-row path asks the page to bring the slot into view and
-  #   focus it (`focus-into-view`, the slot's id); the page's listener
-  #   scrolls it to the top of the window, below the sticky top bar
-  #   (`scroll-margin-top`), and focuses it without scrolling again — never
-  #   `<body>`.
-  # - An ordinary result does not move the focus: its control is still on
-  #   the page.
-  test "the vanished row's note is brought into view and takes the focus", %{conn: conn} do
-    helios = security!("Helios Solar Systems SE", nil)
-    other = security!("Nordic Timber Holdings AB", nil)
+  # - Every control the page draws in a row, in the table, in the phone's list
+  #   and in the open menu, drops the row and leaves the note. They are read
+  #   from the page; only the kebab, which opens the menu, is left out.
+  test "every control of a row says that its security is gone", %{conn: conn} do
+    row = offering!("Amblewick", 90_300)
+    view = open(conn, "/securities")
+    open_row_menu(view, row)
+    controls = controls(view, row)
 
-    {:ok, view, _html} = live(conn, "/securities")
-    assert has_element?(view, ~s(#securities-action-result[tabindex="-1"]))
+    assert controls |> Enum.map(fn {place, _event, _control} -> place end) |> Enum.uniq() ==
+             @places
 
-    open_menu(view, other)
-    click(view, other, "retire")
-    refute_push_event(view, "focus-into-view", %{id: "securities-action-result"})
+    rows =
+      for {control, n} <- Enum.with_index(controls, 1),
+          do: {control, offering!("Tarnowbrook #{n}", 90_300 + n)}
 
-    open_menu(view, helios)
-    {:ok, _} = Catalog.delete_security(agent(), helios)
-    click(view, helios, "retire")
+    view = open(conn, "/securities")
 
-    assert_push_event(view, "focus-into-view", %{id: "securities-action-result"})
-    assert note_text(view) =~ "“Helios Solar Systems SE” was deleted meanwhile"
+    for {{place, event, control}, gone} <- rows do
+      if place == "row-menu", do: open_row_menu(view, gone)
+      delete!(gone)
+      use_control(view, event, "##{place}-#{gone.id} #{control}")
 
-    layout = File.read!("lib/portfolixir_web/layout_view.ex")
-    [_, listener] = String.split(layout, ~s{"phx:focus-into-view"}, parts: 2)
-    listener = listener |> String.split("\n            });\n", parts: 2) |> hd()
-    assert listener =~ ~s[scrollIntoView({ block: "start" })]
-    assert listener =~ "focus({ preventScroll: true })"
+      assert {place, control, result_note(view)} ==
+               {place, control, "“#{gone.name}” was deleted meanwhile; the list is reloaded."}
 
-    css = File.read!("priv/static/app.css")
-
-    assert css =~
-             ~r/\n#securities-action-result \{\s*scroll-margin-top: calc\(var\(--topbar-height\) \+ var\(--space-3\)\);/
-
-    assert css =~
-             ~r/\n#securities-action-result:focus-visible \{\s*outline: 2px solid var\(--color-accent\);/
+      refute row?(view, gone), control
+    end
   end
 
-  # Acceptance criteria:
-  # - A detail pane open on the security that vanished closes with the
-  #   reload (the URL drops its id) and the note stays.
-  # - The delete's own "not found" branch says the same.
-  # - The note reads in German.
-  test "the detail pane on the vanished security closes, and the note reads in German",
+  # A security whose row offers every control: with an ISIN and a ticker to
+  # copy, and without an asset class.
+  defp offering!(name, number) do
+    create_security!(
+      name: name,
+      isin: isin("XS", number),
+      ticker: "T#{number}",
+      asset_class: nil
+    )
+  end
+
+  # What stands in `security`'s row, in its three places, and sends an event:
+  # the place, the event and the selector within the place.
+  defp controls(view, security) do
+    page = document(view)
+
+    for place <- @places,
+        node <- Floki.find(page, "##{place}-#{security.id} *"),
+        event <- ~w(phx-click phx-change phx-submit),
+        handler <- Floki.attribute(node, event),
+        handler != "open_row_menu" do
+      action =
+        for name <- Floki.attribute(node, "phx-value-action"), do: "[phx-value-action='#{name}']"
+
+      {place, event, "[#{event}='#{handler}']#{action}"}
+    end
+  end
+
+  defp use_control(view, "phx-click", control), do: view |> element(control) |> render_click()
+
+  defp use_control(view, "phx-change", control),
+    do: view |> form(control, asset_class: "equity") |> render_change()
+
+  # User story (the same):
+  # As the operator whose click on a row meets a delete by another writer
+  # between the page's read and its write,
+  # I want the row dropped and the same note,
+  # so that no flag or class reads as stored that nothing holds.
+  test "a security deleted under the action's own write is gone all the same", %{conn: conn} do
+    for action <- [{:select, "quick-assign"}, {:menu, "retire"}, {:menu, "benchmark"}] do
+      security = security!("Tarnowbrook")
+      view = open(conn, "/securities")
+      prepare(view, security, action)
+      delete_after_next_read(view, security)
+
+      act(view, security, action)
+
+      assert Catalog.get_security(security.id) == nil
+
+      assert {action, result_note(view)} ==
+               {action, "“Tarnowbrook” was deleted meanwhile; the list is reloaded."}
+
+      refute row?(view, security), inspect(action)
+    end
+  end
+
+  # User story (the same):
+  # As the operator with the detail pane open on a security another writer
+  # deleted, on a German page,
+  # I want the pane closed and the note in German,
+  # so that I do not read on in a record that is gone.
+  test "the detail pane on a security that is gone closes, and the note is German",
        %{conn: conn} do
-    helios = security!("Helios Solar Systems SE", nil)
-    other = security!("Nordic Timber Holdings AB", nil)
+    gone = security!("Helios Solar Systems SE")
+    other = security!("Nordic Timber Holdings AB")
 
-    {:ok, view, _html} = live(german(conn), "/securities/#{helios.id}")
-    assert has_element?(view, "[data-role='overview-basis']")
+    view = open(german(conn), "/securities/#{gone.id}")
+    assert has_element?(view, "#security-detail-pane")
 
-    open_menu(view, helios)
-    {:ok, _} = Catalog.delete_security(agent(), helios)
-    click(view, helios, "delete")
+    open_row_menu(view, gone)
+    delete!(gone)
+    pick_row_action(view, gone, "delete")
 
     assert_patch(view, "/securities")
-    refute has_element?(view, "[data-role='overview-basis']")
+    refute has_element?(view, "#security-detail-pane")
 
-    assert note_text(view) =~
+    assert result_note(view) ==
              "„Helios Solar Systems SE“ wurde inzwischen gelöscht; die Liste ist neu geladen."
 
     assert row?(view, other)
-  end
-
-  # User story (#920; pick H8.6 = A, with #918's "Cannot delete"):
-  # As the operator taking "Cannot delete"'s way out on a security another
-  # writer merged away while the dialog stood open,
-  # I want the dialog to close and the note to say where the security went,
-  # so that "Merge into…" does not open a merge for a row that is gone.
-  #
-  # Acceptance criteria:
-  # - "Merge into…" in "Cannot delete" on a security merged away meanwhile
-  #   closes the dialog, opens no merge dialog, drops the row, and the note
-  #   names the survivor and links it.
-  test "Cannot delete's way out on a security merged away meanwhile closes and says why",
-       %{conn: conn} do
-    target = security!("Meridian Global Equity ETF", "XS0000300011")
-    source = security!("Meridian Global Equity ETF", "XS0000300029")
-    put_quotes!(source, [{~D[2026-01-05], "100"}, {~D[2026-01-06], "101"}])
-
-    {:ok, view, _html} = live(conn, "/securities")
-
-    open_menu(view, source)
-    click(view, source, "delete")
-    assert has_element?(view, "#delete-blocked-dialog [data-role='delete-blocked-merge']")
-
-    merge!(source, target)
-
-    view
-    |> element("#delete-blocked-dialog [data-role='delete-blocked-merge']")
-    |> render_click()
-
-    refute has_element?(view, "#delete-blocked-dialog")
-    refute has_element?(view, "#security-merge-dialog")
-    refute row?(view, source)
-
-    assert note_text(view) =~
-             "“Meridian Global Equity ETF · XS0000300029” was merged into Meridian Global Equity ETF · XS0000300011 meanwhile; the list is reloaded."
-
-    assert has_element?(view, ~s(#securities-action-result a[href^="/securities/#{target.id}"]))
-  end
-
-  # User story (#920; pick H8.6 = A):
-  # As the operator acting on a row that was merged into a security created
-  # after the list loaded,
-  # I want the note to name that survivor all the same,
-  # so that the link leads somewhere I can recognise.
-  #
-  # Acceptance criteria:
-  # - The survivor, absent from the list the page showed, is named by its
-  #   stored name and linked to its detail.
-  test "a survivor the list did not show yet is named from the catalog", %{conn: conn} do
-    source = security!("Halvorsen Shipping Bond 2031", "XS0000300029")
-
-    {:ok, view, _html} = live(conn, "/securities")
-
-    survivor = security!("Halvorsen Shipping Bond 2031 (EUR)", "XS0000300011")
-    open_menu(view, source)
-    merge!(source, survivor)
-    click(view, source, "edit")
-
-    refute row?(view, source)
-    assert row?(view, survivor)
-
-    assert note_text(view) =~
-             "“Halvorsen Shipping Bond 2031” was merged into Halvorsen Shipping Bond 2031 (EUR) meanwhile; the list is reloaded."
-
-    assert has_element?(
-             view,
-             ~s(#securities-action-result a[href^="/securities/#{survivor.id}"] bdi),
-             "Halvorsen Shipping Bond 2031 (EUR)"
-           )
-  end
-
-  # User story:
-  # As the operator picking an asset class in the row of a security another
-  # writer deleted or merged away since the list loaded,
-  # I want the list reloaded with one note saying why the row went,
-  # so that I do not take a class for stored that nothing holds.
-  #
-  # Acceptance criteria:
-  # - On a deleted security, the table's select drops the row and the note
-  #   says "“Tarnowbrook” was deleted meanwhile; the list is reloaded.";
-  #   the note is brought into view and takes the focus.
-  # - On a merged-away security, the phone row's select drops the row and the
-  #   note names the survivor and links it; the survivor keeps its class.
-  # - The select on a row whose security is still there saves as before.
-  test "picking an asset class on a vanished security reloads the list and says why",
-       %{conn: conn} do
-    deleted = unclassified!("Tarnowbrook")
-    source = unclassified!("Ferrumfield", "XS0000300029")
-    kept = unclassified!("Amblewick")
-    survivor = security!("Ferrumfield Holdings", "XS0000300011")
-
-    {:ok, view, _html} = live(conn, "/securities")
-
-    {:ok, _} = Catalog.delete_security(agent(), deleted)
-    view |> form("#quick-assign-#{deleted.id}", asset_class: "equity") |> render_change()
-
-    refute row?(view, deleted), "the row of the deleted security stays"
-
-    assert note_text(view) =~ "“Tarnowbrook” was deleted meanwhile; the list is reloaded."
-    assert_push_event(view, "focus-into-view", %{id: "securities-action-result"})
-
-    merge!(source, survivor)
-    view |> form("#phone-quick-assign-#{source.id}", asset_class: "equity") |> render_change()
-
-    refute row?(view, source)
-
-    assert note_text(view) =~
-             "“Ferrumfield” was merged into Ferrumfield Holdings meanwhile; the list is reloaded."
-
-    assert has_element?(view, ~s(#securities-action-result a[href^="/securities/#{survivor.id}"]))
-    assert Catalog.get_security(survivor.id).asset_class == "etf"
-
-    view |> form("#quick-assign-#{kept.id}", asset_class: "equity") |> render_change()
-
-    assert row?(view, kept)
-    assert note_text(view) =~ "Asset class saved."
-    assert Catalog.get_security(kept.id).asset_class == "equity"
-  end
-
-  # Acceptance criteria:
-  # - A security deleted after the action read it and before it wrote is gone
-  #   all the same: every action of the row that writes to the security drops
-  #   the row and says so, as the delete's own "not found" does.
-  for {name, action} <- [
-        {"the asset-class select", "asset class"},
-        {"Retire", "retire"},
-        {"the benchmark flag", "benchmark"}
-      ] do
-    test "#{name} on a security deleted under its write drops the row and says why",
-         %{conn: conn} do
-      security = unclassified!("Tarnowbrook")
-      {:ok, view, _html} = live(conn, "/securities")
-
-      case unquote(action) do
-        "asset class" ->
-          delete_after_next_read(view, security)
-          view |> form("#quick-assign-#{security.id}", asset_class: "equity") |> render_change()
-
-        action ->
-          open_menu(view, security)
-          delete_after_next_read(view, security)
-          click(view, security, action)
-      end
-
-      assert note_text(view) =~ "“Tarnowbrook” was deleted meanwhile; the list is reloaded."
-      refute row?(view, security)
-    end
   end
 
   # User story (#920; the closing act, H11):
@@ -395,8 +308,8 @@ defmodule PortfolixirWeb.SecuritiesVanishedRowTest do
   test "each name in the note stands in an element of its own", %{conn: conn} do
     [merged, survivor, deleted] =
       for {name, isin} <- [
-            {"Helios", "XS0000300029"},
-            {"Meridian", "XS0000300011"},
+            {"Helios", "XS0000900190"},
+            {"Meridian", "XS0000900208"},
             {"Nordic", nil}
           ] do
         overwrite!(security!(name, isin), name: name <> " \u202EDNUF")
@@ -404,17 +317,17 @@ defmodule PortfolixirWeb.SecuritiesVanishedRowTest do
 
     view = open(conn, "/securities")
 
-    open_menu(view, merged)
+    open_row_menu(view, merged)
     merge!(merged, survivor)
-    click(view, merged, "edit")
+    pick_row_action(view, merged, "edit")
 
     assert names_and_sentence(view) ==
              {[merged.name, survivor.name],
               "Note “” was merged into meanwhile; the list is reloaded."}
 
-    open_menu(view, deleted)
-    {:ok, _} = Catalog.delete_security(agent(), deleted)
-    click(view, deleted, "retire")
+    open_row_menu(view, deleted)
+    delete!(deleted)
+    pick_row_action(view, deleted, "retire")
 
     assert names_and_sentence(view) ==
              {[deleted.name], "Note “” was deleted meanwhile; the list is reloaded."}
@@ -422,7 +335,32 @@ defmodule PortfolixirWeb.SecuritiesVanishedRowTest do
 
   # The note's names, and what is left of its sentence without them.
   defp names_and_sentence(view) do
-    note = node!(view, "#securities-action-result [role=status]")
+    note = node!(view, "#{@result} [role=status]")
     {texts(note, "bdi", sep: ""), note |> Floki.filter_out("bdi, button") |> text(sep: "")}
+  end
+
+  # User story (#920, the closing act's H8.6 finding; board
+  # ux-review-2026-10-03/03-gamma-surface-repairs, G1; WCAG 2.4.3):
+  # As the operator using the keyboard or a screen reader,
+  # I want the focus moved to the result only when my control went with its
+  # row,
+  # so that an ordinary result leaves me where I was, and a vanished row does
+  # not drop me on the page's start.
+  #
+  # Acceptance criteria:
+  # - The result can take the focus without joining the tab order.
+  # - An ordinary result asks for neither the focus nor to be brought into
+  #   view. Where a note that does comes to rest is
+  #   test/browser/security_page_test.exs.
+  test "only the note of a row that is gone takes the focus", %{conn: conn} do
+    kept = security!("Amblewick")
+    view = open(conn, "/securities")
+    assert attribute(view, @result, "tabindex") == "-1"
+
+    act(view, kept, {:select, "quick-assign"})
+
+    assert result_note(view) == "Asset class saved."
+    refute_push_event(view, "focus-into-view", %{id: "securities-action-result"})
+    assert Catalog.get_security(kept.id).asset_class == "equity"
   end
 end

@@ -7,6 +7,7 @@ defmodule Portfolixir.Catalog.QuotesMetricsTest do
   import Portfolixir.StoredRows, only: [store_close!: 3]
   import Portfolixir.WorldFixtures, only: [create_security!: 1, day: 1, put_quotes!: 2]
 
+  alias Portfolixir.Catalog
   alias Portfolixir.Catalog.Quotes
   alias Portfolixir.Clock
 
@@ -27,6 +28,7 @@ defmodule Portfolixir.Catalog.QuotesMetricsTest do
   # - A stored close of 0 or below is no price: not the latest, not the one
   #   before, not a window's start.
   # - Without a close every figure is nil.
+  # - A share that does not end keeps the 34 digits of a Decimal's context.
   test "the list's price figures from the stored closes" do
     none = {nil, nil, nil, nil, nil, nil}
 
@@ -57,7 +59,10 @@ defmodule Portfolixir.Catalog.QuotesMetricsTest do
       {"a zero at the month's start and before the latest",
        [{40, "10"}, {30, "0"}, {2, "0"}, {1, "12"}], {"12", 1, "2", "0.2", "0.2", nil}},
       {"a zero at the year's start", [{400, "10"}, {365, "0"}, {0, "15"}],
-       {"15", 0, "5", "0.5", "0.5", "0.5"}}
+       {"15", 0, "5", "0.5", "0.5", "0.5"}},
+      {"shares that do not end", [{400, "30"}, {45, "90"}, {1, "100"}],
+       {"100", 1, "10", "0.1111111111111111111111111111111111",
+        "0.1111111111111111111111111111111111", "2.333333333333333333333333333333333"}}
     ]
 
     figures =
@@ -87,6 +92,41 @@ defmodule Portfolixir.Catalog.QuotesMetricsTest do
                Quotes.attach_metrics([third, first, second]),
              do: {security.id, digits(metrics.latest_price)}
            ) == [{third.id, "33"}, {first.id, "11"}, {second.id, "22"}]
+  end
+
+  # User story (#1525, R-021; ADR-0047, amendment of 2026-12-12, point 1):
+  # As the operator, and as the operator's agent, sorting the securities by a
+  # trailing return,
+  # I want a security whose quotes ended before the return's window apart from
+  # those that have the figure,
+  # so that it never sorts among them as 0 %.
+  #
+  # Acceptance criteria:
+  # - Sorted by performance_1y or performance_1m, both stale securities come
+  #   last in both directions, in name order, and the fresh ones by their
+  #   figure. That the API takes both as a sort is
+  #   api/v1/security_controller_test.exs.
+  test "a sort by a trailing return puts a security without it last" do
+    for {name, closes} <- [
+          {"Fresh Alpha AG", [{-400, "30"}, {-45, "90"}, {-1, "100"}]},
+          {"Fresh Beta AG", [{-400, "50"}, {-45, "100"}, {-1, "80"}]},
+          {"Stale Month AG", [{-60, "90"}, {-40, "100"}]},
+          {"Stale Year AG", [{-500, "80"}, {-400, "100"}]}
+        ] do
+      security = create_security!(name: name, ticker: nil)
+      put_quotes!(security, for({offset, close} <- closes, do: {day(offset), close}))
+    end
+
+    for key <- [:performance_1y, :performance_1m],
+        {direction, fresh} <- [
+          desc: ["Fresh Alpha AG", "Fresh Beta AG"],
+          asc: ["Fresh Beta AG", "Fresh Alpha AG"]
+        ] do
+      rows = Catalog.list_securities_with_metrics(sort: {key, direction})
+
+      assert Enum.map(rows, & &1.security.name) == fresh ++ ["Stale Month AG", "Stale Year AG"],
+             "#{key} #{direction}"
+    end
   end
 
   defp figures(metrics) do

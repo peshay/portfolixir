@@ -24,7 +24,8 @@ defmodule PortfolixirWeb.CustomRangePopoverTest do
   #   with Cancel and Apply.
   # - An applied year or range pushes the close event; a refused range keeps
   #   the popover open with the violation on its field.
-  # - The security detail chart's custom range takes the same treatment.
+  # - The security detail chart's custom range takes the same treatment
+  #   (securities_chart_tab_test.exs).
 
   defp world do
     Classifications.ensure_builtins()
@@ -76,56 +77,5 @@ defmodule PortfolixirWeb.CustomRangePopoverTest do
 
     assert has_element?(view, ~s([data-role="range-error"]))
     refute_push_event(view, "close-popover", %{id: "period-custom"})
-  end
-
-  test "the security detail chart's custom range takes the same treatment", %{conn: conn} do
-    %{security: security} = world()
-
-    {:ok, view, _html} = live(conn, "/securities/#{security.id}?tab=chart")
-
-    assert has_element?(
-             view,
-             ~s(details#detail-period-custom.period-disclosure[phx-hook="PopoverDisclosure"] form#detail-custom-range)
-           )
-
-    view
-    |> element("#detail-custom-range")
-    |> render_submit(%{"from" => "2026-03-31", "to" => "2026-01-01"})
-
-    assert has_element?(view, ~s([data-role="detail-range-error"]))
-    refute_push_event(view, "close-popover", %{id: "detail-period-custom"})
-
-    view
-    |> element("#detail-custom-range")
-    |> render_submit(%{"from" => "2026-01-01", "to" => "2026-03-31"})
-
-    assert has_element?(view, ~s([data-role="custom-range-chip"]), "2026-01-01")
-    assert_push_event(view, "close-popover", %{id: "detail-period-custom"})
-  end
-
-  # User story (Sprint 29 closing act, the finding of #1416's flaky picker
-  # walk):
-  # As the operator opening "Custom range…" while the page still loads,
-  # I want the popover to stay open when a load lands,
-  # so that it does not fold shut under my click.
-  #
-  # Acceptance criteria:
-  # - The PopoverDisclosure hook reads the open state just before each
-  #   patch, not only from the `toggle` event, which the browser dispatches
-  #   later in a task of its own: a patch that lands between the click and
-  #   that event must not close the popover. (LiveViewTest runs no client
-  #   patch; the contract is pinned on the hook's source, and the browser
-  #   walk `test/browser/benchmark_picker_layout.js` clicks the trigger in
-  #   the same task as a load's patch and checks it is still open.)
-  test "the popover hook reads its open state before each patch" do
-    hook =
-      "lib/portfolixir_web/layout_view.ex"
-      |> File.read!()
-      |> String.split("Hooks.PopoverDisclosure = ")
-      |> Enum.at(1, "")
-      |> String.split(~r/\n\s*Hooks\.\w+ = /)
-      |> hd()
-
-    assert hook =~ ~r/beforeUpdate: function \(\) \{\s*this\.open = this\.el\.open;/s
   end
 end

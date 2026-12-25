@@ -2589,8 +2589,8 @@ defmodule PortfolixirWeb.PortfolioLive do
     """
   end
 
-  # The raw render of the two-scales entries is pinned against this name
-  # (bond_master_data_live_test.exs); the entries live with the notes.
+  # The securities list's notes draw the two-scales entries by this name;
+  # they live with Wealth's notes (data_notes_test.exs pins their raw render).
   @doc false
   def two_scales_entries(assigns), do: DataNotesWidget.two_scales_entries(assigns)
 

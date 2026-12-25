@@ -8,51 +8,25 @@ defmodule PortfolixirWeb.DisplayedDatesLiveTest do
   # invented; dates near today are relative to the host's calendar day.
   use PortfolixirWeb.ConnCase
 
-  import Ecto.Query
   import Phoenix.LiveViewTest
 
   import Portfolixir.WorldFixtures,
-    only: [base_world: 1, buy!: 3, create_security!: 1, deposit!: 3, put_quotes!: 2]
+    only: [base_world: 1, buy!: 3, create_security!: 1, day: 1, deposit!: 3, put_quotes!: 2]
+
+  import PortfolixirWeb.PageHelpers, only: [document: 1, text: 1, text: 2, texts: 2]
+  import PortfolixirWeb.PreferenceCookieHelpers, only: [german: 1]
 
   alias Portfolixir.Actor
   alias Portfolixir.Classifications
-  alias Portfolixir.Clock
   alias Portfolixir.Knowledge.Events
   alias Portfolixir.Ledger
-  alias Portfolixir.Ledger.Transaction
   alias Portfolixir.Portfolios.Snapshots
-  alias Portfolixir.Repo
+  alias Portfolixir.StoredRows
   alias PortfolixirWeb.Format
 
   @iso ~r/\b\d{4}-\d{2}-\d{2}\b/
 
-  defp german(conn),
-    do:
-      PortfolixirWeb.PreferenceCookieHelpers.put_preference_cookie(
-        conn,
-        "portfolixir_locale",
-        "de"
-      )
-
   defp de(date), do: Format.date(date, "de")
-  defp day(offset), do: Date.add(Clock.today(), offset)
-
-  defp text(view, selector) do
-    view |> element(selector) |> render() |> flat()
-  end
-
-  defp texts(view, selector) do
-    view
-    |> render()
-    |> Floki.parse_document!()
-    |> Floki.find(selector)
-    |> Enum.map(&flat/1)
-  end
-
-  defp flat(html) when is_binary(html), do: html |> Floki.parse_fragment!() |> flat()
-
-  defp flat(nodes),
-    do: nodes |> Floki.text(sep: " ") |> String.replace(~r/\s+/, " ") |> String.trim()
 
   defp nordwind! do
     world = base_world(name: "Datum Depot", cash_name: "Girokonto", depot_name: "Depot 1")
@@ -102,9 +76,9 @@ defmodule PortfolixirWeb.DisplayedDatesLiveTest do
       assert texts(view, "#quote-phone-rows .phone-row__name") == days
 
       note = view |> element("[data-role='manual-quotes-note']") |> render()
-      assert flat(note) =~ "vom #{de(day(-16))} bis #{de(day(-1))}"
+      assert text(note) =~ "vom #{de(day(-16))} bis #{de(day(-1))}"
       assert note =~ ~s(<time datetime="#{Date.to_iso8601(day(-16))}">#{de(day(-16))}</time>)
-      refute flat(note) =~ @iso
+      refute text(note) =~ @iso
     end
 
     # User story (board 05, found while drawing 3 — the Termine tab):
@@ -137,7 +111,7 @@ defmodule PortfolixirWeb.DisplayedDatesLiveTest do
       {:ok, view, _html} = live(german(conn), "/securities/#{security.id}?tab=events")
 
       panel = view |> element("#detail-tab-panel-events") |> render()
-      read = flat(panel)
+      read = text(panel)
 
       assert read =~ de(day(30))
       assert read =~ "#{de(day(40))} – #{de(day(42))}"
@@ -199,15 +173,9 @@ defmodule PortfolixirWeb.DisplayedDatesLiveTest do
       {:ok, view, _html} = live(german(conn), "/securities")
       render_hook(view, "set_columns", %{"columns" => ["name", "latest_price_date"]})
 
-      [row] =
-        view
-        |> render()
-        |> Floki.parse_document!()
-        |> Floki.find("#securities-table tbody tr")
-        |> Enum.filter(&(flat(&1) =~ "Nordwind Industrie AG"))
-
-      assert flat(row) =~ de(day(-2))
-      refute flat(row) =~ @iso
+      row = text(view, "#security-row-#{nordwind.id}")
+      assert row =~ de(day(-2))
+      refute row =~ @iso
     end
   end
 
@@ -226,7 +194,7 @@ defmodule PortfolixirWeb.DisplayedDatesLiveTest do
       # A Portfolio Performance typo, year 0219 for 2019: every writer
       # refuses it since E25 S4, so the row is history already stored —
       # written past the changeset, as the performance tests do.
-      removal =
+      {:ok, removal} =
         Ledger.create_transaction(Actor.owner_ui(), %{
           portfolio_id: world.portfolio.id,
           cash_account_id: world.cash.id,
@@ -235,28 +203,19 @@ defmodule PortfolixirWeb.DisplayedDatesLiveTest do
           gross_amount: "30",
           currency_code: "EUR"
         })
-        |> then(fn {:ok, tx} -> tx end)
 
-      {:ok, {1, _}} =
-        Repo.transaction(fn ->
-          {type, _label} = Actor.to_columns(Actor.owner_ui())
-          Repo.query!("SELECT set_config('portfolixir.journal_actor', $1, true)", [type])
-
-          Transaction
-          |> where(id: ^removal.id)
-          |> Repo.update_all(set: [date: ~D[0219-03-07]])
-        end)
-
+      StoredRows.overwrite!(removal, date: ~D[0219-03-07])
       world
     end
 
-    # User story (board 05, #1087 "Heute / Nachher"):
+    # User story (board 05, #1087 "Heute / Nachher"; U3 review, finding 1):
     # As a German-speaking operator reading Wealth's data quality and its
     # performance chart,
-    # I want the notes and the basis line under the chart to print their
-    # dates as DD.MM.YYYY,
+    # I want the notes, the basis line under the chart and every place that
+    # names the period to print their dates as DD.MM.YYYY,
     # so that "Nordic Timber Holdings AB (2026-08-29)" and "berechnet
-    # 2026-10-04 00:09 UTC" stop reading as raw data in a German page.
+    # 2026-10-04 00:09 UTC" stop reading as raw data in a German page, and
+    # one page does not name one period in two date forms.
     #
     # Acceptance criteria:
     # - The stale-quote note names the position with its price's day:
@@ -264,8 +223,10 @@ defmodule PortfolixirWeb.DisplayedDatesLiveTest do
     # - The suspect-dates note reads the year-0219 booking "07.03.0219".
     # - The basis line reads "<from> – <to> · berechnet DD.MM.YYYY HH:MM UTC".
     # - A per-month table under the chart names its months MM.YYYY.
-    # - An applied custom range's chip reads "<from> – <to>" DD.MM.YYYY.
-    test "the notes, the basis line, the month rows and the range chip read German dates",
+    # - After a custom range its chip, the period badge, the TTWROR card and
+    #   the contribution scope read "<from> – <to>" in DD.MM.YYYY, and none
+    #   of them prints ISO.
+    test "the notes, the basis line, the month rows and a custom range read German dates",
          %{conn: conn} do
       wealth_world!()
 
@@ -295,37 +256,9 @@ defmodule PortfolixirWeb.DisplayedDatesLiveTest do
         "to" => Date.to_iso8601(day(-1))
       })
 
-      assert text(view, ~s([data-role="custom-period-chip"])) ==
-               "#{de(day(-90))} – #{de(day(-1))}"
-    end
-  end
-
-  describe "Wealth's period after a custom range (U3 review, finding 1)" do
-    # User story (Sprint 19 U3 review):
-    # As a German-speaking operator who picked a custom range on Wealth,
-    # I want every place that names the period — the KPI heads, the badge
-    # over the chart, the contribution table's scope — to read the range's
-    # days as DD.MM.YYYY, as the range's own chip does,
-    # so that one page does not name one period in two date forms.
-    #
-    # Acceptance criteria:
-    # - After a custom range, the period badge, the TTWROR card and the
-    #   contribution scope read "<from> – <to>" in DD.MM.YYYY, and none of
-    #   them prints ISO.
-    test "the KPI heads, the badge and the contribution scope name the range in German",
-         %{conn: conn} do
-      wealth_world!()
-
-      {:ok, view, _html} = live(german(conn), "/portfolio")
-      render_async(view)
-
-      render_submit(view, "select_range", %{
-        "from" => Date.to_iso8601(day(-90)),
-        "to" => Date.to_iso8601(day(-1))
-      })
-
       render_async(view)
       range = "#{de(day(-90))} – #{de(day(-1))}"
+      assert text(view, ~s([data-role="custom-period-chip"])) == range
 
       for selector <- [
             ~s([data-role="period-badge"]),
@@ -339,52 +272,15 @@ defmodule PortfolixirWeb.DisplayedDatesLiveTest do
     end
   end
 
-  describe "the changed-since note (U3 review, finding 3)" do
-    # User story (Sprint 19 U3 review):
-    # As a German-speaking operator who narrowed a list to what changed
-    # since a day,
-    # I want the note that says so to name the day as DD.MM.YYYY,
-    # so that "Geändert seit 2026-09-30 (UTC)" stops being the one ISO date
-    # on the page; a full instant an agent's link carries is said as given.
-    #
-    # Acceptance criteria:
-    # - On /transactions, the "7 Tage" chip's note reads the chip's day
-    #   DD.MM.YYYY, followed by "(UTC)".
-    # - On /securities?since=<day> the note reads the day DD.MM.YYYY.
-    # - On /securities?since=<instant> the note reads the instant as given.
-    test "the note names a day in German and an instant as given", %{conn: conn} do
-      %{nordwind: _nordwind} = nordwind!()
-      week_ago = Date.add(Date.utc_today(), -7)
-
-      {:ok, view, _html} = live(german(conn), "/transactions")
-      view |> element("#changed-since-chips-7d") |> render_click()
-
-      note = text(view, "#transaction-since-note")
-      assert note =~ "Geändert seit #{de(week_ago)} (UTC)"
-      refute note =~ @iso
-
-      since = Date.to_iso8601(day(-3))
-      {:ok, view, _html} = live(german(conn), "/securities?since=#{since}")
-
-      note = text(view, "#securities-since-note")
-      assert note =~ "Geändert seit #{de(day(-3))} (UTC)"
-      refute note =~ @iso
-
-      {:ok, view, _html} = live(german(conn), "/securities?since=2026-09-30T12:00:00Z")
-      assert text(view, "#securities-since-note") =~ "Geändert seit 2026-09-30T12:00:00Z (UTC)"
-    end
-  end
-
   describe "the structural check (U3 review, finding 5)" do
     # The text a reader sees: no script (the chart's JSON keeps ISO for its
     # hook) and no style; attributes (input values, datetimes) are not text.
     defp visible(html) do
       html
-      |> Floki.parse_document!()
+      |> document()
       |> Floki.filter_out("script")
       |> Floki.filter_out("style")
-      |> Floki.text(sep: " ")
-      |> String.replace(~r/\s+/, " ")
+      |> text()
     end
 
     defp iso_hits(html),

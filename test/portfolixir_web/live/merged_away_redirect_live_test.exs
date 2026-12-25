@@ -1,17 +1,29 @@
 defmodule PortfolixirWeb.MergedAwayRedirectLiveTest do
   # ADR-0050 §12 (L5a): "/securities/:id and a benchmark parameter naming a
   # merged-away security redirect to the survivor with a notice" — board 03's
-  # note for an old link, and board 13's for the Wealth page. Every name is
-  # synthetic.
+  # note for an old link, and board 13's for the Wealth page. Which parameters
+  # a redirect can carry is LiveParam.carried/1 (live_param_test.exs). Every
+  # name is synthetic.
   use PortfolixirWeb.ConnCase
 
   import Phoenix.LiveViewTest
 
+  import Portfolixir.WorldFixtures,
+    only: [
+      base_world: 1,
+      buy!: 3,
+      create_security!: 1,
+      deposit!: 3,
+      merge_security!: 2,
+      merge_security!: 3,
+      put_quotes!: 2
+    ]
+
   alias Portfolixir.Actor
   alias Portfolixir.Catalog
   alias Portfolixir.Classifications
-  alias Portfolixir.Lifecycle
-  alias Portfolixir.WorldFixtures
+  alias Portfolixir.Clock
+  alias PortfolixirWeb.Format
 
   # The instance on loopback, where the browser labels every request it
   # sends, so a choice made by following the page's own links is remembered
@@ -32,13 +44,15 @@ defmodule PortfolixirWeb.MergedAwayRedirectLiveTest do
   #   navigation.
   # - A merge chain is followed to its live end; an id no merge names still
   #   selects nothing.
+  # - Once the survivor at the chain's end is deleted (allowed once it holds
+  #   nothing), the old link no longer patches to it: it selects nothing,
+  #   like an id no merge names.
   test "an old security link lands on the survivor with a note", %{conn: conn} do
     first = security!("Chain Fund")
     second = security!("Chain Fund")
-    merge!(first, second)
+    merge_security!(first, second)
     last = security!("Chain Fund")
-    merge!(second, last)
-    today = Portfolixir.Clock.today() |> Date.to_iso8601()
+    merge_security!(second, last)
 
     assert {:error, {:live_redirect, %{to: to}}} =
              live(conn, "/securities/#{first.id}?tab=chart")
@@ -48,7 +62,8 @@ defmodule PortfolixirWeb.MergedAwayRedirectLiveTest do
     assert has_element?(view, "#security-detail-pane h2", "Chain Fund")
 
     assert view |> element("#security-detail-pane [data-role='merged-notice']") |> render() =~
-             "The link led to a security that was merged into this one on #{today}."
+             "The link led to a security that was merged into this one on " <>
+               "#{Format.date(Clock.today(), "en")}."
 
     view |> element("#security-detail-pane [data-role='merged-notice'] button") |> render_click()
     refute has_element?(view, "[data-role='merged-notice']")
@@ -59,26 +74,74 @@ defmodule PortfolixirWeb.MergedAwayRedirectLiveTest do
     {:ok, view, _html} = live(conn, to <> "&locale=de")
 
     assert view |> element("[data-role='merged-notice']") |> render() =~
-             "Der Link führte zu einem Wertpapier, das am #{Calendar.strftime(Portfolixir.Clock.today(), "%d.%m.%Y")} hierher zusammengeführt wurde."
+             "Der Link führte zu einem Wertpapier, das am #{Format.date(Clock.today(), "de")} " <>
+               "hierher zusammengeführt wurde."
 
-    # A crafted merged_from without a merge behind it notes nothing.
-    {:ok, view, _html} = live(conn, "/securities/#{last.id}?merged_from=#{last.id}")
-    assert has_element?(view, "#security-detail-pane")
-    refute has_element?(view, "[data-role='merged-notice']")
+    # A crafted merged_from without a merge behind it notes nothing, nor does
+    # one naming a merge into another security.
+    stranger = security!("Stranger Fund")
+
+    for {shown, from} <- [{last, last}, {stranger, first}] do
+      {:ok, view, _html} = live(conn, "/securities/#{shown.id}?merged_from=#{from.id}")
+      assert has_element?(view, "#security-detail-pane h2", shown.name)
+      refute has_element?(view, "[data-role='merged-notice']"), "#{shown.name} from #{from.name}"
+    end
+
+    {:ok, _} = Catalog.delete_security(Actor.owner_ui(), last)
+    assert {:ok, view, _html} = live(conn, "/securities/#{first.id}")
+    refute has_element?(view, "#security-detail-pane")
   end
 
-  # Acceptance criteria (closing act, EH-4):
-  # - Once the survivor at the chain's end is deleted (allowed once it holds
-  #   nothing), the old link no longer patches to it: it selects nothing,
-  #   like an id no merge names.
-  test "an old link whose survivor was deleted since selects nothing", %{conn: conn} do
-    source = security!("Gone Fund")
-    target = security!("Gone Fund")
-    merge!(source, target)
-    {:ok, _} = Catalog.delete_security(Actor.owner_ui(), target)
+  # User story (security review 2026-10-12, H16):
+  # As the operator following a link to a security a merge took away,
+  # I want to land on the survivor whatever list or filter parameters the
+  # link carries,
+  # so that a bookmark of my filtered list never ends on an error page.
+  #
+  # Acceptance criteria:
+  # - A link with list parameters (the list page's own chips) lands on the
+  #   survivor and carries them as `key[]` pairs; a map-shaped parameter is
+  #   dropped, never a 500.
+  test "a bookmark of the filtered list lands on the survivor with its chips", %{conn: conn} do
+    source = security!("Synthetic Merge Fund")
+    target = security!("Synthetic Merge Fund")
+    merge_security!(source, target)
 
-    assert {:ok, view, _html} = live(conn, "/securities/#{source.id}")
-    refute has_element?(view, "#security-detail-pane")
+    assert {:error, {:live_redirect, %{to: to}}} =
+             live(
+               conn,
+               "/securities/#{source.id}?cur[]=EUR&class[]=etf" <>
+                 "&filter[]=name:contains:Synthetic&tab=chart&f[a]=1"
+             )
+
+    assert URI.parse(to).path == "/securities/#{target.id}"
+
+    assert Enum.sort(query_pairs(to)) == [
+             {"class[]", "etf"},
+             {"cur[]", "EUR"},
+             {"filter[]", "name:contains:Synthetic"},
+             {"merged_from", "#{source.id}"},
+             {"tab", "chart"}
+           ]
+  end
+
+  # User story (H16):
+  # As the operator clicking a row the agent merged away since the list was
+  # read,
+  # I want the survivor's detail with the note, whatever chips are active,
+  # so that a stale row never ends on an error page. The list does not reload
+  # on a merge made elsewhere, so the row stays clickable.
+  test "a row merged away meanwhile opens the survivor, a chip active", %{conn: conn} do
+    source = security!("Synthetic Merge Fund")
+    target = security!("Synthetic Merge Fund")
+    {:ok, view, _html} = live(conn, "/securities?cur[]=EUR")
+    assert has_element?(view, "#security-row-#{source.id}")
+
+    merge_security!(source, target, Actor.api_token_rw("synthetic"))
+    view |> element("#security-row-#{source.id}") |> render_click()
+
+    assert has_element?(view, "#security-row-#{target.id}.is-selected")
+    assert has_element?(view, "#security-detail-pane [data-role='merged-notice']")
   end
 
   # User story:
@@ -94,18 +157,15 @@ defmodule PortfolixirWeb.MergedAwayRedirectLiveTest do
   #   merged into the survivor, with the date; it can be dismissed.
   # - The note is not shown without a merge behind it, whatever the URL says.
   test "a benchmark naming a merged-away security redirects to the survivor", %{conn: conn} do
-    world = seed_world()
-    source = benchmark!("Bench ETF", world)
-    target = benchmark!("Bench ETF", world)
-    merge!(source, target)
-    today = Portfolixir.Clock.today() |> Date.to_iso8601()
+    %{source: source, target: target} = benchmark_world!()
 
     path = "/portfolio?benchmark[]=security:#{source.id}"
     conn = get(conn, path)
 
     assert {:error, {:redirect, %{to: to}}} = live(conn, path)
-    assert to =~ "security%3A#{target.id}"
-    refute to =~ "security%3A#{source.id}"
+
+    assert Enum.filter(query_pairs(to), &(elem(&1, 0) == "benchmark[]")) ==
+             [{"benchmark[]", "security:#{target.id}"}]
 
     conn = get(conn, to)
     {:ok, view, _html} = live(conn, to)
@@ -114,7 +174,8 @@ defmodule PortfolixirWeb.MergedAwayRedirectLiveTest do
     assert has_element?(view, "[data-role='benchmark-chip']", "Bench ETF")
 
     assert view |> element("[data-role='benchmark-merged']") |> render() =~
-             "The benchmark named a security that was merged into “Bench ETF” on #{today}; the comparison now uses it."
+             "The benchmark named a security that was merged into “Bench ETF” on " <>
+               "#{Format.date(Clock.today(), "en")}; the comparison now uses it."
 
     view |> element("[data-role='benchmark-merged'] button") |> render_click()
     refute has_element?(view, "[data-role='benchmark-merged']")
@@ -125,80 +186,55 @@ defmodule PortfolixirWeb.MergedAwayRedirectLiveTest do
     assert has_element?(view, "[data-role='benchmark-chip']", "Bench ETF")
     refute has_element?(view, "[data-role='benchmark-merged']")
 
-    # A crafted notice parameter without a merge behind it shows nothing.
-    {:ok, view, _html} = live(conn, "/portfolio?benchmark_merged=#{target.id}")
-    refute has_element?(view, "[data-role='benchmark-merged']")
+    # A crafted notice parameter without a merge behind it shows nothing, nor
+    # does a merge into a security the page does not compare against.
+    for query <- [
+          "benchmark_merged=#{target.id}",
+          "benchmark_rate=2&benchmark_merged=#{source.id}"
+        ] do
+      {:ok, view, _html} = live(conn, "/portfolio?" <> query)
+      refute has_element?(view, "[data-role='benchmark-merged']"), query
+    end
   end
 
-  # User story:
+  # User story (review finding M-8; Sprint 32 closing act, PR 2, coverage):
   # As the operator opening a bookmarked Wealth link whose benchmark was
   # merged away since,
-  # I want the redirect to keep the period, the view and every other
-  # choice of the link,
-  # so that only the benchmark changes.
-  #
-  # Acceptance criteria (review finding M-8):
-  # - The redirect keeps period, from, to, year, classification, alloc,
-  #   drift and positions as the link gave them, names the survivor, and
-  #   drops only the selectors it replaces.
-  test "the survivor redirect keeps every other parameter of the link", %{conn: conn} do
-    world = seed_world()
-    source = benchmark!("Bench ETF", world)
-    target = benchmark!("Bench ETF", world)
-    merge!(source, target)
-
-    kept = %{
-      "tab" => "performance",
-      "period" => "custom",
-      "from" => Date.to_iso8601(world.start),
-      "to" => Date.to_iso8601(world.today),
-      "year" => "2025",
-      "classification" => "asset_class",
-      "alloc" => "value",
-      "drift" => "5",
-      "positions" => "all"
-    }
-
-    path =
-      "/portfolio?" <>
-        URI.encode_query(Map.to_list(kept) ++ [{"benchmark[]", "security:#{source.id}"}])
-
-    conn = get(conn, path)
-    assert {:error, {:redirect, %{to: to}}} = live(conn, path)
-
-    query = to |> URI.parse() |> Map.fetch!(:query) |> URI.query_decoder() |> Enum.to_list()
-
-    for {key, value} <- kept do
-      assert {key, value} in query, "#{key} kept"
-    end
-
-    assert {"benchmark[]", "security:#{target.id}"} in query
-    refute {"benchmark[]", "security:#{source.id}"} in query
-  end
-
-  # User story (Sprint 32 closing act, PR 2, coverage):
-  # As the operator whose Wealth link compares a merged-away security and a
-  # fixed rate,
-  # I want the redirect to name the survivor and keep the rate,
+  # I want the redirect to keep the period, the view, the fixed rate beside
+  # the benchmark and every other choice of the link,
   # so that only the merged benchmark changes.
   #
   # Acceptance criteria:
-  # - /portfolio?benchmark[]=security:<merged-away id>&benchmark_rate=2
-  #   redirects with the survivor's selector and the rate's selector as the
-  #   link gave it; the page then names both benchmarks.
-  test "the survivor redirect keeps a fixed rate beside the survivor", %{conn: conn} do
-    world = seed_world()
-    source = benchmark!("Bench ETF", world)
-    target = benchmark!("Bench ETF", world)
-    merge!(source, target)
+  # - The redirect keeps period, from, to, year, classification, alloc,
+  #   drift and positions as the link gave them, names the survivor, and
+  #   drops only the selectors it replaces.
+  # - A fixed rate (`benchmark_rate=2`) stays as its selector; the page then
+  #   names both benchmarks.
+  test "the survivor redirect keeps every other choice of the link", %{conn: conn} do
+    %{source: source, target: target, start: start} = benchmark_world!()
 
-    path = "/portfolio?benchmark[]=security:#{source.id}&benchmark_rate=2"
+    kept = [
+      {"alloc", "value"},
+      {"classification", "asset_class"},
+      {"drift", "5"},
+      {"from", Date.to_iso8601(start)},
+      {"period", "custom"},
+      {"positions", "all"},
+      {"tab", "performance"},
+      {"to", Date.to_iso8601(Clock.today())},
+      {"year", "2025"}
+    ]
+
+    merged_away = [{"benchmark[]", "security:#{source.id}"}, {"benchmark_rate", "2"}]
+    path = "/portfolio?" <> URI.encode_query(kept ++ merged_away)
+
     conn = get(conn, path)
     assert {:error, {:redirect, %{to: to}}} = live(conn, path)
 
-    query = to |> URI.parse() |> Map.fetch!(:query) |> URI.query_decoder() |> Enum.to_list()
-    selectors = for {"benchmark[]", selector} <- query, do: selector
+    query = query_pairs(to)
+    assert kept -- query == [], "not kept by the redirect"
 
+    selectors = for {"benchmark[]", selector} <- query, do: selector
     assert "security:#{target.id}" in selectors
     refute "security:#{source.id}" in selectors
     assert Enum.any?(selectors, &String.starts_with?(&1, "rate:"))
@@ -211,34 +247,34 @@ defmodule PortfolixirWeb.MergedAwayRedirectLiveTest do
     assert has_element?(view, "[data-role='benchmark-chip']", "2.00 % p.a.")
   end
 
-  defp seed_world do
+  # A held position over twenty days, and two benchmarks of one name, the
+  # first merged into the second.
+  defp benchmark_world! do
     Classifications.ensure_builtins()
-    world = WorldFixtures.base_world(name: "Mein Depot", cash_name: "Giro", depot_name: "Depot")
-    held = WorldFixtures.create_security!(name: "World ETF", ticker: "WLD")
-    today = Portfolixir.Clock.today()
+    world = base_world(name: "Mein Depot", cash_name: "Giro", depot_name: "Depot")
+    held = create_security!(name: "World ETF", ticker: "WLD")
+    today = Clock.today()
     start = Date.add(today, -20)
-    WorldFixtures.put_quotes!(held, [{start, "100"}, {Date.add(today, -1), "120"}])
-    WorldFixtures.deposit!(world, "1000", start)
-    WorldFixtures.buy!(world, held, quantity: "10", price: "100", date: start)
-    Map.merge(world, %{start: start, today: today})
+    put_quotes!(held, [{start, "100"}, {Date.add(today, -1), "120"}])
+    deposit!(world, "1000", start)
+    buy!(world, held, quantity: "10", price: "100", date: start)
+
+    [source, target] =
+      for _twin <- 1..2 do
+        security = security!("Bench ETF")
+        owner = Actor.owner_ui()
+        {:ok, security} = Catalog.update_security(owner, security, %{is_benchmark: true})
+        put_quotes!(security, [{start, "50"}, {Date.add(today, -1), "55"}])
+        security
+      end
+
+    merge_security!(source, target)
+    %{source: source, target: target, start: start}
   end
 
-  defp benchmark!(name, world) do
-    security = WorldFixtures.create_security!(name: name, ticker: nil)
-    {:ok, security} = Catalog.update_security(Actor.owner_ui(), security, %{is_benchmark: true})
-    WorldFixtures.put_quotes!(security, [{world.start, "50"}, {Date.add(world.today, -1), "55"}])
-    security
-  end
+  # Two of the same name, so a merge resolves the source's stored identity.
+  defp security!(name), do: create_security!(name: name, ticker: nil)
 
-  defp security!(name), do: WorldFixtures.create_security!(name: name, ticker: nil)
-
-  defp merge!(source, target) do
-    {:ok, preview} = Lifecycle.preview_security_merge(source.id, target.id)
-
-    {:ok, _record, :applied} =
-      Lifecycle.merge_security(Actor.owner_ui(), source.id, target.id, %{
-        plan_digest: preview.plan_digest,
-        collapse_key_equal: false
-      })
-  end
+  defp query_pairs(to),
+    do: to |> URI.parse() |> Map.fetch!(:query) |> URI.query_decoder() |> Enum.to_list()
 end

@@ -1,24 +1,28 @@
 defmodule PortfolixirWeb.SecurityNoteMarkersTest do
-  # ADR-0056 A2 and ADR-0044's amendment of 2026-11-06 (Sprint 28, N9;
-  # board ux-design-2026-11-08-sprint28/01, „Marker A — Nadeln am oberen
-  # Rand“; plan D-5, D-1 criterion 5): the security chart draws each
-  # research note with a headline as a pin at the chart's top edge at its
-  # as_of, coloured by its tone, never a raw item or a story; „Notizen“
-  # beside „Transaktionen“ toggles them, on the Diagramm tab and under the
-  # Übersicht's small chart. Synthetic names and hosts only.
-  use PortfolixirWeb.ConnCase
+  # ADR-0056 A2 and ADR-0044's amendment of 2026-11-06 (board
+  # ux-design-2026-11-08-sprint28/01, „Marker A — Nadeln am oberen Rand“;
+  # plan D-5): the security chart draws each research note with a headline
+  # as a pin at the chart's top edge at its as_of, coloured by its tone,
+  # never a raw item or a story; „Notizen“ beside „Transaktionen“ toggles
+  # them, on the Chart tab and under the Overview's small chart. Synthetic
+  # names and hosts only.
+  use PortfolixirWeb.ConnCase, async: true
 
   import Phoenix.LiveViewTest
   import Portfolixir.NewsFixtures, only: [label!: 2, security!: 1, story!: 2]
-  import Portfolixir.WorldFixtures, only: [put_quotes!: 2]
-  import PortfolixirWeb.PreferenceCookieHelpers, only: [put_preference_cookie: 3]
+  import Portfolixir.WorldFixtures, only: [day: 1, put_quotes!: 2]
+  import PortfolixirWeb.PageHelpers, only: [attribute: 3, document: 1, open: 2, text: 2, texts: 2]
+
+  import PortfolixirWeb.PreferenceCookieHelpers,
+    only: [german: 1, put_preference_cookie: 3]
 
   alias Portfolixir.Actor
-  alias Portfolixir.Clock
   alias Portfolixir.Knowledge
   alias PortfolixirWeb.Format
 
-  defp day(offset), do: Date.add(Clock.today(), offset)
+  @chart "#detail-tab-panel-chart"
+
+  defp noon(offset), do: DateTime.new!(day(offset), ~T[12:00:00.000000], "Etc/UTC")
 
   defp note!(security, offset, attrs) do
     {:ok, note} =
@@ -26,12 +30,12 @@ defmodule PortfolixirWeb.SecurityNoteMarkersTest do
         Actor.owner_ui(),
         Map.merge(
           %{
-            "security_id" => security.id,
-            "author" => "operator",
-            "kind" => "evidence",
-            "body" => "Synthetic finding.",
-            "source_quality" => "primary",
-            "as_of" => Date.to_iso8601(day(offset))
+            security_id: security.id,
+            author: "operator",
+            kind: "evidence",
+            body: "Synthetic finding.",
+            source_quality: "primary",
+            as_of: day(offset)
           },
           attrs
         )
@@ -44,45 +48,33 @@ defmodule PortfolixirWeb.SecurityNoteMarkersTest do
   # headline on three days (positive, negative, none stated), two more on
   # one day, one note without a headline, and a story with its item on a
   # day no note names.
-  defp world do
+  defp noted! do
     security = security!("Northwind Harbour Logistics AG")
     put_quotes!(security, for(n <- 100..1//-1, do: {day(-n), "#{100 + rem(n, 7)}"}))
 
-    raise_note =
-      note!(security, -80, %{
-        "headline" => "Capital raise funds the terminal",
-        "event_type" => "capital_measure",
-        "tone" => 1
-      })
+    for {offset, attrs} <- [
+          {-80,
+           %{
+             headline: "Capital raise funds the terminal",
+             event_type: "capital_measure",
+             tone: 1
+           }},
+          {-60, %{headline: "Suit filed", event_type: "legal", tone: -1}},
+          {-40, %{headline: "Plain headline"}},
+          {-30, %{headline: "Outlook kept", event_type: "guidance", tone: 0}},
+          {-30, %{headline: "New product line", event_type: "product", tone: 1}},
+          {-20, %{}}
+        ],
+        do: note!(security, offset, attrs)
 
-    lawsuit =
-      note!(security, -60, %{"headline" => "Suit filed", "event_type" => "legal", "tone" => -1})
-
-    plain = note!(security, -40, %{"headline" => "Plain headline"})
-    note!(security, -30, %{"headline" => "Outlook kept", "event_type" => "guidance", "tone" => 0})
-
-    note!(security, -30, %{
-      "headline" => "New product line",
-      "event_type" => "product",
-      "tone" => 1
-    })
-
-    note!(security, -20, %{})
-    story!(security, title: "Northwind Harbour named in a market wrap", at: day_time(-10))
-
-    %{security: security, raise_note: raise_note, lawsuit: lawsuit, plain: plain}
+    story!(security, title: "Northwind Harbour named in a market wrap", at: noon(-10))
+    security
   end
 
-  defp day_time(offset), do: DateTime.new!(day(offset), ~T[12:00:00.000000], "Etc/UTC")
+  defp pins(view, scope \\ @chart),
+    do: view |> document() |> Floki.find(scope <> " g.note-pin")
 
-  defp pins(view, scope) do
-    view
-    |> render()
-    |> LazyHTML.from_document()
-    |> LazyHTML.query(scope <> " g.note-pin")
-  end
-
-  defp attr(node, name), do: node |> LazyHTML.attribute(name) |> List.first()
+  defp title(pin), do: pin |> Floki.find("title") |> Floki.text() |> String.split("\n")
 
   # User story (ADR-0056 A2; ADR-0044's amendment; plan D-5, marker A):
   # As the operator reading a security's chart,
@@ -93,10 +85,8 @@ defmodule PortfolixirWeb.SecurityNoteMarkersTest do
   # without the pins covering the trades or the price.
   #
   # Acceptance criteria:
-  # - One pin per day with notes with a headline, at the plot's top edge,
-  #   for every such day in the window: 4 pins here (-80, -60, -40, -30).
-  # - A note without a headline draws nothing, and a story and its item on
-  #   a day no note names draw nothing (never a raw item or a story).
+  # - One pin per day with notes with a headline; a note without one, a
+  #   story and its item draw nothing.
   # - The pin's class names its tone (pos, neg, neu); a day whose notes
   #   differ in tone is mixed and carries their count; the tone is also a
   #   glyph, never colour alone: a plus, a minus, a ± for a mixed day
@@ -104,186 +94,143 @@ defmodule PortfolixirWeb.SecurityNoteMarkersTest do
   # - Its title, and the payload's tooltip lines, read the headline, the
   #   event type in words, the tone in words and the date, every headline
   #   of the day.
-  test "the Diagramm tab draws a pin per day with headline notes, never a story", %{conn: conn} do
-    w = world()
-    {:ok, view, _html} = live(conn, "/securities/#{w.security.id}?tab=chart")
+  test "the Chart tab draws a pin per day with headline notes, never a story", %{conn: conn} do
+    view = open(conn, "/securities/#{noted!().id}?tab=chart")
 
-    pins = pins(view, "#detail-tab-panel-chart")
+    drawn =
+      for pin <- pins(view) do
+        {pin |> Floki.attribute("data-date") |> hd(),
+         pin |> Floki.attribute("class") |> hd() |> String.split() |> List.last(),
+         length(Floki.find(pin, "path.note-pin__glyph")), texts(pin, ".note-pin__count")}
+      end
 
-    assert Enum.map(pins, &attr(&1, "data-date")) ==
-             Enum.map([-80, -60, -40, -30], &Date.to_iso8601(day(&1)))
-
-    refute Enum.any?(
-             pins,
-             &(attr(&1, "data-date") in [Date.to_iso8601(day(-20)), Date.to_iso8601(day(-10))])
-           )
-
-    tones = Map.new(pins, &{attr(&1, "data-date"), attr(&1, "class")})
-    assert tones[Date.to_iso8601(day(-80))] =~ "note-pin--pos"
-    assert tones[Date.to_iso8601(day(-60))] =~ "note-pin--neg"
-    assert tones[Date.to_iso8601(day(-40))] =~ "note-pin--neu"
-    assert tones[Date.to_iso8601(day(-30))] =~ "note-pin--mixed"
-
-    assert has_element?(view, "g.note-pin--pos path.note-pin__glyph")
-    assert has_element?(view, "g.note-pin--neg path.note-pin__glyph")
-    # Closing act of Sprint 28, ND3: a mixed day has its own glyph (±), so
-    # it does not read as a neutral one.
-    assert has_element?(view, "g.note-pin--mixed path.note-pin__glyph")
-    refute has_element?(view, "g.note-pin--neu path.note-pin__glyph")
-
-    assert has_element?(
-             view,
-             "g.note-pin[data-date='#{Date.to_iso8601(day(-30))}'] .note-pin__count",
-             "2"
-           )
-
-    raise_title = "g.note-pin[data-date='#{Date.to_iso8601(day(-80))}'] title"
-    assert has_element?(view, raise_title, "Capital raise funds the terminal")
-
-    assert has_element?(
-             view,
-             raise_title,
-             "Capital measure · positive · #{Format.date(day(-80))}"
-           )
-
-    both = "g.note-pin[data-date='#{Date.to_iso8601(day(-30))}'] title"
-    assert has_element?(view, both, "Outlook kept")
-    assert has_element?(view, both, "New product line")
-    assert has_element?(view, both, "Guidance · neutral")
-
-    plain = "g.note-pin[data-date='#{Date.to_iso8601(day(-40))}'] title"
-    assert has_element?(view, plain, "Plain headline")
-    assert has_element?(view, plain, Format.date(day(-40)))
-
-    payload =
-      view
-      |> render()
-      |> LazyHTML.from_document()
-      |> LazyHTML.query("#detail-tab-panel-chart script[data-chart-payload]")
-      |> LazyHTML.text()
-      |> Jason.decode!()
-
-    assert length(payload["notes"]) == 4
-    raise = Enum.find(payload["notes"], &(&1["date"] == Date.to_iso8601(day(-80))))
-
-    assert raise["lines"] == [
-             [
-               "Capital raise funds the terminal",
-               "Capital measure · positive · #{Format.date(day(-80))}"
-             ]
+    assert drawn == [
+             {Date.to_iso8601(day(-80)), "note-pin--pos", 1, []},
+             {Date.to_iso8601(day(-60)), "note-pin--neg", 1, []},
+             {Date.to_iso8601(day(-40)), "note-pin--neu", 0, []},
+             {Date.to_iso8601(day(-30)), "note-pin--mixed", 1, ["2"]}
            ]
+
+    [raise_pin, _suit, plain, both] = pins(view)
+
+    raised = [
+      "Capital raise funds the terminal",
+      "Capital measure · positive · #{Format.date(day(-80))}"
+    ]
+
+    assert title(raise_pin) == raised
+    assert title(plain) == ["Plain headline", Format.date(day(-40))]
+
+    for line <- ["Outlook kept", "New product line"], do: assert(line in title(both))
+    assert Enum.any?(title(both), &(&1 =~ "Guidance · neutral"))
+
+    [payload] = view |> document() |> Floki.find("#{@chart} script[data-chart-payload]")
+    notes = Jason.decode!(Floki.text(payload, js: true))["notes"]
+    assert Enum.map(notes, & &1["date"]) == Enum.map(drawn, &elem(&1, 0))
+    assert hd(notes)["lines"] == [raised]
   end
 
   # User story (board 01 A: „Abschaltbar („Notizen“)“; plan N9):
   # As the operator who wants the price alone for a moment,
-  # I want a „Notizen“ toggle beside „Transaktionen“ on the Diagramm tab
-  # and under the Übersicht's small chart,
+  # I want a „Notizen“ toggle beside „Transaktionen“ on the Chart tab and
+  # under the Overview's small chart,
   # so that I can hide the pins and bring them back.
   #
   # Acceptance criteria:
-  # - The Diagramm tab's toolbar has „Show notes“ after „Show
-  #   transactions“, pressed by default; a click hides every pin and
-  #   unpresses it; a second click brings them back.
-  # - The Übersicht's small chart draws the same pins under its own
-  #   toggle, which hides them there.
+  # - The Chart tab's toolbar has „Show notes“ after „Show transactions“,
+  #   pressed by default; a click hides every pin and unpresses it; a
+  #   second click brings them back.
+  # - The Overview's small chart draws the same pins under its own toggle,
+  #   which hides them there.
   # - The privacy mode keeps the pins and their titles: they name no
   #   amount.
-  test "„Notizen“ toggles the pins on the Diagramm tab and the Übersicht", %{conn: conn} do
-    w = world()
-    {:ok, view, _html} = live(conn, "/securities/#{w.security.id}?tab=chart")
+  test "„Notizen“ toggles the pins on the Chart tab and the Overview", %{conn: conn} do
+    path = "/securities/#{noted!().id}"
+    view = open(conn, path <> "?tab=chart")
 
-    toolbar =
-      view
-      |> render()
-      |> LazyHTML.from_document()
-      |> LazyHTML.query("#detail-tab-panel-chart .chart-toggles button")
-      |> Enum.map(&attr(&1, "id"))
+    toolbar = view |> document() |> Floki.find("#{@chart} .chart-toggles button")
 
-    assert Enum.drop_while(toolbar, &(&1 != "toggle-transactions")) |> Enum.take(2) ==
-             ["toggle-transactions", "toggle-notes"]
+    assert toolbar
+           |> Floki.attribute("id")
+           |> Enum.drop_while(&(&1 != "toggle-transactions"))
+           |> Enum.take(2) == ["toggle-transactions", "toggle-notes"]
 
-    assert has_element?(view, "#toggle-notes[aria-pressed='true']", "Show notes")
-    view |> element("#toggle-notes") |> render_click()
-    assert has_element?(view, "#toggle-notes[aria-pressed='false']")
-    assert pins(view, "#detail-tab-panel-chart") |> Enum.to_list() == []
-    view |> element("#toggle-notes") |> render_click()
-    assert length(Enum.to_list(pins(view, "#detail-tab-panel-chart"))) == 4
+    assert text(view, "#toggle-notes") == "Show notes"
 
-    {:ok, overview, _html} = live(conn, "/securities/#{w.security.id}")
-    assert length(Enum.to_list(pins(overview, ".overview-chart"))) == 4
-    assert has_element?(overview, "#toggle-notes-overview[aria-pressed='true']")
-    overview |> element("#toggle-notes-overview") |> render_click()
-    assert pins(overview, ".overview-chart") |> Enum.to_list() == []
+    for {view, toggle, scope} <- [
+          {view, "#toggle-notes", @chart},
+          {open(conn, path), "#toggle-notes-overview", ".overview-chart"}
+        ] do
+      state = fn -> {attribute(view, toggle, "aria-pressed"), length(pins(view, scope))} end
+      assert state.() == {"true", 4}, scope
+      view |> element(toggle) |> render_click()
+      assert state.() == {"false", 0}, scope
+      view |> element(toggle) |> render_click()
+      assert state.() == {"true", 4}, scope
+    end
 
     masked =
-      build_conn()
-      |> put_preference_cookie("portfolixir_privacy", "on")
-      |> put_preference_cookie("portfolixir_locale", "de")
+      conn |> german() |> put_preference_cookie("portfolixir_privacy", "on")
 
-    {:ok, private, _html} = live(masked, "/securities/#{w.security.id}?tab=chart")
-    assert length(Enum.to_list(pins(private, "#detail-tab-panel-chart"))) == 4
+    private = open(masked, path <> "?tab=chart")
 
-    assert has_element?(
-             private,
-             "g.note-pin[data-date='#{Date.to_iso8601(day(-80))}'] title",
-             "Kapitalmaßnahme · positiv"
-           )
+    assert private |> pins() |> hd() |> title() == [
+             "Capital raise funds the terminal",
+             "Kapitalmaßnahme · positiv · #{Format.date(day(-80), "de")}"
+           ]
 
-    assert has_element?(private, "#toggle-notes", "Notizen")
+    assert length(pins(private)) == 4
+    assert text(private, "#toggle-notes") =~ "Notizen"
   end
 
-  # User story (plan D-1, criterion 5, end to end; ADR-0056 §8, A2):
+  # User story (plan D-1, criterion 5, end to end; ADR-0056 §8, A2, D6 and
+  # D8):
   # As the operator who keeps a story,
   # I want the note I save from the tab „Nachrichten“ drawn on the chart at
-  # the story's day, and nothing before I save,
-  # so that the chart shows what I judged worth keeping, and only that.
+  # the story's day and read on the Research tab as that pin, and nothing
+  # before I save,
+  # so that the chart and the log show what I judged worth keeping, and
+  # only that.
   #
   # Acceptance criteria:
-  # - With a story and no note, the chart draws no pin.
-  # - Opening „Ins Research-Log“ draws none; saving it draws one pin at
-  #   the story's day with its pre-filled headline.
-  test "a story kept from the tab is drawn on the chart, and only once kept", %{conn: conn} do
+  # - With a story and no note, the chart draws no pin; opening „Ins
+  #   Research-Log“ draws none.
+  # - Saving it draws one pin at the story's day with the story's title as
+  #   its headline, and the Research tab reads that headline, the label's
+  #   words and „machine-made“.
+  test "a story kept from the tab is drawn and logged, and only once kept", %{conn: conn} do
     security = security!("Kept Story AG")
     put_quotes!(security, for(n <- 30..1//-1, do: {day(-n), "50"}))
-    story = story!(security, title: "Kept Story AG wins a synthetic tender", at: day_time(-5))
+    headline = "Kept Story AG wins a synthetic tender"
+    story = story!(security, title: headline, at: noon(-5))
     label!(story.id, event_type: "product", tone: 1, materiality: 2)
-    path = "/securities/#{security.id}"
 
-    {:ok, view, _html} = live(conn, path <> "?tab=chart")
-    assert pins(view, "#detail-tab-panel-chart") |> Enum.to_list() == []
+    view = open(conn, "/securities/#{security.id}?tab=chart")
+    tab = &(view |> element("[role='tab'][phx-value-tab='#{&1}']") |> render_click())
+    keep = fn -> view |> element("#open-promotion-#{story.id}") |> render_click() end
 
-    view |> element("[role='tab'][phx-value-tab='news']") |> render_click()
+    assert pins(view) == []
+    tab.("news")
+    keep.()
+    tab.("chart")
+    assert pins(view) == []
 
-    view
-    |> element(
-      "#security-stories-table button[phx-click='open_promotion'][phx-value-story='#{story.id}']"
-    )
-    |> render_click()
-
-    view |> element("[role='tab'][phx-value-tab='chart']") |> render_click()
-    assert pins(view, "#detail-tab-panel-chart") |> Enum.to_list() == []
-
-    view |> element("[role='tab'][phx-value-tab='news']") |> render_click()
-
-    view
-    |> element(
-      "#security-stories-table button[phx-click='open_promotion'][phx-value-story='#{story.id}']"
-    )
-    |> render_click()
+    tab.("news")
+    keep.()
 
     view
     |> form("#story-promotion-form", %{"promotion" => %{"body" => "Kept."}})
     |> render_submit()
 
-    view |> element("[role='tab'][phx-value-tab='chart']") |> render_click()
-    assert [pin] = Enum.to_list(pins(view, "#detail-tab-panel-chart"))
-    assert attr(pin, "data-date") == Date.to_iso8601(day(-5))
-    assert attr(pin, "class") =~ "note-pin--pos"
+    tab.("chart")
+    assert [pin] = pins(view)
+    assert Floki.attribute(pin, "data-date") == [Date.to_iso8601(day(-5))]
+    assert pin |> Floki.attribute("class") |> hd() =~ "note-pin--pos"
+    assert hd(title(pin)) == headline
 
-    assert has_element?(
-             view,
-             "g.note-pin title",
-             "Kept Story AG wins a synthetic tender"
-           )
+    tab.("research")
+    assert text(view, ".research-entry__headline") == headline
+    assert has_element?(view, ".research-entry__headline .note-glyph--pos")
+    assert text(view, ".research-entry__label") == "Product · positive machine-made"
   end
 end

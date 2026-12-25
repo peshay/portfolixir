@@ -166,6 +166,34 @@ defmodule Portfolixir.Catalog.LogoDiscoveryTest do
            }
   end
 
+  # User story (security review 2026-10-12, H39):
+  # As the operator whose logo sources limit how often they are asked,
+  # I want "Retry logo lookup for all" to queue every missing logo, and to do
+  # nothing while a lookup is still due,
+  # so that a retry never reads the catalog and queues it again halfway.
+  test "a retry queues the missing logos, but not while a lookup is due" do
+    prior = Application.fetch_env!(:portfolixir, :logo_discovery_drain_ms)
+    on_exit(fn -> Application.put_env(:portfolixir, :logo_discovery_drain_ms, prior) end)
+    # No lookup comes due within the test.
+    Application.put_env(:portfolixir, :logo_discovery_drain_ms, :timer.hours(1))
+
+    name = {:global, {__MODULE__, :retry, self()}}
+    queue = start_supervised!({LogoDiscovery, name: name})
+    queued = fn -> :queue.to_list(:sys.get_state(queue).queue) end
+
+    # A security queues its own lookup while the discovery is on.
+    first = create!("Kestrel Point Inc.")
+    enable!()
+    LogoDiscovery.retry_missing_security_logos(name)
+    assert queued.() == [first.id]
+
+    enable!(false)
+    create!("Halvorsen Shipping Inc.")
+    enable!()
+    LogoDiscovery.retry_missing_security_logos(name)
+    assert queued.() == [first.id]
+  end
+
   # As an import leaves a security: no asset class stored.
   defp create!(name, attrs \\ %{}) do
     imported = %{
@@ -179,7 +207,8 @@ defmodule Portfolixir.Catalog.LogoDiscoveryTest do
     security
   end
 
-  defp enable!, do: Application.put_env(:portfolixir, :enable_logo_discovery, true)
+  defp enable!(on? \\ true),
+    do: Application.put_env(:portfolixir, :enable_logo_discovery, on?)
 
   # The server answers between two lookups, never during one: with nothing
   # queued and nothing due, every security asked for before has had its turn.

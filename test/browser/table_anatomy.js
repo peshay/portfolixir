@@ -183,7 +183,7 @@ async function history(page) {
 
 async function pages(page) {
   await open(page, "/securities/" + ids.security + "?tab=trades");
-  await signs(page, "a security's trades", ["is-positive", "is-negative"]);
+  await signs(page, "a security's trades", ["is-positive", "is-negative", "trade-pa--na"]);
   await figures(page, "a security's trades");
   await open(page, "/snapshots");
   await voices(page, "the snapshots", { lines: false });
