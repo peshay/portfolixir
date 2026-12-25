@@ -205,16 +205,23 @@ defmodule PortfolixirWeb.ApiV1DeltaReadsTest do
   # - Only target rows changed strictly after `since` return, on both reads;
   #   the note says that a row whose plan changed counts too, which is
   #   targets_test's.
-  # - The position read's effective roll-up still covers the whole plan.
+  # - The position read's effective roll-up still covers the whole plan, a
+  #   category without a changed row included.
   # - An invalid `since` is a 422 on both reads.
   test "targets ?since= returns only rows changed after the cut" do
     world = base_world()
     tree = tree!("Delta Strategy")
     [core, satellite] = for name <- ["Core", "Satellite"], do: category!(tree, name)
-    [one, two] = for name <- ["Delta One", "Delta Two"], do: create_security!(name: name)
-    for security <- [one, two], do: assign!(security, core)
 
-    old = put_targets!(world, [{core, "0.6"}, {satellite, "0.4"}, {core, one, "0.3"}])
+    [one, two, three] =
+      for {name, category} <- [{"One", core}, {"Two", core}, {"Three", satellite}] do
+        security = create_security!(name: "Delta " <> name)
+        assign!(security, category)
+        security
+      end
+
+    unchanged = [{satellite, "0.4"}, {core, one, "0.3"}, {satellite, three, "0.4"}]
+    old = put_targets!(world, [{core, "0.6"} | unchanged])
     for row <- [Repo.one!(TargetPlan) | old], do: overwrite!(row, updated_at: @january)
     put_targets!(world, [{core, "0.7"}, {core, two, "0.2"}])
 
@@ -230,7 +237,8 @@ defmodule PortfolixirWeb.ApiV1DeltaReadsTest do
     assert Enum.map(positions["position_targets"], & &1["security_id"]) == [two.id]
 
     # The roll-up is derived from the whole plan, not from the delta.
-    assert [%{"position_sum" => "0.5"}] = positions["effective_targets"]
+    assert Map.new(positions["effective_targets"], &{&1["category_id"], &1["position_sum"]}) ==
+             %{core.id => "0.5", satellite.id => "0.4"}
   end
 
   # User story (FR-38, issue #830, D-5 — the shape that must NOT carry it):
