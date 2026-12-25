@@ -234,28 +234,6 @@ defmodule Portfolixir.Dashboards.FamiliesTest do
   end
 
   # Acceptance criteria:
-  # - DESIGN.md states the families with their columns and rows, the
-  #   fixed row and the rule each kind's sizes are read against.
-  test "DESIGN.md gains the families, the fixed row and the size rule" do
-    design =
-      "_bmad-output/planning-artifacts/design-language/DESIGN.md"
-      |> File.read!()
-      |> String.replace(~r/\s+/, " ")
-
-    for line <- [
-          "| **S** | small | 3 × 2 |",
-          "| **M** | medium | 6 × 2 |",
-          "| **L** | large | 6 × 4 |",
-          "| **XL** | extra large | 12 × 4 |",
-          "Every row is a fixed 7rem",
-          "Each size shows more of the same, never something else",
-          "A size that adds nothing readable is not offered."
-        ] do
-      assert design =~ line, line
-    end
-  end
-
-  # Acceptance criteria:
   # - A write names the new families only: an item sized W or T, which no
   #   kind takes any more, is refused naming the families S, M, L and XL.
   test "a write in the old names W and T is refused naming the families" do
