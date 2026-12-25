@@ -267,7 +267,7 @@ defmodule Portfolixir.Lifecycle.SecurityMergeTest do
     #   among the key-equal pairs and the rows the collapse deletes.
     test "the preview says which removed rows retire an import hash", ctx do
       [imported, typed] =
-        for {hash, day} <- [{"synthetic-import", ~D[2025-02-10]}, {nil, ~D[2025-02-11]}] do
+        for {hash, day} <- [{"security-merge-import", ~D[2025-02-10]}, {nil, ~D[2025-02-11]}] do
           [buy, _twin] =
             for {security, hash} <- [{ctx.source, hash}, {ctx.target, nil}],
                 do: buy!(ctx.d1, ctx.c1, security, "5", "88.00", day, hash)

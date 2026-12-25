@@ -47,7 +47,7 @@ defmodule PortfolixirWeb.RowKebabNamesTest do
     order = allowance_order!("Owner", "Second Bank", 2025, "1000")
 
     {:ok, snapshot} =
-      Snapshots.create_snapshot(Actor.owner_ui(), %{name: "Vor dem Umbau", as_of: ~D[2026-09-02]})
+      Snapshots.create_snapshot(Actor.owner_ui(), %{name: "Vor dem Umzug", as_of: ~D[2026-09-02]})
 
     for {conn, path, names} <- [
           {conn, "/securities",
@@ -68,7 +68,7 @@ defmodule PortfolixirWeb.RowKebabNamesTest do
              {"#view-kebab-#{view.id}", "Actions for #{view.name}"},
              {"#bucket-kebab-#{bucket.id}", "Actions for #{bucket.name}"}
            ]},
-          {conn, "/snapshots", [{"#snapshot-kebab-#{snapshot.id}", "Actions for Vor dem Umbau"}]},
+          {conn, "/snapshots", [{"#snapshot-kebab-#{snapshot.id}", "Actions for Vor dem Umzug"}]},
           {conn, "/tax?holder=Owner&year=2025",
            [
              {"#tax-row-kebab-statement-#{statement.id}", "Actions for First Bank, 2025-12-31"},

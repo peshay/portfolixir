@@ -18,7 +18,15 @@ defmodule PortfolixirWeb.DashboardRiskWidgetsTest do
   import Portfolixir.DashboardFixtures, only: [dashboard!: 2, dashboard!: 3, item: 4, stacked: 1]
 
   import Portfolixir.WorldFixtures,
-    only: [base_world: 1, buy!: 3, create_security!: 1, day: 1, deposit!: 3, put_quotes!: 2]
+    only: [
+      base_world: 1,
+      buy!: 3,
+      create_security!: 1,
+      day: 1,
+      deposit!: 3,
+      put_quotes!: 2,
+      view!: 2
+    ]
 
   import PortfolixirWeb.ConnCase, only: [api_data: 1]
   import PortfolixirWeb.PageHelpers, only: [document: 1, open: 2, pairs: 1, text: 1, text: 2]
@@ -277,8 +285,7 @@ defmodule PortfolixirWeb.DashboardRiskWidgetsTest do
          %{conn: conn} do
       w = world()
 
-      {:ok, scope} =
-        Buckets.create_view(Actor.owner_ui(), %{name: "Leer", include_all: false})
+      scope = view!("Leer", [])
 
       layout = [item("concentration", "row", 1, 1), item("own_rules", "row", 1, 5)]
       dashboard!("Ansicht", layout, scope.id)
@@ -295,7 +302,7 @@ defmodule PortfolixirWeb.DashboardRiskWidgetsTest do
       assert Floki.find(page, "#dashboard-concentration .widget__foot a") == []
       assert [_] = Floki.find(page, "#dashboard-own-rules a[href='#{href}']")
 
-      {:ok, gone} = Buckets.create_view(Actor.owner_ui(), %{name: "Weg", include_all: true})
+      gone = view!("Weg", :all)
       {:ok, _} = Buckets.delete_view(Actor.owner_ui(), gone)
 
       lens = RiskLensWidget.load(w.portfolio.id, gone.id)

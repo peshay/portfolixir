@@ -49,7 +49,7 @@ defmodule PortfolixirWeb.ApiV1DecimalStringsTest do
 
     parameters = %{
       "jurisdiction" => "DE",
-      "tax_year" => 2031,
+      "tax_year" => 2034,
       "capital_gains_tax_rate" => "0.25",
       "solidarity_surcharge_rate" => "0.055",
       "saver_allowance_single" => "1000.00",
@@ -103,17 +103,17 @@ defmodule PortfolixirWeb.ApiV1DecimalStringsTest do
       {:put, "/api/v1/tax/parameters", "parameters",
        %{
          "jurisdiction" => "DE",
-         "tax_year" => 2031,
+         "tax_year" => 2034,
          "capital_gains_tax_rate" => "0.25",
          "solidarity_surcharge_rate" => "0.055"
        }, ~w(saver_allowance_single saver_allowance_joint)},
       {:put, "/api/v1/tax/allowance_orders", "allowance_order",
-       %{"holder" => "Owner", "institution" => "Example Bank", "tax_year" => 2025},
+       %{"holder" => "Owner", "institution" => "Decimal Bank", "tax_year" => 2025},
        ~w(amount_granted)},
       {:post, "/api/v1/tax/statement_snapshots", "statement_snapshot",
        %{
          "holder" => "Owner",
-         "institution" => "Example Bank",
+         "institution" => "Decimal Bank",
          "tax_year" => 2025,
          "as_of" => "2025-12-31"
        }, ~w(taxable_income allowance_granted allowance_used loss_pot_equities loss_pot_other

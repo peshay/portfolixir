@@ -65,12 +65,12 @@ defmodule Portfolixir.Tax.StatementSnapshotsTest do
   defp refusal({:error, changeset}), do: errors_on(changeset)
   defp refusal(written), do: written
 
-  # The taxpayer liable for church tax at 9 % from 2024 on.
+  # The taxpayer liable for church tax at 9 % from mid-2023 on.
   defp liable_profile do
     {:ok, profile} =
       Tax.create_profile(Actor.owner_ui(), %{
         holder: "Owner",
-        valid_from: ~D[2024-01-01],
+        valid_from: ~D[2023-07-01],
         church_tax_liable: true,
         church_tax_rate: "0.09"
       })
