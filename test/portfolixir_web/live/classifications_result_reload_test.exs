@@ -22,7 +22,7 @@ defmodule PortfolixirWeb.ClassificationsResultReloadTest do
   import PortfolixirWeb.ClassificationPage,
     only: [answer: 2, open_tree: 2, show_all: 1, tree_row: 2]
 
-  import PortfolixirWeb.PageHelpers, only: [attribute: 3, settle: 1, texts: 2]
+  import PortfolixirWeb.PageHelpers, only: [attribute: 3, settle: 1, texts: 2, texts: 3]
 
   # Alpha AG cost 1,000.00, Bravo AG 500.00; both are held.
   setup do
@@ -57,7 +57,13 @@ defmodule PortfolixirWeb.ClassificationsResultReloadTest do
         do: {name, tree_row(page, name).cost}
   end
 
-  defp excluded(page), do: page |> texts("[data-role='category-result-excluded']") |> Enum.join()
+  defp delete_core(page, %{core: core}) do
+    render_hook(page, "ask_delete_category", %{"id" => "#{core.id}"})
+    render_hook(page, "confirm_delete_preview", %{"kind" => "category", "id" => "#{core.id}"})
+  end
+
+  defp excluded(page),
+    do: page |> texts("[data-role='category-result-excluded']", sep: "") |> Enum.join()
 
   # User story (#1110; ADR-0041 §1, the result is a statement about the
   # current composition; the Sprint 28 closing act, browser job):
@@ -85,12 +91,8 @@ defmodule PortfolixirWeb.ClassificationsResultReloadTest do
     before = %{"Equity" => "1,000.00", "Core" => "1,000.00", "Satellite" => "—"}
 
     for {edit, change, said, costs} <- [
-          {"a category deleted",
-           fn page, t ->
-             render_hook(page, "ask_delete_category", %{"id" => "#{t.core.id}"})
-             confirm = %{"kind" => "category", "id" => "#{t.core.id}"}
-             render_hook(page, "confirm_delete_preview", confirm)
-           end, "Category deleted", %{"Equity" => "—", "Satellite" => "—"}},
+          {"a category deleted", &delete_core/2, "Category deleted",
+           %{"Equity" => "—", "Satellite" => "—"}},
           {"one security filed",
            fn page, t ->
              render_hook(page, "assign_security", %{
@@ -129,26 +131,49 @@ defmodule PortfolixirWeb.ClassificationsResultReloadTest do
     end
   end
 
-  test "an unassigned member leaves its category and the note on those left out",
+  # User story (the same; #1048):
+  # As a local portfolio maintainer reading which positions "Cost" and
+  # "Result" leave out,
+  # I want the note over the tree to follow an edit, too,
+  # so that it names no category that is gone and no member that has left.
+  #
+  # Acceptance criteria:
+  # - The answer to the edit carries the tree as edited beside the result read
+  #   before it: a member whose category is deleted is named without one, and
+  #   the page stands.
+  # - Once the result read again has landed, the note is gone with the one
+  #   member it named, and the other members' figures stand.
+  test "the note on those left out follows a member taken out and a category deleted",
        %{conn: conn, world: world, alpha: alpha} do
-    %{tree: tree, core: core} = strategy!(alpha)
-
     # Charlie AG has no quote, so the roll-up leaves it out and names it.
     charlie = create_security!(name: "Charlie AG")
     deliver_untraded!(world, charlie, "2")
-    assign!(charlie, core)
 
-    page = open_tree(conn, tree)
-    assert excluded(page) =~ "Charlie AG"
+    note =
+      &("Attention 1 position is not included in “Cost” and “Result”: Charlie AG#{&1}, " <>
+          "no usable price.")
 
-    render_hook(page, "unassign", %{
-      "security_id" => charlie.id,
-      "classification_id" => tree.id
-    })
+    for {edit, change, meanwhile, core} <- [
+          {"its member taken out",
+           fn page, t ->
+             taken = %{"security_id" => charlie.id, "classification_id" => t.tree.id}
+             render_hook(page, "unassign", taken)
+           end, " (Core)", "1,000.00"},
+          {"its category deleted", &delete_core/2, "", nil}
+        ] do
+      strategy = strategy!(alpha)
+      assign!(charlie, strategy.core)
 
-    settle(page)
-    refute excluded(page) =~ "Charlie AG"
-    assert %{"Core" => "1,000.00"} = costs(page)
+      page = open_tree(conn, strategy.tree)
+      assert {edit, excluded(page)} == {edit, note.(" (Core)")}
+
+      edited = change.(page, strategy)
+      assert {edit, excluded(edited)} == {edit, note.(meanwhile)}
+
+      settle(page)
+      assert {edit, excluded(page)} == {edit, ""}
+      assert {edit, costs(page)["Core"]} == {edit, core}
+    end
   end
 
   # An assignment made elsewhere -- another tab, the API -- shows whether the
