@@ -737,6 +737,47 @@ defmodule PortfolixirWeb.Dashboard.Widgets.AllocationTest do
     assert document(without) |> Floki.find("[data-role='unassigned-hint']") == []
   end
 
+  # User story (ADR-0023, amendment of 2026-12-05, point 4):
+  # As the operator tapping a piece of the sunburst,
+  # I want a target named only where the plan sets one,
+  # so that cash, an unfiled holding and a category the plan leaves out never
+  # read "target 0.0 %" for a target nobody set.
+  #
+  # Acceptance criteria:
+  # - Every piece drawn stands in the table: the category the plan names carries
+  #   its target for the pointer and for the tap; the category it leaves out and
+  #   the cash without a target, whose weight the read answers as 0, carry none,
+  #   and neither does the unassigned pot or a position.
+  test "a piece of the sunburst carries a target only where its row has one" do
+    # A quarter each.
+    quarter = [value: "100", share: "0.25"]
+    held = &[position(&1, quarter)]
+
+    allocation =
+      allocation(
+        [
+          category("Growth", quarter ++ [target: "0.4", positions: held.("World ETF")]),
+          category("Legacy", quarter)
+        ],
+        unassigned: Map.put(unassigned(held.("Loose ETF")), :actual_weight, Decimal.new("0.25")),
+        cash: cash(quarter)
+      )
+
+    pieces =
+      for piece <- allocation |> body() |> document() |> Floki.find("path.sunburst-seg"),
+          read = &attribute(piece, "path", &1),
+          do: {read.("data-label"), read.("data-target"), read.("phx-value-target")}
+
+    assert pieces == [
+             {"Growth", "40.0", "40.0"},
+             {"Legacy", nil, nil},
+             {"Unassigned", nil, nil},
+             {"Cash", nil, nil},
+             {"World ETF", nil, nil},
+             {"Loose ETF", nil, nil}
+           ]
+  end
+
   # User story:
   # As the operator reading an allocation that holds import debris,
   # I want a category an oversold holding takes below zero to stay in the table,

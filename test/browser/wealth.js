@@ -697,7 +697,11 @@ async function allocationTab(browser) {
   await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => resolve())));
   if (await tooltipShown(page)) errors.push("the tooltip stays once the selection is cleared");
   errors.push(...(await tableStaysOpen(page)), ...(await switchFocus(page)));
+  // The same page on a desk, where another block of the stylesheet applies.
+  await resize(page, 1200);
+  errors.push(...(await switchFocus(page)).map((finding) => "at 1200 px " + finding));
 
+  await resize(page, 390);
   await open(page, "/portfolio?tab=allocation&alloc=positions");
   await page.waitForSelector("[data-role='flat-positions']", { state: "attached" });
   errors.push(...sortHeadErrors(await measureSortHeads(page)));

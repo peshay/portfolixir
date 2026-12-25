@@ -201,7 +201,7 @@ defmodule PortfolixirWeb.Browser.WealthTest do
   # - „Daten als Tabelle“ is still open once its categories are unfolded.
   # - The option in focus wears the 2 px accent ring at 2 px, above its
   #   neighbour and cut off by nothing around it; the outer options follow the
-  #   track's corners.
+  #   track's corners. So at 1200 px too.
   #
   # And (issue 634), in the flat list of the same section:
   # As a maintainer scanning the positions to rebalance,
