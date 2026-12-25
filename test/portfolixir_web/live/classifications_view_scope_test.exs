@@ -32,12 +32,12 @@ defmodule PortfolixirWeb.ClassificationsViewScopeTest do
       view!: 2
     ]
 
+  import PortfolixirWeb.ClassificationPage, only: [show_all: 1, tree_row: 2, tree_row_node: 2]
   import PortfolixirWeb.ConnCase, only: [api_data: 1]
 
   import PortfolixirWeb.PageHelpers,
     only: [
       attribute: 3,
-      classes: 2,
       document: 1,
       money: 1,
       open: 2,
@@ -140,12 +140,6 @@ defmodule PortfolixirWeb.ClassificationsViewScopeTest do
   defp path(tree, :everything), do: path(tree, "view=total")
   defp path(tree, query), do: "/classifications/#{tree.id}?" <> query
 
-  defp show_all(page) do
-    page
-    |> element("form[phx-change='toggle_current_only']")
-    |> render_change(%{"current_only" => "false"})
-  end
-
   defp press(page, event), do: page |> element("button[phx-click='#{event}']") |> render_click()
 
   defp type_weight(page, category, percent) do
@@ -156,27 +150,6 @@ defmodule PortfolixirWeb.ClassificationsViewScopeTest do
 
   defp weight_field(category, percent),
     do: "input[name='weights[#{category.id}]'][value='#{percent}']"
-
-  # A category's row, as its head names the cells; "Unsorted" is one too.
-  defp row(page, name) do
-    summary = summary(page, name)
-    cell = fn roles -> summary |> texts(roles) |> Enum.join(" ") end
-
-    %{
-      positions: cell.("[data-role$='-positions']"),
-      value: cell.("[data-role$='-value']"),
-      cost: cell.("[data-role$='-invested']"),
-      result: cell.("[data-role$='-result']"),
-      hidden: cell.("[data-role='without-holdings']")
-    }
-  end
-
-  defp summary(page, name) do
-    page
-    |> document()
-    |> Floki.find("summary.cat-summary")
-    |> Enum.find(&(text(&1, ".cat-name__text") == name)) || flunk("no row for #{name}")
-  end
 
   # The securities listed under `scope`, as {name, quantity, value}. The
   # quantity's unit word is the phone's (#1158).
@@ -247,7 +220,7 @@ defmodule PortfolixirWeb.ClassificationsViewScopeTest do
 
     # Kern global: Lumen alone is in the view; Corvid is held outside it and
     # Pellucid nowhere: both "not in the view", hidden.
-    assert row(page, "Kern global") == %{
+    assert tree_row(page, "Kern global") == %{
              positions: "1",
              value: "4,800.00",
              cost: "4,400.00",
@@ -257,7 +230,7 @@ defmodule PortfolixirWeb.ClassificationsViewScopeTest do
 
     # Plattformen: Kestrel and Harborline are both in the view; Harborline's
     # cost was not paid in EUR (J10.2), so cost and result are Kestrel's.
-    assert row(page, "Plattformen") == %{
+    assert tree_row(page, "Plattformen") == %{
              positions: "2",
              value: "9,136.36",
              cost: "5,800.00",
@@ -265,7 +238,7 @@ defmodule PortfolixirWeb.ClassificationsViewScopeTest do
              hidden: ""
            }
 
-    assert row(page, "Wachstum") == %{
+    assert tree_row(page, "Wachstum") == %{
              positions: "3",
              value: "13,936.36",
              cost: "10,200.00",
@@ -273,7 +246,7 @@ defmodule PortfolixirWeb.ClassificationsViewScopeTest do
              hidden: "+2 not in the view"
            }
 
-    assert row(page, "Anleihen") == %{
+    assert tree_row(page, "Anleihen") == %{
              positions: "0",
              value: "—",
              cost: "—",
@@ -283,7 +256,7 @@ defmodule PortfolixirWeb.ClassificationsViewScopeTest do
 
     # The dash is the quiet one, and a figure that is there carries none.
     for {name, dashes} <- [{"Anleihen", 3}, {"Plattformen", 0}, {"Unsorted", 3}] do
-      assert page |> summary(name) |> texts(".cat-na") |> length() == dashes, name
+      assert page |> tree_row_node(name) |> texts(".cat-na") |> length() == dashes, name
     end
 
     assert basis(page) ==
@@ -313,13 +286,13 @@ defmodule PortfolixirWeb.ClassificationsViewScopeTest do
              {"Tern Anleihe 2031", "0.00", "—"}
            ]
 
-    assert %{positions: "3", value: "4,800.00", hidden: ""} = row(all, "Kern global")
+    assert %{positions: "3", value: "4,800.00", hidden: ""} = tree_row(all, "Kern global")
 
     page = open(conn, tree, :everything)
     assert texts(page, ".view-switcher [aria-current]") == ["Everything"]
 
     # Lumen's two units outside the view count here: 10 at 600, cost 5,500.
-    assert row(page, "Kern global") == %{
+    assert tree_row(page, "Kern global") == %{
              positions: "2",
              value: "10,800.00",
              cost: "9,500.00",
@@ -327,9 +300,9 @@ defmodule PortfolixirWeb.ClassificationsViewScopeTest do
              hidden: "+1 without holdings"
            }
 
-    assert %{positions: "4", value: "19,936.36", cost: "15,300.00"} = row(page, "Wachstum")
+    assert %{positions: "4", value: "19,936.36", cost: "15,300.00"} = tree_row(page, "Wachstum")
 
-    assert row(page, "Anleihen") == %{
+    assert tree_row(page, "Anleihen") == %{
              positions: "1",
              value: "495.00",
              cost: "490.00",
@@ -378,7 +351,7 @@ defmodule PortfolixirWeb.ClassificationsViewScopeTest do
                ["Kern global", "Plattformen", "Wachstum"]
 
       for category <- answer["categories"] do
-        summary = summary(page, category["name"])
+        summary = tree_row_node(page, category["name"])
 
         assert {text(summary, "[data-role='category-invested']"),
                 text(summary, "[data-role='category-result'] > b"),
@@ -437,7 +410,7 @@ defmodule PortfolixirWeb.ClassificationsViewScopeTest do
       row = inspect(scope)
       page = open(conn, tree, scope)
 
-      assert %{positions: positions, value: ^value, hidden: ^hidden} = row(page, "Unsorted")
+      assert %{positions: positions, value: ^value, hidden: ^hidden} = tree_row(page, "Unsorted")
       assert {row, positions} == {row, "#{length(shown)}"}
       assert {row, securities(page, "#unsorted")} == {row, shown}
 
@@ -449,7 +422,7 @@ defmodule PortfolixirWeb.ClassificationsViewScopeTest do
              row
 
       page = show_all(page)
-      assert %{positions: "3", value: ^value, hidden: ""} = row(page, "Unsorted")
+      assert %{positions: "3", value: ^value, hidden: ""} = tree_row(page, "Unsorted")
       assert {row, securities(page, "#unsorted")} == {row, all}
     end
 
@@ -457,28 +430,6 @@ defmodule PortfolixirWeb.ClassificationsViewScopeTest do
 
     assert attribute(page, "#unsorted [data-role='without-holdings']", "title") ==
              "Nicht zugeordnete Wertpapiere ohne Bestand, vom Filter ausgeblendet"
-  end
-
-  # Acceptance criteria (the closing act of PR γ, the edge-case hunter's #8):
-  # - The result cell takes its sign colour from the figure as displayed
-  #   (`Format.displayed_sign/2`, U2's rule): a result that reads 0.00 is
-  #   unsigned and `is-flat`, never in the gain colour.
-  # - Its percent is the house form, the sign and "%" glued on ("+9.1%"),
-  #   as U2 and U3 made it on the Trades surfaces.
-  test "a result that reads zero is flat, and the percent is glued",
-       %{conn: conn, tree: tree, core: core} = world do
-    level = filed!("Levelstone Fund", core)
-    deposit!(world, "5000", ~D[2026-01-01])
-    buy!(world, level, quantity: "10", price: "100")
-    put_quote!(level, day(0), "100.0004")
-
-    page = open(conn, tree, :everything)
-    assert row(page, "Kern global").result == "0.00 0.0%"
-
-    assert classes(summary(page, "Kern global"), "[data-role='category-result']") == [
-             "cat-result",
-             "is-flat"
-           ]
   end
 
   # User story (#1091; pick J10 A):
@@ -608,7 +559,7 @@ defmodule PortfolixirWeb.ClassificationsViewScopeTest do
     assert has_element?(page, "#view-switch-total.is-active")
     refute has_element?(page, "#view-switch-#{view.id}")
     assert basis(page) =~ "View Everything"
-    assert row(page, "Kern global").positions == "2"
+    assert tree_row(page, "Kern global").positions == "2"
   end
 
   # Acceptance criteria (#1091, review round):
@@ -710,10 +661,10 @@ defmodule PortfolixirWeb.ClassificationsViewScopeTest do
 
     # In the view: Kestrel and Lumen's 8 units; Corvid and Pellucid are not.
     assert %{positions: "2", value: "12,300.00", cost: "10,200.00", hidden: "+2 not in the view"} =
-             row(page, "EUR – Euro")
+             tree_row(page, "EUR – Euro")
 
     assert %{positions: "3", value: "18,300.00", hidden: "+1 without holdings"} =
-             conn |> open(currency, :everything) |> row("EUR – Euro")
+             conn |> open(currency, :everything) |> tree_row("EUR – Euro")
 
     page = open(conn, world.tree, view)
     assert has_element?(page, "#soll-editor #soll-view-cash-form")
@@ -767,7 +718,7 @@ defmodule PortfolixirWeb.ClassificationsViewScopeTest do
                "keine Periodenrendite\u00A0· Kurse: der neuere aus letztem Kurs und letztem " <>
                "eigenen Buchungspreis"
 
-    assert row(page, "Kern global").hidden == "+2 nicht in der Ansicht"
+    assert tree_row(page, "Kern global").hidden == "+2 nicht in der Ansicht"
 
     assert texts(page, "select[name='copy_from'] option") == ["— Ansicht wählen —", "Alles"]
 

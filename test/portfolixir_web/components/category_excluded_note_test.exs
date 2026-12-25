@@ -3,7 +3,7 @@ defmodule PortfolixirWeb.CategoryExcludedNoteTest do
   # "Cost" and "Result" (ADR-0041 §4), drawn from plain members. Which member
   # is left out, why and in what order is
   # test/portfolixir/portfolios/category_result_test; the figures a page hands
-  # over and the note's place on it are live/classifications_live_test.
+  # over and the note's place on it are live/classification_tree_rows_test.
   # Every name and figure is synthetic.
   use ExUnit.Case, async: true
 

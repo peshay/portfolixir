@@ -282,7 +282,7 @@ defmodule Portfolixir.Invariants.PageFiguresHaveATwinTest do
           "beneath it, each printed with its own market value; no read answers that sum, " <>
           "because category-results reports categories, not the rest a tree files nowhere",
       pin:
-        {"test/portfolixir_web/live/classifications_partial_value_test.exs",
+        {"test/portfolixir_web/live/classification_tree_rows_test.exs",
          "a category shows its priced members' sum and names what it leaves out"}
     ],
     {"lib/portfolixir_web/components/security_chart.ex",
