@@ -157,7 +157,8 @@ defmodule PortfolixirWeb.Api.V1.TaxControllerTest do
   # - PATCH that turns liability on without the rate answers the same and
   #   leaves the profile as it was.
   # - With the rate both are stored, and a correct statement at 9 % is taken
-  #   with its church tax and shows no finding.
+  #   with its church tax and shows no finding: (11,000.00 - 4 x 200.00) / 4.09,
+  #   answered to the cent.
   test "a liable profile without a church-tax rate answers 422 on POST and PATCH" do
     path = "/api/v1/tax/profiles"
     liable = %{"holder" => @holder, "valid_from" => "2024-01-01", "church_tax_liable" => true}
@@ -189,12 +190,9 @@ defmodule PortfolixirWeb.Api.V1.TaxControllerTest do
 
     statement =
       snapshot_params(%{
-        "taxable_income" => "4090.00",
-        "allowance_used" => "0.00",
-        "withholding_tax_credited" => "0.00",
-        "capital_gains_tax_withheld" => "1000.00",
-        "solidarity_surcharge_withheld" => "55.00",
-        "church_tax_withheld" => "90.00"
+        "capital_gains_tax_withheld" => "2493.89",
+        "solidarity_surcharge_withheld" => "137.16",
+        "church_tax_withheld" => "224.45"
       })
 
     recorded =
@@ -202,7 +200,7 @@ defmodule PortfolixirWeb.Api.V1.TaxControllerTest do
       |> json_response(201)
 
     assert recorded["data"]["church_tax_rate"] == "0.09"
-    assert recorded["data"]["expected_capital_gains_tax"] == "1000"
+    assert recorded["data"]["expected_capital_gains_tax"] == "2493.89"
     assert recorded["data"]["findings"] == []
   end
 

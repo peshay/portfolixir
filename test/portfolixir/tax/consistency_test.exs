@@ -23,8 +23,8 @@ defmodule Portfolixir.Tax.ConsistencyTest do
     church_tax_withheld: "0"
   }
 
-  # At 9 % church tax the same base gives 10,200.00 / 4.09 = 2,493.89, a Soli of
-  # 137.16 and a church tax of 224.45.
+  # At 9 % church tax the same base gives 10,200.00 / 4.09 = 2,493.8875.., to the
+  # cent 2,493.89, a Soli of 137.16 and a church tax of 224.45.
   @with_church_tax %{
     church_tax_rate: "0.09",
     capital_gains_tax_withheld: "2493.89",
@@ -104,6 +104,7 @@ defmodule Portfolixir.Tax.ConsistencyTest do
   #   The floor decides below an expected 2,000.00, the share above it.
   # - The band is there because withholding is rounded to cents on every
   #   settlement: a year of them drifts, a transposed digit does not fit in.
+  # - The expected figure is rounded to cents before it is compared.
   # - A bank without a configured order gives no finding: orders are optional,
   #   and an advisory on every statement would be ignored.
   test "the withheld taxes are held against the formula, within the band" do
@@ -120,6 +121,14 @@ defmodule Portfolixir.Tax.ConsistencyTest do
       {"1.00 beside a small tax", %{@lower_figures | capital_gains_tax_withheld: "1401.00"}, []},
       {"1.01 beside it", %{@lower_figures | capital_gains_tax_withheld: "1401.01"},
        [{:c3, :capital_gains_tax_withheld, "1401.01", "1400", "1.01"}]},
+      # 5,600.00 / 4.09 is 1,369.1931.., to the cent 1,369.19.
+      {"1.00 beside a small tax rounded to the cent",
+       Map.merge(@lower_figures, %{
+         church_tax_rate: "0.09",
+         capital_gains_tax_withheld: "1368.19",
+         solidarity_surcharge_withheld: "75.25",
+         church_tax_withheld: "123.14"
+       }), []},
       {"0.05 % of a large tax beside it", Map.put(large, :capital_gains_tax_withheld, "25312.65"),
        []},
       {"a cent more", Map.put(large, :capital_gains_tax_withheld, "25312.66"),
