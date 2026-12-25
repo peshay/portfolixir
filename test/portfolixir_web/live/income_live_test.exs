@@ -1,21 +1,26 @@
 defmodule PortfolixirWeb.IncomeLiveTest do
   # The Cash-flow page and its Income, Flows and Costs facets. The Trades facet
   # stands in realized_trades_live_test.exs, the exchange-rate backfill in
-  # cashflow_backfill_test.exs. Every name is synthetic.
+  # cashflow_backfill_test.exs. Every name is synthetic. A rate is one row per
+  # pair and day: the days with a rate here are this file's own.
   use PortfolixirWeb.ConnCase, async: true
 
   import Phoenix.LiveViewTest
   import PortfolixirWeb.ConnCase, only: [api_data: 1]
   import PortfolixirWeb.PageHelpers
+  import PortfolixirWeb.PreferenceCookieHelpers, only: [german: 1]
 
   import Portfolixir.WorldFixtures,
     only: [
       base_world: 0,
+      base_world: 1,
       book_cash!: 4,
       book_cash!: 5,
       buy!: 3,
+      cash!: 3,
       create_security!: 1,
       deposit!: 3,
+      put_rate!: 3,
       sell!: 3
     ]
 
@@ -65,6 +70,8 @@ defmodule PortfolixirWeb.IncomeLiveTest do
       basis: "Amounts in EUR · dividends and interest · this portfolio",
       info: [
         "Dividends and interest booked in the ledger",
+        "at the most recent stored rate on or before each booking date; " <>
+          "a payment with no such rate is excluded and named",
         "Excludes realized gains from sales, deposits and withdrawals, and costs",
         "Original currency retained."
       ],
@@ -431,6 +438,173 @@ defmodule PortfolixirWeb.IncomeLiveTest do
              "2026-04-10 Dividend Payer Inc 50.00 0.00 50.00 EUR 50.00",
              "2026-04-20 Interest Interest 25.00 0.00 25.00 EUR 25.00"
            ]
+  end
+
+  # User story:
+  # As the operator reading a year's payments for tax,
+  # I want gross, tax and net in the currency the Currency column names and the
+  # converted net in a column of its own,
+  # so that 25.00 withheld reads as 25.00 USD and never as euros labelled USD.
+  #
+  # Acceptance criteria:
+  # - "Per position" has a row per payment currency; taxed interest that names
+  #   no security stands under "Interest", a coupon under its bond, both with
+  #   their gross, tax and net.
+  # - "Top contributors" lists a security once, its rows of every payment
+  #   currency summed in the portfolio's.
+  # - A pressed year's payments have the same columns, and the line above them
+  #   says that the net is also in EUR.
+  test "a payment's figures stand under its currency, the converted net beside", %{conn: conn} do
+    put_rate!("USD", ~D[2025-04-09], "1.25")
+    put_rate!("USD", ~D[2025-10-06], "1.10")
+
+    world = base_world()
+    dollars = %{world | cash: cash!(world.portfolio, "Dollar Cash", "USD")}
+    payer = create_security!(name: "Dollar Payer", ticker: "SDP", currency: "USD")
+    bond = create_security!(name: "Rail Bond 2031", ticker: "RLB", asset_class: "bond")
+    dividend = %{security_id: payer.id, currency_code: "USD"}
+
+    book_cash!(dollars, "dividend", "100.00", ~D[2025-04-15], Map.put(dividend, :taxes, "25.00"))
+    book_cash!(world, "dividend", "30.00", ~D[2025-06-02], security_id: payer.id)
+    book_cash!(world, "interest", "36.81", ~D[2025-06-30], taxes: "13.19")
+    book_cash!(world, "interest", "7.50", ~D[2025-09-15], security_id: bond.id, taxes: "2.50")
+    book_cash!(dollars, "dividend", "44.00", ~D[2025-10-15], Map.put(dividend, :taxes, "11.00"))
+
+    view = open(conn, "/cashflow")
+
+    assert texts(view, "#income-positions thead th") ==
+             ~w(Security Currency Gross) ++
+               ["Withheld tax", "Net", "Net (EUR)", "Payments", "Last payment"]
+
+    assert texts(view, "#income-positions tbody tr") == [
+             "Dollar Payer USD 180.00 36.00 144.00 120.00 2 2025-10-15",
+             "Interest EUR 50.00 13.19 36.81 36.81 1 2025-06-30",
+             "Dollar Payer EUR 30.00 0.00 30.00 30.00 1 2025-06-02",
+             "Rail Bond 2031 EUR 10.00 2.50 7.50 7.50 1 2025-09-15"
+           ]
+
+    assert texts(view, "#income-top-contributors li") == [
+             "Dollar Payer 180.00 net 150.00",
+             "Interest 50.00 net 36.81",
+             "Rail Bond 2031 10.00 net 7.50"
+           ]
+
+    view |> element("#income-chart button[data-year='2025']") |> render_click()
+    payments = node!(view, "#income-detail details[data-role='income-payments-disclosure']")
+
+    assert text(payments, "[data-role='disclosure-purpose']") ==
+             "Every payment of the year with gross, tax and net in its currency, the net also in EUR."
+
+    assert texts(payments, "thead th") ==
+             ~w(Date Type Security Gross Tax Net Currency) ++ ["Net (EUR)"]
+
+    assert texts(payments, "tbody tr") == [
+             "2025-04-15 Dividend Dollar Payer 125.00 25.00 100.00 USD 80.00",
+             "2025-06-02 Dividend Dollar Payer 30.00 0.00 30.00 EUR 30.00",
+             "2025-06-30 Interest Interest 50.00 13.19 36.81 EUR 36.81",
+             "2025-09-15 Interest Rail Bond 2031 10.00 2.50 7.50 EUR 7.50",
+             "2025-10-15 Dividend Dollar Payer 55.00 11.00 44.00 USD 40.00"
+           ]
+  end
+
+  # User story (security review 2026-10-12, K07; #1293):
+  # As the operator whose payments have no stored rate,
+  # I want them out of every figure, named in the note and listed in their own
+  # currency in the year they were paid,
+  # so that I read a total for what it is, and the note's count points at rows I
+  # can see.
+  #
+  # Acceptance criteria:
+  # - A year with nothing but such payments keeps its label under the chart: a
+  #   dash that says why, never "0.00".
+  # - The note names each currency with its securities and says "Interest" for
+  #   the interest that names none.
+  # - A pressed year lists such a payment with its own figures and "not
+  #   convertible" for the converted net, also beside payments that converted.
+  # - 100.00 EUR and 3,300.00 TWD are nowhere 3,400.00.
+  test "a payment without a rate is out of the figures, named and listed", %{conn: conn} do
+    world = base_world()
+    dollars = %{world | cash: cash!(world.portfolio, "Dollar Cash", "USD")}
+    taipei = %{world | cash: cash!(world.portfolio, "Taipei Cash", "TWD")}
+
+    payer = create_security!(name: "Payer Inc", ticker: "PAY")
+    dollar_payer = create_security!(name: "Dollar Payer", ticker: "SDP", currency: "USD")
+    taipei_payer = create_security!(name: "Taipei Payer", ticker: "STP", currency: "TWD")
+
+    book_cash!(dollars, "dividend", "20.00", ~D[2024-03-01],
+      security_id: dollar_payer.id,
+      currency_code: "USD"
+    )
+
+    book_cash!(dollars, "interest", "5.00", ~D[2024-09-30], currency_code: "USD")
+    book_cash!(world, "dividend", "100", ~D[2025-03-14], security_id: payer.id)
+
+    book_cash!(taipei, "dividend", "3300", ~D[2025-03-17],
+      security_id: taipei_payer.id,
+      currency_code: "TWD"
+    )
+
+    view = open(conn, "/cashflow")
+
+    assert texts(view, "#income-chart button.income-bar-label") == ["2024 —", "2025 100.00"]
+
+    assert attribute(view, "#income-chart .income-bar-label[data-year='2024'] span", "title") ==
+             "2 payments not convertible — in no total"
+
+    assert text(view, "#income-excluded .data-note__text") =~
+             "3 payments could not be converted — no stored exchange rate to EUR on or before " <>
+               "their booking dates — and are excluded from every total. " <>
+               "Affected currencies: TWD (Taipei Payer), USD (Dollar Payer, Interest)."
+
+    assert texts(view, "#income-positions tbody tr") ==
+             ["Payer Inc EUR 100.00 0.00 100.00 100.00 1 2025-03-14"]
+
+    refute render(view) =~ "3,400.00"
+
+    for {year, payments} <- [
+          {"2024",
+           [
+             "2024-03-01 Dividend Dollar Payer 20.00 0.00 20.00 USD — not convertible",
+             "2024-09-30 Interest Interest 5.00 0.00 5.00 USD — not convertible"
+           ]},
+          {"2025",
+           [
+             "2025-03-14 Dividend Payer Inc 100.00 0.00 100.00 EUR 100.00",
+             "2025-03-17 Dividend Taipei Payer 3,300.00 0.00 3,300.00 TWD — not convertible"
+           ]}
+        ] do
+      view |> element("#income-chart button[data-year='#{year}']") |> render_click()
+      assert texts(view, "#income-detail tbody tr") == payments, year
+    end
+  end
+
+  # User story (#1293's review):
+  # As the operator whose payments all lack a rate,
+  # I want "Per position" to say they could not be converted,
+  # so that I do not read the table as "nothing was paid".
+  test "with no payment converted Per position says so and points to the note", %{conn: conn} do
+    francs = base_world(currency: "EUR", cash_currency: "CHF")
+    payer = create_security!(name: "Franc Payer", ticker: "SFP", currency: "CHF")
+
+    book_cash!(francs, "dividend", "40.00", ~D[2025-05-02],
+      security_id: payer.id,
+      currency_code: "CHF"
+    )
+
+    view = open(conn, "/cashflow")
+
+    assert text(view, "#income-positions") ==
+             "Per position 1 payment could not be converted to EUR, so no position has a " <>
+               "figure — the note above names it."
+
+    assert text(view, "#income-excluded .data-note__text") =~
+             "1 payment could not be converted — no stored exchange rate to EUR on or before " <>
+               "its booking date — and is excluded from every total. " <>
+               "Affected currency: CHF (Franc Payer)."
+
+    assert conn |> german() |> open("/cashflow") |> text("#income-positions .empty-state") ==
+             "1 Zahlung konnte nicht nach EUR umgerechnet werden, daher hat keine Position " <>
+               "einen Betrag — der Hinweis oben nennt sie."
   end
 
   # User story:
