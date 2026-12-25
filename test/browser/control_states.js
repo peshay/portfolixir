@@ -10,7 +10,8 @@
 //
 // - `controls`: each control's focus ring by keyboard, and its touch size;
 // - `looks`: a disabled button and a link that look like what they are;
-// - `forms`: a form row's heights and gaps, and the error page's gutter;
+// - `forms`: a form row's heights and gaps, the checkboxes of the forms and
+//   lists behind a button, and the error page's gutter;
 // - `dismissed`: where the focus goes when an answer is dismissed.
 //
 // Prints one JSON object on stdout: a list of findings per case, all empty
@@ -19,7 +20,7 @@
 
 const { launchChromium } = require("./launch");
 const { settle, visit, leave } = require("./settle");
-const { walk, token, drawn } = require("./walk");
+const { walk, token, drawn, checkboxes } = require("./walk");
 
 const args = JSON.parse(process.argv[2]);
 const { base_url: base, ids } = args;
@@ -83,6 +84,19 @@ async function accountControls(page, report, phone) {
   await page.waitForSelector("#merge-dialog", { state: "detached" });
 }
 
+// Opens the form or list `drawer` behind `buttons`, pressed one after the
+// other, reads its checkboxes and closes it again.
+async function choices(page, report, buttons, drawer) {
+  for (const button of buttons) await page.click(button);
+  await page.waitForSelector(drawer + " label input[type='checkbox']");
+  await settle(page);
+  (await checkboxes(page)).findings.forEach(report);
+  await page.keyboard.press("Escape");
+  await page.waitForSelector(drawer, { state: "detached" });
+}
+
+const newAccount = (page, report) => choices(page, report, ["#add-account-button", "[phx-value-mode='depot']"], "#account-dialog-form");
+
 function focused(page) {
   return page.evaluate(() => {
     const el = document.activeElement;
@@ -137,6 +151,7 @@ async function accounts(browser) {
   await open(page, "/portfolios");
 
   await step("controls", "the accounts", (report) => accountControls(page, report, false));
+  await step("forms", "a new account's buckets", (report) => newAccount(page, report));
   await step("dismissed", "one answer", async (report) => {
     await changeRole(page, ids.left);
     expectFocus(report, await dismiss(page, "#accounts-result"), "#liquidity-role-" + ids.left);
@@ -183,6 +198,7 @@ async function securities(browser) {
   await step("controls", "a security", (report) =>
     ring(page, report, "a tab", ".detail-pane-tab", { inset: true })
   );
+  await step("forms", "a security's quotes taken as they are", (report) => choices(page, report, ["#detail-edit"], "dialog[open]"));
   await step("dismissed", "the answers of two row menus", async (report) => {
     const [first, second] = ids.with_isin.map((id) => "#row-kebab-" + id);
     await pickFromMenu(page, first, "[phx-value-action='copy_isin']");
@@ -310,6 +326,7 @@ async function transactions(browser) {
     if (seen.line !== "underline") report("it is not underlined");
   });
   await step("forms", "the booking form", (report) => booking(page, report));
+  await step("forms", "the history's columns", (report) => choices(page, report, ["#tx-column-toggle"], ".column-picker"));
   await step("dismissed", "the answers of two rows edited in the drawer", async (report) => {
     const [first, second] = ids.booked.map((id) => "#tx-kebab-" + id);
     for (const kebab of [first, second]) await edit(page, kebab);
@@ -339,6 +356,9 @@ async function buckets(browser) {
     if (!near(color.label.left - name.label.right, 8)) report("the fields stand " + (color.label.left - name.label.right) + " px apart");
     if (!near(name.control.top - name.caption.bottom, 4)) report("the label stands " + (name.control.top - name.caption.bottom) + " px over its field");
   });
+  await step("forms", "a view's buckets", (report) =>
+    choices(page, report, ["[id^='view-kebab-']", "[role='menu'] [phx-click='edit_view_buckets']"], "#view-bucket-form")
+  );
   await step("looks", "a disabled button", async (report) => {
     const button = "#bucket-form button[type='submit']:not([class])";
     const look = () =>
@@ -373,6 +393,7 @@ async function phone(browser) {
   const page = await ctx.newPage();
   await open(page, "/portfolios");
   await step("controls", "the accounts on a touch screen", (report) => accountControls(page, report, true));
+  await step("forms", "a new account's buckets on a touch screen", (report) => newAccount(page, report));
 
   await step("forms", "the error page", async (report) => {
     const answer = await visit(page, base + "/no-such-page");

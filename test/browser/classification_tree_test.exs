@@ -64,8 +64,8 @@ defmodule PortfolixirWeb.Browser.ClassificationTreeTest do
   # - securities: a security's row is one line down to 620 px. On the phone the
   #   name, which wraps, stands over the ticker and the currency beside it, and
   #   the value over the quantity with its unit. No row reaches past the list.
-  # - checkbox: „Current positions only“ is a small box in the app's colour
-  #   and its words, on one line.
+  # - checkbox: „Current positions only“ is a box of 14 px in the app's colour
+  #   beside its words, on one line.
   # - focus: arriving at the plan its heading has the focus; a refused plan
   #   gives it to the page's result and, dismissed, back to the field; a
   #   deleted category's note, dismissed, to the page's heading. The plan's

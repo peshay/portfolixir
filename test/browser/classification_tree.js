@@ -14,7 +14,7 @@
 const { launchChromium } = require("./launch");
 const { settle, leave } = require("./settle");
 const { eachFont } = require("./fonts");
-const { walk, token } = require("./walk");
+const { walk, token, resize, checkboxes } = require("./walk");
 
 const args = JSON.parse(process.argv[2]);
 const found = { columns: [], names: [], notes: [], securities: [], checkbox: [], focus: [] };
@@ -184,20 +184,10 @@ function securities(page, phone) {
   }, phone);
 }
 
-// "Current positions only": the box and its words are one control on one line,
-// the box small and in the app's colour.
-function checkbox(page, accent) {
-  return page.evaluate((accent) => {
-    const { box, text } = window.read;
-    const input = document.querySelector("[data-role='current-only-toggle']");
-    const words = text(input.closest("label").querySelector("span"));
-    const at = box(input);
-    const findings = [];
-    if (at.right > words.left || Math.abs((at.top + at.bottom - words.top - words.bottom) / 2) > 2) findings.push("the box does not stand before its words");
-    if (Math.abs(at.width - 14) > 0.5 || Math.abs(at.height - 14) > 0.5) findings.push("the box is " + at.width + " x " + at.height + " px");
-    if (getComputedStyle(input).accentColor !== accent) findings.push("the box is drawn in " + getComputedStyle(input).accentColor);
-    return findings;
-  }, accent);
+// "Current positions only", the page's one checkbox.
+async function checkbox(page) {
+  const { drawn, findings } = await checkboxes(page);
+  return drawn === 1 ? findings : [...findings, drawn + " checkboxes are drawn"];
 }
 
 // What has the focus: the element named `id`, below the top bar, in the window
@@ -246,7 +236,7 @@ async function run(browser) {
   // At 620 px a security's row has the least room for one line, and nothing
   // else of the tree changes.
   for (const width of [1200, 1024, 620, 390]) {
-    await page.setViewportSize({ width, height: width < 600 ? 844 : 900 });
+    await resize(page, width);
     await settle(page);
     await eachFont(page, async (font) => {
       const at = width + " px in " + font.name;
@@ -256,7 +246,7 @@ async function run(browser) {
       await ask("columns", () => columns(page));
       if (width < 1200) await ask("names", () => names(page, width < 600));
       await ask("notes", () => notes(page, muted));
-      await ask("checkbox", () => checkbox(page, accent));
+      await ask("checkbox", () => checkbox(page));
     });
   }
 

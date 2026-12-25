@@ -9,7 +9,7 @@
 // value for each language); `found` holds a list of findings per case.
 // `token(page, name)` reads a colour of the page's theme; `drawn(page)` waits
 // for the transitions a change started, `resize(page, width)` for those of
-// another window width.
+// another window width; `checkboxes(page)` reads every checkbox the page draws.
 "use strict";
 
 const { settle, visit } = require("./settle");
@@ -75,4 +75,38 @@ async function resize(page, width) {
   await drawn(page);
 }
 
-module.exports = { walk, token, drawn, resize };
+// A checkbox and its words are one control: the box before the words, on one
+// line with them, 14 px on a side and in the app's colour. Answers how many
+// the page draws as it stands, and what breaks this, each named by its words.
+async function checkboxes(page) {
+  const accent = await token(page, "--color-accent");
+  return page.evaluate((accent) => {
+    const wordsOf = (label) => {
+      const range = document.createRange();
+      const texts = document.createTreeWalker(label, NodeFilter.SHOW_TEXT);
+      const rects = [];
+      while (texts.nextNode()) {
+        range.selectNodeContents(texts.currentNode);
+        rects.push(...Array.from(range.getClientRects()).filter((r) => r.width > 2 && r.height > 2));
+      }
+      if (rects.length === 0) return null;
+      const [tops, bottoms] = [rects.map((r) => r.top), rects.map((r) => r.bottom)];
+      return { left: Math.min(...rects.map((r) => r.left)), middle: (Math.min(...tops) + Math.max(...bottoms)) / 2 };
+    };
+    const drawn = Array.from(document.querySelectorAll("label input[type='checkbox']")).filter((el) => el.getClientRects().length > 0);
+    const findings = drawn.flatMap((input) => {
+      const label = input.closest("label");
+      const [box, words] = [input.getBoundingClientRect(), wordsOf(label)];
+      const drawnIn = getComputedStyle(input).accentColor;
+      const breaks = [];
+      if (!words) breaks.push("has no words drawn");
+      else if (box.right > words.left || Math.abs((box.top + box.bottom) / 2 - words.middle) > 2) breaks.push("does not stand beside its words");
+      if (Math.abs(box.width - 14) > 0.5 || Math.abs(box.height - 14) > 0.5) breaks.push("is " + box.width + " x " + box.height + " px");
+      if (drawnIn !== accent) breaks.push("is drawn in " + drawnIn);
+      return breaks.map((what) => "the box of „" + label.textContent.trim().replace(/\s+/g, " ") + "“ " + what);
+    });
+    return { drawn: drawn.length, findings };
+  }, accent);
+}
+
+module.exports = { walk, token, drawn, resize, checkboxes };

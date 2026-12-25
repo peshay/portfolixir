@@ -73,7 +73,7 @@ defmodule PortfolixirWeb.Browser.ControlStatesTest do
     assert found["looks"] == []
   end
 
-  # User story (#412, #869; UX-DR14; board 11 part 4):
+  # User story (#412, #635, #869; UX-DR14, UX-DR19; board 11 part 4):
   # As the operator entering data,
   # I want the fields and buttons of a row to share one height and one
   # spacing, whatever a neighbour says,
@@ -85,6 +85,10 @@ defmodule PortfolixirWeb.Browser.ControlStatesTest do
   # - A label stands 4 px over its field, the fields of a grid 16 px apart
   #   and those of an inline row 8 px.
   # - An error under one field leaves the height of the field beside it.
+  # - A checkbox stands beside its words on one line, 14 px on a side and in
+  #   the app's colour (#635), whatever its form says of labels: a new
+  #   account's buckets, a security's quotes, the history's columns, a view's
+  #   buckets.
   # - The error page's one line keeps the page's 16 px gutter.
   test "a form row lines up and an error page keeps its gutter", %{found: found} do
     assert found["forms"] == []
