@@ -471,6 +471,8 @@ defmodule PortfolixirWeb.BookingDrawerLiveTest do
   # Acceptance criteria:
   # - "Edit" opens the drawer with the booking's figures; it offers buy and
   #   sell, since another kind is another booking.
+  # - It says in plain words, in the page's language, what a correction does
+  #   and that the journal records it.
   # - A refused correction keeps the drawer and what I typed, and leaves the
   #   booking as it was.
   # - A saved one changes the booking in place, and the holding follows.
@@ -489,6 +491,17 @@ defmodule PortfolixirWeb.BookingDrawerLiveTest do
 
     assert for(field <- [:date, :quantity, :price], do: input(view, field)) ==
              ["2026-01-05", "10", "100"]
+
+    for {page, says} <- [
+          {view,
+           "Corrects the booking in place; the derived holdings follow, and the journal " <>
+             "records the change."},
+          {conn |> german() |> open("/transactions") |> edit(buy),
+           "Korrigiert die Buchung an Ort und Stelle; die abgeleiteten Bestände folgen, und " <>
+             "das Journal hält die Änderung fest."}
+        ] do
+      assert text(page, "#booking-drawer .detail-pane-sub") == says
+    end
 
     save(view, quantity: "-1")
     assert input(view, :quantity) == "-1"

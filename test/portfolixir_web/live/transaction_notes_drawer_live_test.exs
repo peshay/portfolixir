@@ -219,15 +219,20 @@ defmodule PortfolixirWeb.TransactionNotesDrawerLiveTest do
   # As the operator annotating such a booking,
   # I want "Save note" to store the note and nothing else,
   # so that the booking never moves past the checks that booked it.
+  #
+  # Acceptance criteria:
+  # - The result names what was saved in the page's language, so that it does
+  #   not read "Note Note saved" after the result's own word.
   test "a save stores the note alone", %{conn: conn, split: split, transfer: transfer} do
-    view = open(conn, "/transactions")
-
-    for booking <- [transfer, split] do
+    for {booking, conn, answer} <- [
+          {transfer, conn, "Booking note saved"},
+          {split, german(conn), "Notiz gespeichert"}
+        ] do
       before = Ledger.get_transaction(booking.id)
-      view |> edit(booking) |> save_note("per the bank statement")
+      view = conn |> open("/transactions") |> edit(booking) |> save_note("per the bank statement")
 
       refute has_element?(view, "#booking-drawer"), booking.type
-      assert said(view) == "Booking note saved", booking.type
+      assert said(view) == answer, booking.type
 
       assert %{Ledger.get_transaction(booking.id) | updated_at: before.updated_at} ==
                %{before | notes: "per the bank statement"},

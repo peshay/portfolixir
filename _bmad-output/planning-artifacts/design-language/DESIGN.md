@@ -6819,8 +6819,8 @@ Board `mockups/ux-design-2026-10-04/07-floor` (the design pass's Part 7):
 before/after with two picks, both taken as recommended (A). Built under the
 real `@media (pointer: coarse)`, which the board's `.as-coarse` frames could
 only simulate, and measured in Chromium with touch emulation at 390, 768 and
-1200 px. `test/browser/touch_and_focus_test.exs` measures the rules;
-`test/portfolixir_web/live/floor_second_pass_live_test.exs` the markup.
+1200 px. `test/browser/touch_and_focus_test.exs` measures the rules; each
+page's own test the markup.
 Issue 933, on the same board, shipped with PR β (Amendment 2026-10-06 — The
 logo dialog for a logo whose file is gone; the last part below).
 

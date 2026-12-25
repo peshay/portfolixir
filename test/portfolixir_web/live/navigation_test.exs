@@ -11,6 +11,8 @@ defmodule PortfolixirWeb.NavigationTest do
   import PortfolixirWeb.PageHelpers,
     only: [attribute: 3, document: 1, open: 2, text: 1, text: 2, texts: 2]
 
+  import PortfolixirWeb.PreferenceCookieHelpers, only: [german: 1]
+
   # The links under `selector`, in the page's order: each one's text and
   # where it leads.
   defp links(source, selector) do
@@ -132,6 +134,8 @@ defmodule PortfolixirWeb.NavigationTest do
   # - The sidebar's one toggle stands in the top bar and works its checkbox.
   # - The theme offers the system's, light and dark, the accent the logo's
   #   three colours; each choice has a name and says whether it is the one.
+  # - The theme's title, its hidden label and its group name it in the page's
+  #   language: "Theme", "Erscheinungsbild".
   # - The language switch names both languages and marks the page's.
   test "the frame carries the app's look and the controls over it", %{conn: conn} do
     page = conn |> get("/") |> html_response(200) |> document()
@@ -175,6 +179,17 @@ defmodule PortfolixirWeb.NavigationTest do
                  &{attribute(&1, "button", "data-#{control}-choice"), text(&1),
                   attribute(&1, "button", "aria-pressed")}
                )
+    end
+
+    for {conn, name} <- [{conn, "Theme"}, {german(conn), "Erscheinungsbild"}] do
+      page = open(conn, "/")
+
+      assert [name, name, name, name] == [
+               attribute(page, "#theme-mode", "aria-label"),
+               attribute(page, "#theme-mode summary", "title"),
+               text(page, "#theme-mode summary"),
+               attribute(page, "#theme-mode .theme-menu-list", "aria-label")
+             ]
     end
 
     assert attribute(page, ".topbar nav.locale-switcher", "aria-label") == "Language"

@@ -508,6 +508,49 @@ defmodule PortfolixirWeb.RiskPolicyRulesLiveTest do
     refute "security:#{world.nordic.id}" in offered
   end
 
+  # User story (#944, board 08.4; the review of U6):
+  # As the operator reading my own rules on Wealth → Risk,
+  # I want a rule on a security I have since retired to name it, apart from an
+  # active one of the same name,
+  # so that "Weight · Security · Cap" never leaves me guessing which one.
+  #
+  # Acceptance criteria:
+  # - The rule on the retired twin and the one on the active twin both name
+  #   their subject with its ISIN, in an element of its own.
+  # - A new rule is offered the active twin, never the retired one.
+  test "a rule on a retired security names it, apart from its active twin", %{conn: conn} do
+    world = base_world(name: "Regeln")
+    start = day(-5)
+    deposit!(world, "10000", start)
+
+    [retired, active] =
+      for isin <- ["DE0000000942", "DE0000000959"] do
+        twin =
+          create_security!(
+            name: "Nordwind Industrie AG",
+            ticker: nil,
+            isin: isin,
+            asset_class: "equity"
+          )
+
+        buy!(world, twin, quantity: "10", price: "124", date: start)
+        put_quote!(twin, start, "124")
+        past_rule!(world, "Grenze #{isin}", single_cap(%{nordic: twin}), 5)
+        twin
+      end
+
+    {:ok, _} = Catalog.update_security(Actor.owner_ui(), retired, %{is_retired: true})
+    view = open(conn, "/risk")
+
+    assert Enum.sort(texts(view, "#policy-findings .policy-rule__words bdi")) ==
+             ["Nordwind Industrie AG · DE0000000942", "Nordwind Industrie AG · DE0000000959"]
+
+    press_new_rule(view)
+    offered = view |> document() |> Floki.attribute(@form <> " option", "value")
+    assert "security:#{active.id}" in offered
+    refute "security:#{retired.id}" in offered
+  end
+
   # The S3/S4/D review round (LD-3):
   # Acceptance criteria:
   # - A rename saved from a dialog whose rule was deleted meanwhile (from
@@ -585,6 +628,44 @@ defmodule PortfolixirWeb.RiskPolicyRulesLiveTest do
     save(view, both)
     saved = PolicyRules.get_rule(rule.id)
     assert {saved.name, length(saved.versions)} == {"Barreserve mindestens 3 %", 2}
+  end
+
+  # User story (board 08, found while drawing; #1064, J7 = A):
+  # As the operator renaming one of my rules,
+  # I want the dialog to say what a rename keeps, and the page to answer in
+  # its one result slot,
+  # so that I know the old name stays readable, and no page tells its outcome
+  # by colour alone.
+  #
+  # Acceptance criteria:
+  # - The dialog says in plain words, in the page's language, that the
+  #   journal records the change.
+  # - The save answers as a note; its × empties the slot.
+  test "a rename says what it keeps and answers in the page's result slot", %{conn: conn} do
+    world = rules_world()
+    rule = past_rule!(world, "Einzeltitel", single_cap(world), 5)
+
+    for {conn, name, says, answer} <- [
+          {conn, "Single name",
+           "Only the name changes: saving creates no new version. The name applies to the rule " <>
+             "with all its versions; the journal records the change, and the previous name stays " <>
+             "readable there.", "Note Rule saved ×"},
+          {german(conn), "Einzeltitel-Grenze",
+           "Nur der Name ändert sich: Speichern legt keine neue Version an. Der Name gilt für " <>
+             "die Regel mit allen Versionen; das Journal hält die Änderung fest, und der " <>
+             "bisherige Name bleibt dort lesbar.", "Hinweis Regel gespeichert ×"}
+        ] do
+      view = conn |> open("/risk") |> edit(rule)
+
+      change(view, %{name: name})
+      assert text(view, "[data-role='policy-rule-rename-note']") == says
+
+      save(view, %{name: name})
+      assert text(view, "#policy-rules-result-status .data-note") == answer
+
+      view |> element("#policy-rules-result .inline-result__dismiss") |> render_click()
+      assert texts(view, "#policy-rules-result .data-note") == []
+    end
   end
 
   # User story (E25 S7, G30, T-8; pick G12.1 = A, board 12-e25-new-marks;

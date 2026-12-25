@@ -48,6 +48,8 @@ defmodule PortfolixirWeb.Browser.InfoTipsPlacementTest do
   #   "Own rules" at 390 px) opens below the sticky top bar, never over it.
   # - Each stays within the viewport's width. A section's ⓘ stands beside its
   #   heading, and its panel is 26 rem wide where the screen has the room.
+  # - The two ⓘ in the accounts table's head are drawn at 1280 px and out of
+  #   the tab order at 390 px, where the rows carry their own.
   # - PR 2's closing act (board 06 ⑬): a section's ⓘ on its basis line
   #   (Wealth's positions at 390 px) opens under its line; with no room
   #   under the line it opens above.

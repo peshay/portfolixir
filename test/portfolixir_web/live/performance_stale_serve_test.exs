@@ -15,12 +15,14 @@ defmodule PortfolixirWeb.PerformanceStaleServeTest do
     only: [base_world: 1, buy!: 3, create_security!: 1, day: 1]
 
   import PortfolixirWeb.PageHelpers, only: [attribute: 3, settle: 1, text: 2, texts: 2]
+  import PortfolixirWeb.PreferenceCookieHelpers, only: [german: 1]
 
   alias Portfolixir.Classifications
   alias Portfolixir.Derived.Memo
   alias Portfolixir.DerivedConfig
   alias Portfolixir.Portfolios.Performance
   alias Portfolixir.Repo
+  alias PortfolixirWeb.Format
 
   setup do
     Memo.reset()
@@ -68,7 +70,8 @@ defmodule PortfolixirWeb.PerformanceStaleServeTest do
   # - Wealth's other tab, whose summary line has no room for that label,
   #   holds the figure's place with the app's busy placeholder.
   # - The dashboard's „Gesamtwert“ serves the last known YTD figure the same
-  #   way, at S and at M.
+  #   way, at S and at M. Its label and its sentence say the period in words,
+  #   "year to date", in German "seit Jahresbeginn" (#1090; UX-DR20).
   # - Without a superseded generation, the skeleton renders as before.
   describe "while a fresh series computes" do
     test "the Wealth chart serves the superseded series labelled, then swaps", %{conn: conn} do
@@ -118,6 +121,23 @@ defmodule PortfolixirWeb.PerformanceStaleServeTest do
       # A booking of the last days, so the YTD summary carries a TTWROR.
       superseded_world!(day(-30))
       overview_until_sprint33!()
+      german_day = &Format.date(day(&1), "de")
+
+      # The page's first answer starts no read, so it leaves the figure
+      # superseded.
+      for {language, conn, label, sentence} <- [
+            {"en", conn, "year to date",
+             "Last known: 0.0% year to date — one booking through #{day(-30)}, " <>
+               "as of #{day(0)}. Recomputing."},
+            {"de", german(conn), "seit Jahresbeginn",
+             "Letzter Stand: 0,0% seit Jahresbeginn — eine Buchung bis #{german_day.(-30)}, " <>
+               "per #{german_day.(0)}. Wird neu berechnet."}
+          ] do
+        html = conn |> get("/") |> html_response(200)
+        assert {language, text(html, "#{@tile_mark} > span")} == {language, label}
+        assert {language, text(html, "[data-role='stale-ttwror']")} == {language, sentence}
+      end
+
       assert_served_then_swapped(conn, "/")
     end
 

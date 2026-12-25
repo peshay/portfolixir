@@ -83,9 +83,18 @@ function assertInside(label, measured) {
 }
 
 // V2: the external flows' ⓘ inside the depot merge preview's dialog.
+// Before it, the accounts table's own two ⓘ, in its head: shown at 1280 px,
+// and at 390 px, where the head is hidden from the eye alone and the rows
+// carry their own copies, out of the tab order (Sprint 19 U5).
 async function mergeDialog(browser) {
   const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
   await ready(page, "/portfolios");
+  for (const [width, shown] of [[390, 0], [1280, 2]]) {
+    await page.setViewportSize({ width, height: 900 });
+    await settle(page);
+    const drawn = await page.$$eval("#accounts-table thead details.metric-tooltip", (tips) => tips.filter((tip) => tip.getClientRects().length > 0).length);
+    check(drawn === shown, "the accounts table's head at " + width + ": " + drawn + " of its ⓘ are drawn, not " + shown);
+  }
   await page.click("#account-kebab-" + args.source_id);
   await page.click("#account-row-menu-" + args.source_id + " [data-role='menu-merge']");
   await page.check("#merge-target-" + args.target_id);

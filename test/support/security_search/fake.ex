@@ -52,19 +52,22 @@ defmodule Portfolixir.Catalog.SecuritySearch.Fake do
   defp canned("arbolia"),
     do: [share_listing("Arbolia Inc.", "USEXMPL10014", "ARBOL1", "ARBL", "AR8")]
 
-  # Two more listings of Arbolia's shape, each searched by one async test
+  # Three more listings of Arbolia's shape, each searched by one async test
   # module that also stores the security its listing matches (#1047).
   # Arbolia's ISIN is the one the Portfolio Performance sample carries, and
   # an async module imports the sample: a second async module storing a
   # security with that ISIN and online id (securities_isin_unique_index,
   # securities_provider_online_id_unique_index) made one test's insert wait
-  # on the other's uncommitted row until that test ended. These two ISINs
+  # on the other's uncommitted row until that test ended. These three ISINs
   # are written by no other module.
   defp canned("quillmoor"),
     do: [share_listing("Quillmoor Systems Inc.", "USEXMPL40060", "QLMOR1", "QLMR", "QM8")]
 
   defp canned("brackenford"),
     do: [share_listing("Brackenford Corp.", "USEXMPL40078", "BRKFD1", "BRKF", "BK8")]
+
+  defp canned("fernhollow"),
+    do: [share_listing("Fernhollow Optics Inc.", "USEXMPL40086", "FRNHL1", "FNHL", "FH8")]
 
   defp canned("bitcoin") do
     [

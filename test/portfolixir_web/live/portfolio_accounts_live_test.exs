@@ -15,7 +15,7 @@ defmodule PortfolixirWeb.PortfolioAccountsLiveTest do
     ]
 
   import PortfolixirWeb.PageHelpers,
-    only: [attribute: 3, classes: 2, document: 1, text: 2, texts: 2]
+    only: [attribute: 3, classes: 2, document: 1, node!: 2, open: 2, text: 2, texts: 2]
 
   import PortfolixirWeb.PreferenceCookieHelpers, only: [german: 1]
 
@@ -644,6 +644,9 @@ defmodule PortfolixirWeb.PortfolioAccountsLiveTest do
 
       assert balances.() == ["1,250.00 EUR last booking 2026-08-01", "—", "—"]
 
+      assert conn |> german() |> open("/portfolios") |> text("#cash-balance-#{cash.id}") ==
+               "1.250,00 EUR letzte Buchung 01.08.2026"
+
       # Open the dialog: the account is pre-chosen, never re-picked.
       view
       |> element("#set-balance-#{cash.id}")
@@ -701,6 +704,81 @@ defmodule PortfolixirWeb.PortfolioAccountsLiveTest do
       assert refusal.("/portfolios", half_date) =~ ~r/\ADate /
       assert refusal.("/portfolios?locale=de", half_date) =~ ~r/\ADatum /
     end
+  end
+
+  # User story (#1090, board 08 ④; #1085, rule ⑦):
+  # As a newcomer on Accounts & depots,
+  # I want "Liquidity role" and "Buckets" explained where they are named,
+  # so that two domain words do not stand there unexplained, on a phone,
+  # where the table is a list of cards without a head, no less than on a
+  # desktop.
+  #
+  # Acceptance criteria:
+  # - Each of the two heads carries an ⓘ with the word's definition.
+  # - The role's field and every group of buckets carry the same words. In
+  #   the field the label comes first, then its ⓘ, then the select. Which of
+  #   the two shows at a width is test/browser/info_tips_placement_test.exs.
+  test "the liquidity role and the buckets are explained where they are named", %{conn: conn} do
+    %{cash: cash} = world()
+
+    role =
+      "Liquidity role — how a cash account counts: free cash enters the cash quote; " <>
+        "reserve and credit line do not."
+
+    buckets =
+      "Buckets — tags on depots and cash accounts. A view picks buckets and narrows every " <>
+        "figure to their accounts; an account can carry several."
+
+    page = conn |> open("/portfolios") |> document()
+    heads = "#accounts-table thead th > details.metric-tooltip"
+
+    assert Floki.attribute(page, "#{heads} > summary", "aria-label") ==
+             ["About the liquidity role", "About buckets"]
+
+    assert texts(page, "#{heads} > p") == [role, buckets]
+    assert texts(page, "#accounts-table tbody [data-role='liquidity-role-info'] > p") == [role]
+
+    assert texts(page, "#accounts-table .bucket-chip-group [data-role='buckets-info'] > p") ==
+             [buckets]
+
+    field = conn |> german() |> open("/portfolios") |> node!("#liquidity-role-form-#{cash.id}")
+    label = "label.liquidity-role-field__label[for='liquidity-role-#{cash.id}']"
+    assert text(field, label) == "Liquiditätsrolle"
+
+    assert field |> Floki.children() |> Enum.map(&elem(&1, 0)) |> Enum.reject(&(&1 == "input")) ==
+             ["label", "details", "select"]
+  end
+
+  # User story (#1064, J7 = A):
+  # As the operator changing a cash account's role,
+  # I want the answer where every other answer on the page lands, with its
+  # word and its ×,
+  # so that one page has one place to look, and none tells its outcome by
+  # colour alone.
+  #
+  # Acceptance criteria:
+  # - A changed role answers as a note, a refused one as a problem; the ×
+  #   empties the slot.
+  test "a changed role answers in the page's one result slot", %{conn: conn} do
+    %{cash: cash} = world()
+    view = open(conn, "/portfolios")
+
+    view
+    |> element("#liquidity-role-form-#{cash.id}")
+    |> render_change(%{"liquidity_role" => "reserve"})
+
+    assert text(view, "#accounts-result-status .data-note") == "Note Cash account updated ×"
+
+    view |> element("#accounts-result .inline-result__dismiss") |> render_click()
+    assert texts(view, "#accounts-result .data-note") == []
+
+    render_hook(view, "set_liquidity_role", %{
+      "account_id" => to_string(cash.id),
+      "liquidity_role" => "not-a-role"
+    })
+
+    assert text(view, "#accounts-result-alert .data-note") ==
+             "Problem Could not update cash account ×"
   end
 
   # A cash account, then the ones that stand before and after it by name and by

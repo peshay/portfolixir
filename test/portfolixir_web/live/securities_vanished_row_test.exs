@@ -11,12 +11,15 @@ defmodule PortfolixirWeb.SecuritiesVanishedRowTest do
   import Portfolixir.WorldFixtures, only: [create_security!: 1, put_quote!: 3]
 
   import PortfolixirWeb.PageHelpers,
-    only: [attribute: 3, document: 1, node!: 2, open: 2, text: 2, texts: 3]
+    only: [attribute: 3, click: 3, document: 1, node!: 2, open: 2, text: 2, texts: 3]
 
   import PortfolixirWeb.PreferenceCookieHelpers, only: [german: 1]
 
   import PortfolixirWeb.SecuritiesPage,
     only: [open_row_menu: 2, pick_row_action: 3, result_note: 1, row_action: 3]
+
+  import PortfolixirWeb.SecurityDialog,
+    only: [find_listing: 2, open_new: 1, pick_market: 2, save: 2]
 
   alias Portfolixir.Actor
   alias Portfolixir.Catalog
@@ -331,6 +334,87 @@ defmodule PortfolixirWeb.SecuritiesVanishedRowTest do
 
     assert names_and_sentence(view) ==
              {[deleted.name], "Note “” was deleted meanwhile; the list is reloaded."}
+  end
+
+  # User story (#1072, board 08.3; H8.6):
+  # As the operator merging a found listing's online fields into the security
+  # it matched,
+  # I want a match that another writer deleted or merged away meanwhile to
+  # close the dialog, reload the list and say why,
+  # so that the page does not restart silently and lose my search, and I can
+  # go where the online fields belong now.
+  #
+  # Acceptance criteria (a row each):
+  # - "Merge online fields" and "Update existing", the same conflict's save,
+  #   answer alike: the dialog is gone, and the note, which takes the focus,
+  #   says what became of the match.
+  # - The note names a match the stale list never showed from the dialog's own
+  #   record, and links the survivor of a merged one.
+  test "a match gone while the dialog was open closes it and says why", %{conn: conn} do
+    merge = &click(&1, "#security-dialog-form button", "Merge online fields")
+    save = &save(&1, %{"name" => "Fernhollow Optics Inc."})
+
+    for {row, listed?, press} <- [
+          {"merged into, deleted", true, merge},
+          {"updated, deleted", true, save},
+          {"never listed, deleted", false, merge}
+        ] do
+      stored = if listed?, do: fernhollow!()
+      view = open_new(conn)
+      stored = stored || fernhollow!()
+      pick_match(view)
+      delete!(stored)
+      press.(view)
+
+      refute has_element?(view, @dialogs), row
+
+      assert {row, result_note(view)} ==
+               {row, "“Fernhollow Optics Inc.” was deleted meanwhile; the list is reloaded."}
+
+      assert_push_event(view, "focus-into-view", %{id: "securities-action-result"})
+    end
+
+    match = fernhollow!()
+    survivor = create_security!(name: "Fernhollow Holdings Inc.", currency: "USD")
+    view = open_new(conn)
+    pick_match(view)
+    merge!(match, survivor)
+    merge.(view)
+
+    refute has_element?(view, @dialogs)
+
+    assert result_note(view) ==
+             "“Fernhollow Optics Inc.” was merged into Fernhollow Holdings Inc. " <>
+               "meanwhile; the list is reloaded."
+
+    link = ~s(#{@result} a[href^="/securities/#{survivor.id}"] bdi)
+    assert text(view, link) == "Fernhollow Holdings Inc."
+  end
+
+  # The security the canned listing "fernhollow" matches.
+  defp fernhollow! do
+    {:ok, security} =
+      Catalog.create_security(Actor.owner_ui(), %{
+        name: "Fernhollow Optics Inc.",
+        ticker_symbol: "FNHL",
+        isin: "USEXMPL40086",
+        currency_code: "USD",
+        asset_class: "equity",
+        provider: "portfolio_performance",
+        online_id: "usexmpl40086",
+        feed: "PORTFOLIO_PERFORMANCE"
+      })
+
+    security
+  end
+
+  # Finds that listing in the open dialog, whose form then names the match.
+  defp pick_match(view) do
+    find_listing(view, "fernhollow")
+    pick_market(view, "NASDAQ")
+
+    assert text(view, "#security-dialog-form [role='alert'] strong") ==
+             "This security already exists"
   end
 
   # The note's names, and what is left of its sentence without them.
