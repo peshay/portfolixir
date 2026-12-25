@@ -98,7 +98,8 @@ defmodule PortfolixirWeb.ClassificationTreeRowsTest do
   #
   # Acceptance criteria:
   # - Until the holdings and the result have landed the figures are dashes, not
-  #   a zero that would read as "worth nothing", and the tree is busy.
+  #   a zero that would read as "worth nothing", and the tree is busy; no
+  #   member is hidden or called "without holdings" yet.
   # - The row counts and adds the members held today; "Current positions only"
   #   off shows the others too, and the "+N without holdings" beside the name
   #   goes.
@@ -119,7 +120,11 @@ defmodule PortfolixirWeb.ClassificationTreeRowsTest do
 
     # The first drawing, before any read has answered.
     {:ok, page, first} = live(conn, path(tree))
-    assert %{value: "—", cost: "—", result: "—"} = tree_row(first, "Core")
+    assert %{value: "—", cost: "—", result: "—", hidden: ""} = tree_row(first, "Core")
+
+    for {security, name} <- [{active, "Active ETF"}, {sold, "Sold ETF"}],
+        do: assert(texts(first, "#{row(security)} .row-name") == [name])
+
     assert attribute(first, "section.tree", "aria-busy") == "true"
 
     page = settle(page)
