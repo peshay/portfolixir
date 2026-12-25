@@ -1,21 +1,58 @@
 defmodule Portfolixir.Dashboards.LayoutTest do
-  # Sprint 31 D1 (FR-60, ADR-0062 §2, §4, §11): a layout is validated on
-  # write and refused naming its first bad item; nothing is repaired
-  # silently. The layout is input from the screen and from the API, so it is
-  # bounded and its keys are matched as strings.
+  # `Dashboards.Layout`: what a layout may hold (ADR-0062 §2, §4, §11). It is
+  # input from the screen and from the API, so it is bounded, its keys are
+  # matched as strings, and a refusal names its first bad item; nothing is
+  # repaired silently. What a save drops from a stored layout is
+  # writes_test.exs, how the others make room is arrange_test.exs.
   use Portfolixir.DataCase, async: true
 
-  alias Portfolixir.Actor
-  alias Portfolixir.Buckets
+  import Portfolixir.DashboardFixtures, only: [item: 4, item: 5]
+  import Portfolixir.WorldFixtures, only: [view!: 2]
+
   alias Portfolixir.Dashboards.Layout
+  alias Portfolixir.Dashboards.Widgets
 
-  defp item(kind, size, col, row, extra \\ %{}),
-    do: Map.merge(%{"kind" => kind, "size" => size, "col" => col, "row" => row}, extra)
+  @messages %{
+    not_a_list: "must be a list of widgets",
+    too_many_items: "must hold at most 40 widgets",
+    not_an_object: "must be an object",
+    unknown_key: "is not a key a widget takes",
+    missing: "can't be blank",
+    unknown_kind: "is not a registered widget kind",
+    unsupported_size:
+      "is not a size this widget kind takes: the sizes are the families S, M, L and XL, and row",
+    not_an_integer: "must be a whole number",
+    off_grid: "is off the grid",
+    overlap: "overlaps another widget",
+    unknown_setting: "is not a setting a widget takes",
+    unknown_view: "names no view",
+    no_view: "this widget kind takes no view",
+    no_period: "this widget kind takes no period",
+    unsupported_period: "is not a period this widget kind takes",
+    unknown_period: "names no own period"
+  }
 
-  defp refusal(layout) do
-    assert {:error, refusal} = Layout.validate(layout)
-    Map.take(refusal, [:index, :field, :reason])
+  # Each row is {what is sent, the layout, the answer}: :ok, or the first bad
+  # item's {index, field, reason}, with the index of the earlier item for an
+  # overlap. A refusal carries its reason's message.
+  defp assert_answers(rows) do
+    for {sent, layout, answer} <- rows do
+      assert {sent, answer(Layout.validate(layout))} == {sent, answer}
+    end
   end
+
+  defp answer({:ok, _normalized}), do: :ok
+
+  defp answer({:error, %{index: index, field: field, reason: reason} = refusal}) do
+    assert refusal.message == @messages[reason], inspect(refusal)
+
+    case refusal do
+      %{other: other} -> {index, field, reason, other}
+      _refusal -> {index, field, reason}
+    end
+  end
+
+  defp movers(settings), do: [item("movers", "L", 1, 1, settings)]
 
   # User story:
   # As the operator, or the agent I run, saving a dashboard,
@@ -24,36 +61,28 @@ defmodule Portfolixir.Dashboards.LayoutTest do
   #
   # Acceptance criteria:
   # - A valid layout comes back normalized: each item's kind, size, col, row
-  #   and settings (an empty map when none was sent), in the order sent.
+  #   and settings (an empty map when none or null was sent), in the order
+  #   sent.
   # - Atom keys from code are read as their strings; no item is moved.
   test "a valid layout is accepted and normalized, in the order sent" do
-    {:ok, view} = Buckets.create_view(Actor.owner_ui(), %{"name" => "Synthetic Growth"})
+    view = view!("Synthetic Growth", :all)
+    settings = %{"period" => "3m", "view_id" => view.id}
 
-    layout = [
-      item("movers", "L", 7, 1, %{"settings" => %{"period" => "3m", "view_id" => view.id}}),
-      %{kind: "total_value", size: "S", col: 1, row: 1},
-      item("allocation_drift", "L", 1, 3, %{"settings" => %{}})
+    sent = [
+      item("movers", "L", 7, 1, settings),
+      %{kind: "total_value", size: "S", col: 1, row: 1, settings: %{period: "max"}},
+      Map.delete(item("allocation_drift", "L", 1, 3), "settings"),
+      item("due", "S", 10, 5, nil)
     ]
 
-    assert {:ok, normalized} = Layout.validate(layout)
-
-    assert normalized == [
-             %{
-               "kind" => "movers",
-               "size" => "L",
-               "col" => 7,
-               "row" => 1,
-               "settings" => %{"period" => "3m", "view_id" => view.id}
-             },
-             %{"kind" => "total_value", "size" => "S", "col" => 1, "row" => 1, "settings" => %{}},
-             %{
-               "kind" => "allocation_drift",
-               "size" => "L",
-               "col" => 1,
-               "row" => 3,
-               "settings" => %{}
-             }
-           ]
+    assert Layout.validate(sent) ==
+             {:ok,
+              [
+                item("movers", "L", 7, 1, settings),
+                item("total_value", "S", 1, 1, %{"period" => "max"}),
+                item("allocation_drift", "L", 1, 3, %{}),
+                item("due", "S", 10, 5, %{})
+              ]}
 
     assert Layout.validate([]) == {:ok, []}
   end
@@ -65,249 +94,288 @@ defmodule Portfolixir.Dashboards.LayoutTest do
   # so that I can correct it instead of finding a widget silently moved or
   # dropped.
   #
-  # Acceptance criteria (ADR-0062 §2), each a refusal naming the item's
-  # index (0-based), the field and the reason:
-  # - an unknown kind; a missing kind;
-  # - a missing size; a size the kind lacks; `full`, the full size, which
-  #   opens in place and is never a layout size;
-  # - a position off the grid: col below 1 or above 12, col + width - 1
-  #   above 12, row below 1, a col or row that is not a whole number;
-  # - two items overlapping (the later one is named, with the earlier);
-  # - an unknown key in an item or in its settings;
-  # - a view_id naming no view;
-  # - a pinned period on a kind without one, or one the kind does not take;
-  # - 41 items.
-  test "an unknown or missing kind is refused naming the item" do
-    ok = item("total_value", "S", 1, 1)
-
-    assert refusal([ok, item("nope", "S", 4, 1)]) ==
-             %{index: 1, field: "kind", reason: :unknown_kind}
-
-    assert refusal([Map.delete(ok, "kind")]) == %{index: 0, field: "kind", reason: :missing}
-    assert refusal([%{ok | "kind" => 7}]) == %{index: 0, field: "kind", reason: :unknown_kind}
+  # Acceptance criteria (ADR-0062 §2), here and in the tables below: a refusal
+  # names the item's index (0-based), the field and the reason, and says in
+  # English what is wrong.
+  test "a kind that is unknown or missing is refused" do
+    assert_answers([
+      {"an unknown kind behind a good item", [item("due", "S", 1, 1), item("nope", "S", 4, 1)],
+       {1, "kind", :unknown_kind}},
+      {"a number", [item(7, "S", 1, 1)], {0, "kind", :unknown_kind}},
+      {"none", [Map.delete(item("due", "S", 1, 1), "kind")], {0, "kind", :missing}}
+    ])
   end
 
-  test "a missing size, a size the kind lacks and full are refused" do
-    assert refusal([Map.delete(item("movers", "L", 1, 1), "size")]) ==
-             %{index: 0, field: "size", reason: :missing}
+  # The sizes a kind takes are widgets_test.exs; „full“ opens a widget as a
+  # page and is never a size on the grid; W and T are the older grid's.
+  test "a size that is missing or none of the kind's is refused" do
+    of_the_kind =
+      [{"due", "L"}, {"movers", "XL"}, {"due", "row"}, {"snapshots", "W"}] ++
+        [{"allocation_drift", "T"}] ++
+        for(kind <- Widgets.kinds(), "full" in kind.sizes, do: {kind.key, "full"}) ++
+        for(size <- ["s", " S", "S ", "", 3, nil], do: {"due", size})
 
-    # „Fällig“ takes S and M (Sprint 34 C1), so L is a size it lacks.
-    assert refusal([item("due", "L", 1, 1)]) ==
-             %{index: 0, field: "size", reason: :unsupported_size}
+    refused =
+      for {kind, size} <- of_the_kind do
+        {"#{kind} as #{inspect(size)}", [item(kind, size, 1, 1)], {0, "size", :unsupported_size}}
+      end
 
-    assert refusal([item("performance", "full", 1, 1)]) ==
-             %{index: 0, field: "size", reason: :unsupported_size}
-
-    assert refusal([item("movers", "XL", 1, 1)]) ==
-             %{index: 0, field: "size", reason: :unsupported_size}
-
-    # „Zeile“ on a kind that is no section, and the older grid's names.
-    for {kind, size} <- [{"due", "row"}, {"snapshots", "W"}, {"allocation_drift", "T"}] do
-      assert refusal([item(kind, size, 1, 1)]) ==
-               %{index: 0, field: "size", reason: :unsupported_size}
-    end
+    assert_answers([
+      {"none", [Map.delete(item("due", "S", 1, 1), "size")], {0, "size", :missing}} | refused
+    ])
   end
 
-  test "a position off the grid is refused" do
-    assert refusal([item("total_value", "S", 0, 1)]) == %{
-             index: 0,
-             field: "col",
-             reason: :off_grid
-           }
+  # The grid has 12 columns and 200 rows; an S is 3 columns wide, an XL and a
+  # „Zeile“ 12, and an L may reach below the last row.
+  test "the grid's edges are judged to the cell, a position is a whole number" do
+    on_grid = [
+      {"due", "S", 10, 1},
+      {"performance", "XL", 1, 1},
+      {"sale_review", "row", 1, 1},
+      {"allocation_drift", "L", 1, 200}
+    ]
 
-    assert refusal([item("total_value", "S", 13, 1)]) == %{
-             index: 0,
-             field: "col",
-             reason: :off_grid
-           }
+    beside =
+      for(col <- [11, 12, 13, 0, -1, -12, 10 ** 40, -(10 ** 40)], do: {"due", "S", col, 1}) ++
+        [{"performance", "XL", 2, 1}, {"sale_review", "row", 2, 1}]
 
-    # S is 3 wide: col 10 ends at 12, col 11 at 13.
-    assert {:ok, _} = Layout.validate([item("total_value", "S", 10, 1)])
+    above_or_below = for row <- [0, -1, -3, 201, 10 ** 40], do: {"due", "S", 1, row}
+    not_whole = [1.0, 1.5, "1", true, nil, [1], %{"n" => 1}]
 
-    assert refusal([item("total_value", "S", 11, 1)]) == %{
-             index: 0,
-             field: "col",
-             reason: :off_grid
-           }
-
-    for {kind, size} <- [{"performance", "XL"}, {"sale_review", "row"}] do
-      assert {:ok, _} = Layout.validate([item(kind, size, 1, 1)])
-      assert refusal([item(kind, size, 2, 1)]) == %{index: 0, field: "col", reason: :off_grid}
+    rows = fn places, answer ->
+      for {kind, size, col, row} = place <- places,
+          do: {place, [item(kind, size, col, row)], answer}
     end
 
-    assert refusal([item("total_value", "S", 1, 0)]) == %{
-             index: 0,
-             field: "row",
-             reason: :off_grid
-           }
-
-    assert refusal([item("total_value", "S", 1, -3)]) == %{
-             index: 0,
-             field: "row",
-             reason: :off_grid
-           }
-
-    assert refusal([item("total_value", "S", 1, Layout.max_row() + 1)]) ==
-             %{index: 0, field: "row", reason: :off_grid}
-
-    assert refusal([item("total_value", "S", "1", 1)]) ==
-             %{index: 0, field: "col", reason: :not_an_integer}
-
-    assert refusal([item("total_value", "S", 1, 1.0)]) ==
-             %{index: 0, field: "row", reason: :not_an_integer}
-
-    assert refusal([Map.delete(item("total_value", "S", 1, 1), "row")]) ==
-             %{index: 0, field: "row", reason: :missing}
+    assert_answers(
+      rows.(on_grid, :ok) ++
+        rows.(beside, {0, "col", :off_grid}) ++
+        rows.(above_or_below, {0, "row", :off_grid}) ++
+        rows.(for(col <- not_whole, do: {"due", "S", col, 1}), {0, "col", :not_an_integer}) ++
+        rows.(for(row <- not_whole, do: {"due", "S", 1, row}), {0, "row", :not_an_integer}) ++
+        for(
+          field <- ~w(col row),
+          do: {"no #{field}", [Map.delete(item("due", "S", 1, 1), field)], {0, field, :missing}}
+        )
+    )
   end
 
-  test "two items overlapping are refused naming the later one and the earlier" do
-    # L at col 1 row 1 covers cols 1–6, rows 1–4; an S at col 6 row 4 meets it.
-    layout = [item("movers", "L", 1, 1), item("total_value", "S", 7, 1), item("due", "S", 6, 4)]
+  # User story:
+  # As the operator arranging widgets edge to edge,
+  # I want two widgets that touch accepted and two that share one cell
+  # refused,
+  # so that the grid holds what I placed and never two widgets on one cell.
+  #
+  # Acceptance criteria:
+  # - An S (3 × 2) beside an M (6 × 2) at column 4, row 4 is accepted where it
+  #   touches it, at any side or corner, and refused where it shares a cell.
+  # - The refusal names the later item and the earlier one it meets, wherever
+  #   that stands.
+  # - An L is 4 rows high, a „Zeile“ one, whatever its content.
+  test "touching widgets are accepted, one shared cell is an overlap" do
+    medium = item("snapshots", "M", 4, 4)
+    large = item("allocation_drift", "L", 7, 1)
+    line = item("sale_review", "row", 1, 2)
 
-    assert {:error, %{index: 2, field: "col", reason: :overlap, other: 0}} =
-             Layout.validate(layout)
+    touching = [{1, 4}, {10, 4}, {1, 5}, {10, 5}, {4, 2}, {7, 2}, {4, 6}, {7, 6}, {1, 2}, {10, 6}]
+    sharing = [{2, 3}, {9, 3}, {2, 5}, {9, 5}, {4, 5}, {7, 3}]
+    beside = fn {col, row} -> [medium, item("due", "S", col, row)] end
 
-    # „Zeile“ is one row high in the grid, whatever its content.
-    row = item("sale_review", "row", 1, 2)
-    assert {:error, %{index: 1, other: 0}} = Layout.validate([item("due", "S", 10, 1), row])
-    assert {:ok, _} = Layout.validate([row, item("due", "S", 10, 3)])
-
-    # Edge to edge is no overlap.
-    assert {:ok, _} =
-             Layout.validate([
-               item("movers", "L", 1, 1),
-               item("due", "S", 7, 3),
-               item("due", "S", 1, 5)
-             ])
+    assert_answers(
+      for(place <- touching, do: {{"touching", place}, beside.(place), :ok}) ++
+        for(
+          place <- sharing,
+          do: {{"sharing a cell", place}, beside.(place), {1, "col", :overlap, 0}}
+        ) ++
+        [
+          {"an L's fourth row", [large, item("due", "S", 10, 4)], {1, "col", :overlap, 0}},
+          {"below an L", [large, item("due", "S", 10, 5)], :ok},
+          {"a line's only row", [item("due", "S", 10, 1), line], {1, "col", :overlap, 0}},
+          {"below a line", [line, item("due", "S", 10, 3)], :ok},
+          {"the same item twice", [medium, medium], {1, "col", :overlap, 0}},
+          {"the first of three", [large, item("due", "S", 1, 1), item("due", "S", 7, 4)],
+           {2, "col", :overlap, 0}}
+        ]
+    )
   end
 
-  test "unknown keys in an item or in its settings are refused" do
-    assert refusal([item("due", "S", 1, 1, %{"colour" => "red"})]) ==
-             %{index: 0, field: "colour", reason: :unknown_key}
+  # What a widget reads is the registry's to say (ADR-0062 §11): a layout names
+  # no route, function or address of its own.
+  test "an item and its settings are objects of the known keys" do
+    unknown = ~w(colour source title route routes function url)
+    in_item = fn key -> [Map.put(item("due", "S", 1, 1), key, "/api/v1/journal")] end
 
-    assert refusal([item("due", "S", 1, 1, %{"settings" => %{"title" => "Mine"}})]) ==
-             %{index: 0, field: "settings.title", reason: :unknown_setting}
-
-    assert refusal([item("due", "S", 1, 1, %{"settings" => ["period"]})]) ==
-             %{index: 0, field: "settings", reason: :not_an_object}
-
-    assert refusal([item("due", "S", 1, 1, %{7 => "x"})]) ==
-             %{index: 0, field: nil, reason: :unknown_key}
-
-    assert refusal(["movers"]) == %{index: 0, field: nil, reason: :not_an_object}
-
-    # What a widget reads is the registry's to say (ADR-0062 §11): a layout
-    # names no route, function or address of its own.
-    for key <- ~w(source title route routes function url) do
-      assert refusal([item("due", "S", 1, 1, %{key => "GET /api/v1/journal"})]) ==
-               %{index: 0, field: key, reason: :unknown_key}
-
-      assert refusal([item("due", "S", 1, 1, %{"settings" => %{key => "/api/v1/journal"}})]) ==
-               %{index: 0, field: "settings." <> key, reason: :unknown_setting}
-    end
+    assert_answers(
+      for(
+        raw <- ["due", 1, nil, [item("due", "S", 1, 1)]],
+        do: {raw, [item("due", "S", 7, 1), raw], {1, nil, :not_an_object}}
+      ) ++
+        for(key <- unknown, do: {key, in_item.(key), {0, key, :unknown_key}}) ++
+        [{"a key that is no text", in_item.(7), {0, nil, :unknown_key}}] ++
+        for(
+          raw <- [[], ["period"], "view", 1, [%{"view_id" => 1}]],
+          do: {{"settings", raw}, movers(raw), {0, "settings", :not_an_object}}
+        ) ++
+        for(
+          key <- ["view", "nested" | unknown],
+          do:
+            {{"settings", key}, movers(%{"period" => "1y", key => %{"deep" => [1, 2]}}),
+             {0, "settings." <> key, :unknown_setting}}
+        ) ++
+        [
+          {"a setting's key that is no text", movers(%{1 => "x"}),
+           {0, "settings", :unknown_setting}}
+        ]
+    )
   end
 
-  test "a view_id naming no view is refused" do
-    {:ok, view} = Buckets.create_view(Actor.owner_ui(), %{"name" => "Synthetic Income"})
-    with_view = fn id -> item("movers", "L", 1, 1, %{"settings" => %{"view_id" => id}}) end
+  # User story:
+  # As the operator, whose layout an agent writes,
+  # I want a widget to name only a view of mine that exists, and only where it
+  # reads one,
+  # so that no widget carries a view it does not show.
+  test "a view_id names an existing view, on a kind that takes one" do
+    view = view!("Synthetic Income", :all)
+    own = fn kind, size -> [item(kind, size, 1, 1, %{"view_id" => view.id})] end
 
-    assert {:ok, _} = Layout.validate([with_view.(view.id)])
+    # The last is beyond bigint: refused, never sent to the database.
+    none =
+      [view.id + 1_000, "#{view.id}", "x", 0, -view.id, view.id * 1.0, true, nil] ++
+        [[view.id], %{"id" => view.id}, 9_223_372_036_854_775_808]
 
-    assert refusal([with_view.(view.id + 1_000)]) ==
-             %{index: 0, field: "settings.view_id", reason: :unknown_view}
-
-    assert refusal([with_view.("#{view.id}")]) ==
-             %{index: 0, field: "settings.view_id", reason: :unknown_view}
-
-    assert refusal([with_view.(0)]) == %{
-             index: 0,
-             field: "settings.view_id",
-             reason: :unknown_view
-           }
-
-    # Beyond bigint: refused, never sent to the database.
-    assert refusal([with_view.(9_223_372_036_854_775_808)]) ==
-             %{index: 0, field: "settings.view_id", reason: :unknown_view}
+    assert_answers(
+      [{"a view", own.("movers", "L"), :ok}] ++
+        for(
+          id <- none,
+          do: {id, movers(%{"view_id" => id}), {0, "settings.view_id", :unknown_view}}
+        ) ++
+        for(
+          {kind, size} <- [{"due", "S"}, {"crashes", "L"}, {"snapshots", "S"}],
+          do: {kind, own.(kind, size), {0, "settings.view_id", :no_view}}
+        )
+    )
   end
 
-  # A view on a kind that takes none (scope :none) is refused like a pin on
-  # a kind without a period: the widget would carry a setting it never
-  # reads.
-  test "a view_id on a kind that takes no view is refused" do
-    {:ok, view} = Buckets.create_view(Actor.owner_ui(), %{"name" => "Synthetic Scope"})
-
-    assert {:ok, _} =
-             Layout.validate([
-               item("movers", "L", 1, 1, %{"settings" => %{"view_id" => view.id}})
-             ])
-
-    for kind <- ~w(due crashes snapshots) do
-      size = if kind == "crashes", do: "L", else: "S"
-
-      assert refusal([item(kind, size, 1, 1, %{"settings" => %{"view_id" => view.id}})]) ==
-               %{index: 0, field: "settings.view_id", reason: :no_view}
-    end
-  end
-
-  test "a pinned period on a kind without one, or one it does not take, is refused" do
+  # The periods a kind takes are widgets_test.exs; that a stored own period
+  # may be pinned is period_controller_test.exs.
+  test "a pinned period is one the kind takes, matched exactly" do
     pin = fn kind, size, period ->
-      item(kind, size, 1, 1, %{"settings" => %{"period" => period}})
+      [item(kind, size, 1, 1, %{"period" => period})]
     end
 
-    assert {:ok, _} = Layout.validate([pin.("movers", "L", "max")])
-    assert {:ok, _} = Layout.validate([pin.("performance", "XL", "1d")])
-    assert {:ok, _} = Layout.validate([pin.("total_value", "S", "max")])
+    taken = [
+      {"movers", "L", "max"},
+      {"movers", "L", "5y"},
+      {"movers", "L", "year:2024"},
+      {"performance", "XL", "1d"},
+      {"performance", "L", "prev_quarter"},
+      {"total_value", "S", "max"}
+    ]
 
-    assert refusal([pin.("crashes", "L", "1y")]) ==
-             %{index: 0, field: "settings.period", reason: :no_period}
+    refused = [
+      {:no_period, [{"crashes", "L", "1y"}, {"due", "S", "max"}]},
+      {:unsupported_period,
+       for(
+         period <-
+           ["6y", "year:24", "quarter", "1Y", " 1y", "1y ", "1J", "", nil, 1, 1.0, ["1y"]],
+         do: {"movers", "L", period}
+       )},
+      {:unknown_period, [{"movers", "L", "saved:9223372036854775807"}]}
+    ]
 
-    # Sprint 32 T1: 5y is a key of the vocabulary now; 6y is none.
-    assert {:ok, _} = Layout.validate([pin.("movers", "L", "5y")])
-    assert {:ok, _} = Layout.validate([pin.("performance", "L", "prev_quarter")])
-    assert {:ok, _} = Layout.validate([pin.("movers", "L", "year:2024")])
-
-    assert refusal([pin.("movers", "L", "6y")]) ==
-             %{index: 0, field: "settings.period", reason: :unsupported_period}
-
-    assert refusal([pin.("movers", "L", "year:24")]) ==
-             %{index: 0, field: "settings.period", reason: :unsupported_period}
-
-    assert refusal([pin.("movers", "L", "quarter")]) ==
-             %{index: 0, field: "settings.period", reason: :unsupported_period}
-
-    assert refusal([pin.("movers", "L", nil)]) ==
-             %{index: 0, field: "settings.period", reason: :unsupported_period}
-
-    assert refusal([pin.("movers", "L", "saved:9223372036854775807")]) ==
-             %{index: 0, field: "settings.period", reason: :unknown_period}
+    assert_answers(
+      for({kind, size, period} = row <- taken, do: {row, pin.(kind, size, period), :ok}) ++
+        for(
+          {reason, rows} <- refused,
+          {kind, size, period} = row <- rows,
+          do: {row, pin.(kind, size, period), {0, "settings.period", reason}}
+        )
+    )
   end
 
-  test "41 items are refused, 40 are not, and a layout must be a list" do
-    forty = for n <- 0..39, do: item("total_value", "S", rem(n, 4) * 3 + 1, div(n, 4) * 2 + 1)
+  test "a layout is a list of at most 40 items, refused as a whole" do
+    forty = for n <- 0..39, do: item("due", "S", rem(n, 4) * 3 + 1, div(n, 4) * 2 + 1)
+    whole = for sent <- [%{"0" => hd(forty)}, "[]", 1, true, nil], do: {sent, sent}
 
-    assert {:ok, stored} = Layout.validate(forty)
-    assert length(stored) == 40
     assert Layout.max_items() == 40
 
-    assert refusal(forty ++ [item("due", "S", 1, 21)]) ==
-             %{index: 40, field: nil, reason: :too_many_items}
-
-    assert refusal(%{"kind" => "due"}) == %{index: nil, field: nil, reason: :not_a_list}
-    assert refusal(nil) == %{index: nil, field: nil, reason: :not_a_list}
+    assert_answers(
+      [
+        {"40 items", forty, :ok},
+        {"41 items", forty ++ [item("due", "S", 1, 21)], {40, nil, :too_many_items}},
+        {"41 items, the first a bad one", ["junk" | forty], {40, nil, :too_many_items}}
+      ] ++ for({sent, layout} <- whole, do: {sent, layout, {nil, nil, :not_a_list}})
+    )
   end
 
-  test "the refusal names the first bad item and carries an English message" do
-    assert {:error, refusal} =
-             Layout.validate([
-               item("due", "S", 1, 1),
-               item("due", "L", 1, 1),
-               item("nope", "S", 1, 1)
-             ])
+  # User story:
+  # As the agent fixing a refused layout,
+  # I want the refusal to name the first bad item whatever is wrong with the
+  # later ones,
+  # so that I fix the layout in the order it is read.
+  test "of two bad items the earlier one is named, whatever their reasons" do
+    good = item("due", "S", 1, 1)
+    pinned = item("due", "S", 4, 1, %{"period" => "1y"})
 
-    assert refusal.index == 1
-    assert refusal.reason == :unsupported_size
+    rows = [
+      {item("nope", "S", 4, 1), good, {1, "kind", :unknown_kind}},
+      {item("due", "L", 4, 1), item("nope", "S", 1, 3), {1, "size", :unsupported_size}},
+      {item("due", "S", 0, 2), item("nope", "S", 1, 3), {1, "col", :off_grid}},
+      {good, item("due", "S", 0, 3), {1, "col", :overlap, 0}},
+      {pinned, "junk", {1, "settings.period", :no_period}},
+      {Map.put(item("due", "S", 4, 1), "x", 1), item("nope", "S", 1, 3), {1, "x", :unknown_key}}
+    ]
 
-    assert refusal.message ==
-             "is not a size this widget kind takes: the sizes are the families S, M, L and XL, and row"
+    assert_answers(
+      for {first, second, answer} <- rows, do: {answer, [good, first, second], answer}
+    )
+  end
+
+  # User story:
+  # As the operator adding a widget from the catalogue to a dashboard,
+  # I want it placed at the first place on the grid where it fits,
+  # so that it lands where I will see it and never on another widget.
+  #
+  # Acceptance criteria:
+  # - An empty layout places any size at column 1, row 1.
+  # - The scan reads row by row, left to right; a widget too wide for a gap
+  #   goes below it, and a tall widget's rows count as taken.
+  # - An item of a size registered no more holds no cell.
+  test "the first free place is found row by row, left to right" do
+    # An L beside an S: columns 1 to 6 of rows 1 to 4, 7 to 9 of rows 1 and 2.
+    layout = [item("movers", "L", 1, 1), item("due", "S", 7, 1)]
+
+    rows = [
+      {[], "S", {1, 1}},
+      {[], "XL", {1, 1}},
+      {[item("due", "gone", 1, 1)], "S", {1, 1}},
+      {layout, "S", {10, 1}},
+      {layout, "M", {7, 3}},
+      {layout, "L", {7, 3}},
+      {layout, "XL", {1, 5}},
+      {layout, "row", {1, 5}}
+    ]
+
+    for {layout, size, {col, row}} <- rows do
+      assert {size, Layout.first_free(layout, size)} ==
+               {size, {:ok, %{"col" => col, "row" => row}}}
+    end
+  end
+
+  # User story:
+  # As the operator adding a widget to a full dashboard,
+  # I want to be told it does not fit, not to see it dropped or stacked,
+  # so that nothing is placed where the grid has no room.
+  test "a full dashboard, a full grid and what is no grid size have no place" do
+    forty = for n <- 1..40, do: item("due", "S", 1, 2 * n - 1)
+    # Three free rows between two L, down to row 200: none holds an XL.
+    gaps = for n <- 0..28, do: item("movers", "L", 1, 4 + 7 * n)
+
+    assert Layout.first_free(forty, "S") == {:error, :too_many_items}
+    assert Layout.first_free(gaps, "XL") == {:error, :no_room}
+    assert Layout.first_free(gaps, "M") == {:ok, %{"col" => 1, "row" => 1}}
+
+    for size <- ["full", "W", nil],
+        do: assert(Layout.first_free([], size) == {:error, :unsupported_size}, inspect(size))
   end
 end

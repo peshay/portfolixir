@@ -1,11 +1,8 @@
 defmodule Portfolixir.Dashboards.AttackTest do
-  # Sprint 31 D1's attack lens (ADR-0062 §2, §3, §11; the plan's D-8 point
-  # 10): the layout's refusals at their boundaries, the name's bounds in
-  # code points against multi-byte, combining and invisible characters, the
-  # journal's one entry per write and none per refusal, a stale
-  # lock_version after a rename or a reposition, the template never stored,
-  # and reads that send nothing but SELECTs. Written by a reviewer who did
-  # not write the context, to break it.
+  # Sprint 31 D1's attack lens (ADR-0062 §2, §3; the plan's D-8 point 10): the
+  # journal's one entry per write and none per refusal, a stale lock_version
+  # after a rename or a reposition, and the template never stored. Written by
+  # a reviewer who did not write the context, to break it.
   #
   # group: :dashboards -- a create takes the transaction advisory lock that
   # counts the dashboards (`Portfolixir.LockTable` row 30). Every name is
@@ -25,11 +22,6 @@ defmodule Portfolixir.Dashboards.AttackTest do
   defp item(kind, size, col, row, extra \\ %{}),
     do: Map.merge(%{"kind" => kind, "size" => size, "col" => col, "row" => row}, extra)
 
-  defp refusal(layout) do
-    assert {:error, refusal} = Layout.validate(layout)
-    Map.take(refusal, [:index, :field, :reason])
-  end
-
   defp entries, do: Journal.list_entries(resource_type: "dashboard", order: :asc)
 
   defp create!(name, layout \\ []) do
@@ -37,196 +29,6 @@ defmodule Portfolixir.Dashboards.AttackTest do
       Dashboards.create_dashboard(Actor.owner_ui(), %{"name" => name, "layout" => layout})
 
     dashboard
-  end
-
-  defp name_errors(name),
-    do: errors_on(Dashboard.changeset(%Dashboard{}, %{"name" => name}))[:name]
-
-  # User story:
-  # As the operator, or the agent I run, placing widgets on the grid,
-  # I want every position at the grid's edge judged exactly,
-  # so that a layout one cell off the grid is refused and one that fits is
-  # stored as sent.
-  #
-  # Acceptance criteria:
-  # - An S widget (3 columns) fits at col 10, not at col 11 or 12; an XL
-  #   widget (12 columns) at col 1, not at 2.
-  # - col 0, a negative col, row 0, a negative row and a row past the cap
-  #   are off the grid; the cap's own row is on it.
-  # - A float, a numeric string, a boolean or nil is not a whole number,
-  #   even when it reads as one (1.0, "1").
-  # - A number beyond any machine word is off the grid, never an overflow.
-  test "the grid's edges are judged to the cell" do
-    assert {:ok, _} = Layout.validate([item("due", "S", 10, 1)])
-    assert refusal([item("due", "S", 11, 1)]) == %{index: 0, field: "col", reason: :off_grid}
-    assert refusal([item("due", "S", 12, 1)]) == %{index: 0, field: "col", reason: :off_grid}
-    assert {:ok, _} = Layout.validate([item("performance", "XL", 1, 1)])
-
-    assert refusal([item("performance", "XL", 2, 1)]) ==
-             %{index: 0, field: "col", reason: :off_grid}
-
-    for col <- [0, -1, -12, 13, 10 ** 40, -(10 ** 40)] do
-      assert refusal([item("due", "S", col, 1)]) == %{index: 0, field: "col", reason: :off_grid}
-    end
-
-    max_row = Layout.max_row()
-    assert {:ok, _} = Layout.validate([item("allocation_drift", "L", 1, max_row)])
-
-    for row <- [0, -1, max_row + 1, 10 ** 40] do
-      assert refusal([item("due", "S", 1, row)]) == %{index: 0, field: "row", reason: :off_grid}
-    end
-
-    for not_whole <- [1.0, 1.5, "1", true, nil, [1], %{"n" => 1}] do
-      assert refusal([item("due", "S", not_whole, 1)]) ==
-               %{index: 0, field: "col", reason: :not_an_integer}
-
-      assert refusal([item("due", "S", 1, not_whole)]) ==
-               %{index: 0, field: "row", reason: :not_an_integer}
-    end
-
-    assert refusal([Map.delete(item("due", "S", 1, 1), "row")]) ==
-             %{index: 0, field: "row", reason: :missing}
-
-    # full is a page: refused as a size wherever it is placed.
-    for kind <- Enum.filter(Dashboards.widgets(), &("full" in &1.sizes)) do
-      assert refusal([item(kind.key, "full", 1, 1)]) ==
-               %{index: 0, field: "size", reason: :unsupported_size}
-    end
-
-    for size <- ["s", " S", "S ", "", 3, nil] do
-      assert refusal([item("due", size, 1, 1)]) ==
-               %{index: 0, field: "size", reason: :unsupported_size}
-    end
-  end
-
-  # User story:
-  # As the operator arranging widgets edge to edge,
-  # I want two widgets that touch accepted and two that share one cell
-  # refused,
-  # so that the grid holds what I placed and never two widgets on one cell.
-  #
-  # Acceptance criteria:
-  # - An M widget (6 × 2) at col 4, row 4 covers cols 4–9, rows 4–5: an S
-  #   widget (3 × 2 since Sprint 32 E4) touching it on any side or corner
-  #   is accepted.
-  # - An S widget sharing a cell with it at any edge or corner is refused,
-  #   naming the later item and the earlier one.
-  # - The same item twice is refused as an overlap.
-  test "touching widgets are accepted, one shared cell is an overlap" do
-    anchor = item("snapshots", "M", 4, 4)
-
-    # S covers {col..col+2, row..row+1}.
-    touching = [{1, 4}, {10, 4}, {1, 5}, {10, 5}, {4, 2}, {7, 2}, {4, 6}, {7, 6}, {1, 2}, {10, 6}]
-
-    for {col, row} <- touching do
-      assert {:ok, _} = Layout.validate([anchor, item("due", "S", col, row)]),
-             "S at #{col},#{row} touches the M widget and should be accepted"
-    end
-
-    one_cell = [{2, 3}, {9, 3}, {2, 5}, {9, 5}, {4, 5}, {7, 3}]
-
-    for {col, row} <- one_cell do
-      assert {:error, %{index: 1, reason: :overlap, other: 0}} =
-               Layout.validate([anchor, item("due", "S", col, row)]),
-             "S at #{col},#{row} shares a cell with the M widget and should be refused"
-    end
-
-    # An L widget (6 × 4) reaches three rows below its start.
-    tall = item("allocation_drift", "L", 7, 1)
-    assert {:error, %{index: 1, other: 0}} = Layout.validate([tall, item("due", "S", 10, 4)])
-    assert {:ok, _} = Layout.validate([tall, item("due", "S", 10, 5)])
-
-    assert {:error, %{index: 1, reason: :overlap, other: 0}} =
-             Layout.validate([item("due", "S", 1, 1), item("due", "S", 1, 1)])
-  end
-
-  # User story:
-  # As the agent fixing a refused layout,
-  # I want the refusal to name the first bad item whatever is wrong with the
-  # later ones,
-  # so that I fix the layout in the order it is read.
-  #
-  # Acceptance criteria:
-  # - Of two bad items, the earlier one is named, whichever reason each has.
-  # - A layout that is not a list (an object, a string, a number) is refused
-  #   as a whole, with no index.
-  # - An item that is not an object, and settings that are not one, are
-  #   refused naming the item.
-  test "the refusal names the first of two bad items, whatever their reasons" do
-    good = item("due", "S", 1, 1)
-
-    pairs = [
-      {item("nope", "S", 4, 1), item("due", "S", 1, 1)},
-      {item("due", "S", 0, 2), item("nope", "S", 1, 3)},
-      {item("due", "S", 1, 1), item("due", "S", 0, 3)},
-      {item("due", "S", 4, 1, %{"settings" => %{"period" => "1y"}}), "junk"},
-      {item("due", "S", 4, 1, %{"x" => 1}), item("nope", "S", 1, 3)}
-    ]
-
-    for {first_bad, second_bad} <- pairs do
-      assert {:error, %{index: 1}} = Layout.validate([good, first_bad, second_bad])
-    end
-
-    for not_a_list <- [%{"0" => good}, "[]", 1, true] do
-      assert refusal(not_a_list) == %{index: nil, field: nil, reason: :not_a_list}
-    end
-
-    for not_an_object <- ["due", 1, nil, [good]] do
-      assert refusal([good, not_an_object]) == %{index: 1, field: nil, reason: :not_an_object}
-    end
-
-    for settings <- [[], "view", 1, [%{"view_id" => 1}]] do
-      assert refusal([item("movers", "L", 1, 1, %{"settings" => settings})]) ==
-               %{index: 0, field: "settings", reason: :not_an_object}
-    end
-  end
-
-  # User story:
-  # As the operator, whose layout an agent writes,
-  # I want a layout's settings to carry only a view and a period, of the
-  # right types,
-  # so that nothing the server does not read is stored.
-  #
-  # Acceptance criteria:
-  # - Nested junk in settings (a map, a list, a float, a string) as a
-  #   view_id is refused as naming no view; a negative one too.
-  # - An unknown settings key is refused by name, a non-string key unnamed.
-  # - A pinned period is matched exactly: "1Y", " 1y", "1J" and a number are
-  #   refused; a period on a kind without one is refused as such.
-  # - Settings that are empty or null are stored as the empty map.
-  test "settings carry a view and a period of the right type, nothing else" do
-    {:ok, view} = Buckets.create_view(Actor.owner_ui(), %{"name" => "Synthetic Growth"})
-    with_settings = fn settings -> [item("movers", "L", 1, 1, %{"settings" => settings})] end
-
-    assert {:ok, [%{"settings" => %{"view_id" => id}}]} =
-             Layout.validate(with_settings.(%{"view_id" => view.id}))
-
-    assert id == view.id
-
-    for junk <- [-view.id, view.id * 1.0, %{"id" => view.id}, [view.id], "x", true, nil] do
-      assert refusal(with_settings.(%{"view_id" => junk})) ==
-               %{index: 0, field: "settings.view_id", reason: :unknown_view}
-    end
-
-    assert refusal(with_settings.(%{"view" => view.id})) ==
-             %{index: 0, field: "settings.view", reason: :unknown_setting}
-
-    assert refusal(with_settings.(%{"period" => "1y", "nested" => %{"deep" => [1, 2]}})) ==
-             %{index: 0, field: "settings.nested", reason: :unknown_setting}
-
-    assert refusal(with_settings.(%{1 => "x"})) ==
-             %{index: 0, field: "settings", reason: :unknown_setting}
-
-    for period <- ["1Y", " 1y", "1y ", "1J", "", 1, 1.0, ["1y"]] do
-      assert refusal(with_settings.(%{"period" => period})) ==
-               %{index: 0, field: "settings.period", reason: :unsupported_period}
-    end
-
-    assert refusal([item("due", "S", 1, 1, %{"settings" => %{"period" => "max"}})]) ==
-             %{index: 0, field: "settings.period", reason: :no_period}
-
-    assert {:ok, [%{"settings" => %{}}]} = Layout.validate(with_settings.(nil))
-    assert {:ok, [%{"settings" => %{}}]} = Layout.validate(with_settings.(%{}))
   end
 
   # User story:
@@ -259,61 +61,6 @@ defmodule Portfolixir.Dashboards.AttackTest do
 
     assert {:ok, %Dashboard{lock_version: 3}} =
              Dashboards.reposition_dashboard(agent(), dashboard.id, 7)
-  end
-
-  # User story:
-  # As the operator naming a dashboard in any script,
-  # I want the 60-character bound counted as the database counts it, in
-  # code points, and every invisible or control character refused,
-  # so that a name never fails in the database and never hides text.
-  #
-  # Acceptance criteria:
-  # - 60 two-byte, three-byte and four-byte characters pass; 61 are refused.
-  # - Combining marks count each: 30 letters with an accent each (60 code
-  #   points, 30 graphemes) pass; 31 are refused (62 code points).
-  # - Emoji sequences count every code point: twelve 5-code-point families
-  #   pass, thirteen are refused.
-  # - Whitespace around the name, an NBSP and an ideographic space included,
-  #   is trimmed before the bound is counted.
-  # - NUL, DEL, a C1 control (NEL, U+0085) inside the name, the bidi
-  #   override U+202E, the zero-width space U+200B and the byte-order mark
-  #   U+FEFF are refused.
-  # - The longest name the changeset passes is stored without a database
-  #   error.
-  test "the name's bound is counted in code points; invisible characters are refused" do
-    for char <- ["ä", "€", "𝄞", "😀"] do
-      assert name_errors(String.duplicate(char, 60)) == nil
-      assert [_too_long] = name_errors(String.duplicate(char, 61))
-    end
-
-    accented = "e\u0301"
-    assert name_errors(String.duplicate(accented, 30)) == nil
-    assert [_too_long] = name_errors(String.duplicate(accented, 31))
-
-    family = "👨\u200D👩\u200D👧"
-    assert String.length(family) == 1
-    assert name_errors(String.duplicate(family, 12)) == nil
-    assert [_too_long] = name_errors(String.duplicate(family, 13))
-
-    sixty = String.duplicate("x", 60)
-
-    for padding <- [" ", "\t", "\u00A0", "\u3000", "\n"] do
-      assert name_errors(padding <> sixty <> padding) == nil
-    end
-
-    for invisible <- ["\u0000", "\u007F", "\u0085", "\u009B", "\u202E", "\u200B", "\uFEFF"] do
-      assert [_refused] = name_errors("Syn" <> invisible <> "thetic"),
-             "#{inspect(invisible)} inside a name should be refused"
-    end
-
-    for name <- [
-          String.duplicate("😀", 60),
-          String.duplicate(accented, 30),
-          String.duplicate(family, 12)
-        ] do
-      assert {:ok, %Dashboard{name: ^name}} =
-               Dashboards.create_dashboard(agent(), %{"name" => name})
-    end
   end
 
   # User story:
@@ -529,63 +276,5 @@ defmodule Portfolixir.Dashboards.AttackTest do
     end
 
     assert Dashboards.get_dashboard(c.id).position == Dashboard.max_position()
-  end
-
-  # User story:
-  # As the operator opening the dashboards on a fresh instance,
-  # I want every read to send the database nothing but reads,
-  # so that looking at the menu never writes.
-  #
-  # Acceptance criteria:
-  # - list_dashboards/0, entries/0 and get_dashboard/1 (a present id, an
-  #   absent one, an id past bigint, a string and nil) send only SELECTs.
-  # - On an empty table, entries/0 offers the template, and nothing is
-  #   stored or journaled.
-  test "reads send only SELECTs and store nothing" do
-    handler = "dashboards-attack-reads-#{System.unique_integer([:positive])}"
-    parent = self()
-
-    :ok =
-      :telemetry.attach(
-        handler,
-        [:portfolixir, :repo, :query],
-        # The handler is global and this module is async: only the queries
-        # this test's own process sends count, never a neighbour's.
-        fn _event, _measurements, %{query: query}, _config ->
-          if self() == parent, do: send(parent, {:query, query})
-        end,
-        nil
-      )
-
-    try do
-      assert [%{type: :template, template: %{key: "overview"}}] = Dashboards.entries()
-      assert Dashboards.list_dashboards() == []
-
-      for id <- [1, 9_223_372_036_854_775_807, 9_223_372_036_854_775_808, "1", nil, -1] do
-        assert Dashboards.get_dashboard(id) == nil
-      end
-
-      assert Dashboards.widgets() != []
-      assert {:ok, _} = Dashboards.validate_layout([item("due", "S", 1, 1)])
-    after
-      :telemetry.detach(handler)
-    end
-
-    queries = drain_queries([])
-    assert queries != []
-
-    for query <- queries do
-      assert query =~ ~r/^\s*SELECT\b/i, "a read sent #{inspect(query)}"
-    end
-
-    assert entries() == []
-  end
-
-  defp drain_queries(acc) do
-    receive do
-      {:query, query} -> drain_queries([query | acc])
-    after
-      0 -> Enum.reverse(acc)
-    end
   end
 end
