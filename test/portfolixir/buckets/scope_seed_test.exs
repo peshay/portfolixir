@@ -14,9 +14,9 @@ defmodule Portfolixir.Buckets.ScopeSeedTest do
   move them into a seeded case at 20260712130000 (`Portfolixir.SeededUpgrade`)
   instead of changing `ScopeSeed`, whose moduledoc says why it never changes.
   """
-  # group: :settings -- the dismissed notice is one row for the instance, which
+  # group: :dashboards -- the dismissed notice is one row for the instance, which
   # a sandboxed test holds until it ends (see view_scope_test.exs).
-  use Portfolixir.DataCase, async: true, group: :settings
+  use Portfolixir.DataCase, async: true, group: :dashboards
 
   import Portfolixir.DatabaseProbe, only: [entries_since: 1, journal_mark: 0]
 

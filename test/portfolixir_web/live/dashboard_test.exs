@@ -3,8 +3,8 @@ defmodule PortfolixirWeb.DashboardTest do
   # holds across its widgets: waiting, nothing to say, the default view, the
   # privacy mode, the language. What one widget draws is the widget's own
   # test; the page's frame, its order and its address dashboard_page_test.exs.
-  # group: :dashboards -- a test here stores a dashboard, and a create takes
-  # the count lock (`Portfolixir.LockTable` row 30).
+  # group: :dashboards -- a test here stores the default view, one row for the
+  # instance (`Portfolixir.LockTable` row 27).
   use PortfolixirWeb.ConnCase, async: true, group: :dashboards
 
   import Phoenix.ConnTest, only: [get: 2, html_response: 2]
