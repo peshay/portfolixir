@@ -56,6 +56,8 @@ defmodule PortfolixirWeb.ApiV1AllocationTest do
   #
   # Acceptance criteria:
   # - Every weight and value is a Decimal string.
+  # - A row carries the id of its category, a position that of its security: a
+  #   target is written back by id, and two categories can share a name.
   # - `target_source` is "own", "children" for a blank parent, "positions" or
   #   null; `child_target_sum` is null without a target below the row.
   # - A row without a target serves `has_target` false and null for its drift
@@ -73,7 +75,7 @@ defmodule PortfolixirWeb.ApiV1AllocationTest do
     [one, two] = for name <- ["One", "Two"], do: category!(tree, name, parent_id: satellite.id)
 
     # 1000 in all, so no cash is left.
-    hold!(world, core, "600")
+    fund_core = hold!(world, core, "600")
     hold!(world, one, "200")
     fund_two = hold!(world, two, "100")
     hold!(world, loose, "100")
@@ -97,7 +99,12 @@ defmodule PortfolixirWeb.ApiV1AllocationTest do
              ["Loose", nil, false, "0", nil, "100", "0.1", nil, nil, nil]
            ]
 
+    assert fields(data["categories"], ["category_id"]) ==
+             Enum.map([core, satellite, one, two, rest, loose], &[&1.id])
+
     [core_row, _satellite, _one, _two, _rest, loose_row] = data["categories"]
+
+    assert fields(core_row["positions"], ["security_id"]) == [[fund_core.id], [worthless.id]]
 
     assert fields(core_row["positions"], @position) == [
              ["Core fund", "10", "600", "60", "1"],
