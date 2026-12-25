@@ -101,7 +101,6 @@ async function openMenu(page, kebab, menu) {
 // expects the focus on the kebab that opened the menu.
 async function dialogReturnsFocus(page, spec, close, width) {
   const label = spec.name + " (" + close + ", " + width + " px)";
-  await connected(page, spec.url);
   const kebab = await visibleId(page, spec.kebabs);
   if (!kebab) {
     errors.push(label + ": no visible kebab among " + spec.kebabs.join(", "));
@@ -252,12 +251,18 @@ async function run() {
         locale: "de-DE"
       });
       const page = await context.newPage();
+      const before = errors.length;
       // The row menu's Delete asks first (data-confirm): yes.
       page.on("dialog", (dialog) => dialog.accept());
       await menuKeys(page, width);
+      // One page answers for all its dialogs, opened anew after a failure.
+      let clean = errors.length === before;
       for (const spec of DIALOGS) {
         for (const close of spec.closes) {
+          const failures = errors.length;
+          if (!clean || page.url() !== base + spec.url) await connected(page, spec.url);
           await dialogReturnsFocus(page, spec, close, width);
+          clean = errors.length === failures;
         }
       }
       if (width === 1200) {
