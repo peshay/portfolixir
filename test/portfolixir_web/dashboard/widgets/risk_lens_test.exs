@@ -15,36 +15,63 @@ defmodule PortfolixirWeb.Dashboard.Widgets.RiskLensTest do
   alias PortfolixirWeb.Dashboard.Widget
   alias PortfolixirWeb.Dashboard.Widgets.RiskLens
 
-  # A metric as the read gives it: its figure, `nil` where it is undefined, or
-  # `{had, needed}` observations where the read refuses it.
-  defp metric({had, needed}),
+  # A metric as the read gives it over a year: its figure, `nil` where it is
+  # undefined, or `{had, needed}` observations where the read refuses it. A
+  # drawdown's figure comes with the days of its peak, trough and recovery.
+  defp metric(value, fields \\ [])
+
+  defp metric({had, needed}, _fields),
     do: %{value: nil, insufficient_data: true, observations: had, required: needed}
 
-  defp metric(value) do
+  defp metric(value, fields) do
+    Map.merge(
+      %{
+        value: value && Decimal.new(value),
+        insufficient_data: false,
+        observations: 365,
+        required: 20,
+        risk_free_rate: Decimal.new("0"),
+        peak_date: nil,
+        trough_date: nil,
+        recovery_date: nil
+      },
+      Map.new(fields)
+    )
+  end
+
+  defp fall(value, peak, trough, recovery),
+    do: metric(value, peak_date: peak, trough_date: trough, recovery_date: recovery)
+
+  defp pair(a, b, value, observations) do
     %{
+      security_id_a: a,
+      security_id_b: b,
       value: value && Decimal.new(value),
-      insufficient_data: false,
-      observations: 365,
-      required: 20,
-      risk_free_rate: Decimal.new("0"),
-      peak_date: ~D[2026-01-05],
-      trough_date: ~D[2026-02-05],
-      recovery_date: nil
+      observations: observations,
+      required: 60
     }
   end
 
-  defp risk(volatility, drawdown, risk_adjusted, changes \\ %{}) do
+  # The read with the metrics named, every other one refused, and the parts of
+  # it that a case changes.
+  defp risk(metrics, changes \\ %{}) do
+    figures =
+      Map.new([:volatility, :max_drawdown, :risk_adjusted_return], fn name ->
+        {name, %{"365d" => metrics[name] || metric({0, 20})}}
+      end)
+
+    correlations = %{
+      pairs: metrics[:pairs] || [],
+      excluded: metrics[:excluded] || [],
+      leading_names: 0
+    }
+
     Map.merge(
       %{
         base_currency: "EUR",
         top_holdings: [],
         hhi: %{value: Decimal.new("0"), band: "low"},
-        metrics: %{
-          volatility: %{"365d" => metric(volatility)},
-          max_drawdown: %{"365d" => metric(drawdown)},
-          risk_adjusted_return: %{"365d" => metric(risk_adjusted)},
-          correlations: %{pairs: [], excluded: [], leading_names: 0}
-        }
+        metrics: Map.put(figures, :correlations, correlations)
       },
       changes
     )
@@ -59,6 +86,67 @@ defmodule PortfolixirWeb.Dashboard.Widgets.RiskLensTest do
 
   defp key_figures(risk), do: draw(&RiskLens.key_figures_widget/1, "key_figures", "M", risk)
 
+  # User story (FR-40, ADR-0047 §3 and §5; #1343):
+  # As the operator reading the portfolio's metrics,
+  # I want each card to say its figure with what it rests on, or why it has
+  # none,
+  # so that I tell a figure from a refusal, and am never told of a fall that
+  # did not happen.
+  #
+  # Acceptance criteria:
+  # - A metric below its minimum is refused: "not computable", with what it
+  #   had and what it needed — never a dash and never a number.
+  # - A risk-adjusted return over a volatility of 0 is undefined, a different
+  #   statement from "short of data".
+  # - A drawdown of exactly 0 names no day; a real one that reads 0.0 keeps
+  #   its days (the rule is the value, not the rounding); one that climbed
+  #   back names the day.
+  # - The correlations' card shows the highest pair computed, else what the
+  #   best covered pair had, else that there are fewer than two names.
+  test "a metric's card says its figure, or why it has none" do
+    {peak, trough, back} = {~D[2026-01-05], ~D[2026-02-05], ~D[2026-03-05]}
+
+    for {name, card, metrics, state, figure, line} <- [
+          # {name, card, what the read says, state, figure, line under it}
+          {"a volatility", "volatility", %{volatility: metric("0.1234")}, :computed, "12.3 %",
+           "1 year · 365 observations · min. 20"},
+          {"a volatility over six days", "volatility", %{volatility: metric({6, 20})}, :refused,
+           "not computable", "6 of 20 observations"},
+          {"no fall", "max-drawdown", %{max_drawdown: metric("0")}, :computed, "0.0 %",
+           "no decline in the period"},
+          {"a fall that reads zero", "max-drawdown",
+           %{max_drawdown: fall("-0.00004", peak, trough, back)}, :computed, "0.0 %",
+           "2026-01-05 → 2026-02-05 · recovered 2026-03-05"},
+          {"a fall made good", "max-drawdown", %{max_drawdown: fall("-0.1", peak, trough, back)},
+           :computed, "-10.0 %", "2026-01-05 → 2026-02-05 · recovered 2026-03-05"},
+          {"a fall not made good", "max-drawdown",
+           %{max_drawdown: fall("-0.1", peak, trough, nil)}, :computed, "-10.0 %",
+           "2026-01-05 → 2026-02-05 · not recovered"},
+          {"a return per unit of risk", "risk-adjusted-return",
+           %{risk_adjusted_return: metric("0.847", risk_free_rate: Decimal.new("0.025"))},
+           :computed, "0.85", "risk-free rate 2.50 % · return per unit of risk"},
+          {"a return over no volatility", "risk-adjusted-return",
+           %{risk_adjusted_return: metric(nil)}, :computed, "undefined — volatility is 0", nil},
+          {"a return over six days", "risk-adjusted-return",
+           %{risk_adjusted_return: metric({6, 20})}, :refused, "not computable",
+           "6 of 20 observations"},
+          {"the highest pair", "correlations",
+           %{pairs: [pair(1, 2, "0.42", 250), pair(1, 3, nil, 260), pair(2, 3, "-0.7", 250)]},
+           :computed, "0.42", "highest of 2 pairs · 1 year"},
+          {"no pair computed", "correlations",
+           %{pairs: [pair(1, 2, nil, 12), pair(1, 3, nil, 42)]}, :refused, "not computable",
+           "42 of 60 observations"},
+          {"one name", "correlations", %{}, :refused, "not computable", "fewer than two names"}
+        ] do
+      html = render_component(&RiskLens.metrics/1, risk: risk(metrics))
+      root = "[data-role='risk-metric-#{card}']"
+      state_shown = if attribute(html, root, "data-refused"), do: :refused, else: :computed
+
+      assert {name, state_shown, text(html, root <> " strong"),
+              List.first(texts(html, root <> " .stat__sub"))} == {name, state, figure, line}
+    end
+  end
+
   # User story (#1149):
   # As the operator reading the Risk tab or „Kennzahlen des Portfolios“,
   # I want a maximum drawdown in the tone of the figure it prints,
@@ -72,7 +160,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.RiskLensTest do
           {"0", "0.0", ["is-flat"], []},
           {"-0.124", "-12.4", ["is-negative"], ["is-negative"]}
         ] do
-      risk = risk({0, 20}, drawdown, {0, 20})
+      risk = risk(%{max_drawdown: metric(drawdown)})
       html = render_component(&RiskLens.metrics/1, risk: risk)
       assert {drawdown, text(html, card), classes(html, card)} == {drawdown, printed, tone}
 
@@ -114,7 +202,12 @@ defmodule PortfolixirWeb.Dashboard.Widgets.RiskLensTest do
 
     wrong =
       for {name, {volatility, drawdown, risk_adjusted}, {figure, lacks, fall, ratio}} <- rows,
-          page = key_figures(risk(volatility, drawdown, risk_adjusted)),
+          read = %{
+            volatility: metric(volatility),
+            max_drawdown: metric(drawdown),
+            risk_adjusted_return: metric(risk_adjusted)
+          },
+          page = key_figures(risk(read)),
           drawn =
             {text(page, "[data-slot='figure']"), text(page, "[data-slot='line']"),
              companion.(page, "risk-m-max-drawdown"),
@@ -140,7 +233,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.RiskLensTest do
           {"2005.6", "moderate", "2,006", "left: 20.1%"},
           {"10000", "concentrated", "10,000", "left: 100.0%"}
         ] do
-      risk = risk("0", "0", nil, %{hhi: %{value: Decimal.new(value), band: band}})
+      risk = risk(%{}, %{hhi: %{value: Decimal.new(value), band: band}})
       [row, s] = for size <- ~w(row S), do: concentration(size, risk)
 
       assert {band, text(row, "[data-role='risk-hhi'] strong")} == {band, "#{printed} #{band}"}
@@ -191,7 +284,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.RiskLensTest do
         &RiskLens.top_holdings_widget/1,
         "top_holdings",
         "row",
-        risk("0", "0", nil, %{top_holdings: holdings})
+        risk(%{}, %{top_holdings: holdings})
       )
 
     drawn =
@@ -217,30 +310,31 @@ defmodule PortfolixirWeb.Dashboard.Widgets.RiskLensTest do
   # Acceptance criteria:
   # - The pairs stand in the read's order, each named by its two securities
   #   and led by its coefficient to two places, or by „not computable“;
-  #   „Observations“ reads those the pair had of those it needs.
+  #   „Observations“ reads those the pair had of those it needs. A stored
+  #   rate that no figure can carry leaves a pair without a coefficient over
+  #   enough closes.
   # - A name left out for want of an exchange rate is named.
   test "each pair leads with its coefficient or says it has none" do
-    names = %{1 => "Nordic Grid AB", 2 => "Helios Solar SE", 3 => "Fjord Freight ASA"}
-
-    pair = fn a, b, value, observations ->
-      %{
-        security_id_a: a,
-        security_id_b: b,
-        value: value && Decimal.new(value),
-        observations: observations,
-        required: 60
-      }
-    end
+    names = %{
+      1 => "Nordic Grid AB",
+      2 => "Helios Solar SE",
+      3 => "Fjord Freight ASA",
+      4 => "Kestrel Industrial Group NV"
+    }
 
     risk =
-      risk("0", "0", nil, %{
-        top_holdings: for({id, name} <- names, do: %{security_id: id, security_name: name})
-      })
-      |> put_in([:metrics, :correlations], %{
-        pairs: [pair.(1, 2, "-0.4261", 69), pair.(2, 3, nil, 4), pair.(1, 3, "0.7", 60)],
-        excluded: [%{security_id: 3}],
-        leading_names: 3
-      })
+      risk(
+        %{
+          pairs: [
+            pair(1, 2, "-0.4261", 69),
+            pair(2, 3, nil, 4),
+            pair(1, 3, "0.7", 60),
+            pair(1, 4, nil, 365)
+          ],
+          excluded: [%{security_id: 3}]
+        },
+        %{top_holdings: for({id, name} <- names, do: %{security_id: id, security_name: name})}
+      )
 
     page =
       draw(&RiskLens.asset_class_limits_widget/1, "asset_class_limits", "row", risk)
@@ -253,7 +347,9 @@ defmodule PortfolixirWeb.Dashboard.Widgets.RiskLensTest do
              {"Nordic Grid AB · Helios Solar SE", "-0.43", [{"Observations", "69 / 60"}]},
              {"Helios Solar SE · Fjord Freight ASA", "not computable",
               [{"Observations", "4 / 60"}]},
-             {"Nordic Grid AB · Fjord Freight ASA", "0.70", [{"Observations", "60 / 60"}]}
+             {"Nordic Grid AB · Fjord Freight ASA", "0.70", [{"Observations", "60 / 60"}]},
+             {"Nordic Grid AB · Kestrel Industrial Group NV", "not computable",
+              [{"Observations", "365 / 60"}]}
            ]
 
     assert "Left out, no stored exchange-rate path: Fjord Freight ASA" in texts(page, "p.hint")
