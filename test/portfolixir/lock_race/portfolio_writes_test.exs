@@ -25,7 +25,8 @@ defmodule Portfolixir.LockRace.PortfolioWritesTest do
       portfolio!: 1,
       put_targets!: 2,
       tree!: 1,
-      unique: 1
+      unique: 1,
+      view!: 2
     ]
 
   alias Portfolixir.Actor
@@ -58,6 +59,10 @@ defmodule Portfolixir.LockRace.PortfolioWritesTest do
     error in ExUnit.AssertionError ->
       reraise ExUnit.AssertionError, [message: "#{row}: #{error.message}"], __STACKTRACE__
   end
+
+  # What a writer answered: a refusal as it is, anything written as `:ok`.
+  defp verdict({:ok, _written}), do: :ok
+  defp verdict(answer), do: answer
 
   # User story (E25 S6, G10):
   # As the operator and the agent tagging the same account at the same time,
@@ -110,6 +115,51 @@ defmodule Portfolixir.LockRace.PortfolioWritesTest do
     end
   end
 
+  # User story (E25 S6, #891):
+  # As the operator deleting a bucket while the agent writes a set that
+  # names it,
+  # I want the delete to hold every owner of the bucket before the bucket
+  # itself, the order the set's writer takes them in,
+  # so that the later of the two sees what the earlier one left, and neither
+  # is aborted by a deadlock.
+  #
+  # Acceptance criteria:
+  # - The delete first: the write waits, and is refused for the bucket that
+  #   is gone.
+  # - The write first: the delete waits, and takes the bucket out of the set
+  #   just written.
+  test "a bucket's delete and the write of a set that names it take turns", %{db: db} do
+    world = base_world(name: "Bucket Delete Race")
+    view = view!("Race View", [])
+    kept = bucket!("Kept").id
+    delete = &(owner() |> Buckets.delete_bucket(&1) |> verdict())
+
+    included = fn ->
+      {:ok, %{include: ids}} = Buckets.view_filter(view.id)
+      ids
+    end
+
+    for {row, write, read} <- [
+          {"a depot", &Buckets.set_depot_default_buckets(owner(), world.depot, &1),
+           fn -> Buckets.depot_default_bucket_ids(world.depot.id) end},
+          {"a cash account", &Buckets.set_cash_account_buckets(owner(), world.cash, &1),
+           fn -> Buckets.cash_account_bucket_ids(world.cash.id) end},
+          {"a view", &Buckets.set_view_buckets(owner(), view, &1, []), included}
+        ] do
+      [one, two] = for _ <- 1..2, do: bucket!(unique("Doomed"))
+
+      :ok = write.([one.id])
+      delete_one = fn -> delete.(one) end
+      answers = race!(db, "#{row}, deleted first", delete_one, fn -> write.([kept, one.id]) end)
+      assert {row, answers, read.()} == {row, {:ok, {:error, :bucket_ids}}, []}
+
+      :ok = write.([two.id])
+      delete_two = fn -> delete.(two) end
+      answers = race!(db, "#{row}, written first", fn -> write.([kept, two.id]) end, delete_two)
+      assert {row, answers, read.()} == {row, {:ok, :ok}, [kept]}
+    end
+  end
+
   # User story (#919):
   # As the agent writing a position override while the operator deletes the
   # position's security,
@@ -118,25 +168,31 @@ defmodule Portfolixir.LockRace.PortfolioWritesTest do
   # #954),
   # so that the race ends in a refusal, never a constraint error or a
   # deadlock.
+  #
+  # Acceptance criteria:
+  # - A security with an override: its delete holds the depot, and the write
+  #   waits there.
+  # - One without: its delete holds the security alone, and the write waits
+  #   on the security.
+  # - Either way the write finds the security gone and stores nothing.
   test "an override's write waits for the delete of its security, then finds none", %{db: db} do
     world = base_world(name: "Override Race")
-    security = create_security!(name: "Kestrel Race Group NV", ticker: nil)
     bucket = bucket!("Held").id
-    override = &Buckets.set_position_override(owner(), world.depot, security, &1)
-    # The delete holds the depot for the override that goes with the security.
-    :ok = override.([])
 
-    {deleted, written} =
-      race!(
-        db,
-        "the delete, then the write",
-        fn -> Catalog.delete_security(owner(), security) end,
-        fn -> override.([bucket]) end
-      )
+    for {row, stored, pause_after?} <- [
+          {"met at the depot", [[]], &LockRace.lock?/1},
+          {"met at the security", [], LockRace.locks?("securities")}
+        ] do
+      security = create_security!(name: "Kestrel Race Group NV", ticker: nil)
+      override = &Buckets.set_position_override(owner(), world.depot, security, &1)
+      for set <- stored, do: :ok = override.(set)
+      delete = fn -> Catalog.delete_security(owner(), security) end
 
-    assert {:ok, _security} = deleted
-    assert written == {:error, :not_found}
-    assert Buckets.position_override(world.depot.id, security.id) == :inherit
+      {deleted, written} = race!(db, row, delete, fn -> override.([bucket]) end, pause_after?)
+
+      assert {row, verdict(deleted), written} == {row, :ok, {:error, :not_found}}
+      assert {row, Buckets.position_override(world.depot.id, security.id)} == {row, :inherit}
+    end
   end
 
   # A tree whose active plan holds Core at 50 % and one position of it at
@@ -168,10 +224,6 @@ defmodule Portfolixir.LockRace.PortfolioWritesTest do
       {plan.name, {plan.status, for(row <- own ++ positions, do: digits(row.target_weight))}}
     end
   end
-
-  # What a writer answered: a refusal as it is, anything written as `:ok`.
-  defp verdict({:ok, _written}), do: :ok
-  defp verdict(answer), do: answer
 
   # User story (review of the γ6 range, S1, #1187):
   # As the agent writing into the active plan version while the operator
