@@ -319,7 +319,7 @@ defmodule PortfolixirWeb.UnconvertibleTradeLiveTest do
   test "the Trades tab keeps the trade as a row and names the booking and its remedy",
        %{conn: conn, world: world} do
     fund = dollar_share!("Dollar Fund")
-    for %{buys: buys, sale: sale} <- @trades, do: trade!(world, fund, buys, sale)
+    for trade <- @trades, do: trade!(world, fund, trade.buys, trade.sale)
 
     page = "/securities/#{fund.id}?tab=trades"
     english = conn |> open(page) |> document()
@@ -328,9 +328,10 @@ defmodule PortfolixirWeb.UnconvertibleTradeLiveTest do
     rows = Floki.find(english, "#detail-closed-trades-table tbody tr")
     assert length(rows) == length(@trades)
 
-    for {row, %{name: name, title: title, heard: heard}} <- Enum.zip(rows, @trades) do
+    for {row, trade} <- Enum.zip(rows, @trades) do
       dashes = reasons(row, "td[data-role=trade-unconvertible]")
-      assert {name, dashes} == {name, List.duplicate({title, "— " <> heard}, 4)}
+      said = {trade.title, "— " <> trade.heard}
+      assert {trade.name, dashes} == {trade.name, List.duplicate(said, 4)}
     end
 
     dash = "— not convertible, a buy in EUR with no figure in USD"

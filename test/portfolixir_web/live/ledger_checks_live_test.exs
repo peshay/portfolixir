@@ -282,7 +282,8 @@ defmodule PortfolixirWeb.LedgerChecksLiveTest do
     bookings!(world)
     view = open(conn, "/")
 
-    for %{check: check, role: role, severity: severity} = row <- @checks do
+    for row <- @checks do
+      %{check: check, role: role, severity: severity} = row
       finding = "#dashboard-dq-line li.is-#{severity} a[data-role='#{role}']"
       assert {check, texts(view, finding)} == {check, [row.finding]}
       assert has_element?(view, finding <> "[href='/transactions?dq=#{check}']"), check
@@ -322,8 +323,8 @@ defmodule PortfolixirWeb.LedgerChecksLiveTest do
       for tag <- ["tr", "li"] do
         assert {tag, shown(history, tag)} == {tag, ids(bookings)}
 
-        for %{id: id} = booking <- bookings do
-          line = "#{tag}[data-transaction='#{id}'] [data-role='dq-figure']"
+        for booking <- bookings do
+          line = "#{tag}[data-transaction='#{booking.id}'] [data-role='dq-figure']"
           assert {tag, texts(history, line)} == {tag, second_line(check, booking)}
         end
       end
@@ -405,8 +406,8 @@ defmodule PortfolixirWeb.LedgerChecksLiveTest do
     view = open(conn, "/")
     assert has_element?(view, "#dashboard-dq-line a[data-role='dq-quotes']")
 
-    for %{role: role} <- @checks,
-        do: refute(has_element?(view, "#dashboard-dq-line [data-role='#{role}']"), role)
+    for row <- @checks,
+        do: refute(has_element?(view, "#dashboard-dq-line [data-role='#{row.role}']"), row.check)
 
     cleared = open(conn, "/transactions?dq=cash_mismatch")
     assert shown(cleared, "tr") == []
