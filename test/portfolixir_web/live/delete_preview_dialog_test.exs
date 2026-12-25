@@ -204,6 +204,26 @@ defmodule PortfolixirWeb.DeletePreviewDialogTest do
     end
   end
 
+  # User story (V4, #894; board 04, "the confirm holds to the list it showed"):
+  # As the operator whose confirm came after the subject had changed,
+  # I want the dialog to say that nothing was deleted and that it now shows
+  # the new state,
+  # so that I read the list again before I confirm.
+  test "a dialog confirmed too late says that nothing was deleted" do
+    for {locale, note} <- [
+          {"en",
+           "What the delete removes changed while this dialog was open. Nothing was deleted; the dialog now shows the new state."},
+          {"de",
+           "Was das Löschen entfernt, hat sich geändert, während dieser Dialog offen war. Nichts wurde gelöscht; der Dialog zeigt jetzt den neuen Stand."}
+        ] do
+      late = drawn(:category, locale, removed: counts(categories: 1), changed?: true)
+      assert text(late, "[data-role='delete-preview-changed'] .data-note__body") == note
+
+      asked = drawn(:category, locale, removed: counts(categories: 1))
+      assert texts(asked, "[data-role='delete-preview-changed']", []) == [], locale
+    end
+  end
+
   defp counts(removed), do: Map.new(removed, fn {of, count} -> {of, %{count: count}} end)
 
   defp always_said("en"),

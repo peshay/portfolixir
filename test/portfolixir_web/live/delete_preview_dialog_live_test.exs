@@ -271,6 +271,9 @@ defmodule PortfolixirWeb.DeletePreviewDialogLiveTest do
     assert Classifications.get_category(root.id)
 
     assert view |> ask_tree() |> refusal() == [growth]
+    confirmed = %{"kind" => "classification", "id" => "#{tree.id}"}
+    render_click(view, "confirm_delete_preview", confirmed)
+    settle(view)
     assert Classifications.get_classification(tree.id)
 
     {:ok, buckets, _html} = live(conn, "/buckets")
