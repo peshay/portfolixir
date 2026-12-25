@@ -413,7 +413,8 @@ defmodule PortfolixirWeb.Api.V1.CrashControllerTest do
 
     assert Crashes.list_windows().unmatched_names == []
 
-    # Newest first; the owner's own name and settings are the fixture's.
+    # Sorted by kind and operation; the owner's own name and settings are the
+    # fixture's.
     assert [actor_type: :api_token_rw]
            |> Journal.list_entries()
            |> Enum.map(&{&1.resource_type, &1.operation})

@@ -86,8 +86,9 @@ defmodule PortfolixirWeb.TransactionKindLabelTest do
            end) == "Balance snapshot"
   end
 
-  # The one set with a fallback (#785): an import can carry a code from
-  # outside it, which reads as words, never as the stored value.
+  # A set with a fallback (#785), as the feeds have (catalog/feeds_test.exs):
+  # an import can carry a code from outside it, which reads as words, never as
+  # the stored value.
   test "an asset-class code never reads as its slug" do
     Gettext.put_locale(PortfolixirWeb.Gettext, "en")
 
