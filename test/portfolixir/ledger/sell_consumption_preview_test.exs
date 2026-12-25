@@ -11,12 +11,14 @@ defmodule Portfolixir.Ledger.SellConsumptionPreviewTest do
     only: [
       account_trade!: 5,
       base_world: 0,
+      base_world: 1,
       buy!: 3,
       create_security!: 0,
       create_security!: 1,
       cross_trade!: 3,
       put_quote!: 3,
       put_rate!: 3,
+      sell!: 3,
       split_row!: 4
     ]
 
@@ -116,6 +118,39 @@ defmodule Portfolixir.Ledger.SellConsumptionPreviewTest do
       assert_decimal(preview.total_gross_gain, gain, sold_at)
       assert_decimal(preview.shortfall, "0", sold_at)
     end
+  end
+
+  # User story (security review 2026-10-12, K09; the queue is the security's
+  # across portfolios, ADR-0015's amendment of 2026-10-09):
+  # As the operator holding one security in two portfolios,
+  # I want a planned sale to take the shares a split left me, whatever portfolio
+  # they were bought in,
+  # so that the preview, the trade it becomes and the holdings tell one story.
+  #
+  # Acceptance criteria (each portfolio buys 10 at 100, the second sells its 10
+  # at 110, which takes the first's older lot; then a 2:1 split in the first
+  # alone):
+  # - A sale of the first's 20 at 55 has no shortfall and gains 100; booked, it
+  #   realizes the same 100 after the second's 100, and no share is left.
+  test "a planned sale takes the shares every portfolio's bookings left", %{world: world} do
+    fund = create_security!()
+    second = base_world(name: "Second")
+    buy!(world, fund, quantity: "10", price: "100", date: ~D[2026-02-02])
+    buy!(second, fund, quantity: "10", price: "100", date: ~D[2026-02-03])
+    sell!(second, fund, quantity: "10", price: "110", date: ~D[2026-02-04])
+    split_row!(world.portfolio, fund, ~D[2026-03-02], {2, 1})
+
+    preview = preview(fund, "20", price("55"))
+    assert_decimal(preview.shortfall, "0")
+    assert_decimal(preview.total_gross_gain, "100")
+
+    sell!(world, fund, quantity: "20", price: "55", date: ~D[2026-03-05])
+    trades = Ledger.list_trades_for_security(fund.id)
+    assert {trades.open_lots, trades.orphan_sells} == {[], []}
+    assert [first, last] = trades.closed_trades
+    assert_decimal(first.realized_pnl_abs, "100")
+    assert_decimal(last.realized_pnl_abs, "100")
+    assert Ledger.holdings_for_security(fund.id) == []
   end
 
   # User story (#620, #569; ADR-0033; ADR-0007: the rate on or before a day):

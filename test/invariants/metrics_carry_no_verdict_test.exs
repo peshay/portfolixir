@@ -188,8 +188,7 @@ defmodule Portfolixir.Invariants.MetricsCarryNoVerdictTest do
   }
 
   # The reads of bookings only an older version could store. They answer no row
-  # here; api_v1_ledger_data_quality_test and
-  # api_v1_cross_currency_transfer_test pin a row of each key by key.
+  # here; api_v1_ledger_data_quality_test pins a row of each key by key.
   @rowless ~w(/splits/incomplete /transactions/cash_mismatch
               /transactions/cross_currency_transfer /transactions/rate_only)
 
@@ -654,8 +653,8 @@ defmodule Portfolixir.Invariants.MetricsCarryNoVerdictTest do
     payloads
   end
 
-  # Both forms over a day and over a year; movers_attack_test.exs walks every
-  # window of the read behind them.
+  # Both forms over a day and over a year; movers_test.exs walks every window of
+  # the read behind them.
   defp payloads(:movers) do
     today = Clock.today()
     world = base_world()

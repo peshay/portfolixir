@@ -3,7 +3,7 @@ defmodule PortfolixirWeb.ConnCase do
   Case template for controller and LiveView tests (SQL sandbox), and the JSON
   API as its client asks it.
 
-  The three API functions are imported where a test asks the API, also from a
+  The API functions are imported where a test asks the API, also from a
   domain test: `import PortfolixirWeb.ConnCase, only: [api_data: 1]`.
   """
   use ExUnit.CaseTemplate
@@ -52,6 +52,20 @@ defmodule PortfolixirWeb.ConnCase do
   @spec api_request(:post | :put | :patch | :delete, String.t(), term()) :: Plug.Conn.t()
   def api_request(method, path, body \\ %{}) when method in [:post, :put, :patch, :delete],
     do: dispatch(api_conn(), @endpoint, method, path, Jason.encode!(body))
+
+  @doc """
+  Sends `body` like `api_request/3` to a write that must refuse it: the
+  `errors` of a 422. A call that answers another status is named.
+  """
+  @spec api_refused!(:post | :put | :patch | :delete, String.t(), term()) :: map()
+  def api_refused!(method, path, body) do
+    conn = api_request(method, path, body)
+
+    assert conn.status == 422,
+           "#{method} #{path} #{inspect(body)}: #{conn.status} #{conn.resp_body}"
+
+    conn |> json_response(422) |> Map.fetch!("errors")
+  end
 
   @doc "Reads `path` with the test's token: the `data` of an answer that must be 200."
   @spec api_data(String.t(), map() | keyword()) :: term()

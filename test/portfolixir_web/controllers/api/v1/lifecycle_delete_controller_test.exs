@@ -1,273 +1,206 @@
 defmodule PortfolixirWeb.Api.V1.LifecycleDeleteControllerTest do
-  # ADR-0050 §11 over the API (risk-tier: audit, ADR-0036): the three delete
-  # routes answer a referenced row with 409, naming what references it,
-  # counted, and the remedy with its route; an unreferenced row's memberships
-  # are removed journaled under the API token before the row goes.
+  # DELETE of a cash account, a depot and a security (ADR-0050 §11; risk tier:
+  # audit, ADR-0036). What counts as a reference and which remedy it leaves is
+  # the domain's (test/portfolixir/lifecycle/delete_test.exs).
   use PortfolixirWeb.ConnCase, async: true
+
+  import Portfolixir.WorldFixtures,
+    only: [
+      base_world: 0,
+      bucket!: 1,
+      buy!: 2,
+      cash!: 2,
+      create_security!: 1,
+      day: 1,
+      deposit!: 3,
+      depot!: 3,
+      put_quote!: 3,
+      research_note!: 1,
+      sell!: 2
+    ]
+
+  import PortfolixirWeb.ConnCase, only: [api_request: 2]
 
   alias Portfolixir.Actor
   alias Portfolixir.Buckets
   alias Portfolixir.Catalog
+  alias Portfolixir.Catalog.Quotes
   alias Portfolixir.Journal
-  alias Portfolixir.Knowledge
   alias Portfolixir.Portfolios
   alias Portfolixir.Predictions
-  alias Portfolixir.WorldFixtures
 
-  setup %{conn: conn} do
-    conn =
-      conn
-      |> put_req_header("accept", "application/json")
-      |> put_req_header("authorization", "Bearer test-api-token")
+  # The errors of a delete that is refused for what references the row.
+  defp refused(path),
+    do: :delete |> api_request(path) |> json_response(409) |> Map.fetch!("errors")
 
-    %{conn: conn}
+  defp predict!(security, benchmark, direction) do
+    {:ok, _prediction} =
+      Predictions.create_prediction(Actor.api_token_rw("agent"), %{
+        "security_id" => security.id,
+        "direction" => direction,
+        "probability" => "0.60",
+        "benchmark" => "security:#{benchmark.id}",
+        "resolves_on" => Date.to_iso8601(day(90)),
+        "model" => "example-model-1"
+      })
   end
 
   # User story:
   # As the agent tidying up accounts over the API,
-  # I want a refused delete to tell me what references the account, counted,
-  # and the route of the remedy,
+  # I want a refused delete to tell me what references the account, counted, and
+  # the route of the remedy,
   # so that I merge the account instead of guessing why the delete failed.
   #
   # Acceptance criteria:
-  # - DELETE /api/v1/cash_accounts/:id of an account a transaction or a depot
-  #   references answers 409 with errors.referenced_by (the referencing
-  #   tables, counted), errors.remedy "merge" and errors.remedy_route naming
-  #   GET /api/v1/cash_accounts/:id/merge_preview?target_id=.
+  # - DELETE of a cash account a transaction or a depot references, and of a
+  #   depot a transaction references, answers 409 with the referencing tables
+  #   counted, the remedy "merge" and the route of its preview.
   # - The detail says the same in words, and the account survives.
-  test "a referenced cash account answers 409 with what references it and the merge route",
-       %{conn: conn} do
-    world = WorldFixtures.base_world(cash_name: "Giro")
-    WorldFixtures.deposit!(world, "100", ~D[2026-01-02])
-    id = world.cash.id
+  test "a referenced account answers 409 with what references it and the merge route" do
+    world = base_world()
+    security = create_security!([])
+    deposit!(world, "100", ~D[2026-01-02])
+    cash = "/api/v1/cash_accounts/#{world.cash.id}"
 
-    assert %{"errors" => errors} =
-             conn |> delete("/api/v1/cash_accounts/#{id}") |> json_response(409)
+    assert refused(cash) == %{
+             "referenced_by" => %{"transactions" => 1, "securities_accounts" => 1},
+             "remedy" => "merge",
+             "remedy_route" => "GET #{cash}/merge_preview?target_id=",
+             "detail" =>
+               "cash account is referenced by existing records (1 securities account, " <>
+                 "1 transaction); merge it into the cash account to keep instead, which moves " <>
+                 "what references it: preview the merge with GET #{cash}/merge_preview?" <>
+                 "target_id=<id of the cash account to keep>"
+           }
 
-    assert errors["referenced_by"] == %{"transactions" => 1, "securities_accounts" => 1}
-    assert errors["remedy"] == "merge"
-    assert errors["remedy_route"] == "GET /api/v1/cash_accounts/#{id}/merge_preview?target_id="
+    buy!(world, security)
+    sell!(world, security)
+    depot = "/api/v1/securities_accounts/#{world.depot.id}"
 
-    assert errors["detail"] =~
-             "cash account is referenced by existing records (1 securities account, 1 transaction)"
+    assert refused(depot) == %{
+             "referenced_by" => %{"transactions" => 2},
+             "remedy" => "merge",
+             "remedy_route" => "GET #{depot}/merge_preview?target_id=",
+             "detail" =>
+               "securities account is referenced by existing records (2 transactions); merge it " <>
+                 "into the securities account to keep instead, which moves what references it: " <>
+                 "preview the merge with GET #{depot}/merge_preview?target_id=<id of the " <>
+                 "securities account to keep>"
+           }
 
-    assert errors["detail"] =~ "merge it into"
-    assert errors["detail"] =~ "GET /api/v1/cash_accounts/#{id}/merge_preview?target_id="
-    assert Portfolios.get_cash_account(id)
+    assert Portfolios.get_cash_account(world.cash.id)
+    assert Portfolios.get_securities_account(world.depot.id)
   end
 
-  # User story:
-  # As the agent tidying up depots over the API,
-  # I want the same answer for a referenced depot,
-  # so that one reading of the 409 serves both kinds of account.
-  #
-  # Acceptance criteria:
-  # - DELETE /api/v1/securities_accounts/:id of a depot a transaction
-  #   references answers 409 with the transactions counted, remedy "merge" and
-  #   the depot's merge preview route.
-  test "a referenced depot answers 409 with what references it and the merge route",
-       %{conn: conn} do
-    world = WorldFixtures.base_world()
-    security = WorldFixtures.create_security!()
-    WorldFixtures.buy!(world, security)
-    WorldFixtures.sell!(world, security)
-    id = world.depot.id
-
-    assert %{"errors" => errors} =
-             conn |> delete("/api/v1/securities_accounts/#{id}") |> json_response(409)
-
-    assert errors["referenced_by"] == %{"transactions" => 2}
-    assert errors["remedy"] == "merge"
-
-    assert errors["remedy_route"] ==
-             "GET /api/v1/securities_accounts/#{id}/merge_preview?target_id="
-
-    assert errors["detail"] =~
-             "securities account is referenced by existing records (2 transactions)"
-
-    assert Portfolios.get_securities_account(id)
-  end
-
-  # User story:
+  # User story (ADR-0055 §2):
   # As the agent removing a duplicate security over the API,
-  # I want the 409 to count what references it and point me at the remedy
-  # that can actually work,
-  # so that I merge a duplicate, and retire a security whose research log
-  # can neither move nor vanish.
+  # I want the 409 to count what references it and point me at the remedy that
+  # can work,
+  # so that I merge a duplicate, and retire a security whose research log or
+  # scored record can neither move nor vanish.
   #
   # Acceptance criteria:
-  # - A security with bookings and quotes answers 409 with both counted,
-  #   remedy "merge" and GET /api/v1/securities/:id/merge_preview?target_id=.
-  # - A security with a research note answers 409 with remedy "retire" and
-  #   PATCH /api/v1/securities/:id as its route, because a merge refuses a
-  #   source with notes (ADR-0050 §9).
-  test "a referenced security answers 409 with the remedy a merge could honour",
-       %{conn: conn} do
-    world = WorldFixtures.base_world()
-    booked = WorldFixtures.create_security!(name: "Booked ETF", ticker: "BKD")
-    WorldFixtures.buy!(world, booked)
-    WorldFixtures.put_quote!(booked, ~D[2026-01-02], "100")
+  # - Bookings and quotes, or one close alone, leave the merge as the remedy and
+  #   its preview as the route.
+  # - A research note, or a prediction about the security or scored against it,
+  #   leaves "retire" and the security's PATCH; the detail says why.
+  # - Every security survives, and the lone close with it.
+  test "a referenced security answers 409 with the remedy that can work" do
+    world = base_world()
+    named = &create_security!(name: &1, ticker: nil)
 
-    assert %{"errors" => errors} =
-             conn |> delete("/api/v1/securities/#{booked.id}") |> json_response(409)
+    booked = named.("Booked ETF")
+    buy!(world, booked)
+    quoted = named.("Quoted ETF")
+    noted = named.("Noted ETF")
+    research_note!(noted)
+    called = named.("Called ETF")
+    index = named.("Index ETF")
 
-    assert errors["referenced_by"] == %{"transactions" => 1, "security_quotes" => 1}
-    assert errors["remedy"] == "merge"
+    for security <- [booked, quoted, index],
+        do: put_quote!(security, ~D[2026-05-16], "43.75")
 
-    assert errors["remedy_route"] ==
-             "GET /api/v1/securities/#{booked.id}/merge_preview?target_id="
+    for direction <- ["outperform", "underperform"], do: predict!(called, index, direction)
 
-    assert errors["detail"] =~
-             "security is referenced by existing records (1 quote, 1 transaction)"
+    # The security; what references it, as counted and in words; the remedy.
+    rows = [
+      {booked, %{"transactions" => 1, "security_quotes" => 1}, "1 quote, 1 transaction", :merge},
+      {quoted, %{"security_quotes" => 1}, "1 quote", :merge},
+      {noted, %{"security_notes" => 1}, "1 research note", :retire},
+      {called, %{"predictions" => 2}, "2 predictions", :retire},
+      {index, %{"predictions" => 2, "security_quotes" => 1}, "2 predictions, 1 quote", :retire}
+    ]
 
-    noted = WorldFixtures.create_security!(name: "Noted ETF", ticker: "NTD")
+    for {%{id: id, name: name}, referenced_by, counted, remedy} <- rows do
+      path = "/api/v1/securities/#{id}"
 
-    {:ok, _note} =
-      Knowledge.append_note(Actor.owner_ui(), %{
-        security_id: noted.id,
-        author: "agent",
-        kind: "evidence",
-        body: "a dated finding",
-        source_quality: "primary",
-        as_of: ~D[2026-08-01]
-      })
+      {route, sentence} =
+        case remedy do
+          :merge ->
+            {"GET #{path}/merge_preview?target_id=",
+             "merge it into the security to keep instead, which moves what references it: " <>
+               "preview the merge with GET #{path}/merge_preview?target_id=<id of the security " <>
+               "to keep>"}
 
-    assert %{"errors" => errors} =
-             conn |> delete("/api/v1/securities/#{noted.id}") |> json_response(409)
+          :retire ->
+            {"PATCH #{path}",
+             "research notes, policy-rule versions and predictions can neither move nor " <>
+               "vanish, so the security cannot be merged away: retire it instead with PATCH " <>
+               ~s(#{path} and {"security": {"is_retired": true}})}
+        end
 
-    assert errors["referenced_by"] == %{"security_notes" => 1}
-    assert errors["remedy"] == "retire"
-    assert errors["remedy_route"] == "PATCH /api/v1/securities/#{noted.id}"
-    assert errors["detail"] =~ "retire it instead"
-    assert Catalog.get_security(booked.id)
-    assert Catalog.get_security(noted.id)
-  end
+      assert {name, refused(path)} ==
+               {name,
+                %{
+                  "referenced_by" => referenced_by,
+                  "remedy" => to_string(remedy),
+                  "remedy_route" => route,
+                  "detail" =>
+                    "security is referenced by existing records (#{counted}); " <> sentence
+                }}
 
-  # User story (ADR-0055 §2; Sprint 25 plan, F1):
-  # As the agent deleting a security over the API,
-  # I want a security my predictions name refused with a 409 that names
-  # them, counted, whether a call is about it or scored against it,
-  # so that I learn the scored record can neither move nor vanish, and
-  # retire the security instead.
-  #
-  # Acceptance criteria:
-  # - A security a prediction is about, and a benchmark security a
-  #   prediction is scored against, each answer 409 with referenced_by
-  #   {"predictions": n}, remedy "retire" and PATCH /api/v1/securities/:id.
-  # - The detail names the predictions in words and says why a merge
-  #   cannot carry them; both securities survive.
-  test "a security a prediction names answers 409 naming the predictions", %{conn: conn} do
-    called = WorldFixtures.create_security!(name: "Called ETF", ticker: "CLD")
-
-    {:ok, index} =
-      Catalog.create_security(Actor.owner_ui(), %{
-        name: "Index ETF",
-        currency_code: "EUR",
-        is_benchmark: true
-      })
-
-    WorldFixtures.put_quote!(index, ~D[2026-01-02], "100")
-
-    for direction <- ["outperform", "underperform"] do
-      {:ok, _prediction} =
-        Predictions.create_prediction(Actor.api_token_rw("agent"), %{
-          "security_id" => called.id,
-          "direction" => direction,
-          "probability" => "0.60",
-          "benchmark" => "security:#{index.id}",
-          "resolves_on" => Date.to_iso8601(Date.add(Date.utc_today(), 90)),
-          "model" => "example-model-1"
-        })
+      assert Catalog.get_security(id), name
     end
 
-    # Since Sprint 29 B1 (#1416) a benchmark security needs a stored quote,
-    # which the index's refusal counts beside the predictions.
-    for {security, referenced_by, counted} <- [
-          {called, %{"predictions" => 2}, "2 predictions"},
-          {index, %{"predictions" => 2, "security_quotes" => 1}, "2 predictions, 1 quote"}
-        ] do
-      assert %{"errors" => errors} =
-               conn |> delete("/api/v1/securities/#{security.id}") |> json_response(409)
-
-      assert errors["referenced_by"] == referenced_by
-      assert errors["remedy"] == "retire"
-      assert errors["remedy_route"] == "PATCH /api/v1/securities/#{security.id}"
-
-      assert errors["detail"] =~
-               "security is referenced by existing records (#{counted}); research notes, " <>
-                 "policy-rule versions and predictions can neither move nor vanish"
-
-      assert Catalog.get_security(security.id)
-    end
+    assert [%{close: close}] = Quotes.range(quoted.id, ~D[2026-05-01], ~D[2026-05-31])
+    assert Decimal.equal?(close, "43.75")
   end
 
   # User story:
   # As the operator reading the journal after the agent deleted an account,
-  # I want the account's bucket links removed under the agent's token,
-  # journaled, before the account's own delete,
-  # so that the API path leaves the same record the context does.
+  # I want the account's bucket links removed under the agent's token, journaled,
+  # so that the API leaves the same record the screen does.
   #
   # Acceptance criteria:
-  # - DELETE of an unreferenced cash account with bucket links answers 204.
-  # - Its links are gone and one cash_account_bucket_assignment entry,
-  #   attributed to the API token, records their removal.
-  # - DELETE of an unreferenced depot with default buckets answers 204 and
-  #   journals their removal the same way.
-  test "an unreferenced account's bucket links are removed journaled under the token",
-       %{conn: conn} do
-    world = WorldFixtures.base_world()
+  # - DELETE of an unreferenced cash account with bucket links, and of a depot
+  #   with default buckets, answers 204; the links are gone, and one entry each,
+  #   attributed to the API token, records it.
+  # - The same DELETE again answers 404.
+  test "an unreferenced account goes with its bucket links, journaled under the token" do
+    world = base_world()
+    bucket = bucket!("Family")
+    cash = cash!(world.portfolio, "Spare")
+    depot = depot!(world.portfolio, world.cash, "Spare Depot")
+    :ok = Buckets.set_cash_account_buckets(Actor.owner_ui(), cash, [bucket.id])
+    :ok = Buckets.set_depot_default_buckets(Actor.owner_ui(), depot, [bucket.id])
 
-    {:ok, family} =
-      Buckets.create_bucket(Actor.owner_ui(), %{
-        name: "Family #{System.unique_integer([:positive])}",
-        dimension: "tag"
-      })
+    for path <- ["/api/v1/cash_accounts/#{cash.id}", "/api/v1/securities_accounts/#{depot.id}"] do
+      assert :delete |> api_request(path) |> response(204), path
+      assert :delete |> api_request(path) |> json_response(404), path
+    end
 
-    {:ok, spare} =
-      Portfolios.create_cash_account(Actor.owner_ui(), %{
-        portfolio_id: world.portfolio.id,
-        name: "Spare",
-        currency_code: "EUR"
-      })
-
-    {:ok, depot} =
-      Portfolios.create_securities_account(Actor.owner_ui(), %{
-        portfolio_id: world.portfolio.id,
-        cash_account_id: world.cash.id,
-        name: "Spare Depot"
-      })
-
-    :ok = Buckets.set_cash_account_buckets(Actor.owner_ui(), spare, [family.id])
-    :ok = Buckets.set_depot_default_buckets(Actor.owner_ui(), depot, [family.id])
-
-    assert conn |> delete("/api/v1/cash_accounts/#{spare.id}") |> response(204)
-    assert conn |> delete("/api/v1/securities_accounts/#{depot.id}") |> response(204)
-
-    assert Buckets.cash_account_bucket_ids(spare.id) == []
+    assert Buckets.cash_account_bucket_ids(cash.id) == []
     assert Buckets.depot_default_bucket_ids(depot.id) == []
 
-    assert [%{actor_type: :api_token_rw, after: %{"bucket_ids" => []}}] =
-             Journal.list_entries(resource_type: "cash_account_bucket_assignment")
-             |> Enum.filter(&(&1.after["cash_account_id"] == spare.id))
-             |> Enum.filter(&(&1.actor_type == :api_token_rw))
+    for {type, key, id} <- [
+          {"cash_account_bucket_assignment", "cash_account_id", cash.id},
+          {"depot_bucket_assignment", "securities_account_id", depot.id}
+        ] do
+      entries = Journal.list_entries(resource_type: type)
 
-    assert [%{actor_type: :api_token_rw, after: %{"bucket_ids" => []}}] =
-             Journal.list_entries(resource_type: "depot_bucket_assignment")
-             |> Enum.filter(&(&1.after["securities_account_id"] == depot.id))
-             |> Enum.filter(&(&1.actor_type == :api_token_rw))
-  end
-
-  test "a delete of an id that is gone answers 404", %{conn: conn} do
-    world = WorldFixtures.base_world()
-
-    {:ok, spare} =
-      Portfolios.create_cash_account(Actor.owner_ui(), %{
-        portfolio_id: world.portfolio.id,
-        name: "Spare",
-        currency_code: "EUR"
-      })
-
-    assert conn |> delete("/api/v1/cash_accounts/#{spare.id}") |> response(204)
-    assert conn |> delete("/api/v1/cash_accounts/#{spare.id}") |> json_response(404)
+      assert [%{after: %{"bucket_ids" => []}}] =
+               Enum.filter(entries, &(&1.after[key] == id and &1.actor_type == :api_token_rw)),
+             type
+    end
   end
 end

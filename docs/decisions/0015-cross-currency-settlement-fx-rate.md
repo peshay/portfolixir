@@ -442,7 +442,7 @@ states both. The trades read, the Trades tab and every figure in the
 trade's currency are unchanged. Pinned in `Ledger.ClosedTradeCurrencyTest`
 (the walk's figures, beside a franc round trip booked wholly through the
 form that keeps the close-date path at the same rates), over
-`GET /api/v1/realized_gains` (`PortfolixirWeb.ApiV1CrossCurrencyTradesTest`)
+`GET /api/v1/realized_gains` (`PortfolixirWeb.ApiV1TradeReturnsTest`)
 and end to end through the import, the drawer, the Trades facet and the
 Overview card (`PortfolixirWeb.ImportThenSellRoundTripTest`). Mutation
 check: converting the trade's result at the close date where both sides
@@ -518,10 +518,9 @@ in the amendment of 2026-10-07:
      **957.00 EUR**, realized **151.00 EUR = 957.00 − 806.00**. Today basis
      1,007.50 and realized **−50.50** under EUR: a gain reads as a loss.
 
-   Pinned in `Ledger.ClosedTradeCurrencyTest` and over the API
-   (`PortfolixirWeb.ApiV1CrossCurrencyTradesTest`). Mutation check:
-   dividing the lot's fees by its rate when it enters its account's
-   currency (basis 807.50 EUR) turns 2b red.
+   Pinned in `Ledger.ClosedTradeCurrencyTest`. Mutation check: dividing the
+   lot's fees by its rate when it enters its account's currency (basis
+   807.50 EUR) turns 2b red.
 3. **A lot without its leg.** Identity 1's purchase, imported while no rate
    was stored and so without legs, and sold as there once the rates are
    stored without a history backfill; beside it a EUR security bought 10
@@ -554,14 +553,13 @@ in the amendment of 2026-10-07:
    (today: 201). A stored buy priced in CHF, written as it was before the
    check, takes a notes-only edit: 200, journaled, every figure unchanged.
    An import entry priced in CHF into the existing EUR account is refused
-   and named by its row. Pinned in the ledger's, the API's and the
-   importer's tests (`Ledger.CrossCurrencySettlementTest`,
-   `PortfolixirWeb.ApiV1Test`, `Imports.ApplierSettlementTest`). Mutation
-   checks: running the check on every update fails the notes-only edit;
-   skipping it on insert stores the buy. `Ledger.ClosedTradeCurrencyTest`'s
-   third-currency test books its row through `Ledger.create_transaction/3`,
-   which now refuses it: it writes the row as stored before the check, and
-   its expectation stands.
+   and named by its row. Pinned in the ledger's and the importer's tests
+   (`Ledger.CrossCurrencySettlementTest`,
+   `Imports.ApplierSettlementTest`). Mutation checks: running the check on
+   every update fails the notes-only edit; skipping it on insert stores the
+   buy. `Ledger.ClosedTradeCurrencyTest`'s third-currency test books its
+   row through `Ledger.create_transaction/3`, which now refuses it: it
+   writes the row as stored before the check, and its expectation stands.
 6. **The legs after a history backfill.** On a fresh instance, identity 1's
    file is imported with no rate stored, so the buy keeps no legs; a
    booking-form sale with its legs sits beside it. The history backfill

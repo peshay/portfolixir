@@ -11,23 +11,13 @@ defmodule PortfolixirWeb.ApiV1DeleteParamsTest do
   use PortfolixirWeb.ConnCase, async: true
   @moduletag :sweep
 
-  import Portfolixir.WorldFixtures
+  import Portfolixir.DatabaseProbe, only: [fingerprint: 0]
+  import Portfolixir.WorldFixtures, only: [base_world: 1, bucket!: 1, holding_world!: 0]
+  import PortfolixirWeb.ConnCase, only: [api_data: 1, api_request: 2, api_request: 3]
 
-  alias Portfolixir.Actor
   alias Portfolixir.Buckets
-  alias Portfolixir.Ledger
-  alias Portfolixir.Portfolios
 
   @no_parameters "is unknown: this request takes no parameters"
-
-  setup %{conn: conn} do
-    conn =
-      conn
-      |> put_req_header("accept", "application/json")
-      |> put_req_header("authorization", "Bearer test-api-token")
-
-    %{conn: conn}
-  end
 
   # User story (security review 2026-11, N-07; decision D-4):
   # As an agent that asks a delete a question before it deletes,
@@ -43,87 +33,60 @@ defmodule PortfolixirWeb.ApiV1DeleteParamsTest do
   #   router; the routes that declare any are pinned here.
   # - A declared parameter still reaches its action, and no other method is
   #   touched.
-  test "every DELETE route refuses a parameter it does not take, in the query and in the body",
-       %{conn: conn} do
+  test "every DELETE route refuses a parameter it does not take, in the query and in the body" do
     routes = delete_routes()
     assert length(routes) >= 27, "the router lists only #{length(routes)} DELETE routes"
 
     for route <- routes do
       path = concrete(route.path)
-      refusal = [refusal(route)]
+      dry_run? = "dry_run" in takes(route)
 
-      assert %{"errors" => %{"dryRun" => ^refusal}} =
-               conn |> delete(path <> "?dryRun=true") |> json_response(422),
-             "DELETE #{route.path} with an unknown query key"
+      refused =
+        [
+          {"dryRun", path <> "?dryRun=true", %{}},
+          {"confirm", path, %{"confirm" => false}}
+        ] ++
+          if dry_run?,
+            do: [],
+            else: [
+              {"dry_run", path <> "?dry_run=true", %{}},
+              {"dry_run", path, %{"dry_run" => true}}
+            ]
 
-      assert %{"errors" => %{"confirm" => ^refusal}} =
-               conn
-               |> put_req_header("content-type", "application/json")
-               |> delete(path, Jason.encode!(%{"confirm" => false}))
-               |> json_response(422),
-             "DELETE #{route.path} with an unknown body key"
-    end
-  end
+      for {key, url, body} <- refused do
+        conn = api_request(:delete, url, body)
 
-  test "dry_run is taken by the routes that offer a dry run and refused by every other",
-       %{conn: conn} do
-    for route <- delete_routes() do
-      path = concrete(route.path)
-
-      if "dry_run" in takes(route) do
-        # The dry run's own answer for a record that does not exist: the
-        # parameter reached the action, and nothing answered 204.
-        assert conn |> delete(path <> "?dry_run=true") |> json_response(404),
-               "DELETE #{route.path}?dry_run=true"
-      else
-        refusal = [refusal(route)]
-
-        assert %{"errors" => %{"dry_run" => ^refusal}} =
-                 conn |> delete(path <> "?dry_run=true") |> json_response(422),
-               "DELETE #{route.path}?dry_run=true"
-
-        assert %{"errors" => %{"dry_run" => ^refusal}} =
-                 conn
-                 |> put_req_header("content-type", "application/json")
-                 |> delete(path, Jason.encode!(%{"dry_run" => true}))
-                 |> json_response(422),
-               "DELETE #{route.path} with dry_run in the body"
+        assert {url, conn.status, Jason.decode!(conn.resp_body)} ==
+                 {url, 422, %{"errors" => %{key => [refusal(route)]}}}
       end
+
+      # The dry run's own answer for a record that does not exist: the
+      # parameter reached the action.
+      if dry_run?,
+        do: assert(:delete |> api_request(path <> "?dry_run=true") |> json_response(404))
     end
   end
 
-  test "a refused delete deletes nothing", %{conn: conn} do
-    world =
-      base_world(name: "Delete Params", cash_name: "Params Cash", depot_name: "Params Depot")
+  test "a refused delete deletes nothing" do
+    world = holding_world!()
+    [bought] = Portfolixir.Ledger.list_transactions(portfolio_id: world.portfolio.id)
+    spare = base_world(name: "Spare", cash_name: "Spare Cash", depot_name: "Spare")
+    bucket = bucket!("Core")
+    stored = fingerprint()
 
-    security = create_security!(name: "Harrow Vale Mills plc", ticker: "HVM")
-    buy = buy!(world, security, quantity: "10", price: "80")
-    {:ok, bucket} = Buckets.create_bucket(Actor.owner_ui(), %{name: "Params Core"})
-
-    spare = base_world(name: "Delete Params Spare", cash_name: "Spare Cash", depot_name: "Spare")
-
-    for {path, still_there?} <- [
-          {"/api/v1/buckets/#{bucket.id}", fn -> Buckets.get_bucket(bucket.id) end},
-          {"/api/v1/transactions/#{buy.id}", fn -> Ledger.get_transaction(buy.id) end},
-          {"/api/v1/cash_accounts/#{spare.cash.id}",
-           fn -> Portfolios.get_cash_account(spare.cash.id) end},
-          {"/api/v1/securities_accounts/#{spare.depot.id}",
-           fn -> Portfolios.get_securities_account(spare.depot.id) end}
-        ] do
-      assert %{"errors" => %{"dry_run" => [@no_parameters]}} =
-               conn |> delete(path <> "?dry_run=true") |> json_response(422)
-
-      assert %{"errors" => %{"dry_run" => [@no_parameters]}} =
-               conn
-               |> put_req_header("content-type", "application/json")
-               |> delete(path, Jason.encode!(%{"dry_run" => true}))
-               |> json_response(422)
-
-      assert still_there?.(), "#{path} was deleted by a refused request"
+    for path <- [
+          "/api/v1/buckets/#{bucket.id}",
+          "/api/v1/transactions/#{bought.id}",
+          "/api/v1/cash_accounts/#{spare.cash.id}",
+          "/api/v1/securities_accounts/#{spare.depot.id}"
+        ],
+        {url, body} <- [{path <> "?dry_run=true", %{}}, {path, %{"dry_run" => true}}] do
+      assert :delete |> api_request(url, body) |> json_response(422)
+      assert fingerprint() == stored, "#{url} deleted something"
     end
 
-    # The same routes without a parameter are the delete itself.
-    assert conn |> delete("/api/v1/buckets/#{bucket.id}") |> response(204)
+    # The same route without a parameter is the delete itself.
+    assert :delete |> api_request("/api/v1/buckets/#{bucket.id}") |> response(204)
     assert Buckets.get_bucket(bucket.id) == nil
   end
 
@@ -146,46 +109,34 @@ defmodule PortfolixirWeb.ApiV1DeleteParamsTest do
            }
   end
 
-  test "a declared parameter reaches its action", %{conn: conn} do
+  test "a declared parameter reaches its action" do
     world = base_world(name: "Declared", cash_name: "Declared Cash", depot_name: "Declared Depot")
+    targets = "/api/v1/portfolios/#{world.portfolio.id}/targets/1"
 
-    # The action's own answers, none of them the refusal of an unknown key.
-    assert %{"errors" => %{"detail" => "not a former name of this account"}} =
-             conn
-             |> delete("/api/v1/cash_accounts/#{world.cash.id}/former_names?name=Never")
-             |> json_response(404)
-
-    assert %{"errors" => %{"detail" => "not a former name of this account"}} =
-             conn
-             |> delete("/api/v1/securities_accounts/#{world.depot.id}/former_names?name=Never")
-             |> json_response(404)
-
-    assert %{"errors" => %{"plan_id" => [_message]}} =
-             conn
-             |> delete("/api/v1/portfolios/#{world.portfolio.id}/targets/1?plan_id=1")
-             |> json_response(422)
-
-    assert conn
-           |> delete("/api/v1/portfolios/#{world.portfolio.id}/targets/1?view=1")
-           |> json_response(404)
-
-    assert %{"errors" => %{"name" => ["is unknown: this delete takes only view, plan_id"]}} =
-             conn
-             |> delete("/api/v1/portfolios/#{world.portfolio.id}/targets/1?name=Never")
-             |> json_response(422)
+    # The action's own answers, none of them the refusal of an unknown key;
+    # the last is that refusal, by the parameters the route does take.
+    for {path, status, errors} <- [
+          {"/api/v1/cash_accounts/#{world.cash.id}/former_names?name=Never", 404,
+           %{"detail" => "not a former name of this account"}},
+          {"/api/v1/securities_accounts/#{world.depot.id}/former_names?name=Never", 404,
+           %{"detail" => "not a former name of this account"}},
+          {targets <> "?plan_id=1", 422, %{"plan_id" => ["is not a plan of this portfolio"]}},
+          {targets <> "?view=1", 404, %{"detail" => "not found"}},
+          {targets <> "?name=Never", 422,
+           %{"name" => ["is unknown: this delete takes only view, plan_id"]}}
+        ] do
+      answer = :delete |> api_request(path) |> json_response(status)
+      assert {path, answer} == {path, %{"errors" => errors}}
+    end
   end
 
-  test "a read or a write of another method is not held to a delete's parameters", %{conn: conn} do
-    assert conn |> get("/api/v1/buckets?dry_run=true") |> json_response(200)
+  test "a read or a write of another method is not held to a delete's parameters" do
+    assert api_data("/api/v1/buckets?dry_run=true") == []
 
-    assert %{"data" => %{"name" => "Other Method"}} =
-             conn
-             |> put_req_header("content-type", "application/json")
-             |> post(
-               "/api/v1/buckets?dry_run=true",
-               Jason.encode!(%{bucket: %{name: "Other Method"}})
-             )
-             |> json_response(201)
+    created =
+      api_request(:post, "/api/v1/buckets?dry_run=true", %{"bucket" => %{"name" => "Other"}})
+
+    assert %{"data" => %{"name" => "Other"}} = json_response(created, 201)
   end
 
   defp delete_routes do

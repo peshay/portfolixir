@@ -1,21 +1,18 @@
 defmodule PortfolixirWeb.Api.V1.MergedAwayReadsTest do
-  # ADR-0050 §12 over every security-keyed route (the L3–L5 review round,
-  # finding SF-1): "a read of a merged-away id answers 404 with
-  # merged_into {kind, id}, following the chain to its live end". The three
-  # single-record reads did; every read and write under
-  # /api/v1/securities/:security_id/ answered a bare 404 instead, so an
-  # agent holding an old id learned nothing. Every name and identifier is
-  # synthetic.
+  # ADR-0050 §12 over every security-keyed route: "a read of a merged-away id
+  # answers 404 with merged_into {kind, id}, following the chain to its live
+  # end", so that an agent holding an old id learns where its history went.
+  # Every name and identifier is synthetic.
   use PortfolixirWeb.ConnCase, async: true
   @moduletag :sweep
 
-  import Portfolixir.WorldFixtures, only: [base_world: 1, put_quote!: 3]
-  import PortfolixirWeb.ConnCase, only: [api_conn: 0, api_request: 3]
+  import Portfolixir.WorldFixtures,
+    only: [base_world: 0, create_security!: 1, merge_security!: 2, put_quote!: 3, view!: 2]
+
+  import PortfolixirWeb.ConnCase, only: [api_conn: 0, api_data: 2, api_errors: 2, api_request: 3]
 
   alias Portfolixir.Actor
-  alias Portfolixir.Buckets
   alias Portfolixir.Catalog
-  alias Portfolixir.Lifecycle
 
   # The routes that do not name the survivor in a 404. What they answer has a
   # case of its own.
@@ -42,23 +39,32 @@ defmodule PortfolixirWeb.Api.V1.MergedAwayReadsTest do
     }
   }
 
-  setup %{conn: conn} do
+  setup do
+    [source, target] =
+      for _ <- 1..2, do: create_security!(name: "Synthetic Harbour Fund", ticker: nil)
+
+    merge_security!(source, target)
+    %{source: source, target: target}
+  end
+
+  # The verb and the path of every route of the API below one security.
+  defp security_routes do
+    for %{verb: verb, path: "/api/v1/securities/:" <> _ = path} <-
+          PortfolixirWeb.Router.__routes__(),
+        do: {verb, path}
+  end
+
+  # The status and the body `id` answers with on a route.
+  defp ask({verb, path} = route, id) do
+    path =
+      path |> String.replace(~r{:\w+}, "#{id}", global: false) |> String.replace(~r{:\w+}, "1")
+
     conn =
-      conn
-      |> put_req_header("accept", "application/json")
-      |> put_req_header("authorization", "Bearer test-api-token")
+      if verb == :get,
+        do: get(api_conn(), path),
+        else: api_request(verb, path, Map.get(@bodies, route, %{}))
 
-    target = security!("Synthetic Harbour Fund")
-    source = security!("Synthetic Harbour Fund")
-
-    {:ok, preview} = Lifecycle.preview_security_merge(source.id, target.id)
-
-    {:ok, _record, :applied} =
-      Lifecycle.merge_security(Actor.owner_ui(), source.id, target.id, %{
-        plan_digest: preview.plan_digest
-      })
-
-    %{conn: conn, source: source, target: target}
+    {conn.status, Jason.decode!(conn.resp_body)}
   end
 
   # User story:
@@ -112,7 +118,7 @@ defmodule PortfolixirWeb.Api.V1.MergedAwayReadsTest do
                {id, {404, %{"errors" => %{"detail" => "not found"}}}}
     end
 
-    other = security!("Synthetic Harbour Fund")
+    other = create_security!(name: "Synthetic Harbour Fund", ticker: nil)
     path = "/api/v1/securities/#{ctx.source.id}/merge"
     body = %{"target_id" => other.id, "plan_digest" => "sha256:whatever"}
 
@@ -127,7 +133,7 @@ defmodule PortfolixirWeb.Api.V1.MergedAwayReadsTest do
     end
   end
 
-  # User story (closing act, EH-4):
+  # User story (ADR-0050 §12):
   # As the agent holding the id of a security merged into one the operator
   # deleted since (allowed once it held nothing),
   # I want the answer to say the chain ends at a deleted row,
@@ -145,7 +151,7 @@ defmodule PortfolixirWeb.Api.V1.MergedAwayReadsTest do
           "/api/v1/securities/#{ctx.source.id}",
           "/api/v1/securities/#{ctx.source.id}/quotes"
         ] do
-      assert %{"errors" => errors} = ctx.conn |> get(path) |> json_response(404), path
+      assert %{"errors" => errors} = api_conn() |> get(path) |> json_response(404), path
       refute Map.has_key?(errors, "merged_into"), path
 
       assert errors["detail"] ==
@@ -154,11 +160,11 @@ defmodule PortfolixirWeb.Api.V1.MergedAwayReadsTest do
              path
     end
 
-    other = security!("Synthetic Harbour Fund")
+    other = create_security!(name: "Synthetic Harbour Fund", ticker: nil)
 
     assert %{"errors" => errors} =
-             ctx.conn
-             |> post("/api/v1/securities/#{ctx.source.id}/merge", %{
+             :post
+             |> api_request("/api/v1/securities/#{ctx.source.id}/merge", %{
                target_id: other.id,
                plan_digest: "sha256:whatever"
              })
@@ -174,147 +180,33 @@ defmodule PortfolixirWeb.Api.V1.MergedAwayReadsTest do
   # User story (#959; ADR-0050 §12):
   # As the agent comparing against a benchmark security the operator merged
   # away,
-  # I want the refusal to name the survivor when the survivor is itself a
-  # benchmark, as the merged-away reads do,
+  # I want the refusal to name the survivor, as the merged-away reads do,
   # so that I retry with the security its history lives on instead of
   # concluding the benchmark is gone.
   #
   # Acceptance criteria:
   # - benchmark=security:<merged-away id> on the portfolio, the view and the
   #   view-less benchmark read keeps refusing with errors.benchmark and adds
-  #   errors.merged_into {"kind": "security", "id": <survivor>} when the
-  #   survivor is a benchmark security: since Sprint 29 B1 (#1416, ADR-0046's
-  #   amendment of 2026-11-07) any security with a stored quote, flagged or
-  #   not.
+  #   errors.merged_into {"kind": "security", "id": <survivor>}.
   # - A retry with the named survivor answers 200 on each read.
-  test "the benchmark parameter names a survivor that is a benchmark", ctx do
-    target = benchmark!("Synthetic Broad Index")
-    source = benchmark!("Synthetic Broad Index")
-    put_quote!(target, ~D[2025-03-03], "200")
-    merge!(source, target)
+  # Which survivor is named is the catalog's rule (benchmark_security_test).
+  test "the benchmark parameter names the survivor to retry with", ctx do
     put_quote!(ctx.target, ~D[2025-03-03], "20")
 
-    paths = benchmark_paths()
+    for path <- [
+          "/api/v1/portfolios/#{base_world().portfolio.id}/performance/benchmark",
+          "/api/v1/views/#{view!("Everything", :all).id}/performance/benchmark",
+          "/api/v1/performance/benchmark"
+        ] do
+      assert {path, api_errors(path, benchmark: "security:#{ctx.source.id}")} ==
+               {path,
+                %{
+                  "benchmark" => ["is not a benchmark security"],
+                  "merged_into" => %{"kind" => "security", "id" => ctx.target.id}
+                }}
 
-    for {source, target} <- [{source, target}, {ctx.source, ctx.target}], path <- paths do
-      body =
-        ctx.conn
-        |> get(path, %{"benchmark" => "security:#{source.id}"})
-        |> json_response(422)
-
-      assert body == %{
-               "errors" => %{
-                 "benchmark" => ["is not a benchmark security"],
-                 "merged_into" => %{"kind" => "security", "id" => target.id}
-               }
-             },
-             path
-
-      retry =
-        ctx.conn
-        |> get(path, %{"benchmark" => "security:#{target.id}"})
-        |> json_response(200)
-
-      assert retry["data"]["benchmark"]["security_id"] == target.id, path
+      retry = api_data(path, benchmark: "security:#{ctx.target.id}")
+      assert {path, retry["benchmark"]["security_id"]} == {path, ctx.target.id}
     end
-  end
-
-  # Acceptance criteria (#959; Sprint 29 B1):
-  # - A survivor with no stored quote is no benchmark to retry with: the
-  #   merged-away id answers today's body exactly, with no merged_into.
-  # - So does an id no merge names; a plain security with no stored quote
-  #   answers that it has none.
-  test "the benchmark parameter names no survivor that is no benchmark", ctx do
-    paths = benchmark_paths()
-    plain = security!("Synthetic Plain Fund")
-
-    for path <- paths, id <- [ctx.source.id, 999_999_999] do
-      body = ctx.conn |> get(path, %{"benchmark" => "security:#{id}"}) |> json_response(422)
-
-      assert body == %{"errors" => %{"benchmark" => ["is not a benchmark security"]}},
-             "#{path} security:#{id}"
-    end
-
-    for path <- paths do
-      body = ctx.conn |> get(path, %{"benchmark" => "security:#{plain.id}"}) |> json_response(422)
-      assert body == %{"errors" => %{"benchmark" => ["has no stored quote"]}}, path
-    end
-  end
-
-  # Acceptance criteria (#959): a chain that ends at a row deleted since
-  # answers today's body exactly, with no merged_into: there is no row to
-  # point at.
-  test "the benchmark parameter names no survivor when the chain ends deleted", ctx do
-    {:ok, _} = Catalog.delete_security(Actor.owner_ui(), ctx.target)
-
-    for path <- benchmark_paths() do
-      body =
-        ctx.conn
-        |> get(path, %{"benchmark" => "security:#{ctx.source.id}"})
-        |> json_response(422)
-
-      assert body == %{"errors" => %{"benchmark" => ["is not a benchmark security"]}}, path
-    end
-  end
-
-  # The three benchmark reads: one portfolio, one view, and every account.
-  defp benchmark_paths do
-    world =
-      base_world(name: "Synthetic Bench", cash_name: "Bench Cash", depot_name: "Bench Depot")
-
-    {:ok, view} = Buckets.create_view(Actor.owner_ui(), %{name: "Synthetic Everything"})
-
-    [
-      "/api/v1/portfolios/#{world.portfolio.id}/performance/benchmark",
-      "/api/v1/views/#{view.id}/performance/benchmark",
-      "/api/v1/performance/benchmark"
-    ]
-  end
-
-  # The verb and the path of every route of the API below one security.
-  defp security_routes do
-    for %{verb: verb, path: "/api/v1/securities/:" <> _ = path} <-
-          PortfolixirWeb.Router.__routes__(),
-        do: {verb, path}
-  end
-
-  # The status and the body `id` answers with on a route.
-  defp ask({verb, path} = route, id) do
-    path =
-      path |> String.replace(~r{:\w+}, "#{id}", global: false) |> String.replace(~r{:\w+}, "1")
-
-    conn =
-      if verb == :get,
-        do: get(api_conn(), path),
-        else: api_request(verb, path, Map.get(@bodies, route, %{}))
-
-    {conn.status, Jason.decode!(conn.resp_body)}
-  end
-
-  defp security!(name) do
-    {:ok, security} =
-      Catalog.create_security(Actor.owner_ui(), %{name: name, currency_code: "EUR"})
-
-    security
-  end
-
-  defp benchmark!(name) do
-    {:ok, security} =
-      Catalog.create_security(Actor.owner_ui(), %{
-        name: name,
-        currency_code: "EUR",
-        is_benchmark: true
-      })
-
-    security
-  end
-
-  defp merge!(source, target) do
-    {:ok, preview} = Lifecycle.preview_security_merge(source.id, target.id)
-
-    {:ok, _record, :applied} =
-      Lifecycle.merge_security(Actor.owner_ui(), source.id, target.id, %{
-        plan_digest: preview.plan_digest
-      })
   end
 end

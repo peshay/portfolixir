@@ -74,8 +74,8 @@ defmodule Portfolixir.Catalog.BenchmarkSecurityTest do
   # Acceptance criteria (ADR-0046's amendment, point 1; #959):
   # - A merged-away id is refused naming the survivor when the survivor is
   #   itself a benchmark by the rule (a stored quote), flagged or not.
-  # - A survivor without a stored quote is no benchmark: the refusal is
-  #   :not_found, naming nothing.
+  # - A survivor without a stored quote is no benchmark, and one deleted since
+  #   is no row to point at: the refusal is :not_found, naming nothing.
   test "a merged-away id names a survivor the rule accepts, and only such a one" do
     target = bare!("Synthetic Harbour Fund")
     source = bare!("Synthetic Harbour Fund")
@@ -88,6 +88,9 @@ defmodule Portfolixir.Catalog.BenchmarkSecurityTest do
     bare_source = bare!("Synthetic Bare Fund")
     merge_security!(bare_source, bare_target)
 
+    assert BenchmarkSecurity.resolve(bare_source.id) == {:error, :not_found}
+
+    {:ok, _} = Catalog.delete_security(Actor.owner_ui(), bare_target)
     assert BenchmarkSecurity.resolve(bare_source.id) == {:error, :not_found}
   end
 

@@ -4,7 +4,18 @@ defmodule Portfolixir.Input.TextSweepTest do
   use Portfolixir.DataCase, async: true
   @moduletag :sweep
 
+  alias Portfolixir.Catalog.Security
+  alias Portfolixir.Crashes.ManualWindow
+  alias Portfolixir.Crashes.WindowName
+  alias Portfolixir.Input.Text
+  alias Portfolixir.Knowledge.SecurityEvent
+  alias Portfolixir.Knowledge.SecurityNote
   alias Portfolixir.LibSource
+  alias Portfolixir.News.Feed
+  alias Portfolixir.Portfolios.Snapshot
+  alias Portfolixir.Predictions.Prediction
+  alias Portfolixir.Tax.AllowanceOrder
+  alias Portfolixir.Tax.StatementSnapshot
 
   # Written only by the application itself, never from a caller's text.
   @internal_schemas [
@@ -22,8 +33,8 @@ defmodule Portfolixir.Input.TextSweepTest do
     {Portfolixir.Buckets.Bucket, :color} => "a #RRGGBB format check",
     {Portfolixir.Fx.ExchangeRate, :base_currency} => "a supported-currency check",
     {Portfolixir.Fx.ExchangeRate, :quote_currency} => "a supported-currency check",
-    {Portfolixir.Catalog.Security, :feed} => "a supported-feed check",
-    {Portfolixir.Catalog.Security, :latest_feed} => "a supported-feed check",
+    {Security, :feed} => "a supported-feed check",
+    {Security, :latest_feed} => "a supported-feed check",
     # ADR-0056 §9, plan D-6: a feed's title and excerpt are foreign text kept
     # as received — invisible characters are evidence, spelled [U+XXXX] by
     # the companion — so `Portfolixir.News.Shapes.feed_text/3` bounds them
@@ -138,14 +149,165 @@ defmodule Portfolixir.Input.TextSweepTest do
           {Portfolixir.Portfolios.Portfolio, :name},
           {Portfolixir.Portfolios.CashAccount, :name},
           {Portfolixir.Portfolios.SecuritiesAccount, :name},
-          {Portfolixir.Catalog.Security, :name},
+          {Security, :name},
           {Portfolixir.Classifications.Classification, :name},
           {Portfolixir.Buckets.View, :name},
           {Portfolixir.Ledger.Transaction, :notes},
-          {Portfolixir.Knowledge.SecurityNote, :body}
+          {SecurityNote, :body}
         ] do
       assert named in swept
     end
+  end
+
+  @today ~D[2026-01-15]
+  @now ~U[2026-01-15 10:00:00.000000Z]
+
+  # Checked, and cast by no writer: the label of the token that wrote the row,
+  # which the context states.
+  @never_cast [{ManualWindow, :actor}]
+
+  # The names things are told apart by lose the characters that render as
+  # nothing (E25 S5, G23; S6, G21), where every other text refuses them.
+  @stripped [
+    {Security, :name},
+    {AllowanceOrder, :holder},
+    {AllowanceOrder, :institution},
+    {Portfolixir.Tax.Profile, :holder},
+    {StatementSnapshot, :holder},
+    {StatementSnapshot, :institution}
+  ]
+
+  # The changeset of the writer that takes `value` for `field`.
+  defp write(Feed, :last_error, value),
+    do: Feed.health_changeset(%Feed{}, %{last_error: value})
+
+  defp write(Security, :provider_currency, value),
+    do: Security.provider_currency_changeset(%Security{}, value, @now)
+
+  defp write(Prediction, :actor, value),
+    do: Prediction.changeset(%Prediction{}, %{}, %{made_at: @now, author: :agent, actor: value})
+
+  defp write(Prediction, field, value) do
+    system = %{made_at: @now, author: :agent, actor: nil}
+    Prediction.changeset(%Prediction{}, %{field => value}, system)
+  end
+
+  defp write(WindowName, field, value),
+    do: WindowName.create_changeset(1, @today, %{field => value})
+
+  defp write(module, field, value)
+       when module in [ManualWindow, SecurityEvent, SecurityNote, Snapshot, StatementSnapshot],
+       do: module.changeset(struct(module), %{field => value}, @today)
+
+  defp write(module, field, value), do: module.changeset(struct(module), %{field => value})
+
+  # Each table's checks of a text's length: name and definition.
+  defp length_checks do
+    %{rows: rows} =
+      Repo.query!("""
+      SELECT conrelid::regclass::text, conname, pg_get_constraintdef(oid)
+      FROM pg_constraint
+      WHERE contype = 'c' AND convalidated AND pg_get_constraintdef(oid) ~ '_length\\('
+      """)
+
+    rows
+  end
+
+  # How many characters each text column holds: the number of its CHECK, which
+  # may be under the column's own width, or that width.
+  defp widths do
+    %{rows: columns} =
+      Repo.query!("""
+      SELECT table_name, column_name, character_maximum_length
+      FROM information_schema.columns
+      WHERE table_schema = 'public' AND character_maximum_length IS NOT NULL
+      """)
+
+    checked =
+      for [table, _name, definition] <- length_checks(),
+          [_match, column, width] <-
+            Regex.scan(~r/char_length\(\(?(\w+)\)?(?:::text)?\) <= (\d+)/, definition),
+          do: {{table, column}, String.to_integer(width)}
+
+    columns
+    |> Map.new(fn [table, column, width] -> {{table, column}, width} end)
+    |> Map.merge(Map.new(checked))
+  end
+
+  # User story (E25 S3 F29, S4 G17 and G24, S6 G01 and G02, S7 G20):
+  # As the operator, or the agent, who writes a text,
+  # I want one its column cannot hold, or one with a character nobody sees,
+  # refused at its field by the schema that stores it,
+  # so that it is an error I can read and never a failed statement, whichever
+  # way it came in.
+  #
+  # Acceptance criteria:
+  # - A text one character longer than its column holds, one with a NUL and one
+  #   with a zero-width space are errors at their field; a security's name and
+  #   a tax record's holder and institution lose the last instead.
+  # - A long text is taken up to the length its CHECK allows, and the database
+  #   holds the merged attributes at twice the changeset's bound.
+  test "every text a schema takes is refused past its column, with a NUL or an unseen character" do
+    widths = widths()
+    checks = length_checks()
+
+    swept =
+      for module <- schemas(),
+          table = module.__schema__(:source),
+          field <- module |> source!() |> checked_by(:Text, :validate) |> Enum.uniq(),
+          {module, field} not in @never_cast do
+        width = Map.fetch!(widths, {table, Atom.to_string(field)})
+
+        for {refused, value} <- [
+              {"a text of #{width + 1}", String.duplicate("ö", width + 1)},
+              {"a NUL", "a\u0000b"}
+            ] do
+          assert Keyword.has_key?(write(module, field, value).errors, field),
+                 "#{inspect(module)}.#{field} takes #{refused}"
+        end
+
+        unseen = write(module, field, "a\u200Bb")
+
+        if {module, field} in @stripped,
+          do: assert(unseen.changes[field] == "ab"),
+          else:
+            assert(
+              Keyword.has_key?(unseen.errors, field),
+              "#{inspect(module)}.#{field} takes an unseen character"
+            )
+
+        long? = Enum.any?(checks, &(Enum.at(&1, 1) == "#{table}_#{field}_length_check"))
+
+        if long? do
+          # An error a short text has as well is not about the length.
+          [full, short] =
+            for length <- [width, 1],
+                do:
+                  Keyword.take(write(module, field, String.duplicate("ö", length)).errors, [field])
+
+          assert full == short, "#{inspect(module)}.#{field} at #{width}"
+        end
+
+        {module, field, long?}
+      end
+
+    for {module, field, long?} <- [
+          {Security, :name, false},
+          {Security, :note, true},
+          {SecurityNote, :body, true},
+          {SecurityNote, :invalidation_condition, true},
+          {SecurityEvent, :note, true},
+          {Portfolixir.Portfolios.PolicyRuleVersion, :note, true},
+          {Portfolixir.Ledger.Transaction, :notes, true}
+        ] do
+      assert {module, field, long?} in swept
+    end
+
+    assert Enum.any?(checks, fn [table, _name, definition] ->
+             table == "securities" and
+               definition =~
+                 "octet_length((attributes)::text) <= #{2 * Text.attributes_max_bytes()}"
+           end)
   end
 
   # User story (E25 S4, G24, #889):
@@ -171,7 +333,7 @@ defmodule Portfolixir.Input.TextSweepTest do
         {module, field}
       end
 
-    assert {Portfolixir.Catalog.Security, :attributes} in swept
+    assert {Security, :attributes} in swept
   end
 
   defp structured?(:map), do: true

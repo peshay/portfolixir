@@ -1,20 +1,109 @@
 defmodule PortfolixirWeb.ApiV1ClassificationsTest do
-  # The classification and category routes: what a refused write answers.
-  # Which parents, positions and texts are refused varies in
+  # The classification trees over the API: read, built, changed in place,
+  # assigned to and deleted, and what a refused write answers. Which parents,
+  # positions and texts are refused varies in
   # classifications/category_parent_test.exs and
   # classifications/category_test.exs.
-  use PortfolixirWeb.ConnCase, async: true
+  #
+  # group: :builtin_classifications -- seeds the built-in trees, whose
+  # classification key is unique; the async modules that seed them never run
+  # at the same time (#1047, see Portfolixir.ClassificationsTest).
+  use PortfolixirWeb.ConnCase, async: true, group: :builtin_classifications
 
   import Portfolixir.DatabaseProbe, only: [entries_since: 1, journal_mark: 0]
-  import Portfolixir.WorldFixtures, only: [category!: 2, category!: 3, tree!: 1]
-  import PortfolixirWeb.ConnCase, only: [api_request: 3]
 
-  @routes "/api/v1/classifications"
+  import Portfolixir.WorldFixtures,
+    only: [category!: 2, category!: 3, create_security!: 1, tree!: 1]
 
-  setup do
-    tree = tree!("Strategy")
-    core = category!(tree, "Core")
-    %{tree: tree, core: core, below: category!(tree, "Below", parent_id: core.id)}
+  import PortfolixirWeb.ConnCase, only: [api_data: 1, api_request: 2, api_request: 3]
+
+  alias Portfolixir.Classifications
+
+  @trees "/api/v1/classifications"
+
+  # The data of a write that must answer `status`.
+  defp written(method, path, body, status \\ 200),
+    do: method |> api_request(path, body) |> json_response(status) |> Map.fetch!("data")
+
+  defp deleted(path), do: :delete |> api_request(path) |> json_response(200) |> Map.fetch!("data")
+
+  # User story:
+  # As an API client (and the LLM behind it),
+  # I want to read classification trees and build custom ones with assignments,
+  # so that securities can be organised like folders, alongside the locked
+  # built-in asset-class and currency trees.
+  test "lists built-in classifications and manages custom trees" do
+    Classifications.ensure_builtins()
+    security = create_security!(name: "Arbolia", currency: "USD")
+
+    asset = Enum.find(api_data(@trees), &(&1["key"] == "asset_class"))
+    assert asset["built_in"] == true
+    assert Enum.any?(asset["categories"], &(&1["key"] == "equity"))
+
+    tree = written(:post, @trees, %{"classification" => %{"name" => "My Strategy"}}, 201)
+    refute tree["built_in"]
+
+    core = %{"category" => %{"name" => "Core", "color" => "#7C3AED"}}
+    category = written(:post, "#{@trees}/#{tree["id"]}/categories", core, 201)
+    assert category["color"] == "#7c3aed"
+
+    slot = %{"security_id" => security.id, "category_id" => category["id"]}
+    assignment = written(:put, "#{@trees}/#{tree["id"]}/assignments", slot)
+    assert assignment["category_id"] == category["id"]
+
+    # Built-in trees reject structural edits.
+    locked =
+      :post
+      |> api_request("#{@trees}/#{asset["id"]}/categories", %{"category" => %{"name" => "Nope"}})
+      |> json_response(422)
+
+    assert locked["errors"]["detail"] =~ "built-in"
+  end
+
+  # User story:
+  # As an API/MCP client refining a taxonomy,
+  # I want to update and delete classifications and categories and bulk-assign
+  # securities, so that I can maintain trees in place rather than only create.
+  test "updates, bulk-assigns and deletes custom classification trees" do
+    alpha = create_security!(name: "Alpha", ticker: "ALP")
+    beta = create_security!(name: "Beta", ticker: "BET")
+
+    tree = written(:post, @trees, %{"classification" => %{"name" => "Strategy"}}, 201)
+    path = "#{@trees}/#{tree["id"]}"
+
+    [parent, child] =
+      for name <- ["Equity", "Core"],
+          do: written(:post, "#{path}/categories", %{"category" => %{"name" => name}}, 201)
+
+    # The tree's own fields, changed in place.
+    renamed = %{"name" => "Strategy v2", "description" => "Core/satellite"}
+
+    assert %{"name" => "Strategy v2", "description" => "Core/satellite"} =
+             written(:patch, path, %{"classification" => renamed})
+
+    # A category's: its description, its color and the category it stands under.
+    moved = %{
+      "description" => "Core holdings",
+      "color" => "#2563EB",
+      "parent_id" => parent["id"]
+    }
+
+    recolored = written(:patch, "#{path}/categories/#{child["id"]}", %{"category" => moved})
+    assert Map.take(recolored, Map.keys(moved)) == %{moved | "color" => "#2563eb"}
+
+    # The first assignment says it is new, one after a bulk move that it moved.
+    slot = %{"security_id" => alpha.id, "category_id" => child["id"]}
+    assert written(:put, "#{path}/assignments", slot)["status"] == "created"
+
+    both = %{"category_id" => parent["id"], "security_ids" => [alpha.id, beta.id]}
+    assert written(:put, "#{path}/assignments/bulk", both)["assigned"] == 2
+
+    again = written(:put, "#{path}/assignments", slot)
+    assert {again["status"], again["previous_category_id"]} == {"moved", parent["id"]}
+
+    # A category goes with its assignments, a tree with everything in it.
+    assert deleted("#{path}/categories/#{child["id"]}") == %{"deleted" => true}
+    assert deleted(path) == %{"deleted" => true}
   end
 
   # User story (E25 S4, F11, #889; #940):
@@ -23,10 +112,12 @@ defmodule PortfolixirWeb.ApiV1ClassificationsTest do
   # break a bound answered with a field error that says why,
   # so that my write cannot leave a tree every read has to walk forever, and
   # I learn the bound from the refusal, as the screen's operator does.
-  test "a refused category answers 422 on its field and stores nothing", world do
-    %{tree: tree, core: core, below: below} = world
+  test "a refused category answers 422 on its field and stores nothing" do
+    tree = tree!("Strategy")
+    core = category!(tree, "Core")
+    below = category!(tree, "Below", parent_id: core.id)
     foreign = category!(tree!("Other"), "Foreign")
-    base = "#{@routes}/#{tree.id}/categories"
+    base = "#{@trees}/#{tree.id}/categories"
     mark = journal_mark()
 
     for {method, path, category, errors} <- [
@@ -48,13 +139,14 @@ defmodule PortfolixirWeb.ApiV1ClassificationsTest do
   # As the agent ordering classifications and categories over the API,
   # I want a position the database cannot hold answered with a field error,
   # so that I learn the bound instead of meeting a server error.
-  test "each route takes a position the database holds, and answers 422 for one it cannot",
-       %{tree: tree, core: core} do
-    categories = "#{@routes}/#{tree.id}/categories"
+  test "each route takes a position the database holds, and answers 422 for one it cannot" do
+    tree = tree!("Strategy")
+    core = category!(tree, "Core")
+    categories = "#{@trees}/#{tree.id}/categories"
 
     routes = [
-      {:post, @routes, "classification", %{"name" => "Satellite"}},
-      {:patch, "#{@routes}/#{tree.id}", "classification", %{}},
+      {:post, @trees, "classification", %{"name" => "Satellite"}},
+      {:patch, "#{@trees}/#{tree.id}", "classification", %{}},
       {:post, categories, "category", %{"name" => "Edge"}},
       {:patch, "#{categories}/#{core.id}", "category", %{}}
     ]

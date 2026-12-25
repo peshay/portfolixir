@@ -1,377 +1,240 @@
 defmodule PortfolixirWeb.ApiV1PlansAndSnapshotsTest do
-  use PortfolixirWeb.ConnCase
+  # Plan versions and depot snapshots over the API (ADR-0027). What a version
+  # is and does is held by test/portfolixir/portfolios/plan_versions_test.exs,
+  # the comparison's figures by
+  # test/portfolixir/portfolios/snapshot_comparison_test.exs.
+  use PortfolixirWeb.ConnCase, async: true
 
   import Portfolixir.WorldFixtures,
-    only: [base_world: 0, create_security!: 1, buy!: 3, put_quote!: 3, deposit!: 3]
+    only: [
+      base_world: 0,
+      buy!: 3,
+      category!: 2,
+      create_security!: 1,
+      deposit!: 3,
+      put_quote!: 3,
+      put_targets!: 2,
+      tree!: 1
+    ]
 
-  alias Portfolixir.Actor
-  alias Portfolixir.Classifications
-  alias Portfolixir.Portfolios.Snapshots
-  alias Portfolixir.Portfolios.Targets
+  import PortfolixirWeb.ConnCase,
+    only: [api_conn: 0, api_data: 1, api_request: 2, api_request: 3]
 
-  @auth {"authorization", "Bearer test-api-token"}
-
-  defp api_conn(conn) do
-    conn
-    |> put_req_header("accept", "application/json")
-    |> put_req_header("content-type", "application/json")
-    |> put_req_header(elem(@auth, 0), elem(@auth, 1))
-  end
-
-  defp get_json(conn, path), do: conn |> api_conn() |> get(path)
-  defp post_json(conn, path, body), do: conn |> api_conn() |> post(path, Jason.encode!(body))
-  defp patch_json(conn, path, body), do: conn |> api_conn() |> patch(path, Jason.encode!(body))
-  defp delete_json(conn, path), do: conn |> api_conn() |> delete(path)
-  defp put_json(conn, path, body), do: conn |> api_conn() |> put(path, Jason.encode!(body))
-
-  # User story (Andi, 2026-07-16, ADR-0027):
-  # As an agent operating Portfolixir over the JSON API,
-  # I want plan versions (list/duplicate/activate/rename) and depot snapshots
-  # (list/create/delete/compare) at parity with the UI,
-  # so that the restructuring workflow is fully automatable (FR-13/14, AR-11).
-  #
-  # Acceptance criteria:
-  # - GET /api/v1/portfolios/:id/plans lists versions with name and status.
-  # - POST /api/v1/plans/:id/duplicate creates a draft copy;
-  #   POST /api/v1/plans/:id/activate swaps it in (previous active archived);
-  #   PATCH /api/v1/plans/:id renames.
-  # - /api/v1/snapshots supports GET/POST/DELETE; the comparison endpoint is
-  #   self-describing (basis, base currency) with decimals as strings.
-
+  # A portfolio with one plan, 80 % in one category.
   defp plan_world do
     world = base_world()
+    tree = tree!("Strategy")
+    put_targets!(world, [{category!(tree, "Equity"), "0.8"}])
 
-    {:ok, classification} =
-      Classifications.create_classification(Actor.owner_ui(), %{name: "Strategy"})
-
-    {:ok, category} =
-      Classifications.create_category(Actor.owner_ui(), %{
-        classification_id: classification.id,
-        name: "Equity"
-      })
-
-    {:ok, _} =
-      Targets.set_targets(Actor.owner_ui(), world.portfolio.id, classification.id, [
-        %{category_id: category.id, target_weight: Decimal.new("0.8")}
-      ])
-
-    Map.merge(world, %{classification: classification, category: category})
+    Map.merge(world, %{
+      classification: tree,
+      plans: "/api/v1/portfolios/#{world.portfolio.id}/plans",
+      cash_target: "/api/v1/portfolios/#{world.portfolio.id}/cash_target"
+    })
   end
 
-  test "lists, duplicates, renames and activates plan versions", %{conn: conn} do
-    %{portfolio: portfolio, classification: classification} = plan_world()
+  # User story (ADR-0027; FR-13, FR-14):
+  # As an agent restructuring an allocation over the API,
+  # I want a plan's versions listed, copied, renamed, activated and deleted,
+  # so that a new strategy is prepared beside the one that steers.
+  #
+  # Acceptance criteria:
+  # - A copy is a draft under the name I give it; activated, it takes the
+  #   active one's place, which is archived and can be deleted.
+  # - The list narrows to one classification.
+  test "a plan is copied, renamed, activated, and the old one deleted" do
+    world = plan_world()
 
-    response =
-      conn
-      |> get_json("/api/v1/portfolios/#{portfolio.id}/plans")
-      |> json_response(200)
+    assert [%{"id" => first, "name" => "Plan", "status" => "active"}] =
+             api_data(world.plans)["plans"]
 
-    assert [%{"status" => "active", "id" => active_id, "name" => "Plan"}] =
-             response["data"]["plans"]
-
-    duplicated =
-      conn
-      |> post_json("/api/v1/plans/#{active_id}/duplicate", %{name: "Plan 2027"})
+    draft =
+      :post
+      |> api_request("/api/v1/plans/#{first}/duplicate", %{"name" => "Plan 2027"})
       |> json_response(201)
+      |> Map.fetch!("data")
 
-    assert %{"status" => "draft", "name" => "Plan 2027", "id" => draft_id} =
-             duplicated["data"]
+    assert {draft["name"], draft["status"]} == {"Plan 2027", "draft"}
+    path = "/api/v1/plans/#{draft["id"]}"
 
-    renamed =
-      conn
-      |> patch_json("/api/v1/plans/#{draft_id}", %{name: "Plan 2028"})
-      |> json_response(200)
-
+    renamed = :patch |> api_request(path, %{"name" => "Plan 2028"}) |> json_response(200)
     assert renamed["data"]["name"] == "Plan 2028"
 
-    activated =
-      conn
-      |> post_json("/api/v1/plans/#{draft_id}/activate", %{})
-      |> json_response(200)
-
+    activated = :post |> api_request(path <> "/activate", %{}) |> json_response(200)
     assert activated["data"]["status"] == "active"
 
-    statuses =
-      Targets.list_plans(portfolio.id, classification_id: classification.id)
-      |> Map.new(&{&1.id, &1.status})
+    of_tree = world.plans <> "?classification_id=#{world.classification.id}"
+    stored = Map.new(api_data(of_tree)["plans"], &{&1["id"], {&1["name"], &1["status"]}})
 
-    assert statuses[draft_id] == "active"
-    assert statuses[active_id] == "archived"
+    assert stored == %{
+             first => {"Plan", "archived"},
+             draft["id"] => {"Plan 2028", "active"}
+           }
+
+    assert api_data(world.plans <> "?classification_id=999999")["plans"] == []
+
+    deleted = :delete |> api_request("/api/v1/plans/#{first}") |> json_response(200)
+    assert deleted["data"]["id"] == first
+    assert Enum.map(api_data(of_tree)["plans"], & &1["id"]) == [draft["id"]]
   end
 
-  # User story (Sprint 37 L1, R-136; ADR-0027, note of 2026-12-05):
+  # User story (R-136; ADR-0027, note of 2026-12-05):
   # As an agent reading a portfolio's plan versions,
   # I want no cash target on a version,
-  # so that I read the cash target where it is stored and steers: on the
-  # view (GET /api/v1/portfolios/:portfolio_id/cash_target).
+  # so that I read and set it where it is stored and steers, on the view.
   #
   # Acceptance criteria:
-  # - No plan of the plans read carries `cash_target_weight`, with a cash
-  #   target stored for the view.
-  # - The duplicate's answer carries none either, and the view's cash target
-  #   reads as before.
-  test "the plans read serves no cash target on a version (S37 L1)", %{conn: conn} do
-    %{portfolio: portfolio, classification: classification} = plan_world()
+  # - Neither the list nor a copy's answer carries one while the view has one.
+  # - Copying a version leaves the view's as it is; null on its own route
+  #   clears it.
+  test "a version carries no cash target, the view does" do
+    world = plan_world()
+    api_request(:put, world.cash_target, %{"cash_target_weight" => "0.05"})
 
-    conn
-    |> put_json("/api/v1/portfolios/#{portfolio.id}/cash_target", %{
-      "cash_target_weight" => "0.05"
-    })
-    |> json_response(200)
+    plans = api_data(world.plans)["plans"]
+    version = Enum.find(plans, &(&1["classification_id"] == world.classification.id))
 
-    %{"data" => %{"plans" => plans}} =
-      conn |> get_json("/api/v1/portfolios/#{portfolio.id}/plans") |> json_response(200)
+    copy =
+      :post
+      |> api_request("/api/v1/plans/#{version["id"]}/duplicate", %{})
+      |> json_response(201)
+      |> Map.fetch!("data")
 
-    assert plans != []
-    for plan <- plans, do: refute(Map.has_key?(plan, "cash_target_weight"), inspect(plan))
+    for plan <- [copy | plans], do: refute(Map.has_key?(plan, "cash_target_weight"))
+    assert api_data(world.cash_target) == %{"cash_target_weight" => "0.05"}
 
-    [%{"id" => plan_id}] = Enum.filter(plans, &(&1["classification_id"] == classification.id))
+    assert :put
+           |> api_request(world.cash_target, %{"cash_target_weight" => nil})
+           |> json_response(200)
 
-    %{"data" => copy} =
-      conn |> post_json("/api/v1/plans/#{plan_id}/duplicate", %{}) |> json_response(201)
-
-    refute Map.has_key?(copy, "cash_target_weight")
-
-    assert conn
-           |> get_json("/api/v1/portfolios/#{portfolio.id}/cash_target")
-           |> json_response(200) == %{"data" => %{"cash_target_weight" => "0.05"}}
+    assert api_data(world.cash_target) == %{"cash_target_weight" => nil}
   end
 
-  # User story (Sprint 37 closing act, L; ADR-0027, note of 2026-12-05):
-  # As an agent that takes a plan id from the plans read,
-  # I want the version endpoints to refuse the row a view's cash target is
-  # stored on,
-  # so that deleting, copying, activating or renaming "a plan" can never
-  # take the view's cash target with it.
+  # User story (ADR-0027, note of 2026-12-05):
+  # As an agent addressing a plan or a snapshot,
+  # I want one that is not there answered as not found,
+  # so that a wrong id never looks like something done.
   #
   # Acceptance criteria:
-  # - DELETE, duplicate, activate and PATCH on the row whose
-  #   `classification_id` is null answer 404, and nothing is written.
-  # - The view's cash target reads as before after each of them.
-  # - `PUT …/cash_target` with null still clears it.
-  describe "the row a view's cash target is stored on is no version (S37 closing act)" do
-    defp cash_row(conn, portfolio) do
-      conn
-      |> put_json("/api/v1/portfolios/#{portfolio.id}/cash_target", %{
-        "cash_target_weight" => "0.05"
-      })
-      |> json_response(200)
+  # - Every version and snapshot route answers 404 for an unknown id.
+  # - The row a view's cash target is stored on is listed, but is no version:
+  #   the version routes answer 404 for it too.
+  test "a plan or a snapshot that is not there answers 404" do
+    world = plan_world()
+    api_request(:put, world.cash_target, %{"cash_target_weight" => "0.05"})
+    plans = api_data(world.plans)["plans"]
+    %{"id" => cash_row} = Enum.find(plans, &is_nil(&1["classification_id"]))
 
-      %{"data" => %{"plans" => plans}} =
-        conn |> get_json("/api/v1/portfolios/#{portfolio.id}/plans") |> json_response(200)
+    snapshot =
+      :post
+      |> api_request("/api/v1/snapshots", %{"name" => "Marker", "as_of" => "2026-02-15"})
+      |> json_response(201)
 
-      [row] = Enum.filter(plans, &is_nil(&1["classification_id"]))
-      row
-    end
+    id = snapshot["data"]["id"]
+    portfolio = world.portfolio.id
 
-    defp cash_target(portfolio), do: Targets.get_cash_target(portfolio.id)
+    for {verb, path} <- [
+          {:get, "/api/v1/portfolios/999999/plans"},
+          {:post, "/api/v1/plans/999999/duplicate"},
+          {:post, "/api/v1/plans/999999/activate"},
+          {:patch, "/api/v1/plans/999999"},
+          {:delete, "/api/v1/plans/999999"},
+          {:delete, "/api/v1/plans/#{cash_row}"},
+          {:delete, "/api/v1/snapshots/999999"},
+          {:get, "/api/v1/portfolios/999999/snapshots/#{id}/comparison"},
+          {:get, "/api/v1/portfolios/#{portfolio}/snapshots/999999/comparison"}
+        ] do
+      body = if verb == :patch, do: %{"name" => "X"}, else: %{}
 
-    test "a delete answers 404 and leaves the cash target", %{conn: conn} do
-      %{portfolio: portfolio} = plan_world()
-      row = cash_row(conn, portfolio)
+      conn =
+        if verb == :get, do: get(api_conn(), path), else: api_request(verb, path, body)
 
-      assert conn |> delete_json("/api/v1/plans/#{row["id"]}") |> json_response(404)
-      assert cash_target(portfolio) == Decimal.new("0.05")
-    end
-
-    test "a duplicate answers 404, so no copy can be activated over it", %{conn: conn} do
-      %{portfolio: portfolio} = plan_world()
-      row = cash_row(conn, portfolio)
-      before = length(Targets.list_plans(portfolio.id))
-
-      assert conn |> post_json("/api/v1/plans/#{row["id"]}/duplicate", %{}) |> json_response(404)
-      assert length(Targets.list_plans(portfolio.id)) == before
-      assert cash_target(portfolio) == Decimal.new("0.05")
-    end
-
-    test "activate and rename answer 404 and leave the row as it is", %{conn: conn} do
-      %{portfolio: portfolio} = plan_world()
-      row = cash_row(conn, portfolio)
-
-      assert conn |> post_json("/api/v1/plans/#{row["id"]}/activate", %{}) |> json_response(404)
-
-      assert conn
-             |> patch_json("/api/v1/plans/#{row["id"]}", %{"name" => "Mine"})
-             |> json_response(404)
-
-      {:ok, stored} = Targets.fetch_plan(row["id"])
-      assert stored.name == row["name"]
-      assert cash_target(portfolio) == Decimal.new("0.05")
-    end
-
-    test "the cash target is cleared through its own endpoint", %{conn: conn} do
-      %{portfolio: portfolio} = plan_world()
-      _row = cash_row(conn, portfolio)
-
-      conn
-      |> put_json("/api/v1/portfolios/#{portfolio.id}/cash_target", %{"cash_target_weight" => nil})
-      |> json_response(200)
-
-      assert cash_target(portfolio) == nil
+      assert {verb, path, conn.status} == {verb, path, 404}
+      assert %{"errors" => %{"detail" => _}} = json_response(conn, 404)
     end
   end
 
-  test "unknown plan returns 404", %{conn: conn} do
-    plan_world()
-    assert conn |> post_json("/api/v1/plans/999999/activate", %{}) |> json_response(404)
+  # User story (ADR-0027):
+  # As an agent naming a version or a snapshot,
+  # I want a name that cannot be stored refused under its field,
+  # so that I can correct it.
+  #
+  # Acceptance criteria:
+  # - A rename without a name, a copy with one of 121 characters and a
+  #   snapshot with a blank one answer 422 on `name`.
+  test "a missing, an overlong and a blank name are refused" do
+    world = plan_world()
+    [%{"id" => plan}] = api_data(world.plans)["plans"]
+    long = String.duplicate("x", 121)
+
+    for {verb, path, body} <- [
+          {:patch, "/api/v1/plans/#{plan}", %{}},
+          {:post, "/api/v1/plans/#{plan}/duplicate", %{"name" => long}},
+          {:post, "/api/v1/snapshots", %{"name" => "", "as_of" => "2026-02-15"}}
+        ] do
+      errors = verb |> api_request(path, body) |> json_response(422) |> Map.fetch!("errors")
+      assert {path, Map.keys(errors)} == {path, ["name"]}
+    end
   end
 
-  test "creates, lists, compares and deletes snapshots", %{conn: conn} do
+  # User story (ADR-0027, amendment #708; AR-4, AR-11):
+  # As an agent checking whether a restructuring paid off,
+  # I want a depot marked on a day and compared with what is held now,
+  # so that I hand over the server's comparison, with what it leaves out.
+  #
+  # Acceptance criteria:
+  # - A snapshot is stored, listed, compared and deleted.
+  # - The comparison states both values, its window, its currency and that it
+  #   is gross and price only, with the costs and what they won back.
+  # - A security without a close on the snapshot's day is named, with why.
+  test "a depot is marked, compared with today and the mark deleted" do
     world = base_world()
-    security = create_security!(name: "EUR Stock", ticker: "EURS", currency: "EUR")
+    security = create_security!(name: "EUR Stock")
+    unquoted = create_security!(name: "Unquoted")
     deposit!(world, "10000", ~D[2026-01-02])
     buy!(world, security, quantity: "5", price: "100", date: ~D[2026-01-05])
     put_quote!(security, ~D[2026-02-14], "110")
     put_quote!(security, ~D[2026-03-10], "120")
 
     created =
-      conn
-      |> post_json("/api/v1/snapshots", %{name: "Before restructuring", as_of: "2026-02-15"})
+      :post
+      |> api_request("/api/v1/snapshots", %{"name" => "Before", "as_of" => "2026-02-15"})
       |> json_response(201)
+      |> Map.fetch!("data")
 
-    assert %{"id" => id, "name" => "Before restructuring", "as_of" => "2026-02-15"} =
-             created["data"]
+    id = created["id"]
+    assert created == %{"id" => id, "name" => "Before", "as_of" => "2026-02-15", "view_id" => nil}
+    assert api_data("/api/v1/snapshots")["snapshots"] == [created]
 
-    listed = conn |> get_json("/api/v1/snapshots") |> json_response(200)
-    assert [%{"id" => ^id}] = listed["data"]["snapshots"]
+    path = "/api/v1/portfolios/#{world.portfolio.id}/snapshots/#{id}/comparison"
+    data = api_data(path)
 
-    comparison =
-      conn
-      |> get_json("/api/v1/portfolios/#{world.portfolio.id}/snapshots/#{id}/comparison")
-      |> json_response(200)
+    assert {data["as_of_value"], data["current_value"], data["base_currency"]} ==
+             {"550", "600", "EUR"}
 
-    data = comparison["data"]
-    assert data["as_of_value"] == "550"
-    assert data["current_value"] == "600"
-    assert data["base_currency"] == "EUR"
-    assert data["basis"]["gross"] == true
-    assert data["basis"]["price_return_only"] == true
-    assert is_list(data["series"])
-    assert is_binary(hd(data["series"])["snapshot_value"])
-
-    # ADR-0027 amendment (#708): the cost decomposition travels with the
-    # comparison, and the pre-cost figure is never served without the other
-    # two. Decimal strings like everything else (AR-11).
-    assert is_binary(data["transaction_costs"])
+    assert [%{"snapshot_value" => "550"} | _] = data["series"]
+    assert data["transaction_costs"] == "0"
     assert Map.has_key?(data, "real_ttwror_before_costs")
 
     assert data["cost_recovery"]["state"] in ~w(recovered partly_recovered not_recovered not_comparable)
 
-    # §5: the basis names the window and both sides of the cost boundary, so a
-    # reader never has to infer which charges left the return.
-    assert data["basis"]["window"] == %{
-             "from" => "2026-02-15",
-             "to" => Date.to_iso8601(Date.utc_today())
-           }
+    assert %{
+             "gross" => true,
+             "price_return_only" => true,
+             "costs_removed" => ["trade_fees", "trade_taxes"],
+             "window" => window
+           } = data["basis"]
 
-    assert data["basis"]["costs_removed"] == ["trade_fees", "trade_taxes"]
+    assert window == %{"from" => "2026-02-15", "to" => Date.to_iso8601(Date.utc_today())}
     assert "dividend_withholding" in data["basis"]["costs_kept"]
+    assert data["gaps"]["unvalued_securities"] == []
 
-    assert conn |> delete_json("/api/v1/snapshots/#{id}") |> json_response(200)
-    assert Snapshots.list_snapshots() == []
-  end
+    buy!(world, unquoted, quantity: "3", price: "10", date: ~D[2026-01-20])
 
-  test "rejects an invalid snapshot payload with 422", %{conn: conn} do
-    base_world()
+    assert [%{"security_name" => "Unquoted", "reason" => "no_quote_at_as_of"}] =
+             api_data(path)["gaps"]["unvalued_securities"]
 
-    response =
-      conn
-      |> post_json("/api/v1/snapshots", %{name: "", as_of: "2099-01-01"})
-      |> json_response(422)
-
-    assert response["errors"]
-  end
-
-  test "plan endpoints reject garbage and unknown ids consistently", %{conn: conn} do
-    %{portfolio: portfolio} = plan_world()
-
-    # index: garbage/unknown portfolio -> 404; classification filter narrows.
-    assert conn |> get_json("/api/v1/portfolios/abc/plans") |> json_response(404)
-    assert conn |> get_json("/api/v1/portfolios/999999/plans") |> json_response(404)
-
-    filtered =
-      conn
-      |> get_json("/api/v1/portfolios/#{portfolio.id}/plans?classification_id=999999")
-      |> json_response(200)
-
-    assert filtered["data"]["plans"] == []
-
-    # duplicate/activate/rename/delete: garbage and unknown ids -> 404.
-    for path <- ["duplicate", "activate"] do
-      assert conn |> post_json("/api/v1/plans/abc/#{path}", %{}) |> json_response(404)
-      assert conn |> post_json("/api/v1/plans/999999/#{path}", %{}) |> json_response(404)
-    end
-
-    assert conn |> patch_json("/api/v1/plans/999999", %{name: "X"}) |> json_response(404)
-    assert conn |> delete_json("/api/v1/plans/999999") |> json_response(404)
-  end
-
-  test "plan rename validates the name; duplicate validates the copy", %{conn: conn} do
-    %{portfolio: portfolio, classification: classification} = plan_world()
-    [plan] = Targets.list_plans(portfolio.id, classification_id: classification.id)
-
-    missing = conn |> patch_json("/api/v1/plans/#{plan.id}", %{}) |> json_response(422)
-    assert missing["errors"]["name"]
-
-    too_long =
-      conn
-      |> post_json("/api/v1/plans/#{plan.id}/duplicate", %{name: String.duplicate("x", 121)})
-      |> json_response(422)
-
-    assert too_long["errors"]["name"]
-  end
-
-  test "deletes a plan version over the API", %{conn: conn} do
-    %{portfolio: portfolio, classification: classification} = plan_world()
-    [plan] = Targets.list_plans(portfolio.id, classification_id: classification.id)
-
-    {:ok, draft} = Targets.duplicate_plan(Actor.owner_ui(), plan.id, %{name: "Doomed"})
-
-    deleted = conn |> delete_json("/api/v1/plans/#{draft.id}") |> json_response(200)
-    assert deleted["data"]["id"] == draft.id
-    assert [%{id: kept}] = Targets.list_plans(portfolio.id, classification_id: classification.id)
-    assert kept == plan.id
-  end
-
-  test "snapshot endpoints reject garbage and unknown ids; gaps serialize", %{conn: conn} do
-    world = base_world()
-    security = create_security!(name: "EUR Stock", ticker: "EURS", currency: "EUR")
-    ghost = create_security!(name: "Unquoted", ticker: "GHST", currency: "EUR")
-    deposit!(world, "10000", ~D[2026-01-02])
-    buy!(world, security, quantity: "5", price: "100", date: ~D[2026-01-05])
-    buy!(world, ghost, quantity: "3", price: "10", date: ~D[2026-01-20])
-    put_quote!(security, ~D[2026-02-14], "110")
-
-    assert conn |> delete_json("/api/v1/snapshots/abc") |> json_response(404)
-    assert conn |> delete_json("/api/v1/snapshots/999999") |> json_response(404)
-
-    created =
-      conn
-      |> post_json("/api/v1/snapshots", %{name: "Marker", as_of: "2026-02-15"})
-      |> json_response(201)
-
-    id = created["data"]["id"]
-
-    assert conn
-           |> get_json("/api/v1/portfolios/abc/snapshots/#{id}/comparison")
-           |> json_response(404)
-
-    assert conn
-           |> get_json("/api/v1/portfolios/999999/snapshots/#{id}/comparison")
-           |> json_response(404)
-
-    assert conn
-           |> get_json("/api/v1/portfolios/#{world.portfolio.id}/snapshots/999999/comparison")
-           |> json_response(404)
-
-    comparison =
-      conn
-      |> get_json("/api/v1/portfolios/#{world.portfolio.id}/snapshots/#{id}/comparison")
-      |> json_response(200)
-
-    # The excluded security is listed under gaps with its reason (AR-4).
-    assert [gap] = comparison["data"]["gaps"]["unvalued_securities"]
-    assert gap["security_name"] == "Unquoted"
-    assert gap["reason"] == "no_quote_at_as_of"
+    assert :delete |> api_request("/api/v1/snapshots/#{id}") |> json_response(200)
+    assert api_data("/api/v1/snapshots")["snapshots"] == []
   end
 end

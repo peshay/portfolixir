@@ -1,10 +1,11 @@
 defmodule PortfolixirWeb.ApiV1SettingsTest do
-  use PortfolixirWeb.ConnCase
+  # Not async: a test names a token of its own in the app's configuration.
+  use PortfolixirWeb.ConnCase, async: false
 
+  import Portfolixir.WorldFixtures, only: [view!: 2]
   import PortfolixirWeb.ConnCase, only: [api_conn: 2, api_request: 3]
 
   alias Portfolixir.Actor
-  alias Portfolixir.Buckets
   alias Portfolixir.Journal
   alias Portfolixir.Settings
 
@@ -21,9 +22,6 @@ defmodule PortfolixirWeb.ApiV1SettingsTest do
   #   otherwise the id plus the view's id/name echo.
   # - PUT with a live view id persists it; PUT with view_id null clears back
   #   to Everything. No financial decimals are involved (n/a).
-  # - PUT with an unknown view id returns 404 and changes nothing.
-  # - PUT with a malformed view_id returns 422.
-  # - Both routes require the bearer token.
   # - Setting and clearing are each journaled under the name of the token that
   #   asked (security review 2026-10-12, H61), so that a switch of the scope
   #   the Wealth page and the dashboard open on is attributable.
@@ -34,19 +32,19 @@ defmodule PortfolixirWeb.ApiV1SettingsTest do
     on_exit(fn -> Application.put_env(:portfolixir, :api_tokens, previous) end)
 
     conn = api_conn(build_conn(), token)
+    read = fn -> conn |> get(@path) |> json_response(200) end
     put! = &(conn |> put(@path, Jason.encode!(%{view_id: &1})) |> json_response(200))
+
+    view = view!("Mine", :all)
     everything = %{"data" => %{"view_id" => nil, "view" => nil}}
+    mine = %{"data" => %{"view_id" => view.id, "view" => %{"id" => view.id, "name" => view.name}}}
 
-    assert conn |> get(@path) |> json_response(200) == everything
+    assert read.() == everything
 
-    {:ok, view} = Buckets.create_view(Actor.owner_ui(), %{name: "Mine"})
-
-    assert %{"data" => %{"view_id" => view_id, "view" => %{"name" => "Mine"}}} = put!.(view.id)
-    assert view_id == view.id
-    assert Settings.default_view_id() == view.id
-
-    assert put!.(nil) == everything
-    assert Settings.default_view_id() == nil
+    for {view_id, answer} <- [{view.id, mine}, {nil, everything}] do
+      assert {view_id, put!.(view_id)} == {view_id, answer}
+      assert {view_id, Settings.default_view_id(), read.()} == {view_id, view_id, answer}
+    end
 
     assert [cleared, set] = Journal.list_entries(resource_type: "setting")
     assert {set.actor_type, set.actor_label} == {:api_token_rw, "mcp"}
@@ -55,17 +53,20 @@ defmodule PortfolixirWeb.ApiV1SettingsTest do
     assert {cleared.actor_type, cleared.actor_label} == {:api_token_rw, "mcp"}
   end
 
-  test "rejects unknown and malformed view ids" do
-    for {view_id, status} <- [{999_999, 404}, {"not-a-number", 422}] do
-      assert :put |> api_request(@path, %{view_id: view_id}) |> json_response(status)
-      assert Settings.default_view_id() == nil
-    end
-  end
+  # Acceptance criteria:
+  # - PUT with an unknown view id answers 404, with a malformed one or none
+  #   422, and the view that was set stays the default.
+  test "an unknown, a malformed and a missing view id leave the default as it was" do
+    view = view!("Mine", :all)
+    :ok = Settings.set_default_view(Actor.owner_ui(), view.id)
 
-  test "requires the bearer token", %{conn: conn} do
-    assert conn
-           |> put_req_header("accept", "application/json")
-           |> get(@path)
-           |> json_response(401)
+    for {body, status} <- [
+          {%{view_id: view.id + 1_000_000}, 404},
+          {%{view_id: "not-a-number"}, 422},
+          {%{}, 422}
+        ] do
+      assert :put |> api_request(@path, body) |> json_response(status)
+      assert {body, Settings.default_view_id()} == {body, view.id}
+    end
   end
 end

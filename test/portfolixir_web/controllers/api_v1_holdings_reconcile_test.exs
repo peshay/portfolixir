@@ -1,689 +1,282 @@
 defmodule PortfolixirWeb.ApiV1HoldingsReconcileTest do
-  use PortfolixirWeb.ConnCase
+  # An external position list compared with the ledger over the API,
+  # POST /api/v1/holdings/reconcile (ADR-0029 §6, FR-35): what the answer
+  # serves, what it refuses, its scope, and that it stores nothing. The ladder
+  # a row is matched by is held by
+  # test/portfolixir/portfolios/reconcile_test.exs.
+  use PortfolixirWeb.ConnCase, async: true
 
+  import Portfolixir.WorldFixtures,
+    only: [add_depot: 2, base_world: 0, buy!: 3, create_security!: 1, view_over!: 2]
+
+  import PortfolixirWeb.ConnCase, only: [api_request: 3]
+
+  alias Portfolixir.Actor
   alias Portfolixir.Catalog
-  alias Portfolixir.Ledger
-  alias Portfolixir.Portfolios
   alias Portfolixir.Repo
 
   @guidance "resolve a difference by booking the missing transaction of the correct kind; " <>
               "balance snapshots and unpriced deliveries are last resorts that distort cost basis"
 
-  defp api_conn(conn) do
-    conn
-    |> put_req_header("accept", "application/json")
-    |> put_req_header("content-type", "application/json")
-    |> put_req_header("authorization", "Bearer test-api-token")
+  @path "/api/v1/holdings/reconcile"
+
+  defp reconcile(body),
+    do: :post |> api_request(@path, body) |> json_response(200) |> Map.fetch!("data")
+
+  # `quantity` shares of a security held in `world`; `attrs` are its identifiers.
+  defp held!(world, name, quantity, attrs \\ %{}) do
+    attrs = Map.merge(%{name: name, currency_code: "EUR", asset_class: "equity"}, attrs)
+    {:ok, security} = Catalog.create_security(Actor.owner_ui(), attrs)
+    buy!(world, security, quantity: quantity, price: "100")
+    security
   end
 
-  defp seed! do
-    {:ok, portfolio} =
-      Portfolios.create_portfolio(Portfolixir.Actor.owner_ui(), %{
-        name: "Reconcile Portfolio",
-        base_currency_code: "EUR"
-      })
-
-    {:ok, cash} =
-      Portfolios.create_cash_account(Portfolixir.Actor.owner_ui(), %{
-        portfolio_id: portfolio.id,
-        name: "Reconcile Cash",
-        currency_code: "EUR"
-      })
-
-    {:ok, depot} =
-      Portfolios.create_securities_account(Portfolixir.Actor.owner_ui(), %{
-        portfolio_id: portfolio.id,
-        cash_account_id: cash.id,
-        name: "Reconcile Depot"
-      })
-
-    {:ok, security} =
-      Catalog.create_security(Portfolixir.Actor.owner_ui(), %{
-        name: "Reconciled AG",
-        isin: "DEEXMPL30018",
-        wkn: "IDENT7",
-        currency_code: "EUR",
-        asset_class: "equity"
-      })
-
-    {:ok, _} =
-      Ledger.create_transaction(Portfolixir.Actor.owner_ui(), %{
-        portfolio_id: portfolio.id,
-        securities_account_id: depot.id,
-        cash_account_id: cash.id,
-        security_id: security.id,
-        type: "buy",
-        date: ~D[2026-01-02],
-        quantity: "10",
-        price: "100",
-        fees: "0",
-        taxes: "0",
-        currency_code: "EUR"
-      })
-
-    %{portfolio: portfolio, security: security}
+  defp identity(security) do
+    %{
+      "id" => security.id,
+      "name" => security.name,
+      "ticker_symbol" => security.ticker_symbol,
+      "isin" => security.isin,
+      "wkn" => security.wkn,
+      "currency_code" => security.currency_code
+    }
   end
 
-  # User story:
-  # As the operating LLM agent holding an external broker position list,
-  # I want a read-only reconcile endpoint that matches the list through the
-  # stable-identity ladder and computes exact quantity deltas,
-  # so that discrepancies become exact, guided, bookable facts instead of
-  # arithmetic done in my head (ADR-0029 6, FR-35).
+  # User story (ADR-0029 §6, FR-35; #609):
+  # As the operating LLM agent holding a broker's position list,
+  # I want it matched against the ledger with the exact difference of each
+  # position, and the rows and positions that match nothing named,
+  # so that a discrepancy is an exact, bookable fact instead of arithmetic done
+  # in my head.
   #
   # Acceptance criteria:
-  # - POST /api/v1/holdings/reconcile returns matched rows with matched_via,
-  #   ledger/external quantities and delta as Decimal strings.
-  # - The response embeds the resolution guidance verbatim and states its
-  #   basis (as_of, scope).
-  # - Unmatched rows and ledger positions absent from the list are surfaced.
-  test "reconciles an external list against the ledger, read-only and guided", %{conn: conn} do
-    %{portfolio: portfolio, security: security} = seed!()
-
-    {:ok, absent} =
-      Catalog.create_security(Portfolixir.Actor.owner_ui(), %{
-        name: "Absent AG",
-        isin: "USEXMPL10014",
-        currency_code: "USD",
-        asset_class: "equity"
-      })
-
-    {:ok, cash2} =
-      Portfolios.create_cash_account(Portfolixir.Actor.owner_ui(), %{
-        portfolio_id: portfolio.id,
-        name: "Absent Cash",
-        currency_code: "USD"
-      })
-
-    {:ok, depot2} =
-      Portfolios.create_securities_account(Portfolixir.Actor.owner_ui(), %{
-        portfolio_id: portfolio.id,
-        cash_account_id: cash2.id,
-        name: "Absent Depot"
-      })
-
-    {:ok, _} =
-      Ledger.create_transaction(Portfolixir.Actor.owner_ui(), %{
-        portfolio_id: portfolio.id,
-        securities_account_id: depot2.id,
-        cash_account_id: cash2.id,
-        security_id: absent.id,
-        type: "buy",
-        date: ~D[2026-01-03],
-        quantity: "3",
-        price: "10",
-        fees: "0",
-        taxes: "0",
-        currency_code: "USD"
-      })
+  # - Quantities and differences are decimal strings; matched rows keep the
+  #   order I sent them in, and each names its row.
+  # - A match by name and currency says so and that the security is to be
+  #   confirmed before anything is booked; a row that names a security_id is
+  #   that security whatever its identifier says.
+  # - An identifier of two securities is answered with both; one that needs a
+  #   currency, and a holding the list does not have, are named.
+  # - A security is its identity alone, no filler field.
+  # - The answer states its scope, its day, its rule and how to resolve a
+  #   difference.
+  test "a list is answered by what matched, what did not and what it misses" do
+    world = base_world()
+    # The rows name the first three in the reverse order of their ids.
+    pinned = held!(world, "Pinned AG", "3")
+    named = held!(world, "Named AG", "10")
+    identified = held!(world, "Identified AG", "10", %{isin: "DEEXMPL70014", wkn: "IDENT7"})
+    alpha = held!(world, "Alpha AG", "1", %{wkn: "AMBIG1"})
+    beta = held!(world, "Beta AG", "1", %{ticker_symbol: "AMBIG1"})
+    absent = held!(world, "Absent AG", "6.5", %{isin: "USEXMPL70059"})
 
     data =
-      conn
-      |> api_conn()
-      |> post("/api/v1/holdings/reconcile", %{
+      reconcile(%{
         "rows" => [
-          %{"identifier" => "DEEXMPL30018", "quantity" => "12.5"},
+          %{"identifier" => "DEEXMPL70014", "quantity" => "12.5"},
+          %{"identifier" => "Named AG", "quantity" => "9.5", "currency" => "EUR"},
+          %{
+            "identifier" => "what the broker calls it",
+            "quantity" => "3",
+            "security_id" => pinned.id
+          },
+          %{"identifier" => "AMBIG1", "quantity" => "2", "currency" => "EUR"},
           %{"identifier" => "unknown thing", "quantity" => "1"}
         ]
       })
-      |> json_response(200)
-      |> Map.fetch!("data")
 
-    assert data["guidance"] == @guidance
-    assert data["basis"]["scope"] == "instance"
-    assert data["basis"]["as_of"] == Date.to_iso8601(Date.utc_today())
-
-    assert [matched] = data["matched"]
-    assert matched["security"]["id"] == security.id
-    assert matched["matched_via"] == "isin"
-    assert matched["weak_match"] == false
-    assert matched["ledger_quantity"] == "10"
-    assert matched["external_quantity"] == "12.5"
-    assert matched["delta"] == "2.5"
-
-    assert [unmatched] = data["unmatched"]
-    assert unmatched["identifier"] == "unknown thing"
-    assert unmatched["reason"] == "currency_required"
-
-    assert [missing] = data["missing_from_list"]
-    assert missing["security"]["id"] == absent.id
-    assert missing["ledger_quantity"] == "3"
-  end
-
-  # User story:
-  # As the operating agent matching through the weak tiers,
-  # I want tier-3/4 matches to carry the weak-match caveat,
-  # so that I confirm the security before booking anything (ADR-0029 6).
-  #
-  # Acceptance criteria:
-  # - A name+currency match carries weak_match: true and the caveat text.
-  test "a weak name match carries the confirm-before-booking caveat", %{conn: conn} do
-    seed!()
-
-    data =
-      conn
-      |> api_conn()
-      |> post("/api/v1/holdings/reconcile", %{
+    match = fn security, via, caveat, row, identifier, {ledger, external, delta} ->
+      %{
+        "security" => identity(security),
+        "matched_via" => via,
+        "weak_match" => caveat != nil,
+        "caveat" => caveat,
+        "ledger_quantity" => ledger,
+        "external_quantity" => external,
+        "delta" => delta,
+        "aggregated" => false,
         "rows" => [
-          %{"identifier" => "Reconciled AG", "quantity" => "10", "currency" => "EUR"}
+          %{
+            "index" => row,
+            "identifier" => identifier,
+            "quantity" => external,
+            "matched_via" => via
+          }
         ]
-      })
-      |> json_response(200)
-      |> Map.fetch!("data")
-
-    assert [matched] = data["matched"]
-    assert matched["matched_via"] == "name"
-    assert matched["weak_match"] == true
-    assert matched["caveat"] == "confirm the security before booking"
-  end
-
-  # User story:
-  # As the operating agent,
-  # I want non-canonical quantity strings rejected with a clear message,
-  # so that locale parsing stays the client's job and no number is silently
-  # misread (ADR-0029 6).
-  #
-  # Acceptance criteria:
-  # - A comma-decimal quantity is a 422 naming the offending row.
-  # - An empty rows list is a 422.
-  test "comma decimals and empty row lists are 422s", %{conn: conn} do
-    seed!()
-
-    comma =
-      conn
-      |> api_conn()
-      |> post("/api/v1/holdings/reconcile", %{
-        "rows" => [%{"identifier" => "DEEXMPL30018", "quantity" => "12,5"}]
-      })
-      |> json_response(422)
-
-    assert [message] = comma["errors"]["rows"]
-    assert message =~ "row 1"
-    assert message =~ "canonical dot-decimal"
-
-    empty =
-      conn
-      |> api_conn()
-      |> post("/api/v1/holdings/reconcile", %{"rows" => []})
-      |> json_response(422)
-
-    assert [empty_message] = empty["errors"]["rows"]
-    assert empty_message =~ "non-empty"
-  end
-
-  # User story:
-  # As the operator of a self-hosted instance,
-  # I want the read-only reconcile to cap the number of external rows,
-  # so that an oversized paste cannot be used to exhaust server resources
-  # (DoS hardening).
-  #
-  # Acceptance criteria:
-  # - More than 10,000 rows is a 422 naming the limit.
-  test "rejects more than 10,000 rows with a 422 naming the limit", %{conn: conn} do
-    seed!()
-
-    rows =
-      for _ <- 1..10_001, do: %{"identifier" => "DEEXMPL30018", "quantity" => "1"}
-
-    body =
-      conn
-      |> api_conn()
-      |> post("/api/v1/holdings/reconcile", %{"rows" => rows})
-      |> json_response(422)
-
-    assert [message] = body["errors"]["rows"]
-    assert message =~ "10000"
-  end
-
-  # User story:
-  # As the operating agent reconciling one depot's list,
-  # I want an optional portfolio scope on the compare,
-  # so that other portfolios' positions do not bleed into the deltas.
-  #
-  # Acceptance criteria:
-  # - portfolio_id bounds the ledger side; the basis states the scope.
-  # - An unknown portfolio_id is a 404.
-  test "portfolio scope bounds the compare and unknown portfolios 404", %{conn: conn} do
-    %{portfolio: portfolio, security: security} = seed!()
-
-    {:ok, other} =
-      Portfolios.create_portfolio(Portfolixir.Actor.owner_ui(), %{
-        name: "Other Portfolio",
-        base_currency_code: "EUR"
-      })
-
-    {:ok, other_cash} =
-      Portfolios.create_cash_account(Portfolixir.Actor.owner_ui(), %{
-        portfolio_id: other.id,
-        name: "Other Cash",
-        currency_code: "EUR"
-      })
-
-    {:ok, other_depot} =
-      Portfolios.create_securities_account(Portfolixir.Actor.owner_ui(), %{
-        portfolio_id: other.id,
-        cash_account_id: other_cash.id,
-        name: "Other Depot"
-      })
-
-    {:ok, _} =
-      Ledger.create_transaction(Portfolixir.Actor.owner_ui(), %{
-        portfolio_id: other.id,
-        securities_account_id: other_depot.id,
-        cash_account_id: other_cash.id,
-        security_id: security.id,
-        type: "buy",
-        date: ~D[2026-01-04],
-        quantity: "5",
-        price: "100",
-        fees: "0",
-        taxes: "0",
-        currency_code: "EUR"
-      })
-
-    data =
-      conn
-      |> api_conn()
-      |> post("/api/v1/holdings/reconcile", %{
-        "portfolio_id" => portfolio.id,
-        "rows" => [%{"identifier" => "DEEXMPL30018", "quantity" => "10"}]
-      })
-      |> json_response(200)
-      |> Map.fetch!("data")
-
-    assert data["basis"]["scope"] == "portfolio"
-    assert data["basis"]["portfolio_id"] == portfolio.id
-    assert [matched] = data["matched"]
-    assert matched["ledger_quantity"] == "10"
-    assert matched["delta"] == "0"
-
-    conn
-    |> api_conn()
-    |> post("/api/v1/holdings/reconcile", %{
-      "portfolio_id" => other.id + 1_000_000,
-      "rows" => [%{"identifier" => "DEEXMPL30018", "quantity" => "10"}]
-    })
-    |> json_response(404)
-  end
-
-  # User story:
-  # As the accountable owner of the local instance,
-  # I want the reconcile endpoint to persist nothing (NFR-4),
-  # so that the external list is compared and forgotten — read-only by
-  # construction.
-  #
-  # Acceptance criteria:
-  # - No securities, transactions, or audit-journal rows are created.
-  # - The endpoint requires the bearer token.
-  test "reconcile persists nothing and requires auth", %{conn: conn} do
-    seed!()
-
-    counts = fn ->
-      {
-        Repo.aggregate(Portfolixir.Catalog.Security, :count),
-        Repo.aggregate(Portfolixir.Ledger.Transaction, :count),
-        Repo.aggregate(Portfolixir.Journal.Entry, :count)
       }
     end
 
-    before_counts = counts.()
+    confirm = "confirm the security before booking"
 
-    conn
-    |> api_conn()
-    |> post("/api/v1/holdings/reconcile", %{
+    assert data["matched"] == [
+             match.(identified, "isin", nil, 0, "DEEXMPL70014", {"10", "12.5", "2.5"}),
+             match.(named, "name", confirm, 1, "Named AG", {"10", "9.5", "-0.5"}),
+             match.(pinned, "pinned", nil, 2, "what the broker calls it", {"3", "3", "0"})
+           ]
+
+    assert [%{"candidates" => candidates} = ambiguous] = data["ambiguous"]
+    assert Enum.sort_by(candidates, & &1["id"]) == [identity(alpha), identity(beta)]
+
+    assert Map.delete(ambiguous, "candidates") ==
+             %{"identifier" => "AMBIG1", "quantity" => "2", "currency" => "EUR", "row_index" => 3}
+
+    assert data["unmatched"] == [
+             %{
+               "identifier" => "unknown thing",
+               "quantity" => "1",
+               "currency" => nil,
+               "row_index" => 4,
+               "reason" => "currency_required"
+             }
+           ]
+
+    missing = Map.new(data["missing_from_list"], &{&1["security"], &1["ledger_quantity"]})
+    assert missing[identity(absent)] == "6.5"
+
+    assert data["guidance"] == @guidance
+    assert {note, basis} = Map.pop!(data["basis"], "note")
+    assert note =~ "delta = external_quantity - ledger_quantity"
+
+    assert basis == %{
+             "as_of" => Date.to_iso8601(Date.utc_today()),
+             "scope" => "instance",
+             "portfolio_id" => nil,
+             "view_id" => nil
+           }
+  end
+
+  # User story (ADR-0029 §6):
+  # As the operating agent sending a list it parsed,
+  # I want a row this read cannot take refused, named by its number,
+  # so that a bad list is an error I can act on, never a position misread, and
+  # an oversized one costs the server nothing.
+  #
+  # Acceptance criteria:
+  # - A quantity is a dot-decimal string: a comma, a thousands separator, an
+  #   exponent and none at all are refused, not reinterpreted.
+  # - An identifier is a non-empty string, a currency a string, a security_id a
+  #   positive integer, a row an object and the rows a list of at least one.
+  # - More than 10,000 rows are refused with the limit.
+  test "a list with a row it cannot read is refused, the row named" do
+    good = %{"identifier" => "DEEXMPL70014", "quantity" => "1"}
+    canonical = "quantity must be a canonical dot-decimal string"
+    blank = "identifier must be a non-empty string"
+    pin = "security_id must be a positive integer"
+    list = "rows must be a non-empty list of {identifier, quantity} objects"
+
+    rows = [
+      {[%{good | "quantity" => "12,5"}], "row 1: " <> canonical},
+      {[good, %{good | "quantity" => "1,000.5"}], "row 2: " <> canonical},
+      {[%{good | "quantity" => "1e3"}], "row 1: " <> canonical},
+      {[Map.delete(good, "quantity")], "row 1: " <> canonical},
+      {[%{good | "identifier" => "   "}], "row 1: " <> blank},
+      {[%{good | "identifier" => 123}], "row 1: " <> blank},
+      {[Map.put(good, "currency", 5)], "row 1: currency must be a string"},
+      {[Map.put(good, "security_id", "abc")], "row 1: " <> pin},
+      {[Map.put(good, "security_id", -3)], "row 1: " <> pin},
+      {["not an object"], "row 1: must be a {identifier, quantity} object"},
+      {[], list},
+      {nil, list},
+      {List.duplicate(good, 10_001), "too many rows: at most 10000 rows are accepted per request"}
+    ]
+
+    for {sent, message} <- rows do
+      answer = :post |> api_request(@path, %{"rows" => sent}) |> json_response(422)
+      assert [shown] = answer["errors"]["rows"], message
+      assert String.starts_with?(shown, message), "#{message}: #{shown}"
+    end
+  end
+
+  # User story (ADR-0029 §6, FR-13):
+  # As the operating agent reconciling one depot's list,
+  # I want the comparison bounded by a portfolio or a view, and the answer to
+  # say which,
+  # so that positions held elsewhere do not bleed into the differences, and a
+  # scope the server cannot read is an error, never the whole instance.
+  #
+  # Acceptance criteria:
+  # - Of 10, 5 and 2 shares in three depots, a portfolio counts its own two, a
+  #   view the one it holds, and no scope, a blank view included, all of them.
+  # - An id sent as text is taken; one that is none is a 422, an unknown one a
+  #   404, both scopes at once a 422.
+  test "a portfolio or a view bounds the comparison, and the answer says which" do
+    world = base_world()
+    other = base_world()
+
+    second =
+      Map.merge(world, add_depot(world.portfolio, depot_name: "Second", cash_name: "Second Cash"))
+
+    security = create_security!(name: "Everywhere AG", isin: "DEEXMPL70022")
+
+    for {held_in, shares} <- [{world, "10"}, {second, "5"}, {other, "2"}],
+        do: buy!(held_in, security, quantity: shares, price: "100")
+
+    view = view_over!([second.depot], [])
+    portfolio = world.portfolio.id
+    rows = [%{"identifier" => "DEEXMPL70022", "quantity" => "10"}]
+
+    for {sent, {scope, portfolio_id, view_id}, held, delta} <- [
+          {%{}, {"instance", nil, nil}, "17", "-7"},
+          {%{"view" => ""}, {"instance", nil, nil}, "17", "-7"},
+          {%{"portfolio_id" => portfolio}, {"portfolio", portfolio, nil}, "15", "-5"},
+          {%{"portfolio_id" => "#{portfolio}"}, {"portfolio", portfolio, nil}, "15", "-5"},
+          {%{"view" => view.id}, {"view", nil, view.id}, "5", "5"}
+        ] do
+      data = reconcile(Map.put(sent, "rows", rows))
+      basis = data["basis"]
+
+      assert {sent, {basis["scope"], basis["portfolio_id"], basis["view_id"]}} ==
+               {sent, {scope, portfolio_id, view_id}}
+
+      assert [matched] = data["matched"], inspect(sent)
+      assert {sent, matched["ledger_quantity"], matched["delta"]} == {sent, held, delta}
+    end
+
+    not_found = %{"detail" => "not found"}
+
+    for {sent, status, errors} <- [
+          {%{"portfolio_id" => portfolio, "view" => view.id}, 422,
+           %{"scope" => ["pass either portfolio_id or view, not both"]}},
+          {%{"portfolio_id" => "abc"}, 422, %{"portfolio_id" => ["is invalid"]}},
+          {%{"portfolio_id" => 1.5}, 422, %{"portfolio_id" => ["is invalid"]}},
+          {%{"view" => "abc"}, 422, %{"view" => ["is invalid"]}},
+          {%{"portfolio_id" => portfolio + 1_000_000}, 404, not_found},
+          {%{"view" => view.id + 1_000_000}, 404, not_found}
+        ] do
+      answer = api_request(:post, @path, Map.put(sent, "rows", rows))
+      assert {sent, json_response(answer, status)} == {sent, %{"errors" => errors}}
+    end
+  end
+
+  # User story (NFR-4):
+  # As the owner of the instance,
+  # I want the comparison to store nothing,
+  # so that a broker's list is compared and forgotten.
+  #
+  # Acceptance criteria:
+  # - No security, booking or journal entry is created, not for a name nobody
+  #   holds either.
+  test "a comparison stores nothing" do
+    held!(base_world(), "Held AG", "10", %{isin: "DEEXMPL70030"})
+
+    count = fn ->
+      for schema <- [
+            Portfolixir.Catalog.Security,
+            Portfolixir.Ledger.Transaction,
+            Portfolixir.Journal.Entry
+          ],
+          do: Repo.aggregate(schema, :count)
+    end
+
+    before = count.()
+
+    reconcile(%{
       "rows" => [
-        %{"identifier" => "DEEXMPL30018", "quantity" => "999"},
+        %{"identifier" => "DEEXMPL70030", "quantity" => "999"},
         %{"identifier" => "Never Seen Before AG", "quantity" => "1", "currency" => "EUR"}
       ]
     })
-    |> json_response(200)
 
-    assert counts.() == before_counts
-
-    conn
-    |> put_req_header("accept", "application/json")
-    |> post("/api/v1/holdings/reconcile", %{
-      "rows" => [%{"identifier" => "DEEXMPL30018", "quantity" => "1"}]
-    })
-    |> json_response(401)
-  end
-
-  # User story:
-  # As the operating agent,
-  # I want malformed rows and mistyped row fields rejected with a 422 that
-  # names the offending row,
-  # so that a bad external list is a precise, actionable error and never a
-  # silently misread position (ADR-0029 6).
-  #
-  # Acceptance criteria:
-  # - A row that is not a {identifier, quantity} object is a 422 naming it.
-  # - A blank identifier and a non-string identifier are 422s.
-  # - A non-string currency and a non-positive-integer security_id are 422s.
-  test "rejects malformed rows and mistyped fields with a naming 422", %{conn: conn} do
-    seed!()
-
-    reject = fn rows ->
-      [message] =
-        conn
-        |> api_conn()
-        |> post("/api/v1/holdings/reconcile", %{"rows" => rows})
-        |> json_response(422)
-        |> get_in(["errors", "rows"])
-
-      message
-    end
-
-    non_object = reject.(["not an object"])
-    assert non_object =~ "row 1"
-    assert non_object =~ "must be a {identifier, quantity} object"
-
-    assert reject.([%{"identifier" => "   ", "quantity" => "1"}]) =~
-             "identifier must be a non-empty string"
-
-    assert reject.([%{"identifier" => 123, "quantity" => "1"}]) =~
-             "identifier must be a non-empty string"
-
-    assert reject.([%{"identifier" => "X", "quantity" => "1", "currency" => 5}]) =~
-             "currency must be a string"
-
-    assert reject.([%{"identifier" => "X", "quantity" => "1", "security_id" => "abc"}]) =~
-             "security_id must be a positive integer"
-
-    assert reject.([%{"identifier" => "X", "quantity" => "1", "security_id" => -3}]) =~
-             "security_id must be a positive integer"
-  end
-
-  # User story:
-  # As the operating agent who has already decided a security's identity,
-  # I want to pin a row to a security via a positive security_id,
-  # so that the ladder is skipped and the decided identity sticks (ADR-0029 6).
-  #
-  # Acceptance criteria:
-  # - A row with a valid positive security_id matches that security with
-  #   matched_via "pinned", regardless of its identifier text.
-  test "an explicit positive security_id pins the match", %{conn: conn} do
-    %{security: security} = seed!()
-
-    data =
-      conn
-      |> api_conn()
-      |> post("/api/v1/holdings/reconcile", %{
-        "rows" => [
-          %{
-            "identifier" => "whatever the broker calls it",
-            "quantity" => "10",
-            "security_id" => security.id
-          }
-        ]
-      })
-      |> json_response(200)
-      |> Map.fetch!("data")
-
-    assert [matched] = data["matched"]
-    assert matched["security"]["id"] == security.id
-    assert matched["matched_via"] == "pinned"
-    assert matched["delta"] == "0"
-  end
-
-  # User story:
-  # As the operating agent scoping a compare,
-  # I want the scope params validated,
-  # so that an ambiguous or malformed scope is a precise error rather than a
-  # silently wrong basis (ADR-0029 6, FR-13).
-  #
-  # Acceptance criteria:
-  # - portfolio_id and view given together is a 422 ("not both").
-  # - A non-numeric or non-integer portfolio_id is a 422 ("is invalid").
-  # - A valid string portfolio_id resolves and bounds the compare.
-  test "scope params reject both-given and malformed portfolio ids", %{conn: conn} do
-    %{portfolio: portfolio} = seed!()
-    rows = [%{"identifier" => "DEEXMPL30018", "quantity" => "10"}]
-
-    both =
-      conn
-      |> api_conn()
-      |> post("/api/v1/holdings/reconcile", %{
-        "portfolio_id" => portfolio.id,
-        "view" => 1,
-        "rows" => rows
-      })
-      |> json_response(422)
-
-    assert both["errors"]["scope"] == ["pass either portfolio_id or view, not both"]
-
-    invalid =
-      conn
-      |> api_conn()
-      |> post("/api/v1/holdings/reconcile", %{"portfolio_id" => "abc", "rows" => rows})
-      |> json_response(422)
-
-    assert invalid["errors"]["portfolio_id"] == ["is invalid"]
-
-    float =
-      conn
-      |> api_conn()
-      |> post("/api/v1/holdings/reconcile", %{"portfolio_id" => 1.5, "rows" => rows})
-      |> json_response(422)
-
-    assert float["errors"]["portfolio_id"] == ["is invalid"]
-
-    data =
-      conn
-      |> api_conn()
-      |> post("/api/v1/holdings/reconcile", %{
-        "portfolio_id" => to_string(portfolio.id),
-        "rows" => rows
-      })
-      |> json_response(200)
-      |> Map.fetch!("data")
-
-    assert data["basis"]["scope"] == "portfolio"
-    assert data["basis"]["portfolio_id"] == portfolio.id
-    assert [matched] = data["matched"]
-    assert matched["delta"] == "0"
-  end
-
-  # User story:
-  # As the operating agent reconciling one saved view's positions,
-  # I want an optional view scope on the compare,
-  # so that only the positions inside that view count and the basis states it
-  # (FR-13).
-  #
-  # Acceptance criteria:
-  # - A valid view id bounds the ledger side; the basis states scope "view".
-  # - An empty view param is treated as the unscoped instance default.
-  # - A malformed view id is a 422; an unknown view id is a 404.
-  test "view scope bounds the compare; empty is instance, invalid 422, unknown 404", %{conn: conn} do
-    seed!()
-
-    {:ok, view} =
-      Portfolixir.Buckets.create_view(Portfolixir.Actor.owner_ui(), %{
-        name: "Reconcile View",
-        include_all: true
-      })
-
-    rows = [%{"identifier" => "DEEXMPL30018", "quantity" => "10"}]
-
-    scoped =
-      conn
-      |> api_conn()
-      |> post("/api/v1/holdings/reconcile", %{"view" => view.id, "rows" => rows})
-      |> json_response(200)
-      |> Map.fetch!("data")
-
-    assert scoped["basis"]["scope"] == "view"
-    assert scoped["basis"]["view_id"] == view.id
-    assert [matched] = scoped["matched"]
-    assert matched["ledger_quantity"] == "10"
-    assert matched["delta"] == "0"
-
-    instance =
-      conn
-      |> api_conn()
-      |> post("/api/v1/holdings/reconcile", %{"view" => "", "rows" => rows})
-      |> json_response(200)
-      |> Map.fetch!("data")
-
-    assert instance["basis"]["scope"] == "instance"
-
-    invalid =
-      conn
-      |> api_conn()
-      |> post("/api/v1/holdings/reconcile", %{"view" => "abc", "rows" => rows})
-      |> json_response(422)
-
-    assert invalid["errors"]["view"] == ["is invalid"]
-
-    conn
-    |> api_conn()
-    |> post("/api/v1/holdings/reconcile", %{"view" => 999_999, "rows" => rows})
-    |> json_response(404)
-  end
-
-  # User story:
-  # As the operating agent,
-  # I want a cross-tier ambiguous row surfaced with its candidates over the API,
-  # so that a string matching two securities is a visible decision, never a
-  # silent pick (ADR-0029 6).
-  #
-  # Acceptance criteria:
-  # - A WKN-of-A / ticker-of-B identifier is returned under "ambiguous" with
-  #   both candidate securities and the row's identifier/index.
-  test "an ambiguous row is serialized with its candidates", %{conn: conn} do
-    %{portfolio: portfolio} = seed!()
-
-    {:ok, cash} =
-      Portfolios.create_cash_account(Portfolixir.Actor.owner_ui(), %{
-        portfolio_id: portfolio.id,
-        name: "Ambig Cash",
-        currency_code: "EUR"
-      })
-
-    {:ok, depot} =
-      Portfolios.create_securities_account(Portfolixir.Actor.owner_ui(), %{
-        portfolio_id: portfolio.id,
-        cash_account_id: cash.id,
-        name: "Ambig Depot"
-      })
-
-    {:ok, a} =
-      Catalog.create_security(Portfolixir.Actor.owner_ui(), %{
-        name: "Alpha AG",
-        wkn: "AMBIG1",
-        currency_code: "EUR",
-        asset_class: "equity"
-      })
-
-    {:ok, b} =
-      Catalog.create_security(Portfolixir.Actor.owner_ui(), %{
-        name: "Beta AG",
-        ticker_symbol: "AMBIG1",
-        currency_code: "EUR",
-        asset_class: "equity"
-      })
-
-    for security <- [a, b] do
-      {:ok, _} =
-        Ledger.create_transaction(Portfolixir.Actor.owner_ui(), %{
-          portfolio_id: portfolio.id,
-          securities_account_id: depot.id,
-          cash_account_id: cash.id,
-          security_id: security.id,
-          type: "buy",
-          date: ~D[2026-01-05],
-          quantity: "1",
-          price: "10",
-          fees: "0",
-          taxes: "0",
-          currency_code: "EUR"
-        })
-    end
-
-    data =
-      conn
-      |> api_conn()
-      |> post("/api/v1/holdings/reconcile", %{
-        "rows" => [%{"identifier" => "AMBIG1", "quantity" => "2", "currency" => "EUR"}]
-      })
-      |> json_response(200)
-      |> Map.fetch!("data")
-
-    assert data["matched"] == []
-    assert [ambiguous] = data["ambiguous"]
-    assert ambiguous["identifier"] == "AMBIG1"
-    assert ambiguous["quantity"] == "2"
-    assert ambiguous["currency"] == "EUR"
-
-    candidate_ids = ambiguous["candidates"] |> Enum.map(& &1["id"]) |> Enum.sort()
-    assert candidate_ids == Enum.sort([a.id, b.id])
-  end
-
-  # User story (2026-07-29, issue #609):
-  # As the operating LLM agent reading a reconcile response,
-  # I want matched rows in the order I sent them and no filler fields,
-  # so that mapping a finding back to my input line is trivial and every row
-  # costs only the tokens it needs.
-  #
-  # Acceptance criteria:
-  # - matched[] is ordered by the lowest input row index of each match, not by
-  #   security id.
-  # - The embedded security carries identity only; no null asset_class filler.
-  test "matched rows follow input order and carry identity only", %{conn: conn} do
-    %{portfolio: portfolio, security: first} = seed!()
-
-    {:ok, second} =
-      Catalog.create_security(Portfolixir.Actor.owner_ui(), %{
-        name: "Second AG",
-        isin: "DEEXMPL30034",
-        currency_code: "EUR",
-        asset_class: "equity"
-      })
-
-    {:ok, cash} =
-      Portfolios.create_cash_account(Portfolixir.Actor.owner_ui(), %{
-        portfolio_id: portfolio.id,
-        name: "Second Cash",
-        currency_code: "EUR"
-      })
-
-    {:ok, depot} =
-      Portfolios.create_securities_account(Portfolixir.Actor.owner_ui(), %{
-        portfolio_id: portfolio.id,
-        cash_account_id: cash.id,
-        name: "Second Depot"
-      })
-
-    {:ok, _} =
-      Ledger.create_transaction(Portfolixir.Actor.owner_ui(), %{
-        portfolio_id: portfolio.id,
-        securities_account_id: depot.id,
-        cash_account_id: cash.id,
-        security_id: second.id,
-        type: "buy",
-        date: ~D[2026-01-02],
-        quantity: "5",
-        price: "50",
-        fees: "0",
-        taxes: "0",
-        currency_code: "EUR"
-      })
-
-    # Sent second-then-first: the response must keep that order, not id order.
-    body =
-      conn
-      |> api_conn()
-      |> post("/api/v1/holdings/reconcile", %{
-        "rows" => [
-          %{"identifier" => second.isin, "quantity" => "5"},
-          %{"identifier" => first.isin, "quantity" => "10"}
-        ]
-      })
-      |> json_response(200)
-
-    assert Enum.map(body["data"]["matched"], & &1["security"]["id"]) == [second.id, first.id]
-
-    embedded = hd(body["data"]["matched"])["security"]
-    refute Map.has_key?(embedded, "asset_class")
-    assert Map.keys(embedded) |> Enum.sort() == ~w(currency_code id isin name ticker_symbol wkn)
+    assert count.() == before
   end
 end

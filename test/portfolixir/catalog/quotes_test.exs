@@ -500,6 +500,30 @@ defmodule Portfolixir.Catalog.QuotesTest do
                {from, to, Quotes.manual_count(security.id, from, to)}
              end) == rows
     end
+
+    # User story (#1356):
+    # As the agent reading a security's quotes or its manual stretches with a
+    # limit,
+    # I want each order to be one no two rows tie on,
+    # so that a limit keeps the same rows on every read.
+    #
+    # Acceptance criteria:
+    # - The database stores one quote a date for a security, whatever its
+    #   source; so no two quotes share a date and no two stretches a first one.
+    test "share no date with a quote of another source", %{security: security} do
+      put_days!(security, %{"manual" => [~D[2026-03-02]]})
+
+      second = %Quote{
+        security_id: security.id,
+        date: ~D[2026-03-02],
+        close: Decimal.new("10"),
+        source: "portfolio_performance"
+      }
+
+      assert_raise Ecto.ConstraintError, ~r/security_quotes_security_id_date_index/, fn ->
+        Repo.insert!(second)
+      end
+    end
   end
 
   # Every stored quote of the security, oldest first.

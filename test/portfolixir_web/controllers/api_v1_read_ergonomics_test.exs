@@ -1,386 +1,357 @@
 defmodule PortfolixirWeb.ApiV1ReadErgonomicsTest do
-  # FR-37 / issue #665: sparse fieldsets, roll-up-only aggregates and
-  # server-side threshold filters on the four heaviest reads — holdings,
-  # transactions, valuation and allocation. The acceptance measure (−70 %
-  # response volume with nothing load-bearing cut) is asserted here as a
-  # permanent test, on synthetic fixtures.
-  use PortfolixirWeb.ConnCase
+  # The parameters that slim a heavy read, each over the reads that take it
+  # (FR-37, #665, #732, #740): fields=, projection=, include_positions= and
+  # min_drift=, and the measure they were built for.
+  use PortfolixirWeb.ConnCase, async: true
 
+  import Portfolixir.WorldFixtures,
+    only: [
+      assign!: 2,
+      base_world: 0,
+      buy!: 3,
+      category!: 2,
+      create_security!: 1,
+      deposit!: 3,
+      put_quote!: 3,
+      put_targets!: 2,
+      tree!: 1,
+      view!: 2
+    ]
+
+  import PortfolixirWeb.ConnCase, only: [api_conn: 0, api_data: 1, api_errors: 1]
+
+  alias Portfolixir.Actor
   alias Portfolixir.Catalog
-  alias Portfolixir.Catalog.Quotes
-  alias Portfolixir.Classifications
-  alias Portfolixir.Ledger
-  alias Portfolixir.Portfolios
-  alias Portfolixir.Portfolios.Targets
   alias PortfolixirWeb.Api.V1.JSON
 
-  defp api_conn(conn) do
-    conn
-    |> put_req_header("accept", "application/json")
-    |> put_req_header("authorization", "Bearer test-api-token")
-  end
-
-  defp owner, do: Portfolixir.Actor.owner_ui()
-
-  # A synthetic world big enough that per-position payload dominates the
-  # envelope: one portfolio, one depot, 10 securities with buys and quotes,
-  # a classification with per-category targets.
-  defp seed_world do
-    {:ok, portfolio} =
-      Portfolios.create_portfolio(owner(), %{name: "Ergo", base_currency_code: "EUR"})
-
-    {:ok, cash} =
-      Portfolios.create_cash_account(owner(), %{
-        portfolio_id: portfolio.id,
-        name: "Ergo Cash",
-        currency_code: "EUR"
-      })
-
-    {:ok, depot} =
-      Portfolios.create_securities_account(owner(), %{
-        portfolio_id: portfolio.id,
-        cash_account_id: cash.id,
-        name: "Ergo Depot"
-      })
-
-    {:ok, classification} = Classifications.create_classification(owner(), %{name: "Strategy"})
-
-    {:ok, cat_a} =
-      Classifications.create_category(owner(), %{
-        classification_id: classification.id,
-        name: "Growth"
-      })
-
-    {:ok, cat_b} =
-      Classifications.create_category(owner(), %{
-        classification_id: classification.id,
-        name: "Value"
-      })
-
-    securities =
-      for i <- 1..10 do
-        {:ok, security} =
-          Catalog.create_security(owner(), %{
-            name: "Synthetic Equity #{i}",
-            ticker_symbol: "SYN#{i}",
-            currency_code: "EUR",
-            asset_class: "equity"
-          })
-
-        {:ok, _} =
-          Ledger.create_transaction(owner(), %{
-            portfolio_id: portfolio.id,
-            securities_account_id: depot.id,
-            cash_account_id: cash.id,
-            security_id: security.id,
-            type: "buy",
-            date: ~D[2026-01-02],
-            quantity: "10",
-            price: "#{50 + i}",
-            fees: "1.50",
-            taxes: "0",
-            currency_code: "EUR"
-          })
-
-        {:ok, _} =
-          Quotes.upsert_many(security.id, [
-            %{date: ~D[2026-06-01], close: "#{60 + i * 5}", source: "manual"}
-          ])
-
-        category = if rem(i, 2) == 0, do: cat_a, else: cat_b
-
-        {:ok, _} =
-          Classifications.assign_security(owner(), security.id, classification.id, category.id)
-
-        security
-      end
-
-    {:ok, _} =
-      Targets.set_targets(owner(), portfolio.id, classification.id, [
-        %{"category_id" => cat_a.id, "target_weight" => "0.10"},
-        %{"category_id" => cat_b.id, "target_weight" => "0.90"}
-      ])
-
-    %{
-      portfolio: portfolio,
-      cash: cash,
-      depot: depot,
-      classification: classification,
-      cat_a: cat_a,
-      cat_b: cat_b,
-      securities: securities
-    }
-  end
-
-  defp get_json(conn, path) do
-    conn |> api_conn() |> get(path) |> json_response(200)
-  end
-
-  defp volume(payload), do: byte_size(Jason.encode!(payload))
-
-  # User story (FR-37, issue #665):
-  # As the operating LLM agent listing holdings or transactions,
-  # I want to select only the fields my current task needs via a validated
-  # `fields` parameter,
+  # User story (FR-37, #665; #732):
+  # As the operating LLM agent listing holdings, transactions or securities,
+  # I want to select only the fields my current task needs with `fields=`,
   # so that a routine read does not spend my context window on two dozen
   # fields per row I am not going to use.
   #
   # Acceptance criteria:
-  # - `fields=` is a per-endpoint whitelist: an unknown name is a 422 naming
-  #   the parameter, never a silent fallback and never an atom created from
-  #   input.
-  # - Each returned row carries exactly the requested fields.
-  # - The self-describing envelope (currency basis, as_of) stays.
-  test "holdings fields= returns exactly the requested row fields", %{conn: conn} do
-    world = seed_world()
+  # - Each row carries exactly the fields asked for, with the values the full
+  #   read gives them, and the envelope (the holdings' currency basis) stays.
+  # - On the securities they come from the full projection and win over
+  #   `projection=`: a sparse fieldset is a projection.
+  # - An empty `fields=` is no selection.
+  test "fields= answers the fields it names, with their values" do
+    world = base_world()
+    security = create_security!(name: "Sparse AG", isin: "DESPARSE0015")
+    buy!(world, security, quantity: "10", price: "50")
+    put_quote!(security, ~D[2026-06-01], "60")
+    holdings = "/api/v1/portfolios/#{world.portfolio.id}/holdings"
 
-    response =
-      get_json(
-        conn,
-        "/api/v1/portfolios/#{world.portfolio.id}/holdings?fields=security_id,quantity,market_value"
-      )
+    for {path, whole, fields} <- [
+          {holdings <> "?", holdings, ~w(market_value quantity security_id)},
+          {"/api/v1/transactions?", "/api/v1/transactions", ~w(date gross_amount id type)},
+          {"/api/v1/securities?", "/api/v1/securities?projection=full",
+           ~w(exchange_code id isin)},
+          {"/api/v1/securities?projection=slim&", "/api/v1/securities?projection=full",
+           ~w(exchange_code name)}
+        ] do
+      assert [row] = api_data(whole)
+      read = path <> "fields=" <> Enum.join(fields, ",")
+      assert api_data(read) == [Map.take(row, fields)], read
+      assert Map.keys(Map.take(row, fields)) == fields, read
+    end
 
-    assert response["currency_basis"] == "security_currency"
-    assert [row | _] = response["data"]
-    assert Map.keys(row) |> Enum.sort() == ["market_value", "quantity", "security_id"]
+    for path <- [holdings, "/api/v1/transactions", "/api/v1/securities"],
+        do: assert(api_data(path <> "?fields=") == api_data(path), path)
+
+    assert %{"currency_basis" => "security_currency", "data" => [%{"quantity" => "10"}]} =
+             api_conn() |> get(holdings <> "?fields=quantity") |> json_response(200)
   end
 
-  test "holdings fields= rejects an unknown field with a 422", %{conn: conn} do
-    world = seed_world()
+  # User story (FR-37, #665; #732):
+  # As the operating LLM agent selecting fields,
+  # I want a name the read does not have refused,
+  # so that a typo is a 422 and never a row that lacks what I asked for.
+  #
+  # Acceptance criteria:
+  # - `fields=` is a whitelist per read: an unknown name, beside a known one
+  #   too, and a selection of nothing but a comma are a 422 naming the parameter.
+  test "fields= refuses a name the read does not have" do
+    world = base_world()
 
-    response =
-      conn
-      |> api_conn()
-      |> get("/api/v1/portfolios/#{world.portfolio.id}/holdings?fields=security_id,drop%20table")
-      |> json_response(422)
-
-    assert %{"errors" => %{"fields" => ["is invalid"]}} = response
+    for {path, known} <- [
+          {"/api/v1/portfolios/#{world.portfolio.id}/holdings", "security_id"},
+          {"/api/v1/transactions", "id"},
+          {"/api/v1/securities", "name"}
+        ],
+        value <- ["nope", known <> ",drop%20table", ","] do
+      read = path <> "?fields=" <> value
+      assert {read, api_errors(read)} == {read, %{"fields" => ["is invalid"]}}
+    end
   end
 
-  # Review finding: the boundary between "not asking" and "asking wrongly"
-  # was untested. An absent or empty fields= is the full projection; an
-  # empty item inside a non-empty selection is a 422.
-  test "holdings fields= empty means full projection, a bare comma is a 422", %{conn: conn} do
-    world = seed_world()
+  # The field inventory (#665, extended by #732): the whitelists offer every
+  # field the full serializers emit, so nothing load-bearing was cut from what
+  # a caller can select. The slim read is a subset by choice, never by omission.
+  test "the fields whitelists cover the full serializer output exactly" do
+    holding = Map.new(JSON.holding_fields(), &{&1, nil})
 
-    full =
-      conn
-      |> api_conn()
-      |> get("/api/v1/portfolios/#{world.portfolio.id}/holdings?fields=")
-      |> json_response(200)
-
-    assert [row | _] = full["data"]
-    assert map_size(row) > 2
-
-    assert conn
-           |> api_conn()
-           |> get("/api/v1/portfolios/#{world.portfolio.id}/holdings?fields=,")
-           |> json_response(422)
+    for {row, fields} <- [
+          {JSON.holding(holding, 1), JSON.holding_fields()},
+          {JSON.transaction(%Portfolixir.Ledger.Transaction{}), JSON.transaction_fields()},
+          {JSON.security(%Portfolixir.Catalog.Security{}), JSON.security_fields()}
+        ],
+        do: assert(row |> Map.keys() |> Enum.sort() == Enum.sort(fields))
   end
 
-  test "transactions fields= returns exactly the requested row fields", %{conn: conn} do
-    _world = seed_world()
+  # User story:
+  # As the operating LLM agent listing securities routinely,
+  # I want a slim default projection for the securities list,
+  # so that listings stop paying tokens for notes, feeds, attributes and
+  # timestamps I did not ask for.
+  #
+  # Acceptance criteria:
+  # - The default listing carries exactly the fixed slim whitelist
+  #   (id, name, ticker_symbol, isin, wkn, currency_code, asset_class).
+  # - `?projection=full` returns the full projection (timestamps included).
+  # - An empty value counts as absent (default slim), like every other param.
+  # - An invalid projection value returns a field-specific 422.
+  # - Scope lock: securities list ONLY — no generic field-selection framework.
+  test "securities list defaults to a slim projection with projection=full escape" do
+    slim = %{
+      "name" => "Slim Equity",
+      "ticker_symbol" => "SLIM",
+      "isin" => "DESPARSE0015",
+      "wkn" => "IDENT7",
+      "currency_code" => "EUR",
+      "asset_class" => "equity"
+    }
 
-    response = get_json(conn, "/api/v1/transactions?fields=id,type,date,gross_amount")
+    note = "verbose note that must not ride along in listings"
+    {:ok, security} = Catalog.create_security(Actor.owner_ui(), Map.put(slim, "note", note))
+    slim = Map.put(slim, "id", security.id)
 
-    assert [row | _] = response["data"]
-    assert Map.keys(row) |> Enum.sort() == ["date", "gross_amount", "id", "type"]
+    for query <- ["", "?projection="],
+        do: assert(api_data("/api/v1/securities#{query}") == [slim], query)
+
+    assert [full] = api_data("/api/v1/securities?projection=full")
+    assert full["note"] == note
+    assert is_binary(full["inserted_at"])
+
+    assert api_errors("/api/v1/securities?projection=everything") ==
+             %{"projection" => ["is invalid"]}
   end
 
-  test "transactions fields= rejects an unknown field with a 422", %{conn: conn} do
-    response =
-      conn
-      |> api_conn()
-      |> get("/api/v1/transactions?fields=nope")
-      |> json_response(422)
+  # Five securities at 50, 30, 10, 5 and 5 % of the portfolio. The plan wants the
+  # first three at 50, 20 and 30 %, so their drift is 0, +10 and -20 points; the
+  # category of the fourth has no target, and the fifth is filed nowhere. A
+  # category holds one security, so the drift of both is the same.
+  defp drift_world! do
+    world = base_world()
+    tree = tree!("Strategy")
+    deposit!(world, "100", ~D[2026-01-01])
 
-    assert %{"errors" => %{"fields" => ["is invalid"]}} = response
+    held =
+      for {name, quantity, target} <- [
+            {"On", "10", "0.5"},
+            {"Over", "6", "0.2"},
+            {"Under", "2", "0.3"},
+            {"Watched", "1", nil},
+            {"Loose", "1", nil}
+          ] do
+        security = create_security!(name: name)
+        buy!(world, security, quantity: quantity, price: "5")
+        put_quote!(security, ~D[2026-06-01], "5")
+        category = if name != "Loose", do: category!(tree, name)
+        if category, do: assign!(security, category)
+        {category, security, target}
+      end
+
+    put_targets!(world, for({_, _, target} = row <- held, target, do: row))
+    portfolio = "/api/v1/portfolios/#{world.portfolio.id}"
+
+    %{
+      portfolio: portfolio,
+      allocation: portfolio <> "/allocation?classification_id=#{tree.id}",
+      targets: portfolio <> "/position_targets",
+      name_of: Map.new(held, fn {_, security, _} -> {security.id, security.name} end)
+    }
   end
 
-  # User story (FR-37, issue #665):
-  # As the operating LLM agent asking for portfolio totals,
-  # I want `include_positions=false` on valuation and allocation,
+  # User story (FR-37, #665; #740):
+  # As the operating LLM agent asking for totals,
+  # I want `include_positions=false` on every valuation and on the allocation,
   # so that I can take the roll-up (totals, cash, category rows) without the
   # position rows that dominate the payload.
   #
   # Acceptance criteria:
-  # - `include_positions=false` omits position rows; the response says so
-  #   via `positions_included: false`.
-  # - The default is unchanged (positions included).
-  # - An invalid value is a 422.
-  test "valuation include_positions=false omits position rows", %{conn: conn} do
-    world = seed_world()
-    base = "/api/v1/portfolios/#{world.portfolio.id}/valuation"
+  # - It leaves out the position rows, a category's and the unassigned ones
+  #   included, and the basis that describes them, and says so in
+  #   `positions_included: false`. Every other field stands as it was.
+  # - Without it, or left empty, the rows are there; another value is a 422.
+  test "include_positions=false leaves out the position rows and nothing else" do
+    %{portfolio: portfolio, allocation: allocation} = drift_world!()
+    view = view!("Everything", :all)
 
-    full = get_json(conn, base)
-    assert full["data"]["positions_included"] == true
-    assert length(full["data"]["positions"]) == 10
+    for path <- [
+          portfolio <> "/valuation?",
+          "/api/v1/views/#{view.id}/valuation?",
+          "/api/v1/valuation?"
+        ] do
+      full = api_data(path)
+      assert %{"positions_included" => true, "positions" => [_, _, _, _, _]} = full, path
+      assert api_data(path <> "include_positions=") == full, path
 
-    slim = get_json(conn, base <> "?include_positions=false")
-    assert slim["data"]["positions_included"] == false
-    refute Map.has_key?(slim["data"], "positions")
-    # The roll-up survives: totals and cash balances.
-    assert slim["data"]["total_with_cash"] == full["data"]["total_with_cash"]
-    assert length(slim["data"]["cash_balances"]) == 1
+      assert api_data(path <> "include_positions=false") ==
+               full |> Map.delete("positions") |> Map.put("positions_included", false),
+             path
 
-    assert conn
-           |> api_conn()
-           |> get(base <> "?include_positions=maybe")
-           |> json_response(422)
+      assert api_errors(path <> "include_positions=maybe") ==
+               %{"include_positions" => ["is invalid"]},
+             path
+    end
+
+    full = api_data(allocation)
+    assert full["positions_included"] == true
+    assert [%{"positions" => [_]}, _over, _under, _watched] = full["categories"]
+    assert %{"positions" => [_]} = full["unassigned"]
+
+    assert api_data(allocation <> "&include_positions=false") ==
+             full
+             |> Map.delete("computation_basis")
+             |> Map.merge(%{
+               "positions_included" => false,
+               "categories" => Enum.map(full["categories"], &Map.delete(&1, "positions")),
+               "unassigned" => Map.delete(full["unassigned"], "positions")
+             })
+
+    assert api_errors(allocation <> "&include_positions=maybe") ==
+             %{"include_positions" => ["is invalid"]}
   end
 
-  test "allocation include_positions=false omits position rows from categories and unassigned",
-       %{conn: conn} do
-    world = seed_world()
-
-    base =
-      "/api/v1/portfolios/#{world.portfolio.id}/allocation?classification_id=#{world.classification.id}"
-
-    full = get_json(conn, base)
-    assert full["data"]["positions_included"] == true
-    assert Enum.any?(full["data"]["categories"], &(&1["positions"] != []))
-
-    slim = get_json(conn, base <> "&include_positions=false")
-    assert slim["data"]["positions_included"] == false
-    refute Enum.any?(slim["data"]["categories"], &Map.has_key?(&1, "positions"))
-    # The category roll-up itself is intact.
-    assert length(slim["data"]["categories"]) == length(full["data"]["categories"])
-    assert slim["data"]["total_value"] == full["data"]["total_value"]
-  end
-
-  # User story (FR-37, issue #665):
+  # User story (FR-37, #665):
   # As the operating LLM agent looking for what drifted,
-  # I want a server-side threshold filter on the allocation read,
+  # I want a server-side threshold on the allocation read,
   # so that the five or six deviating rows come back instead of the whole
   # category tree.
   #
   # Acceptance criteria:
-  # - `min_drift=` (absolute drift weight, Decimal string) returns only
-  #   categories whose |drift_weight| meets the threshold; targetless
-  #   (drift-less) categories are filtered out.
-  # - The response states the applied filter (`min_drift`) and how many
-  #   category rows existed before filtering (`categories_total`), so a
-  #   filtered read is self-describing about its own computation basis.
-  # - An invalid threshold is a 422.
-  test "allocation min_drift returns only the deviating category rows", %{conn: conn} do
-    world = seed_world()
+  # - `min_drift=` (absolute drift weight, Decimal string) answers only the
+  #   categories whose |drift_weight| meets it; one without a target has no
+  #   drift and is left out. An empty one is no filter.
+  # - The answer states the filter it applied and how many categories there
+  #   were before it.
+  # - A threshold that is no number, below zero or no text is a 422.
+  test "min_drift= answers the allocation's categories that drifted at least so far" do
+    %{allocation: allocation} = drift_world!()
 
-    base =
-      "/api/v1/portfolios/#{world.portfolio.id}/allocation?classification_id=#{world.classification.id}"
+    for {query, echoed, kept} <- [
+          {"", nil, ~w(On Over Under Watched)},
+          {"&min_drift=", nil, ~w(On Over Under Watched)},
+          {"&min_drift=0", "0", ~w(On Over Under)},
+          {"&min_drift=0.1", "0.1", ~w(Over Under)},
+          {"&min_drift=0.15", "0.15", ~w(Under)},
+          {"&min_drift=0.99", "0.99", []}
+        ] do
+      answer = api_data(allocation <> query)
+      assert Enum.map(answer["categories"], & &1["name"]) == kept, query
+      assert {answer["min_drift"], answer["categories_total"]} == {echoed, 4}, query
+    end
 
-    full = get_json(conn, base)
-    assert full["data"]["min_drift"] == nil
-    total = length(full["data"]["categories"])
-
-    # cat_a target 10% vs. actual ~50% => |drift| ~0.40; cat_b target 90%
-    # vs. actual ~50% => |drift| ~0.40. A 0.99 threshold filters both; a
-    # 0.05 threshold keeps both.
-    filtered = get_json(conn, base <> "&min_drift=0.99")
-    assert filtered["data"]["categories"] == []
-    assert filtered["data"]["min_drift"] == "0.99"
-    assert filtered["data"]["categories_total"] == total
-
-    kept = get_json(conn, base <> "&min_drift=0.05")
-    assert length(kept["data"]["categories"]) == 2
-
-    assert conn
-           |> api_conn()
-           |> get(base <> "&min_drift=lots")
-           |> json_response(422)
+    assert_refuses_thresholds(allocation <> "&")
   end
 
-  # User story (FR-37, issue #665 — the acceptance measure):
+  # User story (#740, FR-37 on the position level):
+  # As the operating agent asking which position targets drifted,
+  # I want min_drift on the position-target listing,
+  # so that the rows that deviate come back, spelled and measured exactly as
+  # the allocation read's min_drift one level up.
+  #
+  # Acceptance criteria:
+  # - min_drift keeps only position rows whose |drift_weight| meets the
+  #   threshold; kept rows carry drift_weight (actual less the position's
+  #   target, as the allocation computes it).
+  # - The response states min_drift, position_targets_total (pre-filter) and
+  #   a drift basis; without min_drift, or with an empty one, it states neither
+  #   and the rows carry no drift.
+  # - The categories' effective targets are the whole plan's either way.
+  # - A threshold that is no number, below zero or no text is a 422.
+  test "min_drift= answers the position targets that drifted at least so far" do
+    %{targets: targets, name_of: name_of} = drift_world!()
+    plan = api_data(targets)
+    assert length(plan["effective_targets"]) == 3
+
+    for {query, echoed, kept} <- [
+          {"", nil, [{"On", :none}, {"Over", :none}, {"Under", :none}]},
+          {"?min_drift=", nil, [{"On", :none}, {"Over", :none}, {"Under", :none}]},
+          {"?min_drift=0", "0", [{"On", "0"}, {"Over", "0.1"}, {"Under", "-0.2"}]},
+          {"?min_drift=0.1", "0.1", [{"Over", "0.1"}, {"Under", "-0.2"}]},
+          {"?min_drift=0.15", "0.15", [{"Under", "-0.2"}]},
+          {"?min_drift=0.99", "0.99", []}
+        ] do
+      answer = api_data(targets <> query)
+
+      rows =
+        for row <- answer["position_targets"],
+            do: {name_of[row["security_id"]], Map.get(row, "drift_weight", :none)}
+
+      assert {query, rows} == {query, kept}
+      assert {answer["min_drift"], answer["position_targets_total"]} == {echoed, 3}, query
+      assert answer["effective_targets"] == plan["effective_targets"], query
+
+      if echoed,
+        do: assert(answer["drift_basis"] =~ "allocation", query),
+        else: assert(answer["drift_basis"] == nil, query)
+    end
+
+    assert_refuses_thresholds(targets <> "?")
+  end
+
+  defp assert_refuses_thresholds(path) do
+    for threshold <- ["min_drift=lots", "min_drift=-0.1", "min_drift[]=0.1"],
+        do: assert(api_errors(path <> threshold) == %{"min_drift" => ["is invalid"]}, threshold)
+  end
+
+  # User story (FR-37, #665, the acceptance measure):
   # As the sprint's reviewer,
-  # I want the −70 % response-volume claim asserted as a test on the four
-  # heaviest reads,
+  # I want the claim of 70 % less response volume asserted on the four heaviest
+  # reads,
   # so that the measure is reproducible instead of a number in a PR body.
   #
   # Acceptance criteria:
-  # - On the seeded synthetic world, the slim variant of each of the four
-  #   heaviest reads (holdings, transactions, valuation, allocation) is at
-  #   least 70 % smaller than the full read.
-  test "the slim variants cut at least 70% of response volume on the four heaviest reads",
-       %{conn: conn} do
-    world = seed_world()
-    p = world.portfolio.id
+  # - On twelve synthetic holdings in two categories, the slim variant of the
+  #   holdings, the transactions, the valuation and the allocation is at least
+  #   70 % smaller than the full read. With ten, the valuation stood at 29.9 or
+  #   at 30.2 %, by the number of digits its ids have.
+  test "the slim variants cut at least 70% of response volume on the four heaviest reads" do
+    world = base_world()
+    tree = tree!("Strategy")
+    [growth, value] = for name <- ["Growth", "Value"], do: category!(tree, name)
 
-    pairs = [
-      {"/api/v1/portfolios/#{p}/holdings",
-       "/api/v1/portfolios/#{p}/holdings?fields=security_id,quantity,market_value"},
-      {"/api/v1/transactions", "/api/v1/transactions?fields=id,type,date,gross_amount"},
-      {"/api/v1/portfolios/#{p}/valuation",
-       "/api/v1/portfolios/#{p}/valuation?include_positions=false"},
-      {"/api/v1/portfolios/#{p}/allocation?classification_id=#{world.classification.id}",
-       "/api/v1/portfolios/#{p}/allocation?classification_id=#{world.classification.id}" <>
-         "&include_positions=false&min_drift=0.05"}
-    ]
+    for i <- 1..12 do
+      security =
+        create_security!(
+          name: "Synthetic Equity #{i}",
+          ticker: "SYN#{i}",
+          asset_class: "equity"
+        )
 
-    for {full_path, slim_path} <- pairs do
-      full = volume(get_json(conn, full_path))
-      slim = volume(get_json(conn, slim_path))
+      buy!(world, security, quantity: "10", price: "#{50 + i}", fees: "1.50")
+      put_quote!(security, ~D[2026-06-01], "#{60 + i * 5}")
+      assign!(security, if(rem(i, 2) == 0, do: growth, else: value))
+    end
+
+    put_targets!(world, [{growth, "0.10"}, {value, "0.90"}])
+    portfolio = "/api/v1/portfolios/#{world.portfolio.id}"
+    volume = &(api_conn() |> get(&1) |> response(200) |> byte_size())
+
+    for {path, slimming} <- [
+          {portfolio <> "/holdings?", "fields=security_id,quantity,market_value"},
+          {"/api/v1/transactions?", "fields=id,type,date,gross_amount"},
+          {portfolio <> "/valuation?", "include_positions=false"},
+          {portfolio <> "/allocation?classification_id=#{tree.id}&",
+           "include_positions=false&min_drift=0.05"}
+        ] do
+      {full, slim} = {volume.(path), volume.(path <> slimming)}
 
       assert slim <= full * 0.30,
-             "#{slim_path} is #{slim} bytes, more than 30% of the full #{full} bytes"
+             "#{path}#{slimming} is #{slim} bytes, more than 30% of the full #{full} bytes"
     end
-  end
-
-  # User story (issue #732):
-  # As the operating LLM agent syncing the catalog,
-  # I want `fields=` on the securities read too,
-  # so that the one list that already had the operator's column picker stops
-  # being the one list without the agent's sparse fieldset.
-  #
-  # Acceptance criteria:
-  # - `fields=` resolves against the FULL projection's whitelist and, when
-  #   present, supersedes `projection=` — a sparse fieldset IS a projection.
-  # - Each returned row carries exactly the requested fields.
-  # - An unknown field is a 422 naming the parameter.
-  test "securities fields= returns exactly the requested row fields", %{conn: conn} do
-    {:ok, _} = Catalog.create_security(owner(), %{name: "Sparse AG", currency_code: "EUR"})
-
-    response = get_json(conn, "/api/v1/securities?fields=id,name,exchange_code")
-
-    assert [row | _] = response["data"]
-    assert Map.keys(row) |> Enum.sort() == ["exchange_code", "id", "name"]
-
-    # fields= supersedes projection=: exchange_code is a full-only field and
-    # still comes back under projection=slim.
-    slim = get_json(conn, "/api/v1/securities?projection=slim&fields=name,exchange_code")
-    assert [slim_row | _] = slim["data"]
-    assert Map.keys(slim_row) |> Enum.sort() == ["exchange_code", "name"]
-  end
-
-  test "securities fields= rejects an unknown field with a 422", %{conn: conn} do
-    {:ok, _} = Catalog.create_security(owner(), %{name: "Sparse AG", currency_code: "EUR"})
-
-    response =
-      conn
-      |> api_conn()
-      |> get("/api/v1/securities?fields=name,drop%20table")
-      |> json_response(422)
-
-    assert %{"errors" => %{"fields" => ["is invalid"]}} = response
-  end
-
-  # The field inventory (issue #665 acceptance, extended by #732): the
-  # whitelists offer every field the full serializers emit, so nothing
-  # load-bearing was cut from what a caller can select — the slim read is a
-  # subset by choice, never by omission.
-  test "the fields whitelists cover the full serializer output exactly" do
-    holding_sample =
-      Map.new(JSON.holding_fields(), fn field -> {field, nil} end)
-
-    assert JSON.holding(holding_sample, 1) |> Map.keys() |> Enum.sort() ==
-             Enum.sort(JSON.holding_fields())
-
-    transaction_sample = %Portfolixir.Ledger.Transaction{}
-
-    assert JSON.transaction(transaction_sample) |> Map.keys() |> Enum.sort() ==
-             Enum.sort(JSON.transaction_fields())
-
-    security_sample = %Portfolixir.Catalog.Security{}
-
-    assert JSON.security(security_sample) |> Map.keys() |> Enum.sort() ==
-             Enum.sort(JSON.security_fields())
   end
 end

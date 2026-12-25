@@ -1,290 +1,220 @@
 defmodule PortfolixirWeb.ApiV1TextBoundsTest do
-  # E25 S4, G17 and G24 (#889): a name longer than its column, counted the way
-  # the database counts it (code points), and text carrying a character the
-  # database refuses passed the changesets and failed in the database with a
-  # 500 instead of a field error. Every writer now meets one text rule
-  # (`Portfolixir.Input.Text`).
+  # What a text may hold is text_test.exs's subject, that every schema asks it
+  # of every text it stores text_sweep_test.exs's.
   use PortfolixirWeb.ConnCase, async: true
 
-  import Portfolixir.WorldFixtures, only: [base_world: 1, create_security!: 1]
+  import Portfolixir.DatabaseProbe, only: [fingerprint: 0]
+  import Portfolixir.WorldFixtures, only: [base_world: 0, create_security!: 1, tree!: 1]
+  import PortfolixirWeb.ConnCase, only: [api_refused!: 3, api_request: 3]
 
-  alias Portfolixir.Actor
-  alias Portfolixir.Catalog
-  alias Portfolixir.Classifications
-  alias Portfolixir.Portfolios.Portfolio
-  alias Portfolixir.Repo
+  @nul "a\u0000b"
 
-  # One grapheme, three code points: 100 of them are 300 code points, past a
-  # varchar(255) column however short they look. A base letter with no
-  # precomposed acute, so the tax identity's NFC (E25 S6, G21) keeps all
-  # three.
-  @combining String.duplicate("x\u{0301}\u{0301}", 100)
-  @long String.duplicate("a", 256)
-  @nul "Depot\u0000A"
+  # What is said of it in a text of one line, and of many.
+  @one_line "must not contain control characters or line breaks"
+  @many_lines "must not contain control characters other than tabs and line breaks"
 
-  setup %{conn: conn} do
-    conn =
-      conn
-      |> put_req_header("accept", "application/json")
-      |> put_req_header("content-type", "application/json")
-      |> put_req_header("authorization", "Bearer test-api-token")
-
-    world = base_world(name: "Text bounds")
-    security = create_security!(name: "Helios Solar Systems SE", ticker: "HSS")
-
-    {:ok, classification} =
-      Classifications.create_classification(Actor.owner_ui(), %{name: "Strategy"})
-
-    %{conn: conn, world: world, security: security, classification: classification}
+  defp deposit(world, notes) do
+    %{
+      "portfolio_id" => world.portfolio.id,
+      "cash_account_id" => world.cash.id,
+      "type" => "deposit",
+      "date" => "2026-01-02",
+      "gross_amount" => "100",
+      "currency_code" => "EUR",
+      "notes" => notes
+    }
   end
 
-  defp writes(world, security, classification, value) do
-    pid = world.portfolio.id
-
-    [
-      {:post, "/api/v1/portfolios",
-       %{"portfolio" => %{"name" => value, "base_currency_code" => "EUR"}}, "name"},
-      {:post, "/api/v1/cash_accounts",
-       %{"cash_account" => %{"portfolio_id" => pid, "name" => value, "currency_code" => "EUR"}},
-       "name"},
-      {:post, "/api/v1/securities_accounts",
-       %{
-         "securities_account" => %{
-           "portfolio_id" => pid,
-           "cash_account_id" => world.cash.id,
-           "name" => value
-         }
-       }, "name"},
-      {:post, "/api/v1/securities", %{"security" => %{"name" => value, "currency_code" => "EUR"}},
-       "name"},
-      {:patch, "/api/v1/securities/#{security.id}", %{"security" => %{"wkn" => value}}, "wkn"},
-      {:patch, "/api/v1/securities/#{security.id}", %{"security" => %{"exchange_code" => value}},
-       "exchange_code"},
-      {:patch, "/api/v1/securities/#{security.id}", %{"security" => %{"isin" => value}}, "isin"},
-      {:post, "/api/v1/classifications", %{"classification" => %{"name" => value}}, "name"},
-      {:post, "/api/v1/classifications/#{classification.id}/categories",
-       %{"category" => %{"name" => value}}, "name"},
-      {:post, "/api/v1/buckets", %{"bucket" => %{"name" => value, "dimension" => "purpose"}},
-       "name"},
-      {:post, "/api/v1/views", %{"view" => %{"name" => value}}, "name"},
-      {:post, "/api/v1/snapshots", %{"name" => value, "as_of" => "2026-01-02"}, "name"},
-      {:post, "/api/v1/portfolios/#{pid}/policy_rules",
-       %{
-         "rule" => %{
-           "name" => value,
-           "version" => %{
-             "subject_type" => "security",
-             "security_id" => security.id,
-             "measure" => "weight",
-             "kind" => "cap",
-             "threshold" => "10",
-             "severity" => "hard"
-           }
-         }
-       }, "name"},
-      {:post, "/api/v1/tax/profiles",
-       %{
-         "profile" => %{
-           "holder" => value,
-           "valid_from" => "2026-01-01",
-           "assessment_type" => "single"
-         }
-       }, "holder"},
-      {:post, "/api/v1/tax/statement_snapshots",
-       %{
-         "statement_snapshot" => %{
-           "institution" => value,
-           "holder" => "Owner",
-           "tax_year" => 2025,
-           "as_of" => "2025-12-31"
-         }
-       }, "institution"},
-      {:put, "/api/v1/tax/allowance_orders",
-       %{
-         "allowance_order" => %{
-           "holder" => value,
-           "institution" => "Example Bank",
-           "tax_year" => 2026,
-           "amount_granted" => "1000"
-         }
-       }, "holder"}
-    ]
-  end
-
-  # User story:
-  # As the operator's agent naming a record over the API,
-  # I want a name the database cannot store refused as a field error,
-  # so that an over-long or garbled name costs me one round trip and never a
-  # server error.
+  # User story (E25 S4, G17 and G24; S6, G01 and G02; S7, G20):
+  # As the operator's agent writing a name or a note over the API,
+  # I want a text the record cannot keep refused as an error at its field,
+  # so that an over-long or garbled one costs me one round trip and never a
+  # server error, and no hidden character lands in a record I review.
   #
   # Acceptance criteria:
-  # - A name over its column's width, counted in code points, answers 422
-  #   naming the field on every writer of a name, and stores nothing.
-  # - A name carrying a NUL or another control character answers 422 naming
-  #   the field.
-  test "an over-long or control-character name answers 422 with a field error",
-       %{conn: conn, world: world, security: security, classification: classification} do
-    portfolios_before = Repo.aggregate(Portfolio, :count)
+  # - Every writer of a name or a note answers 422 naming each such field, a
+  #   rule's version its own under it, and stores nothing.
+  # - The answer names the length a text may have, and the character where it
+  #   cannot be seen.
+  # - A note and a security's attribute keep their tabs and line breaks.
+  test "a control character is a 422 on its field, on every writer of a text" do
+    %{portfolio: %{id: pid}, cash: %{id: cash_id}} = world = base_world()
+    security = create_security!(name: "Helios Solar Systems SE", isin: "NLEXMPL41019")
+    tree = tree!("Strategy")
+    of_security = "/api/v1/securities/#{security.id}"
+    rules = "/api/v1/portfolios/#{pid}/policy_rules"
 
-    for value <- [@long, @combining, @nul],
-        {verb, path, body, field} <- writes(world, security, classification, value) do
-      conn = Phoenix.ConnTest.dispatch(conn, @endpoint, verb, path, body)
+    floor = %{
+      "subject_type" => "cash",
+      "measure" => "weight",
+      "kind" => "floor",
+      "threshold" => "5",
+      "severity" => "warn"
+    }
 
-      assert conn.status == 422,
-             "#{verb} #{path} #{field} (#{String.length(value)} graphemes): #{conn.status}"
+    stored = fingerprint()
 
-      assert Map.has_key?(Jason.decode!(conn.resp_body)["errors"], field),
-             "#{verb} #{path}: #{conn.resp_body}"
-    end
-
-    assert Repo.aggregate(Portfolio, :count) == portfolios_before
-    assert Catalog.get_security(security.id).name == "Helios Solar Systems SE"
-  end
-
-  # Acceptance criteria:
-  # - Free text (a booking's notes, a research-log entry, an event's note)
-  #   keeps its line breaks and tabs but refuses a NUL with a 422 naming the
-  #   field.
-  test "free text keeps line breaks and refuses a NUL",
-       %{conn: conn, world: world, security: security} do
-    deposit = fn notes ->
-      %{
-        "transaction" => %{
-          "portfolio_id" => world.portfolio.id,
-          "cash_account_id" => world.cash.id,
-          "type" => "deposit",
-          "date" => "2026-01-02",
-          "gross_amount" => "100",
-          "currency_code" => "EUR",
-          "notes" => notes
-        }
-      }
-    end
-
-    assert conn
-           |> post("/api/v1/transactions", deposit.("line one\nline two\ttab"))
-           |> json_response(201)
-
-    body =
-      conn |> post("/api/v1/transactions", deposit.("broken\u0000note")) |> json_response(422)
-
-    assert Map.has_key?(body["errors"], "notes")
-
-    body =
-      conn
-      |> post("/api/v1/securities/#{security.id}/notes", %{
-        "note" => %{
-          "kind" => "evidence",
-          "body" => "Order book\u0000grew.",
-          "source_quality" => "primary",
-          "source_url" => "https://example.com/report",
-          "as_of" => "2026-01-02"
-        }
-      })
-      |> json_response(422)
-
-    assert Map.has_key?(body["errors"], "body")
-  end
-
-  # User story:
-  # As the operator's agent keeping free-form attributes on a security,
-  # I want an attribute the database cannot store refused as a field error,
-  # so that a garbled key or value costs me one round trip and never a server
-  # error.
-  #
-  # Acceptance criteria:
-  # - An attributes map whose key or string value carries a NUL or another
-  #   control character, at any depth, or whose key is longer than 255 code
-  #   points, answers 422 on attributes on create and update, and stores
-  #   nothing.
-  # - A value keeps its tabs and line breaks.
-  test "an attributes map carrying text the database refuses answers 422",
-       %{conn: conn, security: security} do
-    for attributes <- [
-          %{"sector" => "Tech\u0000"},
-          %{"a\u0000b" => "Tech"},
-          %{"segments" => %{"nested" => ["ok", "bad\u0000"]}},
-          %{"line\nbreak" => "Tech"},
-          %{@long => "Tech"}
+    # The write, its body and what it says of each text in it.
+    for {method, path, body, refused} <- [
+          {:post, "/api/v1/portfolios",
+           %{"portfolio" => %{"base_currency_code" => "EUR", "name" => @nul, "notes" => @nul}},
+           %{"name" => @one_line, "notes" => @many_lines}},
+          {:post, "/api/v1/cash_accounts",
+           %{
+             "cash_account" => %{
+               "portfolio_id" => pid,
+               "currency_code" => "EUR",
+               "name" => @nul,
+               "notes" => @nul
+             }
+           }, %{"name" => @one_line, "notes" => @many_lines}},
+          {:patch, "/api/v1/cash_accounts/#{cash_id}",
+           %{"cash_account" => %{"name" => @nul, "notes" => @nul}},
+           %{"name" => @one_line, "notes" => @many_lines}},
+          {:post, "/api/v1/securities_accounts",
+           %{
+             "securities_account" => %{
+               "portfolio_id" => pid,
+               "cash_account_id" => cash_id,
+               "name" => @nul,
+               "notes" => @nul
+             }
+           }, %{"name" => @one_line, "notes" => @many_lines}},
+          {:post, "/api/v1/securities",
+           %{"security" => %{"currency_code" => "EUR", "name" => @nul, "note" => @nul}},
+           %{"name" => @one_line, "note" => @many_lines}},
+          {:patch, of_security,
+           %{
+             "security" => %{
+               "exchange_code" => @nul,
+               "isin" => @nul,
+               "ticker_symbol" => @nul,
+               "wkn" => @nul,
+               "note" => @nul
+             }
+           },
+           %{
+             "exchange_code" => @one_line,
+             "isin" => @one_line,
+             "ticker_symbol" => @one_line,
+             "wkn" => @one_line,
+             "note" => @many_lines
+           }},
+          {:post, of_security <> "/isin-change",
+           %{"isin_change" => %{"new_isin" => "NLEXMPL41027", "note" => @nul}},
+           %{"note" => @one_line}},
+          {:post, "/api/v1/transactions", %{"transaction" => deposit(world, @nul)},
+           %{"notes" => @many_lines}},
+          {:post, "/api/v1/classifications",
+           %{"classification" => %{"name" => @nul, "description" => @nul}},
+           %{"name" => @one_line, "description" => @many_lines}},
+          {:post, "/api/v1/classifications/#{tree.id}/categories",
+           %{"category" => %{"name" => @nul, "description" => @nul}},
+           %{"name" => @one_line, "description" => @many_lines}},
+          {:post, "/api/v1/buckets", %{"bucket" => %{"name" => @nul}}, %{"name" => @one_line}},
+          {:post, "/api/v1/views", %{"view" => %{"name" => @nul}}, %{"name" => @one_line}},
+          {:post, "/api/v1/snapshots", %{"as_of" => "2026-01-02", "name" => @nul},
+           %{"name" => @one_line}},
+          {:post, of_security <> "/notes",
+           %{
+             "note" => %{
+               "kind" => "thesis",
+               "source_quality" => "primary",
+               "as_of" => "2026-01-02",
+               "body" => @nul,
+               "invalidation_condition" => @nul
+             }
+           }, %{"body" => @many_lines, "invalidation_condition" => @many_lines}},
+          {:post, of_security <> "/events",
+           %{
+             "event" => %{
+               "kind" => "earnings",
+               "date" => "2026-11-20",
+               "timing" => "estimated",
+               "source_quality" => "awareness",
+               "note" => @nul
+             }
+           }, %{"note" => @many_lines}},
+          {:post, rules, %{"rule" => %{"name" => @nul, "version" => floor}},
+           %{"name" => @one_line}},
+          {:post, "/api/v1/tax/profiles",
+           %{"profile" => %{"valid_from" => "2026-01-01", "holder" => @nul, "note" => @nul}},
+           %{"holder" => @one_line, "note" => @many_lines}},
+          {:post, "/api/v1/tax/statement_snapshots",
+           %{
+             "statement_snapshot" => %{
+               "tax_year" => 2025,
+               "as_of" => "2025-12-31",
+               "holder" => @nul,
+               "institution" => @nul,
+               "note" => @nul
+             }
+           }, %{"holder" => @one_line, "institution" => @one_line, "note" => @many_lines}},
+          {:put, "/api/v1/tax/allowance_orders",
+           %{
+             "allowance_order" => %{
+               "tax_year" => 2026,
+               "amount_granted" => "1000",
+               "holder" => @nul,
+               "institution" => @nul,
+               "note" => @nul
+             }
+           }, %{"holder" => @one_line, "institution" => @one_line, "note" => @many_lines}}
         ] do
-      body =
-        conn
-        |> post("/api/v1/securities", %{
-          "security" => %{
-            "name" => "Garbled Attributes Co",
-            "currency_code" => "EUR",
-            "attributes" => attributes
-          }
-        })
-        |> json_response(422)
+      errors = api_refused!(method, path, body)
+      assert {path, Enum.sort(Map.keys(errors))} == {path, Enum.sort(Map.keys(refused))}
 
-      assert Map.has_key?(body["errors"], "attributes"), inspect(attributes)
-
-      body =
-        conn
-        |> patch("/api/v1/securities/#{security.id}", %{
-          "security" => %{"attributes" => attributes}
-        })
-        |> json_response(422)
-
-      assert Map.has_key?(body["errors"], "attributes"), inspect(attributes)
+      # An identifier's own rule may have more to say of it.
+      for {field, said} <- refused,
+          do: assert(said in errors[field], "#{path} #{field}: #{inspect(errors[field])}")
     end
 
-    refute Repo.get_by(Portfolixir.Catalog.Security, name: "Garbled Attributes Co")
-    assert Catalog.get_security(security.id).attributes == %{}
+    version = Map.put(floor, "note", @nul)
 
-    assert %{"data" => %{"attributes" => %{"summary" => "line one\nline two\ttab"}}} =
-             conn
-             |> patch("/api/v1/securities/#{security.id}", %{
-               "security" => %{"attributes" => %{"summary" => "line one\nline two\ttab"}}
-             })
-             |> json_response(200)
+    assert api_refused!(:post, rules, %{"rule" => %{"name" => "Floor", "version" => version}}) ==
+             %{"version" => %{"note" => [@many_lines]}}
+
+    assert fingerprint() == stored
   end
 
-  # User story:
-  # As the operator's agent recording a corporate action's ISIN change,
-  # I want a new ISIN that is not twelve characters of the ISIN shape refused,
-  # so that an identifier that can never resolve an import is not stored.
-  #
-  # Acceptance criteria:
-  # - A new ISIN longer than twelve characters, or not of the shape two
-  #   letters, nine letters or digits and a digit, answers 422 naming
-  #   new_isin and changes nothing.
-  # - An over-long alias note answers 422 naming note.
-  test "the new ISIN of an ISIN change is length- and shape-checked", %{conn: conn} do
-    {:ok, security} =
-      Catalog.create_security(Actor.owner_ui(), %{
-        name: "Kestrel Industrial Group NV",
-        currency_code: "EUR",
-        isin: "NL0000000016"
-      })
+  test "a text too long, an unseen character and a garbled attribute are named in the answer" do
+    account = "/api/v1/cash_accounts/#{base_world().cash.id}"
+    security = "/api/v1/securities/#{create_security!(name: "Helios Solar Systems SE").id}"
+    stored = fingerprint()
 
-    path = "/api/v1/securities/#{security.id}/isin-change"
-
-    for new_isin <- [
-          @long,
-          "NL00000000261",
-          "NL000000002",
-          "NL000000002X",
-          "1L0000000026",
-          "NL00000\u000026"
+    for {path, body, errors} <- [
+          {account, %{"cash_account" => %{"name" => "Giro\u200B"}},
+           %{
+             "name" => [
+               "must not contain invisible characters (U+200B); retype the text without them"
+             ]
+           }},
+          {account, %{"cash_account" => %{"notes" => String.duplicate("ö", 10_001)}},
+           %{"notes" => ["should be at most 10000 character(s)"]}},
+          {security, %{"security" => %{"attributes" => %{"segments" => %{"nested" => [@nul]}}}},
+           %{
+             "attributes" => [
+               "must not contain control characters (a value keeps its tabs and line breaks)"
+             ]
+           }}
         ] do
-      body =
-        conn |> post(path, %{"isin_change" => %{"new_isin" => new_isin}}) |> json_response(422)
-
-      assert Map.has_key?(body["errors"], "new_isin"), inspect(new_isin)
+      assert {path, api_refused!(:patch, path, body)} == {path, errors}
     end
 
-    body =
-      conn
-      |> post(path, %{"isin_change" => %{"new_isin" => "NL0000000024", "note" => @long}})
-      |> json_response(422)
+    assert fingerprint() == stored
+  end
 
-    assert Map.has_key?(body["errors"], "note")
-    assert Catalog.get_security(security.id).isin == "NL0000000016"
+  test "a note and an attribute keep their tabs and line breaks" do
+    lines = "one\ntwo\tthree"
+    attributes = %{"summary" => lines}
+    security = "/api/v1/securities/#{create_security!(name: "Helios Solar Systems SE").id}"
 
-    assert conn
-           |> post(path, %{"isin_change" => %{"new_isin" => " nl0000000024 "}})
-           |> json_response(200)
+    booked =
+      api_request(:post, "/api/v1/transactions", %{"transaction" => deposit(base_world(), lines)})
+
+    assert %{"data" => %{"notes" => ^lines}} = json_response(booked, 201)
+
+    changed = api_request(:patch, security, %{"security" => %{"attributes" => attributes}})
+    assert %{"data" => %{"attributes" => ^attributes}} = json_response(changed, 200)
   end
 end

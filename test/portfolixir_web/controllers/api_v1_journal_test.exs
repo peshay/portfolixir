@@ -1,150 +1,253 @@
 defmodule PortfolixirWeb.ApiV1JournalTest do
-  use PortfolixirWeb.ConnCase
+  # GET /api/v1/journal (FR-28, FR-13; ADR-0017), and `since` on it as the
+  # family's paged delta (Sprint 24 J2). The forms of `since` are
+  # api_v1_delta_cursor_test's, the rules of a page api_v1_delta_paging_test's.
+  use PortfolixirWeb.ConnCase, async: true
 
-  alias Portfolixir.Actor
-  alias Portfolixir.Catalog
+  import Ecto.Query, only: [from: 2]
+  import PortfolixirWeb.ConnCase, only: [api_conn: 0, api_errors: 1, api_request: 3]
 
-  @auth {"authorization", "Bearer test-api-token"}
+  alias Portfolixir.Journal.Entry
+  alias Portfolixir.Repo
 
-  defp api_conn(conn) do
-    conn
-    |> put_req_header("accept", "application/json")
-    |> put_req_header("content-type", "application/json")
-    |> put_req_header(elem(@auth, 0), elem(@auth, 1))
+  @max_polls 200
+
+  # What an unfiltered read echoes of its filters.
+  @no_filter %{
+    "resource_type" => nil,
+    "resource_id" => nil,
+    "actor_type" => nil,
+    "operation" => nil,
+    "include_scenarios" => false,
+    "since" => nil,
+    "limit" => 100
+  }
+
+  defp read(filters),
+    do: api_conn() |> get("/api/v1/journal", filters) |> json_response(200)
+
+  defp ids(body), do: Enum.map(body["data"], & &1["id"])
+
+  # Fourteen entries in three waves, fifteen, ten and five minutes ago: rows
+  # stamped "now" lie past the read's in-flight bound, which a full page never
+  # steps over (Portfolixir.DeltaCursor). Five share one stamp, three another
+  # half a second later in the same second, so page boundaries of two fall
+  # inside both groups, and the journal stamps to the microsecond, so a cursor
+  # carries the fraction too. `cut` lies between the two groups.
+  defp entries! do
+    now = DateTime.utc_now(:second)
+    at = &(now |> DateTime.add(-&1, :minute) |> Map.put(:microsecond, {&2, 6}))
+    early = at.(15, 0)
+    shared = at.(10, 250_000)
+    same_second = at.(10, 750_000)
+    late = at.(5, 999_999)
+
+    %{
+      account: entry!(early, resource_type: "cash_account"),
+      early: for(_ <- 1..2, do: entry!(early)),
+      shared: for(n <- 1..5, do: entry!(shared, resource_id: "#{n}")),
+      deletes: for(_ <- 1..3, do: entry!(same_second, operation: :delete, after: nil)),
+      agent: for(_ <- 1..2, do: entry!(late, actor_type: :api_token_rw)),
+      scenario: entry!(late, scenario_id: 7),
+      cut: DateTime.to_iso8601(at.(10, 500_000))
+    }
+  end
+
+  defp entry!(inserted_at, attrs \\ []) do
+    row =
+      Map.merge(
+        %{
+          actor_type: :owner_ui,
+          actor_label: nil,
+          operation: :update,
+          resource_type: "security",
+          resource_id: "1",
+          before: %{"name" => "Synthetic A"},
+          after: %{"name" => "Synthetic B"},
+          scenario_id: nil,
+          inserted_at: inserted_at
+        },
+        Map.new(attrs)
+      )
+
+    {1, [%{id: id}]} = Repo.insert_all(Entry, [row], returning: [:id])
+    id
   end
 
   # User story:
   # As an API or MCP client,
   # I want to list the append-only audit journal,
-  # so that I can see who changed which financial record, when, and how — with a
-  # self-describing response (FR-28, FR-13).
-
-  test "requires authentication", %{conn: conn} do
-    conn = get(conn, "/api/v1/journal")
-    assert json_response(conn, 401)
-  end
-
-  test "lists journal entries newest-first with a self-describing meta envelope", %{conn: conn} do
-    # A write through the API is attributed to the read-write API token.
-    created =
-      conn
-      |> api_conn()
-      |> post(
-        "/api/v1/securities",
-        Jason.encode!(%{security: %{name: "Journaled Co", currency_code: "EUR"}})
-      )
-
-    assert %{"data" => %{"id" => id}} = json_response(created, 201)
-
-    body = conn |> api_conn() |> get("/api/v1/journal") |> json_response(200)
-
-    assert %{"data" => [entry | _], "meta" => meta} = body
-    assert entry["resource_type"] == "security"
-    assert entry["operation"] == "create"
-    assert entry["actor_type"] == "api_token_rw"
-    assert entry["resource_id"] == to_string(id)
-    assert entry["after"]["name"] == "Journaled Co"
-    assert is_nil(entry["before"])
-
-    # Self-describing (FR-13): as_of, ordering, count and applied filters.
-    assert is_binary(meta["as_of"])
-    assert meta["order"] == "inserted_at:desc,id:desc"
-    assert meta["count"] == length(body["data"])
-    assert meta["filters"]["include_scenarios"] == false
-  end
-
-  test "filters by resource_id and operation", %{conn: conn} do
-    actor = Actor.owner_ui()
-    {:ok, security} = Catalog.create_security(actor, %{name: "Filter Me", currency_code: "EUR"})
-    {:ok, _} = Catalog.update_security(actor, security, %{name: "Filtered"})
-
-    body =
-      conn
-      |> api_conn()
-      |> get("/api/v1/journal", %{
-        "resource_id" => to_string(security.id),
-        "operation" => "update"
-      })
-      |> json_response(200)
-
-    assert [entry] = body["data"]
-    assert entry["operation"] == "update"
-    assert entry["before"]["name"] == "Filter Me"
-    assert entry["after"]["name"] == "Filtered"
-    assert body["meta"]["filters"]["operation"] == "update"
-    assert body["meta"]["filters"]["resource_id"] == to_string(security.id)
-  end
-
-  test "rejects an unknown operation filter with 422", %{conn: conn} do
-    conn = conn |> api_conn() |> get("/api/v1/journal", %{"operation" => "frobnicate"})
-    assert %{"errors" => %{"operation" => _}} = json_response(conn, 422)
-  end
-
-  test "applies and echoes the actor_type and limit filters", %{conn: conn} do
-    # One write via the API (api_token_rw) and one via the context (owner_ui).
-    conn
-    |> api_conn()
-    |> post(
-      "/api/v1/securities",
-      Jason.encode!(%{security: %{name: "Api Co", currency_code: "EUR"}})
-    )
-
-    {:ok, _} = Catalog.create_security(Actor.owner_ui(), %{name: "Ui Co", currency_code: "EUR"})
-
-    body =
-      conn
-      |> api_conn()
-      |> get("/api/v1/journal", %{"actor_type" => "owner_ui", "limit" => "1"})
-      |> json_response(200)
-
-    assert [entry] = body["data"]
-    assert entry["actor_type"] == "owner_ui"
-    assert body["meta"]["filters"]["actor_type"] == "owner_ui"
-    assert body["meta"]["filters"]["limit"] == 1
-  end
-
-  # User story (#811, docs/development/sprint-workflow.md -> "Surface check"):
-  # As the operator's agent reading the bounded list family over the API,
-  # I want the journal read to spell `limit=` exactly the way the rest of the
-  # family spells it,
-  # so that one contract holds across the family instead of one read having
-  # its own parser.
+  # so that I can see who changed which financial record, when, and how, with
+  # a self-describing response (FR-28, FR-13).
   #
   # Acceptance criteria:
-  # - The journal read goes through `PortfolixirWeb.Api.V1.ListLimit.parse/3`,
-  #   the family's one parser, rather than a local copy of it.
-  # - Zero, negative and non-numeric limits are a 422 naming the field.
-  # - An oversized limit is capped at the family maximum and the applied bound
-  #   is echoed, so the answer says what it actually did.
-  test "the journal read takes the family's limit contract", %{conn: conn} do
-    for value <- ["lots", "0", "-5"] do
-      response = conn |> api_conn() |> get("/api/v1/journal", %{"limit" => value})
-      assert %{"errors" => %{"limit" => [_ | _]}} = json_response(response, 422), value
+  # - A write through the API is an entry of the read-write token's, with the
+  #   record before and after it; the newest entry comes first.
+  # - meta states the read's instant, its order, the count and the filters.
+  test "a write through the API is read back, with what the read applied" do
+    created =
+      api_request(:post, "/api/v1/securities", %{
+        security: %{name: "Journaled Co", currency_code: "EUR"}
+      })
+
+    id = json_response(created, 201)["data"]["id"]
+
+    assert api_request(:patch, "/api/v1/securities/#{id}", %{security: %{name: "Renamed Co"}})
+           |> json_response(200)
+
+    assert %{"data" => [update, create | _], "meta" => meta} = body = read(%{})
+
+    for {entry, operation, before, now} <- [
+          {update, "update", "Journaled Co", "Renamed Co"},
+          {create, "create", nil, "Journaled Co"}
+        ] do
+      assert %{"resource_type" => "security", "actor_type" => "api_token_rw"} = entry
+      assert {entry["operation"], entry["resource_id"]} == {operation, "#{id}"}
+      assert {entry["before"]["name"], entry["after"]["name"]} == {before, now}
     end
 
-    body =
-      conn
-      |> api_conn()
-      |> get("/api/v1/journal", %{"limit" => "999999"})
-      |> json_response(200)
+    assert create["before"] == nil
 
-    assert body["meta"]["filters"]["limit"] == 1_000
+    assert {:ok, _instant, 0} = DateTime.from_iso8601(meta["as_of"])
+    assert meta["order"] == "inserted_at:desc,id:desc"
+    assert meta["count"] == length(body["data"])
+    assert meta["filters"] == @no_filter
   end
 
-  test "the journal read uses the shared limit parser, not its own" do
-    # Sprint 23 V3: the parameters are read in JournalQuery, which the
-    # controller and the Audit journal page share.
-    source = File.read!("lib/portfolixir_web/controllers/api/v1/journal_query.ex")
+  # User story (FR-28; Sprint 24 J2, I16; decision D-4):
+  # As the agent narrowing the journal,
+  # I want each filter applied and echoed, alone and beside `since`,
+  # so that "what did the agent delete since Monday" is one read.
+  #
+  # Acceptance criteria:
+  # - Without `since` the matching entries come newest first, without
+  #   `has_more` or a delta note, and meta.filters.since is null.
+  # - With it only those after the cut come, oldest first, as a page.
+  # - meta.filters echoes every filter as it was applied. A scenario's entry
+  #   is left out until include_scenarios=true asks for it.
+  # - A limit keeps the entries its order reaches first; one past the family's
+  #   most, 1000, is cut to it and echoed as cut (#811).
+  test "each filter narrows the read to its entries, with and without since" do
+    %{
+      account: account,
+      early: [e1, e2],
+      shared: [s1, s2, s3, s4, s5],
+      deletes: [d1, d2, d3],
+      agent: [a1, a2],
+      scenario: scenario,
+      cut: cut
+    } = entries!()
 
-    assert source =~ "ListLimit.parse(",
-           "#811: the journal read must go through the family's parser"
+    for {filters, newest_first, after_the_cut} <- [
+          {%{"resource_type" => "cash_account"}, [account], []},
+          {%{"resource_type" => "security"}, [a2, a1, d3, d2, d1, s5, s4, s3, s2, s1, e2, e1],
+           [d1, d2, d3, a1, a2]},
+          {%{"resource_type" => "security", "include_scenarios" => true},
+           [scenario, a2, a1, d3, d2, d1, s5, s4, s3, s2, s1, e2, e1],
+           [d1, d2, d3, a1, a2, scenario]},
+          {%{"resource_type" => "security", "resource_id" => "3"}, [s3], []},
+          {%{"resource_type" => "security", "operation" => "delete"}, [d3, d2, d1], [d1, d2, d3]},
+          {%{"resource_type" => "security", "actor_type" => "api_token_rw"}, [a2, a1], [a1, a2]},
+          {%{"resource_type" => "security", "actor_type" => "owner_ui", "limit" => 4},
+           [d3, d2, d1, s5], [d1, d2, d3]},
+          {%{"resource_type" => "security", "resource_id" => "1", "operation" => "update"},
+           [a2, a1, s1, e2, e1], [a1, a2]}
+        ] do
+      sent = Map.new(filters, fn {name, value} -> {name, "#{value}"} end)
+      row = inspect(filters)
 
-    refute source =~ "defp limit_param(",
-           "#811: the local limit parser is the outlier this issue removes"
+      plain = read(sent)
+      assert ids(plain) == newest_first, row
+      assert plain["meta"]["filters"] == Map.merge(@no_filter, filters), row
+      assert plain["meta"]["order"] == "inserted_at:desc,id:desc", row
+      refute Map.has_key?(plain, "has_more") or Map.has_key?(plain, "delta_note"), row
+
+      delta = read(Map.put(sent, "since", cut))
+      assert ids(delta) == after_the_cut, row
+      assert delta["meta"]["filters"] == Map.merge(plain["meta"]["filters"], %{"since" => cut})
+      assert delta["meta"]["order"] == "inserted_at:asc,id:asc", row
+      assert delta["has_more"] == false, row
+    end
+
+    assert %{"limit" => 1000, "meta" => %{"filters" => %{"limit" => 1000}}} =
+             read(%{"limit" => "999999"})
   end
 
-  test "rejects an unknown actor_type filter with 422", %{conn: conn} do
-    conn = conn |> api_conn() |> get("/api/v1/journal", %{"actor_type" => "ghost"})
-    assert %{"errors" => %{"actor_type" => _}} = json_response(conn, 422)
+  # User story (FR-28; #811; Sprint 24 J2):
+  # As the agent narrowing the journal,
+  # I want a filter value it does not know refused by name,
+  # so that a typo never reads as "no such entry".
+  #
+  # Acceptance criteria:
+  # - An unknown operation or kind of actor, a limit that is no positive whole
+  #   number and an unreadable `since` are a 422 naming the filter.
+  test "a filter value the journal does not know is refused by name" do
+    for {filter, value} <- [
+          {"operation", "frobnicate"},
+          {"actor_type", "ghost"},
+          {"limit", "lots"},
+          {"limit", "0"},
+          {"since", "soon"},
+          {"since", "2026-01-01T00:00:00Z~0"}
+        ] do
+      assert api_errors("/api/v1/journal?#{filter}=#{value}") == %{filter => ["is invalid"]},
+             "#{filter}=#{value}"
+    end
+  end
+
+  # User story (Sprint 24 J2, I16; decision D-4, D-1 criterion 2):
+  # As the agent reading the audit journal,
+  # I want `since=` on the journal read to answer the entries after the cut,
+  # oldest first, as a page whose `as_of` continues where it ended,
+  # so that a walk from any date reaches every entry exactly once, including
+  # the entries past the newest 1000 that no plain read can reach.
+  #
+  # Acceptance criteria:
+  # - A walk from since=1970-01-01, feeding each answered `as_of` back as
+  #   the next `since` literally, returns every real entry exactly once, on
+  #   a fixture of more than one page, also where entries share a stamp
+  #   across a page boundary. The read without `since` answers the same
+  #   entries the other way round.
+  # - Each page is oldest first; a full page carries has_more true, the
+  #   applied limit, truncated true and a cursor `<instant>~<id>`; the last
+  #   page carries has_more false.
+  test "a cursor walk from 1970-01-01 returns every entry exactly once" do
+    entries!()
+
+    oldest_first =
+      Repo.all(
+        from(e in Entry,
+          where: is_nil(e.scenario_id),
+          order_by: [asc: e.inserted_at, asc: e.id],
+          select: e.id
+        )
+      )
+
+    [first | _] = pages = walk("1970-01-01", [])
+
+    assert length(pages) > 1
+    assert Enum.flat_map(pages, &ids/1) == oldest_first
+    assert ids(read(%{"limit" => "1000"})) == Enum.reverse(oldest_first)
+
+    assert %{"has_more" => true, "truncated" => true, "limit" => 2, "since" => "1970-01-01"} =
+             first
+
+    assert first["as_of"] =~ ~r/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z~\d+$/
+    assert first["meta"]["order"] == "inserted_at:asc,id:asc"
+    assert first["meta"]["filters"]["since"] == "1970-01-01"
+    assert first["delta_note"] =~ "oldest first"
+    assert first["delta_note"] =~ "A cursor belongs to the read that answered it"
+
+    assert List.last(pages)["has_more"] == false
+  end
+
+  # Follows the answered `as_of` literally as the next `since` until a page
+  # says no more rows wait (D-9 rule 4), bounded.
+  defp walk(since, pages) do
+    page = read(%{"since" => since, "limit" => "2"})
+
+    if page["has_more"] and length(pages) < @max_polls,
+      do: walk(page["as_of"], pages ++ [page]),
+      else: pages ++ [page]
   end
 end

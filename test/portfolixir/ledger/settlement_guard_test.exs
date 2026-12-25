@@ -280,12 +280,16 @@ defmodule Portfolixir.Ledger.SettlementGuardTest do
   # - A buy and a sale are refused on gross_amount, the message naming the
   #   cash that would be booked; so is the importer's changeset with its
   #   currency check; nothing is written.
+  # - The amount in the security's currency beside the rate is no cash, and a
+  #   booked trade keeps its two amounts against an edit that empties them.
   # - With the cash the broker settled the same buy passes; one in its
   #   account's currency with a rate is no such trade.
   test "a rate without the cash or the settlement is refused",
        %{world: world, dollar: dollar} do
     assert world |> trade(dollar, "buy", @rate_only) |> refusal() =~ "(2004.9)"
     assert world |> trade(dollar, "sell", @rate_only) |> refusal() =~ "(1995.1)"
+    dollars_only = %{settlement_amount: nil}
+    assert world |> trade(dollar, "buy", dollars_only) |> refusal() =~ "(2004.9)"
 
     imported = Map.put(@rate_only, :import_hash, "h35-rate-only")
 
@@ -298,6 +302,14 @@ defmodule Portfolixir.Ledger.SettlementGuardTest do
     assert Ledger.count_transactions() == 0
 
     assert {:ok, _} = trade(world, dollar, "buy", Map.merge(@rate_only, @cash))
+    settled = trade!(world, dollar, @cash)
+
+    for none <- [nil, ""] do
+      emptied = %{"gross_amount" => none, "settlement_amount" => none}
+      assert settled |> edit(emptied) |> refusal(), inspect(none)
+      assert_decimal(Repo.get!(Transaction, settled.id).gross_amount, "1823.08")
+    end
+
     in_euros = Map.put(@rate_only, :currency_code, "EUR")
     assert {:ok, %{gross_amount: nil}} = trade(world, dollar, "buy", in_euros)
   end

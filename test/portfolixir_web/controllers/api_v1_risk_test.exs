@@ -44,9 +44,10 @@ defmodule PortfolixirWeb.ApiV1RiskTest do
   defp path(portfolio), do: "/api/v1/portfolios/#{portfolio.id}/risk"
 
   # What the lens says of the risk world where nothing is asked: the largest
-  # holdings with their weight and severity, the HHI, the caps and what is
-  # over them.
+  # holdings with their weight and severity, how many of them it lists at
+  # most, the HHI, the caps and what is over them.
   @default_lens %{
+    top_n: 10,
     holdings: [
       {"Stock Big", "60", "hard"},
       {"Big World ETF", "26", "warn"},
@@ -60,6 +61,7 @@ defmodule PortfolixirWeb.ApiV1RiskTest do
 
   defp lens(data) do
     %{
+      top_n: data["top_n"],
       holdings:
         for(
           row <- data["top_holdings"],
@@ -79,9 +81,9 @@ defmodule PortfolixirWeb.ApiV1RiskTest do
   # and the daily series myself.
   #
   # Acceptance criteria:
-  # - The largest names with their weight and severity, the HHI value and
-  #   band, and the steerable basis, as Decimal strings; caps are opt-in, so
-  #   none asked is no violation.
+  # - The largest names with their weight and severity and the Top-N applied,
+  #   the HHI value and band, and the steerable basis, as Decimal strings;
+  #   caps are opt-in, so none asked is no violation.
   # - `metrics`: every metric per window with value (a Decimal string or
   #   null), window, observations, required and insufficient_data; the shared
   #   computation_basis sits once inside it.
@@ -227,7 +229,10 @@ defmodule PortfolixirWeb.ApiV1RiskTest do
              ]
            }},
           {"the length of the list", "top_n=2",
-           %{holdings: [{"Stock Big", "60", "hard"}, {"Big World ETF", "26", "warn"}]}},
+           %{
+             top_n: 2,
+             holdings: [{"Stock Big", "60", "hard"}, {"Big World ETF", "26", "warn"}]
+           }},
           {"the HHI's bands", "hhi_bands[low]=5000&hhi_bands[high]=6000",
            %{hhi: %{"value" => "4382", "band" => "low"}}},
           {"a stock's limits", "stock_thresholds[warn]=50&stock_thresholds[hard]=70",

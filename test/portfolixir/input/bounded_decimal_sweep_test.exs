@@ -118,4 +118,14 @@ defmodule Portfolixir.Input.BoundedDecimalSweepTest do
     assert {Security, :coupon_rate} in swept
     assert {Security, :face_value} in swept
   end
+
+  # The order of the two (G16): a positive amount too small for its column is
+  # the zero it is stored as, and refused as one.
+  test "a positive ledger amount that rounds to zero is refused as zero" do
+    trade = %{"type" => "buy", "quantity" => "0.0000000000004", "gross_amount" => "0.0000004"}
+    refused = Transaction.changeset(%Transaction{}, trade)
+
+    assert %{quantity: [zero], gross_amount: [zero]} = errors_on(refused)
+    assert zero == "must be greater than 0"
+  end
 end

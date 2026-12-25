@@ -1,27 +1,36 @@
 defmodule PortfolixirWeb.ApiV1ListLimitsTest do
-  # Issue #771: every list read has a default and a maximum row count, and
-  # the quote upsert a row cap, so one authenticated call cannot ask the
-  # instance to materialise an unbounded table.
-  use PortfolixirWeb.ConnCase
+  # Every list read has a default and a maximum row count and says when it cut
+  # rows, and the quote upsert has a row cap, so one authenticated call cannot
+  # ask the instance to materialise an unbounded table (#771, #776, #1254).
+  # Which reads refuse a malformed limit is api_v1_read_param_bounds_test's; the
+  # reads of predictions, sales, movers, crashes and news hold their limits in
+  # files of their own. Every name and amount is synthetic.
+  use PortfolixirWeb.ConnCase, async: true
 
   import Portfolixir.WorldFixtures,
-    only: [base_world: 0, buy!: 3, create_security!: 1, deposit!: 3, sell!: 3]
+    only: [
+      base_world: 0,
+      buy!: 3,
+      cash!: 2,
+      create_security!: 1,
+      day: 1,
+      deposit!: 3,
+      policy_rule!: 3,
+      put_quote!: 4,
+      put_quotes!: 2,
+      put_rate!: 3,
+      research_note!: 2,
+      sell!: 3
+    ]
+
+  import PortfolixirWeb.ConnCase, only: [api_conn: 0, api_data: 1, api_request: 3]
 
   alias Portfolixir.Actor
   alias Portfolixir.Catalog.Quotes
-  alias Portfolixir.Knowledge
+  alias Portfolixir.Knowledge.Events
+  alias Portfolixir.Lifecycle
   alias Portfolixir.Portfolios.Snapshots
   alias PortfolixirWeb.Api.V1.ListLimit
-
-  setup %{conn: conn} do
-    conn =
-      conn
-      |> put_req_header("accept", "application/json")
-      |> put_req_header("content-type", "application/json")
-      |> put_req_header("authorization", "Bearer test-api-token")
-
-    %{conn: conn}
-  end
 
   # User story:
   # As the operator whose agent reads lists over the API,
@@ -32,58 +41,285 @@ defmodule PortfolixirWeb.ApiV1ListLimitsTest do
   # - Absent or blank: the default. An integer or numeric string: itself, capped at the maximum.
   # - Zero, negative, non-numeric: an error naming the field.
   test "parses, defaults and caps the limit parameter" do
-    assert ListLimit.parse(%{}, 100, 1_000) == {:ok, 100}
-    assert ListLimit.parse(%{"limit" => ""}, 100, 1_000) == {:ok, 100}
-    assert ListLimit.parse(%{"limit" => "50"}, 100, 1_000) == {:ok, 50}
-    assert ListLimit.parse(%{"limit" => 50}, 100, 1_000) == {:ok, 50}
-    assert ListLimit.parse(%{"limit" => "999999"}, 100, 1_000) == {:ok, 1_000}
-    assert ListLimit.parse(%{"limit" => "0"}, 100, 1_000) == {:error, :limit}
-    assert ListLimit.parse(%{"limit" => "-5"}, 100, 1_000) == {:error, :limit}
-    assert ListLimit.parse(%{"limit" => "abc"}, 100, 1_000) == {:error, :limit}
-    assert ListLimit.parse(%{"limit" => [1]}, 100, 1_000) == {:error, :limit}
+    for {params, parsed} <- [
+          {%{}, {:ok, 100}},
+          {%{"limit" => ""}, {:ok, 100}},
+          {%{"limit" => "50"}, {:ok, 50}},
+          {%{"limit" => 50}, {:ok, 50}},
+          {%{"limit" => "999999"}, {:ok, 1_000}},
+          {%{"limit" => 999_999}, {:ok, 1_000}},
+          {%{"limit" => "0"}, {:error, :limit}},
+          {%{"limit" => 0}, {:error, :limit}},
+          {%{"limit" => "-5"}, {:error, :limit}},
+          {%{"limit" => "abc"}, {:error, :limit}},
+          {%{"limit" => "5x"}, {:error, :limit}},
+          {%{"limit" => [1]}, {:error, :limit}}
+        ],
+        do: assert(ListLimit.parse(params, 100, 1_000) == parsed, inspect(params))
   end
 
-  test "the four list reads refuse a malformed limit", %{conn: conn} do
-    security = create_security!(name: "Limit Co", ticker: "LIM")
+  # User story (security review 2026-10-12, K17; #1254):
+  # As the operator whose agent reads lists over the API,
+  # I want an answer called truncated only when a row was left out,
+  # so that a whole list as long as its limit is not taken for a part.
+  #
+  # Acceptance criteria:
+  # - One row past the limit is fetched to know, and never answered.
+  # - The page keeps the first rows; the quote history keeps the last.
+  test "an answer is truncated only when a row past its limit is left out" do
+    assert ListLimit.fetch(2) == 3
 
-    for path <- [
-          "/api/v1/transactions?limit=abc",
-          "/api/v1/securities?limit=0",
-          "/api/v1/exchange_rates?limit=-1",
-          "/api/v1/securities/#{security.id}/quotes?limit=x"
+    for {rows, first, last, truncated} <- [
+          {[], [], [], false},
+          {[1], [1], [1], false},
+          {[1, 2], [1, 2], [1, 2], false},
+          {[1, 2, 3], [1, 2], [2, 3], true}
         ] do
-      response = conn |> get(path) |> json_response(422)
-      assert %{"errors" => %{"limit" => [_ | _]}} = response, path
+      assert ListLimit.page(rows, 2) == {first, truncated}
+      assert ListLimit.page_newest(rows, 2) == {last, truncated}
     end
   end
 
-  test "a quote limit keeps the newest rows of the window, ascending", %{conn: conn} do
-    security = create_security!(name: "Newest Co", ticker: "NEW")
+  # User story (#771, #776, #1254):
+  # As the operator whose agent reads lists over the API,
+  # I want every capped list read to echo the limit it applied and say
+  # whether that limit cut rows,
+  # so that my agent never takes a capped answer for the whole one.
+  #
+  # Acceptance criteria:
+  # - A list read under /api/v1 carries `limit` (the cap it applied) and
+  #   `truncated` (true when more rows matched than the answer holds): at the
+  #   top level beside `data` when `data` is the list, inside `data` when
+  #   `data` is an object.
+  # - The answer holds as many rows as its limit when it was cut; one that
+  #   holds exactly its limit, with none left out, is whole.
+  # - A limit past the read's most is cut to it; without one the read applies
+  #   its default. No plain read carries `has_more`, the delta reads' word for
+  #   a page.
+  # - A roll-up's cap is on the years of its annual matrix, and its
+  #   `truncated` says whether years were left out.
+  test "every capped list read echoes its limit and says when the cap cut rows" do
+    wrong =
+      for {path, key, default, most} <- capped_reads!(),
+          {_limit, _truncated, count} = whole = answer(path, key, %{"limit" => "999999999"}),
+          answers = [
+            answer(path, key, %{"limit" => "1"}),
+            answer(path, key, %{"limit" => "#{count}"}),
+            whole,
+            answer(path, key, %{})
+          ],
+          count < 2 or
+            answers != [
+              {1, true, 1},
+              {count, false, count},
+              {most, false, count},
+              {default, false, count}
+            ],
+          do: {path, answers}
 
-    rows =
-      for day <- 1..5,
-          do: %{date: Date.new!(2026, 1, day), close: Decimal.new("1#{day}"), source: "manual"}
-
-    assert {:ok, 5} = Quotes.upsert_many(security.id, rows)
-
-    %{"data" => data} =
-      conn |> get("/api/v1/securities/#{security.id}/quotes?limit=2") |> json_response(200)
-
-    assert Enum.map(data, & &1["date"]) == ["2026-01-04", "2026-01-05"]
+    assert wrong == []
   end
 
-  test "the four list reads accept a limit and answer as before", %{conn: conn} do
-    security = create_security!(name: "Limit Co", ticker: "LIM")
+  # The limit a read echoes, whether it was cut and how many rows it holds: at
+  # the top level where `data` is the list, beside the rows under `key` where
+  # `data` is an object. An answer with `has_more` counts as none.
+  defp answer(path, key, params) do
+    body = api_conn() |> get(path, params) |> json_response(200)
+    holder = if key, do: body["data"], else: body
 
-    for path <- [
-          "/api/v1/transactions?limit=10",
-          "/api/v1/securities?limit=10",
-          "/api/v1/exchange_rates?limit=10",
-          "/api/v1/securities/#{security.id}/quotes?limit=10"
-        ] do
-      assert %{"data" => data} = conn |> get(path) |> json_response(200), path
-      assert is_list(data)
+    if is_map_key(body, "has_more"),
+      do: {:has_more, body["has_more"], 0},
+      else: {holder["limit"], holder["truncated"], length(holder[key || "data"])}
+  end
+
+  # At least two rows behind every capped read. Answers each read's path, the
+  # key of its rows, its default limit and its most.
+  defp capped_reads! do
+    %{portfolio: portfolio} = world = base_world()
+
+    [traded, held, noted] =
+      for name <- ["Traded Co", "Held Co", "Noted Co"], do: create_security!(name: name)
+
+    # Two years of deposits, fees, closed trades: the three roll-ups.
+    for year <- [2025, 2026] do
+      deposit!(world, "1000", Date.new!(year, 1, 10))
+      buy!(world, traded, price: "100", fees: "1.50", date: Date.new!(year, 2, 1))
+      sell!(world, traded, quantity: "1", price: "110", date: Date.new!(year, 3, 1))
     end
+
+    # Two held positions with no research-log entry: the unreviewed queue.
+    for security <- [held, traded], do: buy!(world, security, date: ~D[2026-04-01])
+
+    # Two non-primary entries on an unheld security, each a dated block about
+    # to lapse: a security's log, the uncorroborated and the expiring queues.
+    for days <- [5, 12],
+        do:
+          research_note!(noted,
+            kind: "decision",
+            source_quality: "awareness",
+            as_of: day(0),
+            valid_until: day(days)
+          )
+
+    # Two past, unconfirmed, never-checked events and two due ones: a
+    # security's events, the unconfirmed, stale and upcoming queues.
+    for days <- [-20, -10, 3, 6] do
+      {:ok, _} =
+        Events.create_event(Actor.owner_ui(), %{
+          security_id: held.id,
+          kind: "earnings",
+          date: day(days),
+          timing: "estimated",
+          source_quality: "awareness"
+        })
+    end
+
+    # Three quotes, the manual ones split into two stretches by a provider's.
+    put_quote!(held, ~D[2026-01-02], "10", "manual")
+    put_quote!(held, ~D[2026-01-05], "11", "portfolio_performance")
+    put_quote!(held, ~D[2026-01-06], "12", "manual")
+
+    put_rate!("CZK", ~D[2026-02-10], "25.1")
+    put_rate!("CZK", ~D[2026-02-11], "25.2")
+
+    for {name, date} <- [{"first", ~D[2026-01-05]}, {"second", ~D[2026-02-01]}],
+        do: snapshot!(name, date)
+
+    for n <- 1..2 do
+      policy_rule!(world, "Truncation cap #{n}", %{
+        subject_type: "security",
+        security_id: held.id,
+        measure: "weight",
+        kind: "cap",
+        threshold: "50",
+        severity: "hard"
+      })
+    end
+
+    savings = cash!(portfolio, "Savings")
+    for n <- 1..2, do: merge_cash!(cash!(portfolio, "Savings, former #{n}"), savings)
+
+    [
+      {"/api/v1/transactions", nil, 10_000, 50_000},
+      {"/api/v1/securities", nil, 5_000, 20_000},
+      {"/api/v1/securities/#{noted.id}/notes", "entries", 1_000, 10_000},
+      {"/api/v1/securities/#{held.id}/events", "events", 1_000, 10_000},
+      {"/api/v1/portfolios/#{portfolio.id}/policy_rules", "rules", 1_000, 10_000},
+      {"/api/v1/journal", nil, 100, 1_000},
+      {"/api/v1/merges", nil, 100, 1_000},
+      {"/api/v1/exchange_rates", nil, 50_000, 200_000},
+      {"/api/v1/securities/#{held.id}/quotes", nil, 20_000, 50_000},
+      {"/api/v1/securities/#{held.id}/quotes/manual", "stretches", 100, 1_000},
+      {"/api/v1/snapshots", "snapshots", 1_000, 10_000},
+      {"/api/v1/realized_gains", "annual", 100, 1_000},
+      {"/api/v1/external_flows", "annual", 100, 1_000},
+      {"/api/v1/costs", "annual", 100, 1_000},
+      {"/api/v1/notes/unreviewed", "positions", 1_000, 10_000},
+      {"/api/v1/notes/uncorroborated", "entries", 1_000, 10_000},
+      {"/api/v1/notes/expiring", "entries", 1_000, 10_000},
+      {"/api/v1/events/upcoming", "events", 1_000, 10_000},
+      {"/api/v1/events/unconfirmed", "events", 1_000, 10_000},
+      {"/api/v1/events/stale", "events", 1_000, 10_000}
+    ]
+  end
+
+  # User story (#771, #776):
+  # As the operator whose agent asks a list for less,
+  # I want the cut to keep the rows that matter most in that read's own order,
+  # so that a short answer is never the stale half of the long one.
+  #
+  # Acceptance criteria:
+  # - A quote read keeps the newest rows of its window, ascending; a security's
+  #   log its newest entries, while the thesis state reads the whole log; the
+  #   expiring read the entries that lapse first; the snapshot list the newest.
+  test "a cut keeps the rows its read puts first" do
+    security = create_security!(name: "Logged Co")
+    blocked = create_security!(name: "Blocked Co")
+    log = "/api/v1/securities/#{security.id}/notes"
+
+    put_quotes!(security, for(day <- 1..5, do: {Date.new!(2026, 1, day), "1#{day}"}))
+
+    # The thesis is the oldest entry, so the cut leaves it out.
+    research_note!(security,
+      kind: "thesis",
+      body: "synthetic thesis",
+      as_of: ~D[2026-03-01],
+      invalidation_condition: "a condition"
+    )
+
+    for day <- 2..3, do: research_note!(security, as_of: Date.new!(2026, 3, day))
+
+    for days <- [20, 5, 12],
+        do: research_note!(blocked, kind: "decision", as_of: day(0), valid_until: day(days))
+
+    for {name, date} <- [
+          {"older", ~D[2026-01-05]},
+          {"newest", ~D[2026-03-01]},
+          {"middle", ~D[2026-02-01]}
+        ],
+        do: snapshot!(name, date)
+
+    for {path, key, field, kept} <- [
+          {"/api/v1/securities/#{security.id}/quotes", nil, "date", ["2026-01-04", "2026-01-05"]},
+          {log, "entries", "as_of", ["2026-03-03", "2026-03-02"]},
+          {"/api/v1/notes/expiring", "entries", "days_until_expiry", [5, 12]},
+          {"/api/v1/snapshots", "snapshots", "name", ["newest", "middle"]}
+        ] do
+      data = api_data(path <> "?limit=2")
+      assert Enum.map(if(key, do: data[key], else: data), & &1[field]) == kept, path
+    end
+
+    assert %{"thesis_state" => %{"thesis" => "synthetic thesis"} = state} = api_data(log)
+    assert api_data(log <> "?limit=2")["thesis_state"] == state
+  end
+
+  # User story (#776):
+  # As the operator whose agent reads the cash-flow roll-ups,
+  # I want a cut to keep the newest years and to name itself in the basis,
+  # so that a shorter answer never reads as a shorter history.
+  #
+  # Acceptance criteria:
+  # - The realized gains, the external flows and the costs keep the newest
+  #   years of their annual matrix.
+  # - computation_basis.window says how many, or that the history is full, and
+  #   where the years are the bookings' own that one dated ahead counts from
+  #   its day (#1689).
+  test "a roll-up's cut keeps the newest years and names itself in the basis" do
+    world = base_world()
+    security = create_security!(name: "Cut Co")
+
+    for year <- [2024, 2025, 2026] do
+      deposit!(world, "100", Date.new!(year, 1, 10))
+      buy!(world, security, price: "100", fees: "1.50", date: Date.new!(year, 2, 1))
+      sell!(world, security, quantity: "1", price: "110", date: Date.new!(year, 3, 1))
+    end
+
+    booked = "grouped by booking date; a booking dated after today counts from its day"
+
+    for {path, grouping} <- [
+          {"/api/v1/realized_gains", "grouped by each trade's close date"},
+          {"/api/v1/external_flows", booked},
+          {"/api/v1/costs", booked}
+        ],
+        {query, years, window} <- [
+          {"?limit=2", [2026, 2025], "the newest 2 years of the full ledger history, "},
+          {"", [2026, 2025, 2024], "full ledger history, "}
+        ] do
+      rollup = api_data(path <> query)
+      assert Enum.map(rollup["annual"], & &1["year"]) == years, path <> query
+      assert rollup["computation_basis"]["window"] == window <> grouping, path <> query
+    end
+  end
+
+  # The FIFO matcher needs the whole history, and each leg is filtered by its
+  # own date (#776).
+  test "the trades read keeps from and to as its bound and takes no limit" do
+    security = create_security!(name: "Traded Co")
+
+    data = api_data("/api/v1/securities/#{security.id}/trades?limit=1")
+
+    assert Map.has_key?(data, "open_lots")
+    assert data["basis"]["bound"] =~ "from/to"
   end
 
   # User story:
@@ -93,214 +329,31 @@ defmodule PortfolixirWeb.ApiV1ListLimitsTest do
   #
   # Acceptance criteria:
   # - More rows than the cap answer 422 naming the cap; nothing is written.
-  test "the quote upsert refuses more rows than the cap", %{conn: conn} do
-    security = create_security!(name: "Cap Co", ticker: "CAP")
+  test "the quote upsert refuses more rows than the cap" do
+    security = create_security!(name: "Cap Co")
     cap = ListLimit.quote_upsert_max_rows()
 
     rows =
-      for i <- 1..(cap + 1) do
-        %{"date" => Date.to_iso8601(Date.add(~D[2000-01-01], i)), "close" => "1.00"}
-      end
+      for i <- 1..(cap + 1),
+          do: %{"date" => Date.to_iso8601(Date.add(~D[2000-01-01], i)), "close" => "1.00"}
 
-    response =
-      conn
-      |> put("/api/v1/securities/#{security.id}/quotes", %{"quotes" => rows})
-      |> json_response(422)
+    refused = api_request(:put, "/api/v1/securities/#{security.id}/quotes", %{"quotes" => rows})
 
-    assert %{"errors" => %{"quotes" => [message]}} = response
+    assert %{"errors" => %{"quotes" => [message]}} = json_response(refused, 422)
     assert message =~ Integer.to_string(cap)
     assert Quotes.range(security.id, ~D[1990-01-01], ~D[2100-01-01]) == []
   end
 
-  # User story (#776 — Sprint 11 Lane W, the surface check's first catch):
-  # As the operator whose agent reads the research log, the snapshot list and
-  # the three cash-flow roll-ups over the API,
-  # I want every collection read of that family to take a bounded limit, spelled
-  # the same way as the four #771 reads, or to record why its period is the bound,
-  # so that an agent reading a collection has a way to ask for less, and the
-  # family is not half-done a third time.
-  #
-  # Acceptance criteria:
-  # - The four research-log reads, the snapshot list and the three roll-ups
-  #   accept limit and answer as before without it; a malformed limit is 422.
-  # - A limit keeps the most relevant rows of each read's own order: the newest
-  #   entries of a security's log and of the uncorroborated read, the most
-  #   overdue positions of the unreviewed read, the soonest-expiring entries of
-  #   the expiring read, the newest snapshots, and the newest years of a
-  #   roll-up's annual matrix — the matrix rows a year keeps are unchanged.
-  # - The trades read keeps from/to as its bound: the FIFO matcher needs the
-  #   whole history, and each leg is filtered by its own date.
-  test "the eight further collection reads refuse a malformed limit", %{conn: conn} do
-    security = create_security!(name: "Limit Co", ticker: "LIM")
-
-    for path <- [
-          "/api/v1/securities/#{security.id}/notes?limit=abc",
-          "/api/v1/notes/unreviewed?limit=0",
-          "/api/v1/notes/uncorroborated?limit=-1",
-          "/api/v1/notes/expiring?limit=x",
-          "/api/v1/snapshots?limit=0",
-          "/api/v1/realized_gains?limit=abc",
-          "/api/v1/external_flows?limit=0",
-          "/api/v1/costs?limit=-2"
-        ] do
-      response = conn |> get(path) |> json_response(422)
-      assert %{"errors" => %{"limit" => [_ | _]}} = response, path
-    end
+  defp snapshot!(name, date) do
+    {:ok, _} =
+      Snapshots.create_snapshot(Actor.owner_ui(), %{name: name, as_of: date, view_id: nil})
   end
 
-  test "the eight further collection reads accept a limit and answer as before", %{conn: conn} do
-    security = create_security!(name: "Limit Co", ticker: "LIM")
+  defp merge_cash!(source, target) do
+    {:ok, preview} = Lifecycle.preview_cash_merge(source.id, target.id)
+    plan = %{plan_digest: preview.plan_digest}
 
-    for path <- [
-          "/api/v1/securities/#{security.id}/notes?limit=10",
-          "/api/v1/notes/unreviewed?limit=10",
-          "/api/v1/notes/uncorroborated?limit=10",
-          "/api/v1/notes/expiring?limit=10",
-          "/api/v1/snapshots?limit=10",
-          "/api/v1/realized_gains?limit=10",
-          "/api/v1/external_flows?limit=10",
-          "/api/v1/costs?limit=10"
-        ] do
-      assert %{"data" => data} = conn |> get(path) |> json_response(200), path
-      assert is_map(data), path
-    end
-  end
-
-  test "a note limit keeps the newest entries and the thesis state still reads the whole log",
-       %{conn: conn} do
-    security = create_security!(name: "Noted Co", ticker: "NOT")
-
-    for {day, kind} <- [{1, "evidence"}, {2, "evidence"}, {3, "decision"}] do
-      {:ok, _} =
-        Knowledge.append_note(Actor.owner_ui(), %{
-          security_id: security.id,
-          author: "agent",
-          kind: kind,
-          body: "entry #{day}",
-          source_quality: "primary",
-          as_of: Date.new!(2026, 3, day)
-        })
-    end
-
-    %{"data" => data} =
-      conn |> get("/api/v1/securities/#{security.id}/notes?limit=2") |> json_response(200)
-
-    assert Enum.map(data["entries"], & &1["as_of"]) == ["2026-03-03", "2026-03-02"]
-    assert data["limit"] == 2
-    assert data["thesis_state"] == unlimited_thesis_state(conn, security)
-  end
-
-  defp unlimited_thesis_state(conn, security) do
-    %{"data" => data} =
-      conn |> get("/api/v1/securities/#{security.id}/notes") |> json_response(200)
-
-    data["thesis_state"]
-  end
-
-  test "an expiring limit keeps the soonest entries, a snapshot limit the newest",
-       %{conn: conn} do
-    security = create_security!(name: "Expiring Co", ticker: "EXP")
-    today = Portfolixir.Clock.today()
-
-    for days <- [20, 5, 12] do
-      {:ok, _} =
-        Knowledge.append_note(Actor.owner_ui(), %{
-          security_id: security.id,
-          author: "agent",
-          kind: "decision",
-          body: "block for #{days} days",
-          source_quality: "primary",
-          as_of: today,
-          valid_until: Date.add(today, days)
-        })
-    end
-
-    %{"data" => expiring} = conn |> get("/api/v1/notes/expiring?limit=2") |> json_response(200)
-    assert Enum.map(expiring["entries"], & &1["days_until_expiry"]) == [5, 12]
-    assert expiring["limit"] == 2
-
-    for {name, date} <- [
-          {"older", ~D[2026-01-05]},
-          {"newest", ~D[2026-03-01]},
-          {"middle", ~D[2026-02-01]}
-        ] do
-      {:ok, _} =
-        Snapshots.create_snapshot(Actor.owner_ui(), %{name: name, as_of: date, view_id: nil})
-    end
-
-    %{"data" => snapshots} = conn |> get("/api/v1/snapshots?limit=2") |> json_response(200)
-    assert Enum.map(snapshots["snapshots"], & &1["name"]) == ["newest", "middle"]
-    assert snapshots["limit"] == 2
-  end
-
-  test "a roll-up limit keeps the newest years and says so in its basis", %{conn: conn} do
-    world = base_world()
-    security = create_security!(name: "Charged ETF", ticker: "CHG")
-
-    for year <- [2024, 2025, 2026] do
-      buy!(world, security,
-        quantity: "1",
-        price: "100",
-        fees: "1.50",
-        taxes: "0.50",
-        date: Date.new!(year, 3, 1)
-      )
-    end
-
-    %{"data" => costs} = conn |> get("/api/v1/costs?limit=2") |> json_response(200)
-    assert Enum.map(costs["annual"], & &1["year"]) == [2026, 2025]
-    assert costs["limit"] == 2
-    assert costs["computation_basis"]["window"] =~ "newest 2 years"
-
-    %{"data" => unlimited} = conn |> get("/api/v1/costs") |> json_response(200)
-    assert Enum.map(unlimited["annual"], & &1["year"]) == [2026, 2025, 2024]
-
-    assert unlimited["computation_basis"]["window"] ==
-             "full ledger history, grouped by booking date; a booking dated after today " <>
-               "counts from its day"
-
-    assert is_nil(unlimited["limit"]) or unlimited["limit"] == 100
-  end
-
-  # The two other roll-ups name the cut the same way (#776): a shorter answer
-  # never reads as a shorter history.
-  test "the realized-gains and external-flows roll-ups name the cut in their basis",
-       %{conn: conn} do
-    world = base_world()
-    security = create_security!(name: "Cut Co", ticker: "CUT")
-
-    for year <- [2025, 2026] do
-      deposit!(world, "100", Date.new!(year, 1, 10))
-      buy!(world, security, quantity: "1", price: "100", date: Date.new!(year, 2, 1))
-      sell!(world, security, quantity: "1", price: "110", date: Date.new!(year, 3, 1))
-    end
-
-    for {path, grouping} <- [
-          {"/api/v1/realized_gains", "grouped by each trade's close date"},
-          {"/api/v1/external_flows",
-           "grouped by booking date; a booking dated after today counts from its day"}
-        ] do
-      %{"data" => cut} = conn |> get(path <> "?limit=1") |> json_response(200)
-      assert Enum.map(cut["annual"], & &1["year"]) == [2026], path
-      assert cut["limit"] == 1, path
-
-      assert cut["computation_basis"]["window"] ==
-               "the newest 1 years of the full ledger history, " <> grouping,
-             path
-
-      %{"data" => whole} = conn |> get(path) |> json_response(200)
-      assert Enum.map(whole["annual"], & &1["year"]) == [2026, 2025], path
-      assert whole["computation_basis"]["window"] == "full ledger history, " <> grouping, path
-    end
-  end
-
-  test "the trades read keeps from and to as its bound and takes no limit", %{conn: conn} do
-    security = create_security!(name: "Traded Co", ticker: "TRD")
-
-    %{"data" => data} =
-      conn |> get("/api/v1/securities/#{security.id}/trades?limit=1") |> json_response(200)
-
-    assert Map.has_key?(data, "open_lots")
-    assert data["basis"]["bound"] =~ "from/to"
+    {:ok, _, :applied} =
+      Lifecycle.merge_cash_account(Actor.owner_ui(), source.id, target.id, plan)
   end
 end

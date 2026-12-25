@@ -429,6 +429,31 @@ defmodule Portfolixir.Portfolios.PerformanceTest do
     assert read == for({name, _book!, figures} <- table, do: {name, figures})
   end
 
+  # User story (AGENTS.md, "Every metric documents its computation basis"):
+  # As the agent reading a year's result,
+  # I want to be told that a holding without a price counts zero,
+  # so that I do not report its first quote as money earned.
+  #
+  # Acceptance criteria:
+  # - 4 units delivered without a price before the period and first quoted at 50
+  #   inside it add 200 to the period's result.
+  # - The basis says how a holding without a price is counted.
+  test "a holding's first price inside the period is result, and the basis says so" do
+    world = base_world()
+    unpriced = create_security!()
+    deposit!(world, "1000", ~D[2025-01-02])
+    deliver_untraded!(world, unpriced, "4", date: ~D[2025-01-02])
+    put_quotes!(unpriced, [{~D[2026-05-04], "50"}])
+
+    result = performance!(world, today: ~D[2026-08-12], period: "1y")
+
+    assert_decimal(result.start_value, "1000")
+    assert_decimal(result.result, "200")
+
+    assert result.computation_basis.assumptions =~
+             "no price on a day counts zero on that day, so its first price enters result"
+  end
+
   test "an empty portfolio has no series, no rate and no multiple" do
     result = performance!(base_world(), today: ~D[2026-01-20])
 

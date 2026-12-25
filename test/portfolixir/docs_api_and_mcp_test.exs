@@ -18,6 +18,7 @@ defmodule Portfolixir.DocsApiAndMcpTest do
   @security "SECURITY.md"
 
   @movers_controller "lib/portfolixir_web/controllers/api/v1/movers_controller.ex"
+  @reconcile_controller "lib/portfolixir_web/controllers/api/v1/holdings_reconcile_controller.ex"
 
   # What the companion publishes; its own test holds the file to the running
   # companion (mcp-server/test/transport.test.ts).
@@ -189,7 +190,11 @@ defmodule Portfolixir.DocsApiAndMcpTest do
   #   configures from; an identifier or a quoted error is the companion's own.
   # - A switch says that it narrows the companion, not the API token, whose
   #   full authority SECURITY.md states as a known limit.
+  # - A change reaches the agent by a delta read alone (FR-38, #666): push
+  #   delivery is stated as gated until a decision opens it.
   test "the MCP pages state each topic, in English and German", %{pages: pages} do
+    max_rows = LibSource.attributes(LibSource.parse!(File.read!(@reconcile_controller))).max_rows
+
     topics = [
       {"what a host receives from tools/list (E25 S7, F21)",
        %{
@@ -468,6 +473,24 @@ defmodule Portfolixir.DocsApiAndMcpTest do
            "eine Portfolio-Performance-CSV-v1-Datei, die der Betreiber auf der Import-Seite ablegt",
            "die umgewandelten Zeilen einzeln über `portfolixir.transactions.create` zu buchen, ist kein Ersatz",
            "Die Prompts gibt es nur über MCP: Ein Prompt ist eine Anweisung an den Agenten des Nutzers, und die API hat nichts, dem sie ihn liefern könnte."
+         ]
+       }},
+      {"a delta read is asked for, never pushed (FR-38, #666)",
+       %{
+         @api => [
+           "Delta reads are **pull-only**: push delivery (webhooks to a user-configured endpoint) is a separate, still-gated decision (B3.7)"
+         ],
+         @api_de => [
+           "Delta-Reads sind **pull-only**: Push-Zustellung (Webhooks an einen konfigurierten Endpunkt) ist eine separate, weiterhin gegatete Entscheidung (B3.7)"
+         ]
+       }},
+      {"how many rows a reconcile takes, the controller's own cap (#1258, #1356)",
+       %{
+         @api => [
+           "At most #{max_rows} rows per request; a longer `rows` list answers `422` on `rows`"
+         ],
+         @api_de => [
+           "Höchstens #{max_rows} Zeilen je Anfrage; eine längere `rows`-Liste ergibt `422` auf `rows`"
          ]
        }},
       {"a write that times out (E25 S7, G31)",

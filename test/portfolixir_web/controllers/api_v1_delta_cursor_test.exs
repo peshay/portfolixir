@@ -1,18 +1,18 @@
 defmodule PortfolixirWeb.ApiV1DeltaCursorTest do
-  # E25 S6 (#891), G06: a row's updated_at is stamped when its transaction
-  # writes it, not when that transaction commits, and a delta read's `as_of`
-  # was the read instant less one second. A writer whose transaction stayed
-  # open past a poll committed a row stamped before that poll's `as_of`, so
-  # the next poll — cut strictly after `as_of` — never delivered it.
+  # `since`, the cut of a delta read, and `as_of`, the cut its answer hands
+  # back. A row's updated_at is stamped when its transaction writes it, not
+  # when that transaction commits (E25 S6, G06), so an `as_of` of the read
+  # instant lost every row a writer still open had stamped by then.
   # Commit-ordered cursors are the long-term design (issue #897); this pins
   # the bound that closes the loss today.
   use PortfolixirWeb.ConnCase, async: false
 
+  import Portfolixir.StoredRows, only: [overwrite!: 2]
+  import Portfolixir.WorldFixtures, only: [create_security!: 1]
   import PortfolixirWeb.ConnCase, only: [api_conn: 0]
 
   alias Ecto.Adapters.SQL.Sandbox
   alias Portfolixir.Repo
-  alias Portfolixir.WorldFixtures
   alias PortfolixirWeb.Api.V1.SinceParam
 
   # A writer on a connection of its own, outside the sandbox: it opens a
@@ -36,10 +36,8 @@ defmodule PortfolixirWeb.ApiV1DeltaCursorTest do
     end)
   end
 
-  defp backdate!(security, naive) do
-    Repo.query!("SELECT set_config('portfolixir.journal_actor', 'test_backdate', true)")
-    Repo.query!("UPDATE securities SET updated_at = $1 WHERE id = $2", [naive, security.id])
-  end
+  defp poll(since),
+    do: api_conn() |> get("/api/v1/securities", since: since) |> json_response(200)
 
   # User story:
   # As an agent polling a delta read with the `as_of` of my last poll,
@@ -58,42 +56,79 @@ defmodule PortfolixirWeb.ApiV1DeltaCursorTest do
 
     # The poll happens more than the margin after the writer's stamp.
     Process.sleep(1_200)
-
-    first =
-      api_conn()
-      |> get("/api/v1/securities?since=2026-01-01T00:00:00Z")
-      |> json_response(200)
+    first = poll("2026-01-01T00:00:00Z")
 
     send(writer.pid, :finish)
     Task.await(writer)
 
     # What the writer committed: a row carrying the stamp it took inside its
     # transaction, visible only now.
-    security = WorldFixtures.create_security!(name: "Harbor Light Utilities SE", ticker: "HLU")
-    backdate!(security, stamp)
+    security = create_security!(name: "Harbor Light Utilities SE", ticker: "HLU")
+    overwrite!(security, updated_at: stamp)
 
-    next =
-      api_conn()
-      |> get("/api/v1/securities?since=#{first["as_of"]}")
-      |> json_response(200)
-
-    assert security.id in Enum.map(next["data"], & &1["id"]),
+    assert security.id in Enum.map(poll(first["as_of"])["data"], & &1["id"]),
            "a row stamped #{stamp} was lost by a poll from #{first["as_of"]}"
   end
 
   # User story (FR-38, issue #666, review findings):
   # As an agent polling with `?since=`,
-  # I want `as_of` taken before the query runs and backdated one second,
-  # so that a row committed between the query and the stamp, or inside the
-  # stamp's own second, falls into the next poll's window instead of being
-  # skipped for good by the strictly-after cut.
-  test "as_of is the parse-time instant less the margin, and the envelope carries it" do
+  # I want `as_of` captured BEFORE the query runs and backdated one second,
+  # so that a row committed between the query and the stamp — or inside the
+  # stamp's own wall-clock second, where second-precision `updated_at`
+  # equals `as_of` — falls into the next poll's window (overlap) instead of
+  # being skipped forever by the strictly-after cut.
+  #
+  # Acceptance criteria:
+  # - `SinceParam.parse/1` captures the read instant at parse time, at least a
+  #   second before the current one.
+  # - `put_envelope/2` serializes exactly that pre-query stamp, never a
+  #   fresh `DateTime.utc_now/0` taken at render time.
+  test "as_of is the parse-time stamp less the margin, not a render-time one" do
     {:ok, parsed} = SinceParam.parse(%{"since" => "2026-06-01"})
-    now = DateTime.truncate(DateTime.utc_now(), :second)
+    now = DateTime.utc_now(:second)
     assert DateTime.compare(parsed.as_of, DateTime.add(now, -1, :second)) in [:lt, :eq]
 
-    # A stamp of its own, so that one taken at render time would show.
-    parsed = %{parsed | as_of: ~U[2026-06-02 08:00:00Z]}
-    assert SinceParam.put_envelope(%{data: []}, parsed).as_of == "2026-06-02T08:00:00Z"
+    envelope = SinceParam.put_envelope(%{data: []}, %{parsed | as_of: ~U[2026-06-02 08:00:00Z]})
+    assert %{since: "2026-06-01", as_of: "2026-06-02T08:00:00Z", data: []} = envelope
+  end
+
+  # User story (FR-38; security review 2026-10-12, K17):
+  # As an agent that keeps its last `as_of`,
+  # I want `since` to take an instant, a day or a page's cursor and to refuse
+  # any other text,
+  # so that a garbled cut is a 422 rather than a whole list or a 500.
+  #
+  # Acceptance criteria:
+  # - An instant is taken in UTC, whatever offset it names; without one it is
+  #   UTC; a day is its first moment; an empty value is no cut.
+  # - A cursor, `<instant>~<id>`, is taken by the paged reads alone.
+  # - A year before 1, which the database cannot hold, is no cut.
+  test "since takes an instant, a day or a cursor, and refuses the rest" do
+    eight = ~N[2026-06-01 08:00:00]
+
+    for {since, cut} <- [
+          {"2026-06-01T08:00:00Z", eight},
+          {"2026-06-01T10:00:00+02:00", eight},
+          {"2026-06-01T08:00:00", eight},
+          {"2026-06-01", ~N[2026-06-01 00:00:00]},
+          {"0001-01-01", ~N[0001-01-01 00:00:00]}
+        ] do
+      assert {:ok, %{raw: ^since, cut: ^cut}} = SinceParam.parse(%{"since" => since})
+      assert {:ok, %{cut: ^cut, after_id: nil}} = SinceParam.parse_page(%{"since" => since})
+    end
+
+    cursor = %{"since" => "2026-06-01T08:00:00Z~5"}
+    assert {:ok, %{cut: ^eight, after_id: 5}} = SinceParam.parse_page(cursor)
+    assert SinceParam.parse(cursor) == {:error, :since}
+
+    for parse <- [&SinceParam.parse/1, &SinceParam.parse_page/1] do
+      for absent <- [%{}, %{"since" => nil}, %{"since" => ""}],
+          do: assert(parse.(absent) == {:ok, nil}, inspect(absent))
+
+      for since <-
+            ["soon", "2026-13-01", "-9999-01-01T00:00:00Z", "0000-12-31", ["2026-06-01"]] ++
+              ["~5", "2026-01-01T00:00:00Z~0", "2026-01-01T00:00:00Z~x", "soon~5", "a~b~c"],
+          do: assert(parse.(%{"since" => since}) == {:error, :since}, inspect(since))
+    end
   end
 end

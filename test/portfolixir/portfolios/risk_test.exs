@@ -1,8 +1,7 @@
 defmodule Portfolixir.Portfolios.RiskTest do
   # The concentration lens (FR8 to FR10): one world, whose steerable basis is
-  # 1000. The route's parameters stand in api_v1_risk_test.exs, the limit of
-  # the Top-N in api_v1_risk_top_n_test.exs, the portfolio metrics in
-  # risk_metrics_test.exs.
+  # 1000. The route's parameters stand in api_v1_risk_test.exs, the portfolio
+  # metrics in risk_metrics_test.exs.
   use Portfolixir.DataCase, async: true
 
   import Portfolixir.Assertions, only: [digits: 1]
@@ -13,6 +12,7 @@ defmodule Portfolixir.Portfolios.RiskTest do
   alias Portfolixir.Actor
   alias Portfolixir.Buckets
   alias Portfolixir.Portfolios.Risk
+  alias Portfolixir.Portfolios.RiskMetrics
 
   # User story:
   # As a local portfolio maintainer (and the LLM I connect over MCP),
@@ -127,6 +127,39 @@ defmodule Portfolixir.Portfolios.RiskTest do
   defp normalized(list) when is_list(list), do: Enum.map(list, &normalized/1)
   defp normalized(%{} = map), do: Map.new(map, fn {key, value} -> {key, normalized(value)} end)
   defp normalized(other), do: other
+
+  # User story (E25 S4, F72, #889):
+  # As the agent reading a portfolio's risk,
+  # I want an oversized Top-N cut to a ceiling, the number applied stated, and
+  # the correlations bounded to a stated number of the leading names,
+  # so that one read costs a bounded amount of work and says what it covered.
+  #
+  # Acceptance criteria:
+  # - A Top-N up to the ceiling of 1000 is taken as it is, one above it is the
+  #   ceiling; the answer states which.
+  # - The correlations cover the first 20 names of the list, however long it
+  #   is, and the basis says so.
+  test "Top-N stops at a ceiling, which the answer states" do
+    world = risk_world()
+
+    for {asked, applied} <- [{1_000, 1_000}, {1_001, 1_000}, {1_000_000, 1_000}] do
+      assert {asked, world.read.(top_n: asked, metrics: false).top_n} == {asked, applied}
+    end
+
+    assert Risk.max_top_n() == 1_000
+  end
+
+  test "the correlations cover a fixed number of the leading names" do
+    world = base_world()
+    ids = for n <- 1..22, do: create_security!(name: "Name #{n}", ticker: nil).id
+
+    metrics = RiskMetrics.for_portfolio(world.portfolio.id, ids, as_of: ~D[2026-01-05])
+
+    assert RiskMetrics.max_correlated_names() == 20
+    assert metrics.correlations.leading_names == 20
+    assert metrics.correlations.security_ids == Enum.take(ids, 20)
+    assert metrics.computation_basis.input_series =~ "at most the 20 leading names"
+  end
 
   # User story:
   # As a local portfolio maintainer,

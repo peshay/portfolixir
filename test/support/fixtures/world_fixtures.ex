@@ -28,6 +28,7 @@ defmodule Portfolixir.WorldFixtures do
   alias Portfolixir.Clock
   alias Portfolixir.Fx
   alias Portfolixir.Journal
+  alias Portfolixir.Knowledge
   alias Portfolixir.Ledger
   alias Portfolixir.Ledger.Splits
   alias Portfolixir.Lifecycle
@@ -692,6 +693,31 @@ defmodule Portfolixir.WorldFixtures do
     attrs = %{portfolio_id: portfolio.id, view_id: view_id, name: name, version: version}
     {:ok, rule} = PolicyRules.create_rule(Actor.owner_ui(), attrs, opts)
     rule
+  end
+
+  @doc """
+  Appends an entry to `security`'s research log: a finding of the agent's from
+  a primary source, dated 2026-08-01. `attrs` replace or add its fields, such
+  as `:kind`, `:body`, `:as_of` or `:valid_until`.
+  """
+  def research_note!(security, attrs \\ []) do
+    {:ok, note} =
+      Knowledge.append_note(
+        Actor.owner_ui(),
+        Map.merge(
+          %{
+            security_id: security_id(security),
+            author: "agent",
+            kind: "evidence",
+            body: "a synthetic finding",
+            source_quality: "primary",
+            as_of: ~D[2026-08-01]
+          },
+          Map.new(attrs)
+        )
+      )
+
+    note
   end
 
   @doc """
