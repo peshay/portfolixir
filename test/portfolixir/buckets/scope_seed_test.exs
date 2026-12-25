@@ -1,4 +1,4 @@
-defmodule Portfolixir.Buckets.PortfolioSeedTest do
+defmodule Portfolixir.Buckets.ScopeSeedTest do
   @moduledoc """
   The ADR-0024 portfolio scope seed: one bucket and one view per portfolio,
   every account tagged. It stands twice. `seed_scope_buckets_at_head/1` is

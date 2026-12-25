@@ -3,7 +3,7 @@ defmodule Mix.Tasks.Portfolixir.SeedScopeBucketsTest do
   Pins the on-demand seed task for restore-after-migrate installs (fix round,
   ADR-0024). The task calls `Portfolixir.Buckets.seed_scope_buckets_at_head/1`,
   the head seed through the context's journaled writers, which
-  `Portfolixir.Buckets.PortfolioSeedTest` pins; the migration runs its own
+  `Portfolixir.Buckets.ScopeSeedTest` pins; the migration runs its own
   frozen seed instead (#1042). Here we assert the operator-facing behavior —
   the printed summary, that it is the head seed that ran, and the idempotent
   re-run.

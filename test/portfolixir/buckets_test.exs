@@ -3,7 +3,7 @@ defmodule Portfolixir.BucketsTest do
   # delete leaves of the sets it stood in. The sets an account or a position
   # carries stand in buckets/assignments_test.exs, the views over them in
   # buckets/views_test.exs, the seed per portfolio in
-  # buckets/portfolio_seed_test.exs.
+  # buckets/scope_seed_test.exs.
   #
   # A name is unique instance-wide, so each is made unique here: two async
   # tests that write one name wait for each other (#947).
