@@ -45,6 +45,11 @@ defmodule PortfolixirWeb.Browser.SettleCheckTest do
   # - A load that starts a moment after the first one landed (as Wealth's
   #   remembered period asks for one once the page is connected) is waited
   #   for too: the wait returns only after it has landed.
+  # - Neither the walk nor the page can see a load the server is still about to
+  #   start, so the wait asks the server until it twice in a row has nothing
+  #   more to say: a load that starts with its third answer, the first a change
+  #   of the page and the second none, is waited for. The question changes
+  #   nothing on the server.
   # - A page that never connects is answered at once as not connected and
   #   is not waited on for its loads.
   test "the walk's wait answers when every load has landed, and names a page that never settles",
@@ -62,6 +67,14 @@ defmodule PortfolixirWeb.Browser.SettleCheckTest do
     assert match?(%{"connected" => true, "settled" => true}, second["answer"]) and
              second["landed"] == true,
            "the wait returned before the second load landed: #{inspect(second)}"
+
+    asked = result["asked"]
+
+    assert match?(%{"connected" => true, "settled" => true}, asked["answer"]) and
+             asked["landed"] == true,
+           "the wait returned before the server had answered all: #{inspect(asked)}"
+
+    assert asked["first"] == ["cids_will_destroy", %{"cids" => []}]
 
     unconnected = result["unconnected"]
 

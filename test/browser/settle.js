@@ -34,14 +34,12 @@
 // and LiveView's own loading class.
 const BUSY = "[aria-busy='true'], .phx-loading, .value-slot-pending";
 
-// Waits until the page is connected and every load it started has landed:
-// no element is busy, and none is again a moment later (a load asked for
-// once the page is connected, such as Wealth's remembered period, starts
-// after the first ones land). Answers {connected, settled, pending}. A page
-// that never connects (a crash, an error page) is not waited on. One still
-// busy after `settleMs` is not settled, and `pending` names what it waits
-// for (the Sprint 28 closing act: on CI's slower runner a wait that gave up
-// after 8 s, silently, let the privacy walk leave mid-load).
+// Waits until the page is connected and every load it started has landed.
+// Answers {connected, settled, pending}. A page that never connects (a crash,
+// an error page) is not waited on. One still busy after `settleMs` is not
+// settled, and `pending` names what it waits for (the Sprint 28 closing act:
+// on CI's slower runner a wait that gave up after 8 s, silently, let the
+// privacy walk leave mid-load).
 //
 // Once settled, the page is watched: the first change to its document
 // after that ends the quiet, and a later leave that finds the page still
@@ -50,30 +48,83 @@ const BUSY = "[aria-busy='true'], .phx-loading, .value-slot-pending";
 // busy fails the walk that leaves it at once: a second full wait would
 // only stretch a failing run.
 async function settle(page, { connectMs = 15000, settleMs = 45000 } = {}) {
-  const connected = await page
-    .waitForFunction(() => document.querySelector("[data-phx-main].phx-connected") !== null, null, { timeout: connectMs })
-    .then(() => true)
-    .catch(() => false);
-  if (!connected) return { connected, settled: false, pending: [] };
-  const deadline = Date.now() + settleMs;
-  const idle = () => page.evaluate((busy) => document.querySelector(busy) === null, BUSY).catch(() => false);
+  const deadline = Date.now() + connectMs + settleMs;
   for (;;) {
-    const left = deadline - Date.now();
-    const landed =
-      left > 0 &&
-      (await page
-        .waitForFunction((busy) => document.querySelector(busy) === null, BUSY, { timeout: left, polling: 100 })
-        .then(() => true)
-        .catch(() => false));
-    if (!landed) {
-      await page.evaluate(() => (window.__settleGaveUp = true)).catch(() => {});
-      return { connected, settled: false, pending: await busyNow(page) };
-    }
-    await page.waitForTimeout(250);
-    if (await idle()) {
+    const connected = await page
+      .waitForFunction(() => document.querySelector("[data-phx-main].phx-connected") !== null, null, { timeout: connectMs })
+      .then(() => true)
+      .catch(() => false);
+    if (!connected) return { connected, settled: false, pending: [] };
+    // No answer: the document went while it was asked, and the next one is.
+    const settled = await page.evaluate(landed, { busy: BUSY, ms: settleMs }).catch(() => null);
+    if (settled) {
       await watchQuiet(page);
-      return { connected, settled: true, pending: [] };
+      return { connected, settled, pending: [] };
     }
+    if (settled === false || Date.now() > deadline || page.isClosed()) {
+      await page.evaluate(() => (window.__settleGaveUp = true)).catch(() => {});
+      const pending = await busyNow(page);
+      return { connected, settled: false, pending: pending.length > 0 ? pending : ["the server's answer"] };
+    }
+  }
+}
+
+// In the page: waits until every load has landed, at most `ms`, and answers
+// whether it did. No element is busy, and none becomes so while the server is
+// asked twice in a row whether it has handled all the page sent it: a load may
+// be asked for once the page is connected, or once another landed, such as
+// Wealth's remembered period, and no element is busy until the server's
+// answer to that is drawn. The question is LiveView's own message for
+// components that went, with none named: the server answers it in turn and
+// changes nothing. Every change to the page asks again. A slide or a fade the
+// answers started is drawn to its end.
+//
+// A document without a server behind it (a page the walk drew itself), or one
+// that is being left for another, has nobody to ask: it stays idle for a
+// moment instead.
+async function landed({ busy, ms }) {
+  const end = performance.now() + ms;
+  const left = () => Math.max(end - performance.now(), 0);
+  const wait = (time) => new Promise((done) => setTimeout(done, time));
+  const idle = () => document.querySelector(busy) === null;
+  const drawn = () => new Promise((done) => requestAnimationFrame(() => setTimeout(done, 0)));
+  // How much of the quiet the answer proves: two in a row are the whole.
+  const asked = () => {
+    const view = window.liveSocket && window.liveSocket.main;
+    if (!view || !view.channel || window.__settleUnloading) {
+      window.__settleUnloading = false;
+      return wait(250).then(() => 2);
+    }
+    return new Promise((done) => {
+      const answer = view.channel.push("cids_will_destroy", { cids: [] }, left());
+      answer.receive("ok", () => done(1));
+      for (const status of ["error", "timeout"]) answer.receive(status, () => done(0));
+    });
+  };
+  const moved = () => {
+    const moving = document.getAnimations().filter((a) => a.playState === "running" && Number.isFinite(a.effect.getComputedTiming().endTime));
+    return Promise.race([wait(left()), Promise.all(moving.map((a) => a.finished.catch(() => {})))]);
+  };
+  let changes = 0;
+  const observer = new MutationObserver(() => (changes += 1));
+  observer.observe(document.documentElement, { subtree: true, childList: true, attributes: true, characterData: true });
+  try {
+    for (let quiet = 0; quiet < 2; ) {
+      if (left() === 0) return false;
+      if (!idle()) {
+        quiet = 0;
+        await drawn();
+        continue;
+      }
+      const before = changes;
+      const answered = await asked();
+      await drawn();
+      await moved();
+      quiet = answered > 0 && idle() && changes === before ? quiet + answered : 0;
+    }
+    return true;
+  } finally {
+    observer.disconnect();
   }
 }
 
@@ -156,7 +207,10 @@ async function watch(context) {
       if (window.liveSocket && !window.__settleLeaving) window.__settleStray(location.pathname + location.search + " for " + to);
     };
     const redirect = (heard) => (event) => event.detail.kind === "redirect" && heard(event.detail);
-    window.addEventListener("beforeunload", () => left("another document"));
+    window.addEventListener("beforeunload", () => {
+      window.__settleUnloading = true;
+      left("another document");
+    });
     window.addEventListener("phx:page-loading-start", redirect(({ to }) => left(to)));
     window.addEventListener("phx:page-loading-stop", redirect(() => (window.__settleLeaving = false)));
   });
