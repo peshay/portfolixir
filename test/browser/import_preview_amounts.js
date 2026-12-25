@@ -14,7 +14,9 @@
 // account line stays inside its mapping row's name cell; at 1200 px the
 // table fits its frame, at 390 px it scrolls inside its own frame and,
 // scrolled to its end, the kind column still stands at the frame's left
-// edge and the last column ends inside it.
+// edge and the last column ends inside it. Every cell of a kind's rows has
+// one background and the next kind's another, and a figure that is counted
+// again (.stale-value) changes its colour.
 //
 // Prints one JSON object on stdout: {"ok": true} or {"ok": false, "error":
 // "...", "seen": {...}}; the exit status is 0 either way unless the browser
@@ -71,6 +73,29 @@ async function measure(page) {
     };
     wrapper.scrollLeft = 0;
 
+    // Each row's kind (a second currency's row says it to a screen reader
+    // only) and what its cells are painted on: a cell without a background
+    // of its own shows the next one behind it.
+    const painted = (node) => {
+      const background = getComputedStyle(node).backgroundColor;
+      return background === "rgba(0, 0, 0, 0)" && node.parentElement ? painted(node.parentElement) : background;
+    };
+    seen.bands = Array.from(table.querySelectorAll("tbody tr")).map((row) => ({
+      kind: row.querySelector("th").textContent.trim(),
+      backgrounds: Array.from(new Set(Array.from(row.children, painted)))
+    }));
+
+    // The figures that keep their colour while a recount dims them. The page
+    // sets the class on the body and on the account line; no transition runs.
+    const figures = Array.from(document.querySelectorAll("#import-books tbody th, #import-books tbody td, [data-role=mapping-cash] b"));
+    const dims = [table.tBodies[0], ...document.querySelectorAll("[data-role=mapping-cash] > span:first-child")];
+    const colours = () => figures.map((figure) => getComputedStyle(figure).color);
+    const fresh = colours();
+    dims.forEach((node) => node.classList.add("stale-value"));
+    const stale = colours();
+    dims.forEach((node) => node.classList.remove("stale-value"));
+    seen.undimmed = figures.filter((_figure, i) => fresh[i] === stale[i]).map((figure) => figure.textContent.trim());
+
     seen.lines = Array.from(document.querySelectorAll("[data-role=mapping-cash]")).map((line) => {
       const source = line.closest(".source");
       const figure = line.querySelector("b");
@@ -96,6 +121,18 @@ function check(seen, width, font) {
   if (seen.overflowing.length > 0) errors.push(at + "cells overflow: " + seen.overflowing.join(" | "));
   if (seen.wrapper.right > seen.section.right + 0.5)
     errors.push(at + "the table's frame leaves its section: " + seen.wrapper.right + " > " + seen.section.right);
+  const kinds = Map.groupBy(seen.bands, (row) => row.kind);
+  if (!Array.from(kinds.values()).some((rows) => rows.length > 1))
+    errors.push(at + "no kind has two rows, so the band is not measured");
+  let above = null;
+  for (const [kind, rows] of kinds) {
+    const drawn = Array.from(new Set(rows.flatMap((row) => row.backgrounds)));
+    if (drawn.length !== 1) errors.push(at + "the rows of " + kind + " are not one band: " + drawn.join(" | "));
+    if (drawn[0] === above) errors.push(at + kind + " has the band of the kind above it: " + above);
+    above = drawn[0];
+  }
+  if (seen.undimmed.length > 0)
+    errors.push(at + "figures that do not dim while they are counted again: " + seen.undimmed.join(" | "));
   if (seen.lines.length < 2) errors.push(at + "fewer than two account lines, so the case is not measured");
   if (!seen.longAccount) errors.push(at + "the long account name is not on the page");
 

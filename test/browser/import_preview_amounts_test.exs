@@ -49,11 +49,15 @@ defmodule PortfolixirWeb.Browser.ImportPreviewAmountsTest do
   # so that a 13-digit misread deposit and a long account name stay
   # readable instead of running off the page.
   #
-  # Acceptance criteria (a 13-digit deposit, a kind in two currencies, a
+  # Acceptance criteria (a 13-digit deposit, two kinds in two currencies, a
   # long account name), in Inter and in DejaVu Sans:
   # - At both widths the page never scrolls sideways, no cell's content
   #   overflows its cell, and each account line, its figure included,
   #   stays inside its mapping row's name cell.
+  # - Every cell of a kind's rows has one background, the next kind's
+  #   another (the closing act's design lens, D2), and each figure of the
+  #   table and of the account lines changes its colour while it is counted
+  #   again.
   # - 1200 px: the table fits its frame and does not scroll.
   # - 390 px: the table scrolls inside its own frame; scrolled to its end,
   #   the kind column still stands at the frame's left edge and is the
@@ -85,6 +89,7 @@ defmodule PortfolixirWeb.Browser.ImportPreviewAmountsTest do
       "transactions" => [
         cash("DEPOSIT", @long_name, "EUR", "1234567890123.45", "2025-01-02"),
         cash("DEPOSIT", @long_name, "EUR", "2000.00", "2025-01-05"),
+        cash("DEPOSIT", "US-Konto", "USD", "50.00", "2025-01-05"),
         %{
           "type" => "PURCHASE",
           "account" => @long_name,
