@@ -133,6 +133,7 @@ A test `use`s a case and imports the functions it needs with `only:`.
 | `run/3` | `Portfolixir.Interleave` | Another writer run at an exact point of a call. |
 | `install!/1,2` | `Portfolixir.LostLockCycle`, `Portfolixir.MisplannedWrite`, `Portfolixir.RefusedWrite` | A write the database aborts as a lost lock cycle; a write that lands other than planned; an insert the database refuses. |
 | its documentation | `Portfolixir.LockTable` | The order in which the writers take their locks. |
+| `held/0`, `refusal/2` | `Portfolixir.SharedRows` | What a test holds of the rows and locks below, and the words that refuse a test outside their group. |
 | `start!/0,1`, `migrate!/2,3`, `rollback!/3`, `query!/2,3`, `run/2` | `Portfolixir.ScratchDatabase` | A database of its own, outside the sandbox. |
 | **Gates** | | |
 | `read!/1`, `parse!/1`, `parse/1` | `Portfolixir.LibSource` | The sources of `lib/`, each read and parsed once a run. |
@@ -160,3 +161,20 @@ A test `use`s a case and imports the functions it needs with `only:`.
 | **Browser** | | |
 | `serve!/0`, `hold_sandbox!/2`, `keep_derived!/0`, `locales/0`, `run!/2`, `assert_answers/2` | `PortfolixirWeb.BrowserWalk` | The app served to a browser, its derived figures kept as a running instance keeps them, the language cookies it may be given, the Node script that drives it, and what a walk found for one of its questions. |
 | `launch.js`, `settle.js`, `fonts.js`, `walk.js`, `measure.js` | [`test/browser`](../browser) | The browser started, a page waited for, the page's font checked; a window with its language and its width, a page opened, findings by case, the checkboxes a page draws, a page taken back as it was after an attempt, a finger in place of the mouse, a queue of pages in several windows; and for a walk that measures how the app is drawn, its pages opened and its rows filed by question. |
+
+## Rows and locks that async tests share
+
+A sandboxed test holds what it writes until it ends, and a test that writes the
+same waits for it that long. Most rows are a test's own by a day, a name or an
+ISIN that no other file uses: `rate_day/0`, `view!/2`, `bucket!/2` and `unique/1`
+make one. Of these the database has one for all, so the async modules that write
+one share a `group:`, whose modules run one after another. A module has one
+group; an async test that writes one outside its group fails and names it.
+
+| Row or lock | Group |
+| --- | --- |
+| The built-in classification trees, which `Classifications.ensure_builtins/0` seeds | `:builtin_classifications` |
+| The crash benchmark, which the review seed chooses too | `:crash_benchmark` |
+| The locks that count the dashboards and the stored periods, taken by a create through the context, the API or the page, not by `dashboard!/2`; the starters; the default view, the quick choice of periods, the dismissed migration notice | `:dashboards` |
+| The lock that counts the news digest's consumers, taken by a consumer's first read | `:digest_consumers` |
+| The state of Bitcoin's chain reads | `:chain_reads` |
