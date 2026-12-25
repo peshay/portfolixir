@@ -1,6 +1,8 @@
 defmodule Portfolixir.LedgerJournalTest do
   use Portfolixir.DataCase, async: true
 
+  import Portfolixir.DatabaseProbe, only: [fingerprint: 0]
+
   # User story:
   # As an operator who let an agent write to my ledger,
   # I want every committed transaction write recorded in the append-only journal,
@@ -96,6 +98,34 @@ defmodule Portfolixir.LedgerJournalTest do
 
     assert Journal.list_entries(resource_type: "transaction") == []
     assert Ledger.count_transactions() == before
+  end
+
+  # User story (AR-1; ADR-0017):
+  # As an operator who traces every booking to who wrote it,
+  # I want a booking and its journal entry stored together or not at all,
+  # so that no booking ever stands that the journal does not know.
+  #
+  # Acceptance criteria:
+  # - Where the journal cannot store the entry, creating, changing and deleting
+  #   a booking each fail, and every table is as it was.
+  test "a booking whose entry cannot be stored is not written", ctx do
+    {:ok, tx} = Ledger.create_transaction(Actor.owner_ui(), buy_attrs(ctx.world, ctx.security))
+    stored = fingerprint()
+
+    # One character longer than the journal's column: only the entry is refused.
+    actor = Actor.api_token_rw(String.duplicate("a", 256))
+
+    for {write, call} <- [
+          create: fn ->
+            Ledger.create_transaction(actor, buy_attrs(ctx.world, ctx.security))
+          end,
+          update: fn -> Ledger.update_transaction(actor, tx, %{quantity: "12"}) end,
+          delete: fn -> Ledger.delete_transaction(actor, tx) end
+        ] do
+      assert_raise Postgrex.Error, ~r/value too long for type character varying/, call
+      written = for {table, digest} <- fingerprint(), digest != stored[table], do: table
+      assert {write, written} == {write, []}
+    end
   end
 
   test "a direct unactored write to transactions is refused by the database", ctx do
