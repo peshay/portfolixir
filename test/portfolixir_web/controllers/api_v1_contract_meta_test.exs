@@ -2,7 +2,9 @@ defmodule PortfolixirWeb.ApiV1ContractMetaTest do
   # ADR-0044 §8 (issue #752): the manifest is tied to the router and the MCP
   # tool inventory in both directions, so a surface change without a
   # manifest entry fails the build; and an entry that shipped is closed, so
-  # the change stands where a consumer that polls `since=` is told of it.
+  # the change stands where a consumer that polls `since=` is told of it. The
+  # two inventories are tied to each other as well: a route without a tool is
+  # named with its reason.
   use ExUnit.Case, async: true
   @moduletag :sweep
 
@@ -31,6 +33,15 @@ defmodule PortfolixirWeb.ApiV1ContractMetaTest do
   # second entry with the first entry that is dated later.
   @same_day [{1, 2}, {11, 12}, {16, 17}, {34, 35}, {40, 41}, {44, 45}]
 
+  # The routes no tool of the MCP companion asks, each with the reason.
+  @without_tool %{
+    "GET /api/v1/cash_accounts/:id" => "the list answers the same row",
+    "GET /api/v1/securities/:security_id/logo" => "the attributes of the security hold it",
+    "GET /api/v1/securities_accounts/:id" => "the list answers the same row",
+    "GET /api/v1/transactions/:id" => "the list answers the same row",
+    "PATCH /api/v1/portfolios/:portfolio_id" => "deprecated for buckets and views (ADR-0024)"
+  }
+
   # User story (ADR-0044 §8, issue #752):
   # As the operating agent that cached its tool descriptions at connect time,
   # I want the contract read to be trustworthy — every endpoint and tool the
@@ -48,12 +59,7 @@ defmodule PortfolixirWeb.ApiV1ContractMetaTest do
   #   summary and names what moved: an endpoint, a tool, a prompt or a
   #   parameter.
   test "the manifest's endpoints are exactly the router's /api/v1 inventory" do
-    router =
-      PortfolixirWeb.Router.__routes__()
-      |> Enum.filter(&String.starts_with?(&1.path, "/api/v1"))
-      |> Enum.map(&"#{&1.verb |> to_string() |> String.upcase()} #{&1.path}")
-      |> MapSet.new()
-
+    router = MapSet.new(routes())
     manifest = Contract.endpoints()
 
     assert MapSet.difference(router, manifest) |> Enum.sort() == [],
@@ -83,6 +89,28 @@ defmodule PortfolixirWeb.ApiV1ContractMetaTest do
     assert MapSet.difference(manifest, companion) |> Enum.sort() == [],
            "manifest tools the companion no longer offers — record the removal:\n" <>
              Enum.join(MapSet.difference(manifest, companion), "\n")
+  end
+
+  # User story (FR-16):
+  # As the operating agent that reaches the app through the companion alone,
+  # I want a tool for every route,
+  # so that nothing the API can do stays out of my reach unnoticed.
+  #
+  # Acceptance criteria:
+  # - Every route under /api/v1 is asked by the companion, or stands in
+  #   @without_tool with the reason; a route that is asked is struck there.
+  # - Every request the companion makes has a route.
+  test "every route is asked by the MCP companion, or named here with the reason" do
+    asked = MapSet.new(companion_requests())
+    routes = Map.new(routes(), &{Regex.replace(~r/:[a-z_]+/, &1, "1"), &1})
+
+    unasked = for {request, route} <- routes, request not in asked, do: route
+
+    assert Enum.sort(unasked) == Enum.sort(Map.keys(@without_tool)),
+           "no MCP tool asks #{inspect(unasked -- Map.keys(@without_tool))}: add one, or the " <>
+             "reason to @without_tool; asked by now: #{inspect(Map.keys(@without_tool) -- unasked)}"
+
+    assert Enum.reject(asked, &is_map_key(routes, &1)) == []
   end
 
   # User story (#1024):
@@ -205,6 +233,40 @@ defmodule PortfolixirWeb.ApiV1ContractMetaTest do
            "a consumer that stored the first entry's day is not told of the second: " <>
              "#{inspect(Enum.sort(unheard) -- @same_day)}; registered but told: " <>
              "#{inspect(@same_day -- unheard)}. #{@next_entry}"
+  end
+
+  defp routes do
+    for route <- PortfolixirWeb.Router.__routes__(),
+        String.starts_with?(route.path, "/api/v1"),
+        do: "#{route.verb |> to_string() |> String.upcase()} #{route.path}"
+  end
+
+  # The requests written in the companion's source, "GET /api/v1/views/1", an
+  # argument of a path as 1. A path put together before its request
+  # (`const path = …`) is a read's.
+  defp companion_requests do
+    source = Regex.replace(~r/\$\{[^{}`"]*\}/, File.read!("mcp-server/src/tools.ts"), "1")
+
+    written =
+      ~r'(?:request\(\s*"([A-Z]+)",\s*(?:withQuery\(\s*)?|const path = )["`](/api/v1(?:\$\{[^{}]*\}|[^"`$?])*)'
+
+    for [_, verb, path] <- Regex.scan(written, source),
+        path <- paths(path),
+        do: "#{if verb == "", do: "GET", else: verb} #{path}"
+  end
+
+  # The paths a path stands for: `${id ? `views/1/` : ""}` chooses between its
+  # texts, `${id ?? …}` is one argument, however it is written.
+  defp paths(path) do
+    case Regex.run(~r/\$\{[^{}]*\}/, path) do
+      nil ->
+        [path]
+
+      [choice] ->
+        texts = Regex.scan(~r/["`]([^"`]*)["`]/, choice, capture: :all_but_first)
+        texts = if choice =~ "??", do: ["1"], else: List.flatten(texts)
+        Enum.map(texts, &String.replace(path, choice, &1))
+    end
   end
 
   # What a consumer was told by an entry; the wording is left out.
