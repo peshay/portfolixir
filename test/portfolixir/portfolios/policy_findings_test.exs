@@ -145,8 +145,8 @@ defmodule Portfolixir.Portfolios.PolicyFindingsTest do
   #   `insufficient_data`, and carries ADR-0047's `required` and the
   #   observations it had.
   # - A drift rule whose context has no active plan is `undetermined`
-  #   (`no_active_plan`); one whose plan has no target for the subject is
-  #   `undetermined` (`no_target`).
+  #   (`no_active_plan`); one whose plan has no target for the subject, a
+  #   security or a category, is `undetermined` (`no_target`).
   # - Undetermined findings are in the default read, never filtered out and
   #   never counted as ok.
   test "a refused metric, a missing plan and a missing target are undetermined, never ok",
@@ -157,6 +157,7 @@ defmodule Portfolixir.Portfolios.PolicyFindingsTest do
     vol = rule!(world, basis, "volatility", at_most("15"))
     drift = rule!(world, category(growth), "drift", near_target())
     beta_drift = rule!(world, beta_target, "drift", near_target())
+    income_drift = rule!(world, category(category!(tree, "Income")), "drift", near_target())
 
     result = findings(world)
 
@@ -164,9 +165,11 @@ defmodule Portfolixir.Portfolios.PolicyFindingsTest do
              finding(result, vol)
 
     assert n < 20
-    assert %{state: :undetermined, reason: :no_active_plan} = finding(result, drift)
-    assert %{state: :undetermined, reason: :no_active_plan} = finding(result, beta_drift)
-    assert result.summary == %{breached: 0, undetermined: 3, ok: 0}
+
+    for rule <- [drift, beta_drift, income_drift],
+        do: assert(%{state: :undetermined, reason: :no_active_plan} = finding(result, rule))
+
+    assert result.summary == %{breached: 0, undetermined: 4, ok: 0}
 
     # A plan now exists, with a target for Alpha's position only. The
     # category's effective target rolls up from it (ADR-0030).
@@ -174,6 +177,7 @@ defmodule Portfolixir.Portfolios.PolicyFindingsTest do
     result = findings(world)
     assert %{state: :breached} = finding(result, drift)
     assert %{state: :undetermined, reason: :no_target} = finding(result, beta_drift)
+    assert %{state: :undetermined, reason: :no_target} = finding(result, income_drift)
 
     # The pass list never carries an undetermined finding: `status=ok` is how
     # an agent asks "what passes", and undetermined is never a pass (§4).
@@ -282,106 +286,112 @@ defmodule Portfolixir.Portfolios.PolicyFindingsTest do
   # - The basis then names that formula, the allocation read's
   #   drift_target_weight, and the two shapes it does not hold for as
   #   written.
-  test "a drift is the allocation read's, whatever the shape of the plan" do
-    rows = [
-      # Alpha 1 000 and Beta 4 000 of 10 000 sit under Growth: 50 % against
-      # its child's 40 %.
-      {"a blank parent", &blank_parent!/1, "0.4", "10", "full_plan"},
-      # Growth holds 10 %; its 0.3 is the whole plan and counts as 1.
-      {"a short plan", &short_plan!/1, "1", "-90", "allocated_portion"},
-      # 0.25 × (1 − 0.5) / 0.25.
-      {"a short plan beside a cash target", &cash_target!/1, "0.5", "-40", "allocated_portion"},
-      # Everything is EUR, cash included, and 0.6 / 0.6 = 1. With the cash
-      # target in the formula, 0.6 × 0.95 / 0.55, it would drift by −3.6 pp.
-      {"the currency tree", &currency_tree!/1, "1", "0", "allocated_portion"},
-      # Alpha's 0.1 of the plan's 0.4 counts as 0.25; its category drifts by
-      # 50 − 100.
-      {"a position's target", &position_target!/1, "0.25", "-15", "allocated_portion"}
-    ]
+  describe "a drift is the allocation read's" do
+    test "under a plan short of 100 %, with and without a cash target",
+         %{world: world, growth: growth} do
+      # Growth holds 10 % and is the only category of the plan.
+      rule = rule!(world, category(growth), "drift", near_target())
 
-    got =
-      for {name, plan!, _target, _drift, _basis} <- rows, into: %{} do
-        %{world: world} = built = findings_world!()
-        {tree_id, subject, row} = plan!.(built)
+      for {weight, cash, target, drift} <- [
+            # 0.3 × 1 / 0.3
+            {"0.3", nil, "1", "-90"},
+            # 0.25 × (1 − 0.5) / 0.25
+            {"0.25", "0.5", "0.5", "-40"}
+          ] do
+        put_targets!(world, [{growth, weight}])
+        put_cash_target!(world, cash)
 
-        rule = rule!(world, subject, "drift", near_target())
-        finding = world |> findings() |> finding(rule)
-
-        {:ok, allocation} = Allocation.for_portfolio(world.portfolio.id, tree_id)
-        row = row.(allocation)
-        assert digits(finding.value) == digits(Decimal.mult(row.drift_weight, 100)), name
-        assert finding.state == if(digits(finding.value) == "0", do: :ok, else: :breached), name
-
-        basis = finding.computation_basis
-        assert basis.drift_basis == allocation.drift_basis, name
-        assert_states_formula(basis, name)
-
-        {name, {digits(row.drift_target_weight), digits(finding.value), basis.drift_basis}}
+        assert_drift(world, rule, growth, &category_row(&1, growth), %{
+          basis: "allocated_portion",
+          target: target,
+          drift: drift
+        })
       end
-
-    assert got ==
-             Map.new(rows, fn {name, _plan!, target, drift, basis} ->
-               {name, {target, drift, basis}}
-             end)
-  end
-
-  # Each plan answers the tree it is of, the rule's subject, and how to find
-  # the subject's row in the allocation read.
-  defp blank_parent!(%{world: world, beta: beta, tree: tree, growth: growth}) do
-    sub = category!(tree, "Growth sub", parent_id: growth.id)
-    assign!(beta, sub)
-    put_targets!(world, [{sub, "0.4"}, {category!(tree, "Rest"), "0.6"}])
-    drifting(growth)
-  end
-
-  defp short_plan!(%{world: world, growth: growth}) do
-    put_targets!(world, [{growth, "0.3"}])
-    drifting(growth)
-  end
-
-  defp cash_target!(%{world: world, growth: growth}) do
-    put_targets!(world, [{growth, "0.25"}])
-    put_cash_target!(world, "0.5")
-    drifting(growth)
-  end
-
-  defp currency_tree!(%{world: world}) do
-    Classifications.ensure_builtins()
-    currency = Classifications.get_classification_by_key("currency")
-    eur = Enum.find(Classifications.list_categories(currency.id), &(&1.key == "EUR"))
-    put_targets!(world, [{eur, "0.6"}])
-    put_cash_target!(world, "0.05")
-    drifting(eur)
-  end
-
-  defp position_target!(%{world: world, alpha: alpha, beta: beta, growth: growth}) do
-    assign!(beta, growth)
-    put_targets!(world, [{growth, alpha, "0.1"}, {growth, beta, "0.3"}])
-
-    position = fn allocation ->
-      allocation.categories
-      |> Enum.flat_map(& &1.positions)
-      |> Enum.find(&(&1.security_id == alpha.id))
     end
 
-    tree_id = growth.classification_id
-    {tree_id, Map.put(security(alpha), :classification_id, tree_id), position}
+    test "for a category left blank over its children",
+         %{world: world, beta: beta, tree: tree, growth: growth} do
+      sub = category!(tree, "Growth sub", parent_id: growth.id)
+      assign!(beta, sub)
+      put_targets!(world, [{sub, "0.4"}, {category!(tree, "Rest"), "0.6"}])
+      rule = rule!(world, category(growth), "drift", near_target())
+
+      # Alpha 10 % and Beta 40 % sit under Growth, against its child's 40 %.
+      assert_drift(world, rule, growth, &category_row(&1, growth), %{
+        basis: "full_plan",
+        target: "0.4",
+        drift: "10"
+      })
+    end
+
+    test "on the currency tree, where cash is in the categories", %{world: world} do
+      Classifications.ensure_builtins()
+      currency = Classifications.get_classification_by_key("currency")
+      eur = Enum.find(Classifications.list_categories(currency.id), &(&1.key == "EUR"))
+      put_targets!(world, [{eur, "0.6"}])
+      put_cash_target!(world, "0.05")
+      rule = rule!(world, category(eur), "drift", near_target())
+
+      # Everything is EUR, cash included, and 0.6 / 0.6 = 1. With the cash
+      # target in the formula, 0.6 × 0.95 / 0.55, it would drift by −3.6 pp.
+      assert_drift(world, rule, eur, &category_row(&1, eur), %{
+        basis: "allocated_portion",
+        target: "1",
+        drift: "0"
+      })
+    end
+
+    test "for a position with a target of its own",
+         %{world: world, alpha: alpha, beta: beta, growth: growth} do
+      assign!(beta, growth)
+      put_targets!(world, [{growth, alpha, "0.1"}, {growth, beta, "0.3"}])
+      subject = Map.put(security(alpha), :classification_id, growth.classification_id)
+      rule = rule!(world, subject, "drift", near_target())
+
+      position = fn allocation ->
+        growth_row = category_row(allocation, growth)
+        Enum.find(growth_row.positions, &(&1.security_id == alpha.id))
+      end
+
+      # Alpha's 0.1 of the plan's 0.4 counts as 0.25, and it holds 10 %.
+      assert_drift(world, rule, growth, position, %{
+        basis: "allocated_portion",
+        target: "0.25",
+        drift: "-15"
+      })
+    end
   end
 
   defp put_cash_target!(world, weight) do
-    :ok =
-      Targets.set_cash_target(Actor.owner_ui(), world.portfolio.id, Decimal.new(weight))
+    weight = weight && Decimal.new(weight)
+    :ok = Targets.set_cash_target(Actor.owner_ui(), world.portfolio.id, weight)
   end
 
-  defp drifting(%{id: id} = category) do
-    row = fn allocation -> Enum.find(allocation.categories, &(&1.category_id == id)) end
-    {category.classification_id, category(category), row}
+  defp category_row(allocation, %{id: id}),
+    do: Enum.find(allocation.categories, &(&1.category_id == id))
+
+  # `rule`'s finding is the drift of the row `row` finds in the allocation read
+  # of the tree of `category`, and both are the expected one.
+  defp assert_drift(world, rule, category, row, expected) do
+    %{basis: basis, target: target, drift: drift} = expected
+    {:ok, allocation} = Allocation.for_portfolio(world.portfolio.id, category.classification_id)
+    row = row.(allocation)
+    finding = world |> findings() |> finding(rule)
+
+    assert {digits(row.drift_target_weight), digits(Decimal.mult(row.drift_weight, 100))} ==
+             {target, drift}
+
+    assert {digits(finding.value), finding.state} ==
+             {drift, if(drift == "0", do: :ok, else: :breached)}
+
+    assert {allocation.drift_basis, finding.computation_basis.drift_basis} == {basis, basis}
+    assert_states_formula(finding.computation_basis)
   end
 
-  defp assert_states_formula(%{drift_basis: "full_plan", source: source}, name),
-    do: refute(source =~ "renormalised", name)
+  defp assert_states_formula(%{drift_basis: "full_plan", source: source}),
+    do: refute(source =~ "renormalised")
 
-  defp assert_states_formula(%{source: source}, name) do
+  defp assert_states_formula(%{source: source}) do
     for part <- [
           "renormalised",
           "target × (1 − cash target) / (Σ targets − cash target)",
@@ -389,9 +399,8 @@ defmodule Portfolixir.Portfolios.PolicyFindingsTest do
           "the cash target counts as 0 where cash is distributed into the categories, " <>
             "as on the currency tree",
           "a position target on an unassigned security is compared as stored"
-        ] do
-      assert source =~ part, name
-    end
+        ],
+        do: assert(source =~ part)
   end
 
   # Acceptance criteria (ADR-0049 §4):
