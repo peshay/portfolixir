@@ -339,19 +339,21 @@ defmodule PortfolixirWeb.ClassificationsPlanVersionsTest do
   # - A second click deletes the version as it now shows, and no other.
   test "Delete plan is refused when the version changed its status meanwhile",
        %{conn: conn, portfolio: portfolio} = world do
-    archived = "was archived in the meantime and steers nothing"
-    activated = "was activated in the meantime and steers this view"
-    again = "It is shown as it is now; delete it again if it should go."
-    noch = "Der Plan wird im jetzigen Stand gezeigt; erneut löschen, wenn er weg soll."
-
     for {shown, locale, refusal, now, weight} <- [
-          {"Plan", "en", "Not deleted: “Plan” #{archived}. #{again}", "Plan · archived", "80"},
+          {"Plan", "en",
+           "Not deleted: “Plan” was archived in the meantime and steers nothing. " <>
+             "It is shown as it is now; delete it again if it should go.", "Plan · archived",
+           "80"},
           {"Plan", "de",
-           "Nicht gelöscht: „Plan“ wurde inzwischen archiviert und steuert nichts. #{noch}",
+           "Nicht gelöscht: „Plan“ wurde inzwischen archiviert und steuert nichts. " <>
+             "Der Plan wird im jetzigen Stand gezeigt; erneut löschen, wenn er weg soll.",
            "Plan · archiviert", "80"},
-          {"Next", "en", "Not deleted: “Next” #{activated}. #{again}", "Next · active", "70"},
+          {"Next", "en",
+           "Not deleted: “Next” was activated in the meantime and steers this view. " <>
+             "It is shown as it is now; delete it again if it should go.", "Next · active", "70"},
           {"Next", "de",
-           "Nicht gelöscht: „Next“ wurde inzwischen aktiviert und steuert diese Ansicht. #{noch}",
+           "Nicht gelöscht: „Next“ wurde inzwischen aktiviert und steuert diese Ansicht. " <>
+             "Der Plan wird im jetzigen Stand gezeigt; erneut löschen, wenn er weg soll.",
            "Next · aktiv", "70"}
         ] do
       %{tree: tree, equity: equity, plan: plan} = planned_tree!(world)

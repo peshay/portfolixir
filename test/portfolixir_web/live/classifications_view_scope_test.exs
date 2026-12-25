@@ -416,22 +416,24 @@ defmodule PortfolixirWeb.ClassificationsViewScopeTest do
     held = in_view ++ [{"Rookery", "4.00", "300.00"}]
     unassigned = "Unassigned securities"
 
-    for {scope, value, shown, hidden, title, all} <- [
-          {world.view, "300.00", in_view, "+2 not in the view",
+    for {row, scope, value, shown, hidden, title, all} <- [
+          {"the view", world.view, "300.00", in_view, "+2 not in the view",
            "#{unassigned} with no position in this view, hidden by the filter",
            in_view ++ [{"Rookery", "0.00", "—"}, {"Sable", "0.00", "—"}]},
-          {view!("Alle Konten", :all), "600.00", held, "+1 not in the view",
+          {"a view of all accounts", view!("Alle Konten", :all), "600.00", held,
+           "+1 not in the view",
            "#{unassigned} with no position in this view, hidden by the filter",
            held ++ [{"Sable", "0.00", "—"}]},
-          {:everything, "600.00", held, "+1 without holdings",
+          {"Everything", :everything, "600.00", held, "+1 without holdings",
            "#{unassigned} without holdings, hidden by the filter",
            held ++ [{"Sable", "0.00", "—"}]}
         ] do
-      row = inspect(scope)
       page = open(conn, tree, scope)
+      figures = &Map.take(tree_row(&1, "Unsorted"), [:positions, :value, :hidden])
 
-      assert %{positions: positions, value: ^value, hidden: ^hidden} = tree_row(page, "Unsorted")
-      assert {row, positions} == {row, "#{length(shown)}"}
+      assert {row, figures.(page)} ==
+               {row, %{positions: "#{length(shown)}", value: value, hidden: hidden}}
+
       assert {row, securities(page, "#unsorted")} == {row, shown}
 
       assert {row, attribute(page, "#unsorted [data-role='without-holdings']", "title")} ==
@@ -442,7 +444,7 @@ defmodule PortfolixirWeb.ClassificationsViewScopeTest do
              row
 
       page = show_all(page)
-      assert %{positions: "3", value: ^value, hidden: ""} = tree_row(page, "Unsorted")
+      assert {row, figures.(page)} == {row, %{positions: "3", value: value, hidden: ""}}
       assert {row, securities(page, "#unsorted")} == {row, all}
     end
 

@@ -19,7 +19,9 @@ defmodule PortfolixirWeb.ClassificationsResultReloadTest do
       tree!: 1
     ]
 
-  import PortfolixirWeb.ClassificationPage, only: [open_tree: 2, show_all: 1, tree_row: 2]
+  import PortfolixirWeb.ClassificationPage,
+    only: [answer: 2, open_tree: 2, show_all: 1, tree_row: 2]
+
   import PortfolixirWeb.PageHelpers, only: [attribute: 3, settle: 1, texts: 2]
 
   # Alpha AG cost 1,000.00, Bravo AG 500.00; both are held.
@@ -70,6 +72,8 @@ defmodule PortfolixirWeb.ClassificationsResultReloadTest do
   #   a delete, an assignment (one security or many) or a move (securities
   #   between categories, or a category under another parent).
   # - From the edit until the result has landed the tree is `aria-busy`.
+  # - Each edit is answered in words, but for one security filed, whose row
+  #   moves to where it was dropped.
   # - A filter change does not restart it: the search and the current-positions
   #   toggle rebuild the tree's rows from the result already computed, and so
   #   does a rename.
@@ -121,7 +125,7 @@ defmodule PortfolixirWeb.ClassificationsResultReloadTest do
       settle(page)
       assert {edit, attribute(page, "section.tree", "aria-busy")} == {edit, nil}
       assert {edit, costs(page)} == {edit, costs}
-      assert has_element?(page, "#classifications-result-status", said), edit
+      assert {edit, answer(page, "status")} == {edit, said}
     end
   end
 

@@ -338,49 +338,44 @@ defmodule PortfolixirWeb.ClassificationsPlanSaveTest do
     page = open_tree(conn, tree)
     german = conn |> german() |> open_tree(tree)
     alert = "classifications-result-alert"
+    bonds_field = "soll-weight-#{bonds.id}"
+    solar_field = "soll-position-#{equity.id}-#{solar.id}"
 
+    # What is typed into the named field, beside fields that could be saved.
     weight = &save_plan(&1, [{bonds, &2}, {equity, timber, "20"}])
     position = &save_plan(&1, [{bonds, "30"}, {equity, timber, ""}, {equity, solar, &2}])
 
-    bonds_field = {"soll-weight-#{bonds.id}", alert}
-    solar_field = {"soll-position-#{equity.id}-#{solar.id}", alert}
-    cash_field = {"soll-cash-target", "soll-view-cash-note " <> alert}
-
-    in_bonds = {bonds_field, ["Bonds"], "Target of “Bonds”: "}
-
-    in_solar =
-      {solar_field, ["Helios Solar Test SE", "Equity"],
-       "Position target of “Helios Solar Test SE” under “Equity”: "}
-
-    in_german =
-      {solar_field, ["Helios Solar Test SE", "Equity"],
-       "Positionsziel von „Helios Solar Test SE“ unter „Equity“: "}
-
-    in_cash = {cash_field, [], "Cash target: "}
-
-    range = "must lie between 0 and 100 %"
-    scale = "at most four decimal places in percent"
-
-    for {page, save, typed, {{field, described_by}, names, named}, rule} <- [
-          {page, weight, "12.34567", in_bonds, scale},
-          {page, weight, "150", in_bonds, range},
-          {page, weight, "-5", in_bonds, range},
-          {page, position, "12.33333", in_solar, scale},
-          {page, position, "150", in_solar, range},
-          {page, &save_cash/2, "10.00001", in_cash, scale},
-          {page, &save_cash/2, "150", in_cash, range},
-          {page, &save_cash/2, "Infinity", in_cash, range},
-          {german, position, "12.33333", in_german, "höchstens vier Nachkommastellen in Prozent"}
+    for {row, page, save, typed, field, sentence, names} <- [
+          {"a weight of five decimal places", page, weight, "12.34567", bonds_field,
+           "Target of “Bonds”: at most four decimal places in percent", ["Bonds"]},
+          {"a weight above 100", page, weight, "150", bonds_field,
+           "Target of “Bonds”: must lie between 0 and 100 %", ["Bonds"]},
+          {"a weight below 0", page, weight, "-5", bonds_field,
+           "Target of “Bonds”: must lie between 0 and 100 %", ["Bonds"]},
+          {"a position of five decimal places", page, position, "12.33333", solar_field,
+           "Position target of “Helios Solar Test SE” under “Equity”: " <>
+             "at most four decimal places in percent", ["Helios Solar Test SE", "Equity"]},
+          {"a position above 100", page, position, "150", solar_field,
+           "Position target of “Helios Solar Test SE” under “Equity”: " <>
+             "must lie between 0 and 100 %", ["Helios Solar Test SE", "Equity"]},
+          {"a cash target of five decimal places", page, &save_cash/2, "10.00001",
+           "soll-cash-target", "Cash target: at most four decimal places in percent", []},
+          {"a cash target above 100", page, &save_cash/2, "150", "soll-cash-target",
+           "Cash target: must lie between 0 and 100 %", []},
+          {"a cash target that is no number", page, &save_cash/2, "Infinity", "soll-cash-target",
+           "Cash target: must lie between 0 and 100 %", []},
+          {"a position, in German", german, position, "12.33333", solar_field,
+           "Positionsziel von „Helios Solar Test SE“ unter „Equity“: " <>
+             "höchstens vier Nachkommastellen in Prozent", ["Helios Solar Test SE", "Equity"]}
         ] do
       save.(page, typed)
 
-      assert answer(page, "alert") == named <> rule
-      assert texts(page, "##{alert} bdi") == names, typed
+      assert {row, answer(page, "alert")} == {row, sentence}
+      assert {row, texts(page, "##{alert} bdi")} == {row, names}
       assert_push_event(page, "focus-into-view", %{id: "classifications-result"})
-      assert {typed, marked(page)} == {typed, [field]}
-      assert {typed, attribute(page, "##{field}", "aria-describedby")} == {typed, described_by}
-      assert {typed, stored_plan(world, tree)} == {typed, before}
-      assert {typed, digits(Targets.get_cash_target(portfolio.id))} == {typed, "0.05"}
+      assert {row, marked(page)} == {row, [field]}
+      assert {row, stored_plan(world, tree)} == {row, before}
+      assert {row, digits(Targets.get_cash_target(portfolio.id))} == {row, "0.05"}
     end
 
     # Only a crafted payload sends a weight that is no number.
@@ -389,9 +384,16 @@ defmodule PortfolixirWeb.ClassificationsPlanSaveTest do
     assert texts(page, "##{alert} .data-note--problem") != []
     assert stored_plan(world, tree) == before
 
-    for {field, _described_by} <- [bonds_field, solar_field, cash_field],
-        {name, value} <- [{"step", "any"}, {"min", nil}, {"max", nil}] do
-      assert {field, name, attribute(page, "##{field}", name)} == {field, name, value}
+    for {save, field, described_by} <- [
+          {weight, bonds_field, alert},
+          {position, solar_field, alert},
+          {&save_cash/2, "soll-cash-target", "soll-view-cash-note " <> alert}
+        ] do
+      save.(page, "150")
+      input = &attribute(page, "##{field}", &1)
+
+      assert {field, input.("aria-describedby"), input.("step"), input.("min"), input.("max")} ==
+               {field, described_by, "any", nil, nil}
     end
   end
 

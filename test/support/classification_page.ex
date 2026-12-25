@@ -11,7 +11,7 @@ defmodule PortfolixirWeb.ClassificationPage do
   import Portfolixir.Assertions, only: [digits: 1]
 
   import PortfolixirWeb.PageHelpers,
-    only: [document: 1, open: 2, text: 1, text: 2, text: 3, texts: 2]
+    only: [document: 1, open: 2, text: 1, text: 2, text: 3, texts: 2, texts: 3]
 
   alias Portfolixir.Portfolios.Targets
   alias Portfolixir.Repo
@@ -69,13 +69,13 @@ defmodule PortfolixirWeb.ClassificationPage do
 
   @doc """
   What the page's result says, as a note (`"status"`) or as a problem
-  (`"alert"`), without the × that dismisses it.
+  (`"alert"`), without the × that dismisses it; `""` where it says nothing.
   """
   @spec answer(Phoenix.LiveViewTest.View.t(), String.t()) :: String.t()
   def answer(page, region) do
     page
-    |> text("#classifications-result-#{region} .data-note__body", sep: "")
-    |> String.trim_trailing(" ×")
+    |> texts("#classifications-result-#{region} .data-note__body", sep: "")
+    |> Enum.map_join("\n", &String.trim_trailing(&1, " ×"))
   end
 
   @doc """
