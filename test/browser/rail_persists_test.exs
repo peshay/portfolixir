@@ -45,6 +45,9 @@ defmodule PortfolixirWeb.Browser.RailPersistsTest do
   # - A mounted page with the rail collapsed at 915 px or 1200 px, narrowed
   #   to 390 px, keeps the off-canvas sidebar closed; widened again, the
   #   rail is still collapsed, 72 px (closing act, P2).
+  # - The version at the open sidebar's foot (FR-55, board 04 ①): a line
+  #   above it, a small label in capitals over the value, the value in
+  #   monospace, an unknown one in italics.
   test "a collapsed rail stays collapsed until its toggle opens it" do
     assert BrowserWalk.run!(@script, [BrowserWalk.serve!()]) == %{"ok" => true}
   end

@@ -754,7 +754,7 @@ reads with their loads and results, the failure state, the frame and onboarding.
    off-target read. Leaves about 650. The optional `AttentionLists` move follows (move only) and leaves about 450.
 
 **Pins before the first move.** Under `test/portfolixir_web/live/` unless a path says otherwise. `dashboard_test.exs` (its data-quality
-roles; `:264-267` states today's drift rule and changes with step 1) and `overview_explanations_live_test.exs` hold step 4;
+roles; `:264-267` states today's drift rule and changes with step 1) and `dashboard_data_quality_test.exs` hold step 4;
 `dashboard_trades_card_test.exs`, `dashboard_trades_card_cost_test.exs` and `dashboard_trades_card_failure_test.exs` hold step 5;
 `dashboard_kpi_strip_test.exs`, `zero_figure_unsigned_test.exs` and `test/invariants/busy_placeholders_test.exs` hold steps 3 and 6;
 `dashboard_total_excluded_test.exs` and `test/invariants/css_status_region_test.exs:19` and `:66` hold step 7; `dashboard_upcoming_test.exs`

@@ -221,6 +221,44 @@ defmodule Portfolixir.RuntimeConfigTest do
     refute RuntimeConfig.trusted_proxy?(@loopback, [])
   end
 
+  # User story (#759; E25 S7, F23 and its review round, S7E-1):
+  # As an operator who turned PHX_FORCE_SSL on,
+  # I want the names the machine itself calls the app under left on plain HTTP,
+  # so that the container's health check and the MCP companion, on loopback or
+  # on the Compose network, meet no redirect.
+  #
+  # Acceptance criteria:
+  # - localhost and 127.0.0.1 are always left alone, and so is each host
+  #   PORTFOLIXIR_FORCE_SSL_EXCLUDED_HOSTS names: comma-separated, trimmed,
+  #   lower-cased, its port dropped, each once.
+  test "force SSL reads the proxy's scheme, sets HSTS and leaves out loopback and the named hosts" do
+    for {named, excluded} <- [
+          {nil, ["localhost", "127.0.0.1"]},
+          {" App:4000, ,mcp,app, localhost", ["localhost", "127.0.0.1", "app", "mcp"]}
+        ] do
+      assert {named, RuntimeConfig.force_ssl_opts("true", named)} ==
+               {named, [rewrite_on: [:x_forwarded_proto], hsts: true, exclude: excluded]}
+    end
+  end
+
+  # User story (#759):
+  # As an operator,
+  # I want the cookie signing salts derived from my SECRET_KEY_BASE,
+  # so that no two installations share a salt printed in a public repository.
+  #
+  # Acceptance criteria:
+  # - A salt is the same for one secret and purpose, another for another secret
+  #   or purpose, and at least 32 bytes long.
+  test "a signing salt follows its secret and its purpose" do
+    secret = String.duplicate("s", 64)
+    salt = RuntimeConfig.derived_salt(secret, "session")
+
+    assert byte_size(salt) >= 32
+    assert RuntimeConfig.derived_salt(secret, "session") == salt
+    refute RuntimeConfig.derived_salt(secret, "live_view") == salt
+    refute RuntimeConfig.derived_salt(String.duplicate("t", 64), "session") == salt
+  end
+
   # User story (#930, its review passes 1 to 3):
   # As an operator who turned on PHX_FORCE_SSL in the Compose deployment,
   # I want a startup warning when no proxy beyond loopback is named that the

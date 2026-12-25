@@ -2,7 +2,8 @@ defmodule PortfolixirWeb.LocaleTest do
   # `PortfolixirWeb.Locale` alone: which language a request is answered in, and
   # which one the page's live socket and its next pages open in. Which requests
   # may change the remembered language is fetch_site_test.exs; the switch in
-  # the top bar is live/navigation_test.exs and live/locale_switch_address_test.exs.
+  # the top bar is live/navigation_test.exs, where its links lead
+  # privacy_mode_test.exs.
   use ExUnit.Case, async: true
 
   import PortfolixirWeb.PreferenceCookieHelpers, only: [browser_request: 2]

@@ -1,6 +1,7 @@
 // The sidebar's collapsed rail survives a live redirect and a full page load
 // (Sprint 24 P2, #1357's rail line: on a phone, a collapsed rail opened
-// again at every menu item), driven in a real Chromium by
+// again at every menu item), and the version at the open sidebar's foot looks
+// as its board draws it, driven in a real Chromium by
 // test/browser/rail_persists_test.exs, which boots the endpoint and passes
 // its base URL as the only argument. LiveViewTest runs no client script and
 // applies no CSS, so this is where the rail itself is measured.
@@ -134,6 +135,57 @@ async function resetWidest(page) {
   });
 }
 
+// The version at the foot of the open sidebar (FR-55, board 04 ①): a line
+// above it, a small label in capitals over the value, the value in a font
+// whose letters are all as wide, and an unknown version in italics. Read with
+// a release's tag as the value, which has room beside the label, whatever the
+// checkout's own version is; the italics, while the value carries the class an
+// unknown one has.
+async function versionFoot(page) {
+  const m = await page.evaluate(() => {
+    const foot = document.getElementById("sidebar-version");
+    const [label, value] = [".sidebar-version__label", ".sidebar-version__text"].map((s) => foot.querySelector(s));
+    const wide = (element, text) => {
+      const ruler = element.appendChild(document.createElement("span"));
+      ruler.textContent = text;
+      const width = ruler.getBoundingClientRect().width;
+      ruler.remove();
+      return width;
+    };
+    // The text's own box: under a finger the link reaches past it, 44 px tall.
+    const drawn = (element) => {
+      const range = document.createRange();
+      range.selectNodeContents(element);
+      return range.getBoundingClientRect();
+    };
+    const words = document.createTreeWalker(value, NodeFilter.SHOW_TEXT).nextNode();
+    const version = words.data;
+    words.data = "2026.11.12";
+    const border = getComputedStyle(foot);
+    const seen = {
+      line: [border.borderTopStyle, border.borderTopWidth],
+      above: drawn(label).bottom <= drawn(value).top + 1,
+      sizes: [label, value].map((e) => parseFloat(getComputedStyle(e).fontSize)),
+      capitals: getComputedStyle(label).textTransform,
+      widths: ["iiiiii", "MMMMMM"].map((text) => wide(value, text)),
+      known: getComputedStyle(value).fontStyle
+    };
+    const unknown = value.classList.contains("sidebar-version__unknown");
+    value.classList.add("sidebar-version__unknown");
+    seen.unknown = getComputedStyle(value).fontStyle;
+    value.classList.toggle("sidebar-version__unknown", unknown);
+    words.data = version;
+    return { ...seen, isUnknown: unknown };
+  });
+  const seen = ": " + JSON.stringify(m);
+  check(m.line[0] === "solid" && m.line[1] === "1px", "no line above the version" + seen);
+  check(m.above, "the label does not stand over the version" + seen);
+  check(m.sizes[0] < m.sizes[1] && m.capitals === "uppercase", "the label is not small and in capitals" + seen);
+  check(m.isUnknown || Math.abs(m.widths[0] - m.widths[1]) < 0.5, "the version is not in monospace" + seen);
+  check(m.isUnknown || m.known === "normal", "a known version is in italics" + seen);
+  check(m.unknown === "italic", "an unknown version is not in italics" + seen);
+}
+
 async function rail(page) {
   return page.evaluate(() => window.__rail);
 }
@@ -154,6 +206,7 @@ async function rail(page) {
     await visit(page, base + "/cashflow");
     await connected(page, "/cashflow", "/portfolio");
     await expectRail(page, false, "a first visit did not open the sidebar expanded");
+    await versionFoot(page);
 
     await toggle(page, true);
     check(await checked(page), "the collapsed rail's checkbox is not checked");
