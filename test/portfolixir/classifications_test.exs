@@ -24,6 +24,7 @@ defmodule Portfolixir.ClassificationsTest do
 
   alias Portfolixir.Actor
   alias Portfolixir.Catalog
+  alias Portfolixir.Catalog.AssetClasses
   alias Portfolixir.Classifications
   alias Portfolixir.Classifications.Category
   alias Portfolixir.Classifications.Classification
@@ -49,8 +50,9 @@ defmodule Portfolixir.ClassificationsTest do
   #
   # Acceptance criteria:
   # - Each security is filed by its class and by its currency.
-  # - The certificates and the leverage products stand under a group each;
-  #   every other class is a root.
+  # - Every class a security can have is in the tree, and nothing else but the
+  #   two groups. The certificates and the leverage products stand under a
+  #   group each; every other class is a root.
   # - Every class has a colour of its own.
   # - A second seed changes nothing.
   test "the built-in trees file each security by its class and its currency" do
@@ -77,6 +79,9 @@ defmodule Portfolixir.ClassificationsTest do
              "investment_products" =>
                ~w(discount_certificate bonus_certificate express_certificate reverse_convertible)
            }
+
+    groups = ~w(leverage_products investment_products)
+    assert Enum.sort(Map.values(keys) -- groups) == Enum.sort(AssetClasses.codes())
 
     colors = Map.new(classes.categories, &{&1.key, &1.color})
     assert colors["equity"] == "#2563eb"
