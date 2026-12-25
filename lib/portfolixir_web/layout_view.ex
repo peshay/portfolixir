@@ -966,11 +966,11 @@ defmodule PortfolixirWeb.LayoutView do
               },
               readPayload: function () {
                 var node = this.el.querySelector("script[data-chart-payload]");
-                if (!node) return { points: [], txs: [], view: { width: 960, height: 320 }, currency: "" };
+                if (!node) return { points: [], txs: [], view: { width: 960, height: 320 } };
                 try {
                   return JSON.parse(node.textContent);
                 } catch (_) {
-                  return { points: [], txs: [], view: { width: 960, height: 320 }, currency: "" };
+                  return { points: [], txs: [], view: { width: 960, height: 320 } };
                 }
               },
               handleMove: function (event) {

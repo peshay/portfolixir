@@ -264,7 +264,7 @@ defmodule PortfolixirWeb.SecuritiesChartTabTest do
        %{conn: conn} do
     view = open_chart(conn, quoted_security!("Average Co", 60))
     refute has_element?(view, "polyline.chart-ma-30")
-    assert chart_mode(view) == "absolute"
+    assert Enum.all?(tooltip_closes(view), &(&1 =~ "EUR"))
 
     click(view, "#toggle-ma-30")
     assert has_element?(view, "polyline.chart-ma-30")
@@ -272,15 +272,15 @@ defmodule PortfolixirWeb.SecuritiesChartTabTest do
 
     click(view, "#toggle-percent-mode")
     assert has_element?(view, "#toggle-percent-mode.is-active")
-    assert chart_mode(view) == "percent"
+    assert Enum.all?(tooltip_closes(view), &(&1 =~ "%"))
   end
 
-  defp chart_payload(view) do
+  # The close of each day as the crosshair's tooltip says it.
+  defp tooltip_closes(view) do
     [script] = view |> document() |> Floki.find("script[data-chart-payload]")
-    script |> Floki.text(js: true) |> Jason.decode!()
+    points = script |> Floki.text(js: true) |> Jason.decode!() |> Map.fetch!("points")
+    for [_date, close | _place] <- points, do: close
   end
-
-  defp chart_mode(view), do: chart_payload(view)["mode"]
 
   # User story (ADR-0028 §2, UX-DR10/11, #590; E17 closing-act review,
   # finding 11):
@@ -304,7 +304,7 @@ defmodule PortfolixirWeb.SecuritiesChartTabTest do
       view = open_chart(conn, security)
       assert text(view, "[data-role='chart-basis']") =~ "Price basis: #{basis}.", name
 
-      drawn = for [_date, close | _place] <- chart_payload(view)["points"], do: close
+      drawn = tooltip_closes(view)
       assert drawn == closes, "#{name}: #{inspect(drawn)}"
     end
   end

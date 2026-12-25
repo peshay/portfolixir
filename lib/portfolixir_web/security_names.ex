@@ -47,7 +47,7 @@ defmodule PortfolixirWeb.SecurityNames do
         []
 
       {_name, twins} ->
-        feature = Enum.find(features(), &tells_apart?(&1, twins)) || (&number_tag/1)
+        feature = Enum.find(features(), &tells_apart?(&1, twins))
         Enum.map(twins, &{&1.id, feature.(&1)})
     end)
     |> Map.new()

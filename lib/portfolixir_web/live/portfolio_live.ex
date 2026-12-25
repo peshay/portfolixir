@@ -2510,11 +2510,6 @@ defmodule PortfolixirWeb.PortfolioLive do
     """
   end
 
-  # The securities list's notes draw the two-scales entries by this name;
-  # they live with Wealth's notes (data_notes_test.exs pins their raw render).
-  @doc false
-  def two_scales_entries(assigns), do: DataNotesWidget.two_scales_entries(assigns)
-
   # The display currency for user-facing labels (ADR-0024): taken from the
   # loaded valuation (the number the label describes), with the EUR hub as the
   # fallback before the async read lands — never from portfolio naming.

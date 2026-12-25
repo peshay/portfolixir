@@ -362,8 +362,9 @@ defmodule PortfolixirWeb.Dashboard.Widgets.DataNotes do
 
   # The bonds of one two-scales note, one space between entries (closing
   # act, UAT): an entry is an inline block, whose own edge whitespace does
-  # not render, so without it the entries read "…0,985)Ostsee…". Public
-  # only so its raw render can be pinned; the test DOM drops that space.
+  # not render, so without it the entries read "…0,985)Ostsee…"; the test
+  # DOM drops that space, so its raw render is pinned. The securities list's
+  # notes draw the same entries.
   @doc false
   def two_scales_entries(assigns) do
     ~H"""
