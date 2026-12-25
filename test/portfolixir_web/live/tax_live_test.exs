@@ -577,8 +577,8 @@ defmodule PortfolixirWeb.TaxLiveTest do
   # - What the operator wrote carries no mark.
   # - The summary's text, the orders and the mark included, is one element beside
   #   the chevron, so that the flex summary lays it out as one item.
-  # - The mark in the order list carries the muted role the stylesheet colours as
-  #   the line's muted text, as it does in every other place.
+  # How the mark in the order list lies and what colour it has is measured in
+  # test/browser/cashflow_tax_layout_test.exs.
   test "what the agent recorded, corrected or ordered carries its mark", %{conn: conn} do
     agent = Actor.api_token_rw("mcp")
     scope = %{holder: "Owner", institution: "Harbour Savings", tax_year: 2025}
@@ -615,12 +615,5 @@ defmodule PortfolixirWeb.TaxLiveTest do
 
     assert text(page, "#tax-order-#{order.id}") ==
              "Harbour Savings · Allowance order by: Agent 400.00"
-
-    assert has_element?(view, ".tax-orders li [data-role=tax-author]")
-
-    css = File.read!("priv/static/app.css")
-
-    assert css =~
-             ~r/\[data-role="tax-author"\]\s*\{[^}]*color:\s*var\(--color-text-muted\)/
   end
 end

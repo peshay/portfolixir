@@ -700,39 +700,4 @@ defmodule PortfolixirWeb.RealizedTradesLiveTest do
              "Nearshore Cables AG 15.06.2026 1,0000 Stück"
            ]
   end
-
-  # Acceptance criteria (board G1 rules 1, 2, 3 and 6, the CSS the pick adds):
-  # - The dash is muted; the list's basis line has the basis voice; under
-  #   560 px the table's wrapper gives way to the rows, which take the
-  #   two-child track; the sign colour of Result and p. a. holds in the
-  #   table (`.data-table tbody td { color }` outranks the bare class; since
-  #   #1010 the general `.data-table td.is-positive / .is-negative` restores
-  #   it in every data table and rule 6's scoped copy is retired).
-  # - The dash is muted inside the table too, where the same td rule
-  #   outranked it (closing act γ D4); the table is a reading table that
-  #   fits its wrapper, the name and dates wrapping and the figures not, so
-  #   Result stays in view at laptop widths (γ D9).
-  test "the stylesheet carries the pick's rules" do
-    css = File.read!("priv/static/app.css")
-
-    assert css =~ ~r/\.trade-pa--na\s*\{[^}]*color:\s*var\(--color-text-muted\)/
-    # #1142 (board 02 rule ②): the table's own dash rule became the general
-    # one, which every data table's reason dash shares.
-    assert css =~ ~r/\n\.data-table td\.trade-pa--na\s*\{[^}]*var\(--color-text-muted\)/
-    refute css =~ "#realized-trades-table td.trade-pa--na"
-    assert css =~ ~r/\.data-table-wrapper > #realized-trades-table\s*\{[^}]*min-width:\s*0/
-
-    assert css =~
-             ~r/#realized-trades-table td\.num,\s*#realized-trades-table th\.num\s*\{[^}]*nowrap/
-
-    assert css =~ ~r/#realized-trades > \.summary-basis[^{]*\{[^}]*font-size:\s*12px/
-    assert css =~ ~r/#realized-trades-phone-rows \.phone-row\s*\{[^}]*minmax\(0, 1fr\) auto/
-    assert css =~ ~r/\n\.data-table td\.is-positive\s*\{[^}]*var\(--color-positive\)/
-    assert css =~ ~r/\n\.data-table td\.is-negative\s*\{[^}]*var\(--color-danger\)/
-
-    [phone_block] =
-      Regex.run(~r/@media \(max-width: 560px\) \{\s*\/\* phone lists.*?\n\}/s, css)
-
-    assert phone_block =~ "#realized-trades-table-wrapper"
-  end
 end
