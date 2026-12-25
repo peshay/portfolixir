@@ -156,8 +156,7 @@ defmodule Portfolixir.Dashboards.StartersTest do
     assert Enum.map(others, & &1.template_key) == tl(@starters)
     assert seeds() == Enum.sort(@starters)
 
-    assert length(Journal.list_entries(resource_type: "dashboard")) ==
-             1 + length(tl(@starters))
+    assert length(journaled("dashboard")) == 1 + length(tl(@starters))
   end
 
   # User story:

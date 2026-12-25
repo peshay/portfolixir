@@ -179,6 +179,10 @@ defmodule PortfolixirWeb.RiskLiveTest do
              ~r/^Ausgewertet beim Lesen, Stand \S+, auf der steuerbaren Basis der Ansicht „Alles“\.$/
   end
 
+  # User story:
+  # As the operator of a fresh instance,
+  # I want the Risk tab to say that there is nothing to read yet,
+  # so that an empty page does not look like a portfolio without risk.
   test "renders an empty state when there is no portfolio", %{conn: conn} do
     assert conn |> open("/risk") |> has_element?("[data-role='risk-empty']")
   end

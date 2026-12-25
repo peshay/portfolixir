@@ -8,7 +8,7 @@ defmodule Portfolixir.LockRace.DashboardsRaceTest do
   # limits. Every name is synthetic.
   use ExUnit.Case, async: false
 
-  import Portfolixir.DashboardFixtures, only: [dashboard!: 2, item: 4]
+  import Portfolixir.DashboardFixtures, only: [dashboard!: 2, fill_menu!: 1, item: 4]
 
   alias Portfolixir.Actor
   alias Portfolixir.Dashboards
@@ -98,7 +98,7 @@ defmodule Portfolixir.LockRace.DashboardsRaceTest do
   # so that the menu's order is clear and the screen and an agent together
   # cannot store a 51st.
   test "a create and a copy that meet take their own places, up to 50", %{db: db} do
-    for n <- 1..47, do: dashboard!("Synthetic #{n}", [])
+    fill_menu!(47)
 
     # Free places left: the second waits for the count and goes behind the first.
     {created, copied} = race!(db, create("Forty-eighth"), @count_lock, copy())
@@ -112,7 +112,9 @@ defmodule Portfolixir.LockRace.DashboardsRaceTest do
 
     stored = Dashboards.list_dashboards()
     assert Enum.map(stored, & &1.position) == Enum.to_list(1..50)
-    assert Enum.all?(stored, &match?([_create], entries(&1.id, :create)))
+
+    assert [[_create], [_copy], [_fiftieth]] =
+             stored |> Enum.drop(47) |> Enum.map(&entries(&1.id, :create))
   end
 
   # User story:

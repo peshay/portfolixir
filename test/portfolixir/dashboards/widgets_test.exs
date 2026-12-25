@@ -521,6 +521,12 @@ defmodule Portfolixir.Dashboards.WidgetsTest do
     assert asked == rows
   end
 
+  # User story:
+  # As the operator choosing a widget's period,
+  # I want only the periods its kind answers taken, and one that its source
+  # reads over another span marked,
+  # so that no widget is stored that shows nothing, and no figure passes for
+  # one of the span I chose.
   test "takes_period?/2 answers by string, for the kinds with a period only" do
     assert Widgets.takes_period?("movers", "3y")
     assert Widgets.takes_period?("performance", "1d")

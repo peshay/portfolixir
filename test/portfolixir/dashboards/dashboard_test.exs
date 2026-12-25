@@ -188,6 +188,11 @@ defmodule Portfolixir.Dashboards.DashboardTest do
     assert Enum.reject(queries, &(&1.query =~ ~r/\A\s*SELECT\b/i)) == []
   end
 
+  # User story:
+  # As the developer of a page or a route that shows dashboards,
+  # I want the kinds, the templates, the limits and the check of a layout from
+  # the one context,
+  # so that the screen and the API offer and refuse the same.
   test "the context answers the registry, the templates and the limits" do
     assert Dashboards.widgets() == Widgets.kinds()
     assert {:ok, %{key: "movers"}} = Dashboards.fetch_widget("movers")

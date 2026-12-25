@@ -178,7 +178,8 @@ defmodule Portfolixir.Dashboards.LayoutTest do
     line = item("sale_review", "row", 1, 2)
 
     touching = [{1, 4}, {10, 4}, {1, 5}, {10, 5}, {4, 2}, {7, 2}, {4, 6}, {7, 6}, {1, 2}, {10, 6}]
-    sharing = [{2, 3}, {9, 3}, {2, 5}, {9, 5}, {4, 5}, {7, 3}]
+    # Together they lie on each of the M's cells.
+    sharing = [{2, 3}, {4, 3}, {7, 3}, {9, 3}, {2, 5}, {4, 5}, {7, 5}, {9, 5}]
     beside = fn {col, row} -> [medium, item("due", "S", col, row)] end
 
     assert_answers(
