@@ -149,6 +149,43 @@ defmodule PortfolixirWeb.PredictionsLiveTest do
                "resolved count in no score"
   end
 
+  # The rows by author and model as the API's answer reads, in the table and on
+  # the phone: the operator, the agent over all its models, then each model.
+  defp assert_groups(view, groups) do
+    by = fn key, value -> Enum.find(groups[key], &(&1[key] == value)) end
+
+    rows = [
+      {"Operator —", "Operator", by.("author", "operator")},
+      {"Agent all models", "Agent", by.("author", "agent")},
+      {"Agent model-alpha-2", "Agent · model-alpha-2", by.("model", "model-alpha-2")},
+      {"Agent model-alpha-3", "Agent · model-alpha-3", by.("model", "model-alpha-3")}
+    ]
+
+    {table, phone} =
+      for {in_table, on_phone, group} <- rows do
+        %{"brier" => brier, "hit_rate" => hit, "counts" => %{"resolved" => resolved}} = group
+        score = "#{places(brier["score"], 3)} ± #{error(brier, &places(&1, 3))}"
+        rate = "#{percent(hit["rate"])} % ± #{error(hit, &"#{percent(&1)} pp")}"
+        sharpness = places(group["sharpness"], 2)
+        mean = "#{percent(hit["mean_probability"])} %"
+
+        {"#{in_table} #{resolved} #{score} #{sharpness} #{rate} #{mean}",
+         "#{on_phone} #{resolved} resolved · sharpness #{sharpness} · mean stated #{mean} " <>
+           "#{score} Hit rate #{rate}"}
+      end
+      |> Enum.unzip()
+
+    # A no-break space keeps an error with its sign.
+    drawn = fn rows -> view |> texts(rows) |> Enum.map(&String.replace(&1, "\u00A0", "")) end
+
+    assert drawn.("#prediction-groups-table tbody tr") == table
+    assert drawn.("#prediction-groups-phone-rows > li") == phone
+  end
+
+  # One resolved call has no standard error: the row says so, never ± 0.
+  defp error(%{"standard_error" => nil}, _written), do: "—"
+  defp error(%{"standard_error" => error}, written), do: written.(error)
+
   # User story (ADR-0055 §4):
   # As the operator asking how much weight the agent's calls deserve,
   # I want the calibration report on its own Wealth tab, per author and model and
@@ -179,32 +216,7 @@ defmodule PortfolixirWeb.PredictionsLiveTest do
 
     report = api_data(@calibration)
     assert_cards(view, report)
-
-    agent = Enum.find(report["groups"]["author"], &(&1["author"] == "agent"))
-    a3 = Enum.find(report["groups"]["model"], &(&1["model"] == "model-alpha-3"))
-
-    # A no-break space keeps an error with its sign.
-    assert [operator_row, agent_row, a2_row, a3_row] =
-             view
-             |> texts("#prediction-groups-table tbody tr")
-             |> Enum.map(&String.replace(&1, "\u00A0", ""))
-
-    for {row, name, block} <- [
-          {agent_row, "Agent all models 3", agent},
-          {a3_row, "Agent model-alpha-3 2", a3}
-        ] do
-      %{"brier" => brier, "hit_rate" => hit} = block
-
-      assert row ==
-               "#{name} #{places(brier["score"], 3)} ± #{places(brier["standard_error"], 3)} " <>
-                 "#{places(block["sharpness"], 2)} " <>
-                 "#{percent(hit["rate"])} % ± #{percent(hit["standard_error"])} pp " <>
-                 "#{percent(hit["mean_probability"])} %"
-    end
-
-    # One resolved call has no standard error: the row says so, never ± 0.
-    assert operator_row =~ ~r/^Operator — 1 0\.040 ± — /
-    assert a2_row =~ ~r/^Agent model-alpha-2 1 /
+    assert_groups(view, report["groups"])
 
     # The chips stand in Wealth's control band, whose gutter keeps them off the
     # screen's edge.
