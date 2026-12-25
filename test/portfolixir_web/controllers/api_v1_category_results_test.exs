@@ -99,6 +99,11 @@ defmodule PortfolixirWeb.ApiV1CategoryResultsTest do
     assert core["category_id"] == world.core.id
     assert core["name"] == "Core"
 
+    # #1212: what "invested" counts.
+    assert data["basis_note"] =~
+             "Invested is the members' base_cost, without the buys' fees and taxes, " <>
+               "so the result is before them"
+
     # Decimal strings, not numbers (AR-11).
     assert core["invested"] == "1000"
     assert core["current_value"] == "1500"

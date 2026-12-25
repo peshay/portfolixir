@@ -197,6 +197,33 @@ defmodule Portfolixir.Ledger.ClosedTradeCurrencyTest do
     end
   end
 
+  # User story (#984; ADR-0034 §2, ADR-0015):
+  # As the operator whose euro portfolio holds a dollar trade of 848 days,
+  # I want its annual return solved over the dollars it cost and made,
+  # so that the figure is the trade's, not the euro's.
+  #
+  # Acceptance criteria:
+  # - 251 USD made 399 USD: 0.220799 a year on the security's trades, the
+  #   realized-gains report and the newest trades. Over the euros of each day,
+  #   the dollar at 1.21 and then at 1.10 a euro, it would read 0.27.
+  test "a foreign trade is annualized over its own currency", %{world: world} do
+    {bought, sold} = {~D[2021-01-05], ~D[2023-05-03]}
+    put_rate!("USD", bought, "1.21")
+    put_rate!("USD", sold, "1.10")
+
+    harbor = dollar_share!("Synthetic Harbor Corp")
+    trade = [quantity: "5", fees: "1", currency: "USD"]
+    dollars = further_depot(world, "USD", "USD")
+    buy!(dollars, harbor, trade ++ [price: "50", date: bought])
+    sell!(dollars, harbor, trade ++ [price: "80", date: sold])
+
+    assert [reported] = report().trades
+    assert [newest] = RealizedGains.newest_trades(1, base_currency: "EUR").trades
+
+    for {read, row} <- [trades: closed(harbor), report: reported, newest: newest],
+        do: assert({read, exact(row.annualized_return)} == {read, "0.220799"})
+  end
+
   # User story (#1108, the ADR-0015 amendment's identity 4; #1199):
   # As a maintainer with a stored booking priced in neither its security's
   # currency nor its account's, from before the ledger refused one,

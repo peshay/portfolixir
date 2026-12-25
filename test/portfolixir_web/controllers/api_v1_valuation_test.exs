@@ -42,7 +42,9 @@ defmodule PortfolixirWeb.ApiV1ValuationTest do
   #   valuation_note, how it converts and how it says what is unvalued.
   # - A position without any price is unvalued as "no_price", one whose price
   #   has no rate into the base as "missing_fx", with its native price.
+  # - A price names its source and its day (ADR-0010).
   # - The cash is counted per account, as the accounts read states it.
+  # - The total with cash is the end value the performance read states today.
   # - An unknown portfolio is the normal 404.
   test "a portfolio's valuation states values, weights, cash and why a position has none" do
     world = base_world()
@@ -72,14 +74,27 @@ defmodule PortfolixirWeb.ApiV1ValuationTest do
              ]
            } = valuation
 
-    for part <- ["base_currency", "EUR hub", "price_source", "valued", "unvalued_reason"],
+    for part <- [
+          "base_currency",
+          "EUR hub",
+          "Price: the newest close or booked price of any portfolio (ADR-0010)",
+          "price_source",
+          "valued",
+          "unvalued_reason"
+        ],
         do: assert(valuation["valuation_note"] =~ part, part)
 
     positions = Map.new(valuation["positions"], &{&1["security_id"], &1})
     assert map_size(positions) == 3
 
-    assert %{"market_value" => "100", "weight" => "1", "valued" => true, "unvalued_reason" => nil} =
-             positions[priced.id]
+    assert %{
+             "market_value" => "100",
+             "weight" => "1",
+             "valued" => true,
+             "unvalued_reason" => nil,
+             "price_source" => "quote",
+             "price_date" => "2026-06-01"
+           } = positions[priced.id]
 
     assert %{
              "valued" => false,
@@ -90,6 +105,9 @@ defmodule PortfolixirWeb.ApiV1ValuationTest do
 
     assert %{"valued" => false, "unvalued_reason" => "no_price", "latest_price" => nil} =
              positions[dark.id]
+
+    performance = api_data("/api/v1/portfolios/#{world.portfolio.id}/performance")
+    assert {valuation["total_with_cash"], performance["end_value"]} == {"1060", "1060"}
 
     # 1,000 paid in less the 40 of the buy.
     assert [%{"id" => ^cash_id, "balance" => "960"}] = api_data("/api/v1/cash_accounts")
