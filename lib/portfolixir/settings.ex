@@ -71,8 +71,8 @@ defmodule Portfolixir.Settings do
     Repo.one(from(s in Setting, where: s.key == ^key, select: s.value))
   end
 
-  # The raw keyed writers are private (#1272): a public one could set or clear
-  # the default view around `set_default_view/2`, which journals it under its
+  # The raw keyed writer is private (#1272): a public one could set the
+  # default view around `set_default_view/2`, which journals it under its
   # setter's actor (H61). Each instance-state key gets its own public helper.
 
   # Upserts the value under `key` (one row per key).
@@ -85,13 +85,6 @@ defmodule Portfolixir.Settings do
       conflict_target: :key
     )
 
-    :ok
-  end
-
-  # Deletes the value under `key`; a missing key is a no-op.
-  @spec delete(String.t()) :: :ok
-  defp delete(key) when is_binary(key) do
-    Repo.delete_all(from(s in Setting, where: s.key == ^key))
     :ok
   end
 
@@ -411,14 +404,6 @@ defmodule Portfolixir.Settings do
   @doc "Dismisses the one-time portfolio-migration notice permanently."
   @spec dismiss_migration_notice() :: :ok
   def dismiss_migration_notice, do: put(@migration_notice_key, "true")
-
-  @doc """
-  Forgets a dismissal of the portfolio-migration notice (fix round): called by
-  the seed rollback, so a later re-seed is announced again instead of staying
-  silently suppressed by a stale dismissal.
-  """
-  @spec reset_migration_notice() :: :ok
-  def reset_migration_notice, do: delete(@migration_notice_key)
 
   @doc """
   The currencies a completed automatic backfill of the historical exchange

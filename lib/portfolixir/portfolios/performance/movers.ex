@@ -35,8 +35,9 @@ defmodule Portfolixir.Portfolios.Performance.Movers do
 
   `day` is per security on the price side: the security's latest close `E`
   (the close standing for `T`, at most 7 days old) against the stored
-  positive close before it, `P`, whatever its age, by
-  `WindowReturn.price_return(security, P, E)`; the row carries both dates.
+  positive close before it, `P`, at most 7 days before `E` (ADR-0061's
+  amendment of 2026-11-21), by `WindowReturn.price_return(security, P, E)`;
+  the row carries both dates.
   On the money side `day` is the window `[D, D]`, `D` the latest day on or
   before `T`, and at most 7 days before it, as `E` is, on which a positive
   close of any security the scope holds at `T` is stored (no such close:

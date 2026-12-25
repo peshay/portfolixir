@@ -85,7 +85,7 @@ defmodule PortfolixirWeb.WealthRateSyncTest do
   end
 
   # User story (issues #432, #792; UAT fix rounds; #1366, the lifecycle
-  # audit's #32; ADR-0059 §9):
+  # audit's #32):
   # As a local portfolio maintainer with a position and an account no stored
   # rate converts, whose exchange-rate provider counts my requests,
   # I want the note about it to fetch the rates, and to say that it runs, that

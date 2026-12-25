@@ -34,10 +34,6 @@ defmodule Portfolixir.Lifecycle.RetiredImportHash do
     timestamps(updated_at: false, type: :utc_datetime_usec)
   end
 
-  @doc "The closed set of reasons a merge removes a row for."
-  @spec reasons() :: [atom()]
-  def reasons, do: @reasons
-
   @doc false
   def changeset(attrs) do
     %__MODULE__{}

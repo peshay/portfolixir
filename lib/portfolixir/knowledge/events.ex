@@ -253,17 +253,6 @@ defmodule Portfolixir.Knowledge.Events do
   end
 
   @doc """
-  The number of `halving` events of `security_id`: what a rebinding would
-  delete, for a screen that asks first (ADR-0059 §4).
-  """
-  @spec count_halvings(integer()) :: non_neg_integer()
-  def count_halvings(security_id) when is_integer(security_id) do
-    SecurityEvent
-    |> where([e], e.security_id == ^security_id and e.kind == ^:halving)
-    |> Repo.aggregate(:count, :id)
-  end
-
-  @doc """
   The chain reader's write of one halving (ADR-0059 §5, §6; ADR-0048's
   amendment, item 4): the event of `security_id` at `height` is created, or
   the one row stored at that height is updated, idempotent by security and

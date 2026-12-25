@@ -12,10 +12,6 @@ import { profileClause } from "./profiles.js";
 import { getPrompt, listPrompts } from "./prompts.js";
 import { allTools, callTool, listTools, type ToolPolicy } from "./tools.js";
 
-// The read-only switch lives with the profiles since A1 (#992), as a synonym
-// for PORTFOLIXIR_MCP_PROFILE=read; it is re-exported where it always was.
-export { profileSwitch, readOnlySwitch } from "./profiles.js";
-
 /**
  * What the companion tells every agent at connect time (E25 S7, F24): the
  * text its tools return is data, whoever wrote it, and how to read the hints

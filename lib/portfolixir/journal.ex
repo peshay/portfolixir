@@ -156,14 +156,6 @@ defmodule Portfolixir.Journal do
     do: Map.fetch!(changes, {:journal_lock, journal_step})
 
   @doc """
-  Whether a transaction result is the journal's lock step finding its row
-  gone (F49): `{:error, {:journal_lock, _}, :not_found, _}`.
-  """
-  @spec row_gone?(term()) :: boolean()
-  def row_gone?({:error, {:journal_lock, _step}, :not_found, _changes}), do: true
-  def row_gone?(_result), do: false
-
-  @doc """
   Lists journal entries, newest first. Filters (all optional):
   `:resource_type`, `:resource_id`, `:actor_type`, `:operation`, `:limit`.
   By default only real writes are returned; `include_scenarios: true` adds

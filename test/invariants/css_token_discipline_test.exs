@@ -3,10 +3,10 @@ defmodule Portfolixir.Invariants.CssTokenDisciplineTest do
 
   alias Portfolixir.Stylesheet
 
-  # The colours written out in a rule, as counted on 2026-12-24: grounds behind
+  # The colours written out in a rule, as counted on 2026-12-25: grounds behind
   # a dialog, shadows, the booking kinds' badges and fallbacks of tokens that
   # are always set. Only ever lowered.
-  @written_out 34
+  @written_out 32
 
   # The blocks where the tokens live.
   @token_blocks ~r/^(:root|\[data-(theme|accent)=\S+\])$/

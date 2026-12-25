@@ -251,16 +251,14 @@ defmodule PortfolixirWeb.SnapshotsLiveTest do
   # Acceptance criteria (ADR-0027):
   # - Deleting a snapshot already gone, by another tab, the API or the agent,
   #   takes its row away without an error.
-  # - An id that is no number selects and deletes nothing.
+  # - An id that is no number deletes nothing.
   test "deleting a snapshot already deleted elsewhere takes its row away", %{conn: conn} do
     base_world()
     snapshot = snapshot!("Racy", day(-20))
     {:ok, view, _html} = live(conn, "/snapshots")
 
-    for event <- ["select_snapshot", "delete_snapshot"] do
-      assert render_click(view, event, %{"id" => "abc"}) =~ "Racy", event
-      assert [_] = Snapshots.list_snapshots()
-    end
+    assert render_click(view, "delete_snapshot", %{"id" => "abc"}) =~ "Racy"
+    assert [_] = Snapshots.list_snapshots()
 
     {:ok, _} = Snapshots.delete_snapshot(Actor.owner_ui(), snapshot.id)
     delete_from_menu(view, snapshot)

@@ -129,10 +129,6 @@ defmodule Portfolixir.Engines.Cycles do
           confirmed: boolean()
         }
 
-  @doc "The relations of §3, in the record's order."
-  @spec relations() :: [atom()]
-  def relations, do: Enum.map(@relations, &elem(&1, 0))
-
   @doc "The fall from an open window's top that anchors it (§2), as a ratio."
   @spec anchor_threshold() :: Decimal.t()
   def anchor_threshold, do: @anchor_threshold

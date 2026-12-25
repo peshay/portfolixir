@@ -35,6 +35,7 @@ defmodule Portfolixir.Portfolios.TargetPlan do
 
   @type t :: %__MODULE__{}
 
+  # The allowed plan lifecycle statuses (ADR-0027).
   @statuses ~w(active draft archived)
 
   schema "portfolio_target_plans" do
@@ -50,9 +51,6 @@ defmodule Portfolixir.Portfolios.TargetPlan do
 
     timestamps()
   end
-
-  @doc "The allowed plan lifecycle statuses (ADR-0027)."
-  def statuses, do: @statuses
 
   def changeset(plan, attrs) do
     plan

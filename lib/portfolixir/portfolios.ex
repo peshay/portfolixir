@@ -30,8 +30,6 @@ defmodule Portfolixir.Portfolios do
     |> load_cash_target()
   end
 
-  def get_portfolio!(id), do: Repo.get!(Portfolio, id) |> load_cash_target()
-
   def get_portfolio(id) when is_integer(id), do: Repo.get(Portfolio, id) |> load_cash_target()
 
   @default_portfolio %{name: "Default", base_currency_code: "EUR"}

@@ -40,7 +40,7 @@ defmodule Portfolixir.News.Retention do
   question 2) whose last confirmation — or, never confirmed, creation:
   the row's `updated_at`, which only a confirmation moves — is more than
   90 days before `now` are deleted. *Why:* the server keeps at most 32
-  consumers (`Portfolixir.News.DigestCursor.cap/0`) and nothing else
+  consumers (`Portfolixir.News.DigestCursor`) and nothing else
   removes one, so names an agent stopped using would hold the cap shut for
   good. A consumer that has not confirmed for 90 days has read nothing it
   kept; named again, it starts as a new one, 24 hours back.
@@ -90,10 +90,6 @@ defmodule Portfolixir.News.Retention do
   @doc "The retention window in days, the ingest's (§12, B4)."
   @spec days() :: pos_integer()
   def days, do: Ingest.retention_days()
-
-  @doc "How many server days of `news_feed_days` rows are kept before today."
-  @spec feed_days_kept() :: pos_integer()
-  def feed_days_kept, do: @feed_days_kept
 
   @doc """
   Runs the retention at the server's clock `now`; see the moduledoc.

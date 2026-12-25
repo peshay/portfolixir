@@ -4,7 +4,7 @@ defmodule Portfolixir.Crashes.ManualWindowsTest do
   # other window, and is created, edited and deleted under its actor,
   # journaled. A name without a window becomes one only with a trough the
   # caller gives. That such a write moves no derived figure stands in
-  # derived/knowledge_radius_test.exs. Every name and figure is synthetic.
+  # derived/blast_radius_test.exs. Every name and figure is synthetic.
   # group: :crash_benchmark -- the crash benchmark is one settings row for the
   # instance (`Portfolixir.LockTable` row 27).
   use Portfolixir.DataCase, async: true, group: :crash_benchmark

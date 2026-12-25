@@ -3,7 +3,7 @@ defmodule Portfolixir.Crashes.NamesTest do
   # d:<benchmark>:<start>; the name is stored with that key and journaled,
   # never moves the window's dates, and is never re-attached to another window
   # by a guess. That such a write moves no derived figure stands in
-  # derived/knowledge_radius_test.exs. Every name and figure is synthetic.
+  # derived/blast_radius_test.exs. Every name and figure is synthetic.
   # group: :crash_benchmark -- the crash benchmark is one settings row for the
   # instance (`Portfolixir.LockTable` row 27).
   use Portfolixir.DataCase, async: true, group: :crash_benchmark

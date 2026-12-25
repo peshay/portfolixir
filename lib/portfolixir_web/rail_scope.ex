@@ -44,9 +44,6 @@ defmodule PortfolixirWeb.RailScope do
     end
   end
 
-  @doc "The cookie name the rail's state is persisted under (over plain HTTP)."
-  def cookie_name, do: @cookie
-
   @doc "Whether the request's page renders the rail collapsed."
   @spec collapsed?(Plug.Conn.t()) :: boolean()
   def collapsed?(%Plug.Conn{assigns: %{rail_collapsed: true}}), do: true

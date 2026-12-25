@@ -13,7 +13,8 @@ defmodule Portfolixir.Fx.RateSync do
   When enabled it also runs one sync shortly after startup (`startup_delay_ms`),
   so foreign-currency value is available promptly instead of `interval_ms` later,
   followed by `backfill_when_needed/1` (#1120).
-  Use `sync_now/0` from the UI, API, or REPL to trigger an immediate sync.
+  Use `sync_now/0` from the REPL to trigger an immediate sync; the UI and the
+  API call `sync/1`.
 
   `backfill/1` (issue #737, Sprint 9 D-1) is the one-shot, on-demand fetch of
   the provider's **historical** series through the same upsert path — it

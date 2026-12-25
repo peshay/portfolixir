@@ -45,10 +45,6 @@ defmodule Portfolixir.Portfolios.QuotePlausibility do
   # kinds).
   @kinds ~w(buy sell inbound_delivery)
 
-  @doc "The booking kinds the guard compares."
-  @spec kinds() :: [String.t()]
-  def kinds, do: @kinds
-
   @doc """
   The findings among `security_ids`, sorted by name: each the engine's
   finding with the security's `security_id`, `name` and `currency_code`.

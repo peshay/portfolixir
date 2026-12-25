@@ -46,14 +46,10 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PredictionCalibration do
   # in the privacy mode (P1): `Format.plain_decimal/2`, never the masked
   # `Format.decimal/2`.
   @authors ~w(operator agent)
-  # A model is stored at up to 100 characters (Prediction.model_max/0).
+  # A model is stored at up to 100 characters (`Prediction.changeset/3`).
   @model_max 100
 
   # -- the filters ------------------------------------------------------------------
-
-  @doc "The filters a widget or the page starts with: every author, every model."
-  @spec no_filters() :: %{author: nil, model: nil}
-  def no_filters, do: %{author: nil, model: nil}
 
   @doc """
   An author as the filter takes it: `"operator"` or `"agent"`, matched as

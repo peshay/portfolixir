@@ -6,8 +6,8 @@ import { createApiClient } from "./api-client.js";
 import { apiLinkWarning } from "./api-link.js";
 import { keepApiOffProxy } from "./api-proxy.js";
 import { mcpHost, mcpTokenWarning, requireMcpPort, requireMcpToken, startHttpServer } from "./http.js";
-import { createPortfolixirMcpServer, profileSwitch } from "./server.js";
-import type { McpProfile } from "./profiles.js";
+import { createPortfolixirMcpServer } from "./server.js";
+import { profileSwitch, type McpProfile } from "./profiles.js";
 
 const apiBaseUrl = process.env.PORTFOLIXIR_API_BASE_URL ?? "http://127.0.0.1:4000";
 const apiToken = process.env.PORTFOLIXIR_API_TOKEN;

@@ -231,15 +231,9 @@ defmodule PortfolixirWeb.UiAuth do
   """
   @spec preference(String.t()) :: String.t() | nil
   def preference(pair) when is_binary(pair) do
-    key = pair |> String.split("=", parts: 2) |> hd() |> decode_key()
+    key = pair |> String.split("=", parts: 2) |> hd() |> URI.decode_www_form()
     name = key |> String.split("[", parts: 2) |> hd()
     if name in @preference_parameters, do: name
-  end
-
-  defp decode_key(key) do
-    URI.decode_www_form(key)
-  rescue
-    ArgumentError -> key
   end
 
   defp configured_password do

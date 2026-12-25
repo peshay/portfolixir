@@ -264,11 +264,6 @@ defmodule Portfolixir.Catalog.SecurityFields do
     Enum.filter(fields(), & &1.sortable?)
   end
 
-  @doc "Whether a column supports gt/lt comparisons in DB (column-backed numerics/dates only)."
-  def supports_range?(%Field{} = field) do
-    field.source == :column and field.type in [:integer, :decimal, :date]
-  end
-
   @doc "Pulls the field value from a Security row, honoring :column vs {:attributes, key} vs :metric."
   def value(%Field{source: :column, key: :asset_class}, %Security{} = security) do
     Security.effective_asset_class(security)

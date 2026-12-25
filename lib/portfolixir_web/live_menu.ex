@@ -1,10 +1,10 @@
 defmodule PortfolixirWeb.LiveMenu do
   @moduledoc """
   The menu's dashboard entries for the process that renders the shell
-  (ADR-0022's amendment of 2026-11-21, point 1; ADR-0062 §3, §9; Sprint 31
+  (ADR-0022, "The menu has three groups"; ADR-0062 §3, §9; Sprint 31
   D7): the stored dashboards in their order, or, while none is stored, the
-  templates (`Portfolixir.Dashboards.entries/0`, a read that writes
-  nothing).
+  template „Überblick“ (`Portfolixir.Dashboards.entries/0`, a read that
+  writes nothing).
 
   `on_mount/4` reads them once per LiveView mount, the static render's and
   the connected one's alike, and keeps them in the process, as
@@ -13,7 +13,7 @@ defmodule PortfolixirWeb.LiveMenu do
   page. A write that changes the list (a create, „Anpassen“, a copy from
   „Alle Widgets“) navigates to the dashboard it made, which mounts anew. A
   shell rendered outside a LiveView mount (a component rendered alone)
-  offers the templates, as a fresh instance does; it reads nothing.
+  offers every template; it reads nothing.
 
   `ledger_booked?/0` answers whether the ledger holds a booking, read at
   most once per mount and only when asked: Wealth's tab bar asks it while

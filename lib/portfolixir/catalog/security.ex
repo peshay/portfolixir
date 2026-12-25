@@ -17,7 +17,9 @@ defmodule Portfolixir.Catalog.Security do
   @providers ~w(portfolio_performance coingecko manual)
 
   # #330 (ADR-0052 §1): a bond's master data. Kept whatever the asset class,
-  # read only for the two bond classes (`Portfolixir.Portfolios.Bonds`).
+  # read only for what `Portfolixir.Portfolios.Bonds.bond?/1` takes for a
+  # bond: the two bond classes, and a security without a class that carries
+  # a maturity date or a coupon rate.
   @coupon_frequencies ~w(annual semi_annual)
   @coupon_rate_column {9, 6}
   @face_value_column {20, 6}
@@ -352,11 +354,7 @@ defmodule Portfolixir.Catalog.Security do
   # a reference added later — research notes (ADR-0044 §3), events
   # (ADR-0048), rule versions (ADR-0049 §8) — is a 409, never a 500.
 
-  def asset_classes, do: AssetClasses.codes()
   def providers, do: @providers
-
-  @doc "The coupon payment frequencies a bond's master data may name (ADR-0052 §1)."
-  def coupon_frequencies, do: @coupon_frequencies
 
   # ADR-0056 §2: the CIK as its 10 digits, zero-padded; each alias checked by
   # `Portfolixir.News.Alias`; at most 50, no token twice.

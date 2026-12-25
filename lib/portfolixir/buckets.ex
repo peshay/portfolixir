@@ -1088,7 +1088,8 @@ defmodule Portfolixir.Buckets do
   assignments are kept, not replaced).
 
   Seeded buckets and views carry the portfolio id in `source_portfolio_id`, so
-  the seed is **idempotent** (an already-seeded portfolio is skipped entirely).
+  the seed is **idempotent**: a portfolio that has them gets no second pair,
+  and only its accounts that carry no scope bucket yet are assigned.
   Naming is collision-safe (fix round): a taken portfolio name falls back to
   `"<name> (Portfolio)"`, then `"<name> (Portfolio 2)"` and so on until a name
   free among **both** buckets and views is found; over-long portfolio names
@@ -1102,7 +1103,7 @@ defmodule Portfolixir.Buckets do
   changesets validate the names, and bucket creations and account
   assignments are journaled under `actor` per ADR-0017 (the buckets table is
   guard-armed), each invalidating derived values inside its own transaction;
-  view definitions stay unjournaled per ADR-0018 §5. Each write commits on
+  creating a view is not journaled (ADR-0018 §5). Each write commits on
   its own, so no lock is held from one account to the next.
 
   Returns `{:ok, %{buckets_created: n, views_created: n, accounts_tagged: n,
@@ -1231,7 +1232,7 @@ defmodule Portfolixir.Buckets do
     end
   end
 
-  # The view and its single include link commit together; view definitions are
+  # The view and its single include link commit together; creating a view is
   # not journaled (ADR-0018 §5). The seeded view is a plain view — fully
   # editable, no system special-casing. The view prefers the bucket's exact
   # name (the pair reads as one unit); only a view-name collision — e.g. an

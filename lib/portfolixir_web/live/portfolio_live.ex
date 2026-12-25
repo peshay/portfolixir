@@ -1,14 +1,14 @@
 defmodule PortfolixirWeb.PortfolioLive do
   @moduledoc """
   Portfolio overview: live value and cash quote, TTWROR and money-weighted
-  IRR over selectable periods, the value-weighted allocation donut with
-  SOLL/IST drift, and a
-  set-balance form for cash snapshots (ADR-0009/0010). All figures come from
-  the same derived reads the API exposes.
+  IRR over selectable periods (ADR-0010) and the value-weighted allocation
+  donut with SOLL/IST drift. All figures come from the same derived reads
+  the API exposes. The cash balances are read here and set on Accounts &
+  depots (`PortfolixirWeb.PortfolioAccountsLive`, ADR-0009).
 
   The heavy reads run as async assigns after the socket connects: the page
   paints immediately and each section fills in when its data arrives. The
-  daily performance walk is computed once (`Performance.analysis/2`) and
+  daily performance walk is computed once (`Performance.view_analysis/2`) and
   cached on the socket — switching periods is a pure re-chain of that series,
   so the buttons respond instantly. The chart is downsampled to a bounded
   number of points before it hits the DOM.
@@ -2510,11 +2510,6 @@ defmodule PortfolixirWeb.PortfolioLive do
     """
   end
 
-  # The securities list's notes draw the two-scales entries by this name;
-  # they live with Wealth's notes (data_notes_test.exs pins their raw render).
-  @doc false
-  def two_scales_entries(assigns), do: DataNotesWidget.two_scales_entries(assigns)
-
   # The display currency for user-facing labels (ADR-0024): taken from the
   # loaded valuation (the number the label describes), with the EUR hub as the
   # fallback before the async read lands — never from portfolio naming.
@@ -2828,10 +2823,10 @@ defmodule PortfolixirWeb.PortfolioLive do
   def handle_event("clear_segment", _params, socket),
     do: {:noreply, assign(socket, :selected_segment, nil)}
 
-  # #1366 (the lifecycle audit's #32; ADR-0059 §9: busy is one encoding,
-  # with a server-side guard): the disabled button is the page's only brake
-  # a client sees, so a sync_rates pushed while the sync runs is refused
-  # here, as the securities page refuses a second sync_now.
+  # #1366 (the lifecycle audit's #32; DESIGN.md → inline-result.busy: while
+  # the action runs, its button is busy): the disabled button is the page's
+  # only brake a client sees, so a sync_rates pushed while the sync runs is
+  # refused here, as the securities page refuses a second sync_now.
   def handle_event("sync_rates", _params, %{assigns: %{fx_syncing: true}} = socket),
     do: {:noreply, socket}
 

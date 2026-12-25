@@ -433,13 +433,11 @@ defmodule PortfolixirWeb.Components.SecurityChart do
 
   defp gutter(_assigns), do: nil
 
-  defp build_payload(:empty, assigns, _x0, _y0, _x1, _y1) do
+  defp build_payload(:empty, _assigns, _x0, _y0, _x1, _y1) do
     %{
       points: [],
       txs: [],
-      view: %{width: @width, height: @height},
-      currency: assigns.currency_code,
-      mode: payload_mode(assigns)
+      view: %{width: @width, height: @height}
     }
   end
 
@@ -470,9 +468,7 @@ defmodule PortfolixirWeb.Components.SecurityChart do
       txs: txs,
       # S28 N9: the note pins' tooltip lines, matched to the crosshair by x.
       notes: note_payload(assigns, geometry, {x0, y0, x1, y1}),
-      view: %{width: @width, height: @height},
-      currency: assigns.currency_code,
-      mode: payload_mode(assigns)
+      view: %{width: @width, height: @height}
     }
   end
 
@@ -616,10 +612,6 @@ defmodule PortfolixirWeb.Components.SecurityChart do
   # locale. Wealth's and the snapshots' charts share this payload and get
   # the display date too.
   defp payload_date(date), do: Date.to_iso8601(date)
-
-  defp payload_mode(%{percent_mode?: true}), do: "percent"
-  defp payload_mode(%{value_mode: :percent_values}), do: "percent"
-  defp payload_mode(_), do: "absolute"
 
   # The crosshair tooltip's display value: a quote's explicit `:label` wins
   # (lets a caller show two series in one tooltip line). Else, #1163: the

@@ -54,7 +54,7 @@ export const LABEL_TOOLS: ReadonlyMap<string, string> = new Map([
  * mistyped switch never runs the companion with every write open. Since A1 it
  * is a synonym for `PORTFOLIXIR_MCP_PROFILE=read`.
  */
-export function readOnlySwitch(value: string | undefined): boolean {
+function readOnlySwitch(value: string | undefined): boolean {
   const normalized = (value ?? "").trim().toLowerCase();
 
   if (["", "0", "false"].includes(normalized)) {

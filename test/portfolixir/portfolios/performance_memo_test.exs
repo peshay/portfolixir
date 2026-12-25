@@ -29,7 +29,7 @@ defmodule Portfolixir.Portfolios.PerformanceMemoTest do
     :ok
   end
 
-  # User story (ADR-0039 §3, #444, ADR-0024):
+  # User story (ADR-0032 §2, #444, ADR-0024):
   # As the operator who switches between views, and the agent that asks about
   # an earlier day,
   # I want each walk remembered for its own view and its own day,

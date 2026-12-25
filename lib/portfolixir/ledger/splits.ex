@@ -95,8 +95,8 @@ defmodule Portfolixir.Ledger.Splits do
   finding 2). Errors: `:security_not_found`,
   `:invalid_date`, `:future_effective_date`, `:invalid_ratio`,
   `:identity_ratio`, `:cumulative_factor_out_of_range` (the security's
-  splits, each by its own magnitude, would multiply past
-  `max_cumulative_factor/0`), `:no_position`.
+  splits, each by its own magnitude, would multiply past 10^12),
+  `:no_position`.
   """
   def preview_split(attrs) when is_map(attrs) do
     with {:ok, params} <- validate(attrs),
@@ -556,10 +556,6 @@ defmodule Portfolixir.Ledger.Splits do
   # later reads compute (the IRR's float step first). The event on the same
   # day is the one being extended, never counted twice (E25 S4, G12).
   @max_cumulative_factor 1_000_000_000_000
-
-  @doc "The bound on a security's splits taken together, each by its own magnitude."
-  @spec max_cumulative_factor() :: pos_integer()
-  def max_cumulative_factor, do: @max_cumulative_factor
 
   defp check_cumulative_factor(%{security: security, date: date, ratio: ratio}) do
     {numerator, denominator} =

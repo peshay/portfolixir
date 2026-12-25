@@ -68,30 +68,14 @@ defmodule PortfolixirWeb.Risk.PolicyRuleFormat do
     do: "#{Format.date(from)} – #{Format.date(until)}"
 
   @doc """
-  The rule's words: measure (and window) · subject · kind · severity. `names`
-  resolves the subject's ids: `%{securities: %{id => name}, categories: ...,
-  views: ...}`.
-  """
-  @spec words(map(), map()) :: String.t()
-  def words(version_or_finding, names) do
-    [
-      PolicyRuleLabel.measure(version_or_finding.measure),
-      version_or_finding.window && PolicyRuleLabel.window(version_or_finding.window),
-      subject(version_or_finding, names),
-      PolicyRuleLabel.kind(version_or_finding.kind),
-      PolicyRuleLabel.severity(version_or_finding.severity)
-    ]
-    |> Enum.reject(&is_nil/1)
-    |> Enum.join(" · ")
-  end
-
-  @doc """
-  `words/2` as parts, for a line that renders them (E25 S7, G20; pick G12.2
-  = B): `{:stored, text}` for the subject when it is a stored name (a
-  security's, a category's, a view's), which the line isolates in `<bdi>`, so
-  a direction control a legacy name still carries reorders at most the name;
-  `{:text, text}` for every other part. Joined by " · ", the parts read
-  exactly as `words/2`.
+  The rule's words: measure (and window) · subject · kind · severity, as the
+  parts of the line that renders them (E25 S7, G20; pick G12.2 = B), which
+  joins them by " · ". `names` resolves the subject's ids: `%{securities:
+  %{id => name}, categories: ..., views: ...}`. A part is `{:stored, text}`
+  for the subject when it is a stored name (a security's, a category's, a
+  view's), which the line isolates in `<bdi>`, so a direction control a
+  legacy name still carries reorders at most the name; `{:text, text}` for
+  every other part.
   """
   @spec word_parts(map(), map()) :: [{:text | :stored, String.t()}]
   def word_parts(version_or_finding, names) do

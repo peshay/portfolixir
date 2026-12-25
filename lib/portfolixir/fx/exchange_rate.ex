@@ -27,8 +27,6 @@ defmodule Portfolixir.Fx.ExchangeRate do
     timestamps()
   end
 
-  def sources, do: @sources
-
   def changeset(rate, attrs) do
     rate
     |> cast(attrs, [:base_currency, :quote_currency, :date, :rate, :source])
@@ -47,8 +45,7 @@ defmodule Portfolixir.Fx.ExchangeRate do
     )
   end
 
-  defp normalize_code(code) when is_binary(code), do: code |> String.trim() |> String.upcase()
-  defp normalize_code(code), do: code
+  defp normalize_code(code), do: code |> String.trim() |> String.upcase()
 
   defp validate_currency(changeset, field) do
     validate_change(changeset, field, fn ^field, code ->

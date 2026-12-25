@@ -45,9 +45,11 @@ defmodule Portfolixir.Portfolios.Reconcile do
 
   @zero Decimal.new("0")
 
+  # The embedded resolution guidance, verbatim per ADR-0029 §6.
   @guidance "resolve a difference by booking the missing transaction of the correct kind; " <>
               "balance snapshots and unpriced deliveries are last resorts that distort cost basis"
 
+  # Carried by a match on the ticker or the name.
   @weak_match_caveat "confirm the security before booking"
 
   # Strength order for reporting the matched tier of an aggregated row: the
@@ -62,14 +64,6 @@ defmodule Portfolixir.Portfolios.Reconcile do
           currency: String.t() | nil,
           security_id: pos_integer() | nil
         }
-
-  @doc "The embedded resolution guidance, verbatim per ADR-0029 §6."
-  @spec guidance() :: String.t()
-  def guidance, do: @guidance
-
-  @doc "The weak-match caveat carried by tier-3/4 matches."
-  @spec weak_match_caveat() :: String.t()
-  def weak_match_caveat, do: @weak_match_caveat
 
   @doc """
   Loading shell: reads the resolver index and the in-scope ledger quantities,

@@ -29,8 +29,6 @@ defmodule Portfolixir.Classifications do
   alias Portfolixir.Portfolios.Targets
   alias Portfolixir.Repo
 
-  @builtin_keys ~w(asset_class currency)
-
   # Distinct, asset-appropriate default colors so built-in asset-class
   # categories are already differentiable in charts. Users may override them.
   @asset_class_colors %{
@@ -266,8 +264,6 @@ defmodule Portfolixir.Classifications do
   def get_classification_by_key(key) when is_binary(key) do
     Repo.get_by(Classification, key: key)
   end
-
-  def builtin_key?(key), do: key in @builtin_keys
 
   # -- custom classifications -----------------------------------------------
 

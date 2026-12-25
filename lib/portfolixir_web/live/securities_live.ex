@@ -51,6 +51,7 @@ defmodule PortfolixirWeb.SecuritiesLive do
   alias PortfolixirWeb.Components.CycleChart
   alias PortfolixirWeb.Components.SecurityChart
   alias PortfolixirWeb.ControlBar
+  alias PortfolixirWeb.Dashboard.Widgets.DataNotes
   alias PortfolixirWeb.EventTypeLabel
   alias PortfolixirWeb.Format
   alias PortfolixirWeb.LinkDomain
@@ -5591,7 +5592,7 @@ defmodule PortfolixirWeb.SecuritiesLive do
           "%{count} bonds are priced on two scales (quotes around 100, booked price per unit around 1) and count a hundred times too high wherever they are valued; the return does not show it. Check the quantity of their bookings against the nominal on the statement:",
           length(@forward)
         ) %>
-        <PortfolixirWeb.PortfolioLive.two_scales_entries findings={@forward} tab="transactions" />
+        <DataNotes.two_scales_entries findings={@forward} tab="transactions" />
       </AppShell.data_note>
       <AppShell.data_note
         :if={@reverse != []}
@@ -5603,7 +5604,7 @@ defmodule PortfolixirWeb.SecuritiesLive do
           "%{count} bonds are priced on two scales (quotes around 1, booked price per unit around 100) and count a hundred times too low wherever they are valued. Check their stored quotes — a quote around 1 is not a percent of face:",
           length(@reverse)
         ) %>
-        <PortfolixirWeb.PortfolioLive.two_scales_entries findings={@reverse} tab="quotes" />
+        <DataNotes.two_scales_entries findings={@reverse} tab="quotes" />
       </AppShell.data_note>
     </div>
     """

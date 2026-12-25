@@ -51,7 +51,7 @@ export function createRecordingClient(options: RecordingClientOptions = {}): Rec
         method: init?.method ?? "GET",
         path: `${parsed.pathname}${parsed.search}`,
         body: init?.body ? JSON.parse(String(init.body)) : undefined,
-        token: String(init?.headers?.["authorization"])
+        token: String(new Headers(init?.headers).get("authorization"))
       });
 
       return new Response(JSON.stringify({ data }), {

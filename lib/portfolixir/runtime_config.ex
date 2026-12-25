@@ -919,7 +919,7 @@ defmodule Portfolixir.RuntimeConfig do
 
   defp database_query!(query) do
     query
-    |> decode_query!()
+    |> URI.query_decoder()
     |> Enum.reduce({[], []}, fn {key, value}, {kept, tls} ->
       case database_query_key!(key, value) do
         {:keep, pair} -> {[pair | kept], tls}
@@ -927,15 +927,6 @@ defmodule Portfolixir.RuntimeConfig do
       end
     end)
     |> then(fn {kept, tls} -> {Enum.reverse(kept), url_tls!(Enum.uniq(tls))} end)
-  end
-
-  defp decode_query!(query) do
-    Enum.to_list(URI.query_decoder(query))
-  rescue
-    ArgumentError ->
-      reraise ArgumentError,
-              [message: "DATABASE_URL holds a query that is not percent-encoded"],
-              __STACKTRACE__
   end
 
   defp database_query_key!("ssl", "true"), do: {:tls, true}

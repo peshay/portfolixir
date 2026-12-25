@@ -15,16 +15,12 @@ defmodule Portfolixir.SettingsTest do
   # Acceptance criteria:
   # - The notice starts undismissed; dismissing persists server-side, twice
   #   as well as once.
-  # - A reset announces the next migration again.
-  test "the migration notice stays dismissed until it is reset" do
+  test "the migration notice stays dismissed" do
     refute Settings.migration_notice_dismissed?()
 
     :ok = Settings.dismiss_migration_notice()
     :ok = Settings.dismiss_migration_notice()
     assert Settings.migration_notice_dismissed?()
-
-    :ok = Settings.reset_migration_notice()
-    refute Settings.migration_notice_dismissed?()
   end
 
   # User story:

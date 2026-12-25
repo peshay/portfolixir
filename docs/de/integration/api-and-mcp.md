@@ -5950,8 +5950,9 @@ Risikolinse, Kategorie- und Barmittelgewicht und die Abweichung des aktiven
 Plans aus der Aufteilung (Anteile × 100), die Bewertung für den Anteil einer
 View, und Volatilität und maximaler Drawdown der Portfolio-Kennzahlen im
 Fenster der Regel (Verhältnisse × 100). Die Abfrage ist unter der
-Datenversion des Portfolios und seinem Regelzähler zwischengespeichert; eine
-geänderte Grenze wird beim nächsten Lesen ausgewertet.
+Datenversion der ganzen Instanz und dem Regelzähler des Portfolios
+zwischengespeichert; eine geänderte Grenze wird beim nächsten Lesen
+ausgewertet.
 
 **Was diese Schnittstelle nicht ist.** Eine Regel ist ein Maßstab, nie eine
 Anweisung, und ein Befund trägt **keine Handlung** — keine Stückzahl, kein

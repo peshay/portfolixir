@@ -172,13 +172,6 @@ defmodule PortfolixirWeb.SnapshotsLive do
     end
   end
 
-  def handle_event("select_snapshot", %{"id" => id}, socket) do
-    case LiveParam.id(id) do
-      nil -> {:noreply, socket}
-      id -> {:noreply, push_patch(socket, to: snapshot_path(id))}
-    end
-  end
-
   def handle_event("delete_snapshot", %{"id" => id}, socket) do
     case LiveParam.id(id) do
       nil ->

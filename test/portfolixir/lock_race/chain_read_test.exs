@@ -82,7 +82,7 @@ defmodule Portfolixir.LockRace.ChainReadTest do
 
     assert {:ok, %{host: "mempool.space"}} = first
     assert {:ok, %{host: "mempool.space"}} = second
-    assert Events.count_halvings(security.id) == 5
+    assert length(Events.list_for_security(security.id)) == 5
     assert length(halving_entries(security)) == 5
   end
 
@@ -113,7 +113,7 @@ defmodule Portfolixir.LockRace.ChainReadTest do
 
       assert {:ok, %{host: "mempool.space"}} = ran
       assert {:ok, %{halving_chain: nil}, %{halving_events_deleted: 5}} = unbound
-      assert Events.count_halvings(security.id) == 0
+      assert Events.list_for_security(security.id) == []
     end
 
     test "an unbinding holding the security: the run waits, then writes nothing for it",
@@ -131,7 +131,7 @@ defmodule Portfolixir.LockRace.ChainReadTest do
 
       assert {:ok, %{halving_chain: nil}, %{halving_events_deleted: 0}} = unbound
       assert {:ok, %{host: "mempool.space"}} = ran
-      assert Events.count_halvings(security.id) == 0
+      assert Events.list_for_security(security.id) == []
       assert halving_entries(security) == []
     end
   end

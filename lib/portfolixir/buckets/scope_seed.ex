@@ -219,9 +219,9 @@ defmodule Portfolixir.Buckets.ScopeSeed do
     %{id: id, name: name}
   end
 
-  # The view and its single include link. Views are not journaled (ADR-0018
-  # §5). The view prefers the bucket's exact name, so the pair reads as one
-  # unit; only a view-name collision falls to the numbered variants.
+  # The view and its single include link. Creating a view is not journaled
+  # (ADR-0018 §5). The view prefers the bucket's exact name, so the pair reads
+  # as one unit; only a view-name collision falls to the numbered variants.
   defp ensure_view(repo, portfolio, bucket, acc) do
     case repo.query!("SELECT 1 FROM views WHERE source_portfolio_id = $1 LIMIT 1", [
            portfolio.id

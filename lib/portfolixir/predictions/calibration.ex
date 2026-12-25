@@ -59,7 +59,9 @@ defmodule Portfolixir.Predictions.Calibration do
   alias Portfolixir.Predictions.Prediction
   alias Portfolixir.Predictions.Resolution
 
+  # The fewest resolved predictions a band shows its hit rate from.
   @minimum_band_count 20
+  # The Brier score of saying 50 % to everything.
   @reference Decimal.new("0.25")
   @half Decimal.new("0.50")
   @zero Decimal.new(0)
@@ -122,14 +124,6 @@ defmodule Portfolixir.Predictions.Calibration do
             model: [%{required(:model) => String.t() | nil, optional(atom()) => term()}]
           }
         }
-
-  @doc "The fewest resolved predictions a band shows its hit rate from: #{@minimum_band_count}."
-  @spec minimum_band_count() :: pos_integer()
-  def minimum_band_count, do: @minimum_band_count
-
-  @doc "The Brier score of saying 50 % to everything: `0.25`."
-  @spec reference() :: Decimal.t()
-  def reference, do: @reference
 
   @doc """
   The report's `computation_basis` (ADR-0055 §4; the brief addendum's

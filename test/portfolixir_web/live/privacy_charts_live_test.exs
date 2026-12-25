@@ -101,7 +101,6 @@ defmodule PortfolixirWeb.PrivacyChartsLiveTest do
     assert Enum.all?(labels, &String.ends_with?(&1, "%")), inspect(labels)
 
     payload = chart_payload(html)
-    assert payload["mode"] == "percent"
 
     assert Enum.all?(payload["points"], fn [_, display | _] -> String.ends_with?(display, "%") end)
 
@@ -153,7 +152,6 @@ defmodule PortfolixirWeb.PrivacyChartsLiveTest do
     assert html =~ "deposits and withdrawals included"
 
     value = chart_payload(html)
-    assert value["mode"] == "percent"
     assert Enum.all?(value["points"], fn [_, display | _] -> display =~ ~r/% · Value [+-]?\d/ end)
     refute html =~ "EUR</text>"
   end

@@ -184,11 +184,11 @@ defmodule Portfolixir.Portfolios.PolicyFindingsTest do
     assert %{state: :undetermined, reason: :no_target} = finding(result, income_drift)
 
     # The pass list never carries an undetermined finding: `status=ok` is how
-    # an agent asks "what passes", and undetermined is never a pass (§4).
+    # an agent asks "what passes", and undetermined is never a pass (§3).
     assert findings(world, status: [:ok]).findings == []
   end
 
-  # User story (ADR-0049 §2, §4):
+  # User story (ADR-0049 §2, §3):
   # As the operator whose portfolio holds nothing yet, or nothing any more,
   # I want a rule over it to say that there was nothing to measure,
   # so that no limit reads as kept where no share of anything exists.
@@ -407,7 +407,7 @@ defmodule Portfolixir.Portfolios.PolicyFindingsTest do
         do: assert(source =~ part)
   end
 
-  # Acceptance criteria (ADR-0049 §4):
+  # Acceptance criteria (ADR-0049 §3):
   # - A position that is held but cannot be valued — a USD quote with no
   #   stored USD rate — has no weight to read. Its cap is `undetermined` with
   #   reason `unvalued`, never a 0 % that passes.

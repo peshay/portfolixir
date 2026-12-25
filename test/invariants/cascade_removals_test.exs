@@ -91,9 +91,7 @@ defmodule Portfolixir.Invariants.CascadeRemovalsTest do
     {"lib/portfolixir/news/stories.ex", :detach_locked} =>
       "news stories left without an item (Journal.Allowlist)",
     {"lib/portfolixir/news/stories.ex", :write} =>
-      "news stories merged into another (Journal.Allowlist)",
-    {"lib/portfolixir/settings.ex", :delete} =>
-      "the setting that a notice was dismissed, so that the notice shows again"
+      "news stories merged into another (Journal.Allowlist)"
   }
 
   # User story:

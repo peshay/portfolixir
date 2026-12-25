@@ -94,16 +94,6 @@ defmodule Portfolixir.Catalog.Quotes do
     |> Map.new(&{&1.security_id, &1})
   end
 
-  @doc "Up to the two most recent quotes, descending by date."
-  def latest_two(security_id) when is_integer(security_id) do
-    SecurityQuote
-    |> where([q], q.security_id == ^security_id)
-    |> plausibly_dated()
-    |> order_by([q], desc: q.date)
-    |> limit(2)
-    |> Repo.all()
-  end
-
   defp dated_through(query, nil), do: query
   defp dated_through(query, %Date{} = through), do: where(query, [q], q.date <= ^through)
 

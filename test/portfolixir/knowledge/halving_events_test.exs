@@ -255,8 +255,7 @@ defmodule Portfolixir.Knowledge.HalvingEventsTest do
   # - A litecoin-bound security with two halvings and an earnings event,
   #   rebound to bitcoin_cash: both halvings are gone, each with a journaled
   #   delete, the earnings event stays, and the report counts 2.
-  # - Resending the same chain deletes nothing and counts 0; count_halvings/1
-  #   counts what a rebinding would delete.
+  # - Resending the same chain deletes nothing and counts 0.
   # - Unbinding deletes the halvings of the new binding the same way.
   test "unbinding or rebinding deletes the security's halving events, journaled" do
     security = security!(:litecoin)
@@ -272,14 +271,12 @@ defmodule Portfolixir.Knowledge.HalvingEventsTest do
         "source_quality" => "primary"
       })
 
-    assert Events.count_halvings(security.id) == 2
-
     assert {:ok, same, %{halving_events_deleted: 0}} =
              Catalog.update_security(agent(), security, %{"halving_chain" => "litecoin"},
                report: true
              )
 
-    assert Events.count_halvings(security.id) == 2
+    assert length(Events.list_for_security(security.id)) == 3
 
     mark = journal_mark()
 
@@ -302,6 +299,6 @@ defmodule Portfolixir.Knowledge.HalvingEventsTest do
 
     assert {:ok, unbound} = Catalog.update_security(agent(), rebound, %{"halving_chain" => nil})
     assert unbound.halving_chain == nil
-    assert Events.count_halvings(security.id) == 0
+    assert Enum.map(Events.list_for_security(security.id), & &1.id) == [earnings.id]
   end
 end

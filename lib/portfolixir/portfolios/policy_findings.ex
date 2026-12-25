@@ -207,7 +207,7 @@ defmodule Portfolixir.Portfolios.PolicyFindings do
 
   # The positions held but not valued (a quote with no rate, no price at all):
   # they are outside the steerable basis, so a subject made only of them has
-  # no weight to read — which is not 0 % (ADR-0049 §4, never a pass).
+  # no weight to read — which is not 0 % (ADR-0049 §3, never a pass).
   defp unvalued_security_ids(%{positions: positions}),
     do: for(%{valued: false, security_id: id} <- positions, into: MapSet.new(), do: id)
 
