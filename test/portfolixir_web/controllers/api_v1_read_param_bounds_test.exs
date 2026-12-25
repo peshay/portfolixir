@@ -24,6 +24,7 @@ defmodule PortfolixirWeb.ApiV1ReadParamBoundsTest do
   import PortfolixirWeb.ConnCase, only: [api_conn: 0, api_data: 1, api_errors: 1, api_errors: 2]
 
   alias Portfolixir.Clock
+  alias PortfolixirWeb.Api.V1.Contract
   alias PortfolixirWeb.Api.V1.DateParam
   alias PortfolixirWeb.Api.V1.IdParam
   alias PortfolixirWeb.Api.V1.IntegerParam
@@ -200,8 +201,9 @@ defmodule PortfolixirWeb.ApiV1ReadParamBoundsTest do
   #
   # Acceptance criteria:
   # - Every GET route under /api/v1, read from the router, is asked with every
-  #   parameter malformed at once. What it refuses by name is left out the next
-  #   time, so that the parameters behind it are read too, until it answers.
+  #   parameter malformed at once; the routes are the reads the contract names,
+  #   none left out. What it refuses by name is left out the next time, so that
+  #   the parameters behind it are read too, until it answers.
   # - It refuses the parameters listed for it, no more and no fewer, and then
   #   ends in its answer. None fails or hangs on the way.
   # - A date is malformed before what the database holds and after it. A
@@ -211,7 +213,7 @@ defmodule PortfolixirWeb.ApiV1ReadParamBoundsTest do
     ids = ids(world())
 
     paths = reads()
-    assert length(paths) > 90
+    assert Enum.sort(paths) == Enum.sort(for "GET " <> path <- Contract.endpoints(), do: path)
     assert Map.keys(@refuses) -- paths == []
 
     asked = &walk(filled(&1, ids), needed(&1, ids), malformed(&1, &2, &3), [])
