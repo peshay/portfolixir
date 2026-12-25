@@ -68,6 +68,8 @@ defmodule PortfolixirWeb.PrivacyOpenStatesTest do
   # - A row names the numbers its state shows in the mode, dates apart (a
   #   count, a ratio, a percentage, a form's own value), and the figures it
   #   shows only with the mode off. Any other number is a figure that leaks.
+  #   A number that is both, a count here and a quantity there, is named with
+  #   how often it is each.
   # - Each hidden figure is drawn as the bar, never as its stand-in text or as
   #   markup in an attribute; an example in a field is left out.
   # - Every dialog, drawer and preview of the web layer is drawn by a row, a
@@ -231,7 +233,7 @@ defmodule PortfolixirWeb.PrivacyOpenStatesTest do
       {"changing a booking", "/transactions", booking.(buy, "edit"), "#booking-drawer",
        ~w(12 75,5 0), ~w()},
       {"the lots a typed sale closes", "/transactions", [&sale(&1, fund)], "#booking-drawer",
-       ~w(5 90 0), ~w(75,50 72,50 5)},
+       [{"5", 1}, "90", "0"], ["75,50", "72,50", {"5", 1}]},
       {"a booking whose notes alone change", "/transactions", booking.(transfer, "edit"),
        "#booking-drawer", ~w(), ~w(300,00)},
       {"the history's filter", "/transactions", ["#transaction-filter-sheet-toggle"],
@@ -253,11 +255,13 @@ defmodule PortfolixirWeb.PrivacyOpenStatesTest do
       {"a security's merge", "/securities", security.("merge") ++ [twin_found],
        "#security-merge-dialog", ~w(1 2 3), ~w()},
       {"a security's merge, previewed", "/securities", security_preview, "#security-merge-dialog",
-       ~w(2 1 3 2026 4),
-       ~w(12 3 15 134,00 152,00 18,00 906,00 240,00 1.164,00 3.783,75 4.689,75 150,80 151,20)},
+       ["2", "1", {"3", 1}, "2026", "4"],
+       ["12", {"3", 3}] ++
+         ~w(15 134,00 152,00 18,00 906,00 240,00 1.164,00 3.783,75 4.689,75 150,80 151,20)},
       {"a security's merge without the equal booking", "/securities",
-       security_preview ++ [remove], "#security-merge-dialog", ~w(2 1 3 2026 0 4),
-       ~w(12 3 15 134,00 906,00 240,00 3.783,75 4.689,75 150,80 151,20)},
+       security_preview ++ [remove], "#security-merge-dialog",
+       ["2", "1", {"3", 1}, "2026", "0", "4"],
+       ["12", {"3", 3}] ++ ~w(15 134,00 906,00 240,00 3.783,75 4.689,75 150,80 151,20)},
       {"a security's merge, refused", "/securities",
        menu.(twin, "merge") ++ [twin_found, preview], "#security-merge-dialog", ~w(2 3 1), ~w()},
       {"a split", "/securities/#{fund.id}",
@@ -285,8 +289,11 @@ defmodule PortfolixirWeb.PrivacyOpenStatesTest do
        "#merge-dialog", ~w(2 7 1),
        ~w(30,00 80,00 3.783,75 3.863,75 3.773,75 90,00 820,00 3.693,75 4.513,75)},
       {"a depot's merge", "/portfolios", depot_menu.("merge"), "#merge-dialog", ~w(1 2 5), ~w()},
-      {"a depot's merge, previewed", "/portfolios", depot_preview, "#merge-dialog", ~w(2 5 1 0 3),
-       ~w(12 75,50 0,00 3 77,16 125,47 1,666667 3,333333 264,00 3,333334 0,000001 5 30,00 470,00)},
+      {"a depot's merge, previewed", "/portfolios", depot_preview, "#merge-dialog",
+       ["2", {"5", 1}, "1", "0", {"3", 1}],
+       ["12", "75,50", "0,00", {"3", 4}] ++
+         ~w(77,16 125,47 1,666667 3,333333 264,00 3,333334 0,000001) ++
+         [{"5", 2}, "30,00", "470,00"]},
       {"a depot's merge, refused", "/portfolios",
        List.delete(depot_preview, preview) ++ [&press_after(&1, preview, other_buckets)],
        "#merge-dialog", ~w(2 1), ~w()},
@@ -337,6 +344,8 @@ defmodule PortfolixirWeb.PrivacyOpenStatesTest do
   # What a state shows with the mode on and hides against the same state with
   # the mode off: the numbers that stay and the figures that are hidden, each
   # once in the order they stand, or the bars where they are not one a figure.
+  # A number in both lists is `{number, times}` in each: a figure that leaks
+  # in the digits of a count would change neither list otherwise.
   defp figures(plain, masked) do
     stays = numbers(masked)
     hides = numbers(plain) -- stays
@@ -344,8 +353,13 @@ defmodule PortfolixirWeb.PrivacyOpenStatesTest do
     examples = numbers(plain) -- numbers(plain, @beside -- ["placeholder"])
 
     if bars == length(hides -- examples),
-      do: {Enum.uniq(stays), Enum.uniq(hides)},
+      do: {once(stays, hides), once(hides, stays)},
       else: {:bars, bars, for: hides, in: text(masked)}
+  end
+
+  defp once(numbers, others) do
+    for number <- Enum.uniq(numbers),
+        do: if(number in others, do: {number, Enum.count(numbers, &(&1 == number))}, else: number)
   end
 
   defp state(conn, path, steps, shows) do
@@ -506,6 +520,16 @@ defmodule PortfolixirWeb.PrivacyOpenStatesTest do
         do: assert({:bars, ^bars, _of} = figures(plain, drawn.(first, second)))
 
     assert {~w(2 90,00), ~w(3.527,00)} == figures(plain, drawn.(bar, "-90,00"))
+  end
+
+  test "a hidden figure with the digits of a count is told from it" do
+    bar = IO.iodata_to_binary(PrivacyMode.bar())
+    held = &"<p>2 Buchungen: #{&1} Stück, #{&2} Stück</p>"
+
+    assert figures(held.("2", "2"), held.(bar, bar)) == {[{"2", 1}], [{"2", 2}]}
+    assert figures(held.("2", "2"), held.(bar, "2")) == {[{"2", 2}], [{"2", 1}]}
+    beside = &(held.(&1, &1) <> "<p>2 Stück</p>")
+    assert figures(beside.("2"), beside.(bar)) == {[{"2", 2}], [{"2", 2}]}
   end
 
   # User story (fix round of the Sprint 26 closing act, privacy lens, S3):
