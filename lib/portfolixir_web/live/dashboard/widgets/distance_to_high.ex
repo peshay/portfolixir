@@ -30,6 +30,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.DistanceToHigh do
   alias Portfolixir.Ledger.HeldSecurities
   alias PortfolixirWeb.Dashboard.Widget
   alias PortfolixirWeb.Format
+  alias PortfolixirWeb.PrivacyMode
 
   # The rows a size shows, in every width class (ADR-0062's amendment of
   # 2026-12-08, point 2, and of 2026-12-10, point 1): L as many as stand
@@ -187,7 +188,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.DistanceToHigh do
             </td>
             <td class="num widget-distance-table__high">
               <span class="widget-distance-table__label"><%= gettext("52W high") %></span>
-              <span data-role="distance-high"><%= money(row.high, row.currency, @currency) %></span>
+              <span data-role="distance-high"><%= PrivacyMode.html(money(row.high, row.currency, @currency)) %></span>
             </td>
             <td class="num widget-distance-table__drawdown">
               <span class="widget-distance-table__label"><%= gettext("max. drawdown") %></span>
@@ -229,7 +230,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.DistanceToHigh do
 
   defp money(nil, _currency, _one), do: "—"
   defp money(%Decimal{} = value, one, one), do: Format.money(value)
-  defp money(%Decimal{} = value, currency, _one), do: Format.money(value) <> " " <> currency
+  defp money(%Decimal{} = value, currency, _one), do: "#{Format.money(value)} #{currency}"
 
   @doc false
   # A ratio as a signed percent, the dashboard's one format (0.05 is +5,0%).

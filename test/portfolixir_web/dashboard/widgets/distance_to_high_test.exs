@@ -13,6 +13,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.DistanceToHighTest do
   alias Portfolixir.Buckets
   alias PortfolixirWeb.Dashboard.Widget
   alias PortfolixirWeb.Dashboard.Widgets.DistanceToHigh
+  alias PortfolixirWeb.PrivacyMode
 
   setup do
     Gettext.put_locale(PortfolixirWeb.Gettext, "de")
@@ -138,6 +139,31 @@ defmodule PortfolixirWeb.Dashboard.Widgets.DistanceToHighTest do
 
       assert "is-none" in classes(last, "[data-anatomy='bar']")
       assert Floki.find(last, ".widget-bar__fill") == []
+    end
+  end
+
+  # User story (the test review of 2026-12-22):
+  # As the operator who shows the dashboard with the privacy mode on,
+  # I want the widget drawn with highs in two currencies as it is in one,
+  # so that hiding my amounts never takes the page away.
+  #
+  # Acceptance criteria:
+  # - With highs in two currencies each hidden high is one bar, followed by
+  #   its currency; in one currency it is the bar alone.
+  # - No high's digits stand anywhere in the widget; the distances stay.
+  test "in the privacy mode a high in one of two currencies is a bar" do
+    PrivacyMode.put(true)
+    euro = {"Synthetic Euro Fund", "EUR", "120", "-0.25", "-0.25"}
+    dollar = {"Synthetic Dollar Fund", "USD", "60", "-0.05", "-0.1"}
+
+    for {rows, currencies} <- [{[euro, dollar], ["EUR", "USD"]}, {[euro], [""]}] do
+      page = draw("L", card(rows))
+      highs = Floki.find(page, "[data-role='distance-high']")
+
+      assert Enum.map(highs, &text/1) == currencies
+      assert Enum.map(highs, &length(Floki.find(&1, ".pf-mask"))) == Enum.map(rows, fn _ -> 1 end)
+      refute Floki.raw_html(page) =~ ~r/120,00|60,00/
+      assert "-25,0%" in texts(page, "[data-role='distance-value']")
     end
   end
 end
