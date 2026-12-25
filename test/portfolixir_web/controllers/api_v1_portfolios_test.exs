@@ -1,28 +1,17 @@
-defmodule PortfolixirWeb.ApiV1PortfolioDeprecationTest do
-  # The writes of a portfolio's and an account's master data that the views
-  # replaced and that keep working.
+defmodule PortfolixirWeb.ApiV1PortfoliosTest do
+  # The writes of a portfolio, which the views replaced and which keep working
+  # (ADR-0024), and the accounts made without naming one.
   use PortfolixirWeb.ConnCase, async: true
 
   import Portfolixir.WorldFixtures, only: [base_world: 0]
 
+  import PortfolixirWeb.ConnCase,
+    only: [api_conn: 0, api_refused!: 3, api_request: 3]
+
   alias Portfolixir.Portfolios
 
-  @auth {"authorization", "Bearer test-api-token"}
-
-  defp api_conn(conn) do
-    conn
-    |> put_req_header("accept", "application/json")
-    |> put_req_header("content-type", "application/json")
-    |> put_req_header(elem(@auth, 0), elem(@auth, 1))
-  end
-
-  defp post_json(conn, path, body) do
-    conn |> api_conn() |> post(path, Jason.encode!(body))
-  end
-
-  defp patch_json(conn, path, body) do
-    conn |> api_conn() |> patch(path, Jason.encode!(body))
-  end
+  defp created!(path, body),
+    do: :post |> api_request(path, body) |> json_response(201) |> Map.fetch!("data")
 
   # User story (ADR-0024 modification 1):
   # As an API/MCP consumer still writing portfolios,
@@ -36,24 +25,24 @@ defmodule PortfolixirWeb.ApiV1PortfolioDeprecationTest do
   # - PATCH /api/v1/portfolios/:id still updates (200) and carries
   #   `Deprecation: true`.
   # - Read endpoints (GET /api/v1/portfolios) carry no deprecation header.
-  test "portfolio write endpoints keep working and signal deprecation", %{conn: conn} do
+  test "portfolio write endpoints keep working and signal deprecation" do
     create =
-      post_json(conn, "/api/v1/portfolios", %{
+      api_request(:post, "/api/v1/portfolios", %{
         "portfolio" => %{"name" => "Compat", "base_currency_code" => "EUR"}
       })
 
-    created = create |> json_response(201) |> Map.fetch!("data")
+    assert %{"data" => %{"id" => id}} = json_response(create, 201)
     assert get_resp_header(create, "deprecation") == ["true"]
 
     update =
-      patch_json(conn, "/api/v1/portfolios/#{created["id"]}", %{
+      api_request(:patch, "/api/v1/portfolios/#{id}", %{
         "portfolio" => %{"name" => "Compat Renamed"}
       })
 
-    assert update |> json_response(200) |> get_in(["data", "name"]) == "Compat Renamed"
+    assert %{"data" => %{"name" => "Compat Renamed"}} = json_response(update, 200)
     assert get_resp_header(update, "deprecation") == ["true"]
 
-    index = conn |> api_conn() |> get("/api/v1/portfolios")
+    index = get(api_conn(), "/api/v1/portfolios")
     assert json_response(index, 200)
     assert get_resp_header(index, "deprecation") == []
   end
@@ -70,50 +59,35 @@ defmodule PortfolixirWeb.ApiV1PortfolioDeprecationTest do
   #   the deterministic internal default portfolio.
   # - POST /api/v1/securities_accounts without portfolio_id does the same.
   # - An explicit portfolio_id keeps winning (compatibility).
-  test "cash accounts and depots are creatable without a portfolio id", %{conn: conn} do
+  test "cash accounts and depots are creatable without a portfolio id" do
     cash =
-      conn
-      |> post_json("/api/v1/cash_accounts", %{
+      created!("/api/v1/cash_accounts", %{
         "cash_account" => %{"name" => "Cash EUR", "currency_code" => "EUR"}
       })
-      |> json_response(201)
-      |> Map.fetch!("data")
 
     default = Portfolios.get_cash_account(cash["id"]).portfolio_id
     assert Portfolios.get_portfolio(default).name == "Default"
 
     depot =
-      conn
-      |> post_json("/api/v1/securities_accounts", %{
+      created!("/api/v1/securities_accounts", %{
         "securities_account" => %{"name" => "Depot", "cash_account_id" => cash["id"]}
       })
-      |> json_response(201)
-      |> Map.fetch!("data")
 
     assert Portfolios.get_securities_account(depot["id"]).portfolio_id == default
 
     # Explicit binding still wins for compatibility clients.
-    explicit =
-      conn
-      |> post_json("/api/v1/portfolios", %{
-        "portfolio" => %{"name" => "Explicit", "base_currency_code" => "EUR"}
-      })
-      |> json_response(201)
-      |> Map.fetch!("data")
+    %{portfolio: explicit} = base_world()
 
     bound =
-      conn
-      |> post_json("/api/v1/cash_accounts", %{
+      created!("/api/v1/cash_accounts", %{
         "cash_account" => %{
-          "portfolio_id" => explicit["id"],
+          "portfolio_id" => explicit.id,
           "name" => "Bound Cash",
           "currency_code" => "EUR"
         }
       })
-      |> json_response(201)
-      |> Map.fetch!("data")
 
-    assert Portfolios.get_cash_account(bound["id"]).portfolio_id == explicit["id"]
+    assert Portfolios.get_cash_account(bound["id"]).portfolio_id == explicit.id
   end
 
   # User story:
@@ -128,29 +102,22 @@ defmodule PortfolixirWeb.ApiV1PortfolioDeprecationTest do
   # - An out-of-range or a non-numeric cash_target_weight returns 422 with a
   #   field error.
   # - An unknown and a non-numeric portfolio id return the normal 404 JSON.
-  test "patches a portfolio's cash target weight and reports errors", %{conn: conn} do
+  test "patches a portfolio's cash target weight and reports errors" do
     %{portfolio: %{id: id}} = base_world()
-
-    patched = fn id, weight ->
-      patch_json(conn, "/api/v1/portfolios/#{id}", %{
-        "portfolio" => %{"cash_target_weight" => weight}
-      })
-    end
+    path = &"/api/v1/portfolios/#{&1}"
+    weighing = &%{"portfolio" => %{"cash_target_weight" => &1}}
 
     assert %{"data" => %{"id" => ^id, "cash_target_weight" => "0.05"}} =
-             id |> patched.("0.05") |> json_response(200)
+             :patch |> api_request(path.(id), weighing.("0.05")) |> json_response(200)
 
     for weight <- ["2", "not-a-number"] do
-      errors = id |> patched.(weight) |> json_response(422) |> Map.fetch!("errors")
-      assert Map.keys(errors) == ["cash_target_weight"], weight
+      errors = api_refused!(:patch, path.(id), weighing.(weight))
+      assert {weight, Map.keys(errors)} == {weight, ["cash_target_weight"]}
     end
 
-    for unknown <- ["999999", "not-an-id"],
-        do:
-          assert(
-            unknown |> patched.("0.05") |> json_response(404) ==
-              %{"errors" => %{"detail" => "not found"}},
-            unknown
-          )
+    for unknown <- ["999999", "not-an-id"] do
+      conn = api_request(:patch, path.(unknown), weighing.("0.05"))
+      assert json_response(conn, 404) == %{"errors" => %{"detail" => "not found"}}, unknown
+    end
   end
 end
