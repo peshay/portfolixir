@@ -229,6 +229,8 @@ defmodule PortfolixirWeb.Browser.ControlBarTest do
   #   way to the phone's filter sheet at 390 px; the other six are drawn at
   #   both. At neither width does a page with a bar scroll sideways, in either
   #   font.
+  # - Prognosen draws its calls and its groups as tables at 1200 px and as
+  #   two-line rows at 390 px, one of the two.
   # - A `.control-bar` the walk never sees at any width fails it: a gate
   #   that measured nothing checks nothing.
   # - PR 2's closing act: the sweep also measures at 1680 and 1920 px, on
