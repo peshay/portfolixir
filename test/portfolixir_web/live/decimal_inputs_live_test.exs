@@ -108,7 +108,8 @@ defmodule PortfolixirWeb.DecimalInputsLiveTest do
   #
   # Acceptance criteria:
   # - A stored amount opens with at least two places and keeps any further
-  #   ones; one the typed rate gives has two.
+  #   ones; one a changed quantity or a typed rate gives has two (a quantity
+  #   moves it since ADR-0053's third amendment, #1698).
   # - Saved unchanged, the booking keeps its settlement amount.
   test "an edited settlement amount keeps one form", %{conn: conn} do
     world = base_world()
@@ -124,7 +125,7 @@ defmodule PortfolixirWeb.DecimalInputsLiveTest do
     assert input(view, :settlement_amount) == "1664,40"
 
     change(view, :quantity, "41")
-    assert input(view, :settlement_amount) == "1664,40"
+    assert input(view, :settlement_amount) == "1706,01"
 
     view |> change(:quantity, "40") |> change(:settlement_fx_rate, "0,9")
     assert input(view, :settlement_amount) == "1638,00"

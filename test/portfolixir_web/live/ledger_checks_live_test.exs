@@ -81,21 +81,32 @@ defmodule PortfolixirWeb.LedgerChecksLiveTest do
   # A buy stored before ADR-0053's amendment of 2026-11-02 (an old edit),
   # inserted below the ledger as R2's own tests store one: #1371's example,
   # 10 × 81.00 + 5.00 + 1.00 = 816.00 against a stored cash of 806.00.
-  defp insert_edited_trade!(world, security, date, gross_amount) do
-    insert_below_ledger!(%Transaction{
+  # `fields` overwrite its figures.
+  defp insert_edited_trade!(world, security, date, gross_amount, fields \\ %{}) do
+    figures =
+      Map.merge(
+        %{
+          quantity: "10",
+          price: "81.00",
+          fees: "5.00",
+          taxes: "1.00",
+          currency_code: "EUR",
+          gross_amount: gross_amount
+        },
+        fields
+      )
+
+    %Transaction{
       portfolio_id: world.portfolio.id,
       securities_account_id: world.depot.id,
       cash_account_id: world.cash.id,
       security_id: security.id,
       type: "buy",
-      date: date,
-      quantity: Decimal.new("10"),
-      price: Decimal.new("81.00"),
-      fees: Decimal.new("5.00"),
-      taxes: Decimal.new("1.00"),
-      currency_code: "EUR",
-      gross_amount: Decimal.new(gross_amount)
-    })
+      date: date
+    }
+    |> Ecto.Changeset.cast(figures, Map.keys(figures))
+    |> Ecto.Changeset.apply_changes()
+    |> insert_below_ledger!()
   end
 
   # A USD buy on a EUR account with its rate and neither amount, the shape
@@ -237,12 +248,67 @@ defmodule PortfolixirWeb.LedgerChecksLiveTest do
     {:ok, history, _html} = live(conn, "/transactions?dq=cash_mismatch")
 
     assert text(history, "#transaction-dq-note-text") =~
-             "Filtered: 1 buy or sell whose cash misses its quantity × price, fees and taxes — " <>
-               "so the cash balance and the cost read different amounts. State the cash in " <>
+             "Filtered: 1 buy or sell whose amount misses its quantity × price, fees and taxes — " <>
+               "so the cash balance and the cost read different amounts. State the amount in " <>
                "the booking form (Edit)"
 
     assert text(history, ~s(tr[data-transaction="#{edited.id}"] [data-role="dq-figure"])) ==
              "from its figures: 816.00"
+  end
+
+  # User story (ADR-0053, third amendment of 2026-12-24; #1698):
+  # As the operator reading the Overview,
+  # I want a trade in dollars whose security amount misses its quantity ×
+  # price on the same finding, with the dollars its figures give,
+  # so that five shares settled as ten are one click from their correction.
+  #
+  # Acceptance criteria:
+  # - The buy of 5 at 200.00 USD beside 2,000.00 USD is counted and shown;
+  #   its second line reads „Abrechnungsbetrag aus den Zahlen: 1.000,00 USD“.
+  # - A trade whose cash and security amount both miss names both.
+  # - A trade in dollars that stores its euros and its rate names the euros
+  #   its figures give at that rate (point 3, #1700).
+  test "a security amount that misses its figures is on the cash finding", %{conn: conn} do
+    world = base_world(name: "Dollar Checks", cash_name: "DC Cash", depot_name: "DC Depot")
+    usd = create_security!(name: "Dollar Checks Inc.", ticker: "DCI", currency: "USD")
+    eur = create_security!(name: "Euro Checks AG", ticker: "ECA", currency: "EUR")
+
+    both = insert_edited_trade!(world, eur, ~D[2026-04-15], "806.00", %{security_amount: "800"})
+
+    halved =
+      insert_edited_trade!(world, usd, ~D[2026-04-16], "1818.18", %{
+        quantity: "5",
+        price: "200.00",
+        fees: "0",
+        taxes: "0",
+        settlement_amount: "1818.18",
+        security_amount: "2000.00",
+        currency_code: "USD"
+      })
+
+    at_rate =
+      insert_edited_trade!(world, usd, ~D[2026-04-17], "1818.18", %{
+        quantity: "5",
+        price: "200.00",
+        fees: "0",
+        taxes: "0",
+        settlement_fx_rate: "0.90909",
+        currency_code: "USD"
+      })
+
+    view = overview(conn)
+
+    assert text(view, ~s(#dashboard-dq-line a[data-role="dq-cash-mismatch"])) ==
+             "3 bookings whose amount misses their quantity × price, fees and taxes"
+
+    figure = &~s(tr[data-transaction="#{&1.id}"] [data-role="dq-figure"])
+    {:ok, history, _html} = live(german(conn), "/transactions?dq=cash_mismatch")
+    assert text(history, figure.(halved)) == "Abrechnungsbetrag aus den Zahlen: 1.000,00 USD"
+
+    assert text(history, figure.(both)) ==
+             "aus den Zahlen: 816,00 · Abrechnungsbetrag aus den Zahlen: 810,00 EUR"
+
+    assert text(history, figure.(at_rate)) == "aus den Zahlen: 909,09 EUR"
   end
 
   # User story (Sprint 23 V1; #1290, H35, T-19):

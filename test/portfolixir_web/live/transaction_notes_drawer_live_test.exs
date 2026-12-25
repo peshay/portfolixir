@@ -68,7 +68,9 @@ defmodule PortfolixirWeb.TransactionNotesDrawerLiveTest do
   #   facts and no other, every one in a disabled control.
   # - A cash kind stored in another currency than its account's, with its
   #   rate, is such a booking: a corrected amount would stand beside a stale
-  #   rate. Its amount and taxes are in the account's currency.
+  #   rate. Its amount and taxes are in the account's currency. So is one that
+  #   stores an amount in its security's currency (#1699), which the cash form
+  #   does not show.
   # - A figure reads with the digits it was stored with, at least two places.
   test "each kind the drawer does not book shows the facts it stores, fixed",
        %{conn: conn, world: world, savings: savings, security: security} = context do
@@ -82,6 +84,13 @@ defmodule PortfolixirWeb.TransactionNotesDrawerLiveTest do
     dividend_figures = [taxes: "8.61", settlement_amount: "39.00"] ++ dollars
     dividend = book_cash!(world, "dividend", "48.75", ~D[2026-09-26], dividend_figures)
     fee = book_cash!(world, "fee", "4.90", ~D[2026-09-27], dollars)
+
+    beside_dollars =
+      book_cash!(world, "dividend", "40.00", ~D[2026-09-28],
+        security_id: security.id,
+        security_amount: "50.00"
+      )
+
     balance = stated_balance!(world.cash, "900", ~D[2026-09-30])
     named = {"Security", "Nordwind Industrie AG (NWI)"}
 
@@ -144,6 +153,15 @@ defmodule PortfolixirWeb.TransactionNotesDrawerLiveTest do
              {"Cash account", "Girokonto"},
              {"Amount (EUR)", "48.75"},
              {"Taxes (EUR)", "8.61"}
+           ]},
+          {"a dividend with an amount in its security's currency", beside_dollars,
+           [
+             {"Type", "Dividend"},
+             {"Date", "2026-09-28"},
+             named,
+             {"Cash account", "Girokonto"},
+             {"Amount (EUR)", "40.00"},
+             {"Taxes (EUR)", "0.00"}
            ]},
           {"a fee in another currency", fee,
            [
