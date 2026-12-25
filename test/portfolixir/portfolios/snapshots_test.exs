@@ -2,7 +2,7 @@ defmodule Portfolixir.Portfolios.SnapshotsTest do
   use Portfolixir.DataCase, async: true
 
   import Portfolixir.DatabaseProbe, only: [deletes_since: 1, entries_since: 1, journal_mark: 0]
-  import Portfolixir.WorldFixtures, only: [view!: 2]
+  import Portfolixir.WorldFixtures, only: [day: 1, view!: 2]
 
   alias Portfolixir.Actor
   alias Portfolixir.Buckets
@@ -55,7 +55,8 @@ defmodule Portfolixir.Portfolios.SnapshotsTest do
   end
 
   # Acceptance criteria:
-  # - The as-of date must not lie in the future.
+  # - The as-of date must not lie in the future: the day is the caller's
+  #   `today:`, and the clock's without one.
   # - Names are unique per view scope.
   test "a day ahead and a second one of the name in its scope are refused" do
     today = ~D[2026-07-02]
@@ -73,6 +74,10 @@ defmodule Portfolixir.Portfolios.SnapshotsTest do
 
     assert {:ok, _} = create(%{name: "Ahead", as_of: today}, today: today)
     assert {:ok, _} = create(%{name: "Twice", as_of: today, view_id: view.id}, today: today)
+
+    assert {:error, changeset} = create(%{name: "By the clock", as_of: day(1)})
+    assert errors_on(changeset) == %{as_of: ["must not lie in the future"]}
+    assert {:ok, _} = create(%{name: "By the clock", as_of: day(0)})
   end
 
   # Acceptance criteria:
