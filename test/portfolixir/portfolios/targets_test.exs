@@ -491,22 +491,55 @@ defmodule Portfolixir.Portfolios.TargetsTest do
   # I want the cash target to be the view's,
   # so that each view carries its own coherent cash steering (ADR-0020;
   # ADR-0027, note of 2026-12-05).
+  #
+  # Acceptance criteria:
+  # - One is set, read and cleared for the whole portfolio or for one view;
+  #   the other scope keeps its own.
   test "each view has a cash target of its own beside the whole portfolio's", world do
     %{portfolio: portfolio} = world
     view = view!("Stocks", :all)
-    set_cash = &Targets.set_cash_target(owner(), portfolio.id, &1, &2)
 
+    # The whole portfolio's cash target, the view's.
     read = fn ->
       {digits(Targets.get_cash_target(portfolio.id)),
        digits(Targets.get_cash_target(portfolio.id, view: view))}
     end
 
-    assert set_cash.(Decimal.new("0.05"), []) == :ok
-    assert read.() == {"0.05", nil}
-    assert set_cash.(Decimal.new("0.1"), view: view.id) == :ok
-    assert read.() == {"0.05", "0.1"}
-    assert set_cash.(nil, []) == :ok
-    assert read.() == {nil, "0.1"}
+    for {step, weight, opts, both} <- [
+          {"the whole portfolio's set", "0.05", [], {"0.05", nil}},
+          {"the view's set", "0.1", [view: view.id], {"0.05", "0.1"}},
+          {"the view's cleared", nil, [view: view], {"0.05", nil}},
+          {"the view's set again", "0.2", [view: view], {"0.05", "0.2"}},
+          {"the whole portfolio's cleared", nil, [], {nil, "0.2"}}
+        ] do
+      weight = weight && Decimal.new(weight)
+      written = Targets.set_cash_target(owner(), portfolio.id, weight, opts)
+      assert {step, written, read.()} == {step, :ok, both}
+    end
+  end
+
+  # User story (Sprint 37 L1, R-136):
+  # As a maintainer of the targets context,
+  # I want the cash target's read and write to take a view and nothing else,
+  # so that no caller can store or read a cash target on a plan version.
+  #
+  # Acceptance criteria:
+  # - `plan:` and `classification_id:` are refused on both functions.
+  test "the cash target is addressed by its view only", world do
+    %{portfolio: portfolio, tree: tree, core: core} = world
+    assert {:ok, [_]} = set(world, [entry(core, "0.6")])
+    [plan] = Targets.list_plans(portfolio.id)
+
+    for opts <- [[plan: plan.id], [classification_id: tree.id]] do
+      assert_raise ArgumentError, fn ->
+        Targets.set_cash_target(owner(), portfolio.id, Decimal.new("0.1"), opts)
+      end
+
+      assert_raise ArgumentError, fn -> Targets.get_cash_target(portfolio.id, opts) end
+    end
+
+    assert Targets.list_plans(portfolio.id) == [plan]
+    assert {plan.cash_target_weight, Targets.get_cash_target(portfolio.id)} == {nil, nil}
   end
 
   # Acceptance criteria:

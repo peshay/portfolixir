@@ -32,7 +32,7 @@ defmodule PortfolixirWeb.ApiV1TargetsTest do
   alias Portfolixir.Portfolios.Targets
   alias Portfolixir.Repo
 
-  # No row has it: the ids start at 1.
+  # No row has it: it lies far above any id a test database reaches.
   @unknown 999_999_999
 
   # A tree with two categories and a security filed under the first, for a
@@ -133,9 +133,13 @@ defmodule PortfolixirWeb.ApiV1TargetsTest do
     of_portfolio = [[json.(core, "0.4"), json.(europe, "1")], [json.(core, "0.4")]]
     assert lists.() == of_portfolio ++ [[json.(core, "0.9")]]
 
-    delete = "#{targets}/#{core.id}?view=#{view.id}"
-    assert answer(api_request(:delete, delete)) == {200, %{"data" => %{"deleted" => 1}}}
-    assert lists.() == of_portfolio ++ [[]]
+    for {query, left} <- [
+          {"?view=#{view.id}", of_portfolio ++ [[]]},
+          {"", [[json.(europe, "1")], [], []]}
+        ] do
+      deleted = answer(api_request(:delete, "#{targets}/#{core.id}#{query}"))
+      assert {query, deleted, lists.()} == {query, {200, %{"data" => %{"deleted" => 1}}}, left}
+    end
   end
 
   # User story (E25 S4, #889; #481; #1143, #945's API half):
@@ -679,7 +683,8 @@ defmodule PortfolixirWeb.ApiV1TargetsTest do
   #   answers 422 on `cash_target_weight`, beside the row "cash", and leaves
   #   the target as stored, the Gesamt scope's and a view's. So does a weight
   #   out of range or finer than 6 decimal places.
-  # - `null` clears the target, and so does a blank text; both answer null.
+  # - `null` clears the target, and so does a blank text; both answer null,
+  #   and the other scope keeps its own.
   # - A weight answers as GET reads it, not as it was spelled.
   # - A clear where nothing is stored stores nothing, in either spelling.
   test "a cash-target write without its weight is refused and keeps the stored target", world do
@@ -707,27 +712,32 @@ defmodule PortfolixirWeb.ApiV1TargetsTest do
 
   test "a cash-target write answers the stored target, and a clear stores no empty one", world do
     path = url(world, "cash_target")
-    read = fn -> api_data(path)["cash_target_weight"] end
+    whole = %{}
+    view = %{"view" => view!("Stocks", :all).id}
 
-    put_weight = fn weight ->
+    # The whole portfolio's cash target, the view's.
+    read = fn -> for scope <- [whole, view], do: api_data(path, scope)["cash_target_weight"] end
+
+    put_weight = fn scope, weight ->
       {200, %{"data" => data}} =
-        answer(api_request(:put, path, %{"cash_target_weight" => weight}))
+        answer(api_request(:put, path, Map.put(scope, "cash_target_weight", weight)))
 
       Map.fetch!(data, "cash_target_weight")
     end
 
-    for clear <- [nil, "", " "] do
-      assert {clear, put_weight.(clear)} == {clear, nil}
-      assert {clear, Repo.aggregate(TargetPlan, :count)} == {clear, 0}
+    for scope <- [whole, view], clear <- [nil, "", " "] do
+      assert {scope, clear, put_weight.(scope, clear)} == {scope, clear, nil}
+      assert {scope, clear, Repo.aggregate(TargetPlan, :count)} == {scope, clear, 0}
     end
 
     for {sent, stored} <- [{"0.10", "0.1"}, {"1.5e-1", "0.15"}, {"+.25", "0.25"}] do
-      assert {sent, put_weight.(sent), read.()} == {sent, stored, stored}
+      assert {sent, put_weight.(whole, sent), read.()} == {sent, stored, [stored, nil]}
     end
 
-    for clear <- [nil, "", " "] do
-      assert put_weight.("0.15") == "0.15"
-      assert {clear, put_weight.(clear), read.()} == {clear, nil, nil}
+    for {scope, left} <- [{whole, [nil, "0.2"]}, {view, ["0.15", nil]}],
+        clear <- [nil, "", " "] do
+      assert {put_weight.(whole, "0.15"), put_weight.(view, "0.2")} == {"0.15", "0.2"}
+      assert {scope, clear, put_weight.(scope, clear), read.()} == {scope, clear, nil, left}
     end
   end
 

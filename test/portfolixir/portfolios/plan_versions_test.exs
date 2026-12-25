@@ -70,29 +70,6 @@ defmodule Portfolixir.Portfolios.PlanVersionsTest do
         do: {target.category_id, digits(target.target_weight)}
   end
 
-  # User story (Sprint 37 L1, R-136):
-  # As a maintainer of the targets context,
-  # I want the cash target's read and write to take a view and nothing else,
-  # so that no caller can store or read a cash target on a plan version.
-  #
-  # Acceptance criteria:
-  # - `plan:` and `classification_id:` are refused on both functions.
-  test "the cash target is addressed by its view only", world do
-    %{portfolio: portfolio, tree: tree} = world
-    plan = plan!(world, "0.6")
-
-    for opts <- [[plan: plan.id], [classification_id: tree.id]] do
-      assert_raise ArgumentError, fn ->
-        Targets.set_cash_target(owner(), portfolio.id, Decimal.new("0.1"), opts)
-      end
-
-      assert_raise ArgumentError, fn -> Targets.get_cash_target(portfolio.id, opts) end
-    end
-
-    assert Targets.list_plans(portfolio.id) == [plan]
-    assert {plan.cash_target_weight, Targets.get_cash_target(portfolio.id)} == {nil, nil}
-  end
-
   # User story (Sprint 37 L1, R-136; ADR-0027, note of 2026-12-05):
   # As the operator or an agent who duplicates a plan to edit it,
   # I want the copy to carry the target weights and no cash target,
