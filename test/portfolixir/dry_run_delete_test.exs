@@ -13,7 +13,14 @@ defmodule Portfolixir.DryRunDeleteTest do
   import Portfolixir.DatabaseProbe, only: [deletes_since: 1, fingerprint: 0, journal_mark: 0]
 
   import Portfolixir.WorldFixtures,
-    only: [category!: 2, policy_rule!: 3, policy_rule!: 4, tree!: 1, view!: 2]
+    only: [
+      category!: 2,
+      policy_rule!: 3,
+      policy_rule!: 4,
+      put_targets!: 2,
+      tree!: 1,
+      view!: 2
+    ]
 
   alias Portfolixir.Actor
   alias Portfolixir.Buckets
@@ -234,7 +241,9 @@ defmodule Portfolixir.DryRunDeleteTest do
   # so that the dry run never promises a delete that would not happen.
   #
   # Acceptance criteria:
-  # - A built-in classification's dry run answers {:error, :builtin_locked}.
+  # - A built-in classification's dry run answers {:error, :builtin_locked},
+  #   and so does the one of a category of it, which keeps the target filed
+  #   under it.
   # - A classification, a category and a view a policy rule reads answer
   #   {:error, {:policy_rules, rules}} with the rules the real delete names.
   # - A view deleted meanwhile answers {:error, :not_found}, as the real
@@ -244,6 +253,8 @@ defmodule Portfolixir.DryRunDeleteTest do
     t = cascade_world!()
     Classifications.ensure_builtins()
     asset = Classifications.get_classification_by_key("asset_class")
+    euro = Repo.get_by!(Category, key: "EUR")
+    put_targets!(t, [{euro, "0.4"}])
 
     category_rule =
       policy_rule!(t, "Growth income in band", %{
@@ -283,13 +294,14 @@ defmodule Portfolixir.DryRunDeleteTest do
 
     for {name, {dry_run, delete}, record, refusal} <- [
           {"a built-in tree", classification, asset, :builtin_locked},
+          {"a category of a built-in tree", category, euro, :builtin_locked},
           {"a tree a rule reads", classification, t.tree, {:policy_rules, [category_rule.id]}},
           {"a category a rule reads below it", category, t.root,
            {:policy_rules, [category_rule.id]}},
           {"a view a rule reads", view, t.view, {:policy_rules, [view_rule.id]}},
           {"a view deleted meanwhile", view, gone, :not_found}
         ] do
-      assert {:error, answered} = dry_run.(owner(), record)
+      assert {^name, {:error, answered}} = {name, dry_run.(owner(), record)}
       assert {name, rule_ids(answered)} == {name, refusal}
       assert {name, delete.(owner(), record)} == {name, {:error, answered}}
     end
