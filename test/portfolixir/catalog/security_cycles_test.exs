@@ -1,42 +1,38 @@
 defmodule Portfolixir.Catalog.SecurityCyclesTest do
-  # ADR-0060 §1, §9, §12 (Sprint 29 H4, FR-58): the cycles read's shell —
-  # the security's split-adjusted closes in its own currency, its confirmed
-  # halving events, and the computation basis in the payload.
+  # ADR-0060 §1, §9 to §12 (FR-58): the cycles read of one security — its
+  # split-adjusted closes in its own currency, its confirmed halving events,
+  # its chain's source and the computation basis in the payload. The rules of
+  # the windows, the intervals and the band are varied in
+  # engines/cycles_test.exs and cycles_projection_test.exs.
   #
-  # Risk tier: analytics. The security, its halvings (heights k × Litecoin's
-  # registered interval, written by hand as a chain without a source allows)
-  # and its closes are synthetic. Every expected figure was recomputed
-  # independently with Python's `decimal` module at precision 34 (Elixir
-  # Decimal's default context) and ROUND_HALF_UP at scale 6: the stored raw closes, the closes dated before
-  # the split's effective date divided by its ratio of 2, the maximum
-  # drawdown by brute force over every pair with the tie rules, the days as
-  # calendar days. The recomputation is quoted as "py:".
+  # The security, its halvings (heights k × Litecoin's registered interval,
+  # written by hand as a chain without a source allows) and its closes are
+  # synthetic. Every expected figure was recomputed independently with
+  # Python's `decimal` module at precision 34 (Elixir Decimal's default
+  # context) and ROUND_HALF_UP at scale 6: the stored raw closes, the closes
+  # dated before the split's effective date divided by its ratio of 2, the
+  # maximum drawdown by brute force over every pair with the tie rules, the
+  # days as calendar days. The recomputation is quoted as "py:".
   use Portfolixir.DataCase, async: true
 
-  import Portfolixir.WorldFixtures, only: [base_world: 1, buy!: 3, create_security!: 1]
+  import Portfolixir.Assertions, only: [assert_decimal_text: 2]
+
+  import Portfolixir.CycleFixtures,
+    only: [chain_coin!: 1, chain_state!: 2, synthetic_cycle_coin!: 1]
+
+  import Portfolixir.WorldFixtures, only: [base_world: 1, buy!: 3, put_quotes!: 2, split!: 3]
 
   alias Portfolixir.Actor
-  alias Portfolixir.Catalog
-  alias Portfolixir.Catalog.Quotes
   alias Portfolixir.Catalog.SecurityCycles
   alias Portfolixir.Derived.Registry
   alias Portfolixir.Knowledge.Events
-  alias Portfolixir.Ledger.Splits
 
   @interval 840_000
-
-  defp agent, do: Actor.api_token_rw("synthetic-agent")
-
-  defp bound_security!(name) do
-    security = create_security!(name: name, ticker: nil, asset_class: "crypto")
-    {:ok, bound} = Catalog.update_security(agent(), security, %{halving_chain: :litecoin})
-    bound
-  end
 
   defp halving!(security, k, date, attrs \\ %{}) do
     {:ok, event} =
       Events.create_event(
-        agent(),
+        Actor.api_token_rw("synthetic-agent"),
         Map.merge(
           %{
             "security_id" => security.id,
@@ -54,35 +50,24 @@ defmodule Portfolixir.Catalog.SecurityCyclesTest do
     event
   end
 
-  defp closes!(security, rows) do
-    rows =
-      Enum.map(rows, fn {date, close} ->
-        %{date: date, close: Decimal.new(close), source: "manual"}
-      end)
-
-    {:ok, _count} = Quotes.upsert_many(security.id, rows)
-    :ok
-  end
-
-  defp assert_dec(actual, expected), do: assert(Decimal.to_string(actual, :normal) == expected)
-
   defp point(%{date: date, close: close}),
     do: {date, Decimal.to_string(Decimal.normalize(close), :normal)}
+
+  defp range(nil), do: nil
+  defp range(%{from: %Date{} = from, to: to}), do: {from, to}
+
+  defp range(%{from: from, to: to}),
+    do: {Decimal.to_string(from, :normal), Decimal.to_string(to, :normal)}
+
+  defp part(event, relation), do: Enum.find(event.parts, &(&1.relation == relation))
 
   # Three confirmed halvings and an unconfirmed one, a 2:1 split inside the
   # second window, stored raw closes (before 2021-05-01 in the unsplit unit).
   defp synthetic_coin! do
-    security = bound_security!("Synthetic Coin")
-    world = base_world(name: "Cycle World", cash_name: "CW Cash", depot_name: "CW Depot")
-    buy!(world, security, quantity: "2", price: "100", date: ~D[2021-02-01])
-
-    {:ok, _txs} =
-      Splits.book_split(Actor.owner_ui(), %{
-        security_id: security.id,
-        date: ~D[2021-05-01],
-        ratio_numerator: 2,
-        ratio_denominator: 1
-      })
+    security = chain_coin!(:litecoin)
+    world = base_world(name: "Cycle World", currency: "USD")
+    buy!(world, security, quantity: "2", price: "100", date: ~D[2021-02-01], currency: "USD")
+    split!(security, ~D[2021-05-01], {2, 1})
 
     halving!(security, 1, ~D[2020-01-10])
     halving!(security, 2, ~D[2021-01-10])
@@ -96,7 +81,7 @@ defmodule Portfolixir.Catalog.SecurityCyclesTest do
     })
 
     # Stored raw closes; before 2021-05-01 in the unsplit unit.
-    closes!(security, [
+    put_quotes!(security, [
       {~D[2020-01-10], "100"},
       {~D[2020-04-01], "400"},
       {~D[2020-07-01], "100"},
@@ -117,11 +102,13 @@ defmodule Portfolixir.Catalog.SecurityCyclesTest do
     security
   end
 
-  # User story (ADR-0060 §1, §9; plan row H4):
+  # User story (ADR-0060 §1, §4 to §9, §11):
   # As the operator's agent reading a bound security's halving cycles,
   # I want them computed over its split-adjusted closes in its own currency
-  # and its confirmed halvings, with the computation basis in the answer,
-  # so that a split is never read as a fall and every figure can be checked.
+  # and its confirmed halvings, with the next low's and the next top's analog
+  # band and the computation basis in the same answer,
+  # so that a split is never read as a fall, every figure can be checked and
+  # the projection says that it is not a forecast.
   #
   # Acceptance criteria:
   # - Three confirmed halvings give two closed windows and an open one; the
@@ -134,13 +121,23 @@ defmodule Portfolixir.Catalog.SecurityCyclesTest do
   #   positive closes, first and last close, gaps), the halvings, the rules
   #   (`halving_to_halving_v1`, `max_drawdown_v1` with its ties,
   #   `anchor_threshold` "0.20", the 7-day rule) and the counts.
-  test "reads the cycles over the split-adjusted closes and the confirmed halvings, with the basis" do
+  # - The open top 900 of 2022-06-01 is anchored: the next low is top → low
+  #   alone (low → low has one observation), 2022-08-02..2022-08-31,
+  #   450..636.3963, missed by the last close; the next top is the hull of
+  #   halving → top and top → top, 2023-03-28..2023-08-31, 1627.6068..1800,
+  #   open, one price relation. `projection.kind` "analog_band",
+  #   `not_a_forecast: true`.
+  # - The basis states the projection's time and price rules with the log step
+  #   and its fallback, the minimum data, the hull and agree, the states, the
+  #   cones, the float island, and what is not computed (no point, no fit, no
+  #   past cycle's band, no as_of).
+  test "reads the cycles and the band over the split-adjusted closes, with the basis" do
     security = synthetic_coin!()
 
     assert {:ok, payload} = SecurityCycles.for_security(security.id)
 
     assert payload.security_id == security.id
-    assert payload.currency_code == "EUR"
+    assert payload.currency_code == "USD"
     assert payload.chain == "litecoin"
     assert payload.reason == nil
 
@@ -173,20 +170,20 @@ defmodule Portfolixir.Catalog.SecurityCyclesTest do
     # py: adjusted 2020 → top 2020-04-01 200, low 2020-07-01 50, -0.75.
     assert point(first.top) == {~D[2020-04-01], "200"}
     assert point(first.low) == {~D[2020-07-01], "50"}
-    assert_dec(first.max_drawdown, "-0.750000")
+    assert_decimal_text(first.max_drawdown, "-0.750000")
 
     # py: raw 2021 → top 2021-04-30 600, -0.625; adjusted → top 2021-07-01
     # 450, low 2021-09-01 225, -0.5.
     assert point(second.top) == {~D[2021-07-01], "450"}
     assert point(second.low) == {~D[2021-09-01], "225"}
-    assert_dec(second.max_drawdown, "-0.500000")
+    assert_decimal_text(second.max_drawdown, "-0.500000")
 
     # py: open 2022 → top 2022-06-01 900, low so far 2022-09-01 700,
     # -0.222222, 700 <= 0.80 × 900 → anchored.
     assert point(open.top) == {~D[2022-06-01], "900"}
     assert open.top.anchor
     assert point(open.low_so_far) == {~D[2022-09-01], "700"}
-    assert_dec(open.max_drawdown, "-0.222222")
+    assert_decimal_text(open.max_drawdown, "-0.222222")
 
     i = payload.intervals
     # py: halving_to_top [82, 172, 142]; top_to_low [(91, -0.75), (62, -0.5)];
@@ -211,7 +208,7 @@ defmodule Portfolixir.Catalog.SecurityCyclesTest do
 
     basis = payload.computation_basis
     assert basis.series.security_id == security.id
-    assert basis.series.currency_code == "EUR"
+    assert basis.series.currency_code == "USD"
     assert basis.series.display_basis == "split_adjusted"
     assert basis.series.first_close == ~D[2020-01-10]
     assert basis.series.last_close == ~D[2022-11-01]
@@ -223,87 +220,13 @@ defmodule Portfolixir.Catalog.SecurityCyclesTest do
     assert basis.extremes == "max_drawdown_v1"
     assert basis.extremes_rule =~ "latest"
     assert basis.extremes_rule =~ "earliest"
-    assert_dec(basis.anchor_threshold, "0.20")
+    assert_decimal_text(basis.anchor_threshold, "0.20")
     assert basis.anchor_rule =~ "final"
     assert basis.partial_days == 7
     assert basis.counts == %{cycles_complete: 2, cycles_partial: 0, cycle_open: true}
     assert basis.intervals =~ "calendar days"
     assert basis.ladder =~ "(b)"
-  end
 
-  # User story (ADR-0060 §1):
-  # As the agent asking for a security's cycles,
-  # I want a reason where there are none,
-  # so that an empty answer is never mistaken for "no cycle happened".
-  #
-  # Acceptance criteria:
-  # - An unbound security answers `cycles: []` with `no_halving_chain`.
-  # - A bound security with one confirmed halving (and an unconfirmed one)
-  #   answers `too_few_halvings`.
-  # - Two confirmed halvings but no close on or after the first answers
-  #   `no_closes`.
-  # - An unknown or malformed id is `{:error, :not_found}`.
-  test "no halving chain, too few halvings, no closes, not found" do
-    unbound = create_security!(name: "Unbound Coin", ticker: nil, asset_class: "crypto")
-
-    assert {:ok, %{cycles: [], intervals: nil, reason: :no_halving_chain}} =
-             SecurityCycles.for_security(unbound.id)
-
-    few = bound_security!("Few Coin")
-    halving!(few, 1, ~D[2020-01-10])
-    halving!(few, 2, ~D[2024-01-10], %{"confirmed" => false})
-    closes!(few, [{~D[2020-02-01], "10"}])
-
-    assert {:ok, %{cycles: [], reason: :too_few_halvings} = payload} =
-             SecurityCycles.for_security(few.id)
-
-    assert length(payload.halvings) == 2
-    assert payload.computation_basis.window == "halving_to_halving_v1"
-
-    early = bound_security!("Early Coin")
-    halving!(early, 1, ~D[2020-01-10])
-    halving!(early, 2, ~D[2021-01-10])
-    closes!(early, [{~D[2019-06-01], "10"}, {~D[2020-01-09], "12"}])
-
-    assert {:ok, %{cycles: [], reason: :no_closes}} = SecurityCycles.for_security(early.id)
-    assert {:ok, %{reason: :no_closes}} = SecurityCycles.for_security(Integer.to_string(early.id))
-
-    assert SecurityCycles.for_security(-1) == {:error, :not_found}
-    assert SecurityCycles.for_security("12x") == {:error, :not_found}
-  end
-
-  # --- Sprint 29 H5 begin ---
-
-  defp range(nil), do: nil
-  defp range(%{from: %Date{} = from, to: to}), do: {from, to}
-
-  defp range(%{from: from, to: to}),
-    do: {Decimal.to_string(from, :normal), Decimal.to_string(to, :normal)}
-
-  defp part(event, relation), do: Enum.find(event.parts, &(&1.relation == relation))
-
-  # User story (ADR-0060 §4 to §9, §11; plan row H5):
-  # As the operator's agent reading a bound security's cycles,
-  # I want the next low's and the next top's analog band in the same read,
-  # with its parts, n, both ends, its state and its computation basis,
-  # so that the projection reproduces from the stored closes and says that
-  # it is not a forecast.
-  #
-  # Acceptance criteria:
-  # - Over H4's split-adjusted Synthetic Coin (open top 900 on 2022-06-01,
-  #   anchored): the next low is top → low alone (low → low has one
-  #   observation), 2022-08-02..2022-08-31, 450..636.3963, missed by the
-  #   last close; the next top is the hull of halving → top and top → top,
-  #   2023-03-28..2023-08-31, 1627.6068..1800, open, one price relation.
-  # - `projection.kind` "analog_band", `not_a_forecast: true`.
-  # - The basis states the time and price rules with the log step and its
-  #   fallback, the minimum data, the hull and agree, the states, the cones,
-  #   the float island, and what is not computed (no point, no fit, no
-  #   past cycle's band, no as_of).
-  test "the projection travels in the read, with its parts, states and basis" do
-    security = synthetic_coin!()
-
-    assert {:ok, payload} = SecurityCycles.for_security(security.id)
     projection = payload.projection
     assert {projection.kind, projection.not_a_forecast} == {:analog_band, true}
 
@@ -348,8 +271,7 @@ defmodule Portfolixir.Catalog.SecurityCyclesTest do
     assert basis.price_rule == "log_step_v1"
     assert basis.price_rule_text =~ "ln f₂ / ln f₁"
     assert basis.price_fallback =~ "no_log_step"
-    # The closing act's analytics lens on Lane H (finding 2): when low_to_top
-    # waits, and the step that rounds to 0, said as the engine does them.
+
     assert basis.events =~
              "low_not_final while the open window's top is anchored and its low is not final"
 
@@ -368,80 +290,111 @@ defmodule Portfolixir.Catalog.SecurityCyclesTest do
     assert payload.computation_basis.ladder =~ "analog band"
   end
 
-  # User story (ADR-0060 §8, §13 item 12; plan row H5):
-  # As the maintainer keeping level (d) out,
-  # I want the cycles read to refuse `as_of` and every other parameter,
-  # so that nobody can compute what a past cycle's band would have said from
-  # that cycle's data, and the API (H6) answers 422 naming the parameter.
+  # User story (ADR-0060 §1):
+  # As the agent asking for a security's cycles,
+  # I want a reason where there are none,
+  # so that an empty answer is never mistaken for "no cycle happened".
   #
   # Acceptance criteria:
-  # - `as_of`, as a query parameter or a keyword, is refused with
-  #   `{:error, {:invalid_params, %{"as_of" => [message]}}}`, the message
-  #   naming the replay; any other parameter is refused the same way.
-  # - The refusal comes before the lookup: an unknown id with `as_of` is
-  #   refused, not "not found".
-  # - Without parameters (an empty map or list) the read answers as before.
-  test "as_of and every other parameter are refused, naming them" do
-    security = synthetic_coin!()
+  # - An unbound security answers `no_halving_chain`; a bound one with one
+  #   confirmed halving (and an unconfirmed one) `too_few_halvings`; one with
+  #   two but no close on or after the first `no_closes`: no cycles, no
+  #   intervals, and the projection's header with no band, still marked as not
+  #   a forecast.
+  # - An unknown or malformed id is `{:error, :not_found}`.
+  # - The read is registered at `:none` under the security's own basis: it is
+  #   computed at every read, never stored (ADR-0060 §10, ADR-0039 §2).
+  test "a security without cycles says why, and is not a forecast" do
+    few = chain_coin!(:litecoin)
+    halving!(few, 1, ~D[2020-01-10])
+    halving!(few, 2, ~D[2024-01-10], %{"confirmed" => false})
+    put_quotes!(few, [{~D[2020-02-01], "10"}])
 
-    assert {:error, {:invalid_params, %{"as_of" => [message]}}} =
-             SecurityCycles.for_security(security.id, %{"as_of" => "2021-06-01"})
+    early = chain_coin!(:litecoin)
+    halving!(early, 1, ~D[2020-01-10])
+    halving!(early, 2, ~D[2021-01-10])
+    put_quotes!(early, [{~D[2019-06-01], "10"}, {~D[2020-01-09], "12"}])
 
-    assert message =~ "as_of"
-    assert message =~ "ADR-0060 §8"
+    for {reason, id, halvings} <- [
+          {:no_halving_chain, chain_coin!(nil).id, 0},
+          {:too_few_halvings, few.id, 2},
+          {:no_closes, early.id, 2},
+          {:no_closes, Integer.to_string(early.id), 2}
+        ] do
+      assert {:ok, payload} = SecurityCycles.for_security(id)
+      assert {payload.reason, payload.cycles, payload.intervals} == {reason, [], nil}
+      assert {reason, length(payload.halvings)} == {reason, halvings}
 
-    assert {:error, {:invalid_params, %{"as_of" => [_message]}}} =
-             SecurityCycles.for_security(security.id, as_of: ~D[2021-06-01])
+      assert payload.projection == %{
+               kind: :analog_band,
+               not_a_forecast: true,
+               next_low: nil,
+               next_top: nil,
+               cones: []
+             }
 
-    assert {:error, {:invalid_params, %{"as_of" => [_], "window" => [_]}}} =
-             SecurityCycles.for_security(-1, %{"as_of" => "2021-06-01", "window" => "1y"})
+      assert payload.computation_basis.projection.not_a_forecast, inspect(reason)
+      assert payload.computation_basis.window == "halving_to_halving_v1", inspect(reason)
+    end
 
-    assert {:ok, %{reason: nil}} = SecurityCycles.for_security(security.id, %{})
-    assert {:ok, %{reason: nil}} = SecurityCycles.for_security(security.id, [])
-  end
+    assert SecurityCycles.for_security(-1) == {:error, :not_found}
+    assert SecurityCycles.for_security("12x") == {:error, :not_found}
 
-  # User story (ADR-0060 §10, ADR-0039 §2; plan row H5):
-  # As the maintainer of the derived-value registry,
-  # I want the cycles read registered at lifetime `:none` under the
-  # security's own basis, as `security_metrics` is,
-  # so that it is computed at every read, never stored, and any later move
-  # off `:none` is a measured decision.
-  #
-  # Acceptance criteria:
-  # - `security_cycles` is registered, at `:none`, computation version 1.
-  # - Where the view does not exist the payload still carries the projection
-  #   header with `not_a_forecast: true` and no band.
-  test "registered at :none, and an empty view still says not a forecast" do
     assert Registry.registered?(:security_cycles)
     assert Registry.lifetime(:security_cycles) == :none
     assert Registry.computation_version!(:security_cycles) == 1
-
-    unbound = create_security!(name: "Unbound Band Coin", ticker: nil, asset_class: "crypto")
-    assert {:ok, payload} = SecurityCycles.for_security(unbound.id)
-
-    assert payload.projection == %{
-             kind: :analog_band,
-             not_a_forecast: true,
-             next_low: nil,
-             next_top: nil,
-             cones: []
-           }
-
-    assert payload.computation_basis.projection.not_a_forecast == true
   end
 
-  # --- Sprint 29 H5 end ---
+  # User story (ADR-0060 §8, §11, §13 item 12):
+  # As the maintainer keeping level (d) out,
+  # I want the cycles read to refuse `as_of` and every parameter it does not
+  # take,
+  # so that nobody can compute what a past cycle's band would have said from
+  # that cycle's data, and the API answers 422 naming the parameter.
+  #
+  # Acceptance criteria:
+  # - `as_of`, as a query parameter or a keyword, is refused naming the
+  #   replay, beside an accepted parameter too; any other parameter likewise.
+  # - `include` takes `aligned` only; any other value, a list or a map is
+  #   refused naming it.
+  # - The refusal comes before the lookup: an unknown id is refused, not "not
+  #   found"; without parameters (an empty map or list) the id is looked up.
+  test "the read refuses as_of and every other parameter, naming them" do
+    unknown_id = -1
 
-  # --- Sprint 29 H6 begin ---
-  # A point carries its days and its index alone (the closing act's order
-  # lens on Lane H: its date repeated the window's start + its days, some
-  # 40 % of the aligned payload); the date is read back from the start.
+    for {params, refused} <- [
+          {%{"as_of" => "2021-06-01"}, %{"as_of" => "ADR-0060 §8"}},
+          {[as_of: ~D[2021-06-01]], %{"as_of" => "ADR-0060 §8"}},
+          {%{"as_of" => "2021-06-01", "window" => "1y"},
+           %{"as_of" => "ADR-0060 §8", "window" => "takes only include=aligned"}},
+          {%{"as_of" => "x", "include" => "aligned"}, %{"as_of" => "ADR-0060 §8"}},
+          {%{"include" => "bands"}, %{"include" => "include takes aligned only"}},
+          {%{"include" => ""}, %{"include" => "include takes aligned only"}},
+          {%{"include" => ["aligned"]}, %{"include" => "include takes aligned only"}},
+          {%{"include" => %{"a" => "aligned"}}, %{"include" => "include takes aligned only"}}
+        ] do
+      assert {:error, {:invalid_params, errors}} = SecurityCycles.for_security(unknown_id, params)
+      assert {params, Map.keys(errors)} == {params, Map.keys(refused)}
+
+      for {name, words} <- refused do
+        assert [message] = errors[name]
+        assert message =~ words, inspect(params)
+      end
+    end
+
+    for none <- [%{}, []] do
+      assert SecurityCycles.for_security(unknown_id, none) == {:error, :not_found}
+    end
+  end
+
+  # A point carries its days and its index alone; its date is read back from
+  # the window's start.
   defp aligned_points(window),
     do: Enum.map(window.points, &{Date.add(window.start, &1.days), &1.days, dec(&1.index)})
 
   defp dec(decimal), do: Decimal.to_string(decimal, :normal)
 
-  # User story (ADR-0060 §11; plan row H6):
+  # User story (ADR-0060 §11):
   # As the operator's agent comparing the current cycle with the past ones,
   # I want, on request, each window's closes indexed to its halving day's
   # close with the days since the halving,
@@ -457,9 +410,6 @@ defmodule Portfolixir.Catalog.SecurityCyclesTest do
   #   days old), and every close inside the window as the calendar days
   #   since the halving and close / base at scale 6; no date, which the
   #   window's start and the days give.
-  # - A window without such a close is left out: no base, no points,
-  #   `reason: :no_halving_close`; a close after the halving day or 8 days
-  #   before it is no base.
   # - Over the split-adjusted Synthetic Coin the second window's base is
   #   2021-01-10's 80 (160 / 2) and its 2021-07-01 close of 450 is 5.625.
   # - The basis states the rule; the window kinds and the rest are as before.
@@ -513,58 +463,7 @@ defmodule Portfolixir.Catalog.SecurityCyclesTest do
     assert basis =~ "scale 6"
   end
 
-  test "a window without a close at most 7 days before its halving is left out" do
-    coin = bound_security!("Gappy Coin")
-    halving!(coin, 1, ~D[2020-01-10])
-    halving!(coin, 2, ~D[2021-01-10])
-    halving!(coin, 3, ~D[2022-01-10])
-
-    closes!(coin, [
-      {~D[2020-01-20], "10"},
-      {~D[2020-06-01], "20"},
-      {~D[2021-01-03], "30"},
-      {~D[2021-06-01], "60"},
-      {~D[2022-01-02], "40"},
-      {~D[2022-03-01], "80"}
-    ])
-
-    assert {:ok, %{aligned: [first, second, third]}} =
-             SecurityCycles.for_security(coin.id, %{"include" => "aligned"})
-
-    assert {first.reason, first.base, first.points} == {:no_halving_close, nil, []}
-    # py: 60 / 30 = 2, 40 / 30 = 1.333333…; 142 and 357 days after 2021-01-10.
-    assert {second.reason, second.base.date} == {nil, ~D[2021-01-03]}
-
-    assert aligned_points(second) == [
-             {~D[2021-06-01], 142, "2.000000"},
-             {~D[2022-01-02], 357, "1.333333"}
-           ]
-
-    assert {third.reason, third.points} == {:no_halving_close, []}
-  end
-
-  # User story (ADR-0060 §11; plan row H6): the API's include parameter.
-  #
-  # Acceptance criteria:
-  # - `include` takes `aligned` only; any other value, a list or a map is
-  #   refused naming include, and `as_of` beside it is still refused.
-  test "include takes aligned only" do
-    security = synthetic_coin!()
-
-    for value <- ["bands", "", ["aligned"], %{"a" => "aligned"}] do
-      assert {:error, {:invalid_params, %{"include" => [message]}}} =
-               SecurityCycles.for_security(security.id, %{"include" => value})
-
-      assert message =~ "aligned"
-    end
-
-    assert {:error, {:invalid_params, errors}} =
-             SecurityCycles.for_security(security.id, %{"include" => "aligned", "as_of" => "x"})
-
-    assert Map.keys(errors) == ["as_of"]
-  end
-
-  # User story (ADR-0059 §8; ADR-0060 §11; plan row H6):
+  # User story (ADR-0059 §8; ADR-0060 §11):
   # As the operator's agent reading a bound security's cycles,
   # I want the chain source's health beside the halvings,
   # so that I can tell a quiet chain from a dead source before I trust the
@@ -576,15 +475,12 @@ defmodule Portfolixir.Catalog.SecurityCyclesTest do
   #   chains read states it, with chain and has_source.
   test "chain_source carries the chain's health" do
     assert {:ok, %{chain_source: %{chain: "litecoin", has_source: false}}} =
-             SecurityCycles.for_security(bound_security!("Lite Source Coin").id)
+             SecurityCycles.for_security(chain_coin!(:litecoin).id)
 
-    unbound = create_security!(name: "No Source Coin", ticker: nil, asset_class: "crypto")
-    assert {:ok, %{chain_source: nil}} = SecurityCycles.for_security(unbound.id)
+    assert {:ok, %{chain_source: nil}} = SecurityCycles.for_security(chain_coin!(nil).id)
 
-    btc = create_security!(name: "Bit Source Coin", ticker: nil, asset_class: "crypto")
-    {:ok, btc} = Catalog.update_security(agent(), btc, %{halving_chain: :bitcoin})
-
-    assert {:ok, %{chain_source: source}} = SecurityCycles.for_security(btc.id)
+    assert {:ok, %{chain_source: source}} =
+             SecurityCycles.for_security(chain_coin!(:bitcoin).id)
 
     assert source == %{
              chain: "bitcoin",
@@ -597,11 +493,7 @@ defmodule Portfolixir.Catalog.SecurityCyclesTest do
            }
   end
 
-  # --- Sprint 29 H6 end ---
-
-  # --- Sprint 29 closing act begin ---
-  # User story (ADR-0059 §6: "the basis ... in full by ADR-0060's read"; the
-  # closing act's analytics lens on Lane H, finding 1):
+  # User story (ADR-0059 §6: "the basis ... in full by ADR-0060's read"):
   # As the operator's agent checking the next halving's window,
   # I want the cycles read to carry the window's basis and its inputs,
   # so that I can recompute the window the band's halving_to_top part
@@ -615,7 +507,7 @@ defmodule Portfolixir.Catalog.SecurityCyclesTest do
   # - A chain without a source: `inputs` is nil, the note what was written.
   # - The basis names them (`computation_basis.next_halving`).
   test "next_halving carries the stored window's basis and the chain's inputs" do
-    coin = Portfolixir.CycleFixtures.synthetic_cycle_coin!(chain: :bitcoin, halvings: 4)
+    coin = synthetic_cycle_coin!(chain: :bitcoin, halvings: 4)
 
     note =
       "Halving 1050000 from tip 1049000 (2021-01-03T00:00:00Z) and block 1046984 " <>
@@ -643,7 +535,7 @@ defmodule Portfolixir.Catalog.SecurityCyclesTest do
         today: ~D[2021-01-03]
       )
 
-    Portfolixir.CycleFixtures.chain_state!(:bitcoin,
+    chain_state!(:bitcoin,
       last_tried_at: ~U[2021-01-03 00:00:00Z],
       last_ok_at: ~U[2021-01-03 00:00:00Z],
       source_host: "mempool.space",
@@ -673,11 +565,9 @@ defmodule Portfolixir.Catalog.SecurityCyclesTest do
     assert payload.computation_basis.next_halving =~ "ADR-0059 §6"
     assert payload.computation_basis.next_halving =~ "inputs"
 
-    lite = Portfolixir.CycleFixtures.synthetic_cycle_coin!(name: "Lite Window Coin")
+    lite = synthetic_cycle_coin!(name: "Lite Window Coin")
     assert {:ok, %{next_halving: next}} = SecurityCycles.for_security(lite.id)
     assert next.inputs == nil
     assert Map.has_key?(next, :note)
   end
-
-  # --- Sprint 29 closing act end ---
 end

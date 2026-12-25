@@ -10,6 +10,7 @@ defmodule Portfolixir.Portfolios.RealizedGainsTest do
   use Portfolixir.DataCase, async: true
 
   import Portfolixir.Assertions, only: [digits: 1]
+  import Portfolixir.CallTrace, only: [calls_of: 2]
   import Portfolixir.DatabaseProbe, only: [capture_all_queries: 1]
 
   import Portfolixir.WorldFixtures,
@@ -408,34 +409,10 @@ defmodule Portfolixir.Portfolios.RealizedGainsTest do
       length(queries)
     end
 
-    # How many trades `fun` annualizes, traced in a process of its own, so that
-    # no other test's calls are counted.
+    # How many trades `fun` annualizes.
     defp annualized(fun) do
-      # A module that is not loaded yet has no function to trace.
-      Code.ensure_loaded!(TradeReturn)
-      session = :trace.session_create(:annualized_trades, self(), [])
-
-      reader =
-        Task.async(fn ->
-          receive do: (:read -> fun.())
-        end)
-
-      assert :trace.function(session, {TradeReturn, :annualized, 2}, true, [:local]) == 1
-      :trace.process(session, reader.pid, true, [:call])
-      send(reader.pid, :read)
-      Task.await(reader)
-      delivered = :trace.delivered(session, reader.pid)
-      assert_receive {:trace_delivered, _pid, ^delivered}
-      :trace.session_destroy(session)
-      calls(0)
-    end
-
-    defp calls(count) do
-      receive do
-        {:trace, _pid, :call, {TradeReturn, :annualized, _args}} -> calls(count + 1)
-      after
-        0 -> count
-      end
+      {_read, calls} = calls_of({TradeReturn, :annualized, 2}, fun)
+      length(calls)
     end
 
     # User story (#1030):

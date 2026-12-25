@@ -29,6 +29,19 @@ defmodule Portfolixir.StoredRows do
     result
   end
 
+  @doc """
+  What the database answers to the raw statement `sql`, its journal actor set,
+  so that the journal's guard is not what refuses it: `:written`, or the code
+  and the message of the refusal.
+  """
+  @spec raw_write(String.t(), [term()]) :: :written | {atom(), String.t()}
+  def raw_write(sql, params \\ []) when is_binary(sql) do
+    under_actor!(fn -> Repo.query!(sql, params) end)
+    :written
+  rescue
+    error in Postgrex.Error -> {error.postgres.code, error.postgres.message}
+  end
+
   @doc "Stores the struct `row` as it stands, past its changeset."
   @spec store_past_changeset!(row) :: row when row: struct()
   def store_past_changeset!(row) when is_struct(row),

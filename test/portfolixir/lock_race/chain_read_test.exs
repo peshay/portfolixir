@@ -8,18 +8,20 @@ defmodule Portfolixir.LockRace.ChainReadTest do
   #
   # async: false -- the races share a scratch database and the barrier's
   # limits; the scratch database keeps each case's rows, so every assertion
-  # is about the case's own security. The readings are canned (no request is made: the writers run
-  # outside the test's stubs), from the synthetic chain of
-  # Portfolixir.EsploraFixtures; every name is synthetic.
+  # is about the case's own security. The readings are canned (no request is
+  # made: the writers run outside the test's stubs), from the synthetic chain
+  # of Portfolixir.EsploraFixtures; every name is synthetic.
   use ExUnit.Case, async: false
 
   import Ecto.Query, only: [from: 2]
+  import ExUnit.CaptureLog, only: [with_log: 1]
+  import Portfolixir.CycleFixtures, only: [chain_coin!: 0]
+  import Portfolixir.EsploraFixtures, only: [reading: 1, reading: 2, timestamp: 1]
 
   alias Portfolixir.Actor
   alias Portfolixir.Catalog
   alias Portfolixir.Chains
   alias Portfolixir.Chains.Reader
-  alias Portfolixir.EsploraFixtures
   alias Portfolixir.Journal.Entry, as: JournalEntry
   alias Portfolixir.Knowledge.Events
   alias Portfolixir.LockRace
@@ -40,69 +42,10 @@ defmodule Portfolixir.LockRace.ChainReadTest do
 
   defp agent, do: Actor.api_token_rw("synthetic-agent")
 
-  defp security!(chain) do
-    {:ok, security} =
-      Catalog.create_security(Actor.owner_ui(), %{
-        name: "Synthetic Coin #{System.unique_integer([:positive])}",
-        currency_code: "USD",
-        asset_class: "crypto"
-      })
+  defp run, do: Reader.run(:bitcoin, read: reading(@tip), now: ~U[2026-11-12 12:00:00Z])
 
-    {:ok, bound} = Catalog.update_security(agent(), security, %{halving_chain: chain})
-    bound
-  end
-
-  # A reading as the adapter hands it on, for the heights the run asks.
-  defp canned(heights_for, _opts) do
-    heights = heights_for.(@tip)
-
-    {:ok,
-     %{
-       source: :mempool,
-       host: "mempool.space",
-       base: "https://mempool.space/api",
-       tip: @tip,
-       blocks:
-         Map.new(heights, fn height ->
-           {height,
-            %{
-              height: height,
-              hash: EsploraFixtures.hash(height),
-              timestamp: EsploraFixtures.timestamp(height)
-            }}
-         end),
-       genesis_checked: true,
-       attempts: []
-     }}
-  end
-
-  defp run, do: Reader.run(:bitcoin, read: &canned/2, now: ~U[2026-11-12 12:00:00Z])
-
-  # A canned reading at another tip, for the order of two readings.
-  defp canned_at(tip) do
-    fn heights_for, _opts ->
-      heights = heights_for.(tip)
-
-      {:ok,
-       %{
-         source: :mempool,
-         host: "mempool.space",
-         base: "https://mempool.space/api",
-         tip: tip,
-         blocks:
-           Map.new(heights, fn height ->
-             {height,
-              %{
-                height: height,
-                hash: EsploraFixtures.hash(height),
-                timestamp: EsploraFixtures.timestamp(height)
-              }}
-           end),
-         genesis_checked: true,
-         attempts: []
-       }}
-    end
-  end
+  defp tip({:ok, %{tip: tip}}), do: {:ok, tip}
+  defp tip({:error, failures}), do: {:error, failures}
 
   defp halving_entries(security) do
     Repo.all(
@@ -133,7 +76,7 @@ defmodule Portfolixir.LockRace.ChainReadTest do
   # - It then finds the halvings confirmed and the day's estimate written,
   #   and writes nothing: five journal entries for the security, not ten.
   test "two runs racing write each halving once", %{db: db} do
-    security = security!(:bitcoin)
+    security = chain_coin!()
 
     {first, second} = LockRace.race!(db, {&run/0, &chain_lock?/1}, &run/0)
 
@@ -157,7 +100,7 @@ defmodule Portfolixir.LockRace.ChainReadTest do
   describe "a rebinding during a run" do
     test "a run holding the security: the unbinding waits, then deletes its halvings",
          %{db: db} do
-      security = security!(:bitcoin)
+      security = chain_coin!()
 
       {ran, unbound} =
         LockRace.race!(
@@ -175,7 +118,7 @@ defmodule Portfolixir.LockRace.ChainReadTest do
 
     test "an unbinding holding the security: the run waits, then writes nothing for it",
          %{db: db} do
-      security = security!(:bitcoin)
+      security = chain_coin!()
 
       {unbound, ran} =
         LockRace.race!(
@@ -206,12 +149,12 @@ defmodule Portfolixir.LockRace.ChainReadTest do
   # - The first then runs and answers status ok; the source was asked once.
   test "two refreshes in the same instant: one claims the try, the other is too soon",
        %{db: db} do
-    _security = security!(:bitcoin)
+    _security = chain_coin!()
     reads = :counters.new(1, [])
 
     read = fn heights_for, opts ->
       :counters.add(reads, 1, 1)
-      canned(heights_for, opts)
+      reading(@tip).(heights_for, opts)
     end
 
     refresh = fn -> Chains.refresh(:bitcoin, read: read, now: ~U[2026-11-20 12:00:00Z]) end
@@ -233,30 +176,52 @@ defmodule Portfolixir.LockRace.ChainReadTest do
   # so that the state row never moves backwards.
   #
   # Acceptance criteria:
-  # - A run at 12:05 reading tip 870,001 holds the chain's lock; a run at
-  #   12:00 reading tip 870,000 waits, then stores.
-  # - The state row keeps the tip 870,001, its inputs, and the tries and
-  #   successes of 12:05.
-  test "an older reading stored after a newer one leaves the state row as the newer left it",
+  # - A run at 12:05 reading tip 870,001 from mempool.space holds the chain's
+  #   lock; a run at 12:00 waits, then stores: a higher tip read from the
+  #   other source, or that both sources failed.
+  # - Every field of the state row is as the run at 12:05 left it: the host
+  #   and no error, the tip and its inputs, the two times, and the day and
+  #   the source of the genesis check.
+  test "an older run stored after a newer one leaves the state row as the newer left it",
        %{db: db} do
-    _security = security!(:bitcoin)
-    newer_at = ~U[2026-11-21 12:05:00Z]
+    _security = chain_coin!()
 
-    newer = fn -> Reader.run(:bitcoin, read: canned_at(870_001), now: newer_at) end
+    failures = [
+      %{source: :mempool, host: "mempool.space", error: "http_502"},
+      %{source: :blockstream, host: "blockstream.info", error: "timeout"}
+    ]
 
-    older = fn ->
-      Reader.run(:bitcoin, read: canned_at(870_000), now: ~U[2026-11-21 12:00:00Z])
+    for {name, day, older_read, answer} <- [
+          {"another source's higher tip", ~D[2026-11-21],
+           reading(870_002, %{source: :blockstream, host: "blockstream.info"}), {:ok, 870_002}},
+          {"a failure", ~D[2026-11-22], fn _heights_for, _opts -> {:error, failures} end,
+           {:error, failures}}
+        ] do
+      older_at = DateTime.new!(day, ~T[12:00:00])
+      newer_at = DateTime.new!(day, ~T[12:05:00])
+      newer = fn -> Reader.run(:bitcoin, read: reading(870_001), now: newer_at) end
+      older = fn -> Reader.run(:bitcoin, read: older_read, now: older_at) end
+
+      {{newer_run, older_run}, _log} =
+        with_log(fn -> LockRace.race!(db, {newer, &chain_lock?/1}, older) end)
+
+      assert {name, tip(newer_run), tip(older_run)} == {name, {:ok, 870_001}, answer}
+
+      state = :bitcoin |> Reader.state() |> Map.from_struct()
+
+      assert {name, Map.drop(state, [:__meta__, :id, :chain, :inserted_at, :updated_at])} ==
+               {name,
+                %{
+                  source_host: "mempool.space",
+                  last_error: nil,
+                  tip_height: 870_001,
+                  tip_at: DateTime.from_unix!(timestamp(870_001)),
+                  tip_2016_at: DateTime.from_unix!(timestamp(870_001 - 2016)),
+                  last_tried_at: newer_at,
+                  last_ok_at: newer_at,
+                  genesis_checked_on: day,
+                  genesis_checked_host: "mempool.space"
+                }}
     end
-
-    {newer_run, older_run} = LockRace.race!(db, {newer, &chain_lock?/1}, older)
-
-    assert {:ok, %{tip: 870_001}} = newer_run
-    assert {:ok, %{tip: 870_000}} = older_run
-
-    state = Reader.state(:bitcoin)
-    assert state.tip_height == 870_001
-    assert state.tip_at == DateTime.from_unix!(EsploraFixtures.timestamp(870_001))
-    assert state.last_tried_at == newer_at
-    assert state.last_ok_at == newer_at
   end
 end

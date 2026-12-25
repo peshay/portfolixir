@@ -181,6 +181,8 @@ defmodule PortfolixirWeb.Browser.AllocationSnapshotsStartersTest do
   # - At 393 px each finding of „Eigene Regeln“ names its line once: in its
   #   own pair on the dashboard, under the measured figure on the tab, whose
   #   column „Grenze“ steps aside there.
+  # - In a rule's dialog each version is numbered once, by its label: the
+  #   list draws no marker and no indent (#910, pick H8.1).
   test "each starter draws the tab's sections, in order, as the tab draws them", %{
     base_url: base_url,
     starters: starters
@@ -200,13 +202,16 @@ defmodule PortfolixirWeb.Browser.AllocationSnapshotsStartersTest do
              "#{starter.key}: #{inspect(mismatches(starter, read))}"
     end
 
-    %{"lines" => %{"widget" => widget, "tab" => tab}} =
+    %{"lines" => %{"widget" => widget, "tab" => tab}, "versions" => versions} =
       Enum.find(result["starters"], &(&1["key"] == "risk"))
 
     assert widget != []
     assert Enum.map(widget, & &1["line"]) == Enum.map(tab, & &1["line"])
     for %{"line" => line, "seen" => seen} <- widget, do: assert(seen == [line])
     for %{"line" => line, "seen" => seen} <- tab, do: assert(seen == ["Grenze " <> line])
+
+    assert Enum.uniq(versions["markers"]) == ["none"]
+    assert versions["indent"] == "0px"
   end
 
   # User story (the walk's own check):

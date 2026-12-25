@@ -201,7 +201,7 @@ async function walk(browser, theme, viewport, privacy, errors) {
   // The closing act (board 07 ⑨): at 1200 px the bands table fits its
   // frame, no column behind a scroll; under the chart the basis line ends
   // „keine Prognose“ (the labels' anchors are pinned in
-  // security_cycle_design_test.exs).
+  // components/cycle_chart_test.exs).
   await eachFont(page, async (font) => {
     const fit = await page.evaluate((panel) => {
       const table = document.querySelector(panel + " table.cycle-bands-table");

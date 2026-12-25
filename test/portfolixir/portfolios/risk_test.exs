@@ -1,8 +1,14 @@
 defmodule Portfolixir.Portfolios.RiskTest do
+  # The concentration lens (FR8 to FR10): one world, whose steerable basis is
+  # 1000. The route's parameters stand in api_v1_risk_test.exs, the limit of
+  # the Top-N in api_v1_risk_top_n_test.exs, the portfolio metrics in
+  # risk_metrics_test.exs.
   use Portfolixir.DataCase, async: true
 
+  import Portfolixir.Assertions, only: [digits: 1]
+
   import Portfolixir.WorldFixtures,
-    only: [base_world: 0, create_security!: 1, buy!: 3, deposit!: 3]
+    only: [base_world: 0, bucket!: 1, buy!: 3, create_security!: 1, deposit!: 3, view!: 2]
 
   alias Portfolixir.Actor
   alias Portfolixir.Buckets
@@ -27,178 +33,137 @@ defmodule Portfolixir.Portfolios.RiskTest do
   # - A holding tagged into a bucket excluded from the active view is kept out of
   #   the steerable basis (view scoping, ADR-0018).
 
-  defp equity!(name, ticker),
-    do: create_security!(name: name, ticker: ticker, asset_class: "equity")
-
-  defp etf!(name, ticker),
-    do: create_security!(name: name, ticker: ticker, asset_class: "etf")
-
-  defp holding(risk, security_id),
-    do: Enum.find(risk.top_holdings, &(&1.security_id == security_id))
-
-  # Builds a world whose steerable basis is exactly 1000 EUR:
+  # A world whose steerable basis is exactly 1000 EUR:
   #   stock_big 600 (60%), stock_mid 90 (9%), stock_small 50 (5%), big_etf 260 (26%).
+  # `read` is the lens over it at those prices, `names` turns ids into the keys.
   defp risk_world do
     world = base_world()
-
-    stock_big = equity!("Stock Big", "BIG")
-    stock_mid = equity!("Stock Mid", "MID")
-    stock_small = equity!("Stock Small", "SML")
-    big_etf = etf!("Big World ETF", "WRLD")
-
     deposit!(world, "2000", ~D[2026-01-01])
 
-    buy!(world, stock_big, quantity: "6", price: "100")
-    buy!(world, stock_mid, quantity: "9", price: "10")
-    buy!(world, stock_small, quantity: "5", price: "10")
-    buy!(world, big_etf, quantity: "26", price: "10")
+    positions =
+      for {key, asset_class, quantity, price} <- [
+            {:stock_big, "equity", "6", "100"},
+            {:stock_mid, "equity", "9", "10"},
+            {:stock_small, "equity", "5", "10"},
+            {:big_etf, "etf", "26", "10"}
+          ] do
+        security =
+          create_security!(name: "Synthetic #{key}", ticker: nil, asset_class: asset_class)
 
-    prices = %{
-      stock_big.id => Decimal.new("100"),
-      stock_mid.id => Decimal.new("10"),
-      stock_small.id => Decimal.new("10"),
-      big_etf.id => Decimal.new("10")
-    }
+        buy!(world, security, quantity: quantity, price: price)
+        {key, security, Decimal.new(price)}
+      end
 
-    {Map.merge(world, %{
-       stock_big: stock_big,
-       stock_mid: stock_mid,
-       stock_small: stock_small,
-       big_etf: big_etf
-     }), prices}
+    prices = Map.new(positions, fn {_key, security, price} -> {security.id, price} end)
+
+    Map.merge(world, %{
+      securities: Map.new(positions, fn {key, security, _price} -> {key, security} end),
+      names: Map.new(positions, fn {key, security, _price} -> {security.id, key} end),
+      read: &Risk.for_portfolio(world.portfolio.id, [{:prices, prices} | &1])
+    })
   end
+
+  defp top(world, risk),
+    do:
+      Enum.map(risk.top_holdings, &{world.names[&1.security_id], digits(&1.weight), &1.severity})
+
+  test "weights, severities and HHI over the steerable basis, largest first" do
+    world = risk_world()
+    risk = world.read.([])
+
+    # 600 + 90 + 50 + 260.
+    assert digits(risk.steerable_basis) == "1000"
+
+    # An equity warns above 7 and is hard above 10, an ETF warns above 25 and
+    # is never hard. Four names, under the default of 10.
+    assert top(world, risk) == [
+             {:stock_big, "60", "hard"},
+             {:big_etf, "26", "warn"},
+             {:stock_mid, "9", "warn"},
+             {:stock_small, "5", "ok"}
+           ]
+
+    assert risk.top_n == 10
+
+    # 60² + 9² + 5² + 26² = 3600 + 81 + 25 + 676, above the shipped 2500.
+    assert {digits(risk.hhi.value), risk.hhi.band} == {"4382", "concentrated"}
+
+    # No cap is shipped, so none is exceeded.
+    assert {risk.asset_class_caps, risk.asset_class_violations} == {%{}, []}
+  end
+
+  test "Top-N, the HHI bands and the asset-class caps are the caller's to set" do
+    world = risk_world()
+    default = world.read.([])
+    bands = %{low: Decimal.new("1500"), high: Decimal.new("5000")}
+    caps = %{"equity" => Decimal.new("50"), "etf" => Decimal.new("30")}
+
+    for {option, changed} <- [
+          {{:top_n, 2}, %{top_n: 2, top_holdings: Enum.take(default.top_holdings, 2)}},
+          {{:hhi_bands, bands}, %{hhi: %{default.hhi | band: "moderate"}}},
+          # Equity 60 + 9 + 5 = 74, 24 points over its 50; the ETF's 26 is
+          # within its 30.
+          {{:asset_class_caps, caps},
+           %{
+             asset_class_caps: caps,
+             asset_class_violations: [
+               %{
+                 asset_class: "equity",
+                 current_weight: Decimal.new("74"),
+                 cap: Decimal.new("50"),
+                 overage: Decimal.new("24")
+               }
+             ]
+           }}
+        ] do
+      # The option changes its own figures; every other one stays the default's.
+      assert {option, normalized(world.read.([option, metrics: false]))} ==
+               {option, default |> Map.delete(:metrics) |> Map.merge(changed) |> normalized()}
+    end
+  end
+
+  # The same map with each Decimal as its digits, so 74.0 is 74.
+  defp normalized(%Decimal{} = number), do: digits(number)
+  defp normalized(list) when is_list(list), do: Enum.map(list, &normalized/1)
+  defp normalized(%{} = map), do: Map.new(map, fn {key, value} -> {key, normalized(value)} end)
+  defp normalized(other), do: other
 
   # User story:
   # As a local portfolio maintainer,
   # I want risk to optionally scope to a view, while no view stays my whole
   # steerable basis, so that I can read concentration for a slice of my wealth
   # (#444).
-  test "a view scopes risk through the underlying valuation; default identical" do
-    {world, prices} = risk_world()
-
-    {:ok, bucket} =
-      Buckets.create_bucket(Actor.owner_ui(), %{
-        name: "Drop #{System.unique_integer([:positive])}"
-      })
-
-    {:ok, view} = Buckets.create_view(Actor.owner_ui(), %{name: "NoMid", include_all: true})
-    :ok = Buckets.set_view_buckets(Actor.owner_ui(), view, [], [bucket.id])
+  test "a view scopes the lens: a position it excludes leaves the basis" do
+    world = risk_world()
+    dropped = bucket!("Drop")
+    view = view!("Without the mid stock", :all)
+    :ok = Buckets.set_view_buckets(Actor.owner_ui(), view, [], [dropped.id])
 
     :ok =
-      Buckets.set_position_override(Actor.owner_ui(), world.depot, world.stock_mid, [bucket.id])
-
-    default = Risk.for_portfolio(world.portfolio.id, prices: prices)
-    scoped = Risk.for_portfolio(world.portfolio.id, prices: prices, view: view.id)
-
-    assert world.stock_mid.id in Enum.map(default.top_holdings, & &1.security_id)
-    refute world.stock_mid.id in Enum.map(scoped.top_holdings, & &1.security_id)
-
-    # The basis drops by stock_mid's 90 EUR (1000 -> 910); single-count preserved.
-    assert Decimal.equal?(default.steerable_basis, Decimal.new("1000"))
-    assert Decimal.equal?(scoped.steerable_basis, Decimal.new("910"))
-  end
-
-  test "reports single-name Top-N, HHI and the steerable basis with exact weights" do
-    {world, prices} = risk_world()
-
-    risk = Risk.for_portfolio(world.portfolio.id, prices: prices)
-
-    # The steerable basis: 600 + 90 + 50 + 260 = 1000.
-    assert Decimal.equal?(risk.steerable_basis, Decimal.new("1000"))
-
-    # Largest first, on the percentage scale.
-    assert Enum.map(risk.top_holdings, & &1.security_id) == [
-             world.stock_big.id,
-             world.big_etf.id,
-             world.stock_mid.id,
-             world.stock_small.id
-           ]
-
-    big = holding(risk, world.stock_big.id)
-    assert Decimal.equal?(big.weight, Decimal.new("60"))
-
-    etf = holding(risk, world.big_etf.id)
-    assert Decimal.equal?(etf.weight, Decimal.new("26"))
-
-    # HHI = 60^2 + 9^2 + 5^2 + 26^2 = 3600 + 81 + 25 + 676 = 4382 -> concentrated.
-    assert Decimal.equal?(risk.hhi.value, Decimal.new("4382"))
-    assert risk.hhi.band == "concentrated"
-  end
-
-  test "severity is instrument-type aware: stock warn>7/hard>10, ETF warn>25" do
-    {world, prices} = risk_world()
-
-    risk = Risk.for_portfolio(world.portfolio.id, prices: prices)
-
-    # 60% equity -> hard, 9% equity -> warn, 5% equity -> ok.
-    assert holding(risk, world.stock_big.id).severity == "hard"
-    assert holding(risk, world.stock_mid.id).severity == "warn"
-    assert holding(risk, world.stock_small.id).severity == "ok"
-
-    # 26% ETF -> warn (ETFs never go hard).
-    assert holding(risk, world.big_etf.id).severity == "warn"
-  end
-
-  test "Top-N defaults to 10 and is overridable per call" do
-    {world, prices} = risk_world()
-
-    default = Risk.for_portfolio(world.portfolio.id, prices: prices)
-    # Four steerable single names, well under the default of 10.
-    assert length(default.top_holdings) == 4
-
-    limited = Risk.for_portfolio(world.portfolio.id, prices: prices, top_n: 2)
-
-    assert Enum.map(limited.top_holdings, & &1.security_id) == [
-             world.stock_big.id,
-             world.big_etf.id
-           ]
-  end
-
-  test "HHI bands are overridable per call" do
-    {world, prices} = risk_world()
-
-    # Raise the 'concentrated' cutoff above the actual 4382 so the same HHI now
-    # reads as moderate rather than concentrated.
-    risk =
-      Risk.for_portfolio(world.portfolio.id,
-        prices: prices,
-        hhi_bands: %{low: Decimal.new("1500"), high: Decimal.new("5000")}
+      Buckets.set_position_override(
+        Actor.owner_ui(),
+        world.depot,
+        world.securities.stock_mid,
+        [dropped.id]
       )
 
-    assert Decimal.equal?(risk.hhi.value, Decimal.new("4382"))
-    assert risk.hhi.band == "moderate"
-  end
+    scoped = world.read.(view: view.id)
 
-  test "asset-class caps are opt-in and return only classes over cap with the overage" do
-    {world, prices} = risk_world()
+    # 1000 less the mid stock's 90.
+    assert digits(scoped.steerable_basis) == "910"
 
-    # No caps configured -> no violations (opt-in, no shipped defaults).
-    assert Risk.for_portfolio(world.portfolio.id, prices: prices).asset_class_violations == []
-
-    risk =
-      Risk.for_portfolio(world.portfolio.id,
-        prices: prices,
-        asset_class_caps: %{"equity" => Decimal.new("50"), "etf" => Decimal.new("30")}
-      )
-
-    # Equity = 74% > 50% cap -> violation with 24pp overage; ETF = 26% <= 30% -> none.
-    assert [violation] = risk.asset_class_violations
-    assert violation.asset_class == "equity"
-    assert Decimal.equal?(violation.current_weight, Decimal.new("74"))
-    assert Decimal.equal?(violation.cap, Decimal.new("50"))
-    assert Decimal.equal?(violation.overage, Decimal.new("24"))
+    assert Enum.map(top(world, scoped), &elem(&1, 0)) == [:stock_big, :big_etf, :stock_small]
+    assert digits(world.read.([]).steerable_basis) == "1000"
   end
 
   test "an empty portfolio yields a zero basis and no holdings or violations" do
-    world = base_world()
-
     risk =
-      Risk.for_portfolio(world.portfolio.id, asset_class_caps: %{"equity" => Decimal.new("10")})
+      Risk.for_portfolio(base_world().portfolio.id,
+        asset_class_caps: %{"equity" => Decimal.new("10")}
+      )
 
-    assert Decimal.equal?(risk.steerable_basis, Decimal.new("0"))
-    assert risk.top_holdings == []
-    assert risk.asset_class_violations == []
-    assert Decimal.equal?(risk.hhi.value, Decimal.new("0"))
-    assert risk.hhi.band == "low"
+    assert digits(risk.steerable_basis) == "0"
+    assert {risk.top_holdings, risk.asset_class_violations} == {[], []}
+    assert {digits(risk.hhi.value), risk.hhi.band} == {"0", "low"}
   end
 end

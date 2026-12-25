@@ -1,7 +1,8 @@
 defmodule Portfolixir.Crashes.PeakTroughTest do
-  # Sprint 29 C2 (FR-54, #1421; ADR-0058 §2, §7): the detection rule
-  # peak_trough_v1, a pure function of one close series. Risk tier: money
-  # math — every figure is an exact Decimal. Every series is synthetic.
+  # ADR-0058 §2, §7 (FR-54): the detection rule peak_trough_v1, a pure
+  # function of one close series; every figure is an exact Decimal. The key,
+  # the rule's name and its threshold are read off the served windows in
+  # detected_test.exs. Every series is synthetic.
   use ExUnit.Case, async: true
   use ExUnitProperties
 
@@ -127,8 +128,8 @@ defmodule Portfolixir.Crashes.PeakTroughTest do
 
   # ADR-0058 §7.1: can the read order change a window? No: the walk is by
   # date over one series.
-  test "a read in another order gives the same windows" do
-    points =
+  property "any order of the same closes gives the same windows" do
+    two_falls =
       series([
         {"2024-05-01", "100"},
         {"2024-05-02", "100"},
@@ -138,14 +139,15 @@ defmodule Portfolixir.Crashes.PeakTroughTest do
         {"2024-05-08", "90"}
       ])
 
-    expected = detect(points)
-    assert length(expected) == 2
+    for order <- [
+          two_falls,
+          Enum.reverse(two_falls),
+          Enum.sort_by(two_falls, &Decimal.to_string(&1.close))
+        ] do
+      assert Enum.map(detect(order), &{&1.start, &1.trough}) ==
+               [{"2024-05-02", "2024-05-03"}, {"2024-05-07", "2024-05-08"}]
+    end
 
-    assert detect(Enum.reverse(points)) == expected
-    assert detect(Enum.sort_by(points, &Decimal.to_string(&1.close))) == expected
-  end
-
-  property "any order of the same closes gives the same windows" do
     check all(
             closes <- list_of(integer(50..150), min_length: 2, max_length: 40),
             seed <- integer()
@@ -247,16 +249,5 @@ defmodule Portfolixir.Crashes.PeakTroughTest do
     assert PeakTrough.detect([]) == []
     assert detect(series([{"2024-01-02", "100"}])) == []
     assert detect(series([{"2024-01-02", "100"}, {"2024-01-03", "95"}])) == []
-  end
-
-  # ADR-0058 §2: a detected window's key is d:<benchmark_security_id>:<start>.
-  test "the key names the benchmark and the start" do
-    assert PeakTrough.key(42, ~D[2020-02-19]) == "d:42:2020-02-19"
-  end
-
-  # ADR-0058 §2, §6: the rule's name and threshold, as the basis states them.
-  test "the rule is peak_trough_v1 at a threshold of 0.10" do
-    assert PeakTrough.rule() == "peak_trough_v1"
-    assert PeakTrough.threshold() == "0.10"
   end
 end

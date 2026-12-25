@@ -1,209 +1,165 @@
 defmodule Portfolixir.CrashDocsTest do
-  use ExUnit.Case, async: true
+  # What the API reference and the handbook say of the crash windows, held
+  # against what the routes answer and what the screen says (ADR-0058 §9,
+  # amendment F2 to F4; FR-54). That both references name every route and
+  # every tool stands in api_docs_test.exs.
+  # group: :crash_benchmark -- the crash benchmark is one settings row for the
+  # instance (`Portfolixir.LockTable` row 27).
+  use PortfolixirWeb.ConnCase, async: true, group: :crash_benchmark
+
+  import Portfolixir.CrashFixtures,
+    only: [choose_crash_benchmark!: 1, crash_world!: 0, manual_window!: 3]
+
+  import PortfolixirWeb.ConnCase, only: [api_data: 1, api_data: 2, api_errors: 2, api_request: 3]
 
   alias Portfolixir.DocsHandbook
 
-  # User story (Sprint 29 C7, #1421; FR-54, ADR-0058 §9 and its amendment's
-  # F2 to F4; the coverage rule):
-  # As the operator who reads the handbook, or the agent that reads the API
-  # reference, after the crash windows were built,
-  # I want the API reference to describe every crash route with its
-  # parameters, its payload and every refusal, the five tools with their
-  # profiles, and the handbook to describe the Crashes section on Wealth ›
-  # Risk as the screen names it, in English and German,
-  # so that I can read a crash window, its lists and the crash benchmark
-  # without reading code, and know that the lists are data, never advice.
+  @crashes "/api/v1/crashes"
+  @api {"docs/integration/api-and-mcp.md", "### Crash windows (ADR-0058)"}
+  @api_de {"docs/de/integration/api-and-mcp.md", "### Crash-Fenster (ADR-0058)"}
+
+  # User story (FR-54, ADR-0058 §9; the coverage rule):
+  # As the agent that reads the API reference, in English or in German,
+  # I want every key a crash route answers and every refusal it sends found
+  # in the crash section,
+  # so that I read a window and its lists without reading code, and know that
+  # they are data, never advice.
   #
   # Acceptance criteria:
-  # - The API references (EN, DE) describe, in their crash section, the five
-  #   routes; the rankings payload's fields (window, entries, reference,
-  #   unanswered, computation_basis and its keys); `provisional`,
-  #   `completes_on`, `not_yet`, `days_back` in calendar days; the lists
-  #   without a crash benchmark (F2); every refusal (401, 404, 422 with what
-  #   it names); survivorship; and that the answer is data, never advice.
-  # - Both say the rankings answer slim by default and projection=full
-  #   answers the whole audit trail, byte for byte as before (I45, Sprint
-  #   30 A1), and name the projection's refusal.
-  # - Both name the five tools with their profiles: crashes.delete admin,
-  #   in `full` only.
-  # - The handbooks (EN, DE) describe the Crashes section on the Risk tab:
-  #   the rule (10 % from a high, recovery), names, manual windows, the
-  #   crash benchmark chosen inline, „Im Depot ansehen“ and when it is
-  #   missing (F4), the privacy mode, each label as the screen spells it in
-  #   that language, and link the API section.
+  # - Each key of the windows' read and of a list, slim and full, stands in
+  #   the section as code, and each refusal word for word.
+  # - So do the values and the status codes that not every answer carries.
+  # - The section says that the answer is data, that days are calendar days,
+  #   that the ranking needs no crash benchmark (F2), who is missing from the
+  #   lists (survivorship), what the slim default leaves out (I45) and which
+  #   profile deletes.
+  test "the API references name every key and every refusal of the crash routes, EN and DE" do
+    %{keys: %{old: key}} = crash_world!()
+    manual_window!("Synthetic Window", -60, -45)
+    rankings = "#{@crashes}/#{key}/rankings"
 
-  defp normalized(path), do: path |> DocsHandbook.read!() |> String.replace(~r/\s+/, " ")
-
-  defp section(path, from, to) do
-    text = normalized(path)
-    assert text =~ from, "#{path} has no #{from}"
-    [_, rest] = String.split(text, from, parts: 2)
-    [body | _] = String.split(rest, to, parts: 2)
-    body
-  end
-
-  defp de(msgid) do
-    Gettext.with_locale(PortfolixirWeb.Gettext, "de", fn ->
-      Gettext.gettext(PortfolixirWeb.Gettext, msgid)
-    end)
-  end
-
-  defp de(context, msgid) do
-    Gettext.with_locale(PortfolixirWeb.Gettext, "de", fn ->
-      Gettext.pgettext(PortfolixirWeb.Gettext, context, msgid)
-    end)
-  end
-
-  defp en_api,
-    do:
-      section(
-        "docs/integration/api-and-mcp.md",
-        "### Crash windows (ADR-0058)",
-        "### The position dossier"
-      )
-
-  defp de_api,
-    do:
-      section(
-        "docs/de/integration/api-and-mcp.md",
-        "### Crash-Fenster (ADR-0058)",
-        "### Das Positionsdossier"
-      )
-
-  test "the API references describe every crash route, its payload and its refusals, EN and DE" do
-    # Identifiers are not translated: both pages carry each of them.
-    identifiers = [
-      "GET /api/v1/crashes",
-      "GET /api/v1/crashes/:key/rankings",
-      "PUT /api/v1/crashes/:key",
-      "POST /api/v1/crashes",
-      "DELETE /api/v1/crashes/:key",
-      "`unmatched_names`",
-      "`for_current_benchmark`",
-      "`benchmark_name`",
-      "`max_gap_days`",
-      "`recovered_on`",
-      "`window`",
-      "`entries`",
-      "`rank`",
-      "`held`",
-      "`low`",
-      "`start_close`",
-      "`back_on`",
-      "`reference`",
-      "`reference_reason`",
-      "`no_benchmark_close`",
-      "`answered`",
-      "`unanswered`",
-      "`unanswered_entries`",
-      "`completes_on`",
-      "`measured_to`",
-      "`span_end`",
-      "`not_yet`",
-      "`days_back`",
-      "`days_back_unit`",
-      "`calendar_days`",
-      "`vs_benchmark_pp`",
-      "`benchmark_return`",
-      "`computation_basis`",
-      "`survivorship`",
-      "`recovery_span_months`",
-      "`staleness_days`",
-      "`threshold`",
-      "`peak_trough_v1`",
-      "`no_crash_benchmark`",
-      "`crash_benchmark_unavailable`",
-      "`401`",
-      "`404`",
-      "`422`",
-      "`201`",
-      ~s(["is invalid: losers, winners or rebounders"]),
-      ~s(["is invalid: catalogue, held or view:<id>"]),
-      ~s(["is invalid: a positive integer, at most 50"]),
-      ~s(["is invalid: true or false"]),
-      # I45 (Sprint 30, A1): the slim default and projection=full.
-      "`projection`",
-      "`projection=full`",
-      ~s(["is invalid: slim or full"]),
-      ~s(["must be after start"]),
-      ~s(["must not be in the future"]),
-      "`from_name`",
-      "`name_has_window`",
-      "`portfolixir.crashes.list`",
-      "`portfolixir.crashes.rankings`",
-      "`portfolixir.crashes.put`",
-      "`portfolixir.crashes.delete`",
-      "`portfolixir.crashes.benchmark_put`"
+    with_benchmark = [
+      api_data(@crashes),
+      api_data(rankings, %{include_unanswered: true}),
+      api_data(rankings, %{projection: "full"}),
+      api_data(rankings, %{list: "rebounders", projection: "full"})
     ]
 
-    for {page, doc} <- [{"EN", en_api()}, {"DE", de_api()}], identifier <- identifiers do
-      assert doc =~ identifier, "#{page} API crash section lacks #{identifier}"
+    # The name „Synthetic dip“ is left without its window.
+    choose_crash_benchmark!(nil)
+    keys = [api_data(@crashes) | with_benchmark] |> Enum.flat_map(&keys/1) |> Enum.uniq()
+
+    # Every kind of row was read: a detected window, a manual one, a name
+    # without a window, an entry's closes, a rebound, one without an answer.
+    assert ~w(peak_close author for_current_benchmark stored_close days_back unanswered_entries) --
+             keys == []
+
+    refusals =
+      Enum.map(
+        [
+          {"list", api_errors(rankings, %{list: "best"})},
+          {"universe", api_errors(rankings, %{universe: "all"})},
+          {"limit", api_errors(rankings, %{limit: 0})},
+          {"include_unanswered", api_errors(rankings, %{include_unanswered: "yes"})},
+          {"projection", api_errors(rankings, %{projection: "compact"})},
+          {"trough", refused_window(%{start: "2020-03-02", trough: "2020-03-01"})},
+          {"start", refused_window(%{start: "2999-01-01", trough: "2999-01-02"})}
+        ],
+        fn {field, errors} -> inspect(errors[field]) end
+      )
+
+    for {page, heading} <- [@api, @api_de] do
+      named = page |> DocsHandbook.section!(heading) |> words_in_code()
+      assert {page, keys -- named} == {page, []}
     end
 
-    for {doc, fragments} <- [
-          {en_api(),
+    values =
+      ~w(
+        crash_benchmark_unavailable no_crash_benchmark no_benchmark_close peak_trough_v1
+        calendar_days projection=full from_name name_has_window 201 401 404 422
+      )
+      |> Enum.map(&"`#{&1}`")
+
+    {page, heading} = @api
+    {page_de, heading_de} = @api_de
+
+    DocsHandbook.states!([
+      {page,
+       under: heading,
+       says:
+         refusals ++
+           values ++
            [
              "data, never advice",
              "calendar days",
              "The ranking is unchanged",
              "a security that failed and was removed is in no list",
-             "admin, in `full` only",
              "slim by default",
-             "byte for byte"
+             "byte for byte",
+             "admin, in `full` only"
            ]},
-          {de_api(),
+      {page_de,
+       under: heading_de,
+       says:
+         refusals ++
+           values ++
            [
              "Daten, nie ein Rat",
              "Kalendertage",
              "Die Rangfolge bleibt dieselbe",
              "ein Wertpapier, das scheiterte und entfernt wurde, steht in keiner Liste",
-             "Admin, nur in `full`",
              "standardmäßig schlank",
-             "Byte für Byte"
+             "Byte für Byte",
+             "Admin, nur in `full`"
            ]}
-        ],
-        fragment <- fragments do
-      assert doc =~ fragment, "API crash section lacks: #{fragment}"
-    end
+    ])
   end
 
-  test "the handbooks describe the Crashes section as the screen names it, EN and DE" do
-    en = section("docs/product-documentation.md", "### Crashes", "## Predictions")
-    de = section("docs/de/product-documentation.md", "### Crashes", "## Prognosen")
-
+  # User story (FR-54, ADR-0058 amendment F4):
+  # As the operator who reads the handbook,
+  # I want the Crashes section of Wealth › Risk described with the labels the
+  # screen shows, in English and in German,
+  # so that I find a control under the name I read.
+  #
+  # Acceptance criteria:
+  # - Each label is bold and spelled as the screen spells it in that language.
+  # - The section says when a window opens, where it starts, when it has
+  #   recovered, how far a rebound is measured, when „View in holdings“ is
+  #   missing, that privacy mode hides nothing here and that it is no advice,
+  #   and links the API's section.
+  # - The privacy mode's own section names the Crashes section.
+  test "the handbook describes the Crashes section with the screen's labels, EN and DE" do
     labels = [
-      {"Crashes", de("Crashes")},
-      {"Window", de("crash", "Window")},
-      {"List", de("crash", "List")},
-      {"Losers", de("crash list", "Losers")},
-      {"Winners", de("crash list", "Winners")},
-      {"Rebounders", de("crash list", "Rebounders")},
-      {"Securities", de("Securities")},
-      {"In depot", de("crash universe", "In depot")},
-      {"Whole catalogue", de("crash universe", "Whole catalogue")},
-      {"in depot", de("crash", "in depot")},
-      {"View in holdings", "View in holdings →" |> de() |> String.trim_trailing(" →")},
-      {"Days to pre-crash close", de("Days to pre-crash close")},
-      {"not yet", de("not yet")},
-      {"provisional", de("crash", "provisional")},
-      {"manual", de("crash kind", "manual")},
-      {"detected", de("crash kind", "detected")},
-      {"Crash windows", de("Crash windows")},
-      {"Change", de("crash", "Change")},
-      {"Choose crash benchmark", de("Choose crash benchmark")},
-      {"Add window", de("Add window")},
-      {"Rename", de("Rename")},
-      {"Delete name", de("Delete name")},
-      {"Make a manual window …", de("Make a manual window …")}
+      "Crashes",
+      {"crash", "Window"},
+      {"crash", "List"},
+      {"crash list", "Losers"},
+      {"crash list", "Winners"},
+      {"crash list", "Rebounders"},
+      "Securities",
+      {"crash universe", "In depot"},
+      {"crash universe", "Whole catalogue"},
+      {"crash", "in depot"},
+      "View in holdings →",
+      "Days to pre-crash close",
+      "not yet",
+      {"crash", "provisional"},
+      {"crash kind", "manual"},
+      {"crash kind", "detected"},
+      "Crash windows",
+      {"crash", "Change"},
+      "Choose crash benchmark",
+      "Add window",
+      "Rename",
+      "Delete name",
+      "Make a manual window …"
     ]
 
-    for {english, german} <- labels do
-      assert en =~ "**#{english}**", "EN handbook lacks **#{english}**"
-      assert de =~ "**#{german}**", "DE handbook lacks **#{german}** (#{english})"
-    end
-
-    for {doc, fragments} <- [
-          {en,
+    DocsHandbook.states!([
+      {"docs/handbook/risk.md",
+       under: "#### Crashes",
+       says:
+         Enum.map(labels, &label("en", &1)) ++
            [
              "10 % or more",
              "the last day at the high",
@@ -211,10 +167,13 @@ defmodule Portfolixir.CrashDocsTest do
              "three calendar months",
              "the first booking of this view",
              "**Privacy mode** changes nothing",
-             "integration/api-and-mcp.html#crash-windows-adr-0058",
-             "gives no advice"
+             "gives no advice",
+             "integration/api-and-mcp.html#crash-windows-adr-0058"
            ]},
-          {de,
+      {"docs/de/handbook/risk.md",
+       under: "#### Crashes",
+       says:
+         Enum.map(labels, &label("de", &1)) ++
            [
              "10 % oder mehr",
              "letzten Tag am Hoch",
@@ -222,20 +181,43 @@ defmodule Portfolixir.CrashDocsTest do
              "drei Kalendermonate",
              "der ersten Buchung dieser Ansicht",
              "**Privatsphäre-Modus** ändert in diesem Abschnitt nichts",
-             "integration/api-and-mcp.html#crash-fenster-adr-0058",
-             "gibt keinen Rat"
-           ]}
-        ],
-        fragment <- fragments do
-      assert doc =~ fragment, "handbook Crashes section lacks: #{fragment}"
-    end
+             "gibt keinen Rat",
+             "integration/api-and-mcp.html#crash-fenster-adr-0058"
+           ]},
+      {"docs/handbook/interface.md", under: "#### Privacy mode", says: ["Crashes section"]},
+      {"docs/de/handbook/interface.md",
+       under: "#### Privatsphäre-Modus", says: ["Abschnitt „Crashes“"]}
+    ])
   end
 
-  test "the privacy-mode passage names the Crashes section, EN and DE" do
-    en = section("docs/product-documentation.md", "### Privacy mode", "## Audit Journal")
-    assert en =~ "Crashes section"
+  defp refused_window(dates) do
+    :post
+    |> api_request(@crashes, %{window: Map.put(dates, :name, "Synthetic Window")})
+    |> json_response(422)
+    |> Map.fetch!("errors")
+  end
 
-    de = section("docs/de/product-documentation.md", "### Privatsphäre-Modus", "## Audit-Journal")
-    assert de =~ "Abschnitt „Crashes“"
+  defp keys(%{} = map), do: Map.keys(map) ++ Enum.flat_map(Map.values(map), &keys/1)
+  defp keys(list) when is_list(list), do: Enum.flat_map(list, &keys/1)
+  defp keys(_value), do: []
+
+  # `{id, name}` names both.
+  defp words_in_code(text) do
+    for [_ticks, code] <- Regex.scan(~r/`([^`]+)`/, text),
+        [word] <- Regex.scan(~r/\w+/, code),
+        do: word
+  end
+
+  # A label as the screen spells it in `locale`, set in bold.
+  defp label(locale, label) do
+    Gettext.with_locale(PortfolixirWeb.Gettext, locale, fn ->
+      text =
+        case label do
+          {context, msgid} -> Gettext.pgettext(PortfolixirWeb.Gettext, context, msgid)
+          msgid -> Gettext.gettext(PortfolixirWeb.Gettext, msgid)
+        end
+
+      "**#{String.trim_trailing(text, " →")}**"
+    end)
   end
 end

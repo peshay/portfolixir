@@ -1,7 +1,11 @@
 defmodule Portfolixir.Portfolios.PolicyRulesTest do
   use Portfolixir.DataCase, async: true
 
-  import Portfolixir.WorldFixtures, only: [base_world: 1, create_security!: 1]
+  import Portfolixir.DatabaseProbe,
+    only: [capture_queries: 1, entries_since: 1, journal_mark: 0]
+
+  import Portfolixir.StoredRows, only: [raw_write: 2]
+  import Portfolixir.WorldFixtures, only: [base_world: 1, create_security!: 1, day: 1]
 
   alias Portfolixir.Actor
   alias Portfolixir.Buckets
@@ -99,8 +103,7 @@ defmodule Portfolixir.Portfolios.PolicyRulesTest do
     assert DataVersion.current(DataVersion.rules_basis(world.portfolio.id)) > before_counter
   end
 
-  # Acceptance criteria (ADR-0049 §4, the invariant this family exists for,
-  # mutation-verified in the closing act):
+  # Acceptance criteria (ADR-0049 §4, the invariant this family exists for):
   # - A version that has been in force is never updated and never deleted —
   #   not through the context, and not through a raw write that bypasses it:
   #   the database refuses both.
@@ -115,23 +118,12 @@ defmodule Portfolixir.Portfolios.PolicyRulesTest do
 
     assert {:error, :in_force} = PolicyRules.delete_rule(Actor.owner_ui(), rule, today: today())
 
-    # A raw update of the predicate, journal actor set so the guard trigger is
-    # not what refuses it: the immutability trigger is.
-    assert_raise Postgrex.Error, ~r/in force/, fn ->
-      Repo.transaction(fn ->
-        Repo.query!("SELECT set_config('portfolixir.journal_actor', 'owner_ui', true)")
-
-        Repo.query!("UPDATE policy_rule_versions SET threshold = 12 WHERE id = $1", [
-          version.id
-        ])
-      end)
-    end
-
-    assert_raise Postgrex.Error, ~r/in force/, fn ->
-      Repo.transaction(fn ->
-        Repo.query!("SELECT set_config('portfolixir.journal_actor', 'owner_ui', true)")
-        Repo.query!("DELETE FROM policy_rule_versions WHERE id = $1", [version.id])
-      end)
+    for sql <- [
+          "UPDATE policy_rule_versions SET threshold = 12 WHERE id = $1",
+          "DELETE FROM policy_rule_versions WHERE id = $1"
+        ] do
+      assert {:restrict_violation, message} = raw_write(sql, [version.id])
+      assert message =~ "in force", sql
     end
 
     [unchanged] = versions(rule)
@@ -146,21 +138,17 @@ defmodule Portfolixir.Portfolios.PolicyRulesTest do
        %{world: world, security: security} do
     rule = rule!(world.portfolio, weight_cap(security))
 
-    assert_raise Postgrex.Error, ~r/policy_rule_versions_no_overlap/, fn ->
-      Repo.transaction(fn ->
-        Repo.query!("SELECT set_config('portfolixir.journal_actor', 'owner_ui', true)")
+    overlapping = """
+    INSERT INTO policy_rule_versions
+      (policy_rule_id, subject_type, security_id, measure, kind, threshold, severity,
+       valid_from, inserted_at, updated_at)
+    VALUES ($1, 'security', $2, 'weight', 'cap', 12, 'warn', $3, now(), now())
+    """
 
-        Repo.query!(
-          """
-          INSERT INTO policy_rule_versions
-            (policy_rule_id, subject_type, security_id, measure, kind, threshold, severity,
-             valid_from, inserted_at, updated_at)
-          VALUES ($1, 'security', $2, 'weight', 'cap', 12, 'warn', $3, now(), now())
-          """,
-          [rule.id, security.id, Date.add(today(), 10)]
-        )
-      end)
-    end
+    assert {:exclusion_violation, message} =
+             raw_write(overlapping, [rule.id, security.id, Date.add(today(), 10)])
+
+    assert message =~ "policy_rule_versions_no_overlap"
   end
 
   # User story (ADR-0049 §4):
@@ -173,8 +161,6 @@ defmodule Portfolixir.Portfolios.PolicyRulesTest do
   #   before; both stay readable.
   # - The standard on a date before the edit is the old version; on or after,
   #   the new one.
-  # - A version cannot start before today (that would rewrite a period that
-  #   already had a standard, and replay a rule over it: ladder level (d)).
   test "an edit adds a version and closes the previous one the day before",
        %{world: world, security: security} do
     rule =
@@ -199,23 +185,13 @@ defmodule Portfolixir.Portfolios.PolicyRulesTest do
     assert Decimal.equal?(t_old, Decimal.new("10"))
     assert %{threshold: t_new} = PolicyRules.version_on(rule.id, today())
     assert Decimal.equal?(t_new, Decimal.new("12"))
-
-    assert {:error, %Ecto.Changeset{} = changeset} =
-             PolicyRules.add_version(
-               Actor.owner_ui(),
-               rule,
-               weight_cap(security, %{valid_from: Date.add(today(), -3)}),
-               today: today()
-             )
-
-    assert %{valid_from: [_ | _]} = errors_on(changeset)
   end
 
-  # Acceptance criteria (ADR-0049 §4, pinned per guard — the closing act's
-  # mutation pass found the two context guards masking each other in the
-  # test above, so each is exercised here where the other one is silent):
+  # Acceptance criteria (ADR-0049 §4), each guard where the other one is
+  # silent:
   # - A new version may not start in the past, even after the version in
-  #   force started: that would rewrite a period already evaluated.
+  #   force started: that would rewrite a period already evaluated, and
+  #   replay a rule over it (ladder level (d)).
   # - A new version may not start on or before the start of the version in
   #   force, even today: the version that started today is in force.
   test "each context guard refuses a rewrite of a period in force on its own",
@@ -255,39 +231,64 @@ defmodule Portfolixir.Portfolios.PolicyRulesTest do
     assert Decimal.equal?(threshold, Decimal.new("10"))
   end
 
-  # Acceptance criteria (ADR-0049 §4):
-  # - A version whose valid_from is still in the future may be replaced:
-  #   adding a version from the same date replaces the scheduled one, and
-  #   the version in force is closed the day before the new one.
-  test "a scheduled version is replaced by a version from the same date",
+  # User story (ADR-0049 §4):
+  # As the operator changing a planned change of a rule,
+  # I want a new version to replace the scheduled ones from its start on,
+  # so that the rule holds one standard for every day to come.
+  #
+  # Acceptance criteria:
+  # - A scheduled version that starts on or after the new one is deleted; one
+  #   that starts earlier is closed the day before it, and stays.
+  # - The version in force is closed the day before the next one starts, and
+  #   the rule names the nearest scheduled version as its next.
+  # - Each of these writes is journaled under the actor of the new version.
+  test "a new version replaces the scheduled ones that start on its day or later",
        %{world: world, security: security} do
-    rule = rule!(world.portfolio, weight_cap(security))
-    later = Date.add(today(), 10)
+    # {the scheduled 11's start, the new 9's start, the versions then, the
+    #  journaled operations}
+    rows = [
+      {"from the same day", 10, 10, [{"10", 0, 9}, {"9", 10, nil}], ~w(create delete)a},
+      {"from an earlier day", 10, 5, [{"10", 0, 4}, {"9", 5, nil}], ~w(create delete update)a},
+      {"from a later day", 5, 10, [{"10", 0, 4}, {"11", 5, 9}, {"9", 10, nil}],
+       ~w(create update)a}
+    ]
 
-    {:ok, _} =
-      PolicyRules.add_version(
-        Actor.owner_ui(),
-        rule,
-        weight_cap(security, %{threshold: "11", valid_from: later}),
-        today: today()
-      )
+    got =
+      for {name, scheduled, new, _versions, _operations} <- rows, into: %{} do
+        rule = rule!(world.portfolio, weight_cap(security))
+        planned = weight_cap(security, %{threshold: "11", valid_from: day(scheduled)})
+        assert {:ok, _version} = PolicyRules.add_version(Actor.owner_ui(), rule, planned)
 
-    {:ok, _} =
-      PolicyRules.add_version(
-        Actor.owner_ui(),
-        rule,
-        weight_cap(security, %{threshold: "9", valid_from: later}),
-        today: today()
-      )
+        mark = journal_mark()
+        changed = weight_cap(security, %{threshold: "9", valid_from: day(new)})
+        assert {:ok, version} = PolicyRules.add_version(Actor.api_token_rw("mcp"), rule, changed)
+        assert version.valid_from == day(new)
 
-    [current, scheduled] = versions(rule)
-    assert current.valid_until == Date.add(later, -1)
-    assert scheduled.valid_from == later
-    assert Decimal.equal?(scheduled.threshold, Decimal.new("9"))
+        entries = entries_since(mark)
+        assert Enum.all?(entries, &(&1.actor_type == :api_token_rw)), name
+
+        stored = PolicyRules.get_rule(rule.id)
+        assert {name, stored.status} == {name, :in_force}
+        assert {name, stored.next_version} == {name, Enum.at(stored.versions, 1)}
+
+        periods =
+          for v <- stored.versions,
+              do: {Decimal.to_string(v.threshold), v.valid_from, v.valid_until}
+
+        {name, {periods, entries |> Enum.map(& &1.operation) |> Enum.sort()}}
+      end
+
+    assert got ==
+             Map.new(rows, fn {name, _scheduled, _new, versions, operations} ->
+               periods =
+                 for {threshold, from, until} <- versions,
+                     do: {threshold, day(from), until && day(until)}
+
+               {name, {periods, operations}}
+             end)
   end
 
-  # Acceptance criteria (ADR-0049 §4, closing act — correctness and edge-case
-  # hunters):
+  # Acceptance criteria (ADR-0049 §4):
   # - Retiring drops every version that has not started, whatever end date it
   #   is given: a retirement is the end of the rule, planned changes included
   #   (before, an end date past a scheduled start answered an overlap error).
@@ -412,6 +413,7 @@ defmodule Portfolixir.Portfolios.PolicyRulesTest do
       {%{subject_type: "basis", measure: "hhi", kind: "band", threshold: "5"}, :lower},
       {%{subject_type: "basis", measure: "hhi", kind: "cap"}, :threshold},
       {%{subject_type: "basis", measure: "hhi", kind: "cap", threshold: "10001"}, :threshold},
+      {%{subject_type: "basis", measure: "hhi", kind: "cap", threshold: "NaN"}, :threshold},
       {%{subject_type: "cash", measure: "weight", kind: "floor", threshold: "101"}, :threshold},
       {%{subject_type: "cash", measure: "weight", kind: "floor", threshold: "-1"}, :threshold},
       {%{
@@ -532,7 +534,7 @@ defmodule Portfolixir.Portfolios.PolicyRulesTest do
     assert view_id == view.id
   end
 
-  # User story (#872, ADR-0049 §4 and §8 as amended by the Sprint 16 plan D-6):
+  # User story (#872, ADR-0049 §4 and §8 as amended):
   # As the operator whose raised floor still carries its old figure in its
   # name,
   # I want to rename the rule without retiring it,
@@ -677,29 +679,62 @@ defmodule Portfolixir.Portfolios.PolicyRulesTest do
     assert length(both.versions) == 2
   end
 
-  # The S3/S4/D review round (LD-3):
+  # User story:
+  # As the agent writing to a rule the operator deleted a moment earlier,
+  # I want the write to answer that the rule is gone,
+  # so that it neither crashes nor writes a version for a rule that no
+  # longer exists.
+  #
   # Acceptance criteria:
-  # - A rename of a rule deleted since it was read answers
-  #   {:error, :not_found}, as its sibling writers answer a vanished rule,
-  #   and never raises; the combined save answers the same.
-  test "a rename of a rule deleted in the meantime is not found, never a raise",
+  # - Each of the five writers answers :not_found on a deleted rule and
+  #   journals nothing.
+  test "a write to a rule deleted in the meantime answers not found",
        %{world: world, security: security} do
-    rule =
-      rule!(world.portfolio, weight_cap(security, %{valid_from: Date.add(today(), 5)}),
-        name: "Scheduled cap"
-      )
+    rule = rule!(world.portfolio, weight_cap(security, %{valid_from: day(30)}))
+    assert {:ok, _deleted} = PolicyRules.delete_rule(Actor.owner_ui(), rule)
+    mark = journal_mark()
 
-    {:ok, _deleted} = PolicyRules.delete_rule(Actor.owner_ui(), rule)
+    actor = Actor.owner_ui()
+    name = %{"name" => "Gone"}
+    version = weight_cap(security, %{valid_from: day(40)})
 
-    assert {:error, :not_found} =
-             PolicyRules.rename_rule(Actor.owner_ui(), rule, %{"name" => "Gone"})
+    answers = [
+      add_version: PolicyRules.add_version(actor, rule, version),
+      retire_rule: PolicyRules.retire_rule(actor, rule, %{}),
+      delete_rule: PolicyRules.delete_rule(actor, rule),
+      rename_rule: PolicyRules.rename_rule(actor, rule, name),
+      rename_and_add_version: PolicyRules.rename_and_add_version(actor, rule, name, version)
+    ]
 
-    assert {:error, :not_found} =
-             PolicyRules.rename_and_add_version(
-               Actor.owner_ui(),
-               rule,
-               %{"name" => "Gone"},
-               weight_cap(security, %{threshold: "12"})
-             )
+    assert answers == for({writer, _answer} <- answers, do: {writer, {:error, :not_found}})
+    assert entries_since(mark) == []
+  end
+
+  # User story:
+  # As the agent listing a portfolio's rules with a limit,
+  # I want the limit and the retired filter applied by the database,
+  # so that a long rule history is not loaded to answer a short list.
+  #
+  # Acceptance criteria:
+  # - list_rules with limit: n loads at most n rules, retired ones excluded,
+  #   and answers the oldest n rules that are not retired.
+  test "the list filters retired rules and limits in the query",
+       %{world: world, security: security} do
+    from = day(-3)
+
+    [first, second, third, _fourth] =
+      for n <- 1..4 do
+        cap = weight_cap(security, %{threshold: "#{n}0", valid_from: from})
+        rule!(world.portfolio, cap, name: "Rule #{n}", today: from)
+      end
+
+    for rule <- [first, second],
+        do: assert({:ok, _closed} = PolicyRules.retire_rule(Actor.owner_ui(), rule, %{}))
+
+    {listed, queries} =
+      capture_queries(fn -> PolicyRules.list_rules(world.portfolio.id, limit: 1) end)
+
+    assert Enum.map(listed, & &1.id) == [third.id]
+    assert [%{rows: 1}] = Enum.filter(queries, &(&1.query =~ ~s(FROM "policy_rules")))
   end
 end

@@ -1,5 +1,5 @@
 defmodule Portfolixir.ChainsTest do
-  # ADR-0059 §8, §11 (Sprint 29, H6, FR-58): the chains read and the
+  # ADR-0059 §8, §11 (FR-58): the chains read and the
   # on-demand refresh behind GET /api/v1/chains and
   # POST /api/v1/chains/:chain/refresh. Every answer is synthetic
   # (Portfolixir.EsploraFixtures: ten minutes a block from the real genesis
@@ -7,32 +7,15 @@ defmodule Portfolixir.ChainsTest do
   # the ten-minute throttle is read to the second.
   use Portfolixir.DataCase, async: true
 
+  import Portfolixir.CycleFixtures, only: [chain_coin!: 1]
   import Portfolixir.EsploraFixtures
 
-  alias Portfolixir.Actor
-  alias Portfolixir.Catalog
   alias Portfolixir.Chains
   alias Portfolixir.Chains.ChainRead
   alias Portfolixir.Chains.Reader
 
   @now ~U[2026-11-12 12:00:00Z]
   @tip 870_000
-
-  defp bound!(chain) do
-    {:ok, security} =
-      Catalog.create_security(Actor.owner_ui(), %{
-        name: "Synthetic Chain Coin #{System.unique_integer([:positive])}",
-        currency_code: "USD",
-        asset_class: "crypto"
-      })
-
-    {:ok, bound} =
-      Catalog.update_security(Actor.api_token_rw("synthetic-agent"), security, %{
-        halving_chain: chain
-      })
-
-    bound
-  end
 
   defp chain(list, name), do: Enum.find(list, &(&1.chain == name))
 
@@ -53,10 +36,11 @@ defmodule Portfolixir.ChainsTest do
   # - After a run: the host, last_tried_at, last_ok_at, last_error, stale
   #   (24 hours without a successful run), the tip, its time, the time 2,016
   #   blocks below and their mean in seconds as a Decimal at scale 2, and the
-  #   next refresh ten minutes after the last try.
+  #   next refresh ten minutes after the last try: a scheduled run starts
+  #   the wait of the on-demand refresh too.
   test "lists the registered chains with their constants and Bitcoin's health" do
-    bound!(:bitcoin)
-    bound!(:litecoin)
+    chain_coin!(:bitcoin)
+    chain_coin!(:litecoin)
 
     before = Chains.list(@now)
     assert Enum.map(before, & &1.chain) == ["bitcoin", "bitcoin_cash", "litecoin"]
@@ -97,6 +81,7 @@ defmodule Portfolixir.ChainsTest do
 
     serve(%{"mempool.space" => {:chain, @tip}})
     assert {:ok, _summary} = Reader.run(:bitcoin, now: @now)
+    assert Chains.refresh("bitcoin", now: DateTime.add(@now, 30)) == {:error, {:too_soon, 570}}
 
     later = DateTime.add(@now, 25 * 3600)
     bitcoin = chain(Chains.list(later), "bitcoin")
@@ -133,19 +118,19 @@ defmodule Portfolixir.ChainsTest do
   # - A second refresh 4 minutes 20 seconds later is refused with
   #   {:too_soon, 340}, the seconds until ten minutes after the last try,
   #   and asks no host; at ten minutes it runs again.
-  # - A scheduled run counts: a refresh within ten minutes of it is refused.
   # - A run that fails is a run: it answers status failed with the stored
   #   error, and it starts the ten minutes too.
-  # - With no security bound the run asks no host (status unbound) and
-  #   stores nothing, so it starts no wait.
+  # - With no security bound to it, one bound to another chain aside, the run
+  #   asks no host (status unbound) and stores nothing, so it starts no wait.
   # - A chain without a source answers :no_source, an unregistered name
   #   :not_found, and neither asks a host.
   test "an on-demand run, once per ten minutes per chain" do
+    chain_coin!(:litecoin)
     assert {:ok, %{run: %{status: :unbound}} = unbound} = Chains.refresh("bitcoin", now: @now)
     assert unbound.health.last_tried_at == nil
     assert Reader.state(:bitcoin) == nil
 
-    bound!(:bitcoin)
+    chain_coin!(:bitcoin)
     serve(%{"mempool.space" => {:chain, @tip}})
 
     assert {:ok, entry} = Chains.refresh("bitcoin", now: @now)
@@ -153,7 +138,9 @@ defmodule Portfolixir.ChainsTest do
     assert entry.run == %{status: :ok, host: "mempool.space", tip: @tip, securities: 1}
     assert entry.health.last_ok_at == @now
     assert_received {:esplora, "mempool.space", _path}
-    flush()
+    _ = requested()
+
+    assert Chains.refresh_wait("bitcoin", @now) == 600
 
     soon = DateTime.add(@now, 260)
     assert Chains.refresh("bitcoin", now: soon) == {:error, {:too_soon, 340}}
@@ -184,83 +171,39 @@ defmodule Portfolixir.ChainsTest do
     assert Chains.refresh(nil, now: @now) == {:error, :not_found}
   end
 
-  test "a scheduled run starts the ten minutes too" do
-    bound!(:bitcoin)
+  # User story (ADR-0059 §11):
+  # As the operator whose clock was set back, or who restored a backup,
+  # I want the wait counted from the stored last try, and a try stamped
+  # after the clock to be due,
+  # so that no stamp from the future holds the refresh back for a year.
+  #
+  # Acceptance criteria:
+  # - A stored try three minutes ago leaves seven minutes, also for a chain
+  #   no security is bound to.
+  # - A try stamped after now is due; the run stamps now, and the ten
+  #   minutes count from there.
+  test "the ten minutes count from the stored last try; one after now is due" do
+    stored =
+      Repo.insert!(%ChainRead{
+        chain: "bitcoin",
+        last_tried_at: DateTime.add(@now, -180),
+        inserted_at: @now,
+        updated_at: @now
+      })
+
+    assert Chains.refresh("bitcoin", now: @now) == {:error, {:too_soon, 420}}
+    assert Chains.refresh_wait("bitcoin", @now) == 420
+
+    chain_coin!(:bitcoin)
     serve(%{"mempool.space" => {:chain, @tip}})
-    assert {:ok, _summary} = Reader.run(:bitcoin, now: @now)
+    assert Chains.refresh("bitcoin", now: @now) == {:error, {:too_soon, 420}}
+    assert requested() == []
 
-    assert Chains.refresh("bitcoin", now: DateTime.add(@now, 30)) == {:error, {:too_soon, 570}}
-  end
-
-  # The closing act's security lens on Lane H (finding 3): a last try
-  # stamped after the clock (a clock set back, a restored backup) answered
-  # {:too_soon, 600} at every later moment until the clock caught up, a
-  # year if the stamp was a year ahead. A stamp after `now` is due; the run
-  # stamps `now`, and the ten minutes count from there.
-  test "a last try stamped after now is due, and the ten minutes count from the run" do
-    bound!(:bitcoin)
-    serve(%{"mempool.space" => {:chain, @tip}})
-
-    Repo.insert!(%ChainRead{
-      chain: "bitcoin",
-      last_tried_at: DateTime.add(@now, 365 * 24 * 3600),
-      inserted_at: @now,
-      updated_at: @now
-    })
+    Repo.update!(Ecto.Changeset.change(stored, last_tried_at: DateTime.add(@now, 365, :day)))
 
     assert Chains.refresh_wait("bitcoin", @now) == 0
     assert {:ok, %{run: %{status: :ok}} = entry} = Chains.refresh("bitcoin", now: @now)
     assert entry.health.last_tried_at == @now
     assert Chains.refresh("bitcoin", now: DateTime.add(@now, 60)) == {:error, {:too_soon, 540}}
-  end
-
-  # The closing act's security and order lenses on Lane H: the throttle was
-  # checked outside any lock, so refreshes sent together each passed it
-  # and each asked the source. The try is now claimed in one conditional
-  # write before the network read; the others answer too_soon.
-  test "refreshes sent together: one claims the try and asks the source, the others wait" do
-    bound!(:bitcoin)
-    test_pid = self()
-
-    read = fn heights_for, opts ->
-      send(test_pid, :read)
-      Process.sleep(50)
-      serve_canned(heights_for, opts)
-    end
-
-    results =
-      1..8
-      |> Enum.map(fn _ ->
-        Task.async(fn -> Chains.refresh("bitcoin", now: @now, read: read) end)
-      end)
-      |> Enum.map(&Task.await(&1, 20_000))
-
-    assert Enum.count(results, &match?({:ok, %{run: %{status: :ok}}}, &1)) == 1
-    assert Enum.count(results, &(&1 == {:error, {:too_soon, 600}})) == 7
-    assert_received :read
-    refute_received :read
-  end
-
-  defp serve_canned(heights_for, _opts) do
-    heights = heights_for.(@tip)
-
-    {:ok,
-     %{
-       source: :mempool,
-       host: "mempool.space",
-       base: "https://mempool.space/api",
-       tip: @tip,
-       blocks: Map.new(heights, &{&1, %{height: &1, hash: hash(&1), timestamp: timestamp(&1)}}),
-       genesis_checked: true,
-       attempts: []
-     }}
-  end
-
-  defp flush do
-    receive do
-      {:esplora, _host, _path} -> flush()
-    after
-      0 -> :ok
-    end
   end
 end

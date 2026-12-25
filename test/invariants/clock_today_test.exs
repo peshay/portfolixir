@@ -6,7 +6,8 @@ defmodule Portfolixir.Invariants.ClockTodayTest do
   # default now reads `Portfolixir.Clock.today/0`, and the database session
   # takes the BEAM's zone on connect. This meta-test keeps the UTC day out of
   # the code, whichever call answers it; it reads the syntax tree, so a mention
-  # in a doc string never counts.
+  # in a doc string never counts. A chain keeps UTC days instead (ADR-0059 §5),
+  # and a rule of its own here keeps the server's clock out of its reads.
   use ExUnit.Case, async: true
 
   alias Portfolixir.LibSource
@@ -225,4 +226,55 @@ defmodule Portfolixir.Invariants.ClockTodayTest do
         false
     end)
   end
+
+  # User story (ADR-0059 §5):
+  # As the operator whose server keeps the time of its own place,
+  # I want a halving dated by the UTC day of its block,
+  # so that the date is the one the chain states, wherever the server stands.
+  #
+  # Acceptance criteria:
+  # - The chains' code asks the server's clock once, for the day of a run: no
+  #   block's time and no end of the estimate goes through a zone.
+  #
+  # The source is read, not a run: a VM takes its zone when it starts, and on a
+  # server in UTC a date moved to the server's day is the same date.
+  test "no halving's date goes through the server's time zone" do
+    reads =
+      for path <- ["lib/portfolixir/chains.ex" | Path.wildcard("lib/portfolixir/chains/*.ex")],
+          read <- zone_reads(LibSource.read!(path)),
+          do: {path, read}
+
+    assert reads == [{"lib/portfolixir/chains/reader.ex", "Portfolixir.Clock.local_date"}]
+  end
+
+  test "the scan finds a clock of the server however a chain's date is moved by it" do
+    for {moved, read} <- [
+          {"DateTime.from_unix!(unix) |> Clock.local_date()", "Portfolixir.Clock.local_date"},
+          {"DateTime.shift_zone!(at, zone)", "DateTime.shift_zone!"},
+          {"DateTime.now!(zone)", "DateTime.now!"},
+          {"NaiveDateTime.local_now()", "NaiveDateTime.local_now"},
+          {":calendar.universal_time_to_local_time(at)", ":calendar.universal_time_to_local_time"}
+        ] do
+      assert zone_reads("alias Portfolixir.Clock\ndef date(at), do: #{moved}") == [read]
+    end
+
+    assert zone_reads("def date(unix), do: unix |> DateTime.from_unix!() |> DateTime.to_date()") ==
+             []
+  end
+
+  # The calls that read the server's clock or move a time into a zone.
+  defp zone_reads(source) do
+    for {{:., _, [module, name]}, _, _args} <-
+          source |> SourceAliases.resolve() |> LibSource.nodes(),
+        zoned?(module, name),
+        do: "#{Macro.to_string(module)}.#{name}"
+  end
+
+  defp zoned?({:__aliases__, _, [:Portfolixir, :Clock]}, _name), do: true
+
+  defp zoned?({:__aliases__, _, [:DateTime]}, name),
+    do: name in [:now, :now!, :shift_zone, :shift_zone!]
+
+  defp zoned?({:__aliases__, _, [:NaiveDateTime]}, name), do: name == :local_now
+  defp zoned?(module, _name), do: module == :calendar
 end

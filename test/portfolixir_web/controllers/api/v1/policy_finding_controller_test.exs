@@ -12,17 +12,14 @@ defmodule PortfolixirWeb.Api.V1.PolicyFindingControllerTest do
       put_quote!: 3
     ]
 
+  import PortfolixirWeb.ConnCase, only: [api_conn: 1, api_data: 1]
+
   alias Portfolixir.Actor
   alias Portfolixir.Buckets
 
   defp today, do: Portfolixir.Clock.today()
 
   setup %{conn: conn} do
-    conn =
-      conn
-      |> put_req_header("accept", "application/json")
-      |> put_req_header("authorization", "Bearer test-api-token")
-
     world = base_world(name: "Findings API")
     security = create_security!(name: "Nordic Timber Holdings AB", ticker: "NTH")
     start = Date.add(today(), -4)
@@ -30,7 +27,7 @@ defmodule PortfolixirWeb.Api.V1.PolicyFindingControllerTest do
     buy!(world, security, quantity: "4", price: "100", date: start)
     put_quote!(security, start, "100")
 
-    %{conn: conn, world: world, security: security}
+    %{conn: api_conn(conn), world: world, security: security}
   end
 
   # User story (FR-43, ADR-0049 §5):
@@ -47,11 +44,9 @@ defmodule PortfolixirWeb.Api.V1.PolicyFindingControllerTest do
   #   with its reason and ADR-0047's required.
   # - The summary counts every state; the payload states its computation
   #   basis (input series, window, reference, gaps).
-  test "evaluates the rules in force into findings", %{
-    conn: conn,
-    world: world,
-    security: security
-  } do
+  # - The findings_note calls a finding a stored rule, not the operator's
+  #   (E25 S7, G30; T-8), and states no action.
+  test "evaluates the rules in force into findings", %{world: world, security: security} do
     policy_rule!(world, "Single name at most 10 %", %{
       subject_type: "security",
       security_id: security.id,
@@ -78,10 +73,7 @@ defmodule PortfolixirWeb.Api.V1.PolicyFindingControllerTest do
       severity: "warn"
     })
 
-    %{"data" => data} =
-      conn
-      |> get("/api/v1/portfolios/#{world.portfolio.id}/policy_findings")
-      |> json_response(200)
+    data = api_data("/api/v1/portfolios/#{world.portfolio.id}/policy_findings")
 
     assert data["as_of"] == Date.to_iso8601(today())
     assert data["summary"] == %{"breached" => 1, "undetermined" => 1, "ok" => 1}
@@ -107,7 +99,9 @@ defmodule PortfolixirWeb.Api.V1.PolicyFindingControllerTest do
     basis = data["computation_basis"]
     assert Enum.all?(~w(input_series window reference gaps), &is_binary(basis[&1]))
     assert basis["gaps"] =~ "undetermined"
+    assert data["findings_note"] =~ "A finding is a stored rule"
     assert data["findings_note"] =~ "no action"
+    refute data["findings_note"] =~ "operator's"
   end
 
   # Acceptance criteria (ADR-0049 §5, the pull half of B3.7):
@@ -138,14 +132,14 @@ defmodule PortfolixirWeb.Api.V1.PolicyFindingControllerTest do
 
     path = "/api/v1/portfolios/#{world.portfolio.id}/policy_findings"
 
-    %{"data" => alarms} = conn |> get(path <> "?status=breached") |> json_response(200)
+    alarms = api_data(path <> "?status=breached")
     assert [%{"state" => "breached"}] = alarms["findings"]
     assert alarms["status"] == ["breached"]
 
-    %{"data" => both} = conn |> get(path <> "?status=ok,undetermined") |> json_response(200)
+    both = api_data(path <> "?status=ok,undetermined")
     assert both["findings"] == []
 
-    %{"data" => core} = conn |> get(path <> "?view=#{view.id}") |> json_response(200)
+    core = api_data(path <> "?view=#{view.id}")
     assert [%{"rule_name" => "HHI in the core", "state" => "ok"}] = core["findings"]
     assert core["view"]["id"] == view.id
 

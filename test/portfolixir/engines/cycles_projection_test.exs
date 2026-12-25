@@ -16,14 +16,12 @@ defmodule Portfolixir.Engines.CyclesProjectionTest do
   # each assertion as "py:".
   use ExUnit.Case, async: true
 
+  import Portfolixir.Assertions, only: [assert_decimal_text: 2]
+
+  import Portfolixir.CycleFixtures,
+    only: [confirmed: 2, cycle_closes: 0, cycle_halvings: 0, series: 1]
+
   alias Portfolixir.Engines.Cycles
-
-  defp series(rows),
-    do: Enum.map(rows, fn {date, close} -> %{date: date, close: Decimal.new(close)} end)
-
-  defp confirmed(height, date), do: %{height: height, date: date, date_end: nil, confirmed: true}
-
-  defp assert_dec(actual, expected), do: assert(Decimal.to_string(actual, :normal) == expected)
 
   defp range(nil), do: nil
   defp range(%{from: %Date{} = from, to: to}), do: {from, to}
@@ -33,52 +31,10 @@ defmodule Portfolixir.Engines.CyclesProjectionTest do
 
   defp part(event, relation), do: Enum.find(event.parts, &(&1.relation == relation))
 
-  # Fixture A: H4's four windows (a partial first one, two complete, an open
-  # one whose top of 1500 is anchored by its fall to 1000) and the next
-  # halving as a window. Tops 200, 500, 1500; lows 10 (partial), 30, 100.
-  defp halvings_a do
-    [
-      confirmed(840_000, ~D[2013-01-10]),
-      confirmed(1_680_000, ~D[2015-01-10]),
-      confirmed(2_520_000, ~D[2017-01-10]),
-      confirmed(3_360_000, ~D[2019-01-10]),
-      %{height: 4_200_000, date: ~D[2021-01-05], date_end: ~D[2021-01-20], confirmed: false}
-    ]
-  end
-
-  defp rows_a do
-    [
-      {~D[2013-03-01], "50"},
-      {~D[2013-06-01], "80"},
-      {~D[2013-09-01], "20"},
-      {~D[2014-03-01], "30"},
-      {~D[2014-09-01], "10"},
-      {~D[2014-12-01], "15"},
-      {~D[2015-01-10], "9"},
-      {~D[2015-06-01], "40"},
-      {~D[2015-12-01], "200"},
-      {~D[2016-03-01], "200"},
-      {~D[2016-06-01], "60"},
-      {~D[2016-09-01], "30"},
-      {~D[2016-11-01], "30"},
-      {~D[2016-12-20], "45"},
-      {~D[2017-01-10], "50"},
-      {~D[2017-05-01], "300"},
-      {~D[2017-08-01], "500"},
-      {~D[2017-11-01], "350"},
-      {~D[2018-02-01], "120"},
-      {~D[2018-05-01], "100"},
-      {~D[2018-08-01], "250"},
-      {~D[2018-12-01], "520"},
-      {~D[2019-01-09], "480"},
-      {~D[2019-01-10], "470"},
-      {~D[2019-06-01], "900"},
-      {~D[2019-10-01], "1500"},
-      {~D[2020-01-01], "1100"},
-      {~D[2020-03-01], "1300"},
-      {~D[2020-05-01], "1000"}
-    ]
-  end
+  # Fixture A is `Portfolixir.CycleFixtures`' four windows: a partial first one,
+  # two complete, an open one whose top of 1500 is anchored by its fall to
+  # 1000, and the next halving as a window. Tops 200, 500, 1500; lows 10
+  # (partial), 30, 100.
 
   # Fixture B: four yearly windows from the series' first close, so every
   # closed one is complete. Lows 10, 10, 15 (low → low's older factor is
@@ -115,8 +71,6 @@ defmodule Portfolixir.Engines.CyclesProjectionTest do
     ]
   end
 
-  # --- Sprint 29 H5 commit 1: the parts ---
-
   # User story (ADR-0060 §4; AR-3 as amended 2026-11-12):
   # As the maintainer holding the float island,
   # I want the band's one new float operation, the log step, total and
@@ -136,13 +90,13 @@ defmodule Portfolixir.Engines.CyclesProjectionTest do
     d = &Decimal.new/1
 
     # py: math.pow(0.2, log(0.2)/log(0.15)) = 0.25528355435939054 → 0.255284
-    assert_dec(Cycles.log_step(d.("0.150000"), d.("0.200000")), "0.255284")
+    assert_decimal_text(Cycles.log_step(d.("0.150000"), d.("0.200000")), "0.255284")
     # py: math.pow(3.0, log(3)/log(2.5)) → 3.732998
-    assert_dec(Cycles.log_step(d.("2.500000"), d.("3.000000")), "3.732998")
+    assert_decimal_text(Cycles.log_step(d.("2.500000"), d.("3.000000")), "3.732998")
     # py: |b| > |a|: math.pow(1.666667, 1.2598514978253064) = 1.9032532888097424 → 1.903253
-    assert_dec(Cycles.log_step(d.("1.500000"), d.("1.666667")), "1.903253")
+    assert_decimal_text(Cycles.log_step(d.("1.500000"), d.("1.666667")), "1.903253")
     # py: equal factors, b / a = 1.0 → 2.000000
-    assert_dec(Cycles.log_step(d.("2"), d.("2")), "2.000000")
+    assert_decimal_text(Cycles.log_step(d.("2"), d.("2")), "2.000000")
 
     for {f1, f2} <- [
           # f₁ = 1, f₂ = 1: ln = 0
@@ -188,7 +142,7 @@ defmodule Portfolixir.Engines.CyclesProjectionTest do
   #   at scale 6; `top_to_low` uses 1 + change. The two factors used,
   #   `n_time`, `n_price`, `time_rule`, `price_rule` on every part.
   test "the parts of the next low and the next top, time min to max, price by the log step" do
-    result = Cycles.compute(series(rows_a()), halvings_a())
+    result = Cycles.compute(series(cycle_closes()), cycle_halvings())
     low = result.projection.next_low
     top = result.projection.next_top
 
@@ -246,6 +200,43 @@ defmodule Portfolixir.Engines.CyclesProjectionTest do
              {:low_not_final, nil, nil, 3, 3}
   end
 
+  # User story (ADR-0060 §4):
+  # As the operator reading the band after a halving, before the first fall,
+  # I want the next top's parts read from that halving and the final tops and
+  # lows, none of them marked provisional,
+  # so that the mark says that an end can still change, and nothing else.
+  #
+  # Acceptance criteria:
+  # - Fixture B with the open window at 40, then 50: no top to anchor yet, so
+  #   the next top is the open window's own and `halving_to_top` starts at its
+  #   confirmed halving, one day.
+  # - All three parts of the next top are present and not provisional.
+  test "before the first fall the next top starts at the confirmed halving, not provisional" do
+    rows =
+      Enum.reject(rows_b(), fn {date, _close} -> date.year == 2013 end) ++
+        [{~D[2013-01-01], "40"}, {~D[2013-02-01], "50"}]
+
+    top = Cycles.compute(series(rows), halvings_b()).projection.next_top
+    ht = part(top, :halving_to_top)
+
+    assert {ht.anchor.event, ht.anchor.date, ht.anchor.date_end, ht.anchor.confirmed} ==
+             {:halving, ~D[2013-01-01], ~D[2013-01-01], true}
+
+    # py: halving → top [90, 90, 91] from 2013-01-01, top → top [365, 366] from
+    # 2012-04-01, low → top [243, 244] from 2012-08-01: 2013-04-01 to 2013-04-02.
+    # 120 × 1.5 = 180, 120 × step 1.267672 = 152.120640; 15 × 12 = 180,
+    # 15 × step 19.480859 = 292.212885
+    window = {~D[2013-04-01], ~D[2013-04-02]}
+
+    assert Enum.map(top.parts, fn part ->
+             {part.relation, part.reason, part.provisional, range(part.window), range(part.price)}
+           end) == [
+             {:halving_to_top, nil, false, window, {"152.120640", "180.000000"}},
+             {:top_to_top, nil, false, window, {"152.120640", "180.000000"}},
+             {:low_to_top, nil, false, window, {"180.000000", "292.212885"}}
+           ]
+  end
+
   # User story (ADR-0060 §4, §13 items 7 and 8; plan row H5):
   # As the operator reading a band built on very few cycles,
   # I want a factor of exactly 1 to fall back to the minimum to the maximum,
@@ -271,6 +262,23 @@ defmodule Portfolixir.Engines.CyclesProjectionTest do
     assert range(ll.price) == {"15.000000", "22.500000"}
     # py: days [365, 366] from 2012-08-01
     assert range(ll.window) == {~D[2013-08-01], ~D[2013-08-02]}
+
+    # An older window whose low is 2.5: the factors are 4, 1, 1.5, and the
+    # widest of all three is taken, not of the last two.
+    # py: min_max over [4.000000, 1.000000, 1.500000]; 15 × … = 15.000000, 60.000000
+    older = [
+      {~D[2009-01-01], "5"},
+      {~D[2009-04-01], "20"},
+      {~D[2009-08-01], "2.5"},
+      {~D[2009-12-01], "5"}
+    ]
+
+    halvings = [confirmed(420_000, ~D[2009-01-01]) | halvings_b()]
+    wide = Cycles.compute(series(older ++ rows_b()), halvings).projection.next_low
+    wide = part(wide, :low_to_low)
+    assert {wide.price_rule, wide.price_reason, wide.n_price} == {:min_max, :no_log_step, 3}
+    assert Enum.map(wide.factors_used, &Decimal.to_string/1) == ["1.000000", "4.000000"]
+    assert range(wide.price) == {"15.000000", "60.000000"}
 
     tl = part(low, :top_to_low)
 
@@ -302,10 +310,10 @@ defmodule Portfolixir.Engines.CyclesProjectionTest do
   #   the next one) borrows top → top's absence and its n_price.
   test "a part with one observation is absent with its n, and a borrowed side with its lender" do
     halvings =
-      Enum.take(halvings_a(), 3) ++
+      Enum.take(cycle_halvings(), 3) ++
         [%{height: 3_360_000, date: ~D[2019-01-05], date_end: ~D[2019-01-20], confirmed: false}]
 
-    rows = Enum.filter(rows_a(), &(Date.compare(elem(&1, 0), ~D[2017-06-01]) == :lt))
+    rows = Enum.filter(cycle_closes(), &(Date.compare(elem(&1, 0), ~D[2017-06-01]) == :lt))
     result = Cycles.compute(series(rows), halvings)
     low = result.projection.next_low
     top = result.projection.next_top
@@ -331,13 +339,48 @@ defmodule Portfolixir.Engines.CyclesProjectionTest do
     end
   end
 
-  # --- Sprint 29 H5 commit 1 end ---
+  # User story (ADR-0060 §4):
+  # As the operator reading a band with a part missing,
+  # I want the part to say what it has nothing to start from,
+  # so that I know whether a halving is not stored yet or the cycle has not
+  # come that far.
+  #
+  # Acceptance criteria:
+  # - The open window's top is anchored and no next halving is stored:
+  #   `halving_to_top` answers `no_next_halving`, every other part as with it.
+  # - No window has a final low yet, and none an anchored top: the parts that
+  #   start there answer `no_anchor`, and `halving_to_top`, which borrows
+  #   top → top's price side, with it.
+  # - No halving at all: the same, `halving_to_top` for want of a window.
+  test "a part without its start says which start is missing" do
+    [first, second, third, fourth, _next] = cycle_halvings()
+    begun = Enum.take(cycle_closes(), 2)
 
-  # --- Sprint 29 H5 commit 2: the bands, agree, the states, the cones ---
+    rows = [
+      {"no next halving stored", cycle_closes(), [first, second, third, fourth],
+       [nil, nil, :no_next_halving, nil, :low_not_final]},
+      {"the first window, before its first fall", begun, [first],
+       [:no_top_yet, :no_anchor, :no_anchor, :no_anchor, :no_anchor]},
+      {"no halving", cycle_closes(), [],
+       [:no_top_yet, :no_anchor, :no_anchor, :no_anchor, :no_anchor]}
+    ]
+
+    relations = [:top_to_low, :low_to_low, :halving_to_top, :top_to_top, :low_to_top]
+
+    for {name, closes, halvings, reasons} <- rows do
+      projection = Cycles.compute(series(closes), halvings).projection
+      parts = projection.next_low.parts ++ projection.next_top.parts
+
+      assert {name, Enum.map(parts, &{&1.relation, &1.reason})} ==
+               {name, Enum.zip(relations, reasons)}
+    end
+  end
 
   # Fixture A with the open window's closes replaced.
-  defp rows_a_open(open_rows),
-    do: Enum.filter(rows_a(), &(Date.compare(elem(&1, 0), ~D[2019-01-10]) == :lt)) ++ open_rows
+  defp with_open_window(open_rows),
+    do:
+      Enum.filter(cycle_closes(), &(Date.compare(elem(&1, 0), ~D[2019-01-10]) == :lt)) ++
+        open_rows
 
   defp band(%{band: nil}), do: nil
   defp band(%{band: band}), do: {range(band.window), range(band.price)}
@@ -362,7 +405,7 @@ defmodule Portfolixir.Engines.CyclesProjectionTest do
   #   top → low part is absent).
   # - No part: no band, `no_parts`.
   test "one band per event as the hull, agree the overlap of the parts with their own price side" do
-    a = Cycles.compute(series(rows_a()), halvings_a()).projection
+    a = Cycles.compute(series(cycle_closes()), cycle_halvings()).projection
 
     # py: hull of top_to_low (2020-04-02..2020-06-30, 300..382.926) and
     # low_to_low (2019-12-29..2020-05-01, 333.3333..374.1316)
@@ -381,7 +424,7 @@ defmodule Portfolixir.Engines.CyclesProjectionTest do
     # The open top at 1200 instead of 1500: top → low's 240..306.3408 ends
     # below low → low's 333.3333.
     lower =
-      rows_a_open([
+      with_open_window([
         {~D[2019-01-10], "470"},
         {~D[2019-06-01], "900"},
         {~D[2019-10-01], "1200"},
@@ -390,7 +433,7 @@ defmodule Portfolixir.Engines.CyclesProjectionTest do
         {~D[2020-05-01], "900"}
       ])
 
-    v = Cycles.compute(series(lower), halvings_a()).projection
+    v = Cycles.compute(series(lower), cycle_halvings()).projection
 
     # py: 1200 × 0.2 = 240.000000, 1200 × 0.255284 = 306.340800; max lower 333.3333 > min upper 306.3408
     assert range(part(v.next_low, :top_to_low).price) == {"240.000000", "306.340800"}
@@ -402,10 +445,10 @@ defmodule Portfolixir.Engines.CyclesProjectionTest do
     assert {b.next_low.agree, b.next_low.agree_reason} == {nil, :one_price_relation}
 
     c_halvings =
-      Enum.take(halvings_a(), 3) ++
+      Enum.take(cycle_halvings(), 3) ++
         [%{height: 3_360_000, date: ~D[2019-01-05], date_end: ~D[2019-01-20], confirmed: false}]
 
-    c_rows = Enum.filter(rows_a(), &(Date.compare(elem(&1, 0), ~D[2017-06-01]) == :lt))
+    c_rows = Enum.filter(cycle_closes(), &(Date.compare(elem(&1, 0), ~D[2017-06-01]) == :lt))
     c = Cycles.compute(series(c_rows), c_halvings).projection
 
     for event <- [c.next_low, c.next_top] do
@@ -436,7 +479,7 @@ defmodule Portfolixir.Engines.CyclesProjectionTest do
   #   its window: `state: nil`, `state_reason: :input_after_window`.
   # - The next low carries the open window's `low_so_far`.
   test "the states from the stored closes, none for a band whose inputs reach into its window" do
-    a = Cycles.compute(series(rows_a()), halvings_a()).projection
+    a = Cycles.compute(series(cycle_closes()), cycle_halvings()).projection
 
     # py: last close 2020-05-01; low band 2019-12-29..2020-06-30 started,
     # no close in 300..382.926 → running; low → low's window ended on
@@ -451,7 +494,9 @@ defmodule Portfolixir.Engines.CyclesProjectionTest do
     assert state(part(a.next_top, :low_to_top)) == {nil, nil, nil}
 
     # py: a close of 350 on 2020-06-01 lies in the top → low part and the band
-    reached = Cycles.compute(series(rows_a() ++ [{~D[2020-06-01], "350"}]), halvings_a())
+    reached =
+      Cycles.compute(series(cycle_closes() ++ [{~D[2020-06-01], "350"}]), cycle_halvings())
+
     low = reached.projection.next_low
     assert state(low) == {:reached, nil, false}
     assert state(part(low, :top_to_low)) == {:reached, nil, false}
@@ -460,10 +505,24 @@ defmodule Portfolixir.Engines.CyclesProjectionTest do
     assert {low.low_so_far.date, Decimal.to_string(low.low_so_far.close)} ==
              {~D[2020-06-01], "350"}
 
+    # The range's own ends, 300 and 382.926, count; a close just outside not.
+    for {close, expected} <- [
+          {"299.99", :running},
+          {"300", :reached},
+          {"382.926", :reached},
+          {"382.927", :running}
+        ] do
+      at = Cycles.compute(series(cycle_closes() ++ [{~D[2020-06-01], close}]), cycle_halvings())
+      low = at.projection.next_low
+
+      assert {close, state(low), state(part(low, :top_to_low))} ==
+               {close, {expected, nil, false}, {expected, nil, false}}
+    end
+
     # The open top on 2020-02-01, after the low band starts (2019-12-29,
     # from low → low): the band's own anchor lies inside its window.
     late =
-      rows_a_open([
+      with_open_window([
         {~D[2019-01-10], "470"},
         {~D[2019-06-01], "900"},
         {~D[2020-01-01], "1100"},
@@ -471,7 +530,7 @@ defmodule Portfolixir.Engines.CyclesProjectionTest do
         {~D[2020-05-01], "1000"}
       ])
 
-    late = Cycles.compute(series(late), halvings_a()).projection.next_low
+    late = Cycles.compute(series(late), cycle_halvings()).projection.next_low
     # py: hull 2019-12-29..2020-10-31; top → low 2020-08-03..2020-10-31
     assert band(late) == {{~D[2019-12-29], ~D[2020-10-31]}, {"300.000000", "382.926000"}}
     assert late.band.inputs_until == ~D[2020-02-01]
@@ -493,7 +552,7 @@ defmodule Portfolixir.Engines.CyclesProjectionTest do
   #   part's window and price range. `halving_to_top` has none.
   # - A cone into an absent part has no apex and carries the part's reason.
   test "the cones from the last anchor into their own relation's part" do
-    a = Cycles.compute(series(rows_a()), halvings_a()).projection
+    a = Cycles.compute(series(cycle_closes()), cycle_halvings()).projection
 
     assert Enum.map(a.cones, &{&1.line, &1.relation, &1.reason}) == [
              {:top_low, :top_to_low, nil},
@@ -509,10 +568,10 @@ defmodule Portfolixir.Engines.CyclesProjectionTest do
     assert low_low.apex.date == ~D[2018-05-01]
 
     c_halvings =
-      Enum.take(halvings_a(), 3) ++
+      Enum.take(cycle_halvings(), 3) ++
         [%{height: 3_360_000, date: ~D[2019-01-05], date_end: ~D[2019-01-20], confirmed: false}]
 
-    c_rows = Enum.filter(rows_a(), &(Date.compare(elem(&1, 0), ~D[2017-06-01]) == :lt))
+    c_rows = Enum.filter(cycle_closes(), &(Date.compare(elem(&1, 0), ~D[2017-06-01]) == :lt))
     c = Cycles.compute(series(c_rows), c_halvings).projection
 
     # The last point of the zigzag is the 2016-09-01 low: low → top, absent.
@@ -543,12 +602,12 @@ defmodule Portfolixir.Engines.CyclesProjectionTest do
   test "no field of the projection holds a single coming date or price" do
     projections =
       for {rows, halvings} <- [
-            {rows_a(), halvings_a()},
-            {rows_a() ++ [{~D[2020-06-01], "350"}], halvings_a()},
+            {cycle_closes(), cycle_halvings()},
+            {cycle_closes() ++ [{~D[2020-06-01], "350"}], cycle_halvings()},
             {rows_b(), halvings_b()},
-            {Enum.take(rows_a(), 16), Enum.take(halvings_a(), 3)},
-            {[], halvings_a()},
-            {rows_a(), []}
+            {Enum.take(cycle_closes(), 16), Enum.take(cycle_halvings(), 3)},
+            {[], cycle_halvings()},
+            {cycle_closes(), []}
           ] do
         Cycles.compute(series(rows), halvings).projection
       end
@@ -590,6 +649,4 @@ defmodule Portfolixir.Engines.CyclesProjectionTest do
 
   defp less?(%Date{} = a, %Date{} = b), do: Date.compare(a, b) == :lt
   defp less?(%Decimal{} = a, %Decimal{} = b), do: Decimal.compare(a, b) == :lt
-
-  # --- Sprint 29 H5 commit 2 end ---
 end

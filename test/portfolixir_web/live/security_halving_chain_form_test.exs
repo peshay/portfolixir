@@ -5,23 +5,30 @@ defmodule PortfolixirWeb.SecurityHalvingChainFormTest do
   # count of confirmed halvings the view needs, the chain's health line and
   # a refused own URL's reason; the question before halving events are
   # deleted, inside the dialog; and „Jetzt lesen“, the on-demand read, in
-  # the cycle bar and in the form, with its ten-minute wait.
+  # the cycle bar and in the form, with its ten-minute wait. What the health
+  # line says for every state stands in components/cycle_chart_test.exs.
   #
   # Every coin, name, height and close is synthetic; the chain source is a
   # fake Esplora host (`Portfolixir.EsploraFixtures`), never the network.
+  #
+  # Not async: one case sets the source's application environment, and all
+  # share the one row of Bitcoin's reads.
   use PortfolixirWeb.ConnCase
 
   import Phoenix.LiveViewTest
   import Portfolixir.CycleFixtures
-  import Portfolixir.EsploraFixtures, only: [serve: 1]
+  import Portfolixir.EsploraFixtures, only: [requested: 0, serve: 1]
   import Portfolixir.WorldFixtures, only: [create_security!: 1]
-  import PortfolixirWeb.PreferenceCookieHelpers, only: [put_preference_cookie: 3]
+  import PortfolixirWeb.ConnCase, only: [api_data: 1]
+  import PortfolixirWeb.PageHelpers, only: [text: 2, texts: 2]
+  import PortfolixirWeb.PreferenceCookieHelpers, only: [german: 1]
 
   alias Portfolixir.Actor
   alias Portfolixir.Catalog
   alias Portfolixir.Chains.Esplora
   alias Portfolixir.Knowledge.Events
   alias PortfolixirWeb.Format
+  alias PortfolixirWeb.Securities.SecurityFormDialog
 
   @form "#security-dialog-form"
   @select "#security-dialog-form select[name='security[halving_chain]']"
@@ -38,24 +45,10 @@ defmodule PortfolixirWeb.SecurityHalvingChainFormTest do
     view
   end
 
-  defp api_security(security) do
-    build_conn()
-    |> put_req_header("accept", "application/json")
-    |> put_req_header("authorization", "Bearer test-api-token")
-    |> get("/api/v1/securities/#{security.id}")
-    |> json_response(200)
-    |> Map.fetch!("data")
-  end
+  defp api_security(security), do: api_data("/api/v1/securities/#{security.id}")
 
-  defp api_bitcoin do
-    build_conn()
-    |> put_req_header("accept", "application/json")
-    |> put_req_header("authorization", "Bearer test-api-token")
-    |> get("/api/v1/chains")
-    |> json_response(200)
-    |> Map.fetch!("data")
-    |> Enum.find(&(&1["chain"] == "bitcoin"))
-  end
+  defp api_bitcoin,
+    do: "/api/v1/chains" |> api_data() |> Enum.find(&(&1["chain"] == "bitcoin"))
 
   defp bind!(security, chain) do
     {:ok, bound} =
@@ -64,14 +57,6 @@ defmodule PortfolixirWeb.SecurityHalvingChainFormTest do
       })
 
     bound
-  end
-
-  defp option_texts(view) do
-    view
-    |> render()
-    |> LazyHTML.from_document()
-    |> LazyHTML.query(@select <> " option")
-    |> Enum.map(&(&1 |> LazyHTML.text() |> String.trim()))
   end
 
   # User story (ADR-0059 §4, §11; ADR-0060 §1; board 07 ①, Q1, Q3 A):
@@ -97,7 +82,7 @@ defmodule PortfolixirWeb.SecurityHalvingChainFormTest do
     one = synthetic_cycle_coin!(name: "One Halving Coin", halvings: 1)
     view = open_edit(conn, one)
 
-    assert option_texts(view) == ["None", "Bitcoin", "Bitcoin Cash", "Litecoin"]
+    assert texts(view, @select <> " option") == ["None", "Bitcoin", "Bitcoin Cash", "Litecoin"]
     assert has_element?(view, @select <> " option[value='litecoin'][selected]")
 
     assert has_element?(
@@ -172,7 +157,6 @@ defmodule PortfolixirWeb.SecurityHalvingChainFormTest do
   test "the dialog asks before the halving events go, and the save names the count",
        %{conn: conn} do
     coin = synthetic_cycle_coin!()
-    assert Events.count_halvings(coin.id) == 5
     view = open_edit(conn, coin)
 
     choose(view, "")
@@ -200,31 +184,18 @@ defmodule PortfolixirWeb.SecurityHalvingChainFormTest do
     choose(view, "")
     view |> form(@form) |> render_submit()
 
-    assert Events.count_halvings(coin.id) == 0
+    assert Events.list_for_security(coin.id) == []
     assert api_security(coin)["halving_chain"] == nil
     assert render(view) =~ "5 halving events deleted"
 
     {:ok, chart, _html} = live(conn, "/securities/#{coin.id}?tab=chart")
     refute has_element?(chart, "#toggle-cycles")
 
-    german =
-      conn
-      |> put_preference_cookie("portfolixir_locale", "de")
-      |> open_edit(synthetic_cycle_coin!(name: "German Cycle Coin"))
+    view = conn |> german() |> open_edit(synthetic_cycle_coin!(name: "German Cycle Coin"))
+    choose(view, "")
+    assert text(view, warning) =~ "Ohne Halving-Kette werden 5 Halving-Ereignisse gelöscht"
 
-    choose(german, "")
-
-    assert has_element?(
-             german,
-             warning,
-             "Ohne Halving-Kette werden 5 Halving-Ereignisse gelöscht"
-           )
-
-    assert has_element?(
-             german,
-             "#{@form} button[type='submit']",
-             "Speichern und 5 Ereignisse löschen"
-           )
+    assert text(view, "#{@form} button[type='submit']") == "Speichern und 5 Ereignisse löschen"
   end
 
   # User story (ADR-0059 §8, §11; board 07 ①, Q4 A):
@@ -236,7 +207,7 @@ defmodule PortfolixirWeb.SecurityHalvingChainFormTest do
   #
   # Acceptance criteria:
   # - A coin bound to Bitcoin shows „Chain source: mempool.space · read 2 h
-  #   ago“ and its confirmed halvings with the next one's window.
+  #   ago“.
   # - A freshly bound coin, its own URL refused as a private address, shows
   #   „Own chain source refused: node.home.arpa resolves to a private
   #   address“, that no halvings are written, and that the URL must be
@@ -260,12 +231,6 @@ defmodule PortfolixirWeb.SecurityHalvingChainFormTest do
              view,
              "#{@form} [data-role='cycle-health'][data-status='current']",
              "Chain source: mempool.space · read 2 h ago"
-           )
-
-    assert has_element?(
-             view,
-             "[data-role='halving-chain-count']",
-             "4 confirmed halvings, the next ≈ #{Format.date(~D[2021-01-05])}"
            )
 
     Portfolixir.Repo.delete_all(Portfolixir.Chains.ChainRead)
@@ -313,6 +278,31 @@ defmodule PortfolixirWeb.SecurityHalvingChainFormTest do
     refute has_element?(chart, "#toggle-cycles")
   end
 
+  # User story (ADR-0059 §6):
+  # As the operator reading the next halving's estimate,
+  # I want a window whose two ends fall on one day shown as that day,
+  # so that the form does not read „21.12.2028 – 21.12.2028“.
+  #
+  # Acceptance criteria:
+  # - The count of confirmed halvings names the next one's day, or both ends
+  #   of a window of more than a day.
+  test "the count names the next halving's day, or both ends of its window" do
+    for {name, days, next} <- [
+          {"a day", nil, "2021-01-05"},
+          {"a window of one day", 0, "2021-01-05"},
+          {"a window", 25, "2021-01-05 – 2021-01-30"}
+        ] do
+      coin =
+        synthetic_cycle_coin!(name: "Coin with #{name}", chain: :bitcoin, next_window_days: days)
+
+      dialog = render_component(SecurityFormDialog, id: "security-form-dialog", editing: coin)
+
+      assert text(dialog, "[data-role='halving-chain-count']") ==
+               "4 confirmed halvings, the next ≈ #{next}",
+             name
+    end
+  end
+
   # User story (ADR-0059 §11; board 07 ③, Q5):
   # As the operator who bound a coin or wonders whether the source is alive,
   # I want „Jetzt lesen“ beside the health line, in the cycle bar and in
@@ -329,47 +319,6 @@ defmodule PortfolixirWeb.SecurityHalvingChainFormTest do
   # - A second read pushed while it waits asks no host and keeps the wait.
   # - In the cycle bar the button waits as well, with the minutes left.
   # - A chain without a source has no button.
-  # User story (UAT S3 #5, the closing act):
-  # As the operator reading the next halving's estimate,
-  # I want a window whose two ends fall on one day shown as that day,
-  # so that the form does not read „21.12.2028 – 21.12.2028“.
-  #
-  # Acceptance criteria:
-  # - A next halving stored as a window of one day reads „the next ≈
-  #   ‹day›“ in the form, with no range; on the chart its label reads
-  #   „Halving ≈ ‹day› (estimate)“. The stored event stays a window.
-  test "a one-day halving window reads as its day in the form and on the chart",
-       %{conn: conn} do
-    coin =
-      synthetic_cycle_coin!(
-        name: "Synthetic One Day Coin",
-        chain: :bitcoin,
-        shift_days: recent_shift(Portfolixir.Clock.today()),
-        next_window_days: 0
-      )
-
-    [next] =
-      for e <- Events.list_for_security(coin.id),
-          e.kind == :halving and not e.confirmed,
-          do: e
-
-    assert {next.timing, next.date_end} == {:window, next.date}
-    day = Format.date(next.date)
-
-    view = open_edit(conn, coin)
-    count = view |> element("[data-role='halving-chain-count']") |> render()
-    assert count =~ "the next ≈ #{day}"
-    refute count =~ "#{day} – #{day}"
-
-    {:ok, chart, _html} = live(conn, "/securities/#{coin.id}?tab=chart")
-    chart |> element("#toggle-cycles") |> render_click()
-    chart |> element("button[phx-value-range='CYCLE']") |> render_click()
-
-    assert chart
-           |> element("text.cycle-label--halving.is-estimate")
-           |> render() =~ "Halving ≈ #{day} (estimate)"
-  end
-
   test "„Jetzt lesen“ reads the chain once and shows the ten-minute wait", %{conn: conn} do
     fresh = "Fresh Chain Coin" |> then(&create_security!(name: &1)) |> bind!(:bitcoin)
     serve(%{"mempool.space" => {:chain, 870_000}})
@@ -387,7 +336,7 @@ defmodule PortfolixirWeb.SecurityHalvingChainFormTest do
     render_async(view)
 
     assert_received {:esplora, "mempool.space", _path}
-    flush()
+    _ = requested()
 
     assert has_element?(
              view,
@@ -473,13 +422,5 @@ defmodule PortfolixirWeb.SecurityHalvingChainFormTest do
            )
 
     assert has_element?(chart, "button[phx-value-range='CYCLE'].is-active")
-  end
-
-  defp flush do
-    receive do
-      {:esplora, _host, _path} -> flush()
-    after
-      0 -> :ok
-    end
   end
 end

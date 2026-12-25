@@ -24,6 +24,7 @@ A test `use`s a case and imports the functions it needs with `only:`.
 | `chart_lines/2` | `PortfolixirWeb.PageHelpers` | The points of the lines a chart draws. |
 | `listed/1`, `show_columns/2`, `row_cells/2`, `open_row_menu/2`, `pick_row_action/3`, `row_action/3`, `result_note/1` | `PortfolixirWeb.SecuritiesPage` | The securities list: the names it shows, its columns, the cells of a row, a row's menu, an action picked in it, and the note it leaves. |
 | `open_new/1`, `open_edit/2`, `choose/2`, `find_listing/2`, `pick_market/2`, `save/1,2`, `field_errors/2` | `PortfolixirWeb.SecurityDialog` | The dialog that creates and edits a security, used as the operator uses it, and the refusals it shows. |
+| `in_german/1` | `PortfolixirWeb.PageHelpers` | A component drawn, or a text made, in German without a page. |
 | `german/1` | `PortfolixirWeb.PreferenceCookieHelpers` | A `conn` that reads the pages in German. |
 | `put_preference_cookie/3`, `cookie_pair/2`, `remembered/2` | `PortfolixirWeb.PreferenceCookieHelpers` | A remembered choice (view, period, language) sent, and the one a response stores. |
 | `browser_request/1,2` | `PortfolixirWeb.PreferenceCookieHelpers` | A request as a plug of the browser pipeline gets it, with its cookies, headers and session. |
@@ -75,9 +76,12 @@ A test `use`s a case and imports the functions it needs with `only:`.
 | `tokens/1,2`, `fixture!/2,3`, `long_host/2` | `PortfolixirWeb.CompanionBudget` | What a news read costs the agent on the companion's text, the file the companion's tests measure it by, a host as long as a name holds. |
 | `rss/1`, `serve/1` | `Portfolixir.NewsFixtures` | A feed's body, and the answer to the fetcher. |
 | `label_body/1,2`, `story_of!/1`, `hours_ago/2` | `Portfolixir.NewsFixtures` | A label as a labeller sends it, the story that holds a link, a time before another. |
-| `serve/1`, `block/1`, `hash/1`, `timestamp/1`, `suffix/1` | `Portfolixir.EsploraFixtures` | A synthetic chain behind the chain source's address. |
-| `crash_world!/0`, `manual_window!/3` | `Portfolixir.CrashFixtures` | A crash benchmark with three falls and the securities that fell with it; a window stored by hand. |
+| `serve/1`, `requested/0`, `block/1`, `hash/1`, `timestamp/1`, `suffix/1` | `Portfolixir.EsploraFixtures` | A synthetic chain behind the chain source's address, and the requests it got. |
+| `reading/1,2` | `Portfolixir.EsploraFixtures` | What the chain source's adapter hands a run, without a request. |
+| `crash_world!/0`, `bear_market_world!/0`, `manual_window!/3`, `choose_crash_benchmark!/1` | `Portfolixir.CrashFixtures` | A crash benchmark with three falls and the securities that fell with it; one with four falls since 2020, two holdings in a view and a security never held; a window stored by hand; a security, or none, as the crash benchmark. |
+| `chain_coin!/0,1` | `Portfolixir.CycleFixtures` | A coin bound to a chain, or to none. |
 | `synthetic_cycle_coin!/1`, `chain_state!/2`, `recent_shift/1` | `Portfolixir.CycleFixtures` | A coin with halving cycles. |
+| `cycle_closes/0`, `cycle_halvings/0`, `series/1`, `confirmed/2` | `Portfolixir.CycleFixtures` | Four halving windows as the cycle engine takes them, without a database. |
 | `png/0`, `jpeg/0`, `webp/0`, `logo_dir!/0`, `store_logo!/0`, `stub_logo_lookup!/1` | `Portfolixir.LogoFixtures` | An image, the first bytes of the two other types, a folder for logos, a logo the app serves, the logo lookup answered by a stub. |
 | `put_response/1,2`, `clear_response/0`, `clear_responses/0` | `Portfolixir.Catalog.QuoteSync.Fake`, `Portfolixir.Fx.RateSync.Fake`, `Portfolixir.Catalog.SecuritySearch.Fake` | What the quote source, the rate source and the security search answer. |
 | `scratch_dir!/1` | `Portfolixir.ScratchDir` | A folder of the test's own, outside the checkout, gone with the test. |
@@ -90,12 +94,14 @@ A test `use`s a case and imports the functions it needs with `only:`.
 | `wait_until/1` | `Portfolixir.Assertions` | Waits for a state another process reaches without a message. |
 | `atom?/1` | `Portfolixir.Assertions` | Whether an atom of a name exists, asked without making one. |
 | `reductions/1` | `Portfolixir.Assertions` | The work a call takes as the VM counts it, for a bound without a clock. |
+| `calls_of/2` | `Portfolixir.CallTrace` | The calls a function makes to another, each with its arguments, beside its result. |
 | `capture_queries/1` | `Portfolixir.DatabaseProbe` | What a call sent to the database. |
 | `journal_mark/0`, `entries_since/1`, `written/1`, `deletes_since/1`, `fingerprint/0` | `Portfolixir.DatabaseProbe` | The journal entries a call wrote, whole or as type and operation, and the ids of the rows it deleted by them; the content of every table, to compare. |
 | `capture_all_queries/1` | `Portfolixir.DatabaseProbe` | The same as `capture_queries/1`, with what the tasks and pages it starts sent. |
 | **Stored past the rules** | | |
 | `store_booking!/3`, `store_close!/3,4`, `store_cash!/2`, `store_depot!/3` | `Portfolixir.StoredRows` | A row an earlier release stored and today's rules refuse. |
 | `overwrite!/2`, `store_past_changeset!/1`, `under_actor!/1` | `Portfolixir.StoredRows` | Any row or field past its changeset, under the actor the journal's guard asks for. |
+| `raw_write/1,2` | `Portfolixir.StoredRows` | What the database answers to a raw statement: written, or the refusal's code and message. |
 | `legacy_anchor!/4`, `legacy_split!/4` | `Portfolixir.LegacyHashRows` | A stated balance and a split that still carry an import hash, as only an upgraded database holds them. |
 | `upgrade!/1`, `insert!/3`, `journaled!/2`, `query!/2,3`, `down!/2`, `head/0` | `Portfolixir.SeededUpgrade` | The migrations run over rows an earlier release left. |
 | `changes/1`, `uncovered/0,1`, `covered_versions/0,1`, `explain/1,2` | `Portfolixir.SeededUpgrade.Rule` | Which migrations owe a seeded case. |

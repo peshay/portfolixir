@@ -57,6 +57,45 @@ defmodule Portfolixir.EsploraFixtures do
     end)
   end
 
+  @doc """
+  The requests asked since the last call, oldest first: each a host and the
+  path after its base, as `suffix/1` gives it.
+  """
+  def requested do
+    receive do
+      {:esplora, host, path} -> [{host, suffix(path)} | requested()]
+    after
+      0 -> []
+    end
+  end
+
+  @doc """
+  The adapter's read answered without a request, for a run's `:read` option:
+  mempool.space's reading of the synthetic chain at `tip`, with a block for
+  every height the run asks; `fields` replace the reading's own.
+  """
+  def reading(tip, fields \\ %{}) do
+    fn heights_for, _opts ->
+      blocks =
+        Map.new(
+          heights_for.(tip),
+          &{&1, %{height: &1, hash: hash(&1), timestamp: timestamp(&1)}}
+        )
+
+      own = %{
+        source: :mempool,
+        host: "mempool.space",
+        base: "https://mempool.space/api",
+        tip: tip,
+        blocks: blocks,
+        genesis_checked: true,
+        attempts: []
+      }
+
+      {:ok, Map.merge(own, fields)}
+    end
+  end
+
   defp answer(conn, fun) when is_function(fun, 1), do: fun.(conn)
   defp answer(conn, {:status, status}), do: Plug.Conn.send_resp(conn, status, "")
   defp answer(conn, {:chain, tip}), do: answer(conn, {:chain, tip, %{}})

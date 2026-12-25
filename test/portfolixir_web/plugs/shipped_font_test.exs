@@ -7,6 +7,8 @@ defmodule PortfolixirWeb.ShippedFontTest do
   # from @fontsource-variable/inter 5.3.0.
   use PortfolixirWeb.ConnCase, async: true
 
+  alias Portfolixir.Stylesheet
+
   @fonts_dir "priv/static/fonts"
   @version "5.3.0"
 
@@ -80,37 +82,27 @@ defmodule PortfolixirWeb.ShippedFontTest do
   end
 
   # Acceptance criteria:
-  # - app.css declares one @font-face per shipped woff2, family Inter,
-  #   `font-display: swap` (a slow file never hides text), `font-weight:
-  #   100 900`, its subset's `unicode-range`, and a src under /fonts/ at the
-  #   pinned version, the only src it names.
+  # - app.css's faces name each shipped woff2 once, at the pinned version,
+  #   and nothing else: no other file, of any format, and no font of the
+  #   reader's machine. What each face says of itself, its weights, its
+  #   characters and that a slow file never hides text, is read in a browser
+  #   (test/browser/shipped_font_test.exs).
   # - `--font-sans` keeps Inter first and the fallback stack after it.
-  test "app.css declares each shipped face with swap, its weight range and its unicode-range" do
-    css = File.read!("priv/static/app.css")
-    faces = Regex.scan(~r/@font-face\s*\{([^}]*)\}/, css, capture: :all_but_first)
-    woff2 = @files |> Map.keys() |> Enum.filter(&String.ends_with?(&1, ".woff2"))
+  test "app.css names each shipped file at the pinned version, and Inter before the fallbacks" do
+    shipped =
+      for {file, _sha256} <- @files,
+          Path.extname(file) == ".woff2",
+          do: "/fonts/#{file}?vsn=#{@version}"
 
-    assert length(faces) == length(woff2)
+    named =
+      for {"@font-face", face} <- Stylesheet.rules(),
+          [source] <-
+            Regex.scan(~r{(?:url|local)\(\s*["']?([^"')]+)}, face, capture: :all_but_first),
+          do: source
 
-    for [face] <- faces do
-      assert face =~ ~r/font-family:\s*"Inter";/
-      assert face =~ ~r/font-display:\s*swap;/
-      assert face =~ ~r/font-weight:\s*100 900;/
-      assert face =~ ~r/unicode-range:\s*U\+/
+    assert Enum.sort(named) == Enum.sort(shipped)
 
-      assert [[file, style]] =
-               Regex.scan(
-                 ~r{url\("/fonts/(inter-[a-z-]+-wght-(normal|italic)\.woff2)\?vsn=#{Regex.escape(@version)}"\)},
-                 face,
-                 capture: :all_but_first
-               )
-
-      assert file in woff2
-      assert face =~ ~r/font-style:\s*#{style};/
-      refute face =~ "local("
-    end
-
-    assert css =~
-             ~s(--font-sans: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;)
+    assert Stylesheet.token!(:root, "font-sans") ==
+             ~s(Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif)
   end
 end

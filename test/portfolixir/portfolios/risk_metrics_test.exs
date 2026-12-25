@@ -1,12 +1,20 @@
 defmodule Portfolixir.Portfolios.RiskMetricsTest do
   use Portfolixir.DataCase, async: true
 
-  import Portfolixir.WorldFixtures,
-    only: [base_world: 0, buy!: 3, create_security!: 1, deposit!: 3, put_quotes!: 2]
+  import Portfolixir.Assertions, only: [assert_decimal_text: 2]
 
-  alias Portfolixir.Actor
-  alias Portfolixir.Fx
-  alias Portfolixir.Ledger
+  import Portfolixir.WorldFixtures,
+    only: [
+      base_world: 0,
+      book_cash!: 4,
+      buy!: 3,
+      create_security!: 1,
+      deposit!: 3,
+      put_quotes!: 2,
+      put_rate!: 3,
+      split!: 3
+    ]
+
   alias Portfolixir.Portfolios.Risk
   alias Portfolixir.Portfolios.RiskMetrics
 
@@ -17,36 +25,6 @@ defmodule Portfolixir.Portfolios.RiskMetricsTest do
   defp daily_closes(security, from_offset, close_fun) do
     points = for offset <- from_offset..0, do: {day(offset), close_fun.(offset)}
     put_quotes!(security, points)
-  end
-
-  defp removal!(world, amount, date) do
-    {:ok, _tx} =
-      Ledger.create_transaction(Actor.owner_ui(), %{
-        portfolio_id: world.portfolio.id,
-        cash_account_id: world.cash.id,
-        type: "removal",
-        date: date,
-        gross_amount: amount,
-        currency_code: "EUR"
-      })
-  end
-
-  defp rate!(currency, date, rate) do
-    {:ok, _} =
-      Fx.upsert_many([
-        %{
-          base_currency: "EUR",
-          quote_currency: currency,
-          date: date,
-          rate: rate,
-          source: "manual"
-        }
-      ])
-  end
-
-  defp assert_scale_6(actual, expected) do
-    assert Decimal.to_string(actual, :normal) == expected,
-           "expected #{expected} at scale 6, got #{inspect(actual)}"
   end
 
   # User story (FR-40, ADR-0047 §2 and §11, identity I1 — risk-tier):
@@ -68,7 +46,7 @@ defmodule Portfolixir.Portfolios.RiskMetricsTest do
     buy!(world, security, quantity: "5", price: "100", date: day(-100))
     deposit!(world, "500", day(-70))
     buy!(world, security, quantity: "2", price: "100", date: day(-70))
-    removal!(world, "200", day(-40))
+    book_cash!(world, "removal", "200", day(-40))
     deposit!(world, "300", day(-20))
     daily_closes(security, -100, fn _ -> "100" end)
 
@@ -77,11 +55,11 @@ defmodule Portfolixir.Portfolios.RiskMetricsTest do
     for window <- ~w(30d 90d 365d) do
       volatility = metrics.volatility[window]
       refute volatility.insufficient_data, "#{window} refused: #{inspect(volatility)}"
-      assert_scale_6(volatility.value, "0.000000")
+      assert_decimal_text(volatility.value, "0.000000")
 
       drawdown = metrics.max_drawdown[window]
       refute drawdown.insufficient_data
-      assert_scale_6(drawdown.value, "0.000000")
+      assert_decimal_text(drawdown.value, "0.000000")
     end
 
     # The 365d window reads every walked day that had a return base: 101
@@ -134,9 +112,10 @@ defmodule Portfolixir.Portfolios.RiskMetricsTest do
   # division residue in a factor (0.999…9 at 34 places) still reads as flat —
   # volatility and drawdown "0.000000", no risk-adjusted-return number made
   # of rounding noise, and no "-0" drawdown left unrecovered: the drawdown is
-  # exactly 0, so it names no peak, trough or recovery at all (#1343).
+  # exactly 0, so it names no peak, trough or recovery at all, and the basis
+  # says so (#1343).
   test "I1 survives currency conversion: division residue is not a return" do
-    for {ccy, rate} <- [{"USD", "3"}, {"CHF", "7"}], do: rate!(ccy, day(-150), rate)
+    for {ccy, rate} <- [{"USD", "3"}, {"CHF", "7"}], do: put_rate!(ccy, day(-150), rate)
 
     world = base_world()
     usd = create_security!(name: "Flat USD", ticker: "FUS", currency: "USD")
@@ -165,14 +144,17 @@ defmodule Portfolixir.Portfolios.RiskMetricsTest do
     metrics = RiskMetrics.for_portfolio(world.portfolio.id, [usd.id, chf.id], as_of: @as_of)
 
     for window <- ~w(30d 90d 365d) do
-      assert_scale_6(metrics.volatility[window].value, "0.000000")
-      assert_scale_6(metrics.max_drawdown[window].value, "0.000000")
+      assert_decimal_text(metrics.volatility[window].value, "0.000000")
+      assert_decimal_text(metrics.max_drawdown[window].value, "0.000000")
 
       assert %{peak_date: nil, trough_date: nil, recovery_date: nil} =
                metrics.max_drawdown[window]
 
       assert metrics.risk_adjusted_return[window].value == nil
     end
+
+    assert metrics.computation_basis.gaps =~
+             "A max_drawdown of exactly 0 carries null peak_date, trough_date and recovery_date"
   end
 
   # User story (FR-40, ADR-0047 §3 and §11, identity I7):
@@ -197,7 +179,7 @@ defmodule Portfolixir.Portfolios.RiskMetricsTest do
     # module's own: rates are unique per (base, quote, date), and another
     # async module storing the same day would wait on these rows (#1018).
     rate_of = fn offset -> Decimal.add(Decimal.new("1.1"), Decimal.div(offset + 100, 1000)) end
-    for offset <- -100..0, do: rate!("AUD", day(offset), rate_of.(offset))
+    for offset <- -100..0, do: put_rate!("AUD", day(offset), rate_of.(offset))
 
     daily_closes(usd, -100, fn _ -> "100" end)
     daily_closes(tracker, -100, fn offset -> Decimal.div(Decimal.new(100), rate_of.(offset)) end)
@@ -215,7 +197,7 @@ defmodule Portfolixir.Portfolios.RiskMetricsTest do
     [pair] = correlations.pairs
     assert {pair.security_id_a, pair.security_id_b} == {usd.id, tracker.id}
     assert pair.observations == 100
-    assert_scale_6(pair.value, "1.000000")
+    assert_decimal_text(pair.value, "1.000000")
   end
 
   # Acceptance criteria (ADR-0047 §3, I7 — the conversion's edges):
@@ -223,7 +205,8 @@ defmodule Portfolixir.Portfolios.RiskMetricsTest do
   # - A close dated before its currency's first stored rate is not a point:
   #   the pair's overlap shrinks rather than reading an unconverted close.
   # - A portfolio whose BASE currency has no stored rate path cannot convert
-  #   anything foreign: every foreign name is excluded, never unconverted.
+  #   anything foreign: every foreign name is excluded, never unconverted. The
+  #   names in its own currency need no rate and are correlated all the same.
   test "I7 at the edges: GBX through GBP, closes before the first rate, a base with no rate" do
     world = base_world()
     pence = create_security!(name: "Pence Co", ticker: "PNC", currency: "GBX")
@@ -231,7 +214,7 @@ defmodule Portfolixir.Portfolios.RiskMetricsTest do
 
     # GBP rates only from day -80: the 20 earlier closes have no converted value.
     rate_of = fn offset -> Decimal.add(Decimal.new("0.8"), Decimal.div(offset + 100, 2000)) end
-    for offset <- -80..0, do: rate!("GBP", day(offset), rate_of.(offset))
+    for offset <- -80..0, do: put_rate!("GBP", day(offset), rate_of.(offset))
 
     daily_closes(pence, -100, fn _ -> "10000" end)
 
@@ -244,7 +227,7 @@ defmodule Portfolixir.Portfolios.RiskMetricsTest do
 
     [pair] = correlations.pairs
     assert pair.observations == 80
-    assert_scale_6(pair.value, "1.000000")
+    assert_decimal_text(pair.value, "1.000000")
 
     # A CHF-based portfolio with no CHF rate stored: nothing converts.
     empty = Portfolixir.WorldFixtures.base_world(currency: "CHF")
@@ -254,6 +237,48 @@ defmodule Portfolixir.Portfolios.RiskMetricsTest do
 
     assert chf.security_ids == []
     assert Enum.map(chf.excluded, & &1.security_id) == [pence.id, tracker.id]
+
+    # Two CHF securities, the second always at twice the first's close.
+    own = create_security!(name: "Franc One", ticker: "FR1", currency: "CHF")
+    twice = create_security!(name: "Franc Two", ticker: "FR2", currency: "CHF")
+    daily_closes(own, -90, fn offset -> "#{100 + rem(offset, 5)}" end)
+    daily_closes(twice, -90, fn offset -> "#{200 + 2 * rem(offset, 5)}" end)
+
+    %{correlations: chf} =
+      RiskMetrics.for_portfolio(empty.portfolio.id, [own.id, twice.id], as_of: @as_of)
+
+    assert {chf.security_ids, chf.excluded} == {[own.id, twice.id], []}
+    [pair] = chf.pairs
+    assert pair.observations == 90
+    assert_decimal_text(pair.value, "1.000000")
+  end
+
+  # User story (ADR-0028 §2; ADR-0047 §3):
+  # As the operator holding a share that was split,
+  # I want its correlation read over split-adjusted closes,
+  # so that the day the price fell to a tenth is no day the share fell.
+  #
+  # Acceptance criteria:
+  # - Two holdings whose closes, stored as traded, move alike day by day, one
+  #   split 10 for 1 halfway: the pair correlates at exactly 1.
+  test "a split between two holdings that move alike leaves their correlation at 1" do
+    world = base_world()
+    split = create_security!(name: "Split Co", ticker: "SPL")
+    steady = create_security!(name: "Steady Co", ticker: "STY")
+    deposit!(world, "5000", day(-90))
+    buy!(world, split, quantity: "1", price: "1000", date: day(-90))
+    buy!(world, steady, quantity: "10", price: "100", date: day(-90))
+    split!(split, day(-45), {10, 1})
+
+    close = fn offset -> 100 + rem(offset, 5) end
+    daily_closes(steady, -90, close)
+    daily_closes(split, -90, &if(&1 < -45, do: 10 * close.(&1), else: close.(&1)))
+
+    %{correlations: %{pairs: [pair]}} =
+      RiskMetrics.for_portfolio(world.portfolio.id, [split.id, steady.id], as_of: @as_of)
+
+    assert pair.observations == 90
+    assert_decimal_text(pair.value, "1.000000")
   end
 
   # Acceptance criteria (ADR-0047 §9):

@@ -1,7 +1,7 @@
 defmodule Portfolixir.Predictions.CalibrationReportTest do
-  # ADR-0055 §4 (Sprint 25 plan, Lane F, F3): the calibration report read.
+  # ADR-0055 §4: the calibration report read.
   # Predictions.calibration_report/2 loads the predictions its filters name,
-  # resolves each at read (F2) and scores them (the engine,
+  # resolves each at read and scores them (the engine,
   # calibration_test.exs, carries the hand-summed 48-call fixture). Here a
   # small fixture runs the whole path from stored closes to the scores, with
   # each figure worked out by hand.
@@ -64,7 +64,7 @@ defmodule Portfolixir.Predictions.CalibrationReportTest do
 
   defp report(filters \\ []), do: Predictions.calibration_report(filters, today: @today)
 
-  # User story (F3, ADR-0055 §4):
+  # User story (ADR-0055 §4):
   # As the operator's agent asking how its calls have scored,
   # I want the report over the stored calls, each resolved at read,
   # so that the score follows the closes as they stand today.
@@ -72,7 +72,10 @@ defmodule Portfolixir.Predictions.CalibrationReportTest do
   # Acceptance criteria:
   # - Every stored call is counted: open, resolved, unresolved by reason.
   # - The headline, the bands and the groups score the resolved ones.
-  test "the report over every stored call, resolved at read" do
+  # - The report states its basis: the resolution rule, the formulas, the
+  #   minimum band count, that unresolved calls are excluded and counted, and
+  #   that no distribution is counted.
+  test "the report over every stored call, resolved at read, with its basis" do
     report = report()
 
     assert report.counts == %{
@@ -116,9 +119,45 @@ defmodule Portfolixir.Predictions.CalibrationReportTest do
 
     assert Enum.map(report.groups.model, &{&1.model, &1.counts.total}) ==
              [{"model-a", 3}, {"model-b", 1}, {nil, 2}]
+
+    basis = report.computation_basis
+
+    assert basis.minimum_band_count == 20
+    assert basis.staleness_days == 7
+    assert_decimal(basis.reference, "0.25")
+
+    for key <- [
+          :resolution,
+          :start_close,
+          :end_close,
+          :currency,
+          :benchmark,
+          :outcome,
+          :distributions,
+          :brier_score,
+          :brier_standard_error,
+          :sharpness,
+          :hit_rate,
+          :hit_rate_standard_error,
+          :bands,
+          :excluded,
+          :small_samples,
+          :groups,
+          :precision
+        ] do
+      assert is_binary(Map.fetch!(basis, key)) and basis[key] != "", "basis.#{key}"
+    end
+
+    assert basis.start_close =~ "on or before the UTC day the prediction was made"
+    assert basis.resolution =~ "until each priced side has a stored close dated on or after"
+    assert basis.outcome =~ "excess = 0"
+    assert basis.distributions =~ "not counted"
+    assert basis.excluded =~ "unresolved"
+    assert basis.bands =~ "too_few"
+    assert basis.precision =~ "Decimal.sqrt"
   end
 
-  # User story (F3, ADR-0055 §4 "filtered by author, model and a
+  # User story (ADR-0055 §4 "filtered by author, model and a
   # resolves_on range"):
   # As the operator comparing the agent's calls with mine,
   # I want the report narrowed to an author, a model or the calls due in a
@@ -156,50 +195,5 @@ defmodule Portfolixir.Predictions.CalibrationReportTest do
     assert_raise ArgumentError, ~r/calibration filter :security_id/, fn ->
       report(security_id: 1)
     end
-  end
-
-  # User story (F3, ADR-0055 §4 "computation_basis"; the brief addendum,
-  # "Every metric documents its computation basis"):
-  # As the agent that must be able to check a score,
-  # I want the report to state its basis — the resolution rule, the
-  # formulas, the minimum band count, that unresolved calls are excluded
-  # and counted, and that no distribution is counted —
-  # so that nobody has to guess how a figure was made.
-  test "the report states its computation basis" do
-    basis = report().computation_basis
-
-    assert basis.minimum_band_count == 20
-    assert basis.staleness_days == 7
-    assert_decimal(basis.reference, "0.25")
-
-    for key <- [
-          :resolution,
-          :start_close,
-          :end_close,
-          :currency,
-          :benchmark,
-          :outcome,
-          :distributions,
-          :brier_score,
-          :brier_standard_error,
-          :sharpness,
-          :hit_rate,
-          :hit_rate_standard_error,
-          :bands,
-          :excluded,
-          :small_samples,
-          :groups,
-          :precision
-        ] do
-      assert is_binary(Map.fetch!(basis, key)) and basis[key] != "", "basis.#{key}"
-    end
-
-    assert basis.start_close =~ "on or before the UTC day the prediction was made"
-    assert basis.resolution =~ "until each priced side has a stored close dated on or after"
-    assert basis.outcome =~ "excess = 0"
-    assert basis.distributions =~ "not counted"
-    assert basis.excluded =~ "unresolved"
-    assert basis.bands =~ "too_few"
-    assert basis.precision =~ "Decimal.sqrt"
   end
 end

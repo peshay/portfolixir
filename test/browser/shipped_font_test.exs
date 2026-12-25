@@ -24,6 +24,20 @@ defmodule PortfolixirWeb.Browser.ShippedFontTest do
 
   @script Path.expand("shipped_font.js", __DIR__)
 
+  # The characters each subset's files are for, as the browser writes a
+  # range. They belong to the files that
+  # test/portfolixir_web/plugs/shipped_font_test.exs pins: a letter left out
+  # draws in the fallback, though the file holds it.
+  @characters %{
+    "latin" =>
+      "U+0-FF, U+131, U+152-153, U+2BB-2BC, U+2C6, U+2DA, U+2DC, U+304, U+308, U+329, " <>
+        "U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD",
+    "latin-ext" =>
+      "U+100-2BA, U+2BD-2C5, U+2C7-2CC, U+2CE-2D7, U+2DD-2FF, U+304, U+308, U+329, " <>
+        "U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, " <>
+        "U+2C60-2C7F, U+A720-A7FF"
+  }
+
   setup do
     server =
       PortfolixirWeb.TestListener.start!(
@@ -59,6 +73,10 @@ defmodule PortfolixirWeb.Browser.ShippedFontTest do
   # - The check refuses a page whose Inter comes from `local()`, one that
   #   declares no Inter face, and one whose face names a file the app does
   #   not serve; it passes the app's own faces drawn on a walk's page.
+  # - Each of the four faces draws in every weight from 100 to 900 and never
+  #   hides text while its file loads (`swap`), covers every character its
+  #   subset is for and no other, and a letter fetches the one file that
+  #   covers it, in its style.
   test "the page draws in its own Inter, and in the fallback, connected, when the font is blocked",
        %{base_url: base_url} do
     {output, status} = System.cmd("node", [@script, base_url], stderr_to_stdout: true)
@@ -87,6 +105,23 @@ defmodule PortfolixirWeb.Browser.ShippedFontTest do
     assert "error" in blocked["font"]["faces"], output
     assert blocked["widths"]["own"] == blocked["widths"]["rest"], output
     assert blocked["check"] =~ "did not load it: no Inter face loaded", output
+
+    faces =
+      for {style, letter, subset} <- [
+            {"normal", "a", "latin"},
+            {"normal", "ő", "latin-ext"},
+            {"italic", "a", "latin"},
+            {"italic", "ő", "latin-ext"}
+          ],
+          do: %{
+            "style" => style,
+            "letter" => letter,
+            "faces" => ["#{style}; 100 900; swap; loaded"],
+            "characters" => [@characters[subset]],
+            "fetched" => ["/fonts/inter-#{subset}-wght-#{style}.woff2"]
+          }
+
+    assert result["faces"] == faces
 
     attacks = result["attacks"]
     assert attacks["own"] == nil, output

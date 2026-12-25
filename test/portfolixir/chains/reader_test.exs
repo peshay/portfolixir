@@ -1,45 +1,33 @@
 defmodule Portfolixir.Chains.ReaderTest do
-  # ADR-0059 §5, §6, §7, §8, §9, §10 (Sprint 29, H3, FR-58): the run that
-  # stores what the Esplora adapter read. Every answer is synthetic
+  # ADR-0059 §5, §6, §7, §8, §9, §10 (FR-58): the run that stores what the
+  # Esplora adapter read. Every answer is synthetic
   # (Portfolixir.EsploraFixtures: ten minutes a block from the real genesis
   # time); no test touches the network. The run's lock is scoped to the
   # test's connection (DataCase), so the module runs async.
+  # That a halving's date never takes the server's zone is
+  # test/invariants/clock_today_test.exs.
   use Portfolixir.DataCase, async: true
 
   import Ecto.Query
   import ExUnit.CaptureLog
+  import Portfolixir.CycleFixtures, only: [chain_coin!: 0, chain_coin!: 1]
+  import Portfolixir.DatabaseProbe, only: [entries_since: 1, journal_mark: 0]
   import Portfolixir.EsploraFixtures
 
-  alias Portfolixir.Actor
-  alias Portfolixir.Catalog
   alias Portfolixir.Chains.ChainRead
   alias Portfolixir.Chains.Reader
   alias Portfolixir.Journal.Entry, as: JournalEntry
   alias Portfolixir.Knowledge.SecurityEvent
 
   @now ~U[2026-11-12 12:00:00Z]
+  @evening ~U[2026-11-12 18:00:00Z]
+  @next_day ~U[2026-11-13 12:00:00Z]
   @tip 870_000
   @past [210_000, 420_000, 630_000, 840_000]
 
-  defp agent, do: Actor.api_token_rw("synthetic-agent")
-
-  defp security!(chain \\ :bitcoin) do
-    {:ok, security} =
-      Catalog.create_security(Actor.owner_ui(), %{
-        name: "Synthetic Coin #{System.unique_integer([:positive])}",
-        currency_code: "USD",
-        asset_class: "crypto"
-      })
-
-    if chain do
-      {:ok, bound} = Catalog.update_security(agent(), security, %{halving_chain: chain})
-      bound
-    else
-      security
-    end
-  end
-
   defp run(opts \\ []), do: Reader.run(:bitcoin, Keyword.put_new(opts, :now, @now))
+
+  defp state, do: Repo.get_by(ChainRead, chain: "bitcoin")
 
   defp halvings(security) do
     Repo.all(
@@ -53,24 +41,28 @@ defmodule Portfolixir.Chains.ReaderTest do
   defp halving(security, height),
     do: Repo.get_by(SecurityEvent, security_id: security.id, chain_height: height)
 
-  defp journal_mark, do: Repo.one(from(e in JournalEntry, select: max(e.id))) || 0
-
-  defp entries_since(mark),
-    do: Repo.all(from(e in JournalEntry, where: e.id > ^mark, order_by: e.id))
-
-  defp requested do
-    receive do
-      {:esplora, host, path} -> [{host, suffix(path)} | requested()]
-    after
-      0 -> []
-    end
-  end
-
-  defp date_of(unix), do: unix |> DateTime.from_unix!() |> DateTime.to_date()
-
   # A block answer of the synthetic chain with another timestamp.
   defp retimed(height, unix),
     do: {"block/#{hash(height)}", {200, Jason.encode!(%{block(height) | "timestamp" => unix})}}
+
+  # What mempool.space was asked since the last call, and which of it a
+  # past halving's hash.
+  defp asked, do: for({"mempool.space", path} <- requested(), do: path)
+
+  defp asked_halvings(asked), do: Enum.filter(@past, &("block-height/#{&1}" in asked))
+
+  # The synthetic chain with its last 2,016 blocks `spacing` seconds apart.
+  defp chain_at(tip, spacing) do
+    {:chain, tip, Map.new([retimed(tip - 2016, timestamp(tip) - 2016 * spacing)])}
+  end
+
+  # A chain whose tip was mined a minute before `now`, the blocks before it
+  # ten minutes apart: in order and inside every bound but the tip's.
+  defp chain_up_to(tip, now) do
+    tip_at = DateTime.to_unix(now) - 60
+    late = Enum.filter([tip, tip - 2016, 1_050_000], &(&1 <= tip))
+    {:chain, tip, Map.new(late, &retimed(&1, tip_at - (tip - &1) * 600))}
+  end
 
   # User story:
   # As the operator who bound a security to Bitcoin,
@@ -78,115 +70,188 @@ defmodule Portfolixir.Chains.ReaderTest do
   # so that Bitcoin's chart aligns on facts read from the chain itself and
   # nobody types a halving date.
   #
-  # Acceptance criteria (ADR-0059 §5):
+  # Acceptance criteria (ADR-0059 §5, §7, §8):
   # - Each halving k × 210,000 at or below tip − 5 lands as a `halving` event
   #   with `timing: exact`, `confirmed: true`, `source_quality: primary`,
-  #   `machine_generated: false`, the UTC date of the block's timestamp, the
-  #   source's `{base}/block/{hash}` and `checked_at` the day it was read.
+  #   `machine_generated: false`, the UTC date of the block's timestamp (the
+  #   block of 2024 was mined at 00:09 UTC), the source's
+  #   `{base}/block/{hash}` and `checked_at` the day it was read.
   # - Each write is journaled under the system job `chain_read`.
+  # - The state row records the host, the tip, the timestamps of the tip and
+  #   of tip − 2,016 and the time of the run, and holds no error.
+  # - A confirmed halving is never asked nor written again; the genesis
+  #   block is asked once a day of each source.
+  # - With fewer than six confirmations a halving stays unconfirmed.
   describe "past halvings" do
-    test "land confirmed, primary, dated by the block's UTC timestamp" do
-      security = security!()
-      serve(%{"mempool.space" => {:chain, @tip}})
+    test "a run stores them confirmed, journals them and records what it read" do
+      security = chain_coin!()
+      fourth = ~U[2024-04-20 00:09:27Z]
+      mined = retimed(840_000, DateTime.to_unix(fourth))
+      serve(%{"mempool.space" => {:chain, @tip, Map.new([mined])}})
       mark = journal_mark()
 
-      assert {:ok, %{host: "mempool.space", tip: @tip}} = run()
+      assert run() ==
+               {:ok, %{chain: :bitcoin, host: "mempool.space", tip: @tip, securities: 1}}
 
-      past = Enum.filter(halvings(security), & &1.confirmed)
-      assert Enum.map(past, & &1.chain_height) == @past
+      assert [first, second, third, last, estimate] = halvings(security)
+      assert {estimate.chain_height, estimate.timing} == {1_050_000, :window}
 
-      for event <- past do
-        assert event.timing == :exact
-        assert event.source_quality == :primary
-        assert event.machine_generated == false
-        assert event.date == date_of(timestamp(event.chain_height))
-        assert event.date_end == nil
-        assert event.checked_at == ~D[2026-11-12]
+      for {event, height, date} <- [
+            {first, 210_000, ~D[2013-01-01]},
+            {second, 420_000, ~D[2016-12-29]},
+            {third, 630_000, ~D[2020-12-26]},
+            {last, 840_000, ~D[2024-04-20]}
+          ] do
+        assert %{
+                 chain_height: ^height,
+                 date: ^date,
+                 date_end: nil,
+                 timing: :exact,
+                 confirmed: true,
+                 source_quality: :primary,
+                 machine_generated: false,
+                 checked_at: ~D[2026-11-12]
+               } = event
 
-        assert event.source_url ==
-                 "https://mempool.space/api/block/" <> hash(event.chain_height)
+        assert event.source_url == "https://mempool.space/api/block/" <> hash(height)
       end
 
-      assert halving(security, 210_000).date == ~D[2013-01-01]
+      written = for entry <- entries_since(mark), do: {entry.actor_type, entry.actor_label}
+      assert written == List.duplicate({:system_job, "chain_read"}, 5)
+      assert Enum.all?(entries_since(mark), &(&1.resource_type == "security_event"))
 
-      written = entries_since(mark)
-      assert length(written) == 5
-      assert Enum.all?(written, &(&1.actor_type == :system_job))
-      assert Enum.all?(written, &(&1.actor_label == "chain_read"))
-      assert Enum.all?(written, &(&1.resource_type == "security_event"))
+      tip_at = DateTime.from_unix!(timestamp(@tip))
+      tip_2016_at = DateTime.from_unix!(timestamp(@tip - 2016))
+
+      assert %{
+               source_host: "mempool.space",
+               tip_height: @tip,
+               tip_at: ^tip_at,
+               tip_2016_at: ^tip_2016_at,
+               last_ok_at: @now,
+               last_tried_at: @now,
+               last_error: nil,
+               genesis_checked_on: ~D[2026-11-12],
+               genesis_checked_host: "mempool.space"
+             } = state()
     end
 
-    test "the date is the UTC date, as the block of 2024 was mined at 00:09 UTC" do
-      security = security!()
-
-      serve(%{
-        "mempool.space" => {:chain, @tip, Map.new([retimed(840_000, 1_713_571_767)])}
-      })
-
+    test "a later run asks no confirmed halving again, and the genesis block once a day" do
+      security = chain_coin!()
+      serve(%{"mempool.space" => {:chain, @tip}, "blockstream.info" => {:chain, @tip}})
       assert {:ok, _summary} = run()
-      assert halving(security, 840_000).date == ~D[2024-04-20]
+
+      asked = asked()
+      assert {"block-height/0" in asked, asked_halvings(asked)} == {true, @past}
+      stored = Enum.filter(halvings(security), & &1.confirmed)
+
+      assert {:ok, _summary} = run(now: @evening)
+      evening = asked()
+      assert {"block-height/0" in evening, asked_halvings(evening)} == {false, []}
+
+      assert {:ok, _summary} = run(now: @next_day)
+      next_day = asked()
+      assert {"block-height/0" in next_day, asked_halvings(next_day)} == {true, []}
+
+      # Another source is another genesis check, on the same day too.
+      serve(%{"mempool.space" => {:status, 503}, "blockstream.info" => {:chain, @tip}})
+      {result, _log} = with_log(fn -> run(now: DateTime.add(@next_day, 3600)) end)
+      assert {:ok, %{host: "blockstream.info"}} = result
+      assert {"blockstream.info", "block-height/0"} in requested()
+
+      assert Enum.filter(halvings(security), & &1.confirmed) == stored
     end
 
-    test "a confirmed halving is never read again" do
-      security = security!()
-      serve(%{"mempool.space" => {:chain, @tip}})
-      assert {:ok, _summary} = run()
-      _ = requested()
-      stored = Map.new(halvings(security), &{&1.chain_height, &1})
-
-      assert {:ok, _summary} = run(now: ~U[2026-11-13 12:00:00Z])
-
-      asked = for {"mempool.space", path} <- requested(), do: path
-      refute Enum.any?(@past, &("block-height/#{&1}" in asked))
-
-      for height <- @past do
-        assert halving(security, height) == stored[height]
-      end
-    end
-
-    test "a halving with fewer than six confirmations stays unconfirmed, then is confirmed" do
+    test "the estimate becomes the block's date, confirmed from the sixth confirmation on" do
       now = ~U[2029-01-01 12:00:00Z]
-      security = security!()
+      security = chain_coin!()
 
-      serve(%{"mempool.space" => {:chain, 1_050_004}})
-      assert {:ok, _summary} = run(now: now)
-
-      pending = halving(security, 1_050_000)
-      assert pending.confirmed == false
-      assert pending.timing == :exact
-      assert pending.source_quality == :unverified
-      assert pending.date == date_of(timestamp(1_050_000))
-      assert halving(security, 1_260_000).timing == :window
-
-      serve(%{"mempool.space" => {:chain, 1_050_005}})
-      assert {:ok, _summary} = run(now: DateTime.add(now, 3600))
-
-      confirmed = halving(security, 1_050_000)
-      assert confirmed.id == pending.id
-      assert confirmed.confirmed == true
-      assert confirmed.source_quality == :primary
-    end
-
-    test "the next halving's estimate becomes the block's date when the tip reaches it" do
-      now = ~U[2029-01-01 12:00:00Z]
-      security = security!()
-
+      # The run at 1,049,990 is the earlier one a halving the registry does
+      # not know needs, so only the depth holds the second run's back.
       serve(%{"mempool.space" => {:chain, 1_049_990}})
       assert {:ok, _summary} = run(now: now)
       estimate = halving(security, 1_050_000)
       assert estimate.timing == :window
 
-      serve(%{"mempool.space" => {:chain, 1_050_010}})
-      assert {:ok, _summary} = run(now: DateTime.add(now, 3600))
+      # The halving's own block as the tip, and the fifth confirmation.
+      for {tip, minutes} <- [{1_050_000, 30}, {1_050_004, 60}] do
+        serve(%{"mempool.space" => {:chain, tip}})
+        assert {:ok, _summary} = run(now: DateTime.add(now, minutes, :minute))
+        pending = halving(security, 1_050_000)
+        assert pending.id == estimate.id
+        assert {pending.timing, pending.date_end} == {:exact, nil}
+        assert {pending.confirmed, pending.source_quality} == {false, :unverified}
+        assert pending.date == ~D[2028-12-21]
+        assert halving(security, 1_260_000).timing == :window
+      end
 
-      fact = halving(security, 1_050_000)
-      assert fact.id == estimate.id
-      assert fact.timing == :exact
-      assert fact.date_end == nil
-      assert fact.confirmed == true
+      serve(%{"mempool.space" => {:chain, 1_050_005}})
+      assert {:ok, _summary} = run(now: DateTime.add(now, 7200))
+      confirmed = halving(security, 1_050_000)
+      assert confirmed.id == estimate.id
+      assert {confirmed.confirmed, confirmed.source_quality} == {true, :primary}
 
-      assert [%SecurityEvent{chain_height: 1_260_000}] =
-               Enum.reject(halvings(security), & &1.confirmed)
+      assert [%{chain_height: 1_260_000}] = Enum.reject(halvings(security), & &1.confirmed)
+    end
+  end
+
+  # User story (ADR-0059 §5, §7, precision of 2026-11-13):
+  # As the operator whose halvings land as primary-quality facts,
+  # I want a single lying answer neither to confirm a halving nor to lock
+  # the honest sources out,
+  # so that a false tip does no lasting harm.
+  #
+  # Acceptance criteria:
+  # - A first run confirms no halving the registry does not know, however
+  #   deep it lies; a later run, bounded by the stored tip, does.
+  # - A tip further ahead of the stored one than the time since its block
+  #   allows is refused and stores nothing, so the honest source is read
+  #   again. The bounds themselves are esplora_test.exs.
+  describe "a forged tip" do
+    test "on a first run confirms no unknown halving until a later run" do
+      security = chain_coin!()
+      now = ~U[2028-04-20 12:00:00Z]
+      serve(%{"mempool.space" => chain_up_to(1_050_010, now)})
+      assert {:ok, %{tip: 1_050_010}} = run(now: now)
+
+      confirmed = for event <- halvings(security), event.confirmed, do: event.chain_height
+      assert confirmed == @past
+
+      fifth = halving(security, 1_050_000)
+      assert {fifth.confirmed, fifth.source_quality} == {false, :unverified}
+      assert {fifth.timing, fifth.date} == {:exact, ~D[2028-04-20]}
+
+      later = DateTime.add(now, 6 * 3600)
+      serve(%{"mempool.space" => chain_up_to(1_050_040, later)})
+      assert {:ok, %{tip: 1_050_040}} = run(now: later)
+
+      fifth = halving(security, 1_050_000)
+      assert {fifth.confirmed, fifth.source_quality} == {true, :primary}
+    end
+
+    test "ahead of the stored one is refused and locks no honest source out" do
+      security = chain_coin!()
+      serve(%{"mempool.space" => {:chain, 925_000}})
+      assert {:ok, %{tip: 925_000}} = run(now: @next_day)
+      estimate = halving(security, 1_050_000)
+
+      # 950,000 is what a first run would still take that day; the stored
+      # tip's block, 100 days old, allows some 941,000.
+      later = DateTime.add(@next_day, 1, :day)
+
+      serve(%{
+        "mempool.space" => {:status, 503},
+        "blockstream.info" => chain_up_to(950_000, later)
+      })
+
+      {result, _log} = with_log(fn -> run(now: later) end)
+      assert {:error, [_primary, %{error: "tip_ahead"}]} = result
+      assert state().last_error == "mempool.space: http_503; blockstream.info: tip_ahead"
+      assert state().tip_height == 925_000
+      assert halving(security, 1_050_000) == estimate
+
+      serve(%{"mempool.space" => {:chain, 925_001}})
+      assert {:ok, %{tip: 925_001}} = run(now: DateTime.add(later, 6 * 3600))
     end
   end
 
@@ -206,67 +271,50 @@ defmodule Portfolixir.Chains.ReaderTest do
   # - Its note names the tip, both timestamps, the mean and both ends.
   # - A second run the same day writes nothing; the next day's run writes it.
   describe "the next halving" do
-    test "is a window from the recent mean block time to the target" do
-      security = security!()
-      tip_at = timestamp(@tip)
+    test "is a window between the recent mean block time and the target" do
+      rows = [
+        {"nine minutes a block", 540, ~D[2028-08-18], ~D[2028-12-21]},
+        {"eleven minutes a block: the target first", 660, ~D[2028-12-21], ~D[2029-04-25]}
+      ]
 
-      serve(%{
-        "mempool.space" => {:chain, @tip, Map.new([retimed(@tip - 2016, tip_at - 2016 * 540)])}
-      })
+      estimates =
+        for {name, spacing, _from, _to} <- rows, into: %{} do
+          security = chain_coin!()
+          serve(%{"mempool.space" => chain_at(@tip, spacing)})
+          assert {:ok, _summary} = run()
+          {name, halving(security, 1_050_000)}
+        end
 
-      assert {:ok, _summary} = run()
+      assert Map.new(estimates, fn {name, e} -> {name, {e.timing, e.date, e.date_end}} end) ==
+               Map.new(rows, fn {name, _spacing, from, to} -> {name, {:window, from, to}} end)
 
-      estimate = halving(security, 1_050_000)
-      assert estimate.timing == :window
+      estimate = estimates["nine minutes a block"]
       assert estimate.confirmed == false
       assert estimate.source_quality == :unverified
       assert estimate.machine_generated == false
-      assert estimate.date == ~D[2028-08-18]
-      assert estimate.date_end == ~D[2028-12-21]
       assert estimate.checked_at == ~D[2026-11-12]
       assert estimate.source_url == "https://mempool.space/api/block/" <> hash(@tip)
 
-      assert estimate.note =~ "870000"
-      assert estimate.note =~ "540"
-      assert estimate.note =~ "2028-08-18"
-      assert estimate.note =~ "2028-12-21"
+      for basis <- ~w(870000 2025-07-20T10:15:05Z 2025-07-07T19:51:05Z 540 2028-08-18 2028-12-21) do
+        assert estimate.note =~ basis
+      end
+
       refute estimate.note =~ "\n"
     end
 
-    test "blocks slower than the target put the target first" do
-      security = security!()
-      tip_at = timestamp(@tip)
-
-      serve(%{
-        "mempool.space" => {:chain, @tip, Map.new([retimed(@tip - 2016, tip_at - 2016 * 660)])}
-      })
-
-      assert {:ok, _summary} = run()
-
-      estimate = halving(security, 1_050_000)
-      assert estimate.date == ~D[2028-12-21]
-      assert estimate.date_end == ~D[2029-04-25]
-    end
-
     test "is written at most once a day" do
-      security = security!()
+      security = chain_coin!()
       serve(%{"mempool.space" => {:chain, @tip}})
       assert {:ok, _summary} = run()
       first = halving(security, 1_050_000)
 
-      tip_at = timestamp(@tip + 100)
-
-      serve(%{
-        "mempool.space" =>
-          {:chain, @tip + 100, Map.new([retimed(@tip + 100 - 2016, tip_at - 2016 * 540)])}
-      })
-
+      serve(%{"mempool.space" => chain_at(@tip + 100, 540)})
       mark = journal_mark()
-      assert {:ok, _summary} = run(now: ~U[2026-11-12 18:00:00Z])
+      assert {:ok, _summary} = run(now: @evening)
       assert halving(security, 1_050_000) == first
       assert entries_since(mark) == []
 
-      assert {:ok, _summary} = run(now: ~U[2026-11-13 12:00:00Z])
+      assert {:ok, _summary} = run(now: @next_day)
       next = halving(security, 1_050_000)
       assert next.checked_at == ~D[2026-11-13]
       assert next.date == ~D[2028-08-18]
@@ -291,10 +339,10 @@ defmodule Portfolixir.Chains.ReaderTest do
   #   rows of the first are not written again.
   describe "the bound securities" do
     test "each security bound to Bitcoin gets its halvings, no other does" do
-      first = security!()
-      second = security!()
-      unbound = security!(nil)
-      litecoin = security!(:litecoin)
+      first = chain_coin!()
+      second = chain_coin!()
+      unbound = chain_coin!(nil)
+      litecoin = chain_coin!(:litecoin)
       serve(%{"mempool.space" => {:chain, @tip}})
 
       assert {:ok, _summary} = run()
@@ -306,27 +354,27 @@ defmodule Portfolixir.Chains.ReaderTest do
     end
 
     test "with no security bound to Bitcoin the run asks no host" do
-      security!(nil)
-      security!(:litecoin)
+      chain_coin!(nil)
+      chain_coin!(:litecoin)
       serve(%{"mempool.space" => {:chain, @tip}})
 
       assert {:ok, :unbound} = run()
       assert requested() == []
-      assert Repo.get_by(ChainRead, chain: "bitcoin") == nil
+      assert state() == nil
     end
 
     test "a security bound later gets its past halvings; the first's rows stay" do
-      first = security!()
+      first = chain_coin!()
       serve(%{"mempool.space" => {:chain, @tip}})
       assert {:ok, _summary} = run()
       stored = halvings(first)
 
-      second = security!()
+      second = chain_coin!()
       _ = requested()
       mark = journal_mark()
-      assert {:ok, _summary} = run(now: ~U[2026-11-12 18:00:00Z])
+      assert {:ok, _summary} = run(now: @evening)
 
-      assert "block-height/210000" in for({"mempool.space", path} <- requested(), do: path)
+      assert asked_halvings(asked()) == @past
       assert length(halvings(second)) == 5
       assert halvings(first) == stored
 
@@ -348,24 +396,19 @@ defmodule Portfolixir.Chains.ReaderTest do
   # Acceptance criteria (ADR-0059 §7, §8, §9):
   # - Both sources failing: no event written, the state row's `last_error`
   #   names each source's failure, `last_tried_at` moves, `last_ok_at` stays.
-  # - A successful run records the host, the tip, the timestamps of the tip
-  #   and of tip − 2,016, `last_ok_at`, and clears `last_error`.
   # - The stored tip is handed to the adapter, so a source more than 6
-  #   behind it is refused and the fallback answers.
-  # - The genesis check runs once a day per source.
+  #   behind it is refused and the fallback answers; the stored tip never
+  #   goes back.
   describe "the state row" do
     test "both sources failing change nothing but the state's error" do
-      security = security!()
+      security = chain_coin!()
       serve(%{"mempool.space" => {:chain, @tip}})
       assert {:ok, _summary} = run()
       before = halvings(security)
-      ok_at = Repo.get_by!(ChainRead, chain: "bitcoin").last_ok_at
-
       serve(%{"mempool.space" => {:status, 503}, "blockstream.info" => {:status, 503}})
       mark = journal_mark()
-      later = ~U[2026-11-13 12:00:00Z]
 
-      {result, log} = with_log(fn -> run(now: later) end)
+      {result, log} = with_log(fn -> run(now: @next_day) end)
       assert {:error, failures} = result
       assert length(failures) == 2
       assert log =~ "chain read bitcoin: mempool.space: http_503"
@@ -373,53 +416,32 @@ defmodule Portfolixir.Chains.ReaderTest do
       assert halvings(security) == before
       assert entries_since(mark) == []
 
-      state = Repo.get_by!(ChainRead, chain: "bitcoin")
-      assert state.last_ok_at == ok_at
-      assert state.last_tried_at == later
+      state = state()
+      assert state.last_ok_at == @now
+      assert state.last_tried_at == @next_day
       assert state.last_error == "mempool.space: http_503; blockstream.info: http_503"
       assert state.tip_height == @tip
-    end
 
-    test "a successful run records the host, the tip and its inputs" do
-      security!()
+      # The next success clears the error.
       serve(%{"mempool.space" => {:chain, @tip}})
-
-      assert {:ok, _summary} = run()
-
-      state = Repo.get_by!(ChainRead, chain: "bitcoin")
-      assert state.source_host == "mempool.space"
-      assert state.tip_height == @tip
-      assert state.tip_at == DateTime.from_unix!(timestamp(@tip))
-      assert state.tip_2016_at == DateTime.from_unix!(timestamp(@tip - 2016))
-      assert state.last_ok_at == @now
-      assert state.last_tried_at == @now
-      assert state.last_error == nil
-      assert state.genesis_checked_on == ~D[2026-11-12]
-      assert state.genesis_checked_host == "mempool.space"
+      assert {:ok, _summary} = run(now: DateTime.add(@next_day, 3600))
+      assert state().last_error == nil
     end
 
-    test "the stored tip is handed on: a source far behind it is refused" do
-      security!()
+    test "a source far behind the stored tip is refused; one block behind, it is taken" do
+      chain_coin!()
       serve(%{"mempool.space" => {:chain, @tip}})
       assert {:ok, _summary} = run()
 
       serve(%{"mempool.space" => {:chain, @tip - 7}, "blockstream.info" => {:chain, @tip + 1}})
-      assert {:ok, %{host: "blockstream.info"}} = run(now: ~U[2026-11-12 18:00:00Z])
-      assert Repo.get_by!(ChainRead, chain: "bitcoin").source_host == "blockstream.info"
-    end
+      assert {:ok, %{host: "blockstream.info"}} = run(now: @evening)
+      assert state().source_host == "blockstream.info"
 
-    test "the genesis check runs once a day per source" do
-      security!()
-      serve(%{"mempool.space" => {:chain, @tip}, "blockstream.info" => {:chain, @tip}})
-
-      assert {:ok, _summary} = run()
-      assert {"mempool.space", "block-height/0"} in requested()
-
-      assert {:ok, _summary} = run(now: ~U[2026-11-12 18:00:00Z])
-      refute {"mempool.space", "block-height/0"} in requested()
-
-      assert {:ok, _summary} = run(now: ~U[2026-11-13 12:00:00Z])
-      assert {"mempool.space", "block-height/0"} in requested()
+      # One block behind is taken, and the state keeps the higher tip.
+      serve(%{"mempool.space" => {:chain, @tip}})
+      assert {:ok, %{host: "mempool.space", tip: @tip}} = run(now: @next_day)
+      assert {state().source_host, state().tip_height} == {"mempool.space", @tip + 1}
+      assert state().tip_at == DateTime.from_unix!(timestamp(@tip + 1))
     end
   end
 
@@ -436,40 +458,23 @@ defmodule Portfolixir.Chains.ReaderTest do
   #   logs it.
   describe "a run that cannot finish" do
     test "a refused write rolls the run back and is recorded" do
-      security = security!()
+      security = chain_coin!()
 
-      read = fn heights_for, _opts ->
-        heights = heights_for.(@tip)
-
-        {:ok,
-         %{
-           source: :mempool,
-           host: "mempool.space",
-           base: "ftp://mempool.space/api",
-           tip: @tip,
-           blocks:
-             Map.new(heights, &{&1, %{height: &1, hash: hash(&1), timestamp: timestamp(&1)}}),
-           genesis_checked: true,
-           attempts: []
-         }}
-      end
-
+      read = reading(@tip, %{base: "ftp://mempool.space/api"})
       {result, log} = with_log(fn -> run(read: read) end)
 
       assert {:error, {:write_failed, {:invalid, [:source_url]}}} = result
       assert log =~ "write_failed"
       assert halvings(security) == []
 
-      state = Repo.get_by!(ChainRead, chain: "bitcoin")
-      assert state.last_error =~ "write_failed"
-      assert state.last_ok_at == nil
+      assert state().last_error =~ "write_failed"
+      assert state().last_ok_at == nil
     end
 
-    # The closing act's re-check: the error was cut by graphemes, so 600
-    # × (e + U+0301) kept some 1,000 code points, the state row's changeset
-    # refused them and recording the failure raised.
+    # 600 × (e + U+0301) are 1,200 code points: cut by graphemes, the state
+    # row's changeset would refuse them.
     test "an error of combining characters is cut to the column by code points" do
-      security!()
+      chain_coin!()
       error = String.duplicate("e\u0301", 600)
 
       read = fn _heights_for, _opts ->
@@ -479,14 +484,14 @@ defmodule Portfolixir.Chains.ReaderTest do
       {result, _log} = with_log(fn -> run(read: read) end)
       assert {:error, [_failure]} = result
 
-      stored = Repo.get_by!(ChainRead, chain: "bitcoin").last_error
+      stored = state().last_error
       assert String.starts_with?(stored, "h: e\u0301")
       assert length(String.codepoints(stored)) <= 512
       assert String.valid?(stored)
     end
 
     test "a run that raises stays its chain's" do
-      security!()
+      chain_coin!()
       read = fn _heights_for, _opts -> raise "synthetic adapter bug" end
 
       {results, log} = with_log(fn -> Reader.run_all(read: read, now: @now) end)
@@ -494,6 +499,59 @@ defmodule Portfolixir.Chains.ReaderTest do
       assert results == [bitcoin: {:error, :crashed}]
       assert log =~ "synthetic adapter bug"
     end
+  end
+
+  # User story (ADR-0059 §3, §5, precision of 2026-11-13):
+  # As the operator whose own instance takes a key in its URL's path,
+  # I want the halvings' links to name my host and the block, nothing else,
+  # so that the key never lands in an event, the journal or an API answer.
+  #
+  # Acceptance criteria:
+  # - Every halving read from the own URL links to its host and block, the
+  #   past ones and the estimate alike; a port other than 443 stays, an IPv6
+  #   literal host is bracketed.
+  # - No journal entry of the run carries the path.
+  # (The public sources keep `{base}/block/{hash}`: "past halvings".)
+  test "the own source's link names its host and port, never its path" do
+    key = "k3y-SYNTHETIC-SECRET"
+
+    rows = [
+      {"no port", "https://node.example.com/#{key}/api", "node.example.com",
+       "https://node.example.com/block/"},
+      {"port 443", "https://node.example.com:443/#{key}/api", "node.example.com",
+       "https://node.example.com/block/"},
+      {"another port", "https://node.example.com:8443/#{key}/api", "node.example.com",
+       "https://node.example.com:8443/block/"},
+      {"IPv6", "https://[2a00:1450:4001:80b::200e]/#{key}/api", "2a00:1450:4001:80b::200e",
+       "https://[2a00:1450:4001:80b::200e]/block/"},
+      {"IPv6 and a port", "https://[2a00:1450:4001:80b::200e]:8443/#{key}/api",
+       "2a00:1450:4001:80b::200e", "https://[2a00:1450:4001:80b::200e]:8443/block/"}
+    ]
+
+    mark = journal_mark()
+
+    # A coin of its own for each row: the earlier ones' halvings are not
+    # written again.
+    links =
+      for {name, base, host, _prefix} <- rows, into: %{} do
+        security = chain_coin!()
+        read = reading(@tip, %{source: :own, host: host, base: base})
+        assert {:ok, _summary} = run(read: read)
+        {name, Enum.map(halvings(security), & &1.source_url)}
+      end
+
+    assert links ==
+             Map.new(rows, fn {name, _base, _host, prefix} ->
+               {name, Enum.map(@past ++ [@tip], &(prefix <> hash(&1)))}
+             end)
+
+    entries = entries_since(mark)
+    assert Enum.count(entries, &(&1.resource_type == "security_event")) == 5 * length(rows)
+
+    assert Enum.filter(
+             entries,
+             &(inspect(&1, limit: :infinity, printable_limit: :infinity) =~ key)
+           ) == []
   end
 
   # User story:
@@ -505,25 +563,23 @@ defmodule Portfolixir.Chains.ReaderTest do
   # - Stale when `last_ok_at` lies 24 hours or more before `now`; a chain
   #   that never answered counts from its first try.
   # - A chain never tried is not stale.
-  describe "stale?/2" do
-    test "flips at exactly 24 hours without a successful run" do
-      ok_at = ~U[2026-11-11 12:00:00Z]
-      state = %ChainRead{last_ok_at: ok_at, inserted_at: ~U[2026-11-01 00:00:00Z]}
+  test "a chain is stale from exactly 24 hours without a successful run" do
+    at = ~U[2026-11-11 12:00:00Z]
+    answered = %ChainRead{last_ok_at: at, inserted_at: DateTime.add(at, -10, :day)}
+    unanswered = %ChainRead{last_ok_at: nil, inserted_at: at}
+    day = 24 * 3600
 
-      refute Reader.stale?(state, DateTime.add(ok_at, 24 * 3600 - 1))
-      assert Reader.stale?(state, DateTime.add(ok_at, 24 * 3600))
-    end
+    rows = [
+      {"a second short of a day after its success", answered, day - 1, false},
+      {"a day after its success", answered, day, true},
+      {"never answered, a second short of a day after its first try", unanswered, day - 1, false},
+      {"never answered, a day after its first try", unanswered, day, true},
+      {"never tried", nil, day, false}
+    ]
 
-    test "a chain that never answered counts from its first try" do
-      tried = ~U[2026-11-12 00:00:00Z]
-      state = %ChainRead{last_ok_at: nil, inserted_at: tried}
-
-      refute Reader.stale?(state, DateTime.add(tried, 3600))
-      assert Reader.stale?(state, DateTime.add(tried, 24 * 3600))
-    end
-
-    test "a chain never tried is not stale" do
-      refute Reader.stale?(nil, @now)
-    end
+    assert for({name, state, seconds, _stale?} <- rows, do: {name, stale?(state, at, seconds)}) ==
+             for({name, _state, _seconds, stale?} <- rows, do: {name, stale?})
   end
+
+  defp stale?(state, at, seconds), do: Reader.stale?(state, DateTime.add(at, seconds))
 end

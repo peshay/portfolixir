@@ -16,6 +16,13 @@ defmodule PortfolixirWeb.DashboardCycleWidgetTest do
 
   import Phoenix.LiveViewTest
   import Portfolixir.CycleFixtures, only: [recent_shift: 1, synthetic_cycle_coin!: 1]
+  import Portfolixir.WorldFixtures, only: [base_world: 0, create_security!: 1, deposit!: 3]
+  import PortfolixirWeb.ConnCase, only: [api_data: 1]
+
+  import PortfolixirWeb.PageHelpers,
+    only: [document: 1, in_german: 1, open: 2, text: 1, texts: 2]
+
+  import PortfolixirWeb.PreferenceCookieHelpers, only: [german: 1]
 
   alias Portfolixir.Catalog.Quote
   alias Portfolixir.Catalog.SecurityCycles
@@ -33,20 +40,6 @@ defmodule PortfolixirWeb.DashboardCycleWidgetTest do
     on_exit(fn -> PrivacyMode.put(false) end)
     :ok
   end
-
-  defp api(path) do
-    build_conn()
-    |> put_req_header("accept", "application/json")
-    |> put_req_header("authorization", "Bearer test-api-token")
-    |> get(path)
-    |> json_response(200)
-    |> Map.fetch!("data")
-  end
-
-  defp text(nodes),
-    do: nodes |> Floki.text(sep: " ") |> String.replace(~r/\s+/u, " ") |> String.trim()
-
-  defp de(fun), do: Gettext.with_locale(PortfolixirWeb.Gettext, "de", fun)
 
   defp item(size) do
     [item] =
@@ -66,7 +59,7 @@ defmodule PortfolixirWeb.DashboardCycleWidgetTest do
   defp draw(size) do
     views = SecurityCycles.views()
 
-    de(fn ->
+    in_german(fn ->
       render_component(&Cycle.widget/1,
         item: item(size),
         views: views,
@@ -80,8 +73,8 @@ defmodule PortfolixirWeb.DashboardCycleWidgetTest do
   defp recent_coin!(opts),
     do: synthetic_cycle_coin!(Keyword.put(opts, :shift_days, recent_shift(Clock.today())))
 
-  defp date(iso), do: de(fn -> Format.date(Date.from_iso8601!(iso)) end)
-  defp places(value), do: de(fn -> Format.decimal(Decimal.new(value), 2) end)
+  defp date(iso), do: in_german(fn -> Format.date(Date.from_iso8601!(iso)) end)
+  defp places(value), do: in_german(fn -> Format.decimal(Decimal.new(value), 2) end)
 
   # User story (board 03 „Bitcoin-Zyklus“ L and XL; ADR-0060 §8):
   # As the operator who keeps „Bitcoin-Zyklus“ on a dashboard,
@@ -110,10 +103,13 @@ defmodule PortfolixirWeb.DashboardCycleWidgetTest do
   # - The page's cycle chart is no longer embedded at XL.
   test "L and XL: the day, both bands with both ends, window and n, and the picture" do
     coin = recent_coin!(name: "Synthetic Cycle Coin")
-    api = api("/api/v1/securities/#{coin.id}/cycles")
+    api = api_data("/api/v1/securities/#{coin.id}/cycles")
     open = api["cycles"] |> Enum.filter(&(&1["kind"] == "open")) |> hd()
     halving = Date.from_iso8601!(open["start"])
-    quotes = api("/api/v1/securities/#{coin.id}/quotes?from=#{open["start"]}&to=#{Clock.today()}")
+
+    quotes =
+      api_data("/api/v1/securities/#{coin.id}/quotes?from=#{open["start"]}&to=#{Clock.today()}")
+
     last = List.last(quotes)
 
     for size <- ~w(L XL) do
@@ -129,7 +125,7 @@ defmodule PortfolixirWeb.DashboardCycleWidgetTest do
 
       if size == "XL" do
         assert line =~
-                 "Schlusskurs #{de(fn -> Format.money(Decimal.new(last["adjusted_close"])) end)} USD am #{date(last["date"])}"
+                 "Schlusskurs #{in_german(fn -> Format.money(Decimal.new(last["adjusted_close"])) end)} USD am #{date(last["date"])}"
       else
         refute line =~ "Schlusskurs"
       end
@@ -155,13 +151,11 @@ defmodule PortfolixirWeb.DashboardCycleWidgetTest do
         parts = text(Floki.find(cell, "[data-role='cycle-band-parts']"))
 
         for part <- answer["parts"], part["reason"] == nil do
-          assert parts =~ "n = #{part["n_time"]}"
+          assert parts =~ "n\u00A0=\u00A0#{part["n_time"]}"
         end
 
         # A part breaks only between parts, never inside („n = 3“ whole).
-        raw = cell |> Floki.find("[data-role='cycle-band-parts']") |> Floki.text()
-
-        for part <- raw |> String.trim() |> String.split(" · ") do
+        for part <- String.split(parts, " · ") do
           refute part =~ " ", "a part that can break inside: #{inspect(part)}"
         end
       end
@@ -198,7 +192,7 @@ defmodule PortfolixirWeb.DashboardCycleWidgetTest do
       if size == "XL" do
         assert Enum.map(labels, &text/1) == [
                  "Tief-Band " <>
-                   de(fn ->
+                   in_german(fn ->
                      CycleChart.price_range(
                        %{
                          from:
@@ -209,7 +203,7 @@ defmodule PortfolixirWeb.DashboardCycleWidgetTest do
                      )
                    end),
                  "Top-Band " <>
-                   de(fn ->
+                   in_german(fn ->
                      CycleChart.price_range(
                        %{
                          from:
@@ -256,7 +250,7 @@ defmodule PortfolixirWeb.DashboardCycleWidgetTest do
     end
 
     one = recent_coin!(name: "One Band Coin", halvings: 3)
-    api = api("/api/v1/securities/#{one.id}/cycles")
+    api = api_data("/api/v1/securities/#{one.id}/cycles")
     assert api["projection"]["next_low"]["band"] != nil
     assert api["projection"]["next_top"]["band"] == nil
 
@@ -272,7 +266,7 @@ defmodule PortfolixirWeb.DashboardCycleWidgetTest do
       parts = text(Floki.find(top, "[data-role='cycle-band-parts']"))
 
       for part <- api["projection"]["next_top"]["parts"] do
-        assert parts =~ "n = #{part["n_time"]}"
+        assert parts =~ "n\u00A0=\u00A0#{part["n_time"]}"
       end
 
       assert Floki.find(top, "[data-role='cycle-band-price']") == []
@@ -290,7 +284,7 @@ defmodule PortfolixirWeb.DashboardCycleWidgetTest do
   #   Schlusskurse seit dem Halving: kein Bild.“ and draws no plot.
   test "no close since the halving draws the day and the bands, and no picture" do
     coin = recent_coin!(name: "Quiet Cycle Coin")
-    api = api("/api/v1/securities/#{coin.id}/cycles")
+    api = api_data("/api/v1/securities/#{coin.id}/cycles")
     open = api["cycles"] |> Enum.filter(&(&1["kind"] == "open")) |> hd()
     since = Date.from_iso8601!(open["start"])
     Repo.delete_all(from(q in Quote, where: q.security_id == ^coin.id and q.date >= ^since))
@@ -370,7 +364,62 @@ defmodule PortfolixirWeb.DashboardCycleWidgetTest do
       refute shown =~ "1.000,00"
       assert Floki.find(tile, "[data-role='cycle-band-price'] .pf-mask") != []
       assert Enum.all?(Floki.find(tile, ".chart-plot__value"), &(text(&1) == ""))
-      assert text(Floki.find(tile, "[data-role='cycle-band-parts']")) =~ "n = "
+      assert text(Floki.find(tile, "[data-role='cycle-band-parts']")) =~ "n\u00A0=\u00A0"
     end
   end
+
+  # User story (ADR-0060 §11):
+  # As the operator landing on the dashboard,
+  # I want each security with the cycle view named there, and its name to
+  # open its chart with cycles on,
+  # so that the next low's and the next top's windows are one look away, and
+  # the chart one click.
+  #
+  # Acceptance criteria:
+  # - Before the first transaction a card per security with the view, ordered
+  #   by name; none for a bound security with fewer than two confirmed
+  #   halvings, none for an unbound one. Its windows and price ranges are the
+  #   API's (what the card says stands in components/cycle_chart_test.exs).
+  # - On the grid the widget's title is its only heading, an h2; the
+  #   security's name is its one link to it, and no card is drawn.
+  test "the page's cards and its widget open the security's chart", %{conn: conn} do
+    beta = recent_coin!(name: "Beta Cycle Coin")
+    alpha = recent_coin!(name: "Alpha Cycle Coin")
+    _one = synthetic_cycle_coin!(name: "One Halving Coin", halvings: 1)
+    _plain = create_security!(name: "Plain Synthetic Fund")
+    href = &"/securities/#{&1.id}?tab=chart&cycles=1"
+
+    page = conn |> open("/") |> document()
+
+    assert texts(page, "[data-role='cycle-card'] h2") ==
+             ["Alpha Cycle Coin cycle", "Beta Cycle Coin cycle"]
+
+    assert Floki.attribute(page, "[data-role='cycle-card'] a", "href") ==
+             [href.(alpha), href.(beta)]
+
+    projection = api_data("/api/v1/securities/#{alpha.id}/cycles")["projection"]
+    card = "[data-role='cycle-card'][data-security-id='#{alpha.id}']"
+
+    for event <- ~w(next_low next_top) do
+      %{"window" => window, "price" => price} = projection[event]["band"]
+      row = "#{card} [data-event='#{event}']"
+
+      assert texts(page, row <> " [data-role='window']") == [
+               "#{window["from"]} – #{window["to"]}"
+             ]
+
+      assert texts(page, row <> " [data-role='price']") ==
+               ["#{amount(price["from"])} – #{amount(price["to"])} USD"]
+    end
+
+    deposit!(base_world(), "1000", Date.add(Clock.today(), -30))
+    page = conn |> german() |> open("/") |> document()
+
+    assert texts(page, "#dashboard-cycles h2") == ["Bitcoin-Zyklus"]
+    assert Floki.find(page, "#dashboard-cycles h3, [data-role='cycle-card']") == []
+    [link] = Floki.find(page, "#dashboard-cycles a[href^='/securities']")
+    assert {text([link]), Floki.attribute(link, "href")} == {"Alpha Cycle Coin", [href.(alpha)]}
+  end
+
+  defp amount(value), do: value |> Decimal.new() |> Format.decimal(2)
 end
