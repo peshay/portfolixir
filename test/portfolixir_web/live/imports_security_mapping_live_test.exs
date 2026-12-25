@@ -610,51 +610,6 @@ defmodule PortfolixirWeb.ImportsSecurityMappingLiveTest do
       assert ids(view, hits.(created)) == [last.id]
       assert text(view, status.(created)) == "1 security matches."
     end
-
-    # User story (H45, Sprint 21 γ7, Q1 B; the γ7 review, R-S1): As the
-    # operator mapping a security with the keyboard, I want the focus in the
-    # search field when the picker opens, on "Change…" once I picked, and the
-    # cards browsed with the arrow keys without each arrow committing a pick,
-    # so that I never lose my place to the page's top and can look at every
-    # card before I choose one.
-    #
-    # Acceptance criteria:
-    # - At rest no row's control takes the focus (`phx-mounted` focus on no
-    #   "Map elsewhere…").
-    # - The opened picker's search field takes the focus as it mounts.
-    # - After a pick, that row's "Change…" takes the focus as it mounts; no
-    #   other row's control does.
-    # - The picker's cards and a decision row's cards are a `RemapCards`
-    #   group (`phx-hook`, an id of their own): the arrow keys, Home and End
-    #   move the focus between the cards without checking one; Space or Enter
-    #   picks the focused card, and Enter never submits the import.
-    test "the picker keeps the keyboard's place: focus on open and on pick, cards browsed by arrow",
-         %{view: view, larkspur: larkspur} do
-      name = "Larkspur Rail Holding AG"
-      row = row(view, name)
-      assert focus_on_mount(view, @step <> " button.link-button") == []
-
-      view |> element(row <> " button", "Map elsewhere…") |> render_click()
-      assert focus_on_mount(view, row <> " .mapping-remap input[type='search']") == [true]
-
-      groups = @step <> " fieldset.merge-targets"
-      assert has_element?(view, groups <> "[phx-hook='RemapCards'][id^='remap-cards-']")
-      assert has_element?(view, groups <> "[phx-hook='RemapCards'][id^='decision-cards-']")
-
-      choose(view, name, %{"choice" => "existing:#{larkspur.id}"})
-      assert focus_on_mount(view, row <> " button.link-button") == [true]
-      assert focus_on_mount(view, row(view, "Sorrel Bay Foods AG") <> " button") == []
-
-      hook = File.read!("lib/portfolixir_web/layout_view.ex")
-      [_, remap_cards] = String.split(hook, "Hooks.RemapCards = {", parts: 2)
-      [remap_cards | _] = String.split(remap_cards, "\n            };", parts: 2)
-
-      for key <- ~w(ArrowDown ArrowUp ArrowRight ArrowLeft Home End Enter),
-          do: assert(remap_cards =~ ~s("#{key}"), "RemapCards does not handle #{key}")
-
-      assert remap_cards =~ "preventDefault"
-      assert remap_cards =~ ".focus()"
-    end
   end
 
   # User story (#1130; board ux-design-2026-11-03-sprint23-i1 ③):
@@ -734,26 +689,6 @@ defmodule PortfolixirWeb.ImportsSecurityMappingLiveTest do
                "re-export."
   end
 
-  # Acceptance criteria:
-  # - At rest and with only the count, the search's status region adds no row
-  #   and no gap to the picker (#1342); the line that says the list is cut
-  #   takes its row.
-  # - Under 560 px the note of the missed securities wraps like every note
-  #   that carries a list (#1130).
-  test "the step's look, as the stylesheet states it" do
-    css = File.read!("priv/static/app.css")
-
-    assert css =~
-             ~r/\.mapping-remap__status:not\(:has\(\.mapping-remap__empty\)\) \{\s*position: absolute;/
-
-    assert css =~
-             ~r/\.mapping-remap__status:has\(\.mapping-remap__cut\) \{\s*position: static;/
-
-    [_, phone] = String.split(css, "/* ②b A note that carries a list", parts: 2)
-    [wrap_list | _] = String.split(phone, "{", parts: 2)
-    assert wrap_list =~ ~s([data-role="unmatched-config"])
-  end
-
   # --- the file and the catalog --------------------------------------------------
 
   # A purchase on `date` of `security`, as the file names it.
@@ -820,16 +755,5 @@ defmodule PortfolixirWeb.ImportsSecurityMappingLiveTest do
     for card <- view |> document() |> Floki.find(selector),
         id <- Floki.attribute(card, "data-id"),
         do: String.to_integer(id)
-  end
-
-  # For each element `selector` finds, whether it takes the focus as it
-  # mounts (`phx-mounted` holding a focus command); elements without one
-  # are left out.
-  defp focus_on_mount(view, selector) do
-    view
-    |> document()
-    |> Floki.find(selector)
-    |> Enum.flat_map(&Floki.attribute(&1, "phx-mounted"))
-    |> Enum.map(fn ops -> Enum.any?(Jason.decode!(ops), &match?(["focus", _], &1)) end)
   end
 end

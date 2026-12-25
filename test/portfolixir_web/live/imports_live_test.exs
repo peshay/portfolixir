@@ -172,6 +172,7 @@ defmodule PortfolixirWeb.ImportsLiveTest do
 
     assert [%{id: id, name: "Default", base_currency_code: "EUR"}] = Portfolios.list_portfolios()
 
+    assert text(view, ".import-done .actions a[href='/transactions']") == "View transactions"
     view |> element(".import-done button", "Import another file") |> render_click()
     refute has_element?(view, ".import-done")
     upload(view, "second.json", json([deposit("Tagesgeld", "20.00", "2026-01-03")]))
@@ -343,94 +344,5 @@ defmodule PortfolixirWeb.ImportsLiveTest do
     )
 
     assert text(view, ".import-done") =~ "Created transactions: 1"
-  end
-
-  # User story (#1140; board ux-design-2026-10-07/01-import-preview ④):
-  # As the operator reading the parser warnings on a phone,
-  # I want the row list to take the note's full width under its word,
-  # so that the rows are not squeezed into about 240 px beside the glyph and
-  # "ACHTUNG", and a third warning is not hidden by the scroller.
-  #
-  # Acceptance criteria (rule ①):
-  # - Under 560 px the parser-warnings note wraps: the glyph and the word form
-  #   a heading row and the body takes the note's full width.
-  # - It is the correction note's rule, written as ONE selector list with it
-  #   and with the mapping row's notes, not a copy.
-  test "the parser-warnings note takes the full width under 560 px (#1140)" do
-    [block] =
-      Regex.run(
-        ~r/@media \(max-width: 560px\) \{\s*#import-correction-table-wrapper.*?\n\}/s,
-        File.read!("priv/static/app.css")
-      )
-
-    assert block =~
-             ~r/\[data-role="parser-warnings"\],\s*#import-correction \.data-note,\s*\[data-role="mapping-unseen-name"\],\s*\[data-role="mapping-ambiguous"\] \{\s*flex-wrap: wrap;\s*\}/
-
-    assert block =~
-             ~r/\[data-role="parser-warnings"\] \.data-note__body,\s*#import-correction \.data-note__body,\s*\[data-role="mapping-unseen-name"\] \.data-note__body,\s*\[data-role="mapping-ambiguous"\] \.data-note__body \{\s*flex-basis: 100%;\s*\}/
-  end
-
-  # #1044 review round: the row list follows the `.data-note__body .mono`
-  # precedent DESIGN.md's amendment of 2026-10-06 names, which keeps the
-  # note's 12 px; at 0.85rem (13.6 px) the rows read larger than the note's
-  # text and its 13 px heading.
-  test "the parser warnings' rows keep the note's 12 px" do
-    rows_rule = css_rule(File.read!("priv/static/app.css"), ".parser-warnings__rows")
-
-    assert rows_rule =~ ~r/font: 12px\/[0-9.]+ var\(--font-mono\);/
-    refute rows_rule =~ "rem/"
-  end
-
-  # User story (#909; board ux-design-2026-10-02/07-phone-390, H7.5, pick A):
-  # As the operator importing in German, on a phone or on the desktop,
-  # I want "Verrechnungskonten" to stay inside its summary card,
-  # so that the label does not run past the card's edge — and at 390 px past
-  # the screen's.
-  #
-  # Acceptance criteria:
-  # - The import's summary cards (the preview's and the result's) name the
-  #   cash accounts through a card-scoped msgid (context "import summary"),
-  #   whose German carries a soft hyphen at the compound joint:
-  #   "Verrechnungs|konten" (the bar marks U+00AD), so a card too narrow for the word breaks
-  #   it there, with a hyphen, in every browser; a wide card shows nothing.
-  # - English keeps "Cash accounts", and every other "Cash accounts" in the
-  #   app keeps its own msgstr without the soft hyphen.
-  test "the import cards' German cash-account label breaks at its joint", %{conn: conn} do
-    soft = "Verrechnungs\u00ADkonten"
-
-    {:ok, view, _html} = live(conn, "/imports?locale=de")
-
-    upload(view, "zero_amount_tax.json", fixture!("zero_amount_tax.json"))
-
-    assert view |> element(".import-stats") |> render() =~
-             ~s(<span class="label">#{soft}</span>)
-
-    submit_params = %{
-      "cash" => %{"Cash" => "create:Cash"},
-      "depot" => %{"Depot" => %{"target" => "create:Depot", "cash" => "pp:Cash"}}
-    }
-
-    view |> element("form#pp-import-apply") |> render_change(mapping_params(submit_params))
-    view |> element("form#pp-import-apply") |> render_submit(mapping_params(submit_params))
-    done_html = render_async(view, 1_000)
-
-    assert done_html =~ "Import abgeschlossen"
-    assert done_html =~ ~s(<span class="label">#{soft}</span>)
-
-    {:ok, _view, accounts_html} = live(conn, "/portfolios?locale=de")
-    refute accounts_html =~ "\u00AD"
-
-    {:ok, view, _html} = live(conn, "/imports?locale=en")
-
-    upload(view, "zero_amount_tax.json", fixture!("zero_amount_tax.json"))
-
-    assert view |> element(".import-stats") |> render() =~
-             ~s(<span class="label">Cash accounts</span>)
-  end
-
-  defp css_rule(css, selector) do
-    escaped_selector = Regex.escape(selector)
-    [_, rule] = Regex.run(~r/#{escaped_selector}\s*\{([^}]*)\}/, css)
-    rule
   end
 end

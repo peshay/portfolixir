@@ -125,7 +125,8 @@ defmodule PortfolixirWeb.ImportsFileErrorsTest do
     assert text(view, @warnings <> " pre") ==
              "Entry 3: security without a name and without an ISIN — entry not imported"
 
-    assert ["Entries 2", "Securities 2" | _accounts] = texts(view, ".import-stat-card")
+    assert texts(view, ".import-stat-card") ==
+             ["Entries 2", "Securities 2", "Cash accounts 1", "Depots 1", "Warnings 1"]
 
     view |> element("#pp-import-discard") |> render_click()
     assert has_element?(view, "form#pp-import-form.import-drop-zone")

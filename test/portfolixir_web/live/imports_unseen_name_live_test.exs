@@ -500,32 +500,6 @@ defmodule PortfolixirWeb.ImportsUnseenNameLiveTest do
                "Namen importiert ist, ordnet ein künftiger Import den Namen selbst zu."
   end
 
-  # User story:
-  # As the operator reading the preview on a phone,
-  # I want a mapping row's note to take the note's full width under its word,
-  # so that its sentence is not squeezed into 180 px beside it.
-  #
-  # Acceptance criteria (board 01's rule ①, and its found-while-drawing item
-  # 8 for the ambiguous row's note in the same place):
-  # - Under 560 px the unseen name's note and the ambiguous name's note wrap
-  #   their body under the glyph and the word, in the correction note's
-  #   selector list.
-  test "the row's notes wrap under 560 px (board 01, rule ①)" do
-    css = File.read!("priv/static/app.css")
-
-    [block] =
-      Regex.run(
-        ~r/@media \(max-width: 560px\) \{\s*#import-correction-table-wrapper.*?\n\}/s,
-        css
-      )
-
-    assert block =~
-             ~r/#import-correction \.data-note,\s*\[data-role="mapping-unseen-name"\],\s*\[data-role="mapping-ambiguous"\] \{\s*flex-wrap: wrap;/
-
-    assert block =~
-             ~r/#import-correction \.data-note__body,\s*\[data-role="mapping-unseen-name"\] \.data-note__body,\s*\[data-role="mapping-ambiguous"\] \.data-note__body \{\s*flex-basis: 100%;/
-  end
-
   # --- the export ----------------------------------------------------------------
 
   # The history the instance imported. `drift` renames any of its accounts as

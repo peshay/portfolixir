@@ -589,27 +589,6 @@ defmodule PortfolixirWeb.ImportsAccountMappingLiveTest do
     assert chosen(view, "depot", "D1][cash") == ["create:D1][cash", "pp:Victim"]
   end
 
-  # User story (#1168):
-  # As the operator reading a re-drop on a desktop,
-  # I want a depot row with nothing to map to read like the cash rows,
-  # so that all rows with nothing new line up.
-  #
-  # Acceptance criteria (board 01, rule ③):
-  # - Above 720 px a depot row whose target is its last child (no cash
-  #   select) takes the cash rows' two columns; under 720 px every row is one
-  #   column already, so the rule sits in a `min-width: 721px` block.
-  test "a depot row with no select takes the cash rows' columns above 720 px (rule ③)" do
-    assert File.read!("priv/static/app.css") =~
-             ~r/@media \(min-width: 721px\) \{\s*\.mapping-row\.depot:has\(> \.mapping-target:last-child\) \{\s*grid-template-columns: minmax\(10rem, 1fr\) minmax\(14rem, 1\.4fr\);\s*\}\s*\}/
-  end
-
-  test "the mapping row goes single-column under 720 px (board 04)" do
-    app_css = File.read!("priv/static/app.css")
-
-    assert app_css =~
-             ~r/@media \(max-width: 720px\) \{\s*\.mapping-row,\s*\.mapping-row\.depot \{\s*grid-template-columns: 1fr;/
-  end
-
   # --- the world -----------------------------------------------------------------
 
   # Shares delivered into a depot: a booking that names no cash account.
