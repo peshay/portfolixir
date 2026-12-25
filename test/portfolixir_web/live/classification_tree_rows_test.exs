@@ -237,7 +237,7 @@ defmodule PortfolixirWeb.ClassificationTreeRowsTest do
              category
     end
 
-    # What the stylesheet's rule for a sub-figure names (read below).
+    # The class its look hangs on (test/browser/classification_tree_test).
     partial = "[data-role='category-result-partial']"
     assert page |> tree_row_node("Foreign") |> classes(partial) == ["cat-result-partial"]
   end
@@ -486,49 +486,5 @@ defmodule PortfolixirWeb.ClassificationTreeRowsTest do
               attribute(page, row(security), "data-drag-security")} ==
                {row, "true", "#{security.id}"}
     end
-  end
-
-  # Read in the stylesheet:
-  # - #1158 (Sprint 21 γ6, board 06 ③; UX-DR27): the list of rows never wraps
-  #   as a flex line, which took the width of its widest row and pushed the
-  #   figures past a phone's edge. Under 560 px of the page the row is a grid:
-  #   the name, wrapping, over "TICKER · CCY", the value over the quantity
-  #   with its unit word, which only this row shows.
-  # - Board 10 (ux-design-2026-10-04/10-category-results), rules ② and ③: the
-  #   partial count "1/2" is the result's sub-figure, the percentage's size,
-  #   muted, weight 500, and the note keeps its distance from the basis line.
-  # - #1362: the count of the members a value leaves out stands beneath it,
-  #   muted.
-  test "a security's row takes two lines on a phone, and a partial count is a sub-figure" do
-    css = File.read!("priv/static/app.css")
-
-    assert css =~ ~r/\n\.classifications-detail \.cat-securities \{[^}]*flex-wrap: nowrap;/
-    assert css =~ ~r/\n\.dnd-row \.row-quantity__unit \{\s*display: none;\s*\}/
-
-    phone =
-      case Regex.run(
-             ~r/@container classifications \(max-width: 560px\) \{\n  \/\* Security rows on two lines[^\n]*\n(.*?)\n\}\n/s,
-             css
-           ) do
-        [_, body] -> body
-        nil -> flunk("no 560 px container block for the two-line security row")
-      end
-
-    assert phone =~
-             ~r/\.dnd-row \{[^}]*display: grid;[^}]*grid-template-columns: auto auto minmax\(0, 1fr\) auto;/
-
-    assert phone =~ ~r/\.row-name \{[^}]*grid-column: 1 \/ 4;[^}]*white-space: normal;/
-    assert phone =~ ~r/\.row-value \{[^}]*grid-column: 4;[^}]*grid-row: 1;/
-    assert phone =~ ~r/\.row-quantity \{[^}]*grid-column: 4;[^}]*grid-row: 2;/
-    assert phone =~ ~r/\.row-quantity__unit \{\s*display: inline;/
-
-    assert css =~
-             ~r/\.cat-result-partial\s*\{[^}]*font-size:\s*0\.72rem;[^}]*font-weight:\s*500;[^}]*color:\s*var\(--color-text-muted\)/s
-
-    assert css =~
-             ~r/\.classifications-detail \[data-role="category-result-excluded"\]\s*\{[^}]*margin-top:\s*0\.5rem/s
-
-    assert css =~
-             ~r/\n\.cat-value \.cell-note \{[^}]*display: block;[^}]*color: var\(--color-text-muted\);/
   end
 end

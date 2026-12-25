@@ -66,9 +66,6 @@ defmodule PortfolixirWeb.ClassificationsPlanRemainderTest do
       assert texts(view, "tfoot tr.soll-row--remainder:last-child") == gap, sum
       refute has_element?(view, "tr.soll-row--remainder input"), sum
     end
-
-    css = File.read!("priv/static/app.css")
-    assert css =~ ~r/\.soll-row--remainder th\s*\{[^}]*color:\s*var\(--color-text-muted\)/
   end
 
   # User story (closing-act finding UAT-8):

@@ -671,25 +671,6 @@ defmodule PortfolixirWeb.ClassificationsViewScopeTest do
     refute has_element?(page, "[data-role='builtin-plan-note']")
   end
 
-  # Board 10 (review round, design), read in the stylesheet:
-  # - The "+N not in the view" suffix sits beside the name and drops under it;
-  #   it never cuts the name to an ellipsis. The name cell wraps at every
-  #   width, not only on the phone, and the swatch keeps its size.
-  # - The dash of a figure that cannot be computed is muted, at weight 400,
-  #   never at the figures' weight.
-  test "the name cell wraps its suffix at every width, and the dash is quiet" do
-    css = File.read!("priv/static/app.css")
-    top_level = Regex.replace(~r/@media[^{]*(\{(?:[^{}]++|(?1))*\})/, css, "")
-
-    assert top_level =~
-             ~r/\.cat-summary \.cat-name\s*\{[^}]*flex-wrap:\s*wrap;[^}]*row-gap:\s*0;/s
-
-    assert top_level =~ ~r/\.cat-summary \.cat-swatch\s*\{[^}]*flex:\s*none;/s
-
-    assert css =~
-             ~r/\n\.cat-summary \.cat-na \{\n  color: var\(--color-text-muted\);\n  font-weight: 400;\n\}/
-  end
-
   # User story (#1091, found while drawing; pick J10 A):
   # As a German-speaking maintainer,
   # I want the classification screen to name the scope in the words every

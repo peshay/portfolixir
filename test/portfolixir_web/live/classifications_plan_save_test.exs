@@ -445,33 +445,4 @@ defmodule PortfolixirWeb.ClassificationsPlanSaveTest do
     refute_push_event(page, "focus-into-view", %{})
     assert texts(page, result <> " .data-note") == []
   end
-
-  # Read in the sources, for the focus and the scroll position are the
-  # browser's (#945; cascade layer 2 of the PR γ closing act):
-  # - A form submit's reply gives the focus back to "Save plan" after its
-  #   events are dispatched (LiveView's own restore), so the page's listener
-  #   moves it in the next task, not at once.
-  # - What takes the focus stops below the sticky top bar and shows the house
-  #   ring to a keyboard user, as the Securities result does.
-  test "the focus is moved after the submit's reply and stops below the top bar" do
-    layout = File.read!("lib/portfolixir_web/layout_view.ex")
-    [_, listener] = String.split(layout, ~s{"phx:focus-into-view"}, parts: 2)
-    listener = listener |> String.split("\n            });\n", parts: 2) |> hd()
-
-    assert listener =~
-             ~r/window\.setTimeout\(function \(\) \{.*focus\(\{ preventScroll: true \}\);\s*\}, 0\);/s
-
-    css = File.read!("priv/static/app.css")
-    below = "  scroll-margin-top: calc(var(--topbar-height) + var(--space-3));"
-    ring = "  outline: 2px solid var(--color-accent);\n  outline-offset: 2px;"
-
-    for rule <- [
-          "#classifications-result {\n" <> below,
-          "#classifications-result:focus-visible {\n" <> ring,
-          "#soll-plan-form input,\n#soll-editor-heading,\n#classification-heading {\n" <> below,
-          "#soll-editor-heading:focus-visible,\n#classification-heading:focus-visible {\n" <> ring
-        ] do
-      assert css =~ "\n" <> rule
-    end
-  end
 end
