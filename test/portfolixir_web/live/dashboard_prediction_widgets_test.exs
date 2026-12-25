@@ -6,7 +6,7 @@ defmodule PortfolixirWeb.DashboardPredictionWidgetsTest do
   # same filters. The page /predictions, with its one bar and its address,
   # is predictions_live_test.exs; that a pressed chip sends its own choice
   # test/browser/prediction_filters_test.exs; that the status pill is whole
-  # test/browser/section_rows_test.exs.
+  # test/browser/dashboard_widths_test.exs.
   #
   # group: :dashboards -- a create takes the count lock (LockTable row 30).
   use PortfolixirWeb.ConnCase, async: true, group: :dashboards

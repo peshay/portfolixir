@@ -1442,7 +1442,7 @@ additions of 2026-12-15. Written from `PortfolixirWeb.DashboardLive` and
   that adds a switch to the head („Tops und Flops“, „Datenqualität“)
   moves the link, and the page gives the focus back to it unless the
   operator has pressed a key or a pointer since (the S41 closing act,
-  design critic, finding 5; `section_rows.js`, mode „focus“).
+  design critic, finding 5; `section_rows.js`, „focus“).
 - **The reads it needs start**, each once (a section's full form reads
   what its section reads).
 - **An address naming an item the layout lacks, or a „Zeile“, opens the

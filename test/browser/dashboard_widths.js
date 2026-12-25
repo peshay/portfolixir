@@ -78,6 +78,7 @@
 const { launchChromium } = require("./launch");
 const { settle, visit, leave } = require("./settle");
 const { eachFont } = require("./fonts");
+const { rowForm } = require("./section_rows");
 
 const args = JSON.parse(process.argv[2]);
 const base = args.base_url;
@@ -730,7 +731,12 @@ const byReading = (tiles) => [...tiles].sort((a, b) => a.row - b.row || a.col - 
 function measureNarrow(page, { light = false, roots = COMPACT_ROOTS, targets = TAP_TARGETS } = {}) {
   return page.evaluate(
     ({ light, roots, targets, floor, sized, bodyTexts }) => {
-      const shown = (e) => e.getClientRects().length > 0 && e.checkVisibility({ opacityProperty: true, visibilityProperty: true });
+      // Asked once of an element: nothing is drawn anew while this reads.
+      const once = (ask) => {
+        const known = new Map();
+        return (e) => known.get(e) ?? known.set(e, ask(e)).get(e);
+      };
+      const shown = once((e) => e.getClientRects().length > 0 && e.checkVisibility({ opacityProperty: true, visibilityProperty: true }));
       const path = (el) => {
         const parts = [];
         for (let e = el; e && e.nodeType === 1 && parts.length < 4; e = e.parentElement) {
@@ -741,15 +747,13 @@ function measureNarrow(page, { light = false, roots = COMPACT_ROOTS, targets = T
         return parts.join(" > ");
       };
       // A screen reader's 1 px box (`.visually-hidden`) or a zero clip.
-      const clipped = (el) => {
-        for (let e = el; e && e.nodeType === 1; e = e.parentElement) {
-          const cs = getComputedStyle(e);
-          const r = e.getBoundingClientRect();
-          if (cs.overflow !== "visible" && (r.width <= 1 || r.height <= 1)) return true;
-          if (cs.clip && cs.clip !== "auto" && /rect\(\s*0(px)?[ ,]+0(px)?[ ,]+0(px)?[ ,]+0(px)?\s*\)/.test(cs.clip)) return true;
-        }
-        return false;
-      };
+      const clipped = once((e) => {
+        const cs = getComputedStyle(e);
+        const r = e.getBoundingClientRect();
+        if (cs.overflow !== "visible" && (r.width <= 1 || r.height <= 1)) return true;
+        if (cs.clip && cs.clip !== "auto" && /rect\(\s*0(px)?[ ,]+0(px)?[ ,]+0(px)?[ ,]+0(px)?\s*\)/.test(cs.clip)) return true;
+        return e.parentElement !== null && clipped(e.parentElement);
+      });
       // The words a reader sees: an HTML element's rendered text, never
       // its markup's when nothing of it is drawn (the S41 closing act, gate
       // lens, finding 5); an SVG element has no rendered text, so its own.
@@ -1213,118 +1217,124 @@ async function narrowWalk(browser, dashboards) {
   const sigs = {};
   const measured = { one_column: [], two_units: [], tiles: 0, spill_tiles: 0, probed: [], overlap_tiles: 0, states: [] };
 
-  const phone = await browser.newContext({ viewport: NARROW[0], hasTouch: true, isMobile: true });
-  const page = await phone.newPage();
-  for (const where of dashboards) {
-    await resize(page, NARROW[0]);
-    await open(page, where);
-    for (const size of [...NARROW, ...UNITS, SHORT_UNITS]) {
-      await resize(page, size);
-      const cls = size.width < 600 ? "one column" : "two units";
-      await eachFont(page, async (font) => {
-        const m = await measureNarrow(page);
-        const at = where + " " + size.width + " x " + size.height + " (" + font.name + ")";
-        errors.push(...narrowRules(m, at, cls));
-        if (COMPARED.includes(size.width)) file(sigs, where, font.name, size.width, m);
-        measured[cls === "one column" ? "one_column" : "two_units"].push({
+  const onPhone = async () => {
+    const phone = await browser.newContext({ viewport: NARROW[0], hasTouch: true, isMobile: true });
+    const page = await phone.newPage();
+    for (const where of dashboards) {
+      await resize(page, NARROW[0]);
+      await open(page, where);
+      for (const size of [...NARROW, ...UNITS, SHORT_UNITS]) {
+        await resize(page, size);
+        const cls = size.width < 600 ? "one column" : "two units";
+        await eachFont(page, async (font) => {
+          const m = await measureNarrow(page);
+          const at = where + " " + size.width + " x " + size.height + " (" + font.name + ")";
+          errors.push(...narrowRules(m, at, cls));
+          if (COMPARED.includes(size.width)) file(sigs, where, font.name, size.width, m);
+          measured[cls === "one column" ? "one_column" : "two_units"].push({
+            at,
+            tiles: m.tiles.length,
+            texts: m.texts,
+            taps: m.taps.length,
+            switch_taps: m.taps.filter((q) => q.selector === SWITCH_TARGET).length,
+            row_links: m.taps.filter((q) => q.selector === ROW_LINK).length,
+            tile_taps: m.taps.filter((q) => TILE_TARGETS.includes(q.selector)).length,
+            bodies: m.bodies.length,
+            units: m.tiles.map((t) => t.units).join("")
+          });
+        });
+      }
+    }
+    await leave(phone);
+  };
+
+  const atDesk = async () => {
+    const desk = await browser.newContext({ viewport: BESIDE });
+    const wide = await desk.newPage();
+    for (const where of dashboards) {
+      await resize(wide, BESIDE);
+      await open(wide, where);
+      await eachFont(wide, async (font) => {
+        const m = await measureNarrow(wide);
+        const at = where + " " + BESIDE.width + " x " + BESIDE.height + " (" + font.name + ")";
+        errors.push(...narrowRules(m, at, "two units"));
+        measured.two_units.push({
           at,
           tiles: m.tiles.length,
           texts: m.texts,
-          taps: m.taps.length,
-          switch_taps: m.taps.filter((q) => q.selector === SWITCH_TARGET).length,
-          row_links: m.taps.filter((q) => q.selector === ROW_LINK).length,
           tile_taps: m.taps.filter((q) => TILE_TARGETS.includes(q.selector)).length,
           bodies: m.bodies.length,
           units: m.tiles.map((t) => t.units).join("")
         });
       });
-    }
-  }
-  await leave(phone);
-
-  const desk = await browser.newContext({ viewport: BESIDE });
-  const wide = await desk.newPage();
-  for (const where of dashboards) {
-    await resize(wide, BESIDE);
-    await open(wide, where);
-    await eachFont(wide, async (font) => {
-      const m = await measureNarrow(wide);
-      const at = where + " " + BESIDE.width + " x " + BESIDE.height + " (" + font.name + ")";
-      errors.push(...narrowRules(m, at, "two units"));
-      measured.two_units.push({
-        at,
-        tiles: m.tiles.length,
-        texts: m.texts,
-        tile_taps: m.taps.filter((q) => TILE_TARGETS.includes(q.selector)).length,
-        bodies: m.bodies.length,
-        units: m.tiles.map((t) => t.units).join("")
+      await resize(wide, WIDE);
+      // „Allokation und Drift“'s deeper rows hold an amount of seven digits
+      // with its „EUR“ in either font (the polish list's line on them: a
+      // large amount ran past its 9.5em column in DejaVu Sans): the first
+      // row's amount drawn as such, then measured with the rest below.
+      const probed = await wide.evaluate(() => {
+        const amount = document.querySelector("[data-role='allocation-drift-deeper-row'] .widget-drift-deeper__to-target .num");
+        if (!amount) return null;
+        amount.textContent = "−1.234.567,89";
+        return amount.closest(".dashboard-widget").id;
       });
-    });
-    await resize(wide, WIDE);
-    // „Allokation und Drift“'s deeper rows hold an amount of seven digits
-    // with its „EUR“ in either font (the polish list's line on them: a
-    // large amount ran past its 9.5em column in DejaVu Sans): the first
-    // row's amount drawn as such, then measured with the rest below.
-    const probed = await wide.evaluate(() => {
-      const amount = document.querySelector("[data-role='allocation-drift-deeper-row'] .widget-drift-deeper__to-target .num");
-      if (!amount) return null;
-      amount.textContent = "−1.234.567,89";
-      return amount.closest(".dashboard-widget").id;
-    });
-    if (probed) measured.probed.push(where);
-    await eachFont(wide, async (font) => {
-      const m = await measureNarrow(wide, { light: true });
-      file(sigs, where, font.name, WIDE.width, m);
-      // No two parts of a tile drawn over each other (the S39 closing act).
-      const o = await partsOverlap(wide);
-      measured.overlap_tiles += o.tiles;
-      for (const e of o.overlaps) errors.push(where + " " + WIDE.width + " px (" + font.name + "): " + e);
-      // On the grid too, no row's text spills out of its box (Sprint 39
-      // W4; the polish list's line on „Allokation und Drift“'s deeper
-      // rows, seen in DejaVu Sans at 1200 px).
-      for (const t of m.tiles) {
-        if (!t.sized) continue;
-        measured.spill_tiles += 1;
-        if (t.spill.length > 0) {
-          errors.push(where + " " + WIDE.width + " px (" + font.name + "): " + tileName(t) + " spills " + t.spill.length + " text(s) out of a row's box: " + t.spill.slice(0, 2).join("; "));
-        }
-      }
-    });
-    // And on the narrowest grids (the S39 closing act, finding 6 of Lane
-    // W): an upright tablet, a dashboard of about 800 px, and a laptop
-    // beside the sidebar.
-    for (const size of GRID_SPILL) {
-      await resize(wide, size);
+      if (probed) measured.probed.push(where);
       await eachFont(wide, async (font) => {
         const m = await measureNarrow(wide, { light: true });
+        file(sigs, where, font.name, WIDE.width, m);
+        // No two parts of a tile drawn over each other (the S39 closing act).
+        const o = await partsOverlap(wide);
+        measured.overlap_tiles += o.tiles;
+        for (const e of o.overlaps) errors.push(where + " " + WIDE.width + " px (" + font.name + "): " + e);
+        // On the grid too, no row's text spills out of its box (Sprint 39
+        // W4; the polish list's line on „Allokation und Drift“'s deeper
+        // rows, seen in DejaVu Sans at 1200 px).
         for (const t of m.tiles) {
           if (!t.sized) continue;
           measured.spill_tiles += 1;
           if (t.spill.length > 0) {
-            errors.push(where + " " + size.width + " x " + size.height + " (" + font.name + "): " + tileName(t) + " spills " + t.spill.length + " text(s) out of a row's box: " + t.spill.slice(0, 2).join("; "));
+            errors.push(where + " " + WIDE.width + " px (" + font.name + "): " + tileName(t) + " spills " + t.spill.length + " text(s) out of a row's box: " + t.spill.slice(0, 2).join("; "));
           }
         }
       });
+      // And on the narrowest grids (the S39 closing act, finding 6 of Lane
+      // W): an upright tablet, a dashboard of about 800 px, and a laptop
+      // beside the sidebar.
+      for (const size of GRID_SPILL) {
+        await resize(wide, size);
+        await eachFont(wide, async (font) => {
+          const m = await measureNarrow(wide, { light: true });
+          for (const t of m.tiles) {
+            if (!t.sized) continue;
+            measured.spill_tiles += 1;
+            if (t.spill.length > 0) {
+              errors.push(where + " " + size.width + " x " + size.height + " (" + font.name + "): " + tileName(t) + " spills " + t.spill.length + " text(s) out of a row's box: " + t.spill.slice(0, 2).join("; "));
+            }
+          }
+        });
+      }
     }
-  }
-  // The pages that draw a note in place of a body: on the grid at 1200
-  // and 834 px, in both fonts, each note measured beside the tile's line.
-  for (const where of STATES) {
-    for (const size of [WIDE, GRID_SPILL[0]]) {
-      await resize(wide, size);
+    // The pages that draw a note in place of a body: on the grid at 1200
+    // and 834 px, in both fonts, each note measured beside the tile's line.
+    for (const where of STATES) {
+      await resize(wide, WIDE);
       await open(wide, where);
-      await eachFont(wide, async (font) => {
-        const o = await partsOverlap(wide);
-        const notes = await wide.evaluate(() =>
-          [...document.querySelectorAll("[data-role='all-clear'], [data-role='crash-chart-empty']")].filter((n) => n.getClientRects().length > 0).map((n) => n.closest(".dashboard-widget").dataset.widgetKind + " " + n.closest(".dashboard-widget").dataset.size)
-        );
-        measured.states.push({ at: where + " " + size.width + " (" + font.name + ")", tiles: o.tiles, parts: o.parts, notes });
-        if (notes.length === 0) errors.push(where + " " + size.width + " px (" + font.name + "): no tile draws its note, so none was measured");
-        for (const e of o.overlaps) errors.push(where + " " + size.width + " x " + size.height + " (" + font.name + "): " + e);
-      });
+      for (const size of [WIDE, GRID_SPILL[0]]) {
+        await resize(wide, size);
+        await eachFont(wide, async (font) => {
+          const o = await partsOverlap(wide);
+          const notes = await wide.evaluate(() =>
+            [...document.querySelectorAll("[data-role='all-clear'], [data-role='crash-chart-empty']")].filter((n) => n.getClientRects().length > 0).map((n) => n.closest(".dashboard-widget").dataset.widgetKind + " " + n.closest(".dashboard-widget").dataset.size)
+          );
+          measured.states.push({ at: where + " " + size.width + " (" + font.name + ")", tiles: o.tiles, parts: o.parts, notes });
+          if (notes.length === 0) errors.push(where + " " + size.width + " px (" + font.name + "): no tile draws its note, so none was measured");
+          for (const e of o.overlaps) errors.push(where + " " + size.width + " x " + size.height + " (" + font.name + "): " + e);
+        });
+      }
     }
-  }
-  await leave(desk);
+    await leave(desk);
+  };
+  await Promise.all([onPhone(), atDesk()]);
 
   const content = compareContent(sigs);
   errors.push(...content.errors);
@@ -1337,10 +1347,20 @@ async function narrowWalk(browser, dashboards) {
 async function walk(browser) {
   const errors = [];
   const measured = {};
-  const narrow = await narrowWalk(browser, DASHBOARDS);
-  errors.push(...narrow.errors);
-  Object.assign(measured, narrow.measured);
+  // Side by side, each in windows of its own.
+  const [narrow, edit, forced] = await Promise.all([
+    narrowWalk(browser, DASHBOARDS),
+    wideWalk(browser, errors, measured).then(() => editMode(browser)),
+    forcedColours(browser, DASHBOARDS)
+  ]);
+  errors.push(...narrow.errors, ...edit.errors, ...forced.errors);
+  Object.assign(measured, narrow.measured, edit.measured, { forced: forced.measured });
+  return { errors, measured };
+}
 
+// The classes read on one page each: the phone turned sideways, „Alle Widgets“
+// and the 12-column grid.
+async function wideWalk(browser, errors, measured) {
   // The short-wide window (a phone turned sideways), and „Alle Widgets“,
   // whose „hinzufügen ›“ is a target too (Y5).
   const phone = await browser.newContext({ viewport: NARROW[0], hasTouch: true, isMobile: true });
@@ -1398,16 +1418,6 @@ async function walk(browser) {
     natural: w.natural
   }));
   await leave(desk);
-
-  const edit = await editMode(browser);
-  errors.push(...edit.errors);
-  Object.assign(measured, edit.measured);
-
-  const forced = await forcedColours(browser, DASHBOARDS);
-  errors.push(...forced.errors);
-  measured.forced = forced.measured;
-
-  return { errors, measured };
 }
 
 // Under forced colours (`forcedColors: 'active'`, a contrast theme), at
@@ -1910,6 +1920,8 @@ const SECTION_WIDTHS = [
   { width: 1200, height: 900 }
 ];
 const SECTION_GRID = { width: 834, height: 1112 };
+// A phone 3 px narrower than the widths' own, for the agent's mark alone.
+const SMALL_PHONE = { width: 390, height: 844 };
 // A wide desk, where a stacked plot's figure is wider than 900 px and
 // Wealth's figure sets its table beside its plot (Sprint 41 F3): read on
 // the grid's rules and for the plot and its table.
@@ -1943,16 +1955,19 @@ function openSectionDetails(page, { full = false } = {}) {
 function measureSections(page, { off = true, full = false } = {}) {
   return page.evaluate(
     ({ sizes, off, floor, targets, full }) => {
-      const shown = (e) => e.getClientRects().length > 0 && e.checkVisibility({ opacityProperty: true, visibilityProperty: true });
-      const clipped = (el) => {
-        for (let e = el; e && e.nodeType === 1; e = e.parentElement) {
-          const cs = getComputedStyle(e);
-          const r = e.getBoundingClientRect();
-          if (cs.overflow !== "visible" && (r.width <= 1 || r.height <= 1)) return true;
-          if (cs.clip && cs.clip !== "auto" && /rect\(\s*0(px)?[ ,]+0(px)?[ ,]+0(px)?[ ,]+0(px)?\s*\)/.test(cs.clip)) return true;
-        }
-        return false;
+      // Asked once of an element: nothing is drawn anew while this reads.
+      const once = (ask) => {
+        const known = new Map();
+        return (e) => known.get(e) ?? known.set(e, ask(e)).get(e);
       };
+      const shown = once((e) => e.getClientRects().length > 0 && e.checkVisibility({ opacityProperty: true, visibilityProperty: true }));
+      const clipped = once((e) => {
+        const cs = getComputedStyle(e);
+        const r = e.getBoundingClientRect();
+        if (cs.overflow !== "visible" && (r.width <= 1 || r.height <= 1)) return true;
+        if (cs.clip && cs.clip !== "auto" && /rect\(\s*0(px)?[ ,]+0(px)?[ ,]+0(px)?[ ,]+0(px)?\s*\)/.test(cs.clip)) return true;
+        return e.parentElement !== null && clipped(e.parentElement);
+      });
       const path = (el) => {
         const parts = [];
         for (let e = el; e && e.nodeType === 1 && parts.length < 3; e = e.parentElement) {
@@ -2592,8 +2607,11 @@ async function sectionWalk(browser, starters, { hook = null, widths = null } = {
   const errors = [];
   const sigs = {};
   const measured = { sections: 0, reads: 0, grid_reads: 0, taps: 0, texts: 0 };
+  // The attacks draw their own breaks: the row form is asked on the clean pages.
+  const form = hook ? null : rowForm(args.row_victims);
   const ctx = await browser.newContext({ viewport: SECTION_WIDTHS[0], hasTouch: true, isMobile: true });
   const page = await ctx.newPage();
+  let standing = null;
   for (const entry of starters) {
     // A starter's address, or a starter with clicks after it opened (a
     // level of „Wertentwicklung“, Sprint 41 F3), filed under its label.
@@ -2602,18 +2620,24 @@ async function sectionWalk(browser, starters, { hook = null, widths = null } = {
     // act, group N, finding 2), taken away after it.
     // An entry's `off` names a 393 px attack the sections attack leaves
     // out on it (its meta case).
-    const { path, clicks = [], label = path, storage = {}, off = null } = typeof entry === "string" ? { path: entry } : entry;
+    // The same page asked again (the meta case) stands as its last read left it.
+    const { path, clicks = [], label = path, storage = {}, off = null, unasked = [] } = typeof entry === "string" ? { path: entry } : entry;
     const where = label;
     await resize(page, SECTION_WIDTHS[0]);
-    await open(page, path);
-    if (Object.keys(storage).length > 0) {
-      await page.evaluate((pairs) => Object.entries(pairs).forEach(([k, v]) => window.localStorage.setItem(k, v)), storage);
-      await open(page, path);
-    }
-    for (const selector of clicks) {
-      await page.click(selector);
-      const state = await settle(page);
-      check(state.connected && state.settled, label + " did not settle after " + selector);
+    const asked = JSON.stringify([path, clicks, storage]);
+    if (asked !== standing) {
+      if (standing === null) await open(page, path);
+      await page.evaluate((pairs) => {
+        window.localStorage.clear();
+        Object.entries(pairs).forEach(([k, v]) => window.localStorage.setItem(k, v));
+      }, storage);
+      if (standing !== null || Object.keys(storage).length > 0) await open(page, path);
+      for (const selector of clicks) {
+        await page.click(selector);
+        const state = await settle(page);
+        check(state.connected && state.settled, label + " did not settle after " + selector);
+      }
+      standing = asked;
     }
     // The wide desk for a level of „Wertentwicklung“ only: no other
     // section changes its arrangement past 1200 px.
@@ -2622,8 +2646,10 @@ async function sectionWalk(browser, starters, { hook = null, widths = null } = {
       await resize(page, size);
       await openSectionDetails(page);
       if (hook) await hook(page, size.width, label, off);
+      if (form) await form.read(page, label, size, unasked);
       const cls = size.width < 600 ? "one column" : size.width < 760 ? "two units" : "grid";
       await eachFont(page, async (font) => {
+        if (form) await form.inFont(page, label, size, font, unasked);
         const m = await measureSections(page, { off: cls !== "grid" });
         const at = where + " " + size.width + " x " + size.height + " (" + font.name + ")";
         errors.push(...sectionRules(m, at, cls));
@@ -2655,11 +2681,13 @@ async function sectionWalk(browser, starters, { hook = null, widths = null } = {
       });
       if (hook) await unattack(page);
     }
-    if (Object.keys(storage).length > 0) {
-      await page.evaluate((keys) => keys.forEach((k) => window.localStorage.removeItem(k)), Object.keys(storage));
+    if (form) {
+      await resize(page, SMALL_PHONE);
+      await eachFont(page, (font) => form.inFont(page, label, SMALL_PHONE, font));
     }
   }
   await leave(ctx);
+  if (form) measured.rows = form.answers();
   const content = compareSections(sigs, widths || SECTION_WIDTHS);
   errors.push(...content.errors);
   if (content.compared === 0) errors.push("sections: the walk compared no section");
@@ -3061,52 +3089,84 @@ function fullRules(m, at, cls) {
 
 // Every full size at the widths, in both fonts. Answers {errors,
 // measured}.
-async function fullWalk(browser, starters, { hook = null } = {}) {
+// `only` (the attack): the full sizes opened, each with the widths it is read at.
+async function fullWalk(browser, starters, { hook = null, only = null } = {}) {
   const errors = [];
   const sigs = {};
   const measured = { opened: 0, sized: 0, plots: 0, stacks: 0, reads: 0, taps: 0, closes: 0 };
+  const form = hook ? null : rowForm(args.row_victims);
   const ctx = await browser.newContext({ viewport: FULL_WIDTHS[0], hasTouch: true, isMobile: true });
   const page = await ctx.newPage();
   const { found: sizes, errors: opens, opens: openCount } = await fullSizes(page, starters);
   errors.push(...opens);
   measured.offered = sizes.length;
   measured.opens = openCount;
-  for (const { path, key } of sizes) {
-    const where = path + " full=" + key;
-    await resize(page, FULL_WIDTHS[0]);
+  const opened = async (page, { path, key }) => {
     await open(page, path + (path.includes("?") ? "&" : "?") + "full=" + encodeURIComponent(key));
-    measured.opened += 1;
-    let sized = false;
-    for (const size of FULL_WIDTHS) {
-      await resize(page, size);
-      await openSectionDetails(page, { full: true });
-      if (hook) await hook(page, size.width, where);
-      const cls = size.width < 600 ? "one column" : size.width < 760 ? "two units" : "grid";
-      await eachFont(page, async (font) => {
-        const m = await measureSections(page, { off: true, full: true });
-        const at = where + " " + size.width + " x " + size.height + " (" + font.name + ")";
-        sized = m.tiles.some((t) => SIZED.includes(t.size));
-        errors.push(...fullRules(m, at, cls));
-        const stacks = await stackRules(page, at, { full: true });
-        errors.push(...stacks.errors);
-        measured.stacks += stacks.measured;
-        const arranged = await arrangeRules(page, at, { full: true });
-        errors.push(...arranged.errors);
-        measured.arranged = (measured.arranged || 0) + arranged.measured;
-        fileSections(sigs, where, font.name, size.width, m);
-        measured.reads += m.tiles.length;
-        measured.seen = (measured.seen || 0) + m.tiles.reduce((n, t) => n + t.seen, 0);
-        if (sized) measured.plots += m.tiles.reduce((n, t) => n + t.plots.length, 0);
-        if (cls !== "grid") {
-          measured.taps += m.tiles.reduce((n, t) => n + t.taps.length, 0);
-          measured.closes += m.tiles.reduce((n, t) => n + t.taps.filter((q) => /widget-full-close-/.test(q.path)).length, 0);
+    if (form) await form.focus(page, path + " full=" + key, key);
+  };
+  // At the desk each is opened for its focus alone, in a window beside.
+  const atDesk = async () => {
+    const desk = await browser.newContext({ viewport: FULL_WIDTHS[FULL_WIDTHS.length - 1] });
+    const wide = await desk.newPage();
+    for (const full of sizes) await opened(wide, full);
+    await leave(desk);
+  };
+  const onPhone = async () => {
+    for (const { path, key } of sizes.filter(({ key }) => !only || only[key])) {
+      const where = path + " full=" + key;
+      await resize(page, FULL_WIDTHS[0]);
+      await opened(page, { path, key });
+      measured.opened += 1;
+      let sized = false;
+      for (const size of FULL_WIDTHS.filter(({ width }) => !only || only[key].includes(width))) {
+        await resize(page, size);
+        await openSectionDetails(page, { full: true });
+        if (hook) await hook(page, size.width, where);
+        if (form) await form.read(page, where, size);
+        const cls = size.width < 600 ? "one column" : size.width < 760 ? "two units" : "grid";
+        await eachFont(page, async (font) => {
+          const m = await measureSections(page, { off: true, full: true });
+          const at = where + " " + size.width + " x " + size.height + " (" + font.name + ")";
+          sized = m.tiles.some((t) => SIZED.includes(t.size));
+          errors.push(...fullRules(m, at, cls));
+          const stacks = await stackRules(page, at, { full: true });
+          errors.push(...stacks.errors);
+          measured.stacks += stacks.measured;
+          const arranged = await arrangeRules(page, at, { full: true });
+          errors.push(...arranged.errors);
+          measured.arranged = (measured.arranged || 0) + arranged.measured;
+          fileSections(sigs, where, font.name, size.width, m);
+          measured.reads += m.tiles.length;
+          measured.seen = (measured.seen || 0) + m.tiles.reduce((n, t) => n + t.seen, 0);
+          if (sized) measured.plots += m.tiles.reduce((n, t) => n + t.plots.length, 0);
+          if (cls !== "grid") {
+            measured.taps += m.tiles.reduce((n, t) => n + t.taps.length, 0);
+            measured.closes += m.tiles.reduce((n, t) => n + t.taps.filter((q) => /widget-full-close-/.test(q.path)).length, 0);
+          }
+        });
+        if (hook) await unattack(page);
+      }
+      if (sized) measured.sized += 1;
+      // „Wertentwicklung“ at each level of the value series, which a click opens.
+      for (const level of form && key === "performance" ? [2, 3] : []) {
+        const tile = "[data-role='dashboard-grid'] > .dashboard-widget[data-full='true']";
+        for (const button of ["[data-role='chart-series'] button:nth-child(2)", "[data-role='performance-level'] button:nth-child(" + level + ")"]) {
+          await page.click(tile + " " + button);
+          const state = await settle(page);
+          check(state.connected && state.settled, where + " did not settle after " + button);
         }
-      });
-      if (hook) await unattack(page);
+        for (const size of [FULL_WIDTHS[FULL_WIDTHS.length - 1], FULL_WIDTHS[0]]) {
+          await resize(page, size);
+          await openSectionDetails(page, { full: true });
+          await form.read(page, where + " level " + level, size);
+        }
+      }
     }
-    if (sized) measured.sized += 1;
-  }
+  };
+  await Promise.all([onPhone(), ...(form ? [atDesk()] : [])]);
   await leave(ctx);
+  if (form) measured.rows = form.answers();
   // Held against the one column's read: the full size at every width shows
   // what it shows at 393 px.
   const content = compareFull(sigs);
@@ -3124,6 +3184,18 @@ async function fullWalk(browser, starters, { hook = null } = {}) {
 // F5) at 1200 px a stacked plot's table set beside it, and at 700 px a
 // figure dropped from the first full size that prints one; each must be
 // named.
+const FULL_VICTIMS = {
+  total_value: [393, 700, 834, 1200],
+  snapshots: [393, 700],
+  crashes: [393, 834],
+  bitcoin_cycle: [393, 834],
+  movers: [393, 834, 1200],
+  allocation_drift: [393, 834, 1200],
+  data_quality: [393, 1200],
+  due: [393, 1200],
+  sale_review: [393, 1200],
+  performance: [393, 1200]
+};
 async function fullAttack(browser, starters) {
   const victims = {};
   const hook = async (page, width, where) => {
@@ -3286,7 +3358,7 @@ async function fullAttack(browser, starters) {
     );
     for (const [k, id] of Object.entries(v)) (victims[k] = victims[k] || []).push(where + " #" + id);
   };
-  const result = await fullWalk(browser, starters, { hook });
+  const result = await fullWalk(browser, starters, { hook, only: FULL_VICTIMS });
   return { victims, errors: result.errors, measured: result.measured };
 }
 
@@ -3335,7 +3407,7 @@ function compareFull(sigs) {
       const { errors, measured } = await sectionWalk(browser, SECTIONS);
       process.stdout.write(JSON.stringify(errors.length > 0 ? { ok: false, error: errors.join("\n"), measured } : { ok: true, measured }) + "\n");
     } else if (mode === "sections_attack") {
-      // The meta case reads only the widths it names (393 and 1200 px).
+      // The attacks read only the widths they are drawn at.
       const widths = args.section_widths ? SECTION_WIDTHS.filter((s) => args.section_widths.includes(s.width)) : null;
       const caught = await sectionAttack(browser, SECTIONS, widths);
       process.stdout.write(JSON.stringify({ ok: true, caught }) + "\n");
