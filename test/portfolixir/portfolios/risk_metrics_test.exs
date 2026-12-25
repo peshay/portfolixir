@@ -227,7 +227,8 @@ defmodule Portfolixir.Portfolios.RiskMetricsTest do
   # - A close dated before its currency's first stored rate is not a point:
   #   the pair's overlap shrinks rather than reading an unconverted close.
   # - A portfolio whose BASE currency has no stored rate path cannot convert
-  #   anything foreign: every foreign name is excluded, never unconverted.
+  #   anything foreign: every foreign name is excluded, never unconverted. The
+  #   names in its own currency need no rate and are correlated all the same.
   test "I7 at the edges: GBX through GBP, closes before the first rate, a base with no rate" do
     world = base_world()
     pence = create_security!(name: "Pence Co", ticker: "PNC", currency: "GBX")
@@ -258,6 +259,20 @@ defmodule Portfolixir.Portfolios.RiskMetricsTest do
 
     assert chf.security_ids == []
     assert Enum.map(chf.excluded, & &1.security_id) == [pence.id, tracker.id]
+
+    # Two CHF securities, the second always at twice the first's close.
+    own = create_security!(name: "Franc One", ticker: "FR1", currency: "CHF")
+    twice = create_security!(name: "Franc Two", ticker: "FR2", currency: "CHF")
+    daily_closes(own, -90, fn offset -> "#{100 + rem(offset, 5)}" end)
+    daily_closes(twice, -90, fn offset -> "#{200 + 2 * rem(offset, 5)}" end)
+
+    %{correlations: chf} =
+      RiskMetrics.for_portfolio(empty.portfolio.id, [own.id, twice.id], as_of: @as_of)
+
+    assert {chf.security_ids, chf.excluded} == {[own.id, twice.id], []}
+    [pair] = chf.pairs
+    assert pair.observations == 90
+    assert_scale_6(pair.value, "1.000000")
   end
 
   # Acceptance criteria (ADR-0047 §9):
