@@ -516,28 +516,6 @@ textarea {
   color: var(--color-accent);
 }
 
-.nav-link.is-disabled {
-  color: var(--color-text-subtle);
-  cursor: not-allowed;
-  background: transparent;
-  border-color: transparent;
-}
-
-.nav-link.is-disabled:hover {
-  background: transparent;
-  color: var(--color-text-subtle);
-}
-
-.nav-link.is-disabled .nav-marker {
-  border-style: dashed;
-  opacity: 0.5;
-}
-
-.nav-link.is-disabled .nav-ico {
-  color: var(--color-text-subtle);
-  opacity: 0.6;
-}
-
 .nav-marker {
   width: 6px;
   height: 6px;
@@ -550,18 +528,6 @@ textarea {
   border-color: var(--color-accent);
   background: var(--color-accent);
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-accent) 18%, transparent);
-}
-
-.nav-pill {
-  padding: 1px 7px;
-  border: 1px solid var(--color-border);
-  border-radius: 999px;
-  background: var(--color-bg-muted);
-  color: var(--color-text-subtle);
-  font-size: 9.5px;
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
 }
 
 .sidebar-backdrop {
@@ -929,10 +895,6 @@ textarea {
   min-height: calc(100vh - var(--topbar-height));
 }
 
-.app-main--padded {
-  padding: clamp(18px, 2.4vw, 32px) clamp(18px, 2.4vw, 36px);
-}
-
 .app-main--workspace {
   display: grid;
   min-height: calc(100vh - var(--topbar-height));
@@ -989,7 +951,7 @@ textarea {
   min-width: 0;
 }
 
-.workspace-page > :is(.alert-error, .alert-success) {
+.workspace-page > .alert-error {
   margin: 12px clamp(16px, 2.4vw, 28px) 0;
 }
 
@@ -1042,11 +1004,9 @@ textarea {
 
   html:not([data-rail="collapsed"]) #app-sidebar-toggle:checked ~ .app-sidebar .brand-wordmark,
   html:not([data-rail="collapsed"]) #app-sidebar-toggle:checked ~ .app-sidebar .nav-label,
-  html:not([data-rail="collapsed"]) #app-sidebar-toggle:checked ~ .app-sidebar .nav-pill,
   html:not([data-rail="collapsed"]) #app-sidebar-toggle:checked ~ .app-sidebar .nav-group-head,
   html[data-rail="collapsed"] #app-sidebar-toggle:not(:checked) ~ .app-sidebar .brand-wordmark,
   html[data-rail="collapsed"] #app-sidebar-toggle:not(:checked) ~ .app-sidebar .nav-label,
-  html[data-rail="collapsed"] #app-sidebar-toggle:not(:checked) ~ .app-sidebar .nav-pill,
   html[data-rail="collapsed"] #app-sidebar-toggle:not(:checked) ~ .app-sidebar .nav-group-head {
     position: absolute;
     width: 1px;
@@ -1439,7 +1399,6 @@ li + li {
 
 .empty-state,
 .alert-error,
-.alert-success,
 .form-help {
   padding: 12px 14px;
   border-radius: var(--radius-md);
@@ -1514,18 +1473,11 @@ li + li {
 
 /* A rule named in a refusal links to Risk in the view it applies in
    (issue 871, pick G6-A, board ux-design-2026-09-24/06-view-rule-reach): the
-   band's own colour, underlined, the rule `.data-note__body a` carries. */
-.alert-error a,
+   dialog's own colour, underlined, the rule `.data-note__body a` carries. */
 .confirm-delete-blocked .modal-body a {
   color: inherit;
   text-decoration: underline;
   text-underline-offset: 2px;
-}
-
-.alert-success {
-  color: var(--color-accent);
-  background: var(--color-accent-soft);
-  border: 1px solid color-mix(in srgb, var(--color-accent) 32%, transparent);
 }
 
 /* Data note (UX-DR17): one component, three severities — note / attention /
@@ -1794,11 +1746,6 @@ li + li {
   margin-top: var(--space-2);
 }
 
-.dq-bulk-action__result {
-  color: var(--color-text-muted);
-  font-size: 12px;
-}
-
 @media (max-width: 900px) {
   .app-sidebar {
     width: min(82vw, 300px);
@@ -1817,7 +1764,6 @@ li + li {
 
   #app-sidebar-toggle:checked ~ .app-sidebar .brand-wordmark,
   #app-sidebar-toggle:checked ~ .app-sidebar .nav-label,
-  #app-sidebar-toggle:checked ~ .app-sidebar .nav-pill,
   #app-sidebar-toggle:checked ~ .app-sidebar .nav-group-head {
     position: static;
     width: auto;
@@ -1863,10 +1809,6 @@ li + li {
 
   .app-main {
     min-height: calc(100vh - var(--topbar-height));
-  }
-
-  .app-main--padded {
-    padding: 18px 14px 28px;
   }
 }
 
@@ -1974,7 +1916,6 @@ li + li {
   border-bottom: 1px solid var(--color-border);
 }
 
-.workspace-panel > .alert-success,
 .workspace-panel > .alert-error {
   margin: 12px clamp(14px, 2.2vw, 24px) 0;
 }
@@ -3276,7 +3217,6 @@ img.security-logo {
 }
 
 .detail-pane {
-  margin-top: var(--space-3);
   padding: var(--space-3);
   background: var(--color-bg-elevated);
   border: 1px solid var(--color-border);
@@ -3288,7 +3228,6 @@ img.security-logo {
 }
 
 .securities-workspace--split .detail-pane {
-  margin-top: 0;
   min-height: 0;
 }
 
@@ -3351,7 +3290,6 @@ img.security-logo {
   }
 
   .detail-pane {
-    margin-top: 0;
     padding: 10px;
     gap: 10px;
   }
@@ -5321,35 +5259,6 @@ input[pattern]:invalid:not(:placeholder-shown) {
 }
 
 /* Classifications workspace */
-.classification-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
-  gap: 1rem;
-  margin-top: 1rem;
-}
-.classification-tree {
-  border: 1px solid var(--color-border);
-  border-radius: 0.75rem;
-  padding: 0.85rem;
-  background: var(--color-bg);
-}
-.classification-head {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  margin-bottom: 0.5rem;
-}
-.classification-head h3 {
-  margin: 0;
-  font-size: 1rem;
-}
-.classification-tree .badge {
-  font-size: 0.7rem;
-  padding: 0.1rem 0.45rem;
-  border-radius: 999px;
-  background: var(--color-accent-soft, var(--color-border));
-  color: var(--color-accent, var(--color-text));
-}
 /* Inline form rows align on the shared 34px control bottom edge (issue 412):
    labelled fields, bare inputs and buttons all end on one line. */
 .inline-form {
@@ -5361,43 +5270,12 @@ input[pattern]:invalid:not(:placeholder-shown) {
 .category-form {
   margin-bottom: var(--space-2);
 }
-.category-list {
-  display: flex;
-  flex-direction: column;
-  gap: 0.5rem;
-}
-.dnd-dropzone {
-  border: 1px dashed var(--color-border);
-  border-radius: 0.6rem;
-  padding: 0.5rem;
-  transition: border-color 0.15s ease, background 0.15s ease;
-}
-.dnd-dropzone.is-builtin {
-  border-style: solid;
-  opacity: 0.95;
-}
-.dnd-dropzone.is-dropping {
-  border-color: var(--color-accent);
-  background: var(--color-accent-soft, rgba(124, 58, 237, 0.08));
-}
-.category-head {
-  display: flex;
-  align-items: center;
-  gap: 0.4rem;
-  font-weight: 600;
-  font-size: 0.9rem;
-}
 .cat-swatch {
   width: 0.8rem;
   height: 0.8rem;
   border-radius: 50%;
   background: var(--color-border);
   display: inline-block;
-}
-.cat-count {
-  margin-left: auto;
-  font-size: 0.75rem;
-  color: var(--color-text-muted);
 }
 .cat-securities {
   list-style: none;
@@ -5407,23 +5285,6 @@ input[pattern]:invalid:not(:placeholder-shown) {
   flex-wrap: wrap;
   gap: 0.35rem;
 }
-.dnd-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.35rem;
-  padding: 0.25rem 0.55rem;
-  border: 1px solid var(--color-border);
-  border-radius: 999px;
-  background: var(--color-bg);
-  font-size: 0.8rem;
-  cursor: grab;
-}
-.dnd-chip.is-member {
-  cursor: default;
-}
-.dnd-chip small {
-  color: var(--color-text-muted);
-}
 .chip-remove {
   border: none;
   background: transparent;
@@ -5432,17 +5293,6 @@ input[pattern]:invalid:not(:placeholder-shown) {
   line-height: 1;
   color: var(--color-danger);
   padding: 0;
-}
-.securities-palette {
-  margin-top: 1rem;
-}
-.palette-list {
-  list-style: none;
-  margin: 0.5rem 0 0;
-  padding: 0;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.4rem;
 }
 .hint {
   font-size: 0.8rem;
@@ -5455,22 +5305,6 @@ input[pattern]:invalid:not(:placeholder-shown) {
   display: flex;
   align-items: center;
   justify-content: space-between;
-}
-.nav-add {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 1.3rem;
-  height: 1.3rem;
-  border-radius: 0.4rem;
-  font-size: 1.1rem;
-  line-height: 1;
-  text-decoration: none;
-  color: var(--color-text-muted);
-}
-.nav-add:hover {
-  background: var(--color-accent-soft, rgba(124, 58, 237, 0.12));
-  color: var(--color-accent);
 }
 .classifications-detail .detail-head {
   display: flex;
@@ -5535,12 +5369,6 @@ details[open] > .cat-summary::before {
 .unsorted-node {
   margin-top: 0.75rem;
   border-style: dashed;
-}
-.dnd-chip.is-draggable {
-  cursor: grab;
-}
-.dnd-chip.is-draggable:active {
-  cursor: grabbing;
 }
 .empty-state {
   text-align: center;
@@ -5634,9 +5462,6 @@ details[open] > .cat-summary::before {
 }
 .select-toolbar select {
   max-width: 16rem;
-}
-.multiselect-hint {
-  margin: 0.25rem 0 0.5rem;
 }
 .sr-only {
   position: absolute;
@@ -6278,11 +6103,6 @@ details[open] > .cat-summary::before {
 /* --- S28 N9 end --- */
 
 /* Classification category descriptions */
-.cat-description {
-  margin: 0.1rem 0 0.35rem;
-  font-size: 0.8rem;
-  color: var(--color-text-muted);
-}
 .category-form__description {
   flex: 1 1 100%;
 }
@@ -6291,9 +6111,6 @@ details[open] > .cat-summary::before {
 }
 
 /* Recolor control inside a category */
-.recolor-form {
-  margin: 0 0 0.35rem;
-}
 .recolor-label {
   display: inline-flex;
   align-items: center;
@@ -6365,11 +6182,6 @@ details[open] > .cat-summary::before {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-}
-.cat-count {
-  margin-left: 0;
-  font-size: 0.72rem;
-  color: var(--color-text-muted);
 }
 .cat-actions {
   display: inline-flex;
@@ -7611,10 +7423,6 @@ button.income-bar-label.is-active {
   height: 160px;
   flex: 0 0 auto;
 }
-.donut-track {
-  stroke: var(--color-hover);
-  stroke-width: 18;
-}
 .donut.sunburst {
   width: 100%;
   height: auto;
@@ -7816,16 +7624,6 @@ button.income-bar-label.is-active {
 }
 .no-plan-hint a {
   margin-left: 0.35rem;
-}
-.balance-form {
-  margin-top: 1rem;
-}
-/* Inline FX-sync feedback next to the button (UAT fix round: no toast). */
-.cash-actions [data-role="fx-sync-status"] {
-  margin-left: 0.5rem;
-}
-.cash-actions .fx-sync-error {
-  color: var(--color-danger);
 }
 
 /* ===== Drift table: tabular numeric columns + negative-drift styling (issue 427) ===== */
@@ -8334,34 +8132,6 @@ button.income-bar-label.is-active {
   right: 0;
   left: auto;
 }
-/* ADR-0030 slice 2a: category badge for a position-steered SOLL — an
-   explicit/position-sum conflict or a stale position row. A text label,
-   never hue alone (UX-DR7), reusing the focusable details/summary microcopy
-   pattern (UX-DR11). Sits inline in the category name cell. */
-.drift-table td .metric-tooltip.target-plan-badge {
-  position: relative;
-  bottom: auto;
-  right: auto;
-  display: inline-block;
-  vertical-align: middle;
-  margin-left: 0.3rem;
-}
-.target-plan-badge summary {
-  width: auto;
-  height: auto;
-  padding: 0 0.4rem;
-  border-radius: var(--radius-sm);
-  border-color: var(--color-warning);
-  color: var(--color-warning);
-  font-size: 0.72rem;
-  white-space: nowrap;
-}
-.drift-table td .metric-tooltip.target-plan-badge p {
-  bottom: auto;
-  top: calc(100% + 0.4rem);
-  left: 0;
-  right: auto;
-}
 /* ADR-0030 slice 2a: SOLL-only positions (planned, not yet bought) render
    with IST 0 and this text marker — never hue alone (UX-DR7). The fix-round
    row chips share the shape: stale-chip marks a row whose SOLL row went
@@ -8642,11 +8412,6 @@ button.income-bar-label.is-active {
   margin-bottom: 1rem;
 }
 
-.view-switcher__label {
-  font-weight: 600;
-  color: var(--color-text-muted);
-}
-
 .view-switcher__options {
   display: flex;
   flex-wrap: wrap;
@@ -8817,11 +8582,6 @@ button.income-bar-label.is-active {
   }
 
   .bucket-checkbox {
-    min-height: 44px;
-  }
-
-  .bucket-list__actions .icon-mini {
-    min-width: 44px;
     min-height: 44px;
   }
 }
@@ -9859,9 +9619,6 @@ select:disabled {
 }
 .snapshot-row .badge {
   margin-left: var(--space-2);
-}
-.table-scroll {
-  overflow-x: auto;
 }
 /* Plan versions in the SOLL editor (ADR-0027). */
 .soll-plan-versions {
@@ -13301,16 +13058,11 @@ dialog.merge-dialog {
   margin-left: var(--space-2);
 }
 
-/* The show-all control stands on its own after the sentence, so it takes
-   the standalone link-button's treatment `.policy-rule__name` has: the 2 px
-   accent ring on keyboard focus and 44 px under a coarse pointer (UX-DR6;
-   board ux-review-2026-10-03/01-contribution-repairs, R3). Scoped to this
-   control: a remedy inside a note's sentence is a different case. */
-.link-button.contribution-show-all:focus-visible {
-  outline: 2px solid var(--color-accent);
-  outline-offset: 2px;
-}
-
+/* The show-all control stands on its own after the sentence, so it is 44 px
+   high under a coarse pointer, as `.policy-rule__name` is (UX-DR6; board
+   ux-review-2026-10-03/01-contribution-repairs, R3); the ring on keyboard
+   focus is every link-button's. Scoped to this control: a remedy inside a
+   note's sentence is a different case. */
 @media (pointer: coarse) {
   .link-button.contribution-show-all {
     min-height: 44px;
@@ -15301,14 +15053,6 @@ a.widget-row:hover .widget-row__label {
   text-decoration: underline;
 }
 
-.widget-due__more > summary {
-  width: max-content;
-  color: var(--color-accent);
-  font-size: 13px;
-  font-weight: 600;
-  cursor: pointer;
-}
-
 /* The two narrow classes (ADR-0062's amendment of 2026-12-08, point 3,
    and of 2026-12-10, points 5 to 7; board ux-design-2026-12-10-sprint39/02;
    Sprint 39 W1). Under a 720 px dashboard a sized tile (S, M, L, XL) draws
@@ -16442,18 +16186,6 @@ a.widget-row:hover .widget-row__label {
   color: var(--color-text-muted);
 }
 
-.widget__menu-head {
-  margin: var(--space-1) 0 0;
-  padding: 0 var(--space-2);
-  border-top: 1px solid var(--color-border);
-  padding-top: var(--space-2);
-  color: var(--color-text-muted);
-  font-size: 12px;
-  font-weight: 700;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-}
-
 .widget__menu-option {
   justify-content: flex-start;
   min-height: 32px;
@@ -16467,8 +16199,7 @@ a.widget-row:hover .widget-row__label {
   text-align: left;
 }
 
-.widget__menu-option:hover,
-.widget__menu-period:hover {
+.widget__menu-option:hover {
   background: var(--color-hover);
   filter: none;
 }
@@ -16482,36 +16213,9 @@ a.widget-row:hover .widget-row__label {
   color: var(--color-accent);
 }
 
-.widget__menu-periods {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: var(--space-1);
-}
-
-.widget__menu-period {
-  justify-content: center;
-  width: 100%;
-  min-height: 32px;
-  padding: var(--space-1);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-sm);
-  background: none;
-  box-shadow: none;
-  color: var(--color-text);
-  font-size: 13px;
-  font-weight: 600;
-}
-
-.widget__menu-period.is-active {
-  border-color: transparent;
-  background: var(--color-accent);
-  color: var(--color-on-accent);
-}
-
 @media (pointer: coarse) {
   .widget__menu > summary,
-  .widget__menu-option,
-  .widget__menu-period {
+  .widget__menu-option {
     min-width: 44px;
     min-height: 44px;
   }

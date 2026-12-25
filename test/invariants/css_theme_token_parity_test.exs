@@ -268,9 +268,9 @@ defmodule Portfolixir.Invariants.CssThemeTokenParityTest do
     assert signed == [], "signed figures in a colour of their own: #{inspect(signed)}"
   end
 
-  # Spacings written in px off the 4 px scale, as counted on 2026-12-23. Only
+  # Spacings written in px off the 4 px scale, as counted on 2026-12-25. Only
   # ever lowered: DESIGN.md → Layout & Spacing calls them drift.
-  @off_scale 359
+  @off_scale 351
 
   # User story (issue 450, UX-DR14):
   # As a maintainer keeping spacing on one 4 px scale,
@@ -321,9 +321,9 @@ defmodule Portfolixir.Invariants.CssThemeTokenParityTest do
     end
   end
 
-  # Sizes and weights a heading's rule writes out, as counted on 2026-12-24: the
+  # Sizes and weights a heading's rule writes out, as counted on 2026-12-25: the
   # top bar's title, the heads of dialogs, sheets and cards. Only ever lowered.
-  @off_ramp 27
+  @off_ramp 26
 
   # As above: DESIGN.md knows no fourth step and no heading of its own, so a rule
   # nobody listed, a more specific one of a panel too, is one too many.
