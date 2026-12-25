@@ -4,9 +4,9 @@ defmodule PortfolixirWeb.DashboardDriftWidgetsTest do
   # point 2): every figure is GET /api/v1/portfolios/:id/allocation's for the
   # same portfolio, tree and view, and both count the same rows as off
   # target. What the first draws of a read alone is
-  # test/portfolixir_web/dashboard/widgets/allocation_drift_test.exs, a
-  # stored target of 0 % allocation_has_target_test.exs, the M of the second
-  # dashboard_anatomy_kinds_test.exs. Synthetic data only.
+  # test/portfolixir_web/dashboard/widgets/allocation_drift_test.exs, how
+  # Wealth shows a stored target of 0 % wealth_allocation_plan_test.exs, the M
+  # of the second dashboard_anatomy_kinds_test.exs. Synthetic data only.
   #
   # group: :dashboards -- a create takes the advisory lock that counts the
   # dashboards (`Portfolixir.LockTable` row 30).
@@ -443,6 +443,65 @@ defmodule PortfolixirWeb.DashboardDriftWidgetsTest do
       assert Enum.sort(Enum.map(allocation(world, "&min_drift=0.05")["categories"], & &1["name"])) ==
                off_target -- ["Cash"]
     end
+  end
+
+  # 46 % in Core and in Satellite, which the plan puts at 50 % each, and 8 % in
+  # Legacy, with the target `legacy` names: "0" stores a target of 0 %, nil
+  # leaves the category out of the plan. Answers the route's Legacy.
+  defp legacy!(legacy) do
+    world = world!("10000", [{"Alpha Works", 4600}, {"Beta Lines", 4600}, {"Gamma Fields", 800}])
+    categories = for name <- ~w(Core Satellite Legacy), do: category!(world.tree, name)
+
+    for {security, category} <- Enum.zip(world.securities, categories),
+        do: assign!(security, category)
+
+    plan = Enum.zip(categories, ["0.5", "0.5", legacy])
+    put_targets!(world, Enum.filter(plan, fn {_category, target} -> target end))
+    dashboard!("Drift", stacked([{"off_target", "L"}, {"allocation_drift", "L"}]))
+    Enum.find(rows(allocation(world)), &(&1["name"] == "Legacy"))
+  end
+
+  @legacy "#{@drift} [data-role='allocation-drift-row'][data-name='Legacy']"
+
+  # User story (ADR-0023, amendment of 2026-12-05):
+  # As the operator glancing at the Overview,
+  # I want a category I set to 0 % and still hold at 8 % listed as off
+  # target,
+  # so that the card never says "all within ±5 pp" over a holding I meant
+  # to sell.
+  test "a stored 0 % held at 8 % is off target in both widgets", %{conn: conn} do
+    assert %{"has_target" => true, "drift_value" => "800"} = legacy!("0")
+    page = conn |> open("/") |> document()
+
+    alert = text(page, "#{@off_target} [data-role='drift-alert']")
+    assert alert =~ "Legacy"
+    assert alert =~ "8.0 pp above target"
+    assert alert =~ "800.00 EUR"
+    assert Floki.find(page, "#{@off_target} [data-role='all-clear']") == []
+
+    assert text(page, @legacy <> " [data-role='drift-target']") == "0.0%"
+    assert text(page, @legacy <> " [data-role='drift-points']") == "+8.0 pp"
+    assert text(page, @legacy <> " [data-role='drift-arithmetic']") == "Legacy ≈ -800.00 EUR"
+  end
+
+  # User story (ADR-0023, amendment of 2026-12-05):
+  # As the operator holding a category my plan does not name,
+  # I want the Overview to leave it out of the off-target count and to print
+  # no drift for it,
+  # so that both screens and the route agree that it has none.
+  test "a category the plan does not name has no drift in either widget", %{conn: conn} do
+    assert %{"has_target" => false, "drift_weight" => nil} = legacy!(nil)
+    page = conn |> open("/") |> document()
+
+    assert Floki.find(page, "#{@off_target} [data-role='drift-alert']") == []
+    assert [_all_clear] = Floki.find(page, "#{@off_target} [data-role='all-clear']")
+
+    row = text(page, @legacy)
+    assert row =~ "— No target"
+    assert row =~ "— No drift: the plan sets no target"
+    refute row =~ "pp"
+    assert Floki.find(page, @legacy <> " .drift-bar") == []
+    assert Floki.find(page, @legacy <> " [data-role='drift-arithmetic']") == []
   end
 
   # User story:

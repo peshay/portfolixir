@@ -4,7 +4,7 @@ defmodule PortfolixirWeb.WealthAllocationLiveTest do
   # on its address, the clicks on the section and the answers that land late.
   # What the section draws for an allocation is
   # test/portfolixir_web/dashboard/widgets/allocation_test.exs, a plan's
-  # findings are wealth_allocation_explanations_live_test.exs, the figures
+  # findings are wealth_allocation_plan_test.exs, the figures
   # test/portfolixir/portfolios/allocation_test.exs.
   use PortfolixirWeb.ConnCase, async: true
 
