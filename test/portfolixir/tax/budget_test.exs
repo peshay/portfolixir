@@ -156,6 +156,8 @@ defmodule Portfolixir.Tax.BudgetTest do
   #   orders of the year and the profile in force on the statement's date all
   #   reach the check: each gives a finding with the figure it expects.
   # - The institution's order counts as its own under another spelling.
+  # - An earlier statement is one of the same bank, taxpayer and year: another
+  #   one is not held against it, however much it withheld.
   test "a statement is checked against the law, the earlier statement, the orders and the profile" do
     # Assessed jointly, so the orders may total 2,000.00.
     {:ok, _profile} =
@@ -170,7 +172,21 @@ defmodule Portfolixir.Tax.BudgetTest do
     allowance_order!("Owner", "budget bank", 2025, "801.00")
     allowance_order!("Owner", "Budget Savings", 2025, "1400.00")
 
-    record("Budget Bank", %{as_of: ~D[2025-06-30], capital_gains_tax_withheld: "2600.00"})
+    june = %{as_of: ~D[2025-06-30], capital_gains_tax_withheld: "2600.00"}
+    record("Budget Bank", june)
+
+    # The year before, another bank and another taxpayer: none is an earlier
+    # statement of this one.
+    record("Budget Bank", %{
+      tax_year: 2024,
+      as_of: ~D[2024-12-31],
+      capital_gains_tax_withheld: "3000.00"
+    })
+
+    record("Budget Savings", %{june | capital_gains_tax_withheld: "3100.00"})
+
+    guest = %{holder: "Guest", capital_gains_tax_withheld: "3200.00"}
+    record("Budget Bank", Map.merge(june, guest))
 
     # (11,000.00 - 4 x 200.00) / 4.09 is 2,493.89: the recorded tax is right, and
     # 5.5 % and 9 % of it are not the 55.00 and the 500.00 beside it.
