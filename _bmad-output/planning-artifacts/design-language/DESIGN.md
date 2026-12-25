@@ -12003,7 +12003,7 @@ section reads, by the code the screen draws it with.
 - **Measured**: every kind in every size it takes, „Zeile“ included, by the
   anatomy walk (test/browser/widget_anatomy_test.exs, split across
   dashboards at the layout's 40 items); each starter against its tab by
-  its own walk (`holdings_starter_test.exs` and the others).
+  one walk (`wealth_starters_test.exs`).
 
 ## Amendment 2026-12-03 — One content per size, a row's shared lines, left out and never cut, a dashboard renamed and deleted *(Sprint 34 G1, G2, C1 to C5, E1, E2 and D1, FR-60, idea I63, #1567; ADR-0062's amendment of 2026-12-03, points 1 to 5; boards 02, 03 A, 04 and 05 of `mockups/ux-design-2026-12-03-sprint33-i63/` and board 01 A of `mockups/ux-design-2026-12-03-sprint34/`; plan D-1, D-6)*
 

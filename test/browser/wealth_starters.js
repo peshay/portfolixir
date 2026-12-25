@@ -1,56 +1,60 @@
-// The starters „Allokation & Ziele“ and „Snapshots“ against Wealth's tabs in
-// a real browser (Sprint 32 W2, W3; I57; plan D-7; board
-// ux-design-2026-11-25-sprint32/02 ②), driven by
-// test/browser/allocation_snapshots_starters_test.exs, which boots the
-// endpoint, seeds the review seed, stores each starter as the boot does and
-// passes, per starter, its dashboard's id, the Wealth tab's address and its
-// sections in order: the widget's kind, the section's root on Wealth and
-// the parts of it to compare.
+// The starters of Wealth's four tabs against the tabs, in a real browser
+// (Sprint 32 W1 to W4; I57; plan D-7; board ux-design-2026-11-25-sprint32/02),
+// driven by test/browser/wealth_starters_test.exs, which boots the endpoint,
+// seeds the review seed, stores each starter as the boot does and passes, per
+// starter, its dashboard's id, the Wealth tab's address and its sections in
+// order: the widget's kind, the section's root on Wealth and the parts of it to
+// compare.
 //
-// For each starter it opens the dashboard and the tab in German at 1200 px,
-// waits until every read has landed, and reads:
-//   - the kinds of the dashboard's widgets in the grid's order;
+// Each dashboard and each tab is opened once, in German at 1200 px, two starters
+// side by side, and once every read has landed answers:
+//   - the kinds and the sizes of the dashboard's widgets in the grid's order;
 //   - whether the tab's section roots stand in the same order;
-//   - each part's text, in the widget and in the tab's section, its
-//     whitespace collapsed (a part found in neither is reported missing);
-//     a part "all:<selector>" reads every match, in order;
+//   - each part's text, in the widget and in the tab's section, its whitespace
+//     collapsed (a part found in neither is reported missing). A part is a
+//     selector, or `[widget, tab]` where the two sides differ;
+//     "all:<selector>" reads every match, in order, and "name@<selector>" that
+//     data attribute of every match;
+//   - the tab's parts again with the first one's text changed, so the test sees
+//     its comparison name a difference;
 //   - at 393 px each finding of „Eigene Regeln“, in the widget and on the
 //     tab: its line, and every place a reader sees it in;
 //   - in a rule's dialog, which only the tab opens, the marker and the
 //     indent its version list draws.
 //
-// With `tamper` set it changes the first part's text on the tab before
-// reading it, so the test sees its comparison name a difference.
-//
-// Prints one JSON object on stdout: {"ok": true, "starters": [...]} or
-// {"ok": false, "error": "..."}; the exit status is 0 either way unless the
-// browser itself fails.
+// Prints one JSON object on stdout: {"starters": {...}, "broken": [...]}, what
+// was read by the starter's key, and each starter whose walk broke off.
 "use strict";
 
 const { launchChromium } = require("./launch");
 const { settle, visit, leave } = require("./settle");
+const { resize, undone, sideBySide } = require("./walk");
 
-const { base_url: base, starters, tamper } = JSON.parse(process.argv[2]);
+const { base_url: base, starters } = JSON.parse(process.argv[2]);
 const VIEWPORT = { width: 1200, height: 900 };
 const PHONE = { width: 393, height: 852 };
 
 // Each part's text inside `rootSelector` (the element itself where it
 // matches), whitespace collapsed; null where the root or the part is
-// missing.
-async function read(page, rootSelector, parts, change) {
+// missing. `side` is 0 for the widget, 1 for the tab; `change` changes the first
+// part's text first.
+async function read(page, rootSelector, parts, side, change = false) {
   return page.evaluate(
     ([rootSel, partSels, changeFirst]) => {
       const root = document.querySelector(rootSel);
       if (!root) return { root: false, texts: partSels.map(() => null) };
       const within = (sel) => (root.matches(sel) ? root : root.querySelector(sel));
-      // "all:<selector>": every match inside the root, in order.
+      // "all:<selector>": every match inside the root, in order;
+      // "name@<selector>": what each says in that data attribute.
       const every = (sel) => Array.from(root.querySelectorAll(sel));
       const clean = (node) => node.textContent.replace(/\s+/g, " ").trim();
       if (changeFirst) {
         const first = partSels[0].startsWith("all:") ? every(partSels[0].slice(4))[0] : within(partSels[0]);
-        if (first) first.textContent = "0" + first.textContent;
+        if (first) first.textContent = "0" + first.textContent.replace(/\d/g, (digit) => (Number(digit) + 1) % 10);
       }
       const texts = partSels.map((sel) => {
+        const [, name, marked] = sel.match(/^(\w+)@(.+)$/) || [];
+        if (name) return every(marked).map((node) => node.dataset[name]).join(" | ") || null;
         if (sel.startsWith("all:")) {
           const nodes = every(sel.slice(4));
           return nodes.length ? nodes.map(clean).join(" | ") : null;
@@ -60,7 +64,7 @@ async function read(page, rootSelector, parts, change) {
       });
       return { root: true, texts };
     },
-    [rootSelector, parts, change]
+    [rootSelector, parts.map((part) => (Array.isArray(part) ? part[side] : part)), change]
   );
 }
 
@@ -82,7 +86,7 @@ async function inOrder(page, roots) {
 // width: its line, and the text of every place it is seen in, the column
 // „Grenze“ or the words under the measured figure.
 async function findingLines(page, rootSelector) {
-  await page.setViewportSize(PHONE);
+  await resize(page, PHONE);
   const findings = await page.evaluate((rootSel) => {
     const clean = (node) => node.textContent.replace(/\s+/g, " ").trim();
     return Array.from(document.querySelectorAll(rootSel + " table.policy-findings-table tbody tr")).map((row) => ({
@@ -92,7 +96,7 @@ async function findingLines(page, rootSelector) {
         .map(clean)
     }));
   }, rootSelector);
-  await page.setViewportSize(VIEWPORT);
+  await resize(page, VIEWPORT);
   return findings;
 }
 
@@ -113,12 +117,12 @@ async function compare(page, starter) {
   const lines = {};
   await visit(page, base + "/dashboards/" + starter.id + "?locale=de");
   await settle(page);
-  const kinds = await page
+  const drawn = await page
     .locator("#dashboard-grid > .dashboard-widget")
-    .evaluateAll((nodes) => nodes.map((n) => n.getAttribute("data-widget-kind")));
+    .evaluateAll((nodes) => nodes.map((n) => ({ kind: n.dataset.widgetKind, size: n.dataset.size })));
   const widgets = [];
   for (const section of starter.sections) {
-    widgets.push(await read(page, "[data-widget-kind='" + section.kind + "']", section.parts, false));
+    widgets.push(await read(page, "[data-widget-kind='" + section.kind + "']", section.parts, 0));
   }
   if (rules) lines.widget = await findingLines(page, "[data-widget-kind='own_rules']");
 
@@ -126,30 +130,35 @@ async function compare(page, starter) {
   await settle(page);
   const ordered = await inOrder(page, starter.sections.map((s) => s.wealth_root));
   const wealth = [];
-  for (let i = 0; i < starter.sections.length; i++) {
-    const section = starter.sections[i];
-    wealth.push(await read(page, section.wealth_root, section.parts, Boolean(tamper) && i === 0));
-  }
+  for (const section of starter.sections) wealth.push(await read(page, section.wealth_root, section.parts, 1));
+  const [first] = starter.sections;
+  const changed = await undone(page, () => read(page, first.wealth_root, first.parts, 1, true));
   if (rules) lines.tab = await findingLines(page, rules.wealth_root);
-  const versions = rules && !tamper ? await versionList(page) : null;
+  const versions = rules ? await versionList(page) : null;
 
-  return { key: starter.key, kinds, ordered, widgets, wealth, lines, versions };
+  return { drawn, ordered, widgets, wealth, changed, lines, versions };
 }
 
 (async () => {
   const browser = await launchChromium();
+  const answer = { starters: {}, broken: [] };
   try {
-    const context = await browser.newContext({ viewport: VIEWPORT, locale: "de-DE" });
-    const page = await context.newPage();
-    const results = [];
-    for (const starter of starters) results.push(await compare(page, starter));
-    await leave(context);
-    process.stdout.write(JSON.stringify({ ok: true, starters: results }) + "\n");
-  } catch (error) {
-    process.stdout.write(JSON.stringify({ ok: false, error: String(error && error.message) }) + "\n");
+    await sideBySide(2, [...starters], async (each) => {
+      const context = await browser.newContext({ viewport: VIEWPORT, locale: "de-DE", reducedMotion: "reduce" });
+      const page = await context.newPage();
+      await each(async (starter) => {
+        try {
+          answer.starters[starter.key] = await compare(page, starter);
+        } catch (error) {
+          answer.broken.push(starter.key + ": " + String(error && error.message));
+        }
+      });
+      await leave(context);
+    });
   } finally {
     await leave(browser);
   }
+  process.stdout.write(JSON.stringify(answer) + "\n");
 })().catch((error) => {
   process.stderr.write(String(error && error.stack) + "\n");
   process.exit(2);

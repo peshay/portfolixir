@@ -335,7 +335,7 @@ defmodule PortfolixirWeb.DashboardRiskWidgetsTest do
     #   read answers them.
     # - On the tab a breached finding says its line under its measured figure
     #   too, which a phone draws instead of the column „Line“
-    #   (test/browser/allocation_snapshots_starters_test.exs measures it).
+    #   (test/browser/wealth_starters_test.exs measures it).
     # - On the dashboard a rule's name opens no dialog (no edit event);
     #   „Regeln bearbeiten →“ leads to the tab.
     # - The S32 closing act (PR 2's design critic): the counts' line starts
