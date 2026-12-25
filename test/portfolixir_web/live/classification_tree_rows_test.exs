@@ -25,6 +25,7 @@ defmodule PortfolixirWeb.ClassificationTreeRowsTest do
       deposit!: 4,
       put_quote!: 3,
       put_rate!: 3,
+      rate_day: 0,
       sell!: 3,
       tree!: 1
     ]
@@ -256,7 +257,7 @@ defmodule PortfolixirWeb.ClassificationTreeRowsTest do
     deposit!(dollar, "20000", ~D[2026-01-01], currency: "USD")
     buy!(dollar, harborline, quantity: "10", price: "150", currency: "USD")
     put_quote!(harborline, day(0), "180")
-    put_rate!("USD", day(-4), "1.1")
+    put_rate!("USD", rate_day(), "1.1")
     harborline
   end
 

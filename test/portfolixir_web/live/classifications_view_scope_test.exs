@@ -27,6 +27,7 @@ defmodule PortfolixirWeb.ClassificationsViewScopeTest do
       put_rate!: 3,
       put_targets!: 2,
       put_targets!: 3,
+      rate_day: 0,
       sell!: 3,
       tree!: 1,
       view!: 2
@@ -132,7 +133,7 @@ defmodule PortfolixirWeb.ClassificationsViewScopeTest do
     put_quote!(harborline, day(0), "180")
     put_quote!(lumen, day(0), "600")
     put_quote!(corvid, day(0), "240")
-    put_rate!("USD", day(-6), "1.1")
+    put_rate!("USD", rate_day(), "1.1")
 
     outside
   end

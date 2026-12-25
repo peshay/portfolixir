@@ -16,7 +16,8 @@ defmodule PortfolixirWeb.ClassificationsPlanFollowsTreeTest do
       create_security!: 1,
       put_targets!: 2,
       put_targets!: 3,
-      tree!: 1
+      tree!: 1,
+      view!: 2
     ]
 
   import PortfolixirWeb.ClassificationPage,
@@ -34,8 +35,6 @@ defmodule PortfolixirWeb.ClassificationsPlanFollowsTreeTest do
 
   import PortfolixirWeb.PageHelpers, only: [text: 3, texts: 2]
 
-  alias Portfolixir.Actor
-  alias Portfolixir.Buckets
   alias Portfolixir.Classifications
 
   setup do
@@ -260,7 +259,7 @@ defmodule PortfolixirWeb.ClassificationsPlanFollowsTreeTest do
   end
 
   test "a pending copy stays pending across an edit of the tree", %{conn: conn} = ctx do
-    {:ok, named} = Buckets.create_view(Actor.owner_ui(), %{name: "Stocks"})
+    named = view!("Stocks", :all)
     timber = category!(ctx.tree, "Timber")
 
     # This view's plan holds a row the source ("Everything": Equity 60 %,
