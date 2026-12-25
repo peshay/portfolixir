@@ -41,7 +41,7 @@ defmodule PortfolixirWeb.SecurityDetailOverviewTest do
       create_security!(
         name: "Helios Solar Systems SE",
         ticker: "HLSO",
-        isin: "DE000HLSO0001",
+        isin: "DE000HLSO026",
         asset_class: "equity"
       )
 

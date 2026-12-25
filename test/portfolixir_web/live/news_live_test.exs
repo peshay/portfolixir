@@ -259,7 +259,7 @@ defmodule PortfolixirWeb.NewsLiveTest do
     [{first, first_name}, {second, second_name}] =
       for n <- 1..2 do
         twin = watched!("Juniper Rail AG", "Juniper Rail")
-        isin = isin("XJ", n)
+        isin = isin("XY", n)
         {:ok, twin} = Catalog.update_security(Actor.owner_ui(), twin, %{isin: isin})
         {twin, "Juniper Rail AG · " <> isin}
       end

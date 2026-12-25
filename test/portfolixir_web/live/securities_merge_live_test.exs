@@ -51,8 +51,8 @@ defmodule PortfolixirWeb.SecuritiesMergeLiveTest do
     world = base_world(name: "Main", cash_name: "Checking", depot_name: "Depot 1")
 
     Map.merge(world, %{
-      target: security!(@fund, isin: "XM0000000013"),
-      source: security!(@fund, isin: "XM0000000021"),
+      target: security!(@fund, isin: "XU0000000013"),
+      source: security!(@fund, isin: "XU0000000021"),
       today: Clock.today()
     })
   end
@@ -79,8 +79,8 @@ defmodule PortfolixirWeb.SecuritiesMergeLiveTest do
     bought!(ctx, source, "5", "110.00", ~D[2025-02-10])
     bought!(ctx, target, "10", "100.00", ~D[2025-01-10])
     bought!(ctx, target, "2", "120.00", ~D[2025-07-01])
-    usd = security!("Meridian Global Equity ETF USD", isin: "XM0000000039", currency: "USD")
-    bench = security!("Meridian World Index", isin: "XM0000000062")
+    usd = security!("Meridian Global Equity ETF USD", isin: "XU0000000039", currency: "USD")
+    bench = security!("Meridian World Index", isin: "XU0000000062")
     {:ok, _} = Catalog.update_security(@owner, bench, %{is_benchmark: true})
 
     view = open(ctx.conn, "/securities")
@@ -93,7 +93,7 @@ defmodule PortfolixirWeb.SecuritiesMergeLiveTest do
     assert text(view, "#{@dialog} h2") == "Merge #{@fund} Step 1 of 2 · Target"
 
     assert said(view, "merge-route") =~
-             "XM0000000021 · EUR · 1 booking · created #{Date.to_iso8601(ctx.today)}"
+             "XU0000000021 · EUR · 1 booking · created #{Date.to_iso8601(ctx.today)}"
 
     assert merge_targets(view) == []
     search(view, "Meridian")
@@ -153,7 +153,7 @@ defmodule PortfolixirWeb.SecuritiesMergeLiveTest do
     refute has_element?(view, cut)
     assert has_element?(view, "#merge-target-#{target.id}[checked]")
 
-    last = security!("Meridian Global Zone ETF", isin: "XM0000000047")
+    last = security!("Meridian Global Zone ETF", isin: "XU0000000047")
     search(view, "Meridian")
 
     assert length(merge_targets(view)) == 25
@@ -263,14 +263,14 @@ defmodule PortfolixirWeb.SecuritiesMergeLiveTest do
     view = open(ctx.conn, "/securities")
     to_preview(view, source, target)
 
-    for part <- ["Source · deleted", "XM0000000021", "Target · stays", "XM0000000013"],
+    for part <- ["Source · deleted", "XU0000000021", "Target · stays", "XU0000000013"],
         do: assert(said(view, "merge-pair") =~ part)
 
     assert said(view, "merge-identity-choice") =~
-             "Keep XM0000000013 the target's ISIN " <>
-               "XM0000000021 becomes a former ISIN of this security. " <>
-               "Adopt XM0000000021 the source's ISIN " <>
-               "XM0000000013 becomes a former ISIN; the target carries XM0000000021 afterwards."
+             "Keep XU0000000013 the target's ISIN " <>
+               "XU0000000021 becomes a former ISIN of this security. " <>
+               "Adopt XU0000000021 the source's ISIN " <>
+               "XU0000000013 becomes a former ISIN; the target carries XU0000000021 afterwards."
 
     for name <- ~w(identity collapse),
         do: refute(has_element?(view, "#{@dialog} input[name='merge[#{name}]'][checked]"))
@@ -304,7 +304,7 @@ defmodule PortfolixirWeb.SecuritiesMergeLiveTest do
     assert said(view, "merge-why") ==
              "Choice for the ISIN missing · Choice for the equal booking missing"
 
-    answer(view, "Adopt XM0000000021")
+    answer(view, "Adopt XU0000000021")
     changed_on = "#{@dialog} input[name='merge[isin_changed_on]']"
     assert attribute(view, changed_on, "value") == Date.to_iso8601(ctx.today)
     assert has_element?(view, "#{@confirm}[disabled]")
@@ -503,7 +503,7 @@ defmodule PortfolixirWeb.SecuritiesMergeLiveTest do
     view = open(ctx.conn, "/securities")
     to_preview(view, source, target)
 
-    answer(view, "Adopt XM0000000021")
+    answer(view, "Adopt XU0000000021")
     answer(view, "remove as duplicates")
 
     view
@@ -516,10 +516,10 @@ defmodule PortfolixirWeb.SecuritiesMergeLiveTest do
 
     refute Catalog.get_security(source.id)
     survivor = Catalog.get_security(target.id)
-    assert survivor.isin == "XM0000000021"
+    assert survivor.isin == "XU0000000021"
     assert booked(target) == ~w(10 3 2)
 
-    assert [%{former_isin: "XM0000000013", changed_on: ~D[2025-09-15]}] =
+    assert [%{former_isin: "XU0000000013", changed_on: ~D[2025-09-15]}] =
              Catalog.list_identifier_aliases(survivor)
 
     record = Lifecycle.merge_of(:security, source.id)
@@ -532,17 +532,17 @@ defmodule PortfolixirWeb.SecuritiesMergeLiveTest do
     assert has_element?(view, "#securities-action-result bdi", @fund)
 
     assert text(view, "#securities-action-result") =~
-             ": 1 booking moved, 1 duplicate removed. ISIN now XM0000000021."
+             ": 1 booking moved, 1 duplicate removed. ISIN now XU0000000021."
 
     path = "/securities/#{target.id}"
     assert_patch(view, path)
 
     for {page, locale, former, merged} <- [
-          {view, "en", "former ISIN XM0000000013 (until 2025-09-15)",
-           "merged on #{Format.date(ctx.today, "en")} from “#{@fund}” (then XM0000000021)"},
+          {view, "en", "former ISIN XU0000000013 (until 2025-09-15)",
+           "merged on #{Format.date(ctx.today, "en")} from “#{@fund}” (then XU0000000021)"},
           {open(ctx.conn, "#{path}?locale=de"), "de",
-           "frühere ISIN XM0000000013 (bis 15.09.2025)",
-           "zusammengeführt am #{Format.date(ctx.today, "de")} aus „#{@fund}“ (damals XM0000000021)"}
+           "frühere ISIN XU0000000013 (bis 15.09.2025)",
+           "zusammengeführt am #{Format.date(ctx.today, "de")} aus „#{@fund}“ (damals XU0000000021)"}
         ] do
       basis = node!(page, "[data-role='overview-basis']")
       assert text(basis) =~ former
@@ -585,7 +585,7 @@ defmodule PortfolixirWeb.SecuritiesMergeLiveTest do
     refusal = said(view, "merge-refused")
     assert refusal =~ "Merging is not possible: the source has 1 research entry"
     assert refusal =~ "Remedy: merge the other way — the target into this security."
-    refute refusal =~ "XM0000000021"
+    refute refusal =~ "XU0000000021"
     refute has_element?(view, @confirm)
 
     click(view, "merge-other-way")
@@ -594,7 +594,7 @@ defmodule PortfolixirWeb.SecuritiesMergeLiveTest do
     assert has_element?(view, @confirm)
 
     assert said(view, "merge-pair") =~
-             ~r/Source · deleted.*XM0000000013.*Target · stays.*XM0000000021/
+             ~r/Source · deleted.*XU0000000013.*Target · stays.*XU0000000021/
   end
 
   # User story:
@@ -643,7 +643,7 @@ defmodule PortfolixirWeb.SecuritiesMergeLiveTest do
        ctx do
     %{source: source, target: target} = ctx
     bought!(ctx, source, "2", "10.00", ~D[2025-01-10])
-    overwrite!(source, isin: "XM0000004560", wkn: "A1B2C")
+    overwrite!(source, isin: "XU0000004560", wkn: "A1B2C")
 
     view = open(ctx.conn, "/securities")
     to_preview(view, source, target)
@@ -654,10 +654,10 @@ defmodule PortfolixirWeb.SecuritiesMergeLiveTest do
              "the source's ISIN fails its check digit, and the merge would write it onto the target."
 
     # H11: a value stands as data on its own line, never in a sentence.
-    for stored <- ["XM0000004560", "A1B2C", source.name],
+    for stored <- ["XU0000004560", "A1B2C", source.name],
         do: refute(sentences(view) =~ stored)
 
-    assert text(view, "#{@dialog} .merge-refusal__position") == "ISIN of the source: XM0000004560"
+    assert text(view, "#{@dialog} .merge-refusal__position") == "ISIN of the source: XU0000004560"
     refute has_element?(view, @confirm)
 
     overwrite!(source, isin: nil)
@@ -677,7 +677,7 @@ defmodule PortfolixirWeb.SecuritiesMergeLiveTest do
   # Acceptance criteria:
   # - Nothing is merged; the note says what changed, the cards and the sum
   #   read the new state, no choice is marked and the confirm waits.
-  # - "Keep XM…13" and "keep both", chosen on their cards and confirmed: the
+  # - "Keep XU…13" and "keep both", chosen on their cards and confirmed: the
   #   target keeps its ISIN and holds the equal booking twice, the source's
   #   ISIN is a former one, the record names the choices.
   test "a changed plan clears the choices, and the fresh one is merged as answered then", ctx do
@@ -688,7 +688,7 @@ defmodule PortfolixirWeb.SecuritiesMergeLiveTest do
 
     view = open(ctx.conn, "/securities")
     to_preview(view, source, target)
-    for words <- ["Adopt XM0000000021", "remove as duplicates"], do: answer(view, words)
+    for words <- ["Adopt XU0000000021", "remove as duplicates"], do: answer(view, words)
 
     bought!(ctx, target, "1", "101.00", ~D[2025-08-01])
     click(view, "merge-confirm")
@@ -707,14 +707,14 @@ defmodule PortfolixirWeb.SecuritiesMergeLiveTest do
     assert has_element?(view, "#{@confirm}[disabled]")
     assert_push_event(view, "modal:scroll-top", %{id: "security-merge-dialog"})
 
-    for words <- ["Keep XM0000000013", "keep both"], do: answer(view, words)
+    for words <- ["Keep XU0000000013", "keep both"], do: answer(view, words)
     click(view, "merge-confirm")
     render_async(view)
 
     refute Catalog.get_security(source.id)
     survivor = Catalog.get_security(target.id)
-    assert survivor.isin == "XM0000000013"
-    assert [%{former_isin: "XM0000000021"}] = Catalog.list_identifier_aliases(survivor)
+    assert survivor.isin == "XU0000000013"
+    assert [%{former_isin: "XU0000000021"}] = Catalog.list_identifier_aliases(survivor)
     assert booked(target) == ~w(10 3 2 2 1)
 
     assert %{"collapse_key_equal" => false, "identity_choice" => "keep_target_isin"} =
@@ -729,7 +729,7 @@ defmodule PortfolixirWeb.SecuritiesMergeLiveTest do
   # refused as well.
   test "Cannot delete offers Merge into… for bookings, not for a rule", ctx do
     bought!(ctx, ctx.source, "3", "105.00", ~D[2025-02-12])
-    ruled = security!("Kestrel Industrial Group NV", isin: "XM0000000047")
+    ruled = security!("Kestrel Industrial Group NV", isin: "XU0000000047")
     policy_rule!(ctx, "Kestrel cap", weight_cap(ruled))
 
     view = open(ctx.conn, "/securities")
@@ -783,7 +783,7 @@ defmodule PortfolixirWeb.SecuritiesMergeLiveTest do
       put_quote!(security, ~D[2025-12-31], close)
     end
 
-    retired = security!("#{@fund} (old)", isin: "XM0000000039")
+    retired = security!("#{@fund} (old)", isin: "XU0000000039")
     {:ok, _} = Catalog.update_security(@owner, retired, %{is_retired: true})
 
     view = open(ctx.conn, "/securities?locale=de")
@@ -802,7 +802,7 @@ defmodule PortfolixirWeb.SecuritiesMergeLiveTest do
     click(view, "merge-continue")
     preview = text(view, @dialog)
     assert preview =~ "Schritt 2 von 2 · Vorschau"
-    assert preview =~ ~r/ISIN danach .*XM0000000013 behalten/
+    assert preview =~ ~r/ISIN danach .*XU0000000013 behalten/
     refute preview =~ ~r/\b\d{4}-\d{2}-\d{2}\b/
 
     assert texts(view, "[data-role='merge-identity'] i") == [

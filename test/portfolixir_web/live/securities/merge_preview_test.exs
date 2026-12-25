@@ -44,8 +44,8 @@ defmodule PortfolixirWeb.Securities.MergePreviewTest do
 
   # This file's own: an ISIN is unique over the whole instance, and a test
   # that runs beside this one would wait for its row.
-  @source_isin "XP0000000028"
-  @target_isin "XP0000000010"
+  @source_isin "XZ0000000026"
+  @target_isin "XZ0000000018"
 
   # How a refusal ends: no way out at all, neither direction, or the merge
   # the other way.
@@ -207,7 +207,7 @@ defmodule PortfolixirWeb.Securities.MergePreviewTest do
 
     {ruled, twin} = rules = pair!("Ruled")
     policy_rule!(ctx, "Single name cap", weight_cap(ruled))
-    overwrite!(twin, isin: "XP0000000031")
+    overwrite!(twin, isin: "XZ0000000031")
 
     assert_said([
       {"research entries", notes,
@@ -251,7 +251,7 @@ defmodule PortfolixirWeb.Securities.MergePreviewTest do
          "“Single name cap” (in force, view “Everything”)",
          "A rule that has been in force keeps its subject as part of its history.",
          "The other way is refused too: the target's ISIN fails its check digit, and that merge would write it onto this security.",
-         "ISIN of the target:XP0000000031",
+         "ISIN of the target:XZ0000000031",
          @no_direction_en
        ],
        [
@@ -259,7 +259,7 @@ defmodule PortfolixirWeb.Securities.MergePreviewTest do
          "„Single name cap“ (gilt, Ansicht „Alles“)",
          "Eine Regel, die gegolten hat, behält ihren Bezug als Teil ihrer Geschichte.",
          "Andersherum ebenso nicht: Die ISIN des Ziels hat eine falsche Prüfziffer, und diese Zusammenführung würde sie auf dieses Wertpapier schreiben.",
-         "ISIN des Ziels:XP0000000031",
+         "ISIN des Ziels:XZ0000000031",
          @no_direction_de
        ]}
     ])
@@ -390,7 +390,7 @@ defmodule PortfolixirWeb.Securities.MergePreviewTest do
     names = {listing!("Fund B"), listing!("Fund A")}
     imported = {imported!("Solo Fund", "SOLO"), listing!("Target Fund")}
     {source, _target} = bad_isin = pair!("Digits")
-    overwrite!(source, isin: "XP0000000041")
+    overwrite!(source, isin: "XZ0000000041")
 
     assert_said([
       {"a name that stops resolving", names,
@@ -426,20 +426,20 @@ defmodule PortfolixirWeb.Securities.MergePreviewTest do
       {"an invalid ISIN", bad_isin,
        [
          "Merging is not possible: the source's ISIN fails its check digit, and the merge would write it onto the target.",
-         "ISIN of the source:XP0000000041",
+         "ISIN of the source:XZ0000000041",
          "Remedy: correct or clear the source's ISIN in its master data, then check again.",
          @other_way_en
        ],
        [
          "Zusammenführen nicht möglich: Die ISIN der Quelle hat eine falsche Prüfziffer, und die Zusammenführung würde sie auf das Ziel schreiben.",
-         "ISIN der Quelle:XP0000000041",
+         "ISIN der Quelle:XZ0000000041",
          "Abhilfe: die ISIN der Quelle in ihren Stammdaten korrigieren oder leeren, dann erneut prüfen.",
          @other_way_de
        ]}
     ])
 
     mono = &texts(step(answered(&1), "en"), "[data-role='merge-refused'] bdi.mono")
-    assert Enum.map([bad_isin, names], mono) == [["XP0000000041"], []]
+    assert Enum.map([bad_isin, names], mono) == [["XZ0000000041"], []]
   end
 
   # User story:
