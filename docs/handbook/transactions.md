@@ -136,8 +136,9 @@ alone."
 **The kinds the drawer does not book** (issue #912): the drawer records and
 corrects buys, sells and the cash kinds above. **Edit** on any other
 booking — a transfer, a delivery, a set balance, a split — and on a cash
-kind stored in another currency than its account's (booked over the API
-with its rate, which the form does not carry) opens the drawer
+kind stored in another currency than its account's, or with an amount in its
+security's currency (booked over the API; the form carries neither the rate
+nor that amount), opens the drawer
 **notes-only**: the booking's own facts are shown and fixed (the type, the
 date and whatever the kind stores — the security, the cash account or both
 accounts of a transfer, the depot, the amount, the taxes, the quantity and
@@ -337,9 +338,9 @@ checks — `GET /api/v1/transactions/cash_mismatch`,
 count on the Overview, the rows here and the agent's read are one set; any
 other value is ignored. Above the rows a **problem** note says what the check
 finds, what it does to the figures and the remedy, in a few lines that open
-with *more* ("Filtered: 1 buy or sell whose cash misses its quantity × price,
+with *more* ("Filtered: 1 buy or sell whose amount misses its quantity × price,
 fees and taxes — so the cash balance and the cost read different amounts.
-State the cash in the booking form (Edit): …. Nothing is changed
+State the amount in the booking form (Edit): …. Nothing is changed
 automatically."); its actions hold **Show all bookings** and, for splits of
 one security, **Record split** on that security. The split note names each
 portfolio the split misses and the shares it held before the date.
@@ -348,14 +349,25 @@ carries no settlement amount or is booked in its cash account's currency,
 whose cash misses quantity × price with its fees and taxes. A trade booked in
 its account's currency is listed also when its security has another one, such
 as an imported one whose quantity was once corrected without its cash (issue
-#1669). A settlement amount exempts only a trade priced in its security's
-currency, which *The cash and the settlement agree* (below) checks. Editing a
+#1669). A settlement amount exempts only the cash of a trade priced in its
+security's currency, which *The cash and the settlement agree* (below) checks.
+Such a trade is listed when its settlement amount in the security's currency
+misses quantity × price (issue #1698), as after a quantity once corrected
+alone. One that stores its cash and its rate and lacks one or both settlement
+amounts, as one booked over the API may, is compared at that rate (issue
+#1700): 10 at 200.00 USD at 0.90909 are 1,818.18 EUR. No booking is listed for
+the rounding of a statement, which prints a rounded price, rounded units and,
+in yen, a whole total: a fund bought for 100.00 USD as 0.533 units at 187.54 is
+right, though the two give 99.96. Editing a
 trade across currencies so that it is booked in one currency — another security or cash account —
 shows the amount field with its stored cash; the save checks it against
 the figures and drops the trade's settlement figures. Each row's
 amount gets a second line with the figure the check compares: *from its
 figures: 816.00* (quantity × price with fees and taxes, beside a stored cash
-of 806.00) or *settlement amount at its own rate 0.93: 1,860.00 EUR* (the
+of 806.00; at the trade's own rate it names the account's currency, *909.09
+EUR*), *settlement amount from its figures: 1,000.00 USD* (5 × 200.00
+USD, beside a stored 2,000.00) or *settlement amount at its own rate 0.93:
+1,860.00 EUR* (the
 settlement amount the booking's own rate gives in the account's currency,
 before fees and taxes, beside the unconverted amount the ledger books). That
 figure goes into the booking form's **Settlement amount** field, which opens
@@ -484,6 +496,55 @@ the account's currency removes its settlement figures and lets the cash follow
 the new quantity, price and fees. Before Sprint 15 the form booked such a trade
 in the account's currency, reading the security's price as if it were in
 euros.
+
+**Correcting a trade priced in the security's currency** (issue #1698). The
+drawer opens such a booking with both sides of its settlement, **Settlement
+amount (EUR)** and **Settlement amount (USD)**, and its rate. A changed
+quantity or price fills in both amounts at the booking's own rate, which the
+note below them names, not at the exchange rate of the day. Changed back, the
+stored amounts are back. Example: 10 shares at 200.00 USD, 1,818.18 EUR for
+2,000.00 USD. Corrected to 5 shares, the drawer fills in 909.09 EUR and
+1,000.00 USD at the rate 0.90909. It names beside each amount it changed the
+stored one: *Stored: 1,818.18 EUR.* Where that is the statement's figure, type
+it back.
+
+Where the statement differs, type its figures over them, the quantity and the
+price first:
+
+- Euros you type stay, also when a figure changes next, and the rate follows
+  them.
+- Dollars you type move the rate, or the euros where you typed a rate. They are
+  worked out anew from quantity × price as soon as one of the two changes, and
+  the euros with them: 2,000.04 USD typed and then 5 shares gives 1,000.00 USD
+  and 909.09 EUR. In a booking whose stored dollars miss its quantity × price,
+  as the check *cash mismatch* lists one, they move the euros too: 5 shares at
+  200.00 USD beside 2,000.00 USD and 1,818.18 EUR, put right with 1,000.00 USD,
+  get 909.09 EUR.
+- A rate you type moves the euros and stays; one that only puts right the rate
+  stored beside right amounts is saved too. Emptied, it is the booking's own
+  again, and euros you typed stay as they are.
+
+The amount in USD must agree with quantity × price, within the rounding of the
+statement's price and units, or the save is refused on that field. Accrued
+interest of a bond stands under **Fees** or as a booking of its own, never
+inside the amount in USD. Saving a
+note alone changes no amount. A trade that stores its cash and its rate and
+lacks a settlement amount (issue #1700) opens the same way: its settlement
+amount is the cash before fees and taxes, and a changed quantity or price
+follows the rate it stores. So does a trade booked at price 0 whose price you
+correct. One that stores no rate, or 0, opens with the rate its amounts give,
+and any save stores that rate. Where the stored cash misses the settlement, the
+form names both: *Cash amount: 1,823.18 EUR. Stored: 1,900.00 EUR.* Another
+depot, another security or an amount you type, also the same one again, saves
+the first; a note or a date leaves the stored one. A security in another currency takes a new settlement, suggested as on
+a new booking. A trade keeps the cash account it was paid from, and its
+settlement that account's currency, when its depot is given another account
+later.
+
+Before this rule (ADR-0053) such a correction kept the euros of all 10 shares
+and moved the rate; check the settlement of a trade whose quantity or price you
+corrected in the drawer before. The data-quality check *cash mismatch* lists a
+trade only when its three figures contradict each other.
 
 **Correcting an imported trade across currencies.** The Portfolio Performance
 import books a USD security bought from a EUR account in EUR, with the

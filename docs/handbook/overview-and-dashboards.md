@@ -532,7 +532,7 @@ and for your agent over
 Overview's count). Five findings from the ledger close the line
 (Sprint 23), each only when its count is above zero and each linking to the
 transaction history filtered to exactly its rows (`?dq=`, described under
-the history): "one booking whose cash misses its quantity × price, fees and
+the history): "one booking whose amount misses its quantity × price, fees and
 taxes — so the cash balance and the cost read different amounts", "one
 cross-currency buy or sell with a rate and no cash amount — it books
 quantity × price to the account unconverted", "one split missing a

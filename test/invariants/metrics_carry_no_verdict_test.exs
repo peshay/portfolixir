@@ -159,7 +159,7 @@ defmodule Portfolixir.Invariants.MetricsCarryNoVerdictTest do
     "/tax/trim_budget" => ["activity_kinds: sell"],
     "/transactions" => ["type: buy", "type: sell"],
     "/transactions/:id" => ["type: buy"],
-    "/transactions/cash_mismatch" => ["note: Stored buys and sells whose cash amount "],
+    "/transactions/cash_mismatch" => ["note: Stored buys and sells with an amount tha"],
     "/transactions/cross_currency_transfer" => [
       "remedy: Correct each one yourself: delete the tr"
     ],

@@ -12,6 +12,7 @@ const LIST = "portfolixir.transactions.list";
 const CREATE = "portfolixir.transactions.create";
 const UPDATE = "portfolixir.transactions.update";
 const DELETE = "portfolixir.transactions.delete";
+const CASH_MISMATCH = "portfolixir.transactions.cash_mismatch";
 
 const SPLIT_PREVIEW = "portfolixir.splits.preview";
 const SPLIT_CREATE = "portfolixir.splits.create";
@@ -162,8 +163,8 @@ describe("the transaction tools", () => {
   });
 
   // User story (#831's lesson: agents read descriptions, not pages; FR-32;
-  // ADR-0015 with #395, #1198, #1310; ADR-0053, amendment of 2026-11-02;
-  // #414, #686, #928, #1214, #1493):
+  // ADR-0015 with #395, #1198, #1310; ADR-0053, amendment of 2026-11-02 and
+  // third one of 2026-12-24; #414, #686, #928, #1214, #1493, #1698 to #1700):
   // As the agent about to book or to correct,
   // I want the traps of a booking written where I read the tool,
   // so that I book correctly the first time instead of learning from a 422,
@@ -174,9 +175,12 @@ describe("the transaction tools", () => {
   //   an unpriced delivery costs nothing.
   // - The create says which way each kind moves the cash, where a refunded
   //   tax goes, and which figures of a trade in two currencies must agree.
-  // - The update says which changes check that again, which state the cash,
-  //   and what a lost race answers.
-  // - The list says that a running balance is folded over the whole history.
+  // - The update says which changes check that again, which state the cash
+  //   alone and which the settlement with it, and what a lost race answers.
+  // - Both say that a rate the two settlement amounts contradict is refused.
+  // - The list says that a running balance is folded over the whole history,
+  //   the cash-mismatch read which of a trade's two amounts it compares and at
+  //   which rate.
   const writes: Says = {
     [CREATE]: {
       "that an amount has no sign": /positive magnitudes/i,
@@ -189,28 +193,40 @@ describe("the transaction tools", () => {
       ],
       "what the cash is without gross_amount":
         /books quantity × price plus fees and taxes \(less on a sell\) as the account's cash/,
-      "which currency it takes": /currency_code: the security's or the account's, else 422/
+      "what the trade is in the security's currency": /security_amount \(quantity × price\)/,
+      "which currency it takes": /currency_code: the security's or the account's, else 422/,
+      "which rate it takes": /derived from the two amounts when omitted, 422 where they contradict it/
     },
     [UPDATE]: {
       "which changes check the settlement again": [
         /currency_code, security_id, cash_account_id/,
-        /re-checks the cross-currency settlement agreement and the trade's currency/
+        /re-checks the settlement and the trade's currency/
       ],
-      "which changes do not": /notes or date on an older booking/,
+      "which changes do not": /notes or date don't/,
       "when it asks for new amounts":
-        /A patch onto an account in another currency, or a security in a third, restates its amounts \(else 422\)/,
+        /A patch onto an account or a security in another currency restates the amounts in it \(else 422\)/,
       "when a figure's change states the cash": [
-        /On a trade with gross_amount, without settlement_amount or in its account's currency, a patch/,
-        /must state gross_amount \(.*?\), agreeing with quantity × price ± fees\/taxes within 0\.01 \+ an unchanged price's rounding/
+        /The amounts a row stores are restated with its figures, else 422: a trade's gross_amount with quantity, price, fees, taxes or buy\/sell/,
+        /equal to quantity × price ± fees\/taxes \(at settlement_fx_rate without both amounts\) within rounding \(a new price has none\)/
       ],
-      "when it states the settlement too":
-        /\(a foreign security: settlement_amount and security_amount too, also for gross_amount alone\)/,
+      "when it states the settlement too": [
+        /settlement_amount and security_amount with these or gross_amount\. A delivery's: with quantity, price or currency_code/,
+        /Priced in the security's currency: all three with quantity, price, currency_code or security_amount, gross_amount alone with fees, taxes or buy\/sell/
+      ],
+      "which rate it takes": /A settlement_fx_rate that contradicts both amounts: 422/,
       "how a wrong split is corrected": /portfolixir\.splits\.delete/,
-      "what a lost race answers": /409 with errors\.detail alone and saves nothing: re-read it and retry/
+      "what a lost race answers": /409, errors\.detail alone, nothing saved; re-read, retry/
     },
     [LIST]: {
       "what a running balance is folded over": /whole history/,
       "a row that does not move it": /null on a row not moving it/
+    },
+    [CASH_MISMATCH]: {
+      "which amounts it compares": [
+        /gross_amount misses quantity × price ± fees\/taxes \(or at its settlement_fx_rate\)/,
+        /or security_amount quantity × price/
+      ],
+      "how a row is corrected": /Fix: transactions\.update/
     }
   };
 

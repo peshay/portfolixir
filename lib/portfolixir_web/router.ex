@@ -608,7 +608,8 @@ defmodule PortfolixirWeb.Router do
 
     get("/transactions", TransactionController, :index)
     get("/transactions/rate_only", LedgerDataQualityController, :rate_only_trades)
-    # #1371: the stored trades whose cash misses their figures (read only).
+    # #1371, #1698: the stored trades with an amount that misses their figures
+    # (read only).
     get("/transactions/cash_mismatch", LedgerDataQualityController, :cash_mismatch_trades)
     # --- S33 L1 begin ---
     # #1490 (N-02): the stored transfers between two currencies (read only).
