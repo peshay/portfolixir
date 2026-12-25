@@ -11,8 +11,8 @@ defmodule Portfolixir.Imports.UnseenNameProbeTest do
   # run releases nothing. Names compare as exact strings after trimming
   # surrounding whitespace (point 6, #973).
   #
-  # These tests pin the signal itself; what the preview does with it, and
-  # identities P1 to P5 end to end, are pinned in
+  # These tests pin the signal itself, for P3 and P4 alone; what the preview
+  # does with a name it leaves unknown, end to end, is pinned in
   # `PortfolixirWeb.ImportsUnseenNameLiveTest`.
   #
   # The exports are synthetic Portfolio Performance JSON; every name, amount
