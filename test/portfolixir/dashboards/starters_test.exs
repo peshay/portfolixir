@@ -15,14 +15,13 @@ defmodule Portfolixir.Dashboards.StartersTest do
   use Portfolixir.DataCase, async: false
 
   import ExUnit.CaptureLog
-  import Portfolixir.DashboardFixtures, only: [overview_until_sprint33_layout: 0]
+  import Portfolixir.DashboardFixtures, only: [fill_menu!: 1, overview_until_sprint33_layout: 0]
   import Portfolixir.StoredRows, only: [overwrite!: 2, under_actor!: 1]
 
   require Logger
 
   alias Portfolixir.Actor
   alias Portfolixir.Dashboards
-  alias Portfolixir.Dashboards.Dashboard
   alias Portfolixir.Dashboards.Seed
   alias Portfolixir.Dashboards.Starters
   alias Portfolixir.Dashboards.Templates
@@ -200,11 +199,7 @@ defmodule Portfolixir.Dashboards.StartersTest do
   test "a starter without room is named, not recorded, and stored once there is room" do
     as_a_release!()
 
-    [first | _others] =
-      under_actor!(fn ->
-        for n <- 2..Dashboards.max_dashboards(),
-            do: Repo.insert!(%Dashboard{name: "Synthetic #{n}", position: n, layout: []})
-      end)
+    [first | _others] = fill_menu!(49)
 
     log = boot()
     assert log =~ ~s(stored ["holdings"], counted ["overview"])
@@ -212,7 +207,7 @@ defmodule Portfolixir.Dashboards.StartersTest do
     for key <- @starters -- ~w(overview holdings),
         do: assert(log =~ "[warning] starter dashboard #{key} not stored", key)
 
-    assert length(stored()) == Dashboards.max_dashboards()
+    assert length(stored()) == 50
     assert seeds() == ~w(holdings overview)
 
     {:ok, _} = Dashboards.delete_dashboard(Actor.owner_ui(), first.id)

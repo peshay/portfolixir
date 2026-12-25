@@ -39,6 +39,7 @@ A test `use`s a case and imports the functions it needs with `only:`.
 | `record/1`, `edit/2`, `cancel/1`, `change/2,3`, `save/1,2` | `PortfolixirWeb.BookingDrawer` | The booking drawer used as the operator uses it: opened, filled in, saved. |
 | `fields/1`, `input/2`, `choices/2`, `said/1` | `PortfolixirWeb.BookingDrawer` | The fields its form has, what one holds, what a select offers; what the page says after a save. |
 | `item/4,5`, `stacked/1`, `every_kind_stacked/0`, `dashboard!/2` | `Portfolixir.DashboardFixtures` | A widget's place in a layout, a layout of widgets one under the other, every kind in every size on such layouts, a stored dashboard. |
+| `fill_menu!/1` | `Portfolixir.DashboardFixtures` | A number of dashboards without a widget, up to the most an instance keeps. |
 | `overview_at_m!/0`, `overview_until_sprint33!/0` | `Portfolixir.DashboardFixtures` | The Overview as earlier releases stored it. |
 | `load_seed!/0,1`, `seed_output!/0,1`, `render_board/1` | `PortfolixirWeb.ReviewSeedBoard` | The review seed in the test's database, what it printed, also as a run on another day, and the wait for a dashboard drawn over it. |
 | `assert_parity/3`, `assert_section/2`, `assert_empty/2` | `PortfolixirWeb.MergeFlowsCase` | The flow section of a merge preview against the API's `flow_changes`. |

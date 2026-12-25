@@ -1,16 +1,21 @@
 defmodule Portfolixir.Dashboards.WritesTest do
-  # Sprint 31 D1 (FR-60, ADR-0062 §2, §3): every stored write of a
-  # dashboard — create, a template's copy, replace, rename, reposition,
-  # delete — is journaled under its actor, one entry per write; a replace
-  # carries the lock_version it read and a stale one is refused with the
-  # stored dashboard; at most 50 dashboards; a delete deletes nothing else.
+  # The context's writes of a dashboard (FR-60; ADR-0062 §2, §3, §8): a create,
+  # a template's copy, a replace, an update of the name or the place in the
+  # menu, a delete. Each is one journal entry under its actor; a write built on
+  # an older lock_version is refused with the stored dashboard; at most 50
+  # dashboards; a delete deletes nothing else. What a layout may hold is
+  # layout_test.exs, a dashboard's own view own_scope_test.exs.
   #
   # group: :dashboards -- a create takes the transaction advisory lock that
   # counts the dashboards (`Portfolixir.LockTable` row 30), and a sandboxed
-  # test never commits: two modules creating at once would wait on each
-  # other's lock until the test ended. Every module that creates a
-  # dashboard joins this group.
+  # test never commits: two modules creating at once would wait on each other's
+  # lock until the test ended. Every module that creates a dashboard joins this
+  # group.
   use Portfolixir.DataCase, async: true, group: :dashboards
+
+  import Portfolixir.DashboardFixtures, only: [dashboard!: 2, fill_menu!: 1, item: 4, item: 5]
+  import Portfolixir.StoredRows, only: [overwrite!: 2]
+  import Portfolixir.WorldFixtures, only: [view!: 2]
 
   alias Portfolixir.Actor
   alias Portfolixir.Buckets
@@ -20,91 +25,90 @@ defmodule Portfolixir.Dashboards.WritesTest do
   alias Portfolixir.Derived.BlastRadius
   alias Portfolixir.Derived.DataVersion
   alias Portfolixir.Journal
-  alias Portfolixir.Repo
+  alias Portfolixir.Portfolios
 
+  defp owner, do: Actor.owner_ui()
   defp agent, do: Actor.api_token_rw("mcp")
 
   defp entries, do: Journal.list_entries(resource_type: "dashboard", order: :asc)
 
-  defp due(col, row), do: %{"kind" => "due", "size" => "S", "col" => col, "row" => row}
+  # The menu as it reads: each name with its position.
+  defp menu, do: Enum.map(Dashboards.list_dashboards(), &{&1.name, &1.position})
 
-  defp create!(name, layout \\ []) do
-    {:ok, dashboard} =
-      Dashboards.create_dashboard(Actor.owner_ui(), %{"name" => name, "layout" => layout})
-
-    dashboard
+  # The replace a caller sends who read `dashboard`, with `more` beside it.
+  defp replace(dashboard, layout, more \\ %{}, actor \\ agent()) do
+    read = %{"name" => dashboard.name, "lock_version" => dashboard.lock_version}
+    attrs = read |> Map.put("layout", layout) |> Map.merge(more)
+    Dashboards.replace_dashboard(actor, dashboard.id, attrs)
   end
+
+  defp patch(dashboard, attrs), do: Dashboards.update_dashboard(agent(), dashboard.id, attrs)
+
+  # What a refusal names: the stored dashboard's version when the write was
+  # built on an older one, the fields it does not take or lacks, the bad item
+  # of a layout with its reason, the field of a value, or the reason alone.
+  defp refusal({:error, :stale, %Dashboard{lock_version: version}}), do: {:stale, version}
+  defp refusal({:error, {kind, %{} = fields}}), do: {kind, Enum.sort(Map.keys(fields))}
+
+  defp refusal({:error, %Ecto.Changeset{errors: [layout: {_message, meta}]}}),
+    do: {:layout, meta[:index], meta[:reason]}
+
+  defp refusal({:error, %Ecto.Changeset{errors: [{field, _message}]}}), do: field
+  defp refusal({:error, reason}) when is_atom(reason), do: reason
 
   # User story:
   # As the operator, or the agent I run,
-  # I want a dashboard I create stored with its layout and journaled under
-  # me,
-  # so that the menu shows it and the journal says who made it.
+  # I want a dashboard I create stored with its layout at the end of the menu,
+  # so that the menu shows it where I look for a new one.
   #
   # Acceptance criteria:
-  # - A create stores the name (trimmed) and the normalized layout, at the
-  #   end of the menu (position one past the last), lock_version 1.
-  # - One journal entry, a create under the actor, its after the row.
-  # - The list reads by position, and the entries are the stored ones,
-  #   marked, with no template once one is stored.
-  # - A key the create does not take is refused, and nothing is written.
-  test "a create is stored at the end of the menu and journaled under its actor" do
+  # - A create stores the name (trimmed) and the normalized layout, one past
+  #   the last position, lock_version 1.
+  # - The menu's entries are the stored dashboards by position, with no
+  #   template once one is stored.
+  test "a create is stored at the end of the menu" do
+    sent = Map.delete(item("due", "S", 1, 1), "settings")
+
     assert {:ok, %Dashboard{} = first} =
-             Dashboards.create_dashboard(agent(), %{name: " Kurzfristig ", layout: [due(1, 1)]})
+             Dashboards.create_dashboard(agent(), %{name: " Kurzfristig ", layout: [sent]})
 
-    assert first.name == "Kurzfristig"
-    assert first.position == 1
-    assert first.lock_version == 1
-    assert first.layout == [Map.put(due(1, 1), "settings", %{})]
-    assert Dashboards.get_dashboard(first.id).layout == first.layout
+    assert {first.name, first.position, first.lock_version, first.layout} ==
+             {"Kurzfristig", 1, 1, [item("due", "S", 1, 1)]}
 
-    assert [entry] = entries()
-    assert entry.operation == :create
-    assert entry.actor_type == :api_token_rw
-    assert entry.actor_label == "mcp"
-    assert entry.resource_id == to_string(first.id)
-    assert entry.after["name"] == "Kurzfristig"
-    assert entry.after["layout"] == [Map.put(due(1, 1), "settings", %{})]
+    second = dashboard!("Langfristig", [])
 
-    second = create!("Langfristig")
-    assert second.position == 2
+    assert Dashboards.list_dashboards() == [first, second]
 
-    assert Enum.map(Dashboards.list_dashboards(), & &1.id) == [first.id, second.id]
-
-    assert [
-             %{type: :dashboard, dashboard: %{id: id1}},
-             %{type: :dashboard, dashboard: %{id: id2}}
-           ] =
-             Dashboards.entries()
-
-    assert {id1, id2} == {first.id, second.id}
-
-    assert {:error, {:unknown_fields, %{"position" => [_]}}} =
-             Dashboards.create_dashboard(agent(), %{"name" => "X", "position" => 1})
-
-    assert {:error, {:unknown_fields, %{"lock_version" => [_]}}} =
-             Dashboards.create_dashboard(agent(), %{"name" => "X", "lock_version" => 9})
-
-    assert length(entries()) == 2
+    assert Dashboards.entries() ==
+             for(dashboard <- [first, second], do: %{type: :dashboard, dashboard: dashboard})
   end
 
-  test "a create refused by its name or its layout writes nothing" do
-    assert {:error, %Ecto.Changeset{} = changeset} =
-             Dashboards.create_dashboard(agent(), %{"name" => String.duplicate("x", 61)})
+  # User story:
+  # As the operator ordering the menu,
+  # I want a new dashboard placed after the last one however the menu was
+  # reordered and thinned,
+  # so that a create never lands in the middle or on a taken place, and never
+  # stores a position a move would refuse.
+  #
+  # Acceptance criteria:
+  # - A create takes one past the highest position, across the gaps deletes
+  #   leave, and at most the highest a move takes.
+  # - Two dashboards may share a position; the menu then reads by id.
+  test "a create goes one past the highest position, across gaps, up to the last" do
+    [a, b, c] = for name <- ~w(A B C), do: dashboard!(name, [])
+    assert menu() == [{"A", 1}, {"B", 2}, {"C", 3}]
 
-    assert Keyword.has_key?(changeset.errors, :name)
+    {:ok, _deleted} = Dashboards.delete_dashboard(owner(), b.id)
+    {:ok, _moved} = patch(a, %{"position" => 40})
+    dashboard!("D", [])
+    assert menu() == [{"C", 3}, {"A", 40}, {"D", 41}]
 
-    assert {:error, %Ecto.Changeset{errors: [layout: {_message, meta}]}} =
-             Dashboards.create_dashboard(agent(), %{
-               "name" => "Mine",
-               "layout" => [due(1, 1), %{"kind" => "nope", "size" => "S", "col" => 4, "row" => 1}]
-             })
+    {:ok, _moved} = patch(c, %{"position" => 41})
+    assert menu() == [{"A", 40}, {"C", 41}, {"D", 41}]
 
-    assert meta[:index] == 1
-    assert meta[:reason] == :unknown_kind
-
-    assert Dashboards.list_dashboards() == []
-    assert entries() == []
+    {:ok, _moved} = patch(a, %{"position" => 10_000})
+    dashboard!("E", [])
+    assert menu() == [{"C", 41}, {"D", 41}, {"A", 10_000}, {"E", 10_000}]
   end
 
   # User story:
@@ -116,304 +120,318 @@ defmodule Portfolixir.Dashboards.WritesTest do
   # - The 50th create is stored; the 51st is refused and writes nothing,
   #   copies of a template included.
   test "a 51st dashboard is refused" do
-    for n <- 1..50, do: create!("Synthetic #{n}")
+    fill_menu!(49)
+    dashboard!("The last", [])
+    journaled = length(entries())
 
-    assert {:error, :too_many_dashboards} =
-             Dashboards.create_dashboard(agent(), %{"name" => "One too many"})
-
-    assert {:error, :too_many_dashboards} =
-             Dashboards.copy_template(agent(), "overview", %{"name" => "Mein Überblick"})
+    for refused <- [
+          Dashboards.create_dashboard(agent(), %{"name" => "One too many"}),
+          Dashboards.copy_template(agent(), "overview", %{"name" => "Mein Überblick"})
+        ],
+        do: assert(refusal(refused) == :too_many_dashboards)
 
     assert length(Dashboards.list_dashboards()) == 50
-    assert length(entries()) == 50
+    assert length(entries()) == journaled
   end
 
   # User story:
-  # As the operator on a fresh instance,
-  # I want „Anpassen“ to copy the template „Überblick“ into a dashboard of
-  # my own,
-  # so that I can change it while the template stays as shipped.
+  # As the operator,
+  # I want „Anpassen“ to copy a template into a dashboard of my own, and the
+  # template to stay as shipped whatever I do with my copy,
+  # so that „Anpassen“ always starts from the curated layout.
   #
   # Acceptance criteria:
   # - The copy stores the template's layout under the name given, or the
-  #   template's title when none is given, journaled as a create.
-  # - An unknown template key is :not_found; the template is unchanged.
-  test "a template's copy is a stored dashboard of the template's layout" do
+  #   template's title when none is given, and the template's key.
+  # - Replacing and deleting the copies leaves the template unchanged, and it
+  #   is never a row of its own.
+  test "a template's copy is a dashboard of its own, the template stays as shipped" do
     {:ok, overview} = Templates.fetch("overview")
 
-    assert {:ok, mine} =
-             Dashboards.copy_template(Actor.owner_ui(), "overview", %{"name" => "Mein Überblick"})
+    copies =
+      for {attrs, name} <- [{%{"name" => "Mein Überblick"}, "Mein Überblick"}, {%{}, "Overview"}] do
+        assert {:ok, copy} = Dashboards.copy_template(owner(), "overview", attrs)
+        assert {copy.name, copy.layout, copy.template_key} == {name, overview.layout, "overview"}
+        {:ok, changed} = replace(copy, [item("due", "S", 1, 1)])
+        changed
+      end
 
-    assert mine.name == "Mein Überblick"
-    assert mine.layout == overview.layout
+    assert Dashboards.list_dashboards() == copies
+    for copy <- copies, do: {:ok, _deleted} = Dashboards.delete_dashboard(owner(), copy.id)
 
-    assert {:ok, unnamed} = Dashboards.copy_template(Actor.owner_ui(), "overview", %{})
-    assert unnamed.name == "Overview"
+    assert Dashboards.list_dashboards() == []
+    assert Dashboards.fetch_template("overview") == {:ok, overview}
+    assert hd(Dashboards.templates()) == overview
+  end
 
-    assert [%{operation: :create}, %{operation: :create}] = entries()
+  # User story (ADR-0062 §8):
+  # As the agent the operator runs,
+  # I want to rename a dashboard and move it in the menu, in one write or in
+  # two, with or without the lock_version I read,
+  # so that the menu reads as the operator wants it.
+  #
+  # Acceptance criteria:
+  # - The name, trimmed, or the position, or both are stored; the other stays;
+  #   lock_version rises by one.
+  # - Without lock_version the write applies to the row as stored.
+  # - An update that changes nothing, a name that differs by its padding alone
+  #   among them, leaves the dashboard as it is.
+  test "an update stores the name and the place in the menu, either or both" do
+    dashboard = dashboard!("Erstes", [item("due", "S", 1, 1)])
 
-    assert Dashboards.copy_template(Actor.owner_ui(), "performance", %{}) == {:error, :not_found}
-    assert Dashboards.copy_template(Actor.owner_ui(), :overview, %{}) == {:error, :not_found}
+    # {what is sent, the name, position and lock_version stored}, one after
+    # the other.
+    rows = [
+      {%{"name" => " Kurz ", "position" => 5, "lock_version" => 1}, {"Kurz", 5, 2}},
+      {%{name: "Lang"}, {"Lang", 5, 3}},
+      {%{"position" => 1}, {"Lang", 1, 4}},
+      {%{"position" => 10_000, "lock_version" => 4}, {"Lang", 10_000, 5}},
+      {%{"name" => "Lang"}, {"Lang", 10_000, 5}},
+      {%{"name" => " Lang "}, {"Lang", 10_000, 5}},
+      {%{"position" => 10_000}, {"Lang", 10_000, 5}}
+    ]
 
-    assert {:error, {:unknown_fields, %{"layout" => [_]}}} =
-             Dashboards.copy_template(Actor.owner_ui(), "overview", %{"layout" => []})
+    for {sent, {name, position, lock_version}} <- rows do
+      assert {:ok, updated} = patch(dashboard, sent)
 
-    assert Templates.fetch("overview") == {:ok, overview}
+      assert {sent, updated.name, updated.position, updated.lock_version} ==
+               {sent, name, position, lock_version}
+
+      assert updated.layout == dashboard.layout
+      assert Dashboards.get_dashboard(dashboard.id) == updated
+    end
   end
 
   # User story:
   # As the operator editing a dashboard while my agent edits it too,
-  # I want a save built on an older read refused with what is stored,
+  # I want a write built on an older read refused with what is stored,
   # so that neither my edit nor the agent's is lost unseen (ADR-0062 §2).
   #
   # Acceptance criteria:
-  # - A replace with the lock_version read stores the name and layout,
-  #   raises lock_version by one and journals one update with its before.
-  # - A second replace carrying the same lock_version is {:error, :stale,
-  #   stored}: the stored dashboard as the first left it; nothing is
-  #   written and nothing journaled.
-  # - A replace without lock_version, or with a key it does not take, is
-  #   refused; one of an unknown id is :not_found.
-  test "two replaces on one lock_version: the first wins, the second is stale" do
-    dashboard = create!("Mine", [due(1, 1)])
+  # - A replace stores the name and the layout and raises lock_version by one.
+  # - A replace, or an update that names one, on a lock_version read before
+  #   another replace, a rename or a move answers {:error, :stale, stored}, the
+  #   dashboard as that write left it; it writes and journals nothing.
+  test "a write built on an older lock_version is refused with the stored dashboard" do
+    read = dashboard!("Mine", [item("due", "S", 1, 1)])
 
-    assert {:ok, replaced} =
-             Dashboards.replace_dashboard(Actor.owner_ui(), dashboard.id, %{
-               "name" => "Mine, moved",
-               "layout" => [due(4, 2)],
-               "lock_version" => 1
-             })
+    # Each write is the one the next caller did not see.
+    writes = [
+      fn stored -> replace(stored, [item("due", "S", 4, 2)], %{"name" => "Moved"}, owner()) end,
+      fn stored -> patch(stored, %{"name" => "Renamed"}) end,
+      fn stored -> patch(stored, %{"position" => 9}) end
+    ]
 
-    assert replaced.lock_version == 2
-    assert replaced.layout == [Map.put(due(4, 2), "settings", %{})]
+    last =
+      Enum.reduce(writes, read, fn write, before ->
+        assert {:ok, stored} = write.(before)
+        assert stored.lock_version == before.lock_version + 1
+        journaled = length(entries())
 
-    assert {:error, :stale, %Dashboard{} = stored} =
-             Dashboards.replace_dashboard(agent(), dashboard.id, %{
-               "name" => "The agent's",
-               "layout" => [due(7, 3)],
-               "lock_version" => 1
-             })
+        assert replace(before, [item("due", "S", 7, 3)]) == {:error, :stale, stored}
 
-    assert stored.id == dashboard.id
-    assert stored.lock_version == 2
-    assert stored.name == "Mine, moved"
-    assert stored.layout == replaced.layout
-    assert Dashboards.get_dashboard(dashboard.id).name == "Mine, moved"
+        assert patch(before, %{"name" => "Lost", "lock_version" => before.lock_version}) ==
+                 {:error, :stale, stored}
 
-    assert [%{operation: :create}, update] = entries()
-    assert update.operation == :update
-    assert update.actor_type == :owner_ui
-    assert update.before["name"] == "Mine"
-    assert update.before["lock_version"] == 1
-    assert update.after["name"] == "Mine, moved"
-    assert update.after["lock_version"] == 2
+        assert Dashboards.get_dashboard(read.id) == stored
+        assert length(entries()) == journaled
+        stored
+      end)
 
-    assert {:error, {:missing_fields, %{"lock_version" => [_]}}} =
-             Dashboards.replace_dashboard(agent(), dashboard.id, %{"name" => "X", "layout" => []})
-
-    assert {:error, %Ecto.Changeset{errors: [lock_version: _]}} =
-             Dashboards.replace_dashboard(agent(), dashboard.id, %{
-               "name" => "X",
-               "layout" => [],
-               "lock_version" => "2"
-             })
-
-    assert {:error, {:missing_fields, %{"layout" => [_]}}} =
-             Dashboards.replace_dashboard(agent(), dashboard.id, %{
-               "name" => "X",
-               "lock_version" => 2
-             })
-
-    assert {:error, {:unknown_fields, %{"position" => [_]}}} =
-             Dashboards.replace_dashboard(agent(), dashboard.id, %{
-               "name" => "X",
-               "layout" => [],
-               "lock_version" => 2,
-               "position" => 4
-             })
-
-    assert Dashboards.replace_dashboard(agent(), dashboard.id + 1_000, %{
-             "name" => "X",
-             "layout" => [],
-             "lock_version" => 1
-           }) == {:error, :not_found}
-
-    assert length(entries()) == 2
-  end
-
-  test "a replace refused by its layout writes nothing; an unchanged one journals nothing" do
-    dashboard = create!("Mine", [due(1, 1)])
-
-    assert {:error, %Ecto.Changeset{errors: [layout: {"overlaps another widget", meta}]}} =
-             Dashboards.replace_dashboard(agent(), dashboard.id, %{
-               "name" => "Mine",
-               "layout" => [due(1, 1), due(2, 1)],
-               "lock_version" => 1
-             })
-
-    assert meta[:index] == 1
-    assert meta[:other] == 0
-
-    assert {:ok, same} =
-             Dashboards.replace_dashboard(agent(), dashboard.id, %{
-               "name" => "Mine",
-               "layout" => [due(1, 1)],
-               "lock_version" => 1
-             })
-
-    assert same.lock_version == 1
-    assert [%{operation: :create}] = entries()
+    assert {last.name, last.position, last.layout} == {"Renamed", 9, [item("due", "S", 4, 2)]}
   end
 
   # User story:
-  # As the operator arranging my menu,
-  # I want to rename a dashboard and move it in the menu, each journaled,
-  # so that the menu reads as I want it and the journal says who changed it.
+  # As the operator reading the journal,
+  # I want exactly one entry per stored write, under the writer who made it,
+  # so that the journal says who changed a dashboard, and only when one changed.
   #
   # Acceptance criteria:
-  # - A rename stores the trimmed name under the name's rules, raises
-  #   lock_version and journals an update.
-  # - A reposition stores the position (1 to 10,000), the list follows it,
-  #   and it journals an update.
-  # - An unknown id is :not_found.
-  test "a rename and a reposition are each one journaled update" do
-    first = create!("First")
-    second = create!("Second")
+  # - A template's copy, a create, a replace, a rename, a move and a delete,
+  #   each by another actor than the one before, journal one entry each, with
+  #   the row before and after it.
+  # - A replace and an update that change nothing journal nothing.
+  test "one journal entry per write under its actor, none for one that changes nothing" do
+    other = Actor.api_token_rw("second")
+    layout = [item("due", "S", 1, 1)]
 
-    assert {:ok, renamed} = Dashboards.rename_dashboard(agent(), first.id, "  Erstes ")
-    assert renamed.name == "Erstes"
-    assert renamed.lock_version == 2
+    {:ok, copy} = Dashboards.copy_template(owner(), "overview", %{})
+    {:ok, made} = Dashboards.create_dashboard(agent(), %{"name" => "Made"})
+    {:ok, made} = replace(made, layout, %{"name" => "Changed"}, other)
+    {:ok, made} = Dashboards.update_dashboard(owner(), made.id, %{"name" => "Renamed"})
+    {:ok, made} = Dashboards.update_dashboard(agent(), made.id, %{"position" => 5})
+    {:ok, ^made} = replace(made, layout)
+    {:ok, ^made} = patch(made, %{"name" => "Renamed"})
+    {:ok, _deleted} = Dashboards.delete_dashboard(other, copy.id)
 
-    assert {:error, %Ecto.Changeset{errors: [name: _]}} =
-             Dashboards.rename_dashboard(agent(), first.id, "Two\nlines")
+    seen = fn row -> row && {row["name"], row["position"], row["lock_version"]} end
 
-    assert {:ok, moved} = Dashboards.reposition_dashboard(agent(), second.id, 1)
-    assert moved.position == 1
-    assert Enum.map(Dashboards.list_dashboards(), & &1.id) == [first.id, second.id]
+    assert Enum.map(
+             entries(),
+             &{&1.operation, &1.actor_type, &1.actor_label, &1.resource_id, seen.(&1.before),
+              seen.(&1.after)}
+           ) == [
+             {:create, :owner_ui, nil, "#{copy.id}", nil, {"Overview", 1, 1}},
+             {:create, :api_token_rw, "mcp", "#{made.id}", nil, {"Made", 2, 1}},
+             {:update, :api_token_rw, "second", "#{made.id}", {"Made", 2, 1}, {"Changed", 2, 2}},
+             {:update, :owner_ui, nil, "#{made.id}", {"Changed", 2, 2}, {"Renamed", 2, 3}},
+             {:update, :api_token_rw, "mcp", "#{made.id}", {"Renamed", 2, 3}, {"Renamed", 5, 4}},
+             {:delete, :api_token_rw, "second", "#{copy.id}", {"Overview", 1, 1}, nil}
+           ]
 
-    assert {:ok, _moved} = Dashboards.reposition_dashboard(agent(), first.id, 3)
-    assert Enum.map(Dashboards.list_dashboards(), & &1.id) == [second.id, first.id]
+    assert Enum.at(entries(), 2).before["layout"] == []
+    assert Enum.at(entries(), 2).after["layout"] == layout
+  end
 
-    for bad <- [0, -1, 10_001, "2", 1.5, nil] do
-      assert {:error, %Ecto.Changeset{errors: [position: _]}} =
-               Dashboards.reposition_dashboard(agent(), first.id, bad)
-    end
+  # User story:
+  # As the operator, or the agent I run, correcting a write,
+  # I want a refused one to name what is wrong with it and to change nothing,
+  # so that I can send it again.
+  #
+  # Acceptance criteria:
+  # - A key a write does not take and a field it lacks are named; so are a bad
+  #   name, layout, position and lock_version.
+  # - A dashboard and a template that do not exist are not found.
+  # - No refused write leaves a row, a change or a journal entry.
+  test "a refused write names what is wrong with it and writes nothing" do
+    stored = dashboard!("Mine", [item("due", "S", 1, 1)])
+    journaled = length(entries())
 
-    assert Dashboards.rename_dashboard(agent(), second.id + 1_000, "X") == {:error, :not_found}
-    assert Dashboards.reposition_dashboard(agent(), second.id + 1_000, 2) == {:error, :not_found}
+    create = &Dashboards.create_dashboard(agent(), &1)
+    copy = &Dashboards.copy_template(agent(), &1, &2)
+    layout = [item("due", "S", 4, 1)]
+    overlap = [item("due", "S", 1, 1), item("due", "S", 2, 1)]
+    unknown_kind = [item("due", "S", 1, 1), item("nope", "S", 4, 1)]
+    gone = %{stored | id: stored.id + 1_000}
+    no_position = [0, -1, 10_001, 10 ** 30, "2", 2.0, 1.5, nil]
+    no_version = [0, -1, "1", 1.0, nil, 9_223_372_036_854_775_808, 10 ** 30]
 
-    assert Enum.map(entries(), & &1.operation) == [:create, :create, :update, :update, :update]
+    rows =
+      [
+        {"create, long name", create.(%{"name" => String.duplicate("x", 61)}), :name},
+        {"create, no name", create.(%{"name" => ""}), :name},
+        {"create, bad item", create.(%{"name" => "X", "layout" => unknown_kind}),
+         {:layout, 1, :unknown_kind}},
+        {"create, position", create.(%{"name" => "X", "position" => 1}),
+         {:unknown_fields, ["position"]}},
+        {"create, version", create.(%{"name" => "X", "lock_version" => 9}),
+         {:unknown_fields, ["lock_version"]}},
+        {"copy, long name", copy.("overview", %{"name" => String.duplicate("x", 61)}), :name},
+        {"copy, layout", copy.("overview", %{"layout" => []}), {:unknown_fields, ["layout"]}},
+        {"copy, position", copy.("overview", %{"position" => 1}),
+         {:unknown_fields, ["position"]}},
+        {"replace, overlap", replace(stored, overlap), {:layout, 1, :overlap}},
+        {"replace, position", replace(stored, layout, %{"position" => 4}),
+         {:unknown_fields, ["position"]}},
+        {"replace, name alone",
+         Dashboards.replace_dashboard(agent(), stored.id, %{"name" => "X"}),
+         {:missing_fields, ["layout", "lock_version"]}},
+        {"replace, no such", replace(gone, layout), :not_found},
+        {"update, nothing", patch(stored, %{"lock_version" => 1}),
+         {:missing_fields, ["name", "position", "view_id"]}},
+        {"update, layout", patch(stored, %{"name" => "X", "layout" => []}),
+         {:unknown_fields, ["layout"]}},
+        {"update, one of two bad", patch(stored, %{"name" => "X", "position" => 0}), :position},
+        {"update, no such", patch(gone, %{"name" => "X"}), :not_found},
+        {"delete, no such", Dashboards.delete_dashboard(agent(), gone.id), :not_found},
+        {"dry run, no such", Dashboards.dry_run_delete_dashboard(agent(), gone.id), :not_found}
+      ] ++
+        for(
+          key <- ["performance", "Overview", "overview ", :overview, nil, 1, ""],
+          do: {{"copy", key}, copy.(key, %{}), :not_found}
+        ) ++
+        for(
+          name <- ["", nil, "Two\nlines", "Nul\0"],
+          do: {{"update, name", name}, patch(stored, %{"name" => name}), :name}
+        ) ++
+        for(
+          position <- no_position,
+          do: {{"update", position}, patch(stored, %{"position" => position}), :position}
+        ) ++
+        for(
+          version <- no_version,
+          write <- [
+            replace(stored, layout, %{"lock_version" => version}),
+            patch(stored, %{"name" => "X", "lock_version" => version})
+          ],
+          do: {{"version", version}, write, :lock_version}
+        )
+
+    for {what, answer, named} <- rows, do: assert({what, refusal(answer)} == {what, named})
+
+    assert Dashboards.list_dashboards() == [stored]
+    assert length(entries()) == journaled
   end
 
   # User story:
   # As the operator removing a dashboard,
-  # I want its dry run to say that nothing else is deleted, and the delete
-  # journaled,
+  # I want its dry run to say that nothing else is deleted, and the delete to
+  # keep that word,
   # so that I know a dashboard takes no figure, view or other dashboard with
   # it (ADR-0062 §8).
   #
   # Acceptance criteria:
-  # - The dry run names one row of one kind, the dashboard, and writes
-  #   nothing: the dashboard stays and nothing is journaled.
-  # - The delete removes the row and journals a delete whose before is the
-  #   row; the other dashboard stays.
-  # - An unknown id is :not_found for both.
+  # - The dry run names one row of one kind, the dashboard, and writes and
+  #   journals nothing.
+  # - The delete removes the row; the other dashboard stays.
   test "a delete deletes the dashboard alone, and its dry run says so" do
-    keep = create!("Keep")
-    gone = create!("Gone", [due(1, 1)])
+    keep = dashboard!("Keep", [])
+    gone = dashboard!("Gone", [item("due", "S", 1, 1)])
 
     assert Dashboards.dry_run_delete_dashboard(agent(), gone.id) ==
              {:ok, %{dashboards: %{count: 1, ids: [gone.id]}}}
 
-    assert Dashboards.get_dashboard(gone.id)
+    assert Dashboards.list_dashboards() == [keep, gone]
     assert length(entries()) == 2
 
     assert {:ok, %Dashboard{id: id}} = Dashboards.delete_dashboard(agent(), gone.id)
     assert id == gone.id
-    assert Dashboards.get_dashboard(gone.id) == nil
-    assert Enum.map(Dashboards.list_dashboards(), & &1.id) == [keep.id]
-
-    assert %{operation: :delete, before: %{"name" => "Gone"}, after: nil} = List.last(entries())
-
-    assert Dashboards.delete_dashboard(agent(), gone.id) == {:error, :not_found}
-    assert Dashboards.dry_run_delete_dashboard(agent(), gone.id) == {:error, :not_found}
+    assert Dashboards.list_dashboards() == [keep]
   end
 
   # User story (ADR-0062 §2, "the next save drops the stale id"; the
-  # orchestrator's reconciliation with "nothing is repaired silently"):
+  # reconciliation with "nothing is repaired silently"):
   # As the operator who deleted a view a dashboard's widget named,
   # I want my next save of that dashboard to go through and drop the id
   # that went stale, while an id that never named a view is still refused,
   # so that a deleted view does not lock the dashboard against every edit.
   #
   # Acceptance criteria:
-  # - A replace that moves another widget and resends the item with the
-  #   stale id stores it without its view_id.
-  # - An agent resending the stale id on that very item alone: the same.
+  # - The view's delete rewrites no layout, and a rename, which sends none,
+  #   leaves the stale id where it is.
+  # - A replace that resends the item, alone or beside another it moves, stores
+  #   it without its view_id.
   # - A replace naming a view_id that is not in the stored layout and names
   #   no view is refused, naming the item; a create naming one is refused.
   test "a stale view_id already stored is dropped on the next save; a new unknown one is refused" do
-    {:ok, view} = Buckets.create_view(Actor.owner_ui(), %{"name" => "Synthetic Short"})
+    view = view!("Synthetic Short", :all)
+    pinned = item("movers", "L", 1, 1, %{"view_id" => view.id, "period" => "1m"})
+    dropped = item("movers", "L", 1, 1, %{"period" => "1m"})
+    dashboard = dashboard!("Pinned", [pinned, item("due", "S", 7, 1)])
+    alone = dashboard!("Alone", [pinned])
+    {:ok, _deleted} = Buckets.delete_view(owner(), view)
 
-    pinned = %{
-      "kind" => "movers",
-      "size" => "L",
-      "col" => 1,
-      "row" => 1,
-      "settings" => %{"view_id" => view.id, "period" => "1m"}
-    }
+    assert {:ok, renamed} = patch(dashboard, %{"name" => "Renamed"})
+    assert renamed.layout == dashboard.layout
 
-    moved = create!("Moved", [pinned, due(7, 1)])
-    resent = create!("Resent", [pinned])
-    {:ok, _} = Buckets.delete_view(Actor.owner_ui(), view)
+    assert {:ok, saved} = replace(renamed, [pinned, item("due", "S", 10, 1)])
+    assert saved.layout == [dropped, item("due", "S", 10, 1)]
+    assert Dashboards.get_dashboard(dashboard.id) == saved
 
-    assert {:ok, %Dashboard{layout: [movers, due]}} =
-             Dashboards.replace_dashboard(Actor.owner_ui(), moved.id, %{
-               "name" => "Moved",
-               "layout" => [pinned, due(10, 1)],
-               "lock_version" => 1
-             })
+    assert {:ok, %{layout: [^dropped]}} = replace(alone, [pinned])
 
-    assert movers["settings"] == %{"period" => "1m"}
-    assert due["col"] == 10
+    never = item("movers", "L", 1, 1, %{"view_id" => view.id + 1_000})
+    unknown = &{:layout, &1, :unknown_view}
 
-    assert {:ok, %Dashboard{layout: [%{"settings" => settings}], lock_version: 2}} =
-             Dashboards.replace_dashboard(agent(), resent.id, %{
-               "name" => "Resent",
-               "layout" => [pinned],
-               "lock_version" => 1
-             })
+    assert refusal(replace(saved, [item("due", "S", 7, 1), never])) == unknown.(1)
+    # The save dropped the id, so it is no longer one the dashboard holds.
+    assert refusal(replace(saved, [pinned])) == unknown.(0)
 
-    assert settings == %{"period" => "1m"}
-    assert Dashboards.get_dashboard(resent.id).layout == [Map.put(pinned, "settings", settings)]
-
-    fresh = put_in(pinned, ["settings", "view_id"], view.id + 1_000)
-
-    assert {:error, %Ecto.Changeset{errors: [layout: {"names no view", meta}]}} =
-             Dashboards.replace_dashboard(agent(), resent.id, %{
-               "name" => "Resent",
-               "layout" => [due(7, 1), fresh],
-               "lock_version" => 2
-             })
-
-    assert meta[:index] == 1
-    assert meta[:field] == "settings.view_id"
-
-    assert {:error, %Ecto.Changeset{errors: [layout: {"names no view", _meta}]}} =
-             Dashboards.create_dashboard(agent(), %{"name" => "New", "layout" => [pinned]})
+    assert refusal(Dashboards.create_dashboard(agent(), %{"name" => "New", "layout" => [pinned]})) ==
+             unknown.(0)
   end
 
-  # Writes a layout past the validation, as a later release whose registry
-  # no longer has a kind finds a layout this one stored.
-  defp force_layout!(dashboard, layout) do
-    Repo.transaction(fn ->
-      Repo.query!("SELECT set_config('portfolixir.journal_actor', 'test', true)")
-
-      Repo.query!("UPDATE dashboards SET layout = $1::jsonb WHERE id = $2", [layout, dashboard.id])
-    end)
-  end
-
-  # User story (ADR-0062 §2; Sprint 31 closing act, C4):
+  # User story (ADR-0062 §2):
   # As the operator whose dashboard holds a widget a later release no
   # longer registers,
   # I want my next pin, catalogue add or save to go through and drop that
@@ -432,56 +450,36 @@ defmodule Portfolixir.Dashboards.WritesTest do
   # - A replace naming an unregistered kind the stored layout does not hold
   #   is refused (unknown_kind, its index); a create naming one is refused.
   test "a stored item whose kind is no longer registered is dropped on the next save" do
-    movers = %{"kind" => "movers", "size" => "L", "col" => 1, "row" => 1, "settings" => %{}}
-    gone = %{"kind" => "gone_kind", "size" => "S", "col" => 7, "row" => 1, "settings" => %{}}
-    dashboard = create!("Retired", [movers])
-    force_layout!(dashboard, [movers, gone])
+    movers = item("movers", "L", 1, 1)
+    pinned = item("movers", "L", 1, 1, %{"period" => "1w"})
+    gone = item("gone_kind", "S", 7, 1)
+    added = item("due", "S", 7, 1)
 
-    pinned = put_in(movers, ["settings", "period"], "1w")
+    # As a later release finds a layout this one stored.
+    holding = fn name -> overwrite!(dashboard!(name, []), layout: [movers, gone]) end
 
-    assert {:ok, %Dashboard{layout: [^pinned], lock_version: 2}} =
-             Dashboards.replace_dashboard(Actor.owner_ui(), dashboard.id, %{
-               "name" => "Retired",
-               "layout" => [pinned, gone],
-               "lock_version" => 1
-             })
+    # {what is sent, the layout sent, the layout stored or the refusal}
+    rows = [
+      {"a pin", [pinned, gone], [pinned]},
+      {"an add in its place", [movers, gone, added], [movers, added]},
+      {"a bad item behind it", [movers, gone, %{added | "size" => "L"}],
+       {:layout, 2, :unsupported_size}},
+      {"a kind never stored", [movers, %{gone | "kind" => "never_kind"}],
+       {:layout, 1, :unknown_kind}}
+    ]
 
-    force_layout!(dashboard, [movers, gone])
-    added = %{"kind" => "due", "size" => "S", "col" => 7, "row" => 1, "settings" => %{}}
+    for {what, sent, answer} <- rows do
+      result =
+        case replace(holding.(what), sent) do
+          {:ok, saved} -> saved.layout
+          refused -> refusal(refused)
+        end
 
-    assert {:ok, %Dashboard{layout: [^movers, ^added], lock_version: 3}} =
-             Dashboards.replace_dashboard(Actor.owner_ui(), dashboard.id, %{
-               "name" => "Retired",
-               "layout" => [movers, gone, added],
-               "lock_version" => 2
-             })
+      assert {what, result} == {what, answer}
+    end
 
-    force_layout!(dashboard, [movers, gone])
-
-    assert {:error, %Ecto.Changeset{errors: [layout: {_message, meta}]}} =
-             Dashboards.replace_dashboard(Actor.owner_ui(), dashboard.id, %{
-               "name" => "Retired",
-               "layout" => [movers, gone, Map.put(added, "size", "L")],
-               "lock_version" => 3
-             })
-
-    assert {meta[:index], meta[:reason]} == {2, :unsupported_size}
-
-    never = Map.put(gone, "kind", "never_kind")
-
-    assert {:error, %Ecto.Changeset{errors: [layout: {_message, meta}]}} =
-             Dashboards.replace_dashboard(Actor.owner_ui(), dashboard.id, %{
-               "name" => "Retired",
-               "layout" => [movers, never],
-               "lock_version" => 3
-             })
-
-    assert {meta[:index], meta[:reason]} == {1, :unknown_kind}
-
-    assert {:error, %Ecto.Changeset{errors: [layout: {_message, meta}]}} =
-             Dashboards.create_dashboard(agent(), %{"name" => "New", "layout" => [gone]})
-
-    assert {meta[:index], meta[:reason]} == {0, :unknown_kind}
+    assert refusal(Dashboards.create_dashboard(agent(), %{"name" => "New", "layout" => [gone]})) ==
+             {:layout, 0, :unknown_kind}
   end
 
   # User story (ADR-0062's amendment of 2026-11-25, point 2):
@@ -493,99 +491,82 @@ defmodule Portfolixir.Dashboards.WritesTest do
   #
   # Acceptance criteria:
   # - With the retired item first, `arranged_index: 1` arranges around the
-  #   item sent at index 1: the stored layout is the one the same request
-  #   gives on a twin dashboard without the retired item at index 0, and
-  #   the retired item is dropped.
-  # - An `arranged_index` naming the retired item is refused naming the
-  #   field, and nothing is written: with the retired item last, and with
-  #   it first (where it once arranged around its neighbour instead, a
-  #   finding of Sprint 32's closing act).
+  #   item sent at index 1, as the same request does without the retired item
+  #   at index 0, and the retired item is dropped.
+  # - An `arranged_index` naming the retired item, first or last, is refused
+  #   naming the field, and nothing is written.
   test "the arranged index counts a retired item before it; naming a retired one is refused" do
-    gone = %{"kind" => "gone_kind", "size" => "S", "col" => 1, "row" => 9, "settings" => %{}}
-    movers = %{"kind" => "movers", "size" => "L", "col" => 7, "row" => 1, "settings" => %{}}
-    crashes = %{"kind" => "crashes", "size" => "L", "col" => 1, "row" => 5, "settings" => %{}}
-    # Tops und Flops dropped onto Crashes im Vergleich.
-    moved = %{movers | "col" => 1, "row" => 5}
+    gone = item("gone_kind", "S", 1, 9)
+    movers = item("movers", "L", 7, 1)
+    crashes = item("crashes", "L", 1, 5)
+    # Tops und Flops dropped onto Crashes im Vergleich, which moves on.
+    moved = item("movers", "L", 1, 5)
+    arranged = [moved, item("crashes", "L", 7, 1)]
 
-    twin = create!("Twin", [movers, crashes])
+    holding = fn name, layout -> overwrite!(dashboard!(name, []), layout: layout) end
+    push = fn index -> %{"arrange" => "push", "arranged_index" => index} end
 
-    assert {:ok, %Dashboard{layout: expected}} =
-             Dashboards.replace_dashboard(Actor.owner_ui(), twin.id, %{
-               "name" => "Twin",
-               "layout" => [moved, crashes],
-               "lock_version" => 1,
-               "arrange" => "push",
-               "arranged_index" => 0
-             })
+    first = holding.("Retired first", [gone, movers, crashes])
+    last = holding.("Retired last", [movers, crashes, gone])
 
-    # The held item keeps the place it was given; the one it covered moved.
-    assert Enum.find(expected, &(&1["kind"] == "movers"))["row"] == 5
-    assert Enum.find(expected, &(&1["kind"] == "crashes")) != crashes
+    for {dashboard, sent, index} <- [
+          {first, [gone, moved, crashes], 0},
+          {last, [moved, crashes, gone], 2}
+        ] do
+      assert {:error, {:invalid_fields, %{"arranged_index" => [message]}}} =
+               replace(dashboard, sent, push.(index))
 
-    first = create!("Retired first", [movers, crashes])
-    force_layout!(first, [gone, movers, crashes])
+      assert message =~ "retired kind"
+      assert Dashboards.get_dashboard(dashboard.id) == dashboard
+    end
 
-    assert {:ok, %Dashboard{layout: ^expected, lock_version: 2}} =
-             Dashboards.replace_dashboard(Actor.owner_ui(), first.id, %{
-               "name" => "Retired first",
-               "layout" => [gone, moved, crashes],
-               "lock_version" => 1,
-               "arrange" => "push",
-               "arranged_index" => 1
-             })
-
-    last = create!("Retired last", [movers, crashes])
-    force_layout!(last, [movers, crashes, gone])
-
-    assert {:error, {:invalid_fields, %{"arranged_index" => [message]}}} =
-             Dashboards.replace_dashboard(Actor.owner_ui(), last.id, %{
-               "name" => "Retired last",
-               "layout" => [moved, crashes, gone],
-               "lock_version" => 1,
-               "arrange" => "push",
-               "arranged_index" => 2
-             })
-
-    assert message =~ "retired kind"
-    assert Dashboards.get_dashboard(last.id).lock_version == 1
-
-    named = create!("Retired named", [movers, crashes])
-    force_layout!(named, [gone, movers, crashes])
-
-    assert {:error, {:invalid_fields, %{"arranged_index" => [message]}}} =
-             Dashboards.replace_dashboard(Actor.owner_ui(), named.id, %{
-               "name" => "Retired named",
-               "layout" => [gone, moved, crashes],
-               "lock_version" => 1,
-               "arrange" => "push",
-               "arranged_index" => 0
-             })
-
-    assert message =~ "retired kind"
-    assert Dashboards.get_dashboard(named.id).lock_version == 1
+    twin = dashboard!("Twin", [movers, crashes])
+    assert {:ok, %{layout: ^arranged}} = replace(twin, [moved, crashes], push.(0))
+    assert {:ok, %{layout: ^arranged}} = replace(first, [gone, moved, crashes], push.(1))
   end
 
-  # User story:
-  # As the operator who moved a dashboard to the end of the menu's range,
-  # I want a new dashboard still stored, at that end,
-  # so that a create never stores a position a reposition would refuse.
+  # User story (ADR-0062's amendment of 2026-11-25, point 2; I58):
+  # As the agent asking the server to make room for the item I changed,
+  # I want the arrangement to move only what I sent well, when I asked for it,
+  # so that no layout is rearranged I did not ask for and none is repaired.
   #
   # Acceptance criteria:
-  # - With a dashboard at the highest position, a create takes that
-  #   position too; the menu then reads by id.
-  test "a create's position is capped at the highest a reposition takes" do
-    last = create!("Last")
-    {:ok, _} = Dashboards.reposition_dashboard(agent(), last.id, Dashboard.max_position())
+  # - Without `arrange` an overlap is refused as ever.
+  # - `arrange` other than "push", one of the two keys without the other, and
+  #   an index that names no item of the layout sent are refused by field.
+  # - A bad item is refused at its own index, as without `arrange`.
+  # - A layout with no place up to row 200 for what must move is refused at
+  #   the item arranged.
+  test "an arrangement asked for wrongly, or without room, is refused" do
+    # Snapshots, widened to M, moved down onto Tops und Flops.
+    sent = [item("snapshots", "M", 1, 3), item("movers", "L", 1, 3), item("crashes", "L", 7, 3)]
+    last_row = [item("performance", "XL", 1, 200), item("movers", "L", 1, 200)]
+    stored = dashboard!("Arranged", [])
+    push = %{"arrange" => "push", "arranged_index" => 0}
 
-    assert {:ok, %Dashboard{position: position} = after_it} =
-             Dashboards.create_dashboard(agent(), %{"name" => "After"})
+    rows =
+      [
+        {sent, %{}, {:layout, 1, :overlap}},
+        {sent, %{push | "arrange" => "always"}, {:invalid_fields, ["arrange"]}},
+        {sent, %{push | "arrange" => true}, {:invalid_fields, ["arrange"]}},
+        {sent, %{"arranged_index" => 0}, {:invalid_fields, ["arrange"]}},
+        {sent, %{"arrange" => "push"}, {:invalid_fields, ["arranged_index"]}},
+        {sent ++ [item("nonsense", "S", 1, 9)], push, {:layout, 3, :unknown_kind}},
+        {last_row, push, {:layout, 0, :no_room}}
+      ] ++
+        for(
+          index <- [3, -1, "0"],
+          do: {sent, %{push | "arranged_index" => index}, {:invalid_fields, ["arranged_index"]}}
+        )
 
-    assert position == Dashboard.max_position()
-    assert Enum.map(Dashboards.list_dashboards(), & &1.id) == [last.id, after_it.id]
+    for {layout, asked, named} <- rows,
+        do: assert({asked, refusal(replace(stored, layout, asked))} == {asked, named})
+
+    assert Dashboards.list_dashboards() == [stored]
+    assert length(entries()) == 1
   end
 
-  # User story (ADR-0062 §2, "a dashboard is arrangement, not data";
-  # Sprint 31 closing act, O2):
+  # User story (ADR-0062 §2, "a dashboard is arrangement, not data"):
   # As the operator pinning a widget's period, saving an edit, or the agent
   # putting a layout,
   # I want the write to leave every derived basis where it was,
@@ -597,42 +578,30 @@ defmodule Portfolixir.Dashboards.WritesTest do
   # - A dashboard's radius is :none, a write that bumps no basis: not the
   #   empty list, which bumps the global basis (a setting such as the crash
   #   benchmark still needs that); its securities radius is [].
-  # - A create, a template's copy, a replace (a pin), a rename, a move and a
-  #   delete leave the global basis and a portfolio's basis unchanged, each
-  #   still journaled.
+  # - A create, a template's copy, a replace (a pin), an update and a delete
+  #   leave the global basis and a portfolio's basis unchanged, each still
+  #   journaled.
   test "a dashboard's write moves no derived figure and bumps no basis" do
     assert BlastRadius.for_write("dashboard", %Dashboard{}) == :none
     assert BlastRadius.securities_for_write("dashboard", %Dashboard{}) == []
 
     {:ok, portfolio} =
-      Portfolixir.Portfolios.create_portfolio(Actor.owner_ui(), %{
-        name: "Synthetic Basis",
-        base_currency_code: "EUR"
-      })
+      Portfolios.create_portfolio(owner(), %{name: "Synthetic Basis", base_currency_code: "EUR"})
 
     bases = fn ->
-      {DataVersion.current(DataVersion.global_basis()),
-       DataVersion.current(DataVersion.portfolio_basis(portfolio.id))}
+      for basis <- [DataVersion.global_basis(), DataVersion.portfolio_basis(portfolio.id)],
+          do: DataVersion.current(basis)
     end
 
     before = bases.()
-    journaled = length(entries())
 
-    dashboard = create!("Basis", [due(1, 1)])
+    dashboard = dashboard!("Basis", [item("movers", "L", 1, 1)])
     {:ok, copy} = Dashboards.copy_template(agent(), "overview", %{})
-
-    {:ok, pinned} =
-      Dashboards.replace_dashboard(agent(), dashboard.id, %{
-        "name" => "Basis",
-        "layout" => [due(4, 1)],
-        "lock_version" => 1
-      })
-
-    {:ok, _} = Dashboards.rename_dashboard(agent(), pinned.id, "Renamed")
-    {:ok, _} = Dashboards.reposition_dashboard(agent(), pinned.id, 5)
-    {:ok, _} = Dashboards.delete_dashboard(agent(), copy.id)
+    {:ok, pinned} = replace(dashboard, [item("movers", "L", 1, 1, %{"period" => "1w"})])
+    {:ok, _updated} = patch(pinned, %{"name" => "Renamed", "position" => 5})
+    {:ok, _deleted} = Dashboards.delete_dashboard(agent(), copy.id)
 
     assert bases.() == before
-    assert length(entries()) == journaled + 6
+    assert length(entries()) == 5
   end
 end

@@ -17,10 +17,14 @@ defmodule Portfolixir.DashboardFixtures do
   (`Portfolixir.LockTable` row 30).
   """
 
+  import Portfolixir.StoredRows, only: [under_actor!: 1]
+
   alias Portfolixir.Actor
   alias Portfolixir.Dashboards
+  alias Portfolixir.Dashboards.Dashboard
   alias Portfolixir.Dashboards.Layout
   alias Portfolixir.Dashboards.Widgets
+  alias Portfolixir.Repo
 
   @doc """
   One widget of a layout, as a read gives it back: its kind, its size, the
@@ -80,6 +84,17 @@ defmodule Portfolixir.DashboardFixtures do
       Dashboards.create_dashboard(Actor.owner_ui(), %{"name" => name, "layout" => layout})
 
     dashboard
+  end
+
+  @doc """
+  Stores `count` dashboards without a widget, one after the other in the menu,
+  past the context, whose create locks and counts for each; answers them.
+  """
+  def fill_menu!(count) do
+    under_actor!(fn ->
+      for n <- 1..count,
+          do: Repo.insert!(%Dashboard{name: "Synthetic #{n}", position: n, layout: []})
+    end)
   end
 
   # Sprint 32 E4: on Apple's families. Sprint 31's M of the two is L (the

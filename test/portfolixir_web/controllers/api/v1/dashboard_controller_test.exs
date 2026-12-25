@@ -1,13 +1,19 @@
 defmodule PortfolixirWeb.Api.V1.DashboardControllerTest do
-  # Sprint 31 D2 (FR-60, ADR-0062 §1, §2, §3, §8, §11): the widget
-  # catalogue and the dashboards over the API — GET /api/v1/widgets, GET
-  # /api/v1/dashboards, GET /api/v1/dashboards/:id (a stored dashboard, or
-  # a template as template:<key>), POST, PUT, PATCH and DELETE (with
-  # dry_run). Every name is synthetic.
+  # The widget catalogue and the dashboards over the API (FR-60; ADR-0062 §1,
+  # §2, §3, §8, §11): GET /api/v1/widgets, GET /api/v1/dashboards, GET
+  # /api/v1/dashboards/:id (a stored dashboard, or a template as
+  # template:<key>), POST, PUT, PATCH and DELETE (with dry_run). What a layout
+  # may hold is layout_test.exs, each write's rules are writes_test.exs, a
+  # dashboard's own view is own_scope_test.exs; here is what the API makes of
+  # them.
   #
   # group: :dashboards -- every module that creates a dashboard joins it
   # (the create's count lock, `Portfolixir.LockTable` row 30).
   use PortfolixirWeb.ConnCase, async: true, group: :dashboards
+
+  import Portfolixir.DashboardFixtures, only: [dashboard!: 2, fill_menu!: 1, item: 4, item: 5]
+  import Portfolixir.WorldFixtures, only: [view!: 2]
+  import PortfolixirWeb.ConnCase, only: [api_conn: 1]
 
   alias Portfolixir.Actor
   alias Portfolixir.Buckets
@@ -17,22 +23,14 @@ defmodule PortfolixirWeb.Api.V1.DashboardControllerTest do
   alias Portfolixir.Journal
   alias Portfolixir.Periods
 
-  defp authed(conn) do
-    conn
-    |> put_req_header("accept", "application/json")
-    |> put_req_header("content-type", "application/json")
-    |> put_req_header("authorization", "Bearer test-api-token")
-  end
-
   defp entries, do: Journal.list_entries(resource_type: "dashboard", order: :asc)
 
-  defp due(col, row), do: %{"kind" => "due", "size" => "S", "col" => col, "row" => row}
-
-  defp create!(name, layout \\ []) do
-    {:ok, dashboard} =
-      Dashboards.create_dashboard(Actor.owner_ui(), %{"name" => name, "layout" => layout})
-
-    dashboard
+  # The answer to `method` on `path` with the dashboard's `fields`: its body.
+  defp send_dashboard(conn, method, path, fields, status) do
+    conn
+    |> api_conn()
+    |> dispatch(@endpoint, method, path, %{"dashboard" => fields})
+    |> json_response(status)
   end
 
   # --- the catalogue -------------------------------------------------------
@@ -61,7 +59,7 @@ defmodule PortfolixirWeb.Api.V1.DashboardControllerTest do
   test "the catalogue answers every kind and the rules a layout is checked against", %{
     conn: conn
   } do
-    %{"data" => data} = conn |> authed() |> get("/api/v1/widgets") |> json_response(200)
+    %{"data" => data} = conn |> api_conn() |> get("/api/v1/widgets") |> json_response(200)
 
     assert Enum.map(data["widgets"], & &1["key"]) == Widgets.keys()
 
@@ -78,8 +76,8 @@ defmodule PortfolixirWeb.Api.V1.DashboardControllerTest do
                "function" => "Portfolixir.Portfolios.Performance.Movers.read/3",
                "note" => nil
              },
-             # Sprint 32 T1: the period vocabulary's fixed keys, the
-             # keyed year, and the amendment's translations.
+             # The period vocabulary's fixed keys, the keyed year, and
+             # what each is translated to.
              "period" => %{
                "periods" => Periods.keys(),
                "param" => "window",
@@ -197,7 +195,7 @@ defmodule PortfolixirWeb.Api.V1.DashboardControllerTest do
     assert data["max_dashboards"] == 50
     assert data["name_max"] == 60
 
-    assert conn |> authed() |> get("/api/v1/widgets?group=risk") |> json_response(422) ==
+    assert conn |> api_conn() |> get("/api/v1/widgets?group=risk") |> json_response(422) ==
              %{"errors" => %{"group" => ["is unknown: this request takes no parameters"]}}
   end
 
@@ -219,11 +217,10 @@ defmodule PortfolixirWeb.Api.V1.DashboardControllerTest do
   # - The list takes no parameter.
   test "the list is the menu: the template alone on a fresh instance, else the stored ones first",
        %{conn: conn} do
-    %{"data" => fresh} = conn |> authed() |> get("/api/v1/dashboards") |> json_response(200)
+    %{"data" => fresh} = conn |> api_conn() |> get("/api/v1/dashboards") |> json_response(200)
 
-    # The starter „Überblick“ in the menu; the other starters (Sprint 32 W2)
-    # have no address until the boot stores them, and the themes (Sprint 32
-    # S5) never are.
+    # The starter „Überblick“ in the menu; the other starters have no address
+    # until the boot stores them, and the themes never are.
     assert [overview | others] = fresh
 
     assert Enum.map(others, &{&1["key"], &1["group"], &1["in_menu"]}) == [
@@ -231,9 +228,7 @@ defmodule PortfolixirWeb.Api.V1.DashboardControllerTest do
              {"allocation_targets", "starter", false},
              {"snapshots", "starter", false},
              {"risk", "starter", false},
-             # Sprint 42 T3: the tab „Steuern“, after „Risiko“.
              {"taxes", "starter", false},
-             # Sprint 42 P2: the tab „Prognosen“, after „Steuern“.
              {"predictions", "starter", false},
              {"krypto_lover", "theme", false},
              {"pullbacks", "theme", false}
@@ -258,11 +253,13 @@ defmodule PortfolixirWeb.Api.V1.DashboardControllerTest do
     assert Dashboards.list_dashboards() == []
     assert entries() == []
 
-    second = create!("Zweites", [due(1, 1)])
-    first = create!("Erstes")
-    {:ok, second} = Dashboards.reposition_dashboard(Actor.owner_ui(), second.id, 3)
+    second = dashboard!("Zweites", [item("due", "S", 1, 1)])
+    first = dashboard!("Erstes", [])
 
-    %{"data" => listed} = conn |> authed() |> get("/api/v1/dashboards") |> json_response(200)
+    {:ok, second} =
+      Dashboards.update_dashboard(Actor.owner_ui(), second.id, %{"position" => 3})
+
+    %{"data" => listed} = conn |> api_conn() |> get("/api/v1/dashboards") |> json_response(200)
 
     assert [one, two, template | _themes] = listed
     assert {one["id"], two["id"]} == {first.id, second.id}
@@ -286,7 +283,7 @@ defmodule PortfolixirWeb.Api.V1.DashboardControllerTest do
     assert template["type"] == "template"
     assert template["in_menu"] == false
 
-    assert conn |> authed() |> get("/api/v1/dashboards?type=template") |> json_response(422) ==
+    assert conn |> api_conn() |> get("/api/v1/dashboards?type=template") |> json_response(422) ==
              %{"errors" => %{"type" => ["is unknown: this request takes no parameters"]}}
   end
 
@@ -300,28 +297,19 @@ defmodule PortfolixirWeb.Api.V1.DashboardControllerTest do
   #   layout, each item its kind, size, col, row, settings, its title and
   #   its source (the registry's routes, function and note).
   # - GET /api/v1/dashboards/template:overview answers the template the same
-  #   way, type template, read_only, its layout the one in code.
+  #   way, type template, read_only, with its group, whether it asks for a
+  #   scope and its line, its layout the one in code.
   # - An unknown id, a template key that names none, and an id that is
   #   neither answer 404; a template key that names none names the keys
   #   offered, as POST's 422 does (Sprint 31 closing act, A4); a parameter
   #   answers 422 naming it.
   test "one dashboard or one template, each item with its source", %{conn: conn} do
-    {:ok, view} = Buckets.create_view(Actor.owner_ui(), %{name: "Synthetic short term"})
-
-    stored =
-      create!("Kurzfristig", [
-        Map.put(due(1, 1), "settings", %{}),
-        %{
-          "kind" => "movers",
-          "size" => "L",
-          "col" => 1,
-          "row" => 3,
-          "settings" => %{"view_id" => view.id, "period" => "1w"}
-        }
-      ])
+    view = view!("Synthetic short term", :all)
+    movers = item("movers", "L", 1, 3, %{"view_id" => view.id, "period" => "1w"})
+    stored = dashboard!("Kurzfristig", [item("due", "S", 1, 1), movers])
 
     %{"data" => data} =
-      conn |> authed() |> get("/api/v1/dashboards/#{stored.id}") |> json_response(200)
+      conn |> api_conn() |> get("/api/v1/dashboards/#{stored.id}") |> json_response(200)
 
     assert data["type"] == "dashboard"
     assert data["name"] == "Kurzfristig"
@@ -329,31 +317,33 @@ defmodule PortfolixirWeb.Api.V1.DashboardControllerTest do
 
     assert [due_item, movers_item] = data["layout"]
 
-    assert movers_item == %{
-             "kind" => "movers",
-             "size" => "L",
-             "col" => 1,
-             "row" => 3,
-             "settings" => %{"view_id" => view.id, "period" => "1w"},
-             "title" => "Tops and flops",
-             "source" => %{
-               "routes" => ["GET /api/v1/movers", "GET /api/v1/views/:view_id/movers"],
-               "function" => "Portfolixir.Portfolios.Performance.Movers.read/3",
-               "note" => nil
-             }
-           }
+    assert movers_item ==
+             Map.merge(movers, %{
+               "title" => "Tops and flops",
+               "source" => %{
+                 "routes" => ["GET /api/v1/movers", "GET /api/v1/views/:view_id/movers"],
+                 "function" => "Portfolixir.Portfolios.Performance.Movers.read/3",
+                 "note" => nil
+               }
+             })
 
     assert due_item["source"]["routes"] == ["GET /api/v1/events/upcoming"]
 
     %{"data" => template} =
-      conn |> authed() |> get("/api/v1/dashboards/template:overview") |> json_response(200)
+      conn |> api_conn() |> get("/api/v1/dashboards/template:overview") |> json_response(200)
 
     {:ok, overview} = Templates.fetch("overview")
 
-    assert template["type"] == "template"
-    assert template["key"] == "overview"
-    assert template["read_only"] == true
-    assert template["id"] == nil
+    assert Map.take(template, ~w(type id key read_only group starter asks_scope subtitle)) == %{
+             "type" => "template",
+             "id" => nil,
+             "key" => "overview",
+             "read_only" => true,
+             "group" => "starter",
+             "starter" => true,
+             "asks_scope" => false,
+             "subtitle" => "as today's start page"
+           }
 
     assert Enum.map(template["layout"], &Map.take(&1, ~w(kind size col row settings))) ==
              overview.layout
@@ -361,7 +351,7 @@ defmodule PortfolixirWeb.Api.V1.DashboardControllerTest do
     assert Enum.all?(template["layout"], &match?(%{"source" => %{"routes" => [_ | _]}}, &1))
 
     for path <- ["/api/v1/dashboards/template:nope", "/api/v1/dashboards/template:"] do
-      assert conn |> authed() |> get(path) |> json_response(404) ==
+      assert conn |> api_conn() |> get(path) |> json_response(404) ==
                %{
                  "errors" => %{
                    "detail" =>
@@ -377,13 +367,13 @@ defmodule PortfolixirWeb.Api.V1.DashboardControllerTest do
           "/api/v1/dashboards/0",
           "/api/v1/dashboards/99999999999999999999"
         ] do
-      assert conn |> authed() |> get(path) |> json_response(404) ==
+      assert conn |> api_conn() |> get(path) |> json_response(404) ==
                %{"errors" => %{"detail" => "not found"}},
              path
     end
 
     assert conn
-           |> authed()
+           |> api_conn()
            |> get("/api/v1/dashboards/#{stored.id}?projection=full")
            |> json_response(422) ==
              %{"errors" => %{"projection" => ["is unknown: this request takes no parameters"]}}
@@ -402,58 +392,38 @@ defmodule PortfolixirWeb.Api.V1.DashboardControllerTest do
   #   GET answers it, its layout normalized, at the end of the menu,
   #   lock_version 1; one journal entry, a create under the token's actor.
   # - POST {"dashboard": {template, name?}} copies the template's layout,
-  #   under the name given or the template's title; the template stays as
-  #   shipped.
+  #   under the name given or the template's title.
   test "a create and a template's copy, journaled under the token", %{conn: conn} do
-    body = %{
-      "dashboard" => %{
-        "name" => "Kurzfristig",
-        "layout" => [
-          %{"kind" => "movers", "size" => "L", "col" => 1, "row" => 1},
-          %{"kind" => "performance", "size" => "S", "col" => 7, "row" => 1}
-        ]
-      }
-    }
+    create = fn fields ->
+      send_dashboard(conn, :post, "/api/v1/dashboards", fields, 201)["data"]
+    end
 
-    %{"data" => created} =
-      conn |> authed() |> post("/api/v1/dashboards", body) |> json_response(201)
+    unset = &Map.delete(&1, "settings")
+    sent = [unset.(item("movers", "L", 1, 1)), unset.(item("performance", "S", 7, 1))]
 
-    assert created["type"] == "dashboard"
-    assert created["name"] == "Kurzfristig"
-    assert created["position"] == 1
-    assert created["lock_version"] == 1
+    created = create.(%{"name" => "Kurzfristig", "layout" => sent})
+
+    assert Map.take(created, ~w(type name position lock_version)) == %{
+             "type" => "dashboard",
+             "name" => "Kurzfristig",
+             "position" => 1,
+             "lock_version" => 1
+           }
+
     assert Enum.map(created["layout"], & &1["settings"]) == [%{}, %{}]
     assert Enum.map(created["layout"], & &1["title"]) == ["Tops and flops", "Performance"]
 
-    assert [entry] = entries()
-    assert entry.operation == :create
-    assert entry.actor_type == :api_token_rw
+    assert [%{operation: :create, actor_type: :api_token_rw} = entry] = entries()
     assert entry.resource_id == to_string(created["id"])
 
-    %{"data" => copied} =
-      conn
-      |> authed()
-      |> post("/api/v1/dashboards", %{"dashboard" => %{"template" => "overview"}})
-      |> json_response(201)
-
     {:ok, overview} = Templates.fetch("overview")
-    assert copied["name"] == "Overview"
-    assert copied["position"] == 2
+    copied = create.(%{"template" => "overview"})
+    assert {copied["name"], copied["position"]} == {"Overview", 2}
+    assert Enum.map(copied["layout"], &Map.drop(&1, ~w(title source))) == overview.layout
 
-    assert Enum.map(copied["layout"], &Map.take(&1, ~w(kind size col row settings))) ==
-             overview.layout
-
-    %{"data" => named} =
-      conn
-      |> authed()
-      |> post("/api/v1/dashboards", %{
-        "dashboard" => %{"template" => "overview", "name" => "Mein Überblick"}
-      })
-      |> json_response(201)
-
+    named = create.(%{"template" => "overview", "name" => "Mein Überblick"})
     assert named["name"] == "Mein Überblick"
     assert length(entries()) == 3
-    assert Templates.fetch("overview") == {:ok, overview}
   end
 
   # User story (ADR-0062 §2, §8):
@@ -464,101 +434,58 @@ defmodule PortfolixirWeb.Api.V1.DashboardControllerTest do
   #
   # Acceptance criteria:
   # - A layout refused answers 422 with errors.layout (the message) and
-  #   errors.layout_item {index, field, reason} (other for an overlap):
-  #   an unknown kind, a size the kind lacks, a position off the grid, an
-  #   overlap, a view that does not exist, a view on a kind that takes
-  #   none (no_view), a pin on a kind without a period, a period the kind
-  #   does not take, a key an item does not take (a route among them: a
-  #   layout cannot name what a widget reads), 41 items, a layout that is
-  #   not a list.
-  # - A name of 61 characters, with a control character, or blank answers
-  #   422 naming name.
+  #   errors.layout_item {index, field, reason}, with other for an overlap;
+  #   index and field are null where the layout itself is refused.
+  # - A bad name answers 422 naming name.
   # - A key the create does not take, inside the wrapper or beside it,
-  #   answers 422 naming it; a template beside a layout names the layout;
-  #   an unknown template answers 422 naming template; a wrapper that is no
-  #   object answers 422.
+  #   answers 422 naming it and the keys it takes; an unknown template names
+  #   the ones offered; a wrapper that is no object answers 422.
   # - Nothing is written on any refusal.
   test "a refused create names the first bad item and writes nothing", %{conn: conn} do
-    movers = %{"kind" => "movers", "size" => "L", "col" => 1, "row" => 1}
-
-    refusals = [
-      {[Map.put(movers, "kind", "ticker_tape")],
-       %{"index" => 0, "field" => "kind", "reason" => "unknown_kind"}},
-      {[Map.put(movers, "size", "XL")],
-       %{"index" => 0, "field" => "size", "reason" => "unsupported_size"}},
-      {[Map.put(movers, "col", 8)], %{"index" => 0, "field" => "col", "reason" => "off_grid"}},
-      {[movers, Map.put(movers, "col", 4)],
-       %{"index" => 1, "field" => "col", "reason" => "overlap", "other" => 0}},
-      {[Map.put(movers, "settings", %{"view_id" => 987_654_321})],
-       %{"index" => 0, "field" => "settings.view_id", "reason" => "unknown_view"}},
-      {[due(1, 1), Map.put(due(4, 1), "settings", %{"view_id" => 1})],
-       %{"index" => 1, "field" => "settings.view_id", "reason" => "no_view"}},
-      {[Map.put(due(1, 1), "settings", %{"period" => "1y"})],
-       %{"index" => 0, "field" => "settings.period", "reason" => "no_period"}},
-      {[Map.put(movers, "settings", %{"period" => "6y"})],
-       %{"index" => 0, "field" => "settings.period", "reason" => "unsupported_period"}},
-      # source is read-only and ignored on write (C3), so route stands for
-      # the key that names what a widget reads.
-      {[Map.put(movers, "route", "GET /api/v1/journal")],
-       %{"index" => 0, "field" => "route", "reason" => "unknown_key"}},
-      {[Map.put(movers, "settings", %{"route" => "/api/v1/journal"})],
-       %{"index" => 0, "field" => "settings.route", "reason" => "unknown_setting"}},
-      {for(row <- 1..41, do: due(1, row)),
-       %{"index" => 40, "field" => nil, "reason" => "too_many_items"}},
-      {%{"0" => movers}, %{"index" => nil, "field" => nil, "reason" => "not_a_list"}}
-    ]
-
-    for {layout, item} <- refusals do
-      %{"errors" => errors} =
-        conn
-        |> authed()
-        |> post("/api/v1/dashboards", %{"dashboard" => %{"name" => "N", "layout" => layout}})
-        |> json_response(422)
-
-      assert errors["layout_item"] == item, inspect(item)
-      assert [message] = errors["layout"]
-      assert is_binary(message)
+    refused = fn fields ->
+      send_dashboard(conn, :post, "/api/v1/dashboards", fields, 422)["errors"]
     end
 
-    for name <- [String.duplicate("x", 61), "Zwei\nZeilen", "   "] do
-      %{"errors" => errors} =
-        conn
-        |> authed()
-        |> post("/api/v1/dashboards", %{"dashboard" => %{"name" => name}})
-        |> json_response(422)
+    due = item("due", "S", 1, 1)
 
-      assert Map.keys(errors) == ["name"], inspect(name)
-    end
-
-    for {body, field, message} <- [
-          {%{"dashboard" => %{"name" => "N", "position" => 3}}, "position",
-           "is unknown: dashboard takes only name, layout, view_id"},
-          {%{"dashboard" => %{"name" => "N"}, "name" => "N"}, "name",
-           "is unknown: this write takes its fields under dashboard"},
-          {%{"dashboard" => %{"template" => "overview", "layout" => []}}, "layout",
-           "is unknown: dashboard takes only template, name, view_id"}
+    for {layout, item, message} <- [
+          {[due, item("due", "S", 11, 1)],
+           %{"index" => 1, "field" => "col", "reason" => "off_grid"}, "is off the grid"},
+          {[due, due], %{"index" => 1, "field" => "col", "reason" => "overlap", "other" => 0},
+           "overlaps another widget"},
+          {%{"0" => due}, %{"index" => nil, "field" => nil, "reason" => "not_a_list"},
+           "must be a list of widgets"}
         ] do
-      assert conn |> authed() |> post("/api/v1/dashboards", body) |> json_response(422) ==
-               %{"errors" => %{field => [message]}},
-             inspect(body)
+      assert refused.(%{"name" => "N", "layout" => layout}) ==
+               %{"layout" => [message], "layout_item" => item}
     end
+
+    offered =
+      "overview, holdings, allocation_targets, snapshots, risk, taxes, predictions, " <>
+        "krypto_lover, pullbacks"
+
+    for {fields, errors} <- [
+          {%{"name" => String.duplicate("x", 61)},
+           %{"name" => ["should be at most 60 character(s)"]}},
+          {%{"name" => "N", "position" => 3},
+           %{"position" => ["is unknown: dashboard takes only name, layout, view_id"]}},
+          {%{"template" => "overview", "layout" => []},
+           %{"layout" => ["is unknown: dashboard takes only template, name, view_id"]}},
+          {%{"template" => "income"},
+           %{"template" => ["names no template; offered: " <> offered]}},
+          {"Kurzfristig", %{"dashboard" => ["must be an object"]}}
+        ],
+        do: assert(refused.(fields) == errors)
 
     assert conn
-           |> authed()
-           |> post("/api/v1/dashboards", %{"dashboard" => %{"template" => "income"}})
+           |> api_conn()
+           |> post("/api/v1/dashboards", %{"dashboard" => %{"name" => "N"}, "name" => "N"})
            |> json_response(422) ==
              %{
                "errors" => %{
-                 "template" => [
-                   "names no template; offered: overview, holdings, allocation_targets, snapshots, risk, taxes, predictions, krypto_lover, pullbacks"
-                 ]
+                 "name" => ["is unknown: this write takes its fields under dashboard"]
                }
              }
-
-    assert conn
-           |> authed()
-           |> post("/api/v1/dashboards", %{"dashboard" => "Kurzfristig"})
-           |> json_response(422) == %{"errors" => %{"dashboard" => ["must be an object"]}}
 
     assert Dashboards.list_dashboards() == []
     assert entries() == []
@@ -570,27 +497,17 @@ defmodule PortfolixirWeb.Api.V1.DashboardControllerTest do
   # so that an agent cannot grow the menu without bound.
   #
   # Acceptance criteria:
-  # - With 50 stored, a create and a template's copy answer 422 with
-  #   errors.code too_many_dashboards and a detail naming 50; nothing is
-  #   written.
+  # - With 50 stored, a create answers 422 with errors.code
+  #   too_many_dashboards and a detail naming 50.
   test "the 51st dashboard is refused", %{conn: conn} do
-    for n <- 1..50, do: create!("D#{n}")
-    journaled = length(entries())
+    fill_menu!(50)
 
-    for body <- [%{"name" => "Zu viel"}, %{"template" => "overview"}] do
-      assert conn
-             |> authed()
-             |> post("/api/v1/dashboards", %{"dashboard" => body})
-             |> json_response(422) == %{
-               "errors" => %{
-                 "code" => "too_many_dashboards",
-                 "detail" => "at most 50 dashboards are stored: delete one before adding another"
-               }
+    assert send_dashboard(conn, :post, "/api/v1/dashboards", %{"name" => "Zu viel"}, 422) == %{
+             "errors" => %{
+               "code" => "too_many_dashboards",
+               "detail" => "at most 50 dashboards are stored: delete one before adding another"
              }
-    end
-
-    assert length(Dashboards.list_dashboards()) == 50
-    assert length(entries()) == journaled
+           }
   end
 
   # User story (ADR-0062 §2, §8):
@@ -610,73 +527,103 @@ defmodule PortfolixirWeb.Api.V1.DashboardControllerTest do
   test "a replace with lock_version; a stale one answers 409 with the stored dashboard", %{
     conn: conn
   } do
-    stored = create!("Kurzfristig", [due(1, 1)])
+    stored = dashboard!("Kurzfristig", [item("due", "S", 1, 1)])
     path = "/api/v1/dashboards/#{stored.id}"
+    layout = [item("movers", "S", 1, 1)]
 
     replace = fn lock_version ->
-      %{
-        "dashboard" => %{
-          "name" => "Bewegungen",
-          "layout" => [%{"kind" => "movers", "size" => "S", "col" => 1, "row" => 1}],
-          "lock_version" => lock_version
-        }
-      }
+      %{"name" => "Bewegungen", "layout" => layout, "lock_version" => lock_version}
     end
 
-    %{"data" => replaced} = conn |> authed() |> put(path, replace.(1)) |> json_response(200)
-    assert replaced["name"] == "Bewegungen"
-    assert replaced["lock_version"] == 2
+    %{"data" => replaced} = send_dashboard(conn, :put, path, replace.(1), 200)
+    assert {replaced["name"], replaced["lock_version"]} == {"Bewegungen", 2}
     assert [%{"kind" => "movers"}] = replaced["layout"]
     journaled = length(entries())
 
-    %{"errors" => errors} = conn |> authed() |> put(path, replace.(1)) |> json_response(409)
+    %{"errors" => errors} = send_dashboard(conn, :put, path, replace.(1), 409)
     assert errors["code"] == "stale"
     assert errors["detail"] =~ "lock_version 2"
 
-    %{"data" => as_read} = conn |> authed() |> get(path) |> json_response(200)
+    %{"data" => as_read} = conn |> api_conn() |> get(path) |> json_response(200)
     assert errors["stored"] == as_read
-    assert length(entries()) == journaled
 
-    assert %{"errors" => %{"lock_version" => [_]}} =
-             conn
-             |> authed()
-             |> put(path, %{"dashboard" => %{"name" => "N", "layout" => []}})
-             |> json_response(422)
-
-    for bad <- ["2", 0, 2.5] do
+    for refused <- [Map.delete(replace.(2), "lock_version"), replace.("2")] do
       assert %{"errors" => %{"lock_version" => [_]}} =
-               conn |> authed() |> put(path, replace.(bad)) |> json_response(422),
-             inspect(bad)
+               send_dashboard(conn, :put, path, refused, 422),
+             inspect(refused)
     end
 
-    assert %{"errors" => %{"layout_item" => %{"reason" => "unknown_kind"}}} =
-             conn
-             |> authed()
-             |> put(path, %{
-               "dashboard" => %{
-                 "name" => "N",
-                 "layout" => [%{"kind" => "x", "size" => "S", "col" => 1, "row" => 1}],
-                 "lock_version" => 2
-               }
-             })
-             |> json_response(422)
+    bad_item = %{replace.(2) | "layout" => [item("nope", "S", 1, 1)]}
 
-    assert conn
-           |> authed()
-           |> put("/api/v1/dashboards/#{stored.id + 1_000}", replace.(1))
-           |> json_response(404) == %{"errors" => %{"detail" => "not found"}}
+    assert %{"errors" => %{"layout_item" => %{"index" => 0, "reason" => "unknown_kind"}}} =
+             send_dashboard(conn, :put, path, bad_item, 422)
+
+    elsewhere = &"/api/v1/dashboards/#{&1}"
+
+    assert send_dashboard(conn, :put, elsewhere.(stored.id + 1_000), replace.(1), 404) ==
+             %{"errors" => %{"detail" => "not found"}}
 
     assert %{"errors" => %{"id" => [read_only]}} =
-             conn
-             |> authed()
-             |> put("/api/v1/dashboards/template:overview", replace.(1))
-             |> json_response(422)
+             send_dashboard(conn, :put, elsewhere.("template:overview"), replace.(1), 422)
 
     assert read_only =~ "template"
     assert length(entries()) == journaled
   end
 
-  # User story (ADR-0062 §2, §8, §11; Sprint 31 closing act, C3 and A2):
+  # User story (ADR-0062's amendment of 2026-11-25, point 2; I58):
+  # As the agent the operator runs,
+  # I want to ask the server to make room for the item I changed,
+  # so that I can resize or move one widget without placing every other
+  # one myself, and still never have a layout rearranged I did not ask for.
+  #
+  # Acceptance criteria:
+  # - With `arrange: "push"` and `arranged_index: 0`, the item sent at index 0
+  #   keeps the place it was given, what it covers moves on to the next free
+  #   place after its own in reading order, then every gap closes; the answer
+  #   and the stored layout are that arrangement.
+  # - Asked for wrongly, it answers 422 naming the field, and nothing is
+  #   written.
+  test "arrange: push makes room for the changed item", %{conn: conn} do
+    [snapshots, movers, crashes] =
+      before = [
+        item("snapshots", "S", 1, 1),
+        item("movers", "L", 1, 3),
+        item("crashes", "L", 7, 3)
+      ]
+
+    stored = dashboard!("Arranged", before)
+    # Snapshots widened to M and moved down onto Tops und Flops.
+    widened = %{snapshots | "size" => "M", "row" => 3}
+
+    arrange = fn index, status ->
+      send_dashboard(
+        conn,
+        :put,
+        "/api/v1/dashboards/#{stored.id}",
+        %{
+          "name" => stored.name,
+          "layout" => [widened, movers, crashes],
+          "lock_version" => 1,
+          "arrange" => "push",
+          "arranged_index" => index
+        },
+        status
+      )
+    end
+
+    assert %{"errors" => %{"arranged_index" => [_]}} = arrange.(3, 422)
+    assert Dashboards.get_dashboard(stored.id) == stored
+
+    # Tops und Flops moves on to column 7 of row 3, and Crashes, whose place
+    # that is, under Snapshots; then Tops und Flops floats to row 1.
+    arranged = [widened, item("movers", "L", 7, 1), item("crashes", "L", 1, 5)]
+
+    assert %{"data" => %{"layout" => answered, "lock_version" => 2}} = arrange.(0, 200)
+    assert Enum.map(answered, &Map.drop(&1, ~w(title source))) == arranged
+    assert Dashboards.get_dashboard(stored.id).layout == arranged
+  end
+
+  # User story (ADR-0062 §2, §8, §11):
   # As the agent the operator runs,
   # I want to send a layout back as GET, a 409's errors.stored or a
   # template's read answered it, with only my change made,
@@ -692,19 +639,13 @@ defmodule PortfolixirWeb.Api.V1.DashboardControllerTest do
   # - A template's layout as read creates a dashboard (201).
   test "a layout as read is written back as read; title and source are ignored", %{conn: conn} do
     stored =
-      create!("Kurzfristig", [
-        %{
-          "kind" => "movers",
-          "size" => "L",
-          "col" => 1,
-          "row" => 1,
-          "settings" => %{"period" => "1w"}
-        },
-        due(7, 1)
+      dashboard!("Kurzfristig", [
+        item("movers", "L", 1, 1, %{"period" => "1w"}),
+        item("due", "S", 7, 1)
       ])
 
     path = "/api/v1/dashboards/#{stored.id}"
-    %{"data" => read} = conn |> authed() |> get(path) |> json_response(200)
+    %{"data" => read} = conn |> api_conn() |> get(path) |> json_response(200)
     assert Enum.all?(read["layout"], &(Map.has_key?(&1, "title") and Map.has_key?(&1, "source")))
 
     moved =
@@ -715,18 +656,12 @@ defmodule PortfolixirWeb.Api.V1.DashboardControllerTest do
         &Map.merge(&1, %{"title" => "X", "source" => %{"routes" => ["GET /x"]}})
       )
 
-    put_back = fn layout, lock_version ->
-      %{
-        "dashboard" => %{
-          "name" => read["name"],
-          "layout" => layout,
-          "lock_version" => lock_version
-        }
-      }
+    put_back = fn layout, lock_version, status ->
+      fields = %{"name" => read["name"], "layout" => layout, "lock_version" => lock_version}
+      send_dashboard(conn, :put, path, fields, status)
     end
 
-    %{"data" => written} =
-      conn |> authed() |> put(path, put_back.(moved, read["lock_version"])) |> json_response(200)
+    %{"data" => written} = put_back.(moved, read["lock_version"], 200)
 
     {:ok, due_kind} = Widgets.fetch("due")
     assert [%{"row" => 2}, %{"row" => 2, "title" => "Due"} = due_item] = written["layout"]
@@ -735,33 +670,26 @@ defmodule PortfolixirWeb.Api.V1.DashboardControllerTest do
     assert Enum.map(Dashboards.get_dashboard(stored.id).layout, &Map.keys/1) ==
              List.duplicate(~w(col kind row settings size), 2)
 
-    %{"errors" => errors} =
-      conn |> authed() |> put(path, put_back.(moved, read["lock_version"])) |> json_response(409)
+    %{"errors" => errors} = put_back.(moved, read["lock_version"], 409)
 
     assert errors["detail"] =~ "title and source are read-only and ignored on write"
     rebuilt = List.update_at(errors["stored"]["layout"], 0, &Map.put(&1, "row", 3))
 
     assert %{"data" => %{"lock_version" => 3, "layout" => [%{"row" => 3}, _]}} =
-             conn
-             |> authed()
-             |> put(path, put_back.(rebuilt, errors["stored"]["lock_version"]))
-             |> json_response(200)
+             put_back.(rebuilt, errors["stored"]["lock_version"], 200)
 
     %{"data" => template} =
-      conn |> authed() |> get("/api/v1/dashboards/template:overview") |> json_response(200)
+      conn |> api_conn() |> get("/api/v1/dashboards/template:overview") |> json_response(200)
+
+    copy = %{"name" => "Kopie", "layout" => template["layout"]}
 
     assert %{"data" => %{"layout" => copied}} =
-             conn
-             |> authed()
-             |> post("/api/v1/dashboards", %{
-               "dashboard" => %{"name" => "Kopie", "layout" => template["layout"]}
-             })
-             |> json_response(201)
+             send_dashboard(conn, :post, "/api/v1/dashboards", copy, 201)
 
     assert copied == template["layout"]
   end
 
-  # User story (ADR-0062 §8; the orchestrator's decision for D2):
+  # User story (ADR-0062 §8):
   # As the agent the operator runs,
   # I want to rename a dashboard or move it in the menu, and to send the
   # lock_version I read when my rename must not land on a save I have not
@@ -770,65 +698,100 @@ defmodule PortfolixirWeb.Api.V1.DashboardControllerTest do
   #
   # Acceptance criteria:
   # - PATCH {"dashboard": {name?, position?, lock_version?}} renames and/or
-  #   moves in one journaled write, answering the dashboard.
-  # - With a stale lock_version it answers 409 with the stored dashboard,
-  #   writing nothing; without one it applies.
-  # - Neither name nor position, a field it does not take, a position that
-  #   is no whole number, an unknown id and a template are refused.
+  #   moves, answering the dashboard.
+  # - With a stale lock_version it answers 409 with the stored dashboard;
+  #   without one it applies.
+  # - None of its fields, one it does not take, a value it refuses, an unknown
+  #   id and a template are refused, and nothing is written.
   test "a rename and a reposition, with an optional lock_version", %{conn: conn} do
-    stored = create!("Erstes")
+    stored = dashboard!("Erstes", [])
     path = "/api/v1/dashboards/#{stored.id}"
+    change = &send_dashboard(conn, :patch, path, &1, &2)
 
     %{"data" => both} =
-      conn
-      |> authed()
-      |> patch(path, %{"dashboard" => %{"name" => "Kurz", "position" => 4, "lock_version" => 1}})
-      |> json_response(200)
+      change.(%{"name" => "Kurz", "position" => 4, "lock_version" => 1}, 200)
 
     assert {both["name"], both["position"], both["lock_version"]} == {"Kurz", 4, 2}
+
+    %{"errors" => errors} = change.(%{"name" => "Verloren", "lock_version" => 1}, 409)
+    assert errors["code"] == "stale"
+    assert errors["stored"] == both
+
+    %{"data" => renamed} = change.(%{"name" => "Lang"}, 200)
+    assert {renamed["name"], renamed["position"], renamed["lock_version"]} == {"Lang", 4, 3}
     journaled = length(entries())
 
-    %{"errors" => errors} =
-      conn
-      |> authed()
-      |> patch(path, %{"dashboard" => %{"name" => "Verloren", "lock_version" => 1}})
-      |> json_response(409)
+    for {fields, named} <- [
+          {%{"lock_version" => 3}, ["name", "position", "view_id"]},
+          {%{"name" => "N", "layout" => []}, ["layout"]},
+          {%{"position" => "2"}, ["position"]},
+          {%{"name" => "N", "lock_version" => "3"}, ["lock_version"]}
+        ],
+        do: assert(Map.keys(change.(fields, 422)["errors"]) == named)
 
-    assert errors["code"] == "stale"
-    assert errors["stored"]["name"] == "Kurz"
-    assert errors["stored"]["lock_version"] == 2
-    assert length(entries()) == journaled
+    elsewhere = &"/api/v1/dashboards/#{&1}"
 
-    %{"data" => renamed} =
-      conn |> authed() |> patch(path, %{"dashboard" => %{"name" => "Lang"}}) |> json_response(200)
-
-    assert {renamed["name"], renamed["position"], renamed["lock_version"]} == {"Lang", 4, 3}
-
-    for {body, field} <- [
-          {%{"dashboard" => %{"lock_version" => 3}}, "name"},
-          {%{"dashboard" => %{"name" => "N", "layout" => []}}, "layout"},
-          {%{"dashboard" => %{"position" => "2"}}, "position"},
-          {%{"dashboard" => %{"position" => 0}}, "position"},
-          {%{"dashboard" => %{"name" => "N", "lock_version" => "3"}}, "lock_version"}
-        ] do
-      assert %{"errors" => %{^field => [_]}} =
-               conn |> authed() |> patch(path, body) |> json_response(422),
-             inspect(body)
-    end
-
-    assert conn
-           |> authed()
-           |> patch("/api/v1/dashboards/#{stored.id + 1_000}", %{"dashboard" => %{"name" => "N"}})
-           |> json_response(404) == %{"errors" => %{"detail" => "not found"}}
+    assert send_dashboard(conn, :patch, elsewhere.(stored.id + 1_000), %{"name" => "N"}, 404) ==
+             %{"errors" => %{"detail" => "not found"}}
 
     assert %{"errors" => %{"id" => [_]}} =
-             conn
-             |> authed()
-             |> patch("/api/v1/dashboards/template:overview", %{"dashboard" => %{"name" => "N"}})
-             |> json_response(422)
+             send_dashboard(conn, :patch, elsewhere.("template:overview"), %{"name" => "N"}, 422)
 
     assert Dashboards.get_dashboard(stored.id).name == "Lang"
-    assert length(entries()) == journaled + 1
+    assert length(entries()) == journaled
+  end
+
+  # User story (ADR-0062's amendment of 2026-11-25, point 4; I61):
+  # As the agent composing a dashboard for one part of the operator's
+  # holdings,
+  # I want to give it a view of its own on create, on a template's copy and
+  # by PATCH, and to read it back with the template it came from,
+  # so that I compose what the operator's gallery composes.
+  #
+  # Acceptance criteria:
+  # - POST with `view_id` answers 201 with `view_id`, `view_dangling: false`
+  #   and `template_key: null`; a copy with `template` answers its key.
+  # - A `view_id` that names no view answers 422 on `view_id`; a
+  #   `template_key` sent answers 422 naming it (no write takes it).
+  # - PATCH with `view_id` alone changes it; `null` clears it.
+  # - After the view's delete, GET answers the stored id with
+  #   `view_dangling: true`; the list answers the same.
+  test "a dashboard's own view is written on create, copy and PATCH, and read back", %{
+    conn: conn
+  } do
+    [crypto, other] = for name <- ["Krypto", "Andere"], do: view!(name, :all).id
+    create = &send_dashboard(conn, :post, "/api/v1/dashboards", &1, &2)
+    scope = &Map.take(&1, ~w(view_id view_dangling template_key))
+    scoped = &%{"view_id" => &1, "view_dangling" => &2, "template_key" => nil}
+
+    %{"data" => created} =
+      create.(%{"name" => "Eigenes", "layout" => [], "view_id" => crypto}, 201)
+
+    assert scope.(created) == scoped.(crypto, false)
+
+    %{"data" => copied} = create.(%{"template" => "overview", "view_id" => crypto}, 201)
+    assert scope.(copied) == %{scoped.(crypto, false) | "template_key" => "overview"}
+
+    assert create.(%{"name" => "X", "view_id" => 999_999_999}, 422) ==
+             %{"errors" => %{"view_id" => ["names no view"]}}
+
+    for fields <- [%{"name" => "X"}, %{"template" => "overview"}] do
+      sent = Map.put(fields, "template_key", "overview")
+      assert %{"errors" => %{"template_key" => [_]}} = create.(sent, 422)
+    end
+
+    path = "/api/v1/dashboards/#{created["id"]}"
+    change = &send_dashboard(conn, :patch, path, %{"view_id" => &1}, 200)["data"]
+    assert scope.(change.(other)) == scoped.(other, false)
+
+    {:ok, _deleted} = Buckets.delete_view(Actor.owner_ui(), Buckets.get_view(other))
+
+    %{"data" => read} = conn |> api_conn() |> get(path) |> json_response(200)
+    %{"data" => listed} = conn |> api_conn() |> get("/api/v1/dashboards") |> json_response(200)
+    in_the_list = Enum.find(listed, &(&1["id"] == created["id"]))
+    for answer <- [read, in_the_list], do: assert(scope.(answer) == scoped.(other, true))
+
+    assert scope.(change.(nil)) == scoped.(nil, false)
   end
 
   # User story (ADR-0062 §2, §8):
@@ -844,10 +807,10 @@ defmodule PortfolixirWeb.Api.V1.DashboardControllerTest do
   # - An unknown id answers 404; a dry_run that is not a boolean, or another
   #   parameter, 422; a template 422 naming id.
   test "a delete and its dry run, which says a dashboard deletes nothing else", %{conn: conn} do
-    stored = create!("Weg")
+    stored = dashboard!("Weg", [])
     path = "/api/v1/dashboards/#{stored.id}"
 
-    assert conn |> authed() |> delete(path <> "?dry_run=true") |> json_response(200) == %{
+    assert conn |> api_conn() |> delete(path <> "?dry_run=true") |> json_response(200) == %{
              "data" => %{
                "dry_run" => true,
                "would_remove" => %{"dashboards" => %{"count" => 1, "ids" => [stored.id]}}
@@ -856,25 +819,25 @@ defmodule PortfolixirWeb.Api.V1.DashboardControllerTest do
 
     assert Dashboards.get_dashboard(stored.id)
 
-    assert conn |> authed() |> delete(path <> "?dry_run=maybe") |> json_response(422) ==
+    assert conn |> api_conn() |> delete(path <> "?dry_run=maybe") |> json_response(422) ==
              %{"errors" => %{"dry_run" => ["is invalid"]}}
 
-    assert conn |> authed() |> delete(path <> "?dryRun=true") |> json_response(422) ==
+    assert conn |> api_conn() |> delete(path <> "?dryRun=true") |> json_response(422) ==
              %{"errors" => %{"dryRun" => ["is unknown: this delete takes only dry_run"]}}
 
     assert %{"errors" => %{"id" => [_]}} =
              conn
-             |> authed()
+             |> api_conn()
              |> delete("/api/v1/dashboards/template:overview")
              |> json_response(422)
 
-    assert conn |> authed() |> delete(path) |> response(204) == ""
+    assert conn |> api_conn() |> delete(path) |> response(204) == ""
     assert Dashboards.get_dashboard(stored.id) == nil
     assert [_create, deleted] = entries()
     assert deleted.operation == :delete
 
     for dry_run <- ["", "?dry_run=true"] do
-      assert conn |> authed() |> delete(path <> dry_run) |> json_response(404) ==
+      assert conn |> api_conn() |> delete(path <> dry_run) |> json_response(404) ==
                %{"errors" => %{"detail" => "not found"}}
     end
   end
@@ -887,7 +850,7 @@ defmodule PortfolixirWeb.Api.V1.DashboardControllerTest do
   # Acceptance criteria:
   # - Each route without the token answers 401, and nothing is written.
   test "every route takes the bearer token", %{conn: conn} do
-    stored = create!("Geschützt")
+    stored = dashboard!("Geschützt", [])
 
     for {method, path} <- [
           {:get, "/api/v1/widgets"},
