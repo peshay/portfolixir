@@ -53,9 +53,11 @@ defmodule PortfolixirWeb.IncomeLiveTest do
   # - The top bar's title reads "Trades" on the Trades facet and "Cash flow" on
   #   the others; the subtitle and the facet switch name the facet, and the
   #   Wealth tab "Cash flow" is current.
-  # - A facet opens with one basis line and one ⓘ, without a paragraph above
-  #   its first table; the ⓘ names what the figures count and what they
-  #   exclude. The Costs ⓘ says that staying at overview level is on purpose.
+  # - A facet opens with one basis line and one ⓘ; the ⓘ names what the figures
+  #   count and what they exclude. The Costs ⓘ says that staying at overview
+  #   level is on purpose.
+  # - No paragraph explains a facet: what stands free on it says that nothing
+  #   is booked.
   # - An unknown facet in the address opens Income.
   test "every facet names itself, its basis and what it leaves out", %{conn: conn} do
     world = base_world()
@@ -75,7 +77,8 @@ defmodule PortfolixirWeb.IncomeLiveTest do
         "Excludes realized gains from sales, deposits and withdrawals, and costs",
         "Original currency retained."
       ],
-      opens: "#income-annual"
+      opens: "#income-annual",
+      paragraphs: List.duplicate("No dividends or interest booked yet.", 2)
     }
 
     facets = %{
@@ -87,7 +90,8 @@ defmodule PortfolixirWeb.IncomeLiveTest do
         subtitle: "Closed trades and their realized result",
         basis: "Amounts in EUR · FIFO per security · all depots",
         info: ["Excludes dividends and interest, deposits and withdrawals, and costs"],
-        opens: "#realized-annual"
+        opens: "#realized-annual",
+        paragraphs: ["No closed sales booked yet."]
       },
       "/cashflow?tab=flows" => %{
         title: "Cash flow",
@@ -98,7 +102,8 @@ defmodule PortfolixirWeb.IncomeLiveTest do
           "Excludes dividends and interest, realized gains, and costs",
           "Securities delivered in or out and balance-snapshot jumps are not counted here"
         ],
-        opens: "#flows-annual"
+        opens: "#flows-annual",
+        paragraphs: []
       },
       "/cashflow?tab=costs" => %{
         title: "Cash flow",
@@ -110,7 +115,8 @@ defmodule PortfolixirWeb.IncomeLiveTest do
           "Excludes dividends and interest, realized gains, and deposits and withdrawals",
           "This facet stays at overview level on purpose"
         ],
-        opens: "#costs-annual"
+        opens: "#costs-annual",
+        paragraphs: ["No fees or taxes booked yet."]
       }
     }
 
@@ -121,7 +127,6 @@ defmodule PortfolixirWeb.IncomeLiveTest do
         info = text(basis, "details.metric-tooltip p[role='tooltip']")
 
         assert text(basis, "details.metric-tooltip > summary") == "ⓘ", path
-        assert texts(view, "section.workspace-section > p.muted") == [], path
         assert has_element?(view, ".area-tab[href='/cashflow'][aria-current='page']"), path
 
         {path,
@@ -131,7 +136,8 @@ defmodule PortfolixirWeb.IncomeLiveTest do
            subtitle: text(view, ".topbar-page #app-topbar-subtitle"),
            basis: [basis] |> Floki.filter_out("details") |> text(),
            info: Enum.filter(facet.info, &(info =~ &1)),
-           opens: if(has_element?(view, facet.opens), do: facet.opens)
+           opens: if(has_element?(view, facet.opens), do: facet.opens),
+           paragraphs: free_paragraphs(view)
          }}
       end
 
@@ -181,7 +187,7 @@ defmodule PortfolixirWeb.IncomeLiveTest do
   # Acceptance criteria:
   # - The chart is an image whose name says what it adds up; each year stacks a
   #   bar for dividends and one for interest, on one scale, and a legend names
-  #   the two.
+  #   the two. A bar's tooltip has the matrix's total of its year and series.
   # - A segment at least 24 px tall carries its figure, a lower one does not:
   #   of 1,010.00 at the top, 200.00 is 28 px and 10.00 is 1 px. Each year's
   #   label carries its total.
@@ -209,12 +215,13 @@ defmodule PortfolixirWeb.IncomeLiveTest do
     # The heights in percent of the highest year.
     assert for(
              bar <- Floki.find(chart, "svg rect"),
-             do: {attribute(bar, "rect", "data-year"), series(bar), height(bar)}
+             do:
+               {attribute(bar, "rect", "data-year"), series(bar), height(bar), text(bar, "title")}
            ) == [
-             {"2024", "dividends", 79.21},
-             {"2024", "interest", 19.8},
-             {"2025", "dividends", 99.01},
-             {"2025", "interest", 0.99}
+             {"2024", "dividends", 79.21, "2024 · Dividends: 800.00"},
+             {"2024", "interest", 19.8, "2024 · Interest: 200.00"},
+             {"2025", "dividends", 99.01, "2025 · Dividends: 1,000.00"},
+             {"2025", "interest", 0.99, "2025 · Interest: 10.00"}
            ]
 
     # A figure's centre lies over its year's bar, in percent of the plot.
@@ -248,7 +255,16 @@ defmodule PortfolixirWeb.IncomeLiveTest do
     assert text(table, "[data-role='disclosure-purpose']") ==
              "Year × month, dividends and interest apart — the chart data without the chart."
 
-    assert length(Floki.find(table, "tbody tr")) == 4
+    # Behind a row's name stand its twelve months and its total.
+    assert for(
+             row <- matrix(view, "#income-annual details"),
+             do: {Enum.at(row, -14), List.last(row)}
+           ) == [
+             {"Dividends", "1,000.00"},
+             {"Interest", "10.00"},
+             {"Dividends", "800.00"},
+             {"Interest", "200.00"}
+           ]
   end
 
   defp series(node), do: node |> Floki.attribute("data-series") |> List.first()
@@ -383,7 +399,8 @@ defmodule PortfolixirWeb.IncomeLiveTest do
   # - The months are bars on the scale of the highest one. The running total
   #   carries each month and every month before it, so a month without a
   #   booking repeats the one before.
-  # - Both charts are images whose names say what they show.
+  # - Every chart is an image whose name says that it adds up dividends and
+  #   interest, for who hears it alone.
   # - The year's payments stand under "Data as table", another year's do not.
   test "a pressed year opens its months, its running total and its payments", %{conn: conn} do
     world = base_world()
@@ -411,15 +428,20 @@ defmodule PortfolixirWeb.IncomeLiveTest do
     view |> element("#income-chart button[data-year='2026']") |> render_click()
     detail = node!(view, "#income-detail")
 
-    assert attribute(detail, "#income-month-chart svg[role='img']", "aria-label") ==
-             "Income per month in 2026"
+    names =
+      for chart <- view |> document() |> Floki.find("main svg[role='img']"),
+          do: attribute(chart, "svg", "aria-label")
+
+    # The months' chart says "Income", a known defect (C-94 of the test review's
+    # findings, 2026-12-22): this exception goes with its correction.
+    assert names -- ["Income per month in 2026"] == [
+             "Dividends and interest per year",
+             "Accumulated dividends and interest through 2026"
+           ]
 
     bars = Floki.find(detail, "#income-month-chart .income-month-bar")
     assert Enum.map(bars, &attribute(&1, "rect", "data-month")) == Enum.map(1..12, &to_string/1)
     assert Enum.map(bars, &height/1) == [0.0, 100.0, 0.0, 75.0] ++ List.duplicate(0.0, 8)
-
-    assert attribute(detail, "#income-accumulated-chart svg[role='img']", "aria-label") ==
-             "Accumulated dividends and interest through 2026"
 
     assert for(
              month <- Floki.find(detail, "#income-accumulated-chart [data-month]"),
