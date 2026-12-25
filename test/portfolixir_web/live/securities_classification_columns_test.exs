@@ -1,8 +1,9 @@
 defmodule PortfolixirWeb.SecuritiesClassificationColumnsTest do
   # A classification tree's level as a column of the securities list (#565):
   # offered, shown, sorted by and remembered. Which category a security has
-  # on a level is classifications_test.exs.
-  use PortfolixirWeb.ConnCase, async: true
+  # on a level is classifications_test.exs. The group: files that seed the
+  # built-in trees write the same rows, so one of them runs at a time.
+  use PortfolixirWeb.ConnCase, async: true, group: :builtin_classifications
 
   import Phoenix.LiveViewTest
 
