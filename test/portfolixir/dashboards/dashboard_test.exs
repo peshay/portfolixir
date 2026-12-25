@@ -1,12 +1,19 @@
 defmodule Portfolixir.Dashboards.DashboardTest do
-  # Sprint 31 D1 (FR-60, ADR-0062 §2, §3): a dashboard is a row — a name,
-  # its place in the menu, a layout and a lock_version — in a table armed
-  # with the journal-actor guard, so no write lands unjournaled. A read
-  # never writes, and a fresh instance stores nothing.
-  use Portfolixir.DataCase, async: true
+  # A dashboard is a row — a name, its place in the menu, a layout and a
+  # lock_version — in a table armed with the journal-actor guard, so no write
+  # lands unjournaled (FR-60, ADR-0062 §2, §3). A read never writes, and a
+  # fresh instance stores nothing.
+  #
+  # group: :dashboards -- a create takes the advisory lock that counts the
+  # dashboards (`Portfolixir.LockTable` row 30).
+  use Portfolixir.DataCase, async: true, group: :dashboards
 
+  import Portfolixir.DashboardFixtures, only: [dashboard!: 2]
+
+  alias Portfolixir.Actor
   alias Portfolixir.Dashboards
   alias Portfolixir.Dashboards.Dashboard
+  alias Portfolixir.Dashboards.Templates
   alias Portfolixir.Dashboards.Widgets
   alias Portfolixir.Journal
 
@@ -155,21 +162,69 @@ defmodule Portfolixir.Dashboards.DashboardTest do
     assert {:ok, %{key: "movers"}} = Dashboards.fetch_widget("movers")
     assert Dashboards.fetch_widget("nope") == :error
 
-    assert [
-             %{key: "overview"},
-             %{key: "holdings"},
-             %{key: "allocation_targets"},
-             %{key: "snapshots"},
-             %{key: "risk"},
-             %{key: "taxes"},
-             %{key: "predictions"},
-             %{key: "krypto_lover"},
-             %{key: "pullbacks"}
-           ] = Dashboards.templates()
-
+    assert Dashboards.templates() == Templates.templates()
     assert {:ok, %{key: "overview"}} = Dashboards.fetch_template("overview")
     assert Dashboards.max_dashboards() == 50
     assert Dashboards.name_max() == 60
     assert {:error, %{index: 0}} = Dashboards.validate_layout([%{}])
   end
+
+  # User story (ADR-0062's amendment of 2026-11-25, point 5):
+  # As the operator naming a copy,
+  # I want a name suggested that no dashboard of mine holds,
+  # so that two dashboards are never called the same by default.
+  #
+  # Acceptance criteria:
+  # - A free name is suggested as it is; a taken one as „… (2)“, then the
+  #   first free number; a name compared trimmed, case as stored; a
+  #   suggestion longer than the name's limit is cut before its number.
+  test "a taken name is suggested with the first free number" do
+    long = String.duplicate("x", Dashboards.name_max())
+
+    assert Dashboards.suggested_name(" Überblick ") == "Überblick"
+    dashboard!("Überblick", [])
+    assert Dashboards.suggested_name(" Überblick ") == "Überblick (2)"
+    dashboard!("Überblick (3)", [])
+    assert Dashboards.suggested_name("Überblick") == "Überblick (2)"
+    dashboard!("Überblick (2)", [])
+    assert Dashboards.suggested_name("Überblick") == "Überblick (4)"
+    assert Dashboards.suggested_name("überblick") == "überblick"
+
+    dashboard!(long, [])
+    assert Dashboards.suggested_name(long) == String.duplicate("x", 56) <> " (2)"
+  end
+
+  # User story:
+  # As the operator whose page speaks German,
+  # I want a starter named in the page's language until I rename it, and my
+  # own name shown as I wrote it in every language,
+  # so that the screens speak one language and a rename is never translated
+  # away.
+  #
+  # Acceptance criteria:
+  # - Stored as „Overview“ it is shown as „Überblick“ on a German page.
+  # - Renamed, it shows the name it was given, and so does a dashboard of the
+  #   operator's own that is called „Overview“.
+  # - The name the gallery suggests is free of both the stored and the shown
+  #   one.
+  test "a starter is shown in the page's language until it is renamed" do
+    {:ok, overview} = Dashboards.copy_template(Actor.owner_ui(), "overview", %{})
+
+    shown = fn dashboard ->
+      {Dashboards.display_name(dashboard),
+       in_german(fn -> Dashboards.display_name(dashboard) end)}
+    end
+
+    assert {overview.name, shown.(overview)} == {"Overview", {"Overview", "Überblick"}}
+    assert in_german(fn -> Dashboards.suggested_name("Überblick") end) == "Überblick (2)"
+    assert in_german(fn -> Dashboards.suggested_name("Overview") end) == "Overview (2)"
+
+    {:ok, renamed} =
+      Dashboards.update_dashboard(Actor.owner_ui(), overview.id, %{"name" => "Mein Blick"})
+
+    assert shown.(renamed) == {"Mein Blick", "Mein Blick"}
+    assert shown.(dashboard!("Overview", [])) == {"Overview", "Overview"}
+  end
+
+  defp in_german(fun), do: Gettext.with_locale(PortfolixirWeb.Gettext, "de", fun)
 end

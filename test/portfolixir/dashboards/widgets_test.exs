@@ -1,8 +1,8 @@
 defmodule Portfolixir.Dashboards.WidgetsTest do
-  # Sprint 31 D1 (FR-60, ADR-0062 §1, §5): the widget registry. A kind is
-  # registered once, in code, with its title, group, sizes, the one existing
-  # read it draws, its period rule and whether it takes a view, and only with
-  # its compact form. Keys are matched as strings; nothing here makes an atom.
+  # The widget registry (FR-60, ADR-0062 §1, §5). A kind is registered once,
+  # in code, with its title, group, sizes, the one existing read it draws, its
+  # period rule and whether it takes a view, and only with its compact form.
+  # Keys are matched as strings; nothing here makes an atom.
   use ExUnit.Case, async: true
   @moduletag :sweep
 
@@ -11,54 +11,51 @@ defmodule Portfolixir.Dashboards.WidgetsTest do
   alias Portfolixir.Portfolios.Performance
   alias Portfolixir.Portfolios.Performance.Movers
 
-  # The slice's kinds (planning board 01 ②, the Sprint 31 brief of Lane
-  # D), with the German titles the boards draw, and their sizes on Apple's
-  # families since Sprint 32 E4 (families_test.exs holds why each).
-  @slice %{
-    "total_value" => {~w(S M L), "overview", "Gesamtwert"},
-    # Sprint 34 C1: these four take M as well (families_test.exs).
-    "data_quality" => {~w(S M L), "overview", "Datenqualität"},
-    "due" => {~w(S M), "overview", "Fällig"},
-    # The list since the closing act (DS1), S the count.
-    "off_target" => {~w(S M L), "overview", "Abseits des Ziels"},
-    "performance" => {~w(S L XL row full), "performance", "Wertentwicklung"},
-    "movers" => {~w(S M L), "performance", "Tops und Flops"},
-    "snapshots" => {~w(S M), "performance", "Snapshots"},
-    "allocation_drift" => {~w(L), "allocation", "Allokation und Drift"},
-    "crashes" => {~w(L), "risk", "Crashes im Vergleich"},
-    "bitcoin_cycle" => {~w(L XL full), "analyses", "Bitcoin-Zyklus"},
-    "sale_review" => {~w(L row), "analyses", "Verkaufsrückblick"},
-    # Sprint 32 S5 (I61): the themes' kinds.
-    "distance_to_high" => {~w(L XL), "analyses", "Abstand zum Hoch"},
-    "crash_chart" => {~w(L XL), "risk", "Crash-Chart"},
-    "rebounders" => {~w(L XL), "risk", "Erholer nach Crashes"},
-    # Sprint 32 W2 (I57): the sections of Wealth's tab „Allokation & Ziele“.
-    "summary_line" => {~w(row), "allocation", "Kennzahlen-Zeile"},
-    "allocation" => {~w(row), "allocation", "Allokation"},
-    # Sprint 32 W3 (I57): the sections of Wealth's tab „Snapshots“.
-    "snapshot_comparison" => {~w(row), "performance", "Vergleich gegen einen Snapshot"},
-    "snapshot_list" => {~w(row), "performance", "Snapshot-Liste"},
-    # Sprint 32 W4 (I57): the sections of Wealth's tab „Risiko“.
-    "own_rules" => {~w(row), "risk", "Eigene Regeln"},
-    "key_figures" => {~w(M row), "risk", "Kennzahlen des Portfolios"},
-    "crash_section" => {~w(row), "risk", "Crashes"},
-    "top_holdings" => {~w(row), "risk", "Größte Einzelpositionen"},
-    "concentration" => {~w(S row), "risk", "Klumpenrisiko"},
-    "asset_class_limits" => {~w(row), "risk", "Anlageklassen-Obergrenzen"},
-    # Sprint 32 W1 (I57): the sections of Wealth's tab „Bestände“.
-    "wealth_key_figures" => {~w(S M row), "overview", "Kennzahlen"},
-    "data_notes" => {~w(row), "overview", "Datenhinweise"},
-    "contribution" => {~w(L XL row), "performance", "Beitrag je Position"},
-    "positions" => {~w(row), "overview", "Positionen"},
-    "cash_accounts" => {~w(S row), "overview", "Verrechnungskonten"},
-    # Sprint 42 T1: the sections of the tab „Steuern“, in a group of
-    # their own.
-    "tax_budget" => {~w(row), "tax", "Steuerfreier Verkaufsspielraum"},
-    "tax_statements" => {~w(row), "tax", "Erfasste Abrechnungen"},
-    # Sprint 42 P1: the sections of Wealth's tab „Prognosen“.
-    "prediction_calibration" => {~w(row), "analyses", "Kalibrierung"},
-    "prediction_list" => {~w(row), "analyses", "Alle Prognosen"}
-  }
+  # Every kind in the catalogue's order: its key, its sizes (the families
+  # smallest first, then „Zeile“ and `full`), its group and the German title
+  # the boards draw.
+  @registry [
+    {"total_value", ~w(S M L), "overview", "Gesamtwert"},
+    {"data_quality", ~w(S M L), "overview", "Datenqualität"},
+    {"due", ~w(S M), "overview", "Fällig"},
+    {"off_target", ~w(S M L), "overview", "Abseits des Ziels"},
+    {"performance", ~w(S L XL row full), "performance", "Wertentwicklung"},
+    {"movers", ~w(S M L), "performance", "Tops und Flops"},
+    {"snapshots", ~w(S M), "performance", "Snapshots"},
+    {"allocation_drift", ~w(L), "allocation", "Allokation und Drift"},
+    {"crashes", ~w(L), "risk", "Crashes im Vergleich"},
+    {"bitcoin_cycle", ~w(L XL full), "analyses", "Bitcoin-Zyklus"},
+    {"sale_review", ~w(L row), "analyses", "Verkaufsrückblick"},
+    # The themes' kinds (I61).
+    {"distance_to_high", ~w(L XL), "analyses", "Abstand zum Hoch"},
+    {"crash_chart", ~w(L XL), "risk", "Crash-Chart"},
+    {"rebounders", ~w(L XL), "risk", "Erholer nach Crashes"},
+    # The sections of Wealth's tabs (I57): „Allokation & Ziele“,
+    {"summary_line", ~w(row), "allocation", "Kennzahlen-Zeile"},
+    {"allocation", ~w(row), "allocation", "Allokation"},
+    # „Snapshots“,
+    {"snapshot_comparison", ~w(row), "performance", "Vergleich gegen einen Snapshot"},
+    {"snapshot_list", ~w(row), "performance", "Snapshot-Liste"},
+    # „Risiko“,
+    {"own_rules", ~w(row), "risk", "Eigene Regeln"},
+    {"key_figures", ~w(M row), "risk", "Kennzahlen des Portfolios"},
+    {"crash_section", ~w(row), "risk", "Crashes"},
+    {"top_holdings", ~w(row), "risk", "Größte Einzelpositionen"},
+    {"concentration", ~w(S row), "risk", "Klumpenrisiko"},
+    {"asset_class_limits", ~w(row), "risk", "Anlageklassen-Obergrenzen"},
+    # „Bestände“,
+    {"wealth_key_figures", ~w(S M row), "overview", "Kennzahlen"},
+    {"data_notes", ~w(row), "overview", "Datenhinweise"},
+    {"contribution", ~w(L XL row), "performance", "Beitrag je Position"},
+    {"positions", ~w(row), "overview", "Positionen"},
+    {"cash_accounts", ~w(S row), "overview", "Verrechnungskonten"},
+    # „Steuern“
+    {"tax_budget", ~w(row), "tax", "Steuerfreier Verkaufsspielraum"},
+    {"tax_statements", ~w(row), "tax", "Erfasste Abrechnungen"},
+    # and „Prognosen“.
+    {"prediction_calibration", ~w(row), "analyses", "Kalibrierung"},
+    {"prediction_list", ~w(row), "analyses", "Alle Prognosen"}
+  ]
 
   # User story:
   # As the operator, or the agent I run, composing a dashboard,
@@ -67,50 +64,73 @@ defmodule Portfolixir.Dashboards.WidgetsTest do
   # so that a layout can name a kind and the server knows what it shows.
   #
   # Acceptance criteria:
-  # - The registry holds exactly the kinds: eleven of Sprint 31 and
-  #   Sprint 32 S5's „Abstand zum Hoch“, „Crash-Chart“ and „Erholer nach
-  #   Crashes“, and Sprint 32 W2's to W4's sections of „Allokation &
-  #   Ziele“, „Snapshots“ and „Risiko“ and W1's of „Bestände“, and Sprint
-  #   42 T1's of „Steuern“, each with the sizes and the group the board
-  #   draws, in the catalogue's order.
+  # - The registry holds exactly the kinds of the table, in its order, each
+  #   with those sizes and in that group; the groups are the catalogue's six.
   # - Every kind is registered as drawing on a phone (ADR-0062 §1; since
   #   the amendment of 2026-12-10 a sized kind draws its size's content).
   # - Lookup is by string key; an unknown string, an atom or another term
   #   finds nothing.
   test "the registry holds every kind with its sizes and group" do
-    assert Widgets.keys() == ~w(total_value data_quality due off_target performance movers
-                                snapshots allocation_drift crashes bitcoin_cycle sale_review
-                                distance_to_high crash_chart rebounders summary_line
-                                allocation snapshot_comparison snapshot_list own_rules
-                                key_figures crash_section top_holdings concentration
-                                asset_class_limits wealth_key_figures data_notes
-                                contribution positions cash_accounts tax_budget
-                                tax_statements prediction_calibration prediction_list)
+    registered = for kind <- Widgets.kinds(), do: {kind.key, kind.sizes, kind.group}
+    assert registered == for({key, sizes, group, _german} <- @registry, do: {key, sizes, group})
 
-    for {key, {sizes, group, _german}} <- @slice do
-      assert {:ok, kind} = Widgets.fetch(key)
-      assert kind.key == key
-      assert kind.sizes == sizes, key
-      assert kind.group == group, key
-      assert kind.compact == true, key
+    assert Widgets.keys() == Enum.map(@registry, &elem(&1, 0))
+    assert Widgets.groups() == ~w(overview performance allocation risk analyses tax)
+
+    for kind <- Widgets.kinds() do
+      assert Widgets.fetch(kind.key) == {:ok, kind}, kind.key
+      assert kind.compact == true, kind.key
+      assert kind.group in Widgets.groups(), kind.key
     end
 
-    assert Widgets.fetch("total_values") == :error
-    assert Widgets.fetch("") == :error
-    assert Widgets.fetch(:total_value) == :error
-    assert Widgets.fetch(nil) == :error
-    assert Widgets.fetch(%{"kind" => "movers"}) == :error
+    for unknown <- ["total_values", "", :total_value, nil, %{"kind" => "movers"}] do
+      assert Widgets.fetch(unknown) == :error, inspect(unknown)
+    end
   end
 
-  test "the sizes are the grid's, and full is the full size, not a grid size" do
+  # User story:
+  # As the operator, or the agent I run, composing a dashboard,
+  # I want the sizes to be Apple's families, each a multiple of one unit and
+  # of a fixed height, and „Zeile“ for a section of a screen,
+  # so that a dashboard reads as calm rows, a native widget can later take the
+  # same sizes, and a section reads as it does on its screen.
+  #
+  # Acceptance criteria (ADR-0062's amendment of 2026-11-25, point 3):
+  # - S, M, L and XL are named small to extra large and drawn at a fixed
+  #   height; „Zeile“ (`row`) spans the whole width, is no family and is as
+  #   tall as its content; `full` is the full size, never placed.
+  # - W and T, the names before, are no size any more.
+  # - Each kind lists its families smallest first, no two of one area.
+  test "a size has its columns and rows, its family and its height" do
+    sizes = [
+      {"S", {:ok, {3, 2}}, "small", "fixed"},
+      {"M", {:ok, {6, 2}}, "medium", "fixed"},
+      {"L", {:ok, {6, 4}}, "large", "fixed"},
+      {"XL", {:ok, {12, 4}}, "extra large", "fixed"},
+      {"row", {:ok, {12, 1}}, nil, "content"},
+      {"full", :error, nil, nil},
+      {"W", :error, nil, nil},
+      {"T", :error, nil, nil},
+      {nil, :error, nil, nil}
+    ]
+
     assert Widgets.sizes() == ~w(S M L XL row full)
-    assert Widgets.dimensions("S") == {:ok, {3, 2}}
-    assert Widgets.dimensions("M") == {:ok, {6, 2}}
-    assert Widgets.dimensions("L") == {:ok, {6, 4}}
-    assert Widgets.dimensions("XL") == {:ok, {12, 4}}
-    assert Widgets.dimensions("full") == :error
-    assert Widgets.dimensions("W") == :error
-    assert Widgets.dimensions(nil) == :error
+
+    known =
+      for {size, _dimensions, _family, _height} <- sizes,
+          do: {size, Widgets.dimensions(size), Widgets.family(size), Widgets.height(size)}
+
+    assert known == sizes
+
+    area = fn size ->
+      {:ok, {width, height}} = Widgets.dimensions(size)
+      width * height
+    end
+
+    for kind <- Widgets.kinds() do
+      families = Enum.filter(kind.sizes, &Widgets.family/1)
+      assert families == families |> Enum.sort_by(area) |> Enum.uniq_by(area), kind.key
+    end
   end
 
   # User story (Sprint 41 F1; idea I67; ADR-0062's amendment of
@@ -160,12 +180,6 @@ defmodule Portfolixir.Dashboards.WidgetsTest do
     assert Widgets.full_form(nil) == nil
   end
 
-  test "the groups are the catalogue's six, in its order" do
-    assert Widgets.groups() == ~w(overview performance allocation risk analyses tax)
-
-    for kind <- Widgets.kinds(), do: assert(kind.group in Widgets.groups())
-  end
-
   # User story:
   # As the operator reading the app in German,
   # I want each widget's title in the words the boards use,
@@ -176,7 +190,7 @@ defmodule Portfolixir.Dashboards.WidgetsTest do
   # - The group titles read Überblick, Performance, Allokation, Risiko,
   #   Analysen and, since Sprint 42 T1, Steuern.
   test "titles are English msgids translated to the boards' German" do
-    for {key, {_sizes, _group, german}} <- @slice do
+    for {key, _sizes, _group, german} <- @registry do
       {:ok, kind} = Widgets.fetch(key)
 
       assert Gettext.with_locale(PortfolixirWeb.Gettext, "en", fn -> Widgets.title(key) end) ==
@@ -333,10 +347,7 @@ defmodule Portfolixir.Dashboards.WidgetsTest do
   #   span as from/to (ADR-0061 §3's money window for the short ones),
   #   prev_year and year:YYYY as year=: every period is its own, none
   #   translated.
-  # - „Crash-Chart“ (Sprint 32 S5) answers every period as a whole range
-  #   from its first day to its last: 1W seven days, YTD from 1 January,
-  #   1J and 3J the day after the date a year and three years back, Max
-  #   from 1900, a past year its 1 January to 31 December.
+  # - „Crash-Chart“ answers every period as a whole range.
   # - A kind without a period takes none.
   test "period rules: none, the movers' windows, performance's periods and ranges" do
     assert Widgets.periods() == Periods.keys()
@@ -433,24 +444,6 @@ defmodule Portfolixir.Dashboards.WidgetsTest do
     assert crash_chart.period.values == %{}
     assert crash_chart.period.translated == []
 
-    today = ~D[2026-11-21]
-
-    for {period, from} <- [
-          {"1w", "2026-11-15"},
-          {"ytd", "2026-01-01"},
-          {"1y", "2025-11-22"},
-          {"3y", "2023-11-22"},
-          {"max", "1900-01-01"},
-          {"mtd", "2026-11-01"}
-        ] do
-      assert Widgets.source_params("crash_chart", period, today) ==
-               {:ok, %{"from" => from, "to" => "2026-11-21"}},
-             period
-    end
-
-    assert Widgets.source_params("crash_chart", "year:2024", today) ==
-             {:ok, %{"from" => "2024-01-01", "to" => "2024-12-31"}}
-
     # Sprint 32 W2: „Kennzahlen-Zeile“ draws the performance read, by its rule;
     # Sprint 32 W1: „Kennzahlen“ and „Beitrag je Position“ too.
     {:ok, performance} = Widgets.fetch("performance")
@@ -469,64 +462,63 @@ defmodule Portfolixir.Dashboards.WidgetsTest do
     end
   end
 
+  # User story:
+  # As the operator switching the period above a dashboard, and the agent who
+  # reads the same route,
+  # I want each kind to ask its route for the period I chose,
+  # so that a widget's figure is that route's answer for that period.
+  #
+  # Acceptance criteria:
+  # - A range is ADR-0061 §3's money window `S + 1` to `T` (its baseline is
+  #   the close of the day before `from`): 1T is today alone, 1W the seven days
+  #   after T − 7, 1M and 3M the days after the date one and three months back.
+  # - „Crash-Chart“ asks for a range whatever the period, Max from 1900.
+  # - A quarter or a year not yet begun is no period any kind answers.
   test "source_params/3 turns a dashboard period into the source route's parameters" do
     today = ~D[2026-11-21]
+    range = fn from, to -> {:ok, %{"from" => from, "to" => to}} end
 
-    assert Widgets.source_params("movers", "3m", today) == {:ok, %{"window" => "quarter"}}
-    assert Widgets.source_params("movers", "max", today) == {:ok, %{"window" => "1y"}}
-    assert Widgets.source_params("performance", "ytd", today) == {:ok, %{"period" => "ytd"}}
+    rows = [
+      {"movers", "1m", today, {:ok, %{"window" => "month"}}},
+      {"movers", "3m", today, {:ok, %{"window" => "quarter"}}},
+      {"movers", "6m", today, {:ok, %{"window" => "quarter"}}},
+      {"movers", "5y", today, {:ok, %{"window" => "1y"}}},
+      {"movers", "max", today, {:ok, %{"window" => "1y"}}},
+      {"movers", "prev_month", today, {:ok, %{"window" => "month"}}},
+      {"movers", "q1", today, {:ok, %{"window" => "quarter"}}},
+      {"movers", "year:2023", today, {:ok, %{"window" => "1y"}}},
+      {"performance", "ytd", today, {:ok, %{"period" => "ytd"}}},
+      {"performance", "5y", today, {:ok, %{"period" => "5y"}}},
+      {"performance", "1d", today, range.("2026-11-21", "2026-11-21")},
+      {"performance", "1w", today, range.("2026-11-15", "2026-11-21")},
+      {"performance", "1m", today, range.("2026-10-22", "2026-11-21")},
+      {"performance", "3m", ~D[2026-05-31], range.("2026-03-01", "2026-05-31")},
+      {"performance", "6m", today, range.("2026-05-22", "2026-11-21")},
+      {"performance", "mtd", today, range.("2026-11-01", "2026-11-21")},
+      {"performance", "prev_quarter", today, range.("2026-07-01", "2026-09-30")},
+      {"performance", "prev_year", today, {:ok, %{"year" => "2025"}}},
+      {"performance", "year:2023", today, {:ok, %{"year" => "2023"}}},
+      {"total_value", "1m", today, range.("2026-10-22", "2026-11-21")},
+      {"crash_chart", "1w", today, range.("2026-11-15", "2026-11-21")},
+      {"crash_chart", "mtd", today, range.("2026-11-01", "2026-11-21")},
+      {"crash_chart", "ytd", today, range.("2026-01-01", "2026-11-21")},
+      {"crash_chart", "1y", today, range.("2025-11-22", "2026-11-21")},
+      {"crash_chart", "3y", today, range.("2023-11-22", "2026-11-21")},
+      {"crash_chart", "max", today, range.("1900-01-01", "2026-11-21")},
+      {"crash_chart", "year:2024", today, range.("2024-01-01", "2024-12-31")},
+      {"performance", "q2", ~D[2026-03-31], {:error, :unknown_period}},
+      {"performance", "year:2027", today, {:error, :unknown_period}},
+      {"movers", "year:2027", today, {:error, :unknown_period}},
+      {"movers", "quarter", today, {:error, :unknown_period}},
+      {"crashes", "1y", today, {:error, :no_period}},
+      {"nope", "1y", today, {:error, :unknown_kind}}
+    ]
 
-    assert Widgets.source_params("total_value", "1m", today) ==
-             Widgets.source_params("performance", "1m", today)
+    asked =
+      for {kind, period, day, _answer} <- rows,
+          do: {kind, period, day, Widgets.source_params(kind, period, day)}
 
-    # ADR-0061 §3's money window `S + 1` to `T` (the range's baseline is
-    # the close of the day before `from`): 1T is today alone, from the
-    # close before it; 1W the seven days after T − 7; 1M and 3M the days
-    # after the date one and three months back (Sprint 31 closing act,
-    # correctness lens C1, money lens MO1).
-    assert Widgets.source_params("performance", "1d", today) ==
-             {:ok, %{"from" => "2026-11-21", "to" => "2026-11-21"}}
-
-    assert Widgets.source_params("performance", "1w", today) ==
-             {:ok, %{"from" => "2026-11-15", "to" => "2026-11-21"}}
-
-    assert Widgets.source_params("performance", "1m", today) ==
-             {:ok, %{"from" => "2026-10-22", "to" => "2026-11-21"}}
-
-    assert Widgets.source_params("performance", "3m", ~D[2026-05-31]) ==
-             {:ok, %{"from" => "2026-03-01", "to" => "2026-05-31"}}
-
-    # Sprint 32 T1: the new keys, as `Portfolixir.Periods` resolves them.
-    assert Widgets.source_params("performance", "5y", today) == {:ok, %{"period" => "5y"}}
-
-    assert Widgets.source_params("performance", "6m", today) ==
-             {:ok, %{"from" => "2026-05-22", "to" => "2026-11-21"}}
-
-    assert Widgets.source_params("performance", "mtd", today) ==
-             {:ok, %{"from" => "2026-11-01", "to" => "2026-11-21"}}
-
-    assert Widgets.source_params("performance", "prev_quarter", today) ==
-             {:ok, %{"from" => "2026-07-01", "to" => "2026-09-30"}}
-
-    assert Widgets.source_params("performance", "prev_year", today) == {:ok, %{"year" => "2025"}}
-    assert Widgets.source_params("performance", "year:2023", today) == {:ok, %{"year" => "2023"}}
-    assert Widgets.source_params("movers", "prev_month", today) == {:ok, %{"window" => "month"}}
-    assert Widgets.source_params("movers", "q1", today) == {:ok, %{"window" => "quarter"}}
-    assert Widgets.source_params("movers", "6m", today) == {:ok, %{"window" => "quarter"}}
-    assert Widgets.source_params("movers", "5y", today) == {:ok, %{"window" => "1y"}}
-    assert Widgets.source_params("movers", "year:2023", today) == {:ok, %{"window" => "1y"}}
-
-    # A quarter or a year not yet begun is no period any kind answers.
-    assert Widgets.source_params("performance", "year:2027", today) == {:error, :unknown_period}
-
-    assert Widgets.source_params("movers", "year:2027", ~D[2026-11-21]) ==
-             {:error, :unknown_period}
-
-    assert Widgets.source_params("performance", "q2", ~D[2026-03-31]) == {:error, :unknown_period}
-
-    assert Widgets.source_params("crashes", "1y", today) == {:error, :no_period}
-    assert Widgets.source_params("movers", "quarter", today) == {:error, :unknown_period}
-    assert Widgets.source_params("nope", "1y", today) == {:error, :unknown_kind}
+    assert asked == rows
   end
 
   test "takes_period?/2 answers by string, for the kinds with a period only" do

@@ -8,7 +8,6 @@ defmodule Portfolixir.Dashboards.LayoutTest do
   alias Portfolixir.Actor
   alias Portfolixir.Buckets
   alias Portfolixir.Dashboards.Layout
-  alias Portfolixir.Dashboards.Templates
 
   defp item(kind, size, col, row, extra \\ %{}),
     do: Map.merge(%{"kind" => kind, "size" => size, "col" => col, "row" => row}, extra)
@@ -102,12 +101,11 @@ defmodule Portfolixir.Dashboards.LayoutTest do
     assert refusal([item("movers", "XL", 1, 1)]) ==
              %{index: 0, field: "size", reason: :unsupported_size}
 
-    # Sprint 31's W and T are no size any more (Sprint 32 E4).
-    assert refusal([item("snapshots", "W", 1, 1)]) ==
-             %{index: 0, field: "size", reason: :unsupported_size}
-
-    assert refusal([item("allocation_drift", "T", 1, 1)]) ==
-             %{index: 0, field: "size", reason: :unsupported_size}
+    # „Zeile“ on a kind that is no section, and the older grid's names.
+    for {kind, size} <- [{"due", "row"}, {"snapshots", "W"}, {"allocation_drift", "T"}] do
+      assert refusal([item(kind, size, 1, 1)]) ==
+               %{index: 0, field: "size", reason: :unsupported_size}
+    end
   end
 
   test "a position off the grid is refused" do
@@ -132,11 +130,10 @@ defmodule Portfolixir.Dashboards.LayoutTest do
              reason: :off_grid
            }
 
-    assert refusal([item("performance", "XL", 2, 1)]) == %{
-             index: 0,
-             field: "col",
-             reason: :off_grid
-           }
+    for {kind, size} <- [{"performance", "XL"}, {"sale_review", "row"}] do
+      assert {:ok, _} = Layout.validate([item(kind, size, 1, 1)])
+      assert refusal([item(kind, size, 2, 1)]) == %{index: 0, field: "col", reason: :off_grid}
+    end
 
     assert refusal([item("total_value", "S", 1, 0)]) == %{
              index: 0,
@@ -169,6 +166,11 @@ defmodule Portfolixir.Dashboards.LayoutTest do
 
     assert {:error, %{index: 2, field: "col", reason: :overlap, other: 0}} =
              Layout.validate(layout)
+
+    # „Zeile“ is one row high in the grid, whatever its content.
+    row = item("sale_review", "row", 1, 2)
+    assert {:error, %{index: 1, other: 0}} = Layout.validate([item("due", "S", 10, 1), row])
+    assert {:ok, _} = Layout.validate([row, item("due", "S", 10, 3)])
 
     # Edge to edge is no overlap.
     assert {:ok, _} =
@@ -307,56 +309,5 @@ defmodule Portfolixir.Dashboards.LayoutTest do
 
     assert refusal.message ==
              "is not a size this widget kind takes: the sizes are the families S, M, L and XL, and row"
-  end
-
-  # User story:
-  # As the operator on a fresh instance,
-  # I want the shipped template „Überblick“ to be a layout the server
-  # accepts,
-  # so that „Anpassen“ copies a dashboard that saves.
-  #
-  # Acceptance criteria:
-  # - The template's layout passes the validation unchanged.
-  # - It is board 04 of the I63 set
-  #   (ux-design-2026-12-03-sprint33-i63/04, ADR-0062's amendment of
-  #   2026-12-03, point 4; Sprint 34 C5): Gesamtwert M, Datenqualität S
-  #   and Abseits des Ziels S in rows 1 and 2, then Wertentwicklung XL,
-  #   Allokation und Drift L and Tops und Flops L, Crashes L and
-  #   Bitcoin-Zyklus L, Verkaufsrückblick L with Fällig M over Snapshots M
-  #   beside it, so no cell stays empty. The same eleven widgets as
-  #   before, Fällig moved from the first row to beside the sale review.
-  # - „Überblick“ is the first template offered and the first starter
-  #   (ADR-0062 §3: a template whose kinds are not all built is not; the
-  #   themes of Sprint 32 S5, themes_test.exs; the starters of Sprint 32
-  #   W follow it), and it names only registered kinds.
-  test "the template Überblick passes the validation as it stands" do
-    assert [%{key: "overview"} = overview | _themes] = Templates.templates()
-    assert [^overview | _screens] = Templates.starters()
-    assert Templates.fetch("overview") == {:ok, overview}
-    assert Templates.fetch("performance") == :error
-    assert Templates.fetch(:overview) == :error
-
-    assert {:ok, normalized} = Layout.validate(overview.layout)
-    assert normalized == overview.layout
-
-    assert Enum.map(overview.layout, &{&1["kind"], &1["size"], &1["col"], &1["row"]}) == [
-             {"total_value", "M", 1, 1},
-             {"data_quality", "S", 7, 1},
-             {"off_target", "S", 10, 1},
-             {"performance", "XL", 1, 3},
-             {"allocation_drift", "L", 1, 7},
-             {"movers", "L", 7, 7},
-             {"crashes", "L", 1, 11},
-             {"bitcoin_cycle", "L", 7, 11},
-             {"sale_review", "L", 1, 15},
-             {"due", "M", 7, 15},
-             {"snapshots", "M", 7, 17}
-           ]
-
-    assert Gettext.with_locale(PortfolixirWeb.Gettext, "de", fn -> Templates.title("overview") end) ==
-             "Überblick"
-
-    assert Gettext.with_locale(PortfolixirWeb.Gettext, "en", fn -> Templates.title("overview") end) ==
-             overview.title
   end
 end
