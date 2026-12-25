@@ -537,7 +537,7 @@ defmodule Portfolixir.Portfolios.ValuationTest do
     assert priced(given[quoted.id]) == {"25", "EUR", :quote, "250", nil}
 
     # One euro is 1.20 dollars: 360 / 1.2.
-    put_rate!("USD", ~D[2026-05-17], "1.20")
+    put_rate!("USD", rate_day(), "1.20")
 
     assert priced(Valuation.holdings_by_security()[dollar.id]) ==
              {"120", "USD", :quote, "300", nil}
