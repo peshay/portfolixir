@@ -18,30 +18,26 @@ defmodule PortfolixirWeb.Browser.StackedPartsTest do
   # browser talks to 127.0.0.1.
   #
   # group: :dashboards -- a create takes the count lock (LockTable row 30).
-  use PortfolixirWeb.ConnCase, async: false, group: :dashboards
+  use ExUnit.Case, async: false, group: :dashboards
+
+  import Portfolixir.DataCase, only: [setup_sandbox: 1]
+
+  import PortfolixirWeb.BrowserWalk,
+    only: [hold_sandbox!: 2, locales: 0, run!: 2, serve!: 0]
 
   alias Portfolixir.Actor
   alias Portfolixir.Dashboards
-  alias PortfolixirWeb.PreferenceCookieHelpers
+  alias PortfolixirWeb.ReviewSeedBoard
 
   @moduletag :browser
   @moduletag timeout: 300_000
 
   @script Path.expand("stacked_parts.js", __DIR__)
 
-  setup do
-    server =
-      PortfolixirWeb.TestListener.start!(
-        {Bandit,
-         plug: PortfolixirWeb.Endpoint,
-         scheme: :http,
-         ip: {127, 0, 0, 1},
-         port: 0,
-         startup_log: false}
-      )
-
-    {:ok, {_ip, port}} = ThousandIsland.listener_info(server)
-    seed!()
+  setup_all do
+    hold_sandbox!(setup_sandbox(%{async: false}), 300_000)
+    base_url = serve!()
+    ReviewSeedBoard.load_seed!()
 
     {:ok, dashboard} =
       Dashboards.create_dashboard(Actor.owner_ui(), %{
@@ -49,9 +45,8 @@ defmodule PortfolixirWeb.Browser.StackedPartsTest do
         "layout" => [%{"kind" => "performance", "size" => "XL", "col" => 1, "row" => 1}]
       })
 
-    # "localhost", the endpoint's configured host, so the LiveView socket's
-    # origin check passes.
-    %{base_url: "http://localhost:#{port}", dashboard_id: dashboard.id}
+    args = %{base_url: base_url, dashboard_id: dashboard.id, locale: locales()["de"]}
+    %{found: run!(@script, args)}
   end
 
   # User story (board 02 ②; #1358's open line; rules 2, 4 and 5):
@@ -70,9 +65,8 @@ defmodule PortfolixirWeb.Browser.StackedPartsTest do
   #   same colour: in the light, in the dark and with the amounts hidden.
   # - Under the pointer, a band that opens its level is a wash of 62 %.
   test "Wealth's stack stands its values beside the plot and draws its bands as washes with edges",
-       %{base_url: base_url, dashboard_id: id} do
-    {result, output} = run!("wealth", base_url, id)
-    assert result == %{"ok" => true}, output
+       %{found: found} do
+    assert found["wealth"] == []
   end
 
   # User story (board 02 ② and board 03 „Wertentwicklung nach
@@ -86,46 +80,7 @@ defmodule PortfolixirWeb.Browser.StackedPartsTest do
   # Acceptance criteria (the same, on a dashboard with the XL tile, at
   # 1200, 834 and 760 px).
   test "the XL tile stands its values beside the plot and draws its bands as washes with edges",
-       %{base_url: base_url, dashboard_id: id} do
-    {result, output} = run!("dashboard", base_url, id)
-    assert result == %{"ok" => true}, output
-  end
-
-  defp run!(case_name, base_url, dashboard_id) do
-    locale =
-      "portfolixir_locale"
-      |> PreferenceCookieHelpers.cookie_pair("de")
-      |> String.split("=", parts: 2)
-      |> List.last()
-
-    argument =
-      Jason.encode!(%{
-        base_url: base_url,
-        case: case_name,
-        dashboard_id: dashboard_id,
-        locale: locale
-      })
-
-    {output, status} = System.cmd("node", [@script, argument], stderr_to_stdout: true)
-    assert status == 0, "the browser run failed:\n" <> output
-
-    result =
-      output
-      |> String.split("\n", trim: true)
-      |> List.last()
-      |> Jason.decode!()
-
-    {result, output}
-  end
-
-  defp seed! do
-    conflicts = Code.get_compiler_option(:ignore_module_conflict)
-    Code.put_compiler_option(:ignore_module_conflict, true)
-
-    try do
-      ExUnit.CaptureIO.capture_io(fn -> Code.eval_file("priv/demo/finding_surfaces_seed.exs") end)
-    after
-      Code.put_compiler_option(:ignore_module_conflict, conflicts)
-    end
+       %{found: found} do
+    assert found["dashboard"] == []
   end
 end
