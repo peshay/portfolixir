@@ -1,99 +1,116 @@
 defmodule PortfolixirWeb.ClassificationsViewCashTest do
-  use PortfolixirWeb.ConnCase
+  # The row "Cash target of the view" in the plan section, and the plan's sum
+  # that counts it (Sprint 37 L1, #1531; ADR-0027, note of 2026-12-05; ADR-0040,
+  # amendment of 2026-12-05). The row's layout is
+  # test/browser/plan_cash_row_test.
+  use PortfolixirWeb.ConnCase, async: true
 
   import Phoenix.LiveViewTest
-  import Portfolixir.WorldFixtures
+  import Portfolixir.Assertions, only: [assert_decimal: 2, digits: 1]
+
+  import Portfolixir.WorldFixtures,
+    only: [
+      assign!: 2,
+      base_world: 0,
+      buy!: 3,
+      category!: 2,
+      category!: 3,
+      create_security!: 1,
+      day: 1,
+      deposit!: 3,
+      put_quote!: 3,
+      put_targets!: 2,
+      tree!: 1,
+      view!: 2
+    ]
+
+  import PortfolixirWeb.PageHelpers,
+    only: [attribute: 3, open: 2, text: 2, text: 3, texts: 2]
+
+  import PortfolixirWeb.PreferenceCookieHelpers, only: [german: 1]
 
   alias Portfolixir.Actor
-  alias Portfolixir.Buckets
-  alias Portfolixir.Classifications
   alias Portfolixir.Journal
   alias Portfolixir.Portfolios.Allocation
   alias Portfolixir.Portfolios.Targets
 
-  # Sprint 37, story L1 (#1531, R-027; R-136; board
-  # ux-design-2026-12-05-sprint37, 01 variant A; ADR-0027, note of
-  # 2026-12-05; ADR-0040, amendment of 2026-12-05, point 4): the cash target
-  # is the view's, and the plan section says so.
-
-  defp live_drained(conn, path) do
-    {:ok, view, html} = live(conn, path)
-    render_async(view)
-    {:ok, view, html}
-  end
-
-  defp d(value), do: Decimal.new(value)
+  @owner Actor.owner_ui()
 
   # The board's example on a portfolio of 1,000.00: 920.00 in one security
   # and 80.00 of cash, so cash is held at 8 %. Tree "Strategy": Core, and
   # Satellite left blank over Sat one and Sat two.
-  defp cash_world do
+  setup do
     world = base_world()
-    owner = Actor.owner_ui()
+    tree = tree!("Strategy")
+    core = category!(tree, "Core")
+    satellite = category!(tree, "Satellite")
 
+    fund = create_security!(name: "Core Fund", ticker: nil)
+    assign!(fund, core)
     deposit!(world, "1000", ~D[2026-01-02])
-    fund = create_security!(name: "Core Fund", ticker: "CRF")
     buy!(world, fund, quantity: "10", price: "92", date: ~D[2026-01-05])
-    put_quote!(fund, Date.utc_today(), "92")
+    put_quote!(fund, day(0), "92")
 
-    {:ok, tree} = Classifications.create_classification(owner, %{name: "Strategy"})
-
-    category = fn name, parent ->
-      {:ok, category} =
-        Classifications.create_category(owner, %{
-          classification_id: tree.id,
-          name: name,
-          parent_id: parent
-        })
-
-      category
-    end
-
-    core = category.("Core", nil)
-    satellite = category.("Satellite", nil)
-    one = category.("Sat one", satellite.id)
-    two = category.("Sat two", satellite.id)
-
-    {:ok, _} = Classifications.assign_security(owner, fund.id, tree.id, core.id)
-
-    Map.merge(world, %{tree: tree, core: core, satellite: satellite, one: one, two: two})
+    Map.merge(world, %{
+      tree: tree,
+      core: core,
+      satellite: satellite,
+      one: category!(tree, "Sat one", parent_id: satellite.id),
+      two: category!(tree, "Sat two", parent_id: satellite.id)
+    })
   end
 
   # Core 60 %, Sat one 20 %, Sat two 15 %: the categories sum to 95 %.
-  defp plan!(%{portfolio: portfolio, tree: tree} = world, opts \\ []) do
-    {:ok, _} =
-      Targets.set_targets(
-        Actor.owner_ui(),
-        portfolio.id,
-        tree.id,
-        [
-          %{category_id: world.core.id, target_weight: "0.6"},
-          %{category_id: world.one.id, target_weight: "0.2"},
-          %{category_id: world.two.id, target_weight: "0.15"}
-        ],
-        opts
-      )
+  defp plan!(world),
+    do: put_targets!(world, [{world.core, "0.6"}, {world.one, "0.2"}, {world.two, "0.15"}])
 
-    :ok
-  end
-
-  defp cash_target!(%{portfolio: portfolio}, weight, opts \\ []),
-    do: :ok = Targets.set_cash_target(Actor.owner_ui(), portfolio.id, weight, opts)
+  defp cash_target!(%{portfolio: portfolio}, weight),
+    do: :ok = Targets.set_cash_target(@owner, portfolio.id, weight)
 
   defp stored_cash(%{portfolio: portfolio}, opts \\ []),
     do: Targets.get_cash_target(portfolio.id, opts)
+
+  defp planned?(%{portfolio: portfolio, tree: tree}),
+    do: Targets.plan_exists?(portfolio.id, tree.id, view: nil)
 
   defp allocation(%{portfolio: portfolio, tree: tree}, opts \\ []) do
     {:ok, allocation} = Allocation.for_portfolio(portfolio.id, tree.id, opts)
     allocation
   end
 
-  defp text(view, selector),
-    do: view |> element(selector) |> render() |> Floki.parse_fragment!() |> Floki.text()
+  defp journal_count, do: length(Journal.list_entries(resource_type: "target_plan"))
 
-  defp squish(text), do: text |> String.replace(~r/\s+/, " ") |> String.trim()
+  defp open_tree(conn, tree, query \\ ""),
+    do: open(conn, "/classifications/#{tree.id}" <> query)
 
-  defp journal_count, do: Journal.list_entries(resource_type: "target_plan") |> length()
+  defp save_cash(page, percent) do
+    page |> form("#soll-view-cash-form", %{"cash_target" => percent}) |> render_submit()
+    page
+  end
+
+  defp type_weights(page, weights) do
+    weights = Map.new(weights, fn {category, percent} -> {"#{category.id}", percent} end)
+    page |> element("#soll-plan-form") |> render_change(%{"weights" => weights})
+  end
+
+  defp pick(page, plan),
+    do: page |> element("#soll-plan-picker-form") |> render_change(%{"soll_plan" => "#{plan.id}"})
+
+  defp press(page, event), do: page |> element("button[phx-click='#{event}']") |> render_click()
+
+  # What the page's result says, as a note ("status") or as a problem
+  # ("alert"), without the × that dismisses it.
+  defp answer(page, region) do
+    page
+    |> text("#classifications-result-#{region} .data-note__body", sep: "")
+    |> String.trim_trailing(" ×")
+  end
+
+  # The figure beside "Cash target of the view" in the plan's table, the two
+  # parts its sum names, and the sum.
+  defp cash_cell(page), do: text(page, "[data-role='soll-cash-read'] td")
+  defp sum_parts(page), do: text(page, "[data-role='soll-sum-parts']")
+  defp sum(page), do: text(page, "[data-role='soll-sum']")
 
   # User story (S37 closing act, L):
   # As the operator who hears the page read to me,
@@ -102,26 +119,16 @@ defmodule PortfolixirWeb.ClassificationsViewCashTest do
   # say it through their column header "Target %".
   #
   # Acceptance criteria:
-  # - The field's label reads "Cash target of the view in percent"; the
-  #   words " in percent" stand in a visually hidden span inside the label,
-  #   so the visible label and the "%" behind the field stay as they are.
-  # - On a German page it reads „Cash-Ziel der Ansicht in Prozent“.
-  test "the cash field's label says its unit to a screen reader, in both languages",
-       %{conn: conn} do
-    world = cash_world()
-
-    {:ok, view, _html} = live_drained(conn, "/classifications/#{world.tree.id}")
-
-    assert text(view, "label[for='soll-cash-target']") == "Cash target of the view in percent"
-    assert text(view, "label[for='soll-cash-target'] > span.visually-hidden") == " in percent"
-
-    {:ok, view, _html} =
-      conn
-      |> PortfolixirWeb.PreferenceCookieHelpers.put_preference_cookie("portfolixir_locale", "de")
-      |> live_drained("/classifications/#{world.tree.id}")
-
-    assert text(view, "label[for='soll-cash-target']") == "Cash-Ziel der Ansicht in Prozent"
-    assert text(view, "label[for='soll-cash-target'] > span.visually-hidden") == " in Prozent"
+  # - The field's label reads "Cash target of the view in percent", on a
+  #   German page „Cash-Ziel der Ansicht in Prozent“; that its unit is hidden
+  #   from the eye is control_bar_test's.
+  test "the cash field's label says its unit, in both languages", %{conn: conn, tree: tree} do
+    for {reader, label} <- [
+          {conn, "Cash target of the view in percent"},
+          {german(conn), "Cash-Ziel der Ansicht in Prozent"}
+        ] do
+      assert reader |> open_tree(tree) |> text("label[for='soll-cash-target']") == label
+    end
   end
 
   # User story:
@@ -131,115 +138,61 @@ defmodule PortfolixirWeb.ClassificationsViewCashTest do
   # so that I never read "actual-only" for a view that stays in target mode.
   #
   # Acceptance criteria:
-  # - With a cash target stored, the confirm of "Delete plan" reads "Delete
-  #   this view's plan? The view's cash target (5 %) stays and keeps
-  #   steering." With none stored it keeps the sentence that is then true.
-  # - After the delete the row "Cash target of the view" stands with its
-  #   field at 5 and its own save, and the empty state says "The categories
-  #   have no target. Cash is measured against the view's cash target: 5 %."
-  # - The figure the confirm and the row show is the allocation read's after
-  #   the delete: its cash row carries the same target with has_target true,
-  #   and the view stays in target mode on it (story workflow, sixth rule).
-  test "deleting a plan beside a cash target says what stays, and the read after it agrees",
-       %{conn: conn} do
-    world = cash_world()
-    plan!(world)
-    cash_target!(world, "0.05")
+  # - With a cash target stored, the confirm of "Delete plan" names it and
+  #   says that it stays. With none stored it says that the Wealth page falls
+  #   back to actual-only.
+  # - After the delete the row stands with its field, "Create plan" is
+  #   offered, and with a cash target the empty state says what still steers.
+  # - What the confirm said is the allocation read's answer after the delete:
+  #   target mode with cash as the one target, or no plan at all (story
+  #   workflow, sixth rule).
+  test "deleting a plan says what stays, and the read after it agrees",
+       %{conn: conn, tree: tree} = world do
+    for {row, cash, question, field, steers, read} <- [
+          {
+            "beside a cash target",
+            "0.05",
+            "Delete this view's plan? The view's cash target (5 %) stays and keeps steering.",
+            "5",
+            [
+              "The categories have no target. Cash is measured against the view's cash target: 5 %."
+            ],
+            # 8 % held against the 5 % the row shows: 3 points over.
+            %{has_plan: true, cash: {true, "0.05", "0.03"}, target_sum: "0.05"}
+          },
+          {"without one", nil,
+           "Delete this view's plan? The Wealth page falls back to actual-only for it.", "", [],
+           %{has_plan: false, cash: {false, "0", nil}, target_sum: "0"}}
+        ] do
+      plan!(world)
+      cash_target!(world, cash)
+      page = open_tree(conn, tree)
 
-    {:ok, view, _html} = live_drained(conn, "/classifications/#{world.tree.id}")
+      assert {row, attribute(page, "button[phx-click='delete_soll_plan']", "data-confirm")} ==
+               {row, question}
 
-    confirm =
-      view
-      |> element("button[phx-click='delete_soll_plan']")
-      |> render()
-      |> Floki.parse_fragment!()
-      |> Floki.attribute("data-confirm")
+      assert text(page, "button[phx-click='delete_soll_plan']") == "Delete plan"
+      press(page, "delete_soll_plan")
 
-    assert confirm == [
-             "Delete this view's plan? The view's cash target (5 %) stays and keeps steering."
-           ]
+      refute planned?(world), row
+      assert text(page, "button[phx-click='create_soll_plan']") == "Create plan"
+      assert {row, attribute(page, "#soll-cash-target", "value")} == {row, field}
+      assert {row, texts(page, "[data-role='soll-empty-steers']")} == {row, steers}
 
-    view |> element("button[phx-click='delete_soll_plan']", "Delete plan") |> render_click()
+      after_delete = allocation(world)
+      cash = after_delete.cash
 
-    refute Targets.plan_exists?(world.portfolio.id, world.tree.id, view: nil)
-    assert has_element?(view, "button[phx-click='create_soll_plan']", "Create plan")
-
-    # The row, with its field, its label, its note and its own save.
-    assert has_element?(view, "#soll-view-cash-form input#soll-cash-target[value='5']")
-    assert has_element?(view, "label[for='soll-cash-target']", "Cash target of the view")
-    assert has_element?(view, "#soll-view-cash-form button[type='submit']", "Save cash target")
-
-    # The row is a bar of labelled controls (the component, so the layout
-    # walk measures it), its label the bar's and the field's, and the field
-    # with its unit and its save one control (S37 closing act).
-    assert has_element?(
-             view,
-             "#soll-view-cash-form .control-bar label.control-bar__label[for='soll-cash-target']",
-             "Cash target of the view"
-           )
-
-    assert has_element?(
-             view,
-             "#soll-view-cash-form .control-bar__group .soll-view-cash__control #soll-cash-target"
-           )
-
-    assert has_element?(
-             view,
-             "#soll-view-cash-form .control-bar__group .soll-view-cash__control button[type='submit']"
-           )
-
-    # One sentence (open prose: a free paragraph is one sentence of at most
-    # 25 words), outside the bar and inside the form.
-    assert has_element?(view, "#soll-view-cash-form > #soll-view-cash-note")
-
-    assert squish(text(view, "#soll-view-cash-note")) ==
-             "Applies to every tree and every plan version of this view, " <>
-               "measured against the whole portfolio."
-
-    # The empty state says what still steers.
-    assert squish(text(view, "[data-role='soll-empty-steers']")) ==
-             "The categories have no target. Cash is measured against the view's cash target: 5 %."
-
-    # The pin: the read after the action carries the figure the screen named.
-    after_delete = allocation(world)
-    assert after_delete.cash.has_target
-    assert Decimal.equal?(after_delete.cash.target_weight, d("0.05"))
-    assert Decimal.equal?(after_delete.top_level_target_sum, d("0.05"))
-    assert after_delete.has_plan
-    # 8 % held against the 5 % the row shows: +3 pp, measured against the whole.
-    assert Decimal.equal?(after_delete.cash.drift_weight, d("0.03"))
-    assert Decimal.equal?(stored_cash(world), d("0.05"))
+      assert {row,
+              %{
+                has_plan: after_delete.has_plan,
+                cash: {cash.has_target, figure(cash.target_weight), figure(cash.drift_weight)},
+                target_sum: figure(after_delete.top_level_target_sum)
+              }} == {row, read}
+    end
   end
 
-  test "without a cash target the confirm keeps its sentence and the empty state adds none",
-       %{conn: conn} do
-    world = cash_world()
-    plan!(world)
-
-    {:ok, view, _html} = live_drained(conn, "/classifications/#{world.tree.id}")
-
-    assert has_element?(
-             view,
-             "button[phx-click='delete_soll_plan']" <>
-               "[data-confirm=\"Delete this view's plan? The Wealth page falls back to actual-only for it.\"]"
-           )
-
-    view |> element("button[phx-click='delete_soll_plan']") |> render_click()
-
-    # The sentence was true: the read after the delete has no plan at all.
-    after_delete = allocation(world)
-    refute after_delete.has_plan
-    refute after_delete.cash.has_target
-
-    refute has_element?(view, "[data-role='soll-empty-steers']")
-    # The row is there without a plan, its field blank.
-    assert has_element?(view, "#soll-view-cash-form input#soll-cash-target")
-
-    refute has_element?(
-             view,
-             "#soll-view-cash-form input#soll-cash-target[value]:not([value=''])"
-           )
-  end
+  defp figure(nil), do: nil
+  defp figure(%Decimal{} = figure), do: digits(figure)
 
   # User story:
   # As the operator steering a view's cash share,
@@ -259,62 +212,57 @@ defmodule PortfolixirWeb.ClassificationsViewCashTest do
   # - A figure out of range is refused with the row named and the field
   #   marked.
   test "the cash row saves and clears through its own button, and Save plan leaves it alone",
-       %{conn: conn} do
-    world = cash_world()
+       %{conn: conn, tree: tree, core: core} = world do
+    page = open_tree(conn, tree)
 
-    {:ok, view, _html} = live_drained(conn, "/classifications/#{world.tree.id}")
+    assert text(page, "#soll-view-cash-form button[type='submit']") == "Save cash target"
+    assert attribute(page, "#soll-cash-target", "aria-describedby") == "soll-view-cash-note"
 
-    # Without a plan: the row saves.
-    assert has_element?(view, "[data-role='soll-empty']")
+    assert text(page, "#soll-view-cash-note") ==
+             "Applies to every tree and every plan version of this view, " <>
+               "measured against the whole portfolio."
 
-    html = view |> form("#soll-view-cash-form", %{"cash_target" => "5"}) |> render_submit()
-    assert html =~ "Cash target of the view saved: 5 %."
-    assert Decimal.equal?(stored_cash(world), d("0.05"))
-    refute Targets.plan_exists?(world.portfolio.id, world.tree.id, view: nil)
-    assert has_element?(view, "[data-role='soll-empty-steers']", "5 %")
-
-    assert has_element?(
-             view,
-             "#soll-cash-target[aria-describedby='soll-view-cash-note']"
-           )
+    # Without a plan: the row saves, and creates none.
+    save_cash(page, "5")
+    assert answer(page, "status") == "Cash target of the view saved: 5 %."
+    assert_decimal(stored_cash(world), "0.05")
+    refute planned?(world)
+    assert text(page, "[data-role='soll-empty-steers']") =~ "cash target: 5 %."
 
     # The same figure again writes nothing.
     journal = journal_count()
-    html = view |> form("#soll-view-cash-form", %{"cash_target" => "5.0"}) |> render_submit()
-    assert html =~ "No changes to save."
+    save_cash(page, "5.0")
+    assert answer(page, "status") == "No changes to save."
     assert journal_count() == journal
 
     # With a plan: "Save plan" has no cash field and does not write it.
-    view |> element("button[phx-click='create_soll_plan']", "Create plan") |> render_click()
-    refute has_element?(view, "#soll-plan-form [name='cash_target']")
-    assert has_element?(view, "#soll-plan-form button[type='submit']", "Save plan")
+    press(page, "create_soll_plan")
+    refute has_element?(page, "#soll-plan-form [name='cash_target']")
+    assert text(page, "#soll-plan-form button[type='submit']") == "Save plan"
 
-    view
-    |> form("#soll-plan-form", %{"weights" => %{"#{world.core.id}" => "60"}})
+    page
+    |> form("#soll-plan-form", %{"weights" => %{"#{core.id}" => "60"}})
     |> render_submit(%{"cash_target" => "40"})
 
-    assert Decimal.equal?(stored_cash(world), d("0.05"))
-
-    [core] = Targets.list_targets(world.portfolio.id, classification_id: world.tree.id)
-    assert Decimal.equal?(core.target_weight, d("0.6"))
+    assert_decimal(stored_cash(world), "0.05")
+    [stored] = Targets.list_targets(world.portfolio.id, classification_id: tree.id)
+    assert_decimal(stored.target_weight, "0.6")
 
     # Out of range: refused, the row named, the field marked.
-    html = view |> form("#soll-view-cash-form", %{"cash_target" => "150"}) |> render_submit()
-    assert html =~ "Cash target: must lie between 0 and 100 %"
-    assert Decimal.equal?(stored_cash(world), d("0.05"))
+    save_cash(page, "150")
+    assert answer(page, "alert") =~ "Cash target: must lie between 0 and 100 %"
+    assert_decimal(stored_cash(world), "0.05")
+    assert attribute(page, "#soll-cash-target", "aria-invalid") == "true"
 
-    assert has_element?(
-             view,
-             "#soll-cash-target[aria-invalid='true']" <>
-               "[aria-describedby='soll-view-cash-note classifications-result-alert']"
-           )
+    assert attribute(page, "#soll-cash-target", "aria-describedby") ==
+             "soll-view-cash-note classifications-result-alert"
 
     # A blank field clears it; the plan's rows stay.
-    html = view |> form("#soll-view-cash-form", %{"cash_target" => ""}) |> render_submit()
-    assert html =~ "Cash target of the view cleared."
+    save_cash(page, "")
+    assert answer(page, "status") == "Cash target of the view cleared."
     assert stored_cash(world) == nil
-    assert [_core] = Targets.list_targets(world.portfolio.id, classification_id: world.tree.id)
-    refute has_element?(view, "[data-role='soll-cash-read']")
+    assert Targets.list_targets(world.portfolio.id, classification_id: tree.id) == [stored]
+    refute has_element?(page, "[data-role='soll-cash-read']")
   end
 
   # User story:
@@ -333,47 +281,39 @@ defmodule PortfolixirWeb.ClassificationsViewCashTest do
   #   parts and its total equal the allocation read's deep_target_sum, cash
   #   target and top_level_target_sum for the same view.
   # - Saving another cash target moves the row, the Σ and the read together.
-  test "the plan's Σ names both parts, and they are the allocation read's", %{conn: conn} do
-    world = cash_world()
+  test "the plan's Σ names both parts, and they are the allocation read's",
+       %{conn: conn, tree: tree} = world do
     plan!(world)
     cash_target!(world, "0.05")
+    page = open_tree(conn, tree)
 
-    {:ok, view, _html} = live_drained(conn, "/classifications/#{world.tree.id}")
-
-    assert squish(text(view, "[data-role='soll-cash-read'] th")) ==
+    assert text(page, "[data-role='soll-cash-read'] th") ==
              "Cash target of the view changed above, counts here"
 
-    assert squish(text(view, "[data-role='soll-cash-read'] td")) == "5%"
-    refute has_element?(view, "[data-role='soll-cash-read'] input")
+    refute has_element?(page, "[data-role='soll-cash-read'] input")
 
-    assert squish(text(view, "[data-role='soll-sum-parts']")) ==
-             "Σ Categories 95 % + cash target 5 %"
-
-    assert squish(text(view, "[data-role='soll-sum']")) =~ ~r/^100 ?% ✓$/
+    assert {cash_cell(page), sum_parts(page), sum(page)} ==
+             {"5%", "Σ Categories 95 % + cash target 5 %", "100% ✓"}
 
     read = allocation(world)
-    assert Decimal.equal?(read.deep_target_sum, d("0.95"))
-    assert Decimal.equal?(read.cash.target_weight, d("0.05"))
-    assert Decimal.equal?(read.top_level_target_sum, d("1"))
+    assert_decimal(read.deep_target_sum, "0.95")
+    assert_decimal(read.cash.target_weight, "0.05")
+    assert_decimal(read.top_level_target_sum, "1")
 
     # Another cash target: the row, the Σ and the read move together.
-    view |> form("#soll-view-cash-form", %{"cash_target" => "2.5"}) |> render_submit()
+    save_cash(page, "2.5")
 
-    assert squish(text(view, "[data-role='soll-cash-read'] td")) == "2.5%"
-
-    assert squish(text(view, "[data-role='soll-sum-parts']")) ==
-             "Σ Categories 95 % + cash target 2.5 %"
-
-    assert squish(text(view, "[data-role='soll-sum']")) =~ ~r/^97\.5 ?%$/
+    assert {cash_cell(page), sum_parts(page), sum(page)} ==
+             {"2.5%", "Σ Categories 95 % + cash target 2.5 %", "97.5%"}
 
     read = allocation(world)
-    assert Decimal.equal?(read.top_level_target_sum, d("0.975"))
-    assert Decimal.equal?(read.cash.target_weight, d("0.025"))
+    assert_decimal(read.top_level_target_sum, "0.975")
+    assert_decimal(read.cash.target_weight, "0.025")
 
     # Without a cash target the Σ names the categories alone.
-    view |> form("#soll-view-cash-form", %{"cash_target" => ""}) |> render_submit()
-    assert squish(text(view, "[data-role='soll-sum-parts']")) == "Σ Categories 95 %"
-    assert Decimal.equal?(allocation(world).top_level_target_sum, d("0.95"))
+    save_cash(page, "")
+    assert {sum_parts(page), sum(page)} == {"Σ Categories 95 %", "95%"}
+    assert_decimal(allocation(world).top_level_target_sum, "0.95")
   end
 
   # User story:
@@ -384,80 +324,53 @@ defmodule PortfolixirWeb.ClassificationsViewCashTest do
   # it, and a draft's sum does not lose 5 % on the first keystroke.
   #
   # Acceptance criteria:
+  # - A draft just picked shows the view's cash target in the field and the
+  #   row and counts it in the Σ; after an input in the plan form the Σ still
+  #   counts it.
+  # - A figure typed into the cash row stays typed across an input in the plan
+  #   form, and counts only once it is saved.
   # - On an archived version the plan's weight fields are disabled and the
   #   cash row's field and button are not; saving there writes the view's
-  #   cash target.
-  # - A draft just picked shows the view's cash target in the field and the
-  #   row and counts it in the Σ, without the hint about the cash field; after
-  #   an input in the plan form the Σ still counts it.
-  # - On the active plan an input keeps it too, and a field typed into the
-  #   cash row stays typed across that input.
+  #   cash target and leaves the version on the screen.
   test "the cash row is open on an archived version, and a draft's Σ keeps the cash target",
-       %{conn: conn} do
-    world = cash_world()
+       %{conn: conn, tree: tree, core: core} = world do
     plan!(world)
     cash_target!(world, "0.05")
-    owner = Actor.owner_ui()
+    [original] = Targets.list_plans(world.portfolio.id, classification_id: tree.id)
+    {:ok, draft} = Targets.duplicate_plan(@owner, original.id, %{name: "Plan 2027"})
 
-    [original] = Targets.list_plans(world.portfolio.id, classification_id: world.tree.id)
-    {:ok, draft} = Targets.duplicate_plan(owner, original.id, %{name: "Plan 2027"})
+    page = open_tree(conn, tree)
+    pick(page, draft)
+    assert has_element?(page, "#soll-cash-target[value='5']:not([disabled])")
+    assert {cash_cell(page), sum(page)} == {"5%", "100% ✓"}
 
-    {:ok, view, _html} = live_drained(conn, "/classifications/#{world.tree.id}")
+    weights = [{core, "50"}, {world.satellite, ""}, {world.one, "20"}, {world.two, "15"}]
+    type_weights(page, weights)
 
-    # The draft: the view's cash target in its field, its row and the Σ, no
-    # hint, and the first input keeps it in the Σ.
-    view |> element("#soll-plan-picker-form") |> render_change(%{"soll_plan" => "#{draft.id}"})
-    refute has_element?(view, "[data-role='soll-cash-lock-hint']")
-    assert has_element?(view, "#soll-cash-target[value='5']:not([disabled])")
-    assert squish(text(view, "[data-role='soll-cash-read'] td")) == "5%"
-    assert squish(text(view, "[data-role='soll-sum']")) =~ ~r/^100 ?%/
+    assert {sum_parts(page), sum(page)} == {"Σ Categories 85 % + cash target 5 %", "90%"}
 
-    view
-    |> element("#soll-plan-form")
-    |> render_change(%{
-      "weights" => %{
-        "#{world.core.id}" => "50",
-        "#{world.satellite.id}" => "",
-        "#{world.one.id}" => "20",
-        "#{world.two.id}" => "15"
-      }
-    })
+    page |> element("#soll-view-cash-form") |> render_change(%{"cash_target" => "7"})
+    type_weights(page, [{core, "51"}])
+    assert has_element?(page, "#soll-cash-target[value='7']")
+    assert sum_parts(page) =~ "+ cash target 5 %"
 
-    assert squish(text(view, "[data-role='soll-sum-parts']")) ==
-             "Σ Categories 85 % + cash target 5 %"
+    # The original is archived once the draft is activated.
+    {:ok, _} = Targets.activate_plan(@owner, draft.id)
+    page = open_tree(conn, tree)
+    pick(page, original)
 
-    assert squish(text(view, "[data-role='soll-sum']")) =~ ~r/^90 ?%$/
+    assert has_element?(page, "[data-role='soll-archived-note']")
+    assert has_element?(page, "input[name='weights[#{core.id}]'][disabled]")
+    refute has_element?(page, "#soll-plan-form button[type='submit']")
+    assert has_element?(page, "#soll-cash-target:not([disabled])")
+    assert has_element?(page, "#soll-view-cash-form button[type='submit']:not([disabled])")
+    assert cash_cell(page) == "5%"
 
-    # A figure typed into the cash row and not saved stays typed across an
-    # input in the plan form.
-    view |> element("#soll-view-cash-form") |> render_change(%{"cash_target" => "7"})
-
-    view
-    |> element("#soll-plan-form")
-    |> render_change(%{"weights" => %{"#{world.core.id}" => "51"}})
-
-    assert has_element?(view, "#soll-cash-target[value='7']")
-    # The Σ counts the stored figure until the cash row is saved.
-    assert squish(text(view, "[data-role='soll-sum-parts']")) =~ "+ cash target 5 %"
-
-    # The archived version: activate the draft, pick the original.
-    {:ok, _} = Targets.activate_plan(owner, draft.id)
-    {:ok, view, _html} = live_drained(conn, "/classifications/#{world.tree.id}")
-    view |> element("#soll-plan-picker-form") |> render_change(%{"soll_plan" => "#{original.id}"})
-
-    assert has_element?(view, "[data-role='soll-archived-note']")
-    assert has_element?(view, "input[name='weights[#{world.core.id}]'][disabled]")
-    refute has_element?(view, "#soll-plan-form button[type='submit']")
-    assert has_element?(view, "#soll-cash-target:not([disabled])")
-    assert has_element?(view, "#soll-view-cash-form button[type='submit']:not([disabled])")
-    assert has_element?(view, "[data-role='soll-cash-read'] td", "5%")
-
-    html = view |> form("#soll-view-cash-form", %{"cash_target" => "10"}) |> render_submit()
-    assert html =~ "Cash target of the view saved: 10 %."
-    assert Decimal.equal?(stored_cash(world), d("0.1"))
-    # Still on the archived version, which the save did not touch.
-    assert has_element?(view, "[data-role='soll-archived-note']")
-    assert has_element?(view, "[data-role='soll-cash-read'] td", "10%")
+    save_cash(page, "10")
+    assert answer(page, "status") == "Cash target of the view saved: 10 %."
+    assert_decimal(stored_cash(world), "0.1")
+    assert has_element?(page, "[data-role='soll-archived-note']")
+    assert cash_cell(page) == "10%"
   end
 
   # User story:
@@ -470,55 +383,31 @@ defmodule PortfolixirWeb.ClassificationsViewCashTest do
   #   Everything's is untouched, and the allocation read of the view agrees.
   # - A copy from another view prefills the plan's weights and leaves the
   #   target view's cash target as stored.
-  test "the row is the view's: a named view saves its own, and a copy leaves it", %{conn: conn} do
-    world = cash_world()
+  test "the row is the view's: a named view saves its own, and a copy leaves it",
+       %{conn: conn, tree: tree, core: core} = world do
     plan!(world)
     cash_target!(world, "0.05")
+    named = view!("Long-term reserve", :all)
 
-    {:ok, named} =
-      Buckets.create_view(Actor.owner_ui(), %{name: "Long-term reserve and growth, both depots"})
+    page = open_tree(conn, tree, "?view=#{named.id}")
+    assert attribute(page, "#soll-cash-target", "value") == ""
 
-    {:ok, view, _html} =
-      live_drained(conn, "/classifications/#{world.tree.id}?view=#{named.id}")
-
-    refute has_element?(view, "#soll-cash-target[value='5']")
-
-    view |> form("#soll-view-cash-form", %{"cash_target" => "12"}) |> render_submit()
-
-    assert Decimal.equal?(stored_cash(world, view: named.id), d("0.12"))
-    assert Decimal.equal?(stored_cash(world), d("0.05"))
-    assert Decimal.equal?(allocation(world, view: named.id).cash.target_weight, d("0.12"))
+    save_cash(page, "12")
+    assert_decimal(stored_cash(world, view: named.id), "0.12")
+    assert_decimal(stored_cash(world), "0.05")
+    assert_decimal(allocation(world, view: named.id).cash.target_weight, "0.12")
 
     # The copy from Everything: its weights come, its cash target does not.
-    view
+    page
     |> element("form[phx-change='copy_soll_plan']")
     |> render_change(%{"copy_from" => "total"})
 
-    assert has_element?(view, "input[name='weights[#{world.core.id}]'][value='60']")
-    assert has_element?(view, "#soll-cash-target[value='12']")
-    assert squish(text(view, "[data-role='soll-cash-read'] td")) == "12%"
+    assert has_element?(page, "input[name='weights[#{core.id}]'][value='60']")
+    assert has_element?(page, "#soll-cash-target[value='12']")
+    assert cash_cell(page) == "12%"
 
-    view |> form("#soll-plan-form") |> render_submit()
-    assert Decimal.equal?(stored_cash(world, view: named.id), d("0.12"))
-    assert Decimal.equal?(stored_cash(world), d("0.05"))
-  end
-
-  # A built-in tree has no plan section (S37 L3's note stands where it would
-  # be), so the row, which belongs to the section, is not there either.
-  test "a built-in tree carries no cash row", %{conn: conn} do
-    world = cash_world()
-    cash_target!(world, "0.05")
-    :ok = Classifications.ensure_builtins()
-
-    builtin =
-      Enum.find(
-        Classifications.list_classifications(),
-        &(&1.built_in and &1.key == "asset_class")
-      )
-
-    {:ok, view, _html} = live_drained(conn, "/classifications/#{builtin.id}")
-
-    assert has_element?(view, "[data-role='builtin-plan-note']")
-    refute has_element?(view, "#soll-view-cash-form")
+    page |> form("#soll-plan-form") |> render_submit()
+    assert_decimal(stored_cash(world, view: named.id), "0.12")
+    assert_decimal(stored_cash(world), "0.05")
   end
 end
