@@ -240,8 +240,8 @@ msgstr ""
 #: lib/portfolixir/catalog/security_fields.ex:54
 #: lib/portfolixir_web/field_label.ex:55
 #: lib/portfolixir_web/live/classifications_live.ex:672
-#: lib/portfolixir_web/live/classifications_live.ex:1249
-#: lib/portfolixir_web/live/classifications_live.ex:4032
+#: lib/portfolixir_web/live/classifications_live.ex:997
+#: lib/portfolixir_web/live/classifications_live.ex:3780
 #: lib/portfolixir_web/live/dashboard/period_menu.ex:375
 #: lib/portfolixir_web/live/dashboard/widgets/snapshot_list.ex:86
 #: lib/portfolixir_web/live/dashboard_live.ex:3209
@@ -676,7 +676,7 @@ msgstr ""
 
 #: lib/portfolixir_web/live/buckets_live.ex:153
 #: lib/portfolixir_web/live/buckets_live.ex:272
-#: lib/portfolixir_web/live/classifications_live.ex:1281
+#: lib/portfolixir_web/live/classifications_live.ex:1029
 #: lib/portfolixir_web/live/risk/crash_section.ex:1389
 #: lib/portfolixir_web/live/risk/crash_section.ex:1454
 #: lib/portfolixir_web/live/securities/security_form_dialog.ex:554
@@ -1066,7 +1066,7 @@ msgstr ""
 #: lib/portfolixir_web/live/buckets_live.ex:155
 #: lib/portfolixir_web/live/buckets_live.ex:274
 #: lib/portfolixir_web/live/buckets_live.ex:498
-#: lib/portfolixir_web/live/classifications_live.ex:1282
+#: lib/portfolixir_web/live/classifications_live.ex:1030
 #: lib/portfolixir_web/live/dashboard/period_menu.ex:447
 #: lib/portfolixir_web/live/delete_preview_dialog.ex:526
 #: lib/portfolixir_web/live/delete_preview_dialog.ex:545
@@ -1981,7 +1981,7 @@ msgid "Classification"
 msgstr ""
 
 #: lib/portfolixir_web/live/classifications_live.ex:573
-#: lib/portfolixir_web/live/classifications_live.ex:1509
+#: lib/portfolixir_web/live/classifications_live.ex:1257
 #: lib/portfolixir_web/live/dashboard/widgets/allocation.ex:638
 #: lib/portfolixir_web/live/dashboard/widgets/allocation.ex:975
 #: lib/portfolixir_web/live/dashboard/widgets/allocation_drift.ex:411
@@ -2123,7 +2123,7 @@ msgstr ""
 msgid "Built-in"
 msgstr ""
 
-#: lib/portfolixir_web/live/classifications_live.ex:3754
+#: lib/portfolixir_web/live/classifications_live.ex:3502
 #, elixir-autogen, elixir-format
 msgid "Built-in classifications cannot be edited"
 msgstr ""
@@ -2133,22 +2133,22 @@ msgstr ""
 msgid "Cash account updated"
 msgstr ""
 
-#: lib/portfolixir_web/live/classifications_live.ex:1761
+#: lib/portfolixir_web/live/classifications_live.ex:1509
 #, elixir-autogen, elixir-format
 msgid "Category created"
 msgstr ""
 
-#: lib/portfolixir_web/live/classifications_live.ex:3692
+#: lib/portfolixir_web/live/classifications_live.ex:3440
 #, elixir-autogen, elixir-format
 msgid "Category deleted"
 msgstr ""
 
-#: lib/portfolixir_web/live/classifications_live.ex:3757
+#: lib/portfolixir_web/live/classifications_live.ex:3505
 #, elixir-autogen, elixir-format
 msgid "Category not found"
 msgstr ""
 
-#: lib/portfolixir_web/live/classifications_live.ex:2469
+#: lib/portfolixir_web/live/classifications_live.ex:2217
 #, elixir-autogen, elixir-format
 msgid "Category updated"
 msgstr ""
@@ -2167,8 +2167,8 @@ msgstr ""
 #: lib/portfolixir_web/live/buckets_live.ex:242
 #: lib/portfolixir_web/live/buckets_live.ex:270
 #: lib/portfolixir_web/live/classifications_live.ex:494
-#: lib/portfolixir_web/live/classifications_live.ex:1279
-#: lib/portfolixir_web/live/classifications_live.ex:1293
+#: lib/portfolixir_web/live/classifications_live.ex:1027
+#: lib/portfolixir_web/live/classifications_live.ex:1041
 #, elixir-autogen, elixir-format
 msgid "Color"
 msgstr ""
@@ -2214,8 +2214,8 @@ msgstr ""
 msgid "Create classification"
 msgstr ""
 
-#: lib/portfolixir_web/live/classifications_live.ex:1236
-#: lib/portfolixir_web/live/classifications_live.ex:1237
+#: lib/portfolixir_web/live/classifications_live.ex:984
+#: lib/portfolixir_web/live/classifications_live.ex:985
 #: lib/portfolixir_web/live/delete_preview_dialog.ex:355
 #, elixir-autogen, elixir-format
 msgid "Delete category"
@@ -2228,12 +2228,12 @@ msgid "Delete classification"
 msgstr ""
 
 #: lib/portfolixir_web/live/classifications_live.ex:498
-#: lib/portfolixir_web/live/classifications_live.ex:1255
+#: lib/portfolixir_web/live/classifications_live.ex:1003
 #, elixir-autogen, elixir-format
 msgid "Description"
 msgstr ""
 
-#: lib/portfolixir_web/live/classifications_live.ex:1301
+#: lib/portfolixir_web/live/classifications_live.ex:1049
 #: lib/portfolixir_web/live/dashboard_live.ex:3254
 #: lib/portfolixir_web/live/securities_live.ex:717
 #: lib/portfolixir_web/live/transaction_management_live.ex:343
@@ -2241,8 +2241,8 @@ msgstr ""
 msgid "Done"
 msgstr ""
 
-#: lib/portfolixir_web/live/classifications_live.ex:1227
-#: lib/portfolixir_web/live/classifications_live.ex:1228
+#: lib/portfolixir_web/live/classifications_live.ex:975
+#: lib/portfolixir_web/live/classifications_live.ex:976
 #, elixir-autogen, elixir-format
 msgid "Edit category"
 msgstr ""
@@ -2262,7 +2262,7 @@ msgstr ""
 msgid "Move to category"
 msgstr ""
 
-#: lib/portfolixir_web/live/classifications_live.ex:3329
+#: lib/portfolixir_web/live/classifications_live.ex:3077
 #, elixir-autogen, elixir-format
 msgid "Moved %{count} security"
 msgid_plural "Moved %{count} securities"
@@ -2296,7 +2296,7 @@ msgstr ""
 msgid "No classifications yet."
 msgstr ""
 
-#: lib/portfolixir_web/live/classifications_live.ex:3756
+#: lib/portfolixir_web/live/classifications_live.ex:3504
 #, elixir-autogen, elixir-format
 msgid "Not found"
 msgstr ""
@@ -2307,7 +2307,7 @@ msgid "Organise securities by dragging them between categories"
 msgstr ""
 
 #: lib/portfolixir_web/live/classifications_live.ex:485
-#: lib/portfolixir_web/live/classifications_live.ex:1262
+#: lib/portfolixir_web/live/classifications_live.ex:1010
 #, elixir-autogen, elixir-format
 msgid "Parent"
 msgstr ""
@@ -2318,7 +2318,7 @@ msgid "Search securities in this tree…"
 msgstr ""
 
 #: lib/portfolixir_web/live/buckets_live.ex:1044
-#: lib/portfolixir_web/live/classifications_live.ex:3761
+#: lib/portfolixir_web/live/classifications_live.ex:3509
 #, elixir-autogen, elixir-format
 msgid "Something went wrong"
 msgstr ""
@@ -2328,12 +2328,12 @@ msgstr ""
 msgid "Target category"
 msgstr ""
 
-#: lib/portfolixir_web/live/classifications_live.ex:3755
+#: lib/portfolixir_web/live/classifications_live.ex:3503
 #, elixir-autogen, elixir-format
 msgid "That category belongs to another tree"
 msgstr ""
 
-#: lib/portfolixir_web/live/classifications_live.ex:3758
+#: lib/portfolixir_web/live/classifications_live.ex:3506
 #, elixir-autogen, elixir-format
 msgid "This tree cannot be reassigned"
 msgstr ""
@@ -2343,7 +2343,7 @@ msgstr ""
 msgid "Unassign"
 msgstr ""
 
-#: lib/portfolixir_web/live/classifications_live.ex:3333
+#: lib/portfolixir_web/live/classifications_live.ex:3081
 #, elixir-autogen, elixir-format
 msgid "Unassigned %{count} security"
 msgid_plural "Unassigned %{count} securities"
@@ -2392,7 +2392,7 @@ msgid "selected"
 msgstr ""
 
 #: lib/portfolixir_web/live/classifications_live.ex:487
-#: lib/portfolixir_web/live/classifications_live.ex:1265
+#: lib/portfolixir_web/live/classifications_live.ex:1013
 #, elixir-autogen, elixir-format
 msgid "— Top level —"
 msgstr ""
@@ -2566,17 +2566,17 @@ msgstr ""
 msgid "Current positions only"
 msgstr ""
 
-#: lib/portfolixir_web/live/classifications_live.ex:1175
+#: lib/portfolixir_web/live/classifications_live.ex:923
 #, elixir-autogen, elixir-format
 msgid "EUR value of the visible positions"
 msgstr ""
 
-#: lib/portfolixir_web/live/classifications_live.ex:1173
+#: lib/portfolixir_web/live/classifications_live.ex:921
 #, elixir-autogen, elixir-format
 msgid "Visible positions in this category and its sub-categories"
 msgstr ""
 
-#: lib/portfolixir_web/live/classifications_live.ex:2996
+#: lib/portfolixir_web/live/classifications_live.ex:2744
 #, elixir-autogen, elixir-format
 msgid "without holdings"
 msgstr ""
@@ -2870,69 +2870,69 @@ msgstr ""
 msgid "to filter this page."
 msgstr ""
 
-#: lib/portfolixir_web/live/classifications_live.ex:1689
-#: lib/portfolixir_web/live/classifications_live.ex:1719
+#: lib/portfolixir_web/live/classifications_live.ex:1437
+#: lib/portfolixir_web/live/classifications_live.ex:1467
 #, elixir-autogen, elixir-format
 msgid "Copy from another view…"
 msgstr ""
 
-#: lib/portfolixir_web/live/classifications_live.ex:2158
+#: lib/portfolixir_web/live/classifications_live.ex:1906
 #, elixir-autogen, elixir-format
 msgid "Could not create the plan"
 msgstr ""
 
-#: lib/portfolixir_web/live/classifications_live.ex:2206
+#: lib/portfolixir_web/live/classifications_live.ex:1954
 #, elixir-autogen, elixir-format
 msgid "Could not save the plan"
 msgstr ""
 
-#: lib/portfolixir_web/live/classifications_live.ex:1713
+#: lib/portfolixir_web/live/classifications_live.ex:1461
 #, elixir-autogen, elixir-format
 msgid "Create plan"
 msgstr ""
 
-#: lib/portfolixir_web/live/classifications_live.ex:1665
+#: lib/portfolixir_web/live/classifications_live.ex:1413
 #, elixir-autogen, elixir-format
 msgid "Delete plan"
 msgstr ""
 
-#: lib/portfolixir_web/live/classifications_live.ex:2156
+#: lib/portfolixir_web/live/classifications_live.ex:1904
 #, elixir-autogen, elixir-format
 msgid "Plan created"
 msgstr ""
 
-#: lib/portfolixir_web/live/classifications_live.ex:2281
+#: lib/portfolixir_web/live/classifications_live.ex:2029
 #, elixir-autogen, elixir-format
 msgid "Plan deleted"
 msgstr ""
 
-#: lib/portfolixir_web/live/classifications_live.ex:2285
+#: lib/portfolixir_web/live/classifications_live.ex:2033
 #, elixir-autogen, elixir-format
 msgid "Plan saved"
 msgstr ""
 
-#: lib/portfolixir_web/live/classifications_live.ex:1657
+#: lib/portfolixir_web/live/classifications_live.ex:1405
 #, elixir-autogen, elixir-format
 msgid "Save plan"
 msgstr ""
 
-#: lib/portfolixir_web/live/classifications_live.ex:1510
+#: lib/portfolixir_web/live/classifications_live.ex:1258
 #, elixir-autogen, elixir-format
 msgid "Target %"
 msgstr ""
 
-#: lib/portfolixir_web/live/classifications_live.ex:1567
+#: lib/portfolixir_web/live/classifications_live.ex:1315
 #, elixir-autogen, elixir-format
 msgid "Target weight for %{name}"
 msgstr ""
 
-#: lib/portfolixir_web/live/classifications_live.ex:1527
+#: lib/portfolixir_web/live/classifications_live.ex:1275
 #, elixir-autogen, elixir-format
 msgid "children Σ"
 msgstr ""
 
-#: lib/portfolixir_web/live/classifications_live.ex:1692
-#: lib/portfolixir_web/live/classifications_live.ex:1722
+#: lib/portfolixir_web/live/classifications_live.ex:1440
+#: lib/portfolixir_web/live/classifications_live.ex:1470
 #, elixir-autogen, elixir-format
 msgid "— Choose a view —"
 msgstr ""
@@ -2957,7 +2957,7 @@ msgstr ""
 msgid "Row %{row}: %{reason}"
 msgstr ""
 
-#: lib/portfolixir_web/live/classifications_live.ex:1360
+#: lib/portfolixir_web/live/classifications_live.ex:1108
 #, elixir-autogen, elixir-format
 msgid "Target plan"
 msgstr ""
@@ -2977,7 +2977,7 @@ msgstr ""
 msgid "Assign them on the Classifications page"
 msgstr ""
 
-#: lib/portfolixir_web/live/classifications_live.ex:1534
+#: lib/portfolixir_web/live/classifications_live.ex:1282
 #, elixir-autogen, elixir-format
 msgid "no assigned positions"
 msgstr ""
@@ -3300,8 +3300,8 @@ msgstr ""
 #: lib/portfolixir_web/live/buckets_live.ex:126
 #: lib/portfolixir_web/live/buckets_live.ex:374
 #: lib/portfolixir_web/live/buckets_live.ex:1075
-#: lib/portfolixir_web/live/classifications_live.ex:2848
-#: lib/portfolixir_web/live/classifications_live.ex:2990
+#: lib/portfolixir_web/live/classifications_live.ex:2596
+#: lib/portfolixir_web/live/classifications_live.ex:2738
 #: lib/portfolixir_web/live/dashboard/movers_card.ex:541
 #: lib/portfolixir_web/live/dashboard/movers_card.ex:581
 #: lib/portfolixir_web/live/dashboard/widgets/allocation.ex:1379
@@ -3385,7 +3385,7 @@ msgstr ""
 msgid "Created"
 msgstr ""
 
-#: lib/portfolixir_web/live/classifications_live.ex:3981
+#: lib/portfolixir_web/live/classifications_live.ex:3729
 #, elixir-autogen, elixir-format
 msgid "Delete this view's plan? The Wealth page falls back to actual-only for it."
 msgstr ""
@@ -3740,7 +3740,7 @@ msgstr ""
 msgid "Up to date"
 msgstr ""
 
-#: lib/portfolixir_web/live/classifications_live.ex:1471
+#: lib/portfolixir_web/live/classifications_live.ex:1219
 #, elixir-autogen, elixir-format
 msgid "Activate this plan"
 msgstr ""
@@ -3760,12 +3760,12 @@ msgstr ""
 msgid "Comparison key figures"
 msgstr ""
 
-#: lib/portfolixir_web/live/classifications_live.ex:1940
+#: lib/portfolixir_web/live/classifications_live.ex:1688
 #, elixir-autogen, elixir-format
 msgid "Could not activate the plan"
 msgstr ""
 
-#: lib/portfolixir_web/live/classifications_live.ex:1927
+#: lib/portfolixir_web/live/classifications_live.ex:1675
 #, elixir-autogen, elixir-format
 msgid "Could not duplicate the plan"
 msgstr ""
@@ -3776,7 +3776,7 @@ msgstr ""
 msgid "Could not load the comparison"
 msgstr ""
 
-#: lib/portfolixir_web/live/classifications_live.ex:1953
+#: lib/portfolixir_web/live/classifications_live.ex:1701
 #, elixir-autogen, elixir-format
 msgid "Could not rename the plan"
 msgstr ""
@@ -3795,7 +3795,7 @@ msgstr ""
 msgid "Delete this snapshot marker? No transactions are affected."
 msgstr ""
 
-#: lib/portfolixir_web/live/classifications_live.ex:1444
+#: lib/portfolixir_web/live/classifications_live.ex:1192
 #, elixir-autogen, elixir-format
 msgid "Duplicate plan"
 msgstr ""
@@ -3826,22 +3826,22 @@ msgstr ""
 msgid "No valuable holdings at the as-of date — nothing to compare yet."
 msgstr ""
 
-#: lib/portfolixir_web/live/classifications_live.ex:1937
+#: lib/portfolixir_web/live/classifications_live.ex:1685
 #, elixir-autogen, elixir-format
 msgid "Plan activated"
 msgstr ""
 
-#: lib/portfolixir_web/live/classifications_live.ex:1924
+#: lib/portfolixir_web/live/classifications_live.ex:1672
 #, elixir-autogen, elixir-format
 msgid "Plan duplicated as draft"
 msgstr ""
 
-#: lib/portfolixir_web/live/classifications_live.ex:1950
+#: lib/portfolixir_web/live/classifications_live.ex:1698
 #, elixir-autogen, elixir-format
 msgid "Plan renamed"
 msgstr ""
 
-#: lib/portfolixir_web/live/classifications_live.ex:1423
+#: lib/portfolixir_web/live/classifications_live.ex:1171
 #, elixir-autogen, elixir-format
 msgid "Plan version:"
 msgstr ""
@@ -3868,25 +3868,25 @@ msgstr ""
 msgid "Snapshots"
 msgstr ""
 
-#: lib/portfolixir_web/live/classifications_live.ex:3450
+#: lib/portfolixir_web/live/classifications_live.ex:3198
 #: lib/portfolixir_web/live/securities/merge_preview.ex:873
 #, elixir-autogen, elixir-format
 msgid "active"
 msgstr ""
 
-#: lib/portfolixir_web/live/classifications_live.ex:3452
+#: lib/portfolixir_web/live/classifications_live.ex:3200
 #: lib/portfolixir_web/live/securities/merge_preview.ex:875
 #, elixir-autogen, elixir-format
 msgid "archived"
 msgstr ""
 
-#: lib/portfolixir_web/live/classifications_live.ex:3451
+#: lib/portfolixir_web/live/classifications_live.ex:3199
 #: lib/portfolixir_web/live/securities/merge_preview.ex:874
 #, elixir-autogen, elixir-format
 msgid "draft"
 msgstr ""
 
-#: lib/portfolixir_web/live/classifications_live.ex:1456
+#: lib/portfolixir_web/live/classifications_live.ex:1204
 #, elixir-autogen, elixir-format
 msgid "New plan name"
 msgstr ""
@@ -3899,7 +3899,7 @@ msgstr ""
 
 #: lib/portfolixir_web/live/buckets_live.ex:538
 #: lib/portfolixir_web/live/buckets_live.ex:571
-#: lib/portfolixir_web/live/classifications_live.ex:1453
+#: lib/portfolixir_web/live/classifications_live.ex:1201
 #: lib/portfolixir_web/live/portfolio_accounts/rename_dialog.ex:161
 #: lib/portfolixir_web/live/portfolio_accounts_live.ex:621
 #: lib/portfolixir_web/live/risk/crash_section.ex:1281
@@ -3907,7 +3907,7 @@ msgstr ""
 msgid "Rename"
 msgstr ""
 
-#: lib/portfolixir_web/live/classifications_live.ex:1465
+#: lib/portfolixir_web/live/classifications_live.ex:1213
 #: lib/portfolixir_web/live/risk/policy_rule_dialog.ex:469
 #, elixir-autogen, elixir-format
 msgid "Save name"
@@ -4830,7 +4830,7 @@ msgstr ""
 msgid "A snapshot freezes the holdings held on a date — as a marker on the ledger, copying nothing. A later comparison shows whether keeping them would have beaten the real performance."
 msgstr ""
 
-#: lib/portfolixir_web/live/classifications_live.ex:3002
+#: lib/portfolixir_web/live/classifications_live.ex:2750
 #, elixir-autogen, elixir-format
 msgid "Assigned securities no longer held, hidden by the filter"
 msgstr ""
@@ -4840,7 +4840,7 @@ msgstr ""
 msgid "CSV or JSON v1 · max 20 MB · nothing is saved before confirmation"
 msgstr ""
 
-#: lib/portfolixir_web/live/classifications_live.ex:3446
+#: lib/portfolixir_web/live/classifications_live.ex:3194
 #, elixir-autogen, elixir-format
 msgid "Draft — the Wealth page keeps following the active plan until this one is activated."
 msgstr ""
@@ -5268,12 +5268,12 @@ msgid_plural "%{count} held positions are valued at their last trade price, so t
 msgstr[0] ""
 msgstr[1] ""
 
-#: lib/portfolixir_web/live/classifications_live.ex:1197
+#: lib/portfolixir_web/live/classifications_live.ex:945
 #, elixir-autogen, elixir-format
 msgid "Current value minus cost, over the positions filed here today. Money-weighted: the sum of results divided by the sum invested."
 msgstr ""
 
-#: lib/portfolixir_web/live/classifications_live.ex:1189
+#: lib/portfolixir_web/live/classifications_live.ex:937
 #, elixir-autogen, elixir-format
 msgid "What the positions filed here cost, in EUR"
 msgstr ""
@@ -6119,7 +6119,7 @@ msgstr ""
 msgid "Market for %{name}"
 msgstr ""
 
-#: lib/portfolixir_web/live/classifications_live.ex:1702
+#: lib/portfolixir_web/live/classifications_live.ex:1450
 #, elixir-autogen, elixir-format
 msgid "No plan for this view."
 msgstr ""
@@ -6455,7 +6455,7 @@ msgstr[1] ""
 
 #: lib/portfolixir_web/live/buckets_live.ex:359
 #: lib/portfolixir_web/live/buckets_live.ex:1060
-#: lib/portfolixir_web/live/classifications_live.ex:3732
+#: lib/portfolixir_web/live/classifications_live.ex:3480
 #, elixir-autogen, elixir-format
 msgid "%{count} position"
 msgid_plural "%{count} positions"
@@ -6954,7 +6954,7 @@ msgid "%{assigned} of %{total} securities assigned"
 msgstr ""
 
 #: lib/portfolixir_web/live/classifications_live.ex:735
-#: lib/portfolixir_web/live/classifications_live.ex:3721
+#: lib/portfolixir_web/live/classifications_live.ex:3469
 #: lib/portfolixir_web/live/delete_preview_dialog.ex:304
 #, elixir-autogen, elixir-format
 msgid "%{count} category"
@@ -6963,7 +6963,7 @@ msgstr[0] ""
 msgstr[1] ""
 
 #: lib/portfolixir_web/live/classifications_live.ex:739
-#: lib/portfolixir_web/live/classifications_live.ex:3722
+#: lib/portfolixir_web/live/classifications_live.ex:3470
 #, elixir-autogen, elixir-format
 msgid "%{count} level"
 msgid_plural "%{count} levels"
@@ -7843,22 +7843,22 @@ msgstr ""
 msgid "Books against the chosen depot; the cash moves in its cash account's currency."
 msgstr ""
 
-#: lib/portfolixir_web/live/classifications_live.ex:1602
+#: lib/portfolixir_web/live/classifications_live.ex:1350
 #, elixir-autogen, elixir-format
 msgid "Position target for %{name}"
 msgstr ""
 
-#: lib/portfolixir_web/live/classifications_live.ex:1560
+#: lib/portfolixir_web/live/classifications_live.ex:1308
 #, elixir-autogen, elixir-format
 msgid "Sum of the position targets — the category follows it"
 msgstr ""
 
-#: lib/portfolixir_web/live/classifications_live.ex:1586
+#: lib/portfolixir_web/live/classifications_live.ex:1334
 #, elixir-autogen, elixir-format
 msgid "Σ positions for %{name}"
 msgstr ""
 
-#: lib/portfolixir_web/live/classifications_live.ex:1549
+#: lib/portfolixir_web/live/classifications_live.ex:1297
 #, elixir-autogen, elixir-format
 msgid "Position (%{count})"
 msgid_plural "Positions (%{count})"
@@ -7885,22 +7885,22 @@ msgstr ""
 msgid "is less than the fees and taxes of this sale"
 msgstr ""
 
-#: lib/portfolixir_web/live/classifications_live.ex:3774
+#: lib/portfolixir_web/live/classifications_live.ex:3522
 #, elixir-autogen, elixir-format
 msgid "%{security} already carries a position target under another category"
 msgstr ""
 
-#: lib/portfolixir_web/live/classifications_live.ex:3767
+#: lib/portfolixir_web/live/classifications_live.ex:3515
 #, elixir-autogen, elixir-format
 msgid "%{security} no longer sits under %{category} — clear its position target there"
 msgstr ""
 
-#: lib/portfolixir_web/live/classifications_live.ex:3824
+#: lib/portfolixir_web/live/classifications_live.ex:3572
 #, elixir-autogen, elixir-format
 msgid "A target must lie between 0 and 100 %"
 msgstr ""
 
-#: lib/portfolixir_web/live/classifications_live.ex:3821
+#: lib/portfolixir_web/live/classifications_live.ex:3569
 #, elixir-autogen, elixir-format
 msgid "A target carries at most four decimal places in percent"
 msgstr ""
@@ -9770,7 +9770,7 @@ msgstr ""
 
 #: lib/portfolixir_web/live/buckets_live.ex:160
 #: lib/portfolixir_web/live/buckets_live.ex:278
-#: lib/portfolixir_web/live/classifications_live.ex:1286
+#: lib/portfolixir_web/live/classifications_live.ex:1034
 #: lib/portfolixir_web/live/portfolio_accounts/rename_dialog.ex:115
 #: lib/portfolixir_web/live/risk/policy_rule_dialog.ex:215
 #: lib/portfolixir_web/live/risk/policy_rule_dialog.ex:218
@@ -10744,7 +10744,7 @@ msgctxt "import summary"
 msgid "Cash accounts"
 msgstr ""
 
-#: lib/portfolixir_web/live/classifications_live.ex:1648
+#: lib/portfolixir_web/live/classifications_live.ex:1396
 #, elixir-autogen, elixir-format
 msgid "Not allocated"
 msgstr ""
@@ -11365,46 +11365,46 @@ msgstr ""
 msgid "that is no currency loss"
 msgstr ""
 
-#: lib/portfolixir_web/live/classifications_live.ex:1011
+#: lib/portfolixir_web/components/category_excluded_note.ex:139
 #, elixir-autogen, elixir-format
 msgid "%{count} position is not included in “Cost” and “Result” because its cost was not paid in %{currency}."
 msgid_plural "%{count} positions are not included in “Cost” and “Result” because their cost was not paid in %{currency}."
 msgstr[0] ""
 msgstr[1] ""
 
-#: lib/portfolixir_web/live/classifications_live.ex:1020
+#: lib/portfolixir_web/components/category_excluded_note.ex:148
 #, elixir-autogen, elixir-format
 msgid "%{count} position is not included in “Cost” and “Result”."
 msgid_plural "%{count} positions are not included in “Cost” and “Result”."
 msgstr[0] ""
 msgstr[1] ""
 
-#: lib/portfolixir_web/live/classifications_live.ex:985
+#: lib/portfolixir_web/components/category_excluded_note.ex:113
 #, elixir-autogen, elixir-format
 msgid "1 position is not included in “Cost” and “Result” because its cost was not paid in %{currency}:"
 msgstr ""
 
-#: lib/portfolixir_web/live/classifications_live.ex:991
+#: lib/portfolixir_web/components/category_excluded_note.ex:119
 #, elixir-autogen, elixir-format
 msgid "1 position is not included in “Cost” and “Result”:"
 msgstr ""
 
-#: lib/portfolixir_web/live/classifications_live.ex:1030
+#: lib/portfolixir_web/components/category_excluded_note.ex:158
 #, elixir-autogen, elixir-format
 msgid "It is included in “Value”."
 msgid_plural "They are included in “Value”."
 msgstr[0] ""
 msgstr[1] ""
 
-#: lib/portfolixir_web/live/classifications_live.ex:945
+#: lib/portfolixir_web/components/category_excluded_note.ex:73
 #, elixir-autogen, elixir-format
 msgid "The position"
 msgid_plural "The %{count} positions"
 msgstr[0] ""
 msgstr[1] ""
 
-#: lib/portfolixir_web/live/classifications_live.ex:1044
-#: lib/portfolixir_web/live/classifications_live.ex:1097
+#: lib/portfolixir_web/components/category_excluded_note.ex:172
+#: lib/portfolixir_web/components/category_excluded_note.ex:225
 #, elixir-autogen, elixir-format
 msgid "cost %{amount}"
 msgstr ""
@@ -11416,39 +11416,39 @@ msgstr ""
 msgid "in %{currency}"
 msgstr ""
 
-#: lib/portfolixir_web/live/classifications_live.ex:1134
+#: lib/portfolixir_web/components/category_excluded_note.ex:262
 #, elixir-autogen, elixir-format
 msgid "no cost derivable from its bookings"
 msgstr ""
 
-#: lib/portfolixir_web/live/classifications_live.ex:1141
+#: lib/portfolixir_web/components/category_excluded_note.ex:269
 #, elixir-autogen, elixir-format
 msgid "no stored exchange rate"
 msgstr ""
 
-#: lib/portfolixir_web/live/classifications_live.ex:1131
+#: lib/portfolixir_web/components/category_excluded_note.ex:259
 #, elixir-autogen, elixir-format
 msgid "no usable price"
 msgstr ""
 
-#: lib/portfolixir_web/live/classifications_live.ex:1034
+#: lib/portfolixir_web/components/category_excluded_note.ex:162
 #, elixir-autogen, elixir-format
 msgid "%{count} of them is included in “Value”."
 msgid_plural "%{count} of them are included in “Value”."
 msgstr[0] ""
 msgstr[1] ""
 
-#: lib/portfolixir_web/live/classifications_live.ex:979
+#: lib/portfolixir_web/components/category_excluded_note.ex:107
 #, elixir-autogen, elixir-format
 msgid "1 position is not included in “Cost” and “Result” because its cost was not paid in %{currency} alone:"
 msgstr ""
 
-#: lib/portfolixir_web/live/classifications_live.ex:1210
+#: lib/portfolixir_web/live/classifications_live.ex:958
 #, elixir-autogen, elixir-format
 msgid "Some positions here are left out of both sides of the sum, rather than counted as zero, because no result in %{currency} is derivable for them."
 msgstr ""
 
-#: lib/portfolixir_web/live/classifications_live.ex:1139
+#: lib/portfolixir_web/components/category_excluded_note.ex:267
 #, elixir-autogen, elixir-format
 msgid "no cost derivable in its portfolio's base currency"
 msgstr ""
@@ -11527,12 +11527,12 @@ msgstr ""
 msgid "Gesamtpreis %{total} does not match Betrag %{amount}, Gebühren %{fees} and Steuern %{taxes} (expected %{expected}) — row not imported"
 msgstr ""
 
-#: lib/portfolixir_web/live/classifications_live.ex:1106
+#: lib/portfolixir_web/components/category_excluded_note.ex:234
 #, elixir-autogen, elixir-format
 msgid "cost %{amount}, not paid in %{currency}"
 msgstr ""
 
-#: lib/portfolixir_web/live/classifications_live.ex:1100
+#: lib/portfolixir_web/components/category_excluded_note.ex:228
 #, elixir-autogen, elixir-format
 msgid "cost %{amount}, not paid in %{currency} alone"
 msgstr ""
@@ -11670,12 +11670,12 @@ msgstr ""
 msgid "Buckets — tags on depots and cash accounts. A view picks buckets and narrows every figure to their accounts; an account can carry several."
 msgstr ""
 
-#: lib/portfolixir_web/live/classifications_live.ex:3861
+#: lib/portfolixir_web/live/classifications_live.ex:3609
 #, elixir-autogen, elixir-format
 msgid "Cash target: at most four decimal places in percent"
 msgstr ""
 
-#: lib/portfolixir_web/live/classifications_live.ex:3863
+#: lib/portfolixir_web/live/classifications_live.ex:3611
 #, elixir-autogen, elixir-format
 msgid "Cash target: must lie between 0 and 100 %"
 msgstr ""
@@ -11702,22 +11702,22 @@ msgstr ""
 msgid "Only the name changes: saving creates no new version. The name applies to the rule with all its versions; the journal records the change, and the previous name stays readable there."
 msgstr ""
 
-#: lib/portfolixir_web/live/classifications_live.ex:3866
+#: lib/portfolixir_web/live/classifications_live.ex:3614
 #, elixir-autogen, elixir-format
 msgid "Position target of “%{security}” under “%{category}”: at most four decimal places in percent"
 msgstr ""
 
-#: lib/portfolixir_web/live/classifications_live.ex:3874
+#: lib/portfolixir_web/live/classifications_live.ex:3622
 #, elixir-autogen, elixir-format
 msgid "Position target of “%{security}” under “%{category}”: must lie between 0 and 100 %"
 msgstr ""
 
-#: lib/portfolixir_web/live/classifications_live.ex:3881
+#: lib/portfolixir_web/live/classifications_live.ex:3629
 #, elixir-autogen, elixir-format
 msgid "Target of “%{category}”: at most four decimal places in percent"
 msgstr ""
 
-#: lib/portfolixir_web/live/classifications_live.ex:3887
+#: lib/portfolixir_web/live/classifications_live.ex:3635
 #, elixir-autogen, elixir-format
 msgid "Target of “%{category}”: must lie between 0 and 100 %"
 msgstr ""
@@ -11769,42 +11769,42 @@ msgstr ""
 msgid "year to date"
 msgstr ""
 
-#: lib/portfolixir_web/live/classifications_live.ex:2999
+#: lib/portfolixir_web/live/classifications_live.ex:2747
 #, elixir-autogen, elixir-format
 msgid "Assigned securities with no position in this view, hidden by the filter"
 msgstr ""
 
-#: lib/portfolixir_web/live/classifications_live.ex:2112
+#: lib/portfolixir_web/live/classifications_live.ex:1860
 #, elixir-autogen, elixir-format
 msgid "The view “%{name}” was deleted meanwhile; no plan was created."
 msgstr ""
 
-#: lib/portfolixir_web/live/classifications_live.ex:2130
+#: lib/portfolixir_web/live/classifications_live.ex:1878
 #, elixir-autogen, elixir-format
 msgid "The view “%{name}” was deleted meanwhile; nothing was deleted."
 msgstr ""
 
-#: lib/portfolixir_web/live/classifications_live.ex:2121
+#: lib/portfolixir_web/live/classifications_live.ex:1869
 #, elixir-autogen, elixir-format
 msgid "The view “%{name}” was deleted meanwhile; nothing was saved."
 msgstr ""
 
-#: lib/portfolixir_web/live/classifications_live.ex:3008
+#: lib/portfolixir_web/live/classifications_live.ex:2756
 #, elixir-autogen, elixir-format
 msgid "Unassigned securities with no position in this view, hidden by the filter"
 msgstr ""
 
-#: lib/portfolixir_web/live/classifications_live.ex:3011
+#: lib/portfolixir_web/live/classifications_live.ex:2759
 #, elixir-autogen, elixir-format
 msgid "Unassigned securities without holdings, hidden by the filter"
 msgstr ""
 
-#: lib/portfolixir_web/live/classifications_live.ex:1362
+#: lib/portfolixir_web/live/classifications_live.ex:1110
 #, elixir-autogen, elixir-format
 msgid "for view %{name}"
 msgstr ""
 
-#: lib/portfolixir_web/live/classifications_live.ex:2995
+#: lib/portfolixir_web/live/classifications_live.ex:2743
 #, elixir-autogen, elixir-format
 msgid "not in the view"
 msgstr ""
@@ -12225,12 +12225,12 @@ msgstr ""
 msgid "sell"
 msgstr ""
 
-#: lib/portfolixir_web/live/classifications_live.ex:3593
+#: lib/portfolixir_web/live/classifications_live.ex:3341
 #, elixir-autogen, elixir-format
 msgid "Not added: under “%{parent}” the new category would sit on level %{level} — a classification has at most %{max} levels. Under “Parent”, pick a category higher up."
 msgstr ""
 
-#: lib/portfolixir_web/live/classifications_live.ex:4035
+#: lib/portfolixir_web/live/classifications_live.ex:3783
 #, elixir-autogen, elixir-format
 msgid "Parent category"
 msgstr ""
@@ -13086,37 +13086,37 @@ msgstr[1] ""
 msgid "costs %{amount}"
 msgstr ""
 
-#: lib/portfolixir_web/live/classifications_live.ex:1488
+#: lib/portfolixir_web/live/classifications_live.ex:1236
 #, elixir-autogen, elixir-format
 msgid "Activate"
 msgstr ""
 
-#: lib/portfolixir_web/live/classifications_live.ex:1484
+#: lib/portfolixir_web/live/classifications_live.ex:1232
 #, elixir-autogen, elixir-format
 msgid "Archived — this version steers nothing and is read-only; the Wealth page follows the active plan. To change it, activate it or duplicate it as a draft."
 msgstr ""
 
-#: lib/portfolixir_web/live/classifications_live.ex:1492
+#: lib/portfolixir_web/live/classifications_live.ex:1240
 #, elixir-autogen, elixir-format
 msgid "Duplicate as draft"
 msgstr ""
 
-#: lib/portfolixir_web/live/classifications_live.ex:3852
+#: lib/portfolixir_web/live/classifications_live.ex:3600
 #, elixir-autogen, elixir-format
 msgid "Not saved: “%{name}” is archived and steers nothing. Activate it or duplicate it as a draft, then edit."
 msgstr ""
 
-#: lib/portfolixir_web/live/classifications_live.ex:3624
+#: lib/portfolixir_web/live/classifications_live.ex:3372
 #, elixir-autogen, elixir-format
 msgid "Not moved: under “%{parent}” a category would sit on level %{level} — a classification has at most %{max} levels. Under “Parent”, pick a category higher up."
 msgstr ""
 
-#: lib/portfolixir_web/live/classifications_live.ex:2475
+#: lib/portfolixir_web/live/classifications_live.ex:2223
 #, elixir-autogen, elixir-format
 msgid "“%{name}” now sits on the top level."
 msgstr ""
 
-#: lib/portfolixir_web/live/classifications_live.ex:2489
+#: lib/portfolixir_web/live/classifications_live.ex:2237
 #, elixir-autogen, elixir-format
 msgid "“%{name}” now sits under “%{parent}”."
 msgstr ""
@@ -14760,7 +14760,7 @@ msgstr ""
 msgid "No cap configured — there is nothing to exceed."
 msgstr ""
 
-#: lib/portfolixir_web/live/classifications_live.ex:3067
+#: lib/portfolixir_web/live/classifications_live.ex:2815
 #, elixir-autogen, elixir-format
 msgid "without %{count} position"
 msgid_plural "without %{count} positions"
@@ -14784,7 +14784,7 @@ msgstr ""
 msgid "unreadable date “%{date}”: use YYYY-MM-DD — row not imported"
 msgstr ""
 
-#: lib/portfolixir_web/live/classifications_live.ex:1919
+#: lib/portfolixir_web/live/classifications_live.ex:1667
 #, elixir-autogen, elixir-format
 msgid "%{name} (copy)"
 msgstr ""
@@ -15475,7 +15475,7 @@ msgstr[1] ""
 msgid "A rule that has been in force keeps its subject as part of its history, so the delete stays blocked; retiring the rule on Wealth → Risk stops its evaluation."
 msgstr ""
 
-#: lib/portfolixir_web/live/classifications_live.ex:3739
+#: lib/portfolixir_web/live/classifications_live.ex:3487
 #, elixir-autogen, elixir-format
 msgid "Category in %{classification}"
 msgstr ""
@@ -19225,8 +19225,8 @@ msgstr ""
 msgid "Move %{widget} up"
 msgstr ""
 
-#: lib/portfolixir_web/live/classifications_live.ex:2286
-#: lib/portfolixir_web/live/classifications_live.ex:2328
+#: lib/portfolixir_web/live/classifications_live.ex:2034
+#: lib/portfolixir_web/live/classifications_live.ex:2076
 #: lib/portfolixir_web/live/dashboard_live.ex:2308
 #, elixir-autogen, elixir-format
 msgid "No changes to save."
@@ -20481,12 +20481,12 @@ msgstr ""
 msgid "counting the amounts · recomputing"
 msgstr ""
 
-#: lib/portfolixir_web/live/classifications_live.ex:2405
+#: lib/portfolixir_web/live/classifications_live.ex:2153
 #, elixir-autogen, elixir-format
 msgid "Not moved: a group is none of the asset classes. Pick one of its classes."
 msgstr ""
 
-#: lib/portfolixir_web/live/classifications_live.ex:2408
+#: lib/portfolixir_web/live/classifications_live.ex:2156
 #, elixir-autogen, elixir-format
 msgid "Not moved: “%{group}” groups asset classes and is none itself. Pick one of its classes: %{classes}."
 msgstr ""
@@ -20592,19 +20592,19 @@ msgstr ""
 msgid "No target"
 msgstr ""
 
-#: lib/portfolixir_web/live/classifications_live.ex:1679
+#: lib/portfolixir_web/live/classifications_live.ex:1427
 #, elixir-autogen, elixir-format
 msgid "Saving replaces this plan with the copy: %{count} stored row is removed."
 msgid_plural "Saving replaces this plan with the copy: %{count} stored rows are removed."
 msgstr[0] ""
 msgstr[1] ""
 
-#: lib/portfolixir_web/live/classifications_live.ex:3842
+#: lib/portfolixir_web/live/classifications_live.ex:3590
 #, elixir-autogen, elixir-format
 msgid "Not deleted: “%{name}” was activated in the meantime and steers this view. It is shown as it is now; delete it again if it should go."
 msgstr ""
 
-#: lib/portfolixir_web/live/classifications_live.ex:3832
+#: lib/portfolixir_web/live/classifications_live.ex:3580
 #, elixir-autogen, elixir-format
 msgid "Not deleted: “%{name}” was archived in the meantime and steers nothing. It is shown as it is now; delete it again if it should go."
 msgstr ""
@@ -20614,98 +20614,98 @@ msgstr ""
 msgid "A target plan on a built-in tree is written over the API or by the agent (portfolixir.targets.set)."
 msgstr ""
 
-#: lib/portfolixir_web/live/classifications_live.ex:3948
+#: lib/portfolixir_web/live/classifications_live.ex:3696
 #, elixir-autogen, elixir-format
 msgid "%{number} %"
 msgstr ""
 
-#: lib/portfolixir_web/live/classifications_live.ex:1386
-#: lib/portfolixir_web/live/classifications_live.ex:1628
+#: lib/portfolixir_web/live/classifications_live.ex:1134
+#: lib/portfolixir_web/live/classifications_live.ex:1376
 #, elixir-autogen, elixir-format
 msgid "Cash target of the view"
 msgstr ""
 
-#: lib/portfolixir_web/live/classifications_live.ex:2350
+#: lib/portfolixir_web/live/classifications_live.ex:2098
 #, elixir-autogen, elixir-format
 msgid "Cash target of the view cleared."
 msgstr ""
 
-#: lib/portfolixir_web/live/classifications_live.ex:2353
+#: lib/portfolixir_web/live/classifications_live.ex:2101
 #, elixir-autogen, elixir-format
 msgid "Cash target of the view saved: %{percent}."
 msgstr ""
 
-#: lib/portfolixir_web/live/classifications_live.ex:3984
+#: lib/portfolixir_web/live/classifications_live.ex:3732
 #, elixir-autogen, elixir-format
 msgid "Delete this view's plan? The view's cash target (%{percent}) stays and keeps steering."
 msgstr ""
 
-#: lib/portfolixir_web/live/classifications_live.ex:1404
+#: lib/portfolixir_web/live/classifications_live.ex:1152
 #, elixir-autogen, elixir-format
 msgid "Save cash target"
 msgstr ""
 
-#: lib/portfolixir_web/live/classifications_live.ex:1706
+#: lib/portfolixir_web/live/classifications_live.ex:1454
 #, elixir-autogen, elixir-format
 msgid "The categories have no target. Cash is measured against the view's cash target: %{percent}."
 msgstr ""
 
-#: lib/portfolixir_web/live/classifications_live.ex:1629
+#: lib/portfolixir_web/live/classifications_live.ex:1377
 #, elixir-autogen, elixir-format
 msgid "changed above, counts here"
 msgstr ""
 
-#: lib/portfolixir_web/live/classifications_live.ex:3962
+#: lib/portfolixir_web/live/classifications_live.ex:3710
 #, elixir-autogen, elixir-format
 msgid "Σ Categories %{categories}"
 msgstr ""
 
-#: lib/portfolixir_web/live/classifications_live.ex:3957
+#: lib/portfolixir_web/live/classifications_live.ex:3705
 #, elixir-autogen, elixir-format
 msgid "Σ Categories %{categories} + cash target %{cash}"
 msgstr ""
 
-#: lib/portfolixir_web/live/classifications_live.ex:1409
+#: lib/portfolixir_web/live/classifications_live.ex:1157
 #, elixir-autogen, elixir-format
 msgid "Applies to every tree and every plan version of this view, measured against the whole portfolio."
 msgstr ""
 
-#: lib/portfolixir_web/live/classifications_live.ex:4004
+#: lib/portfolixir_web/live/classifications_live.ex:3752
 #, elixir-autogen, elixir-format
 msgid "Delete the archived version “%{name}”? It steers nothing; this view has no active plan."
 msgstr ""
 
-#: lib/portfolixir_web/live/classifications_live.ex:3994
+#: lib/portfolixir_web/live/classifications_live.ex:3742
 #, elixir-autogen, elixir-format
 msgid "Delete the archived version “%{name}”? The active plan keeps steering."
 msgstr ""
 
-#: lib/portfolixir_web/live/classifications_live.ex:3998
+#: lib/portfolixir_web/live/classifications_live.ex:3746
 #, elixir-autogen, elixir-format
 msgid "Delete the draft “%{name}”? It steers nothing; this view has no active plan."
 msgstr ""
 
-#: lib/portfolixir_web/live/classifications_live.ex:3991
+#: lib/portfolixir_web/live/classifications_live.ex:3739
 #, elixir-autogen, elixir-format
 msgid "Delete the draft “%{name}”? The active plan keeps steering."
 msgstr ""
 
-#: lib/portfolixir_web/live/classifications_live.ex:2195
+#: lib/portfolixir_web/live/classifications_live.ex:1943
 #, elixir-autogen, elixir-format
 msgid "Not saved: this plan version was deleted in the meantime."
 msgstr ""
 
-#: lib/portfolixir_web/live/classifications_live.ex:2280
+#: lib/portfolixir_web/live/classifications_live.ex:2028
 #, elixir-autogen, elixir-format
 msgid "Archived version deleted"
 msgstr ""
 
-#: lib/portfolixir_web/live/classifications_live.ex:2279
+#: lib/portfolixir_web/live/classifications_live.ex:2027
 #, elixir-autogen, elixir-format
 msgid "Draft deleted"
 msgstr ""
 
-#: lib/portfolixir_web/live/classifications_live.ex:1387
+#: lib/portfolixir_web/live/classifications_live.ex:1135
 #, elixir-autogen, elixir-format
 msgid "in percent"
 msgstr ""
