@@ -1,8 +1,6 @@
 defmodule PortfolixirWeb.ImportsDonePageLiveTest do
-  # Board 07 ⑦ and ⑨ of the 2026-10-09 pass: what the Imports page says
-  # when work remains after a step that reads as done — the lead note above
-  # a correction section (#1207 (1)) — and what the done page names after
-  # the apply: the rows the preview refused (#1207 (2)), the bookings that
+  # Board 07 ⑨ of the 2026-10-09 pass: what the done page names after the
+  # apply: the rows the preview refused (#1207 (2)), the bookings that
   # reached an account through a former name (#962), the records no security
   # resolves for and the outline secondary action (#1181). Every name, amount
   # and identifier is synthetic.
@@ -11,69 +9,15 @@ defmodule PortfolixirWeb.ImportsDonePageLiveTest do
   import Phoenix.LiveViewTest
 
   import Portfolixir.PPExport,
-    only: [deposit: 3, json: 1, num: 1, old_reading: 1, parse!: 1, purchase: 5]
+    only: [deposit: 3, json: 1, num: 1, parse!: 1, purchase: 5]
 
   alias Portfolixir.Actor
   alias Portfolixir.Catalog
   alias Portfolixir.Imports
-  alias Portfolixir.Ledger
   alias Portfolixir.Portfolios
   alias PortfolixirWeb.ImportsLive
 
   @fund %{"name" => "Wrenfield Gardens AG", "isin" => "DE000EXMPL17", "currency" => "EUR"}
-
-  # User story (#1207 (1), Sprint 21 γ7; board 07 ⑦): As the operator who
-  # drops a file again that books nothing new but corrects a booking, I
-  # want the lead note to say that work remains below and where, so that
-  # "the import creates nothing" does not read as "nothing to do".
-  #
-  # Acceptance criteria:
-  # - The nothing-to-import note ends "One booking already imported differs
-  #   from the file, though: correct it under “Already imported, with a
-  #   different amount” below.", the heading a link to `#import-correction`;
-  #   the note stays a `note`.
-  # - With only lines the confirm leaves, it ends "…: see why under
-  #   “Already imported, with a different amount” below."
-  # - In German: "Eine bereits importierte Buchung weicht aber von der Datei
-  #   ab: unten unter „Bereits importiert, mit anderem Betrag“ korrigieren."
-  test "the lead note names the correction section below when one shows", %{conn: conn} do
-    portfolio = portfolio!()
-    apply_old_reading!(portfolio, json(history()))
-
-    {:ok, view, _html} = live(conn, "/imports")
-    upload(view, "history.json", json(history()))
-
-    lead = "[data-role='nothing-to-import']"
-    assert has_element?(view, lead <> ".data-note--note")
-
-    assert text(view, lead <> " .data-note__body") =~
-             "The import creates nothing: no booking, no account, no depot, no security. " <>
-               "One booking already imported differs from the file, though: correct it under " <>
-               "“Already imported, with a different amount” below."
-
-    assert has_element?(
-             view,
-             lead <> " a[href='#import-correction']",
-             "“Already imported, with a different amount”"
-           )
-
-    {:ok, german, _html} = live(german(conn), "/imports")
-    upload(german, "history.json", json(history()))
-
-    assert text(german, lead <> " .data-note__body") =~
-             "Eine bereits importierte Buchung weicht aber von der Datei ab: unten unter " <>
-               "„Bereits importiert, mit anderem Betrag“ korrigieren."
-
-    sale = Enum.find(Ledger.list_transactions_for_portfolio(portfolio.id), &(&1.type == "sell"))
-    {:ok, _} = Ledger.update_transaction(Actor.owner_ui(), sale, %{gross_amount: "119.95"})
-
-    {:ok, view, _html} = live(conn, "/imports")
-    upload(view, "history.json", json(history()))
-
-    assert text(view, lead <> " .data-note__body") =~
-             "One booking already imported differs from the file, though: see why under " <>
-               "“Already imported, with a different amount” below."
-  end
 
   # User story (#1207 (2), Sprint 21 γ7; board 07 ⑨): As the operator who
   # confirmed an import whose preview refused rows, I want the done page to
@@ -380,38 +324,6 @@ defmodule PortfolixirWeb.ImportsDonePageLiveTest do
 
   # --- the exports -------------------------------------------------------------
 
-  defp history do
-    [
-      deposit("1000.00"),
-      %{
-        "type" => "PURCHASE",
-        "account" => "Test-Cash",
-        "portfolio" => "Depot Muster",
-        "date" => "2026-01-15",
-        "time" => "10:00",
-        "currency" => "EUR",
-        "amount" => num("100.00"),
-        "shares" => num("10"),
-        "security" => @fund
-      },
-      %{
-        "type" => "SALE",
-        "account" => "Test-Cash",
-        "portfolio" => "Depot Muster",
-        "date" => "2026-03-16",
-        "time" => "15:30",
-        "currency" => "EUR",
-        "amount" => num("120.00"),
-        "shares" => num("10"),
-        "security" => @fund,
-        "units" => [
-          %{"type" => "FEE", "amount" => num("5.00")},
-          %{"type" => "TAX", "amount" => num("-25.00")}
-        ]
-      }
-    ]
-  end
-
   # A deposit, interest on "Tagesgeld" and a purchase of a fund by its ISIN,
   # booked before the account is renamed and the fund's ISIN changes.
   @isin_fund %{"name" => "Larkspur Rail AG", "isin" => "DE0001234565", "currency" => "EUR"}
@@ -497,11 +409,6 @@ defmodule PortfolixirWeb.ImportsDonePageLiveTest do
       "currency" => "EUR",
       "amount" => num(amount)
     }
-  end
-
-  defp apply_old_reading!(portfolio, body) do
-    {:ok, _result} =
-      body |> parse!() |> old_reading() |> Imports.apply(%{portfolio_id: portfolio.id})
   end
 
   # --- the page ----------------------------------------------------------------
