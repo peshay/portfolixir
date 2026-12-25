@@ -10,7 +10,10 @@ defmodule PortfolixirWeb.ClassificationsPlanRemainderTest do
   import Portfolixir.WorldFixtures,
     only: [base_world: 0, category!: 2, category!: 3, tree!: 1]
 
-  import PortfolixirWeb.PageHelpers, only: [classes: 2, open: 2, text: 2, text: 3, texts: 2]
+  import PortfolixirWeb.ClassificationPage,
+    only: [open_tree: 2, plan_sum: 1, press: 2, save_cash: 2, type_plan: 2]
+
+  import PortfolixirWeb.PageHelpers, only: [classes: 2, text: 2, text: 3, texts: 2]
   import PortfolixirWeb.PreferenceCookieHelpers, only: [german: 1]
 
   setup do
@@ -21,14 +24,9 @@ defmodule PortfolixirWeb.ClassificationsPlanRemainderTest do
 
   # A view without a plan, its empty plan just created.
   defp open_new_plan(conn, tree) do
-    view = open(conn, "/classifications/#{tree.id}")
-    view |> element("button[phx-click='create_soll_plan']") |> render_click()
+    view = open_tree(conn, tree)
+    press(view, "create_soll_plan")
     view
-  end
-
-  defp type(view, weights) do
-    typed = Map.new(weights, fn {category, percent} -> {"#{category.id}", percent} end)
-    view |> element("#soll-plan-form") |> render_change(%{"weights" => typed})
   end
 
   # User story (#969; pick H8.4 = A, board 08-dialogs-copy; ADR-0040 §3):
@@ -60,10 +58,10 @@ defmodule PortfolixirWeb.ClassificationsPlanRemainderTest do
           {"55", "25.0001", "20", "100.0001% ✗", []},
           {"55", "29", "20", "104% ✗", []}
         ] do
-      type(view, [{ctx.equity, equity}, {ctx.bonds, bonds}])
-      view |> form("#soll-view-cash-form", %{"cash_target" => cash}) |> render_submit()
+      type_plan(view, [{ctx.equity, equity}, {ctx.bonds, bonds}])
+      save_cash(view, cash)
 
-      assert text(view, "[data-role='soll-sum']") == sum
+      assert plan_sum(view) == sum
       warned? = "is-target-mismatch" in classes(view, "tr.soll-row--sum")
       assert warned? == String.contains?(sum, "✗"), sum
       assert texts(view, "tfoot tr.soll-row--remainder:last-child") == gap, sum
@@ -85,10 +83,10 @@ defmodule PortfolixirWeb.ClassificationsPlanRemainderTest do
     large = category!(ctx.tree, "Large caps", parent_id: ctx.equity.id)
     view = open_new_plan(german(conn), ctx.tree)
 
-    type(view, [{ctx.equity, "55.5"}, {large, "31.5"}, {ctx.bonds, "40"}])
+    type_plan(view, [{ctx.equity, "55.5"}, {large, "31.5"}, {ctx.bonds, "40"}])
 
     assert text(view, "[data-role='soll-editor-scope']") == "für Ansicht Alles"
-    assert text(view, "[data-role='soll-sum']") == "95,5%"
+    assert plan_sum(view) == "95,5%"
     assert text(view, "[data-role='soll-child-hint']", sep: "") == "Kinder Σ 31,5%"
     assert text(view, "tr.soll-row--remainder") == "Nicht verteilt 4,5%"
   end

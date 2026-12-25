@@ -4,13 +4,21 @@ defmodule PortfolixirWeb.ClassificationPage do
   (`/classifications/:id`), read and used.
   """
   import ExUnit.Assertions, only: [flunk: 1]
-  import Phoenix.LiveViewTest, only: [element: 2, form: 2, render_change: 2, render_submit: 2]
+
+  import Phoenix.LiveViewTest,
+    only: [element: 2, form: 2, render_change: 2, render_click: 1, render_submit: 2]
 
   import Portfolixir.Assertions, only: [digits: 1]
-  import PortfolixirWeb.PageHelpers, only: [document: 1, text: 1, text: 2, text: 3, texts: 2]
+
+  import PortfolixirWeb.PageHelpers,
+    only: [document: 1, open: 2, text: 1, text: 2, text: 3, texts: 2]
 
   alias Portfolixir.Portfolios.Targets
   alias Portfolixir.Repo
+
+  @doc "Opens the page of `tree`, once its reads have landed; `query` is `\"?view=7\"`."
+  @spec open_tree(Plug.Conn.t(), map(), String.t()) :: Phoenix.LiveViewTest.View.t()
+  def open_tree(conn, tree, query \\ ""), do: open(conn, "/classifications/#{tree.id}" <> query)
 
   @doc """
   The figures of the row `name`, a category's or „Unsorted“'s, by the names the
@@ -49,6 +57,17 @@ defmodule PortfolixirWeb.ClassificationPage do
   end
 
   @doc """
+  The sentence under the tree's head that says what its figures stand on, its
+  no-break spaces kept, without the tooltip.
+  """
+  @spec basis(PortfolixirWeb.PageHelpers.source()) :: String.t()
+  def basis(page), do: text(page, "[data-role='category-result-basis'] > span", sep: "")
+
+  @doc "Presses the page's one button that sends `event`."
+  @spec press(Phoenix.LiveViewTest.View.t(), String.t()) :: String.t()
+  def press(page, event), do: page |> element("button[phx-click='#{event}']") |> render_click()
+
+  @doc """
   What the page's result says, as a note (`"status"`) or as a problem
   (`"alert"`), without the × that dismisses it.
   """
@@ -72,6 +91,24 @@ defmodule PortfolixirWeb.ClassificationPage do
   @spec save_plan(Phoenix.LiveViewTest.View.t(), [tuple()]) :: String.t()
   def save_plan(page, rows \\ []),
     do: page |> form("#soll-plan-form") |> render_submit(plan_fields(rows))
+
+  @doc "Presses „Save cash target“ with `percent` typed; a blank one clears it."
+  @spec save_cash(Phoenix.LiveViewTest.View.t(), String.t()) :: String.t()
+  def save_cash(page, percent),
+    do: page |> form("#soll-view-cash-form") |> render_submit(%{"cash_target" => percent})
+
+  @doc "The plan's sum as its last rows show it, with the mark it may have: `\"100% ✓\"`."
+  @spec plan_sum(PortfolixirWeb.PageHelpers.source()) :: String.t()
+  def plan_sum(page), do: text(page, "[data-role='soll-sum']")
+
+  @doc "The ids of the plan section's fields that are marked as refused."
+  @spec marked(PortfolixirWeb.PageHelpers.source()) :: [String.t()]
+  def marked(page) do
+    page
+    |> document()
+    |> Floki.find("#soll-editor [aria-invalid='true']")
+    |> Floki.attribute("id")
+  end
 
   defp plan_fields(rows) do
     Enum.reduce(rows, %{}, fn

@@ -25,12 +25,23 @@ defmodule PortfolixirWeb.ClassificationsPlanSaveTest do
     ]
 
   import PortfolixirWeb.ClassificationPage,
-    only: [answer: 2, save_plan: 1, save_plan: 2, stored_plan: 2, stored_plan: 3, type_plan: 2]
+    only: [
+      answer: 2,
+      marked: 1,
+      open_tree: 2,
+      open_tree: 3,
+      plan_sum: 1,
+      save_cash: 2,
+      save_plan: 1,
+      save_plan: 2,
+      stored_plan: 2,
+      stored_plan: 3,
+      type_plan: 2
+    ]
 
   import PortfolixirWeb.ConnCase, only: [api_request: 3]
 
-  import PortfolixirWeb.PageHelpers,
-    only: [attribute: 3, document: 1, open: 2, text: 2, texts: 2]
+  import PortfolixirWeb.PageHelpers, only: [attribute: 3, text: 2, texts: 2]
 
   import PortfolixirWeb.PreferenceCookieHelpers, only: [german: 1]
 
@@ -60,12 +71,6 @@ defmodule PortfolixirWeb.ClassificationsPlanSaveTest do
     security
   end
 
-  defp open_tree(conn, tree, query \\ ""),
-    do: open(conn, "/classifications/#{tree.id}" <> query)
-
-  defp save_cash(page, percent),
-    do: page |> form("#soll-view-cash-form", %{"cash_target" => percent}) |> render_submit()
-
   defp copy_from(page, view_id) do
     page
     |> element("form[phx-change='copy_soll_plan']")
@@ -75,17 +80,8 @@ defmodule PortfolixirWeb.ClassificationsPlanSaveTest do
   defp dismiss(page),
     do: page |> element("#classifications-result .inline-result__dismiss") |> render_click()
 
-  defp sum(page), do: text(page, "[data-role='soll-sum']")
   defp rest(page), do: texts(page, "[data-role='soll-remainder']")
   defp copy_note(page), do: texts(page, "[data-role='soll-copy-preview']")
-
-  # The inputs of the plan section that are marked as refused.
-  defp marked(page) do
-    page
-    |> document()
-    |> Floki.find("#soll-editor [aria-invalid='true']")
-    |> Floki.attribute("id")
-  end
 
   # User story (#1520; R-014, runs 1 and 5, their assertions turned round):
   # As the operator removing one category's target from a plan,
@@ -112,15 +108,15 @@ defmodule PortfolixirWeb.ClassificationsPlanSaveTest do
       typed = for {key, percent} <- typed, do: {categories[key], percent}
 
       page = open_tree(conn, tree)
-      assert {row, sum(page), rest(page)} == {row, "100% ✓", []}
+      assert {row, plan_sum(page), rest(page)} == {row, "100% ✓", []}
 
       type_plan(page, typed)
-      assert {row, sum(page), rest(page)} == {row, sum, [rest]}
+      assert {row, plan_sum(page), rest(page)} == {row, sum, [rest]}
 
       save_plan(page, typed)
       assert {row, answer(page, "status")} == {row, "Plan saved"}
       assert {row, stored_plan(world, tree)} == {row, stored}
-      assert {row, sum(page), rest(page)} == {row, sum, [rest]}
+      assert {row, plan_sum(page), rest(page)} == {row, sum, [rest]}
 
       for {category, percent} <- typed do
         assert {row, attribute(page, "#soll-weight-#{category.id}", "value")} == {row, percent}
@@ -220,21 +216,21 @@ defmodule PortfolixirWeb.ClassificationsPlanSaveTest do
       assert map_size(before) == 3
 
       page = open_tree(conn, tree, "?view=#{view.id}")
-      assert {locale, sum(page), copy_note(page)} == {locale, "50%", []}
+      assert {locale, plan_sum(page), copy_note(page)} == {locale, "50%", []}
 
       copy_from(page, "total")
       assert attribute(page, "#soll-weight-#{equity.id}", "value") == "70"
-      assert {locale, sum(page), copy_note(page)} == {locale, "70%", [two]}
+      assert {locale, plan_sum(page), copy_note(page)} == {locale, "70%", [two]}
 
       type_plan(page, [{bonds, "30"}])
-      assert {locale, sum(page), copy_note(page)} == {locale, "100% ✓", [one]}
+      assert {locale, plan_sum(page), copy_note(page)} == {locale, "100% ✓", [one]}
       assert stored_plan(world, tree, view: view.id) == before
 
       save_plan(page, [{bonds, "30"}])
       assert {locale, answer(page, "status")} == {locale, saved}
 
       assert stored_plan(world, tree, view: view.id) == %{"Equity" => "0.7", "Bonds" => "0.3"}
-      assert {locale, sum(page), copy_note(page)} == {locale, "100% ✓", []}
+      assert {locale, plan_sum(page), copy_note(page)} == {locale, "100% ✓", []}
 
       save_plan(page)
       assert {locale, answer(page, "status")} == {locale, unchanged}

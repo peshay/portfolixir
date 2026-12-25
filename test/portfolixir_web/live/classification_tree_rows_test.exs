@@ -29,7 +29,9 @@ defmodule PortfolixirWeb.ClassificationTreeRowsTest do
       tree!: 1
     ]
 
-  import PortfolixirWeb.ClassificationPage, only: [show_all: 1, tree_row: 2, tree_row_node: 2]
+  import PortfolixirWeb.ClassificationPage,
+    only: [basis: 1, open_tree: 2, show_all: 1, tree_row: 2, tree_row_node: 2]
+
   import PortfolixirWeb.ConnCase, only: [api_data: 1]
 
   import PortfolixirWeb.PageHelpers,
@@ -39,10 +41,8 @@ defmodule PortfolixirWeb.ClassificationTreeRowsTest do
       document: 1,
       money: 1,
       node!: 2,
-      open: 2,
       settle: 1,
       text: 2,
-      text: 3,
       texts: 2
     ]
 
@@ -72,17 +72,15 @@ defmodule PortfolixirWeb.ClassificationTreeRowsTest do
   defp security!(name, opts \\ []),
     do: create_security!([name: name, ticker: nil] ++ opts)
 
-  defp filed!(tree, name, securities) do
+  # A category of `tree` with `securities` filed in it.
+  defp category_of!(tree, name, securities) do
     category = category!(tree, name)
     for security <- securities, do: assign!(security, category)
     category
   end
 
-  defp open_tree(conn, tree), do: open(conn, path(tree))
   defp path(tree), do: "/classifications/#{tree.id}"
 
-  # The basis line's sentence, its no-break spaces kept, without the tooltip.
-  defp basis(page), do: text(page, "[data-role='category-result-basis'] > span", sep: "")
   defp about_the_result(page), do: text(page, "[data-role='category-result-info'] p")
 
   # A security's row in the tree.
@@ -115,8 +113,8 @@ defmodule PortfolixirWeb.ClassificationTreeRowsTest do
     active = bought!(world, "Active ETF", "10", "100", "110", fees: "2.00", taxes: "0.50")
     sold = bought!(world, "Sold ETF", "5", "50")
     sell!(world, sold, quantity: "5", price: "60", date: ~D[2026-01-03])
-    filed!(tree, "Core", [active, sold])
-    filed!(tree, "Empty", [])
+    category_of!(tree, "Core", [active, sold])
+    category_of!(tree, "Empty", [])
 
     # The first drawing, before any read has answered.
     {:ok, page, first} = live(conn, path(tree))
@@ -214,16 +212,19 @@ defmodule PortfolixirWeb.ClassificationTreeRowsTest do
     traded = bought!(world, "Traded AG", "10", "40")
     buy!(world, traded, quantity: "10", price: "50", date: ~D[2026-02-02])
 
-    filed!(tree, "Trade price", [bought!(world, "Quoted ETF", "10", "100", "110"), traded])
+    category_of!(tree, "Trade price", [bought!(world, "Quoted ETF", "10", "100", "110"), traded])
 
-    filed!(tree, "Unpriced", [
+    category_of!(tree, "Unpriced", [
       bought!(world, "Losing AG", "10", "100", "80"),
       unpriced!(world, "Dark AG")
     ])
 
-    filed!(tree, "Foreign", [bought!(world, "Kestrel AG", "10", "580", "750"), paid_in_dollars!()])
+    category_of!(tree, "Foreign", [
+      bought!(world, "Kestrel AG", "10", "580", "750"),
+      paid_in_dollars!()
+    ])
 
-    filed!(tree, "Level", [bought!(world, "Levelstone Fund", "10", "100", "100.0004")])
+    category_of!(tree, "Level", [bought!(world, "Levelstone Fund", "10", "100", "100.0004")])
 
     page = open_tree(conn, tree)
 
@@ -277,8 +278,8 @@ defmodule PortfolixirWeb.ClassificationTreeRowsTest do
   #   in their actions, not in the text.
   test "the members left out and the unsorted are named above the tree",
        %{conn: conn, tree: tree} = world do
-    filed!(tree, "Core", [unpriced!(world, "Dark AG")])
-    filed!(tree, "Platforms", [paid_in_dollars!()])
+    category_of!(tree, "Core", [unpriced!(world, "Dark AG")])
+    category_of!(tree, "Platforms", [paid_in_dollars!()])
     bought!(world, "Loose Ends plc", "1", "50")
 
     region = "[role='status'][data-role='category-result-excluded-region']"
@@ -353,13 +354,13 @@ defmodule PortfolixirWeb.ClassificationTreeRowsTest do
   #   positions only" off, when a sold member is listed.
   test "a category shows its priced members' sum and names what it leaves out",
        %{conn: conn, tree: tree} = world do
-    filed!(tree, "Bond", [
+    category_of!(tree, "Bond", [
       bought!(world, "Kestrel Treasury 2031", "10", "100", "150.37"),
       unpriced!(world, "Moorland Water Bond")
     ])
 
     equity =
-      filed!(tree, "Equity", [
+      category_of!(tree, "Equity", [
         bought!(world, "Saltmarsh Mining plc", "7", "40", "41.25"),
         unpriced!(world, "Brightwater Tools AG")
       ])
@@ -367,10 +368,14 @@ defmodule PortfolixirWeb.ClassificationTreeRowsTest do
     small = category!(tree, "Small caps", parent_id: equity.id)
     assign!(unpriced!(world, "Fernhill Bonus AG"), small)
 
-    filed!(tree, "Dormant", [unpriced!(world, "Larchmere Dormant AG")])
+    category_of!(tree, "Dormant", [unpriced!(world, "Larchmere Dormant AG")])
     sold = bought!(world, "Sold Money Fund", "1", "50")
     sell!(world, sold, quantity: "1", price: "50", date: ~D[2026-01-03])
-    filed!(tree, "Cash-like", [bought!(world, "Greywell Money Fund", "2", "500", "501.10"), sold])
+
+    category_of!(tree, "Cash-like", [
+      bought!(world, "Greywell Money Fund", "2", "500", "501.10"),
+      sold
+    ])
 
     answers =
       "/api/v1/category-results?classification_id=#{tree.id}"
@@ -423,7 +428,7 @@ defmodule PortfolixirWeb.ClassificationTreeRowsTest do
   # - The same two filed into a category read the same there.
   test "Unsorted shows its priced positions' sum and names what it leaves out",
        %{conn: conn, tree: tree} = world do
-    bond = filed!(tree, "Bond", [])
+    bond = category_of!(tree, "Bond", [])
     priced = bought!(world, "Kestrel Treasury 2031", "4", "25", "30")
     unpriced = unpriced!(world, "Moorland Water Bond")
     never_held = security!("Tarnside Never Held plc")
@@ -470,7 +475,7 @@ defmodule PortfolixirWeb.ClassificationTreeRowsTest do
     traded = bought!(world, "Traded AG", "20", "50")
     doomed = security!("Doomed Co.")
     delivery!(world, "outbound_delivery", doomed, "500", ~D[2026-02-02])
-    filed!(tree, "Core", [quoted, traded, doomed])
+    category_of!(tree, "Core", [quoted, traded, doomed])
 
     page = open_tree(conn, tree)
     german = conn |> german() |> open_tree(tree)

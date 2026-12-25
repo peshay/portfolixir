@@ -23,10 +23,11 @@ defmodule PortfolixirWeb.DeletePreviewDialogLiveTest do
       view!: 2
     ]
 
+  import PortfolixirWeb.ClassificationPage, only: [answer: 2, open_tree: 2]
   import PortfolixirWeb.ConnCase, only: [api_conn: 0]
 
   import PortfolixirWeb.PageHelpers,
-    only: [attribute: 3, document: 1, open: 2, settle: 1, text: 2, texts: 3]
+    only: [attribute: 3, document: 1, settle: 1, text: 2, texts: 3]
 
   alias Portfolixir.Buckets
   alias Portfolixir.Classifications
@@ -71,10 +72,8 @@ defmodule PortfolixirWeb.DeletePreviewDialogLiveTest do
   # The tree page loads its holdings and per-category results in tasks
   # (`PortfolixirWeb.CappedAsync`), at mount and again after its tree changes.
   # They share this async test's one sandbox connection (#1425), so a test lets
-  # them land before the next database work and before it ends: `open/2` after
-  # the mount, `settle/1` after a confirm, which may reload the tree.
-  defp open_tree(conn, tree), do: open(conn, "/classifications/#{tree.id}")
-
+  # them land before the next database work and before it ends: `open_tree/2`
+  # after the mount, `settle/1` after a confirm, which may reload the tree.
   defp confirm(view) do
     answer = view |> element(@confirm) |> render_click()
     if is_binary(answer), do: settle(view)
@@ -185,7 +184,7 @@ defmodule PortfolixirWeb.DeletePreviewDialogLiveTest do
            ]
 
     confirm(view)
-    assert text(view, "#classifications-result-status") =~ "Category deleted"
+    assert answer(view, "status") == "Category deleted"
     refute has_element?(view, @dialog)
     refute Classifications.get_category(root.id)
     refute Classifications.get_category(child.id)

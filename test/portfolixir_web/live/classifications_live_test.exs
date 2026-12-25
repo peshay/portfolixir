@@ -22,7 +22,7 @@ defmodule PortfolixirWeb.ClassificationsLiveTest do
       tree!: 1
     ]
 
-  import PortfolixirWeb.ClassificationPage, only: [answer: 2, show_all: 1]
+  import PortfolixirWeb.ClassificationPage, only: [answer: 2, open_tree: 2, show_all: 1]
 
   import PortfolixirWeb.PageHelpers,
     only: [attribute: 3, document: 1, open: 2, settle: 1, text: 1, text: 2, texts: 2]
@@ -37,8 +37,6 @@ defmodule PortfolixirWeb.ClassificationsLiveTest do
     tree = Classifications.get_classification_by_key(key)
     {tree, Classifications.list_categories(tree.id)}
   end
-
-  defp open_tree(conn, tree), do: open(conn, "/classifications/#{tree.id}")
 
   # The choices of a select: value, label, and whether it is the chosen one.
   defp choices(page, select) do

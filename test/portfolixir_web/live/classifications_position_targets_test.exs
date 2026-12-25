@@ -22,12 +22,22 @@ defmodule PortfolixirWeb.ClassificationsPositionTargetsTest do
     ]
 
   import PortfolixirWeb.ClassificationPage,
-    only: [answer: 2, save_plan: 2, stored_plan: 2, stored_plan: 3, type_plan: 2]
+    only: [
+      answer: 2,
+      marked: 1,
+      open_tree: 2,
+      open_tree: 3,
+      plan_sum: 1,
+      save_plan: 2,
+      stored_plan: 2,
+      stored_plan: 3,
+      type_plan: 2
+    ]
 
   import PortfolixirWeb.ConnCase, only: [api_data: 1]
 
   import PortfolixirWeb.PageHelpers,
-    only: [attribute: 3, classes: 2, document: 1, open: 2, text: 2, texts: 2]
+    only: [attribute: 3, classes: 2, document: 1, text: 2, texts: 2]
 
   import PortfolixirWeb.PreferenceCookieHelpers, only: [put_preference_cookie: 3]
 
@@ -59,9 +69,6 @@ defmodule PortfolixirWeb.ClassificationsPositionTargetsTest do
     security
   end
 
-  defp open_tree(conn, tree, query \\ ""),
-    do: open(conn, "/classifications/#{tree.id}" <> query)
-
   defp toggle(page, category),
     do: page |> element("#soll-positions-toggle-#{category.id}") |> render_click()
 
@@ -76,12 +83,6 @@ defmodule PortfolixirWeb.ClassificationsPositionTargetsTest do
     rows = "tr.soll-row--position[data-category='#{category.id}']"
     expanded = attribute(page, "#soll-positions-toggle-#{category.id}", "aria-expanded")
     {expanded, page |> document() |> Floki.find(rows <> "[hidden]") |> Enum.empty?()}
-  end
-
-  # The fields marked as refused.
-  defp marked(page) do
-    invalid = "#soll-plan-form [aria-invalid='true']"
-    page |> document() |> Floki.find(invalid) |> Floki.attribute("id") |> Enum.map(&("#" <> &1))
   end
 
   # User story (#481 rescoped, pick F2-A of board 02-position-soll-entry):
@@ -116,7 +117,7 @@ defmodule PortfolixirWeb.ClassificationsPositionTargetsTest do
     type_plan(page, typed)
     assert position_sum(page, equity) == ["60"]
     refute has_element?(page, weight(equity))
-    assert text(page, "[data-role='soll-sum']") == "100% ✓"
+    assert plan_sum(page) == "100% ✓"
 
     save_plan(page, typed)
 
@@ -228,7 +229,7 @@ defmodule PortfolixirWeb.ClassificationsPositionTargetsTest do
     for {moved_to, changed, refusal, marked} <- [
           {world.bonds, {equity, timber, "9"},
            "Nordic Timber no longer sits under Equity — clear its position target there",
-           [position(equity, timber)]},
+           ["soll-position-#{equity.id}-#{timber.id}"]},
           {nordics, {nordics, timber, "5"},
            "Nordic Timber already carries a position target under another category", []}
         ] do
@@ -366,7 +367,7 @@ defmodule PortfolixirWeb.ClassificationsPositionTargetsTest do
 
     assert child_hint(page, growth) == {"children Σ 60%", false}
     assert position_sum(page, nested.core) == ["25"]
-    assert text(page, "[data-role='soll-sum']") == "90%"
+    assert plan_sum(page) == "90%"
     assert text(page, "[data-role='soll-remainder']") == "10%"
   end
 end

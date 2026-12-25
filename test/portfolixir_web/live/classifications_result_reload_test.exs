@@ -19,8 +19,8 @@ defmodule PortfolixirWeb.ClassificationsResultReloadTest do
       tree!: 1
     ]
 
-  import PortfolixirWeb.ClassificationPage, only: [show_all: 1, tree_row: 2]
-  import PortfolixirWeb.PageHelpers, only: [attribute: 3, open: 2, settle: 1, texts: 2]
+  import PortfolixirWeb.ClassificationPage, only: [open_tree: 2, show_all: 1, tree_row: 2]
+  import PortfolixirWeb.PageHelpers, only: [attribute: 3, settle: 1, texts: 2]
 
   # Alpha AG cost 1,000.00, Bravo AG 500.00; both are held.
   setup do
@@ -46,8 +46,6 @@ defmodule PortfolixirWeb.ClassificationsResultReloadTest do
     assign!(alpha, core)
     %{tree: tree, equity: equity, core: core, satellite: satellite}
   end
-
-  defp open_tree(conn, tree), do: open(conn, "/classifications/#{tree.id}")
 
   # What the rows of the tree say their members cost, by category.
   defp costs(page) do

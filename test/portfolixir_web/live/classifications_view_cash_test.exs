@@ -24,10 +24,21 @@ defmodule PortfolixirWeb.ClassificationsViewCashTest do
       view!: 2
     ]
 
-  import PortfolixirWeb.ClassificationPage, only: [answer: 2]
+  import PortfolixirWeb.ClassificationPage,
+    only: [
+      answer: 2,
+      open_tree: 2,
+      open_tree: 3,
+      plan_sum: 1,
+      press: 2,
+      save_cash: 2,
+      save_plan: 1,
+      stored_plan: 2,
+      type_plan: 2
+    ]
 
   import PortfolixirWeb.PageHelpers,
-    only: [attribute: 3, open: 2, text: 2, texts: 2]
+    only: [attribute: 3, text: 2, texts: 2]
 
   import PortfolixirWeb.PreferenceCookieHelpers, only: [german: 1]
 
@@ -82,29 +93,13 @@ defmodule PortfolixirWeb.ClassificationsViewCashTest do
 
   defp journal_count, do: length(Journal.list_entries(resource_type: "target_plan"))
 
-  defp open_tree(conn, tree, query \\ ""),
-    do: open(conn, "/classifications/#{tree.id}" <> query)
-
-  defp save_cash(page, percent) do
-    page |> form("#soll-view-cash-form", %{"cash_target" => percent}) |> render_submit()
-    page
-  end
-
-  defp type_weights(page, weights) do
-    weights = Map.new(weights, fn {category, percent} -> {"#{category.id}", percent} end)
-    page |> element("#soll-plan-form") |> render_change(%{"weights" => weights})
-  end
-
   defp pick(page, plan),
     do: page |> element("#soll-plan-picker-form") |> render_change(%{"soll_plan" => "#{plan.id}"})
 
-  defp press(page, event), do: page |> element("button[phx-click='#{event}']") |> render_click()
-
-  # The figure beside "Cash target of the view" in the plan's table, the two
-  # parts its sum names, and the sum.
+  # The figure beside "Cash target of the view" in the plan's table, and the
+  # two parts its sum names.
   defp cash_cell(page), do: text(page, "[data-role='soll-cash-read'] td")
   defp sum_parts(page), do: text(page, "[data-role='soll-sum-parts']")
-  defp sum(page), do: text(page, "[data-role='soll-sum']")
 
   # User story (S37 closing act, L):
   # As the operator who hears the page read to me,
@@ -239,8 +234,7 @@ defmodule PortfolixirWeb.ClassificationsViewCashTest do
     |> render_submit(%{"cash_target" => "40"})
 
     assert_decimal(stored_cash(world), "0.05")
-    [stored] = Targets.list_targets(world.portfolio.id, classification_id: tree.id)
-    assert_decimal(stored.target_weight, "0.6")
+    assert stored_plan(world, tree) == %{"Core" => "0.6"}
 
     # Out of range: refused, the row named, the field marked.
     save_cash(page, "150")
@@ -255,7 +249,7 @@ defmodule PortfolixirWeb.ClassificationsViewCashTest do
     save_cash(page, "")
     assert answer(page, "status") == "Cash target of the view cleared."
     assert stored_cash(world) == nil
-    assert Targets.list_targets(world.portfolio.id, classification_id: tree.id) == [stored]
+    assert stored_plan(world, tree) == %{"Core" => "0.6"}
     refute has_element?(page, "[data-role='soll-cash-read']")
   end
 
@@ -286,7 +280,7 @@ defmodule PortfolixirWeb.ClassificationsViewCashTest do
 
     refute has_element?(page, "[data-role='soll-cash-read'] input")
 
-    assert {cash_cell(page), sum_parts(page), sum(page)} ==
+    assert {cash_cell(page), sum_parts(page), plan_sum(page)} ==
              {"5%", "Σ Categories 95 % + cash target 5 %", "100% ✓"}
 
     read = allocation(world)
@@ -297,7 +291,7 @@ defmodule PortfolixirWeb.ClassificationsViewCashTest do
     # Another cash target: the row, the Σ and the read move together.
     save_cash(page, "2.5")
 
-    assert {cash_cell(page), sum_parts(page), sum(page)} ==
+    assert {cash_cell(page), sum_parts(page), plan_sum(page)} ==
              {"2.5%", "Σ Categories 95 % + cash target 2.5 %", "97.5%"}
 
     read = allocation(world)
@@ -306,7 +300,7 @@ defmodule PortfolixirWeb.ClassificationsViewCashTest do
 
     # Without a cash target the Σ names the categories alone.
     save_cash(page, "")
-    assert {sum_parts(page), sum(page)} == {"Σ Categories 95 %", "95%"}
+    assert {sum_parts(page), plan_sum(page)} == {"Σ Categories 95 %", "95%"}
     assert_decimal(allocation(world).top_level_target_sum, "0.95")
   end
 
@@ -336,15 +330,15 @@ defmodule PortfolixirWeb.ClassificationsViewCashTest do
     page = open_tree(conn, tree)
     pick(page, draft)
     assert has_element?(page, "#soll-cash-target[value='5']:not([disabled])")
-    assert {cash_cell(page), sum(page)} == {"5%", "100% ✓"}
+    assert {cash_cell(page), plan_sum(page)} == {"5%", "100% ✓"}
 
     weights = [{core, "50"}, {world.satellite, ""}, {world.one, "20"}, {world.two, "15"}]
-    type_weights(page, weights)
+    type_plan(page, weights)
 
-    assert {sum_parts(page), sum(page)} == {"Σ Categories 85 % + cash target 5 %", "90%"}
+    assert {sum_parts(page), plan_sum(page)} == {"Σ Categories 85 % + cash target 5 %", "90%"}
 
     page |> element("#soll-view-cash-form") |> render_change(%{"cash_target" => "7"})
-    type_weights(page, [{core, "51"}])
+    type_plan(page, [{core, "51"}])
     assert has_element?(page, "#soll-cash-target[value='7']")
     assert sum_parts(page) =~ "+ cash target 5 %"
 
@@ -400,7 +394,7 @@ defmodule PortfolixirWeb.ClassificationsViewCashTest do
     assert has_element?(page, "#soll-cash-target[value='12']")
     assert cash_cell(page) == "12%"
 
-    page |> form("#soll-plan-form") |> render_submit()
+    save_plan(page)
     assert_decimal(stored_cash(world, view: named.id), "0.12")
     assert_decimal(stored_cash(world), "0.05")
   end

@@ -32,7 +32,19 @@ defmodule PortfolixirWeb.ClassificationsViewScopeTest do
       view!: 2
     ]
 
-  import PortfolixirWeb.ClassificationPage, only: [show_all: 1, tree_row: 2, tree_row_node: 2]
+  import PortfolixirWeb.ClassificationPage,
+    only: [
+      answer: 2,
+      basis: 1,
+      press: 2,
+      save_cash: 2,
+      save_plan: 2,
+      show_all: 1,
+      stored_plan: 3,
+      tree_row: 2,
+      tree_row_node: 2
+    ]
+
   import PortfolixirWeb.ConnCase, only: [api_data: 1]
 
   import PortfolixirWeb.PageHelpers,
@@ -140,14 +152,6 @@ defmodule PortfolixirWeb.ClassificationsViewScopeTest do
   defp path(tree, :everything), do: path(tree, "view=total")
   defp path(tree, query), do: "/classifications/#{tree.id}?" <> query
 
-  defp press(page, event), do: page |> element("button[phx-click='#{event}']") |> render_click()
-
-  defp type_weight(page, category, percent) do
-    page
-    |> form("#soll-plan-form", %{"weights" => %{"#{category.id}" => percent}})
-    |> render_submit()
-  end
-
   defp weight_field(category, percent),
     do: "input[name='weights[#{category.id}]'][value='#{percent}']"
 
@@ -165,19 +169,12 @@ defmodule PortfolixirWeb.ClassificationsViewScopeTest do
     |> Enum.sort()
   end
 
-  # The basis line's sentence, its no-break spaces kept, without the tooltip.
-  defp basis(page), do: text(page, "[data-role='category-result-basis'] > span", sep: "")
+  # Every plan stored for the tree: its view, `nil` for Everything, and its rows.
+  defp stored_plans(world, tree) do
+    plans = Targets.list_plans(world.portfolio.id, classification_id: tree.id)
 
-  defp refusal(page) do
-    page
-    |> text("#classifications-result-alert .data-note--problem .data-note__body", sep: "")
-    |> String.trim_trailing(" ×")
-  end
-
-  defp stored(portfolio, tree) do
-    for plan <- Targets.list_plans(portfolio.id, classification_id: tree.id),
-        target <- Targets.list_targets(portfolio.id, plan: plan.id),
-        do: {plan.view_id, Decimal.to_string(target.target_weight, :normal)}
+    for plan <- Enum.sort_by(plans, & &1.id),
+        do: {plan.view_id, stored_plan(world, tree, plan: plan.id)}
   end
 
   # User story (#1091, the screen half; pick J10 A):
@@ -473,7 +470,7 @@ defmodule PortfolixirWeb.ClassificationsViewScopeTest do
   # - An old `?soll_view=` link opens on the active view and is otherwise
   #   ignored.
   test "the plan editor edits the chosen view's plan and names the view",
-       %{conn: conn, portfolio: portfolio, tree: tree, core: core, view: view} = world do
+       %{conn: conn, tree: tree, core: core, view: view} = world do
     put_targets!(world, [{core, "0.8"}])
     put_targets!(world, [{core, "0.4"}], view: view.id)
 
@@ -483,18 +480,16 @@ defmodule PortfolixirWeb.ClassificationsViewScopeTest do
     assert has_element?(page, weight_field(core, "40"))
     assert has_element?(page, "#soll-copy-form option[value='total']", "Everything")
 
-    type_weight(page, core, "45")
-    assert Enum.sort(stored(portfolio, tree)) == Enum.sort([{nil, "0.8"}, {view.id, "0.45"}])
+    save_plan(page, [{core, "45"}])
+    saved = [{nil, %{"Kern global" => "0.8"}}, {view.id, %{"Kern global" => "0.45"}}]
+    assert stored_plans(world, tree) == saved
 
     planless = view!("Ruhestand", :all)
     page = open(conn, tree, planless)
     press(page, "create_soll_plan")
-    assert text(page, "#classifications-result-status .data-note__body") =~ "Plan created"
+    assert answer(page, "status") == "Plan created"
     assert text(page, "[data-role='soll-editor-scope']") == "for view #{planless.name}"
-
-    plans = Targets.list_plans(portfolio.id, classification_id: tree.id)
-    assert Enum.sort(Enum.map(plans, & &1.view_id)) == [view.id, planless.id, nil]
-    assert Enum.sort(stored(portfolio, tree)) == Enum.sort([{nil, "0.8"}, {view.id, "0.45"}])
+    assert stored_plans(world, tree) == saved ++ [{planless.id, %{}}]
 
     for query <- ["view=total", "soll_view=#{view.id}"] do
       page = open(conn, tree, query)
@@ -566,8 +561,8 @@ defmodule PortfolixirWeb.ClassificationsViewScopeTest do
     assert has_element?(page, weight_field(core, "30"))
 
     press(page, "delete_soll_plan")
-    assert text(page, "#classifications-result-status .data-note__body") =~ "Draft deleted"
-    assert stored(portfolio, tree) == [{nil, "0.7"}]
+    assert answer(page, "status") == "Draft deleted"
+    assert stored_plans(world, tree) == [{nil, %{"Kern global" => "0.7"}}]
     assert dots.(page) == ["view-switch-total"]
 
     page = open(conn, tree, view)
@@ -610,14 +605,10 @@ defmodule PortfolixirWeb.ClassificationsViewScopeTest do
        %{conn: conn, portfolio: portfolio, tree: tree, core: core} = world do
     put_targets!(world, [{core, "0.8"}])
 
-    save_cash = fn page ->
-      page |> form("#soll-view-cash-form", %{"cash_target" => "5"}) |> render_submit()
-    end
-
     for {row, reader, planned?, act, refusal} <- [
-          {"Save plan", conn, true, &type_weight(&1, core, "45"),
+          {"Save plan", conn, true, &save_plan(&1, [{core, "45"}]),
            &"The view “#{&1}” was deleted meanwhile; nothing was saved."},
-          {"Save cash target", conn, true, save_cash,
+          {"Save cash target", conn, true, &save_cash(&1, "5"),
            &"The view “#{&1}” was deleted meanwhile; nothing was saved."},
           {"Create plan", conn, false, &press(&1, "create_soll_plan"),
            &"The view “#{&1}” was deleted meanwhile; no plan was created."},
@@ -633,12 +624,12 @@ defmodule PortfolixirWeb.ClassificationsViewScopeTest do
       {:ok, _} = Buckets.delete_view(@owner, view)
       act.(page)
 
-      assert {row, refusal(page)} == {row, refusal.(view.name)}
+      assert {row, answer(page, "alert")} == {row, refusal.(view.name)}
       assert_push_event(page, "focus-into-view", %{id: "classifications-result"})
       assert has_element?(page, "[data-role='view-gone-notice']"), row
       assert has_element?(page, "#view-switch-total.is-active"), row
 
-      assert {row, stored(portfolio, tree)} == {row, [{nil, "0.8"}]}
+      assert {row, stored_plans(world, tree)} == {row, [{nil, %{"Kern global" => "0.8"}}]}
       assert {row, Targets.get_cash_target(portfolio.id)} == {row, nil}
     end
   end

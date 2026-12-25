@@ -10,10 +10,11 @@ defmodule PortfolixirWeb.ClassificationsPlanVersionsTest do
   import Portfolixir.WorldFixtures,
     only: [base_world: 0, category!: 2, put_targets!: 2, put_targets!: 3, tree!: 1, view!: 2]
 
-  import PortfolixirWeb.ClassificationPage, only: [answer: 2]
+  import PortfolixirWeb.ClassificationPage,
+    only: [answer: 2, open_tree: 2, open_tree: 3, press: 2, save_plan: 2, stored_plan: 3]
 
   import PortfolixirWeb.PageHelpers,
-    only: [attribute: 3, classes: 2, node!: 2, open: 2, text: 2]
+    only: [attribute: 3, classes: 2, node!: 2, text: 2]
 
   import PortfolixirWeb.PreferenceCookieHelpers, only: [german: 1]
 
@@ -66,31 +67,16 @@ defmodule PortfolixirWeb.ClassificationsPlanVersionsTest do
     |> Map.new(&{&1.id, &1.status})
   end
 
-  defp stored_weight(portfolio, plan) do
-    [target] = Targets.list_targets(portfolio.id, plan: plan.id)
-    Decimal.to_string(target.target_weight, :normal)
-  end
-
   defp reader(conn, "de"), do: german(conn)
   defp reader(conn, "en"), do: conn
-
-  defp open_tree(conn, tree), do: open(conn, "/classifications/#{tree.id}")
 
   defp pick(view, %{id: id}), do: pick(view, "#{id}")
 
   defp pick(view, value),
     do: view |> element("form.soll-plan-picker") |> render_change(%{"soll_plan" => value})
 
-  defp press(view, event), do: view |> element("button[phx-click='#{event}']") |> render_click()
-
   defp rename(view, name),
     do: view |> form("details.plan-rename form", %{"plan_name" => name}) |> render_submit()
-
-  defp save_weight(view, category, percent) do
-    view
-    |> form("#soll-plan-form", %{"weights" => %{"#{category.id}" => percent}})
-    |> render_submit()
-  end
 
   # User story (2026-07-16, ADR-0027):
   # As a portfolio maintainer about to restructure my allocation plan,
@@ -115,9 +101,9 @@ defmodule PortfolixirWeb.ClassificationsPlanVersionsTest do
 
     assert has_element?(view, "select[name='soll_plan'] option[selected][value='#{draft.id}']")
 
-    save_weight(view, ctx.equity, "50")
-    assert stored_weight(portfolio, plan) == "0.8"
-    assert stored_weight(portfolio, draft) == "0.5"
+    save_plan(view, [{ctx.equity, "50"}])
+    assert stored_plan(ctx, tree, plan: plan.id) == %{"Equity" => "0.8"}
+    assert stored_plan(ctx, tree, plan: draft.id) == %{"Equity" => "0.5"}
 
     press(view, "activate_soll_plan")
     assert statuses(portfolio, tree) == %{draft.id => "active", plan.id => "archived"}
@@ -272,11 +258,11 @@ defmodule PortfolixirWeb.ClassificationsPlanVersionsTest do
   #   view and focused as every plan refusal is (#945).
   # - The editor reloads as archived: the note is shown, the save is gone.
   test "a save into a version archived meanwhile is refused and the editor reloads",
-       %{conn: conn, portfolio: portfolio, tree: tree, equity: equity, plan: plan} do
+       %{conn: conn, tree: tree, equity: equity, plan: plan} = world do
     view = open_tree(conn, tree)
     plan |> duplicate!("Successor") |> activate!()
 
-    save_weight(view, equity, "50")
+    save_plan(view, [{equity, "50"}])
 
     assert answer(view, "alert") ==
              "Not saved: “Plan” is archived and steers nothing. " <>
@@ -284,7 +270,7 @@ defmodule PortfolixirWeb.ClassificationsPlanVersionsTest do
 
     assert text(view, "#classifications-result-alert bdi") == "Plan"
     assert_push_event(view, "focus-into-view", %{id: "classifications-result"})
-    assert stored_weight(portfolio, plan) == "0.8"
+    assert stored_plan(world, tree, plan: plan.id) == %{"Equity" => "0.8"}
     assert has_element?(view, "[data-role=soll-archived-note]")
     refute has_element?(view, "#soll-plan-form button[type=submit]")
   end
@@ -307,7 +293,7 @@ defmodule PortfolixirWeb.ClassificationsPlanVersionsTest do
     view = open_tree(conn, tree)
     delete!(plan)
 
-    save_weight(view, equity, "70")
+    save_plan(view, [{equity, "70"}])
 
     assert answer(view, "alert") == "Not saved: this plan version was deleted in the meantime."
     assert_push_event(view, "focus-into-view", %{id: "classifications-result"})
@@ -317,21 +303,21 @@ defmodule PortfolixirWeb.ClassificationsPlanVersionsTest do
   end
 
   test "a save into a draft deleted meanwhile gives way to the active plan, in German",
-       %{conn: conn, portfolio: portfolio, tree: tree, equity: equity, plan: plan} do
+       %{conn: conn, tree: tree, equity: equity, plan: plan} = world do
     draft = duplicate!(plan, "Idea")
     view = conn |> german() |> open_tree(tree)
     pick(view, draft)
     delete!(draft)
 
-    save_weight(view, equity, "70")
+    save_plan(view, [{equity, "70"}])
 
     assert answer(view, "alert") ==
              "Nicht gespeichert: Diese Planversion wurde inzwischen gelöscht."
 
     # The active plan is shown, with its stored weight, and takes a save.
     assert attribute(view, "#soll-weight-#{equity.id}", "value") == "80"
-    save_weight(view, equity, "70")
-    assert stored_weight(portfolio, plan) == "0.7"
+    save_plan(view, [{equity, "70"}])
+    assert stored_plan(world, tree, plan: plan.id) == %{"Equity" => "0.7"}
   end
 
   # User story (S37 L2, #1533; R-029 of the architecture review of
@@ -382,7 +368,8 @@ defmodule PortfolixirWeb.ClassificationsPlanVersionsTest do
       assert text(view, "#classifications-result-alert bdi") == shown
       assert_push_event(view, "focus-into-view", %{id: "classifications-result"})
       assert statuses(portfolio, tree) == %{plan.id => "archived", copy.id => "active"}, now
-      assert {stored_weight(portfolio, plan), stored_weight(portfolio, copy)} == {"0.8", "0.7"}
+      assert stored_plan(world, tree, plan: plan.id) == %{"Equity" => "0.8"}
+      assert stored_plan(world, tree, plan: copy.id) == %{"Equity" => "0.7"}
 
       # The editor reloads on the version it showed, as it is now.
       assert text(view, "#soll-plan-select option[selected]") == now
@@ -421,7 +408,7 @@ defmodule PortfolixirWeb.ClassificationsPlanVersionsTest do
   # click has no version to name: it deletes nothing and claims nothing.
   test "Delete plan on an unsaved copy drops the copy and claims nothing",
        %{conn: conn, portfolio: portfolio, tree: tree, equity: equity, plan: plan} do
-    view = open(conn, "/classifications/#{tree.id}?view=#{view!("Stocks", :all).id}")
+    view = open_tree(conn, tree, "?view=#{view!("Stocks", :all).id}")
 
     view |> element("#soll-copy-form-empty") |> render_change(%{"copy_from" => "total"})
     assert attribute(view, "#soll-weight-#{equity.id}", "value") == "80"
