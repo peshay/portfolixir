@@ -1,59 +1,88 @@
 defmodule PortfolixirWeb.ClassificationsPositionTargetsTest do
-  use PortfolixirWeb.ConnCase
+  # The position rows of the plan editor: a security's target typed under its
+  # category, whose own weight follows them. The rules of a save are
+  # `Targets.edit_plan/5`'s (test/portfolixir/portfolios/targets_edit_plan_test);
+  # how a refusal is shown is classifications_plan_save_test's.
+  use PortfolixirWeb.ConnCase, async: true
 
   import Phoenix.LiveViewTest
 
-  import Portfolixir.WorldFixtures, only: [base_world: 0, create_security!: 1]
+  import Portfolixir.Assertions, only: [assert_decimal: 2]
+
+  import Portfolixir.WorldFixtures,
+    only: [
+      assign!: 2,
+      base_world: 0,
+      category!: 2,
+      category!: 3,
+      create_security!: 1,
+      put_targets!: 2,
+      tree!: 1,
+      view!: 2
+    ]
+
+  import PortfolixirWeb.ClassificationPage,
+    only: [
+      answer: 2,
+      marked: 1,
+      open_tree: 2,
+      open_tree: 3,
+      plan_sum: 1,
+      save_plan: 2,
+      stored_plan: 2,
+      stored_plan: 3,
+      type_plan: 2
+    ]
+
+  import PortfolixirWeb.ConnCase, only: [api_data: 1]
+
+  import PortfolixirWeb.PageHelpers,
+    only: [attribute: 3, classes: 2, document: 1, text: 2, texts: 2]
+
+  import PortfolixirWeb.PreferenceCookieHelpers, only: [put_preference_cookie: 3]
 
   alias Portfolixir.Actor
-  alias Portfolixir.Classifications
   alias Portfolixir.Portfolios.Targets
 
+  # The tree "Strategy" with an empty plan: Equity with Nordic Timber and
+  # Helios Solar, Bonds with one bond.
   setup do
     world = base_world()
-    owner = Actor.owner_ui()
-
-    {:ok, tree} = Classifications.create_classification(owner, %{name: "Strategy"})
-
-    {:ok, equity} =
-      Classifications.create_category(owner, %{classification_id: tree.id, name: "Equity"})
-
-    {:ok, bonds} =
-      Classifications.create_category(owner, %{classification_id: tree.id, name: "Bonds"})
-
-    timber = create_security!(name: "Nordic Timber Test AB", ticker: "NTT")
-    solar = create_security!(name: "Helios Solar Test SE", ticker: "HST")
-    bond = create_security!(name: "Placeholder Bond 2031", ticker: "PB31")
-
-    for {security, category} <- [{timber, equity}, {solar, equity}, {bond, bonds}] do
-      {:ok, _} = Classifications.assign_security(owner, security.id, tree.id, category.id)
-    end
-
-    {:ok, _plan} = Targets.ensure_plan(owner, world.portfolio.id, tree.id, view: nil)
+    tree = tree!("Strategy")
+    equity = category!(tree, "Equity")
+    bonds = category!(tree, "Bonds")
+    {:ok, _plan} = Targets.ensure_plan(Actor.owner_ui(), world.portfolio.id, tree.id)
 
     Map.merge(world, %{
       tree: tree,
       equity: equity,
       bonds: bonds,
-      timber: timber,
-      solar: solar,
-      bond: bond
+      timber: filed!("Nordic Timber", equity),
+      solar: filed!("Helios Solar", equity),
+      bond: filed!("Placeholder Bond 2031", bonds)
     })
   end
 
-  defp open(conn, tree) do
-    {:ok, view, _html} = live(conn, "/classifications/#{tree.id}")
-    render_async(view)
-    view
+  defp filed!(name, category) do
+    security = create_security!(name: name, ticker: nil)
+    assign!(security, category)
+    security
   end
 
-  defp position_rows(portfolio_id, tree_id) do
-    portfolio_id
-    |> Targets.list_position_targets(classification_id: tree_id)
-    |> Map.new(fn row ->
-      percent = row.target_weight |> Decimal.mult(100) |> Decimal.normalize()
-      {row.security_id, percent |> Decimal.to_string(:normal) |> Decimal.new()}
-    end)
+  defp toggle(page, category),
+    do: page |> element("#soll-positions-toggle-#{category.id}") |> render_click()
+
+  defp weight(category), do: "#soll-weight-#{category.id}"
+  defp position(category, security), do: "#soll-position-#{category.id}-#{security.id}"
+
+  # The "Σ positions" shown in place of a category's field; none without one.
+  defp position_sum(page, category), do: texts(page, "#soll-position-sum-#{category.id}")
+
+  # Whether a category's position rows are open, and the toggle says so.
+  defp open?(page, category) do
+    rows = "tr.soll-row--position[data-category='#{category.id}']"
+    expanded = attribute(page, "#soll-positions-toggle-#{category.id}", "aria-expanded")
+    {expanded, page |> document() |> Floki.find(rows <> "[hidden]") |> Enum.empty?()}
   end
 
   # User story (#481 rescoped, pick F2-A of board 02-position-soll-entry):
@@ -64,68 +93,40 @@ defmodule PortfolixirWeb.ClassificationsPositionTargetsTest do
   # Classifications page" points at a field that exists.
   #
   # Acceptance criteria:
-  # - Each category with assigned securities offers "Positions (n)"; the
-  #   position rows are inputs in the same form — one save, one live Σ.
+  # - Each category with assigned securities offers "Positions (n)"; closed
+  #   at first, its rows are inputs of the same form: one save, one live Σ.
   # - Once a position under a category carries a target, the category's input
-  #   becomes the read-only "Σ positions" (ADR-0030 §2), and the Σ counts the
-  #   position sum in its place.
-  # - Saving writes the position rows through the Targets context, and the
-  #   category row follows their sum ("the category follows it"), so a stored
-  #   category weight that disagreed no longer conflicts — the Wealth page's
-  #   "align the position targets and the category weight" is done by saving.
+  #   becomes the read-only "Σ positions" (ADR-0030 §2), and the Σ counts it
+  #   and the view's cash target.
+  # - Saving writes the position rows, and the category's row follows their
+  #   sum, so a stored category weight that disagreed no longer conflicts.
   test "position targets are entered inline and the category follows them",
-       %{conn: conn} = ctx do
+       %{conn: conn, tree: tree, equity: equity, bonds: bonds} = world do
     # A category weight stored before any position target, now superseded.
-    {:ok, _} =
-      Targets.set_targets(Actor.owner_ui(), ctx.portfolio.id, ctx.tree.id, [
-        %{category_id: ctx.equity.id, target_weight: "0.5"}
-      ])
+    put_targets!(world, [{equity, "0.5"}])
+    :ok = Targets.set_cash_target(Actor.owner_ui(), world.portfolio.id, "0.1")
 
-    # The view's cash target, saved in its own row (S37 L1), counts in the Σ.
-    :ok = Targets.set_cash_target(Actor.owner_ui(), ctx.portfolio.id, "0.1")
+    page = open_tree(conn, tree)
+    toggle = "#soll-positions-toggle-#{equity.id}"
+    assert text(page, toggle) == "Positions (2)"
+    assert open?(page, equity) == {"false", false}
+    toggle(page, equity)
+    assert open?(page, equity) == {"true", true}
 
-    view = open(conn, ctx.tree)
+    typed = [{bonds, "30"}, {equity, world.timber, "8"}, {equity, world.solar, "52"}]
+    type_plan(page, typed)
+    assert position_sum(page, equity) == ["60"]
+    refute has_element?(page, weight(equity))
+    assert plan_sum(page) == "100% ✓"
 
-    assert has_element?(view, "#soll-positions-toggle-#{ctx.equity.id}", "Positions (2)")
-    assert has_element?(view, ~s(input[name="positions[#{ctx.equity.id}][#{ctx.timber.id}]"]))
+    save_plan(page, typed)
 
-    view |> element("#soll-positions-toggle-#{ctx.equity.id}") |> render_click()
-
-    html =
-      view
-      |> form("#soll-plan-form")
-      |> render_change(%{
-        "weights" => %{"#{ctx.bonds.id}" => "30"},
-        "positions" => %{
-          "#{ctx.equity.id}" => %{"#{ctx.timber.id}" => "8", "#{ctx.solar.id}" => "52"},
-          "#{ctx.bonds.id}" => %{"#{ctx.bond.id}" => ""}
-        }
-      })
-
-    # The category is the sum of its positions now, shown and not editable.
-    refute has_element?(view, ~s(input[name="weights[#{ctx.equity.id}]"]))
-    assert has_element?(view, "#soll-position-sum-#{ctx.equity.id}", "60")
-    assert html =~ ~r/data-role="soll-sum"[^>]*>\s*100/
-
-    view
-    |> form("#soll-plan-form")
-    |> render_submit(%{
-      "weights" => %{"#{ctx.bonds.id}" => "30"},
-      "positions" => %{
-        "#{ctx.equity.id}" => %{"#{ctx.timber.id}" => "8", "#{ctx.solar.id}" => "52"},
-        "#{ctx.bonds.id}" => %{"#{ctx.bond.id}" => ""}
-      }
-    })
-
-    assert position_rows(ctx.portfolio.id, ctx.tree.id) == %{
-             ctx.timber.id => Decimal.new("8"),
-             ctx.solar.id => Decimal.new("52")
+    assert stored_plan(world, tree) == %{
+             "Equity" => "0.6",
+             {"Equity", "Nordic Timber"} => "0.08",
+             {"Equity", "Helios Solar"} => "0.52",
+             "Bonds" => "0.3"
            }
-
-    [equity] = Targets.effective_targets(ctx.portfolio.id, classification_id: ctx.tree.id)
-    assert Decimal.equal?(equity.effective, Decimal.new("0.6"))
-    assert Decimal.equal?(equity.explicit, Decimal.new("0.6"))
-    refute equity.conflict
   end
 
   # User story (Sprint 40 P3, #1603; R-048, the parity pin):
@@ -145,57 +146,25 @@ defmodule PortfolixirWeb.ClassificationsPositionTargetsTest do
   #   of Equity's rows summed, and that read's effective_targets[] position_sum
   #   for Equity, each a fraction read in percent (× 100).
   test "the category's position sum is the position targets read, summed",
-       %{conn: conn} = ctx do
-    view = open(conn, ctx.tree)
-    view |> element("#soll-positions-toggle-#{ctx.equity.id}") |> render_click()
-
-    view
-    |> form("#soll-plan-form")
-    |> render_submit(%{
-      "weights" => %{"#{ctx.bonds.id}" => "30"},
-      "positions" => %{
-        "#{ctx.equity.id}" => %{"#{ctx.timber.id}" => "8.25", "#{ctx.solar.id}" => "51.5"},
-        "#{ctx.bonds.id}" => %{"#{ctx.bond.id}" => ""}
-      }
-    })
-
-    page =
-      conn
-      |> open(ctx.tree)
-      |> element("#soll-position-sum-#{ctx.equity.id}")
-      |> render()
-      |> Floki.parse_fragment!()
-      |> Floki.text()
-      |> String.trim()
+       %{conn: conn, tree: tree, equity: equity} = world do
+    typed = [{equity, world.timber, "8.25"}, {equity, world.solar, "51.5"}]
+    conn |> open_tree(tree) |> save_plan([{world.bonds, "30"} | typed])
 
     data =
-      conn
-      |> put_req_header("accept", "application/json")
-      |> put_req_header("authorization", "Bearer test-api-token")
-      |> get(
-        "/api/v1/portfolios/#{ctx.portfolio.id}/position_targets?classification_id=#{ctx.tree.id}"
+      api_data(
+        "/api/v1/portfolios/#{world.portfolio.id}/position_targets?classification_id=#{tree.id}"
       )
-      |> json_response(200)
-      |> Map.fetch!("data")
 
-    rows = Enum.filter(data["position_targets"], &(&1["category_id"] == ctx.equity.id))
-    assert length(rows) == 2
+    in_equity = &Enum.filter(data[&1], fn row -> row["category_id"] == equity.id end)
+    weights = Enum.map(in_equity.("position_targets"), & &1["target_weight"])
+    assert length(weights) == 2
+    summed = Enum.reduce(weights, Decimal.new(0), &Decimal.add/2)
+    [effective] = in_equity.("effective_targets")
 
-    summed =
-      rows
-      |> Enum.map(&Decimal.new(&1["target_weight"]))
-      |> Enum.reduce(Decimal.new(0), &Decimal.add/2)
-
-    [effective] = Enum.filter(data["effective_targets"], &(&1["category_id"] == ctx.equity.id))
-
-    assert Decimal.equal?(Decimal.new(page), Decimal.mult(summed, 100))
-
-    assert Decimal.equal?(
-             Decimal.new(page),
-             Decimal.mult(Decimal.new(effective["position_sum"]), 100)
-           )
-
-    assert page == "59.75"
+    assert [shown] = conn |> open_tree(tree) |> position_sum(equity)
+    assert shown == "59.75"
+    assert_decimal(Decimal.mult(summed, 100), shown)
+    assert_decimal(Decimal.mult(effective["position_sum"], 100), shown)
   end
 
   # User story (#481, the distinction the plan pins):
@@ -205,285 +174,152 @@ defmodule PortfolixirWeb.ClassificationsPositionTargetsTest do
   # pinning the position at 0 %, which would change the roll-up.
   #
   # Acceptance criteria:
-  # - An empty position input stores no row; a stored row whose input is
-  #   cleared is deleted, not set to zero.
-  # - "0" is a target of zero and is stored as one.
-  # - With no position target left, the category input returns.
+  # - Rows that carry a target are open when the page opens.
+  # - A stored row whose input is cleared is deleted, not set to zero; "0" is
+  #   a target of zero and is stored as one.
+  # - With no position target left the category's field returns, empty: the
+  #   row that only followed their sum is gone, too.
   test "an empty position input means no position target, and 0 means zero",
-       %{conn: conn} = ctx do
-    {:ok, _} =
-      Targets.set_targets(Actor.owner_ui(), ctx.portfolio.id, ctx.tree.id, [
-        %{category_id: ctx.equity.id, security_id: ctx.timber.id, target_weight: "0.08"},
-        %{category_id: ctx.equity.id, security_id: ctx.solar.id, target_weight: "0.52"}
-      ])
+       %{conn: conn, tree: tree, equity: equity, timber: timber, solar: solar} = world do
+    put_targets!(world, [{equity, timber, "0.08"}, {equity, solar, "0.52"}])
 
-    view = open(conn, ctx.tree)
+    page = open_tree(conn, tree)
+    assert open?(page, equity) == {"true", true}
 
-    # Rows that carry a target open by default.
-    assert has_element?(view, ~s(#soll-positions-toggle-#{ctx.equity.id}[aria-expanded="true"]))
+    save_plan(page, [{equity, timber, ""}, {equity, solar, "0"}])
+    assert stored_plan(world, tree) == %{"Equity" => "0", {"Equity", "Helios Solar"} => "0"}
+    assert position_sum(page, equity) == ["0"]
 
-    view
-    |> form("#soll-plan-form")
-    |> render_submit(%{
-      "positions" => %{
-        "#{ctx.equity.id}" => %{"#{ctx.timber.id}" => "", "#{ctx.solar.id}" => "0"}
-      }
-    })
-
-    assert position_rows(ctx.portfolio.id, ctx.tree.id) == %{ctx.solar.id => Decimal.new("0")}
-
-    view
-    |> form("#soll-plan-form")
-    |> render_submit(%{
-      "positions" => %{"#{ctx.equity.id}" => %{"#{ctx.timber.id}" => "", "#{ctx.solar.id}" => ""}}
-    })
-
-    assert position_rows(ctx.portfolio.id, ctx.tree.id) == %{}
-    assert has_element?(view, ~s(input[name="weights[#{ctx.equity.id}]"]))
+    save_plan(page, [{equity, timber, ""}, {equity, solar, ""}])
+    assert stored_plan(world, tree) == %{}
+    assert position_sum(page, equity) == []
+    assert attribute(page, weight(equity), "value") == ""
   end
 
-  test "collapsing a category keeps its position inputs in the form", %{conn: conn} = ctx do
-    {:ok, _} =
-      Targets.set_targets(Actor.owner_ui(), ctx.portfolio.id, ctx.tree.id, [
-        %{category_id: ctx.equity.id, security_id: ctx.timber.id, target_weight: "0.08"}
-      ])
+  # Hidden, not removed: a collapsed row still submits its value, so
+  # collapsing can never read as clearing.
+  test "collapsing a category keeps its position inputs in the form",
+       %{conn: conn, tree: tree, equity: equity, timber: timber} = world do
+    put_targets!(world, [{equity, timber, "0.08"}])
+    stored = stored_plan(world, tree)
 
-    view = open(conn, ctx.tree)
-    view |> element("#soll-positions-toggle-#{ctx.equity.id}") |> render_click()
+    page = open_tree(conn, tree)
+    toggle(page, equity)
+    assert open?(page, equity) == {"false", false}
+    assert attribute(page, position(equity, timber), "value") == "8"
 
-    assert has_element?(view, ~s(#soll-positions-toggle-#{ctx.equity.id}[aria-expanded="false"]))
-
-    # Hidden, not removed: a collapsed row still submits its value, so
-    # collapsing can never read as clearing.
-    assert has_element?(
-             view,
-             ~s(tr[hidden] input[name="positions[#{ctx.equity.id}][#{ctx.timber.id}]"][value="8"])
-           )
+    save_plan(page, [{world.bonds, "30"}])
+    assert stored_plan(world, tree) == Map.put(stored, "Bonds", "0.3")
   end
 
-  # Acceptance criteria (closing act, correctness and edge-case hunters):
-  # - A stale position row (its security re-filed elsewhere) no longer
-  #   blocks saving the plan: sent back unchanged, it is left as it is.
-  # - Changing a stale row is refused with a message that says why — and a
-  #   refused save changes nothing: a position cleared in the same save is
-  #   still there (the clears used to commit before the save failed).
-  test "a stale position row neither blocks the plan nor half-saves it", %{conn: conn} = ctx do
-    {:ok, _} =
-      Targets.set_targets(Actor.owner_ui(), ctx.portfolio.id, ctx.tree.id, [
-        %{category_id: ctx.equity.id, security_id: ctx.timber.id, target_weight: "0.08"},
-        %{category_id: ctx.equity.id, security_id: ctx.solar.id, target_weight: "0.20"}
-      ])
+  # Acceptance criteria (closing act):
+  # - A security filed elsewhere since its target was stored leaves a stale
+  #   row. Sent back unchanged it does not block the plan; changed, it is
+  #   refused with its reason.
+  # - A security filed under a sub-category has a row there and under the
+  #   parent that carries its stored target. A second target is refused.
+  # - The refusal names the security and marks the stale row's field, and
+  #   changes nothing: a position cleared in the same save is still there.
+  test "a position target that cannot be stored is refused by the security's name",
+       %{conn: conn, tree: tree, equity: equity, timber: timber, solar: solar} = world do
+    nordics = category!(tree, "Nordics", parent_id: equity.id)
+    put_targets!(world, [{equity, timber, "0.08"}, {equity, solar, "0.2"}])
+    before = stored_plan(world, tree)
 
-    {:ok, _} =
-      Classifications.assign_security(Actor.owner_ui(), ctx.timber.id, ctx.tree.id, ctx.bonds.id)
+    for {moved_to, changed, refusal, marked} <- [
+          {world.bonds, {equity, timber, "9"},
+           "Nordic Timber no longer sits under Equity — clear its position target there",
+           ["soll-position-#{equity.id}-#{timber.id}"]},
+          {nordics, {nordics, timber, "5"},
+           "Nordic Timber already carries a position target under another category", []}
+        ] do
+      assign!(timber, moved_to)
+      page = open_tree(conn, tree)
 
-    view = open(conn, ctx.tree)
+      save_plan(page, [{equity, timber, "8"}, {equity, solar, "20"}])
+      assert {refusal, answer(page, "status")} == {refusal, "No changes to save."}
 
-    html =
-      view
-      |> form("#soll-plan-form")
-      |> render_submit(%{
-        "positions" => %{
-          "#{ctx.equity.id}" => %{"#{ctx.timber.id}" => "8", "#{ctx.solar.id}" => "20"}
-        }
-      })
-
-    # Not refused: the stale row sent back unchanged is left as it is, and
-    # with nothing else changed the save says so. (Before S37 L1 the same
-    # submit also carried a cash target, which made it a change.)
-    assert html =~ "No changes to save."
-
-    html =
-      view
-      |> form("#soll-plan-form")
-      |> render_submit(%{
-        "positions" => %{
-          "#{ctx.equity.id}" => %{"#{ctx.timber.id}" => "9", "#{ctx.solar.id}" => ""}
-        }
-      })
-
-    assert html =~ "no longer sits under"
-
-    assert position_rows(ctx.portfolio.id, ctx.tree.id) == %{
-             ctx.timber.id => Decimal.new("8"),
-             ctx.solar.id => Decimal.new("20")
-           }
-  end
-
-  # Acceptance criteria (closing act, both hunters): clearing a category's
-  # last position target hands the steering back to the category — the row
-  # that only followed their sum goes with them, so the category has no
-  # target (what the editor shows), never a 0 % or the old sum the operator
-  # did not type. A category weight typed in the same save is kept.
-  test "clearing the last position target clears the followed category row",
-       %{conn: conn} = ctx do
-    view = open(conn, ctx.tree)
-
-    positions = fn timber, solar ->
-      %{"#{ctx.equity.id}" => %{"#{ctx.timber.id}" => timber, "#{ctx.solar.id}" => solar}}
+      save_plan(page, [changed, {equity, solar, ""}])
+      assert answer(page, "alert") == refusal
+      assert {refusal, marked(page)} == {refusal, marked}
+      assert {refusal, stored_plan(world, tree)} == {refusal, before}
     end
-
-    view
-    |> form("#soll-plan-form")
-    |> render_submit(%{"positions" => positions.("8", "52")})
-
-    assert category_row(ctx) == Decimal.new("0.6")
-
-    view
-    |> form("#soll-plan-form")
-    |> render_submit(%{"positions" => positions.("", "")})
-
-    assert position_rows(ctx.portfolio.id, ctx.tree.id) == %{}
-    assert category_row(ctx) == nil
-    assert has_element?(view, ~s(input[name="weights[#{ctx.equity.id}]"][value=""]))
-
-    # Typed in the same save, the category weight stays.
-    view
-    |> form("#soll-plan-form")
-    |> render_submit(%{"positions" => positions.("8", "")})
-
-    view
-    |> form("#soll-plan-form")
-    |> render_submit(%{
-      "positions" => positions.("", ""),
-      "weights" => %{"#{ctx.equity.id}" => "35"}
-    })
-
-    assert category_row(ctx) == Decimal.new("0.35")
   end
 
-  # Acceptance criteria (closing act, edge-case hunter): positions summing
-  # above 100 % are refused in the operator's words — no raw placeholder —
-  # and the refused save leaves every stored row, including one cleared in it.
-  test "a plan over 100 % is refused whole and in words", %{conn: conn} = ctx do
-    view = open(conn, ctx.tree)
+  # User story (#467; closing act, UAT persona):
+  # As a maintainer building a view's plan from scratch,
+  # I want to copy another view's plan for the same tree,
+  # so that I start from an existing plan instead of entering it again.
+  #
+  # Acceptance criteria:
+  # - A view without a plan says so, whatever plan another view has.
+  # - "Copy from another view…" fills its editor with the source's category
+  #   weights and position targets, the position rows open.
+  # - Saving writes both into this view's plan; the source keeps its own.
+  test "copying a plan from another view carries its position targets",
+       %{conn: conn, tree: tree, equity: equity, timber: timber, solar: solar} = world do
+    put_targets!(world, [
+      {equity, "0.3"},
+      {world.bonds, "0.7"},
+      {equity, timber, "0.1"},
+      {equity, solar, "0.2"}
+    ])
 
-    view
-    |> form("#soll-plan-form")
-    |> render_submit(%{
-      "positions" => %{
-        "#{ctx.equity.id}" => %{"#{ctx.timber.id}" => "8", "#{ctx.solar.id}" => "20"}
-      }
-    })
+    source = stored_plan(world, tree)
+    assert map_size(source) == 4
+    view = view!("Stocks", :all)
 
-    html =
-      view
-      |> form("#soll-plan-form")
-      |> render_submit(%{
-        "positions" => %{
-          "#{ctx.equity.id}" => %{"#{ctx.timber.id}" => "", "#{ctx.solar.id}" => "120"}
-        }
-      })
+    page = open_tree(conn, tree, "?view=#{view.id}")
+    assert text(page, "button[phx-click='create_soll_plan']") == "Create plan"
+    refute has_element?(page, "#soll-plan-form")
 
-    assert html =~ "between 0 and 100"
-    refute html =~ "%{"
+    page |> element("#soll-copy-form-empty") |> render_change(%{"copy_from" => "total"})
+    assert attribute(page, weight(world.bonds), "value") == "70"
+    assert attribute(page, position(equity, timber), "value") == "10"
+    assert open?(page, equity) == {"true", true}
 
-    assert position_rows(ctx.portfolio.id, ctx.tree.id) == %{
-             ctx.timber.id => Decimal.new("8"),
-             ctx.solar.id => Decimal.new("20")
-           }
+    save_plan(page, [])
+    assert stored_plan(world, tree, view: view.id) == source
+    assert stored_plan(world, tree) == source
   end
 
-  # Acceptance criteria (closing act, UAT persona): copying another view's plan
-  # copies its position targets too — the rows show open with the source's
-  # values, and saving writes them into this view's plan.
-  test "copying a plan from another view carries its position targets", %{conn: conn} = ctx do
-    {:ok, _} =
-      Targets.set_targets(Actor.owner_ui(), ctx.portfolio.id, ctx.tree.id, [
-        %{category_id: ctx.equity.id, target_weight: "0.3"},
-        %{category_id: ctx.equity.id, security_id: ctx.timber.id, target_weight: "0.1"},
-        %{category_id: ctx.equity.id, security_id: ctx.solar.id, target_weight: "0.2"}
-      ])
+  # The hint "children Σ" beside a category's field, and whether it is flagged.
+  defp child_hint(page, category) do
+    [row] =
+      page
+      |> document()
+      |> Floki.find("#soll-plan-form tr.soll-row")
+      |> Enum.filter(&(Floki.find(&1, weight(category)) != []))
 
-    {:ok, named} = Portfolixir.Buckets.create_view(Actor.owner_ui(), %{name: "Stocks"})
-
-    # The screen's one scope is the view switcher's (#1091, pick J10 A).
-    {:ok, view, _html} = live(conn, "/classifications/#{ctx.tree.id}?view=#{named.id}")
-    render_async(view)
-
-    view
-    |> element("form[phx-change='copy_soll_plan']")
-    |> render_change(%{"copy_from" => "total"})
-
-    timber_input = ~s(input[name="positions[#{ctx.equity.id}][#{ctx.timber.id}]"][value="10"])
-    assert has_element?(view, timber_input)
-    refute has_element?(view, ~s(tr.soll-row--position[data-category="#{ctx.equity.id}"][hidden]))
-
-    view |> form("#soll-plan-form") |> render_submit(%{})
-
-    copied =
-      ctx.portfolio.id
-      |> Targets.list_position_targets(classification_id: ctx.tree.id, view: named.id)
-      |> Map.new(&{&1.security_id, &1.target_weight})
-
-    assert Decimal.equal?(copied[ctx.timber.id], Decimal.new("0.1"))
-    assert Decimal.equal?(copied[ctx.solar.id], Decimal.new("0.2"))
+    hint = "[data-role='soll-child-hint']"
+    {text(row, hint), "is-target-mismatch" in classes(row, hint)}
   end
 
-  # Acceptance criteria (closing act): a security filed under a sub-category
-  # shows a row there and under the parent that carries its stored target —
-  # typing into both is refused by name, and the refused save changes nothing.
-  test "a second position target for one security is refused by name", %{conn: conn} = ctx do
-    {:ok, nordic} =
-      Classifications.create_category(Actor.owner_ui(), %{
-        classification_id: ctx.tree.id,
-        parent_id: ctx.equity.id,
-        name: "Nordics"
-      })
+  # The plan of a nested tree: Growth 60 % over Core, steered by two
+  # positions (15 % and 10 %), and Platforms (35 %); Stability 30 % over
+  # Govies (20 %) and Gold (10 %).
+  defp nested!(world) do
+    tree = tree!("Nested")
+    growth = category!(tree, "Growth")
+    core = category!(tree, "Core market", parent_id: growth.id)
+    platforms = category!(tree, "Platforms", parent_id: growth.id)
+    stability = category!(tree, "Stability")
+    govies = category!(tree, "Govies", parent_id: stability.id)
+    gold = category!(tree, "Gold", parent_id: stability.id)
+    kestrel = filed!("Kestrel Industrial", core)
+    meridian = filed!("Meridian Global ETF", core)
 
-    {:ok, _} =
-      Targets.set_targets(Actor.owner_ui(), ctx.portfolio.id, ctx.tree.id, [
-        %{category_id: ctx.equity.id, security_id: ctx.timber.id, target_weight: "0.08"}
-      ])
+    put_targets!(world, [
+      {growth, "0.60"},
+      {platforms, "0.35"},
+      {core, meridian, "0.15"},
+      {core, kestrel, "0.10"},
+      {stability, "0.30"},
+      {govies, "0.20"},
+      {gold, "0.10"}
+    ])
 
-    {:ok, _} =
-      Classifications.assign_security(Actor.owner_ui(), ctx.timber.id, ctx.tree.id, nordic.id)
-
-    view = open(conn, ctx.tree)
-    assert has_element?(view, ~s(input[name="positions[#{nordic.id}][#{ctx.timber.id}]"]))
-
-    html =
-      view
-      |> form("#soll-plan-form")
-      |> render_submit(%{
-        "positions" => %{
-          "#{ctx.equity.id}" => %{"#{ctx.timber.id}" => "8", "#{ctx.solar.id}" => ""},
-          "#{nordic.id}" => %{"#{ctx.timber.id}" => "5"}
-        }
-      })
-
-    assert html =~
-             "Nordic Timber Test AB already carries a position target under another category"
-
-    assert position_rows(ctx.portfolio.id, ctx.tree.id) == %{ctx.timber.id => Decimal.new("8")}
-  end
-
-  # Acceptance criteria (closing act, edge-case hunter): the page's other
-  # refusals read in its language too — a blank tree name on a German page.
-  test "a refused tree name reads in German", %{conn: conn} do
-    conn =
-      PortfolixirWeb.PreferenceCookieHelpers.put_preference_cookie(
-        conn,
-        "portfolixir_locale",
-        "de"
-      )
-
-    {:ok, view, _html} = live(conn, "/classifications/new")
-
-    html =
-      view
-      |> form("#classification-form")
-      |> render_submit(%{"classification" => %{"name" => ""}})
-
-    assert html =~ "Name darf nicht leer sein"
-    refute html =~ "can&#39;t be blank"
-  end
-
-  defp category_row(ctx) do
-    case Targets.get_target(ctx.portfolio.id, ctx.equity.id) do
-      nil -> nil
-      row -> Decimal.normalize(row.target_weight)
-    end
+    %{tree: tree, growth: growth, core: core, stability: stability, kestrel: kestrel}
   end
 
   # User story (#874; board ux-design-2026-09-24/08-classification-detail,
@@ -494,139 +330,44 @@ defmodule PortfolixirWeb.ClassificationsPositionTargetsTest do
   # type, not only after "Save plan".
   #
   # Acceptance criteria:
-  # - On load and on every change the hint is computed the same way, with the
-  #   weight each child steers by: a child that follows its position targets
-  #   counts with their sum (ADR-0030 §2).
-  # - Changing a parent's own weight keeps its hint and flags the mismatch; a
+  # - On load and on every change the hint counts each child with the weight
+  #   it steers by: one that follows its position targets with their sum
+  #   (ADR-0030 §2).
+  # - A changed parent's weight keeps its hint and flags the mismatch; a
   #   parent nobody touched keeps its hint too.
-  # - Changing a position target under a child moves the parent's hint.
-  test "the children Σ hint stays live while the plan is edited", %{conn: conn} = ctx do
-    owner = Actor.owner_ui()
+  # - A changed position target under a child moves the parent's hint.
+  test "the children Σ hint stays live while the plan is edited", %{conn: conn} = world do
+    %{growth: growth, stability: stability} = nested = nested!(world)
+    page = open_tree(conn, nested.tree)
 
-    category =
-      &Classifications.create_category(owner, Map.put(&1, :classification_id, ctx.tree.id))
-
-    {:ok, growth} = category.(%{name: "Growth"})
-    {:ok, core} = category.(%{name: "Core market", parent_id: growth.id})
-    {:ok, platforms} = category.(%{name: "Platforms", parent_id: growth.id})
-    {:ok, stability} = category.(%{name: "Stability"})
-    {:ok, govies} = category.(%{name: "Govies", parent_id: stability.id})
-    {:ok, gold} = category.(%{name: "Gold", parent_id: stability.id})
-
-    kestrel = create_security!(name: "Kestrel Industrial Test NV", ticker: "KIT")
-    meridian = create_security!(name: "Meridian Global Test ETF", ticker: "MGT")
-
-    for security <- [kestrel, meridian] do
-      {:ok, _} = Classifications.assign_security(owner, security.id, ctx.tree.id, core.id)
+    for {row, typed, in_growth} <- [
+          {"loaded", nil, {"children Σ 60%", false}},
+          {"the parent's weight", [{growth, "65"}], {"children Σ 60%", true}},
+          {"a child's position", [{growth, "60"}, {nested.core, nested.kestrel, "15"}],
+           {"children Σ 65%", true}}
+        ] do
+      if typed, do: type_plan(page, typed)
+      assert {row, child_hint(page, growth)} == {row, in_growth}
+      assert {row, child_hint(page, stability)} == {row, {"children Σ 30%", false}}
     end
-
-    {:ok, _} =
-      Targets.set_targets(owner, ctx.portfolio.id, ctx.tree.id, [
-        %{category_id: growth.id, target_weight: "0.60"},
-        %{category_id: platforms.id, target_weight: "0.35"},
-        %{category_id: core.id, security_id: meridian.id, target_weight: "0.15"},
-        %{category_id: core.id, security_id: kestrel.id, target_weight: "0.10"},
-        %{category_id: stability.id, target_weight: "0.30"},
-        %{category_id: govies.id, target_weight: "0.20"},
-        %{category_id: gold.id, target_weight: "0.10"}
-      ])
-
-    view = open(conn, ctx.tree)
-
-    # Loaded: Core counts with its positions (15 + 10), Platforms with 35.
-    assert child_hint(view, "Growth") == {"children Σ 60%", false}
-    assert child_hint(view, "Stability") == {"children Σ 30%", false}
-
-    edit = fn weights, positions ->
-      view
-      |> form("#soll-plan-form")
-      |> render_change(%{
-        "weights" =>
-          Map.merge(
-            %{
-              "#{platforms.id}" => "35",
-              "#{stability.id}" => "30",
-              "#{govies.id}" => "20",
-              "#{gold.id}" => "10"
-            },
-            weights
-          ),
-        "positions" => %{
-          "#{core.id}" =>
-            Map.merge(%{"#{meridian.id}" => "15", "#{kestrel.id}" => "10"}, positions)
-        }
-      })
-    end
-
-    edit.(%{"#{growth.id}" => "65"}, %{})
-    assert child_hint(view, "Growth") == {"children Σ 60%", true}
-    assert child_hint(view, "Stability") == {"children Σ 30%", false}
-
-    edit.(%{"#{growth.id}" => "60"}, %{"#{kestrel.id}" => "15"})
-    assert child_hint(view, "Growth") == {"children Σ 65%", true}
   end
 
   # User story (Sprint 26 closing act, design critic on P1):
   # As the operator who switched the privacy mode on before sharing my
   # screen,
   # I want the plan editor to keep its percentages,
-  # so that the plan stays readable — a target weight is no amount.
-  #
-  # Acceptance criteria:
-  # - With the privacy mode on, "children Σ", "Σ positions", the Σ row and
-  #   "Not allocated" read their percentages, as with the mode off.
-  test "the plan editor's sums stay with the privacy mode on", %{conn: conn} = ctx do
-    owner = Actor.owner_ui()
+  # so that the plan stays readable: a target weight is no amount.
+  test "the plan editor's sums stay with the privacy mode on", %{conn: conn} = world do
+    %{growth: growth} = nested = nested!(world)
 
-    category =
-      &Classifications.create_category(owner, Map.put(&1, :classification_id, ctx.tree.id))
+    page =
+      conn |> put_preference_cookie("portfolixir_privacy", "on") |> open_tree(nested.tree)
 
-    {:ok, growth} = category.(%{name: "Growth"})
-    {:ok, core} = category.(%{name: "Core market", parent_id: growth.id})
-    {:ok, platforms} = category.(%{name: "Platforms", parent_id: growth.id})
-    kestrel = create_security!(name: "Kestrel Industrial Test NV", ticker: "KIT")
-    {:ok, _} = Classifications.assign_security(owner, kestrel.id, ctx.tree.id, core.id)
+    assert has_element?(page, "#privacy-mode[data-privacy-mode='on']")
 
-    {:ok, _} =
-      Targets.set_targets(owner, ctx.portfolio.id, ctx.tree.id, [
-        %{category_id: growth.id, target_weight: "0.60"},
-        %{category_id: platforms.id, target_weight: "0.35"},
-        %{category_id: core.id, security_id: kestrel.id, target_weight: "0.25"}
-      ])
-
-    view =
-      conn
-      |> PortfolixirWeb.PreferenceCookieHelpers.put_preference_cookie(
-        "portfolixir_privacy",
-        "on"
-      )
-      |> open(ctx.tree)
-
-    assert has_element?(view, "#privacy-mode[data-privacy-mode='on']")
-    assert child_hint(view, "Growth") == {"children Σ 60%", false}
-    assert has_element?(view, "#soll-position-sum-#{core.id}", "25")
-    assert view |> element("[data-role='soll-sum']") |> render() =~ ~r/>\s*60%/
-    assert view |> element("[data-role='soll-remainder']") |> render() =~ ~r/>\s*40%/
-  end
-
-  # The hint text of the category row named `name`, and whether it is flagged.
-  defp child_hint(view, name) do
-    row =
-      view
-      |> render()
-      |> Floki.parse_document!()
-      |> Floki.find("#soll-plan-form tr.soll-row")
-      |> Enum.find(fn row ->
-        row |> Floki.find("th.soll-row__name") |> Floki.text() |> String.contains?(name)
-      end)
-
-    case Floki.find(row, ~s([data-role="soll-child-hint"])) do
-      [] ->
-        nil
-
-      [hint] ->
-        text = hint |> Floki.text() |> String.split() |> Enum.join(" ")
-        {text, hint |> Floki.attribute("class") |> hd() |> String.contains?("is-target-mismatch")}
-    end
+    assert child_hint(page, growth) == {"children Σ 60%", false}
+    assert position_sum(page, nested.core) == ["25"]
+    assert plan_sum(page) == "90%"
+    assert text(page, "[data-role='soll-remainder']") == "10%"
   end
 end

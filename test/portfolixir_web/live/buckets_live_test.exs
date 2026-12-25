@@ -1,76 +1,257 @@
 defmodule PortfolixirWeb.BucketsLiveTest do
-  use PortfolixirWeb.ConnCase
+  # The page Views (`/buckets`): the rows of views and of buckets, and how each
+  # is created, renamed, deleted and, a view, given its buckets. A view's
+  # delete dialog is delete_preview_dialog_live_test; which accounts a view
+  # covers, and what a refused definition leaves, is
+  # test/portfolixir/buckets/views_test.
+  use PortfolixirWeb.ConnCase, async: true
 
   import Phoenix.LiveViewTest
 
+  import Portfolixir.WorldFixtures,
+    only: [
+      add_depot: 2,
+      base_world: 1,
+      bucket!: 1,
+      buy!: 3,
+      create_security!: 1,
+      day: 1,
+      delivery!: 5,
+      deposit!: 3,
+      put_quote!: 3,
+      unique: 1,
+      view!: 2
+    ]
+
+  import PortfolixirWeb.PageHelpers,
+    only: [attribute: 3, document: 1, open: 2, text: 2, texts: 2, texts: 3]
+
+  import PortfolixirWeb.PreferenceCookieHelpers, only: [german: 1]
+
   alias Portfolixir.Actor
   alias Portfolixir.Buckets
-  alias Portfolixir.Catalog
-  alias Portfolixir.Portfolios
+  alias Portfolixir.Journal
 
-  defp world do
-    {:ok, portfolio} =
-      Portfolios.create_portfolio(Portfolixir.Actor.owner_ui(), %{
-        name: "Main",
-        base_currency_code: "EUR"
-      })
+  @owner Actor.owner_ui()
 
-    {:ok, cash} =
-      Portfolios.create_cash_account(Portfolixir.Actor.owner_ui(), %{
-        portfolio_id: portfolio.id,
-        name: "Giro",
-        currency_code: "EUR"
-      })
+  defp open(conn), do: open(conn, "/buckets")
 
-    {:ok, depot} =
-      Portfolios.create_securities_account(Portfolixir.Actor.owner_ui(), %{
-        portfolio_id: portfolio.id,
-        cash_account_id: cash.id,
-        name: "Depot"
-      })
+  defp open_menu(view, kind, %{id: id}),
+    do: view |> element("##{kind}-kebab-#{id}") |> render_click()
 
-    {:ok, security} =
-      Catalog.create_security(Actor.owner_ui(), %{name: "ACME", currency_code: "EUR"})
-
-    %{portfolio: portfolio, cash: cash, depot: depot, security: security}
+  # A row's actions are in its menu (#802): its kebab, then the entry.
+  defp menu_click(view, kind, record, event) do
+    open_menu(view, kind, record)
+    view |> element("[role='menu'] button[phx-click='#{event}']") |> render_click()
   end
 
-  # Row actions live in the row menu (issue 802): open the kebab of the row
-  # of `kind` ("view" or "bucket") with `id`, then click the menu item.
-  defp menu_click(view, kind, id, event) do
-    view
-    |> element(~s(button.row-actions__kebab[phx-value-kind="#{kind}"][phx-value-id="#{id}"]))
-    |> render_click()
+  # The rename form of a row, sent with a new name.
+  defp rename(view, kind, %{id: id}, name),
+    do: view |> form("##{kind}-#{id} form", %{kind => %{name: name}}) |> render_submit()
 
-    view
-    |> element(~s([role="menu"] button[phx-click="#{event}"][phx-value-id="#{id}"]))
-    |> render_click()
+  defp create(view, kind, name),
+    do: view |> form("##{kind}-form", %{kind => %{name: name}}) |> render_submit()
+
+  defp record!("bucket", name), do: bucket!(name)
+  defp record!("view", name), do: view!(name, :all)
+
+  defp stored("bucket", %{id: id}), do: Buckets.get_bucket(id)
+  defp stored("view", %{id: id}), do: Buckets.get_view(id)
+
+  # Another tab, or the agent.
+  defp delete!("bucket", bucket),
+    do: {:ok, _} = Buckets.delete_bucket(Actor.api_token_rw(), bucket)
+
+  defp delete!("view", view), do: {:ok, _} = Buckets.delete_view(Actor.api_token_rw(), view)
+
+  # What the page's result says, without the × that dismisses it: a success as
+  # a note in the region of role status, a refusal as a problem in the alert.
+  defp note(view), do: answer(view, "#buckets-result-status .data-note--note")
+  defp problem(view), do: answer(view, "#buckets-result-alert .data-note--problem")
+
+  defp answer(view, result), do: view |> text(result <> " .data-note__body") |> undismissed()
+  defp undismissed(text), do: String.trim_trailing(text, " ×")
+
+  # User story (#802; I1, board ux-design-2026-11-03-sprint23-i1 ⑥):
+  # As a local portfolio maintainer opening the Views page,
+  # I want the lists first, each explained once behind its heading's ⓘ, and
+  # the forms behind "+",
+  # so that the page is a reading surface, not a tutorial with forms.
+  #
+  # Acceptance criteria:
+  # - Views stand before buckets, as the switcher shows them; no paragraph and
+  #   no line that repeats the ⓘ stands above a list.
+  # - The ⓘ of "Views" says what a view is and how to get one, that of
+  #   "Buckets" that buckets overlap and are never a sum.
+  # - The assignment line leads to Accounts & depots, where a default bucket
+  #   is set, and names the accounts without one.
+  # - Both forms are closed until "+" opens them.
+  test "the page explains its two lists behind their headings and opens its forms by +",
+       %{conn: conn} do
+    base_world(name: "Muster", cash_name: "Girokonto", depot_name: "Depot 1")
+    view = open(conn)
+
+    assert text(view, "#app-topbar-title") =~ "Views"
+
+    assert view
+           |> document()
+           |> Floki.find("#buckets-workspace > section")
+           |> Floki.attribute("id") == ["views-section", "buckets-section"]
+
+    assert text(view, "#views-section h2 [data-role='views-info'] p") ==
+             "Two steps: 1. Create buckets — tags on depots, cash accounts and positions. " <>
+               "2. Create a view — a saved include/exclude filter over buckets; exclude always " <>
+               "wins. A view is what the view switcher on the Wealth page offers, so both are " <>
+               "needed."
+
+    assert text(view, "#buckets-section h2 [data-role='buckets-info'] p") ==
+             "Buckets are overlapping tags, not a partition: a holding can carry several " <>
+               "buckets at once. Per-bucket figures may overlap and must never be read as a sum."
+
+    # Every other line of the page's text, each of them below a list.
+    assert texts(view, "#buckets-workspace p:not([role='tooltip'])", sep: "") == [
+             "No views yet.",
+             "No buckets yet.",
+             "Default buckets are set on the account row → Accounts & depots. " <>
+               "Depot 1, Girokonto have no default bucket."
+           ]
+
+    assert attribute(view, "[data-role='assignment-basis'] a", "href") == "/portfolios"
+
+    for kind <- ["view", "bucket"] do
+      plus = "button[aria-controls='#{kind}-form-panel']"
+      assert has_element?(view, "##{kind}-form-panel[hidden] ##{kind}-form"), kind
+      assert attribute(view, plus, "aria-expanded") == "false", kind
+
+      view |> element(plus) |> render_click()
+      assert has_element?(view, "##{kind}-form-panel:not([hidden]) ##{kind}-form"), kind
+      assert attribute(view, plus, "aria-expanded") == "true", kind
+    end
   end
 
-  # User story:
+  # User story (#802; the fix round for views that match nothing):
+  # As a local portfolio maintainer reading the page,
+  # I want each view's row to say what it does and what it covers, and each
+  # bucket's row its colour and where it is used,
+  # so that I see the state of my filters without opening one, and fix a
+  # view that covers nothing instead of wondering about a silent 0.
+  #
+  # Acceptance criteria:
+  # - A view's row shows its rule and its total, positions and accounts, and
+  #   the dialog that deletes the view names it the same way (Sprint 26 V4,
+  #   board 04). "Everything" is a row of its own, marked as the default.
+  # - A view that matches no account, because its only bucket was deleted,
+  #   says so; no other does.
+  # - A bucket's row shows its colour, the accounts it is the default on with
+  #   the positions that inherit it, and the positions that carry it directly.
+  # - The assignment line names the accounts without a default bucket only.
+  test "each view's row says what it covers and each bucket's row where it is used",
+       %{conn: conn} do
+    # "Depot" holds ACME (100) and BETA (50), "Crypto Depot" COIN (30) under
+    # the bucket Crypto; 870 of cash are left on "Giro", none on "Crypto Cash".
+    world = base_world(name: "Main", cash_name: "Giro", depot_name: "Depot")
+
+    second =
+      add_depot(world.portfolio, depot_name: "Crypto Depot", cash_name: "Crypto Cash")
+
+    [acme, beta, coin] =
+      for {name, close} <- [{"ACME", "100"}, {"BETA", "50"}, {"COIN", "30"}] do
+        security = create_security!(name: name, ticker: name)
+        put_quote!(security, day(0), close)
+        security
+      end
+
+    deposit!(world, "1000", ~D[2026-01-02])
+    buy!(world, acme, quantity: "1", price: "90", date: ~D[2026-01-05])
+    buy!(world, beta, quantity: "1", price: "40", date: ~D[2026-01-05])
+    delivery!(Map.merge(world, second), "inbound_delivery", coin, "1", ~D[2026-01-06])
+
+    {:ok, crypto} =
+      Buckets.create_bucket(@owner, %{name: unique("Crypto"), color: "#f59e0b"})
+
+    [household, spare, doomed] = Enum.map(["Household", "Spare", "Doomed"], &bucket!/1)
+    :ok = Buckets.set_depot_default_buckets(@owner, second.depot, [crypto.id])
+    # ACME tagged by hand, beside its depot.
+    :ok = Buckets.set_position_override(@owner, world.depot, acme, [household.id])
+
+    without_crypto = view!("Without crypto", :all)
+    :ok = Buckets.set_view_buckets(@owner, without_crypto, [], [crypto.id])
+    only_crypto = view!("Only crypto", [crypto])
+    orphaned = view!("Orphaned", [doomed])
+    {:ok, _} = Buckets.delete_bucket(@owner, doomed)
+
+    view = open(conn)
+
+    for {row, rule, figures, mark} <- [
+          {"view-everything", "All depots, cash accounts and positions · no filters",
+           "1,050.00 EUR · 3 positions · 4 accounts", ["Default"]},
+          {"view-#{without_crypto.id}", "Everything · except #{crypto.name}",
+           "1,020.00 EUR · 2 positions · 3 accounts", []},
+          {"view-#{only_crypto.id}", "Only #{crypto.name}", "30.00 EUR · 1 position · 1 account",
+           []},
+          {"view-#{orphaned.id}", "Only nothing included", "0.00 EUR · 0 positions · 0 accounts",
+           ["matches no accounts"]}
+        ] do
+      assert {text(view, "##{row} [data-role='view-rule']"),
+              text(view, "##{row} [data-role='view-figures']"),
+              texts(view, "##{row} .bucket-list__name > *")} == {rule, figures, mark}
+    end
+
+    # The box of the delete's dialog names a view as its row does.
+    for {saved, subject} <- [
+          {without_crypto, "Everything · except #{crypto.name} 2 positions 3 accounts"},
+          {only_crypto, "Only #{crypto.name} 1 position 1 account"},
+          {orphaned, "Only nothing included 0 positions 0 accounts"}
+        ] do
+      menu_click(view, "view", saved, "ask_delete_view")
+      assert text(view, "[data-role='delete-preview-subject']") == "#{saved.name} #{subject}"
+      view |> element("[data-role='delete-preview-cancel']") |> render_click()
+    end
+
+    for {bucket, usage, swatch} <- [
+          {crypto, "Default on Crypto Depot · 1 position inherits", ["background:#f59e0b"]},
+          {household, "1 position directly: ACME · no default", []},
+          {spare, "unused", []}
+        ] do
+      assert text(view, "#bucket-#{bucket.id} [data-role='bucket-usage']") == usage
+
+      assert view
+             |> document()
+             |> Floki.find("#bucket-#{bucket.id} .cat-swatch")
+             |> Floki.attribute("style") == swatch,
+             usage
+    end
+
+    assert text(view, "[data-role='assignment-basis'] span") ==
+             "Crypto Cash, Depot, Giro have no default bucket."
+  end
+
+  # User story (ADR-0024, modification 6; #1064, J7 = A):
   # As a local portfolio maintainer,
-  # I want a views management page to create and manage buckets,
+  # I want to create buckets on the Views page and to be told that it worked,
   # so that I can tag holdings without touching the API.
   #
   # Acceptance criteria:
-  # - Submitting the bucket form creates the bucket through the context.
-  # - The new bucket is rendered in the bucket list.
-  test "creates a bucket", %{conn: conn} do
-    world()
+  # - The bucket is stored with the colour picked, or without one, and listed.
+  # - The page answers with a note in its result slot, and × empties the slot.
+  test "a bucket is created with its colour or without one", %{conn: conn} do
+    view = open(conn)
 
-    {:ok, view, _html} = live(conn, "/buckets")
+    for {color, stored} <- [{"#0ea5e9", "#0ea5e9"}, {"", nil}] do
+      name = unique("Retirement")
+      view |> form("#bucket-form", bucket: %{name: name, color: color}) |> render_submit()
 
-    # ADR-0024 modification 6: the management surface is about views; buckets
-    # are the tags views filter on, managed here and from account-row chips.
-    assert view |> element("#app-topbar-title") |> render() =~ "Views"
+      assert %{id: id, color: ^stored} = Enum.find(Buckets.list_buckets(), &(&1.name == name))
+      assert text(view, "#bucket-#{id} .bucket-list__name") == name
 
-    html =
-      view
-      |> form("#bucket-form", bucket: %{name: "Retirement"})
-      |> render_submit()
+      assert text(view, "#buckets-result.inline-result--page .data-note") =~
+               ~r/^Note Bucket created/
 
-    assert html =~ "Retirement"
-    assert Enum.any?(Buckets.list_buckets(), &(&1.name == "Retirement"))
+      assert note(view) == "Bucket created"
+
+      view |> element("#buckets-result .inline-result__dismiss") |> render_click()
+      refute has_element?(view, "#buckets-result .data-note"), color
+    end
   end
 
   # User story:
@@ -79,670 +260,244 @@ defmodule PortfolixirWeb.BucketsLiveTest do
   # so that I can scope my analytics to part of my wealth.
   #
   # Acceptance criteria:
-  # - Creating a view stores it through the context.
-  # - The bucket picker writes the chosen include/exclude sets and the
-  #   include_all toggle, with exclude winning.
-  test "creates a view and edits its include/exclude buckets", %{conn: conn} do
-    world()
-    {:ok, core} = Buckets.create_bucket(Actor.owner_ui(), %{name: "Core"})
-    {:ok, spec} = Buckets.create_bucket(Actor.owner_ui(), %{name: "Speculative"})
+  # - Creating a view stores it, over everything at first.
+  # - "Edit buckets" opens the picker. The buckets to include are offered once
+  #   "Include all buckets" is off, before anything is saved.
+  # - Cancel closes the picker and leaves the view as it was; saving stores the
+  #   flag and both sets, and the picker opens on them again.
+  test "a view is created and its buckets are picked", %{conn: conn} do
+    [core, speculative] = [bucket!("Core"), bucket!("Speculative")]
+    name = unique("No speculation")
+    view = open(conn)
 
-    {:ok, view, _html} = live(conn, "/buckets")
+    view |> form("#view-form", view: %{name: name}) |> render_submit()
+    created = Enum.find(Buckets.list_views(), &(&1.name == name))
+    everything = {:ok, %{include: :all, exclude: []}}
+    assert Buckets.view_filter(created.id) == everything
 
-    view
-    |> form("#view-form", view: %{name: "No speculation"})
-    |> render_submit()
+    menu_click(view, "view", created, "edit_view_buckets")
+    refute has_element?(view, "#view-bucket-form legend", "Include buckets")
+    view |> picked(core, speculative) |> render_change()
+    view |> element("#view-bucket-modal button", "Cancel") |> render_click()
+    refute has_element?(view, "#view-bucket-modal")
+    assert Buckets.view_filter(created.id) == everything
 
-    created = Enum.find(Buckets.list_views(), &(&1.name == "No speculation"))
-    assert created
+    menu_click(view, "view", created, "edit_view_buckets")
+    view |> picked(core, speculative) |> render_submit()
+    refute has_element?(view, "#view-bucket-modal")
+    assert note(view) == "View buckets saved"
 
-    # Open the bucket picker modal for the view.
-    menu_click(view, "view", created.id, "edit_view_buckets")
+    assert Buckets.view_filter(created.id) ==
+             {:ok, %{include: [core.id], exclude: [speculative.id]}}
 
-    assert has_element?(view, "#view-bucket-modal")
+    menu_click(view, "view", created, "edit_view_buckets")
 
-    # Flip include_all off so the include checklist appears (live preview).
-    view
-    |> form("#view-bucket-form", %{"include_all" => "false"})
-    |> render_change()
+    assert view
+           |> document()
+           |> Floki.find("#view-bucket-form input[checked]")
+           |> Floki.attribute("id") == [
+             "view-include-#{core.id}",
+             "view-exclude-#{speculative.id}"
+           ]
+  end
 
-    # Pick include Core, exclude Speculative.
-    view
-    |> form("#view-bucket-form", %{
-      "include_all" => "false",
-      "include" => ["#{core.id}"],
-      "exclude" => ["#{spec.id}"]
+  # The open picker with "Include all buckets" off and a bucket on either side.
+  defp picked(view, include, exclude) do
+    view |> form("#view-bucket-form", %{"include_all" => "false"}) |> render_change()
+    assert has_element?(view, "#view-bucket-form legend", "Include buckets")
+
+    form(view, "#view-bucket-form", %{
+      "include" => ["#{include.id}"],
+      "exclude" => ["#{exclude.id}"]
     })
-    |> render_submit()
-
-    {:ok, filter} = Buckets.view_filter(created.id)
-    assert filter.include == [core.id]
-    assert filter.exclude == [spec.id]
   end
 
-  # User story (fix round, matches-nothing views):
+  # User story (#802, Part 4 rule 11 of the 2026-09-12 review; #836):
   # As a local portfolio maintainer,
-  # I want the Views page to flag a view whose resolution matches no accounts,
-  # so that I fix its bucket set instead of wondering about a silent 0 total.
+  # I want to rename a bucket or a view in its row, or to think better of it,
+  # so that a name is corrected where I read it.
   #
   # Acceptance criteria:
-  # - A view whose only include bucket was deleted carries the
-  #   "matches no accounts" hint; views that still match do not.
-  test "flags a view whose resolution matches no accounts", %{conn: conn} do
-    %{depot: depot} = world()
+  # - "Rename" in the row's menu turns the row into a form; Cancel closes it
+  #   and the name stays.
+  # - Saving stores the new name, shows it in the row and says so.
+  test "a bucket and a view are renamed in their row", %{conn: conn} do
+    for {kind, said} <- [{"bucket", "Bucket updated"}, {"view", "View updated"}] do
+      record = record!(kind, "Core")
+      row = "##{kind}-#{record.id}"
+      view = open(conn)
 
-    {:ok, bucket} = Buckets.create_bucket(Actor.owner_ui(), %{name: "Orphan"})
+      menu_click(view, kind, record, "edit_#{kind}")
+      assert attribute(view, row <> " input[name='#{kind}[name]']", "value") == record.name
+      view |> element(row <> " form button", "Cancel") |> render_click()
+      refute has_element?(view, row <> " form"), kind
+      assert stored(kind, record).name == record.name
 
-    {:ok, orphaned} =
-      Buckets.create_view(Actor.owner_ui(), %{name: "Orphaned", include_all: false})
+      renamed = unique("Foundation")
+      menu_click(view, kind, record, "edit_#{kind}")
+      rename(view, kind, record, renamed)
 
-    :ok = Buckets.set_view_buckets(Actor.owner_ui(), orphaned, [bucket.id], [])
-
-    {:ok, live_bucket} = Buckets.create_bucket(Actor.owner_ui(), %{name: "Live"})
-    {:ok, living} = Buckets.create_view(Actor.owner_ui(), %{name: "Living", include_all: false})
-    :ok = Buckets.set_view_buckets(Actor.owner_ui(), living, [live_bucket.id], [])
-    :ok = Buckets.set_depot_default_buckets(Actor.owner_ui(), depot, [live_bucket.id])
-
-    # Deleting the only include bucket empties the orphaned view's resolution.
-    {:ok, _} = Buckets.delete_bucket(Actor.owner_ui(), bucket)
-
-    {:ok, view, _html} = live(conn, "/buckets")
-
-    assert has_element?(view, "#view-#{orphaned.id} [data-role='view-matches-nothing']")
-    refute has_element?(view, "#view-#{living.id} [data-role='view-matches-nothing']")
+      assert note(view) == said
+      assert stored(kind, record).name == renamed
+      assert text(view, row <> " .bucket-list__name") == renamed
+    end
   end
 
-  test "renames and deletes a bucket", %{conn: conn} do
-    world()
-    {:ok, bucket} = Buckets.create_bucket(Actor.owner_ui(), %{name: "Core"})
+  # User story (#802; #836; E25 S6, G19, decision T-10; board 12):
+  # As the operator deleting a bucket some positions carry as their own,
+  # I want the row's menu to ask first and to say that a position whose only
+  # specific bucket this is stays at "no buckets (excluded)",
+  # so that I know it will not start inheriting its depot's buckets and
+  # appear in views it was not in.
+  #
+  # Acceptance criteria:
+  # - A row's actions are in its menu and nowhere else, and its kebab
+  #   announces whether the menu is open, as "true" or "false".
+  # - A bucket's Delete asks in the browser's dialog; a view's asks in the
+  #   app's own (Sprint 26 V4), so it carries no such question.
+  # - The bucket is gone, and the page says so.
+  test "a row's actions are in its menu, a bucket's delete with its consequence",
+       %{conn: conn} do
+    [bucket, saved] = [bucket!("Crypto"), view!("Without crypto", :all)]
+    view = open(conn)
 
-    {:ok, view, _html} = live(conn, "/buckets")
+    for {kind, record, actions, question} <- [
+          {"view", saved, ["Edit buckets", "Rename", "Delete"], []},
+          {"bucket", bucket, ["Rename", "Delete"],
+           [
+             "Delete this bucket? It is removed from every assignment and view. A position " <>
+               "whose only specific bucket is this one stays at “no buckets (excluded)” and " <>
+               "does not inherit from its depot."
+           ]}
+        ] do
+      kebab = "##{kind}-kebab-#{record.id}"
+      assert attribute(view, kebab, "aria-expanded") == "false", kind
+      refute has_element?(view, "##{kind}-#{record.id} button:not(#{kebab})"), kind
 
-    menu_click(view, "bucket", bucket.id, "edit_bucket")
+      open_menu(view, kind, record)
+      assert attribute(view, kebab, "aria-expanded") == "true", kind
+      assert texts(view, "[role='menu'] [role='menuitem']") == actions
 
-    view
-    |> form("#bucket-#{bucket.id} form", bucket: %{name: "Foundation"})
-    |> render_submit()
+      assert view
+             |> document()
+             |> Floki.find("[role='menu'] button")
+             |> Floki.attribute("data-confirm") ==
+               question
+    end
 
-    assert Buckets.get_bucket(bucket.id).name == "Foundation"
-
-    menu_click(view, "bucket", bucket.id, "delete_bucket")
-
+    view |> element("[role='menu'] button", "Delete") |> render_click()
+    assert note(view) == "Bucket deleted"
     assert Buckets.get_bucket(bucket.id) == nil
-  end
-
-  # User story (E25 S6 review round, G19):
-  # As the operator deleting a bucket that someone else removed a moment ago,
-  # I want to be told it is gone,
-  # so that a delete never fails without a word.
-  #
-  # Acceptance criteria:
-  # - The page names the gone bucket in its failure message and shows the
-  #   list as stored.
-  test "a bucket deleted meanwhile is named as gone", %{conn: conn} do
-    world()
-    {:ok, bucket} = Buckets.create_bucket(Actor.owner_ui(), %{name: "Core"})
-
-    {:ok, view, _html} = live(conn, "/buckets")
-
-    view
-    |> element(
-      ~s(button.row-actions__kebab[phx-value-kind="bucket"][phx-value-id="#{bucket.id}"])
-    )
-    |> render_click()
-
-    {:ok, _} = Buckets.delete_bucket(Actor.owner_ui(), bucket)
-
-    html =
-      view
-      |> element(~s([role="menu"] button[phx-click="delete_bucket"][phx-value-id="#{bucket.id}"]))
-      |> render_click()
-
-    assert html =~ "That bucket no longer exists."
     refute has_element?(view, "#bucket-#{bucket.id}")
   end
 
-  test "renames and deletes a view", %{conn: conn} do
-    world()
-    {:ok, v} = Buckets.create_view(Actor.owner_ui(), %{name: "Old"})
-
-    {:ok, view, _html} = live(conn, "/buckets")
-
-    menu_click(view, "view", v.id, "edit_view")
-
-    view
-    |> form("#view-#{v.id} form", view: %{name: "New"})
-    |> render_submit()
-
-    assert Buckets.get_view(v.id).name == "New"
-
-    # Sprint 26 V4: the row menu's Delete opens the dialog; its button
-    # deletes.
-    menu_click(view, "view", v.id, "ask_delete_view")
-    view |> element("#delete-preview-confirm") |> render_click()
-    assert Buckets.get_view(v.id) == nil
-  end
-
-  # User story:
+  # User story (#1064; the closing act of PR γ, the design critic's #8):
   # As a local portfolio maintainer,
-  # I want clear error feedback when a bucket or view cannot be saved,
-  # so that a duplicate or blank name does not silently fail.
+  # I want a name that cannot be saved refused in words, in the page's
+  # language and with the field named as the form names it,
+  # so that a duplicate or a blank name does not fail in silence.
   #
   # Acceptance criteria:
-  # - A blank bucket name surfaces a validation error toast.
-  # - A blank view name surfaces a validation error toast.
-  test "blank bucket and view names surface validation errors", %{conn: conn} do
-    world()
+  # - Creating and renaming answer alike, as a problem in the result slot.
+  # - Nothing is stored, and a row in rename stays in rename.
+  test "a blank name and a name already taken are refused in words", %{conn: conn} do
+    for {locale, kind, act, name, sentence} <- [
+          {"en", "bucket", :create, :blank, "Name can't be blank"},
+          {"en", "view", :create, :blank, "Name can't be blank"},
+          {"en", "bucket", :rename, :taken, "Name has already been taken"},
+          {"en", "view", :rename, :taken, "Name has already been taken"},
+          {"de", "bucket", :create, :taken, "Name ist bereits vergeben"},
+          {"de", "view", :create, :taken, "Name ist bereits vergeben"},
+          {"de", "bucket", :rename, :blank, "Name darf nicht leer sein"},
+          {"de", "view", :rename, :blank, "Name darf nicht leer sein"}
+        ] do
+      row = "#{act} a #{kind}, #{name}"
+      record = record!(kind, "Core")
+      name = if name == :taken, do: record!(kind, "Taken").name, else: ""
 
-    {:ok, view, _html} = live(conn, "/buckets")
+      names = fn ->
+        {Enum.map(Buckets.list_buckets(), & &1.name), Enum.map(Buckets.list_views(), & &1.name)}
+      end
 
-    html =
-      view
-      |> form("#bucket-form", bucket: %{name: ""})
-      |> render_submit()
+      before = names.()
+      view = open(if(locale == "de", do: german(conn), else: conn))
 
-    assert html =~ "Name can&#39;t be blank"
-    assert has_element?(view, "[data-role='overlap-hint']")
+      if act == :create do
+        create(view, kind, name)
+      else
+        menu_click(view, kind, record, "edit_#{kind}")
+        rename(view, kind, record, name)
+        assert has_element?(view, "##{kind}-#{record.id} form"), row
+      end
 
-    html =
-      view
-      |> form("#view-form", view: %{name: ""})
-      |> render_submit()
-
-    assert html =~ "Name can&#39;t be blank"
+      assert {row, problem(view)} == {row, sentence}
+      assert names.() == before, row
+    end
   end
 
-  test "renaming a bucket to a duplicate name surfaces a validation error", %{conn: conn} do
-    world()
-    {:ok, _taken} = Buckets.create_bucket(Actor.owner_ui(), %{name: "Taken"})
-    {:ok, bucket} = Buckets.create_bucket(Actor.owner_ui(), %{name: "Core"})
-
-    {:ok, view, _html} = live(conn, "/buckets")
-
-    menu_click(view, "bucket", bucket.id, "edit_bucket")
-
-    html =
-      view
-      |> form("#bucket-#{bucket.id} form", bucket: %{name: "Taken"})
-      |> render_submit()
-
-    assert html =~ "Name has already been taken"
-    # The original record is unchanged and editing mode stays open.
-    assert Buckets.get_bucket(bucket.id).name == "Core"
-  end
-
-  test "renaming a view to a duplicate name surfaces a validation error", %{conn: conn} do
-    world()
-    {:ok, _taken} = Buckets.create_view(Actor.owner_ui(), %{name: "Taken"})
-    {:ok, v} = Buckets.create_view(Actor.owner_ui(), %{name: "Old"})
-
-    {:ok, view, _html} = live(conn, "/buckets")
-
-    menu_click(view, "view", v.id, "edit_view")
-
-    html =
-      view
-      |> form("#view-#{v.id} form", view: %{name: "Taken"})
-      |> render_submit()
-
-    assert html =~ "Name has already been taken"
-    assert Buckets.get_view(v.id).name == "Old"
-  end
-
-  test "cancelling bucket and view edits closes the inline forms", %{conn: conn} do
-    world()
-    {:ok, bucket} = Buckets.create_bucket(Actor.owner_ui(), %{name: "Core"})
-    {:ok, v} = Buckets.create_view(Actor.owner_ui(), %{name: "Income"})
-
-    {:ok, view, _html} = live(conn, "/buckets")
-
-    menu_click(view, "bucket", bucket.id, "edit_bucket")
-
-    assert has_element?(view, "#bucket-#{bucket.id} form[phx-submit='rename_bucket']")
-
-    view |> element("button[phx-click='cancel_edit_bucket']") |> render_click()
-    refute has_element?(view, "#bucket-#{bucket.id} form[phx-submit='rename_bucket']")
-
-    menu_click(view, "view", v.id, "edit_view")
-    assert has_element?(view, "#view-#{v.id} form[phx-submit='rename_view']")
-
-    view |> element("button[phx-click='cancel_edit_view']") |> render_click()
-    refute has_element?(view, "#view-#{v.id} form[phx-submit='rename_view']")
-  end
-
-  test "the bucket picker modal can be closed without saving", %{conn: conn} do
-    world()
-    {:ok, v} = Buckets.create_view(Actor.owner_ui(), %{name: "Income"})
-
-    {:ok, view, _html} = live(conn, "/buckets")
-
-    menu_click(view, "view", v.id, "edit_view_buckets")
-
-    assert has_element?(view, "#view-bucket-modal")
-
-    view |> element("#view-bucket-modal button", "Cancel") |> render_click()
-    refute has_element?(view, "#view-bucket-modal")
-  end
-
-  # User story:
-  # As a local portfolio maintainer,
-  # I want a stale bucket id to fail cleanly instead of crashing,
-  # so that a concurrent delete only produces a friendly error.
+  # User story (security review 2026-10-12, H44):
+  # As the operator saving a view's bucket picker,
+  # I want a save the page refuses to change nothing about the view,
+  # so that the message "That bucket no longer exists" is true and the view
+  # my rules read keeps the scope it had.
   #
   # Acceptance criteria:
-  # - Saving a view's buckets with a non-existent bucket id shows the
-  #   "bucket no longer exists" error and leaves the view's filter as it was
-  #   (H44: the include-all view still includes every bucket).
-  test "saving view buckets with a stale bucket id surfaces a friendly error", %{conn: conn} do
-    world()
-    # A real bucket makes the include checkbox input render; deleting it behind
-    # the open modal makes the submitted id stale, driving the
-    # {:error, :bucket_ids} concurrent-delete branch.
-    {:ok, core} = Buckets.create_bucket(Actor.owner_ui(), %{name: "Core"})
-    {:ok, v} = Buckets.create_view(Actor.owner_ui(), %{name: "Income"})
-
-    {:ok, view, _html} = live(conn, "/buckets")
-
-    menu_click(view, "view", v.id, "edit_view_buckets")
-
-    # Reveal the include checklist so its input name exists.
+  # - The page names what is gone.
+  # - include_all and both sets are as they were, and the journal has no entry.
+  test "a view's buckets are saved whole or not at all", %{conn: conn} do
+    doomed = bucket!("Doomed")
+    income = view!("Income", :all)
+    view = open(conn)
+    menu_click(view, "view", income, "edit_view_buckets")
     view |> form("#view-bucket-form", %{"include_all" => "false"}) |> render_change()
-
-    {:ok, _} = Buckets.delete_bucket(Actor.owner_ui(), core)
-
-    html =
-      view
-      |> form("#view-bucket-form", %{
-        "include_all" => "false",
-        "include" => ["#{core.id}"]
-      })
-      |> render_submit()
-
-    assert html =~ "That bucket no longer exists"
-    {:ok, filter} = Buckets.view_filter(v.id)
-    assert filter.include == :all
-    assert filter.exclude == []
-  end
-
-  test "the include-all toggle live-previews the include checklist", %{conn: conn} do
-    world()
-    {:ok, _core} = Buckets.create_bucket(Actor.owner_ui(), %{name: "Core"})
-    {:ok, v} = Buckets.create_view(Actor.owner_ui(), %{name: "Income"})
-
-    {:ok, view, _html} = live(conn, "/buckets")
-
-    menu_click(view, "view", v.id, "edit_view_buckets")
-
-    # include_all defaults on, so the include checklist is hidden.
-    refute has_element?(view, "#view-bucket-form legend", "Include buckets")
+    delete!("bucket", doomed)
 
     view
-    |> form("#view-bucket-form", %{"include_all" => "false"})
-    |> render_change()
-
-    assert has_element?(view, "#view-bucket-form legend", "Include buckets")
-  end
-
-  # User story:
-  # As a local portfolio maintainer,
-  # I want acting on a bucket or view that was deleted elsewhere to be a no-op,
-  # so that a stale page never crashes when I click a stale control.
-  #
-  # Acceptance criteria:
-  # - Renaming, deleting, or editing the buckets of an already-deleted record is
-  #   a silent no-op (the page stays mounted, no error toast).
-  test "renaming a vanished bucket or view is a silent no-op", %{conn: conn} do
-    world()
-    {:ok, bucket} = Buckets.create_bucket(Actor.owner_ui(), %{name: "Core"})
-    {:ok, v} = Buckets.create_view(Actor.owner_ui(), %{name: "Income"})
-
-    {:ok, view, _html} = live(conn, "/buckets")
-
-    # Enter edit mode while the records still exist, so the inline forms render.
-    menu_click(view, "bucket", bucket.id, "edit_bucket")
-
-    menu_click(view, "view", v.id, "edit_view")
-
-    # They vanish behind the open page.
-    {:ok, _} = Buckets.delete_bucket(Actor.owner_ui(), bucket)
-    {:ok, _} = Buckets.delete_view(Actor.owner_ui(), v)
-
-    # Renaming the now-missing bucket/view is a no-op (no crash, no error toast).
-    html =
-      view
-      |> form("#bucket-#{bucket.id} form", bucket: %{name: "Foundation"})
-      |> render_submit()
-
-    refute html =~ "status-toast"
-
-    html =
-      view
-      |> form("#view-#{v.id} form", view: %{name: "New"})
-      |> render_submit()
-
-    refute html =~ "status-toast"
-    assert has_element?(view, "#buckets-workspace")
-  end
-
-  # A vanished bucket's delete is named since the E25 S6 review round ("a
-  # bucket deleted meanwhile is named as gone"); the edit-buckets control of
-  # a vanished view stays a no-op.
-  test "deleting or editing-buckets of a vanished bucket or view never crashes",
-       %{conn: conn} do
-    world()
-    {:ok, bucket} = Buckets.create_bucket(Actor.owner_ui(), %{name: "Core"})
-    {:ok, v} = Buckets.create_view(Actor.owner_ui(), %{name: "Income"})
-
-    {:ok, view, _html} = live(conn, "/buckets")
-
-    # Records vanish behind the open (non-edit-mode) page, so the delete and
-    # edit-buckets controls are still rendered with valid integer ids.
-    {:ok, _} = Buckets.delete_bucket(Actor.owner_ui(), bucket)
-    {:ok, _} = Buckets.delete_view(Actor.owner_ui(), v)
-
-    menu_click(view, "view", v.id, "edit_view_buckets")
-
-    refute has_element?(view, "#view-bucket-modal")
-
-    menu_click(view, "bucket", bucket.id, "delete_bucket")
-
-    assert has_element?(view, "#buckets-workspace")
-  end
-
-  test "saving the bucket picker for a vanished view is a no-op", %{conn: conn} do
-    world()
-    {:ok, v} = Buckets.create_view(Actor.owner_ui(), %{name: "Income"})
-
-    {:ok, view, _html} = live(conn, "/buckets")
-
-    menu_click(view, "view", v.id, "edit_view_buckets")
-
-    assert has_element?(view, "#view-bucket-modal")
-
-    # The view vanishes behind the open modal.
-    {:ok, _} = Buckets.delete_view(Actor.owner_ui(), v)
-
-    html =
-      view
-      |> form("#view-bucket-form", %{"include_all" => "true"})
-      |> render_submit()
-
-    refute html =~ "status-toast"
-    assert has_element?(view, "#buckets-workspace")
-  end
-
-  test "creating a bucket with no color keeps the bucket colorless", %{conn: conn} do
-    world()
-
-    {:ok, view, _html} = live(conn, "/buckets")
-
-    view
-    |> form("#bucket-form", bucket: %{name: "Plain", color: ""})
+    |> form("#view-bucket-form", %{"include" => ["#{doomed.id}"]})
     |> render_submit()
 
-    plain = Enum.find(Buckets.list_buckets(), &(&1.name == "Plain"))
-    assert plain
-    assert plain.color == nil
+    assert problem(view) == "That bucket no longer exists. Refresh and try again."
+    assert Buckets.view_filter(income.id) == {:ok, %{include: :all, exclude: []}}
+    assert Journal.list_entries(resource_type: "view", resource_id: "#{income.id}") == []
   end
 
-  # User story (#802):
-  # As a local portfolio maintainer opening the Views page,
-  # I want the page to read list-first — each view's row saying what it does
-  # and what it covers, each bucket's row carrying its colour and where it is
-  # used — with the explanation behind an ⓘ and the forms behind "+",
-  # so that the page is a reading surface, not a tutorial with forms.
+  # User story (E25 S6 review round, G19):
+  # As the operator acting on a bucket or a view that someone else removed a
+  # moment ago,
+  # I want the page to stand, and a delete to say that the bucket is gone,
+  # so that a stale page never ends under my click.
   #
   # Acceptance criteria:
-  # - No paragraph above the first section; each heading carries a basis line
-  #   and an ⓘ holding the two-step explanation.
-  # - View rows show the rule (include/exclude buckets as chips) and the
-  #   covered total / positions / accounts; the "Everything" row is marked
-  #   as the default; bucket rows show swatch and usage.
-  # - Row actions sit in the row menu; both create forms are closed
-  #   disclosures opened by "+"; the assignment section is gone and its edit
-  #   path is the account row on Accounts & depots (link in the basis line).
-  describe "read-first rows (#802)" do
-    alias Portfolixir.WorldFixtures
+  # - A bucket's delete names the bucket as gone, and its row leaves.
+  # - Every other act on a record that is gone changes nothing and says
+  #   nothing.
+  test "an act on a bucket or a view that is gone leaves the page standing", %{conn: conn} do
+    for {row, kind, event, form, said} <- [
+          {"delete a bucket", "bucket", "delete_bucket", nil,
+           ["That bucket no longer exists. Refresh and try again."]},
+          {"rename a bucket", "bucket", "edit_bucket", "#bucket-list form", []},
+          {"rename a view", "view", "edit_view", "#view-list form", []},
+          {"delete a view", "view", "ask_delete_view", nil, []},
+          {"open a view's buckets", "view", "edit_view_buckets", nil, []},
+          {"save a view's buckets", "view", "edit_view_buckets", "#view-bucket-form", []}
+        ] do
+      record = record!(kind, "Core")
+      view = open(conn)
 
-    defp text(nodes),
-      do: nodes |> Floki.text(sep: " ") |> String.replace(~r/\s+/, " ") |> String.trim()
+      if form do
+        menu_click(view, kind, record, event)
+        delete!(kind, record)
+        view |> form(form) |> render_submit()
+      else
+        delete!(kind, record)
+        menu_click(view, kind, record, event)
+        refute has_element?(view, "dialog"), row
+      end
 
-    # Two depots on one cash account: "Depot" holds ACME (100) and BETA (50),
-    # "Crypto Depot" holds COIN (30) under the Crypto bucket; 1,000 cash.
-    defp seeded do
-      world = WorldFixtures.base_world(name: "Main", cash_name: "Giro", depot_name: "Depot")
-      acme = WorldFixtures.create_security!(name: "ACME", ticker: "ACME")
-      beta = WorldFixtures.create_security!(name: "BETA", ticker: "BETA")
-      coin = WorldFixtures.create_security!(name: "COIN", ticker: "COIN")
-      WorldFixtures.deposit!(world, "1000", ~D[2026-01-02], [])
-      WorldFixtures.buy!(world, acme, quantity: "1", price: "90", date: ~D[2026-01-05])
-      WorldFixtures.buy!(world, beta, quantity: "1", price: "40", date: ~D[2026-01-05])
-      WorldFixtures.put_quote!(acme, Date.utc_today(), "100")
-      WorldFixtures.put_quote!(beta, Date.utc_today(), "50")
-      WorldFixtures.put_quote!(coin, Date.utc_today(), "30")
-
-      %{depot: crypto_depot} =
-        WorldFixtures.add_depot(world.portfolio,
-          depot_name: "Crypto Depot",
-          cash_name: "Crypto Cash"
-        )
-
-      {:ok, _} =
-        Portfolixir.Ledger.create_transaction(Actor.owner_ui(), %{
-          portfolio_id: world.portfolio.id,
-          securities_account_id: crypto_depot.id,
-          security_id: coin.id,
-          type: "inbound_delivery",
-          date: ~D[2026-01-06],
-          quantity: "1",
-          currency_code: "EUR"
-        })
-
-      {:ok, crypto} = Buckets.create_bucket(Actor.owner_ui(), %{name: "Crypto", color: "#f59e0b"})
-      {:ok, household} = Buckets.create_bucket(Actor.owner_ui(), %{name: "Household"})
-      :ok = Buckets.set_depot_default_buckets(Actor.owner_ui(), crypto_depot, [crypto.id])
-
-      {:ok, view} = Buckets.create_view(Actor.owner_ui(), %{name: "Without crypto"})
-      :ok = Buckets.set_view_buckets(Actor.owner_ui(), view, [], [crypto.id])
-
-      Map.merge(world, %{
-        crypto: crypto,
-        household: household,
-        view: view,
-        crypto_depot: crypto_depot,
-        acme: acme
-      })
-    end
-
-    test "list-first: no paragraph, an ⓘ per heading, forms behind +", %{
-      conn: conn
-    } do
-      seeded()
-      {:ok, live, html} = live(conn, "/buckets")
-      doc = Floki.parse_document!(html)
-
-      assert Floki.find(doc, ~s([data-role="how-it-works"])) == []
-      assert Floki.find(doc, ".workspace-page p.section-hint") == []
-      assert Floki.find(doc, ".workspace-page p.muted") == []
-      assert Floki.find(doc, "#assignment-section") == []
-
-      assert text(Floki.find(doc, ~s([data-role="views-info"] p))) =~ "Create buckets"
-      assert [_] = Floki.find(doc, ~s([data-role="buckets-info"] [data-role="overlap-hint"]))
-      # I1 (Sprint 23, board ux-design-2026-11-03-sprint23-i1 ⑥): the two
-      # basis lines restated the headings' ⓘ and left without a copy
-      # (views_explanations_live_test.exs).
-      assert Floki.find(doc, ~s([data-role="views-basis"])) == []
-      assert Floki.find(doc, ~s([data-role="buckets-basis"])) == []
-
-      # Views before buckets: the list the switcher shows comes first.
-      assert :binary.match(html, ~s(id="views-section")) |> elem(0) <
-               :binary.match(html, ~s(id="buckets-section")) |> elem(0)
-
-      # Both forms behind "+", closed by default.
-      assert [_] = Floki.find(doc, "#view-form-panel[hidden] #view-form")
-      assert [_] = Floki.find(doc, "#bucket-form-panel[hidden] #bucket-form")
-      live |> element(~s(button[aria-controls="view-form-panel"])) |> render_click()
-      opened = Floki.parse_document!(render(live))
-      assert Floki.find(opened, "#view-form-panel[hidden]") == []
-
-      assert [_] =
-               Floki.find(
-                 opened,
-                 ~s(button[aria-controls="view-form-panel"][aria-expanded="true"])
-               )
-    end
-
-    test "view rows say what they do and what they cover; Everything is the default", %{
-      conn: conn
-    } do
-      %{view: view} = seeded()
-      {:ok, _live, html} = live(conn, "/buckets")
-      doc = Floki.parse_document!(html)
-
-      everything = Floki.find(doc, "#view-everything")
-      assert [_] = Floki.find(everything, ~s([data-role="view-default"]))
-      assert text(Floki.find(everything, ~s([data-role="view-rule"]))) =~ "no filters"
-      figures = text(Floki.find(everything, ~s([data-role="view-figures"])))
-      # 870 cash left after the two buys + 100 + 50 + 30; three positions in
-      # two depots plus two cash accounts.
-      assert figures =~ "1,050.00"
-      assert figures =~ "3 positions"
-      assert figures =~ "4 accounts"
-
-      row = Floki.find(doc, "#view-#{view.id}")
-      rule = Floki.find(row, ~s([data-role="view-rule"]))
-      assert text(rule) =~ "except"
-      assert text(Floki.find(rule, ".badge")) == "Crypto"
-      figures = text(Floki.find(row, ~s([data-role="view-figures"])))
-      assert figures =~ "1,020.00"
-      assert figures =~ "2 positions"
-      assert figures =~ "3 accounts"
-      assert Floki.find(row, ~s([data-role="view-default"])) == []
-    end
-
-    test "bucket rows carry swatch and usage; the basis line points at the account row", %{
-      conn: conn
-    } do
-      %{
-        crypto: crypto,
-        household: household,
-        crypto_depot: crypto_depot,
-        depot: depot,
-        acme: acme
-      } =
-        seeded()
-
-      # A direct override: ACME in the main depot tagged Household by hand.
-      :ok = Buckets.set_position_override(Actor.owner_ui(), depot, acme, [household.id])
-
-      {:ok, _live, html} = live(conn, "/buckets")
-      doc = Floki.parse_document!(html)
-
-      crypto_row = Floki.find(doc, "#bucket-#{crypto.id}")
-      assert [swatch] = Floki.find(crypto_row, ".cat-swatch")
-      assert Floki.attribute(swatch, "style") == ["background:#f59e0b"]
-      usage = text(Floki.find(crypto_row, ~s([data-role="bucket-usage"])))
-      assert usage =~ "Default on Crypto Depot"
-      assert usage =~ "1 position inherits"
-
-      household_row = Floki.find(doc, "#bucket-#{household.id}")
-      usage = text(Floki.find(household_row, ~s([data-role="bucket-usage"])))
-      assert usage =~ "1 position directly: ACME"
-      assert usage =~ "no default"
-
-      basis = Floki.find(doc, ~s([data-role="assignment-basis"]))
-      assert [_] = Floki.find(basis, ~s(a[href="/portfolios"]))
-      # The accounts without a default bucket are named; the crypto depot is not.
-      assert text(basis) =~ "Depot"
-      assert text(basis) =~ "Giro"
-      refute text(basis) =~ crypto_depot.name <> ","
-    end
-
-    test "row actions sit in the row menu", %{conn: conn} do
-      %{view: view, crypto: crypto} = seeded()
-      {:ok, live, html} = live(conn, "/buckets")
-      doc = Floki.parse_document!(html)
-
-      assert Floki.find(doc, ~s(#view-#{view.id} button[phx-click="ask_delete_view"])) == []
-      assert Floki.find(doc, ~s(#bucket-#{crypto.id} button[phx-click="delete_bucket"])) == []
-
-      live
-      |> element(~s(button.row-actions__kebab[phx-value-kind="view"][phx-value-id="#{view.id}"]))
-      |> render_click()
-
-      menu = Floki.parse_document!(render(live)) |> Floki.find(~s([role="menu"]))
-      assert text(menu) =~ "Edit buckets"
-      assert text(menu) =~ "Rename"
-      # Sprint 26 V4: the view's delete confirms in the app's own dialog.
-      assert [_] = Floki.find(menu, ~s(button[phx-click="ask_delete_view"]))
-      assert [] = Floki.find(menu, ~s(button[phx-click="ask_delete_view"][data-confirm]))
-
-      live
-      |> element(
-        ~s(button.row-actions__kebab[phx-value-kind="bucket"][phx-value-id="#{crypto.id}"])
-      )
-      |> render_click()
-
-      menu = Floki.parse_document!(render(live)) |> Floki.find(~s([role="menu"]))
-      assert text(menu) =~ "Rename"
-      assert [_] = Floki.find(menu, ~s(button[phx-click="delete_bucket"][data-confirm]))
-    end
-
-    # User story (E25 S6, G19, decision T-10; board 12, before/after):
-    # As the operator deleting a bucket some positions carry as their own,
-    # I want the confirm to say that a position whose only specific bucket
-    # this is stays at "no buckets (excluded)",
-    # so that I know it will not start inheriting its depot's buckets and
-    # appear in views it was not in.
-    #
-    # Acceptance criteria:
-    # - The bucket delete's confirm keeps the removal sentence and adds the
-    #   board's sentence, in the words the position itself shows.
-    test "the bucket delete confirm says an emptied position stays excluded", %{conn: conn} do
-      %{crypto: crypto} = seeded()
-      {:ok, live, _html} = live(conn, "/buckets")
-
-      live
-      |> element(
-        ~s(button.row-actions__kebab[phx-value-kind="bucket"][phx-value-id="#{crypto.id}"])
-      )
-      |> render_click()
-
-      [button] =
-        Floki.parse_document!(render(live))
-        |> Floki.find(~s([role="menu"] button[phx-click="delete_bucket"]))
-
-      [confirm] = Floki.attribute(button, "data-confirm")
-      assert confirm =~ "It is removed from every assignment and view."
-
-      assert confirm =~
-               "A position whose only specific bucket is this one stays at " <>
-                 "“no buckets (excluded)” and does not inherit from its depot."
-    end
-  end
-
-  # User story (#836):
-  # As a local portfolio maintainer using a screen reader,
-  # I want a view's or bucket's actions button to announce whether its menu
-  # is open,
-  # so that I hear "collapsed" or "expanded" instead of nothing at all.
-  #
-  # Acceptance criteria:
-  # - Both row kebabs render `aria-expanded="false"` closed and `"true"` open,
-  #   never a valueless attribute and never no attribute at all.
-  test "the view and bucket row kebabs render aria-expanded as a string in both states",
-       %{conn: conn} do
-    world()
-    {:ok, bucket} = Buckets.create_bucket(Actor.owner_ui(), %{name: "Core"})
-    {:ok, saved} = Buckets.create_view(Actor.owner_ui(), %{name: "Everything", include_all: true})
-
-    {:ok, view, _html} = live(conn, "/buckets")
-
-    for kebab <- ["#view-kebab-#{saved.id}", "#bucket-kebab-#{bucket.id}"] do
-      assert view |> element(kebab) |> render() =~ ~s(aria-expanded="false")
-
-      view |> element(kebab) |> render_click()
-      assert view |> element(kebab) |> render() =~ ~s(aria-expanded="true")
+      answers = view |> texts("#buckets-result .data-note__body") |> Enum.map(&undismissed/1)
+      assert {row, answers} == {row, said}
+      assert stored(kind, record) == nil
+      assert has_element?(view, "##{kind}-#{record.id}") == (said == []), row
     end
   end
 end

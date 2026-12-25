@@ -106,17 +106,33 @@ defmodule PortfolixirWeb.PortfolioAccounts.MergeRecordsTest do
     {"Master data", "Stammdaten", :security,
      %{"identifiers.adopted" => 2, "identifiers.source_isin" => "XR0000000026"},
      "1 field adopted, the target had none", "1 Feld übernommen, das Ziel hatte keins"},
+    {"Master data", "Stammdaten", :security,
+     %{"identifiers.adopted" => 1, "identifiers.source_isin" => "XR0000000026"}, nil, nil},
+    {"Master data", "Stammdaten", :security, Map.put(@isins, "identifiers.adopted", 1),
+     "1 field adopted, the target had none", "1 Feld übernommen, das Ziel hatte keins"},
     {"Rounding at a split", "Rundung beim Split", :securities_account,
      %{"rounding_differences" => 1}, "1 difference", "1 Abweichung"},
     {"ISIN", "ISIN", :security, %{"identifiers.source_isin" => "XR0000000026"},
      "XR0000000026 adopted from the source", "XR0000000026 von der Quelle übernommen"},
     {"ISIN", "ISIN", :security, %{"identifiers.target_isin" => "XR0000000018"}, nil, nil},
+    {"ISIN", "ISIN", :security, %{"choices.identity_choice" => "keep_target_isin"}, nil, nil},
+    {"ISIN", "ISIN", :security, @isins, nil, nil},
+    {"ISIN", "ISIN", :security,
+     %{
+       "identifiers.source_isin" => "XR0000000026",
+       "identifiers.target_isin" => "  ",
+       "choices.identity_choice" => "keep_target_isin"
+     }, "XR0000000026 adopted from the source", "XR0000000026 von der Quelle übernommen"},
     {"ISIN", "ISIN", :security, Map.put(@isins, "choices.identity_choice", "keep_target_isin"),
      "XR0000000018 stays; XR0000000026 is now a former ISIN",
      "XR0000000018 bleibt; XR0000000026 ist jetzt frühere ISIN"},
     {"ISIN", "ISIN", :security, Map.merge(@isins, @adopted),
      "XR0000000026 adopted; XR0000000018 is now a former ISIN · change dated 2025-09-15",
      "XR0000000026 übernommen; XR0000000018 ist jetzt frühere ISIN · Änderung vom 15.09.2025"},
+    {"ISIN", "ISIN", :security,
+     Map.merge(@isins, %{@adopted | "identifier_aliases.created.changed_on" => "autumn"}),
+     "XR0000000026 adopted; XR0000000018 is now a former ISIN · change dated autumn",
+     "XR0000000026 übernommen; XR0000000018 ist jetzt frühere ISIN · Änderung vom autumn"},
     {"Choice", "Wahl", :cash_account, %{"choices.collapse_key_equal" => true},
      "equal bookings: removed as duplicates", "gleiche Buchungen: als Duplikate entfernt"},
     {"Choice", "Wahl", :cash_account, %{"choices.collapse_key_equal" => false},
@@ -164,7 +180,10 @@ defmodule PortfolixirWeb.PortfolioAccounts.MergeRecordsTest do
   #   its table that is not zero, and is left out without one; a removed
   #   booking no reason explains is said as removed.
   # - An ISIN only the source had is named on the ISIN line and not counted
-  #   among the adopted fields.
+  #   among the adopted fields; a blank one is none.
+  # - Without an ISIN on either side, or with two and no recorded choice, there
+  #   is no ISIN line, whatever else a record of an older build holds (#1067,
+  #   #1167); a change's date it does not hold as a date is said as stored.
   # - No choice line where the merge had nothing to choose. A merge that
   #   neither moved nor removed a booking had nothing to check, whatever its
   #   kind and however many days it read (#1032).

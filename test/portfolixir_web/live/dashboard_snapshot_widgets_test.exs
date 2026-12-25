@@ -220,7 +220,7 @@ defmodule PortfolixirWeb.DashboardSnapshotWidgetsTest do
   # Acceptance criteria (since Sprint 42 L1, ADR-0062's amendment of
   # 2026-12-17, point 3): „Neuer Snapshot →“ of „Snapshot-Liste“, and of
   # „Snapshots“ while no snapshot exists, leads to `/snapshots?form=new`,
-  # the page with its form open (snapshots_form_address_test.exs).
+  # the page with its form open (snapshots_live_test.exs).
   test "without a snapshot both sections say so, the list and the tile lead to the form", %{
     conn: conn
   } do

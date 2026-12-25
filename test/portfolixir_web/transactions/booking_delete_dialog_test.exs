@@ -281,7 +281,8 @@ defmodule PortfolixirWeb.Transactions.BookingDeleteDialogTest do
   #
   # Acceptance criteria:
   # - The box, the portfolios, the journal's sentence, the button and the
-  #   result each count the split's rows, from two on.
+  #   result each count the split's rows, from two on; German has a genitive
+  #   of its own for one, for two and for more.
   test "a split's dialog counts the portfolios it is booked in" do
     first = base_world(name: "Hauptportfolio")
     second = base_world(name: "Sparplan-Portfolio")
@@ -289,17 +290,20 @@ defmodule PortfolixirWeb.Transactions.BookingDeleteDialogTest do
 
     for {worlds, rows, booked, journal, confirm, result} <- [
           {[first], [], "The split is booked only in Hauptportfolio.",
-           "The audit journal records the deletion of the split.", "Delete split",
+           {"The audit journal records the deletion of the split.",
+            "Das Audit-Journal hält die Löschung des Splits fest."}, "Delete split",
            "Split deleted: Kestrel Robotik SE · 2:1 · 2026-09-15."},
           {[first, second], ["2 rows"],
            "The split is booked in 2 portfolios, Hauptportfolio and Sparplan-Portfolio; " <>
              "both rows are deleted in one step.",
-           "The audit journal records the deletion of both rows.", "Delete split (2 rows)",
+           {"The audit journal records the deletion of both rows.",
+            "Das Audit-Journal hält die Löschung beider Zeilen fest."}, "Delete split (2 rows)",
            "Split deleted: Kestrel Robotik SE · 2:1 · 2026-09-15, 2 rows."},
           {[first, second, third], ["3 rows"],
            "The split is booked in 3 portfolios, Hauptportfolio, Sparplan-Portfolio and " <>
              "Depot-Portfolio; all 3 rows are deleted in one step.",
-           "The audit journal records the deletion of all 3 rows.", "Delete split (3 rows)",
+           {"The audit journal records the deletion of all 3 rows.",
+            "Das Audit-Journal hält die Löschung aller 3 Zeilen fest."}, "Delete split (3 rows)",
            "Split deleted: Kestrel Robotik SE · 2:1 · 2026-09-15, 3 rows."}
         ] do
       security = create_security!(name: "Kestrel Robotik SE")
@@ -318,7 +322,8 @@ defmodule PortfolixirWeb.Transactions.BookingDeleteDialogTest do
                  "2026-09-15 on, and the chart computes its price series without it; stored " <>
                  "quotes stay as they are."
 
-      assert text(dialog, role("journal")) == journal
+      german = dialog(row, worlds, "de")
+      assert {text(dialog, role("journal")), text(german, role("journal"))} == journal
       assert text(dialog, "#booking-delete-confirm") == confirm
 
       deleting = BookingDeleteDialog.prepare(row, %{})

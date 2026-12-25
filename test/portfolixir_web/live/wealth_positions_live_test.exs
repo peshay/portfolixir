@@ -23,7 +23,9 @@ defmodule PortfolixirWeb.WealthPositionsLiveTest do
       rate_day: 0
     ]
 
-  import PortfolixirWeb.PageHelpers, only: [document: 1, open: 2, text: 1, texts: 2, texts: 3]
+  import PortfolixirWeb.PageHelpers,
+    only: [document: 1, open: 2, text: 1, text: 2, texts: 2, texts: 3]
+
   import PortfolixirWeb.PreferenceCookieHelpers, only: [german: 1]
 
   @table "#holdings-positions-table"
@@ -223,7 +225,8 @@ defmodule PortfolixirWeb.WealthPositionsLiveTest do
   #   reaches, name their reason and are in no total.
   # - The rows' market values, 96 + 1,200 + 1,100, are the securities' figure
   #   of the total.
-  # - The section's line names the rule and the currency.
+  # - The section's line says what a row is and what values it, not where the
+  #   table's figures come from (#1090); its ⓘ says what the total sums.
   test "every row is valued by the total's rule, or says why it is in no total", %{conn: conn} do
     world = base_world(depot_name: "Demo Depot")
 
@@ -272,10 +275,8 @@ defmodule PortfolixirWeb.WealthPositionsLiveTest do
          ],
          ["Arbolia Example Inc", "121.00 USD", "1,100.00 EUR", "+110.00 USD"]
        ], "2,396.00",
-       [
-         "the newer of the latest stored close and the last own booked price",
-         "Market value in EUR"
-       ]},
+       {"One row per depot and security, valued at the newer of the latest stored close " <>
+          "and the last own booked price.", "Market value in EUR, the figure the total sums."}},
       {"de",
        [
          ["Helios Example SE", "19,20 EUR Handelspreis · 14.03.2025", "96,00 EUR", "+4,80 EUR"],
@@ -289,21 +290,19 @@ defmodule PortfolixirWeb.WealthPositionsLiveTest do
          ],
          ["Arbolia Example Inc", "121,00 USD", "1.100,00 EUR", "+110,00 USD"]
        ], "2.396,00",
-       [
-         "zum neueren aus zuletzt gespeichertem Kurs und letztem eigenen Buchungspreis",
-         "Marktwert in EUR"
-       ]}
+       {"Eine Zeile je Depot und Wertpapier, bewertet zum neueren aus zuletzt gespeichertem " <>
+          "Kurs und letztem eigenen Buchungspreis.", "Marktwert in EUR, wie ihn die Summe zählt."}}
     ]
 
-    for {language, expected, total, basis} <- table do
+    for {language, expected, total, {line, tip}} <- table do
       view = wealth(conn, language, ~w(security latest_price market_value unrealized_pnl_abs))
       assert {language, rows(view)} == {language, expected}
 
       # The securities' part of the total, then the cash.
       assert [^total, _cash] = texts(view, "[data-role='total-composition'] b")
 
-      for words <- basis,
-          do: assert(text(element(view, "[data-role='positions-basis']")) =~ words)
+      assert text(view, "[data-role='positions-basis']") =~ line
+      assert text(view, "[data-role='positions-basis'] [role='tooltip']") == tip
     end
   end
 

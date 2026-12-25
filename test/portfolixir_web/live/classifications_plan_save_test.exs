@@ -1,69 +1,87 @@
 defmodule PortfolixirWeb.ClassificationsPlanSaveTest do
-  # S37 W1 (R-057 and #1520 / R-014 of the architecture review of 2026-11-24;
-  # ADR-0030, amendment of 2026-12-05): what "Save plan" writes and clears is
-  # the context's rule (`Targets.edit_plan/5`). These tests drive the page as
-  # the operator does and read the stored plan afterwards; the audit's runs
-  # are named at each test.
+  # "Save plan" and "Save cash target" on a classification's page: what the page
+  # hands the context, what it answers, and where a refusal is shown. What one
+  # save writes and clears is `Targets.edit_plan/5`'s rule
+  # (test/portfolixir/portfolios/targets_edit_plan_test), a version that another
+  # writer changed classifications_plan_versions_test's, the position rows
+  # classifications_position_targets_test's.
   use PortfolixirWeb.ConnCase, async: true
 
   import Phoenix.LiveViewTest
 
-  import Portfolixir.WorldFixtures, only: [base_world: 0, create_security!: 1]
+  import Portfolixir.Assertions, only: [digits: 1]
+
+  import Portfolixir.WorldFixtures,
+    only: [
+      assign!: 2,
+      base_world: 0,
+      category!: 2,
+      category!: 3,
+      create_security!: 1,
+      put_targets!: 2,
+      put_targets!: 3,
+      tree!: 1,
+      view!: 2
+    ]
+
+  import PortfolixirWeb.ClassificationPage,
+    only: [
+      answer: 2,
+      marked: 1,
+      open_tree: 2,
+      open_tree: 3,
+      plan_sum: 1,
+      save_cash: 2,
+      save_plan: 1,
+      save_plan: 2,
+      stored_plan: 2,
+      stored_plan: 3,
+      type_plan: 2
+    ]
+
+  import PortfolixirWeb.ConnCase, only: [api_request: 3]
+
+  import PortfolixirWeb.PageHelpers, only: [attribute: 3, text: 2, texts: 2]
+
+  import PortfolixirWeb.PreferenceCookieHelpers, only: [german: 1]
 
   alias Portfolixir.Actor
-  alias Portfolixir.Buckets
-  alias Portfolixir.Classifications
   alias Portfolixir.Journal
   alias Portfolixir.Portfolios.Targets
 
+  @owner Actor.owner_ui()
+
   setup do
     world = base_world()
-    owner = Actor.owner_ui()
-
-    {:ok, tree} = Classifications.create_classification(owner, %{name: "Strategy"})
-
-    [equity, bonds] =
-      for name <- ["Equity", "Bonds"] do
-        {:ok, category} =
-          Classifications.create_category(owner, %{classification_id: tree.id, name: name})
-
-        category
-      end
-
-    Map.merge(world, %{tree: tree, equity: equity, bonds: bonds})
+    Map.merge(world, planned_tree!(world))
   end
 
-  defp open(conn, tree, query \\ "") do
-    {:ok, view, _html} = live(conn, "/classifications/#{tree.id}#{query}")
-    render_async(view)
-    view
+  # A tree with two categories and its plan: Equity 60 %, Bonds 40 %.
+  defp planned_tree!(world) do
+    tree = tree!("Strategy")
+    equity = category!(tree, "Equity")
+    bonds = category!(tree, "Bonds")
+    put_targets!(world, [{equity, "0.6"}, {bonds, "0.4"}])
+    %{tree: tree, equity: equity, bonds: bonds}
   end
 
-  defp store!(ctx, entries, opts \\ []) do
-    {:ok, _} = Targets.set_targets(Actor.owner_ui(), ctx.portfolio.id, ctx.tree.id, entries, opts)
-    :ok
+  defp filed!(name, category) do
+    security = create_security!(name: name, ticker: nil)
+    assign!(security, category)
+    security
   end
 
-  # The stored plan as `{category_id, security_id | nil} => weight`.
-  defp stored_rows(ctx, opts \\ []) do
-    opts = Keyword.put(opts, :classification_id, ctx.tree.id)
-
-    rows =
-      Targets.list_targets(ctx.portfolio.id, opts) ++
-        Targets.list_position_targets(ctx.portfolio.id, opts)
-
-    Map.new(rows, fn row ->
-      {{row.category_id, row.security_id},
-       Decimal.to_string(Decimal.normalize(row.target_weight))}
-    end)
+  defp copy_from(page, view_id) do
+    page
+    |> element("form[phx-change='copy_soll_plan']")
+    |> render_change(%{"copy_from" => "#{view_id}"})
   end
 
-  defp sum_cell(view), do: view |> element("[data-role='soll-sum']") |> render() |> text()
+  defp dismiss(page),
+    do: page |> element("#classifications-result .inline-result__dismiss") |> render_click()
 
-  defp text(html),
-    do: html |> Floki.parse_fragment!() |> Floki.text() |> String.split() |> Enum.join(" ")
-
-  defp result(view), do: view |> element("#classifications-result") |> render() |> text()
+  defp rest(page), do: texts(page, "[data-role='soll-remainder']")
+  defp copy_note(page), do: texts(page, "[data-role='soll-copy-preview']")
 
   # User story (#1520; R-014, runs 1 and 5, their assertions turned round):
   # As the operator removing one category's target from a plan,
@@ -72,100 +90,44 @@ defmodule PortfolixirWeb.ClassificationsPlanSaveTest do
   # saved" is true.
   #
   # Acceptance criteria:
-  # - A stored category weight blanked and saved is gone: the row is
-  #   deleted, the field stays empty and the Σ reads what it read while I
-  #   typed (60 % with "Not allocated 40 %", not 100 %).
-  # - The page answers "Plan saved" in its result slot and leaves the focus
-  #   where it stands: no `focus-into-view` is pushed for a save that passes.
-  # - A parent's weight moved down to its children: the blanked parent's row
-  #   is gone and the children's rows are stored (90 %, not 100 % beside
-  #   "children Σ 50%").
-  test "a stored category weight blanked in the editor is deleted by the save",
-       %{conn: conn} = ctx do
-    store!(ctx, [
-      %{category_id: ctx.equity.id, target_weight: "0.6"},
-      %{category_id: ctx.bonds.id, target_weight: "0.4"}
-    ])
+  # - The sum follows the typing, and reads the same after the save.
+  # - A stored weight blanked is deleted; its field stays empty.
+  # - A parent's weight moved down to its children leaves the parent without
+  #   a row, and the children with theirs.
+  # - A field the submit does not carry leaves its row alone.
+  test "a save stores the typed weights and clears the blanked ones", %{conn: conn} = world do
+    for {row, typed, sum, rest, stored} <- [
+          {"one blanked", [bonds: ""], "60%", "40%", %{"Equity" => "0.6"}},
+          {"moved to the children", [equity: "", global: "30", emerging: "20"], "90%", "10%",
+           %{"Bonds" => "0.4", "Global" => "0.3", "Emerging" => "0.2"}}
+        ] do
+      %{tree: tree, equity: equity} = planned = planned_tree!(world)
+      global = category!(tree, "Global", parent_id: equity.id)
+      emerging = category!(tree, "Emerging", parent_id: equity.id)
+      categories = Map.merge(planned, %{global: global, emerging: emerging})
+      typed = for {key, percent} <- typed, do: {categories[key], percent}
 
-    view = open(conn, ctx.tree)
-    assert has_element?(view, "#soll-weight-#{ctx.bonds.id}[value='40']")
-    assert sum_cell(view) =~ "100%"
+      page = open_tree(conn, tree)
+      assert {row, plan_sum(page), rest(page)} == {row, "100% ✓", []}
 
-    view |> form("#soll-plan-form") |> render_change(%{"weights" => %{"#{ctx.bonds.id}" => ""}})
-    assert sum_cell(view) == "60%"
-    assert view |> element("[data-role='soll-remainder']") |> render() |> text() == "40%"
+      type_plan(page, typed)
+      assert {row, plan_sum(page), rest(page)} == {row, sum, [rest]}
 
-    view |> form("#soll-plan-form") |> render_submit(%{"weights" => %{"#{ctx.bonds.id}" => ""}})
+      save_plan(page, typed)
+      assert {row, answer(page, "status")} == {row, "Plan saved"}
+      assert {row, stored_plan(world, tree)} == {row, stored}
+      assert {row, plan_sum(page), rest(page)} == {row, sum, [rest]}
 
-    assert has_element?(view, "#classifications-result .data-note--note", "Plan saved")
-    refute_push_event(view, "focus-into-view", %{})
-
-    assert stored_rows(ctx) == %{{ctx.equity.id, nil} => "0.6"}
-    assert has_element?(view, "#soll-weight-#{ctx.bonds.id}[value='']")
-    assert sum_cell(view) == "60%"
-    assert view |> element("[data-role='soll-remainder']") |> render() |> text() == "40%"
-  end
-
-  test "a parent's weight moved down to its children leaves the parent blank",
-       %{conn: conn} = ctx do
-    owner = Actor.owner_ui()
-
-    [world, emerging] =
-      for name <- ["World", "Emerging"] do
-        {:ok, category} =
-          Classifications.create_category(owner, %{
-            classification_id: ctx.tree.id,
-            parent_id: ctx.equity.id,
-            name: name
-          })
-
-        category
+      for {category, percent} <- typed do
+        assert {row, attribute(page, "#soll-weight-#{category.id}", "value")} == {row, percent}
       end
-
-    store!(ctx, [
-      %{category_id: ctx.equity.id, target_weight: "0.6"},
-      %{category_id: ctx.bonds.id, target_weight: "0.4"}
-    ])
-
-    view = open(conn, ctx.tree)
-
-    typed = %{
-      "weights" => %{"#{ctx.equity.id}" => "", "#{world.id}" => "30", "#{emerging.id}" => "20"}
-    }
-
-    view |> form("#soll-plan-form") |> render_change(typed)
-    assert sum_cell(view) == "90%"
-
-    view |> form("#soll-plan-form") |> render_submit(typed)
-    assert result(view) =~ "Plan saved"
-
-    assert stored_rows(ctx) == %{
-             {ctx.bonds.id, nil} => "0.4",
-             {world.id, nil} => "0.3",
-             {emerging.id, nil} => "0.2"
-           }
-
-    assert sum_cell(view) == "90%"
-    assert has_element?(view, "#soll-weight-#{ctx.equity.id}[value='']")
-  end
-
-  # Acceptance criteria (the amendment's point 2, third rule):
-  # - A field the form did not send is left alone: a submit that carries one
-  #   category's field changes no other row.
-  test "a field the submit does not carry leaves its row alone", %{conn: conn} = ctx do
-    store!(ctx, [
-      %{category_id: ctx.equity.id, target_weight: "0.6"},
-      %{category_id: ctx.bonds.id, target_weight: "0.4"}
-    ])
-
-    view = open(conn, ctx.tree)
+    end
 
     # `element/2`, not `form/2`: only the named field is sent.
-    view
-    |> element("#soll-plan-form")
-    |> render_submit(%{"weights" => %{"#{ctx.equity.id}" => "55"}})
-
-    assert stored_rows(ctx) == %{{ctx.equity.id, nil} => "0.55", {ctx.bonds.id, nil} => "0.4"}
+    page = open_tree(conn, world.tree)
+    only_equity = %{"weights" => %{"#{world.equity.id}" => "55"}}
+    page |> element("#soll-plan-form") |> render_submit(only_equity)
+    assert stored_plan(world, world.tree) == %{"Equity" => "0.55", "Bonds" => "0.4"}
   end
 
   # User story (R-057's run):
@@ -175,174 +137,140 @@ defmodule PortfolixirWeb.ClassificationsPlanSaveTest do
   # holds no entry for a save that changed nothing.
   #
   # Acceptance criteria:
-  # - After two API writes (an explicit 50 % for a category, a position
-  #   target of 30 % under it) the roll-up reads explicit 0.5, position sum
-  #   0.3, conflict true.
-  # - The operator opens the editor and saves without changing a field: the
-  #   roll-up reads the same, and the journal has no new entry.
+  # - After two API writes, an explicit 50 % for a category and a position
+  #   target of 30 % under it, the roll-up reads both and their conflict. A
+  #   save without a change leaves it so and journals nothing.
   # - The page says so: "No changes to save.", in the result slot, the focus
   #   left where it stands.
   test "a save with no field changed writes nothing and journals nothing",
-       %{conn: conn} = ctx do
-    timber = create_security!(name: "Nordic Timber Test AB", ticker: "NTT")
-
-    {:ok, _} =
-      Classifications.assign_security(Actor.owner_ui(), timber.id, ctx.tree.id, ctx.equity.id)
-
-    api =
-      build_conn()
-      |> put_req_header("accept", "application/json")
-      |> put_req_header("content-type", "application/json")
-      |> put_req_header("authorization", "Bearer test-api-token")
-
-    path = "/api/v1/portfolios/#{ctx.portfolio.id}/targets"
+       %{conn: conn, portfolio: portfolio} do
+    tree = tree!("Agent's")
+    equity = category!(tree, "Equity")
+    timber = filed!("Nordic Timber Test AB", equity)
 
     for entry <- [
-          %{"category_id" => ctx.equity.id, "target_weight" => "0.5"},
-          %{"category_id" => ctx.equity.id, "security_id" => timber.id, "target_weight" => "0.3"}
+          %{category_id: equity.id, target_weight: "0.5"},
+          %{category_id: equity.id, security_id: timber.id, target_weight: "0.3"}
         ] do
-      assert api
-             |> put(path, Jason.encode!(%{classification_id: ctx.tree.id, targets: [entry]}))
+      assert :put
+             |> api_request("/api/v1/portfolios/#{portfolio.id}/targets", %{
+               classification_id: tree.id,
+               targets: [entry]
+             })
              |> json_response(200)
     end
 
     roll_up = fn ->
-      [equity] = Targets.effective_targets(ctx.portfolio.id, classification_id: ctx.tree.id)
-
-      {Decimal.to_string(equity.explicit), Decimal.to_string(equity.position_sum),
-       equity.conflict}
+      [target] = Targets.effective_targets(portfolio.id, classification_id: tree.id)
+      {digits(target.explicit), digits(target.position_sum), target.conflict}
     end
 
     assert roll_up.() == {"0.5", "0.3", true}
     entries = length(Journal.list_entries())
 
-    view = open(conn, ctx.tree)
-    assert has_element?(view, "#soll-position-sum-#{ctx.equity.id}", "30")
+    page = open_tree(conn, tree)
+    assert text(page, "#soll-position-sum-#{equity.id}") == "30"
+    save_plan(page)
 
-    view |> form("#soll-plan-form") |> render_submit()
-
+    assert answer(page, "status") == "No changes to save."
+    refute_push_event(page, "focus-into-view", %{})
     assert roll_up.() == {"0.5", "0.3", true}
     assert length(Journal.list_entries()) == entries
-
-    assert has_element?(view, "#classifications-result .data-note--note", "No changes to save.")
-    refute result(view) =~ "Plan saved"
-    refute_push_event(view, "focus-into-view", %{})
   end
 
-  # User story (R-014, run 3; the amendment's point 3):
+  # User story (R-014, run 3; ADR-0030, amendment of 2026-12-05, point 3):
   # As the operator copying another view's plan over this view's plan,
   # I want the save to replace my plan and the editor to say beforehand how
   # many stored rows go,
-  # so that the stored plan is the copy I saw (100 %), not the union of both
-  # plans (140 %).
+  # so that the stored plan is the copy I saw, not the union of both plans.
   #
   # Acceptance criteria:
-  # - After "Copy from another view…" over an existing plan the editor shows
-  #   the source's weights and a note that says how many stored rows the
-  #   save removes; nothing is written yet.
-  # - The figure is the save's: after the save, exactly that many of the
-  #   rows stored before are gone.
-  # - The stored plan is the source's rows: Σ 100 % ✓.
-  # - Typing a weight back into a field the copy left empty keeps that row,
-  #   and the note counts one row less.
-  test "a copy over an existing plan replaces it and says how many rows go",
-       %{conn: conn} = ctx do
-    timber = create_security!(name: "Nordic Timber Test AB", ticker: "NTT")
+  # - The copy fills the editor with the source's weights and writes nothing
+  #   yet; its note counts the stored rows the save removes.
+  # - A weight typed back into a field the copy left empty keeps that row,
+  #   and the note counts one less. The save does exactly what it says.
+  # - The save after it is a plain one again: no note, nothing to save.
+  # - All of it in German on a German page.
+  test "a copy over a plan replaces it and says how many rows go", %{conn: conn} = world do
+    for {locale, conn, two, one, saved, unchanged} <- [
+          {"en", conn, "Saving replaces this plan with the copy: 2 stored rows are removed.",
+           "Saving replaces this plan with the copy: 1 stored row is removed.", "Plan saved",
+           "No changes to save."},
+          {"de", german(conn),
+           "Speichern ersetzt diesen Plan durch die Kopie: 2 gespeicherte Zeilen werden entfernt.",
+           "Speichern ersetzt diesen Plan durch die Kopie: 1 gespeicherte Zeile wird entfernt.",
+           "Plan gespeichert", "Keine Änderungen zu speichern."}
+        ] do
+      tree = tree!("Strategy")
+      equity = category!(tree, "Equity")
+      bonds = category!(tree, "Bonds")
+      timber = filed!("Nordic Timber Test AB", equity)
+      view = view!("Stocks", :all)
 
-    {:ok, _} =
-      Classifications.assign_security(Actor.owner_ui(), timber.id, ctx.tree.id, ctx.equity.id)
+      # The source is the plan of "Everything"; the view's plan steers Equity
+      # through a position.
+      put_targets!(world, [{equity, "0.7"}])
+      rows = [{bonds, "0.4"}, {equity, "0.1"}, {equity, timber, "0.1"}]
+      put_targets!(world, rows, view: view.id)
+      before = stored_plan(world, tree, view: view.id)
+      assert map_size(before) == 3
 
-    {:ok, named} = Buckets.create_view(Actor.owner_ui(), %{name: "Stocks"})
+      page = open_tree(conn, tree, "?view=#{view.id}")
+      assert {locale, plan_sum(page), copy_note(page)} == {locale, "50%", []}
 
-    # The source, "Everything": Equity 100 %.
-    store!(ctx, [%{category_id: ctx.equity.id, target_weight: "1"}])
+      copy_from(page, "total")
+      assert attribute(page, "#soll-weight-#{equity.id}", "value") == "70"
+      assert {locale, plan_sum(page), copy_note(page)} == {locale, "70%", [two]}
 
-    # This view's plan: Bonds 40 %, and Equity through a position target.
-    store!(
-      ctx,
-      [
-        %{category_id: ctx.bonds.id, target_weight: "0.4"},
-        %{category_id: ctx.equity.id, target_weight: "0.1"},
-        %{category_id: ctx.equity.id, security_id: timber.id, target_weight: "0.1"}
-      ],
-      view: named.id
-    )
+      type_plan(page, [{bonds, "30"}])
+      assert {locale, plan_sum(page), copy_note(page)} == {locale, "100% ✓", [one]}
+      assert stored_plan(world, tree, view: view.id) == before
 
-    before = stored_rows(ctx, view: named.id)
-    assert map_size(before) == 3
+      save_plan(page, [{bonds, "30"}])
+      assert {locale, answer(page, "status")} == {locale, saved}
 
-    view = open(conn, ctx.tree, "?view=#{named.id}")
-    assert sum_cell(view) == "50%"
-    refute has_element?(view, "[data-role='soll-copy-preview']")
+      assert stored_plan(world, tree, view: view.id) == %{"Equity" => "0.7", "Bonds" => "0.3"}
+      assert {locale, plan_sum(page), copy_note(page)} == {locale, "100% ✓", []}
 
-    view |> element("#soll-copy-form") |> render_change(%{"copy_from" => "total"})
-
-    assert has_element?(view, "#soll-weight-#{ctx.equity.id}[value='100']")
-    assert sum_cell(view) =~ "100%"
-
-    assert view |> element("[data-role='soll-copy-preview']") |> render() |> text() ==
-             "Saving replaces this plan with the copy: 2 stored rows are removed."
-
-    # Nothing is written until the save.
-    assert stored_rows(ctx, view: named.id) == before
-
-    view |> form("#soll-plan-form") |> render_submit()
-    assert result(view) =~ "Plan saved"
-
-    stored = stored_rows(ctx, view: named.id)
-    assert stored == %{{ctx.equity.id, nil} => "1"}
-    assert Enum.count(before, fn {key, _weight} -> not Map.has_key?(stored, key) end) == 2
-
-    assert sum_cell(view) =~ "100%"
-    assert has_element?(view, "[data-role='soll-sum'] .soll-ok")
-    refute has_element?(view, "[data-role='soll-copy-preview']")
+      save_plan(page)
+      assert {locale, answer(page, "status")} == {locale, unchanged}
+    end
   end
 
-  # User story (S37 closing act, W; the amendment's point 3):
+  # User story (S37 closing act, W; ADR-0030, amendment of 2026-12-05, point 3):
   # As the operator copying another view's plan over this view's plan,
   # I want a category's stored weight to follow the copy also where its
   # position rows are already the source's,
   # so that no explicit weight of the old plan stays beside the copy.
   #
   # Acceptance criteria:
-  # - The destination holds the source's position row and an explicit 50 %
-  #   on its category that the source does not have (the source's row is
-  #   the position's 30 %). After the copy and the save the destination's
-  #   stored rows are the source's.
-  # - The row is rewritten, not removed: the note counts no removed row,
-  #   and the save answers "Plan saved".
-  test "a copy over a plan rewrites a category row beside unchanged position rows",
-       %{conn: conn} = ctx do
-    timber = create_security!(name: "Nordic Timber Test AB", ticker: "NTT")
+  # - Both plans hold the position at 30 %; the source's category follows it,
+  #   the view's has an explicit 50 %. No field differs, and the save still
+  #   leaves the view with the source's rows.
+  # - The row is rewritten, not removed: the note counts no removed row, and
+  #   the save answers "Plan saved".
+  test "a copy over a plan rewrites a category's row beside unchanged positions",
+       %{conn: conn} = world do
+    tree = tree!("Positions")
+    equity = category!(tree, "Equity")
+    timber = filed!("Nordic Timber Test AB", equity)
+    view = view!("Stocks", :all)
+    put_targets!(world, [{equity, "0.3"}, {equity, timber, "0.3"}])
+    put_targets!(world, [{equity, "0.5"}, {equity, timber, "0.3"}], view: view.id)
 
-    {:ok, _} =
-      Classifications.assign_security(Actor.owner_ui(), timber.id, ctx.tree.id, ctx.equity.id)
+    source = stored_plan(world, tree)
+    assert source == %{"Equity" => "0.3", {"Equity", "Nordic Timber Test AB"} => "0.3"}
+    assert stored_plan(world, tree, view: view.id) == %{source | "Equity" => "0.5"}
 
-    {:ok, named} = Buckets.create_view(Actor.owner_ui(), %{name: "Stocks"})
-    position = %{category_id: ctx.equity.id, security_id: timber.id, target_weight: "0.3"}
+    page = open_tree(conn, tree, "?view=#{view.id}")
+    copy_from(page, "total")
 
-    # The source as the editor saves it: the position, and Equity follows.
-    store!(ctx, [position, %{category_id: ctx.equity.id, target_weight: "0.3"}])
+    assert copy_note(page) ==
+             ["Saving replaces this plan with the copy: 0 stored rows are removed."]
 
-    # The destination: the same position, and an explicit 50 % beside it.
-    store!(ctx, [position], view: named.id)
-    store!(ctx, [%{category_id: ctx.equity.id, target_weight: "0.5"}], view: named.id)
-
-    view = open(conn, ctx.tree, "?view=#{named.id}")
-    view |> element("#soll-copy-form") |> render_change(%{"copy_from" => "total"})
-
-    assert view |> element("[data-role='soll-copy-preview']") |> render() |> text() ==
-             "Saving replaces this plan with the copy: 0 stored rows are removed."
-
-    view |> form("#soll-plan-form") |> render_submit()
-    assert result(view) =~ "Plan saved"
-
-    assert stored_rows(ctx, view: named.id) == stored_rows(ctx)
-
-    assert stored_rows(ctx, view: named.id) == %{
-             {ctx.equity.id, nil} => "0.3",
-             {ctx.equity.id, timber.id} => "0.3"
-           }
+    save_plan(page)
+    assert answer(page, "status") == "Plan saved"
+    assert stored_plan(world, tree, view: view.id) == source
   end
 
   # User story (S37 closing act, W):
@@ -352,79 +280,205 @@ defmodule PortfolixirWeb.ClassificationsPlanSaveTest do
   # said, and I am not dropped back to "No plan for this view."
   #
   # Acceptance criteria:
-  # - The source view has a plan without rows; the copy opens the editor
-  #   with "Save plan" and no weight.
-  # - The save answers "Plan saved", the view has an active plan without
-  #   rows, and the editor stays open on it.
+  # - The save answers "Plan saved", the view has a plan without rows, and
+  #   the editor stays open on it.
   # - A second save changes nothing and says so.
   test "a copy of an empty plan onto a view without a plan is saved as an empty plan",
-       %{conn: conn} = ctx do
-    {:ok, named} = Buckets.create_view(Actor.owner_ui(), %{name: "Stocks"})
-    {:ok, _} = Targets.ensure_plan(Actor.owner_ui(), ctx.portfolio.id, ctx.tree.id)
+       %{conn: conn, portfolio: portfolio} = world do
+    tree = tree!("Empty")
+    category!(tree, "Equity")
+    view = view!("Stocks", :all)
+    {:ok, _plan} = Targets.ensure_plan(@owner, portfolio.id, tree.id)
 
-    view = open(conn, ctx.tree, "?view=#{named.id}")
-    assert has_element?(view, "[data-role='soll-empty']")
+    page = open_tree(conn, tree, "?view=#{view.id}")
+    assert has_element?(page, "[data-role='soll-empty']")
 
-    view |> element("#soll-copy-form-empty") |> render_change(%{"copy_from" => "total"})
-    assert has_element?(view, "#soll-plan-form button[type='submit']")
+    copy_from(page, "total")
+    save_plan(page)
+    assert answer(page, "status") == "Plan saved"
 
-    view |> form("#soll-plan-form") |> render_submit()
-    assert result(view) =~ "Plan saved"
+    assert Targets.plan_exists?(portfolio.id, tree.id, view: view.id)
+    assert stored_plan(world, tree, view: view.id) == %{}
+    refute has_element?(page, "[data-role='soll-empty']")
 
-    assert Targets.plan_exists?(ctx.portfolio.id, ctx.tree.id, view: named.id)
-    assert stored_rows(ctx, view: named.id) == %{}
-    assert has_element?(view, "#soll-plan-form")
-    refute has_element?(view, "[data-role='soll-empty']")
-
-    view |> form("#soll-plan-form") |> render_submit()
-    assert result(view) =~ "No changes to save."
+    save_plan(page)
+    assert answer(page, "status") == "No changes to save."
   end
 
-  test "the copy's note follows what is typed before the save", %{conn: conn} = ctx do
-    {:ok, named} = Buckets.create_view(Actor.owner_ui(), %{name: "Stocks"})
+  # User story (#945, board 08.5; the closing act of PR γ, the design critic's
+  # #1):
+  # As the operator who scrolled down to "Save plan" of a plan with several
+  # categories and open position rows,
+  # I want a refused weight to name its row before the rule, the answer
+  # brought into view and focused, and the input it names marked invalid,
+  # so that I do not hunt for the input by eye while the refusal stands out of
+  # sight at the page's top.
+  #
+  # Acceptance criteria:
+  # - A category's weight, a position's and the cash target: refused above
+  #   100 %, below 0 % and with more than four decimal places in percent. The
+  #   stored names sit in <bdi>.
+  # - Nothing of a refused save is stored: not a valid field of the same save,
+  #   and no clear; the cash target stays as it was.
+  # - Only the named input is marked, and it is described by the refusal; the
+  #   cash field keeps its note as a description.
+  # - The inputs leave the step and the range to the store: with the browser's
+  #   own checks its generic message would stand instead of the refusal.
+  # - A cash target that is no number is refused by the same sentence.
+  test "a refused save names its row, marks its input and stores nothing",
+       %{conn: conn, portfolio: portfolio, tree: tree} = world do
+    %{equity: equity, bonds: bonds} = world
+    timber = filed!("Nordic Timber Test AB", equity)
+    solar = filed!("Helios Solar Test SE", equity)
+    put_targets!(world, [{equity, timber, "0.1"}, {equity, solar, "0.5"}])
+    :ok = Targets.set_cash_target(@owner, portfolio.id, "0.05")
+    before = stored_plan(world, tree)
+    assert map_size(before) == 4
 
-    store!(ctx, [%{category_id: ctx.equity.id, target_weight: "0.5"}])
-    store!(ctx, [%{category_id: ctx.bonds.id, target_weight: "0.4"}], view: named.id)
+    page = open_tree(conn, tree)
+    german = conn |> german() |> open_tree(tree)
+    alert = "classifications-result-alert"
+    bonds_field = "soll-weight-#{bonds.id}"
+    solar_field = "soll-position-#{equity.id}-#{solar.id}"
 
-    view = open(conn, ctx.tree, "?view=#{named.id}")
-    view |> element("#soll-copy-form") |> render_change(%{"copy_from" => "total"})
+    # What is typed into the named field, beside fields that could be saved.
+    weight = &save_plan(&1, [{bonds, &2}, {equity, timber, "20"}])
+    position = &save_plan(&1, [{bonds, "30"}, {equity, timber, ""}, {equity, solar, &2}])
 
-    note = fn -> view |> element("[data-role='soll-copy-preview']") |> render() |> text() end
-    assert note.() == "Saving replaces this plan with the copy: 1 stored row is removed."
+    for {row, page, save, typed, field, sentence, names} <- [
+          {"a weight of five decimal places", page, weight, "12.34567", bonds_field,
+           "Target of “Bonds”: at most four decimal places in percent", ["Bonds"]},
+          {"a weight above 100", page, weight, "150", bonds_field,
+           "Target of “Bonds”: must lie between 0 and 100 %", ["Bonds"]},
+          {"a weight below 0", page, weight, "-5", bonds_field,
+           "Target of “Bonds”: must lie between 0 and 100 %", ["Bonds"]},
+          {"a position of five decimal places", page, position, "12.33333", solar_field,
+           "Position target of “Helios Solar Test SE” under “Equity”: " <>
+             "at most four decimal places in percent", ["Helios Solar Test SE", "Equity"]},
+          {"a position above 100", page, position, "150", solar_field,
+           "Position target of “Helios Solar Test SE” under “Equity”: " <>
+             "must lie between 0 and 100 %", ["Helios Solar Test SE", "Equity"]},
+          {"a cash target of five decimal places", page, &save_cash/2, "10.00001",
+           "soll-cash-target", "Cash target: at most four decimal places in percent", []},
+          {"a cash target above 100", page, &save_cash/2, "150", "soll-cash-target",
+           "Cash target: must lie between 0 and 100 %", []},
+          {"a cash target that is no number", page, &save_cash/2, "Infinity", "soll-cash-target",
+           "Cash target: must lie between 0 and 100 %", []},
+          {"a position, in German", german, position, "12.33333", solar_field,
+           "Positionsziel von „Helios Solar Test SE“ unter „Equity“: " <>
+             "höchstens vier Nachkommastellen in Prozent", ["Helios Solar Test SE", "Equity"]}
+        ] do
+      save.(page, typed)
 
-    typed = %{"weights" => %{"#{ctx.bonds.id}" => "30"}}
-    view |> form("#soll-plan-form") |> render_change(typed)
-    assert note.() == "Saving replaces this plan with the copy: 0 stored rows are removed."
+      assert {row, answer(page, "alert")} == {row, sentence}
+      assert {row, texts(page, "##{alert} bdi")} == {row, names}
+      assert_push_event(page, "focus-into-view", %{id: "classifications-result"})
+      assert {row, marked(page)} == {row, [field]}
+      assert {row, stored_plan(world, tree)} == {row, before}
+      assert {row, digits(Targets.get_cash_target(portfolio.id))} == {row, "0.05"}
+    end
 
-    view |> form("#soll-plan-form") |> render_submit(typed)
+    # Only a crafted payload sends a weight that is no number.
+    weight.(page, "NaN")
+    assert_push_event(page, "focus-into-view", %{id: "classifications-result"})
+    assert texts(page, "##{alert} .data-note--problem") != []
+    assert stored_plan(world, tree) == before
 
-    assert stored_rows(ctx, view: named.id) == %{
-             {ctx.equity.id, nil} => "0.5",
-             {ctx.bonds.id, nil} => "0.3"
-           }
+    for {save, field, described_by} <- [
+          {weight, bonds_field, alert},
+          {position, solar_field, alert},
+          {&save_cash/2, "soll-cash-target", "soll-view-cash-note " <> alert}
+        ] do
+      save.(page, "150")
+      input = &attribute(page, "##{field}", &1)
+
+      assert {field, input.("aria-describedby"), input.("step"), input.("min"), input.("max")} ==
+               {field, described_by, "any", nil, nil}
+    end
   end
 
-  # Acceptance criteria: the note reads in German on a German page.
-  test "the copy's note reads in German", %{conn: conn} = ctx do
-    {:ok, named} = Buckets.create_view(Actor.owner_ui(), %{name: "Stocks"})
+  # User story (#945; cascade layer 2 of the PR γ closing act):
+  # As the operator whose weight was refused and who then saved another one,
+  # picked another plan version or copied another view's plan in,
+  # I want the refused mark to go with the refusal,
+  # so that a valid "45" does not say it is invalid and describe itself with
+  # a refusal that is not its own.
+  #
+  # Acceptance criteria:
+  # - Each of the three clears the mark. The saves that pass, the plan's and
+  #   the cash target's, answer in place: the focus stays where it is (a valid
+  #   save threw the operator from 505 px to the page's top).
+  test "the refused mark goes with the next answer", %{conn: conn, tree: tree} = world do
+    %{bonds: bonds, portfolio: portfolio} = world
+    view = view!("Stocks", :all)
+    put_targets!(world, [{bonds, "0.3"}], view: view.id)
+    [plan] = Targets.list_plans(portfolio.id, classification_id: tree.id, view: nil)
+    {:ok, draft} = Targets.duplicate_plan(@owner, plan.id, %{name: "Draft"})
+    put_targets!(world, [{bonds, "0.2"}], plan: draft.id)
 
-    store!(ctx, [%{category_id: ctx.equity.id, target_weight: "0.5"}])
-    store!(ctx, [%{category_id: ctx.bonds.id, target_weight: "0.4"}], view: named.id)
+    pick = fn page ->
+      page |> element("#soll-plan-picker-form") |> render_change(%{"soll_plan" => "#{draft.id}"})
+    end
 
-    view =
-      conn
-      |> PortfolixirWeb.PreferenceCookieHelpers.put_preference_cookie("portfolixir_locale", "de")
-      |> open(ctx.tree, "?view=#{named.id}")
+    for {row, next, shown, answer} <- [
+          {"another version", pick, "20", []},
+          {"another view's plan", &copy_from(&1, view.id), "30", []},
+          {"a passing save", &save_plan(&1, [{bonds, "35"}]), "35", ["Plan saved"]},
+          {"a passing cash save", &save_cash(&1, "5"), "35",
+           ["Cash target of the view saved: 5 %."]}
+        ] do
+      page = open_tree(conn, tree)
+      save_plan(page, [{bonds, "150"}])
+      assert_push_event(page, "focus-into-view", %{id: "classifications-result"})
+      assert {row, marked(page)} == {row, ["soll-weight-#{bonds.id}"]}
 
-    view |> element("#soll-copy-form") |> render_change(%{"copy_from" => "total"})
+      next.(page)
+      assert {row, marked(page)} == {row, []}
+      assert {row, attribute(page, "#soll-weight-#{bonds.id}", "value")} == {row, shown}
 
-    assert view |> element("[data-role='soll-copy-preview']") |> render() |> text() ==
-             "Speichern ersetzt diesen Plan durch die Kopie: 1 gespeicherte Zeile wird entfernt."
+      if answer != [] do
+        assert [answer(page, "status")] == answer
+        refute_push_event(page, "focus-into-view", %{})
+      end
+    end
 
-    view |> form("#soll-plan-form") |> render_submit()
-    assert result(view) =~ "Plan gespeichert"
+    assert stored_plan(world, tree) == %{"Equity" => "0.6", "Bonds" => "0.35"}
+  end
 
-    view |> form("#soll-plan-form") |> render_submit()
-    assert result(view) =~ "Keine Änderungen zu speichern."
+  # User story (#1324; #1166's pick N13 A; #945):
+  # As the keyboard operator who read an answer and dismissed it,
+  # I want the focus to go back once, where the shared rule puts it,
+  # so that it neither falls to the page's start nor lands on the trigger and
+  # then jumps to a heading.
+  #
+  # Acceptance criteria:
+  # - The page pushes no focus of its own on a dismiss; the shared
+  #   `InlineResult` hook gives the focus back. A refusal that named an input
+  #   names it for that; any other result falls back to the tree's heading.
+  # - What takes the focus is a target outside the tab order.
+  test "dismissing a result leaves the focus to the shared hook",
+       %{conn: conn, tree: tree, bonds: bonds} do
+    page = open_tree(conn, tree)
+    result = "#classifications-result"
+    assert attribute(page, result, "data-focus-fallback") == "#classification-heading"
+
+    for id <- ~w(classifications-result classification-heading soll-editor-heading) do
+      assert {id, attribute(page, "##{id}", "tabindex")} == {id, "-1"}
+    end
+
+    save_plan(page, [{bonds, "150"}])
+    assert_push_event(page, "focus-into-view", %{id: "classifications-result"})
+    assert attribute(page, result, "data-focus-return") == "#soll-weight-#{bonds.id}"
+
+    dismiss(page)
+    refute_push_event(page, "focus-into-view", %{})
+    assert {texts(page, result <> " .data-note"), marked(page)} == {[], []}
+    assert attribute(page, result, "data-focus-return") == nil
+
+    save_plan(page, [{bonds, "45"}])
+    assert answer(page, "status") == "Plan saved"
+    dismiss(page)
+    refute_push_event(page, "focus-into-view", %{})
+    assert texts(page, result <> " .data-note") == []
   end
 end

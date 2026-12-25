@@ -14,6 +14,7 @@
 
 const { launchChromium } = require("./launch");
 const { settle, visit, leave } = require("./settle");
+const { checkboxes } = require("./walk");
 
 const args = JSON.parse(process.argv[2]);
 const base = args.base_url;
@@ -225,6 +226,8 @@ async function starAndDialog(browser) {
   });
   console.error("dialog footer: " + JSON.stringify(footer));
   check(footer.right >= 16 && footer.bottom >= 16, "the dialog's buttons touch its edges: " + JSON.stringify(footer));
+  const { drawn, findings } = await checkboxes(page);
+  check(drawn === 1 && findings.length === 0, "of the dialog's " + drawn + " checkboxes: " + findings.join("; "));
 
   await page.fill("#period-form input[name='period[name]']", "Seit Umschichtung");
   // Under a year ago, so the money-weighted return is the period's MWR,

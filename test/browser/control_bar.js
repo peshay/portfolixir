@@ -15,6 +15,7 @@
 const { launchChromium } = require("./launch");
 const { settle, visit, draw, leave } = require("./settle");
 const { FONTS, FONT_FACES, useFont, eachFont, fontsHere } = require("./fonts");
+const { checkboxes } = require("./walk");
 
 const args = JSON.parse(process.argv[2]);
 const base = args.base_url;
@@ -1247,6 +1248,8 @@ async function everyBar(browser) {
   // --- L5 end ---
   // PR 2 closing act: the labelled controls outside every bar, over the walk.
   const strays = new Strays();
+  // The checkboxes the pages draw as they open (walk.js).
+  let boxes = 0;
   const walkLocale = async (locale) => {
     const context = await browser.newContext({ viewport: { width: 1200, height: 900 } });
     await context.addCookies([
@@ -1268,6 +1271,9 @@ async function everyBar(browser) {
         if (width === 390) for (const bar of await flushBars(page)) errors.push(where + ": the bar " + bar);
       };
       // --- L5 end ---
+      const { drawn, findings } = await checkboxes(page);
+      boxes += drawn;
+      findings.forEach((f) => errors.push(where + ": " + f));
       const { bars, report } = await walkBars(page, where, swept, readPage, strays);
       bars.forEach((b) => found.add(b));
       console.error(where + ": " + JSON.stringify(bars));
@@ -1335,6 +1341,7 @@ async function everyBar(browser) {
   };
   await Promise.all(["de", "en"].map(walkLocale));
   errors.push(...strays.errors());
+  if (boxes === 0) errors.push("no page draws a checkbox, so none was measured");
   // --- L5 begin ---
   const proseErrors = prose.errors();
   console.error("open prose: " + prose.checked + " paragraphs read in " + proseMs + " ms of a walk of " + (Date.now() - started) + " ms");

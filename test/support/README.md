@@ -29,6 +29,10 @@ A test `use`s a case and imports the functions it needs with `only:`.
 | `german/1` | `PortfolixirWeb.PreferenceCookieHelpers` | A `conn` that reads the pages in German. |
 | `put_preference_cookie/3`, `cookie_pair/2`, `remembered/2` | `PortfolixirWeb.PreferenceCookieHelpers` | A remembered choice (view, period, language) sent, and the one a response stores. |
 | `browser_request/1,2` | `PortfolixirWeb.PreferenceCookieHelpers` | A request as a plug of the browser pipeline gets it, with its cookies, headers and session. |
+| `open_tree/2,3`, `press/2`, `answer/2` | `PortfolixirWeb.ClassificationPage` | A classification's page opened, one of its buttons pressed, and what the page answers. |
+| `tree_row/2`, `tree_row_node/2`, `show_all/1`, `basis/1` | `PortfolixirWeb.ClassificationPage` | The figures of a category's row in the tree, the row itself; the members without holdings shown, too; the sentence on what the figures stand on. |
+| `type_plan/2`, `save_plan/1,2`, `save_cash/2`, `stored_plan/2,3` | `PortfolixirWeb.ClassificationPage` | Target weights typed into the plan editor or saved with it, the view's cash target saved, the stored plan by the categories' names. |
+| `plan_sum/1`, `marked/1` | `PortfolixirWeb.ClassificationPage` | The plan's sum as the editor shows it, and the fields it marks as refused. |
 | `pick_period/2`, `pin_widget_period/3`, `active_period/1` | `PortfolixirWeb.PeriodMenuHelpers` | The period picked in the page's control bar or for one widget. |
 | `open_period_menu/1`, `open_pin_menu/2`, `open_period_dialog/2`, `save_period/2` | `PortfolixirWeb.PeriodMenuHelpers` | The period menu opened from the bar or for one widget, and an own period made or changed in its dialog. |
 | `open_editing/2`, `press/2`, `stored/1`, `journal_count/0` | `PortfolixirWeb.DashboardEditHelpers` | A stored dashboard in its edit mode, a control of it pressed, and what is stored and journaled after. |
@@ -149,4 +153,4 @@ A test `use`s a case and imports the functions it needs with `only:`.
 | `install/0` | `Portfolixir.LogNoise` | Fails a run whose log carries a warning no test captured. |
 | **Browser** | | |
 | `serve!/0`, `hold_sandbox!/2`, `locales/0`, `run!/2`, `assert_answers/2` | `PortfolixirWeb.BrowserWalk` | The app served to a browser, the language cookies it may be given, the Node script that drives it, and what a walk found for one of its questions. |
-| `launch.js`, `settle.js`, `fonts.js`, `walk.js`, `measure.js` | [`test/browser`](../browser) | The browser started, a page waited for, the page's font checked; a window with its language and its width, a page opened, findings by case; and for a walk that measures how the app is drawn, its pages opened and its rows filed by question. |
+| `launch.js`, `settle.js`, `fonts.js`, `walk.js`, `measure.js` | [`test/browser`](../browser) | The browser started, a page waited for, the page's font checked; a window with its language and its width, a page opened, findings by case, the checkboxes a page draws; and for a walk that measures how the app is drawn, its pages opened and its rows filed by question. |

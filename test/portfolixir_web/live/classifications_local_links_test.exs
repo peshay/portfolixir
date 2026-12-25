@@ -1,31 +1,17 @@
 defmodule PortfolixirWeb.ClassificationsLocalLinksTest do
+  # Not async: the logged-in cases set the UI password, which the node shares.
   use PortfolixirWeb.ConnCase
 
   import ExUnit.CaptureLog
   import Phoenix.LiveViewTest
+  import Portfolixir.WorldFixtures, only: [tree!: 1, view!: 2]
+  import PortfolixirWeb.PageHelpers, only: [settle: 1]
 
-  alias Portfolixir.Actor
   alias Portfolixir.Auth.Throttle
-  alias Portfolixir.Buckets
-  alias Portfolixir.Classifications
 
   @origin "http://www.example.com"
   @past_bigint "99999999999999999999"
   @password "local-links-synthetic-password"
-
-  defp classification! do
-    {:ok, classification} =
-      Classifications.create_classification(Actor.owner_ui(), %{name: "Synthetic Tree"})
-
-    classification
-  end
-
-  defp view! do
-    {:ok, view} =
-      Buckets.create_view(Actor.owner_ui(), %{name: "Synthetic View", include_all: true})
-
-    view
-  end
 
   # The hrefs of the locale switch and the view chips, by their ids.
   defp control_hrefs(html, ids) do
@@ -42,22 +28,20 @@ defmodule PortfolixirWeb.ClassificationsLocalLinksTest do
   # Where a browser goes when the link is clicked on a page at `page_url`.
   defp resolved_host(page_url, href), do: URI.merge(page_url, href).host
 
-  defp assert_stays_on_instance(page_url, hrefs) do
-    offsite =
-      for {id, href} <- hrefs,
-          String.starts_with?(href, "//") or resolved_host(page_url, href) != "www.example.com",
-          do: {id, href, resolved_host(page_url, href)}
+  # The named links of the page at `page_url` that a browser takes off the
+  # instance, and every link of it that names a host without a scheme.
+  defp leaving(page_url, html, ids) do
+    controls =
+      for {id, href} <- control_hrefs(html, ids),
+          resolved_host(page_url, href) != "www.example.com",
+          do: {page_url, id, href}
 
-    assert offsite == [],
-           "links on #{page_url} leave the instance (id, href, host a browser resolves): " <>
-             inspect(offsite)
-  end
+    hostless =
+      for href <- html |> Floki.parse_document!() |> Floki.attribute("a", "href"),
+          String.starts_with?(href, "//"),
+          do: {page_url, "a", href}
 
-  defp all_scheme_relative_hrefs(html) do
-    html
-    |> Floki.parse_document!()
-    |> Floki.attribute("a", "href")
-    |> Enum.filter(&String.starts_with?(&1, "//"))
+    controls ++ hostless
   end
 
   # User story (security review 2026-10-12, H26):
@@ -75,53 +59,36 @@ defmodule PortfolixirWeb.ClassificationsLocalLinksTest do
   # - The id-range guard builds its redirect from a normalised path, so an
   #   address the router accepts answers its redirect, never a 500.
   describe "the Classifications page links are local paths" do
-    test "the index: the language links stay on the instance", %{conn: conn} do
-      page = @origin <> "//classifications"
-      response = get(conn, page)
+    test "the list and the new form link the languages to the instance", %{conn: conn} do
+      leaving =
+        for path <- ["//classifications", "///classifications", "//classifications/new"] do
+          response = get(conn, @origin <> path)
+          assert response.request_path == path
+          leaving(@origin <> path, html_response(response, 200), ~w(locale-en locale-de))
+        end
 
-      assert response.request_path == "//classifications"
-      html = html_response(response, 200)
-
-      assert_stays_on_instance(page, control_hrefs(html, ~w(locale-en locale-de)))
-      assert all_scheme_relative_hrefs(html) == []
+      assert List.flatten(leaving) == []
     end
 
-    test "a tree with a view: locale and view chips stay on the instance, static and connected",
+    test "a tree under a view links languages and views to its own path, static and connected",
          %{conn: conn} do
-      classification = classification!()
-      view = view!()
-      page = "#{@origin}//classifications/#{classification.id}"
+      tree = tree!("Synthetic Tree")
+      view = view!("Synthetic View", :all)
+      page = "#{@origin}//classifications/#{tree.id}"
       ids = ["locale-en", "locale-de", "view-switch-total", "view-switch-#{view.id}"]
 
       {:ok, live_view, static_html} = live(conn, page)
-      connected_html = render(live_view)
 
-      offsite =
-        for {label, html} <- [static: static_html, connected: connected_html],
-            {id, href} <- control_hrefs(html, ids),
-            not String.starts_with?(href, "/classifications/#{classification.id}?") or
-              resolved_host(page, href) != "www.example.com",
-            do: {label, id, href, resolved_host(page, href)}
+      for {drawing, html} <- [static: static_html, connected: live_view |> settle() |> render()] do
+        assert {drawing, leaving(page, html, ids)} == {drawing, []}
 
-      assert offsite == [],
-             "links leave the instance (render, id, href, host a browser resolves): " <>
-               inspect(offsite)
+        elsewhere =
+          Enum.reject(control_hrefs(html, ids), fn {_id, href} ->
+            String.starts_with?(href, "/classifications/#{tree.id}?")
+          end)
 
-      assert all_scheme_relative_hrefs(static_html) == []
-      assert all_scheme_relative_hrefs(connected_html) == []
-    end
-
-    test "the new form and a tripled slash: no scheme-relative link", %{conn: conn} do
-      offsite =
-        for page <- [@origin <> "//classifications/new", @origin <> "///classifications"],
-            html = conn |> get(page) |> html_response(200),
-            {id, href} <- control_hrefs(html, ~w(locale-en locale-de)),
-            String.starts_with?(href, "//") or resolved_host(page, href) != "www.example.com",
-            do: {page, id, href, resolved_host(page, href)}
-
-      assert offsite == [],
-             "links leave the instance (page, id, href, host a browser resolves): " <>
-               inspect(offsite)
+        assert {drawing, elsewhere} == {drawing, []}
+      end
     end
   end
 
@@ -151,7 +118,7 @@ defmodule PortfolixirWeb.ClassificationsLocalLinksTest do
 
       page = @origin <> "//classifications"
       html = authed |> get(page) |> html_response(200)
-      assert_stays_on_instance(page, control_hrefs(html, ~w(locale-en locale-de)))
+      assert leaving(page, html, ~w(locale-en locale-de)) == []
     end
   end
 

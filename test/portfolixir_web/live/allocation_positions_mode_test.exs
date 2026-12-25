@@ -102,6 +102,9 @@ defmodule PortfolixirWeb.AllocationPositionsModeTest do
   #   "Unassigned".
   # - The Tree/Positions toggle is the segmented control: the active option is
   #   filled (`is-active`) and pressed, the other not.
+  # - A position without a drift of its own (filed nowhere, or valued at 0,
+  #   #889, where the read answers none) reads "—" and stands after every row
+  #   that has one, whichever way the drift sorts, with cash.
   # - With a plan allocating 80 %, the basis line's Σ carries no warning colour
   #   and adds "— drift against the allocated portion"; above 100 % the warning
   #   stays and the clause does not appear.
@@ -146,7 +149,15 @@ defmodule PortfolixirWeb.AllocationPositionsModeTest do
 
     [cash] = flat_row(view, ~s(tr[data-role="flat-cash"]))
     assert Enum.at(cells(cash), 1) == "—"
-    assert Enum.at(cells(position_row(view, "Loose")), 1) =~ "Unassigned"
+    loose = cells(position_row(view, "Loose"))
+    assert Enum.at(loose, 1) =~ "Unassigned"
+    assert List.last(loose) == "—"
+
+    names = fn -> for row <- flat_row(view, "tbody tr"), do: row |> cells() |> hd() end
+    drifting = ["Corvid Physical Test ETC", "Kestrel Industrial Test NV"]
+    assert names.() == drifting ++ ["Loose Test Fund", "Cash"]
+    view |> element(~s([data-role="flat-sort-drift"])) |> render_click()
+    assert names.() == Enum.reverse(drifting) ++ ["Loose Test Fund", "Cash"]
 
     assert has_element?(
              view,

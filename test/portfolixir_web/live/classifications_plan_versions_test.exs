@@ -1,14 +1,84 @@
 defmodule PortfolixirWeb.ClassificationsPlanVersionsTest do
-  use PortfolixirWeb.ConnCase
+  # A plan's versions in the plan editor: duplicated, picked, renamed,
+  # activated and deleted, also after another writer changed one meanwhile.
+  # What an activation or a delete does to the stored versions is
+  # test/portfolixir/portfolios/plan_versions_test.
+  use PortfolixirWeb.ConnCase, async: true
 
   import Phoenix.LiveViewTest
-  import Portfolixir.WorldFixtures, only: [base_world: 0]
+
+  import Portfolixir.WorldFixtures,
+    only: [base_world: 0, category!: 2, put_targets!: 2, put_targets!: 3, tree!: 1, view!: 2]
+
+  import PortfolixirWeb.ClassificationPage,
+    only: [answer: 2, open_tree: 2, open_tree: 3, press: 2, save_plan: 2, stored_plan: 3]
+
+  import PortfolixirWeb.PageHelpers,
+    only: [attribute: 3, classes: 2, node!: 2, text: 2]
+
+  import PortfolixirWeb.PreferenceCookieHelpers, only: [german: 1]
 
   alias Portfolixir.Actor
-  alias Portfolixir.Classifications
   alias Portfolixir.Portfolios.Targets
 
-  # User story (Andi, 2026-07-16, ADR-0027):
+  @owner Actor.owner_ui()
+
+  setup do
+    world = base_world()
+    Map.merge(world, planned_tree!(world))
+  end
+
+  # A tree with one category and its plan "Plan", active, Equity at 80 %.
+  defp planned_tree!(%{portfolio: portfolio} = world) do
+    tree = tree!("Strategy")
+    equity = category!(tree, "Equity")
+    put_targets!(world, [{equity, "0.8"}])
+    [plan] = Targets.list_plans(portfolio.id, classification_id: tree.id)
+    %{tree: tree, equity: equity, plan: plan}
+  end
+
+  # The same tree with each kind of version: "Plan" archived, its copy "Plan
+  # 2027" active, and that one's copy "Idea" a draft.
+  defp three_versions!(world) do
+    planned = planned_tree!(world)
+    active = duplicate!(planned.plan, "Plan 2027")
+    activate!(active)
+
+    Map.merge(planned, %{
+      archived: planned.plan,
+      active: active,
+      draft: duplicate!(active, "Idea")
+    })
+  end
+
+  defp duplicate!(plan, name) do
+    {:ok, copy} = Targets.duplicate_plan(@owner, plan.id, %{name: name})
+    copy
+  end
+
+  defp activate!(plan), do: {:ok, _} = Targets.activate_plan(@owner, plan.id)
+
+  # Another tab, the API or the agent.
+  defp delete!(plan), do: {:ok, _} = Targets.delete_plan_version(Actor.api_token_rw(), plan.id)
+
+  defp statuses(portfolio, tree) do
+    portfolio.id
+    |> Targets.list_plans(classification_id: tree.id)
+    |> Map.new(&{&1.id, &1.status})
+  end
+
+  defp reader(conn, "de"), do: german(conn)
+  defp reader(conn, "en"), do: conn
+
+  defp pick(view, %{id: id}), do: pick(view, "#{id}")
+
+  defp pick(view, value),
+    do: view |> element("form.soll-plan-picker") |> render_change(%{"soll_plan" => value})
+
+  defp rename(view, name),
+    do: view |> form("details.plan-rename form", %{"plan_name" => name}) |> render_submit()
+
+  # User story (2026-07-16, ADR-0027):
   # As a portfolio maintainer about to restructure my allocation plan,
   # I want to duplicate the current plan into a named draft on the
   # classifications page, edit the draft while the active plan stays in
@@ -16,241 +86,100 @@ defmodule PortfolixirWeb.ClassificationsPlanVersionsTest do
   # so that the old and the new plan coexist and the switch is one click.
   #
   # Acceptance criteria:
-  # - The SOLL editor offers "Duplicate plan"; the copy appears as a draft in
-  #   a plan picker and the editor switches to it.
+  # - "Duplicate plan" stores a draft, and the editor switches to it.
   # - Saving weights on the draft leaves the active plan's targets untouched.
-  # - "Activate this plan" makes the draft active and archives the previous
-  #   active plan; the editor follows the newly active plan.
+  # - "Activate this plan" makes the draft active and archives the plan that
+  #   was; the editor follows it.
+  test "a plan is duplicated into a draft, the draft edited and activated", %{conn: conn} = ctx do
+    %{portfolio: portfolio, tree: tree, plan: plan} = ctx
+    view = open_tree(conn, tree)
 
-  defp plan_world do
-    world = base_world()
+    press(view, "duplicate_soll_plan")
 
-    {:ok, classification} =
-      Classifications.create_classification(Actor.owner_ui(), %{name: "Strategy"})
+    assert [%{status: "active"}, %{status: "draft"} = draft] =
+             Targets.list_plans(portfolio.id, classification_id: tree.id)
 
-    {:ok, equity} =
-      Classifications.create_category(Actor.owner_ui(), %{
-        classification_id: classification.id,
-        name: "Equity"
-      })
-
-    {:ok, _} =
-      Targets.set_targets(Actor.owner_ui(), world.portfolio.id, classification.id, [
-        %{category_id: equity.id, target_weight: Decimal.new("0.8")}
-      ])
-
-    Map.merge(world, %{classification: classification, equity: equity})
-  end
-
-  defp live_drained(conn, path) do
-    {:ok, view, html} = live(conn, path)
-    render_async(view)
-    {:ok, view, html}
-  end
-
-  test "duplicates the active plan into a draft the editor then edits", %{conn: conn} do
-    %{portfolio: portfolio, classification: classification, equity: equity} = plan_world()
-
-    {:ok, view, _html} = live_drained(conn, "/classifications/#{classification.id}")
-
-    view |> element("button[phx-click='duplicate_soll_plan']") |> render_click()
-
-    # A draft exists and the picker shows it selected.
-    plans = Targets.list_plans(portfolio.id, classification_id: classification.id)
-    assert [%{status: "active"}, %{status: "draft"} = draft] = plans
     assert has_element?(view, "select[name='soll_plan'] option[selected][value='#{draft.id}']")
 
-    # Editing the draft leaves the active plan untouched.
-    # The cash target stays with the active plan, so its input is disabled in
-    # draft mode and only the category weights are submitted.
-    view
-    |> form("#soll-plan-form", %{"weights" => %{"#{equity.id}" => "50"}})
-    |> render_submit()
+    save_plan(view, [{ctx.equity, "50"}])
+    assert stored_plan(ctx, tree, plan: plan.id) == %{"Equity" => "0.8"}
+    assert stored_plan(ctx, tree, plan: draft.id) == %{"Equity" => "0.5"}
 
-    [active_target] =
-      Targets.list_targets(portfolio.id, classification_id: classification.id)
-
-    assert Decimal.equal?(active_target.target_weight, Decimal.new("0.8"))
-
-    [draft_target] = Targets.list_targets(portfolio.id, plan: draft.id)
-    assert Decimal.equal?(draft_target.target_weight, Decimal.new("0.5"))
+    press(view, "activate_soll_plan")
+    assert statuses(portfolio, tree) == %{draft.id => "active", plan.id => "archived"}
+    assert text(view, "#soll-plan-select option[selected]") == "Plan (copy) · active"
   end
 
-  test "activates a draft, archiving the previously active plan", %{conn: conn} do
-    %{portfolio: portfolio, classification: classification} = plan_world()
+  # Review finding: with the active plan deleted, a draft beside it could not
+  # be reached any more; the editor falls back to the version that is left.
+  test "a draft left without an active plan is shown and can be activated",
+       %{conn: conn, portfolio: portfolio, tree: tree, plan: plan} do
+    draft = duplicate!(plan, "Survivor")
+    delete!(plan)
 
-    [active] = Targets.list_plans(portfolio.id, classification_id: classification.id)
-    {:ok, draft} = Targets.duplicate_plan(Actor.owner_ui(), active.id, %{name: "Plan 2027"})
+    view = open_tree(conn, tree)
+    assert text(view, "[data-role='soll-plan-name']") == "Survivor"
 
-    {:ok, view, _html} = live_drained(conn, "/classifications/#{classification.id}")
-
-    # Switch the editor to the draft, then activate it.
-    view
-    |> element("form.soll-plan-picker")
-    |> render_change(%{"soll_plan" => "#{draft.id}"})
-
-    view |> element("button[phx-click='activate_soll_plan']") |> render_click()
-
-    plans = Targets.list_plans(portfolio.id, classification_id: classification.id)
-    statuses = Map.new(plans, &{&1.id, &1.status})
-    assert statuses[draft.id] == "active"
-    assert statuses[active.id] == "archived"
+    press(view, "activate_soll_plan")
+    assert statuses(portfolio, tree) == %{draft.id => "active"}
   end
 
-  # Review finding: after deleting the active plan while a draft survives, the
-  # lone draft used to be unreachable (picker hidden, editor in empty state).
-  # The editor now falls back to the first remaining version.
-  test "a lone surviving draft stays reachable and activatable", %{conn: conn} do
-    %{portfolio: portfolio, classification: classification} = plan_world()
-
-    [active] = Targets.list_plans(portfolio.id, classification_id: classification.id)
-    {:ok, draft} = Targets.duplicate_plan(Actor.owner_ui(), active.id, %{name: "Survivor"})
-    {:ok, _} = Targets.delete_plan_version(Actor.owner_ui(), active.id)
-
-    {:ok, view, html} = live_drained(conn, "/classifications/#{classification.id}")
-
-    # The draft is selected (name visible), editable and activatable.
-    assert html =~ "Survivor"
-    assert has_element?(view, "button[phx-click='activate_soll_plan']")
-
-    view |> element("button[phx-click='activate_soll_plan']") |> render_click()
-
-    [survivor] = Targets.list_plans(portfolio.id, classification_id: classification.id)
-    assert survivor.id == draft.id
-    assert survivor.status == "active"
-  end
-
-  # Review finding: deleting a draft that vanished in another tab crashed the
-  # LiveView through a {:ok, _} match on {:error, :not_found}.
-  test "deleting an already-deleted draft does not crash", %{conn: conn} do
-    %{portfolio: portfolio, classification: classification} = plan_world()
-
-    [active] = Targets.list_plans(portfolio.id, classification_id: classification.id)
-    {:ok, draft} = Targets.duplicate_plan(Actor.owner_ui(), active.id, %{name: "Gone"})
-
-    {:ok, view, _html} = live_drained(conn, "/classifications/#{classification.id}")
-
-    view
-    |> element("form.soll-plan-picker")
-    |> render_change(%{"soll_plan" => "#{draft.id}"})
-
-    # The draft vanishes out-of-band (other tab / API / MCP).
-    {:ok, _} = Targets.delete_plan_version(Actor.owner_ui(), draft.id)
-
-    html = view |> element("button[phx-click='delete_soll_plan']") |> render_click()
-    assert html =~ "Draft deleted"
-  end
-
-  # Steve UAT finding: the Σ check must not call a complete plan broken while
-  # a draft is selected — the Σ counts the view's cash target. Since S37 L1
-  # the cash target has its own row in the section's head, the view's: it is
-  # no field of a version, so a draft neither locks it nor needs the hint
-  # "Follows the active plan until this version is activated".
-  test "a draft shows and counts the view's cash target", %{conn: conn} do
-    %{portfolio: portfolio, classification: classification} = plan_world()
-
-    :ok = Targets.set_cash_target(Actor.owner_ui(), portfolio.id, Decimal.new("0.2"))
-
-    [active] = Targets.list_plans(portfolio.id, classification_id: classification.id)
-    {:ok, draft} = Targets.duplicate_plan(Actor.owner_ui(), active.id, %{name: "Draft"})
-
-    {:ok, view, _html} = live_drained(conn, "/classifications/#{classification.id}")
-
-    view
-    |> element("form.soll-plan-picker")
-    |> render_change(%{"soll_plan" => "#{draft.id}"})
-
-    html = render(view)
-    assert html =~ ~s(id="soll-cash-target")
-    assert html =~ ~s(value="20")
-    refute has_element?(view, "#soll-cash-target[disabled]")
-    refute has_element?(view, "[data-role=soll-cash-lock-hint]")
-    assert has_element?(view, "[data-role=soll-cash-read] td", "20%")
-    # Σ counts weights (80) + active cash (20) = 100.
-    assert view |> element("[data-role=soll-sum]") |> render() =~ "100"
-  end
-
-  # Steve UAT finding: plans need renaming in the UI (drop the "(Entwurf)"
-  # suffix after activation, fix "(copy)" names).
-  test "renames the selected plan from the version row", %{conn: conn} do
-    %{portfolio: portfolio, classification: classification} = plan_world()
-
-    {:ok, view, _html} = live_drained(conn, "/classifications/#{classification.id}")
-
-    view
-    |> form("details.plan-rename form", %{"plan_name" => "Plan 2026"})
-    |> render_submit()
-
-    [plan] = Targets.list_plans(portfolio.id, classification_id: classification.id)
-    assert plan.name == "Plan 2026"
-    assert render(view) =~ "Plan renamed"
-  end
-
-  # User story (#873; board ux-design-2026-09-24/08-classification-detail, ②;
-  # DESIGN.md → Components → disclosure, #854):
-  # As the operator editing a plan,
-  # I want "Rename" to open like every other disclosure of the app,
-  # so that the browser's triangle does not sit beside the chevron the rest
-  # of the editor uses.
+  # User story (#1226; the Sprint 21 design pass, board 06):
+  # As the operator duplicating a plan version on a German screen,
+  # I want the copy named "… (Kopie)",
+  # so that the stored name reads in my language, not "… (copy)" for good.
   #
   # Acceptance criteria:
-  # - The rename summary is a `.disclosure-summary` carrying the chevron, the
-  #   one marker #854 set for every disclosure; no bare `<summary>` is left.
-  test "the rename disclosure carries the one marker, the chevron", %{conn: conn} do
-    %{classification: classification} = plan_world()
+  # - The copy carries the plan's name and the suffix in the page's language.
+  # - The name ends at 120 characters, which is all a plan's name holds.
+  test "a duplicated plan is named in the reader's language", %{conn: conn} = world do
+    long = String.duplicate("ä", 118)
 
-    {:ok, view, _html} = live_drained(conn, "/classifications/#{classification.id}")
+    for {row, locale, name, copy} <- [
+          {"in English", "en", "Core plan", "Core plan (copy)"},
+          {"in German", "de", "Kernplan", "Kernplan (Kopie)"},
+          {"a name of 118 characters", "en", long, long <> " ("}
+        ] do
+      %{tree: tree, plan: plan} = planned_tree!(world)
+      {:ok, _} = Targets.rename_plan(@owner, plan.id, name)
 
-    assert has_element?(
-             view,
-             "details.plan-rename > summary.disclosure-summary svg.disclosure-chevron"
-           )
+      conn |> reader(locale) |> open_tree(tree) |> press("duplicate_soll_plan")
 
-    refute render(view) =~ ~r/<details class="plan-rename">\s*<summary>/
+      plans = Targets.list_plans(world.portfolio.id, classification_id: tree.id)
+      assert Enum.map(plans, &{&1.status, &1.name}) == [{"active", name}, {"draft", copy}], row
+    end
   end
 
-  test "an archived version gets its own banner and garbage picker input is ignored",
-       %{conn: conn} do
-    %{portfolio: portfolio, classification: classification} = plan_world()
+  # User story (UAT; #873; board ux-design-2026-09-24/08-classification-detail,
+  # ②; DESIGN.md → Components → disclosure, #854):
+  # As the operator who activated "Plan 2027 (copy)",
+  # I want to rename a version in the editor,
+  # so that its name says what it is.
+  #
+  # Acceptance criteria:
+  # - "Rename" opens like every other disclosure of the app, by its chevron
+  #   and not by the browser's triangle.
+  # - The version's new name is stored, and the page says so.
+  # - A blank name is refused in words and leaves the name as it was.
+  test "a version is renamed, and a blank name is refused",
+       %{conn: conn, portfolio: portfolio, tree: tree} do
+    view = open_tree(conn, tree)
+    assert "disclosure-summary" in classes(view, "details.plan-rename > summary")
+    assert node!(view, "details.plan-rename > summary > svg.disclosure-chevron")
 
-    [original] = Targets.list_plans(portfolio.id, classification_id: classification.id)
-    {:ok, draft} = Targets.duplicate_plan(Actor.owner_ui(), original.id, %{name: "Successor"})
-    {:ok, _} = Targets.activate_plan(Actor.owner_ui(), draft.id)
-
-    {:ok, view, _html} = live_drained(conn, "/classifications/#{classification.id}")
-
-    # Select the now-archived original: the banner says archived, not draft.
-    view
-    |> element("form.soll-plan-picker")
-    |> render_change(%{"soll_plan" => "#{original.id}"})
-
-    # #1187: the archived banner is the read-only note, not the draft hint.
-    hint = view |> element("[data-role=soll-archived-note]") |> render()
-    assert hint =~ "Archived"
-    refute hint =~ "Draft"
-    refute has_element?(view, "[data-role=soll-version-hint]")
-
-    # A crafted non-integer picker payload changes nothing and does not crash.
-    html = view |> element("form.soll-plan-picker") |> render_change(%{"soll_plan" => "abc"})
-    assert html =~ "Archived"
-  end
-
-  test "a blank rename fails with feedback instead of silently succeeding", %{conn: conn} do
-    %{portfolio: portfolio, classification: classification} = plan_world()
-
-    {:ok, view, _html} = live_drained(conn, "/classifications/#{classification.id}")
-
-    view
-    |> form("details.plan-rename form", %{"plan_name" => "   "})
-    |> render_submit()
-
-    assert render(view) =~ "Could not rename the plan"
-    [plan] = Targets.list_plans(portfolio.id, classification_id: classification.id)
-    assert plan.name == "Plan"
+    for {name, region, answer} <- [
+          {"Plan 2026", "status", "Plan renamed"},
+          {"   ", "alert", "Could not rename the plan"}
+        ] do
+      rename(view, name)
+      assert answer(view, region) == answer
+      [plan] = Targets.list_plans(portfolio.id, classification_id: tree.id)
+      assert plan.name == "Plan 2026", answer
+    end
   end
 
   # User story (#1187, Sprint 21 γ6, board 06 ④):
-  # As the operator picking an archived plan version in the SOLL editor,
+  # As the operator picking an archived plan version in the plan editor,
   # I want the version to open read-only, with its two remedies inside the
   # note that says why,
   # so that I cannot save targets into a version that steers nothing, and the
@@ -266,45 +195,34 @@ defmodule PortfolixirWeb.ClassificationsPlanVersionsTest do
   # - Every weight input is `disabled`; "Save plan" and "Copy from another
   #   view…" are not rendered; "Delete plan" stays.
   # - A draft keeps its bar, its hint and its editable weights.
-  test "an archived version opens read-only with its remedies in the note", %{conn: conn} do
-    %{portfolio: portfolio, classification: classification} = plan_world()
+  # - A picked value that is no version's id changes nothing.
+  test "an archived version opens read-only with its remedies in the note",
+       %{conn: conn} = world do
+    %{tree: tree, archived: archived, draft: draft} = three_versions!(world)
+    note = "[data-role=soll-archived-note]"
+    view = open_tree(conn, tree)
 
-    [original] = Targets.list_plans(portfolio.id, classification_id: classification.id)
-    {:ok, successor} = Targets.duplicate_plan(Actor.owner_ui(), original.id, %{name: "Successor"})
-    {:ok, _} = Targets.activate_plan(Actor.owner_ui(), successor.id)
-    {:ok, draft} = Targets.duplicate_plan(Actor.owner_ui(), successor.id, %{name: "Next"})
+    pick(view, archived)
+    pick(view, "abc")
 
-    {:ok, view, _html} = live_drained(conn, "/classifications/#{classification.id}")
+    assert "data-note--note" in classes(view, note)
 
-    view
-    |> element("form.soll-plan-picker")
-    |> render_change(%{"soll_plan" => "#{original.id}"})
-
-    note = view |> element("[data-role=soll-archived-note]") |> render()
-
-    assert note =~ "data-note--note"
-
-    assert note =~
+    assert text(view, note <> " .data-note__body") ==
              "Archived — this version steers nothing and is read-only; the Wealth page " <>
-               "follows the active plan. To change it, activate it or duplicate it as a draft."
+               "follows the active plan. To change it, activate it or duplicate it as a draft. " <>
+               "Activate · Duplicate as draft"
 
-    assert has_element?(
-             view,
-             "[data-role=soll-archived-note] button.link-button[phx-click=activate_soll_plan]",
-             "Activate"
-           )
+    for {event, words} <- [
+          {"activate_soll_plan", "Activate"},
+          {"duplicate_soll_plan", "Duplicate as draft"}
+        ] do
+      assert has_element?(view, "#{note} button.link-button[phx-click=#{event}]", words), event
+      # The version's action stands in the note and no more in the bar.
+      refute has_element?(view, ".soll-plan-versions button[phx-click=#{event}]"), event
+    end
 
-    assert has_element?(
-             view,
-             "[data-role=soll-archived-note] button.link-button[phx-click=duplicate_soll_plan]",
-             "Duplicate as draft"
-           )
-
-    # The bar keeps the picker and Rename; the two version actions moved.
     assert has_element?(view, ".soll-plan-versions #soll-plan-select")
     assert has_element?(view, ".soll-plan-versions details.plan-rename")
-    refute has_element?(view, ".soll-plan-versions button[phx-click=duplicate_soll_plan]")
-    refute has_element?(view, ".soll-plan-versions button[phx-click=activate_soll_plan]")
     refute has_element?(view, "[data-role=soll-version-hint]")
 
     # Read-only: no enabled input in the plan form, no save, no copy-in.
@@ -315,21 +233,15 @@ defmodule PortfolixirWeb.ClassificationsPlanVersionsTest do
     assert has_element?(view, "#soll-plan-form button[phx-click=delete_soll_plan]", "Delete plan")
 
     # The remedy duplicates the archived version into a draft and opens it.
-    view
-    |> element("[data-role=soll-archived-note] button[phx-click=duplicate_soll_plan]")
-    |> render_click()
-
-    refute has_element?(view, "[data-role=soll-archived-note]")
+    press(view, "duplicate_soll_plan")
+    refute has_element?(view, note)
     assert has_element?(view, "#soll-plan-form button[type=submit]", "Save plan")
 
     # A draft keeps the bar's actions, its hint and editable weights.
-    view
-    |> element("form.soll-plan-picker")
-    |> render_change(%{"soll_plan" => "#{draft.id}"})
-
-    refute has_element?(view, "[data-role=soll-archived-note]")
+    pick(view, draft)
+    refute has_element?(view, note)
     assert has_element?(view, ".soll-plan-versions button[phx-click=activate_soll_plan]")
-    assert has_element?(view, "[data-role=soll-version-hint]", "Draft")
+    assert text(view, "[data-role=soll-version-hint]") =~ ~r/^Draft — /
     assert has_element?(view, "#soll-plan-form input[type=number]:not([disabled])")
   end
 
@@ -341,41 +253,24 @@ defmodule PortfolixirWeb.ClassificationsPlanVersionsTest do
   # so that nothing lands in a version that steers nothing and I see why.
   #
   # Acceptance criteria:
-  # - The context refuses the write (`{:error, :plan_archived}`): the stored
-  #   targets are unchanged.
-  # - The page's alert region says "Not saved: “Plan” is archived and steers
-  #   nothing. Activate it or duplicate it as a draft, then edit.", the name
-  #   in <bdi>, brought into view and focused as every plan refusal is (#945).
+  # - The stored targets are unchanged.
+  # - The page's alert region says so with the name in <bdi>, brought into
+  #   view and focused as every plan refusal is (#945).
   # - The editor reloads as archived: the note is shown, the save is gone.
   test "a save into a version archived meanwhile is refused and the editor reloads",
-       %{conn: conn} do
-    %{portfolio: portfolio, classification: classification, equity: equity} = plan_world()
+       %{conn: conn, tree: tree, equity: equity, plan: plan} = world do
+    view = open_tree(conn, tree)
+    plan |> duplicate!("Successor") |> activate!()
 
-    [original] = Targets.list_plans(portfolio.id, classification_id: classification.id)
+    save_plan(view, [{equity, "50"}])
 
-    {:ok, view, _html} = live_drained(conn, "/classifications/#{classification.id}")
-
-    # Another tab activates a successor, which archives the loaded plan.
-    {:ok, successor} = Targets.duplicate_plan(Actor.owner_ui(), original.id, %{name: "Successor"})
-    {:ok, _} = Targets.activate_plan(Actor.owner_ui(), successor.id)
-
-    view
-    |> form("#soll-plan-form", %{"weights" => %{"#{equity.id}" => "50"}})
-    |> render_submit()
-
-    assert has_element?(
-             view,
-             "#classifications-result-alert",
+    assert answer(view, "alert") ==
              "Not saved: “Plan” is archived and steers nothing. " <>
                "Activate it or duplicate it as a draft, then edit."
-           )
 
-    assert view |> element("#classifications-result-alert") |> render() =~ "<bdi>Plan</bdi>"
+    assert text(view, "#classifications-result-alert bdi") == "Plan"
     assert_push_event(view, "focus-into-view", %{id: "classifications-result"})
-
-    [kept] = Targets.list_targets(portfolio.id, plan: original.id)
-    assert Decimal.equal?(kept.target_weight, Decimal.new("0.8"))
-
+    assert stored_plan(world, tree, plan: plan.id) == %{"Equity" => "0.8"}
     assert has_element?(view, "[data-role=soll-archived-note]")
     refute has_element?(view, "#soll-plan-form button[type=submit]")
   end
@@ -389,79 +284,44 @@ defmodule PortfolixirWeb.ClassificationsPlanVersionsTest do
   #
   # Acceptance criteria:
   # - The save writes nothing and creates no plan.
-  # - The page's alert region says "Not saved: this plan version was
-  #   deleted in the meantime.", brought into view and focused as every
-  #   plan refusal is (#945).
+  # - The page's alert region says so, brought into view and focused as every
+  #   plan refusal is (#945), in the page's language.
   # - The editor reloads on what is stored: the empty state where the
   #   deleted version was the only one, the active plan where a draft went.
-  # - The refusal reads in German on a German page.
-  describe "a save into a version deleted meanwhile (S37 closing act)" do
-    test "says so and shows the empty state", %{conn: conn} do
-      %{portfolio: portfolio, classification: classification, equity: equity} = plan_world()
+  test "a save into the only version, deleted meanwhile, leaves the empty state",
+       %{conn: conn, portfolio: portfolio, tree: tree, equity: equity, plan: plan} do
+    view = open_tree(conn, tree)
+    delete!(plan)
 
-      [plan] = Targets.list_plans(portfolio.id, classification_id: classification.id)
-      {:ok, view, _html} = live_drained(conn, "/classifications/#{classification.id}")
-      {:ok, _} = Targets.delete_plan_version(Actor.api_token_rw(), plan.id)
+    save_plan(view, [{equity, "70"}])
 
-      view
-      |> form("#soll-plan-form", %{"weights" => %{"#{equity.id}" => "70"}})
-      |> render_submit()
+    assert answer(view, "alert") == "Not saved: this plan version was deleted in the meantime."
+    assert_push_event(view, "focus-into-view", %{id: "classifications-result"})
+    assert statuses(portfolio, tree) == %{}
+    assert has_element?(view, "[data-role='soll-empty']")
+    refute has_element?(view, "#soll-plan-form")
+  end
 
-      assert has_element?(
-               view,
-               "#classifications-result-alert",
-               "Not saved: this plan version was deleted in the meantime."
-             )
+  test "a save into a draft deleted meanwhile gives way to the active plan, in German",
+       %{conn: conn, tree: tree, equity: equity, plan: plan} = world do
+    draft = duplicate!(plan, "Idea")
+    view = conn |> german() |> open_tree(tree)
+    pick(view, draft)
+    delete!(draft)
 
-      assert_push_event(view, "focus-into-view", %{id: "classifications-result"})
+    save_plan(view, [{equity, "70"}])
 
-      assert Targets.list_plans(portfolio.id, classification_id: classification.id) == []
-      assert has_element?(view, "[data-role='soll-empty']")
-      refute has_element?(view, "#soll-plan-form")
-    end
+    assert answer(view, "alert") ==
+             "Nicht gespeichert: Diese Planversion wurde inzwischen gelöscht."
 
-    test "a deleted draft gives way to the active plan, in German", %{conn: conn} do
-      %{portfolio: portfolio, classification: classification, equity: equity} = plan_world()
-
-      [active] = Targets.list_plans(portfolio.id, classification_id: classification.id)
-      {:ok, draft} = Targets.duplicate_plan(Actor.owner_ui(), active.id, %{name: "Idea"})
-
-      {:ok, view, _html} =
-        conn
-        |> PortfolixirWeb.PreferenceCookieHelpers.put_preference_cookie(
-          "portfolixir_locale",
-          "de"
-        )
-        |> live_drained("/classifications/#{classification.id}")
-
-      view |> element("form.soll-plan-picker") |> render_change(%{"soll_plan" => "#{draft.id}"})
-      {:ok, _} = Targets.delete_plan_version(Actor.api_token_rw(), draft.id)
-
-      view
-      |> form("#soll-plan-form", %{"weights" => %{"#{equity.id}" => "70"}})
-      |> render_submit()
-
-      assert has_element?(
-               view,
-               "#classifications-result-alert",
-               "Nicht gespeichert: Diese Planversion wurde inzwischen gelöscht."
-             )
-
-      # The active plan is shown, with its stored weight, and takes a save.
-      assert has_element?(view, "#soll-weight-#{equity.id}[value='80']")
-
-      view
-      |> form("#soll-plan-form", %{"weights" => %{"#{equity.id}" => "70"}})
-      |> render_submit()
-
-      [kept] = Targets.list_targets(portfolio.id, plan: active.id)
-      assert Decimal.equal?(kept.target_weight, Decimal.new("0.7"))
-    end
+    # The active plan is shown, with its stored weight, and takes a save.
+    assert attribute(view, "#soll-weight-#{equity.id}", "value") == "80"
+    save_plan(view, [{equity, "70"}])
+    assert stored_plan(world, tree, plan: plan.id) == %{"Equity" => "0.7"}
   end
 
   # User story (S37 L2, #1533; R-029 of the architecture review of
-  # 2026-11-24, its run with the assertions turned round; ADR-0027, note of
-  # 2026-12-05):
+  # 2026-11-24; ADR-0027, note of 2026-12-05):
   # As the operator clicking "Delete plan" on a version that another writer
   # (a second tab, the agent) gave another status after I loaded it,
   # I want the click to name the version on my screen and to be refused
@@ -470,197 +330,103 @@ defmodule PortfolixirWeb.ClassificationsPlanVersionsTest do
   # only of the plan I was looking at.
   #
   # Acceptance criteria:
-  # - The editor shows the active plan; another writer activates a
-  #   successor. The click deletes nothing: the successor keeps steering
-  #   with its targets, the version on screen is kept, now archived.
-  # - The page answers in its alert region, as the save does: "Not deleted:
-  #   “Plan” was archived in the meantime…", the name in <bdi>, brought into
-  #   view and focused, and the editor reloads on that version, read-only.
-  # - A second click, on the version as it now shows, deletes that version
-  #   and no other, and answers "Archived version deleted" (S37 closing
-  #   act: the answer follows the status).
-  # - A draft that was activated in the meantime is not deleted either: the
-  #   answer says it steers the view now, and the editor shows it as active.
-  # - An active plan that is simply gone still answers "Plan deleted".
-  # - The refusal reads in German on a German page.
-  test "Delete plan refuses when a successor was activated meanwhile", %{conn: conn} do
-    %{portfolio: portfolio, classification: classification, equity: equity} = plan_world()
-    owner = Actor.owner_ui()
+  # - Another writer activates a copy of the active plan. The click deletes
+  #   nothing, whether the active plan was on the screen, archived by that, or
+  #   the copy, a draft until then: both keep their targets.
+  # - The page answers in its alert region, as the save does, the name in
+  #   <bdi>, brought into view and focused, in the page's language, and the
+  #   editor reloads on that version as it is now.
+  # - A second click deletes the version as it now shows, and no other.
+  test "Delete plan is refused when the version changed its status meanwhile",
+       %{conn: conn, portfolio: portfolio} = world do
+    for {shown, locale, refusal, now, weight} <- [
+          {"Plan", "en",
+           "Not deleted: “Plan” was archived in the meantime and steers nothing. " <>
+             "It is shown as it is now; delete it again if it should go.", "Plan · archived",
+           "80"},
+          {"Plan", "de",
+           "Nicht gelöscht: „Plan“ wurde inzwischen archiviert und steuert nichts. " <>
+             "Der Plan wird im jetzigen Stand gezeigt; erneut löschen, wenn er weg soll.",
+           "Plan · archiviert", "80"},
+          {"Next", "en",
+           "Not deleted: “Next” was activated in the meantime and steers this view. " <>
+             "It is shown as it is now; delete it again if it should go.", "Next · active", "70"},
+          {"Next", "de",
+           "Nicht gelöscht: „Next“ wurde inzwischen aktiviert und steuert diese Ansicht. " <>
+             "Der Plan wird im jetzigen Stand gezeigt; erneut löschen, wenn er weg soll.",
+           "Next · aktiv", "70"}
+        ] do
+      %{tree: tree, equity: equity, plan: plan} = planned_tree!(world)
+      copy = duplicate!(plan, "Next")
+      put_targets!(world, [{equity, "0.7"}], plan: copy.id)
 
-    [original] = Targets.list_plans(portfolio.id, classification_id: classification.id)
-    {:ok, view, _html} = live_drained(conn, "/classifications/#{classification.id}")
-    assert has_element?(view, "input[name='weights[#{equity.id}]'][value='80']")
+      view = conn |> reader(locale) |> open_tree(tree)
+      if shown == "Next", do: pick(view, copy)
+      activate!(copy)
 
-    # Another writer duplicates the plan, edits the copy and activates it.
-    {:ok, successor} = Targets.duplicate_plan(owner, original.id, %{name: "Successor"})
+      press(view, "delete_soll_plan")
 
-    {:ok, _} =
-      Targets.set_targets(
-        owner,
-        portfolio.id,
-        classification.id,
-        [%{category_id: equity.id, target_weight: Decimal.new("0.7")}],
-        plan: successor.id
-      )
+      assert answer(view, "alert") == refusal
+      assert text(view, "#classifications-result-alert bdi") == shown
+      assert_push_event(view, "focus-into-view", %{id: "classifications-result"})
+      assert statuses(portfolio, tree) == %{plan.id => "archived", copy.id => "active"}, now
+      assert stored_plan(world, tree, plan: plan.id) == %{"Equity" => "0.8"}
+      assert stored_plan(world, tree, plan: copy.id) == %{"Equity" => "0.7"}
 
-    {:ok, _} = Targets.activate_plan(owner, successor.id)
+      # The editor reloads on the version it showed, as it is now.
+      assert text(view, "#soll-plan-select option[selected]") == now
+      assert attribute(view, "#soll-weight-#{equity.id}", "value") == weight, now
+      refute has_element?(view, ".soll-plan-versions button[phx-click=activate_soll_plan]"), now
 
-    view |> element("button[phx-click='delete_soll_plan']") |> render_click()
-
-    # Nothing is deleted: the plan that steers was never on the screen.
-    assert [
-             %{id: successor_id, status: "active"},
-             %{id: original_id, status: "archived"}
-           ] =
-             portfolio.id
-             |> Targets.list_plans(classification_id: classification.id)
-             |> Enum.sort_by(& &1.status)
-
-    assert {successor_id, original_id} == {successor.id, original.id}
-
-    [steering] = Targets.list_targets(portfolio.id, plan: successor.id)
-    assert Decimal.equal?(steering.target_weight, Decimal.new("0.7"))
-    [kept] = Targets.list_targets(portfolio.id, plan: original.id)
-    assert Decimal.equal?(kept.target_weight, Decimal.new("0.8"))
-
-    assert has_element?(
-             view,
-             "#classifications-result-alert",
-             "Not deleted: “Plan” was archived in the meantime and steers nothing. " <>
-               "It is shown as it is now; delete it again if it should go."
-           )
-
-    assert view |> element("#classifications-result-alert") |> render() =~ "<bdi>Plan</bdi>"
-    refute render(view) =~ "Plan deleted"
-    assert_push_event(view, "focus-into-view", %{id: "classifications-result"})
-
-    # The editor reloads on the version it showed, as it is now.
-    assert has_element?(view, "[data-role=soll-archived-note]")
-    assert has_element?(view, "input[name='weights[#{equity.id}]'][value='80']")
-
-    # The second click names the same version, now with the status shown.
-    html = view |> element("button[phx-click='delete_soll_plan']") |> render_click()
-    assert html =~ "Archived version deleted"
-    refute html =~ "Plan deleted"
-
-    assert [%{id: ^successor_id, status: "active"}] =
-             Targets.list_plans(portfolio.id, classification_id: classification.id)
-
-    [steering] = Targets.list_targets(portfolio.id, plan: successor.id)
-    assert Decimal.equal?(steering.target_weight, Decimal.new("0.7"))
-    assert has_element?(view, "input[name='weights[#{equity.id}]'][value='70']")
+      # What is left is the version that was not on the screen.
+      press(view, "delete_soll_plan")
+      left = if shown == "Plan", do: %{copy.id => "active"}, else: %{plan.id => "archived"}
+      assert statuses(portfolio, tree) == left, now
+    end
   end
 
-  test "Delete plan refuses a draft that was activated meanwhile", %{conn: conn} do
-    %{portfolio: portfolio, classification: classification} = plan_world()
-    owner = Actor.owner_ui()
+  # Review finding: "Delete plan" on a version another tab had deleted ended
+  # the page. The version is gone either way, so the answer is the delete's own.
+  test "Delete plan on a version that is gone answers as if it had deleted it",
+       %{conn: conn} = world do
+    for {shown, answer, left} <- [
+          {:draft, "Draft deleted", "#soll-plan-form"},
+          {:plan, "Plan deleted", "button[phx-click='create_soll_plan']"}
+        ] do
+      %{tree: tree, plan: plan} = planned_tree!(world)
+      gone = if shown == :draft, do: duplicate!(plan, "Gone"), else: plan
 
-    [original] = Targets.list_plans(portfolio.id, classification_id: classification.id)
-    {:ok, draft} = Targets.duplicate_plan(owner, original.id, %{name: "Next"})
+      view = open_tree(conn, tree)
+      if shown == :draft, do: pick(view, gone)
+      delete!(gone)
 
-    {:ok, view, _html} = live_drained(conn, "/classifications/#{classification.id}")
-    view |> element("form.soll-plan-picker") |> render_change(%{"soll_plan" => "#{draft.id}"})
-    assert has_element?(view, ".soll-plan-versions button[phx-click=activate_soll_plan]")
-
-    {:ok, _} = Targets.activate_plan(owner, draft.id)
-
-    view |> element("button[phx-click='delete_soll_plan']") |> render_click()
-
-    assert %{status: "active"} =
-             portfolio.id
-             |> Targets.list_plans(classification_id: classification.id)
-             |> Enum.find(&(&1.id == draft.id))
-
-    assert [_target] = Targets.list_targets(portfolio.id, plan: draft.id)
-
-    assert has_element?(
-             view,
-             "#classifications-result-alert",
-             "Not deleted: “Next” was activated in the meantime and steers this view. " <>
-               "It is shown as it is now; delete it again if it should go."
-           )
-
-    assert_push_event(view, "focus-into-view", %{id: "classifications-result"})
-
-    # Shown as it is now: the active plan has no "Activate this plan".
-    refute has_element?(view, ".soll-plan-versions button[phx-click=activate_soll_plan]")
-    refute has_element?(view, "[data-role=soll-archived-note]")
-  end
-
-  test "Delete plan on an active plan that is gone answers as before", %{conn: conn} do
-    %{portfolio: portfolio, classification: classification} = plan_world()
-
-    [original] = Targets.list_plans(portfolio.id, classification_id: classification.id)
-    {:ok, view, _html} = live_drained(conn, "/classifications/#{classification.id}")
-
-    {:ok, _} = Targets.delete_plan_version(Actor.owner_ui(), original.id)
-
-    html = view |> element("button[phx-click='delete_soll_plan']") |> render_click()
-    assert html =~ "Plan deleted"
-    assert html =~ "Create plan"
+      press(view, "delete_soll_plan")
+      assert answer(view, "status") == answer
+      assert has_element?(view, left), answer
+    end
   end
 
   # A copy prefilled over a view without a plan stores nothing, so the
   # click has no version to name: it deletes nothing and claims nothing.
-  test "Delete plan on an unsaved copy drops the copy and claims nothing", %{conn: conn} do
-    %{portfolio: portfolio, classification: classification, equity: equity} = plan_world()
-    {:ok, named} = Portfolixir.Buckets.create_view(Actor.owner_ui(), %{name: "Stocks"})
-
-    {:ok, view, _html} =
-      live_drained(conn, "/classifications/#{classification.id}?view=#{named.id}")
+  test "Delete plan on an unsaved copy drops the copy and claims nothing",
+       %{conn: conn, portfolio: portfolio, tree: tree, equity: equity, plan: plan} do
+    view = open_tree(conn, tree, "?view=#{view!("Stocks", :all).id}")
 
     view |> element("#soll-copy-form-empty") |> render_change(%{"copy_from" => "total"})
-    assert has_element?(view, "input[name='weights[#{equity.id}]'][value='80']")
+    assert attribute(view, "#soll-weight-#{equity.id}", "value") == "80"
 
-    html = view |> element("button[phx-click='delete_soll_plan']") |> render_click()
+    press(view, "delete_soll_plan")
 
-    refute html =~ "Plan deleted"
-    assert html =~ "Create plan"
-    assert [_everything] = Targets.list_plans(portfolio.id, classification_id: classification.id)
-  end
-
-  test "the delete's refusal reads in German", %{conn: conn} do
-    %{portfolio: portfolio, classification: classification} = plan_world()
-    owner = Actor.owner_ui()
-
-    [original] = Targets.list_plans(portfolio.id, classification_id: classification.id)
-
-    {:ok, view, _html} =
-      conn
-      |> PortfolixirWeb.PreferenceCookieHelpers.put_preference_cookie("portfolixir_locale", "de")
-      |> live_drained("/classifications/#{classification.id}")
-
-    {:ok, successor} = Targets.duplicate_plan(owner, original.id, %{name: "Successor"})
-    {:ok, _} = Targets.activate_plan(owner, successor.id)
-
-    view |> element("button[phx-click='delete_soll_plan']") |> render_click()
-
-    assert has_element?(
-             view,
-             "#classifications-result-alert",
-             "Nicht gelöscht: „Plan“ wurde inzwischen archiviert und steuert nichts. " <>
-               "Der Plan wird im jetzigen Stand gezeigt; erneut löschen, wenn er weg soll."
-           )
-
-    # The other refusal, on a draft activated meanwhile.
-    {:ok, draft} = Targets.duplicate_plan(owner, successor.id, %{name: "Next"})
-    view |> element("form.soll-plan-picker") |> render_change(%{"soll_plan" => "#{draft.id}"})
-    {:ok, _} = Targets.activate_plan(owner, draft.id)
-
-    view |> element("button[phx-click='delete_soll_plan']") |> render_click()
-
-    assert has_element?(
-             view,
-             "#classifications-result-alert",
-             "Nicht gelöscht: „Next“ wurde inzwischen aktiviert und steuert diese Ansicht. " <>
-               "Der Plan wird im jetzigen Stand gezeigt; erneut löschen, wenn er weg soll."
-           )
+    refute has_element?(view, "#classifications-result .data-note")
+    assert has_element?(view, "button[phx-click='create_soll_plan']")
+    assert statuses(portfolio, tree) == %{plan.id => "active"}
   end
 
   # User story (S37 closing act, L; ADR-0027, note of 2026-12-05: "Delete
   # plan" removes the version the screen names):
   # As the operator deleting a draft or an archived version,
-  # I want the confirm to name that version and say what keeps steering,
+  # I want the confirm to name that version and say what keeps steering, and
+  # the answer to name what went,
   # so that I am not told the view's plan goes and Wealth falls back to
   # actual-only when the active plan stays.
   #
@@ -670,188 +436,71 @@ defmodule PortfolixirWeb.ClassificationsPlanVersionsTest do
   #   plan keeps steering; it does not speak of "this view's plan".
   # - Without an active plan for the view it says that the version steers
   #   nothing and the view has no active plan.
-  # - On the active version it reads as before (L1's two sentences).
-  # - The sentences read in German on a German page.
-  describe "the confirm of Delete plan on a version that does not steer (S37 closing act)" do
-    defp delete_confirm(view) do
-      [confirm] =
-        view
-        |> element("button[phx-click='delete_soll_plan']")
-        |> render()
-        |> Floki.parse_fragment!()
-        |> Floki.attribute("data-confirm")
-
-      confirm
-    end
-
-    defp pick(view, plan),
-      do:
-        view |> element("form.soll-plan-picker") |> render_change(%{"soll_plan" => "#{plan.id}"})
-
-    test "a draft and an archived version beside the active plan", %{conn: conn} do
-      %{portfolio: portfolio, classification: classification} = plan_world()
-      owner = Actor.owner_ui()
-
-      [first] = Targets.list_plans(portfolio.id, classification_id: classification.id)
-      {:ok, second} = Targets.duplicate_plan(owner, first.id, %{name: "Plan 2027"})
-      {:ok, _} = Targets.activate_plan(owner, second.id)
-      {:ok, draft} = Targets.duplicate_plan(owner, second.id, %{name: "Idea"})
-
-      {:ok, view, _html} = live_drained(conn, "/classifications/#{classification.id}")
-
-      assert delete_confirm(view) ==
-               "Delete this view's plan? The Wealth page falls back to actual-only for it."
-
-      pick(view, draft)
-      assert delete_confirm(view) == "Delete the draft “Idea”? The active plan keeps steering."
-
-      pick(view, first)
-
-      assert delete_confirm(view) ==
-               "Delete the archived version “Plan”? The active plan keeps steering."
-    end
-
-    test "a draft and an archived version of a view without an active plan", %{conn: conn} do
-      %{portfolio: portfolio, classification: classification} = plan_world()
-      owner = Actor.owner_ui()
-
-      [first] = Targets.list_plans(portfolio.id, classification_id: classification.id)
-      {:ok, second} = Targets.duplicate_plan(owner, first.id, %{name: "Plan 2027"})
-      {:ok, _} = Targets.activate_plan(owner, second.id)
-      {:ok, draft} = Targets.duplicate_plan(owner, second.id, %{name: "Idea"})
-      {:ok, _} = Targets.delete_plan_version(owner, second.id)
-
-      {:ok, view, _html} = live_drained(conn, "/classifications/#{classification.id}")
-
-      pick(view, draft)
-
-      assert delete_confirm(view) ==
-               "Delete the draft “Idea”? It steers nothing; this view has no active plan."
-
-      pick(view, first)
-
-      assert delete_confirm(view) ==
+  # - On the active version it speaks of this view's plan. With a cash target
+  #   stored it reads otherwise: classifications_view_cash_test.
+  # - The answer names the draft, the archived version or the plan.
+  # - All of it in German on a German page.
+  test "the confirm of Delete plan names the version and what keeps steering",
+       %{conn: conn} = world do
+    for {locale, beside_an_active_plan, without_one} <- [
+          {"en",
+           %{
+             active: "Delete this view's plan? The Wealth page falls back to actual-only for it.",
+             draft: "Delete the draft “Idea”? The active plan keeps steering.",
+             archived: "Delete the archived version “Plan”? The active plan keeps steering."
+           },
+           %{
+             draft: "Delete the draft “Idea”? It steers nothing; this view has no active plan.",
+             archived:
                "Delete the archived version “Plan”? It steers nothing; this view has no active plan."
-    end
+           }},
+          {"de",
+           %{
+             active: "Plan dieser Ansicht löschen? Die Vermögensseite zeigt dann nur noch IST.",
+             draft: "Entwurf „Idea“ löschen? Der aktive Plan steuert weiter.",
+             archived: "Archivierte Version „Plan“ löschen? Der aktive Plan steuert weiter."
+           },
+           %{
+             draft:
+               "Entwurf „Idea“ löschen? Er steuert nichts; diese Ansicht hat keinen aktiven Plan.",
+             archived:
+               "Archivierte Version „Plan“ löschen? Sie steuert nichts; diese Ansicht hat keinen aktiven Plan."
+           }}
+        ] do
+      %{tree: tree, active: active} = versions = three_versions!(world)
+      view = conn |> reader(locale) |> open_tree(tree)
 
-    test "the sentences read in German", %{conn: conn} do
-      %{portfolio: portfolio, classification: classification} = plan_world()
-      owner = Actor.owner_ui()
+      confirms = fn expected ->
+        Map.new(expected, fn {version, _sentence} ->
+          pick(view, versions[version])
+          {version, attribute(view, "button[phx-click='delete_soll_plan']", "data-confirm")}
+        end)
+      end
 
-      [first] = Targets.list_plans(portfolio.id, classification_id: classification.id)
-      {:ok, second} = Targets.duplicate_plan(owner, first.id, %{name: "Plan 2027"})
-      {:ok, _} = Targets.activate_plan(owner, second.id)
-      {:ok, draft} = Targets.duplicate_plan(owner, second.id, %{name: "Idea"})
-
-      {:ok, view, _html} =
-        conn
-        |> PortfolixirWeb.PreferenceCookieHelpers.put_preference_cookie(
-          "portfolixir_locale",
-          "de"
-        )
-        |> live_drained("/classifications/#{classification.id}")
-
-      pick(view, draft)
-      assert delete_confirm(view) == "Entwurf „Idea“ löschen? Der aktive Plan steuert weiter."
-
-      pick(view, first)
-
-      assert delete_confirm(view) ==
-               "Archivierte Version „Plan“ löschen? Der aktive Plan steuert weiter."
-
-      {:ok, _} = Targets.delete_plan_version(owner, second.id)
-      pick(view, draft)
-
-      assert delete_confirm(view) ==
-               "Entwurf „Idea“ löschen? Er steuert nichts; diese Ansicht hat keinen aktiven Plan."
-
-      pick(view, first)
-
-      assert delete_confirm(view) ==
-               "Archivierte Version „Plan“ löschen? Sie steuert nichts; " <>
-                 "diese Ansicht hat keinen aktiven Plan."
+      assert confirms.(beside_an_active_plan) == beside_an_active_plan
+      delete!(active)
+      assert confirms.(without_one) == without_one
     end
   end
 
-  # User story (S37 closing act, L; ADR-0027, note of 2026-12-05):
-  # As the operator who deleted a draft or an archived version after a
-  # confirm that said the active plan keeps steering,
-  # I want the answer to name what went, as the confirm did,
-  # so that "Plan deleted" does not tell me the plan that steers is gone.
-  #
-  # Acceptance criteria:
-  # - Deleting a draft answers "Draft deleted", deleting an archived
-  #   version "Archived version deleted", and neither says "Plan deleted".
-  # - Deleting the active plan answers "Plan deleted", as before.
-  # - On a German page: „Entwurf gelöscht“, „Archivierte Version gelöscht“
-  #   and „Plan gelöscht“.
-  describe "the answer of Delete plan follows the version's status (S37 closing act)" do
-    defp versions(conn, locale) do
-      %{portfolio: portfolio, classification: classification} = plan_world()
-      owner = Actor.owner_ui()
+  test "the answer of Delete plan names what went", %{conn: conn} = world do
+    for {locale, answers} <- [
+          {"en",
+           draft: "Draft deleted", archived: "Archived version deleted", active: "Plan deleted"},
+          {"de",
+           draft: "Entwurf gelöscht",
+           archived: "Archivierte Version gelöscht",
+           active: "Plan gelöscht"}
+        ] do
+      %{tree: tree} = versions = three_versions!(world)
+      view = conn |> reader(locale) |> open_tree(tree)
 
-      [first] = Targets.list_plans(portfolio.id, classification_id: classification.id)
-      {:ok, second} = Targets.duplicate_plan(owner, first.id, %{name: "Plan 2027"})
-      {:ok, _} = Targets.activate_plan(owner, second.id)
-      {:ok, draft} = Targets.duplicate_plan(owner, second.id, %{name: "Idea"})
-
-      {:ok, view, _html} =
-        conn
-        |> PortfolixirWeb.PreferenceCookieHelpers.put_preference_cookie(
-          "portfolixir_locale",
-          locale
-        )
-        |> live_drained("/classifications/#{classification.id}")
-
-      %{view: view, archived: first, draft: draft}
-    end
-
-    # The page's result after the click, as text.
-    defp delete_answer(view) do
-      view |> element("button[phx-click='delete_soll_plan']") |> render_click()
-
-      view
-      |> element("#classifications-result")
-      |> render()
-      |> Floki.parse_fragment!()
-      |> Floki.text()
-    end
-
-    defp pick_version(view, plan),
-      do:
-        view |> element("form.soll-plan-picker") |> render_change(%{"soll_plan" => "#{plan.id}"})
-
-    test "a draft, an archived version and the active plan", %{conn: conn} do
-      %{view: view, archived: archived, draft: draft} = versions(conn, "en")
-
-      pick_version(view, draft)
-      answer = delete_answer(view)
-      assert answer =~ "Draft deleted"
-      refute answer =~ "Plan deleted"
-
-      pick_version(view, archived)
-      answer = delete_answer(view)
-      assert answer =~ "Archived version deleted"
-      refute answer =~ "Plan deleted"
-
-      # The active plan is the one left, and the one on the screen.
-      assert delete_answer(view) =~ "Plan deleted"
-    end
-
-    test "the answers read in German", %{conn: conn} do
-      %{view: view, archived: archived, draft: draft} = versions(conn, "de")
-
-      pick_version(view, draft)
-      answer = delete_answer(view)
-      assert answer =~ "Entwurf gelöscht"
-      refute answer =~ "Plan gelöscht"
-
-      pick_version(view, archived)
-      answer = delete_answer(view)
-      assert answer =~ "Archivierte Version gelöscht"
-      refute answer =~ "Plan gelöscht"
-
-      assert delete_answer(view) =~ "Plan gelöscht"
+      for {version, answer} <- answers do
+        # The active plan is the last one left, on the screen without a pick.
+        if version != :active, do: pick(view, versions[version])
+        press(view, "delete_soll_plan")
+        assert answer(view, "status") == answer
+      end
     end
   end
 end

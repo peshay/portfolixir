@@ -16,15 +16,26 @@ defmodule PortfolixirWeb.ClassificationsPlanFollowsTreeTest do
       create_security!: 1,
       put_targets!: 2,
       put_targets!: 3,
-      tree!: 1
+      tree!: 1,
+      view!: 2
     ]
 
-  import PortfolixirWeb.PageHelpers, only: [open: 2, text: 3]
+  import PortfolixirWeb.ClassificationPage,
+    only: [
+      answer: 2,
+      open_tree: 2,
+      open_tree: 3,
+      plan_sum: 1,
+      save_plan: 1,
+      save_plan: 2,
+      stored_plan: 2,
+      stored_plan: 3,
+      type_plan: 2
+    ]
 
-  alias Portfolixir.Actor
-  alias Portfolixir.Buckets
+  import PortfolixirWeb.PageHelpers, only: [text: 3, texts: 2]
+
   alias Portfolixir.Classifications
-  alias Portfolixir.Portfolios.Targets
 
   setup do
     world = base_world()
@@ -35,18 +46,14 @@ defmodule PortfolixirWeb.ClassificationsPlanFollowsTreeTest do
     Map.merge(world, %{tree: tree, equity: equity, bonds: bonds})
   end
 
-  defp open_tree(conn, tree, query \\ ""),
-    do: open(conn, "/classifications/#{tree.id}#{query}")
-
-  defp stored_weights(ctx) do
-    ctx.portfolio.id
-    |> Targets.list_targets(classification_id: ctx.tree.id)
-    |> Map.new(&{&1.category_id, Decimal.to_string(Decimal.normalize(&1.target_weight))})
-  end
-
-  defp sum_cell(view), do: text(view, "[data-role='soll-sum']", sep: "")
-
   defp remainder(view), do: text(view, "[data-role='soll-remainder']", sep: "")
+
+  # The categories the editor warns of: a target, and no position under it.
+  defp warned(view) do
+    view
+    |> texts("#soll-plan-form .soll-row__name")
+    |> Enum.filter(&(&1 =~ "no assigned positions"))
+  end
 
   defp delete_category!(view, category) do
     view
@@ -54,20 +61,17 @@ defmodule PortfolixirWeb.ClassificationsPlanFollowsTreeTest do
     |> render_click()
 
     view |> element("button[phx-click='confirm_delete_preview']") |> render_click()
-    assert has_element?(view, "#classifications-result", "Category deleted")
+    assert answer(view, "status") == "Category deleted"
   end
 
   defp create_category!(view, ctx, name) do
     view |> form("form.category-form") |> render_submit(%{"category" => %{"name" => name}})
-    assert has_element?(view, "#classifications-result", "Category created")
+    assert answer(view, "status") == "Category created"
 
     ctx.tree.id
     |> Classifications.list_categories()
     |> Enum.find(&(&1.name == name))
   end
-
-  defp type!(view, weights),
-    do: view |> form("#soll-plan-form") |> render_change(%{"weights" => weights})
 
   # User story (#1521; R-015, the audit's three cases and the move it did
   # not run, their assertions turned round):
@@ -84,56 +88,48 @@ defmodule PortfolixirWeb.ClassificationsPlanFollowsTreeTest do
   # - A category moved under another parent is summed where it now sits.
   # - A security assigned on the page is offered as a position row, and no
   #   longer once it is unassigned.
+  # - A category with a target and no position says so, since no booking can
+  #   reach the target (#501); the warning goes and comes with the position.
   test "a targeted category deleted on the page leaves the plan's sum",
        %{conn: conn} = ctx do
     view = open_tree(conn, ctx.tree)
-    assert sum_cell(view) =~ "100%"
+    assert plan_sum(view) == "100% ✓"
     assert has_element?(view, "[data-role='soll-sum'] .soll-ok")
 
     delete_category!(view, ctx.bonds)
 
-    assert sum_cell(view) == "60%"
-    refute has_element?(view, "[data-role='soll-sum'] .soll-ok")
+    assert plan_sum(view) == "60%"
     assert remainder(view) == "40%"
-    assert stored_weights(ctx) == %{ctx.equity.id => "0.6"}
+    assert stored_plan(ctx, ctx.tree) == %{"Equity" => "0.6"}
   end
 
   test "a weight typed for a category just created counts in the sum",
        %{conn: conn} = ctx do
     view = open_tree(conn, ctx.tree)
     gold = create_category!(view, ctx, "Gold")
-    assert sum_cell(view) =~ "100%"
+    assert plan_sum(view) == "100% ✓"
 
-    typed = %{"#{gold.id}" => "10"}
-    type!(view, typed)
-
-    assert sum_cell(view) =~ "110%"
+    type_plan(view, [{gold, "10"}])
+    assert plan_sum(view) == "110% ✗"
     assert has_element?(view, "[data-role='soll-sum'] .soll-bad")
-    refute has_element?(view, "[data-role='soll-sum'] .soll-ok")
 
     # What the Σ showed is what the save stores.
-    view |> form("#soll-plan-form") |> render_submit(%{"weights" => typed})
-
-    assert stored_weights(ctx) == %{
-             ctx.equity.id => "0.6",
-             ctx.bonds.id => "0.4",
-             gold.id => "0.1"
-           }
-
-    assert sum_cell(view) =~ "110%"
+    save_plan(view, [{gold, "10"}])
+    assert stored_plan(ctx, ctx.tree) == %{"Equity" => "0.6", "Bonds" => "0.4", "Gold" => "0.1"}
+    assert plan_sum(view) == "110% ✗"
   end
 
   test "a category moved under another parent is summed where it now sits",
        %{conn: conn} = ctx do
     view = open_tree(conn, ctx.tree)
-    assert sum_cell(view) =~ "100%"
+    assert plan_sum(view) == "100% ✓"
 
     render_hook(view, "update_category", %{
       "category" => %{"id" => to_string(ctx.bonds.id), "parent_id" => to_string(ctx.equity.id)}
     })
 
     # Equity's own 60 % is the plan's; Bonds' 40 % now sits below it.
-    assert sum_cell(view) == "60%"
+    assert plan_sum(view) == "60%"
     assert remainder(view) == "40%"
 
     assert text(view, "[data-role='soll-child-hint']", sep: "") == "children Σ 40%"
@@ -144,6 +140,9 @@ defmodule PortfolixirWeb.ClassificationsPlanFollowsTreeTest do
     timber = create_security!(name: "Timber AG", ticker: "TIM")
     view = open_tree(conn, ctx.tree)
     refute has_element?(view, "#soll-positions-toggle-#{ctx.equity.id}")
+    # The note above the tree that asks to file the unsorted ones.
+    assert has_element?(view, "[data-role='assignment-nudge']")
+    assert warned(view) == ["Equity no assigned positions", "Bonds no assigned positions"]
 
     render_hook(view, "assign_security", %{
       "security_id" => timber.id,
@@ -153,6 +152,8 @@ defmodule PortfolixirWeb.ClassificationsPlanFollowsTreeTest do
 
     assert has_element?(view, "#soll-positions-toggle-#{ctx.equity.id}", "Position (1)")
     assert has_element?(view, "#soll-position-#{ctx.equity.id}-#{timber.id}")
+    refute has_element?(view, "[data-role='assignment-nudge']")
+    assert warned(view) == ["Bonds no assigned positions"]
 
     render_hook(view, "unassign", %{
       "security_id" => timber.id,
@@ -161,6 +162,7 @@ defmodule PortfolixirWeb.ClassificationsPlanFollowsTreeTest do
 
     refute has_element?(view, "#soll-positions-toggle-#{ctx.equity.id}")
     refute has_element?(view, "#soll-position-#{ctx.equity.id}-#{timber.id}")
+    assert warned(view) == ["Equity no assigned positions", "Bonds no assigned positions"]
   end
 
   # User story (#1521, the second half of the row):
@@ -185,17 +187,17 @@ defmodule PortfolixirWeb.ClassificationsPlanFollowsTreeTest do
     timber = create_security!(name: "Timber AG", ticker: "TIM")
     view = open_tree(conn, ctx.tree)
 
-    type!(view, %{"#{ctx.equity.id}" => "50", "#{ctx.bonds.id}" => ""})
-    assert sum_cell(view) == "50%"
+    type_plan(view, [{ctx.equity, "50"}, {ctx.bonds, ""}])
+    assert plan_sum(view) == "50%"
 
     gold = create_category!(view, ctx, "Gold")
     assert has_element?(view, "#soll-weight-#{ctx.equity.id}[value='50']")
     assert has_element?(view, "#soll-weight-#{ctx.bonds.id}[value='']")
     assert has_element?(view, "#soll-weight-#{gold.id}[value='']")
-    assert sum_cell(view) == "50%"
+    assert plan_sum(view) == "50%"
 
-    type!(view, %{"#{gold.id}" => "25"})
-    assert sum_cell(view) == "75%"
+    type_plan(view, [{gold, "25"}])
+    assert plan_sum(view) == "75%"
 
     render_hook(view, "assign_security", %{
       "security_id" => timber.id,
@@ -205,24 +207,21 @@ defmodule PortfolixirWeb.ClassificationsPlanFollowsTreeTest do
 
     assert has_element?(view, "#soll-weight-#{ctx.equity.id}[value='50']")
     assert has_element?(view, "#soll-weight-#{gold.id}[value='25']")
-    assert sum_cell(view) == "75%"
+    assert plan_sum(view) == "75%"
 
     # The typed weight of a deleted category goes with its row.
     delete_category!(view, gold)
     refute has_element?(view, "#soll-weight-#{gold.id}")
     assert has_element?(view, "#soll-weight-#{ctx.equity.id}[value='50']")
-    assert sum_cell(view) == "50%"
+    assert plan_sum(view) == "50%"
     assert remainder(view) == "50%"
 
     # Nothing was written on the way.
-    assert stored_weights(ctx) == %{ctx.equity.id => "0.6", ctx.bonds.id => "0.4"}
+    assert stored_plan(ctx, ctx.tree) == %{"Equity" => "0.6", "Bonds" => "0.4"}
 
-    view
-    |> form("#soll-plan-form")
-    |> render_submit(%{"weights" => %{"#{ctx.equity.id}" => "50", "#{ctx.bonds.id}" => ""}})
-
-    assert stored_weights(ctx) == %{ctx.equity.id => "0.5"}
-    assert sum_cell(view) == "50%"
+    save_plan(view, [{ctx.equity, "50"}, {ctx.bonds, ""}])
+    assert stored_plan(ctx, ctx.tree) == %{"Equity" => "0.5"}
+    assert plan_sum(view) == "50%"
   end
 
   test "a typed position target goes when its security is unassigned",
@@ -233,19 +232,18 @@ defmodule PortfolixirWeb.ClassificationsPlanFollowsTreeTest do
 
     view = open_tree(conn, ctx.tree)
 
-    typed = %{"positions" => %{"#{ctx.bonds.id}" => %{"#{timber.id}" => "15"}}}
-    view |> form("#soll-plan-form") |> render_change(typed)
+    type_plan(view, [{ctx.bonds, timber, "15"}])
 
     # Bonds follows its position: 60 % + 15 %. Its own field is gone from
     # the form, so the next input no longer carries its 40 %.
-    assert sum_cell(view) == "75%"
+    assert plan_sum(view) == "75%"
     assert has_element?(view, "#soll-position-sum-#{ctx.bonds.id}")
-    view |> form("#soll-plan-form") |> render_change(typed)
+    type_plan(view, [{ctx.bonds, timber, "15"}])
 
     gold = create_category!(view, ctx, "Gold")
     assert has_element?(view, "#soll-position-#{ctx.bonds.id}-#{timber.id}[value='15']")
     assert has_element?(view, "#soll-weight-#{gold.id}[value='']")
-    assert sum_cell(view) == "75%"
+    assert plan_sum(view) == "75%"
 
     render_hook(view, "unassign", %{
       "security_id" => timber.id,
@@ -257,11 +255,11 @@ defmodule PortfolixirWeb.ClassificationsPlanFollowsTreeTest do
     refute has_element?(view, "#soll-position-#{ctx.bonds.id}-#{timber.id}")
     assert has_element?(view, "#soll-weight-#{ctx.bonds.id}[value='40']")
     assert has_element?(view, "#soll-weight-#{ctx.equity.id}[value='60']")
-    assert sum_cell(view) =~ "100%"
+    assert plan_sum(view) == "100% ✓"
   end
 
   test "a pending copy stays pending across an edit of the tree", %{conn: conn} = ctx do
-    {:ok, named} = Buckets.create_view(Actor.owner_ui(), %{name: "Stocks"})
+    named = view!("Stocks", :all)
     timber = category!(ctx.tree, "Timber")
 
     # This view's plan holds a row the source ("Everything": Equity 60 %,
@@ -273,7 +271,7 @@ defmodule PortfolixirWeb.ClassificationsPlanFollowsTreeTest do
 
     note = fn -> text(view, "[data-role='soll-copy-preview']", sep: "") end
     assert note.() == "Saving replaces this plan with the copy: 1 stored row is removed."
-    assert sum_cell(view) =~ "100%"
+    assert plan_sum(view) == "100% ✓"
 
     gold = create_category!(view, ctx, "Gold")
 
@@ -281,26 +279,20 @@ defmodule PortfolixirWeb.ClassificationsPlanFollowsTreeTest do
     assert has_element?(view, "#soll-weight-#{ctx.bonds.id}[value='40']")
     assert has_element?(view, "#soll-weight-#{timber.id}[value='']")
     assert has_element?(view, "#soll-weight-#{gold.id}[value='']")
-    assert sum_cell(view) =~ "100%"
+    assert plan_sum(view) == "100% ✓"
     assert note.() == "Saving replaces this plan with the copy: 1 stored row is removed."
 
     # The stored row the copy would have removed goes with its category, and
     # the note counts again: nothing is left for the save to remove.
     delete_category!(view, timber)
-    assert sum_cell(view) =~ "100%"
+    assert plan_sum(view) == "100% ✓"
     assert note.() == "Saving replaces this plan with the copy: 0 stored rows are removed."
 
-    view |> form("#soll-plan-form") |> render_submit()
-
-    assert has_element?(view, "#classifications-result", "Plan saved")
+    save_plan(view)
+    assert answer(view, "status") == "Plan saved"
     refute has_element?(view, "[data-role='soll-copy-preview']")
 
-    stored =
-      ctx.portfolio.id
-      |> Targets.list_targets(classification_id: ctx.tree.id, view: named.id)
-      |> Map.new(&{&1.category_id, Decimal.to_string(Decimal.normalize(&1.target_weight))})
-
-    assert stored == %{ctx.equity.id => "0.6", ctx.bonds.id => "0.4"}
+    assert stored_plan(ctx, ctx.tree, view: named.id) == %{"Equity" => "0.6", "Bonds" => "0.4"}
   end
 
   test "an editor nobody typed in shows what is stored after the edit",
@@ -313,6 +305,6 @@ defmodule PortfolixirWeb.ClassificationsPlanFollowsTreeTest do
     create_category!(view, ctx, "Gold")
 
     assert has_element?(view, "#soll-weight-#{ctx.equity.id}[value='30']")
-    assert sum_cell(view) == "70%"
+    assert plan_sum(view) == "70%"
   end
 end

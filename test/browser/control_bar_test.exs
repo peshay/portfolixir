@@ -290,6 +290,9 @@ defmodule PortfolixirWeb.Browser.ControlBarTest do
   #   fails, unless STRAY_EXCEPTIONS names it with its reason (a form's
   #   fields, one labelled control on its own line), an entry that excuses
   #   nothing failing as stale.
+  # - Every checkbox a page draws as it opens stands beside its words on one
+  #   line, 14 px on a side and in the app's colour (#635); the forms behind a
+  #   button are control_states_test's.
   @tag timeout: 1_200_000
   test "every bar of labelled controls on every page starts its controls on one edge",
        %{base_url: base_url, sandbox_owner: owner} do

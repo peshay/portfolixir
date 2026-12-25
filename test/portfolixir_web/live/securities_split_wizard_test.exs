@@ -2,9 +2,8 @@ defmodule PortfolixirWeb.SecuritiesSplitWizardTest do
   # "Record split" on a security's page: the wizard over
   # `Portfolixir.Ledger.Splits`, and from it the delete of a split booked
   # wrongly (ADR-0028; #912, board ux-design-2026-10-02/02-booking-delete).
-  # Which warnings a split earns is ledger/splits_test.exs; the dash of a
-  # quantity a conflict leaves open is copy_dialog_states_live_test.exs. Every
-  # name, figure and date is synthetic; dates are relative to today.
+  # Which warnings a split earns is ledger/splits_test.exs. Every name, figure
+  # and date is synthetic; dates are relative to today.
   use PortfolixirWeb.ConnCase, async: true
 
   import Phoenix.LiveViewTest
@@ -287,6 +286,55 @@ defmodule PortfolixirWeb.SecuritiesSplitWizardTest do
 
     assert [%{id: id}] = Splits.booked_on(security.id, day)
     assert id == booked.id
+  end
+
+  # User story (#1066, board 08 J8, variant A; UX-DR7; the review of U6):
+  # As the operator whose "Record split" warns that another ratio is booked on
+  # the day,
+  # I want the preview to show no quantity the refusal will never let happen,
+  # and the warning and the cell to say why,
+  # so that I do not read two figures from two worlds as the split's effect,
+  # and a screen reader does not read a bare dash.
+  #
+  # Acceptance criteria:
+  # - Under the conflict the quantities after the split and today are a muted
+  #   dash hidden from assistive technology, beside a visually hidden reason;
+  #   the quantity before keeps its figure.
+  # - The same ratio on that day and another ratio on another day conflict
+  #   with nothing the refusal is about: every figure stands.
+  test "a preview shows no quantity a conflict never lets happen",
+       %{conn: conn, security: security, day: day} do
+    split!(security, day, {1, 2})
+    figures = "#split-wizard-preview td[data-role^='qty-']"
+    dash = "#split-wizard-preview td.split-na"
+
+    for {conn, warning, reason} <- [
+          {conn,
+           "(1:2). Booking is refused while it stands, and the preview shows no quantity after it.",
+           "no quantity after: a different ratio is booked on this day"},
+          {german(conn),
+           "(1:2). Die Buchung wird abgelehnt, solange er steht, und die Vorschau zeigt keine " <>
+             "Stückzahl danach.",
+           "keine Stückzahl danach: an diesem Tag ist ein anderes Verhältnis gebucht"}
+        ] do
+      view = open_wizard(conn, security)
+      preview(view, {4, 1}, day)
+
+      assert text(view, "[data-warning='conflicting_split_ratio'] > span:first-child") =~ warning
+      assert texts(view, figures) == ["10" | List.duplicate("— " <> reason, 2)]
+      assert texts(view, "#{dash} [aria-hidden='true']") == ["—", "—"]
+      assert texts(view, "#{dash} .visually-hidden") == [reason, reason]
+    end
+
+    for {name, ratio, date, quantities} <- [
+          {"the ratio booked on that day", {1, 2}, day, ["10", "5", "5"]},
+          {"another ratio on another day", {4, 1}, Date.add(day, -5), ["10", "40", "20"]}
+        ] do
+      view = open_wizard(conn, security)
+      preview(view, ratio, date)
+      assert texts(view, figures) == quantities, name
+      refute has_element?(view, dash), name
+    end
   end
 
   # User story (E17 UX review, findings 1 and 2):

@@ -1,172 +1,145 @@
 defmodule PortfolixirWeb.ClassificationsIndexRowsTest do
-  use PortfolixirWeb.ConnCase
+  # The list of classifications (`/classifications`): a row per tree and the
+  # row's menu. What the delete behind the menu does is
+  # delete_preview_dialog_live_test. Every name is synthetic.
+  #
+  # group: :builtin_classifications -- seeds the built-in trees, whose keys are
+  # unique (see test/portfolixir/classifications_test.exs).
+  use PortfolixirWeb.ConnCase, async: true, group: :builtin_classifications
 
   import Phoenix.LiveViewTest
-  import Portfolixir.WorldFixtures, only: [base_world: 1, buy!: 3, create_security!: 1]
 
-  import Ecto.Query
+  import Portfolixir.StoredRows, only: [overwrite!: 2]
 
-  alias Portfolixir.Actor
+  import Portfolixir.WorldFixtures,
+    only: [
+      assign!: 2,
+      base_world: 0,
+      category!: 2,
+      category!: 3,
+      create_security!: 1,
+      put_targets!: 2,
+      tree!: 1
+    ]
+
+  import PortfolixirWeb.PageHelpers, only: [attribute: 3, node!: 2, open: 2, text: 2, texts: 2]
+
   alias Portfolixir.Classifications
-  alias Portfolixir.Classifications.Category
-  alias Portfolixir.Repo
 
-  # User story (#808, review C11; #815 is the closing act's duplicate of it and
-  # is closed by hand with this as the evidence — D-4 of the Sprint 13 plan):
+  # What the row of `tree` says, part by part; its badges are the attention
+  # word on the unassigned securities and „Built-in“.
+  defp row(page, tree) do
+    row = node!(page, "#classification-row-#{tree.id}")
+
+    %{
+      name: text(row, "a[href='/classifications/#{tree.id}']"),
+      badges: texts(row, ".badge"),
+      size: text(row, "[data-role='tree-categories']"),
+      assigned: text(row, "[data-role='tree-assigned']"),
+      plan: text(row, "[data-role='tree-plan-name']"),
+      plan_state: text(row, "[data-role='tree-plan']")
+    }
+  end
+
+  # User story (#808, review C11; ADR-0022, the page owns the trees):
   # As a local portfolio maintainer opening Classifications,
   # I want one row per tree saying what it holds,
-  # so that the index answers a tree's size, its assignment state and whether
+  # so that the list answers a tree's size, its assignment state and whether
   # it carries a plan, instead of being three names and a sentence.
   #
   # Acceptance criteria:
-  # - Each row shows the category count, assigned of total securities with the
-  #   unassigned count as an attention word, and the plan the tree carries.
-  # - The row is a link to the tree; the kebab carries the actions; `+` in the
-  #   heading replaces the full-width button and the "choose a tree" sentence
-  #   is gone.
-  # - The counts come from the existing tree and plan reads.
+  # - A row links to its tree and shows the category count, the levels of a
+  #   nested tree, assigned of total securities with the unassigned count as an
+  #   attention word, and the plan the tree carries.
+  # - A built-in tree says so.
+  # - "+" in the heading opens the form for a new tree.
+  test "a row links to its tree and says what the tree holds", %{conn: conn} do
+    [first, second] =
+      for name <- ["Corvid Minerals", "Pellucid Glass"], do: create_security!(name: name)
 
-  setup do
-    world = base_world(name: "Index World", cash_name: "IW Cash", depot_name: "IW Depot")
-    assigned = create_security!(name: "Assigned Co", ticker: "ASG")
-    unassigned = create_security!(name: "Unassigned Co", ticker: "UNA")
-    buy!(world, assigned, quantity: "1", price: "100", date: ~D[2026-01-05])
-    buy!(world, unassigned, quantity: "1", price: "100", date: ~D[2026-01-05])
+    nested = tree!("Strategy")
+    growth = category!(nested, "Growth")
+    category!(nested, "Growth income", parent_id: growth.id)
+    assign!(first, growth)
+    put_targets!(base_world(), [{growth, "0.4"}])
 
-    {:ok, tree} =
-      Classifications.create_classification(Actor.owner_ui(), %{name: "Strategy", key: "strategy"})
+    flat = tree!("Regions")
+    europe = category!(flat, "Europe")
+    for security <- [first, second], do: assign!(security, europe)
 
-    {:ok, growth} =
-      Classifications.create_category(Actor.owner_ui(), %{
-        classification_id: tree.id,
-        name: "Growth"
-      })
+    :ok = Classifications.ensure_builtins()
+    currency = Classifications.get_classification_by_key("currency")
 
-    {:ok, _value} =
-      Classifications.create_category(Actor.owner_ui(), %{
-        classification_id: tree.id,
-        name: "Value"
-      })
+    page = open(conn, "/classifications")
 
-    {:ok, _} = Classifications.assign_security(Actor.owner_ui(), assigned.id, tree.id, growth.id)
+    assert row(page, nested) == %{
+             name: "Strategy",
+             badges: ["1 unassigned"],
+             size: "2 categories · 2 levels",
+             assigned: "1 of 2 securities assigned",
+             plan: "Plan: Plan",
+             plan_state: "active"
+           }
 
-    %{world: world, tree: tree}
+    assert row(page, flat) == %{
+             name: "Regions",
+             badges: [],
+             size: "1 category",
+             assigned: "2 of 2 securities assigned",
+             plan: "",
+             plan_state: "No plan"
+           }
+
+    assert %{name: "Currency", badges: ["Built-in"]} = row(page, currency)
+
+    assert attribute(page, ".section-head #new-classification", "href") == "/classifications/new"
   end
 
-  test "the index is rows that say what each tree holds", %{conn: conn, tree: tree} do
-    {:ok, view, html} = live(conn, "/classifications")
+  # Acceptance criteria (#808): the kebab opens the row's menu with its actions;
+  # a built-in tree has nothing to delete.
+  test "a row's menu opens its tree, and deletes one of the operator's own", %{conn: conn} do
+    :ok = Classifications.ensure_builtins()
+    builtin = Classifications.get_classification_by_key("asset_class")
+    own = tree!("Strategy")
+    page = open(conn, "/classifications")
 
-    assert has_element?(view, "#classification-index")
-    refute html =~ "Choose a classification"
+    for {tree, entries} <- [{own, ["Open", "Delete"]}, {builtin, ["Open"]}] do
+      menu = "#tree-row-menu-#{tree.id}"
+      refute has_element?(page, menu)
+      page |> element("#tree-kebab-#{tree.id}") |> render_click()
 
-    row = view |> element("#classification-row-#{tree.id}") |> render()
-    assert row =~ "Strategy"
-    # Two categories, one of two securities assigned.
-    assert row =~ "2"
+      assert {tree.name, texts(page, "#{menu} [role='menuitem']")} == {tree.name, entries}
 
-    assert view
-           |> element("#classification-row-#{tree.id} [data-role='tree-categories']")
-           |> render() =~ "2"
-
-    assigned_cell =
-      view |> element("#classification-row-#{tree.id} [data-role='tree-assigned']") |> render()
-
-    assert assigned_cell =~ "1"
-    assert assigned_cell =~ "2"
-
-    # The unassigned count reads as an attention word, not as a bare number.
-    assert has_element?(view, "#classification-row-#{tree.id} [data-role='tree-unassigned']")
-
-    # The row is a link to the tree.
-    assert has_element?(
-             view,
-             "#classification-row-#{tree.id} a[href='/classifications/#{tree.id}']"
-           )
-
-    # `+` in the heading, not a full-width button at the foot.
-    assert has_element?(view, "#new-classification[href='/classifications/new']")
-  end
-
-  test "the kebab carries the tree's actions", %{conn: conn, tree: tree} do
-    {:ok, view, _html} = live(conn, "/classifications")
-
-    refute has_element?(view, "#tree-row-menu-#{tree.id}")
-    view |> element("#tree-kebab-#{tree.id}") |> render_click()
-
-    assert has_element?(view, "#tree-row-menu-#{tree.id}")
-    assert has_element?(view, "#tree-open-#{tree.id}")
-    assert has_element?(view, "#tree-delete-#{tree.id}")
-  end
-
-  test "a built-in tree is marked and cannot be deleted from the kebab", %{conn: conn} do
-    Classifications.ensure_builtins()
-    {:ok, view, _html} = live(conn, "/classifications")
-
-    builtin = Enum.find(Classifications.list_classifications(), & &1.built_in)
-
-    assert view |> element("#classification-row-#{builtin.id}") |> render() =~ "Built-in"
-
-    view |> element("#tree-kebab-#{builtin.id}") |> render_click()
-    assert has_element?(view, "#tree-open-#{builtin.id}")
-    refute has_element?(view, "#tree-delete-#{builtin.id}")
+      assert attribute(page, "#{menu} #tree-open-#{tree.id}", "href") ==
+               "/classifications/#{tree.id}"
+    end
   end
 
   # User story (found by the edge-case hunter in the Sprint 13 closing act):
   # As the operator who re-homed a category under its own descendant,
-  # I want the index to still open,
+  # I want the list to still open,
   # so that one ordinary write cannot brick the only page that could undo it.
   #
   # Acceptance criteria:
-  # - A parent cycle (and a self-parent) renders instead of looping: the
-  #   walk is bounded the way `Classifications`' own root path already is.
-  # - The row still renders its counts.
+  # - A category above itself, or its own parent, is counted instead of looped
+  #   over: the walk is bounded as `Classifications`' own root path is.
   #
   # Since E25 S4 (F11) the write path refuses such a parent, so the loops here
   # are history already stored: written past the changeset.
   @tag timeout: 20_000
-  test "a category parent cycle does not hang the index", %{conn: conn} do
-    {:ok, cyc} =
-      Classifications.create_classification(Actor.owner_ui(), %{name: "Cyc", key: "cyc"})
+  test "a stored loop of parents does not hang the list", %{conn: conn} do
+    pair = tree!("Pair")
+    first = category!(pair, "First")
+    second = category!(pair, "Second", parent_id: first.id)
+    overwrite!(first, parent_id: second.id)
 
-    {:ok, a} =
-      Classifications.create_category(Actor.owner_ui(), %{classification_id: cyc.id, name: "A"})
+    alone = tree!("Alone")
+    only = category!(alone, "Only")
+    overwrite!(only, parent_id: only.id)
 
-    {:ok, b} =
-      Classifications.create_category(Actor.owner_ui(), %{
-        classification_id: cyc.id,
-        name: "B",
-        parent_id: a.id
-      })
+    page = open(conn, "/classifications")
 
-    store_parent!(a, b.id)
-
-    {:ok, _view, html} = live(conn, "/classifications")
-    assert html =~ "Cyc"
-
-    {:ok, selfie} =
-      Classifications.create_classification(Actor.owner_ui(), %{name: "Selfie", key: "selfie"})
-
-    {:ok, only} =
-      Classifications.create_category(Actor.owner_ui(), %{
-        classification_id: selfie.id,
-        name: "Only"
-      })
-
-    store_parent!(only, only.id)
-
-    {:ok, _view, html} = live(conn, "/classifications")
-    assert html =~ "Selfie"
-  end
-
-  defp store_parent!(%Category{id: id}, parent_id) do
-    {:ok, {1, _}} =
-      Repo.transaction(fn ->
-        {type, _label} = Actor.to_columns(Actor.owner_ui())
-        Repo.query!("SELECT set_config('portfolixir.journal_actor', $1, true)", [type])
-
-        Category
-        |> where(id: ^id)
-        |> Repo.update_all(set: [parent_id: parent_id])
-      end)
+    assert %{name: "Pair", size: "2 categories" <> _} = row(page, pair)
+    assert %{name: "Alone", size: "1 category" <> _} = row(page, alone)
   end
 end

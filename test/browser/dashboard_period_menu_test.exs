@@ -85,6 +85,7 @@ defmodule PortfolixirWeb.Browser.DashboardPeriodMenuTest do
   #   reaches; a thumb taps the last year and it applies (S32 closing act).
   # - The group headings are small muted labels (12 px at most), and the
   #   dialog's buttons keep 16 px or more off its edges (S32 closing act).
+  #   Its one checkbox stands beside its words on one line (#635).
   # - A star puts Vorquartal into the bar; „Eigenen Zeitraum anlegen …“
   #   opens the native dialog; „Speichern und anwenden“ stores the period
   #   and applies it, the button naming it and its dates beside it.
