@@ -17,7 +17,8 @@ defmodule PortfolixirWeb.RiskCrashesLiveTest do
 
   import Phoenix.LiveViewTest
 
-  import Portfolixir.CrashFixtures, only: [bear_market_world!: 0, manual_window!: 3]
+  import Portfolixir.CrashFixtures,
+    only: [bear_market_world!: 0, choose_crash_benchmark!: 1, manual_window!: 3]
 
   import Portfolixir.WorldFixtures,
     only: [buy!: 3, create_security!: 1, day: 1, put_quotes!: 2]
@@ -412,17 +413,7 @@ defmodule PortfolixirWeb.RiskCrashesLiveTest do
     assert Crashes.list_windows().manual == []
     refute has_element?(view, "#crash-window option[value='#{manual_key}']")
 
-    # A name given while another security was the crash benchmark.
-    other_index = create_security!(name: "Synthetic Old Index", ticker: "SOI")
-    put_quotes!(other_index, [{~D[2023-07-31], "100"}, {~D[2023-10-27], "85"}])
-    {:ok, _old} = Settings.set_crash_benchmark(Actor.owner_ui(), other_index.id)
-    old_key = "d:#{other_index.id}:2023-07-31"
-
-    {:ok, _name} =
-      Crashes.name_window(Actor.owner_ui(), old_key, %{"name" => "Synthetic Correction"})
-
-    {:ok, _back} = Settings.set_crash_benchmark(Actor.owner_ui(), world.index.id)
-
+    old_key = lost_name!(world)
     {:ok, view, _html} = live(conn, risk_path(world))
     row = element(view, "#crash-unmatched tr[data-key='#{old_key}']")
     assert render(row) =~ "Synthetic Correction"
@@ -450,6 +441,45 @@ defmodule PortfolixirWeb.RiskCrashesLiveTest do
     refute has_element?(view, "#crash-unmatched")
   end
 
+  # User story (ADR-0058 §3):
+  # As the operator with a name whose window is gone,
+  # I want to delete the name where it is listed,
+  # so that a name I no longer need does not stay beside the windows.
+  #
+  # Acceptance criteria:
+  # - „Löschen“ asks first and names the name; it leaves no name without a
+  #   window, the list of them goes, and the operator's delete is journaled.
+  test "a name without a window is deleted from its list", %{conn: conn} do
+    world = bear_market_world!()
+    key = lost_name!(world)
+    {:ok, view, _html} = live(conn, risk_path(world))
+
+    delete =
+      element(view, "#crash-unmatched button[data-role=crash-unname][phx-value-key='#{key}']")
+
+    assert render(delete) =~ ~s(data-confirm="Delete the name „Synthetic Correction“?")
+    render_click(delete)
+
+    assert Crashes.list_windows().unmatched_names == []
+    refute has_element?(view, "#crash-unmatched")
+
+    entries = Journal.list_entries(resource_type: "crash_window_name")
+
+    assert [%{actor_type: :owner_ui, before: %{"name" => "Synthetic Correction"}}] =
+             Enum.filter(entries, &(&1.operation == :delete))
+  end
+
+  # The key of a name given while another security was the crash benchmark.
+  defp lost_name!(world) do
+    other = create_security!(name: "Synthetic Old Index", ticker: "SOI")
+    put_quotes!(other, [{~D[2023-07-31], "100"}, {~D[2023-10-27], "85"}])
+    choose_crash_benchmark!(other)
+    key = "d:#{other.id}:2023-07-31"
+    {:ok, _} = Crashes.name_window(Actor.owner_ui(), key, %{"name" => "Synthetic Correction"})
+    choose_crash_benchmark!(world.index)
+    key
+  end
+
   # User story (board 01 P3; ADR-0058 §5; the closing act, #1421):
   # As the operator who has chosen no view (Everything),
   # I want „Im Depot“ to list what I hold today in any depot,
@@ -458,20 +488,24 @@ defmodule PortfolixirWeb.RiskCrashesLiveTest do
   #
   # Acceptance criteria:
   # - With no view: „Im Depot“ is active and lists the API's universe
-  #   `held`; the catalogue is one click away; no line says a view is
-  #   needed.
+  #   `held`, without the security of the catalogue that has a figure in the
+  #   same window and was never held; the catalogue is one click away; no
+  #   line says a view is needed.
   test "with no view chosen „Im Depot“ lists today's holdings in any depot", %{conn: conn} do
     world = bear_market_world!()
-    {:ok, view, _html} = live(conn, "/risk?view=total")
+    {:ok, view, _html} = live(conn, "/risk?view=total&crash=#{world.bear}")
 
     assert has_element?(view, "[data-role=crash-universe] .is-active[data-universe=depot]")
     assert has_element?(view, "[data-role=crash-universe] a[data-universe=catalogue]")
     refute has_element?(view, "[data-role=crash-depot-needs-view]")
-    data = assert_same_as_api(view, world.ongoing, "losers", "held")
-    refute Enum.any?(data["entries"], &(&1["security"]["name"] == "Synthetic Outsider"))
+
+    names = fn data -> Enum.map(data["entries"], & &1["security"]["name"]) end
+    held = assert_same_as_api(view, world.bear, "losers", "held")
+    assert names.(held) == ["Synthetic Faller", "Synthetic Riser"]
 
     view |> element("[data-role=crash-universe] a[data-universe=catalogue]") |> render_click()
-    assert_same_as_api(view, world.ongoing, "losers", "catalogue")
+    all = assert_same_as_api(view, world.bear, "losers", "catalogue")
+    assert names.(all) == ["Synthetic Faller", "Synthetic Outsider", "Synthetic Riser"]
   end
 
   # User story (ADR-0058 §5: no answer is never a zero; board 01 ①):
