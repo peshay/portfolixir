@@ -321,45 +321,18 @@ jobs:
   browser:
     runs-on: ubuntu-latest
     needs: pre-commit
-    # A resource limit, not a check. The privacy walk grew with Sprint 28's
-    # states (Wealth's chart levels, filters, TTWROR lines, a band that
-    # changes sign, a window that opens at zero; x 2 themes x 2 widths) and
-    # now waits up to 45 s per page for its loads to land: about 15 of the
-    # suite's 15 minutes on a 4-CPU machine, with 3 more to set the job up.
-    # 35 kept about half of that again for a slower runner (Sprint 28
-    # closing act; at 20 the walk was cancelled mid-run). By Sprint 38
-    # `main` took 26 to 33 minutes, and the sprint's own walks (the
-    # chart-language walk of `5073209` above all) passed 35 twice; the
-    # privacy walk took as long on the branch as on `main` (1257 s and
-    # 1259 s), and the chart-language walk was cut from 125 s to 72 s
-    # (measuring both themes on one page) before the limit was raised
-    # (the Sprint 38 closing act). Sprint 39 M2 found the privacy walk's
-    # time in opening every page once per theme and read both themes on
-    # one page (1,095 s to 687 s on one machine, the same 1,332 reads and
-    # the same 2,178 leaks named under attack); the job then ran in 21.5
-    # to 29.5 minutes on all nine of the sprint PR's heads, its own new
-    # walks in, so the limit is back at 35 (plan D-1, criterion 8).
-    # Sprint 41 added a section's and a full size's walks with their
-    # attacks (`dashboard_widths.js` modes „sections“ 69 s and its attack
-    # 72 s, „full“ 31 s and its attack 32 s, one machine at rest; N1
-    # `58dff92`, F5 `220d2df` and the closing act's gate lens) and
-    # `section_rows.js` (the closing act's design critic, 237 s): the job
-    # took 34.4 minutes on `4401121` and was cancelled at 35 on `ca4adf3`.
-    # Each attack then walked only the starter holding its victim, which
-    # cut `section_rows.js` to 155 s; the rest is the sprint's new walks,
-    # so the limit is 40 (named in the sprint PR's „What you need to do“).
-    # The walks that came with it took the job to 34 to 40 minutes, by the
-    # runner it met: it was cancelled on `main` at `f1f14ac04`, which changed
-    # no code, and on the next pull request. Since then two jobs run half of
-    # the files each, side by side: 15 and 25 minutes on their first run.
-    # ExUnit deals them out by name, one file to each job in turn, and a job
-    # without its number refuses to start.
-    timeout-minutes: 40
+    # A resource limit, not a check: about twice what the longest part takes, so
+    # a slow runner passes and a walk that hangs ends. ExUnit deals the files out
+    # by name, one to each part in turn, and a job without its number refuses to
+    # start. Three parts, because two put the longest walks into one of them.
+    # A walk that grows past the limit is made cheaper before the limit is raised
+    # (docs/development/sprint-workflow.md).
+    timeout-minutes: 25
     strategy:
-      # A red half says nothing about the other one.
+      # A red part says nothing about the others.
       fail-fast: false
       matrix:
-        part: [1, 2]
+        part: [1, 2, 3]
     env:
       MIX_TEST_PARTITION: ${{ matrix.part }}
 
@@ -424,7 +397,7 @@ jobs:
           MIX_ENV=test mix ecto.migrate
 
       - name: Run the browser tests
-        run: mix test test/browser --only browser --partitions 2
+        run: mix test test/browser --only browser --partitions 3
 
   # The documentation site (Sprint 36 S6). GitHub Pages builds docs/ on main
   # with its own build; this job builds it the same way on every push and

@@ -27,7 +27,7 @@ defmodule Portfolixir.CITest do
     {"advisories", "mix deps.audit"},
     {"advisories", "npm audit --audit-level=high --prefix mcp-server"},
     {"advisories", "npm audit --audit-level=high --prefix test/browser"},
-    {"browser", "mix test test/browser --only browser --partitions 2"},
+    {"browser", "mix test test/browser --only browser --partitions 3"},
     {"migration-roundtrip",
      "MIX_ENV=test mix ecto.migrate\nMIX_ENV=test mix ecto.rollback\nMIX_ENV=test mix ecto.migrate"},
     {"migration-roundtrip", "MIX_ENV=test mix test --only seeded_upgrade"},
@@ -48,7 +48,7 @@ defmodule Portfolixir.CITest do
       "advisories" => @after_pre_commit,
       "browser" =>
         Map.merge(@after_pre_commit, %{
-          "strategy" => %{"fail-fast" => false, "matrix" => %{"part" => [1, 2]}},
+          "strategy" => %{"fail-fast" => false, "matrix" => %{"part" => [1, 2, 3]}},
           "env" => %{"MIX_TEST_PARTITION" => "${{ matrix.part }}"}
         }),
       "docs-site" =>
@@ -600,10 +600,11 @@ defmodule Portfolixir.CITest do
     for step <- job["steps"], do: refute(to_string(step["run"]) =~ "fonts-inter", step["name"])
 
     # launch.js alone starts Chromium; settle.js, fonts.js and walk.js help the
-    # walks and start none. A walk that measures how the app is drawn launches
+    # walks, section_rows.js asks on dashboard_widths.js's pages, and none of
+    # them starts one. A walk that measures how the app is drawn launches
     # through measure.js, which requires launch.js itself.
     scripts = Path.wildcard("test/browser/*.js") -- ["test/browser/launch.js"]
-    helpers = for name <- ~w(settle fonts walk), do: "test/browser/#{name}.js"
+    helpers = for name <- ~w(settle fonts walk section_rows), do: "test/browser/#{name}.js"
     assert scripts -- helpers != []
 
     for script <- scripts do

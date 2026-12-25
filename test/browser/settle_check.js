@@ -58,6 +58,31 @@ const CLIENT = "<script>window.liveSocket = {};</script>";
     out.second = { answer: await settle(page, { settleMs: 10000 }) };
     out.second.landed = await page.evaluate(() => window.__secondLanded);
 
+    // A live page whose load the server starts late: its first answer draws a
+    // line, its second nothing, its third a load that lands 500 ms later.
+    // Nothing on the page is busy until then.
+    const asking = await browser.newPage();
+    await draw(
+      asking,
+      CONNECTED +
+        '<p id="line"></p></div>' +
+        "<script>" +
+        "let answers = 0; window.__asked = []; window.__askedLoadLanded = false;" +
+        "const line = document.getElementById('line');" +
+        "const load = () => { line.setAttribute('aria-busy', 'true');" +
+        "  setTimeout(() => { line.removeAttribute('aria-busy'); window.__askedLoadLanded = true; }, 500); };" +
+        "window.liveSocket = { main: { channel: { push: (event, payload) => {" +
+        "  window.__asked.push([event, payload]);" +
+        "  const heard = { receive: (status, done) => {" +
+        "    if (status !== 'ok') return heard;" +
+        "    setTimeout(() => { answers += 1; if (answers === 1) line.textContent = answers; if (answers === 3) load(); done(); }, 300);" +
+        "    return heard; } };" +
+        "  return heard; } } } };" +
+        "</script>"
+    );
+    out.asked = { answer: await settle(asking, { settleMs: 10000 }) };
+    Object.assign(out.asked, await asking.evaluate(() => ({ landed: window.__askedLoadLanded, first: window.__asked[0] })));
+
     // A page that never connects (an error page): not waited on.
     await draw(page, '<div data-phx-main><p aria-busy="true"></p></div>');
     started = Date.now();

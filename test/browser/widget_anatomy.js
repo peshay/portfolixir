@@ -2,14 +2,15 @@
 // ux-design-2026-11-25-sprint32/07 ② and 10 D; DESIGN.md → "The widget
 // anatomy and the one surface"), driven by
 // test/browser/widget_anatomy_test.exs, which boots the endpoint, seeds the
-// review seed and stores one dashboard holding every kind in every grid
-// size it takes, and passes its base URL and the dashboard's id.
+// review seed and stores dashboards that together hold every kind in every
+// grid size it takes, and passes its base URL and the dashboards' ids.
 //
 // At 1200 px (the wide grid), 834 px (an upright tablet or an unfolded
 // phone: the grid too since 2026-12-02, its dashboard wider than 720 px)
 // and 393 px (a phone held upright, the compact forms), in the page's own
 // Inter and in DejaVu Sans (fonts.js), every widget is measured for the
-// anatomy's three rules (board 07 ②, 1, 2 and 6):
+// anatomy's three rules (board 07 ②, 1, 2 and 6). Each dashboard is opened
+// once, in a window of its own, narrow, and the window widened:
 //
 // - its head: in the wide grid at the desk's width (a grid 900 px wide or
 //   more) one line — the title, its ⓘ, the period mark, the widget's
@@ -37,8 +38,9 @@
 // each widget's handle, × and size switch inside its own cell, its dashed
 // outline too.
 //
-// Mode "attack" checks the check: on the walked page it draws a head's
-// title over several lines in the wide grid and cut in the compact forms,
+// The attack checks the check: on the first dashboard, at 393 and at 1200 px,
+// it breaks each rule once, asks the rules and puts the page back. It draws a
+// head's title over several lines in the wide grid and cut in the compact forms,
 // another head's period mark on a line of its own (wide), a fourth
 // title too long for its tile and a list's body cut through a row (wide), a row's figure 400 px wide inside a 40 px box, a framed and filled
 // data note into a widget, a card border on one widget, a kind's headline at
@@ -46,25 +48,24 @@
 // widget without its hairline and with less room inside, a headline figure at
 // 31 px, a bar and a bar's fill hidden; each must be named.
 //
-// Prints one JSON object on stdout: {"ok": true, ...} or {"ok": false,
-// "error": "..."}; the exit status is 0 either way unless the browser
-// itself fails.
+// Prints one JSON object on stdout: {"errors": [...], "measured": {...},
+// "caught": {...}}: what breaks a rule, how much was measured at each width,
+// and what the rules named under the attack at each width.
 "use strict";
 
 const { launchChromium } = require("./launch");
 const { settle, visit, leave } = require("./settle");
 const { eachFont } = require("./fonts");
+const { resize, undone } = require("./walk");
 
-const { base_url: base, id, mode } = JSON.parse(process.argv[2]);
+const { base_url: base, ids } = JSON.parse(process.argv[2]);
 // With WIDGET_ANATOMY_SHOTS naming a directory, a walk also saves each
 // width's page, light and dark, and the edit mode at 1200 px.
 const shots = process.env.WIDGET_ANATOMY_SHOTS || null;
 const path = require("path");
-const WIDTHS = [
-  { width: 1200, height: 900 },
-  { width: 834, height: 1112 },
-  { width: 393, height: 852 }
-];
+const DESK = { width: 1200, height: 900 };
+const TABLET = { width: 834, height: 1112 };
+const PHONE = { width: 393, height: 852 };
 
 // The size in px of the headline figure each kind draws at each size: at S
 // 28, or 24 where a total or a date needs the room; from M up 34 where the
@@ -728,76 +729,89 @@ function breakEach(page, viewport) {
   }, viewport.width >= 1000);
 }
 
-async function walk(browser, viewport, errors, attack) {
-  const tag = viewport.width + " px";
-  const context = await browser.newContext({ viewport, locale: "de-DE" });
+// The page as it stands in both fonts: files what breaks a rule and answers
+// how much was measured.
+async function measured(page, viewport, errors) {
+  const [counts] = await eachFont(page, async (font) => {
+    const m = await measure(page);
+    check(viewport.width + " px " + font.name, viewport, m, errors);
+    return { widgets: m.widgets.length, bars: m.widgets.flatMap((w) => w.bars).length, headlines: m.widgets.flatMap((w) => w.headlines).length };
+  });
+  return counts;
+}
+
+async function shoot(page, id, viewport) {
+  for (const theme of ["light", "dark"]) {
+    await page.evaluate((t) => document.documentElement.setAttribute("data-theme", t), theme);
+    await page.screenshot({ path: path.join(shots, "anatomy-" + id + "-" + viewport.width + "-" + theme + ".png"), fullPage: true });
+  }
+  await page.evaluate(() => document.documentElement.setAttribute("data-theme", "light"));
+}
+
+// The edit mode on the grid: the controls inside each cell.
+async function edited(page, id, viewport, errors) {
+  check(viewport.width + " px edit", viewport, await measure(page), errors);
+  if (shots) await page.screenshot({ path: path.join(shots, "anatomy-" + id + "-" + viewport.width + "-edit.png"), fullPage: true });
+}
+
+// One dashboard at every width, its edit mode in the grid's; `attack` breaks
+// the rules on it as well.
+async function walk(browser, id, attack, answer) {
+  const context = await browser.newContext({ viewport: PHONE, locale: "de-DE" });
   const page = await context.newPage();
   await visit(page, base + "/dashboards/" + id + "?locale=de");
   await settle(page);
+  const counted = (answer.measured[id] = {});
+  const broken = async (viewport, breaks) => {
+    const caught = (answer.caught[viewport.width] ||= []);
+    await undone(page, () => breaks(caught));
+  };
 
-  if (attack) await breakEach(page, viewport);
-
-  const measured = await eachFont(page, async (font) => {
-    const m = await measure(page);
-    check(tag + " " + font.name, viewport, m, errors);
-    return { widgets: m.widgets.length, bars: m.widgets.flatMap((w) => w.bars).length, headlines: m.widgets.flatMap((w) => w.headlines).length };
-  });
-
-  if (shots && !attack) {
-    for (const theme of ["light", "dark"]) {
-      await page.evaluate((t) => document.documentElement.setAttribute("data-theme", t), theme);
-      await page.screenshot({ path: path.join(shots, "anatomy-" + id + "-" + viewport.width + "-" + theme + ".png"), fullPage: true });
+  for (const viewport of [PHONE, TABLET, DESK]) {
+    await resize(page, viewport);
+    counted[viewport.width] = await measured(page, viewport, answer.errors);
+    if (shots) await shoot(page, id, viewport);
+    if (attack && viewport !== TABLET) {
+      await broken(viewport, async (caught) => {
+        await breakEach(page, viewport);
+        await measured(page, viewport, caught);
+      });
     }
-    await page.evaluate(() => document.documentElement.setAttribute("data-theme", "light"));
   }
 
-  // The edit mode on the grid: the controls inside each cell.
-  const drawsGrid = await page.evaluate(
-    () => getComputedStyle(document.querySelector("#dashboard-grid")).gridTemplateColumns.split(" ").length === 12
-  );
-  if (drawsGrid) {
-    await page.click("[data-role='edit-start']");
-    await page.waitForSelector("[data-role='dashboard-grid'][data-editing='true'] [data-role='edit-handle']", {
-      state: "attached",
-      timeout: 10000
-    });
-    await settle(page);
-    if (attack) {
+  await page.click("[data-role='edit-start']");
+  await page.waitForSelector("[data-role='dashboard-grid'][data-editing='true'] [data-role='edit-handle']", {
+    state: "attached",
+    timeout: 10000
+  });
+  await settle(page);
+  await edited(page, id, DESK, answer.errors);
+  if (attack) {
+    await broken(DESK, async (caught) => {
       await page.evaluate(() => {
         const handle = document.querySelector("[data-role='edit-handle']");
         handle.style.position = "absolute";
         handle.style.top = "-20px";
       });
-    }
-    const m = await measure(page);
-    check(tag + " edit", viewport, m, errors);
-    if (shots && !attack) {
-      await page.screenshot({ path: path.join(shots, "anatomy-" + id + "-" + viewport.width + "-edit.png"), fullPage: true });
-    }
+      check(DESK.width + " px edit", DESK, await measure(page), caught);
+    });
   }
-
+  await resize(page, TABLET);
+  await edited(page, id, TABLET, answer.errors);
   await leave(context);
-  return measured[0];
 }
 
 (async () => {
   const browser = await launchChromium();
-  const errors = [];
-  const measured = {};
+  const answer = { errors: [], measured: {}, caught: {} };
   try {
-    for (const viewport of WIDTHS) {
-      const caught = [];
-      const count = await walk(browser, viewport, mode === "attack" ? caught : errors, mode === "attack");
-      measured[viewport.width] = mode === "attack" ? { caught } : count;
-    }
-    process.stdout.write(
-      JSON.stringify(errors.length === 0 ? { ok: true, measured } : { ok: false, error: errors.join("; ") }) + "\n"
-    );
+    await Promise.all(ids.map((id, i) => walk(browser, id, i === 0, answer)));
   } catch (error) {
-    process.stdout.write(JSON.stringify({ ok: false, error: String(error && error.message), before: errors }) + "\n");
+    answer.errors.push(String(error && error.message));
   } finally {
     await leave(browser);
   }
+  process.stdout.write(JSON.stringify(answer) + "\n");
 })().catch((error) => {
   process.stderr.write(String(error && error.stack) + "\n");
   process.exit(2);

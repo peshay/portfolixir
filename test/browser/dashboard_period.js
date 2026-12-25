@@ -42,7 +42,8 @@ function blockStorage() {
 }
 
 // Opens `path` as a fresh page (a new LiveView mount) and waits until it is
-// connected and its loads have landed.
+// connected and its loads have landed: a kept period the page asked for has been
+// answered by then, so one that is not to come shows its absence.
 async function open(page, path) {
   await visit(page, base + path);
   await settle(page);
@@ -123,14 +124,12 @@ async function pick(page, period) {
     await pick(page, "1y");
     await onPeriod(page, beta, "1y", "follows · 1Y");
     await open(page, alpha);
-    await page.waitForTimeout(750);
     await onPeriod(page, alpha, "1y", "follows · 1Y");
 
     // A link that names a period wins over the kept one.
     await pick(page, "1w");
     await onPeriod(page, alpha, "1w", "follows · 1W");
     await open(page, beta + "?period=ytd");
-    await page.waitForTimeout(750);
     await onPeriod(page, beta, "ytd", "follows · YTD");
     await leave(context);
 
@@ -177,7 +176,6 @@ async function pick(page, period) {
     await pick(page2, "3m");
     await onPeriod(page2, alpha, "3m", "follows · 3M");
     await open(page2, beta);
-    await page2.waitForTimeout(750);
     await onPeriod(page2, beta, "1y", "follows · 1Y");
     await leave(blocked);
 

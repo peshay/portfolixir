@@ -22,44 +22,29 @@ defmodule PortfolixirWeb.Browser.DashboardLinesTest do
   #
   # group: :dashboards -- the dashboard tests share the advisory lock that
   # counts the dashboards (`Portfolixir.LockTable`).
-  use PortfolixirWeb.ConnCase, async: false, group: :dashboards
+  use ExUnit.Case, async: false, group: :dashboards
 
-  import ExUnit.CaptureIO
+  import Portfolixir.DataCase, only: [setup_sandbox: 1]
 
-  alias Ecto.Adapters.SQL.Sandbox
+  import PortfolixirWeb.BrowserWalk,
+    only: [hold_sandbox!: 2, keep_derived!: 0, run!: 2, serve!: 0]
+
   alias Portfolixir.Actor
   alias Portfolixir.Catalog
   alias Portfolixir.Clock
   alias Portfolixir.Dashboards
   alias Portfolixir.Knowledge.Events
-  alias Portfolixir.Repo
+  alias PortfolixirWeb.ReviewSeedBoard
 
   @moduletag :browser
   @moduletag timeout: 600_000
 
   @script Path.expand("dashboard_lines.js", __DIR__)
-  @seed "priv/demo/finding_surfaces_seed.exs"
 
-  setup %{sandbox_owner: owner} do
-    # The seed and the walk hold the shared connection for longer than the
-    # sandbox's two-minute ownership timeout: a fresh owner with room for
-    # both replaces the case's.
-    Portfolixir.DataCase.stop_sandbox(owner)
-    long_owner = Sandbox.start_owner!(Repo, shared: true, ownership_timeout: 900_000)
-    on_exit(fn -> Portfolixir.DataCase.stop_sandbox(long_owner) end)
-
-    server =
-      PortfolixirWeb.TestListener.start!(
-        {Bandit,
-         plug: PortfolixirWeb.Endpoint,
-         scheme: :http,
-         ip: {127, 0, 0, 1},
-         port: 0,
-         startup_log: false}
-      )
-
-    {:ok, {_ip, port}} = ThousandIsland.listener_info(server)
-    seed!()
+  setup_all do
+    hold_sandbox!(setup_sandbox(%{async: false}), 600_000)
+    base_url = serve!()
+    ReviewSeedBoard.load_seed!()
     long_named_events!()
 
     {:ok, overview} = Dashboards.copy_template(Actor.owner_ui(), "overview", %{})
@@ -116,18 +101,17 @@ defmodule PortfolixirWeb.Browser.DashboardLinesTest do
           end)
       })
 
-    # "localhost", the endpoint's configured host, so the LiveView socket's
-    # origin check passes.
-    %{
-      base_url: "http://localhost:#{port}",
-      dashboards: %{
-        overview: overview.id,
-        pullbacks: pullbacks.id,
-        total: total.id,
-        medium: medium.id,
-        companions: companions.id
-      }
+    keep_derived!()
+
+    dashboards = %{
+      overview: overview.id,
+      pullbacks: pullbacks.id,
+      total: total.id,
+      medium: medium.id,
+      companions: companions.id
     }
+
+    %{found: run!(@script, %{base_url: base_url, dashboards: dashboards})}
   end
 
   # User story (ADR-0062's amendment of 2026-12-03, point 2; board 03 A):
@@ -190,15 +174,11 @@ defmodule PortfolixirWeb.Browser.DashboardLinesTest do
   #   every width (until the closing act the scope stood 4.2 px above the
   #   link in Inter, 5.2 px in DejaVu Sans).
   test "the tiles of a row share their title, figure, line and footer lines, and nothing is cut",
-       %{
-         base_url: base_url,
-         dashboards: dashboards
-       } do
-    result = run!(base_url, dashboards, "walk")
-    assert result["ok"] == true, result["error"] || inspect(result)
+       %{found: found} do
+    assert found["errors"] == []
 
     for key <- ~w(overview pullbacks total medium companions) do
-      measured = result["measured"][key]
+      measured = found["measured"][key]
       assert length(measured) == 8
       assert Enum.all?(measured, &(&1["tiles"] > 0 and &1["footers"] > 0))
     end
@@ -228,13 +208,7 @@ defmodule PortfolixirWeb.Browser.DashboardLinesTest do
   #   its rows made too tall for its list, named as leaving dates out; the
   #   scope's first part emptied again, its footers named as apart.
   test "the walk fails a footer and a title off their row's line, a list in an S and a cut text",
-       %{
-         base_url: base_url,
-         dashboards: dashboards
-       } do
-    result = run!(base_url, dashboards, "attack")
-    assert result["ok"] == true, inspect(result)
-
+       %{found: found} do
     for {key, words} <- [
           {"footer", "the footers of the tiles"},
           {"title", "the titles of the tiles"},
@@ -248,30 +222,14 @@ defmodule PortfolixirWeb.Browser.DashboardLinesTest do
           {"leftout", "leaves out"},
           {"baseline", "apart on one line"}
         ] do
-      caught = result["caught"][key]
+      caught = found["caught"][key]
       assert caught["errors"] != [], "#{key}: #{inspect(caught)}"
       assert Enum.any?(caught["errors"], &(&1 =~ words)), inspect(caught)
     end
 
-    name = result["caught"]["name"]
-    assert name["named"]["cut"] == true, "the name slot was not cut: #{inspect(name)}"
+    name = found["caught"]["name"]
+    assert name["shifted"], "the name slot was not cut: #{inspect(name)}"
     assert name["errors"] == [], inspect(name)
-  end
-
-  defp run!(base_url, dashboards, mode) do
-    {output, status} =
-      System.cmd(
-        "node",
-        [@script, Jason.encode!(%{base_url: base_url, mode: mode, dashboards: dashboards})],
-        stderr_to_stdout: true
-      )
-
-    assert status == 0, "the browser run failed:\n" <> output
-
-    output
-    |> String.split("\n", trim: true)
-    |> List.last()
-    |> Jason.decode!()
   end
 
   # The S34 closing act (correctness lens, finding 2): a security whose
@@ -295,17 +253,6 @@ defmodule PortfolixirWeb.Browser.DashboardLinesTest do
           source_quality: "primary",
           date: Date.add(today, day)
         })
-    end
-  end
-
-  defp seed! do
-    conflicts = Code.get_compiler_option(:ignore_module_conflict)
-    Code.put_compiler_option(:ignore_module_conflict, true)
-
-    try do
-      capture_io(fn -> Code.eval_file(@seed) end)
-    after
-      Code.put_compiler_option(:ignore_module_conflict, conflicts)
     end
   end
 end

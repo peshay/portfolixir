@@ -4,12 +4,12 @@
 // values on its bands“), driven in a real Chromium by
 // test/browser/stacked_parts_test.exs, which boots the endpoint on the
 // review seed, stores a dashboard with „Wertentwicklung nach Kategorien“
-// (performance XL) and passes the base URL, the case, the dashboard's id
-// and the signed locale cookie as JSON in the only argument. LiveViewTest
+// (performance XL) and passes the base URL, the dashboard's id and the
+// signed locale cookie as JSON in the only argument. LiveViewTest
 // applies no CSS, so where a value lands and how strong a band is drawn is
 // measured here.
 //
-// Cases:
+// Cases, each page opened once and its window narrowed, the phone's aside:
 // - `wealth`: Wealth's stack at „Kategorien“ (/portfolio?level=category),
 //   at 1200, 834, 760 and 390 px;
 // - `dashboard`: the XL tile on its dashboard, at 1200, 834 and 760 px.
@@ -31,25 +31,24 @@
 // `.chart-plot__value` or the older `.chart-axis-y`, so the check reads
 // the chart before the story as well as after it.
 //
-// Prints one JSON object on stdout: {"ok": true} or {"ok": false, "error":
-// "..."}; the exit status is 0 either way unless the browser itself fails.
+// Prints one JSON object on stdout: what breaks a rule, by case.
 "use strict";
 
 const { launchChromium } = require("./launch");
 const { settle, visit, leave } = require("./settle");
 const { eachFont } = require("./fonts");
+const { resize } = require("./walk");
 
 const args = JSON.parse(process.argv[2]);
 const base = args.base_url;
 
-const CASES = {
-  wealth: { path: "/portfolio?level=category", root: "#performance-figure-stack", opens: true, widths: [1200, 834, 760, 390] },
-  dashboard: {
-    path: "/dashboards/" + args.dashboard_id,
-    root: "[data-widget-kind='performance'] .stack-figure",
-    widths: [1200, 834, 760]
-  }
-};
+const WEALTH = { name: "wealth", path: "/portfolio?level=category", root: "#performance-figure-stack" };
+const TILE = { name: "dashboard", path: "/dashboards/" + args.dashboard_id, root: "[data-widget-kind='performance'] .stack-figure" };
+const PAGES = [
+  { ...WEALTH, opens: true, widths: [1200, 834, 760] },
+  { ...WEALTH, widths: [390] },
+  { ...TILE, widths: [1200, 834, 760] }
+];
 
 async function context(browser, width) {
   const host = new URL(base).hostname;
@@ -130,17 +129,22 @@ const LOOKS = [
   { name: "dark, amounts hidden", theme: "dark", privacy: "on" }
 ];
 
+function look(page, { theme, privacy }) {
+  return page.evaluate(({ theme, privacy }) => {
+    const html = document.documentElement;
+    html.setAttribute("data-theme", theme);
+    if (privacy) html.setAttribute("data-privacy", privacy);
+    else html.removeAttribute("data-privacy");
+    return new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+  }, { theme, privacy });
+}
+
 // The bands, their edges and their swatches in each look the page has.
 async function bands(page, root, label, errors) {
-  for (const look of LOOKS) {
-    await page.evaluate(({ theme, privacy }) => {
-      const html = document.documentElement;
-      html.setAttribute("data-theme", theme);
-      if (privacy) html.setAttribute("data-privacy", privacy);
-      return new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-    }, look);
+  for (const drawn of LOOKS) {
+    await look(page, drawn);
     const { bands: found } = await measure(page, root);
-    const tag = label + look.name + ": ";
+    const tag = label + drawn.name + ": ";
     if (found.length < 2) errors.push(tag + "fewer than two bands");
     for (const b of found) {
       if (Math.abs(b.opacity - 0.45) > 0.001) errors.push(tag + b.key + " drawn at " + b.opacity.toFixed(2) + ", not a wash of 0.45");
@@ -153,6 +157,7 @@ async function bands(page, root, label, errors) {
       if (b.swatchStrength !== 1) errors.push(tag + b.key + "'s swatch at " + b.swatchStrength + ", not in full colour");
     }
   }
+  await look(page, LOOKS[0]);
 }
 
 // The pointer on a band that opens its level: the wash is stronger there.
@@ -185,19 +190,19 @@ async function hover(page, root, label, errors) {
 
 async function run(browser, spec) {
   const errors = [];
+  const ctx = await context(browser, spec.widths[0]);
+  const page = await ctx.newPage();
+  await visit(page, base + spec.path);
+  await page.waitForSelector("[data-phx-main].phx-connected");
+  await settle(page);
+  await page.waitForSelector(spec.root + " path.stack-band", { timeout: 30000 });
   for (const width of spec.widths) {
-    const ctx = await context(browser, width);
-    const page = await ctx.newPage();
-    await visit(page, base + spec.path);
-    await page.waitForSelector("[data-phx-main].phx-connected");
-    await settle(page);
-    await page.waitForSelector(spec.root + " path.stack-band", { timeout: 30000 });
+    if (width !== spec.widths[0]) await resize(page, width);
     await page.locator(spec.root).first().scrollIntoViewIfNeeded();
     await eachFont(page, async (font) => {
       await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => resolve())));
       const m = await measure(page, spec.root);
-      const label = args.case + " " + width + " px in " + font.name + ": ";
-      console.error(label + JSON.stringify(m));
+      const label = width + " px in " + font.name + ": ";
       if (m.missing || !m.plot) {
         errors.push(label + "no stack drawn");
         return;
@@ -211,24 +216,28 @@ async function run(browser, spec) {
         if (v.family !== m.bodyFamily) errors.push(label + "„" + v.text + "“ in " + v.family);
       }
     });
-    const label = args.case + " " + width + " px, ";
-    if (spec.opens && width === 1200) await hover(page, spec.root, label, errors);
-    await bands(page, spec.root, label, errors);
-    await leave(ctx);
+    if (spec.opens && width === 1200) await hover(page, spec.root, width + " px, ", errors);
+    await bands(page, spec.root, width + " px, ", errors);
   }
-  if (errors.length > 0) throw new Error(errors.slice(0, 40).join("; "));
+  await leave(ctx);
+  return errors;
 }
 
 (async () => {
   const browser = await launchChromium();
+  const found = { wealth: [], dashboard: [] };
   try {
-    await run(browser, CASES[args.case]);
-    process.stdout.write(JSON.stringify({ ok: true }) + "\n");
-  } catch (error) {
-    process.stdout.write(JSON.stringify({ ok: false, error: String(error && error.message) }) + "\n");
+    await Promise.all(
+      PAGES.map((spec) =>
+        run(browser, spec)
+          .catch((error) => [String(error && error.message)])
+          .then((errors) => found[spec.name].push(...errors))
+      )
+    );
   } finally {
     await leave(browser);
   }
+  process.stdout.write(JSON.stringify(found) + "\n");
 })().catch((error) => {
   process.stderr.write(String(error && error.stack) + "\n");
   process.exit(2);

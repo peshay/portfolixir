@@ -7,8 +7,8 @@ defmodule PortfolixirWeb.DashboardSectionOneFormTest do
   # line of @sections.
   #
   # Elsewhere: how the rows are drawn, and that no head is dropped, is
-  # measured by test/browser/section_rows_test.exs and
-  # dashboard_widths_test.exs; the figures in the rows, with their routes,
+  # measured by test/browser/dashboard_widths_test.exs; the figures in the
+  # rows, with their routes,
   # are the sections' own files, dashboard_holdings_widgets_test.exs,
   # dashboard_allocation_widgets_test.exs, dashboard_snapshot_widgets_test.exs
   # and dashboard_risk_widgets_test.exs; the width class by the number of

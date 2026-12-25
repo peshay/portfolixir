@@ -3,10 +3,11 @@ defmodule PortfolixirWeb.Browser.DashboardEditTest do
   # ux-design-2026-11-21-idea-i56 03; Sprint 31 D6), in a real browser.
   # LiveViewTest renders the server's markup and runs no client script, so
   # the DashboardEdit hook (the drag on the wide grid, the focus kept on a
-  # handle, the arrow keys kept from scrolling) is read here: the test
-  # boots the endpoint on a free loopback port, seeds a synthetic world and
-  # one dashboard, drives Chromium through `dashboard_edit.js` with
-  # Playwright, and then reads the layout the save stored. The server half
+  # handle, the arrow keys kept from scrolling) is read here: the file
+  # boots the endpoint once on a free loopback port, seeds a synthetic world
+  # and a dashboard for each walk, and drives Chromium once through
+  # `dashboard_edit.js` with Playwright, the walks side by side. Each case
+  # reads what its walk found and the layout it stored. The server half
   # (every step, refusal, announcement and the one journal entry) is
   # test/portfolixir_web/live/dashboard_edit_test.exs.
   #
@@ -17,15 +18,19 @@ defmodule PortfolixirWeb.Browser.DashboardEditTest do
   #     mix test test/browser --only browser
   #
   # async: false -- the sandbox is shared, so the LiveView processes the
-  # browser's requests start read the world this test seeds. Synthetic data
+  # browser's requests start read the world this file seeds. Synthetic data
   # only, no external network: the browser talks to 127.0.0.1.
   #
   # group: :dashboards -- a create takes the advisory lock that counts the
   # dashboards (`Portfolixir.LockTable` row 30).
-  use PortfolixirWeb.ConnCase, async: false, group: :dashboards
+  use ExUnit.Case, async: false, group: :dashboards
+
+  import Portfolixir.DataCase, only: [setup_sandbox: 1]
 
   import Portfolixir.WorldFixtures,
     only: [base_world: 1, buy!: 3, create_security!: 1, deposit!: 3, put_quotes!: 2]
+
+  import PortfolixirWeb.BrowserWalk, only: [hold_sandbox!: 2, run!: 2, serve!: 0]
 
   alias Portfolixir.Actor
   alias Portfolixir.Clock
@@ -37,18 +42,9 @@ defmodule PortfolixirWeb.Browser.DashboardEditTest do
 
   @script Path.expand("dashboard_edit.js", __DIR__)
 
-  setup do
-    server =
-      PortfolixirWeb.TestListener.start!(
-        {Bandit,
-         plug: PortfolixirWeb.Endpoint,
-         scheme: :http,
-         ip: {127, 0, 0, 1},
-         port: 0,
-         startup_log: false}
-      )
-
-    {:ok, {_ip, port}} = ThousandIsland.listener_info(server)
+  setup_all do
+    hold_sandbox!(setup_sandbox(%{async: false}), 180_000)
+    base_url = serve!()
 
     # Invented names and figures: one deposit and one buy a year and a
     # half ago, a close then and today.
@@ -60,36 +56,60 @@ defmodule PortfolixirWeb.Browser.DashboardEditTest do
     buy!(world, security, quantity: "8", price: "100", date: start)
     put_quotes!(security, [{start, "100"}, {Date.add(today, -100), "110"}, {today, "121"}])
 
-    layout = [
-      %{"kind" => "performance", "size" => "L", "col" => 1, "row" => 1},
-      %{"kind" => "movers", "size" => "L", "col" => 7, "row" => 1},
-      %{"kind" => "crashes", "size" => "L", "col" => 1, "row" => 5}
-    ]
+    alpha =
+      dashboard!("Alpha", [
+        %{"kind" => "performance", "size" => "L", "col" => 1, "row" => 1},
+        %{"kind" => "movers", "size" => "L", "col" => 7, "row" => 1},
+        %{"kind" => "crashes", "size" => "L", "col" => 1, "row" => 5}
+      ])
 
+    classes =
+      dashboard!("Klassen", [
+        %{"kind" => "total_value", "size" => "S", "col" => 1, "row" => 1},
+        %{"kind" => "due", "size" => "S", "col" => 4, "row" => 1},
+        %{"kind" => "movers", "size" => "M", "col" => 7, "row" => 1},
+        %{"kind" => "snapshots", "size" => "S", "col" => 1, "row" => 3},
+        %{"kind" => "data_quality", "size" => "S", "col" => 4, "row" => 3},
+        %{"kind" => "crashes", "size" => "L", "col" => 7, "row" => 3}
+      ])
+
+    [bar | deleted] =
+      for name <- ~w(Leiste Zweites Drittes Viertes) do
+        dashboard!(name, [%{"kind" => "performance", "size" => "L", "col" => 1, "row" => 1}])
+      end
+
+    [second, third, attacked] = Enum.map(deleted, &path/1)
+    {:ok, overview} = Dashboards.copy_template(Actor.owner_ui(), "overview", %{})
+
+    walks = %{
+      edit: path(alpha),
+      tiles: path(overview),
+      bar: path(bar),
+      deletes: [
+        [second, "Zweites", 393, false],
+        [third, "Drittes", 1200, false],
+        [attacked, "Viertes", 393, true]
+      ],
+      classes: path(classes)
+    }
+
+    %{
+      found: run!(@script, %{base_url: base_url, walks: walks}),
+      alpha: alpha,
+      classes: classes,
+      bar: bar,
+      deleted: deleted
+    }
+  end
+
+  defp dashboard!(name, layout) do
     {:ok, dashboard} =
-      Dashboards.create_dashboard(Actor.owner_ui(), %{"name" => "Alpha", "layout" => layout})
+      Dashboards.create_dashboard(Actor.owner_ui(), %{"name" => name, "layout" => layout})
 
-    # "localhost", the endpoint's configured host, so the LiveView socket's
-    # origin check passes.
-    %{base_url: "http://localhost:#{port}", dashboard: dashboard}
+    dashboard
   end
 
-  defp run(base_url, args) do
-    {output, status} =
-      System.cmd("node", [@script, Jason.encode!(Map.put(args, :base_url, base_url))],
-        stderr_to_stdout: true
-      )
-
-    assert status == 0, "the browser run failed:\n" <> output
-
-    result =
-      output
-      |> String.split("\n", trim: true)
-      |> List.last()
-      |> Jason.decode!()
-
-    assert result == %{"ok" => true}, output
-  end
+  defp path(dashboard), do: "/dashboards/#{dashboard.id}"
 
   # User story (S32 closing act; board ux-design-2026-11-25-sprint32/01 ③;
   # EXPERIENCE.md's edit mode: "the widgets keep their content"):
@@ -111,10 +131,9 @@ defmodule PortfolixirWeb.Browser.DashboardEditTest do
   #   clear of the drawer, and Ctrl+Z on the add is said in the drawer's
   #   status, in view.
   test "the edit controls lie over the tiles, and „Gesamtwert“ at M keeps its figure", %{
-    base_url: base_url
+    found: found
   } do
-    {:ok, overview} = Dashboards.copy_template(Actor.owner_ui(), "overview", %{})
-    run(base_url, %{path: "/dashboards/#{overview.id}", mode: "tiles"})
+    assert found["tiles"]["broken"] == []
   end
 
   # User story (Sprint 34 E1, E2; #1567; board
@@ -143,29 +162,26 @@ defmodule PortfolixirWeb.Browser.DashboardEditTest do
   #   caught, and so is the first fix's rule (the error's line drawn only
   #   when it speaks), which moved „Dashboard löschen …“ down.
   test "the edit bar's name field and delete, and the dialog's focus", %{
-    base_url: base_url,
-    dashboard: dashboard
+    found: found,
+    bar: bar
   } do
-    path = "/dashboards/#{dashboard.id}"
-    assert %{"ok" => true} = run_json(base_url, %{path: path, mode: "bar"})
+    %{"broken" => broken, "caught" => caught} = found["bar"]
+    assert broken == []
 
-    assert %{"ok" => false, "broken" => broken} =
-             run_json(base_url, %{path: path, mode: "bar-attack"})
-
-    assert Enum.any?(broken, &(&1 =~ "393 px: the name field is"))
-    assert Enum.any?(broken, &(&1 =~ "393 px: dashboard-delete is"))
+    assert Enum.any?(caught, &(&1 =~ "393 px: the name field is"))
+    assert Enum.any?(caught, &(&1 =~ "393 px: dashboard-delete is"))
 
     assert Enum.any?(
-             broken,
+             caught,
              &(&1 =~ "1200 px, an empty name: a refused name moved dashboard-delete")
            )
 
     assert Enum.any?(
-             broken,
+             caught,
              &(&1 =~ "393 px, an empty name: a refused name moved dashboard-edit-done")
            )
 
-    assert Dashboards.get_dashboard(dashboard.id)
+    assert Dashboards.get_dashboard(bar.id)
   end
 
   # User story (the S34 closing act, accessibility lens, finding 6;
@@ -185,37 +201,20 @@ defmodule PortfolixirWeb.Browser.DashboardEditTest do
   #   bar's title.
   # - The walk's attack, the title and its switcher hidden, is caught: the
   #   focus is on neither.
-  test "the page a keyboard delete opens says so and holds the focus", %{base_url: base_url} do
-    [second, third, fourth] =
-      for name <- ~w(Zweites Drittes Viertes) do
-        {:ok, dashboard} =
-          Dashboards.create_dashboard(Actor.owner_ui(), %{
-            "name" => name,
-            "layout" => [%{"kind" => "performance", "size" => "L", "col" => 1, "row" => 1}]
-          })
+  test "the page a keyboard delete opens says so and holds the focus", %{
+    found: found,
+    deleted: deleted
+  } do
+    %{"broken" => broken, "caught" => caught} = found["deletes"]
+    assert broken == []
 
-        dashboard
-      end
+    assert for(dashboard <- deleted, do: Dashboards.get_dashboard(dashboard.id)) == [
+             nil,
+             nil,
+             nil
+           ]
 
-    assert %{"ok" => true} =
-             run_json(base_url, %{
-               mode: "delete",
-               deletes: [
-                 ["/dashboards/#{second.id}", "Zweites", 393],
-                 ["/dashboards/#{third.id}", "Drittes", 1200]
-               ]
-             })
-
-    assert Dashboards.get_dashboard(second.id) == nil
-    assert Dashboards.get_dashboard(third.id) == nil
-
-    assert %{"ok" => false, "broken" => broken} =
-             run_json(base_url, %{
-               mode: "delete-attack",
-               deletes: [["/dashboards/#{fourth.id}", "Viertes", 393]]
-             })
-
-    assert Enum.any?(broken, &(&1 =~ "393 px: the focus is on BODY"))
+    assert Enum.any?(caught, &(&1 =~ "393 px: the focus is on BODY"))
   end
 
   # User story (ADR-0062 §7 as amended on 2026-12-08, point 3; the Sprint
@@ -254,26 +253,8 @@ defmodule PortfolixirWeb.Browser.DashboardEditTest do
   #   so is the size's `order` stripped at the click: the size M that
   #   reordered the tiles, at both widths.
   test "the narrow classes offer the size switch and ↑ ↓, and the size changes the tile in place",
-       %{base_url: base_url} do
-    layout = [
-      %{"kind" => "total_value", "size" => "S", "col" => 1, "row" => 1},
-      %{"kind" => "due", "size" => "S", "col" => 4, "row" => 1},
-      %{"kind" => "movers", "size" => "M", "col" => 7, "row" => 1},
-      %{"kind" => "snapshots", "size" => "S", "col" => 1, "row" => 3},
-      %{"kind" => "data_quality", "size" => "S", "col" => 4, "row" => 3},
-      %{"kind" => "crashes", "size" => "L", "col" => 7, "row" => 3}
-    ]
-
-    [walked, attacked] =
-      for name <- ~w(Klassen Angriff) do
-        {:ok, dashboard} =
-          Dashboards.create_dashboard(Actor.owner_ui(), %{"name" => name, "layout" => layout})
-
-        dashboard
-      end
-
-    result = run_json(base_url, %{path: "/dashboards/#{walked.id}", mode: "classes"})
-    assert result["ok"] == true, inspect(result)
+       %{found: %{"classes" => result}, classes: classes} do
+    assert result["broken"] == []
 
     for width <- ~w(700 393) do
       assert %{"tiles" => 6, "offered" => 5, "shown" => 5, "targets" => 13} =
@@ -293,7 +274,7 @@ defmodule PortfolixirWeb.Browser.DashboardEditTest do
     assert result["measured"]["393"]["columns"] == 1
     assert result["order"] == ~w(due total_value movers snapshots crashes data_quality)
 
-    stored = Dashboards.get_dashboard(walked.id)
+    stored = Dashboards.get_dashboard(classes.id)
 
     assert stored.layout
            |> Enum.sort_by(&{&1["row"], &1["col"]})
@@ -301,41 +282,30 @@ defmodule PortfolixirWeb.Browser.DashboardEditTest do
 
     assert %{"size" => "L"} = Enum.find(stored.layout, &(&1["kind"] == "total_value"))
 
-    attack = run_json(base_url, %{path: "/dashboards/#{attacked.id}", mode: "classes-attack"})
-    assert attack["ok"] == false, inspect(attack)
+    caught = result["caught"]
 
     for width <- ~w(700 393) do
       assert Enum.any?(
-               attack["broken"],
+               caught,
                &(&1 =~ "#{width} px: the size M on „Total value“ reordered the tiles")
              ),
-             "#{width}: #{inspect(attack["broken"])}"
+             "#{width}: #{inspect(caught)}"
     end
 
     for width <- ~w(700 393), kind <- ~w(total_value due movers snapshots) do
       assert Enum.any?(
-               attack["broken"],
+               caught,
                &(&1 =~ "#{width} px: #{kind} " and &1 =~ "shows no size switch")
              ),
-             "#{width} #{kind}: #{inspect(attack["broken"])}"
+             "#{width} #{kind}: #{inspect(caught)}"
     end
 
     assert Enum.any?(
-             attack["broken"],
+             caught,
              &(&1 =~ "data_quality S: its size M is 30 × 30 px, under 44")
            )
 
-    assert Enum.any?(attack["broken"], &(&1 =~ "„Total value“ has no size L to press"))
-  end
-
-  defp run_json(base_url, args) do
-    {output, status} =
-      System.cmd("node", [@script, Jason.encode!(Map.put(args, :base_url, base_url))],
-        stderr_to_stdout: true
-      )
-
-    assert status == 0, "the browser run failed:\n" <> output
-    output |> String.split("\n", trim: true) |> List.last() |> Jason.decode!()
+    assert Enum.any?(caught, &(&1 =~ "„Total value“ has no size L to press"))
   end
 
   # User story (ADR-0062 §7, board 03):
@@ -365,28 +335,13 @@ defmodule PortfolixirWeb.Browser.DashboardEditTest do
   # - At 820 px (the unfolded phone): the 12-column grid with its handles;
   #   a size makes the tile narrower, and a drag places the widget.
   test "the edit mode moves by keyboard and by drag, says each step, and saves once", %{
-    base_url: base_url,
-    dashboard: dashboard
+    found: found,
+    alpha: alpha
   } do
-    {output, status} =
-      System.cmd(
-        "node",
-        [@script, Jason.encode!(%{base_url: base_url, path: "/dashboards/#{dashboard.id}"})],
-        stderr_to_stdout: true
-      )
+    assert found["edit"]["broken"] == []
 
-    assert status == 0, "the browser run failed:\n" <> output
-
-    result =
-      output
-      |> String.split("\n", trim: true)
-      |> List.last()
-      |> Jason.decode!()
-
-    assert result == %{"ok" => true}, output
-
-    stored = Dashboards.get_dashboard(dashboard.id)
-    assert stored.lock_version == dashboard.lock_version + 1
+    stored = Dashboards.get_dashboard(alpha.id)
+    assert stored.lock_version == alpha.lock_version + 1
 
     assert [
              %{"kind" => "performance", "col" => 1, "row" => 1},
@@ -397,6 +352,8 @@ defmodule PortfolixirWeb.Browser.DashboardEditTest do
     assert movers_row > 5
 
     assert [%{operation: :create}, %{operation: :update}] =
-             Journal.list_entries(resource_type: "dashboard") |> Enum.sort_by(& &1.id)
+             [resource_type: "dashboard", resource_id: to_string(alpha.id)]
+             |> Journal.list_entries()
+             |> Enum.sort_by(& &1.id)
   end
 end

@@ -12003,7 +12003,7 @@ section reads, by the code the screen draws it with.
 - **Measured**: every kind in every size it takes, „Zeile“ included, by the
   anatomy walk (test/browser/widget_anatomy_test.exs, split across
   dashboards at the layout's 40 items); each starter against its tab by
-  its own walk (`holdings_starter_test.exs` and the others).
+  one walk (`wealth_starters_test.exs`).
 
 ## Amendment 2026-12-03 — One content per size, a row's shared lines, left out and never cut, a dashboard renamed and deleted *(Sprint 34 G1, G2, C1 to C5, E1, E2 and D1, FR-60, idea I63, #1567; ADR-0062's amendment of 2026-12-03, points 1 to 5; boards 02, 03 A, 04 and 05 of `mockups/ux-design-2026-12-03-sprint33-i63/` and board 01 A of `mockups/ux-design-2026-12-03-sprint34/`; plan D-1, D-6)*
 
@@ -13503,28 +13503,28 @@ Tax widgets add four links. The whole list is that amendment's.*
   before; its attacks set „Tops und Flops“' halves, „Bitcoin-Zyklus“'
   bands, „Gesamtwert“'s parts and „Allokation und Drift“'s bars beside
   one another at 834 px.
-- **`test/browser/section_rows.js`** (`section_rows_test.exs`; the S41
-  closing act, design critic): mode „colours“, on the four section
+- **`test/browser/section_rows.js`** (asked by `dashboard_widths.js` on the
+  pages it opens; the S41 closing act, design critic): „colours“, on the four section
   starters, „Wertentwicklung“ at both levels (the section and the full
   size) and the flat worklist, every row-form cell with a sign class has
   at 393 px the colour it has at 1200 px; its attack draws the rows in
-  the text colour and sees it named. Mode „words“: at 393 px in Inter
+  the text colour and sees it named. „Words“: at 393 px in Inter
   and DejaVu Sans no word of a row's name lies on two lines (a break
   after a hyphen or a slash is one between parts); its attack squeezes
-  the names to 48 px and sees a broken word named. Mode „seams“: at
+  the names to 48 px and sees a broken word named. „Seams“: at
   393 px no cell of a row or of its strip of controls draws a shadow or
   sticks; its attack draws a line left of every lead and sees it
-  named. Mode „category“: the flat worklist as a table at 700 and
+  named. „Category“: the flat worklist as a table at 700 and
   834 px in both fonts, every swatch on its name's first line, and at
   834 px a name of one or two words up to 16 characters on one line; its attack
   sets the swatch on a line of its own and squeezes the column, and sees
-  both named. Mode „focus“: every full size „Überblick“ offers, eleven,
+  both named. „Focus“: every full size „Überblick“ offers, eleven,
   opened from its address at 1200 and 393 px, has the focus on its
   „Verkleinern“ once its reads landed; its attack takes the focus away
-  and sees it named. Mode „agent_mark“: at 390 and 393 px in both fonts
+  and sees it named. „Agent_mark“: at 390 and 393 px in both fonts
   the agent's mark („· Agent“, `.author-mark`, one piece with its space)
   stands on the line of the word before it; its attack sets it on a line
-  of its own and sees it named. Mode „lines“: „Bitcoin-Zyklus“'
+  of its own and sees it named. „Lines“: „Bitcoin-Zyklus“'
   security link in the accent and underlined at 1200 and 393 px, and
   „Allokation“'s switch starting under its title at 393 px; its attack
   takes the underline and sets the switch at the right, and sees both

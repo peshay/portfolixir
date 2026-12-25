@@ -15,16 +15,14 @@
 // - `FONTS`: the page's own font (`stack: null`, Inter, the first family of
 //   the page's `--font-sans`), then DejaVu Sans, Linux's default sans and
 //   the widest of the common ones, which stands in for every fallback.
-// - `useFont(page, font, scope)` draws the page in `font`: the page's own,
+// - `useFont(page, font)` draws the page in `font`: the page's own,
 //   or `--font-sans` forced to the font's stack. A measure forces layout, so
 //   nothing is waited for. On a page's first call it checks the fonts and
 //   throws, naming what is wrong, unless the page's own font is the first
 //   of `FONTS`, the page loaded it from its own /fonts/ (`ownFont`), and
 //   every other font is installed.
-// - `eachFont(page, measure, scope)` runs `measure(font)` in each font and
-//   leaves the page in its own; answers the results in `FONTS`' order.
-//   `scope` (selectors) draws only those elements' parents in the font
-//   (`useFont`), the sweep's way to stay fast.
+// - `eachFont(page, measure)` runs `measure(font)` in each font and leaves the
+//   page in its own; answers the results in `FONTS`' order.
 // - `fontsHere(page, names)` answers {missing, own}: which of `names` are
 //   not installed, and the first family of the page's `--font-sans` (the
 //   attack case checks the check with a family no machine has).
@@ -147,21 +145,13 @@ async function checkFonts(page) {
   }
 }
 
-// `scope`, when given, names the elements to draw in `font` instead of the
-// whole page: each one's parent, so the bar and what stands beside it (a
-// heading in a flex row) take the font, and the page around them does not.
-// Restyling the whole page in another font at every width of the sweep
-// made the walk of every page 2.8 times as slow; a bar's parent is
-// restyled in a fraction of that. A bar whose width depends on text
-// further out than its parent is measured in its page's font there.
-async function useFont(page, font, scope = null) {
+async function useFont(page, font) {
   if (!checked.has(page)) {
     await checkFonts(page);
     checked.add(page);
   }
   await page.evaluate(
-    ({ id, stack, scope }) => {
-      document.querySelectorAll("[data-walk-font]").forEach((e) => e.removeAttribute("data-walk-font"));
+    ({ id, stack }) => {
       let style = document.getElementById(id);
       if (stack === null) {
         if (style) style.remove();
@@ -172,32 +162,17 @@ async function useFont(page, font, scope = null) {
         style.id = id;
         document.head.appendChild(style);
       }
-      if (scope === null) {
-        style.textContent = ":root, :root[data-theme] { --font-sans: " + stack + " !important; }";
-        return;
-      }
-      // A parent drawn in the page's sans takes the font itself, so what
-      // inherits from it follows; one in another family (the mono) keeps it.
-      const sans = getComputedStyle(document.body).fontFamily;
-      for (const selector of scope) {
-        const bar = document.querySelector(selector);
-        if (!bar) continue;
-        const target = bar.parentElement || bar;
-        target.setAttribute("data-walk-font", getComputedStyle(target).fontFamily === sans ? "sans" : "other");
-      }
-      style.textContent =
-        "[data-walk-font] { --font-sans: " + stack + " !important; } " +
-        "[data-walk-font='sans'] { font-family: var(--font-sans) !important; }";
+      style.textContent = ":root, :root[data-theme] { --font-sans: " + stack + " !important; }";
     },
-    { id: STYLE_ID, stack: font.stack, scope }
+    { id: STYLE_ID, stack: font.stack }
   );
 }
 
-async function eachFont(page, measure, scope = null) {
+async function eachFont(page, measure) {
   const results = [];
   try {
     for (const font of FONTS) {
-      await useFont(page, font, scope);
+      await useFont(page, font);
       results.push(await measure(font));
     }
   } finally {

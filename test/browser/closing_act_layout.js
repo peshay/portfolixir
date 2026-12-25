@@ -12,6 +12,7 @@
 const { launchChromium } = require("./launch");
 const { settle, visit, leave } = require("./settle");
 const { eachFont } = require("./fonts");
+const { resize } = require("./walk");
 
 const args = JSON.parse(process.argv[2]);
 const base = args.base_url;
@@ -358,24 +359,24 @@ async function stackBarEdge(browser) {
 // has a step to show.
 async function stackBarSwitch(browser) {
   const errors = [];
+  const widths = [1200, 1100, 1024, 900, 390];
   const host = new URL(base).hostname;
   for (const locale of ["en", "de"]) {
-    for (const width of [1200, 1100, 1024, 900, 390]) {
-      const context = await browser.newContext({ viewport: { width, height: 900 } });
-      await context.addCookies([
-        { name: "portfolixir_locale", value: args.locales[locale], domain: host, path: "/" }
-      ]);
-      const page = await context.newPage();
-      // Per font (fonts.js), each level's measure.
-      const seenIn = {};
-      for (const [level, path] of Object.entries(args.paths)) {
-        await ready(page, path);
-        await page.waitForSelector("[data-role='stack-level']");
-        if (level !== "total") await page.waitForSelector("#stack-legend tbody tr");
-        await settle(page);
-        await nextFrame(page);
+    const context = await browser.newContext({ viewport: { width: widths[0], height: 900 } });
+    await context.addCookies([
+      { name: "portfolixir_locale", value: args.locales[locale], domain: host, path: "/" }
+    ]);
+    const page = await context.newPage();
+    // Per width and font (fonts.js), each level's measure.
+    const seen = {};
+    for (const [level, path] of Object.entries(args.paths)) {
+      await ready(page, path);
+      await page.waitForSelector("[data-role='stack-level']");
+      if (level !== "total") await page.waitForSelector("#stack-legend tbody tr");
+      await settle(page);
+      for (const width of widths) {
+        await resize(page, width);
         await eachFont(page, async (font) => {
-          const seen = (seenIn[font.name] = seenIn[font.name] || {});
           const m = await page.evaluate(() => {
             const left = (selector) => document.querySelector(selector).getBoundingClientRect().left;
             const bar = left("[data-role='stack-bar']");
@@ -386,28 +387,22 @@ async function stackBarSwitch(browser) {
               crumbs: document.querySelectorAll("[data-role='stack-crumbs']").length
             };
           });
-          seen[level] = m;
-          const label = locale + " at " + width + " px in " + font.name + ", " + level + ": ";
+          const at = locale + " at " + width + " px in " + font.name;
+          (seen[at] ||= {})[level] = m;
           if (Math.abs(m.label) > 1) {
-            errors.push(label + "the level's label starts " + m.label + " px from the bar's left edge");
+            errors.push(at + ", " + level + ": the level's label starts " + m.label + " px from the bar's left edge");
           }
-          if (level === "total" && m.crumbs !== 0) {
-            errors.push(label + "an empty breadcrumb is rendered");
-          }
+          if (level === "total" && m.crumbs !== 0) errors.push(at + ", " + level + ": an empty breadcrumb is rendered");
         });
       }
-      for (const [font, seen] of Object.entries(seenIn)) {
-        const { total, category } = seen;
-        if (!total.column && !category.column && Math.abs(total.control - category.control) > 1) {
-          errors.push(
-            locale + " at " + width + " px in " + font + ": the level's control moves from " + total.control +
-              " to " + category.control + " px"
-          );
-        }
-      }
-      console.error(locale + " at " + width + " px: " + JSON.stringify(seenIn));
-      await leave(context);
     }
+    for (const [at, { total, category }] of Object.entries(seen)) {
+      if (!total.column && !category.column && Math.abs(total.control - category.control) > 1) {
+        errors.push(at + ": the level's control moves from " + total.control + " to " + category.control + " px");
+      }
+    }
+    console.error(JSON.stringify(seen));
+    await leave(context);
   }
   if (errors.length > 0) throw new Error(errors.join("; "));
 }

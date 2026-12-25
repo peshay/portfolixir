@@ -360,8 +360,8 @@ ships Inter (`priv/static/fonts/`), and a walk fails unless the page loaded
 it from there; DejaVu Sans must be installed on the machine: on Debian or
 Ubuntu, `apt-get install fonts-dejavu-core`, as CI's `browser` job does. The tag is excluded by
 default (`test/test_helper.exs`), so `mix test`, `mix coveralls` and CI's
-`test` job skip it; CI's `browser` job runs only it, as two jobs side by side
-that take half of the files each. Run all of it locally with:
+`test` job skip it; CI's `browser` job runs only it, as three jobs side by side
+that take a third of the files each. Run all of it locally with:
 
 ```bash
 mix test test/browser --only browser

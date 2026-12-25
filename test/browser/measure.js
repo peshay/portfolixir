@@ -16,17 +16,21 @@
 //   runs.
 // - `style(page, question, label, selector, wanted)` compares computed values;
 //   a wanted one may be a design token ("var(--color-accent)").
-// - `survey(walks)` starts the browser, runs each walk on one page and prints
-//   one JSON object: the findings per question, all empty when everything
-//   holds, and how many rows each question measured.
+// - `survey(walks, after)` starts the browser, runs `walks` in three windows
+//   side by side and then each of `after` in turn, and prints one JSON object:
+//   the findings per question, all empty when everything holds, and how many
+//   rows each question measured. A walk that changes what others read, or reads
+//   what they met, belongs into `after`.
 "use strict";
 
 const { launchChromium } = require("./launch");
 const { settle, visit, leave } = require("./settle");
+const { sideBySide } = require("./walk");
 
 const PHONE = 390;
 const DESKTOP = 1200;
 const HEIGHT = 844;
+const WINDOWS = 3;
 
 // In the page: what a measurement asks of an element.
 function helpers() {
@@ -120,21 +124,27 @@ function measuring(questions) {
     }, { selector, wanted });
   }
 
-  async function survey(walks) {
+  async function survey(walks, after) {
     const browser = await launchChromium();
     try {
-      const ctx = await browser.newContext({ viewport: { width: DESKTOP, height: HEIGHT } });
-      const domain = new URL(args.base_url).hostname;
-      await ctx.addCookies([{ name: "portfolixir_locale", value: args.locale, domain, path: "/" }]);
-      await ctx.addInitScript(helpers);
-      const page = await ctx.newPage();
-      for (const walk of walks) {
+      const run = async (page, walk) => {
         try {
           await walk(page);
         } catch (error) {
           for (const question of questions) found[question].push(walk.name + " broke off: " + said(error));
         }
-      }
+      };
+      const pages = [];
+      await sideBySide(WINDOWS, [...walks], async (each) => {
+        const ctx = await browser.newContext({ viewport: { width: DESKTOP, height: HEIGHT } });
+        const domain = new URL(args.base_url).hostname;
+        await ctx.addCookies([{ name: "portfolixir_locale", value: args.locale, domain, path: "/" }]);
+        await ctx.addInitScript(helpers);
+        const page = await ctx.newPage();
+        await each((walk) => run(page, walk));
+        pages.push(page);
+      });
+      for (const walk of after) await run(pages[0], walk);
       process.stdout.write(JSON.stringify(found) + "\n");
     } finally {
       await leave(browser);
@@ -147,8 +157,8 @@ function measuring(questions) {
     resize,
     row,
     style,
-    survey: (walks) =>
-      survey(walks).catch((error) => {
+    survey: (walks, after = []) =>
+      survey(walks, after).catch((error) => {
         process.stderr.write(String(error && error.stack) + "\n");
         process.exit(2);
       })

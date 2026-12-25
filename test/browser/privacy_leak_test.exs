@@ -40,6 +40,7 @@ defmodule PortfolixirWeb.Browser.PrivacyLeakTest do
 
   alias Ecto.Adapters.SQL.Sandbox
   alias Portfolixir.Actor
+  alias Portfolixir.Buckets
   alias Portfolixir.Catalog.Security
   alias Portfolixir.Classifications.Classification
   alias Portfolixir.Ledger.Transaction
@@ -128,6 +129,7 @@ defmodule PortfolixirWeb.Browser.PrivacyLeakTest do
     # rated source, so the walk reads its tabs filled.
     news!()
     # --- S28 N7 end ---
+    PortfolixirWeb.BrowserWalk.keep_derived!()
     # "localhost", the endpoint's configured host, so the LiveView socket's
     # origin check passes.
     %{base_url: "http://localhost:#{port}"}
@@ -395,16 +397,19 @@ defmodule PortfolixirWeb.Browser.PrivacyLeakTest do
   # bar since FR-57 (Sprint 28 S4): its lines at „Kategorien“, from which
   # the walker follows its levels and one filter too.
   # The Max window's value line opens at zero (`zero_start!/0`, the S6 lens
-  # of the Sprint 28 closing act).
-  defp extra_addresses("/portfolio"),
-    do: [
+  # of the Sprint 28 closing act). The chart of a chosen view keeps the view in
+  # the addresses it links.
+  defp extra_addresses("/portfolio") do
+    [
       "/portfolio?level=category",
       "/portfolio?level=total",
       "/portfolio?level=category&scale=ttwror",
       # --- Sprint 28 S6 lens begin ---
       "/portfolio?level=total&period=max"
       # --- Sprint 28 S6 lens end ---
+      | for(view <- Buckets.list_views(), do: "/portfolio?level=category&view=#{view.id}")
     ]
+  end
 
   defp extra_addresses(_path), do: []
 

@@ -625,8 +625,7 @@ async function mouse(browser) {
 (async () => {
   const browser = await launchChromium();
   try {
-    await thumb(browser);
-    await mouse(browser);
+    await Promise.all([thumb(browser), mouse(browser)]);
     process.stdout.write(JSON.stringify(found) + "\n");
   } finally {
     await leave(browser);

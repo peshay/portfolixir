@@ -6,7 +6,7 @@
 // template „Überblick“ and of the theme „Rücksetzer“ (and, since G2, a
 // third with „Gesamtwert“ at M and L; since C3 a fourth with the new M's;
 // since C4 a fifth with the M's that draw companions), and passes the base
-// URL, the mode and the dashboards' ids as JSON in the only argument.
+// URL and the dashboards' ids as JSON in the only argument.
 //
 // On the grid (a dashboard 720 px wide or more) each 7rem unit row carries
 // the tracks title, figure, line, companions, rest and foot, and a tile is
@@ -34,35 +34,33 @@
 //   unless it stands in a name slot (`cuts`, below).
 //
 // „Zeile“ items (`data-size='row'`) are no subgrid and are left out.
-// Widgets below the fold load their bodies when they scroll into view, so
-// the page is walked down before it is measured.
 //
 // - since the S34 closing act: a name in an S's or an M's line or
 //   companions stands on one line (`nameLines`); the texts on one line of
 //   a footer share their baseline within 1 px (`footBaselines`, at every
 //   width); „Fällig“ M leaves none of its dates out (`dueRows`).
 //
-// mode "walk" measures and fails naming every row that breaks a rule;
-// mode "attack" is the walk's own check: it shifts one tile's footer down
-// by 6 px and one tile's title by 6 px, puts a list into an S, draws an
-// M's figure 200 px taller and lays an empty box over an M (on the
-// dashboard of M's), moves „Kennzahlen“ M's last companion across the
-// tile's bottom edge, cuts an
-// S's line at its edge and with an ellipsis, cuts a name slot with an
-// ellipsis, and answers what the rules named.
+// Each dashboard is opened once, in one of three windows side by side. As it
+// stands at 1200 px it first answers the walk's own check (`ATTACKS`): one
+// rule broken on the page, the rules asked, the page put back. One tile's
+// footer drawn 6 px lower and one tile's title too, a list in an S, an M's
+// figure 200 px taller, an empty box laid over an M, „Kennzahlen“ M's last
+// companion moved across the tile's bottom edge, an S's line cut at its edge
+// and with an ellipsis, a name slot cut with an ellipsis, and those of the
+// S34 closing act. Then it is measured at every width in both fonts.
 //
-// Prints one JSON object on stdout: {"ok": true, "measured": {...}} or
-// {"ok": false, "error": "..."}; the exit status is 0 either way unless the
-// browser itself fails.
+// Prints one JSON object on stdout: {"errors": [...], "measured": {...},
+// "caught": {...}}: what breaks a rule, what each dashboard drew, and what the
+// rules named under each attack.
 "use strict";
 
 const { launchChromium } = require("./launch");
 const { settle, visit, leave } = require("./settle");
 const { eachFont } = require("./fonts");
+const { resize, undone, sideBySide } = require("./walk");
 
 const args = JSON.parse(process.argv[2]);
 const base = args.base_url;
-const mode = args.mode || "walk";
 const dashboards = args.dashboards;
 
 // The wide grid's windows: the desk, and the narrower grid of an upright
@@ -88,32 +86,6 @@ async function open(page, path) {
   await visit(page, base + path + (path.includes("?") ? "&" : "?") + "locale=de");
   const state = await settle(page);
   check(state.connected && state.settled, path + " did not settle: " + JSON.stringify(state));
-}
-
-// Walks the page down, so every widget below the fold has drawn its body,
-// then back to its top, and waits until nothing is busy.
-async function walkDown(page) {
-  const height = await page.evaluate(() => document.documentElement.scrollHeight);
-  const step = Math.round(page.viewportSize().height / 2);
-  for (let y = 0; y < height; y += step) {
-    await page.evaluate((top) => window.scrollTo(0, top), y);
-    await page.waitForTimeout(150);
-  }
-  await page.evaluate(() => window.scrollTo(0, 0));
-  const state = await settle(page);
-  check(state.connected && state.settled, "the page did not settle after the walk down: " + JSON.stringify(state));
-}
-
-async function resize(page, size) {
-  await page.setViewportSize(size);
-  await page.waitForFunction(
-    () =>
-      document
-        .getAnimations()
-        .every((a) => a.playState !== "running" || a.effect.getTiming().iterations === Infinity),
-    null,
-    { timeout: 5000, polling: 50 }
-  );
 }
 
 // Each grid tile: its kind, size, first and last unit row, its height, and
@@ -450,254 +422,224 @@ function rules(m, at, desk) {
   return errors;
 }
 
-async function walk(browser) {
+// One dashboard at every width in both fonts: what breaks a rule, and what was
+// measured.
+async function measured(page, key) {
   const errors = [];
-  const measured = {};
-  const context = await browser.newContext({ viewport: SIZES[0] });
-  const page = await context.newPage();
-  for (const [key, id] of Object.entries(dashboards)) {
-    await open(page, "/dashboards/" + id);
-    await walkDown(page);
-    measured[key] = [];
-    for (const size of SIZES) {
-      await resize(page, size);
-      const results = await eachFont(page, async (font) => {
-        const m = await measure(page);
-        const cut = await cuts(page);
-        const cover = await covered(page);
-        const at = key + " at " + size.width + " x " + size.height + " (" + font.name + ")";
-        const lines = size.grid ? rules(m, at, size.width === SIZES[0].width) : [];
-        const names = size.grid ? cutRules(await nameLines(page), at) : [];
-        const feet = cutRules(await footBaselines(page), at);
-        const due = size.grid ? cutRules(await dueRows(page), at) : [];
-        return { at, m, errors: [...lines, ...cutRules(cut, at), ...cutRules(cover, at), ...names, ...feet, ...due] };
+  const rows = [];
+  for (const size of SIZES) {
+    await resize(page, size);
+    const results = await eachFont(page, async (font) => {
+      const m = await measure(page);
+      const cut = await cuts(page);
+      const cover = await covered(page);
+      const at = key + " at " + size.width + " x " + size.height + " (" + font.name + ")";
+      const lines = size.grid ? rules(m, at, size.width === SIZES[0].width) : [];
+      const names = size.grid ? cutRules(await nameLines(page), at) : [];
+      const feet = cutRules(await footBaselines(page), at);
+      const due = size.grid ? cutRules(await dueRows(page), at) : [];
+      return { at, m, errors: [...lines, ...cutRules(cut, at), ...cutRules(cover, at), ...names, ...feet, ...due] };
+    });
+    for (const r of results) {
+      errors.push(...r.errors);
+      rows.push({
+        at: r.at,
+        tiles: r.m.tiles.length,
+        figures: r.m.tiles.filter((t) => t.figure !== null).length,
+        lines: r.m.tiles.filter((t) => t.line !== null).length,
+        footers: r.m.tiles.filter((t) => t.footer !== null).length
       });
-      for (const r of results) {
-        errors.push(...r.errors);
-        measured[key].push({
-          at: r.at,
-          tiles: r.m.tiles.length,
-          figures: r.m.tiles.filter((t) => t.figure !== null).length,
-          lines: r.m.tiles.filter((t) => t.line !== null).length,
-          footers: r.m.tiles.filter((t) => t.footer !== null).length
-        });
-      }
     }
-    await resize(page, SIZES[0]);
   }
-  await leave(context);
-  return { errors, measured };
+  return { errors, rows };
 }
 
-// The walk's own check: one tile's footer and one tile's title shifted by
-// 6 px, each seen named.
-async function attack(browser) {
-  const caught = {};
-  const context = await browser.newContext({ viewport: SIZES[0] });
-  const page = await context.newPage();
-  await open(page, "/dashboards/" + dashboards.overview);
-  await walkDown(page);
-  const at = "attack at 1200 x 900";
-  for (const [key, selector] of [
-    ["footer", ":scope > .widget__foot"],
-    ["title", ":scope > .widget__head h2"],
-    ["list", null]
-  ]) {
-    if (selector === null) {
-      // A list put into an S's body.
-      const shifted = await page.evaluate(() => {
-        const tile = document.querySelector("[data-role='dashboard-grid'] > .dashboard-widget[data-size='S']");
+// The walk's own check. By dashboard and name: `break` runs in the page on the
+// tile `tile` selects there (with `css`), breaks one rule and answers the id
+// of the tile it broke, null for none in particular; `ask` is the measure that
+// has to name it.
+const GRID = "[data-role='dashboard-grid'] > ";
+const asked = {
+  rules: async (page, at) => rules(await measure(page), at, true),
+  cuts: async (page, at) => cutRules(await cuts(page), at),
+  covered: async (page, at) => cutRules(await covered(page), at),
+  nameLines: async (page, at) => cutRules(await nameLines(page), at),
+  dueRows: async (page, at) => cutRules(await dueRows(page), at),
+  footBaselines: async (page, at) => cutRules(await footBaselines(page), at)
+};
+// Puts a part of a tile that shares its row with another, so there is a line
+// to break, 6 px lower.
+function lower({ css }) {
+  const tiles = [...document.querySelectorAll("[data-role='dashboard-grid'] > .dashboard-widget:not([data-size='row'])")];
+  const tile = tiles.find((t) => tiles.some((o) => o !== t && o.dataset.row === t.dataset.row && o.dataset.size === t.dataset.size));
+  tile.querySelector(css).style.cssText += "position: relative !important; top: 6px !important;";
+  return tile.id;
+}
+// Cuts an S's line: 3rem of it on one line, and what `css` adds.
+function cutLine({ tile, css }) {
+  const el = document.querySelector(tile);
+  el.querySelector("[data-slot='line']").style.cssText += css;
+  return el.id;
+}
+const CUT = "white-space: nowrap !important; overflow: hidden !important; width: 3rem !important; display: block !important;";
+const ELLIPSIS = CUT + "text-overflow: ellipsis !important;";
+const S = GRID + ".dashboard-widget[data-size='S']";
+const M = GRID + ".dashboard-widget[data-size='M']";
+const DUE = GRID + ".dashboard-widget[data-widget-kind='due'][data-size='M']";
+const ATTACKS = {
+  overview: {
+    footer: { ask: "rules", css: ":scope > .widget__foot", break: lower },
+    title: { ask: "rules", css: ":scope > .widget__head h2", break: lower },
+    // A list put into an S's body.
+    list: {
+      ask: "rules",
+      tile: S,
+      break: ({ tile }) => {
+        const el = document.querySelector(tile);
         const list = document.createElement("ul");
-        list.id = "walk-attack-list";
         list.innerHTML = "<li>one</li><li>two</li>";
-        tile.querySelector("[data-slot='figure']").after(list);
-        return tile.id;
-      });
-      const m = await measure(page);
-      caught[key] = { shifted, errors: rules(m, at, true).filter((e) => e.includes(shifted)) };
-      await page.evaluate(() => document.getElementById("walk-attack-list").remove());
-      continue;
+        el.querySelector("[data-slot='figure']").after(list);
+        return el.id;
+      }
+    },
+    // Sprint 34 G2: a text cut outside a name slot, at its edge and with an
+    // ellipsis, each named; a name slot cut with an ellipsis is left alone.
+    cut: { ask: "cuts", tile: S, css: CUT, break: cutLine },
+    ellipsis: { ask: "cuts", tile: S, css: ELLIPSIS, break: cutLine },
+    name: {
+      ask: "cuts",
+      css: ELLIPSIS,
+      break: ({ css }) => {
+        const el = [...document.querySelectorAll("[data-role='dashboard-grid'] [data-name-slot]")].find((n) => n.getClientRects().length > 0 && n.checkVisibility());
+        el.style.cssText += css;
+        return el.scrollWidth > el.clientWidth + 1 ? el.closest(".dashboard-widget").id : null;
+      }
     }
-    const shifted = await page.evaluate((selector) => {
-      const tiles = [...document.querySelectorAll("[data-role='dashboard-grid'] > .dashboard-widget:not([data-size='row'])")];
-      // A tile that shares its row with another, so there is a line to
-      // break.
-      const tile = tiles.find((t) => tiles.some((o) => o !== t && o.dataset.row === t.dataset.row && o.dataset.size === t.dataset.size));
-      const el = tile.querySelector(selector);
-      el.setAttribute("data-walk-attack", "");
-      const style = document.createElement("style");
-      style.id = "walk-attack";
-      style.textContent = "[data-walk-attack] { position: relative !important; top: 6px !important; }";
-      document.head.appendChild(style);
-      return tile.id;
-    }, selector);
-    const m = await measure(page);
-    caught[key] = { shifted, errors: rules(m, at, true).filter((e) => e.includes(shifted)) };
-    await page.evaluate(() => {
-      document.querySelectorAll("[data-walk-attack]").forEach((e) => e.removeAttribute("data-walk-attack"));
-      document.getElementById("walk-attack").remove();
+  },
+  medium: {
+    // Sprint 34 C3: an empty box drawn over an M's body, as the empty wide
+    // form was: the links under it are named as covered.
+    covered: {
+      ask: "covered",
+      tile: M,
+      break: ({ tile }) => {
+        const el = document.querySelector(tile);
+        const lid = document.createElement("div");
+        lid.style.cssText = "position: absolute; inset: 0; z-index: 5;";
+        el.style.position = "relative";
+        el.appendChild(lid);
+        return el.id;
+      }
+    },
+    // Sprint 34 C3: an M's figure drawn 200 px taller, so its row grows.
+    tall: {
+      ask: "rules",
+      tile: M,
+      break: ({ tile }) => {
+        const el = document.querySelector(tile);
+        el.querySelector("[data-slot='figure']").style.paddingBottom = "200px";
+        return el.id;
+      }
+    },
+    // The S34 closing act: a name slot in „Fällig“ M's line let wrap, and its
+    // rows made too tall for its list, which then leaves dates out.
+    wrap: {
+      ask: "nameLines",
+      tile: DUE,
+      break: ({ tile }) => {
+        const el = document.querySelector(tile);
+        const slot = el.querySelector("[data-slot='line'] [data-name-slot]");
+        slot.style.cssText += "display: inline !important; white-space: normal !important; overflow: visible !important;";
+        slot.textContent = "A very long security name that cannot stand on the line of its tile at all";
+        return el.id;
+      }
+    },
+    leftout: {
+      ask: "dueRows",
+      tile: DUE,
+      break: ({ tile }) => {
+        const el = document.querySelector(tile);
+        for (const li of el.querySelectorAll(".widget-due > li")) li.style.cssText += "padding-block: 40px !important;";
+        return el.id;
+      }
+    }
+  },
+  companions: {
+    // Sprint 34 C4 (#1358: „Kennzahlen“ M cut its TTWROR and IRR at the tile's
+    // bottom): its last companion's figure stands across the tile's bottom
+    // edge, its layout unchanged.
+    bottom: {
+      ask: "cuts",
+      tile: GRID + ".dashboard-widget[data-widget-kind='wealth_key_figures'][data-size='M']",
+      break: ({ tile }) => {
+        const el = document.querySelector(tile);
+        const dd = [...el.querySelectorAll("[data-slot='companions'] dd")].pop();
+        const r = dd.getBoundingClientRect();
+        dd.style.position = "relative";
+        dd.style.top = el.getBoundingClientRect().bottom - r.top - r.height / 2 + "px";
+        return el.id;
+      }
+    }
+  },
+  total: {
+    // The S34 closing act: the scope's first part emptied again. Sprint 41 F4:
+    // „Gesamtwert“'s foot lost its „In Vermögen →“, so its scope stands alone;
+    // a link to a form shares the line where a kind keeps one („Ziele
+    // bearbeiten →“), and the attack draws one beside the scope it empties.
+    baseline: {
+      ask: "footBaselines",
+      tile: GRID + ".dashboard-widget > .widget__foot",
+      break: ({ tile }) => {
+        const foot = document.querySelector(tile);
+        const link = document.createElement("a");
+        link.href = "#";
+        link.textContent = "Ziele bearbeiten →";
+        foot.appendChild(link);
+        const style = document.createElement("style");
+        style.textContent = '.widget__foot > [data-role="widget-scope"]::before { content: "" !important; }';
+        document.head.appendChild(style);
+        return foot.parentElement.id;
+      }
+    }
+  }
+};
+
+// What the rules name of the tile each of the dashboard's attacks broke.
+async function attacked(page, key) {
+  const caught = {};
+  for (const [name, { ask, break: broken, ...where }] of Object.entries(ATTACKS[key] || {})) {
+    caught[name] = await undone(page, async () => {
+      const shifted = await page.evaluate(broken, where);
+      const errors = await asked[ask](page, "attack at 1200 x 900");
+      return { shifted, errors: errors.filter((e) => e.includes(shifted)) };
     });
   }
-  // Sprint 34 G2: a text cut outside a name slot, at its edge and with an
-  // ellipsis, each seen named; a name slot cut with an ellipsis, seen left
-  // alone.
-  const CUT = "white-space: nowrap !important; overflow: hidden !important; width: 3rem !important; display: block !important;";
-  for (const [key, ellipsis] of [
-    ["cut", false],
-    ["ellipsis", true]
-  ]) {
-    const shifted = await page.evaluate(
-      ([css, ellipsis]) => {
-        const tile = document.querySelector("[data-role='dashboard-grid'] > .dashboard-widget[data-size='S']");
-        const line = tile.querySelector("[data-slot='line']");
-        line.setAttribute("data-walk-attack", "");
-        line.style.cssText += css + (ellipsis ? "text-overflow: ellipsis !important;" : "");
-        return tile.id;
-      },
-      [CUT, ellipsis]
-    );
-    const found = cutRules(await cuts(page), at);
-    caught[key] = { shifted, errors: found.filter((e) => e.includes(shifted)) };
-    await page.evaluate(() => {
-      const el = document.querySelector("[data-walk-attack]");
-      el.removeAttribute("data-walk-attack");
-      el.removeAttribute("style");
-    });
-  }
-  // Sprint 34 C3: an empty box drawn over an M's body, as the empty wide
-  // form was: the links under it are named as covered.
-  await open(page, "/dashboards/" + dashboards.medium);
-  await walkDown(page);
-  {
-    const shifted = await page.evaluate(() => {
-      const tile = document.querySelector("[data-role='dashboard-grid'] > .dashboard-widget[data-size='M']");
-      const lid = document.createElement("div");
-      lid.id = "walk-attack-lid";
-      lid.style.cssText = "position: absolute; inset: 0; z-index: 5;";
-      tile.style.position = "relative";
-      tile.appendChild(lid);
-      return tile.id;
-    });
-    const found = cutRules(await covered(page), at);
-    caught.covered = { shifted, errors: found.filter((e) => e.includes(shifted)) };
-    await page.evaluate(() => document.getElementById("walk-attack-lid").remove());
-  }
-  // Sprint 34 C3: an M's figure drawn 200 px taller, so its row grows: the
-  // M is named as taller than its two units.
-  await open(page, "/dashboards/" + dashboards.medium);
-  await walkDown(page);
-  {
-    const shifted = await page.evaluate(() => {
-      const tile = document.querySelector("[data-role='dashboard-grid'] > .dashboard-widget[data-size='M']");
-      tile.querySelector("[data-slot='figure']").style.paddingBottom = "200px";
-      return tile.id;
-    });
-    const m = await measure(page);
-    caught.tall = { shifted, errors: rules(m, at, true).filter((e) => e.includes(shifted)) };
-    await page.evaluate(() => {
-      document.querySelector("[data-role='dashboard-grid'] > .dashboard-widget[data-size='M'] [data-slot='figure']").style.paddingBottom = "";
-    });
-  }
-  // Sprint 34 C4 (#1358: „Kennzahlen“ M cut its TTWROR and IRR at the
-  // tile's bottom): its last companion's figure moved so it stands across
-  // the tile's bottom edge, its layout unchanged: named as cut.
-  await open(page, "/dashboards/" + dashboards.companions);
-  await walkDown(page);
-  {
-    const shifted = await page.evaluate(() => {
-      const tile = document.querySelector(
-        "[data-role='dashboard-grid'] > .dashboard-widget[data-widget-kind='wealth_key_figures'][data-size='M']"
-      );
-      const dd = [...tile.querySelectorAll("[data-slot='companions'] dd")].pop();
-      const t = tile.getBoundingClientRect();
-      const r = dd.getBoundingClientRect();
-      dd.style.position = "relative";
-      dd.style.top = t.bottom - r.top - r.height / 2 + "px";
-      return tile.id;
-    });
-    const found = cutRules(await cuts(page), at);
-    caught.bottom = { shifted, errors: found.filter((e) => e.includes(shifted)) };
-  }
-  // The S34 closing act: a name slot in „Fällig“ M's line let wrap
-  // (named as wrapping), the scope's first part emptied again (its
-  // footer's texts named as apart), and „Fällig“ M's rows made too tall
-  // for its list (named as leaving dates out).
-  await open(page, "/dashboards/" + dashboards.medium);
-  await walkDown(page);
-  {
-    const shifted = await page.evaluate(() => {
-      const tile = document.querySelector("[data-role='dashboard-grid'] > .dashboard-widget[data-widget-kind='due'][data-size='M']");
-      const el = tile.querySelector("[data-slot='line'] [data-name-slot]");
-      el.style.cssText += "display: inline !important; white-space: normal !important; overflow: visible !important;";
-      el.textContent = "A very long security name that cannot stand on the line of its tile at all";
-      return tile.id;
-    });
-    caught.wrap = { shifted, errors: cutRules(await nameLines(page), at).filter((e) => e.includes(shifted)) };
-  }
-  await open(page, "/dashboards/" + dashboards.medium);
-  await walkDown(page);
-  {
-    const shifted = await page.evaluate(() => {
-      const style = document.createElement("style");
-      style.textContent = ".widget-due > li { padding-block: 40px !important; }";
-      document.head.appendChild(style);
-      return document.querySelector("[data-role='dashboard-grid'] > .dashboard-widget[data-widget-kind='due'][data-size='M']").id;
-    });
-    caught.leftout = { shifted, errors: cutRules(await dueRows(page), at).filter((e) => e.includes(shifted)) };
-  }
-  await open(page, "/dashboards/" + dashboards.total);
-  await walkDown(page);
-  {
-    await page.evaluate(() => {
-      // Sprint 41 F4: „Gesamtwert“'s foot lost its „In Vermögen →“, so its
-      // scope stands alone; a link to a form shares the line where a kind
-      // keeps one („Ziele bearbeiten →“), and the attack draws one beside
-      // the scope it empties.
-      const foot = document.querySelector("[data-role='dashboard-grid'] > .dashboard-widget > .widget__foot");
-      const link = document.createElement("a");
-      link.href = "#";
-      link.textContent = "Ziele bearbeiten →";
-      foot.appendChild(link);
-      const style = document.createElement("style");
-      style.textContent = '.widget__foot > [data-role="widget-scope"]::before { content: "" !important; }';
-      document.head.appendChild(style);
-    });
-    caught.baseline = { errors: cutRules(await footBaselines(page), at) };
-  }
-  await open(page, "/dashboards/" + dashboards.overview);
-  await walkDown(page);
-  const named = await page.evaluate((css) => {
-    const el = [...document.querySelectorAll("[data-role='dashboard-grid'] [data-name-slot]")].find((n) => n.getClientRects().length > 0 && n.checkVisibility());
-    if (!el) return null;
-    el.setAttribute("data-walk-attack", "");
-    el.style.cssText += css + "text-overflow: ellipsis !important;";
-    return { tile: el.closest(".dashboard-widget").id, text: el.textContent.trim(), cut: el.scrollWidth > el.clientWidth + 1 };
-  }, CUT);
-  const found = named ? cutRules(await cuts(page), at) : [];
-  caught.name = { named, errors: named ? found.filter((e) => e.includes(named.tile)) : [] };
-  await leave(context);
   return caught;
 }
 
 (async () => {
   const browser = await launchChromium();
+  const answer = { errors: [], measured: {}, caught: {} };
   try {
-    if (mode === "attack") {
-      const caught = await attack(browser);
-      process.stdout.write(JSON.stringify({ ok: true, caught }) + "\n");
-    } else {
-      const { errors, measured } = await walk(browser);
-      if (errors.length > 0) {
-        process.stdout.write(JSON.stringify({ ok: false, error: errors.join("\n"), measured }) + "\n");
-      } else {
-        process.stdout.write(JSON.stringify({ ok: true, measured }) + "\n");
-      }
-    }
+    await sideBySide(3, Object.keys(dashboards), async (each) => {
+      const context = await browser.newContext({ viewport: SIZES[0] });
+      const page = await context.newPage();
+      await each(async (key) => {
+        await resize(page, SIZES[0]);
+        await open(page, "/dashboards/" + dashboards[key]);
+        Object.assign(answer.caught, await attacked(page, key));
+        const { errors, rows } = await measured(page, key);
+        answer.errors.push(...errors);
+        answer.measured[key] = rows;
+      });
+      await leave(context);
+    });
   } catch (error) {
-    process.stdout.write(JSON.stringify({ ok: false, error: String(error && error.message) }) + "\n");
+    answer.errors.push(String(error && error.message));
   } finally {
     await leave(browser);
   }
+  process.stdout.write(JSON.stringify(answer) + "\n");
 })().catch((error) => {
   process.stderr.write(String(error && error.stack) + "\n");
   process.exit(2);

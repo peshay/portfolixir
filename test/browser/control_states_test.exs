@@ -17,7 +17,9 @@ defmodule PortfolixirWeb.Browser.ControlStatesTest do
 
   import Portfolixir.DataCase, only: [setup_sandbox: 1]
   import Portfolixir.StoredRows, only: [store_past_changeset!: 1]
-  import PortfolixirWeb.BrowserWalk, only: [hold_sandbox!: 2, locales: 0, run!: 2, serve!: 0]
+
+  import PortfolixirWeb.BrowserWalk,
+    only: [hold_sandbox!: 2, keep_derived!: 0, locales: 0, run!: 2, serve!: 0]
 
   alias Portfolixir.Actor
   alias Portfolixir.Buckets
@@ -37,6 +39,7 @@ defmodule PortfolixirWeb.Browser.ControlStatesTest do
     hold_sandbox!(setup_sandbox(%{async: false}), 180_000)
     base_url = serve!()
     ReviewSeedBoard.load_seed!()
+    keep_derived!()
 
     %{found: run!(@script, %{base_url: base_url, locales: locales(), ids: accounts!()})}
   end

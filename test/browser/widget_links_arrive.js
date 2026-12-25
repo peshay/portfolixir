@@ -53,13 +53,15 @@
 // A link not found on its dashboard fails too: a registered link nobody can
 // follow is a stale excuse.
 //
-// `mode: "attack"` is the walk's own check (the story workflow's rules 5
-// and 13): on the arrived page it closes the disclosure again, removes the
+// The two widths are walked side by side, each in a window of its own.
+//
+// `victims` is the walk's own check (the story workflow's rules 5 and 13): on
+// the page a victim's link arrived at it closes the disclosure again, removes the
 // form, makes it transparent, draws it in its ground's colour, clips it
 // away, pushes it under the top bar and under the tab bar, pushes the
 // label under the top bar (scroll-margin-top back to the bar's height
-// alone), takes the focus away, and strips a link from its dashboard, each
-// on a freshly loaded page, and answers what the walk named for each;
+// alone), takes the focus away, and strips a link from its dashboard, takes
+// each back before the next, and answers what the walk named for each;
 // since lens 3 F2 also a `filter: opacity(0)` and a transparent mask on
 // the form or the heading, an opaque overlay with `pointer-events: none`
 // over the page and over the field alone, an opaque `::after` over the
@@ -79,6 +81,7 @@
 const { launchChromium } = require("./launch");
 const { settle, visit, follow, leave } = require("./settle");
 const { FONTS, checkFonts } = require("./fonts");
+const { undone } = require("./walk");
 
 const args = JSON.parse(process.argv[2]);
 const base = args.base_url;
@@ -510,12 +513,19 @@ async function inkProblems(page, scratch, inks) {
 // for the walk's report.
 const inkSeen = [];
 
-// Follows the link from its dashboard and answers what the walk names.
-async function followLink(page, link, { strip = false, twin = false } = {}) {
-  await open(page, link.dashboard);
+// The link on the dashboard the page shows: {href} and what the walk names of
+// it.
+async function onDashboard(page, link, { strip = false, twin = false } = {}) {
   const { href, problem } = await findLink(page, link, strip, twin);
-  if (problem) return { arrived: null, problems: [problem] };
-  if (href === null) return { arrived: null, problems: [`„${link.name}“ is not found on its dashboard ${link.dashboard}`] };
+  if (problem) return { href: null, problems: [problem] };
+  return { href, problems: href === null ? [`„${link.name}“ is not found on its dashboard ${link.dashboard}`] : [] };
+}
+
+// Follows the link from its dashboard and answers what the walk names.
+async function followLink(page, link) {
+  await open(page, link.dashboard);
+  const { href, problems } = await onDashboard(page, link);
+  if (href === null) return { arrived: null, problems };
   const before = page.url();
   try {
     await follow(page, () =>
@@ -533,14 +543,15 @@ async function followLink(page, link, { strip = false, twin = false } = {}) {
   return { href, ...(await arrive(page, { ...link, href })) };
 }
 
-// The arrived page once its loads have landed and its arrival has run
-// (the layout's phx:focus-into-view waits for the next task).
+// The arrived page once its loads have landed and its arrival has run (the
+// layout's phx:focus-into-view does so in a timer of its own, set before the
+// one waited for here, so it has run by then).
 async function arrive(page, link) {
   const state = await settle(page);
   if (!state.connected || !state.settled) {
     return { arrived: page.url(), problems: [`${page.url()} did not settle (${state.pending.join(", ")})`] };
   }
-  await page.waitForTimeout(150);
+  await page.evaluate(() => new Promise((done) => setTimeout(done, 0)));
   const read = await readPage(page, link);
   return { arrived: page.url(), problems: read.problems, font: read.font };
 }
@@ -552,6 +563,16 @@ async function readPage(page, link) {
   return read;
 }
 let scratchPage = null;
+
+// Runs `attack` on the arrived page and answers what the walk names, and what
+// it still names once the attack is taken back, so none leans on the one before.
+async function attacked(page, link, attack) {
+  const { problems } = await undone(page, async () => {
+    await page.evaluate(attack.run, link.target);
+    return readPage(page, link);
+  });
+  return { problems, left: (await page.evaluate(measure, link)).problems };
+}
 
 // The attacks, each applied to the arrived page; `form` says which apply
 // to a form's field, `heading` which to a heading, `wide` which run at
@@ -808,97 +829,84 @@ const ATTACKS = [
   }
 ];
 
-async function walk(page) {
+// Every link at one width, in each font.
+async function walk(page, size) {
   const followed = {};
   const failures = [];
-  const fonts = {};
-  for (const size of WIDTHS) {
-    await page.setViewportSize({ width: size.width, height: size.height });
-    for (const font of FONTS) {
-      const key = `${size.name}/${font.name}`;
-      followed[key] = 0;
-      await useFont(page, font);
-      for (const link of args.links) {
-        const answer = await followLink(page, link);
-        if (answer.arrived !== null) followed[key] += 1;
-        if (answer.font && answer.font !== font.name) {
-          answer.problems.push(`the page was drawn in ${answer.font}, not in ${font.name}`);
-        }
-        fonts[key] = answer.font || fonts[key];
-        if (answer.problems.length > 0) {
-          failures.push({ link: link.name, kind: link.kind, width: size.name, font: font.name, arrived: answer.arrived, problems: answer.problems });
-        }
+  for (const font of FONTS) {
+    const key = `${size.name}/${font.name}`;
+    followed[key] = 0;
+    await useFont(page, font);
+    for (const link of args.links) {
+      const answer = await followLink(page, link);
+      if (answer.arrived !== null) followed[key] += 1;
+      if (answer.font && answer.font !== font.name) {
+        answer.problems.push(`the page was drawn in ${answer.font}, not in ${font.name}`);
+      }
+      if (answer.problems.length > 0) {
+        failures.push({ link: link.name, kind: link.kind, width: size.name, font: font.name, arrived: answer.arrived, problems: answer.problems });
       }
     }
   }
   await useFont(page, FONTS[0]);
-  return { followed, failures, fonts };
+  return { followed, failures };
 }
 
-async function attack(page) {
+// The victims at one width, each link followed once and attacked where it
+// arrived.
+async function attack(page, size) {
   const attacks = [];
-  for (const size of WIDTHS) {
-    await page.setViewportSize({ width: size.width, height: size.height });
-    for (const link of args.links) {
-      // At 1200 px only what the width changes: the bars. What hides an
-      // element hides it at any width, so it is tried once, at 393 px.
-      const mine = ATTACKS.filter(
-        (one) =>
-          (link.form ? one.form : one.heading) &&
-          (size.width < 600 ? true : one.wide) &&
-          (!link.attacks || link.attacks.includes(one.name))
-      );
-      if (mine.length === 0) continue;
-      const baseline = await followLink(page, link);
-      attacks.push({ attack: "none", link: link.name, width: size.name, problems: baseline.problems });
-      if (baseline.problems.length > 0) continue;
-      const held = { ...link, href: baseline.href };
-      for (const one of mine) {
-        // A fresh arrival at the same address for each attack (the one
-        // arrived at, not where an attack left the page). The same address
-        // straight again is a reload, which brings the last document's
-        // scroll back, at times after the page focused its form: the final
-        // gate run of 2026-12-19 failed so on „unfocused“, the label left
-        // under the bar where „label under the top bar“ had put it. A blank
-        // page between makes the arrival a new entry with nothing to
-        // restore, as a link followed is.
-        await visit(page, "about:blank");
-        await visit(page, baseline.arrived);
-        const fresh = await arrive(page, held);
-        if (fresh.problems.length > 0) {
-          attacks.push({ attack: one.name, link: link.name, width: size.name, problems: ["the reload did not arrive: " + fresh.problems.join("; ")] });
-          continue;
-        }
-        await page.evaluate(one.run, link.target);
-        await page.waitForTimeout(50);
-        const read = await readPage(page, held);
-        attacks.push({ attack: one.name, link: link.name, width: size.name, problems: read.problems });
+  for (const link of args.victims) {
+    // At 1200 px only what the width changes: the bars. What hides an
+    // element hides it at any width, so it is tried once, at 393 px.
+    const mine = ATTACKS.filter(
+      (one) =>
+        (link.form ? one.form : one.heading) &&
+        (size.width < 600 ? true : one.wide) &&
+        (!link.attacks || link.attacks.includes(one.name))
+    );
+    if (mine.length === 0) continue;
+    const named = (attack, problems) => attacks.push({ attack, link: link.name, width: size.name, problems });
+    const baseline = await followLink(page, link);
+    named("none", baseline.problems);
+    if (baseline.problems.length > 0) continue;
+    for (const one of mine) {
+      const { problems, left } = await attacked(page, { ...link, href: baseline.href }, one);
+      named(one.name, problems);
+      if (left.length > 0) {
+        named("none", [`„${one.name}“ was not taken back: ` + left.join("; ")]);
+        break;
       }
     }
-    const stripped = await followLink(page, args.links[0], { strip: true });
-    attacks.push({ attack: "stale", link: args.links[0].name, width: size.name, problems: stripped.problems });
-    if (size.width < 600) {
-      const twinned = await followLink(page, args.links[0], { twin: true });
-      attacks.push({ attack: "twin link", link: args.links[0].name, width: size.name, problems: twinned.problems });
-    }
   }
-  return { attacks };
+  const [link] = args.victims;
+  await open(page, link.dashboard);
+  if (size.width < 600) {
+    attacks.push({ attack: "twin link", link: link.name, width: size.name, problems: (await onDashboard(page, link, { twin: true })).problems });
+  }
+  attacks.push({ attack: "stale", link: link.name, width: size.name, problems: (await onDashboard(page, link, { strip: true })).problems });
+  return attacks;
+}
+
+// One width in a window of its own.
+async function atWidth(browser, size) {
+  const context = await browser.newContext({ viewport: { width: size.width, height: size.height } });
+  await context.addInitScript(fontInit, FONT_KEY);
+  const page = await context.newPage();
+  await open(page, args.links[0].dashboard);
+  await checkFonts(page);
+  const walked = await walk(page, size);
+  const attacks = args.victims ? await attack(page, size) : [];
+  await leave(context);
+  return { ...walked, attacks };
 }
 
 (async () => {
   const started = Date.now();
   const browser = await launchChromium();
   try {
-    const context = await browser.newContext();
-    await context.addInitScript(fontInit, FONT_KEY);
-    const page = await context.newPage();
-    scratchPage = await context.newPage();
-    await page.bringToFront();
-    await page.setViewportSize({ width: WIDTHS[0].width, height: WIDTHS[0].height });
-    await open(page, args.links[0].dashboard);
-    await checkFonts(page);
-    const result = args.mode === "attack" ? await attack(page) : await walk(page);
-    await leave(context);
+    scratchPage = await (await browser.newContext()).newPage();
+    const walked = await Promise.all(WIDTHS.map((size) => atWidth(browser, size)));
     // The faintest ink an arrival showed, by what it was (a field, a label,
     // a heading's text).
     const faintest = {};
@@ -906,7 +914,16 @@ async function attack(page) {
       const kind = one.name.startsWith("its label") ? "label" : one.name.endsWith("'s text") ? "text" : "field";
       if (one.strong >= INK_MIN && (!faintest[kind] || one.strong < faintest[kind].strong)) faintest[kind] = one;
     }
-    process.stdout.write(JSON.stringify({ ok: true, ms: Date.now() - started, faintest, ...result }) + "\n");
+    process.stdout.write(
+      JSON.stringify({
+        ok: true,
+        ms: Date.now() - started,
+        faintest,
+        followed: Object.assign({}, ...walked.map((one) => one.followed)),
+        failures: walked.flatMap((one) => one.failures),
+        attacks: walked.flatMap((one) => one.attacks)
+      }) + "\n"
+    );
   } catch (error) {
     process.stdout.write(JSON.stringify({ ok: false, error: String(error && error.message) }) + "\n");
   } finally {

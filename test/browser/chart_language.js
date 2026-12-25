@@ -4,8 +4,8 @@
 // driven by test/browser/chart_language_test.exs, which boots the
 // endpoint on the review seed, stores a fresh copy of each starter
 // dashboard and the gallery's dashboards (every kind in every grid size),
-// and passes the base URL, the mode and the dashboards' ids as JSON in the
-// only argument.
+// and passes the base URL and the dashboards' ids as JSON in the only
+// argument.
 //
 // A plot is a figure the language draws (`[data-chart]`) or, outside one,
 // an `svg` in a tile at least 48 px high and 120 px wide (a plot the
@@ -68,10 +68,8 @@
 // the rebuilt plots' and a difference is named on the pending plot, never
 // on a rebuilt one (Sprint 38 K2). The sprint ends with it empty.
 //
-// mode "walk" measures and fails naming every plot that breaks a rule;
-// mode "survey" measures every kind, `pending` ignored, and answers what
-// it found without failing (the red the stories start from); mode
-// "attack" is the walk's own check: it draws the plot it is handed
+// The dashboards are opened once each, in three windows side by side. The
+// first is also the walk's own check, the attack: it draws the plot it is handed
 // (`attack_html`, the component's own markup) into a tile's body, shrinks
 // a value's type to 10 px, moves a date across a hairline, sets a value
 // in monospace, halves the plot's height, lays an opaque block on it and
@@ -84,20 +82,20 @@
 // third and sets one in monospace (Sprint 39 A1), and moves the last
 // value 2 px under its neighbour (the closing act).
 //
-// Prints one JSON object on stdout: {"ok": true, "measured": {...}} or
-// {"ok": false, "error": "..."}; the exit status is 0 either way unless the
-// browser itself fails.
+// Prints one JSON object on stdout: {"measured": {...}, "failures": [...],
+// "attacked": [...]}: what each dashboard drew at each width, in each theme and
+// font, every plot that breaks a rule, and what the rules named under the attack.
 "use strict";
 
 const { launchChromium } = require("./launch");
 const { settle, visit, leave } = require("./settle");
 const { eachFont } = require("./fonts");
+const { resize, undone, sideBySide } = require("./walk");
 
 const args = JSON.parse(process.argv[2]);
 const base = args.base_url;
-const mode = args.mode || "walk";
 const ids = args.ids;
-const pending = new Set(mode === "survey" ? [] : args.pending || []);
+const pending = new Set(args.pending || []);
 
 const SIZES = [
   { width: 1200, height: 900 },
@@ -106,8 +104,7 @@ const SIZES = [
   // The two narrow classes (ADR-0062's amendment of 2026-12-08, point 3):
   // a grid of two units, and one column.
   { width: 700, height: 900 },
-  // The narrowest phone (the closing act), before 393 px, so the attack's
-  // narrow window stays the last.
+  // The narrowest phone (the closing act).
   { width: 360, height: 800 },
   { width: 393, height: 852 }
 ];
@@ -139,20 +136,6 @@ async function open(page, path) {
   await visit(page, base + path + (path.includes("?") ? "&" : "?") + "locale=de");
   const state = await settle(page);
   check(state.connected && state.settled, path + " did not settle: " + JSON.stringify(state));
-}
-
-// Walks the page down, so every widget below the fold has drawn its body,
-// then back to its top, and waits until nothing is busy.
-async function walkDown(page) {
-  const height = await page.evaluate(() => document.documentElement.scrollHeight);
-  const step = Math.round(page.viewportSize().height / 2);
-  for (let y = 0; y < height; y += step) {
-    await page.evaluate((top) => window.scrollTo(0, top), y);
-    await page.waitForTimeout(100);
-  }
-  await page.evaluate(() => window.scrollTo(0, 0));
-  const state = await settle(page);
-  check(state.connected && state.settled, "the page did not settle after the walk down: " + JSON.stringify(state));
 }
 
 // Every plot of the page's tiles and what breaks a rule, as
@@ -420,7 +403,7 @@ function measure(page) {
         if ((courses.size > 0 && !courses.has(width)) || pendingCourses.size > 1)
           fault(p, "a course drawn at " + width + " px beside another weight");
       }
-      return { plots: plots.length, offGrid: offGridPlots, sections: sectionKinds, values: axisValues, gutters, today, notes, faults };
+      return { plots: plots.length, off_grid: offGridPlots, sections: sectionKinds, values: axisValues, gutters, today, notes, faults };
     },
     { FILL, TYPE, PENDING: [...pending], OFF_GRID, GRID, NARROW_TILE, GUTTER_GAP }
   );
@@ -523,70 +506,65 @@ async function attackOffGrid(page) {
   }, args.attack_html);
 }
 
-// One dashboard in each of `themes`, on one page: at each window the page
-// is walked down once and measured in each theme in turn, the theme set
-// as the page sets it (`data-theme` on the root), since a theme changes a
-// plot's paint, never its layout. Until the closing act the page was
-// opened and walked down again for each theme (the browser job's time).
-async function walk(browser, id, themes, measured) {
-  const context = await browser.newContext({ viewport: SIZES[0], locale: "de-DE" });
-  await context.addInitScript((th) => {
-    try {
-      localStorage.setItem("portfolixir-theme", th);
-    } catch (_) {}
-  }, themes[0]);
-  const page = await context.newPage();
+// One dashboard at each window, in each theme and font: the theme set as the page
+// sets it (`data-theme` on the root), since a theme changes a plot's paint,
+// never its layout. Each window begins in the theme the one before ended in.
+async function walk(page, id, answer) {
+  await resize(page, SIZES[0]);
   await open(page, "/dashboards/" + id);
-  const sizes = mode === "attack" ? [SIZES[0], SIZES[SIZES.length - 1]] : SIZES;
-  for (const size of sizes) {
-    await page.setViewportSize(size);
-    if (size === sizes[0]) await walkDown(page);
-    else {
-      const state = await settle(page);
-      check(state.connected && state.settled, "the page did not settle at " + size.width + " px: " + JSON.stringify(state));
-    }
-    if (mode === "attack") await (size === SIZES[0] ? attack(page) : attackOffGrid(page));
+  const themes = [...THEMES];
+  for (const size of SIZES) {
+    await resize(page, size);
     for (const theme of themes) {
-      await page.evaluate((th) => document.documentElement.setAttribute("data-theme", th), theme);
-      const results = await eachFont(page, async (font) => ({ font: font.name, ...(await measure(page)) }));
-      for (const result of results) {
-        const key = id + " " + theme + " " + size.width + " " + result.font;
-        measured[key] = {
-          plots: result.plots,
-          off_grid: result.offGrid,
-          sections: result.sections,
-          values: result.values,
-          gutters: result.gutters,
-          today: result.today,
-          notes: result.notes,
-          faults: result.faults.map((f) => f.text)
-        };
-        for (const f of result.faults) {
-          if (!pending.has(f.kind) && !pending.has(f.kind + " " + f.size)) measured.failures.push(key + ": " + f.text);
+      await wear(page, theme);
+      for (const { font, faults, ...counted } of await inFonts(page)) {
+        const key = id + " " + theme + " " + size.width + " " + font;
+        answer.measured[key] = counted;
+        for (const f of faults) {
+          if (!pending.has(f.kind) && !pending.has(f.kind + " " + f.size)) answer.failures.push(key + ": " + f.text);
         }
       }
     }
+    themes.reverse();
+    // The attack draws a mark too faint on the light ground.
+    const attacks = { 1200: [attack], 393: [attack, attackOffGrid] }[size.width];
+    if (id === ids[0] && attacks) {
+      await undone(page, async () => {
+        await wear(page, "light");
+        for (const breaks of attacks) await breaks(page);
+        for (const { faults } of await inFonts(page)) answer.attacked.push(...faults.map((f) => f.text));
+      });
+    }
   }
-  await leave(context);
+}
+
+function wear(page, theme) {
+  return page.evaluate((th) => {
+    const { dataset } = document.documentElement;
+    if (dataset.theme !== th) dataset.theme = th;
+  }, theme);
+}
+
+function inFonts(page) {
+  return eachFont(page, async (font) => ({ font: font.name, ...(await measure(page)) }));
 }
 
 (async () => {
   const browser = await launchChromium();
-  const measured = { failures: [] };
+  const answer = { measured: {}, failures: [], attacked: [] };
   try {
-    for (const id of ids) {
-      await walk(browser, id, mode === "attack" ? ["light"] : THEMES, measured);
-    }
-    if (mode === "walk" && measured.failures.length > 0) {
-      console.log(JSON.stringify({ ok: false, error: measured.failures.join("\n"), measured }));
-    } else {
-      console.log(JSON.stringify({ ok: true, measured }));
-    }
+    await sideBySide(3, [...ids], async (each) => {
+      const context = await browser.newContext({ viewport: SIZES[0], locale: "de-DE" });
+      const page = await context.newPage();
+      await each((id) => walk(page, id, answer));
+      await leave(context);
+    });
   } catch (error) {
-    console.log(JSON.stringify({ ok: false, error: String(error && error.stack) }));
+    answer.failures.push(String(error && error.stack));
   } finally {
     await leave(browser);
   }
+  console.log(JSON.stringify(answer));
 })().catch((error) => {
   process.stderr.write(String(error && error.stack) + "\n");
   process.exit(2);

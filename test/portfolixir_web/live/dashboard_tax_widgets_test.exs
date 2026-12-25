@@ -4,7 +4,7 @@ defmodule PortfolixirWeb.DashboardTaxWidgetsTest do
   # year are each widget's own switches, not stored, opening where the page
   # opens; every figure is its route's for the same taxpayer and year, and
   # the page draws its sections with the same modules. How a lone taxpayer's
-  # switch looks is measured by test/browser/section_rows_test.exs.
+  # switch looks is measured by test/browser/dashboard_widths_test.exs.
   #
   # group: :dashboards -- a create takes the count lock (LockTable row 30).
   use PortfolixirWeb.ConnCase, async: true, group: :dashboards

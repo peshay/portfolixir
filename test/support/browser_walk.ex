@@ -9,6 +9,8 @@ defmodule PortfolixirWeb.BrowserWalk do
 
   alias Ecto.Adapters.SQL.Sandbox
   alias Portfolixir.DataCase
+  alias Portfolixir.Derived.Memo
+  alias Portfolixir.DerivedConfig
   alias PortfolixirWeb.PreferenceCookieHelpers
   alias PortfolixirWeb.TestListener
 
@@ -46,6 +48,19 @@ defmodule PortfolixirWeb.BrowserWalk do
       Sandbox.start_owner!(Portfolixir.Repo, shared: true, ownership_timeout: ownership_timeout)
 
     on_exit(fn -> DataCase.stop_sandbox(long_owner) end)
+  end
+
+  @doc """
+  Keeps every figure derived from the books in memory from here on, as a
+  running instance does; the tests' configuration computes each one anew for
+  every page that shows it. For a walk whose books stand still, called once
+  they are seeded.
+  """
+  @spec keep_derived!() :: :ok
+  def keep_derived! do
+    Memo.reset()
+    on_exit(&Memo.reset/0)
+    DerivedConfig.enable!(lifetimes: [])
   end
 
   @doc """
