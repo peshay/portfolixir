@@ -6,13 +6,17 @@ defmodule PortfolixirWeb.PrivacyOpenStatesTest do
   use PortfolixirWeb.ConnCase, async: false
 
   import Phoenix.LiveViewTest
+  import Portfolixir.MergeWorlds, only: [import_trade!: 5, stated_balance!: 3]
 
   import Portfolixir.PPExport,
     only: [apply!: 2, csv: 1, isin: 2, json: 1, num: 1, old_reading: 1, preview!: 1, purchase: 5]
 
+  import Portfolixir.StoredRows, only: [overwrite!: 2]
+
   import Portfolixir.WorldFixtures,
     only: [
       add_depot: 2,
+      assign!: 2,
       base_world: 1,
       buy!: 3,
       cash_transfer!: 5,
@@ -21,6 +25,8 @@ defmodule PortfolixirWeb.PrivacyOpenStatesTest do
       deposit!: 3,
       policy_rule!: 3,
       put_quotes!: 2,
+      sell!: 3,
+      split!: 3,
       tree!: 1
     ]
 
@@ -31,6 +37,8 @@ defmodule PortfolixirWeb.PrivacyOpenStatesTest do
   alias Portfolixir.Actor
   alias Portfolixir.Buckets
   alias Portfolixir.Dashboards
+  alias Portfolixir.Knowledge
+  alias Portfolixir.Ledger
   alias Portfolixir.LibSource
   alias PortfolixirWeb.BookingDrawer
   alias PortfolixirWeb.PrivacyMode
@@ -62,7 +70,8 @@ defmodule PortfolixirWeb.PrivacyOpenStatesTest do
   #   shows only with the mode off. Any other number is a figure that leaks.
   # - Each hidden figure is drawn as the bar, never as its stand-in text or as
   #   markup in an attribute; an example in a field is left out.
-  # - Every dialog, drawer and preview of the web layer is drawn by a row.
+  # - Every dialog, drawer and preview of the web layer is drawn by a row, a
+  #   preview's module with each of its parts.
   test "a dialog, a drawer or a preview hides every figure it shows", %{conn: conn} do
     rows = rows()
     sources = Path.wildcard("lib/portfolixir_web/**/*.ex")
@@ -71,7 +80,10 @@ defmodule PortfolixirWeb.PrivacyOpenStatesTest do
 
     leaks =
       Enum.flat_map(rows, fn {name, path, steps, shows, stays, hides} ->
-        read = figures(conn, name, path, steps, shows)
+        [plain, masked] =
+          for conn <- [german(conn), masked(conn)], do: state(conn, path, steps, shows)
+
+        read = figures(plain, masked)
         if read == {stays, hides}, do: [], else: [{name, read, expected: {stays, hides}}]
       end)
 
@@ -104,12 +116,31 @@ defmodule PortfolixirWeb.PrivacyOpenStatesTest do
       for n <- [1, 2],
           do: create_security!(name: "Nordwind AG", ticker: nil, isin: isin("DE", n))
 
+    # The purchase stands under both; the twin's sale reaches into its second
+    # lot, which the merged queue closes later.
     buy = buy!(main, fund, quantity: "12", price: "75.50", date: ~D[2026-01-14])
-    buy!(Map.merge(main, second), twin, quantity: "7", price: "80", date: ~D[2026-01-15])
+    buy!(main, twin, quantity: "12", price: "75.50", date: ~D[2026-01-14])
+    buy!(main, twin, quantity: "7", price: "80", date: ~D[2026-01-15])
+    sell!(main, twin, quantity: "16", price: "85", date: ~D[2026-02-03])
     put_quotes!(fund, [{~D[2026-02-27], "151.20"}, {~D[2026-03-03], "75.60"}])
+    put_quotes!(twin, [{~D[2026-02-27], "150.80"}])
+
+    # A deposit both accounts hold, after the balance stated on one of them.
+    stated_balance!(second.cash, "820", ~D[2026-02-10])
+
+    for account <- [main, %{main | cash: second.cash}],
+        do: deposit!(account, "90", ~D[2026-02-20])
+
+    # A purchase both depots hold, and a split that rounds each depot's third.
+    pair = create_security!(name: "Westwind AG", ticker: nil)
+
+    for depot <- [main.depot, second.depot],
+        do: import_trade!("buy", {depot, second.cash}, pair, {"5", "88.00"}, ~D[2026-02-24])
+
+    split!(pair, ~D[2026-03-02], {1, 3})
 
     tree = tree!("Regionen")
-    category!(tree, "Europa")
+    assign!(fund, category!(tree, "Europa"))
 
     rule =
       policy_rule!(main, "Klumpen", %{
@@ -120,7 +151,29 @@ defmodule PortfolixirWeb.PrivacyOpenStatesTest do
         severity: "warn"
       })
 
+    # What refuses the merge of the twin: a rule that names it, and an ISIN whose
+    # check digit fails.
+    policy_rule!(main, "Obergrenze", %{
+      subject_type: "security",
+      security_id: twin.id,
+      measure: "weight",
+      kind: "cap",
+      threshold: "40",
+      severity: "warn"
+    })
+
+    overwrite!(twin, isin: "DE0000000000")
+
     owner = Actor.owner_ui()
+
+    for %{id: id} <- [fund, twin] do
+      event = %{security_id: id, kind: "earnings", date: ~D[2026-11-20], timing: "estimated"}
+
+      {:ok, _} =
+        Knowledge.Events.create_event(owner, Map.put(event, :source_quality, "awareness"))
+    end
+
+    {:ok, reserve} = Buckets.create_bucket(owner, %{name: "Reserve"})
     {:ok, view} = Buckets.create_view(owner, %{name: "Kern", include_all: true})
     {:ok, _own} = Dashboards.create_dashboard(owner, %{"name" => "Eigenes", "layout" => []})
 
@@ -138,7 +191,8 @@ defmodule PortfolixirWeb.PrivacyOpenStatesTest do
       end
 
     booking = &["#tx-kebab-#{&1.id}", "#tx-#{&2}-#{&1.id}"]
-    security = &["#row-kebab-#{fund.id}", "#row-menu-#{fund.id} [phx-value-action='#{&1}']"]
+    menu = &["#row-kebab-#{&1.id}", "#row-menu-#{&1.id} [phx-value-action='#{&2}']"]
+    security = &menu.(fund, &1)
     cash_menu = &["#cash-kebab-#{cash.id}", "#cash-row-menu-#{cash.id} [data-role='menu-#{&1}']"]
 
     depot_menu =
@@ -149,6 +203,23 @@ defmodule PortfolixirWeb.PrivacyOpenStatesTest do
 
     into = &{"#merge-dialog [data-role='merge-target-form']", %{merge: %{target_id: "#{&1.id}"}}}
     twin_found = {"#security-merge-dialog [data-role='merge-search']", %{merge: %{q: "Nordwind"}}}
+    preview = "[data-role='merge-continue']"
+    remove = {"[data-role='merge-choice-form']", %{merge: %{collapse: "true"}}}
+    cash_preview = cash_menu.("merge") ++ [into.(second.cash), preview]
+    depot_preview = depot_menu.("merge") ++ [into.(second.depot), preview]
+    security_preview = security.("merge") ++ [twin_found, preview]
+
+    # What another page does while a dialog is open; it answers what undoes it.
+    late_deposit = fn ->
+      late = deposit!(%{main | cash: second.cash}, "50", ~D[2026-03-04])
+      fn -> {:ok, _} = Ledger.delete_transaction(owner, late) end
+    end
+
+    other_buckets = fn ->
+      :ok = Buckets.set_position_override(owner, main.depot, pair, [reserve.id])
+      fn -> :ok = Buckets.clear_position_override(owner, main.depot, pair) end
+    end
+
     split = %{ratio_numerator: "2", ratio_denominator: "1", date: "2026-03-02"}
     view_menu = "button.row-actions__kebab[phx-value-kind='view'][phx-value-id='#{view.id}']"
 
@@ -180,10 +251,15 @@ defmodule PortfolixirWeb.PrivacyOpenStatesTest do
       {"the list's columns", "/securities", ["#toggle-column-popover"], "#column-picker", ~w(1),
        ~w()},
       {"a security's merge", "/securities", security.("merge") ++ [twin_found],
-       "#security-merge-dialog", ~w(1 2), ~w()},
-      {"a security's merge, previewed", "/securities",
-       security.("merge") ++ [twin_found, "[data-role='merge-continue']"],
-       "#security-merge-dialog", ~w(2 1), ~w(12 7 19)},
+       "#security-merge-dialog", ~w(1 2 3), ~w()},
+      {"a security's merge, previewed", "/securities", security_preview, "#security-merge-dialog",
+       ~w(2 1 3 2026 4),
+       ~w(12 3 15 134,00 152,00 18,00 906,00 240,00 1.164,00 3.783,75 4.689,75 150,80 151,20)},
+      {"a security's merge without the equal booking", "/securities",
+       security_preview ++ [remove], "#security-merge-dialog", ~w(2 1 3 2026 0 4),
+       ~w(12 3 15 134,00 906,00 240,00 3.783,75 4.689,75 150,80 151,20)},
+      {"a security's merge, refused", "/securities",
+       menu.(twin, "merge") ++ [twin_found, preview], "#security-merge-dialog", ~w(2 3 1), ~w()},
       {"a split", "/securities/#{fund.id}",
        ["#detail-record-split", {"#split-wizard-form", %{split: split}}], "#split-wizard-dialog",
        ~w(2 1 10), ~w(12 24 151,20 75,60)},
@@ -196,16 +272,24 @@ defmodule PortfolixirWeb.PrivacyOpenStatesTest do
       {"an account's balance", "/portfolios", ["#set-balance-#{cash.id}"], "#balance-dialog",
        ~w(), ~w(4250,00)},
       {"an account that cannot be deleted", "/portfolios", cash_menu.("delete"),
-       "#delete-blocked-dialog", ~w(4 1), ~w()},
-      {"a cash account's merge", "/portfolios", cash_menu.("merge"), "#merge-dialog", ~w(1 2 4),
-       ~w(3.799,75 260,00)},
-      {"a cash account's merge, previewed", "/portfolios",
-       cash_menu.("merge") ++ [into.(second.cash), "[data-role='merge-continue']"],
-       "#merge-dialog", ~w(2 3 1), ~w(3.799,75 260,00 3.539,75)},
-      {"a depot's merge", "/portfolios", depot_menu.("merge"), "#merge-dialog", ~w(1 2), ~w()},
-      {"a depot's merge, previewed", "/portfolios",
-       depot_menu.("merge") ++ [into.(second.depot), "[data-role='merge-continue']"],
-       "#merge-dialog", ~w(2 1 0), ~w(12 75,50 0,00)},
+       "#delete-blocked-dialog", ~w(8 1), ~w()},
+      {"a cash account's merge", "/portfolios", cash_menu.("merge"), "#merge-dialog", ~w(1 2 8),
+       ~w(3.783,75 30,00)},
+      {"a cash account's merge, previewed", "/portfolios", cash_preview, "#merge-dialog",
+       ~w(2 7 1), ~w(3.783,75 30,00 3.813,75 3.723,75 90,00 820,00 3.693,75 4.513,75)},
+      {"a cash account's merge without the equal booking", "/portfolios",
+       cash_preview ++ [remove], "#merge-dialog", ~w(2 6 1),
+       ~w(3.783,75 30,00 3.723,75 3.813,75 90,00 820,00 3.693,75 4.513,75)},
+      {"a cash account's merge that changed meanwhile", "/portfolios",
+       cash_preview ++ [remove, &press_after(&1, "[data-role='merge-confirm']", late_deposit)],
+       "#merge-dialog", ~w(2 7 1),
+       ~w(30,00 80,00 3.783,75 3.863,75 3.773,75 90,00 820,00 3.693,75 4.513,75)},
+      {"a depot's merge", "/portfolios", depot_menu.("merge"), "#merge-dialog", ~w(1 2 5), ~w()},
+      {"a depot's merge, previewed", "/portfolios", depot_preview, "#merge-dialog", ~w(2 5 1 0 3),
+       ~w(12 75,50 0,00 3 77,16 125,47 1,666667 3,333333 264,00 3,333334 0,000001 5 30,00 470,00)},
+      {"a depot's merge, refused", "/portfolios",
+       List.delete(depot_preview, preview) ++ [&press_after(&1, preview, other_buckets)],
+       "#merge-dialog", ~w(2 1), ~w()},
       {"a rule", "/risk", ["[phx-click='edit_rule'][phx-value-id='#{rule.id}']"],
        "#policy-rule-dialog", ~w(2 1 2.500 2500), ~w()},
       {"deleting a tree", "/classifications/#{tree.id}",
@@ -241,21 +325,27 @@ defmodule PortfolixirWeb.PrivacyOpenStatesTest do
     |> BookingDrawer.change(quantity: "5", price: "90")
   end
 
-  # The numbers a state shows with the mode on, and the figures it shows only
-  # with the mode off, each once in the order they stand.
-  defp figures(conn, name, path, steps, shows) do
-    [plain, masked] =
-      for conn <- [german(conn), masked(conn)], do: state(conn, path, steps, shows)
+  # Presses a control after something else changed what the page has read, and
+  # undoes that change once the page has answered.
+  defp press_after(view, control, change) do
+    undo = change.()
+    view |> element(control) |> render_click()
+    settle(view)
+    undo.()
+  end
 
+  # What a state shows with the mode on and hides against the same state with
+  # the mode off: the numbers that stay and the figures that are hidden, each
+  # once in the order they stand, or the bars where they are not one a figure.
+  defp figures(plain, masked) do
     stays = numbers(masked)
     hides = numbers(plain) -- stays
     bars = length(Floki.find(Floki.parse_fragment!(masked), ".pf-mask"))
     examples = numbers(plain) -- numbers(plain, @beside -- ["placeholder"])
 
-    assert {name, bars} == {name, length(hides -- examples)},
-           "#{name} draws #{bars} bars for #{inspect(hides)}: #{text(masked)}"
-
-    {Enum.uniq(stays), Enum.uniq(hides)}
+    if bars == length(hides -- examples),
+      do: {Enum.uniq(stays), Enum.uniq(hides)},
+      else: {:bars, bars, for: hides, in: text(masked)}
   end
 
   defp state(conn, path, steps, shows) do
@@ -294,15 +384,14 @@ defmodule PortfolixirWeb.PrivacyOpenStatesTest do
 
   # The dialogs, drawers and previews a source draws, each as `{module,
   # function, id}`, the id where the template spells it: a dialog or what a
-  # role calls one, a function named a drawer or a preview, and a component
-  # that a preview's module offers.
+  # role calls one, a function named a drawer or a preview, and each component
+  # of a preview's module.
   defp windows(source) do
     nodes = source |> LibSource.parse!() |> LibSource.nodes()
     [module | _] = for {:defmodule, _, [{_, _, parts} | _]} <- nodes, do: Module.concat(parts)
-    offered = for {:def, _, [{name, _, _} | _]} <- nodes, do: name
 
     for {function, tags} <- TemplateTree.templates(source),
-        id <- ids(tags, preview?(module, function, function in offered)),
+        id <- ids(tags, "#{function}" =~ ~r/drawer|preview/ or inspect(module) =~ "Preview"),
         uniq: true,
         do: {module, function, id}
   end
@@ -312,10 +401,6 @@ defmodule PortfolixirWeb.PrivacyOpenStatesTest do
       [] when preview? -> [nil]
       ids -> ids
     end
-  end
-
-  defp preview?(module, function, offered?) do
-    "#{function}" =~ ~r/drawer|preview/ or (offered? and inspect(module) =~ "Preview")
   end
 
   defp dialog?(%{tag: tag, attrs: attrs}), do: tag == "dialog" or "#{attrs["role"]}" =~ "dialog"
@@ -403,7 +488,24 @@ defmodule PortfolixirWeb.PrivacyOpenStatesTest do
              {Sample.Page, :render_preview, nil}
            ]
 
-    assert windows(preview) == [{Sample.FlowPreview, :step, nil}]
+    assert windows(preview) == [
+             {Sample.FlowPreview, :step, nil},
+             {Sample.FlowPreview, :part, nil}
+           ]
+  end
+
+  test "a hidden figure is a bar of its own, not its stand-in text and not a number" do
+    plain = "<p>3.527,00 EUR ohne die 2 Buchungen (-90,00)</p>"
+    bar = IO.iodata_to_binary(PrivacyMode.bar())
+    drawn = &"<p>#{&1} EUR ohne die 2 Buchungen (#{&2})</p>"
+    stand_in = PrivacyMode.text()
+
+    assert figures(plain, drawn.(bar, bar)) == {~w(2), ~w(3.527,00 90,00)}
+
+    for {first, second, bars} <- [{stand_in, stand_in, 0}, {bar, stand_in, 1}, {bar, "", 1}],
+        do: assert({:bars, ^bars, _of} = figures(plain, drawn.(first, second)))
+
+    assert {~w(2 90,00), ~w(3.527,00)} == figures(plain, drawn.(bar, "-90,00"))
   end
 
   # User story (fix round of the Sprint 26 closing act, privacy lens, S3):
