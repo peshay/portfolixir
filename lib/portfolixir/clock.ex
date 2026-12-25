@@ -53,39 +53,22 @@ defmodule Portfolixir.Clock do
   @doc """
   The name of the zone the host clock runs in: `TZ` when it names a zone
   (as `Europe/Berlin`, `:Europe/Berlin` or a `zoneinfo` path), otherwise the
-  zone the system's `link` points to, or its zone `file` names. `nil` when none
+  zone `/etc/localtime` links to, or `/etc/timezone` names. `nil` when none
   of them names a zone — a POSIX rule string in `TZ` included.
   """
-  @spec zone(Path.t(), Path.t()) :: String.t() | nil
-  def zone(link \\ "/etc/localtime", file \\ "/etc/timezone") do
-    case System.get_env("TZ") do
-      tz when is_binary(tz) and tz != "" -> zone_name(tz)
-      _unset -> system_zone(link, file)
-    end
-  end
+  @spec zone() :: String.t() | nil
+  def zone,
+    do: zone(System.get_env("TZ"), File.read_link("/etc/localtime"), File.read("/etc/timezone"))
 
-  defp system_zone(link, file) do
-    with {:error, _} <- zone_from_link(link),
-         {:ok, content} <- File.read(file) do
-      zone_name(content)
-    else
-      {:ok, zone} -> zone
-      {:error, _no_file} -> nil
-    end
-  end
+  @doc false
+  # What `zone/0` makes of the three as they were read.
+  @spec zone(String.t() | nil, read, read) :: String.t() | nil
+        when read: {:ok, String.t()} | {:error, term()}
+  def zone(tz, _link, _file) when is_binary(tz) and tz != "", do: zone_name(tz)
+  def zone(_unset, link, file), do: zone_read(link) || zone_read(file)
 
-  defp zone_from_link(path) do
-    case File.read_link(path) do
-      {:ok, target} ->
-        case zone_name(target) do
-          nil -> {:error, :not_a_zone}
-          zone -> {:ok, zone}
-        end
-
-      error ->
-        error
-    end
-  end
+  defp zone_read({:ok, text}), do: zone_name(text)
+  defp zone_read({:error, _reason}), do: nil
 
   defp zone_name(value) do
     name =

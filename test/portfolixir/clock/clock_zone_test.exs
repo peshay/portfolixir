@@ -9,7 +9,6 @@ defmodule Portfolixir.ClockZoneTest do
   use Portfolixir.DataCase, async: false
 
   import ExUnit.CaptureLog
-  import Portfolixir.ScratchDir, only: [scratch_dir!: 1]
 
   alias Portfolixir.Actor
   alias Portfolixir.BootConfig
@@ -28,14 +27,10 @@ defmodule Portfolixir.ClockZoneTest do
   # - Without TZ the system's link names it, else the system's zone file; where
   #   neither does, there is no zone.
   test "the host clock's zone is read from TZ, else from the system's link or zone file" do
-    dir = scratch_dir!("zone")
-
-    [tokyo, elsewhere, berlin, missing] =
-      Enum.map(~w(link-to-a-zone link-elsewhere zone-file missing), &Path.join(dir, &1))
-
-    File.ln_s!("/usr/share/zoneinfo/Asia/Tokyo", tokyo)
-    File.ln_s!("/opt/clock/localtime", elsewhere)
-    File.write!(berlin, "Europe/Berlin\n")
+    tokyo = {:ok, "/usr/share/zoneinfo/Asia/Tokyo"}
+    elsewhere = {:ok, "/opt/clock/localtime"}
+    berlin = {:ok, "Europe/Berlin\n"}
+    missing = {:error, :enoent}
 
     rows = [
       {"a name", "America/New_York", tokyo, berlin, "America/New_York"},
@@ -50,13 +45,13 @@ defmodule Portfolixir.ClockZoneTest do
       {"no link and no file", nil, missing, missing, nil}
     ]
 
-    assert for(
-             {row, tz, link, file, _zone} <- rows,
-             do: {row, with_tz(tz, fn -> Clock.zone(link, file) end)}
-           ) == for({row, _tz, _link, _file, zone} <- rows, do: {row, zone})
+    assert for({row, tz, link, file, _zone} <- rows, do: {row, Clock.zone(tz, link, file)}) ==
+             for({row, _tz, _link, _file, zone} <- rows, do: {row, zone})
 
-    assert with_tz(nil, fn -> Clock.zone() end) ==
-             with_tz(nil, fn -> Clock.zone("/etc/localtime", "/etc/timezone") end)
+    assert with_tz("America/New_York", &Clock.zone/0) == "America/New_York"
+
+    assert with_tz(nil, &Clock.zone/0) ==
+             Clock.zone(nil, File.read_link("/etc/localtime"), File.read("/etc/timezone"))
   end
 
   defp with_tz(tz, fun), do: BootConfig.with_env(%{"TZ" => tz}, fun)
