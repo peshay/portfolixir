@@ -2174,7 +2174,9 @@ defmodule Portfolixir.Ledger do
       # #922: the currency check runs inside the write's transaction, against
       # the account rows it locks (`validate_cash_account_currency/1`).
       Multi.new()
-      |> Multi.insert(:transaction, fn _changes -> validate_cash_account_currency(changeset) end)
+      |> Multi.insert(:transaction, fn _changes ->
+        changeset |> validate_cash_account_currency() |> StatedCash.validate_security_amount()
+      end)
       |> Journal.record(actor,
         resource_type: "transaction",
         operation: :create,

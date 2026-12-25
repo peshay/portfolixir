@@ -775,12 +775,21 @@ defmodule Portfolixir.Imports.CashCorrectionTest do
     put_rate!("USD", ~D[2026-01-01], "1.25")
     broker = %{settlement_amount: "125.00", security_amount: "150.00"}
 
+    # Priced in dollars the sale states its three amounts (its third amendment).
+    in_dollars = %{
+      currency_code: "USD",
+      price: "15.625",
+      gross_amount: "120.00",
+      settlement_amount: "125.00",
+      security_amount: "156.25"
+    }
+
     for {name, actor, figures, state} <- [
           {"the broker's amounts", Actor.owner_ui(), broker, :edited},
           {"the security amount", Actor.api_token_rw(), %{security_amount: "150.00"}, :edited},
           {"the settlement amount", Actor.owner_ui(), %{settlement_amount: "125.01"}, :edited},
           {"the rate", Actor.owner_ui(), %{settlement_fx_rate: "0.833333"}, :edited},
-          {"the currency", Actor.owner_ui(), %{currency_code: "USD"}, :edited},
+          {"the currency", Actor.owner_ui(), in_dollars, :edited},
           {"a note", Actor.owner_ui(), %{notes: "Statement 7"}, :confirm},
           {"a system job", Actor.system_job("settlement_backfill"), broker, :confirm}
         ] do
