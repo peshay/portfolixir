@@ -4,6 +4,8 @@ defmodule Portfolixir.Chains.ReaderTest do
   # (Portfolixir.EsploraFixtures: ten minutes a block from the real genesis
   # time); no test touches the network. The run's lock is scoped to the
   # test's connection (DataCase), so the module runs async.
+  # That a halving's date never takes the server's zone is
+  # test/invariants/clock_today_test.exs.
   use Portfolixir.DataCase, async: true
 
   import Ecto.Query
@@ -16,8 +18,6 @@ defmodule Portfolixir.Chains.ReaderTest do
   alias Portfolixir.Chains.Reader
   alias Portfolixir.Journal.Entry, as: JournalEntry
   alias Portfolixir.Knowledge.SecurityEvent
-  alias Portfolixir.LibSource
-  alias Portfolixir.SourceAliases
 
   @now ~U[2026-11-12 12:00:00Z]
   @evening ~U[2026-11-12 18:00:00Z]
@@ -194,44 +194,6 @@ defmodule Portfolixir.Chains.ReaderTest do
       assert [%{chain_height: 1_260_000}] = Enum.reject(halvings(security), & &1.confirmed)
     end
   end
-
-  # User story (ADR-0059 §5):
-  # As the operator whose server keeps the time of its own place,
-  # I want a halving dated by the UTC day of its block,
-  # so that the date is the one the chain states, wherever the server stands.
-  #
-  # Acceptance criteria:
-  # - The reader asks the server's clock for the day of a run and for nothing
-  #   else: no block's time and no end of the estimate goes through a zone.
-  #
-  # The source is read, not a run: a VM takes its zone when it starts, and on a
-  # server in UTC a date moved to the server's day is the same date.
-  test "no halving's date goes through the server's time zone" do
-    sources = Enum.map(Path.wildcard("lib/portfolixir/chains/*.ex"), &File.read!/1)
-    assert Enum.flat_map(sources, &zone_reads/1) == ["Portfolixir.Clock.local_date(now)"]
-
-    for {moved, read} <- [
-          {"DateTime.from_unix!(unix) |> Clock.local_date()", "Portfolixir.Clock.local_date()"},
-          {"DateTime.shift_zone!(at, zone)", "DateTime.shift_zone!(at, zone)"},
-          {":calendar.universal_time_to_local_time(at)",
-           ":calendar.universal_time_to_local_time(at)"}
-        ] do
-      assert zone_reads("alias Portfolixir.Clock\ndef date(at), do: #{moved}") == [read]
-    end
-  end
-
-  # The calls that read the server's clock or move a time into a zone.
-  defp zone_reads(source) do
-    for {{:., _, [module, name]}, _, _args} = call <-
-          source |> SourceAliases.resolve() |> LibSource.nodes(),
-        zoned?(module, name),
-        do: Macro.to_string(call)
-  end
-
-  defp zoned?({:__aliases__, _, [:Portfolixir, :Clock]}, _name), do: true
-  defp zoned?({:__aliases__, _, [:DateTime]}, name), do: name in [:now, :shift_zone, :shift_zone!]
-  defp zoned?({:__aliases__, _, [:NaiveDateTime]}, name), do: name == :local_now
-  defp zoned?(module, _name), do: module == :calendar
 
   # User story (ADR-0059 §5, §7, precision of 2026-11-13):
   # As the operator whose halvings land as primary-quality facts,
