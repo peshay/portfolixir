@@ -535,7 +535,8 @@ defmodule Portfolixir.DashboardsDocsTest do
        ]}
     ])
 
-    for {path, heading, date, [says: terms, replaces: lines]} <- @amendments do
+    for {path, heading, date, content} <- @amendments do
+      [says: terms, replaces: lines] = content
       amendment = DocsHandbook.section!(path, heading, " ## ")
       assert {heading, Enum.reject(terms, &String.contains?(amendment, &1))} == {heading, []}
 
@@ -568,7 +569,8 @@ defmodule Portfolixir.DashboardsDocsTest do
   # Acceptance criteria (Sprint 34 D1):
   # - The I63 boards' README keeps its file list and, in place of its content
   #   table, links DESIGN.md's amendment of 2026-12-03: no row of a table names
-  #   a kind any more.
+  #   a kind any more, by its key or by its German title.
+  # - The check's own attack: a row that names a kind by its title alone.
   test "the I63 boards' README points at DESIGN.md's content table" do
     DocsHandbook.states!([
       {@i63_readme,
@@ -582,11 +584,25 @@ defmodule Portfolixir.DashboardsDocsTest do
        ]}
     ])
 
-    rows =
-      @i63_readme |> DocsHandbook.read!() |> String.split("\n") |> Enum.filter(&(&1 =~ ~r/^\|/))
+    readme = DocsHandbook.read!(@i63_readme)
+    assert kinds_in_rows(readme) == []
 
-    assert for(kind <- Widgets.kinds(), row <- rows, row =~ "`#{kind.key}`", do: row) == []
+    attack = readme <> "\n| Datenqualität | ● | **+** | ● |\n"
+    assert kinds_in_rows(attack) == ["data_quality"]
   end
+
+  # The kinds a row of a Markdown table names, by key or as a cell.
+  defp kinds_in_rows(text) do
+    rows = text |> String.split("\n") |> Enum.filter(&String.starts_with?(&1, "|"))
+
+    for kind <- Widgets.kinds(),
+        names = ["`#{kind.key}`", "| #{german_title(kind.key)} |"],
+        Enum.any?(rows, &String.contains?(&1, names)),
+        do: kind.key
+  end
+
+  defp german_title(key),
+    do: Gettext.with_locale(PortfolixirWeb.Gettext, "de", fn -> Widgets.title(key) end)
 
   # User story (Sprints 34, 38, 39 and 41, each plan's row D1):
   # As the operator who reads the handbook or the widget guide, in English or

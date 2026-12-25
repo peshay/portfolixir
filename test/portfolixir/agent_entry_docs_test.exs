@@ -389,7 +389,7 @@ defmodule Portfolixir.AgentEntryDocsTest do
     env_example = File.read!(".env.example")
     refute env_example =~ ~r/^DATABASE_URL=/m
 
-    comments = env_example |> String.replace(~r/^# ?/m, "") |> String.replace(~r/\s+/, " ")
+    comments = comment_text(env_example)
 
     for said <- [
           "reads no .env and no DATABASE_URL",
@@ -510,8 +510,7 @@ defmodule Portfolixir.AgentEntryDocsTest do
     assert [_, comment] =
              Regex.run(~r/((?:^#.*\n)+)PORTFOLIXIR_UI_PASSWORD=\n/m, File.read!(".env.example"))
 
-    assert comment |> String.replace(~r/^# ?/m, "") |> String.replace(~r/\s+/, " ") =~
-             "web UI is open while it is empty"
+    assert comment_text(comment) =~ "web UI is open while it is empty"
 
     # The sidebar's Transactions entry, then the tab of its area that opens
     # /imports, as the application renders them in each language; no sidebar
@@ -558,34 +557,35 @@ defmodule Portfolixir.AgentEntryDocsTest do
   # in English and German,
   # so that connecting is a paste, not a reading of the companion's source.
   #
-  # Acceptance criteria:
-  # - Each carries a stdio configuration (node and the built dist/index.js,
+  # Acceptance criteria (one case per page):
+  # - It carries a stdio configuration (node and the built dist/index.js,
   #   the API base URL and token, the profile) and an HTTP one (the /mcp URL
   #   and the bearer header with the companion's own token,
   #   PORTFOLIXIR_MCP_TOKEN). Both are read as the client reads them: parsed.
-  # - Every variable they name, in a block or in a sentence, is one the
+  # - Every variable it names, in a block or in a sentence, is one the
   #   companion reads, and every default the companion's source gives a
-  #   variable is the default both pages state for it.
-  test "the Connect an agent page carries copy-paste configurations in EN and DE" do
-    sources = "mcp-server/src/*.ts" |> Path.wildcard() |> Enum.map_join("\n", &File.read!/1)
+  #   variable is the default the page states for it.
+  for {language, path} <- [{"English", @connect}, {"German", @connect_de}] do
+    @path path
+    test "the #{language} Connect page carries configurations to copy" do
+      sources = "mcp-server/src/*.ts" |> Path.wildcard() |> Enum.map_join("\n", &File.read!/1)
 
-    read =
-      ~r/process\.env\.([A-Z_]+)/
-      |> Regex.scan(sources, capture: :all_but_first)
-      |> List.flatten()
+      read =
+        ~r/process\.env\.([A-Z_]+)/
+        |> Regex.scan(sources, capture: :all_but_first)
+        |> List.flatten()
 
-    defaults =
-      for [name, default] <-
-            Regex.scan(~r/process\.env\.([A-Z_]+) \?\? "([^"]+)"/, sources,
-              capture: :all_but_first
-            ),
-          do: "| `#{name}` | `#{default}` |"
+      defaults =
+        for [name, default] <-
+              Regex.scan(~r/process\.env\.([A-Z_]+) \?\? "([^"]+)"/, sources,
+                capture: :all_but_first
+              ),
+            do: "| `#{name}` | `#{default}` |"
 
-    assert defaults != []
+      assert defaults != []
 
-    for path <- [@connect, @connect_de] do
       DocsHandbook.states!([
-        {path,
+        {@path,
          says: [
            "Authorization: Bearer <PORTFOLIXIR_MCP_TOKEN>",
            "first_setup",
@@ -595,10 +595,8 @@ defmodule Portfolixir.AgentEntryDocsTest do
          ]}
       ])
 
-      page = File.read!(path)
-
-      assert {path, variables(page) -- read} == {path, []},
-             "variables the companion does not read"
+      page = File.read!(@path)
+      assert variables(page) -- read == [], "variables the companion does not read"
 
       # What is copied: the first block starts the companion, the second
       # reaches the one Compose runs.
@@ -610,19 +608,21 @@ defmodule Portfolixir.AgentEntryDocsTest do
       assert %{"command" => "node", "args" => [script], "env" => env} = stdio
       assert String.ends_with?(script, "/mcp-server/dist/index.js")
 
-      assert {path, %{env | "PORTFOLIXIR_API_TOKEN" => "the instance's"}} ==
-               {path,
-                %{
-                  "PORTFOLIXIR_API_BASE_URL" => "http://127.0.0.1:4000",
-                  "PORTFOLIXIR_API_TOKEN" => "the instance's",
-                  "PORTFOLIXIR_MCP_PROFILE" => "book"
-                }}
+      assert %{env | "PORTFOLIXIR_API_TOKEN" => "the instance's"} == %{
+               "PORTFOLIXIR_API_BASE_URL" => "http://127.0.0.1:4000",
+               "PORTFOLIXIR_API_TOKEN" => "the instance's",
+               "PORTFOLIXIR_MCP_PROFILE" => "book"
+             }
 
       assert %{"url" => "http://127.0.0.1:4001/mcp", "headers" => headers} = http
       assert %{"Authorization" => "Bearer " <> token} = headers
-      assert {path, variables(token)} == {path, ["PORTFOLIXIR_MCP_TOKEN"]}
+      assert variables(token) == ["PORTFOLIXIR_MCP_TOKEN"]
     end
   end
+
+  # What the comment lines of `.env.example` say, on one line.
+  defp comment_text(lines),
+    do: lines |> String.replace(~r/^# ?/m, "") |> String.replace(~r/\s+/, " ")
 
   # The companion's and the instance's variables a text names.
   defp variables(text),
@@ -656,17 +656,23 @@ defmodule Portfolixir.AgentEntryDocsTest do
     end
   end
 
-  # The settings of an `.env` text that change nothing in what the Compose
-  # files start, whether they are left out or hold one value or another.
+  # The settings of an `.env` text that change nothing in what the Compose files
+  # start.
   defp idle(env) do
     values = ComposeFile.paths() |> Enum.flat_map(&values(ComposeFile.read!(&1), &1)) |> Map.new()
-
-    for name <- env |> ComposeFile.dotenv() |> Map.keys() |> Enum.sort(),
-        started =
-          &ComposeFile.variables(values, fn set -> if set == name, do: &1, else: "set" end),
-        match?([_same], Enum.uniq([started.(nil), started.("one"), started.("two")])),
-        do: name
+    env |> ComposeFile.dotenv() |> Map.keys() |> Enum.sort() |> Enum.filter(&idle?(values, &1))
   end
+
+  # The Compose files start the same with the setting `name` left out, at one
+  # value and at another.
+  defp idle?(values, name) do
+    left_out = started(values, name, nil)
+    started(values, name, "one") == left_out and started(values, name, "two") == left_out
+  end
+
+  # What the Compose files start with `name` at `value`, every other setting set.
+  defp started(values, name, value),
+    do: ComposeFile.variables(values, &if(&1 == name, do: value, else: "set"))
 
   # Every value a Compose file holds, under its place in the file.
   defp values(map, at) when is_map(map),
