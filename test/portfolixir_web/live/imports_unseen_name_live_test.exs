@@ -53,6 +53,7 @@ defmodule PortfolixirWeb.ImportsUnseenNameLiveTest do
   alias Portfolixir.Imports.PreviewStore
   alias Portfolixir.Ledger
   alias Portfolixir.Portfolios
+  alias Portfolixir.Portfolios.CashAccount
 
   @cash_note "No booking under this name has been imported yet, though the file's other names have. If the account was renamed in Portfolio Performance, choose the existing account here; otherwise “+ Create new”."
   @depot_note "No booking under this name has been imported yet, though the file's other names have. If the depot was renamed in Portfolio Performance, choose the existing depot here; otherwise “+ Create new”."
@@ -126,62 +127,62 @@ defmodule PortfolixirWeb.ImportsUnseenNameLiveTest do
   end
 
   # User story:
-  # As the operator whose renamed account's new name already means another of
-  # my accounts,
+  # As the operator whose renamed account's or depot's new name already means
+  # another one of mine,
   # I want that row to wait for my choice as well,
   # so that the history does not land on that other account a second time
   # (ADR-0050 §2: the prefill "looks legitimate").
   #
-  # Acceptance criteria (P1 onto a live name, a former name, and a name two
-  # accounts carry from before the name guard):
+  # Acceptance criteria (P1 and P5 onto a live name, a former name, and a name
+  # two accounts carry from before the name guard):
   # - The row is not prefilled although the name leads to an account, and no
-  #   line claims that a former name matched.
+  #   line claims that a former name matched, before or after that account is
+  #   chosen by hand.
   # - The ambiguous name says so beneath the note.
   # - Mapped onto the account it was renamed from, the live name of another
   #   account is not remembered; nothing lands on that account.
-  test "P1: a name that leads to another account waits as well", %{
+  test "P1, P5: a name that leads to another account waits as well", %{
     conn: conn,
     portfolio: portfolio
   } do
     other = cash!(portfolio, "Reserve")
+    main = stored("cash", "Test-Cash")
     festgeld = rename!(cash!(portfolio, "Festgeld alt"), "Festgeld")
+    depot_two = depot!(portfolio, main, "Depot Zwei")
+    depot_three = rename!(depot!(portfolio, main, "Depot alt"), "Depot Drei")
     for _twin <- 1..2, do: store_cash!(portfolio, "Zwilling")
 
     views =
-      for {name, roles} <- [
-            {"Reserve", ["mapping-unseen-name"]},
-            {"Festgeld alt", ["mapping-unseen-name"]},
-            {"Zwilling", ["mapping-unseen-name", "mapping-ambiguous"]}
+      for {kind, name, leads_to, roles} <- [
+            {"cash", "Reserve", other, ["mapping-unseen-name"]},
+            {"cash", "Festgeld alt", festgeld, ["mapping-unseen-name"]},
+            {"cash", "Zwilling", nil, ["mapping-unseen-name", "mapping-ambiguous"]},
+            {"depot", "Depot Zwei", depot_two, ["mapping-unseen-name"]},
+            {"depot", "Depot alt", depot_three, ["mapping-unseen-name"]}
           ],
           into: %{} do
+        export = history([{if(kind == "cash", do: :savings, else: :depot), name}])
         view = open(conn, "/imports")
-        upload(view, "renamed.json", history(savings: name))
-        row = mapping_row("cash", name)
+        upload(view, "renamed.json", export)
+        row = mapping_row(kind, name)
         notes = view |> document() |> Floki.find(row <> " .mapping-target .data-note")
 
-        assert {name, chosen(view, "cash", name)} == {name, ""}
-        assert {name, noted(view)} == {name, [@cash_note]}
+        assert {name, chosen(view, kind, name)} == {name, ""}
+        assert {name, noted(view)} == {name, [unseen_note(kind)]}
         assert {name, Floki.attribute(notes, "data-role")} == {name, roles}
         refute has_element?(view, row <> " [data-role='mapping-basis']"), name
         assert waits?(view), name
+
+        if leads_to do
+          assert {name, resolved(export, kind, name)} == {name, {:existing, leads_to.id}}
+          choose(view, kind, name, "existing:#{leads_to.id}")
+          refute has_element?(view, row <> " [data-role='mapping-basis']"), name
+          assert {name, noted(view)} == {name, [unseen_note(kind)]}
+          refute waits?(view), name
+        end
+
         {name, view}
       end
-
-    %{cash_accounts: resolved} = prefilled(parse!(history(savings: "Reserve")))
-    assert resolved["Reserve"] == {:existing, other.id}
-    %{cash_accounts: resolved} = prefilled(parse!(history(savings: "Festgeld alt")))
-    assert resolved["Festgeld alt"] == {:existing, festgeld.id}
-
-    former = views["Festgeld alt"]
-    choose(former, "cash", "Festgeld alt", "existing:#{festgeld.id}")
-
-    refute has_element?(
-             former,
-             mapping_row("cash", "Festgeld alt") <> " [data-role='mapping-basis']"
-           )
-
-    assert noted(former) == [@cash_note]
-    refute waits?(former)
 
     live = views["Reserve"]
     choose(live, "cash", "Reserve", "existing:#{stored("cash", "Tagesgeld").id}")
@@ -220,7 +221,8 @@ defmodule PortfolixirWeb.ImportsUnseenNameLiveTest do
     for {world, prepare, export, kind, name, account, count} <- [
           {"the purchase re-exported at 10:30", fn -> :ok end, history(time: "10:30"), "depot",
            "Depot Muster", "Depot Muster", "1 booking already imported · nothing to create"},
-          {"the name mapped and remembered", fn -> remember!(portfolio, extra) end, extra, "cash",
+          {"the name mapped and remembered",
+           fn -> remember!(portfolio, savings: "Tagesgeld Extra") end, extra, "cash",
            "Tagesgeld Extra", "Tagesgeld", three},
           {"the account renamed in both programs",
            fn -> rename!(stored("cash", "Tagesgeld"), "Tagesgeld Extra") end, extra, "cash",
@@ -247,8 +249,8 @@ defmodule PortfolixirWeb.ImportsUnseenNameLiveTest do
   end
 
   # User story (#1195, Sprint 21 α8):
-  # As the operator who mapped a renamed name onto its old account and
-  # remembered it,
+  # As the operator who mapped a renamed name onto its old account or depot
+  # and remembered it,
   # I want a later export that brings a new booking under that name to ask
   # once more, and the same file without it to be prefilled,
   # so that a remembered name never vouches for a booking on its own.
@@ -256,44 +258,62 @@ defmodule PortfolixirWeb.ImportsUnseenNameLiveTest do
   # Acceptance criteria (P7):
   # - Before the dry run answers, the file without a new booking is withheld;
   #   once it answers, the row carries the account and no note.
-  # - With a new payment, the row stays withheld after the answer and claims
+  # - With a new booking, the row stays withheld after the answer and claims
   #   no former name. Mapped, it inserts that one booking on the account; the
   #   next drop knows the name by its hash.
   test "P7: a remembered former name asks once more for a new booking", %{
     conn: conn,
     portfolio: portfolio
   } do
-    name = "Tagesgeld Extra"
-    account = stored("cash", "Tagesgeld")
-    remember!(portfolio, history(savings: name))
+    fund = %{"name" => "Example Fund", "isin" => "DE000EXMPL17", "currency" => "EUR"}
+    depot = "Depot Muster Neu"
 
-    hold_refine!()
-    view = open(conn, "/imports")
-    choose_file(view, "renamed.json", history(savings: name))
-    assert {chosen(view, "cash", name), noted(view)} == {"", [@cash_note]}
+    for {kind, drift, name, old, row, known, asked, booked, after_it} <- [
+          {"cash", [savings: "Tagesgeld Extra"], "Tagesgeld Extra", "Tagesgeld",
+           interest("Tagesgeld Extra", "1.35", "2026-03-31"),
+           "3 bookings already imported · nothing to create",
+           "3 bookings already imported · 1 new",
+           {"interest", ~D[2026-03-31], "1.35", "Tagesgeld", nil},
+           "4 bookings already imported · nothing to create"},
+          {"depot", [depot: depot], depot, "Depot Muster",
+           purchase({depot, "Test-Cash"}, fund, {"1", "101.00"}, "2026-04-15", %{}),
+           "1 booking already imported · nothing to create", "1 booking already imported · 1 new",
+           {"buy", ~D[2026-04-15], "101", "Test-Cash", nil},
+           "2 bookings already imported · nothing to create"}
+        ] do
+      account = stored(kind, old)
+      note = unseen_note(kind)
+      remember!(portfolio, drift)
 
-    release_refine!()
-    settle(view)
-    assert {chosen(view, "cash", name), noted(view)} == {"existing:#{account.id}", []}
+      hold_refine!()
+      view = open(conn, "/imports")
+      choose_file(view, "renamed.json", history(drift))
+      assert {chosen(view, kind, name), noted(view)} == {"", [note]}
 
-    later = history([savings: name], [interest(name, "1.35", "2026-03-31")])
-    view = open(conn, "/imports")
-    upload(view, "later.json", later)
+      release_refine!()
+      settle(view)
+      assert {chosen(view, kind, name), noted(view)} == {"existing:#{account.id}", []}
+      assert counted(view, kind, name) == known
 
-    assert counted(view, "cash", name) == "3 bookings already imported · 1 new"
-    assert {chosen(view, "cash", name), noted(view)} == {"", [@cash_note]}
-    refute has_element?(view, mapping_row("cash", name) <> " [data-role='mapping-basis']")
-    assert waits?(view)
+      later = history(drift, [row])
+      view = open(conn, "/imports")
+      upload(view, "later.json", later)
 
-    known = Ledger.list_transactions()
-    choose(view, "cash", name, "existing:#{account.id}")
-    assert confirm(view) =~ "Created transactions: 1"
-    assert booked_since(known) == [{"interest", ~D[2026-03-31], "1.35", "Tagesgeld", nil}]
+      assert counted(view, kind, name) == asked
+      assert {chosen(view, kind, name), noted(view)} == {"", [note]}
+      refute has_element?(view, mapping_row(kind, name) <> " [data-role='mapping-basis']"), name
+      assert waits?(view), name
 
-    view = open(conn, "/imports")
-    upload(view, "later.json", later)
-    assert counted(view, "cash", name) == "4 bookings already imported · nothing to create"
-    assert noted(view) == []
+      stored = Ledger.list_transactions()
+      choose(view, kind, name, "existing:#{account.id}")
+      assert confirm(view) =~ "Created transactions: 1"
+      assert booked_since(stored) == [booked]
+
+      view = open(conn, "/imports")
+      upload(view, "later.json", later)
+      assert {name, counted(view, kind, name)} == {name, after_it}
+      assert {name, noted(view)} == {name, []}
+    end
   end
 
   # User story (#1195, Sprint 21 α8):
@@ -302,61 +322,72 @@ defmodule PortfolixirWeb.ImportsUnseenNameLiveTest do
   # I make meanwhile to stand, and a dry run that stops to release nothing,
   # so that nothing is ever prefilled on a guess.
   #
-  # Acceptance criteria (P10; board 07 ④):
-  # - Until the answer the row is withheld and its count provisional; the
-  #   answer releases it.
-  # - A depot chosen for the row before the answer stays chosen.
+  # Acceptance criteria (P10; board 07 ④), on a cash account renamed in both
+  # programs and a depot whose purchase was exported anew:
+  # - Until the answer each row is withheld and its count provisional; the
+  #   answer releases both.
+  # - An account and a depot chosen for the rows before the answer stay
+  #   chosen.
   # - A new deposit under a name two accounts carry stops the dry run: the
-  #   row's count stays on the stored hashes and the row stays withheld.
+  #   rows' counts stay on the stored hashes and the rows stay withheld.
   test "P10: a withheld row waits for the dry run's answer, and a choice made before it stands",
        %{conn: conn, portfolio: portfolio} do
-    name = "Depot Muster"
-    drifted = history(time: "10:30")
+    rename!(stored("cash", "Tagesgeld"), "Tagesgeld Extra")
+    drift = [savings: "Tagesgeld Extra", time: "10:30"]
+    withheld = [{"cash", "Tagesgeld Extra"}, {"depot", "Depot Muster"}]
+    both = &for {kind, name} <- withheld, do: chosen(&1, kind, name)
 
     hold_refine!()
     view = open(conn, "/imports")
-    choose_file(view, "drifted.json", drifted)
+    choose_file(view, "drifted.json", history(drift))
 
-    assert {chosen(view, "depot", name), noted(view)} == {"", [@depot_note]}
-    assert counted(view, "depot", name) =~ "provisional · recomputing"
+    assert {both.(view), noted(view)} == {["", ""], [@cash_note, @depot_note]}
+
+    for {kind, name} <- withheld,
+        do: assert(counted(view, kind, name) =~ "provisional · recomputing", name)
 
     assert text(view, "#import-missing-hint") ==
-             "Still to map before import: target depot: #{name}"
+             "Still to map before import: cash account: Tagesgeld Extra, " <>
+               "target depot: Depot Muster"
 
     assert waits?(view)
 
     release_refine!()
     settle(view)
 
-    assert {chosen(view, "depot", name), noted(view)} ==
-             {"existing:#{stored("depot", name).id}", []}
-
+    released = for {kind, name} <- withheld, do: "existing:#{stored(kind, name).id}"
+    assert {both.(view), noted(view)} == {released, []}
     refute render(view) =~ "provisional · recomputing"
     refute waits?(view)
 
-    other = depot!(portfolio, stored("cash", "Test-Cash"), "Depot Zwei")
+    cash = "existing:#{cash!(portfolio, "Reserve").id}"
+    depot = "existing:#{depot!(portfolio, stored("cash", "Test-Cash"), "Depot Zwei").id}"
     hold_refine!()
     view = open(conn, "/imports")
-    choose_file(view, "drifted.json", drifted)
+    choose_file(view, "drifted.json", history(drift))
 
     view
     |> element("form#pp-import-apply")
     |> render_change(
-      mapping_params(%{"depot" => %{name => %{"target" => "existing:#{other.id}"}}})
+      mapping_params(%{
+        "cash" => %{"Tagesgeld Extra" => cash},
+        "depot" => %{"Depot Muster" => %{"target" => depot}}
+      })
     )
 
     release_refine!()
     settle(view)
-    assert chosen(view, "depot", name) == "existing:#{other.id}"
+    assert both.(view) == [cash, depot]
 
     for _twin <- 1..2, do: store_cash!(portfolio, "Festgeld")
-    stopped = history([time: "10:30"], [deposit("Festgeld", "300.00", "2026-03-02")])
+    stopped = history(drift, [deposit("Festgeld", "300.00", "2026-03-02")])
     view = open(conn, "/imports")
     upload(view, "stopped.json", stopped)
 
-    assert counted(view, "depot", name) == "1 booking new"
-    assert chosen(view, "depot", name) == ""
-    assert noted(view) == [@cash_note, @depot_note]
+    assert counted(view, "cash", "Tagesgeld Extra") == "3 bookings new"
+    assert counted(view, "depot", "Depot Muster") == "1 booking new"
+    assert both.(view) == ["", ""]
+    assert noted(view) == [@cash_note, @cash_note, @depot_note]
     assert waits?(view)
   end
 
@@ -529,34 +560,48 @@ defmodule PortfolixirWeb.ImportsUnseenNameLiveTest do
   defp stored("depot", name), do: named(Portfolios.list_securities_accounts(), name)
   defp named(accounts, name), do: Enum.find(accounts, &(&1.name == name))
 
-  defp rename!(cash, name) do
+  defp rename!(%CashAccount{} = cash, name) do
     {:ok, renamed} = Portfolios.update_cash_account(Actor.owner_ui(), cash, %{name: name})
     renamed
   end
 
-  # "Tagesgeld Extra" mapped onto Tagesgeld and remembered, as the page sends
-  # it: it inserts nothing and records the name.
-  defp remember!(portfolio, export) do
+  defp rename!(depot, name) do
+    {:ok, renamed} = Portfolios.update_securities_account(Actor.owner_ui(), depot, %{name: name})
+    renamed
+  end
+
+  # The names the export carries for Tagesgeld and Depot Muster after `drift`
+  # mapped onto the two and remembered, as the page sends it: it inserts
+  # nothing and records what is a new name.
+  defp remember!(portfolio, drift) do
+    [savings, depot] =
+      for {key, old} <- [savings: "Tagesgeld", depot: "Depot Muster"],
+          do: Keyword.get(drift, key, old)
+
     existing = &{:existing, stored(&1, &2).id}
 
     assert {{:ok, _result}, written} =
-             attempt(parse!(export), %{
+             attempt(parse!(history(drift)), %{
                portfolio: {:existing, portfolio.id},
                cash_accounts: %{
                  "Test-Cash" => existing.("cash", "Test-Cash"),
-                 "Tagesgeld Extra" => existing.("cash", "Tagesgeld")
+                 savings => existing.("cash", "Tagesgeld")
                },
                depots: %{
-                 "Depot Muster" => %{
-                   target: existing.("depot", "Depot Muster"),
-                   cash: "Test-Cash"
-                 }
+                 depot => %{target: existing.("depot", "Depot Muster"), cash: "Test-Cash"}
                }
              })
 
     assert written == %{}
-    assert stored("cash", "Tagesgeld").former_names == ["Tagesgeld Extra"]
+
+    for {kind, old, name} <- [{"cash", "Tagesgeld", savings}, {"depot", "Depot Muster", depot}],
+        name != old,
+        do: assert(stored(kind, old).former_names == [name])
   end
+
+  # The account a name of the file resolves to by itself.
+  defp resolved(export, "cash", name), do: prefilled(parse!(export)).cash_accounts[name]
+  defp resolved(export, "depot", name), do: prefilled(parse!(export)).depots[name].target
 
   defp counts do
     %{
@@ -613,6 +658,9 @@ defmodule PortfolixirWeb.ImportsUnseenNameLiveTest do
 
   defp counted(view, kind, name),
     do: text(view, mapping_row(kind, name) <> " [data-role='mapping-count']")
+
+  defp unseen_note("cash"), do: @cash_note
+  defp unseen_note("depot"), do: @depot_note
 
   # The note of every name no stored booking knows.
   defp noted(view), do: texts(view, "[data-role='mapping-unseen-name'] .data-note__body")
