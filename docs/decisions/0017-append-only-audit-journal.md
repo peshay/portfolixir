@@ -8,8 +8,8 @@ description: Every financial write leaves one entry with its actor and the recor
 
 - **Status:** Accepted
 - **Date:** 2026-06-14
-- **Amended:** three times in Sprint 16, once in Sprint 21, and on 2026-11-04.
-  The sections below state the rules as amended.
+- **Amended:** three times in Sprint 16, once in Sprint 21, on 2026-11-04 and on
+  2026-12-24. The sections below state the rules as amended.
 - **Full text as signed:** [the record before it was shortened](https://github.com/peshay/portfolixir/blob/134fee47a/docs/decisions/0017-append-only-audit-journal.md)
 
 ## Context
@@ -51,10 +51,12 @@ while the transaction has no actor set, or an empty one. Only
 after the write. *Why:* a new way to write that forgets the journal fails at
 once and leaves no silent gap.
 
-Only a database restore or a deliberate data-fix migration may switch these
-triggers off, and it must do so openly with
-`session_replication_role = replica`. Nothing else in the application may. A
-database superuser can still get around them, and that risk is accepted.
+Only a data-only restore, into tables that already stand, and a deliberate
+data-fix migration may switch these triggers off, and they must do so openly
+with `session_replication_role = replica`. Nothing else in the application may.
+A restore of a full dump needs no switch, because it creates the triggers after
+the rows. A database superuser can still get around them, and that risk is
+accepted.
 
 ### Who the actor is
 
@@ -99,6 +101,8 @@ does by itself, such as creating the built-in classification trees once.
   `before`.
 - An update that changes nothing writes no entry, whoever the writer is, and
   marks no derived figure as outdated.
+- A create whose insert yielded to a row that another writer had stored first
+  wrote nothing, so it leaves no entry.
 - Decimals are stored as text, never as floats (ADR-0003). A value of an
   unknown type raises an error. *Why:* a new field must not go missing from
   the journal unnoticed.
@@ -172,6 +176,12 @@ See "What is not journaled".
 3. **One place:** `Journal.record/3` sets it for every writer.
 4. **Agent-visible:** the API reference describes the rule and the two older
    shapes.
+
+### Amendment (2026-12-24): which restore needs a switch, and a create that yielded
+
+The record had said that every restore switches the triggers off ("What the
+database enforces"). A create that stored nothing leaves no entry ("What `before`
+and `after` hold").
 
 ## Consequences
 

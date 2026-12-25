@@ -47,15 +47,15 @@ to its full text as it was signed.
 | [0006](0006-classifications-with-target-weights.html) | Classifications (taxonomies) with built-in derived trees | Accepted |
 | [0007](0007-currency-conversion-with-exchange-rates.html) | Currency conversion with exchange rates | Accepted |
 | [0008](0008-target-weights-and-allocation.html) | Target weights and target/actual allocation | Accepted |
-| [0009](0009-cash-as-balance-snapshots.html) | Cash as balance snapshots, not a mirrored ledger | Accepted |
+| [0009](0009-cash-as-balance-snapshots.html) | Cash as balance snapshots, not a mirrored ledger | Accepted, amended 2026-12-24 |
 | [0010](0010-ttwror-performance-series.html) | Daily valuation series and TTWROR | Accepted, last amended 2026-12-25 |
-| [0011](0011-unified-ledger-projection.html) | Unified ledger projection (single per-kind reducer) | Accepted |
+| [0011](0011-unified-ledger-projection.html) | Unified ledger projection (single per-kind reducer) | Accepted, amended 2026-12-24 |
 | [0012](0012-asset-class-inference-at-read-time.html) | Asset class inference at read time | Accepted, corrected 2026-10-03 and 2026-10-08 |
 | [0013](0013-exclude-securities-from-allocation-targets.html) | Exclude flagged securities from the allocation steering basis | Superseded by [0018](0018-buckets-tag-based-wealth-scoping.html) |
 | [0014](0014-bilingual-docs-site.html) | Bilingual docs site (EN baseline, DE alongside) without a custom Pages build | Accepted |
 | [0015](0015-cross-currency-settlement-fx-rate.html) | Cross-currency transaction settlement with a stored FX rate | Accepted, last amended 2026-12-24 |
-| [0016](0016-rounding-policy.html) | Rounding policy — full precision in compute, round only at the human display | Accepted |
-| [0017](0017-append-only-audit-journal.html) | Append-only audit journal for financial writes | Accepted, last amended 2026-11-04 |
+| [0016](0016-rounding-policy.html) | Rounding policy — full precision in compute, round only at the human display | Accepted, amended 2026-12-24 |
+| [0017](0017-append-only-audit-journal.html) | Append-only audit journal for financial writes | Accepted, last amended 2026-12-24 |
 | [0018](0018-buckets-tag-based-wealth-scoping.html) | Buckets — tag-based wealth scoping with view filters | Accepted, amended; supersedes 0013 |
 | [0019](0019-view-scoped-performance-boundary-flows.html) | View-scoped performance treats boundary transfers as external flows | Accepted |
 | [0020](0020-view-bound-soll-plans.html) | target plans belong to a view | Accepted |
