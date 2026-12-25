@@ -653,8 +653,8 @@ defmodule Portfolixir.Invariants.MetricsCarryNoVerdictTest do
     payloads
   end
 
-  # Both forms over a day and over a year; movers_attack_test.exs walks every
-  # window of the read behind them.
+  # Both forms over a day and over a year; movers_test.exs walks every window of
+  # the read behind them.
   defp payloads(:movers) do
     today = Clock.today()
     world = base_world()
