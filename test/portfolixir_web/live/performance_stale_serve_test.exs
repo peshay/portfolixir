@@ -1,214 +1,214 @@
 defmodule PortfolixirWeb.PerformanceStaleServeTest do
-  # What the pages show while a performance series is computed again
-  # (ADR-0032 §6 and §7): the last known one, marked, and what is left where
-  # the computation fails. The memo itself is
-  # test/portfolixir/derived/derived_test.exs. async: false -- the memo and the
-  # derived layer's switch are the instance's.
+  # What the two pages show between a booking and the figure computed with it
+  # (ADR-0032 §6 and §7, issue 562): the last known one, named as that, and
+  # what is left where the computation fails. The memo itself is
+  # test/portfolixir/derived/derived_test.exs.
+  #
+  # async: false -- the memo and the derived layer's switch are the whole VM's.
   use PortfolixirWeb.ConnCase, async: false
 
-  import Phoenix.LiveViewTest
+  import Phoenix.LiveViewTest, only: [has_element?: 2, has_element?: 3, live: 2]
+  import Portfolixir.DashboardFixtures, only: [dashboard!: 2, stacked: 1]
 
-  import Portfolixir.DashboardFixtures,
-    only: [dashboard!: 2, overview_until_sprint33!: 0, stacked: 1]
+  import PortfolixirWeb.PageHelpers,
+    only: [attribute: 3, document: 1, node!: 2, settle: 1, text: 2, texts: 2]
 
-  import Portfolixir.WorldFixtures,
-    only: [base_world: 1, buy!: 3, create_security!: 1, day: 1]
-
-  import PortfolixirWeb.PageHelpers, only: [attribute: 3, settle: 1, text: 2, texts: 2]
   import PortfolixirWeb.PreferenceCookieHelpers, only: [german: 1]
 
-  alias Portfolixir.Classifications
+  import Portfolixir.WorldFixtures,
+    only: [base_world: 0, buy!: 3, create_security!: 1, day: 1, delivery!: 6, put_quotes!: 2]
+
   alias Portfolixir.Derived.Memo
   alias Portfolixir.DerivedConfig
   alias Portfolixir.Portfolios.Performance
   alias Portfolixir.Repo
-  alias PortfolixirWeb.Format
+
+  @stale "[data-role='performance-stale']"
+  @badge "[data-role='period-badge']"
+  @basis "[data-role='performance-basis']"
+  @tile_mark "[data-role='overview-stale']"
+
+  @sizes ~w(S M L)
 
   setup do
     Memo.reset()
-    # `lifetimes: []` keeps the registry defaults this file was written
-    # against, independent of what config.exs activates.
+    # `lifetimes: []` keeps the registry's own, whatever config.exs sets.
     DerivedConfig.enable!(lifetimes: [])
-    :ok
+
+    world = base_world()
+    security = create_security!(name: "Nordic Timber Holdings AB")
+    book = &buy!(world, security, quantity: "10", price: "100", date: &1)
+    %{world: world, security: security, book: book}
   end
 
-  # Ten shares, bought at 100 on `date`.
-  defp world!(date) do
-    Classifications.ensure_builtins()
-    world = base_world(name: "Stale", cash_name: "Stale Cash", depot_name: "Stale Depot")
-    security = create_security!(name: "Stale AG", ticker: nil)
-    buy!(world, security, quantity: "10", price: "100", date: date)
-    Map.put(world, :security, security)
-  end
-
-  # The same, its series computed once and then superseded by a booking: the
-  # previous generation is now what §6 serves. The surfaces read the
-  # cross-portfolio view walk (#577), so that is the scope superseded here; the
-  # per-portfolio memo keeps its own §6 coverage in the memo integration test.
-  defp superseded_world!(date) do
-    world = world!(date)
+  # Computes the series, then books again: what was computed is the previous
+  # generation now, the one a page shows while it computes the next.
+  defp supersede!(book, date) do
     Performance.view_analysis(nil, base_currency: "EUR")
-    buy!(world, world.security, quantity: "10", price: "110", date: ~D[2024-04-02])
+    book.(date)
     assert %{daily: [_ | _]} = Performance.previous_view_analysis(nil, base_currency: "EUR")
-    world
   end
 
-  @chart_mark "[data-role='performance-stale']"
-  @tile_mark "[data-role='overview-stale']"
-  @badge "[data-role='period-badge']"
+  # `text` with the instant a series was computed at, which no test knows,
+  # written as `<instant>`.
+  defp timeless(text, instant), do: String.replace(text, instant, "<instant>")
 
-  # User story (2026-07-29, ADR-0032 §6, issue #562):
-  # As a local portfolio maintainer,
-  # I want the last known series shown immediately while a fresh one computes,
-  # so that a recomputation never puts a skeleton where a number could be.
-  #
-  # Acceptance criteria:
-  # - The superseded series renders IMMEDIATELY, labelled with the data it
-  #   contains (booking count, newest booking, as-of) and a recomputing
-  #   marker — never as a bare number (owner requirement).
-  # - When the fresh series lands, the banner disappears in the same update.
-  # - Wealth's other tab, whose summary line has no room for that label,
-  #   holds the figure's place with the app's busy placeholder.
-  # - The dashboard's „Gesamtwert“ serves the last known YTD figure the same
-  #   way, at S and at M. Its label and its sentence say the period in words,
-  #   "year to date", in German "seit Jahresbeginn" (#1090; UX-DR20).
-  # - Without a superseded generation, the skeleton renders as before.
-  describe "while a fresh series computes" do
-    test "the Wealth chart serves the superseded series labelled, then swaps", %{conn: conn} do
-      superseded_world!(~D[2024-01-02])
-      {:ok, page, first} = live(conn, "/portfolio")
+  # User story (ADR-0032 §6, issue 562; ADR-0039 C4; the days as #1087 writes
+  # them):
+  # As the operator opening Wealth right after a booking,
+  # I want the last known series at once, with what it holds and that it is
+  # being recomputed, and the fresh one in its place as soon as it is there,
+  # so that a recomputation never puts a skeleton where a number could be, nor
+  # an old number without its name.
+  test "Wealth shows the superseded series named as that, then the fresh one", %{
+    conn: conn,
+    book: book
+  } do
+    book.(~D[2024-01-02])
+    {year_ago, today} = {Date.shift(day(0), year: -1), day(0)}
 
-      assert text(first, @chart_mark) =~
-               ~r/Superseded series — One booking through 2024-01-02, computed .+\. Recomputing\.$/
+    for {conn, booked, stale, basis, instant} <- [
+          {conn, ~D[2024-04-02],
+           "Superseded series — One booking through 2024-01-02, computed <instant>, " <>
+             "as of #{today}. Recomputing.", "#{year_ago} – #{today} · computed <instant>",
+           ~r/\d{4}-\d{2}-\d{2} \d{2}:\d{2} UTC/},
+          {german(conn), ~D[2024-05-02],
+           "Überholte Kurve — 2 Buchungen bis 02.04.2024, berechnet <instant>, " <>
+             "per #{german_day(today)}. Neuberechnung läuft.",
+           "#{german_day(year_ago)} – #{german_day(today)} · berechnet <instant>",
+           ~r/\d{2}\.\d{2}\.\d{4} \d{2}:\d{2} UTC/}
+        ] do
+      supersede!(book, booked)
 
-      # The series itself renders: a number, not a skeleton.
-      assert [_badge] = texts(first, @badge)
-
-      swapped = render_async(page)
-      assert texts(swapped, @chart_mark) == []
-      assert [_badge] = texts(swapped, @badge)
-    end
-
-    # #1366: the busy-marker rule of busy_placeholders_test, found by the
-    # browser privacy walk on #1436.
-    test "the Allocation tab marks its return busy", %{conn: conn} do
-      superseded_world!(~D[2024-01-02])
-      {:ok, page, first} = live(conn, "/portfolio?tab=allocation")
-
-      summary = "[data-role='kpi-summary']"
-      waiting = ".value-slot-pending[aria-busy='true'][data-waits='performance']"
-      assert attribute(first, summary, "aria-busy") == "true"
-      assert [_slot] = texts(first, "#{summary} #{waiting}")
+      {:ok, page, html} = live(conn, "/portfolio")
+      assert html |> text(@stale) |> timeless(instant) == stale
+      # The series is drawn with it, not a skeleton.
+      assert node!(html, @badge)
 
       settle(page)
-      assert has_element?(page, "#{summary}:not([aria-busy]) strong", "%")
-      refute has_element?(page, "#{summary} .value-slot-pending")
+      refute has_element?(page, @stale)
+      assert node!(page, @badge)
+      assert page |> text(@basis) |> timeless(instant) == basis
     end
+  end
 
-    test "the chart without an earlier series loads as before", %{conn: conn} do
-      world!(~D[2024-01-02])
-      {:ok, page, first} = live(conn, "/portfolio")
-      assert texts(first, @chart_mark) == []
+  # User story (ADR-0032 §6; #1366):
+  # As the operator opening Wealth's „Allocation“ tab while the series is
+  # recomputed,
+  # I want the summary line, which has no room for a last known figure's name,
+  # to hold the return's place as busy,
+  # so that I do not take the gap for a missing figure.
+  test "the Allocation tab holds the return's place as busy until it is there", %{
+    conn: conn,
+    book: book
+  } do
+    book.(~D[2024-01-02])
+    supersede!(book, ~D[2024-04-02])
+    {:ok, page, html} = live(conn, "/portfolio?tab=allocation")
 
-      loaded = render_async(page)
-      assert [_badge] = texts(loaded, @badge)
-      refute loaded =~ "Superseded series"
-    end
+    summary = "[data-role='kpi-summary']"
+    waiting = ".value-slot-pending[aria-busy='true'][data-waits='performance']"
+    assert attribute(html, summary, "aria-busy") == "true"
+    assert [_slot] = texts(html, "#{summary} #{waiting}")
 
-    # „Gesamtwert“ stands at S on an „Überblick“ stored up to Sprint 33, at M
-    # in the template since (Sprint 34 C5).
-    test "the dashboard tile serves the last known YTD figure, then swaps", %{conn: conn} do
-      # A booking of the last days, so the YTD summary carries a TTWROR.
-      superseded_world!(day(-30))
-      overview_until_sprint33!()
-      german_day = &Format.date(day(&1), "de")
+    settle(page)
+    assert has_element?(page, "#{summary}:not([aria-busy]) strong", "%")
+    refute has_element?(page, "#{summary} .value-slot-pending")
+  end
 
-      # The page's first answer starts no read, so it leaves the figure
-      # superseded.
-      for {language, conn, label, sentence} <- [
-            {"en", conn, "year to date",
-             "Last known: 0.0% year to date — one booking through #{day(-30)}, " <>
-               "as of #{day(0)}. Recomputing."},
-            {"de", german(conn), "seit Jahresbeginn",
-             "Letzter Stand: 0,0% seit Jahresbeginn — eine Buchung bis #{german_day.(-30)}, " <>
-               "per #{german_day.(0)}. Wird neu berechnet."}
-          ] do
-        html = conn |> get("/") |> html_response(200)
-        assert {language, text(html, "#{@tile_mark} > span")} == {language, label}
-        assert {language, text(html, "[data-role='stale-ttwror']")} == {language, sentence}
+  # User story (ADR-0032 §6; ADR-0039 C4, FR-1 property 3):
+  # As the operator opening Wealth with nothing computed yet,
+  # I want no word of a superseded series, and the fresh one to say when it
+  # was computed,
+  # so that a figure is never silent about its age.
+  test "Wealth without a superseded series names none, and dates the fresh one", %{
+    conn: conn,
+    book: book
+  } do
+    book.(~D[2024-01-02])
+
+    {:ok, page, html} = live(conn, "/portfolio")
+    assert html |> document() |> Floki.find(@stale <> ", " <> @badge) == []
+
+    settle(page)
+    refute has_element?(page, @stale)
+    assert node!(page, @badge)
+    assert text(page, @basis <> " [data-role='performance-as-of']") =~ ~r/computed .+ UTC$/
+  end
+
+  # A dashboard with „Total value“ at every size, over shares that came in at
+  # 100 yesterday and are quoted at 110 today.
+  defp totals!(%{world: world, security: security}) do
+    delivery!(world, "inbound_delivery", security, "10", day(-1), price: "100")
+    put_quotes!(security, [{day(-1), "100"}, {day(0), "110"}])
+    dashboard!("Totals", stacked(for(size <- @sizes, do: {"total_value", size})))
+  end
+
+  # The tiles of a page, by size.
+  defp tiles(source) do
+    found = source |> document() |> Floki.find("[data-widget-kind='total_value']")
+    assert length(found) == length(@sizes)
+    Enum.zip(@sizes, found)
+  end
+
+  # User story (ADR-0032 §6, issue 562; #1090, UX-DR20; Sprint 34 C4):
+  # As the operator opening a dashboard right after a booking,
+  # I want the total's tile, at any size, to show the last known return named
+  # as that until the total is there,
+  # so that the tile is never a bare skeleton, nor an old number without its
+  # name.
+  #
+  # Acceptance criteria:
+  # - The tile names the return's period and how many bookings it holds, in
+  #   the page's language, and shows no skeleton.
+  # - Each language's page is opened after ten shares more were bought at 100
+  #   today: the return is the one before them, the total the one with them.
+  test "the total's tile shows the last known return at every size, then the total", context do
+    totals!(context)
+    {yesterday, today} = {day(-1), day(0)}
+
+    for {conn, period, last_known, total} <- [
+          {context.conn, "year to date",
+           "Last known: +10.0% year to date — one booking through #{yesterday}, " <>
+             "as of #{today}. Recomputing.", "Everything 1,200.00 EUR"},
+          {german(context.conn), "seit Jahresbeginn",
+           "Letzter Stand: +20,0% seit Jahresbeginn — 2 Buchungen bis #{german_day(today)}, " <>
+             "per #{german_day(today)}. Wird neu berechnet.", "Alles 1.300,00 EUR"}
+        ] do
+      supersede!(context.book, today)
+
+      {:ok, page, html} = live(conn, "/")
+
+      for {size, tile} <- tiles(html) do
+        assert {size, text(tile, @tile_mark <> " > span")} == {size, period}
+        assert {size, text(tile, "[data-role='stale-ttwror']")} == {size, last_known}
+        assert {size, Floki.find(tile, "[data-role='overview-skeleton']")} == {size, []}
       end
 
-      assert_served_then_swapped(conn, "/")
-    end
-
-    test "„Gesamtwert“ at M serves the last known YTD figure, then swaps", %{conn: conn} do
-      superseded_world!(day(-30))
-      dashboard = dashboard!("Mittel", stacked([{"total_value", "M"}]))
-      page = assert_served_then_swapped(conn, "/dashboards/#{dashboard.id}")
-      assert has_element?(page, "#dashboard-wealth [data-slot='figure'] #dashboard-wealth-card")
-    end
-
-    defp assert_served_then_swapped(conn, path) do
-      {:ok, page, first} = live(conn, path)
-
-      # Singular with one seeded booking (ngettext, issue 636).
-      assert text(first, "#dashboard-wealth #{@tile_mark}") =~
-               "Last known: 0.0% year to date — one booking through #{day(-30)}, " <>
-                 "as of #{day(0)}. Recomputing."
-
-      swapped = render_async(page)
-      assert texts(swapped, @tile_mark) == []
-      assert [_card] = texts(swapped, "#dashboard-wealth-card")
-      page
-    end
-
-    test "the dashboard without an earlier figure shows the plain skeleton", %{conn: conn} do
-      world!(day(-30))
-      {:ok, page, first} = live(conn, "/")
-      assert texts(first, @tile_mark) == []
-
-      settle(page)
-      assert has_element?(page, "#dashboard-wealth-card")
+      for {size, tile} <- tiles(settle(page)) do
+        assert {size, Floki.find(tile, @tile_mark)} == {size, []}
+        assert {size, text(tile, "[data-slot='figure']")} == {size, total}
+      end
     end
   end
 
-  # User story (ADR-0039 C4, FR-1 property 3; Sprint 19 PR γ U3; board 05,
-  # found while drawing 3, the superseded-series sentence, and #1087's basis
-  # line):
-  # As an operator reading a series that is being recomputed, and then the
-  # fresh one,
-  # I want the sentence that says what the shown series holds, and the line
-  # under the chart, to give their days and their compute instant as my
-  # language writes them,
-  # so that a served series is never silent about its freshness, and the
-  # sentence no longer mixes "02.01.2024" with "2026-10-04 00:09 UTC".
-  #
-  # Acceptance criteria:
-  # - The fresh series' basis line names its compute instant, which for a
-  #   durable value can be older than the page.
-  # - In German the superseded series names its last booking "02.01.2024", its
-  #   compute instant "DD.MM.YYYY HH:MM UTC" and its as-of day DD.MM.YYYY, and
-  #   the fresh series' basis line reads "<from> – <to> · berechnet
-  #   DD.MM.YYYY HH:MM UTC".
-  test "both series name their days and their compute instant in the page's language",
-       %{conn: conn} do
-    superseded_world!(~D[2024-01-02])
-    {:ok, page, first} = live(conn, "/portfolio?locale=de")
+  # User story (ADR-0032 §6, issue 562):
+  # As the operator opening a dashboard with nothing computed yet,
+  # I want the total's tile to say that it computes, and no last known figure,
+  # so that no number stands there that was never computed.
+  test "the total's tile without a superseded figure says that it computes", context do
+    totals!(context)
 
-    sentence = text(first, @chart_mark)
-    assert sentence =~ "02.01.2024"
-    assert sentence =~ ~r/\d{2}\.\d{2}\.\d{4} \d{2}:\d{2} UTC/
-    refute sentence =~ ~r/\b\d{4}-\d{2}-\d{2}\b/
+    {:ok, page, html} = live(context.conn, "/")
 
-    settle(page)
+    for {size, tile} <- tiles(html) do
+      assert {size, text(tile, "[data-role='overview-skeleton']")} == {size, "computing"}
+      assert {size, Floki.find(tile, @tile_mark)} == {size, []}
+    end
 
-    assert text(page, "[data-role='performance-basis']") =~
-             ~r/^\d{2}\.\d{2}\.\d{4} – \d{2}\.\d{2}\.\d{4} · berechnet \d{2}\.\d{2}\.\d{4} \d{2}:\d{2} UTC$/
-
-    {:ok, page, _first} = live(conn, "/portfolio?locale=en")
-    settle(page)
-    assert text(page, "[data-role='performance-as-of']") =~ ~r/\d{4}-\d{2}-\d{2} \d{2}:\d{2} UTC/
-    refute has_element?(page, @chart_mark)
+    for {size, tile} <- tiles(settle(page)),
+        do:
+          assert({size, text(tile, "[data-slot='figure']")} == {size, "Everything 1,100.00 EUR"})
   end
 
   # User story (ADR-0032 §6 and §7, point 5):
@@ -229,19 +229,20 @@ defmodule PortfolixirWeb.PerformanceStaleServeTest do
     # The failed walk's own report.
     @describetag :capture_log
 
-    test "is an alert on Wealth, with an earlier series and without", %{conn: conn} do
-      superseded_world!(~D[2024-01-02])
+    test "is an alert on Wealth, with an earlier series and without", %{conn: conn, book: book} do
+      book.(~D[2024-01-02])
+      supersede!(book, ~D[2024-04-02])
       refuse_fresh_walks!()
       alert = "[data-role='performance-failed'][role='alert']"
 
       {:ok, page, first} = live(conn, "/portfolio")
-      assert [_mark] = texts(first, @chart_mark)
+      assert [_mark] = texts(first, @stale)
       settle(page)
 
       assert text(page, alert) =~
                ~r/^Recomputation failed\. The shown series is superseded: One booking through 2024-01-02, computed .+\. Reload retries\.$/
 
-      refute has_element?(page, @chart_mark)
+      refute has_element?(page, @stale)
       assert text(page, @badge) =~ "(1Y)"
       assert has_element?(page, "[data-role='contribution-failed']")
       assert texts(page, "[aria-busy='true']") == []
@@ -249,7 +250,7 @@ defmodule PortfolixirWeb.PerformanceStaleServeTest do
       Memo.reset()
 
       {:ok, page, first} = live(conn, "/portfolio")
-      assert texts(first, @chart_mark) == []
+      assert texts(first, @stale) == []
       settle(page)
 
       assert text(page, alert) == "Computation failed. Reload retries."
@@ -258,8 +259,9 @@ defmodule PortfolixirWeb.PerformanceStaleServeTest do
       assert texts(page, "[data-waits='performance']") == []
     end
 
-    test "takes the last known figure off the dashboard", %{conn: conn} do
-      superseded_world!(day(-30))
+    test "takes the last known figure off the dashboard", %{conn: conn, book: book} do
+      book.(day(-1))
+      supersede!(book, day(0))
       dashboard = dashboard!("Failed", stacked([{"total_value", "M"}, {"performance", "L"}]))
       # Two reads walk here, and one would find the other's walk in the memo:
       # without the closes no walk comes to an end.
@@ -288,4 +290,6 @@ defmodule PortfolixirWeb.PerformanceStaleServeTest do
     DerivedConfig.enable!(lifetimes: [performance_view_analysis: :durable])
     Repo.query!("ALTER TABLE derived_values ADD CONSTRAINT refused CHECK (false) NOT VALID")
   end
+
+  defp german_day(date), do: Calendar.strftime(date, "%d.%m.%Y")
 end
