@@ -2,7 +2,14 @@ defmodule Portfolixir.Portfolios.RiskMetricsTest do
   use Portfolixir.DataCase, async: true
 
   import Portfolixir.WorldFixtures,
-    only: [base_world: 0, buy!: 3, create_security!: 1, deposit!: 3, put_quotes!: 2]
+    only: [
+      base_world: 0,
+      buy!: 3,
+      create_security!: 1,
+      deposit!: 3,
+      put_quotes!: 2,
+      split!: 3
+    ]
 
   alias Portfolixir.Actor
   alias Portfolixir.Fx
@@ -271,6 +278,34 @@ defmodule Portfolixir.Portfolios.RiskMetricsTest do
 
     assert {chf.security_ids, chf.excluded} == {[own.id, twice.id], []}
     [pair] = chf.pairs
+    assert pair.observations == 90
+    assert_scale_6(pair.value, "1.000000")
+  end
+
+  # User story (ADR-0028 §2; ADR-0047 §3):
+  # As the operator holding a share that was split,
+  # I want its correlation read over split-adjusted closes,
+  # so that the day the price fell to a tenth is no day the share fell.
+  #
+  # Acceptance criteria:
+  # - Two holdings whose closes, stored as traded, move alike day by day, one
+  #   split 10 for 1 halfway: the pair correlates at exactly 1.
+  test "a split between two holdings that move alike leaves their correlation at 1" do
+    world = base_world()
+    split = create_security!(name: "Split Co", ticker: "SPL")
+    steady = create_security!(name: "Steady Co", ticker: "STY")
+    deposit!(world, "5000", day(-90))
+    buy!(world, split, quantity: "1", price: "1000", date: day(-90))
+    buy!(world, steady, quantity: "10", price: "100", date: day(-90))
+    split!(split, day(-45), {10, 1})
+
+    close = fn offset -> 100 + rem(offset, 5) end
+    daily_closes(steady, -90, close)
+    daily_closes(split, -90, &if(&1 < -45, do: 10 * close.(&1), else: close.(&1)))
+
+    %{correlations: %{pairs: [pair]}} =
+      RiskMetrics.for_portfolio(world.portfolio.id, [split.id, steady.id], as_of: @as_of)
+
     assert pair.observations == 90
     assert_scale_6(pair.value, "1.000000")
   end
