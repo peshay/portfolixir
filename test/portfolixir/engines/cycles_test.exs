@@ -25,9 +25,13 @@ defmodule Portfolixir.Engines.CyclesTest do
 
   defp confirmed(height, date), do: %{height: height, date: date, date_end: nil, confirmed: true}
 
-  # Four confirmed halvings and the next one, unconfirmed, as a window.
+  # Four confirmed halvings and three unconfirmed ones, each as a window: the
+  # next one, the one after it, given before it, and an old estimate below the
+  # confirmed ones.
   defp halvings do
     [
+      %{height: 5_040_000, date: ~D[2023-01-05], date_end: ~D[2023-01-20], confirmed: false},
+      %{height: 420_000, date: ~D[2011-01-05], date_end: ~D[2011-01-20], confirmed: false},
       confirmed(840_000, ~D[2013-01-10]),
       confirmed(1_680_000, ~D[2015-01-10]),
       confirmed(2_520_000, ~D[2017-01-10]),
@@ -94,8 +98,10 @@ defmodule Portfolixir.Engines.CyclesTest do
   # top, in 2020–2024).
   #
   # Acceptance criteria:
-  # - Four windows, from each confirmed halving; the unconfirmed one forms
-  #   none and is the next halving.
+  # - Four windows, from each confirmed halving; an unconfirmed one forms
+  #   none. The next halving is the lowest unconfirmed one above the
+  #   confirmed ones: 2021-01-05, neither the one after it nor the old
+  #   estimate of 2011.
   # - The halving day's close belongs to the window that starts there:
   #   9 on 2015-01-10 is the 2015 window's, so the 2013 window's low stays
   #   10 (with it, it would be 9 at -0.8875).
@@ -309,7 +315,8 @@ defmodule Portfolixir.Engines.CyclesTest do
   # - 125 then 100: exactly -20 % (compared exactly in Decimal) anchors.
   # - 125 then 100.01: -0.199920 does not; the top is shown with
   #   `anchor: false`, the relations that need it answer `no_top_yet` and
-  #   count no observation of it.
+  #   count no observation of it. 110 then 125, no fall at all: no top to
+  #   show, and the same wait.
   # - A recovery to 130 after the 100 leaves 125 the anchored top.
   # - A fall from 130 to 90 (-0.307692, deeper) replaces the top with 130.
   test "the open window's top anchors at a 20 % fall, a recovery keeps it, a deeper fall replaces it" do
@@ -331,17 +338,25 @@ defmodule Portfolixir.Engines.CyclesTest do
     open = List.last(short.windows)
     assert point(open.top) == {~D[2022-03-01], "125"}
     refute open.top.anchor
-    assert open.anchor_reason == :no_top_yet
     assert_decimal_text(open.max_drawdown, "-0.199920")
-    assert short.intervals.halving_to_top.n == 2
-    assert short.intervals.top_to_top.n == 1
-    assert short.intervals.low_to_top.n == 1
 
-    for relation <- ~w(halving_to_top top_to_top low_to_top)a,
-        do: assert(short.intervals[relation].reason == :no_top_yet)
+    rising = open_case([{~D[2022-01-01], "110"}, {~D[2022-03-01], "125"}])
+    open = List.last(rising.windows)
+    assert {open.top, open.top_reason} == {nil, :no_decline}
 
-    for relation <- ~w(top_to_low low_to_low low_to_next_halving)a,
-        do: assert(short.intervals[relation].reason == nil)
+    for {fall, waiting} <- [{"short of 20 %", short}, {"none", rising}] do
+      assert List.last(waiting.windows).anchor_reason == :no_top_yet, "fall: #{fall}"
+
+      assert Map.new(waiting.intervals, fn {relation, i} -> {relation, {i.n, i.reason}} end) == %{
+               halving_to_top: {2, :no_top_yet},
+               top_to_top: {1, :no_top_yet},
+               low_to_top: {1, :no_top_yet},
+               top_to_low: {2, nil},
+               low_to_low: {1, nil},
+               low_to_next_halving: {2, nil}
+             },
+             "fall: #{fall}"
+    end
 
     recovered =
       open_case([
@@ -426,7 +441,8 @@ defmodule Portfolixir.Engines.CyclesTest do
   # - A window whose closes never fall below their running peak has no top
   #   and no low (`no_decline`), not a top and low on one day.
   # - An open window without a close yet has no top (`no_closes`), and it
-  #   alone waits for one (`no_top_yet`).
+  #   alone waits for one (`no_top_yet`), as the intervals that end on a top
+  #   then do.
   # - A close of zero or below is not a price and is skipped.
   test "a window without closes, without a decline, and non-positive closes" do
     result =
@@ -466,6 +482,7 @@ defmodule Portfolixir.Engines.CyclesTest do
     assert open.closes == 0
     assert {open.top, open.low_so_far, open.top_reason} == {nil, nil, :no_closes}
     assert Enum.map(result.windows, & &1.anchor_reason) == [nil, nil, nil, :no_top_yet]
+    assert result.intervals.halving_to_top.reason == :no_top_yet
 
     assert result.counts == %{cycles_complete: 1, cycles_partial: 0, cycle_open: true}
     # No unconfirmed halving was given: there is no next one to name.

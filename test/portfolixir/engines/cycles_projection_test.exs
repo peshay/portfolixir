@@ -246,6 +246,43 @@ defmodule Portfolixir.Engines.CyclesProjectionTest do
              {:low_not_final, nil, nil, 3, 3}
   end
 
+  # User story (ADR-0060 §4):
+  # As the operator reading the band after a halving, before the first fall,
+  # I want the next top's parts read from that halving and the final tops and
+  # lows, none of them marked provisional,
+  # so that the mark says that an end can still change, and nothing else.
+  #
+  # Acceptance criteria:
+  # - Fixture B with the open window at 40, then 50: no top to anchor yet, so
+  #   the next top is the open window's own and `halving_to_top` starts at its
+  #   confirmed halving, one day.
+  # - All three parts of the next top are present and not provisional.
+  test "before the first fall the next top starts at the confirmed halving, not provisional" do
+    rows =
+      Enum.reject(rows_b(), fn {date, _close} -> date.year == 2013 end) ++
+        [{~D[2013-01-01], "40"}, {~D[2013-02-01], "50"}]
+
+    top = Cycles.compute(series(rows), halvings_b()).projection.next_top
+    ht = part(top, :halving_to_top)
+
+    assert {ht.anchor.event, ht.anchor.date, ht.anchor.date_end, ht.anchor.confirmed} ==
+             {:halving, ~D[2013-01-01], ~D[2013-01-01], true}
+
+    # py: halving → top [90, 90, 91] from 2013-01-01, top → top [365, 366] from
+    # 2012-04-01, low → top [243, 244] from 2012-08-01: 2013-04-01 to 2013-04-02.
+    # 120 × 1.5 = 180, 120 × step 1.267672 = 152.120640; 15 × 12 = 180,
+    # 15 × step 19.480859 = 292.212885
+    window = {~D[2013-04-01], ~D[2013-04-02]}
+
+    assert Enum.map(top.parts, fn part ->
+             {part.relation, part.reason, part.provisional, range(part.window), range(part.price)}
+           end) == [
+             {:halving_to_top, nil, false, window, {"152.120640", "180.000000"}},
+             {:top_to_top, nil, false, window, {"152.120640", "180.000000"}},
+             {:low_to_top, nil, false, window, {"180.000000", "292.212885"}}
+           ]
+  end
+
   # User story (ADR-0060 §4, §13 items 7 and 8; plan row H5):
   # As the operator reading a band built on very few cycles,
   # I want a factor of exactly 1 to fall back to the minimum to the maximum,
