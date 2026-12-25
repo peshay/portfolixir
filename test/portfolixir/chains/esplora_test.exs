@@ -5,6 +5,7 @@ defmodule Portfolixir.Chains.EsploraTest do
   # environment and live in esplora_own_url_test.exs, which is not async.
   use ExUnit.Case, async: true
 
+  import Portfolixir.CallTrace, only: [calls_of: 2]
   import Portfolixir.EsploraFixtures
 
   alias Portfolixir.Chains.Esplora
@@ -523,34 +524,11 @@ defmodule Portfolixir.Chains.EsploraTest do
       serve(%{"mempool.space" => {:chain, @tip}})
 
       for {opts, deadline_ms} <- [{[], 10_000}, {[deadline_ms: 1_000], 1_000}] do
-        client = client_options(fn -> assert {:ok, _reading} = read(opts) end)
-
-        assert Enum.sort(Keyword.take(client, [:deadline_ms, :receive_timeout])) ==
-                 [deadline_ms: deadline_ms, receive_timeout: deadline_ms]
+        {{:ok, _reading}, clients} = calls_of({Http, :new, 1}, fn -> read(opts) end)
+        limits = for [client] <- clients, do: {client[:deadline_ms], client[:receive_timeout]}
+        assert Enum.uniq(limits) == [{deadline_ms, deadline_ms}]
       end
     end
-  end
-
-  # The options the adapter builds its client with while `read` runs, traced
-  # in a process of its own: a process cannot trace itself.
-  defp client_options(read) do
-    # A module that is not loaded yet has no function to trace.
-    Code.ensure_loaded!(Http)
-    session = :trace.session_create(:esplora_client, self(), [])
-    assert :trace.function(session, {Http, :new, 1}, true, [:local]) == 1
-
-    reader =
-      Task.async(fn ->
-        receive do: (:read -> read.())
-      end)
-
-    :trace.process(session, reader.pid, true, [:call])
-    send(reader.pid, :read)
-    Task.await(reader)
-
-    assert_receive {:trace, _pid, :call, {Http, :new, [options]}}
-    :trace.session_destroy(session)
-    options
   end
 
   # User story:

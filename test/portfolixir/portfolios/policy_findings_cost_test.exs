@@ -1,10 +1,10 @@
 defmodule Portfolixir.Portfolios.PolicyFindingsCostTest do
   # The findings read values the evaluation context once and derives every
-  # total and membership from it (#889). Not async: the valuations are counted
-  # by a call trace, whose pattern holds for the whole VM.
-  use Portfolixir.DataCase, async: false
+  # total and membership from it (#889).
+  use Portfolixir.DataCase, async: true
 
   import Portfolixir.Assertions, only: [digits: 1]
+  import Portfolixir.CallTrace, only: [calls_of: 2]
 
   import Portfolixir.WorldFixtures,
     only: [
@@ -26,39 +26,6 @@ defmodule Portfolixir.Portfolios.PolicyFindingsCostTest do
   alias Portfolixir.Buckets
   alias Portfolixir.Portfolios.PolicyFindings
   alias Portfolixir.Portfolios.Valuation
-
-  # Counts the portfolio valuations `fun` runs in this process, collected by
-  # a separate tracer process (a process's own call trace does not reach it).
-  defp valuations(fun) do
-    mfa = {Valuation, :for_portfolio, 2}
-    Code.ensure_loaded!(Valuation)
-    collector = spawn_link(fn -> collect(0) end)
-    :erlang.trace_pattern(mfa, true, [:global])
-    :erlang.trace(self(), true, [:call, {:tracer, collector}])
-
-    result =
-      try do
-        fun.()
-      after
-        :erlang.trace(self(), false, [:call])
-        :erlang.trace_pattern(mfa, false, [:global])
-      end
-
-    send(collector, {:count, self()})
-
-    receive do
-      {:valuations, count} -> {result, count}
-    after
-      5_000 -> flunk("the tracer did not answer")
-    end
-  end
-
-  defp collect(count) do
-    receive do
-      {:trace, _pid, :call, {Valuation, :for_portfolio, _args}} -> collect(count + 1)
-      {:count, from} -> send(from, {:valuations, count})
-    end
-  end
 
   # User story:
   # As the operator whose agent reads the findings on a schedule,
@@ -113,10 +80,12 @@ defmodule Portfolixir.Portfolios.PolicyFindingsCostTest do
       in_view.(view!("Subject 4", [b])) => "80"
     }
 
-    {result, count} =
-      valuations(fn -> PolicyFindings.for_portfolio(world.portfolio.id, view: context.id) end)
+    {result, valuations} =
+      calls_of({Valuation, :for_portfolio, 2}, fn ->
+        PolicyFindings.for_portfolio(world.portfolio.id, view: context.id)
+      end)
 
-    assert count == 1 + 4
+    assert length(valuations) == 1 + 4
     values = Map.new(result.findings, &{&1.rule_id, digits(&1.value)})
     assert Map.take(values, Map.keys(expected)) == expected
   end

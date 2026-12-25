@@ -93,6 +93,7 @@ A test `use`s a case and imports the functions it needs with `only:`.
 | `wait_until/1` | `Portfolixir.Assertions` | Waits for a state another process reaches without a message. |
 | `atom?/1` | `Portfolixir.Assertions` | Whether an atom of a name exists, asked without making one. |
 | `reductions/1` | `Portfolixir.Assertions` | The work a call takes as the VM counts it, for a bound without a clock. |
+| `calls_of/2` | `Portfolixir.CallTrace` | The calls a function makes to another, each with its arguments, beside its result. |
 | `capture_queries/1` | `Portfolixir.DatabaseProbe` | What a call sent to the database. |
 | `journal_mark/0`, `entries_since/1`, `written/1`, `deletes_since/1`, `fingerprint/0` | `Portfolixir.DatabaseProbe` | The journal entries a call wrote, whole or as type and operation, and the ids of the rows it deleted by them; the content of every table, to compare. |
 | `capture_all_queries/1` | `Portfolixir.DatabaseProbe` | The same as `capture_queries/1`, with what the tasks and pages it starts sent. |
