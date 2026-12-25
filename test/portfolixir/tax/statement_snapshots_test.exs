@@ -1,7 +1,7 @@
 defmodule Portfolixir.Tax.StatementSnapshotsTest do
   use Portfolixir.DataCase, async: true
 
-  import Portfolixir.Assertions, only: [digits: 1]
+  import Portfolixir.Assertions, only: [assert_decimal: 3, digits: 1]
 
   alias Portfolixir.Actor
   alias Portfolixir.Journal
@@ -9,6 +9,10 @@ defmodule Portfolixir.Tax.StatementSnapshotsTest do
   alias Portfolixir.Tax.StatementSnapshot
 
   @identity [:institution, :holder, :tax_year, :as_of]
+
+  # The bank is this file's own: a statement is one row per bank, taxpayer and
+  # day, whoever's test writes it.
+  @bank "Snapshot Bank"
 
   # User story (2026-07-25, ADR-0031, story 19.3):
   # As a local portfolio maintainer,
@@ -23,6 +27,8 @@ defmodule Portfolixir.Tax.StatementSnapshotsTest do
   #   loudly.
   # - A negative input and an as_of in the future are rejected with a message
   #   naming the convention — never silently normalised.
+  # - Where the row came from is the system's to state: a source in the
+  #   attributes is not stored, neither on a new statement nor on a correction.
   # - The church-tax rate is resolved from the profile in force at as_of and
   #   frozen on the row, so a later profile edit never rewrites a recorded
   #   transcription.
@@ -30,7 +36,7 @@ defmodule Portfolixir.Tax.StatementSnapshotsTest do
   defp statement_attrs(overrides \\ %{}) do
     Map.merge(
       %{
-        institution: "Example Bank",
+        institution: @bank,
         holder: "Owner",
         tax_year: 2025,
         as_of: ~D[2025-12-31],
@@ -59,24 +65,46 @@ defmodule Portfolixir.Tax.StatementSnapshotsTest do
   defp refusal({:error, changeset}), do: errors_on(changeset)
   defp refusal(written), do: written
 
-  test "records a tax-statement snapshot with exact Decimal magnitudes" do
-    {:ok, snapshot} =
-      Tax.create_snapshot(Actor.owner_ui(), statement_attrs(), today: ~D[2026-01-15])
+  # The taxpayer liable for church tax at 9 % from 2024 on.
+  defp liable_profile do
+    {:ok, profile} =
+      Tax.create_profile(Actor.owner_ui(), %{
+        holder: "Owner",
+        valid_from: ~D[2024-01-01],
+        church_tax_liable: true,
+        church_tax_rate: "0.09"
+      })
 
-    assert snapshot.institution == "Example Bank"
-    assert snapshot.holder == "Owner"
-    assert snapshot.tax_year == 2025
-    assert snapshot.as_of == ~D[2025-12-31]
-    assert snapshot.source == "manual"
+    profile
+  end
 
-    assert Decimal.equal?(snapshot.taxable_income, Decimal.new("4200.00"))
-    assert Decimal.equal?(snapshot.loss_pot_equities, Decimal.new("2500.00"))
-    assert Decimal.equal?(snapshot.capital_gains_tax_withheld, Decimal.new("800.00"))
-    assert Decimal.equal?(snapshot.church_tax_rate, Decimal.new("0"))
+  defp stored_rate(%{id: id}) do
+    {:ok, stored} = Tax.fetch_snapshot(id)
+    digits(stored.church_tax_rate)
+  end
 
-    assert Enum.map(Tax.list_snapshots(), & &1.id) == [snapshot.id]
-    assert Enum.map(Tax.list_snapshots(holder: "owner", tax_year: 2025), & &1.id) == [snapshot.id]
-    assert Tax.list_snapshots(tax_year: 2024) == []
+  test "a statement is stored with its exact figures, recorded by hand" do
+    sent = statement_attrs(%{allowance_used: "900.05", loss_carryforward_prior_years: "150.00"})
+
+    figures = fn row ->
+      for(a <- StatementSnapshot.money_fields(), do: {a, Map.fetch!(row, a)})
+    end
+
+    {:ok, %{id: id}} = record(Map.put(sent, :source, "pdf_import"))
+    {:ok, stored} = Tax.fetch_snapshot(id)
+
+    assert Map.take(stored, @identity) == Map.take(sent, @identity)
+    assert stored.source == "manual"
+    assert digits(stored.church_tax_rate) == "0"
+
+    for {{field, amount}, {field, written}} <- Enum.zip(figures.(stored), figures.(sent)) do
+      assert_decimal(amount, written, field)
+    end
+
+    for source <- ["guesswork", "pdf_import"] do
+      {:ok, corrected} = correct(stored, %{source: source, note: "not from #{source}"})
+      assert {corrected.source, corrected.note} == {"manual", "not from #{source}"}
+    end
   end
 
   # User story:
@@ -92,7 +120,7 @@ defmodule Portfolixir.Tax.StatementSnapshotsTest do
   # - A holder no column can hold is refused before the profile in force is
   #   looked up for it: the statement names no rate.
   test "a refused statement names its field and the rule, and stores nothing" do
-    liable_profile("0.09")
+    liable_profile()
     control = ["must not contain control characters or line breaks"]
 
     refused = [
@@ -193,304 +221,143 @@ defmodule Portfolixir.Tax.StatementSnapshotsTest do
              {"1000", "500"}
   end
 
-  # E25 S6, F20: provenance is the system's to state. The public changeset
-  # never casts a source, so neither an unknown value nor the reserved
-  # `pdf_import` reaches the row; the database CHECK stays the backstop.
-  test "a source in the attributes is never stored" do
-    for source <- ["guesswork", "pdf_import"] do
-      assert {:ok, snapshot} =
-               Tax.create_snapshot(
-                 Actor.owner_ui(),
-                 statement_attrs(%{source: source, institution: "Example Bank #{source}"}),
-                 today: ~D[2026-01-15]
-               )
-
-      assert snapshot.source == "manual"
-
-      assert {:ok, %{source: "manual", note: "re-typed"}} =
-               Tax.update_snapshot(
-                 Actor.owner_ui(),
-                 snapshot,
-                 %{source: source, note: "re-typed"},
-                 today: ~D[2026-01-15]
-               )
-    end
-  end
-
   # Re-recording the same statement is a conflict, not a silent duplicate.
-  test "the same statement recorded twice is a conflict" do
-    {:ok, _first} =
-      Tax.create_snapshot(Actor.owner_ui(), statement_attrs(), today: ~D[2026-01-15])
+  test "a bank has one statement a day; the newest one leads" do
+    {:ok, december} = record(statement_attrs())
+    again = record(statement_attrs(%{institution: String.upcase(@bank)}))
+    assert refusal(again) == %{institution: ["has already been taken"]}
 
-    assert {:error, changeset} =
-             Tax.create_snapshot(
-               Actor.owner_ui(),
-               statement_attrs(%{institution: "EXAMPLE BANK"}),
-               today: ~D[2026-01-15]
-             )
+    {:ok, june} = record(statement_attrs(%{as_of: ~D[2025-06-30]}))
 
-    assert %{institution: [_ | _]} = errors_on(changeset)
-  end
-
-  test "a different as-of for the same year is a second snapshot" do
-    {:ok, first} = Tax.create_snapshot(Actor.owner_ui(), statement_attrs(), today: ~D[2026-01-15])
-
-    {:ok, second} =
-      Tax.create_snapshot(
-        Actor.owner_ui(),
-        statement_attrs(%{as_of: ~D[2025-06-30]}),
-        today: ~D[2026-01-15]
-      )
-
-    # Newest as-of first: the trim budget is read off the latest statement.
-    assert Enum.map(Tax.list_snapshots(), & &1.id) == [first.id, second.id]
-    assert Tax.latest_snapshot("Example Bank", "Owner", 2025).id == first.id
+    assert Enum.map(Tax.list_snapshots(), & &1.id) == [december.id, june.id]
+    assert length(Tax.list_snapshots(holder: "owner", tax_year: 2025)) == 2
+    assert Tax.list_snapshots(tax_year: 2024) == []
+    # The trim budget is read off the latest statement.
+    assert Tax.latest_snapshot(@bank, "Owner", 2025).id == december.id
   end
 
   # AC-4 of story 19.2, realised here: the resolved rate is frozen on the row.
-  test "the church-tax rate is resolved from the profile in force and frozen" do
-    {:ok, _profile} =
-      Tax.create_profile(Actor.owner_ui(), %{
-        holder: "Owner",
-        valid_from: ~D[2024-01-01],
-        church_tax_liable: true,
-        church_tax_rate: Decimal.new("0.09")
-      })
+  test "a statement takes the church-tax rate in force on its day and keeps it" do
+    owner = Actor.owner_ui()
+    profile = liable_profile()
+    # In force on the day the statement is recorded, not on the statement's own.
+    {:ok, _later} = Tax.create_profile(owner, %{holder: "Owner", valid_from: ~D[2026-01-01]})
 
-    {:ok, snapshot} =
-      Tax.create_snapshot(
-        Actor.owner_ui(),
-        statement_attrs(%{church_tax_withheld: Decimal.new("72.00")}),
-        today: ~D[2026-01-15]
-      )
+    {:ok, december} = record(statement_attrs(%{church_tax_withheld: "72.00"}))
+    assert stored_rate(december) == "0.09"
 
-    assert Decimal.equal?(snapshot.church_tax_rate, Decimal.new("0.09"))
+    {:ok, _corrected} = Tax.update_profile(owner, profile, %{church_tax_rate: "0.08"})
 
-    {:ok, _later_profile} =
-      Tax.create_profile(Actor.owner_ui(), %{
-        holder: "Owner",
-        valid_from: ~D[2026-01-01],
-        church_tax_liable: false
-      })
-
-    {:ok, reloaded} = Tax.fetch_snapshot(snapshot.id)
-    assert Decimal.equal?(reloaded.church_tax_rate, Decimal.new("0.09"))
+    {:ok, june} = record(statement_attrs(%{as_of: ~D[2025-06-30]}))
+    assert {stored_rate(december), stored_rate(june)} == {"0.09", "0.08"}
   end
 
-  test "an explicit church-tax rate overrides the profile prefill" do
-    {:ok, _profile} =
-      Tax.create_profile(Actor.owner_ui(), %{
-        holder: "Owner",
-        valid_from: ~D[2024-01-01],
-        church_tax_liable: true,
-        church_tax_rate: Decimal.new("0.09")
-      })
-
-    {:ok, snapshot} =
-      Tax.create_snapshot(
-        Actor.owner_ui(),
-        statement_attrs(%{church_tax_rate: Decimal.new("0.08")}),
-        today: ~D[2026-01-15]
-      )
-
-    assert Decimal.equal?(snapshot.church_tax_rate, Decimal.new("0.08"))
-  end
-
-  # S33 L3 (#1492, N-04): "supplied" is read from the caller's attributes,
-  # not from the changeset's changes, where a sent 0 equals the column's
-  # default and vanished.
-  defp liable_profile(rate) do
-    {:ok, _profile} =
-      Tax.create_profile(Actor.owner_ui(), %{
-        holder: "Owner",
-        valid_from: ~D[2024-01-01],
-        church_tax_liable: true,
-        church_tax_rate: Decimal.new(rate)
-      })
-  end
-
-  # User story (S33 L3, #1492): As the operator or the agent recording a
-  # statement that prints a church-tax rate of 0, I want that 0 stored, so
-  # that the row says what the statement says and not my profile's rate.
+  # User story (S33 L3 and closing act, #1492):
+  # As the operator or the agent recording a statement,
+  # I want the church-tax rate it prints stored, a 0 as well, and my profile's
+  # rate where it prints none,
+  # so that the row says what the statement says and a blank cell never makes it
+  # contradict the church tax withheld beside it.
+  #
   # Acceptance criteria:
-  # - An explicit rate of 0, in atom or string keys and as 0 or "0.00",
-  #   is stored as 0 and journaled as 0, against a liable profile at 0.09.
-  test "an explicit church-tax rate of 0 is kept against a liable profile, and journaled as sent" do
-    liable_profile("0.09")
+  # - Against a liable profile at 0.09 a sent 0.08 and a sent 0 are stored and
+  #   journaled as sent, in atom and in string keys.
+  # - An absent key, a null, an empty rate and one of spaces, a tab or a line
+  #   break (blank to the cast, which trims first) take the profile's 0.09, and
+  #   72.00 of church tax withheld beside it is no contradiction.
+  test "a sent church-tax rate is stored, a blank one is the profile's" do
+    liable_profile()
 
-    {:ok, snapshot} =
-      Tax.create_snapshot(
-        Actor.owner_ui(),
-        statement_attrs(%{church_tax_rate: Decimal.new("0")}),
-        today: ~D[2026-01-15]
-      )
+    rates = [
+      {"0.08", %{church_tax_rate: "0.08"}, "0.08"},
+      {"0", %{church_tax_rate: Decimal.new("0")}, "0"},
+      {"0.00", %{church_tax_rate: "0.00"}, "0"},
+      {"no key", %{}, "0.09"},
+      {"null", %{church_tax_rate: nil}, "0.09"},
+      {"empty", %{church_tax_rate: ""}, "0.09"},
+      {"a space", %{church_tax_rate: " "}, "0.09"},
+      {"two spaces", %{church_tax_rate: "  "}, "0.09"},
+      {"a tab", %{church_tax_rate: "\t"}, "0.09"},
+      {"a line break", %{church_tax_rate: "\n"}, "0.09"}
+    ]
 
-    assert Decimal.equal?(snapshot.church_tax_rate, Decimal.new("0"))
-    {:ok, stored} = Tax.fetch_snapshot(snapshot.id)
-    assert Decimal.equal?(stored.church_tax_rate, Decimal.new("0"))
-
-    [entry] =
-      Journal.list_entries(resource_type: "tax_statement_snapshot", operation: :create)
-
-    assert Decimal.equal?(Decimal.new(entry.after["church_tax_rate"]), Decimal.new("0"))
-
-    string_keyed =
-      statement_attrs(%{institution: "Second Bank"})
-      |> Map.new(fn {key, value} -> {Atom.to_string(key), value} end)
-      |> Map.put("church_tax_rate", "0.00")
-
-    {:ok, second} = Tax.create_snapshot(Actor.owner_ui(), string_keyed, today: ~D[2026-01-15])
-    assert Decimal.equal?(second.church_tax_rate, Decimal.new("0"))
-  end
-
-  # User story (S33 L3, #1492): As the operator, I want a statement that
-  # names no rate to keep taking my profile's rate.
-  # Acceptance criteria:
-  # - An absent key, nil and an empty string each take the profile's 0.09.
-  test "an absent, nil or empty church-tax rate still takes the profile's rate" do
-    liable_profile("0.09")
-
-    for {institution, rate_attrs} <- [
-          {"Bank A", %{}},
-          {"Bank B", %{church_tax_rate: nil}},
-          {"Bank C", %{church_tax_rate: ""}}
+    for {keys, spelled} <- [
+          {"atom keys", & &1},
+          {"string keys", &Map.new(&1, fn {key, value} -> {Atom.to_string(key), value} end)}
         ] do
-      {:ok, snapshot} =
-        Tax.create_snapshot(
-          Actor.owner_ui(),
-          statement_attrs(Map.put(rate_attrs, :institution, institution)),
-          today: ~D[2026-01-15]
-        )
+      stored =
+        for {rate, sent, expected} <- rates do
+          withheld = if expected == "0", do: "0", else: "72.00"
 
-      assert Decimal.equal?(snapshot.church_tax_rate, Decimal.new("0.09")), institution
+          attrs =
+            %{institution: "#{@bank}, #{rate}, #{keys}", church_tax_withheld: withheld}
+            |> statement_attrs()
+            |> Map.merge(sent)
+
+          {:ok, snapshot} = record(spelled.(attrs))
+
+          assert [entry] =
+                   Journal.list_entries(
+                     resource_type: "tax_statement_snapshot",
+                     resource_id: to_string(snapshot.id)
+                   )
+
+          {rate, stored_rate(snapshot), digits(Decimal.new(entry.after["church_tax_rate"]))}
+        end
+
+      assert {keys, stored} ==
+               {keys, for({rate, _sent, expected} <- rates, do: {rate, expected, expected})}
     end
   end
 
-  # User story (S33 closing act, #1492): As the operator or the agent
-  # recording a statement whose rate cell is blank, I want a rate of spaces
-  # or a tab read as no rate, as an empty one is, so that my profile's rate
-  # is stored and the church tax withheld beside it is not refused.
+  # User story (S33 L3 and closing act, #1492):
+  # As the operator or the agent correcting a statement,
+  # I want a sent rate stored, a 0 as well, and the frozen one kept where I send
+  # none,
+  # so that a blank cell never zeroes it.
+  #
   # Acceptance criteria:
-  # - A rate of " ", "  ", "\t" or "\n" (blank to the cast, which trims
-  #   first) takes the liable profile's 0.09, exactly as "" does, and with
-  #   72.00 church tax withheld the write succeeds.
-  test "a blank church-tax rate takes the profile's rate, as an empty one does" do
-    liable_profile("0.09")
+  # - Over a row frozen at 0.09 a correction that sends no rate, an empty, a
+  #   blank or a null one keeps 0.09; one that sends 0 or 0.08 stores it.
+  test "a correction stores a sent church-tax rate and keeps the frozen one when it is blank" do
+    liable_profile()
 
-    for {rate, index} <- Enum.with_index([" ", "  ", "\t", "\n"]) do
-      {:ok, snapshot} =
-        Tax.create_snapshot(
-          Actor.owner_ui(),
-          statement_attrs(%{
-            institution: "Blank Bank #{index}",
-            church_tax_rate: rate,
-            church_tax_withheld: Decimal.new("72.00")
-          }),
-          today: ~D[2026-01-15]
-        )
+    rates = [
+      {"no key", %{}, "0.09"},
+      {"empty", %{"church_tax_rate" => ""}, "0.09"},
+      {"a space", %{"church_tax_rate" => " "}, "0.09"},
+      {"null", %{"church_tax_rate" => nil}, "0.09"},
+      {"0", %{"church_tax_rate" => "0"}, "0"},
+      {"0.08", %{"church_tax_rate" => "0.08"}, "0.08"}
+    ]
 
-      assert Decimal.equal?(snapshot.church_tax_rate, Decimal.new("0.09")), inspect(rate)
-      assert Decimal.equal?(snapshot.church_tax_withheld, Decimal.new("72.00")), inspect(rate)
-    end
+    stored =
+      for {rate, sent, _expected} <- rates do
+        {:ok, frozen} = record(statement_attrs(%{institution: "#{@bank}, #{rate}"}))
+        {:ok, corrected} = correct(frozen, Map.put(sent, "note", "page 4"))
+        {rate, corrected.note, stored_rate(corrected)}
+      end
+
+    assert stored == for({rate, _sent, expected} <- rates, do: {rate, "page 4", expected})
   end
 
-  # User story (S33 L3, #1492): As the operator correcting a statement, I
-  # want an update's rate of 0 stored, as it was before.
-  # Acceptance criteria:
-  # - An update that sends 0 over a row frozen at 0.09 stores 0; an update
-  #   that sends no rate keeps the frozen 0.09.
-  test "an update stores an explicit 0 and keeps the frozen rate when none is sent" do
-    liable_profile("0.09")
-
-    {:ok, snapshot} =
-      Tax.create_snapshot(Actor.owner_ui(), statement_attrs(), today: ~D[2026-01-15])
-
-    assert Decimal.equal?(snapshot.church_tax_rate, Decimal.new("0.09"))
-
-    {:ok, noted} =
-      Tax.update_snapshot(Actor.owner_ui(), snapshot, %{note: "page 4"}, today: ~D[2026-01-15])
-
-    assert Decimal.equal?(noted.church_tax_rate, Decimal.new("0.09"))
-
-    {:ok, zeroed} =
-      Tax.update_snapshot(Actor.owner_ui(), noted, %{"church_tax_rate" => "0"},
-        today: ~D[2026-01-15]
-      )
-
-    assert Decimal.equal?(zeroed.church_tax_rate, Decimal.new("0"))
-  end
-
-  # User story (S33 closing act, #1492): As the operator or the agent
-  # correcting a statement, I want an update that sends an empty or blank
-  # rate to keep the frozen rate, so that a blank cell never zeroes it.
-  # Acceptance criteria:
-  # - Over a row frozen at 0.09, an update with church_tax_rate "", " " or
-  #   nil keeps 0.09, and so does the stored row, where "" and " " stored 0;
-  #   the create path is unchanged (the profile fill still applies).
-  # - An update that sends "0" still stores 0.
-  test "an update with an empty or blank church-tax rate keeps the frozen rate" do
-    liable_profile("0.09")
-
-    {:ok, snapshot} =
-      Tax.create_snapshot(Actor.owner_ui(), statement_attrs(), today: ~D[2026-01-15])
-
-    assert Decimal.equal?(snapshot.church_tax_rate, Decimal.new("0.09"))
-
-    for rate <- ["", " ", nil] do
-      {:ok, kept} =
-        Tax.update_snapshot(
-          Actor.owner_ui(),
-          snapshot,
-          %{"church_tax_rate" => rate, "note" => "page #{inspect(rate)}"},
-          today: ~D[2026-01-15]
-        )
-
-      assert Decimal.equal?(kept.church_tax_rate, Decimal.new("0.09")), inspect(rate)
-      {:ok, stored} = Tax.fetch_snapshot(snapshot.id)
-      assert Decimal.equal?(stored.church_tax_rate, Decimal.new("0.09")), inspect(rate)
-    end
-
-    {:ok, zeroed} =
-      Tax.update_snapshot(
-        Actor.owner_ui(),
-        snapshot,
-        %{"church_tax_rate" => "0"},
-        today: ~D[2026-01-15]
-      )
-
-    assert Decimal.equal?(zeroed.church_tax_rate, Decimal.new("0"))
-  end
-
-  test "updates and deletes are journaled, and an unknown id is not found" do
-    {:ok, snapshot} =
-      Tax.create_snapshot(Actor.owner_ui(), statement_attrs(), today: ~D[2026-01-15])
-
-    {:ok, updated} =
-      Tax.update_snapshot(
-        Actor.owner_ui(),
-        snapshot,
-        %{note: "page 4 of the annual report"},
-        today: ~D[2026-01-15]
-      )
-
+  test "a correction and a deletion are journaled, and an unknown id is not found" do
+    {:ok, snapshot} = record(statement_attrs())
+    {:ok, updated} = correct(snapshot, %{note: "page 4 of the annual report"})
     assert updated.note == "page 4 of the annual report"
 
     {:ok, _deleted} = Tax.delete_snapshot(Actor.owner_ui(), snapshot.id)
     assert Tax.fetch_snapshot(snapshot.id) == {:error, :not_found}
     assert Tax.delete_snapshot(Actor.owner_ui(), snapshot.id) == {:error, :not_found}
 
-    operations =
-      Journal.list_entries(resource_type: "tax_statement_snapshot")
-      |> Enum.map(& &1.operation)
-      |> Enum.sort()
+    assert [resource_type: "tax_statement_snapshot"]
+           |> Journal.list_entries()
+           |> Enum.map(& &1.operation)
+           |> Enum.sort() == [:create, :delete, :update]
 
-    assert operations == [:create, :delete, :update]
-  end
-
-  test "a write that bypasses the journal raises" do
     assert_raise Postgrex.Error, ~r/requires a journal actor/, fn ->
-      Repo.insert!(%Tax.StatementSnapshot{
-        institution: "Example Bank",
+      Repo.insert!(%StatementSnapshot{
+        institution: @bank,
         holder: "Owner",
         tax_year: 2025,
         as_of: ~D[2025-12-31],

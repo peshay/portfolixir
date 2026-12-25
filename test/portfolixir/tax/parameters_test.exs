@@ -13,37 +13,14 @@ defmodule Portfolixir.Tax.ParametersTest do
   #
   # Acceptance criteria:
   # - AC-1: the consistency engine receives the year's rates and
-  #   Sparer-Pauschbetrag ceilings as data — 801/1602 € up to 2022,
-  #   1000/2000 € from 2023.
+  #   Sparer-Pauschbetrag ceilings as data (their figures: seed_test.exs).
   # - AC-6: every parameter write is journaled; a raw write raises.
   # - AC-7: the German history is seeded and survives the suite.
   # - AC-8: an unseeded year fails loudly, never falls back.
 
-  test "the seeded German history resolves the ceiling in force for the year" do
-    {:ok, before_2023} = Tax.fetch_parameters("DE", 2022)
-    {:ok, from_2023} = Tax.fetch_parameters("DE", 2023)
-
-    assert Decimal.equal?(before_2023.saver_allowance_single, Decimal.new("801.00"))
-    assert Decimal.equal?(before_2023.saver_allowance_joint, Decimal.new("1602.00"))
-    assert Decimal.equal?(from_2023.saver_allowance_single, Decimal.new("1000.00"))
-    assert Decimal.equal?(from_2023.saver_allowance_joint, Decimal.new("2000.00"))
-
-    # The 2021 partial Soli abolition did not touch the Abgeltungsteuer, so both
-    # years carry the same rates.
-    for parameters <- [before_2023, from_2023] do
-      assert Decimal.equal?(parameters.capital_gains_tax_rate, Decimal.new("0.25"))
-      assert Decimal.equal?(parameters.solidarity_surcharge_rate, Decimal.new("0.055"))
-      assert parameters.built_in
-    end
-  end
-
-  test "the seeded history starts at the Abgeltungsteuer and stops at the current year" do
+  test "the seeded history has every year from the Abgeltungsteuer to the current one" do
     years = Tax.list_parameters(jurisdiction: "DE") |> Enum.map(& &1.tax_year)
-
-    assert Enum.min(years) == 2009
-    assert Enum.max(years) == 2026
-    assert years == Enum.sort(years)
-    assert length(years) == length(Enum.uniq(years))
+    assert years == Enum.to_list(2009..2026)
   end
 
   # AC-8: never guess a year whose law is not written.
@@ -52,7 +29,8 @@ defmodule Portfolixir.Tax.ParametersTest do
     assert Tax.fetch_parameters("DE", 2008) == {:error, :not_found}
   end
 
-  test "upserting parameters is journaled and replaces the year's row" do
+  # AC-6: arming is what makes the traceability guarantee real.
+  test "writing a year's parameters again replaces its row, and both writes are journaled" do
     attrs = %{
       jurisdiction: "DE",
       tax_year: 2027,
@@ -80,6 +58,18 @@ defmodule Portfolixir.Tax.ParametersTest do
 
     assert entries |> Enum.map(& &1.operation) |> Enum.sort() == [:create, :update]
     assert Enum.all?(entries, &(&1.actor_type == :owner_ui))
+
+    assert_raise Postgrex.Error, ~r/requires a journal actor/, fn ->
+      Repo.insert!(%Tax.Parameters{
+        jurisdiction: "DE",
+        tax_year: 2028,
+        capital_gains_tax_rate: Decimal.new("0.25"),
+        solidarity_surcharge_rate: Decimal.new("0.055"),
+        saver_allowance_single: Decimal.new("1000.00"),
+        saver_allowance_joint: Decimal.new("2000.00"),
+        church_tax_rates: []
+      })
+    end
   end
 
   # User story:
@@ -122,20 +112,5 @@ defmodule Portfolixir.Tax.ParametersTest do
     end
 
     assert Tax.list_parameters() == stored
-  end
-
-  # AC-6: arming is what makes the traceability guarantee real.
-  test "a write that bypasses the journal raises" do
-    assert_raise Postgrex.Error, ~r/requires a journal actor/, fn ->
-      Repo.insert!(%Tax.Parameters{
-        jurisdiction: "DE",
-        tax_year: 2028,
-        capital_gains_tax_rate: Decimal.new("0.25"),
-        solidarity_surcharge_rate: Decimal.new("0.055"),
-        saver_allowance_single: Decimal.new("1000.00"),
-        saver_allowance_joint: Decimal.new("2000.00"),
-        church_tax_rates: []
-      })
-    end
   end
 end

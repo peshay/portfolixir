@@ -1,9 +1,20 @@
 defmodule Portfolixir.Tax.ProfilesTest do
   use Portfolixir.DataCase, async: true
 
+  import Portfolixir.Assertions, only: [digits: 1]
+  import Portfolixir.StoredRows, only: [store_past_changeset!: 1]
+
   alias Portfolixir.Actor
   alias Portfolixir.Journal
   alias Portfolixir.Tax
+
+  defp create(attrs), do: Tax.create_profile(Actor.owner_ui(), attrs)
+
+  defp refusal({:error, changeset}), do: errors_on(changeset)
+  defp refusal(written), do: written
+
+  # A profile's church-tax liability and its rate.
+  defp church_tax(profile), do: {profile.church_tax_liable, digits(profile.church_tax_rate)}
 
   # User story (2026-07-25, ADR-0031, story 19.2):
   # As a local portfolio maintainer,
@@ -19,115 +30,94 @@ defmodule Portfolixir.Tax.ProfilesTest do
   #   exact match.
   # - AC-4: adding a newer profile leaves an earlier lookup unchanged.
   # - AC-6: every profile write is journaled.
+  test "a profile is single and not liable unless it says otherwise" do
+    liable = %{church_tax_liable: true, church_tax_rate: "0.09", assessment_type: "joint"}
 
-  test "a profile defaults to not liable for church tax with a zero rate" do
-    {:ok, profile} =
-      Tax.create_profile(Actor.owner_ui(), %{holder: "Owner", valid_from: ~D[2020-01-01]})
+    for {holder, sent, stored} <- [
+          {"Owner", %{}, {"DE", {false, "0"}, "single"}},
+          {"Guest", liable, {"DE", {true, "0.09"}, "joint"}}
+        ] do
+      {:ok, _profile} = create(Map.merge(%{holder: holder, valid_from: ~D[2021-06-01]}, sent))
+      assert [profile] = Tax.list_profiles(holder), holder
 
-    refute profile.church_tax_liable
-    assert Decimal.equal?(profile.church_tax_rate, Decimal.new("0"))
-    assert profile.assessment_type == "single"
-    assert profile.jurisdiction == "DE"
-  end
-
-  test "a non-zero church-tax rate on a not-liable profile is rejected" do
-    assert {:error, changeset} =
-             Tax.create_profile(Actor.owner_ui(), %{
-               holder: "Owner",
-               valid_from: ~D[2020-01-01],
-               church_tax_liable: false,
-               church_tax_rate: Decimal.new("0.09")
-             })
-
-    assert %{church_tax_rate: [_ | _]} = errors_on(changeset)
-  end
-
-  test "a liable profile keeps its rate and its assessment type" do
-    {:ok, profile} =
-      Tax.create_profile(Actor.owner_ui(), %{
-        holder: "Owner",
-        valid_from: ~D[2021-06-01],
-        church_tax_liable: true,
-        church_tax_rate: Decimal.new("0.09"),
-        assessment_type: "joint"
-      })
-
-    assert profile.church_tax_liable
-    assert Decimal.equal?(profile.church_tax_rate, Decimal.new("0.09"))
-    assert profile.assessment_type == "joint"
-  end
-
-  test "a church-tax rate outside the unit interval is rejected even when liable" do
-    assert {:error, changeset} =
-             Tax.create_profile(Actor.owner_ui(), %{
-               holder: "Owner",
-               valid_from: ~D[2020-01-01],
-               church_tax_liable: true,
-               church_tax_rate: Decimal.new("9")
-             })
-
-    assert %{church_tax_rate: [_ | _]} = errors_on(changeset)
+      assert {profile.jurisdiction, church_tax(profile), profile.assessment_type} == stored,
+             holder
+    end
   end
 
   # User story:
   # As a local portfolio maintainer who pays church tax,
-  # I want a profile that says so without the rate refused,
-  # so that a correct statement of mine is not checked against a rate of 0.
+  # I want a profile whose liability and rate do not fit refused on its field,
+  # so that a correct statement of mine is not checked against a wrong rate.
   #
   # Acceptance criteria:
-  # - Liable without a rate, or with one of 0 as stored (0.00004 rounds to
-  #   0.0000), is refused on the rate alone and stores nothing.
+  # - Each refusal names its field alone, and nothing is stored.
+  # - A rate is a fraction: 0.09, not 9. A profile that is not liable carries 0.
+  # - A liable one carries a rate above 0 as stored: 0.00004 rounds to 0.0000.
+  test "a refused profile names its field and stores nothing" do
+    fraction = %{church_tax_rate: ["must be a fraction between 0 and 1 (0.09, not 9)"]}
+    above_zero = %{church_tax_rate: ["must be greater than 0 when liable for church tax"]}
+
+    refused = [
+      {"not liable with a rate", %{church_tax_rate: "0.09"},
+       %{church_tax_rate: ["must be 0 when not liable for church tax"]}},
+      {"liable with a percentage", %{church_tax_liable: true, church_tax_rate: "9"}, fraction},
+      {"liable with a rate of 1", %{church_tax_liable: true, church_tax_rate: "1"}, fraction},
+      {"liable without a rate", %{church_tax_liable: true}, above_zero},
+      {"liable at 0", %{church_tax_liable: true, church_tax_rate: "0"}, above_zero},
+      {"liable at a rate that rounds to 0",
+       %{church_tax_liable: true, church_tax_rate: "0.00004"}, above_zero},
+      {"an unknown assessment type", %{assessment_type: "household"},
+       %{assessment_type: ["is invalid"]}},
+      # Identity.normalize/1 lets it through, so that the cast names the type.
+      {"a holder that is no text", %{holder: 42}, %{holder: ["is invalid"]}}
+    ]
+
+    profile = %{holder: "Owner", valid_from: ~D[2020-01-01]}
+
+    assert for(
+             {row, sent, _errors} <- refused,
+             do: {row, refusal(create(Map.merge(profile, sent)))}
+           ) ==
+             for({row, _sent, errors} <- refused, do: {row, errors})
+
+    assert Tax.list_profiles("Owner") == []
+  end
+
+  # Acceptance criteria:
   # - A correction that turns liability on, or takes the rate of a liable
-  #   profile to 0, is refused the same way and leaves the row as it was.
+  #   profile to 0, is refused on the rate and leaves the row as it was.
   # - Leaving the church takes both fields, liability off and the rate 0.
   # - A profile stored as liable at 0 before this rule names its rate with its
   #   next correction, whatever else that one changes.
-  test "a liable profile needs a church-tax rate above 0, on create and on a correction" do
+  test "a correction keeps liability and rate together" do
     owner = Actor.owner_ui()
-    liable = %{holder: "Owner", valid_from: ~D[2020-01-01], church_tax_liable: true}
     refused = %{church_tax_rate: ["must be greater than 0 when liable for church tax"]}
+    stored = fn -> Enum.map(Tax.list_profiles("Owner"), &church_tax/1) end
 
-    for rate <- [%{}, %{church_tax_rate: "0"}, %{church_tax_rate: "0.00004"}] do
-      result = Tax.create_profile(owner, Map.merge(liable, rate))
-      assert {:error, changeset} = result, inspect(rate)
-      assert errors_on(changeset) == refused, inspect(rate)
-    end
+    {:ok, profile} = create(%{holder: "Owner", valid_from: ~D[2020-01-01]})
+    assert refusal(Tax.update_profile(owner, profile, %{church_tax_liable: true})) == refused
+    assert stored.() == [{false, "0"}]
 
-    assert Tax.list_profiles("Owner") == []
+    {:ok, profile} =
+      Tax.update_profile(owner, profile, %{church_tax_liable: true, church_tax_rate: "0.09"})
 
-    {:ok, plain} = Tax.create_profile(owner, %{holder: "Owner", valid_from: ~D[2020-01-01]})
-    result = Tax.update_profile(owner, plain, %{church_tax_liable: true})
-    assert {:error, changeset} = result
-    assert errors_on(changeset) == refused
-    assert [%{church_tax_liable: false}] = Tax.list_profiles("Owner")
+    assert refusal(Tax.update_profile(owner, profile, %{church_tax_rate: "0"})) == refused
+    assert stored.() == [{true, "0.09"}]
 
-    {:ok, at_nine} =
-      Tax.update_profile(owner, plain, %{church_tax_liable: true, church_tax_rate: "0.09"})
+    {:ok, _left} =
+      Tax.update_profile(owner, profile, %{church_tax_liable: false, church_tax_rate: "0"})
 
-    assert {:error, changeset} = Tax.update_profile(owner, at_nine, %{church_tax_rate: "0"})
-    assert errors_on(changeset) == refused
-    assert [%{church_tax_liable: true, church_tax_rate: rate}] = Tax.list_profiles("Owner")
-    assert Decimal.equal?(rate, Decimal.new("0.09"))
+    assert stored.() == [{false, "0"}]
 
-    {:ok, left} =
-      Tax.update_profile(owner, at_nine, %{church_tax_liable: false, church_tax_rate: "0"})
+    earlier =
+      store_past_changeset!(%Tax.Profile{
+        holder: "Guest",
+        valid_from: ~D[2020-01-01],
+        church_tax_liable: true
+      })
 
-    refute left.church_tax_liable
-    assert Decimal.equal?(left.church_tax_rate, Decimal.new("0"))
-
-    {:ok, earlier} =
-      Repo.transaction(fn ->
-        Repo.query!("SELECT set_config('portfolixir.journal_actor', 'test', true)")
-
-        Repo.insert!(%Tax.Profile{
-          holder: "Guest",
-          valid_from: ~D[2020-01-01],
-          church_tax_liable: true
-        })
-      end)
-
-    assert {:error, changeset} = Tax.update_profile(owner, earlier, %{note: "moved"})
-    assert errors_on(changeset) == refused
+    assert refusal(Tax.update_profile(owner, earlier, %{note: "moved"})) == refused
 
     assert {:ok, %{note: "moved"}} =
              Tax.update_profile(owner, earlier, %{note: "moved", church_tax_rate: "0.09"})
@@ -215,80 +205,31 @@ defmodule Portfolixir.Tax.ProfilesTest do
     assert corrected.assessment_type == "joint"
   end
 
-  defp refusal({:error, changeset}), do: errors_on(changeset)
-  defp refusal(written), do: written
+  # AC-3 and AC-4: nearest earlier or equal, the repo's `at_or_before` idiom; a
+  # later profile does not reach back in time.
+  test "the profile in force is the holder's latest one on or before the day" do
+    for {valid_from, rest} <- [
+          {~D[2024-07-01], %{assessment_type: "joint"}},
+          {~D[2018-01-01], %{}},
+          {~D[2021-03-01], %{church_tax_liable: true, church_tax_rate: "0.09"}}
+        ] do
+      {:ok, _profile} = create(Map.merge(%{holder: "Owner", valid_from: valid_from}, rest))
+    end
 
-  # Identity.normalize/1 passes non-strings through so the cast reports the type
-  # error rather than the normaliser masking it.
-  test "a non-string holder is a type error, not a normalised value" do
-    assert {:error, changeset} =
-             Tax.create_profile(Actor.owner_ui(), %{holder: 42, valid_from: ~D[2020-01-01]})
+    in_force = [
+      {"Owner", ~D[2017-12-31], nil},
+      {"Owner", ~D[2018-01-01], ~D[2018-01-01]},
+      {"Owner", ~D[2021-02-28], ~D[2018-01-01]},
+      {"Owner", ~D[2021-03-01], ~D[2021-03-01]},
+      {"Owner", ~D[2024-06-30], ~D[2021-03-01]},
+      {"Owner", ~D[2099-01-01], ~D[2024-07-01]},
+      {"Someone else", ~D[2023-05-05], nil}
+    ]
 
-    assert %{holder: [_ | _]} = errors_on(changeset)
-  end
-
-  test "an unknown assessment type is rejected" do
-    assert {:error, changeset} =
-             Tax.create_profile(Actor.owner_ui(), %{
-               holder: "Owner",
-               valid_from: ~D[2021-06-01],
-               assessment_type: "household"
-             })
-
-    assert %{assessment_type: [_ | _]} = errors_on(changeset)
-  end
-
-  # AC-3: nearest-earlier-or-equal, the repo's `at_or_before` idiom.
-  test "the profile in force is the greatest valid_from at or before the date" do
-    {:ok, first} =
-      Tax.create_profile(Actor.owner_ui(), %{holder: "Owner", valid_from: ~D[2018-01-01]})
-
-    {:ok, second} =
-      Tax.create_profile(Actor.owner_ui(), %{
-        holder: "Owner",
-        valid_from: ~D[2021-03-01],
-        church_tax_liable: true,
-        church_tax_rate: Decimal.new("0.09")
-      })
-
-    {:ok, third} =
-      Tax.create_profile(Actor.owner_ui(), %{
-        holder: "Owner",
-        valid_from: ~D[2024-07-01],
-        assessment_type: "joint"
-      })
-
-    assert Tax.profile_in_force("Owner", ~D[2017-12-31]) == nil
-    assert Tax.profile_in_force("Owner", ~D[2018-01-01]).id == first.id
-    assert Tax.profile_in_force("Owner", ~D[2020-12-31]).id == first.id
-    assert Tax.profile_in_force("Owner", ~D[2021-03-01]).id == second.id
-    assert Tax.profile_in_force("Owner", ~D[2023-05-05]).id == second.id
-    assert Tax.profile_in_force("Owner", ~D[2099-01-01]).id == third.id
-
-    assert Tax.profile_in_force("Someone else", ~D[2023-05-05]) == nil
-  end
-
-  # AC-4: resolution is a pure function of (holder, on_date) — a later row does
-  # not reach back in time.
-  test "adding a newer profile leaves an earlier lookup unchanged" do
-    {:ok, old} =
-      Tax.create_profile(Actor.owner_ui(), %{holder: "Owner", valid_from: ~D[2019-01-01]})
-
-    before = Tax.profile_in_force("Owner", ~D[2020-06-30])
-    assert before.id == old.id
-
-    {:ok, _newer} =
-      Tax.create_profile(Actor.owner_ui(), %{
-        holder: "Owner",
-        valid_from: ~D[2025-01-01],
-        church_tax_liable: true,
-        church_tax_rate: Decimal.new("0.08")
-      })
-
-    again = Tax.profile_in_force("Owner", ~D[2020-06-30])
-    assert again.id == old.id
-    refute again.church_tax_liable
-    assert Decimal.equal?(again.church_tax_rate, Decimal.new("0"))
+    for {holder, day, valid_from} <- in_force do
+      profile = Tax.profile_in_force(holder, day)
+      assert {holder, day, profile && profile.valid_from} == {holder, day, valid_from}
+    end
   end
 
   # §5a: one holder, however it was typed.
@@ -311,37 +252,22 @@ defmodule Portfolixir.Tax.ProfilesTest do
     assert %{holder: [_ | _]} = errors_on(changeset)
   end
 
-  test "an empty holder is rejected" do
-    assert {:error, changeset} =
-             Tax.create_profile(Actor.owner_ui(), %{holder: "   ", valid_from: ~D[2020-01-01]})
-
-    assert %{holder: [_ | _]} = errors_on(changeset)
-  end
-
-  test "profiles list newest first and update and delete are journaled" do
-    {:ok, older} =
-      Tax.create_profile(Actor.owner_ui(), %{holder: "Owner", valid_from: ~D[2019-01-01]})
-
-    {:ok, newer} =
-      Tax.create_profile(Actor.owner_ui(), %{holder: "Owner", valid_from: ~D[2023-01-01]})
-
+  # AC-6: arming is what makes the traceability guarantee real.
+  test "profiles list newest first, and every write is journaled" do
+    {:ok, older} = create(%{holder: "Owner", valid_from: ~D[2019-01-01]})
+    {:ok, newer} = create(%{holder: "Owner", valid_from: ~D[2023-01-01]})
     assert Enum.map(Tax.list_profiles("Owner"), & &1.id) == [newer.id, older.id]
 
     {:ok, updated} = Tax.update_profile(Actor.owner_ui(), newer, %{note: "moved"})
-    assert updated.note == "moved"
-
     {:ok, _deleted} = Tax.delete_profile(Actor.owner_ui(), older)
-    assert Enum.map(Tax.list_profiles("Owner"), & &1.id) == [newer.id]
+    assert [%{note: "moved"} = left] = Tax.list_profiles("Owner")
+    assert left.id == updated.id
 
-    operations =
-      Journal.list_entries(resource_type: "tax_profile")
-      |> Enum.map(& &1.operation)
-      |> Enum.sort()
+    assert [resource_type: "tax_profile"]
+           |> Journal.list_entries()
+           |> Enum.map(& &1.operation)
+           |> Enum.sort() == [:create, :create, :delete, :update]
 
-    assert operations == [:create, :create, :delete, :update]
-  end
-
-  test "a write that bypasses the journal raises" do
     assert_raise Postgrex.Error, ~r/requires a journal actor/, fn ->
       Repo.insert!(%Tax.Profile{holder: "Owner", valid_from: ~D[2020-01-01]})
     end

@@ -1,6 +1,8 @@
 defmodule Portfolixir.Tax.SeedTest do
   use Portfolixir.DataCase, async: true
 
+  import Portfolixir.Assertions, only: [assert_decimal: 3]
+
   # These tests run the frozen seed (`Portfolixir.Tax.BuiltinSeed`, frozen
   # at migration 20260725140000's schema on purpose) against today's schema.
   # A later migration that adds a NOT NULL column to `audit_journal` or
@@ -26,40 +28,28 @@ defmodule Portfolixir.Tax.SeedTest do
   #   operator has edited.
   # - The rollback is marker-scoped: rows the operator created survive.
 
-  test "re-running the seed inserts nothing and writes no journal noise" do
-    before_rows = Tax.list_parameters(jurisdiction: "DE")
-    before_entries = Journal.list_entries(resource_type: "tax_parameters")
-
-    {:ok, summary} = Tax.seed_builtin_parameters(@seed_actor)
-
-    assert summary.inserted == 0
-    assert summary.skipped == length(before_rows)
-
-    assert Enum.map(Tax.list_parameters(jurisdiction: "DE"), & &1.id) ==
-             Enum.map(before_rows, & &1.id)
-
-    assert length(Journal.list_entries(resource_type: "tax_parameters")) ==
-             length(before_entries)
-  end
-
-  test "a re-run never overwrites an operator-edited value" do
-    {:ok, seeded} = Tax.fetch_parameters("DE", 2024)
-
-    {:ok, edited} =
+  test "a re-run writes nothing and keeps the year the operator edited" do
+    {:ok, _edited} =
       Tax.upsert_parameters(Actor.owner_ui(), %{
         jurisdiction: "DE",
         tax_year: 2024,
-        capital_gains_tax_rate: seeded.capital_gains_tax_rate,
-        solidarity_surcharge_rate: seeded.solidarity_surcharge_rate,
+        capital_gains_tax_rate: Decimal.new("0.25"),
+        solidarity_surcharge_rate: Decimal.new("0.055"),
         saver_allowance_single: Decimal.new("1234.00"),
         saver_allowance_joint: Decimal.new("2468.00")
       })
 
-    {:ok, _summary} = Tax.seed_builtin_parameters(@seed_actor)
+    rows = Tax.list_parameters(jurisdiction: "DE")
+    entries = Journal.list_entries(resource_type: "tax_parameters")
 
-    {:ok, after_seed} = Tax.fetch_parameters("DE", 2024)
-    assert after_seed.id == edited.id
-    assert Decimal.equal?(after_seed.saver_allowance_single, Decimal.new("1234.00"))
+    assert Tax.seed_builtin_parameters(@seed_actor) ==
+             {:ok, %{inserted: 0, skipped: length(rows)}}
+
+    assert Tax.list_parameters(jurisdiction: "DE") == rows
+    assert Journal.list_entries(resource_type: "tax_parameters") == entries
+
+    {:ok, edited} = Tax.fetch_parameters("DE", 2024)
+    assert Decimal.equal?(edited.saver_allowance_single, Decimal.new("1234.00"))
   end
 
   test "the rollback removes only built-in rows, each journaled" do
@@ -98,30 +88,6 @@ defmodule Portfolixir.Tax.SeedTest do
     assert Enum.all?(deletes, &(&1.after == nil and &1.before["built_in"] == true))
   end
 
-  test "seeding into an empty table writes the full German history, journaled" do
-    :ok = Tax.rollback_builtin_parameters(@seed_actor)
-    assert Tax.list_parameters(jurisdiction: "DE") == []
-
-    creates_before = seed_entry_count(:create)
-
-    {:ok, summary} = Tax.seed_builtin_parameters(@seed_actor)
-
-    assert summary.inserted == 2026 - 2009 + 1
-    assert summary.skipped == 0
-    assert seed_entry_count(:create) - creates_before == summary.inserted
-
-    {:ok, y2022} = Tax.fetch_parameters("DE", 2022)
-    {:ok, y2023} = Tax.fetch_parameters("DE", 2023)
-    assert y2022.built_in and y2023.built_in
-    assert Decimal.equal?(y2022.saver_allowance_single, Decimal.new("801.00"))
-    assert Decimal.equal?(y2022.saver_allowance_joint, Decimal.new("1602.00"))
-    assert Decimal.equal?(y2023.saver_allowance_single, Decimal.new("1000.00"))
-    assert Decimal.equal?(y2023.saver_allowance_joint, Decimal.new("2000.00"))
-    assert Decimal.equal?(y2023.capital_gains_tax_rate, Decimal.new("0.25"))
-    assert Decimal.equal?(y2023.solidarity_surcharge_rate, Decimal.new("0.055"))
-    assert Enum.map(y2023.church_tax_rates, &Decimal.to_string(&1, :normal)) == ~w(0.08 0.09)
-  end
-
   # User story (#1015, Sprint 18 C3):
   # As the operator installing a fresh instance, or upgrading one from before
   # the tax seed,
@@ -147,36 +113,54 @@ defmodule Portfolixir.Tax.SeedTest do
            ]
   end
 
-  test "each seeded row's journal entry is the snapshot the journal writes" do
+  # - The years are 2009 to 2026: the allowance is 801 and 1,602 up to 2022 and
+  #   1,000 and 2,000 from 2023; the 2021 change of the Soli left the rates as
+  #   they were.
+  test "seeding into an empty table writes the German history, each row with its snapshot" do
     :ok = Tax.rollback_builtin_parameters(@seed_actor)
-    {:ok, _summary} = Tax.seed_builtin_parameters(@seed_actor)
+    assert Tax.list_parameters(jurisdiction: "DE") == []
+    creates_before = seed_entry_count(:create)
 
-    {:ok, row} = Tax.fetch_parameters("DE", 2023)
+    assert Tax.seed_builtin_parameters(@seed_actor) == {:ok, %{inserted: 18, skipped: 0}}
+    assert seed_entry_count(:create) - creates_before == 18
 
-    [entry] =
-      Journal.list_entries(
-        resource_type: "tax_parameters",
-        resource_id: Integer.to_string(row.id),
-        operation: :create
-      )
+    assert Enum.map(Tax.list_parameters(jurisdiction: "DE"), & &1.tax_year) ==
+             Enum.to_list(2009..2026)
 
-    assert entry.actor_type == :system_job
-    assert entry.actor_label == "tax_parameters_seed"
-    assert entry.before == nil
+    for {year, single, joint} <- [{2022, "801.00", "1602.00"}, {2023, "1000.00", "2000.00"}] do
+      {:ok, row} = Tax.fetch_parameters("DE", year)
 
-    assert entry.after == %{
-             "id" => row.id,
-             "jurisdiction" => "DE",
-             "tax_year" => 2023,
-             "capital_gains_tax_rate" => "0.25",
-             "solidarity_surcharge_rate" => "0.055",
-             "saver_allowance_single" => "1000.00",
-             "saver_allowance_joint" => "2000.00",
-             "church_tax_rates" => ["0.08", "0.09"],
-             "built_in" => true,
-             "inserted_at" => NaiveDateTime.to_iso8601(row.inserted_at),
-             "updated_at" => NaiveDateTime.to_iso8601(row.updated_at)
-           }
+      assert [entry] =
+               Journal.list_entries(
+                 resource_type: "tax_parameters",
+                 resource_id: Integer.to_string(row.id),
+                 operation: :create
+               )
+
+      assert {year, entry.actor_type, entry.actor_label, entry.before} ==
+               {year, :system_job, "tax_parameters_seed", nil}
+
+      assert entry.after == %{
+               "id" => row.id,
+               "jurisdiction" => "DE",
+               "tax_year" => year,
+               "capital_gains_tax_rate" => "0.25",
+               "solidarity_surcharge_rate" => "0.055",
+               "saver_allowance_single" => single,
+               "saver_allowance_joint" => joint,
+               "church_tax_rates" => ["0.08", "0.09"],
+               "built_in" => true,
+               "inserted_at" => NaiveDateTime.to_iso8601(row.inserted_at),
+               "updated_at" => NaiveDateTime.to_iso8601(row.updated_at)
+             }
+
+      assert_decimal(row.capital_gains_tax_rate, "0.25", "#{year}")
+      assert_decimal(row.solidarity_surcharge_rate, "0.055", "#{year}")
+      assert_decimal(row.saver_allowance_single, single, "#{year}")
+      assert_decimal(row.saver_allowance_joint, joint, "#{year}")
+      assert Enum.map(row.church_tax_rates, &Decimal.to_string(&1, :normal)) == ~w(0.08 0.09)
+      assert row.built_in, "#{year}"
+    end
   end
 
   # The guard's setting for an actor without a label is its type alone, and

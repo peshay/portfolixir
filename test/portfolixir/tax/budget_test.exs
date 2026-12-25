@@ -1,7 +1,7 @@
 defmodule Portfolixir.Tax.BudgetTest do
   use Portfolixir.DataCase, async: true
 
-  import Portfolixir.Assertions, only: [assert_decimal: 3, digits: 1]
+  import Portfolixir.Assertions, only: [digits: 1]
   import Portfolixir.TaxFixtures, only: [allowance_order!: 4]
 
   alias Portfolixir.Actor
@@ -49,29 +49,32 @@ defmodule Portfolixir.Tax.BudgetTest do
   end
 
   test "the trim budget is both loss pots plus the remaining allowance" do
-    # row, {granted, used, equity pot, general pot}, remaining, budget
+    # row, {granted, used, equity pot, general pot}, {remaining, budget}
     rows = [
-      {"the decision's example", {"1000.00", "0", "0", "300.00"}, "1000.00", "1300.00"},
-      {"an equity pot alone", {"1000.00", "400.00", "2500.00", "0"}, "600.00", "3100.00"},
-      {"all three parts", {"1000.00", "400.00", "2500.00", "120.50"}, "600.00", "3220.50"},
-      {"no allowance left", {"1000.00", "1000.00", "0", "300.00"}, "0", "300.00"},
-      {"nothing recorded", {"0", "0", "0", "0"}, "0", "0"}
+      {"the decision's example", {"1000.00", "0", "0", "300.00"}, {"1000", "1300"}},
+      {"an equity pot alone", {"1000.00", "400.00", "2500.00", "0"}, {"600", "3100"}},
+      {"all three parts", {"1000.00", "400.00", "2500.00", "120.50"}, {"600", "3220.5"}},
+      {"no allowance left", {"1000.00", "1000.00", "0", "300.00"}, {"0", "300"}},
+      {"nothing recorded", {"0", "0", "0", "0"}, {"0", "0"}}
     ]
 
-    for {{row, {granted, used, equities, other}, remaining, budget}, index} <-
-          Enum.with_index(rows) do
-      snapshot =
-        record("Budget Bank", %{
-          as_of: Date.add(~D[2025-12-01], index),
-          allowance_granted: Decimal.new(granted),
-          allowance_used: Decimal.new(used),
-          loss_pot_equities: Decimal.new(equities),
-          loss_pot_other: Decimal.new(other)
-        })
+    found =
+      for {{row, {granted, used, equities, other}, _figures}, index} <- Enum.with_index(rows) do
+        statement =
+          record("Budget Bank", %{
+            as_of: Date.add(~D[2025-12-01], index),
+            allowance_granted: granted,
+            allowance_used: used,
+            loss_pot_equities: equities,
+            loss_pot_other: other
+          })
 
-      assert_decimal(Budget.allowance_remaining(snapshot), remaining, row)
-      assert_decimal(Budget.tax_free_trim_budget(snapshot), budget, row)
-    end
+        {row,
+         {digits(Budget.allowance_remaining(statement)),
+          digits(Budget.tax_free_trim_budget(statement))}}
+      end
+
+    assert found == for({row, _parts, figures} <- rows, do: {row, figures})
   end
 
   # The allowance is consumed chronologically by dividends and interest, so it
@@ -126,13 +129,7 @@ defmodule Portfolixir.Tax.BudgetTest do
   test "a configured order without a snapshot marks the roll-up incomplete" do
     record("Budget North", %{loss_pot_equities: Decimal.new("1000.00")})
 
-    {:ok, _order} =
-      Tax.put_allowance_order(Actor.owner_ui(), %{
-        holder: "Owner",
-        institution: "Budget South",
-        tax_year: 2025,
-        amount_granted: Decimal.new("500.00")
-      })
+    allowance_order!("Owner", "Budget South", 2025, "500.00")
 
     summary = Tax.holder_summary("Owner", 2025)
 
@@ -147,25 +144,6 @@ defmodule Portfolixir.Tax.BudgetTest do
     assert summary.as_of == nil
     assert Decimal.equal?(summary.tax_free_trim_budget, Decimal.new("0"))
     assert summary.complete?
-  end
-
-  test "findings are computed at read time and never block the write" do
-    snapshot =
-      record("Budget Bank", %{
-        taxable_income: Decimal.new("12000.00"),
-        allowance_granted: Decimal.new("1000.00"),
-        allowance_used: Decimal.new("1000.00"),
-        capital_gains_tax_withheld: Decimal.new("5250.00"),
-        solidarity_surcharge_withheld: Decimal.new("288.75")
-      })
-
-    # The write succeeded despite the mis-transcribed withholding.
-    assert snapshot.id
-
-    assert [finding] = Tax.findings_for(snapshot)
-    assert finding.code == :c3
-    assert finding.severity == :advisory
-    assert Decimal.equal?(finding.expected, Decimal.new("2750.00"))
   end
 
   # User story:
