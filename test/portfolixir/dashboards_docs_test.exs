@@ -9,6 +9,7 @@ defmodule Portfolixir.DashboardsDocsTest do
   alias Portfolixir.Dashboards
   alias Portfolixir.Dashboards.Widgets
   alias Portfolixir.DocsHandbook
+  alias Portfolixir.LibSource
 
   @api "docs/integration/api-and-mcp.md"
   @api_de "docs/de/integration/api-and-mcp.md"
@@ -45,16 +46,6 @@ defmodule Portfolixir.DashboardsDocsTest do
     "`dry_run=true`",
     "\"would_remove\"",
     "\"layout_item\"",
-    "`unknown_kind`",
-    "`unsupported_size`",
-    "`off_grid`",
-    "`overlap`",
-    "`unknown_view`",
-    "`no_view`",
-    "`no_period`",
-    "`unsupported_period`",
-    "`unknown_key`",
-    "`too_many_items`",
     "\"too_many_dashboards\"",
     "`401`",
     "`404`",
@@ -74,7 +65,6 @@ defmodule Portfolixir.DashboardsDocsTest do
     "`\"arrange\": \"push\"`",
     "`arrange`",
     "`arranged_index`",
-    "`no_room`",
     # The families, the fixed row and the reading of older layouts (E4).
     "`S` 3 × 2",
     "`M` 6 × 2",
@@ -102,6 +92,8 @@ defmodule Portfolixir.DashboardsDocsTest do
   #   would_remove; errors.layout_item with its reasons;
   #   too_many_dashboards; the 401, 404 and 422; and the four tools with
   #   their profiles.
+  # - The reasons are those a refused layout can carry, every one of them:
+  #   `Layout.message/1` has a clause for each, and a refusal goes through it.
   # - They say that a layout goes back as read: an item's title and source
   #   are ignored on write.
   # - They name `arrange` "push" and `arranged_index` on the replace and on
@@ -111,11 +103,13 @@ defmodule Portfolixir.DashboardsDocsTest do
   # - They name `full_form` and say that the full size opens in place, not as
   #   a page.
   test "the API references describe the dashboards and widgets, in English and German" do
+    api_says = @api_says ++ for(reason <- refusal_reasons(), do: "`#{reason}`")
+
     DocsHandbook.states!([
       {@api,
        under: "## Dashboards and widgets (ADR-0062)",
        says:
-         @api_says ++
+         api_says ++
            [
              "a dashboard deletes nothing else",
              "never written",
@@ -130,7 +124,7 @@ defmodule Portfolixir.DashboardsDocsTest do
       {@api_de,
        under: "## Dashboards und Widgets (ADR-0062)",
        says:
-         @api_says ++
+         api_says ++
            [
              "Ein Dashboard löscht nichts anderes",
              "nie geschrieben",
@@ -143,6 +137,17 @@ defmodule Portfolixir.DashboardsDocsTest do
            ],
        gone: ["`W` 6 × 1", "eigene Seite"]}
     ])
+  end
+
+  # The reasons a refused layout can carry: the clauses of `Layout.message/1`.
+  defp refusal_reasons do
+    layout = "lib/portfolixir/dashboards/layout.ex" |> File.read!() |> LibSource.parse!()
+
+    for {name, head, _body} <- LibSource.defs(layout), name == :message do
+      {:message, _meta, [reason]} = head
+      true = is_atom(reason)
+      reason
+    end
   end
 
   # Acceptance criteria:
