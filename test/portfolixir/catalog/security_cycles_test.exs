@@ -13,7 +13,10 @@ defmodule Portfolixir.Catalog.SecurityCyclesTest do
   # dated before the split's effective date divided by its ratio of 2, the
   # maximum drawdown by brute force over every pair with the tie rules, the
   # days as calendar days. The recomputation is quoted as "py:".
-  use Portfolixir.DataCase, async: true
+  #
+  # group: :chain_reads -- the state of a chain's reads is one row for the
+  # instance, which a sandboxed test holds until it ends.
+  use Portfolixir.DataCase, async: true, group: :chain_reads
 
   import Portfolixir.Assertions, only: [assert_decimal_text: 2]
 

@@ -5,7 +5,10 @@ defmodule Portfolixir.ChainsTest do
   # (Portfolixir.EsploraFixtures: ten minutes a block from the real genesis
   # time); no test touches the network. The clock is injected (`now:`), so
   # the ten-minute throttle is read to the second.
-  use Portfolixir.DataCase, async: true
+  #
+  # group: :chain_reads -- the state of a chain's reads is one row for the
+  # instance, which a sandboxed test holds until it ends.
+  use Portfolixir.DataCase, async: true, group: :chain_reads
 
   import Portfolixir.CycleFixtures, only: [chain_coin!: 1]
   import Portfolixir.EsploraFixtures

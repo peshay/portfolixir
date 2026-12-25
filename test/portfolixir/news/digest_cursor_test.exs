@@ -3,7 +3,11 @@ defmodule Portfolixir.News.DigestCursorTest do
   # server signs for it, a cursor and a page token. A second confirmation runs
   # at the exact point of the first through `Portfolixir.Interleave`. Synthetic
   # names only.
-  use Portfolixir.DataCase, async: true
+  #
+  # group: :digest_consumers -- a consumer's first read takes the one lock of
+  # their count (`Portfolixir.News.DigestCursor`), which a sandboxed test holds
+  # until it ends.
+  use Portfolixir.DataCase, async: true, group: :digest_consumers
 
   alias Portfolixir.Interleave
   alias Portfolixir.News

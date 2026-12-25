@@ -18,6 +18,7 @@ defmodule PortfolixirWeb.ApiV1NewsBudgetTest do
 
   import PortfolixirWeb.ConnCase, only: [api_conn: 0, api_data: 1]
 
+  alias Portfolixir.News.DigestConsumer
   alias Portfolixir.News.Item
   alias Portfolixir.Repo
 
@@ -58,6 +59,14 @@ defmodule PortfolixirWeb.ApiV1NewsBudgetTest do
 
   # A link of 2,048 characters, the most the ingest stores.
   defp long_link(host), do: String.pad_trailing("https://#{host}/", 2_048, "a")
+
+  # A consumer standing where its first read starts, a day back. Stored as a
+  # row: that read takes the one lock of the consumers' count until the test
+  # ends.
+  defp consumer!(name, now) do
+    position = DateTime.add(now, -86_400_000_000, :microsecond)
+    Repo.insert!(%DigestConsumer{name: name, position: position}).name
+  end
 
   # -- the world ----------------------------------------------------------------
 
@@ -344,9 +353,8 @@ defmodule PortfolixirWeb.ApiV1NewsBudgetTest do
 
     # The digest with a consumer (S28 N3) also shows the older stories
     # labelled since: 37 securities. It is paged (closing act, AT5), the last
-    # page alone with the cursor. Read last: a new consumer takes the one lock
-    # of their count until the test ends.
-    consumer = "budget-run-with-a-long-name-0001"
+    # page alone with the cursor.
+    consumer = consumer!("budget-run-with-a-long-name-0001", now)
     first = within!(digest(consumer: consumer), 800, "digest-cursor-soft-hyphens")
 
     next = &digest(consumer: consumer, page: &1["next_page"])
@@ -384,7 +392,7 @@ defmodule PortfolixirWeb.ApiV1NewsBudgetTest do
     assert %{"rows" => [], "quiet" => 2} = within!(digest(since: iso(now)), 100)
 
     for {name, scope} <- [{"view", [view_id: view.id]}, {"universe", []}] do
-      consumer = "quiet-run-with-a-long-name-0001-" <> name
+      consumer = consumer!("quiet-run-with-a-long-name-0001-" <> name, now)
       base = [consumer: consumer, prompt_version: @wide_version] ++ scope
       read = &api_data("/api/v1/news/" <> digest(base ++ &1))
 
