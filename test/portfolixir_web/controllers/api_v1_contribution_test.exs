@@ -265,6 +265,9 @@ defmodule PortfolixirWeb.ApiV1ContributionTest do
   #   currency, currency move included", the 34-digit precision of a
   #   non-terminating conversion, and that the currency line holds a trade's
   #   settlement difference.
+  # - assumptions says that an interest booking naming a security, a bond's
+  #   coupon, is that position's income, and that the interest line keeps the
+  #   ones that name none (#928).
   # - assumptions says a trade's costs are read in its cash account's
   #   currency, the currency a cross-currency trade records them in, and
   #   count zero while that currency has no rate path, as the account does;
@@ -295,6 +298,11 @@ defmodule PortfolixirWeb.ApiV1ContributionTest do
     assert gaps =~ "unvalued_cash_accounts"
     refute gaps =~ "no account is named"
     assert assumptions =~ "end_value − start_value − net_flows + income − costs"
+
+    assert assumptions =~
+             "income is the dividends and the interest bookings that name the position's security"
+
+    assert assumptions =~ "interest is the interest bookings that name no security"
     assert assumptions =~ "end value − start value − net external flows"
     assert assumptions =~ "never a plug"
     assert assumptions =~ "base currency, currency move included"

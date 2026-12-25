@@ -1,12 +1,28 @@
 defmodule PortfolixirWeb.Api.V1.TaxControllerTest do
-  use PortfolixirWeb.ConnCase, async: false
+  # The tax routes, and the allocation read's tax context. The tax tables hold
+  # one row per taxpayer and per year of law, and two async files that write one
+  # of them wait for each other: the taxpayer and the year 2033 are this file's.
+  use PortfolixirWeb.ConnCase, async: true
 
   import Portfolixir.TaxFixtures, only: [allowance_order!: 4, statement!: 4]
 
+  import Portfolixir.WorldFixtures,
+    only: [base_world: 0, book_cash!: 4, day: 1, portfolio!: 1, tree!: 1]
+
   import PortfolixirWeb.ConnCase,
-    only: [api_conn: 0, api_data: 1, api_errors: 1, api_request: 2, api_request: 3]
+    only: [
+      api_conn: 0,
+      api_data: 1,
+      api_data: 2,
+      api_errors: 1,
+      api_errors: 2,
+      api_request: 2,
+      api_request: 3
+    ]
 
   alias Portfolixir.Journal
+
+  @holder "Carla Probe"
 
   # User story (2026-07-25, ADR-0031, story 19.5):
   # As the operating LLM agent,
@@ -24,7 +40,7 @@ defmodule PortfolixirWeb.Api.V1.TaxControllerTest do
     Map.merge(
       %{
         "institution" => "Example Bank",
-        "holder" => "Owner",
+        "holder" => @holder,
         "tax_year" => 2025,
         "as_of" => "2025-12-31",
         "taxable_income" => "12000.00",
@@ -55,7 +71,7 @@ defmodule PortfolixirWeb.Api.V1.TaxControllerTest do
     params = %{
       "parameters" => %{
         "jurisdiction" => "DE",
-        "tax_year" => 2027,
+        "tax_year" => 2033,
         "capital_gains_tax_rate" => "0.25",
         "solidarity_surcharge_rate" => "0.055",
         "saver_allowance_single" => "1100.00",
@@ -74,11 +90,11 @@ defmodule PortfolixirWeb.Api.V1.TaxControllerTest do
   # so that a typo answers with its field instead of a server error.
   test "an amount past its column answers 422 on its field and stores nothing" do
     past = "100000000000000"
-    order = %{"holder" => "Owner", "institution" => "Example Bank", "tax_year" => 2031}
+    order = %{"holder" => @holder, "institution" => "Example Bank", "tax_year" => 2033}
 
     parameters = %{
       "jurisdiction" => "DE",
-      "tax_year" => 2031,
+      "tax_year" => 2033,
       "capital_gains_tax_rate" => "0.25",
       "solidarity_surcharge_rate" => "0.055",
       "saver_allowance_single" => past,
@@ -101,13 +117,13 @@ defmodule PortfolixirWeb.Api.V1.TaxControllerTest do
 
     assert api_data("/api/v1/tax/statement_snapshots") == []
     assert api_data("/api/v1/tax/allowance_orders") == []
-    refute 2031 in Enum.map(api_data("/api/v1/tax/parameters"), & &1["tax_year"])
+    refute 2033 in Enum.map(api_data("/api/v1/tax/parameters"), & &1["tax_year"])
   end
 
   test "profiles reach create, list, update and delete parity" do
     created =
       api_request(:post, "/api/v1/tax/profiles", %{
-        "profile" => %{"holder" => "Owner", "valid_from" => "2024-01-01"}
+        "profile" => %{"holder" => @holder, "valid_from" => "2024-01-01"}
       })
       |> json_response(201)
 
@@ -115,7 +131,7 @@ defmodule PortfolixirWeb.Api.V1.TaxControllerTest do
     assert created["data"]["church_tax_rate"] == "0"
     id = created["data"]["id"]
 
-    assert Enum.map(api_data("/api/v1/tax/profiles?holder=Owner"), & &1["id"]) == [id]
+    assert Enum.map(api_data("/api/v1/tax/profiles", holder: @holder), & &1["id"]) == [id]
 
     updated =
       api_request(:patch, "/api/v1/tax/profiles/#{id}", %{
@@ -127,7 +143,7 @@ defmodule PortfolixirWeb.Api.V1.TaxControllerTest do
 
     assert api_request(:delete, "/api/v1/tax/profiles/#{id}") |> json_response(200)
 
-    assert api_data("/api/v1/tax/profiles?holder=Owner") == []
+    assert api_data("/api/v1/tax/profiles", holder: @holder) == []
   end
 
   # User story:
@@ -144,7 +160,7 @@ defmodule PortfolixirWeb.Api.V1.TaxControllerTest do
   #   with its church tax and shows no finding.
   test "a liable profile without a church-tax rate answers 422 on POST and PATCH" do
     path = "/api/v1/tax/profiles"
-    liable = %{"holder" => "Owner", "valid_from" => "2024-01-01", "church_tax_liable" => true}
+    liable = %{"holder" => @holder, "valid_from" => "2024-01-01", "church_tax_liable" => true}
 
     refused = %{
       "errors" => %{
@@ -153,11 +169,11 @@ defmodule PortfolixirWeb.Api.V1.TaxControllerTest do
     }
 
     assert api_request(:post, path, %{"profile" => liable}) |> json_response(422) == refused
-    assert api_data(path <> "?holder=Owner") == []
+    assert api_data(path, holder: @holder) == []
 
     created =
       api_request(:post, path, %{
-        "profile" => %{"holder" => "Owner", "valid_from" => "2024-01-01"}
+        "profile" => %{"holder" => @holder, "valid_from" => "2024-01-01"}
       })
       |> json_response(201)
 
@@ -166,7 +182,7 @@ defmodule PortfolixirWeb.Api.V1.TaxControllerTest do
 
     assert api_request(:patch, one, turned_on) |> json_response(422) == refused
 
-    assert api_data(path <> "?holder=Owner") == [created["data"]]
+    assert api_data(path, holder: @holder) == [created["data"]]
 
     with_rate = put_in(turned_on, ["profile", "church_tax_rate"], "0.09")
     assert api_request(:patch, one, with_rate) |> json_response(200)
@@ -198,7 +214,7 @@ defmodule PortfolixirWeb.Api.V1.TaxControllerTest do
     created =
       api_request(:put, "/api/v1/tax/allowance_orders", %{
         "allowance_order" => %{
-          "holder" => "Owner",
+          "holder" => @holder,
           "institution" => "Example Bank",
           "tax_year" => 2025,
           "amount_granted" => "1000.00"
@@ -209,7 +225,7 @@ defmodule PortfolixirWeb.Api.V1.TaxControllerTest do
     assert created["data"]["amount_granted"] == "1000"
     id = created["data"]["id"]
 
-    orders = api_data("/api/v1/tax/allowance_orders?holder=Owner&tax_year=2025")
+    orders = api_data("/api/v1/tax/allowance_orders", holder: @holder, tax_year: 2025)
     assert Enum.map(orders, & &1["id"]) == [id]
 
     assert api_request(:delete, "/api/v1/tax/allowance_orders/#{id}") |> json_response(200)
@@ -230,7 +246,7 @@ defmodule PortfolixirWeb.Api.V1.TaxControllerTest do
     assert data["tax_free_trim_budget"] == "2500"
     assert data["expected_capital_gains_tax"] == "2550"
     assert data["findings"] == []
-    assert is_boolean(data["stale"])
+    assert data["stale"] == true
 
     # Every money value is a string, never a JSON number.
     for key <- ~w(taxable_income allowance_granted allowance_used loss_pot_equities
@@ -285,7 +301,7 @@ defmodule PortfolixirWeb.Api.V1.TaxControllerTest do
   # - POST and PATCH answer 422 with the field's own message and store nothing.
   test "a refused statement answers 422 naming its field, on POST and on PATCH" do
     statements = "/api/v1/tax/statement_snapshots"
-    stored = statement!("Owner", "Quayside Bank", ~D[2025-12-31], %{loss_pot_equities: "2500"})
+    stored = statement!(@holder, "Quayside Bank", ~D[2025-12-31], %{loss_pot_equities: "2500"})
 
     for {verb, path, sent, message} <- [
           {:post, statements, snapshot_params(%{"loss_pot_equities" => "-2500.00"}),
@@ -303,16 +319,16 @@ defmodule PortfolixirWeb.Api.V1.TaxControllerTest do
   # The budget's parts and its reason: both loss pots and the allowance that
   # is left (ADR-0031, amendment of 2026-12-24).
   test "the trim budget rolls up per holder and states its coverage and its basis" do
-    statement!("Owner", "Bank A", ~D[2025-12-31], %{
+    statement!(@holder, "Bank A", ~D[2025-12-31], %{
       allowance_granted: "1000.00",
       allowance_used: "400.00",
       loss_pot_equities: "2500.00",
       loss_pot_other: "300.00"
     })
 
-    allowance_order!("Owner", "Bank B", 2025, "500.00")
+    allowance_order!(@holder, "Bank B", 2025, "500.00")
 
-    budget = api_data("/api/v1/tax/trim_budget?holder=Owner&tax_year=2025")
+    budget = api_data("/api/v1/tax/trim_budget", holder: @holder, tax_year: 2025)
     assert budget["tax_free_trim_budget"] == "3400"
     assert budget["loss_pot_equities"] == "2500"
     assert budget["loss_pot_other"] == "300"
@@ -355,12 +371,12 @@ defmodule PortfolixirWeb.Api.V1.TaxControllerTest do
   #   beside all it covers.
   test "the tax reads name what a token recorded and corrected" do
     statements = "/api/v1/tax/statement_snapshots"
-    budget = "/api/v1/tax/trim_budget?holder=Owner&tax_year=2025"
+    budget = fn -> api_data("/api/v1/tax/trim_budget", holder: @holder, tax_year: 2025) end
     used_up = %{allowance_granted: "1000", allowance_used: "1000"}
 
-    mine = statement!("Owner", "Quayside Bank", ~D[2025-12-31], used_up)
-    statement!("Owner", "Quayside Trust", ~D[2025-12-31], %{})
-    assert %{"tax_free_trim_budget" => "0", "agent_institutions" => []} = api_data(budget)
+    mine = statement!(@holder, "Quayside Bank", ~D[2025-12-31], used_up)
+    statement!(@holder, "Quayside Trust", ~D[2025-12-31], %{})
+    assert %{"tax_free_trim_budget" => "0", "agent_institutions" => []} = budget.()
 
     correction = %{"statement_snapshot" => %{"loss_pot_equities" => "25000"}}
     api_request(:patch, "#{statements}/#{mine.id}", correction) |> json_response(200)
@@ -372,7 +388,7 @@ defmodule PortfolixirWeb.Api.V1.TaxControllerTest do
              Journal.list_entries(resource_type: "tax_statement_snapshot", operation: :update)
 
     assert %{"tax_free_trim_budget" => "25000", "agent_institutions" => ["Quayside Bank"]} =
-             api_data(budget)
+             budget.()
 
     new = snapshot_params(%{"institution" => "Quayside Savings"})
 
@@ -383,7 +399,7 @@ defmodule PortfolixirWeb.Api.V1.TaxControllerTest do
              api_data("#{statements}/#{posted["data"]["id"]}")
 
     order = %{
-      "holder" => "Owner",
+      "holder" => @holder,
       "institution" => "Quayside Bank",
       "tax_year" => 2025,
       "amount_granted" => "600"
@@ -398,12 +414,102 @@ defmodule PortfolixirWeb.Api.V1.TaxControllerTest do
     assert %{
              "institutions" => ["Quayside Bank", "Quayside Savings", "Quayside Trust"],
              "agent_institutions" => ["Quayside Bank", "Quayside Savings"]
-           } = api_data(budget)
+           } = budget.()
+  end
+
+  # User story (issue #667):
+  # As the operating LLM agent reading recorded tax statements,
+  # I want each statement and the trim budget to say whether a booking since
+  # their day may have moved them, and how that was counted,
+  # so that I can tell a statement invalidated by activity from one that is
+  # merely not from today.
+  #
+  # Acceptance criteria:
+  # - Both reads carry one block: the age in days against its threshold, the
+  #   bookings after the statement's day and the kinds counted, the warning the
+  #   two give together, and the basis.
+  test "a statement and the trim budget say what has moved since their day" do
+    as_of = day(-5)
+    statement!(@holder, "Quayside Bank", as_of, %{loss_pot_equities: "1000"})
+    book_cash!(base_world(), "tax_refund", "25.00", day(-2))
+
+    scope = [holder: @holder, tax_year: as_of.year]
+    assert [%{"staleness" => staleness}] = api_data("/api/v1/tax/statement_snapshots", scope)
+
+    assert {basis, figures} = Map.pop!(staleness, "basis")
+    assert basis =~ "dated strictly after as_of, up to today"
+
+    assert figures == %{
+             "as_of" => Date.to_iso8601(as_of),
+             "today" => Date.to_iso8601(day(0)),
+             "age_days" => 5,
+             "age_threshold_days" => 90,
+             "age_warning" => false,
+             "activity_kinds" => ["sell", "dividend", "interest", "tax", "tax_refund"],
+             "activity_since_count" => 1,
+             "activity_warning" => true,
+             "warning" => true
+           }
+
+    assert api_data("/api/v1/tax/trim_budget", scope)["staleness"] == staleness
+  end
+
+  # User story (issue #667):
+  # As the operating LLM agent deciding a trim from the allocation drift,
+  # I want the tax headroom beside the drift, one budget per taxpayer whatever
+  # case their statements were recorded in,
+  # so that I neither look it up apart nor read half a budget or one twice.
+  #
+  # Acceptance criteria:
+  # - tax_context=true attaches this year's trim budget of each taxpayer with
+  #   its staleness and its computation basis, and says that it is the holder's,
+  #   not the portfolio's.
+  # - Statements under two spellings of one holder are one budget over both
+  #   banks, and the trim-budget read answers the same under a third spelling.
+  # - Without the parameter the read carries no such block; a value that is
+  #   neither true nor false answers 422.
+  test "the allocation carries each taxpayer's trim budget when asked" do
+    # The tax year is this one also in the year's first days.
+    as_of = Enum.max([day(-5), Date.new!(day(0).year, 1, 1)], Date)
+
+    amounts = %{
+      allowance_granted: "1000",
+      allowance_used: "200",
+      loss_pot_equities: "1000",
+      loss_pot_other: "300"
+    }
+
+    statement!("Carla Probe", "Bank Fünf", as_of, amounts)
+    statement!("CARLA PROBE", "Bank Sechs", as_of, amounts)
+
+    allocation = "/api/v1/portfolios/#{portfolio!("Tax Route").id}/allocation"
+    tree = [classification_id: tree!("Tax Route").id]
+    asked = &(tree ++ [tax_context: &1])
+
+    refute Map.has_key?(api_data(allocation, tree), "tax_context")
+    assert %{"tax_context" => [_message]} = api_errors(allocation, asked.("perhaps"))
+
+    assert %{"tax_year" => year, "note" => note, "trim_budgets" => [budget]} =
+             api_data(allocation, asked.("true"))["tax_context"]
+
+    assert year == day(0).year
+    assert note =~ "per (holder, tax_year)"
+    assert note =~ "never scoped to this portfolio or view"
+
+    assert %{
+             "holder" => "Carla Probe",
+             "institutions" => ["Bank Fünf", "Bank Sechs"],
+             "tax_free_trim_budget" => "4200",
+             "staleness" => %{"warning" => false},
+             "computation_basis" => %{"tax_free_trim_budget" => _formula}
+           } = budget
+
+    assert api_data("/api/v1/tax/trim_budget", holder: "carla probe", tax_year: year) == budget
   end
 
   test "the trim budget requires a holder and a tax year" do
     assert [_message] = api_errors("/api/v1/tax/trim_budget?tax_year=2025")["holder"]
-    assert [_message] = api_errors("/api/v1/tax/trim_budget?holder=Owner")["tax_year"]
+    assert [_message] = api_errors("/api/v1/tax/trim_budget", holder: @holder)["tax_year"]
   end
 
   test "the tax routes require a bearer token" do
