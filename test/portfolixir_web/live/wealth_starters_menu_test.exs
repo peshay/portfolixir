@@ -158,7 +158,7 @@ defmodule PortfolixirWeb.WealthStartersMenuTest do
       Tax.create_snapshot(
         Actor.owner_ui(),
         %{
-          institution: "Example Bank",
+          institution: "Starter Bank",
           holder: "Owner",
           # The year the page opens on, the last.
           tax_year: Date.utc_today().year - 1,
@@ -192,7 +192,7 @@ defmodule PortfolixirWeb.WealthStartersMenuTest do
 
     taxes = page(conn, tab.("Steuern"))
     refute taxes =~ "dashboard-transactions-count"
-    assert taxes =~ "Example Bank"
+    assert taxes =~ "Starter Bank"
 
     predictions = page(conn, tab.("Prognosen"))
     refute predictions =~ "dashboard-transactions-count"

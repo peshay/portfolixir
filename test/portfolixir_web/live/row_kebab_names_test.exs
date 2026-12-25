@@ -43,7 +43,7 @@ defmodule PortfolixirWeb.RowKebabNamesTest do
     bucket = bucket!("Spielgeld")
     view = view!("Spekulativ", [])
     tree = tree!("Strategie")
-    statement = statement!("Owner", "Example Bank", ~D[2025-12-31], %{taxable_income: "12000"})
+    statement = statement!("Owner", "First Bank", ~D[2025-12-31], %{taxable_income: "12000"})
     order = allowance_order!("Owner", "Second Bank", 2025, "1000")
 
     {:ok, snapshot} =
@@ -71,7 +71,7 @@ defmodule PortfolixirWeb.RowKebabNamesTest do
           {conn, "/snapshots", [{"#snapshot-kebab-#{snapshot.id}", "Actions for Vor dem Umbau"}]},
           {conn, "/tax?holder=Owner&year=2025",
            [
-             {"#tax-row-kebab-statement-#{statement.id}", "Actions for Example Bank, 2025-12-31"},
+             {"#tax-row-kebab-statement-#{statement.id}", "Actions for First Bank, 2025-12-31"},
              {"#tax-row-kebab-order-#{order.id}", "Actions for Second Bank"}
            ]},
           {conn, "/classifications", [{"#tree-kebab-#{tree.id}", "Actions for Strategie"}]},
