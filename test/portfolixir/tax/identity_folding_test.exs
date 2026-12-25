@@ -1,45 +1,58 @@
 defmodule Portfolixir.Tax.IdentityFoldingTest do
-  # E25 S6 (#891), G21 and G22: the tax context keys three tables on the
-  # free-text holder and institution. Lookups folded the stored side with
-  # PostgreSQL's lower() and the value with Elixir's String.downcase/1, which
-  # disagree on some letters; normalisation left non-breaking spaces,
-  # decomposed letters and invisible format characters in place; and the
-  # trim-budget roll-ups and the Tax page's taxpayer picker iterated raw
-  # holder spellings. Now both sides are folded by the database with the
-  # lower() of the unique indexes, the roll-ups are grouped by that
-  # database-computed key, the identities are enumerated in SQL with one
-  # display spelling each, and Identity.normalize/1 composes (NFC), removes
-  # format characters, splits on every Unicode space and leaves a value that
-  # is only such characters empty, which the changesets refuse.
+  # A taxpayer and a bank are free text that three tables are keyed on (#891,
+  # G21 and G22). What is stored is composed (NFC), without format characters
+  # and with one plain space between words; what is the same name is the
+  # database's to say, by the lower() of its unique indexes: Elixir's own fold
+  # differs from it on the capital dotted I. The taxpayers are this file's own:
+  # two async tests that store one identity wait for each other.
   use Portfolixir.DataCase, async: true
+
+  import Portfolixir.Assertions, only: [digits: 1]
+  import Portfolixir.TaxFixtures, only: [allowance_order!: 4, statement!: 4]
 
   alias Portfolixir.Actor
   alias Portfolixir.Tax
   alias Portfolixir.Tax.Identity
 
-  defp owner, do: Actor.owner_ui()
+  # Each record that names a taxpayer, and a bank with it, written for them.
+  defp write(:profile, holder, _bank),
+    do: Tax.create_profile(Actor.owner_ui(), %{holder: holder, valid_from: ~D[2020-01-01]})
 
-  defp snapshot!(holder, institution, as_of, overrides \\ %{}) do
-    {:ok, snapshot} =
-      Tax.create_snapshot(
-        owner(),
-        Map.merge(
-          %{
-            institution: institution,
-            holder: holder,
-            tax_year: 2025,
-            as_of: as_of,
-            allowance_granted: Decimal.new("500.00"),
-            allowance_used: Decimal.new("100.00"),
-            loss_pot_equities: Decimal.new("1000.00")
-          },
-          overrides
-        ),
-        today: ~D[2026-01-15]
-      )
-
-    snapshot
+  defp write(:order, holder, bank) do
+    Tax.put_allowance_order(Actor.owner_ui(), %{
+      holder: holder,
+      institution: bank,
+      tax_year: 2025,
+      amount_granted: "1000.00"
+    })
   end
+
+  defp write(:statement, holder, bank) do
+    Tax.create_snapshot(Actor.owner_ui(), %{
+      holder: holder,
+      institution: bank,
+      tax_year: 2025,
+      as_of: ~D[2025-06-30]
+    })
+  end
+
+  # Every read that takes a taxpayer or a bank and answers that record.
+  defp read(:profile, holder, _bank),
+    do: [Tax.profile_in_force(holder, ~D[2025-06-30]) | Tax.list_profiles(holder)]
+
+  defp read(:order, holder, bank) do
+    Tax.list_allowance_orders(holder: holder) ++ Tax.list_allowance_orders(institution: bank)
+  end
+
+  defp read(:statement, holder, bank) do
+    [Tax.latest_snapshot(bank, holder, 2025)] ++
+      Tax.list_snapshots(holder: holder) ++ Tax.list_snapshots(institution: bank)
+  end
+
+  defp names({:error, changeset}), do: errors_on(changeset)
+  defp names({:ok, row}), do: names(row)
+  defp names(%Tax.Profile{holder: holder}), do: {holder}
+  defp names(%{holder: holder, institution: bank}), do: {holder, bank}
 
   # User story:
   # As the operator typing a taxpayer or a bank the way it comes out of a
@@ -49,130 +62,127 @@ defmodule Portfolixir.Tax.IdentityFoldingTest do
   # so that it matches the rows already recorded for that identity.
   #
   # Acceptance criteria:
-  # - normalize/1 composes to NFC, removes format characters, and collapses
-  #   every run of Unicode spaces to one space, trimmed.
-  # - A value that is only spaces and format characters is refused as blank
-  #   on the profile, the allowance order and the statement snapshot.
-  test "normalize composes, strips format characters and splits on every Unicode space" do
-    assert Identity.normalize("Mu\u{0308}ller") == "Müller"
-    assert Identity.normalize("Anna\u{00A0}\u{2007}\u{202F} Muster\u{3000}") == "Anna Muster"
-    assert Identity.normalize("Bank\u{200B} Eins\u{2060}\u{00AD}") == "Bank Eins"
-    assert Identity.normalize(" \u{200B}\u{00A0}\u{FEFF} ") == ""
-
+  # - A name is composed to NFC, loses its format characters, and has one space
+  #   for every run of Unicode spaces and none at its ends.
+  # - A name of nothing but spaces and format characters is refused as blank on
+  #   the profile, the allowance order and the statement.
+  test "a name is stored as the one spelling it reads as, and an empty one is refused" do
     blank = " \u{200B}\u{00A0}\u{FEFF} "
 
-    assert {:error, changeset} =
-             Tax.create_profile(owner(), %{holder: blank, valid_from: ~D[2020-01-01]})
+    for {row, typed, stored} <- [
+          {"a decomposed umlaut", "Mu\u{0308}ller", "Müller"},
+          {"runs of plain spaces", "  Order   Bank  AG ", "Order Bank AG"},
+          {"Unicode spaces", "Anna\u{00A0}\u{2007}\u{202F} Muster\u{3000}", "Anna Muster"},
+          {"format characters", "Bank\u{200B} Eins\u{2060}\u{00AD}", "Bank Eins"},
+          {"nothing else", blank, ""}
+        ],
+        do: assert({row, Identity.normalize(typed)} == {row, stored})
 
-    assert %{holder: [_]} = errors_on(changeset)
-
-    assert {:error, changeset} =
-             Tax.put_allowance_order(owner(), %{
-               holder: "Owner",
-               institution: blank,
-               tax_year: 2025,
-               amount_granted: Decimal.new("1000.00")
-             })
-
-    assert %{institution: [_]} = errors_on(changeset)
-
-    assert {:error, changeset} =
-             Tax.create_snapshot(
-               owner(),
-               %{institution: "Bank", holder: blank, tax_year: 2025, as_of: ~D[2025-12-31]},
-               today: ~D[2026-01-15]
-             )
-
-    assert %{holder: [_]} = errors_on(changeset)
+    for {row, written, field} <- [
+          {"a profile's taxpayer", write(:profile, blank, nil), :holder},
+          {"an order's taxpayer", write(:order, blank, "Bank Eins"), :holder},
+          {"an order's bank", write(:order, "Clara Beispiel", blank), :institution},
+          {"an order's bank of plain spaces", write(:order, "Clara Beispiel", "  "),
+           :institution},
+          {"a statement's taxpayer", write(:statement, blank, "Bank Eins"), :holder},
+          {"a statement's bank", write(:statement, "Clara Beispiel", blank), :institution}
+        ],
+        do: assert({row, names(written)} == {row, %{field => ["can't be blank"]}})
   end
 
-  # User story:
-  # As the operator re-recording an allowance order for a bank whose name
-  # starts with a capital dotted I,
-  # I want the second write to update the first,
-  # so that the database's own case rule, not a second one, decides what is
-  # the same bank.
+  # User story (ADR-0031 §5a, G21):
+  # As the operator recording a taxpayer or a bank again in another case,
+  # I want the row that is there meant,
+  # so that no instruction is reported missing that I have given, and no
+  # taxpayer of mine is two.
   #
   # Acceptance criteria:
-  # - A lookup of a holder or institution folds both sides with the
-  #   database's lower(): a second put of the same order updates it, and a
-  #   filter by any case spelling finds the row.
-  test "both sides are folded by the database" do
-    attrs = %{
-      holder: "Owner",
-      institution: "İstanbul Bank",
-      tax_year: 2025,
-      amount_granted: Decimal.new("1000.00")
-    }
+  # - The names are stored in the case they were typed in.
+  # - Written again in another case, an order replaces the one that is there and
+  #   takes the new spelling; a profile of the same first day and a statement of
+  #   the same day are refused as there already.
+  # - Every read by a taxpayer or a bank finds the row under a third spelling.
+  test "a name written in another case is the same taxpayer and the same bank" do
+    taken = ["has already been taken"]
 
-    assert {:ok, first} = Tax.put_allowance_order(owner(), attrs)
+    for {record, stored, again} <- [
+          {:profile, {"İrem Beispiel"}, %{holder: taken}},
+          {:order, {"İrem Beispiel", "İstanbul Bank"}, {"İREM BEISPIEL", "İSTANBUL BANK"}},
+          {:statement, {"İrem Beispiel", "İstanbul Bank"}, %{institution: taken}}
+        ] do
+      assert {:ok, %{id: id} = first} = write(record, " İrem   Beispiel ", "İstanbul\u{00A0}Bank")
+      assert {record, names(first)} == {record, stored}
+      assert {record, names(write(record, "İREM BEISPIEL", "İSTANBUL BANK"))} == {record, again}
 
-    assert {:ok, second} =
-             Tax.put_allowance_order(owner(), %{attrs | amount_granted: Decimal.new("801.00")})
+      found = read(record, "irem beispiel", "istanbul bank")
+      assert {record, found |> Enum.map(& &1.id) |> Enum.uniq()} == {record, [id]}
+    end
+  end
 
-    assert second.id == first.id
-    assert [_one] = Tax.list_allowance_orders(institution: "İSTANBUL BANK")
+  # Two taxpayers in five statements, no two of them spelled alike, and two
+  # orders of the first: one for a bank that sent its statement under another
+  # spelling, one for a bank that sent none.
+  defp spelled_apart! do
+    for {holder, bank, as_of, used} <- [
+          {"Clara Beispiel", "İstanbul Bank", ~D[2025-06-30], "100"},
+          {"CLARA\u{00A0}BEISPIEL", "ISTANBUL BANK", ~D[2025-09-30], "300"},
+          {"clara beispiel", "Bank Zwei", ~D[2025-08-31], "100"},
+          {"Mu\u{0308}ller", "Bank Eins", ~D[2025-08-31], "100"},
+          {"müller", "BANK EINS", ~D[2025-09-30], "200"}
+        ] do
+      amounts = %{allowance_granted: "500", allowance_used: used, loss_pot_equities: "1000"}
+      statement!(holder, bank, as_of, amounts)
+    end
 
-    snapshot!("Owner", "İstanbul Bank", ~D[2025-06-30])
-    assert [_one] = Tax.list_snapshots(institution: "İstanbul Bank")
-    assert %{} = Tax.latest_snapshot("İstanbul Bank", "owner", 2025)
+    allowance_order!("Clara Beispiel", "İstanbul Bank", 2025, "500")
+    allowance_order!("Clara Beispiel", "Bank Drei", 2025, "500")
   end
 
   # User story (G22):
-  # As the operator whose statements carry one taxpayer in several
-  # spellings,
-  # I want one trim budget and one picker entry for that taxpayer,
-  # so that the budget is neither split nor counted twice.
+  # As the operator whose statements carry one taxpayer in several spellings,
+  # I want one trim budget for that taxpayer,
+  # so that it is neither split nor counted twice.
   #
   # Acceptance criteria:
-  # - Snapshots under case, space-variant and decomposed spellings of one
-  #   holder list one holder, with one display spelling.
-  # - That holder's roll-up counts each institution once, whatever the case
-  #   of its name, from its latest statement: a later statement under
-  #   another case spelling of the same bank replaces the earlier one.
-  test "spellings of one holder and one institution roll up once" do
-    # A taxpayer of its own: tax_statement_snapshots_identity_index is unique
-    # on (lower(institution), lower(holder), tax_year, as_of), so two async
-    # tests that store one identity wait for each other's transaction.
-    snapshot!("Clara Beispiel", "Bank Eins", ~D[2025-06-30])
+  # - The statements of two taxpayers under five spellings list two, each in the
+  #   spelling recorded last.
+  # - A taxpayer's budget counts each bank once, from its latest statement: a
+  #   later one under another spelling of the bank replaces the earlier one.
+  # - An order counts as covered by a statement under another spelling of its
+  #   bank; a bank without a statement stays missing.
+  test "spellings of one taxpayer and one bank roll up once" do
+    spelled_apart!()
 
-    snapshot!("CLARA\u{00A0}BEISPIEL", "BANK EINS", ~D[2025-09-30], %{
-      allowance_used: Decimal.new("300.00")
-    })
+    assert Tax.list_snapshot_holders() == ["clara beispiel", "müller"]
 
-    snapshot!("clara beispiel", "Bank Zwei", ~D[2025-08-31])
-    snapshot!("Mu\u{0308}ller", "Bank Eins", ~D[2025-08-31])
-    snapshot!("müller", "Bank Eins", ~D[2025-09-30])
+    clara = Tax.holder_summary("Clara Beispiel", 2025)
+    assert clara.institutions == ["Bank Zwei", "ISTANBUL BANK"]
+    assert clara.missing_institutions == ["Bank Drei"]
+    # The Istanbul bank's later statement (300) and the other bank's only one.
+    assert {digits(clara.allowance_used), digits(clara.loss_pot_equities)} == {"400", "2000"}
 
-    assert Tax.list_snapshot_holders() |> length() == 2
-    assert "Müller" in Tax.list_snapshot_holders() or "müller" in Tax.list_snapshot_holders()
-
-    summary = Tax.holder_summary("Clara Beispiel", 2025)
-    assert length(summary.institutions) == 2
-    assert summary.complete?
-    # Bank Eins counts its later statement (used 300), Bank Zwei its only one.
-    assert Decimal.equal?(summary.allowance_used, Decimal.new("400.00"))
-    assert Decimal.equal?(summary.loss_pot_equities, Decimal.new("2000.00"))
-
-    assert %{institutions: [_one]} = Tax.holder_summary("MÜLLER", 2025)
+    other = Tax.holder_summary("MÜLLER", 2025)
+    assert {other.institutions, digits(other.allowance_used)} == {["BANK EINS"], "200"}
   end
 
+  # User story (G22):
+  # As the operator whose statements carry one taxpayer in several spellings,
+  # I want one entry for that taxpayer in the Tax page's picker,
+  # so that I neither pick half a budget nor see a person twice.
+  #
   # Acceptance criteria:
-  # - An allowance order for an institution counts as covered by a statement
-  #   under another case spelling of it, so the roll-up is complete.
-  test "an order's institution is covered by a statement under another spelling" do
-    {:ok, _} =
-      Tax.put_allowance_order(owner(), %{
-        holder: "Owner",
-        institution: "İstanbul Bank",
-        tax_year: 2025,
-        amount_granted: Decimal.new("1000.00")
-      })
+  # - The taxpayer in scope stands in the place of its own entry, in the
+  #   spelling the scope has.
+  # - A taxpayer without a statement is added in the order of the list.
+  test "the picker offers one entry per taxpayer, the one in scope as it is spelled there" do
+    spelled_apart!()
 
-    snapshot!("owner", "istanbul bank", ~D[2025-06-30])
-
-    summary = Tax.holder_summary("Owner", 2025)
-    assert summary.complete?
-    assert summary.missing_institutions == []
+    for {scope, choices} <- [
+          {"clara beispiel", ["clara beispiel", "müller"]},
+          {"CLARA Beispiel", ["CLARA Beispiel", "müller"]},
+          {"Mu\u{0308}ller", ["clara beispiel", "Mu\u{0308}ller"]},
+          {"Guest", ["clara beispiel", "Guest", "müller"]}
+        ],
+        do: assert({scope, Tax.holder_choices(scope)} == {scope, choices})
   end
 end

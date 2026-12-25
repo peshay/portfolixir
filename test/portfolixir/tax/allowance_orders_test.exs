@@ -18,8 +18,8 @@ defmodule Portfolixir.Tax.AllowanceOrdersTest do
   # Acceptance criteria:
   # - AC-5: one order per (holder, institution, tax_year), amount >= 0.
   # - AC-6: every order write is journaled.
-  # - §5a: "comdirect" and "Comdirect" are the SAME order — a case split would
-  #   make story 19.4 report a missing instruction that is not missing.
+  # - §5a: an order is one per bank whatever its spelling
+  #   (identity_folding_test.exs).
 
   test "an order is recorded, replaced and deleted, every write journaled" do
     owner = Actor.owner_ui()
@@ -61,57 +61,6 @@ defmodule Portfolixir.Tax.AllowanceOrdersTest do
     assert_raise Postgrex.Error, ~r/requires a journal actor/, fn ->
       Repo.insert!(struct!(Tax.AllowanceOrder, sent))
     end
-  end
-
-  # §5a: the binding identity rule stories 19.3-19.5 inherit.
-  test "an institution typed in another case updates the same order" do
-    {:ok, first} =
-      Tax.put_allowance_order(Actor.owner_ui(), %{
-        holder: "Owner",
-        institution: "comdirect",
-        tax_year: 2026,
-        amount_granted: Decimal.new("801.00")
-      })
-
-    {:ok, second} =
-      Tax.put_allowance_order(Actor.owner_ui(), %{
-        holder: "OWNER",
-        institution: "Comdirect",
-        tax_year: 2026,
-        amount_granted: Decimal.new("1000.00")
-      })
-
-    assert second.id == first.id
-    assert Decimal.equal?(second.amount_granted, Decimal.new("1000.00"))
-    assert length(Tax.list_allowance_orders()) == 1
-
-    # The operator's capitalisation is theirs — matching folds case, storage
-    # does not.
-    assert second.institution == "Comdirect"
-    assert Enum.map(Tax.list_allowance_orders(institution: "COMDIRECT"), & &1.id) == [first.id]
-  end
-
-  test "internal whitespace is collapsed and an empty institution is rejected" do
-    {:ok, order} =
-      Tax.put_allowance_order(Actor.owner_ui(), %{
-        holder: " Owner ",
-        institution: "Order   Bank  AG",
-        tax_year: 2026,
-        amount_granted: Decimal.new("500.00")
-      })
-
-    assert order.holder == "Owner"
-    assert order.institution == "Order Bank AG"
-
-    assert {:error, changeset} =
-             Tax.put_allowance_order(Actor.owner_ui(), %{
-               holder: "Owner",
-               institution: "  ",
-               tax_year: 2026,
-               amount_granted: Decimal.new("500.00")
-             })
-
-    assert %{institution: [_ | _]} = errors_on(changeset)
   end
 
   # User story:

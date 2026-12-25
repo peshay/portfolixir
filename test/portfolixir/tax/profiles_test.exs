@@ -232,26 +232,6 @@ defmodule Portfolixir.Tax.ProfilesTest do
     end
   end
 
-  # §5a: one holder, however it was typed.
-  test "the holder is normalised on write and matched case-insensitively" do
-    {:ok, profile} =
-      Tax.create_profile(Actor.owner_ui(), %{
-        holder: "  Owner   Name  ",
-        valid_from: ~D[2020-01-01]
-      })
-
-    assert profile.holder == "Owner Name"
-    assert Tax.profile_in_force("owner name", ~D[2021-01-01]).id == profile.id
-
-    assert {:error, changeset} =
-             Tax.create_profile(Actor.owner_ui(), %{
-               holder: "OWNER NAME",
-               valid_from: ~D[2020-01-01]
-             })
-
-    assert %{holder: [_ | _]} = errors_on(changeset)
-  end
-
   # AC-6: arming is what makes the traceability guarantee real.
   test "profiles list newest first, and every write is journaled" do
     {:ok, older} = create(%{holder: "Owner", valid_from: ~D[2019-01-01]})
