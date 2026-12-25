@@ -147,6 +147,61 @@ defmodule Portfolixir.Tax.BudgetTest do
   end
 
   # User story:
+  # As the operator who is assessed alone in one year and jointly in another,
+  # I want my allowance measured by the ceiling that was mine then,
+  # so that no joint allowance is called too high and no single one passes.
+  #
+  # Acceptance criteria (ADR-0031 §4 C8, §5):
+  # - The profile in force on a statement's date says whether the single or the
+  #   joint ceiling holds its orders; without a profile it is the single one.
+  # - The roll-up's ceiling is the one on the newest statement's date.
+  # - The ceilings are those of the statement's year.
+  test "the ceiling is the one of the assessment on the statement's date and of its year" do
+    # Orders of 1,200.00 and 600.00 beside a statement of 30 November and one of
+    # 31 December: the ceiling rolled up, and what each statement is told.
+    rows = [
+      {"no profile", "Owner", 2025, nil, "1000", [c8: "1000"], [c8: "1000"]},
+      {"jointly since the year before", "Guest", 2025, ~D[2024-01-20], "2000", [], []},
+      {"jointly since December", "Family", 2025, ~D[2025-12-01], "2000", [c8: "1000"], []},
+      {"jointly after both statements", "Friend", 2025, ~D[2026-01-01], "1000", [c8: "1000"],
+       [c8: "1000"]},
+      {"jointly in a year of lower ceilings", "Neighbour", 2022, ~D[2021-01-20], "1602",
+       [c8: "1602"], [c8: "1602"]}
+    ]
+
+    found =
+      for {row, holder, year, jointly_from, _ceiling, _november, _december} <- rows do
+        if jointly_from do
+          profile = %{holder: holder, valid_from: jointly_from, assessment_type: "joint"}
+          {:ok, _profile} = Tax.create_profile(Actor.owner_ui(), profile)
+        end
+
+        [november, december] =
+          for {bank, as_of, granted} <- [
+                {"Budget North", Date.new!(year, 11, 30), "1200.00"},
+                {"Budget South", Date.new!(year, 12, 31), "600.00"}
+              ] do
+            allowance_order!(holder, bank, year, granted)
+            figures = %{holder: holder, tax_year: year, as_of: as_of, allowance_granted: granted}
+            record(bank, figures)
+          end
+
+        {row, digits(Tax.holder_summary(holder, year).allowance_ceiling), told(november),
+         told(december)}
+      end
+
+    assert found ==
+             for(
+               {row, _holder, _year, _from, ceiling, november, december} <- rows,
+               do: {row, ceiling, november, december}
+             )
+  end
+
+  # Each finding with the figure it expects.
+  defp told(statement),
+    do: for(finding <- Tax.findings_for(statement), do: {finding.code, digits(finding.expected)})
+
+  # User story:
   # As the operator reading what does not add up on a statement,
   # I want it checked against everything stored for its taxpayer and year,
   # so that a contradiction with my other records shows on it.
@@ -155,7 +210,8 @@ defmodule Portfolixir.Tax.BudgetTest do
   # - The year's stored law, the institution's earlier statement, the allowance
   #   orders of the year and the profile in force on the statement's date all
   #   reach the check: each gives a finding with the figure it expects.
-  # - The institution's order counts as its own under another spelling.
+  # - The institution's order counts as its own under another spelling; one of
+  #   another bank, taxpayer or year does not.
   # - An earlier statement is one of the same bank, taxpayer and year: another
   #   one is not held against it, however much it withheld.
   test "a statement is checked against the law, the earlier statement, the orders and the profile" do
@@ -169,8 +225,11 @@ defmodule Portfolixir.Tax.BudgetTest do
         assessment_type: "joint"
       })
 
-    allowance_order!("Owner", "budget bank", 2025, "801.00")
+    # The bank's own order comes last, after another bank's, taxpayer's and year's.
     allowance_order!("Owner", "Budget Savings", 2025, "1400.00")
+    allowance_order!("Guest", "Budget Bank", 2025, "700.00")
+    allowance_order!("Owner", "Budget Bank", 2026, "900.00")
+    allowance_order!("Owner", "budget bank", 2025, "801.00")
 
     june = %{as_of: ~D[2025-06-30], capital_gains_tax_withheld: "2600.00"}
     record("Budget Bank", june)
