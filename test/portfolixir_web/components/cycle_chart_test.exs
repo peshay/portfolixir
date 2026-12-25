@@ -268,8 +268,9 @@ defmodule PortfolixirWeb.Components.CycleChartTest do
   # Acceptance criteria:
   # - One line per window, the open one marked, each starting on day 0 at
   #   ×1.
-  # - The tops and lows at their cycle days, no label over another; the next
-  #   low's band from day 353 to day 721 of the open window.
+  # - A marker and a label for each top and low at its cycle day, the open
+  #   window's low marked as the low so far; no label over another.
+  # - The next low's band from day 353 to day 721 of the open window.
   # - A window without a close on its halving day is left out and named.
   test "„Aligned“ lays the windows over each other from their halving" do
     drawn = synthetic_cycle_coin!() |> read() |> aligned()
@@ -294,6 +295,12 @@ defmodule PortfolixirWeb.Components.CycleChartTest do
     band = node!(drawn, "rect.cycle-band")
     assert Floki.attribute(band, "data-from-day") == ["353"]
     assert Floki.attribute(band, "data-to-day") == ["721"]
+
+    for {kind, days} <- [{"top", ~w(142 416 203 264)}, {"low", ~w(599 600 476 477)}] do
+      assert {kind, Floki.attribute(drawn, "path.cycle-#{kind}", "data-days")} == {kind, days}
+    end
+
+    assert Floki.attribute(drawn, "path.is-so-far", "data-days") == ["477"]
 
     labels = Floki.find(drawn, "text.cycle-label")
 
