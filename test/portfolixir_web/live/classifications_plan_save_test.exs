@@ -144,7 +144,8 @@ defmodule PortfolixirWeb.ClassificationsPlanSaveTest do
   # - After two API writes, an explicit 50 % for a category and a position
   #   target of 30 % under it, the roll-up reads both and their conflict. A
   #   save without a change leaves it so and journals nothing.
-  # - The page says so: "No changes to save.", in the result slot.
+  # - The page says so: "No changes to save.", in the result slot, the focus
+  #   left where it stands.
   test "a save with no field changed writes nothing and journals nothing",
        %{conn: conn, portfolio: portfolio} do
     tree = tree!("Agent's")
@@ -176,6 +177,7 @@ defmodule PortfolixirWeb.ClassificationsPlanSaveTest do
     save_plan(page)
 
     assert answer(page, "status") == "No changes to save."
+    refute_push_event(page, "focus-into-view", %{})
     assert roll_up.() == {"0.5", "0.3", true}
     assert length(Journal.list_entries()) == entries
   end
@@ -237,6 +239,42 @@ defmodule PortfolixirWeb.ClassificationsPlanSaveTest do
       save_plan(page)
       assert {locale, answer(page, "status")} == {locale, unchanged}
     end
+  end
+
+  # User story (S37 closing act, W; ADR-0030, amendment of 2026-12-05, point 3):
+  # As the operator copying another view's plan over this view's plan,
+  # I want a category's stored weight to follow the copy also where its
+  # position rows are already the source's,
+  # so that no explicit weight of the old plan stays beside the copy.
+  #
+  # Acceptance criteria:
+  # - Both plans hold the position at 30 %; the source's category follows it,
+  #   the view's has an explicit 50 %. No field differs, and the save still
+  #   leaves the view with the source's rows.
+  # - The row is rewritten, not removed: the note counts no removed row, and
+  #   the save answers "Plan saved".
+  test "a copy over a plan rewrites a category's row beside unchanged positions",
+       %{conn: conn} = world do
+    tree = tree!("Positions")
+    equity = category!(tree, "Equity")
+    timber = filed!("Nordic Timber Test AB", equity)
+    view = view!("Stocks", :all)
+    put_targets!(world, [{equity, "0.3"}, {equity, timber, "0.3"}])
+    put_targets!(world, [{equity, "0.5"}, {equity, timber, "0.3"}], view: view.id)
+
+    source = stored_plan(world, tree)
+    assert source == %{"Equity" => "0.3", {"Equity", "Nordic Timber Test AB"} => "0.3"}
+    assert stored_plan(world, tree, view: view.id) == %{source | "Equity" => "0.5"}
+
+    page = open_tree(conn, tree, "?view=#{view.id}")
+    copy_from(page, "total")
+
+    assert copy_note(page) ==
+             ["Saving replaces this plan with the copy: 0 stored rows are removed."]
+
+    save_plan(page)
+    assert answer(page, "status") == "Plan saved"
+    assert stored_plan(world, tree, view: view.id) == source
   end
 
   # User story (S37 closing act, W):
