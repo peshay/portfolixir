@@ -434,6 +434,78 @@ defmodule Portfolixir.Imports.ParserRobustnessTest do
              PortfolioPerformance.parse(crlf, filename: "crlf.csv")
   end
 
+  # User story (security review 2026-10-12, H59):
+  # As an operator dropping a CSV no export could be,
+  # I want it refused before its rows are built,
+  # so that one oversized file is a named error, never a stopped page.
+  #
+  # Acceptance criteria:
+  # - Parsed on a heap of 4 MiB, a file with a line of a million characters is
+  #   refused, whichever cell is that long, and so is a file of a million
+  #   lines, by the row cap, naming how many it has.
+  test "an oversized CSV is refused on a small heap" do
+    deposit = fn amount, note ->
+      csv(["2024-01-15;Einlage;;;;#{amount};;;;Test-Cash;;#{note};"])
+    end
+
+    refused_on_a_small_heap!([
+      {"a note", deposit.("100,00", times("a", 1_000_000)), :malformed_payload},
+      {"an amount", deposit.("1," <> times("1", 1_000_000), ""), :malformed_payload},
+      {"empty lines", csv([]) <> times("\n", 1_000_000), {:too_many_rows, 1_000_000}}
+    ])
+  end
+
+  # User story (security review 2026-10-12, H59):
+  # As an operator dropping a JSON file no export could be,
+  # I want it refused before it is decoded,
+  # so that one oversized file is a named error, never a stopped page.
+  #
+  # Acceptance criteria:
+  # - Parsed on a heap of 4 MiB, a transaction with 40,000 units and a body
+  #   nested half a million levels deep are refused, and so is a file of
+  #   300,000 empty transactions, by the row cap, naming how many it has.
+  test "an oversized JSON is refused on a small heap" do
+    body = &(~s({"version":1,"transactions":) <> &1 <> "}")
+    unit = ~s({"type":"FEE","amount":1},)
+    levels = 500_000
+
+    refused_on_a_small_heap!([
+      {"units", body.(~s([{"type":"DEPOSIT","units":[) <> times(unit, 39_999) <> "{}]}]"),
+       :malformed_payload},
+      {"levels", body.(times("[", levels) <> times("]", levels)), :malformed_payload},
+      {"empty transactions", body.("[" <> times("{},", 299_999) <> "{}]"),
+       {:too_many_rows, 300_000}}
+    ])
+  end
+
+  defp times(text, count), do: String.duplicate(text, count)
+
+  # Parses each row's body, under a cap of 1,000 rows, in a process that is
+  # killed past 4 MiB, the texts it refers to outside its heap counted. A row
+  # is `{name, body, reason}`.
+  defp refused_on_a_small_heap!(rows) do
+    cap = %{
+      size: div(4 * 1_048_576, :erlang.system_info(:wordsize)),
+      kill: true,
+      error_logger: false,
+      include_shared_binaries: true
+    }
+
+    answers =
+      for {name, body, _reason} <- rows do
+        {pid, ref} =
+          spawn_monitor(fn ->
+            Process.flag(:max_heap_size, cap)
+            exit(PortfolioPerformance.parse(body, max_rows: 1_000))
+          end)
+
+        assert_receive {:DOWN, ^ref, :process, ^pid, answer}, 10_000
+        {name, answer}
+      end
+
+    assert answers == for({name, _body, reason} <- rows, do: {name, {:error, reason}})
+  end
+
   # User story (E25 S5, F38; security review 2026-10-12, H59):
   # As an operator,
   # I want a transaction held to the units one booking carries, and a list
