@@ -15,7 +15,20 @@ defmodule Portfolixir.Catalog.Currencies do
     HKD SGD CNY INR BRL MXN ZAR TRY ILS KRW TWD GBX
   )
 
+  # The ISO 4217 codes whose minor unit is 0: an amount in one of them is a
+  # whole number of units on every statement.
+  @whole_units ~w(
+    BIF CLP DJF GNF ISK JPY KMF KRW PYG RWF UGX UYI VND VUV XAF XOF XPF
+  )
+
   def codes, do: @ordered
+
+  @doc """
+  Whether an amount in `code` has no decimals (ISO 4217, minor unit 0), as in
+  yen. It says how a statement rounds, not how the app shows money (ADR-0016).
+  """
+  @spec whole_units?(String.t() | nil) :: boolean()
+  def whole_units?(code), do: code in @whole_units
 
   @doc "Returns `[{display_label, code}, ...]` for use in <select> options."
   def options do

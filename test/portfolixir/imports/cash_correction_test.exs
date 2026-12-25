@@ -788,7 +788,7 @@ defmodule Portfolixir.Imports.CashCorrectionTest do
           {"the broker's amounts", Actor.owner_ui(), broker, :edited},
           {"the security amount", Actor.api_token_rw(), %{security_amount: "150.00"}, :edited},
           {"the settlement amount", Actor.owner_ui(), %{settlement_amount: "125.01"}, :edited},
-          {"the rate", Actor.owner_ui(), %{settlement_fx_rate: "0.833333"}, :edited},
+          {"the rate", Actor.owner_ui(), %{settlement_fx_rate: "0.80004"}, :edited},
           {"the currency", Actor.owner_ui(), in_dollars, :edited},
           {"a note", Actor.owner_ui(), %{notes: "Statement 7"}, :confirm},
           {"a system job", Actor.system_job("settlement_backfill"), broker, :confirm}

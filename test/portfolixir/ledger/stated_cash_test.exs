@@ -10,7 +10,9 @@ defmodule Portfolixir.Ledger.StatedCashTest do
     only: [apply!: 2, csv: 1, isin: 2, json: 1, num: 1, parse!: 1, parse!: 2, purchase: 5]
 
   import Portfolixir.StoredRows, only: [overwrite!: 2]
-  import Portfolixir.WorldFixtures, only: [base_world: 0, book!: 3, create_security!: 1]
+
+  import Portfolixir.WorldFixtures,
+    only: [base_world: 0, book!: 3, create_security!: 1, further_depot: 3]
 
   alias Portfolixir.Actor
   alias Portfolixir.Ledger
@@ -22,8 +24,9 @@ defmodule Portfolixir.Ledger.StatedCashTest do
   @required "is required when quantity, price, fees, taxes or buy/sell change on a booking that stores its cash"
   @settlement "is required when quantity, price, fees, taxes, buy/sell or the cash change on a booking that stores its settlement"
   @blank "can't be blank"
+  @no_rate "must be greater than 0 for a cross-currency settlement"
   @in_pounds "is stored in USD: state it in GBP"
-  @anew "is required when quantity, price or currency change: the stored amount belongs to the old figures"
+  @anew "is required when quantity, price, currency or security amount change: the stored amount belongs to the old figures"
 
   setup do
     world = base_world()
@@ -54,10 +57,15 @@ defmodule Portfolixir.Ledger.StatedCashTest do
   #   cash was stored left it: its account pays quantity × price.
   # - `:in_dollars`: 10 at 200.00 USD, as the drawer books it: 1,818.18 EUR =
   #   2,000.00 USD.
+  # - `:at_rate`: the same trade with its cash and its rate alone, no
+  #   settlement amount: 1,818.18 EUR at 0.90909.
+  # - `:euros_alone`: the same trade with its settlement amount and no security
+  #   amount. `:dollars_alone`: with its security amount and no settlement
+  #   amount.
   # - `:credited`: a dividend of the USD security, 806.00 EUR = 900.00 USD.
   # - `:coupon`: an interest of the same amounts, which may name no security.
   # - `:delivered`: a delivery of 10 of it at 181.818 EUR, 1,818.18 EUR =
-  #   2,000.00 USD.
+  #   2,000.00 USD. `:overstated`: one of 5 at 200.00 USD with the same amounts.
   defp stored!(:buy, w), do: import_trade!(w, w.security, "buy", ~w(10 80.00 5.00 1.00 806.00))
   defp stored!(:sell, w), do: import_trade!(w, w.security, "sell", ~w(4 90.00 3.00 2.50 354.50))
 
@@ -85,6 +93,17 @@ defmodule Portfolixir.Ledger.StatedCashTest do
     import_trade!(w, w.foreign, "buy", ~w(10 200.00 0 0 1818.18), legs)
   end
 
+  defp stored!(:at_rate, w) do
+    fields = %{currency_code: "USD", settlement_fx_rate: "0.90909"}
+    import_trade!(w, w.foreign, "buy", ~w(10 200.00 0 0 1818.18), fields)
+  end
+
+  defp stored!(:euros_alone, w),
+    do: overwrite!(stored!(:at_rate, w), settlement_amount: Decimal.new("1818.18"))
+
+  defp stored!(:dollars_alone, w),
+    do: overwrite!(stored!(:at_rate, w), security_amount: Decimal.new("2000"))
+
   defp stored!(:abroad_no_cash, w) do
     legs = settled("1818.18", "2000.00", "0.90909")
     import_trade!(w, w.foreign, "buy", ["10", "181.818", "0", "0", nil], legs)
@@ -97,6 +116,11 @@ defmodule Portfolixir.Ledger.StatedCashTest do
     legs = settled("1818.18", "2000.00", "0.90909")
     fields = Map.merge(legs, %{quantity: "10", price: "181.818", gross_amount: "1818.18"})
     book!(world, "inbound_delivery", Map.merge(trade_attrs(world, w.foreign), fields))
+  end
+
+  defp stored!(:overstated, w) do
+    fields = [quantity: Decimal.new("5"), price: Decimal.new("200"), currency_code: "USD"]
+    overwrite!(stored!(:delivered, w), fields)
   end
 
   defp credit!(%{world: world, foreign: foreign}, kind) do
@@ -249,7 +273,11 @@ defmodule Portfolixir.Ledger.StatedCashTest do
   # Acceptance criteria (ADR-0053, amendment of 2026-11-02, point 1):
   # - The cash is quantity × price plus fees and taxes on a buy, less them
   #   on a sell, within a cent. Both are rounded to the cent first: 2.9 at
-  #   34.51 are 100.079, read as 100.08, so 100.09 is a cent off.
+  #   34.51 are 100.079, read as 100.08.
+  # - A fraction of a share is a rounded figure on every statement: price ×
+  #   one unit of the quantity's last digit, read at three places at least,
+  #   0.035 for 2.9 at 34.51, also for a quantity the edit sets. A whole
+  #   quantity adds nothing.
   # - A price the edit leaves as stored carries its own rounding too:
   #   quantity × half a unit of its last digit, 0.05 for 10 at 80.00. A
   #   price the edit sets carries none, however many shares it prices:
@@ -277,7 +305,12 @@ defmodule Portfolixir.Ledger.StatedCashTest do
       {:penny, %{"price" => "0.1", "gross_amount" => "10499"}, mismatch("10000.00")},
       {:fraction, %{"price" => "34.51", "gross_amount" => "100.09"}, {:stored, "100.09"}},
       {:fraction, %{"price" => "34.51", "gross_amount" => "100.094"}, {:stored, "100.094"}},
-      {:fraction, %{"price" => "34.51", "gross_amount" => "100.1"}, mismatch("100.08")},
+      {:fraction, %{"price" => "34.51", "gross_amount" => "100.12"}, {:stored, "100.12"}},
+      {:fraction, %{"price" => "34.51", "gross_amount" => "100.13"}, mismatch("100.08")},
+      {:buy, %{"quantity" => "12.16", "price" => "411.17", "gross_amount" => "5006.25"},
+       {:stored, "5006.25"}},
+      {:buy, %{"quantity" => "12.16", "price" => "411.17", "gross_amount" => "5006.26"},
+       mismatch("5005.83")},
       {:legless, %{"price" => "81", "gross_amount" => "816"}, {:stored, "816"}},
       {:fraction, %{"price" => "0", "gross_amount" => nil}, {:stored, nil}},
       {:buy, %{"price" => "0", "gross_amount" => nil}, {:refused, [@required]}}
@@ -555,25 +588,40 @@ defmodule Portfolixir.Ledger.StatedCashTest do
   #   the two settlement amounts give.
   # - A security amount agrees with quantity × price within the price's own
   #   rounding and a cent, 5 × 0.005 + 0.01 for 200.00, also for a price the
-  #   edit sets: 3 at 33.33 are the 100.00 a statement prints. One beyond it
-  #   is refused with the amount the figures give, also when it is stated
-  #   alone.
+  #   edit sets: 3 at 33.33 are the 100.00 a statement prints. A fund's units
+  #   are rounded too: 0.533 at 187.54 are 99.96, and 100.00 stands. One beyond
+  #   it is refused with the amount the figures give, also when it is stated
+  #   alone, which leaves out the two euro amounts. A quantity below zero is
+  #   refused as one, and names no amount.
   # - A changed fee or side states the cash alone, as the settlement guard
   #   asks.
   # - A trade worth nothing states no cash: none moves.
+  # - A delivery of 5 with the 2,000.00 USD of ten, turned into a buy with its
+  #   amounts as they stand, is refused: what a delivery is not held to, a buy
+  #   is.
   test "a security amount agrees with quantity × price", context do
     five = &Map.merge(%{"quantity" => "5"}, legs("909.09", "909.09", &1))
     worthless = Map.merge(%{"price" => "0"}, legs(nil, "0", "0"))
+
+    left_out = %{gross_amount: [@anew], settlement_amount: [@anew]}
+
+    fund = fn quantity, price, dollars ->
+      Map.merge(%{"quantity" => quantity, "price" => price}, legs("90.91", "90.91", dollars))
+    end
 
     rows = [
       {:in_dollars, five.("1000"), ~w(909.09 909.09 1000 0.90909)},
       {:in_dollars, five.("1000.03"), ~w(909.09 909.09 1000.03 0.909063)},
       {:in_dollars, five.("1000.04"), not_figures("1000.00")},
       {:in_dollars, five.("2000"), not_figures("1000.00")},
+      {:in_dollars, %{five.("1000") | "quantity" => "-5"},
+       %{quantity: ["must be greater than 0"]}},
       {:in_dollars,
        Map.merge(%{"quantity" => "3", "price" => "33.33"}, legs("90.91", "90.91", "100")),
        ~w(90.91 90.91 100 0.9091)},
-      {:in_dollars, %{"security_amount" => "1000"}, not_figures("2000.00")},
+      {:in_dollars, fund.("0.533", "187.54", "100"), ~w(90.91 90.91 100 0.9091)},
+      {:in_dollars, fund.("0.533", "187.54", "100.17"), not_figures("99.96")},
+      {:in_dollars, %{"security_amount" => "1000"}, Map.merge(not_figures("2000.00"), left_out)},
       {:in_dollars, %{"fees" => "5", "gross_amount" => "1823.18"},
        ~w(1823.18 1818.18 2000 0.90909)},
       {:in_dollars, %{"type" => "sell"}, ~w(1818.18 1818.18 2000 0.90909)},
@@ -581,7 +629,9 @@ defmodule Portfolixir.Ledger.StatedCashTest do
       {:abroad, Map.put(legs("1818.18", "1818.18", "1818.18"), "currency_code", "USD"),
        ~w(1818.18 1818.18 1818.18 1)},
       {:abroad, Map.put(legs("1818.18", "1818.18", "2000"), "currency_code", "USD"),
-       not_figures("1818.18")}
+       not_figures("1818.18")},
+      {:overstated, Map.put(legs("1818.18", "1818.18", "2000"), "type", "buy"),
+       not_figures("1000.00")}
     ]
 
     outcomes =
@@ -617,12 +667,22 @@ defmodule Portfolixir.Ledger.StatedCashTest do
   #   100.00. A trade without a security amount is stored without one.
   # - A trade booked in its account's currency is not compared: its quantity ×
   #   price is in another currency than its security amount.
+  # - One that leaves out an amount of its settlement has its cash held at the
+  #   rate it states, with the roundings of a statement: 30 at 33.33 for the
+  #   euros of 1,000.00 USD.
   test "a new trade's security amount agrees with quantity × price",
        %{world: world} = context do
     dollars = %{currency_code: "USD", quantity: "10", price: "200.00", gross_amount: "1818.18"}
     legs = &Map.put(dollars, :security_amount, &1)
     settled = &Map.merge(legs.(&1), %{settlement_amount: "1818.18"})
     thirds = %{quantity: "3", price: "33.33", gross_amount: "90.91", settlement_amount: "90.91"}
+
+    alone =
+      &Map.merge(dollars, %{
+        gross_amount: &1,
+        settlement_amount: &1,
+        settlement_fx_rate: "0.90909"
+      })
 
     rows = [
       {:foreign, "buy", settled.("1000"), not_figures("2000.00")},
@@ -632,6 +692,11 @@ defmodule Portfolixir.Ledger.StatedCashTest do
       {:foreign, "buy", Map.put(dollars, :settlement_fx_rate, "0.90909"), nil},
       {:foreign, "buy", Map.put(legs.("1000"), :settlement_fx_rate, "0.90909"),
        not_figures("2000.00")},
+      {:foreign, "buy", alone.("1818.18"), nil},
+      {:foreign, "buy", alone.("5000"), at_rate("1818.18", "0.90909")},
+      {:foreign, "sell", Map.delete(alone.("5000"), :settlement_amount),
+       at_rate("1818.18", "0.90909")},
+      {:foreign, "buy", %{alone.("909.09") | quantity: "30", price: "33.33"}, nil},
       {:foreign, "buy", %{settled.("2000") | currency_code: "EUR", price: "181.818"}, "2000"},
       {:security, "buy",
        %{
@@ -660,6 +725,175 @@ defmodule Portfolixir.Ledger.StatedCashTest do
     assert outcomes == rows
   end
 
+  # User story (ADR-0053, third amendment of 2026-12-24, point 4):
+  # As the operator booking what my broker's statement prints,
+  # I want its rounded units, its rounded price and its total taken together,
+  # so that a right booking is neither refused nor called wrong.
+  #
+  # Acceptance criteria:
+  # - Units of three and four places beside a rounded price are booked with
+  #   the total printed, in dollars, in one currency and as the cash at a
+  #   rate, and are not listed; so are units a fund house rounds down, 0.465
+  #   at 240.48 for the 112.04 USD of 100.00 EUR.
+  # - A rate printed to four places as dollars per euro, 1.0547, stands as
+  #   0.948137: 40 at 284.39 with a fee of 4.95 cost the 10,790.99 EUR printed.
+  #   So does 0.1340 as 7.462687, where four places of the inverse are worth
+  #   more: 10 at 1,000 cost 74,604.60 at the 0.13404 it was rounded from.
+  # - A yen has no cents: 7 at 2,345.5 are 16,418.50, printed as 16,418 or
+  #   16,419. 16,420 is refused. So has the cash of a yen account, at a rate
+  #   and without one, on a new booking and on a corrected one. So is its
+  #   price: 100 at 2,359 for 235,886.
+  test "a statement's rounded units and whole yen are taken", %{world: world} = context do
+    yen = create_security!(name: "Larchwood Test KK", ticker: "LTK", currency: "JPY")
+    tokyo = further_depot(world, "Tokyo", "JPY")
+    dollars = &%{currency_code: "USD", quantity: &1, price: &2, security_amount: &3}
+    euros = &Map.merge(dollars.(&1, &2, &3), %{gross_amount: &4, settlement_amount: &4})
+    total = &%{currency_code: "JPY", quantity: "7", price: "2345.5", security_amount: &1}
+    in_yen = &Map.merge(total.(&1), %{gross_amount: "100.77", settlement_amount: "100.77"})
+    at_rate = %{currency_code: "USD", quantity: "3", price: "33.33", settlement_fx_rate: "150.12"}
+
+    units_at_rate = %{
+      currency_code: "USD",
+      quantity: "0.533",
+      price: "187.54",
+      settlement_fx_rate: "0.9213",
+      gross_amount: "92.13"
+    }
+
+    inverted_rate = %{
+      currency_code: "USD",
+      quantity: "40",
+      price: "284.39",
+      settlement_fx_rate: "0.948137",
+      fees: "4.95",
+      gross_amount: "10790.99"
+    }
+
+    inverted_above_one = %{
+      inverted_rate
+      | quantity: "10",
+        price: "1000",
+        settlement_fx_rate: "7.462687",
+        fees: "0",
+        gross_amount: "74604.60"
+    }
+
+    down_at_rate = %{
+      units_at_rate
+      | quantity: "0.465",
+        price: "240.48",
+        settlement_fx_rate: "0.892538",
+        gross_amount: "100"
+    }
+
+    booked = [
+      {world, context.foreign, euros.("0.533", "187.54", "100", "90.91")},
+      {world, context.foreign, euros.("12.160", "411.17", "5000", "4545.45")},
+      {world, context.foreign, euros.("0.0421", "512.3456", "21.55", "19.59")},
+      {world, context.security, %{quantity: "12.160", price: "411.17", gross_amount: "5000"}},
+      {world, context.foreign, units_at_rate},
+      {world, yen, in_yen.("16418")},
+      {world, yen, in_yen.("16419")},
+      {tokyo, yen, Map.put(total.("16418"), :gross_amount, "16418")},
+      {tokyo, context.foreign, Map.put(at_rate, :gross_amount, "15010")},
+      {tokyo, context.foreign, Map.put(at_rate, :gross_amount, "15011")},
+      {world, context.foreign, euros.("0.465", "240.48", "112.04", "100")},
+      {world, context.security, %{quantity: "0.465", price: "240.48", gross_amount: "112.04"}},
+      {world, context.foreign, down_at_rate},
+      {world, context.foreign, inverted_rate},
+      {world, context.foreign, inverted_above_one},
+      {world, yen, %{in_yen.("235886") | quantity: "100", price: "2359"}}
+    ]
+
+    rows =
+      for {place, security, fields} <- booked do
+        attrs = place |> trade_attrs(security) |> Map.merge(fields) |> Map.put(:type, "buy")
+        result = Ledger.create_transaction(Actor.owner_ui(), attrs)
+        assert {^fields, {:ok, row}} = {fields, result}
+        row
+      end
+
+    assert Enum.filter(rows, &listed?/1) == []
+
+    beyond = world |> trade_attrs(yen) |> Map.merge(in_yen.("16420")) |> Map.put(:type, "buy")
+    assert {:error, changeset} = Ledger.create_transaction(Actor.owner_ui(), beyond)
+    assert errors_on(changeset) == not_figures("16418.50")
+
+    [local, settled] = Enum.slice(rows, 7, 2)
+    three = &%{"quantity" => "3", "price" => "2345.5", "gross_amount" => &1}
+    alone = &Map.put(three.(&1), "security_amount", &1)
+
+    assert outcome(local, alone.("7036")) == {:stored, "7036"}
+    assert outcome(local, alone.("7037")) == {:stored, "7037"}
+    assert outcome(local, %{alone.("7037") | "gross_amount" => "7038"}) == mismatch("7036.50")
+
+    repriced = &%{"price" => "33.31", "gross_amount" => &1}
+    refused = at_rate("15001.49", "150.120000").gross_amount
+    assert outcome(settled, repriced.("15117")) == {:refused, refused}
+    assert outcome(settled, repriced.("15002")) == {:stored, "15002"}
+  end
+
+  # User story (the same amendment, point 4):
+  # As the operator with a fraction of a dear security or a rate in yen,
+  # I want what rounded units and a rounded rate may excuse kept small,
+  # so that a forgotten fee is refused at any price and any rate.
+  #
+  # Acceptance criteria:
+  # - The units' part is at most fifty of the currency's smallest units: 0.01
+  #   at 60,000.00 takes 600.51 and refuses 600.52; 0.25 at 2,000,000 JPY
+  #   takes 500,050 and refuses 500,051.
+  # - Refused when an edit states it, and listed where stored: a fee of 9.90
+  #   forgotten in 600.00, also at a rate; 1.00 on 0.5 at 1,650.00; 0.02 at
+  #   61,234.00 for 1,242.68; 0.01 corrected to 0.011 beside the old 600.00;
+  #   units cut off above 500 a unit, 0.403 at 1,237.89 for 500.00.
+  # - A rate explains at most a thousandth of the amount: a fee of 9.90
+  #   forgotten in 1,837.32 EUR for 100 at 3,012 JPY at 0.0061, where 0.00005
+  #   are 15.06 EUR. Both amounts stated beside the printed rate stand.
+  test "neither a fraction of a dear security nor a rounded rate excuses a fee", context do
+    yen = create_security!(name: "Larchwood Test KK", ticker: "LTK", currency: "JPY")
+    context = Map.put(context, :yen, yen)
+    fields = ["quantity", "price", "fees", "taxes", "gross_amount"]
+    settled = %{currency_code: "USD", settlement_fx_rate: "0.9"}
+    in_yen = %{currency_code: "JPY", settlement_fx_rate: "0.0061"}
+
+    rows = [
+      {:security, %{}, ~w(0.01 60000 0 0 600), ~w(0.01 60000 9.9 0 600), mismatch("609.90")},
+      {:security, %{}, ~w(0.5 1650 0 0 825), ~w(0.5 1650 1 0 825), mismatch("826.00")},
+      {:security, %{}, ~w(0.02 61234 0 0 1224.68), ~w(0.02 61234 0 0 1242.68),
+       mismatch("1224.68")},
+      {:security, %{}, ~w(0.01 60000 0 0 600), ~w(0.011 60000 0 0 600), mismatch("660.00")},
+      {:security, %{}, ~w(0.403 1237.89 0 0 498.87), ~w(0.403 1237.89 0 0 500),
+       mismatch("498.87")},
+      {:foreign, settled, ~w(0.01 60000 0 0 540), ~w(0.01 60000 9.9 0 540),
+       {:refused, at_rate("549.90", "0.900000").gross_amount}},
+      {:yen, in_yen, ~w(100 3012 0 0 1837.32), ~w(100 3012 9.9 0 1837.32),
+       {:refused, at_rate("1847.22", "0.006100").gross_amount}}
+    ]
+
+    for {of, extra, right, wrong, refusal} <- rows do
+      security = Map.fetch!(context, of)
+      stored = import_trade!(context, security, "buy", right, extra)
+      refute listed?(stored)
+
+      assert {wrong, outcome(stored, Map.new(Enum.zip(fields, wrong)))} == {wrong, refusal}
+      assert listed?(import_trade!(context, security, "buy", wrong, extra))
+    end
+
+    dear = import_trade!(context, context.security, "buy", ~w(0.01 60000 0 0 600))
+    assert outcome(dear, %{"gross_amount" => "600.52"}) == mismatch("600.00")
+    assert outcome(dear, %{"gross_amount" => "600.51"}) == {:stored, "600.51"}
+
+    printed = import_trade!(context, yen, "buy", ~w(100 3012 0 0 1837.32), in_yen)
+    amounts = Map.put(legs("1850", "1850", "301200"), "settlement_fx_rate", "0.0061")
+    assert outcome(printed, amounts) == {:stored, "1850"}
+
+    tokyo = %{context | world: further_depot(context.world, "Tokyo", "JPY")}
+    whole = ~w(0.25 2000000 0 0 500000)
+    dear = import_trade!(tokyo, yen, "buy", whole, %{currency_code: "JPY"})
+    assert outcome(dear, %{"gross_amount" => "500051"}) == mismatch("500000.00")
+    assert outcome(dear, %{"gross_amount" => "500050"}) == {:stored, "500050"}
+  end
+
   # User story (ADR-0053, third amendment of 2026-12-24; #1698):
   # As the operator with a booking that an old edit left contradicting itself,
   # I want its note, its date and its fee still editable, and its amounts
@@ -672,6 +906,9 @@ defmodule Portfolixir.Ledger.StatedCashTest do
   #   another dollar security; its amounts stay as they are.
   # - Its three amounts stated are stored without a changed figure, and so is
   #   its quantity set back to ten with the amounts it has.
+  # - The 1,000.00 USD its figures give, stated alone, are refused on the cash
+  #   and on the settlement amount: 1,818.18 EUR would stand for them unseen.
+  #   Stated as they stand, the two are stored.
   test "a trade that contradicts itself stays correctable", context do
     kept = ~w(1818.18 1818.18 2000)
     broken = fn -> overwrite!(stored!(:in_dollars, context), quantity: Decimal.new("5")) end
@@ -682,6 +919,7 @@ defmodule Portfolixir.Ledger.StatedCashTest do
       {%{"fees" => "5", "gross_amount" => "1823.18"}, ~w(1823.18 1818.18 2000)},
       {%{"security_id" => :twin}, kept},
       {legs("909.09", "909.09", "1000"), ~w(909.09 909.09 1000)},
+      {legs("1818.18", "1818.18", "1000"), ~w(1818.18 1818.18 1000)},
       {Map.put(legs("1818.18", "1818.18", "2000"), "quantity", "10"), kept}
     ]
 
@@ -694,6 +932,276 @@ defmodule Portfolixir.Ledger.StatedCashTest do
       end
 
     assert outcomes == rows
+
+    assert {:error, changeset} = edit(broken.(), %{"security_amount" => "1000"})
+    assert errors_on(changeset) == %{gross_amount: [@anew], settlement_amount: [@anew]}
+  end
+
+  # User story (the same amendment; #1698, #1700):
+  # As the operator whose ledger holds dollar trades from before the rule,
+  # I want those listed whose dollars or euros their figures do not give,
+  # so that a right booking stands on no list and a wrong one does.
+  #
+  # Acceptance criteria:
+  # - Listed: 10 at 200.00 USD = 2,000.00 USD with its quantity set to 5 alone,
+  #   the same trade booked at 181.818 EUR with its currency set to USD alone,
+  #   10 at 200.00 beside 1,000.00 USD, and 1,818.18 EUR at 0.90909 with its
+  #   quantity set to 5.
+  # - Not listed: 3 at 33.33 beside 100.00 USD, the price's rounding; a cash
+  #   its figures give at the rate, a sale's after its fees in euros too.
+  test "a stored trade its figures do not give is listed, a right one is not", context do
+    of = &Map.new(&1, fn {field, amount} -> {field, Decimal.new(amount)} end)
+
+    rows = [
+      {:in_dollars, of.(quantity: "5"), true},
+      {:abroad, %{currency_code: "USD"}, true},
+      {:in_dollars, of.(security_amount: "1000"), true},
+      {:at_rate, of.(quantity: "5"), true},
+      {:in_dollars, of.(quantity: "3", price: "33.33", security_amount: "100"), false},
+      {:at_rate, of.(quantity: "10"), false},
+      {:at_rate, Map.put(of.(taxes: "9.09", gross_amount: "1809.09"), :type, "sell"), false}
+    ]
+
+    outcomes =
+      for {stored, fields, _listed} <- rows,
+          do: {stored, fields, listed?(overwrite!(stored!(stored, context), Map.to_list(fields)))}
+
+    assert outcomes == rows
+  end
+
+  # User story (ADR-0053, third amendment of 2026-12-24, point 3; ADR-0015;
+  # #1700):
+  # As the operator correcting a dollar trade that stores its euros and its
+  # rate alone,
+  # I want its cash held against quantity × price at that rate,
+  # so that 909.09 EUR for five shares are taken and 1,000.00, which are
+  # dollars, are not.
+  #
+  # Acceptance criteria:
+  # - A changed quantity or price asks for the cash; 909.09 for 5 at 200.00
+  #   USD at 0.90909 is stored, 1,000.00 refused naming 909.09. Fees and taxes
+  #   are in euros and count as they do on every trade.
+  # - The dollars' roundings are allowed at the rate, the price's unless the
+  #   edit sets it, and the rate's own beside them: 0.00005 of it or of its
+  #   inverse, whichever is more, 0.10 for 2,000.00 at 0.90909. A refusal names
+  #   the rate, so one typed the wrong way round shows.
+  # - A rate corrected alone, or the booking currency, is taken where the
+  #   stored cash fits it and refused where not. A rate emptied, of zero or
+  #   below is refused as a rate, and names no cash.
+  # - A trade the edit brings into this form is held to it.
+  # - A trade priced in a third currency gives no cash to compare.
+  test "a cash beside a rate agrees with quantity × price at that rate", context do
+    asked = %{gross_amount: [@required]}
+    halved = &Map.merge(%{"quantity" => "5"}, &1)
+    into_dollars = %{"currency_code" => "USD", "settlement_fx_rate" => "0.909091"}
+
+    rows = [
+      {:at_rate, %{"quantity" => "5"}, asked},
+      {:at_rate, %{"price" => "210"}, asked},
+      {:at_rate, halved.(%{"gross_amount" => "909.09"}), "909.09"},
+      {:at_rate, halved.(%{"gross_amount" => "1000"}), at_rate("909.09")},
+      {:at_rate, %{"price" => "210", "gross_amount" => "1909.21"}, "1909.21"},
+      {:at_rate, %{"price" => "210", "gross_amount" => "1909.22"}, at_rate("1909.09")},
+      {:at_rate, %{"gross_amount" => "1818.34"}, "1818.34"},
+      {:at_rate, %{"gross_amount" => "1818.35"}, at_rate("1818.18")},
+      {:at_rate, %{"fees" => "5", "gross_amount" => "1823.18"}, "1823.18"},
+      {:at_rate, %{"type" => "sell", "taxes" => "5", "gross_amount" => "1813.18"}, "1813.18"},
+      {:at_rate, %{"settlement_fx_rate" => "0.909091"}, "1818.18"},
+      {:at_rate, %{"settlement_fx_rate" => "0.5"}, at_rate("1000.00", "0.5")},
+      {:at_rate, %{"settlement_fx_rate" => "0.9", "gross_amount" => "1800.11"}, "1800.11"},
+      {:at_rate, %{"settlement_fx_rate" => "0.9", "gross_amount" => "1800.18"},
+       at_rate("1800.00", "0.9")},
+      {:at_rate, %{"settlement_fx_rate" => "0.5", "gross_amount" => "1000"}, "1000"},
+      {:at_rate, %{"settlement_fx_rate" => "0"}, %{settlement_fx_rate: [@no_rate]}},
+      {:at_rate, %{"settlement_fx_rate" => nil},
+       %{settlement_fx_rate: ["is required for a cross-currency settlement"]}},
+      {:at_rate, halved.(%{"settlement_fx_rate" => "-0.9", "gross_amount" => "909.09"}),
+       %{settlement_fx_rate: [@no_rate]}},
+      {:at_rate, %{"gross_amount" => nil}, %{gross_amount: [@blank]}},
+      {:at_rate, %{"notes" => "checked", "date" => ~D[2026-03-03]}, "1818.18"},
+      {:at_rate, halved.(legs("909.09", "909.09", "1000")), "909.09"},
+      {:at_rate, %{"settlement_amount" => "1818.18", "security_amount" => "2000"},
+       %{gross_amount: [@anew]}},
+      {:at_rate, %{"currency_code" => "EUR"},
+       %{gross_amount: ["does not match quantity × price, fees and taxes — expected 2000.00"]}},
+      {:legless, Map.merge(into_dollars, %{"price" => "88", "gross_amount" => "806"}), "806"},
+      {:legless, Map.merge(into_dollars, %{"price" => "88", "gross_amount" => "886"}),
+       at_rate("806.00", "0.909091")},
+      {:legless, Map.put(into_dollars, "gross_amount", "806"), at_rate("733.27", "0.909091")}
+    ]
+
+    assert_cash_or_refusals(rows, context)
+
+    in_pounds =
+      overwrite!(stored!(:at_rate, context), currency_code: "GBP", price: Decimal.new("150"))
+
+    kept = %{"quantity" => "5", "gross_amount" => "1818.18"}
+    assert {:ok, _updated} = edit(in_pounds, kept)
+    refute listed?(in_pounds)
+  end
+
+  # The cash each edit leaves, or every reason it is refused for.
+  defp assert_cash_or_refusals(rows, context) do
+    for {stored, attrs, expected} <- rows do
+      outcome =
+        case refusals(stored, attrs, context) do
+          {:stored, figures} -> figures["gross_amount"]
+          errors -> errors
+        end
+
+      assert {stored, attrs, outcome} == {stored, attrs, expected}
+    end
+  end
+
+  # User story (the same amendment, point 3):
+  # As the operator whose agent states a dollar trade's cash with one of its
+  # two settlement amounts,
+  # I want that cash held at the trade's rate too,
+  # so that 1,000.00 EUR beside 1,000.00 EUR never pass for five shares at
+  # 200.00 USD.
+  #
+  # Acceptance criteria:
+  # - A trade that stores one amount, or is given one, takes a cash its
+  #   figures give at the rate and refuses another, whether the quantity, the
+  #   two euro figures or the rate changes. Given its security amount, it
+  #   states the two euro figures with it. A fee or a side states the cash
+  #   alone, whichever amount the trade stores.
+  # - Neither amount is emptied alone: the other would then agree with
+  #   whatever is stated beside it.
+  # - One that contradicts itself takes a note and a date, and is listed.
+  # - A delivery with one amount, turned into a buy, states a cash its figures
+  #   give at the rate.
+  # - A trade that stores no rate either is refused until it states one, and
+  #   is not listed: nothing says what its euros should be.
+  test "a trade with one of its two settlement amounts is held at its rate", context do
+    euros = &%{"gross_amount" => &1, "settlement_amount" => &1}
+    halved = &Map.put(euros.(&1), "quantity", "5")
+    blank = &%{&1 => [@blank]}
+
+    rows = [
+      {:at_rate, halved.("1000"), at_rate("909.09")},
+      {:at_rate, halved.("909.09"), "909.09"},
+      {:at_rate, euros.("5000"), at_rate("1818.18")},
+      {:euros_alone, halved.("1818.18"), at_rate("909.09")},
+      {:euros_alone, halved.("909.09"), "909.09"},
+      {:euros_alone, %{"quantity" => "5"}, %{gross_amount: [@anew], settlement_amount: [@anew]}},
+      {:euros_alone, euros.("5000"), at_rate("1818.18")},
+      {:euros_alone, %{"settlement_fx_rate" => "0.5"}, at_rate("1000.00", "0.5")},
+      {:euros_alone, %{"fees" => "5", "gross_amount" => "1823.18"}, "1823.18"},
+      {:euros_alone, %{"type" => "sell"}, "1818.18"},
+      {:euros_alone, %{"security_amount" => "2000"},
+       %{gross_amount: [@anew], settlement_amount: [@anew]}},
+      {:euros_alone, Map.put(euros.("1818.18"), "security_amount", "2000"), "1818.18"},
+      {:euros_alone, %{"settlement_amount" => nil}, blank.(:settlement_amount)},
+      {:dollars_alone, %{"fees" => "5", "gross_amount" => "1823.18"}, "1823.18"},
+      {:dollars_alone, %{"fees" => "5"}, %{gross_amount: [@required]}},
+      {:dollars_alone, %{"quantity" => "5", "gross_amount" => "909.09"},
+       %{security_amount: [@settlement]}},
+      {:dollars_alone, %{"security_amount" => ""}, blank.(:security_amount)},
+      {:in_dollars, %{"security_amount" => nil}, blank.(:security_amount)},
+      {:in_dollars, %{"settlement_amount" => nil}, blank.(:settlement_amount)},
+      {:in_dollars, %{"settlement_amount" => nil, "security_amount" => nil},
+       Map.merge(blank.(:settlement_amount), blank.(:security_amount))}
+    ]
+
+    assert_cash_or_refusals(rows, context)
+
+    broken = overwrite!(stored!(:euros_alone, context), quantity: Decimal.new("5"))
+    assert listed?(broken)
+
+    assert {:ok, _updated} = edit(broken, %{"notes" => "checked", "date" => ~D[2026-03-03]})
+    assert {:ok, _updated} = edit(broken, euros.("909.09"))
+    refute listed?(broken)
+
+    delivery = overwrite!(stored!(:overstated, context), security_amount: nil)
+    bought = &Map.put(euros.(&1), "type", "buy")
+    assert outcome(delivery, bought.("1818.18")) == {:refused, at_rate("909.09").gross_amount}
+    assert outcome(delivery, bought.("909.09")) == {:stored, "909.09"}
+
+    unrated =
+      overwrite!(stored!(:euros_alone, context),
+        quantity: Decimal.new("5"),
+        settlement_fx_rate: nil
+      )
+
+    refute listed?(unrated)
+    assert {:error, changeset} = edit(unrated, halved.("1818.18"))
+
+    assert errors_on(changeset) == %{
+             settlement_fx_rate: ["is required for a cross-currency settlement"]
+           }
+
+    assert {:error, changeset} = edit(unrated, %{"settlement_fx_rate" => "0.90909"})
+    assert errors_on(changeset) == at_rate("909.09", "0.90909")
+  end
+
+  # Names the rate the cash was held at, and the way past a rounded one.
+  defp at_rate(expected, rate \\ "0.909090") do
+    %{
+      gross_amount: [
+        "does not match quantity × price at the rate #{rate}, fees and taxes — " <>
+          "expected #{expected}; if the rate is rounded, state both settlement amounts"
+      ]
+    }
+  end
+
+  # User story (the same amendment, point 4; ADR-0015):
+  # As the operator whose agent states a rate beside both settlement amounts,
+  # I want it to be the rate the two show,
+  # so that no later figure is converted at one the booking never had.
+  #
+  # Acceptance criteria:
+  # - 1.1 typed for 1,818.18 EUR = 2,000.00 USD, dollars per euro instead of
+  #   euros per dollar, is refused naming 0.909090, on a trade in either
+  #   currency, on a dividend and beside three amounts stated anew.
+  # - A rate rounded to four places stands, 0.9091; 0.9092 does not. The cent of
+  #   the security amount counts at the rate: 1.23 at 7.4606 are 9.18, and a
+  #   statement that converts 1.2345 prints 9.21.
+  # - A rate of zero is refused as one, and named against nothing.
+  # - A row that stores another rate keeps its note, and takes its amounts.
+  test "a stated rate is the one its two settlement amounts show", %{world: world} = context do
+    rate = &%{"settlement_fx_rate" => &1}
+    shows = &%{settlement_fx_rate: ["does not match the two settlement amounts — expected #{&1}"]}
+    halved = Map.put(legs("909.09", "909.09", "1000"), "quantity", "5")
+    small = Map.merge(legs("9.21", "9.21", "1.23"), %{"quantity" => "1", "price" => "1.23"})
+
+    rows = [
+      {:in_dollars, rate.("1.1"), shows.("0.909090")},
+      {:in_dollars, rate.("0.9091"), "0.9091"},
+      {:in_dollars, rate.("0.9092"), shows.("0.909090")},
+      {:in_dollars, rate.("0"), %{settlement_fx_rate: [@no_rate]}},
+      {:in_dollars, Map.merge(halved, rate.("1.1")), shows.("0.909090")},
+      {:in_dollars, Map.merge(halved, rate.("0.9091")), "0.9091"},
+      {:in_dollars, Map.merge(small, rate.("7.4606")), "7.4606"},
+      {:in_dollars, Map.merge(small, rate.("7.6")), shows.("7.487805")},
+      {:abroad, rate.("1.1"), shows.("0.909090")},
+      {:credited, rate.("1.116625"), shows.("0.895556")}
+    ]
+
+    outcomes =
+      for {stored, attrs, _outcome} <- rows do
+        case refusals(stored, attrs, context) do
+          {:stored, figures} -> {stored, attrs, figures["settlement_fx_rate"]}
+          errors -> {stored, attrs, errors}
+        end
+      end
+
+    assert outcomes == rows
+
+    inverted = overwrite!(stored!(:in_dollars, context), settlement_fx_rate: Decimal.new("1.1"))
+
+    assert {:ok, _updated} =
+             edit(inverted, %{"notes" => "checked", "settlement_fx_rate" => "1.1"})
+
+    assert {:ok, _updated} = edit(inverted, halved)
+    assert figures(inverted)["settlement_fx_rate"] == "0.90909"
+
+    fields = settled("5000", "2000", "0.90909")
+    fields = Map.merge(fields, %{currency_code: "USD", quantity: "10", price: "200"})
+    new = world |> trade_attrs(context.foreign) |> Map.merge(fields)
+    booking = Map.merge(new, %{type: "buy", gross_amount: "5000"})
+    assert {:error, changeset} = Ledger.create_transaction(Actor.owner_ui(), booking)
+    assert errors_on(changeset) == shows.("2.500000")
   end
 
   # User story (ADR-0053, third amendment of 2026-12-24, point 2; #1699):
@@ -707,7 +1215,8 @@ defmodule Portfolixir.Ledger.StatedCashTest do
   # - An inbound and an outbound delivery refuse a changed quantity, price or
   #   currency alone on the cash, the settlement amount and the security
   #   amount, and one that leaves out one of them on that one; so does a buy
-  #   turned into a delivery of another size. The booking is as it was.
+  #   turned into a delivery of another size. The booking is as it was. One
+  #   that stores one of the two is asked for that one.
   # - Stated, the amounts are stored as they are, with their rate: a delivery
   #   moves no cash, so they are held against nothing. An amount set to null
   #   goes.
@@ -738,6 +1247,15 @@ defmodule Portfolixir.Ledger.StatedCashTest do
                {stored, attrs, fields} <- refused,
                do: {stored, attrs, Map.new(fields, &{&1, [@anew]})}
              )
+
+    for {field, other} <- [
+          settlement_amount: :security_amount,
+          security_amount: :settlement_amount
+        ] do
+      row = overwrite!(stored!(:delivered, context), [{other, nil}, {:gross_amount, nil}])
+      assert {:error, changeset} = edit(row, %{"quantity" => "1"})
+      assert errors_on(changeset) == %{field => [@anew]}
+    end
 
     kept = ~w(1818.18 1818.18 2000 0.90909)
 
@@ -780,10 +1298,12 @@ defmodule Portfolixir.Ledger.StatedCashTest do
   # - A dividend, an interest and a delivery refuse a pound security without its
   #   `security_amount`, naming both currencies; so does each of them, and a
   #   buy, a security in the account's own currency.
-  # - Stated in the new currency it is stored; stated as null it goes.
-  # - Another dollar security, and a booking that stores none, ask nothing;
-  #   nor does an interest that names no security any more: no currency reads
-  #   its amount.
+  # - Stated in the new currency it is stored; stated as null it goes. The
+  #   2,000.00 of the dollars stated again for a euro security is refused: the
+  #   trade is priced in that currency now, and gives 1,818.18.
+  # - Another dollar security, and a booking that stores none, ask nothing.
+  # - An interest that names no security any more loses the amount, which no
+  #   currency reads, so a pound security given to it later relabels nothing.
   test "a new security in another currency asks for the security amount of every kind",
        context do
     to = &%{"security_id" => &1}
@@ -795,7 +1315,8 @@ defmodule Portfolixir.Ledger.StatedCashTest do
       {:credited, to.(:security), %{security_amount: [in_euros]}},
       {:delivered, to.(:security), %{security_amount: [in_euros]}},
       {:abroad, to.(:security), %{security_amount: [in_euros]}},
-      {:coupon, to.(:pound), %{security_amount: [@in_pounds]}}
+      {:coupon, to.(:pound), %{security_amount: [@in_pounds]}},
+      {:abroad, Map.put(to.(:security), "security_amount", "2000"), not_figures("1818.18")}
     ]
 
     outcomes =
@@ -812,7 +1333,7 @@ defmodule Portfolixir.Ledger.StatedCashTest do
       {:delivered, pounds, ~w(1818.18 1818.18 700 2.5974)},
       {:credited, to.(:twin), ~w(806 806 900 0.895556)},
       {:delivered, to.(:twin), ~w(1818.18 1818.18 2000 0.90909)},
-      {:coupon, to.(nil), ~w(806 806 900 0.895556)},
+      {:coupon, to.(nil), ["806", "806", nil, "0.895556"]},
       {:abroad, Map.put(to.(:security), "security_amount", nil),
        ["1818.18", "1818.18", nil, "0.90909"]}
     ]
@@ -829,16 +1350,24 @@ defmodule Portfolixir.Ledger.StatedCashTest do
   # As the operator noting something on a trade,
   # I want its stored cash kept without stating it,
   # so that an edit that changes no figure never asks for one, not even on
-  # an old booking whose cash misses its figures.
+  # an old booking whose cash misses its figures. The rate of a trade booked
+  # in its account's currency is no figure of its cash.
   test "an edit that changes no figure keeps the cash", context do
     misses = overwrite!(stored!(:buy, context), gross_amount: Decimal.new("500.00"))
+
+    rated =
+      overwrite!(stored!(:legless, context),
+        gross_amount: Decimal.new("500.00"),
+        settlement_fx_rate: Decimal.new("0.9")
+      )
 
     rows = [
       {stored!(:buy, context), %{"notes" => "checked", "date" => ~D[2026-03-03]}, "806"},
       {stored!(:buy, context), %{"price" => "80", "fees" => "5", "notes" => "same"}, "806"},
       {stored!(:buy, context), %{"gross_amount" => "806", "notes" => "same cash"}, "806"},
       {misses, %{"notes" => "checked"}, "500"},
-      {stored!(:abroad, context), %{"notes" => "checked", "quantity" => "10"}, "1818.18"}
+      {stored!(:abroad, context), %{"notes" => "checked", "quantity" => "10"}, "1818.18"},
+      {rated, %{"settlement_fx_rate" => "0.91"}, "500"}
     ]
 
     for {row, attrs, cash} <- rows do

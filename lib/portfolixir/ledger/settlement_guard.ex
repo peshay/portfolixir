@@ -280,6 +280,11 @@ defmodule Portfolixir.Ledger.SettlementGuard do
       "is required for a cross-currency trade without a settlement amount; " <>
         "record the cash the broker settled"
 
+  @doc "Whether the cash a stored trade books (`booked_cash/2`) is what its settlement implies."
+  @spec settled?(map()) :: boolean()
+  def settled?(%{type: type, settlement_amount: settlement} = row),
+    do: within?(booked_cash(type, row), expected_cash(type, settlement, row.fees, row.taxes))
+
   defp within?(gross, expected) do
     gross |> Decimal.sub(expected) |> Decimal.abs() |> Decimal.compare(@tolerance) != :gt
   end
@@ -435,5 +440,10 @@ defmodule Portfolixir.Ledger.SettlementGuard do
   defp zero(nil), do: Decimal.new(0)
   defp zero(%Decimal{} = value), do: value
 
-  defp display(value), do: value |> Decimal.normalize() |> Decimal.to_string(:normal)
+  # A figure for the message without trailing zeros. As a decimal, so a page
+  # writes it in its own notation, as it writes those of `Ledger.StatedCash`.
+  defp display(value) do
+    normalized = Decimal.normalize(value)
+    if normalized.exp > 0, do: Decimal.round(normalized), else: normalized
+  end
 end

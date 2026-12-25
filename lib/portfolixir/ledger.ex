@@ -2175,7 +2175,7 @@ defmodule Portfolixir.Ledger do
       # the account rows it locks (`validate_cash_account_currency/1`).
       Multi.new()
       |> Multi.insert(:transaction, fn _changes ->
-        changeset |> validate_cash_account_currency() |> StatedCash.validate_security_amount()
+        changeset |> validate_cash_account_currency() |> StatedCash.validate_new()
       end)
       |> Journal.record(actor,
         resource_type: "transaction",
