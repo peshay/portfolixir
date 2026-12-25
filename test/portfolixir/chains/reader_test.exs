@@ -6,7 +6,10 @@ defmodule Portfolixir.Chains.ReaderTest do
   # test's connection (DataCase), so the module runs async.
   # That a halving's date never takes the server's zone is
   # test/invariants/clock_today_test.exs.
-  use Portfolixir.DataCase, async: true
+  #
+  # group: :chain_reads -- the state of a chain's reads is one row for the
+  # instance, which a sandboxed test holds until it ends.
+  use Portfolixir.DataCase, async: true, group: :chain_reads
 
   import Ecto.Query
   import ExUnit.CaptureLog

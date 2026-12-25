@@ -9,10 +9,7 @@ defmodule PortfolixirWeb.DashboardFullSizeTest do
   # and nothing is journaled. How it is arranged, that it is as high as its
   # content and that nothing of it is cut is measured by
   # test/browser/dashboard_widths_test.exs.
-  #
-  # group: :dashboards -- every module that creates a dashboard joins it
-  # (the create's count lock, `Portfolixir.LockTable` row 30).
-  use PortfolixirWeb.ConnCase, async: true, group: :dashboards
+  use PortfolixirWeb.ConnCase, async: true
 
   import Phoenix.LiveViewTest
   import Portfolixir.DashboardFixtures, only: [dashboard!: 2, item: 4, item: 5]

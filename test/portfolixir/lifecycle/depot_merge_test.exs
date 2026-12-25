@@ -238,7 +238,7 @@ defmodule Portfolixir.Lifecycle.DepotMergeTest do
       buy!(s, cash_t, meridian, "9", "80.00", ~D[2025-01-10])
 
       [imported, typed] =
-        for {hash, day} <- [{"synthetic-import", ~D[2025-02-10]}, {nil, ~D[2025-02-11]}] do
+        for {hash, day} <- [{"depot-merge-import", ~D[2025-02-10]}, {nil, ~D[2025-02-11]}] do
           transfer =
             import_row!(
               %{

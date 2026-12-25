@@ -6,11 +6,7 @@ defmodule PortfolixirWeb.DashboardEditTest do
   # sentence of each, are test/portfolixir_web/dashboard/edit_test.exs; the
   # name in the bar is dashboard_rename_test.exs; the DashboardEdit hook (the
   # drag, the focus, Ctrl+Z) runs in test/browser/dashboard_edit_test.exs.
-  #
-  # group: :dashboards -- a create takes the advisory lock that counts the
-  # dashboards (`Portfolixir.LockTable` row 30); every module that creates
-  # one joins this group.
-  use PortfolixirWeb.ConnCase, async: true, group: :dashboards
+  use PortfolixirWeb.ConnCase, async: true
 
   import Phoenix.LiveViewTest
   import Portfolixir.DashboardFixtures, only: [dashboard!: 2, item: 4]

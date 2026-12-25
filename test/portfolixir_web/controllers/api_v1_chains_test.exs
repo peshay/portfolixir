@@ -4,7 +4,10 @@ defmodule PortfolixirWeb.ApiV1ChainsTest do
   # (Portfolixir.EsploraFixtures); no test touches the network. The
   # ten-minute throttle is read to the second with an injected clock in
   # test/portfolixir/chains/chains_test.exs.
-  use PortfolixirWeb.ConnCase, async: true
+  #
+  # group: :chain_reads -- the state of a chain's reads is one row for the
+  # instance, which a sandboxed test holds until it ends.
+  use PortfolixirWeb.ConnCase, async: true, group: :chain_reads
 
   import Portfolixir.CycleFixtures, only: [chain_coin!: 1]
   import Portfolixir.EsploraFixtures, only: [requested: 0, serve: 1, timestamp: 1]

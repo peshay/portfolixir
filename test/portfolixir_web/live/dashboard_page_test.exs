@@ -4,14 +4,15 @@ defmodule PortfolixirWeb.DashboardPageTest do
   # widget reads. What stands across the Overview's widgets is
   # dashboard_test.exs, the period dashboard_period_test.exs, the edit mode
   # dashboard_edit_test.exs.
-  # group: :dashboards -- tests here store a dashboard, and a create takes the
-  # count lock (`Portfolixir.LockTable` row 30).
+  # group: :dashboards -- „Anpassen“ creates a dashboard, which takes the
+  # count lock, and a test stores the default view, one row for the instance
+  # (`Portfolixir.LockTable` rows 30 and 27).
   use PortfolixirWeb.ConnCase, async: true, group: :dashboards
 
   import Phoenix.LiveViewTest
 
   import Portfolixir.DashboardFixtures,
-    only: [dashboard!: 2, item: 4, item: 5, stacked: 1]
+    only: [dashboard!: 2, dashboard!: 3, item: 4, item: 5, stacked: 1]
 
   import Portfolixir.WorldFixtures, only: [holding_world!: 0, sell!: 3, view!: 2, view_over!: 2]
 
@@ -210,15 +211,12 @@ defmodule PortfolixirWeb.DashboardPageTest do
     own = view_over!([world.depot], [])
     items = view!("Items", :all)
 
-    {:ok, board} =
-      Dashboards.create_dashboard(Actor.owner_ui(), %{
-        "name" => "Own view",
-        "view_id" => own.id,
-        "layout" => [
-          item("total_value", "S", 1, 1),
-          item("total_value", "S", 4, 1, %{"view_id" => items.id})
-        ]
-      })
+    layout = [
+      item("total_value", "S", 1, 1),
+      item("total_value", "S", 4, 1, %{"view_id" => items.id})
+    ]
+
+    board = dashboard!("Own view", layout, own.id)
 
     path = "/dashboards/#{board.id}?scope=total"
     scoped = total(own.name, "/views/#{own.id}")

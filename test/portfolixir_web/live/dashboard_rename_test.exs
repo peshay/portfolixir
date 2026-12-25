@@ -6,11 +6,7 @@ defmodule PortfolixirWeb.DashboardRenameTest do
   # a name the API's rules refuse is said at the field while nothing is
   # stored. „Zurücksetzen“ discards both: dashboard_edit_test.exs. The rules
   # of a name are test/portfolixir/dashboards/dashboard_test.exs.
-  #
-  # group: :dashboards -- a create takes the advisory lock that counts the
-  # dashboards (`Portfolixir.LockTable` row 30); every module that creates
-  # one joins this group.
-  use PortfolixirWeb.ConnCase, async: true, group: :dashboards
+  use PortfolixirWeb.ConnCase, async: true
 
   import Phoenix.LiveViewTest
   import Portfolixir.DashboardFixtures, only: [dashboard!: 2, item: 4]

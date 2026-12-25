@@ -9,11 +9,7 @@ defmodule PortfolixirWeb.DashboardPeriodTest do
   # test/portfolixir/dashboards/widgets_test.exs. The per-browser memory is
   # read in a real browser by test/browser/dashboard_period_test.exs; here
   # the server's half.
-  #
-  # group: :dashboards -- a create takes the advisory lock that counts the
-  # dashboards (`Portfolixir.LockTable` row 30); every module that creates
-  # one joins this group.
-  use PortfolixirWeb.ConnCase, async: true, group: :dashboards
+  use PortfolixirWeb.ConnCase, async: true
 
   import Phoenix.LiveViewTest
   import Portfolixir.DashboardFixtures, only: [dashboard!: 2, stacked: 1]

@@ -92,7 +92,7 @@ defmodule PortfolixirWeb.TransactionSettlementFormTest do
       gross_amount: "1819.18"
     }
     |> Map.merge(Map.new(attrs))
-    |> MergeWorlds.import_row!(String.duplicate("a", 64))
+    |> MergeWorlds.import_row!(String.duplicate("f", 64))
   end
 
   # User story (docs/handbook/transactions.md, "Recording a booking"):

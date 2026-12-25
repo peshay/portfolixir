@@ -7,10 +7,9 @@ defmodule PortfolixirWeb.DashboardSectionFailureTest do
   # @failures.
   #
   # async: false -- the renames lock the tables until the test ends.
-  use PortfolixirWeb.ConnCase, async: false, group: :dashboards
+  use PortfolixirWeb.ConnCase, async: false
 
   import ExUnit.CaptureLog
-  import Phoenix.LiveViewTest, only: [live: 2, render_async: 1]
   import Portfolixir.DashboardFixtures, only: [dashboard!: 2, stacked: 1]
 
   import Portfolixir.WorldFixtures,
@@ -24,7 +23,7 @@ defmodule PortfolixirWeb.DashboardSectionFailureTest do
       tree!: 1
     ]
 
-  import PortfolixirWeb.PageHelpers, only: [document: 1, node!: 2, text: 1]
+  import PortfolixirWeb.PageHelpers, only: [document: 1, node!: 2, open: 2, text: 1]
 
   alias Portfolixir.Actor
   alias Portfolixir.Clock
@@ -102,8 +101,7 @@ defmodule PortfolixirWeb.DashboardSectionFailureTest do
         do: Repo.query!(sql)
 
     capture_log(fn ->
-      {:ok, view, _html} = live(conn, "/dashboards/#{dashboard.id}")
-      render_async(view)
+      view = open(conn, "/dashboards/#{dashboard.id}")
       page = document(view)
 
       drawn =

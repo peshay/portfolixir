@@ -5,10 +5,7 @@ defmodule Portfolixir.Dashboards.GridTest do
   # them as S, M, L, L and XL, so the screen, the API and the MCP companion see
   # the same, and the next save of the layout stores it on today's grid. The
   # migration that brought the column is seeded_upgrade/dashboards_grid_test.exs.
-  #
-  # group: :dashboards -- a create takes the advisory lock that counts the
-  # dashboards (`Portfolixir.LockTable` row 30).
-  use Portfolixir.DataCase, async: true, group: :dashboards
+  use Portfolixir.DataCase, async: true
 
   import Portfolixir.DashboardFixtures, only: [dashboard!: 2, item: 4]
   import Portfolixir.StoredRows, only: [overwrite!: 2]

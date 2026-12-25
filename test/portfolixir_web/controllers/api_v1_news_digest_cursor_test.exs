@@ -4,7 +4,11 @@ defmodule PortfolixirWeb.ApiV1NewsDigestCursorTest do
   # one carries. What the server signs, and which edit of it is refused, is
   # digest_cursor_test's. Items are stored through the ingest at times relative
   # to now; synthetic names and hosts only, no socket.
-  use PortfolixirWeb.ConnCase, async: true
+  #
+  # group: :digest_consumers -- a consumer's first read takes the one lock of
+  # their count (`Portfolixir.News.DigestCursor`), which a sandboxed test holds
+  # until it ends.
+  use PortfolixirWeb.ConnCase, async: true, group: :digest_consumers
 
   import Portfolixir.NewsFixtures,
     only: [aggregator_item!: 2, hours_ago: 2, label!: 2, story!: 2, watched!: 2]

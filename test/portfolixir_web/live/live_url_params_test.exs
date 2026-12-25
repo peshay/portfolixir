@@ -1,11 +1,10 @@
 defmodule PortfolixirWeb.LiveUrlParamsTest do
   @moduledoc false
-  # group: :dashboards -- the setup stores a dashboard, whose create takes
-  # the advisory lock that counts them (`Portfolixir.LockTable` row 30).
-  use PortfolixirWeb.ConnCase, async: true, group: :dashboards
+  use PortfolixirWeb.ConnCase, async: true
   @moduletag :sweep
 
   import Phoenix.LiveViewTest
+  import Portfolixir.DashboardFixtures, only: [template_copy!: 1]
   import PortfolixirWeb.PageHelpers, only: [open: 2, settle: 1, text: 3]
 
   import Portfolixir.WorldFixtures,
@@ -13,7 +12,6 @@ defmodule PortfolixirWeb.LiveUrlParamsTest do
 
   alias Portfolixir.Actor
   alias Portfolixir.Classifications
-  alias Portfolixir.Dashboards
   alias Portfolixir.Portfolios.Snapshots
   alias PortfolixirWeb.LiveSource
 
@@ -57,7 +55,7 @@ defmodule PortfolixirWeb.LiveUrlParamsTest do
     {:ok, _snapshot} =
       Snapshots.create_snapshot(Actor.owner_ui(), %{name: "Marker", as_of: ~D[2026-01-02]})
 
-    {:ok, dashboard} = Dashboards.copy_template(Actor.owner_ui(), "overview", %{})
+    dashboard = template_copy!("overview")
 
     %{security: security, tree: tree, dashboard: dashboard}
   end
@@ -102,14 +100,18 @@ defmodule PortfolixirWeb.LiveUrlParamsTest do
 
   test "an out-of-range snapshot or tax year opens the page on its default", %{conn: conn} do
     {:ok, _newest} =
-      Snapshots.create_snapshot(Actor.owner_ui(), %{name: "Newest", as_of: ~D[2026-01-03]})
+      Snapshots.create_snapshot(Actor.owner_ui(), %{
+        name: "Marker of the 3rd",
+        as_of: ~D[2026-01-03]
+      })
 
     compared = "[data-role='snapshot-comparison'] h2"
     year = "[data-role='tax-years'] [aria-current='true']"
     last_year = Integer.to_string(Date.utc_today().year - 1)
 
     for {address, selector, shown} <- [
-          {"/snapshots?snapshot=#{@past_bigint}", compared, "Comparison against “Newest”"},
+          {"/snapshots?snapshot=#{@past_bigint}", compared,
+           "Comparison against “Marker of the 3rd”"},
           {"/tax?year=#{@past_bigint}", year, last_year},
           {"/tax?year=#{@past_int4}", year, last_year}
         ] do

@@ -2,28 +2,31 @@ defmodule PortfolixirWeb.DashboardScopeGoneTest do
   # S40 G2 (#1602; R-026's dashboard form): a dashboard opened on a view by
   # its address, `?scope=<id>`, whose view is deleted in a second session.
   # Synthetic data only.
-  #
-  # group: :dashboards -- a create takes the count lock (LockTable row 30).
-  use PortfolixirWeb.ConnCase, async: true, group: :dashboards
+  use PortfolixirWeb.ConnCase, async: true
 
   import Phoenix.LiveViewTest
+  import Portfolixir.DashboardFixtures, only: [template_copy!: 1]
 
   import Portfolixir.WorldFixtures,
-    only: [base_world: 1, buy!: 3, create_security!: 1, put_quote!: 3]
+    only: [
+      assign!: 2,
+      base_world: 1,
+      buy!: 3,
+      category!: 2,
+      create_security!: 1,
+      put_quote!: 3,
+      tree!: 1
+    ]
 
   import PortfolixirWeb.PageHelpers, only: [settle: 1]
 
   alias Portfolixir.Actor
   alias Portfolixir.Buckets
-  alias Portfolixir.Classifications
-  alias Portfolixir.Dashboards
   alias PortfolixirWeb.Format
 
   # Two depots in one currency: Home holds Alpha Works, Away holds Bravo
   # Freight. The view "Away view" includes Away's depot only.
   defp seed do
-    Classifications.ensure_builtins()
-
     home = base_world(name: "Home", cash_name: "Home Cash", depot_name: "Home Depot")
     away = base_world(name: "Away", cash_name: "Away Cash", depot_name: "Away Depot")
 
@@ -41,7 +44,7 @@ defmodule PortfolixirWeb.DashboardScopeGoneTest do
     {:ok, view} = Buckets.create_view(Actor.owner_ui(), %{name: "Away view", include_all: false})
     :ok = Buckets.set_view_buckets(Actor.owner_ui(), view, [bucket.id], [])
 
-    {:ok, board} = Dashboards.copy_template(Actor.owner_ui(), "holdings", %{})
+    board = template_copy!("holdings")
 
     %{alpha: alpha, bravo: bravo, view: view, board: board}
   end
@@ -173,7 +176,8 @@ defmodule PortfolixirWeb.DashboardScopeGoneTest do
   test "a widget control after the view's delete reads the default, and says so",
        %{conn: conn} do
     %{alpha: alpha, view: view} = seed()
-    {:ok, board} = Dashboards.copy_template(Actor.owner_ui(), "allocation_targets", %{})
+    for name <- ["Strategy", "Regions"], do: assign!(alpha, category!(tree!(name), "Core"))
+    board = template_copy!("allocation_targets")
 
     {:ok, lv, _html} = live(conn, "/dashboards/#{board.id}?scope=#{view.id}")
     settle(lv)

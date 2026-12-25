@@ -20,6 +20,7 @@ defmodule Portfolixir.Portfolios.AllocationPositionsTest do
       hold!: 4,
       put_quote!: 3,
       put_rate!: 3,
+      rate_day: 0,
       put_targets!: 2,
       split_row!: 4,
       tree!: 1
@@ -129,7 +130,7 @@ defmodule Portfolixir.Portfolios.AllocationPositionsTest do
   test "a targeted position that is not held shows its whole target as the drift to buy" do
     {world, tree, [core]} = world!("1000", ["Core"])
     held = hold!(world, core, "Held", "1000")
-    put_rate!("USD", ~D[2026-05-23], "1.25")
+    put_rate!("USD", rate_day(), "1.25")
 
     # The position and its currency; what is stored of it by day, a close or a
     # split's `{new, old}`; the price the caller gives; its target; the drift

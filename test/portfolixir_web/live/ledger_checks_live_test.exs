@@ -5,10 +5,7 @@ defmodule PortfolixirWeb.LedgerChecksLiveTest do
   # dashboard_live_components_test.exs, how the history's note and a row's
   # second line are, transactions/ledger_checks_test.exs; which bookings a
   # check lists, test/portfolixir/ledger/.
-  #
-  # group: :dashboards -- every test stores a dashboard, and a create takes
-  # the count lock (`Portfolixir.LockTable` row 30).
-  use PortfolixirWeb.ConnCase, async: true, group: :dashboards
+  use PortfolixirWeb.ConnCase, async: true
 
   import Phoenix.LiveViewTest, only: [has_element?: 2]
   import Portfolixir.DashboardFixtures, only: [dashboard!: 2, stacked: 1]

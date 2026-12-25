@@ -8,10 +8,9 @@ defmodule PortfolixirWeb.DashboardReboundersAndCrashChartTest do
   # test/browser/dashboard_lists.js. „Crashes im Vergleich“ stands on the
   # template and stores no dashboard: dashboard_crashes_widget_test.exs.
   #
-  # async: false -- this module stores a dashboard (the count lock,
-  # LockTable row 30) and chooses the crash benchmark (row 27), whose
-  # groups are two; run alone, it takes both.
-  use PortfolixirWeb.ConnCase, async: false, group: :dashboards
+  # group: :crash_benchmark -- the modules that choose the crash benchmark
+  # never run at the same time (`Portfolixir.LockTable` row 27).
+  use PortfolixirWeb.ConnCase, async: true, group: :crash_benchmark
 
   import Phoenix.LiveViewTest
   import Portfolixir.CrashFixtures, only: [manual_window!: 3]

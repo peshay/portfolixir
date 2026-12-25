@@ -10,9 +10,8 @@ issue. **The evidence, with every run, is held privately by the owner and is
 not committed.** Gaps in checks that guard a security boundary stand here by
 class only, until their fix has merged.
 
-**Status: PROPOSED** — adopted by the merge of this planning PR (ADR-0026 step
-1). A decision in section 8 that the owner rejects is changed on the PR before
-the merge.
+**Status: BUILT**, 2026-12-22 to 2026-12-25; section 12 says what came of it.
+Adopted by the merge of its planning PR, #1624 (ADR-0026 step 1).
 
 Beside this file, all generated from the records:
 
@@ -520,3 +519,34 @@ Each stands unless flipped by a comment on this PR.
   The linters and the browser walks were not run on that copy.
 - **S3 were not read a third time.** They are listed so that the story that works
   there finds them.
+
+## 12. What came of it
+
+The owner asked for all of it in one go, which flips D-2. Counted the same way
+on the commit the review read and after its last step:
+
+| | Before | After |
+|---|---|---|
+| Cases written in `test/` | 7,818 | 5,044 |
+| Test files | 1,162 | 933 |
+| Lines in `test/` | 406,605 | 313,218 |
+| Lines of the companion's tests | 19,155 | 12,260 |
+| Lines of the decision records | 20,485 | 10,053 |
+| Line coverage in CI | 95.21 % | 96.05 % |
+| The `browser` job's walks in CI | 2,741 s | 642 s, in three parts |
+
+- **More cases than the 4,449 of section 1**, because the tests of section 4's
+  rules and section 5's gates came in on the way, and those of the defects
+  repaired.
+- **Defects:** every S1 and S2 of section 6 is repaired, and so are six money
+  defects that turned up while the tests were rebuilt. The S3 are lines on their
+  screens' polish lists; one S2 that turned up is open, #1694.
+- **D-8 and D-9** were answered as recommended, and both repairs are built.
+- **Decision records** keep the decision, its reason and what follows from it.
+  Of the rules they named that no test held, the 82 that matter for money,
+  stored data, access and wrong answers got one.
+- **Not done:** the probing script of D-6 is not in `scripts/`. Each step's
+  defects were placed by hand, and nobody has needed the script since.
+- **What keeps it so:** `docs/development/story-workflow.md` says where a test
+  belongs, and `test/support/README.md` lists the shared helpers, the worlds and
+  the rows that tests share.

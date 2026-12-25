@@ -16,9 +16,7 @@ defmodule Portfolixir.Invariants.WidgetOneFormOwnIdsTest do
   #   „Kennzahlen“ and Risk's once drew the same).
   #
   # Synthetic data only.
-  #
-  # group: :dashboards -- a create takes the count lock (LockTable row 30).
-  use PortfolixirWeb.ConnCase, async: true, group: :dashboards
+  use PortfolixirWeb.ConnCase, async: true
 
   import Portfolixir.DashboardFixtures, only: [dashboard!: 2, every_kind_stacked: 0]
 

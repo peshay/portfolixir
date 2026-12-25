@@ -7,6 +7,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.DistanceToHighTest do
 
   import Phoenix.LiveViewTest, only: [render_component: 2]
   import Portfolixir.DashboardFixtures, only: [item: 4]
+  import Portfolixir.WorldFixtures, only: [view!: 2]
   import PortfolixirWeb.PageHelpers, only: [classes: 2, document: 1, text: 1, text: 2, texts: 2]
 
   alias Portfolixir.Actor
@@ -89,8 +90,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.DistanceToHighTest do
   # - A view that holds nothing answers no rows, drawn „Kein Wertpapier in
   #   dieser Ansicht im Bestand.“; neither draws a table.
   test "a deleted view reads apart from an empty one" do
-    {:ok, empty} = Buckets.create_view(Actor.owner_ui(), %{name: "Leer", include_all: false})
-    {:ok, gone} = Buckets.create_view(Actor.owner_ui(), %{name: "Weg", include_all: false})
+    [empty, gone] = for name <- ["Leer", "Weg"], do: view!(name, [])
     {:ok, _} = Buckets.delete_view(Actor.owner_ui(), gone)
 
     for {view, answer, sentence} <- [

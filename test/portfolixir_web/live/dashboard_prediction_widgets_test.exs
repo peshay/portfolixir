@@ -7,9 +7,7 @@ defmodule PortfolixirWeb.DashboardPredictionWidgetsTest do
   # is predictions_live_test.exs; that a pressed chip sends its own choice
   # test/browser/prediction_filters_test.exs; that the status pill is whole
   # test/browser/dashboard_widths_test.exs.
-  #
-  # group: :dashboards -- a create takes the count lock (LockTable row 30).
-  use PortfolixirWeb.ConnCase, async: true, group: :dashboards
+  use PortfolixirWeb.ConnCase, async: true
 
   import Phoenix.LiveViewTest
   import Portfolixir.DashboardFixtures, only: [dashboard!: 2, stacked: 1]

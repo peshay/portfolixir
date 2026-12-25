@@ -6,9 +6,7 @@ defmodule PortfolixirWeb.DashboardReadCapTest do
   #
   # async: false -- the probe counts the workers under the one
   # `Portfolixir.CappedTasks` supervisor, which other tests' pages share.
-  # group: :dashboards -- a create takes the advisory lock that counts the
-  # dashboards (`Portfolixir.LockTable` row 30).
-  use PortfolixirWeb.ConnCase, async: false, group: :dashboards
+  use PortfolixirWeb.ConnCase, async: false
 
   import Phoenix.LiveViewTest, only: [live: 2, render_hook: 3]
   import Portfolixir.DashboardFixtures, only: [dashboard!: 2, item: 5]

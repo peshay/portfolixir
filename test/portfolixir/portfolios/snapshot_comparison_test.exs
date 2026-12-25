@@ -201,7 +201,7 @@ defmodule Portfolixir.Portfolios.SnapshotComparisonTest do
     )
 
     put_quotes!(dollar, [{~D[2026-02-20], "100"}])
-    put_rate!("USD", ~D[2026-03-02], "1.25")
+    put_rate!("USD", ~D[2026-03-03], "1.25")
 
     comparison = compare!(world, snapshot!(@as_of))
 

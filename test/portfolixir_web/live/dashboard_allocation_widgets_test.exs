@@ -6,11 +6,12 @@ defmodule PortfolixirWeb.DashboardAllocationWidgetsTest do
   # test/portfolixir_web/dashboard/widgets/allocation_test.exs; how the
   # table is rows on a phone dashboard_section_one_form_test.exs.
   #
-  # group: :dashboards -- a create takes the count lock (LockTable row 30).
-  use PortfolixirWeb.ConnCase, async: true, group: :dashboards
+  # group: :builtin_classifications -- a test seeds the built-in trees, whose
+  # keys are unique (see test/portfolixir/classifications_test.exs).
+  use PortfolixirWeb.ConnCase, async: true, group: :builtin_classifications
 
   import Phoenix.LiveViewTest
-  import Portfolixir.DashboardFixtures, only: [dashboard!: 2, item: 4, stacked: 1]
+  import Portfolixir.DashboardFixtures, only: [dashboard!: 2, dashboard!: 3, item: 4, stacked: 1]
 
   import Portfolixir.WorldFixtures,
     only: [
@@ -406,12 +407,8 @@ defmodule PortfolixirWeb.DashboardAllocationWidgetsTest do
     world!()
     scope = view!("Alles drin", :all)
 
-    {:ok, _} =
-      Dashboards.create_dashboard(Actor.owner_ui(), %{
-        "name" => "Ansicht",
-        "view_id" => scope.id,
-        "layout" => [item("summary_line", "row", 1, 1), item("allocation", "row", 1, 2)]
-      })
+    layout = [item("summary_line", "row", 1, 1), item("allocation", "row", 1, 2)]
+    dashboard!("Ansicht", layout, scope.id)
 
     view = open(conn, "/")
     assert has_element?(view, "#dashboard-summary-line a[href='/portfolio?view=#{scope.id}']")

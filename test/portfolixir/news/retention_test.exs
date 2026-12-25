@@ -17,7 +17,6 @@ defmodule Portfolixir.News.RetentionTest do
   alias Portfolixir.News
   alias Portfolixir.News.Cluster
   alias Portfolixir.News.DigestConsumer
-  alias Portfolixir.News.DigestCursor
   alias Portfolixir.News.FeedDay
   alias Portfolixir.News.Ingest
   alias Portfolixir.News.Item
@@ -244,11 +243,11 @@ defmodule Portfolixir.News.RetentionTest do
   test "a digest consumer goes 90 days after its last confirmation" do
     [stale, fresh] =
       for {name, at} <- [
-            {"stale-run", DateTime.add(days_ago(90), -1, :microsecond)},
-            {"fresh-run", days_ago(90)}
+            {"retention-stale-run", DateTime.add(days_ago(90), -1, :microsecond)},
+            {"retention-fresh-run", days_ago(90)}
           ] do
-        {:ok, _} = DigestCursor.consumer(name, nil, @now, String.duplicate("k", 32))
-        DigestConsumer |> Repo.get_by!(name: name) |> overwrite!(updated_at: at)
+        # Stored as a row: a first read takes the lock of the consumers' count.
+        overwrite!(Repo.insert!(%DigestConsumer{name: name, position: at}), updated_at: at)
       end
 
     assert {:ok, %{consumers: 1}} = Retention.run(@now)

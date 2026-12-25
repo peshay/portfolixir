@@ -19,6 +19,7 @@ defmodule PortfolixirWeb.ApiV1ListLimitsTest do
       put_quote!: 4,
       put_quotes!: 2,
       put_rate!: 3,
+      rate_day: 0,
       research_note!: 2,
       sell!: 3
     ]
@@ -179,8 +180,7 @@ defmodule PortfolixirWeb.ApiV1ListLimitsTest do
     put_quote!(held, ~D[2026-01-05], "11", "portfolio_performance")
     put_quote!(held, ~D[2026-01-06], "12", "manual")
 
-    put_rate!("CZK", ~D[2026-02-10], "25.1")
-    put_rate!("CZK", ~D[2026-02-11], "25.2")
+    for rate <- ["25.1", "25.2"], do: put_rate!("CZK", rate_day(), rate)
 
     for {name, date} <- [{"first", ~D[2026-01-05]}, {"second", ~D[2026-02-01]}],
         do: snapshot!(name, date)

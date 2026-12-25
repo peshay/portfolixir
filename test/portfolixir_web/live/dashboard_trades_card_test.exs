@@ -6,9 +6,7 @@ defmodule PortfolixirWeb.DashboardTradesCardTest do
   # rate can convert are unconvertible_trade_live_test.exs, a trade on no cost
   # zero_cost_basis_screens_test.exs, the widget's footer at each size
   # dashboard_anatomy_kinds_test.exs.
-  # group: :dashboards -- every test stores a dashboard, and a create takes
-  # the count lock (`Portfolixir.LockTable` row 30).
-  use PortfolixirWeb.ConnCase, async: true, group: :dashboards
+  use PortfolixirWeb.ConnCase, async: true
 
   import Phoenix.LiveViewTest
   import Portfolixir.DashboardFixtures, only: [dashboard!: 2, stacked: 1]

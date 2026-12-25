@@ -6,9 +6,7 @@ defmodule PortfolixirWeb.DashboardListsLTest do
   # words and its marks are
   # test/portfolixir_web/dashboard/movers_card_test.exs; that the rows stand
   # whole in both fonts is measured by test/browser/dashboard_lists_test.exs.
-  #
-  # group: :dashboards -- a create takes the count lock (LockTable row 30).
-  use PortfolixirWeb.ConnCase, async: true, group: :dashboards
+  use PortfolixirWeb.ConnCase, async: true
 
   import Portfolixir.DashboardFixtures, only: [dashboard!: 2, item: 4]
 

@@ -2,9 +2,7 @@ defmodule PortfolixirWeb.ColumnPickerTest do
   # The one column picker (`PortfolixirWeb.ColumnPicker`) on every table that
   # has one, and that the web layer has no other. What a pick does to a table
   # is that table's own test.
-  #
-  # Group :dashboards -- a create takes the count lock (LockTable row 30).
-  use PortfolixirWeb.ConnCase, async: true, group: :dashboards
+  use PortfolixirWeb.ConnCase, async: true
 
   @moduletag :sweep
 

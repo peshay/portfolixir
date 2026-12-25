@@ -308,8 +308,8 @@ defmodule PortfolixirWeb.SnapshotsLiveTest do
     # The address the form stands on, what is typed, and how the save writes
     # the history. The first is the page's first snapshot.
     for {address, name, as_of, view_id, kind} <- [
-          {"/snapshots?form=new", "Nach dem Umbau", day(0), nil, :replace},
-          {"/snapshots", "Vor dem Umbau", day(-10), stocks.id, :push}
+          {"/snapshots?form=new", "Nach dem Verkauf", day(0), nil, :replace},
+          {"/snapshots", "Vor dem Verkauf", day(-10), stocks.id, :push}
         ] do
       {:ok, view, _html} = live(conn, address)
 
@@ -399,7 +399,7 @@ defmodule PortfolixirWeb.SnapshotsLiveTest do
   # - Without `form` the disclosure is closed.
   test "form=new opens the form, its first field focused", %{conn: conn} do
     base_world()
-    snapshot!("Vor dem Umbau", day(-10))
+    snapshot!("Vor dem Verkauf", day(-10))
 
     {:ok, closed, _html} = live(conn, "/snapshots")
     refute disclosure_open?(closed)
@@ -409,7 +409,7 @@ defmodule PortfolixirWeb.SnapshotsLiveTest do
     assert disclosure_open?(view)
     assert has_element?(view, "details.snapshot-create form input#snapshot-create-name")
     assert_push_event(view, "focus-into-view", %{id: "snapshot-create-name"})
-    assert compared(view) == "Comparison against “Vor dem Umbau”"
+    assert compared(view) == "Comparison against “Vor dem Verkauf”"
     assert [_] = Snapshots.list_snapshots()
   end
 

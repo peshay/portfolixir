@@ -238,7 +238,7 @@ defmodule Portfolixir.Lifecycle.CashMergeTest do
       end
 
       [imported, typed] =
-        for {hash, day} <- [{"synthetic-import", ~D[2025-02-10]}, {nil, ~D[2025-02-11]}] do
+        for {hash, day} <- [{"cash-merge-import", ~D[2025-02-10]}, {nil, ~D[2025-02-11]}] do
           transfer = %{
             type: "cash_transfer",
             counter_cash_account_id: t.id,

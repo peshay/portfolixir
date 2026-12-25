@@ -127,7 +127,7 @@ defmodule PortfolixirWeb.ApiV1PlansAndSnapshotsTest do
 
     snapshot =
       :post
-      |> api_request("/api/v1/snapshots", %{"name" => "Marker", "as_of" => "2026-02-15"})
+      |> api_request("/api/v1/snapshots", %{"name" => "Stays", "as_of" => "2026-02-15"})
       |> json_response(201)
 
     id = snapshot["data"]["id"]

@@ -7,10 +7,7 @@ defmodule PortfolixirWeb.DashboardDriftWidgetsTest do
   # test/portfolixir_web/dashboard/widgets/allocation_drift_test.exs, how
   # Wealth shows a stored target of 0 % wealth_allocation_plan_test.exs, the M
   # of the second dashboard_anatomy_kinds_test.exs. Synthetic data only.
-  #
-  # group: :dashboards -- a create takes the advisory lock that counts the
-  # dashboards (`Portfolixir.LockTable` row 30).
-  use PortfolixirWeb.ConnCase, async: true, group: :dashboards
+  use PortfolixirWeb.ConnCase, async: true
 
   import Portfolixir.DashboardFixtures, only: [dashboard!: 2, stacked: 1]
 

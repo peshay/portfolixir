@@ -626,7 +626,7 @@ defmodule Portfolixir.Portfolios.Performance.ContributionTest do
   # - The read across portfolios gives the figures of the portfolio's.
   test "a coupon naming its bond is the bond's income, where the account is in the scope" do
     world = base_world()
-    bond = create_security!(name: "Rail Bond 2031", ticker: nil, isin: "XSLARKSPUR33")
+    bond = create_security!(name: "Rail Bond 2031", ticker: nil, isin: "XSRAILBOND16")
     deposit!(world, "10000", ~D[2025-03-02])
     buy!(world, bond, quantity: "100", price: "99.50", fees: "5", date: ~D[2025-03-10])
     put_quotes!(bond, [{~D[2025-12-31], "99"}, {~D[2026-06-30], "100.25"}])
@@ -649,7 +649,7 @@ defmodule Portfolixir.Portfolios.Performance.ContributionTest do
       for read <- [contribution!(world, view: view_id), across] do
         assert {scope, rows(read)} == {scope, [Tuple.insert_at(row, 0, bond.name)]}
         assert {scope, foot(read)} == {scope, foot}
-        assert [%{isin: "XSLARKSPUR33"}] = read.positions
+        assert [%{isin: "XSRAILBOND16"}] = read.positions
       end
     end
   end

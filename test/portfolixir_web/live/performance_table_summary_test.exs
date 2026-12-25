@@ -3,7 +3,7 @@ defmodule PortfolixirWeb.PerformanceTableSummaryTest do
   # reads it: Wealth, and the section on a dashboard. How the series is cut
   # into rows stands in
   # test/portfolixir/portfolios/performance_table_slices_test.exs.
-  use PortfolixirWeb.ConnCase, async: true, group: :dashboards
+  use PortfolixirWeb.ConnCase, async: true
 
   import Portfolixir.DashboardFixtures, only: [dashboard!: 2, item: 4]
   import PortfolixirWeb.PageHelpers, only: [document: 1, open: 2, text: 2, texts: 2]

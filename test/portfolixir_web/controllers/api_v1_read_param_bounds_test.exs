@@ -295,13 +295,13 @@ defmodule PortfolixirWeb.ApiV1ReadParamBoundsTest do
       end
 
     for year <- [2024, 2025] do
-      statement!("Owner", "Example Bank", Date.new!(year, 12, 31), %{
+      statement!("Owner", "Narrowed Bank", Date.new!(year, 12, 31), %{
         taxable_income: "100.00",
         allowance_granted: "1000.00",
         allowance_used: "100.00"
       })
 
-      allowance_order!("Owner", "Example Bank", year, "500.00")
+      allowance_order!("Owner", "Narrowed Bank", year, "500.00")
     end
 
     of_portfolio = "/api/v1/portfolios/#{portfolio.id}"

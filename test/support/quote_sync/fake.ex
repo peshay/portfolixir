@@ -27,13 +27,4 @@ defmodule Portfolixir.Catalog.QuoteSync.Fake do
     Process.put({__MODULE__, security_id}, response)
     :ok
   end
-
-  @doc "Clears all per-process overrides."
-  def clear_responses do
-    Process.get_keys()
-    |> Enum.filter(&match?({__MODULE__, _}, &1))
-    |> Enum.each(&Process.delete/1)
-
-    :ok
-  end
 end

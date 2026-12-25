@@ -36,7 +36,15 @@ defmodule Portfolixir.DataCase do
   """
   def setup_sandbox(tags) do
     owner = Sandbox.start_owner!(Portfolixir.Repo, shared: not tags[:async])
-    on_exit(fn -> stop_sandbox(owner) end)
+
+    on_exit(fn ->
+      try do
+        Portfolixir.SharedRows.check!(owner, tags)
+      after
+        stop_sandbox(owner)
+      end
+    end)
+
     scope_isin_write_lock()
     # A log event the run did not capture names the tests around it (#927).
     Portfolixir.LogNoise.track(tags)
