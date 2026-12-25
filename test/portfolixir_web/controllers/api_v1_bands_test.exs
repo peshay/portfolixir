@@ -146,6 +146,28 @@ defmodule PortfolixirWeb.ApiV1BandsTest do
     end
   end
 
+  # User story (ADR-0018):
+  # As the operator's agent reading one part of a portfolio,
+  # I want its bands narrowed to a view,
+  # so that no account outside the view is worth anything under its name.
+  #
+  # Acceptance criteria:
+  # - 500 paid into an account outside the view stand in the portfolio's cash
+  #   and not in the view's, whose bands are the view's own and echo it.
+  test "a portfolio's bands are narrowed to a view" do
+    w = world!()
+    outside = %{w | cash: cash!(w.portfolio, "Outside")}
+    deposit!(outside, "500", Date.new!(w.year, 6, 1))
+
+    whole = api_data(w.of_portfolio)
+    narrowed = api_data(w.of_portfolio <> "&view=#{w.view.id}")
+    cash = fn data -> for %{"key" => "cash"} = band <- data["bands"], do: band["end_value"] end
+
+    assert {cash.(whole), cash.(narrowed)} == {["9300"], ["8800"]}
+    assert narrowed["bands"] == api_data(w.of_view)["bands"]
+    assert narrowed["view"] == %{"id" => w.view.id, "name" => w.view.name}
+  end
+
   # User story (I23, FR-53; ADR-0054 §4):
   # As the operator's agent reading a portfolio, a view or everything,
   # I want the three forms to answer one scope alike,
