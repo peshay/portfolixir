@@ -13,12 +13,13 @@ defmodule PortfolixirWeb.Browser.WidgetLinksArriveTest do
   #
   # The links are followed from the starters, stored as the boot stores them
   # (`Portfolixir.Dashboards.Starters.seed/1`), on the review seed
-  # (priv/demo/finding_surfaces_seed.exs), synthetic all the way down. Three
-  # need a state: „Neue Abrechnung erfassen →“ shows on a stale statement,
-  # which the seed's is; „Neuer Snapshot →“ of „Snapshots“ only while no
-  # snapshot exists, and „Ziele bearbeiten →“ leads to a second place while
-  # the operator has no tree of their own, so both are followed in a world
-  # that holds one purchase and nothing else.
+  # (priv/demo/finding_surfaces_seed.exs), synthetic all the way down, one
+  # world the walk and its own check share. Three need a state: „Neue
+  # Abrechnung erfassen →“ shows on a stale statement, which the seed's is;
+  # „Neuer Snapshot →“ of „Snapshots“ only while no snapshot exists, and
+  # „Ziele bearbeiten →“ leads to a second place while the operator has no
+  # tree of their own, so both are followed in a world that holds one purchase
+  # and nothing else (the module below).
   #
   # Excluded from the test job (test/test_helper.exs): run it with
   #
@@ -27,15 +28,14 @@ defmodule PortfolixirWeb.Browser.WidgetLinksArriveTest do
   # async: false -- the sandbox is shared, so the LiveView processes the
   # browser's requests start read the world this test seeds.
   # group: :dashboards -- a create takes the count lock (LockTable row 30).
-  use PortfolixirWeb.ConnCase, async: false, group: :dashboards
+  use ExUnit.Case, async: false, group: :dashboards
 
-  import Portfolixir.WorldFixtures,
-    only: [base_world: 0, buy!: 2, create_security!: 0, put_quotes!: 2]
+  import Portfolixir.DataCase, only: [setup_sandbox: 1]
 
-  import PortfolixirWeb.BrowserWalk, only: [hold_sandbox!: 2, run!: 2, serve!: 0]
+  import PortfolixirWeb.BrowserWalk,
+    only: [hold_sandbox!: 2, keep_derived!: 0, run!: 2, serve!: 0]
 
   alias Portfolixir.Actor
-  alias Portfolixir.Classifications
   alias Portfolixir.Clock
   alias Portfolixir.Dashboards
   alias Portfolixir.Dashboards.Starters
@@ -196,32 +196,53 @@ defmodule PortfolixirWeb.Browser.WidgetLinksArriveTest do
     }
   ]
 
-  setup %{sandbox_owner: owner} = context do
-    hold_sandbox!(owner, 900_000)
-    base_url = serve!()
+  setup_all do
+    base_url = served!()
+    ReviewSeedBoard.load_seed!()
+    keep_derived!()
+    links = links!(false)
 
-    if context[:new] do
-      security = create_security!()
-      put_quotes!(security, [{Date.utc_today(), "100"}])
-      buy!(base_world(), security)
-      Classifications.ensure_builtins()
-    else
-      ReviewSeedBoard.load_seed!()
+    # A list long enough for the form over it to reach the window's top,
+    # where only its scroll margin keeps it clear of the bar.
+    for days <- 91..110 do
+      attrs = %{name: "Stand vor #{days} Tagen", as_of: Date.add(Clock.today(), -days)}
+      {:ok, _snapshot} = Snapshots.create_snapshot(Actor.owner_ui(), attrs)
     end
 
-    # The starters as the boot stores them (Application.after_start/0).
+    victims = [
+      link(links, "Abrechnung erfassen →"),
+      link(links, "Neuer Snapshot →", "snapshot_list") |> Map.put(:attacks, ["closed"]),
+      link(links, "Ziele bearbeiten →"),
+      # The allowance-order form's scope line (UAT F-1), pushed above the
+      # window with the label.
+      link(links, "Freistellungsauftrag hinterlegen →")
+      |> Map.put(:attacks, ["label under the top bar"])
+    ]
+
+    %{links: links, result: follow!(base_url, links, victims)}
+  end
+
+  @doc "The app served for one world of this file, which holds the sandbox."
+  def served! do
+    hold_sandbox!(setup_sandbox(%{async: false}), 900_000)
+    serve!()
+  end
+
+  @doc """
+  The links followed in a world, `new` in the one that holds one purchase, each
+  with its dashboard's address: the starters, stored as the boot stores them
+  (Application.after_start/0).
+  """
+  def links!(new) do
     {:ok, %{stored: stored}} = Starters.seed()
     assert "taxes" in stored and "overview" in stored
 
     paths =
       Map.new(Dashboards.list_dashboards(), &{&1.template_key, "/dashboards/#{&1.id}"})
 
-    links =
-      for link <- @links,
-          Map.get(link, :new, false) == Map.get(context, :new, false),
-          do: Map.put(link, :dashboard, Map.fetch!(paths, link.starter))
-
-    %{base_url: base_url, links: links}
+    for link <- @links,
+        Map.get(link, :new, false) == new,
+        do: Map.put(link, :dashboard, Map.fetch!(paths, link.starter))
   end
 
   # User story (plan L3; D-1, point 4):
@@ -243,25 +264,10 @@ defmodule PortfolixirWeb.Browser.WidgetLinksArriveTest do
   # - The walk says how many links it followed per width and font, and its
   #   time.
   test "every registered link arrives at its form or its heading", %{
-    base_url: base_url,
-    links: links
+    links: links,
+    result: result
   } do
-    # A list long enough for the form over it to reach the window's top,
-    # where only its scroll margin keeps it clear of the bar.
-    for days <- 91..110 do
-      attrs = %{name: "Stand vor #{days} Tagen", as_of: Date.add(Clock.today(), -days)}
-      {:ok, _snapshot} = Snapshots.create_snapshot(Actor.owner_ui(), attrs)
-    end
-
-    assert_arrive(base_url, links)
-  end
-
-  @tag :new
-  test "a link that leads elsewhere while there is nothing yet arrives there", %{
-    base_url: base_url,
-    links: links
-  } do
-    assert_arrive(base_url, links)
+    assert_arrive(result, links)
   end
 
   # User story (the story workflow's rules 5 and 13):
@@ -297,24 +303,9 @@ defmodule PortfolixirWeb.Browser.WidgetLinksArriveTest do
   #   elements match; the address changed after the arrival, named against
   #   the link's address; at 393 px the link twice in its widget, named.
   # - A link stripped from its dashboard is named as not found.
-  test "a form or heading not shown, and a link not found, is named", %{
-    base_url: base_url,
-    links: links
-  } do
-    victims = [
-      link(links, "Abrechnung erfassen →"),
-      link(links, "Neuer Snapshot →", "snapshot_list") |> Map.put(:attacks, ["closed"]),
-      link(links, "Ziele bearbeiten →"),
-      # The allowance-order form's scope line (UAT F-1), pushed above the
-      # window with the label.
-      link(links, "Freistellungsauftrag hinterlegen →")
-      |> Map.put(:attacks, ["label under the top bar"])
-    ]
-
-    result = follow!(base_url, "attack", victims)
+  # - Each attack is taken back before the next; one that is not is named.
+  test "a form or heading not shown, and a link not found, is named", %{result: result} do
     read = Map.new(result["attacks"], &{{&1["attack"], &1["link"], &1["width"]}, &1["problems"]})
-
-    IO.puts("widget links attack: #{length(result["attacks"])} cases in #{result["ms"]} ms")
 
     # Each attack and the words the walk must name it by.
     expected = %{
@@ -421,8 +412,8 @@ defmodule PortfolixirWeb.Browser.WidgetLinksArriveTest do
     end)
   end
 
-  defp assert_arrive(base_url, links) do
-    result = follow!(base_url, "walk", links)
+  @doc "Asserts that every link of a world was followed and arrived."
+  def assert_arrive(result, links) do
     followed = result["followed"]
 
     IO.puts(
@@ -445,17 +436,39 @@ defmodule PortfolixirWeb.Browser.WidgetLinksArriveTest do
     Enum.find(links, &(&1.name == name and (kind == nil or &1.kind == kind)))
   end
 
-  defp follow!(base_url, mode, links) do
-    payload =
-      Enum.map(links, fn link ->
-        Map.take(
-          link,
-          [:name, :kind, :dashboard, :target, :form, :focus, :beside, :ring, :attacks]
-        )
-      end)
-
-    result = run!(@script, %{base_url: base_url, mode: mode, links: payload})
+  @doc "Follows a world's links and, with `victims`, attacks where those arrive."
+  def follow!(base_url, links, victims \\ nil) do
+    result = run!(@script, %{base_url: base_url, links: links, victims: victims})
     assert result["ok"] == true, result["error"] || inspect(result)
     result
+  end
+end
+
+defmodule PortfolixirWeb.Browser.WidgetLinksArriveNewTest do
+  # The links that lead elsewhere while there is nothing yet, followed in a
+  # world that holds one purchase and nothing else (see the module above).
+  # async: false, group: :dashboards -- as above.
+  use ExUnit.Case, async: false, group: :dashboards
+
+  import Portfolixir.WorldFixtures,
+    only: [base_world: 0, buy!: 2, create_security!: 0, put_quotes!: 2]
+
+  alias Portfolixir.Classifications
+  alias PortfolixirWeb.Browser.WidgetLinksArriveTest, as: Walk
+
+  @moduletag :browser
+  @moduletag timeout: 900_000
+
+  # User story: the first of the module above, for the operator who has only
+  # just begun.
+  test "a link that leads elsewhere while there is nothing yet arrives there" do
+    base_url = Walk.served!()
+    security = create_security!()
+    put_quotes!(security, [{Date.utc_today(), "100"}])
+    buy!(base_world(), security)
+    Classifications.ensure_builtins()
+
+    links = Walk.links!(true)
+    base_url |> Walk.follow!(links) |> Walk.assert_arrive(links)
   end
 end
