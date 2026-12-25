@@ -9,7 +9,17 @@ defmodule Portfolixir.Buckets.AssignmentsTest do
   import ExUnit.CaptureLog
 
   import Portfolixir.DatabaseProbe, only: [entries_since: 1, journal_mark: 0]
-  import Portfolixir.WorldFixtures
+
+  import Portfolixir.WorldFixtures,
+    only: [
+      base_world: 0,
+      bucket!: 1,
+      bucket!: 2,
+      cash!: 2,
+      create_security!: 1,
+      depot!: 3,
+      view!: 2
+    ]
 
   alias Portfolixir.Actor
   alias Portfolixir.Buckets
