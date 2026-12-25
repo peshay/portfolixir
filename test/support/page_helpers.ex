@@ -130,6 +130,20 @@ defmodule PortfolixirWeb.PageHelpers do
   end
 
   @doc """
+  What stands free on a page: every paragraph of its `main` outside a form, a
+  disclosure (an ⓘ is one) and a note, whatever its class. A paragraph is named
+  by its `data-role`, one that has none by its text.
+  """
+  @spec free_paragraphs(source()) :: [String.t()]
+  def free_paragraphs(source) do
+    source
+    |> document()
+    |> Floki.filter_out("form, details, .data-note")
+    |> Floki.find("main p")
+    |> Enum.map(&(attribute(&1, "p", "data-role") || text(&1)))
+  end
+
+  @doc """
   What a reader can set off inside `source`: each kind of control and of
   element with an event, once, as `{tag, what it sends or opens}`, for example
   `{"button", ["click:sync_rates", "button"]}`.

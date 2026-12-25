@@ -115,6 +115,8 @@ defmodule PortfolixirWeb.TaxLiveTest do
     assert text(page, "[data-role='statements-empty']") ==
              "No statement recorded for this taxpayer and year."
 
+    assert free_paragraphs(page) == ["budget-basis", "statements-empty"]
+
     info = node!(page, "[data-role='budget-composition'] details[data-role='budget-info']")
     assert text(info, "summary") == "ⓘ"
 
@@ -437,8 +439,9 @@ defmodule PortfolixirWeb.TaxLiveTest do
   #   budget: both loss pots and the allowance that is left (ADR-0031,
   #   amendment of 2026-12-24).
   # - Both forms are closed disclosures; the orders list sits behind a
-  #   disclosure carrying its purpose line; no free-standing paragraph
-  #   remains.
+  #   disclosure carrying its purpose line.
+  # - What stands free on the page is the basis line of the budget and of each
+  #   statement: no paragraph explains the page.
   test "the budget is a meter with its composition beside it and the scope is segmented", %{
     conn: conn
   } do
@@ -470,8 +473,7 @@ defmodule PortfolixirWeb.TaxLiveTest do
              "Trim budget 3,160.00"
            ]
 
-    # No free-standing paragraph remains.
-    assert texts(page, ".workspace-page p.muted") == []
+    assert free_paragraphs(page) == ["budget-basis", "statement-budget"]
 
     # Switching the taxpayer patches the scope.
     view |> element("[data-role='tax-holders'] a", "Partner") |> render_click()
