@@ -46,7 +46,8 @@ defmodule PortfolixirWeb.ApiV1TransactionsTest do
   # so that I can fix the ledger instead of only appending to it.
   #
   # Acceptance criteria:
-  # - A date and a security each narrow the list; a malformed date is named.
+  # - A date and a security each narrow the list. A booking on the day `from`
+  #   or `to` names is in it; a malformed date is named.
   # - A PATCH answers the changed booking, a DELETE nothing, and the booking is
   #   gone.
   test "filters, updates and deletes transactions" do
@@ -55,8 +56,14 @@ defmodule PortfolixirWeb.ApiV1TransactionsTest do
     deposit = deposit!(world, "1000", ~D[2026-01-01])
     buy = buy!(world, security, quantity: "4", price: "10", date: ~D[2026-02-01])
 
-    for filter <- ["from=2026-02-01", "security_id=#{security.id}"],
-        do: assert(Enum.map(api_data("#{@path}?#{filter}"), & &1["id"]) == [buy.id], filter)
+    for {filter, listed} <- [
+          {"from=2026-02-01", [buy.id]},
+          {"to=2026-02-01", [buy.id, deposit.id]},
+          {"to=2026-01-31", [deposit.id]},
+          {"security_id=#{security.id}", [buy.id]}
+        ] do
+      assert {filter, Enum.map(api_data("#{@path}?#{filter}"), & &1["id"])} == {filter, listed}
+    end
 
     assert api_errors("#{@path}?from=nope") == %{"from" => ["is invalid"]}
 
