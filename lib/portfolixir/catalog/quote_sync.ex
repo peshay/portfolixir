@@ -11,7 +11,8 @@ defmodule Portfolixir.Catalog.QuoteSync do
   `Portfolixir.Catalog.QuoteSync.Fake` instead of CoinGecko/PortfolioPerformance.
 
   The scheduler is opt-in (`enabled?: true` in prod, `false` everywhere else).
-  Use `sync_now/0` from the UI or REPL to trigger an immediate sync.
+  Use `sync_now/0` from the REPL to trigger an immediate sync; the UI and the
+  API call `sync_all/1` and `sync_security/2`.
   """
 
   use GenServer

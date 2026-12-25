@@ -15,7 +15,7 @@ defmodule Portfolixir.Ledger.StatedCash do
       taxes** of such a row, or turns a buy into a sell or back (the
       relation's sign flips), must state `gross_amount` too, or it is
       refused on `gross_amount`; the stored cash is the broker's figure, so
-      it is never re-derived behind the operator's back;
+      it is never re-derived behind the operator's back (ADR-0053 §9);
     * the stated cash must agree with the new figures **to the cent, as §2
       asks of an imported row**: `quantity × price + fees + taxes` on a
       buy, `− fees − taxes` on a sell (`SettlementGuard.expected_cash/4`),
