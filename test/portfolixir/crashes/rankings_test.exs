@@ -18,6 +18,7 @@ defmodule Portfolixir.Crashes.RankingsTest do
 
   import Portfolixir.Assertions, only: [assert_decimal: 2]
   import Portfolixir.CrashFixtures, only: [choose_crash_benchmark!: 1, manual_window!: 3]
+  import Portfolixir.StoredRows, only: [overwrite!: 2]
 
   import Portfolixir.WorldFixtures,
     only: [
@@ -36,7 +37,6 @@ defmodule Portfolixir.Crashes.RankingsTest do
   alias Portfolixir.Catalog
   alias Portfolixir.Crashes
   alias Portfolixir.Portfolios.Performance.SaleHindsight
-  alias Portfolixir.Repo
 
   defp flag!(security) do
     {:ok, flagged} = Catalog.update_security(Actor.owner_ui(), security, %{is_benchmark: true})
@@ -726,17 +726,8 @@ defmodule Portfolixir.Crashes.RankingsTest do
 
     # Created in this order, but `earlier`'s row says it was created first:
     # the creation time decides within a shared rank, not the id.
-    created = fn security, at ->
-      Repo.transaction(fn ->
-        Repo.query!("SELECT set_config('portfolixir.journal_actor', 'synthetic-test', true)")
-
-        from(s in Catalog.Security, where: s.id == ^security.id)
-        |> Repo.update_all(set: [inserted_at: at])
-      end)
-    end
-
-    created.(earlier, ~N[2020-01-01 00:00:00])
-    created.(later, ~N[2020-01-02 00:00:00])
+    overwrite!(earlier, inserted_at: ~N[2020-01-01 00:00:00])
+    overwrite!(later, inserted_at: ~N[2020-01-02 00:00:00])
 
     key = manual_window!("Synthetic Window", ~D[2024-03-01], ~D[2024-03-20])
 

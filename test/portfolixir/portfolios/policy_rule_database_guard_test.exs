@@ -9,7 +9,7 @@ defmodule Portfolixir.Portfolios.PolicyRuleDatabaseGuardTest do
   # concurrent policy-rule test would wait on until this test ends.
   use Portfolixir.DataCase, async: false
 
-  import Portfolixir.StoredRows, only: [store_past_changeset!: 1, under_actor!: 1]
+  import Portfolixir.StoredRows, only: [raw_write: 1, raw_write: 2, store_past_changeset!: 1]
 
   import Portfolixir.WorldFixtures,
     only: [base_world: 1, create_security!: 1, day: 1, policy_rule!: 3, view!: 2]
@@ -50,18 +50,8 @@ defmodule Portfolixir.Portfolios.PolicyRuleDatabaseGuardTest do
     })
   end
 
-  # What the database answers to a raw statement whose journal actor is set,
-  # so the journal guard is not what refuses it: `:written`, or the code and
-  # the message of the refusal.
-  defp raw(sql, params \\ []) do
-    under_actor!(fn -> Repo.query!(sql, params) end)
-    :written
-  rescue
-    error in Postgrex.Error -> {error.postgres.code, error.postgres.message}
-  end
-
   defp set(table, id, column, value) do
-    raw("UPDATE #{table} SET #{column} = $2 WHERE id = $1", [id, value])
+    raw_write("UPDATE #{table} SET #{column} = $2 WHERE id = $1", [id, value])
   end
 
   # `:refused` for the restriction whose message says `said`; anything else as
@@ -183,7 +173,7 @@ defmodule Portfolixir.Portfolios.PolicyRuleDatabaseGuardTest do
           {"policy_rule_versions", "TRUNCATE policy_rule_versions"},
           {"policy_rules", "TRUNCATE policy_rules CASCADE"}
         ] do
-      assert {table, refusal(raw(sql), "TRUNCATE is not permitted")} == {table, :refused}
+      assert {table, refusal(raw_write(sql), "TRUNCATE is not permitted")} == {table, :refused}
     end
 
     assert %{versions: [_version]} = PolicyRules.get_rule(rule.id)

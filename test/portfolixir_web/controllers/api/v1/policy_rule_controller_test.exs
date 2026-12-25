@@ -1,6 +1,8 @@
 defmodule PortfolixirWeb.Api.V1.PolicyRuleControllerTest do
   use PortfolixirWeb.ConnCase, async: true
 
+  import Portfolixir.StoredRows, only: [raw_write: 2]
+
   import Portfolixir.WorldFixtures,
     only: [
       base_world: 1,
@@ -441,14 +443,9 @@ defmodule PortfolixirWeb.Api.V1.PolicyRuleControllerTest do
     untouched = past_cap!(world, security, "Stays as it is")
     old = NaiveDateTime.add(NaiveDateTime.utc_now(), -3 * 86_400, :second)
 
-    # Test-only clock control, as the delta-read tests do: backdate the rows
-    # under a transaction-local journal actor so the cut falls between them.
-    Portfolixir.Repo.query!(
-      "SELECT set_config('portfolixir.journal_actor', 'test_backdate', true)"
-    )
-
-    Portfolixir.Repo.query!("UPDATE policy_rules SET updated_at = $1", [old])
-    Portfolixir.Repo.query!("UPDATE policy_rule_versions SET updated_at = $1", [old])
+    # The rows as if written three days ago, so that the cut falls between them.
+    for table <- ~w(policy_rules policy_rule_versions),
+        do: :written = raw_write("UPDATE #{table} SET updated_at = $1", [old])
 
     conn
     |> post("/api/v1/policy_rules/#{edited.id}/versions", %{

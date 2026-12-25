@@ -6,6 +6,7 @@ defmodule Portfolixir.PredictionsTest do
   # test/portfolixir/journal/append_only_test.exs.
   use Portfolixir.DataCase, async: true
 
+  import Portfolixir.StoredRows, only: [raw_write: 2]
   import Portfolixir.WorldFixtures, only: [create_security!: 1, put_quote!: 3]
 
   alias Portfolixir.Actor
@@ -336,21 +337,15 @@ defmodule Portfolixir.PredictionsTest do
         assert message =~ "rate:0.02 is 2 % a year"
       end
 
-      assert_raise Postgrex.Error, ~r/predictions_benchmark_rate_cap_check/, fn ->
-        Repo.transaction(fn ->
-          Repo.query!(
-            "SELECT set_config('portfolixir.journal_actor', 'system_job:rate-cap', true)"
-          )
+      above = """
+      INSERT INTO predictions (security_id, direction, probability, benchmark_kind,
+        benchmark_rate, resolves_on, made_at, author)
+      VALUES ($1, 'outperform', 0.70, 'rate', 5,
+        (now() AT TIME ZONE 'UTC')::date + 30, now() AT TIME ZONE 'UTC', 'operator')
+      """
 
-          Repo.query!(
-            "INSERT INTO predictions (security_id, direction, probability, benchmark_kind, " <>
-              "benchmark_rate, resolves_on, made_at, author) " <>
-              "VALUES ($1, 'outperform', 0.70, 'rate', 5, " <>
-              "(now() AT TIME ZONE 'UTC')::date + 30, now() AT TIME ZONE 'UTC', 'operator')",
-            [security.id]
-          )
-        end)
-      end
+      assert {:check_violation, message} = raw_write(above, [security.id])
+      assert message =~ "predictions_benchmark_rate_cap_check"
     end
   end
 

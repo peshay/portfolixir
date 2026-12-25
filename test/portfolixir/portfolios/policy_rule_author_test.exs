@@ -5,7 +5,7 @@ defmodule Portfolixir.Portfolios.PolicyRuleAuthorTest do
   # the agent's.
   use Portfolixir.DataCase, async: true
 
-  import Portfolixir.StoredRows, only: [under_actor!: 1]
+  import Portfolixir.StoredRows, only: [raw_write: 2, under_actor!: 1]
   import Portfolixir.WorldFixtures, only: [base_world: 1, create_security!: 1, day: 1]
 
   alias Ecto.Multi
@@ -94,12 +94,6 @@ defmodule Portfolixir.Portfolios.PolicyRuleAuthorTest do
     rule
   end
 
-  # What the database says to a raw statement whose journal actor is set, so
-  # the journal guard is not what refuses it.
-  defp raw_error(sql, params) do
-    assert_raise Postgrex.Error, fn -> under_actor!(fn -> Repo.query!(sql, params) end) end
-  end
-
   setup do
     world = base_world(name: "Author Portfolio")
     security = create_security!(name: "Nordic Timber Holdings AB", ticker: "NTH")
@@ -174,25 +168,16 @@ defmodule Portfolixir.Portfolios.PolicyRuleAuthorTest do
 
     [version] = rule.versions
 
-    for value <- ["agent", nil] do
-      error =
-        raw_error("UPDATE policy_rule_versions SET author = $1 WHERE id = $2", [value, version.id])
+    set_author = &raw_write("UPDATE policy_rule_versions SET author = $1 WHERE id = $2", [&2, &1])
 
-      assert error.postgres.code == :restrict_violation
-    end
+    for value <- ["agent", nil],
+        do: assert({:restrict_violation, _message} = set_author.(version.id, value))
 
     legacy = legacy_version!(world, security, nil)
     assert legacy.author == nil
 
-    error =
-      raw_error("UPDATE policy_rule_versions SET author = 'robot' WHERE id = $1", [legacy.id])
-
-    assert error.postgres.code == :check_violation
-
-    under_actor!(fn ->
-      Repo.query!("UPDATE policy_rule_versions SET author = 'agent' WHERE id = $1", [legacy.id])
-    end)
-
+    assert {:check_violation, _message} = set_author.(legacy.id, "robot")
+    assert set_author.(legacy.id, "agent") == :written
     assert Repo.get!(PolicyRuleVersion, legacy.id).author == :agent
   end
 
@@ -306,10 +291,8 @@ defmodule Portfolixir.Portfolios.PolicyRuleAuthorTest do
     {:ok, back} = PolicyRules.rename_rule(Actor.owner_ui(), renamed, %{name: "Mine again"})
     assert back.name_author == :operator
 
-    error =
-      raw_error("UPDATE policy_rules SET name_author = 'robot' WHERE id = $1", [rule.id])
-
-    assert error.postgres.code == :check_violation
+    assert {:check_violation, _message} =
+             raw_write("UPDATE policy_rules SET name_author = 'robot' WHERE id = $1", [rule.id])
   end
 
   # User story:

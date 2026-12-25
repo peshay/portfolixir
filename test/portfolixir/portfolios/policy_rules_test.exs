@@ -4,6 +4,7 @@ defmodule Portfolixir.Portfolios.PolicyRulesTest do
   import Portfolixir.DatabaseProbe,
     only: [capture_queries: 1, entries_since: 1, journal_mark: 0]
 
+  import Portfolixir.StoredRows, only: [raw_write: 2]
   import Portfolixir.WorldFixtures, only: [base_world: 1, create_security!: 1, day: 1]
 
   alias Portfolixir.Actor
@@ -117,23 +118,12 @@ defmodule Portfolixir.Portfolios.PolicyRulesTest do
 
     assert {:error, :in_force} = PolicyRules.delete_rule(Actor.owner_ui(), rule, today: today())
 
-    # A raw update of the predicate, journal actor set so the guard trigger is
-    # not what refuses it: the immutability trigger is.
-    assert_raise Postgrex.Error, ~r/in force/, fn ->
-      Repo.transaction(fn ->
-        Repo.query!("SELECT set_config('portfolixir.journal_actor', 'owner_ui', true)")
-
-        Repo.query!("UPDATE policy_rule_versions SET threshold = 12 WHERE id = $1", [
-          version.id
-        ])
-      end)
-    end
-
-    assert_raise Postgrex.Error, ~r/in force/, fn ->
-      Repo.transaction(fn ->
-        Repo.query!("SELECT set_config('portfolixir.journal_actor', 'owner_ui', true)")
-        Repo.query!("DELETE FROM policy_rule_versions WHERE id = $1", [version.id])
-      end)
+    for sql <- [
+          "UPDATE policy_rule_versions SET threshold = 12 WHERE id = $1",
+          "DELETE FROM policy_rule_versions WHERE id = $1"
+        ] do
+      assert {:restrict_violation, message} = raw_write(sql, [version.id])
+      assert message =~ "in force", sql
     end
 
     [unchanged] = versions(rule)
@@ -148,21 +138,17 @@ defmodule Portfolixir.Portfolios.PolicyRulesTest do
        %{world: world, security: security} do
     rule = rule!(world.portfolio, weight_cap(security))
 
-    assert_raise Postgrex.Error, ~r/policy_rule_versions_no_overlap/, fn ->
-      Repo.transaction(fn ->
-        Repo.query!("SELECT set_config('portfolixir.journal_actor', 'owner_ui', true)")
+    overlapping = """
+    INSERT INTO policy_rule_versions
+      (policy_rule_id, subject_type, security_id, measure, kind, threshold, severity,
+       valid_from, inserted_at, updated_at)
+    VALUES ($1, 'security', $2, 'weight', 'cap', 12, 'warn', $3, now(), now())
+    """
 
-        Repo.query!(
-          """
-          INSERT INTO policy_rule_versions
-            (policy_rule_id, subject_type, security_id, measure, kind, threshold, severity,
-             valid_from, inserted_at, updated_at)
-          VALUES ($1, 'security', $2, 'weight', 'cap', 12, 'warn', $3, now(), now())
-          """,
-          [rule.id, security.id, Date.add(today(), 10)]
-        )
-      end)
-    end
+    assert {:exclusion_violation, message} =
+             raw_write(overlapping, [rule.id, security.id, Date.add(today(), 10)])
+
+    assert message =~ "policy_rule_versions_no_overlap"
   end
 
   # User story (ADR-0049 §4):
