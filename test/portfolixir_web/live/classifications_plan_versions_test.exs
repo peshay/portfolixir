@@ -10,8 +10,10 @@ defmodule PortfolixirWeb.ClassificationsPlanVersionsTest do
   import Portfolixir.WorldFixtures,
     only: [base_world: 0, category!: 2, put_targets!: 2, put_targets!: 3, tree!: 1, view!: 2]
 
+  import PortfolixirWeb.ClassificationPage, only: [answer: 2]
+
   import PortfolixirWeb.PageHelpers,
-    only: [attribute: 3, classes: 2, node!: 2, open: 2, text: 2, text: 3]
+    only: [attribute: 3, classes: 2, node!: 2, open: 2, text: 2]
 
   import PortfolixirWeb.PreferenceCookieHelpers, only: [german: 1]
 
@@ -88,14 +90,6 @@ defmodule PortfolixirWeb.ClassificationsPlanVersionsTest do
     view
     |> form("#soll-plan-form", %{"weights" => %{"#{category.id}" => percent}})
     |> render_submit()
-  end
-
-  # What the page's result says, as a note ("status") or as a problem
-  # ("alert"), without the × that dismisses it.
-  defp answer(view, region) do
-    view
-    |> text("#classifications-result-#{region} .data-note__body", sep: "")
-    |> String.trim_trailing(" ×")
   end
 
   # User story (2026-07-16, ADR-0027):

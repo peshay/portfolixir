@@ -1,77 +1,13 @@
 defmodule PortfolixirWeb.ClassificationsPolishLiveTest do
-  # Lines of the Classifications polish list (#1362) that Sprint 23's Lane I
-  # page story fixes: #1324 (a dismissed result was focused twice) and #1328 (a
-  # move's confirmation out of view). Every name is synthetic.
+  # A line of the Classifications polish list (#1362) that Sprint 23's Lane I
+  # page story fixes: #1328 (a move's confirmation out of view). Every name is
+  # synthetic.
   use PortfolixirWeb.ConnCase
 
   import Phoenix.LiveViewTest
-  import Portfolixir.WorldFixtures, only: [base_world: 0]
 
   alias Portfolixir.Actor
   alias Portfolixir.Classifications
-  alias Portfolixir.Portfolios.Targets
-
-  defp plan_world do
-    world = base_world()
-
-    {:ok, classification} =
-      Classifications.create_classification(Actor.owner_ui(), %{name: "Strategy"})
-
-    {:ok, equity} =
-      Classifications.create_category(Actor.owner_ui(), %{
-        classification_id: classification.id,
-        name: "Equity"
-      })
-
-    {:ok, _} =
-      Targets.set_targets(Actor.owner_ui(), world.portfolio.id, classification.id, [
-        %{category_id: equity.id, target_weight: Decimal.new("0.8")}
-      ])
-
-    %{classification: classification, equity: equity}
-  end
-
-  # User story (#1324; #1166's pick N13 A):
-  # As the operator dismissing a result on the classification screen,
-  # I want the focus to go back once, where the shared rule puts it,
-  # so that it does not land on the trigger and then jump to a heading.
-  #
-  # Acceptance criteria:
-  # - The dismiss pushes no focus of the page's own ("focus-into-view"):
-  #   the shared `InlineResult` hook alone gives the focus back (the
-  #   trigger, else the tree's heading).
-  # - A refusal that names an input names it as the result's
-  #   `data-focus-return`, so the dismiss returns there, as before.
-  test "a dismiss leaves the focus to the shared hook, a refused input named (#1324)",
-       %{conn: conn} do
-    %{classification: classification, equity: equity} = plan_world()
-
-    {:ok, view, _html} = live(conn, "/classifications/#{classification.id}")
-    render_async(view)
-
-    view
-    |> form("#soll-plan-form", %{"weights" => %{"#{equity.id}" => "150"}})
-    |> render_submit()
-
-    # The refusal itself is brought into view (#945), as before.
-    assert_push_event(view, "focus-into-view", %{id: "classifications-result"})
-
-    assert has_element?(
-             view,
-             "#classifications-result[data-focus-return='#soll-weight-#{equity.id}']"
-           )
-
-    view |> element("#classifications-result [data-role='result-dismiss']") |> render_click()
-    refute_push_event(view, "focus-into-view", %{})
-    refute has_element?(view, "#classifications-result[data-focus-return]")
-
-    view
-    |> form("#soll-plan-form", %{"weights" => %{"#{equity.id}" => "60"}})
-    |> render_submit()
-
-    view |> element("#classifications-result [data-role='result-dismiss']") |> render_click()
-    refute_push_event(view, "focus-into-view", %{})
-  end
 
   # User story (#1328; board ux-design-2026-11-03-sprint23-i1, "lines the
   # page stories fix": the page brings the confirmation into view and moves

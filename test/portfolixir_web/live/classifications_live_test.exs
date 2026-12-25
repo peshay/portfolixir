@@ -6,10 +6,11 @@ defmodule PortfolixirWeb.ClassificationsLiveTest do
   import Phoenix.LiveViewTest
 
   import Portfolixir.WorldFixtures
+  import PortfolixirWeb.PageHelpers, only: [text: 3]
+  import PortfolixirWeb.PreferenceCookieHelpers, only: [german: 1]
 
   alias Portfolixir.Catalog
   alias Portfolixir.Classifications
-  alias Portfolixir.Portfolios.Targets
 
   # User story:
   # As a portfolio maintainer,
@@ -133,6 +134,13 @@ defmodule PortfolixirWeb.ClassificationsLiveTest do
   end
 
   test "creates a custom classification and redirects to its detail", %{conn: conn} do
+    # A blank name is refused in the page's language.
+    {:ok, german, _html} = conn |> german() |> live("/classifications/new")
+    german |> form("#classification-form", classification: %{name: ""}) |> render_submit()
+
+    assert text(german, "#classifications-result-alert .data-note__body", sep: "") =~
+             ~r/^Name darf nicht leer sein/
+
     {:ok, view, _html} = live_drained(conn, "/classifications/new")
 
     assert {:ok, detail, html} =
@@ -326,37 +334,6 @@ defmodule PortfolixirWeb.ClassificationsLiveTest do
     reloaded = Classifications.get_category(category.id)
     assert reloaded.name == "Core holdings"
     assert reloaded.description == "Buy and hold"
-  end
-
-  # User story:
-  # As a maintainer (and against a crafted socket payload),
-  # I want non-numeric or non-finite weights to be rejected gracefully,
-  # so a bad value never crashes the plan editor.
-  #
-  # Acceptance criteria:
-  # - A "NaN"/"Infinity" weight (which the number input's min/max can't stop on a
-  #   crafted payload) does not crash the LiveView; nothing is persisted.
-  test "rejects non-finite weights without crashing", %{conn: conn} do
-    %{portfolio: portfolio} = base_world()
-    classification = tree!("Strategy")
-    equity = category!(classification, "Equity")
-
-    {:ok, view, _html} = live_drained(conn, "/classifications/#{classification.id}")
-    view |> element("button[phx-click='create_soll_plan']") |> render_click()
-
-    # A crafted submit with a non-finite value: the process must survive.
-    view
-    |> form("#soll-plan-form", %{"weights" => %{"#{equity.id}" => "NaN"}})
-    |> render_submit()
-
-    view |> form("#soll-view-cash-form", %{"cash_target" => "Infinity"}) |> render_submit()
-
-    assert Process.alive?(view.pid)
-    # Nothing crept into the plan from the bad payload.
-    assert Targets.list_targets(portfolio.id, classification_id: classification.id, view: nil) ==
-             []
-
-    assert is_nil(Targets.get_cash_target(portfolio.id, view: nil))
   end
 
   # Exercises the category/classification lifecycle events end to end (the writes

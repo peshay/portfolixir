@@ -24,8 +24,10 @@ defmodule PortfolixirWeb.ClassificationsViewCashTest do
       view!: 2
     ]
 
+  import PortfolixirWeb.ClassificationPage, only: [answer: 2]
+
   import PortfolixirWeb.PageHelpers,
-    only: [attribute: 3, open: 2, text: 2, text: 3, texts: 2]
+    only: [attribute: 3, open: 2, text: 2, texts: 2]
 
   import PortfolixirWeb.PreferenceCookieHelpers, only: [german: 1]
 
@@ -97,14 +99,6 @@ defmodule PortfolixirWeb.ClassificationsViewCashTest do
     do: page |> element("#soll-plan-picker-form") |> render_change(%{"soll_plan" => "#{plan.id}"})
 
   defp press(page, event), do: page |> element("button[phx-click='#{event}']") |> render_click()
-
-  # What the page's result says, as a note ("status") or as a problem
-  # ("alert"), without the × that dismisses it.
-  defp answer(page, region) do
-    page
-    |> text("#classifications-result-#{region} .data-note__body", sep: "")
-    |> String.trim_trailing(" ×")
-  end
 
   # The figure beside "Cash target of the view" in the plan's table, the two
   # parts its sum names, and the sum.

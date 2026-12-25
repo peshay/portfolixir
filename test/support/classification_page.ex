@@ -1,11 +1,16 @@
 defmodule PortfolixirWeb.ClassificationPage do
   @moduledoc """
-  Reads the tree of a classification's page (`/classifications/:id`).
+  The tree and the plan editor of a classification's page
+  (`/classifications/:id`), read and used.
   """
   import ExUnit.Assertions, only: [flunk: 1]
-  import Phoenix.LiveViewTest, only: [element: 2, render_change: 2]
+  import Phoenix.LiveViewTest, only: [element: 2, form: 2, render_change: 2, render_submit: 2]
 
-  import PortfolixirWeb.PageHelpers, only: [document: 1, text: 1, text: 2, texts: 2]
+  import Portfolixir.Assertions, only: [digits: 1]
+  import PortfolixirWeb.PageHelpers, only: [document: 1, text: 1, text: 2, text: 3, texts: 2]
+
+  alias Portfolixir.Portfolios.Targets
+  alias Portfolixir.Repo
 
   @doc """
   The figures of the row `name`, a category's or „Unsorted“'s, by the names the
@@ -41,5 +46,60 @@ defmodule PortfolixirWeb.ClassificationPage do
     page
     |> element("form[phx-change='toggle_current_only']")
     |> render_change(%{"current_only" => "false"})
+  end
+
+  @doc """
+  What the page's result says, as a note (`"status"`) or as a problem
+  (`"alert"`), without the × that dismisses it.
+  """
+  @spec answer(Phoenix.LiveViewTest.View.t(), String.t()) :: String.t()
+  def answer(page, region) do
+    page
+    |> text("#classifications-result-#{region} .data-note__body", sep: "")
+    |> String.trim_trailing(" ×")
+  end
+
+  @doc """
+  Types into the plan editor without saving. A row is `{category, percent}` or
+  `{category, security, percent}`, as `put_targets!/2` takes them; the other
+  fields keep what they hold.
+  """
+  @spec type_plan(Phoenix.LiveViewTest.View.t(), [tuple()]) :: String.t()
+  def type_plan(page, rows),
+    do: page |> form("#soll-plan-form") |> render_change(plan_fields(rows))
+
+  @doc "Presses „Save plan“ with `rows` typed, as `type_plan/2` takes them."
+  @spec save_plan(Phoenix.LiveViewTest.View.t(), [tuple()]) :: String.t()
+  def save_plan(page, rows \\ []),
+    do: page |> form("#soll-plan-form") |> render_submit(plan_fields(rows))
+
+  defp plan_fields(rows) do
+    Enum.reduce(rows, %{}, fn
+      {category, percent}, fields ->
+        put_field(fields, ["weights", "#{category.id}"], percent)
+
+      {category, security, percent}, fields ->
+        put_field(fields, ["positions", "#{category.id}", "#{security.id}"], percent)
+    end)
+  end
+
+  defp put_field(fields, path, percent),
+    do: put_in(fields, Enum.map(path, &Access.key(&1, %{})), percent)
+
+  @doc """
+  The stored plan of `world`'s portfolio in `tree`: the weight, a fraction, by
+  the category's name, a position's by `{category, security}`. `opts` name the
+  view or the plan version, as `Targets.list_targets/2` takes them.
+  """
+  @spec stored_plan(map(), map(), keyword()) :: %{(String.t() | tuple()) => String.t()}
+  def stored_plan(%{portfolio: portfolio}, tree, opts \\ []) do
+    opts = Keyword.put(opts, :classification_id, tree.id)
+    categories = Targets.list_targets(portfolio.id, opts)
+    positions = Targets.list_position_targets(portfolio.id, opts)
+
+    for row <- Repo.preload(categories ++ positions, [:category, :security]), into: %{} do
+      name = if row.security, do: {row.category.name, row.security.name}, else: row.category.name
+      {name, digits(row.target_weight)}
+    end
   end
 end

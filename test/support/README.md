@@ -30,6 +30,7 @@ A test `use`s a case and imports the functions it needs with `only:`.
 | `put_preference_cookie/3`, `cookie_pair/2`, `remembered/2` | `PortfolixirWeb.PreferenceCookieHelpers` | A remembered choice (view, period, language) sent, and the one a response stores. |
 | `browser_request/1,2` | `PortfolixirWeb.PreferenceCookieHelpers` | A request as a plug of the browser pipeline gets it, with its cookies, headers and session. |
 | `tree_row/2`, `tree_row_node/2`, `show_all/1` | `PortfolixirWeb.ClassificationPage` | The figures of a category's row in a classification's tree, the row itself; the members without holdings shown, too. |
+| `type_plan/2`, `save_plan/1,2`, `stored_plan/2,3`, `answer/2` | `PortfolixirWeb.ClassificationPage` | Target weights typed into the plan editor or saved with it, the stored plan by the categories' names, and what the page answers. |
 | `pick_period/2`, `pin_widget_period/3`, `active_period/1` | `PortfolixirWeb.PeriodMenuHelpers` | The period picked in the page's control bar or for one widget. |
 | `open_period_menu/1`, `open_pin_menu/2`, `open_period_dialog/2`, `save_period/2` | `PortfolixirWeb.PeriodMenuHelpers` | The period menu opened from the bar or for one widget, and an own period made or changed in its dialog. |
 | `open_editing/2`, `press/2`, `stored/1`, `journal_count/0` | `PortfolixirWeb.DashboardEditHelpers` | A stored dashboard in its edit mode, a control of it pressed, and what is stored and journaled after. |
