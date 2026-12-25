@@ -283,6 +283,11 @@ defmodule PortfolixirWeb.PredictionsLiveTest do
                "Underperforms Synthetic Industrial Index by #{Format.date(day(-10))} " <>
                "55 % missed +7.00 pp"
 
+    assert text(view, "#prediction-list-phone-rows li[data-prediction-id='#{w.miss_index.id}']") ==
+             "Synthetic Gearworks AG Underperforms Synthetic Industrial Index by " <>
+               "#{Format.date(day(-10))} · 55 % #{Format.date(day(-98))} · " <>
+               "Agent · model-alpha-3 +7.00 pp missed"
+
     assert has_element?(
              view,
              "#{row(w.miss_index)} a[href='/securities/#{w.gear.id}?tab=predictions']"
@@ -342,19 +347,14 @@ defmodule PortfolixirWeb.PredictionsLiveTest do
   # I want the report and the list to read as they do without it,
   # so that the mode hides amounts, not the scores of my predictions: a
   # probability, a score, its error and an excess are ratios.
-  test "the report and the list keep their ratios in the privacy mode", %{conn: conn} do
-    %{hit_a2: hit} = world()
+  test "the report and the list read in the privacy mode as without it", %{conn: conn} do
+    world()
+    {:ok, plain, _html} = live(conn, "/predictions")
 
-    {:ok, view, _html} =
+    {:ok, private, _html} =
       conn |> put_preference_cookie("portfolixir_privacy", "on") |> live("/predictions")
 
-    # The test process rendered the first page in the mode; the expected
-    # figures are formatted outside it.
-    PortfolixirWeb.PrivacyMode.put(false)
-
-    assert_cards(view, api_data(@calibration))
-    assert text(view, row(hit)) =~ "70 % hit +10.00 pp"
-    assert text(view, "#prediction-list-phone-rows li[data-prediction-id='#{hit.id}']") =~ "70 %"
-    refute view |> element("main") |> render() =~ "pf-mask"
+    assert has_element?(private, "#privacy-mode[data-privacy-mode='on']")
+    assert text(private, "main") == text(plain, "main")
   end
 end
