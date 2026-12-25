@@ -93,6 +93,55 @@ defmodule PortfolixirWeb.ApiV1DecimalStringsTest do
   end
 
   # Acceptance criteria:
+  # - The amounts no common ending names (a security's face value, a tax
+  #   year's allowances, an allowance order's amount, a tax statement's pots)
+  #   are refused as a JSON number the same way, and nothing is stored.
+  # - The same write with every amount as a string is taken as it was sent.
+  test "a face value and every tax amount sent as a JSON number is refused", context do
+    writes = [
+      {:patch, "/api/v1/securities/#{context.security.id}", "security", %{}, ~w(face_value)},
+      {:put, "/api/v1/tax/parameters", "parameters",
+       %{
+         "jurisdiction" => "DE",
+         "tax_year" => 2031,
+         "capital_gains_tax_rate" => "0.25",
+         "solidarity_surcharge_rate" => "0.055"
+       }, ~w(saver_allowance_single saver_allowance_joint)},
+      {:put, "/api/v1/tax/allowance_orders", "allowance_order",
+       %{"holder" => "Owner", "institution" => "Example Bank", "tax_year" => 2025},
+       ~w(amount_granted)},
+      {:post, "/api/v1/tax/statement_snapshots", "statement_snapshot",
+       %{
+         "holder" => "Owner",
+         "institution" => "Example Bank",
+         "tax_year" => 2025,
+         "as_of" => "2025-12-31"
+       }, ~w(taxable_income allowance_granted allowance_used loss_pot_equities loss_pot_other
+          loss_carryforward_prior_years withholding_tax_pot withholding_tax_credited)}
+    ]
+
+    stored = fingerprint()
+
+    answers =
+      for {method, path, wrapper, record, fields} <- writes, field <- fields do
+        amounts = fields |> Map.new(&{&1, "2500.5"}) |> Map.put(field, 2500.5)
+        conn = api_request(method, path, %{wrapper => Map.merge(record, amounts)})
+        {field, conn.status, Jason.decode!(conn.resp_body)}
+      end
+
+    refused = &{&1, 422, %{"errors" => %{&1 => ["must be a decimal string"]}}}
+    assert answers == for({_, _, _, _, fields} <- writes, field <- fields, do: refused.(field))
+    assert fingerprint() == stored
+
+    for {method, path, wrapper, record, fields} <- writes do
+      amounts = Map.new(fields, &{&1, "2500.5"})
+      conn = api_request(method, path, %{wrapper => Map.merge(record, amounts)})
+      assert conn.status in [200, 201], "#{path}: #{conn.resp_body}"
+      assert Map.take(Jason.decode!(conn.resp_body)["data"], fields) == amounts
+    end
+  end
+
+  # Acceptance criteria:
   # - 18 significant digits, more than a binary float holds, sent as a string
   #   are answered and stored as they were sent.
   test "a string past a float's precision is stored exactly", %{buy: buy} do
