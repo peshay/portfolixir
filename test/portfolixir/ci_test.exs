@@ -27,7 +27,7 @@ defmodule Portfolixir.CITest do
     {"advisories", "mix deps.audit"},
     {"advisories", "npm audit --audit-level=high --prefix mcp-server"},
     {"advisories", "npm audit --audit-level=high --prefix test/browser"},
-    {"browser", "mix test test/browser --only browser --partitions 2"},
+    {"browser", "mix test test/browser --only browser --partitions 3"},
     {"migration-roundtrip",
      "MIX_ENV=test mix ecto.migrate\nMIX_ENV=test mix ecto.rollback\nMIX_ENV=test mix ecto.migrate"},
     {"migration-roundtrip", "MIX_ENV=test mix test --only seeded_upgrade"},
@@ -48,7 +48,7 @@ defmodule Portfolixir.CITest do
       "advisories" => @after_pre_commit,
       "browser" =>
         Map.merge(@after_pre_commit, %{
-          "strategy" => %{"fail-fast" => false, "matrix" => %{"part" => [1, 2]}},
+          "strategy" => %{"fail-fast" => false, "matrix" => %{"part" => [1, 2, 3]}},
           "env" => %{"MIX_TEST_PARTITION" => "${{ matrix.part }}"}
         }),
       "docs-site" =>
