@@ -1,114 +1,260 @@
 defmodule PortfolixirWeb.SnapshotsLiveTest do
-  use PortfolixirWeb.ConnCase
+  # Wealth's tab „Snapshots“: the comparison against a frozen state, the list
+  # that picks and deletes, the form that freezes, and the page's address. The
+  # comparison's own states are dashboard/widgets/snapshot_comparison_test, its
+  # figures test/portfolixir/portfolios/snapshot_comparison_test; that a form
+  # opened by a link stops below the sticky top bar is
+  # test/browser/widget_links_arrive_test. Every name and figure is synthetic.
+  use PortfolixirWeb.ConnCase, async: true
 
   import Phoenix.LiveViewTest
 
-  alias Portfolixir.Actor
-  alias Portfolixir.Ledger
-  alias Portfolixir.Portfolios.Snapshots
-  alias Portfolixir.WorldFixtures
+  import Portfolixir.WorldFixtures,
+    only: [
+      base_world: 0,
+      buy!: 3,
+      create_security!: 1,
+      day: 1,
+      deposit!: 3,
+      put_quotes!: 2,
+      view!: 2
+    ]
 
-  # User story (Andi, 2026-07-16, ADR-0027):
-  # As a local portfolio maintainer restructuring my strategy,
-  # I want a Wealth tab where I freeze the current state as a named snapshot
-  # and later see, as numbers and as a chart, whether keeping those holdings
-  # would have beaten my real performance since,
-  # so that the "was the restructuring worth it?" answer lives in the app.
+  import PortfolixirWeb.PageHelpers,
+    only: [attribute: 3, document: 1, lines: 2, node!: 2, text: 2, text: 3, texts: 2]
+
+  import PortfolixirWeb.PreferenceCookieHelpers, only: [german: 1]
+
+  alias Portfolixir.Actor
+  alias Portfolixir.Portfolios.Snapshots
+
+  @comparison "[data-role='snapshot-comparison'] "
+  @row "[data-role='snapshot-row']"
+  @alert "#snapshots-action-result-alert[role='alert']"
+
+  defp snapshot!(name, as_of, view_id \\ nil) do
+    {:ok, snapshot} =
+      Snapshots.create_snapshot(Actor.owner_ui(), %{name: name, as_of: as_of, view_id: view_id})
+
+    snapshot
+  end
+
+  defp compared(view), do: text(view, @comparison <> "h2", sep: "")
+
+  defp disclosure_open?(view),
+    do: view |> node!("details.snapshot-create") |> Floki.attribute("open") != []
+
+  # Opens the row's menu and presses its one entry.
+  defp delete_from_menu(view, snapshot) do
+    view |> element("#snapshot-kebab-#{snapshot.id}") |> render_click()
+    view |> element("[role='menu'] button[phx-click='delete_snapshot']") |> render_click()
+  end
+
+  # User story (ADR-0027; #671, #708, #796, #1321):
+  # As a local portfolio maintainer who restructured the depot,
+  # I want the Snapshots tab to open on the comparison with the newest frozen
+  # state: what is held now, what holding would have made, what the trades cost,
+  # on a stated basis and with what is left out named,
+  # so that "was the restructuring worth it?" is answered without a click.
   #
   # Acceptance criteria:
-  # - The Snapshots tab lists snapshots and creates one (name, scope, as-of).
-  # - Selecting a snapshot shows the comparison: as-of value, frozen value
-  #   today, snapshot price return, real TTWROR since — plus the basis
-  #   (gross, price-return only) as microcopy (UX-DR11).
-  # - The chart's data is also reachable as a table (UX-DR10).
-  # - Unvalued securities are surfaced as a gap notice, never silently.
-  # - Deleting a snapshot removes it from the list.
+  # - The comparison stands above the list. It shows the real return, the
+  #   frozen one with its values then and today, and, where trades cost
+  #   something, the return before those costs, the costs and whether they are
+  #   earned back, together (ADR-0027 amendment of 2026-08-15 §4).
+  # - The cost definition and the limitation sit behind the heading's ⓘ, the
+  #   page's explanation behind the list's; the basis is a line under the chart.
+  # - The positions left out are the one note.
+  # - The chart's data is also a table of weekly rows behind a disclosure that
+  #   says what it is for (UX-DR10).
+  # - A returned amount has a text space before its currency.
+  test "the page opens on the whole comparison, in the operator's language", %{conn: conn} do
+    # Five shares at 110 on the snapshot's day, and two positions without a
+    # quote, 60 in all. Five days later one more share for 110 and a fee of
+    # 40; five days after that a close of 120.
+    #   frozen: 5 x 120 / (5 x 110) - 1 = +9.1 %
+    #   real, before the fee: 780 / 720 - 1 = +8.3 %
+    #   real: 720 / 760 x 780 / 720 - 1 = +2.6 %
+    world = base_world()
+    stock = create_security!(name: "EUR Stock", ticker: nil)
+    deposit!(world, "610", day(-60))
+    buy!(world, stock, quantity: "5", price: "110", date: day(-60))
 
-  defp seeded_world do
-    world = WorldFixtures.base_world(name: "Snap", currency: "EUR")
-    sec = WorldFixtures.create_security!(name: "EUR Stock", ticker: "EURS", currency: "EUR")
+    for name <- ["Unquoted Alpha", "Unquoted Beta"] do
+      unquoted = create_security!(name: name, ticker: nil)
+      buy!(world, unquoted, quantity: "3", price: "10", date: day(-50))
+    end
 
-    WorldFixtures.deposit!(world, "10000", ~D[2026-01-02], [])
-    WorldFixtures.buy!(world, sec, quantity: "5", price: "100", date: ~D[2026-01-05])
-    WorldFixtures.put_quote!(sec, ~D[2026-02-14], "110")
-    WorldFixtures.put_quote!(sec, ~D[2026-03-10], "120")
+    put_quotes!(stock, [{day(-60), "110"}, {day(-10), "120"}])
+    snapshot!("Before restructuring", day(-20))
+    deposit!(world, "150", day(-15))
+    buy!(world, stock, quantity: "1", price: "110", date: day(-15), fees: "40")
 
-    Map.put(world, :security, sec)
+    [iso, dotted] = for format <- ["%Y-%m-%d", "%d.%m.%Y"], do: &Calendar.strftime(&1, format)
+    {then, damals} = {iso.(day(-20)), dotted.(day(-20))}
+
+    page = [
+      {@comparison <> "header h2", "Comparison against “Before restructuring”",
+       "Vergleich gegen „Before restructuring“"},
+      {@comparison <> "[data-role='comparison-scope']", "Everything · #{then}",
+       "Alles · #{damals}"},
+      {@comparison <> "[data-role='kpi-real']",
+       "Real (TTWROR since the as-of date) +2.6% net, all costs included",
+       "Real (TTWROR seit Stichtag) +2,6% netto, alle Kosten enthalten"},
+      {@comparison <> "[data-role='kpi-frozen']",
+       "Frozen (hold) +9.1% Buy-and-hold of the holdings frozen on #{then}: 550.00 → 600.00 EUR",
+       "Eingefroren (Halten) +9,1% Buy-and-hold der am #{damals} eingefrorenen Bestände: 550,00 → 600,00 EUR"},
+      {@comparison <> "#comparison-costs > .stat:first-child",
+       "Real before transaction costs +8.3% fees and taxes on trades excluded",
+       "Real vor Transaktionskosten +8,3% Gebühren und Steuern auf Handelsgeschäfte ausgenommen"},
+      {@comparison <> "#comparison-costs > .stat:last-child",
+       "Transaction costs 40.00 EUR Earned back? Behind even before costs",
+       "Transaktionskosten 40,00 EUR Wieder eingespielt? Auch vor Kosten zurück"},
+      {@comparison <> ".comparison-notes > .data-note--clamped .data-note__text",
+       "Not included: 2 positions with no usable quote or exchange rate at the as-of date — Unquoted Alpha, Unquoted Beta",
+       "Nicht enthalten: 2 Positionen ohne verwendbaren Kurs oder Wechselkurs zum Stichtag — Unquoted Alpha, Unquoted Beta"},
+      {@comparison <> "[data-role='comparison-legend']", "Frozen (buy-and-hold) Real (TTWROR)",
+       "Eingefroren (Buy-and-hold) Echt (TTWROR)"},
+      {@comparison <> "[data-role='comparison-basis']",
+       "since #{then} · in EUR · gross, price development only",
+       "seit #{damals} · in EUR · brutto, nur Kursentwicklung"},
+      {@comparison <> "[data-role='comparison-disclosure'] > summary.disclosure-summary",
+       "Data as table", "Daten als Tabelle"},
+      {@comparison <> "[data-role='disclosure-purpose']",
+       "Both series as weekly rows — the chart data without the chart.",
+       "Beide Reihen als Wochenzeilen — die Chartdaten ohne den Chart."},
+      {"[data-role='snapshots-info'] > [role='tooltip']",
+       "A snapshot freezes the holdings held on a date — as a marker on the ledger, copying nothing. A later comparison shows whether keeping them would have beaten the real performance.",
+       "Ein Snapshot friert die Bestände eines Stichtags ein — als Marker im Ledger, ohne etwas zu kopieren. Ein späterer Vergleich zeigt, ob Halten die reale Performance geschlagen hätte."},
+      {"details.snapshot-create > summary.disclosure-summary", "New snapshot", "Neuer Snapshot"}
+    ]
+
+    {:ok, view, _html} = live(conn, "/snapshots")
+    {:ok, view_de, _html} = live(german(conn), "/snapshots")
+
+    for {selector, english, german} <- page do
+      assert {selector, text(view, selector, sep: "")} == {selector, english}
+      assert {selector, text(view_de, selector, sep: "")} == {selector, german}
+    end
+
+    info = @comparison <> ".section-title > [data-role='section-info'] > [role='tooltip']"
+
+    assert lines(view, info) == [
+             "Transaction costs = fees and taxes booked on trades since then; standalone fees, taxes and dividend withholding stay inside the return on both sides",
+             "The comparison is gross and price development only — dividends are not yet included."
+           ]
+
+    assert lines(view_de, info) == [
+             "Transaktionskosten = seitdem auf Handelsgeschäften gebuchte Gebühren und Steuern; eigenständige Gebühren, Steuern und Quellensteuer auf Dividenden bleiben auf beiden Seiten in der Rendite",
+             "Der Vergleich ist brutto und nur Kursentwicklung — Dividenden sind noch nicht enthalten."
+           ]
+
+    assert has_element?(view, @comparison <> "figure svg[role='img'] .quote-line")
+
+    # Every seventh day from the snapshot's on, and today.
+    assert texts(view, @comparison <> "[data-role='comparison-table'] tbody tr") == [
+             "#{then} 550.00 0.0% 0.0%",
+             "#{iso.(day(-13))} 550.00 0.0% -5.3%",
+             "#{iso.(day(-6))} 600.00 +9.1% +2.6%",
+             "#{iso.(day(0))} 600.00 +9.1% +2.6%"
+           ]
+
+    assert view
+           |> document()
+           |> Floki.find("[data-role='snapshot-comparison'], [data-role='snapshot-list']")
+           |> Floki.attribute("data-role") == ["snapshot-comparison", "snapshot-list"]
   end
 
-  test "creates a snapshot from the form and lists it", %{conn: conn} do
-    seeded_world()
+  # User story (#796):
+  # As a local portfolio maintainer with several frozen states,
+  # I want the newest compared at once and any other a click away,
+  # so that each comparison has an address of its own.
+  #
+  # Acceptance criteria:
+  # - The list names each snapshot's scope and day, newest first, and marks the
+  #   one compared, and it alone.
+  # - A row's name leads to that snapshot's address and swaps the comparison;
+  #   opening the address opens that comparison.
+  test "the list opens on the newest snapshot, and a row's name compares another", %{conn: conn} do
+    base_world()
+    stocks = view!("Stocks", :all)
+    older = snapshot!("Year start", day(-40), stocks.id)
+    snapshot!("Before restructuring", day(-20))
 
     {:ok, view, _html} = live(conn, "/snapshots")
 
-    view
-    |> form("#snapshot-create-form", %{
-      "snapshot" => %{"name" => "Before restructuring", "as_of" => "2026-02-15", "view_id" => ""}
-    })
-    |> render_submit()
+    assert compared(view) == "Comparison against “Before restructuring”"
 
-    assert render(view) =~ "Before restructuring"
-    assert [snapshot] = Snapshots.list_snapshots()
-    assert snapshot.name == "Before restructuring"
-    assert snapshot.as_of == ~D[2026-02-15]
-    assert snapshot.view_id == nil
+    assert texts(view, @row) == [
+             "Before restructuring In comparison Everything #{day(-20)}",
+             "Year start #{stocks.name} #{day(-40)}"
+           ]
+
+    assert text(view, @row <> ".is-selected") =~ "Before restructuring In comparison"
+
+    view |> element("a[data-role='snapshot-select']", "Year start") |> render_click()
+    assert_patch(view, "/snapshots?snapshot=#{older.id}")
+
+    {:ok, opened, _html} = live(conn, "/snapshots?snapshot=#{older.id}")
+
+    for page <- [view, opened] do
+      assert compared(page) == "Comparison against “Year start”"
+      assert text(page, @comparison <> "[data-role='comparison-scope']") =~ stocks.name
+      assert text(page, @row <> ".is-selected") =~ "Year start In comparison"
+    end
   end
 
-  test "selecting a snapshot renders the comparison with basis and table", %{conn: conn} do
-    seeded_world()
+  # User story (ADR-0027, #796, #836):
+  # As a local portfolio maintainer clearing out old markers,
+  # I want a snapshot's deletion in its row's menu, behind a question,
+  # so that no row carries a button that deletes at a slip.
+  #
+  # Acceptance criteria:
+  # - The row's button says whether its menu is open: `aria-expanded` is
+  #   "false" or "true", never absent or without a value.
+  # - "Delete" is in that menu alone and asks first.
+  # - Deleting another snapshot leaves the comparison picked on screen; deleting
+  #   the one compared falls back to the newest; without one there is no
+  #   comparison.
+  test "a snapshot is deleted from its row's menu", %{conn: conn} do
+    base_world()
+    chosen = snapshot!("Year start", day(-60))
+    other = snapshot!("Spring", day(-40))
+    newest = snapshot!("Before restructuring", day(-20))
 
-    {:ok, _snapshot} =
-      Snapshots.create_snapshot(Actor.owner_ui(), %{
-        name: "Before restructuring",
-        as_of: ~D[2026-02-15]
-      })
+    {:ok, view, _html} = live(conn, "/snapshots?snapshot=#{chosen.id}")
 
-    {:ok, view, _html} = live(conn, "/snapshots")
+    kebab = "#snapshot-kebab-#{other.id}"
+    assert attribute(view, kebab, "aria-expanded") == "false"
+    assert texts(view, "[role='menu'], button[phx-click='delete_snapshot']") == []
 
-    html =
-      view
-      |> element("[data-role=snapshot-row] a[data-role=snapshot-select]")
-      |> render_click()
+    view |> element(kebab) |> render_click()
+    assert attribute(view, kebab, "aria-expanded") == "true"
+    assert text(view, "[role='menu']") == "Delete"
 
-    # KPI values: frozen 5 × 110 = 550 at as-of; 5 × 120 = 600 today.
-    assert html =~ "550.00"
-    assert html =~ "600.00"
+    assert attribute(view, "[role='menu'] button", "data-confirm") ==
+             "Delete this snapshot marker? No transactions are affected."
 
-    # Self-describing basis (UX-DR11) and chart-as-table (UX-DR10).
-    assert html =~ "gross"
-    assert has_element?(view, "[data-role=comparison-table]")
-    assert has_element?(view, "svg[role=img]")
-  end
+    delete_from_menu(view, other)
+    assert Enum.map(Snapshots.list_snapshots(), & &1.name) == [newest.name, chosen.name]
+    assert compared(view) == "Comparison against “Year start”"
 
-  test "deletes a snapshot", %{conn: conn} do
-    seeded_world()
+    delete_from_menu(view, chosen)
+    assert_patch(view, "/snapshots")
+    assert compared(view) == "Comparison against “Before restructuring”"
 
-    {:ok, snapshot} =
-      Snapshots.create_snapshot(Actor.owner_ui(), %{name: "Old marker", as_of: ~D[2026-02-15]})
-
-    {:ok, view, _html} = live(conn, "/snapshots")
-
-    view
-    |> element("button.row-actions__kebab[phx-value-id='#{snapshot.id}']")
-    |> render_click()
-
-    view
-    |> element("[role=menu] button[phx-click=delete_snapshot][phx-value-id='#{snapshot.id}']")
-    |> render_click()
-
-    refute render(view) =~ "Old marker"
+    delete_from_menu(view, newest)
     assert Snapshots.list_snapshots() == []
+    assert texts(view, Enum.join([@row, @comparison], ", ")) == []
   end
 
-  # Review finding: deleting a snapshot that vanished in another tab (or via
-  # API/MCP) crashed the LiveView through a {:ok, _} match on :not_found.
-  # An id that is no number selects and deletes nothing.
-  test "deleting an already-deleted snapshot does not crash", %{conn: conn} do
-    seeded_world()
-
-    {:ok, snapshot} =
-      Snapshots.create_snapshot(Actor.owner_ui(), %{name: "Racy", as_of: ~D[2026-02-15]})
-
+  # Acceptance criteria (ADR-0027):
+  # - Deleting a snapshot already gone, by another tab, the API or the agent,
+  #   takes its row away without an error.
+  # - An id that is no number selects and deletes nothing.
+  test "deleting a snapshot already deleted elsewhere takes its row away", %{conn: conn} do
+    base_world()
+    snapshot = snapshot!("Racy", day(-20))
     {:ok, view, _html} = live(conn, "/snapshots")
 
     for event <- ["select_snapshot", "delete_snapshot"] do
@@ -117,529 +263,175 @@ defmodule PortfolixirWeb.SnapshotsLiveTest do
     end
 
     {:ok, _} = Snapshots.delete_snapshot(Actor.owner_ui(), snapshot.id)
+    delete_from_menu(view, snapshot)
 
-    view
-    |> element("button.row-actions__kebab[phx-value-id='#{snapshot.id}']")
-    |> render_click()
-
-    html =
-      view
-      |> element("[role=menu] button[phx-click=delete_snapshot][phx-value-id='#{snapshot.id}']")
-      |> render_click()
-
-    refute html =~ "Racy"
-    assert Snapshots.list_snapshots() == []
+    assert texts(view, @row) == []
+    assert text(view, @alert) == ""
   end
 
-  # Steve UAT finding: a failed create (duplicate name) used to collapse the
-  # details and swallow the error — the form now stays open with an associated
-  # error message.
-  test "a duplicate snapshot name keeps the form open with a visible error", %{conn: conn} do
-    seeded_world()
-
-    {:ok, _} =
-      Snapshots.create_snapshot(Actor.owner_ui(), %{name: "Twice", as_of: ~D[2026-02-15]})
-
+  # Acceptance criteria (ADR-0027; #1366):
+  # - Picking a snapshot that is gone, and an address that names none, say so
+  #   in the page's alert region; the page stays, without a comparison.
+  # - The note's × closes it.
+  test "a snapshot deleted elsewhere cannot be compared, and the page says so", %{conn: conn} do
+    base_world()
+    snapshot = snapshot!("Fleeting", day(-20))
     {:ok, view, _html} = live(conn, "/snapshots")
+    {:ok, _} = Snapshots.delete_snapshot(Actor.owner_ui(), snapshot.id)
 
-    html =
-      view
-      |> form("#snapshot-create-form", %{
-        "snapshot" => %{"name" => "Twice", "as_of" => "2026-03-01", "view_id" => ""}
-      })
-      |> render_submit()
+    view |> element("a[data-role='snapshot-select']", "Fleeting") |> render_click()
+    {:ok, opened, _html} = live(conn, "/snapshots?snapshot=#{snapshot.id}")
 
-    assert html =~ ~s(id="snapshot-form-error")
-    assert html =~ "has already been taken"
-    assert has_element?(view, "details.snapshot-create[open]")
-    assert has_element?(view, "input[name='snapshot[name]'][aria-invalid='true']")
-  end
+    for page <- [view, opened] do
+      assert text(page, @alert) =~ "Could not load the comparison"
+      assert texts(page, @comparison) == []
 
-  # User story (Sprint 42 closing act, lens 2 F3):
-  # As the operator whose new snapshot is refused,
-  # I want the form to keep what I typed beside the error,
-  # so that I correct the one field instead of typing all of it again.
-  #
-  # Acceptance criteria:
-  # - A save from `?form=new` with a date in the future is refused with
-  #   its error, and the name, the date and the scope render as posted.
-  # - A duplicate name keeps them as well.
-  test "a refused save keeps the name, the date and the scope as typed", %{conn: conn} do
-    seeded_world()
-    {:ok, stocks} = Portfolixir.Buckets.create_view(Actor.owner_ui(), %{name: "Stocks"})
-
-    # A name is unique within its scope.
-    {:ok, _} =
-      Snapshots.create_snapshot(Actor.owner_ui(), %{
-        name: "Twice",
-        as_of: ~D[2026-02-15],
-        view_id: stocks.id
-      })
-
-    {:ok, view, _html} = live(conn, "/snapshots?form=new")
-
-    for {name, as_of} <- [{"Probe A", "2099-01-01"}, {"Twice", "2026-03-01"}] do
-      view
-      |> form("#snapshot-create-form", %{
-        "snapshot" => %{"name" => name, "as_of" => as_of, "view_id" => "#{stocks.id}"}
-      })
-      |> render_submit()
-
-      assert has_element?(view, "#snapshot-form-error"), name
-      assert has_element?(view, ~s(#snapshot-create-name[value="#{name}"])), name
-      assert has_element?(view, ~s(input[name="snapshot[as_of]"][value="#{as_of}"])), name
-
-      assert has_element?(
-               view,
-               ~s(select[name="snapshot[view_id]"] option[value="#{stocks.id}"][selected])
-             ),
-             name
+      page |> element("[data-role='result-dismiss']") |> render_click()
+      refute has_element?(page, "[data-role='result-dismiss']")
+      assert has_element?(page, "#snapshot-create-form")
     end
   end
 
-  test "shows the empty state until accounts exist", %{conn: conn} do
+  # User story (ADR-0027; Sprint 42, ADR-0062's amendment of 2026-12-17):
+  # As a local portfolio maintainer about to restructure,
+  # I want to freeze the state under a name and see it compared,
+  # so that the form's visit ends with the save.
+  #
+  # Acceptance criteria:
+  # - A save stores the name, the day and the scope, lists the new snapshot and
+  #   compares it at its address; the form is closed.
+  # - A save from `/snapshots?form=new` replaces that address in the history, so
+  #   back does not reopen the empty form; one from the form opened by hand
+  #   leaves the comparison it came from a step back.
+  test "a save stores the snapshot, compares it and closes the form", %{conn: conn} do
+    base_world()
+    stocks = view!("Stocks", :all)
+
+    # The address the form stands on, what is typed, and how the save writes
+    # the history. The first is the page's first snapshot.
+    for {address, name, as_of, view_id, kind} <- [
+          {"/snapshots?form=new", "Nach dem Umbau", day(0), nil, :replace},
+          {"/snapshots", "Vor dem Umbau", day(-10), stocks.id, :push}
+        ] do
+      {:ok, view, _html} = live(conn, address)
+
+      view
+      |> form("#snapshot-create-form",
+        snapshot: %{name: name, as_of: Date.to_iso8601(as_of), view_id: view_id || ""}
+      )
+      |> render_submit()
+
+      assert %{id: id, as_of: ^as_of, view_id: ^view_id} =
+               Enum.find(Snapshots.list_snapshots(), &(&1.name == name))
+
+      assert patch_kind(view, "/snapshots?snapshot=#{id}") == kind, address
+      assert compared(view) == "Comparison against “#{name}”"
+      assert text(view, @row <> ".is-selected") =~ name
+      refute disclosure_open?(view), address
+    end
+  end
+
+  # How a patch writes the history: `assert_patch/2` matches the client
+  # proxy's message on its address alone, and that message carries the
+  # patch's `kind` too (`:replace` for `push_patch(..., replace: true)`,
+  # `:push` otherwise), as the browser's LiveView client receives it.
+  defp patch_kind(view, to) do
+    %{proxy: {ref, topic, _}} = view
+    assert_receive {^ref, {:patch, ^topic, %{to: ^to, kind: kind}}}
+    kind
+  end
+
+  # User story (ADR-0027; Sprint 42 closing act, lens 2 F3):
+  # As the operator whose new snapshot is refused,
+  # I want the form to stay open with what I typed beside the error,
+  # so that I correct the one field instead of typing all of it again.
+  #
+  # Acceptance criteria:
+  # - The error is an alert that names the field; that field, and it alone, is
+  #   marked invalid and points at the error.
+  # - The name, the day and the scope stand as typed; nothing is stored.
+  test "a refused save keeps the form open, the error beside what was typed", %{conn: conn} do
+    base_world()
+    stocks = view!("Stocks", :all)
+    # A name is unique within its scope.
+    snapshot!("Twice", day(-20), stocks.id)
+
+    for {name, as_of, field, error} <- [
+          {"Twice", "2026-03-01", "name", "name has already been taken"},
+          {"Probe A", "2099-01-01", "as_of", "as_of must not lie in the future"}
+        ] do
+      {:ok, view, _html} = live(conn, "/snapshots")
+      refute disclosure_open?(view)
+
+      view
+      |> form("#snapshot-create-form",
+        snapshot: %{name: name, as_of: as_of, view_id: stocks.id}
+      )
+      |> render_submit()
+
+      assert disclosure_open?(view), field
+      assert text(view, "#snapshot-form-error[role='alert']") == error
+
+      invalid = "#snapshot-create-form [aria-invalid='true']"
+      assert attribute(view, invalid, "name") == "snapshot[#{field}]"
+      assert attribute(view, invalid, "aria-describedby") == "snapshot-form-error"
+
+      assert attribute(view, "[name='snapshot[name]']", "value") == name
+      assert attribute(view, "[name='snapshot[as_of]']", "value") == as_of
+      assert text(view, "[name='snapshot[view_id]'] option[selected]") == stocks.name
+      assert [_twice] = Snapshots.list_snapshots()
+    end
+  end
+
+  test "without an account the page says what a snapshot needs", %{conn: conn} do
     {:ok, _view, html} = live(conn, "/snapshots")
     assert html =~ "Snapshots need a depot with a cash account."
   end
 
-  test "selecting a vanished snapshot flashes an error instead of crashing", %{conn: conn} do
-    seeded_world()
-
-    {:ok, snapshot} =
-      Snapshots.create_snapshot(Actor.owner_ui(), %{name: "Fleeting", as_of: ~D[2026-02-15]})
-
-    {:ok, view, _html} = live(conn, "/snapshots")
-    {:ok, _} = Snapshots.delete_snapshot(Actor.owner_ui(), snapshot.id)
-
-    html = render_click(view, "select_snapshot", %{"id" => "#{snapshot.id}"})
-    assert html =~ "Could not load the comparison"
-
-    # The canonical inline-result alert region (design-critic fix round),
-    # not the legacy .alert-error paragraph.
-    assert has_element?(
-             view,
-             "#snapshots-action-result-alert[role=alert]",
-             "Could not load the comparison"
-           )
-
-    # An address that names no snapshot says the same; the note's × (#1366,
-    # R-157) closes it and the page stays.
-    {:ok, view, _html} = live(conn, "/snapshots?snapshot=#{snapshot.id}")
-    dismiss = "#snapshots-action-result-alert [data-role='result-dismiss']"
-    view |> element(dismiss) |> render_click()
-    refute has_element?(view, dismiss)
-    assert has_element?(view, "#snapshot-create-form")
-  end
-
-  test "a view-scoped snapshot lists its view name; deleting another snapshot keeps the comparison",
-       %{conn: conn} do
-    seeded_world()
-    {:ok, view_record} = Portfolixir.Buckets.create_view(Actor.owner_ui(), %{name: "Stocks"})
-
-    {:ok, scoped} =
-      Snapshots.create_snapshot(Actor.owner_ui(), %{
-        name: "Scoped",
-        as_of: ~D[2026-02-15],
-        view_id: view_record.id
-      })
-
-    {:ok, other} =
-      Snapshots.create_snapshot(Actor.owner_ui(), %{name: "Other", as_of: ~D[2026-02-15]})
-
-    {:ok, view, html} = live(conn, "/snapshots")
-    assert html =~ "Stocks"
-
-    render_click(view, "select_snapshot", %{"id" => "#{scoped.id}"})
-    html = render_click(view, "delete_snapshot", %{"id" => "#{other.id}"})
-
-    # The unrelated delete leaves the selected comparison on screen.
-    assert has_element?(view, "[data-role=snapshot-comparison]")
-    refute html =~ "Other"
-  end
-
-  # User story (#671, EXPERIENCE.md → Component Patterns → Snapshots
-  # comparison; DESIGN.md → data-note, disclosure, value-slot):
-  # As a local portfolio maintainer reading the counterfactual comparison,
-  # I want the snapshots surface to follow the design language — the
-  # comparison primary, findings as data notes, the chart's table behind the
-  # one quiet disclosure, and absent values quiet —
-  # so that the surface conforms to the spec instead of its own idiom.
+  # User story (Sprint 42 L1; ADR-0062's amendment of 2026-12-17, point 3):
+  # As the operator who followed „Neuer Snapshot →“ from a dashboard,
+  # I want the page to open with its form open and the first field focused,
+  # so that I name the snapshot at once instead of finding the disclosure far
+  # down the page.
   #
   # Acceptance criteria:
-  # - The comparison section renders above the snapshot list (the comparison
-  #   is the surface; the list is secondary).
-  # - The basis line states what is compared; the v1 gross/price-only
-  #   limitation is a note-severity data note, not prose.
-  # - Excluded securities render as an attention data note with glyph + word.
-  # - A not-computable KPI renders as a quiet muted dash, not at value weight.
-  # - The data-as-table disclosure is the quiet control with a stated purpose
-  #   line (≤ 90 characters) and the defined chevron, as is the create form's.
-  describe "design-language alignment (#671)" do
-    test "the comparison renders above the snapshot list", %{conn: conn} do
-      seeded_world()
+  # - `form=new` opens the disclosure and focuses the name (the layout's
+  #   `phx:focus-into-view`). The comparison is the newest's, as without `form`.
+  # - Opening writes nothing.
+  # - Without `form` the disclosure is closed.
+  test "form=new opens the form, its first field focused", %{conn: conn} do
+    base_world()
+    snapshot!("Vor dem Umbau", day(-10))
 
-      {:ok, snapshot} =
-        Snapshots.create_snapshot(Actor.owner_ui(), %{name: "Marker", as_of: ~D[2026-02-15]})
+    {:ok, closed, _html} = live(conn, "/snapshots")
+    refute disclosure_open?(closed)
 
-      {:ok, view, _html} = live(conn, "/snapshots")
-      html = render_click(view, "select_snapshot", %{"id" => "#{snapshot.id}"})
+    {:ok, view, _html} = live(conn, "/snapshots?form=new")
 
-      comparison_at = :binary.match(html, ~s(data-role="snapshot-comparison")) |> elem(0)
-      list_at = :binary.match(html, ~s(data-role="snapshot-list")) |> elem(0)
-      assert comparison_at < list_at
-    end
-
-    # Since Sprint 23's Lane I (board ux-design-2026-11-03-sprint23-i1,
-    # reading 3) the limitation states no data fact: it is method and sits in
-    # the heading's ⓘ, not in a note.
-    test "the basis is a line and the v1 limitation sits in the heading's ⓘ",
-         %{conn: conn} do
-      seeded_world()
-
-      {:ok, snapshot} =
-        Snapshots.create_snapshot(Actor.owner_ui(), %{name: "Marker", as_of: ~D[2026-02-15]})
-
-      {:ok, view, _html} = live(conn, "/snapshots")
-      render_click(view, "select_snapshot", %{"id" => "#{snapshot.id}"})
-
-      basis = view |> element(~s([data-role="comparison-basis"])) |> render()
-      assert basis =~ "2026-02-15"
-      assert basis =~ "EUR"
-
-      refute has_element?(view, ~s([data-role="comparison-limitation"]))
-
-      info =
-        view
-        |> element(~s([data-role="snapshot-comparison"] [data-role="section-info"]))
-        |> render()
-
-      assert info =~ "dividends are not yet included"
-    end
-
-    test "both disclosures use the quiet summary; the table states its purpose",
-         %{conn: conn} do
-      seeded_world()
-
-      {:ok, snapshot} =
-        Snapshots.create_snapshot(Actor.owner_ui(), %{name: "Marker", as_of: ~D[2026-02-15]})
-
-      {:ok, view, _html} = live(conn, "/snapshots")
-      render_click(view, "select_snapshot", %{"id" => "#{snapshot.id}"})
-
-      create = view |> element(".snapshot-create summary") |> render()
-      assert create =~ "disclosure-summary"
-      assert create =~ "disclosure-chevron"
-
-      table_disclosure =
-        view |> element(~s(details[data-role="comparison-disclosure"])) |> render()
-
-      assert table_disclosure =~ "disclosure-summary"
-      assert table_disclosure =~ "Data as table"
-      assert table_disclosure =~ ~s(data-role="disclosure-purpose")
-    end
+    assert disclosure_open?(view)
+    assert has_element?(view, "details.snapshot-create form input#snapshot-create-name")
+    assert_push_event(view, "focus-into-view", %{id: "snapshot-create-name"})
+    assert compared(view) == "Comparison against “Vor dem Umbau”"
+    assert [_] = Snapshots.list_snapshots()
   end
 
-  # User story (#708, ADR-0027 amendment §4 — review-blocking):
-  # As a maintainer who restructured a depot,
-  # I want to see what the trades cost and whether they are earned back,
-  # never the flattering pre-cost figure on its own,
-  # so that "were the changes right?" and "have they paid for themselves?" are
-  # both answered instead of one number serving neither.
-  #
-  # Acceptance criteria:
-  # - When trades cost something, the surface shows the pre-cost return, the
-  #   cost total and the recovery state TOGETHER.
-  # - When nothing was paid, the group is absent — a second identical figure
-  #   beside the real return would be noise dressed as insight.
-  # - The basis line names which costs left the return and which stayed in it.
-  describe "transaction costs on the comparison (#708)" do
-    # A buy's gross_amount is INCLUSIVE of its fees (`Projection.buy_cost/1`),
-    # and the top-up is funded to the cent, so nothing but the fee separates
-    # the real side from the frozen one. A fixture that passes a bare
-    # quantity x price beside a fee describes a trade whose fee never leaves
-    # the cash account, and the pre-cost figure then removes a cost nobody
-    # paid.
-    # Its own world rather than `seeded_world/0`: that one leaves ~9,500 idle
-    # cash, and cash drags the real return far below an equity-only frozen
-    # side no matter what a fee does — so no fee could ever produce the middle
-    # recovery state there.
-    #
-    # Here the portfolio is fully invested and the top-up is funded to the
-    # cent, so nothing but the fee separates the two sides:
-    #
-    #   as-of 2026-02-15: 5 shares at 110 = 550, no cash -> 5 x 120 today.
-    #   in-window: deposit 110 + fee, buy 1 at 110 with that fee. A buy's
-    #   gross_amount is INCLUSIVE of its fee (`Projection.buy_cost/1`), so a
-    #   fixture passing a bare quantity x price beside a fee would describe a
-    #   trade whose fee never leaves the cash account.
-    defp costly_world(fees) do
-      world = WorldFixtures.base_world(name: "Snap", currency: "EUR")
-      sec = WorldFixtures.create_security!(name: "EUR Stock", ticker: "EURS", currency: "EUR")
-
-      book = fn attrs ->
-        {:ok, _} =
-          Ledger.create_transaction(
-            Actor.owner_ui(),
-            Map.merge(%{portfolio_id: world.portfolio.id, currency_code: "EUR"}, attrs)
-          )
-      end
-
-      book.(%{
-        cash_account_id: world.cash.id,
-        type: "deposit",
-        date: ~D[2026-01-02],
-        gross_amount: "550"
-      })
-
-      book.(%{
-        cash_account_id: world.cash.id,
-        securities_account_id: world.depot.id,
-        security_id: WorldFixtures.security_id_for(sec),
-        type: "buy",
-        date: ~D[2026-01-05],
-        quantity: "5",
-        price: "110",
-        gross_amount: "550"
-      })
-
-      WorldFixtures.put_quote!(sec, ~D[2026-01-05], "110")
-      WorldFixtures.put_quote!(sec, ~D[2026-02-14], "110")
-      WorldFixtures.put_quote!(sec, ~D[2026-03-10], "120")
-
-      {:ok, _snapshot} =
-        Snapshots.create_snapshot(Actor.owner_ui(), %{
-          name: "Before restructuring",
-          as_of: ~D[2026-02-15]
-        })
-
-      funding = Decimal.add(Decimal.new("110"), Decimal.new(fees))
-
-      book.(%{
-        cash_account_id: world.cash.id,
-        type: "deposit",
-        date: ~D[2026-02-20],
-        gross_amount: Decimal.to_string(funding, :normal)
-      })
-
-      book.(%{
-        cash_account_id: world.cash.id,
-        securities_account_id: world.depot.id,
-        security_id: WorldFixtures.security_id_for(sec),
-        type: "buy",
-        date: ~D[2026-02-20],
-        quantity: "1",
-        price: "110",
-        gross_amount: Decimal.to_string(funding, :normal),
-        fees: fees
-      })
-
-      Map.merge(world, %{security: sec, book: book})
-    end
-
-    defp open_comparison(conn) do
-      {:ok, view, _html} = live(conn, "/snapshots")
-
-      view
-      |> element("[data-role=snapshot-row] a[data-role=snapshot-select]")
-      |> render_click()
-
-      view
-    end
-
-    test "the three figures appear together, never the pre-cost one alone", %{conn: conn} do
-      costly_world("40")
-
-      view = open_comparison(conn)
-
-      assert has_element?(view, "#comparison-costs [data-role='pre-cost-return']")
-      assert has_element?(view, "#comparison-costs [data-role='transaction-costs']")
-      assert has_element?(view, "#comparison-costs [data-role='cost-recovery']")
-
-      # The cost figure is the money, in the base currency.
-      costs = view |> element("#comparison-costs [data-role='transaction-costs']") |> render()
-      assert costs =~ "40"
-      assert costs =~ "EUR"
-    end
-
-    # Since Sprint 23's Lane I (board ux-design-2026-11-03-sprint23-i1,
-    # Snapshots ①) the definition is method and sits in the heading's ⓘ.
-    test "the heading's ⓘ names which costs left the return and which stayed", %{conn: conn} do
-      costly_world("40")
-
-      info =
-        open_comparison(conn)
-        |> element("[data-role='snapshot-comparison'] [data-role='section-info']")
-        |> render()
-
-      assert info =~ "Transaction costs"
-      assert info =~ "standalone"
-      assert info =~ "dividend withholding"
-    end
-  end
-
-  # User story (#796):
-  # As a local portfolio maintainer opening the Snapshots tab,
-  # I want the newest snapshot's comparison on screen at once — the four
-  # ADR-0027 figures, the shared chart with its disclosure and basis line —
-  # with the list beneath selecting which snapshot is compared,
-  # so that the page answers "would holding have won?" without a click.
-  #
-  # Acceptance criteria:
-  # - With ≥ 1 snapshot the page opens on the comparison of the most recent
-  #   one; the list row in comparison is marked; selecting another row swaps
-  #   the comparison and the URL carries `?snapshot=`.
-  # - The comparison uses the shared chart component (no hand-rolled
-  #   polylines), with "Data as table" and the basis line "since <as-of> ·
-  #   in <currency> · gross, price development only"; "costs = …" sits in
-  #   the heading's ⓘ (Sprint 23 Lane I).
-  # - The frozen figure carries the frozen values then and today; "Delete"
-  #   is in the row menu with the confirmation; the create form is a closed
-  #   disclosure; the paragraph is an ⓘ on the heading, no paragraph remains.
-  describe "the comparison is the surface (#796)" do
-    defp text(nodes),
-      do: nodes |> Floki.text(sep: " ") |> String.replace(~r/\s+/, " ") |> String.trim()
-
-    test "opens on the newest snapshot, marks its row, and swaps by URL", %{conn: conn} do
-      seeded_world()
-
-      {:ok, older} =
-        Snapshots.create_snapshot(Actor.owner_ui(), %{name: "Year start", as_of: ~D[2026-01-15]})
-
-      {:ok, newer} =
-        Snapshots.create_snapshot(Actor.owner_ui(), %{
-          name: "Before restructuring",
-          as_of: ~D[2026-02-15]
-        })
-
-      {:ok, view, html} = live(conn, "/snapshots")
-      doc = Floki.parse_document!(html)
-
-      # Newest first, without a click.
-      assert text(Floki.find(doc, ~s([data-role="snapshot-comparison"] h2))) =~
-               "Before restructuring"
-
-      marked = Floki.find(doc, ~s(tr[data-role="snapshot-row"].is-selected))
-      assert text(marked) =~ "Before restructuring"
-      assert [_] = Floki.find(marked, ~s([data-role="in-comparison"]))
-
-      refute Floki.find(
-               doc,
-               ~s|tr[data-role="snapshot-row"]:not(.is-selected) [data-role="in-comparison"]|
-             ) !=
-               []
-
-      # Selecting the older row patches the URL and swaps the comparison.
-      view
-      |> element(~s(a[data-role="snapshot-select"][href$="snapshot=#{older.id}"]))
-      |> render_click()
-
-      assert_patch(view, "/snapshots?snapshot=#{older.id}")
-      swapped = Floki.parse_document!(render(view))
-      assert text(Floki.find(swapped, ~s([data-role="snapshot-comparison"] h2))) =~ "Year start"
-
-      assert text(Floki.find(swapped, ~s(tr[data-role="snapshot-row"].is-selected))) =~
-               "Year start"
-
-      # The URL is the address: mounting on it opens that comparison.
-      {:ok, _view, html} = live(conn, "/snapshots?snapshot=#{newer.id}")
-
-      assert text(
-               Floki.find(Floki.parse_document!(html), ~s([data-role="snapshot-comparison"] h2))
-             ) =~
-               "Before restructuring"
-    end
-
-    test "renders the shared chart with its disclosure, the basis line and the four figures", %{
-      conn: conn
-    } do
-      seeded_world()
-
-      {:ok, _} =
-        Snapshots.create_snapshot(Actor.owner_ui(), %{name: "Marker", as_of: ~D[2026-02-15]})
-
-      {:ok, view, html} = live(conn, "/snapshots")
-      doc = Floki.parse_document!(html)
-
-      # The shared chart, not the hand-rolled two-polyline SVG.
-      assert has_element?(view, ~s([data-role="snapshot-comparison"] svg[role="img"] .quote-line))
-      refute has_element?(view, ".snapshot-chart")
-      assert [_] = Floki.find(doc, ~s([data-role="comparison-legend"]))
-
-      basis = text(Floki.find(doc, ~s([data-role="comparison-basis"])))
-      assert basis =~ "since 2026-02-15"
-      assert basis =~ "gross, price development only"
-
-      # The cost definition sits in the heading's ⓘ (Sprint 23 Lane I).
-      assert text(
-               Floki.find(doc, ~s([data-role="snapshot-comparison"] [data-role="section-info"]))
-             ) =~
-               "Transaction costs ="
-
-      disclosure = Floki.find(doc, ~s(details[data-role="comparison-disclosure"]))
-      assert text(Floki.find(disclosure, "summary")) =~ "Data as table"
-
-      # The two figures always there; the frozen one carries its values.
-      assert text(Floki.find(doc, ~s([data-role="kpi-real"]))) =~ "Real"
-      frozen = text(Floki.find(doc, ~s([data-role="kpi-frozen"])))
-      assert frozen =~ "Frozen"
-      assert frozen =~ "550.00"
-      assert frozen =~ "600.00"
-
-      # No free-standing paragraph remains; the explanation is an ⓘ.
-      assert Floki.find(doc, ".workspace-page p.muted") == []
-      assert [_] = Floki.find(doc, ~s(details[data-role="snapshots-info"]))
-      assert text(Floki.find(doc, ~s([data-role="snapshots-info"] p))) =~ "freezes the holdings"
-    end
-
-    test "delete sits in the row menu and the create form is a closed disclosure", %{conn: conn} do
-      seeded_world()
-
-      {:ok, snapshot} =
-        Snapshots.create_snapshot(Actor.owner_ui(), %{name: "Marker", as_of: ~D[2026-02-15]})
-
-      {:ok, view, html} = live(conn, "/snapshots")
-      doc = Floki.parse_document!(html)
-
-      assert Floki.find(doc, ~s([data-role="snapshot-row"] button[phx-click="delete_snapshot"])) ==
-               []
-
-      assert Floki.find(doc, ~s([data-role="snapshot-row"] button[phx-click="select_snapshot"])) ==
-               []
-
-      assert Floki.find(doc, "details.snapshot-create[open]") == []
-      assert [_] = Floki.find(doc, "details.snapshot-create")
-
-      view
-      |> element(~s(button.row-actions__kebab[phx-value-id="#{snapshot.id}"]))
-      |> render_click()
-
-      menu = Floki.parse_document!(render(view)) |> Floki.find(~s([role="menu"]))
-      assert [_] = Floki.find(menu, ~s(button[phx-click="delete_snapshot"][data-confirm]))
-      assert text(menu) =~ "Delete"
-    end
-  end
-
-  # User story (#836):
-  # As a local portfolio maintainer using a screen reader,
-  # I want a snapshot row's actions button to announce whether its menu is open,
-  # so that I hear "collapsed" or "expanded" instead of nothing at all.
-  #
-  # Acceptance criteria:
-  # - The row kebab renders `aria-expanded="false"` closed and `"true"` open,
-  #   never a valueless attribute and never no attribute at all.
-  test "the snapshot row kebab renders aria-expanded as a string in both states",
-       %{conn: conn} do
-    seeded_world()
-
-    {:ok, snapshot} =
-      Snapshots.create_snapshot(Actor.owner_ui(), %{name: "Marker", as_of: ~D[2026-02-15]})
-
+  # Acceptance criteria (Sprint 42 L1):
+  # - Any other `form` leaves the page as it is: the disclosure closed, no
+  #   field focused.
+  test "an unknown form opens the page as it is", %{conn: conn} do
+    base_world()
     {:ok, view, _html} = live(conn, "/snapshots")
 
-    kebab = "#snapshot-kebab-#{snapshot.id}"
-    assert view |> element(kebab) |> render() =~ ~s(aria-expanded="false")
+    for form <- ["New", "new ", "", "statement", "new;order"] do
+      render_patch(view, "/snapshots?" <> URI.encode_query(form: form))
 
-    view |> element(kebab) |> render_click()
-    assert view |> element(kebab) |> render() =~ ~s(aria-expanded="true")
+      refute disclosure_open?(view), form
+      # What a patch pushes has arrived when its markup is back: no wait.
+      refute_push_event(view, "focus-into-view", %{id: _id}, 0)
+    end
+
+    render_patch(view, "/snapshots?form=new")
+    assert disclosure_open?(view)
+    assert_push_event(view, "focus-into-view", %{id: "snapshot-create-name"}, 0)
   end
 end
