@@ -13,7 +13,8 @@ defmodule Portfolixir.Portfolios.PolicyFindingsMemoTest do
       deposit!: 3,
       deposit!: 4,
       policy_rule!: 4,
-      put_quote!: 3
+      put_quote!: 3,
+      view!: 2
     ]
 
   alias Portfolixir.Actor
@@ -148,6 +149,50 @@ defmodule Portfolixir.Portfolios.PolicyFindingsMemoTest do
 
     assert %{state: :ok, threshold: threshold} = finding(world.portfolio.id, rule)
     assert Decimal.equal?(threshold, Decimal.new("25"))
+  end
+
+  # User story (ADR-0049 §1, §5):
+  # As the operator's agent reading the findings before and after midnight, for
+  # the portfolio and for a view of it,
+  # I want each day and each context to be answered for itself,
+  # so that a rule that starts tomorrow counts tomorrow, and no context is
+  # answered with another one's rules.
+  #
+  # Acceptance criteria (nothing is written between the reads):
+  # - A cap in force from tomorrow is in tomorrow's findings and not in
+  #   today's, and today's again without it.
+  # - The portfolio-wide read lists the portfolio's rule, the view's read the
+  #   view's, whichever was read before.
+  test "each day and each context is answered for itself, never by another's kept answer",
+       %{world: world, alpha: alpha} do
+    cap = %{
+      subject_type: "security",
+      security_id: alpha.id,
+      measure: "weight",
+      kind: "cap",
+      threshold: "10",
+      severity: "hard"
+    }
+
+    tomorrow = Date.add(today(), 1)
+    view = view!("Everything", :all)
+    policy_rule!(world, "From today", cap, [])
+    policy_rule!(world, "From tomorrow", Map.put(cap, :valid_from, tomorrow), [])
+    policy_rule!(world, "In the view", cap, view_id: view.id)
+
+    names = fn opts ->
+      findings = PolicyFindings.for_portfolio(world.portfolio.id, opts).findings
+      findings |> Enum.map(& &1.rule_name) |> Enum.sort()
+    end
+
+    for {read, opts, rules} <- [
+          {"today", [], ["From today"]},
+          {"tomorrow", [today: tomorrow], ["From today", "From tomorrow"]},
+          {"today in the view", [view: view.id], ["In the view"]},
+          {"today again", [], ["From today"]}
+        ] do
+      assert {read, names.(opts)} == {read, rules}
+    end
   end
 
   # A holder portfolio: Gamma, never quoted, bought once at 100, beside Delta,
