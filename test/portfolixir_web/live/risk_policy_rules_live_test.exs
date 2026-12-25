@@ -16,18 +16,21 @@ defmodule PortfolixirWeb.RiskPolicyRulesLiveTest do
     only: [
       base_world: 1,
       buy!: 3,
+      category!: 2,
       create_security!: 1,
+      day: 1,
       deposit!: 3,
       policy_rule!: 3,
       policy_rule!: 4,
-      put_quote!: 3
+      put_quote!: 3,
+      tree!: 1,
+      view!: 2
     ]
 
   import PortfolixirWeb.PageHelpers, only: [document: 1, open: 2, text: 1, text: 2, texts: 2]
   import PortfolixirWeb.PreferenceCookieHelpers, only: [german: 1]
 
   alias Portfolixir.Actor
-  alias Portfolixir.Buckets
   alias Portfolixir.Catalog
   alias Portfolixir.Classifications
   alias Portfolixir.Journal
@@ -36,9 +39,6 @@ defmodule PortfolixirWeb.RiskPolicyRulesLiveTest do
 
   @dialog "dialog#policy-rule-dialog"
   @form "#policy-rule-form"
-
-  defp today, do: Portfolixir.Clock.today()
-  defp from_today(days), do: Date.add(today(), days)
 
   # A young portfolio: 10 000 deposited, Nordic 1 240 and Helios 2 000 bought
   # five days ago — every portfolio metric refuses (fewer than 20 returns).
@@ -53,7 +53,7 @@ defmodule PortfolixirWeb.RiskPolicyRulesLiveTest do
     helios =
       create_security!(name: "Helios Solar Systems SE", ticker: "HSS", asset_class: "equity")
 
-    start = from_today(-5)
+    start = day(-5)
     deposit!(world, "10000", start)
     buy!(world, nordic, quantity: "10", price: "124", date: start)
     buy!(world, helios, quantity: "20", price: "100", date: start)
@@ -64,7 +64,7 @@ defmodule PortfolixirWeb.RiskPolicyRulesLiveTest do
 
   # The rule as if it was written `days` ago, in force since that day.
   defp past_rule!(world, name, version, days) do
-    start = from_today(-days)
+    start = day(-days)
     policy_rule!(world, name, Map.put(version, :valid_from, start), today: start)
   end
 
@@ -197,15 +197,9 @@ defmodule PortfolixirWeb.RiskPolicyRulesLiveTest do
   #   its field: the dialog stays open and nothing is written.
   test "the dialog writes each shape of a rule, and refuses what does not fit", %{conn: conn} do
     world = rules_world()
-    owner = Actor.owner_ui()
-    {:ok, tree} = Classifications.create_classification(owner, %{name: "Stil"})
-
-    {:ok, growth} =
-      Classifications.create_category(owner, %{classification_id: tree.id, name: "Wachstum"})
-
-    {:ok, core} =
-      Buckets.create_view(owner, %{name: "Kern #{System.unique_integer([:positive])}"})
-
+    tree = tree!("Stil")
+    growth = category!(tree, "Wachstum")
+    core = view!("Kern", :all)
     helios = "security:#{world.helios.id}"
     category = "category:#{tree.id}:#{growth.id}"
 
@@ -348,10 +342,10 @@ defmodule PortfolixirWeb.RiskPolicyRulesLiveTest do
       policy_rule!(
         world,
         "Ab nächster Woche",
-        single_cap(world, %{valid_from: from_today(7)})
+        single_cap(world, %{valid_from: day(7)})
       )
 
-    tomorrow = Date.to_iso8601(from_today(1))
+    tomorrow = Date.to_iso8601(day(1))
     view = conn |> open("/risk") |> edit(rule)
     assert field(view, "valid_from") == [tomorrow]
 
@@ -360,7 +354,7 @@ defmodule PortfolixirWeb.RiskPolicyRulesLiveTest do
     assert length(versions(rule)) == 2
 
     assert text(view, row(rule) <> " [data-role='policy-rule-next']") ==
-             "From #{Format.date(from_today(1))}: line 45.0\u00A0%"
+             "From #{Format.date(day(1))}: line 45.0\u00A0%"
 
     edit(view, rule)
     assert field(view, "threshold") == ["45"]
@@ -372,7 +366,7 @@ defmodule PortfolixirWeb.RiskPolicyRulesLiveTest do
     press(view, "Cancel")
 
     assert text(view, "#policy-rules-scheduled li") =~
-             "Ab nächster Woche · from #{Format.date(from_today(7))}"
+             "Ab nächster Woche · from #{Format.date(day(7))}"
 
     edit(view, later)
     refute has_element?(view, "#{@dialog} button", "Retire rule")
@@ -399,7 +393,7 @@ defmodule PortfolixirWeb.RiskPolicyRulesLiveTest do
     save(view, %{threshold: "abc"})
     assert text(view, "#rule-error-threshold") == "ist ungültig"
 
-    save(view, %{threshold: "12", valid_from: Date.to_iso8601(from_today(-3))})
+    save(view, %{threshold: "12", valid_from: Date.to_iso8601(day(-3))})
     assert text(view, "#rule-error-valid_from") == "darf nicht vor heute liegen"
   end
 
@@ -450,8 +444,7 @@ defmodule PortfolixirWeb.RiskPolicyRulesLiveTest do
   #   not shown, and the section says which view it evaluates.
   test "is scoped by the active view", %{conn: conn} do
     world = rules_world()
-    name = "Kern #{System.unique_integer([:positive])}"
-    {:ok, core} = Buckets.create_view(Actor.owner_ui(), %{name: name})
+    core = view!("Kern", :all)
 
     policy_rule!(world, "Portfolioweit", single_cap(world))
     policy_rule!(world, "Nur im Kern", single_cap(world), view_id: core.id)
@@ -459,7 +452,7 @@ defmodule PortfolixirWeb.RiskPolicyRulesLiveTest do
     view = open(conn, "/risk?view=#{core.id}")
 
     assert texts(view, "#policy-findings .policy-rule__name") == ["Nur im Kern"]
-    assert text(view, "#policy-rules [data-role='policy-rules-basis']") =~ "“#{name}”"
+    assert text(view, "#policy-rules [data-role='policy-rules-basis']") =~ "“#{core.name}”"
   end
 
   # User story (the S3/S4/D review round, LD-1):
@@ -523,7 +516,7 @@ defmodule PortfolixirWeb.RiskPolicyRulesLiveTest do
     world = rules_world()
 
     rule =
-      policy_rule!(world, "Geplanter Deckel", single_cap(world, %{valid_from: from_today(5)}))
+      policy_rule!(world, "Geplanter Deckel", single_cap(world, %{valid_from: day(5)}))
 
     view = conn |> open("/risk") |> edit(rule)
     {:ok, _deleted} = PolicyRules.delete_rule(Actor.owner_ui(), rule)
@@ -635,8 +628,8 @@ defmodule PortfolixirWeb.RiskPolicyRulesLiveTest do
     own = policy_rule!(world, "Barreserve", cash_floor())
     shared = past_rule!(world, "Liquiditätsreserve halten", cash_floor(), 30)
     {:ok, _} = PolicyRules.add_version(token, shared, cash_floor(%{threshold: "4"}))
-    by_token.("Bald", cash_floor(%{valid_from: from_today(10)}), [])
-    past = from_today(-30)
+    by_token.("Bald", cash_floor(%{valid_from: day(10)}), [])
+    past = day(-30)
     retired = by_token.("Alte Reserve", cash_floor(%{valid_from: past}), today: past)
     {:ok, _} = PolicyRules.retire_rule(Actor.owner_ui(), retired, %{})
 
@@ -658,9 +651,9 @@ defmodule PortfolixirWeb.RiskPolicyRulesLiveTest do
     edit(view, shared)
 
     assert texts(view, "#{@dialog} ol.policy-rule-versions[role='list'] li") == [
-             "Version 1 · #{Format.date(past)} – #{Format.date(from_today(-1))} · 5.0\u00A0% · " <>
+             "Version 1 · #{Format.date(past)} – #{Format.date(day(-1))} · 5.0\u00A0% · " <>
                "Warning · Operator",
-             "Version 2 · from #{Format.date(today())} · 4.0\u00A0% · Warning · Agent"
+             "Version 2 · from #{Format.date(day(0))} · 4.0\u00A0% · Warning · Agent"
            ]
 
     assert text(view, "[data-role='policy-rule-version-note']") =~

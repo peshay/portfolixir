@@ -17,7 +17,9 @@ defmodule PortfolixirWeb.Components.CycleChartTest do
 
   import Phoenix.LiveViewTest, only: [render_component: 2]
   import Portfolixir.CycleFixtures, only: [synthetic_cycle_coin!: 0, synthetic_cycle_coin!: 1]
-  import PortfolixirWeb.PageHelpers, only: [document: 1, node!: 2, text: 1, text: 2, texts: 2]
+
+  import PortfolixirWeb.PageHelpers,
+    only: [document: 1, in_german: 1, node!: 2, text: 1, text: 2, texts: 2]
 
   alias Portfolixir.Catalog.Quotes
   alias Portfolixir.Catalog.SecurityCycles
@@ -60,8 +62,6 @@ defmodule PortfolixirWeb.Components.CycleChartTest do
     for row <- html |> document() |> Floki.find("table tbody tr"),
         do: row |> Floki.find("th, td") |> Enum.map(&text/1)
   end
-
-  defp german(fun), do: Gettext.with_locale(PortfolixirWeb.Gettext, "de", fun)
 
   defp number(node, name) do
     [value] = Floki.attribute(node, name)
@@ -456,7 +456,7 @@ defmodule PortfolixirWeb.Components.CycleChartTest do
     assert basis.(true) == {sentence, [range | method]}
 
     assert {^satz, ["Bereich „Zyklus“: " <> _range | [_gaps, _extremes, _band]]} =
-             german(fn -> basis.(true) end)
+             in_german(fn -> basis.(true) end)
 
     for words <- [sentence, satz],
         do: assert(length(Regex.scan(~r/\S*[\p{L}\p{N}]\S*/u, words)) <= 25, words)
@@ -602,7 +602,7 @@ defmodule PortfolixirWeb.Components.CycleChartTest do
                "both ends: not a forecast."
 
     PrivacyMode.put(true)
-    hidden = german(card)
+    hidden = in_german(card)
 
     assert hidden |> document() |> Floki.find("[data-role='price'] .pf-mask") |> length() == 2
 

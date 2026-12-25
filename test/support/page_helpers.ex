@@ -49,6 +49,11 @@ defmodule PortfolixirWeb.PageHelpers do
   def click(view, selector, label \\ nil),
     do: view |> element(selector, label) |> render_click()
 
+  @doc "What `fun` answers in German, for a component drawn without a page."
+  @spec in_german((-> result)) :: result when result: term()
+  def in_german(fun) when is_function(fun, 0),
+    do: Gettext.with_locale(PortfolixirWeb.Gettext, "de", fun)
+
   @doc "The parsed nodes of `source`."
   @spec document(source()) :: Floki.html_tree()
   def document(%View{} = view), do: view |> render() |> Floki.parse_document!()

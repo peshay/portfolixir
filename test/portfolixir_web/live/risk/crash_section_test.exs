@@ -14,7 +14,7 @@ defmodule PortfolixirWeb.Risk.CrashSectionTest do
     only: [bear_market_world!: 0, choose_crash_benchmark!: 1, manual_window!: 3]
 
   import Portfolixir.WorldFixtures, only: [create_security!: 1, day: 1, put_quotes!: 2]
-  import PortfolixirWeb.PageHelpers, only: [document: 1, text: 1, text: 2, texts: 2]
+  import PortfolixirWeb.PageHelpers, only: [document: 1, in_german: 1, text: 1, text: 2, texts: 2]
 
   alias Portfolixir.Actor
   alias Portfolixir.Crashes
@@ -32,8 +32,6 @@ defmodule PortfolixirWeb.Risk.CrashSectionTest do
       base_currency: "EUR"
     )
   end
-
-  defp german(fun), do: Gettext.with_locale(PortfolixirWeb.Gettext, "de", fun)
 
   # The list's rows: the security, its return, the difference to the crash
   # benchmark and, for the rebounders, the days back.
@@ -128,7 +126,7 @@ defmodule PortfolixirWeb.Risk.CrashSectionTest do
         ] do
       basis = fn -> text(section(view_id, window, list, universe), "[data-role=crash-basis]") end
 
-      for {said, expected} <- [{basis.(), english}, {german(basis), german}] do
+      for {said, expected} <- [{basis.(), english}, {in_german(basis), german}] do
         assert said == expected, "#{name}: #{said}"
         assert said |> String.split() |> Enum.count(&(&1 =~ ~r/[\p{L}\p{N}]/u)) <= 25, name
       end
@@ -168,7 +166,7 @@ defmodule PortfolixirWeb.Risk.CrashSectionTest do
   #   link, the list's head and the windows' disclosure read in German.
   test "reads in German" do
     world = bear_market_world!()
-    html = german(fn -> section(world.view.id, world.bear) end)
+    html = in_german(fn -> section(world.view.id, world.bear) end)
 
     for {selector, words} <- [
           {"h2", ["Crashes"]},
@@ -305,7 +303,7 @@ defmodule PortfolixirWeb.Risk.CrashSectionTest do
               ]}
            ]
 
-    assert Enum.map(german(groups), &elem(&1, 1)) == [
+    assert Enum.map(in_german(groups), &elem(&1, 1)) == [
              "1 Name: Die Kurse haben sich geändert, an diesem Tag beginnt kein erkanntes " <>
                "Fenster mehr. Ein Name wird nie geraten einem anderen Fenster zugeordnet.",
              "2 Namen: ausgeblendet, weil ein anderer Crash-Benchmark gewählt ist; sie kehren " <>

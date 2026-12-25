@@ -8,12 +8,16 @@ defmodule Portfolixir.Portfolios.PolicyFindingsMemoTest do
   import Portfolixir.WorldFixtures,
     only: [
       base_world: 1,
+      bucket!: 1,
       buy!: 3,
       create_security!: 1,
+      day: 1,
       deposit!: 3,
       deposit!: 4,
+      policy_rule!: 3,
       policy_rule!: 4,
       put_quote!: 3,
+      put_rate!: 3,
       view!: 2
     ]
 
@@ -21,11 +25,8 @@ defmodule Portfolixir.Portfolios.PolicyFindingsMemoTest do
   alias Portfolixir.Buckets
   alias Portfolixir.Derived.Memo
   alias Portfolixir.DerivedConfig
-  alias Portfolixir.Fx
   alias Portfolixir.Portfolios.PolicyFindings
   alias Portfolixir.Portfolios.PolicyRules
-
-  defp today, do: Portfolixir.Clock.today()
 
   setup do
     Memo.reset()
@@ -34,7 +35,7 @@ defmodule Portfolixir.Portfolios.PolicyFindingsMemoTest do
     world = base_world(name: "Memo")
     alpha = create_security!(name: "Alpha Timber AB", ticker: "ALP")
     beta = create_security!(name: "Beta Solar SE", ticker: "BET")
-    start = Date.add(today(), -5)
+    start = day(-5)
 
     deposit!(world, "10000", start)
     buy!(world, alpha, quantity: "10", price: "100", date: start)
@@ -42,7 +43,7 @@ defmodule Portfolixir.Portfolios.PolicyFindingsMemoTest do
     put_quote!(alpha, start, "100")
     put_quote!(beta, start, "100")
 
-    {:ok, only_alpha} = Buckets.create_bucket(Actor.owner_ui(), %{name: "Only Alpha"})
+    only_alpha = bucket!("Only Alpha")
     :ok = Buckets.set_position_override(Actor.owner_ui(), world.depot, alpha, [only_alpha.id])
 
     %{world: world, alpha: alpha, only_alpha: only_alpha}
@@ -60,20 +61,16 @@ defmodule Portfolixir.Portfolios.PolicyFindingsMemoTest do
   #   subject is the view and for a rule whose context is the view.
   test "a view's changed definition is read at once, never from the memo",
        %{world: world, only_alpha: only_alpha} do
-    {:ok, view} = Buckets.create_view(Actor.owner_ui(), %{name: "Subject"})
+    view = view!("Subject", :all)
 
-    {:ok, subject_rule} =
-      PolicyRules.create_rule(Actor.owner_ui(), %{
-        portfolio_id: world.portfolio.id,
-        name: "The view at most 50 %",
-        version: %{
-          subject_type: "view",
-          subject_view_id: view.id,
-          measure: "weight",
-          kind: "cap",
-          threshold: "50",
-          severity: "hard"
-        }
+    subject_rule =
+      policy_rule!(world, "The view at most 50 %", %{
+        subject_type: "view",
+        subject_view_id: view.id,
+        measure: "weight",
+        kind: "cap",
+        threshold: "50",
+        severity: "hard"
       })
 
     before = PolicyFindings.for_portfolio(world.portfolio.id)
@@ -90,19 +87,16 @@ defmodule Portfolixir.Portfolios.PolicyFindingsMemoTest do
     assert Decimal.equal?(value, Decimal.new("20"))
 
     # The view as a context: Alpha is 20 % of the whole, 100 % of the view.
-    {:ok, context_rule} =
-      PolicyRules.create_rule(Actor.owner_ui(), %{
-        portfolio_id: world.portfolio.id,
-        view_id: view.id,
-        name: "Nothing above 50 % in the view",
-        version: %{
-          subject_type: "basis",
-          measure: "hhi",
-          kind: "cap",
-          threshold: "9000",
-          severity: "warn"
-        }
-      })
+    hhi_cap = %{
+      subject_type: "basis",
+      measure: "hhi",
+      kind: "cap",
+      threshold: "9000",
+      severity: "warn"
+    }
+
+    context_rule =
+      policy_rule!(world, "Nothing above 50 % in the view", hhi_cap, view_id: view.id)
 
     in_view = PolicyFindings.for_portfolio(world.portfolio.id, view: view.id)
     assert %{state: :breached} = Enum.find(in_view.findings, &(&1.rule_id == context_rule.id))
@@ -136,7 +130,7 @@ defmodule Portfolixir.Portfolios.PolicyFindingsMemoTest do
       }
     end
 
-    three_days_ago = Date.add(today(), -3)
+    three_days_ago = day(-3)
 
     rule =
       policy_rule!(world, "Single name at most 10 %", cap.("10", three_days_ago),
@@ -145,7 +139,7 @@ defmodule Portfolixir.Portfolios.PolicyFindingsMemoTest do
 
     assert %{state: :breached} = finding(world.portfolio.id, rule)
 
-    {:ok, _raised} = PolicyRules.add_version(Actor.owner_ui(), rule, cap.("25", today()))
+    {:ok, _raised} = PolicyRules.add_version(Actor.owner_ui(), rule, cap.("25", day(0)))
 
     assert %{state: :ok, threshold: threshold} = finding(world.portfolio.id, rule)
     assert Decimal.equal?(threshold, Decimal.new("25"))
@@ -174,10 +168,10 @@ defmodule Portfolixir.Portfolios.PolicyFindingsMemoTest do
       severity: "hard"
     }
 
-    tomorrow = Date.add(today(), 1)
+    tomorrow = day(1)
     view = view!("Everything", :all)
-    policy_rule!(world, "From today", cap, [])
-    policy_rule!(world, "From tomorrow", Map.put(cap, :valid_from, tomorrow), [])
+    policy_rule!(world, "From today", cap)
+    policy_rule!(world, "From tomorrow", Map.put(cap, :valid_from, tomorrow))
     policy_rule!(world, "In the view", cap, view_id: view.id)
 
     names = fn opts ->
@@ -203,25 +197,21 @@ defmodule Portfolixir.Portfolios.PolicyFindingsMemoTest do
     holder = base_world(name: "Holder")
     gamma = create_security!(name: "Gamma Rail NV", ticker: "GAM")
     delta = create_security!(name: "Delta Grid SA", ticker: "DLT")
-    start = Date.add(today(), -5)
+    start = day(-5)
 
     deposit!(holder, "1000", start)
     buy!(holder, gamma, quantity: "1", price: "100", date: start)
     buy!(holder, delta, quantity: "4", price: "100", date: start)
     put_quote!(delta, start, "100")
 
-    {:ok, rule} =
-      PolicyRules.create_rule(Actor.owner_ui(), %{
-        portfolio_id: holder.portfolio.id,
-        name: "Gamma at most #{threshold} %",
-        version: %{
-          subject_type: "security",
-          security_id: gamma.id,
-          measure: "weight",
-          kind: "cap",
-          threshold: threshold,
-          severity: "hard"
-        }
+    rule =
+      policy_rule!(holder, "Gamma at most #{threshold} %", %{
+        subject_type: "security",
+        security_id: gamma.id,
+        measure: "weight",
+        kind: "cap",
+        threshold: threshold,
+        severity: "hard"
       })
 
     %{holder: holder, gamma: gamma, rule: rule, start: start}
@@ -282,20 +272,7 @@ defmodule Portfolixir.Portfolios.PolicyFindingsMemoTest do
   test "a rate write in the pricing trade's currency leaves the served finding equal to its rebuild" do
     %{holder: holder, gamma: gamma, rule: rule, start: start} = holder_with_gamma_cap("60")
 
-    rate! = fn rate ->
-      {:ok, _} =
-        Fx.upsert_many([
-          %{
-            base_currency: "EUR",
-            quote_currency: "USD",
-            date: start,
-            rate: rate,
-            source: "manual"
-          }
-        ])
-    end
-
-    rate!.("1.25")
+    put_rate!("USD", start, "1.25")
     other = base_world(name: "Other", cash_currency: "USD")
     deposit!(other, "1000", start, currency: "USD")
     buy!(other, gamma, quantity: "1", price: "500", date: Date.add(start, 1), currency: "USD")
@@ -304,7 +281,7 @@ defmodule Portfolixir.Portfolios.PolicyFindingsMemoTest do
     assert %{state: :ok} = before
     assert Decimal.equal?(before.value, Decimal.new("50"))
 
-    rate!.("0.3125")
+    put_rate!("USD", start, "0.3125")
 
     served = finding(holder.portfolio.id, rule)
 
