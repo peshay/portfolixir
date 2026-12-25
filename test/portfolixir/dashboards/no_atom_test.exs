@@ -1,93 +1,112 @@
 defmodule Portfolixir.Dashboards.NoAtomTest do
-  # Sprint 31 D1 (ADR-0062 §1, §11; AGENTS.md, "Never create atoms from
-  # external input"): a layout and a write's attributes come from the screen
-  # and from the API, so an unknown kind, an unknown key in an item or in its
-  # settings, and an unknown attribute are matched as strings and refused,
-  # never turned into an atom.
+  # ADR-0062 §1 and §11, AGENTS.md "Never create atoms from external input": a
+  # layout and a write's attributes come from the screen and from the API.
   #
-  # async: false -- the atom table is the VM's, and the synchronous modules
-  # run after every asynchronous one, so no other test makes atoms while
-  # this one counts.
+  # async: false -- the atom table is the VM's, and the synchronous modules run
+  # after every asynchronous one, so no other test makes atoms while this counts.
   use Portfolixir.DataCase, async: false
+
+  import Portfolixir.Assertions, only: [atoms_made: 1]
+  import Portfolixir.WorldFixtures, only: [unique: 1]
 
   alias Portfolixir.Actor
   alias Portfolixir.Dashboards
+  alias Portfolixir.Dashboards.Widgets
 
-  defp fresh(prefix), do: "#{prefix}_zq#{System.unique_integer([:positive])}x"
+  @item %{"kind" => "movers", "size" => "L", "col" => 1, "row" => 1}
+  @today ~D[2026-11-21]
 
-  defp attempt(n) do
-    item = %{
-      "kind" => fresh("kind#{n}"),
-      "size" => fresh("size"),
-      "col" => 1,
-      "row" => 1
-    }
+  # Names nothing else holds: no atom of them can exist yet.
+  defp keys, do: Map.new(1..3, &{unique("key"), &1})
 
-    stray_key = %{"kind" => "due", "size" => "S", "col" => 1, "row" => 1, fresh("key") => 1}
-
-    stray_setting = %{
-      "kind" => "movers",
-      "size" => "L",
-      "col" => 1,
-      "row" => 1,
-      "settings" => %{fresh("setting") => true, "period" => fresh("period")}
-    }
-
-    pinned = %{
-      "kind" => "movers",
-      "size" => "L",
-      "col" => 1,
-      "row" => 1,
-      "settings" => %{"period" => fresh("period")}
-    }
-
-    for layout <- [[item], [stray_key], [stray_setting], [pinned]] do
-      {:error, _refusal} = Dashboards.validate_layout(layout)
-
-      {:error, %Ecto.Changeset{}} =
-        Dashboards.create_dashboard(Actor.api_token_rw("mcp"), %{
-          "name" => "N",
-          "layout" => layout
-        })
-    end
-
-    {:error, {:unknown_fields, _}} =
-      Dashboards.create_dashboard(Actor.api_token_rw("mcp"), %{
-        fresh("attr") => "x",
-        "name" => "N"
-      })
-
-    {:error, :not_found} =
-      Dashboards.copy_template(Actor.api_token_rw("mcp"), fresh("template"), %{})
-
-    :error = Dashboards.fetch_widget(fresh("widget"))
+  # What a layout's one item is sent with, made anew at every call.
+  @spec items() :: [{String.t(), (-> map())}]
+  defp items do
+    [
+      {"a kind", fn -> %{@item | "kind" => unique("kind")} end},
+      {"a size", fn -> %{@item | "size" => unique("size")} end},
+      {"an item's keys", fn -> Map.merge(@item, keys()) end},
+      {"an item's key that is no text", fn -> Map.put(@item, {:key, unique("key")}, 1) end},
+      {"a setting's keys", fn -> Map.put(@item, "settings", keys()) end},
+      {"a period", fn -> Map.put(@item, "settings", %{"period" => unique("period")}) end}
+    ]
   end
 
   # User story:
   # As the operator,
-  # I want unknown widget kinds, item keys, setting keys, periods and
-  # attributes to make no atom,
+  # I want unknown widget kinds, sizes, keys, periods, attributes and templates
+  # refused without an atom made of them,
   # so that an agent or a crafted request cannot fill the VM's atom table
-  # through the dashboard writes.
-  #
-  # Acceptance criteria:
-  # - 300 refused writes, each with fresh unknown names everywhere a key or
-  #   a kind is read, leave the VM's atom count unchanged.
-  # - The count would see a writer that made atoms from them.
-  test "unknown kinds, keys, settings, periods and attributes make no atom" do
-    attempt(0)
-    before = :erlang.system_info(:atom_count)
+  # through the dashboards.
+  test "an unknown name makes no atom, wherever a dashboard's read or write takes one" do
+    agent = Actor.api_token_rw("mcp")
 
-    for n <- 1..300, do: attempt(n)
+    layouts =
+      Enum.flat_map(items(), fn {name, item} ->
+        [
+          {"#{name}, checked",
+           fn -> assert {:error, _refusal} = Dashboards.validate_layout([item.()]) end},
+          {"#{name}, stored",
+           fn ->
+             attrs = %{"name" => "N", "layout" => [item.()]}
+             assert {:error, %Ecto.Changeset{}} = Dashboards.create_dashboard(agent, attrs)
+           end}
+        ]
+      end)
 
-    assert :erlang.system_info(:atom_count) == before
+    writes = [
+      {"a create's attributes",
+       fn ->
+         keys = keys()
+
+         assert {:error, {:unknown_fields, refused}} =
+                  Dashboards.create_dashboard(agent, Map.put(keys, "name", "N"))
+
+         # Every one of them is named, as the text it was sent as.
+         assert Map.keys(refused) == Map.keys(keys)
+       end},
+      {"a replace's attributes",
+       fn ->
+         attrs = Map.put(keys(), {:key, unique("key")}, 1)
+         assert {:error, {:unknown_fields, _}} = Dashboards.replace_dashboard(agent, 1, attrs)
+       end},
+      {"an update's attributes",
+       fn ->
+         assert {:error, {:unknown_fields, _}} = Dashboards.update_dashboard(agent, 1, keys())
+       end},
+      {"a copy's attributes",
+       fn ->
+         assert {:error, {:unknown_fields, _}} =
+                  Dashboards.copy_template(agent, "overview", keys())
+       end},
+      {"a copy's template",
+       fn ->
+         assert {:error, :not_found} = Dashboards.copy_template(agent, unique("template"), %{})
+       end}
+    ]
+
+    reads = [
+      {"a template read", fn -> assert :error = Dashboards.fetch_template(unique("key")) end},
+      {"a widget read", fn -> assert :error = Dashboards.fetch_widget(unique("kind")) end},
+      {"a widget's title", fn -> assert Widgets.title(unique("kind")) == nil end},
+      {"a kind asked for its periods",
+       fn -> refute Widgets.takes_period?(unique("kind"), "1y") end},
+      {"a kind asked for a period",
+       fn -> refute Widgets.takes_period?("movers", unique("period")) end},
+      {"the source of a kind",
+       fn ->
+         assert {:error, :unknown_kind} = Widgets.source_params(unique("kind"), "1y", @today)
+       end},
+      {"the source over a period",
+       fn ->
+         assert {:error, :unknown_period} =
+                  Widgets.source_params("movers", unique("period"), @today)
+       end}
+    ]
+
+    made = for {name, call} <- layouts ++ writes ++ reads, do: {name, atoms_made(call)}
+
+    assert Enum.reject(made, fn {_name, atoms} -> atoms == 0 end) == []
     assert Dashboards.list_dashboards() == []
-  end
-
-  test "the count would see a writer that makes atoms" do
-    before = :erlang.system_info(:atom_count)
-    # credo:disable-for-next-line Credo.Check.Warning.UnsafeToAtom
-    _made = for n <- 1..10, do: String.to_atom(fresh("made#{n}"))
-    assert :erlang.system_info(:atom_count) - before >= 10
   end
 end

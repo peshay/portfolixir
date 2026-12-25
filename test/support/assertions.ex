@@ -68,6 +68,18 @@ defmodule Portfolixir.Assertions do
   end
 
   @doc """
+  How many atoms `call` makes when it runs a second time: what its first run
+  loads is not in it. The count is the VM's, so the module is not async.
+  """
+  @spec atoms_made((-> term())) :: integer()
+  def atoms_made(call) when is_function(call, 0) do
+    call.()
+    before = :erlang.system_info(:atom_count)
+    call.()
+    :erlang.system_info(:atom_count) - before
+  end
+
+  @doc """
   The reductions `call` takes in a process of its own: the work the VM counts,
   alike on a slow machine and a fast one. For a bound on how work grows with
   its input, read on a small input and on one twice as large; the bytes a

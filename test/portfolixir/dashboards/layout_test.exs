@@ -193,6 +193,16 @@ defmodule Portfolixir.Dashboards.LayoutTest do
              %{index: 0, field: nil, reason: :unknown_key}
 
     assert refusal(["movers"]) == %{index: 0, field: nil, reason: :not_an_object}
+
+    # What a widget reads is the registry's to say (ADR-0062 §11): a layout
+    # names no route, function or address of its own.
+    for key <- ~w(source title route routes function url) do
+      assert refusal([item("due", "S", 1, 1, %{key => "GET /api/v1/journal"})]) ==
+               %{index: 0, field: key, reason: :unknown_key}
+
+      assert refusal([item("due", "S", 1, 1, %{"settings" => %{key => "/api/v1/journal"}})]) ==
+               %{index: 0, field: "settings." <> key, reason: :unknown_setting}
+    end
   end
 
   test "a view_id naming no view is refused" do

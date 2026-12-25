@@ -98,7 +98,7 @@ A test `use`s a case and imports the functions it needs with `only:`.
 | `digits/1,2` | `Portfolixir.Assertions` | A decimal as its digits without trailing zeros, rounded half up to some places if asked, for a row that compares several figures. |
 | `bands!/2`, `band/2`, `worth_on/2`, `gaps/2` | `Portfolixir.BandReads` | The bands of the stacked value chart, one of them, what the bands are worth on a day, the days they do not add up. |
 | `wait_until/1` | `Portfolixir.Assertions` | Waits for a state another process reaches without a message. |
-| `atom?/1` | `Portfolixir.Assertions` | Whether an atom of a name exists, asked without making one. |
+| `atom?/1`, `atoms_made/1` | `Portfolixir.Assertions` | Whether an atom of a name exists, asked without making one; how many a call makes. |
 | `reductions/1` | `Portfolixir.Assertions` | The work a call takes as the VM counts it, for a bound without a clock. |
 | `calls_of/2` | `Portfolixir.CallTrace` | The calls a function makes to another, each with its arguments, beside its result. |
 | `capture_queries/1` | `Portfolixir.DatabaseProbe` | What a call sent to the database. |
