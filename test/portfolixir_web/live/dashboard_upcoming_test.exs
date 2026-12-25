@@ -1,8 +1,7 @@
 defmodule PortfolixirWeb.DashboardUpcomingTest do
   # „Fällig“ at S and at M. What is due, and that a month or a window is due
   # when any of its days is, is test/portfolixir/knowledge/events_test.exs;
-  # its ⓘ overview_explanations_live_test.exs; its line with nothing due
-  # dashboard_test.exs.
+  # its line with nothing due dashboard_test.exs.
   # group: :dashboards -- every test stores a dashboard, and a create takes
   # the count lock (`Portfolixir.LockTable` row 30).
   use PortfolixirWeb.ConnCase, async: true, group: :dashboards
@@ -10,7 +9,10 @@ defmodule PortfolixirWeb.DashboardUpcomingTest do
   import Portfolixir.DashboardFixtures, only: [dashboard!: 2, stacked: 1]
   import Portfolixir.WorldFixtures, only: [base_world: 0, buy!: 3, create_security!: 1]
   import PortfolixirWeb.ConnCase, only: [api_data: 1]
-  import PortfolixirWeb.PageHelpers, only: [attribute: 3, document: 1, open: 2, text: 2, texts: 2]
+
+  import PortfolixirWeb.PageHelpers,
+    only: [attribute: 3, document: 1, lines: 2, open: 2, text: 2, texts: 2]
+
   import PortfolixirWeb.PreferenceCookieHelpers, only: [german: 1]
 
   alias Portfolixir.Actor
@@ -121,6 +123,34 @@ defmodule PortfolixirWeb.DashboardUpcomingTest do
         end
 
       assert {due, drawn_small, drawn_medium} == {due, small, medium}
+    end
+  end
+
+  # User story (#1351, board 01 ①; Sprint 34 C2):
+  # As the operator wondering why a date stands on „Fällig“,
+  # I want the ⓘ beside its heading to say when a month or a range is due, and
+  # which securities and days the tile looks at,
+  # so that the tile itself keeps to its dates.
+  test "the ⓘ says what counts as due, in both languages", %{conn: conn} do
+    for {conn, said} <- [
+          {conn,
+           [
+             "A date given as a range or a month counts as due when any day it could fall on " <>
+               "is inside the horizon.",
+             "Dated facts about any security in the catalog — held or not — falling in the " <>
+               "next 30 days."
+           ]},
+          {german(conn),
+           [
+             "Ein als Zeitraum oder Monat angegebener Termin gilt als fällig, sobald " <>
+               "irgendein Tag, auf den er fallen kann, im Horizont liegt.",
+             "Datierte Fakten zu jedem Wertpapier im Katalog — gehalten oder nicht —, die in " <>
+               "den nächsten 30 Tagen anstehen."
+           ]}
+        ],
+        view = open(conn, "/"),
+        tile <- [@small, @medium] do
+      assert {tile, lines(view, tile <> " .section-title p[role='tooltip']")} == {tile, said}
     end
   end
 end

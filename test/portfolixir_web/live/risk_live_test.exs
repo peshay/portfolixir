@@ -1,48 +1,39 @@
 defmodule PortfolixirWeb.RiskLiveTest do
+  # What a metric's card says for each state stands with its module, in
+  # test/portfolixir_web/dashboard/widgets/risk_lens_test.exs; the operator's
+  # own rules on this page in risk_policy_rules_live_test.exs, the crashes in
+  # risk_crashes_live_test.exs.
   use PortfolixirWeb.ConnCase, async: true
 
-  import Phoenix.LiveViewTest
+  import Phoenix.LiveViewTest, only: [has_element?: 2, has_element?: 3, render: 1]
+  import PortfolixirWeb.PageHelpers, only: [attribute: 3, lines: 2, open: 2, text: 2]
+  import PortfolixirWeb.PreferenceCookieHelpers, only: [german: 1]
 
   import Portfolixir.WorldFixtures,
-    only: [
-      add_depot: 2,
-      base_world: 0,
-      base_world: 1,
-      buy!: 3,
-      create_security!: 1,
-      deposit!: 3,
-      deposit!: 4,
-      put_quotes!: 2
-    ]
+    only: [base_world: 0, buy!: 3, create_security!: 1, day: 1, deposit!: 3, put_quotes!: 2]
 
-  defp day(offset), do: Date.add(Date.utc_today(), offset)
+  alias Portfolixir.Portfolios.Risk
+  alias PortfolixirWeb.Format
 
-  defp daily_closes(security, from_offset, close_fun) do
-    put_quotes!(security, for(offset <- from_offset..0, do: {day(offset), close_fun.(offset)}))
-  end
-
-  # Two stocks and an ETF, a year of daily closes, so every figure computes.
-  defp risk_world do
+  # Two stocks and an ETF with 71 daily closes: every metric needs 20 days
+  # of returns, a pair of names 60.
+  defp risk_world! do
     world = base_world()
+    deposit!(world, "10000", day(-70))
 
-    big =
-      create_security!(name: "Nordic Timber Holdings AB", ticker: "NTH", asset_class: "equity")
+    [big, _small, etf] =
+      for {name, ticker, class, quantity, close} <- [
+            {"Nordic Timber Holdings AB", "NTH", "equity", "20", &(100 + rem(&1, 7))},
+            {"Helios Solar Systems SE", "HSS", "equity", "5", &(100 - rem(&1, 5))},
+            {"Meridian Global Equity ETF", "MGE", "etf", "70", &(100 + rem(&1, 3))}
+          ] do
+        security = create_security!(name: name, ticker: ticker, asset_class: class)
+        buy!(world, security, quantity: quantity, price: "100", date: day(-70))
+        put_quotes!(security, for(offset <- -70..0, do: {day(offset), close.(offset)}))
+        security
+      end
 
-    small =
-      create_security!(name: "Helios Solar Systems SE", ticker: "HSS", asset_class: "equity")
-
-    etf = create_security!(name: "Meridian Global Equity ETF", ticker: "MGE", asset_class: "etf")
-
-    deposit!(world, "10000", day(-400))
-    buy!(world, big, quantity: "20", price: "100", date: day(-400))
-    buy!(world, small, quantity: "5", price: "100", date: day(-400))
-    buy!(world, etf, quantity: "70", price: "100", date: day(-400))
-
-    daily_closes(big, -400, fn offset -> "#{100 + rem(offset, 7)}" end)
-    daily_closes(small, -400, fn offset -> "#{100 - rem(offset, 5)}" end)
-    daily_closes(etf, -400, fn offset -> "#{100 + rem(offset, 3)}" end)
-
-    Map.merge(world, %{big: big, small: small, etf: etf})
+    Map.merge(world, %{big: big, etf: etf})
   end
 
   # User story (FR-8/FR-9/FR-10 and FR-40, ADR-0047 §9, Sprint 14 D-2 / E1-A):
@@ -55,294 +46,144 @@ defmodule PortfolixirWeb.RiskLiveTest do
   # Acceptance criteria:
   # - Wealth carries a sixth area tab, "Risk", at /risk, marked current there,
   #   and the sidebar keeps Wealth active.
-  # - The four portfolio metrics render over the one-year window with their
-  #   observation count and minimum, and the basis line names the flow-adjusted
-  #   TTWROR factors and √365.
+  # - The four portfolio metrics render over the one-year window with the
+  #   read's figures.
   # - The Top-N table shows each name's weight and the threshold it is above
-  #   or below, in words — the lens's own vocabulary, not a verdict.
-  # - The HHI renders with its band; with no caps configured, the cap section
-  #   says so; the correlation matrix sits behind a closed disclosure.
+  #   or below, in words — the lens's own vocabulary, not a verdict — and its
+  #   asset class as the catalogue labels it.
+  # - The HHI renders with its band; the correlation matrix sits behind a
+  #   closed disclosure.
   test "renders the concentration lens and the portfolio metrics on a sixth Wealth tab", %{
     conn: conn
   } do
-    world = risk_world()
-    {:ok, view, html} = live(conn, "/risk")
+    world = risk_world!()
+    risk = Risk.for_portfolio(world.portfolio.id)
+    view = open(conn, "/risk")
 
-    assert has_element?(
-             view,
-             ~s([data-role="area-tabs"] a[href="/risk"][aria-current="page"]),
-             "Risk"
-           )
-
+    assert text(view, ~s([data-role="area-tabs"] a[href="/risk"][aria-current="page"])) == "Risk"
     assert has_element?(view, "#nav-portfolio[aria-current='page']")
 
-    for role <- ~w(volatility max-drawdown risk-adjusted-return correlations) do
-      assert has_element?(view, ~s([data-role="risk-metric-#{role}"]))
-    end
+    metric = &text(view, "#risk-metrics [data-role='risk-metric-#{&1}'] strong")
+    year = &risk.metrics[&1]["365d"].value
 
-    assert has_element?(view, ~s([data-role="risk-metric-volatility"]), "min. 20")
-    assert has_element?(view, ~s([data-role="risk-basis"]), "√365")
-    assert has_element?(view, ~s([data-role="risk-basis"]), "flow-adjusted")
+    assert metric.("volatility") == Format.percent(year.(:volatility)) <> " %"
 
-    assert has_element?(view, ~s(#risk-top-holdings tr[data-security-id="#{world.big.id}"]))
+    assert metric.("max-drawdown") ==
+             Format.plain_signed_decimal(Decimal.mult(year.(:max_drawdown), 100), 1) <> " %"
+
+    assert metric.("risk-adjusted-return") ==
+             Format.plain_decimal(year.(:risk_adjusted_return), 2)
+
+    highest = risk.metrics.correlations.pairs |> Enum.map(& &1.value) |> Enum.max(Decimal)
+    assert metric.("correlations") == Format.plain_decimal(highest, 2)
+
     # 20 × ~100 of ~10000: above 10 % → the stock's hard threshold, in words.
-    assert has_element?(
-             view,
-             ~s(#risk-top-holdings tr[data-security-id="#{world.big.id}"] [data-severity="hard"]),
-             "above 10 %"
-           )
-
-    assert has_element?(
-             view,
-             ~s(#risk-top-holdings tr[data-security-id="#{world.etf.id}"] [data-severity="warn"]),
-             "above 25 %"
-           )
-
-    # The asset class is the catalogue's label, not the stored code.
-    assert has_element?(
-             view,
-             ~s(#risk-top-holdings tr[data-security-id="#{world.etf.id}"] td),
-             "ETF"
-           )
-
+    row = &"#risk-top-holdings tr[data-security-id='#{&1.id}']"
+    assert text(view, row.(world.big) <> " [data-severity='hard']") == "above 10 %"
+    assert text(view, row.(world.etf) <> " [data-severity='warn']") == "above 25 %"
+    assert has_element?(view, row.(world.etf) <> " td", "ETF")
     refute has_element?(view, "#risk-top-holdings td", "equity")
 
-    assert has_element?(view, ~s([data-role="risk-hhi"] [data-band]))
-    assert has_element?(view, ~s([data-role="risk-caps"]), "No cap configured")
+    assert attribute(view, "[data-role='risk-hhi'] [data-band]", "data-band") == risk.hhi.band
+
     assert has_element?(view, "details#risk-correlations:not([open])")
-    assert has_element?(view, ~s(#risk-correlations table tbody tr))
+    assert has_element?(view, "#risk-correlations tbody tr:nth-child(3)")
 
-    # A year of daily closes on three names: the matrix computes, so the card
-    # carries the highest pair rather than a refusal.
-    refute has_element?(view, ~s([data-role="risk-metric-correlations"][data-refused]))
-    assert has_element?(view, ~s([data-role="risk-metric-correlations"]), "highest of 3 pairs")
-
-    refute html =~ ~r/recommend|signal|rating/i
+    refute render(view) =~ ~r/recommend|signal|rating/i
   end
 
-  # Acceptance criteria (ADR-0047 §5 and the #838 amendment, on the screen):
-  # - A metric below its minimum renders "not computable" with what it had
-  #   and what it needed — never a dash and never a number.
-  # - A portfolio with no accounts renders an empty state, not a crash.
-  test "a refused metric says what it had and what it needed", %{conn: conn} do
-    world = base_world()
-    thin = create_security!(name: "Kestrel Industrial Group NV", ticker: "KIG")
-    deposit!(world, "1000", day(-5))
-    buy!(world, thin, quantity: "5", price: "100", date: day(-5))
-    daily_closes(thin, -5, fn _ -> "100" end)
-
-    {:ok, view, _html} = live(conn, "/risk")
-
-    assert has_element?(
-             view,
-             ~s([data-role="risk-metric-volatility"][data-refused]),
-             "not computable"
-           )
-
-    assert has_element?(view, ~s([data-role="risk-metric-volatility"]), "6 of 20")
-  end
-
-  # User story (#1343, Sprint 22 U4, board 02 ④):
-  # As the operator reading the Risk tab of a view that never fell,
-  # I want the maximum drawdown's sub-line to say there was no decline,
-  # so that the screen does not name a peak, a trough and a recovery that
-  # never happened.
+  # User story (Sprint 23, Lane I, Risk; board ux-design-2026-11-03-sprint23-i1):
+  # As the operator reading Wealth → Risk,
+  # I want each section to say what it reads from on the page and leave how
+  # it is read behind the ⓘ at its heading,
+  # so that the page reads at a glance and the method is one click away.
   #
   # Acceptance criteria:
-  # - A drawdown of exactly 0 reads "no decline in the period" under its
-  #   figure, with no date, no arrow and no "recovered".
-  # - A real drawdown that rounds to "0.0" keeps its dates (the rule is the
-  #   value, not the rounding).
-  test "a zero drawdown's sub-line names no peak, trough or recovery", %{conn: conn} do
-    world = base_world()
-    deposit!(world, "1000", day(-400))
+  # - The heading and the ⓘ of each section sit in its `.section-title`; the
+  #   ⓘ holds the method sentences, and the basis line, or the empty state,
+  #   stays on the page.
+  # - The correlations' rule and the line above the pairs name how many of
+  #   the largest names they run over, as the answer says (E25 S4, F72).
+  # - The German reads the same sentences.
+  test "each section says what it reads from, and how behind its ⓘ", %{conn: conn} do
+    risk_world!()
 
-    {:ok, view, _html} = live(conn, "/risk")
+    tip = &"#{&1} .section-head .section-title details.metric-tooltip--section p[role='tooltip']"
+    caps = "section[data-role='risk-caps']"
+    pairs = "#risk-correlations [data-role='risk-correlations-basis']"
 
-    sub = ~s([data-role="risk-metric-max-drawdown"] .stat__sub)
-    assert has_element?(view, sub, "no decline in the period")
-    refute has_element?(view, sub, "→")
-    refute has_element?(view, sub, "recovered")
-    refute has_element?(view, sub, Integer.to_string(Date.utc_today().year - 1))
-  end
+    english = open(conn, "/risk")
+    german = conn |> german() |> open("/risk")
 
-  test "a real drawdown that reads 0.0 keeps its dates", %{conn: conn} do
-    world = base_world()
-    stock = create_security!(name: "Nordwind Industrie AG", ticker: "NWI")
-    deposit!(world, "10000", day(-400))
-    buy!(world, stock, quantity: "100", price: "100", date: day(-400))
-    daily_closes(stock, -400, fn offset -> if offset == -100, do: "99.996", else: "100" end)
-
-    {:ok, view, _html} = live(conn, "/risk")
-
-    sub = ~s([data-role="risk-metric-max-drawdown"] .stat__sub)
-    refute has_element?(view, sub, "no decline in the period")
-    assert has_element?(view, sub, "→")
-    assert has_element?(view, sub, "recovered")
-  end
-
-  # User story (Sprint 22 closing act, coverage of #1343's sub-line):
-  # As the operator whose portfolio fell and climbed back,
-  # I want the drawdown's sub-line to name the day it recovered,
-  # so that "recovered" is told apart from "not recovered".
-  #
-  # Acceptance criteria:
-  # - A close that falls to 90 and is back above its peak the next day
-  #   reads "recovered" with that day's date, never "not recovered".
-  test "a drawdown that climbed back names its recovery day", %{conn: conn} do
-    world = base_world()
-    stock = create_security!(name: "Nordwind Industrie AG", ticker: "NWI")
-    deposit!(world, "10000", day(-400))
-    buy!(world, stock, quantity: "100", price: "100", date: day(-400))
-
-    daily_closes(stock, -400, fn
-      offset when offset < -100 -> "100"
-      -100 -> "90"
-      _after -> "110"
-    end)
-
-    {:ok, view, _html} = live(conn, "/risk")
-
-    sub = ~s([data-role="risk-metric-max-drawdown"] .stat__sub)
-    assert has_element?(view, sub, "recovered #{PortfolixirWeb.Format.date(day(-99))}")
-    refute has_element?(view, sub, "not recovered")
-  end
-
-  # User story (E25 S3, F73, board 11 part 3):
-  # As the operator whose instance holds implausible stored exchange rates,
-  # I want Wealth → Risk to open anyway,
-  # so that my metrics, my largest names and my own rules stay readable.
-  #
-  # Acceptance criteria:
-  # - With stored rates and closes at the edges of what their columns hold,
-  #   converted into a non-hub base, the page renders instead of failing.
-  # - The pair whose correlation cannot be computed reads "not computable"
-  #   with its observations, the table's treatment for a missing value.
-  test "a correlation pair that cannot be computed reads as not computable", %{conn: conn} do
-    # A year of daily rates in currencies no other async module stores:
-    # rates are unique per (base, quote, date), and a module writing the
-    # same day would wait on this test's uncommitted rows (#1018).
-    world = base_world(currency: "SEK", cash_currency: "NOK")
-
-    dkk =
-      add_depot(world.portfolio, currency: "DKK", cash_name: "DKK Cash", depot_name: "DKK Depot")
-
-    dkk_world = %{portfolio: world.portfolio, cash: dkk.cash, depot: dkk.depot}
-
-    a = create_security!(name: "Kestrel Industrial Group NV", ticker: "KIG", currency: "NOK")
-    b = create_security!(name: "Harbor Light Utilities SE", ticker: "HLU", currency: "DKK")
-
-    deposit!(world, "10", day(-370), currency: "NOK")
-    buy!(world, a, quantity: "1", price: "1", date: day(-370), currency: "NOK")
-    deposit!(dkk_world, "10", day(-370), currency: "DKK")
-    buy!(dkk_world, b, quantity: "1", price: "1", date: day(-370), currency: "DKK")
-
-    even? = &(rem(&1, 2) == 0)
-
-    for security <- [a, b] do
-      daily_closes(security, -370, fn offset ->
-        if even?.(offset), do: "99999999999999", else: "0.000001"
-      end)
+    for {language, view, selector, sentences} <- [
+          {"English", english, "#risk-metrics .section-title > h2", ["Portfolio metrics"]},
+          {"English", english, "#{caps} .section-title > h2", ["Asset-class caps"]},
+          {"English", english, tip.("#policy-rules"),
+           [
+             "Each rule names the figure it reads; a figure that cannot be read is undetermined, never met.",
+             "A finding does not say what to do."
+           ]},
+          {"English", english, tip.("#risk-metrics"),
+           [
+             "A day without a return base yields no observation, never a zero.",
+             "Correlations convert to EUR first and run over the 3 largest positions."
+           ]},
+          {"English", english, "[data-role='risk-basis']",
+           [
+             "Basis: the flow-adjusted daily return factors of the TTWROR chain, in EUR, " <>
+               "annualized by √365 — a deposit is not a return."
+           ]},
+          {"English", english, tip.(caps), ["Caps are set per request over the API."]},
+          {"English", english, "#{caps} > p.empty-state",
+           ["No cap configured — there is nothing to exceed."]},
+          {"English", english, pairs,
+           [
+             "Pearson correlation of daily returns over one year between the 3 largest positions, " <>
+               "only on days both closed; at least 60 shared observations per pair."
+           ]},
+          {"German", german, tip.("#policy-rules"),
+           [
+             "Jede Regel nennt die Kennzahl, aus der sie liest; eine Zahl, die sich nicht lesen lässt, ist nicht bestimmbar, nie eingehalten.",
+             "Ein Befund sagt nicht, was zu tun ist."
+           ]},
+          {"German", german, tip.("#risk-metrics"),
+           [
+             "Ein Tag ohne Renditebasis liefert keine Beobachtung, nie eine Null.",
+             "Korrelationen rechnen zuerst in EUR um und laufen über die 3 größten Einzelpositionen."
+           ]},
+          {"German", german, "[data-role='risk-basis']",
+           [
+             "Grundlage: die um Zahlungen bereinigten täglichen Renditefaktoren der TTWROR-Kette, " <>
+               "in EUR, annualisiert mit √365 — eine Einzahlung ist keine Rendite."
+           ]},
+          {"German", german, tip.(caps),
+           ["Obergrenzen werden pro Abfrage über die API gesetzt."]},
+          {"German", german, "#{caps} > p.empty-state",
+           ["Keine Obergrenze konfiguriert — es gibt nichts zu überschreiten."]},
+          {"German", german, pairs,
+           [
+             "Pearson-Korrelation der Tagesrenditen über ein Jahr zwischen den 3 größten " <>
+               "Einzelpositionen, nur an Tagen mit Kurs für beide; mindestens 60 gemeinsame " <>
+               "Beobachtungen je Paar."
+           ]}
+        ] do
+      assert {language, selector, lines(view, selector)} == {language, selector, sentences}
     end
 
-    rates =
-      for offset <- -371..0,
-          {currency, high_on_even?} <- [{"NOK", false}, {"DKK", false}, {"SEK", true}] do
-        high? = if high_on_even?, do: even?.(offset), else: not even?.(offset)
+    assert text(english, "#policy-rules .section-head .section-title > h2") =~ ~r/^Own rules/
 
-        %{
-          base_currency: "EUR",
-          quote_currency: currency,
-          date: day(offset),
-          rate: if(high?, do: "999999999999999", else: "0.000000000000001"),
-          source: "manual"
-        }
-      end
+    assert text(english, "[data-role='policy-rules-basis']") =~
+             ~r/^Evaluated on read, as of \S+, on the steerable basis of the view “Everything”\.$/
 
-    {:ok, _} = Portfolixir.Fx.upsert_many(rates)
-
-    {:ok, view, _html} = live(conn, "/risk")
-
-    assert has_element?(view, "#risk-correlations table tbody tr", "not computable")
-    assert has_element?(view, "#risk-correlations table tbody tr", "/ 60")
-    assert has_element?(view, ~s([data-role="risk-metric-correlations"][data-refused]))
+    assert text(german, "[data-role='policy-rules-basis']") =~
+             ~r/^Ausgewertet beim Lesen, Stand \S+, auf der steuerbaren Basis der Ansicht „Alles“\.$/
   end
 
-  # User story (E25 S4, F72, board 11 part 3):
-  # As the operator reading Wealth → Risk,
-  # I want the basis line to say over how many of the largest names the
-  # correlations run,
-  # so that I know what the matrix covers now that it is bounded.
-  #
-  # Acceptance criteria (amended by Sprint 23, Lane I, board
-  # ux-design-2026-11-03-sprint23-i1 ①: the correlations' rule is a method
-  # sentence and sits in the ⓘ beside "Portfolio metrics"):
-  # - The section's ⓘ names the number of leading names the answer says the
-  #   correlations ran over, in the page's language.
-  test "the metrics' ⓘ names how many of the largest names the correlations run over", %{
-    conn: conn
-  } do
-    risk_world()
-    tip = "#risk-metrics .section-title [data-role='section-info'] p"
-
-    {:ok, view, _html} = live(conn, "/risk")
-
-    assert has_element?(view, tip, "run over the 3 largest positions")
-
-    {:ok, view, _html} = live(conn, "/risk?locale=de")
-
-    assert has_element?(view, tip, "laufen über die 3 größten")
-  end
-
-  # User story (the closing act, E25; board 11 part 3, F72):
-  # As the operator reading the correlation pairs on Wealth → Risk,
-  # I want the line above the pairs to say how many of the largest names
-  # they cover,
-  # so that the bound reads where the pairs are read, not only in the
-  # summary above.
-  #
-  # Acceptance criteria:
-  # - The correlations' own basis line names the number of leading names the
-  #   answer says the matrix ran over, in the page's language.
-  test "the correlations' own basis line names how many names the pairs cover", %{conn: conn} do
-    risk_world()
-
-    {:ok, view, _html} = live(conn, "/risk")
-
-    assert has_element?(
-             view,
-             ~s(#risk-correlations [data-role="risk-correlations-basis"]),
-             "between the 3 largest positions"
-           )
-
-    {:ok, view, _html} = live(conn, "/risk?locale=de")
-
-    assert has_element?(
-             view,
-             ~s(#risk-correlations [data-role="risk-correlations-basis"]),
-             "zwischen den 3 größten Einzelpositionen"
-           )
-  end
-
+  # User story:
+  # As the operator of a fresh instance,
+  # I want the Risk tab to say that there is nothing to read yet,
+  # so that an empty page does not look like a portfolio without risk.
   test "renders an empty state when there is no portfolio", %{conn: conn} do
-    {:ok, view, _html} = live(conn, "/risk")
-    assert has_element?(view, ~s([data-role="risk-empty"]))
-  end
-
-  # Acceptance criteria (ADR-0047 §3):
-  # - Over a volatility of exactly 0 the risk-adjusted return is undefined,
-  #   and the card says so — a different statement from "short of data".
-  test "a risk-adjusted return over zero volatility reads as undefined", %{conn: conn} do
-    world = base_world()
-    flat = create_security!(name: "Kestrel Industrial Group NV", ticker: "KIG")
-    deposit!(world, "1000", day(-60))
-    buy!(world, flat, quantity: "5", price: "100", date: day(-60))
-    daily_closes(flat, -60, fn _ -> "100" end)
-
-    {:ok, view, _html} = live(conn, "/risk")
-
-    refute has_element?(view, ~s([data-role="risk-metric-risk-adjusted-return"][data-refused]))
-    assert has_element?(view, ~s([data-role="risk-metric-risk-adjusted-return"]), "undefined")
-    assert has_element?(view, ~s([data-role="risk-metric-correlations"]), "fewer than two names")
+    assert conn |> open("/risk") |> has_element?("[data-role='risk-empty']")
   end
 end

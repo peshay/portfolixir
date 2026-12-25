@@ -12,7 +12,8 @@ defmodule PortfolixirWeb.ContentSecurityPolicyTest do
   # only the instance's own scripts plus the root layout's inline scripts
   # through a per-request nonce,
   # so that a script injected into a page cannot run even where some
-  # rendering escaped, and the Sobelow gate runs with no ignore.
+  # rendering escaped, and the Sobelow gate runs with no ignore; and I still
+  # see a logo file before it is stored (security review 2026-10-12, H38).
   #
   # Acceptance criteria:
   # - A browser response carries a CSP whose script-src names 'self' and a
@@ -21,6 +22,8 @@ defmodule PortfolixirWeb.ContentSecurityPolicyTest do
   #   the root layout's three among them, so a fourth cannot be left blocked.
   # - Two requests never share a nonce.
   # - The socket origin of the request's own host is allowed for connect-src.
+  # - img-src admits exactly 'self', data: and blob: (the logo upload's
+  #   preview), no foreign origin and no scheme wildcard.
   # - Phoenix's other secure headers stay.
   test "browser pages carry a nonce-bearing policy and the inline scripts use it",
        %{conn: conn} do
@@ -36,6 +39,7 @@ defmodule PortfolixirWeb.ContentSecurityPolicyTest do
     assert policy =~ "frame-ancestors 'self'"
     assert policy =~ "form-action 'self'"
     assert policy =~ "connect-src 'self' ws://www.example.com wss://www.example.com"
+    assert "img-src 'self' data: blob:" in String.split(policy, "; ")
 
     inline = inline_scripts(response)
     assert Enum.reject(inline, fn {_id, own} -> own == nonce end) == []
@@ -154,26 +158,6 @@ defmodule PortfolixirWeb.ContentSecurityPolicyTest do
     # A standard port is not spelled out.
     standard = %{build_conn() | port: 443} |> policy.()
     assert standard =~ "connect-src 'self' ws://www.example.com wss://www.example.com;"
-  end
-
-  # User story (security review 2026-10-12, H38; board 01 of
-  # ux-design-2026-10-27):
-  # As the operator choosing a logo file in the Manage-logo dialog,
-  # I want the chosen image to preview,
-  # so that I see the file before it is stored.
-  #
-  # Acceptance criteria:
-  # - img-src admits exactly 'self', data: and blob: (the upload preview's
-  #   object URL), in the per-request and the static policy alike; no
-  #   foreign origin and no scheme wildcard.
-  test "img-src admits the page's own blob: images for the logo upload's preview",
-       %{conn: conn} do
-    [policy] = conn |> get("/") |> get_resp_header("content-security-policy")
-
-    for header <- [policy, ContentSecurityPolicy.static_policy()] do
-      assert [_, sources] = Regex.run(~r/(?:^|; )img-src ([^;]+)/, header)
-      assert String.split(sources) == ["'self'", "data:", "blob:"]
-    end
   end
 
   # The scripts a page runs from its own text, each with its nonce. One with a

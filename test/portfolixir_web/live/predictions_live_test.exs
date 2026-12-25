@@ -1,15 +1,20 @@
 defmodule PortfolixirWeb.PredictionsLiveTest do
-  # Sprint 26 V2 (F1, ADR-0055 §§4-5; board
-  # `ux-design-2026-11-06-sprint26-f1`, part 2, pick A): the calibration
-  # report as Wealth's seventh tab, "Predictions" (`/predictions`). The
-  # report reads `Predictions.calibration_report/2`, the read
-  # `GET /api/v1/predictions/calibration` answers from, so every figure here
-  # is compared with the API's answer for the same filter. Every name, date
-  # and figure is synthetic and relative to the instance's today.
+  # Wealth's tab „Prognosen“ (`/predictions`, ADR-0055 §4 and §5): the report
+  # reads `Predictions.calibration_report/2`, the read
+  # `GET /api/v1/predictions/calibration` answers from, so every figure is
+  # compared with the API's answer for the same filter. What a section says
+  # for given calls is dashboard/widgets/prediction_calibration_test.exs and
+  # prediction_list_test.exs beside it.
   use PortfolixirWeb.ConnCase, async: true
 
   import Phoenix.LiveViewTest
+
   import Portfolixir.WorldFixtures, only: [create_security!: 1, put_quotes!: 2]
+  import PortfolixirWeb.ConnCase, only: [api_data: 1, api_data: 2]
+  import PortfolixirWeb.PageHelpers, only: [document: 1, text: 2, texts: 2]
+
+  import PortfolixirWeb.PreferenceCookieHelpers,
+    only: [german: 1, put_preference_cookie: 3]
 
   alias Portfolixir.Actor
   alias Portfolixir.Catalog
@@ -95,8 +100,6 @@ defmodule PortfolixirWeb.PredictionsLiveTest do
 
     %{
       gear: gear,
-      harbor: harbor,
-      index: index,
       hit_a2: hit_a2,
       miss_a3: miss_a3,
       miss_index: miss_index,
@@ -107,74 +110,100 @@ defmodule PortfolixirWeb.PredictionsLiveTest do
     }
   end
 
-  defp api(path, query \\ %{}) do
-    build_conn()
-    |> put_req_header("accept", "application/json")
-    |> put_req_header("authorization", "Bearer test-api-token")
-    |> get(path, query)
-    |> json_response(200)
-    |> Map.fetch!("data")
-  end
-
-  defp text(html), do: html |> Floki.parse_fragment!() |> Floki.text(sep: " ") |> squish()
-  defp squish(text), do: text |> String.replace(~r/\s+/u, " ") |> String.trim()
-  defp text_of(view, selector), do: view |> element(selector) |> render() |> text()
+  @calibration "/api/v1/predictions/calibration"
+  @predictions "/api/v1/predictions"
 
   defp d(string), do: Decimal.new(string)
+  defp places(figure, places), do: Format.decimal(d(figure), places)
+  defp percent(figure), do: Format.percent(d(figure))
 
-  # The calibration cards as the API's answer should read on the page.
+  defp listed(view),
+    do:
+      view
+      |> document()
+      |> Floki.find("#prediction-list-table tr[data-role='prediction-row']")
+      |> Floki.attribute("data-prediction-id")
+
+  defp ids(predictions), do: Enum.map(predictions, &"#{&1.id}")
+  defp row(prediction), do: "tr[data-prediction-id='#{prediction.id}']"
+
+  # The calibration cards as the API's answer reads on the page.
   defp assert_cards(view, data) do
-    brier = data["brier"]
-    hit = data["hit_rate"]
+    %{"brier" => brier, "hit_rate" => hit, "counts" => counts} = data
+    unresolved = counts["unresolved"] |> Map.values() |> Enum.sum()
 
-    assert text_of(view, "[data-role='prediction-brier']") =~
-             "Brier score #{Format.decimal(d(brier["score"]), 3)} ± #{Format.decimal(d(brier["standard_error"]), 3)}"
+    assert text(view, "[data-role='prediction-brier']") ==
+             "Brier score #{places(brier["score"], 3)} ± #{places(brier["standard_error"], 3)} " <>
+               "± standard error · reference #{places(brier["reference"], 2)} = always 50 % · " <>
+               "lower is better"
 
-    assert text_of(view, "[data-role='prediction-brier']") =~
-             "reference #{Format.decimal(d(brier["reference"]), 2)} = always 50 %"
+    assert text(view, "[data-role='prediction-sharpness']") =~
+             "Sharpness #{places(data["sharpness"], 2)}"
 
-    assert text_of(view, "[data-role='prediction-sharpness']") =~
-             "Sharpness #{Format.decimal(d(data["sharpness"]), 2)}"
+    assert text(view, "[data-role='prediction-hit-rate']") ==
+             "Hit rate #{percent(hit["rate"])} % ± #{percent(hit["standard_error"])} pp " <>
+               "standard error · mean stated #{percent(hit["mean_probability"])} %"
 
-    assert text_of(view, "[data-role='prediction-hit-rate']") =~
-             "Hit rate #{Format.percent(d(hit["rate"]))} %"
-
-    assert text_of(view, "[data-role='prediction-hit-rate']") =~
-             "± #{Format.percent(d(hit["standard_error"]))} pp standard error · mean stated #{Format.percent(d(hit["mean_probability"]))} %"
-
-    unresolved = data["counts"]["unresolved"] |> Map.values() |> Enum.sum()
-
-    assert text_of(view, "[data-role='prediction-counts']") ==
-             "Resolved #{data["counts"]["resolved"]} #{data["counts"]["open"]} open and #{unresolved} not resolved count in no score"
+    assert text(view, "[data-role='prediction-counts']") ==
+             "Resolved #{counts["resolved"]} #{counts["open"]} open and #{unresolved} not " <>
+               "resolved count in no score"
   end
 
-  # User story (V2, F1; ADR-0055 §4, board 02 part 2, pick A ① ③ ④):
+  # The rows by author and model as the API's answer reads, in the table and on
+  # the phone: the operator, the agent over all its models, then each model.
+  defp assert_groups(view, groups) do
+    by = fn key, value -> Enum.find(groups[key], &(&1[key] == value)) end
+
+    rows = [
+      {"Operator —", "Operator", by.("author", "operator")},
+      {"Agent all models", "Agent", by.("author", "agent")},
+      {"Agent model-alpha-2", "Agent · model-alpha-2", by.("model", "model-alpha-2")},
+      {"Agent model-alpha-3", "Agent · model-alpha-3", by.("model", "model-alpha-3")}
+    ]
+
+    {table, phone} =
+      for {in_table, on_phone, group} <- rows do
+        %{"brier" => brier, "hit_rate" => hit, "counts" => %{"resolved" => resolved}} = group
+        score = "#{places(brier["score"], 3)} ± #{error(brier, &places(&1, 3))}"
+        rate = "#{percent(hit["rate"])} % ± #{error(hit, &"#{percent(&1)} pp")}"
+        sharpness = places(group["sharpness"], 2)
+        mean = "#{percent(hit["mean_probability"])} %"
+
+        {"#{in_table} #{resolved} #{score} #{sharpness} #{rate} #{mean}",
+         "#{on_phone} #{resolved} resolved · sharpness #{sharpness} · mean stated #{mean} " <>
+           "#{score} Hit rate #{rate}"}
+      end
+      |> Enum.unzip()
+
+    # A no-break space keeps an error with its sign.
+    drawn = fn rows -> view |> texts(rows) |> Enum.map(&String.replace(&1, "\u00A0", "")) end
+
+    assert drawn.("#prediction-groups-table tbody tr") == table
+    assert drawn.("#prediction-groups-phone-rows > li") == phone
+  end
+
+  # One resolved call has no standard error: the row says so, never ± 0.
+  defp error(%{"standard_error" => nil}, _written), do: "—"
+  defp error(%{"standard_error" => error}, written), do: written.(error)
+
+  # User story (ADR-0055 §4):
   # As the operator asking how much weight the agent's calls deserve,
-  # I want the calibration report on its own Wealth tab, filtered by author
-  # and model,
-  # so that I read the Brier score with its uncertainty, the sharpness and
-  # the hit rate without the API.
+  # I want the calibration report on its own Wealth tab, per author and model and
+  # filtered by both,
+  # so that I read the scores with their uncertainty without the API.
   #
   # Acceptance criteria:
-  # - "Predictions" is Wealth's seventh tab (`/predictions`), current on
-  #   the page; the subtitle says it spans every security, whatever the view.
-  # - "Calibration" with its counts; the Brier score ± its standard error
-  #   with the 0.25 reference, the sharpness, the hit rate ± its standard
-  #   error beside the mean stated probability, the resolved count: each
-  #   the API's /calibration figure for the same filter.
-  # - A click on an author chip filters the report and puts the filter in
-  #   the URL; a link handed over with author and model opens filtered.
-  test "the report is Wealth's seventh tab and reads the API's calibration", %{conn: conn} do
+  # - "Predictions" is Wealth's last tab, current on the page; the subtitle says
+  #   it spans every security, whatever the view.
+  # - The cards and the rows by author and model are the API's.
+  # - A chip filters the report and puts the filter in the address; an address
+  #   with an author and a model opens filtered; a model no stored one can be
+  #   filters nothing.
+  test "the report is the API's calibration, filtered by its chips and its address", %{conn: conn} do
     world()
     {:ok, view, _html} = live(conn, "/predictions")
 
-    tabs =
-      view
-      |> element("nav[data-role='area-tabs']")
-      |> render()
-      |> Floki.parse_fragment!()
-      |> Floki.find("a.area-tab")
-
+    tabs = view |> document() |> Floki.find("nav[data-role='area-tabs'] a.area-tab")
     assert length(tabs) == 7
     assert tabs |> List.last() |> Floki.attribute("href") == ["/predictions"]
     assert tabs |> List.last() |> Floki.attribute("aria-current") == ["page"]
@@ -182,15 +211,24 @@ defmodule PortfolixirWeb.PredictionsLiveTest do
     assert render(view) =~
              "How well the recorded predictions have scored · across all securities, independent of the view"
 
-    assert text_of(view, "#prediction-calibration-title") ==
-             "Calibration · 4 resolved · 2 open · 1 not resolved"
+    everything = "Calibration · 4 resolved · 2 open · 1 not resolved"
+    assert text(view, "#prediction-calibration-title") == everything
 
-    assert_cards(view, api("/api/v1/predictions/calibration"))
+    report = api_data(@calibration)
+    assert_cards(view, report)
+    assert_groups(view, report["groups"])
+
+    # The chips stand in Wealth's control band, whose gutter keeps them off the
+    # screen's edge.
+    assert has_element?(
+             view,
+             ".workspace-section.workspace-section--controls > #prediction-filters"
+           )
 
     view |> element("#prediction-chip-author-agent") |> render_click()
     assert_patch(view, "/predictions?author=agent")
-    assert view |> element("#prediction-chip-author-agent") |> render() =~ ~s(aria-pressed="true")
-    assert_cards(view, api("/api/v1/predictions/calibration", %{"author" => "agent"}))
+    assert has_element?(view, "#prediction-chip-author-agent[aria-pressed='true']")
+    assert_cards(view, api_data(@calibration, %{"author" => "agent"}))
 
     view |> element("#prediction-chip-model-model-alpha-3") |> render_click()
     assert_patch(view, "/predictions?author=agent&model=model-alpha-3")
@@ -199,407 +237,124 @@ defmodule PortfolixirWeb.PredictionsLiveTest do
 
     assert_cards(
       view,
-      api("/api/v1/predictions/calibration", %{"author" => "agent", "model" => "model-alpha-3"})
+      api_data(@calibration, %{"author" => "agent", "model" => "model-alpha-3"})
     )
 
     # A second click on the pressed model chip clears it.
     view |> element("#prediction-chip-model-model-alpha-3") |> render_click()
     assert_patch(view, "/predictions?author=agent")
+
+    {:ok, view, _html} = live(conn, "/predictions?model=%00")
+    assert text(view, "#prediction-calibration-title") == everything
+    assert length(listed(view)) == 7
   end
 
-  # User story (V2, ADR-0055 §4 condition 1; board 02 part 2 ⑤, judgment
-  # call 7):
-  # As the operator with a small sample,
-  # I want the bands to say why they show no hit rate yet, and to show it
-  # once a band has enough calls,
-  # so that two calls in a band never read as a calibration.
-  #
-  # Acceptance criteria:
-  # - Below the payload's minimum count in every band: the sentence why,
-  #   naming the minimum, and one line with the count per band.
-  # - From the minimum in one band: the table, that band with its hit rate,
-  #   the others "too few · n of 20".
-  test "the bands say why below 20 and show a hit rate from 20", %{conn: conn} do
-    world()
-    {:ok, view, _html} = live(conn, "/predictions")
-
-    bands = text_of(view, "[data-role='prediction-bands']")
-
-    assert bands =~
-             "A hit rate per band shows from 20 resolved predictions in the band; none has reached 20 yet. Until then the Brier score with its standard error carries the finding."
-
-    assert bands =~
-             "Resolved per band: 0.50–0.59: 1 · 0.60–0.69: 1 · 0.70–0.79: 1 · 0.80–0.89: 1 · 0.90–0.99: 0"
-
-    refute has_element?(view, "[data-role='prediction-bands'] table")
-
-    full = create_security!(name: "Synthetic Fullband Co", ticker: nil, currency: "EUR")
-    put_quotes!(full, [{day(-100), "100"}, {day(-10), "110"}])
-
-    for _ <- 1..19,
-        do: predict!(agent(), full, -100, %{"model" => "model-alpha-2", "probability" => "0.72"})
-
-    {:ok, view, _html} = live(conn, "/predictions")
-    data = api("/api/v1/predictions/calibration")
-    seventy = Enum.at(data["bands"], 2)
-    assert seventy["count"] == 20
-
-    rows =
-      view
-      |> element("[data-role='prediction-bands'] table tbody")
-      |> render()
-      |> Floki.parse_fragment!()
-      |> Floki.find("tr")
-      |> Enum.map(&(&1 |> Floki.text(sep: " ") |> squish()))
-
-    assert Enum.at(rows, 2) ==
-             "0.70–0.79 20 #{Format.percent(d(seventy["mean_probability"]))} % #{Format.percent(d(seventy["hit_rate"]))} %"
-
-    assert Enum.at(rows, 0) == "0.50–0.59 1 55.0 % too few · 1 of 20"
-  end
-
-  # User story (V2, ADR-0055 §4 "groups"; board 02 part 2 ⑥):
-  # As the operator comparing my calls with the agent's, and one model's
-  # with another's,
-  # I want the same block per author and per model,
-  # so that a change of model is visible in the figures.
-  #
-  # Acceptance criteria:
-  # - Rows: Operator, Agent (all models), then each model the agent named,
-  #   each with its resolved count, Brier score ± standard error,
-  #   sharpness, hit rate ± standard error and mean stated probability, as
-  #   the API's groups answer them.
-  test "the groups by author and model are the API's", %{conn: conn} do
-    world()
-    {:ok, view, _html} = live(conn, "/predictions")
-    groups = api("/api/v1/predictions/calibration")["groups"]
-
-    rows =
-      view
-      |> element("#prediction-groups-table tbody")
-      |> render()
-      |> Floki.parse_fragment!()
-      |> Floki.find("tr")
-      |> Enum.map(&(&1 |> Floki.text(sep: " ") |> squish()))
-
-    agent = Enum.find(groups["author"], &(&1["author"] == "agent"))
-    a3 = Enum.find(groups["model"], &(&1["model"] == "model-alpha-3"))
-
-    assert [operator_row, agent_row, a2_row, a3_row] = rows
-    assert operator_row =~ ~r/^Operator — 1 /
-    assert a2_row =~ ~r/^Agent model-alpha-2 1 /
-
-    assert agent_row ==
-             "Agent all models #{agent["counts"]["resolved"]} " <>
-               "#{Format.decimal(d(agent["brier"]["score"]), 3)} ± #{Format.decimal(d(agent["brier"]["standard_error"]), 3)} " <>
-               "#{Format.decimal(d(agent["sharpness"]), 2)} " <>
-               "#{Format.percent(d(agent["hit_rate"]["rate"]))} % ± #{Format.percent(d(agent["hit_rate"]["standard_error"]))} pp " <>
-               "#{Format.percent(d(agent["hit_rate"]["mean_probability"]))} %"
-
-    assert a3_row =~
-             "Agent model-alpha-3 2 #{Format.decimal(d(a3["brier"]["score"]), 3)} ± #{Format.decimal(d(a3["brier"]["standard_error"]), 3)}"
-
-    # One resolved call has no standard error: the row says so, never ± 0.
-    assert operator_row =~ "#{Format.decimal(d("0.04"), 3)} ± —"
-  end
-
-  # User story (V2, ADR-0055 §5 "the due query"; board 02 part 2 ⑦):
+  # User story (ADR-0055 §5 "the due query"):
   # As the operator checking which calls are due,
-  # I want every prediction across securities in one list, newest first,
-  # with status chips and the due query,
+  # I want every prediction across securities in one list, newest first, with
+  # status chips and the due query,
   # so that I find the calls the agent should look at without opening each
   # security.
   #
   # Acceptance criteria:
-  # - "All predictions": made day and author, the security (a link to its
-  #   Predictions tab) and the claim, the probability, the status (an
-  #   unresolved call with its reason), the excess once resolved.
-  # - Chips All, Open, Due, Resolved, Not resolved with their counts; Due
-  #   is the API's `due_before` today; a chip puts `status` in the URL.
-  # - The author and model chips narrow the list too.
-  # - Under 560 px the list and the groups are two-line rows (app.css).
+  # - Each call: the day it was made and its author, the security, a link to its
+  #   Predictions tab, the claim, the probability, the state (an unresolved call
+  #   with its reason) and the excess once resolved.
+  # - The chips count All, Open, Due, Resolved and Not resolved; Due is the API's
+  #   `due_before` today; a chip puts `status` in the address.
+  # - The author and the model narrow the list too.
   test "the list across securities, with the status chips and the due query", %{conn: conn} do
     w = world()
     {:ok, view, _html} = live(conn, "/predictions")
 
-    ids = fn view ->
-      view
-      |> element("#prediction-list-table tbody")
-      |> render()
-      |> Floki.parse_fragment!()
-      |> Floki.find("tr[data-role='prediction-row']")
-      |> Enum.flat_map(&Floki.attribute(&1, "data-prediction-id"))
-    end
+    all = [w.open, w.due, w.unresolved, w.hit_op, w.miss_index, w.miss_a3, w.hit_a2]
+    assert listed(view) == ids(all)
 
-    assert ids.(view) ==
-             Enum.map(
-               [w.open, w.due, w.unresolved, w.hit_op, w.miss_index, w.miss_a3, w.hit_a2],
-               &"#{&1.id}"
-             )
+    assert view
+           |> document()
+           |> Floki.find("#prediction-list-phone-rows li")
+           |> Floki.attribute("data-prediction-id") == ids(all)
 
-    assert text_of(view, "#prediction-status-chips") ==
+    assert text(view, "#prediction-status-chips") ==
              "All 7 Open 2 Due 1 Resolved 4 Not resolved 1"
 
-    row = text_of(view, "tr[data-prediction-id='#{w.miss_index.id}']")
-    assert row =~ "#{Format.date(day(-98))} Agent · model-alpha-3"
-    assert row =~ "Synthetic Gearworks AG"
-    assert row =~ "Underperforms Synthetic Industrial Index by #{Format.date(day(-10))}"
-    assert row =~ "55 % missed +7.00 pp"
+    assert text(view, row(w.miss_index)) ==
+             "#{Format.date(day(-98))} Agent · model-alpha-3 Synthetic Gearworks AG " <>
+               "Underperforms Synthetic Industrial Index by #{Format.date(day(-10))} " <>
+               "55 % missed +7.00 pp"
+
+    assert text(view, "#prediction-list-phone-rows li[data-prediction-id='#{w.miss_index.id}']") ==
+             "Synthetic Gearworks AG Underperforms Synthetic Industrial Index by " <>
+               "#{Format.date(day(-10))} · 55 % #{Format.date(day(-98))} · " <>
+               "Agent · model-alpha-3 +7.00 pp missed"
 
     assert has_element?(
              view,
-             "tr[data-prediction-id='#{w.miss_index.id}'] a[href='/securities/#{w.gear.id}?tab=predictions']"
+             "#{row(w.miss_index)} a[href='/securities/#{w.gear.id}?tab=predictions']"
            )
 
-    assert text_of(view, "tr[data-prediction-id='#{w.unresolved.id}']") =~
-             "not resolved no start close"
+    assert text(view, row(w.unresolved)) =~ "not resolved no start close"
 
     view |> element("#prediction-chip-status-due") |> render_click()
     assert_patch(view, "/predictions?status=due")
 
-    due_ids =
-      api("/api/v1/predictions", %{"due_before" => Date.to_iso8601(Clock.today())})["predictions"]
-      |> Enum.map(&"#{&1["id"]}")
-
-    assert ids.(view) == due_ids
-    assert due_ids == ["#{w.due.id}"]
-    assert text_of(view, "tr[data-prediction-id='#{w.due.id}']") =~ "open · waiting for the close"
+    due = api_data(@predictions, %{"due_before" => Date.to_iso8601(Clock.today())})["predictions"]
+    assert listed(view) == Enum.map(due, &"#{&1["id"]}")
+    assert listed(view) == ids([w.due])
+    assert text(view, row(w.due)) =~ "open · waiting for the close"
 
     {:ok, view, _html} = live(conn, "/predictions?author=operator&status=resolved")
-    assert ids.(view) == ["#{w.hit_op.id}"]
+    assert listed(view) == ids([w.hit_op])
 
     # An address with all three opens filtered by them, each chip pressed.
     {:ok, filtered, _html} =
       live(conn, "/predictions?author=agent&model=model-alpha-3&status=resolved")
 
     three = %{"author" => "agent", "model" => "model-alpha-3", "status" => "resolved"}
+    answered = api_data(@predictions, three)["predictions"]
+    assert listed(filtered) == Enum.map(answered, &"#{&1["id"]}")
+    assert listed(filtered) == ids([w.miss_index, w.miss_a3])
 
-    assert ids.(filtered) ==
-             Enum.map(api("/api/v1/predictions", three)["predictions"], &"#{&1["id"]}")
-
-    assert ids.(filtered) == Enum.map([w.miss_index, w.miss_a3], &"#{&1.id}")
-    counts = api("/api/v1/predictions/calibration", Map.delete(three, "status"))["counts"]
+    counts = api_data(@calibration, Map.delete(three, "status"))["counts"]
     assert counts["resolved"] == 2
 
-    assert text_of(filtered, "#prediction-calibration-title") ==
+    assert text(filtered, "#prediction-calibration-title") ==
              "Calibration · 2 resolved · #{counts["open"]} open · 1 not resolved"
 
     for chip <- ~w(author-agent model-model-alpha-3 status-resolved),
         do: assert(has_element?(filtered, "#prediction-chip-#{chip}[aria-pressed='true']"), chip)
-
-    # The phone rows carry the same calls.
-    assert has_element?(
-             view,
-             "#prediction-list-phone-rows li[data-prediction-id='#{w.hit_op.id}']"
-           )
-
-    css = File.read!("priv/static/app.css")
-
-    assert css =~
-             ~r/@media \(max-width: 560px\) \{[^}]*#prediction-list-table-wrap,\s*#prediction-groups-table-wrap \{\s*display: none;/s
   end
 
-  # User story (V2, board 02 part 2; ADR-0055 §5):
+  # User story (ADR-0055 §5):
   # As the operator before the first call is recorded,
   # I want the page to say there is none yet and how one is recorded,
   # so that an empty report is not mistaken for a broken one.
-  #
-  # Acceptance criteria:
-  # - With no prediction stored: the empty state, no cards, no list.
-  # - In German, the tab reads "Prognosen".
   test "the empty report says how a prediction is recorded", %{conn: conn} do
     {:ok, view, _html} = live(conn, "/predictions")
 
-    assert text_of(view, "[data-role='predictions-empty']") ==
+    assert text(view, "[data-role='predictions-empty']") ==
              "No prediction is recorded yet. Predictions are recorded over the API or MCP."
 
     refute has_element?(view, "[data-role='prediction-brier']")
     refute has_element?(view, "#prediction-list-table")
 
-    conn =
-      PortfolixirWeb.PreferenceCookieHelpers.put_preference_cookie(
-        conn,
-        "portfolixir_locale",
-        "de"
-      )
-
-    {:ok, view, _html} = live(conn, "/predictions")
-    assert text_of(view, ".area-tab[href='/predictions']") == "Prognosen"
+    {:ok, view, _html} = conn |> german() |> live("/predictions")
+    assert text(view, ".area-tab[href='/predictions']") == "Prognosen"
   end
 
-  # --- Sprint 26 fix P begin ---
-  # The privacy mode (P1) on the report (closing act, P-fix 2): a
-  # probability is a percentage, the Brier score, its error, its reference,
-  # the sharpness and a band's bounds are ratios; all stay, and the list
-  # that crashed on a masked probability renders.
-
-  # User story (P1 x V2, the closing act's finding 2):
-  # As the operator who switched the privacy mode on before sharing my
-  # screen,
-  # I want the calibration report and the list to render as they do
-  # without it,
-  # so that the mode hides amounts, not the scores of my predictions.
-  #
-  # Acceptance criteria:
-  # - /predictions renders with the mode on; its cards read the API's
-  #   Brier score ± standard error, the 0.25 reference and the sharpness.
-  # - Each listed call shows its probability ("70 %"), on the table row and
-  #   the phone row, and the excess in percentage points stays.
-  # - No figure of the page is the bar: it shows no amount.
-  test "the report and the list render with the privacy mode on and keep their ratios",
-       %{conn: conn} do
-    %{hit_a2: hit} = world()
-
-    {:ok, view, _html} =
-      conn
-      |> PortfolixirWeb.PreferenceCookieHelpers.put_preference_cookie("portfolixir_privacy", "on")
-      |> live("/predictions")
-
-    # The test process rendered the first page in the mode; the expected
-    # figures are formatted outside it.
-    PortfolixirWeb.PrivacyMode.put(false)
-
-    assert_cards(view, api("/api/v1/predictions/calibration"))
-
-    assert text_of(view, "tr[data-role='prediction-row'][data-prediction-id='#{hit.id}']") =~
-             "70 %"
-
-    assert text_of(view, "#prediction-list-phone-rows li[data-prediction-id='#{hit.id}']") =~
-             "70 %"
-
-    refute view |> element("main") |> render() =~ "pf-mask"
-  end
-
-  test "a model filter that is no text a model can be opens the unfiltered report",
-       %{conn: conn} do
+  # User story:
+  # As the operator who switched the privacy mode on before sharing my screen,
+  # I want the report and the list to read as they do without it,
+  # so that the mode hides amounts, not the scores of my predictions: a
+  # probability, a score, its error and an excess are ratios.
+  test "the report and the list read in the privacy mode as without it", %{conn: conn} do
     world()
+    {:ok, plain, _html} = live(conn, "/predictions")
 
-    # Invalid UTF-8 is refused before the page, by Plug's query parser.
-    for raw <- ["%00", "model%01x", "a%0Ab", "a%E2%80%8Bb"] do
-      {:ok, view, _html} = live(conn, "/predictions?model=" <> raw)
+    {:ok, private, _html} =
+      conn |> put_preference_cookie("portfolixir_privacy", "on") |> live("/predictions")
 
-      assert text_of(view, "#prediction-calibration-title") ==
-               "Calibration · 4 resolved · 2 open · 1 not resolved",
-             raw
-    end
+    assert has_element?(private, "#privacy-mode[data-privacy-mode='on']")
+    assert text(private, "main") == text(plain, "main")
   end
-
-  # --- Sprint 26 fix P end ---
-
-  # --- Sprint 26 fix D begin ---
-  # The closing act's design critic and UAT persona on the report.
-
-  # User story (closing act, design critic V2):
-  # As the operator on Wealth's Predictions tab, on a desktop or a phone,
-  # I want the author and model chips to keep the gutter the other Wealth
-  # tabs' control rows keep,
-  # so that the chips do not start at the screen's edge.
-  #
-  # Acceptance criteria:
-  # - The chips sit in Wealth's control band (`.workspace-section
-  #   .workspace-section--controls`), the band that carries the section's
-  #   inline padding (16 px floor), as the view switcher does.
-  test "the author and model chips sit in Wealth's control band", %{conn: conn} do
-    world()
-    {:ok, view, _html} = live(conn, "/predictions")
-
-    assert has_element?(
-             view,
-             ".workspace-section.workspace-section--controls > #prediction-filters"
-           )
-  end
-
-  # User story (closing act, UAT persona on V2; board 02 judgment call 5,
-  # flipped):
-  # As the operator scanning every call across securities,
-  # I want a resolved call's excess without a gain or loss colour,
-  # so that a green figure beside "missed" does not read as a verdict.
-  #
-  # Acceptance criteria:
-  # - In the list and its phone rows, a resolved call's excess carries no
-  #   sign colour; the badge or the status word carries the outcome.
-  test "the list's excess carries no sign colour", %{conn: conn} do
-    w = world()
-    {:ok, view, _html} = live(conn, "/predictions")
-
-    for selector <- [
-          "tr[data-prediction-id='#{w.miss_index.id}']",
-          "#prediction-list-phone-rows li[data-prediction-id='#{w.miss_index.id}']",
-          "tr[data-prediction-id='#{w.hit_a2.id}']"
-        ] do
-      html = view |> element(selector) |> render()
-      assert html =~ ~s(data-role="prediction-excess"), selector
-      refute html =~ ~r/is-(positive|negative)/, selector
-    end
-  end
-
-  # User story (closing act, UAT persona on V2):
-  # As the operator reading the report in German,
-  # I want every standard error of a hit rate in one unit and the status
-  # badges in one grammatical form,
-  # so that „± 33,3 Pp“ in the card and „50,0 % ± 50,0“ in the table do
-  # not read as two different things, and „Treffer“ beside „verfehlt“ not
-  # as two kinds of label.
-  #
-  # Acceptance criteria:
-  # - The groups table's and the phone rows' hit rate reads „… % ± … Pp“,
-  #   as the card's sub-line does; a missing standard error stays „± —“.
-  # - The status of a hit reads „getroffen“ (English "hit"), the state
-  #   participle beside „verfehlt“, „offen“ and „nicht aufgelöst“, on the
-  #   list's badge and in its phone rows.
-  test "the hit rate's error is in Pp everywhere, and a hit reads getroffen",
-       %{conn: conn} do
-    w = world()
-
-    {:ok, view, _html} = live(conn, "/predictions")
-    assert text_of(view, "tr[data-prediction-id='#{w.hit_a2.id}']") =~ "70 % hit +"
-
-    conn =
-      PortfolixirWeb.PreferenceCookieHelpers.put_preference_cookie(
-        conn,
-        "portfolixir_locale",
-        "de"
-      )
-
-    {:ok, view, _html} = live(conn, "/predictions")
-
-    rows =
-      view
-      |> element("#prediction-groups-table tbody")
-      |> render()
-      |> Floki.parse_fragment!()
-      |> Floki.find("tr")
-      |> Enum.map(&(&1 |> Floki.find("td") |> Enum.at(5) |> Floki.text() |> squish()))
-
-    # Agent (all models) and model-alpha-3 have a standard error; the
-    # operator and model-alpha-2 one resolved call each, none.
-    assert [operator, agent, a2, a3] = rows
-    assert agent =~ ~r/^\d+,\d % ± \d+,\d Pp$/
-    assert a3 =~ ~r/^\d+,\d % ± \d+,\d Pp$/
-    assert operator =~ ~r/ ± —$/
-    assert a2 =~ ~r/ ± —$/
-
-    assert text_of(view, "#prediction-groups-phone-rows") =~ ~r/Trefferquote \d+,\d % ± \d+,\d Pp/
-    assert text_of(view, "[data-role='prediction-hit-rate'] .stat__sub") =~ "Pp Standardfehler"
-
-    assert text_of(
-             view,
-             "tr[data-prediction-id='#{w.hit_a2.id}'] [data-role='prediction-status']"
-           ) ==
-             "getroffen"
-
-    assert text_of(
-             view,
-             "tr[data-prediction-id='#{w.miss_a3.id}'] [data-role='prediction-status']"
-           ) ==
-             "verfehlt"
-
-    assert text_of(
-             view,
-             "#prediction-list-phone-rows li[data-prediction-id='#{w.hit_a2.id}'] .phone-row__figure2"
-           ) ==
-             "getroffen"
-  end
-
-  # --- Sprint 26 fix D end ---
 end

@@ -17,13 +17,24 @@ defmodule PortfolixirWeb.Browser.ClosingActLayoutTest do
   # only, no external network: the browser talks to 127.0.0.1.
   use PortfolixirWeb.ConnCase, async: false
 
+  import Portfolixir.StoredRows, only: [store_past_changeset!: 1]
+
   import Portfolixir.WorldFixtures,
-    only: [base_world: 1, buy!: 3, create_security!: 1, deposit!: 3, put_quotes!: 2, sell!: 3]
+    only: [
+      base_world: 1,
+      buy!: 3,
+      cash!: 3,
+      create_security!: 1,
+      deposit!: 3,
+      put_quotes!: 2,
+      sell!: 3
+    ]
 
   import PortfolixirWeb.BrowserWalk, only: [serve!: 0]
 
   alias Portfolixir.Actor
   alias Portfolixir.Classifications
+  alias Portfolixir.Ledger.Transaction
   alias PortfolixirWeb.BrowserWalk
   alias PortfolixirWeb.PreferenceCookieHelpers
 
@@ -118,9 +129,26 @@ defmodule PortfolixirWeb.Browser.ClosingActLayoutTest do
   #   J3): from 561 px its entries are the table, up to 560 px rows whose
   #   parts stand one below the other; and the field „Seit“ shows its
   #   placeholder and a date whole, in Inter and in the fallback font.
+  # - The history, on the way, under the check of transfers between two
+  #   currencies (Sprint 33's closing act, the UAT persona): the check's line
+  #   stands below the date, the kind and the amount, from the row's start to
+  #   the amount's end, and wraps in a narrower row; „Umbuchung“ stays whole.
   test "the top bar's longest titles fit at 390 px beside the privacy switch",
        %{base_url: base_url} do
-    _world = base_world(name: "Phone Portfolio")
+    world = base_world(name: "Phone Portfolio")
+    dollars = cash!(world.portfolio, "Dollar Cash", "USD")
+
+    # Stored before a transfer between two currencies was refused.
+    store_past_changeset!(%Transaction{
+      portfolio_id: world.portfolio.id,
+      type: "cash_transfer",
+      date: ~D[2026-03-02],
+      cash_account_id: dollars.id,
+      counter_cash_account_id: world.cash.id,
+      gross_amount: Decimal.new("100.00"),
+      currency_code: "EUR",
+      settlement_fx_rate: Decimal.new("1.1")
+    })
 
     cookies =
       for {name, value} <- [{"portfolixir_locale", "de"}, {"portfolixir_privacy", "on"}] do
@@ -136,7 +164,12 @@ defmodule PortfolixirWeb.Browser.ClosingActLayoutTest do
     result =
       run!("topbar_titles", base_url, %{
         cookies: cookies,
-        paths: ["/securities", "/transactions", "/portfolios", "/journal"]
+        paths: [
+          "/securities",
+          "/transactions?dq=cross_currency_transfer",
+          "/portfolios",
+          "/journal"
+        ]
       })
 
     assert result == %{"ok" => true}

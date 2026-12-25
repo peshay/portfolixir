@@ -100,7 +100,8 @@ defmodule PortfolixirWeb.PreferencePersistenceTest do
   #
   # Acceptance criteria:
   # - The page shows the carried view and language also once its socket is
-  #   connected; its links name no view, on both tabs.
+  #   connected; the language's link and the privacy switch's name no view, on
+  #   both tabs.
   # - A live navigation from it shows the remembered view and language.
   # - On a page whose view is the remembered one the links still carry it
   #   (ADR-0024).
@@ -113,7 +114,9 @@ defmodule PortfolixirWeb.PreferencePersistenceTest do
       page = open(foreign, "/portfolio?#{tab}view=#{view.id}&locale=de")
       assert text(page, "[data-role='active-view']") =~ view.name
       assert attribute(page, "nav.locale-switcher", "aria-label") == "Sprache"
-      refute attribute(page, "#locale-en", "href") =~ "view=", tab
+
+      for link <- ["#locale-en", "#privacy-mode"],
+          do: refute(attribute(page, link, "href") =~ "view=", "#{link} on #{tab}")
 
       {:ok, next, _html} = live_redirect(page, to: "/portfolio")
       assert has_element?(next, "#view-switch-total.is-active")
@@ -121,7 +124,9 @@ defmodule PortfolixirWeb.PreferencePersistenceTest do
     end
 
     own = conn |> from("same-origin") |> open("/portfolio?view=#{view.id}")
-    assert attribute(own, "#locale-de", "href") =~ "view=#{view.id}"
+
+    for link <- ["#locale-de", "#privacy-mode"],
+        do: assert(attribute(own, link, "href") =~ "view=#{view.id}", link)
   end
 
   # User story (security review 2026-10-12, H41):

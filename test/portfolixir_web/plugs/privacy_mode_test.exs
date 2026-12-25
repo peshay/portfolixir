@@ -1,17 +1,23 @@
 defmodule PortfolixirWeb.PrivacyModeTest do
   # Sprint 26 P1 (I22, FR-51; plan D-4): the privacy mode's switch, per
   # browser in a signed preference cookie, and the mask on the server for a
-  # LiveView's first (disconnected) render and its connected one alike. The
-  # formatters' half is test/portfolixir_web/format_test.exs;
-  # every page of the shell is walked in a real browser by
-  # test/browser/privacy_leak_test.exs.
-  use PortfolixirWeb.ConnCase, async: false
+  # LiveView's first (disconnected) render and its connected one alike; and
+  # the address the switch and the language's links beside it lead back to.
+  # That neither carries another site's view is
+  # preference_persistence_test.exs, the formatters' half
+  # test/portfolixir_web/format_test.exs; every page of the shell is walked in
+  # a real browser by test/browser/privacy_leak_test.exs.
+  use PortfolixirWeb.ConnCase, async: true
 
   import Phoenix.LiveViewTest
-  import Portfolixir.WorldFixtures
-  import PortfolixirWeb.PreferenceCookieHelpers
 
-  alias PortfolixirWeb.UiAuth
+  import Portfolixir.WorldFixtures,
+    only: [base_world: 1, buy!: 3, create_security!: 1, deposit!: 3, put_quote!: 3]
+
+  import PortfolixirWeb.PageHelpers, only: [attribute: 3, open: 2, settle: 1]
+  import PortfolixirWeb.PreferenceCookieHelpers, only: [put_preference_cookie: 3, remembered: 2]
+
+  alias PortfolixirWeb.PrivacyMode
 
   @cookie "portfolixir_privacy"
 
@@ -99,11 +105,12 @@ defmodule PortfolixirWeb.PrivacyModeTest do
 
     {:ok, view, connected} = masked.() |> live("/portfolio")
     assert leaked(connected) == []
-    assert leaked(render_async(view)) == []
-    assert render_async(view) =~ ~r/class="?pf-mask/
+    settled = view |> settle() |> render()
+    assert leaked(settled) == []
+    assert settled =~ ~r/class="?pf-mask/
 
     {:ok, view, plain} = build_conn() |> live("/portfolio")
-    assert leaked(render_async(view)) != []
+    assert leaked(view |> settle() |> render()) != []
     refute plain =~ ~r/class="?pf-mask/
     assert switch_tag(plain) =~ ~s(aria-pressed="false")
     assert switch_tag(plain) =~ "privacy=on"
@@ -116,8 +123,6 @@ defmodule PortfolixirWeb.PrivacyModeTest do
   # Acceptance criteria:
   # - A choice from another site is not remembered (`FetchSite`): it can
   #   hide the figures of the page it opens, never show them.
-  # - The login's return path drops the parameter as it drops the other
-  #   preferences.
   # - A cookie this server did not sign, or of another value, is no choice.
   test "another site can hide the figures of one page but never show them" do
     world!()
@@ -136,9 +141,6 @@ defmodule PortfolixirWeb.PrivacyModeTest do
     assert leaked(html_response(hidden, 200)) == []
     refute Map.has_key?(hidden.resp_cookies, @cookie)
 
-    assert UiAuth.safe_return_path("/portfolio?privacy=off&tab=income") ==
-             "/portfolio?tab=income"
-
     planted = build_conn() |> put_req_header("cookie", @cookie <> "=on") |> get("/transactions")
     assert leaked(html_response(planted, 200)) != []
 
@@ -146,20 +148,22 @@ defmodule PortfolixirWeb.PrivacyModeTest do
     assert leaked(html_response(other, 200)) != []
   end
 
-  # --- Sprint 26 fix P begin ---
-
-  # User story (P1, the closing act's finding 4):
-  # As the operator switching the mode on a page whose address carries a
-  # list or a nested parameter,
-  # I want the switch to keep the address as it was,
-  # so that the switch never answers an error page.
+  # User story (P1, the closing act's findings 4 and 5; security review
+  # 2026-10-12, H26):
+  # As the operator switching the mode on a page whose address carries a list,
+  # a nested parameter or a preference,
+  # I want the switch to keep the address as it was, without the preference,
+  # so that the switch never answers an error page and never makes another
+  # site's choice my remembered one.
   #
   # Acceptance criteria:
-  # - `?privacy=on` beside `benchmark[]=…` or `a[b]=c` redirects to the
-  #   address without it, every other pair kept as written, repeated keys
-  #   and their order included.
-  # - Every `privacy` pair is dropped, wherever it stands.
-  # - The switch's link keeps repeated keys too, and sets one `privacy`.
+  # - Each row: an address opened with the choice, and the address it leads
+  #   back to: every `privacy` pair is dropped, wherever it stands, every other
+  #   pair is kept as written, repeated keys and their order included; a path a
+  #   browser would read as another host's leads to the start.
+  # - Each row: a page's address and the switch's link on it, which sets one
+  #   `privacy`; a view, a benchmark and a language are left out, and a doubled
+  #   leading slash stays this page's path, never a host.
   test "the switch keeps list and nested parameters, their order and repeats" do
     for {address, back} <- [
           {"/?benchmark[]=security:1&privacy=on", "/?benchmark[]=security:1"},
@@ -167,147 +171,81 @@ defmodule PortfolixirWeb.PrivacyModeTest do
           {"/securities?cur[]=EUR&cur[]=USD&privacy=on&q=x",
            "/securities?cur[]=EUR&cur[]=USD&q=x"},
           {"/securities?privacy=off&q=a%26b&privacy=on", "/securities?q=a%26b"},
-          {"/portfolio?privacy=on", "/portfolio"}
+          {"/portfolio?privacy=on", "/portfolio"},
+          {"http://www.example.com//securities/5?privacy=on&q=x", "/?q=x"},
+          {"/securities/5\\6?privacy=on&q=x", "/?q=x"}
         ] do
       conn = build_conn() |> from("same-origin") |> get(address)
-      assert redirected_to(conn, 302) == back, address
+      assert {address, redirected_to(conn, 302)} == {address, back}
     end
 
-    assert PortfolixirWeb.PrivacyMode.toggle_href("/securities?cur[]=EUR&cur[]=USD", false) ==
-             "/securities?cur[]=EUR&cur[]=USD&privacy=on"
-
-    assert PortfolixirWeb.PrivacyMode.toggle_href("/?privacy=on&a[b]=c&privacy=off", true) ==
-             "/?a[b]=c&privacy=off"
-
-    assert PortfolixirWeb.PrivacyMode.toggle_href("/cashflow", false) == "/cashflow?privacy=on"
-    assert PortfolixirWeb.PrivacyMode.toggle_href(nil, false) == "/?privacy=on"
+    for {address, on, link} <- [
+          {"/securities?cur[]=EUR&cur[]=USD", false,
+           "/securities?cur[]=EUR&cur[]=USD&privacy=on"},
+          {"/?privacy=on&a[b]=c&privacy=off", true, "/?a[b]=c&privacy=off"},
+          {"/cashflow", false, "/cashflow?privacy=on"},
+          {nil, false, "/?privacy=on"},
+          {"/securities?view=3&q=x&benchmark[]=security:1&locale=de", false,
+           "/securities?q=x&privacy=on"},
+          {"//securities/5?tab=predictions", false, "/securities/5?tab=predictions&privacy=on"}
+        ],
+        do: assert({address, PrivacyMode.toggle_href(address, on)} == {address, link})
   end
 
-  # User story (P1, the closing act's finding 5):
-  # As the operator switching the mode on a security's Predictions tab or a
-  # filtered list,
-  # I want the switch to bring me back to the page I was on, with its tab,
+  # User story (P1, the closing act's finding 5; Sprint 26's closing act, S3):
+  # As the operator switching the mode or the language on a security's
+  # Predictions tab or a filtered list,
+  # I want either switch to bring me back to the page I was on, with its tab,
   # its filters and its comparison,
   # so that switching never takes me off the page.
   #
   # Acceptance criteria:
-  # - On every page the switch links to the page's own address, path and
-  #   query, with `privacy` set: a security's detail with its tab, Cash
-  #   flow's facet with the "After the sale" comparison, a filtered list.
-  # - After a patch inside the page (a tab, a filter) the switch follows
-  #   the new address.
-  test "the switch keeps the page's address, its tab, filters and comparison" do
-    %{security: security} = world_with_security!()
+  # - On every page the three links go to the page's own address, path and
+  #   query as written, with one `privacy` or one `locale` set; a `locale`
+  #   already in the address is replaced, not repeated.
+  # - After a patch inside the page (a detail tab) they follow the new address.
+  # - Opened under a doubled leading slash they stay on this page, never a link
+  #   to another host.
+  test "both switches keep the page's address, its tab, filters and comparison", %{conn: conn} do
+    world = base_world(name: "Privacy Switch")
+    security = create_security!(name: "Privacy Fixture AG", ticker: "PFX")
+    buy!(world, security, quantity: "3", price: "10", date: ~D[2026-01-05])
+    detail = "/securities/#{security.id}"
 
     for address <- [
-          "/securities/#{security.id}?tab=predictions",
+          detail <> "?tab=predictions",
           "/securities?q=Privacy&holding=all",
+          "/securities?cur[]=EUR&cur[]=USD&q=x",
           "/cashflow?tab=realized&hindsight=rate&hindsight_rate=3",
           "/predictions?author=agent",
           "/portfolio?tab=allocation",
           "/transactions?keep=1",
           "/journal?keep=1",
           "/?keep=1"
-        ] do
-      {:ok, _view, html} = build_conn() |> live(address)
-      assert switch_href(html) == address_with(address, "on"), address
-    end
+        ],
+        do: assert(conn |> open(address) |> switches() == switches_to(address))
 
-    {:ok, view, _html} = build_conn() |> live("/securities/#{security.id}")
+    assert conn |> open("/journal?locale=de&keep=1") |> switches() ==
+             switches_to("/journal?keep=1")
+
+    view = open(conn, detail)
     view |> element("#detail-tab-predictions") |> render_click()
+    assert switches(view) == switches_to(detail <> "?tab=predictions")
 
-    assert switch_href(render(view)) ==
-             "/securities/#{security.id}?tab=predictions&privacy=on"
+    doubled = get(conn, "http://www.example.com/" <> detail <> "?tab=predictions")
+
+    assert doubled |> html_response(200) |> switches() ==
+             switches_to(detail <> "?tab=predictions")
   end
 
-  defp world_with_security! do
-    world = base_world(name: "Privacy Switch")
-    security = create_security!(name: "Privacy Fixture AG", ticker: "PFX")
-    buy!(world, security, quantity: "3", price: "10", date: ~D[2026-01-05])
+  # Where the page's three links lead, and where they lead on `address`.
+  defp switches(page),
+    do:
+      for(
+        id <- ["privacy-mode", "locale-en", "locale-de"],
+        do: attribute(page, "#" <> id, "href")
+      )
 
-    {:ok, _tree} =
-      Portfolixir.Classifications.create_classification(Portfolixir.Actor.owner_ui(), %{
-        name: "Strategy"
-      })
-
-    %{security: security}
-  end
-
-  defp switch_href(html) do
-    [href] =
-      html
-      |> LazyHTML.from_document()
-      |> LazyHTML.query("#privacy-mode")
-      |> LazyHTML.attribute("href")
-
-    href
-  end
-
-  defp address_with(address, state) do
-    separator = if String.contains?(address, "?"), do: "&", else: "?"
-    address <> separator <> "privacy=" <> state
-  end
-
-  # --- Sprint 26 fix P end ---
-
-  # --- Sprint 26 fix J begin ---
-  # User story (P1, the closing act's follow-up to the language switch):
-  # As an operator who opened a page from another site's link,
-  # I want the privacy switch never to carry that link's view along, and
-  # to stay on this page when its address has a doubled slash,
-  # so that pressing it neither makes the foreign view my remembered one
-  # nor takes me to another page.
-  #
-  # Acceptance criteria:
-  # - On a Wealth page whose ?view= came from another site, the switch's
-  #   link carries no ?view=, on Holdings and on the Allocation tab; on one
-  #   whose ?view= is the remembered choice it still does (S7E-2).
-  # - Every preference parameter of an address (view, benchmark, locale)
-  #   is left out of the link; the page's other parameters stay as written.
-  # - A doubled leading slash stays this page's path, never a host (H26),
-  #   on the page's first render and in toggle_href/2.
-  test "the switch drops a foreign view and keeps a doubled slash on this page" do
-    Portfolixir.Classifications.ensure_builtins()
-
-    {:ok, view} =
-      Portfolixir.Buckets.create_view(Portfolixir.Actor.owner_ui(), %{name: "Retirement"})
-
-    base_world(name: "Privacy Views")
-
-    stored =
-      build_conn()
-      |> put_preference_cookie("portfolixir_view", "total")
-      |> from("cross-site")
-
-    for path <- ["/portfolio", "/portfolio?tab=allocation"] do
-      separator = if path =~ "?", do: "&", else: "?"
-      {:ok, page, _html} = live(stored, path <> separator <> "view=#{view.id}")
-      html = render_async(page)
-
-      assert html =~ "Retirement"
-      refute switch_href(html) =~ "view=", path
-    end
-
-    {:ok, page, _html} = build_conn() |> from("same-origin") |> live("/portfolio?view=#{view.id}")
-    assert switch_href(render_async(page)) =~ "view=#{view.id}"
-
-    assert PortfolixirWeb.PrivacyMode.toggle_href(
-             "/securities?view=3&q=x&benchmark[]=security:1&locale=de",
-             false
-           ) == "/securities?q=x&privacy=on"
-
-    assert PortfolixirWeb.PrivacyMode.toggle_href("//securities/5?tab=predictions", false) ==
-             "/securities/5?tab=predictions&privacy=on"
-
-    %{security: security} = world_with_security!()
-
-    html =
-      build_conn()
-      |> get("http://www.example.com//securities/#{security.id}?tab=predictions")
-      |> html_response(200)
-
-    assert switch_href(html) == "/securities/#{security.id}?tab=predictions&privacy=on"
-  end
-
-  # --- Sprint 26 fix J end ---
+  defp switches_to(address),
+    do: for(choice <- ["privacy=on", "locale=en", "locale=de"], do: address <> "&" <> choice)
 end

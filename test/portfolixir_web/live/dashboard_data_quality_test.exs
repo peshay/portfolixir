@@ -15,12 +15,14 @@ defmodule PortfolixirWeb.DashboardDataQualityTest do
   import Portfolixir.WorldFixtures,
     only: [base_world: 0, buy!: 3, create_security!: 1, day: 1, put_quote!: 3, sell!: 3]
 
-  import PortfolixirWeb.ConnCase, only: [api_data: 1]
+  import Portfolixir.StoredRows, only: [overwrite!: 2]
+  import PortfolixirWeb.ConnCase, only: [api_conn: 0, api_data: 1]
   import PortfolixirWeb.PageHelpers, only: [attribute: 3, document: 1, open: 2, text: 2, texts: 3]
   import PortfolixirWeb.PreferenceCookieHelpers, only: [german: 1]
 
   alias Portfolixir.Actor
   alias Portfolixir.Catalog
+  alias Portfolixir.Repo
 
   @large "#dashboard-data-quality"
   @small "#dashboard-data-quality-2"
@@ -51,6 +53,17 @@ defmodule PortfolixirWeb.DashboardDataQualityTest do
     security
   end
 
+  # What a sync keeps of the currency the provider states.
+  defp provider_states!(security, currency) do
+    {:ok, _} =
+      Catalog.put_provider_currency(
+        Actor.system_job("quote_sync"),
+        security,
+        currency,
+        DateTime.utc_now()
+      )
+  end
+
   defp update!(security, attrs) do
     {:ok, security} = Catalog.update_security(Actor.owner_ui(), security, attrs)
     security
@@ -76,6 +89,26 @@ defmodule PortfolixirWeb.DashboardDataQualityTest do
     do: ("/api/v1/securities?" <> query) |> api_data() |> Enum.map(& &1["name"]) |> Enum.sort()
 
   defp names, do: Map.new(Catalog.list_securities(), &{&1.id, &1.name})
+
+  # A finding's link opens the `held` securities it counts. The catalogue's
+  # count beside it opens the `catalogue`'s, and is not there where the two are
+  # one. The API answers the same for `set`, where the finding is one.
+  defp assert_lists(conn, view, {role, set, held, catalogue}) do
+    counted = attribute(view, "#{@large} a[data-role='#{role}']", "href")
+    assert counted =~ "holding=held"
+    assert {role, listed(conn, counted)} == {role, held}
+
+    wider = view |> document() |> Floki.attribute("[data-catalog-of='#{role}'] a", "href")
+    refute Enum.any?(wider, &(&1 =~ "holding=")), role
+
+    assert {role, Enum.map(wider, &listed(conn, &1))} ==
+             {role, if(held == catalogue, do: [], else: [catalogue])}
+
+    if set do
+      assert {role, answered("data_quality=#{set}&holding_status=held")} == {role, held}
+      assert {role, answered("data_quality=#{set}")} == {role, catalogue}
+    end
+  end
 
   # User story (issue 1417, board 04 ②; #705; #1068, D-15):
   # As the operator who sold securities long ago and never retired them,
@@ -115,25 +148,12 @@ defmodule PortfolixirWeb.DashboardDataQualityTest do
 
     all = ["Halde Kupfer", "Nie Gehalten", "Verkauft Textil"]
 
-    for {role, set, catalogue} <- [
-          {"dq-quotes", "stale_quote", all},
-          {"dq-class", nil, all -- ["Nie Gehalten"]},
-          {"dq-logo", "missing_logo", all}
-        ] do
-      held = attribute(view, "#{@large} a[data-role='#{role}']", "href")
-      wider = attribute(view, "#{@large} [data-catalog-of='#{role}'] a", "href")
-      assert held =~ "holding=held"
-      refute wider =~ "holding="
-      assert {role, listed(conn, held)} == {role, ["Halde Kupfer"]}
-      assert {role, listed(conn, wider)} == {role, catalogue}
-
-      if set do
-        assert {role, answered("data_quality=#{set}&holding_status=held")} ==
-                 {role, ["Halde Kupfer"]}
-
-        assert {role, answered("data_quality=#{set}")} == {role, catalogue}
-      end
-    end
+    for finding <- [
+          {"dq-quotes", "stale_quote", ["Halde Kupfer"], all},
+          {"dq-class", nil, ["Halde Kupfer"], all -- ["Nie Gehalten"]},
+          {"dq-logo", "missing_logo", ["Halde Kupfer"], all}
+        ],
+        do: assert_lists(conn, view, finding)
 
     assert text(view, "#{@small} [data-slot='figure']") == "3 open points"
     first = "#{@small} [data-slot='line'] a.is-attention"
@@ -141,66 +161,191 @@ defmodule PortfolixirWeb.DashboardDataQualityTest do
     assert attribute(view, first, "href") == "/securities?dq=stale_quote&holding=held"
   end
 
-  # User story (#1068, D-15, board 01 pin 5; #1121; Sprint 32 L2):
-  # As the operator whose total a bond on two scales inflates or deflates a
-  # hundredfold,
-  # I want what makes the total wrong named as a problem, with what it does
-  # to the total, before what only wants attention,
+  # User story (#1068, D-15, board 01 pin 5; #1121; #1101, L2 A; #1415; Sprint
+  # 32 L2):
+  # As the operator whose total a bond on two scales, a series that contradicts
+  # its own bookings or one in the wrong currency makes wrong,
+  # I want what makes it wrong named as a problem, with what it does to the
+  # total, before what only wants attention,
   # so that the alarm stands where the figure it concerns is read.
   #
   # Acceptance criteria:
-  # - Bonds on two scales in either direction are one finding, at problem
-  #   severity, its effect on the total after its link; its list holds those
-  #   bonds and no bond on one scale, under a chip that names the set.
+  # - Each of the three is one finding at problem severity, its effect after
+  #   its link, in one order. Its list holds the held securities it counts and
+  #   no other: bonds on two scales in either direction, and never again as
+  #   quotes against their bookings; a security whose provider states its own
+  #   currency in none.
+  # - The catalogue's count holds the sold and the never held besides.
   # - The head's severities name the problems before the attention, whatever
   #   the order of the lines; S draws the first problem.
   # - No all-clear, no card: the findings are one list.
   test "a problem says what it does to the total and leads the severities", %{conn: conn} do
     world = base_world()
-    held!(world, [name: "Vorwärts Anleihe", asset_class: "bond"], "0.985", {1, "97.25"})
+    forward = held!(world, [name: "Vorwärts Anleihe", asset_class: "bond"], "0.985", {1, "97.25"})
     held!(world, [name: "Rückwärts Anleihe", asset_class: "bond"], "98.40", {1, "0.981"})
     held!(world, [name: "Musterland Anleihe", asset_class: "bond"], "99.10", {1, "98.40"})
     held!(world, [name: "Nordwind Industrie"], "12", {30, "12.50"})
-    foreign = held!(world, [name: "Lerchenfeld Optik"], "20", {1, "21"})
 
-    {:ok, _} =
-      Catalog.put_provider_currency(
-        Actor.system_job("quote_sync"),
-        foreign,
-        "USD",
-        DateTime.utc_now()
-      )
+    # A quote of the booking's day, a tenth and a quarter of the price paid; a
+    # bond on two scales has one too.
+    for {security, close} <- [
+          {held!(world, [name: "Arbolia Pumpen"], "48.20", {1, "4.90"}), "4.87"},
+          {held!(world, [name: "Wrenfield Gardens"], "61.40", {1, "6.20"}), "6.14"},
+          {sold!(world, [name: "Linden Optik"], "400", {1, "105"}), "100"},
+          {forward, "97.25"}
+        ],
+        do: put_quote!(security, day(-200), close)
+
+    for {security, currency} <- [
+          {held!(world, [name: "Lerchenfeld Optik"], "20", {1, "21"}), "USD"},
+          {held!(world, [name: "Eigene Währung"], "20", {1, "21"}), "EUR"},
+          {create_security!(name: "Hafen Fracht", ticker: nil), "USD"}
+        ],
+        do: provider_states!(security, currency)
 
     view = open(conn, "/")
 
     assert findings(view) == [
-             "Attention: one held security without a quote in 7 days",
-             "Note: 5 without a logo",
+             "Attention: one held security without a quote in 7 days (2 in the catalog)",
+             "Note: 8 without a logo (10 in the catalog)",
              "Problem: 2 held bonds priced on two scales",
-             "Problem: one held security whose provider reports another currency than its own"
+             "Problem: 2 held securities whose quotes do not match their bookings " <>
+               "(3 in the catalog)",
+             "Problem: one held security whose provider reports another currency than its own " <>
+               "(2 in the catalog)"
            ]
 
     assert texts(view, "#{@large} li.is-problem > [data-effect-of]", sep: "") == [
              "— each counts a hundredfold too high or too low in the total above",
+             "— so their value in the total above, or their cost, is wrong",
              "— its quotes may be stored in the wrong currency, so its value in the total " <>
                "above is wrong"
            ]
 
+    bonds = ["Rückwärts Anleihe", "Vorwärts Anleihe"]
+    against = ["Arbolia Pumpen", "Wrenfield Gardens"]
+
+    for finding <- [
+          {"dq-two-scales", "two_scales", bonds, bonds},
+          {"dq-implausible-quote", "implausible_quote", against,
+           ["Arbolia Pumpen", "Linden Optik", "Wrenfield Gardens"]},
+          {"dq-currency-mismatch", "currency_mismatch", ["Lerchenfeld Optik"],
+           ["Hafen Fracht", "Lerchenfeld Optik"]}
+        ],
+        do: assert_lists(conn, view, finding)
+
     assert text(view, "#{@large} [data-role='data-quality-severity']") ==
-             "2 problems · 1 attention"
+             "3 problems · 1 attention"
 
     refute has_element?(view, "#{@large} a [data-effect-of]")
     refute has_element?(view, "#{@large} [data-role='data-quality-empty'], #{@large} .stat")
 
-    assert text(view, "#{@small} [data-slot='figure']") == "4 open points"
+    assert text(view, "#{@small} [data-slot='figure']") == "5 open points"
     first = "#{@small} [data-slot='line'] a.is-problem"
     assert text(view, first) == "2 bonds on two price scales"
-    bonds = attribute(view, first, "href")
-    assert attribute(view, "#{@large} a[data-role='dq-two-scales']", "href") == bonds
-    assert listed(conn, bonds) == ["Rückwärts Anleihe", "Vorwärts Anleihe"]
 
-    chips = conn |> german() |> open(bonds) |> texts("#filter-chips .chip", sep: "")
-    assert Enum.any?(chips, &(&1 =~ "Auf zwei Skalen bepreist")), inspect(chips)
+    assert attribute(view, first, "href") ==
+             attribute(view, "#{@large} a[data-role='dq-two-scales']", "href")
+  end
+
+  # User story (#1068; #1101; #1415; #717):
+  # As the operator whom a finding brought to its list,
+  # I want the list to say which set it shows,
+  # so that I know what is left out and can take the filter off.
+  #
+  # Acceptance criteria:
+  # - A set with a chip of its own in the row above the list presses that
+  #   chip; any other stands as a chip to remove, and has none in the row.
+  # - The chip of a differing currency stands beside the missing rate's.
+  test "a finding's list names its set, in both languages", %{conn: conn} do
+    create_security!(name: "Halde Kupfer")
+
+    for {set, stands, german, english} <- [
+          {"two_scales", :to_remove, "Auf zwei Skalen bepreist", "Priced on two scales"},
+          {"implausible_quote", :to_remove, "Kurs passt nicht zu Buchungen",
+           "Quote does not match bookings"},
+          {"asset_class_outside_set", :to_remove, "Anlageklasse außerhalb der Liste",
+           "Asset class outside the set"},
+          {"currency_mismatch", :in_the_row, "Währung abweichend", "Currency mismatch"}
+        ],
+        {conn, name} <- [{german(conn), german}, {conn, english}] do
+      list = open(conn, "/securities?dq=" <> set)
+
+      chips = %{
+        in_the_row: texts(list, "#securities-filter-chips [aria-pressed='true']", sep: ""),
+        to_remove: texts(list, "#filter-chips .chip > span", sep: "")
+      }
+
+      assert {set, chips} == {set, Map.put(%{in_the_row: [], to_remove: []}, stands, [name])}
+      assert {set, has_element?(list, "#sec-chip-#{set}")} == {set, stands == :in_the_row}
+    end
+
+    row = conn |> open("/securities") |> document()
+    chips = Floki.attribute(row, "#securities-filter-chips .filter-chip", "id")
+    beside = ["sec-chip-missing_fx", "sec-chip-currency_mismatch"]
+    assert beside in Enum.chunk_every(chips, 2, 1), inspect(chips)
+  end
+
+  # User story (#1494, N-06 of the security review of 2026-11-11):
+  # As the operator and as the agent, over a catalogue in which a move once
+  # stored a group's key as an asset class,
+  # I want those securities found, and nothing changed for me,
+  # so that I set each one's class myself.
+  #
+  # Acceptance criteria:
+  # - Held and in the catalogue they are one set, on the widget, in the list
+  #   and over the API, whose answer carries the class as stored, what the set
+  #   is and how to repair it.
+  # - It wants attention: the allocation is wrong by it, no value is. The list
+  #   says the same, and that nothing is changed automatically.
+  test "a stored class outside the set is a finding, and stays as stored", %{conn: conn} do
+    world = base_world()
+
+    turbo =
+      world
+      |> held!([name: "Kestrel Turbo"], "12.50", {1, "12.50"})
+      |> with_logo!()
+      |> overwrite!(asset_class: "leverage_products")
+
+    [name: "Ostsee Express", ticker: nil]
+    |> create_security!()
+    |> overwrite!(asset_class: "investment_products")
+
+    with_logo!(held!(world, [name: "Halde Kupfer"], "40", {1, "40"}))
+
+    view = open(conn, "/")
+
+    assert findings(view) == [
+             "Attention: one held security whose stored asset class is none of the classes " <>
+               "(2 in the catalog)"
+           ]
+
+    assert text(view, "#{@large} li.is-attention > [data-effect-of]") ==
+             "— the allocation by asset class files it under no class"
+
+    set = "asset_class_outside_set"
+    both = ["Kestrel Turbo", "Ostsee Express"]
+    assert_lists(conn, view, {"dq-asset-class-outside-set", set, ["Kestrel Turbo"], both})
+
+    note = "[data-role='securities-dq-asset-class'].data-note--attention .data-note__body"
+
+    assert conn |> german() |> open("/securities?dq=" <> set) |> text(note) ==
+             "Gefiltert: Wertpapiere, deren gespeicherte Anlageklasse keine der Klassen ist, " <>
+               "etwa der Schlüssel einer Gruppe, den eine Verschiebung vor ihrer Ablehnung " <>
+               "speicherte. Die Klasse jedes Wertpapiers selbst setzen: unter „Bearbeiten“ " <>
+               "oder per Verschieben im Baum „Anlageklasse“. Nichts wird automatisch geändert."
+
+    answer = api_conn() |> get("/api/v1/securities?data_quality=" <> set) |> json_response(200)
+
+    assert answer["data"] |> Enum.map(& &1["asset_class"]) |> Enum.sort() ==
+             ["investment_products", "leverage_products"]
+
+    assert answer["note"] =~ "none of the asset classes"
+    assert answer["remedy"] =~ "PATCH /api/v1/securities/:id"
+    assert answer["remedy"] =~ "Nothing is changed automatically."
+
+    stored = Repo.reload!(turbo)
+    assert {stored.asset_class, stored.updated_at} == {"leverage_products", turbo.updated_at}
   end
 
   # User story (#1081, D-3; PR #1102):

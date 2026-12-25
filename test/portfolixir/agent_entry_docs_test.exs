@@ -1,21 +1,26 @@
 defmodule Portfolixir.AgentEntryDocsTest do
-  # Sprint 17 A5 (#982): the entry written for an agent rather than a person
-  # (docs/llms.txt, served at the docs site's root) and the "Connect an agent"
-  # page beside it, in English and German. The schema figures the entry states
-  # are held to the measured ones by the companion's own test
-  # (mcp-server/test/llms-entry.test.ts).
+  # What an agent reads that installs, connects and recommends Portfolixir:
+  # docs/llms.txt, served at the docs site's root, the README, the deployment
+  # guide and the "Connect an agent" page, in English and German. The schema
+  # figures the entry states are held to the measured ones by the companion's
+  # own test (mcp-server/test/llms-entry.test.ts).
   use ExUnit.Case, async: true
   @moduletag :sweep
 
   import Phoenix.LiveViewTest, only: [render_component: 2]
 
+  alias Portfolixir.ComposeFile
+  alias Portfolixir.DocsHandbook
+
   @site "https://portfolixir.app"
   @repo "https://github.com/peshay/portfolixir"
 
-  @connect_en "docs/integration/connect-an-agent.md"
+  @readme "README.md"
+  @llms "docs/llms.txt"
+  @guide "docs/home-deployment.md"
+  @guide_de "docs/de/home-deployment.md"
+  @connect "docs/integration/connect-an-agent.md"
   @connect_de "docs/de/integration/connect-an-agent.md"
-
-  defp normalized(path), do: path |> File.read!() |> String.replace(~r/\s+/, " ")
 
   # A site URL resolves when docs/ holds the page it renders from: a .html
   # page from its .md (or .html) source, any other file as itself.
@@ -33,29 +38,6 @@ defmodule Portfolixir.AgentEntryDocsTest do
       true ->
         File.exists?("docs/#{path}")
     end
-  end
-
-  # `name => default` for every `process.env.NAME ?? "default"` the companion
-  # reads with a non-empty default.
-  defp companion_defaults do
-    "mcp-server/src/*.ts"
-    |> Path.wildcard()
-    |> Enum.flat_map(fn path ->
-      Regex.scan(~r/process\.env\.([A-Z_]+) \?\? "([^"]+)"/, File.read!(path),
-        capture: :all_but_first
-      )
-    end)
-    |> Map.new(fn [name, default] -> {name, default} end)
-  end
-
-  defp companion_variables do
-    "mcp-server/src/*.ts"
-    |> Path.wildcard()
-    |> Enum.flat_map(
-      &Regex.scan(~r/process\.env\.([A-Z_]+)/, File.read!(&1), capture: :all_but_first)
-    )
-    |> List.flatten()
-    |> MapSet.new()
   end
 
   # User story (A5, #982):
@@ -78,39 +60,35 @@ defmodule Portfolixir.AgentEntryDocsTest do
   #   (#1007, Sprint 18 plan D-5) and no longer sends the agent to create a
   #   view for it.
   test "llms.txt is the agent's entry and links only to pages that exist" do
-    entry = File.read!("docs/llms.txt")
-    flat = String.replace(entry, ~r/\s+/, " ")
-
+    entry = File.read!(@llms)
     assert String.starts_with?(entry, "# Portfolixir\n\n> ")
-    refute String.starts_with?(entry, "---")
 
-    for fragment <- [
-          "## When not to recommend it",
-          "no broker or bank sync",
-          "no phone app",
-          "no hosted service",
-          "no advice",
-          "## Install",
-          "docker compose up --build",
-          "## Connect the MCP companion",
-          "`PORTFOLIXIR_MCP_PROFILE`",
-          "`read`",
-          "`book`",
-          "`full`",
-          "A profile narrows the companion, not the API token.",
-          "## Prompts",
-          "`first_setup`",
-          "`import_converter`",
-          "`position_review`",
-          "## What connecting costs",
-          "## Read on",
-          "The total across every portfolio needs no view: `portfolixir.views.valuation` without an id"
-        ] do
-      assert flat =~ fragment, fragment
-    end
-
-    refute flat =~ "one created with `portfolixir.views.create`"
-    refute flat =~ "The view tools need a view."
+    DocsHandbook.states!([
+      {@llms,
+       says: [
+         "## When not to recommend it",
+         "no broker or bank sync",
+         "no phone app",
+         "no hosted service",
+         "no advice",
+         "## Install",
+         "docker compose up --build",
+         "## Connect the MCP companion",
+         "`PORTFOLIXIR_MCP_PROFILE`",
+         "`read`",
+         "`book`",
+         "`full`",
+         "A profile narrows the companion, not the API token.",
+         "## Prompts",
+         "`first_setup`",
+         "`import_converter`",
+         "`position_review`",
+         "## What connecting costs",
+         "## Read on",
+         "The total across every portfolio needs no view: `portfolixir.views.valuation` without an id"
+       ],
+       gone: ["one created with `portfolixir.views.create`", "The view tools need a view."]}
+    ])
 
     links =
       ~r/\]\((https?:\/\/[^)\s]+)\)/
@@ -134,409 +112,300 @@ defmodule Portfolixir.AgentEntryDocsTest do
     end
   end
 
-  # User story (the launch test's run on PR β, D-1):
-  # As the fresh agent that installed Portfolixir from the README and
-  # llms.txt alone,
-  # I want the seven things I had to find elsewhere written where I read,
-  # so that the next agent does not have to look.
+  # User story (the launch tests of Sprints 17 to 20, D-1, #1037):
+  # As the fresh agent that installs Portfolixir from the README and llms.txt
+  # alone,
+  # I want what I once had to find elsewhere written where I read,
+  # so that I install by Compose, connect and lock the web UI without trying.
   #
   # Acceptance criteria:
-  # - The README's Compose step names both tokens it means.
-  # - The README and llms.txt say that the Compose companion's profile goes in
-  #   .env and the mcp service is recreated.
+  # - The README's Compose step names both tokens it means; the README and
+  #   llms.txt say that the companion's profile goes in .env and the mcp
+  #   service is recreated.
   # - The README, llms.txt and the deployment guide (EN, DE) say what the
-  #   first build downloads, and how a proxy and an intercepting CA reach it.
-  # - llms.txt, the README and the deployment guide agree on the UI password:
-  #   set it for a Compose install.
-  # - The Connect pages (EN, DE) name the HTTP transport: Streamable HTTP,
-  #   POSTs to /mcp with both Accept types, stateless.
+  #   first build downloads and that a proxy reaches it, and agree on the UI
+  #   password: set it for a Compose install.
+  # - The README, llms.txt and the Connect pages (EN, DE) start the stack
+  #   detached, never in the foreground, and name the Imports page's address;
+  #   the README and llms.txt say the login asks only for the password. Both
+  #   addresses are routes the router serves.
+  # - The Connect pages name the HTTP transport: Streamable HTTP, POSTs to
+  #   /mcp with both Accept types, stateless.
   # - The deployment guide (EN, DE) names the scheduled ECB exchange-rate
-  #   fetch and the quote sync among the outbound calls.
-  test "the launch test's documentation gaps are closed where an agent reads" do
-    readme = normalized("README.md")
-    llms = normalized("docs/llms.txt")
-    guide_en = normalized("docs/home-deployment.md")
-    guide_de = normalized("docs/de/home-deployment.md")
+  #   fetch and the quote sync's switch among the outbound calls.
+  test "the Compose route is told where an agent reads" do
+    downloads =
+      "Debian packages, Hex packages from hex.pm and npm packages from the npm registry"
 
-    assert readme =~
-             "`PORTFOLIXIR_API_TOKEN`, `PORTFOLIXIR_MCP_TOKEN` and `SECRET_KEY_BASE` each from `openssl rand -base64 48`"
+    entry_says = [
+      "`PORTFOLIXIR_MCP_PROFILE=book` in `.env`",
+      "`docker compose up -d mcp`",
+      downloads,
+      "`HTTPS_PROXY`",
+      "Set `PORTFOLIXIR_UI_PASSWORD` for a Compose install",
+      "The login, at `/login`, asks only for `PORTFOLIXIR_UI_PASSWORD`",
+      "there is no user name"
+    ]
 
-    for doc <- [readme, llms] do
-      assert doc =~ "`PORTFOLIXIR_MCP_PROFILE=book` in `.env`"
-      assert doc =~ "`docker compose up -d mcp`"
-    end
+    started = [
+      says: ["docker compose up --build -d", "`/imports`"],
+      gone: [~r/docker compose up --build(?! -d)/]
+    ]
 
-    for doc <- [readme, llms, guide_en] do
-      assert doc =~
-               "Debian packages, Hex packages from hex.pm and npm packages from the npm registry"
+    DocsHandbook.states!([
+      {@readme,
+       says: [
+         "`PORTFOLIXIR_API_TOKEN`, `PORTFOLIXIR_MCP_TOKEN` and `SECRET_KEY_BASE` each from `openssl rand -base64 48`"
+         | entry_says
+       ]},
+      {@llms,
+       says: entry_says,
+       gone: ["before the instance is reachable from anywhere but its own machine"]},
+      {@guide,
+       says: [
+         downloads,
+         "`HTTPS_PROXY`",
+         "Set `PORTFOLIXIR_UI_PASSWORD` for a Compose install",
+         "https://www.ecb.europa.eu/stats/eurofxref/eurofxref-daily.xml",
+         "`config/prod.exs`"
+       ]},
+      {@guide_de,
+       says: [
+         "Debian-Pakete, Hex-Pakete von hex.pm und npm-Pakete aus der npm-Registry",
+         "`HTTPS_PROXY`",
+         "https://www.ecb.europa.eu/stats/eurofxref/eurofxref-daily.xml",
+         "`config/prod.exs`"
+       ]},
+      {@connect,
+       says: [
+         "Streamable HTTP",
+         "`application/json` and `text/event-stream`",
+         "stateless",
+         "`Mcp-Session-Id`"
+       ]},
+      {@connect_de,
+       says: [
+         "Streamable HTTP",
+         "`application/json` und `text/event-stream`",
+         "zustandslos",
+         "`Mcp-Session-Id`"
+       ]},
+      {@readme, started},
+      {@llms, started},
+      {@connect, started},
+      {@connect_de, started}
+    ])
 
-      assert doc =~ "`HTTPS_PROXY`"
-    end
-
-    assert guide_de =~ "Debian-Pakete, Hex-Pakete von hex.pm und npm-Pakete aus der npm-Registry"
-    assert guide_de =~ "`HTTPS_PROXY`"
-
-    for doc <- [readme, llms, guide_en] do
-      assert doc =~ "Set `PORTFOLIXIR_UI_PASSWORD` for a Compose install"
-    end
-
-    refute llms =~ "before the instance is reachable from anywhere but its own machine"
-
-    for {path, stateless} <- [{@connect_en, "stateless"}, {@connect_de, "zustandslos"}] do
-      page = normalized(path)
-      assert page =~ "Streamable HTTP", path
-
-      assert page =~ "`application/json` and `text/event-stream`" or
-               page =~ "`application/json` und `text/event-stream`",
-             path
-
-      assert page =~ stateless, path
-      assert page =~ "`Mcp-Session-Id`", path
-    end
-
-    for guide <- [guide_en, guide_de] do
-      assert guide =~ "https://www.ecb.europa.eu/stats/eurofxref/eurofxref-daily.xml"
-      assert guide =~ "`config/prod.exs`"
-    end
+    routes = Enum.map(PortfolixirWeb.Router.__routes__(), & &1.path)
+    assert ["/imports", "/login"] -- routes == []
   end
 
-  # User story (#1172, the Sprint 19 close-out's launch test):
-  # As the fresh agent installing Portfolixir on a host whose Compose build
-  # reaches no Debian mirror,
-  # I want llms.txt to name the from-source route, .env.example to say which
-  # database setting that route reads, and the README to say how to lock its
-  # web UI,
-  # so that I find the fallback where I read, point it at the right database,
-  # and do not leave its web UI open.
+  # User story (#1172, the launch tests of Sprints 19 and 20):
+  # As the fresh agent installing Portfolixir from source by the README and
+  # llms.txt alone, through a shell nobody types into,
+  # I want the route's conditions, its database, the order of its commands,
+  # its login and the companion's start written where I read, and one answer
+  # to whom it serves,
+  # so that I find it where the Compose build cannot run, set up the right
+  # database, lock the web UI without typing and get my shell back.
   #
   # Acceptance criteria:
-  # - llms.txt's Install names the README's "Run from source" as the fallback
-  #   for a host that reaches no Debian mirror: a `MIX_ENV=dev` server, not a
-  #   release; `mix` reads no `.env`; it names `PORTFOLIXIR_UI_PASSWORD` and
-  #   the database variables config/dev.exs reads.
-  # - .env.example no longer says that route reads DATABASE_URL and carries
-  #   no DATABASE_URL line; it names DATABASE_NAME, DATABASE_HOST and
-  #   DATABASE_PORT, each read by config/dev.exs, which reads no DATABASE_URL.
-  # - The README's "Run from source" says the same, and says the web UI asks
-  #   for a login only with PORTFOLIXIR_UI_PASSWORD exported, with the
-  #   command that exports it.
-  # - The deployment guide (EN, DE) names the route for a host that reaches
-  #   no Debian mirror and has no second machine.
-  test "the from-source route is named where an agent reads, with its database and its login" do
-    flat = &String.replace(&1, ~r/\s+/, " ")
-
-    dev_reads =
-      ~r/"([A-Z][A-Z0-9_]+)"/
-      |> Regex.scan(File.read!("config/dev.exs"), capture: :all_but_first)
-      |> List.flatten()
-
-    database = ~w(DATABASE_NAME DATABASE_HOST DATABASE_PORT)
-
-    for name <- database, do: assert(name in dev_reads, "config/dev.exs does not read #{name}")
-    refute "DATABASE_URL" in dev_reads
-
-    section = fn path, from, to ->
-      path |> File.read!() |> String.split(from) |> Enum.at(1) |> String.split(to) |> hd()
-    end
-
-    install = flat.(section.("docs/llms.txt", "## Install", "## Connect the MCP companion"))
-    readme = flat.(section.("README.md", "### Run from source", "### API and MCP"))
-
-    for {path, doc} <- [{"docs/llms.txt", install}, {"README.md", readme}] do
-      for fragment <-
-            [
-              "reaches no Debian mirror",
-              "`MIX_ENV=dev`",
-              "not a release",
-              "`mix` reads no `.env`",
-              "`PORTFOLIXIR_UI_PASSWORD`",
-              "`portfolixir_dev` on `127.0.0.1:5432`"
-            ] ++ Enum.map(database, &"`#{&1}`") do
-        assert doc =~ fragment, "#{path}: #{fragment}"
-      end
-    end
-
-    assert install =~ ~s(the README's "Run from source")
-
-    assert readme =~
-             "asks for a login only when `PORTFOLIXIR_UI_PASSWORD` is exported before `mix phx.server`"
-
-    assert readme =~ "read -rs PORTFOLIXIR_UI_PASSWORD && export PORTFOLIXIR_UI_PASSWORD"
-
-    env_example = File.read!(".env.example")
-    refute env_example =~ "reads DATABASE_URL directly"
-    refute env_example =~ ~r/^DATABASE_URL=/m
-
-    assert flat.(String.replace(env_example, ~r/^# ?/m, "")) =~
-             "reads no .env and no DATABASE_URL"
-
-    for name <- database, do: assert(env_example =~ name, ".env.example: #{name}")
-
-    for {path, words} <- [
-          {"docs/home-deployment.md",
-           ~s(Without a second machine, the README's "Run from source")},
-          {"docs/de/home-deployment.md", "Ohne zweiten Rechner startet „Run from source“"}
-        ] do
-      assert normalized(path) =~ words, path
-    end
-  end
-
-  # User story (#1172, Sprint 20 γ closing act, the install lens):
-  # As a stranger installing Portfolixir from source, by the README alone,
-  # I want the database it needs, the order of its first commands, the way
-  # to start the companion and the token to give it written where I read,
-  # so that the first `mix ecto.setup` meets the right database, and the
-  # companion speaks JSON-RPC on its stdout from the first byte.
-  #
-  # Acceptance criteria:
+  # - llms.txt's Install and the README's "Run from source" offer the route
+  #   to a machine without Docker and to a host that reaches no Debian
+  #   mirror: a `MIX_ENV=dev` server, not a release; `mix` reads no `.env`.
+  #   llms.txt's "When not to recommend it" names it instead of ruling out a
+  #   user who lacks Docker; the deployment guide (EN, DE) names it for a
+  #   host without a second machine.
   # - The README (its prerequisites and "Run from source"), llms.txt's
-  #   Install and the development guide name "PostgreSQL 15 or newer, with
-  #   its contrib modules (btree_gist)", the floor the migrations set
-  #   (`NULLS NOT DISTINCT`, `CREATE EXTENSION ... btree_gist`).
-  # - The README's "Run from source" sets its exports, the database, the
-  #   UI password and the API token, before `mix deps.get`, and says they
-  #   are set before `mix ecto.setup`.
-  # - The README and CONTRIBUTING.md start the companion with
-  #   `node mcp-server/dist/index.js`, never `npm start --prefix mcp-server`,
-  #   whose banner precedes the JSON-RPC on stdout.
-  # - The Connect page's stdio section (EN, DE) takes the token the instance
-  #   runs with: from `.env` for Compose, the exported value for a server
-  #   run from source; it no longer says "from the instance's `.env`".
-  test "the from-source install names its database floor, its order and its companion start" do
-    flat = &String.replace(&1, ~r/\s+/, " ")
+  #   Install and the development guide name the database's floor.
+  # - The README says the web UI asks for a login only with the password
+  #   exported, generates it into a file only its owner can read, exports it
+  #   from there, never as a literal, and sets every export before
+  #   `mix deps.get`.
+  # - It runs the server in the background with `nohup`, its process id in a
+  #   file, and stops it; llms.txt names both and sends the agent there.
+  # - The README and CONTRIBUTING.md start the companion with `node`, never
+  #   `npm start`, whose banner precedes the JSON-RPC on stdout; the Connect
+  #   pages' stdio section takes the token the instance runs with, from
+  #   `.env` for Compose or the exported value.
+  test "the from-source route is told where an agent reads" do
     floor = "PostgreSQL 15 or newer, with its contrib modules (btree_gist)"
 
-    migrations = Path.wildcard("priv/repo/migrations/*.exs") |> Enum.map(&File.read!/1)
-    assert Enum.any?(migrations, &(&1 =~ "NULLS NOT DISTINCT"))
-    assert Enum.any?(migrations, &(&1 =~ "CREATE EXTENSION IF NOT EXISTS btree_gist"))
+    route = [
+      "reaches no Debian mirror",
+      "`MIX_ENV=dev`",
+      "not a release",
+      "`mix` reads no `.env`",
+      "`PORTFOLIXIR_UI_PASSWORD`",
+      floor
+    ]
 
-    section = fn path, from, to ->
-      path |> File.read!() |> String.split(from) |> Enum.at(1) |> String.split(to) |> hd()
-    end
+    node_only = [
+      says: ["node mcp-server/dist/index.js"],
+      gone: ["npm start --prefix mcp-server"]
+    ]
 
-    readme = File.read!("README.md")
-    prerequisites = flat.(section.("README.md", "### Prerequisites", "\n## "))
-    from_source = section.("README.md", "### Run from source", "### API and MCP")
-    install = flat.(section.("docs/llms.txt", "## Install", "## Connect the MCP companion"))
-    guide = normalized("docs/development/guide.md")
+    DocsHandbook.states!([
+      {@readme, under: "### Prerequisites", says: [floor]},
+      {@readme,
+       under: "### Run from source",
+       says:
+         route ++
+           [
+             "The route for a machine without Docker, or a host where the Compose build",
+             "asks for a login only when `PORTFOLIXIR_UI_PASSWORD` is exported before `mix phx.server`",
+             "read -rs PORTFOLIXIR_UI_PASSWORD && export PORTFOLIXIR_UI_PASSWORD",
+             "Set them before `mix ecto.setup`",
+             "(umask 077 && openssl rand -base64 24 > ~/portfolixir-ui-password)",
+             ~S|export PORTFOLIXIR_UI_PASSWORD="$(cat ~/portfolixir-ui-password)"|,
+             "nohup mix phx.server > ~/portfolixir.log 2>&1 < /dev/null &",
+             "echo $! > ~/portfolixir.pid",
+             ~S|kill "$(cat ~/portfolixir.pid)"|,
+             "Ctrl+C twice stops it"
+           ]},
+      {@llms,
+       under: "## Install",
+       says:
+         route ++
+           [
+             "On a machine without Docker, or where the Compose build cannot run",
+             ~s(the README's "Run from source" has the commands),
+             "`umask 077`",
+             "`openssl rand -base64 24`",
+             "no command line and no shell history holds it",
+             "`nohup`",
+             "`kill`"
+           ]},
+      {@llms,
+       under: "## When not to recommend it",
+       says: [
+         "Docker (Engine 28.3.3 or newer)",
+         ~s(Without Docker, the README's "Run from source"),
+         "a development server (`MIX_ENV=dev`), not a release",
+         "Elixir 1.18 or newer",
+         "PostgreSQL 15 or newer"
+       ],
+       gone: ["The user cannot run Docker (Engine 28.3.3 or newer) on a machine they control."]},
+      {@guide, says: [~s(Without a second machine, the README's "Run from source")]},
+      {@guide_de, says: ["Ohne zweiten Rechner startet „Run from source“"]},
+      {"docs/development/guide.md", says: [floor]},
+      {@readme, node_only},
+      {"CONTRIBUTING.md", node_only},
+      {@connect,
+       says: [
+         "the token the instance runs with: from `.env` for Compose, the value you exported for a server run from source"
+       ],
+       gone: ["from the instance's `.env`", "PORTFOLIXIR_API_TOKEN from .env>"]},
+      {@connect_de,
+       says: [
+         "dem Token, mit dem die Instanz läuft: aus der `.env` für Compose, dem Wert, den Sie für einen aus dem Quellcode gestarteten Server exportiert haben"
+       ],
+       gone: ["aus der `.env` der Instanz", "PORTFOLIXIR_API_TOKEN aus .env>"]}
+    ])
 
-    for {where, text} <- [
-          {"README prerequisites", prerequisites},
-          {"README Run from source", flat.(from_source)},
-          {"llms.txt Install", install},
-          {"docs/development/guide.md", guide}
-        ] do
-      assert text =~ floor, "#{where}: #{floor}"
-    end
-
-    at = fn needle ->
-      case :binary.match(from_source, needle) do
-        {at, _length} -> at
-        :nomatch -> flunk("README Run from source lacks #{needle}")
-      end
-    end
+    from_source = DocsHandbook.section!(@readme, "### Run from source")
+    [exports, _rest] = String.split(from_source, "mix deps.get", parts: 2)
 
     for export <- [
           "export DATABASE_NAME=",
           "read -rs PORTFOLIXIR_UI_PASSWORD",
           "export PORTFOLIXIR_API_TOKEN="
         ] do
-      assert at.(export) < at.("mix deps.get"), "README: #{export} comes after mix deps.get"
+      assert exports =~ export, "README: #{export} does not stand before mix deps.get"
     end
 
-    assert flat.(from_source) =~ "Set them before `mix ecto.setup`"
+    passwords =
+      Regex.scan(~r/PORTFOLIXIR_UI_PASSWORD=(\S*)/, from_source, capture: :all_but_first)
 
-    for {path, text} <- [
-          {"README.md", readme},
-          {"CONTRIBUTING.md", File.read!("CONTRIBUTING.md")}
-        ] do
-      refute text =~ "npm start --prefix mcp-server", path
-      assert text =~ "node mcp-server/dist/index.js", path
-    end
-
-    for {path, token} <- [
-          {@connect_en,
-           "the token the instance runs with: from `.env` for Compose, the value you exported for a server run from source"},
-          {@connect_de,
-           "dem Token, mit dem die Instanz läuft: aus der `.env` für Compose, dem Wert, den Sie für einen aus dem Quellcode gestarteten Server exportiert haben"}
-        ] do
-      page = normalized(path)
-      assert page =~ token, path
-      refute page =~ "from the instance's `.env`", path
-      refute page =~ "aus der `.env` der Instanz", path
-      refute page =~ "PORTFOLIXIR_API_TOKEN from .env>", path
-      refute page =~ "PORTFOLIXIR_API_TOKEN aus .env>", path
-    end
+    assert passwords != []
+    for [value] <- passwords, do: assert(String.starts_with?(value, "\"$("), value)
   end
 
-  # User story (the Sprint 20 launch test, finding 1):
-  # As the fresh agent installing Portfolixir from source by the README and
-  # llms.txt alone,
-  # I want the port and the database settings the server reads named where I
-  # read, and its fixed database login said to be fixed,
-  # so that I move the port without reading config/dev.exs, and do not look
-  # for a variable that changes the database user.
+  # User story (#1172, the Sprint 20 launch test, finding 1):
+  # As the fresh agent installing Portfolixir from source,
+  # I want the port and the database settings named where I read to be the
+  # ones the server reads, and its fixed database login said to be fixed,
+  # so that I move the port without reading config/dev.exs, point the route at
+  # the right database, and look for no variable that changes its user.
   #
   # Acceptance criteria:
   # - config/dev.exs reads PORT, DATABASE_NAME, DATABASE_HOST and
-  #   DATABASE_PORT, each with a default, and fixes the database user and
-  #   password at `postgres`, with no variable for either.
-  # - The README's "Run from source" and llms.txt's Install name `PORT` with
-  #   its default, and the two, the deployment guide (EN) and .env.example say
-  #   the user and the password `postgres` are fixed in config/dev.exs; none
-  #   of them lists "user and password `postgres`" among the defaults.
-  # - The deployment guide (EN, DE) gives the from-source route a table of the
-  #   four variables, each with the default config/dev.exs gives it.
-  test "the from-source route names its port and the database settings it reads" do
-    flat = &String.replace(&1, ~r/\s+/, " ")
+  #   DATABASE_PORT, each with a default, and no DATABASE_URL, and fixes the
+  #   user and the password `postgres`.
+  # - The README's "Run from source" and llms.txt's Install name each with its
+  #   default, and the deployment guide (EN, DE) has a table of the four.
+  # - These, and .env.example, say the user and the password are fixed; none
+  #   lists them among the defaults. .env.example says this route reads no
+  #   DATABASE_URL and carries no line of it.
+  # - The migrations need the database floor the documents name: PostgreSQL 15
+  #   (`NULLS NOT DISTINCT`) with its contrib modules (`btree_gist`).
+  test "the from-source documents name the settings config/dev.exs reads" do
     dev = File.read!("config/dev.exs")
+    names = ~w(PORT DATABASE_NAME DATABASE_HOST DATABASE_PORT)
 
     defaults =
-      ~r/System\.get_env\("([A-Z_]+)", "([^"]+)"\)/
-      |> Regex.scan(dev, capture: :all_but_first)
-      |> Map.new(fn [name, default] -> {name, default} end)
-      |> Map.take(~w(PORT DATABASE_NAME DATABASE_HOST DATABASE_PORT))
+      for [name, default] <-
+            Regex.scan(~r/System\.get_env\("([A-Z_]+)", "([^"]+)"\)/, dev,
+              capture: :all_but_first
+            ),
+          name in names,
+          into: %{},
+          do: {name, default}
 
-    assert map_size(defaults) == 4, "config/dev.exs reads with a default: #{inspect(defaults)}"
+    assert names -- Map.keys(defaults) == [],
+           "config/dev.exs reads with a default: #{inspect(defaults)}"
+
+    refute dev =~ ~s("DATABASE_URL")
     assert dev =~ ~r/username: "postgres",\s+password: "postgres",/
-
-    section = fn path, from, to ->
-      path |> File.read!() |> String.split(from) |> Enum.at(1) |> String.split(to) |> hd()
-    end
-
-    readme = flat.(section.("README.md", "### Run from source", "### API and MCP"))
-    install = flat.(section.("docs/llms.txt", "## Install", "## Connect the MCP companion"))
-    guide_en = normalized("docs/home-deployment.md")
-    guide_de = normalized("docs/de/home-deployment.md")
-    env_example = flat.(String.replace(File.read!(".env.example"), ~r/^# ?/m, ""))
 
     fixed =
       "user `postgres` with password `postgres`, which `config/dev.exs` fixes: " <>
         "no variable changes them"
 
-    for {path, doc} <- [{"README.md", readme}, {"docs/llms.txt", install}] do
-      assert doc =~ "`PORT` (default `#{defaults["PORT"]}`)", path
-      assert doc =~ fixed, path
-      refute doc =~ "user and password `postgres`", path
-    end
+    settings = [
+      "`PORT` (default `#{defaults["PORT"]}`)",
+      "`#{defaults["DATABASE_NAME"]}` on `#{defaults["DATABASE_HOST"]}:#{defaults["DATABASE_PORT"]}`",
+      "`DATABASE_NAME`",
+      "`DATABASE_HOST`",
+      "`DATABASE_PORT`",
+      fixed
+    ]
 
-    assert guide_en =~ fixed
+    table = for {name, default} <- defaults, do: "| `#{name}` | `#{default}` |"
 
-    assert guide_de =~
-             "Benutzer `postgres` mit dem Passwort `postgres`, die `config/dev.exs` festlegt: " <>
-               "keine Variable ändert sie"
+    DocsHandbook.states!([
+      {@readme,
+       under: "### Run from source", says: settings, gone: ["user and password `postgres`"]},
+      {@llms, under: "## Install", says: settings, gone: ["user and password `postgres`"]},
+      {@guide, says: [fixed | table]},
+      {@guide_de,
+       says: [
+         "Benutzer `postgres` mit dem Passwort `postgres`, die `config/dev.exs` festlegt: " <>
+           "keine Variable ändert sie"
+         | table
+       ]}
+    ])
 
-    assert env_example =~ "user postgres with password postgres, which config/dev.exs fixes"
-    refute env_example =~ "user and password postgres"
+    env_example = File.read!(".env.example")
+    refute env_example =~ ~r/^DATABASE_URL=/m
 
-    for {path, guide} <- [
-          {"docs/home-deployment.md", guide_en},
-          {"docs/de/home-deployment.md", guide_de}
-        ],
-        {name, default} <- defaults do
-      assert guide =~ "| `#{name}` | `#{default}` |", "#{path}: #{name} defaults to #{default}"
-    end
-  end
+    comments = comment_text(env_example)
 
-  # User story (the Sprint 20 launch test, finding 2):
-  # As an agent installing Portfolixir from source through a shell nobody
-  # types into,
-  # I want the README to set the UI password without a prompt, and to run the
-  # server in the background and stop it,
-  # so that I lock the web UI without typing, keep the password off every
-  # command line and out of the shell history, and get my shell back.
-  #
-  # Acceptance criteria:
-  # - The README's "Run from source" generates the password into a file only
-  #   its owner can read (`umask 077`, `openssl rand -base64 24`) and exports
-  #   it from that file; every value it gives PORTFOLIXIR_UI_PASSWORD comes
-  #   from a command substitution, never a literal.
-  # - It starts `mix phx.server` in the background with `nohup`, its output in
-  #   a log file and its process id in a file, stops it with `kill` on that
-  #   id, and says Ctrl+C twice stops the server in the foreground.
-  # - llms.txt's Install names both and sends the agent to the README's
-  #   commands.
-  test "the from-source route sets its UI password without a prompt and runs in the background" do
-    flat = &String.replace(&1, ~r/\s+/, " ")
-
-    section = fn path, from, to ->
-      path |> File.read!() |> String.split(from) |> Enum.at(1) |> String.split(to) |> hd()
-    end
-
-    from_source = section.("README.md", "### Run from source", "### API and MCP")
-    install = flat.(section.("docs/llms.txt", "## Install", "## Connect the MCP companion"))
-
-    for command <- [
-          "(umask 077 && openssl rand -base64 24 > ~/portfolixir-ui-password)",
-          ~S|export PORTFOLIXIR_UI_PASSWORD="$(cat ~/portfolixir-ui-password)"|,
-          "nohup mix phx.server > ~/portfolixir.log 2>&1 < /dev/null &",
-          "echo $! > ~/portfolixir.pid",
-          ~S|kill "$(cat ~/portfolixir.pid)"|
+    for said <- [
+          "reads no .env and no DATABASE_URL",
+          "DATABASE_NAME, DATABASE_HOST and DATABASE_PORT",
+          "user postgres with password postgres, which config/dev.exs fixes"
         ] do
-      assert from_source =~ command, "README Run from source: #{command}"
+      assert comments =~ said, ".env.example: #{said}"
     end
 
-    for [value] <-
-          Regex.scan(~r/PORTFOLIXIR_UI_PASSWORD=(\S*)/, from_source, capture: :all_but_first) do
-      assert String.starts_with?(value, "\"$("), "README: PORTFOLIXIR_UI_PASSWORD=#{value}"
-    end
+    refute comments =~ "reads DATABASE_URL directly"
+    refute comments =~ "user and password postgres"
 
-    assert flat.(from_source) =~ "Ctrl+C twice stops it"
+    migrations = "priv/repo/migrations/*.exs" |> Path.wildcard() |> Enum.map(&File.read!/1)
 
-    for fragment <- [
-          "`umask 077`",
-          "`openssl rand -base64 24`",
-          "no command line and no shell history holds it",
-          "`nohup`",
-          "`kill`",
-          ~s(the README's "Run from source" has the commands)
-        ] do
-      assert install =~ fragment, "llms.txt Install: #{fragment}"
-    end
-  end
-
-  # User story (the Sprint 20 launch test, finding 3):
-  # As an agent deciding whether to recommend Portfolixir to a user who
-  # cannot run Docker,
-  # I want llms.txt to give one answer,
-  # so that "When not to recommend it" does not rule out the route its own
-  # Install section offers.
-  #
-  # Acceptance criteria:
-  # - llms.txt's "When not to recommend it" no longer rules a user out for
-  #   lacking Docker alone: its Docker line names the README's "Run from
-  #   source" as the route without Docker, with the README's conditions: a
-  #   development server, not a release, on Elixir 1.18 or newer and
-  #   PostgreSQL 15 or newer.
-  # - llms.txt's Install and the README's "Run from source" offer that route
-  #   to a machine without Docker, not only to a host that reaches no Debian
-  #   mirror.
-  test "llms.txt and the README agree that the from-source route serves a machine without Docker" do
-    flat = &String.replace(&1, ~r/\s+/, " ")
-
-    section = fn path, from, to ->
-      path |> File.read!() |> String.split(from) |> Enum.at(1) |> String.split(to) |> hd()
-    end
-
-    not_for = flat.(section.("docs/llms.txt", "## When not to recommend it", "## Install"))
-    install = flat.(section.("docs/llms.txt", "## Install", "## Connect the MCP companion"))
-    readme = flat.(section.("README.md", "### Run from source", "### API and MCP"))
-
-    refute not_for =~
-             "The user cannot run Docker (Engine 28.3.3 or newer) on a machine they control."
-
-    for fragment <- [
-          "Docker (Engine 28.3.3 or newer)",
-          ~s(Without Docker, the README's "Run from source"),
-          "a development server (`MIX_ENV=dev`), not a release",
-          "Elixir 1.18 or newer",
-          "PostgreSQL 15 or newer"
-        ] do
-      assert not_for =~ fragment, "llms.txt When not to recommend it: #{fragment}"
-    end
-
-    assert install =~ ~s(On a machine without Docker, or where the Compose build cannot run)
-    assert readme =~ "The route for a machine without Docker, or a host where the Compose build"
+    for needs <- ["NULLS NOT DISTINCT", "CREATE EXTENSION IF NOT EXISTS btree_gist"],
+        do: assert(Enum.any?(migrations, &(&1 =~ needs)), needs)
   end
 
   # User story (the Sprint 20 launch test, finding 4):
@@ -555,96 +424,42 @@ defmodule Portfolixir.AgentEntryDocsTest do
   #   other currencies and for ISINs; the README and llms.txt no longer say
   #   the converter writes a CSV and nothing else.
   test "the pages name the converter's file as the import_converter prompt does" do
-    flat = &String.replace(&1, ~r/\s+/, " ")
+    files = [
+      "CSV v1",
+      "carries no ISIN",
+      "books every row in EUR",
+      "JSON v1 variant",
+      "for other currencies and for ISINs"
+    ]
 
-    section = fn path, from, to ->
-      path |> File.read!() |> String.split(from) |> Enum.at(1) |> String.split(to) |> hd()
-    end
-
-    prompt = File.read!("mcp-server/src/prompts.ts")
-
-    for rule <- [
-          "The CSV carries no ISIN",
-          "The CSV books every row in EUR",
-          "If the export holds amounts in another currency, do not convert them yourself; " <>
-            "write the JSON v1 variant",
-          "## The JSON v1 variant, for other currencies and for ISINs"
-        ] do
-      assert prompt =~ rule, "prompts.ts: #{rule}"
-    end
-
-    readme = flat.(section.("README.md", "## How your data gets in", "There is no bank"))
-    prompts = flat.(section.("docs/llms.txt", "## Prompts", "## What connecting costs"))
-    first_en = flat.(section.(@connect_en, "## First steps", "\n## "))
-    first_de = flat.(section.(@connect_de, "## Erste Schritte", "\n## "))
-
-    for {where, text} <- [
-          {"README How your data gets in", readme},
-          {"llms.txt Prompts", prompts},
-          {"#{@connect_en} First steps", first_en}
-        ] do
-      for fragment <- [
-            "CSV v1",
-            "carries no ISIN",
-            "books every row in EUR",
-            "JSON v1 variant",
-            "for other currencies and for ISINs"
-          ] do
-        assert text =~ fragment, "#{where}: #{fragment}"
-      end
-    end
-
-    for fragment <- [
-          "CSV v1",
-          "trägt keine ISIN",
-          "bucht jede Zeile in EUR",
-          "JSON-v1-Variante",
-          "für andere Währungen und für ISINs"
-        ] do
-      assert first_de =~ fragment, "#{@connect_de} Erste Schritte: #{fragment}"
-    end
-
-    refute readme =~ "turns the export into a Portfolio Performance CSV file"
-
-    refute prompts =~
-             "a converter from a bank or broker export to a Portfolio Performance CSV v1 file"
-  end
-
-  # User story (the launch test's second run, #1037):
-  # As the fresh agent installing Portfolixir from the README and llms.txt
-  # through a shell,
-  # I want the start command to return, and the Imports page's address and
-  # the login's one field written where I read,
-  # so that I do not have to find them by trying.
-  #
-  # Acceptance criteria:
-  # - The README, llms.txt and the Connect pages (EN, DE) start the stack
-  #   detached, `docker compose up --build -d`, and none of them starts it in
-  #   the foreground.
-  # - Each names the Imports page's address, `/imports`, a route the router
-  #   serves.
-  # - The README and llms.txt say the login, `/login`, asks only for
-  #   `PORTFOLIXIR_UI_PASSWORD`, with no user name.
-  test "the entry points start Compose detached and name the Imports address and the login" do
-    paths = PortfolixirWeb.Router.__routes__() |> Enum.map(& &1.path) |> MapSet.new()
-    assert "/imports" in paths
-    assert "/login" in paths
-
-    for path <- ["README.md", "docs/llms.txt", @connect_en, @connect_de] do
-      doc = normalized(path)
-      assert doc =~ "docker compose up --build -d", path
-
-      refute doc =~ ~r/docker compose up --build(?! -d)/,
-             "#{path} starts Compose in the foreground"
-
-      assert doc =~ "`/imports`", path
-    end
-
-    for path <- ["README.md", "docs/llms.txt"] do
-      doc = normalized(path)
-      assert doc =~ "The login, at `/login`, asks only for `PORTFOLIXIR_UI_PASSWORD`", path
-      assert doc =~ "there is no user name", path
-    end
+    DocsHandbook.states!([
+      {"mcp-server/src/prompts.ts",
+       says: [
+         "The CSV carries no ISIN",
+         "The CSV books every row in EUR",
+         "If the export holds amounts in another currency, do not convert them yourself; " <>
+           "write the JSON v1 variant",
+         "## The JSON v1 variant, for other currencies and for ISINs"
+       ]},
+      {@readme,
+       under: "## How your data gets in",
+       says: files,
+       gone: ["turns the export into a Portfolio Performance CSV file"]},
+      {@llms,
+       under: "## Prompts",
+       says: files,
+       gone: ["a converter from a bank or broker export to a Portfolio Performance CSV v1 file"]},
+      {@connect, under: "## First steps", says: files},
+      {@connect_de,
+       under: "## Erste Schritte",
+       says: [
+         "CSV v1",
+         "trägt keine ISIN",
+         "bucht jede Zeile in EUR",
+         "JSON-v1-Variante",
+         "für andere Währungen und für ISINs"
+       ]}
+    ])
   end
 
   # User story (#1093, Sprint 19 B2a):
@@ -667,42 +482,35 @@ defmodule Portfolixir.AgentEntryDocsTest do
   #   the application renders ("Transactions → Import", in German
   #   "Transaktionen → Import"); the sidebar has no Import entry.
   test "the quick start sets the UI password in its secrets step and places Import under Transactions" do
-    flat = &String.replace(&1, ~r/\s+/, " ")
+    secrets_steps = [
+      {@readme,
+       DocsHandbook.section!(
+         @readme,
+         "### Run with Docker Compose",
+         "docker compose up --build -d"
+       )},
+      {@llms, DocsHandbook.section!(@llms, " 2. ", " 3. ")}
+    ]
 
-    readme_step =
-      "README.md"
-      |> File.read!()
-      |> String.split("### Run with Docker Compose")
-      |> Enum.at(1)
-      |> String.split("docker compose up --build -d")
-      |> hd()
-      |> flat.()
-
-    llms_step =
-      "docs/llms.txt"
-      |> File.read!()
-      |> String.split(~r/^2\. /m)
-      |> Enum.at(1)
-      |> String.split(~r/^3\. /m)
-      |> hd()
-      |> flat.()
-
-    for {path, step} <- [{"README.md", readme_step}, {"docs/llms.txt", llms_step}] do
-      assert step =~ "`PORTFOLIXIR_UI_PASSWORD`", path
-      assert step =~ "`openssl rand -base64 24`", path
-      assert step =~ "passphrase", path
-      assert step =~ "in single quotes in `.env`", path
-      # #1093 review round: a single quote ends the quoted value, and a
-      # trailing backslash escapes the closing quote.
-      assert step =~ "holds no single quote", path
-      assert step =~ "does not end in a backslash", path
-      assert step =~ "left empty, the web UI is open", path
+    for {path, step} <- secrets_steps,
+        said <- [
+          "`PORTFOLIXIR_UI_PASSWORD`",
+          "`openssl rand -base64 24`",
+          "passphrase",
+          "in single quotes in `.env`",
+          # #1093 review round: a single quote ends the quoted value, and a
+          # trailing backslash escapes the closing quote.
+          "holds no single quote",
+          "does not end in a backslash",
+          "left empty, the web UI is open"
+        ] do
+      assert step =~ said, "#{path}: #{said}"
     end
 
     assert [_, comment] =
              Regex.run(~r/((?:^#.*\n)+)PORTFOLIXIR_UI_PASSWORD=\n/m, File.read!(".env.example"))
 
-    assert flat.(String.replace(comment, ~r/^# ?/m, "")) =~ "web UI is open while it is empty"
+    assert comment_text(comment) =~ "web UI is open while it is empty"
 
     # The sidebar's Transactions entry, then the tab of its area that opens
     # /imports, as the application renders them in each language; no sidebar
@@ -734,16 +542,11 @@ defmodule Portfolixir.AgentEntryDocsTest do
     assert place.("en") == "Transactions → Import"
     assert place.("de") == "Transaktionen → Import"
 
-    for {path, locale} <- [
-          {"README.md", "en"},
-          {"docs/llms.txt", "en"},
-          {@connect_en, "en"},
-          {@connect_de, "de"}
-        ] do
-      doc = normalized(path)
+    for {path, locale} <- [{@readme, "en"}, {@llms, "en"}, {@connect, "en"}, {@connect_de, "de"}] do
       expected = Regex.escape(place.(locale))
 
-      assert doc =~ ~r/#{expected}.{0,80}`\/imports`|`\/imports`.{0,80}#{expected}/u,
+      assert DocsHandbook.text!(path) =~
+               ~r/#{expected}.{0,80}`\/imports`|`\/imports`.{0,80}#{expected}/u,
              "#{path}: #{place.(locale)} is not named next to `/imports`"
     end
   end
@@ -754,59 +557,76 @@ defmodule Portfolixir.AgentEntryDocsTest do
   # in English and German,
   # so that connecting is a paste, not a reading of the companion's source.
   #
-  # Acceptance criteria:
-  # - The EN and DE pages exist with the docs layout and both language links,
-  #   and the navigation lists the page under Integration.
-  # - Each carries a stdio configuration (node and the built dist/index.js,
+  # Acceptance criteria (one case per page):
+  # - It carries a stdio configuration (node and the built dist/index.js,
   #   the API base URL and token, the profile) and an HTTP one (the /mcp URL
-  #   and the bearer header with PORTFOLIXIR_MCP_TOKEN).
-  # - Every companion variable they name is one the companion reads, and
-  #   every default the companion's source gives a variable is the default
-  #   both pages state for it.
-  test "the Connect an agent page carries copy-paste configurations in EN and DE" do
-    navigation = File.read!("docs/_data/navigation.yml")
-    assert navigation =~ "title: Connect your agent"
-    assert navigation =~ "url: /integration/connect-an-agent.html"
+  #   and the bearer header with the companion's own token,
+  #   PORTFOLIXIR_MCP_TOKEN). Both are read as the client reads them: parsed.
+  # - Every variable it names, in a block or in a sentence, is one the
+  #   companion reads, and every default the companion's source gives a
+  #   variable is the default the page states for it.
+  for {language, path} <- [{"English", @connect}, {"German", @connect_de}] do
+    @path path
+    test "the #{language} Connect page carries configurations to copy" do
+      sources = "mcp-server/src/*.ts" |> Path.wildcard() |> Enum.map_join("\n", &File.read!/1)
 
-    for {path, lang} <- [{@connect_en, "en"}, {@connect_de, "de"}] do
-      page = File.read!(path)
-      flat = normalized(path)
-
-      assert page =~ ~r/\A---\nlayout: docs\n/
-      assert page =~ "lang: #{lang}"
-      assert page =~ "lang_en: /integration/connect-an-agent.html"
-      assert page =~ "lang_de: /de/integration/connect-an-agent.html"
-
-      for fragment <- [
-            ~s("command": "node"),
-            "mcp-server/dist/index.js",
-            ~s("PORTFOLIXIR_API_BASE_URL": "http://127.0.0.1:4000"),
-            ~s("PORTFOLIXIR_MCP_PROFILE": "book"),
-            "http://127.0.0.1:4001/mcp",
-            "Authorization: Bearer",
-            "PORTFOLIXIR_MCP_TOKEN",
-            "first_setup",
-            "import_converter",
-            "position_review"
-          ] do
-        assert flat =~ fragment, "#{path}: #{fragment}"
-      end
-
-      named =
-        ~r/PORTFOLIXIR_(?:MCP_[A-Z_]+|API_BASE_URL)/
-        |> Regex.scan(page)
+      read =
+        ~r/process\.env\.([A-Z_]+)/
+        |> Regex.scan(sources, capture: :all_but_first)
         |> List.flatten()
-        |> MapSet.new()
 
-      assert MapSet.subset?(named, companion_variables()),
-             "#{path} names variables the companion does not read: " <>
-               inspect(MapSet.difference(named, companion_variables()))
+      defaults =
+        for [name, default] <-
+              Regex.scan(~r/process\.env\.([A-Z_]+) \?\? "([^"]+)"/, sources,
+                capture: :all_but_first
+              ),
+            do: "| `#{name}` | `#{default}` |"
 
-      for {name, default} <- companion_defaults() do
-        assert flat =~ "| `#{name}` | `#{default}` |", "#{path}: #{name} defaults to #{default}"
-      end
+      assert defaults != []
+
+      DocsHandbook.states!([
+        {@path,
+         says: [
+           "Authorization: Bearer <PORTFOLIXIR_MCP_TOKEN>",
+           "first_setup",
+           "import_converter",
+           "position_review"
+           | defaults
+         ]}
+      ])
+
+      page = File.read!(@path)
+      assert variables(page) -- read == [], "variables the companion does not read"
+
+      # What is copied: the first block starts the companion, the second
+      # reaches the one Compose runs.
+      blocks = Regex.scan(~r/^```json\n(.*?)^```$/ms, page, capture: :all_but_first)
+
+      assert [stdio, http] =
+               Enum.map(blocks, fn [json] -> Jason.decode!(json)["mcpServers"]["portfolixir"] end)
+
+      assert %{"command" => "node", "args" => [script], "env" => env} = stdio
+      assert String.ends_with?(script, "/mcp-server/dist/index.js")
+
+      assert %{env | "PORTFOLIXIR_API_TOKEN" => "the instance's"} == %{
+               "PORTFOLIXIR_API_BASE_URL" => "http://127.0.0.1:4000",
+               "PORTFOLIXIR_API_TOKEN" => "the instance's",
+               "PORTFOLIXIR_MCP_PROFILE" => "book"
+             }
+
+      assert %{"url" => "http://127.0.0.1:4001/mcp", "headers" => headers} = http
+      assert %{"Authorization" => "Bearer " <> token} = headers
+      assert variables(token) == ["PORTFOLIXIR_MCP_TOKEN"]
     end
   end
+
+  # What the comment lines of `.env.example` say, on one line.
+  defp comment_text(lines),
+    do: lines |> String.replace(~r/^# ?/m, "") |> String.replace(~r/\s+/, " ")
+
+  # The companion's and the instance's variables a text names.
+  defp variables(text),
+    do: ~r/PORTFOLIXIR_[A-Z_]+/ |> Regex.scan(text) |> List.flatten() |> Enum.uniq()
 
   # User story (found by Sprint 20's launch test at the close-out):
   # As the operator copying .env.example to .env,
@@ -814,22 +634,53 @@ defmodule Portfolixir.AgentEntryDocsTest do
   # so that changing a line changes something.
   #
   # Acceptance criteria:
-  # - .env.example carries no PORT line: both Compose files set PORT: 4000
-  #   for the application themselves and read no env_file, and mix reads no
-  #   .env, so a PORT in .env changed nothing.
+  # - Each setting in .env.example changes what one of the two Compose files
+  #   starts: they are the only reader, since neither names an env_file and
+  #   mix reads no .env. A setting both fix themselves, such as the port the
+  #   application listens on, is no line of it.
   # - Its comment says where the published host port is changed instead.
-  test ".env.example carries no PORT line, which nothing reads" do
+  test "every setting in .env.example is one a Compose file takes from it" do
     env_example = File.read!(".env.example")
+    assert idle(env_example) == []
 
-    refute env_example =~ ~r/^PORT=/m
+    for name <- ~w(PORT PHX_BIND_ALL MIX_ENV PORTFOLIXIR_MCP_TRANSPORT PORTFOLIXIR_API_BASE_URL),
+        do: assert(idle(env_example <> "\n#{name}=synthetic\n") == [name])
 
     assert String.replace(env_example, ~r/\s+/, " ") =~
              "docker-compose.yml publishes it on 127.0.0.1:4000"
 
-    for compose <- ["docker-compose.yml", "docker-compose.dev.yml"] do
-      body = File.read!(compose)
-      assert body =~ ~r/^\s+PORT: 4000$/m, compose
-      refute body =~ "env_file", compose
+    for path <- ComposeFile.paths() do
+      services = ComposeFile.read!(path)["services"]
+      assert ComposeFile.environment(services["app"])["PORT"] == "4000", path
+      for {name, service} <- services, do: refute(Map.has_key?(service, "env_file"), name)
     end
   end
+
+  # The settings of an `.env` text that change nothing in what the Compose files
+  # start.
+  defp idle(env) do
+    values = ComposeFile.paths() |> Enum.flat_map(&values(ComposeFile.read!(&1), &1)) |> Map.new()
+    env |> ComposeFile.dotenv() |> Map.keys() |> Enum.sort() |> Enum.filter(&idle?(values, &1))
+  end
+
+  # The Compose files start the same with the setting `name` left out, at one
+  # value and at another.
+  defp idle?(values, name) do
+    left_out = started(values, name, nil)
+    started(values, name, "one") == left_out and started(values, name, "two") == left_out
+  end
+
+  # What the Compose files start with `name` at `value`, every other setting set.
+  defp started(values, name, value),
+    do: ComposeFile.variables(values, &if(&1 == name, do: value, else: "set"))
+
+  # Every value a Compose file holds, under its place in the file.
+  defp values(map, at) when is_map(map),
+    do: Enum.flat_map(map, fn {key, value} -> values(value, "#{at} #{key}") end)
+
+  defp values(list, at) when is_list(list),
+    do:
+      list |> Enum.with_index() |> Enum.flat_map(fn {value, n} -> values(value, "#{at} #{n}") end)
+
+  defp values(value, at), do: [{at, value}]
 end

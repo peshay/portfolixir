@@ -2,7 +2,7 @@ defmodule PortfolixirWeb.DashboardStarterNameTest do
   # A starter keeps the name the boot stored, „Overview“, while every screen
   # shows it in the page's language until it is renamed (the S32 closing
   # act). The rule itself, and a renamed starter's, is
-  # test/portfolixir/dashboards/starters_test.exs.
+  # test/portfolixir/dashboards/dashboard_test.exs.
   #
   # group: :dashboards -- the starters' seed and a create take the count
   # lock (`Portfolixir.LockTable` row 30).

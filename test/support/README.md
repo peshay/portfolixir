@@ -39,6 +39,7 @@ A test `use`s a case and imports the functions it needs with `only:`.
 | `record/1`, `edit/2`, `cancel/1`, `change/2,3`, `save/1,2` | `PortfolixirWeb.BookingDrawer` | The booking drawer used as the operator uses it: opened, filled in, saved. |
 | `fields/1`, `input/2`, `choices/2`, `said/1` | `PortfolixirWeb.BookingDrawer` | The fields its form has, what one holds, what a select offers; what the page says after a save. |
 | `item/4,5`, `stacked/1`, `every_kind_stacked/0`, `dashboard!/2` | `Portfolixir.DashboardFixtures` | A widget's place in a layout, a layout of widgets one under the other, every kind in every size on such layouts, a stored dashboard. |
+| `fill_menu!/1` | `Portfolixir.DashboardFixtures` | A number of dashboards without a widget, up to the most an instance keeps. |
 | `overview_at_m!/0`, `overview_until_sprint33!/0` | `Portfolixir.DashboardFixtures` | The Overview as earlier releases stored it. |
 | `load_seed!/0,1`, `seed_output!/0,1`, `render_board/1` | `PortfolixirWeb.ReviewSeedBoard` | The review seed in the test's database, what it printed, also as a run on another day, and the wait for a dashboard drawn over it. |
 | `assert_parity/3`, `assert_section/2`, `assert_empty/2` | `PortfolixirWeb.MergeFlowsCase` | The flow section of a merge preview against the API's `flow_changes`. |
@@ -98,7 +99,7 @@ A test `use`s a case and imports the functions it needs with `only:`.
 | `digits/1,2` | `Portfolixir.Assertions` | A decimal as its digits without trailing zeros, rounded half up to some places if asked, for a row that compares several figures. |
 | `bands!/2`, `band/2`, `worth_on/2`, `gaps/2` | `Portfolixir.BandReads` | The bands of the stacked value chart, one of them, what the bands are worth on a day, the days they do not add up. |
 | `wait_until/1` | `Portfolixir.Assertions` | Waits for a state another process reaches without a message. |
-| `atom?/1` | `Portfolixir.Assertions` | Whether an atom of a name exists, asked without making one. |
+| `atom?/1`, `atoms_made/1` | `Portfolixir.Assertions` | Whether an atom of a name exists, asked without making one; how many a call makes. |
 | `reductions/1` | `Portfolixir.Assertions` | The work a call takes as the VM counts it, for a bound without a clock. |
 | `calls_of/2` | `Portfolixir.CallTrace` | The calls a function makes to another, each with its arguments, beside its result. |
 | `capture_queries/1` | `Portfolixir.DatabaseProbe` | What a call sent to the database. |

@@ -1,266 +1,140 @@
 defmodule PortfolixirWeb.ImportThenSellRoundTripTest do
-  # Round trip 1 of the Sprint 21 plan's D-1, the round trip the UAT persona
-  # walks at α's closing act (#1198; the ADR-0015 amendment of 2026-10-09,
-  # identity 1, risk-tier money): a Portfolio Performance JSON file buys a
-  # USD security from a EUR account, and the booking drawer sells it in USD.
-  #
-  # Every name and figure is synthetic. async: false: the applier's
-  # after-commit enrichment needs the shared sandbox connection, and the
-  # realized-gains read is instance-wide.
-  use PortfolixirWeb.ConnCase, async: false
+  # A Portfolio Performance file buys a foreign security from a EUR account, and
+  # the booking drawer sells it in the security's currency (the ADR-0015
+  # amendment of 2026-10-09, identity 1, and its note of 2026-10-31). What each
+  # step does alone stands with the importer, the drawer and the matcher.
+  # group: :dashboards -- the sale review stands on a stored dashboard, and a
+  # create takes the count lock (`Portfolixir.LockTable` row 30).
+  use PortfolixirWeb.ConnCase, async: true, group: :dashboards
 
-  import Phoenix.LiveViewTest
+  import Portfolixir.Assertions, only: [digits: 1, digits: 2]
 
-  alias Portfolixir.Actor
-  alias Portfolixir.Fx
-  alias Portfolixir.Imports
-  alias Portfolixir.Imports.PortfolioPerformance
+  import Portfolixir.DashboardFixtures, only: [dashboard!: 2, stacked: 1]
+
+  import Portfolixir.PPExport,
+    only: [apply!: 2, deposit: 3, json: 1, num: 1, parse!: 1, purchase: 5]
+
+  import Portfolixir.WorldFixtures, only: [portfolio!: 1, put_rate!: 3]
+  import PortfolixirWeb.BookingDrawer, only: [change: 3, record: 1, save: 2]
+  import PortfolixirWeb.PageHelpers, only: [open: 2, text: 2]
+
   alias Portfolixir.Ledger
   alias Portfolixir.Ledger.Transaction
-  alias Portfolixir.Portfolios
   alias Portfolixir.Portfolios.RealizedGains
   alias Portfolixir.Repo
 
-  # A purchase of 10 Arbolia (USD) for 806.00 EUR from "Test-Cash": 800.00
-  # EUR of shares, a fee of 5.00 and a tax of 1.00.
-  @file_json """
-  {
-    "version": 1,
-    "transactions": [
-      {
-        "type": "DEPOSIT",
-        "account": "Test-Cash",
-        "date": "2025-04-01",
-        "currency": "EUR",
-        "amount": 1000.0
-      },
-      {
-        "type": "PURCHASE",
-        "account": "Test-Cash",
-        "portfolio": "Test-Depot",
-        "date": "2025-04-01",
-        "time": "10:01",
-        "currency": "EUR",
-        "amount": 806.0,
-        "shares": 10.0,
-        "security": {
-          "name": "Arbolia Inc.",
-          "isin": "USEXMPL10014",
-          "ticker": "ARBL",
-          "currency": "USD"
-        },
-        "units": [
-          {"type": "FEE", "amount": 5.0},
-          {"type": "TAX", "amount": 1.0}
-        ]
-      }
-    ]
-  }
-  """
-
-  defp exactly?(%Decimal{} = value, expected), do: Decimal.equal?(value, Decimal.new(expected))
-
   # User story (#1198, Sprint 21 α3; D-1 round trip 1):
-  # As the operator who imported my Portfolio Performance history, a dollar
-  # share bought from my euro account, and then sold it in the booking
-  # drawer in dollars,
-  # I want the closed trade's realized result to be the cash the two
-  # bookings moved,
-  # so that the first sale after my first import reads right.
+  # As the operator who imported my Portfolio Performance history, a foreign
+  # share bought from my euro account, and then sold it in the booking drawer in
+  # its own currency,
+  # I want the closed trade's realized result to be the cash the two bookings
+  # moved, whatever the rate did between them,
+  # so that the first sale after my first import agrees with my bank.
   #
-  # Acceptance criteria (exact Decimal expectations, risk-tier):
-  # - With 1 EUR = 1.25 USD stored, the import books the buy in EUR with its
-  #   legs: 800.00 EUR, 1,000.00 USD, 0.800000.
-  # - The drawer sells the 10 at 120 USD, settled 960.00 EUR, fee 3.00 EUR:
-  #   cash 957.00 EUR.
-  # - The closed trade reads 188.75 USD, and the realized-gains read 151.00
-  #   EUR = 957.00 − 806.00. Before: 312.20 EUR.
-  test "an imported dollar buy sold in the drawer reads 188.75 USD = 151.00 EUR", %{conn: conn} do
-    {:ok, _} =
-      [~D[2025-04-01], ~D[2025-05-02]]
-      |> Enum.map(fn date ->
-        %{base_currency: "EUR", quote_currency: "USD", date: date, rate: "1.25", source: "manual"}
-      end)
-      |> Fx.upsert_many()
-
-    {:ok, portfolio} =
-      Portfolios.create_portfolio(Actor.owner_ui(), %{
-        name: "Round Trip",
-        base_currency_code: "EUR"
-      })
-
-    {:ok, preview} = PortfolioPerformance.parse(@file_json, filename: "round_trip.json")
-    assert preview.errors == []
-    assert {:ok, _result} = Imports.apply(preview, %{portfolio_id: portfolio.id})
-
-    buy = Repo.get_by!(Transaction, type: "buy")
-    assert buy.currency_code == "EUR"
-    assert exactly?(buy.gross_amount, "806.00")
-    assert exactly?(buy.settlement_amount, "800.00")
-    assert exactly?(buy.security_amount, "1000.00")
-    assert exactly?(buy.settlement_fx_rate, "0.800000")
-
-    {:ok, view, _html} = live(conn, "/transactions")
-    view |> element("#open-booking") |> render_click()
-
-    view
-    |> element("#transaction-form")
-    |> render_submit(%{
-      "transaction" => %{
-        "type" => "sell",
-        "date" => "2025-05-02",
-        "securities_account_id" => to_string(buy.securities_account_id),
-        "security_id" => to_string(buy.security_id),
-        "quantity" => "10",
-        "price" => "120",
-        "fees" => "3",
-        "taxes" => "0",
-        "notes" => "",
-        "settlement_amount" => "960",
-        "settlement_fx_rate" => "0.8"
-      }
-    })
-
-    sell = Repo.get_by!(Transaction, type: "sell")
-    assert sell.currency_code == "USD"
-    assert exactly?(sell.gross_amount, "957.00")
-
-    assert [trade] = Ledger.list_trades_for_security(buy.security_id).closed_trades
-    assert trade.currency_code == "USD"
-    assert exactly?(trade.basis, "1007.50")
-    assert exactly?(trade.proceeds, "1196.25")
-    assert exactly?(trade.realized_pnl_abs, "188.75")
-
-    assert [row] = RealizedGains.report(base_currency: "EUR").trades
-    assert exactly?(row.realized_base, "151.00")
-    assert Decimal.equal?(row.realized_base, Decimal.sub(sell.gross_amount, buy.gross_amount))
-  end
-
-  # A purchase of 20 Lakeside Turbines (CHF) for 1,004.00 EUR from
-  # "Franc-Cash": 1,000.00 EUR of shares and a fee of 4.00.
-  @franc_json """
-  {
-    "version": 1,
-    "transactions": [
-      {
-        "type": "DEPOSIT",
-        "account": "Franc-Cash",
-        "date": "2026-07-10",
-        "currency": "EUR",
-        "amount": 2000.0
-      },
-      {
-        "type": "PURCHASE",
-        "account": "Franc-Cash",
-        "portfolio": "Franc-Depot",
-        "date": "2026-07-11",
-        "time": "10:15",
-        "currency": "EUR",
-        "amount": 1004.0,
-        "shares": 20.0,
-        "security": {
-          "name": "Lakeside Turbines AG",
-          "isin": "CH00LAKETRB2",
-          "ticker": "LKT",
-          "currency": "CHF"
+  # Acceptance criteria (exact figures):
+  # - The import books the buy in EUR with its legs at the stored rate of its
+  #   day: the euros and the amount in the share's currency.
+  # - The trade reads in the share's currency, each fee at its booking's rate.
+  # - The realized gains, the Trades facet and the Overview's sale review read
+  #   the euros of the sale less the euros of the buy.
+  for trip <- [
+        %{
+          rate: "stood still",
+          currency: "USD",
+          isin: "US00ARBOLTR5",
+          bought: %{
+            date: ~D[2025-04-10],
+            rate: "1.25",
+            shares: "10",
+            cash: "806",
+            costs: [{"FEE", "5.00"}, {"TAX", "1.00"}],
+            legs: ["800", "1000", "0.8"]
+          },
+          sold: %{
+            date: ~D[2025-05-13],
+            rate: "1.25",
+            form: [price: "120", settlement_amount: "960", settlement_fx_rate: "0.8"],
+            cash: "957"
+          },
+          # Cost, proceeds and result in the share's currency.
+          trade: ["1007.5", "1196.25", "188.75"],
+          # 957.00 − 806.00
+          result: "+151.00 EUR"
         },
-        "units": [
-          {"type": "FEE", "amount": 4.0}
-        ]
-      }
-    ]
-  }
-  """
+        %{
+          rate: "moved",
+          currency: "CHF",
+          isin: "CH00LAKETRB2",
+          bought: %{
+            date: ~D[2026-07-11],
+            rate: "0.94",
+            shares: "20",
+            cash: "1004",
+            costs: [{"FEE", "4.00"}],
+            legs: ["1000", "940", "1.06383"]
+          },
+          sold: %{
+            date: ~D[2026-10-21],
+            rate: "0.95",
+            form: [price: "55", settlement_amount: "1157.90", settlement_fx_rate: "1.052636"],
+            cash: "1154.9"
+          },
+          trade: ["943.76", "1097.15", "153.39"],
+          # 1,154.90 − 1,004.00; the franc result at the sale's rate is 161.46.
+          result: "+150.90 EUR"
+        }
+      ] do
+    @trip trip
+    test "an imported foreign buy sold in the drawer reads the cash moved, the rate #{trip.rate}",
+         %{conn: conn} do
+      %{bought: bought, sold: sold} = @trip
+      put_rate!(@trip.currency, bought.date, bought.rate)
+      put_rate!(@trip.currency, sold.date, sold.rate)
 
-  defp text(nodes),
-    do: nodes |> Floki.text(sep: " ") |> String.replace(~r/\s+/, " ") |> String.trim()
+      security = %{"name" => "Arbolia", "isin" => @trip.isin, "currency" => @trip.currency}
+      costs = for {type, amount} <- bought.costs, do: %{"type" => type, "amount" => num(amount)}
+      day = Date.to_iso8601(bought.date)
+      paid = {bought.shares, bought.cash}
 
-  # User story (#1198, Sprint 21 α3; D-1 round trip 1 with a moving rate, the
-  # ADR-0015 amendment's note of 2026-10-31):
-  # As the operator who imported a franc share bought from my euro account
-  # and sold it in the booking drawer in francs, while the franc moved
-  # against the euro,
-  # I want the Trades facet and the Overview card to read the euros the two
-  # bookings moved,
-  # so that the result agrees with my bank's statement.
-  #
-  # Acceptance criteria (exact Decimal expectations, risk-tier):
-  # - With 1 EUR = 0.94 CHF stored for the purchase's date, the import books
-  #   the buy in EUR with its legs: 1,000.00 EUR, 940.00 CHF, 1.063830.
-  # - With 0.95 stored for the sale's date, the drawer sells the 20 at 55 CHF,
-  #   settled 1,157.90 EUR, fee 3.00 EUR: cash 1,154.90 EUR.
-  # - The realized-gains read, the facet's row and the Overview card read
-  #   150.90 EUR = 1,154.90 − 1,004.00. Before: 161.46 EUR, the franc result
-  #   converted at 1 / 0.95.
-  test "an imported franc buy sold in the drawer while the rate moved reads the cash it moved",
-       %{conn: conn} do
-    {:ok, _} =
-      [{~D[2026-07-11], "0.94"}, {~D[2026-10-21], "0.95"}]
-      |> Enum.map(fn {date, rate} ->
-        %{base_currency: "EUR", quote_currency: "CHF", date: date, rate: rate, source: "manual"}
-      end)
-      |> Fx.upsert_many()
+      [
+        deposit("Test-Cash", "2000.00", day),
+        purchase({"Test-Depot", "Test-Cash"}, security, paid, day, %{"units" => costs})
+      ]
+      |> json()
+      |> parse!()
+      |> apply!(portfolio!("Round Trip"))
 
-    {:ok, portfolio} =
-      Portfolios.create_portfolio(Actor.owner_ui(), %{
-        name: "Franc Round Trip",
-        base_currency_code: "EUR"
-      })
+      buy = Repo.get_by!(Transaction, type: "buy")
+      legs = [buy.settlement_amount, buy.security_amount, buy.settlement_fx_rate]
+      assert {buy.currency_code, digits(buy.gross_amount)} == {"EUR", bought.cash}
+      assert Enum.map(legs, &digits/1) == bought.legs
 
-    {:ok, preview} = PortfolioPerformance.parse(@franc_json, filename: "franc_round_trip.json")
-    assert preview.errors == []
-    assert {:ok, _result} = Imports.apply(preview, %{portfolio_id: portfolio.id})
+      drawer =
+        conn
+        |> open("/transactions")
+        |> record()
+        |> change(:type, "sell")
+        |> change(:securities_account_id, buy.securities_account_id)
+        |> change(:security_id, buy.security_id)
 
-    buy = Repo.get_by!(Transaction, type: "buy")
-    assert buy.currency_code == "EUR"
-    assert exactly?(buy.gross_amount, "1004.00")
-    assert exactly?(buy.settlement_amount, "1000.00")
-    assert exactly?(buy.security_amount, "940.00")
-    assert exactly?(buy.settlement_fx_rate, "1.063830")
+      save(drawer, [date: sold.date, quantity: bought.shares, fees: "3"] ++ sold.form)
+      sale = Repo.get_by!(Transaction, type: "sell")
+      assert {sale.currency_code, digits(sale.gross_amount)} == {@trip.currency, sold.cash}
 
-    {:ok, view, _html} = live(conn, "/transactions")
-    view |> element("#open-booking") |> render_click()
+      assert [trade] = Ledger.list_trades_for_security(buy.security_id).closed_trades
+      figures = [trade.basis, trade.proceeds, trade.realized_pnl_abs]
 
-    view
-    |> element("#transaction-form")
-    |> render_submit(%{
-      "transaction" => %{
-        "type" => "sell",
-        "date" => "2026-10-21",
-        "securities_account_id" => to_string(buy.securities_account_id),
-        "security_id" => to_string(buy.security_id),
-        "quantity" => "20",
-        "price" => "55",
-        "fees" => "3",
-        "taxes" => "0",
-        "notes" => "",
-        "settlement_amount" => "1157.90",
-        "settlement_fx_rate" => "1.052636"
-      }
-    })
+      assert {trade.currency_code, Enum.map(figures, &digits(&1, 2))} ==
+               {@trip.currency, @trip.trade}
 
-    sell = Repo.get_by!(Transaction, type: "sell")
-    assert sell.currency_code == "CHF"
-    assert exactly?(sell.gross_amount, "1154.90")
+      assert [%{realized_base: realized}] = RealizedGains.report(base_currency: "EUR").trades
+      assert Decimal.equal?(realized, Decimal.sub(sale.gross_amount, buy.gross_amount))
 
-    assert [row] = RealizedGains.report(base_currency: "EUR").trades
-    assert exactly?(row.realized_base, "150.90")
-    assert Decimal.equal?(row.realized_base, Decimal.sub(sell.gross_amount, buy.gross_amount))
+      facet = open(conn, "/cashflow?tab=realized")
+      assert facet |> text("td[data-role='trade-result']") |> String.starts_with?(@trip.result)
 
-    {:ok, facet, _html} = live(conn, "/cashflow?tab=realized")
-
-    assert facet
-           |> render()
-           |> Floki.parse_document!()
-           |> Floki.find("td[data-role='trade-result']")
-           |> text() =~ "+150.90 EUR"
-
-    {:ok, overview, _html} = live(conn, "/")
-
-    assert overview
-           |> render_async()
-           |> Floki.parse_document!()
-           |> Floki.find("[data-role='closed-trade'] .num")
-           |> text() =~ "+150.90"
+      dashboard!("Sales", stacked([{"sale_review", "L"}]))
+      assert conn |> open("/") |> text("[data-role='closed-trade'] .num") =~ @trip.result
+    end
   end
 end
